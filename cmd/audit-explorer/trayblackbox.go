@@ -1,0 +1,417 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"sync"
+	"time"
+
+	"api-audit-explorer/internal/blackbox"
+	"api-audit-explorer/internal/server"
+	"api-audit-explorer/internal/tray"
+)
+
+// What the tray says about the Blackboxes this app knows: one menu line, the dot, the tooltip and three pop-ups (a recorder was updated,
+// an update failed, a recorder stopped). It only reads what the Blackbox pages already read, through server.BlackboxGlancer; it never
+// writes to a recorder. Design: docs/desktop/TRAY-AND-UPDATE-NOTICES.md.
+
+const (
+	bbRefreshEvery  = 60 * time.Second // each look reads every saved Blackbox, so it is slower than the update refresh
+	bbStoppedAfter  = 5 * time.Minute  // a stopped recorder must stay stopped this long before the dot or a pop-up
+	bbGlanceTimeout = 20 * time.Second
+	bbNameRunes     = 24
+	bbToldKeep      = 40
+	bbSeenKeep      = 64
+)
+
+// bbSnap is the last look at the saved Blackboxes and when each stopped one was first seen stopped.
+type bbSnap struct {
+	List  []server.BlackboxGlance
+	Since map[string]time.Time
+}
+
+func (s bbSnap) stoppedLong(id string, now time.Time) bool {
+	t, ok := s.Since[id]
+	return ok && now.Sub(t) >= bbStoppedAfter
+}
+
+func bbStopped(g server.BlackboxGlance) bool { return g.State == string(blackbox.SStopped) }
+
+// bbProblem is a state the person should hear about: the recorder is not writing and should be.
+func bbProblem(g server.BlackboxGlance) bool {
+	return bbStopped(g) || g.State == string(blackbox.SUnreachable)
+}
+
+func bbName(g server.BlackboxGlance) string {
+	if g.Name == "" {
+		return "this server"
+	}
+	return clipRunes(g.Name, bbNameRunes)
+}
+
+// sampleAge says how old a sample is, in seconds while it is fresh.
+func sampleAge(now, t time.Time) string {
+	d := now.Sub(t)
+	if d < 0 {
+		return "just now"
+	}
+	if d < 90*time.Second {
+		return fmt.Sprintf("%d s ago", int(d/time.Second))
+	}
+	return agoWords(now, t)
+}
+
+// bbView is the Blackbox part of the tray for one look.
+type bbView struct {
+	Has       bool   // show the Blackbox lines at all
+	Line      string // the menu line
+	Act       bool   // pressing the line opens the Blackbox screen
+	Attention bool
+	Tip       string // added to the tooltip
+}
+
+func viewBlackbox(s bbSnap, now time.Time) bbView {
+	if len(s.List) == 0 {
+		return bbView{}
+	}
+	var rec, probs, failed []server.BlackboxGlance
+	v := bbView{Has: true}
+	for _, g := range s.List {
+		switch {
+		case bbProblem(g):
+			probs = append(probs, g)
+		case g.Recording():
+			rec = append(rec, g)
+		}
+		if g.UpdateState == "failed" {
+			failed = append(failed, g)
+		}
+		if s.stoppedLong(g.ID, now) {
+			v.Attention = true
+		}
+	}
+	if len(failed) > 0 {
+		v.Attention = true
+	}
+	switch {
+	case len(probs) == 1:
+		word := "stopped"
+		if !bbStopped(probs[0]) {
+			word = "not answering"
+		}
+		v.Line, v.Act, v.Tip = "Blackbox on "+bbName(probs[0])+": "+word, true, "Blackbox: "+bbName(probs[0])+" "+word
+	case len(probs) > 1:
+		v.Line, v.Act = fmt.Sprintf("Blackbox: %d need a look", len(probs)), true
+		v.Tip = v.Line
+	case len(failed) == 1:
+		v.Line, v.Act, v.Tip = "Blackbox on "+bbName(failed[0])+" could not update", true, "Blackbox: update failed"
+	case len(failed) > 1:
+		v.Line, v.Act = fmt.Sprintf("Blackbox: %d could not update", len(failed)), true
+		v.Tip = v.Line
+	case len(rec) == 1:
+		v.Line = "Blackbox: recording"
+		if t := rec[0].LastSample; t != nil {
+			v.Line += ", last sample " + sampleAge(now, *t)
+		}
+		v.Tip = "Blackbox: " + v.Line[len("Blackbox: "):]
+	case len(rec) > 1:
+		v.Line = fmt.Sprintf("Blackbox: %d recording", len(rec))
+		v.Tip = v.Line
+	default:
+		v.Line = "Blackbox: no recorder here yet"
+	}
+	v.Line = clipRunes(v.Line, tray.MaxTextRunes)
+	return v
+}
+
+// ---- cached look ----
+
+// bbCache keeps the last look for the tray thread, which must never wait on the network.
+type bbCache struct {
+	read func(ctx context.Context) []server.BlackboxGlance
+	now  func() time.Time
+	mu   sync.RWMutex
+	snap bbSnap
+}
+
+func newBBCache(read func(ctx context.Context) []server.BlackboxGlance, now func() time.Time) *bbCache {
+	return &bbCache{read: read, now: now}
+}
+
+func (c *bbCache) get() bbSnap {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.snap
+}
+
+// refresh looks at every saved Blackbox once and remembers when each stopped one was first seen stopped.
+func (c *bbCache) refresh(ctx context.Context) bbSnap {
+	ctx, cancel := context.WithTimeout(ctx, bbGlanceTimeout)
+	list := c.read(ctx)
+	cancel()
+	now := c.now()
+	prev := c.get()
+	since := map[string]time.Time{}
+	for _, g := range list {
+		if !bbStopped(g) {
+			continue
+		}
+		if t, ok := prev.Since[g.ID]; ok {
+			since[g.ID] = t
+		} else {
+			since[g.ID] = now
+		}
+	}
+	s := bbSnap{List: list, Since: since}
+	c.mu.Lock()
+	c.snap = s
+	c.mu.Unlock()
+	return s
+}
+
+// run looks every `every` until ctx ends, handing each look to onSnap.
+func (c *bbCache) run(ctx context.Context, every time.Duration, onSnap func(bbSnap)) {
+	// idle-ok: one read of the saved Blackboxes a minute so the tray line, dot and pop-ups follow them; only the tray app runs this, and only when a Blackbox is saved.
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		onSnap(c.refresh(ctx))
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
+// ---- memory ----
+
+// bbMemory remembers, in a small file, the version each Blackbox last showed and which failures were told, so a restart repeats nothing.
+type bbMemory struct {
+	path string
+	mu   sync.Mutex
+	Seen map[string]string `json:"seen"`
+	Told []string          `json:"told"`
+}
+
+func openBBMemory(path string) *bbMemory {
+	m := &bbMemory{path: path, Seen: map[string]string{}}
+	if b := readSmall(path, toldMaxBytes); b != nil {
+		var f bbMemory
+		if json.Unmarshal(b, &f) == nil {
+			if f.Seen != nil {
+				m.Seen = f.Seen
+			}
+			m.Told = f.Told
+		}
+	}
+	return m
+}
+
+func (m *bbMemory) seen(id string) (string, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	v, ok := m.Seen[id]
+	return v, ok
+}
+
+func (m *bbMemory) hasTold(key string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, k := range m.Told {
+		if k == key {
+			return true
+		}
+	}
+	return false
+}
+
+func (m *bbMemory) setSeen(id, v string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.Seen[id] = v
+	m.saveLocked()
+}
+
+func (m *bbMemory) addTold(key string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.Told = append(m.Told, key)
+	if len(m.Told) > bbToldKeep {
+		m.Told = m.Told[len(m.Told)-bbToldKeep:]
+	}
+	m.saveLocked()
+}
+
+// forget drops the versions of Blackboxes no longer saved, so the file stays small.
+func (m *bbMemory) forget(keep map[string]bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	n := 0
+	for id := range m.Seen {
+		if !keep[id] {
+			delete(m.Seen, id)
+			n++
+		}
+	}
+	if len(m.Seen) > bbSeenKeep {
+		ids := make([]string, 0, len(m.Seen))
+		for id := range m.Seen {
+			ids = append(ids, id)
+		}
+		sort.Strings(ids)
+		for _, id := range ids[bbSeenKeep:] {
+			delete(m.Seen, id)
+			n++
+		}
+	}
+	if n > 0 {
+		m.saveLocked()
+	}
+}
+
+// saveLocked writes the file. A save that fails is ignored: the worst case is one repeated pop-up.
+func (m *bbMemory) saveLocked() {
+	if m.path == "" {
+		return
+	}
+	b, err := json.Marshal(struct {
+		Seen map[string]string `json:"seen"`
+		Told []string          `json:"told"`
+	}{m.Seen, m.Told})
+	if err != nil || os.MkdirAll(filepath.Dir(m.path), 0o700) != nil {
+		return
+	}
+	tmp := m.path + ".tmp"
+	if os.WriteFile(tmp, b, 0o600) == nil && os.Rename(tmp, m.path) != nil {
+		_ = os.Remove(tmp)
+	}
+}
+
+func bbMemoryPath() string {
+	dir, err := os.UserCacheDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(dir, "Unravis", "tray-blackbox.json")
+}
+
+// ---- notices ----
+
+// bbNoticer shows the Blackbox pop-ups, each once. A recorder updated while this app was closed is told on the next start (its version
+// differs from the remembered one); the first time a recorder is seen only its version is remembered.
+type bbNoticer struct {
+	mem     *bbMemory
+	notify  func(tray.Notice) error
+	openTo  func(to string)
+	logf    func(format string, args ...any)
+	now     func() time.Time
+	stopped map[string]bool // stop pop-ups already shown in the current stop; only the refresh goroutine touches it
+}
+
+type bbCandidate struct {
+	title, text string
+	done        func() // runs once the pop-up was handed over (or can never be)
+}
+
+func (n *bbNoticer) candidates(s bbSnap, now time.Time) []bbCandidate {
+	var out []bbCandidate
+	for _, g := range s.List {
+		g := g
+		if !bbStopped(g) {
+			delete(n.stopped, g.ID)
+		}
+		if g.UpdateState == "failed" {
+			key := "bb-failed:" + g.ID + ":" + g.UpdateLatest
+			if !n.mem.hasTold(key) {
+				text := "Nothing was lost."
+				if g.Version != "" {
+					text = "It is still on " + g.Version + ". Nothing was lost."
+				}
+				out = append(out, bbCandidate{"Blackbox on " + bbName(g) + " could not update", text, func() { n.mem.addTold(key) }})
+			}
+		}
+		if s.stoppedLong(g.ID, now) && !n.stopped[g.ID] {
+			mins := int(now.Sub(s.Since[g.ID]) / time.Minute)
+			out = append(out, bbCandidate{"Blackbox on " + bbName(g) + " has stopped recording",
+				"It has been stopped for " + plural(mins, "minute") + ". Click to open Blackbox.", func() { n.stopped[g.ID] = true }})
+		}
+	}
+	for _, g := range s.List {
+		g := g
+		if g.Version == "" {
+			continue
+		}
+		old, known := n.mem.seen(g.ID)
+		switch {
+		case !known:
+			n.mem.setSeen(g.ID, g.Version) // first sight: nothing changed, so nothing to tell
+		case old != g.Version:
+			out = append(out, bbCandidate{"Blackbox on " + bbName(g) + " has been updated", "It is now on " + g.Version + ". Click to open Blackbox.",
+				func() { n.mem.setSeen(g.ID, g.Version) }})
+		}
+	}
+	return out
+}
+
+// onSnap is called with every fresh look and shows the most important pop-up not yet told. One pop-up per look; the rest follow on the
+// next looks, so a burst never stacks.
+func (n *bbNoticer) onSnap(s bbSnap) {
+	keep := map[string]bool{}
+	for _, g := range s.List {
+		keep[g.ID] = true
+	}
+	if len(keep) > 0 {
+		n.mem.forget(keep)
+	}
+	cands := n.candidates(s, n.now())
+	if len(cands) == 0 {
+		return
+	}
+	c := cands[0]
+	note := tray.Notice{Title: clipRunes(c.title, tray.MaxNoticeTitleRunes), Text: clipRunes(c.text, tray.MaxNoticeTextRunes)}
+	if n.openTo != nil {
+		note.OnClick = func() { n.openTo("blackbox") }
+	}
+	if deliverNotice(n.notify, n.logf, note) {
+		c.done()
+	}
+}
+
+// deliverNotice hands a pop-up to the tray. It returns false only when there is no icon yet (the caller tries again later); any other
+// answer, including a refusal, counts as handled because a refused notice will not be accepted later either.
+func deliverNotice(notify func(tray.Notice) error, logf func(string, ...any), note tray.Notice) bool {
+	switch err := notify(note); {
+	case err == nil:
+		return true
+	case errors.Is(err, tray.ErrNotRunning), errors.Is(err, tray.ErrUnsupported):
+		return false
+	default:
+		if logf != nil {
+			logf("tray: pop-up not shown: %v", err)
+		}
+		return true
+	}
+}
+
+// wireTrayBlackbox connects the tray to the saved Blackboxes. With no glancer (a demo run, or no list) it changes nothing. The returned
+// function waits for the refresh loop, which ends with ctx.
+func wireTrayBlackbox(ctx context.Context, d *trayDeps, g *server.BlackboxGlancer, notify func(tray.Notice) error, logf func(string, ...any)) (stop func()) {
+	if g == nil {
+		return func() {}
+	}
+	cache := newBBCache(g.Glance, time.Now)
+	d.blackbox = cache.get
+	n := &bbNoticer{mem: openBBMemory(bbMemoryPath()), notify: notify, openTo: d.openTo, logf: logf, now: time.Now, stopped: map[string]bool{}}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		cache.run(ctx, bbRefreshEvery, n.onSnap)
+	}()
+	return func() { <-done }
+}

@@ -83,12 +83,12 @@ does not repeat it; a rollback notice is shown once.
 | C. Optional per-user helper | A very small program (`unravis-blackbox-tray`) started at sign-in by the person who sits at the server: tray icon, version, the same indicator lines, the same notices, reads `127.0.0.1:7788/status`. Off unless asked; installing it is a normal per-user setup, no admin | Recommended where someone sits at the server |
 | D. Unravis app watches it | The Unravis app (any PC) lists the server as a Blackbox it knows; it already reads its `/status`; it raises the notices in the table above | Recommended for everything else, and it is nearly built |
 
-Recommendation: **D first** (small, reuses `bbUpdate`), **then C as an optional extra** and **write an Event Log line for every Blackbox update
+Recommendation: **D first** (small, reuses `bbUpdate`), **then C as an optional extra** and **keep the Event Log lines the service already writes for every Blackbox update
 event** (started, done, rolled back, failed; version numbers only). C would reuse `internal/tray` unchanged, so it adds no second tray stack.
 
 How Blackbox updates itself, so the answer is complete: with the `managed-by-unravis` marker, Unravis updates it and the Blackbox waits; with none, the service
 checks the signed feed on its own interval, downloads, verifies, installs through the helper and rolls back when the new program does not answer. Either way
-the result is in `/status` (`update.state`, `update.result`), in the Event Log (to add), and, through D, in the notice.
+the result is in `/status` (`update.state`, `update.result`), in the Event Log (already written by the service), and, through D, in the notice.
 
 ## What must be built (after approval)
 
@@ -98,7 +98,7 @@ the result is in `/status` (`update.state`, `update.result`), in the Event Log (
 | 2 | Tray state: tooltip, dot, disabled info lines, the items above, fed by the existing update status and Blackbox status | `cmd/audit-explorer/trayapp.go` | M |
 | 3 | One-time notices on start: read `last-update.json`, remember the last version told, send the notice; the same for the "ready" state | `cmd/audit-explorer` + `internal/server/updater.go` | S |
 | 4 | Blackbox notices in the app: watch the version and update state of known recorders, notice on change or failure | `internal/server/blackbox.go` | M |
-| 5 | Event Log lines for Blackbox update events | `cmd/unravis-blackbox` | S |
+| 5 | Event Log lines for Blackbox update events: already there. The service's `SelfUpdater` writes started, finished, did not take and could not prepare lines to the Windows Event Log (no code needed) | `cmd/unravis-blackbox` | done |
 | 6 | Optional: `unravis-blackbox-tray` helper | new `cmd/` + `internal/tray` | M |
 | 7 | Tauri shell (BL-308) adopts 2 to 4 through the pipe; no second icon | `desktop/` | later |
 

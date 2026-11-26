@@ -25,6 +25,8 @@ const (
 	idUpdate    uint32 = 6 // the update line; some states make it a button
 	idCheck     uint32 = 7
 	idWhatsNew  uint32 = 8
+	idBBLine    uint32 = 9  // the Blackbox line; a button while a recorder needs a look
+	idBBOpen    uint32 = 10 // Open Blackbox
 )
 
 // trayDeps is everything the tray menu does, so tests can use fakes. The update fields are nil in a run with no update checker (a demo
@@ -47,6 +49,7 @@ type trayDeps struct {
 	// shownAct is what the update line did when the menu was last built (nil means no menu yet). A press that
 	// finds the status has moved on since then does nothing, so a line that said "see Updates" never restarts the app.
 	shownAct *atomic.Pointer[trayAct]
+	blackbox func() bbSnap // the cached look at the saved Blackboxes; nil when none are wired
 }
 
 // trayMenu builds the menu. "Start at sign-in" is shown only for an installed copy.
@@ -68,12 +71,19 @@ func trayMenu(d trayDeps) []tray.Item {
 	} else {
 		items = append(items, tray.Item{ID: idInfo, Text: clipRunes("Unravis "+version.Version, tray.MaxTextRunes), Disabled: true})
 	}
+	bb := trayBlackbox(d)
+	if bb.Has {
+		items = append(items, tray.Item{ID: idBBLine, Text: bb.Line, Disabled: !bb.Act})
+	}
 	items = append(items, tray.Item{Separator: true}, tray.Item{ID: idOpen, Text: "Open Unravis"})
 	if d.update != nil {
 		items = append(items, tray.Item{ID: idCheck, Text: "Check for updates", Disabled: busy})
 	}
 	if d.openTo != nil {
 		items = append(items, tray.Item{ID: idWhatsNew, Text: "What's new"})
+		if bb.Has {
+			items = append(items, tray.Item{ID: idBBOpen, Text: "Open Blackbox"})
+		}
 	}
 	if d.autostartAllowed() {
 		items = append(items, tray.Item{ID: idAutostart, Text: "Start at sign-in", Checked: d.autostartEnabled()})
@@ -83,11 +93,30 @@ func trayMenu(d trayDeps) []tray.Item {
 
 // trayState is the tooltip and the attention dot, polled by the tray every few seconds from the cached status.
 func trayState(d trayDeps) tray.State {
-	if d.update == nil {
-		return tray.State{}
+	var st tray.State
+	if d.update != nil {
+		v := viewUpdate(d.update(), d.checking != nil && d.checking(), time.Now())
+		st = tray.State{Tooltip: v.Tip, Attention: v.Attention}
 	}
-	v := viewUpdate(d.update(), d.checking != nil && d.checking(), time.Now())
-	return tray.State{Tooltip: v.Tip, Attention: v.Attention}
+	if bb := trayBlackbox(d); bb.Has {
+		st.Attention = st.Attention || bb.Attention
+		if bb.Tip != "" {
+			base := st.Tooltip
+			if base == "" {
+				base = "Unravis " + version.Version
+			}
+			st.Tooltip = clipRunes(base+" · "+bb.Tip, tray.MaxTooltipRunes)
+		}
+	}
+	return st
+}
+
+// trayBlackbox is the Blackbox part of the tray from the cached look; the zero view when none are wired.
+func trayBlackbox(d trayDeps) bbView {
+	if d.blackbox == nil {
+		return bbView{}
+	}
+	return viewBlackbox(d.blackbox(), time.Now())
 }
 
 // trayOnSelect returns the menu handler. It runs on the tray thread, so it
@@ -108,6 +137,10 @@ func trayOnSelect(d trayDeps) func(uint32) {
 		case idWhatsNew:
 			if d.openTo != nil {
 				d.openTo("whatsnew")
+			}
+		case idBBLine, idBBOpen:
+			if d.openTo != nil && (id == idBBOpen || trayBlackbox(d).Act) {
+				d.openTo("blackbox")
 			}
 		case idCheck:
 			if d.checkUpdates != nil {
