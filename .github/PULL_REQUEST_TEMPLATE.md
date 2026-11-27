@@ -11,6 +11,10 @@
 - [ ] A test fails without this change (name it):
 - [ ] Nothing added to a baseline or known-failure file (or: backlog id and reason)
 - [ ] If people can see this change in the app: a What's new note is in `docs/whatsnew/fragments/` (see `docs/whatsnew/README.md`). Otherwise: "no visible change"
+- [ ] UI change: matches the approved prototype, or deviations are listed and approved (list them under "Deviations" below; docs/prototypes/PIPELINE.md step 9). Otherwise: "no UI change"
+
+## Deviations from the approved prototype
+<!-- Container, widget, layout or state that differs, with the reason and who approved. "none" if it matches. -->
 
 ## Failures that are not from this change
 <!-- A test that also fails on a clean develop: name it and the backlog item. Otherwise "none". -->

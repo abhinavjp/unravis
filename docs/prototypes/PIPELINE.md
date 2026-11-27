@@ -17,6 +17,7 @@ Docs and process only. This file changes no app UI. UI rule from the project sti
 | 6 | Triage and fix (fixed, or rejected with a one-line reason; one in, one out), then rerun step 3 on what changed | author | triage table, updated design-gate file |
 | 7 | Goldfish round 2, ONLY IF round 1 had at least one blocker or 3 or more majors, or the fixes changed more than about a third of the screen. Otherwise skip it and say so in the delivery note. | a NEW fresh agent, medium effort | `docs/prototypes/reviews/<slug>-r2.md` |
 | 8 | Final auto gate (step 3 once more, so late edits cannot break the budget or add dead buttons), then deliver (see "Step 8: delivery") | author | final prototype shown to nachi |
+| 9 | Build fidelity, after nachi approves (see "Step 9: build fidelity"): contract, builder rules, fidelity check, one comparison reviewer | author, builder, Sonnet | `docs/prototypes/contracts/<slug>.md`, fidelity report, "Deviations" in the PR |
 
 Stop rule: no third review round without asking. After round 2 fix what is left. If a blocker or major finding cannot be fixed, say so in the delivery message.
 
@@ -123,6 +124,16 @@ A model is not a real newbie. It knows what CI and release managers are, even wh
 5. In the reply give the full file path, then a short summary: what research changed, what the reviews found and what was fixed, what is still open, and whether round 2 was skipped and why. No more than 100 words, then the link.
 6. Keep the research note and review files in the repo under `docs/prototypes/`.
 
+## Step 9: build fidelity (prototype to built screen)
+
+Why: the Servers prototype was approved as a full page with a two-button toggle and route cards, and was built as a modal right-side drawer with radio buttons (23 differences, none reported). The builder reused existing app parts and nobody compared the two. See [drift/servers-and-blackbox-wizard.md](drift/servers-and-blackbox-wizard.md). Approval of a prototype is approval of its container, widgets and layout, not only of its words.
+
+1. **Build contract.** When nachi approves, the author writes `docs/prototypes/contracts/<slug>.md`, one page at most: the container type (page, modal, popover or drawer); the layout regions; each key component with its widget type (radio, segmented, select, chips, toggle ...); the key states to reproduce (list them); the exact prototype file path; one screenshot per state (saved next to the contract or in the review folder). The contract goes to the builder together with the prototype file, never a text summary alone.
+2. **Builder rules.** The builder brief must contain the prototype file path and the contract. Reuse real app components only where they match the contract. Every deviation is listed up front in the PR description under "Deviations", with a reason, and needs nachi's OK or a stated reason that makes it as good or better. A deviation nobody listed is a bug.
+3. **After the build.** Run `node tools/prototypes/fidelity.mjs --proto <prototype.html> --built <url-or-html> [--state "<name>=<selector>" ...] --out <dir>` on the prototype and the built screen at the same states. It FAILs on a container mismatch (pop-up versus drawer) or a widget type that is in one and not the other, and WARNs on large count or pixel differences. Then ONE fresh reviewer (Sonnet, medium effort, no context) gets the two screenshot sets side by side and answers only: "does the build match the prototype, and where does it differ in container, widgets, layout and state?" Unresolved differences go in the PR description.
+4. **PR template.** `.github/PULL_REQUEST_TEMPLATE.md` has a checkbox: "UI change: matches the approved prototype, or deviations are listed and approved".
+5. **Builder brief for a UI task (required inputs).** Prototype file path; contract path; the list of states; "container and widget types are fixed by the contract"; "report deviations in the PR under Deviations before you build them". Delegate and hub-delegate briefs for UI work include these five lines.
+
 ## Definition of done
 
 - The precheck is clean.
@@ -131,6 +142,7 @@ A model is not a real newbie. It knows what CI and release managers are, even wh
 - No blocker is open.
 - Text-budget numbers are recorded ("words on first screen: N" per round).
 - Delivered per step 8.
+- Built UI: contract written, builder brief carried the prototype path and the contract, fidelity check has no FAIL, the comparison reviewer's differences are fixed or listed under "Deviations" in the PR (step 9).
 - Every variant or state-set of a screen (for example the live run and the release run) gets its own design gate and goldfish review, not only the first one.
 - KNOWN-CONFUSIONS.md was read at step 0 and is updated if nachi finds something.
 
@@ -142,6 +154,7 @@ A model is not a real newbie. It knows what CI and release managers are, even wh
 | Precheck, Impeccable, AI Slop Detector | about free (a script plus two skills) |
 | Goldfish round 1 | one reviewer run: measured about 80k subagent tokens and 3 minutes on the run page (effort low then) |
 | Goldfish round 2 | only when needed (see step 7) |
+| Build fidelity (step 9) | the fidelity script is free; one comparison reviewer run (Sonnet, medium) per built screen |
 
 All other numbers are unmeasured until the "Cost:" header lines in the review files fill in.
 
