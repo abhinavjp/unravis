@@ -39,7 +39,9 @@ func TestViewBlackboxLines(t *testing.T) {
 		{"not answering is no dot", []server.BlackboxGlance{glance("a", "SERVER-A", "unreachable")}, nil, "Blackbox on SERVER-A: not answering", true, false, "not answering"},
 		{"two problems", []server.BlackboxGlance{glance("a", "A", "stopped"), glance("b", "B", "unreachable")}, nil, "Blackbox: 2 need a look", true, false, "2 need a look"},
 		{"update failed", []server.BlackboxGlance{failed}, nil, "Blackbox on SERVER-A could not update", true, true, "update failed"},
-		{"nothing placed", []server.BlackboxGlance{glance("a", "A", "not-placed")}, nil, "Blackbox: no recorder here yet", false, false, ""},
+		{"nothing placed", []server.BlackboxGlance{glance("a", "A", "not-placed")}, nil, "Blackbox on A: not found", true, false, "A not found"},
+		{"one recording one gone", []server.BlackboxGlance{glance("a", "A", "running"), glance("b", "B", "not-found")}, nil, "Blackbox: 1 recording, 1 need a look", true, false, "need a look"},
+		{"two gone", []server.BlackboxGlance{glance("a", "A", "not-found"), glance("b", "B", "not-placed")}, nil, "Blackbox: 2 not found", true, false, "2 not found"},
 	}
 	for _, c := range cases {
 		v := viewBlackbox(bbSnap{List: c.list, Since: c.since}, bbT0)
@@ -68,7 +70,11 @@ func TestSampleAge(t *testing.T) {
 func TestBBCacheTracksHowLongARecorderIsStopped(t *testing.T) {
 	now := bbT0
 	state := "stopped"
-	c := newBBCache(func(context.Context) []server.BlackboxGlance { return []server.BlackboxGlance{glance("a", "A", state)} }, func() time.Time { return now })
+	c := newBBCache(func(context.Context) []server.BlackboxGlance {
+		g := glance("a", "A", state)
+		g.LastSample = nil // no manifest time: a stop counts from when it was first seen
+		return []server.BlackboxGlance{g}
+	}, func() time.Time { return now })
 	c.refresh(context.Background())
 	now = now.Add(6 * time.Minute)
 	s := c.refresh(context.Background())
@@ -106,9 +112,8 @@ func newBBRig(t *testing.T) *bbRig {
 			r.shown = append(r.shown, n)
 			return nil
 		},
-		openTo:  func(to string) { r.opened = append(r.opened, to) },
-		now:     func() time.Time { return r.now },
-		stopped: map[string]bool{},
+		openTo: func(to string) { r.opened = append(r.opened, to) },
+		now:    func() time.Time { return r.now },
 	}
 	return r
 }
@@ -134,7 +139,7 @@ func TestBBNoticerFirstSightIsSilentThenAVersionChangeIsTold(t *testing.T) {
 		t.Fatal("told twice")
 	}
 	// A restart (new noticer, same file) does not repeat it, and a later change is told.
-	again := &bbNoticer{mem: openBBMemory(r.n.mem.path), notify: r.n.notify, now: r.n.now, stopped: map[string]bool{}}
+	again := &bbNoticer{mem: openBBMemory(r.n.mem.path), notify: r.n.notify, now: r.n.now}
 	again.onSnap(bbSnap{List: []server.BlackboxGlance{g}})
 	g.Version = "1.4.2"
 	again.onSnap(bbSnap{List: []server.BlackboxGlance{g}})
@@ -150,7 +155,7 @@ func TestBBNoticerUpdateFailureOncePerVersion(t *testing.T) {
 	s := bbSnap{List: []server.BlackboxGlance{g}}
 	r.n.onSnap(s)
 	r.n.onSnap(s)
-	if len(r.shown) != 1 || !strings.Contains(r.shown[0].Text, "still on 1.4.0") {
+	if len(r.shown) != 1 || !strings.Contains(r.shown[0].Text, "still recording on 1.4.0") {
 		t.Fatalf("shown = %+v", r.shown)
 	}
 	g.UpdateLatest = "1.4.2"
@@ -163,24 +168,52 @@ func TestBBNoticerUpdateFailureOncePerVersion(t *testing.T) {
 func TestBBNoticerStopIsToldOncePerStopAndOnlyAfterFiveMinutes(t *testing.T) {
 	r := newBBRig(t)
 	g := glance("a", "SERVER-A", "stopped")
-	snap := func(since time.Duration) bbSnap {
-		return bbSnap{List: []server.BlackboxGlance{g}, Since: map[string]time.Time{"a": bbT0.Add(-since)}}
+	snap := func(began time.Duration) bbSnap {
+		return bbSnap{List: []server.BlackboxGlance{g}, Since: map[string]time.Time{"a": bbT0.Add(-began)}}
 	}
 	r.n.onSnap(snap(4 * time.Minute))
 	if len(r.shown) != 0 {
 		t.Fatal("told before five minutes")
 	}
 	r.n.onSnap(snap(6 * time.Minute))
-	r.n.onSnap(snap(7 * time.Minute))
-	if len(r.shown) != 1 || r.shown[0].Title != "Blackbox on SERVER-A has stopped recording" {
+	r.n.onSnap(snap(6 * time.Minute))
+	if len(r.shown) != 1 || r.shown[0].Title != "Blackbox on SERVER-A has stopped recording" || !strings.Contains(r.shown[0].Text, "6 minutes ago") {
 		t.Fatalf("shown = %+v", r.shown)
+	}
+	// A restart of this app while the recorder is still stopped does not tell it again.
+	again := &bbNoticer{mem: openBBMemory(r.n.mem.path), notify: r.n.notify, now: r.n.now}
+	again.onSnap(snap(6 * time.Minute))
+	if len(r.shown) != 1 {
+		t.Fatalf("told again after a restart: %d", len(r.shown))
 	}
 	g.State = "running"
 	r.n.onSnap(bbSnap{List: []server.BlackboxGlance{g}})
 	g.State = "stopped"
-	r.n.onSnap(snap(6 * time.Minute))
+	r.n.onSnap(snap(5 * time.Minute))
 	if len(r.shown) != 2 {
 		t.Fatal("a second stop was not told")
+	}
+}
+
+func TestBBCacheKeepsAStopThroughUnreachableLooksAndStartsItFromTheLastSample(t *testing.T) {
+	now := bbT0
+	last := bbT0.Add(-2 * time.Hour)
+	g := glance("a", "A", "stopped")
+	g.LastSample = &last
+	c := newBBCache(func(context.Context) []server.BlackboxGlance { return []server.BlackboxGlance{g} }, func() time.Time { return now })
+	s := c.refresh(context.Background())
+	if !s.Since["a"].Equal(last) || !s.stoppedLong("a", now) {
+		t.Fatalf("a stop already two hours old should count from its last sample: %v", s.Since)
+	}
+	g.State = "unreachable"
+	now = now.Add(time.Minute)
+	if s = c.refresh(context.Background()); !s.Since["a"].Equal(last) {
+		t.Fatalf("an unreachable look ended the stop: %v", s.Since)
+	}
+	g.State = "stopped"
+	now = now.Add(time.Minute)
+	if s = c.refresh(context.Background()); !s.Since["a"].Equal(last) {
+		t.Fatalf("the stop was restarted after a flap: %v", s.Since)
 	}
 }
 

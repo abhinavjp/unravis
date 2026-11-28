@@ -68,7 +68,9 @@ surface than this needs, so the click is the action. (A real button is a later o
 | An unattended update is about to restart the app | `Unravis is updating and will restart in a moment` (one notice, then the restart) | nothing |
 | A Blackbox this app knows changes version | `Blackbox on SERVER-A has been updated to 1.4.0-rc.63` | Blackbox screen |
 | A Blackbox update failed or rolled back | `Blackbox on SERVER-A could not update` / `It keeps recording on 1.4.0-rc.62.` | Blackbox screen |
-| A Blackbox stops answering | `Blackbox on SERVER-A has stopped recording` | Blackbox screen |
+| A Blackbox recorder stops (clean stop seen in its own record) | `Blackbox on SERVER-A has stopped recording` | Blackbox screen |
+
+A recorder that is only not answering (crashed, hung, share unreachable) shows in the menu line as "not answering" but gets no dot and no pop-up: a clean stop is certain, a silent link is not, and the pop-up must never be a false alarm. A stop is told once, named by when it began, so a restart of Unravis or one look that cannot reach the recorder never tells it again.
 
 Not notified: no-change checks, "downloading", update held by the control file, and anything while the person has Windows "Do not disturb" on
 (Windows already hides it; the tray dot and the Updates page still show it). At most one notice per event, remembered by `from→to` so a restart

@@ -24,6 +24,7 @@ const (
 	bbRefreshEvery  = 60 * time.Second // each look reads every saved Blackbox, so it is slower than the update refresh
 	bbStoppedAfter  = 5 * time.Minute  // a stopped recorder must stay stopped this long before the dot or a pop-up
 	bbGlanceTimeout = 20 * time.Second
+	bbStopWait      = 3 * time.Second // how long quitting waits for the last look to end
 	bbNameRunes     = 24
 	bbToldKeep      = 40
 	bbSeenKeep      = 64
@@ -79,7 +80,7 @@ func viewBlackbox(s bbSnap, now time.Time) bbView {
 	if len(s.List) == 0 {
 		return bbView{}
 	}
-	var rec, probs, failed []server.BlackboxGlance
+	var rec, probs, failed, broken []server.BlackboxGlance
 	v := bbView{Has: true}
 	for _, g := range s.List {
 		switch {
@@ -87,6 +88,8 @@ func viewBlackbox(s bbSnap, now time.Time) bbView {
 			probs = append(probs, g)
 		case g.Recording():
 			rec = append(rec, g)
+		default:
+			broken = append(broken, g) // saved, but its service is gone or its place is not valid
 		}
 		if g.UpdateState == "failed" {
 			failed = append(failed, g)
@@ -112,6 +115,15 @@ func viewBlackbox(s bbSnap, now time.Time) bbView {
 		v.Line, v.Act, v.Tip = "Blackbox on "+bbName(failed[0])+" could not update", true, "Blackbox: update failed"
 	case len(failed) > 1:
 		v.Line, v.Act = fmt.Sprintf("Blackbox: %d could not update", len(failed)), true
+		v.Tip = v.Line
+	case len(broken) == 1 && len(rec) == 0:
+		v.Line, v.Act = "Blackbox on "+bbName(broken[0])+": not found", true
+		v.Tip = "Blackbox: " + bbName(broken[0]) + " not found"
+	case len(broken) > 1 && len(rec) == 0:
+		v.Line, v.Act = fmt.Sprintf("Blackbox: %d not found", len(broken)), true
+		v.Tip = v.Line
+	case len(broken) > 0:
+		v.Line, v.Act = fmt.Sprintf("Blackbox: %d recording, %d need a look", len(rec), len(broken)), true
 		v.Tip = v.Line
 	case len(rec) == 1:
 		v.Line = "Blackbox: recording"
@@ -158,13 +170,19 @@ func (c *bbCache) refresh(ctx context.Context) bbSnap {
 	prev := c.get()
 	since := map[string]time.Time{}
 	for _, g := range list {
-		if !bbStopped(g) {
+		// A stop lasts until the recorder writes again, so one look that cannot reach it does not end it.
+		if !bbStopped(g) && !(g.State == string(blackbox.SUnreachable) && !g.Recording()) {
 			continue
 		}
 		if t, ok := prev.Since[g.ID]; ok {
 			since[g.ID] = t
-		} else {
-			since[g.ID] = now
+		} else if bbStopped(g) {
+			// The stop began when the last sample was written, which stays the same across restarts of this app.
+			if g.LastSample != nil && !g.LastSample.After(now) {
+				since[g.ID] = *g.LastSample
+			} else {
+				since[g.ID] = now
+			}
 		}
 	}
 	s := bbSnap{List: list, Since: since}
@@ -306,12 +324,11 @@ func bbMemoryPath() string {
 // bbNoticer shows the Blackbox pop-ups, each once. A recorder updated while this app was closed is told on the next start (its version
 // differs from the remembered one); the first time a recorder is seen only its version is remembered.
 type bbNoticer struct {
-	mem     *bbMemory
-	notify  func(tray.Notice) error
-	openTo  func(to string)
-	logf    func(format string, args ...any)
-	now     func() time.Time
-	stopped map[string]bool // stop pop-ups already shown in the current stop; only the refresh goroutine touches it
+	mem    *bbMemory
+	notify func(tray.Notice) error
+	openTo func(to string)
+	logf   func(format string, args ...any)
+	now    func() time.Time
 }
 
 type bbCandidate struct {
@@ -323,23 +340,21 @@ func (n *bbNoticer) candidates(s bbSnap, now time.Time) []bbCandidate {
 	var out []bbCandidate
 	for _, g := range s.List {
 		g := g
-		if !bbStopped(g) {
-			delete(n.stopped, g.ID)
-		}
 		if g.UpdateState == "failed" {
 			key := "bb-failed:" + g.ID + ":" + g.UpdateLatest
 			if !n.mem.hasTold(key) {
-				text := "Nothing was lost."
-				if g.Version != "" {
-					text = "It is still on " + g.Version + ". Nothing was lost."
+				text := "Click to see why."
+				if g.Version != "" && g.Recording() {
+					text = "It is still recording on " + g.Version + ". Click to see why."
 				}
 				out = append(out, bbCandidate{"Blackbox on " + bbName(g) + " could not update", text, func() { n.mem.addTold(key) }})
 			}
 		}
-		if s.stoppedLong(g.ID, now) && !n.stopped[g.ID] {
-			mins := int(now.Sub(s.Since[g.ID]) / time.Minute)
+		// One pop-up per stop, remembered in the file: a stop is named by when it began, so a restart or a look that could not reach
+		// the recorder does not tell it again.
+		if key := "bb-stopped:" + g.ID + ":" + fmt.Sprint(s.Since[g.ID].Unix()); s.stoppedLong(g.ID, now) && bbStopped(g) && !n.mem.hasTold(key) {
 			out = append(out, bbCandidate{"Blackbox on " + bbName(g) + " has stopped recording",
-				"It has been stopped for " + plural(mins, "minute") + ". Click to open Blackbox.", func() { n.stopped[g.ID] = true }})
+				"It stopped " + agoWords(now, s.Since[g.ID]) + ". Click to open Blackbox.", func() { n.mem.addTold(key) }})
 		}
 	}
 	for _, g := range s.List {
@@ -407,11 +422,16 @@ func wireTrayBlackbox(ctx context.Context, d *trayDeps, g *server.BlackboxGlance
 	}
 	cache := newBBCache(g.Glance, time.Now)
 	d.blackbox = cache.get
-	n := &bbNoticer{mem: openBBMemory(bbMemoryPath()), notify: notify, openTo: d.openTo, logf: logf, now: time.Now, stopped: map[string]bool{}}
+	n := &bbNoticer{mem: openBBMemory(bbMemoryPath()), notify: notify, openTo: d.openTo, logf: logf, now: time.Now}
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
 		cache.run(ctx, bbRefreshEvery, n.onSnap)
 	}()
-	return func() { <-done }
+	return func() {
+		select {
+		case <-done:
+		case <-time.After(bbStopWait):
+		}
+	}
 }
