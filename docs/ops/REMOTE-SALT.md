@@ -114,3 +114,10 @@ Password login through askpass (password-only auth), pinned host key, `sudo -n s
 `grains.item`, `service.*`, `salt-run manage.up`, and the `LogList`, `LogTail`, `LogGrep` and `EventLog` recipes on a
 Windows minion. Not yet exercised on a real server: write mode, the Blackbox verbs, `LogPull`, and any Linux minion recipes. If sudo on the master
 asks for a password, the tool stops and says so; fix it with a sudoers rule for the SSH user, not by sharing the password.
+## Known issue: the Codex sandbox keeps re-adding a read grant (2026-11-28)
+
+Symptom: every tool call fails with "Refusing to read the settings file, others can access it", because `%USERPROFILE%\.unravis-remote` shows `CodexSandboxUsers:(OI)(CI)(RX)` in `icacls`.
+
+Observed: the grant was back after each time it was removed, with no action from us. The most likely cause is the Codex sandbox refreshing folder grants under the user profile each time it starts. That mechanism is not confirmed, because we did not trace it.
+
+Fix (safe to repeat, owner-approved 2026-11-28): `icacls "$env:USERPROFILE\.unravis-remote" /remove CodexSandboxUsers /T`, or run `tools\remote\Initialize-RemoteEnv.ps1`. Run it before a tool call whenever the refusal appears. The refusal is the safety check working; do not loosen it in the tool.
