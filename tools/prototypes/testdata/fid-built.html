@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fidelity fixture - built</title>
+<style>
+  body { margin: 0; font: 16px/1.4 system-ui, sans-serif; background: #f4f4f6; color: #1c1c28; }
+  .drawer { position: fixed; top: 0; right: 0; height: 100vh; width: min(380px, 90vw); box-sizing: border-box; padding: 24px; background: #fff; box-shadow: -4px 0 24px rgba(0, 0, 0, .2); }
+  .choices label { display: block; margin: 8px 0; }
+  .actions { display: flex; gap: 8px; margin-top: 16px; }
+  #extra[hidden] { display: none; }
+</style>
+</head>
+<body>
+<aside class="drawer" aria-label="Connect a source">
+  <h2>Connect a source</h2>
+  <div class="choices">
+    <label><input type="radio" name="kind" checked> Server</label>
+    <label><input type="radio" name="kind"> Cloud</label>
+    <label><input type="radio" name="kind"> File</label>
+  </div>
+  <p id="extra" hidden>Extra paragraph revealed by the second state.</p>
+  <div class="actions">
+    <button>Connect</button>
+    <button>Cancel</button>
+    <button id="more" onclick="document.getElementById('extra').hidden = false">More</button>
+  </div>
+</aside>
+</body>
+</html>
