@@ -68,17 +68,24 @@ export interface PlanView { kind: string; dir: string; files: PlanFile[]; skippe
 
 export interface FileResult {
   name: string; outName: string; rawBytes: number; outBytes: number; sha256: string; serverDigest?: string; verified: boolean;
-  changedWhileCopying?: boolean; linesScrubbed: number; linesDropped: number; status: string; note?: string;
+  changedWhileCopying?: boolean; linesScrubbed: number; linesDropped: number; status: string; note?: string; reason?: FileFailureReason;
 }
 export interface PulledResult {
   jobId: string; server: string; kind: string; serverFolder: string; stagedAt: string; started: string; finished: string;
   files: FileResult[]; skipped: SkippedFile[]; interrupted: boolean; bytesCopied: number;
 }
-export interface JobProgress { file: string; fileBytes: number; jobBytes: number; filesTotal: number; filesDone: number }
+export type FileFailureReason = 'not-plain-text' | 'too-big' | 'job-limit' | 'gone' | 'mismatch' | 'disk' | '';
+export type StopReason = 'time-limit' | 'user' | 'connection' | '';
+export interface ActiveFile { name: string; bytes: number; size: number }
+export interface JobProgress {
+  file: string; fileBytes: number; jobBytes: number; filesTotal: number; filesDone: number;
+  planBytes?: number; bytesDone?: number; bytesPerSec?: number; lastDataAt?: string; quietSeconds?: number;
+  active?: ActiveFile[]; filesFailed?: number;
+}
 export type JobState = 'running' | 'done' | 'failed' | 'stopped';
 export interface JobView {
   id: string; server: string; machine?: string; kind: string; dir: string; state: JobState; started: string; finished?: string;
-  progress?: JobProgress; result?: PulledResult; failure?: Failure; blackboxId?: string; blackboxName?: string; blackboxNote?: string;
+  progress?: JobProgress; result?: PulledResult; failure?: Failure; blackboxId?: string; blackboxName?: string; blackboxNote?: string; stopReason?: StopReason;
 }
 
 /** What a refused call says. `error` and `next` are the backend's own sentences. */
@@ -648,6 +655,49 @@ export function jobPercent(job: Pick<JobView, 'state' | 'progress'>, plannedByte
   if (job.state === 'done') return 100;
   if (!plannedBytes || plannedBytes <= 0 || !job.progress) return null;
   return Math.max(0, Math.min(99, Math.floor((job.progress.jobBytes / plannedBytes) * 100)));
+}
+
+export function copyPercent(done = 0, total = 0, previous = 0): number {
+  const percent = Number.isFinite(done) && Number.isFinite(total) && total > 0 ? Math.floor(done / total * 100) : 0;
+  return Math.min(100, Math.max(0, percent, Number.isFinite(previous) ? previous : 0));
+}
+
+export function speedText(rate = 0): string {
+  return rate > 0 && Number.isFinite(rate) ? formatBytes(rate) + '/s' : '';
+}
+
+export function etaText(done = 0, total = 0, rate = 0): string {
+  if (!speedText(rate) || !(total > done) || !Number.isFinite(total - done)) return '';
+  const minutes = (total - done) / rate / 60;
+  return Number.isFinite(minutes) ? 'about ' + Math.max(1, Math.ceil(minutes)) + ' min left' : '';
+}
+
+export function activeFiles(progress?: JobProgress, planned: readonly PlanFile[] = []): ActiveFile[] {
+  if (progress?.active) return progress.active.slice(0, 3);
+  if (!progress?.file) return [];
+  return [{ name: progress.file, bytes: progress.fileBytes, size: planned.find((f) => f.name === progress.file)?.size ?? 0 }];
+}
+
+export function leftOutCount(names: readonly string[] = []): number {
+  return new Set(names).size;
+}
+
+export type CopyStatus = 'waiting' | 'copying' | 'slow' | 'quiet' | 'stuck' | 'limited' | 'stopped' | 'done' | 'doneLeftOut' | 'failedFile' | 'partialDone' | 'failed' | 'leftOut' | 'notCopied';
+
+export function stopCopyStatus(reason?: StopReason): 'limited' | 'stopped' | 'stuck' {
+  if (reason === 'time-limit') return 'limited';
+  return reason === 'connection' ? 'stuck' : 'stopped';
+}
+
+export function fileFailureAction(reason?: string): 'leave-out' | 'retry' {
+  return reason === 'not-plain-text' || reason === 'too-big' || reason === 'job-limit' || reason === 'gone' ? 'leave-out' : 'retry';
+}
+
+/** The API accepts a union of Go file-name patterns, including on a resume. */
+export function selectedFilePattern(names: readonly string[], excluded: readonly string[]): string | null {
+  const forbidden = new Set(excluded.map((name) => name.toLowerCase()));
+  if (names.some((name) => !name || name.trim() !== name || /[|/\\\x00-\x1f]/.test(name) || forbidden.has(name.toLowerCase()))) return null;
+  return [...new Set(names)].map((name) => name.replace(/[?*\[]/g, '\\$&')).join('|');
 }
 
 export interface ResultSummary { files: number; verified: number; notChecked: number; changed: number; linesHidden: number; linesDropped: number; bytes: number }

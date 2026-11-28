@@ -16,6 +16,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -33,6 +34,9 @@ const (
 	statusDone      = "done"
 	statusFailed    = "failed"
 	statusInterrupt = "interrupted"
+	rateWindow      = 15 * time.Second
+	rateSampleEvery = 250 * time.Millisecond
+	readEmitEvery   = 500 * time.Millisecond
 )
 
 // Options configure one pull job.
@@ -52,12 +56,25 @@ type Options struct {
 
 // Progress is a snapshot for the screen or the CLI.
 type Progress struct {
-	JobID      string
-	File       string
-	FileBytes  int64 // raw bytes of File copied so far
-	JobBytes   int64 // raw bytes of the whole job copied in this run
-	FilesTotal int
-	FilesDone  int
+	JobID       string
+	File        string
+	FileBytes   int64 // raw bytes of File copied so far
+	JobBytes    int64 // raw bytes of the whole job copied in this run
+	FilesTotal  int
+	FilesDone   int
+	PlanBytes   int64
+	BytesDone   int64
+	BytesPerSec float64
+	LastDataAt  time.Time
+	Active      []ActiveFile
+	FilesFailed int
+}
+
+// ActiveFile tracks raw bytes read, including any resumed offset.
+type ActiveFile struct {
+	Name  string `json:"name"`
+	Bytes int64  `json:"bytes"`
+	Size  int64  `json:"size"`
 }
 
 // FileResult is the outcome for one file.
@@ -74,6 +91,7 @@ type FileResult struct {
 	Dropped      int    `json:"linesDropped"`
 	Status       string `json:"status"` // done, failed, interrupted
 	Note         string `json:"note,omitempty"`
+	Reason       string `json:"reason,omitempty"`
 }
 
 // Result is the whole job. It is also written as pull-record.json next to the files, so a pulled recorder folder keeps its own manifest.json.
@@ -88,6 +106,7 @@ type Result struct {
 	Files       []FileResult `json:"files"`
 	Skipped     []Skipped    `json:"skipped"`
 	Interrupted bool         `json:"interrupted"`
+	StopReason  string       `json:"stopReason,omitempty"`
 	Bytes       int64        `json:"bytesCopied"`
 }
 
@@ -146,30 +165,58 @@ func Run(ctx context.Context, t transport.Transport, req Request, plan Plan, opt
 	ctx, cancel := context.WithTimeout(ctx, lim.MaxDuration)
 	defer cancel()
 
-	j := &job{t: t, req: req, opt: opt, lim: lim, dir: dir, th: newThrottle(lim.BytesPerSec), total: len(plan.Files)}
+	j := &job{t: t, req: req, opt: opt, lim: lim, dir: dir, th: newThrottle(lim.BytesPerSec), total: len(plan.Files), planBytes: plan.Bytes}
 	res := Result{JobID: opt.JobID, Server: opt.Server, Kind: req.Kind, Dir: req.Dir, StagedAt: dir, Started: time.Now().UTC(), Skipped: plan.Skipped, Files: make([]FileResult, len(plan.Files))}
 
 	used := map[string]bool{}
 	outs := make([]string, len(plan.Files))
+	states := make([]fileState, len(plan.Files))
+	// Find every reusable file before the first snapshot so resumed progress starts with those bytes.
 	for i, pf := range plan.Files {
-		outs[i] = safeName(pf.Name, used)
+		out := safeName(pf.Name, used)
+		outs[i] = out
+		st := &states[i]
+		if b, err := os.ReadFile(filepath.Join(dir, out+".state")); err == nil { //nolint:gosec // path comes from a checked, app-owned location
+			_ = json.Unmarshal(b, st)
+		}
+		if st.Size == pf.Size && st.MTime == pf.MTime.Unix() && st.Result != nil && st.Result.Status == statusDone {
+			if fi, err := os.Stat(filepath.Join(dir, out)); err == nil && fi.Size() == st.Result.OutBytes {
+				res.Files[i] = *st.Result
+				j.settle(pf, statusDone)
+			}
+		}
 	}
+	j.progress("", 0)
 	sem := make(chan struct{}, lim.Parallel)
 	var wg sync.WaitGroup
 	for i := range plan.Files {
+		if res.Files[i].Status == statusDone {
+			continue
+		}
 		wg.Add(1)
 		sem <- struct{}{}
 		go func(i int) {
 			defer wg.Done()
 			defer func() { <-sem }()
-			res.Files[i] = j.copyFile(ctx, plan.Files[i], outs[i])
-			j.fileDone(plan.Files[i].Name)
+			pf := plan.Files[i]
+			res.Files[i] = j.copyFile(ctx, pf, outs[i], states[i])
+			j.fileDone(pf, res.Files[i].Status)
 		}(i)
 	}
 	wg.Wait()
 	for _, f := range res.Files {
 		if f.Status == statusInterrupt {
 			res.Interrupted = true
+		}
+	}
+	if res.Interrupted {
+		switch ctx.Err() {
+		case context.DeadlineExceeded:
+			res.StopReason = "time-limit"
+		case context.Canceled:
+			res.StopReason = "user"
+		default:
+			res.StopReason = "connection"
 		}
 	}
 	res.Bytes = j.bytes()
@@ -207,9 +254,23 @@ type job struct {
 	th    *throttle
 	total int
 
-	mu        sync.Mutex
-	jobBytes  int64
-	filesDone int
+	mu          sync.Mutex
+	jobBytes    int64
+	planBytes   int64
+	doneBytes   int64
+	filesDone   int
+	filesFailed int
+	active      []ActiveFile
+	lastData    time.Time
+	lastEmit    time.Time
+	rateSamples [rateWindow/rateSampleEvery + 1]rateSample
+	rateFirst   int
+	rateCount   int
+}
+
+type rateSample struct {
+	at    time.Time
+	bytes int64
 }
 
 func (j *job) bytes() int64 {
@@ -218,30 +279,106 @@ func (j *job) bytes() int64 {
 	return j.jobBytes
 }
 
-func (j *job) add(n int64) error {
+func (j *job) tick(file string, n int64) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	j.jobBytes += n
+	now := time.Now()
+	j.lastData = now
+	j.pruneRate(now)
+	last := (j.rateFirst + j.rateCount + len(j.rateSamples) - 1) % len(j.rateSamples)
+	if j.rateCount == 0 || now.Sub(j.rateSamples[last].at) >= rateSampleEvery {
+		j.rateSamples[(last+1)%len(j.rateSamples)] = rateSample{at: now, bytes: j.jobBytes}
+		j.rateCount++
+	}
+	for i := range j.active {
+		if j.active[i].Name == file {
+			j.active[i].Bytes += n
+			if now.Sub(j.lastEmit) >= readEmitEvery {
+				j.emit(now, file, j.active[i].Bytes)
+			}
+			break
+		}
+	}
 	if j.jobBytes > j.lim.PerJob {
 		return errJobLimit
 	}
 	return nil
 }
 
+func (j *job) pruneRate(now time.Time) {
+	for j.rateCount > 0 && now.Sub(j.rateSamples[j.rateFirst].at) > rateWindow {
+		j.rateFirst = (j.rateFirst + 1) % len(j.rateSamples)
+		j.rateCount--
+	}
+}
+
 func (j *job) progress(file string, fileBytes int64) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.emit(time.Now(), file, fileBytes)
+}
+
+// The caller holds j.mu through emit so snapshots arrive in order.
+func (j *job) emit(now time.Time, file string, fileBytes int64) {
 	if j.opt.Progress == nil {
 		return
 	}
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	j.opt.Progress(Progress{JobID: j.opt.JobID, File: file, FileBytes: fileBytes, JobBytes: j.jobBytes, FilesTotal: j.total, FilesDone: j.filesDone})
+	j.lastEmit = now
+	j.pruneRate(now)
+	var rate float64
+	if j.rateCount > 0 {
+		first := j.rateSamples[j.rateFirst]
+		if elapsed := j.lastData.Sub(first.at); elapsed >= time.Second {
+			rate = float64(j.jobBytes-first.bytes) / elapsed.Seconds()
+		}
+	}
+	bytesDone := j.doneBytes
+	for _, f := range j.active {
+		bytesDone += f.Bytes
+	}
+	j.opt.Progress(Progress{
+		JobID: j.opt.JobID, File: file, FileBytes: fileBytes, JobBytes: j.jobBytes,
+		FilesTotal: j.total, FilesDone: j.filesDone, FilesFailed: j.filesFailed,
+		PlanBytes: j.planBytes, BytesDone: bytesDone, BytesPerSec: rate, LastDataAt: j.lastData,
+		Active: slices.Clone(j.active[:min(len(j.active), 3)]),
+	})
 }
 
-func (j *job) fileDone(name string) {
+func (j *job) fileStarted(pf PlanFile, offset int64) {
 	j.mu.Lock()
-	j.filesDone++
-	j.mu.Unlock()
-	j.progress(name, 0)
+	defer j.mu.Unlock()
+	j.active = append(j.active, ActiveFile{Name: pf.Name, Bytes: offset, Size: pf.Size})
+	j.emit(time.Now(), pf.Name, offset)
+}
+
+func (j *job) fileDone(pf PlanFile, status string) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.settle(pf, status)
+	j.emit(time.Now(), pf.Name, 0)
+}
+
+// settle runs before workers start or with j.mu held.
+func (j *job) settle(pf PlanFile, status string) {
+	var copied int64
+	for i, file := range j.active {
+		if file.Name == pf.Name {
+			copied = file.Bytes
+			j.active = slices.Delete(j.active, i, i+1)
+			break
+		}
+	}
+	switch status {
+	case statusDone:
+		j.doneBytes += max(pf.Size, copied)
+		j.filesDone++
+	case statusFailed:
+		j.doneBytes += pf.Size
+		j.filesFailed++
+	case statusInterrupt:
+		j.doneBytes += copied
+	}
 }
 
 // serverPath joins the folder and a file name with the folder's own separator.
@@ -253,44 +390,38 @@ func serverPath(dir, name string) string {
 	return strings.TrimRight(dir, `\/`) + sep + name
 }
 
-func (j *job) copyFile(ctx context.Context, pf PlanFile, out string) FileResult {
+func (j *job) copyFile(ctx context.Context, pf PlanFile, out string, st fileState) FileResult {
 	fr := FileResult{Name: pf.Name, OutName: out}
-	fail := func(note string) FileResult {
-		fr.Status, fr.Note = statusFailed, note
+	fail := func(reason, note string) FileResult {
+		fr.Status, fr.Reason, fr.Note = statusFailed, reason, note
 		return fr
 	}
 	statePath := filepath.Join(j.dir, out+".state")
 	partPath := filepath.Join(j.dir, out+".part")
 	finalPath := filepath.Join(j.dir, out)
 
-	var st fileState
-	if b, err := os.ReadFile(statePath); err == nil { //nolint:gosec // path comes from a checked, app-owned location
-		_ = json.Unmarshal(b, &st)
-	}
 	if st.Size != pf.Size || st.MTime != pf.MTime.Unix() { // new file, or the server file changed since: start over
 		st = fileState{Size: pf.Size, MTime: pf.MTime.Unix()}
 		_ = os.Remove(partPath)
 	}
 	if st.Result != nil && st.Result.Status == statusDone {
-		if fi, err := os.Stat(finalPath); err == nil && fi.Size() == st.Result.OutBytes {
-			return *st.Result
-		}
+		// The completed output was missing or short during the initial scan.
 		st = fileState{Size: pf.Size, MTime: pf.MTime.Unix()}
 	}
 
 	part, err := os.OpenFile(partPath, os.O_RDWR|os.O_CREATE, 0o600) //nolint:gosec // path comes from a checked, app-owned location
 	if err != nil {
-		return fail("Could not create the staging file.")
+		return fail("disk", "Could not create the staging file.")
 	}
 	defer part.Close() //nolint:errcheck // best-effort cleanup, nothing to do on failure
 	if fi, err := part.Stat(); err != nil || fi.Size() < st.OutBytes {
 		st = fileState{Size: pf.Size, MTime: pf.MTime.Unix()} // the staged part is gone or short: restart
 	}
 	if err := part.Truncate(st.OutBytes); err != nil {
-		return fail("Could not prepare the staging file.")
+		return fail("disk", "Could not prepare the staging file.")
 	}
 	if _, err := part.Seek(st.OutBytes, io.SeekStart); err != nil {
-		return fail("Could not prepare the staging file.")
+		return fail("disk", "Could not prepare the staging file.")
 	}
 	h := sha256.New()
 	if st.Hash != "" {
@@ -306,12 +437,13 @@ func (j *job) copyFile(ctx context.Context, pf PlanFile, out string) FileResult 
 		}
 	}
 
+	j.fileStarted(pf, st.RawOff)
 	rc, err := j.t.Open(ctx, serverPath(j.req.Dir, pf.Name), st.RawOff)
 	if err != nil {
 		return j.stopped(ctx, fr, "Could not open the file on the server: "+err.Error())
 	}
 	defer rc.Close() //nolint:errcheck // best-effort cleanup, nothing to do on failure
-	br := bufio.NewReaderSize(&meter{r: rc, ctx: ctx, j: j}, 64<<10)
+	br := bufio.NewReaderSize(&meter{r: rc, ctx: ctx, j: j, file: pf.Name}, 64<<10)
 	bw := bufio.NewWriterSize(part, 64<<10)
 
 	off, outBytes := st.RawOff, st.OutBytes
@@ -338,7 +470,7 @@ func (j *job) copyFile(ctx context.Context, pf PlanFile, out string) FileResult 
 	for {
 		line, n, partial, rerr := readLine(br, h, j.lim.MaxLine)
 		if errors.Is(rerr, errJobLimit) {
-			return fail(fmt.Sprintf("The job reached its %s total limit. Narrow the time range or the pattern.", human(j.lim.PerJob)))
+			return fail("job-limit", fmt.Sprintf("The job reached its %s total limit. Narrow the time range or the pattern.", human(j.lim.PerJob)))
 		}
 		if rerr != nil && rerr != io.EOF {
 			if partial == 0 { // stopped on a line boundary: keep everything so far
@@ -352,7 +484,7 @@ func (j *job) copyFile(ctx context.Context, pf PlanFile, out string) FileResult 
 			if off > j.lim.PerFile {
 				_ = os.Remove(partPath)
 				_ = os.Remove(statePath)
-				return fail(fmt.Sprintf("The file grew past the %s limit while it was being copied.", human(j.lim.PerFile)))
+				return fail("too-big", fmt.Sprintf("The file grew past the %s limit while it was being copied.", human(j.lim.PerFile)))
 			}
 			switch {
 			case line == nil: // a line longer than MaxLine, or the scrubber failed: dropped
@@ -360,7 +492,7 @@ func (j *job) copyFile(ctx context.Context, pf PlanFile, out string) FileResult 
 			case bytes.IndexByte(line, 0) >= 0:
 				_ = os.Remove(partPath)
 				_ = os.Remove(statePath)
-				return fail("This is not a plain text file (it may be UTF-16 or binary), so it was not copied.")
+				return fail("not-plain-text", "This is not a plain text file (it may be UTF-16 or binary), so it was not copied.")
 			default:
 				s := strings.TrimRight(string(line), "\r\n")
 				clean, changed, ok := scrubLine(j.req.Kind, s)
@@ -374,12 +506,12 @@ func (j *job) copyFile(ctx context.Context, pf PlanFile, out string) FileResult 
 				m, werr := bw.WriteString(clean + "\n")
 				outBytes += int64(m)
 				if werr != nil {
-					return fail("Could not write to the staging folder: " + werr.Error())
+					return fail("disk", "Could not write to the staging folder: "+werr.Error())
 				}
 			}
 			if sinceCP >= checkpointEvery {
 				if err := checkpoint(); err != nil {
-					return fail("Could not save progress: " + err.Error())
+					return fail("disk", "Could not save progress: "+err.Error())
 				}
 			}
 		}
@@ -388,10 +520,10 @@ func (j *job) copyFile(ctx context.Context, pf PlanFile, out string) FileResult 
 		}
 	}
 	if err := bw.Flush(); err != nil {
-		return fail("Could not write to the staging folder: " + err.Error())
+		return fail("disk", "Could not write to the staging folder: "+err.Error())
 	}
 	if err := part.Sync(); err != nil {
-		return fail("Could not write to the staging folder: " + err.Error())
+		return fail("disk", "Could not write to the staging folder: "+err.Error())
 	}
 	part.Close() //nolint:errcheck,gosec // best-effort cleanup, nothing to do on failure
 
@@ -411,12 +543,12 @@ func (j *job) copyFile(ctx context.Context, pf PlanFile, out string) FileResult 
 			if fr.ServerDigest != "" {
 				_ = os.Remove(partPath)
 				_ = os.Remove(statePath)
-				return fail("The copy does not match the file on the server, so it was thrown away. Try again.")
+				return fail("mismatch", "The copy does not match the file on the server, so it was thrown away. Try again.")
 			}
 		} else if j.vanished(ctx, pf) {
 			_ = os.Remove(partPath)
 			_ = os.Remove(statePath)
-			return fail("The file is gone from the server, or is no longer a plain file, so the copy was thrown away.")
+			return fail("gone", "The file is gone from the server, or is no longer a plain file, so the copy was thrown away.")
 		} else {
 			fr.Changed = true
 			fr.Note = "The file changed on the server while it was being copied, so this copy is a snapshot that could not be checked."
@@ -424,7 +556,7 @@ func (j *job) copyFile(ctx context.Context, pf PlanFile, out string) FileResult 
 	}
 	_ = os.Remove(finalPath)
 	if err := os.Rename(partPath, finalPath); err != nil {
-		return fail("Could not finish the staged file: " + err.Error())
+		return fail("disk", "Could not finish the staged file: "+err.Error())
 	}
 	fr.Status = statusDone
 	st.Result = &fr
@@ -508,15 +640,16 @@ func readLine(br *bufio.Reader, h io.Writer, max int) (line []byte, n int, parti
 
 // meter counts bytes against the job limit and the shared speed ceiling.
 type meter struct {
-	r   io.Reader
-	ctx context.Context
-	j   *job
+	r    io.Reader
+	ctx  context.Context
+	j    *job
+	file string
 }
 
 func (m *meter) Read(p []byte) (int, error) {
 	n, err := m.r.Read(p)
 	if n > 0 {
-		if e := m.j.add(int64(n)); e != nil {
+		if e := m.j.tick(m.file, int64(n)); e != nil {
 			return n, e
 		}
 		if e := m.j.th.wait(m.ctx, int64(n)); e != nil {

@@ -704,16 +704,17 @@ type srvJob struct {
 	kind, dir  string
 	started    time.Time
 
-	mu       sync.Mutex
-	state    string // running, done, failed, stopped
-	progress pull.Progress
-	result   *service.Pulled
-	failure  *srvFailure
-	finished time.Time
-	bbID     string
-	bbName   string
-	bbNote   string
-	cancel   context.CancelFunc
+	mu        sync.Mutex
+	state     string // running, done, failed, stopped
+	progress  pull.Progress
+	result    *service.Pulled
+	failure   *srvFailure
+	finished  time.Time
+	bbID      string
+	bbName    string
+	bbNote    string
+	cancel    context.CancelFunc
+	cancelled bool
 }
 
 type srvJobs struct {
@@ -784,25 +785,33 @@ func (j *srvJob) running() bool {
 }
 
 type srvProgressView struct {
-	File       string `json:"file"`
-	FileBytes  int64  `json:"fileBytes"`
-	JobBytes   int64  `json:"jobBytes"`
-	FilesTotal int    `json:"filesTotal"`
-	FilesDone  int    `json:"filesDone"`
+	File         string            `json:"file"`
+	FileBytes    int64             `json:"fileBytes"`
+	JobBytes     int64             `json:"jobBytes"`
+	FilesTotal   int               `json:"filesTotal"`
+	FilesDone    int               `json:"filesDone"`
+	PlanBytes    int64             `json:"planBytes"`
+	BytesDone    int64             `json:"bytesDone"`
+	BytesPerSec  float64           `json:"bytesPerSec"`
+	LastDataAt   *time.Time        `json:"lastDataAt,omitempty"`
+	QuietSeconds int               `json:"quietSeconds"`
+	Active       []pull.ActiveFile `json:"active"`
+	FilesFailed  int               `json:"filesFailed"`
 }
 
 type srvJobView struct {
-	ID       string           `json:"id"`
-	Server   string           `json:"server"`
-	Machine  string           `json:"machine,omitempty"`
-	Kind     string           `json:"kind"`
-	Dir      string           `json:"dir"`
-	State    string           `json:"state"`
-	Started  time.Time        `json:"started"`
-	Finished *time.Time       `json:"finished,omitempty"`
-	Progress *srvProgressView `json:"progress,omitempty"`
-	Result   *service.Pulled  `json:"result,omitempty"`
-	Failure  *srvFailure      `json:"failure,omitempty"`
+	ID         string           `json:"id"`
+	Server     string           `json:"server"`
+	Machine    string           `json:"machine,omitempty"`
+	Kind       string           `json:"kind"`
+	Dir        string           `json:"dir"`
+	State      string           `json:"state"`
+	StopReason string           `json:"stopReason,omitempty"`
+	Started    time.Time        `json:"started"`
+	Finished   *time.Time       `json:"finished,omitempty"`
+	Progress   *srvProgressView `json:"progress,omitempty"`
+	Result     *service.Pulled  `json:"result,omitempty"`
+	Failure    *srvFailure      `json:"failure,omitempty"`
 	// Blackbox is the saved Blackbox a pulled recording was added as, so the Blackbox view reads it.
 	BlackboxID   string `json:"blackboxId,omitempty"`
 	BlackboxName string `json:"blackboxName,omitempty"`
@@ -814,13 +823,32 @@ func (j *srvJob) view() srvJobView {
 	defer j.mu.Unlock()
 	v := srvJobView{ID: j.id, Server: j.server, Machine: j.machine, Kind: j.kind, Dir: j.dir, State: j.state, Started: j.started, Result: j.result, Failure: j.failure,
 		BlackboxID: j.bbID, BlackboxName: j.bbName, BlackboxNote: j.bbNote}
+	if j.cancelled {
+		v.StopReason = "user"
+	} else if j.result != nil {
+		v.StopReason = j.result.StopReason
+	}
 	if !j.finished.IsZero() {
 		f := j.finished
 		v.Finished = &f
 	}
 	if j.state == "running" || j.progress.FilesTotal > 0 {
 		p := j.progress
-		v.Progress = &srvProgressView{File: p.File, FileBytes: p.FileBytes, JobBytes: p.JobBytes, FilesTotal: p.FilesTotal, FilesDone: p.FilesDone}
+		v.Progress = &srvProgressView{
+			File: p.File, FileBytes: p.FileBytes, JobBytes: p.JobBytes, FilesTotal: p.FilesTotal, FilesDone: p.FilesDone,
+			PlanBytes: p.PlanBytes, BytesDone: p.BytesDone, BytesPerSec: p.BytesPerSec, Active: p.Active, FilesFailed: p.FilesFailed,
+		}
+		if v.Progress.Active == nil {
+			v.Progress.Active = []pull.ActiveFile{}
+		}
+		since := j.started
+		if !p.LastDataAt.IsZero() {
+			v.Progress.LastDataAt = &p.LastDataAt
+			since = p.LastDataAt
+		}
+		if j.state == "running" {
+			v.Progress.QuietSeconds = max(0, int(time.Now().Sub(since)/time.Second))
+		}
 	}
 	return v
 }
@@ -982,7 +1010,10 @@ func (h *handler) srvJobCancel(w http.ResponseWriter, r *http.Request, arg strin
 		writeJSON(w, http.StatusNotFound, srvFailure{Error: "That pull is not known any more.", Reason: "not-listed"}, 4096)
 		return
 	}
+	j.mu.Lock()
+	j.cancelled = true
 	j.cancel()
+	j.mu.Unlock()
 	h.event(r, "servers.pull.cancelled", "server", server, "job", job)
 	w.WriteHeader(http.StatusNoContent)
 }

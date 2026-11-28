@@ -524,6 +524,149 @@ test('the result counts only the files that were copied', () => {
   assert.equal(sv.resultSummary(undefined).files, 0);
 });
 
+test('smart copy progress clamps bytes and keeps the displayed high point on resume', () => {
+  assert.equal(sv.copyPercent(), 0);
+  assert.equal(sv.copyPercent(50, 200), 25);
+  assert.equal(sv.copyPercent(2, 3), 66);
+  assert.equal(sv.copyPercent(-1, 100), 0);
+  assert.equal(sv.copyPercent(110, 100), 100);
+  assert.equal(sv.copyPercent(2, 100, 80), 80);
+  assert.equal(sv.copyPercent(0, 0, 80), 80);
+  assert.equal(sv.copyPercent(Infinity, 10), 0);
+});
+
+test('rates and time estimates appear only with usable progress', () => {
+  assert.equal(sv.speedText(), '');
+  assert.equal(sv.speedText(Infinity), '');
+  assert.equal(sv.speedText(3_200_000), '3.2 MB/s');
+  assert.equal(sv.etaText(0, 10_000), '');
+  assert.equal(sv.etaText(0, 23_000, 100), 'about 4 min left');
+  assert.equal(sv.etaText(9, 10, 10), 'about 1 min left');
+  assert.equal(sv.etaText(10, 10, 10), '');
+});
+
+test('the active file list is capped and supports older progress', () => {
+  const running = ['a', 'b', 'c', 'd'].map((name) => ({ name, bytes: 5, size: 20 }));
+  assert.deepEqual(sv.activeFiles({ active: running }), running.slice(0, 3));
+  assert.deepEqual(sv.activeFiles({ active: [], file: 'a' }), []);
+  assert.deepEqual(sv.activeFiles({ file: 'a', fileBytes: 5 }, [{ name: 'a', size: 20 }]), running.slice(0, 1));
+  assert.deepEqual(sv.activeFiles(), []);
+  assert.equal(sv.leftOutCount(['ERRORLOG', 'ERRORLOG', 'other']), 2);
+  assert.equal(sv.leftOutCount(), 0);
+});
+
+test('stop reasons map to the prototype statuses and permanent files are left out', () => {
+  assert.equal(sv.stopCopyStatus('time-limit'), 'limited');
+  assert.equal(sv.stopCopyStatus('user'), 'stopped');
+  assert.equal(sv.stopCopyStatus('connection'), 'stuck');
+  assert.equal(sv.stopCopyStatus(), 'stopped');
+  for (const reason of ['not-plain-text', 'too-big', 'job-limit', 'gone']) assert.equal(sv.fileFailureAction(reason), 'leave-out');
+  for (const reason of ['mismatch', 'disk', '', 'new-reason', undefined]) assert.equal(sv.fileFailureAction(reason), 'retry');
+});
+
+test('a narrowed pull matches literal selected names without including an excluded file', () => {
+  assert.equal(sv.selectedFilePattern(['a.log', 'b.log', 'a.log'], ['ERRORLOG']), 'a.log|b.log');
+  assert.equal(sv.selectedFilePattern(['a[2].log', 'b?.log'], []), 'a\\[2].log|b\\?.log');
+  assert.equal(sv.selectedFilePattern(['a.log'], ['A.LOG']), null);
+  assert.equal(sv.selectedFilePattern(['a|b.log'], []), null);
+});
+
+function copyFlow(startPull) {
+  const requests = [];
+  const jobs = {
+    startPull(_, body) { requests.push(body); return startPull(requests.length, body); }
+  };
+  const { ServersFlow } = loadTypeScript('src/lib/serversFlow.svelte.ts', {
+    './serversApi': { serversApi: jobs },
+    './visibility': { pacedSleep: async () => {} },
+  });
+  const flow = new ServersFlow({ windows: () => null, now: () => NOW });
+  flow.server = { id: 's' };
+  const key = 'machine|iis|/logs';
+  const files = ['a.log', 'b.log', 'ERRORLOG'].map((name) => ({ name, size: 50, mtime: '' }));
+  flow.targets = [{ key, machine: 'machine', kind: 'iis', pullKind: 'iis', label: 'Logs', dir: '/logs' }];
+  flow.rows[key] = { on: true, state: 'ok', range: '72', plan: { files, bytes: 150 } };
+  return { flow, key, requests };
+}
+
+test('time-limit resumes reuse the job id and stop automatically after six attempts', async () => {
+  const { flow, key, requests } = copyFlow((attempt) => ({
+    id: 'job-1', kind: 'iis', state: 'stopped', stopReason: 'time-limit',
+    progress: { planBytes: 1000, bytesDone: 100 * attempt, filesTotal: 10, filesDone: 1 },
+  }));
+  await flow.startPulls();
+  assert.equal(requests.length, 7);
+  assert.equal(requests[0].resume, undefined);
+  assert.ok(requests.slice(1).every((body) => body.resume === 'job-1'));
+  assert.equal(flow.pulls[key].state, 'stopped');
+  assert.equal(flow.pulls[key].continuing, false);
+  assert.equal(flow.copyTotals.percent, 70);
+  await flow.resume(key);
+  assert.equal(requests.length, 8);
+  assert.equal(requests[7].resume, 'job-1');
+});
+
+test('a second limit without progress or a refused start leaves Resume available', async () => {
+  const job = { id: 'job-1', kind: 'iis', state: 'stopped', stopReason: 'time-limit', progress: { filesDone: 1 } };
+  const stagnant = copyFlow(async () => job);
+  await stagnant.flow.startPulls();
+  assert.equal(stagnant.requests.length, 2);
+  assert.equal(stagnant.flow.pulls[stagnant.key].state, 'stopped');
+
+  const refused = copyFlow(async (attempt) => {
+    if (attempt === 2) throw new Error('Start refused');
+    return job;
+  });
+  await refused.flow.startPulls();
+  assert.equal(refused.requests.length, 2);
+  assert.equal(refused.flow.pulls[refused.key].state, 'stopped');
+  assert.equal(refused.flow.pulls[refused.key].continuing, false);
+  assert.ok(refused.flow.pulls[refused.key].failure);
+});
+
+test('leaving a permanent failure out resumes the remaining selection, or goes straight to step 7', async () => {
+  const saved = (name) => ({ name, status: 'done', rawBytes: 50, outBytes: 40 });
+  const failed = { name: 'ERRORLOG', status: 'failed', reason: 'not-plain-text', rawBytes: 50 };
+  const restart = copyFlow((attempt) => ({
+    id: 'job-1', kind: 'iis', state: attempt === 1 ? 'failed' : 'done',
+    result: { files: attempt === 1 ? [saved('a.log'), failed] : [saved('a.log'), saved('b.log')] },
+  }));
+  await restart.flow.startPulls();
+  await restart.flow.actOnFile(restart.key, failed.name);
+  assert.equal(restart.requests[1].resume, 'job-1');
+  assert.equal(restart.requests[1].pattern, 'a.log|b.log');
+  assert.deepEqual(restart.flow.rows[restart.key].plan.files.map((file) => file.name), ['a.log', 'b.log']);
+  assert.equal(restart.flow.step, 'land');
+  assert.deepEqual(restart.flow.pulls[restart.key].leftOut, [failed]);
+
+  const completed = copyFlow(() => ({
+    id: 'job-1', kind: 'iis', state: 'failed', result: { files: [saved('a.log'), saved('b.log'), failed] },
+  }));
+  await completed.flow.startPulls();
+  await completed.flow.actOnFile(completed.key, failed.name);
+  assert.equal(completed.requests.length, 1);
+  assert.equal(completed.flow.step, 'land');
+  assert.equal(completed.flow.copyTotals.percent, 100);
+});
+
+test('retrying a failed file keeps finished files and the other failures', async () => {
+  const saved = (name) => ({ name, status: 'done', rawBytes: 50, outBytes: 40 });
+  const other = { name: 'ERRORLOG', status: 'failed', reason: 'not-plain-text' };
+  const retry = copyFlow((attempt) => ({
+    id: 'job-1', kind: 'iis', state: attempt === 1 ? 'failed' : 'done',
+    result: { files: attempt === 1 ? [saved('a.log'), { name: 'b.log', status: 'failed', reason: 'mismatch' }, other] : [saved('a.log'), saved('b.log')] },
+  }));
+  await retry.flow.startPulls();
+  await retry.flow.actOnFile(retry.key, 'b.log');
+  assert.equal(retry.requests[1].pattern, 'a.log|b.log');
+  assert.equal(retry.requests[1].resume, 'job-1');
+  assert.equal(retry.flow.pulls[retry.key].state, 'failed');
+  assert.deepEqual(retry.flow.pulls[retry.key].result.files.filter((file) => file.status === 'failed'), [other]);
+  await retry.flow.actOnFile(retry.key, 'ERRORLOG');
+  assert.equal(retry.requests.length, 2);
+  assert.equal(retry.flow.step, 'land');
+});
+
 test('a copied file is fetched from the copy of its own server and job, with the name made safe for a URL', () => {
   assert.equal(sv.pulledFileUrl('s 1', 'j/1', 'a b.log'), '/api/servers/s%201/pulls/j%2F1/files/a%20b.log');
 });

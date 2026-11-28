@@ -344,3 +344,144 @@ func TestCancelledRunIsResumable(t *testing.T) {
 		t.Fatalf("%+v %v", res, err)
 	}
 }
+
+func TestProgressOnResumeIncludesCachedFilesAndOffsets(t *testing.T) {
+	f := newFake(map[string]string{"a.log": "cached\n", "b.log": "one\ntwo\n"})
+	dir := t.TempDir()
+	if res, err := run(t, f, "applog", "a.log", Limits{}, "j", dir); err != nil || !res.OK() {
+		t.Fatal(res, err)
+	}
+	f.failAfter = 4
+	if res, err := run(t, f, "applog", "b.log", Limits{}, "j", dir); err != nil || res.StopReason != "connection" {
+		t.Fatal(res, err)
+	}
+	ctx := context.Background()
+	req := Request{Kind: "applog", Dir: "/var/log/x"}
+	plan, err := BuildPlan(ctx, f, req, Limits{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var updates []Progress
+	res, err := Run(ctx, f, req, plan, Options{StagingDir: dir, JobID: "j", Free: testFree,
+		Progress: func(p Progress) { updates = append(updates, p) }})
+	if err != nil || !res.OK() || res.StopReason != "" || len(updates) < 3 {
+		t.Fatalf("resume: %+v, %v, progress: %+v", res, err, updates)
+	}
+	initial, started, done := updates[0], updates[1], updates[len(updates)-1]
+	if initial.PlanBytes != 15 || initial.BytesDone != 7 || initial.FilesDone != 1 || initial.JobBytes != 0 || !initial.LastDataAt.IsZero() {
+		t.Errorf("initial: %+v", initial)
+	}
+	if len(started.Active) != 1 || started.Active[0] != (ActiveFile{Name: "b.log", Bytes: 4, Size: 8}) || started.BytesDone != 11 || started.JobBytes != 0 {
+		t.Errorf("resumed file: %+v", started)
+	}
+	if done.BytesDone != plan.Bytes || done.JobBytes != 4 || done.FilesDone != 2 || len(done.Active) != 0 || done.LastDataAt.IsZero() || done.BytesPerSec != 0 {
+		t.Errorf("done: %+v", done)
+	}
+}
+
+func testFree(string) (int64, error) { return 1 << 40, nil }
+
+type slowFakeT struct{ *fakeT }
+
+func (f slowFakeT) Open(ctx context.Context, p string, off int64) (io.ReadCloser, error) {
+	r, err := f.fakeT.Open(ctx, p, off)
+	if err != nil {
+		return nil, err
+	}
+	return slowFile{r}, nil
+}
+
+type slowFile struct{ io.ReadCloser }
+
+func (r slowFile) Read(p []byte) (int, error) {
+	time.Sleep(300 * time.Millisecond)
+	return r.ReadCloser.Read(p[:min(len(p), 2)])
+}
+
+func TestProgressShowsActiveFilesAndReadRate(t *testing.T) {
+	const line = "1234567890123\n"
+	f := slowFakeT{newFake(map[string]string{"a.log": line, "b.log": line, "c.log": line, "d.log": line})}
+	ctx := context.Background()
+	req := Request{Kind: "applog", Dir: "/var/log/x"}
+	plan, err := BuildPlan(ctx, f, req, Limits{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var maxActive int
+	var sawLiveRate bool
+	var starts []string
+	res, err := Run(ctx, f, req, plan, Options{StagingDir: t.TempDir(), JobID: "j", Free: testFree, Limits: Limits{Parallel: 4},
+		Progress: func(p Progress) {
+			maxActive = max(maxActive, len(p.Active))
+			if p.FileBytes == 0 && p.JobBytes == 0 && p.File != "" {
+				starts = append(starts, p.File)
+				for i, file := range p.Active {
+					if file.Name != starts[i] || file.Size != int64(len(line)) {
+						t.Errorf("active files out of start order: %+v, starts %v", p.Active, starts)
+					}
+				}
+			}
+			if p.BytesPerSec > 0 && len(p.Active) > 0 && !p.LastDataAt.IsZero() && p.FilesDone == 0 {
+				sawLiveRate = true
+			}
+		}})
+	if err != nil || !res.OK() || maxActive != 3 || !sawLiveRate {
+		t.Fatalf("result: %+v, %v, max active: %d, live rate: %v", res, err, maxActive, sawLiveRate)
+	}
+}
+
+type blockingFakeT struct {
+	*fakeT
+	opened chan struct{}
+}
+
+func (f blockingFakeT) Open(ctx context.Context, _ string, _ int64) (io.ReadCloser, error) {
+	close(f.opened)
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+func TestRunStopReasons(t *testing.T) {
+	for _, reason := range []string{"time-limit", "user"} {
+		t.Run(reason, func(t *testing.T) {
+			f := blockingFakeT{fakeT: newFake(map[string]string{"a.log": "one\n"}), opened: make(chan struct{})}
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			lim := Limits{MaxDuration: 10 * time.Millisecond}
+			if reason == "user" {
+				lim.MaxDuration = 5 * time.Second
+				go func() { <-f.opened; cancel() }()
+			}
+			req := Request{Kind: "applog", Dir: "/var/log/x"}
+			plan, err := BuildPlan(ctx, f, req, lim)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var done Progress
+			res, err := Run(ctx, f, req, plan, Options{StagingDir: t.TempDir(), JobID: "j", Free: testFree, Limits: lim,
+				Progress: func(p Progress) { done = p }})
+			if err != nil || !res.Interrupted || res.StopReason != reason || done.FilesDone != 0 || done.FilesFailed != 0 || len(done.Active) != 0 {
+				t.Fatalf("result: %+v, %v, progress: %+v", res, err, done)
+			}
+		})
+	}
+}
+
+func TestProgressCountsFailedFilesSeparately(t *testing.T) {
+	f := newFake(map[string]string{"a.log": "one\n", "b.log": "b\x00in\n"})
+	ctx := context.Background()
+	req := Request{Kind: "applog", Dir: "/var/log/x"}
+	plan, err := BuildPlan(ctx, f, req, Limits{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var done Progress
+	res, err := Run(ctx, f, req, plan, Options{StagingDir: t.TempDir(), JobID: "j", Free: testFree,
+		Progress: func(p Progress) { done = p }})
+	if err != nil || res.OK() || res.Interrupted || res.Files[1].Reason != "not-plain-text" {
+		t.Fatalf("result: %+v, %v", res, err)
+	}
+	if done.FilesTotal != 2 || done.FilesDone != 1 || done.FilesFailed != 1 || done.BytesDone != plan.Bytes {
+		t.Errorf("progress: %+v", done)
+	}
+}

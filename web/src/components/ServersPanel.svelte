@@ -48,6 +48,7 @@
   const stepIndex = $derived(STEP_ORDER.indexOf(flow.step));
   const goStep = (step: Step) => flow.go(step);
   function onKey(e: KeyboardEvent) {
+    if (e.target instanceof Element && e.target.closest('dialog[open]')) { e.stopPropagation(); return; }
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose(); return; }
     if (e.key !== 'Tab' || !page) return;
     const items = [...page.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, [href], [tabindex]:not([tabindex="-1"])')].filter((el) => el.getClientRects().length);
@@ -60,7 +61,9 @@
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <div class="servers-page" role="dialog" aria-modal="true" aria-labelledby="servers-title" tabindex="-1" bind:this={page} onkeydown={onKey}>
   <header class="sv-header"><h2 id="servers-title" tabindex="-1" bind:this={heading}>{#if caseTitle}Case: {caseTitle} / {/if}{T.title} / {T.pageTitle}</h2><button type="button" class="secondary-button" onclick={onClose}>{T.closeButton}</button></header>
-  <div class="sv-purpose"><strong>{T.purpose}</strong><p>{T.purposeDetail}</p></div>
+  {#if flow.step !== 'pull' && flow.step !== 'land'}
+    <div class="sv-purpose"><strong>{T.purpose}</strong><p>{T.purposeDetail}</p></div>
+  {/if}
   <div class="sv">
 
     <nav aria-label={T.stepsLabel}>

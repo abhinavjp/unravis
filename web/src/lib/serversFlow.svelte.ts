@@ -3,11 +3,12 @@ import { browserStorage, forgetServer, loadMemory, patternFor, recordCheck, reco
 import { SV_TEXT } from './copy/serversCopy';
 import {
   FAILURE_TEXT, ServersError, buildAddBody, buildPatchBody, buildPullBody, caseRange, caseRangeProblem, connectProblems, emptyConnectForm, findConnection,
-  dedupeMachines, folderKindInfo, initialPicks, jobPercent, matchesConnection, patternsFrom, pullTargets, readableTargets, rangeHours, togglePick, withFolder, withFolders, withoutFolder, withTimeout,
-  type AuthKind, type ConnectForm, type Discovery, type Failure, type FolderMap, type HostKey, type JobView, type MachineView, type PlanView, type PullTarget, type RangeChoice,
+  copyPercent, dedupeMachines, fileFailureAction, folderKindInfo, initialPicks, matchesConnection, patternsFrom, pullTargets, readableTargets, rangeHours, selectedFilePattern, togglePick, withFolder, withFolders, withoutFolder, withTimeout,
+  type AuthKind, type ConnectForm, type Discovery, type Failure, type FileResult, type FolderMap, type HostKey, type JobView, type MachineView, type PlanView, type PullBody, type PulledResult, type PullTarget, type RangeChoice,
   type ServerEntry, type TestResult
 } from './servers';
 import type { WindowFields } from './tracing/windows';
+import { pacedSleep } from './visibility';
 
 /**
  * The state and the steps of the Servers screen. Everything here comes from the backend: nothing is made up for the page.
@@ -21,12 +22,16 @@ export interface ChangedKey { pinned: string; presented: string; next: string; e
 export interface TestState { state: 'running' | 'done' | 'failed'; result?: TestResult; failure?: Failure }
 export interface DiscoverState { state: 'running' | 'done' | 'failed'; discovery?: Discovery; failure?: Failure }
 export interface RowState { on: boolean; range: RangeChoice; state: 'idle' | 'loading' | 'ok' | 'failed'; plan: PlanView | null; failure?: Failure; note?: string }
-export interface PullState { state: 'queued' | 'running' | 'done' | 'failed' | 'stopped'; job?: JobView; planned: number; failure?: Failure; stopping?: boolean }
+export interface PullState {
+  state: 'queued' | 'running' | 'done' | 'failed' | 'stopped';
+  job?: JobView; result?: PulledResult; planned: number; failure?: Failure; stopping?: boolean;
+  continuing?: boolean; autoResumes?: number; sampledAt?: number; leftOut?: FileResult[]; request?: PullBody; retained?: FileResult[];
+}
 
 interface Env { windows: () => WindowFields | null; now: () => number }
 
-const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 const POLL_MS = 1000;
+const MAX_AUTO_RESUMES = 6;
 
 const failureOf = (e: unknown): Failure => e instanceof ServersError ? e.failure : { status: 0, error: FAILURE_TEXT.offline, reason: 'offline' };
 
@@ -34,6 +39,7 @@ export class ServersFlow {
   private env: Env;
   private disposed = false;
   private stopAsked = false;
+  private restartRequested = '';
   private call: AbortController | null = null;
   private listCall: AbortController | null = null;
   private provisionalServerId: string | null = null;
@@ -69,6 +75,7 @@ export class ServersFlow {
   pulls = $state<Record<string, PullState>>({});
   order = $state<string[]>([]);
   running = $state(false);
+  copyPeak = $state(0);
 
   /* ------------------------------------------------------------- basics */
 
@@ -150,7 +157,7 @@ export class ServersFlow {
   private clearConnection(): void {
     this.server = null; this.needSecret = false; this.error = null; this.note = ''; this.changed = null; this.hostKeys = [];
     this.machines = []; this.picks = []; this.sudo = false; this.tests = {}; this.discoveries = {}; this.rows = {}; this.targets = []; this.pulls = {}; this.order = [];
-    this.running = false; this.reached = 0;
+    this.running = false; this.copyPeak = 0; this.reached = 0;
   }
 
   reset(): void {
@@ -510,7 +517,7 @@ export class ServersFlow {
   async startPulls(): Promise<void> {
     const keys = this.chosenKeys;
     if (!this.server || keys.length === 0 || this.running) return;
-    this.pulls = {}; this.order = keys; this.stopAsked = false; this.error = null;
+    this.pulls = {}; this.order = keys; this.stopAsked = false; this.restartRequested = ''; this.copyPeak = 0; this.error = null;
     for (const k of keys) this.pulls[k] = { state: 'queued', planned: this.rows[k]?.plan?.bytes ?? 0 };
     this.goto('pull');
     this.running = true;
@@ -522,40 +529,115 @@ export class ServersFlow {
         if (target) await this.runOne(key, target);
       }
     } finally { this.running = false; }
-    this.finishIfDone();
   }
 
   private finishIfDone(): void {
     if (this.order.length > 0 && this.order.every((k) => this.pulls[k]?.state === 'done')) this.goto('land');
   }
 
-  private async runOne(key: string, target: PullTarget, resume?: string): Promise<void> {
+  get copyTotals() {
+    let bytes = 0, planned = 0, done = 0, files = 0;
+    for (const key of this.order) {
+      const p = this.pulls[key], progress = p?.job?.progress;
+      if (!p) continue;
+      const saved = (p.result?.files ?? []).filter((f) => f.status === 'done');
+      const planBytes = p.state === 'done' && p.leftOut?.length ? p.planned : (progress?.planBytes || p.planned);
+      const planFiles = this.rows[key]?.plan?.files.length ?? p.result?.files?.length ?? 0;
+      planned += planBytes;
+      bytes += Math.min(planBytes, p.state === 'done' && p.leftOut?.length
+        ? saved.reduce((sum, f) => sum + f.rawBytes, 0) : progress?.bytesDone ?? progress?.jobBytes ?? saved.reduce((sum, f) => sum + f.rawBytes, 0));
+      done += p.state === 'done' && p.leftOut?.length ? saved.length : progress?.filesDone ?? saved.length;
+      files += (p.state === 'done' && p.leftOut?.length || p.retained?.length) ? planFiles : progress?.filesTotal || planFiles;
+    }
+    return { bytes, planned, done, files, percent: copyPercent(bytes, planned, this.copyPeak) };
+  }
+
+  get copiedGroups() {
+    return this.targets.flatMap((target) => {
+      const pull = this.pulls[target.key], job = pull?.job;
+      const files = (pull?.result?.files ?? []).filter((f) => f.status === 'done');
+      return job && files.length ? [{ target, job, files }] : [];
+    });
+  }
+
+  private observe(key: string, job: JobView): void {
+    const p = this.pulls[key];
+    p.job = job; p.sampledAt = this.env.now();
+    this.copyPeak = this.copyTotals.percent;
+  }
+
+  private async runOne(key: string, target: PullTarget, body = this.bodyFor(target), first?: JobView): Promise<void> {
     const server = this.server;
     if (!server) return;
-    const state = this.pulls[key];
-    state.state = 'running'; state.failure = undefined; state.stopping = false;
+    const p = this.pulls[key];
+    p.request = body;
+    p.failure = undefined;
+    let limitFiles = -1, limitBytes = 0;
     try {
-      let job = await serversApi.startPull(server.id, this.bodyFor(target, resume));
-      state.job = job;
-      job = await this.follow(server.id, key, job);
-      state.job = job;
-      state.state = job.state === 'running' ? 'running' : job.state;
-      if (job.state === 'failed' && job.failure) state.failure = job.failure;
-      if (state.state === 'done') this.remember((m) => recordPull(m, server.id, target.machine, new Date()));
+      let job = first;
+      while (!this.disposed) {
+        p.state = 'running'; p.stopping = false;
+        job ??= await serversApi.startPull(server.id, body);
+        p.continuing = false;
+        this.observe(key, job);
+        if (this.stopAsked && job.state === 'running') await this.stop();
+        job = await this.follow(server.id, key, job);
+        if (this.disposed) return;
+        p.state = job.state;
+        p.result = job.result ?? p.result;
+        if (p.result && p.retained?.length) {
+          const names = new Set((p.result.files ?? []).map((f) => f.name));
+          p.result = { ...p.result, files: [...(p.result.files ?? []), ...p.retained.filter((f) => !names.has(f.name))] };
+          if (p.state === 'done' && p.result.files.some((f) => f.status !== 'done')) p.state = 'failed';
+        }
+        p.failure = job.failure;
+        const restart = this.restartRequested === key;
+        if (restart) this.restartRequested = '';
+        const filesDone = job.progress?.filesDone ?? job.result?.files?.filter((f) => f.status === 'done').length ?? 0;
+        const bytesDone = job.progress?.bytesDone ?? job.progress?.jobBytes ?? 0;
+        const auto = job.state === 'stopped' && job.stopReason === 'time-limit' &&
+          (p.autoResumes ?? 0) < MAX_AUTO_RESUMES && (filesDone > limitFiles || bytesDone > limitBytes);
+        if (this.stopAsked || (!auto && !(restart && job.state === 'stopped'))) break;
+        if (auto && !restart) {
+          p.autoResumes = (p.autoResumes ?? 0) + 1;
+          p.continuing = true;
+          limitFiles = filesDone;
+          limitBytes = bytesDone;
+          await pacedSleep(POLL_MS);
+          if (this.stopAsked || this.disposed) break;
+        }
+        body = { ...body, resume: job.id };
+        p.request = body;
+        job = undefined;
+      }
+      if (p.state === 'done') this.remember((m) => recordPull(m, server.id, target.machine, new Date()));
     } catch (e) {
       const f = failureOf(e);
-      if (f.reason === 'host-key-changed') { state.state = 'stopped'; this.fail(e); return; }
-      state.state = 'failed'; state.failure = f;
+      p.state = p.job?.state === 'stopped' ? 'stopped' : 'failed';
+      p.failure = f;
+      if (f.reason === 'host-key-changed') this.fail(e);
+    } finally {
+      p.continuing = false; p.stopping = false;
+      if (this.restartRequested === key) this.restartRequested = '';
     }
   }
 
   private async follow(serverId: string, key: string, first: JobView): Promise<JobView> {
     let job = first, misses = 0;
     while (job.state === 'running' && !this.disposed) {
-      await sleep(POLL_MS);
-      try { job = await serversApi.pull(serverId, job.id); this.pulls[key].job = job; misses = 0; } catch (e) {
+      await pacedSleep(POLL_MS);
+      if (this.disposed) break;
+      try { job = await serversApi.pull(serverId, job.id); this.observe(key, job); misses = 0; } catch (e) {
         if (!(e instanceof ServersError) || e.failure.reason !== 'offline' || ++misses > 5) throw e;
       }
+    }
+    // The job may settle just before the Blackbox entry is published.
+    for (let attempt = 0; attempt < 4 && !this.disposed && job.state === 'done' && job.kind === 'blackbox' &&
+      !job.blackboxId && !job.blackboxName && !job.blackboxNote; attempt++) {
+      await pacedSleep(POLL_MS);
+      if (this.disposed) break;
+      try { job = await serversApi.pull(serverId, job.id); this.observe(key, job); }
+      catch { break; }
     }
     return job;
   }
@@ -565,22 +647,81 @@ export class ServersFlow {
     const server = this.server;
     if (!server) return;
     this.stopAsked = true;
+    this.restartRequested = '';
     for (const key of this.order) {
       const p = this.pulls[key];
-      if (p?.state === 'running' && p.job) {
+      if (p?.state === 'running' && p.job?.state === 'running' && !p.stopping) {
         p.stopping = true;
         try { await serversApi.cancel(server.id, p.job.id); } catch (e) { p.stopping = false; this.error = failureOf(e); }
       }
     }
   }
 
-  /** Starts a stopped or failed copy again. It picks up at the byte where it stopped. */
+  /** Resumes the same job so the finished files are kept. */
   async resume(key: string): Promise<void> {
     const target = this.targets.find((t) => t.key === key), p = this.pulls[key];
-    if (!target || !p || this.running) return;
+    if (!target || !p || !this.server) return;
+    if (this.running) {
+      if (p.state !== 'running' || p.job?.state !== 'running' || p.stopping) return;
+      this.error = null; this.restartRequested = key; p.stopping = true;
+      try { await serversApi.cancel(this.server.id, p.job.id); }
+      catch (e) { this.restartRequested = ''; p.stopping = false; this.error = failureOf(e); }
+      return;
+    }
+    this.error = null;
+    await this.resumeOne(key, target, { ...(p.request ?? this.bodyFor(target)), resume: p.job?.id });
+  }
+
+  private async resumeOne(key: string, target: PullTarget, body: PullBody): Promise<void> {
     this.running = true; this.stopAsked = false;
-    try { await this.runOne(key, target, p.job?.id); } finally { this.running = false; }
-    this.finishIfDone();
+    try { await this.runOne(key, target, body); } finally { this.running = false; }
+    if (this.pulls[key].leftOut?.length) this.finishIfDone();
+  }
+
+  async actOnFile(key: string, name: string): Promise<void> {
+    const target = this.targets.find((t) => t.key === key), p = this.pulls[key], server = this.server;
+    const result = p?.result;
+    const file = result?.files?.find((f) => f.name === name && f.status === 'failed');
+    if (this.running || !target || !p || !server || !result || !file) return;
+    const leave = fileFailureAction(file.reason) === 'leave-out';
+    const row = this.rows[key];
+    this.running = true; this.error = null;
+    try {
+      const original = p.request ?? this.bodyFor(target);
+      const plan = row?.plan ?? await serversApi.plan(server.id, original);
+      if (this.disposed) return;
+      const finished = new Set(result.files.filter((f) => f.status === 'done').map((f) => f.name));
+      const byName = new Map(plan.files.map((f) => [f.name, f]));
+      for (const f of result.files) {
+        if (!byName.has(f.name)) byName.set(f.name, { name: f.name, size: f.rawBytes, mtime: '' });
+      }
+      const planFiles = [...byName.values()];
+      const files = planFiles.filter((f) => !leave || f.name !== name);
+      const selected = leave ? files : files.filter((f) => finished.has(f.name) || f.name === name);
+      const retained = leave ? [] : result.files.filter((f) => !finished.has(f.name) && f.name !== name);
+      const selectedNames = new Set(selected.map((f) => f.name));
+      const excluded = [...(p.leftOut ?? []).map((f) => f.name), ...planFiles.filter((f) => !selectedNames.has(f.name)).map((f) => f.name)];
+      const complete = leave && files.every((f) => finished.has(f.name));
+      // A Blackbox needs a successful server run to register the pulled folder.
+      const needsPull = !complete || (target.pullKind === 'blackbox' && files.length > 0 && !p.job?.blackboxId);
+      const pattern = selectedFilePattern(selected.map((f) => f.name), excluded);
+      if (needsPull && (!pattern || plan.problem)) throw new ServersError({ status: 0, reason: 'invalid', error: SV_TEXT.copySelectionProblem });
+      if (leave) {
+        const bytes = files.reduce((n, f) => n + f.size, 0);
+        this.rows[key] = { on: files.length > 0, range: row?.range ?? this.defaultRange(), state: 'ok', plan: { ...plan, files, bytes } };
+        p.planned = bytes;
+        p.leftOut = [...(p.leftOut ?? []), file];
+        p.result = { ...result, files: result.files.filter((f) => f.name !== name) };
+      }
+      if (needsPull && pattern) {
+        p.retained = retained;
+        await this.resumeOne(key, target, { ...original, pattern, sinceHours: 0, resume: p.job?.id });
+      } else {
+        p.state = 'done'; p.failure = undefined;
+      }
+    } catch (e) { this.error = failureOf(e); }
+    finally { this.running = false; }
+    if (leave) this.finishIfDone();
   }
 
   /** A copy that was already running when the panel opened. */
@@ -589,31 +730,22 @@ export class ServersFlow {
     if (!server) return;
     await this.guard('pulls', (signal) => serversApi.pulls(server.id, signal), ({ items }) => {
       const job = items.find((j) => j.state === 'running');
-      if (job) void this.showRunning(server, job);
+      if (job) void this.showRunning(job);
       else void this.loadMachines();
     });
   }
 
-  private async showRunning(server: ServerEntry, job: JobView): Promise<void> {
+  private async showRunning(job: JobView): Promise<void> {
     const key = (job.machine ?? '') + '|' + (folderKindInfo(job.kind)?.kind ?? job.kind) + '|' + job.dir;
     this.order = [key];
-    this.pulls = { [key]: { state: 'running', job, planned: 0 } };
+    this.copyPeak = 0; this.stopAsked = false; this.restartRequested = '';
+    this.pulls = { [key]: { state: 'running', job, planned: job.progress?.planBytes ?? 0 } };
     this.targets = [{ machine: job.machine ?? '', kind: folderKindInfo(job.kind)?.kind ?? job.kind, pullKind: job.kind, label: folderKindInfo(job.kind)?.label ?? job.kind, dir: job.dir, key }];
     this.note = 'attached';
     this.goto('pull');
     this.running = true;
-    try {
-      const done = await this.follow(server.id, key, job);
-      this.pulls[key].job = done;
-      this.pulls[key].state = done.state === 'running' ? 'running' : done.state;
-      if (done.state === 'failed' && done.failure) this.pulls[key].failure = done.failure;
-    } catch (e) { this.pulls[key].state = 'failed'; this.pulls[key].failure = failureOf(e); } finally { this.running = false; }
-    this.finishIfDone();
-  }
-
-  percent(key: string): number | null {
-    const p = this.pulls[key];
-    return p?.job ? jobPercent(p.job, p.planned) : null;
+    try { await this.runOne(key, this.targets[0], this.bodyFor(this.targets[0]), job); }
+    finally { this.running = false; }
   }
 
   goLand(): void { this.goto('land'); }

@@ -65,12 +65,15 @@ export const serversApi = {
   cancel: (id: string, job: string) => callEmpty('DELETE', at(id) + '/pulls/' + encodeURIComponent(job))
 };
 
-/** Fetches one pulled file with the session token and hands it to the browser as a download. The file is the scrubbed copy on this PC. */
-export async function downloadPulledFile(serverId: string, jobId: string, name: string): Promise<void> {
+/** Reads the scrubbed copy from this PC for review or case import. */
+export async function readPulledFile(serverId: string, jobId: string, name: string, signal?: AbortSignal): Promise<File> {
   const url = pulledFileUrl(serverId, jobId, name).slice(base.length);
-  const response = await send('GET', url);
-  const blob = await response.blob();
-  const href = URL.createObjectURL(blob);
+  const response = await send('GET', url, undefined, signal);
+  return new File([await response.blob()], name);
+}
+
+export async function downloadPulledFile(serverId: string, jobId: string, name: string): Promise<void> {
+  const href = URL.createObjectURL(await readPulledFile(serverId, jobId, name));
   try {
     const link = document.createElement('a');
     link.href = href;

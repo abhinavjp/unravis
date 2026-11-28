@@ -141,6 +141,9 @@ func New(repo audit.Repository, assets fs.FS, token string, demo bool, options .
 			option(h)
 		}
 	}
+	if h.bb != nil && h.servers != nil {
+		h.bb.stagingRoot = h.servers.deps.StagingRoot
+	}
 	if demo {
 		// The demo keeps its saved connections in memory and reads from canned rows, so the SQL Server and MongoDB screens work without a server.
 		now := time.Now().UTC()

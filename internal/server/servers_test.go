@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -95,7 +96,11 @@ func (f *fakeSrvSvc) Pull(ctx context.Context, id, machine string, req pull.Requ
 	f.pulls = append(f.pulls, jobID)
 	f.pullMachine = machine
 	f.mu.Unlock()
-	progress(pull.Progress{JobID: jobID, File: "a.log", FilesTotal: 2, FilesDone: 1, JobBytes: 5})
+	progress(pull.Progress{
+		JobID: jobID, File: "a.log", FilesTotal: 2, FilesDone: 1, JobBytes: 5,
+		PlanBytes: 20, BytesDone: 15, BytesPerSec: 2.5, LastDataAt: time.Now().Add(-3 * time.Second),
+		Active: []pull.ActiveFile{{Name: "a.log", Bytes: 5, Size: 10}},
+	})
 	if f.started != nil {
 		select {
 		case f.started <- struct{}{}:
@@ -291,8 +296,16 @@ func TestServersPullProgressBusyAndCancel(t *testing.T) {
 	if !srvJobRe.MatchString(v.ID) {
 		t.Fatalf("job id = %q", v.ID)
 	}
-	if got := s.e.get("/api/servers/" + e.ID + "/pulls/" + v.ID); !strings.Contains(got.Body.String(), `"filesTotal":2`) {
-		t.Fatalf("progress = %s", got.Body)
+	got := s.e.get("/api/servers/" + e.ID + "/pulls/" + v.ID)
+	for _, field := range []string{`"filesTotal":2`, `"filesDone":1`, `"filesFailed":0`, `"planBytes":20`, `"bytesDone":15`, `"bytesPerSec":2.5`, `"lastDataAt":`, `"active":[{"name":"a.log","bytes":5,"size":10}]`} {
+		if !strings.Contains(got.Body.String(), field) {
+			t.Errorf("missing %s in %s", field, got.Body)
+		}
+	}
+	var running srvJobView
+	decodeBody(t, got, &running)
+	if running.Progress == nil || running.Progress.QuietSeconds < 3 {
+		t.Fatalf("running progress: %+v", running.Progress)
 	}
 	srvFailed(t, s.e.json(http.MethodPost, "/api/servers/"+e.ID+"/pulls", `{"kind":"iis","dir":"x"}`), http.StatusConflict, "busy")
 	srvFailed(t, s.e.json(http.MethodDelete, "/api/servers/"+e.ID, ""), http.StatusConflict, "busy")
@@ -301,6 +314,8 @@ func TestServersPullProgressBusyAndCancel(t *testing.T) {
 	}
 	if done := s.waitJob(e.ID, v.ID, "stopped"); done.Failure != nil {
 		t.Fatalf("a stop is not a failure: %+v", done.Failure)
+	} else if done.StopReason != "user" || done.Progress == nil || done.Progress.QuietSeconds != 0 {
+		t.Fatalf("stopped job: %+v, progress: %+v", done, done.Progress)
 	}
 	if res := s.e.json(http.MethodPost, "/api/servers/"+e.ID+"/pulls", `{"kind":"iis","dir":"x","resume":"../etc"}`); res.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("bad resume id = %d %s", res.Code, res.Body)
@@ -314,6 +329,38 @@ func TestServersPullProgressBusyAndCancel(t *testing.T) {
 	}
 	if d := s.waitJob(e.ID, v.ID, "done"); d.Result == nil {
 		t.Fatalf("resumed job = %+v", d)
+	}
+}
+
+func TestServersPullStopAndFileFailureReasons(t *testing.T) {
+	s := newSrvEnv(t, false)
+	e := s.mustAdd()
+	url := "/api/servers/" + e.ID + "/pulls"
+	s.svc.pulled = service.Pulled{Result: pull.Result{Interrupted: true, StopReason: "time-limit"}}
+	var v srvJobView
+	decodeBody(t, s.e.json(http.MethodPost, url, `{"kind":"iis","dir":"x"}`), &v)
+	if stopped := s.waitJob(e.ID, v.ID, "stopped"); stopped.StopReason != "time-limit" {
+		t.Fatalf("stopped: %+v", stopped)
+	}
+	s.svc.pulled = service.Pulled{Result: pull.Result{Files: []pull.FileResult{
+		{Name: "a.log", Status: "done"}, {Name: "b.log", Status: "failed", Reason: "not-plain-text"},
+	}}}
+	decodeBody(t, s.e.json(http.MethodPost, url, `{"kind":"iis","dir":"x"}`), &v)
+	failed := s.waitJob(e.ID, v.ID, "failed")
+	if failed.StopReason != "" || failed.Result == nil || len(failed.Result.Files) != 2 || failed.Result.Files[1].Reason != "not-plain-text" {
+		t.Fatalf("failed: %+v, result: %+v", failed, failed.Result)
+	}
+}
+
+func TestServersPullQuietTimeBeforeFirstData(t *testing.T) {
+	j := &srvJob{state: "running", started: time.Now().Add(-4 * time.Second)}
+	v := j.view()
+	if v.Progress == nil || v.Progress.QuietSeconds < 4 {
+		t.Fatalf("progress: %+v", v.Progress)
+	}
+	raw, err := json.Marshal(v)
+	if err != nil || strings.Contains(string(raw), `"lastDataAt"`) || !strings.Contains(string(raw), `"active":[]`) {
+		t.Fatalf("view JSON: %s, %v", raw, err)
 	}
 }
 

@@ -98,9 +98,10 @@ func WithBlackbox(d BlackboxDeps) Option {
 }
 
 type blackboxHub struct {
-	deps   BlackboxDeps
-	pcMu   sync.Mutex // one change to this PC at a time
-	probes connectionTestLimiter
+	deps        BlackboxDeps
+	stagingRoot string
+	pcMu        sync.Mutex // one change to this PC at a time
+	probes      connectionTestLimiter
 	// reveals is the budget of "show the read key". It is separate from probes,
 	// so trying addresses cannot lock the owner out of the key, and it is tight:
 	// the key is a secret (SEC-FIX-13).
@@ -467,6 +468,9 @@ func (b *blackboxHub) lookEntry(ctx context.Context, e bbsaved.Entry, found *bla
 		return bbLook{Err: err, State: blackbox.DeriveState(blackbox.StateInput{Placed: placed, Err: err})}
 	}
 	l := b.lookAt(ctx, src, placed)
+	if l.Reading != nil && l.Err == nil {
+		l.State = b.savedState(e, l.State, l.Reading.Manifest.LastSample)
+	}
 	if l.Err != nil && e.ThisPC && found != nil && found.Installed && !found.Running {
 		l.State = stoppedHere()
 	}
@@ -474,6 +478,26 @@ func (b *blackboxHub) lookEntry(ctx context.Context, e bbsaved.Entry, found *bla
 		_ = b.deps.Store.SetRecorder(e.ID, l.Reading.Manifest.Host, l.Reading.Manifest.Name)
 	}
 	return l
+}
+
+func (b *blackboxHub) savedState(e bbsaved.Entry, state blackbox.StateInfo, last *time.Time) blackbox.StateInfo {
+	if state.State == blackbox.SIncomplete || !b.isPulledCopy(e) {
+		return state
+	}
+	if last == nil {
+		return blackbox.PulledCopyState(time.Time{})
+	}
+	return blackbox.PulledCopyState(*last)
+}
+
+func (b *blackboxHub) isPulledCopy(e bbsaved.Entry) bool {
+	if b.stagingRoot == "" || e.Kind != blackbox.LocFolder {
+		return false
+	}
+	location := strings.ToLower(filepath.Clean(e.Location))
+	root := strings.ToLower(filepath.Clean(b.stagingRoot))
+	sep := string(filepath.Separator)
+	return location != root && strings.HasPrefix(location, strings.TrimSuffix(root, sep)+sep)
 }
 
 func (b *blackboxHub) item(e bbsaved.Entry, l bbLook) bbItem {
@@ -1695,8 +1719,8 @@ func (b *blackboxHub) readHost(ctx context.Context, e bbsaved.Entry, windows ...
 	if rd.Manifest.LastSample != nil {
 		hi.Last = rd.Manifest.LastSample.UTC()
 	}
-	rp := rep
-	return hostRead{Input: hi, Report: rep, State: blackbox.DeriveState(blackbox.StateInput{Placed: true, Reading: &rd, Report: &rp})}, nil
+	state := blackbox.DeriveState(blackbox.StateInput{Placed: true, Reading: &rd, Report: &rep})
+	return hostRead{Input: hi, Report: rep, State: b.savedState(e, state, rd.Manifest.LastSample)}, nil
 }
 
 // readSamples is the read under readHost: the samples of the windows, in time
