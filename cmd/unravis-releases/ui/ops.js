@@ -32,7 +32,7 @@ const Ops = (() => {
   function blocked(key, title, lead) {
     const o = ops();
     if (!D.loaded || !o.loaded) return head(title, lead) + loading;
-    if (o.old) return head(title, lead) + `<div class="empty empty-top"><b>This copy of unravis-releases is older than this page.</b> It does not know about the queue, machine rules or holds yet, so nothing can be shown or changed here. Update unravis-releases, then open the new link it prints.</div>`;
+    if (o.old) return head(title, lead) + '<div class="empty empty-top"><b>Update Homestretch to use this page.</b> Then open the new link it gives you.</div>';
     const v = o[key];
     if (!v) return head(title, lead) + `<div class="empty empty-top"><b>${esc(title)} could not be read.</b> ${esc(o.err[key] || 'Waiting for the first answer.')}</div>`;
     if (!v.ciFound) return head(title, lead) + `<div class="empty empty-top"><b>No check records found for this project.</b> This page reads them from the runs saved by <span class="mono">unravis-ci</span> on this PC. Start the agent once, and this page fills in.</div>`;
@@ -42,20 +42,21 @@ const Ops = (() => {
 
   // ---------- doing things ----------
   const ACTION_WORD = { 'queue.top': 'Move to top', 'queue.cancel': 'Cancel', 'queue.retry': 'Retry', 'queue.pause': 'Pause the queue', 'queue.resume': 'Resume the queue', 'machines.drain': 'Drain a machine', 'machines.resume': 'Resume a machine', 'machines.allow': 'Allow a machine', 'machines.deny': 'Deny a machine', 'policy.set': 'Set a machine rule', 'hold.add': 'Add a hold', 'hold.lift': 'Lift a hold' };
-  const actionWord = (a) => ACTION_WORD[a] || String(a || '');
+  const readableCode = (code) => String(code || '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[._/-]+/g, ' ').trim().toLowerCase();
+  const actionWord = (a) => ACTION_WORD[a] || cap(readableCode(a)) || 'Change';
   // A refusal or failure, in plain words. The server's own message is shown; nothing is swallowed.
   function plainFail(res) {
     const m = cap(String(res.message || '').trim());
-    const e = res.error && !m.includes(res.error) ? ` (${res.error})` : '';
-    if (res.status === 404 && !res.error) return 'This copy of unravis-releases cannot do that yet. Update it, then open the new link it prints.';
-    if (res.status === 500) return `Something broke inside unravis-releases. ${m}${e}`.trim();
-    return (m || 'That did not work.') + e;
+    const e = res.error ? readableCode(res.error) : '';
+    if (res.status === 404 && !res.error) return 'Update Homestretch to use this action.';
+    if (res.status === 500) return `Homestretch could not save the change. ${m || cap(e)}`.trim();
+    return m || cap(e) || 'The change could not be saved.';
   }
   async function run(key, id, args) {
     if (O.busy[key]) return null;
     O.busy[key] = 1; repaint();
     let res;
-    try { res = await Data.act(id, D.pid, args); } catch (e) { res = { ok: false, message: 'Could not reach unravis-releases. Is it still running? ' + e.message, status: 0 }; }
+    try { res = await Data.act(id, D.pid, args); } catch (e) { res = { ok: false, message: 'Could not reach Homestretch. Check that it is still running. ' + e.message, status: 0 }; }
     delete O.busy[key];
     return res;
   }
@@ -212,7 +213,7 @@ const Ops = (() => {
   }
   function runningRow(r, claims, machines) {
     const offline = machines.find((m) => m.name === r.claimedBy && m.state === 'gone');
-    const where = `<span class="why">Running on ${placementHtml(machinePlacement(r.claimedBy, r, claims, machines)) || 'a machine'}${offline ? `, but it stopped reporting (${lastSeen(offline)})` : r.claimedAt ? `, started ${when(r.claimedAt)}` : ''}${r.attempts > 1 ? `, attempt ${esc(r.attempts)}` : ''}.</span>`;
+    const where = `<span class="why">Running on ${placementHtml(machinePlacement(r.claimedBy, r, claims, machines)) || 'a machine'}${offline ? `, but it stopped reporting (${lastSeen(offline)})` : r.claimedAt ? `, started ${when(r.claimedAt)}` : ''}${r.attempts > 1 ? `, attempt ${esc(r.attempts)}` : ''}.</span>${r.claimedAt && r.enqueuedAt ? `<span class="why">Waited ${esc(dur(ts(r.claimedAt) - ts(r.enqueuedAt)))} · running ${esc(dur(Date.now() - ts(r.claimedAt)))}</span>` : ''}`;
     return `<tr><td class="w-st">${st('running', 'Running')}</td><td>${jobCell(r)}</td><td class="whyc">${where}${queueCovers(r, 'Checking')}</td><td class="hide-s" data-l="Priority">${prio(r)}</td><td class="num hide-s" data-l="Queued">${when(r.enqueuedAt)}</td><td>${queueActions(r, true)}</td></tr>`;
   }
   function queuedRow(r, first, paused) {
@@ -225,11 +226,12 @@ const Ops = (() => {
     const [s, w] = RESULT[r.conclusion] || RESULT[r.state] || ['unknown', r.state || 'Done'];
     const c = O.confirm;
     const why = r.display || r.reason || '';
-    const retry = r.runId ? (c && c.kind === 'retry' && c.id === r.runId
+    const canRetry = s === 'failed' || s === 'stopped';
+    const retry = !canRetry ? '' : r.runId ? (c && c.kind === 'retry' && c.id === r.runId
       ? confirmCell('retry', r.runId, 'Run this job again?', 'Yes, run it again')
       : `<button type="button" class="btn sm" data-ops="retry" data-id="${esc(r.runId)}" ${O.busy['retry:' + r.runId] ? 'disabled' : ''} title="Put this job back in the queue as a new run">${ico('rerun')}Retry</button>`) : '<span class="muted fs-xs" title="Only a job that made a run can be run again.">No run to repeat</span>';
     const covering = r.state === 'superseded' || r.conclusion === 'superseded' ? replacement(r) : '';
-    return `<tr><td class="w-st">${st(s, w)}</td><td>${jobCell(r)}</td><td class="whyc">${why || !r.claimedBy ? `<span class="why">${esc(why) || '<span class="dim">nothing more recorded</span>'}</span>` : ''}${r.claimedBy ? `<span class="why">ran on ${machineLink(r.claimedBy)}</span>` : ''}${covering}${!covering && s !== 'skipped' ? queueCovers(r, coverVerb(r)) : ''}</td><td class="num hide-s" data-l="Finished">${when(r.finishedAt)}</td><td>${retry}</td></tr>`;
+    return `<tr><td class="w-st">${st(s, w)}</td><td>${jobCell(r)}</td><td class="whyc">${why || !r.claimedBy ? `<span class="why">${esc(why) || '<span class="dim">nothing more recorded</span>'}</span>` : ''}${r.claimedBy ? `<span class="why">ran on ${machineLink(r.claimedBy)}</span>` : ''}${r.claimedAt && r.enqueuedAt && r.finishedAt ? `<span class="why">Waited ${esc(dur(ts(r.claimedAt) - ts(r.enqueuedAt)))} · ran ${esc(dur(ts(r.finishedAt) - ts(r.claimedAt)))}</span>` : ''}${covering}${!covering && s !== 'skipped' ? queueCovers(r, coverVerb(r)) : ''}</td><td class="num hide-s" data-l="Finished">${when(r.finishedAt)}</td><td>${retry}</td></tr>`;
   }
   function replacement(r) {
     if (r.state !== 'superseded' && r.conclusion !== 'superseded') return '';
@@ -240,8 +242,9 @@ const Ops = (() => {
     const run = runIdForRequest(next);
     return `<span class="why">covered by run on <a class="mono" href="#/run/${encodeURIComponent(run)}?changes=1" title="Open the run that checks this commit">${esc(short(next.sha))}</a></span>`;
   }
+  const doneTable = (rows) => `<table class="tbl qt"><thead><tr><th class="w-st">Result</th><th>Job</th><th>What happened</th><th class="num hide-s">Finished</th><th>Actions</th></tr></thead><tbody>${rows.map(doneRow).join('')}</tbody></table>`;
   function viewQueue() {
-    const lead = 'The jobs waiting for a machine, the ones running now, and the ones that just finished.';
+    const lead = 'See what is running, what is waiting for a machine, and why.';
     const b = blocked('queue', 'Queue', lead); if (b) return b;
     const q = ops().queue; const c = q.counts || {};
     const repos = [...new Set([...(q.running || []), ...(q.queued || []), ...(q.done || [])].map((r) => r.repo).filter(Boolean))];
@@ -250,7 +253,7 @@ const Ops = (() => {
     const run = f(q.running); const que = f(q.queued); const done = f(q.done);
     const right = q.paused
       ? `<button type="button" class="btn primary" id="queue-controls" data-ops="resume" ${O.busy['resume'] ? 'disabled' : ''} title="Let machines start jobs again">${ico('play')}Resume the queue</button>`
-      : `<button type="button" class="btn" id="queue-controls" data-ops="pause" ${O.busy['pause'] ? 'disabled' : ''} title="Stop machines from starting new jobs. Jobs already running finish.">${ico('pause')}Pause the queue</button><span class="chip" title="Machines may start new jobs">Queue running</span>`;
+      : `<button type="button" class="btn" id="queue-controls" data-ops="pause" ${O.busy['pause'] ? 'disabled' : ''} title="Stop every project on this PC from starting new jobs. Jobs already running finish.">${ico('pause')}Pause the queue</button>`;
     const firstReady = que.findIndex((r) => r.why?.code === 'ready');
     const claims = runningClaims(), machines = reportedMachines();
     const rows = run.map((r) => runningRow(r, claims, machines)).join('') + que.map((r, i) => queuedRow(r, i === firstReady, q.paused)).join('');
@@ -258,16 +261,19 @@ const Ops = (() => {
     const summary = next ? coverSummary(next, { 'Will check': 'The next run will check', Checking: 'This run is checking', Checked: 'This run checked' }[coverVerb(next)] || 'This run was cancelled before it checked', 'queue') : '';
     const none = '<div class="empty-big"><h2>Nothing is waiting or running.</h2><p>When a pull request or a push needs checking, it appears here, with the reason if it has to wait.</p></div>';
     return `${head('Queue', lead, right)}${noteHtml()}${staleNote('queue')}
-    <div class="nowline"><span>${stw('running', plural(c.running || 0, 'running', 'running'), 'running')}</span><span>${stw('waiting', (c.queued || 0) + ' queued', 'waiting')}</span><span><b>${c.waiting || 0} waiting</b> for a machine</span><span class="fork">${esc(FORK)}</span></div>
+    <p class="queue-counts">${c.running ? statusIcon('running') : ''}<strong>${esc(queueCounts(c.running || 0, c.queued || 0))}</strong>
+      ${c.waiting ? `<span class="muted">(${esc(c.waiting)} waiting for a machine)</span>` : ''}</p>
     ${q.paused ? `<div class="warnbox" role="status">${ico('pause')}<div class="wb"><b>The queue is paused.</b> No machine starts a new job until it is resumed.<p>It was paused with a pause file on this PC. Resuming removes that file.</p>${q.pausedReason ? `<p class="ev mono">${esc(q.pausedReason)}</p>` : ''}</div></div>` : ''}
     ${summary ? `<p class="note">${summary}</p>` : ''}
     ${repos.length > 1 ? `<div class="chips qf" role="group" aria-label="Show jobs for">${[''].concat(repos).map((x) => `<button type="button" class="chipbtn" data-ops="repo" data-repo="${esc(x)}" aria-pressed="${x === repo}">${x ? esc(x) : 'All projects'}</button>`).join('')}</div>` : ''}
     <section class="sec"><div class="sh"><h2>Now and next</h2><span class="muted">running first, then in the order they will start</span></div>
     ${rows ? `<table class="tbl qt"><thead><tr><th class="w-st">State</th><th>Job</th><th>Where it is, or why it waits</th><th class="hide-s">Priority</th><th class="num hide-s">Queued</th><th>Actions</th></tr></thead><tbody>${rows}</tbody></table>` : none}</section>
-    <section class="sec"><div class="sh"><h2>Recently finished</h2><span class="muted">the latest ${done.length} of this project’s finished jobs</span></div>
-    ${done.length ? `<table class="tbl qt"><thead><tr><th class="w-st">Result</th><th>Job</th><th>What happened</th><th class="num hide-s">Finished</th><th>Actions</th></tr></thead><tbody>${done.map(doneRow).join('')}</tbody></table>` : '<p class="empty">No job has finished here yet.</p>'}</section>
-    <p class="note mt">Pull requests start before pushes, and pushes before scheduled runs. Move to top puts a job ahead of everything waiting. Cancel and Retry are written to the Activity tab.</p>
-    ${cli('unravis-ci queue top <id|pr>', 'The same buttons as commands: unravis-ci cancel <id|pr> [--reason R], unravis-ci rerun <run id>, unravis-ci queue pause|resume.')}`;
+    ${fold('queue-finished', 'Recently finished', plural(done.length, 'job', 'jobs'),
+      done.length ? `${doneTable(done.slice(0, 10))}${done.length > 10 ? `<details class="cover-more" id="queue-finished-older" data-cover><summary><span>Show ${done.length - 10} older</span><span>Show fewer</span></summary>${doneTable(done.slice(10))}</details>` : ''}` : '<p>No job has finished here yet.</p>', true)}
+    ${fold('queue-help', 'Queue order and commands', '', `<p class="note">A passed check is not a finished release. Releases are on the Releases page.</p>
+      <p class="note">Pull requests start before pushes. Scheduled runs follow pushes. Move to top puts a job ahead of everything waiting.</p>
+      <p class="note">${esc(FORK)} Cancel and Retry are written to Activity.</p>
+      ${cli('unravis-ci queue top <id|pr>', 'Other commands: unravis-ci cancel <id|pr> [--reason R], unravis-ci rerun <run id>, unravis-ci queue pause|resume.')}`)}`;
   }
 
   // ---------- who may build what (machine rules) ----------
@@ -336,20 +342,23 @@ const Ops = (() => {
       return `<tr><td class="hd">${esc(x.project)}<div class="ev">${esc(x.text || '')}</div></td><td>${ok ? st('passed', 'Allowed') : st('stopped', 'Not allowed')}</td><td><button type="button" class="btn sm" data-ops="${ok ? 'm-deny' : 'm-allow'}" data-name="${esc(m.name)}" data-project="${esc(x.project)}" ${O.busy.check ? 'disabled' : ''}>${ok ? 'Deny' : 'Allow'}</button></td></tr>`;
     }).join('');
     const e = O.edit && O.edit.where === 'drawer' ? O.edit : null;
-    return `<div class="scrim under" data-ops="drawer-close"></div><aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="dr-t"><header><div class="minw0"><h2 id="dr-t" class="mono">${esc(m.name)}</h2><div class="mt6">${mst(m)} <span class="muted fs-xs">heard from ${esc(m.seenAgo || 'not recorded')}</span></div></div><button type="button" class="btn ghost icon" data-ops="drawer-close" aria-label="Close" title="Close">${ico('x')}</button></header>
+    return `<div class="scrim under" data-ops="drawer-close"></div><aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="dr-t"><header><div class="minw0"><h2 id="dr-t">${esc(m.name)}</h2><p class="note">Pause new checks or choose which projects this PC can build.</p></div><button type="button" class="btn ghost icon" id="machine-drawer-close" data-ops="drawer-close" aria-label="Close machine settings" title="Close machine settings">${ico('x')}</button></header>
       <div class="db">${noteHtml()}
-        <dl class="kv"><dt>Slots</dt><dd>${m.running || 0} of ${m.slots || 0} in use</dd><dt>Labels</dt><dd>${(m.labels || []).length ? m.labels.map((l) => `<span class="chip mono">${esc(l)}</span>`).join(' ') : '<span class="muted">none reported</span>'}</dd></dl>
-        <div class="sh"><h2>Take it out of service</h2></div><div class="fld">${drainBox(m)}</div>
+        <p class="drawer-status">${mst(m)} <span class="muted">${Number.isInteger(m.running) && m.slots > 0 ? esc(slotsBusy(m)) : 'Slot use not recorded'}</span></p>
+        <div class="sh"><h2>Drain or resume</h2></div><div class="fld">${drainBox(m)}</div>
         <div class="sh"><h2>Projects this machine may build</h2></div>
         ${ps.length ? `<table class="dtbl"><thead><tr><th>Project</th><th>Now</th><th><span class="sr">Change</span></th></tr></thead><tbody>${rows}</tbody></table>` : '<p class="note">No project is listed.</p>'}
         ${e ? editPanel('drawer', e.id === 'machines.allow' ? 'Allow it' : 'Deny it') : ''}
-        <p class="note mt">${esc(FORK)} Allow and Deny change the project’s rule, and the effect is checked before anything is saved.</p>
-        ${cli(`unravis-ci machines ${allowed(ps[0] || { mode: 'any' }, m.name) ? 'deny' : 'allow'} ${m.name} --project ${(ps[0] && ps[0].project) || 'owner/name'}`, 'Drain and resume as commands: unravis-ci drain --name N, unravis-ci machines resume N.')}</div></aside>`;
+        ${fold('machine-drawer-info', 'Machine details and commands', '',
+          `<dl class="kv"><dt>Last seen</dt><dd>${esc(m.seenAgo || 'Not recorded')}</dd><dt>Labels</dt><dd>${(m.labels || []).map(esc).join(', ') || 'None reported'}</dd></dl>
+          <p class="note">${esc(FORK)} Allow and Deny show the effect before the rule is saved.</p>
+          ${ps[0] ? cli(`unravis-ci machines ${allowed(ps[0], m.name) ? 'deny' : 'allow'} ${m.name} --project ${ps[0].project}`) : ''}
+          ${cli(`unravis-ci drain --name ${m.name}`)}${cli(`unravis-ci machines resume ${m.name}`)}`)}</div></aside>`;
   }
   // The cell at the end of each machine card on the Machines page.
   function machineCell(x) {
     const o = ops();
-    if (o.old) return '<span class="muted fs-xs">Drain and rules need a newer unravis-releases.</span>';
+    if (o.old) return '<span class="muted fs-xs">Update Homestretch to manage machines.</span>';
     const all = (pol() && pol().machines) || [];
     const m = polMachine(x.id) || polMachine(x.name) || (x.self ? (polMachine('local') || (all.length === 1 ? all[0] : null)) : null);
     if (!m) return `<span class="muted fs-xs">${o.loaded ? 'Rules for this machine are in Who may build what, below.' : 'Reading the rules…'}</span>`;
@@ -361,16 +370,21 @@ const Ops = (() => {
   // ---------- holds ----------
   const HSTATE = { active: ['lock', 'Active', 'waiting'], upcoming: ['clock', 'Starts later', 'unknown'], lifted: ['stopped', 'Lifted', 'stopped'], ended: ['passed', 'Ended', 'passed'] };
   const projName = (id) => { if (!id || id === 'all') return 'All projects'; const p = (D.projects || []).find((x) => x.id === id); return p ? p.name : id; };
+  const presentName = (value) => {
+    const name = String(value || '').trim();
+    return /^<[^<>]*>$/.test(name) ? '' : name;
+  };
   function holdRow(h, kind) {
     const [ic, w, cls] = HSTATE[kind]; const c = O.confirm;
-    const who = h.liftedBy ? ` · lifted by ${esc(h.liftedBy)}${h.liftReason ? ': ' + esc(h.liftReason) : ''}` : '';
+    const owner = presentName(h.owner), liftedBy = presentName(h.liftedBy);
+    const who = [owner && `Owner: ${owner}`, liftedBy && `Lifted by ${liftedBy}`, h.liftReason].filter(Boolean).join(' · ');
     let act = '';
     if (kind === 'active' || kind === 'upcoming') {
       act = c && c.kind === 'lift' && c.id === h.id
         ? confirmCell('lift', h.id, kind === 'active' ? 'Lift this hold now?' : 'Cancel this hold?', kind === 'active' ? 'Yes, lift it' : 'Yes, cancel it', reasonBox('Why'))
-        : `<button type="button" class="btn sm" data-ops="lift" data-id="${esc(h.id)}" ${O.busy['lift:' + h.id] ? 'disabled' : ''} title="${kind === 'active' ? 'End the hold now, so Promote is allowed again' : 'Remove this hold before it starts'}">${kind === 'active' ? 'Lift it' : 'Cancel it'}</button>`;
+        : `<button type="button" class="btn sm" data-ops="lift" data-id="${esc(h.id)}" ${O.busy['lift:' + h.id] ? 'disabled' : ''} title="${kind === 'active' ? 'End the hold now. Promote is no longer held by it' : 'Remove this hold before it starts'}">${kind === 'active' ? 'Lift hold' : 'Cancel hold'}</button>`;
     }
-    return `<tr><td class="w-st">${stw(ic, w, cls)}</td><td data-l="Project">${esc(projName(h.project))}</td><td data-l="Why">${esc(h.reason)}<div class="ev">Owner: ${esc(h.owner || 'not recorded')}${who}</div></td><td class="num" data-l="${kind === 'lifted' || kind === 'ended' ? 'Started' : 'Starts'}">${at(h.start)}</td><td class="num" data-l="${kind === 'lifted' ? 'Lifted' : kind === 'ended' ? 'Ended' : 'Ends'}">${at(kind === 'lifted' ? (h.liftedAt || h.end) : h.end)}</td><td>${act}</td></tr>`;
+    return `<tr><td class="w-st">${stw(ic, w, cls)}</td><td data-l="Project">${esc(projName(h.project))}</td><td data-l="Why">${esc(h.reason)}${who ? `<div class="ev">${esc(who)}</div>` : ''}</td><td class="num" data-l="${kind === 'lifted' || kind === 'ended' ? 'Started' : 'Starts'}">${at(h.start)}</td><td class="num" data-l="${kind === 'lifted' ? 'Lifted' : kind === 'ended' ? 'Ended' : 'Ends'}">${at(kind === 'lifted' ? (h.liftedAt || h.end) : h.end)}</td><td>${act}</td></tr>`;
   }
   const HOURS = [['1h', 'An hour'], ['4h', '4 hours'], ['12h', '12 hours'], ['24h', 'A day'], ['3d', '3 days'], ['7d', 'A week'], ['30d', '30 days']];
   function holdForm() {
@@ -381,52 +395,86 @@ const Ops = (() => {
       <button type="submit" class="btn primary" ${O.busy.hold ? 'disabled' : ''}>${ico('lock')}Start the hold</button></form>`;
   }
   function viewHolds() {
-    const lead = 'A hold stops Promote for a project until a set time. Use it before a demo or a freeze.';
+    const lead = 'See or set temporary blocks on promotion from release candidate to stable.';
     const b = blocked('holds', 'Holds', lead); if (b) return b;
     const h = ops().holds;
     const act = h.active || []; const up = h.upcoming || []; const past = (h.lifted || []).concat(h.ended || []);
     const top = act.length
-      ? `<div class="warnbox" role="status">${ico('lock')}<div class="wb">${act.map((x) => `<p><b>Promote is held for ${esc(projName(x.project))}</b> until ${until(x.end)}. ${esc(x.reason)} Owner: ${esc(x.owner || 'not recorded')}.</p>`).join('')}</div></div>`
-      : `<div class="warnbox ok" role="status">${ico('passed')}<div class="wb"><b>No hold is active.</b> Promotion is allowed.</div></div>`;
+      ? `<div class="warnbox" role="status">${ico('lock')}<div class="wb"><b>${plural(act.length, 'hold blocks', 'holds block')} promotion.</b></div></div>`
+      : `<div class="warnbox ok" role="status">${ico('passed')}<div class="wb"><b>No hold is active.</b> Holds stop Promote only; checks keep running. Other conditions can still block Promote.</div></div>`;
     const rows = act.map((x) => holdRow(x, 'active')).concat(up.map((x) => holdRow(x, 'upcoming'))).join('');
     return `${head('Holds', lead)}${noteHtml()}${staleNote('holds')}${top}
-    <section class="sec"><div class="sh"><h2>Holds that matter now</h2><span class="muted">active, and starting later</span></div>
-    ${rows ? `<table class="tbl qt"><thead><tr><th class="w-st">State</th><th>Project</th><th>Why</th><th class="num">Starts</th><th class="num">Ends</th><th>Actions</th></tr></thead><tbody>${rows}</tbody></table>` : '<p class="empty">No hold is active or planned.</p>'}</section>
-    <section class="sec"><div class="sh"><h2>Start a hold</h2></div>${holdForm()}
-      <p class="note mt8">A hold only stops Promote (moving a build from rc to stable). Checks, the queue and ordinary releases keep running. It ends by itself at the time you pick, or you can lift it early here.</p>
-      ${cli('unravis-ci hold add --project <id> --until 4h --reason "demo on Friday"', 'Lift one early with: unravis-ci hold lift <id> --reason R')}</section>
-    ${past.length ? `<section class="sec"><div class="sh"><h2>Earlier holds</h2><span class="muted">lifted or ended</span></div><table class="tbl qt"><thead><tr><th class="w-st">State</th><th>Project</th><th>Why</th><th class="num">Started</th><th class="num">Ended or lifted</th><th><span class="sr">Actions</span></th></tr></thead><tbody>${(h.lifted || []).map((x) => holdRow(x, 'lifted')).join('')}${(h.ended || []).map((x) => holdRow(x, 'ended')).join('')}</tbody></table></section>` : ''}`;
+    ${rows ? `<section class="sec"><div class="sh"><h2>Active and scheduled holds</h2></div>
+      <table class="tbl qt"><thead><tr><th class="w-st">State</th><th>Project</th><th>Why</th><th class="num">Starts</th><th class="num">Ends</th><th>Actions</th></tr></thead><tbody>${rows}</tbody></table></section>` : ''}
+    <section class="sec"><div class="sh"><h2>Start a hold</h2></div>${holdForm()}</section>
+    ${past.length ? fold('holds-earlier', 'Earlier holds', plural(past.length, 'hold', 'holds'), `<table class="tbl qt"><thead><tr><th class="w-st">State</th><th>Project</th><th>Why</th><th class="num">Started</th><th class="num">Ended or lifted</th><th><span class="sr">Actions</span></th></tr></thead><tbody>${(h.lifted || []).map((x) => holdRow(x, 'lifted')).join('')}${(h.ended || []).map((x) => holdRow(x, 'ended')).join('')}</tbody></table>`) : ''}
+    ${fold('holds-help', 'How holds work', '', `<p class="note">Checks, the queue and candidate releases keep going. A hold ends at the time you pick, or you can lift it early here.</p>
+      ${cli('unravis-ci hold add --project <id> --until 4h --reason "demo on Friday"', 'Lift one early with: unravis-ci hold lift <id> --reason R')}`)}`;
   }
 
   // ---------- activity ----------
-  const ACTORS = [['all', 'Everyone', ''], ['ui', 'This screen', 'ui'], ['cli', 'Command line', 'cli'], ['claude', 'Claude', 'claude']];
+  const ACTORS = [['all', 'Everyone'], ['ui', 'This screen'], ['cli', 'Command line'], ['claude', 'Claude']];
+  const ACTIVITY_VERBS = {
+    'queue.top': (t) => `moved ${t || 'a job'} to the top of the queue`,
+    'queue.cancel': (t) => `cancelled ${t || 'a job'}`,
+    'queue.retry': (t) => `retried ${t || 'a check'}`,
+    'queue.pause': () => 'paused the queue',
+    'queue.resume': () => 'resumed the queue',
+    'machines.drain': (t) => t ? `drained machine ${t}` : 'drained a machine',
+    'machines.resume': (t) => t ? `resumed machine ${t}` : 'resumed a machine',
+    'machines.allow': (t) => t ? `allowed machine ${t}` : 'allowed a machine',
+    'machines.deny': (t) => t ? `denied machine ${t}` : 'denied a machine',
+    'policy.set': (t) => t ? `changed the machine rule for ${t}` : 'changed a machine rule',
+    'hold.add': (t) => `put a hold on ${t}`,
+    'hold.lift': (t) => `lifted a hold on ${t}`,
+  };
+  const holdTarget = (target) => /^(h-\d{8}-\d{6}-[a-f\d]+)(?:\s+(.+))?$/i.exec(target || '');
+  function activityTable(entries) {
+    const row = (e) => {
+      const from = ACTORS.find(([key]) => key === e.actor)?.[1] || 'Other source';
+      const person = presentName(e.person) || 'Someone';
+      const hold = e.action === 'hold.add' || e.action === 'hold.lift';
+      const owner = /\s*\(owner\s*([^()]*)\)\s*$/i.exec(e.target || '');
+      const rawTarget = owner ? e.target.slice(0, owner.index) : e.target;
+      const target = hold ? projName(holdTarget(rawTarget)?.[2] || rawTarget) : presentName(rawTarget);
+      const verb = Object.hasOwn(ACTIVITY_VERBS, e.action) ? ACTIVITY_VERBS[e.action](target)
+        : `made a change (${readableCode(e.action) || 'action unknown'})${target ? ' on ' + target : ''}`;
+      const refused = e.outcome === 'invalid' || e.outcome === 'refused';
+      const failed = e.outcome && !['done', 'invalid', 'refused'].includes(e.outcome);
+      const outcome = refused ? 'Refused' : failed ? 'Unsuccessful' : '';
+      const addReason = !outcome && e.action === 'hold.add' && e.reason;
+      const detail = (e.detail || '').replace(/\) or "all"(?=\.?$)/, ', or "all")');
+      const refusal = e.action === 'hold.add' ? 'hold not created' : e.action === 'hold.lift' ? 'hold not lifted' : 'change not made';
+      const reason = detail ? ` Reason: ${detail}${/[.!?]$/.test(detail) ? '' : '.'}` : '';
+      const event = refused ? `Refused: ${refusal}.${reason}` : failed ? `${person} tried to make a change.${reason}`
+        : `${person} ${verb}${addReason ? ': ' + addReason : ''}`;
+      return `<tr><td class="num" data-l="When">${when(e.time)}</td>
+        <td class="act" title="${esc(holdTarget(rawTarget)?.[1] || '')}">${esc(event)}${outcome ? ` <span class="chip ${refused ? 'warn' : 'bad'}">${esc(outcome)}</span>` : ''}
+          ${owner && presentName(owner[1]) ? `<small>Owner: ${esc(presentName(owner[1]))}</small>` : ''}</td>
+        <td class="activity-who" data-l="Who / From">${esc(presentName(e.person) || 'Not recorded')} <span class="chip">${esc(from)}</span></td>
+        <td data-l="Why">${addReason ? '' : esc(e.reason || '')}${detail && !outcome ? `<span class="ev">${esc(detail)}</span>` : ''}</td></tr>`;
+    };
+    return `<table class="tbl qt activity-table"><thead><tr><th class="num">When</th><th>What happened</th><th>Who / From</th><th>Why</th></tr></thead>
+      <tbody>${entries.map(row).join('')}</tbody></table>`;
+  }
   function viewActivity() {
-    const lead = 'Every change made to the queue, machines, rules and holds: who did it, from where, and why.';
+    const lead = 'A record of changes people and tools made to this PC’s queue, machines and holds. Read-only. See who paused a machine or put a hold on a project, and when.';
     const b = blocked('activity', 'Activity', lead); if (b) return b;
     const a = ops().activity; const all = (a.entries || []).slice().reverse();
     const n = (k) => (k === 'all' ? all.length : all.filter((e) => e.actor === k).length);
     const list = O.actor === 'all' ? all : all.filter((e) => e.actor === O.actor);
-    const row = (e) => `<tr><td class="num" data-l="When">${when(e.time)}</td><td data-l="From"><span class="chip actor-${esc(e.actor)}">${esc((ACTORS.find((x) => x[0] === e.actor) || [0, e.actor])[1])}</span></td><td data-l="Who">${esc(e.person || '') || '<span class="dim">not recorded</span>'}</td>
-      <td class="act">${esc(actionWord(e.action))}${e.outcome && e.outcome !== 'done' ? ` <span class="chip warn">${esc(e.outcome)}</span>` : ''}</td><td class="mono" data-l="On">${esc(e.target || '')}</td><td data-l="Why">${esc(e.reason || '')}${e.detail ? `<span class="ev">${esc(e.detail)}</span>` : ''}</td></tr>`;
+    const real = list;
     return `${head('Activity', lead)}${staleNote('activity')}
     <div class="chips qf" role="group" aria-label="Show actions from">${ACTORS.map(([k, l]) => `<button type="button" class="chipbtn" data-ops="actor" data-actor="${k}" aria-pressed="${O.actor === k}">${l}<span class="n">${n(k)}</span></button>`).join('')}</div>
-    ${list.length ? `<table class="tbl qt"><thead><tr><th class="num">When</th><th>From</th><th>Who</th><th>Action</th><th>On</th><th>Why</th></tr></thead><tbody>${list.map(row).join('')}</tbody></table>`
-      : `<div class="empty-big"><h2>${all.length ? 'Nothing from that source.' : 'No change has been made yet.'}</h2><p>${all.length ? 'Pick Everyone to see all of it.' : 'When someone pauses the queue, moves a job, changes a rule or starts a hold, a line appears here.'}</p></div>`}
-    ${a.skipped ? `<p class="note mt8">${plural(a.skipped, 'line', 'lines')} of the log could not be read and ${a.skipped === 1 ? 'was' : 'were'} left out.</p>` : ''}
-    <p class="note mt8">This list is read-only, newest first.</p>`;
+    ${real.length ? activityTable(real) : '<p class="empty">No recorded changes yet.</p>'}
+    ${a.skipped ? `<p class="note mt8">${plural(a.skipped, 'line', 'lines')} of the log could not be read and ${a.skipped === 1 ? 'was' : 'were'} left out.</p>` : ''}`;
   }
 
   // ---------- small pieces other pages use ----------
-  // Overview: a line when Promote is held.
-  function holdLine() {
-    const h = ops().holds; const act = (h && h.active) || [];
-    if (!act.length) return '';
-    return `<div class="warnbox" role="status">${ico('lock')}<div class="wb">${act.map((x) => `<p><b>Promote is held</b> by ${esc(x.owner || 'someone')} until ${until(x.end)}${x.project && x.project !== 'all' ? ' for ' + esc(projName(x.project)) : ''}. ${esc(x.reason)}</p>`).join('')}<p><a href="#/holds">See the hold</a></p></div></div>`;
-  }
-  function queueCard() {
+  const activeHolds = () => ops().holds?.active || [];
+  function queueDetail() {
     const o = ops(); const q = o.queue;
     if (o.old || !q || !q.ciFound) return '';
-    const c = q.counts || {};
     const claims = runningClaims(), machines = reportedMachines();
     const next = q.queued?.[0];
     const covered = [...(q.running || []), ...(q.queued || []), ...(q.done || [])]
@@ -434,9 +482,9 @@ const Ops = (() => {
     const active = (q.running || []).map((r) => placementHtml(machinePlacement(r.claimedBy, r, claims, machines))).filter(Boolean);
     const capacity = machines.map((m) => machineProblem(m) || (Number.isInteger(m.running) && m.slots > 0
       ? `${machineLink(m.name)}: ${esc(slotsBusy(m))}` : '')).filter(Boolean);
-    return `<div class="card"><h3>Queue <a href="#/queue">Open the queue</a></h3><p><b>${esc(c.running || 0)}</b> running, <b>${esc(c.queued || 0)}</b> queued${c.waiting ? `, <b>${esc(c.waiting)}</b> waiting for a machine` : ''}.${q.paused && !next ? ' The queue is paused. Nothing new starts.' : ''}</p>
+    return `${q.paused && !next ? '<p>The queue is paused. Nothing new starts.</p>' : ''}
       ${active.length || capacity.length ? `<p title="A machine is a PC that runs checks. Each slot runs one job at a time. ${SLOT_TITLE}">${[...active, ...capacity].join(' · ')}</p>` : ''}
-      ${next || covered ? `<p>${next ? waitReason(next) : ''}${covered ? coverSummary(covered, { 'Will check': 'Next run checks' }[coverVerb(covered)] || coverVerb(covered)) : ''}</p>` : ''}</div>`;
+      ${next || covered ? `<p>${next ? waitReason(next) : ''}${covered ? coverSummary(covered, { 'Will check': 'Next run checks' }[coverVerb(covered)] || coverVerb(covered)) : ''}</p>` : ''}`;
   }
   // The numbers on the tabs. '' while there is nothing to say.
   function counts() {
@@ -450,6 +498,12 @@ const Ops = (() => {
 
   // ---------- events ----------
   const val = (el) => el.value;
+  function closeDrawer() {
+    const name = O.drawer;
+    O.drawer = null; O.edit = null; O.confirm = null;
+    repaint();
+    $$(`[data-ops="drawer-open"]`).find((b) => b.dataset.name === name)?.focus();
+  }
   function click(e) {
     const t = e.target.closest('[data-ops]'); if (!t || t.tagName === 'FORM') return;
     const k = t.dataset.ops; const id = t.dataset.id; const name = t.dataset.name; const project = t.dataset.project;
@@ -468,8 +522,11 @@ const Ops = (() => {
       case 'confirm-no': O.confirm = null; return repaint();
       case 'lift': O.confirm = { kind: 'lift', id }; O.reason = ''; return repaint();
       case 'lift-yes': return simple('lift:' + id, 'hold.lift', O.reason.trim() ? { id, reason: O.reason.trim() } : { id });
-      case 'drawer-open': O.drawer = name; O.edit = null; O.confirm = null; O.note = null; return repaint();
-      case 'drawer-close': O.drawer = null; O.edit = null; O.confirm = null; return repaint();
+      case 'drawer-open':
+        O.drawer = name; O.edit = null; O.confirm = null; O.note = null;
+        repaint();
+        return $('#machine-drawer-close')?.focus();
+      case 'drawer-close': return closeDrawer();
       case 'm-drain': O.confirm = { kind: 'drain', id: name }; return repaint();
       case 'm-drain-yes': return simple('mdrain:' + name, 'machines.drain', { name });
       case 'm-resume': return simple('mres:' + name, 'machines.resume', { name });
@@ -518,13 +575,13 @@ const Ops = (() => {
   }
   // Esc closes the drawer first, then the rule editor. True when it closed something.
   function escape() {
-    if (O.drawer) { O.drawer = null; O.edit = null; O.confirm = null; repaint(); return true; }
+    if (O.drawer) { closeDrawer(); return true; }
     if (O.pol) { O.pol = null; O.edit = null; repaint(); return true; }
     return false;
   }
   // A new page: forget what was half done there.
   function reset() { O.confirm = null; O.note = null; O.edit = null; O.drawer = null; O.reason = ''; }
 
-  return { viewQueue, viewHolds, viewActivity, machineCell, machinesExtra, holdLine, queueCard, counts, bind, escape, reset, state: O, allowed, actionWord, plainFail,
+  return { viewQueue, viewHolds, viewActivity, machineCell, machinesExtra, activeHolds, projName, queueDetail, counts, bind, escape, reset, state: O, allowed, actionWord, plainFail,
     waitReason, waitForRun, machineProblem, stoppedReporting, nextFree, statusResult, replacement };
 })();

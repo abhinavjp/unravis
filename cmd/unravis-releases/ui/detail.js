@@ -26,7 +26,7 @@ function releaseRunChips(host, r) {
   if (!r || r.version === NEXT || typeof D === 'undefined') return;
   const list = (D.runs || []).filter((x) => x.release === r.version).slice(0, 3);
   if (!list.length) return;
-  const box = el('p', 'runchips'); box.append(el('span', 'k', "Checks on this release's commit: "));
+  const box = el('p', 'runchips'); box.append(el('span', 'k', "Code checks on this commit (separate from the release smoke test): "));
   for (const x of list) {
     const label = (x.word || x.status) + ' · ' + (x.sha ? x.sha.slice(0, 7) : x.id);
     const actions = actionRunLinks(x.url, label);
@@ -85,7 +85,12 @@ function dur(s) {
 function clock(s) { const d = new Date(s); return isNaN(d) ? '' : d.toLocaleTimeString([], { hour12: false }); }
 function bytes(n) { if (n >= 1 << 20) return (n / (1 << 20)).toFixed(1) + ' MB'; if (n >= 1024) return Math.round(n / 1024) + ' KB'; return n + ' B'; }
 function count(n) { return Number(n).toLocaleString(); }
-function chip(kind, text) { return el('span', 'tag ' + kind, text); }
+function chip(kind, text) {
+  const tag = el('span', 'tag ' + kind);
+  if (kind === 'run') tag.innerHTML = statusIcon('running');
+  tag.append(text);
+  return tag;
+}
 
 async function getJSON(url) {
   const r = await fetch(url, { cache: 'no-store' });
@@ -384,7 +389,9 @@ function panelSteps(p, j, r) {
     const id = 'step-' + s.name;
     const row = el(hasLog ? 'details' : 'div', 'step ' + STEP_KIND[s.state]); row.id = id;
     const sum = el(hasLog ? 'summary' : 'div', 'srow');
-    const g = el('span', 'g tag ' + STEP_KIND[s.state], GLYPH[s.state]); g.setAttribute('aria-hidden', 'true');
+    const g = el('span', 'g tag ' + STEP_KIND[s.state], s.state === 'running' ? '' : GLYPH[s.state]);
+    if (s.state === 'running') g.innerHTML = statusIcon('running');
+    g.setAttribute('aria-hidden', 'true');
     const nm = el('span', 'nm'); nm.append(el('span', 'n', s.name), el('span', 'help', STEP_HELP[s.name] || ''));
     const right = el('span', 'at');
     const bits = [];
