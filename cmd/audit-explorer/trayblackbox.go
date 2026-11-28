@@ -171,7 +171,7 @@ func (c *bbCache) refresh(ctx context.Context) bbSnap {
 	since := map[string]time.Time{}
 	for _, g := range list {
 		// A stop lasts until the recorder writes again, so one look that cannot reach it does not end it.
-		if !bbStopped(g) && !(g.State == string(blackbox.SUnreachable) && !g.Recording()) {
+		if !bbStopped(g) && g.State != string(blackbox.SUnreachable) {
 			continue
 		}
 		if t, ok := prev.Since[g.ID]; ok {
