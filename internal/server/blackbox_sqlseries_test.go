@@ -1,7 +1,9 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"regexp"
 	"sort"
@@ -423,5 +425,181 @@ func TestSQLSeriesHealthNeverInventsAReading(t *testing.T) {
 		if strings.Contains(l.Key, ".health.") {
 			t.Errorf("health lane %q with no health sample", l.Key)
 		}
+	}
+}
+
+// BL-792: bb:waiting and bb:locks lanes. The samples are decoded from recorded NDJSON lines by
+// the real reader, so the lanes rest on exactly what the reader accepts.
+
+// sqlLineSource serves one hourly SQL file; the embedded Source is never used.
+type sqlLineSource struct {
+	blackbox.Source
+	data string
+}
+
+func (s sqlLineSource) OpenSQLFile(_ context.Context, _ string) (io.ReadCloser, error) {
+	return io.NopCloser(strings.NewReader(s.data)), nil
+}
+
+// recordedSQL reads NDJSON lines (each "kind|minute|truncated|rows" is built by recLine) back through ReadSQLSamples.
+func recordedSQL(t *testing.T, lines ...string) []blackbox.SQLSample {
+	t.Helper()
+	ss, rep, err := blackbox.ReadSQLSamples(context.Background(), sqlLineSource{data: strings.Join(lines, "\n") + "\n"}, sqlSeriesT0, sqlSeriesT0.Add(time.Hour))
+	if err != nil || rep.Corrupt != 0 || rep.Torn != 0 || len(ss) != len(lines) {
+		t.Fatalf("recorded lines did not read back: err=%v report=%+v samples=%d want %d", err, rep, len(ss), len(lines))
+	}
+	return ss
+}
+
+func recLine(minute int, kind string, truncated bool, rows string) string {
+	return `{"v":1,"t":"` + at(minute).Format(time.RFC3339) + `","kind":"` + kind + `","truncated":` + strconv.FormatBool(truncated) + `,"rows":` + rows + `}`
+}
+
+// laneValues returns the drawn values of one lane in time order, or fails when the lane is absent.
+func laneValues(t *testing.T, a bbSeriesAnswer, key string) []float64 {
+	t.Helper()
+	l := lineOf(a, key)
+	if l == nil {
+		t.Fatalf("%s missing (have %v)", key, keysOf(a.Lines))
+	}
+	if l.Group != "sqlDmv" {
+		t.Errorf("%s group = %q", key, l.Group)
+	}
+	out := make([]float64, 0, len(l.Points))
+	for _, p := range l.Points {
+		out = append(out, p[1])
+	}
+	return out
+}
+
+func wantValues(t *testing.T, a bbSeriesAnswer, key string, want ...float64) {
+	t.Helper()
+	got := laneValues(t, a, key)
+	if len(got) != len(want) {
+		t.Errorf("%s = %v, want %v", key, got, want)
+		return
+	}
+	for i := range want {
+		if got[i] < want[i]-0.0001 || got[i] > want[i]+0.0001 {
+			t.Errorf("%s = %v, want %v", key, got, want)
+			return
+		}
+	}
+}
+
+func TestSQLSeriesWaitingLanes(t *testing.T) {
+	s := recordedSQL(t,
+		recLine(1, "waiting", false, `[`+
+			`{"waitType":"LCK_M_X","wtTasks":4,"wtMaxMs":9000,"wtBlocked":4,"wtBlockers":1,"wtMaxBlockMs":8000},`+
+			`{"waitType":"PAGEIOLATCH_SH","wtTasks":2,"wtMaxMs":15,"wtBlocked":0,"wtBlockers":0,"wtMaxBlockMs":0}]`),
+		// Nothing was waiting: a real zero on every lane, the kept wait types included.
+		recLine(2, "waiting", false, `null`),
+		// A sample cut at its row cap: totals are drawn, but no zero is invented for a kept type that is merely absent.
+		recLine(3, "waiting", true, `[{"waitType":"LCK_M_X","wtTasks":1,"wtMaxMs":5,"wtBlocked":1,"wtBlockers":1,"wtMaxBlockMs":5}]`),
+	)
+	a := sqlAns(s, blackbox.SQLReadReport{Files: 1, Samples: len(s)})
+	wantValues(t, a, "sqlDmv.waiting.tasks", 6, 0, 1)
+	wantValues(t, a, "sqlDmv.waiting.blocked", 4, 0, 1)
+	wantValues(t, a, "sqlDmv.waiting.maxWaitMs", 9000, 0, 5)
+	wantValues(t, a, "sqlDmv.waiting.maxBlockMs", 8000, 0, 5)
+	wantValues(t, a, "sqlDmv.waitingByType.LCK_M_X.tasks", 4, 0, 1)
+	wantValues(t, a, "sqlDmv.waitingByType.PAGEIOLATCH_SH.tasks", 2, 0) // none for the cut sample
+	for key, unit := range map[string]string{"sqlDmv.waiting.maxWaitMs": "ms", "sqlDmv.waiting.maxBlockMs": "ms", "sqlDmv.waiting.tasks": "count",
+		"sqlDmv.waitingByType.LCK_M_X.tasks": "count"} {
+		if l := lineOf(a, key); l == nil || l.Unit != unit {
+			t.Errorf("%s unit = %+v, want %s", key, l, unit)
+		}
+	}
+	// The blocker count is never summed across wait types (one blocker can sit under several).
+	if l := lineOf(a, "sqlDmv.waiting.blockers"); l != nil {
+		t.Errorf("a summed blocker count was drawn: %+v", l)
+	}
+}
+
+func TestSQLSeriesWaitingKeepsOnlyTheBusiestTypes(t *testing.T) {
+	var rows []string
+	for i := 0; i < bbSQLMaxWaitingLine+5; i++ {
+		rows = append(rows, `{"waitType":"W`+strconv.Itoa(1000+i)+`","wtTasks":`+strconv.Itoa(1+i)+`,"wtMaxMs":1,"wtBlocked":0,"wtBlockers":0,"wtMaxBlockMs":0}`)
+	}
+	a := sqlAns(recordedSQL(t, recLine(1, "waiting", false, `[`+strings.Join(rows, ",")+`]`)), blackbox.SQLReadReport{Files: 1, Samples: 1})
+	n := 0
+	for _, l := range a.Lines {
+		if strings.HasPrefix(l.Key, "sqlDmv.waitingByType.") {
+			n++
+		}
+	}
+	if n != bbSQLMaxWaitingLine {
+		t.Errorf("%d per-type waiting lanes, want %d", n, bbSQLMaxWaitingLine)
+	}
+	if lineOf(a, "sqlDmv.waitingByType.W1000.tasks") != nil {
+		t.Error("the quietest wait type got a lane of its own")
+	}
+	if lineOf(a, "sqlDmv.waitingByType.W"+strconv.Itoa(1000+bbSQLMaxWaitingLine+4)+".tasks") == nil {
+		t.Error("the busiest wait type has no lane")
+	}
+}
+
+func TestSQLSeriesLocksLanes(t *testing.T) {
+	s := recordedSQL(t,
+		recLine(1, "locks", false, `[`+
+			`{"lockDb":5,"lockType":"KEY","lockMode":"X","lockStatus":"GRANT","lockCount":120},`+
+			`{"lockDb":5,"lockType":"OBJECT","lockMode":"Sch-S","lockStatus":"WAIT","lockCount":3},`+
+			`{"lockDb":7,"lockType":"KEY","lockMode":"RangeS_U","lockStatus":"CONVERT","lockCount":2}]`),
+		// No locks held at all is a real zero.
+		recLine(2, "locks", false, `null`),
+		// A cut sample: totals drawn, no zero invented for an absent key.
+		recLine(3, "locks", true, `[{"lockDb":5,"lockType":"KEY","lockMode":"X","lockStatus":"GRANT","lockCount":9}]`),
+	)
+	a := sqlAns(s, blackbox.SQLReadReport{Files: 1, Samples: len(s)})
+	wantValues(t, a, "sqlDmv.locks.total", 125, 0, 9)
+	wantValues(t, a, "sqlDmv.locks.notGranted", 5, 0, 0)
+	wantValues(t, a, "sqlDmv.locksByType.KEY.count", 122, 0, 9)
+	wantValues(t, a, "sqlDmv.locksByType.OBJECT.count", 3, 0)
+	wantValues(t, a, "sqlDmv.locksByDb.db5.count", 123, 0, 9)
+	wantValues(t, a, "sqlDmv.locksByDb.db7.count", 2, 0)
+	if l := lineOf(a, "sqlDmv.locks.total"); l == nil || l.Unit != "count" {
+		t.Errorf("locks unit = %+v", l)
+	}
+}
+
+// A read with no waiting or locks sample draws no lane for them: nothing is invented.
+func TestSQLSeriesWaitingAndLocksNeverInventAReading(t *testing.T) {
+	none := sqlAns([]blackbox.SQLSample{
+		{T: at(1), Kind: "waits", Waits: []bbsql.Waits{{WaitType: "CXPACKET", DeltaMs: 1, DeltaTasks: 1}}},
+		{T: at(1), Kind: "requests"},
+	}, blackbox.SQLReadReport{})
+	for _, l := range none.Lines {
+		for _, p := range []string{".waiting.", ".waitingByType.", ".locks.", ".locksByType.", ".locksByDb."} {
+			if strings.Contains(l.Key, p) {
+				t.Errorf("lane %q drawn with no waiting or locks sample", l.Key)
+			}
+		}
+	}
+	// A sample outside the window draws nothing.
+	out := sqlAns([]blackbox.SQLSample{{T: at(-90), Kind: "locks", Locks: []bbsql.LockCount{{DB: 5, Type: "KEY", Mode: "X", Status: "GRANT", Count: 1}}}}, blackbox.SQLReadReport{})
+	if l := lineOf(out, "sqlDmv.locks.total"); l != nil {
+		t.Errorf("an out-of-window locks sample was drawn: %+v", l)
+	}
+}
+
+// The lanes carry only numbers, wait types and lock enums: no text of any other kind can be a lane key.
+func TestSQLSeriesWaitingAndLocksKeysAreSafe(t *testing.T) {
+	s := recordedSQL(t,
+		recLine(1, "waiting", false, `[{"waitType":"LCK_M_X","wtTasks":1,"wtMaxMs":1,"wtBlocked":0,"wtBlockers":0,"wtMaxBlockMs":0}]`),
+		recLine(2, "locks", false, `[{"lockDb":5,"lockType":"KEY","lockMode":"X","lockStatus":"GRANT","lockCount":1}]`),
+	)
+	a := sqlAns(s, blackbox.SQLReadReport{Files: 1, Samples: 2})
+	re := regexp.MustCompile(`^sqlDmv\.(waiting|waitingByType\.[A-Z0-9_]{1,60}|locks|locksByType\.[A-Z_]{1,30}|locksByDb\.db[0-9]+)\.[A-Za-z]+$`)
+	n := 0
+	for _, l := range a.Lines {
+		if strings.HasPrefix(l.Key, "sqlDmv.") {
+			n++
+			if !re.MatchString(l.Key) {
+				t.Errorf("unexpected lane key %q", l.Key)
+			}
+		}
+	}
+	if n == 0 {
+		t.Fatal("no SQL lanes")
 	}
 }

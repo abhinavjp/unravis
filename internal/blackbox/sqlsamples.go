@@ -95,6 +95,11 @@ type SQLSample struct {
 	// own event times, oldest first. A sample's T is when they were read, not when
 	// they happened.
 	Health []bbsql.HealthEvent
+	// Waiting is the bb:waiting payload (BL-792): the tasks waiting right now, one row
+	// per wait type. Locks is the bb:locks payload: lock counts by database, resource
+	// type, mode and status. Numbers and engine enums only.
+	Waiting []bbsql.Waiting
+	Locks   []bbsql.LockCount
 }
 
 // SQLReadReport is what one SQL read could and could not read.
@@ -326,47 +331,77 @@ func decodeSQLLine(b []byte) (SQLSample, sqlLineResult) {
 	if len(rows) == 0 || bytes.Equal(rows, []byte("null")) {
 		return s, sqlLineOK // the sampler had nothing to say this tick
 	}
-	ok := false
-	switch l.Kind {
-	case "requests":
-		ok = strictJSON(rows, &s.Requests) && len(s.Requests) <= limit
-		for _, r := range s.Requests {
-			ok = ok && bbsql.ValidWaitType(r.WaitType)
-		}
-	case "waits":
-		ok = strictJSON(rows, &s.Waits) && len(s.Waits) <= limit
-		for _, r := range s.Waits {
-			ok = ok && bbsql.ValidWaitType(r.WaitType)
-		}
-	case "schedulers":
-		var v bbsql.Schedulers
-		if ok = strictJSON(rows, &v); ok {
-			s.Schedulers = &v
-		}
-	case "semaphores":
-		ok = strictJSON(rows, &s.Semaphores) && len(s.Semaphores) <= limit
-	case "tempdb":
-		var v bbsql.Tempdb
-		if ok = strictJSON(rows, &v); ok {
-			s.Tempdb = &v
-		}
-	case "filestats":
-		ok = strictJSON(rows, &s.FileStats) && len(s.FileStats) <= limit
-	case "ag":
-		ok = strictJSON(rows, &s.AG) && len(s.AG) <= limit
-		for _, r := range s.AG {
-			ok = ok && bbsql.ValidSyncState(r.SyncState)
-		}
-	case "health":
-		ok = strictJSON(rows, &s.Health) && len(s.Health) <= limit
-		for _, r := range s.Health {
-			ok = ok && bbsql.ValidHealthEvent(r)
-		}
-	}
-	if !ok {
+	dec, have := sqlKindDecoders[l.Kind]
+	if !have || !dec(rows, limit, &s) {
 		return SQLSample{}, sqlLineBad
 	}
 	return s, sqlLineOK
+}
+
+// sqlKindDecoder strictly decodes the rows of one kind into its SQLSample field and says
+// whether they passed every check the writer guarantees (unknown field, trailing value,
+// more rows than the cap, a value outside the writer's own enum or shape).
+type sqlKindDecoder func(rows []byte, limit int, s *SQLSample) bool
+
+// decodeArrayRows is the shared decoder of every kind whose rows are an array: strict JSON,
+// at most limit rows, and every row accepted by valid (nil accepts any row).
+func decodeArrayRows[T any](rows []byte, limit int, dst *[]T, valid func(T) bool) bool {
+	var v []T
+	if !strictJSON(rows, &v) || len(v) > limit {
+		return false
+	}
+	if valid != nil {
+		for _, r := range v {
+			if !valid(r) {
+				return false
+			}
+		}
+	}
+	*dst = v
+	return true
+}
+
+// decodeObjectRow is the shared decoder of every single-row kind: one strict JSON object,
+// never a one-element array, accepted by valid (nil accepts any row).
+func decodeObjectRow[T any](rows []byte, dst **T, valid func(T) bool) bool {
+	var v T
+	if !strictJSON(rows, &v) || (valid != nil && !valid(v)) {
+		return false
+	}
+	*dst = &v
+	return true
+}
+
+// sqlKindDecoders has one decoder per kind the reader accepts. A kind in bbsql.SampleKinds
+// with no entry here is a corrupt line; TestEveryExtraKindHasAReader keeps the two tables
+// and the writer's extra registry in step.
+var sqlKindDecoders = map[string]sqlKindDecoder{
+	"requests": func(rows []byte, limit int, s *SQLSample) bool {
+		return decodeArrayRows(rows, limit, &s.Requests, func(r bbsql.Requests) bool { return bbsql.ValidWaitType(r.WaitType) })
+	},
+	"waits": func(rows []byte, limit int, s *SQLSample) bool {
+		return decodeArrayRows(rows, limit, &s.Waits, func(r bbsql.Waits) bool { return bbsql.ValidWaitType(r.WaitType) })
+	},
+	"schedulers": func(rows []byte, _ int, s *SQLSample) bool { return decodeObjectRow(rows, &s.Schedulers, nil) },
+	"semaphores": func(rows []byte, limit int, s *SQLSample) bool {
+		return decodeArrayRows(rows, limit, &s.Semaphores, nil)
+	},
+	"tempdb": func(rows []byte, _ int, s *SQLSample) bool { return decodeObjectRow(rows, &s.Tempdb, nil) },
+	"filestats": func(rows []byte, limit int, s *SQLSample) bool {
+		return decodeArrayRows(rows, limit, &s.FileStats, nil)
+	},
+	"ag": func(rows []byte, limit int, s *SQLSample) bool {
+		return decodeArrayRows(rows, limit, &s.AG, func(r bbsql.AG) bool { return bbsql.ValidSyncState(r.SyncState) })
+	},
+	"health": func(rows []byte, limit int, s *SQLSample) bool {
+		return decodeArrayRows(rows, limit, &s.Health, bbsql.ValidHealthEvent)
+	},
+	"waiting": func(rows []byte, limit int, s *SQLSample) bool {
+		return decodeArrayRows(rows, limit, &s.Waiting, bbsql.ValidWaiting)
+	},
+	"locks": func(rows []byte, limit int, s *SQLSample) bool {
+		return decodeArrayRows(rows, limit, &s.Locks, bbsql.ValidLockCount)
+	},
 }
 
 // OpenSQLFile opens sql/<name> inside the recordings folder as a plain file (the same
