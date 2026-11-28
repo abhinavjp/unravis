@@ -31,6 +31,9 @@ const KEYS = [
   'sqlDmv.tempdb.internalBytes', 'sqlDmv.tempdb.userBytes',
   'sqlDmv.fileStats.readLatencyMs', 'sqlDmv.fileStats.writeLatencyMs', 'sqlDmv.fileStats.reads', 'sqlDmv.fileStats.writes',
   'sqlDmv.fileStats.db5.readLatencyMs', 'sqlDmv.fileStats.db5.writeLatencyMs',
+  'sqlDmv.waiting.tasks', 'sqlDmv.waiting.blocked', 'sqlDmv.waiting.maxWaitMs', 'sqlDmv.waiting.maxBlockMs', 'sqlDmv.waitingByType.LCK_M_X.tasks',
+  'sqlDmv.locks.total', 'sqlDmv.locks.notGranted', 'sqlDmv.locksByType.KEY.count', 'sqlDmv.locksByDb.db5.count',
+  'sqlDmv.health.deadlocks', 'sqlDmv.health.longWaits', 'sqlDmv.health.longWaitMax',
   'sqlDmv.ag.databases', 'sqlDmv.ag.notSynchronizing', 'sqlDmv.ag.synchronizing', 'sqlDmv.ag.synchronized', 'sqlDmv.ag.other'
 ];
 
