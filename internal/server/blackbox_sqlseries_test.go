@@ -401,14 +401,10 @@ func TestSQLSeriesHealthLanes(t *testing.T) {
 		t.Errorf("longWaitMaxMs = %+v, want one point of 45000", l)
 	}
 	// The zero read (minute 20) is drawn as 0, not skipped.
-	zero := false
-	for _, p := range lineOf(a, "sqlDmv.health.deadlocks").Points {
-		if p[1] == 0 {
-			zero = true
-		}
-	}
-	if !zero {
-		t.Error("a health read with no events must draw a real zero")
+	// Alone, so no other read can supply the zero point.
+	only := sqlAns([]blackbox.SQLSample{{T: at(20), Kind: "health"}}, blackbox.SQLReadReport{Files: 1, Samples: 1})
+	if l := lineOf(only, "sqlDmv.health.deadlocks"); l == nil || len(l.Points) != 1 || l.Points[0][1] != 0 {
+		t.Errorf("a health read with no events must draw exactly one real zero: %+v", l)
 	}
 }
 

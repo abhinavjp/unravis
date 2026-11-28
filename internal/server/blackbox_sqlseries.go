@@ -279,11 +279,15 @@ func addHealthSeries(bk *bbBuckets, samples []blackbox.SQLSample) {
 		i := int(t.Sub(bk.start) / bk.width)
 		return i, t.Sub(bk.start) >= 0 && i < bk.n
 	}
+	// One event is one (kind, instant): keyed on UnixNano so two copies of an instant
+	// in different zones collapse, and the larger duration wins so a repeat never
+	// understates a long wait.
 	type ev struct {
 		kind string
-		t    time.Time
+		ns   int64
 	}
-	seen := map[ev]bool{}
+	seen := map[ev]uint64{}
+	evTime := map[ev]time.Time{}
 	byBucket := map[int]*healthBucket{}
 	get := func(i int) *healthBucket {
 		b := byBucket[i]
@@ -301,23 +305,26 @@ func addHealthSeries(bk *bbBuckets, samples []blackbox.SQLSample) {
 			get(i) // read here: zero events is a real zero
 		}
 		for _, e := range s.Health {
-			k := ev{e.Kind, e.T}
-			if seen[k] {
+			k := ev{e.Kind, e.T.UnixNano()}
+			if ms, dup := seen[k]; dup && ms >= e.Ms {
 				continue
 			}
-			seen[k] = true
-			i, ok := idx(e.T)
-			if !ok {
-				continue
-			}
-			b := get(i)
-			switch e.Kind {
-			case bbsql.HealthDeadlock:
-				b.deadlocks++
-			case bbsql.HealthLongWait:
-				b.longWaits++
-				b.longWaitMax = maxF(b.longWaitMax, float64(e.Ms))
-			}
+			seen[k] = e.Ms
+			evTime[k] = e.T
+		}
+	}
+	for k, ms := range seen {
+		i, ok := idx(evTime[k])
+		if !ok {
+			continue
+		}
+		b := get(i)
+		switch k.kind {
+		case bbsql.HealthDeadlock:
+			b.deadlocks++
+		case bbsql.HealthLongWait:
+			b.longWaits++
+			b.longWaitMax = maxF(b.longWaitMax, float64(ms))
 		}
 	}
 	for i, b := range byBucket {

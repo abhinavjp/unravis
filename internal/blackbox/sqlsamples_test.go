@@ -460,7 +460,7 @@ func TestTheQueryTextFileIsNotADownloadableSQLSample(t *testing.T) {
 	}
 }
 
-// BL-790: the bb:health line reads back strictly and converts to the host recorder's
+// BL-790: the bb:health line reads back strictly.
 // health event shape.
 func TestDecodeSQLLineHealth(t *testing.T) {
 	line := `{"v":1,"t":"2026-11-23T10:05:00Z","kind":"health","rows":[` +
@@ -469,18 +469,13 @@ func TestDecodeSQLLineHealth(t *testing.T) {
 	if res != sqlLineOK || len(s.Health) != 2 {
 		t.Fatalf("decode = %v %+v", res, s)
 	}
-	ev := s.HealthEvents("INST")
-	if len(ev) != 2 || ev[0].Kind != SQLHealthLongWait || ev[0].MaxMs != 31000 || ev[0].Count != 1 || ev[0].Instance != "INST" ||
-		ev[1].Kind != SQLHealthDeadlock || !ev[1].T.Equal(time.Date(2026, 11, 23, 10, 2, 0, 0, time.UTC)) {
-		t.Errorf("HealthEvents = %+v", ev)
+	if s.Health[0].Kind != "longwait" || s.Health[0].Ms != 31000 || s.Health[1].Kind != "deadlock" ||
+		!s.Health[1].T.Equal(time.Date(2026, 11, 23, 10, 2, 0, 0, time.UTC)) {
+		t.Errorf("Health = %+v", s.Health)
 	}
 	// An empty reading is a sample with no events, not a bad line.
-	if s, res := decodeSQLLine([]byte(`{"v":1,"t":"2026-11-23T10:05:00Z","kind":"health","rows":null}`)); res != sqlLineOK || s.Health != nil || s.HealthEvents("I") != nil {
+	if s, res := decodeSQLLine([]byte(`{"v":1,"t":"2026-11-23T10:05:00Z","kind":"health","rows":null}`)); res != sqlLineOK || s.Health != nil {
 		t.Errorf("empty = %v %+v", res, s)
-	}
-	// A sample of another kind has no health events.
-	if (SQLSample{Kind: "waits", Health: []bbsql.HealthEvent{{Kind: "deadlock"}}}).HealthEvents("I") != nil {
-		t.Error("only a health sample yields health events")
 	}
 }
 

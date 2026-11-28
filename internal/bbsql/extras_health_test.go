@@ -260,6 +260,17 @@ func TestHealthLintStillRefusesVariants(t *testing.T) {
 		"bare quote":                 mut(`N'ring_buffer'`, `'ring_buffer'`),
 		"comment inside":             mut(`WHERE s.name`, `/* x */ WHERE s.name`),
 		"another tag":                strings.Replace(stmtHealth, "unravis:bb:health", "unravis:bb:other", 1),
+		// Review of PR 500: edits no banned-word rule sees. The statement is pinned whole.
+		"whole event node":   mut(`x.n.value(N'@name', N'nvarchar(40)') AS health_event`, `x.n.query(N'.') AS health_event`),
+		"inputbuf":           mut(`N'@name'`, `N'(//inputbuf)[1]'`),
+		"hostname attribute": mut(`N'@name'`, `N'(//process/@hostname)[1]'`),
+		"whole xml column":   mut(`x.n.value(N'@name', N'nvarchar(40)') AS health_event`, `c.d AS health_event`),
+		"raw ring buffer":    mut(`x.n.value(N'@name', N'nvarchar(40)') AS health_event`, `t.target_data AS health_event`),
+		"sql column call":    mut(`N'@name'`, `N'sql:column("t.target_name")'`),
+		"other session":      mut(`N'system_health'`, `N'sqlserver_xe'`),
+		"other target":       mut(`N'ring_buffer'`, `N'event_file'`),
+		"where removed":      mut(`WHERE s.name = N'system_health' AND t.target_name = N'ring_buffer'`, ``),
+		"wider nodes path":   mut(`/RingBufferTarget/event[`, `//event[`),
 	}
 	for name, text := range variants {
 		if err := lintStatement("bb:health", text); err == nil {
@@ -274,6 +285,11 @@ func TestHealthDerivedTableIsNotAvailableToOtherStatements(t *testing.T) {
 	text := strings.Replace(stmtHealth, "unravis:bb:health", "unravis:bb:locks", 1)
 	if err := lintStatement("bb:locks", text); err == nil {
 		t.Error("the derived table was accepted under another id")
+	}
+	// The placeholder source is not available to another id either.
+	bare := setPrefix + "SELECT 1 AS a FROM " + healthSource + " /* unravis:bb:locks */"
+	if err := lintStatement("bb:locks", bare); err == nil {
+		t.Error("the ring buffer source was accepted under another id")
 	}
 	other := setPrefix + "SELECT d FROM (SELECT CAST(t.target_data AS xml) AS d) AS c /* unravis:bb:locks */"
 	if err := lintStatement("bb:locks", other); err == nil {

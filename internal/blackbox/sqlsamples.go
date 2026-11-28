@@ -97,20 +97,6 @@ type SQLSample struct {
 	Health []bbsql.HealthEvent
 }
 
-// HealthEvents converts a "health" sample to the host recorder's SQLHealthEvent
-// shape (one event per entry, Count 1), so both sources feed one chart path. The
-// instance is the reader's, not the file's: a sample file holds no instance name.
-func (s SQLSample) HealthEvents(instance string) []SQLHealthEvent {
-	if s.Kind != "health" || len(s.Health) == 0 {
-		return nil
-	}
-	out := make([]SQLHealthEvent, 0, len(s.Health))
-	for _, e := range s.Health {
-		out = append(out, SQLHealthEvent{Instance: instance, Kind: e.Kind, Count: 1, MaxMs: e.Ms, T: e.T.UTC()})
-	}
-	return out
-}
-
 // SQLReadReport is what one SQL read could and could not read.
 type SQLReadReport struct {
 	Files   int // hourly files opened

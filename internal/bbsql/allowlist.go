@@ -377,6 +377,12 @@ func lintStatementFrags(id, text string, frags []string) error {
 	// placeholder word before the single-SELECT and approved-source checks below, so
 	// any other derived table, or this one under another id, still fails.
 	if id == lintHealthID {
+		// The carve-out admits the whole ring buffer XML, which the token lint cannot
+		// look inside (the N'...' paths are opaque to it). So the text is pinned to the
+		// reviewed constant: any edit to it, however small, must change this pin too.
+		if text != stmtHealth {
+			return fmt.Errorf("%s must equal the reviewed statement exactly", lintHealthID)
+		}
 		if strings.Count(sql, lintHealthDerived) != 1 {
 			return fmt.Errorf("%s must carry the fixed ring buffer derived table once", lintHealthID)
 		}
@@ -460,6 +466,9 @@ func lintStatementFrags(id, text string, frags []string) error {
 			}
 		}
 		src := renderTokens(toks[from+1 : end])
+		if strings.Contains(src, lintHealthDerivedWord) && id != lintHealthID {
+			return fmt.Errorf("the ring buffer source is reviewed for %s only", lintHealthID)
+		}
 		if !lintApprovedFrom[src] {
 			return fmt.Errorf("unapproved source %q", src)
 		}
