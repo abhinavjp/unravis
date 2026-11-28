@@ -3,6 +3,7 @@
 // Everything that writes HTML goes through esc() or a number, so no page text is ever read as markup.
 const $ = (sel, root) => (root || document).querySelector(sel);
 const $$ = (sel, root) => Array.from((root || document).querySelectorAll(sel));
+const ts = (v) => (typeof v === 'number' ? v : Date.parse(v));
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const WORD = { passed: 'Passed', failed: 'Failed', running: 'Running', waiting: 'Waiting', stopped: 'Stopped', skipped: 'Skipped', unknown: 'Not recorded here' };

@@ -129,7 +129,7 @@ const queueFixture = () => ({
   running: [req({ id: 'r1', state: 'running', claimedBy: 'bp-pc-7', claimedAt: NOW, label: 'develop push' })],
   queued: [req({ id: 'a1', label: 'PR 400: <img src=x onerror=alert(1)>', why: { code: 'ready', text: 'A machine is free and will take it next.' } }),
     req({ id: 'a2', label: 'PR 401', waiting: true, labels: ['windows', 'gpu'], why: { code: 'no-machine', text: 'No machine has the labels windows and gpu.' } })],
-  done: [req({ id: 'd1', state: 'done', conclusion: 'success', runId: '9001', finishedAt: NOW }), req({ id: 'd2', state: 'done', conclusion: 'superseded', display: 'Replaced by a newer push.', finishedAt: NOW })],
+  done: [req({ id: 'd1', state: 'done', conclusion: 'failure', runId: '9001', finishedAt: NOW }), req({ id: 'd3', state: 'done', conclusion: 'success', runId: '9002', finishedAt: NOW }), req({ id: 'd2', state: 'done', conclusion: 'superseded', display: 'Replaced by a newer push.', finishedAt: NOW })],
 });
 
 test('queue page: every job says where it is or why it waits, with real buttons, and text from the store is escaped', () => {
@@ -144,8 +144,11 @@ test('queue page: every job says where it is or why it waits, with real buttons,
   assert.match(h, /Pull requests from forks never run on your machines/);
   assert.doesNotMatch(h, /<img src=x/, 'a hostile job name is escaped');
   assert.doesNotMatch(h, /\sstyle=/);
-  assert.match(h, /data-ops="retry" data-id="9001"/, 'Retry carries the run id of the finished job');
-  assert.match(h, /No job has finished|Recently finished/);
+  assert.match(h, /data-ops="retry" data-id="9001"/, 'Retry carries the run id of the failed job');
+  assert.doesNotMatch(h, /data-ops="retry" data-id="9002"/, 'a job that passed is not offered a Retry');
+  assert.match(h, /Queue order and commands/);
+  assert.match(h, /<strong>1 running · 2 waiting<\/strong>/, 'the counts line');
+  assert.match(h, /Recently finished/);
 });
 
 test('queue page: a paused queue says so and offers Resume; an empty queue reads well', () => {
@@ -159,7 +162,7 @@ test('queue page: a paused queue says so and offers Resume; an empty queue reads
 
 test('pages say why there is nothing to show: loading, no store, an old program, a failed read', () => {
   assert.match(ops({ loaded: false }).Ops.viewQueue(), /Loading/);
-  assert.match(ops({ old: true }).Ops.viewHolds(), /older than this page/);
+  assert.match(ops({ old: true }).Ops.viewHolds(), /Update Homestretch to use this page\./);
   assert.match(ops({ queue: { ciFound: false } }).Ops.viewQueue(), /No check records found/);
   assert.match(ops({ activity: null, err: { activity: 'The activity log could not be opened.' } }).Ops.viewActivity(), /could not be opened/);
   const part = Object.assign(queueFixture(), { error: 'The queue file is half written.' });
@@ -248,7 +251,7 @@ test('queue actions send the registry ids with the right arguments, and a refusa
   t.setReply({ ok: false, status: 404, message: 'There is no such action.' });
   await t.click({ ops: 'pause' });
   assert.equal(t.Ops.state.note.kind, 'bad');
-  assert.match(t.Ops.state.note.text, /older|no such action|cannot do that/i);
+  assert.match(t.Ops.state.note.text, /Update Homestretch to use this action./);
   t.setReply({ ok: false, status: 409, message: 'That job already finished.', error: 'finished' });
   await t.click({ ops: 'top', id: 'a2' });
   assert.match(t.Ops.state.note.text, /already finished/);
@@ -264,13 +267,17 @@ const holdFixture = () => ({
 test('holds: the page, the Overview line, lift with a reason, and start a hold with the chosen length', async () => {
   const t = ops({ holds: holdFixture() });
   const h = t.Ops.viewHolds();
-  assert.match(h, /Promote is held for Unravis/); assert.match(h, /Demo on Friday/); assert.match(h, /Owner: nachi/);
-  assert.match(h, /Lift it/); assert.match(h, /Cancel it/); assert.match(h, /All projects/); assert.match(h, /lifted by abhinav: demo moved/);
-  assert.match(h, /only stops Promote/);
-  const line = t.Ops.holdLine();
-  assert.match(line, /Promote is held/); assert.match(line, /nachi/); assert.match(line, /Demo on Friday/);
-  assert.equal(ops({ holds: Object.assign(holdFixture(), { active: [] }) }).Ops.holdLine(), '');
+  assert.match(h, /1 hold blocks promotion\./); assert.match(h, /<td data-l="Project">Unravis<\/td>/); assert.match(h, /Demo on Friday/); assert.match(h, /Owner: nachi/);
+  assert.match(h, /data-ops="lift" data-id="h1"[^>]*>Lift hold/); assert.match(h, /data-ops="lift" data-id="h2"[^>]*>Cancel hold/); assert.match(h, /All projects/); assert.match(h, /Lifted by abhinav · demo moved/);
+  assert.match(h, /Checks, the queue and candidate releases keep going/);
+  assert.match(ops({ holds: Object.assign(holdFixture(), { active: [] }) }).Ops.viewHolds(), /No hold is active\.<\/b> Holds stop Promote only/);
+  // The Overview lists active holds under "needs attention" (app.js), fed by Ops.activeHolds.
+  assert.deepEqual(t.Ops.activeHolds().map((x) => [x.id, x.owner, x.reason]), [['h1', 'nachi', 'Demo on Friday']]);
+  assert.equal(ops({ holds: Object.assign(holdFixture(), { active: [] }) }).Ops.activeHolds().length, 0);
+  assert.equal(ops({}).Ops.activeHolds().length, 0);
+  assert.match(read('app.js'), /Ops\.activeHolds\(\)\.map[\s\S]{0,200}Promotion held for[\s\S]{0,200}href="#\/holds">See the hold/);
   await t.click({ ops: 'lift', id: 'h1' });
+  assert.match(t.Ops.viewHolds(), /Lift this hold now\?/);
   t.type('reason', 'demo moved');
   await t.click({ ops: 'lift-yes', id: 'h1' });
   assert.deepEqual(t.calls[0], { id: 'hold.lift', project: 'unravis', args: { id: 'h1', reason: 'demo moved' } });
@@ -301,23 +308,36 @@ test('activity: newest first, from where, a source filter, outcome and escaped t
     { time: '2026-11-27T09:40:00Z', actor: 'claude', action: 'hold.add', target: 'h1', reason: 'Demo' }];
   const t = ops({ activity: { ciFound: true, now: NOW, skipped: 1, order: 'oldest-first', entries } });
   let h = t.Ops.viewActivity();
-  assert.ok(h.indexOf('Add a hold') < h.indexOf('Pause the queue'), 'newest entry first');
-  assert.match(h, /Set a machine rule/); assert.match(h, /refused/); assert.doesNotMatch(h, /<b>2 stranded/);
+  const hold = h.indexOf('put a hold on h1'), refused = h.indexOf('Refused: change not made'), paused = h.indexOf('abhinav paused the queue');
+  assert.ok(hold > 0 && hold < refused && refused < paused, 'newest entry first');
+  assert.match(h, /Refused: change not made\./); assert.match(h, /<span class="chip warn">Refused<\/span>/);
+  assert.match(h, /Reason: &lt;b&gt;2 stranded&lt;\/b&gt;\./); assert.doesNotMatch(h, /<b>2 stranded/);
   assert.match(h, /1 line of the log could not be read and was left out/);
-  assert.match(h, /not recorded/, 'an entry with no person says so');
+  assert.match(h, /Not recorded/, 'an entry with no person says so');
+  assert.match(h, /<span class="chip">Claude<\/span>/); assert.match(h, /<span class="chip">Command line<\/span>/);
   await t.click({ ops: 'actor', actor: 'cli' });
   h = t.Ops.viewActivity();
-  assert.match(h, /Pause the queue/); assert.doesNotMatch(h, /Set a machine rule/);
+  assert.match(h, /abhinav paused the queue/); assert.doesNotMatch(h, /Refused: change not made/); assert.doesNotMatch(h, /put a hold on h1/);
   await t.click({ ops: 'actor', actor: 'all' });
   const empty = ops({ activity: { ciFound: true, now: NOW, skipped: 0, entries: [] } }).Ops.viewActivity();
-  assert.match(empty, /No change has been made yet/);
+  assert.match(empty, /No recorded changes yet\./);
 });
 
 test('tab numbers and the Overview queue card come from the answers, and stay blank until there is one', () => {
   assert.deepEqual(Object.assign({}, ops({}).Ops.counts()), { queue: '', holds: '', activity: '' });
   const t = ops({ queue: queueFixture(), holds: holdFixture(), activity: { ciFound: true, entries: [{}, {}] } });
   assert.deepEqual(Object.assign({}, t.Ops.counts()), { queue: 3, holds: 2, activity: 2 });
-  assert.match(t.Ops.queueCard(), /1<\/b> running, <b>2<\/b> queued, <b>1<\/b> waiting for a machine/);
+  // The Overview Queue fold takes its counts line from the answer (app.js) and its detail from Ops.queueDetail.
+  assert.equal(ops({}).Ops.queueDetail(), '', 'nothing to say until there is an answer');
+  assert.equal(ops({ queue: { ciFound: false } }).Ops.queueDetail(), '');
+  assert.equal(ops({ old: true, queue: queueFixture() }).Ops.queueDetail(), '');
+  const detail = t.Ops.queueDetail();
+  assert.match(detail, /A machine is free and will take it next\./, 'why the next job waits, or that it starts next');
+  assert.doesNotMatch(detail, /The queue is paused/);
+  const paused = Object.assign(queueFixture(), { paused: true, queued: [] });
+  assert.match(ops({ queue: paused }).Ops.queueDetail(), /The queue is paused\. Nothing new starts\./);
+  assert.match(read('app.js'), /const run = D\.ops\?\.queue\?\.counts\?\.running[\s\S]{0,200}const wait = D\.ops\?\.queue\?\.counts\?\.queued/);
+  assert.match(read('app.js'), /fold\('overview-queue', 'Queue'[\s\S]{0,400}Open the queue[\s\S]{0,300}Ops\.queueDetail\(\)/);
 });
 
 test('every Ops button action in the markup has a handler, and the key shortcuts match the tabs', () => {
@@ -334,12 +354,13 @@ test('every Ops button action in the markup has a handler, and the key shortcuts
 test('times in the future read as how far away they are, not "just now"', () => {
   const soon = new Date(Date.now() + 3 * 3600e3 + 60e3).toISOString();
   const h = ops({ holds: Object.assign(holdFixture(), { active: [{ id: 'h1', project: 'unravis', reason: 'Demo', owner: 'nachi', state: 'active', start: NOW, end: soon }] }) });
-  assert.match(h.Ops.viewHolds(), /\(in 3 h\)/);
-  assert.match(h.Ops.holdLine(), /\(in 3 h\)/);
-  assert.doesNotMatch(h.Ops.holdLine(), /just now/);
+  const endCell = (html) => /<td class="num" data-l="Ends">([\s\S]*?)<\/td>/.exec(html)[1];
+  assert.match(endCell(h.Ops.viewHolds()), />in 3 h<\/time>/);
+  assert.doesNotMatch(endCell(h.Ops.viewHolds()), /just now|ago/);
   const far = new Date(Date.now() + 3 * 86400e3 + 3600e3).toISOString();
   const f = ops({ holds: Object.assign(holdFixture(), { active: [{ id: 'h1', project: 'unravis', reason: 'Demo', owner: 'nachi', state: 'active', start: NOW, end: far }] }) });
-  assert.match(f.Ops.holdLine(), /\(in 3 days\)/);
+  assert.match(endCell(f.Ops.viewHolds()), />in 3 days<\/time>/);
+  assert.match(endCell(f.Ops.viewHolds()), new RegExp(`datetime="${far}"`), 'the exact time stays in the tooltip and datetime');
 });
 
 test('holds: a lifted hold shows when it was lifted, not its planned end; narrow tables carry cell labels', () => {
@@ -349,7 +370,8 @@ test('holds: a lifted hold shows when it was lifted, not its planned end; narrow
   assert.match(h, /Ended or lifted/);
   assert.match(h, /class="tbl qt"/); assert.match(h, /data-l="Lifted"/); assert.match(h, /data-l="Why"/);
   const a = ops({ activity: { ciFound: true, now: NOW, entries: [{ time: NOW, actor: 'ui', person: 'nachi', action: 'hold.add', target: 'h1' }] } }).Ops.viewActivity();
-  assert.match(a, /class="tbl qt"/); for (const l of ['When', 'From', 'Who', 'On', 'Why']) assert.ok(a.includes(`data-l="${l}"`), l);
+  assert.match(a, /class="tbl qt activity-table"/); for (const l of ['When', 'Who / From', 'Why']) assert.ok(a.includes(`data-l="${l}"`), l);
+  assert.match(a, /nachi put a hold on h1/, 'what it was done to is in the sentence');
 });
 
 test('machines: the machine names in the grid open the drawer, and this PC finds its rules under the name "local"', () => {

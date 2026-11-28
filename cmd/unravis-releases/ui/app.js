@@ -6,7 +6,6 @@
 const P = () => D.projects.find((p) => p.id === D.pid) || {};
 const REPO = () => P().repo || '';
 const ghUrl = (path) => `https://github.com/${REPO()}${path}`;
-const ts = (v) => (typeof v === 'number' ? v : Date.parse(v));
 
 // ---------- write actions that are not built yet ----------
 const LATER = (why) => toast('Later, not in the first release. ' + why);
