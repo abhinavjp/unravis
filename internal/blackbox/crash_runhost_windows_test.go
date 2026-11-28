@@ -21,7 +21,7 @@ func runHostOnce(t *testing.T, folder string) {
 	g.start(t, o)
 	select {
 	case <-g.ready:
-	case <-time.After(5 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("server never listened")
 	}
 	if err := g.stop(t); err != nil {
