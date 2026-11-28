@@ -91,6 +91,10 @@ type SQLSample struct {
 	Tempdb     *bbsql.Tempdb
 	FileStats  []bbsql.FileStats
 	AG         []bbsql.AG
+	// Health is the bb:health payload (BL-790): deadlocks and long waits with their
+	// own event times, oldest first. A sample's T is when they were read, not when
+	// they happened.
+	Health []bbsql.HealthEvent
 }
 
 // SQLReadReport is what one SQL read could and could not read.
@@ -352,6 +356,11 @@ func decodeSQLLine(b []byte) (SQLSample, sqlLineResult) {
 		ok = strictJSON(rows, &s.AG) && len(s.AG) <= limit
 		for _, r := range s.AG {
 			ok = ok && bbsql.ValidSyncState(r.SyncState)
+		}
+	case "health":
+		ok = strictJSON(rows, &s.Health) && len(s.Health) <= limit
+		for _, r := range s.Health {
+			ok = ok && bbsql.ValidHealthEvent(r)
 		}
 	}
 	if !ok {

@@ -240,6 +240,9 @@ func TestExtraSourcesArePinned(t *testing.T) {
 		"sys.dm_tran_locks":                                        true,
 		"sys.dm_exec_query_stats":                                  true,
 		"sys.dm_exec_query_stats AS qs CROSS APPLY sys.dm_exec_sql_text(qs.sql_handle) AS st": true,
+		// BL-790: the system_health ring buffer, with the one reviewed derived table
+		// shown as its placeholder word (allowlist.go lintHealthDerived).
+		"sys.dm_xe_session_targets AS t JOIN sys.dm_xe_sessions AS s ON s.address = t.event_session_address CROSS APPLY xe_ring_xml AS c CROSS APPLY c.d.nodes(N'/RingBufferTarget/event[@name=\"xml_deadlock_report\" or (@name=\"wait_info\" and data[@name=\"duration\"]/value>15000)]') AS x(n)": true,
 	}
 	if !maps.Equal(extraSources, want) {
 		t.Errorf("extraSources = %v, want exactly %v", extraSources, want)

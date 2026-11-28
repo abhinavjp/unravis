@@ -1,0 +1,198 @@
+// extras_health.go: bb:health, deadlock and long-wait events from the
+// system_health session (BL-790).
+//
+// Source: the ring_buffer target of the system_health Extended Events session,
+// read with sys.dm_xe_session_targets joined to sys.dm_xe_sessions. Names and
+// columns taken from the Microsoft documentation, not run against a server here:
+// https://learn.microsoft.com/en-us/sql/relational-databases/system-dynamic-management-views/sys-dm-xe-session-targets-transact-sql
+// (event_session_address varbinary(8), target_name nvarchar(60), target_data
+// nvarchar(max), the ring buffer as XML text) and
+// https://learn.microsoft.com/en-us/sql/relational-databases/system-dynamic-management-views/sys-dm-xe-sessions-transact-sql
+// (address varbinary(8), name nvarchar(128)). Event shapes (xml_deadlock_report,
+// wait_info with a duration data element in ms, timestamp attribute in UTC):
+// https://learn.microsoft.com/en-us/sql/relational-databases/extended-events/use-the-system-health-session
+// Permission: VIEW SERVER STATE (VIEW SERVER PERFORMANCE STATE on SQL Server 2022
+// and later), inside the C8 ceiling.
+//
+// What leaves SQL: three scalar columns per event, the event name, its UTC
+// timestamp text and a duration in ms (0 for a deadlock). No deadlock graph, no
+// text, no resource names, no login or host: the XQuery below names only the
+// event element, its @name and @timestamp attributes and the duration value.
+// Two event kinds are kept: xml_deadlock_report (a deadlock) and wait_info longer
+// than 15 s (a long wait; the default system_health session already filters this
+// event on duration, the extra filter only makes the bound explicit).
+//
+// Footprint: one statement every 5 minutes. The cost is the cast of the ring
+// buffer (about 4 MB) to xml; the extra's own elapsed time is bounded by the
+// runner's item limit and back-off. This is the one extra that needs a derived
+// table, so the lint carries one fixed carve-out for it (allowlist.go).
+//
+// Not verified live (no SQL Server was reachable in the build): whether the
+// N'...' literal form is accepted as the XQuery argument of .nodes() and
+// .value(), whether the session connection has QUOTED_IDENTIFIER ON (xml
+// methods need it), and whether a large ring buffer can fail the cast (SQL
+// Server truncates target_data at about 4 MB of xml text). Any of these shows
+// up as an ordinary extra failure (back-off, switched off after 10) and never
+// touches the Standard samples.
+package bbsql
+
+import (
+	"errors"
+	"reflect"
+	"time"
+)
+
+const (
+	// CapHealth is the most events one read keeps; the statement fetches TOP 65
+	// (newest first), so a 65th row proves the ring buffer held more.
+	CapHealth = 64
+	// healthFirstLookback is how far back the first read after a start looks.
+	healthFirstLookback = time.Hour
+	// healthLongWaitMs is the long-wait bound: strictly over 15 s.
+	healthLongWaitMs = 15000
+	// healthFutureSlack is how far ahead of the service clock an event time may be.
+	healthFutureSlack = 5 * time.Minute
+	// healthMaxMs bounds a duration to something a number could plausibly be.
+	healthMaxMs = 1 << 40
+)
+
+// Health event kinds (a fixed enum, the same words as the host recorder's
+// SQLHealthEvent kinds, so one chart path serves both).
+const (
+	HealthDeadlock = "deadlock"
+	HealthLongWait = "longwait"
+)
+
+const stmtHealth = setPrefix + `SELECT TOP 65 x.n.value(N'@name', N'nvarchar(40)') AS health_event,
+  x.n.value(N'@timestamp', N'nvarchar(40)') AS health_time,
+  ISNULL(x.n.value(N'(data[@name="duration"]/value)[1]', N'bigint'), 0) AS health_ms
+FROM sys.dm_xe_session_targets AS t
+JOIN sys.dm_xe_sessions AS s ON s.address = t.event_session_address
+CROSS APPLY (SELECT CAST(t.target_data AS xml) AS d) AS c
+CROSS APPLY c.d.nodes(N'/RingBufferTarget/event[@name="xml_deadlock_report" or (@name="wait_info" and data[@name="duration"]/value>15000)]') AS x(n)
+WHERE s.name = N'system_health' AND t.target_name = N'ring_buffer'
+ORDER BY health_time DESC /* unravis:bb:health */`
+
+// healthSource is the FROM source as the lint renders it (derived table replaced
+// by its placeholder word); registerExtraStatement approves exactly this.
+const healthSource = "sys.dm_xe_session_targets AS t JOIN sys.dm_xe_sessions AS s ON s.address = t.event_session_address CROSS APPLY " +
+	lintHealthDerivedWord + " AS c CROSS APPLY c.d.nodes(N'/RingBufferTarget/event[@name=\"xml_deadlock_report\" or (@name=\"wait_info\" and data[@name=\"duration\"]/value>15000)]') AS x(n)"
+
+// HealthEvent is one bb:health payload entry: a fixed kind, the event's UTC time
+// and a duration in ms (0 for a deadlock). Never event text.
+type HealthEvent struct {
+	Kind string    `json:"kind"`
+	T    time.Time `json:"t"`
+	Ms   uint64    `json:"ms"`
+}
+
+// healthRow is the raw decoded row, before the event name and time are checked.
+type healthRow struct {
+	Event string `json:"healthEvent"`
+	Time  string `json:"healthTime"`
+	Ms    uint64 `json:"healthMs"`
+}
+
+var (
+	errHealthEvent = errors.New("bbsql: invalid health event")
+	errHealthTime  = errors.New("bbsql: invalid health time")
+)
+
+// healthSampler keeps one in-memory cursor: the newest event time already
+// reported. It is not tied to the runner epoch on purpose: events carry their own
+// timestamps, so a reconnect cannot make a gap look like zero, and a repeat after
+// a restart is removed by the reader (it de-duplicates by kind and time).
+type healthSampler struct {
+	obs    Observation
+	cursor time.Time // zero until the first successful read
+}
+
+func (healthSampler) ID() string              { return "bb:health" }
+func (healthSampler) Kind() string            { return "health" }
+func (healthSampler) Interval() time.Duration { return ExtraEvery5m }
+
+func (s *healthSampler) Observe(o Observation) { s.obs = o }
+
+func (s *healthSampler) Decode(rows []Row) (any, bool, error) {
+	var raw []healthRow
+	truncated, err := decodeRows(rows, &raw, CapHealth)
+	if err != nil {
+		return nil, false, err
+	}
+	now := s.obs.Time
+	if now.IsZero() {
+		now = time.Now()
+	}
+	now = now.UTC()
+	since := s.cursor
+	if since.IsZero() {
+		since = now.Add(-healthFirstLookback)
+	}
+	var out []HealthEvent
+	latest := s.cursor
+	var oldest time.Time // time of the last (oldest) row kept, whatever its kind
+	seen := map[HealthEvent]bool{}
+	for _, r := range raw {
+		var kind string
+		switch r.Event {
+		case "xml_deadlock_report":
+			kind = HealthDeadlock
+		case "wait_info":
+			kind = HealthLongWait
+		default:
+			return nil, false, errHealthEvent
+		}
+		t, err := time.Parse(time.RFC3339Nano, r.Time)
+		if err != nil {
+			return nil, false, errHealthTime
+		}
+		t = t.UTC()
+		oldest = t
+		if r.Ms >= healthMaxMs {
+			return nil, false, errHealthEvent
+		}
+		if kind == HealthDeadlock {
+			r.Ms = 0 // a deadlock has no duration
+		} else if r.Ms <= healthLongWaitMs {
+			continue // not a long wait
+		}
+		if !t.After(since) || t.After(now.Add(healthFutureSlack)) {
+			continue // already reported, too old for a first read, or dated in the future
+		}
+		e := HealthEvent{Kind: kind, T: t, Ms: r.Ms}
+		if seen[e] {
+			continue
+		}
+		seen[e] = true
+		out = append(out, e)
+		if t.After(latest) {
+			latest = t
+		}
+	}
+	if latest.IsZero() {
+		// A first read that found nothing recent still sets the cursor to the
+		// lookback edge, so the next read does not look back again.
+		latest = since
+	}
+	s.cursor = latest
+	// The rows over the cap are the OLDEST ones. They matter only when the oldest
+	// row kept is itself still new: otherwise everything cut was already reported.
+	truncated = truncated && oldest.After(since)
+	if len(out) == 0 {
+		return nil, truncated, nil // no new events is a real reading, not a sample
+	}
+	// Oldest first, the order the other series use.
+	for i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 {
+		out[i], out[j] = out[j], out[i]
+	}
+	return out, truncated, nil
+}
+
+func init() {
+	registerExtraStatement("bb:health", stmtHealth, CapHealth, healthSource)
+	registerExtraColumns(map[string]string{
+		"health_event": "healthEvent", "health_time": "healthTime", "health_ms": "healthMs",
+	})
+	registerExtraRowSpec(reflect.TypeOf(healthRow{}), specAll("healthEvent", "healthTime", "healthMs"))
+	RegisterExtraFactory(TierEverything, func() Sampler { return &healthSampler{} })
+}

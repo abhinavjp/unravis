@@ -3,7 +3,9 @@ package server
 import (
 	"sort"
 	"strconv"
+	"time"
 
+	"api-audit-explorer/internal/bbsql"
 	"api-audit-explorer/internal/blackbox"
 )
 
@@ -113,6 +115,7 @@ func addSQLSeries(bk *bbBuckets, cover map[string]*bbSeriesGroupCover, in *bbSQL
 	dbKeep := topKeys(dbStall, bbSQLMaxDBLines)
 
 	add := func(key string, s blackbox.SQLSample, v float64) { bk.add(bbDmvGroup+"."+key, s.T, v) }
+	addHealthSeries(bk, in.Samples)
 	for _, s := range in.Samples {
 		if c != nil {
 			c.Read++
@@ -253,6 +256,83 @@ func addSQLSeries(bk *bbBuckets, cover map[string]*bbSeriesGroupCover, in *bbSQL
 			add("ag.synchronizing", s, syncing)
 			add("ag.synchronized", s, synced)
 			add("ag.other", s, other)
+		}
+	}
+}
+
+// healthBucket is what bb:health events add up to inside one chart bucket.
+type healthBucket struct {
+	deadlocks, longWaits, longWaitMax float64
+}
+
+// addHealthSeries draws the bb:health samples (BL-790) as three lanes: deadlocks and
+// long waits per bucket, and the longest long wait in a bucket. Events carry their own
+// times, so they are placed where they happened, not where they were read; the same
+// event seen by two reads (the ring buffer is read again after a restart) counts once.
+// A bucket where a health sample was read but found nothing is a real zero; a bucket
+// with no health sample and no event has no point (never a made-up 0).
+func addHealthSeries(bk *bbBuckets, samples []blackbox.SQLSample) {
+	if bk.width <= 0 || bk.n <= 0 {
+		return
+	}
+	idx := func(t time.Time) (int, bool) {
+		i := int(t.Sub(bk.start) / bk.width)
+		return i, t.Sub(bk.start) >= 0 && i < bk.n
+	}
+	// One event is one (kind, instant): keyed on UnixNano so two copies of an instant
+	// in different zones collapse, and the larger duration wins so a repeat never
+	// understates a long wait.
+	type ev struct {
+		kind string
+		ns   int64
+	}
+	seen := map[ev]uint64{}
+	evTime := map[ev]time.Time{}
+	byBucket := map[int]*healthBucket{}
+	get := func(i int) *healthBucket {
+		b := byBucket[i]
+		if b == nil {
+			b = &healthBucket{}
+			byBucket[i] = b
+		}
+		return b
+	}
+	for _, s := range samples {
+		if s.Kind != "health" {
+			continue
+		}
+		if i, ok := idx(s.T); ok {
+			get(i) // read here: zero events is a real zero
+		}
+		for _, e := range s.Health {
+			k := ev{e.Kind, e.T.UnixNano()}
+			if ms, dup := seen[k]; dup && ms >= e.Ms {
+				continue
+			}
+			seen[k] = e.Ms
+			evTime[k] = e.T
+		}
+	}
+	for k, ms := range seen {
+		i, ok := idx(evTime[k])
+		if !ok {
+			continue
+		}
+		b := get(i)
+		switch k.kind {
+		case bbsql.HealthDeadlock:
+			b.deadlocks++
+		case bbsql.HealthLongWait:
+			b.longWaits++
+			b.longWaitMax = maxF(b.longWaitMax, float64(ms))
+		}
+	}
+	for i, b := range byBucket {
+		at := bk.start.Add(time.Duration(i) * bk.width)
+		bk.add(bbDmvGroup+".health.deadlocks", at, b.deadlocks)
+		bk.add(bbDmvGroup+".health.longWaits", at, b.longWaits)
+		if b.longWaits > 0 {
+			bk.add(bbDmvGroup+".health.longWaitMaxMs", at, b.longWaitMax)
 		}
 	}
 }

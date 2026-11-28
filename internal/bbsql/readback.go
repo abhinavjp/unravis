@@ -18,6 +18,25 @@ var SampleKinds = map[string]int{
 	"tempdb":     CapTempdb,
 	"filestats":  CapFileStats,
 	"ag":         CapAG,
+	"health":     CapHealth, // BL-790, an Everything-tier extra; its line is read back like the rest
+}
+
+// ValidHealthEvent says whether e is a bb:health entry the writer could have stored:
+// a fixed kind, a plausible time and a duration inside the writer's bound.
+func ValidHealthEvent(e HealthEvent) bool {
+	switch e.Kind {
+	case HealthDeadlock:
+		if e.Ms != 0 {
+			return false
+		}
+	case HealthLongWait:
+		if e.Ms <= healthLongWaitMs {
+			return false
+		}
+	default:
+		return false
+	}
+	return !e.T.IsZero() && e.Ms < healthMaxMs
 }
 
 // ValidWaitType says whether s is a wait type the writer could have stored: the

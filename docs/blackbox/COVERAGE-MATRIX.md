@@ -1,0 +1,172 @@
+# Blackbox coverage matrix: what is recorded, what is not
+
+Date: 28 Nov 2026. Read from `develop` at `85da14a2` by reading source only (no code run, no tests read, no new web research). Asked by nachi: "Is every Brent Ozar suggested SQL stat getting recorded? And Redis? All possible things? Mongo? IIS? .NET API?"
+
+**Short answer: no.** Wait stats, memory, CPU scheduler pressure, host counters, HTTP queues, Redis INFO and slowlog are recorded. Deadlock and blocking history, Query Store, missing indexes, backups and Agent jobs, integrity checks, Mongo and per-request API timing are not.
+
+## How to read this
+
+- **recorded**: the code collects it and writes it to the hourly files. "(opt-in)" means it runs only on the Everything or Deep profile, or after a tick.
+- **partly**: some of it, or only for selected targets, or only a path or count.
+- **missing**: no code found (a search of `internal/blackbox`, `internal/bbsql`, `internal/bbredis`, `cmd/unravis-blackbox`).
+- **blocked**: built, but not recording on BG-SRV-UK-01 today (section 7).
+- **NLV**: not live-verified. Written and unit-tested on Linux, never run against a real server. Almost everything below is NLV except what section 7 says was seen on BG-SRV-UK-01.
+- "Where" is a file under `internal/` unless stated.
+
+## 0. Brent Ozar list: not in the repo
+
+No Brent Ozar catalogue was ever written down here. `docs/research/blackbox-sql-vs-brent-ozar.md` (cited by BL-546) does not exist; only the research prompts in `docs/research/brent-ozar-sql-research-prompt.md` do. So "every Brent stat" cannot be ticked off one by one. The SQL table below uses the areas that prompt names (First Responder Kit: sp_Blitz, sp_BlitzFirst, sp_BlitzCache, sp_BlitzIndex, sp_BlitzLock, sp_BlitzWho) as the checklist. Per-check coverage is **unverified** until the catalogue exists (BL-806).
+
+## 1. SQL Server (21 areas): recorded 6, partly 9, missing 6
+
+Two parts record SQL data. The host recorder reads 13 Windows counters with no SQL login (`sqlHost`: batch requests/sec, user connections, lock waits/sec, processes blocked, memory grants pending, page life expectancy, free list stalls, compilations, recompilations, deadlocks/sec, lock wait time, log flush wait time, forwarded records; `blackbox/sqlhost.go:32`). A separate service, `UnravisBlackboxSql`, runs read-only samplers: 7 Standard and 17 opt-in "extras" (`bbsql/allowlist.go`, `bbsql/extras_*.go`). It needs a grant the owner runs. Default instance only (`(local)`), named instances refused. Only numbers and wait types are stored.
+
+| Brent-style area | Status | What exists | Where |
+|---|---|---|---|
+| Wait stats | recorded | top 20 cumulative waits, benign filtered, 60 s; per-wait-type snapshot of requests, 15 s | `bbsql/waits.go:34`, `requests.go:24` |
+| CPU: scheduler and runnable | recorded | current and runnable tasks, 15 s; workers (opt-in) | `bbsql/schedulers.go:61`, `extras_workers.go` |
+| CPU: SQL process vs other (ring buffer) | missing | host CPU only; main app has it, Blackbox does not | `dbhealth/sql.go` qCPU only |
+| Memory: PLE, grants pending, target vs total | recorded | PLE and grants pending via `sqlHost` (no login); Std semaphores; opt-in perfctr, process memory, clerks, grants | `blackbox/sqlhost.go`, `bbsql/schedulers.go:189`, `extras_mem.go`, `extras_grants.go` |
+| I/O file latency | partly | per-file stalls and counts by db id and file id, no names; opt-in pending I/O and slow-I/O from ERRORLOG | `bbsql/filestats.go:32`, `extras_pendingio.go`, `blackbox/sqllog_errorlog.go` |
+| tempdb usage | partly | session space only (Std); free space and version store in opt-in perfctr | `bbsql/schedulers.go:87`, `extras_perfctr.go` |
+| tempdb contention | partly | waits plus opt-in latch classes; no page-latch resource sampling | `bbsql/extras_latches.go` |
+| Blocking history | partly | snapshots only (head blockers, max block ms; opt-in waiting tasks, locks, transactions); no chains | `bbsql/requests.go`, `extras_waiting.go`, `extras_locks.go`, `extras_trans.go` |
+| Deadlock history | partly (built, NOT verified live) | rate only (PDH and perfctr) from the host; BL-790 adds Everything-tier `bb:health`: deadlock and long-wait (over 15 s) events from the `system_health` ring buffer, one statement per 5 minutes, event name, UTC time and duration only (no graph, no text). Charted as `sqlDmv.health.*`. The `.xel` reader stays a stub; the host path never sees these | `bbsql/extras_health.go`, `bbsql/allowlist.go` (one reviewed derived table), `blackbox/sqllog_health.go:14` |
+| Plan cache and top queries | partly (opt-in, NLV) | qhash: top 50 by cumulative CPU as deltas, no text (Deep); qtext: scrubbed text (Deep and `sql.queryText`). **Nothing reads either back yet** and qtext files are not served | `bbsql/extras_qhash.go:133`, `extras_qtext.go:180` |
+| Parameter sniffing signals | partly | compile, recompile, auto-param rates; qhash cost deltas; no plan variance | `bbsql/extras_perfctr.go` |
+| Index health and missing indexes | missing | only index counters (full scans, searches, page splits, forwarded records) | `bbsql/extras_perfctr.go` |
+| Query Store | missing | only the per-database on/off flag | `bbsql/extras_facts.go:201` |
+| Backups, DR, Agent jobs | missing | main app reads `msdb`; the Blackbox lint bans `msdb` and backup words. Agent service state is in facts | `bbsql/allowlist.go:291`, `blackbox/facts.go:159` |
+| Config (max memory, MAXDOP, cost threshold) | partly (opt-in) | `sys.configurations` by numeric id, daily; reader must map ids to names | `bbsql/extras_facts.go:215` |
+| Corruption and integrity | missing | no suspect pages, CHECKDB date or DBCC; `page_verify` is in factsdb | none |
+| Database settings (auto-shrink, auto-close, RCSI, compat level) | recorded (opt-in) | per-db flags, daily | `bbsql/extras_facts.go:201` |
+| Error log events | partly (opt-in) | 4 patterns only: errors with severity, startup, shutdown, slow I/O; starts at end of file, no backfill; none on Std | `blackbox/sqllog_errorlog.go`, `sqllog.go:193` |
+| Availability groups | recorded | sync state (Std); health, queues and rates (opt-in) | `bbsql/filestats.go:123`, `extras_agdetail.go` |
+| Trace flags | missing | none | none |
+| Version, edition, patch level | recorded | facts per instance (hourly, registry) and opt-in `facts` (daily) | `blackbox/facts.go`, `bbsql/extras_facts.go:190` |
+
+The main app's 13-step SQL health report (`dbhealth/sql.go`, not read for this matrix) covers query text, missing indexes, backups, Agent jobs and Query Store as one-off checks. The Blackbox keeps no history of them.
+
+## 2. Redis (12 items): recorded 6, partly 2, missing 4
+
+Local only (`127.0.0.1`, port from settings, default 6379). Own RESP client with a fixed command allowlist; keys, values, client addresses and slowlog arguments are dropped. All of it is NLV, and the trusted-listener check is marked "UNVERIFIED on a live server". `docs/blackbox/WHOLE-STACK.md` still says Redis is not built; it is (BL-693).
+
+| Item | Status | What exists | Where |
+|---|---|---|---|
+| INFO, always on | recorded | 30 numbers (clients, memory, fragmentation, ops/sec, evictions, hits and misses, fork time, replication, CPU) and 6 words (version, role, rdb/aof status) | `bbredis/parse.go:35`, `blackbox/redis.go` |
+| commandstats | recorded | top 32 commands by time, once a minute | `blackbox/redis.go:247` |
+| SLOWLOG | recorded (argument opt-in) | up to 64 entries, command name and duration; first argument only if ticked | `bbredis/parse.go:163` |
+| LATENCY LATEST | recorded (opt-in) | event, latest and max ms | `bbredis/parse.go:220` |
+| CLIENT LIST | recorded (opt-in) | counts only | `bbredis/parse.go:244` |
+| Sealed password and sign-in | recorded | `set-redis-password`, machine-scope sealed file; states ok, password-needed, password-refused, down, not-trusted, denied | `bbredis/password.go`, `blackbox/redis.go:93` |
+| CONFIG GET (maxmemory, eviction policy, persistence) | missing | not in the allowlist | `bbredis/allow.go:35` |
+| Redis log content | partly | path catalogued, content not read | `blackbox/paths.go:81` |
+| RDB and AOF file size and age | missing | none | none |
+| Keyspace per database | partly | totals of keys and expires only (keys never read, by design) | `bbredis/parse.go` |
+| Cluster, Sentinel, error stats | missing | INFO sections allowed stop at server, clients, memory, stats, replication, persistence, commandstats, keyspace, cpu | `bbredis/allow.go:35` |
+| Redis on another host | missing | local only | `bbredis/resp.go:92` |
+
+## 3. MongoDB (6 items): missing 6
+
+No Blackbox Go file mentions Mongo. WHOLE-STACK.md lists it as phase 3 needing sealed credentials. The main app has a Mongo health lane (`dbhealth/lane_mongo.go`, `dbhealth/mongo.go`, not read here); that is a one-off check, not history.
+
+| Item | Status |
+|---|---|
+| serverStatus (connections, opcounters, memory) | missing |
+| WiredTiger cache and checkpoint | missing |
+| Replica set status and lag | missing |
+| Slow operations (profiler or log) | missing |
+| mongod log events | missing |
+| mongod config and file paths | missing |
+
+## 4. IIS and HTTP.sys (14 items): recorded 7, partly 5, missing 2
+
+| Item | Status | What exists | Where |
+|---|---|---|---|
+| HTTP.sys request queues | recorded | queue size, oldest item age, rejected, arrival rate, per pool, every sample | `blackbox/http.go:12` |
+| Pool Active Requests, Active Threads, WAS ping latency | partly | selected pools only; none selected means silent absence | `blackbox/iis.go:19`, `iis.go:66` |
+| Worker recycle detection | recorded | pool, PID and start time per worker (selected pools) | `blackbox/groups_types.go` |
+| App pool current state | partly | only through events and w3svc and was service state | `blackbox/facts.go:159` |
+| WAS and System events (recycle, rapid-fail, resource exhaustion) | recorded, **blocked** on UK-01 | IDs only, no text | `blackbox/events.go:30` |
+| Application Error 1000-1002, .NET Runtime 1026 | recorded, **blocked** on UK-01 | IDs only | `blackbox/events.go:30` |
+| HTTPERR log | partly | path and size only | `blackbox/paths.go:78`, `sources_discover.go:63` |
+| IIS site logs | partly | found by reading applicationHost.config; catalogue of files only, content not opened | `blackbox/sources_discover.go:306`, `logs.go:18` |
+| Failed request tracing (FREB) | partly | path only | `blackbox/paths.go:81` |
+| Bindings, pool settings, limits | missing | config path listed, content not read except log folders | `blackbox/sources_discover.go:300` |
+| Per-site web service counters (connections, bytes, 503s) | missing | not found | none |
+| Crash dumps | recorded | name, size, time, target | `blackbox/dumps.go:50` |
+| IIS version and w3svc and was state | recorded | hourly facts | `blackbox/facts.go:159` |
+| Certificate end dates | recorded | up to 200, computer Personal store | `blackbox/facts_windows.go:185` |
+
+## 5. .NET, ASP.NET and the API (8 items): recorded 4, partly 1, missing 3
+
+| Item | Status | What exists | Where |
+|---|---|---|---|
+| ASP.NET (Framework): requests queued, rejected, wait time, restarts, current | recorded, **blocked** on UK-01 | machine-wide, NLV | `blackbox/aspnet.go:9` |
+| CLR (Framework): GC generations, % in GC, allocation rate, contention, threads, exceptions | partly | selected targets only, Framework only | `blackbox/clr.go:20` |
+| Per-process CPU, memory, handles, I/O of selected targets | recorded | named for .NET 10 pools; PDH fallback | `blackbox/proc10.go`, `procio.go` |
+| Top processes (10 by CPU, 5 by working set) | recorded | pid, name, CPU, working set, private bytes, handles, threads | `blackbox/sample.go:19` |
+| .NET Framework version and runtime error events | recorded | facts plus events 1026 and 1000 (events blocked on UK-01) | `blackbox/facts.go`, `events.go` |
+| .NET Core and .NET 5+ runtime counters (System.Runtime via EventPipe) | missing | `internal/dotnetdiag` exists only behind the manual `diag-probe` command; not in the recording loop (BL-110) | `cmd/unravis-blackbox/main.go:105` |
+| ASP.NET Core and Kestrel counters | missing | none | none |
+| Per-request API timing and status codes | missing | nothing on the app side; nearest signals are HTTP queue age and ASP.NET wait time | none |
+
+## 6. Host and OS (18 items): recorded 12, partly 4, missing 2
+
+| Item | Status | What exists | Where |
+|---|---|---|---|
+| CPU | recorded | busy %, queue, privileged, DPC, interrupt, context switches | `blackbox/sample.go:35`, `diskcpu.go:15` |
+| Memory available and committed | recorded | each sample | `blackbox/sample.go:36` |
+| Memory pressure | recorded (always on) | hard faults, pools, page file, standby, modified, free | `blackbox/mempressure.go:15` |
+| Disk queue and latency (total) | recorded | each sample | `blackbox/extras_windows.go:41` |
+| Per-disk read and write split | recorded | each sample | `blackbox/diskcpu.go:15` |
+| Disk free space | partly | the recordings volume only, not each volume | `blackbox/sample.go:40` |
+| Network and TCP | recorded | bytes, output queue, discards, errors, retransmits, resets, failures | `blackbox/tcp.go:16`, `sample.go:38` |
+| Top processes | recorded | see section 5 | `blackbox/sample.go:19` |
+| Windows events | partly, **blocked** on UK-01 | allowlist of IDs only, not the full System or Application logs | `blackbox/events.go:30` |
+| VM (ballooning, steal) | partly | ballooned MB only; `stealPct` exists but is never written | `blackbox/vm.go:21`, `groups_types.go:220` |
+| Facts: OS build, versions, services, pending reboot, time zone | recorded | hourly | `blackbox/facts.go:19` |
+| Paths: logs and config files (exists, size, time) | recorded | hourly, plus `paths.extra` | `blackbox/paths.go:78` |
+| Extra counters the owner adds | recorded (opt-in) | any Windows counter path | `blackbox/extracounters.go:16` |
+| Crash dumps | recorded | list only | `blackbox/dumps.go:50` |
+| Salt minion | partly | service state, log and config paths; no version or master | `blackbox/facts.go:159`, `paths.go:88` |
+| Time sync (w32tm offset) | missing | planned, not built | none |
+| Scheduled tasks, hotfixes, firewall, DNS | missing | none | none |
+| Recorder self-cost | recorded | CPU, heap, private bytes in the run record; widens the interval 15, 30, 60 s under load | `blackbox/budget.go`, `selfstat.go` |
+
+## 7. Blocked on BG-SRV-UK-01 (live read 28 Nov, rc.69, read-only)
+
+- `aspnet` group fails (BL-604, BL-691). Cause not yet found.
+- `events` group times out: `events:1000:timeout` (the group budget is 1 s, `budget.go:17`). So no WAS, Application Error or .NET Runtime events are recorded there.
+- The SQL service `UnravisBlackboxSql` is not installed and does not start on its own (BL-604, BL-692). So **none of the section 1 service samplers record there**: no waits, requests, schedulers, file stats, tempdb, extras or qhash.- `sqlHost` (the 13 Windows counters) works there. So PLE, batch requests, blocked processes, deadlock rate and the other 10 do record.
+- Redis, IIS and SQL log locations show up in `sources.json` as paths only. No Redis figures were confirmed live.
+- The self-update on BG-SRV-UK-01 is off (BL-763); it runs rc.69.
+
+## 8. Totals
+
+| Source | Items | Recorded | Partly | Missing |
+|---|---|---|---|---|
+| SQL Server (Brent-style areas, unverified list) | 21 | 6 | 9 | 6 |
+| Redis | 12 | 6 | 2 | 4 |
+| MongoDB | 6 | 0 | 0 | 6 |
+| IIS and HTTP.sys | 14 | 7 | 5 | 2 |
+| .NET, ASP.NET, API | 8 | 4 | 1 | 3 |
+| Host and OS | 18 | 12 | 4 | 2 |
+| **All** | **79** | **35** | **21** | **23** |
+
+"Recorded" counts what the code does. Three items are also blocked on UK-01 (events twice, aspnet once), and every SQL service item is blocked there until the service is installed.
+
+## 9. Where WHOLE-STACK.md is out of date
+
+- It says Redis is not in the Blackbox (lines 34, 41). Built: `blackbox/redis.go`, `bbredis`, `set-redis-password`, collector `redis.info`. CONFIG GET and the Redis log tail are not built.
+- It says "about 20" SQL extras and omits memclerks, factsdb and factscfg. There are 17 kinds.
+- It lists collector ids such as `sql.waits` and `redis.slowlog`. The real catalogue has 18 ids (`blackbox/catalogue.go:47`): no per-DMV ids, Redis is one id.
+- It plans a `w32tm` collector. Not built.
+- `diag-probe` is a manual test command, not wired into the recorder.
+- The `system_health` reader is still a stub, as it says.
+
+## 10. Possible fault found while reading
+
+On a host with no SQL Server, `sqlHost` returns nothing and `groups.go:679` adds "sqlHost" to the sample's `Missing` list. That would show a false "missing" on non-SQL hosts. Read from code only, not confirmed (BL-805).
+
+Gaps are in `docs/BACKLOG.md` as BL-790 to BL-807. Anything that needs a new collector or agent is marked deferred and waits for nachi's go.
