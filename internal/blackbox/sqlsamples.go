@@ -397,11 +397,35 @@ var sqlKindDecoders = map[string]sqlKindDecoder{
 		return decodeArrayRows(rows, limit, &s.Health, bbsql.ValidHealthEvent)
 	},
 	"waiting": func(rows []byte, limit int, s *SQLSample) bool {
-		return decodeArrayRows(rows, limit, &s.Waiting, bbsql.ValidWaiting)
+		return everyRowHasExactly(rows, "waitType", "wtTasks", "wtMaxMs", "wtBlocked", "wtBlockers", "wtMaxBlockMs") &&
+			decodeArrayRows(rows, limit, &s.Waiting, bbsql.ValidWaiting)
 	},
 	"locks": func(rows []byte, limit int, s *SQLSample) bool {
-		return decodeArrayRows(rows, limit, &s.Locks, bbsql.ValidLockCount)
+		return everyRowHasExactly(rows, "lockDb", "lockType", "lockMode", "lockStatus", "lockCount") &&
+			decodeArrayRows(rows, limit, &s.Locks, bbsql.ValidLockCount)
 	},
+}
+
+// everyRowHasExactly says whether every row of a JSON array carries exactly the named keys (spelled
+// exactly, none null). The writer emits every column of a row, so a row with a field missing was
+// damaged or edited, and must never be read back as a zero. (encoding/json alone would match key
+// names case-insensitively and leave an absent number at 0.)
+func everyRowHasExactly(rows []byte, keys ...string) bool {
+	var v []map[string]json.RawMessage
+	if json.Unmarshal(rows, &v) != nil {
+		return false
+	}
+	for _, r := range v {
+		if len(r) != len(keys) {
+			return false
+		}
+		for _, k := range keys {
+			if raw, ok := r[k]; !ok || bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // OpenSQLFile opens sql/<name> inside the recordings folder as a plain file (the same

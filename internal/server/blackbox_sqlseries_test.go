@@ -494,14 +494,14 @@ func TestSQLSeriesWaitingLanes(t *testing.T) {
 			`{"waitType":"PAGEIOLATCH_SH","wtTasks":2,"wtMaxMs":15,"wtBlocked":0,"wtBlockers":0,"wtMaxBlockMs":0}]`),
 		// Nothing was waiting: a real zero on every lane, the kept wait types included.
 		recLine(2, "waiting", false, `null`),
-		// A sample cut at its row cap: totals are drawn, but no zero is invented for a kept type that is merely absent.
+		// A sample cut at its row cap: the task total is drawn (a lower bound), but not the blocked count or the longest waits, and no zero is invented for a kept type that is merely absent.
 		recLine(3, "waiting", true, `[{"waitType":"LCK_M_X","wtTasks":1,"wtMaxMs":5,"wtBlocked":1,"wtBlockers":1,"wtMaxBlockMs":5}]`),
 	)
 	a := sqlAns(s, blackbox.SQLReadReport{Files: 1, Samples: len(s)})
 	wantValues(t, a, "sqlDmv.waiting.tasks", 6, 0, 1)
-	wantValues(t, a, "sqlDmv.waiting.blocked", 4, 0, 1)
-	wantValues(t, a, "sqlDmv.waiting.maxWaitMs", 9000, 0, 5)
-	wantValues(t, a, "sqlDmv.waiting.maxBlockMs", 8000, 0, 5)
+	wantValues(t, a, "sqlDmv.waiting.blocked", 4, 0) // none for the cut sample
+	wantValues(t, a, "sqlDmv.waiting.maxWaitMs", 9000, 0)
+	wantValues(t, a, "sqlDmv.waiting.maxBlockMs", 8000, 0)
 	wantValues(t, a, "sqlDmv.waitingByType.LCK_M_X.tasks", 4, 0, 1)
 	wantValues(t, a, "sqlDmv.waitingByType.PAGEIOLATCH_SH.tasks", 2, 0) // none for the cut sample
 	for key, unit := range map[string]string{"sqlDmv.waiting.maxWaitMs": "ms", "sqlDmv.waiting.maxBlockMs": "ms", "sqlDmv.waiting.tasks": "count",
@@ -547,18 +547,57 @@ func TestSQLSeriesLocksLanes(t *testing.T) {
 			`{"lockDb":7,"lockType":"KEY","lockMode":"RangeS_U","lockStatus":"CONVERT","lockCount":2}]`),
 		// No locks held at all is a real zero.
 		recLine(2, "locks", false, `null`),
-		// A cut sample: totals drawn, no zero invented for an absent key.
+		// A cut sample: the count totals drawn as lower bounds, nothing the cut could hide, no zero invented for an absent key.
 		recLine(3, "locks", true, `[{"lockDb":5,"lockType":"KEY","lockMode":"X","lockStatus":"GRANT","lockCount":9}]`),
 	)
 	a := sqlAns(s, blackbox.SQLReadReport{Files: 1, Samples: len(s)})
 	wantValues(t, a, "sqlDmv.locks.total", 125, 0, 9)
-	wantValues(t, a, "sqlDmv.locks.notGranted", 5, 0, 0)
+	wantValues(t, a, "sqlDmv.locks.notGranted", 5, 0) // none for the cut sample
 	wantValues(t, a, "sqlDmv.locksByType.KEY.count", 122, 0, 9)
 	wantValues(t, a, "sqlDmv.locksByType.OBJECT.count", 3, 0)
 	wantValues(t, a, "sqlDmv.locksByDb.db5.count", 123, 0, 9)
 	wantValues(t, a, "sqlDmv.locksByDb.db7.count", 2, 0)
 	if l := lineOf(a, "sqlDmv.locks.total"); l == nil || l.Unit != "count" {
 		t.Errorf("locks unit = %+v", l)
+	}
+}
+
+// The lock lanes keep only the busiest types and databases, ranked by how many locks, not by how many groups.
+func TestSQLSeriesLocksKeepOnlyTheBusiest(t *testing.T) {
+	var rows []string
+	row := func(db int, typ string, n int) string {
+		return `{"lockDb":` + strconv.Itoa(db) + `,"lockType":"` + typ + `","lockMode":"X","lockStatus":"GRANT","lockCount":` + strconv.Itoa(n) + `}`
+	}
+	// Databases 1..bbSQLMaxLockDB+3 each hold one group; the highest id holds the most locks.
+	for i := 0; i < bbSQLMaxLockDB+3; i++ {
+		rows = append(rows, row(1+i, "KEY", 10+i))
+	}
+	// One database spread over many small groups must still rank by its summed count (db 99: 5 groups of 1 = 5, below all of them).
+	for i := 0; i < 5; i++ {
+		rows = append(rows, row(99, "PAGE", 1))
+	}
+	// Many distinct lock types, the last the busiest.
+	for i := 0; i < bbSQLMaxLockType+3; i++ {
+		rows = append(rows, row(1, "T"+string(rune('A'+i)), 1000+i))
+	}
+	a := sqlAns(recordedSQL(t, recLine(1, "locks", false, `[`+strings.Join(rows, ",")+`]`)), blackbox.SQLReadReport{Files: 1, Samples: 1})
+	nType, nDB := 0, 0
+	for _, l := range a.Lines {
+		if strings.HasPrefix(l.Key, "sqlDmv.locksByType.") {
+			nType++
+		}
+		if strings.HasPrefix(l.Key, "sqlDmv.locksByDb.") {
+			nDB++
+		}
+	}
+	if nType != bbSQLMaxLockType || nDB != bbSQLMaxLockDB {
+		t.Errorf("lock lanes: %d types (want %d), %d databases (want %d)", nType, bbSQLMaxLockType, nDB, bbSQLMaxLockDB)
+	}
+	if lineOf(a, "sqlDmv.locksByDb.db99.count") != nil {
+		t.Error("a database of five locks outranked busier ones")
+	}
+	if lineOf(a, "sqlDmv.locksByType.T"+string(rune('A'+bbSQLMaxLockType+2))+".count") == nil {
+		t.Error("the busiest lock type has no lane")
 	}
 }
 

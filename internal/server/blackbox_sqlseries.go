@@ -306,7 +306,10 @@ func addWaitingSeries(s blackbox.SQLSample, keep map[string]bool, add func(strin
 			}
 		}
 	}
-	add("waiting.tasks", s, tasks)
+	add("waiting.tasks", s, tasks) // a cut sample keeps the busiest groups: a lower bound, counted as partial in the report
+	if s.Truncated {
+		return // the dropped groups are the smallest, so a blocked count or a longest wait could sit in them: draw none
+	}
 	add("waiting.blocked", s, blocked)
 	add("waiting.maxWaitMs", s, maxWait)
 	add("waiting.maxBlockMs", s, maxBlock)
@@ -332,8 +335,10 @@ func addLocksSeries(s blackbox.SQLSample, typeKeep map[string]bool, dbKeep map[u
 			byDB[uint64(l.DB)] += n
 		}
 	}
-	add("locks.total", s, total)
-	add("locks.notGranted", s, notGranted)
+	add("locks.total", s, total) // a cut sample keeps the biggest groups: a lower bound, counted as partial in the report
+	if !s.Truncated {            // waiters sit in small groups, which a cut drops first: never draw a made-up low count
+		add("locks.notGranted", s, notGranted)
+	}
 	for t := range typeKeep {
 		if n, ok := byType[t]; ok || !s.Truncated {
 			add("locksByType."+t+".count", s, n)

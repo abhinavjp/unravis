@@ -582,6 +582,10 @@ func TestDecodeSQLLineWaitingRefusesWhatTheWriterNeverWrites(t *testing.T) {
 		"number as string":   head + `[{"waitType":"LCK_M_X","wtTasks":"1","wtMaxMs":1,"wtBlocked":0,"wtBlockers":0,"wtMaxBlockMs":0}]}`,
 		"null row":           head + `[null]}`,
 		"object for list":    head + row + `}`,
+		"only a wait type":   head + `[{"waitType":"LCK_M_X"}]}`,
+		"a field missing":    head + `[{"waitType":"LCK_M_X","wtTasks":1,"wtMaxMs":1,"wtBlocked":0,"wtBlockers":0}]}`,
+		"a field null":       head + `[{"waitType":"LCK_M_X","wtTasks":null,"wtMaxMs":1,"wtBlocked":0,"wtBlockers":0,"wtMaxBlockMs":0}]}`,
+		"keys in other case": head + `[{"WAITTYPE":"LCK_M_X","WTTASKS":1,"wtMaxMs":1,"wtBlocked":0,"wtBlockers":0,"wtMaxBlockMs":0}]}`,
 	}
 	for name, line := range bad {
 		if _, res := decodeSQLLine([]byte(line)); res != sqlLineBad {
@@ -638,6 +642,9 @@ func TestDecodeSQLLineLocksRefusesWhatTheWriterNeverWrites(t *testing.T) {
 		"status as text":   head + `[` + one("KEY", "X", "drop table") + `]}`,
 		"negative db":      head + `[{"lockDb":-1,"lockType":"KEY","lockMode":"X","lockStatus":"GRANT","lockCount":1}]}`,
 		"single object":    head + good + `}`,
+		"no count or db":   head + `[{"lockType":"KEY","lockMode":"X","lockStatus":"GRANT"}]}`,
+		"count missing":    head + `[{"lockDb":5,"lockType":"KEY","lockMode":"X","lockStatus":"GRANT"}]}`,
+		"db null":          head + `[{"lockDb":null,"lockType":"KEY","lockMode":"X","lockStatus":"GRANT","lockCount":1}]}`,
 	}
 	for name, line := range bad {
 		if _, res := decodeSQLLine([]byte(line)); res != sqlLineBad {
