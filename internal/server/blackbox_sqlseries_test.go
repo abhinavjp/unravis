@@ -363,3 +363,69 @@ func TestSQLSeriesNothingRunningIsZeroAndAnIdleWaitTypeInAReadSampleIsZero(t *te
 		t.Fatalf("an idle sample was left out of the average: %v", l.Points)
 	}
 }
+
+// BL-790: bb:health events are drawn where they happened, counted per bucket, and an
+// event seen by two reads counts once.
+func TestSQLSeriesHealthLanes(t *testing.T) {
+	dl := at(3)
+	lw := at(4)
+	s := []blackbox.SQLSample{
+		{T: at(5), Kind: "health", Health: []bbsql.HealthEvent{
+			{Kind: bbsql.HealthDeadlock, T: dl},
+			{Kind: bbsql.HealthLongWait, T: lw, Ms: 20000},
+			{Kind: bbsql.HealthLongWait, T: lw.Add(time.Second), Ms: 45000}}},
+		// A restart read the same ring buffer again: the same events must not double.
+		{T: at(10), Kind: "health", Health: []bbsql.HealthEvent{{Kind: bbsql.HealthDeadlock, T: dl}}},
+		// A read that found nothing is a real zero.
+		{T: at(20), Kind: "health"},
+	}
+	a := sqlAns(s, blackbox.SQLReadReport{Files: 1, Samples: len(s)})
+	sum := func(key string) (total float64, pts int) {
+		l := lineOf(a, key)
+		if l == nil {
+			t.Fatalf("%s missing (have %v)", key, keysOf(a.Lines))
+		}
+		for _, p := range l.Points {
+			total += p[1]
+		}
+		return total, len(l.Points)
+	}
+	if tot, _ := sum("sqlDmv.health.deadlocks"); tot != 1 {
+		t.Errorf("deadlocks = %v, want 1 (repeat read must not double)", tot)
+	}
+	if tot, _ := sum("sqlDmv.health.longWaits"); tot != 2 {
+		t.Errorf("longWaits = %v, want 2", tot)
+	}
+	l := lineOf(a, "sqlDmv.health.longWaitMaxMs")
+	if l == nil || len(l.Points) != 1 || l.Points[0][1] != 45000 {
+		t.Errorf("longWaitMaxMs = %+v, want one point of 45000", l)
+	}
+	// The zero read (minute 20) is drawn as 0, not skipped.
+	zero := false
+	for _, p := range lineOf(a, "sqlDmv.health.deadlocks").Points {
+		if p[1] == 0 {
+			zero = true
+		}
+	}
+	if !zero {
+		t.Error("a health read with no events must draw a real zero")
+	}
+}
+
+// An event outside the window leaves no point, and no health sample means no health lane.
+func TestSQLSeriesHealthNeverInventsAReading(t *testing.T) {
+	old := []blackbox.SQLSample{{T: at(5), Kind: "health", Health: []bbsql.HealthEvent{{Kind: bbsql.HealthDeadlock, T: at(-90)}}}}
+	a := sqlAns(old, blackbox.SQLReadReport{})
+	if l := lineOf(a, "sqlDmv.health.longWaitMaxMs"); l != nil {
+		t.Errorf("longWaitMaxMs drawn without a long wait: %+v", l)
+	}
+	if l := lineOf(a, "sqlDmv.health.deadlocks"); l == nil || len(l.Points) != 1 || l.Points[0][1] != 0 {
+		t.Errorf("an out-of-window event must not be counted: %+v", l)
+	}
+	none := sqlAns([]blackbox.SQLSample{{T: at(1), Kind: "waits", Waits: []bbsql.Waits{{WaitType: "CXPACKET", DeltaMs: 1, DeltaTasks: 1}}}}, blackbox.SQLReadReport{})
+	for _, l := range none.Lines {
+		if strings.Contains(l.Key, ".health.") {
+			t.Errorf("health lane %q with no health sample", l.Key)
+		}
+	}
+}

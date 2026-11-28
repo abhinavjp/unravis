@@ -459,3 +459,48 @@ func TestTheQueryTextFileIsNotADownloadableSQLSample(t *testing.T) {
 		t.Fatal("the statement-text file name is served as a SQL sample")
 	}
 }
+
+// BL-790: the bb:health line reads back strictly and converts to the host recorder's
+// health event shape.
+func TestDecodeSQLLineHealth(t *testing.T) {
+	line := `{"v":1,"t":"2026-11-23T10:05:00Z","kind":"health","rows":[` +
+		`{"kind":"longwait","t":"2026-11-23T10:01:00Z","ms":31000},{"kind":"deadlock","t":"2026-11-23T10:02:00Z","ms":0}]}`
+	s, res := decodeSQLLine([]byte(line))
+	if res != sqlLineOK || len(s.Health) != 2 {
+		t.Fatalf("decode = %v %+v", res, s)
+	}
+	ev := s.HealthEvents("INST")
+	if len(ev) != 2 || ev[0].Kind != SQLHealthLongWait || ev[0].MaxMs != 31000 || ev[0].Count != 1 || ev[0].Instance != "INST" ||
+		ev[1].Kind != SQLHealthDeadlock || !ev[1].T.Equal(time.Date(2026, 11, 23, 10, 2, 0, 0, time.UTC)) {
+		t.Errorf("HealthEvents = %+v", ev)
+	}
+	// An empty reading is a sample with no events, not a bad line.
+	if s, res := decodeSQLLine([]byte(`{"v":1,"t":"2026-11-23T10:05:00Z","kind":"health","rows":null}`)); res != sqlLineOK || s.Health != nil || s.HealthEvents("I") != nil {
+		t.Errorf("empty = %v %+v", res, s)
+	}
+	// A sample of another kind has no health events.
+	if (SQLSample{Kind: "waits", Health: []bbsql.HealthEvent{{Kind: "deadlock"}}}).HealthEvents("I") != nil {
+		t.Error("only a health sample yields health events")
+	}
+}
+
+func TestDecodeSQLLineHealthRefusesWhatTheWriterNeverWrites(t *testing.T) {
+	head := `{"v":1,"t":"2026-11-23T10:05:00Z","kind":"health","rows":`
+	bad := map[string]string{
+		"unknown kind":     head + `[{"kind":"error","t":"2026-11-23T10:01:00Z","ms":0}]}`,
+		"text as kind":     head + `[{"kind":"select * from t","t":"2026-11-23T10:01:00Z","ms":0}]}`,
+		"extra field":      head + `[{"kind":"deadlock","t":"2026-11-23T10:01:00Z","ms":0,"graph":"<x/>"}]}`,
+		"deadlock with ms": head + `[{"kind":"deadlock","t":"2026-11-23T10:01:00Z","ms":5}]}`,
+		"short longwait":   head + `[{"kind":"longwait","t":"2026-11-23T10:01:00Z","ms":100}]}`,
+		"huge ms":          head + `[{"kind":"longwait","t":"2026-11-23T10:01:00Z","ms":9999999999999999}]}`,
+		"no time":          head + `[{"kind":"deadlock","ms":0}]}`,
+		"negative ms":      head + `[{"kind":"longwait","t":"2026-11-23T10:01:00Z","ms":-1}]}`,
+		"object for list":  head + `{"kind":"deadlock","t":"2026-11-23T10:01:00Z","ms":0}}`,
+		"too many":         head + `[` + strings.TrimSuffix(strings.Repeat(`{"kind":"deadlock","t":"2026-11-23T10:01:00Z","ms":0},`, bbsql.CapHealth+1), ",") + `]}`,
+	}
+	for name, line := range bad {
+		if _, res := decodeSQLLine([]byte(line)); res != sqlLineBad {
+			t.Errorf("%s: accepted (%v)", name, res)
+		}
+	}
+}

@@ -240,6 +240,9 @@ func TestExtraSourcesArePinned(t *testing.T) {
 		"sys.dm_tran_locks":                                        true,
 		"sys.dm_exec_query_stats":                                  true,
 		"sys.dm_exec_query_stats AS qs CROSS APPLY sys.dm_exec_sql_text(qs.sql_handle) AS st": true,
+		// BL-790: the system_health ring buffer, with the one reviewed derived table
+		// shown as its placeholder word (allowlist.go lintHealthDerived).
+		healthSource: true,
 	}
 	if !maps.Equal(extraSources, want) {
 		t.Errorf("extraSources = %v, want exactly %v", extraSources, want)

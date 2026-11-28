@@ -318,6 +318,15 @@ var lintApprovedFrom = map[string]bool{
 	"sys.fn_my_permissions(NULL, N'SERVER')":   true,
 }
 
+// BL-790 lint carve-out (security review item). lintHealthDerived is the exact text
+// of the only derived table the grammar admits: it reads one column of the approved
+// source (the ring buffer text) and casts it to xml. Nothing else is selected in it.
+const (
+	lintHealthID          = "bb:health"
+	lintHealthDerived     = "(SELECT CAST(t.target_data AS xml) AS d)"
+	lintHealthDerivedWord = "xe_ring_xml"
+)
+
 // renderTokens joins tokens with single spaces, tightening around punctuation
 // so "sys . fn ( NULL , N'SERVER' )" renders as the approved source shape.
 func renderTokens(toks []sqlToken) string {
@@ -360,6 +369,18 @@ func lintStatementFrags(id, text string, frags []string) error {
 	sql := strings.TrimSpace(body[:len(body)-len(tag)])
 	if strings.Contains(sql, "/*") || strings.Contains(sql, "--") {
 		return fmt.Errorf("comment inside the statement body")
+	}
+	// BL-790: the one reviewed derived table. bb:health must cast the system_health
+	// ring buffer to xml before .nodes() can read it, and T-SQL has no way to do that
+	// without a derived table. That is the only second SELECT in the allowlist: it is
+	// matched as ONE fixed string, only for bb:health, and replaced by a plain
+	// placeholder word before the single-SELECT and approved-source checks below, so
+	// any other derived table, or this one under another id, still fails.
+	if id == lintHealthID {
+		if strings.Count(sql, lintHealthDerived) != 1 {
+			return fmt.Errorf("%s must carry the fixed ring buffer derived table once", lintHealthID)
+		}
+		sql = strings.Replace(sql, lintHealthDerived, lintHealthDerivedWord, 1)
 	}
 	scan := text
 	for _, f := range frags {
