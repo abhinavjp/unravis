@@ -194,6 +194,8 @@ Rule: "can build" completes an existing collector or reader. "DEFERRED, owner go
 - [ ] **BL-805** `sqlHost` may show a false "sqlHost" in `Missing` on hosts with no SQL Server (`blackbox/sqlhost.go:305`, `groups.go:679`) (can build): read from code only; confirm with a test and make it silent absence.
 - [ ] **BL-806** Write the Brent Ozar check catalogue (research, can build): `docs/research/blackbox-sql-vs-brent-ozar.md` (cited by BL-546) does not exist. Produce it from primary sources, then re-score the SQL table in the coverage matrix check by check. Until then the SQL counts are by area and unverified.
 - [ ] **BL-807** Fix `docs/blackbox/WHOLE-STACK.md` where it is out of date (can build): Redis built, 17 extras not about 20, real collector ids, `diag-probe` not wired, see matrix section 9.
+- [ ] **BL-808** SQL profile verb (can build): `sql.profile` (standard or everything) lives in the `sql` block of `blackbox.json` and is read at service start. Add `unravis-blackbox config set sql.profile` and a matching Salt verb, so the 17 extras can be switched on without editing the file on the host.
+- [ ] **BL-809** Salt `BlackboxStatus` calls `unravis-blackbox status --json`, which the recorder rejects as an unknown command (seen on rc.70). Point it at a command that exists, or add `status --json` to the recorder.
 
 ## Auto-updater (spec drafted 2026-11-20; build waits for the owner's go; see `docs/auto-updater/SPEC.md`)
 
