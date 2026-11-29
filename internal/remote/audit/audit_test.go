@@ -31,7 +31,7 @@ func TestVerifyDetectsTampering(t *testing.T) {
 	if n, err := Verify(path); n != 3 || err != nil {
 		t.Fatalf("verify = %d, %v", n, err)
 	}
-	body, err := os.ReadFile(path)
+	body, err := os.ReadFile(path) //nolint:gosec // test file in a temp folder
 	if err != nil {
 		t.Fatal(err)
 	}

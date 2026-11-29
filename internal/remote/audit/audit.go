@@ -74,11 +74,11 @@ func Open(path string) (*Log, error) {
 		return nil, err
 	}
 	defer unlock()
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDONLY, 0o600)
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDONLY, 0o600) //nolint:gosec // the audit path is chosen by the app, not by a request
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
+	defer f.Close() //nolint:errcheck // read-only handle
 	t, err := scan(f)
 	if err != nil {
 		return nil, err
@@ -113,7 +113,7 @@ func (l *Log) Append(r Record) error {
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	defer f.Close() //nolint:errcheck // closing after the work is done
 	info, err := f.Stat()
 	if err != nil {
 		return err
@@ -166,11 +166,11 @@ func (l *Log) Append(r Record) error {
 
 func restoreSize(path string, size int64) error {
 	// Windows append handles have no permission to truncate.
-	f, err := os.OpenFile(path, os.O_WRONLY, 0o600)
+	f, err := os.OpenFile(path, os.O_WRONLY, 0o600) //nolint:gosec // the audit path is chosen by the app, not by a request
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	defer f.Close() //nolint:errcheck // best-effort rollback
 	if err := f.Truncate(size); err != nil {
 		return err
 	}
@@ -192,11 +192,11 @@ func Verify(path string) (int, error) {
 		return 0, err
 	}
 	defer unlock()
-	f, err := os.Open(path)
+	f, err := os.Open(path) //nolint:gosec // the audit path is chosen by the app, not by a request
 	if err != nil {
 		return 0, err
 	}
-	defer f.Close()
+	defer f.Close() //nolint:errcheck // read-only handle
 	t, err := scan(f)
 	return t.seq, err
 }

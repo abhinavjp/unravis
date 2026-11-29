@@ -310,11 +310,11 @@ func TestServersAuditReadOnlyDirectoryBlocksBrowse(t *testing.T) {
 	s := newSrvEnv(t, false)
 	e := s.mustAdd()
 	dir := filepath.Dir(s.auditPath)
-	if err := os.Chmod(dir, 0o500); err != nil {
+	if err := os.Chmod(dir, 0o500); err != nil { //nolint:gosec // test makes a folder read-only
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		if err := os.Chmod(dir, 0o700); err != nil {
+		if err := os.Chmod(dir, 0o700); err != nil { //nolint:gosec // test restores the folder
 			t.Error(err)
 		}
 	})
@@ -359,7 +359,7 @@ func TestServersAuditVerify(t *testing.T) {
 		t.Fatal(err)
 	}
 	tampered := strings.Replace(string(body), "browse", "browze", 1)
-	if err := os.WriteFile(s.auditPath, []byte(tampered), 0o600); err != nil {
+	if err := os.WriteFile(s.auditPath, []byte(tampered), 0o600); err != nil { //nolint:gosec // test file in a temp folder
 		t.Fatal(err)
 	}
 	check(false, 0, 1)
