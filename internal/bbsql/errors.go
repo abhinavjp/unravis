@@ -86,15 +86,89 @@ func Classify(err error) *Error {
 		return classified(CodeDatabase)
 	case strings.Contains(m, "permission"):
 		return classified(CodePermission)
+	case strings.Contains(m, "timeout") || strings.Contains(m, "deadline"):
+		// Before the TLS words: "tls: handshake timeout" is a server that did
+		// not answer, not a certificate problem (BL-811).
+		return classified(CodeConnectTimeout)
 	case strings.Contains(m, "certificate") || strings.Contains(m, "x509") ||
 		strings.Contains(m, "tls") || strings.Contains(m, "handshake") || strings.Contains(m, "encryption"):
 		return classified(CodeTLS)
-	case strings.Contains(m, "timeout") || strings.Contains(m, "deadline"):
-		return classified(CodeConnectTimeout)
 	case strings.Contains(m, "no such host") || strings.Contains(m, "lookup") ||
 		strings.Contains(m, "connection refused") || strings.Contains(m, "unreachable") ||
 		strings.Contains(m, "dial") || strings.Contains(m, "unable to open tcp") || strings.Contains(m, "network"):
 		return classified(CodeNetwork)
 	}
 	return classified(CodeFailed)
+}
+
+// Failure reasons (BL-811): the closed set of words status.json and
+// `sql-status` show for the last failed connect. They are coarser than the C10
+// codes on purpose: a person can act on them, and none of them can carry a
+// host, a user, a password or driver text.
+const (
+	ReasonConnect = "connect" // refused, unreachable, wrong port
+	ReasonTLS     = "tls"     // the certificate is not trusted, or the secure handshake failed
+	ReasonLogin   = "login"   // the Windows login was denied
+	ReasonTimeout = "timeout" // a connect or dial guard ran out
+	ReasonQuery   = "query"   // connected, but a statement failed or its budget ran out
+	ReasonOther   = "other"
+)
+
+// FailReasons lists the closed set, in the order documents show it.
+var FailReasons = []string{ReasonConnect, ReasonTLS, ReasonLogin, ReasonTimeout, ReasonQuery, ReasonOther}
+
+// ValidReason reports whether s is one of the closed reason words.
+func ValidReason(s string) bool {
+	for _, r := range FailReasons {
+		if s == r {
+			return true
+		}
+	}
+	return false
+}
+
+// reasonByCode maps every fixed code to its reason word. A test fails when a
+// Code* constant is missing here, so a new code cannot ship without a word. A
+// permission or rights-ceiling failure is not "login": the Windows login got
+// in, it just may not do what the sampler asks.
+var reasonByCode = map[string]string{
+	CodeRemoteTarget:    ReasonOther,
+	CodeConnect:         ReasonConnect,
+	CodeNotAllowed:      ReasonOther,
+	CodeTimeout:         ReasonQuery,
+	CodeQuery:           ReasonQuery,
+	CodeLoginFailed:     ReasonLogin,
+	CodeDatabase:        ReasonLogin,
+	CodePermission:      ReasonOther,
+	CodeConnectTimeout:  ReasonTimeout,
+	CodeNetwork:         ReasonConnect,
+	CodeTLS:             ReasonTLS,
+	CodeTooManyRights:   ReasonOther,
+	CodeDiskLow:         ReasonOther,
+	CodeFailed:          ReasonOther,
+	CodeFolder:          ReasonOther,
+	CodeLoginInvalid:    ReasonOther,
+	CodeLoginUnreadable: ReasonOther,
+	CodeDiskUnreadable:  ReasonOther,
+	CodeWriteFailed:     ReasonOther,
+}
+
+// ReasonOf turns any failure into one reason word. connectPhase is true only
+// while the connection is being opened: "timeout" and "connect" belong to that
+// phase alone. A statement that ran out of its budget, or a connection that
+// dropped mid-query, is "query" (the owner's rule: limit load, not duration; a
+// slow reply is not a failure of reach). The raw error is read for
+// classification only and is never kept.
+func ReasonOf(err error, connectPhase bool) string {
+	if err == nil {
+		return ""
+	}
+	r, ok := reasonByCode[Classify(err).Code]
+	if !ok {
+		r = ReasonOther
+	}
+	if !connectPhase && (r == ReasonConnect || r == ReasonTimeout) {
+		return ReasonQuery
+	}
+	return r
 }

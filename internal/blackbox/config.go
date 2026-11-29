@@ -82,6 +82,37 @@ type Probe struct {
 	Certificate string `json:"certificate,omitempty"`
 	// HostNameInCertificate is the name the CA-issued certificate must carry.
 	HostNameInCertificate string `json:"hostNameInCertificate,omitempty"`
+	// Port is the TCP port of the LOCAL SQL Server (BL-811), 1..65535; 0 means
+	// the driver default. The host is always the local machine: there is no
+	// host setting. Mutually exclusive with Instance.
+	Port int `json:"port,omitempty"`
+	// Instance is the name of a LOCAL named instance (BL-811). The driver finds
+	// its port through the SQL Browser service, over loopback only. Mutually
+	// exclusive with Port.
+	Instance string `json:"instance,omitempty"`
+}
+
+// instanceRe is the named-instance shape: a letter or underscore, then letters,
+// digits and underscores, at most 16 characters in all. It carries no
+// separator, quote, path or credential character, and no "$" or "#".
+var instanceRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,15}$`)
+
+// validateReach checks the local port and instance (BL-811). They are honoured
+// whatever probe.enabled says: that flag is the retired Release 1 switch and
+// has no part in how the SQL service connects.
+func (p Probe) validateReach() error {
+	if p.Port != 0 && (p.Port < 1 || p.Port > 65535) {
+		return invalidf(`"probe.port" must be a number from 1 to 65535`)
+	}
+	if p.Instance != "" {
+		if !instanceRe.MatchString(p.Instance) || strings.EqualFold(p.Instance, "default") || strings.EqualFold(p.Instance, "mssqlserver") {
+			return invalidf(`"probe.instance" must be a named instance such as SQL2022`)
+		}
+		if p.Port != 0 {
+			return invalidf(`"probe.port" and "probe.instance" cannot both be set`)
+		}
+	}
+	return nil
 }
 
 // validateTrust checks the owner-supplied SQL trust anchors: absolute
@@ -426,7 +457,7 @@ func (c Config) Validate() error {
 	if err := c.Probe.validateTrust(); err != nil {
 		return err
 	}
-	return nil
+	return c.Probe.validateReach()
 }
 
 // unsafeFolder says why folder must not hold recordings: a drive or share root,

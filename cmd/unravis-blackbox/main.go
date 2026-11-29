@@ -63,8 +63,15 @@ Commands that change the service (run as administrator):
   sql-status  Read-only: say in plain words where SQL recording stands (not
               installed, needs the grant, working, turned off) and the one
               next step. Prints the grant text when that is the next step.
-              Never connects to SQL and never starts anything.
-  set-sql-login    Save one SQL login (or a server on another machine) sealed
+              Never connects to SQL and never starts anything. After a failed
+              connect it also says why, in one word: connect, tls, login,
+              timeout, query or other.
+  sql-fetch-cert  Read-only, this PC only, administrator only: read the public
+              certificate the local SQL Server presents and save it as
+              server.der in the SQL data folder. Prints its SHA-256, subject
+              and expiry. No login, no password, no setting changed. Then pin
+              it with: config set probe.serverCertificate fetched
+  set-sql-login   Save one SQL login (or a server on another machine) sealed
               inside the locked SQL folder. Reads {"server","user","password",
               "trustServerCertificate"} from --login-stdin, or from
               --login-file with --login-sha256 (Unravis). Never printed.
@@ -88,6 +95,9 @@ Other commands:
   config set  Change one collector (on, off, --every) or add or remove an extra
               counter. Checked, applied, watched for a minute, and rolled back
               by itself if the recorder is not healthy. Administrator only.
+              Also: probe.port <1-65535|clear>, probe.instance <name|clear>
+              and probe.serverCertificate <fetched|off> (the file sql-fetch-cert
+              saved). A running SQL service is restarted so it takes effect.
   config validate <file>  Check a settings file. Changes nothing.
   config history          The last 20 changes. Says if the chain does not verify.
   config rollback         Put the settings from before the last change back.
@@ -451,7 +461,7 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 				return filepath.Join(progDir, name)
 			}
 		}
-		if cmd == "apply" || cmd == "remove" || cmd == "setup-sql" || cmd == "clear-sql-login" || cmd == "set-sql-login" ||
+		if cmd == "apply" || cmd == "remove" || cmd == "setup-sql" || cmd == "clear-sql-login" || cmd == "set-sql-login" || cmd == "sql-fetch-cert" ||
 			cmd == "set-redis-password" || cmd == "clear-redis-password" {
 			// SEC-15: these run elevated from the app, whose folder an ordinary
 			// user can write to on a per-user install. Never take settings or a
@@ -472,7 +482,7 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 	// relative path would resolve against the SCM's different working
 	// directory at service startup and read a different (or no) file.
 	switch cmd {
-	case "install-sql", "remove-sql", "enable-sql", "set-sql-login", "clear-sql-login", "setup-sql":
+	case "install-sql", "remove-sql", "enable-sql", "set-sql-login", "clear-sql-login", "setup-sql", "sql-fetch-cert":
 		if abs, err := filepath.Abs(paths.ConfigPath); err == nil {
 			paths.ConfigPath = abs
 		}
@@ -614,14 +624,33 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		} else {
 			text += " The recorder is stopped; the change applies at its next start."
 		}
-		return ans.ok(text, map[string]any{"change": res.Line, "restarted": res.Restarted})
+		extra := map[string]any{"change": res.Line, "restarted": res.Restarted}
+		if strings.HasPrefix(op.Verb, "probe-") {
+			sqlRestarted, note := restartSQLAfterProbeChange(d, paths.ConfigPath)
+			extra["sqlRestarted"] = sqlRestarted
+			if note != "" {
+				text += " " + note
+				extra["sqlNote"] = note
+			}
+		}
+		return ans.ok(text, extra)
 	case "config-rollback":
+		before, _ := blackbox.LoadConfig(paths.ConfigPath)
 		res, err := d.mgr.RollbackConfig()
 		if err != nil {
 			return ans.fail(err)
 		}
-		return ans.ok("The previous settings are back. "+map[bool]string{true: "The recorder restarted and was healthy.", false: "The recorder is stopped; they apply at its next start."}[res.Restarted],
-			map[string]any{"change": res.Line, "restarted": res.Restarted})
+		text := "The previous settings are back. " + map[bool]string{true: "The recorder restarted and was healthy.", false: "The recorder is stopped; they apply at its next start."}[res.Restarted]
+		extra := map[string]any{"change": res.Line, "restarted": res.Restarted}
+		if probeReachDiffers(before.Probe, res.Config.Probe) {
+			sqlRestarted, note := restartSQLAfterProbeChange(d, paths.ConfigPath)
+			extra["sqlRestarted"] = sqlRestarted
+			if note != "" {
+				text += " " + note
+				extra["sqlNote"] = note
+			}
+		}
+		return ans.ok(text, extra)
 	case "config-history":
 		h, err := d.mgr.History()
 		if err != nil {
@@ -645,6 +674,9 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		st, serr := d.sqlMgr.Svc.State(blackbox.SQLServiceName)
 		w := blackbox.DescribeSQL(st, serr, blackbox.ReadSQLStatus(cfg.Folder, d.now()))
 		text := w.Say
+		if line := blackbox.SQLReasonSay(w.Reason); line != "" {
+			text += "\nLast failed connect: " + w.Reason + ". " + line
+		}
 		if w.Next != "" {
 			text += "\nNext: unravis-blackbox " + w.Next
 		}
@@ -736,6 +768,8 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		return runSetupSQL(ans, d, paths.ConfigPath, loginSource{File: *loginFile, SHA: *loginSHA, HandoverID: *loginHandover, Pipe: *keeperPipe}, *windowsSignin, *enableSQL)
 	case "clear-sql-login":
 		return runClearSQLLogin(ans, d, paths.ConfigPath)
+	case "sql-fetch-cert":
+		return runSQLFetchCert(ans, d, paths.ConfigPath)
 	case "sql-service":
 		return runSQLForeground(paths, d, ans, stderr)
 	}
