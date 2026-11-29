@@ -485,6 +485,7 @@ func (m *Manager) waitForSQLUpdateStop() error {
 }
 
 func (m *Manager) finishSQLUpdate(progDir string, wasRunning, replaced, programReady bool) (bool, string) {
+	launchGrantSkipped := false
 	if replaced {
 		if !programReady {
 			if wasRunning {
@@ -492,9 +493,11 @@ func (m *Manager) finishSQLUpdate(progDir string, wasRunning, replaced, programR
 			}
 			return false, ""
 		}
-		if err := m.restoreSQLLaunchAccess(progDir); err != nil {
+		granted, err := m.restoreSQLLaunchAccess(progDir)
+		if err != nil {
 			return false, "The SQL service is stopped because its launch permissions could not be restored."
 		}
+		launchGrantSkipped = !granted
 	}
 	if !wasRunning {
 		return false, ""
@@ -504,25 +507,32 @@ func (m *Manager) finishSQLUpdate(progDir string, wasRunning, replaced, programR
 		err = w.waitForUpdateService(SQLServiceName, SvcRunning, updateStartTimeout, m.Env.Sleep)
 	}
 	if err != nil {
+		if launchGrantSkipped {
+			return false, "The SQL service could not be restarted because its launch permission was not restored (custom or missing install record). Run install-sql again."
+		}
 		return false, "The SQL service could not be restarted and may still be stopped."
 	}
 	return true, ""
 }
 
-func (m *Manager) restoreSQLLaunchAccess(progDir string) error {
+func (m *Manager) restoreSQLLaunchAccess(progDir string) (granted bool, err error) {
 	rec, err := readSQLInstallRecord(sqlInstallMarkerPath(progDir))
-	if err != nil || !isInstalledConfigPath(progDir, rec.Config) {
-		return nil
+	if err != nil {
+		return false, nil //nolint:nilerr // a missing record means install-sql never finished; nothing to restore
+	}
+	if !isInstalledConfigPath(progDir, rec.Config) {
+		return false, nil
 	}
 	granter, ok := m.Env.(sqlLaunchGranter)
 	if !ok {
-		return errors.New("blackbox: cannot grant the SQL service read access on this system")
+		return false, errors.New("blackbox: cannot grant the SQL service read access on this system")
 	}
 	sid, err := sqlServiceSID(SQLServiceName)
 	if err != nil {
-		return err
+		return false, err
 	}
-	return granter.GrantSQLLaunchAccess(filepath.Join(progDir, InstalledExeName), installedPaths(progDir).ConfigPath, sid)
+	err = granter.GrantSQLLaunchAccess(filepath.Join(progDir, InstalledExeName), installedPaths(progDir).ConfigPath, sid)
+	return err == nil, err
 }
 
 // afterNoChange starts the recorder again when it ran before and the program was

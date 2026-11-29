@@ -57,6 +57,7 @@ func (s *updateSQLControl) Stop(name string) error {
 }
 
 func TestUpdateSQLService(t *testing.T) {
+	const skippedGrantNote = "The SQL service could not be restarted because its launch permission was not restored (custom or missing install record). Run install-sql again."
 	for _, tc := range []struct {
 		name                          string
 		initial, final                SvcState
@@ -76,7 +77,8 @@ func TestUpdateSQLService(t *testing.T) {
 		{name: "grant fails", initial: SvcRunning, final: SvcStopped, fault: "grant", note: "launch permissions could not be restored", updated: true, states: 2, stops: 1, grants: 1},
 		{name: "start fails", initial: SvcRunning, final: SvcStopped, fault: "start", note: "could not be restarted", updated: true, states: 2, stops: 1, starts: 1, grants: 1},
 		{name: "missing record", initial: SvcRunning, final: SvcRunning, record: "missing", updated: true, restarted: true, states: 2, stops: 1, starts: 1},
-		{name: "other settings", initial: SvcStopped, final: SvcStopped, record: "custom", updated: true, states: 1},
+		{name: "missing record, restart refused", initial: SvcRunning, final: SvcStopped, fault: "start", record: "missing", note: skippedGrantNote, updated: true, states: 2, stops: 1, starts: 1},
+		{name: "other settings", initial: SvcRunning, final: SvcStopped, fault: "start", record: "custom", note: skippedGrantNote, updated: true, states: 2, stops: 1, starts: 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			g := updateRig(t)
@@ -273,7 +275,7 @@ func TestUpdateHappyPathRestartsARunningRecorder(t *testing.T) {
 
 func TestUpdateAlreadyCurrentChangesNothing(t *testing.T) {
 	g := updateRig(t)
-	if err := os.WriteFile(g.env.exe, []byte(updText(t, g.installedExe())), 0o755); err != nil {
+	if err := os.WriteFile(g.env.exe, []byte(updText(t, g.installedExe())), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	calls := len(g.svc.calls)
