@@ -93,7 +93,7 @@ func TestLateHostErrorKeepsGroupReadings(t *testing.T) {
 	if !errors.Is(gc.HostError(), boom) {
 		t.Fatalf("HostError = %v, want the late host error", gc.HostError())
 	}
-	got, _, err := ReadSamples(context.Background(), folderSource(t, st.Dir()), st.Manifest(), t0, t0.Add(time.Hour))
+	got, _, err := ReadSamples(context.Background(), portableFolderSource(st.Dir()), st.Manifest(), t0, t0.Add(time.Hour))
 	if err != nil || len(got) != 2 {
 		t.Fatalf("read back %d samples: %v, want 2", len(got), err)
 	}
@@ -132,7 +132,7 @@ func TestSlowHostErrorKeepsGroupReadings(t *testing.T) {
 	if !errors.Is(gc.HostError(), boom) {
 		t.Fatalf("HostError = %v, want the slow host error", gc.HostError())
 	}
-	got, _, err := ReadSamples(context.Background(), folderSource(t, st.Dir()), st.Manifest(), t0, t0.Add(time.Hour))
+	got, _, err := ReadSamples(context.Background(), portableFolderSource(st.Dir()), st.Manifest(), t0, t0.Add(time.Hour))
 	if err != nil || len(got) != 1 {
 		t.Fatalf("read back %d samples: %v, want the round kept", len(got), err)
 	}
@@ -289,4 +289,10 @@ func TestDormantGroupIsNotSkippedWhileBudgetWidened(t *testing.T) {
 	if c.slots[0].last != now {
 		t.Fatal("the dormant group was not probed this round")
 	}
+}
+
+// portableFolderSource reads a recorder folder without ParseLocation, which
+// only accepts Windows drive and share paths and so refuses a Linux temp dir.
+func portableFolderSource(dir string) *FolderSource {
+	return NewFolderSource(Location{Kind: LocFolder, Path: dir})
 }
