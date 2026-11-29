@@ -24,7 +24,7 @@ func TestPauseOptionsDoWhatTheirTextSays(t *testing.T) {
 			t.Fatalf("expected exactly one UI ops.js under cmd/*/ui, got %v (%v)", matches, err)
 		}
 		path := matches[0]
-		b, err := os.ReadFile(path)
+		b, err := os.ReadFile(path) //nolint:gosec // fixed UI file in this repo
 		if err != nil {
 			t.Fatalf("read UI wording %s: %v", path, err)
 		}

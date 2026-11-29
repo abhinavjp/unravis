@@ -417,12 +417,12 @@ func cmdMachineV11(verb string, args []string, stdout, stderr io.Writer, environ
 		want = 2
 	}
 	if len(pos) != want {
-		fmt.Fprintln(stderr, cmd+": wrong number of arguments")
+		_, _ = fmt.Fprintln(stderr, cmd+": wrong number of arguments")
 		return exitUsage
 	}
 	env, err := cliEnv(dirOf(environ), "", environ)
 	if err != nil {
-		fmt.Fprintln(stderr, cmd+":", err)
+		_, _ = fmt.Fprintln(stderr, cmd+":", err)
 		return exitUsage
 	}
 	var arg any
@@ -432,7 +432,7 @@ func cmdMachineV11(verb string, args []string, stdout, stderr io.Writer, environ
 	case "slots":
 		n, e := strconv.Atoi(pos[1])
 		if e != nil {
-			fmt.Fprintln(stderr, "slots must be a whole number")
+			_, _ = fmt.Fprintln(stderr, "slots must be a whole number")
 			return exitUsage
 		}
 		arg = hsaction.SlotsArgs{Name: pos[0], Slots: n}
@@ -445,9 +445,9 @@ func cmdMachineV11(verb string, args []string, stdout, stderr io.Writer, environ
 			return c
 		}
 	} else if res.OK {
-		fmt.Fprintln(stdout, res.Message)
+		_, _ = fmt.Fprintln(stdout, res.Message)
 	} else {
-		fmt.Fprintln(stderr, cmd+":", res.Message)
+		_, _ = fmt.Fprintln(stderr, cmd+":", res.Message)
 	}
 	return finishAction(cmd, res, code, stderr)
 }

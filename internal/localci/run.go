@@ -256,7 +256,7 @@ func Run(ctx context.Context, o RunOptions) (*RunResult, error) {
 	}
 	r := &runState{o: o, wf: w, file: filepath.Base(w.File), table: map[string]*jobAgg{}}
 	if o.HeldMarker != "" {
-		defer os.Remove(o.HeldMarker)
+		defer func() { _ = os.Remove(o.HeldMarker) }()
 	}
 	if o.Slots <= 0 {
 		r.o.Slots = 2
