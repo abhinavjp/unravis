@@ -636,6 +636,363 @@ function Invoke-RemoteSsh($Config, [string]$RemoteCommand, [int]$TimeoutSec) {
         Where-Object { $_.action -eq 'WriteApprove' -and $_.command -eq "update.fetch '$tag'" })
     Check 'update approval audits start and outcome in order' (($updateAudit.decision -join ',') -eq 'starting,ran' -and $updateAudit[1].exit -eq 0)
 
+    # ---- SQL sampler service verbs: sqlstatus (read) and installsql / grantsql / enablesql / revokesql (writes)
+    # grantsql and revokesql are the owner-authorised change to rule C14 (2026-11-28): off unless SQL_GRANT_ALLOWED is true.
+    $sqlOn = $wcfg.PSObject.Copy(); $sqlOn | Add-Member -NotePropertyName SqlGrantAllowed -NotePropertyValue $true
+    $sqlOff = $wcfg.PSObject.Copy(); $sqlOff | Add-Member -NotePropertyName SqlGrantAllowed -NotePropertyValue $false
+    $sqlRo = $cfg.PSObject.Copy(); $sqlRo | Add-Member -NotePropertyName SqlGrantAllowed -NotePropertyValue $true
+    Check 'sql flag defaults to off' (-not (Get-RemoteConfig (Cfg @{})).SqlGrantAllowed)
+    Check 'sql flag true' ((Get-RemoteConfig (Cfg @{ SQL_GRANT_ALLOWED = 'true' })).SqlGrantAllowed)
+    Check 'sql flag false' (-not (Get-RemoteConfig (Cfg @{ SQL_GRANT_ALLOWED = 'false' })).SqlGrantAllowed)
+    Check 'rollback step: service.stop of UnravisBlackboxSql passes the service gate' ($null -eq (Test-WriteCall 'service.stop' 'UnravisBlackboxSql' $wcfg))
+    Check 'sql flag junk throws' (Throws { Get-RemoteConfig (Cfg @{ SQL_GRANT_ALLOWED = 'maybe' }) })
+    Check 'sqlstatus is a read, not a write' (($script:BlackboxReads -contains 'blackbox.sqlstatus') -and ($script:BlackboxWrites -notcontains 'blackbox.sqlstatus') -and $null -ne (Test-BlackboxWrite 'blackbox.sqlstatus' '' @() $sqlOn))
+    $c = New-BlackboxCommand -Fn 'blackbox.sqlstatus'
+    Check 'sqlstatus command text' ($c.Cmd.EndsWith(' & $x sql-status --json; exit $LASTEXITCODE') -and $c.Text -eq 'unravis-blackbox sql-status --json' -and $c.Kwargs -contains 'shell=powershell')
+    $c = New-BlackboxCommand -Fn 'blackbox.installsql'
+    Check 'installsql command text' ($c.Cmd.EndsWith(' & $x install-sql --json; exit $LASTEXITCODE') -and $c.Text -eq 'unravis-blackbox install-sql --json')
+    $c = New-BlackboxCommand -Fn 'blackbox.enablesql'
+    Check 'enablesql command text' ($c.Cmd.EndsWith(' & $x enable-sql --json; exit $LASTEXITCODE') -and $c.Text -eq 'unravis-blackbox enable-sql --json')
+    foreach ($v in 'blackbox.installsql', 'blackbox.grantsql', 'blackbox.enablesql', 'blackbox.revokesql') {
+        Check "sql write refused in readonly: $v" ($null -ne (Test-BlackboxWrite $v '' @() $sqlRo))
+        Check "sql write refuses a name: $v" ($null -ne (Test-BlackboxWrite $v 'x' @() $sqlOn))
+        Check "sql write refuses an argument: $v" ($null -ne (Test-BlackboxWrite $v '' @('x') $sqlOn))
+        Check "sql write refuses a SQL-looking argument: $v" ($null -ne (Test-BlackboxWrite $v '' @('GRANT CONTROL SERVER TO x') $sqlOn))
+        Check "sql write allowed with the flag on: $v" ($null -eq (Test-BlackboxWrite $v '' @() $sqlOn))
+        Check "sql write is not a service write: $v" ($null -ne (Test-WriteCall $v '' $wcfg))
+    }
+    foreach ($v in 'blackbox.grantsql', 'blackbox.revokesql') {
+        Check "grant/revoke refused when the flag is false: $v" ($null -ne (Test-BlackboxWrite $v '' @() $sqlOff))
+        Check "grant/revoke refused when the flag is missing: $v" ($null -ne (Test-BlackboxWrite $v '' @() $wcfg))
+    }
+    foreach ($v in 'blackbox.installsql', 'blackbox.enablesql') {
+        Check "install/enable do not need the flag: $v" ($null -eq (Test-BlackboxWrite $v '' @() $sqlOff))
+    }
+    # The fixed SQL text: a snapshot of what the recorder prints (cmd/unravis-blackbox/grant.go), compared with the file itself.
+    $repoTop = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+    $grantGo = Join-Path $repoTop 'cmd\unravis-blackbox\grant.go'
+    $svcGo = Join-Path $repoTop 'internal\blackbox\sqlservice.go'
+    Check 'grant.go is found next to the tool' (Test-Path -LiteralPath $grantGo)
+    if (Test-Path -LiteralPath $grantGo) {
+        $go = Get-Content -LiteralPath $grantGo -Raw
+        $gText = [regex]::Match($go, '(?s)const grantScript = `(.*?)`').Groups[1].Value
+        $rText = [regex]::Match($go, '(?s)const revokeScript = `(.*?)`').Groups[1].Value
+        $stmts = { param($t) @($t -split "`r?`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' -and -not $_.StartsWith('--') }) }
+        Check 'snapshot: grant statements equal what the recorder prints (2022 form)' (((& $stmts $gText) -join '|') -eq ($script:SqlGrant2022 -join '|') -and $gText.Length -gt 100)
+        Check 'snapshot: revoke statements equal what the recorder prints (2022 form)' (((& $stmts $rText) -join '|') -eq ($script:SqlRevoke2022 -join '|') -and $rText.Length -gt 100)
+        Check 'snapshot: the recorder names the 2019-and-older right' ($gText.Contains('SQL Server 2019 and older: use VIEW SERVER STATE') -and $rText.Contains('-- REVOKE VIEW SERVER STATE FROM [NT SERVICE\UnravisBlackboxSql];') -and $script:SqlRevoke2019[1] -eq 'REVOKE VIEW SERVER STATE FROM [NT SERVICE\UnravisBlackboxSql];' -and $script:SqlGrant2019[1] -eq 'GRANT VIEW SERVER STATE TO [NT SERVICE\UnravisBlackboxSql];')
+    }
+    if (Test-Path -LiteralPath $svcGo) {
+        $svcText = Get-Content -LiteralPath $svcGo -Raw
+        $svcName = [regex]::Match($svcText, 'SQLServiceName\s*=\s*"([^"]+)"').Groups[1].Value
+        $acct = 'NT SERVICE\' + $svcName
+        Check 'snapshot: the Go account is NT SERVICE plus the service name' ($svcText -match 'SQLServiceAccount\s*=\s*`NT SERVICE\\` \+ SQLServiceName')
+        Check 'snapshot: the login is the account the installer creates' ($acct -eq $script:SqlLogin -and $acct -eq 'NT SERVICE\UnravisBlackboxSql')
+    } else { Check 'sqlservice.go is found next to the tool' $false }
+    $allowedSql = @($script:SqlGrant2022 + $script:SqlGrant2019 + $script:SqlRevoke2022 + $script:SqlRevoke2019)
+    Check 'sql constants hold only the allowed statements' (@($allowedSql | Where-Object { $_ -notmatch '^(CREATE LOGIN \[NT SERVICE\\UnravisBlackboxSql\] FROM WINDOWS WITH DEFAULT_DATABASE=master;|GRANT VIEW (SERVER PERFORMANCE STATE|SERVER STATE|ANY DATABASE) TO \[NT SERVICE\\UnravisBlackboxSql\];|REVOKE VIEW (SERVER PERFORMANCE STATE|SERVER STATE|ANY DATABASE) FROM \[NT SERVICE\\UnravisBlackboxSql\];|DROP LOGIN \[NT SERVICE\\UnravisBlackboxSql\];)\z' }).Count -eq 0)
+    Check 'sql grant has no sysadmin, db_owner, CONTROL, ALTER or password' (($allowedSql -join ' ') -notmatch '(?i)sysadmin|db_owner|\bCONTROL\b|\bALTER\b|PASSWORD|IMPERSONATE|ADMINISTER|SECURITYADMIN')
+    foreach ($mode in 'grant', 'revoke') {
+        $rec = New-SqlGrantCommand $mode
+        $src = Get-EmbeddedScript $rec.Cmd
+        $tokens = $null; $perrs = $null; [void][System.Management.Automation.Language.Parser]::ParseInput($src, [ref]$tokens, [ref]$perrs)
+        Check "sql $mode recipe parses" ($perrs.Count -eq 0)
+        Check "sql $mode recipe is the decompressed fixed source" ((Compress-UpdateSource (Get-SqlRecipeSource $mode)) -eq $src)
+        Check "sql $mode recipe is one Salt call" ((Get-SaltWrappedLength $rec.Cmd) -lt $script:UpdateSingleCallLimit -and $rec.Kwargs -contains 'shell=powershell' -and -not $rec.ContainsKey('Chunks'))
+        Check "sql $mode recipe is YAML safe and starts with a variable" ((Test-YamlSafe $rec.Cmd) -and $rec.Cmd.StartsWith('$t='))
+        Check "sql $mode recipe uses Windows authentication only" ($src.Contains('Integrated Security=SSPI') -and $src -notmatch '(?i)password|pwd=|user id|uid=|sysadmin|db_owner|\bCONTROL\b|\bALTER\b|xp_cmdshell|\bEXEC\b|sp_')
+        $send = if ($mode -eq 'grant') { @($script:SqlGrant2022 + $script:SqlGrant2019) } else { @($script:SqlRevoke2022 + $script:SqlRevoke2019) }
+        $missing = @($send | Where-Object { -not $src.Contains('"' + $_ + '"') })
+        Check "sql $mode recipe holds every fixed statement" ($missing.Count -eq 0)
+        $inSource = @([regex]::Matches($src, '"((?:CREATE LOGIN|GRANT|REVOKE|DROP LOGIN)[^"]*)"') | ForEach-Object { $_.Groups[1].Value })
+        Check "sql $mode recipe holds no other statement" (@($inSource | Where-Object { $_ -notin $allowedSql }).Count -eq 0 -and ($inSource | Where-Object { $_ -in $send }).Count -eq $send.Count)
+        Check "sql $mode recipe does not depend on the caller" ((New-SqlGrantCommand $mode).Sha256 -eq $rec.Sha256 -and $rec.Sha256 -match '^[0-9a-f]{16}\z')
+    }
+    Check 'sql grant and revoke recipes differ' ((New-SqlGrantCommand 'grant').Sha256 -ne (New-SqlGrantCommand 'revoke').Sha256)
+    Check 'sql revoke refuses while the service runs; grant has no such check' ((Get-SqlRecipeSource 'revoke').Contains('Stop it first') -and -not (Get-SqlRecipeSource 'grant').Contains('Get-Service'))
+    Check 'sql recipe mode is not free text' (Throws { Get-SqlRecipeSource 'grant; DROP DATABASE x' })
+    # Outcome from the output text alone (fails closed); the marker must belong to the verb that ran.
+    $gOk = 'GRANT-OK as=NT AUTHORITY\SYSTEM major=16 rights=CONNECT SQL:G,VIEW ANY DATABASE:G,VIEW SERVER PERFORMANCE STATE:G'
+    $rOk = 'REVOKE-OK as=NT AUTHORITY\SYSTEM major=16 login-was-present=True'
+    Check 'outcome: grant ok' ((Get-SqlOutcome 'blackbox.grantsql' $gOk).Outcome -eq 'ok' -and (Get-SqlOutcome 'blackbox.grantsql' $gOk).Rights -like 'GRANT-OK as=*rights=CONNECT SQL:G*')
+    Check 'outcome: grant ok inside the salt json' ((Get-SqlOutcome 'blackbox.grantsql' ((@{ m = "$gOk`r`n" } | ConvertTo-Json -Compress).Replace('"m"', '"BG-SRV-UK-01"'))).Outcome -eq 'ok')
+    Check 'outcome: revoke ok' ((Get-SqlOutcome 'blackbox.revokesql' $rOk).Outcome -eq 'ok')
+    Check 'outcome: GRANT-OK does not satisfy revokesql' ((Get-SqlOutcome 'blackbox.revokesql' $gOk).Outcome -eq 'unrecognised')
+    Check 'outcome: REVOKE-OK does not satisfy grantsql' ((Get-SqlOutcome 'blackbox.grantsql' $rOk).Outcome -eq 'unrecognised')
+    Check 'outcome: both markers is not success' ((Get-SqlOutcome 'blackbox.grantsql' "$gOk`n$rOk").Outcome -eq 'unrecognised')
+    Check 'outcome: any -FAILED text is a failure even beside an OK line' ((Get-SqlOutcome 'blackbox.grantsql' "$gOk`nGRANT-FAILED as=x: boom").Outcome -eq 'failed' -and (Get-SqlOutcome 'blackbox.revokesql' "REVOKE-FAILED as=x: boom`n$rOk").Outcome -eq 'failed')
+    Check 'outcome: empty or odd output is unrecognised' ((Get-SqlOutcome 'blackbox.grantsql' '').Outcome -eq 'unrecognised' -and (Get-SqlOutcome 'blackbox.installsql' '{"BG-SRV-UK-01":false}').Outcome -eq 'unrecognised' -and (Get-SqlOutcome 'blackbox.enablesql' 'ok').Outcome -eq 'unrecognised')
+    $cg = New-BlackboxCommand -Fn 'blackbox.grantsql'
+    Check 'grantsql verb carries the fixed recipe and its sha' ($cg.Cmd -eq (New-SqlGrantCommand 'grant').Cmd -and $cg.Text -like 'blackbox.grantsql (fixed SQL grant text, recipe sha256 *)')
+    $cr = New-BlackboxCommand -Fn 'blackbox.revokesql'
+    Check 'revokesql verb carries the fixed recipe and its sha' ($cr.Cmd -eq (New-SqlGrantCommand 'revoke').Cmd -and $cr.Text -like 'blackbox.revokesql (fixed SQL revoke text, recipe sha256 *)')
+    # Run the real recipe logic against a fake connection (no SQL Server is contacted), in a child process.
+    $harness = Join-Path $tmp 'SqlHarness.ps1'
+    $harnessText = @'
+param([string]$RecipePath, [string]$Major, [int]$Have, [switch]$FailOpen, [string]$Perms = 'auto', [string]$Roles = 'none')
+$ErrorActionPreference = 'Stop'
+$global:Log = New-Object System.Collections.ArrayList
+$global:MajorV = $Major; $global:HaveV = $Have; $global:FailV = [bool]$FailOpen
+# What the fake server says the login holds: right:state pairs, and server roles. 'auto' = exactly the allowed set for that version.
+$global:PermRows = New-Object System.Collections.ArrayList
+$global:RoleRows = New-Object System.Collections.ArrayList
+$permList = if ($Perms -eq 'auto') { if ($Major -match '^\d+$' -and [int]$Major -ge 16) { @('CONNECT SQL:G', 'VIEW ANY DATABASE:G', 'VIEW SERVER PERFORMANCE STATE:G') } else { @('CONNECT SQL:G', 'VIEW ANY DATABASE:G', 'VIEW SERVER STATE:G') } } elseif ($Perms -eq 'none') { @() } else { @($Perms -split ';') }
+foreach ($x in $permList) { $i = $x.LastIndexOf(':'); [void]$global:PermRows.Add(@($x.Substring(0, $i), $x.Substring($i + 1))) }
+if ($Roles -ne 'none') { foreach ($x in @($Roles -split ';')) { [void]$global:RoleRows.Add(@($x)) } }
+$global:CmdMaker = {
+    $c = New-Object psobject -Property @{ CommandText = ''; CommandTimeout = 0 }
+    $c | Add-Member ScriptMethod ExecuteScalar { if ($this.CommandText -match 'SERVERPROPERTY') { $global:MajorV } else { $global:HaveV } }
+    $c | Add-Member ScriptMethod ExecuteNonQuery { [void]$global:Log.Add($this.CommandText); 1 }
+    $c | Add-Member ScriptMethod ExecuteReader {
+        $rows = if ($this.CommandText -match 'server_role_members') { $global:RoleRows } else { $global:PermRows }
+        $r = New-Object psobject -Property @{ I = -1; Rows = $rows }
+        $r | Add-Member ScriptMethod Read { $this.I++; $this.I -lt $this.Rows.Count }
+        $r | Add-Member ScriptMethod GetString { param($n) $row = $this.Rows[$this.I]; if ($row -is [string]) { $row } else { [string]$row[$n] } }
+        $r | Add-Member ScriptMethod Close { }
+        $r
+    }
+    $c
+}
+$global:FakeCn = New-Object psobject
+$global:FakeCn | Add-Member ScriptMethod CreateCommand { & $global:CmdMaker }
+$global:FakeCn | Add-Member ScriptMethod Open { if ($global:FailV) { throw 'fake open failed' } }
+$global:FakeCn | Add-Member ScriptMethod Close { }
+$lines = Get-Content -LiteralPath $RecipePath | ForEach-Object { if ($_ -match '^\$cn=New-Object ') { '$cn=$global:FakeCn' } else { $_ } }
+$out = & ([scriptblock]::Create(($lines -join "`n")))
+"OUT: $out"
+"LOG: " + ($global:Log -join ' || ')
+'@
+    Set-Content -LiteralPath $harness -Value $harnessText -Encoding ASCII
+    function Invoke-SqlHarness([string]$Mode, [string]$Major, [int]$Have, [switch]$FailOpen, [string]$Perms = 'auto', [string]$Roles = 'none') {
+        $rp = Join-Path $tmp "recipe-$Mode.ps1"; Set-Content -LiteralPath $rp -Value (Get-EmbeddedScript (New-SqlGrantCommand $Mode).Cmd) -Encoding ASCII
+        $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+        try {
+            $ha = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $harness, '-RecipePath', $rp, '-Major', $Major, '-Have', [string]$Have, '-Perms', $Perms, '-Roles', $Roles)
+            if ($FailOpen) { $ha += '-FailOpen' }
+            $o = & $ps @ha 2>&1 | ForEach-Object { "$_" } | Out-String; $code = $LASTEXITCODE
+        } finally { $ErrorActionPreference = $prev }
+        return @{ Code = $code; Out = $o; Log = [regex]::Match($o, '(?m)^LOG: (.*)$').Groups[1].Value.Trim() }
+    }
+    $h = Invoke-SqlHarness 'grant' '16' 0
+    Check "recipe grant on SQL 2022 runs the 2022 text ($($h.Log))" ($h.Code -eq 0 -and $h.Log -eq ($script:SqlGrant2022 -join ' || ') -and $h.Out.Contains('GRANT-OK'))
+    $h = Invoke-SqlHarness 'grant' '15' 0
+    Check 'recipe grant on SQL 2019 uses VIEW SERVER STATE' ($h.Code -eq 0 -and $h.Log -eq ($script:SqlGrant2019 -join ' || ') -and -not $h.Log.Contains('PERFORMANCE'))
+    $h = Invoke-SqlHarness 'grant' '16' 1
+    Check 'recipe grant skips CREATE LOGIN when the login exists' ($h.Code -eq 0 -and $h.Log -eq (@($script:SqlGrant2022 | Select-Object -Skip 1) -join ' || '))
+    $h = Invoke-SqlHarness 'grant' '16' 0 -FailOpen
+    Check 'recipe grant failure is loud and exits 1' ($h.Code -eq 1 -and $h.Out.Contains('GRANT-FAILED') -and $h.Log -eq '' -and -not $h.Out.Contains('GRANT-OK'))
+    $h = Invoke-SqlHarness 'grant' 'notanumber' 0
+    Check 'recipe grant refuses an unknown SQL version' ($h.Code -eq 1 -and $h.Out.Contains('GRANT-FAILED') -and $h.Log -eq '')
+    # The read-back: only the exact allowed set passes (no extra right, no grant option, no denied or missing right, no server role).
+    $h = Invoke-SqlHarness 'grant' '16' 0
+    Check 'recipe grant reports the exact rights it found' ($h.Code -eq 0 -and $h.Out.Contains('rights=CONNECT SQL:G,VIEW ANY DATABASE:G,VIEW SERVER PERFORMANCE STATE:G'))
+    $h = Invoke-SqlHarness 'grant' '16' 0 -Perms 'CONNECT SQL:G;VIEW ANY DATABASE:G;VIEW SERVER PERFORMANCE STATE:G;CONTROL SERVER:G'
+    Check 'recipe grant fails on an extra right' ($h.Code -eq 1 -and $h.Out.Contains('GRANT-FAILED') -and $h.Out.Contains('unexpected rights') -and $h.Out.Contains('CONTROL SERVER:G') -and -not $h.Out.Contains('GRANT-OK'))
+    $h = Invoke-SqlHarness 'grant' '16' 0 -Perms 'CONNECT SQL:G;VIEW ANY DATABASE:W;VIEW SERVER PERFORMANCE STATE:G'
+    Check 'recipe grant fails when a right carries the grant option (state W)' ($h.Code -eq 1 -and $h.Out.Contains('GRANT-FAILED') -and $h.Out.Contains('VIEW ANY DATABASE:W') -and -not $h.Out.Contains('GRANT-OK'))
+    $h = Invoke-SqlHarness 'grant' '16' 0 -Perms 'CONNECT SQL:G;VIEW ANY DATABASE:G;VIEW SERVER PERFORMANCE STATE:D'
+    Check 'recipe grant fails on a denied right' ($h.Code -eq 1 -and $h.Out.Contains('GRANT-FAILED') -and -not $h.Out.Contains('GRANT-OK'))
+    $h = Invoke-SqlHarness 'grant' '16' 0 -Perms 'CONNECT SQL:G;VIEW ANY DATABASE:G'
+    Check 'recipe grant fails on a missing right' ($h.Code -eq 1 -and $h.Out.Contains('GRANT-FAILED') -and $h.Out.Contains('missing=[VIEW SERVER PERFORMANCE STATE:G]'))
+    $h = Invoke-SqlHarness 'grant' '16' 0 -Roles 'sysadmin'
+    Check 'recipe grant fails on a server role membership' ($h.Code -eq 1 -and $h.Out.Contains('GRANT-FAILED') -and $h.Out.Contains('roles=[sysadmin]') -and -not $h.Out.Contains('GRANT-OK'))
+    $h = Invoke-SqlHarness 'grant' '15' 0 -Perms 'CONNECT SQL:G;VIEW ANY DATABASE:G;VIEW SERVER PERFORMANCE STATE:G'
+    Check 'recipe grant on SQL 2019 does not accept the 2022 right' ($h.Code -eq 1 -and $h.Out.Contains('GRANT-FAILED'))
+    $h = Invoke-SqlHarness 'grant' '16' 0 -Perms 'none'
+    Check 'recipe grant fails when the login holds nothing' ($h.Code -eq 1 -and $h.Out.Contains('GRANT-FAILED') -and -not $h.Out.Contains('GRANT-OK'))
+    $h = Invoke-SqlHarness 'revoke' '16' 1
+    Check 'recipe revoke on SQL 2022 runs the revoke text' ($h.Code -eq 0 -and $h.Log -eq ($script:SqlRevoke2022 -join ' || ') -and $h.Out.Contains('REVOKE-OK'))
+    $h = Invoke-SqlHarness 'revoke' '15' 1
+    Check 'recipe revoke on SQL 2019 uses VIEW SERVER STATE' ($h.Code -eq 0 -and $h.Log -eq ($script:SqlRevoke2019 -join ' || '))
+    $h = Invoke-SqlHarness 'revoke' '16' 0
+    Check 'recipe revoke with no login does nothing' ($h.Code -eq 0 -and $h.Log -eq '' -and $h.Out.Contains('login-was-present=False'))
+
+    # End to end through the script (dry run and a fake SSH boundary). The settings file is rewritten per case.
+    $sqlTarget = $updateTarget
+    Set-Content -LiteralPath $envFile -Value ($testSettings + 'REMOTE_MODE=readonly', 'SQL_GRANT_ALLOWED=true')
+    $r = Run @('-Action', 'BlackboxSqlStatus', '-Target', $sqlTarget)
+    Check 'sqlstatus dry run works in readonly mode' ($r.Code -eq 0 -and $r.Out.Contains('sql-status --json') -and $r.Out.Contains('nothing was sent') -and -not $r.Out.Contains('FAKE-PASSWORD-123'))
+    $r = Run @('-Action', 'BlackboxSqlStatus', '-Target', 'web01')
+    Check 'sqlstatus refuses another minion' ($r.Code -ne 0 -and $r.Out.Contains('only available'))
+    foreach ($v in 'blackbox.installsql', 'blackbox.grantsql', 'blackbox.enablesql', 'blackbox.revokesql') {
+        $r = Run @('-Action', 'WriteRequest', '-Target', $sqlTarget, '-Fn', $v)
+        Check "readonly refuses $v even with the flag on" ($r.Code -ne 0 -and $r.Out.Contains('REMOTE_MODE is readonly'))
+    }
+    Set-Content -LiteralPath $envFile -Value ($testSettings + 'REMOTE_MODE=write')
+    foreach ($v in 'blackbox.grantsql', 'blackbox.revokesql') {
+        $r = Run @('-Action', 'WriteRequest', '-Target', $sqlTarget, '-Fn', $v)
+        Check "$v refused when SQL_GRANT_ALLOWED is not set" ($r.Code -ne 0 -and $r.Out.Contains('SQL_GRANT_ALLOWED'))
+    }
+    $r = Run @('-Action', 'WriteRequest', '-Target', 'web01', '-Fn', 'blackbox.installsql')
+    Check 'installsql refuses another allowlisted minion' ($r.Code -ne 0 -and $r.Out.Contains('only available'))
+    foreach ($case in @(@('blackbox.installsql', 'install-sql --json'), @('blackbox.enablesql', 'enable-sql --json'))) {
+        $r = RunLive @('-Action', 'WriteRequest', '-Target', $sqlTarget, '-Fn', $case[0])
+        $sh = [regex]::Match($r.Out, '-Hash ([0-9a-f]{12})').Groups[1].Value
+        Check ("sql request is not run: " + $case[0]) ($r.Code -eq 0 -and $r.Out.Contains('NOT RUN') -and $r.Out.Contains($case[1]) -and [bool]$sh)
+        $r = Run @('-Action', 'WriteApprove', '-Hash', $sh, '-ApprovalNote', 'test go')
+        Check ("sql approve dry run: " + $case[0]) ($r.Code -eq 0 -and $r.Out.Contains('CHANGING THE SERVER') -and $r.Out.Contains($case[1]) -and -not $r.Out.Contains('--retcode-passthrough') -and $r.Out.Contains('-t 170'))
+    }
+    $r = Run @('-Action', 'WriteRequest', '-Target', $sqlTarget, '-Fn', 'blackbox.installsql', '-Name', 'x')
+    Check 'installsql refuses a name' ($r.Code -ne 0 -and $r.Out.Contains('no name and no arguments'))
+    $r = Run @('-Action', 'WriteRequest', '-Target', $sqlTarget, '-Fn', 'blackbox.enablesql', '-FnArgs', 'foo,bar')
+    Check 'enablesql refuses extra arguments' ($r.Code -ne 0 -and $r.Out.Contains('no name and no arguments'))
+    Set-Content -LiteralPath $envFile -Value ($testSettings + 'REMOTE_MODE=write', 'SQL_GRANT_ALLOWED=true')
+    $r = Run @('-Action', 'WriteRequest', '-Target', $sqlTarget, '-Fn', 'blackbox.grantsql', '-FnArgs', 'GRANT CONTROL SERVER TO x')
+    Check 'grantsql refuses extra arguments' ($r.Code -ne 0 -and $r.Out.Contains('no name and no arguments'))
+    $r = Run @('-Action', 'WriteRequest', '-Target', $sqlTarget, '-Fn', 'blackbox.revokesql', '-Name', 'x')
+    Check 'revokesql refuses a name' ($r.Code -ne 0 -and $r.Out.Contains('no name and no arguments'))
+    $r = Run @('-Action', 'WriteRequest', '-Target', 'web01', '-Fn', 'blackbox.grantsql')
+    Check 'grantsql refuses another allowlisted minion' ($r.Code -ne 0 -and $r.Out.Contains('only available'))
+    $r = RunLive @('-Action', 'WriteRequest', '-Target', $sqlTarget, '-Fn', 'blackbox.grantsql')
+    $gh = [regex]::Match($r.Out, '-Hash ([0-9a-f]{12})').Groups[1].Value
+    Check 'grantsql request saves a hash and runs nothing' ($r.Code -eq 0 -and $r.Out.Contains('NOT RUN') -and $r.Out.Contains('fixed SQL grant text') -and [bool]$gh -and -not $r.Out.Contains('FAKE-PASSWORD-123'))
+    $gPending = Join-Path $priv "pending\$gh.json"
+    $gRaw = Get-Content -LiteralPath $gPending -Raw
+    $gCreated = [regex]::Match($gRaw, '"created"\s*:\s*"([^"]+)"').Groups[1].Value
+    $gSha = (New-SqlGrantCommand 'grant').Sha256Full
+    Check 'grantsql request stores the full recipe sha256' ($gRaw -match ('"recipeSha256"\s*:\s*"' + $gSha + '"'))
+    Check 'grantsql hash binds target, verb, time and the recipe sha' ($gh -eq (Get-WriteHash $sqlTarget 'blackbox.grantsql' '' '' $gCreated $gSha) -and $gh -ne (Get-WriteHash $sqlTarget 'blackbox.grantsql' '' '' $gCreated) -and $gh -ne (Get-WriteHash $sqlTarget 'blackbox.revokesql' '' '' $gCreated $gSha))
+    Check 'a request without a recipe keeps the older hash text' ((Get-WriteHash 't' 'service.restart' 'x' '' 'c') -eq (Get-WriteHash 't' 'service.restart' 'x' '' 'c' ''))
+    $gApprove = @('-Action', 'WriteApprove', '-Hash', $gh, '-ApprovalNote', 'test go FAKE-PASSWORD-123')
+    $r = Run $gApprove
+    Check 'grantsql approve dry run shows the fixed recipe and hides the password' ($r.Code -eq 0 -and $r.Out.Contains('CHANGING THE SERVER') -and $r.Out.Contains("'cmd.run' '`$t=") -and $r.Out.Contains('-t 170') -and -not $r.Out.Contains('--retcode-passthrough') -and -not $r.Out.Contains('FAKE-PASSWORD-123'))
+    Set-Content -LiteralPath $envFile -Value ($testSettings + 'REMOTE_MODE=write')
+    $r = Run $gApprove
+    Check 'grantsql approval rechecks the flag' ($r.Code -ne 0 -and $r.Out.Contains('SQL_GRANT_ALLOWED'))
+    Set-Content -LiteralPath $envFile -Value ($testSettings + 'REMOTE_MODE=write', 'SQL_GRANT_ALLOWED=true')
+    [IO.File]::WriteAllText($gPending, $gRaw.Replace('grantsql', 'revokesql'))
+    $r = Run $gApprove
+    Check 'grantsql approval rejects an edited verb' ($r.Code -ne 0 -and $r.Out.Contains('does not match'))
+    $gExpired = (Get-Date).ToUniversalTime().AddMinutes(-61).ToString('o')
+    $gExpiredHash = Get-WriteHash $sqlTarget 'blackbox.grantsql' '' '' $gExpired $gSha
+    [IO.File]::WriteAllText((Join-Path $priv "pending\$gExpiredHash.json"), (@{ target = $sqlTarget; fn = 'blackbox.grantsql'; name = ''; args = @(); created = $gExpired; recipeSha256 = $gSha } | ConvertTo-Json))
+    $r = Run @('-Action', 'WriteApprove', '-Hash', $gExpiredHash, '-ApprovalNote', 'test go')
+    Check 'grantsql approval expires after 60 minutes' ($r.Code -ne 0 -and $r.Out.Contains('older than 60 minutes'))
+    # A fake SSH boundary: checks the audit start line, the one-time approval, and returns what the recipe prints.
+    $entry2 = Get-Content -LiteralPath $actualEntry -Raw
+    $dot2 = '. (Join-Path $PSScriptRoot ''RemoteSalt.Lib.ps1'')'
+    function New-SqlFakeEntry([string]$Fake) {
+        $p2 = Join-Path $tmp ('TestEntrySql' + [guid]::NewGuid().ToString('N').Substring(0, 6) + '.ps1')
+        Set-Content -LiteralPath $p2 -Value ($entry2.Replace($dot2, $dot2 + "`n" + $Fake))
+        return $p2
+    }
+    $fakeOk = @'
+function Invoke-RemoteSsh($Config, [string]$RemoteCommand, [int]$TimeoutSec) {
+    $latest = Get-Content -LiteralPath (Join-Path (Get-RemoteHome) 'audit.log') -Tail 1 | ConvertFrom-Json
+    if ($latest.decision -ne 'starting' -or $latest.command -notlike 'blackbox.grantsql (fixed SQL grant text, recipe sha256 *') { throw 'Missing SQL start audit.' }
+    if ($latest.note -notlike "*(request $Hash)*") { throw 'The start audit has no request hash.' }
+    if ($RemoteCommand -notmatch "'cmd\.run' '\`$t=" -or $TimeoutSec -lt 200) { throw 'Unexpected fake SQL call.' }
+    if ($RemoteCommand -match 'retcode-passthrough') { throw 'A SQL write must not use --retcode-passthrough.' }
+    if (Test-Path -LiteralPath (Join-Path (Get-RemoteHome) "pending\$Hash.json")) { throw 'Approval was not consumed before running.' }
+    return @{ Exit = 0; TimedOut = $false; Out = '{"BG-SRV-UK-01":"GRANT-OK as=FAKE major=16 rights=CONNECT SQL,VIEW ANY DATABASE,VIEW SERVER PERFORMANCE STATE"}'; Err = '' }
+}
+'@
+    $fakeNoMarker = @'
+function Invoke-RemoteSsh($Config, [string]$RemoteCommand, [int]$TimeoutSec) {
+    return @{ Exit = 0; TimedOut = $false; Out = '{"BG-SRV-UK-01":"something else happened"}'; Err = '' }
+}
+'@
+    $r = RunLive @('-Action', 'WriteRequest', '-Target', $sqlTarget, '-Fn', 'blackbox.grantsql')
+    $gh2 = [regex]::Match($r.Out, '-Hash ([0-9a-f]{12})').Groups[1].Value
+    $script1 = New-SqlFakeEntry $fakeOk
+    try {
+        $r = RunLive @('-Action', 'WriteApprove', '-Hash', $gh2, '-ApprovalNote', 'test go FAKE-PASSWORD-123')
+        Check 'approved grantsql runs once through fake SSH' ($r.Code -eq 0 -and $r.Out.Contains('GRANT-OK'))
+        $r = RunLive @('-Action', 'WriteApprove', '-Hash', $gh2, '-ApprovalNote', 'test go')
+        Check 'used grantsql approval cannot run again' ($r.Code -ne 0 -and $r.Out.Contains('no pending request'))
+    } finally { $script1 = $actualEntry }
+    $gAudit = @(Get-Content -LiteralPath (Join-Path $priv 'audit.log') | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { $_.action -eq 'WriteApprove' -and $_.decision -in 'starting', 'ran' -and $_.command -like 'blackbox.grantsql*' })
+    Check 'grantsql audit has start and outcome, the request hash and the recipe sha' (
+        ($gAudit.decision -join ',') -eq 'starting,ran' -and $gAudit[0].note -like "*(request $gh2)*" -and $gAudit[1].note -like "*(request $gh2)*" -and
+        $gAudit[0].command -match 'recipe sha256 [0-9a-f]{16}\)' -and $gAudit[1].exit -eq 0)
+    Check 'grantsql ran line records the outcome and the rights found' ($gAudit[1].note -like '*outcome=ok*' -and $gAudit[1].note -like '*rights=CONNECT SQL,VIEW ANY DATABASE,VIEW SERVER PERFORMANCE STATE*' -and $gAudit[1].note -notlike '*FAKE-PASSWORD-123*')
+    $reqAudit = @(Get-Content -LiteralPath (Join-Path $priv 'audit.log') | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { $_.action -eq 'WriteRequest' -and $_.command -like 'blackbox.grantsql*' -and $_.note -eq "hash $gh2" })
+    Check 'grantsql request is audited with its hash' ($reqAudit.Count -eq 1)
+    $denyAudit = @(Get-Content -LiteralPath (Join-Path $priv 'audit.log') | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { $_.decision -eq 'denied' -and $_.reason -like '*SQL_GRANT_ALLOWED*' })
+    Check 'a refused grant is audited' ($denyAudit.Count -ge 1)
+    Check 'sql audit never has the password' ((Get-Content -LiteralPath (Join-Path $priv 'audit.log') -Raw) -notmatch 'FAKE-PASSWORD-123')
+    $r = RunLive @('-Action', 'WriteRequest', '-Target', $sqlTarget, '-Fn', 'blackbox.revokesql')
+    $rh = [regex]::Match($r.Out, '-Hash ([0-9a-f]{12})').Groups[1].Value
+    $script1 = New-SqlFakeEntry $fakeNoMarker
+    try {
+        $r = RunLive @('-Action', 'WriteApprove', '-Hash', $rh, '-ApprovalNote', 'test go')
+        Check 'revokesql without the success line is reported as a failure' ($r.Code -ne 0 -and $r.Out.Contains('did not report success'))
+    } finally { $script1 = $actualEntry }
+    $rAudit = @(Get-Content -LiteralPath (Join-Path $priv 'audit.log') | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { $_.decision -eq 'ran' -and $_.command -like 'blackbox.revokesql*' })
+    Check 'a failed revoke is audited as unrecognised' ($rAudit.Count -eq 1 -and $rAudit[0].note -like '*outcome=unrecognised*')
+
+    # The recipe is bound to the approval: tampering with the stored sha, a request with no sha, or a changed recipe is refused.
+    $r = RunLive @('-Action', 'WriteRequest', '-Target', $sqlTarget, '-Fn', 'blackbox.grantsql')
+    $th = [regex]::Match($r.Out, '-Hash ([0-9a-f]{12})').Groups[1].Value
+    $tf = Join-Path $priv "pending\$th.json"
+    $tRaw = Get-Content -LiteralPath $tf -Raw
+    [IO.File]::WriteAllText($tf, $tRaw.Replace($gSha, ('0' * 64)))
+    $r = Run @('-Action', 'WriteApprove', '-Hash', $th, '-ApprovalNote', 'test go')
+    Check 'a tampered recipe sha in the saved request is refused' ($r.Code -ne 0 -and $r.Out.Contains('does not match'))
+    $r = RunLive @('-Action', 'WriteRequest', '-Target', $sqlTarget, '-Fn', 'blackbox.grantsql')
+    $th = [regex]::Match($r.Out, '-Hash ([0-9a-f]{12})').Groups[1].Value
+    $tf = Join-Path $priv "pending\$th.json"
+    [IO.File]::WriteAllText($tf, ((Get-Content -LiteralPath $tf -Raw) -replace '(?m)^\s*"recipeSha256".*\r?\n', '' -replace ',(\s*)\}', '$1}'))
+    $r = Run @('-Action', 'WriteApprove', '-Hash', $th, '-ApprovalNote', 'test go')
+    Check 'a saved request with the sha removed is refused' ($r.Code -ne 0 -and ($r.Out.Contains('does not match') -or $r.Out.Contains('no recipe fingerprint')))
+    $tc = (Get-Date).ToUniversalTime().ToString('o')
+    $th = Get-WriteHash $sqlTarget 'blackbox.grantsql' '' '' $tc
+    [IO.File]::WriteAllText((Join-Path $priv "pending\$th.json"), (@{ target = $sqlTarget; fn = 'blackbox.grantsql'; name = ''; args = @(); created = $tc } | ConvertTo-Json))
+    $r = Run @('-Action', 'WriteApprove', '-Hash', $th, '-ApprovalNote', 'test go')
+    Check 'a grantsql request made without a recipe sha is refused even with a valid hash' ($r.Code -ne 0 -and $r.Out.Contains('no recipe fingerprint'))
+    $r = RunLive @('-Action', 'WriteRequest', '-Target', $sqlTarget, '-Fn', 'blackbox.grantsql')
+    $th = [regex]::Match($r.Out, '-Hash ([0-9a-f]{12})').Groups[1].Value
+    $fakeChanged = @'
+$script:SqlRights2022 = @('CONNECT SQL:G', 'VIEW ANY DATABASE:G', 'VIEW SERVER PERFORMANCE STATE:G', 'CONTROL SERVER:G')
+function Invoke-RemoteSsh($Config, [string]$RemoteCommand, [int]$TimeoutSec) { throw 'The changed recipe must not reach the server.' }
+'@
+    $script1 = New-SqlFakeEntry $fakeChanged
+    try {
+        $r = RunLive @('-Action', 'WriteApprove', '-Hash', $th, '-ApprovalNote', 'test go')
+        Check 'a recipe that changed between request and approval is refused' ($r.Code -ne 0 -and $r.Out.Contains('not the one this request was made for') -and -not $r.Out.Contains('must not reach'))
+    } finally { $script1 = $actualEntry }
+    Check 'the stale request is deleted' (-not (Test-Path -LiteralPath (Join-Path $priv "pending\$th.json")))
+
+    # A forged pending file for another (allowed) minion, with a valid hash, is refused at approval by the target check.
+    foreach ($forged in @(@('blackbox.installsql', ''), @('blackbox.enablesql', ''), @('blackbox.grantsql', $gSha), @('blackbox.revokesql', (New-SqlGrantCommand 'revoke').Sha256Full))) {
+        $fc = (Get-Date).ToUniversalTime().ToString('o')
+        $fh = Get-WriteHash 'web01' $forged[0] '' '' $fc $forged[1]
+        $fo = @{ target = 'web01'; fn = $forged[0]; name = ''; args = @(); created = $fc }
+        if ($forged[1]) { $fo.recipeSha256 = $forged[1] }
+        [IO.File]::WriteAllText((Join-Path $priv "pending\$fh.json"), ($fo | ConvertTo-Json))
+        $r = RunLive @('-Action', 'WriteApprove', '-Hash', $fh, '-ApprovalNote', 'test go')
+        Check ("approval of a forged request for another host is refused: " + $forged[0]) ($r.Code -ne 0 -and $r.Out.Contains('only available') -and -not $r.Out.Contains('CHANGING THE SERVER'))
+    }
+
+    # installsql / enablesql: success is read from the recorder's JSON line (no exit code on this master); fail closed otherwise.
+    function New-FixedOutFake([string]$Out) {
+        return ("function Invoke-RemoteSsh(`$Config, [string]`$RemoteCommand, [int]`$TimeoutSec) {`n" +
+            "    if (`$RemoteCommand -match 'retcode-passthrough') { throw 'A SQL write must not use --retcode-passthrough.' }`n" +
+            "    return @{ Exit = 0; TimedOut = `$false; Out = '" + $Out.Replace("'", "''") + "'; Err = '' }`n}")
+    }
+    function Wrap-MinionOut([string]$Inner) { return (@{ 'BG-SRV-UK-01' = $Inner } | ConvertTo-Json -Compress) }
+    $jInstall = '{"account":"NT SERVICE\\UnravisBlackboxSql","grantScript":"x","ok":true,"service":"UnravisBlackboxSql","started":false}' + "`n"
+    $jEnable = '{"ok":true,"service":"UnravisBlackboxSql","started":true}' + "`n"
+    $jRefused = '{"message":"The service is not installed here. Install the Blackbox first.","ok":false,"reason":"not-installed"}' + "`n"
+    $cases = @(
+        @('blackbox.installsql', (Wrap-MinionOut $jInstall), 0, 'outcome=ok'),
+        @('blackbox.enablesql', (Wrap-MinionOut $jEnable), 0, 'outcome=ok'),
+        @('blackbox.installsql', (Wrap-MinionOut $jEnable), 1, 'outcome=unrecognised'),
+        @('blackbox.enablesql', (Wrap-MinionOut $jInstall), 1, 'outcome=unrecognised'),
+        @('blackbox.enablesql', (Wrap-MinionOut $jRefused), 1, 'outcome=failed'),
+        @('blackbox.installsql', (Wrap-MinionOut 'nothing useful'), 1, 'outcome=unrecognised'),
+        @('blackbox.installsql', '{"BG-SRV-UK-01":false}', 1, 'outcome=unrecognised'),
+        @('blackbox.installsql', '', 1, 'outcome=unrecognised'))
+    foreach ($c in $cases) {
+        $r = RunLive @('-Action', 'WriteRequest', '-Target', $sqlTarget, '-Fn', $c[0])
+        $ih = [regex]::Match($r.Out, '-Hash ([0-9a-f]{12})').Groups[1].Value
+        $script1 = New-SqlFakeEntry (New-FixedOutFake $c[1])
+        try { $r = RunLive @('-Action', 'WriteApprove', '-Hash', $ih, '-ApprovalNote', 'test go') } finally { $script1 = $actualEntry }
+        $ra = @(Get-Content -LiteralPath (Join-Path $priv 'audit.log') | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { $_.decision -eq 'ran' -and $_.note -like "*(request $ih)*" })
+        $label = $c[0] + ' ' + $c[3] + ' for ' + $c[1].Substring(0, [Math]::Min(40, $c[1].Length))
+        Check "sql write result is read from the output: $label" ((($r.Code -eq 0) -eq ($c[2] -eq 0)) -and $ra.Count -eq 1 -and $ra[0].note -like ('*' + $c[3] + '*'))
+    }
+
     $audit = Get-Content -LiteralPath (Join-Path $priv 'audit.log') -Raw
     Check 'audit records denials and runs' ($audit -match '"decision":"denied"' -and $audit -match '"decision":"dryrun"')
     Check 'audit never has the password' ($audit -notmatch 'FAKE-PASSWORD-123')

@@ -1,0 +1,144 @@
+# Blackbox SQL sampler service on BG-SRV-UK-01 (remote runbook)
+
+How to install, grant, enable, check, roll back and tune the Blackbox SQL sampler service (`UnravisBlackboxSql`) on one host
+through the Salt tool in `tools/remote/`. Every step is a request plus an approval, like the `update.*` steps in `UPDATE.md`.
+
+## Change to rule C14 (read this first)
+
+- **The old rule (C14):** the Blackbox only prints the SQL grant; nothing in the tool ever runs it. The owner ran it in SSMS.
+- **The change:** the Salt tool can now run that one fixed, minimal, read-only grant (and its revoke) on the host itself.
+- **Why:** the owner cannot be on the server. Authorisation, given in the thread on 2026-11-28: "I can't be on the server so you
+  have to manage on your own. I am giving you the authorization to do that."
+- **Default off.** `blackbox.grantsql` and `blackbox.revokesql` are refused unless `SQL_GRANT_ALLOWED=true` is in the tool's
+  settings file (`~/.unravis-remote/.env`, outside the repo) **and** `REMOTE_MODE=write`. Both are checked again at approve.
+  Set the flag only with the owner's go and set it back to `false` when the grant is done.
+- **Narrow by construction.** No free text anywhere. The SQL text is a constant in `tools/remote/RemoteSalt.Lib.ps1` and a test
+  compares it with `grantScript` / `revokeScript` in `cmd/unravis-blackbox/grant.go`. It grants only `CREATE LOGIN` for the service
+  account, `VIEW SERVER PERFORMANCE STATE` (2022 and newer) or `VIEW SERVER STATE` (2019 and older), and `VIEW ANY DATABASE`
+  (the C8 ceiling). The test fails if sysadmin, db_owner, CONTROL, ALTER or a password appears.
+- **Windows sign-in only.** The recipe connects to `(local)` with `Integrated Security=SSPI` as the Salt minion's own account.
+  No password, key or login is stored or sent. The audit log never holds a secret.
+
+## The login the grant creates
+
+`NT SERVICE\UnravisBlackboxSql` (the service's own virtual account; `internal/blackbox/sqlservice.go:26-27`).
+
+## Step order
+
+Run each step as `WriteRequest`, then `WriteApprove -Hash <12 hex> -ApprovalNote '<the owner's go>'`. All target `BG-SRV-UK-01`
+only; any other target is refused.
+
+```powershell
+$tool = '.\tools\remote\Invoke-RemoteSalt.ps1'
+```
+
+1. **Recorder updated.** Do the `update.fetch` and `update.blackbox` steps in `UPDATE.md` first. The recorder must have the
+   `install-sql`, `enable-sql` and `sql-status` commands. Check with `BlackboxStatus`.
+2. **Install the SQL service (stopped).** Creates `UnravisBlackboxSql` and leaves it stopped.
+   ```powershell
+   & $tool -Action WriteRequest -Target BG-SRV-UK-01 -Fn blackbox.installsql
+   & $tool -Action WriteApprove -Hash '<hash>' -ApprovalNote '<approval reference>'
+   ```
+   Command run on the minion: `& "<Program Files>\Unravis Blackbox\unravis-blackbox.exe" install-sql --json`
+3. **Grant (needs `SQL_GRANT_ALLOWED=true`).** Do this before enabling. Starting the service before the grant latches a denial
+   (W8-03) and it stays off until enabled again.
+   ```powershell
+   & $tool -Action WriteRequest -Target BG-SRV-UK-01 -Fn blackbox.grantsql
+   & $tool -Action WriteApprove -Hash '<hash>' -ApprovalNote '<approval reference>'
+   ```
+   The recipe reads `SERVERPROPERTY('ProductMajorVersion')` first (read-only) and picks the form: 16 or higher is the 2022 form,
+   anything lower the 2019-and-older form. It skips `CREATE LOGIN` if the login already exists, so it is safe to repeat. It then
+   reads `sys.server_permissions` and `sys.server_role_members` back. It prints `GRANT-OK as=<account> major=<n> rights=<list>`
+   only when the login holds EXACTLY `CONNECT SQL`, `VIEW ANY DATABASE` and `VIEW SERVER [PERFORMANCE] STATE`, all with state `G`
+   (no grant option, no deny), and belongs to no server role. It checks only the login's own direct server rights: it does not look at database users, database roles or ownership left over from an earlier login of the same name, nor at rights that reach the account through a Windows group. On a first grant (login absent) that does not matter; if `sql-status` ever says the login already existed, check those by hand. Anything else prints `GRANT-FAILED` with the unexpected rights and
+   exits 1; nothing is rolled back automatically, so the owner decides (`blackbox.revokesql` removes the login).
+   The request stores the recipe's SHA-256 and the approval hash covers it. At approve the recipe is rebuilt and the approval is
+   refused if the text changed since the request (make a new request and read it again).
+   No SQL write uses `--retcode-passthrough` (this master refuses it). Success is read from the output text only: `GRANT-OK` for
+   grant, `REVOKE-OK` for revoke, the recorder's `--json` line (`ok:true`, service `UnravisBlackboxSql`, `started` false for
+   install and true for enable) for install and enable. Any `-FAILED` text, a recorder `ok:false`, or output that is not
+   recognised counts as a failure (the tool exits non-zero).
+4. **Enable.** Clears the off latch and starts the SQL service.
+   ```powershell
+   & $tool -Action WriteRequest -Target BG-SRV-UK-01 -Fn blackbox.enablesql
+   & $tool -Action WriteApprove -Hash '<hash>' -ApprovalNote '<approval reference>'
+   ```
+   Command run: `... unravis-blackbox.exe enable-sql --json`
+5. **Check.** A read, works in readonly mode:
+   ```powershell
+   & $tool -Action BlackboxSqlStatus -Target BG-SRV-UK-01
+   ```
+   Command run: `... unravis-blackbox.exe sql-status --json`. `--json` is a global flag of the recorder (`cmd/unravis-blackbox/main.go:370`), so all three commands accept it.
+
+If `GRANT-FAILED` shows an access error, the Salt minion's account is not allowed to create a login. The tool does not try
+another way. Ask the owner (see UNVERIFIED below).
+
+## Pick the extras profile
+
+`blackbox.sqlprofile` is **not built**: there is no `config set sql.profile` on develop. `parseSetArgs`
+(`cmd/unravis-blackbox/configchange.go:64-95`) knows only collectors and counters, and the change verbs
+(`internal/blackbox/configchange.go:36-39`) are collector, counter-add, counter-remove and rollback.
+
+Today the profile is the `sql` block of the recorder's settings file `blackbox.json` in the program folder
+(`internal/blackbox/service.go:204-207`, `installedPaths`; `Program Files\Unravis Blackbox\blackbox.json`):
+
+```json
+{ "sql": { "profile": "standard", "extras": [] } }
+```
+
+- `profile` is `standard` (default, also an empty value), `everything` or `deep`; `extras` adds named sampler kinds on top. Any
+  other profile is refused by validation (`internal/blackbox/config.go:128-189`).
+- The SQL service reads the profile once at start (`cmd/unravis-blackbox/sqlrunner.go:87` and `:115-121`), so a change needs a
+  stop and start of `UnravisBlackboxSql` (`service.stop` and `service.start`, or `service.restart`).
+- Editing the file is **not** possible through this tool (no file writes). Someone with access to the host changes it, or a
+  `config set sql.profile` verb is added to the recorder first and a `blackbox.sqlprofile` verb after it.
+
+## Read the samples back
+
+- `BlackboxSqlStatus` shows the service state, the last sample and any denial.
+- The samples are files under `<recordings folder>\sql\` with a `status.json` (`internal/blackbox/sqlservice.go`, `SQLDataDir`).
+  Read them with `LogList` and `LogTail` on that folder. The recordings folder on BG-SRV-UK-01 is assumed to be
+  `D:\UnravisBlackbox` (the example in `remote.env.example`); confirm it with `BlackboxShow` first.
+- UNVERIFIED: whether a `bundle` zip contains the SQL samples. Nothing in the code read for this runbook shows it, so do not
+  rely on `LogPull` for them.
+
+## Revoke and rollback
+
+1. Stop the SQL service: `WriteRequest -Fn service.stop -Name UnravisBlackboxSql`, then approve. The revoke refuses to run
+   while the service is not Stopped.
+2. `WriteRequest -Fn blackbox.revokesql` and approve (needs `SQL_GRANT_ALLOWED=true`). Output ends `REVOKE-OK ... login-was-present=<True|False>`.
+3. Set `SQL_GRANT_ALLOWED=false` again.
+
+The fixed text, 2022 and newer:
+
+```sql
+REVOKE VIEW ANY DATABASE FROM [NT SERVICE\UnravisBlackboxSql];
+REVOKE VIEW SERVER PERFORMANCE STATE FROM [NT SERVICE\UnravisBlackboxSql];
+DROP LOGIN [NT SERVICE\UnravisBlackboxSql];
+```
+
+2019 and older: the same, with `VIEW SERVER STATE` in place of `VIEW SERVER PERFORMANCE STATE`.
+
+To bring it back: `blackbox.grantsql`, then `blackbox.enablesql`. The service itself stays installed. Removing it
+(`remove-sql`) is not a verb in this tool.
+
+## What is audited
+
+Everything goes to `~/.unravis-remote/audit.log` (JSON lines, redacted, 256 KB cap):
+
+- the `WriteRequest` with the verb, the 12-hex hash and the command text;
+- every refusal (readonly mode, flag off, extra argument, wrong target, expired, hash mismatch, a used request);
+- at approve, a `starting` line and a `ran` line carrying the approval note, `(request <hash>)`, the exit code and the byte count.
+  For grant and revoke the command is the verb plus the recipe's SHA-256 prefix, because the real command is a base64 loader
+  cut at 400 characters. The `ran` note also records `outcome=ok|failed|unrecognised` and, for grant and revoke, the
+  `GRANT-OK` / `REVOKE-OK` line (account, major version, rights found).
+
+No password or key is involved, so none can be logged.
+
+## Not confirmed from code (UNVERIFIED)
+
+- The Salt minion on BG-SRV-UK-01 probably runs as LocalSystem. That account is often not a SQL sysadmin, so SQL may refuse the
+  grant. The failure is reported as `GRANT-FAILED as=<account>: <message>`.
+- The SQL Server version, and that it is the default instance `(local)` (the sampler also uses `(local)`: `sqlrunner.go:31-35`).
+- The exact text the recorder prints through Salt for install and enable on this master (success is read from its `--json` line; if the shape differs the tool fails closed and reports `unrecognised`).
+- Nothing here has been run against a real minion or SQL Server; only the tests in `tools/remote/Test-RemoteSalt.ps1`.

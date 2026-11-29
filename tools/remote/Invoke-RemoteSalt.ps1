@@ -5,7 +5,7 @@
   Reads %USERPROFILE%\.unravis-remote\.env (see docs/ops/REMOTE-SALT.md), connects with the built-in OpenSSH client,
   and runs ONLY allow-listed read-only Salt calls. Every call is written to a capped audit log (no secrets).
   Anything that changes the server is refused unless REMOTE_MODE=write and a human approved that exact command.
-  Blackbox: BlackboxShow / BlackboxHistory / BlackboxStatus read the recorder's settings; LogPull copies one bundle zip.
+  Blackbox: BlackboxShow / BlackboxHistory / BlackboxStatus / BlackboxSqlStatus read the recorder's settings; LogPull copies one bundle zip.
   -DryRun prints what would be run and connects to nothing.
 .EXAMPLE
   .\Invoke-RemoteSalt.ps1 -Action Check
@@ -14,7 +14,7 @@
 #>
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)][ValidateSet('Check', 'ShowHostKey', 'TrustHost', 'Keys', 'SaltRun', 'Salt', 'Run', 'LogTail', 'LogGrep', 'LogList', 'EventLog', 'Service', 'MasterTail', 'WriteRequest', 'WriteApprove', 'BlackboxShow', 'BlackboxHistory', 'BlackboxStatus', 'UpdateStatus', 'LogPull', 'Audit')][string]$Action,
+    [Parameter(Mandatory)][ValidateSet('Check', 'ShowHostKey', 'TrustHost', 'Keys', 'SaltRun', 'Salt', 'Run', 'LogTail', 'LogGrep', 'LogList', 'EventLog', 'Service', 'MasterTail', 'WriteRequest', 'WriteApprove', 'BlackboxShow', 'BlackboxHistory', 'BlackboxStatus', 'BlackboxSqlStatus', 'UpdateStatus', 'LogPull', 'Audit')][string]$Action,
     [string]$Target,
     [string]$Fn,
     [string[]]$FnArgs = @(),
@@ -136,7 +136,7 @@ function Get-MinionOs {
 
 function Assert-Target { $e = Test-SaltTarget $Target $script:Cfg; if ($e) { Deny $e } }
 function Assert-UpdateTarget {
-    if ($Target -ne $script:UpdateTarget) { Deny "Unravis update actions are only available for $script:UpdateTarget" }
+    if ($Target -cne $script:UpdateTarget) { Deny "Unravis update actions are only available for $script:UpdateTarget" }
 }
 
 function Invoke-ReadRecipe([string]$Recipe) {
@@ -248,6 +248,7 @@ switch ($Action) {
     'BlackboxShow' { Invoke-BlackboxRead 'blackbox.show' }
     'BlackboxHistory' { Invoke-BlackboxRead 'blackbox.history' }
     'BlackboxStatus' { Invoke-BlackboxRead 'blackbox.status' }
+    'BlackboxSqlStatus' { Assert-UpdateTarget; Invoke-BlackboxRead 'blackbox.sqlstatus' }
     'UpdateStatus' {
         Assert-Target
         Assert-UpdateTarget
@@ -282,17 +283,24 @@ switch ($Action) {
         if ($isBb) { $wargs = @($FnArgs | ForEach-Object { $_ -split ',' } | Where-Object { $_ -ne '' }) }
         $e = if ($isBb) { Test-BlackboxWrite $Fn $Name $wargs $script:Cfg } else { Test-WriteCall $Fn $Name $script:Cfg }
         if ($e) { Deny $e }
+        if ($Fn -in $script:SqlWrites) { Assert-UpdateTarget }   # the SQL sampler service is only set up on the one named server
         if ($Fn -in $script:UpdateFns) {
             Assert-UpdateTarget
             if ($FnArgs.Count) { Deny 'Update actions take a release tag in -Name and no -FnArgs' }
         }
-        $shown = if ($isBb) { (New-BlackboxCommand -Fn $Fn -Name $Name -WriteArgs $wargs).Text } else { "$Fn $Name" }
+        $bbRec = if ($isBb) { New-BlackboxCommand -Fn $Fn -Name $Name -WriteArgs $wargs } else { $null }
+        $shown = if ($isBb) { $bbRec.Text } else { "$Fn $Name" }
+        # A SQL grant or revoke binds the SHA-256 of the exact recipe: it goes into the hash and the saved request, and the approval
+        # rebuilds the recipe and refuses if it is not the same text.
+        $recipeSha = if ($Fn -in $script:SqlFlagWrites) { [string]$bbRec.Sha256Full } else { '' }
         if ($DryRun) { Write-Host "(dry run: would record a change request for $shown on $Target; nothing saved, nothing sent)"; return }
         $created = (Get-Date).ToUniversalTime().ToString('o')
-        $h = Get-WriteHash $Target $Fn $Name ($wargs -join "`n") $created
+        $h = Get-WriteHash $Target $Fn $Name ($wargs -join "`n") $created $recipeSha
         $dir = Join-Path (Get-RemoteHome) 'pending'
         if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
-        @{ target = $Target; fn = $Fn; name = $Name; args = @($wargs); created = $created } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $dir "$h.json") -Encoding UTF8
+        $pendingObj = @{ target = $Target; fn = $Fn; name = $Name; args = @($wargs); created = $created }
+        if ($recipeSha) { $pendingObj.recipeSha256 = $recipeSha }
+        $pendingObj | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $dir "$h.json") -Encoding UTF8
         Write-Audit -Action 'WriteRequest' -Decision 'pending' -Target $Target -Command $shown -Note "hash $h" -Secrets $script:Secrets
         Write-Host "CHANGE REQUESTED, NOT RUN: $shown on minion '$Target'."
         Write-Host "Show this to nachi in the thread. Run it only after he says go (this gate relies on the operator; it is not a technical lock): -Action WriteApprove -Hash $h -ApprovalNote '<his message id>'. Valid for 60 minutes."
@@ -310,7 +318,9 @@ switch ($Action) {
         if ($age.TotalMinutes -gt 60 -or $age.TotalSeconds -lt -60) { Remove-Item -LiteralPath $f -Force; Deny 'the request is older than 60 minutes (or dated in the future); make a new one' }
         $pargs = @()
         if ($p.PSObject.Properties['args']) { $pargs = @($p.args | Where-Object { $null -ne $_ }) }   # a request made before the Blackbox verbs has no args
-        $h2 = Get-WriteHash $p.target $p.fn $p.name ($pargs -join "`n") $createdRaw
+        $psha = ''
+        if ($p.PSObject.Properties['recipeSha256']) { $psha = [string]$p.recipeSha256 }   # only a SQL grant or revoke request has one
+        $h2 = Get-WriteHash $p.target $p.fn $p.name ($pargs -join "`n") $createdRaw $psha
         if ($h2 -ne $Hash) { Remove-Item -LiteralPath $f -Force; Deny 'the saved request does not match its hash (it was edited); make a new one' }
         $Target = $p.target; $Fn = $p.fn; $Name = $p.name
         Assert-Target
@@ -319,9 +329,16 @@ switch ($Action) {
         $chunkRemotes = @()
         if ($isBb) {
             $e = Test-BlackboxWrite $Fn $Name $pargs $script:Cfg; if ($e) { Deny $e }
+            if ($Fn -in $script:SqlWrites) { Assert-UpdateTarget }
             $rec = New-BlackboxCommand -Fn $Fn -Name $Name -WriteArgs $pargs
+            if ($Fn -in $script:SqlFlagWrites) {
+                # The approval is for the recipe text that was shown at request time. Rebuild it and refuse any difference.
+                if (-not $psha) { Remove-Item -LiteralPath $f -Force; Deny 'the saved request has no recipe fingerprint; make a new one' }
+                if ($rec.Sha256Full -cne $psha) { Remove-Item -LiteralPath $f -Force; Deny 'the SQL recipe is not the one this request was made for (the tool changed since); make a new request and read it again' }
+            }
             # The recorder restarts and watches itself for 60 s, so allow the master and the SSH call 3 minutes.
-            $remote = New-SaltRemoteCommand 'salt' (@($Target, 'cmd.run', $rec.Cmd) + $rec.Kwargs) $script:Cfg 170 -Retcode
+            # The SQL steps run without --retcode-passthrough (this master refuses it); their success is read from the output text.
+            $remote = New-SaltRemoteCommand 'salt' (@($Target, 'cmd.run', $rec.Cmd) + $rec.Kwargs) $script:Cfg 170 -Retcode:($Fn -notin $script:SqlWrites)
             $shown = $rec.Text; $approveSec = [Math]::Max($TimeoutSec, 200)
         } else {
             $e = Test-WriteCall $Fn $Name $script:Cfg; if ($e) { Deny $e }
@@ -345,8 +362,12 @@ switch ($Action) {
         Assert-KnownHost
         # Consume the request first (rename is atomic), so two approvals cannot both run, and log the attempt before it starts.
         try { Rename-Item -LiteralPath $f -NewName "$Hash.running" -ErrorAction Stop } catch { Deny 'that request was already used' }
-        $auditCommand = if ($isUpdate) { $shown } else { $remote }
-        Write-Audit -Action 'WriteApprove' -Decision 'starting' -Target $Target -Command $auditCommand -Note "approved: $ApprovalNote" -Secrets $script:Secrets
+        $isSql = $Fn -in $script:SqlWrites
+        # A grant or revoke is sent as one long base64 line that the audit cap would cut off, so its audit line names the verb,
+        # the recipe's SHA-256 and the request hash instead (the recipe text is fixed and stored in the tool).
+        $auditCommand = if ($isUpdate -or $Fn -in $script:SqlFlagWrites) { $shown } else { $remote }
+        $approvedNote = if ($isSql) { "approved: $ApprovalNote (request $Hash)" } else { "approved: $ApprovalNote" }
+        Write-Audit -Action 'WriteApprove' -Decision 'starting' -Target $Target -Command $auditCommand -Note $approvedNote -Secrets $script:Secrets
         try {
             $chunkNumber = 0
             foreach ($piece in @($chunkRemotes)) {
@@ -363,12 +384,21 @@ switch ($Action) {
         } finally {
             Remove-Item -LiteralPath (Join-Path (Split-Path -Parent $f) "$Hash.running") -Force -ErrorAction SilentlyContinue
         }
-        Write-Audit -Action 'WriteApprove' -Decision 'ran' -Target $Target -Command $auditCommand -Note $(if ($r.TimedOut) { 'timed out; state unknown' } else { "approved: $ApprovalNote" }) -ExitCode $r.Exit -Bytes $r.Out.Length -Secrets $script:Secrets
+        $sqlOutcome = $null
+        $ranNote = if ($r.TimedOut) { 'timed out; state unknown' } else { $approvedNote }
+        if ($isSql -and -not $r.TimedOut) {
+            $sqlOutcome = Get-SqlOutcome $Fn $r.Out
+            if ($r.Exit -ne 0 -and $sqlOutcome.Outcome -eq 'ok') { $sqlOutcome.Outcome = 'failed'; $sqlOutcome.Detail = "exit $($r.Exit)" }
+            $ranNote += "; outcome=$($sqlOutcome.Outcome)"
+            if ($sqlOutcome.Rights) { $ranNote += "; $($sqlOutcome.Rights)" } elseif ($sqlOutcome.Detail) { $ranNote += "; $($sqlOutcome.Detail)" }
+        }
+        Write-Audit -Action 'WriteApprove' -Decision 'ran' -Target $Target -Command $auditCommand -Note $ranNote -ExitCode $r.Exit -Bytes $r.Out.Length -Secrets $script:Secrets
         if ($r.TimedOut) { throw $(if ($isUpdate) { 'Timed out. The update state is unknown. Check with -Action UpdateStatus before asking again.' } elseif ($isBb) { 'Timed out. The change may or may not have happened; run -Action BlackboxShow and -Action BlackboxHistory before asking again.' } else { 'Timed out. The service change may or may not have happened; check with -Action Service before asking again.' }) }
         if ($r.Exit -ne 0) {
-            $hint = if ($isBb) { " The change may be refused, rolled back by the recorder, or half done: run -Action BlackboxShow and -Action BlackboxHistory before asking again." } else { '' }
+            $hint = if ($isSql) { " The step may be refused or half done: run -Action BlackboxSqlStatus before asking again." } elseif ($isBb) { " The change may be refused, rolled back by the recorder, or half done: run -Action BlackboxShow and -Action BlackboxHistory before asking again." } else { '' }
             throw ("Remote command failed (exit {0}): {1} {2}{3}" -f $r.Exit, $r.Err.Trim(), (Protect-Text $r.Out $script:Secrets).Trim(), $hint)
         }
+        if ($isSql -and $sqlOutcome.Outcome -ne 'ok') { throw ("The SQL step did not report success (outcome: $($sqlOutcome.Outcome)). Run -Action BlackboxSqlStatus before asking again. Output: " + (Protect-Text $r.Out $script:Secrets).Trim()) }
         if ($isUpdate -and (Protect-Text $r.Out $script:Secrets) -notmatch 'UPDATE-OK') { throw ('The update step did not report success. Check with -Action UpdateStatus before asking again. Output: ' + (Protect-Text $r.Out $script:Secrets).Trim()) }
         Show-SaltJson $r.Out
     }
