@@ -218,6 +218,21 @@ test('the Pause dialog keeps Shift+Tab and Tab inside it, treating a radio group
   assert.equal(press(true), true, 'focus outside the dialog is pulled back in');
 });
 
+test('closing a dialog returns focus to the same machine and action, even when the list moved', async () => {
+  const t = ops({ policy: policyFixture() });
+  const sb = t.sb;
+  const btn = (ops, name) => ({ dataset: { ops, name }, focused: false, focus() { this.focused = true; sb.document.activeElement = this; } });
+  const first = btn('modal-pause', 'bp-pc-7'); const other = btn('modal-pause', 'bp-pc-9');
+  sb.document.querySelectorAll = (q) => (q === '[data-ops^="modal-"]' ? [first, other] : []);
+  sb.document.activeElement = first;
+  await t.click({ ops: 'modal-pause', name: 'bp-pc-7' });
+  const moved = btn('modal-pause', 'bp-pc-7'); const sibling = btn('modal-pause', 'bp-pc-9');
+  sb.document.querySelectorAll = (q) => (q === '[data-ops^="modal-"]' ? [sibling, moved] : []);
+  await t.click({ ops: 'modal-close' });
+  assert.equal(moved.focused, true, 'focus goes back to the machine and action that opened it');
+  assert.equal(sibling.focused, false, 'not to whatever now sits at the old position');
+});
+
 test('machine rules: Set policy runs a dry run first, shows the stranded jobs, and saves only with base and the same ids', async () => {
   const t = ops({ policy: policyFixture() });
   await t.click({ ops: 'pol-open', project: 'abhinavjp/brain' });
