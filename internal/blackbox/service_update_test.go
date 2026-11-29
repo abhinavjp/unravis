@@ -319,11 +319,8 @@ func TestUpdateRenameAlwaysFailsKeepsTheOldProgramRunning(t *testing.T) {
 	}
 }
 
-func TestUpdateRenameFailsAndRollbackWriteFailsButOldProgramIsStillThere(t *testing.T) {
+func TestUpdateRenameAlwaysFailsAndTheOldProgramIsStillInPlace(t *testing.T) {
 	g := updateRig(t)
-	if err := os.Remove(g.installedExe() + OldProgramSuffix); err != nil && !os.IsNotExist(err) {
-		t.Fatal(err)
-	}
 	calls := refuseRenames(g, -1, errors.New("Access is denied."))
 	_, err := g.m.Update()
 	var ue *UpdateError
@@ -336,6 +333,48 @@ func TestUpdateRenameFailsAndRollbackWriteFailsButOldProgramIsStillThere(t *test
 	// The installed program was proven to be the old one, so no write-back was tried.
 	if *calls > swapAttempts {
 		t.Fatalf("%d rename calls: a rollback write was tried", *calls)
+	}
+}
+
+func TestUpdateRefusedSwapRetriesTheHashReadAntivirusRefused(t *testing.T) {
+	g := updateRig(t)
+	refuseRenames(g, -1, errors.New("Access is denied."))
+	// From the first refused rename on, the first 3 reads of the installed program
+	// are refused too, then they work.
+	refusedLeft, armed, reads := 3, false, 0
+	swap := g.m.rename
+	g.m.rename = func(from, to string) error {
+		armed = true
+		return swap(from, to)
+	}
+	g.env.hashErr = func(p string) error {
+		if !armed || p != g.installedExe() {
+			return nil
+		}
+		reads++
+		if refusedLeft > 0 {
+			refusedLeft--
+			return &os.PathError{Op: "open", Path: p, Err: errors.New("Access is denied.")}
+		}
+		return nil
+	}
+	_, err := g.m.Update()
+	var ue *UpdateError
+	if !errors.As(err, &ue) || !ue.RolledBack || !ue.Running {
+		t.Fatalf("%#v", err)
+	}
+	if !strings.Contains(ue.Message, "could not be put in place") || !strings.Contains(ue.Message, "running with the previous program") {
+		t.Fatal(ue.Message)
+	}
+	if g.svc.state != SvcRunning || updText(t, g.installedExe()) != "MZ program" {
+		t.Fatal("the old recorder was not left in place and running")
+	}
+	if reads != 4 {
+		t.Fatalf("installed program read %d times, want 3 refused then 1 good", reads)
+	}
+	// The 10 waits between 11 refused renames, then 250 ms + 500 ms + 1 s for the 3 refused reads.
+	if want := 15750*time.Millisecond + 1750*time.Millisecond; g.env.slept < want {
+		t.Fatalf("slept %v: the hash reads were not retried with backoff", g.env.slept)
 	}
 }
 

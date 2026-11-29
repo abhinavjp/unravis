@@ -111,6 +111,19 @@ func (m *Manager) retrySwap(op func() error) error {
 	}
 }
 
+// hashWithRetry reads the SHA-256 of path, retrying a read that antivirus
+// refused for a moment, with the same attempts and waits as the swap. A missing
+// file is returned at once.
+func (m *Manager) hashWithRetry(path string) (string, error) {
+	var sum string
+	err := m.retrySwap(func() error {
+		var e error
+		sum, e = m.Env.FileSHA256(path)
+		return e
+	})
+	return sum, err
+}
+
 // swapIn renames the staged file onto dst, retrying a refused rename. The
 // rename hook is only for tests.
 func (m *Manager) swapIn(staged, dst string) error {
@@ -309,14 +322,14 @@ func (m *Manager) update() (res UpdateResult, err error) {
 		// The rename may never have replaced the program: when the installed one
 		// still is the previous one, nothing needs writing back.
 		if oldSum != "" {
-			if got, e := m.Env.FileSHA256(exe); e == nil && strings.EqualFold(got, oldSum) {
+			if got, e := m.hashWithRetry(exe); e == nil && strings.EqualFold(got, oldSum) {
 				rolled, inPlace = true, true
 			}
 		}
 		if !rolled && haveOld {
 			if prev, e := os.ReadFile(old); e == nil {
 				if e := m.writeProgram(exe, prev); e == nil {
-					if got, e := m.Env.FileSHA256(exe); e == nil && strings.EqualFold(got, oldSum) {
+					if got, e := m.hashWithRetry(exe); e == nil && strings.EqualFold(got, oldSum) {
 						rolled = true
 					}
 				}

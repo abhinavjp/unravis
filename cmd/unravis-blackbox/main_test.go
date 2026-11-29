@@ -676,7 +676,18 @@ func TestUpdateFailureJSONCarriesTheCauseAsDetail(t *testing.T) {
 	if c != exitFail || !strings.Contains(out, `"reason":"update-failed"`) || !strings.Contains(out, `"message":`) {
 		t.Fatalf("%d %s", c, out)
 	}
-	if !strings.Contains(out, `"detail":"open unravis-blackbox.exe: `) || strings.Contains(out, r.dir) {
-		t.Fatalf("detail missing or holds a folder: %s", out)
+	// Decode the output: raw JSON escapes backslashes, so a plain substring check
+	// for a Windows folder could never fail.
+	var body struct {
+		Detail string `json:"detail"`
+	}
+	if err := json.Unmarshal([]byte(out), &body); err != nil {
+		t.Fatalf("not JSON: %v: %s", err, out)
+	}
+	if !strings.HasPrefix(body.Detail, "open unravis-blackbox.exe: ") {
+		t.Fatalf("detail missing: %q", body.Detail)
+	}
+	if strings.Contains(body.Detail, r.dir) || strings.Contains(body.Detail, filepath.Base(filepath.Dir(r.dir))) {
+		t.Fatalf("detail holds a folder: %q", body.Detail)
 	}
 }
