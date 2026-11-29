@@ -27,6 +27,7 @@ import (
 	"api-audit-explorer/internal/discover/fake"
 	"api-audit-explorer/internal/importer"
 	"api-audit-explorer/internal/investigate"
+	"api-audit-explorer/internal/remote/registry"
 )
 
 // Tests of the Blackbox pages: the add flow, the states, the this-PC actions, the
@@ -347,6 +348,61 @@ func TestBlackboxRemoveFromTheListLeavesTheBlackbox(t *testing.T) {
 }
 
 /* -------------------------------------------------------------- states */
+
+func TestSavedPulledBlackboxUsesSnapshotState(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("blackbox.ParseLocation only accepts Windows folder paths")
+	}
+	dir := t.TempDir()
+	root := filepath.Join(dir, "pulled")
+	reg, err := registry.New(filepath.Join(dir, "servers.dat"), storetest.RandomProtector())
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := newBBEnvWith(t, nil, WithServers(ServersDeps{Reg: reg, Svc: &fakeSrvSvc{}, StagingRoot: root, AuditPath: filepath.Join(dir, "servers-audit.jsonl")}))
+	b.setNow(invT0.Add(8 * time.Hour))
+	for _, tc := range []struct {
+		name, directory string
+		state           blackbox.PageState
+		label           string
+	}{
+		{"web-1 / app (pulled 28 Nov 15:20)", filepath.Join(dir, "PULLED", "web-1", "job-1"), blackbox.SStopped, "Pulled copy"},
+		{"nearby", filepath.Join(dir, "pulled-other", "job-1"), blackbox.SRunningLate, "Running late"},
+		{"missing", filepath.Join(root, "job-missing"), blackbox.SNotFound, "Not found"},
+		{"incomplete", filepath.Join(root, "job-incomplete"), blackbox.SIncomplete, "Incomplete"},
+	} {
+		loc, err := blackbox.ParseLocation(tc.directory)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if tc.state != blackbox.SNotFound {
+			b.world.put(tc.directory, bbRec(tc.name, func(r *simRec) {
+				if tc.state == blackbox.SIncomplete {
+					r.DropBefore = 5 * time.Minute
+				}
+			}))
+		}
+		entry, err := b.bbs.Add(bbsaved.AddInput{Name: tc.name, Location: loc})
+		if err != nil {
+			t.Fatal(err)
+		}
+		res := b.post("/api/blackbox/"+entry.ID+"/check", "")
+		var it bbItem
+		decodeBody(t, res, &it)
+		if it.Name != tc.name || it.State.State != tc.state || it.State.Label != tc.label {
+			t.Errorf("%s: %+v", tc.name, it)
+		}
+		if tc.state == blackbox.SStopped {
+			if !strings.Contains(it.State.Detail, "Pulled copy, last sample ") {
+				t.Errorf("snapshot detail: %q", it.State.Detail)
+			}
+			a := b.hostAnswer(entry.ID, "2026-10-20T10:00:00Z", "2026-10-20T11:30:00Z")
+			if a.State != it.State {
+				t.Errorf("host reading state = %+v, want %+v", a.State, it.State)
+			}
+		}
+	}
+}
 
 func TestBlackboxEveryStateAppearsOnTheDemoList(t *testing.T) {
 	now := time.Date(2026, 10, 20, 9, 0, 0, 0, time.UTC)

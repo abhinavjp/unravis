@@ -30,6 +30,23 @@ func derive(r *Reading, rep *ReadReport) StateInfo {
 	return DeriveState(StateInput{Placed: true, Reading: r, Report: rep})
 }
 
+func TestPulledCopyState(t *testing.T) {
+	last := time.Date(2026, 11, 28, 15, 20, 0, 0, time.Local)
+	const suffix = " It is a snapshot taken from the server, not a recorder that is running now."
+	for _, tc := range []struct {
+		last   time.Time
+		detail string
+	}{
+		{last.UTC(), "Pulled copy, last sample 28 Nov 15:20." + suffix},
+		{time.Time{}, "Pulled copy, no sample time recorded." + suffix},
+	} {
+		want := StateInfo{State: SStopped, Label: "Pulled copy", Tone: ToneIdle, Readiness: WordPartlyReady, Detail: tc.detail}
+		if got := PulledCopyState(tc.last); got != want {
+			t.Errorf("state = %+v, want %+v", got, want)
+		}
+	}
+}
+
 func TestEveryStateIsReachableWithItsWords(t *testing.T) {
 	now := t0.Add(2 * time.Hour)
 	fresh := now.Add(-10 * time.Second)

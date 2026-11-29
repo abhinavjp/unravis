@@ -43,3 +43,30 @@ func TestRegressionStartOnlyAndRecommendationCap(t *testing.T) {
 		}
 	}
 }
+
+func TestHistoryWidthUsesSlotStartAndLegacyStart(t *testing.T) {
+	for _, legacy := range []bool{false, true} {
+		t.Run(map[bool]string{false: "ran", true: "legacy"}[legacy], func(t *testing.T) {
+			dir := t.TempDir()
+			store, err := localci.OpenStore(dir)
+			must(t, err)
+			start := time.Now().UTC().Truncate(time.Second)
+			id, runDir, err := store.NewRun(start, "ci")
+			must(t, err)
+			jobs := make([]*localci.JobResult, 6)
+			for i := range jobs {
+				ran := start.Add(time.Duration(i/2) * time.Minute)
+				jobs[i] = &localci.JobResult{Start: start, Ran: ran, End: ran.Add(time.Minute)}
+				if legacy {
+					jobs[i].Start, jobs[i].Ran = ran, time.Time{}
+				}
+			}
+			must(t, localci.WriteRunRecord(runDir, &localci.RunResult{Workflow: "ci.yml", Jobs: jobs}))
+			must(t, store.AppendIndex(localci.IndexEntry{RunID: id, Repo: "o/r"}, nil))
+			width, _, _ := historyWidth(dir, map[string]bool{"o/r": true})
+			if width != 2 {
+				t.Fatalf("width = %d, want 2", width)
+			}
+		})
+	}
+}
