@@ -737,9 +737,7 @@ func (in *instance) run(ctx context.Context) {
 	}
 	for i, st := range job.Steps {
 		start := time.Now()
-		if !in.waitWhileHeld(ctx) {
-			break
-		}
+		in.waitWhileHeld(ctx)
 		in.deadline = in.deadline.Add(time.Since(start))
 		in.step(ctx, i+1, st)
 	}

@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
+	"time"
 
 	"api-audit-explorer/internal/localci"
 )
@@ -97,6 +99,8 @@ func machinesResume(env Env, a *MachineArgs) step {
 		d.Outcome, text, st = "not-running", name+": the pause or drain mark is cleared, but the machine is not running; start it again with unravis-ci serve", Failed
 	case live && hb.State == "draining":
 		d.Outcome, text, st = "cannot-resume", name+": it is draining because it was stopped in its own window (Ctrl-C); start it again with unravis-ci serve once it exits", Refused
+	case live && hb.State == "paused":
+		d.Outcome, text, st = "queue-paused", name+": the whole queue is paused, not just this machine; use Resume queue", Refused
 	case live:
 		d.Outcome, text = "not-paused", name+": it is not paused; nothing changed"
 	case hb != nil:
@@ -132,6 +136,9 @@ func machineKnown(env Env, name string) (*localci.Heartbeat, step, bool) {
 		if hs[i].Name == name {
 			return &hs[i], step{}, true
 		}
+	}
+	if _, ok := localci.ReadStart(env.Dir, name); ok {
+		return &localci.Heartbeat{Name: name}, step{}, true
 	}
 	return nil, step{res: Result{Status: Refused, Message: name + ": no machine of that name is known"}, target: name}, false
 }
@@ -170,6 +177,10 @@ func machinesSlots(env Env, a *SlotsArgs) step {
 	}
 	return step{res: Result{Message: msg, Changed: true}, target: a.Name}
 }
+
+var startMu sync.Mutex
+var lastStart = map[string]time.Time{}
+
 func machinesStart(env Env, a *MachineArgs) step {
 	h, st, ok := machineKnown(env, a.Name)
 	if !ok {
@@ -213,7 +224,21 @@ func machinesStart(env Env, a *MachineArgs) step {
 		if spawn == nil {
 			spawn = spawnDetached
 		}
-		if err = spawn(info.Exe, info.Args, info.Dir); err != nil {
+		startMu.Lock()
+		now := env.wall()
+		if last, ok := lastStart[a.Name]; ok && now.Sub(last) < 20*time.Second {
+			startMu.Unlock()
+			d.Outcome = "already-running"
+			res.Message = a.Name + ": already starting"
+			break
+		}
+		lastStart[a.Name] = now
+		err = spawn(info.Exe, info.Args, info.Dir)
+		if err != nil {
+			delete(lastStart, a.Name)
+		}
+		startMu.Unlock()
+		if err != nil {
 			d.Outcome = "failed"
 			res.Status = Failed
 			res.Message = err.Error()

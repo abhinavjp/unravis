@@ -189,10 +189,7 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer, envi
 	hostName, _ := os.Hostname()
 	exe, _ := os.Executable()
 	cwd, _ := os.Getwd()
-	if err := localci.WriteStart(store.Dir, *name, localci.StartInfo{Host: hostName, Exe: exe, Args: os.Args[1:], Dir: cwd, At: time.Now().UTC()}); err != nil {
-		_, _ = fmt.Fprintln(stderr, "serve: start info:", err)
-		return exitUsage
-	}
+
 	queue, err := localci.OpenQueue(localci.QueueDir(store.Dir))
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "serve:", err)
@@ -257,6 +254,11 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer, envi
 	var lastPause string
 	var pauseMu sync.Mutex
 	agent := &localci.Agent{
+		AfterName: func() {
+			if err := localci.WriteStart(store.Dir, *name, localci.StartInfo{Host: hostName, Exe: exe, Args: os.Args[1:], Dir: cwd, At: time.Now().UTC()}); err != nil {
+				_, _ = fmt.Fprintln(stderr, "serve: start info:", err)
+			}
+		},
 		Name: *name, Dir: store.Dir, Queue: queue, Slots: *slots, Labels: labels, Runner: runner,
 		CacheLimit: cacheLimitBytes(*cacheLimit),
 		MinFree:    cacheLimitBytes(*minFree),

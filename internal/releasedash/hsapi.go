@@ -233,9 +233,9 @@ type HSProjectPolicy struct {
 
 type HSSpecs struct {
 	LogicalCores int     `json:"logicalCores"`
-	RamGb        float64 `json:"ramGb"`
-	FreeDiskGb   float64 `json:"freeDiskGb"`
-	MinFreeGb    float64 `json:"minFreeGb"`
+	RamGb        float64 `json:"ramGb,omitempty"`
+	FreeDiskGb   float64 `json:"freeDiskGb,omitempty"`
+	MinFreeGb    float64 `json:"minFreeGb,omitempty"`
 }
 type HSAdvice struct {
 	Recommended int    `json:"recommended"`
@@ -350,11 +350,29 @@ func (v *ciView) Policy() HSPolicy {
 		out.Projects = append(out.Projects, p)
 	}
 
+	startNames, err := localci.ListStartNames(v.dir)
+	if err != nil {
+		errs = append(errs, "The machine start information could not be listed: "+err.Error())
+	}
+	seen := make(map[string]bool, len(hbs))
+	for _, h := range hbs {
+		seen[h.Name] = true
+	}
+	for _, name := range startNames {
+		if !seen[name] {
+			if _, ok := localci.ReadStart(v.dir, name); ok {
+				hbs = append(hbs, localci.Heartbeat{Name: name})
+			}
+		}
+	}
 	widest, check, fromRuns := historyWidth(v.dir, keys)
 	host, _ := os.Hostname()
 	for _, h := range hbs {
 		m := HSMachine{Name: v.rd(h.Name), State: h.State, Labels: v.rdAll(h.Labels), Slots: h.Slots, Running: len(h.Jobs),
 			LastSeen: tstr(h.LastSeen), SeenAgo: ago(v.now.Sub(h.LastSeen)), DrainAsked: localci.DrainRequested(v.dir, h.Name), Denied: []string{}}
+		if h.LastSeen.IsZero() {
+			m.LastSeen, m.SeenAgo = "", ""
+		}
 		m.PausedBy, m.BuildHold, m.HeldJobs = v.rd(h.PausedBy), v.rd(h.BuildHold), v.rdAll(h.HeldJobs)
 		pause, present := localci.ReadPause(v.dir, h.Name)
 		m.PauseHold = present && pause.HoldRunning
@@ -367,7 +385,7 @@ func (v *ciView) Policy() HSPolicy {
 			m.Specs = &HSSpecs{LogicalCores: h.Specs.LogicalCores, RamGb: h.Specs.RamGb, FreeDiskGb: h.Specs.FreeDiskGb, MinFreeGb: h.Specs.MinFreeGb}
 			if h.Specs.LogicalCores > 0 && widest > 0 {
 				a := &HSAdvice{Cores: h.Specs.LogicalCores, Widest: widest, WidestCheck: v.rd(check), FromRuns: fromRuns}
-				a.Recommended = max(1, min(a.Cores, a.Cores/widest))
+				a.Recommended = max(1, min(64, a.Cores, a.Cores/widest))
 				for _, r := range rs {
 					if r.State != localci.StateQueued {
 						continue
