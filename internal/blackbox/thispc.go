@@ -103,6 +103,8 @@ type HelperAnswer struct {
 	OK      bool   `json:"ok"`
 	Reason  string `json:"reason"`
 	Message string `json:"message"`
+	// Detail is the cause behind Message (a failed update only), as plain text.
+	Detail string `json:"detail"`
 
 	ReadKey    string `json:"readKey"`
 	Service    string `json:"service"`
@@ -229,7 +231,11 @@ func failure(a HelperAnswer) error {
 	if msg == "" {
 		msg = GenericFailure
 	}
-	return &ThisPCError{Reason: reason, Message: msg}
+	te := &ThisPCError{Reason: reason, Message: msg}
+	if d := strings.TrimSpace(a.Detail); d != "" {
+		te.Cause = errors.New(d)
+	}
+	return te
 }
 
 // FailureWords is the plain explanation and the next step for each reason, as the

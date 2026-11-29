@@ -663,3 +663,35 @@ func TestUpdateWhenNotInstalledIsAFixedReason(t *testing.T) {
 		t.Fatalf("%d %s", c, out)
 	}
 }
+
+func TestUpdateFailureJSONCarriesTheCauseAsDetail(t *testing.T) {
+	r := newRig(t)
+	cfg := blackbox.Default()
+	cfg.Name = "box-1"
+	cfg.Folder = filepath.Join(r.dir, "rec")
+	cfg.LogPaths = []string{r.dir} // written directly: the default folder is a Windows path
+	if c, out, errs := r.do("install", "--json", "--config", submitFile(t, cfg)); c != 0 {
+		t.Fatalf("install %d %s %s", c, out, errs)
+	}
+	if err := os.Remove(r.env.exe); err != nil { // the new program cannot be read
+		t.Fatal(err)
+	}
+	c, out, _ := r.do("update", "--json")
+	if c != exitFail || !strings.Contains(out, `"reason":"update-failed"`) || !strings.Contains(out, `"message":`) {
+		t.Fatalf("%d %s", c, out)
+	}
+	// Decode the output: raw JSON escapes backslashes, so a plain substring check
+	// for a Windows folder could never fail.
+	var body struct {
+		Detail string `json:"detail"`
+	}
+	if err := json.Unmarshal([]byte(out), &body); err != nil {
+		t.Fatalf("not JSON: %v: %s", err, out)
+	}
+	if !strings.HasPrefix(body.Detail, "open unravis-blackbox.exe: ") {
+		t.Fatalf("detail missing: %q", body.Detail)
+	}
+	if strings.Contains(body.Detail, r.dir) || strings.Contains(body.Detail, filepath.Base(filepath.Dir(r.dir))) {
+		t.Fatalf("detail holds a folder: %q", body.Detail)
+	}
+}

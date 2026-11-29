@@ -5,8 +5,10 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -46,6 +48,105 @@ type UpdateError struct {
 
 func (e *UpdateError) Error() string { return e.Message }
 func (e *UpdateError) Unwrap() error { return e.Cause }
+
+// Detail is the cause as plain text for the --json answer and the diagnostics
+// log: the Go error string with every path cut down to its file name. Empty when
+// there is no cause.
+func (e *UpdateError) Detail() string {
+	if e == nil || e.Cause == nil {
+		return ""
+	}
+	return plainCause(e.Cause)
+}
+
+// pathInText matches a path without spaces inside an error text (the fallback
+// for causes that are not file errors).
+var pathInText = regexp.MustCompile(`(?:[A-Za-z]:)?[\\/][^\s:*?"<>|]*`)
+
+// lastElem is the last element of a Windows or Unix path.
+func lastElem(p string) string {
+	if i := strings.LastIndexAny(p, `\/`); i >= 0 && i < len(p)-1 {
+		return p[i+1:]
+	}
+	return p
+}
+
+// plainCause is err's text with each path cut down to its last element, so the
+// text names the exe and the failure but not the folders it lives in. File errors
+// are rebuilt from their parts, because a folder name may hold spaces.
+func plainCause(err error) string {
+	var le *os.LinkError
+	var pe *fs.PathError
+	switch {
+	case errors.As(err, &le):
+		return le.Op + " " + lastElem(le.Old) + " " + lastElem(le.New) + ": " + le.Err.Error()
+	case errors.As(err, &pe):
+		return pe.Op + " " + lastElem(pe.Path) + ": " + pe.Err.Error()
+	}
+	return pathInText.ReplaceAllStringFunc(err.Error(), lastElem)
+}
+
+// Swap retry: a rename onto the program can be refused for a moment while
+// antivirus or an indexer holds a file that was just written. 11 attempts with
+// waits of 250 ms doubling to a 2 s cap sleep 15.75 s in all, once, in an update.
+const (
+	swapAttempts  = 11
+	swapFirstWait = 250 * time.Millisecond
+	swapMaxWait   = 2 * time.Second
+)
+
+// retrySwap runs op until it works or the attempts are used up. A missing file is
+// not transient: it is returned at once. Waits go through Env.Sleep.
+func (m *Manager) retrySwap(op func() error) error {
+	wait := swapFirstWait
+	for attempt := 1; ; attempt++ {
+		err := op()
+		if err == nil || errors.Is(err, fs.ErrNotExist) || attempt >= swapAttempts {
+			return err
+		}
+		m.Env.Sleep(wait)
+		if wait *= 2; wait > swapMaxWait {
+			wait = swapMaxWait
+		}
+	}
+}
+
+// hashWithRetry reads the SHA-256 of path, retrying a read that antivirus
+// refused for a moment, with the same attempts and waits as the swap. A missing
+// file is returned at once.
+func (m *Manager) hashWithRetry(path string) (string, error) {
+	var sum string
+	err := m.retrySwap(func() error {
+		var e error
+		sum, e = m.Env.FileSHA256(path)
+		return e
+	})
+	return sum, err
+}
+
+// swapIn renames the staged file onto dst, retrying a refused rename. The
+// rename hook is only for tests.
+func (m *Manager) swapIn(staged, dst string) error {
+	return m.retrySwap(func() error {
+		if m.rename != nil {
+			return m.rename(staged, dst)
+		}
+		return os.Rename(staged, dst) //nolint:gosec // the paths are the recorder program and its staged copy
+	})
+}
+
+// writeProgram writes data to dst through a staged file and a retried rename.
+func (m *Manager) writeProgram(dst string, data []byte) error {
+	tmp, err := stageProgram(dst, data)
+	if err != nil {
+		return err
+	}
+	if err := m.swapIn(tmp, dst); err != nil {
+		_ = os.Remove(tmp) //nolint:gosec // the staged copy this function made
+		return err
+	}
+	return nil
+}
 
 // UpdateResult is a finished update.
 type UpdateResult struct {
@@ -118,7 +219,36 @@ func stageProgram(dst string, data []byte) (string, error) {
 // started again and checked. If anything fails after the program changed, the
 // previous program is put back and started again. A recorder that was stopped
 // stays stopped.
-func (m *Manager) Update() (res UpdateResult, err error) {
+func (m *Manager) Update() (UpdateResult, error) {
+	res, err := m.update()
+	var ue *UpdateError
+	if errors.As(err, &ue) {
+		m.logUpdateFailure(ue)
+	}
+	return res, err
+}
+
+// logUpdateFailure adds one line to the diagnostics log in the recordings folder
+// when an update failed, with the cause cut down to file names. Best effort: an
+// unreadable settings file or missing folder leaves the line out.
+func (m *Manager) logUpdateFailure(ue *UpdateError) {
+	progDir, err := m.Env.ProgramDir()
+	if err != nil {
+		return
+	}
+	cfg, err := LoadConfig(installedPaths(progDir).ConfigPath)
+	if err != nil || cfg.Folder == "" {
+		return
+	}
+	if st, e := os.Stat(cfg.Folder); e != nil || !st.IsDir() {
+		return
+	}
+	dl := OpenDiagLog(cfg.Folder, nil)
+	defer dl.Close()
+	dl.Line("update", "result", "failed", "rolledBack", ue.RolledBack, "running", ue.Running, "detail", ue.Detail())
+}
+
+func (m *Manager) update() (res UpdateResult, err error) {
 	if !m.Env.IsAdmin() {
 		return res, ErrNotAdmin
 	}
@@ -188,11 +318,18 @@ func (m *Manager) Update() (res UpdateResult, err error) {
 			_ = m.Svc.Stop(ServiceName)
 			_ = m.waitFor(SvcStopped, 15*time.Second)
 		}
-		rolled := false
-		if haveOld {
+		rolled, inPlace := false, false
+		// The rename may never have replaced the program: when the installed one
+		// still is the previous one, nothing needs writing back.
+		if oldSum != "" {
+			if got, e := m.hashWithRetry(exe); e == nil && strings.EqualFold(got, oldSum) {
+				rolled, inPlace = true, true
+			}
+		}
+		if !rolled && haveOld {
 			if prev, e := os.ReadFile(old); e == nil {
-				if e := writeFileAtomic(exe, prev, 0o755); e == nil {
-					if got, e := m.Env.FileSHA256(exe); e == nil && strings.EqualFold(got, oldSum) {
+				if e := m.writeProgram(exe, prev); e == nil {
+					if got, e := m.hashWithRetry(exe); e == nil && strings.EqualFold(got, oldSum) {
 						rolled = true
 					}
 				}
@@ -203,10 +340,16 @@ func (m *Manager) Update() (res UpdateResult, err error) {
 			running = m.recoverService()
 		}
 		switch {
-		case !haveOld:
+		case !haveOld && !rolled:
 			msg += " The previous program could not be put back because there was no copy of it. Reinstall the Blackbox from Unravis."
 		case !rolled:
 			msg += " The previous program could not be put back. Remove the Blackbox and place it again."
+		case inPlace && wasRunning && running:
+			msg += " The recorder is running with the previous program."
+		case inPlace && wasRunning:
+			msg += " The previous program is still in place, but the recorder is stopped. Press Start on the Blackbox, or check Services in Windows."
+		case inPlace:
+			msg += " The previous program is still in place. The recorder was stopped and stays stopped."
 		case wasRunning && running:
 			msg += " The previous program was put back and the recorder is running with it again."
 		case wasRunning:
@@ -242,7 +385,7 @@ func (m *Manager) Update() (res UpdateResult, err error) {
 		}
 		haveOld = true
 	}
-	if e := os.Rename(staged, exe); e != nil {
+	if e := m.swapIn(staged, exe); e != nil {
 		return res, back(e, "The new recorder program could not be put in place.", haveOld)
 	}
 	if got, e := m.Env.FileSHA256(exe); e != nil || !strings.EqualFold(got, newSum) {
