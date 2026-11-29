@@ -494,6 +494,16 @@ func (a *Agent) claim(ctx context.Context) {
 		if r == nil {
 			return
 		}
+		paused := a.machinePaused() || (a.Paused != nil && a.Paused())
+		a.mu.Lock()
+		draining = a.draining || a.markDrain
+		a.mu.Unlock()
+		if paused || draining {
+			if err := a.Queue.Requeue(r.ID); err != nil {
+				a.logf("%s: could not put it back: %v", r.ID, err)
+			}
+			return
+		}
 		if !a.acquire(ctx, *r) {
 			continue
 		}
