@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -20,6 +21,9 @@ const configUsage = `usage:
   unravis-blackbox config set <collector-id> on|off [--every <seconds|5m>] [--json]
   unravis-blackbox config set <collector-id> --every <seconds|5m> [--json]
   unravis-blackbox config set counters.extra add|remove "<\Object(Instance)\Counter>" [--json]
+  unravis-blackbox config set probe.port <1-65535>|clear [--json]
+  unravis-blackbox config set probe.instance <name>|clear [--json]
+  unravis-blackbox config set probe.serverCertificate fetched|off [--json]
   unravis-blackbox config validate <file> [--json]
   unravis-blackbox config history [--json]
   unravis-blackbox config rollback [--json]`
@@ -63,6 +67,9 @@ func parseEvery(v string) (int, error) {
 // parseSetArgs turns the words of `config set` into one ChangeOp.
 func parseSetArgs(words []string, every string) (blackbox.ChangeOp, error) {
 	var op blackbox.ChangeOp
+	if len(words) >= 1 && strings.HasPrefix(words[0], "probe.") {
+		return parseProbeArgs(words, every)
+	}
 	if len(words) >= 1 && words[0] == "counters.extra" {
 		if len(words) != 3 || every != "" {
 			return op, fmt.Errorf("usage: config set counters.extra add|remove \"<counter path>\"")
@@ -161,4 +168,73 @@ func validateFile(path string) (blackbox.Config, error) {
 		return blackbox.Config{}, fmt.Errorf("%s: %w", cleanText(err.Error(), 200), blackbox.ErrInvalidConfig)
 	}
 	return draft, nil
+}
+
+// parseProbeArgs turns "config set probe.port|probe.instance|probe.serverCertificate <value>" into one ChangeOp (BL-811). These are the only
+// SQL reach settings a command may change: the host is always this PC, and the certificate is only ever the file sql-fetch-cert wrote, so there
+// is no way to name a path or a server here.
+func parseProbeArgs(words []string, every string) (blackbox.ChangeOp, error) {
+	var op blackbox.ChangeOp
+	if len(words) != 2 || every != "" {
+		return op, fmt.Errorf("usage: config set probe.port <1-65535>|clear, probe.instance <name>|clear or probe.serverCertificate fetched|off")
+	}
+	switch words[0] {
+	case "probe.port":
+		if words[1] == "clear" {
+			return blackbox.ChangeOp{Verb: blackbox.OpProbePort}, nil
+		}
+		n, err := strconv.Atoi(words[1])
+		if err != nil || n < 1 || n > 65535 {
+			return op, fmt.Errorf("probe.port must be a number from 1 to 65535, or clear")
+		}
+		return blackbox.ChangeOp{Verb: blackbox.OpProbePort, Port: n}, nil
+	case "probe.instance":
+		if words[1] == "clear" {
+			return blackbox.ChangeOp{Verb: blackbox.OpProbeInstance}, nil
+		}
+		return blackbox.ChangeOp{Verb: blackbox.OpProbeInstance, Instance: words[1]}, nil
+	case "probe.serverCertificate":
+		if words[1] != blackbox.ProbeCertFetched && words[1] != blackbox.ProbeCertOff {
+			return op, fmt.Errorf("probe.serverCertificate takes fetched or off")
+		}
+		return blackbox.ChangeOp{Verb: blackbox.OpProbeCert, Cert: words[1]}, nil
+	}
+	return op, fmt.Errorf("that setting cannot be changed with config set")
+}
+
+// restartSQLAfterProbeChange makes a changed SQL reach take effect (BL-811). The SQL service reads blackbox.json only when it starts, and
+// the host's config restart does not touch it, so a running SQL service is stopped and started again with enable-sql's own checks (which also
+// clear an auto-off latch, so the reader tries again). A SQL service that is not installed or not running is left alone: the change is read at
+// its next start. Never fails the change itself, which is already saved and audited; it returns a fixed note for the person.
+func restartSQLAfterProbeChange(d deps, configPath string) (restarted bool, note string) {
+	if d.sqlMgr == nil || d.sqlMgr.Svc == nil {
+		return false, ""
+	}
+	st, err := d.sqlMgr.Svc.State(blackbox.SQLServiceName)
+	if err != nil {
+		return false, "The SQL service could not be read, so it was not restarted. Run enable-sql to use the new setting."
+	}
+	if st != blackbox.SvcRunning && st != blackbox.SvcStartPending {
+		return false, "The SQL service is not running. The new setting is used the next time it starts (enable-sql)."
+	}
+	abs, err := filepath.Abs(configPath)
+	if err != nil {
+		return false, "The SQL service was not restarted. Run enable-sql to use the new setting."
+	}
+	cfg, err := loadInstalledConfig(abs)
+	if err != nil {
+		return false, "The SQL service was not restarted. Run enable-sql to use the new setting."
+	}
+	if err := stopSQLService(d, 30*time.Second); err != nil {
+		return false, "The SQL service did not stop, so it was not restarted. Run enable-sql to use the new setting."
+	}
+	if err := d.sqlMgr.EnableSQL(cfg, abs); err != nil {
+		return false, "The SQL service was stopped but could not be started again. Run enable-sql."
+	}
+	return true, "The SQL service was restarted so it uses the new setting."
+}
+
+// probeReachDiffers is true when a roll-back changed what the SQL service connects to (port, instance or the pinned certificate).
+func probeReachDiffers(a, b blackbox.Probe) bool {
+	return a.Port != b.Port || a.Instance != b.Instance || a.ServerCertificate != b.ServerCertificate
 }

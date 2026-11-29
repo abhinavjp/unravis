@@ -145,3 +145,30 @@ func TestSQLQueryTextCharsIsOnlyForDeepWithTheFlag(t *testing.T) {
 		t.Errorf("deep with the flag and no cap: %d, want the default", n)
 	}
 }
+
+// TestSQLConnConfigHonoursReachWhateverEnabledSays pins BL-811 (b): the port,
+// the instance and the trust anchor reach the connection settings although
+// probe.enabled is false (the only value config.go accepts), and the host is
+// always the local machine.
+func TestSQLConnConfigHonoursReachWhateverEnabledSays(t *testing.T) {
+	anchor := filepath.Join(t.TempDir(), "server.der")
+	c := sqlConnConfig(blackbox.Probe{Enabled: false, Port: 1655, ServerCertificate: anchor})
+	if c.Server != sqlLocalServer || c.Port != 1655 || c.ServerCertificate != anchor {
+		t.Fatalf("port probe: %+v", c)
+	}
+	c = sqlConnConfig(blackbox.Probe{Enabled: false, Instance: "SQL2022"})
+	if c.Server != `(local)\SQL2022` || c.Port != 0 {
+		t.Fatalf("instance probe: %+v", c)
+	}
+	c = sqlConnConfig(blackbox.Probe{})
+	if c.Server != sqlLocalServer || c.Port != 0 || c.ServerCertificate != "" {
+		t.Fatalf("empty probe changed: %+v", c)
+	}
+	// Through the stored-login path too: a Windows-login service has no login
+	// file and gets the port as is.
+	dir := t.TempDir()
+	got, err := sqlConnFor(dir, blackbox.Probe{Port: 1655, ServerCertificate: anchor}, xorProt)
+	if err != nil || got.Port != 1655 || got.Login != nil || got.ServerCertificate != anchor {
+		t.Fatalf("sqlConnFor: %+v %v", got, err)
+	}
+}

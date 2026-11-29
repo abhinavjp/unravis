@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -442,5 +443,86 @@ func TestProbeTrustAnchor(t *testing.T) {
 	}
 	if got.Probe != c.Probe || got.Probe.Enabled {
 		t.Fatalf("probe round trip changed: %+v", got.Probe)
+	}
+}
+
+// TestProbeReach pins BL-811: a local port or a local named instance, never
+// both, never a host, and they round-trip while probe.enabled stays false.
+func TestProbeReach(t *testing.T) {
+	base := testConfig(t) // folder and log folder valid on this OS; Default() holds Windows-only paths
+	base.Name = "web-01"
+	ok := []Probe{
+		{Port: 1},
+		{Port: 1655},
+		{Port: 65535},
+		{Instance: "SQL2022"},
+		{Instance: "_inst_1"},
+		{Instance: "A234567890123456"}, // 16 characters
+		{Port: 1655, ServerCertificate: filepath.Join(t.TempDir(), "server.der")},
+	}
+	for i, p := range ok {
+		c := base
+		c.Probe = p
+		if err := c.Validate(); err != nil {
+			t.Errorf("ok case %d (%+v): %v", i, p, err)
+		}
+	}
+	bad := []Probe{
+		{Port: -1},
+		{Port: 65536},
+		{Port: 1 << 40},
+		{Instance: "A2345678901234567"},   // 17 characters
+		{Instance: "1abc"},                // starts with a digit
+		{Instance: "a b"},                 // space
+		{Instance: `a\b`},                 // separator
+		{Instance: "a;b"},                 // DSN metacharacter
+		{Instance: "a=b"},                 // DSN metacharacter
+		{Instance: "a$"},                  // no dollar sign
+		{Instance: "a#"},                  // no hash
+		{Instance: `host\INST`},           // a host is not accepted
+		{Instance: "sql.corp.example"},    // a dotted name is a host
+		{Instance: "MSSQLSERVER"},         // the default instance has no name
+		{Instance: "default"},             // ditto
+		{Port: 1655, Instance: "SQL2022"}, // mutually exclusive
+	}
+	for i, p := range bad {
+		c := base
+		c.Probe = p
+		err := c.Validate()
+		if err == nil {
+			t.Errorf("bad case %d accepted: %+v", i, p)
+		} else if !errors.Is(err, ErrInvalidConfig) {
+			t.Errorf("bad case %d: err = %v; want ErrInvalidConfig", i, err)
+		}
+	}
+	// probe.enabled is still refused; the reach fields do not unlock it.
+	c := base
+	c.Probe = Probe{Enabled: true, Port: 1655}
+	if err := c.Validate(); err == nil {
+		t.Error("probe.enabled=true was accepted")
+	}
+	// Round trip; the file has no host field and one is not read.
+	c = base
+	c.Probe = Probe{Port: 1655}
+	b, err := c.Marshal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), `"port": 1655`) || strings.Contains(string(b), `"instance"`) {
+		t.Fatalf("marshal:\n%s", b)
+	}
+	got, err := ParseConfig(b)
+	if err != nil || got.Probe != c.Probe || got.Probe.Enabled {
+		t.Fatalf("round trip: %+v %v", got.Probe, err)
+	}
+	// The folder and log folder go in as quoted JSON strings so the same text is valid on every OS.
+	where := fmt.Sprintf(`"folder":%s,"logPaths":[%s]`, strconv.Quote(base.Folder), strconv.Quote(base.LogPaths[0]))
+	if _, err := ParseConfig([]byte(`{"name":"a",` + where + `,"probe":{"server":"other-host"}}`)); err == nil || !strings.Contains(err.Error(), "server") {
+		t.Errorf("a probe.server host field was accepted or refused for another reason: %v", err)
+	}
+	// An older file without the new fields still loads with them empty.
+	old, err := ParseConfig([]byte(`{"name":"a",` + where + `,"probe":{"enabled":false}}`))
+	if err != nil || old.Probe.Port != 0 || old.Probe.Instance != "" {
+		t.Fatalf("old file: %+v %v", old.Probe, err)
 	}
 }
