@@ -32,8 +32,10 @@
 // table, so the lint carries one fixed carve-out for it (allowlist.go).
 //
 // Live check (2026-11-29, SQL Server 2022): with the ring buffer full, the cast
-// plus the XQuery did not finish in 30 s, so the "bounded by the item limit"
-// claim above did not make it cheap enough. The other build-time unknowns
+// plus the XQuery ran past 30 s of server work before it was cancelled, so the
+// "bounded by the item limit" claim above did not make it cheap enough. The
+// reason is the load on the SQL engine (CPU and memory for the XML cast and the
+// walk over every event), not the waiting time. The other build-time unknowns
 // (N'...' literal form, QUOTED_IDENTIFIER) were never reached.
 package bbsql
 
@@ -193,9 +195,11 @@ func (s *healthSampler) Decode(rows []Row) (any, bool, error) {
 // is not in the send policy and the sampler is not registered, so nothing here
 // reaches SQL Server. Measured on a live production host (SQL Server 2022, 24
 // CPUs) with the ring buffer at its 4 MB cap (8,388,028 bytes of UTF-16 text, about 4 million characters): the cast of
-// target_data to xml plus the XQuery over every event did not finish in 30 s,
-// while the other statements run in the same live check each ran in well under 1 s (slowest
-// bb:qtext, 576 ms including about 140 ms of network round trip). Blackbox is a
+// target_data to xml plus the XQuery over every event ran past 30 s of server work before it was
+// cancelled. What rules it out is the cost to the SQL engine on every run (an
+// XML cast of the whole buffer plus an XQuery over every event: CPU and memory
+// on the host being investigated), NOT how long it took: slowness alone never
+// switches a read off (docs/blackbox/LOAD-NOT-DURATION.md). Blackbox is a
 // performance tool with a near-zero footprint rule, so this read is off the
 // recording path. Deadlocks are recorded by bb:perfctr (counter "Number of
 // Deadlocks/sec", key lk.deadlocks) and long waits show in the requests and
