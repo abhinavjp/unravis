@@ -8,9 +8,38 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
+
+func TestJobRanAfterWaitingForSlot(t *testing.T) {
+	start := time.Now()
+	var clock atomic.Int64
+	clock.Store(start.UnixNano())
+	started := make(chan struct{})
+	var once sync.Once
+	r := &runState{wf: &Workflow{}, sem: make(chan struct{}, 1), o: RunOptions{
+		StateDir: t.TempDir(), Workdir: t.TempDir(),
+		Now: func() time.Time {
+			now := time.Unix(0, clock.Load())
+			once.Do(func() { close(started) })
+			return now
+		},
+	}}
+	r.sem <- struct{}{}
+	done := make(chan *JobResult, 1)
+	go func() {
+		done <- r.runInstance(context.Background(), &Job{ID: "job", RunsOn: "ubuntu-24.04"}, nil, "job", "job", "success")
+	}()
+	<-started
+	clock.Store(start.Add(time.Second).UnixNano())
+	<-r.sem
+	result := <-done
+	if !result.Ran.After(result.Start) {
+		t.Fatalf("start = %v, ran = %v, status = %s: %s", result.Start, result.Ran, result.Status, result.Reason)
+	}
+}
 
 func needBash(t *testing.T) {
 	t.Helper()

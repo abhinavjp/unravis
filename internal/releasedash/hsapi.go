@@ -658,12 +658,26 @@ func historyWidth(dir string, projects map[string]bool) (int, string, int) {
 			continue
 		}
 		for _, j := range run.Jobs {
-			if j == nil || j.Pseudo || j.Start.IsZero() || !j.End.After(j.Start) {
+			if j == nil || j.Pseudo {
+				continue
+			}
+			start := j.Start
+			if !j.Ran.IsZero() {
+				start = j.Ran
+			}
+			if start.IsZero() || !j.End.After(start) {
 				continue
 			}
 			n := 0
 			for _, k := range run.Jobs {
-				if k != nil && !k.Pseudo && !k.Start.After(j.Start) && k.End.After(j.Start) {
+				if k == nil || k.Pseudo {
+					continue
+				}
+				otherStart := k.Start
+				if !k.Ran.IsZero() {
+					otherStart = k.Ran
+				}
+				if !otherStart.IsZero() && !otherStart.After(start) && k.End.After(start) {
 					n++
 				}
 			}
