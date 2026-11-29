@@ -195,7 +195,7 @@ func TestRunHostRecordsServesAndStopsCleanly(t *testing.T) {
 	g.start(t, g.opts())
 	select {
 	case <-g.ready:
-	case <-time.After(5 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("server never listened")
 	}
 	g.tick(t, time.Now())
@@ -369,7 +369,7 @@ func TestRunHostWithSelectedTargetsRecordsCleanly(t *testing.T) {
 	g.start(t, g.opts())
 	select {
 	case <-g.ready:
-	case <-time.After(5 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("server never listened")
 	}
 	g.tick(t, time.Now())

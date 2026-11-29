@@ -459,3 +459,214 @@ func TestTheQueryTextFileIsNotADownloadableSQLSample(t *testing.T) {
 		t.Fatal("the statement-text file name is served as a SQL sample")
 	}
 }
+
+// BL-790: the bb:health line reads back strictly.
+// health event shape.
+func TestDecodeSQLLineHealth(t *testing.T) {
+	line := `{"v":1,"t":"2026-11-23T10:05:00Z","kind":"health","rows":[` +
+		`{"kind":"longwait","t":"2026-11-23T10:01:00Z","ms":31000},{"kind":"deadlock","t":"2026-11-23T10:02:00Z","ms":0}]}`
+	s, res := decodeSQLLine([]byte(line))
+	if res != sqlLineOK || len(s.Health) != 2 {
+		t.Fatalf("decode = %v %+v", res, s)
+	}
+	if s.Health[0].Kind != "longwait" || s.Health[0].Ms != 31000 || s.Health[1].Kind != "deadlock" ||
+		!s.Health[1].T.Equal(time.Date(2026, 11, 23, 10, 2, 0, 0, time.UTC)) {
+		t.Errorf("Health = %+v", s.Health)
+	}
+	// An empty reading is a sample with no events, not a bad line.
+	if s, res := decodeSQLLine([]byte(`{"v":1,"t":"2026-11-23T10:05:00Z","kind":"health","rows":null}`)); res != sqlLineOK || s.Health != nil {
+		t.Errorf("empty = %v %+v", res, s)
+	}
+}
+
+func TestDecodeSQLLineHealthRefusesWhatTheWriterNeverWrites(t *testing.T) {
+	head := `{"v":1,"t":"2026-11-23T10:05:00Z","kind":"health","rows":`
+	bad := map[string]string{
+		"unknown kind":     head + `[{"kind":"error","t":"2026-11-23T10:01:00Z","ms":0}]}`,
+		"text as kind":     head + `[{"kind":"select * from t","t":"2026-11-23T10:01:00Z","ms":0}]}`,
+		"extra field":      head + `[{"kind":"deadlock","t":"2026-11-23T10:01:00Z","ms":0,"graph":"<x/>"}]}`,
+		"deadlock with ms": head + `[{"kind":"deadlock","t":"2026-11-23T10:01:00Z","ms":5}]}`,
+		"short longwait":   head + `[{"kind":"longwait","t":"2026-11-23T10:01:00Z","ms":100}]}`,
+		"huge ms":          head + `[{"kind":"longwait","t":"2026-11-23T10:01:00Z","ms":9999999999999999}]}`,
+		"no time":          head + `[{"kind":"deadlock","ms":0}]}`,
+		"negative ms":      head + `[{"kind":"longwait","t":"2026-11-23T10:01:00Z","ms":-1}]}`,
+		"object for list":  head + `{"kind":"deadlock","t":"2026-11-23T10:01:00Z","ms":0}}`,
+		"too many":         head + `[` + strings.TrimSuffix(strings.Repeat(`{"kind":"deadlock","t":"2026-11-23T10:01:00Z","ms":0},`, bbsql.CapHealth+1), ",") + `]}`,
+	}
+	for name, line := range bad {
+		if _, res := decodeSQLLine([]byte(line)); res != sqlLineBad {
+			t.Errorf("%s: accepted (%v)", name, res)
+		}
+	}
+}
+
+// pendingExtraKinds are the extra kinds the writer can record that the reader cannot read yet
+// (BL-792). Each later packet removes its kinds from this list when it adds their decoders; the
+// test below fails if a kind is listed here and also decoded, and fails if a new extra is
+// registered with neither a reader nor a place on this list.
+var pendingExtraKinds = map[string]bool{
+	"agdetail": true, "conns": true, "facts": true, "factscfg": true, "factsdb": true,
+	"grants": true, "latches": true, "mem": true, "memclerks": true, "pendingio": true,
+	"perfctr": true, "qhash": true, "rg": true, "trans": true, "workers": true,
+}
+
+// Every kind the writer's extra registry holds either has a SampleKinds entry AND a decoder,
+// or is named in the pending list. Neither table may hold a kind the other lacks.
+func TestEveryExtraKindHasAReader(t *testing.T) {
+	registered := map[string]bool{}
+	for _, k := range bbsql.ExtraKinds() {
+		registered[k] = true
+		_, capped := bbsql.SampleKinds[k]
+		_, decoded := sqlKindDecoders[k]
+		switch {
+		case pendingExtraKinds[k]:
+			if capped || decoded {
+				t.Errorf("extra %q is on the pending list but already has a reader (cap=%v decoder=%v): remove it from the list", k, capped, decoded)
+			}
+		case !capped || !decoded:
+			t.Errorf("extra %q is registered by the writer but the reader has no complete support (SampleKinds=%v decoder=%v); add both, or name it in pendingExtraKinds", k, capped, decoded)
+		}
+	}
+	for k := range pendingExtraKinds {
+		if !registered[k] {
+			t.Errorf("pending kind %q is not a registered extra: remove it from the list", k)
+		}
+	}
+	for k := range bbsql.SampleKinds {
+		if _, ok := sqlKindDecoders[k]; !ok {
+			t.Errorf("SampleKinds has %q but decodeSQLLine has no case for it", k)
+		}
+	}
+	for k := range sqlKindDecoders {
+		if _, ok := bbsql.SampleKinds[k]; !ok {
+			t.Errorf("a decoder exists for %q but SampleKinds has no entry", k)
+		}
+	}
+}
+
+// BL-792: the bb:waiting line reads back strictly.
+func TestDecodeSQLLineWaiting(t *testing.T) {
+	line := `{"v":1,"t":"2026-11-23T10:05:00Z","kind":"waiting","rows":[` +
+		`{"waitType":"LCK_M_X","wtTasks":4,"wtMaxMs":9000,"wtBlocked":4,"wtBlockers":1,"wtMaxBlockMs":8000},` +
+		`{"waitType":"PAGEIOLATCH_SH","wtTasks":2,"wtMaxMs":15,"wtBlocked":0,"wtBlockers":0,"wtMaxBlockMs":0}]}`
+	s, res := decodeSQLLine([]byte(line))
+	if res != sqlLineOK || s.Kind != "waiting" || len(s.Waiting) != 2 {
+		t.Fatalf("decode = %v %+v", res, s)
+	}
+	if w := s.Waiting[0]; w.WaitType != "LCK_M_X" || w.Tasks != 4 || w.MaxMs != 9000 || w.Blocked != 4 || w.Blockers != 1 || w.MaxBlockMs != 8000 {
+		t.Errorf("Waiting[0] = %+v", w)
+	}
+	// An empty reading (nothing waiting) is a sample with no rows, not a bad line.
+	if s, res := decodeSQLLine([]byte(`{"v":1,"t":"2026-11-23T10:05:00Z","kind":"waiting","rows":null}`)); res != sqlLineOK || s.Waiting != nil || s.Kind != "waiting" {
+		t.Errorf("empty = %v %+v", res, s)
+	}
+	// A newer writer's line is "newer", not corrupt.
+	if _, res := decodeSQLLine([]byte(`{"v":2,"t":"2026-11-23T10:05:00Z","kind":"waiting","rows":[{"waitType":"X","newField":1}]}`)); res != sqlLineNewer {
+		t.Errorf("v2 = %v, want newer", res)
+	}
+}
+
+func TestDecodeSQLLineWaitingRefusesWhatTheWriterNeverWrites(t *testing.T) {
+	head := `{"v":1,"t":"2026-11-23T10:05:00Z","kind":"waiting","rows":`
+	row := `{"waitType":"LCK_M_X","wtTasks":1,"wtMaxMs":1,"wtBlocked":0,"wtBlockers":0,"wtMaxBlockMs":0}`
+	bad := map[string]string{
+		"unknown field":      head + `[{"waitType":"LCK_M_X","wtTasks":1,"wtMaxMs":1,"wtBlocked":0,"wtBlockers":0,"wtMaxBlockMs":0,"resource":"KEY: 5:72"}]}`,
+		"trailing value":     `{"v":1,"t":"2026-11-23T10:05:00Z","kind":"waiting","rows":[` + row + `]} {"x":1}`,
+		"trailing in rows":   head + `[` + row + `] [` + row + `]}`,
+		"over cap":           head + `[` + strings.TrimSuffix(strings.Repeat(row+",", bbsql.CapWaiting+1), ",") + `]}`,
+		"lower-case type":    head + `[{"waitType":"lck_m_x","wtTasks":1,"wtMaxMs":1,"wtBlocked":0,"wtBlockers":0,"wtMaxBlockMs":0}]}`,
+		"text as wait type":  head + `[{"waitType":"SELECT * FROM t","wtTasks":1,"wtMaxMs":1,"wtBlocked":0,"wtBlockers":0,"wtMaxBlockMs":0}]}`,
+		"empty wait type":    head + `[{"waitType":"","wtTasks":1,"wtMaxMs":1,"wtBlocked":0,"wtBlockers":0,"wtMaxBlockMs":0}]}`,
+		"too long wait type": head + `[{"waitType":"` + strings.Repeat("A", 61) + `","wtTasks":1,"wtMaxMs":1,"wtBlocked":0,"wtBlockers":0,"wtMaxBlockMs":0}]}`,
+		"negative number":    head + `[{"waitType":"LCK_M_X","wtTasks":-1,"wtMaxMs":1,"wtBlocked":0,"wtBlockers":0,"wtMaxBlockMs":0}]}`,
+		"number as string":   head + `[{"waitType":"LCK_M_X","wtTasks":"1","wtMaxMs":1,"wtBlocked":0,"wtBlockers":0,"wtMaxBlockMs":0}]}`,
+		"null row":           head + `[null]}`,
+		"object for list":    head + row + `}`,
+		"only a wait type":   head + `[{"waitType":"LCK_M_X"}]}`,
+		"a field missing":    head + `[{"waitType":"LCK_M_X","wtTasks":1,"wtMaxMs":1,"wtBlocked":0,"wtBlockers":0}]}`,
+		"a field null":       head + `[{"waitType":"LCK_M_X","wtTasks":null,"wtMaxMs":1,"wtBlocked":0,"wtBlockers":0,"wtMaxBlockMs":0}]}`,
+		"keys in other case": head + `[{"WAITTYPE":"LCK_M_X","WTTASKS":1,"wtMaxMs":1,"wtBlocked":0,"wtBlockers":0,"wtMaxBlockMs":0}]}`,
+	}
+	for name, line := range bad {
+		if _, res := decodeSQLLine([]byte(line)); res != sqlLineBad {
+			t.Errorf("%s: accepted (%v)", name, res)
+		}
+	}
+	// Exactly at the cap is fine.
+	atCap := head + `[` + strings.TrimSuffix(strings.Repeat(row+",", bbsql.CapWaiting), ",") + `]}`
+	if s, res := decodeSQLLine([]byte(atCap)); res != sqlLineOK || len(s.Waiting) != bbsql.CapWaiting {
+		t.Errorf("at cap = %v len %d", res, len(s.Waiting))
+	}
+}
+
+// BL-792: the bb:locks line reads back strictly.
+func TestDecodeSQLLineLocks(t *testing.T) {
+	line := `{"v":1,"t":"2026-11-23T10:05:00Z","kind":"locks","truncated":true,"rows":[` +
+		`{"lockDb":5,"lockType":"KEY","lockMode":"X","lockStatus":"GRANT","lockCount":120},` +
+		`{"lockDb":5,"lockType":"OBJECT","lockMode":"Sch-S","lockStatus":"WAIT","lockCount":3},` +
+		`{"lockDb":7,"lockType":"KEY","lockMode":"RangeS_U","lockStatus":"CONVERT","lockCount":1}]}`
+	s, res := decodeSQLLine([]byte(line))
+	if res != sqlLineOK || s.Kind != "locks" || !s.Truncated || len(s.Locks) != 3 {
+		t.Fatalf("decode = %v %+v", res, s)
+	}
+	if l := s.Locks[1]; l.DB != 5 || l.Type != "OBJECT" || l.Mode != "Sch-S" || l.Status != "WAIT" || l.Count != 3 {
+		t.Errorf("Locks[1] = %+v", l)
+	}
+	if s, res := decodeSQLLine([]byte(`{"v":1,"t":"2026-11-23T10:05:00Z","kind":"locks","rows":null}`)); res != sqlLineOK || s.Locks != nil {
+		t.Errorf("empty = %v %+v", res, s)
+	}
+	if _, res := decodeSQLLine([]byte(`{"v":3,"t":"2026-11-23T10:05:00Z","kind":"locks","rows":{"x":1}}`)); res != sqlLineNewer {
+		t.Errorf("v3 = %v, want newer", res)
+	}
+}
+
+func TestDecodeSQLLineLocksRefusesWhatTheWriterNeverWrites(t *testing.T) {
+	head := `{"v":1,"t":"2026-11-23T10:05:00Z","kind":"locks","rows":`
+	one := func(typ, mode, status string) string {
+		return `{"lockDb":5,"lockType":"` + typ + `","lockMode":"` + mode + `","lockStatus":"` + status + `","lockCount":1}`
+	}
+	good := one("KEY", "X", "GRANT")
+	bad := map[string]string{
+		"unknown field":    head + `[{"lockDb":5,"lockType":"KEY","lockMode":"X","lockStatus":"GRANT","lockCount":1,"resource":"(a1b2)"}]}`,
+		"trailing value":   `{"v":1,"t":"2026-11-23T10:05:00Z","kind":"locks","rows":[` + good + `]} 7`,
+		"over cap":         head + `[` + strings.TrimSuffix(strings.Repeat(good+",", bbsql.CapLocks+1), ",") + `]}`,
+		"lower-case type":  head + `[` + one("key", "X", "GRANT") + `]}`,
+		"type with space":  head + `[` + one("KEY LOCK", "X", "GRANT") + `]}`,
+		"type digits":      head + `[` + one("KEY2", "X", "GRANT") + `]}`,
+		"empty type":       head + `[` + one("", "X", "GRANT") + `]}`,
+		"empty mode":       head + `[` + one("KEY", "", "GRANT") + `]}`,
+		"mode with space":  head + `[` + one("KEY", "X Y", "GRANT") + `]}`,
+		"mode too long":    head + `[` + one("KEY", strings.Repeat("A", 21), "GRANT") + `]}`,
+		"lower-case state": head + `[` + one("KEY", "X", "grant") + `]}`,
+		"empty status":     head + `[` + one("KEY", "X", "") + `]}`,
+		"status as text":   head + `[` + one("KEY", "X", "drop table") + `]}`,
+		"negative db":      head + `[{"lockDb":-1,"lockType":"KEY","lockMode":"X","lockStatus":"GRANT","lockCount":1}]}`,
+		"single object":    head + good + `}`,
+		"no count or db":   head + `[{"lockType":"KEY","lockMode":"X","lockStatus":"GRANT"}]}`,
+		"count missing":    head + `[{"lockDb":5,"lockType":"KEY","lockMode":"X","lockStatus":"GRANT"}]}`,
+		"db null":          head + `[{"lockDb":null,"lockType":"KEY","lockMode":"X","lockStatus":"GRANT","lockCount":1}]}`,
+	}
+	for name, line := range bad {
+		if _, res := decodeSQLLine([]byte(line)); res != sqlLineBad {
+			t.Errorf("%s: accepted (%v)", name, res)
+		}
+	}
+	atCap := head + `[` + strings.TrimSuffix(strings.Repeat(good+",", bbsql.CapLocks), ",") + `]}`
+	if s, res := decodeSQLLine([]byte(atCap)); res != sqlLineOK || len(s.Locks) != bbsql.CapLocks {
+		t.Errorf("at cap = %v len %d", res, len(s.Locks))
+	}
+}
+
+// The shared helpers: an array kind refuses an object and a single-row kind refuses an array.
+func TestDecodeSQLLineShapesAreNotInterchangeable(t *testing.T) {
+	head := `{"v":1,"t":"2026-11-23T10:05:00Z","kind":`
+	for name, line := range map[string]string{
+		"array for single-row kind": head + `"tempdb","rows":[{"internalPages":1,"userPages":2}]}`,
+		"object for array kind":     head + `"locks","rows":{"lockDb":5,"lockType":"KEY","lockMode":"X","lockStatus":"GRANT","lockCount":1}}`,
+		"unknown kind":              head + `"qtext","rows":[]}`,
+	} {
+		if _, res := decodeSQLLine([]byte(line)); res != sqlLineBad {
+			t.Errorf("%s: accepted (%v)", name, res)
+		}
+	}
+}

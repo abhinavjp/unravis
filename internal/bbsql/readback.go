@@ -18,12 +18,44 @@ var SampleKinds = map[string]int{
 	"tempdb":     CapTempdb,
 	"filestats":  CapFileStats,
 	"ag":         CapAG,
+	"health":     CapHealth,  // BL-790, an Everything-tier extra; its line is read back like the rest
+	"waiting":    CapWaiting, // BL-792, Everything tier
+	"locks":      CapLocks,   // BL-792, Everything tier
+}
+
+// ValidHealthEvent says whether e is a bb:health entry the writer could have stored:
+// a fixed kind, a plausible time and a duration inside the writer's bound.
+func ValidHealthEvent(e HealthEvent) bool {
+	switch e.Kind {
+	case HealthDeadlock:
+		if e.Ms != 0 {
+			return false
+		}
+	case HealthLongWait:
+		if e.Ms <= healthLongWaitMs {
+			return false
+		}
+	default:
+		return false
+	}
+	return !e.T.IsZero() && e.Ms < healthMaxMs
 }
 
 // ValidWaitType says whether s is a wait type the writer could have stored: the
 // strict C9 shape, or the fixed sentinel for running requests.
 func ValidWaitType(s string) bool {
 	return s == WaitTypeRunning || waitTypeRe.MatchString(s)
+}
+
+// ValidWaiting says whether w is a bb:waiting row the writer could have stored. The
+// writer's own Decode calls this same function, so reader and writer cannot drift.
+func ValidWaiting(w Waiting) bool { return waitTypeRe.MatchString(w.WaitType) }
+
+// ValidLockCount says whether l is a bb:locks row the writer could have stored: the
+// type, mode and status are engine enums, kept only in their strict shapes. The writer's
+// own Decode calls this same function.
+func ValidLockCount(l LockCount) bool {
+	return lockTypeRe.MatchString(l.Type) && lockModeRe.MatchString(l.Mode) && lockTypeRe.MatchString(l.Status)
 }
 
 // ValidSyncState says whether n is inside the availability-group state domain.

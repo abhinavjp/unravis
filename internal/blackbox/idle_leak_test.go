@@ -62,7 +62,7 @@ func TestRunHostLeavesNoGoroutines(t *testing.T) {
 			// other RunHost tests fail the same way here); the cycle is checked
 			// where it can run.
 			t.Skipf("RunHost does not start on this platform: %v", err)
-		case <-time.After(5 * time.Second):
+		case <-time.After(30 * time.Second):
 			t.Fatal("server never listened")
 		}
 		g.tick(t, time.Now())

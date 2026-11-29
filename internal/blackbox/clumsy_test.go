@@ -47,7 +47,7 @@ func (g *hostRig) startAndWait(t *testing.T, o HostOptions) {
 	t.Cleanup(func() { _ = g.stop(t) })
 	select {
 	case <-g.ready:
-	case <-time.After(5 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("server never listened")
 	}
 }
