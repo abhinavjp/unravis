@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -45,6 +46,95 @@ func off(id string) ChangeOp {
 func reasonIs(err error, want Reason) bool {
 	var ae *ApplyError
 	return errors.As(err, &ae) && ae.Reason == want
+}
+
+func TestSQLChangeApply(t *testing.T) {
+	deepWithText := &SQLSettings{Profile: SQLProfileDeep, QueryText: true}
+	deepWithExtras := &SQLSettings{Profile: SQLProfileDeep, QueryText: true, Extras: []string{"waits"}, QueryTextMaxChars: 1000}
+	for _, tc := range []struct {
+		name string
+		from *SQLSettings
+		op   ChangeOp
+		want *SQLSettings
+		err  string
+	}{
+		{name: "standard clears the block", from: deepWithText, op: ChangeOp{Verb: OpSQLProfile, Profile: SQLProfileStandard}},
+		{name: "standard keeps extras and the cap", from: deepWithExtras, op: ChangeOp{Verb: OpSQLProfile, Profile: SQLProfileStandard},
+			want: &SQLSettings{Extras: []string{"waits"}, QueryTextMaxChars: 1000}},
+		{name: "everything", op: ChangeOp{Verb: OpSQLProfile, Profile: SQLProfileEverything}, want: &SQLSettings{Profile: SQLProfileEverything}},
+		{name: "deep", op: ChangeOp{Verb: OpSQLProfile, Profile: SQLProfileDeep}, want: &SQLSettings{Profile: SQLProfileDeep}},
+		{name: "invalid profile", from: deepWithText, op: ChangeOp{Verb: OpSQLProfile, Profile: "Deep"}, err: "Say standard, everything or deep."},
+		{name: "query text on under standard", op: ChangeOp{Verb: OpSQLQueryText, QueryText: "on"}, err: "Query text can only be turned on when the SQL profile is deep."},
+		{name: "query text on under everything", from: &SQLSettings{Profile: SQLProfileEverything}, op: ChangeOp{Verb: OpSQLQueryText, QueryText: "on"},
+			err: "Query text can only be turned on when the SQL profile is deep."},
+		{name: "query text on under deep", from: &SQLSettings{Profile: SQLProfileDeep}, op: ChangeOp{Verb: OpSQLQueryText, QueryText: "on"}, want: deepWithText},
+		{name: "query text off under deep", from: deepWithText, op: ChangeOp{Verb: OpSQLQueryText, QueryText: "off"}, want: &SQLSettings{Profile: SQLProfileDeep}},
+		{name: "invalid query text value", from: deepWithText, op: ChangeOp{Verb: OpSQLQueryText, QueryText: "true"}, err: "Say on or off."},
+		{name: "downgrade to everything", from: deepWithText, op: ChangeOp{Verb: OpSQLProfile, Profile: SQLProfileEverything}, want: &SQLSettings{Profile: SQLProfileEverything}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := testConfig(t)
+			cfg.SQL = tc.from
+			before := hashConfig(cfg)
+			got, err := tc.op.Apply(cfg)
+			if tc.err != "" {
+				if !reasonIs(err, ReasonChangeRefused) || err.Error() != tc.err {
+					t.Fatalf("error = %v, want %q", err, tc.err)
+				}
+			} else {
+				if err != nil || !reflect.DeepEqual(got.SQL, tc.want) {
+					t.Fatalf("sql = %+v, error = %v, want %+v", got.SQL, err, tc.want)
+				}
+				key, value := "sql.profile", tc.op.Profile
+				if tc.op.Verb == OpSQLQueryText {
+					key, value = "sql.queryText", tc.op.QueryText
+				}
+				if desc := tc.op.Describe(); desc != key+" "+value {
+					t.Errorf("description = %q, want %q", desc, key+" "+value)
+				}
+			}
+			if hashConfig(cfg) != before {
+				t.Fatal("Apply modified its input")
+			}
+		})
+	}
+}
+
+func TestSQLChangeHistoryAndRollback(t *testing.T) {
+	g := changeRig(t)
+	for _, tc := range []struct {
+		op     ChangeOp
+		detail string
+	}{
+		{ChangeOp{Verb: OpSQLProfile, Profile: SQLProfileDeep}, "sql.profile deep"},
+		{ChangeOp{Verb: OpSQLQueryText, QueryText: "on"}, "sql.queryText on"},
+		{ChangeOp{Verb: OpSQLProfile, Profile: SQLProfileEverything}, "sql.profile everything"},
+	} {
+		res, err := g.m.ChangeConfig(tc.op)
+		if err != nil || !res.Restarted || res.Line.Detail != tc.detail {
+			t.Fatalf("change = %+v, error = %v", res, err)
+		}
+	}
+	h, err := g.m.History()
+	if err != nil || !h.Verified || len(h.Lines) != 3 || h.Lines[1].Verb != OpSQLQueryText || h.Lines[2].Verb != OpSQLProfile {
+		t.Fatalf("history = %+v, error = %v", h, err)
+	}
+	cur := g.installedCfg(t)
+	if cur.SQLProfileName() != SQLProfileEverything || cur.SQL.QueryText {
+		t.Fatalf("installed SQL settings = %+v", cur.SQL)
+	}
+	cur.SQL.Extras = []string{"waits"}
+	cur.SQL.QueryTextMaxChars = 1000
+	if _, err := g.m.ApplyConfig(cur); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := g.m.RollbackConfig(); err != nil {
+		t.Fatal(err)
+	}
+	want := &SQLSettings{Profile: SQLProfileDeep, QueryText: true, Extras: cur.SQL.Extras, QueryTextMaxChars: cur.SQL.QueryTextMaxChars}
+	if got := g.installedCfg(t).SQL; !reflect.DeepEqual(got, want) {
+		t.Fatalf("rolled back SQL settings = %+v, want %+v", got, want)
+	}
 }
 
 func TestChangeSwitchesACollectorAndWritesOneVerifiedLine(t *testing.T) {

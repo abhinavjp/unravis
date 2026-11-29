@@ -1,0 +1,127 @@
+package main
+
+import (
+	"strings"
+	"testing"
+
+	"api-audit-explorer/internal/blackbox"
+)
+
+func TestConfigSetSQLSettings(t *testing.T) {
+	g := installedRig(t)
+	for _, tc := range []struct {
+		key, value string
+		want       string
+		success    bool
+	}{
+		{"sql.queryText", "on", "Query text can only be turned on when the SQL profile is deep.", false},
+		{"sql.profile", "Deep", "Say standard, everything or deep.", false},
+		{"sql.queryText", "true", "Say on or off.", false},
+		{"sql.profile", "deep", "sql.profile deep", true},
+		{"sql.queryText", "on", "sql.queryText on", true},
+		{"sql.queryText", "off", "sql.queryText off", true},
+		{"sql.profile", "everything", "sql.profile everything", true},
+		{"sql.profile", "standard", "sql.profile standard", true},
+	} {
+		code, out, errs := g.do("config", "set", tc.key, tc.value, "--json")
+		ans := jsonAnswer(t, out)
+		if (code == 0) != tc.success || ans["ok"] != tc.success || !strings.Contains(out, tc.want) {
+			t.Fatalf("%s %s: exit %d, stdout %s, stderr %s", tc.key, tc.value, code, out, errs)
+		}
+	}
+	for _, args := range [][]string{
+		{"sql.unknown", "off"},
+		{"sql.profile"},
+		{"sql.profile", "deep", "everything"},
+		{"sql.queryText", "on", "--every", "5m"},
+	} {
+		if code, out, errs := g.do(append([]string{"config", "set"}, args...)...); code == 0 {
+			t.Errorf("accepted %v: %s %s", args, out, errs)
+		}
+	}
+}
+
+func TestConfigSetSQLSettingsRestartsRunningSQL(t *testing.T) {
+	g := runningSQLRig(t)
+	for _, setting := range [][2]string{{"sql.profile", "deep"}, {"sql.queryText", "on"}} {
+		g.svc.calls = nil
+		code, out, errs := g.do("config", "set", setting[0], setting[1], "--json")
+		if code != 0 {
+			t.Fatalf("%v: %d %s %s", setting, code, out, errs)
+		}
+		ans := jsonAnswer(t, out)
+		note, _ := ans["sqlNote"].(string)
+		if ans["sqlRestarted"] != true || !strings.Contains(note, "restarted") || strings.Join(g.svc.calls, ",") != "stop,start" {
+			t.Fatalf("%v: response %v, SQL service calls %v", setting, ans, g.svc.calls)
+		}
+	}
+}
+
+func TestConfigSetSQLProfileLeavesStoppedSQLAlone(t *testing.T) {
+	g := portableSQLRig(t)
+	if code, out, errs := g.do("install-sql"); code != 0 {
+		t.Fatalf("install-sql: %d %s %s", code, out, errs)
+	}
+	g.svc.calls = nil
+	code, out, errs := g.do("config", "set", "sql.profile", "everything", "--json")
+	if code != 0 {
+		t.Fatalf("%d %s %s", code, out, errs)
+	}
+	ans := jsonAnswer(t, out)
+	note, _ := ans["sqlNote"].(string)
+	if ans["sqlRestarted"] != false || !strings.Contains(note, "next time it starts") || len(g.svc.calls) != 0 {
+		t.Fatalf("response %v, SQL service calls %v", ans, g.svc.calls)
+	}
+}
+
+func TestConfigRollbackRestartsSQLOnlyWhenSQLSettingsChange(t *testing.T) {
+	for _, tc := range []struct {
+		key, value string
+		restart    bool
+	}{
+		{"sql.profile", "everything", true},
+		{"web.iis", "off", false},
+	} {
+		t.Run(tc.key, func(t *testing.T) {
+			g := runningSQLRig(t)
+			if code, out, errs := g.do("config", "set", tc.key, tc.value, "--json"); code != 0 {
+				t.Fatalf("set: %d %s %s", code, out, errs)
+			}
+			g.svc.calls = nil
+			code, out, errs := g.do("config", "rollback", "--json")
+			if code != 0 {
+				t.Fatalf("rollback: %d %s %s", code, out, errs)
+			}
+			ans := jsonAnswer(t, out)
+			if tc.restart {
+				if ans["sqlRestarted"] != true || strings.Join(g.svc.calls, ",") != "stop,start" {
+					t.Fatalf("response %v, SQL service calls %v", ans, g.svc.calls)
+				}
+			} else if ans["sqlRestarted"] != nil || ans["sqlNote"] != nil || len(g.svc.calls) != 0 {
+				t.Fatalf("response %v, SQL service calls %v", ans, g.svc.calls)
+			}
+		})
+	}
+}
+
+func TestSQLSettingsDiffer(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		a, b *blackbox.SQLSettings
+		want bool
+	}{
+		{"absent and zero", nil, &blackbox.SQLSettings{}, false},
+		{"nil and empty extras", &blackbox.SQLSettings{}, &blackbox.SQLSettings{Extras: []string{}}, false},
+		{"same extras", &blackbox.SQLSettings{Extras: []string{"a"}}, &blackbox.SQLSettings{Extras: []string{"a"}}, false},
+		{"different extras", &blackbox.SQLSettings{Extras: []string{"a"}}, &blackbox.SQLSettings{Extras: []string{"b"}}, true},
+		{"profile", nil, &blackbox.SQLSettings{Profile: blackbox.SQLProfileEverything}, true},
+		{"query text", &blackbox.SQLSettings{Profile: blackbox.SQLProfileDeep}, &blackbox.SQLSettings{Profile: blackbox.SQLProfileDeep, QueryText: true}, true},
+		{"query text cap", &blackbox.SQLSettings{}, &blackbox.SQLSettings{QueryTextMaxChars: 100}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := sqlSettingsDiffer(tc.a, tc.b); got != tc.want {
+				t.Errorf("sqlSettingsDiffer(%+v, %+v) = %t, want %t", tc.a, tc.b, got, tc.want)
+			}
+		})
+	}
+}

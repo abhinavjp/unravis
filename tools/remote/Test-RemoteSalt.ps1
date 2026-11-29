@@ -695,6 +695,22 @@ function Invoke-RemoteSsh($Config, [string]$RemoteCommand, [int]$TimeoutSec) {
     Check 'sqlprobeset command refuses an unknown key' (Throws { New-BlackboxCommand -Fn 'blackbox.sqlprobeset' -Name 'host' -WriteArgs @('x') })
     Check 'sqlprobeset is not a service write and not an arbitrary config set' (($null -ne (Test-WriteCall 'blackbox.sqlprobeset' 'port' $wcfg)) -and ($null -ne (Test-BlackboxWrite 'blackbox.sqlprobeset' 'redis.info' @('on') $sqlOn)))
     Check 'sqlprobeset hash covers the value' ((Get-WriteHash 't' 'blackbox.sqlprobeset' 'port' '1655' 'c') -ne (Get-WriteHash 't' 'blackbox.sqlprobeset' 'port' '1656' 'c'))
+
+    # BL-808: fixed SQL config keys and values.
+    Check 'sqlprofileset is a SQL write' (('blackbox.sqlprofileset' -in $script:SqlWrites) -and ('blackbox.sqlprofileset' -in $script:BlackboxWrites))
+    foreach ($case in @(@('profile', 'standard'), @('profile', 'everything'), @('profile', 'deep'), @('queryText', 'on'), @('queryText', 'off'))) {
+        Check ("sqlprofileset allowed: $($case[0]) $($case[1])") ($null -eq (Test-BlackboxWrite 'blackbox.sqlprofileset' $case[0] @($case[1]) $sqlOff))
+        $c = New-BlackboxCommand -Fn 'blackbox.sqlprofileset' -Name $case[0] -WriteArgs @($case[1])
+        $tail = "config set sql.$($case[0]) '$($case[1])' --json"
+        Check ("sqlprofileset command: $($case[0]) $($case[1])") ($c.Cmd.EndsWith(' & $x ' + $tail + '; exit $LASTEXITCODE') -and $c.Text -ceq "unravis-blackbox $tail" -and (Test-YamlSafe $c.Cmd))
+    }
+    Check 'sqlprofileset refused in readonly' ($null -ne (Test-BlackboxWrite 'blackbox.sqlprofileset' 'profile' @('deep') $sqlRo))
+    foreach ($bad in @(@('extras', 'deep'), @('Profile', 'deep'), @('profile', 'minimal'), @('profile', 'Deep'), @('profile', 'deep; calc'), @('queryText', 'true'), @('queryText', 'on''; calc'), @('queryText', 'on&calc'))) {
+        Check ("sqlprofileset refused: $($bad[0]) '$($bad[1])'") ($null -ne (Test-BlackboxWrite 'blackbox.sqlprofileset' $bad[0] @($bad[1]) $sqlOn))
+    }
+    Check 'sqlprofileset refuses a missing value' ($null -ne (Test-BlackboxWrite 'blackbox.sqlprofileset' 'profile' @() $sqlOn))
+    Check 'sqlprofileset refuses extra arguments' ($null -ne (Test-BlackboxWrite 'blackbox.sqlprofileset' 'profile' @('deep', 'on') $sqlOn))
+    Check 'sqlprofileset command refuses an unknown key' (Throws { New-BlackboxCommand -Fn 'blackbox.sqlprofileset' -Name 'extras' -WriteArgs @('deep') })
     # The reason code comes back through the existing read verb: sql-status --json already carries sql.reason.
     $c = New-BlackboxCommand -Fn 'blackbox.sqlstatus'
     Check 'sqlstatus (the reason read) is still one fixed read command' ($c.Cmd.EndsWith(' & $x sql-status --json; exit $LASTEXITCODE') -and ($script:BlackboxReads -contains 'blackbox.sqlstatus'))
@@ -714,6 +730,12 @@ function Invoke-RemoteSsh($Config, [string]$RemoteCommand, [int]$TimeoutSec) {
     $o = Get-SqlOutcomeW 'blackbox.sqlprobeset' $pOk
     Check 'outcome: sqlprobeset ok says whether SQL was restarted' ($o.Outcome -eq 'ok' -and $o.Rights -like '*SQL service restarted*')
     Check 'outcome: sqlprobeset ok with a stopped SQL service' ((Get-SqlOutcomeW 'blackbox.sqlprobeset' '{"change":{"seq":3},"ok":true,"restarted":true,"sqlRestarted":false}').Rights -like '*SQL service not restarted*')
+    $o = Get-SqlOutcomeW 'blackbox.sqlprofileset' '{"change":{"seq":3},"ok":true,"restarted":true,"sqlRestarted":true}'
+    Check 'outcome: sqlprofileset reports a SQL restart' ($o.Outcome -eq 'ok' -and $o.Rights -like '*SQL service restarted*')
+    $o = Get-SqlOutcomeW 'blackbox.sqlprofileset' '{"change":{"seq":3},"ok":true,"restarted":true,"sqlRestarted":false}'
+    Check 'outcome: sqlprofileset reports when SQL stays stopped' ($o.Outcome -eq 'ok' -and $o.Rights -like '*SQL service not restarted*')
+    $o = Get-SqlOutcomeW 'blackbox.sqlprofileset' '{"ok":false,"reason":"change-refused","message":"Query text requires deep."}'
+    Check 'outcome: sqlprofileset reports a refusal' ($o.Outcome -eq 'failed' -and $o.Detail -eq 'recorder refused: reason=change-refused')
     Check 'outcome: sqlprobeset refusal is failed with the fixed reason' ((Get-SqlOutcomeW 'blackbox.sqlprobeset' '{"ok":false,"reason":"invalid-config","message":"nope"}').Outcome -eq 'failed' -and (Get-SqlOutcomeW 'blackbox.sqlprobeset' '{"ok":false,"reason":"invalid-config","message":"nope"}').Detail -eq 'recorder refused: reason=invalid-config')
     foreach ($badOut in @('', 'ok', '{"ok":true}', '{"ok":true,"restarted":true}', '{"change":{},"ok":true}', "$pOk`n$pOk", '{"BG-SRV-UK-01":false}')) {
         Check "outcome: sqlprobeset not success for '$badOut'" ((Get-SqlOutcomeW 'blackbox.sqlprobeset' $badOut).Outcome -eq 'unrecognised')
@@ -896,20 +918,29 @@ $out = & ([scriptblock]::Create(($lines -join "`n")))
     Check 'sqlfetchcert refuses another allowlisted minion' ($r.Code -ne 0 -and $r.Out.Contains('only available'))
     $r = Run @('-Action', 'WriteRequest', '-Target', 'web01', '-Fn', 'blackbox.sqlprobeset', '-Name', 'port', '-FnArgs', '1655')
     Check 'sqlprobeset refuses another allowlisted minion' ($r.Code -ne 0 -and $r.Out.Contains('only available'))
+    $r = Run @('-Action', 'WriteRequest', '-Target', 'web01', '-Fn', 'blackbox.sqlprofileset', '-Name', 'profile', '-FnArgs', 'deep')
+    Check 'sqlprofileset refuses another allowlisted minion' ($r.Code -ne 0 -and $r.Out.Contains('only available'))
     foreach ($bad in @(@('port', '70000'), @('port', '0'), @('port', '1655; calc'), @('instance', 'default'), @('instance', 'a\b'), @('certificate', 'C:\x.der'), @('host', 'other'))) {
         $r = Run @('-Action', 'WriteRequest', '-Target', $sqlTarget, '-Fn', 'blackbox.sqlprobeset', '-Name', $bad[0], '-FnArgs', $bad[1])
         Check ("sqlprobeset request refused: $($bad[0]) $($bad[1])") ($r.Code -ne 0 -and $r.Out.Contains('REFUSED'))
     }
     $r = Run @('-Action', 'WriteRequest', '-Target', $sqlTarget, '-Fn', 'blackbox.sqlprobeset', '-Name', 'port')
     Check 'sqlprobeset request refused with no value' ($r.Code -ne 0 -and $r.Out.Contains('exactly one value'))
-    foreach ($case in @(@('blackbox.sqlfetchcert', '', '', 'sql-fetch-cert --json'), @('blackbox.sqlprobeset', 'port', '1655', "config set probe.port '1655' --json"), @('blackbox.sqlprobeset', 'instance', 'SQL2022', "config set probe.instance 'SQL2022' --json"), @('blackbox.sqlprobeset', 'certificate', 'fetched', "config set probe.serverCertificate 'fetched' --json"))) {
+    foreach ($case in @(
+        @('blackbox.sqlfetchcert', '', '', 'sql-fetch-cert --json'),
+        @('blackbox.sqlprobeset', 'port', '1655', "config set probe.port '1655' --json"),
+        @('blackbox.sqlprobeset', 'instance', 'SQL2022', "config set probe.instance 'SQL2022' --json"),
+        @('blackbox.sqlprobeset', 'certificate', 'fetched', "config set probe.serverCertificate 'fetched' --json"),
+        @('blackbox.sqlprofileset', 'profile', 'deep', "config set sql.profile 'deep' --json"),
+        @('blackbox.sqlprofileset', 'queryText', 'on', "config set sql.queryText 'on' --json")
+    )) {
         $reqArgs = @('-Action', 'WriteRequest', '-Target', $sqlTarget, '-Fn', $case[0])
         if ($case[1]) { $reqArgs += @('-Name', $case[1], '-FnArgs', $case[2]) }
         $r = RunLive $reqArgs
         $ph = [regex]::Match($r.Out, '-Hash ([0-9a-f]{12})').Groups[1].Value
-        Check ("sql reach request is not run: " + $case[0] + ' ' + $case[1]) ($r.Code -eq 0 -and $r.Out.Contains('NOT RUN') -and $r.Out.Contains($case[3]) -and [bool]$ph)
+        Check ("SQL request is not run: " + $case[0] + ' ' + $case[1]) ($r.Code -eq 0 -and $r.Out.Contains('NOT RUN') -and $r.Out.Contains($case[3]) -and [bool]$ph)
         $r = Run @('-Action', 'WriteApprove', '-Hash', $ph, '-ApprovalNote', 'test go')
-        Check ("sql reach approve dry run: " + $case[0] + ' ' + $case[1]) ($r.Code -eq 0 -and $r.Out.Contains('CHANGING THE SERVER') -and $r.Out.Contains($case[3]) -and -not $r.Out.Contains('--retcode-passthrough') -and $r.Out.Contains('-t 170'))
+        Check ("SQL approve dry run: " + $case[0] + ' ' + $case[1]) ($r.Code -eq 0 -and $r.Out.Contains('CHANGING THE SERVER') -and $r.Out.Contains($case[3]) -and -not $r.Out.Contains('--retcode-passthrough') -and $r.Out.Contains('-t 170'))
     }
     # An edited value is refused: the hash binds the key and the value.
     $r = RunLive @('-Action', 'WriteRequest', '-Target', $sqlTarget, '-Fn', 'blackbox.sqlprobeset', '-Name', 'port', '-FnArgs', '1655')

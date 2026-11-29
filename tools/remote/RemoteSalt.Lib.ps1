@@ -801,8 +801,9 @@ $script:BlackboxReads = @('blackbox.show', 'blackbox.history', 'blackbox.status'
 # grant/revoke run the fixed texts below (owner-authorised C14 change, 2026-11-28; refused unless SQL_GRANT_ALLOWED is true).
 # BL-811 adds two more: sqlfetchcert (the recorder's own read-only sql-fetch-cert, no arguments, no SQL_GRANT_ALLOWED needed) and
 # sqlprobeset (one fixed key of the SQL reach: port, instance or certificate; goes through config set so history and rollback work).
-# Both are SQL steps too, so they run on the one SQL server only and are judged from the output text (Get-SqlOutcome).
-$script:SqlWrites = @('blackbox.installsql', 'blackbox.grantsql', 'blackbox.enablesql', 'blackbox.revokesql', 'blackbox.sqlfetchcert', 'blackbox.sqlprobeset')
+# BL-808 adds sqlprofileset (the profile or queryText setting through config set).
+# These SQL steps run on the one SQL server only and are judged from the output text (Get-SqlOutcome).
+$script:SqlWrites = @('blackbox.installsql', 'blackbox.grantsql', 'blackbox.enablesql', 'blackbox.revokesql', 'blackbox.sqlfetchcert', 'blackbox.sqlprobeset', 'blackbox.sqlprofileset')
 $script:SqlProbeWrites = @('blackbox.sqlprobeset')
 $script:SqlFlagWrites = @('blackbox.grantsql', 'blackbox.revokesql')
 $script:BlackboxWrites = @('blackbox.collector', 'blackbox.counter.add', 'blackbox.counter.remove', 'blackbox.rollback') + $script:SqlWrites
@@ -837,6 +838,19 @@ function Test-BlackboxWrite {
             }
             'certificate' {
                 if ($v -cnotin 'fetched', 'off') { return 'certificate takes fetched (the file sql-fetch-cert wrote) or off' }
+            }
+        }
+        return $null
+    }
+    if ($Fn -eq 'blackbox.sqlprofileset') {
+        if ($Name -cnotin 'profile', 'queryText') { return 'the key must be profile or queryText' }
+        if ($WriteArgs.Count -ne 1) { return 'give exactly one value' }
+        switch ($Name) {
+            'profile' {
+                if ($WriteArgs[0] -cnotin 'standard', 'everything', 'deep') { return 'profile takes standard, everything or deep' }
+            }
+            'queryText' {
+                if ($WriteArgs[0] -cnotin 'on', 'off') { return 'queryText takes on or off' }
             }
         }
         return $null
@@ -888,6 +902,10 @@ function New-BlackboxCommand {
         'blackbox.sqlprobeset' {
             # Test-BlackboxWrite has already limited the key and the value to a fixed set; the value is quoted here as well.
             $key = switch ($Name) { 'port' { 'probe.port' } 'instance' { 'probe.instance' } 'certificate' { 'probe.serverCertificate' } default { throw "unknown SQL reach key '$Name'" } }
+            $tail = "config set $key '$($WriteArgs[0])' --json"
+        }
+        'blackbox.sqlprofileset' {
+            $key = switch -CaseSensitive ($Name) { 'profile' { 'sql.profile' } 'queryText' { 'sql.queryText' } default { throw "unknown SQL settings key '$Name'" } }
             $tail = "config set $key '$($WriteArgs[0])' --json"
         }
         { $_ -in $script:SqlFlagWrites } {
@@ -1067,9 +1085,8 @@ function Get-SqlOutcome {
             if ($oks -ne 1) { $res.Rights = '' }
             if ($oks -eq 1) { $res.Outcome = 'ok' }
         }
-        'blackbox.sqlprobeset' {
-            # config set --json: ok=true with a change object. sqlNote is one of the recorder's fixed sentences; it says whether the
-            # SQL service was restarted so the new reach (and the re-armed back-off) took effect.
+        { $_ -in $script:SqlProbeWrites -or $_ -eq 'blackbox.sqlprofileset' } {
+            # config set --json reports ok=true with a change object and restart status for both services.
             $oks = 0
             foreach ($l in @($lines | Where-Object { $_.StartsWith('{') })) {
                 $j = $null
@@ -1081,8 +1098,9 @@ function Get-SqlOutcome {
                 }
                 if ($j.ok -eq $true -and $null -ne $j.PSObject.Properties['change'] -and $null -ne $j.PSObject.Properties['restarted']) {
                     $oks++
+                    $saved = if ($Fn -in $script:SqlProbeWrites) { 'probe change saved' } else { 'SQL setting saved' }
                     $sqlR = if ($null -ne $j.PSObject.Properties['sqlRestarted'] -and $j.sqlRestarted -eq $true) { 'SQL service restarted' } else { 'SQL service not restarted' }
-                    $res.Rights = & $cut ("probe change saved; recorder restarted=$($j.restarted); $sqlR")
+                    $res.Rights = & $cut ("$saved; recorder restarted=$($j.restarted); $sqlR")
                 }
             }
             if ($oks -ne 1) { $res.Rights = '' }

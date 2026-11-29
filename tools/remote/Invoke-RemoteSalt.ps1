@@ -11,6 +11,8 @@
   .\Invoke-RemoteSalt.ps1 -Action Check
   .\Invoke-RemoteSalt.ps1 -Action Salt -Target web01 -Fn test.ping
   .\Invoke-RemoteSalt.ps1 -Action LogTail -Target web01 -Path 'C:\ProgramData\Unravis\logs\unravis.log' -Lines 300
+.EXAMPLE
+  .\Invoke-RemoteSalt.ps1 -Action WriteRequest -Target BG-SRV-UK-01 -Fn blackbox.sqlprofileset -Name profile -FnArgs deep
 #>
 [CmdletBinding()]
 param(
