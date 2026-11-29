@@ -9,7 +9,8 @@ import (
 	"time"
 )
 
-// extras_health_test.go covers bb:health (BL-790). Rows are keyed by the SQL column
+// extras_health_test.go covers bb:health (BL-790), which is disabled by default
+// (healthEnabled): the sampler is built directly, nothing is registered. Rows are keyed by the SQL column
 // names the statement SELECTs, with a fake row source: nothing connects to SQL Server.
 
 var healthNow = time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
@@ -20,10 +21,7 @@ func hRow(event string, t time.Time, ms int64) Row {
 
 func hSampler(t *testing.T, now time.Time) *healthSampler {
 	t.Helper()
-	s, ok := xbSampler(t, "health").(*healthSampler)
-	if !ok {
-		t.Fatal("bb:health is not a healthSampler")
-	}
+	s := &healthSampler{}
 	s.Observe(Observation{Time: now, Epoch: 1})
 	return s
 }
@@ -40,21 +38,49 @@ func hDecode(t *testing.T, s *healthSampler, rows ...Row) ([]HealthEvent, bool) 
 	return got.([]HealthEvent), trunc
 }
 
-func TestHealthRegistered(t *testing.T) {
-	if !slices.Contains(ExtrasForProfile(ProfileEverything), "health") || !slices.Contains(ExtrasForProfile(ProfileDeep), "health") {
-		t.Error("health must be in the everything and deep profiles")
+// bb:health is OFF the recording path (healthEnabled, extras_health.go): it must not
+// be in the send policy, a profile or the sampler registry. The decode side stays.
+func TestHealthIsNotRegistered(t *testing.T) {
+	if healthEnabled {
+		t.Skip("healthEnabled is true: collection is on, nothing to pin here")
 	}
-	if slices.Contains(ExtrasForProfile(ProfileStandard), "health") {
-		t.Error("health must not be in the standard profile")
+	for _, p := range []string{ProfileEverything, ProfileDeep, ProfileStandard} {
+		if slices.Contains(ExtrasForProfile(p), "health") {
+			t.Errorf("health is in the %s profile while disabled", p)
+		}
 	}
-	s := xbSampler(t, "health")
-	if s.ID() != "bb:health" || s.Kind() != "health" || s.Interval() != 5*time.Minute {
-		t.Errorf("sampler = %s %s %v", s.ID(), s.Kind(), s.Interval())
+	if slices.Contains(ExtraKinds(), "health") {
+		t.Error("health is a selectable extra kind while disabled")
 	}
-	text, ok := Statement("bb:health")
-	if !ok || text != stmtHealth || statementCap(text) != CapHealth {
-		t.Errorf("statement missing or wrong cap: %v %d", ok, statementCap(text))
+	if got := Extras([]string{"health"}); len(got) != 0 {
+		t.Errorf("Extras built %d samplers for health while disabled", len(got))
 	}
+	if _, ok := Statement("bb:health"); ok {
+		t.Error("bb:health is in the allowlist while disabled")
+	}
+	if IsAllowed(stmtHealth) {
+		t.Error("the bb:health text is in the send policy while disabled")
+	}
+	// The decode side is kept for old dumps and for a later cheaper read.
+	if kind := (healthSampler{}).Kind(); kind != "health" || (healthSampler{}).ID() != "bb:health" || (healthSampler{}).Interval() != 5*time.Minute {
+		t.Errorf("sampler identity changed: %s %s %v", kind, (healthSampler{}).ID(), (healthSampler{}).Interval())
+	}
+	if CapHealth != 64 {
+		t.Errorf("CapHealth = %d", CapHealth)
+	}
+}
+
+// approveHealthSource lets the lint tests below run the reviewed statement without
+// registering it: registration adds this one FROM source to the approved set.
+func approveHealthSource(t *testing.T) {
+	t.Helper()
+	had := lintApprovedFrom[healthSource]
+	lintApprovedFrom[healthSource] = true
+	t.Cleanup(func() {
+		if !had {
+			delete(lintApprovedFrom, healthSource)
+		}
+	})
 }
 
 func TestHealthDecodeKindsAndTimes(t *testing.T) {
@@ -225,11 +251,9 @@ func TestHealthPermissionErrorSwitchesItOff(t *testing.T) {
 // --- lint -----------------------------------------------------------------
 
 func TestHealthStatementPassesTheLint(t *testing.T) {
+	approveHealthSource(t)
 	if err := lintStatement("bb:health", stmtHealth); err != nil {
 		t.Fatalf("lint: %v", err)
-	}
-	if !IsAllowed(stmtHealth) {
-		t.Error("bb:health is not in the send policy")
 	}
 	if strings.Count(stmtHealth, "SELECT") != 2 { // the outer one and the one reviewed derived table
 		t.Errorf("statement has %d SELECT words", strings.Count(stmtHealth, "SELECT"))
@@ -237,6 +261,7 @@ func TestHealthStatementPassesTheLint(t *testing.T) {
 }
 
 func TestHealthLintStillRefusesVariants(t *testing.T) {
+	approveHealthSource(t)
 	mut := func(from, to string) string {
 		if !strings.Contains(stmtHealth, from) {
 			t.Fatalf("test setup: %q not in the statement", from)
@@ -282,6 +307,7 @@ func TestHealthLintStillRefusesVariants(t *testing.T) {
 // The derived table is reviewed for bb:health only: the same text under another
 // id, or in another statement, still fails the one-SELECT rule.
 func TestHealthDerivedTableIsNotAvailableToOtherStatements(t *testing.T) {
+	approveHealthSource(t)
 	text := strings.Replace(stmtHealth, "unravis:bb:health", "unravis:bb:locks", 1)
 	if err := lintStatement("bb:locks", text); err == nil {
 		t.Error("the derived table was accepted under another id")

@@ -1,6 +1,10 @@
 // extras_health.go: bb:health, deadlock and long-wait events from the
 // system_health session (BL-790).
 //
+// DISABLED BY DEFAULT (healthEnabled, below): the statement measured too heavy on
+// a live production host, so it is not registered and is never sent. The notes in
+// this header describe the statement as designed.
+//
 // Source: the ring_buffer target of the system_health Extended Events session,
 // read with sys.dm_xe_session_targets joined to sys.dm_xe_sessions. Names and
 // columns taken from the Microsoft documentation, not run against a server here:
@@ -188,11 +192,34 @@ func (s *healthSampler) Decode(rows []Row) (any, bool, error) {
 	return out, truncated, nil
 }
 
+// healthEnabled switches the COLLECTION of bb:health. It is false: the statement
+// is not in the send policy and the sampler is not registered, so nothing here
+// reaches SQL Server. Measured on a live production host (SQL Server 2022, 24
+// CPUs) with the ring buffer at its 4 MB cap (8,388,028 bytes): the cast of
+// target_data to xml plus the XQuery over every event did not finish in 30 s,
+// while the other allowlisted statements (33 probes) each ran in well under 1 s (slowest
+// bb:qtext, 576 ms including about 140 ms of network round trip). Blackbox is a
+// performance tool with a near-zero footprint rule, so this read is off the
+// recording path. Deadlocks are recorded by bb:perfctr (counter "Number of
+// Deadlocks/sec", key lk.deadlocks) and long waits show in the requests and
+// waiting data (max_wait_ms, wt_max_ms); nothing is lost. A later, cheaper read
+// is BL-810 (event_file target, hard row and byte cap, measured cost first).
+//
+// Everything else in this file stays: the types, CapHealth, the sampler's
+// Decode, the column map and the row spec, and the read side (readback.go
+// ValidHealthEvent, the series, the web labels), so dumps already recorded by
+// services that did collect health still read back.
+const healthEnabled = false
+
 func init() {
-	registerExtraStatement("bb:health", stmtHealth, CapHealth, healthSource)
+	// Always registered: the decode side only (column keys and the row contract).
 	registerExtraColumns(map[string]string{
 		"health_event": "healthEvent", "health_time": "healthTime", "health_ms": "healthMs",
 	})
 	registerExtraRowSpec(reflect.TypeOf(healthRow{}), specAll("healthEvent", "healthTime", "healthMs"))
+	if !healthEnabled {
+		return
+	}
+	registerExtraStatement("bb:health", stmtHealth, CapHealth, healthSource)
 	RegisterExtraFactory(TierEverything, func() Sampler { return &healthSampler{} })
 }
