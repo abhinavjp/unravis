@@ -73,7 +73,7 @@ var commands = []command{
 	{Path: []string{"queue", "list"}, Hidden: true, Run: forward([]string{"queue", "list"}, false)},
 	{Path: []string{"machines"}, Group: gLook, Usage: "machines [list] [--state-dir DIR] [--json]",
 		Summary: "List the machines that run this project's work",
-		Run:     groupRun("machines", []string{"list", "drain", "resume", "allow", "deny", "label", "enrol"}, forward([]string{"machines", "list"}, false))},
+		Run:     groupRun("machines", []string{"list", "drain", "pause", "slots", "start", "resume", "allow", "deny", "label", "enrol"}, forward([]string{"machines", "list"}, false))},
 	{Path: []string{"machines", "list"}, Hidden: true, Run: forward([]string{"machines", "list"}, false)},
 	{Path: []string{"policy", "show"}, Group: gLook, Usage: "policy show <owner/name> [--state-dir DIR] [--json]",
 		Summary: "Show which machines may run a project", Run: forward([]string{"policy", "show"}, false)},
@@ -110,6 +110,9 @@ var commands = []command{
 	// ---- Machines and policy
 	{Path: []string{"machines", "drain"}, Group: gMachines, Usage: "machines drain <name> [--state-dir DIR]",
 		Summary: "Finish what runs, take nothing new", Action: "machines.drain", Run: cmdMachinesDrain},
+	{Path: []string{"machines", "pause"}, Group: gMachines, Usage: "machines pause <name> [--state-dir DIR] [--json]", Summary: "pause a machine", Action: "machines.pause", Run: forward([]string{"machines", "pause"}, false)},
+	{Path: []string{"machines", "slots"}, Group: gMachines, Usage: "machines slots <name> [--state-dir DIR] [--json]", Summary: "slots a machine", Action: "machines.slots", Run: forward([]string{"machines", "slots"}, false)},
+	{Path: []string{"machines", "start"}, Group: gMachines, Usage: "machines start <name> [--state-dir DIR] [--json]", Summary: "start a machine", Action: "machines.start", Run: forward([]string{"machines", "start"}, false)},
 	{Path: []string{"machines", "resume"}, Group: gMachines, Usage: "machines resume <name> [--state-dir DIR] [--json]",
 		Summary: "Withdraw a drain the machine has not acted on", Action: "machines.resume", Run: forward([]string{"machines", "resume"}, false)},
 	{Path: []string{"machines", "allow"}, Group: gMachines, Usage: "machines allow <name> --project owner/name [--force] [--dry-run] [--json]",

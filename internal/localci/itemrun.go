@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 )
@@ -16,6 +17,8 @@ import (
 // ItemRunner runs a queued request in this process: RunPR for a pull request, RunRef for a push or a schedule.
 // Nothing here is project specific; the host, the protected paths and the environment are the caller's.
 type ItemRunner struct {
+	HoldFile  string
+	HoldPoll  time.Duration
 	Store     *Store
 	Host      Host
 	OriginURL string
@@ -44,7 +47,7 @@ func (ir *ItemRunner) Run(ctx context.Context, r Request) (Outcome, error) {
 		res, err = RunPR(ctx, PROptions{
 			Store: ir.Store, Host: ir.Host, Repo: r.Repo, Number: r.Number, Base: r.Base, ExpectHead: r.SHA, OriginURL: ir.OriginURL,
 			Workflow: r.Workflow, Protect: ir.Protect, TrustedBases: ir.TrustedBases, Keep: ir.Keep, Env: ir.Env, Vars: ir.Vars, Slots: ir.Slots,
-			Redact: ir.Redact, Log: ir.Log, Now: ir.Now, Progress: pw.Event,
+			Redact: ir.Redact, Log: ir.Log, Now: ir.Now, Progress: pw.Event, HoldFile: ir.HoldFile, HeldMarker: heldMarkerFor(ir.HoldFile, r.ID), HoldPoll: ir.HoldPoll,
 		})
 	case KindPush, KindSchedule:
 		event := "push"
@@ -53,7 +56,7 @@ func (ir *ItemRunner) Run(ctx context.Context, r Request) (Outcome, error) {
 		}
 		res, err = RunRef(ctx, RefOptions{
 			Store: ir.Store, Host: ir.Host, Repo: r.Repo, Ref: r.Ref, SHA: r.SHA, Workflow: r.Workflow, Event: event, Cron: r.Cron,
-			OriginURL: ir.OriginURL, Keep: ir.Keep, Env: ir.Env, Vars: ir.Vars, Slots: ir.Slots, Redact: ir.Redact, Log: ir.Log, Now: ir.Now, Progress: pw.Event,
+			OriginURL: ir.OriginURL, Keep: ir.Keep, Env: ir.Env, Vars: ir.Vars, Slots: ir.Slots, Redact: ir.Redact, Log: ir.Log, Now: ir.Now, Progress: pw.Event, HoldFile: ir.HoldFile, HeldMarker: heldMarkerFor(ir.HoldFile, r.ID), HoldPoll: ir.HoldPoll,
 		})
 	default:
 		return Outcome{}, fmt.Errorf("request kind %q is not known", r.Kind)
@@ -214,4 +217,11 @@ func IndexRan(store *Store) func(Request) bool {
 		}
 		return false
 	}
+}
+
+func heldMarkerFor(path, id string) string {
+	if path == "" {
+		return ""
+	}
+	return strings.TrimSuffix(path, ".pause") + ".held." + id
 }

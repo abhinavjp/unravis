@@ -52,7 +52,7 @@ func entries(t *testing.T, dir string) []activitylog.Entry {
 }
 
 func TestRegistryHasTheActionsAndNoPromoteOrRelease(t *testing.T) {
-	want := []string{"hold.add", "hold.lift", "machines.allow", "machines.deny", "machines.drain", "machines.resume",
+	want := []string{"hold.add", "hold.lift", "machines.allow", "machines.deny", "machines.drain", "machines.pause", "machines.resume", "machines.slots", "machines.start",
 		"policy.set", "queue.cancel", "queue.pause", "queue.resume", "queue.retry", "queue.top"}
 	var got []string
 	for _, a := range All() {
@@ -324,5 +324,136 @@ func TestOverLongRunIDIsRefusedLikeAnUnknownRun(t *testing.T) {
 		if len(e.Target) > maxRunID {
 			t.Fatalf("the whole id reached the log: %d characters", len(e.Target))
 		}
+	}
+}
+
+func TestMachinesV11Actions(t *testing.T) {
+	dir, _ := store(t, "m1")
+	env := Env{Dir: dir, Actor: "ui", Host: func() (string, error) { return "here", nil }, Spawn: func(string, []string, string) error { return nil }}
+	for _, hold := range []bool{false, true} {
+		r := Run(env, "machines.pause", PauseArgs{Name: "m1", HoldRunning: hold})
+		if !r.OK || !r.Changed {
+			t.Fatalf("pause: %+v", r)
+		}
+		p, ok := localci.ReadPause(dir, "m1")
+		if !ok || p.HoldRunning != hold || p.By != "homestretch" {
+			t.Fatalf("pause file: %+v", p)
+		}
+		r = Run(env, "machines.resume", MachineArgs{Name: "m1"})
+		d := r.Data.(Resumed)
+		if !r.OK || !r.Changed || d.Outcome != "resumed" || d.HeldBuild != hold {
+			t.Fatalf("resume: %+v", r)
+		}
+	}
+	for _, n := range []int{0, 65} {
+		r := Run(env, "machines.slots", SlotsArgs{Name: "m1", Slots: n})
+		if r.Status != Invalid || r.Field != "slots" {
+			t.Fatalf("slots: %+v", r)
+		}
+	}
+	if r := Run(env, "machines.slots", SlotsArgs{Name: "m1", Slots: 2}); !r.OK || !r.Changed {
+		t.Fatalf("slots: %+v", r)
+	}
+	if r := Run(env, "machines.pause", PauseArgs{Name: "missing"}); r.Status != Refused {
+		t.Fatalf("unknown: %+v", r)
+	}
+	r := Run(env, "machines.start", MachineArgs{Name: "m1"})
+	if r.Data.(Started).Outcome != "already-running" || r.Changed {
+		t.Fatalf("start: %+v", r)
+	}
+}
+
+func TestStartOfflineWithFakeSpawner(t *testing.T) {
+	dir, _ := store(t, "m1")
+	hb := localci.Heartbeat{Name: "m1", LastSeen: time.Now().Add(-time.Hour)}
+	b, _ := json.Marshal(hb)
+	if err := os.WriteFile(filepath.Join(localci.AgentsDir(dir), "m1.json"), b, 0600); err != nil {
+		t.Fatal(err)
+	}
+	calls := 0
+	env := Env{Dir: dir, Actor: "cli", Host: func() (string, error) { return "local", nil }, Spawn: func(exe string, args []string, dir string) error { calls++; return nil }}
+	run := func() Result { return Run(env, "machines.start", MachineArgs{Name: "m1"}) }
+	if r := run(); r.Data.(Started).Outcome != "no-start-info" || r.Changed {
+		t.Fatalf("missing: %+v", r)
+	}
+	if err := localci.WriteStart(dir, "m1", localci.StartInfo{Host: "remote", Exe: "fake"}); err != nil {
+		t.Fatal(err)
+	}
+	if r := run(); r.Data.(Started).Outcome != "other-pc" || r.Changed {
+		t.Fatalf("remote: %+v", r)
+	}
+	if err := localci.WriteStart(dir, "m1", localci.StartInfo{Host: "local", Exe: "fake"}); err != nil {
+		t.Fatal(err)
+	}
+	if r := run(); r.Data.(Started).Outcome != "started" || !r.Changed || calls != 1 {
+		t.Fatalf("started: %+v calls %d", r, calls)
+	}
+	startMu.Lock()
+	delete(lastStart, "m1")
+	startMu.Unlock()
+	env.Spawn = func(string, []string, string) error { return os.ErrPermission }
+	if r := run(); r.Data.(Started).Outcome != "failed" || r.Status != Failed || r.Changed {
+		t.Fatalf("failed: %+v", r)
+	}
+}
+
+func TestMachineResumeOutcomesAndSlots(t *testing.T) {
+	dir, _ := store(t, "m1")
+	env := Env{Dir: dir, Actor: "cli"}
+	write := func(h localci.Heartbeat) {
+		b, _ := json.Marshal(h)
+		if err := os.WriteFile(filepath.Join(localci.AgentsDir(dir), "m1.json"), b, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run := func(name string) Result { return Run(env, "machines.resume", MachineArgs{Name: name}) }
+	for _, tc := range []struct {
+		state         string
+		seen          time.Time
+		name, outcome string
+	}{
+		{"ready", time.Now(), "m1", "not-paused"}, {"draining", time.Now(), "m1", "cannot-resume"}, {"ready", time.Now().Add(-time.Hour), "m1", "not-running"}, {"ready", time.Now(), "missing", "unknown"},
+	} {
+		write(localci.Heartbeat{Name: "m1", State: tc.state, LastSeen: tc.seen})
+		r := run(tc.name)
+		if r.Data.(Resumed).Outcome != tc.outcome || r.Changed || strings.Contains(r.Message, "not-draining") {
+			t.Fatalf("%s: %+v", tc.outcome, r)
+		}
+	}
+	write(localci.Heartbeat{Name: "m1", State: "ready", LastSeen: time.Now(), Specs: &localci.Specs{LogicalCores: 4}, Jobs: []localci.AgentJob{{ID: "a"}, {ID: "b"}, {ID: "c"}}})
+	for _, n := range []int{0, 5, 65} {
+		r := Run(env, "machines.slots", SlotsArgs{Name: "m1", Slots: n})
+		if r.Status != Invalid || r.Field != "slots" || r.Changed {
+			t.Fatalf("slots %d: %+v", n, r)
+		}
+	}
+	r := Run(env, "machines.slots", SlotsArgs{Name: "m1", Slots: 2})
+	if !r.Changed || !strings.Contains(r.Message, "until fewer than 2") {
+		t.Fatalf("slots: %+v", r)
+	}
+	for _, tc := range []struct {
+		actor      string
+		hold       bool
+		by, phrase string
+	}{{"ui", true, "homestretch", "stops after"}, {"cli", false, "cli", "running jobs finish"}} {
+		env.Actor = tc.actor
+		p := Run(env, "machines.pause", PauseArgs{Name: "m1", HoldRunning: tc.hold})
+		v, ok := localci.ReadPause(dir, "m1")
+		if !p.Changed || !ok || v.By != tc.by || v.HoldRunning != tc.hold || !strings.Contains(p.Message, tc.phrase) {
+			t.Fatalf("pause: %+v %+v", p, v)
+		}
+		resumed := run("m1")
+		if !resumed.Changed || resumed.Data.(Resumed).HeldBuild != tc.hold || (tc.hold && !strings.Contains(resumed.Message, "held build continues")) {
+			t.Fatalf("resume: %+v", resumed)
+		}
+	}
+	for _, name := range []string{"bad name", "missing"} {
+		r := Run(env, "machines.pause", PauseArgs{Name: name})
+		if r.Changed || (name == "bad name" && (r.Status != Invalid || r.Field != "name")) || (name == "missing" && r.Status != Refused) {
+			t.Fatalf("pause %s: %+v", name, r)
+		}
+	}
+	if len(entries(t, dir)) != 14 {
+		t.Fatalf("activity: %+v", entries(t, dir))
 	}
 }

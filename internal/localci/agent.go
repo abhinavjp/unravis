@@ -10,7 +10,9 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -44,14 +46,18 @@ type AgentJob struct {
 
 // Heartbeat is <state>/agents/<name>.json: the proof of life of an agent.
 type Heartbeat struct {
-	Name     string     `json:"name"`
-	PID      int        `json:"pid"`
-	Slots    int        `json:"slots"`
-	Labels   []string   `json:"labels,omitempty"`
-	State    string     `json:"state"` // ready, paused or draining
-	Started  time.Time  `json:"started"`
-	LastSeen time.Time  `json:"lastSeen"`
-	Jobs     []AgentJob `json:"jobs"`
+	PausedBy  string     `json:"pausedBy"`
+	BuildHold string     `json:"buildHold"`
+	HeldJobs  []string   `json:"heldJobs"`
+	Specs     *Specs     `json:"specs,omitempty"`
+	Name      string     `json:"name"`
+	PID       int        `json:"pid"`
+	Slots     int        `json:"slots"`
+	Labels    []string   `json:"labels,omitempty"`
+	State     string     `json:"state"` // ready, paused or draining
+	Started   time.Time  `json:"started"`
+	LastSeen  time.Time  `json:"lastSeen"`
+	Jobs      []AgentJob `json:"jobs"`
 	// Status is how posting commit statuses goes; nil when this agent posts none.
 	Status *StatusHealth `json:"status,omitempty"`
 	// FleetID is the opaque id this agent has on the other PCs' screens; empty when claims are off.
@@ -137,11 +143,15 @@ func ResumeAgent(stateDir, name string) (cleared bool, err error) {
 	if !ValidAgentName(name) {
 		return false, fmt.Errorf("%q is not an agent name", name)
 	}
-	err = retryFS(func() error { return os.Remove(drainPath(stateDir, name)) })
-	if errors.Is(err, fs.ErrNotExist) {
-		return false, nil
+	for _, path := range []string{drainPath(stateDir, name), AgentPausePath(stateDir, name)} {
+		e := retryFS(func() error { return os.Remove(path) })
+		if e == nil {
+			cleared = true
+		} else if !errors.Is(e, fs.ErrNotExist) {
+			return cleared, e
+		}
 	}
-	return err == nil, err
+	return cleared, nil
 }
 
 // Agent claims requests from the queue and runs them, Slots at a time. It writes a heartbeat file, takes back
@@ -164,11 +174,13 @@ type Agent struct {
 	FleetEvery time.Duration
 
 	// Paused, when it says true, stops the agent from claiming; what runs keeps running.
-	Paused func() bool
+	Paused     func() bool
+	PauseCause func() string
 	// KeepAwake is told true when there is work (a request waits or runs) and false when there is not.
 	KeepAwake func(on bool)
 	// PIDAlive tells whether a process exists; it lets a restart replace the heartbeat of a dead process at once.
-	PIDAlive func(pid int) bool
+	PIDAlive  func(pid int) bool
+	AfterName func()
 
 	ClaimEvery time.Duration // between two looks at the queue, default 2 s
 	BeatEvery  time.Duration // between two heartbeats, default 10 s; an agent is dead after three missed ones
@@ -192,23 +204,26 @@ type Agent struct {
 	Now       func() time.Time
 	Log       io.Writer
 
-	mu          sync.Mutex
-	jobs        map[string]*agentJob
-	draining    bool // Drain was called (Ctrl-C on the agent's own console): final
-	markDrain   bool // a drain mark exists (RequestDrain from another process): ends when the mark is removed
-	started     time.Time
-	lastBeat    time.Time
-	lastState   string
-	dirty       bool
-	awake       bool
-	lastPrune   time.Time
-	lastLowTrim time.Time
-	trimming    atomic.Bool
-	trimmingRun atomic.Bool
-	lowDisk     atomic.Bool
-	wake        chan struct{}
-	wg          sync.WaitGroup
-	logMu       sync.Mutex
+	mu             sync.Mutex
+	jobs           map[string]*agentJob
+	draining       bool // Drain was called (Ctrl-C on the agent's own console): final
+	effectiveSlots int
+	specs          Specs
+	lastSpecsDisk  time.Time
+	markDrain      bool // a drain mark exists (RequestDrain from another process): ends when the mark is removed
+	started        time.Time
+	lastBeat       time.Time
+	lastState      string
+	dirty          bool
+	awake          bool
+	lastPrune      time.Time
+	lastLowTrim    time.Time
+	trimming       atomic.Bool
+	trimmingRun    atomic.Bool
+	lowDisk        atomic.Bool
+	wake           chan struct{}
+	wg             sync.WaitGroup
+	logMu          sync.Mutex
 }
 
 type agentJob struct {
@@ -227,6 +242,9 @@ func (a *Agent) now() time.Time {
 }
 
 func (a *Agent) slots() int {
+	if a.effectiveSlots > 0 {
+		return a.effectiveSlots
+	}
 	if a.Slots > 0 {
 		return a.Slots
 	}
@@ -305,10 +323,20 @@ func (a *Agent) Run(ctx context.Context) error {
 	if err := a.takeName(); err != nil {
 		return err
 	}
+	if a.AfterName != nil {
+		a.AfterName()
+	}
+	entries, _ := os.ReadDir(AgentsDir(a.Dir))
+	for _, entry := range entries {
+		if rest, ok := strings.CutPrefix(entry.Name(), a.Name+".held."); ok && validRequestID(rest) {
+			_ = os.Remove(filepath.Join(AgentsDir(a.Dir), entry.Name()))
+		}
+	}
 	a.mu.Lock()
 	a.jobs = map[string]*agentJob{}
 	a.wake = make(chan struct{}, 1)
 	a.started = a.now()
+	a.specs = Specs{LogicalCores: runtime.NumCPU(), RamGb: totalRAMGb()}
 	a.mu.Unlock()
 	fctx, fcancel := context.WithCancel(ctx)
 	fleetDone := make(chan struct{})
@@ -381,6 +409,13 @@ func (a *Agent) takeName() error {
 
 func (a *Agent) tick(ctx context.Context) {
 	a.checkDrainMark()
+	a.mu.Lock()
+	draining := a.draining || a.markDrain
+	a.mu.Unlock()
+	if draining {
+		_ = ClearPause(a.Dir, a.Name)
+	}
+	a.checkSlots()
 	a.checkCancels()
 	now := a.now()
 	if now.Sub(a.lastBeat) >= a.beatEvery() {
@@ -445,7 +480,7 @@ func (a *Agent) claim(ctx context.Context) {
 		if free <= 0 || draining || ctx.Err() != nil {
 			return
 		}
-		if a.Paused != nil && a.Paused() {
+		if a.machinePaused() || (a.Paused != nil && a.Paused()) {
 			return
 		}
 		if a.diskIsLow(ctx) {
@@ -499,6 +534,7 @@ func (a *Agent) start(ctx context.Context, r Request) {
 		defer a.wg.Done()
 		defer cancel()
 		out, err := a.runSafely(jctx, r)
+		_ = os.Remove(HeldPath(a.Dir, a.Name, r.ID))
 		a.finish(ctx, r, j.since, out, err)
 		a.mu.Lock()
 		delete(a.jobs, r.ID)
@@ -731,7 +767,7 @@ func (a *Agent) state() string {
 	switch {
 	case draining:
 		return "draining"
-	case a.Paused != nil && a.Paused():
+	case a.machinePaused() || (a.Paused != nil && a.Paused()):
 		return "paused"
 	case a.lowDisk.Load():
 		return "low-disk"
@@ -742,9 +778,47 @@ func (a *Agent) state() string {
 // Snapshot is the heartbeat as it would be written now.
 func (a *Agent) Snapshot() Heartbeat {
 	st := a.state()
+	cause := a.pauseCause()
+	pause, holding := ReadPause(a.Dir, a.Name)
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	hb := Heartbeat{Name: a.Name, PID: os.Getpid(), Slots: a.slots(), Labels: a.Labels, State: st, Started: a.started, LastSeen: a.now(), Jobs: []AgentJob{}, Status: a.Status.Health()}
+	if a.lastSpecsDisk.IsZero() || a.now().Sub(a.lastSpecsDisk) >= time.Minute {
+		free := a.FreeBytes
+		if free == nil {
+			free = freeDiskBytes
+		}
+		if n, err := free(a.Dir); err == nil {
+			a.specs.FreeDiskGb = float64(n) / (1 << 30)
+		}
+		a.lastSpecsDisk = a.now()
+	}
+	specs := a.specs
+	minFree := a.MinFree
+	if minFree == 0 {
+		minFree = DefaultMinFree
+	}
+	if minFree > 0 {
+		specs.MinFreeGb = float64(minFree) / (1 << 30)
+	}
+	if specs.LogicalCores == 0 {
+		specs.LogicalCores = runtime.NumCPU()
+	}
+	hb.Specs = &specs
+	hb.PausedBy = cause
+	hb.BuildHold = "none"
+	hb.HeldJobs = []string{}
+	if holding && pause.HoldRunning && len(a.jobs) > 0 {
+		hb.BuildHold = "held"
+		for id := range a.jobs {
+			if _, err := os.Stat(HeldPath(a.Dir, a.Name, id)); err == nil {
+				hb.HeldJobs = append(hb.HeldJobs, id)
+			} else {
+				hb.BuildHold = "pausing"
+			}
+		}
+		sort.Strings(hb.HeldJobs)
+	}
 	if a.Fleet != nil {
 		hb.FleetID = a.Fleet.ID
 	}
@@ -772,4 +846,34 @@ func (a *Agent) beat(force bool) {
 	a.mu.Lock()
 	a.lastBeat, a.lastState, a.dirty = hb.LastSeen, st, false
 	a.mu.Unlock()
+}
+
+func (a *Agent) machinePaused() bool {
+	_, err := os.Stat(AgentPausePath(a.Dir, a.Name))
+	return err == nil
+}
+func (a *Agent) checkSlots() {
+	n, ok := ReadSlots(a.Dir, a.Name)
+	if !ok {
+		n = 0
+	}
+	a.mu.Lock()
+	if a.effectiveSlots != n {
+		a.effectiveSlots = n
+		a.dirty = true
+	}
+	a.mu.Unlock()
+}
+
+func (a *Agent) pauseCause() string {
+	if a.machinePaused() {
+		return "file"
+	}
+	if a.PauseCause != nil {
+		return a.PauseCause()
+	}
+	if a.Paused != nil && a.Paused() {
+		return "file"
+	}
+	return ""
 }

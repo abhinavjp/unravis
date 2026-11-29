@@ -1,0 +1,1 @@
+{"projects":[{"id":"unravis","name":"Unravis","repo":"abhinavjp/unravis","hasCi":true,"ciFound":true,"releases":true,"channels":["rc","stable"],"steps":["Preflight","Tag","Build","Sign","Publish","Feed","Verify"],"branches":["develop","master"],"shadowGate":20,"machines":false}]}

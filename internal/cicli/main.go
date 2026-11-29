@@ -133,6 +133,9 @@ const usageText = `usage:
   unravis-ci policy show <owner/name> [--state-dir DIR] [--json]
   unravis-ci machines [list] [--state-dir DIR] [--json]
   unravis-ci machines allow|deny <name> --project owner/name [--force] [--dry-run] [--state-dir DIR] [--json]
+  unravis-ci machines pause <name> [--hold-build] [--state-dir DIR] [--json]
+  unravis-ci machines slots <name> <n> [--state-dir DIR] [--json]
+  unravis-ci machines start <name> [--state-dir DIR] [--json]
   unravis-ci machines resume <name> [--state-dir DIR] [--json]
   unravis-ci compare [--repo owner/name] [--state DIR] [--limit N] [--json] [--workflow-for base=file.yml]... [--context file.yml=name]...
   unravis-ci claims [--repo owner/name] [--clean]
