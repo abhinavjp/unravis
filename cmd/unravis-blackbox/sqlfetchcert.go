@@ -24,10 +24,10 @@ package main
 //     refused: the folder comes from the admin-locked install record), through a
 //     temporary file in that folder, and refuses to replace anything that is not
 //     a regular file.
-//   - Limit load, not duration (owner rule): there is no overall timeout. A
-//     slow but live server is waited for. Only a dial guard (sqlFetchDialGuard)
-//     and an idle guard that restarts on every byte of progress
-//     (sqlFetchIdleGuard) can end the wait.
+//   - Limit load, not duration (owner rule): there is no overall timeout and
+//     no read or write deadline. A slow server is waited for. Only the connect
+//     guard (sqlFetchDialGuard) can end the wait; after that the command is
+//     bounded by the process lifetime and the Salt wrapper's own limit.
 
 import (
 	"bytes"
@@ -56,8 +56,6 @@ import (
 var (
 	// sqlFetchDialGuard is the connect (and SQL Browser answer) guard, the same 5 s as the service's connect.
 	sqlFetchDialGuard = 5 * time.Second
-	// sqlFetchIdleGuard ends the wait only when the server has sent nothing for this long; every byte of progress restarts it.
-	sqlFetchIdleGuard = 30 * time.Second
 	// sqlBrowserAddr is where a named instance's port is asked for: this PC, UDP 1434.
 	sqlBrowserAddr = "127.0.0.1:1434"
 )
@@ -103,22 +101,6 @@ func fetchReasonOf(err error) string {
 		return reasonFetchTimeout
 	}
 	return reasonFetchConnect
-}
-
-// idleConn restarts the idle guard before every read and write, so a slow but live server is waited for and only a silent one ends it.
-type idleConn struct {
-	net.Conn
-	idle time.Duration
-}
-
-func (c idleConn) Read(p []byte) (int, error) {
-	_ = c.SetReadDeadline(time.Now().Add(c.idle))
-	return c.Conn.Read(p)
-}
-
-func (c idleConn) Write(p []byte) (int, error) {
-	_ = c.SetWriteDeadline(time.Now().Add(c.idle))
-	return c.Conn.Write(p)
 }
 
 // tdsTLSConn carries the TLS handshake inside TDS packets, the way SQL Server expects it before login: each handshake write is one
@@ -259,12 +241,11 @@ func fetchServerCert(ctx context.Context, addr, instance string) ([]byte, error)
 	if err != nil {
 		return nil, fetchErr(fetchReasonOf(err))
 	}
-	raw := idleConn{Conn: nc, idle: sqlFetchIdleGuard}
 	defer func() { _ = nc.Close() }() // the plain close: no TLS close alert is sent after the handshake
-	if _, err := raw.Write(preLoginRequest(instance)); err != nil {
+	if _, err := nc.Write(preLoginRequest(instance)); err != nil {
 		return nil, fetchErr(fetchReasonOf(err))
 	}
-	enc, err := preLoginEncryption(raw)
+	enc, err := preLoginEncryption(nc)
 	if err != nil {
 		var fe fetchErr
 		if errors.As(err, &fe) {
@@ -279,7 +260,7 @@ func fetchServerCert(ctx context.Context, addr, instance string) ([]byte, error)
 		return nil, fetchErr(reasonFetchTLS)
 	}
 	//nolint:gosec // G402: verification is skipped only to read the PUBLIC certificate of this PC's own SQL Server; nothing is sent after the handshake.
-	tc := tls.Client(&tdsTLSConn{raw: raw}, &tls.Config{InsecureSkipVerify: true, MinVersion: tls.VersionTLS10})
+	tc := tls.Client(&tdsTLSConn{raw: nc}, &tls.Config{InsecureSkipVerify: true, MinVersion: tls.VersionTLS10})
 	if err := tc.HandshakeContext(ctx); err != nil {
 		if r := fetchReasonOf(err); r == reasonFetchTimeout {
 			return nil, fetchErr(r)
@@ -437,7 +418,7 @@ func runSQLFetchCert(a answer, d deps, configPath string) int {
 	text := fmt.Sprintf("Saved the public certificate of the local SQL Server as %s in the SQL data folder.\nSHA-256: %s\nSubject: %s\nExpires: %s",
 		blackbox.FetchedCertName, fp, subject, notAfter)
 	if expired {
-		text += "\nThis certificate has already expired; the service will not accept it."
+		text += "\nThis certificate has already expired. The service still pins it by exact match, but SQL Server clients that check dates will refuse it."
 	}
 	text += "\nCheck the SHA-256 against your SQL Server, then pin it: unravis-blackbox config set probe.serverCertificate fetched"
 	return a.ok(text, map[string]any{"saved": true, "file": blackbox.FetchedCertName, "sha256": fp, "subject": subject, "notAfter": notAfter, "expired": expired})

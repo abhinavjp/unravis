@@ -53,7 +53,7 @@ func (c slowWriteConn) Write(p []byte) (int, error) {
 type fakeTDS struct {
 	ln   net.Listener
 	cert tls.Certificate
-	mode string        // ok, silent, garbage, notsup
+	mode string        // ok, garbage, notsup
 	gap  time.Duration // pause before every server write (ok mode)
 
 	mu          sync.Mutex
@@ -131,13 +131,6 @@ func (f *fakeTDS) serve() {
 	}
 	f.mu.Unlock()
 	switch f.mode {
-	case "silent":
-		buf := make([]byte, 64)
-		for {
-			if _, err := cc.Read(buf); err != nil {
-				return
-			}
-		}
 	case "garbage":
 		_, _ = nc.Write([]byte("HTTP/1.1 400 Bad Request\r\n\r\n"))
 		return
@@ -192,11 +185,11 @@ func fetchRig(t *testing.T, mut func(*blackbox.Probe)) (*loginRigT, string) {
 	return g, dir
 }
 
-func shrinkGuards(t *testing.T, dial, idle time.Duration) {
+func shrinkDialGuard(t *testing.T, dial time.Duration) {
 	t.Helper()
-	d0, i0 := sqlFetchDialGuard, sqlFetchIdleGuard
-	sqlFetchDialGuard, sqlFetchIdleGuard = dial, idle
-	t.Cleanup(func() { sqlFetchDialGuard, sqlFetchIdleGuard = d0, i0 })
+	d0 := sqlFetchDialGuard
+	sqlFetchDialGuard = dial
+	t.Cleanup(func() { sqlFetchDialGuard = d0 })
 }
 
 func TestFetchCertSavesThePublicCertAndSendsNothingAfterTheHandshake(t *testing.T) {
@@ -246,7 +239,7 @@ func TestFetchCertTextTellsTheNextStep(t *testing.T) {
 		t.Fatalf("%d %s %s", c, out, errs)
 	}
 	sum := sha256.Sum256(der)
-	for _, must := range []string{"SHA-256: " + hex.EncodeToString(sum[:]), "Subject: CN=fake-sql-host", "Expires: ", "already expired", "config set probe.serverCertificate fetched"} {
+	for _, must := range []string{"SHA-256: " + hex.EncodeToString(sum[:]), "Subject: CN=fake-sql-host", "Expires: ", "already expired", "still pins it by exact match", "config set probe.serverCertificate fetched"} {
 		if !strings.Contains(out, must) {
 			t.Fatalf("text lacks %q:\n%s", must, out)
 		}
@@ -254,18 +247,19 @@ func TestFetchCertTextTellsTheNextStep(t *testing.T) {
 }
 
 func TestFetchCertWaitsForASlowButLiveServer(t *testing.T) {
-	// Limit load, not duration: every gap is shorter than the idle guard, the total is several times longer, and it still succeeds.
-	shrinkGuards(t, 2*time.Second, 600*time.Millisecond)
+	// Limit load, not duration: the server pauses before every answer for longer than the (shrunk) dial guard, which only covers the
+	// connect, so the slow answers must not fail the fetch. There is no read or write deadline at all.
+	shrinkDialGuard(t, 300*time.Millisecond)
 	cert, der := testCert(t, time.Now().Add(time.Hour))
 	f := startFakeTDS(t, "ok", cert)
-	f.gap = 200 * time.Millisecond
+	f.gap = 400 * time.Millisecond
 	g, dir := fetchRig(t, func(p *blackbox.Probe) { p.Port = f.port() })
 	start := time.Now()
 	c, out, errs := g.do("sql-fetch-cert", "--json")
 	if c != 0 {
 		t.Fatalf("%d %s %s", c, out, errs)
 	}
-	if took := time.Since(start); took < 600*time.Millisecond {
+	if took := time.Since(start); took < 800*time.Millisecond {
 		t.Fatalf("the fake was not slow enough to prove anything: %v", took)
 	}
 	if got, _ := os.ReadFile(filepath.Join(dir, blackbox.FetchedCertName)); !bytes.Equal(got, der) { //nolint:gosec // test file
@@ -284,14 +278,13 @@ func TestFetchCertFailuresAreFixedReasons(t *testing.T) {
 		port   int
 		reason string
 	}{
-		{"silent server hits only the idle guard", "silent", 0, reasonFetchTimeout},
 		{"not a SQL Server answer", "garbage", 0, reasonFetchProtocol},
 		{"server without encryption", "notsup", 0, reasonFetchTLS},
-		{"nothing listening", "", closedPort, reasonFetchConnect},
+		{"nothing listening fails fast on connect", "", closedPort, reasonFetchConnect},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			shrinkGuards(t, 2*time.Second, 300*time.Millisecond)
+			shrinkDialGuard(t, 2*time.Second)
 			port := tc.port
 			if tc.mode != "" {
 				port = startFakeTDS(t, tc.mode, cert).port()
@@ -379,7 +372,7 @@ func TestFetchCertFindsANamedInstanceThroughTheBrowser(t *testing.T) {
 }
 
 func TestBrowserPortRefusals(t *testing.T) {
-	shrinkGuards(t, 300*time.Millisecond, time.Second)
+	shrinkDialGuard(t, 300*time.Millisecond)
 	old := sqlBrowserAddr
 	t.Cleanup(func() { sqlBrowserAddr = old })
 	for name, answer := range map[string]func([]byte) []byte{

@@ -49,7 +49,12 @@ func (s StoredLogin) Validate() error {
 // TrustServerCertificate (connDSN enforces that).
 func (s StoredLogin) Conn(base ConnConfig) ConnConfig {
 	l := s.Login
-	base.Server = s.Server
+	// A stored login for this PC's default instance (no instance in its name) must not drop the probe.instance the base carries:
+	// sqlConnConfig puts it into base.Server (for example (local)\SQL2022), so that name is kept. A stored server that names its own
+	// instance or another machine always wins.
+	if !localDefaultTarget(s.Server) || !localInstanceTarget(base.Server) {
+		base.Server = s.Server
+	}
 	// probe.port (BL-811) names a port on THIS machine. A stored login that
 	// reaches another server, or names an instance, carries its own port
 	// lookup, so the probe port does not apply to it.
@@ -59,6 +64,18 @@ func (s StoredLogin) Conn(base ConnConfig) ConnConfig {
 	}
 	base.TrustServerCertificate = s.TrustServerCertificate
 	return base
+}
+
+// localDefaultTarget reports whether server is this PC's default instance: a local host name and no instance.
+func localDefaultTarget(server string) bool {
+	_, instance, _, _ := splitTarget(server)
+	return instance == "" && CheckLocalTarget(server) == nil
+}
+
+// localInstanceTarget reports whether server is a named instance on this PC.
+func localInstanceTarget(server string) bool {
+	_, instance, _, _ := splitTarget(server)
+	return instance != "" && CheckLocalTarget(server) == nil
 }
 
 func loginPath(dir string) string { return filepath.Join(dir, LoginFile) }

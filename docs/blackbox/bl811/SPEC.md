@@ -22,7 +22,7 @@ On BG-SRV-UK-01 (SQL Server 2022, TCP port 1655, self-signed instance certificat
   not healthy and a valid code exists. `sql-status --json` carries `sql.reason`.
 - The reason is read for `sql-status` only. It is not served on `/status` (rule C11 keeps four public fields; `SQLStatus.Reason` is
   `json:"-"`).
-- `timeout` is reported only when a real connect guard (5 s dial) or an idle guard expired, never because a read was merely slow.
+- `timeout` is reported only when a real connect guard (5 s dial) expired, never because a read was merely slow.
 
 ### (b) Port and instance
 
@@ -73,9 +73,9 @@ setting restarts the SQL service.
 ## Load not duration
 
 The footprint rule limits load (CPU, memory, disk, IO, SQL statements), not how long something takes. A slow reply from the server is
-not a failure. So `sql-fetch-cert` has no hard overall timeout: it has a dial guard (5 s, a real connect that does not complete) and an
-idle read deadline that is reset on every byte of progress, so a slow but live server is awaited (a test proves it). The reason
-`timeout` is reported only when the dial guard or the idle guard expires, never because a read took long. This change does not alter the
+not a failure. So `sql-fetch-cert` has no hard overall timeout and no read or write deadline: it has only a dial guard (5 s, a real connect that
+does not complete), so a slow server is always awaited (a test proves it). The command is bounded by the process lifetime and the Salt
+wrapper's own limit. The reason `timeout` is reported only when the dial guard expires, never because a read took long. This change does not alter the
 SQL runner's per-statement timeouts (they are reviewed separately) and adds no new hard limit.
 
 ## Footprint budget (per change)

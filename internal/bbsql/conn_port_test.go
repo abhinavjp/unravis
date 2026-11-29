@@ -191,3 +191,33 @@ func TestStoredLoginAndProbePort(t *testing.T) {
 		t.Errorf("a bad port was silently changed to %d", c.Port)
 	}
 }
+
+// BL-811 review: probe.instance reaches a stored login for this PC's default
+// instance (the base carries it in Server), while a stored server that names
+// its own instance or another machine keeps its own name.
+func TestStoredLoginKeepsTheProbeInstance(t *testing.T) {
+	l := Login{User: "u", Password: "p"}
+	base := ConnConfig{Server: `(local)\SQL2022`, Port: 1655}
+	for _, server := range []string{"(local)", "localhost", ".", "127.0.0.1"} {
+		c := (StoredLogin{Server: server, Login: l}).Conn(base)
+		if c.Server != `(local)\SQL2022` {
+			t.Errorf("%s: server = %q, want the probe instance kept", server, c.Server)
+		}
+		if c.Port != 0 {
+			t.Errorf("%s: an instance never takes a fixed port, got %d", server, c.Port)
+		}
+		if _, err := connDSN(c); err != nil {
+			t.Errorf("%s: refused: %v", server, err)
+		}
+	}
+	for _, server := range []string{"sql01.corp.example", "sql01.corp.example,1433", `sql01.corp.example\PROD`, `(local)\OWN`, `localhost\OWN`} {
+		if c := (StoredLogin{Server: server, Login: l}).Conn(base); c.Server != server {
+			t.Errorf("%s: server = %q, the stored name must win", server, c.Server)
+		}
+	}
+	// No probe instance: the stored name is used as before, with the probe port.
+	c := (StoredLogin{Server: "localhost", Login: l}).Conn(ConnConfig{Server: "(local)", Port: 1655})
+	if c.Server != "localhost" || c.Port != 1655 {
+		t.Errorf("no probe instance: server/port = %q/%d, want localhost/1655", c.Server, c.Port)
+	}
+}
