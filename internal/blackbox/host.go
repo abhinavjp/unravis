@@ -230,6 +230,20 @@ func (g *processChangeGate) collectUntil(now, deadline time.Time) (Sample, error
 	return g.inner.Collect(now)
 }
 
+// HostError and setStop pass the group collector's values through.
+func (g *processChangeGate) HostError() error {
+	if c, ok := g.inner.(*groupCollector); ok {
+		return c.HostError()
+	}
+	return nil
+}
+
+func (g *processChangeGate) setStop(stop <-chan struct{}) {
+	if c, ok := g.inner.(*groupCollector); ok {
+		c.setStop(stop)
+	}
+}
+
 func (g *processChangeGate) ThrottleMarks() []throttleMark {
 	if c, ok := g.inner.(*groupCollector); ok {
 		return c.ThrottleMarks()

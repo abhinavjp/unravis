@@ -77,7 +77,11 @@ func (w *workerSlot) start(now time.Time, fn func() (any, error)) {
 }
 
 // wait polls first, so a completed read can land even after the round deadline.
-func (w *workerSlot) wait(limit time.Duration) {
+func (w *workerSlot) wait(limit time.Duration) { w.waitOr(limit, nil) }
+
+// waitOr is wait that also gives up when stop closes. Only the wait is
+// abandoned: the read stays in flight and keeps its slot.
+func (w *workerSlot) waitOr(limit time.Duration, stop <-chan struct{}) {
 	if !w.busy {
 		return
 	}
@@ -96,6 +100,7 @@ func (w *workerSlot) wait(limit time.Duration) {
 	case out := <-w.ch:
 		w.deliver(out)
 	case <-timer.C:
+	case <-stop:
 	}
 }
 
@@ -141,6 +146,12 @@ type groupCollector struct {
 	base   time.Duration
 	last   time.Time
 	marks  []throttleMark
+	// stop closes when the recorder is stopping: waits end early and no new
+	// read starts. A read already in flight is never cancelled.
+	stop <-chan struct{}
+	// hostErr is a real host read error that did not abort the round: the
+	// sample kept its group readings and marks the host as missing.
+	hostErr error
 
 	hostDur   time.Duration
 	slowName  string
@@ -157,6 +168,22 @@ func (c *groupCollector) GroupCount() int { return len(c.groups) }
 
 func (c *groupCollector) Timings() (host time.Duration, slowGroup string, slow time.Duration) {
 	return c.hostDur, c.slowName, c.slowDur
+}
+
+// HostError is the last round's host read error when the round still kept its
+// group readings, or nil.
+func (c *groupCollector) HostError() error { return c.hostErr }
+
+// setStop gives the collector the recorder's stop signal.
+func (c *groupCollector) setStop(stop <-chan struct{}) { c.stop = stop }
+
+func (c *groupCollector) stopped() bool {
+	select {
+	case <-c.stop:
+		return true
+	default:
+		return false
+	}
 }
 
 // ThrottleMarks is the last pass's recorder decisions. The slice is reused.
@@ -188,25 +215,38 @@ func (c *groupCollector) collect(now time.Time, gate *processChangeGate, deadlin
 	}
 	c.marks, c.gt = c.marks[:0], c.gt[:0]
 	c.groupsDur, c.hostDur, c.slowName, c.slowDur = 0, 0, "", 0
+	c.hostErr = nil
 	clockBack := !c.last.IsZero() && now.Before(c.last)
 	c.last = now
+
+	// One target and process view per round, resolved here on the tick
+	// goroutine before any read starts. It does not depend on the host slot, so
+	// a host read stuck in flight never freezes the view the groups see.
+	if gate != nil {
+		gate.resolve(now)
+	}
 
 	host := &c.innerW
 	host.thisRound = false
 	host.wait(0)
-	if !host.busy && !host.ready {
-		host.start(now, func() (any, error) {
-			if gate != nil {
-				gate.resolve(now)
-			}
-			return c.inner.Collect(now)
-		})
-		host.wait(min(hostSerialWait, time.Until(deadline)/time.Duration(len(c.groups)+1)))
-	}
-	if host.ready && host.out.err != nil {
+	// lateHostErr is a real error from a read started in an earlier round. It
+	// takes this round's host slot: the groups still run and keep their readings.
+	var lateHostErr error
+	switch {
+	case host.ready && host.out.err != nil:
 		out := host.take()
 		c.hostDur = out.dur
-		return Sample{}, out.err
+		lateHostErr = out.err
+	case !host.busy && !host.ready && !c.stopped():
+		host.start(now, func() (any, error) { return c.inner.Collect(now) })
+		host.waitOr(min(hostSerialWait, time.Until(deadline)/time.Duration(len(c.groups)+1)), c.stop)
+		// Only a fast synchronous error (read started and failed within the
+		// serial wait) ends the round before the groups run.
+		if host.ready && host.out.err != nil {
+			out := host.take()
+			c.hostDur = out.dur
+			return Sample{}, out.err
+		}
 	}
 
 	groupsStart := time.Now()
@@ -224,12 +264,19 @@ func (c *groupCollector) collect(now time.Time, gate *processChangeGate, deadlin
 			continue
 		}
 		name := g.Name()
+		// A dormant group keeps its silent applicability probe on the normal
+		// cadence: no back-off skip, no Missing entry, no marker.
+		dormant := dormantNow(g)
 		switch {
-		case now.Before(w.retry) && !coreTier(name):
+		case c.stopped():
+			// The recorder is stopping: start nothing new. The group is named
+			// as not read, with no marker (this is not a back-off).
+			skipped = append(skipped, name)
+		case !dormant && now.Before(w.retry) && !coreTier(name):
 			skipped = append(skipped, name)
 			c.mark(throttleFailing, name)
 			c.gt = append(c.gt, groupTime{Name: name, Outcome: "skipped"})
-		case c.ownSkip(g, now, w.last):
+		case !dormant && c.ownSkip(g, now, w.last):
 			skipped = append(skipped, name)
 			c.mark(c.budget.reason, name)
 			c.gt = append(c.gt, groupTime{Name: name, Outcome: "skipped"})
@@ -242,25 +289,32 @@ func (c *groupCollector) collect(now time.Time, gate *processChangeGate, deadlin
 			// time as the clock for deterministic replay and tests.
 			readAt := now.Add(time.Since(start))
 			w.start(now, func() (any, error) { return g.Collect(readAt, dt) })
-			w.wait(min(groupSerialWait, time.Until(deadline)/time.Duration(len(c.groups)-i)))
+			w.waitOr(min(groupSerialWait, time.Until(deadline)/time.Duration(len(c.groups)-i)), c.stop)
 		}
 	}
 
 	var s Sample
 	var hostErr error
 	if host.thisRound {
-		host.wait(time.Until(deadline))
+		host.waitOr(time.Until(deadline), c.stop)
 	} else {
 		host.wait(0)
 	}
-	if host.ready {
+	switch {
+	case lateHostErr != nil:
+		hostErr = lateHostErr
+		s.Missing = append(s.Missing, MissingHostError)
+	case host.ready:
 		out := host.take()
 		c.hostDur = out.dur
 		hostErr = out.err
 		if hostErr == nil {
 			s, _ = out.v.(Sample)
+		} else {
+			// A slow read that ended in an error after the groups started.
+			s.Missing = append(s.Missing, MissingHostError)
 		}
-	} else {
+	default:
 		hostErr = errHostBusy
 		c.mark(throttleStillRunning, hostGroup)
 		s.Missing = append(s.Missing, MissingHostBusy)
@@ -270,7 +324,7 @@ func (c *groupCollector) collect(now time.Time, gate *processChangeGate, deadlin
 	for i, g := range c.groups {
 		w := &c.slots[i]
 		if w.thisRound {
-			w.wait(time.Until(deadline))
+			w.waitOr(time.Until(deadline), c.stop)
 		} else {
 			w.wait(0)
 		}
@@ -284,8 +338,15 @@ func (c *groupCollector) collect(now time.Time, gate *processChangeGate, deadlin
 		}
 	}
 	c.groupsDur = time.Since(groupsStart)
-	if hostErr != nil && (!errors.Is(hostErr, errHostBusy) || !groupRead) {
-		return Sample{}, hostErr
+	if hostErr != nil {
+		if !groupRead {
+			return Sample{}, hostErr
+		}
+		// The groups were read: keep them. A real host error stays visible
+		// through HostError, the same way a failed round is reported.
+		if !errors.Is(hostErr, errHostBusy) {
+			c.hostErr = hostErr
+		}
 	}
 	s.Missing = dedupMissing(s.Missing)
 	return s, nil

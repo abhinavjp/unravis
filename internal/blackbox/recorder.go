@@ -208,6 +208,11 @@ func (r *Recorder) limits() Limits {
 // is taken at once.
 func (r *Recorder) Run(ctx context.Context) error {
 	r.diagStart()
+	// The collector's waits end early when the recorder stops. A read already
+	// in flight is never cancelled; only the wait for it is abandoned.
+	if c, ok := r.o.Collector.(interface{ setStop(<-chan struct{}) }); ok {
+		c.setStop(ctx.Done())
+	}
 	if ticks := r.o.Ticks; ticks != nil {
 		// Test path: the caller drives the ticks.
 		r.Tick(r.now())
@@ -377,9 +382,23 @@ func (r *Recorder) Tick(now time.Time) {
 		r.collectOK = false
 		return
 	}
-	r.collectOK = true
-	r.recoveredEvent(&r.collectF, now, EventCollectRecovered)
-	if s.HostSkipped() {
+	var hostErr error
+	if c, ok := r.o.Collector.(interface{ HostError() error }); ok {
+		hostErr = c.HostError()
+	}
+	if hostErr == nil {
+		r.collectOK = true
+		r.recoveredEvent(&r.collectF, now, EventCollectRecovered)
+	}
+	switch {
+	case hostErr != nil:
+		// The host read ended in a real error but the group readings were kept.
+		// The error goes through the collect-failed events; the sample is still
+		// appended below with its host fields absent.
+		rd.Err = eventCode(hostErr)
+		r.collectOK = false
+		r.failureEvent(&r.collectF, now, eventCode(hostErr), EventCollectFailed, EventCollectStillFailing)
+	case s.HostSkipped():
 		// The groups were read but the host was not: the sample is kept, its host
 		// fields are absent (a gap in the host lines, never 0), and this says why.
 		code := codeHostSlow
@@ -388,7 +407,7 @@ func (r *Recorder) Tick(now time.Time) {
 		}
 		rd.Err = code
 		r.failureEvent(&r.hostF, now, code, EventHostSlow, EventHostStillSlow)
-	} else {
+	default:
 		r.recoveredEvent(&r.hostF, now, EventHostRecovered)
 	}
 

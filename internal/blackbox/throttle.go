@@ -69,8 +69,12 @@ func (s *Store) recordThrottled(now time.Time, marks []throttleMark) {
 	}
 	wrote := false
 	for _, mark := range marks {
-		if last, ok := s.lastThrottle[mark]; ok && now.Sub(last) < throttleMarkEvery {
-			continue
+		// A negative delta (the clock stepped back, or a restart seeded the
+		// limiter from a future-dated event) is due: the marker is written.
+		if last, ok := s.lastThrottle[mark]; ok {
+			if d := now.Sub(last); d >= 0 && d < throttleMarkEvery {
+				continue
+			}
 		}
 		s.lastThrottle[mark] = now
 		s.event(now, EventThrottled, mark.detail())

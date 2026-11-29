@@ -77,6 +77,10 @@ type Sample struct {
 const (
 	MissingHostSlow = "host: slow"
 	MissingHostBusy = "host: busy"
+	// MissingHostError is a host read that ended in a real error while the
+	// groups of the round were kept. The error itself is raised as a
+	// collect-failed event, never written into the sample.
+	MissingHostError = "host: error"
 )
 
 // hostBusyWord says the host read of this sample was skipped because an earlier
@@ -95,7 +99,7 @@ func hostBusyWord(s Sample) bool {
 // as a gap in the host lines, never as 0 percent CPU.
 func (s Sample) HostSkipped() bool {
 	for _, m := range s.Missing {
-		if m == MissingHostSlow || m == MissingHostBusy {
+		if m == MissingHostSlow || m == MissingHostBusy || m == MissingHostError {
 			return true
 		}
 	}
