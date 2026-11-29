@@ -194,6 +194,30 @@ test('machine rules: the matrix shows allowed and not allowed in words, the draw
   assert.equal(t.calls[1].id, 'machines.resume');
 });
 
+test('the Pause dialog keeps Shift+Tab and Tab inside it, treating a radio group as one stop', async () => {
+  const t = ops({ policy: policyFixture() });
+  await t.click({ ops: 'modal-pause', name: 'bp-pc-7' });
+  t.type('pchoice', 'drain');
+  const mk = (id, extra) => Object.assign({ id, offsetParent: {}, focused: false, focus() { this.focused = true; sb.document.activeElement = this; } }, extra);
+  const sb = t.sb;
+  const radios = ['new', 'hold', 'drain'].map((v) => mk('r-' + v, { type: 'radio', name: 'pchoice', checked: v === 'drain' }));
+  const go = mk('go', { type: 'submit' }); const cancel = mk('cancel', { type: 'submit' });
+  const all = [...radios, go, cancel];
+  const dlg = { contains: (x) => all.includes(x), querySelectorAll: (q) => (q.startsWith('input[type="radio"]') ? radios : all) };
+  sb.document.querySelector = (q) => (q === '.dlg' ? dlg : null);
+  const press = (shiftKey) => { let prevented = false; t.Ops.trapTab({ key: 'Tab', shiftKey, preventDefault() { prevented = true; } }); return prevented; };
+  sb.document.activeElement = radios[2];
+  assert.equal(press(true), true, 'Shift+Tab from the checked radio, the first stop, wraps to the last control');
+  assert.equal(sb.document.activeElement, cancel);
+  sb.document.activeElement = cancel;
+  assert.equal(press(false), true, 'Tab from the last control wraps to the checked radio');
+  assert.equal(sb.document.activeElement, radios[2]);
+  sb.document.activeElement = go;
+  assert.equal(press(true), false, 'Shift+Tab inside the dialog is left alone');
+  sb.document.activeElement = { id: 'behind' };
+  assert.equal(press(true), true, 'focus outside the dialog is pulled back in');
+});
+
 test('machine rules: Set policy runs a dry run first, shows the stranded jobs, and saves only with base and the same ids', async () => {
   const t = ops({ policy: policyFixture() });
   await t.click({ ops: 'pol-open', project: 'abhinavjp/brain' });

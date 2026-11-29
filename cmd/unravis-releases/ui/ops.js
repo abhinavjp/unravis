@@ -608,7 +608,10 @@ const Ops = (() => {
   function trapTab(e) {
     if (e.key !== 'Tab' || !O.modal) return;
     const d = $('.dlg'); if (!d) return;
-    const f = [...d.querySelectorAll('button:not([disabled]),input:not([disabled]),a[href],summary')].filter((x) => x.offsetParent !== null);
+    // A radio group is one tab stop: only the checked radio (or the first, if none is checked) counts.
+    const radios = [...d.querySelectorAll('input[type="radio"]:not([disabled])')];
+    const stops = new Set(radios.filter((r) => { const g = radios.filter((x) => x.name === r.name); return g.some((x) => x.checked) ? r.checked : r === g[0]; }));
+    const f = [...d.querySelectorAll('button:not([disabled]),input:not([disabled]),a[href],summary')].filter((x) => x.offsetParent !== null && (x.type !== 'radio' || stops.has(x)));
     if (!f.length) return;
     const first = f[0]; const last = f[f.length - 1];
     if (e.shiftKey && (document.activeElement === first || !d.contains(document.activeElement))) { e.preventDefault(); last.focus(); }
@@ -707,6 +710,6 @@ const Ops = (() => {
   // A new page: forget what was half done there.
   function reset() { O.confirm = null; O.note = null; O.edit = null; O.modal = null; O.reason = ''; }
 
-  return { isFull, fullWord, viewQueue, viewHolds, viewActivity, mstat, machineActs, machinesNote, machinesExtra, activeHolds, projName, queueDetail, counts, bind, keepDialogFocus, escape, reset, state: O, allowed, actionWord, plainFail,
+  return { isFull, fullWord, viewQueue, viewHolds, viewActivity, mstat, machineActs, machinesNote, machinesExtra, activeHolds, projName, queueDetail, counts, bind, keepDialogFocus, trapTab, escape, reset, state: O, allowed, actionWord, plainFail,
     waitReason, waitForRun, heldCount, machineProblem, stoppedReporting, nextFree, statusResult, replacement };
 })();
