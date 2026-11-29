@@ -488,7 +488,7 @@ func secureSQLDir(dir, sid string) error {
 		if err != nil {
 			return err
 		}
-		if !trustedOwner(owner, self) {
+		if !trustedChildOwner(owner, self, sid) {
 			return fmt.Errorf("blackbox: an existing SQL data file has an untrusted owner")
 		}
 		children = append(children, child)
@@ -974,12 +974,11 @@ func writeDACL(path string, header []byte, entries [][]byte) error {
 // theirs to lock). Any other owner — an ordinary user who pre-created the
 // folder — is untrusted and refuses adoption (W7-03).
 //
-// This is the rule for objects the installer ADOPTS: the folder chain above the
-// SQL data folder and the files already inside it. They belong to whoever made
-// them, and an install must not re-own an operator's folders to satisfy a proof,
-// so the installing token counts here. The objects the installer CREATES are held
-// to the stricter trustedFileOwner (in sqlservice.go), because there the install
-// chooses the owner itself and must not leave it to chance.
+// This is the rule for the folder chain the installer adopts. An install must
+// not re-own an operator's folders to satisfy a proof, so the installing token
+// counts here. Files inside the SQL data folder follow trustedChildOwner.
+// Objects the installer creates follow trustedFileOwner because the installer
+// chooses their owner.
 func trustedOwner(owner, self string) bool {
 	return strings.EqualFold(owner, sidSystemSID) ||
 		strings.EqualFold(owner, "S-1-5-32-544") ||
