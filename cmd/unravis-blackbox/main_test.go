@@ -663,3 +663,20 @@ func TestUpdateWhenNotInstalledIsAFixedReason(t *testing.T) {
 		t.Fatalf("%d %s", c, out)
 	}
 }
+
+func TestUpdateFailureJSONCarriesTheCauseAsDetail(t *testing.T) {
+	r := newRig(t)
+	if c, _, _ := r.do(append([]string{"install"}, r.args...)...); c != 0 {
+		t.Fatal("install")
+	}
+	if err := os.Remove(r.env.exe); err != nil { // the new program cannot be read
+		t.Fatal(err)
+	}
+	c, out, _ := r.do("update", "--json")
+	if c != exitFail || !strings.Contains(out, `"reason":"update-failed"`) || !strings.Contains(out, `"message":`) {
+		t.Fatalf("%d %s", c, out)
+	}
+	if !strings.Contains(out, `"detail":"open unravis-blackbox.exe: `) || strings.Contains(out, r.dir) {
+		t.Fatalf("detail missing or holds a folder: %s", out)
+	}
+}

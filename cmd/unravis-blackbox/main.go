@@ -271,7 +271,14 @@ func reasonOf(err error) string {
 func (a answer) fail(err error) int {
 	reason := reasonOf(err)
 	if a.asJSON {
-		_ = json.NewEncoder(a.out).Encode(map[string]any{"ok": false, "reason": reason, "message": err.Error()})
+		out := map[string]any{"ok": false, "reason": reason, "message": err.Error()}
+		var ue *blackbox.UpdateError
+		if errors.As(err, &ue) {
+			if d := ue.Detail(); d != "" {
+				out["detail"] = d // the cause behind the plain message
+			}
+		}
+		_ = json.NewEncoder(a.out).Encode(out)
 	} else {
 		fmt.Fprintln(a.err, err.Error())
 	}

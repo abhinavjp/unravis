@@ -251,3 +251,128 @@ func (b bareEnv) FolderWritable(d string) error               { return b.e.Folde
 func (b bareEnv) FileSHA256(p string) (string, error)         { return b.e.FileSHA256(p) }
 func (b bareEnv) ProbeStatus(h string, p int, k string) error { return b.e.ProbeStatus(h, p, k) }
 func (b bareEnv) Sleep(d time.Duration)                       { b.e.Sleep(d) }
+
+// refuseRenames makes the swap's rename fail the first n times it is called (all
+// times when n < 0), then lets the real rename through. It returns the call count.
+func refuseRenames(g *svcRig, n int, err error) *int {
+	calls := new(int)
+	g.m.rename = func(from, to string) error {
+		*calls++
+		if n < 0 || *calls <= n {
+			return &os.LinkError{Op: "rename", Old: from, New: to, Err: err}
+		}
+		return os.Rename(from, to)
+	}
+	return calls
+}
+
+func TestUpdateRenameFailsTwiceThenSucceeds(t *testing.T) {
+	g := updateRig(t)
+	calls := refuseRenames(g, 2, errors.New("Access is denied."))
+	res, err := g.m.Update()
+	if err != nil || !res.Updated || !res.Restarted {
+		t.Fatalf("%+v %v", res, err)
+	}
+	if *calls != 3 {
+		t.Fatalf("rename tried %d times", *calls)
+	}
+	if g.svc.state != SvcRunning || updText(t, g.installedExe()) != "MZ program, newer" {
+		t.Fatal("not updated and running")
+	}
+	if g.env.slept < swapFirstWait+2*swapFirstWait {
+		t.Fatalf("slept %v: no backoff", g.env.slept)
+	}
+}
+
+func TestUpdateRenameAlwaysFailsKeepsTheOldProgramRunning(t *testing.T) {
+	g := updateRig(t)
+	calls := refuseRenames(g, -1, errors.New("Access is denied."))
+	_, err := g.m.Update()
+	var ue *UpdateError
+	if !errors.As(err, &ue) || ue.Reason != ReasonUpdateFailed || !ue.RolledBack || !ue.Running {
+		t.Fatalf("%#v", err)
+	}
+	if !strings.Contains(ue.Message, "could not be put in place") || !strings.Contains(ue.Message, "running with the previous program") {
+		t.Fatal(ue.Message)
+	}
+	if updText(t, g.installedExe()) != "MZ program" || g.svc.state != SvcRunning {
+		t.Fatal("the old recorder was not left in place and running")
+	}
+	if !strings.Contains(ue.Detail(), "Access is denied.") {
+		t.Fatalf("detail %q", ue.Detail())
+	}
+	// Footprint: a bounded retry, once, and nothing more to wait for.
+	if *calls > 12 || g.env.slept > 16*time.Second {
+		t.Fatalf("%d rename attempts, slept %v", *calls, g.env.slept)
+	}
+	left, _ := filepath.Glob(g.installedExe() + ".*-*")
+	if len(left) != 0 {
+		t.Fatalf("temporary files left: %v", left)
+	}
+	// The failure is in the diagnostics log, with file names only.
+	diag := updText(t, filepath.Join(g.cfg.Folder, DiagFileName))
+	if !strings.Contains(diag, " update result=failed rolledBack=true running=true detail=rename_") || !strings.Contains(diag, "Access_is_denied.") {
+		t.Fatalf("diagnostics log:\n%s", diag)
+	}
+	if strings.Contains(diag, g.root) {
+		t.Fatalf("a folder path is in the diagnostics log:\n%s", diag)
+	}
+}
+
+func TestUpdateRenameFailsAndRollbackWriteFailsButOldProgramIsStillThere(t *testing.T) {
+	g := updateRig(t)
+	if err := os.Remove(g.installedExe() + OldProgramSuffix); err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	calls := refuseRenames(g, -1, errors.New("Access is denied."))
+	_, err := g.m.Update()
+	var ue *UpdateError
+	if !errors.As(err, &ue) || !ue.RolledBack || !ue.Running {
+		t.Fatalf("%#v", err)
+	}
+	if g.svc.state != SvcRunning || updText(t, g.installedExe()) != "MZ program" {
+		t.Fatal("the recorder was left stopped")
+	}
+	// The installed program was proven to be the old one, so no write-back was tried.
+	if *calls > swapAttempts {
+		t.Fatalf("%d rename calls: a rollback write was tried", *calls)
+	}
+}
+
+func TestUpdateReplacedByBadProgramAndRollbackWriteFailsStaysStopped(t *testing.T) {
+	g := updateRig(t)
+	g.svc.failStarts = 1 // the new program does not start
+	done := false
+	g.m.rename = func(from, to string) error {
+		if !done { // the swap itself works
+			done = true
+			return os.Rename(from, to)
+		}
+		return &os.LinkError{Op: "rename", Old: from, New: to, Err: errors.New("Access is denied.")}
+	}
+	_, err := g.m.Update()
+	var ue *UpdateError
+	if !errors.As(err, &ue) || ue.RolledBack || ue.Running {
+		t.Fatalf("%#v", err)
+	}
+	if !strings.Contains(ue.Message, "Remove the Blackbox and place it again") {
+		t.Fatal(ue.Message)
+	}
+	if g.svc.state == SvcRunning {
+		t.Fatal("a bad program was left running")
+	}
+}
+
+func TestUpdateFailureCauseIsPlainAndHasNoFolders(t *testing.T) {
+	link := &UpdateError{Cause: &os.LinkError{Op: "rename", Old: `C:\Program Files\Unravis Blackbox\unravis-blackbox.exe.new-123`, New: `C:\Program Files\Unravis Blackbox\unravis-blackbox.exe`, Err: errors.New("Access is denied.")}}
+	if got := link.Detail(); got != "rename unravis-blackbox.exe.new-123 unravis-blackbox.exe: Access is denied." {
+		t.Fatalf("%q", got)
+	}
+	plain := &UpdateError{Cause: errors.New(`open C:\data\x.exe: nope`)}
+	if got := plain.Detail(); got != "open x.exe: nope" {
+		t.Fatalf("%q", got)
+	}
+	if (&UpdateError{}).Detail() != "" {
+		t.Fatal("a failure with no cause has no detail")
+	}
+}
