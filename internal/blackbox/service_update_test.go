@@ -17,6 +17,7 @@ func updateRig(t *testing.T) *svcRig {
 	if _, err := g.m.Install(g.cfg); err != nil {
 		t.Fatal(err)
 	}
+	g.m.Svc = &twoSvc{host: g.svc, sql: &fakeSvc{}}
 	if err := os.WriteFile(g.env.exe, []byte("MZ program, newer"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -32,6 +33,211 @@ func updText(t *testing.T, p string) string {
 		t.Fatal(err)
 	}
 	return string(b)
+}
+
+type updateSQLControl struct {
+	*twoSvc
+	stateCalls int
+	stopErr    error
+}
+
+func (s *updateSQLControl) State(name string) (SvcState, error) {
+	if name == SQLServiceName {
+		s.stateCalls++
+	}
+	return s.twoSvc.State(name)
+}
+
+func (s *updateSQLControl) Stop(name string) error {
+	if name == SQLServiceName && s.stopErr != nil {
+		s.sql.calls = append(s.sql.calls, "stop")
+		return s.stopErr
+	}
+	return s.twoSvc.Stop(name)
+}
+
+func TestUpdateSQLService(t *testing.T) {
+	for _, tc := range []struct {
+		name                          string
+		initial, final                SvcState
+		fault, record, note           string
+		updated, restarted            bool
+		states, stops, starts, grants int
+	}{
+		{name: "running", initial: SvcRunning, final: SvcRunning, updated: true, restarted: true, states: 2, stops: 1, starts: 1, grants: 1},
+		{name: "stopped", initial: SvcStopped, final: SvcStopped, updated: true, states: 1, grants: 1},
+		{name: "not installed", updated: true, states: 1},
+		{name: "already current", initial: SvcRunning, final: SvcRunning, fault: "current"},
+		{name: "stop fails", initial: SvcRunning, final: SvcRunning, fault: "stop", states: 1, stops: 1},
+		{name: "staging fails", initial: SvcRunning, final: SvcRunning, fault: "stage", restarted: true, states: 2, stops: 1, starts: 1},
+		{name: "swap retries exhausted", initial: SvcRunning, final: SvcRunning, fault: "swap", restarted: true, states: 2, stops: 1, starts: 1},
+		{name: "recorder rollback replaces executable", initial: SvcRunning, final: SvcRunning, fault: "rollback", restarted: true, states: 2, stops: 1, starts: 1, grants: 1},
+		{name: "rollback SQL restart fails", initial: SvcRunning, final: SvcStopped, fault: "rollback start", note: "could not be restarted", states: 2, stops: 1, starts: 1, grants: 1},
+		{name: "grant fails", initial: SvcRunning, final: SvcStopped, fault: "grant", note: "launch permissions could not be restored", updated: true, states: 2, stops: 1, grants: 1},
+		{name: "start fails", initial: SvcRunning, final: SvcStopped, fault: "start", note: "could not be restarted", updated: true, states: 2, stops: 1, starts: 1, grants: 1},
+		{name: "missing record", initial: SvcRunning, final: SvcRunning, record: "missing", updated: true, restarted: true, states: 2, stops: 1, starts: 1},
+		{name: "other settings", initial: SvcStopped, final: SvcStopped, record: "custom", updated: true, states: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			g := updateRig(t)
+			sql := &fakeSvc{state: tc.initial}
+			svc := &updateSQLControl{twoSvc: &twoSvc{host: g.svc, sql: sql}}
+			env := &fakeSQLEnv{fakeEnv: g.env}
+			g.m.Svc, g.m.Env = svc, env
+			config := g.p.ConfigPath
+			if tc.record == "custom" {
+				config = filepath.Join(g.root, "custom.json")
+			}
+			if tc.initial != SvcNotInstalled && tc.record != "missing" {
+				if err := writeSQLInstallMarker(sqlInstallMarkerPath(g.prog), g.cfg.Folder, config); err != nil {
+					t.Fatal(err)
+				}
+			}
+			wantProgram := "MZ program"
+			if tc.updated {
+				wantProgram = "MZ program, newer"
+			}
+			sql.onStart = func() {
+				if g.svc.state != SvcRunning || (tc.updated && g.env.alive != 1) ||
+					updText(t, g.installedExe()) != wantProgram || len(env.sqlGranted) != tc.grants {
+					t.Fatal("SQL start preceded recorder recovery, verification, or its launch grant")
+				}
+			}
+			renameAttempts := 0
+			g.m.rename = func(from, to string) error {
+				renameAttempts++
+				if sql.state != SvcStopped && sql.state != SvcNotInstalled {
+					t.Fatal("swapped before SQL stopped")
+				}
+				if tc.fault == "swap" {
+					return errors.New("access denied")
+				}
+				return os.Rename(from, to) //nolint:gosec // test paths
+			}
+			switch tc.fault {
+			case "current":
+				g.env.exe = g.installedExe()
+			case "stop":
+				svc.stopErr = errors.New(g.root)
+			case "stage":
+				g.env.hashErr = func(path string) error {
+					if strings.Contains(filepath.Base(path), ".new-") {
+						return errors.New("cannot read staged program")
+					}
+					return nil
+				}
+			case "rollback", "rollback start":
+				g.env.aliveFails = 1
+			case "grant":
+				env.grantErr = errors.New(g.root)
+			}
+			if tc.fault == "start" || tc.fault == "rollback start" {
+				sql.startErr = errors.New(g.root)
+			}
+			hostCalls := len(g.svc.calls)
+			res, err := g.m.Update()
+			wantErr := !tc.updated && tc.fault != "current"
+			if (err != nil) != wantErr || res.Updated != tc.updated || res.SQLRestarted != tc.restarted {
+				t.Fatalf("update = %+v, %v", res, err)
+			}
+			if tc.fault == "stop" {
+				if err.Error() != "The SQL service could not be stopped, so nothing was changed." || len(g.svc.calls) != hostCalls || renameAttempts != 0 {
+					t.Fatalf("stop failure changed the recorder: %v, calls %v, swaps %d", err, g.svc.calls, renameAttempts)
+				}
+				if _, err := os.Stat(g.installedExe() + OldProgramSuffix); !errors.Is(err, os.ErrNotExist) {
+					t.Fatalf("unexpected backup after failed stop: %v", err)
+				}
+			}
+			if tc.fault == "swap" && renameAttempts != swapAttempts {
+				t.Fatalf("rename attempts = %d, want %d", renameAttempts, swapAttempts)
+			}
+			if g.svc.state != SvcRunning || sql.state != tc.final || updText(t, g.installedExe()) != wantProgram {
+				t.Fatalf("recorder %s, SQL %s, program %q", g.svc.state, sql.state, updText(t, g.installedExe()))
+			}
+			if svc.stateCalls != tc.states || sql.did("stop") != tc.stops || sql.did("start") != tc.starts || len(env.sqlGranted) != tc.grants {
+				t.Fatalf("SQL calls: state %d, stop %d, start %d, grant %d", svc.stateCalls, sql.did("stop"), sql.did("start"), len(env.sqlGranted))
+			}
+			if tc.grants != 0 {
+				sid, err := sqlServiceSID(SQLServiceName)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if want := strings.Join([]string{g.installedExe(), g.p.ConfigPath, sid}, " "); env.sqlGranted[0] != want {
+					t.Fatalf("grant = %q, want %q", env.sqlGranted[0], want)
+				}
+			}
+			if tc.note == "" {
+				if res.SQLNote != "" {
+					t.Fatalf("unexpected SQL note %q", res.SQLNote)
+				}
+				return
+			}
+			if !strings.Contains(res.SQLNote, tc.note) || strings.ContainsAny(res.SQLNote, "\\/") ||
+				(err != nil && !strings.Contains(err.Error(), res.SQLNote)) {
+				t.Fatalf("SQL note = %q, error = %v", res.SQLNote, err)
+			}
+			diag := updText(t, filepath.Join(g.cfg.Folder, DiagFileName))
+			if strings.Count(diag, " update ") != 1 || !strings.Contains(diag, "sqlNote=") || strings.Contains(diag, g.root) {
+				t.Fatalf("diagnostics log:\n%s", diag)
+			}
+		})
+	}
+}
+
+type asyncUpdateSQLControl struct {
+	*updateSQLControl
+	query func(SvcState) SvcState
+}
+
+func (s *asyncUpdateSQLControl) waitForUpdateService(_ string, want SvcState, within time.Duration, sleep func(time.Duration)) error {
+	return waitForService(want, within, sleep, func() (SvcState, error) { return s.query(want), nil })
+}
+
+func TestUpdateSQLServiceWaitsForAsynchronousTransitions(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		timeoutState SvcState
+	}{
+		{name: "stop and start complete"},
+		{name: "stop times out", timeoutState: SvcStopped},
+		{name: "start times out", timeoutState: SvcRunning},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fail := tc.timeoutState
+			g := updateRig(t)
+			sql := &fakeSvc{state: SvcRunning}
+			svc := &updateSQLControl{twoSvc: &twoSvc{host: g.svc, sql: sql}}
+			queries := make(map[SvcState]int)
+			g.m.Svc = &asyncUpdateSQLControl{updateSQLControl: svc, query: func(want SvcState) SvcState {
+				queries[want]++
+				if fail == want || queries[want] == 1 {
+					if want == SvcStopped {
+						return SvcStopPending
+					}
+					return SvcStartPending
+				}
+				return sql.state
+			}}
+			res, err := g.m.Update()
+			if (err != nil) != (fail == SvcStopped) || res.Updated != (fail != SvcStopped) ||
+				res.SQLRestarted != (fail != SvcRunning) || (res.SQLNote != "") != (fail == SvcRunning) {
+				t.Fatalf("update = %+v, %v", res, err)
+			}
+			if fail == SvcStopped && (g.svc.did("stop") != 0 || updText(t, g.installedExe()) != "MZ program") {
+				t.Fatal("a pending SQL stop changed the recorder")
+			}
+			wantWait := 500 * time.Millisecond
+			switch fail {
+			case SvcStopped:
+				wantWait = updateStopTimeout + 250*time.Millisecond
+			case SvcRunning:
+				wantWait = updateStartTimeout + 250*time.Millisecond
+			}
+			if g.env.slept != wantWait || svc.stateCalls != 1 || sql.did("stop") != 1 || sql.did("start") != 1 {
+				t.Fatalf("wait %v, state calls %d, SQL calls %v", g.env.slept, svc.stateCalls, sql.calls)
+			}
+		})
+	}
 }
 
 func TestUpdateHappyPathRestartsARunningRecorder(t *testing.T) {
@@ -66,8 +272,8 @@ func TestUpdateHappyPathRestartsARunningRecorder(t *testing.T) {
 }
 
 func TestUpdateAlreadyCurrentChangesNothing(t *testing.T) {
-	g := newSvcRig(t)
-	if _, err := g.m.Install(g.cfg); err != nil {
+	g := updateRig(t)
+	if err := os.WriteFile(g.env.exe, []byte(updText(t, g.installedExe())), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	calls := len(g.svc.calls)
@@ -408,7 +614,7 @@ func TestUpdateFailureCauseIsPlainAndHasNoFolders(t *testing.T) {
 	if got := link.Detail(); got != "rename unravis-blackbox.exe.new-123 unravis-blackbox.exe: Access is denied." {
 		t.Fatalf("%q", got)
 	}
-	plain := &UpdateError{Cause: errors.New(`open C:\data\x.exe: nope`)}
+	plain := &UpdateError{Cause: errors.New(`open C:\data\x.exe: nope`)} // winok: tests path redaction in an error string
 	if got := plain.Detail(); got != "open x.exe: nope" {
 		t.Fatalf("%q", got)
 	}

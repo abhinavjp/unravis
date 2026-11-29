@@ -632,12 +632,44 @@ func TestInstallWithABindAddressProbesThatAddress(t *testing.T) {
 	}
 }
 
+type memUpdateSvc struct {
+	*memSvc
+	sql memSvc
+}
+
+func (s *memUpdateSvc) State(name string) (blackbox.SvcState, error) {
+	if name == blackbox.SQLServiceName {
+		return s.sql.State(name)
+	}
+	return s.memSvc.State(name)
+}
+
+func (s *memUpdateSvc) Stop(name string) error {
+	if name == blackbox.SQLServiceName {
+		return s.sql.Stop(name)
+	}
+	return s.memSvc.Stop(name)
+}
+
+func (s *memUpdateSvc) Start(name string) error {
+	if name == blackbox.SQLServiceName {
+		return s.sql.Start(name)
+	}
+	return s.memSvc.Start(name)
+}
+
 func TestUpdateCommandReplacesTheProgramAndKeepsTheSettings(t *testing.T) {
 	r := newRig(t)
+	svc := &memUpdateSvc{memSvc: r.svc}
+	r.d.mgr.Svc = svc
 	if c, _, errs := r.do("update", "--json"); c != exitFail {
 		t.Fatalf("%d %s", c, errs)
 	}
-	if c, _, _ := r.do(append([]string{"install"}, r.args...)...); c != 0 {
+	cfg := blackbox.Default()
+	cfg.Name = "box-1"
+	cfg.Folder = filepath.Join(r.dir, "rec")
+	cfg.LogPaths = []string{r.dir}
+	if c, _, _ := r.do("install", "--config", submitFile(t, cfg)); c != 0 {
 		t.Fatal("install")
 	}
 	if c, out, _ := r.do("update", "--json"); c != 0 || !strings.Contains(out, `"updated":false`) {
@@ -650,9 +682,21 @@ func TestUpdateCommandReplacesTheProgramAndKeepsTheSettings(t *testing.T) {
 	if c != 0 || !strings.Contains(out, `"updated":true`) || !strings.Contains(out, `"restarted":true`) || !strings.Contains(out, `"version"`) {
 		t.Fatalf("%d %s", c, out)
 	}
+	if !strings.Contains(out, `"sqlRestarted":false`) || !strings.Contains(out, `"sqlNote":""`) {
+		t.Fatalf("missing SQL fields: %s", out)
+	}
 	got, _ := os.ReadFile(filepath.Join(r.env.prog, blackbox.InstalledExeName))
 	if string(got) != "MZ newer" || r.svc.state != blackbox.SvcRunning {
 		t.Fatalf("%q %s", got, r.svc.state)
+	}
+	svc.sql.state = blackbox.SvcRunning
+	svc.sql.startErr = errors.New("access denied")
+	if err := os.WriteFile(r.env.exe, []byte("MZ newest"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if c, out, _ := r.do("update", "--json"); c != 0 || !strings.Contains(out, `"updated":true`) ||
+		!strings.Contains(out, `"sqlRestarted":false`) || !strings.Contains(out, `"sqlNote":"The SQL service could not be restarted`) {
+		t.Fatalf("%d %s", c, out)
 	}
 }
 
@@ -673,7 +717,7 @@ func TestUpdateFailureJSONCarriesTheCauseAsDetail(t *testing.T) {
 	if c, out, errs := r.do("install", "--json", "--config", submitFile(t, cfg)); c != 0 {
 		t.Fatalf("install %d %s %s", c, out, errs)
 	}
-	if err := os.Remove(r.env.exe); err != nil { // the new program cannot be read
+	if err := os.Remove(r.env.exe); err != nil { //nolint:gosec // remove the test program to force the read failure
 		t.Fatal(err)
 	}
 	c, out, _ := r.do("update", "--json")
