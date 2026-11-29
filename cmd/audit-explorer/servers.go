@@ -52,7 +52,10 @@ func wireServers(demo bool, getenv func(string) string, bb server.BlackboxStore)
 		log.Printf("Servers unavailable: %v", err)
 		return nil
 	}
-	return []server.Option{server.WithServers(server.ServersDeps{Reg: reg, Svc: svc, StagingRoot: root})}
+	return []server.Option{server.WithServers(server.ServersDeps{
+		Reg: reg, Svc: svc, StagingRoot: root,
+		AuditPath: filepath.Join(filepath.Dir(reg.Path()), "servers-audit.jsonl"),
+	})}
 }
 
 // stagingRoot is where pulled files land. It is bulk data, so it sits in the cache folder, not beside the sealed lists. AUDIT_CONFIG_DIR moves it for tests.

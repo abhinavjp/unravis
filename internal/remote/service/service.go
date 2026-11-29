@@ -43,6 +43,22 @@ type Deps struct {
 // Service is safe for concurrent use.
 type Service struct{ d Deps }
 
+type readAuditKey struct{}
+
+// WithReadAudit supplies an audit hook for individual reads in a composite service action.
+// The hook receives nil before the read and the operation error if the read fails.
+func WithReadAudit(ctx context.Context, record func(verb, path string, err error) error) context.Context {
+	return context.WithValue(ctx, readAuditKey{}, record)
+}
+
+func auditRead(ctx context.Context, verb, path string, err error) error {
+	record, ok := ctx.Value(readAuditKey{}).(func(string, string, error) error)
+	if !ok {
+		return nil
+	}
+	return record(verb, path, err)
+}
+
 // New returns a service. Reg is required.
 func New(d Deps) (*Service, error) {
 	if d.Reg == nil {
@@ -237,7 +253,13 @@ func (s *Service) Test(ctx context.Context, id, machine string) (TestResult, err
 	for _, k := range []string{registry.FolderBlackbox, registry.FolderIIS, registry.FolderRedis, registry.FolderSQL, registry.FolderOther} {
 		for _, f := range e.Folders[k] {
 			fc := FolderCheck{Kind: k, Path: f}
+			if err := auditRead(ctx, "list", f, nil); err != nil {
+				return r, err
+			}
 			if fis, err := cn.List(ctx, f); err != nil {
+				if auditErr := auditRead(ctx, "list", f, err); auditErr != nil {
+					return r, auditErr
+				}
 				fc.Error = err.Error()
 			} else {
 				fc.OK, fc.Files = true, len(fis)

@@ -356,7 +356,7 @@ func TestSavedPulledBlackboxUsesSnapshotState(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b := newBBEnvWith(t, nil, WithServers(ServersDeps{Reg: reg, Svc: &fakeSrvSvc{}, StagingRoot: root}))
+	b := newBBEnvWith(t, nil, WithServers(ServersDeps{Reg: reg, Svc: &fakeSrvSvc{}, StagingRoot: root, AuditPath: filepath.Join(dir, "servers-audit.jsonl")}))
 	b.setNow(invT0.Add(8 * time.Hour))
 	for _, tc := range []struct {
 		name, directory string

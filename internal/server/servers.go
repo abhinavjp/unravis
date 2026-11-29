@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -16,6 +17,8 @@ import (
 
 	"api-audit-explorer/internal/bbsaved"
 	"api-audit-explorer/internal/blackbox"
+	"api-audit-explorer/internal/remote/audit"
+	"api-audit-explorer/internal/remote/grammar"
 	"api-audit-explorer/internal/remote/pull"
 	"api-audit-explorer/internal/remote/registry"
 	"api-audit-explorer/internal/remote/saltmaster"
@@ -51,12 +54,13 @@ type ServersService interface {
 	Pull(ctx context.Context, id, machine string, req pull.Request, jobID string, progress func(pull.Progress)) (service.Pulled, error)
 }
 
-// ServersDeps wires the Servers pages. Reg, Svc and StagingRoot are required.
+// ServersDeps wires the Servers pages. Remote operations also require a writable AuditPath.
 type ServersDeps struct {
 	Reg ServersRegistry
 	Svc ServersService
 	// StagingRoot is the folder pulls land in: StagingRoot/<server id>/<job id>. A pulled file is served only from here.
 	StagingRoot string
+	AuditPath   string
 	Now         func() time.Time
 }
 
@@ -71,14 +75,16 @@ func WithServers(d ServersDeps) Option {
 }
 
 type serversHub struct {
-	deps ServersDeps
+	deps  ServersDeps
+	audit *audit.Log
 	// tries is the budget of actions that open a connection to a server, so a loop in the page cannot hammer a server.
 	tries connectionTestLimiter
 	jobs  srvJobs
 }
 
 func newServersHub(d ServersDeps) *serversHub {
-	s := &serversHub{deps: d}
+	log, _ := audit.Open(d.AuditPath) // Keep verification available even if the chain could not be opened for appends.
+	s := &serversHub{deps: d, audit: log}
 	s.tries.limit = 60
 	s.jobs.byID = map[string]*srvJob{}
 	return s
@@ -141,6 +147,7 @@ func init() {
 			http.MethodGet:  srvFn(func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.srvList(w, r) }),
 			http.MethodPost: srvFn(func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.srvAdd(w, r) }),
 		}),
+		srvRoute("/api/servers/audit/verify", exactPath("/api/servers/audit/verify"), bbM(http.MethodGet, func(h *handler, w http.ResponseWriter, _ *http.Request, _ string) { h.srvAuditVerify(w) })),
 		srvRoute("/api/servers/{id}", srvPath(), map[string]routeFunc{
 			http.MethodPatch:  srvFn(func(h *handler, w http.ResponseWriter, r *http.Request, id string) { h.srvPatch(w, r, id) }),
 			http.MethodDelete: srvFn(func(h *handler, w http.ResponseWriter, r *http.Request, id string) { h.srvRemove(w, r, id) }),
@@ -264,6 +271,98 @@ func (h *handler) srvFail(w http.ResponseWriter, r *http.Request, err error) {
 	writeJSON(w, status, f, 4096)
 }
 
+const srvAuditFailure = "Unravis could not write its audit record, so nothing was done."
+
+func (h *handler) srvAuditVerify(w http.ResponseWriter) {
+	if !h.srvReady(w) {
+		return
+	}
+	n, err := audit.Verify(h.servers.deps.AuditPath)
+	var bad int
+	var line *audit.LineError
+	if errors.As(err, &line) {
+		bad = line.Line
+	}
+	writeJSON(w, http.StatusOK, struct {
+		OK           bool `json:"ok"`
+		Records      int  `json:"records"`
+		FirstBadLine int  `json:"firstBadLine"`
+	}{err == nil, n, bad}, 4096)
+}
+
+func srvAuditRecord(e registry.Entry, id, verb, machine, path string) audit.Record {
+	transportName := registry.TransportSSH
+	switch {
+	case verb == "machines":
+		transportName = registry.TransportSalt
+	case verb == "host-keys", verb == "pin", verb == "replace-key":
+		machine = ""
+	case slices.Contains(e.Transports, registry.TransportSalt) &&
+		(machine != "" || !slices.Contains(e.Transports, registry.TransportSSH)):
+		transportName = registry.TransportSalt
+		if machine == "" && len(e.MinionIDs) == 1 {
+			machine = e.MinionIDs[0]
+		}
+	case verb == "test" && !slices.Contains(e.Transports, registry.TransportSSH) &&
+		slices.Contains(e.Transports, registry.TransportBlackbox):
+		transportName, machine = registry.TransportBlackbox, ""
+	}
+	// Only record machine identifiers from the registry and literal absolute paths.
+	if !slices.Contains(e.MinionIDs, machine) {
+		machine = ""
+	}
+	return audit.Record{Server: id, Verb: verb, Machine: machine, Transport: transportName, Path: srvAuditPath(path),
+		Outcome: audit.OK, Reason: "Operation requested."}
+}
+
+func srvAuditPath(path string) string {
+	if grammar.AllowedRoot(path) != "" {
+		return ""
+	}
+	return path
+}
+
+func (h *handler) srvAuditBefore(w http.ResponseWriter, r *http.Request, id, verb, machine, path string) (audit.Record, bool) {
+	e, _ := h.servers.deps.Reg.Get(id)
+	rec := srvAuditRecord(e, id, verb, machine, path)
+	return rec, h.srvAuditAppend(w, r, rec)
+}
+
+func (h *handler) srvAuditAppend(w http.ResponseWriter, r *http.Request, rec audit.Record) bool {
+	if h.servers.audit.Append(rec) != nil {
+		h.srvFail(w, r, audit.ErrNoAudit)
+		return false
+	}
+	return true
+}
+
+func srvAuditOutcome(rec audit.Record, err error) audit.Record {
+	switch {
+	case errors.Is(err, transport.ErrNotAllowed), errors.Is(err, service.ErrFolderNotKind):
+		rec.Outcome, rec.Reason = audit.Refused, transport.ErrNotAllowed.Error()
+	case err != nil:
+		rec.Outcome, rec.Reason = audit.Failed, "Operation failed."
+	}
+	return rec
+}
+
+func (h *handler) srvAuditedFail(w http.ResponseWriter, r *http.Request, rec audit.Record, err error) {
+	if errors.Is(err, audit.ErrNoAudit) || h.srvAuditAppend(w, r, srvAuditOutcome(rec, err)) {
+		h.srvFail(w, r, err)
+	}
+}
+
+func (h *handler) srvAuditReads(ctx context.Context, base audit.Record) context.Context {
+	return service.WithReadAudit(ctx, func(verb, path string, err error) error {
+		rec := base
+		rec.Verb, rec.Path = verb, srvAuditPath(path)
+		if h.servers.audit.Append(srvAuditOutcome(rec, err)) != nil {
+			return audit.ErrNoAudit
+		}
+		return nil
+	})
+}
+
 // srvClassify maps an error to the status and the failure the page shows.
 func srvClassify(err error) (int, srvFailure) {
 	var changed *sshdirect.HostKeyChanged
@@ -271,6 +370,8 @@ func srvClassify(err error) (int, srvFailure) {
 	status, reason, next := http.StatusInternalServerError, "failed", ""
 	text := "Something went wrong. Nothing was changed."
 	switch {
+	case errors.Is(err, audit.ErrNoAudit):
+		text = srvAuditFailure
 	case errors.As(err, &changed):
 		return http.StatusConflict, srvFailure{Error: changed.Error(), Reason: "host-key-changed", Pinned: changed.Pinned, Presented: changed.Presented,
 			Next: "If the server was rebuilt on purpose, compare the new key with the person who runs it, then replace the pinned key."}
@@ -510,11 +611,15 @@ func (h *handler) srvHostKeys(w http.ResponseWriter, r *http.Request, id string)
 	if !h.srvReady(w) || !h.srvAllow(w) {
 		return
 	}
+	rec, ok := h.srvAuditBefore(w, r, id, "host-keys", "", "")
+	if !ok {
+		return
+	}
 	ctx, cancel := srvAction(r)
 	defer cancel()
 	keys, err := h.servers.deps.Svc.HostKeys(ctx, id)
 	if err != nil {
-		h.srvFail(w, r, err)
+		h.srvAuditedFail(w, r, rec, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, struct {
@@ -530,10 +635,14 @@ func (h *handler) srvPin(w http.ResponseWriter, r *http.Request, id string) {
 	if !decodeJSON(w, r, &b) {
 		return
 	}
+	rec, ok := h.srvAuditBefore(w, r, id, "pin", "", "")
+	if !ok {
+		return
+	}
 	ctx, cancel := srvAction(r)
 	defer cancel()
 	if err := h.servers.deps.Svc.Pin(ctx, id, b.Fingerprint); err != nil {
-		h.srvFail(w, r, err)
+		h.srvAuditedFail(w, r, rec, err)
 		return
 	}
 	h.event(r, "servers.host-key.pinned", "server", id)
@@ -553,10 +662,14 @@ func (h *handler) srvReplaceKey(w http.ResponseWriter, r *http.Request, id strin
 	if !decodeJSON(w, r, &b) {
 		return
 	}
+	rec, ok := h.srvAuditBefore(w, r, id, "replace-key", "", "")
+	if !ok {
+		return
+	}
 	ctx, cancel := srvAction(r)
 	defer cancel()
 	if err := h.servers.deps.Svc.ReplaceKey(ctx, id, b.Old, b.New); err != nil {
-		h.srvFail(w, r, err)
+		h.srvAuditedFail(w, r, rec, err)
 		return
 	}
 	h.event(r, "servers.host-key.replaced", "server", id)
@@ -576,12 +689,22 @@ func (h *handler) srvTest(w http.ResponseWriter, r *http.Request, id string) {
 	if r.ContentLength != 0 && !decodeJSON(w, r, &b) {
 		return
 	}
+	rec, ok := h.srvAuditBefore(w, r, id, "test", b.Machine, "")
+	if !ok {
+		return
+	}
 	ctx, cancel := srvAction(r)
 	defer cancel()
-	res, err := h.servers.deps.Svc.Test(ctx, id, b.Machine)
+	res, err := h.servers.deps.Svc.Test(h.srvAuditReads(ctx, rec), id, b.Machine)
 	if err != nil {
-		h.srvFail(w, r, err)
+		h.srvAuditedFail(w, r, rec, err)
 		return
+	}
+	if rec.Transport == registry.TransportBlackbox && res.Blackbox != nil && !res.Blackbox.OK {
+		rec.Outcome, rec.Reason = audit.Failed, "Blackbox status check failed."
+		if !h.srvAuditAppend(w, r, rec) {
+			return
+		}
 	}
 	h.event(r, "servers.tested", "server", id)
 	writeJSON(w, http.StatusOK, res, 1<<18)
@@ -595,11 +718,15 @@ func (h *handler) srvSources(w http.ResponseWriter, r *http.Request, id string) 
 	if r.ContentLength != 0 && !decodeJSON(w, r, &b) {
 		return
 	}
+	rec, ok := h.srvAuditBefore(w, r, id, "sources", b.Machine, "")
+	if !ok {
+		return
+	}
 	ctx, cancel := srvAction(r)
 	defer cancel()
-	res, err := h.servers.deps.Svc.Discover(ctx, id, b.Machine)
+	res, err := h.servers.deps.Svc.Discover(h.srvAuditReads(ctx, rec), id, b.Machine)
 	if err != nil {
-		h.srvFail(w, r, err)
+		h.srvAuditedFail(w, r, rec, err)
 		return
 	}
 	h.event(r, "servers.sources", "server", id)
@@ -611,11 +738,15 @@ func (h *handler) srvMachines(w http.ResponseWriter, r *http.Request, id string)
 	if !h.srvReady(w) || !h.srvAllow(w) {
 		return
 	}
+	rec, ok := h.srvAuditBefore(w, r, id, "machines", "", "")
+	if !ok {
+		return
+	}
 	ctx, cancel := srvAction(r)
 	defer cancel()
 	list, err := h.servers.deps.Svc.Machines(ctx, id)
 	if err != nil {
-		h.srvFail(w, r, err)
+		h.srvAuditedFail(w, r, rec, err)
 		return
 	}
 	if list == nil {
@@ -635,11 +766,15 @@ func (h *handler) srvBrowse(w http.ResponseWriter, r *http.Request, id string) {
 	if !decodeJSON(w, r, &b) {
 		return
 	}
+	rec, ok := h.srvAuditBefore(w, r, id, "browse", b.Machine, b.Dir)
+	if !ok {
+		return
+	}
 	ctx, cancel := srvAction(r)
 	defer cancel()
 	files, err := h.servers.deps.Svc.Browse(ctx, id, b.Machine, b.Dir)
 	if err != nil {
-		h.srvFail(w, r, err)
+		h.srvAuditedFail(w, r, rec, err)
 		return
 	}
 	if files == nil {
@@ -675,13 +810,22 @@ func (h *handler) srvPlan(w http.ResponseWriter, r *http.Request, id string) {
 		writeJSON(w, http.StatusUnprocessableEntity, srvFailure{Error: "That time range is not valid.", Reason: "invalid"}, 4096)
 		return
 	}
+	rec, ok := h.srvAuditBefore(w, r, id, "plan", b.Machine, b.Dir)
+	if !ok {
+		return
+	}
 	ctx, cancel := srvAction(r)
 	defer cancel()
 	plan, err := h.servers.deps.Svc.Plan(ctx, id, b.Machine, req)
 	var tooLarge pull.ErrPlanTooLarge
-	if err != nil && !errors.As(err, &tooLarge) {
-		h.srvFail(w, r, err)
-		return
+	if err != nil {
+		if !errors.As(err, &tooLarge) {
+			h.srvAuditedFail(w, r, rec, err)
+			return
+		}
+		if !h.srvAuditAppend(w, r, srvAuditOutcome(rec, err)) {
+			return
+		}
 	}
 	if plan.Files == nil {
 		plan.Files = []pull.PlanFile{}
@@ -703,6 +847,7 @@ type srvJob struct {
 	machine    string // the Salt machine read; empty for a direct read
 	kind, dir  string
 	started    time.Time
+	audit      audit.Record
 
 	mu        sync.Mutex
 	state     string // running, done, failed, stopped
@@ -753,14 +898,20 @@ func (j *srvJobs) get(server, id string) *srvJob {
 	return job
 }
 
-// add keeps a job, dropping the oldest finished ones past the cap. It reports false when the server already has a job running.
-func (j *srvJobs) add(job *srvJob) bool {
+// add keeps a job, dropping the oldest finished ones past the cap. It refuses IDs owned by another server and concurrent jobs on the same server.
+func (j *srvJobs) add(job *srvJob, before func() error) (bool, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
+	if other := j.byID[job.id]; other != nil && other.server != job.server {
+		return false, nil
+	}
 	for _, other := range j.byID {
 		if other.server == job.server && other.running() {
-			return false
+			return false, nil
 		}
+	}
+	if err := before(); err != nil {
+		return false, err
 	}
 	for len(j.byID) >= srvMaxJobs {
 		var oldest *srvJob
@@ -775,7 +926,7 @@ func (j *srvJobs) add(job *srvJob) bool {
 		delete(j.byID, oldest.id)
 	}
 	j.byID[job.id] = job
-	return true
+	return true, nil
 }
 
 func (j *srvJob) running() bool {
@@ -874,7 +1025,8 @@ func (h *handler) srvPullStart(w http.ResponseWriter, r *http.Request, id string
 		writeJSON(w, http.StatusUnprocessableEntity, srvFailure{Error: "That time range is not valid.", Reason: "invalid"}, 4096)
 		return
 	}
-	if _, err := h.servers.deps.Reg.Get(id); err != nil {
+	e, err := h.servers.deps.Reg.Get(id)
+	if err != nil {
 		h.srvFail(w, r, err)
 		return
 	}
@@ -890,8 +1042,15 @@ func (h *handler) srvPullStart(w http.ResponseWriter, r *http.Request, id string
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	job := &srvJob{id: jobID, server: id, machine: b.Machine, kind: req.Kind, dir: req.Dir, started: h.servers.now(), state: "running", cancel: cancel}
-	if !h.servers.jobs.add(job) {
+	rec := srvAuditRecord(e, id, "pull-start", b.Machine, req.Dir)
+	job := &srvJob{id: jobID, server: id, machine: b.Machine, kind: req.Kind, dir: req.Dir, started: h.servers.now(), state: "running", cancel: cancel, audit: rec}
+	added, err := h.servers.jobs.add(job, func() error { return h.servers.audit.Append(rec) })
+	if err != nil {
+		cancel()
+		h.srvFail(w, r, audit.ErrNoAudit)
+		return
+	}
+	if !added {
 		cancel()
 		writeJSON(w, http.StatusConflict, srvFailure{Error: "A pull is already running on this server.", Reason: "busy", Next: "Wait for it to finish, or stop it."}, 4096)
 		return
@@ -903,20 +1062,57 @@ func (h *handler) srvPullStart(w http.ResponseWriter, r *http.Request, id string
 
 func (h *handler) srvRunPull(ctx context.Context, job *srvJob, req pull.Request) {
 	defer job.cancel()
+	var auditFailed bool
 	res, err := h.servers.deps.Svc.Pull(ctx, job.server, job.machine, req, job.id, func(p pull.Progress) {
 		job.mu.Lock()
+		defer job.mu.Unlock()
+		if f := p.CompletedFile; f != nil && !auditFailed {
+			rec := job.audit
+			rec.Verb, rec.Path = "read", srvAuditPath(pull.ServerPath(req.Dir, f.Name))
+			rec.Bytes, rec.SHA256 = f.RawBytes, f.SHA256
+			switch {
+			case f.Reason == "not-allowed":
+				rec = srvAuditOutcome(rec, transport.ErrNotAllowed)
+			case f.Status != "done":
+				rec.Outcome, rec.Reason = audit.Failed, "File read did not finish."
+			default:
+				rec.Reason = "File read completed."
+			}
+			if h.servers.audit.Append(rec) != nil {
+				auditFailed = true
+				job.cancel()
+			}
+		}
+		p.CompletedFile = nil
 		job.progress = p
-		job.mu.Unlock()
 	})
 	job.mu.Lock()
+	stopped := ctx.Err() != nil || res.Interrupted
+	finish := srvAuditOutcome(job.audit, err)
+	finish.Verb, finish.Bytes = "pull-finish", res.Bytes
+	if finish.Outcome == audit.OK {
+		finish.Reason = "Pull completed."
+		if !res.OK() {
+			finish.Outcome, finish.Reason = audit.Failed, "Pull did not finish."
+		}
+	}
+	if stopped && finish.Outcome != audit.Refused {
+		finish.Outcome, finish.Reason = audit.Failed, "Pull stopped."
+	}
+	if h.servers.audit.Append(finish) != nil {
+		auditFailed = true
+	}
 	job.finished = h.servers.now()
-	if res.JobID != "" {
+	if res.JobID != "" && !auditFailed {
 		job.result = &res
 	}
 	switch {
+	case auditFailed:
+		err = audit.ErrNoAudit
+		job.state = "failed"
 	case err == nil && res.OK():
 		job.state = "done"
-	case ctx.Err() != nil || res.Interrupted:
+	case stopped:
 		job.state = "stopped"
 	default:
 		job.state = "failed"
@@ -1011,6 +1207,12 @@ func (h *handler) srvJobCancel(w http.ResponseWriter, r *http.Request, arg strin
 		return
 	}
 	j.mu.Lock()
+	rec := j.audit
+	rec.Verb, rec.Reason = "pull-cancel", "Cancellation authorized."
+	if !h.srvAuditAppend(w, r, rec) {
+		j.mu.Unlock()
+		return
+	}
 	j.cancelled = true
 	j.cancel()
 	j.mu.Unlock()

@@ -114,13 +114,22 @@ func (s *Service) Discover(ctx context.Context, id, machine string) (Discovery, 
 			sep = `\`
 		}
 		path := strings.TrimRight(dir, `\/`) + sep + "sources.json"
+		if err := auditRead(ctx, "read", path, nil); err != nil {
+			return out, err
+		}
 		f, err := t.tr.Open(ctx, path, 0)
 		if err != nil {
+			if auditErr := auditRead(ctx, "read", path, err); auditErr != nil {
+				return out, auditErr
+			}
 			continue
 		}
 		b, readErr := io.ReadAll(io.LimitReader(f, sourcesLimit+1))
 		_ = f.Close()
 		if readErr != nil {
+			if auditErr := auditRead(ctx, "read", path, readErr); auditErr != nil {
+				return out, auditErr
+			}
 			out.From = path
 			return out, nil
 		}

@@ -318,6 +318,87 @@ func TestSafeName(t *testing.T) {
 	}
 }
 
+func TestPullOriginNameIsReserved(t *testing.T) {
+	for _, name := range []string{"pull-origin.txt", "PULL-ORIGIN.TXT"} {
+		if got := safeName(name, map[string]bool{}); got != name+"_" {
+			t.Errorf("safeName(%q) = %q, want %q", name, got, name+"_")
+		}
+	}
+}
+
+func TestPullLimitsBytesBeyondPlannedSize(t *testing.T) {
+	const mib = 1 << 20
+	for _, tc := range []struct {
+		name       string
+		size, grow int64
+		tooBig     bool
+	}{
+		{"within one MiB", 1, mib, false},
+		{"over one MiB without a newline", 1, mib + 1, true},
+		{"within ten percent", 12 * mib, 12 * mib / 10, false},
+		{"over ten percent", 12 * mib, 12*mib/10 + 1, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// Extra bytes make it possible to check that copying stops early, even in a single long line.
+			length := tc.size + tc.grow
+			if tc.tooBig {
+				length += mib
+			}
+			f := newFake(map[string]string{"a.log": strings.Repeat("x", int(length))})
+			req := Request{Kind: "applog", Dir: "/var/log/x"}
+			plan := Plan{Files: []PlanFile{{Name: "a.log", Size: tc.size, MTime: t0}}, Bytes: tc.size}
+			res, err := Run(context.Background(), f, req, plan, Options{
+				StagingDir: t.TempDir(), JobID: "j", Free: testFree, Limits: Limits{BytesPerSec: 1 << 30},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			fr := res.Files[0]
+			if tc.tooBig {
+				if fr.Status != statusFailed || fr.Reason != "too-big" || res.Bytes != tc.size+tc.grow {
+					t.Fatalf("read %d bytes, result %+v", res.Bytes, fr)
+				}
+			} else if !res.OK() || !fr.Verified || fr.RawBytes != length {
+				t.Fatalf("result %+v", fr)
+			}
+		})
+	}
+}
+
+func TestPullStopsWhenDiskSpaceDropsAtCheckpoint(t *testing.T) {
+	const line = "log entry\n"
+	content := strings.Repeat(line, 2*checkpointEvery/len(line))
+	f := newFake(map[string]string{"a.log": content, "b.log": "another file\n"})
+	ctx := context.Background()
+	req := Request{Kind: "applog", Dir: "/var/log/x"}
+	plan, err := BuildPlan(ctx, f, req, Limits{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls := 0
+	res, err := Run(ctx, f, req, plan, Options{
+		StagingDir: t.TempDir(), JobID: "j", Limits: Limits{Parallel: 1, BytesPerSec: 1 << 30},
+		Free: func(string) (int64, error) {
+			calls++
+			if calls == 1 {
+				return diskMargin + plan.Bytes, nil
+			}
+			return diskMargin - 1, nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calls < 2 || len(f.opens) != 1 || res.Bytes >= int64(len(content)) {
+		t.Errorf("disk checks = %d, files opened = %d, bytes read = %d", calls, len(f.opens), res.Bytes)
+	}
+	for _, fr := range res.Files {
+		if fr.Status != statusFailed || fr.Reason != "disk" || !strings.Contains(fr.Note, "free disk space") {
+			t.Errorf("result %+v", fr)
+		}
+	}
+}
+
 func TestJobLimitStopsAFileThatGrew(t *testing.T) {
 	f := newFake(map[string]string{"a.log": strings.Repeat("x\n", 100)})
 	req := Request{Kind: "applog", Dir: "/var/log/x"}

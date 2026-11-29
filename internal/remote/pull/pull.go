@@ -31,6 +31,7 @@ const (
 	diskMargin      = 256 << 20
 	// RecordName is the provenance file of a job. It is not manifest.json, so a pulled recorder folder keeps the recorder's own manifest.
 	RecordName      = "pull-record.json"
+	originName      = "pull-origin.txt"
 	statusDone      = "done"
 	statusFailed    = "failed"
 	statusInterrupt = "interrupted"
@@ -48,7 +49,7 @@ type Options struct {
 	// resume can never mix files from another machine or folder into an earlier run.
 	Origin string
 	Limits Limits
-	// Free reports free bytes on the staging drive. Nil means the OS check; if the check cannot be made the job runs anyway.
+	// Free reports free bytes on the staging drive at startup and at checkpoints. Nil uses the OS check.
 	Free func(dir string) (int64, error)
 	// Progress is called from several goroutines, one call at a time.
 	Progress func(Progress)
@@ -68,6 +69,8 @@ type Progress struct {
 	LastDataAt  time.Time
 	Active      []ActiveFile
 	FilesFailed int
+	// CompletedFile is set once for each remote file read attempt, including a refused or interrupted read.
+	CompletedFile *FileResult
 }
 
 // ActiveFile tracks raw bytes read, including any resumed offset.
@@ -79,19 +82,20 @@ type ActiveFile struct {
 
 // FileResult is the outcome for one file.
 type FileResult struct {
-	Name         string `json:"name"`
-	OutName      string `json:"outName"`
-	RawBytes     int64  `json:"rawBytes"`
-	OutBytes     int64  `json:"outBytes"`
-	SHA256       string `json:"sha256"` // of the file as the server sent it
-	ServerDigest string `json:"serverDigest,omitempty"`
-	Verified     bool   `json:"verified"`
-	Changed      bool   `json:"changedWhileCopying,omitempty"`
-	Scrubbed     int    `json:"linesScrubbed"`
-	Dropped      int    `json:"linesDropped"`
-	Status       string `json:"status"` // done, failed, interrupted
-	Note         string `json:"note,omitempty"`
-	Reason       string `json:"reason,omitempty"`
+	Name          string `json:"name"`
+	OutName       string `json:"outName"`
+	RawBytes      int64  `json:"rawBytes"`
+	OutBytes      int64  `json:"outBytes"`
+	SHA256        string `json:"sha256"` // of the file as the server sent it
+	ServerDigest  string `json:"serverDigest,omitempty"`
+	Verified      bool   `json:"verified"`
+	Changed       bool   `json:"changedWhileCopying,omitempty"`
+	Scrubbed      int    `json:"linesScrubbed"`
+	Dropped       int    `json:"linesDropped"`
+	Status        string `json:"status"` // done, failed, interrupted
+	Note          string `json:"note,omitempty"`
+	Reason        string `json:"reason,omitempty"`
+	readAttempted bool
 }
 
 // Result is the whole job. It is also written as pull-record.json next to the files, so a pulled recorder folder keeps its own manifest.json.
@@ -134,7 +138,12 @@ type fileState struct {
 	Result   *FileResult `json:"result,omitempty"`
 }
 
-var errJobLimit = errors.New("the job reached its total size limit")
+var (
+	errJobLimit  = errors.New("the job reached its total size limit")
+	errFileLimit = errors.New("the file reached its size limit")
+)
+
+type diskSpaceError struct{ error }
 
 // Run copies the planned files into StagingDir/JobID. Raw server text never touches the disk: each line is scrubbed first.
 func Run(ctx context.Context, t transport.Transport, req Request, plan Plan, opt Options) (Result, error) {
@@ -150,7 +159,7 @@ func Run(ctx context.Context, t transport.Transport, req Request, plan Plan, opt
 		return Result{}, fmt.Errorf("Could not create the staging folder: %w", err) //nolint:staticcheck // shown to the person as a sentence
 	}
 	if opt.Origin != "" {
-		op := filepath.Join(dir, "pull-origin.txt")
+		op := filepath.Join(dir, originName)
 		if b, err := os.ReadFile(op); err == nil { //nolint:gosec // path comes from a checked, app-owned location
 			if strings.TrimSpace(string(b)) != opt.Origin {
 				return Result{}, errors.New("That job id belongs to a pull of another machine or folder, so it cannot be resumed here.") //nolint:staticcheck // shown to the person as a sentence
@@ -162,15 +171,15 @@ func Run(ctx context.Context, t transport.Transport, req Request, plan Plan, opt
 	if err := checkDisk(opt, dir, plan.Bytes); err != nil {
 		return Result{}, err
 	}
-	var cancel context.CancelFunc
 	if lim.MaxDuration > 0 {
+		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, lim.MaxDuration)
-	} else {
-		ctx, cancel = context.WithCancel(ctx)
+		defer cancel()
 	}
-	defer cancel()
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
 
-	j := &job{t: t, req: req, opt: opt, lim: lim, dir: dir, th: newThrottle(lim.BytesPerSec), total: len(plan.Files), planBytes: plan.Bytes}
+	j := &job{t: t, req: req, opt: opt, lim: lim, dir: dir, cancel: cancel, th: newThrottle(lim.BytesPerSec), total: len(plan.Files), planBytes: plan.Bytes}
 	res := Result{JobID: opt.JobID, Server: opt.Server, Kind: req.Kind, Dir: req.Dir, StagedAt: dir, Started: time.Now().UTC(), Skipped: plan.Skipped, Files: make([]FileResult, len(plan.Files))}
 
 	used := map[string]bool{}
@@ -205,7 +214,7 @@ func Run(ctx context.Context, t transport.Transport, req Request, plan Plan, opt
 			defer func() { <-sem }()
 			pf := plan.Files[i]
 			res.Files[i] = j.copyFile(ctx, pf, outs[i], states[i])
-			j.fileDone(pf, res.Files[i].Status)
+			j.fileDone(pf, res.Files[i])
 		}(i)
 	}
 	wg.Wait()
@@ -245,19 +254,20 @@ func checkDisk(opt Options, dir string, need int64) error {
 		return nil //nolint:nilerr // deliberate: when free space cannot be read the pull is not blocked
 	}
 	if f < need+diskMargin {
-		return fmt.Errorf("There is not enough free disk space for this pull: it needs about %s and %s is free. Free some space or narrow the pull.", human(need+diskMargin), human(f)) //nolint:staticcheck // shown to the person as a sentence
+		return diskSpaceError{fmt.Errorf("There is not enough free disk space for this pull: it needs about %s and %s is free. Free some space or narrow the pull.", human(need+diskMargin), human(f))} //nolint:staticcheck // shown to the person as a sentence
 	}
 	return nil
 }
 
 type job struct {
-	t     transport.Transport
-	req   Request
-	opt   Options
-	lim   Limits
-	dir   string
-	th    *throttle
-	total int
+	t      transport.Transport
+	req    Request
+	opt    Options
+	lim    Limits
+	dir    string
+	cancel context.CancelCauseFunc
+	th     *throttle
+	total  int
 
 	mu          sync.Mutex
 	jobBytes    int64
@@ -300,7 +310,7 @@ func (j *job) tick(file string, n int64) error {
 		if j.active[i].Name == file {
 			j.active[i].Bytes += n
 			if now.Sub(j.lastEmit) >= readEmitEvery {
-				j.emit(now, file, j.active[i].Bytes)
+				j.emit(now, file, j.active[i].Bytes, nil)
 			}
 			break
 		}
@@ -321,11 +331,11 @@ func (j *job) pruneRate(now time.Time) {
 func (j *job) progress(file string, fileBytes int64) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	j.emit(time.Now(), file, fileBytes)
+	j.emit(time.Now(), file, fileBytes, nil)
 }
 
 // The caller holds j.mu through emit so snapshots arrive in order.
-func (j *job) emit(now time.Time, file string, fileBytes int64) {
+func (j *job) emit(now time.Time, file string, fileBytes int64, completed *FileResult) {
 	if j.opt.Progress == nil {
 		return
 	}
@@ -346,7 +356,7 @@ func (j *job) emit(now time.Time, file string, fileBytes int64) {
 		JobID: j.opt.JobID, File: file, FileBytes: fileBytes, JobBytes: j.jobBytes,
 		FilesTotal: j.total, FilesDone: j.filesDone, FilesFailed: j.filesFailed,
 		PlanBytes: j.planBytes, BytesDone: bytesDone, BytesPerSec: rate, LastDataAt: j.lastData,
-		Active: slices.Clone(j.active[:min(len(j.active), 3)]),
+		Active: slices.Clone(j.active[:min(len(j.active), 3)]), CompletedFile: completed,
 	})
 }
 
@@ -354,14 +364,18 @@ func (j *job) fileStarted(pf PlanFile, offset int64) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	j.active = append(j.active, ActiveFile{Name: pf.Name, Bytes: offset, Size: pf.Size})
-	j.emit(time.Now(), pf.Name, offset)
+	j.emit(time.Now(), pf.Name, offset, nil)
 }
 
-func (j *job) fileDone(pf PlanFile, status string) {
+func (j *job) fileDone(pf PlanFile, result FileResult) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	j.settle(pf, status)
-	j.emit(time.Now(), pf.Name, 0)
+	j.settle(pf, result.Status)
+	var completed *FileResult
+	if result.readAttempted {
+		completed = &result
+	}
+	j.emit(time.Now(), pf.Name, 0, completed)
 }
 
 // settle runs before workers start or with j.mu held.
@@ -386,8 +400,8 @@ func (j *job) settle(pf PlanFile, status string) {
 	}
 }
 
-// serverPath joins the folder and a file name with the folder's own separator.
-func serverPath(dir, name string) string {
+// ServerPath joins the folder and a file name with the folder's own separator.
+func ServerPath(dir, name string) string {
 	sep := "/"
 	if len(dir) >= 2 && dir[1] == ':' {
 		sep = `\`
@@ -395,17 +409,35 @@ func serverPath(dir, name string) string {
 	return strings.TrimRight(dir, `\/`) + sep + name
 }
 
-func (j *job) copyFile(ctx context.Context, pf PlanFile, out string, st fileState) FileResult {
+func (j *job) checkCheckpointDisk(ctx context.Context) error {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if err, ok := context.Cause(ctx).(diskSpaceError); ok {
+		return err
+	}
+	if err := checkDisk(j.opt, j.dir, 0); err != nil {
+		j.cancel(err)
+		return err
+	}
+	return nil
+}
+
+func (j *job) copyFile(ctx context.Context, pf PlanFile, out string, st fileState) (result FileResult) {
 	fr := FileResult{Name: pf.Name, OutName: out}
 	fail := func(reason, note string) FileResult {
 		fr.Status, fr.Reason, fr.Note = statusFailed, reason, note
 		return fr
 	}
+	if ctx.Err() != nil {
+		return j.stopped(ctx, fr, "")
+	}
 	statePath := filepath.Join(j.dir, out+".state")
 	partPath := filepath.Join(j.dir, out+".part")
 	finalPath := filepath.Join(j.dir, out)
+	planned := min(max(0, pf.Size), j.lim.PerFile)
+	limit := planned + min(max(1<<20, planned/10), j.lim.PerFile-planned)
 
-	if st.Size != pf.Size || st.MTime != pf.MTime.Unix() { // new file, or the server file changed since: start over
+	if st.Size != pf.Size || st.MTime != pf.MTime.Unix() || st.RawOff > limit {
 		st = fileState{Size: pf.Size, MTime: pf.MTime.Unix()}
 		_ = os.Remove(partPath)
 	}
@@ -443,18 +475,34 @@ func (j *job) copyFile(ctx context.Context, pf PlanFile, out string, st fileStat
 	}
 
 	j.fileStarted(pf, st.RawOff)
-	rc, err := j.t.Open(ctx, serverPath(j.req.Dir, pf.Name), st.RawOff)
+	if ctx.Err() != nil {
+		return j.stopped(ctx, fr, "")
+	}
+	fr.readAttempted = true
+	path := ServerPath(j.req.Dir, pf.Name)
+	rc, err := j.t.Open(ctx, path, st.RawOff)
 	if err != nil {
+		if errors.Is(err, transport.ErrNotAllowed) {
+			return fail("not-allowed", transport.ErrNotAllowed.Error())
+		}
 		return j.stopped(ctx, fr, "Could not open the file on the server: "+err.Error())
 	}
 	defer rc.Close() //nolint:errcheck // best-effort cleanup, nothing to do on failure
-	br := bufio.NewReaderSize(&meter{r: rc, ctx: ctx, j: j, file: pf.Name}, 64<<10)
+	br := bufio.NewReaderSize(&meter{r: rc, ctx: ctx, j: j, file: pf.Name, remaining: limit - st.RawOff}, 64<<10)
 	bw := bufio.NewWriterSize(part, 64<<10)
 
 	off, outBytes := st.RawOff, st.OutBytes
+	hashedBytes := st.RawOff
+	defer func() {
+		result.RawBytes = hashedBytes
+		result.SHA256 = hex.EncodeToString(h.Sum(nil))
+	}()
 	scrubbed, dropped := st.Scrubbed, st.Dropped
 	sinceCP := int64(0)
 	checkpoint := func() error {
+		if err := j.checkCheckpointDisk(ctx); err != nil {
+			return err
+		}
 		if err := bw.Flush(); err != nil {
 			return err
 		}
@@ -474,23 +522,30 @@ func (j *job) copyFile(ctx context.Context, pf PlanFile, out string, st fileStat
 
 	for {
 		line, n, partial, rerr := readLine(br, h, j.lim.MaxLine)
+		hashedBytes += int64(n)
+		if errors.Is(rerr, transport.ErrNotAllowed) {
+			return fail("not-allowed", transport.ErrNotAllowed.Error())
+		}
+		if errors.Is(rerr, errFileLimit) {
+			_ = part.Close()
+			_ = os.Remove(partPath)
+			_ = os.Remove(statePath)
+			return fail("too-big", fmt.Sprintf("The file grew past the %s limit while it was being copied.", human(limit)))
+		}
 		if errors.Is(rerr, errJobLimit) {
 			return fail("job-limit", fmt.Sprintf("The job reached its %s total limit. Narrow the time range or the pattern.", human(j.lim.PerJob)))
 		}
 		if rerr != nil && rerr != io.EOF {
 			if partial == 0 { // stopped on a line boundary: keep everything so far
-				_ = checkpoint()
+				if err, ok := checkpoint().(diskSpaceError); ok {
+					return fail("disk", err.Error())
+				}
 			}
 			return j.stopped(ctx, fr, "The connection stopped before the file finished. Run the pull again to continue.")
 		}
 		if n > 0 || line != nil {
 			off += int64(n)
 			sinceCP += int64(n)
-			if off > j.lim.PerFile {
-				_ = os.Remove(partPath)
-				_ = os.Remove(statePath)
-				return fail("too-big", fmt.Sprintf("The file grew past the %s limit while it was being copied.", human(j.lim.PerFile)))
-			}
 			switch {
 			case line == nil: // a line longer than MaxLine, or the scrubber failed: dropped
 				dropped++
@@ -534,7 +589,10 @@ func (j *job) copyFile(ctx context.Context, pf PlanFile, out string, st fileStat
 
 	fr.RawBytes, fr.OutBytes, fr.Scrubbed, fr.Dropped = off, outBytes, scrubbed, dropped
 	fr.SHA256 = hex.EncodeToString(h.Sum(nil))
-	if d, err := j.t.Digest(ctx, serverPath(j.req.Dir, pf.Name)); err != nil {
+	if d, err := j.t.Digest(ctx, path); err != nil {
+		if errors.Is(err, transport.ErrNotAllowed) {
+			return fail("not-allowed", transport.ErrNotAllowed.Error())
+		}
 		if ctx.Err() != nil {
 			return j.stopped(ctx, fr, "")
 		}
@@ -544,20 +602,32 @@ func (j *job) copyFile(ctx context.Context, pf PlanFile, out string, st fileStat
 		fr.Verified = strings.EqualFold(d, fr.SHA256)
 	}
 	if !fr.Verified {
-		if j.stable(ctx, pf, off) {
+		stable, err := j.stable(ctx, pf, off)
+		if errors.Is(err, transport.ErrNotAllowed) {
+			return fail("not-allowed", transport.ErrNotAllowed.Error())
+		}
+		if stable {
 			if fr.ServerDigest != "" {
 				_ = os.Remove(partPath)
 				_ = os.Remove(statePath)
 				return fail("mismatch", "The copy does not match the file on the server, so it was thrown away. Try again.")
 			}
-		} else if j.vanished(ctx, pf) {
-			_ = os.Remove(partPath)
-			_ = os.Remove(statePath)
-			return fail("gone", "The file is gone from the server, or is no longer a plain file, so the copy was thrown away.")
 		} else {
+			vanished, err := j.vanished(ctx, pf)
+			if errors.Is(err, transport.ErrNotAllowed) {
+				return fail("not-allowed", transport.ErrNotAllowed.Error())
+			}
+			if vanished {
+				_ = os.Remove(partPath)
+				_ = os.Remove(statePath)
+				return fail("gone", "The file is gone from the server, or is no longer a plain file, so the copy was thrown away.")
+			}
 			fr.Changed = true
 			fr.Note = "The file changed on the server while it was being copied, so this copy is a snapshot that could not be checked."
 		}
+	}
+	if err := j.checkCheckpointDisk(ctx); err != nil {
+		return fail("disk", err.Error())
 	}
 	_ = os.Remove(finalPath)
 	if err := os.Rename(partPath, finalPath); err != nil {
@@ -570,34 +640,38 @@ func (j *job) copyFile(ctx context.Context, pf PlanFile, out string, st fileStat
 }
 
 // vanished reports whether a listing that worked no longer shows the file (listings hold plain files only).
-func (j *job) vanished(ctx context.Context, pf PlanFile) bool {
+func (j *job) vanished(ctx context.Context, pf PlanFile) (bool, error) {
 	infos, err := j.t.List(ctx, j.req.Dir)
 	if err != nil {
-		return false
+		return false, err
 	}
 	for _, fi := range infos {
 		if fi.Name == pf.Name {
-			return false
+			return false, nil
 		}
 	}
-	return true
+	return true, nil
 }
 
 // stable reports whether the server file still has the planned time and the size we read.
-func (j *job) stable(ctx context.Context, pf PlanFile, read int64) bool {
+func (j *job) stable(ctx context.Context, pf PlanFile, read int64) (bool, error) {
 	infos, err := j.t.List(ctx, j.req.Dir)
 	if err != nil {
-		return false
+		return false, err
 	}
 	for _, fi := range infos {
 		if fi.Name == pf.Name {
-			return fi.Size == read && fi.MTime.Unix() == pf.MTime.Unix()
+			return fi.Size == read && fi.MTime.Unix() == pf.MTime.Unix(), nil
 		}
 	}
-	return false
+	return false, nil
 }
 
 func (j *job) stopped(ctx context.Context, fr FileResult, note string) FileResult {
+	if err, ok := context.Cause(ctx).(diskSpaceError); ok {
+		fr.Status, fr.Reason, fr.Note = statusFailed, "disk", err.Error()
+		return fr
+	}
 	switch {
 	case errors.Is(ctx.Err(), context.Canceled):
 		fr.Status, fr.Note = statusInterrupt, "Stopped. Run the pull again to continue."
@@ -643,20 +717,33 @@ func readLine(br *bufio.Reader, h io.Writer, max int) (line []byte, n int, parti
 	}
 }
 
-// meter counts bytes against the job limit and the shared speed ceiling.
+// meter enforces file and job size limits and the shared speed ceiling.
 type meter struct {
-	r    io.Reader
-	ctx  context.Context
-	j    *job
-	file string
+	r         io.Reader
+	ctx       context.Context
+	j         *job
+	file      string
+	remaining int64
 }
 
 func (m *meter) Read(p []byte) (int, error) {
+	if err := m.ctx.Err(); err != nil {
+		return 0, err
+	}
+	// Read at most one byte beyond the cap to distinguish an oversized file from EOF.
+	if int64(len(p)) > m.remaining {
+		p = p[:m.remaining+1]
+	}
 	n, err := m.r.Read(p)
 	if n > 0 {
 		if e := m.j.tick(m.file, int64(n)); e != nil {
 			return n, e
 		}
+		if int64(n) > m.remaining {
+			m.remaining = 0
+			return n - 1, errFileLimit
+		}
+		m.remaining -= int64(n)
 		if e := m.j.th.wait(m.ctx, int64(n)); e != nil {
 			return n, e
 		}
@@ -709,7 +796,7 @@ func safeName(name string, used map[string]bool) string {
 		n = n[:100]
 	}
 	low := strings.ToLower(n)
-	if strings.HasSuffix(low, ".part") || strings.HasSuffix(low, ".state") || strings.HasSuffix(low, ".tmp") || low == RecordName {
+	if strings.HasSuffix(low, ".part") || strings.HasSuffix(low, ".state") || strings.HasSuffix(low, ".tmp") || low == RecordName || low == originName {
 		n += "_"
 	}
 	base, ext := n, ""

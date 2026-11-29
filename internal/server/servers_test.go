@@ -18,6 +18,7 @@ import (
 	"api-audit-explorer/internal/blackbox"
 	"api-audit-explorer/internal/casestore"
 	"api-audit-explorer/internal/casestore/storetest"
+	remoteaudit "api-audit-explorer/internal/remote/audit"
 	"api-audit-explorer/internal/remote/pull"
 	"api-audit-explorer/internal/remote/registry"
 	"api-audit-explorer/internal/remote/saltmaster"
@@ -38,6 +39,7 @@ type fakeSrvSvc struct {
 	pinErr      error
 	testErr     error
 	files       []transport.FileInfo
+	browseCalls int
 	planErr     error
 	pullErr     error
 	pulled      service.Pulled
@@ -78,6 +80,7 @@ func (f *fakeSrvSvc) Discover(_ context.Context, _, machine string) (service.Dis
 }
 
 func (f *fakeSrvSvc) Browse(context.Context, string, string, string) ([]transport.FileInfo, error) {
+	f.browseCalls++
 	return f.files, nil
 }
 
@@ -116,16 +119,20 @@ func (f *fakeSrvSvc) Pull(ctx context.Context, id, machine string, req pull.Requ
 	}
 	res := f.pulled
 	res.JobID, res.Server, res.Kind = jobID, id, req.Kind
+	for _, file := range res.Files {
+		progress(pull.Progress{JobID: jobID, CompletedFile: &file})
+	}
 	return res, f.pullErr
 }
 
 type srvEnv struct {
-	t       *testing.T
-	e       *caseEnv
-	reg     *registry.Store
-	bbs     *bbsaved.Store
-	svc     *fakeSrvSvc
-	staging string
+	t         *testing.T
+	e         *caseEnv
+	reg       *registry.Store
+	bbs       *bbsaved.Store
+	svc       *fakeSrvSvc
+	staging   string
+	auditPath string
 }
 
 func newSrvEnv(t *testing.T, withBB bool) *srvEnv {
@@ -135,8 +142,9 @@ func newSrvEnv(t *testing.T, withBB bool) *srvEnv {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &srvEnv{t: t, reg: reg, svc: &fakeSrvSvc{}, staging: filepath.Join(dir, "pulled")}
-	opts := []Option{WithServers(ServersDeps{Reg: reg, Svc: s.svc, StagingRoot: s.staging})}
+	s := &srvEnv{t: t, reg: reg, svc: &fakeSrvSvc{}, staging: filepath.Join(dir, "pulled"),
+		auditPath: filepath.Join(dir, "audit", "servers-audit.jsonl")}
+	opts := []Option{WithServers(ServersDeps{Reg: reg, Svc: s.svc, StagingRoot: s.staging, AuditPath: s.auditPath})}
 	if withBB {
 		bbs, err := bbsaved.New(filepath.Join(dir, "blackboxes.dat"), storetest.RandomProtector())
 		if err != nil {
@@ -254,6 +262,16 @@ func TestServersBrowseAndPlan(t *testing.T) {
 	if res.Code != http.StatusOK || s.svc.lastPlan.Since.IsZero() || s.svc.lastPlan.Kind != "iis" {
 		t.Fatalf("plan = %d %s req=%+v", res.Code, res.Body, s.svc.lastPlan)
 	}
+	records := s.auditRecords()
+	if len(records) != 2 {
+		t.Fatalf("got %d audit records, want 2", len(records))
+	}
+	for i, verb := range []string{"browse", "plan"} {
+		r := records[i]
+		if r.Verb != verb || r.Server != e.ID || r.Path != `C:\inetpub\logs` || r.Transport != "ssh" || r.Outcome != remoteaudit.OK {
+			t.Fatalf("unexpected %s audit record: %+v", verb, r)
+		}
+	}
 	s.svc.planErr = pull.ErrPlanTooLarge{Problem: "That is 9 GB. Narrow it."}
 	res = s.e.json(http.MethodPost, "/api/servers/"+e.ID+"/plan", `{"kind":"iis","dir":"C:\\inetpub\\logs"}`)
 	if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), "Narrow it") {
@@ -262,6 +280,112 @@ func TestServersBrowseAndPlan(t *testing.T) {
 	srvFailed(t, s.e.json(http.MethodPost, "/api/servers/"+e.ID+"/plan", `{"kind":"iis","dir":"x","sinceHours":-1}`), http.StatusUnprocessableEntity, "invalid")
 	s.svc.planErr = transport.ErrNotAllowed
 	srvFailed(t, s.e.json(http.MethodPost, "/api/servers/"+e.ID+"/plan", `{"kind":"iis","dir":"C:\\Windows"}`), http.StatusUnprocessableEntity, "not-allowed")
+	records = s.auditRecords()
+	if r := records[len(records)-1]; r.Outcome != remoteaudit.Refused || r.Reason != transport.ErrNotAllowed.Error() {
+		t.Fatalf("unexpected refusal record: %+v", r)
+	}
+}
+
+func (s *srvEnv) auditRecords() []remoteaudit.Record {
+	s.t.Helper()
+	body, err := os.ReadFile(s.auditPath)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	if strings.Contains(string(body), srvSecretSentinel) {
+		s.t.Fatal("audit file contains the password")
+	}
+	var records []remoteaudit.Record
+	for _, line := range strings.Split(strings.TrimSuffix(string(body), "\n"), "\n") {
+		var r remoteaudit.Record
+		if err := json.Unmarshal([]byte(line), &r); err != nil {
+			s.t.Fatal(err)
+		}
+		records = append(records, r)
+	}
+	return records
+}
+
+func TestServersAuditReadOnlyDirectoryBlocksBrowse(t *testing.T) {
+	s := newSrvEnv(t, false)
+	e := s.mustAdd()
+	dir := filepath.Dir(s.auditPath)
+	if err := os.Chmod(dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.Chmod(dir, 0o700); err != nil {
+			t.Error(err)
+		}
+	})
+	res := s.e.json(http.MethodPost, "/api/servers/"+e.ID+"/browse", `{"dir":"C:\\inetpub\\logs"}`)
+	f := srvFailed(t, res, http.StatusInternalServerError, "failed")
+	if f.Error != "Unravis could not write its audit record, so nothing was done." || s.svc.browseCalls != 0 {
+		t.Fatalf("error = %q, browse calls = %d", f.Error, s.svc.browseCalls)
+	}
+}
+
+func TestServersAuditVerify(t *testing.T) {
+	s := newSrvEnv(t, false)
+	e := s.mustAdd()
+	if res := s.e.json(http.MethodPost, "/api/servers/"+e.ID+"/browse", `{"dir":"C:\\inetpub\\logs"}`); res.Code != http.StatusOK {
+		t.Fatalf("browse = %d %s", res.Code, res.Body)
+	}
+	const url = "/api/servers/audit/verify"
+	req := httptest.NewRequest(http.MethodGet, url, nil)
+	if res := s.e.serve(req); res.Code != http.StatusUnauthorized {
+		t.Fatalf("verify without token = %d", res.Code)
+	}
+	req.Header.Set("X-Audit-Token", testToken)
+	req.Header.Set("Origin", "https://example.invalid")
+	if res := s.e.serve(req); res.Code != http.StatusForbidden {
+		t.Fatalf("verify from another origin = %d", res.Code)
+	}
+	check := func(wantOK bool, wantRecords, wantBad int) {
+		t.Helper()
+		res := s.e.get(url)
+		var got struct {
+			OK                    bool
+			Records, FirstBadLine int
+		}
+		decodeBody(t, res, &got)
+		if res.Code != http.StatusOK || got.OK != wantOK || got.Records != wantRecords || got.FirstBadLine != wantBad {
+			t.Fatalf("verify = %d %s", res.Code, res.Body)
+		}
+	}
+	check(true, 1, 0)
+	body, err := os.ReadFile(s.auditPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tampered := strings.Replace(string(body), "browse", "browze", 1)
+	if err := os.WriteFile(s.auditPath, []byte(tampered), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	check(false, 0, 1)
+}
+
+func TestServersPullAuditsFileBytesAndHash(t *testing.T) {
+	s := newSrvEnv(t, false)
+	e := s.mustAdd()
+	checksum := strings.Repeat("a", 64)
+	s.svc.pulled = service.Pulled{Result: pull.Result{Bytes: 4, Files: []pull.FileResult{
+		{Name: "a.log", RawBytes: 4, SHA256: checksum, Status: "done", Note: srvSecretSentinel},
+	}}}
+	res := s.e.json(http.MethodPost, "/api/servers/"+e.ID+"/pulls", `{"kind":"iis","dir":"C:\\inetpub\\logs"}`)
+	if res.Code != http.StatusAccepted {
+		t.Fatalf("start = %d %s", res.Code, res.Body)
+	}
+	var v srvJobView
+	decodeBody(t, res, &v)
+	s.waitJob(e.ID, v.ID, "done")
+	records := s.auditRecords()
+	if len(records) != 3 || records[0].Verb != "pull-start" || records[2].Verb != "pull-finish" {
+		t.Fatalf("unexpected audit records: %+v", records)
+	}
+	if rec := records[1]; rec.Verb != "read" || rec.Path != `C:\inetpub\logs\a.log` || rec.Bytes != 4 || rec.SHA256 != checksum || rec.Outcome != remoteaudit.OK {
+		t.Fatalf("unexpected read record: %+v", rec)
+	}
 }
 
 func (s *srvEnv) waitJob(id, job, want string) srvJobView {
@@ -278,6 +402,38 @@ func (s *srvEnv) waitJob(id, job, want string) srvJobView {
 			s.t.Fatalf("job stayed %q, want %q (%s)", v.State, want, res.Body)
 		}
 		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+func TestSrvJobsRefusesJobIDCollisions(t *testing.T) {
+	for _, tc := range []struct {
+		name, ownerState, nextServer string
+		wantAdd                      bool
+	}{
+		{"different server, running", "running", "server-b", false},
+		{"different server, finished", "done", "server-b", false},
+		{"same server, running", "running", "server-a", false},
+		{"same server, finished", "done", "server-a", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			jobs := srvJobs{byID: make(map[string]*srvJob)}
+			owner := &srvJob{id: "shared", server: "server-a", state: tc.ownerState}
+			before := func() error { return nil }
+			if added, err := jobs.add(owner, before); err != nil || !added {
+				t.Fatal("could not add the original job")
+			}
+			next := &srvJob{id: owner.id, server: tc.nextServer, state: "running"}
+			if got, err := jobs.add(next, before); err != nil || got != tc.wantAdd {
+				t.Errorf("add = %t, want %t", got, tc.wantAdd)
+			}
+			want := owner
+			if tc.wantAdd {
+				want = next
+			}
+			if jobs.get(want.server, want.id) != want {
+				t.Error("job ID points to the wrong job")
+			}
+		})
 	}
 }
 

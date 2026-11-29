@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"api-audit-explorer/internal/remote/transport"
 )
@@ -70,7 +71,7 @@ func (f *fakeMaster) Exec(_ context.Context, cmd string, _ int) ([]byte, error) 
 		return f.reply("total 8\n-rw-r--r-- 1 root root 12 1700000100 a b.log\ndrwxr-xr-x 2 root root 4096 1700000100 sub\n-rw-r--r-- 1 root root 5 1700000200 c.log"), nil
 	case strings.Contains(cmd, "stat -c %s"):
 		return f.reply(strconv.Itoa(len(f.data))), nil
-	case strings.Contains(cmd, "sha256sum"):
+	case cmd == `sudo -n salt --out=json --no-color --static -t 600 '`+f.id+`' 'cmd.run' 'sha256sum -- '\''`+f.file+`'\''' 'python_shell=False'`:
 		h := sha256.Sum256(f.data)
 		return f.reply(hex.EncodeToString(h[:]) + "  " + f.file), nil
 	case strings.Contains(cmd, "base64 -w0"):
@@ -307,6 +308,7 @@ func TestBadChunksNeverLookLikeTheEnd(t *testing.T) {
 
 func TestDigestMatchesAndOfflineIsAnError(t *testing.T) {
 	f := newFake(2048)
+	f.file = "/var/log/blackbox/a b.zip"
 	tr, _ := master(f).For("web-01", "linux", []string{"/var/log/blackbox"})
 	got, err := tr.Digest(context.Background(), f.file)
 	h := sha256.Sum256(f.data)
@@ -387,6 +389,23 @@ func TestFirstJSONSkipsWarningsAndRefusesTrailingText(t *testing.T) {
 	}
 	if _, err := firstJSON([]byte("{\"a\":1} and then text")); err == nil {
 		t.Fatal("trailing text was accepted")
+	}
+}
+
+func TestFirstJSONBoundsMalformedReplyWork(t *testing.T) {
+	out := []byte(strings.Repeat("[\n", 100000))
+	done := make(chan error, 1)
+	go func() {
+		_, err := firstJSON(out)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if !errors.Is(err, ErrBadReply) {
+			t.Fatalf("malformed reply error = %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("malformed reply did not fail within 2 seconds")
 	}
 }
 

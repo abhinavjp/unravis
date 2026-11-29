@@ -183,6 +183,7 @@ GET /api/session-proof	ui-only	window or tray only
 DELETE /api/servers/{id}	ui-only	window only, saved server and its secret
 DELETE /api/servers/{id}/pulls/{job}	ui-only	window only, discards a pulled job
 GET /api/servers	ui-only	window only, saved servers list
+GET /api/servers/audit/verify	ui-only	window only, checks the audit chain
 GET /api/servers/{id}/pulls	ui-only	window only, pull jobs list
 GET /api/servers/{id}/pulls/{job}	ui-only	window only, pull job progress
 GET /api/servers/{id}/pulls/{job}/files/{name}	ui-only	window only, streams a pulled file

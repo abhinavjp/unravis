@@ -133,15 +133,17 @@ func (m Master) exec(ctx context.Context, cmd string, limit int) ([]byte, error)
 
 // firstJSON returns the JSON document in out, ignoring anything the master printed before it (warnings).
 func firstJSON(out []byte) ([]byte, error) {
-	// Salt may print warnings such as "[WARNING] ..." before the JSON, so try each possible start until one parses.
+	// Salt may print warnings before the JSON. Bound the work on a reply with many invalid starts.
 	s := string(out)
-	for i := 0; i < len(s); i++ {
+	attempts := 0
+	for i := len(s) - 1; i >= 0 && attempts < 8; i-- {
 		if s[i] != '{' && s[i] != '[' {
 			continue
 		}
 		if i > 0 && s[i-1] != '\n' {
 			continue // the document starts a line, so a brace inside a warning is never taken for it
 		}
+		attempts++
 		var raw json.RawMessage
 		dec := json.NewDecoder(strings.NewReader(s[i:]))
 		if dec.Decode(&raw) != nil {
@@ -578,9 +580,7 @@ func (t *Transport) Digest(ctx context.Context, path string) (string, error) {
 	if t.win() {
 		cmdline = "(Get-FileHash -Algorithm SHA256 -LiteralPath " + t.lit(real) + ").Hash.ToLower()"
 	} else {
-		// dd with nofollow refuses a symlink swapped in after the path was resolved. A failed read hashes nothing, which never matches
-		// the copy, so the pull discards it.
-		cmdline = "dd if=" + t.lit(real) + " iflag=nofollow status=none | sha256sum"
+		cmdline = "sha256sum -- " + t.lit(real)
 	}
 	s, err := t.text(ctx, t.m.hashTimeout(), cmdline, false)
 	if err != nil {
