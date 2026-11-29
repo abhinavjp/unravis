@@ -105,7 +105,7 @@ function paintChrome() {
   const w = worst(); const R = route(); const o = D.overview;
   $('#sw').innerHTML = `<button type="button" class="btn-q" id="swb" aria-haspopup="true" aria-expanded="${S.menu === 'proj'}">${sic(w)}<b class="fw6">${esc(P().name || 'No project')}</b>${ico('chev')}</button>
     <div class="menu" ${S.menu === 'proj' ? '' : 'hidden'} role="menu"><div class="hd">Projects</div>
-    <button type="button" class="mi" role="menuitem" disabled><span class="dot dot-open"></span><span><b>All projects</b><span class="sub">One view of every project. Shows once there are two or more.</span></span></button>
+    <button type="button" class="mi" role="menuitem" disabled><span class="dot dot-open"></span><span><b>All projects</b><span class="sub">One view of every project. Available once there are two or more projects.</span></span></button>
     ${D.projects.map((p) => `<button type="button" class="mi" role="menuitemradio" aria-checked="${p.id === D.pid}" data-proj="${esc(p.id)}">${p.id === D.pid ? sic(w) : '<span class="dot"></span>'}<span><b>${esc(p.name)}</b><span class="sub mono">${esc(p.repo || '')}</span>${p.channels && p.channels.length ? `<span class="sub">· ${esc(p.channels.join(' and '))} channels</span>` : ''}</span></button>`).join('')}
     <div class="note">${ico('plus')} To add a project, list it in the projects file and restart. Each project keeps its own runs, releases and machines.</div></div>`;
   const nR = D.runsTotal || D.runs.length; const nRel = D.snapshot && D.snapshot.releases ? D.snapshot.releases.length : '';
@@ -115,8 +115,8 @@ function paintChrome() {
     .map(([k, l, n]) => `<a class="tab" href="#/${k}" ${cur === k ? 'aria-current="page"' : ''}>${l}${n !== '' ? `<span class="n">${esc(n)}</span>` : ''}</a>`).join('');
   const run = D.ops?.queue?.counts?.running ?? o?.running?.length ?? 0;
   const wait = D.ops?.queue?.counts?.queued ?? o?.waiting?.length ?? 0;
-  const now = $('#now'), counts = queueCounts(run, wait);
-  if (now.textContent !== counts) now.innerHTML = `${run ? '<span class="c-running">' + statusIcon('running') + '</span>' : ''}<span>${esc(counts)}</span>`;
+  const held = Ops.heldCount(); const now = $('#now'), counts = `${Math.max(0, run - held)} running ? ${held} on hold ? ${wait} waiting`;
+  if (now.textContent !== counts) now.innerHTML = `${run - (Ops.heldCount ? Ops.heldCount() : 0) > 0 ? '<span class="c-running">' + statusIcon('running') + '</span>' : ''}<span>${esc(counts)}</span>`;
   const fc = Fresh.chip(Date.now()); // the older of the two read times; the warning style after 3 missed polls of either
   const f = $('#fresh'); f.className = 'fresh' + (fc.stale ? ' stale' : ''); f.title = fc.title;
   f.innerHTML = fc.text ? (fc.stale ? ico('clock') : '') + esc(fc.text) : '';
@@ -231,7 +231,8 @@ function viewOverview() {
   const machineState = (m) => ({ gone: 'offline', stopped: 'offline', paused: 'paused', draining: 'draining', 'low-disk': 'low disk' })[m.state] || 'online';
   const online = machines.filter((m) => machineState(m) !== 'offline').length;
   const free = machines.reduce((n, m) => n + (m.state === 'ready' ? Math.max(0, (m.slots || 0) - (m.running || 0)) : 0), 0);
-  const machineSummary = machines.length === 1 ? `${machines[0].name} ${machineState(machines[0])}` : `${online} of ${machines.length} machines online`;
+  const oneState = (m) => { const t = Ops.mstat(m); return t.key === 'busy' ? 'running' : t.label.toLowerCase(); };
+  const machineSummary = machines.length === 1 ? `${machines[0].name} ${oneState(machines[0])}` : `${online} of ${machines.length} machines online`;
   const capacity = machines.length === 1 && machines[0].slots > 0 && Number.isInteger(machines[0].running)
     ? slotsBusy(machines[0]) : `${free} free ${free === 1 ? 'slot' : 'slots'}`;
 
@@ -278,7 +279,7 @@ function viewOverview() {
     <small>${esc(h.reason)}</small></div><a href="#/holds">See the hold</a></li>`));
   for (const m of machines) {
     const problem = Ops.machineProblem(m) || (m.state === 'stopped' ? `${machineLink(m.name)} is offline.` : '');
-    if (problem) attention.push(`<li>${sic('waiting')}<div>${problem}</div><a href="#/machines">See machine</a></li>`);
+    if (problem && !(m.state === 'paused' && m.pausedBy === 'release')) attention.push(`<li>${sic('waiting')}<div>${problem}</div><a href="#/machines">See machine</a></li>`);
   }
 
   const branchRow = (b) => {
@@ -1066,13 +1067,14 @@ function dialog(kind, v, ch = 'rc') {
 }
 
 // ---------- Machines ----------
+// One status chip for what the machine is doing now (the wording lives in Ops.mstat so every page agrees).
+const CHIP_TONE = { passed: 'ok', failed: 'bad', waiting: 'warn', stopped: 'warn', running: 'run', unknown: '' };
 function machineChips(m) {
-  const offline = m.state === 'gone' || m.state === 'stopped';
-  const online = m.state && !offline;
-  const accepting = m.state === 'ready';
-  return `${m.state ? `<span class="chip ${online ? 'ok' : 'warn'}" title="Whether the machine is reporting to Homestretch">${statusIcon(online ? 'passed' : 'stopped')}${online ? 'Online' : 'Offline'}</span>` : ''}
-    ${m.state && m.state !== 'reported' ? `<span class="chip ${accepting ? 'ok' : 'warn'}" title="Whether the machine accepts new jobs">${accepting ? 'Accepting runs' : 'Not accepting'}</span>` : ''}
-    ${!offline && m.running > 0 ? `<span class="chip run">${statusIcon('running')}${esc(m.running)} running</span>` : ''}`;
+  const s = Ops.mstat(m);
+  const n = Number.isInteger(m.running) ? m.running : 0;
+  return `<span class="chip ${CHIP_TONE[s.tone] || ''}" title="What this machine is doing now">${statusIcon(s.tone)}${esc(s.label)}</span>
+    ${s.detail ? `<span class="chip">${esc(s.detail)}</span>` : ''}
+    ${n > 0 && !s.detail && ['release', 'held', 'pausing'].includes(s.key) ? `<span class="chip ${s.key === 'release' ? 'run' : ''}">${s.key === 'release' ? statusIcon('running') : ''}${esc(n)} ${s.key === 'held' ? (n === 1 ? 'job on hold' : 'jobs on hold') : s.key === 'pausing' ? (n === 1 ? 'job finishing a step' : 'jobs finishing a step') : 'running'}</span>` : ''}`;
 }
 
 function machineJobs(m, claims, allSlots = false) {
@@ -1086,7 +1088,8 @@ function machineJobs(m, claims, allSlots = false) {
     const item = run ? `<a href="#/run/${encodeURIComponent(run)}">${esc(label)}</a>` : esc(label);
     const location = machineLink(m.name) + (slot ? `, ${slotLabel(slot, slots)}` : '');
     const running = !['gone', 'stopped'].includes(m.state);
-    return `<li>${running ? st('running') : st('unknown')} ${item} · ${location}${job.claimedAt ? ` · started ${when(job.claimedAt)}` : ''}</li>`;
+    const mark = (m.heldJobs || []).includes(job.id) ? st('waiting', 'On hold') : m.buildHold === 'pausing' ? st('waiting', 'Finishing step') : running ? st('running') : st('unknown');
+    return `<li>${mark} ${item} · ${location}${job.claimedAt ? ` · started ${when(job.claimedAt)}` : ''}</li>`;
   };
   const unplaced = [];
   for (const job of jobs) {
@@ -1128,27 +1131,33 @@ function viewMachines() {
   const card = (x) => {
     const slots = slotCount(x.slots), a = x.agent;
     const mine = D.runs.filter((r) => r.agent === x.name && ts(r.start) > hourAgo);
-    const waiting = (D.ops?.queue?.queued || []).filter((r) => r.why?.code !== 'ready' && r.why?.machines?.includes(x.name) &&
+    const freeNow = x.state === 'ready' && Number.isInteger(x.running) && x.running < x.slots;
+    const waiting = freeNow ? [] : (D.ops?.queue?.queued || []).filter((r) => r.why?.code !== 'ready' && r.why?.machines?.includes(x.name) &&
       ['busy', 'offline', 'draining'].includes(r.why.code));
     // The fleet API returns labels and start times only. Tied or missing times cannot identify a slot there.
     const fleetJobs = (x.jobs || []).map((j, i) => ({ id: String(i), label: j.label, claimedAt: j.since, claimedBy: x.name }));
-    return `<div class="mach"><div><div class="mach-top">${ico('pc')}<b>${machineLink(x.name)}</b>${x.self ? '<span class="chip">This PC</span>' : ''}</div>
-      <div class="mrow mt6">${machineChips(x)}</div>
-      <p class="note">${lastSeen(x)} · Disk: ${x.state === 'ready' ? 'ok' : x.state === 'low-disk' ? 'low' : 'unknown'}</p>
-      ${['gone', 'low-disk', 'paused', 'draining'].includes(x.state) ? Ops.machineProblem(x) : ''}
-      ${x.state === 'stopped' ? '<span class="why">Stopped. It takes no new jobs.</span>' : ''}</div>
-      <div><div class="lbl">Slots</div><div class="val">${slots && Number.isInteger(x.running) ? `${slotSquares(slots, x.running)}${esc(slotsBusy(x))}` : '<span class="muted">Capacity not recorded</span>'}</div>
-        ${Ops.nextFree(x)}${machineJobs(x, x.fleet ? fleetJobs : claims, true)}</div>
-      <div>${Ops.machineCell(x)}</div>
-      ${waiting.length ? `<div class="machine-waiting"><div class="lbl">Waiting for this machine</div><ul class="cover-list">${waiting.map((r) =>
-        `<li><a href="#/run/${encodeURIComponent(r.id)}">${esc(r.label)}</a>${Ops.waitReason(r, 'machines')}</li>`).join('')}</ul></div>` : ''}
+    const s = Ops.mstat(x);
+    const off = s.key === 'offline';
+    const rec = x.advice && x.advice.recommended;
+    const hint = rec && rec !== x.slots && !off ? ` <span class="muted rec-hint">Recommended ${rec}</span>` : '';
+    const problem = ['offline', 'low-disk', 'draining', 'paused', 'held', 'pausing', 'release'].includes(s.key) ? Ops.machineProblem(x) : '';
+    return `<div class="mach"><div class="mach-head">${ico('pc')}<b class="mach-name">${machineLink(x.name)}</b>${x.self ? '<span class="chip">This PC</span>' : ''}${machineChips(x)}${Ops.machineActs(x)}</div>
+      <div class="mach-body"><div class="mach-main">
+        <p class="note">${lastSeen(x)} · Disk: ${x.state === 'low-disk' ? 'low' : x.specs?.freeDiskGb != null ? esc(x.specs.freeDiskGb) + ' GB free' : 'not reported yet'}</p>
+        ${problem ? `<p class="mach-problem">${problem}</p>` : ''}
+      </div><div class="mach-slots">
+        <div class="lbl">Slots</div><div class="val">${off ? `<span class="muted">None running: the agent is not running (${slots || '?'} slots when it is)</span>` : slots && Number.isInteger(x.running) ? `${slotSquares(slots, x.running)}${esc(slotsBusy(x))}${hint}` : '<span class="muted">Capacity not recorded</span>'}</div>
+        ${Ops.nextFree(x)}${off ? '' : machineJobs(x, x.fleet ? fleetJobs : claims, true)}
+      </div></div>
+      ${waiting.length ? `<p class="note mach-wait">${waiting.length === 1 ? '1 job is' : waiting.length + ' jobs are'} waiting for this PC. <a href="#/queue">See the Queue</a> for which and why.</p>` : ''}
       ${fold('machine-stats-' + x.id, 'Machine statistics', '', `<dl class="kv">
-        <dt>Last hour</dt><dd>${a ? `${mine.length} ${mine.length === 1 ? 'run' : 'runs'}, ${mine.filter((r) => norm(r.status) === 'failed').length} failed` : 'Not reported by other PCs'}</dd>
+        <dt>Processor cores</dt><dd>${x.specs?.logicalCores == null ? 'not reported yet' : esc(x.specs.logicalCores)}</dd><dt>Memory</dt><dd>${x.specs?.ramGb == null ? 'not reported yet' : esc(x.specs.ramGb) + ' GB'}</dd><dt>Free disk</dt><dd>${x.specs?.freeDiskGb == null ? 'not reported yet' : esc(x.specs.freeDiskGb) + ' GB'}</dd><dt>Last hour</dt><dd>${a ? `${mine.length} ${mine.length === 1 ? 'run' : 'runs'}, ${mine.filter((r) => norm(r.status) === 'failed').length} failed` : 'Not reported by other PCs'}</dd>
         <dt>Wait for a slot</dt><dd>${pc(0.5)} median. Slowest 1 in 20 waited ${pc(0.95)} or more.</dd>
         <dt>Results to GitHub</dt><dd>${a ? `${a.posted || 0} sent, ${a.postFailed || 0} failed, ${a.postWaiting || 0} waiting` : 'Not reported'}<br>GitHub uses its own checks to decide merges.</dd></dl>`)}</div>`;
   };
   const cmd = `unravis-ci serve --repo ${REPO()}`;
   return `<div class="ph ph-stacked"><h1>Machines</h1><p>See which PCs can start checks and which jobs occupy their slots.</p></div>
+  ${Ops.machinesNote()}
   ${ms.length ? `<div class="panel">${ms.map(card).join('')}</div>` : '<div class="empty"><b>No machine has reported yet.</b></div>'}
   ${fold('machine-add', 'Add a machine', '', `<p class="muted lede">A second PC can run checks while this one is busy or offline. Start the check agent on that PC:</p>
     <div class="cmd"><code>${esc(cmd)}</code><button type="button" class="btn sm" data-copy="${esc(cmd)}">${ico('copy')} Copy</button></div>
