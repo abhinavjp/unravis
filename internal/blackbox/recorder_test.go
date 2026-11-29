@@ -443,7 +443,7 @@ func TestRunKeepsBaseWithWidenedOptionalCadence(t *testing.T) {
 		t.Fatalf("first tick never came: %d samples", n)
 	}
 	for g.s.Manifest().SampleCount() < 2 && time.Now().Before(deadline) {
-		time.Sleep(20 * time.Millisecond)
+		time.Sleep(20 * time.Millisecond) // winok: poll loop bounded by a deadline
 	}
 	if n := g.s.Manifest().SampleCount(); n < 2 {
 		t.Fatalf("samples %d, want at least 2 on the 1 s base grid", n)
