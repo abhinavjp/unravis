@@ -1,6 +1,7 @@
 package blackbox
 
 import (
+	"errors"
 	"fmt"
 	"runtime"
 	"testing"
@@ -248,8 +249,7 @@ func newBenchRig(t0 time.Time, extra ...Group) (*benchRig, error) {
 // are fixed fakes under both limits (0.1% of one core, 10 MiB heap): feeding the
 // measured wall time back would let one OS preemption flip the optional-skip
 // and make the gate flaky. The gate measures the real tick cost itself; the
-// over-limit budget paths are covered by budget_test.go and by the injected
-// slow mark in TestBudgetSlowGroupSkipped.
+// over-limit budget paths are covered by budget_test.go and by the optional skip in TestBudgetFailingGroupSkipped.
 func (r *benchRig) tick(now time.Time) (Sample, error) {
 	s, err := r.col.Collect(now)
 	if err != nil {
@@ -336,10 +336,9 @@ func TestBudgetTickStaysInTheBudget(t *testing.T) {
 
 	checkGate(t, elapsed/ticks, (after.Mallocs-before.Mallocs)/ticks, (after.TotalAlloc-before.TotalAlloc)/ticks)
 
-	// No group exceeded the 1 s per-group budget (a slow group would be
-	// marked and show up here).
-	if slow := rig.budget.SlowGroups(); len(slow) != 0 {
-		t.Errorf("groups over the 1 s per-group budget: %v", slow)
+	// The calm tick produces no throttle markers.
+	if marks := rig.col.(*groupCollector).ThrottleMarks(); len(marks) != 0 {
+		t.Errorf("throttle markers: %v", marks)
 	}
 	// All six groups landed in their sample fields.
 	if last.HTTP == nil || last.IIS == nil || last.DiskCPU == nil || last.CLR == nil || last.TCP == nil || last.MemPressure == nil {
@@ -359,100 +358,43 @@ func TestBudgetTickStaysInTheBudget(t *testing.T) {
 	}
 }
 
-// TestBudgetSlowGroupSkipped proves an optional group that takes over 1 s twice
-// in a row is put on probation and skipped, that it is tried again once the
-// probation has passed, and that the footprint gate still passes with it
-// skipped. runGroup times groups with the real clock, so the slow duration is
-// INJECTED into the budget (GroupTiming is the only place a duration enters
-// it) instead of sleeping for real: the test stays instant and deterministic.
-func TestBudgetSlowGroupSkipped(t *testing.T) {
+// Keep the existing footprint gate when a group is skipped on failure backoff.
+func TestBudgetFailingGroupSkipped(t *testing.T) {
 	t0 := time.Unix(1000, 0)
-	slow := &fakeCounterGroup{name: "vm", optional: true, build: func(out map[string]float64) any {
-		return &VMGroup{StealPct: benchF64(out, "vmSteal")}
-	}}
-	rig, err := newBenchRig(t0, slow)
+	group := &fakeGroup{name: "vm", optional: true, err: errors.New("provider failure")}
+	rig, err := newBenchRig(t0, group)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Give the slow group a spec so its engine is real too.
-	slow.src = rig.src
-	slow.engine = NewEngine([]CounterSpec{{Path: `\Hypervisor\Steal %`, Field: "vmSteal", Kind: KindGauge}}, 4)
-
-	// The budget learns the time from its first cycle; the probation runs from it.
-	rig.budget.Cycle(t0, SelfReading{}, false)
-	// The vm group took 1.5 s on two ticks in a row (> the 1 s per-group budget).
-	rig.budget.GroupTiming("vm", 1500*time.Millisecond, true)
-	rig.budget.GroupTiming("vm", 1500*time.Millisecond, true)
-	if got := rig.budget.SlowGroups(); len(got) != 1 || got[0] != "vm" {
-		t.Fatalf("SlowGroups = %v, want [vm]", got)
-	}
-
-	// Next tick: vm is skipped, its field absent (never zero-filled).
-	s1, err := rig.tick(t0.Add(benchInterval * time.Second))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if s1.VM != nil {
-		t.Fatal("slow group was not skipped")
-	}
-	if !missingHas(s1, "vm: slow") {
-		t.Fatalf("Missing = %v, want vm: slow", s1.Missing)
-	}
-	if slow.calls != 0 {
-		t.Fatalf("slow group ran %d times, want 0 while on probation", slow.calls)
-	}
-	// The probation is time-boxed, not one cycle: it is still there a minute on.
-	s1b, err := rig.tick(t0.Add(75 * time.Second))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if s1b.VM != nil || slow.calls != 0 {
-		t.Fatal("the probation ended early")
-	}
-
-	// After the probation (10 min) vm is re-probed and, being a fake, runs fast,
-	// which clears it.
-	after := t0.Add(budgetProbation + 30*time.Second)
-	rig.budget.Cycle(after, SelfReading{}, false)
-	s2, err := rig.tick(after.Add(benchInterval * time.Second))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if s2.VM == nil || slow.calls != 1 {
-		t.Fatal("slow group not re-probed after the probation")
-	}
-	if len(rig.budget.SlowGroups()) != 0 {
-		t.Fatal("a fast run must clear the probation")
-	}
-
-	// The gate still passes with the slow group skipped: keep it on probation
-	// (re-injected each tick, as a persistently slow group would be) so it is
-	// skipped for the whole gate run, and measure the full tick cost.
-	const ticks = 200
-	var before, afterMem runtime.MemStats
-	runtime.ReadMemStats(&before)
-	start := time.Now()
-	now := after.Add(benchInterval * time.Second)
-	for i := 0; i < ticks; i++ {
-		rig.budget.GroupTiming("vm", 1500*time.Millisecond, true)
-		rig.budget.GroupTiming("vm", 1500*time.Millisecond, true)
+	c := rig.col.(*groupCollector)
+	slot := &c.slots[len(c.slots)-1]
+	now := t0
+	for i := 0; i < failureStrikes; i++ {
 		now = now.Add(benchInterval * time.Second)
-		s, err := rig.tick(now)
-		if err != nil {
+		if _, err := rig.tick(now); err != nil {
 			t.Fatal(err)
 		}
-		if s.VM != nil {
-			t.Fatalf("gate tick %d: slow group ran while on probation", i)
-		}
-		if !missingHas(s, "vm: slow") {
-			t.Fatalf("gate tick %d: Missing = %v, want vm: slow", i, s.Missing)
+	}
+	if group.calls != failureStrikes || !now.Before(slot.retry) {
+		t.Fatalf("failure backoff not armed: calls=%d retry=%v", group.calls, slot.retry)
+	}
+
+	const ticks = 200
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	start := time.Now()
+	for i := 0; i < ticks; i++ {
+		now = now.Add(benchInterval * time.Second)
+		slot.retry = now.Add(time.Minute)
+		s, err := rig.tick(now)
+		if err != nil || !missingHas(s, "vm") || s.VM != nil {
+			t.Fatalf("gate tick %d: missing=%v vm=%+v err=%v", i, s.Missing, s.VM, err)
 		}
 	}
 	elapsed := time.Since(start)
-	runtime.ReadMemStats(&afterMem)
-
-	checkGate(t, elapsed/ticks, (afterMem.Mallocs-before.Mallocs)/ticks, (afterMem.TotalAlloc-before.TotalAlloc)/ticks)
-	if slow.calls != 1 {
-		t.Fatalf("slow group ran %d times during the gate, want 0 (only the re-probe)", slow.calls-1)
+	runtime.ReadMemStats(&after)
+	checkGate(t, elapsed/ticks, (after.Mallocs-before.Mallocs)/ticks, (after.TotalAlloc-before.TotalAlloc)/ticks)
+	if group.calls != failureStrikes {
+		t.Fatalf("skipped group ran again: %d calls", group.calls)
 	}
 }

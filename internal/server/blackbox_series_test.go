@@ -350,3 +350,51 @@ func TestSeriesPartialHostSampleIsAGapNotZeroCPU(t *testing.T) {
 		t.Fatalf("a slow host read must not make the whole sample a gap: %+v", ans.Gaps)
 	}
 }
+
+func TestSeriesReturnsStoredThrottleMarkerAndBusyCoverage(t *testing.T) {
+	now := time.Date(2026, 11, 29, 8, 0, 0, 0, time.UTC)
+	dir := t.TempDir()
+	store, err := blackbox.OpenStore(dir, blackbox.StoreOptions{
+		Name: "box", RunID: "r1", IntervalSeconds: 15, Now: func() time.Time { return now },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Append(blackbox.Sample{Run: "r1", Seq: 1, T: now, Missing: []string{"events: busy"}}, ""); err != nil {
+		t.Fatal(err)
+	}
+	const detail = "still-running:events"
+	store.Event(blackbox.EventThrottled, detail)
+	if err := store.Close("stopped"); err != nil {
+		t.Fatal(err)
+	}
+	m, err := blackbox.ReadManifest(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	win := bbWindow{Start: now.Add(-time.Second), End: now.Add(time.Second)}
+	src := blackbox.NewFolderSource(blackbox.Location{Kind: blackbox.LocFolder, Path: dir})
+	samples, report, err := blackbox.ReadSamples(t.Context(), src, m, win.Start, win.End)
+	if err != nil || len(samples) != 1 {
+		t.Fatalf("read %d samples: %v, report %+v, files %+v", len(samples), err, report, m.Files)
+	}
+	ans := buildBBSeries(m, samples, report, blackbox.StateInfo{}, win, 15)
+	var found bool
+	for _, mark := range ans.Markers {
+		if mark.Kind == blackbox.EventThrottled {
+			if found || mark.Detail != detail || !mark.T.Equal(now) {
+				t.Fatalf("unexpected throttled marker %+v", mark)
+			}
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("throttled marker absent from series: %+v", ans.Markers)
+	}
+	for _, group := range ans.Groups {
+		if group.Group == "events" && group.Busy == 1 && group.Read == 0 {
+			return
+		}
+	}
+	t.Fatalf("events busy sample absent from group coverage: %+v", ans.Groups)
+}

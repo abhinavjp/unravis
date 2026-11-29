@@ -55,7 +55,7 @@ func notApplicable(int) (Group, error) { return nil, errNotApplicable }
 
 func TestNotApplicableIsSilent(t *testing.T) {
 	f := &naFactory{answer: notApplicable}
-	c, b := newNACollector(t, f)
+	c, _ := newNACollector(t, f)
 	t0 := time.Unix(1_000_000, 0)
 	for i := 0; i < 3; i++ {
 		s, err := c.Collect(t0.Add(time.Duration(i) * 15 * time.Second))
@@ -71,8 +71,8 @@ func TestNotApplicableIsSilent(t *testing.T) {
 		if gt := c.GroupTimings(); len(gt) != 0 {
 			t.Fatalf("tick %d: GroupTimings = %v, want none", i, gt)
 		}
-		if sg := b.SlowGroups(); len(sg) != 0 {
-			t.Fatalf("tick %d: SlowGroups = %v, want none", i, sg)
+		if marks := c.ThrottleMarks(); len(marks) != 0 {
+			t.Fatalf("tick %d: markers = %v, want none", i, marks)
 		}
 	}
 	if f.calls != 1 {
@@ -207,8 +207,8 @@ func TestRunGroupNotApplicableDoesNotCountSlowOrBusy(t *testing.T) {
 		if c.slots[0].busy {
 			t.Fatalf("tick %d: worker slot still busy", i)
 		}
-		if _, ok := b.groups["vm"]; ok {
-			t.Fatalf("tick %d: budget has a record for the group; GroupTiming must not run", i)
+		if c.slots[0].failures != 0 {
+			t.Fatalf("tick %d: a dormant group counted as failing", i)
 		}
 	}
 	if g.calls != 5 {
@@ -216,22 +216,22 @@ func TestRunGroupNotApplicableDoesNotCountSlowOrBusy(t *testing.T) {
 	}
 }
 
-// A re-check of a not-applicable group that runs past the one-second group budget
+// A re-check of a not-applicable group that runs past the round boundary
 // (PDH refreshing its object list on a big physical server) leaves no trace: no
-// "slow", no "busy", no budget strike. A real group that times out is still named.
+// timing, Missing entry or marker. An applicable group still in flight is named.
 func TestDormantRecheckTimeoutIsSilent(t *testing.T) {
 	release := make(chan struct{})
 	f := &naFactory{answer: func(n int) (Group, error) {
 		if n == 2 {
-			<-release // the recheck: slower than the group budget
+			<-release // the recheck: slower than the round deadline
 		}
 		return nil, errNotApplicable
 	}}
-	c, b := newNACollector(t, f)
+	c, _ := newNACollector(t, f)
 	t0 := time.Unix(1_000_000, 0)
 	_, _ = c.Collect(t0)
 
-	s, err := c.Collect(t0.Add(31 * time.Minute))
+	s, err := c.collectUntil(t0.Add(31*time.Minute), time.Now().Add(100*time.Millisecond))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -241,7 +241,7 @@ func TestDormantRecheckTimeoutIsSilent(t *testing.T) {
 	if c.slowName != "" || len(c.GroupTimings()) != 0 {
 		t.Fatalf("slow recheck left timing: %q %v", c.slowName, c.GroupTimings())
 	}
-	if _, ok := b.groups["vm"]; ok || len(b.SlowGroups()) != 0 {
+	if c.slots[0].failures != 0 || len(c.ThrottleMarks()) != 0 {
 		t.Fatal("slow recheck counted against the budget")
 	}
 	// The worker is still inside the factory: the next tick must not say "busy".
@@ -251,11 +251,7 @@ func TestDormantRecheckTimeoutIsSilent(t *testing.T) {
 	}
 	close(release)
 	// Once the recheck ends the slot frees itself, and the group is still silent.
-	deadline := time.Now().Add(2 * time.Second)
-	for c.slots[0].busy && time.Now().Before(deadline) {
-		c.slots[0].idle()
-		time.Sleep(5 * time.Millisecond)
-	}
+	c.slots[0].wait(time.Second)
 	s, _ = c.Collect(t0.Add(31*time.Minute + 30*time.Second))
 	if len(s.Missing) != 0 || f.calls != 2 {
 		t.Fatalf("after the recheck: Missing = %v calls = %d, want silent and no new call", s.Missing, f.calls)
@@ -272,9 +268,9 @@ func TestSlowFactoryOfAGroupThatIsNotDormantIsStillNamed(t *testing.T) {
 		return nil, errors.New("still not ready")
 	}}
 	c, _ := newNACollector(t, f)
-	s, _ := c.Collect(time.Unix(1_000_000, 0))
+	s, _ := c.collectUntil(time.Unix(1_000_000, 0), time.Now().Add(100*time.Millisecond))
 	close(release)
-	if !missingHas(s, "vm: slow") {
-		t.Fatalf("Missing = %v, want \"vm: slow\" for a slow group that is not dormant", s.Missing)
+	if !missingHas(s, "vm: busy") {
+		t.Fatalf("Missing = %v, want \"vm: busy\" for a slow group that is not dormant", s.Missing)
 	}
 }

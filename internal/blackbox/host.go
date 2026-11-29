@@ -121,16 +121,8 @@ func RunHost(ctx context.Context, o HostOptions) error {
 		debug.SetGCPercent(prevGC)
 	}()
 	budget := NewBudget(cfg.IntervalSeconds)
-	// A restart does not start over: the interval and the groups on probation
-	// that the last run settled on come back, unless the configured interval
-	// changed (the owner's new interval is honoured).
 	if mb := store.Manifest().Budget; mb != nil {
-		restoreAt := time.Now()
-		if o.Now != nil {
-			restoreAt = o.Now()
-		}
-		budget.Restore(restoreAt, *mb)
-		store.SetInterval(budget.EffectiveInterval())
+		budget.Restore(*mb)
 	}
 	// Resolver wiring (BBX-1-11): the gate resolves ONE immutable inventory and
 	// target result per collection cycle and shares it — with its monotonic
@@ -227,10 +219,42 @@ func (g *processChangeGate) currentView() *tickView {
 }
 
 func (g *processChangeGate) Collect(now time.Time) (Sample, error) {
+	return g.collectUntil(now, time.Time{})
+}
+
+func (g *processChangeGate) collectUntil(now, deadline time.Time) (Sample, error) {
+	if c, ok := g.inner.(*groupCollector); ok {
+		return c.collect(now, g, deadline)
+	}
+	g.resolve(now)
+	return g.inner.Collect(now)
+}
+
+// HostError and setStop pass the group collector's values through.
+func (g *processChangeGate) HostError() error {
+	if c, ok := g.inner.(*groupCollector); ok {
+		return c.HostError()
+	}
+	return nil
+}
+
+func (g *processChangeGate) setStop(stop <-chan struct{}) {
+	if c, ok := g.inner.(*groupCollector); ok {
+		c.setStop(stop)
+	}
+}
+
+func (g *processChangeGate) ThrottleMarks() []throttleMark {
+	if c, ok := g.inner.(*groupCollector); ok {
+		return c.ThrottleMarks()
+	}
+	return nil
+}
+
+func (g *processChangeGate) resolve(now time.Time) {
 	t := time.Now()
 	g.view.Store(g.resolver.resolveTick(g.targets, now))
 	g.resolveNs.Store(int64(time.Since(t)))
-	return g.inner.Collect(now)
 }
 
 func (g *processChangeGate) Close() error { return g.inner.Close() }
