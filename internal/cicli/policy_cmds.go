@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	iofs "io/fs"
+	"strconv"
 	"strings"
 	"time"
 
@@ -230,10 +231,12 @@ func cmdMachines(args []string, stdout, stderr io.Writer, environ []string) int 
 			return cmdMachinesAllowDeny(true, args[1:], stdout, stderr, environ)
 		case "deny":
 			return cmdMachinesAllowDeny(false, args[1:], stdout, stderr, environ)
+		case "pause", "slots", "start":
+			return cmdMachineV11(args[0], args[1:], stdout, stderr, environ)
 		case "resume":
 			return cmdMachinesResume(args[1:], stdout, stderr, environ)
 		}
-		_, _ = fmt.Fprintf(stderr, "machines: unknown command %q (expected list, allow, deny or resume)\n", args[0])
+		_, _ = fmt.Fprintf(stderr, "machines: unknown command %q (expected list, allow, deny, pause, slots, start or resume)\n", args[0])
 		usage(stderr)
 		return exitUsage
 	}
@@ -243,14 +246,17 @@ func cmdMachines(args []string, stdout, stderr io.Writer, environ []string) int 
 // machineJSON is one machine in `machines --json`. The field names are part of the command's interface; add
 // fields, do not rename or drop them.
 type machineJSON struct {
-	Name       string    `json:"name"`
-	State      string    `json:"state"` // ready, paused, draining, low-disk, or gone when the heartbeat is stale
-	Labels     []string  `json:"labels"`
-	Slots      int       `json:"slots"`
-	Running    int       `json:"running"`
-	LastSeen   time.Time `json:"lastSeen"`
-	SeenAgo    string    `json:"seenAgo"`
-	DrainAsked bool      `json:"drainAsked"` // a drain mark waits for it (machines resume clears it)
+	PausedBy   string         `json:"pausedBy"`
+	BuildHold  string         `json:"buildHold"`
+	Specs      *localci.Specs `json:"specs,omitempty"`
+	Name       string         `json:"name"`
+	State      string         `json:"state"` // ready, paused, draining, low-disk, or gone when the heartbeat is stale
+	Labels     []string       `json:"labels"`
+	Slots      int            `json:"slots"`
+	Running    int            `json:"running"`
+	LastSeen   time.Time      `json:"lastSeen"`
+	SeenAgo    string         `json:"seenAgo"`
+	DrainAsked bool           `json:"drainAsked"` // a drain mark waits for it (machines resume clears it)
 	// Denied are the projects whose policy does not allow this machine.
 	Denied []string `json:"denied"`
 }
@@ -280,7 +286,7 @@ func cmdMachinesList(args []string, stdout, stderr io.Writer, environ []string) 
 	}
 	out := machinesJSON{StateDir: dir, Machines: []machineJSON{}}
 	for _, h := range in.Agents {
-		m := machineJSON{Name: h.Name, State: agentStateOf(h, now), Labels: nonNil(h.Labels), Slots: h.Slots, Running: len(h.Jobs),
+		m := machineJSON{PausedBy: h.PausedBy, BuildHold: h.BuildHold, Specs: h.Specs, Name: h.Name, State: agentStateOf(h, now), Labels: nonNil(h.Labels), Slots: h.Slots, Running: len(h.Jobs),
 			LastSeen: h.LastSeen, SeenAgo: ago(now, h.LastSeen), DrainAsked: in.DrainMarks[h.Name], Denied: []string{}}
 		for p := range in.Policy.Projects {
 			if !in.Policy.Allows(p, h.Name) {
@@ -299,6 +305,16 @@ func cmdMachinesList(args []string, stdout, stderr io.Writer, environ []string) 
 	}
 	for _, m := range out.Machines {
 		line := fmt.Sprintf("%-20s %-9s %d/%d running  seen %s%s", m.Name, m.State, m.Running, m.Slots, m.SeenAgo, labelText(m.Labels))
+		if m.PausedBy == "file" {
+			line += "  paused by you"
+		}
+		if m.BuildHold == "held" {
+			line += "  build on hold"
+		}
+		line += fmt.Sprintf("  slots %d", m.Slots)
+		if m.Specs != nil {
+			line += fmt.Sprintf("  specs: %d cores, %.1f GB RAM, %.1f GB free", m.Specs.LogicalCores, m.Specs.RamGb, m.Specs.FreeDiskGb)
+		}
 		if m.DrainAsked {
 			line += "  (drain asked)"
 		}
@@ -362,7 +378,7 @@ func cmdMachinesResume(args []string, stdout, stderr io.Writer, environ []string
 		return finishAction("machines resume", res, code, stderr)
 	}
 	if *asJSON {
-		if c := writeJSON("machines resume", stdout, stderr, map[string]any{"name": d.Name, "outcome": d.Outcome, "cleared": d.Cleared, "text": res.Message}); c != exitOK {
+		if c := writeJSON("machines resume", stdout, stderr, map[string]any{"name": d.Name, "outcome": d.Outcome, "cleared": d.Cleared, "heldBuild": d.HeldBuild, "text": res.Message}); c != exitOK {
 			return c
 		}
 		return finishAction("machines resume", res, code, stderr)
@@ -383,4 +399,55 @@ func sortedStrings(s []string) []string {
 		}
 	}
 	return out
+}
+
+func cmdMachineV11(verb string, args []string, stdout, stderr io.Writer, environ []string) int {
+	cmd := "machines " + verb
+	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	dirOf := queueDirFlag(fs, true)
+	asJSON := fs.Bool("json", false, "print JSON")
+	hold := fs.Bool("hold-build", false, "hold running jobs")
+	pos, err := parseInterspersed(fs, args)
+	if err != nil {
+		return exitUsage
+	}
+	want := 1
+	if verb == "slots" {
+		want = 2
+	}
+	if len(pos) != want {
+		_, _ = fmt.Fprintln(stderr, cmd+": wrong number of arguments")
+		return exitUsage
+	}
+	env, err := cliEnv(dirOf(environ), "", environ)
+	if err != nil {
+		_, _ = fmt.Fprintln(stderr, cmd+":", err)
+		return exitUsage
+	}
+	var arg any
+	switch verb {
+	case "pause":
+		arg = hsaction.PauseArgs{Name: pos[0], HoldRunning: *hold}
+	case "slots":
+		n, e := strconv.Atoi(pos[1])
+		if e != nil {
+			_, _ = fmt.Fprintln(stderr, "slots must be a whole number")
+			return exitUsage
+		}
+		arg = hsaction.SlotsArgs{Name: pos[0], Slots: n}
+	default:
+		arg = hsaction.MachineArgs{Name: pos[0]}
+	}
+	res, code := runAction(env, "machines."+verb, arg)
+	if *asJSON {
+		if c := writeJSON(cmd, stdout, stderr, res); c != exitOK {
+			return c
+		}
+	} else if res.OK {
+		_, _ = fmt.Fprintln(stdout, res.Message)
+	} else {
+		_, _ = fmt.Fprintln(stderr, cmd+":", res.Message)
+	}
+	return finishAction(cmd, res, code, stderr)
 }

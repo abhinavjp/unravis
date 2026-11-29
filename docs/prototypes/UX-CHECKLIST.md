@@ -34,6 +34,19 @@ Test it by looking at the screen with the explanations hidden: cover the title, 
 - [ ] [auto] No horizontal overflow at phone and desktop width, no console errors, contrast checked. [ ] Light and dark both readable.
 - [ ] Nothing in the prototype says it is a demo in a way that hides what the real screen would show.
 
+## Layout and states (the sweep must have looked)
+- [ ] [auto] No two text runs overlap or touch (project name and repo, label and value). Name and detail sit on separate lines or have a visible gap.
+- [ ] [auto] An icon sits next to its label, not at the far end of a row (no space-between on a head with one item).
+- [ ] [auto] No big empty gap inside a card, dialog or expanded panel; check the collapsed and the expanded state.
+- [ ] Every action was clicked and its result looked at: dialogs, dropdowns, expand and collapse, each state of the state switcher, at 390 and 1440.
+- [ ] Keyboard: Esc closes a dialog, Tab stays inside it, focus returns to the button that opened it.
+- [ ] A state label comes from the cause, not a side effect (a pause plus full slots is not shown as Paused unless that is what the user did).
+
+## Section review (ask for every section)
+- [ ] Is it relevant on this page? If it duplicates another page, link to it instead.
+- [ ] Must it always show, or only in some states?
+- [ ] Is this the right way to show it (inline, dialog, link, nothing)? A dialog for a choice with consequences, not a drawer.
+
 ## Text budget (can I scan this in 5 seconds?)
 - [ ] [auto] First screen has at most 120 visible words.
 - [ ] A stranger gets the main point from headings, numbers and icons alone in 5 seconds.

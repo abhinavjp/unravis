@@ -590,8 +590,8 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		case res.Updated:
 			text = "The recorder was updated. It was stopped, so it stays stopped until you start it."
 		}
-		return ans.ok(text, map[string]any{"updated": res.Updated, "wasRunning": res.WasRunning, "restarted": res.Restarted,
-			"oldHash": res.OldHash, "newHash": res.NewHash, "version": version})
+		return ans.ok(strings.TrimSpace(text+" "+res.SQLNote), map[string]any{"updated": res.Updated, "wasRunning": res.WasRunning, "restarted": res.Restarted,
+			"oldHash": res.OldHash, "newHash": res.NewHash, "version": version, "sqlRestarted": res.SQLRestarted, "sqlNote": res.SQLNote})
 	case "remove":
 		cfg, err := blackbox.LoadConfig(paths.ConfigPath)
 		if err != nil {

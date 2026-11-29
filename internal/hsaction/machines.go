@@ -3,15 +3,21 @@ package hsaction
 import (
 	"errors"
 	"fmt"
+	"os"
 	"strings"
+	"sync"
+	"time"
 
 	"api-audit-explorer/internal/localci"
 )
 
 func init() {
 	register(
+		define("machines.pause", "unravis-ci machines pause <name>", "Stop a machine taking new jobs; optionally hold running jobs after their current step.", machinesPause),
+		define("machines.slots", "unravis-ci machines slots <name> <slots>", "Set how many jobs a machine runs at once.", machinesSlots),
+		define("machines.start", "unravis-ci machines start <name>", "Start an offline agent on this PC.", machinesStart),
 		define("machines.drain", "unravis-ci drain --name N", "Ask a machine to take nothing new, finish what runs, then exit.", machinesDrain),
-		define("machines.resume", "unravis-ci machines resume <name>", "Withdraw a drain the machine has not acted on yet.", machinesResume),
+		define("machines.resume", "unravis-ci machines resume <name>", "Make a paused or draining machine take jobs again.", machinesResume),
 		define("machines.allow", "unravis-ci machines allow <name> --project owner/name", "Let a machine run a project's requests.",
 			func(env Env, a *MachineRuleArgs) step { return machineRule(env, a, true) }),
 		define("machines.deny", "unravis-ci machines deny <name> --project owner/name", "Stop a machine from running a project's requests.",
@@ -49,9 +55,10 @@ func machinesDrain(env Env, a *MachineArgs) step {
 
 // Resumed is the Data of machines.resume.
 type Resumed struct {
-	Name    string
-	Outcome string // resumed, not-running, cannot-resume, not-draining or unknown
-	Cleared bool   // a drain mark was removed
+	Name      string
+	Outcome   string // resumed, not-running, cannot-resume, not-paused or unknown
+	Cleared   bool   // a mark was removed
+	HeldBuild bool
 }
 
 func machinesResume(env Env, a *MachineArgs) step {
@@ -59,6 +66,7 @@ func machinesResume(env Env, a *MachineArgs) step {
 		return step{res: Result{Status: Invalid, Field: "name", Message: fmt.Sprintf("%q is not an agent name", a.Name)}}
 	}
 	name := a.Name
+	pause, paused := localci.ReadPause(env.Dir, name)
 	cleared, err := localci.ResumeAgent(env.Dir, name)
 	if err != nil {
 		st := fail(ioOr(err, Invalid), "%v", err)
@@ -78,22 +86,170 @@ func machinesResume(env Env, a *MachineArgs) step {
 		}
 	}
 	live := hb != nil && hb.Fresh(env.wall(), env.stale())
-	d := Resumed{Name: name, Cleared: cleared}
+	d := Resumed{Name: name, Cleared: cleared, HeldBuild: cleared && paused && pause.HoldRunning}
 	var text string
 	st := Done
 	switch {
 	case cleared && live:
-		d.Outcome, text = "resumed", name+": the drain is withdrawn; it takes requests again"
+		d.Outcome, text = "resumed", name+": it takes jobs again"
+		if d.HeldBuild {
+			text += " and the held build continues"
+		}
 	case cleared:
-		d.Outcome, text, st = "not-running", name+": the drain mark is cleared, but the machine is not running; start it again with unravis-ci serve", Failed
+		d.Outcome, text, st = "not-running", name+": the pause or drain mark is cleared, but the machine is not running; start it again with unravis-ci serve", Failed
 	case live && hb.State == "draining":
 		d.Outcome, text, st = "cannot-resume", name+": it is draining because it was stopped in its own window (Ctrl-C); start it again with unravis-ci serve once it exits", Refused
+	case live && hb.State == "paused":
+		d.Outcome, text, st = "queue-paused", name+": the whole queue is paused, not just this machine; use Resume queue", Refused
+	case live:
+		d.Outcome, text = "not-paused", name+": it is not paused; nothing changed"
 	case hb != nil:
-		d.Outcome, text = "not-draining", name+": it is not draining; nothing changed"
+		d.Outcome, text, st = "not-running", name+": the machine is not running", Refused
 	default:
 		d.Outcome, text, st = "unknown", name+": no machine of that name is known in "+env.Dir, Refused
 	}
 	return step{res: Result{Status: st, Message: text, Data: d, Changed: cleared}, target: name}
+}
+
+type PauseArgs struct {
+	Name        string `json:"name"`
+	HoldRunning bool   `json:"holdRunning"`
+}
+type SlotsArgs struct {
+	Name  string `json:"name"`
+	Slots int    `json:"slots"`
+}
+type Started struct {
+	Name    string
+	Outcome string
+}
+
+func machineKnown(env Env, name string) (*localci.Heartbeat, step, bool) {
+	if !localci.ValidAgentName(name) {
+		return nil, step{res: Result{Status: Invalid, Field: "name", Message: fmt.Sprintf("%q is not an agent name", name)}}, false
+	}
+	hs, err := localci.ReadAgents(env.Dir)
+	if err != nil {
+		return nil, fail(Broken, "%v", err), false
+	}
+	for i := range hs {
+		if hs[i].Name == name {
+			return &hs[i], step{}, true
+		}
+	}
+	if _, ok := localci.ReadStart(env.Dir, name); ok {
+		return &localci.Heartbeat{Name: name}, step{}, true
+	}
+	return nil, step{res: Result{Status: Refused, Message: name + ": no machine of that name is known"}, target: name}, false
+}
+func machinesPause(env Env, a *PauseArgs) step {
+	_, st, ok := machineKnown(env, a.Name)
+	if !ok {
+		return st
+	}
+	by := "cli"
+	if env.Actor == "ui" {
+		by = "homestretch"
+	}
+	if err := localci.RequestPause(env.Dir, a.Name, a.HoldRunning, by); err != nil {
+		return fail(ioOr(err, Invalid), "%v", err)
+	}
+	msg := a.Name + ": paused. It takes no new jobs; running jobs finish."
+	if a.HoldRunning {
+		msg = a.Name + ": paused. It takes no new jobs, and each running job stops after the step it is on, until you resume."
+	}
+	return step{res: Result{Message: msg, Changed: true}, target: a.Name}
+}
+func machinesSlots(env Env, a *SlotsArgs) step {
+	h, st, ok := machineKnown(env, a.Name)
+	if !ok {
+		return st
+	}
+	if a.Slots < 1 || a.Slots > 64 || (h.Specs != nil && h.Specs.LogicalCores > 0 && a.Slots > h.Specs.LogicalCores) {
+		return step{res: Result{Status: Invalid, Field: "slots", Message: "slots must be a whole number from 1 to 64 and no more than the machine's logical cores"}, target: a.Name}
+	}
+	if err := localci.SetSlots(env.Dir, a.Name, a.Slots); err != nil {
+		return fail(ioOr(err, Invalid), "%v", err)
+	}
+	msg := fmt.Sprintf("%s: slots set to %d. Takes effect at once for new jobs; running jobs keep running.", a.Name, a.Slots)
+	if len(h.Jobs) > a.Slots {
+		msg += fmt.Sprintf(" It stops taking jobs until fewer than %d are running.", a.Slots)
+	}
+	return step{res: Result{Message: msg, Changed: true}, target: a.Name}
+}
+
+var startMu sync.Mutex
+var lastStart = map[string]time.Time{}
+
+func machinesStart(env Env, a *MachineArgs) step {
+	h, st, ok := machineKnown(env, a.Name)
+	if !ok {
+		if localci.ValidAgentName(a.Name) {
+			st.res.Data = Started{a.Name, "no-start-info"}
+		}
+		return st
+	}
+	d := Started{Name: a.Name}
+	res := Result{}
+	switch {
+	case h.Fresh(env.wall(), env.stale()):
+		d.Outcome = "already-running"
+		res.Message = a.Name + ": already running"
+	default:
+		info, found := localci.ReadStart(env.Dir, a.Name)
+		if !found {
+			d.Outcome = "no-start-info"
+			res.Status = Refused
+			res.Message = a.Name + ": no start information is known"
+			break
+		}
+		host := env.Host
+		if host == nil {
+			host = os.Hostname
+		}
+		hostname, err := host()
+		if err != nil {
+			d.Outcome = "failed"
+			res.Status = Failed
+			res.Message = err.Error()
+			break
+		}
+		if info.Host != hostname {
+			d.Outcome = "other-pc"
+			res.Status = Refused
+			res.Message = a.Name + ": this agent belongs to another PC"
+			break
+		}
+		spawn := env.Spawn
+		if spawn == nil {
+			spawn = spawnDetached
+		}
+		startMu.Lock()
+		now := env.wall()
+		if last, ok := lastStart[a.Name]; ok && now.Sub(last) < 20*time.Second {
+			startMu.Unlock()
+			d.Outcome = "already-running"
+			res.Message = a.Name + ": already starting"
+			break
+		}
+		lastStart[a.Name] = now
+		err = spawn(info.Exe, info.Args, info.Dir)
+		if err != nil {
+			delete(lastStart, a.Name)
+		}
+		startMu.Unlock()
+		if err != nil {
+			d.Outcome = "failed"
+			res.Status = Failed
+			res.Message = err.Error()
+			break
+		}
+		d.Outcome = "started"
+		res.Changed = true
+		res.Message = a.Name + ": starting the agent on this PC. It should show as running within a minute."
+	}
+	res.Data = d
+	return step{res: res, target: a.Name}
 }
 
 // ---------------------------------------------------------------- policy edits

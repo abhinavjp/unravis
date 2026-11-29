@@ -136,7 +136,7 @@ func TestMachinesAllowDenyAndList(t *testing.T) {
 
 func TestMachinesResume(t *testing.T) {
 	state, _ := policyState(t, "m1")
-	if code, out, _ := cli(t, nil, "machines", "resume", "m1", "--state", state); code != exitOK || !strings.Contains(out, "not draining") {
+	if code, out, _ := cli(t, nil, "machines", "resume", "m1", "--state", state); code != exitOK || !strings.Contains(out, "not paused") {
 		t.Fatalf("not draining: %d\n%s", code, out)
 	}
 	if code, _, _ := cli(t, nil, "drain", "--state", state, "--name", "m1"); code != exitOK {
@@ -174,5 +174,49 @@ func TestMachinesResume(t *testing.T) {
 	}
 	if code, _, e := cli(t, nil, "machines", "resume", "m7", "--state", state); code != exitFailed || !strings.Contains(e, "no machine") {
 		t.Fatalf("an unknown machine: %d\n%s", code, e)
+	}
+}
+
+func TestMachinesV11CLI(t *testing.T) {
+	state, _ := policyState(t, "m1")
+	if code, out, e := cli(t, nil, "machines", "pause", "m1", "--hold-build", "--state", state); code != exitOK || !strings.Contains(out, "stops after") {
+		t.Fatalf("pause %d %q %q", code, out, e)
+	}
+	if p, ok := localci.ReadPause(state, "m1"); !ok || !p.HoldRunning {
+		t.Fatalf("pause file %+v", p)
+	}
+	if code, out, e := cli(t, nil, "machines", "slots", "m1", "2", "--state", state); code != exitOK || !strings.Contains(out, "2") {
+		t.Fatalf("slots %d %q %q", code, out, e)
+	}
+	if code, _, _ := cli(t, nil, "machines", "slots", "m1", "abc", "--state", state); code != exitUsage {
+		t.Fatalf("bad slots exit %d", code)
+	}
+	if code, _, _ := cli(t, nil, "machines", "start", "missing", "--state", state); code == exitOK {
+		t.Fatal("unknown machine started")
+	}
+}
+
+func TestMachineListV11TextAndOfflineStartRefusal(t *testing.T) {
+	state, _ := policyState(t, "m1")
+	h := localci.Heartbeat{Name: "m1", State: "paused", LastSeen: time.Now(), Slots: 3, PausedBy: "file", BuildHold: "held", Specs: &localci.Specs{LogicalCores: 8, RamGb: 16, FreeDiskGb: 40}}
+	if err := writeHeartbeat(state, h); err != nil {
+		t.Fatal(err)
+	}
+	code, out, e := cli(t, nil, "machines", "list", "--state", state)
+	if code != exitOK {
+		t.Fatalf("list %d %s", code, e)
+	}
+	for _, s := range []string{"paused by you", "build on hold", "slots 3", "specs: 8 cores"} {
+		if !strings.Contains(out, s) {
+			t.Errorf("missing %q: %s", s, out)
+		}
+	}
+	h.LastSeen = time.Now().Add(-time.Hour)
+	if err := writeHeartbeat(state, h); err != nil {
+		t.Fatal(err)
+	}
+	code, out, e = cli(t, nil, "machines", "start", "m1", "--state", state)
+	if code == exitOK || !strings.Contains(out+e, "no start information") {
+		t.Fatalf("start %d %q %q", code, out, e)
 	}
 }

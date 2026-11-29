@@ -165,6 +165,15 @@ func (w WinService) Stop(name string) error {
 	})
 }
 
+func (w WinService) waitForUpdateService(name string, want SvcState, within time.Duration, sleep func(time.Duration)) error {
+	return w.open(name, func(s *mgr.Service) error {
+		return waitForService(want, within, sleep, func() (SvcState, error) {
+			st, err := s.Query()
+			return mapState(st.State), err
+		})
+	})
+}
+
 // Delete marks the service for deletion.
 func (w WinService) Delete(name string) error {
 	return w.open(name, func(s *mgr.Service) error { return s.Delete() })

@@ -179,22 +179,58 @@ test('machine rules: the matrix shows allowed and not allowed in words, the draw
   const t = ops({ policy: policyFixture() });
   const m = t.Ops.machinesExtra();
   assert.match(m, /Who may build what/); assert.match(m, /Allowed/); assert.match(m, /Not allowed/); assert.match(m, /the default/);
-  assert.match(m, /Labels decide|labels/i);
-  assert.match(t.Ops.machineCell({ id: 'bp-pc-9' }), /Draining/);
-  assert.match(t.Ops.machineCell({ id: 'bp-pc-7' }), /Rules and drain/);
-  await t.click({ ops: 'drawer-open', name: 'bp-pc-7' });
+  assert.match(m, /label/i);
+  assert.match(t.Ops.machineActs({ id: 'bp-pc-9' }), /data-ops="m-resume"/, 'a draining machine offers Resume');
+  assert.match(t.Ops.machineActs({ id: 'bp-pc-7' }), /Pause…/);
+  assert.match(t.Ops.machineActs({ id: 'bp-pc-7' }), /Rules…/);
+  await t.click({ ops: 'modal-pause', name: 'bp-pc-7' });
   let d = t.Ops.machinesExtra();
-  assert.match(d, /role="dialog"/); assert.match(d, /Drain this machine/); assert.match(d, /Projects this machine may build/);
-  await t.click({ ops: 'm-drain', name: 'bp-pc-7' });
-  d = t.Ops.machinesExtra();
-  assert.match(d, /finishes the 1 job it is running, takes nothing new, then stops/);
-  assert.match(d, /unravis-ci serve/, 'the drain copy says how to bring the machine back');
-  await t.click({ ops: 'm-drain-yes', name: 'bp-pc-7' });
+  assert.match(d, /role="dialog"/); assert.match(d, /Take out of service/);
+  assert.match(d, /Finishes its running jobs, then stops/, 'the text says the running jobs finish');
+  t.type('pchoice', 'drain');
+  await t.click({ ops: 'mp-go' });
   assert.deepEqual(t.calls.map((c) => [c.id, c.project, c.args]), [['machines.drain', 'unravis', { name: 'bp-pc-7' }]]);
-  t.Ops.state.drawer = 'bp-pc-9';
-  assert.match(t.Ops.machinesExtra(), /asked to drain/);
   await t.click({ ops: 'm-resume', name: 'bp-pc-9' });
   assert.equal(t.calls[1].id, 'machines.resume');
+});
+
+test('the Pause dialog keeps Shift+Tab and Tab inside it, treating a radio group as one stop', async () => {
+  const t = ops({ policy: policyFixture() });
+  await t.click({ ops: 'modal-pause', name: 'bp-pc-7' });
+  t.type('pchoice', 'drain');
+  const mk = (id, extra) => Object.assign({ id, offsetParent: {}, focused: false, focus() { this.focused = true; sb.document.activeElement = this; } }, extra);
+  const sb = t.sb;
+  const radios = ['new', 'hold', 'drain'].map((v) => mk('r-' + v, { type: 'radio', name: 'pchoice', checked: v === 'drain' }));
+  const go = mk('go', { type: 'submit' }); const cancel = mk('cancel', { type: 'submit' });
+  const all = [...radios, go, cancel];
+  const dlg = { contains: (x) => all.includes(x), querySelectorAll: (q) => (q.startsWith('input[type="radio"]') ? radios : all) };
+  sb.document.querySelector = (q) => (q === '.dlg' ? dlg : null);
+  const press = (shiftKey) => { let prevented = false; t.Ops.trapTab({ key: 'Tab', shiftKey, preventDefault() { prevented = true; } }); return prevented; };
+  sb.document.activeElement = radios[2];
+  assert.equal(press(true), true, 'Shift+Tab from the checked radio, the first stop, wraps to the last control');
+  assert.equal(sb.document.activeElement, cancel);
+  sb.document.activeElement = cancel;
+  assert.equal(press(false), true, 'Tab from the last control wraps to the checked radio');
+  assert.equal(sb.document.activeElement, radios[2]);
+  sb.document.activeElement = go;
+  assert.equal(press(true), false, 'Shift+Tab inside the dialog is left alone');
+  sb.document.activeElement = { id: 'behind' };
+  assert.equal(press(true), true, 'focus outside the dialog is pulled back in');
+});
+
+test('closing a dialog returns focus to the same machine and action, even when the list moved', async () => {
+  const t = ops({ policy: policyFixture() });
+  const sb = t.sb;
+  const btn = (ops, name) => ({ dataset: { ops, name }, focused: false, focus() { this.focused = true; sb.document.activeElement = this; } });
+  const first = btn('modal-pause', 'bp-pc-7'); const other = btn('modal-pause', 'bp-pc-9');
+  sb.document.querySelectorAll = (q) => (q === '[data-ops^="modal-"]' ? [first, other] : []);
+  sb.document.activeElement = first;
+  await t.click({ ops: 'modal-pause', name: 'bp-pc-7' });
+  const moved = btn('modal-pause', 'bp-pc-7'); const sibling = btn('modal-pause', 'bp-pc-9');
+  sb.document.querySelectorAll = (q) => (q === '[data-ops^="modal-"]' ? [sibling, moved] : []);
+  await t.click({ ops: 'modal-close' });
+  assert.equal(moved.focused, true, 'focus goes back to the machine and action that opened it');
+  assert.equal(sibling.focused, false, 'not to whatever now sits at the old position');
 });
 
 test('machine rules: Set policy runs a dry run first, shows the stranded jobs, and saves only with base and the same ids', async () => {
@@ -374,12 +410,12 @@ test('holds: a lifted hold shows when it was lifted, not its planned end; narrow
   assert.match(a, /nachi put a hold on h1/, 'what it was done to is in the sentence');
 });
 
-test('machines: the machine names in the grid open the drawer, and this PC finds its rules under the name "local"', () => {
+test('machines: the machine names in the grid open the rules dialog, and this PC finds its rules under the name "local"', () => {
   const pol = policyFixture(); pol.machines = [{ name: 'local', state: 'ready', labels: [], slots: 1, running: 0, lastSeen: NOW, seenAgo: '1 min ago', drainAsked: false, denied: [] }];
   const t = ops({ policy: pol });
-  assert.match(t.Ops.machinesExtra(), /class="thbtn" data-ops="drawer-open" data-name="local"/);
-  assert.match(t.Ops.machineCell({ id: 'm-9ebd7193', self: true }), /Rules and drain/, 'the enrolled id of this PC is matched to local');
-  assert.match(t.Ops.machineCell({ id: 'm-other', self: false }), /Who may build what, below/);
+  assert.match(t.Ops.machinesExtra(), /class="thbtn" data-ops="modal-rules" data-name="local"/);
+  assert.match(t.Ops.machineActs({ id: 'm-9ebd7193', self: true }), /Rules…/, 'the enrolled id of this PC is matched to local');
+  assert.match(t.Ops.machineActs({ id: 'm-other', self: false }), /Who may build what, below/);
 });
 
 test('server messages start with a capital letter and the impact headline is not repeated', async () => {
