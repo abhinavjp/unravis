@@ -61,6 +61,7 @@ type Event struct {
 
 // Event kinds.
 const (
+	EventThrottled       = "throttled"
 	EventClockJump       = "clock-jump"
 	EventClockBack       = "clock-back"
 	EventManifestRebuilt = "manifest-rebuilt"

@@ -2,8 +2,8 @@ package blackbox
 
 import (
 	"errors"
+	"fmt"
 	"io"
-	"reflect"
 	"sort"
 	"sync"
 	"sync/atomic"
@@ -53,7 +53,7 @@ type GroupDeps struct {
 	SQLProcessSig func() uint64
 }
 
-// Group is one counter group, collected serially within the per-group budget.
+// Group is one counter group with at most one read in flight.
 type Group interface {
 	Name() string
 	Optional() bool
@@ -185,7 +185,7 @@ func (c *changeTracker) ack(name string, gen uint64) {
 // worker acks the generation it actually saw, never a newer one it missed. A
 // failed refresh, a panic, a skip or a busy slot leaves the ack untouched, so
 // the change stays pending. Name/Optional/Close delegate, preserving the
-// workerSlot deadline and the close-a-busy-source guard.
+// worker slot and the close-a-busy-source guard.
 type trackedGroup struct {
 	name    string
 	tracker *changeTracker
@@ -218,10 +218,15 @@ const notApplicableRecheck = 30 * time.Minute
 
 // dormantGroup is implemented by a group that is "not applicable" on this host
 // right now (silent, re-checking on a long interval). The tick uses it so that a
-// slow or still-running re-check of such a group leaves no trace either: on a
-// physical server the re-check can take longer than the one-second group budget,
-// and a timeout there must not read as "vm: slow" or count a budget strike.
+// still-running recheck of such a group remains silent.
 type dormantGroup interface{ Dormant() bool }
+
+var (
+	errNoTargets        = errors.New("no selected targets")
+	errNotApplicable    = errors.New("not applicable on this host")
+	errGroupUnavailable = errors.New("counter group unavailable")
+	errFactoryWaiting   = fmt.Errorf("factory waiting: %w", errGroupUnavailable)
+)
 
 // dormantNow reports whether g is a not-applicable group at this moment.
 func dormantNow(g Group) bool {
@@ -288,7 +293,7 @@ func (g *lazyGroup) Collect(now time.Time, dt float64) (any, error) {
 		if g.dormant.Load() {
 			return nil, errNotApplicable
 		}
-		return nil, errGroupUnavailable
+		return nil, errFactoryWaiting
 	}
 	real, err := g.factory(g.deps)
 	if err != nil {
@@ -381,370 +386,6 @@ func applyGroup(s *Sample, name string, v any) {
 	case "redis":
 		assignIf(&s.Redis, v)
 	}
-}
-
-// Fixed failure reasons. They never carry provider text (handoff §3).
-var (
-	errNoTargets        = errors.New("no selected targets")
-	errNotApplicable    = errors.New("not applicable on this host")
-	errGroupUnavailable = errors.New("counter group unavailable")
-	errGroupPanic       = errors.New("counter group panicked")
-	errHostBusy         = errors.New("host collection still running")
-	errHostSlow         = errors.New("host collection over budget")
-)
-
-// groupOutcome is one worker's result. The channel is buffered so a worker never
-// blocks delivering, even when its tick already gave up on it.
-type groupOutcome struct {
-	v   any
-	err error
-}
-
-// workerSlot bounds one owner's work to at most ONE outstanding goroutine.
-//
-// Ownership is deliberate and is what makes this safe without a mutex: the tick
-// goroutine is the only receiver, the only caller of Budget/Store, and the only
-// writer of Sample. A worker only calls its own group's Collect and sends on its
-// own channel. A result that arrives after its deadline is discarded by idle()
-// and never applied to a later sample, so a late reading cannot be attributed to
-// the wrong tick.
-type workerSlot struct {
-	ch   chan groupOutcome
-	busy bool
-}
-
-// idle reports whether the slot can accept work, freeing it if a previous result
-// has arrived. That result is dropped: it belongs to an older tick.
-func (w *workerSlot) idle() bool {
-	if !w.busy {
-		return true
-	}
-	select {
-	case <-w.ch:
-		w.busy, w.ch = false, nil
-		return true
-	default:
-		return false
-	}
-}
-
-// run starts fn and waits at most limit. timedOut means the worker is still
-// outstanding and the slot stays busy; the caller must not start another one.
-// A panic inside fn becomes a fixed error, never a crashed process.
-func (w *workerSlot) run(fn func() (any, error), limit time.Duration) (any, error, bool) {
-	ch := make(chan groupOutcome, 1)
-	w.ch, w.busy = ch, true
-	go func() {
-		defer func() {
-			if recover() != nil {
-				ch <- groupOutcome{err: errGroupPanic}
-			}
-		}()
-		v, err := fn()
-		ch <- groupOutcome{v: v, err: err}
-	}()
-	t := time.NewTimer(limit)
-	defer t.Stop()
-	select {
-	case out := <-ch:
-		w.busy, w.ch = false, nil
-		return out.v, out.err, false
-	case <-t.C:
-		return nil, nil, true
-	}
-}
-
-// groupCollector wraps the host Collector with the budgeted group pass. Each
-// owner (the host collector and every group) runs under an enforceable deadline
-// in its own bounded slot, so one stalled provider delays the tick by at most one
-// group budget instead of holding the recorder and shutdown indefinitely.
-type groupCollector struct {
-	inner  Collector
-	innerW workerSlot
-	groups []Group
-	slots  []workerSlot
-	budget *Budget
-	last   time.Time
-
-	// What the last pass cost, for the self block: the host read, and the one
-	// slowest group. Written by the tick loop only; read by it right after.
-	hostDur  time.Duration
-	slowName string
-	slowDur  time.Duration
-	// The groups of the last pass that were slow or did not give a reading, for
-	// the diagnostics log. Reused every pass; tick loop only.
-	gt        []groupTime
-	groupsDur time.Duration // all groups together, this pass
-
-	// The adaptive host budget (RV-BB-1). hostStep is how many times the budget has
-	// been doubled (0, 1 or 2); slowRun counts slow or busy host reads in a row, and
-	// fastRun counts host reads in a row that took under half the current budget.
-	// Tick loop only.
-	hostStep int
-	slowRun  int
-	fastRun  int
-}
-
-// The host budget goes up one step after hostStepUpAfter slow rounds in a row and
-// back down one step after hostStepDownAfter quick rounds in a row, so a PC that is
-// slow for a while is read with more patience, and one that recovers goes back.
-const (
-	hostMaxStep       = 2 // the budget is at most 4 times hostBudget
-	hostStepUpAfter   = 3
-	hostStepDownAfter = 20
-)
-
-// GroupsTime is the total time all counter groups took in the last pass.
-func (c *groupCollector) GroupsTime() time.Duration { return c.groupsDur }
-
-// hostBudget is how long the host read (CPU, memory, disk, network and the
-// process list) may take before the round gives up. It used to be one group
-// budget; on a loaded or scanned PC a process list over a second threw away the
-// whole sample, round after round, with no visible reason.
-var hostBudget = 2 * time.Second
-
-// hostLimit is the host budget of this round: hostBudget doubled once per step,
-// but never more than half the sampling interval (so the round still fits), and
-// never less than hostBudget itself.
-func (c *groupCollector) hostLimit() time.Duration {
-	base := hostBudget
-	limit := base << uint(c.hostStep)
-	if c.budget != nil {
-		if iv := c.budget.EffectiveInterval(); iv > 0 {
-			if half := time.Duration(iv) * time.Second / 2; limit > half {
-				limit = half
-			}
-		}
-	}
-	if limit < base {
-		limit = base
-	}
-	return limit
-}
-
-// noteHost feeds the adaptive budget with the outcome of one host read: slow is a
-// timeout or a busy slot, quick is a read that finished in under half its budget.
-func (c *groupCollector) noteHost(slow, quick bool) {
-	switch {
-	case slow:
-		c.fastRun = 0
-		c.slowRun++
-		if c.slowRun >= hostStepUpAfter && c.hostStep < hostMaxStep {
-			c.hostStep++
-			c.slowRun = 0
-		}
-	case quick:
-		c.slowRun = 0
-		c.fastRun++
-		if c.fastRun >= hostStepDownAfter && c.hostStep > 0 {
-			c.hostStep--
-			c.fastRun = 0
-		}
-	default:
-		c.slowRun, c.fastRun = 0, 0
-	}
-}
-
-// GroupTimings reports the slow or failed groups of the last pass. The slice is
-// reused: copy it to keep it.
-func (c *groupCollector) GroupTimings() []groupTime { return c.gt }
-
-// GroupCount is how many counter groups this collector runs.
-func (c *groupCollector) GroupCount() int { return len(c.groups) }
-
-// Timings reports the last pass: the host read time and the slowest group.
-func (c *groupCollector) Timings() (host time.Duration, slowGroup string, slow time.Duration) {
-	return c.hostDur, c.slowName, c.slowDur
-}
-
-// NewGroupCollector wraps inner so each group runs under the budget.
-func NewGroupCollector(inner Collector, groups []Group, b *Budget) Collector {
-	return &groupCollector{inner: inner, groups: groups, slots: make([]workerSlot, len(groups)), budget: b}
-}
-
-func (c *groupCollector) Collect(now time.Time) (Sample, error) {
-	// The host read used to sit outside every per-group timer. It is bounded now
-	// too; a stalled process enumeration is a missing sample, not a frozen service.
-	c.gt, c.groupsDur, c.hostDur, c.slowName, c.slowDur = c.gt[:0], 0, 0, "", 0
-	// A host read that is slow or still running from an earlier round no longer
-	// costs the whole sample (RV-BB-1): the groups are still read, the host fields
-	// stay absent (never 0), and Missing says why. The round is dropped only when
-	// no group gave a reading either.
-	var s Sample
-	var hostErr error
-	hostStart := time.Now()
-	limit := c.hostLimit()
-	if !c.innerW.idle() {
-		hostErr = errHostBusy
-		c.noteHost(true, false)
-	} else {
-		hv, herr, timedOut := c.innerW.run(func() (any, error) { return c.inner.Collect(now) }, limit)
-		c.hostDur = time.Since(hostStart)
-		switch {
-		case timedOut:
-			hostErr = errHostSlow
-			c.noteHost(true, false)
-		case herr != nil:
-			c.noteHost(false, false)
-			return Sample{}, herr
-		default:
-			c.noteHost(false, c.hostDur < limit/2)
-			s, _ = hv.(Sample)
-		}
-	}
-
-	var dt float64
-	if !c.last.IsZero() {
-		dt = now.Sub(c.last).Seconds()
-	}
-	c.last = now
-	groupsStart := time.Now()
-	defer func() { c.groupsDur = time.Since(groupsStart) }()
-	groupRead := false
-	for i, g := range c.groups {
-		name := g.Name()
-		if c.budget.GroupSkipped(name, g.Optional()) {
-			// On probation: this optional group was over budget twice in a row and
-			// sits out its time box. Only this group; the others keep running.
-			s.Missing = append(s.Missing, name+": slow")
-			c.gt = append(c.gt, groupTime{Name: name, Outcome: "skipped"})
-			continue
-		}
-		// Groups read their counters after the host read and after earlier groups,
-		// so the tick's start is already behind the real counter sample. Hand each
-		// group the tick time moved on by the real time spent, so the process start
-		// derived from Elapsed Time stays inside pdhCreationSlack on a busy server.
-		if c.runGroup(i, g, now.Add(time.Since(hostStart)), dt, &s) {
-			groupRead = true
-		}
-	}
-	if hostErr != nil {
-		if !groupRead {
-			return Sample{}, hostErr
-		}
-		word := MissingHostSlow
-		if errors.Is(hostErr, errHostBusy) {
-			word = MissingHostBusy
-		}
-		s.Missing = append([]string{word}, s.Missing...)
-	}
-	s.Missing = dedupMissing(s.Missing)
-	return s, nil
-}
-
-// runGroup runs one group under its deadline and applies its result. Every
-// outcome that is not a reading is named in Missing, so an absent field always
-// has a reason and the group's identity is never lost in a shared token. It says
-// whether the group gave a reading.
-func (c *groupCollector) runGroup(i int, g Group, now time.Time, dt float64, s *Sample) bool {
-	name := g.Name()
-	w := &c.slots[i]
-	if !w.idle() {
-		if dormantNow(g) {
-			// A re-check of a not-applicable group is still running: say nothing.
-			return false
-		}
-		// The previous tick is still inside this provider. Do not start another
-		// worker and do not re-mark it slow: re-marking every cycle would pin the
-		// group forever (the livelock this budget already had once).
-		s.Missing = append(s.Missing, name+": busy")
-		c.gt = append(c.gt, groupTime{Name: name, Outcome: "busy"})
-		return false
-	}
-	start := time.Now()
-	v, err, timedOut := w.run(func() (any, error) { return g.Collect(now, dt) }, budgetMaxGroup)
-	if timedOut {
-		if dormantNow(g) {
-			// The re-check of a not-applicable group ran long. The slot stays busy
-			// until it ends; nothing is named, timed or counted against the budget.
-			return false
-		}
-		c.budget.GroupTiming(name, budgetMaxGroup+time.Millisecond, g.Optional())
-		s.Missing = append(s.Missing, name+": slow")
-		// A group that ran out of time is the slowest one, whatever else ran.
-		c.slowName, c.slowDur = name, budgetMaxGroup
-		c.gt = append(c.gt, groupTime{Name: name, Dur: budgetMaxGroup, Outcome: "timeout"})
-		return false
-	}
-	if errors.Is(err, errNotApplicable) {
-		// The group does not apply to this host: leave no trace (no Missing, no
-		// timing, no budget count). The worker slot was already freed by run.
-		return false
-	}
-	took := time.Since(start)
-	if took > c.slowDur {
-		c.slowName, c.slowDur = name, took
-	}
-	c.budget.GroupTiming(name, took, g.Optional())
-	if err != nil || isNilPayload(v) {
-		s.Missing = append(s.Missing, name)
-		out := "empty"
-		if err != nil {
-			out = "error"
-		}
-		c.gt = append(c.gt, groupTime{Name: name, Dur: took, Outcome: out})
-		return false
-	}
-	if took >= diagGroupMin {
-		c.gt = append(c.gt, groupTime{Name: name, Dur: took, Outcome: "ok"})
-	}
-	applyGroup(s, name, v)
-	return true
-}
-
-// isNilPayload catches a typed nil in an interface, which != nil misses. Such a
-// payload is "no reading", not a zero-filled group.
-func isNilPayload(v any) bool {
-	if v == nil {
-		return true
-	}
-	rv := reflect.ValueOf(v)
-	switch rv.Kind() {
-	case reflect.Ptr, reflect.Map, reflect.Slice, reflect.Interface:
-		return rv.IsNil()
-	default:
-		return false
-	}
-}
-
-// groupCloseGrace bounds how long Close waits for outstanding workers. A source
-// whose worker is still inside it is NOT closed: closing a live native query
-// under a running PdhCollectQueryData would be a use-after-free. The handle is
-// left to the OS at process exit instead, which is the safe trade at shutdown.
-const groupCloseGrace = 2 * time.Second
-
-func (c *groupCollector) anyBusy() bool {
-	if c.innerW.busy {
-		return true
-	}
-	for i := range c.slots {
-		if c.slots[i].busy {
-			return true
-		}
-	}
-	return false
-}
-
-func (c *groupCollector) Close() error {
-	deadline := time.Now().Add(groupCloseGrace)
-	for c.anyBusy() && time.Now().Before(deadline) {
-		time.Sleep(5 * time.Millisecond)
-	}
-	var err error
-	if !c.innerW.busy {
-		err = c.inner.Close()
-	}
-	for i, g := range c.groups {
-		if c.slots[i].busy {
-			continue
-		}
-		if cl, ok := g.(io.Closer); ok {
-			if cerr := cl.Close(); cerr != nil && err == nil {
-				err = cerr
-			}
-		}
-	}
-	return err
 }
 
 // dedupMissing keeps the first occurrence of each name, in order.

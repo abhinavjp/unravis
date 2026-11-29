@@ -582,6 +582,36 @@ func TestOwnerTrustRulesMatchTheFolderRule(t *testing.T) {
 	}
 }
 
+func TestTrustedChildOwner(t *testing.T) {
+	sid, err := sqlServiceSID(SQLServiceName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const self = "S-1-5-21-1-2-3-1002"
+	for _, tt := range []struct {
+		name  string
+		owner string
+		self  string
+		want  bool
+	}{
+		{"Administrators", "S-1-5-32-544", self, true},
+		{"SYSTEM", "S-1-5-18", self, true},
+		{"SQL service", sid, self, true},
+		{"installing token user", self, self, true},
+		{"installing token user with lowercase SID", strings.ToLower(self), self, true},
+		{"ordinary user", "S-1-5-21-1-2-3-1001", self, false},
+		{"empty owner", "", self, false},
+		{"Everyone", "S-1-1-0", self, false},
+		{"empty owner and installing token user", "", "", false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := trustedChildOwner(tt.owner, tt.self, sid); got != tt.want {
+				t.Errorf("trustedChildOwner(%q, %q, %q) = %t, want %t", tt.owner, tt.self, sid, got, tt.want)
+			}
+		})
+	}
+}
+
 // The name must be confirmed before anything at all is changed, and the data
 // goes only when it was asked for.
 func TestRemoveSQLConfirm(t *testing.T) {

@@ -34,7 +34,10 @@ type RefOptions struct {
 	Log       io.Writer
 	Now       func() time.Time
 	// Progress is told how the jobs of the run go (see RunOptions.Progress).
-	Progress func(RunEvent)
+	HoldFile   string
+	HeldMarker string
+	HoldPoll   time.Duration
+	Progress   func(RunEvent)
 }
 
 func (o *RefOptions) now() time.Time {
@@ -197,7 +200,7 @@ func RunRef(ctx context.Context, o RefOptions) (res *PRResult, err error) {
 	o.logf("running %s (%s) on %s at %s", file, o.Event, o.Ref, shortSHA(wt.Commit))
 	run, err := Run(ctx, RunOptions{
 		Workflow: wf, Config: cfg, Workdir: wt.Path, StateDir: runDir, LockDir: filepath.Join(o.Store.Dir, "locks"), GitHub: refGitHubContext(o, wf.Name, wt, start),
-		Vars: o.Vars, Env: env, Slots: o.Slots, Log: o.Log, Redact: o.Redact, Now: o.Now, Progress: o.Progress,
+		Vars: o.Vars, Env: env, Slots: o.Slots, Log: o.Log, Redact: o.Redact, Now: o.Now, Progress: o.Progress, HoldFile: o.HoldFile, HeldMarker: o.HeldMarker, HoldPoll: o.HoldPoll,
 		JobTree: func(c context.Context, name string) (string, func(), error) {
 			jt, err := co.JobTree(c, wt, name, false, nil)
 			if err != nil {

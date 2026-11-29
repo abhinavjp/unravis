@@ -9,6 +9,7 @@ package hscli
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"path/filepath"
@@ -107,6 +108,9 @@ func (c *run) dispatch(args []string) int {
 	}
 	switch args[0] {
 	case "help", "-h", "--help", "-help":
+		if args[0] == "help" && len(args) == 2 && args[1] == "--json" {
+			return c.jsonUsage()
+		}
 		c.usage(c.out)
 		return ExitOK
 	}
@@ -160,6 +164,43 @@ func (c *run) usage(w io.Writer) {
 	_, _ = fmt.Fprintf(w, "Read commands take --json. Changing commands record who did it in the activity log (actor cli, or HOMESTRETCH_ACTOR).\n")
 	_, _ = fmt.Fprintf(w, "Exit codes: 0 done, 1 failed or refused, 2 usage or I/O error, 3 not supported, 4 stopped (reserved), 5 held by a freeze.\n")
 	_, _ = fmt.Fprintf(w, "The engine's own commands (serve, run, lint, log, ...) are under \"%s ci\"; \"%s ci help\" lists them.\n", c.prog, c.prog)
+}
+
+// helpJSON and helpCommand define the stable field names of the help --json interface.
+type helpJSON struct {
+	Program   string            `json:"program"`
+	ExitCodes map[string]string `json:"exitCodes"`
+	Commands  []helpCommand     `json:"commands"`
+}
+
+type helpCommand struct {
+	Path      []string `json:"path"`
+	Group     string   `json:"group"`
+	Usage     string   `json:"usage"`
+	Summary   string   `json:"summary"`
+	Action    string   `json:"action"`
+	Backed    bool     `json:"backed"`
+	NotBacked string   `json:"notBacked"`
+	JSON      bool     `json:"json"`
+}
+
+func (c *run) jsonUsage() int {
+	h := helpJSON{Program: c.prog, ExitCodes: map[string]string{
+		"0": "done", "1": "failed or refused", "2": "usage or I/O error",
+		"3": "not supported", "4": "stopped (reserved)", "5": "held by a freeze",
+	}, Commands: []helpCommand{}}
+	for _, cmd := range commands {
+		if cmd.Hidden {
+			continue
+		}
+		h.Commands = append(h.Commands, helpCommand{Path: cmd.Path, Group: cmd.Group, Usage: cmd.Usage,
+			Summary: cmd.Summary, Action: cmd.Action, Backed: cmd.NotBacked == "", NotBacked: cmd.NotBacked,
+			JSON: strings.Contains(cmd.Usage, "--json")})
+	}
+	if err := json.NewEncoder(c.out).Encode(h); err != nil {
+		return c.usageErr("cannot write JSON help: %v", err)
+	}
+	return ExitOK
 }
 
 type group struct {

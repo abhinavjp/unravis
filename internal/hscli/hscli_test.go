@@ -74,8 +74,13 @@ func TestCommandTableIsSound(t *testing.T) {
 			t.Errorf("%q has both Run and NotBacked", key)
 		}
 		if !cmd.Hidden {
-			if cmd.Group == "" || cmd.Summary == "" || !strings.HasPrefix(cmd.Usage, cmd.Path[0]) {
-				t.Errorf("%q needs a group, a summary and a usage line that starts with its first word", key)
+			if cmd.Group == "" || strings.TrimSpace(cmd.Summary) == "" || (cmd.Usage != key && !strings.HasPrefix(cmd.Usage, key+" ")) {
+				t.Errorf("%q needs a group, a summary and a usage line that starts with its path", key)
+			}
+			for _, placeholder := range []string{"pause a machine", "slots a machine", "start a machine"} {
+				if cmd.Summary == placeholder {
+					t.Errorf("%q has placeholder summary %q", key, placeholder)
+				}
 			}
 		}
 	}
@@ -84,6 +89,65 @@ func TestCommandTableIsSound(t *testing.T) {
 		"hold list", "activity", "claim", "brief", "compare", "version", "ci"} {
 		if !seen[want] {
 			t.Errorf("the design lists %q but the table has no such command", want)
+		}
+	}
+}
+
+func TestJSONHelpAndMachineFlags(t *testing.T) {
+	w := newWorld(t)
+	code, out, stderr := w.hs("help", "--json")
+	if code != ExitOK || stderr != "" {
+		t.Fatalf("help --json: exit %d, stderr %q", code, stderr)
+	}
+	var got helpJSON
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Program != "homestretch" || got.ExitCodes["0"] != "done" || len(got.ExitCodes) != 6 {
+		t.Errorf("unexpected help header: %+v", got)
+	}
+	listed := map[string]helpCommand{}
+	for _, entry := range got.Commands {
+		key := strings.Join(entry.Path, " ")
+		if _, exists := listed[key]; exists {
+			t.Errorf("duplicate JSON command %q", key)
+		}
+		listed[key] = entry
+	}
+	for _, cmd := range commands {
+		key := strings.Join(cmd.Path, " ")
+		entry, exists := listed[key]
+		if cmd.Hidden {
+			if exists {
+				t.Errorf("hidden command %q listed", key)
+			}
+			continue
+		}
+		if !exists {
+			t.Errorf("missing command %q", key)
+			continue
+		}
+		if entry.Group != cmd.Group || entry.Usage != cmd.Usage || entry.Summary != cmd.Summary || entry.Action != cmd.Action || entry.Backed != (cmd.NotBacked == "") || entry.NotBacked != cmd.NotBacked || entry.JSON != strings.Contains(cmd.Usage, "--json") {
+			t.Errorf("incorrect JSON entry for %q: %+v", key, entry)
+		}
+		delete(listed, key)
+	}
+	if len(listed) != 0 {
+		t.Errorf("unexpected commands: %v", listed)
+	}
+	for verb, flags := range map[string][]string{
+		"pause": {"--hold-build", "--state-dir", "--json"},
+		"slots": {"--state-dir", "--json"}, "start": {"--state-dir", "--json"},
+		"resume": {"--state-dir", "--json"}, "drain": {"--state-dir"},
+	} {
+		cmd, _ := find([]string{"machines", verb})
+		if cmd == nil {
+			t.Fatalf("missing machines %s", verb)
+		}
+		for _, flag := range flags {
+			if !strings.Contains(cmd.Usage, flag) {
+				t.Errorf("%s lacks %s", cmd.Usage, flag)
+			}
 		}
 	}
 }
@@ -229,6 +293,9 @@ func TestEveryActionRunsFromItsCommand(t *testing.T) {
 		{"machines.allow", func() []string { return []string{"machines", "allow", "m1", "--project", "o/r"} }},
 		{"machines.deny", func() []string { return []string{"machines", "deny", "m2", "--project", "o/r"} }},
 		{"policy.set", func() []string { return []string{"policy", "set", "o/r", "--any"} }},
+		{"machines.pause", func() []string { return []string{"machines", "pause", "m1", "--hold-build"} }},
+		{"machines.slots", func() []string { return []string{"machines", "slots", "m1", "1"} }},
+		{"machines.start", func() []string { return []string{"machines", "start", "m1"} }},
 		{"machines.drain", func() []string { return []string{"machines", "drain", "m1"} }},
 		{"machines.resume", func() []string { return []string{"machines", "resume", "m1"} }},
 		{"hold.add", func() []string {

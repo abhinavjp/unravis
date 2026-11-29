@@ -34,8 +34,11 @@ store of this PC is used. Value flags accept `--flag value` and `--flag=value`.
 | `queue resume` | Let machines take items again | `queue.resume` |
 | `queue fallback <pr>` | Run a pull request on this PC through GitHub | engine command |
 | `machines [list]` | The machines that run this project's work | read |
-| `machines drain <name>` | Finish what runs, take nothing new | `machines.drain` |
-| `machines resume <name>` | Withdraw a drain the machine has not acted on | `machines.resume` |
+| `machines drain <name> [--state-dir DIR]` | Finish running jobs, then stop; never kill them | `machines.drain` |
+| `machines pause <name> [--hold-build] [--state-dir DIR] [--json]` | Stop new jobs; optionally hold running jobs after their current step | `machines.pause` |
+| `machines slots <name> <N> [--state-dir DIR] [--json]` | Set job slots from 1 to 64 | `machines.slots` |
+| `machines start <name> [--state-dir DIR] [--json]` | Start an offline agent on this PC if it was started here before | `machines.start` |
+| `machines resume <name> [--state-dir DIR] [--json]` | Lift a pause or drain mark; report if the whole queue is paused | `machines.resume` |
 | `machines allow <name> --project o/r` | Let a machine run a project | `machines.allow` |
 | `machines deny <name> --project o/r` | Stop a machine running a project | `machines.deny` |
 | `policy show <o/r>` | Which machines may run a project | read |
@@ -55,6 +58,20 @@ Every registry action in `internal/hsaction` has a command above. The test `Test
 from `hsaction.All()` and fails when an action is added without one. Changing commands call `hsaction.Run`, the same
 path as the page's `POST /api/action/<id>`: the same checks, the same activity entry. The actor is `cli`, or the value of
 `HOMESTRETCH_ACTOR` (`ui`, `cli` or `claude`) when it is set.
+
+For slots, N must also be no greater than the machine's logical cores when known. A lower limit does not stop running
+jobs. Resume clears a drain mark only while the agent is still running. Start needs saved start information for this PC.
+These machine commands return 0 when done, 1 when refused or failed, and 2 for invalid input or I/O errors.
+
+Pause, slots and start with `--json` return `{"ok":true,"message":"..."}` with optional `impact`, `error`, `field`
+and `dryRun` fields. Resume with `--json` returns `{"name":"...","outcome":"...","cleared":true,"heldBuild":false,"text":"..."}`
+when its outcome is available. Errors before an outcome can be produced go to stderr. Drain prints text and has no
+`--json` flag.
+
+`hs help --json` (also `homestretch help --json`) prints an object with `program`, `exitCodes` (string code keys to
+descriptions), and `commands`. Each command has `path` (array of words), `group`, `usage`, `summary`, `action` (empty
+when none), `backed` (boolean), `notBacked` (reason or empty string), and `json` (true when usage mentions `--json`).
+Hidden commands are omitted. These field names are stable.
 
 ## promote and release
 
