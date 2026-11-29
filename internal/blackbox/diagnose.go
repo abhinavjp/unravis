@@ -94,7 +94,7 @@ func DiagnoseLate(text string, now time.Time, base int) DiagReport {
 			win = append(win, l)
 		}
 	}
-	interval, eff := base, base
+	interval, eff, optional := base, base, base
 	var rounds, missed int
 	var lagMax, appendMax, hkMax, totalMax, avgSum float64
 	var avgN int
@@ -130,6 +130,10 @@ func DiagnoseLate(text string, now time.Time, base int) DiagReport {
 			}
 			if v := int(l.num("effective")); v > 0 {
 				eff = v
+			}
+			optional = eff
+			if v := int(l.num("optionalInterval")); v > 0 {
+				optional = v
 			}
 			if _, ok := l.KV["free"]; ok && l.KV["free"] != "-" {
 				freeMin = minf(freeMin, l.num("free"))
@@ -188,8 +192,8 @@ func DiagnoseLate(text string, now time.Time, base int) DiagReport {
 	}
 
 	if n := errs["host-slow"] + errs["host-busy"]; n > 0 {
-		add("host-slow", true, "Reading the PC itself was too slow.",
-			fmt.Sprintf("In %d round(s) the basic read (CPU, memory, disk, network, process list) ran out of time or was still running from the round before. The counter groups were still read, so the sample was kept, but the CPU, memory, disk and network lines have a gap there (a round where no group could be read was dropped). The Blackbox waits longer when this keeps happening, up to four times its usual %d seconds and never more than half the interval. Usual causes: antivirus scanning the Blackbox, a very busy PC, or thousands of processes.", n, int(hostBudget/time.Second)))
+		add("host-slow", true, "The host read was still running.",
+			fmt.Sprintf("In %d round(s) the basic read (CPU, memory, disk, network, process list) had not finished. Other counter groups could still be recorded while it ran.", n))
 	}
 	if n := errs["write-failed"] + errs["disk-full"]; n > 0 {
 		add("write-failed", true, "Writing a sample to the recordings drive failed.",
@@ -210,7 +214,7 @@ func DiagnoseLate(text string, now time.Time, base int) DiagReport {
 		g := groups[n]
 		if g.count >= 3 || g.to > 0 {
 			add("group-slow:"+n, true, fmt.Sprintf("Counter group \"%s\" is slow.", n),
-				fmt.Sprintf("Up to %.0f ms, slow %d time(s)%s. Groups run one after another, so a slow one delays the sample. After two slow rounds the Blackbox sets an optional group aside for 10 minutes.", g.max, maxi(g.count, g.to), timeoutText(g.to)))
+				fmt.Sprintf("Up to %.0f ms, slow %d time(s)%s. A read can continue while the recorder samples its other groups.", g.max, maxi(g.count, g.to), timeoutText(g.to)))
 		}
 	}
 	if resolveSlow > 0 {
@@ -243,7 +247,7 @@ func DiagnoseLate(text string, now time.Time, base int) DiagReport {
 	if missed > 0 {
 		add("missed", true, "Rounds were skipped.", fmt.Sprintf("%d scheduled round(s) were skipped because the one before ran over.", missed))
 	}
-	if eff > interval || widened != "" {
+	if optional > interval || widened != "" {
 		reason := widened
 		if reason == "" {
 			for r := range overReason {
@@ -251,9 +255,9 @@ func DiagnoseLate(text string, now time.Time, base int) DiagReport {
 			}
 		}
 		add("self-throttle", true, "The Blackbox slowed itself down on purpose.",
-			fmt.Sprintf("It now takes a sample every %d s instead of %d s%s. It does this to stay light on a busy PC. This is by design, not a fault, and it steps back when things are calm.", eff, interval, throttleWhy(reason)))
+			fmt.Sprintf("The log shows an optional sampling interval of up to %d s (configured %d s)%s. Optional sampling returns toward the configured cadence after calm budget windows.", optional, interval, throttleWhy(reason)))
 	} else if len(overReason) > 0 {
-		add("budget-over", false, "The Blackbox was over its own budget.", "It used more than its limit in some windows. If this keeps up it will widen the interval.")
+		add("budget-over", false, "The Blackbox was over its own budget.", "It used more than its limit in some windows. If this keeps up it will widen the optional sampling interval.")
 	}
 	if freeMin <= 10 {
 		add("disk-low", true, "The recordings drive is almost full.", fmt.Sprintf("Free space went down to %.0f%%. Recording pauses when it runs out.", freeMin))
@@ -289,9 +293,9 @@ func timeoutText(n int) string {
 
 func throttleWhy(r string) string {
 	switch r {
-	case "cpu":
+	case "cpu", string(throttleOwnCPU):
 		return " because it used too much CPU"
-	case "heap", "private":
+	case "heap", "private", string(throttleOwnHeap), string(throttleOwnPrivate):
 		return " because it used too much memory"
 	case "slow-group":
 		return " because a counter group was slow"

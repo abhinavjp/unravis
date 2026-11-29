@@ -49,26 +49,26 @@ func (b *blockingHost) Collect(time.Time) (Sample, error) {
 }
 func (b *blockingHost) Close() error { b.closed = true; return nil }
 
-// W2-01: a stalled group must cost one group budget, not the whole recorder, and
+// W2-01: a stalled group must cost one round, not the whole recorder, and
 // the other groups must still be collected in the same tick.
 func TestGroupDeadlineBoundsTheTick(t *testing.T) {
 	release := make(chan struct{})
 	defer close(release)
-	stalled := &deadlineGroup{name: "stalled", release: release}
+	stalled := &deadlineGroup{name: "diskCpu", release: release}
 	fast := &deadlineGroup{name: "tcp", result: &TCPGroup{RetransmitsPerSec: fp64(2)}}
-	c := NewGroupCollector(&stubCollector{}, []Group{stalled, fast}, NewBudget(15))
+	c := NewGroupCollector(&stubCollector{}, []Group{stalled, fast}, NewBudget(15)).(*groupCollector)
 
 	start := time.Now()
-	s, err := c.Collect(time.Unix(1000, 0))
+	s, err := c.collectUntil(time.Unix(1000, 0), time.Now().Add(100*time.Millisecond))
 	elapsed := time.Since(start)
 	if err != nil {
 		t.Fatalf("Collect: %v", err)
 	}
-	if elapsed > 3*budgetMaxGroup {
-		t.Fatalf("tick took %v with a stalled group, want about one group budget (%v)", elapsed, budgetMaxGroup)
+	if elapsed > 3*groupSerialWait {
+		t.Fatalf("tick took %v with a stalled group, want about one group budget (%v)", elapsed, groupSerialWait)
 	}
-	if !missingHas(s, "stalled: slow") {
-		t.Errorf("Missing = %v, want stalled: slow", s.Missing)
+	if !missingHas(s, "diskCpu: busy") {
+		t.Errorf("Missing = %v, want diskCpu: busy", s.Missing)
 	}
 	if s.TCP == nil || s.TCP.RetransmitsPerSec == nil || *s.TCP.RetransmitsPerSec != 2 {
 		t.Errorf("fast sibling was not collected while another group stalled: %+v", s.TCP)
@@ -80,12 +80,12 @@ func TestGroupDeadlineBoundsTheTick(t *testing.T) {
 func TestBusyGroupDoesNotAccumulateWorkers(t *testing.T) {
 	release := make(chan struct{})
 	defer close(release)
-	stalled := &deadlineGroup{name: "stalled", release: release}
+	stalled := &deadlineGroup{name: "diskCpu", release: release}
 	fast := &deadlineGroup{name: "tcp", result: &TCPGroup{}}
-	c := NewGroupCollector(&stubCollector{}, []Group{stalled, fast}, NewBudget(15))
+	c := NewGroupCollector(&stubCollector{}, []Group{stalled, fast}, NewBudget(15)).(*groupCollector)
 
 	now := time.Unix(1000, 0)
-	if _, err := c.Collect(now); err != nil {
+	if _, err := c.collectUntil(now, time.Now().Add(100*time.Millisecond)); err != nil {
 		t.Fatalf("first Collect: %v", err)
 	}
 	base := runtime.NumGoroutine()
@@ -95,9 +95,9 @@ func TestBusyGroupDoesNotAccumulateWorkers(t *testing.T) {
 		if err != nil {
 			t.Fatalf("tick %d: %v", i, err)
 		}
-		// After the timeout the still-outstanding worker is reported as busy.
-		if !missingHas(s, "stalled: busy") {
-			t.Fatalf("tick %d: Missing = %v, want stalled: busy", i, s.Missing)
+		// The still-outstanding worker is reported as busy.
+		if !missingHas(s, "diskCpu: busy") {
+			t.Fatalf("tick %d: Missing = %v, want diskCpu: busy", i, s.Missing)
 		}
 		if s.TCP == nil {
 			t.Fatalf("tick %d: the healthy group stopped being collected", i)
@@ -112,17 +112,17 @@ func TestBusyGroupDoesNotAccumulateWorkers(t *testing.T) {
 }
 
 // W2-01: the host read used to sit outside every per-group timer.
-func TestHostReadIsBounded(t *testing.T) {
+func TestHostInFlightDoesNotQueueAnotherRead(t *testing.T) {
 	release := make(chan struct{})
 	defer close(release)
-	c := NewGroupCollector(&blockingHost{release: release}, nil, NewBudget(15))
+	c := NewGroupCollector(&blockingHost{release: release}, nil, NewBudget(15)).(*groupCollector)
 
 	start := time.Now()
-	_, err := c.Collect(time.Unix(1000, 0))
-	if !errors.Is(err, errHostSlow) {
-		t.Fatalf("err = %v, want errHostSlow", err)
+	_, err := c.collectUntil(time.Unix(1000, 0), time.Now().Add(100*time.Millisecond))
+	if !errors.Is(err, errHostBusy) {
+		t.Fatalf("err = %v, want errHostBusy", err)
 	}
-	if elapsed := time.Since(start); elapsed > 3*budgetMaxGroup {
+	if elapsed := time.Since(start); elapsed > 3*groupSerialWait {
 		t.Fatalf("host read held the tick for %v, want about one group budget", elapsed)
 	}
 	// The next tick must not queue another host read behind the stuck one.
@@ -136,11 +136,11 @@ func TestHostReadIsBounded(t *testing.T) {
 func TestCloseSkipsBusySource(t *testing.T) {
 	release := make(chan struct{})
 	defer close(release)
-	stalled := &deadlineGroup{name: "stalled", release: release}
+	stalled := &deadlineGroup{name: "diskCpu", release: release}
 	fast := &deadlineGroup{name: "fast"}
 	inner := &stubCollector{}
-	c := NewGroupCollector(inner, []Group{stalled, fast}, NewBudget(15))
-	if _, err := c.Collect(time.Unix(1000, 0)); err != nil {
+	c := NewGroupCollector(inner, []Group{stalled, fast}, NewBudget(15)).(*groupCollector)
+	if _, err := c.collectUntil(time.Unix(1000, 0), time.Now().Add(100*time.Millisecond)); err != nil {
 		t.Fatalf("Collect: %v", err)
 	}
 
@@ -254,7 +254,7 @@ func TestNilPayloadIsNamedMissing(t *testing.T) {
 		{"typed nil", (*TCPGroup)(nil)},
 	} {
 		g := &deadlineGroup{name: "tcp", result: tc.result}
-		c := NewGroupCollector(&stubCollector{}, []Group{g}, NewBudget(15))
+		c := NewGroupCollector(&stubCollector{}, []Group{g}, NewBudget(15)).(*groupCollector)
 		s, err := c.Collect(time.Unix(1000, 0))
 		if err != nil {
 			t.Fatalf("%s: Collect: %v", tc.name, err)

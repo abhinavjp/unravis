@@ -365,7 +365,7 @@ func TestTickFeedsBudget(t *testing.T) {
 	for i := 0; i < budgetWarmupCycles+budgetWindowTicks*budgetOverWindows-1; i++ {
 		g.tick(15 * time.Second)
 	}
-	if got := b.EffectiveInterval(); got != 30 {
+	if got := b.OptionalInterval(); got != 30 {
 		t.Fatalf("effective interval = %d, want widened to 30", got)
 	}
 	if n := g.s.Manifest().SampleCount(); n != budgetWarmupCycles+budgetWindowTicks*budgetOverWindows {
@@ -394,7 +394,7 @@ func TestTickBudgetNilSafe(t *testing.T) {
 	b := NewBudget(15)
 	g.r.o.Budget = b // SelfUsage stays nil
 	g.tick(15 * time.Second)
-	if got := b.EffectiveInterval(); got != 15 {
+	if got := b.OptionalInterval(); got != 15 {
 		t.Fatalf("effective interval = %d, want base 15", got)
 	}
 	if n := g.s.Manifest().SampleCount(); n != 3 {
@@ -413,7 +413,7 @@ func TestTickMissingSelfReadingIsCalm(t *testing.T) {
 	for i := 0; i < 16; i++ {
 		g.tick(15 * time.Second)
 	}
-	if got := b.EffectiveInterval(); got != 15 {
+	if got := b.OptionalInterval(); got != 15 {
 		t.Fatalf("effective interval = %d, want 15: a missing reading must count as calm", got)
 	}
 	if n := g.s.Manifest().SampleCount(); n != 17 {
@@ -421,39 +421,13 @@ func TestTickMissingSelfReadingIsCalm(t *testing.T) {
 	}
 }
 
-// TestEffectiveInterval table-tests the helper Run uses for the ticker reset.
-func TestEffectiveInterval(t *testing.T) {
-	widened := NewBudget(5)
-	widenBudget(widened, t0, 1) // 5 -> 15
-	cases := []struct {
-		name string
-		b    *Budget
-		base int
-		want int
-	}{
-		{"nil budget falls back to base", nil, 15, 15},
-		{"fresh budget is at base", NewBudget(30), 30, 30},
-		{"widened budget wins over base", widened, 5, 15},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := effectiveInterval(tc.b, tc.base); got != tc.want {
-				t.Fatalf("effectiveInterval = %d, want %d", got, tc.want)
-			}
-		})
-	}
-}
-
-// TestRunFollowsEffectiveInterval: with the own timer (not o.Ticks), the first
-// tick is at once and the next one is a whole effective interval later, so a
-// widened budget is followed at the first tick and the old cadence never fires.
-// The o.Ticks injection path is untouched (TestRecorderRunStopsCleanly).
-func TestRunFollowsEffectiveInterval(t *testing.T) {
+// Own overspend leaves the recorder timer on the base cadence.
+func TestRunKeepsBaseWithWidenedOptionalCadence(t *testing.T) {
 	g := newRig(t, func(c *Config) { c.IntervalSeconds = 1 })
 	b := NewBudget(1)
 	widenBudget(b, t0, 1) // 1 -> 15
-	if b.EffectiveInterval() != 15 {
-		t.Fatalf("precondition: effective = %d, want 15", b.EffectiveInterval())
+	if b.OptionalInterval() != 15 {
+		t.Fatalf("precondition: effective = %d, want 15", b.OptionalInterval())
 	}
 	g.r = NewRecorder(RecorderOptions{Config: g.r.o.Config, Store: g.s, Collector: g.col, Disk: g.disk,
 		RunID: "run1", Now: time.Now, Budget: b})
@@ -468,10 +442,11 @@ func TestRunFollowsEffectiveInterval(t *testing.T) {
 	if n := g.s.Manifest().SampleCount(); n < 1 {
 		t.Fatalf("first tick never came: %d samples", n)
 	}
-	// The 1 s base cadence must not fire again: the interval is 15 s.
-	time.Sleep(2500 * time.Millisecond)
-	if n := g.s.Manifest().SampleCount(); n != 1 {
-		t.Fatalf("samples %d, want 1: the timer did not follow the effective interval", n)
+	for g.s.Manifest().SampleCount() < 2 && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if n := g.s.Manifest().SampleCount(); n < 2 {
+		t.Fatalf("samples %d, want at least 2 on the 1 s base grid", n)
 	}
 	cancel()
 	if err := <-done; err != nil {
@@ -537,35 +512,22 @@ func TestNextDeadline(t *testing.T) {
 	}
 }
 
-// TestWidenedBudgetNoFalseGapOrLate: with the budget widened to 60 s (base
-// 15), samples 60 s apart are on time — no fabricated gap and no running-late.
-// Lateness and gaps are judged against the effective interval, not the base.
-func TestWidenedBudgetNoFalseGapOrLate(t *testing.T) {
-	g := newRig(t, nil) // base 15
+func TestOptionalCadenceDoesNotHideCoreGapOrLateness(t *testing.T) {
+	g := newRig(t, nil)
 	b := NewBudget(15)
-	widenBudget(b, t0, 2) // 15 -> 30 -> 60
-	if b.EffectiveInterval() != 60 {
-		t.Fatalf("precondition: effective = %d, want 60", b.EffectiveInterval())
-	}
-	g.r.o.Budget = b // SelfUsage stays nil: the widened interval holds
+	widenBudget(b, t0, 2)
+	g.r.o.Budget = b
 	g.r.Tick(g.clk.t)
 	g.tick(60 * time.Second)
-	g.tick(60 * time.Second)
 	m := g.s.Manifest()
-	if m.SampleCount() != 3 || len(m.Gaps) != 0 {
-		t.Fatalf("samples %d gaps %+v, want 3 samples and no gap at the widened interval", m.SampleCount(), m.Gaps)
+	if m.SampleCount() != 2 || len(m.Gaps) != 1 || m.CadenceSeconds() != 15 {
+		t.Fatalf("samples %d gaps %+v cadence %d", m.SampleCount(), m.Gaps, m.CadenceSeconds())
 	}
-	if st := g.r.Status(g.clk.t); st.State != StateRunning {
-		t.Fatalf("state %s, want running", st.State)
-	}
-	// A full widened interval past the newest sample is still on time.
-	if st := g.r.Status(g.clk.t.Add(60 * time.Second)); st.State != StateRunning {
-		t.Fatalf("state %s at +60 s, want running", st.State)
+	if st := g.r.Status(g.clk.t.Add(60 * time.Second)); st.State != StateRunningLate {
+		t.Fatalf("state %s at +60 s, want running-late", st.State)
 	}
 }
 
-// TestBaseIntervalStillDetectsRealGap: without a budget (base 15), a real 60 s
-// hole still reads running-late and is recorded as a gap.
 func TestBaseIntervalStillDetectsRealGap(t *testing.T) {
 	g := newRig(t, nil) // base 15, no budget
 	g.r.Tick(g.clk.t)

@@ -23,8 +23,8 @@ func init() { RegisterGroup("events", true, newEventsGroup) }
 const maxEventsPerTick = 256
 
 // eventsReadBudget is the cooperative elapsed-work budget for one tick's event
-// reads. The query checks it between bounded native calls so a slow provider
-// cannot overrun the group deadline (W6-02). It sits well under budgetMaxGroup.
+// reads. The query checks it between batches and leaves the cursor for the
+// next read (W6-02). A partial batch is a successful reading.
 const eventsReadBudget = 750 * time.Millisecond
 
 // eventsChannels is the fixed channel enum: 1=System, 2=Application.

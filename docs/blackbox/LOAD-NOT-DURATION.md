@@ -5,6 +5,12 @@ Blackbox and Unravis are performance tools. Two rules, from nachi:
 1. **Do not enforce time on things we do not control.** How long a server takes to answer a light read (SQL, Salt, status reads, Unravis pulls, Servers) depends on the server, not on us. Never fail, cancel or time out a pull or read only because it is slow. Show progress, keep waiting, retry only on a real error. A sane network guard (a connection that never opens) is not a duration limit.
 2. **Limit the load we put on the host.** CPU, memory and network of Blackbox must stay small so it cannot slow the client's APIs and databases. Reads are light, low priority, serialized (one in flight; if one is still running, the next round skips it), and bounded in bytes and rows, not in time.
 
+## Limit own load, not host-condition recording
+
+The recorder keeps the fixed host counters and busiest-process list, disk and CPU detail, memory pressure, and the existing SQL Server, IIS and Redis counters on the configured cadence. The recorder's own CPU, heap and private-byte windows can widen optional sampling. A busy host or a slow response leaves the cadence alone.
+
+Each source has one read in flight. Other sources keep recording if that read is still pending. A returned provider error, including a provider timeout, counts toward that sampler's retry back-off. A completed slow read remains valid. Back-off and in-flight skips emit rate-limited `throttled` manifest markers. See [BL-813 recorder cadence](bl813/SPEC.md) for the core groups, marker details and footprint.
+
 ## The bb:health removal is a load decision, not a timeout rule
 
 `bb:health` (BL-790) is off (`healthEnabled = false`) because it casts the `system_health` ring buffer (up to 4 MB of text) to XML and walks every event with an XQuery on the SQL engine, on every run. That is heavy CPU and memory work on the server being investigated. It ran past 30 s on the live host, but waiting is not why it is off. Do not read it as "statements over N seconds are removed". A cheaper read is BL-810.
