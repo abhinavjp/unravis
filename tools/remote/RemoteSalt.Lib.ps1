@@ -799,7 +799,11 @@ $old = @(
 $script:BlackboxReads = @('blackbox.show', 'blackbox.history', 'blackbox.status', 'blackbox.sqlstatus')
 # The SQL sampler service verbs take no arguments at all. install/enable only run the recorder's own install-sql / enable-sql;
 # grant/revoke run the fixed texts below (owner-authorised C14 change, 2026-11-28; refused unless SQL_GRANT_ALLOWED is true).
-$script:SqlWrites = @('blackbox.installsql', 'blackbox.grantsql', 'blackbox.enablesql', 'blackbox.revokesql')
+# BL-811 adds two more: sqlfetchcert (the recorder's own read-only sql-fetch-cert, no arguments, no SQL_GRANT_ALLOWED needed) and
+# sqlprobeset (one fixed key of the SQL reach: port, instance or certificate; goes through config set so history and rollback work).
+# Both are SQL steps too, so they run on the one SQL server only and are judged from the output text (Get-SqlOutcome).
+$script:SqlWrites = @('blackbox.installsql', 'blackbox.grantsql', 'blackbox.enablesql', 'blackbox.revokesql', 'blackbox.sqlfetchcert', 'blackbox.sqlprobeset')
+$script:SqlProbeWrites = @('blackbox.sqlprobeset')
 $script:SqlFlagWrites = @('blackbox.grantsql', 'blackbox.revokesql')
 $script:BlackboxWrites = @('blackbox.collector', 'blackbox.counter.add', 'blackbox.counter.remove', 'blackbox.rollback') + $script:SqlWrites
 # Stricter than the recorder's own check: no & ^ " $ or * in a counter path, so no shell on the way can read it as more than text.
@@ -815,6 +819,28 @@ function Test-BlackboxWrite {
     if ($null -eq $WriteArgs) { $WriteArgs = @() }
     if ($Config.Mode -ne 'write') { return 'REMOTE_MODE is readonly; set REMOTE_MODE=write in the settings file to request changes' }
     if ($script:BlackboxWrites -notcontains $Fn) { return "'$Fn' is not a Blackbox change this tool can make ($($script:BlackboxWrites -join ', '))" }
+    if ($Fn -in $script:SqlProbeWrites) {
+        # Name = the key (port | instance | certificate), one argument = the value. Nothing else can be said: no host, no path, no free text.
+        if ($Name -cnotin 'port', 'instance', 'certificate') { return 'the key must be port, instance or certificate' }
+        if ($WriteArgs.Count -ne 1) { return 'give exactly one value' }
+        $v = $WriteArgs[0]
+        switch ($Name) {
+            'port' {
+                if ($v -cne 'clear' -and ($v -cnotmatch '^[1-9][0-9]{0,4}\z' -or [int]$v -gt 65535)) { return 'port must be a whole number from 1 to 65535, or clear' }
+            }
+            'instance' {
+                if ($v -cne 'clear') {
+                    if ($v -cnotmatch '^[A-Za-z_][A-Za-z0-9_]{0,15}\z') { return 'instance must be a named instance such as SQL2022 (letters, digits and underscore, at most 16)' }
+                    if ($v -ieq 'default' -or $v -ieq 'mssqlserver') { return 'instance must be a named instance, not the default one; use port for the default instance' }
+                    if (-not (Test-YamlSafe $v)) { return 'instance could be read as YAML; rephrase it' }
+                }
+            }
+            'certificate' {
+                if ($v -cnotin 'fetched', 'off') { return 'certificate takes fetched (the file sql-fetch-cert wrote) or off' }
+            }
+        }
+        return $null
+    }
     if ($Fn -in $script:SqlWrites) {
         if (-not [string]::IsNullOrEmpty($Name) -or $WriteArgs.Count -ne 0) { return "$Fn takes no name and no arguments" }
         if ($Fn -in $script:SqlFlagWrites -and -not ($null -ne $Config.PSObject.Properties['SqlGrantAllowed'] -and $Config.SqlGrantAllowed -eq $true)) {
@@ -858,6 +884,12 @@ function New-BlackboxCommand {
         'blackbox.sqlstatus' { $tail = 'sql-status --json' }
         'blackbox.installsql' { $tail = 'install-sql --json' }
         'blackbox.enablesql' { $tail = 'enable-sql --json' }
+        'blackbox.sqlfetchcert' { $tail = 'sql-fetch-cert --json' }
+        'blackbox.sqlprobeset' {
+            # Test-BlackboxWrite has already limited the key and the value to a fixed set; the value is quoted here as well.
+            $key = switch ($Name) { 'port' { 'probe.port' } 'instance' { 'probe.instance' } 'certificate' { 'probe.serverCertificate' } default { throw "unknown SQL reach key '$Name'" } }
+            $tail = "config set $key '$($WriteArgs[0])' --json"
+        }
         { $_ -in $script:SqlFlagWrites } {
             # Not the recorder: a fixed SQL recipe over Windows authentication (no password anywhere).
             $mode = if ($Fn -eq 'blackbox.grantsql') { 'grant' } else { 'revoke' }
@@ -1008,6 +1040,52 @@ function Get-SqlOutcome {
                 }
                 if ($j.ok -eq $true -and $null -ne $j.PSObject.Properties['service'] -and $j.service -ceq 'UnravisBlackboxSql' -and $null -ne $j.PSObject.Properties['started'] -and $j.started -eq $started) { $oks++ }
             }
+            if ($oks -eq 1) { $res.Outcome = 'ok' }
+        }
+        'blackbox.sqlfetchcert' {
+            # The recorder's JSON line: ok=true, saved=true, file=server.der and a 64-hex sha256. Rights carries the fingerprint, the
+            # subject and the expiry so the approver can compare them with the SQL Server before pinning.
+            $oks = 0
+            foreach ($l in @($lines | Where-Object { $_.StartsWith('{') })) {
+                $j = $null
+                try { $j = $l | ConvertFrom-Json -ErrorAction Stop } catch { continue }
+                if ($j -isnot [pscustomobject] -or $null -eq $j.PSObject.Properties['ok']) { continue }
+                if ($j.ok -eq $false) {
+                    $why = if ($null -ne $j.PSObject.Properties['reason'] -and [string]$j.reason -cmatch '^[a-z][a-z0-9-]{0,39}\z') { [string]$j.reason } else { 'other' }
+                    $res.Outcome = 'failed'; $res.Detail = & $cut ("recorder refused: reason=$why"); return $res
+                }
+                if ($j.ok -eq $true -and $null -ne $j.PSObject.Properties['saved'] -and $j.saved -eq $true -and $null -ne $j.PSObject.Properties['file'] -and $j.file -ceq 'server.der' -and
+                    $null -ne $j.PSObject.Properties['sha256'] -and [string]$j.sha256 -cmatch '^[0-9a-f]{64}\z') {
+                    $oks++
+                    $subject = if ($null -ne $j.PSObject.Properties['subject']) { ([string]$j.subject -replace '[^\x20-\x7E]', '?') } else { '' }
+                    # PowerShell 7 turns a date string into a DateTime, so read the expiry from the line itself.
+                    $until = [regex]::Match($l, '"notAfter"\s*:\s*"([0-9TZ:.+-]{1,40})"').Groups[1].Value
+                    $expired = if ($null -ne $j.PSObject.Properties['expired'] -and $j.expired -eq $true) { ' EXPIRED' } else { '' }
+                    $res.Rights = & $cut ("sha256=$($j.sha256) subject=$subject notAfter=$until$expired")
+                }
+            }
+            if ($oks -ne 1) { $res.Rights = '' }
+            if ($oks -eq 1) { $res.Outcome = 'ok' }
+        }
+        'blackbox.sqlprobeset' {
+            # config set --json: ok=true with a change object. sqlNote is one of the recorder's fixed sentences; it says whether the
+            # SQL service was restarted so the new reach (and the re-armed back-off) took effect.
+            $oks = 0
+            foreach ($l in @($lines | Where-Object { $_.StartsWith('{') })) {
+                $j = $null
+                try { $j = $l | ConvertFrom-Json -ErrorAction Stop } catch { continue }
+                if ($j -isnot [pscustomobject] -or $null -eq $j.PSObject.Properties['ok']) { continue }
+                if ($j.ok -eq $false) {
+                    $why = if ($null -ne $j.PSObject.Properties['reason'] -and [string]$j.reason -cmatch '^[a-z][a-z0-9-]{0,39}\z') { [string]$j.reason } else { 'other' }
+                    $res.Outcome = 'failed'; $res.Detail = & $cut ("recorder refused: reason=$why"); return $res
+                }
+                if ($j.ok -eq $true -and $null -ne $j.PSObject.Properties['change'] -and $null -ne $j.PSObject.Properties['restarted']) {
+                    $oks++
+                    $sqlR = if ($null -ne $j.PSObject.Properties['sqlRestarted'] -and $j.sqlRestarted -eq $true) { 'SQL service restarted' } else { 'SQL service not restarted' }
+                    $res.Rights = & $cut ("probe change saved; recorder restarted=$($j.restarted); $sqlR")
+                }
+            }
+            if ($oks -ne 1) { $res.Rights = '' }
             if ($oks -eq 1) { $res.Outcome = 'ok' }
         }
     }

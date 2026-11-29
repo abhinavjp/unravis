@@ -28,10 +28,10 @@ import (
 	"api-audit-explorer/internal/sealedfile"
 )
 
-// sqlLocalServer is the only SQL target this build can reach. C12 keeps the
-// Blackbox to the machine it runs on, and the default instance is the one
-// agreed for this release; a named instance needs a probe.server field, which
-// config.go deliberately still refuses (owner decision, live check).
+// sqlLocalServer is the only SQL host this build can reach. C12 keeps the
+// Blackbox to the machine it runs on, so there is no host setting. BL-811 lets
+// the owner name a local TCP port (probe.port) or a local named instance
+// (probe.instance); both stay on this machine.
 const sqlLocalServer = "(local)"
 
 // sqlBudgetShare is the SQL folder's part of the owner's single maxGB budget.
@@ -153,9 +153,18 @@ func sqlConnFor(dir string, p blackbox.Probe, prot func() (sealedfile.Protector,
 // anchors mean no anchor, and bbsql.Open then fails closed rather than
 // accepting an unverifiable certificate. The C4 per-query budgets are not
 // configurable: the runner derives them from each sampler's cadence.
+//
+// The port, the instance and the anchors are read from the probe block whatever
+// probe.enabled says: that flag is the retired Release 1 switch (config.go
+// refuses true) and plays no part in how this service connects.
 func sqlConnConfig(p blackbox.Probe) bbsql.ConnConfig {
+	server := sqlLocalServer
+	if p.Instance != "" {
+		server += `\` + p.Instance
+	}
 	return bbsql.ConnConfig{
-		Server:                sqlLocalServer,
+		Server:                server,
+		Port:                  p.Port,
 		ServerCertificate:     p.ServerCertificate,
 		Certificate:           p.Certificate,
 		HostNameInCertificate: p.HostNameInCertificate,
