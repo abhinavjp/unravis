@@ -136,7 +136,7 @@ func TestMachinesAllowDenyAndList(t *testing.T) {
 
 func TestMachinesResume(t *testing.T) {
 	state, _ := policyState(t, "m1")
-	if code, out, _ := cli(t, nil, "machines", "resume", "m1", "--state", state); code != exitOK || !strings.Contains(out, "not draining") {
+	if code, out, _ := cli(t, nil, "machines", "resume", "m1", "--state", state); code != exitOK || !strings.Contains(out, "not paused") {
 		t.Fatalf("not draining: %d\n%s", code, out)
 	}
 	if code, _, _ := cli(t, nil, "drain", "--state", state, "--name", "m1"); code != exitOK {

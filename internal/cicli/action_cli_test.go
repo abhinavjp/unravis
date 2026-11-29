@@ -43,6 +43,9 @@ func TestEveryActionIsCallableFromTheCLI(t *testing.T) {
 		{"machines.allow", func() []string { return []string{"machines", "allow", "m1", "--project", "o/r"} }},
 		{"machines.deny", func() []string { return []string{"machines", "deny", "m2", "--project", "o/r"} }},
 		{"policy.set", func() []string { return []string{"policy", "set", "o/r", "--any"} }},
+		{"machines.pause", func() []string { return []string{"machines", "pause", "m1", "--hold-build"} }},
+		{"machines.slots", func() []string { return []string{"machines", "slots", "m1", "1"} }},
+		{"machines.start", func() []string { return []string{"machines", "start", "m1"} }},
 		{"machines.drain", func() []string { return []string{"drain", "--name", "m1"} }},
 		{"machines.resume", func() []string { return []string{"machines", "resume", "m1"} }},
 		{"hold.add", func() []string {

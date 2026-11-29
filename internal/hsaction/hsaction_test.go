@@ -52,7 +52,7 @@ func entries(t *testing.T, dir string) []activitylog.Entry {
 }
 
 func TestRegistryHasTheActionsAndNoPromoteOrRelease(t *testing.T) {
-	want := []string{"hold.add", "hold.lift", "machines.allow", "machines.deny", "machines.drain", "machines.resume",
+	want := []string{"hold.add", "hold.lift", "machines.allow", "machines.deny", "machines.drain", "machines.pause", "machines.resume", "machines.slots", "machines.start",
 		"policy.set", "queue.cancel", "queue.pause", "queue.resume", "queue.retry", "queue.top"}
 	var got []string
 	for _, a := range All() {
@@ -324,5 +324,72 @@ func TestOverLongRunIDIsRefusedLikeAnUnknownRun(t *testing.T) {
 		if len(e.Target) > maxRunID {
 			t.Fatalf("the whole id reached the log: %d characters", len(e.Target))
 		}
+	}
+}
+
+func TestMachinesV11Actions(t *testing.T) {
+	dir, _ := store(t, "m1")
+	env := Env{Dir: dir, Actor: "ui", Host: func() (string, error) { return "here", nil }, Spawn: func(string, []string, string) error { return nil }}
+	for _, hold := range []bool{false, true} {
+		r := Run(env, "machines.pause", PauseArgs{Name: "m1", HoldRunning: hold})
+		if !r.OK || !r.Changed {
+			t.Fatalf("pause: %+v", r)
+		}
+		p, ok := localci.ReadPause(dir, "m1")
+		if !ok || p.HoldRunning != hold || p.By != "homestretch" {
+			t.Fatalf("pause file: %+v", p)
+		}
+		r = Run(env, "machines.resume", MachineArgs{Name: "m1"})
+		d := r.Data.(Resumed)
+		if !r.OK || !r.Changed || d.Outcome != "resumed" || d.HeldBuild != hold {
+			t.Fatalf("resume: %+v", r)
+		}
+	}
+	for _, n := range []int{0, 65} {
+		r := Run(env, "machines.slots", SlotsArgs{Name: "m1", Slots: n})
+		if r.Status != Invalid || r.Field != "slots" {
+			t.Fatalf("slots: %+v", r)
+		}
+	}
+	if r := Run(env, "machines.slots", SlotsArgs{Name: "m1", Slots: 2}); !r.OK || !r.Changed {
+		t.Fatalf("slots: %+v", r)
+	}
+	if r := Run(env, "machines.pause", PauseArgs{Name: "missing"}); r.Status != Refused {
+		t.Fatalf("unknown: %+v", r)
+	}
+	r := Run(env, "machines.start", MachineArgs{Name: "m1"})
+	if r.Data.(Started).Outcome != "already-running" || r.Changed {
+		t.Fatalf("start: %+v", r)
+	}
+}
+
+func TestStartOfflineWithFakeSpawner(t *testing.T) {
+	dir, _ := store(t, "m1")
+	hb := localci.Heartbeat{Name: "m1", LastSeen: time.Now().Add(-time.Hour)}
+	b, _ := json.Marshal(hb)
+	if err := os.WriteFile(filepath.Join(localci.AgentsDir(dir), "m1.json"), b, 0600); err != nil {
+		t.Fatal(err)
+	}
+	calls := 0
+	env := Env{Dir: dir, Actor: "cli", Host: func() (string, error) { return "local", nil }, Spawn: func(exe string, args []string, dir string) error { calls++; return nil }}
+	run := func() Result { return Run(env, "machines.start", MachineArgs{Name: "m1"}) }
+	if r := run(); r.Data.(Started).Outcome != "no-start-info" || r.Changed {
+		t.Fatalf("missing: %+v", r)
+	}
+	if err := localci.WriteStart(dir, "m1", localci.StartInfo{Host: "remote", Exe: "fake"}); err != nil {
+		t.Fatal(err)
+	}
+	if r := run(); r.Data.(Started).Outcome != "other-pc" || r.Changed {
+		t.Fatalf("remote: %+v", r)
+	}
+	if err := localci.WriteStart(dir, "m1", localci.StartInfo{Host: "local", Exe: "fake"}); err != nil {
+		t.Fatal(err)
+	}
+	if r := run(); r.Data.(Started).Outcome != "started" || !r.Changed || calls != 1 {
+		t.Fatalf("started: %+v calls %d", r, calls)
+	}
+	env.Spawn = func(string, []string, string) error { return os.ErrPermission }
+	if r := run(); r.Data.(Started).Outcome != "failed" || r.Status != Failed || r.Changed {
+		t.Fatalf("failed: %+v", r)
 	}
 }

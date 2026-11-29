@@ -510,3 +510,26 @@ func TestHSPeopleShowEvenWhenTheirNameIsOnTheHideList(t *testing.T) {
 		t.Fatalf("a secret reached the page in the person field: %+v", act.Entries[1])
 	}
 }
+
+func TestHistoryWidthOverlapsAndProjectFilter(t *testing.T) {
+	dir := t.TempDir()
+	st, err := localci.OpenStore(dir)
+	must(t, err)
+	start := time.Now().UTC().Truncate(time.Second)
+	id, runDir, err := st.NewRun(start, "ci")
+	must(t, err)
+	jobs := make([]*localci.JobResult, 10)
+	for i := range jobs {
+		jobs[i] = &localci.JobResult{Start: start, End: start.Add(time.Minute)}
+	}
+	must(t, localci.WriteRunRecord(runDir, &localci.RunResult{Workflow: "ci.yml", Jobs: jobs}))
+	must(t, st.AppendIndex(localci.IndexEntry{RunID: id, Repo: "o/r"}, nil))
+	width, check, n := historyWidth(dir, map[string]bool{"o/r": true})
+	if width != 10 || check != "ci.yml" || n != 1 {
+		t.Fatalf("%d %s %d", width, check, n)
+	}
+	width, _, n = historyWidth(dir, map[string]bool{"other/repo": true})
+	if width != 0 || n != 0 {
+		t.Fatalf("other project: %d %d", width, n)
+	}
+}

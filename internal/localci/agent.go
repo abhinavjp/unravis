@@ -783,6 +783,13 @@ func (a *Agent) Snapshot() Heartbeat {
 		a.lastSpecsDisk = a.now()
 	}
 	specs := a.specs
+	minFree := a.MinFree
+	if minFree == 0 {
+		minFree = DefaultMinFree
+	}
+	if minFree > 0 {
+		specs.MinFreeGb = float64(minFree) / (1 << 30)
+	}
 	if specs.LogicalCores == 0 {
 		specs.LogicalCores = runtime.NumCPU()
 	}

@@ -1,9 +1,12 @@
 package releasedash
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -228,17 +231,39 @@ type HSProjectPolicy struct {
 	Error      string               `json:"error,omitempty"`
 }
 
+type HSSpecs struct {
+	LogicalCores int     `json:"logicalCores"`
+	RamGb        float64 `json:"ramGb"`
+	FreeDiskGb   float64 `json:"freeDiskGb"`
+	MinFreeGb    float64 `json:"minFreeGb"`
+}
+type HSAdvice struct {
+	Recommended int    `json:"recommended"`
+	Cores       int    `json:"cores"`
+	Widest      int    `json:"widest"`
+	WidestCheck string `json:"widestCheck"`
+	FromRuns    int    `json:"fromRuns"`
+	Waiting     int    `json:"waiting"`
+}
+
 // HSMachine is one machine this state folder knows, by its heartbeat.
 type HSMachine struct {
-	Name       string   `json:"name"`
-	State      string   `json:"state"` // ready, paused, draining, low-disk, or gone when the heartbeat is stale
-	Labels     []string `json:"labels"`
-	Slots      int      `json:"slots"`
-	Running    int      `json:"running"`
-	LastSeen   string   `json:"lastSeen"`
-	SeenAgo    string   `json:"seenAgo"`
-	DrainAsked bool     `json:"drainAsked"` // a drain mark waits for it
-	Denied     []string `json:"denied"`     // the projects whose policy does not allow this machine
+	PausedBy   string    `json:"pausedBy"`
+	BuildHold  string    `json:"buildHold"`
+	HeldJobs   []string  `json:"heldJobs"`
+	CanStart   bool      `json:"canStart"`
+	PauseHold  bool      `json:"pauseHold"`
+	Specs      *HSSpecs  `json:"specs,omitempty"`
+	Advice     *HSAdvice `json:"advice,omitempty"`
+	Name       string    `json:"name"`
+	State      string    `json:"state"` // ready, paused, draining, low-disk, or gone when the heartbeat is stale
+	Labels     []string  `json:"labels"`
+	Slots      int       `json:"slots"`
+	Running    int       `json:"running"`
+	LastSeen   string    `json:"lastSeen"`
+	SeenAgo    string    `json:"seenAgo"`
+	DrainAsked bool      `json:"drainAsked"` // a drain mark waits for it
+	Denied     []string  `json:"denied"`     // the projects whose policy does not allow this machine
 }
 
 // HSPolicy is the answer of /api/policy.
@@ -325,11 +350,36 @@ func (v *ciView) Policy() HSPolicy {
 		out.Projects = append(out.Projects, p)
 	}
 
+	widest, check, fromRuns := historyWidth(v.dir, keys)
+	host, _ := os.Hostname()
 	for _, h := range hbs {
 		m := HSMachine{Name: v.rd(h.Name), State: h.State, Labels: v.rdAll(h.Labels), Slots: h.Slots, Running: len(h.Jobs),
 			LastSeen: tstr(h.LastSeen), SeenAgo: ago(v.now.Sub(h.LastSeen)), DrainAsked: localci.DrainRequested(v.dir, h.Name), Denied: []string{}}
+		m.PausedBy, m.BuildHold, m.HeldJobs = v.rd(h.PausedBy), v.rd(h.BuildHold), v.rdAll(h.HeldJobs)
+		pause, present := localci.ReadPause(v.dir, h.Name)
+		m.PauseHold = present && pause.HoldRunning
 		if !h.Fresh(v.now, hsAgentStale) {
 			m.State = "gone"
+		}
+		start, present := localci.ReadStart(v.dir, h.Name)
+		m.CanStart = m.State == "gone" && present && host != "" && start.Host == host
+		if h.Specs != nil {
+			m.Specs = &HSSpecs{LogicalCores: h.Specs.LogicalCores, RamGb: h.Specs.RamGb, FreeDiskGb: h.Specs.FreeDiskGb, MinFreeGb: h.Specs.MinFreeGb}
+			if h.Specs.LogicalCores > 0 && widest > 0 {
+				a := &HSAdvice{Cores: h.Specs.LogicalCores, Widest: widest, WidestCheck: v.rd(check), FromRuns: fromRuns}
+				a.Recommended = max(1, min(a.Cores, a.Cores/widest))
+				for _, r := range rs {
+					if r.State != localci.StateQueued {
+						continue
+					}
+					r.DeferUntil = v.now // Eligibility depends on labels and policy, not the current defer timer.
+					reason := localci.WhyWaiting(r, localci.WaitInput{Now: v.now, Stale: hsAgentStale, Agents: []localci.Heartbeat{h}, Policy: pol})
+					if reason.Code != localci.WaitNoLabels && reason.Code != localci.WaitDenied {
+						a.Waiting++
+					}
+				}
+				m.Advice = a
+			}
 		}
 		for _, k := range names {
 			if !pol.Allows(k, h.Name) {
@@ -557,4 +607,53 @@ func (v *ciView) rdPerson(s string) string {
 		return ""
 	}
 	return NewRedactor().Line(s)
+}
+
+// historyWidth reads no more than twenty completed run records, newest first.
+func historyWidth(dir string, projects map[string]bool) (int, string, int) {
+	store := localci.Store{Dir: dir}
+	width, check, count := 0, "", 0
+	index, _ := store.ReadIndex()
+	allowed := map[string]bool{}
+	for _, entry := range index {
+		if key, ok := localci.ProjectKey(entry.Repo); ok && projects[key] {
+			allowed[entry.RunID] = true
+		}
+	}
+	for _, f := range store.RunFolders() {
+		if !allowed[f.ID] {
+			continue
+		}
+		if !f.Recorded {
+			continue
+		}
+		if count >= 20 {
+			break
+		}
+		count++
+		b, err := os.ReadFile(filepath.Join(store.RunsPath(), f.ID, "run.json"))
+		if err != nil {
+			continue
+		}
+		var run localci.RunResult
+		if json.Unmarshal(b, &run) != nil {
+			continue
+		}
+		for _, j := range run.Jobs {
+			if j == nil || j.Pseudo || j.Start.IsZero() || !j.End.After(j.Start) {
+				continue
+			}
+			n := 0
+			for _, k := range run.Jobs {
+				if k != nil && !k.Pseudo && !k.Start.After(j.Start) && k.End.After(j.Start) {
+					n++
+				}
+			}
+			if n > width {
+				width = n
+				check = filepath.Base(run.Workflow)
+			}
+		}
+	}
+	return width, check, count
 }

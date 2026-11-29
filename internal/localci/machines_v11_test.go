@@ -198,7 +198,7 @@ func TestMachineHeartbeatHoldAndSpecs(t *testing.T) {
 	_ = json.Unmarshal(b, &raw)
 	var specs map[string]any
 	_ = json.Unmarshal(raw["specs"], &specs)
-	if len(specs) != 3 || specs["logicalCores"] == nil || specs["ramGb"] == nil || specs["freeDiskGb"] == nil {
+	if len(specs) != 4 || specs["logicalCores"] == nil || specs["ramGb"] == nil || specs["freeDiskGb"] == nil || specs["minFreeGb"] != float64(10) {
 		t.Fatal(string(b))
 	}
 	now = now.Add(time.Minute)

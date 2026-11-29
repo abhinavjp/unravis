@@ -102,6 +102,8 @@ var ErrNoStore = errors.New("the CI store folder does not exist")
 
 // Env is who acts and on which CI store.
 type Env struct {
+	Host   func() (string, error)
+	Spawn  func(exe string, args []string, dir string) error
 	Dir    string           // the CI store folder
 	Actor  string           // ui, cli or claude
 	Person string           // the person behind the actor (the user name of the PC), when known
