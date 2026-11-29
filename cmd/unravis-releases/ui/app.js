@@ -115,7 +115,7 @@ function paintChrome() {
     .map(([k, l, n]) => `<a class="tab" href="#/${k}" ${cur === k ? 'aria-current="page"' : ''}>${l}${n !== '' ? `<span class="n">${esc(n)}</span>` : ''}</a>`).join('');
   const run = D.ops?.queue?.counts?.running ?? o?.running?.length ?? 0;
   const wait = D.ops?.queue?.counts?.queued ?? o?.waiting?.length ?? 0;
-  const held = Ops.heldCount(); const now = $('#now'), counts = `${Math.max(0, run - held)} running ? ${held} on hold ? ${wait} waiting`;
+  const held = Ops.heldCount(); const now = $('#now'), counts = `${Math.max(0, run - held)} running · ${held} on hold · ${wait} waiting`;
   if (now.textContent !== counts) now.innerHTML = `${run - (Ops.heldCount ? Ops.heldCount() : 0) > 0 ? '<span class="c-running">' + statusIcon('running') + '</span>' : ''}<span>${esc(counts)}</span>`;
   const fc = Fresh.chip(Date.now()); // the older of the two read times; the warning style after 3 missed polls of either
   const f = $('#fresh'); f.className = 'fresh' + (fc.stale ? ' stale' : ''); f.title = fc.title;
