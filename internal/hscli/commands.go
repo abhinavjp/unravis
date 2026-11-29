@@ -109,12 +109,12 @@ var commands = []command{
 
 	// ---- Machines and policy
 	{Path: []string{"machines", "drain"}, Group: gMachines, Usage: "machines drain <name> [--state-dir DIR]",
-		Summary: "Finish what runs, take nothing new", Action: "machines.drain", Run: cmdMachinesDrain},
-	{Path: []string{"machines", "pause"}, Group: gMachines, Usage: "machines pause <name> [--state-dir DIR] [--json]", Summary: "pause a machine", Action: "machines.pause", Run: forward([]string{"machines", "pause"}, false)},
-	{Path: []string{"machines", "slots"}, Group: gMachines, Usage: "machines slots <name> [--state-dir DIR] [--json]", Summary: "slots a machine", Action: "machines.slots", Run: forward([]string{"machines", "slots"}, false)},
-	{Path: []string{"machines", "start"}, Group: gMachines, Usage: "machines start <name> [--state-dir DIR] [--json]", Summary: "start a machine", Action: "machines.start", Run: forward([]string{"machines", "start"}, false)},
+		Summary: "Finish running jobs, then stop; never kill them", Action: "machines.drain", Run: cmdMachinesDrain},
+	{Path: []string{"machines", "pause"}, Group: gMachines, Usage: "machines pause <name> [--hold-build] [--state-dir DIR] [--json]", Summary: "Stop new jobs; --hold-build holds running jobs after their current step", Action: "machines.pause", Run: forward([]string{"machines", "pause"}, false)},
+	{Path: []string{"machines", "slots"}, Group: gMachines, Usage: "machines slots <name> <N> [--state-dir DIR] [--json]", Summary: "Set job slots from 1 to 64", Action: "machines.slots", Run: forward([]string{"machines", "slots"}, false)},
+	{Path: []string{"machines", "start"}, Group: gMachines, Usage: "machines start <name> [--state-dir DIR] [--json]", Summary: "Start an offline agent on this PC if it was started here before", Action: "machines.start", Run: forward([]string{"machines", "start"}, false)},
 	{Path: []string{"machines", "resume"}, Group: gMachines, Usage: "machines resume <name> [--state-dir DIR] [--json]",
-		Summary: "Withdraw a drain the machine has not acted on", Action: "machines.resume", Run: forward([]string{"machines", "resume"}, false)},
+		Summary: "Lift a pause or drain mark; report if the whole queue is paused", Action: "machines.resume", Run: forward([]string{"machines", "resume"}, false)},
 	{Path: []string{"machines", "allow"}, Group: gMachines, Usage: "machines allow <name> --project owner/name [--force] [--dry-run] [--json]",
 		Summary: "Let a machine run a project", Action: "machines.allow", Run: forward([]string{"machines", "allow"}, false)},
 	{Path: []string{"machines", "deny"}, Group: gMachines, Usage: "machines deny <name> --project owner/name [--force] [--dry-run] [--json]",

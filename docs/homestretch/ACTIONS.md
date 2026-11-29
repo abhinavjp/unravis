@@ -11,8 +11,11 @@ code either way. There is no promote or release action. The `homestretch` comman
 | `queue.retry` | `unravis-ci rerun <runid>` | Queue a finished run again for the same commit (the page: by run id only; the CLI also takes a PR number, which needs GitHub). |
 | `queue.pause` | `unravis-ci queue pause` | Stop agents from taking new requests; running ones go on. |
 | `queue.resume` | `unravis-ci queue resume` | Let agents take requests again. |
-| `machines.drain` | `unravis-ci drain --name N` | Ask a machine to finish what it runs, take nothing new, then exit. |
-| `machines.resume` | `unravis-ci machines resume N` | Withdraw a drain the machine has not acted on yet. |
+| `machines.drain` | `unravis-ci drain --name N` | Finish running jobs, take nothing new, then exit; never kill jobs. |
+| `machines.pause` | `unravis-ci machines pause N [--hold-build] [--state-dir DIR] [--json]` | Stop new jobs; optionally hold running jobs after their current step. |
+| `machines.slots` | `unravis-ci machines slots N <count> [--state-dir DIR] [--json]` | Set slots from 1 to 64, at most the known logical core count. Running jobs continue. |
+| `machines.start` | `unravis-ci machines start N [--state-dir DIR] [--json]` | Start an offline agent on this PC using its saved start information. |
+| `machines.resume` | `unravis-ci machines resume N [--state-dir DIR] [--json]` | Lift a pause or a drain mark while running; report when the whole queue is paused. |
 | `machines.allow` | `unravis-ci machines allow N --project o/r` | Let a machine run a project. |
 | `machines.deny` | `unravis-ci machines deny N --project o/r` | Stop a machine from running a project. |
 | `policy.set` | `unravis-ci policy set <owner/name> --any\|--only m1,m2\|--except m1 [--dry-run] [--confirm]` | Set which machines may run a project. |
@@ -21,6 +24,13 @@ code either way. There is no promote or release action. The `homestretch` comman
 
 `/api/session` lists the same table (`actions`) and `actionsOn` (whether this launch takes actions). It never serves the
 action key (see step 4 below).
+
+For the corresponding `hs machines` commands, drain takes `<name> [--state-dir DIR]` and prints text; the other four
+take the flags shown above. Their exit codes are 0 done, 1 refused or failed, and 2 invalid input or I/O error.
+Pause, slots and start JSON is `{ok, message, impact?, error?, field?, dryRun?}`; resume JSON is
+`{name, outcome, cleared, heldBuild, text}` when an outcome is available. Errors before an outcome go to stderr.
+`hs help --json` exposes `program`, `exitCodes`, and `commands`; each visible command has `path`, `group`, `usage`,
+`summary`, `action`, `backed`, `notBacked`, and `json`. See [CLI.md](CLI.md) for the field meanings.
 
 ## Rules every action follows
 
