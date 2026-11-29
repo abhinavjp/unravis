@@ -118,7 +118,7 @@ func (m *Manager) swapIn(staged, dst string) error {
 		if m.rename != nil {
 			return m.rename(staged, dst)
 		}
-		return os.Rename(staged, dst)
+		return os.Rename(staged, dst) //nolint:gosec // the paths are the recorder program and its staged copy
 	})
 }
 
@@ -129,7 +129,7 @@ func (m *Manager) writeProgram(dst string, data []byte) error {
 		return err
 	}
 	if err := m.swapIn(tmp, dst); err != nil {
-		os.Remove(tmp)
+		_ = os.Remove(tmp)
 		return err
 	}
 	return nil

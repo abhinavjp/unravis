@@ -261,7 +261,7 @@ func refuseRenames(g *svcRig, n int, err error) *int {
 		if n < 0 || *calls <= n {
 			return &os.LinkError{Op: "rename", Old: from, New: to, Err: err}
 		}
-		return os.Rename(from, to)
+		return os.Rename(from, to) //nolint:gosec // test paths
 	}
 	return calls
 }
@@ -346,7 +346,7 @@ func TestUpdateReplacedByBadProgramAndRollbackWriteFailsStaysStopped(t *testing.
 	g.m.rename = func(from, to string) error {
 		if !done { // the swap itself works
 			done = true
-			return os.Rename(from, to)
+			return os.Rename(from, to) //nolint:gosec // test paths
 		}
 		return &os.LinkError{Op: "rename", Old: from, New: to, Err: errors.New("Access is denied.")}
 	}
@@ -364,7 +364,7 @@ func TestUpdateReplacedByBadProgramAndRollbackWriteFailsStaysStopped(t *testing.
 }
 
 func TestUpdateFailureCauseIsPlainAndHasNoFolders(t *testing.T) {
-	link := &UpdateError{Cause: &os.LinkError{Op: "rename", Old: `C:\Program Files\Unravis Blackbox\unravis-blackbox.exe.new-123`, New: `C:\Program Files\Unravis Blackbox\unravis-blackbox.exe`, Err: errors.New("Access is denied.")}}
+	link := &UpdateError{Cause: &os.LinkError{Op: "rename", Old: `C:\Program Files\Unravis Blackbox\unravis-blackbox.exe.new-123`, New: `C:\Program Files\Unravis Blackbox\unravis-blackbox.exe`, Err: errors.New("Access is denied.")}} // winok: only builds an error text, no file access
 	if got := link.Detail(); got != "rename unravis-blackbox.exe.new-123 unravis-blackbox.exe: Access is denied." {
 		t.Fatalf("%q", got)
 	}
