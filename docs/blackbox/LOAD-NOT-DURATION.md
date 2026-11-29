@@ -13,7 +13,7 @@ Blackbox and Unravis are performance tools. Two rules, from nachi:
 
 - A statement is allowed only with a stated server-load note and a row cap (`internal/bbsql/cost_budget_test.go`). The gate compares nothing with a time.
 - A timeout may only exist where cancelling protects the server or stops pile-up. A stuck sampler is never retried every round at full cost: one in flight, skip the next round, back off, and leave a marker in the recording.
-- Slow wall time is not a failure and never widens the sampling interval or puts a group on probation (see `RECORDER-BACKOFF.md` once it lands: back-off depends only on the recorder's own CPU, heap and private bytes).
+- Slow wall time is not a failure and never widens the sampling interval or puts a group on probation (BL-813: back-off depends only on the recorder's own CPU, heap and private bytes).
 - Record host conditions. When the host is stressed the recording matters most: core sampling is never thinned or stopped because the host is busy; only optional heavy collectors back off, and only on the recorder's own overspend, always with a visible marker.
 
 ## Timeout audit (2026-11-29, read-only; line numbers as of develop 78948547)
@@ -22,7 +22,7 @@ WRONG = treats slowness as failure and is safe to change. KEEP = a real load or 
 
 | Where | Limit | What slowness does today | Verdict |
 |---|---|---|---|
-| SQL sampler statements (`bbsql/runner.go:24-26,451`) | 3 s quick, 5 s long | `query-timeout` counts as failure, interval doubles, 10 failures latch AutoOff | WRONG (BL-812) |
+| SQL sampler statements (`bbsql/runner.go:24-26,468-469`) | 3 s quick, 5 s long | `query-timeout` counts as failure, interval doubles, 10 failures latch AutoOff | WRONG (BL-812) |
 | SQL rights proof (`bbsql/ceiling.go:27`) | 3 s | one slow check latches "denied" at once | WRONG (BL-812) |
 | SQL slow demotion (`bbsql/backoff.go:96`) | over half the limit, 3 strikes | demoted to a 60 s interval by duration | WRONG (BL-812) |
 | Recorder groups and host read (`blackbox/groups.go`, `budget.go`) | 1 s | sample dropped, probation 10 min, mandatory slow widens the interval | WRONG (BL-813) |

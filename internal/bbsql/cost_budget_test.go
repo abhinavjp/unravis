@@ -2,13 +2,15 @@ package bbsql
 
 import (
 	"sort"
+	"strings"
 	"testing"
 )
 
 // cost_budget_test.go is the footprint gate for the allowlist. Blackbox is a
 // performance tool and must not make a busy host slower, so every statement that
-// may be sent states WHERE its load on the server comes from, and the row cap it
-// is bounded by is cross-checked against the statement itself.
+// may be sent states WHERE its load on the server comes from. The row cap itself
+// is enforced elsewhere (TestEveryStatementHasItsOwnRowCap and the per-batch cap
+// tests in allowlist_test.go); this file does not check it.
 //
 // LOAD, NOT DURATION (owner rule, 2026-11-29; docs/blackbox/LOAD-NOT-DURATION.md):
 // how long a server takes to answer is not under our control, so this gate never
@@ -67,7 +69,7 @@ var statementCostBudget = map[string]costBudget{
 	"bb:workers":       {Load: loadDMV},
 }
 
-func TestEveryAllowlistedStatementStatesItsLoadAndRowCap(t *testing.T) {
+func TestEveryAllowlistedStatementStatesItsLoad(t *testing.T) {
 	ids := make([]string, 0, len(statements))
 	for id := range statements {
 		ids = append(ids, id)
@@ -82,8 +84,8 @@ func TestEveryAllowlistedStatementStatesItsLoadAndRowCap(t *testing.T) {
 		if b.Load == "" {
 			t.Errorf("%s: Load must say where the server-side load comes from", id)
 		}
-		if statementCap(statements[id]) <= 0 {
-			t.Errorf("%s has no row cap: every statement must be bounded in rows", id)
+		if b.Load == loadDMV && strings.Contains(strings.ToLower(statements[id]), "xml") {
+			t.Errorf("%s builds xml but claims the plain DMV-read load: give it its own Load text", id)
 		}
 	}
 }
