@@ -666,8 +666,12 @@ func TestUpdateWhenNotInstalledIsAFixedReason(t *testing.T) {
 
 func TestUpdateFailureJSONCarriesTheCauseAsDetail(t *testing.T) {
 	r := newRig(t)
-	if c, _, _ := r.do(append([]string{"install"}, r.args...)...); c != 0 {
-		t.Fatal("install")
+	cfg := blackbox.Default()
+	cfg.Name = "box-1"
+	cfg.Folder = filepath.Join(r.dir, "rec")
+	cfg.LogPaths = []string{r.dir} // written directly: the default folder is a Windows path
+	if c, out, errs := r.do("install", "--json", "--config", submitFile(t, cfg)); c != 0 {
+		t.Fatalf("install %d %s %s", c, out, errs)
 	}
 	if err := os.Remove(r.env.exe); err != nil { // the new program cannot be read
 		t.Fatal(err)

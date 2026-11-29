@@ -13,6 +13,7 @@ import (
 func updateRig(t *testing.T) *svcRig {
 	t.Helper()
 	g := newSvcRig(t)
+	g.cfg.LogPaths = []string{filepath.Join(g.root, "logs")} // the default is a Windows path
 	if _, err := g.m.Install(g.cfg); err != nil {
 		t.Fatal(err)
 	}
