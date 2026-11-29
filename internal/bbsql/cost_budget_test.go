@@ -2,107 +2,74 @@ package bbsql
 
 import (
 	"sort"
+	"strings"
 	"testing"
-	"time"
 )
 
-// cost_budget_test.go is the footprint gate for the allowlist. It forces a conscious edit: a row with a stated ceiling is required, but the ceiling is a declared number, not a measurement. Blackbox is a
-// performance tool and must cost a busy host next to nothing, so every statement
-// that may be sent needs a stated cost budget, and that budget must sit strictly
-// under the per-query timeout the runner gives it. The bb:health read of the
-// system_health ring buffer is why this exists: a live check on a production host
-// (SQL Server 2022, 24 CPUs) saw it run past 30 s, so it was taken off the
-// recording path (healthEnabled in extras_health.go). A statement that is
-// allowlisted but has no row here fails this test; so does a row for a statement
-// that is not allowlisted.
+// cost_budget_test.go is the footprint gate for the allowlist. Blackbox is a
+// performance tool and must not make a busy host slower, so every statement that
+// may be sent states WHERE its load on the server comes from. The row cap itself
+// is enforced elsewhere (TestEveryStatementHasItsOwnRowCap and the per-batch cap
+// tests in allowlist_test.go); this file does not check it.
+//
+// LOAD, NOT DURATION (owner rule, 2026-11-29; docs/blackbox/LOAD-NOT-DURATION.md):
+// how long a server takes to answer is not under our control, so this gate never
+// asks for a reply time and never compares anything with a timeout. It asks what
+// the statement costs the server in CPU, memory and network: a bounded row count,
+// no big in-memory build (such as casting a large buffer to xml), one statement in
+// flight at a time. bb:health was taken off the recording path for that reason:
+// the cast of the system_health ring buffer to xml plus an XQuery over every event
+// is heavy work on the SQL engine on every run, whatever the wait.
 
-// costBudget is one statement's cost ceiling on a busy host.
+// costBudget is one statement's stated server-side load.
 type costBudget struct {
-	// MaxMs is the most the statement may cost on a busy host, in ms, round trip
-	// included. It must be under the timeout the runner gives the statement.
-	MaxMs int
-	// Why is a one-line reason, required when MaxMs is above ordinaryBudgetMs.
-	Why string
+	// Load says where the load comes from and why it is light. Never empty.
+	Load string
 }
 
-// ordinaryBudgetMs is the ceiling for an ordinary DMV read. Measured live (the
-// production host above, about 140 ms network round trip included): all the
-// allowlisted statements ran in 576 ms or less, the slowest being bb:qtext. No
-// per-query timeout in the runner is under 3 s, so 1000 is the budget for every
-// row. If a timeout were ever lower than this, the row's MaxMs must be the
-// timeout minus a margin, not this constant.
-const ordinaryBudgetMs = 1000
+const (
+	loadDMV       = "one row-capped DMV read; no xml or text build, no sort over a large set"
+	loadPlanCache = "reads plan-cache statistics, row-capped; heavier than a plain DMV, so opt-in only (Everything tier)"
+	loadControl   = "one-row control read, run only to check the account's own rights or availability"
+)
 
 // statementCostBudget has one row for every allowlisted statement (the private
 // `statements` map after every init ran). ANY NEW STATEMENT MUST ADD A ROW HERE
-// WITH ITS CEILING (measure it on a live server first); a statement that cannot be measured on a live
-// server stays unregistered. Rows above ordinaryBudgetMs need a Why.
+// STATING ITS LOAD, and the statement must carry a row cap. A statement whose
+// server work is not bounded (a large buffer cast, an unbounded scan) stays
+// unregistered, however fast it looks on one host.
 var statementCostBudget = map[string]costBudget{
-	"bb:ag":            {MaxMs: ordinaryBudgetMs},
-	"bb:agdetail":      {MaxMs: ordinaryBudgetMs},
-	"bb:ceiling_perms": {MaxMs: ordinaryBudgetMs},
-	"bb:ceiling_role":  {MaxMs: ordinaryBudgetMs},
-	"bb:conns":         {MaxMs: ordinaryBudgetMs},
-	"bb:facts":         {MaxMs: ordinaryBudgetMs},
-	"bb:factscfg":      {MaxMs: ordinaryBudgetMs},
-	"bb:factsdb":       {MaxMs: ordinaryBudgetMs},
-	"bb:filestats":     {MaxMs: ordinaryBudgetMs},
-	"bb:grants":        {MaxMs: ordinaryBudgetMs},
-	"bb:hadr":          {MaxMs: ordinaryBudgetMs},
-	"bb:latches":       {MaxMs: ordinaryBudgetMs},
-	"bb:locks":         {MaxMs: ordinaryBudgetMs},
-	"bb:mem":           {MaxMs: ordinaryBudgetMs},
-	"bb:memclerks":     {MaxMs: ordinaryBudgetMs},
-	"bb:pendingio":     {MaxMs: ordinaryBudgetMs},
-	"bb:perfctr":       {MaxMs: ordinaryBudgetMs},
-	"bb:qhash":         {MaxMs: ordinaryBudgetMs},
-	"bb:qtext":         {MaxMs: ordinaryBudgetMs}, // slowest measured live: 576 ms
-	"bb:requests":      {MaxMs: ordinaryBudgetMs},
-	"bb:rg":            {MaxMs: ordinaryBudgetMs},
-	"bb:schedulers":    {MaxMs: ordinaryBudgetMs},
-	"bb:semaphores":    {MaxMs: ordinaryBudgetMs},
-	"bb:tempdb":        {MaxMs: ordinaryBudgetMs},
-	"bb:trans":         {MaxMs: ordinaryBudgetMs},
-	"bb:waiting":       {MaxMs: ordinaryBudgetMs},
-	"bb:waits":         {MaxMs: ordinaryBudgetMs},
-	"bb:workers":       {MaxMs: ordinaryBudgetMs},
+	"bb:ag":            {Load: loadDMV},
+	"bb:agdetail":      {Load: loadDMV},
+	"bb:ceiling_perms": {Load: loadControl},
+	"bb:ceiling_role":  {Load: loadControl},
+	"bb:conns":         {Load: loadDMV},
+	"bb:facts":         {Load: loadDMV},
+	"bb:factscfg":      {Load: loadDMV},
+	"bb:factsdb":       {Load: loadDMV},
+	"bb:filestats":     {Load: loadDMV},
+	"bb:grants":        {Load: loadDMV},
+	"bb:hadr":          {Load: loadControl},
+	"bb:latches":       {Load: loadDMV},
+	"bb:locks":         {Load: loadDMV},
+	"bb:mem":           {Load: loadDMV},
+	"bb:memclerks":     {Load: loadDMV},
+	"bb:pendingio":     {Load: loadDMV},
+	"bb:perfctr":       {Load: loadDMV},
+	"bb:qhash":         {Load: loadPlanCache},
+	"bb:qtext":         {Load: loadPlanCache},
+	"bb:requests":      {Load: loadDMV},
+	"bb:rg":            {Load: loadDMV},
+	"bb:schedulers":    {Load: loadDMV},
+	"bb:semaphores":    {Load: loadDMV},
+	"bb:tempdb":        {Load: loadDMV},
+	"bb:trans":         {Load: loadDMV},
+	"bb:waiting":       {Load: loadDMV},
+	"bb:waits":         {Load: loadDMV},
+	"bb:workers":       {Load: loadDMV},
 }
 
-// queryTimeouts derives, from the real registries and the runner's own rule, the
-// per-query timeout each allowlisted statement is sent with. A sampler's own
-// statement gets itemLimit(its cadence) clamped to the whole-tick budget (see
-// Runner.Tick: timeout := remaining(ctx, itemLimit(s.Interval())), where ctx
-// carries tickBudget); a Gate statement (bb:hadr) is sent with the timeout of the
-// sampler it gates; the two ceiling controls use ceilingTimeout. Where several
-// samplers share a statement, the tightest timeout wins.
-func queryTimeouts() map[string]time.Duration {
-	out := map[string]time.Duration{
-		"bb:ceiling_role":  ceilingTimeout,
-		"bb:ceiling_perms": ceilingTimeout,
-	}
-	note := func(id string, d time.Duration) {
-		if cur, ok := out[id]; !ok || d < cur {
-			out[id] = d
-		}
-	}
-	all := Samplers()
-	// ExtrasWithText with a size above zero also builds the query-text sampler.
-	all = append(all, ExtrasWithText(append(ExtraKinds(), qtextKind), 1)...)
-	for _, s := range all {
-		if _, fake := s.(*fakeSampler); fake {
-			continue // a test double, never a production sampler
-		}
-		d := min(itemLimit(s.Interval()), tickBudget)
-		note(s.ID(), d)
-		if g, ok := s.(Gate); ok {
-			note(g.GateID(), d)
-		}
-	}
-	return out
-}
-
-func TestEveryAllowlistedStatementHasACostBudgetUnderItsTimeout(t *testing.T) {
-	timeouts := queryTimeouts()
+func TestEveryAllowlistedStatementStatesItsLoad(t *testing.T) {
 	ids := make([]string, 0, len(statements))
 	for id := range statements {
 		ids = append(ids, id)
@@ -111,22 +78,14 @@ func TestEveryAllowlistedStatementHasACostBudgetUnderItsTimeout(t *testing.T) {
 	for _, id := range ids {
 		b, ok := statementCostBudget[id]
 		if !ok {
-			t.Errorf("%s is allowlisted but has no row in statementCostBudget: add one with a stated cost ceiling and, above 1000 ms, a reason", id)
+			t.Errorf("%s is allowlisted but has no row in statementCostBudget: add one stating its server load", id)
 			continue
 		}
-		if b.MaxMs <= 0 {
-			t.Errorf("%s: MaxMs = %d, want a positive budget", id, b.MaxMs)
+		if b.Load == "" {
+			t.Errorf("%s: Load must say where the server-side load comes from", id)
 		}
-		if b.MaxMs > ordinaryBudgetMs && b.Why == "" {
-			t.Errorf("%s: MaxMs %d is above %d and needs a one-line Why", id, b.MaxMs, ordinaryBudgetMs)
-		}
-		to, ok := timeouts[id]
-		if !ok {
-			t.Errorf("%s is allowlisted but no sampler, gate or control query sends it", id)
-			continue
-		}
-		if time.Duration(b.MaxMs)*time.Millisecond >= to {
-			t.Errorf("%s: budget %d ms is not strictly under its %v per-query timeout", id, b.MaxMs, to)
+		if b.Load == loadDMV && strings.Contains(strings.ToLower(statements[id]), "xml") {
+			t.Errorf("%s builds xml but claims the plain DMV-read load: give it its own Load text", id)
 		}
 	}
 }
