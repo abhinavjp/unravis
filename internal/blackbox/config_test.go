@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -448,7 +449,7 @@ func TestProbeTrustAnchor(t *testing.T) {
 // TestProbeReach pins BL-811: a local port or a local named instance, never
 // both, never a host, and they round-trip while probe.enabled stays false.
 func TestProbeReach(t *testing.T) {
-	base := Default()
+	base := testConfig(t) // folder and log folder valid on this OS; Default() holds Windows-only paths
 	base.Name = "web-01"
 	ok := []Probe{
 		{Port: 1},
@@ -514,11 +515,13 @@ func TestProbeReach(t *testing.T) {
 	if err != nil || got.Probe != c.Probe || got.Probe.Enabled {
 		t.Fatalf("round trip: %+v %v", got.Probe, err)
 	}
-	if _, err := ParseConfig([]byte(`{"name":"a","probe":{"server":"other-host"}}`)); err == nil {
-		t.Error("a probe.server host field was accepted")
+	// The folder and log folder go in as quoted JSON strings so the same text is valid on every OS.
+	where := fmt.Sprintf(`"folder":%s,"logPaths":[%s]`, strconv.Quote(base.Folder), strconv.Quote(base.LogPaths[0]))
+	if _, err := ParseConfig([]byte(`{"name":"a",` + where + `,"probe":{"server":"other-host"}}`)); err == nil || !strings.Contains(err.Error(), "server") {
+		t.Errorf("a probe.server host field was accepted or refused for another reason: %v", err)
 	}
 	// An older file without the new fields still loads with them empty.
-	old, err := ParseConfig([]byte(`{"name":"a","probe":{"enabled":false}}`))
+	old, err := ParseConfig([]byte(`{"name":"a",` + where + `,"probe":{"enabled":false}}`))
 	if err != nil || old.Probe.Port != 0 || old.Probe.Instance != "" {
 		t.Fatalf("old file: %+v %v", old.Probe, err)
 	}

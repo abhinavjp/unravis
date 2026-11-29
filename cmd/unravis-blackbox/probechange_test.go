@@ -13,10 +13,17 @@ import (
 // BL-811: config set probe.port / probe.instance / probe.serverCertificate through the CLI, the SQL restart that makes them take effect,
 // and the failure reason in sql-status.
 
+// portableSQLRig is newSQLRig with a host install that is valid on any OS: the settings carry a log folder of the test machine, not the
+// Windows default C:\inetpub\logs\LogFiles, which Linux does not accept as a full path.
+func portableSQLRig(t *testing.T) *sqlRig {
+	t.Helper()
+	return wireSQLRig(installedRig(t))
+}
+
 // runningSQLRig is a SQL rig with the SQL service installed and running, the service call log cleared.
 func runningSQLRig(t *testing.T) *sqlRig {
 	t.Helper()
-	g := newSQLRig(t)
+	g := portableSQLRig(t)
 	if c, out, errs := g.do("install-sql"); c != 0 {
 		t.Fatalf("install-sql: %d %s %s", c, out, errs)
 	}
@@ -85,7 +92,7 @@ func TestConfigSetProbePortRestartsARunningSQLServiceAndRollsBack(t *testing.T) 
 }
 
 func TestConfigSetProbeLeavesAStoppedSQLServiceAlone(t *testing.T) {
-	g := newSQLRig(t)
+	g := portableSQLRig(t)
 	if c, out, errs := g.do("install-sql"); c != 0 {
 		t.Fatalf("%d %s %s", c, out, errs)
 	}
@@ -180,7 +187,7 @@ func TestConfigSetProbeCertificatePinsOnlyTheFetchedFile(t *testing.T) {
 }
 
 func TestSQLStatusShowsTheLastFailedConnectReason(t *testing.T) {
-	g := newSQLRig(t)
+	g := portableSQLRig(t)
 	if c, out, errs := g.do("install-sql"); c != 0 {
 		t.Fatalf("%d %s %s", c, out, errs)
 	}
