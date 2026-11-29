@@ -1099,7 +1099,9 @@ function Get-SqlOutcome {
                 if ($j.ok -eq $true -and $null -ne $j.PSObject.Properties['change'] -and $null -ne $j.PSObject.Properties['restarted']) {
                     $oks++
                     $saved = if ($Fn -in $script:SqlProbeWrites) { 'probe change saved' } else { 'SQL setting saved' }
-                    $sqlR = if ($null -ne $j.PSObject.Properties['sqlRestarted'] -and $j.sqlRestarted -eq $true) { 'SQL service restarted' } else { 'SQL service not restarted' }
+                    $sqlR = if ($null -ne $j.PSObject.Properties['sqlRestarted'] -and $j.sqlRestarted -eq $true) { 'SQL service restarted' }
+                    elseif ($Fn -eq 'blackbox.sqlprofileset') { 'SQL service not restarted. Use blackbox.enablesql to apply the setting.' }
+                    else { 'SQL service not restarted' }
                     $res.Rights = & $cut ("$saved; recorder restarted=$($j.restarted); $sqlR")
                 }
             }

@@ -73,7 +73,7 @@ func parseSetArgs(words []string, every string) (blackbox.ChangeOp, error) {
 	if len(words) >= 1 && strings.HasPrefix(words[0], "probe.") {
 		return parseProbeArgs(words, every)
 	}
-	if len(words) >= 1 && strings.HasPrefix(words[0], "sql.") {
+	if len(words) >= 1 && (words[0] == "sql.profile" || words[0] == "sql.queryText") {
 		return parseSQLSetArgs(words, every)
 	}
 	if len(words) >= 1 && words[0] == "counters.extra" {
@@ -228,7 +228,7 @@ func parseProbeArgs(words []string, every string) (blackbox.ChangeOp, error) {
 // reports the restart outcome for the already saved and audited change.
 func restartSQLAfterSettingChange(d deps, configPath string) (restarted bool, note string) {
 	if d.sqlMgr == nil || d.sqlMgr.Svc == nil {
-		return false, ""
+		return false, "The SQL service was not restarted. Run enable-sql to use the new setting."
 	}
 	st, err := d.sqlMgr.Svc.State(blackbox.SQLServiceName)
 	if err != nil {
@@ -259,7 +259,7 @@ func probeReachDiffers(a, b blackbox.Probe) bool {
 	return a.Port != b.Port || a.Instance != b.Instance || a.ServerCertificate != b.ServerCertificate
 }
 
-// sqlSettingsDiffer compares SQL blocks, treating an absent block as zero settings.
+// sqlSettingsDiffer compares SQL blocks using the effective profile and zero defaults for an absent block.
 func sqlSettingsDiffer(a, b *blackbox.SQLSettings) bool {
 	var zero blackbox.SQLSettings
 	if a == nil {
@@ -268,6 +268,6 @@ func sqlSettingsDiffer(a, b *blackbox.SQLSettings) bool {
 	if b == nil {
 		b = &zero
 	}
-	return a.Profile != b.Profile || a.QueryText != b.QueryText ||
+	return (blackbox.Config{SQL: a}).SQLProfileName() != (blackbox.Config{SQL: b}).SQLProfileName() || a.QueryText != b.QueryText ||
 		a.QueryTextMaxChars != b.QueryTextMaxChars || !slices.Equal(a.Extras, b.Extras)
 }

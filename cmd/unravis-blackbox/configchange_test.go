@@ -1,6 +1,8 @@
 package main
 
 import (
+	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -17,6 +19,7 @@ func TestConfigSetSQLSettings(t *testing.T) {
 		{"sql.queryText", "on", "Query text can only be turned on when the SQL profile is deep.", false},
 		{"sql.profile", "Deep", "Say standard, everything or deep.", false},
 		{"sql.queryText", "true", "Say on or off.", false},
+		{"sql.unknown", "off", "That collector id is not known.", false},
 		{"sql.profile", "deep", "sql.profile deep", true},
 		{"sql.queryText", "on", "sql.queryText on", true},
 		{"sql.queryText", "off", "sql.queryText off", true},
@@ -30,7 +33,6 @@ func TestConfigSetSQLSettings(t *testing.T) {
 		}
 	}
 	for _, args := range [][]string{
-		{"sql.unknown", "off"},
 		{"sql.profile"},
 		{"sql.profile", "deep", "everything"},
 		{"sql.queryText", "on", "--every", "5m"},
@@ -38,6 +40,32 @@ func TestConfigSetSQLSettings(t *testing.T) {
 		if code, out, errs := g.do(append([]string{"config", "set"}, args...)...); code == 0 {
 			t.Errorf("accepted %v: %s %s", args, out, errs)
 		}
+	}
+}
+
+func TestParseSetSQLCollectors(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		words []string
+		every string
+	}{
+		{"sql.host off", []string{"sql.host", "off"}, ""},
+		{"sql.errlog off", []string{"sql.errlog", "off"}, ""},
+		{"sql.host --every 5m", []string{"sql.host"}, "5m"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			op, err := parseSetArgs(tc.words, tc.every)
+			if err != nil || op.Verb != blackbox.OpCollector || op.ID != tc.words[0] {
+				t.Fatalf("collector change: %+v, error: %v", op, err)
+			}
+			if tc.every == "" {
+				if op.On == nil || *op.On || op.EverySec != nil {
+					t.Fatalf("expected a collector disable: %+v", op)
+				}
+			} else if op.On != nil || op.EverySec == nil || *op.EverySec != 300 {
+				t.Fatalf("expected a 300-second collector interval: %+v", op)
+			}
+		})
 	}
 }
 
@@ -71,6 +99,36 @@ func TestConfigSetSQLProfileLeavesStoppedSQLAlone(t *testing.T) {
 	note, _ := ans["sqlNote"].(string)
 	if ans["sqlRestarted"] != false || !strings.Contains(note, "next time it starts") || len(g.svc.calls) != 0 {
 		t.Fatalf("response %v, SQL service calls %v", ans, g.svc.calls)
+	}
+}
+
+type sqlStopFailure struct {
+	*fakeSQLSvc
+}
+
+func (s sqlStopFailure) Stop(string) error {
+	s.calls = append(s.calls, "stop")
+	return errors.New("stop failed")
+}
+
+func TestConfigSetSQLProfileSavesChangeWhenSQLStopFails(t *testing.T) {
+	g := runningSQLRig(t)
+	g.d.sqlMgr.Svc = sqlStopFailure{g.svc}
+	code, out, errs := g.do("config", "set", "sql.profile", "deep", "--json")
+	if code != 0 {
+		t.Fatalf("%d %s %s", code, out, errs)
+	}
+	ans := jsonAnswer(t, out)
+	note, _ := ans["sqlNote"].(string)
+	if ans["ok"] != true || ans["sqlRestarted"] != false || !strings.Contains(note, "enable-sql") || strings.Join(g.svc.calls, ",") != "stop" {
+		t.Fatalf("response %v, SQL service calls %v", ans, g.svc.calls)
+	}
+	cfg, err := blackbox.LoadConfig(filepath.Join(g.env.prog, defaultConfigName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if profile := cfg.SQLProfileName(); profile != blackbox.SQLProfileDeep {
+		t.Fatalf("saved SQL profile is %q, want deep", profile)
 	}
 }
 
@@ -111,6 +169,7 @@ func TestSQLSettingsDiffer(t *testing.T) {
 		want bool
 	}{
 		{"absent and zero", nil, &blackbox.SQLSettings{}, false},
+		{"empty and standard profiles", &blackbox.SQLSettings{}, &blackbox.SQLSettings{Profile: blackbox.SQLProfileStandard}, false},
 		{"nil and empty extras", &blackbox.SQLSettings{}, &blackbox.SQLSettings{Extras: []string{}}, false},
 		{"same extras", &blackbox.SQLSettings{Extras: []string{"a"}}, &blackbox.SQLSettings{Extras: []string{"a"}}, false},
 		{"different extras", &blackbox.SQLSettings{Extras: []string{"a"}}, &blackbox.SQLSettings{Extras: []string{"b"}}, true},
