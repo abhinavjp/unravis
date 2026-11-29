@@ -2,14 +2,14 @@
   import { SV_TEXT as T } from '../../lib/copy/serversCopy';
   import { testChecks } from '../../lib/servers';
   import type { TestState } from '../../lib/serversFlow.svelte';
+  import { visiblePoll } from '../../lib/visibility';
 
   let { test, folderCount }: { test?: TestState; folderCount: number } = $props();
   let secs = $state(0);
   $effect(() => {
     if (test?.state !== 'running') return;
     secs = 0;
-    const id = setInterval(() => { secs += 1; }, 1000);
-    return () => clearInterval(id);
+    return visiblePoll(() => { secs += 1; }, 1000);
   });
   const result = $derived(test?.state === 'done' ? test.result : undefined);
   const details = $derived(result ? testChecks(result, folderCount).slice(2) : []);

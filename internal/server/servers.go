@@ -847,7 +847,7 @@ func (j *srvJob) view() srvJobView {
 			since = p.LastDataAt
 		}
 		if j.state == "running" {
-			v.Progress.QuietSeconds = max(0, int(time.Now().Sub(since)/time.Second))
+			v.Progress.QuietSeconds = max(0, int(time.Since(since)/time.Second))
 		}
 	}
 	return v
