@@ -129,7 +129,7 @@ func (m *Manager) writeProgram(dst string, data []byte) error {
 		return err
 	}
 	if err := m.swapIn(tmp, dst); err != nil {
-		_ = os.Remove(tmp)
+		_ = os.Remove(tmp) //nolint:gosec // the staged copy this function made
 		return err
 	}
 	return nil
