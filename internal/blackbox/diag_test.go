@@ -84,19 +84,22 @@ func readDiag(g *rig) string {
 	return string(ReadDiagTail(g.s.Dir(), DiagTailBytes))
 }
 
-func TestRecorderLogsAFailedRoundWithItsCode(t *testing.T) {
+func TestRecorderLogsAPendingHostWithoutACollectFailure(t *testing.T) {
 	g, _ := diagRig(t)
 	g.r.Tick(g.clk.t)
 	g.col.mu.Lock()
-	g.col.err = errHostSlow
+	g.col.err = errHostBusy
 	g.col.mu.Unlock()
 	g.tick(15 * time.Second)
 	out := readDiag(g)
-	if !strings.Contains(out, " round ") || !strings.Contains(out, "err=host-slow") {
+	if !strings.Contains(out, " round ") || !strings.Contains(out, "err=host-busy") {
 		t.Fatalf("a round with no sample must name why:\n%s", out)
 	}
-	if strings.Contains(out, "host collection over budget") {
+	if strings.Contains(out, "host collection still running") {
 		t.Fatal("error text must never be logged")
+	}
+	if ev := eventsOfKinds(g.s.Manifest(), EventCollectFailed); len(ev) != 0 {
+		t.Fatalf("pending host read recorded as a collect failure: %+v", ev)
 	}
 }
 
@@ -162,37 +165,31 @@ func TestBudgetDecisionsAreLogged(t *testing.T) {
 	g.r.o.Budget = b
 	now := t0
 	hot := SelfReading{CPUPct: 5, WallSeconds: 15, HeapInUse: 1 << 20, Private: 1 << 20}
-	for i := 0; i < 40 && b.EffectiveInterval() == 15; i++ {
+	for i := 0; i < 40 && b.OptionalInterval() == 15; i++ {
 		now = now.Add(15 * time.Second)
 		b.Cycle(now, hot, true)
 		g.r.diagBudget(now)
 	}
-	if b.EffectiveInterval() == 15 {
+	if b.OptionalInterval() == 15 {
 		t.Fatal("test setup: budget did not widen")
 	}
 	out := readDiag(g)
-	if !strings.Contains(out, "action=widen") || !strings.Contains(out, "reason=cpu") {
+	if !strings.Contains(out, "action=widen") || !strings.Contains(out, "reason=own-cpu") {
 		t.Fatalf("a widen must be logged with its reason:\n%s", out)
 	}
 }
 
-func TestTimedOutGroupIsNamedAsTheSlowOne(t *testing.T) {
+func TestPendingGroupIsNamedBusy(t *testing.T) {
 	b := NewBudget(15)
 	stall := make(chan struct{})
 	defer close(stall)
 	g := &stallGroup{name: "iis", stall: stall}
 	c := NewGroupCollector(&fakeCollector{}, []Group{g}, b).(*groupCollector)
-	s, err := c.Collect(t0)
-	if err != nil {
+	if _, err := c.collectUntil(t0, time.Now().Add(50*time.Millisecond)); err != nil {
 		t.Fatal(err)
 	}
-	_ = s
-	_, name, dur := c.Timings()
-	if name != "iis" || dur < budgetMaxGroup {
-		t.Fatalf("slow group = %q %v, want iis >= %v", name, dur, budgetMaxGroup)
-	}
 	gt := c.GroupTimings()
-	if len(gt) != 1 || gt[0].Outcome != "timeout" {
+	if len(gt) != 1 || gt[0].Name != "iis" || gt[0].Outcome != "busy" {
 		t.Fatalf("group timings = %+v", gt)
 	}
 }
@@ -349,7 +346,7 @@ func TestHostBusyRoundCarriesNoStaleTimings(t *testing.T) {
 	c := NewGroupCollector(&diagStuckHost{stall: stall}, nil, NewBudget(15)).(*groupCollector)
 	c.gt = []groupTime{{Name: "old", Outcome: "timeout"}}
 	c.hostDur = time.Hour
-	if _, err := c.Collect(t0); !errors.Is(err, errHostSlow) {
+	if _, err := c.collectUntil(t0, time.Now().Add(50*time.Millisecond)); !errors.Is(err, errHostBusy) {
 		t.Fatalf("err = %v", err)
 	}
 	c.gt = []groupTime{{Name: "old", Outcome: "timeout"}}

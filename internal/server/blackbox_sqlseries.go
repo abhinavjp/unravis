@@ -24,6 +24,9 @@ const (
 	bbSQLMaxWaitLines   = 40 // wait types with their own delta lines
 	bbSQLMaxReqWaitLine = 20 // wait types with their own "requests waiting" line
 	bbSQLMaxDBLines     = 20 // databases with their own file-latency lines
+	bbSQLMaxWaitingLine = 20 // wait types with their own "tasks waiting now" line (bb:waiting)
+	bbSQLMaxLockType    = 12 // lock resource types with their own count line (bb:locks)
+	bbSQLMaxLockDB      = 10 // databases with their own lock count line (bb:locks)
 	sqlPageBytes        = 8192
 )
 
@@ -99,7 +102,17 @@ func addSQLSeries(bk *bbBuckets, cover map[string]*bbSeriesGroupCover, in *bbSQL
 	waitMs := map[string]float64{}
 	reqTasks := map[string]float64{}
 	dbStall := map[uint64]float64{}
+	waitingTasks := map[string]float64{}
+	lockType := map[string]float64{}
+	lockDB := map[uint64]float64{}
 	for _, s := range in.Samples {
+		for _, w := range s.Waiting {
+			waitingTasks[w.WaitType] += float64(w.Tasks)
+		}
+		for _, l := range s.Locks {
+			lockType[l.Type] += float64(l.Count)
+			lockDB[uint64(l.DB)] += float64(l.Count)
+		}
 		for _, w := range s.Waits {
 			waitMs[w.WaitType] += float64(w.DeltaMs)
 		}
@@ -113,6 +126,9 @@ func addSQLSeries(bk *bbBuckets, cover map[string]*bbSeriesGroupCover, in *bbSQL
 	waitKeep := topKeys(waitMs, bbSQLMaxWaitLines)
 	reqKeep := topKeys(reqTasks, bbSQLMaxReqWaitLine)
 	dbKeep := topKeys(dbStall, bbSQLMaxDBLines)
+	waitingKeep := topKeys(waitingTasks, bbSQLMaxWaitingLine)
+	lockTypeKeep := topKeys(lockType, bbSQLMaxLockType)
+	lockDBKeep := topKeys(lockDB, bbSQLMaxLockDB)
 
 	add := func(key string, s blackbox.SQLSample, v float64) { bk.add(bbDmvGroup+"."+key, s.T, v) }
 	addHealthSeries(bk, in.Samples)
@@ -233,6 +249,10 @@ func addSQLSeries(bk *bbBuckets, cover map[string]*bbSeriesGroupCover, in *bbSQL
 			for db, t := range byDB {
 				latency("fileStats.db"+strconv.FormatUint(db, 10)+".", *t)
 			}
+		case "waiting":
+			addWaitingSeries(s, waitingKeep, add)
+		case "locks":
+			addLocksSeries(s, lockTypeKeep, lockDBKeep, add)
 		case "ag":
 			if len(s.AG) == 0 {
 				continue
@@ -256,6 +276,77 @@ func addSQLSeries(bk *bbBuckets, cover map[string]*bbSeriesGroupCover, in *bbSQL
 			add("ag.synchronizing", s, syncing)
 			add("ag.synchronized", s, synced)
 			add("ag.other", s, other)
+		}
+	}
+}
+
+// addWaitingSeries draws one bb:waiting sample (BL-792): the tasks waiting right now. The
+// statement groups by wait type, so a sample with no rows means nothing was waiting, a real
+// zero (the line only exists when the read succeeded); no sample means no point. A kept wait
+// type missing from a sample that was not cut at its row cap waited 0. A cut sample (the
+// smallest groups are the ones dropped) draws no zero for a missing type. The distinct-blocker
+// count is not summed across wait types, because one blocker can sit under several of them.
+func addWaitingSeries(s blackbox.SQLSample, keep map[string]bool, add func(string, blackbox.SQLSample, float64)) {
+	var tasks, blocked, maxWait, maxBlock float64
+	seen := map[string]bool{}
+	for _, w := range s.Waiting {
+		tasks += float64(w.Tasks)
+		blocked += float64(w.Blocked)
+		maxWait = maxF(maxWait, float64(w.MaxMs))
+		maxBlock = maxF(maxBlock, float64(w.MaxBlockMs))
+		if keep[w.WaitType] {
+			seen[w.WaitType] = true
+			add("waitingByType."+w.WaitType+".tasks", s, float64(w.Tasks))
+		}
+	}
+	if !s.Truncated {
+		for w := range keep {
+			if !seen[w] {
+				add("waitingByType."+w+".tasks", s, 0)
+			}
+		}
+	}
+	add("waiting.tasks", s, tasks) // a cut sample keeps the busiest groups: a lower bound, counted as partial in the report
+	if s.Truncated {
+		return // the dropped groups are the smallest, so a blocked count or a longest wait could sit in them: draw none
+	}
+	add("waiting.blocked", s, blocked)
+	add("waiting.maxWaitMs", s, maxWait)
+	add("waiting.maxBlockMs", s, maxBlock)
+}
+
+// addLocksSeries draws one bb:locks sample (BL-792): how many locks exist, how many of them are
+// not granted (a request that waits or converts), and the busiest resource types and databases.
+// An empty sample is zero locks, a real reading; a cut sample draws no zero for a missing key.
+func addLocksSeries(s blackbox.SQLSample, typeKeep map[string]bool, dbKeep map[uint64]bool, add func(string, blackbox.SQLSample, float64)) {
+	var total, notGranted float64
+	byType := map[string]float64{}
+	byDB := map[uint64]float64{}
+	for _, l := range s.Locks {
+		n := float64(l.Count)
+		total += n
+		if l.Status != "GRANT" {
+			notGranted += n
+		}
+		if typeKeep[l.Type] {
+			byType[l.Type] += n
+		}
+		if dbKeep[uint64(l.DB)] {
+			byDB[uint64(l.DB)] += n
+		}
+	}
+	add("locks.total", s, total) // a cut sample keeps the biggest groups: a lower bound, counted as partial in the report
+	if !s.Truncated {            // waiters sit in small groups, which a cut drops first: never draw a made-up low count
+		add("locks.notGranted", s, notGranted)
+	}
+	for t := range typeKeep {
+		if n, ok := byType[t]; ok || !s.Truncated {
+			add("locksByType."+t+".count", s, n)
+		}
+	}
+	for db := range dbKeep {
+		if n, ok := byDB[db]; ok || !s.Truncated {
+			add("locksByDb.db"+strconv.FormatUint(db, 10)+".count", s, n)
 		}
 	}
 }

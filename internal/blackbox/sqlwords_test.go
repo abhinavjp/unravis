@@ -1,10 +1,13 @@
 package blackbox
 
 import (
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
 	"time"
+
+	"api-audit-explorer/internal/bbsql"
 )
 
 func TestDescribeSQLTable(t *testing.T) {
@@ -42,5 +45,37 @@ func TestDescribeSQLTable(t *testing.T) {
 	w := DescribeSQL(SvcRunning, nil, SQLStatus{Enabled: true, State: "C:\\secret\\path"}) // winok: a string that is never opened as a path
 	if strings.Contains(w.Say, "secret") {
 		t.Errorf("a free-text state reached the sentence: %q", w.Say)
+	}
+}
+
+// BL-811: the reason word travels into the plain-words answer and its JSON, and is empty (omitted) when there is none.
+func TestDescribeSQLCarriesTheReason(t *testing.T) {
+	w := DescribeSQL(SvcRunning, nil, SQLStatus{Enabled: true, State: "backing-off", Failures: 4, Reason: "tls"})
+	if w.Reason != "tls" {
+		t.Fatalf("%+v", w)
+	}
+	b, err := json.Marshal(w)
+	if err != nil || !strings.Contains(string(b), `"reason":"tls"`) {
+		t.Fatalf("%s %v", b, err)
+	}
+	b, _ = json.Marshal(DescribeSQL(SvcRunning, nil, SQLStatus{State: "off"}))
+	if strings.Contains(string(b), "reason") {
+		t.Errorf("an empty reason must be omitted: %s", b)
+	}
+}
+
+func TestSQLReasonSayHasOneSentencePerClosedWord(t *testing.T) {
+	seen := map[string]bool{}
+	for _, r := range bbsql.FailReasons {
+		s := SQLReasonSay(r)
+		if s == "" || seen[s] {
+			t.Errorf("reason %q has no own sentence: %q", r, s)
+		}
+		seen[s] = true
+	}
+	for _, bad := range []string{"", "Login failed for user sa", "nonsense"} {
+		if SQLReasonSay(bad) != "" {
+			t.Errorf("%q must say nothing", bad)
+		}
 	}
 }

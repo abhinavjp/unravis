@@ -1,6 +1,10 @@
 // extras_health.go: bb:health, deadlock and long-wait events from the
 // system_health session (BL-790).
 //
+// OFF IN THIS BUILD (healthEnabled, below: a compile-time constant, no config switch): the statement measured too heavy on
+// a live production host, so it is not registered and is never sent. The notes in
+// this header describe the statement as designed.
+//
 // Source: the ring_buffer target of the system_health Extended Events session,
 // read with sys.dm_xe_session_targets joined to sys.dm_xe_sessions. Names and
 // columns taken from the Microsoft documentation, not run against a server here:
@@ -27,13 +31,12 @@
 // runner's item limit and back-off. This is the one extra that needs a derived
 // table, so the lint carries one fixed carve-out for it (allowlist.go).
 //
-// Not verified live (no SQL Server was reachable in the build): whether the
-// N'...' literal form is accepted as the XQuery argument of .nodes() and
-// .value(), whether the session connection has QUOTED_IDENTIFIER ON (xml
-// methods need it), and whether a large ring buffer can fail the cast (SQL
-// Server truncates target_data at about 4 MB of xml text). Any of these shows
-// up as an ordinary extra failure (back-off, switched off after 10) and never
-// touches the Standard samples.
+// Live check (2026-11-29, SQL Server 2022): with the ring buffer full, the cast
+// plus the XQuery ran past 30 s of server work before it was cancelled, so the
+// "bounded by the item limit" claim above did not make it cheap enough. The
+// reason is the load on the SQL engine (CPU and memory for the XML cast and the
+// walk over every event), not the waiting time. The other build-time unknowns
+// (N'...' literal form, QUOTED_IDENTIFIER) were never reached.
 package bbsql
 
 import (
@@ -188,11 +191,36 @@ func (s *healthSampler) Decode(rows []Row) (any, bool, error) {
 	return out, truncated, nil
 }
 
+// healthEnabled switches the COLLECTION of bb:health. It is false: the statement
+// is not in the send policy and the sampler is not registered, so nothing here
+// reaches SQL Server. Measured on a live production host (SQL Server 2022, 24
+// CPUs) with the ring buffer at its 4 MB cap (8,388,028 bytes of UTF-16 text, about 4 million characters): the cast of
+// target_data to xml plus the XQuery over every event ran past 30 s of server work before it was
+// cancelled. What rules it out is the cost to the SQL engine on every run (an
+// XML cast of the whole buffer plus an XQuery over every event: CPU and memory
+// on the host being investigated), NOT how long it took: slowness alone never
+// switches a read off (docs/blackbox/LOAD-NOT-DURATION.md). Blackbox is a
+// performance tool with a near-zero footprint rule, so this read is off the
+// recording path. Deadlocks are recorded by bb:perfctr (counter "Number of
+// Deadlocks/sec", key lk.deadlocks) and long waits show in the requests and
+// waiting data (max_wait_ms, wt_max_ms); the deadlock rate and current long waits stay; discrete event times and the over-15 s wait detection are lost until a later read. A later, cheaper read
+// is BL-810 (event_file target, hard row and byte cap, measured cost first).
+//
+// Everything else in this file stays: the types, CapHealth, the sampler's
+// Decode, the column map and the row spec, and the read side (readback.go
+// ValidHealthEvent, the series, the web labels), so dumps already recorded by
+// services that did collect health still read back.
+const healthEnabled = false
+
 func init() {
-	registerExtraStatement("bb:health", stmtHealth, CapHealth, healthSource)
+	// Always registered: the decode side only (column keys and the row contract).
 	registerExtraColumns(map[string]string{
 		"health_event": "healthEvent", "health_time": "healthTime", "health_ms": "healthMs",
 	})
 	registerExtraRowSpec(reflect.TypeOf(healthRow{}), specAll("healthEvent", "healthTime", "healthMs"))
+	if !healthEnabled {
+		return
+	}
+	registerExtraStatement("bb:health", stmtHealth, CapHealth, healthSource)
 	RegisterExtraFactory(TierEverything, func() Sampler { return &healthSampler{} })
 }

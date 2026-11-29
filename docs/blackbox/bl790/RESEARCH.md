@@ -1,5 +1,7 @@
 # BL-790 research: SQL deadlock and long-wait history
 
+> Update 2026-11-29: `bb:health` is OFF in this build (a compile-time constant, no config switch) after the live measurement. On a production host (SQL Server 2022, 24 CPUs) with the ring buffer at its 4 MB cap (8,388,028 bytes of UTF-16 text, about 4 million characters) the statement was heavy work for the SQL engine on every run (an XML cast of that buffer plus an XQuery over every event; it ran for more than 30 s in the live check before it was cancelled). The reason it is off is that server CPU and memory cost, NOT that it was slow: slowness alone is never a reason to cancel or drop a read (`docs/blackbox/LOAD-NOT-DURATION.md`). Deadlocks come from `bb:perfctr` (counter `Number of Deadlocks/sec`, key `lk.deadlocks`) and long waits from the requests and waiting data (`max_wait_ms`, `wt_max_ms`). The XQuery ring-buffer read is not to be used. The statement, sampler registration and profile entry are off (`healthEnabled = false` in `internal/bbsql/extras_health.go`); decoders and the read side stay for old dumps. A later cheaper read is BL-810 (`event_file` target, hard cap, measured cost, owner go). `internal/bbsql/cost_budget_test.go` now fails for any allowlisted statement without a stated server-load note and a row cap (a load gate, not a time gate).
+
 Date: 28 Nov 2026. nachi's go: coordinator relay 28 Nov 19:12 UTC (build the gaps in COVERAGE-MATRIX.md, order by value, lightweight footprint is a hard rule). Read from `develop`; no code run.
 
 ## What exists today

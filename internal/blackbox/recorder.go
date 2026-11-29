@@ -141,15 +141,14 @@ type Recorder struct {
 	self         selfTracker // this run's own cost; tick goroutine only
 
 	// Diagnostics (tick goroutine only): where the rounds went, kept cheap.
-	sched      schedInfo // set by Run just before each Tick
-	agg        diagAgg
-	lastBeat   time.Time
-	lastWinSeq int
-	lastProb   string
-	lastEff    int
-	noteMinute time.Time
-	noteCount  int
-	lastSelf   SelfReading
+	sched         schedInfo // set by Run just before each Tick
+	agg           diagAgg
+	lastBeat      time.Time
+	lastWinSeq    int
+	roundDeadline time.Time
+	noteMinute    time.Time
+	noteCount     int
+	lastSelf      SelfReading
 }
 
 // schedInfo is how the round was scheduled: how late it started and how many
@@ -205,19 +204,15 @@ func (r *Recorder) limits() Limits {
 	return Limits{KeepDays: r.o.Config.KeepDays, MaxBytes: host, MinFreePercent: float64(r.o.Config.MinFreePercent)}
 }
 
-// effectiveInterval is the tick interval in seconds: the budget's effective
-// interval when there is a budget, else the configured base.
-func effectiveInterval(b *Budget, base int) int {
-	if b != nil {
-		return b.EffectiveInterval()
-	}
-	return base
-}
-
 // Run samples until ctx is done, then closes the run cleanly. The first sample
 // is taken at once.
 func (r *Recorder) Run(ctx context.Context) error {
 	r.diagStart()
+	// The collector's waits end early when the recorder stops. A read already
+	// in flight is never cancelled; only the wait for it is abandoned.
+	if c, ok := r.o.Collector.(interface{ setStop(<-chan struct{}) }); ok {
+		c.setStop(ctx.Done())
+	}
 	if ticks := r.o.Ticks; ticks != nil {
 		// Test path: the caller drives the ticks.
 		r.Tick(r.now())
@@ -232,21 +227,18 @@ func (r *Recorder) Run(ctx context.Context) error {
 	}
 	// Deadline scheduling: the next tick is the previous DEADLINE plus the
 	// interval, not the end of the last tick plus the interval, so the cadence
-	// does not drift by the tick duration and follows the budget at once. A
-	// deadline that already passed (a slow tick, a sleeping machine) is skipped,
-	// never run back to back.
+	// does not drift by the tick duration. Keep the most recent due round when
+	// a collection reaches its boundary, and discard older missed deadlines.
+	interval := time.Duration(max(1, r.o.Config.IntervalSeconds)) * time.Second
 	next := time.Now()
+	r.roundDeadline = next.Add(interval)
 	r.Tick(r.now())
 	timer := time.NewTimer(time.Hour)
 	defer timer.Stop()
 	for {
-		interval := time.Duration(effectiveInterval(r.o.Budget, r.o.Config.IntervalSeconds)) * time.Second
 		prev := next
-		next = nextDeadline(next, time.Now(), interval)
-		missed := 0
-		if interval > 0 {
-			missed = int(next.Sub(prev)/interval) - 1
-		}
+		next = nextDeadline(next, time.Now().Add(-interval), interval)
+		missed := int(next.Sub(prev)/interval) - 1
 		if !timer.Stop() {
 			select {
 			case <-timer.C:
@@ -259,6 +251,7 @@ func (r *Recorder) Run(ctx context.Context) error {
 			return r.stop("stopped")
 		case <-timer.C:
 			r.sched = schedInfo{lag: time.Since(next), missed: missed}
+			r.roundDeadline = next.Add(interval)
 			r.Tick(r.now())
 		}
 	}
@@ -350,17 +343,23 @@ func (r *Recorder) Tick(now time.Time) {
 		r.diagRound(now, rd, roundStart, false)
 	}()
 	if r.o.Budget != nil {
-		// What the budget settled on survives a restart; SetInterval is written
-		// only when the interval changes. Gaps are judged against the interval
-		// this run actually ticks at, so a widened budget does not fabricate a
-		// gap between on-time samples.
 		r.o.Store.SetBudget(r.o.Budget.Persisted())
-		r.o.Store.SetInterval(effectiveInterval(r.o.Budget, r.o.Config.IntervalSeconds))
 	}
 
 	collectStart := time.Now()
-	s, err := r.o.Collector.Collect(now)
+	var s Sample
+	var err error
+	if c, ok := r.o.Collector.(interface {
+		collectUntil(time.Time, time.Time) (Sample, error)
+	}); ok {
+		s, err = c.collectUntil(now, r.roundDeadline)
+	} else {
+		s, err = r.o.Collector.Collect(now)
+	}
 	rd.Collect = time.Since(collectStart)
+	if c, ok := r.o.Collector.(interface{ ThrottleMarks() []throttleMark }); ok {
+		r.o.Store.recordThrottled(now, c.ThrottleMarks())
+	}
 	if t, ok := r.o.Collector.(interface {
 		Timings() (time.Duration, string, time.Duration)
 	}); ok {
@@ -374,13 +373,32 @@ func (r *Recorder) Tick(now time.Time) {
 	}
 	if err != nil {
 		rd.Err = diagErrCode(err)
+		if errors.Is(err, errHostBusy) {
+			// A pending host read and no sibling data means there is no row
+			// to append yet. The in-flight marker describes the omission.
+			return
+		}
 		r.failureEvent(&r.collectF, now, eventCode(err), EventCollectFailed, EventCollectStillFailing)
 		r.collectOK = false
 		return
 	}
-	r.collectOK = true
-	r.recoveredEvent(&r.collectF, now, EventCollectRecovered)
-	if s.HostSkipped() {
+	var hostErr error
+	if c, ok := r.o.Collector.(interface{ HostError() error }); ok {
+		hostErr = c.HostError()
+	}
+	if hostErr == nil {
+		r.collectOK = true
+		r.recoveredEvent(&r.collectF, now, EventCollectRecovered)
+	}
+	switch {
+	case hostErr != nil:
+		// The host read ended in a real error but the group readings were kept.
+		// The error goes through the collect-failed events; the sample is still
+		// appended below with its host fields absent.
+		rd.Err = eventCode(hostErr)
+		r.collectOK = false
+		r.failureEvent(&r.collectF, now, eventCode(hostErr), EventCollectFailed, EventCollectStillFailing)
+	case s.HostSkipped():
 		// The groups were read but the host was not: the sample is kept, its host
 		// fields are absent (a gap in the host lines, never 0), and this says why.
 		code := codeHostSlow
@@ -389,7 +407,7 @@ func (r *Recorder) Tick(now time.Time) {
 		}
 		rd.Err = code
 		r.failureEvent(&r.hostF, now, code, EventHostSlow, EventHostStillSlow)
-	} else {
+	default:
 		r.recoveredEvent(&r.hostF, now, EventHostRecovered)
 	}
 
@@ -642,7 +660,7 @@ func (r *Recorder) Status(now time.Time) RecorderStatus {
 		st.State = StateStopped
 	case r.paused:
 		st.State = StateDiskLow
-	case IsLate(ref, now.UTC(), effectiveInterval(r.o.Budget, r.o.Config.IntervalSeconds)):
+	case IsLate(ref, now.UTC(), r.o.Config.IntervalSeconds):
 		st.State = StateRunningLate
 	default:
 		st.State = StateRunning

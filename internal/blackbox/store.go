@@ -57,16 +57,14 @@ type Store struct {
 	// sleep is time.Sleep; tests replace it to see when the store pauses.
 	sleep func(time.Duration)
 
-	firstOfRun bool
-	priorClean bool
-	lastMax    time.Time // newest sample time written (by time, not by order)
-	manifestOK bool      // false when the last manifest write failed
+	firstOfRun   bool
+	priorClean   bool
+	lastMax      time.Time                  // newest sample time written (by time, not by order)
+	lastThrottle map[throttleMark]time.Time // most recent marker per group and reason
+	manifestOK   bool                       // false when the last manifest write failed
 
-	// gapInterval is the interval in seconds that gap detection judges samples
-	// against. It starts at the configured interval; the recorder sets it to
-	// the budget's effective interval so a widened tick cadence is not
-	// mistaken for a gap. The manifest keeps the configured base interval and,
-	// separately, the effective interval for offline readers.
+	// gapInterval is the sample cadence in seconds used for gap detection.
+	// The host recorder leaves it at the configured core interval.
 	gapInterval int
 
 	// priorInterval is the interval (seconds) the previous run was ticking at,
@@ -133,6 +131,7 @@ func OpenStore(dir string, opt StoreOptions) (*Store, error) {
 	s.m.normalize()
 	s.m.Format = FormatVersion
 	s.m.Name, s.m.Version, s.m.Host, s.m.IntervalSeconds = opt.Name, opt.Version, opt.Host, opt.IntervalSeconds
+	s.m.EffectiveIntervalSeconds = opt.IntervalSeconds
 	if s.m.Created.IsZero() {
 		s.m.Created = now
 	}
@@ -374,11 +373,8 @@ func (s *Store) EventDurable(kind, detail string) error {
 }
 
 // SetInterval sets the interval in seconds that gap detection judges samples
-// against, and persists it as the manifest's effective interval so an offline
-// reader judges lateness against the same widened cadence. The recorder calls
-// it with the budget's effective interval, so a widened tick cadence neither
-// fabricates gaps nor looks running-late; without a budget the configured
-// interval from OpenStore stands. The base IntervalSeconds is left unchanged.
+// against, and persists it as the manifest's effective interval for offline
+// readers. OpenStore initializes it to the configured interval.
 // Values <= 0 are ignored. The manifest is rewritten only when the effective
 // interval actually changes, so a steady cadence adds no per-tick write.
 func (s *Store) SetInterval(seconds int) {
@@ -394,14 +390,17 @@ func (s *Store) SetInterval(seconds int) {
 	}
 }
 
-// SetBudget keeps the light budget's state (effective interval, groups on
-// probation) in the manifest so a restart does not start over. It is in memory
-// only, except when the set of groups on probation changes, which is written at
-// once; an interval change is written by SetInterval, called right after.
+// SetBudget stores the optional cadence and its reason on change. The legacy
+// probation shape is retained for callers reading older manifests.
 func (s *Store) SetBudget(st BudgetState) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	changed := s.m.Budget == nil || !sameProbationNames(s.m.Budget.Probation, st.Probation)
+	prev := s.m.Budget
+	sameGroups := prev != nil && sameProbationNames(prev.Probation, st.Probation)
+	if sameGroups && len(st.Probation) == 0 && prev.Base == st.Base && prev.Effective == st.Effective && prev.Reason == st.Reason {
+		return
+	}
+	changed := !sameGroups || (len(st.Probation) == 0 && (prev.Effective != st.Effective || prev.Reason != st.Reason))
 	cp := st
 	cp.Probation = append([]GroupProbation(nil), st.Probation...)
 	s.m.Budget = &cp
