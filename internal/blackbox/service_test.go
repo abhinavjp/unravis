@@ -87,6 +87,8 @@ type fakeEnv struct {
 	log       []string
 	// hashFor, when set, answers FileSHA256 for the paths it knows (ok true).
 	hashFor func(path string) (string, bool)
+	// hashErr, when set, is asked before every FileSHA256; a non-nil answer is the read's error.
+	hashErr func(path string) error
 	// aliveFails is how many ProbeAlive calls fail first; alive counts the calls.
 	aliveFails int
 	alive      int
@@ -104,6 +106,11 @@ func (e *fakeEnv) SecureDir(dir string, usersRead bool) error {
 func (e *fakeEnv) PortFree(string, int) error  { return e.portErr }
 func (e *fakeEnv) FolderWritable(string) error { return e.folder }
 func (e *fakeEnv) FileSHA256(p string) (string, error) {
+	if e.hashErr != nil {
+		if err := e.hashErr(p); err != nil {
+			return "", err
+		}
+	}
 	if e.hashFor != nil {
 		if h, ok := e.hashFor(p); ok {
 			return h, nil

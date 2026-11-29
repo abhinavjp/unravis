@@ -183,6 +183,10 @@ type Manager struct {
 	// ExpectSHA256, when set, is the hash the new recorder program must have for Update to go on (the self-update helper sets it
 	// to the hash it checked before starting the program). Empty skips the check.
 	ExpectSHA256 string
+
+	// rename replaces os.Rename in an update's program swap; tests set it to
+	// refuse a rename. Nil means os.Rename.
+	rename func(from, to string) error
 }
 
 // InstallResult is a finished install. ReadKey is shown once; only its hash is
