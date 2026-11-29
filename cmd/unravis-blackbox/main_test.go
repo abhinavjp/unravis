@@ -691,7 +691,7 @@ func TestUpdateCommandReplacesTheProgramAndKeepsTheSettings(t *testing.T) {
 	}
 	svc.sql.state = blackbox.SvcRunning
 	svc.sql.startErr = errors.New("access denied")
-	if err := os.WriteFile(r.env.exe, []byte("MZ newest"), 0o755); err != nil {
+	if err := os.WriteFile(r.env.exe, []byte("MZ newest"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if c, out, _ := r.do("update", "--json"); c != 0 || !strings.Contains(out, `"updated":true`) ||
@@ -717,7 +717,7 @@ func TestUpdateFailureJSONCarriesTheCauseAsDetail(t *testing.T) {
 	if c, out, errs := r.do("install", "--json", "--config", submitFile(t, cfg)); c != 0 {
 		t.Fatalf("install %d %s %s", c, out, errs)
 	}
-	if err := os.Remove(r.env.exe); err != nil { //nolint:gosec // remove the test program to force the read failure
+	if err := os.Remove(r.env.exe); err != nil {
 		t.Fatal(err)
 	}
 	c, out, _ := r.do("update", "--json")
