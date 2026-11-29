@@ -186,6 +186,13 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer, envi
 		_, _ = fmt.Fprintln(stderr, "serve:", err)
 		return exitUsage
 	}
+	hostName, _ := os.Hostname()
+	exe, _ := os.Executable()
+	cwd, _ := os.Getwd()
+	if err := localci.WriteStart(store.Dir, *name, localci.StartInfo{Host: hostName, Exe: exe, Args: os.Args[1:], Dir: cwd, At: time.Now().UTC()}); err != nil {
+		_, _ = fmt.Fprintln(stderr, "serve: start info:", err)
+		return exitUsage
+	}
 	queue, err := localci.OpenQueue(localci.QueueDir(store.Dir))
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "serve:", err)
@@ -225,7 +232,7 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer, envi
 		}
 	}
 
-	runner := runnerFor(*inProcess, store, host, *origin, trustCfg{protect: protect, trusted: trustedBases(prWorkflows, trustedBase), allowEnv: allowEnv}, environ, varMap, *jobSlots, *keep, *grace, redact, logw)
+	runner := runnerFor(*inProcess, store, host, *origin, trustCfg{protect: protect, trusted: trustedBases(prWorkflows, trustedBase), allowEnv: allowEnv}, environ, varMap, *jobSlots, *keep, *grace, redact, logw, localci.AgentPausePath(store.Dir, *name))
 	if runner == nil {
 		_, _ = fmt.Fprintln(stderr, "serve: cannot find this program to start the child processes (use --in-process)")
 		return exitUsage
@@ -268,6 +275,15 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer, envi
 				lastPause = why
 			}
 			return why != ""
+		},
+		PauseCause: func() string {
+			if pauseReason(pf, "", time.Now()) != "" {
+				return "file"
+			}
+			if pauseReason("", rdir, time.Now()) != "" {
+				return "release"
+			}
+			return ""
 		},
 		PIDAlive: func(pid int) bool { return releasedash.ProcessAlive(pid, time.Now()) },
 		Log:      logw,
@@ -404,11 +420,15 @@ func (t trustCfg) argv() []string {
 
 // runnerFor builds the Runner of the agent: the request runs in this process, or in a child `run-item` process
 // that can be stopped with its whole tree. It returns nil when the child process program cannot be found.
-func runnerFor(inProcess bool, store *localci.Store, host localci.Host, origin string, trust trustCfg, environ []string, vars map[string]string, jobSlots int, keep bool, grace time.Duration, redact func(string) string, log io.Writer) localci.Runner {
+func runnerFor(inProcess bool, store *localci.Store, host localci.Host, origin string, trust trustCfg, environ []string, vars map[string]string, jobSlots int, keep bool, grace time.Duration, redact func(string) string, log io.Writer, holdFiles ...string) localci.Runner {
+	holdFile := ""
+	if len(holdFiles) > 0 {
+		holdFile = holdFiles[0]
+	}
 	if inProcess {
 		ir := &localci.ItemRunner{
 			Store: store, Host: host, OriginURL: origin, Protect: append(append([]string{}, defaultProtect...), trust.protect...), TrustedBases: trust.trusted, Env: scrubEnv(environ, trust.allowEnv), Vars: vars,
-			Slots: jobSlots, Keep: keep, Redact: redact, Log: log,
+			Slots: jobSlots, Keep: keep, Redact: redact, Log: log, HoldFile: holdFile,
 		}
 		return ir.Run
 	}
@@ -420,6 +440,9 @@ func runnerFor(inProcess bool, store *localci.Store, host localci.Host, origin s
 		StateDir: store.Dir, Env: environ, Log: log, Grace: grace,
 		Argv: func(r localci.Request) []string {
 			argv := append(append([]string{exe}, ChildPrefix...), "run-item", r.ID, "--child", "--state", store.Dir, "--job-slots", fmt.Sprint(jobSlots))
+			if holdFile != "" {
+				argv = append(argv, "--hold-file", holdFile)
+			}
 			if origin != "" {
 				argv = append(argv, "--origin", origin)
 			}
