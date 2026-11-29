@@ -240,7 +240,8 @@ func TestRunStopsPromptlyWhileHostReadIsInFlight(t *testing.T) {
 	time.AfterFunc(150*time.Millisecond, cancel)
 	start := time.Now()
 	select {
-	case <-done:
+	case err := <-done:
+		t.Logf("Run returned: %v", err)
 	case <-time.After(10 * time.Second):
 		t.Fatal("Run did not return after cancel while a read was in flight")
 	}
