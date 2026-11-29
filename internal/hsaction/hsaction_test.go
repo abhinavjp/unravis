@@ -393,3 +393,64 @@ func TestStartOfflineWithFakeSpawner(t *testing.T) {
 		t.Fatalf("failed: %+v", r)
 	}
 }
+
+func TestMachineResumeOutcomesAndSlots(t *testing.T) {
+	dir, _ := store(t, "m1")
+	env := Env{Dir: dir, Actor: "cli"}
+	write := func(h localci.Heartbeat) {
+		b, _ := json.Marshal(h)
+		if err := os.WriteFile(filepath.Join(localci.AgentsDir(dir), "m1.json"), b, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run := func(name string) Result { return Run(env, "machines.resume", MachineArgs{Name: name}) }
+	for _, tc := range []struct {
+		state         string
+		seen          time.Time
+		name, outcome string
+	}{
+		{"ready", time.Now(), "m1", "not-paused"}, {"draining", time.Now(), "m1", "cannot-resume"}, {"ready", time.Now().Add(-time.Hour), "m1", "not-running"}, {"ready", time.Now(), "missing", "unknown"},
+	} {
+		write(localci.Heartbeat{Name: "m1", State: tc.state, LastSeen: tc.seen})
+		r := run(tc.name)
+		if r.Data.(Resumed).Outcome != tc.outcome || r.Changed || strings.Contains(r.Message, "not-draining") {
+			t.Fatalf("%s: %+v", tc.outcome, r)
+		}
+	}
+	write(localci.Heartbeat{Name: "m1", State: "ready", LastSeen: time.Now(), Specs: &localci.Specs{LogicalCores: 4}, Jobs: []localci.AgentJob{{ID: "a"}, {ID: "b"}, {ID: "c"}}})
+	for _, n := range []int{0, 5, 65} {
+		r := Run(env, "machines.slots", SlotsArgs{Name: "m1", Slots: n})
+		if r.Status != Invalid || r.Field != "slots" || r.Changed {
+			t.Fatalf("slots %d: %+v", n, r)
+		}
+	}
+	r := Run(env, "machines.slots", SlotsArgs{Name: "m1", Slots: 2})
+	if !r.Changed || !strings.Contains(r.Message, "until fewer than 2") {
+		t.Fatalf("slots: %+v", r)
+	}
+	for _, tc := range []struct {
+		actor      string
+		hold       bool
+		by, phrase string
+	}{{"ui", true, "homestretch", "stops after"}, {"cli", false, "cli", "running jobs finish"}} {
+		env.Actor = tc.actor
+		p := Run(env, "machines.pause", PauseArgs{Name: "m1", HoldRunning: tc.hold})
+		v, ok := localci.ReadPause(dir, "m1")
+		if !p.Changed || !ok || v.By != tc.by || v.HoldRunning != tc.hold || !strings.Contains(p.Message, tc.phrase) {
+			t.Fatalf("pause: %+v %+v", p, v)
+		}
+		resumed := run("m1")
+		if !resumed.Changed || resumed.Data.(Resumed).HeldBuild != tc.hold || (tc.hold && !strings.Contains(resumed.Message, "held build continues")) {
+			t.Fatalf("resume: %+v", resumed)
+		}
+	}
+	for _, name := range []string{"bad name", "missing"} {
+		r := Run(env, "machines.pause", PauseArgs{Name: name})
+		if r.Changed || (name == "bad name" && (r.Status != Invalid || r.Field != "name")) || (name == "missing" && r.Status != Refused) {
+			t.Fatalf("pause %s: %+v", name, r)
+		}
+	}
+	if len(entries(t, dir)) != 14 {
+		t.Fatalf("activity: %+v", entries(t, dir))
+	}
+}

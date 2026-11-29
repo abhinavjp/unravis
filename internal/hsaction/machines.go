@@ -11,11 +11,11 @@ import (
 
 func init() {
 	register(
-		define("machines.pause", "unravis-ci machines pause <name>", "Pause a machine.", machinesPause),
-		define("machines.slots", "unravis-ci machines slots <name> <slots>", "Set machine slots.", machinesSlots),
-		define("machines.start", "unravis-ci machines start <name>", "Start an offline machine.", machinesStart),
+		define("machines.pause", "unravis-ci machines pause <name>", "Stop a machine taking new jobs; optionally hold running jobs after their current step.", machinesPause),
+		define("machines.slots", "unravis-ci machines slots <name> <slots>", "Set how many jobs a machine runs at once.", machinesSlots),
+		define("machines.start", "unravis-ci machines start <name>", "Start an offline agent on this PC.", machinesStart),
 		define("machines.drain", "unravis-ci drain --name N", "Ask a machine to take nothing new, finish what runs, then exit.", machinesDrain),
-		define("machines.resume", "unravis-ci machines resume <name>", "Withdraw a drain the machine has not acted on yet.", machinesResume),
+		define("machines.resume", "unravis-ci machines resume <name>", "Make a paused or draining machine take jobs again.", machinesResume),
 		define("machines.allow", "unravis-ci machines allow <name> --project owner/name", "Let a machine run a project's requests.",
 			func(env Env, a *MachineRuleArgs) step { return machineRule(env, a, true) }),
 		define("machines.deny", "unravis-ci machines deny <name> --project owner/name", "Stop a machine from running a project's requests.",

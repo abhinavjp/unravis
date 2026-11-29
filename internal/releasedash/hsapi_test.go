@@ -1,6 +1,7 @@
 package releasedash
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"slices"
@@ -531,5 +532,53 @@ func TestHistoryWidthOverlapsAndProjectFilter(t *testing.T) {
 	width, _, n = historyWidth(dir, map[string]bool{"other/repo": true})
 	if width != 0 || n != 0 {
 		t.Fatalf("other project: %d %d", width, n)
+	}
+}
+
+func TestMachinePolicyV11Fields(t *testing.T) {
+	f := newCIFixture(t)
+	now := time.Now()
+	host, err := os.Hostname()
+	must(t, err)
+	writeHB := func(h localci.Heartbeat) {
+		b, e := json.Marshal(h)
+		must(t, e)
+		writeFile(t, filepath.Join(f.dir, "agents", h.Name+".json"), string(b))
+	}
+	st, err := localci.OpenStore(f.dir)
+	must(t, err)
+	id, runDir, err := st.NewRun(now, "wide")
+	must(t, err)
+	jobs := make([]*localci.JobResult, 10)
+	for i := range jobs {
+		jobs[i] = &localci.JobResult{Start: now.Add(-time.Minute), End: now}
+	}
+	must(t, localci.WriteRunRecord(runDir, &localci.RunResult{Workflow: "wide.yml", Jobs: jobs}))
+	must(t, st.AppendIndex(localci.IndexEntry{RunID: id, Repo: "o/r"}, nil))
+	for _, h := range []localci.Heartbeat{
+		{Name: "wide32", State: "paused", LastSeen: now, PausedBy: "file", BuildHold: "held", HeldJobs: []string{"it-123"}, Specs: &localci.Specs{LogicalCores: 32, RamGb: 64, FreeDiskGb: 100, MinFreeGb: 10}},
+		{Name: "wide4", State: "ready", LastSeen: now, Specs: &localci.Specs{LogicalCores: 4}},
+		{Name: "offline", LastSeen: now.Add(-time.Hour)}, {Name: "remote", LastSeen: now.Add(-time.Hour)},
+	} {
+		writeHB(h)
+	}
+	must(t, localci.RequestPause(f.dir, "wide32", true, "homestretch"))
+	must(t, localci.WriteStart(f.dir, "offline", localci.StartInfo{Host: host, Exe: "fake"}))
+	must(t, localci.WriteStart(f.dir, "remote", localci.StartInfo{Host: host + "-other", Exe: "fake"}))
+	must(t, localci.WriteStart(f.dir, "wide32", localci.StartInfo{Host: host, Exe: "fake"}))
+	out := decode[HSPolicy](t, f.get(t, "/api/policy"))
+	by := map[string]HSMachine{}
+	for _, m := range out.Machines {
+		by[m.Name] = m
+	}
+	m := by["wide32"]
+	if m.PausedBy != "file" || m.BuildHold != "held" || !m.PauseHold || len(m.HeldJobs) != 1 || m.CanStart || m.Specs == nil || m.Specs.MinFreeGb != 10 || m.Advice == nil || m.Advice.Recommended != 3 || m.Advice.Widest != 10 || m.Advice.WidestCheck != "wide.yml" || m.Advice.FromRuns < 1 || m.Advice.Waiting < 1 {
+		t.Fatalf("wide32: %+v advice %+v", m, m.Advice)
+	}
+	if a := by["wide4"].Advice; a == nil || a.Recommended != 1 {
+		t.Fatalf("wide4: %+v", a)
+	}
+	if !by["offline"].CanStart || by["remote"].CanStart || by["offline"].Advice != nil || by["offline"].HeldJobs == nil {
+		t.Fatalf("offline: %+v remote: %+v", by["offline"], by["remote"])
 	}
 }

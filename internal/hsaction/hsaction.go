@@ -226,13 +226,22 @@ func Decode(id string, raw []byte) (any, error) {
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(v); err != nil {
-		return nil, fmt.Errorf("the arguments of %s are not valid: %s", id, plainJSONError(err))
+		return nil, &DecodeError{Message: fmt.Sprintf("the arguments of %s are not valid: %s", id, plainJSONError(err)), Cause: err}
 	}
 	if err := dec.Decode(new(json.RawMessage)); !errors.Is(err, io.EOF) {
 		return nil, fmt.Errorf("the arguments of %s must be one JSON object", id)
 	}
 	return v, nil
 }
+
+// DecodeError preserves the underlying JSON type error without exposing raw input.
+type DecodeError struct {
+	Message string
+	Cause   error
+}
+
+func (e *DecodeError) Error() string { return e.Message }
+func (e *DecodeError) Unwrap() error { return e.Cause }
 
 // plainJSONError says what is wrong with a body without echoing it back.
 func plainJSONError(err error) string {

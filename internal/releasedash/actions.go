@@ -157,7 +157,15 @@ func (d *Dash) serveAction(w http.ResponseWriter, r *http.Request, sessionToken,
 	}
 	args, err := hsaction.Decode(id, env.Args)
 	if err != nil {
-		actionRefuse(w, http.StatusBadRequest, "The action's arguments are not right: "+err.Error())
+		msg := "The action's arguments are not right: " + err.Error()
+		var typeErr *json.UnmarshalTypeError
+		field := ""
+		if errors.As(err, &typeErr) {
+			field = typeErr.Field
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(hsaction.Result{OK: false, Status: hsaction.Invalid, Field: field, Message: msg, Error: msg})
 		return
 	}
 	res := hsaction.Run(d.actionEnv(v.dir), id, args)
