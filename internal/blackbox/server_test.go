@@ -729,3 +729,42 @@ func TestProbeStillRefused(t *testing.T) {
 		t.Fatalf("the probe gate must stay hardcoded false: %s", body)
 	}
 }
+
+// BL-811: the failure reason is read for sql-status only. /status keeps its four fields, an old file without the word still reads, and a
+// word outside the closed set is dropped without blanking the record.
+func TestStatusSQLReasonIsReadButNeverServed(t *testing.T) {
+	g := newSrvRig(t)
+	writeSQLStatusFile(t, g, `{"enabled":true,"state":"backing-off","failures":3,"reason":"tls"}`)
+	sql, body := sqlObject(t, g)
+	if len(sql) != 3 { // enabled, state, failures: lastOK is absent after a failure-only start
+		t.Fatalf("unexpected sql object: %v", sql)
+	}
+	if _, ok := sql["reason"]; ok || strings.Contains(body, `"reason"`) {
+		t.Fatalf("the reason crossed the plain-HTTP /status: %s", body)
+	}
+	st := readSQLStatus(g.s.Dir(), g.clk.now())
+	if st.State != "backing-off" || st.Failures != 3 || st.Reason != "tls" {
+		t.Fatalf("%+v", st)
+	}
+}
+
+func TestReadSQLStatusReasonRules(t *testing.T) {
+	g := newSrvRig(t)
+	for _, tc := range []struct {
+		name, text, reason string
+	}{
+		{"old file, no reason", `{"enabled":true,"state":"backing-off","failures":2}`, ""},
+		{"each closed word", `{"enabled":true,"state":"backing-off","failures":2,"reason":"connect"}`, "connect"},
+		{"auto-off keeps it", `{"enabled":false,"state":"auto-off","failures":9,"reason":"login"}`, "login"},
+		{"free text dropped, record kept", `{"enabled":true,"state":"backing-off","failures":2,"reason":"Login failed for user sa"}`, ""},
+		{"empty dropped", `{"enabled":true,"state":"backing-off","failures":2,"reason":""}`, ""},
+		{"null dropped", `{"enabled":true,"state":"backing-off","failures":2,"reason":null}`, ""},
+		{"reason on a healthy state dropped", `{"enabled":true,"state":"on","failures":0,"reason":"tls"}`, ""},
+	} {
+		writeSQLStatusFile(t, g, tc.text)
+		st := readSQLStatus(g.s.Dir(), g.clk.now())
+		if st.State == "off" || st.Reason != tc.reason {
+			t.Errorf("%s: %+v", tc.name, st)
+		}
+	}
+}

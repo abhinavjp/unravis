@@ -85,6 +85,11 @@ func newSQLRig(t *testing.T) *sqlRig {
 	if c, out, errs := r.do(append([]string{"install", "--name", "box-1"}, r.args...)...); c != 0 {
 		t.Fatalf("host install: %d %s %s", c, out, errs)
 	}
+	return wireSQLRig(r)
+}
+
+// wireSQLRig puts the SQL fakes on a rig that already has the host installed.
+func wireSQLRig(r *rig) *sqlRig {
 	g := &sqlRig{rig: r, svc: &fakeSQLSvc{memSvc: &memSvc{}}, env: &fakeSQLDirEnv{memEnv: r.env}, elev: &fakeElev{}, runner: &fakeSQLRun{}}
 	r.d.sqlMgr = &blackbox.SQLManager{Svc: g.svc, Env: g.env}
 	r.d.elev = g.elev

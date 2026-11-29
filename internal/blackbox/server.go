@@ -14,6 +14,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"api-audit-explorer/internal/bbsql"
 )
 
 // TimeHeader carries the recorder's clock on every answer. A reader compares it
@@ -74,6 +76,9 @@ type SQLStatus struct {
 	State    string     `json:"state"`
 	LastOK   *time.Time `json:"lastOK,omitempty"`
 	Failures int        `json:"failures"`
+	// Reason is the closed-set word of the last failed connect (BL-811, bbsql.FailReasons). It is read for `sql-status` only: it is
+	// never written to /status, so the plain-HTTP document keeps its four fields.
+	Reason string `json:"-"`
 }
 
 // ServerOptions wire the status server.
@@ -346,6 +351,7 @@ func readSQLStatus(folder string, now time.Time) SQLStatus {
 		State    *string    `json:"state"`
 		LastOK   *time.Time `json:"lastOK"`
 		Failures *int       `json:"failures"`
+		Reason   *string    `json:"reason"` // BL-811, optional; an old file has none
 	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
@@ -376,6 +382,11 @@ func readSQLStatus(folder string, now time.Time) SQLStatus {
 	}
 	if st.LastOK != nil && st.LastOK.IsZero() {
 		return off
+	}
+	// The reason is a courtesy: a word outside the closed set, or one that does not fit the state, is dropped and the rest of the
+	// record is kept (an old or odd reason must never blank the SQL status).
+	if p.Reason != nil && bbsql.ValidReason(*p.Reason) && (st.State == "backing-off" || st.State == "auto-off" || st.State == "denied") {
+		st.Reason = *p.Reason
 	}
 	return st
 }
