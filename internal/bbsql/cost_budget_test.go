@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// cost_budget_test.go is the footprint gate for the allowlist. Blackbox is a
+// cost_budget_test.go is the footprint gate for the allowlist. It forces a conscious edit: a row with a stated ceiling is required, but the ceiling is a declared number, not a measurement. Blackbox is a
 // performance tool and must cost a busy host next to nothing, so every statement
 // that may be sent needs a stated cost budget, and that budget must sit strictly
 // under the per-query timeout the runner gives it. The bb:health read of the
@@ -35,7 +35,7 @@ const ordinaryBudgetMs = 1000
 
 // statementCostBudget has one row for every allowlisted statement (the private
 // `statements` map after every init ran). ANY NEW STATEMENT MUST ADD A ROW HERE
-// WITH ITS MEASURED LIVE COST; a statement that cannot be measured on a live
+// WITH ITS CEILING (measure it on a live server first); a statement that cannot be measured on a live
 // server stays unregistered. Rows above ordinaryBudgetMs need a Why.
 var statementCostBudget = map[string]costBudget{
 	"bb:ag":            {MaxMs: ordinaryBudgetMs},
@@ -111,7 +111,7 @@ func TestEveryAllowlistedStatementHasACostBudgetUnderItsTimeout(t *testing.T) {
 	for _, id := range ids {
 		b, ok := statementCostBudget[id]
 		if !ok {
-			t.Errorf("%s is allowlisted but has no row in statementCostBudget: add one with its measured live cost", id)
+			t.Errorf("%s is allowlisted but has no row in statementCostBudget: add one with a stated cost ceiling and, above 1000 ms, a reason", id)
 			continue
 		}
 		if b.MaxMs <= 0 {

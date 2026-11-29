@@ -6,6 +6,8 @@ One place for every SQL right given on a host, with its revoke text next to it. 
 
 Run once with the owner's sysadmin record (supplied in the child process environment only, never stored), through the three fixed statements. Verified afterwards: exactly these rights, no server role.
 
+Needs SQL Server 2022 or later (VIEW SERVER PERFORMANCE STATE does not exist before it).
+
 ```sql
 CREATE LOGIN [NT SERVICE\UnravisBlackboxSql] FROM WINDOWS WITH DEFAULT_DATABASE=master;
 GRANT VIEW SERVER PERFORMANCE STATE TO [NT SERVICE\UnravisBlackboxSql];
