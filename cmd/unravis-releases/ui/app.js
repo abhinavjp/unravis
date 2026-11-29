@@ -1245,6 +1245,7 @@ function render() {
   if (summary) document.getElementById(summary)?.querySelector('summary')?.focus({ preventScroll: true });
   if (!focused && linkIndex >= 0) links()[linkIndex]?.focus({ preventScroll: true });
   if (landedOn !== pageKey(R)) landOnSection(R);
+  if (R.name === 'machines') Ops.keepDialogFocus();
   document.title = ({ failed: 'Failing · ', running: 'Running · ', passed: 'Passing · ' }[w]) + (TITLES[R.name] || 'Homestretch') + ' · ' + (P().name || 'Homestretch') + ' · Homestretch';
 }
 

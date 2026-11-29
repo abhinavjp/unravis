@@ -693,8 +693,11 @@ const Ops = (() => {
     const m = $('#main'); if (!m) return;
     m.onclick = (e) => { copy(e); click(e); };
     m.oninput = input; m.onchange = input; m.onsubmit = submit;
-    m.onkeydown = trapTab;
   }
+  // On the document, so Tab is caught even when focus has fallen to the page body after a redraw.
+  if (typeof document.addEventListener === 'function') document.addEventListener('keydown', trapTab);
+  // After any redraw: if a dialog is open and focus is not inside it, put focus back in it.
+  function keepDialogFocus() { const d = $('.dlg'); if (O.modal && d && !d.contains(document.activeElement)) focusDlg(); }
   // Esc closes the open dialog first, then the rule editor. True when it closed something.
   function escape() {
     if (O.modal) { closeModal(); return true; }
@@ -704,6 +707,6 @@ const Ops = (() => {
   // A new page: forget what was half done there.
   function reset() { O.confirm = null; O.note = null; O.edit = null; O.modal = null; O.reason = ''; }
 
-  return { isFull, fullWord, viewQueue, viewHolds, viewActivity, mstat, machineActs, machinesNote, machinesExtra, activeHolds, projName, queueDetail, counts, bind, escape, reset, state: O, allowed, actionWord, plainFail,
+  return { isFull, fullWord, viewQueue, viewHolds, viewActivity, mstat, machineActs, machinesNote, machinesExtra, activeHolds, projName, queueDetail, counts, bind, keepDialogFocus, escape, reset, state: O, allowed, actionWord, plainFail,
     waitReason, waitForRun, heldCount, machineProblem, stoppedReporting, nextFree, statusResult, replacement };
 })();
