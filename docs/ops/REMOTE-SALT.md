@@ -68,18 +68,22 @@ Needs `unravis-blackbox.exe` (with `config` and `bundle`, B5 and B8) installed o
 & $t -Action WriteRequest -Target web01 -Fn blackbox.rollback -Name last
 & $t -Action WriteApprove -Hash <12 hex> -ApprovalNote '<the owner's go>'
 
-# SQL sampler service, BG-SRV-UK-01 only, no arguments, same request/approve gate (steps: docs/remote/SQL-SERVICE-RUNBOOK.md)
+# SQL sampler service, BG-SRV-UK-01 only, same request/approve gate (steps: docs/remote/SQL-SERVICE-RUNBOOK.md)
 & $t -Action WriteRequest -Target BG-SRV-UK-01 -Fn blackbox.installsql   # install-sql --json (service stays stopped)
 & $t -Action WriteRequest -Target BG-SRV-UK-01 -Fn blackbox.grantsql     # fixed read-only grant, needs SQL_GRANT_ALLOWED=true
 & $t -Action WriteRequest -Target BG-SRV-UK-01 -Fn blackbox.enablesql    # enable-sql --json (starts the service)
 & $t -Action WriteRequest -Target BG-SRV-UK-01 -Fn blackbox.revokesql    # fixed revoke, service must be stopped, needs the flag
+& $t -Action WriteRequest -Target BG-SRV-UK-01 -Fn blackbox.sqlfetchcert
+& $t -Action WriteRequest -Target BG-SRV-UK-01 -Fn blackbox.sqlprobeset -Name port -FnArgs 1655
+& $t -Action WriteRequest -Target BG-SRV-UK-01 -Fn blackbox.sqlprofileset -Name profile -FnArgs deep
+& $t -Action WriteRequest -Target BG-SRV-UK-01 -Fn blackbox.sqlprofileset -Name queryText -FnArgs on
 
 # One bundle zip, then its manifest (has the zip's SHA-256 as the recorder wrote it)
 & $t -Action LogPull -Target web01 -Path 'C:\ProgramData\Unravis Blackbox\snapshots\case-1.zip'
 ```
 
-- Only these verbs exist: collector on/off/every, counter add/remove, rollback of the last change, and the four SQL verbs below.
-  No other `unravis-blackbox` command, no file write, no Salt state. Ids and counter paths use a strict character set (stricter than the recorder's own
+- Only these verbs exist: collector on/off/every, counter add/remove, rollback of the last change, and the SQL verbs below.
+  Ids and counter paths use a strict character set (stricter than the recorder's own
   check: no `& ^ " $ *`, one `%` at most), every value is single-quoted, and the command starts with a variable because Salt
   reads a leading `&` as YAML.
 - The recorder checks the change, restarts, waits up to 60 s for a healthy recorder and **rolls back by itself** if it is not.
@@ -95,12 +99,18 @@ Needs `unravis-blackbox.exe` (with `config` and `bundle`, B5 and B8) installed o
   arguments, `BG-SRV-UK-01` only, fixed text. `installsql` and `enablesql` run the recorder's `install-sql --json` and
   `enable-sql --json`. `grantsql` and `revokesql` run one fixed read-only SQL recipe with Windows sign-in as the minion's account
   (no password anywhere). The grant covers only `NT SERVICE\UnravisBlackboxSql`: `CREATE LOGIN` for it, then `VIEW SERVER [PERFORMANCE] STATE` and
-  `VIEW ANY DATABASE` (version picked inside the recipe). A test keeps the text equal to `cmd/unravis-blackbox/grant.go`. There is
-  no `blackbox.sqlprofile`: `config set sql.profile` does not exist (runbook, "Pick the extras profile").
+  `VIEW ANY DATABASE` (version picked inside the recipe). A test keeps the text equal to `cmd/unravis-blackbox/grant.go`.
+- `blackbox.sqlfetchcert` saves the local SQL Server certificate to `server.der` and takes no name or arguments.
+  `blackbox.sqlprobeset` accepts one value for `port` (1–65535 or `clear`), `instance` (a local instance name or `clear`),
+  or `certificate` (`fetched` or `off`). Both are limited to `BG-SRV-UK-01` and use the request and approval gate.
+- `blackbox.sqlprofileset` uses the same target and approval gate. Give `-Name profile` with one of `standard`, `everything`,
+  or `deep`, or `-Name queryText` with `on` or `off`. Query text requires `deep`, and switching to a lower profile clears it.
+  These settings are recorded in config history and can be rolled back. A running SQL service restarts to load changes.
+  A stopped SQL service loads them at its next start. The write outcome reports whether the SQL service restarted.
 - A change fails loudly: Salt runs with `--retcode-passthrough` and the command ends with the recorder's exit code, so a refused
   change or a rollback exits non-zero. The hint then says to check `BlackboxShow` and `BlackboxHistory`.
-- The four SQL verbs are the exception: this master refuses `--retcode-passthrough`, so they never use it. Success comes from the
-  output text only (`GRANT-OK` for grant, `REVOKE-OK` for revoke, the recorder's `--json` line for install and enable) and
+- This master refuses `--retcode-passthrough` for the SQL verbs. Success comes from the
+  output text (`GRANT-OK` for grant, `REVOKE-OK` for revoke, and the recorder's `--json` line for the other SQL verbs) and
   anything unrecognised fails. `grantsql` prints `GRANT-OK` only if the login holds exactly `CONNECT SQL`, `VIEW ANY DATABASE` and
   `VIEW SERVER [PERFORMANCE] STATE` (state `G`) and no server role (direct server rights only; database-level mappings are not checked). The request stores the recipe SHA-256, the hash covers it, and
   approve refuses if the rebuilt recipe differs. The audit `ran` line records `outcome=` and the rights found.
