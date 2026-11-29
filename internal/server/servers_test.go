@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -545,6 +546,9 @@ func TestServersPullFailureAndDone(t *testing.T) {
 }
 
 func TestServersBlackboxPullIsListed(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("blackbox.ParseLocation only accepts Windows folder paths")
+	}
 	s := newSrvEnv(t, true)
 	e := s.mustAdd()
 	folder, err := blackbox.ParseLocation(filepath.Join(t.TempDir(), "bb"))

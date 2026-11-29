@@ -350,6 +350,9 @@ func TestBlackboxRemoveFromTheListLeavesTheBlackbox(t *testing.T) {
 /* -------------------------------------------------------------- states */
 
 func TestSavedPulledBlackboxUsesSnapshotState(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("blackbox.ParseLocation only accepts Windows folder paths")
+	}
 	dir := t.TempDir()
 	root := filepath.Join(dir, "pulled")
 	reg, err := registry.New(filepath.Join(dir, "servers.dat"), storetest.RandomProtector())
