@@ -173,6 +173,7 @@ var routeCases = []routeCase{
 	{"/api/servers/{id}/test", "/api/servers/srv-0123456789abcdef01234567/test", "POST"},
 	{"/api/servers/{id}/sources", "/api/servers/srv-0123456789abcdef01234567/sources", "POST"},
 	{"/api/servers/{id}/machines", "/api/servers/srv-0123456789abcdef01234567/machines", "POST"},
+	{"/api/servers/{id}/blackbox/config-history", "/api/servers/srv-0123456789abcdef01234567/blackbox/config-history", "GET"},
 	{"/api/servers/{id}/browse", "/api/servers/srv-0123456789abcdef01234567/browse", "POST"},
 	{"/api/servers/{id}/plan", "/api/servers/srv-0123456789abcdef01234567/plan", "POST"},
 	{"/api/servers/{id}/pulls", "/api/servers/srv-0123456789abcdef01234567/pulls", "GET, POST"},

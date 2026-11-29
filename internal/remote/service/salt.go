@@ -112,11 +112,16 @@ func (s *Service) open(ctx context.Context, id, machine string) (*target, error)
 	if err != nil {
 		return nil, err
 	}
+	return s.openEntry(ctx, e, machine)
+}
+
+func (s *Service) openEntry(ctx context.Context, e registry.Entry, machine string) (*target, error) {
 	viaSalt := hasSalt(e) && (machine != "" || !hasTransport(e, registry.TransportSSH))
 	if !viaSalt && machine != "" {
 		return nil, ErrNoSalt
 	}
 	if viaSalt {
+		var err error
 		if machine, err = pick(e, machine); err != nil {
 			return nil, err
 		}

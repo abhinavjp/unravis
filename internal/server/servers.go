@@ -49,6 +49,7 @@ type ServersService interface {
 	Machines(ctx context.Context, id string) ([]service.MachineView, error)
 	Test(ctx context.Context, id, machine string) (service.TestResult, error)
 	Discover(ctx context.Context, id, machine string) (service.Discovery, error)
+	ConfigHistory(ctx context.Context, id, machine string) (blackbox.ConfigHistory, error)
 	Browse(ctx context.Context, id, machine, dir string) ([]transport.FileInfo, error)
 	Plan(ctx context.Context, id, machine string, req pull.Request) (pull.Plan, error)
 	Pull(ctx context.Context, id, machine string, req pull.Request, jobID string, progress func(pull.Progress)) (service.Pulled, error)
@@ -159,6 +160,7 @@ func init() {
 		srvRoute("/api/servers/{id}/machines", srvPath("machines"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, a string) { h.srvMachines(w, r, srvID(a)) })),
 		srvRoute("/api/servers/{id}/test", srvPath("test"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, a string) { h.srvTest(w, r, srvID(a)) })),
 		srvRoute("/api/servers/{id}/sources", srvPath("sources"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, a string) { h.srvSources(w, r, srvID(a)) })),
+		srvRoute("/api/servers/{id}/blackbox/config-history", srvPath("blackbox", "config-history"), bbM(http.MethodGet, func(h *handler, w http.ResponseWriter, r *http.Request, a string) { h.srvConfigHistory(w, r, srvID(a)) })),
 		srvRoute("/api/servers/{id}/browse", srvPath("browse"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, a string) { h.srvBrowse(w, r, srvID(a)) })),
 		srvRoute("/api/servers/{id}/plan", srvPath("plan"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, a string) { h.srvPlan(w, r, srvID(a)) })),
 		srvRoute("/api/servers/{id}/pulls", srvPath("pulls"), map[string]routeFunc{
@@ -338,7 +340,7 @@ func (h *handler) srvAuditAppend(w http.ResponseWriter, r *http.Request, rec aud
 
 func srvAuditOutcome(rec audit.Record, err error) audit.Record {
 	switch {
-	case errors.Is(err, transport.ErrNotAllowed), errors.Is(err, service.ErrFolderNotKind):
+	case errors.Is(err, transport.ErrNotAllowed), errors.Is(err, service.ErrFolderNotKind), errors.Is(err, service.ErrConfigHistoryFolder):
 		rec.Outcome, rec.Reason = audit.Refused, transport.ErrNotAllowed.Error()
 	case err != nil:
 		rec.Outcome, rec.Reason = audit.Failed, "Operation failed."
@@ -410,7 +412,7 @@ func srvClassify(err error) (int, srvFailure) {
 	case errors.Is(err, saltmaster.ErrBadReply), errors.Is(err, saltmaster.ErrMasterCmd), errors.Is(err, saltmaster.ErrShortChunk):
 		status, reason, text = http.StatusBadGateway, "salt-master", err.Error()
 		next = "If the jump host needs sudo to run salt, tick that option on the server. Otherwise ask whoever runs the Salt master."
-	case errors.Is(err, service.ErrFolderNotKind):
+	case errors.Is(err, service.ErrFolderNotKind), errors.Is(err, service.ErrConfigHistoryFolder):
 		status, reason, text = http.StatusUnprocessableEntity, "folder-not-allowed", err.Error()
 	case errors.Is(err, service.ErrNoBlackbox):
 		status, reason, text = http.StatusUnprocessableEntity, "no-blackbox", err.Error()
@@ -731,6 +733,25 @@ func (h *handler) srvSources(w http.ResponseWriter, r *http.Request, id string) 
 	}
 	h.event(r, "servers.sources", "server", id)
 	writeJSON(w, http.StatusOK, res, 1<<18)
+}
+
+func (h *handler) srvConfigHistory(w http.ResponseWriter, r *http.Request, id string) {
+	if !h.srvReady(w) || !h.srvAllow(w) {
+		return
+	}
+	machine := r.URL.Query().Get("machine")
+	rec, ok := h.srvAuditBefore(w, r, id, "config-history", machine, "")
+	if !ok {
+		return
+	}
+	ctx, cancel := srvAction(r)
+	defer cancel()
+	history, err := h.servers.deps.Svc.ConfigHistory(h.srvAuditReads(ctx, rec), id, machine)
+	if err != nil {
+		h.srvAuditedFail(w, r, rec, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, history, 1<<20)
 }
 
 // srvMachines lists the machines behind a Salt server's master, with the ones the person ticked marked. It signs in and changes nothing.
