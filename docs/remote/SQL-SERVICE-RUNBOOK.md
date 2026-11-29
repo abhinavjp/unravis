@@ -139,6 +139,26 @@ No password or key is involved, so none can be logged.
 
 - The Salt minion on BG-SRV-UK-01 probably runs as LocalSystem. That account is often not a SQL sysadmin, so SQL may refuse the
   grant. The failure is reported as `GRANT-FAILED as=<account>: <message>`.
-- The SQL Server version, and that it is the default instance `(local)` (the sampler also uses `(local)`: `sqlrunner.go:31-35`).
+- The SQL Server version, and which instance or port it answers on (the sampler reaches `(local)` on the default port unless `probe.port` or `probe.instance` is set: see the BL-811 section below).
 - The exact text the recorder prints through Salt for install and enable on this master (success is read from its `--json` line; if the shape differs the tool fails closed and reports `unrecognised`).
 - Nothing here has been run against a real minion or SQL Server; only the tests in `tools/remote/Test-RemoteSalt.ps1`.
+
+## BL-811: a SQL Server on a non-default port with a self-signed certificate (BG-SRV-UK-01, port 1655)
+
+Spec: `docs/blackbox/bl811/SPEC.md`. Neither verb below grants anything, so neither needs `SQL_GRANT_ALLOWED`. Both are write mode
+(request, then approve), `BG-SRV-UK-01` only. Nothing here has been run live yet.
+
+1. `blackbox.sqlstatus` and read `sql.reason` in the answer (`connect`, `tls`, `login`, `timeout`, `query` or `other`). It is the
+   last failed connect only; it is not shown on the recorder's web status.
+2. `blackbox.sqlprobeset port 1655` (or `blackbox.sqlprobeset instance <name>`; `clear` removes either). A running SQL service is
+   stopped and started again so the change applies and the auto-off latch re-arms; a stopped one is left alone.
+3. `blackbox.sqlfetchcert` reads the server's public certificate from the local port (no login, nothing sent after the handshake) and
+   saves it as `<dataDir>\sql\server.der`. Its answer shows the SHA-256, subject and expiry. Compare the SHA-256 with the
+   certificate on the SQL Server itself before the next step: the fetch has to skip verification (there is nothing to verify against yet).
+4. `blackbox.sqlprobeset certificate fetched` pins that file; the service verifies the server against it from then on
+   (`certificate off` removes the pin). The SQL service is restarted again.
+5. `blackbox.sqlstatus` should now show the service healthy. Undo with `blackbox.rollback` or `blackbox.sqlprobeset certificate off`.
+
+The Salt tool keeps its own wait for the master (the existing transport limit); the fetch itself has no overall time limit, only a
+dial guard and an idle guard (see "Load not duration" in the spec). Not confirmed from code: that the minion's account can write to the
+locked `sql` folder, the real SQL Server TLS handshake, and the Salt output shape of the two new verbs (a different shape reports `unrecognised`).

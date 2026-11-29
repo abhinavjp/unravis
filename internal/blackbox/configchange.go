@@ -3,10 +3,12 @@ package blackbox
 import (
 	"bufio"
 	"crypto/sha256"
+	"crypto/x509"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -37,6 +39,9 @@ const (
 	OpCounterAdd    = "counter-add"    // add a PDH path to counters.extra
 	OpCounterRemove = "counter-remove" // take one out
 	OpRollback      = "rollback"       // put the previous settings back (written by RollbackConfig)
+	OpProbePort     = "probe-port"     // BL-811: the TCP port of the local SQL Server (0 clears it)
+	OpProbeInstance = "probe-instance" // BL-811: the name of a local named instance (empty clears it)
+	OpProbeCert     = "probe-cert"     // BL-811: pin the certificate sql-fetch-cert saved, or take the pin away
 )
 
 // Reasons added by B5.
@@ -74,7 +79,22 @@ type ChangeOp struct {
 	On       *bool
 	EverySec *int // 0 = every sample
 	Path     string
+	Port     int    // OpProbePort
+	Instance string // OpProbeInstance
+	Cert     string // OpProbeCert: ProbeCertFetched or ProbeCertOff
 }
+
+// The two words of the cert change. There is no way to name any other file: the pin is always the file sql-fetch-cert wrote.
+const (
+	ProbeCertFetched = "fetched"
+	ProbeCertOff     = "off"
+)
+
+// FetchedCertName is the one file name sql-fetch-cert writes inside the SQL data folder and the cert change pins.
+const FetchedCertName = "server.der"
+
+// FetchedCertPath is where the fetched server certificate lives for a recordings folder.
+func FetchedCertPath(folder string) string { return filepath.Join(SQLDataDir(folder), FetchedCertName) }
 
 // Describe is the fixed one-line text of the change, safe for the audit file (ids and checked paths only).
 func (op ChangeOp) Describe() string {
@@ -98,6 +118,21 @@ func (op ChangeOp) Describe() string {
 		return "counters.extra remove " + op.Path
 	case OpRollback:
 		return "rollback"
+	case OpProbePort:
+		if op.Port == 0 {
+			return "probe.port clear"
+		}
+		return "probe.port " + strconv.Itoa(op.Port)
+	case OpProbeInstance:
+		if op.Instance == "" {
+			return "probe.instance clear"
+		}
+		return "probe.instance " + op.Instance
+	case OpProbeCert:
+		if op.Cert == ProbeCertFetched {
+			return "probe.serverCertificate fetched"
+		}
+		return "probe.serverCertificate off"
 	}
 	return "unknown"
 }
@@ -168,6 +203,30 @@ func (op ChangeOp) Apply(cfg Config) (Config, error) {
 		out.Counters.Extra = next
 		if len(next) == 0 {
 			out.Counters = nil
+		}
+	case OpProbePort:
+		// Setting a port drops an instance name (the two cannot be set together); 0 takes the port away.
+		out.Probe.Port = op.Port
+		if op.Port != 0 {
+			out.Probe.Instance = ""
+		}
+	case OpProbeInstance:
+		out.Probe.Instance = op.Instance
+		if op.Instance != "" {
+			out.Probe.Port = 0
+		}
+	case OpProbeCert:
+		switch op.Cert {
+		case ProbeCertFetched:
+			p := FetchedCertPath(out.Folder)
+			if err := checkFetchedCert(p); err != nil {
+				return cfg, refused(err.Error())
+			}
+			out.Probe.ServerCertificate = p
+		case ProbeCertOff:
+			out.Probe.ServerCertificate = ""
+		default:
+			return cfg, refused("Say fetched or off.")
 		}
 	default:
 		return cfg, refused("That change is not one the Blackbox makes.")
@@ -431,6 +490,37 @@ type ChangeResult struct {
 	Config    Config
 }
 
+// maxFetchedCert caps what a fetched certificate file may be: a server certificate is a few KB.
+const maxFetchedCert = 64 * 1024
+
+// MaxFetchedCertBytes is the same cap for the command that writes the file.
+const MaxFetchedCertBytes = maxFetchedCert
+
+// checkFetchedCert proves the file the pin would name is a plain file holding one X.509 certificate, so a pin can never point at
+// nothing, a folder or junk. The messages are fixed text.
+func checkFetchedCert(path string) error {
+	fi, err := os.Lstat(path)
+	if err != nil {
+		return errors.New("There is no fetched certificate yet. Run sql-fetch-cert first.")
+	}
+	if !fi.Mode().IsRegular() || fi.Size() == 0 || fi.Size() > maxFetchedCert {
+		return errors.New("The fetched certificate file is not usable. Run sql-fetch-cert again.")
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return errors.New("The fetched certificate file could not be read.")
+	}
+	defer f.Close()
+	raw, err := io.ReadAll(io.LimitReader(f, maxFetchedCert+1))
+	if err != nil || len(raw) > maxFetchedCert {
+		return errors.New("The fetched certificate file could not be read.")
+	}
+	if _, err := x509.ParseCertificate(raw); err != nil {
+		return errors.New("The fetched certificate file is not a certificate. Run sql-fetch-cert again.")
+	}
+	return nil
+}
+
 // ChangeConfig makes one change to the installed settings: checked, applied, watched, and rolled back by itself when the
 // recorder is not healthy within a minute. It needs administrator rights and an installed recorder.
 func (m *Manager) ChangeConfig(op ChangeOp) (ChangeResult, error) {
@@ -503,7 +593,7 @@ func touchLock(dir string) {
 	_ = os.Chtimes(filepath.Join(dir, lockFileName), now, now)
 }
 
-// tunables returns cur with only the settings a change may touch (collectors and counters.extra) taken from from. A
+// tunables returns cur with only the settings a change may touch (collectors, counters.extra and the SQL reach: probe.port, probe.instance and probe.serverCertificate) taken from from. A
 // roll-back or a recovery never brings back anything else: an administrator may have changed the port, the bind
 // address or the folder since, and that must stay.
 func tunables(cur, from Config) (Config, error) {
@@ -524,6 +614,7 @@ func tunables(cur, from Config) (Config, error) {
 		return cur, err
 	}
 	out.Collectors, out.Counters = src.Collectors, src.Counters
+	out.Probe.Port, out.Probe.Instance, out.Probe.ServerCertificate = src.Probe.Port, src.Probe.Instance, src.Probe.ServerCertificate
 	return out, out.Validate()
 }
 

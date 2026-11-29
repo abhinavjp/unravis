@@ -50,7 +50,13 @@ func (s StoredLogin) Validate() error {
 func (s StoredLogin) Conn(base ConnConfig) ConnConfig {
 	l := s.Login
 	base.Server = s.Server
+	// probe.port (BL-811) names a port on THIS machine. A stored login that
+	// reaches another server, or names an instance, carries its own port
+	// lookup, so the probe port does not apply to it.
 	base.Login = &l
+	if base.Port >= 1 && base.Port <= 65535 && validatePort(base) != nil {
+		base.Port = 0
+	}
 	base.TrustServerCertificate = s.TrustServerCertificate
 	return base
 }

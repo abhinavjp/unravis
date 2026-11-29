@@ -1,6 +1,10 @@
 package blackbox
 
-import "time"
+import (
+	"time"
+
+	"api-audit-explorer/internal/bbsql"
+)
 
 // B3 (read-only part): the SQL status in plain words, and the one next step. Nothing here connects to SQL, starts a
 // service or runs a grant (rule C14: the Blackbox prints the grant, the owner runs it). The words come from two things
@@ -32,6 +36,8 @@ type SQLWords struct {
 	Service   string     `json:"service"`
 	Runner    SQLStatus  `json:"runner"`
 	LastOK    *time.Time `json:"lastOK,omitempty"`
+	// Reason is the closed-set word of the last failed connect (connect, tls, login, timeout, query, other), empty when there is none (BL-811).
+	Reason string `json:"reason,omitempty"`
 }
 
 // ReadSQLStatus reads the SQL runner's public status for the Blackbox at folder (see readSQLStatus for the rules).
@@ -40,7 +46,7 @@ func ReadSQLStatus(folder string, now time.Time) SQLStatus { return readSQLStatu
 // DescribeSQL turns the service state and the runner's public status into plain words. svcErr is a failure to read the
 // service state. It is a pure function so the whole table is testable on any platform.
 func DescribeSQL(svc SvcState, svcErr error, run SQLStatus) SQLWords {
-	w := SQLWords{Service: svc.String(), Runner: run, LastOK: run.LastOK}
+	w := SQLWords{Service: svc.String(), Runner: run, LastOK: run.LastOK, Reason: run.Reason}
 	if svcErr != nil {
 		w.Service = "unknown"
 		w.State, w.Say = SQLWordUnknown, "The SQL service could not be read. Run this as an administrator."
@@ -87,4 +93,23 @@ func safeWord(s string) string {
 		return s
 	}
 	return "unknown"
+}
+
+// SQLReasonSay is the one plain sentence for each failure reason word (BL-811). It is fixed text: an unknown or empty word gives "".
+func SQLReasonSay(reason string) string {
+	switch reason {
+	case bbsql.ReasonConnect:
+		return "The SQL Server did not accept the connection. Check the port or instance name and that SQL Server is running."
+	case bbsql.ReasonTLS:
+		return "The secure connection could not be trusted. Fetch the server certificate (sql-fetch-cert) and pin it."
+	case bbsql.ReasonLogin:
+		return "SQL Server refused the Windows login. Run the grant, then enable-sql."
+	case bbsql.ReasonTimeout:
+		return "The server did not answer the connection in time."
+	case bbsql.ReasonQuery:
+		return "Connected, but a check could not finish."
+	case bbsql.ReasonOther:
+		return "The reader stopped for another reason."
+	}
+	return ""
 }
