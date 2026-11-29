@@ -100,3 +100,22 @@ func ReadStart(dir, name string) (StartInfo, bool) {
 func WriteStart(dir, name string, s StartInfo) error {
 	return machineWrite(dir, name, startPath(dir, name), s)
 }
+
+// ListStartNames lists valid agent names with start files.
+func ListStartNames(dir string) ([]string, error) {
+	entries, err := os.ReadDir(AgentsDir(dir))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var names []string
+	for _, e := range entries {
+		name, ok := strings.CutSuffix(e.Name(), ".start")
+		if ok && !e.IsDir() && ValidAgentName(name) {
+			names = append(names, name)
+		}
+	}
+	return names, nil
+}

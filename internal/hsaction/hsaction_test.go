@@ -388,6 +388,9 @@ func TestStartOfflineWithFakeSpawner(t *testing.T) {
 	if r := run(); r.Data.(Started).Outcome != "started" || !r.Changed || calls != 1 {
 		t.Fatalf("started: %+v calls %d", r, calls)
 	}
+	startMu.Lock()
+	delete(lastStart, "m1")
+	startMu.Unlock()
 	env.Spawn = func(string, []string, string) error { return os.ErrPermission }
 	if r := run(); r.Data.(Started).Outcome != "failed" || r.Status != Failed || r.Changed {
 		t.Fatalf("failed: %+v", r)

@@ -582,14 +582,20 @@ const Ops = (() => {
     const m = polMachine(name); if (!m) return;
     const openerIndex = $$('[data-ops^="modal-"]').indexOf(document.activeElement);
     O.modal = kind === 'slots' ? { kind, name, value: String(m.slots) } : kind === 'pause' ? { kind, name, choice: 'new' } : { kind, name };
-    O.modal.openerIndex = openerIndex; O.edit = null; O.confirm = null; O.note = null;
+    O.modal.openerIndex = openerIndex; O.modal.openerOps = document.activeElement?.dataset.ops; O.modal.openerName = document.activeElement?.dataset.name; O.edit = null; O.confirm = null; O.note = null;
     repaint(); focusDlg();
   }
   function closeModal() {
     const md = O.modal;
     O.modal = null; O.edit = null; O.confirm = null;
     repaint();
-    if (md) ($$('[data-ops^="modal-"]')[md.openerIndex] || $$('[data-ops^="modal-"]').find((b) => b.dataset.ops === 'modal-' + md.kind && b.dataset.name === md.name))?.focus();
+    if (md) {
+      const buttons = $$('[data-ops^="modal-"]');
+      const opener = md.openerOps == null ? null : buttons.find((b) => b.dataset.ops === md.openerOps && b.dataset.name === md.openerName);
+      const target = opener || buttons[md.openerIndex] || document.querySelector('main');
+      if (target && target.tagName === 'MAIN') target.tabIndex = -1;
+      target?.focus();
+    }
   }
   // Slot dialog: keep the number box, the effect line, the Save button and the stepper in step without redrawing (so typing keeps its place).
   function slotSync() {

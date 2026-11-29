@@ -179,7 +179,8 @@ type Agent struct {
 	// KeepAwake is told true when there is work (a request waits or runs) and false when there is not.
 	KeepAwake func(on bool)
 	// PIDAlive tells whether a process exists; it lets a restart replace the heartbeat of a dead process at once.
-	PIDAlive func(pid int) bool
+	PIDAlive  func(pid int) bool
+	AfterName func()
 
 	ClaimEvery time.Duration // between two looks at the queue, default 2 s
 	BeatEvery  time.Duration // between two heartbeats, default 10 s; an agent is dead after three missed ones
@@ -322,9 +323,12 @@ func (a *Agent) Run(ctx context.Context) error {
 	if err := a.takeName(); err != nil {
 		return err
 	}
+	if a.AfterName != nil {
+		a.AfterName()
+	}
 	entries, _ := os.ReadDir(AgentsDir(a.Dir))
 	for _, entry := range entries {
-		if strings.HasPrefix(entry.Name(), a.Name+".held.") {
+		if rest, ok := strings.CutPrefix(entry.Name(), a.Name+".held."); ok && validRequestID(rest) {
 			_ = os.Remove(filepath.Join(AgentsDir(a.Dir), entry.Name()))
 		}
 	}
@@ -405,6 +409,12 @@ func (a *Agent) takeName() error {
 
 func (a *Agent) tick(ctx context.Context) {
 	a.checkDrainMark()
+	a.mu.Lock()
+	draining := a.draining || a.markDrain
+	a.mu.Unlock()
+	if draining {
+		_ = ClearPause(a.Dir, a.Name)
+	}
 	a.checkSlots()
 	a.checkCancels()
 	now := a.now()
@@ -524,6 +534,7 @@ func (a *Agent) start(ctx context.Context, r Request) {
 		defer a.wg.Done()
 		defer cancel()
 		out, err := a.runSafely(jctx, r)
+		_ = os.Remove(HeldPath(a.Dir, a.Name, r.ID))
 		a.finish(ctx, r, j.since, out, err)
 		a.mu.Lock()
 		delete(a.jobs, r.ID)
