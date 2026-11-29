@@ -162,7 +162,12 @@ func Run(ctx context.Context, t transport.Transport, req Request, plan Plan, opt
 	if err := checkDisk(opt, dir, plan.Bytes); err != nil {
 		return Result{}, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, lim.MaxDuration)
+	var cancel context.CancelFunc
+	if lim.MaxDuration > 0 {
+		ctx, cancel = context.WithTimeout(ctx, lim.MaxDuration)
+	} else {
+		ctx, cancel = context.WithCancel(ctx)
+	}
 	defer cancel()
 
 	j := &job{t: t, req: req, opt: opt, lim: lim, dir: dir, th: newThrottle(lim.BytesPerSec), total: len(plan.Files), planBytes: plan.Bytes}

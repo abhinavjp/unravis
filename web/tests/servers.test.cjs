@@ -247,6 +247,7 @@ test('the connect form names what is missing in plain sentences', () => {
   assert.equal(sv.connectProblems({ ...goodForm(), port: '70000' }, true).length, 1);
   assert.equal(sv.connectProblems({ ...goodForm(), port: 'abc' }, true).length, 1);
   assert.equal(sv.connectProblems({ ...goodForm(), user: '' }, true).length, 1);
+  assert.deepEqual(sv.connectProblems({ ...goodForm(), seedMachine: 'web/1' }, true), [SV_TEXT.fieldSeedInvalid]);
   assert.match(sv.connectProblems(goodForm(), false)[0], /password/i);
   assert.match(sv.connectProblems({ ...goodForm(), auth: 'key' }, false)[0], /key file/i);
   assert.equal(sv.connectProblems({ host: '', port: '', user: '', os: 'linux', auth: 'password' }, false).length, 4);
@@ -270,9 +271,9 @@ test('duplicate lookup matches just the host, port and case-sensitive user', () 
   assert.equal(sv.findConnection(goodForm(), null), undefined);
 });
 
-const makeFlow = (serversApi) => {
+const makeFlow = (serversApi, env = {}) => {
   const { ServersFlow } = loadTypeScript('src/lib/serversFlow.svelte.ts', { './serversApi': { serversApi } });
-  return new ServersFlow({ windows: () => null, now: () => NOW });
+  return new ServersFlow({ windows: () => null, now: () => NOW, ...env });
 };
 
 test('bulk folder additions save once and skip unchanged maps', async () => {
@@ -451,7 +452,7 @@ test('a machine name is letters, digits, dots, dashes and underscores', () => {
 /* ------------------------------------------------- request bodies, no leaks */
 
 test('the add body is the one body that holds the secret and it goes through a Salt master only', () => {
-  const body = sv.buildAddBody(goodForm(), 'the-password', '');
+  const body = sv.buildAddBody({ ...goodForm(), seedMachine: '' }, 'the-password', '');
   assert.equal(body.secret, 'the-password');
   assert.deepEqual(body.transports, ['salt']);
   assert.deepEqual(body.minionIds, []);
@@ -461,7 +462,8 @@ test('the add body is the one body that holds the secret and it goes through a S
   assert.equal(body.passphrase, '');
   const key = sv.buildAddBody({ ...goodForm(), auth: 'key', name: ' Main ' }, '-----KEY-----', 'pass');
   assert.equal(key.passphrase, 'pass');
-  assert.equal(key.name, 'salt.example.test');
+  assert.equal(key.name, 'Main');
+  assert.deepEqual(key.minionIds, ['web-1']);
   // a passphrase is dropped for a password sign in
   assert.equal(sv.buildAddBody(goodForm(), 'x', 'leftover').passphrase, '');
   assert.deepEqual(sv.buildSecretBody('password', 's', 'leftover'), { auth: 'password', secret: 's', passphrase: '' });
@@ -737,14 +739,15 @@ test('the Servers words never use the internal terms, and Salt is only the Salt 
 test('the panel names the actions the way the owner asked', () => {
   assert.equal(SV_TEXT.title, 'Servers');
   assert.match(SV_TEXT.trustGo, /Trust/);
-  assert.match(SV_TEXT.hasGo(2), /^Copy 2 items/);
+  assert.equal(SV_TEXT.copy, 'Copy');
+  assert.equal(SV_TEXT.landGetMore, 'Get more');
   assert.match(SV_TEXT.readOnly, /only reads/);
   assert.equal(SV_TEXT.steps.length, 7);
 });
 
 /* ------------------------------------------------------------------ wiring */
 
-test('the header opens the Servers panel and the app mounts it', () => {
+test('the header opens the Servers wizard as a page', () => {
   const header = read('src/components/AppHeader.svelte');
   assert.match(header, /id: 'servers', label: 'Servers', open: \(\) => openSidePanel\('servers'\)/);
   const app = read('src/App.svelte');
@@ -752,6 +755,18 @@ test('the header opens the Servers panel and the app mounts it', () => {
   assert.match(app, /panels\.sidePanel === 'servers'/);
   const state = read('src/lib/appState.svelte.ts');
   assert.match(state, /'servers'/);
+  const panel = read('src/components/ServersPanel.svelte');
+  const page = read('src/components/servers/ServersPage.svelte');
+  const stepper = read('src/components/servers/Stepper.svelte');
+  assert.match(panel, /<ServersPage /);
+  assert.doesNotMatch(panel, /import Drawer/);
+  assert.match(page, /position: fixed; inset: 0/);
+  assert.match(page, /max-width: 1100px/);
+  assert.match(page, /event\.key === 'Escape'/);
+  assert.match(page, /data-step-heading/);
+  assert.match(stepper, /repeat\(7, minmax\(0, 1fr\)\)/);
+  assert.match(stepper, /aria-current=.*'step'/);
+  assert.match(stepper, /index < current[\s\S]*onStep\(item\)/);
 });
 
 test('the panel never writes the case windows or keeps a secret in its state', () => {
@@ -872,4 +887,52 @@ test('how long ago reads in plain words', () => {
   assert.equal(pick.relativeAgo(ago(90 * DAY), now), new Date(now - 90 * DAY).toISOString().slice(0, 10));
   assert.equal(pick.historyText({}, now), '');
   assert.equal(pick.historyText({ connected: ago(5 * 60_000), pulled: ago(2 * HOUR) }, now), 'Connected 5 minutes ago, last pulled 2 hours ago');
+});
+
+test('the reach step runs the real check for each machine once until folders change', async () => {
+  const checked = [];
+  const result = { host: { os: 'linux', description: 'Linux', clockOffset: 0 }, folders: [] };
+  const flow = makeFlow({
+    test: async (id, machine) => { checked.push([id, machine]); return result; },
+    sources: async () => ({ found: false })
+  });
+  flow.server = savedServer({ minionIds: ['web-1', 'db-1'] });
+  flow.step = 'reach';
+  await Promise.all([flow.testAll(), flow.testAll()]);
+  await flow.testAll();
+  assert.deepEqual(checked, [['saved', 'web-1'], ['saved', 'db-1']]);
+  assert.equal(flow.tests['web-1'].result, result);
+  flow.tests = {};
+  await flow.testAll();
+  assert.equal(checked.length, 4);
+});
+
+test('case purpose replans each item using its case windows or the ordinary default', async () => {
+  const planned = [];
+  const open = fields(NOW - 6 * HOUR, NOW - 3 * HOUR, NOW - 8 * HOUR, NOW - 7 * HOUR);
+  const other = fields(NOW - 8 * HOUR, NOW - 5 * HOUR, NOW - 12 * HOUR, NOW - 10 * HOUR);
+  const flow = makeFlow({
+    plan: async (_id, body) => {
+      planned.push(body.sinceHours);
+      return { files: [{ name: 'site.log', size: 4 }], skipped: [], bytes: 4 };
+    }
+  }, { activeCaseId: () => 'open', windows: () => open });
+  flow.server = savedServer({ minionIds: ['web-1'] });
+  flow.tests['web-1'] = { state: 'done', result: { folders: [{ kind: 'other', path: '/var/log/site', ok: true, files: 1 }] } };
+  await flow.openHas();
+  assert.deepEqual(flow.pullHours, [8]);
+  await flow.setPurpose('other', other);
+  assert.equal(flow.caseId, 'other');
+  assert.deepEqual(flow.pullHours, [12]);
+  await flow.setPurpose('', null);
+  assert.equal(flow.caseId, '');
+  assert.deepEqual(flow.pullHours, [72]);
+  assert.deepEqual(planned, [8, 12, 72]);
+});
+
+test('a check that found no folders (the server sends null) reads as empty, never a crash', () => {
+  const none = { host: { os: 'windows', description: '', clockOffset: 0 }, folders: null };
+  assert.deepEqual(sv.readableTargets('M-1', none), []);
+  assert.equal(sv.testVerdict(none), 'none');
+  assert.doesNotThrow(() => sv.testChecks(none, 0));
 });

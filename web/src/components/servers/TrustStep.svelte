@@ -1,4 +1,5 @@
 <script lang="ts">
+  import StepHeading from './StepHeading.svelte';
   import StepFooter from './StepFooter.svelte';
   import type { ServersFlow } from '../../lib/serversFlow.svelte';
   import { SV_TEXT as T } from '../../lib/copy/serversCopy';
@@ -20,8 +21,7 @@
 
 <section class="sv-block" aria-labelledby="sv-trust-title">
   {#if flow.changed}
-    <h3 id="sv-trust-title">{T.trustChangedTitle}</h3>
-    <p class="sv-lead sv-warn">{T.trustChangedLead}</p>
+    <StepHeading id="sv-trust-title" title={T.trustChangedTitle} purpose={T.trustChangedLead} />
     {#if flow.changed.next}<p class="sv-lead">{flow.changed.next}</p>{/if}
     <dl class="sv-prints">
       <div><dt>{T.trustPinned}</dt><dd><code>{flow.changed.pinned}</code></dd></div>
@@ -30,11 +30,11 @@
     <label class="sv-check"><input type="checkbox" bind:checked={replaceCompared} /> {T.trustReplaceCompared}</label>
     <StepFooter back={() => { flow.changed = null; flow.reset(); }} backLabel={T.trustChangedKeep} primary={{ label: T.trustReplace, onclick: () => flow.replaceKey(), disabled: !replaceCompared || !!flow.busy, busyLabel: flow.busy === "replace" ? T.working : undefined }} />
   {:else}
-    <h3 id="sv-trust-title">{T.trustTitle}</h3>
-    <p class="sv-lead">{T.trustLead}</p>
+    <StepHeading id="sv-trust-title" title={T.trustTitle} purpose={T.trustLead} />
     {#if flow.busy === 'keys'}
       <p class="sv-note" role="status">{T.trustFetching}</p>
     {:else if flow.hostKeys.length === 0}
+      <p class="sv-note">{T.trustAgainReason}</p>
       <div class="sv-actions"><button type="button" class="secondary-button" disabled={!!flow.busy} onclick={() => flow.fetchKeys()}>{T.trustAgain}</button></div>
     {:else}
       <div class="sv-panel">
@@ -58,9 +58,11 @@
           <label class="sv-check"><input type="checkbox" bind:checked={compared} /> {T.trustCompared}</label>
         </div>
       </div>
-      <p class="sv-note">{T.trustLater} <button type="button" class="quiet-button" disabled={!!flow.busy} onclick={() => { compared = false; chosen = ''; flow.fetchKeys(); }}>{T.trustAgain}</button></p>
+      <p class="sv-note">{T.trustLater} {T.trustAgainReason} <button type="button" class="quiet-button" disabled={!!flow.busy} onclick={() => { compared = false; chosen = ''; flow.fetchKeys(); }}>{T.trustAgain}</button></p>
     {/if}
     {#if commandInput}
+      <details>
+        <summary>{T.trustHelp}</summary>
       <div class="sv-panel">
         <header><h4>{T.trustHelp}</h4><span class="sv-sp"></span><span class="sv-sub">{T.trustHelpSub}</span></header>
         <div class="sv-in sv-stack">
@@ -69,7 +71,9 @@
           <p class="sv-note">{T.trustGood}</p>
         </div>
       </div>
-    {/if}    <StepFooter back={() => flow.go("connect")} primary={{ label: T.trustGo, onclick: () => flow.trust(fingerprint), disabled: !compared || !fingerprint || !!flow.busy, busyLabel: flow.busy === "pin" ? T.working : undefined }} reason={T.trustReason} />
+      </details>
+    {/if}
+    <StepFooter back={() => flow.go("connect")} primary={{ label: T.trustGo, onclick: () => flow.trust(fingerprint), disabled: !compared || !fingerprint || !!flow.busy, busyLabel: flow.busy === "pin" ? T.working : undefined }} reason={T.trustReason} />
   {/if}
 </section>
 
@@ -79,7 +83,6 @@
   .sv-prints dt { color: var(--text-2); }
   .sv-prints dd { margin: 0; padding:12px; border:1px solid var(--line); background:var(--surface); overflow-wrap: anywhere; }
   .sv-prints code { font-family: var(--mono); font-size: 12px; }
-  .sv-warn { color: var(--text); }
   .sv-stack { display: grid; gap: var(--space-2); }
   .sv-print { padding: 12px; border: 1px solid var(--line); background: var(--surface-2, var(--surface)); overflow-wrap: anywhere; }
   .sv-print code { font-family: var(--mono); font-size: 13px; }
@@ -89,6 +92,3 @@
   .sv-radios input { grid-row: span 2; margin: 2px 0 0; accent-color: var(--accent); }
   .sv-radios code { grid-column: 2; font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere; }
 </style>
-
-
-

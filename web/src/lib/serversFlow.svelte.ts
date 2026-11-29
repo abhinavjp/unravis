@@ -28,7 +28,7 @@ export interface PullState {
   continuing?: boolean; autoResumes?: number; sampledAt?: number; leftOut?: FileResult[]; request?: PullBody; retained?: FileResult[];
 }
 
-interface Env { windows: () => WindowFields | null; now: () => number }
+interface Env { activeCaseId?: () => string; windows: () => WindowFields | null; now: () => number }
 
 const POLL_MS = 1000;
 const MAX_AUTO_RESUMES = 6;
@@ -43,6 +43,8 @@ export class ServersFlow {
   private call: AbortController | null = null;
   private listCall: AbortController | null = null;
   private provisionalServerId: string | null = null;
+  private planBatch: symbol | null = null;
+  private checkingTests: Record<string, TestState> | null = null;
   private sudoRetries = new Map<string, Promise<unknown>>();
 
   constructor(env: Env) { this.env = env; }
@@ -76,12 +78,33 @@ export class ServersFlow {
   order = $state<string[]>([]);
   running = $state(false);
   copyPeak = $state(0);
+  private purpose = $state<{ id: string; windows: WindowFields | null } | null>(null);
+  planning = $state(false);
+
+  get caseId(): string { return this.purpose?.id ?? this.env.activeCaseId?.() ?? ''; }
+  get pullHours(): Array<number | null> {
+    const now = this.env.now();
+    const range = this.caseRange(now);
+    return [...new Set(this.targets.map(({ key }) => {
+      const row = this.rows[key];
+      return row ? rangeHours(row.range, range, now) : null;
+    }))];
+  }
 
   /* ------------------------------------------------------------- basics */
 
   dispose(): void { this.disposed = true; this.abortCall(); this.listCall?.abort(); }
 
-  caseRange() { return caseRange(this.env.windows(), this.env.now()); }
+  caseRange(now = this.env.now()) {
+    const windows = this.purpose && (!this.caseId || this.caseId !== this.env.activeCaseId?.())
+      ? this.purpose.windows : this.env.windows();
+    return caseRange(windows, now);
+  }
+
+  async setPurpose(id: string, windows: WindowFields | null): Promise<void> {
+    this.purpose = { id, windows };
+    await this.setAllRanges(this.defaultRange());
+  }
 
   private goto(step: Step): void {
     this.step = step;
@@ -94,6 +117,8 @@ export class ServersFlow {
     this.abortCall();
     this.error = null; this.note = '';
     this.step = step;
+    this.planBatch = null;
+    this.planning = false;
   }
 
   private fail(e: unknown): void {
@@ -170,7 +195,7 @@ export class ServersFlow {
   }
 
   private fillDraft(entry: ServerEntry): void {
-    this.draft = { host: entry.host, port: String(entry.port), user: entry.user, os: entry.os, auth: entry.auth };
+    this.draft = { name: entry.name, seedMachine: '', host: entry.host, port: String(entry.port), user: entry.user, os: entry.os, auth: entry.auth };
   }
 
   /** Opens a saved server at the step it needs. */
@@ -411,19 +436,23 @@ export class ServersFlow {
   async addSuggestions(machine: string, list: readonly { kind: string; path: string }[]): Promise<void> {
     if (!this.server || list.length === 0) return;
     const saved = await this.addFolders(list);
-    if (saved) { this.tests = {}; await this.testMachine(machine, false); }
+    if (saved) await this.testMachine(machine, false);
   }
 
   /** Asks the machine's Blackbox where everything is. Never throws; a machine with no list gives `found: false`. */
   async discover(machine: string): Promise<void> {
     const server = this.server;
     if (!server) return;
+    const discoveries = this.discoveries;
+    if (this.disposed || discoveries[machine]?.state === 'running') return;
     this.discoveries[machine] = { state: 'running' };
     try {
       const discovery = await serversApi.sources(server.id, machine);
+      if (this.disposed || this.discoveries !== discoveries) return;
       this.discoveries[machine] = { state: 'done', discovery };
       if (discovery.found) this.remember((m) => recordPatterns(m, server.id, machine, patternsFrom(discovery)));
     } catch (e) {
+      if (this.disposed || this.discoveries !== discoveries) return;
       if (e instanceof DOMException && e.name === 'AbortError') return;
       const f = failureOf(e);
       if (f.reason === 'host-key-changed') { delete this.discoveries[machine]; this.fail(e); return; }
@@ -434,13 +463,18 @@ export class ServersFlow {
   async testMachine(machine: string, andFind = true): Promise<void> {
     const server = this.server;
     if (!server) return;
+    const tests = this.tests;
+    if (this.disposed || tests[machine]?.state === 'running') return;
     this.tests[machine] = { state: 'running' };
     try {
-      const result = await serversApi.test(server.id, machine);
+      const raw = await serversApi.test(server.id, machine);
+      const result = raw.folders ? raw : { ...raw, folders: [] };
+      if (this.disposed || this.tests !== tests) return;
       this.tests[machine] = { state: 'done', result };
       this.remember((m) => recordCheck(m, server.id, machine, new Date(), result.blackbox ? result.blackbox.ok : undefined));
       if (andFind && this.discoveries[machine]?.state !== 'running') void this.discover(machine);
     } catch (e) {
+      if (this.disposed || this.tests !== tests) return;
       if (e instanceof DOMException && e.name === 'AbortError') return;
       const f = failureOf(e);
       if (f.reason === 'host-key-changed') { delete this.tests[machine]; this.fail(e); return; }
@@ -448,8 +482,17 @@ export class ServersFlow {
     }
   }
 
-  async testAll(): Promise<void> {
-    for (const machine of this.server?.minionIds ?? []) { if (this.disposed) return; await this.testMachine(machine); }
+  async testAll(tests = this.tests): Promise<void> {
+    if (this.checkingTests === tests) return;
+    this.checkingTests = tests;
+    try {
+      for (const machine of this.server?.minionIds ?? []) {
+        if (this.disposed || this.step !== 'reach' || this.tests !== tests) return;
+        if (!tests[machine]) await this.testMachine(machine);
+      }
+    } finally {
+      if (this.checkingTests === tests) this.checkingTests = null;
+    }
   }
 
   get readable(): PullTarget[] {
@@ -463,19 +506,23 @@ export class ServersFlow {
   private defaultRange(): RangeChoice { return this.caseRange().state === 'ok' ? 'case' : '72'; }
 
   /** Moves to the file lists and reads each one. A row the person already set keeps its choice. */
-  async openHas(): Promise<void> {
+  async openHas(refresh = false): Promise<void> {
     this.targets = this.readable;
     const kept: Record<string, RowState> = {};
-    for (const t of this.targets) kept[t.key] = this.rows[t.key] ?? { on: true, range: this.defaultRange(), state: 'idle', plan: null };
+    for (const { key } of this.targets) {
+      const row = this.rows[key];
+      kept[key] = row && !refresh ? row : { on: row?.on ?? true, range: row?.range ?? this.defaultRange(), state: 'idle', plan: null };
+    }
     this.rows = kept;
     this.goto('has');
-    for (const t of this.targets) { if (this.disposed) return; if (this.rows[t.key]?.state === 'idle') await this.planRow(t.key); }
+    await this.planRows();
   }
 
   async planRow(key: string): Promise<void> {
     const server = this.server, row = this.rows[key], target = this.targets.find((t) => t.key === key);
     if (!server || !row || !target) return;
-    const hours = rangeHours(row.range, this.caseRange(), this.env.now());
+    const now = this.env.now();
+    const hours = rangeHours(row.range, this.caseRange(now), now);
     if (hours === null) { row.state = 'failed'; row.plan = null; row.failure = { status: 0, error: caseRangeProblem(this.caseRange()) || 'Choose a time range.', reason: 'invalid' }; return; }
     row.state = 'loading'; row.failure = undefined;
     try {
@@ -498,7 +545,29 @@ export class ServersFlow {
   }
 
   async setAllRanges(range: RangeChoice): Promise<void> {
-    for (const t of this.targets) { if (this.disposed) return; const row = this.rows[t.key]; if (row) { row.range = range; await this.planRow(t.key); } }
+    for (const { key } of this.targets) {
+      const row = this.rows[key];
+      row.range = range;
+      row.state = 'idle';
+      row.plan = null;
+    }
+    await this.planRows();
+  }
+
+  private async planRows(): Promise<void> {
+    const batch = this.planBatch = Symbol();
+    this.planning = true;
+    try {
+      for (const { key } of this.targets) {
+        if (this.disposed || this.step !== 'has' || this.planBatch !== batch) return;
+        if (this.rows[key]?.state === 'idle') await this.planRow(key);
+      }
+    } finally {
+      if (this.planBatch === batch) {
+        this.planBatch = null;
+        this.planning = false;
+      }
+    }
   }
 
   get chosenKeys(): string[] {
@@ -509,7 +578,8 @@ export class ServersFlow {
 
   private bodyFor(target: PullTarget, resume?: string) {
     const row = this.rows[target.key];
-    const hours = row ? rangeHours(row.range, this.caseRange(), this.env.now()) : null;
+    const now = this.env.now();
+    const hours = row ? rangeHours(row.range, this.caseRange(now), now) : null;
     return buildPullBody(target, hours ?? 0, resume, patternFor(this.memory, this.server?.id ?? '', target.machine, target.dir));
   }
 
@@ -749,6 +819,11 @@ export class ServersFlow {
   }
 
   goLand(): void { this.goto('land'); }
+
+  async getMore(refresh = false): Promise<void> {
+    if (this.readable.length) await this.openHas(refresh);
+    else await this.loadMachines();
+  }
 
   /** Every target the server could pull, whether or not it was tested. Used when the person wants to see the folders only. */
   get allowedTargets(): PullTarget[] { return pullTargets(this.server?.minionIds ?? [], this.server?.folders); }

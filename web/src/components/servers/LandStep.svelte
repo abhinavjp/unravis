@@ -4,6 +4,8 @@
   import { countText, formatBytes, resultSummary } from '../../lib/servers';
   import type { ServersFlow } from '../../lib/serversFlow.svelte';
   import { pulledBlackbox } from '../../lib/serversTimeline';
+  import StepHeading from './StepHeading.svelte';
+  import StepFooter from './StepFooter.svelte';
   import CopiedFiles from './CopiedFiles.svelte';
   import FailedFiles from './FailedFiles.svelte';
   import UseTimeline from './UseTimeline.svelte';
@@ -11,9 +13,9 @@
   let { flow, onOpenBlackbox }: { flow: ServersFlow; onOpenBlackbox: () => void } = $props();
   let blackboxes = $state<BlackboxItem[]>([]);
   const groups = $derived(flow.copiedGroups);
-  const total = $derived(groups.reduce((count, group) => count + group.files.length, 0));
+  const recordings = $derived(groups.filter((group) => group.target.pullKind === 'blackbox'));
+  const logs = $derived(groups.filter((group) => group.target.pullKind !== 'blackbox'));
   const machines = $derived([...new Set(flow.targets.filter((t) => flow.order.includes(t.key)).map((t) => t.machine))]);
-  const others = $derived(groups.filter((g) => g.target.machine !== machines[0]));
   const outcomes = $derived(flow.targets.filter((t) => flow.order.includes(t.key)).map((target) => ({
     target, leftOut: flow.pulls[target.key]?.leftOut ?? [],
     failed: (flow.pulls[target.key]?.result?.files ?? []).filter((f) => f.status === 'failed'),
@@ -23,7 +25,6 @@
   const missing = $derived(outcomes.some((o) => o.failed.length || o.stopped));
 
   $effect(() => {
-    const recordings = groups.filter((group) => group.target.pullKind === 'blackbox');
     if (!recordings.length) return;
     const call = new AbortController();
     let retry: ReturnType<typeof setTimeout>;
@@ -67,24 +68,22 @@
 {/snippet}
 
 <section class="sv-block" aria-labelledby="sv-land-title">
-  <div class="heading">
-    <h3 id="sv-land-title">{T.landTitle}</h3>
-    <span class="sv-sub sv-mono">{machines.length > 1 ? T.copyMachines(machines.length) : machines[0] ?? ''}</span>
-  </div>
-  <p class="sv-lead">{T.landCopyLead}</p>
+  <StepHeading id="sv-land-title" title={T.landTitle} purpose={T.landCopyLead} detail={machines.length > 1 ? T.copyMachines(machines.length) : machines[0] ?? ''} />
   <div class="sv-panel">
-    <header><h4>{T.landWhat}</h4><span class="sv-sub">{countText(total, 'file')}</span></header>
-    {#each groups.filter((g) => g.target.machine === machines[0]) as group (group.target.key)}
-      {@render row(group, false)}
-    {/each}
-    {#if others.length}
-      <details>
-        <summary>{T.copyOtherMachines}</summary>
-        {#each others as group (group.target.key)}{@render row(group, true)}{/each}
-      </details>
-    {/if}
-    {#if !groups.length}<p class="row sv-note">{T.landEmpty}</p>{/if}
+    <header><h4>{T.landBlackboxPanel}</h4><span class="sv-sub">{T.landBlackboxPanelSub}</span></header>
+    {#each recordings as group (group.target.key)}
+      {@render row(group, true)}
+    {:else}<p class="row sv-note">{T.landNoBlackbox}</p>{/each}
   </div>
+  <div class="sv-panel">
+    <header><h4>{T.landLogs}</h4><span class="sv-sub">{countText(logs.reduce((count, group) => count + group.files.length, 0), 'file')}</span></header>
+    {#each logs as group (group.target.key)}
+      {@render row(group, true)}
+    {:else}<p class="row sv-note">{T.landNoLogs}</p>{/each}
+  </div>
+  {#if groups.length}
+    <div class="sv-actions"><CopiedFiles {flow} /><UseTimeline {flow} /></div>
+  {:else}<p class="sv-note">{T.landEmpty}</p>{/if}
   {#if leftOut}
     <div class="sv-panel">
       <header><h4>{T.landWhatLeftOut}</h4></header>
@@ -106,21 +105,12 @@
       </div>
     </div>
   {/if}
-  <footer>
-    <button type="button" class="secondary-button" onclick={() => flow.go('pull')}>{T.back}</button>
-    <span class="sv-sp"></span>
-    <CopiedFiles {flow} />
-    <UseTimeline {flow} />
-  </footer>
+  <StepFooter back={() => flow.go('pull')} primary={{ label: T.landGetMore, onclick: () => flow.getMore(true) }} />
 </section>
 
 <style>
-  .heading, .name { display: grid; gap: var(--space-1); }
-  .heading h3 { font-size: var(--fs-6); }
+  .name { display: grid; gap: var(--space-1); }
   .name { min-width: 0; flex: 1 1 220px; justify-items: start; }
   .row { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-4); padding: var(--space-3) var(--space-4); margin: 0; overflow-wrap: anywhere; }
-  .row + .row, details { border-top: 1px solid var(--line); }
-  summary { padding: var(--space-2) var(--space-4); color: var(--text-2); cursor: pointer; }
-  footer { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding-block: var(--space-3); border-top: 1px solid var(--line); }
-  @media (max-width: 600px) { summary { min-height: 44px; align-content: center; } }
+  .row + .row { border-top: 1px solid var(--line); }
 </style>

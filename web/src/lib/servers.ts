@@ -1,3 +1,4 @@
+import { SV_TEXT } from './copy/serversCopy';
 import { checkWindows, parseFieldUtc, parseStoredWindows, type WindowFields } from './tracing/windows';
 
 /**
@@ -43,6 +44,7 @@ export interface MachineView {
   /** Absent when the master could not say. */
   online?: boolean;
   chosen: boolean;
+  os?: string;
 }
 
 export interface FolderCheck { kind: string; path: string; ok: boolean; files: number; error?: string }
@@ -431,7 +433,7 @@ export function pullTargets(machines: readonly string[], folders: FolderMap | un
 /** The folders a test could read, as pull targets. A folder that failed its check is left out: it can not be pulled. */
 export function readableTargets(machine: string, result: Pick<TestResult, 'folders'>): PullTarget[] {
   const out: PullTarget[] = [];
-  for (const f of result.folders) {
+  for (const f of result.folders ?? []) {
     const info = folderKindInfo(f.kind);
     if (!f.ok || f.files <= 0 || !info) continue;
     out.push({ machine, kind: info.kind, pullKind: info.pullKind, label: info.label, dir: f.path, key: machine + '|' + info.kind + '|' + f.path });
@@ -469,6 +471,8 @@ export function patternsFrom(discovery: Pick<Discovery, 'sources'> | null | unde
 /* ------------------------------------------------------------- the forms */
 
 export interface ConnectForm {
+  name?: string;
+  seedMachine?: string;
   host: string;
   port: string;
   user: string;
@@ -476,7 +480,7 @@ export interface ConnectForm {
   auth: AuthKind;
 }
 
-export const emptyConnectForm = (): ConnectForm => ({ host: '', port: '22', user: '', os: 'linux', auth: 'password' });
+export const emptyConnectForm = (): ConnectForm => ({ name: '', seedMachine: '', host: '', port: '22', user: '', os: 'linux', auth: 'password' });
 
 function sameAddress(form: ConnectForm, entry: ServerEntry): boolean {
   return form.host.trim().toLowerCase() === entry.host.toLowerCase() && Number(form.port) === entry.port && form.user.trim() === entry.user;
@@ -499,6 +503,7 @@ export function connectProblems(form: ConnectForm, hasSecret: boolean): string[]
   if (!form.host.trim()) out.push('Type the address of the server that runs the Salt master.');
   const port = Number(form.port);
   if (!Number.isInteger(port) || port < 1 || port > 65535) out.push('The port is a number from 1 to 65535. Most servers use 22.');
+  if (form.seedMachine?.trim() && !isMachineId(form.seedMachine.trim())) out.push(SV_TEXT.fieldSeedInvalid);
   if (!form.user.trim()) out.push('Type the user name you sign in with.');
   if (!hasSecret) out.push(form.auth === 'password' ? 'Type the password.' : 'Choose the key file your admin gave you.');
   return out;
@@ -513,8 +518,8 @@ export interface AddBody {
 export function buildAddBody(form: ConnectForm, secret: string, passphrase: string): AddBody {
   const host = form.host.trim();
   return {
-    name: host, host, port: Number(form.port) || 22, user: form.user.trim(), os: form.os, auth: form.auth,
-    secret, passphrase: form.auth === 'key' ? passphrase : '', transports: ['salt'], minionIds: [], saltSudo: false
+    name: form.name?.trim() || host, host, port: Number(form.port) || 22, user: form.user.trim(), os: form.os, auth: form.auth,
+    secret, passphrase: form.auth === 'key' ? passphrase : '', transports: ['salt'], minionIds: form.seedMachine?.trim() ? [form.seedMachine.trim()] : [], saltSudo: false
   };
 }
 
@@ -593,7 +598,7 @@ export function testChecks(result: TestResult, folderCount: number): CheckLine[]
     { id: 'machine', level: 'ok', text: 'The machine answered.', note: [result.host.description, osWord(result.host.os, result.host.description), clockOffsetText(result.host.clockOffset)].filter(Boolean).join('. ') }
   ];
   if (folderCount === 0) lines.push({ id: 'no-folders', level: 'bad', text: 'No folder is allowed yet.', note: 'Add the folders Unravis may read, then check again.' });
-  for (const f of result.folders) lines.push(folderLine(f));
+  for (const f of result.folders ?? []) lines.push(folderLine(f));
   if (result.blackbox) lines.push({ id: 'blackbox', level: result.blackbox.ok ? 'ok' : 'bad', text: 'The Blackbox recorder', note: result.blackbox.ok ? (result.blackbox.status?.state ? 'It says: ' + result.blackbox.status.state + '.' : 'It answered.') : (result.blackbox.error || 'It did not answer.') });
   return lines;
 }

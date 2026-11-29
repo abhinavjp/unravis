@@ -61,7 +61,7 @@
       const available = await listCases(request.signal);
       if (request.signal.aborted) return;
       cases = available.filter((c) => believedState(c) === 'open' && !c.keyLocked);
-      caseId = cases.find((c) => c.id === app.activeCaseId)?.id ?? cases[0]?.id ?? '';
+      caseId = cases.find((c) => c.id === (flow.caseId || app.activeCaseId))?.id ?? cases[0]?.id ?? '';
       await tick();
       picker?.focus();
       await check(request);
@@ -105,9 +105,9 @@
   $effect(() => () => call?.abort());
 </script>
 
-<button type="button" class="primary-button" aria-haspopup="dialog" disabled={!groups.length} onclick={show}>{T.landTimeline}</button>
+<button type="button" class="secondary-button" aria-haspopup="dialog" disabled={!groups.length} onclick={show}>{T.landTimeline}</button>
 {#if receipt}<p class="sv-note receipt" role="status">{receipt}</p>{/if}
-<CopyDialog title={addedTo || T.landTimeline} bind:dialog narrow busy={saving} onclose={() => { if (!dialog?.open) call?.abort(); }}>
+<CopyDialog title={addedTo || T.landTimeline} bind:dialog sheet busy={saving} onclose={() => { if (!dialog?.open) call?.abort(); }}>
   {#if addedTo}
     <button type="button" class="primary-button done" bind:this={openButton} onclick={viewTimeline}>{T.landOpenTimeline}</button>
   {:else}

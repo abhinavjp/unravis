@@ -21,14 +21,14 @@ type Limits struct {
 	PerJob      int64         // largest total
 	Parallel    int           // files at once
 	BytesPerSec int64         // ceiling shared by the whole job
-	MaxDuration time.Duration // the whole job
+	MaxDuration time.Duration // the whole job; zero means no time limit (slow servers are not our call, so load is limited instead)
 	MaxFiles    int
 	MaxLine     int // longest line kept; a longer one is dropped
 }
 
 // DefaultLimits are the owner-approved defaults (design 4.6).
 func DefaultLimits() Limits {
-	return Limits{PerFile: 512 << 20, PerJob: 4 << 30, Parallel: 3, BytesPerSec: 25 << 20, MaxDuration: 20 * time.Minute, MaxFiles: 2000, MaxLine: 1 << 20}
+	return Limits{PerFile: 512 << 20, PerJob: 4 << 30, Parallel: 3, BytesPerSec: 25 << 20, MaxFiles: 2000, MaxLine: 1 << 20}
 }
 
 func (l Limits) withDefaults() Limits {
@@ -44,9 +44,6 @@ func (l Limits) withDefaults() Limits {
 	}
 	if l.BytesPerSec <= 0 {
 		l.BytesPerSec = d.BytesPerSec
-	}
-	if l.MaxDuration <= 0 {
-		l.MaxDuration = d.MaxDuration
 	}
 	if l.MaxFiles <= 0 {
 		l.MaxFiles = d.MaxFiles

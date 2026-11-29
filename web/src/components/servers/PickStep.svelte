@@ -1,4 +1,5 @@
 <script lang="ts">
+  import StepHeading from './StepHeading.svelte';
   import StepFooter from './StepFooter.svelte';
   import type { ServersFlow } from '../../lib/serversFlow.svelte';
   import { SV_TEXT as T } from '../../lib/copy/serversCopy';
@@ -19,6 +20,7 @@
   const counts = $derived(machineCounts(flow.machines));
   const server = $derived(flow.server);
   const rows = $derived(server ? pickRows(flow.machines, flow.memory, server.id, query, filter) : []);
+  const showOs = $derived(rows.some(({ machine }) => !!machine.os));
   const filterTotals = $derived(server ? filterCounts(flow.machines, flow.memory, server.id) : { all: 0, online: 0, before: 0, blackbox: 0 });
   const filterLabel: Record<PickFilter, string> = { all: T.pickFilterAll, online: T.pickFilterOnline, before: T.pickFilterBefore, blackbox: T.pickFilterBlackbox };
   const now = $derived(rows.length >= 0 ? Date.now() : 0);
@@ -37,8 +39,7 @@
 </script>
 
 <section class="sv-block" aria-labelledby="sv-pick-title">
-  <h3 id="sv-pick-title">{T.pickTitle}</h3>
-  <p class="sv-lead">{T.pickLead}</p>
+  <StepHeading id="sv-pick-title" title={T.pickTitle} purpose={T.pickLead} />
 
   {#if server?.os === 'linux'}
     <label class="sv-check">
@@ -81,17 +82,17 @@
     {#if rows.length === 0}
       <p class="sv-note">{T.pickNoMatch}</p>
     {:else}
-      <div class="sv-table-wrap pick-wrap"><table class="sv-table" aria-label={T.pickTitle}>
-        <thead><tr><th></th><th>{T.pickColMachine}</th><th>{T.pickColHistory}</th><th>{T.pickColNow}</th></tr></thead><tbody>
+      <div class="sv-panel pick-wrap"><header><h4>{T.pickColHeading}</h4></header><table class="sv-tbl" aria-label={T.pickColHeading}>
+        <thead><tr><th scope="col" aria-label={T.pickChoose}></th><th scope="col">{T.pickColMachine}</th>{#if showOs}<th scope="col">{T.osColumn}</th>{/if}<th scope="col">{T.pickColNow}</th><th scope="col">{T.pickColNote}</th></tr></thead><tbody>
         {#each rows as r (r.machine.id)}
           {@const m = r.machine}
           {@const c = machineChoice(m)}
           {@const history = historyText(r.memory, now)}
           <tr><td><input type="checkbox" aria-label={m.id} checked={eligiblePicks.includes(m.id)} disabled={!c.selectable || m.online !== true} onchange={(e) => flow.toggle(m.id, e.currentTarget.checked)} /></td>
             <td><strong>{m.id}</strong></td>
-            <td class="sv-note">{#if r.memory.blackbox}<span class="sv-chip sv-tone-ok">{T.pickBlackbox}</span> {/if}{history || T.pickNever}</td>
-            <td><span class="sv-chip sv-tone-{c.tone}">{m.state === "accepted" && m.online == null ? T.statusUnknown : c.label}</span>
-              {#if !c.selectable || (m.state === "accepted" && m.online == null)}<span class="sv-note"> {m.state === "accepted" && m.online == null ? T.unknownNote : c.note}</span>{/if}</td></tr>
+            {#if showOs}<td>{m.os ?? ''}</td>{/if}
+            <td><span class="sv-chip sv-tone-{c.tone}">{m.state === "accepted" && m.online == null ? T.statusUnknown : c.label}</span></td>
+            <td class="sv-note">{#if !c.selectable || (m.state === "accepted" && m.online == null)}<span class="sv-note"> {m.state === "accepted" && m.online == null ? T.unknownNote : c.note}</span>{/if}{#if r.memory.blackbox}<span class="sv-chip sv-tone-ok">{T.pickBlackbox}</span> {/if}{history || T.pickNever}</td></tr>
         {/each}
       </tbody></table></div>
     {/if}
@@ -105,7 +106,7 @@
       </details>
     {/if}
   {/if}
-  <StepFooter back={() => flow.go("trust")} summary={T.chosen(eligiblePicks.length)} primary={{ label: T.connectMachines(eligiblePicks.length), onclick: () => { for (const id of [...flow.picks]) if (!eligiblePicks.includes(id)) flow.toggle(id, false); flow.confirmMachines(); }, disabled: eligiblePicks.length === 0 || !!flow.busy, busyLabel: flow.busy === "save-machines" ? T.working : undefined }} reason={T.pickNone} />
+  <StepFooter back={() => flow.go("trust")} summary={T.chosen(eligiblePicks.length)} primary={{ label: T.connectMachines(eligiblePicks.length), onclick: () => flow.confirmMachines(), disabled: eligiblePicks.length === 0 || !!flow.busy, busyLabel: flow.busy === "save-machines" ? T.working : undefined }} reason={T.pickNone} />
 </section>
 
 <style>
@@ -117,7 +118,8 @@
   .pick-filter { padding: 4px 10px; font: inherit; font-size: var(--fs-3); color: var(--text); background: var(--surface); border: 1px solid var(--control-line); border-radius: var(--radius-sm); cursor: pointer; }
   .pick-filter.on { border-color: var(--text); font-weight: 600; }
   .sv-small { padding: 4px 10px; }
-  .pick-wrap { overflow-y: hidden; }
+  .pick-wrap td { overflow-wrap: anywhere; }
+  .pick-wrap th:first-child { width: 1%; }
   /* On a phone the machine list must fit without sideways scrolling. */
   @media (max-width: 640px) { .pick-wrap :global(th), .pick-wrap :global(td) { padding: 6px 4px; } .pick-wrap :global(.sv-note) { font-size: 11px; } .pick-wrap :global(strong) { font-size: 12px; } }
 </style>

@@ -6,9 +6,9 @@
   import CopyStatusTag from './CopyStatus.svelte';
   import FailedFiles from './FailedFiles.svelte';
 
-  let { target, pull, files, status, locked, showMachine, onFile }: {
+  let { target, pull, files, status, locked, showMachine, onFile, onResume }: {
     target: PullTarget; pull: PullState; files?: PlanFile[]; status: CopyStatus;
-    locked: boolean; showMachine: boolean; onFile: (name: string) => void;
+    locked: boolean; showMachine: boolean; onFile: (name: string) => void; onResume?: () => void;
   } = $props();
   const progress = $derived(pull.job?.progress);
   const result = $derived(pull.result?.files ?? []);
@@ -22,13 +22,18 @@
   const size = $derived(pull.state === 'done' && pull.leftOut?.length ? pull.planned : progress?.planBytes || pull.planned);
 </script>
 
-<section class="copy-source">
-  <div class="source-grid">
-    <h4>{target.label}{#if showMachine} <small class="sv-sub">{target.machine}</small>{/if}</h4>
-    <div class="bar"><CopyMeter label={target.label + ' ' + target.machine} {percent} /></div>
-    <CopyStatusTag {status} />
-    {#if size || status !== 'leftOut'}<span class="size sv-sub sv-mono">{formatBytes(size)}</span>{/if}
-  </div>
+<tbody class="copy-source">
+  <tr>
+    <th scope="row">
+      <strong>{target.label}</strong>{#if showMachine} <small class="sv-sub">{target.machine}</small>{/if}
+    </th>
+    <td><CopyMeter label={target.label + ' ' + target.machine} {percent} /></td>
+    <td><CopyStatusTag {status} /></td>
+    <td class="r sv-sub sv-mono">{size || status !== 'leftOut' ? formatBytes(size) : ''}</td>
+  </tr>
+  <tr class="source-details"><td colspan="4">
+  <p class="sv-note">{T.copySentAs}: {T.copySaltEncoding}</p>
+  {#if onResume}<button type="button" class="secondary-button" onclick={onResume}>{T.pullResume}</button>{/if}
   {#each active as file (file.name)}
     <div class="active-line">
       <b class="sv-mono">{file.name}</b>
@@ -42,7 +47,7 @@
   {#if names.length}
     <details>
       <summary><span>{T.copyFileList}</span><span>{T.copyHideFiles}</span></summary>
-      <p class="sv-note sv-mono">{target.dir}</p>
+      <p class="sv-note sv-mono">{T.copyServerFolder}: {target.dir}</p>
       <ul>
         {#each names as file (file.name)}
           {@const state = byName.get(file.name)}
@@ -52,13 +57,15 @@
       </ul>
     </details>
   {/if}
-</section>
+  </td></tr>
+</tbody>
 
 <style>
-  .copy-source { padding: var(--space-3) var(--space-4); overflow-wrap: anywhere; }
-  .source-grid { display: grid; grid-template-columns: minmax(0, 160px) minmax(0, 1fr) minmax(95px, auto) auto; align-items: center; gap: var(--space-3); }
-  h4 { font-size: var(--fs-4); }
-  .size { text-align: right; }
+  .copy-source { overflow-wrap: anywhere; }
+  .source-details > td { padding-top: 0; }
+  .source-details > td > button { margin-block: var(--space-2); }
+  th { vertical-align: top; }
+  td:nth-child(2) { vertical-align: middle; }
   .active-line, li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: center; gap: var(--space-2); padding-block: var(--space-1); }
   details { margin-top: var(--space-1); }
   summary { cursor: pointer; color: var(--text-2); font-size: var(--fs-2); }
@@ -66,7 +73,6 @@
   ul { list-style: none; padding: 0; margin: 0; }
   li { grid-template-columns: minmax(0, 1fr) auto auto; border-bottom: 1px solid var(--line); }
   @media (max-width: 600px) {
-    .source-grid { grid-template-columns: minmax(0, 1fr) minmax(0, auto) auto; gap: var(--space-2); }
     .active-line { grid-template-columns: minmax(0, 1fr) auto; }
     .bar { grid-column: 1 / -1; grid-row: 2; }
     summary { min-height: 44px; align-content: center; }

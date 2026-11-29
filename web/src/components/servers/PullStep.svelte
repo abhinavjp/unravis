@@ -3,6 +3,8 @@
   import { fileFailureAction, leftOutCount, stopCopyStatus, type CopyStatus } from '../../lib/servers';
   import type { PullState, ServersFlow } from '../../lib/serversFlow.svelte';
   import { visiblePoll } from '../../lib/visibility';
+  import StepHeading from './StepHeading.svelte';
+  import StepFooter from './StepFooter.svelte';
   import CopyProgress from './CopyProgress.svelte';
   import CopySource from './CopySource.svelte';
   import CopyStatusTag from './CopyStatus.svelte';
@@ -18,6 +20,7 @@
   const current = $derived(pulls.find((p) => p.state === 'running'));
   const automatic = $derived(pulls.some((p) => p.continuing));
   const stoppedKey = $derived(flow.order.find((k) => flow.pulls[k].state === 'stopped'));
+  const stopping = $derived(pulls.some((p) => p.stopping));
   const failed = $derived(pulls.flatMap((p) => (p.result?.files ?? []).filter((f) => f.status === 'failed')));
   const permanentFailures = $derived(failed.filter((f) => fileFailureAction(f.reason) === 'leave-out').length);
   const omissions = $derived(pulls.reduce((sum, p) => sum + leftOutCount(p.leftOut?.map((f) => f.name)), 0));
@@ -64,65 +67,79 @@
   const resumeKey = $derived(flow.running
     ? !automatic && (liveStatus === 'quiet' || liveStatus === 'stuck') ? targets.find((t) => flow.pulls[t.key] === current)?.key : undefined
     : stoppedKey ?? flow.order.find((k) => flow.pulls[k].state === 'failed' && !(flow.pulls[k].result?.files ?? []).some((f) => f.status === 'failed')));
+  const dropped = $derived(stoppedKey && flow.pulls[stoppedKey].job?.stopReason === 'connection');
+  const interrupted = $derived(!!dropped || status === 'stuck');
+  function resume() { if (resumeKey) void flow.resume(resumeKey); }
 </script>
 
 {#snippet source(target: (typeof targets)[number], showMachine: boolean)}
   {@const pull = flow.pulls[target.key]}
   <CopySource {target} {pull} files={flow.rows[target.key]?.plan?.files} status={sourceStatus(pull)}
-    locked={flow.running} {showMachine} onFile={(name) => void flow.actOnFile(target.key, name)} />
+    locked={flow.running} {showMachine} onFile={(name) => void flow.actOnFile(target.key, name)}
+    onResume={!flow.running && (pull.state === 'stopped' || pull.state === 'failed' && !pull.result?.files.some((file) => file.status === 'failed')) ? () => void flow.resume(target.key) : undefined} />
+{/snippet}
+
+{#snippet copyTable(list: typeof targets, showMachine: boolean)}
+  <table class="sv-tbl" aria-label={T.copyTable}>
+    <colgroup><col /><col class="progress-col" /><col class="status-col" /><col class="size-col" /></colgroup>
+    <thead><tr><th scope="col">{T.hasWhat}</th><th scope="col">{T.pullColProgress}</th><th scope="col">{T.pullColStatus}</th><th scope="col" class="r">{T.hasSize}</th></tr></thead>
+    {#each list as target (target.key)}{@render source(target, showMachine)}{/each}
+  </table>
 {/snippet}
 
 <section class="sv-block" aria-labelledby="sv-pull-title">
-  <div class="heading">
-    <h3 id="sv-pull-title">{title}</h3>
-    <span class="sv-sub sv-mono">{machines.length > 1 ? T.copyMachines(machines.length) : machines[0] ?? ''}</span>
-  </div>
+  <StepHeading id="sv-pull-title" {title} purpose={T.copyPurpose} detail={machines.length > 1 ? T.copyMachines(machines.length) : machines[0] ?? ''} />
   {#if flow.note === 'attached'}<p class="sv-note">{T.pullAttached}</p>{/if}
   <CopyProgress {flow} rate={automatic || age !== null && age >= 30 ? undefined : progress?.bytesPerSec} age={automatic ? null : age} />
-  <div class="copy-notice" aria-live="polite">
+  <div class="copy-notice" class:interrupted aria-live="polite">
     {#if automatic}<p class="sv-note">{T.copyAuto}</p>
     {:else}
+      {#if dropped}<h4>{T.copyDroppedLink}</h4>{/if}
       <CopyStatusTag {status} count={status === 'doneLeftOut' ? omissions : failed.length} />
       {#if notes[status]}<p class="sv-note">{notes[status]}</p>{/if}
+      {#if interrupted}
+        <p class="sv-note">{T.copyAutoNote}</p>
+      {/if}
       {#if pulls.some((p) => p.stopping)}<p class="sv-note">{T.pullStopping}</p>{/if}
     {/if}
   </div>
   <div class="sv-panel sources">
-    {#each first as target (target.key)}{@render source(target, false)}{/each}
+    {@render copyTable(first, false)}
     {#if others.length}
       <details>
         <summary>{T.copyOtherMachines}</summary>
-        {#each others as target (target.key)}{@render source(target, true)}{/each}
+        {@render copyTable(others, true)}
       </details>
     {/if}
   </div>
-  <footer>
-    {#if !flow.running}<button type="button" class="secondary-button" onclick={() => flow.go('has')}>{T.back}</button>{/if}
-    <span class="sv-sp"></span>
+  {#snippet copyActions()}
     <CopiedFiles {flow} />
-    {#if flow.running}
-      <button type="button" class="secondary-button stop" disabled={pulls.some((p) => p.stopping)} onclick={() => flow.stop()}>{T.pullStop}</button>
+    {#if flow.running && resumeKey}
+      <button type="button" class="secondary-button stop" disabled={stopping} onclick={() => flow.stop()}>{T.pullStop}</button>
     {/if}
-    {#if resumeKey}
-      <button type="button" class="primary-button" disabled={pulls.some((p) => p.stopping)} onclick={() => resumeKey && flow.resume(resumeKey)}>{T.pullResume}</button>
+    {#if canContinue && resumeKey}
+      <button type="button" class="secondary-button" onclick={() => flow.goLand()}>{T.copyContinue}</button>
     {/if}
-    {#if canContinue}
-      <button type="button" class={resumeKey ? 'secondary-button' : 'primary-button'} onclick={() => flow.goLand()}>{T.copyContinue}</button>
-    {/if}
-  </footer>
+  {/snippet}
+  <StepFooter back={() => flow.getMore()} backDisabled={flow.running} extra={copyActions}
+    primary={resumeKey ? { label: T.pullResume, disabled: stopping, onclick: resume }
+      : flow.running ? { label: T.pullStop, danger: true, disabled: stopping, onclick: () => flow.stop() }
+      : canContinue ? { label: T.copyContinue, onclick: () => flow.goLand() } : undefined} />
 </section>
 
 <style>
-  .heading { display: grid; gap: var(--space-1); }
-  .heading h3 { font-size: var(--fs-6); }
   .copy-notice { display: grid; gap: var(--space-1); margin-bottom: var(--space-1); }
   summary { padding: var(--space-2) var(--space-4); color: var(--text-2); cursor: pointer; overflow-wrap: anywhere; }
   details { border-top: 1px solid var(--line); }
-  .sources :global(.copy-source + .copy-source) { border-top: 1px solid var(--line); }
-  footer { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding-block: var(--space-3); border-top: 1px solid var(--line); background: var(--bg); }
+  .interrupted { border: 1px solid var(--bad); background: var(--surface); padding: var(--space-3) var(--space-4); }
+  .interrupted h4 { color: var(--bad); }
+  table { table-layout: fixed; overflow-wrap: anywhere; }
+  .progress-col { width: 28%; }
+  .status-col { width: 30%; }
+  .size-col { width: 18%; }
   .stop { color: var(--bad); border-color: var(--bad); }
   @media (max-width: 600px) {
     summary { min-height: 44px; align-content: center; }
-    footer { position: static; }
+    .progress-col, .size-col { width: 20%; }
   }
 </style>
