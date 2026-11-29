@@ -143,7 +143,7 @@ func (c *tdsTLSConn) Write(p []byte) (int, error) {
 		}
 		pkt := make([]byte, tdsHeaderLen, tdsHeaderLen+n)
 		pkt[0], pkt[1] = tdsPreLogin, status
-		binary.BigEndian.PutUint16(pkt[2:], uint16(tdsHeaderLen+n)) //nolint:gosec // n <= 4088
+		binary.BigEndian.PutUint16(pkt[2:], uint16(tdsHeaderLen+n))
 		pkt[6] = c.id
 		pkt = append(pkt, p[:n]...)
 		if _, err := c.raw.Write(pkt); err != nil {
@@ -200,8 +200,8 @@ func preLoginRequest(instance string) []byte {
 	var table, data bytes.Buffer
 	add := func(token byte, v []byte) {
 		table.WriteByte(token)
-		_ = binary.Write(&table, binary.BigEndian, uint16(tableLen+data.Len()))
-		_ = binary.Write(&table, binary.BigEndian, uint16(len(v)))
+		_ = binary.Write(&table, binary.BigEndian, uint16(tableLen+data.Len())) //nolint:gosec // a pre-login option table stays far below 65535 bytes
+		_ = binary.Write(&table, binary.BigEndian, uint16(len(v)))              //nolint:gosec // an option value is a few bytes
 		data.Write(v)
 	}
 	add(0x00, []byte{0, 0, 0, 0, 0, 0})
@@ -260,7 +260,7 @@ func fetchServerCert(ctx context.Context, addr, instance string) ([]byte, error)
 		return nil, fetchErr(fetchReasonOf(err))
 	}
 	raw := idleConn{Conn: nc, idle: sqlFetchIdleGuard}
-	defer nc.Close() // the plain close: no TLS close alert is sent after the handshake
+	defer func() { _ = nc.Close() }() // the plain close: no TLS close alert is sent after the handshake
 	if _, err := raw.Write(preLoginRequest(instance)); err != nil {
 		return nil, fetchErr(fetchReasonOf(err))
 	}
@@ -301,7 +301,7 @@ func browserPort(ctx context.Context, instance string) (int, error) {
 	if err != nil {
 		return 0, fetchErr(reasonFetchInstance)
 	}
-	defer c.Close()
+	defer func() { _ = c.Close() }()
 	_ = c.SetDeadline(time.Now().Add(sqlFetchDialGuard))
 	if _, err := c.Write(append([]byte{0x04}, instance...)); err != nil {
 		return 0, fetchErr(reasonFetchInstance)

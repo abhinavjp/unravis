@@ -1161,7 +1161,7 @@ func readReason(dir string) string {
 	if err != nil {
 		return ""
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	var doc StatusDoc
 	if err := json.NewDecoder(io.LimitReader(f, 4096)).Decode(&doc); err != nil || !ValidReason(doc.Reason) {
 		return ""

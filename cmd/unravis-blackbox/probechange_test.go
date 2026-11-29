@@ -188,12 +188,12 @@ func TestSQLStatusShowsTheLastFailedConnectReason(t *testing.T) {
 		t.Fatalf("%d %s %s", c, out, errs)
 	}
 	dir := blackbox.SQLDataDir(filepath.Join(g.dir, "rec"))
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
 		t.Fatal(err)
 	}
 	write := func(text string) {
 		p := filepath.Join(dir, "status.json")
-		if err := os.WriteFile(p, []byte(text), 0o644); err != nil {
+		if err := os.WriteFile(p, []byte(text), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		now := g.d.now()

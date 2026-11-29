@@ -117,7 +117,7 @@ func (f *fakeTDS) serve() {
 	if err != nil {
 		return
 	}
-	defer nc.Close()
+	defer func() { _ = nc.Close() }()
 	var n atomic.Int64
 	cc := countConn{Conn: nc, n: &n}
 	payload, _, err := readTDSPacket(cc)
@@ -149,12 +149,12 @@ func (f *fakeTDS) serve() {
 	resp := []byte{0x01, 0, 6, 0, 1, 0xFF, enc} // ENCRYPTION option at offset 6, one byte, then the terminator
 	pkt := make([]byte, 8, 8+len(resp))
 	pkt[0], pkt[1] = 0x04, tdsEOM
-	binary.BigEndian.PutUint16(pkt[2:], uint16(8+len(resp)))
+	binary.BigEndian.PutUint16(pkt[2:], uint16(8+len(resp))) //nolint:gosec // resp is 7 bytes
 	time.Sleep(f.gap)
 	if _, err := nc.Write(append(pkt, resp...)); err != nil || enc == 0x02 {
 		return
 	}
-	tc := tls.Server(&tdsTLSConn{raw: slowWriteConn{Conn: cc, gap: f.gap}}, &tls.Config{Certificates: []tls.Certificate{f.cert}, MaxVersion: tls.VersionTLS12})
+	tc := tls.Server(&tdsTLSConn{raw: slowWriteConn{Conn: cc, gap: f.gap}}, &tls.Config{Certificates: []tls.Certificate{f.cert}, MaxVersion: tls.VersionTLS12}) //nolint:gosec // test server only: the fake SQL Server speaks TLS 1.2
 	if err := tc.Handshake(); err != nil {
 		f.mu.Lock()
 		f.serverError = err
@@ -208,7 +208,7 @@ func TestFetchCertSavesThePublicCertAndSendsNothingAfterTheHandshake(t *testing.
 	if c != 0 {
 		t.Fatalf("%d %s %s", c, out, errs)
 	}
-	got, err := os.ReadFile(filepath.Join(dir, blackbox.FetchedCertName))
+	got, err := os.ReadFile(filepath.Join(dir, blackbox.FetchedCertName)) //nolint:gosec // test file
 	if err != nil || !bytes.Equal(got, der) {
 		t.Fatalf("the saved file is not the server's certificate: %v", err)
 	}
@@ -268,7 +268,7 @@ func TestFetchCertWaitsForASlowButLiveServer(t *testing.T) {
 	if took := time.Since(start); took < 600*time.Millisecond {
 		t.Fatalf("the fake was not slow enough to prove anything: %v", took)
 	}
-	if got, _ := os.ReadFile(filepath.Join(dir, blackbox.FetchedCertName)); !bytes.Equal(got, der) {
+	if got, _ := os.ReadFile(filepath.Join(dir, blackbox.FetchedCertName)); !bytes.Equal(got, der) { //nolint:gosec // test file
 		t.Fatal("not saved")
 	}
 }
@@ -349,7 +349,7 @@ func browserFake(t *testing.T, answer func(req []byte) []byte) (addr string, got
 func browserAnswer(instance string, port int) []byte {
 	body := "ServerName;FAKE;InstanceName;" + instance + ";IsClustered;No;Version;16.0.1000.6;tcp;" + strconv.Itoa(port) + ";;"
 	out := []byte{0x05, 0, 0}
-	binary.LittleEndian.PutUint16(out[1:], uint16(len(body)))
+	binary.LittleEndian.PutUint16(out[1:], uint16(len(body))) //nolint:gosec // test body is a few bytes
 	return append(out, body...)
 }
 
@@ -364,7 +364,7 @@ func TestFetchCertFindsANamedInstanceThroughTheBrowser(t *testing.T) {
 	if c, out, errs := g.do("sql-fetch-cert", "--json"); c != 0 {
 		t.Fatalf("%d %s %s", c, out, errs)
 	}
-	if got, _ := os.ReadFile(filepath.Join(dir, blackbox.FetchedCertName)); !bytes.Equal(got, der) {
+	if got, _ := os.ReadFile(filepath.Join(dir, blackbox.FetchedCertName)); !bytes.Equal(got, der) { //nolint:gosec // test file
 		t.Fatal("not saved")
 	}
 	if r, _ := req.Load().([]byte); !bytes.Equal(r, append([]byte{0x04}, "SQLB"...)) {
@@ -428,7 +428,7 @@ func TestFetchCertDirectoryAndFileRules(t *testing.T) {
 	if c, out, errs := g2.do("sql-fetch-cert", "--json"); c != 0 {
 		t.Fatalf("%d %s %s", c, out, errs)
 	}
-	if got, _ := os.ReadFile(old); !bytes.Equal(got, der) {
+	if got, _ := os.ReadFile(old); !bytes.Equal(got, der) { //nolint:gosec // test file
 		t.Fatal("the older file was not replaced")
 	}
 }
@@ -502,8 +502,8 @@ func TestPlainCertText(t *testing.T) {
 
 func TestTDSTLSConnSplitsAndJoinsPackets(t *testing.T) {
 	a, b := net.Pipe()
-	defer a.Close()
-	defer b.Close()
+	defer func() { _ = a.Close() }()
+	defer func() { _ = b.Close() }()
 	big := bytes.Repeat([]byte{0xAB}, 10000)
 	w := &tdsTLSConn{raw: a}
 	r := &tdsTLSConn{raw: b}

@@ -501,22 +501,22 @@ const MaxFetchedCertBytes = maxFetchedCert
 func checkFetchedCert(path string) error {
 	fi, err := os.Lstat(path)
 	if err != nil {
-		return errors.New("There is no fetched certificate yet. Run sql-fetch-cert first.")
+		return errors.New("There is no fetched certificate yet. Run sql-fetch-cert first.") //nolint:staticcheck // ST1005: shown to the person as a sentence
 	}
 	if !fi.Mode().IsRegular() || fi.Size() == 0 || fi.Size() > maxFetchedCert {
-		return errors.New("The fetched certificate file is not usable. Run sql-fetch-cert again.")
+		return errors.New("The fetched certificate file is not usable. Run sql-fetch-cert again.") //nolint:staticcheck // ST1005: shown to the person as a sentence
 	}
-	f, err := os.Open(path)
+	f, err := os.Open(path) //nolint:gosec // path is the recorder's own fetched-certificate file, checked above as a plain file
 	if err != nil {
-		return errors.New("The fetched certificate file could not be read.")
+		return errors.New("The fetched certificate file could not be read.") //nolint:staticcheck // ST1005: shown to the person as a sentence
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	raw, err := io.ReadAll(io.LimitReader(f, maxFetchedCert+1))
 	if err != nil || len(raw) > maxFetchedCert {
-		return errors.New("The fetched certificate file could not be read.")
+		return errors.New("The fetched certificate file could not be read.") //nolint:staticcheck // ST1005: shown to the person as a sentence
 	}
 	if _, err := x509.ParseCertificate(raw); err != nil {
-		return errors.New("The fetched certificate file is not a certificate. Run sql-fetch-cert again.")
+		return errors.New("The fetched certificate file is not a certificate. Run sql-fetch-cert again.") //nolint:staticcheck // ST1005: shown to the person as a sentence
 	}
 	return nil
 }
