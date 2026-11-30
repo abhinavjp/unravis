@@ -2,6 +2,33 @@
   "schema": 1,
   "releases": [
     {
+      "version": "0.1.0-rc.75",
+      "date": "2026-11-30",
+      "headline": "Blackbox SQL stays on after an update, and a case never asks you for a SQL, Mongo or Redis login",
+      "highlights": [
+        {
+          "label": "Blackbox",
+          "text": "The SQL part of a Blackbox no longer stays switched off after a short timeout. The panel now shows what the recorder itself sees (recording, waiting, turned off, or refused) and offers a Turn on button or the grant script only when that is the fix. The form that asked for a SQL login is gone, because the recorder signs in with its own Windows login."
+        },
+        {
+          "label": "Cases",
+          "text": "A case that has a Blackbox as its source never asks for a SQL, Mongo or Redis connection. The Blackbox on that server already holds what it needs."
+        },
+        {
+          "label": "Blackbox",
+          "text": "Reading the Windows event log is now much lighter on a busy server. The recorder keeps one subscription open per log instead of scanning the whole log every round, and it still picks up where it left off after a restart or a cleared log."
+        },
+        {
+          "label": "What’s new",
+          "text": "Every release now has a What’s new note in plain words, and the release steps refuse to go ahead without one."
+        }
+      ],
+      "changes": [
+        "Notes on how the recorder will hold a Redis or Mongo password (once per server, sealed on that server, never in a case) and what the Mongo recorder will collect.",
+        "Guides for setting up the remote Salt settings file and for updating a server by hand, plus a least-privilege access note for the remote user."
+      ]
+    },
+    {
       "version": "0.1.0-rc.74",
       "date": "2026-11-30",
       "headline": "A step-by-step Servers screen with copy progress, and Blackbox SQL levels you can switch",
