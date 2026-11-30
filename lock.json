@@ -1,24 +1,24 @@
 {
   "v": 1,
-  "state": "held",
+  "state": "free",
   "id": "f01fa3baee564c22a5d88a764f11f6b5",
   "host": "9f484c6ac779",
   "pid": 37824,
   "requester": "rc-slot",
   "started": "2026-11-30T06:18:40.4422289Z",
-  "heartbeat": "2026-11-30T06:18:58.4665416Z",
+  "heartbeat": "2026-11-30T06:19:05.8545778Z",
   "channel": "rc",
   "version": "0.1.0-rc.74",
-  "stage": "Preflight",
+  "stage": "idle",
   "commit": "0da40d6d2d7b9661706059908c9faac7c7ab7455",
-  "holdMerges": true,
+  "holdMerges": false,
   "lease_minutes": 180,
   "reason": "",
   "last": {
-    "at": "2026-11-30T06:01:06.811042Z",
-    "requester": "unnamed-9f484c",
+    "requester": "rc-slot",
+    "version": "0.1.0-rc.74",
     "outcome": "stopped",
-    "reason": "These commits on master since v0.1.0-rc.73 (or, inside a promotion of develop, a pull request merged into develop or a clean merge of master) did not come through a merged pull request: 89b92f6. Find out who pushed them before releasing.",
-    "version": "0.1.0-rc.74"
+    "at": "2026-11-30T06:19:05.4296537Z",
+    "reason": "These commits on master since v0.1.0-rc.73 (or, inside a promotion of develop, a pull request merged into develop or a clean merge of master) did not come through a merged pull request: 89b92f6. Find out who pushed them before releasing."
   }
 }
