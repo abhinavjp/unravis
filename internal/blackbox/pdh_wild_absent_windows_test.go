@@ -34,7 +34,7 @@ func TestTolerantWildKeepsTheObjectsThatExist(t *testing.T) {
 	if err != nil {
 		t.Fatalf("one object absent: err = %v, want success with the other two", err)
 	}
-	defer src.Close()
+	defer func() { _ = src.Close() }()
 	got := strings.Join(src.Paths(), "|")
 	if !strings.Contains(got, `\.NET CLR Memory(w3wp)\Process ID`) || !strings.Contains(got, `\.NET CLR Memory(w3wp)\Gen 0 heap size`) {
 		t.Errorf("Paths = %q, want both Memory counters", got)
@@ -53,7 +53,7 @@ func TestTolerantWildAllAbsentIsErrPDHAbsent(t *testing.T) {
 	installAddStatus(t, map[string]uint32{wildMemID: 0xC0000BB8, wildExc: 0xC0000BB9})
 	src, err := NewPDHSourceTolerantWild([]string{wildMemID, wildExc})
 	if err == nil {
-		src.Close()
+		_ = src.Close()
 		t.Fatal("all absent: want an error")
 	}
 	if !errors.Is(err, errPDHNoCounters) || !errors.Is(err, errPDHAbsent) {
@@ -67,7 +67,7 @@ func TestTolerantWildRealFailureIsNotAbsent(t *testing.T) {
 	pdhExpandCall = func(pattern *uint16, buf *uint16, size *uint32) uintptr { return 0x80000001 }
 	src, err := NewPDHSourceTolerantWild([]string{wildMemID})
 	if err == nil {
-		src.Close()
+		_ = src.Close()
 		t.Fatal("real expand failure: want an error")
 	}
 	if errors.Is(err, errPDHAbsent) {
@@ -77,7 +77,7 @@ func TestTolerantWildRealFailureIsNotAbsent(t *testing.T) {
 	// A different status on the add (not an absent one) is a real failure too.
 	installAddStatus(t, map[string]uint32{wildMemID: 0xC0000BBC})
 	if src, err = NewPDHSourceTolerantWild([]string{wildMemID}); err == nil {
-		src.Close()
+		_ = src.Close()
 		t.Fatal("other add status: want an error")
 	} else if errors.Is(err, errPDHAbsent) {
 		t.Fatalf("err = %v, other status must not look absent", err)
@@ -90,11 +90,11 @@ func TestStrictAndPlainOpensStillFailOnAnAbsentWildcard(t *testing.T) {
 		return expandOne(windows.UTF16PtrToString(pattern), buf, size)
 	}
 	if src, err := NewPDHSource([]string{wildMemID, wildExc}); err == nil {
-		src.Close()
+		_ = src.Close()
 		t.Error("strict open: an absent wildcard must still fail the whole source")
 	}
 	if src, err := NewPDHSourceTolerant([]string{wildMemID, wildExc}); err == nil {
-		src.Close()
+		_ = src.Close()
 		t.Error("plain-tolerant open: an absent wildcard must still fail the whole source")
 	}
 }
@@ -188,7 +188,7 @@ func TestTolerantWildBC0IsNotLeftOut(t *testing.T) {
 		return expandOne(windows.UTF16PtrToString(pattern), buf, size)
 	}
 	if src, err := NewPDHSourceTolerantWild([]string{wildMemID, wildExc}); err == nil {
-		src.Close()
+		_ = src.Close()
 		t.Fatal("a bad counter name on a wildcard must fail the source, not be left out")
 	} else if errors.Is(err, errPDHMissing) {
 		t.Fatalf("err = %v, BC0 must not look missing", err)
