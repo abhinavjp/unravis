@@ -74,6 +74,13 @@ type mapBindState struct {
 	svcNext   time.Time
 	svcFails  int
 	status    map[string]string // per-name fixed availability code this tick
+
+	// Instance-listing cost gate (RESOLVE-COST.md). The listing costs a PDH
+	// object-cache refresh, far more than anything else the resolver does, so it
+	// runs only when something that can change it happened.
+	instDone         bool      // the listing has run at least once
+	instUnmapped     int       // consecutive listings that left a live w3wp.exe unmapped
+	instUnmappedNext time.Time // earliest retry for an unmapped w3wp.exe
 }
 
 var mapBindStates sync.Map // *Resolver -> *mapBindState
@@ -195,7 +202,11 @@ func (r *Resolver) resolveLocked(targets []Target, now time.Time, lite bool) ([]
 	// independent of unrelated churn. With nothing selected there is nothing to
 	// match, so the PDH/SCM enumerators are not run at all.
 	if len(targets) > 0 {
-		r.refreshInstLocked(procs, keys, now, bs)
+		// The instance list serves only app pool targets (selectedPIDs, matchPool):
+		// with none selected, the PDH refresh behind it is never run.
+		if hasPoolTarget(targets) {
+			r.refreshInstLocked(procs, keys, now, bs)
+		}
 		r.refreshSvcLocked(procs, keys, now, bs)
 	}
 	// Bound fresh module reads to what the selected targets need: the selected
@@ -220,19 +231,20 @@ func (r *Resolver) resolveLocked(targets []Target, now time.Time, lite bool) ([]
 // (W4-01). Only instances whose PID is live with a readable creation time are
 // cached; a failed enumeration clears the list and its bindings (fail-closed).
 func (r *Resolver) refreshInstLocked(procs []ProcInfo, keys []procKey, now time.Time, bs *mapBindState) {
-	setChanged := processSetChanged(r.mapLastInst, keys)
-	due := bs.instFails > 0 && !now.Before(bs.instNext)
-	if !setChanged && !due {
+	prev := r.mapLastInst
+	r.mapLastInst = keys // the baseline moves every round, so "changed" means since the last round
+	if !r.instRefreshNeeded(procs, prev, keys, now, bs) {
 		return
 	}
-	r.mapLastInst = keys
 	inst, err := r.instancesFn()
+	bs.instDone = true
 	if err != nil {
 		// Fail-closed: no stale mapping may survive a failed refresh.
 		r.mapInst = nil
 		bs.inst = make(map[string]instBinding)
 		bs.instFails++
 		bs.instNext = now.Add(mapRetryDelay(bs.instFails))
+		bs.instUnmapped, bs.instUnmappedNext = 0, time.Time{} // the failure ladder owns the retry now
 		return
 	}
 	byPID := make(map[uint32]ProcInfo, len(procs))
@@ -257,6 +269,94 @@ func (r *Resolver) refreshInstLocked(procs []ProcInfo, keys []procKey, now time.
 	bs.inst = bindings
 	bs.instFails = 0
 	bs.instNext = time.Time{}
+	// A w3wp.exe that is live but has no counter instance yet (IIS registers it a
+	// moment after the process starts) is retried on the bounded doubling ladder,
+	// since no later process change is guaranteed to bring the listing back.
+	if hasUnmappedW3WP(procs, bindings) {
+		bs.instUnmapped++
+		bs.instUnmappedNext = now.Add(mapRetryDelay(bs.instUnmapped))
+	} else {
+		bs.instUnmapped = 0
+		bs.instUnmappedNext = time.Time{}
+	}
+}
+
+// w3wpImage is the IIS worker process image name.
+const w3wpImage = "w3wp.exe"
+
+func isW3WP(p *ProcInfo) bool {
+	return len(p.Name) == len(w3wpImage) && strings.EqualFold(p.Name, w3wpImage)
+}
+
+// instRefreshNeeded decides whether the instance listing must run this round.
+// It runs on the first evaluation, on a due failure retry, on a due retry of an
+// unmapped worker, and when the process set changed in a way the listing can
+// show: a w3wp.exe that was not there last round, or a process a cached
+// instance was bound to that is gone (exited, or its PID reused). Any other
+// change (a short-lived unrelated process) cannot add or remove an instance,
+// so the listing, and the PDH refresh behind it, is skipped. Nothing is dropped:
+// every identity-bound mapping is still verified against the live table.
+func (r *Resolver) instRefreshNeeded(procs []ProcInfo, prev, cur []procKey, now time.Time, bs *mapBindState) bool {
+	if !bs.instDone {
+		return true
+	}
+	if bs.instFails > 0 && !now.Before(bs.instNext) {
+		return true
+	}
+	if bs.instUnmapped > 0 && !now.Before(bs.instUnmappedNext) {
+		return true
+	}
+	if !processSetChanged(prev, cur) {
+		return false
+	}
+	for i := range procs {
+		if isW3WP(&procs[i]) && !hasKey(prev, keyOf(procs[i])) {
+			return true
+		}
+	}
+	for _, b := range bs.inst {
+		if !hasKey(cur, procKey{pid: b.pid, start: b.start}) {
+			return true
+		}
+	}
+	return false
+}
+
+// hasPoolTarget reports whether any selected target is an app pool.
+func hasPoolTarget(targets []Target) bool {
+	for _, t := range targets {
+		if t.Kind == "appPool" {
+			return true
+		}
+	}
+	return false
+}
+
+// hasKey reports whether k is in keys. Linear on purpose: it runs only on a
+// process-set change, and a short-circuit scan beats building a map of the whole
+// table for a handful of lookups.
+func hasKey(keys []procKey, k procKey) bool {
+	for _, x := range keys {
+		if x == k {
+			return true
+		}
+	}
+	return false
+}
+
+// hasUnmappedW3WP reports whether a live w3wp.exe with a readable creation time
+// has no confirmed instance binding.
+func hasUnmappedW3WP(procs []ProcInfo, bindings map[string]instBinding) bool {
+	bound := make(map[procKey]bool, len(bindings))
+	for _, b := range bindings {
+		bound[procKey{pid: b.pid, start: b.start}] = true
+	}
+	for i := range procs {
+		if isW3WP(&procs[i]) && identityTicks(procs[i]) != 0 && !bound[keyOf(procs[i])] {
+			return true
+		}
+	}
+	return false
 }
 
 // refreshSvcLocked re-enumerates running services on a process-set change or a
