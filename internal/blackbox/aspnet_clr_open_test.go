@@ -414,8 +414,8 @@ func TestNotApplicableReasonClearsOnceTheGroupBuilds(t *testing.T) {
 	groups := BuildGroups(GroupDeps{})
 	c := NewGroupCollector(&stubCollector{}, groups, NewBudget(15)).(*groupCollector)
 	t0 := time.Unix(1_000_000, 0)
-	c.Collect(t0)
-	c.Collect(t0.Add(notApplicableRecheck + time.Second))
+	_, _ = c.Collect(t0)
+	_, _ = c.Collect(t0.Add(notApplicableRecheck + time.Second))
 	if lines := NotApplicableLines(groups); len(lines) != 0 {
 		t.Fatalf("lines = %v, want none after the group built", lines)
 	}
