@@ -4,12 +4,12 @@ Status: design note, 2026-11-30. Asked for by the owner ("is there no option to 
 
 ## 1. The rule
 
-A credential the recorder needs belongs to **the recorder on that server**. It is set **once per server** and never per case. A case that uses a Blackbox holds only a `blackbox` source tag and the read key; it never asks for, holds or borrows a SQL, Mongo or Redis connection (PR 529 closes the last place that did). SQL needs no stored credential at all: the recorder signs in as its own Windows login (`NT SERVICE\UnravisBlackboxSql`) with the generated grant script. Redis and Mongo have no Windows login, so they are the two places where a secret must exist.
+A credential the recorder needs belongs to **the recorder on that server**. It is set **once per server** and never per case. A case that uses a Blackbox holds only a `blackbox` source tag and the read key; it never asks for, holds or borrows a SQL, Mongo or Redis connection (PR 529 closes the last place that did). SQL needs no stored credential at all: the recorder signs in as its own Windows login (`NT SERVICE\UnravisBlackboxSql`) with the generated grant script. Redis and Mongo Community have no Windows login, so they are the two places where a secret must exist.
 
 Hard limits, the same for both:
-- The secret is **sealed at rest on that server** with the machine key, in a locked folder under the Blackbox folder (access list: SYSTEM and Administrators only). It is not in `blackbox.json`, a pack, a bundle, a log line, an audit entry, an API answer, a case file, the case's saved connections, or this repo.
+- The secret is **sealed at rest on that server** with the machine key, in a locked folder under the Blackbox folder (access list: SYSTEM and Administrators only). Be plain about what the seal is: a machine-key seal can be opened by any account on that machine, so the **folder access list is the control**, not the seal. (`sqllogin.go` uses the same machine key for saved logins; the comment in `platform_windows.go` that says saved passwords are never sealed this way is out of date and is fixed in the build.) It is not in `blackbox.json`, a pack, a bundle, a log line, an audit entry, an API answer, a case file, the case's saved connections, or this repo.
 - It is read **only by the recorder process** while collecting. No route and no command returns it.
-- It reaches the server through **standard input of one command or one authenticated local call**, never an argument, an environment variable or a file the person writes.
+- It reaches the recorder side by **one of three paths, never an argument, an environment variable that is kept, a log line or a file the person writes**: (a) the key keeper handover (a handover id plus the keeper pipe, as `setup-sql --login-handover` does today); (b) standard input of the one command, when the person runs it on the server; (c) a short-lived, hash-bound file written by Unravis and deleted after use (the `--login-file --login-sha256` precedent). The SQL grant check used a child-process environment only because nothing was stored; that is the exception, not the rule. Path (a) is the default (Q1).
 - The account is **read-only** and its rights are written down (section 3 and 5) with the text to remove them.
 - Every failure is a fixed reason and a fixed sentence. The secret, a path and the cause never appear in them.
 - The recorder collects metrics and plan facts only. No Redis values, no Mongo documents.
@@ -22,36 +22,36 @@ Exists (recorder side, built and tested):
 - The Redis collector uses the sealed password when it exists.
 
 Missing (BL-698 says so too):
-1. A **server route and panel box** to hand the password to `set-redis-password`. The panel's elevated-run helper (`Elev.Run(ctx, exe, args, elevated)`) has no standard input, so this slice needs a way to give an elevated process a secret without argv (open question Q1).
-2. A **remote path** for a server this PC does not run (UK-01): the same command run through the Servers tool, with the secret typed once in the app and passed to the child's standard input only, never written down (same discipline as the SQL grant: child-process environment or stdin only, nothing persisted).
+1. A **server route and panel box** to hand the password to `set-redis-password`. The panel's elevated-run helper (`Elev.Run(ctx, exe, args, elevated)`) has no standard input, so this slice uses the key keeper handover (open question Q1). The recorder's own HTTP server answers only GET and HEAD, so there is no existing channel into the running recorder: the secret goes to the command, which seals it; the recorder then reads the sealed file.
+2. A **remote path** for a server this PC does not run (UK-01). **Not available yet and not built until it can be done safely:** `tools/remote/Invoke-RemoteSalt.ps1` builds a command string that travels as arguments to the Salt master and sits in its job cache and our audit `-Command` field, and it has no standard-input path. A secret sent that way would be written down on the master. Until the Servers tool gains a stdin or handover channel (its own design note), the person runs `set-redis-password` / `set-mongo-credentials` on the server.
 3. The panel's **Redis section reads the recorder's real state** (no password needed, password saved and working, password refused, Redis not reachable), in the same shape as the SQL section (PR 528): state words, plus "Check again". No "remove" button that forgets a secret the person cannot see; "Clear" maps to `clear-redis-password`.
 
 ## 3. Mongo: what to build
 
 There is no Mongo collector (BL-797, owner go given in the 08:21Z relay). Spec in `docs/blackbox/MONGO-COLLECTOR.md` (next note). Credential side:
 
-- **Account**: one user on the server's `admin` database, created by the person once, read-only. Preferred least-privilege role: a custom role with only the actions the collector uses (`serverStatus`, `replSetGetStatus`, `connPoolStats`, `top`, `getLog`, `listDatabases`, `inprog` for current operations, and `find` on `system.profile` only). Fallback if a custom role is refused by policy: the built-in `clusterMonitor`. Never `root`, `dbAdmin`, `readWrite` or any role that can read user collections. The exact action list is verified on the Sable sandbox record before it is written into the generated script.
+- **Account**: one user on the server's `admin` database, created by the person once, read-only. Preferred least-privilege role: a custom role with only the actions the four collector commands use (`serverStatus`, `replSetGetStatus`, `inprog` for current operations, and `find` on `system.profile` for any database). `getLog`, `top`, `connPoolStats` and `listDatabases` are left out until a group needs them; `getLog` in particular can return slow-query text with filter values. Fallback if a custom role is refused by policy: the built-in `clusterMonitor`. Never `root`, `dbAdmin`, `readWrite` or any role that can read user collections. The exact action list is verified on the Sable sandbox record before it is written into the generated script.
 - **Generated script**, like the SQL grant: the app shows a `mongosh` script (create role, create user with a placeholder for the password the person types into mongosh themselves) plus the revoke text. The app never generates or sees the password for creation; the person chooses it, then types it once into the Blackbox panel.
 - **Storage**: `password.sealed` style file in a locked `<folder>\mongo` folder holding user, authentication database, host, port and the sealed password (`internal/bbmongo`, same shape as `bbredis/password.go`). TLS and the CA are recorded as a certificate fingerprint (pinned, like the SQL certificate), not as a stored private key.
-- **Command**: `set-mongo-credentials` and `clear-mongo-credentials`, standard input for the password, test connect before saving, trust check of the listener before the password is sent, fixed reasons (same set as Redis plus `mongo-auth-refused`, `mongo-role-too-wide`). `mongo-role-too-wide` refuses an account that can read user collections or write, so a wrong account is never silently used.
+- **Command**: `set-mongo-credentials` and `clear-mongo-credentials`, standard input for the password, test connect before saving, trust check of the listener before the password is sent, fixed reasons (same set as Redis plus `mongo-auth-refused`, `mongo-role-too-wide`). `mongo-role-too-wide` refuses an account whose privileges are not on an allow-list of resource/action pairs (it reads them with `connectionStatus {showPrivileges: true}`), so a wrong account is never silently used. An allow-list, not a deny-list: a deny-list misses `shutdown`, `killop`, `killAnyCursor`, drops and user or role administration.
 
 ## 4. Where it is configured (once per server, never per case)
 
 | Server | How |
 |---|---|
-| The PC the app runs on | Blackbox panel, section "Redis" / "Mongo": the person types the password once; the app hands it to the recorder (Q1); the panel then shows the recorder's own state. |
-| A remote server (UK-01) | The Servers tool runs the same command over the Salt channel. The person types the password in the app; it goes to the child's standard input; it is not stored on the PC. Until that exists the person runs `set-redis-password` / `set-mongo-credentials` on the server. |
+| The PC the app runs on | Blackbox panel, section "Redis" / "Mongo": the person types the password once; the app hands it to the command through the key keeper (Q1); the panel then shows the recorder's own state. |
+| A remote server (UK-01) | The person runs `set-redis-password` / `set-mongo-credentials` on the server (standard input). A Servers-tool path waits for a safe secret channel (section 2, missing item 2). |
 | A case | Never. A case with a Blackbox source asks for no connection. |
 
 ## 5. Footprint and failure behaviour
 
-Reading a sealed file is once at start and on change (`PasswordModTime`). The connection is held open and reused, one session per collector, closed on stop. The Mongo budget (CPU, memory, bytes per round, command count) goes in the collector spec with a measured before and after. A refused or unreachable credential does not stop the core tier; the collector writes a `throttled`/error marker with a fixed reason and retries on the recorder's normal back-off (never a tight loop, never failing a server read because it was slow: LOAD-NOT-DURATION).
+The sealed file is read on every (re)connect after the server asks for a password (`LoadPassword`); `PasswordModTime` only releases a hold after "needed" or "refused". A password changed while connected is picked up when the connection drops. The connection is held open and reused, one session per collector, closed on stop. The Mongo budget (CPU, memory, bytes per round, command count) goes in the collector spec with a measured before and after. A refused or unreachable credential does not stop the core tier. The group reports it through its own **state word** (the way Redis does in `redis.go`), not through a `throttled` marker: the `throttled` reasons are a closed set (own-cpu, own-heap, own-private, still-running, failing) with no free text. A slow answer is never a failure and never doubles a back-off (LOAD-NOT-DURATION).
 
 ## 6. What the Opus review looks at (one pass, announced first)
 
 1. How the secret gets into the elevated process (Q1) and that no copy lands in a process list, log, temp file, crash dump or audit line.
 2. The seal: machine key versus user key, the locked-folder ACL set before the file is written, atomic write, file-size cap.
-3. The listener trust check before a password is sent, and the Mongo equivalent (pinned certificate; no downgrade to plain).
+3. The listener trust check before a password is sent (precondition: `docs/BACKLOG.md` SWP-1126-1 says `pidTrusted` trusts any process under Program Files, and `listener_windows.go` has never run on a live host; the check is not sound until that is closed). The Mongo equivalent: pinned certificate, no downgrade to plain; SCRAM does not send the Mongo password in clear, unlike Redis AUTH.
 4. The role-too-wide check cannot be bypassed and cannot leak role contents.
 5. No route, pack or bundle can carry the secret out (grep and a test that walks every route's answer for the planted secret).
 
@@ -66,6 +66,6 @@ Reading a sealed file is once at start and on change (`PasswordModTime`). The co
 
 ## 8. Open questions (defaults in bold; the build starts on the defaults unless the owner changes one)
 
-- **Q1. How the secret reaches the elevated recorder side.** Default: **the recorder service (already SYSTEM) takes it on its existing authenticated local control channel, over a per-request pipe whose access list is the app user and SYSTEM, and seals it itself.** Alternative: a new elevated run with standard input. Decided by the Opus review.
+- **Q1. How the secret reaches the elevated command.** Default: **the key keeper handover that `setup-sql` already uses (handover id plus keeper pipe): the app puts the secret with the keeper, the elevated command fetches it by id and seals it; nothing in argv, environment or a file.** Alternatives: a short-lived hash-bound file (the SQL login precedent), or a new write channel into the recorder (rejected: it changes the recorder's read-only posture). Decided by the Opus review.
 - **Q2. Mongo account shape.** Default: **custom minimal role, `clusterMonitor` as fallback.**
-- **Q3. Remote servers.** Default: **same command over the Servers tool; the secret is typed in the app each time it is set and never stored on the PC.**
+- **Q3. Remote servers.** Default: **the person runs the command on the server until the Servers tool has a stdin or handover channel; no secret travels through Salt arguments.**
