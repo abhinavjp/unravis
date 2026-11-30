@@ -57,11 +57,12 @@ type Store struct {
 	// sleep is time.Sleep; tests replace it to see when the store pauses.
 	sleep func(time.Duration)
 
-	firstOfRun   bool
-	priorClean   bool
-	lastMax      time.Time                  // newest sample time written (by time, not by order)
-	lastThrottle map[throttleMark]time.Time // most recent marker per group and reason
-	manifestOK   bool                       // false when the last manifest write failed
+	firstOfRun    bool
+	priorClean    bool
+	lastMax       time.Time                  // newest sample time written (by time, not by order)
+	lastThrottle  map[throttleMark]time.Time // most recent marker per group and reason
+	lastScheduled map[string]scheduledSeen   // most recent scheduled marker per group
+	manifestOK    bool                       // false when the last manifest write failed
 
 	// gapInterval is the sample cadence in seconds used for gap detection.
 	// The host recorder leaves it at the configured core interval.

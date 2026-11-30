@@ -32,19 +32,30 @@ type throttleMark struct {
 
 func (m throttleMark) detail() string { return string(m.reason) + ":" + m.group }
 
-func parseThrottleDetail(detail string) (throttleMark, bool) {
-	word, group, ok := strings.Cut(detail, ":")
-	reason := throttleReason(word)
-	if !ok || group == "" || len(group) > 32 ||
-		(!reason.ownUsage() && reason != throttleStillRunning && reason != throttleFailing) {
-		return throttleMark{}, false
+// validGroupName is the shared rule for a group name inside a marker detail: one to 32 letters or digits, so the
+// detail can never carry free text.
+func validGroupName(group string) bool {
+	if group == "" || len(group) > 32 {
+		return false
 	}
 	for _, c := range group {
 		switch {
 		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9':
 		default:
-			return throttleMark{}, false
+			return false
 		}
+	}
+	return true
+}
+
+func parseThrottleDetail(detail string) (throttleMark, bool) {
+	word, group, ok := strings.Cut(detail, ":")
+	reason := throttleReason(word)
+	if !ok || (!reason.ownUsage() && reason != throttleStillRunning && reason != throttleFailing) {
+		return throttleMark{}, false
+	}
+	if !validGroupName(group) {
+		return throttleMark{}, false
 	}
 	return throttleMark{reason: reason, group: group}, true
 }
