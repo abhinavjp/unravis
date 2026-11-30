@@ -21,7 +21,7 @@ The Windows event log tailer (`internal/blackbox/events.go`, `events_source.go`,
 
 - One persistent pull-mode subscription per channel (allowlist query, no record-ID or time term), opened on the first round at the end of the log (no historical backfill) and closed with the group.
 - Idle round: 2 non-blocking reads (one per channel) and no log scan. A drained subscription is checked with a zero-timeout wait on its signal event; `EvtNext` runs again only after the service signals. Once a channel has a cursor above zero, an idle round also does the log-clear probe below: one unfiltered, reverse, one-record read per channel (it starts at the end of the log, no filter, no scan).
-- Busy round: at most 256 events attempted across both channels (`maxEventsPerTick`, fair share per channel), read in batches of 64, within a 750 ms cooperative read budget (`eventsReadBudget`). Events not delivered stay queued for the next round and the batch says `truncated`; nothing is lost.
+- Busy round: at most 256 events attempted across both channels (`maxEventsPerTick`, fair share per channel), read in batches of 64. There is no elapsed-time cut: a slow read is delivered late, never dropped (BL-804). Events not delivered stay queued for the next round and the batch says `truncated`; nothing is lost.
 - The one-record newest-ID read that detects a log clear runs only when a round fetched nothing and the channel cursor is above zero.
 - A failed read is returned for that round (group omitted, never 0). The next round re-creates the subscription once, from a bookmark at the last acknowledged record (or, while nothing is acknowledged yet, from the newest record the source saw when it opened). Only a "record no longer exists" answer falls back; any other failure is retried next round. If the bookmark cannot be used, the subscription restarts at the end of the log and the batch carries the `reset` and `lost` markers.
 - Wire format, caps and the acknowledge-after-store contract are unchanged.
@@ -50,7 +50,7 @@ WRONG = treats slowness as failure and is safe to change. KEEP = a real load or 
 | Server reads: probe 8 s, multi-file 40 s, Servers browse and plan 90 s, health checks 20 s / 60 s / 150 s | 8 to 150 s | read fails | WRONG (BL-814) |
 | Web read limit (`web/src/lib/requestTimeout.ts`) | 150 s | aborts the client while the server keeps working | WRONG (BL-814) |
 | Mongo `maxTimeMS` 10 s / 60 s, keeper `auditReadCap` 90 s, `OperationTimeout` 5 min | | server cancels the query (protects the server) | NEEDS-DESIGN |
-| `tickBudget` 5 s (SQL), Event Log read 750 ms | | cap on work per tick; the Event Log cursor continues, nothing lost | KEEP / design for partial tick |
+| `tickBudget` 5 s (SQL) | | cap on work per tick; the Event Log cursor continues, nothing lost | KEEP (Event Log read: record caps only, BL-804) |
 | One read in flight, row and byte caps, `LOCK_TIMEOUT 1000`, dial and handshake timeouts, 25 MB/s pull throttle | | real load or network guards | KEEP |
 
 Unconfirmed in the audit: a Redis timeout, whether the Go Salt master retries `ErrNoMinion`, and whether `sampler.maxReadFailures` counts slow reads.
