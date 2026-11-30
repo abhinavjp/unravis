@@ -14,6 +14,7 @@
   import TraceSources from './TraceSources.svelte';
   import { CaseApiError, listImports } from '../lib/cases';
   import { listSourceTags } from '../lib/caseTagsApi';
+  import { BLACKBOX_TAG_KIND } from '../lib/blackboxCase';
   import { ALL_SOURCES, NO_SOURCES, SOURCES_TEXT, composeSourceIds, fileSourceIds, reconnectFailedText, savedStillClosed, loadSources, mergeUniverse, saveSources, switchOnNew, toggleOutcome, unselectedLanes, type SourceSelection, type SourceUniverse } from '../lib/tracing/sources';
   import { allLanesVisible, toggleLane } from '../lib/tracing/toolbar';
   import { exportScrub } from '../lib/exportScrub.svelte';
@@ -205,9 +206,9 @@
     let source: SqlSource | null = null;
     let verdict: SqlAutoVerdict;
     try {
-      const [days, saved] = await Promise.all([fetchLaneDays(caseId), api.sqlConnections()]);
+      const [days, saved, tags] = await Promise.all([fetchLaneDays(caseId), api.sqlConnections(), listSourceTags(caseId).catch(() => null)]);
       if (seq !== sqlSeq) return;
-      source = pickSqlSource(days, Array.isArray(saved) ? saved : []);
+      source = pickSqlSource(days, Array.isArray(saved) ? saved : [], tags === null || tags.some((tag) => tag.kind === BLACKBOX_TAG_KIND));
       const windows = windowsOfBody(body);
       verdict = decideSqlRead({ source, days, incident: windows?.incident ?? null, reference: windows?.reference ?? null, demo: false, closed: false, enabled: sqlOn || confirmed });
     } catch {

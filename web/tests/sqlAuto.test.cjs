@@ -97,3 +97,16 @@ test('the read key is the same for the same source and window, different otherwi
   assert.equal(a, readKey(s, win('2026-10-25T00:00:00.000Z', '2026-10-25T06:00:00.000Z')));
   assert.notEqual(a, readKey({ ...s, database: 'Other' }, win('2026-10-25T00:00:00Z', '2026-10-25T06:00:00Z')));
 });
+
+test('a case that uses a Blackbox never borrows the only saved SQL connection', () => {
+  assert.equal(pickSqlSource([], [conn()], true), null, 'no SQL day and a Blackbox: no source, so nothing is read or asked');
+  assert.equal(pickSqlSource([], [conn()], false).connectionId, 'c1', 'a case without a Blackbox keeps the old behaviour');
+  const withDay = pickSqlSource([day({ id: 1, database: 'Brain' })], [conn()], true);
+  assert.equal(withDay.connectionId, 'c1', 'a SQL day the case chose itself is still used');
+});
+
+test('the Timeline passes the Blackbox tag to the source pick and treats an unreadable tag list as a Blackbox', () => {
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'src/components/TracingPaper.svelte'), 'utf8');
+  assert.match(src, /listSourceTags\(caseId\)\.catch\(\(\) => null\)/);
+  assert.match(src, /tags === null \|\| tags\.some\(\(tag\) => tag\.kind === BLACKBOX_TAG_KIND\)/);
+});

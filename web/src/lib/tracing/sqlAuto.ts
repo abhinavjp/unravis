@@ -23,15 +23,17 @@ const needsPassword = (item: SavedSqlConnection): boolean => item.auth === 'sql'
 /**
  * The case's SQL source. The newest saved SQL day names the connection (by label) and the database it was read from. A case with no
  * saved day uses the only saved connection there is, if there is exactly one. Anything else has no source: the person picks in Sources.
+ * A case that uses a Blackbox recording and has no SQL day of its own never borrows a saved connection: the recorder already holds that
+ * data, so the case must not read or ask for a database it never chose.
  */
-export function pickSqlSource(days: readonly LaneDay[], saved: readonly SavedSqlConnection[]): SqlSource | null {
+export function pickSqlSource(days: readonly LaneDay[], saved: readonly SavedSqlConnection[], caseUsesBlackbox = false): SqlSource | null {
   const newest = newestDay(days.filter((day) => day.kind === 'sql'));
   if (newest) {
     const match = saved.find((item) => labelOf(item) === newest.label);
     if (!match) return null;
     return { connectionId: match.id, label: labelOf(match), database: newest.database || match.database, needsPassword: needsPassword(match), remembered: true };
   }
-  if (saved.length !== 1) return null;
+  if (caseUsesBlackbox || saved.length !== 1) return null;
   const only = saved[0];
   return { connectionId: only.id, label: labelOf(only), database: only.database, needsPassword: needsPassword(only), remembered: false };
 }
