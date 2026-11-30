@@ -177,3 +177,29 @@ func TestEmptyRoundWithoutReasonKeepsOldText(t *testing.T) {
 		t.Fatalf("groupsText = %q, want events:227:empty", line)
 	}
 }
+
+// The reason must survive every wrapper BuildGroups can stack (lazy, every,
+// tracked): deleting a forwarding method would silently drop it from the log.
+func TestEmptyReasonForwardsThroughEveryWrapper(t *testing.T) {
+	src := &proc10FakeSource{}
+	proc10Instance(src, "w3wp", 4321, 1000, 10, 1000, 2000)
+	inner := newProc10TestGroup(t, src, []ResolvedTarget{{Key: "pool:gone", PID: 9999, Start: 1000, Runtime: 1}}, nil)
+	if _, err := inner.Collect(time.Unix(1000, 0), 15); err != nil {
+		t.Fatal(err)
+	}
+	tracker := &changeTracker{current: func() uint64 { return 0 }, acked: map[string]uint64{}}
+	wrappers := map[string]Group{
+		"lazy":    &lazyGroup{name: "proc10", real: inner},
+		"every":   &everyGroup{inner: inner},
+		"tracked": &trackedGroup{name: "proc10", tracker: tracker, inner: inner},
+		"stacked": &lazyGroup{name: "proc10", real: &everyGroup{inner: &trackedGroup{name: "proc10", tracker: tracker, inner: inner}}},
+	}
+	for name, g := range wrappers {
+		if got := emptyReasonOf(g); got != proc10ReasonNoProcess {
+			t.Errorf("%s: emptyReasonOf = %q, want %q", name, got, proc10ReasonNoProcess)
+		}
+	}
+	if got := emptyReasonOf(&lazyGroup{name: "proc10"}); got != "" {
+		t.Errorf("lazy group not built yet: reason = %q, want empty", got)
+	}
+}

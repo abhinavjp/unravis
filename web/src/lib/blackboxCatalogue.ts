@@ -200,19 +200,19 @@ export const RECORD_GROUPS: RecordGroup[] = [
   // source: groups_types.go Proc10Group and Proc10Target.
   {
     id: 'proc10',
-    title: '.NET 10 programs',
+    title: 'Watched programs: processor and memory',
     always: false,
     figures: [
       // source: groups_types.go Proc10Target.
       {
         id: 'proc10.detail',
-        label: '.NET 10 processor and memory',
-        hint: 'Processor and memory use for each watched .NET 10 program.',
+        label: 'Processor and memory of watched programs',
+        hint: 'Processor and memory use for each watched program.',
         details: {
-          what: 'How much processor and memory each watched .NET 10 program uses.',
+          what: 'How much processor and memory each watched program uses.',
           why: 'These figures separate one watched program from the load on the whole machine.',
           watch: 'A watched program with high processor use or memory that keeps growing.',
-          stored: TARGET_NUMBERS + ' Only watched .NET 10 targets are included.'
+          stored: TARGET_NUMBERS + ' Only watched targets are included, whatever .NET version they run.'
         }
       }
     ]
