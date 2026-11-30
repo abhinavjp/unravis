@@ -57,7 +57,7 @@ Unconfirmed in the audit: a Redis timeout, whether the Go Salt master retries `E
 
 ## Per-group footprint budgets (enforced in CI)
 
-The recorder must cost the server almost nothing, and each group has to stay that way on its own. The whole-tick gate (`budget_composition_test.go`) cannot say which group got more expensive, so every group in the collector catalogue has its own row below. `internal/blackbox/budget_pergroup_test.go` fails when a group allocates more bytes or more objects in a round than its row allows. It compares nothing with wall time: a slow read is never a failure, only memory and allocations are limited.
+The recorder must cost the server almost nothing, and each group has to stay that way on its own. The whole-tick gate (`budget_composition_test.go`) cannot say which group got more expensive, so every group in the collector catalogue has its own row below. `internal/blackbox/budget_pergroup_test.go` fails when a group allocates more bytes or more objects in a round than its row allows. It compares nothing with wall time: a slow read is never a failure, only memory and allocations are limited. The test is skipped under the race detector (it changes allocation sizes and counts, and the sqlLog figure moved past its row); the normal `go test` run enforces it.
 
 | Group | Tier | Cadence | Max bytes per round | Max allocs per round | Measured (bytes, allocs) |
 |---|---|---|---|---|---|
@@ -77,7 +77,7 @@ The recorder must cost the server almost nothing, and each group has to stay tha
 | `aspnet` | optional | every sample | 8,000 | 30 | 2,656 and 9 |
 | `clr` | optional | every sample | 20,000 | 90 | 6,768 and 28 |
 | `extraCounters` | optional | every sample | 17,000 | 65 | 5,400 and 21 |
-| `facts` | optional | once an hour (catalogue default) | 100,000 | 700 | 33,763 and 222 |
+| `facts` | optional | once an hour (catalogue default) | 100,000 | 700 | about 33,700 and 222 |
 | `paths` | optional | once an hour (catalogue default) | 8,000 | 70 | 2,456 and 22 |
 | `sqlLog` | optional | once a minute (the group polls itself) | 10,000 | 55 | 3,149 and 17 (see note 2) |
 

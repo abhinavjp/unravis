@@ -95,7 +95,7 @@ type groupBudget struct {
 var pgBudgets = map[string]groupBudget{
 	// measured 2756 B, 43 allocs
 	"redis": {maxBytesPerRound: 9000, maxAllocsPerRound: 130, core: true, fake: "in-memory Redis connection"},
-	// measured 33762 B, 222 allocs (one run; it runs once an hour)
+	// measured about 33.7 kB, 222 allocs (one run; it runs once an hour)
 	"facts": {maxBytesPerRound: 100000, maxAllocsPerRound: 700, cadence: time.Hour, cadenceKind: cadenceCatalogue, marker: markerNone, fake: "fake registry, 40 services, 30 certificates"},
 	// measured 2456 B, 22 allocs (one run; it runs once an hour)
 	"paths": {maxBytesPerRound: 8000, maxAllocsPerRound: 70, cadence: time.Hour, cadenceKind: cadenceCatalogue, marker: markerNone, fake: "fake file stat, 20 extra paths"},
@@ -337,6 +337,9 @@ func newPGEnv(t *testing.T) *pgEnv {
 		if err != nil {
 			return nil, err
 		}
+		if got := len(g.(*pathsGroup).list); got < len(FixedPaths())+maxExtraPaths {
+			return nil, fmt.Errorf("paths fixture: the group kept %d paths, want the fixed list plus %d extra", got, maxExtraPaths)
+		}
 		n := 0
 		g.(*pathsGroup).stat = func(p string) (os.FileInfo, error) {
 			n++
@@ -526,6 +529,9 @@ func TestPerGroupTableCoversCatalogue(t *testing.T) {
 
 // TestPerGroupFootprintBudget measures every group on its own and holds it to its row.
 func TestPerGroupFootprintBudget(t *testing.T) {
+	if raceEnabled {
+		t.Skip("allocation budgets are not measured under the race detector (it changes sizes and counts); the normal run enforces them")
+	}
 	env := newPGEnv(t)
 	groups := env.groups(t)
 
@@ -714,8 +720,12 @@ func TestPerGroupCadenceDeclaredAndVisible(t *testing.T) {
 			}
 		}
 		maxLanded := 1 + int((64*pgStep)/row.cadence)
-		if landed == 0 || landed > maxLanded {
-			t.Errorf("%s: landed in %d of 64 samples, want 1 to %d for a cadence of %v", name, landed, maxLanded, row.cadence)
+		minLanded := 1
+		if name == "sqlLog" {
+			minLanded = 2 // polled more than once: a group that polls once and stops must fail
+		}
+		if landed < minLanded || landed > maxLanded {
+			t.Errorf("%s: landed in %d of 64 samples, want %d to %d for a cadence of %v", name, landed, minLanded, maxLanded, row.cadence)
 		}
 		t.Logf("%s: cadence %v, in %d of 64 samples, marker when held back: %q", name, row.cadence, landed, observed)
 	}
