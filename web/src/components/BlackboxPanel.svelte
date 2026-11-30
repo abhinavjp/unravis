@@ -3,7 +3,7 @@
   import { formatTime } from '../lib/time';
   import { onMount, tick } from 'svelte';
   import {
-    applyWait, blackboxApi, defaultSettings, fieldProblemNow, needsReload, pcControls, refusalText, settingsChanges, settingsProblem, shownTime,
+    applyWait, blackboxApi, defaultSettings, fieldProblemNow, needsReload, pcControls, refusalText, settingsChanges, settingsProblem, shownTime, wholePercent,
     type BlackboxItem, type BlackboxList, type Settings, type SettingsProblem, type SnapshotAnswer, type ThisPc, shownBytes
   } from '../lib/blackbox';
   import { BB_REFUSAL, BB_TEXT as T, ageWords, applyChangePart, intervalWords, stateNextFor } from '../lib/copy/blackboxCopy';
@@ -373,7 +373,7 @@
               <p class="bb-note">{kindWord(item)}: {item.location}</p>
               {#if item.facts}
                 <p class="bb-note">{T.lastSample}: {sampleLine(item)}</p>
-                <p class="bb-note">{intervalFor(item.facts)}{#if item.facts.freePercent != null}. {T.diskFree}: {item.facts.freePercent}%{/if}</p>
+                <p class="bb-note">{intervalFor(item.facts)}{#if item.facts.freePercent != null}. {T.diskFree}: {wholePercent(item.facts.freePercent)}{/if}</p>
               {:else}
                 <p class="bb-note">{T.noRecordingYet}</p>
               {/if}
@@ -458,7 +458,7 @@
                 <div><dt>{T.samplesEvery}</dt><dd>{intervalFor(item.facts)}</dd></div>
                 <div><dt>{T.recorded}</dt><dd>{T.filesAndSamples(item.facts.files, item.facts.samples)}</dd></div>
                 <div><dt>{T.gaps}</dt><dd>{T.gapsText(item.facts.gaps, item.facts.unread ?? 0, item.facts.longestGapSeconds ?? 0)}</dd></div>
-                {#if item.facts.freePercent != null}<div><dt>{T.diskFree}</dt><dd>{item.facts.freePercent}%</dd></div>{/if}
+                {#if item.facts.freePercent != null}<div><dt>{T.diskFree}</dt><dd>{wholePercent(item.facts.freePercent)}</dd></div>{/if}
                 {#if item.facts.update}<div><dt>{T.updates}</dt><dd>{T.updateLine(item.facts.update)}</dd></div>{/if}
                 <div><dt>{T.host}</dt><dd>{item.facts.host}{#if item.facts.version}, {T.version} {item.facts.version}{/if}</dd></div>
               {:else}
@@ -549,7 +549,7 @@
               <HostCard {item} />
             {/if}
             {#if item.state.state !== 'not-found' && item.state.state !== 'not-placed' && item.state.state !== 'unreachable'}{#key item.id}<Diagnostics {item} />{/key}{/if}
-            {#if item.thisPc && thisPc.installed}{#key item.id}<SqlCollect {thisPc} />{/key}{/if}
+            {#if item.thisPc && thisPc.installed}{#key item.id}<SqlCollect {thisPc} onChecked={(found) => { if (list) list = { ...list, thisPc: found }; }} />{/key}{/if}
           </section>
             {/if}
       {/snippet}

@@ -85,6 +85,9 @@ type BlackboxDeps struct {
 	// added by an address or a share still counts as the Blackbox on this PC.
 	// nil uses the real ones (blackbox.LocalNames).
 	LocalNames func() []string
+	// SQLStatus returns what `unravis-blackbox sql-status --json` prints for the recorder installed on this PC. It only reads. nil
+	// means the recorder's SQL state is not asked for and the this-PC answer carries no sqlState.
+	SQLStatus func(ctx context.Context) ([]byte, error)
 }
 
 // WithBlackbox attaches the Blackbox pages.
@@ -300,13 +303,22 @@ type bbThisPC struct {
 	Installed bool `json:"installed"`
 	Running   bool `json:"running"`
 	// SQLInstalled and SQLRunning are the SQL service's state (UnravisBlackboxSql), from the service manager only.
-	SQLInstalled     bool   `json:"sqlInstalled,omitempty"`
-	SQLRunning       bool   `json:"sqlRunning,omitempty"`
-	Name             string `json:"name,omitempty"`
-	Folder           string `json:"folder,omitempty"`
-	Port             int    `json:"port,omitempty"`
-	Bind             string `json:"bind,omitempty"`
-	ConfigUnreadable bool   `json:"configUnreadable,omitempty"`
+	SQLInstalled bool `json:"sqlInstalled,omitempty"`
+	SQLRunning   bool `json:"sqlRunning,omitempty"`
+	// The recorder's own SQL state, from its sql-status: "ok", "needs-grant" or "waiting", why a refusal happened (reason), whether
+	// the grant script is to be shown, the script, the recorder's own sentence and the time of its last good read. Absent when the
+	// recorder was not asked or its answer was not understood.
+	SQLState         string     `json:"sqlState,omitempty"`
+	SQLReason        string     `json:"sqlReason,omitempty"`
+	SQLShowGrant     bool       `json:"sqlShowGrant,omitempty"`
+	SQLGrantScript   string     `json:"sqlGrantScript,omitempty"`
+	SQLSay           string     `json:"sqlSay,omitempty"`
+	SQLLastOK        *time.Time `json:"sqlLastOK,omitempty"`
+	Name             string     `json:"name,omitempty"`
+	Folder           string     `json:"folder,omitempty"`
+	Port             int        `json:"port,omitempty"`
+	Bind             string     `json:"bind,omitempty"`
+	ConfigUnreadable bool       `json:"configUnreadable,omitempty"`
 	// Listed is true when the list holds an entry that stands for it.
 	Listed  bool   `json:"listed"`
 	ListID  string `json:"listId,omitempty"`
@@ -569,6 +581,7 @@ func (h *handler) bbList(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	pc := b.thisPCBlock(entries, found, scanErr)
+	b.fillSQL(r.Context(), &pc)
 	b.markUpdate(&pc, items)
 	writeJSON(w, http.StatusOK, bbListAnswer{Items: items, ThisPC: pc, CanPack: b.deps.Program != nil}, maxResponseBytes)
 }
@@ -623,7 +636,7 @@ func (b *blackboxHub) thisPCBlock(entries []bbsaved.Entry, found *blackbox.Local
 	return t
 }
 
-func (h *handler) bbThisPCScan(w http.ResponseWriter, _ *http.Request) {
+func (h *handler) bbThisPCScan(w http.ResponseWriter, r *http.Request) {
 	if !h.bbReady(w) {
 		return
 	}
@@ -633,7 +646,9 @@ func (h *handler) bbThisPCScan(w http.ResponseWriter, _ *http.Request) {
 		return
 	}
 	found, scanErr := h.bb.scan()
-	writeJSON(w, http.StatusOK, h.bb.thisPCBlock(entries, found, scanErr), 16384)
+	pc := h.bb.thisPCBlock(entries, found, scanErr)
+	h.bb.fillSQL(r.Context(), &pc)
+	writeJSON(w, http.StatusOK, pc, 16384+bbSQLScriptMax)
 }
 
 /* ------------------------------------------------------- wizard targets */
