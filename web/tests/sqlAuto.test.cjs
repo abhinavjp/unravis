@@ -115,7 +115,7 @@ test('a Blackbox blocks borrowing unless the case chose a SQL Server; unreadable
 });
 
 test('the Timeline lists saved connections only when a Blackbox case could use one', () => {
-  const src = fs.readFileSync(path.join(root, 'src/components/TracingPaper.svelte'), 'utf8');
+  assert.ok(src.includes("blackboxBlocksBorrowing(tags, BLACKBOX_TAG_KIND)"));
   assert.match(src, /blackboxBlocksBorrowing(tags, BLACKBOX_TAG_KIND)/);
   assert.ok(src.includes("blocked && !days.some((day) => day.kind === 'sql') ? [] : await api.sqlConnections()"));
 });
