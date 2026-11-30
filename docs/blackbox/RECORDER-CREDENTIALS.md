@@ -90,7 +90,7 @@ The owner asked whether the Redis and Mongo steps that already exist when a case
 2. **Step 1, "Make the recorder's own read-only user"**: the app shows a generated script and Copy. Redis: `ACL SETUSER unravis-bb on >PASTE_A_PASSWORD -@all +ping +info +slowlog|get +latency|latest +client|list` (the exact commands in `internal/bbredis/allow.go`; no `CONFIG`, `KEYS` or `GET`). Mongo: `mongosh` creates the role from section 3 and the user, with a placeholder for the password. The revoke text is shown with it (`ACL DELUSER`, `db.dropUser`, `db.dropRole`). The app never makes or sees the password in the script; the person picks it.
 3. **Step 2, "Give the recorder the password"**: one box, typed once, never per case. The panel sends it by the key keeper handover (Q1) to `set-redis-password` / `set-mongo-credentials`, which tests it on the server before sealing it. The box clears at once; nothing shows it again.
 4. **Check again** (read-only, like SQL) and **Clear** (maps to `clear-redis-password` / `clear-mongo-credentials`).
-5. **A server this PC does not run (UK-01)**: steps 1 shows the script for the person to run there, step 2 shows the one command to run on that server (password typed on the server's own standard input). No secret goes through Salt (section 2, item 2).
+5. **A server this PC does not run (UK-01)**: step 1 shows the script for the person to run there, step 2 shows the one command to run on that server (password typed on the server's own standard input). No secret goes through Salt (section 2, item 2).
 
 ### 9.2 Changes this needs that do not exist yet
 
@@ -105,5 +105,24 @@ Reach path: header Blackbox button -> the server's status card -> section "Redis
 
 ### 9.4 Questions for the owner (defaults in bold)
 
-- **Q4. A Redis user without a password.** SQL needs no stored secret. For Redis a restricted user with `nopass` would also need none, but then any program on that PC could read the slow log and client list over the loopback connection. Default: **a password** (the owner decides; the script shows both variants only if told to).
+- **Q4. A Redis user without a password.** SQL needs no stored secret. For Redis a restricted user with `nopass` would also need none, but then any program on that PC could read the slow log and client list over the loopback connection. Default: **a password** (the owner decides; the script shows one variant, with a password).
 - **Q5. Mongo certificate login instead of a password.** Default: **password (SCRAM) first**; certificate login is a later slice.
+
+### 9.5 Same fields as the Case-create wizards (owner ruling, 2026-11-30)
+
+The owner wants Redis and Mongo to look and behave the same when a person adds them to a case and when they connect the recorder. Read in the code: `MongoClassify.svelte` + `wizardSourcesCopy.ts` (Mongo), `ReachableCheck.svelte` (Redis).
+
+| Order | Case wizard Mongo | Case wizard Redis | Connect the recorder, Mongo | Connect the recorder, Redis |
+|---|---|---|---|---|
+| 1 | Use a saved connection (picker, "(password saved)", "Type a new connection") | none | **Same** | **New, same words and style as Mongo** |
+| 2 | Connection address (hint: "For example: mongodb://host:27017. If you type the user name and password below, leave them out of the address.") | Address (hint: "A host name or an address, with a port if it is not the usual one…") | **Same** | **Same** (Address) |
+| 3 | Encryption and server trust | none | Same, under "More options" | not used (Redis TLS is a later slice) |
+| 4 | Audit log collection | none | Not used (case only) | not used |
+| 5 | User name (optional) | none | Same; prefilled with the recorder's read-only user | **New, same style** |
+| 6 | Password (optional), placeholder "Kept for this connection" | none | Same label; typed once; carried to the recorder (no retyping) | **New, same style** |
+| 7 | Login database (optional) | none | Same, under "More options" | not used |
+| 8 | Button "Test and list databases" / "Testing…"; "Connected to: …" | "Check and add" / "Checking…" / "Check again" | **Same words** | "Check" (nothing is added to a case) |
+
+What is only in the recorder flow (new, nothing to reuse): the read-only user script and its "where to run it" lines, the "Give the recorder access" step (seal on this PC, or the one command on another server), the status chips, and the done step that links to where the readings appear. SQL keeps its own pattern ("Turn on with the recorder's Windows login", `blackboxSqlCopy.ts`: `turnOnWindows`, `windowsScriptIntro`, `windowsRan`, `copy`/`copied`) and has no connection fields because the recorder signs in with its own Windows login.
+
+Build note: the Mongo field block moves into one shared form component used by `MongoClassify` and the Connect modal; Redis gets User name and Password in the same component style. Only the test route differs (the case wizard tests from the app's PC; the recorder checks on the server it lives on).
