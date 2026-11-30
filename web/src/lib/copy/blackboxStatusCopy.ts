@@ -3,6 +3,10 @@ import type { LintEntry } from './copylint';
 /** Words for the summary line and the "What it records" cards on a Blackbox status screen. Plain words, only what Unravis has read. */
 export const BBS_TEXT = {
   stripLabel: 'Recording summary',
+  // The same verdict and scope line as What happened in the charts. Only to be shown when the recording state says it is running.
+  verdictOk: 'The recorder is working normally. Nothing to do about the recorder.',
+  verdictScope: 'This is about the recorder only. For the server itself, read the charts and the Windows events.',
+  heldInRecording: (n: number): string => (n === 1 ? '1 reading was held back' : n + ' readings were held back') + ' in the recording. See What happened.',
   usedOf: (used: string, cap: string): string => used + ' used of ' + cap,
   usedOnly: (used: string): string => used + ' recorded',
   since: (when: string): string => 'Recording since ' + when,
@@ -56,6 +60,7 @@ export function blackboxStatusCopyEntries(): LintEntry[] {
       : id === 'usedOf' ? BBS_TEXT.usedOf('412 MB', '5 GB')
       : id === 'usedOnly' ? BBS_TEXT.usedOnly('412 MB')
       : id === 'since' ? BBS_TEXT.since('26 Nov 18:55')
+      : id === 'heldInRecording' ? BBS_TEXT.heldInRecording(3)
       : id === 'kept' ? BBS_TEXT.kept(14)
       : id === 'sqlLastOk' ? BBS_TEXT.sqlLastOk('18:55')
       : id === 'sqlNoteRetrying' ? BBS_TEXT.sqlNoteRetrying(3)

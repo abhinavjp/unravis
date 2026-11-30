@@ -160,7 +160,7 @@
       </div>
     {:else}
       <Eli10Toggle />
-      <button type="button" class="header-button" aria-haspopup="dialog" aria-expanded={isOpen(blackbox.id)} onclick={blackbox.open}>{blackbox.label}</button>
+      <button type="button" class="header-button" data-tour="blackbox-button" aria-haspopup="dialog" aria-expanded={isOpen(blackbox.id)} onclick={blackbox.open}>{blackbox.label}</button>
       <button type="button" class="header-button" aria-haspopup="dialog" aria-expanded={isOpen(servers.id)} onclick={servers.open}>{servers.label}</button>
       <button type="button" class="header-button" aria-haspopup="dialog" aria-expanded={isOpen(mcp.id)} data-testid="open-mcp" onclick={mcp.open}>{mcp.label}</button>
       {#if chip.text}<button type="button" class="header-button version-chip" class:attention={chip.pip !== 'none'} aria-haspopup="dialog" aria-expanded={isOpen(updatesEntry.id)} aria-label={UPD_TEXT.chipLabel(chip.text)} data-testid="version-chip" onclick={updatesEntry.open}>{#if chip.pip !== 'none'}<span class="pip" class:busy={chip.pip === 'busy'} aria-hidden="true"></span>{/if}{chip.text}</button>{/if}

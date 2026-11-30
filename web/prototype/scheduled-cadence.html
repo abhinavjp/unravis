@@ -43,13 +43,14 @@ h1, h2, h3, h4, p, ul, dl, dd, figure { margin: 0; }
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
 
 /* The PROTOTYPE bar sits outside the app window and is not part of Unravis. */
-.proto { flex: none; position: relative; z-index: 100000; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 6px 16px; background: #f2c94c; color: #1a1400; font-size: 12px; font-family: var(--font); }
-.proto b { font-weight: 700; letter-spacing: .04em; }
-.proto .days { display: flex; flex-wrap: wrap; gap: 4px 6px; }
+.proto { flex: none; position: relative; z-index: 100000; padding: 6px 16px; background: #f2c94c; color: #1a1400; font-size: 12px; font-family: var(--font); }
+.proto summary { width: fit-content; cursor: pointer; font-weight: 600; }
+.proto-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding-top: 4px; }
+.proto .days, .proto .memory { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.proto .memory { flex-basis: 100%; }
 .proto button { min-height: 28px; padding: 2px 10px; background: transparent; color: #1a1400; border: 1px solid #1a1400; border-radius: 2px; font-size: 13px; }
 .proto button[aria-pressed="true"] { background: #1a1400; color: #fff6d6; }
 .proto button:focus-visible { outline: 2px solid #1a1400; outline-offset: 2px; }
-.proto .note { margin-left: auto; }
 
 /* The app window. Every layer is positioned inside it, so the bar above stays reachable. */
 .win { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; isolation: isolate; background: var(--bg); }
@@ -65,7 +66,7 @@ h1, h2, h3, h4, p, ul, dl, dd, figure { margin: 0; }
 .header-button { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 8px; color: var(--text-2); background: transparent; border: 1px solid transparent; border-radius: var(--radius-sm); font-size: 13px; font-weight: 500; }
 .header-button:hover { color: var(--text); background: var(--surface-2); }
 .header-button[aria-expanded="true"] { color: var(--text); }
-.ver { padding: 1px 8px; color: var(--text-2); background: var(--surface-2); border-radius: 999px; font-size: 12px; font-family: var(--mono); }
+.ver { padding: 1px 8px; color: var(--text-2); background: var(--surface-2); border: 0; border-radius: 999px; font-size: 12px; font-family: var(--mono); }
 
 /* Start screen (StartScreen.svelte) */
 .page { flex: 1; min-height: 0; overflow: auto; }
@@ -102,7 +103,6 @@ h1, h2, h3, h4, p, ul, dl, dd, figure { margin: 0; }
 /* Blackbox panel (BlackboxPanel.svelte) */
 .bb-body { display: grid; gap: var(--space-4); align-content: start; min-width: 0; margin-top: var(--space-3); }
 .bb-nutshell { padding: var(--space-3); font-size: 13px; line-height: 1.5; background: var(--surface-2); border-radius: var(--radius-sm); }
-.bb-label { font-weight: 600; margin-right: 4px; }
 .bb-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .bb-note { font-size: 12px; color: var(--text-2); overflow-wrap: anywhere; }
 .bb-list { display: grid; margin: 0; padding: 0; list-style: none; }
@@ -111,7 +111,7 @@ h1, h2, h3, h4, p, ul, dl, dd, figure { margin: 0; }
 .bb-row-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font-size: 14px; }
 .bb-chip { padding: 1px 8px; color: var(--text-2); background: var(--surface-2); border-radius: 999px; font-size: 12px; font-weight: 500; }
 .bb-sticker { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; line-height: 1.5; white-space: nowrap; }
-.bb-sticker.good { color: var(--tone-ok); background: color-mix(in srgb, var(--tone-ok) 10%, var(--surface)); }
+.bb-sticker.good { color: color-mix(in srgb, var(--tone-ok) 76%, var(--text)); background: color-mix(in srgb, var(--tone-ok) 10%, var(--surface)); }
 .bb-sticker.idle { color: var(--text-2); background: var(--surface-2); }
 
 /* Status pop-up (WizardDialog.svelte) */
@@ -127,13 +127,10 @@ dialog.pop .x { position: absolute; top: var(--space-3); right: var(--space-3); 
 .bb-block { display: grid; gap: var(--space-3); min-width: 0; }
 .bb-block p { font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
 .bb-block p.bb-note { font-size: 12px; }
-.bb-block p.bb-ready { font-size: 16px; font-weight: 600; }
-.bb-block p.bb-next { padding-left: var(--space-3); border-left: 3px solid var(--accent); }
 .bb-facts { display: grid; gap: 4px; font-size: 13px; }
 .bb-facts div { display: flex; gap: 10px; min-width: 0; }
 .bb-facts dt { flex: 0 0 150px; color: var(--text-2); }
 .bb-facts dd { min-width: 0; overflow-wrap: anywhere; }
-.bb-confirm { display: grid; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-2); }
 .bb-host { display: grid; gap: var(--space-3); min-width: 0; }
 .bb-host h3 { font-size: 14px; font-weight: 600; }
 .bb-host summary { width: fit-content; font-size: 13px; font-weight: 500; color: var(--text); }
@@ -152,10 +149,13 @@ dialog.bbc[open] { display: flex; }
 .bbc-head .titles { display: grid; gap: 2px; flex: 1 1 160px; min-width: 0; }
 .bbc-head .x { margin-left: auto; }
 [tabindex="-1"]:focus, [tabindex="-1"]:focus-visible { outline: none; }
+#windows-events-title:focus { outline: 2px solid var(--focus); outline-offset: 2px; }
+.bbc-nearby-time { font-weight: 700; text-decoration: underline; }
 .bbc-note { font-size: 12px; color: var(--text-2); }
 .bbc-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.bbc-chips:empty { display: none; }
 .bbc-chip { padding: 1px 8px; color: var(--text-2); background: var(--surface-2); border-radius: 999px; font-size: 12px; font-weight: 500; white-space: nowrap; }
-.bbc-chip.warn { color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, var(--surface)); }
+.bbc-chip.warn { color: color-mix(in srgb, var(--warn) 76%, var(--text)); background: color-mix(in srgb, var(--warn) 12%, var(--surface)); }
 .bbc-bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-5); padding: var(--space-2) var(--space-5); border-bottom: 1px solid var(--line); }
 .bbc-grp { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .bbc-grp > span { font-size: 12px; color: var(--text-2); }
@@ -184,6 +184,10 @@ dialog.bbc[open] { display: flex; }
 .bbc-chart-area { display: grid; align-content: start; gap: var(--space-4); min-width: 0; min-height: 0; padding: var(--space-4) var(--space-5) var(--space-6); overflow: auto; }
 .bbc-intro { display: grid; gap: var(--space-2); padding: var(--space-3) var(--space-4); background: var(--surface-2); border-left: 3px solid var(--accent); border-radius: var(--radius-sm); }
 .bbc-intro h3 { font-size: 14px; font-weight: 600; }
+.bbc-explain { display: grid; gap: 4px; padding: var(--space-2) var(--space-3); font-size: 13px; }
+.bbc-explain p { max-width: 66ch; }
+.tutorial-button { white-space: nowrap; }
+.shell-head .tutorial-button, .drawer-header .tutorial-button { margin-top: 4px; }
 .bbc-intro ol { margin: 0; padding-left: 18px; display: grid; gap: 2px; font-size: 13px; }
 .bbc-intro .bb-actions { margin-top: 2px; }
 .bbc-legend { display: flex; flex-wrap: wrap; gap: 4px var(--space-4); margin-bottom: 4px; font-size: 13px; }
@@ -209,8 +213,12 @@ dialog.bbc[open] { display: flex; }
 .bbc-meaning p { font-size: 13px; }
 .bbc-sec { display: grid; gap: var(--space-3); min-width: 0; }
 .bbc-h { font-size: 16px; font-weight: 600; }
+.bbc-extra summary { cursor: pointer; }
+.bbc-extra .table-wrap { margin-top: var(--space-2); }
 .bbc-hint { font-size: 12px; color: var(--text-2); max-width: 70ch; }
 .bbc-tl { display: grid; gap: 6px; }
+.bbc-lanes summary { width: fit-content; cursor: pointer; font-size: 13px; }
+.bbc-lanes .bbc-tl { margin-top: 6px; }
 .bbc-lane { display: grid; grid-template-columns: 120px minmax(0, 1fr); align-items: center; gap: 8px; }
 .bbc-lane-name { font-size: 12px; color: var(--text-2); }
 .bbc-lane-track { position: relative; height: 24px; background: var(--bg); border: 1px solid var(--line); }
@@ -222,28 +230,43 @@ dialog.bbc[open] { display: flex; }
 .bbc-quiet { display: grid; gap: 4px; padding: var(--space-2) var(--space-3); border: 1px dashed var(--control-line); border-radius: var(--radius-sm); color: var(--text-2); }
 .bbc-quiet .qhead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); width: 100%; padding: 2px 0; text-align: left; font-size: 13px; color: var(--text); background: none; border: 0; }
 .bbc-quiet .qhead .show { margin-left: auto; color: var(--text-2); }
-.bbc-quiet .parts { font-size: 12px; }
 .bbc-quiet ul { margin: 4px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; }
 .bbc-quiet li { display: flex; flex-wrap: wrap; gap: 4px var(--space-3); font-size: 13px; color: var(--text); }
 .bbc-quiet li span { color: var(--text-2); }
 .bbc-quiet p { font-size: 12px; }
 .bbc-what { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+#happened-notes { scroll-margin-top: 8px; }
 .bbc-dot { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--surface-2); color: var(--text-2); }
 .bbc-dot.warn { color: var(--warn); } .bbc-dot.info { color: var(--series-1); }
 .bbc-ttl { flex: 0 1 auto; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
 .bbc-verdict { font-size: 12px; color: var(--text-2); }
-.bbc-sub { flex: 1 1 100%; font-size: 12px; color: var(--text-2); }
+.bbc-head .bbc-verdict { font-size: 1em; font-weight: 600; color: var(--text); }
+.bbc-gap-action { justify-self: start; margin-top: var(--space-1); }
+.bbc-range-note { flex-basis: 100%; }
 .bbc-when { white-space: nowrap; font-family: var(--mono); font-size: 12px; color: var(--text-2); width: 1%; }
 .help { margin-left: auto; display: inline-grid; place-items: center; flex: none; width: 24px; height: 24px; padding: 0; font-size: 12px; color: var(--text-2); background: transparent; border: 1px solid var(--control-line); border-radius: 50%; }
 .help[aria-expanded="true"] { color: var(--text); background: var(--surface-2); }
 .bbc-help { flex: 1 1 100%; margin-top: 4px; padding: 8px 12px; font-size: 13px; background: var(--surface-2); border-radius: var(--radius-sm); }
+
+/* Like a hint, the tutorial sits outside the scrollable app layers. */
+.tour { position: fixed; inset: 0; z-index: 100001; overflow: hidden; }
+.tour-target { position: absolute; border: 2px solid var(--focus); border-radius: var(--radius-sm); box-shadow: 0 0 0 200vmax var(--scrim); }
+.tour-pop { position: absolute; width: min(340px, calc(100% - 24px)); max-height: calc(100% - 24px); overflow: auto; display: grid; gap: var(--space-3); padding: var(--space-3); font-size: 13px; background: var(--surface-2); border: 1px solid var(--control-line); border-radius: var(--radius-sm); box-shadow: 0 12px 32px var(--scrim); }
+.tour-pop h2 { font-size: 15px; font-weight: 600; margin: 2px 0; }
+.tour-count { font-size: 12px; color: var(--text-2); }
+.tour-example { flex-basis: 100%; font-size: 12px; font-weight: 600; color: var(--text); }
+.tour-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.tour-actions .quiet-button { margin-left: auto; }
+body:has(.tour:not([hidden])) :is(.drawer, dialog[open]) { animation: none; }
+.toast { position: fixed; z-index: 100002; bottom: 16px; left: 50%; width: max-content; max-width: calc(100% - 32px); translate: -50%; pointer-events: none; }
+.toast:not(:empty) { padding: var(--space-2) var(--space-3); color: var(--text); background: var(--surface-2); border: 1px solid var(--control-line); border-radius: var(--radius-sm); box-shadow: 0 4px 16px var(--scrim); }
 
 @media (max-width: 900px) {
   .cards { grid-template-columns: minmax(0, 1fr); }
   .start { padding: var(--space-5) var(--space-4); }
   .topbar { padding: 4px 16px; }
   .nav { margin-left: 0; }
-  .bbc-main { grid-template-columns: minmax(0, 1fr); overflow: auto; align-content: start; }
+  .bbc-main { grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; overflow: auto; }
   .bbc-side { border-right: 0; border-bottom: 1px solid var(--line); overflow: visible; }
   .bbc-chart-area { overflow: visible; }
   .bbc-head, .bbc-bar { padding-left: var(--space-3); padding-right: var(--space-3); }
@@ -256,44 +279,71 @@ dialog.bbc[open] { display: flex; }
   .bb-facts dt { flex-basis: 110px; }
   .table-wrap { overflow-x: auto; }
 }
-@media (max-width: 520px) { .proto .note { margin-left: 0; flex-basis: 100%; } }
+@media (max-width: 600px) {
+  body:has(.tour:not([hidden])) .proto-controls { display: none; }
+  button, input, summary, .header-button, .proto button, .bbc-seg button,
+  dialog.pop .x, .bbc-figs .rowbtn { min-width: 44px; min-height: 44px; }
+  .bbc-seg button { margin-left: 0; }
+  .bbc.happened .help { border-radius: var(--radius-sm); }
+  .proto > summary, .bb-host summary, .bbc-extra > summary, .bbc-lanes > summary { padding-block: 11px; }
+  .bbc-pick label { min-height: 44px; }
+  .bbc-pick input { min-width: 0; min-height: 0; }
+  .bbc-gap-action { width: 100%; height: 44px; }
+}
+@media (max-width: 520px) {
+  .bbc-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 2px var(--space-2); padding-block: var(--space-2); }
+  .bbc-head .titles { grid-column: 1 / -1; grid-row: 1; }
+  .bbc-head h2 { padding-right: 44px; }
+  .bbc-head .bbc-verdict { padding-right: 44px; }
+  .bbc-head .x { grid-column: 2; grid-row: 1; }
+  .bbc-head .tutorial-button { grid-column: 1; grid-row: 2; justify-self: start; }
+  .bbc-head .bbc-chips { grid-column: 2; grid-row: 2; justify-self: end; align-self: center; }
+  .bbc-bar { gap: 4px; }
+  .bbc-grp { width: 100%; gap: 2px var(--space-2); }
+  .bbc-seg button { font-size: 12px; padding-inline: 5px; }
+}
 </style>
 </head>
 <body>
 
-<div class="proto" id="proto">
-  <b>PROTOTYPE</b>
-  <span id="egLabel">Example day:</span>
-  <div class="days" id="days" role="group" aria-labelledby="egLabel"></div>
-  <span class="note">Sample notes in the recorder’s real formats. No live server data yet. Only the path Blackbox, Open status, Open charts, What happened is live.</span>
-</div>
+<details class="proto" id="proto">
+  <summary>Prototype controls</summary>
+  <div class="proto-controls">
+    <span id="egLabel">Example day:</span>
+    <div class="days" id="days" role="group" aria-labelledby="egLabel"></div>
+    <div class="memory" id="memory" role="group" aria-labelledby="memoryLabel"><span id="memoryLabel">Tutorial memory:</span></div>
+    <p>Start the tutorial shows all 8 steps. Start the tutorial: this screen shows 3 steps.</p>
+  </div>
+</details>
 
 <div class="win" id="win">
   <div class="shell" id="shell">
     <header class="topbar">
       <div class="brand"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><span>Unravis</span></div>
       <nav class="nav" aria-label="Main">
-        <button type="button" class="header-button" aria-pressed="false" data-proto-inert>Explain simply</button>
+        <button type="button" class="header-button" aria-pressed="false" data-stub>Explain simply</button>
         <button type="button" class="header-button" id="btnBb" aria-haspopup="dialog">Blackbox</button>
-        <button type="button" class="header-button" data-proto-inert>Servers</button>
-        <button type="button" class="header-button" data-proto-inert>AI access</button>
-        <button type="button" class="header-button" data-proto-inert>Glossary</button>
-        <span class="ver">rc.69</span>
-        <button type="button" class="header-button" data-proto-inert aria-label="Time zone: UTC">UTC</button>
-        <button type="button" class="header-button" data-proto-inert aria-label="Theme">
+        <button type="button" class="header-button" data-stub>Servers</button>
+        <button type="button" class="header-button" data-stub>AI access</button>
+        <button type="button" class="header-button" data-stub>Glossary</button>
+        <button type="button" class="ver" data-stub>rc.69</button>
+        <button type="button" class="header-button" data-stub aria-label="Time zone: UTC">UTC</button>
+        <button type="button" class="header-button" data-stub aria-label="Theme">
           <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3.2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
         </button>
+        <button type="button" class="secondary-button tutorial-button" id="tutorial-header">Start the tutorial</button>
       </nav>
     </header>
     <main class="page" id="page">
       <div class="start">
         <h2>Start an investigation</h2>
+        <p>Blackbox records how servers are doing. Open Blackbox to check a recorder or see what happened.</p>
         <div class="cards">
-          <section class="card" aria-labelledby="c1"><h3 id="c1">Your cases on this computer</h3><p>No cases yet. Create a new case to begin.</p></section>
-          <section class="card" aria-labelledby="c2"><h3 id="c2">Open with a case code</h3><p>Type a case code to open a case on this computer.</p>
-            <div class="row"><input type="text" aria-label="Case code" data-proto-inert><button type="button" class="secondary-button" data-proto-inert>Open</button></div></section>
-          <section class="card" aria-labelledby="c3"><h3 id="c3">Create a new one</h3><p>Start a new case and add the logs and data you want to look at.</p>
-            <div><button type="button" class="primary-button" data-proto-inert>Create a new case</button></div></section>
+          <section class="card" aria-labelledby="c1"><h3 id="c1">Your cases on this computer</h3><p>No cases yet.</p></section>
+          <section class="card" aria-labelledby="c2"><h3 id="c2">Open with a case code</h3>
+            <div class="row"><input type="text" aria-label="Case code" data-proto-inert><button type="button" class="secondary-button" data-stub>Open</button></div></section>
+          <section class="card" aria-labelledby="c3"><h3 id="c3">Start with your logs</h3>
+            <div><button type="button" class="primary-button" data-stub>Create a new case</button></div></section>
         </div>
       </div>
     </main>
@@ -302,24 +352,24 @@ dialog.bbc[open] { display: flex; }
   <div class="scrim" id="scrimD" hidden></div>
   <aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle" hidden>
     <div class="drawer-header">
-      <div><h2 id="drawerTitle" tabindex="-1">Blackbox</h2><p>A recorder you place on a server. It is not part of any case.</p></div>
+      <div><h2 id="drawerTitle" tabindex="-1">Blackbox</h2><button type="button" class="secondary-button tutorial-button" id="tutorial-panel">Start the tutorial</button></div>
       <button type="button" class="x" id="closeD" aria-label="Close the Blackbox panel">×</button>
     </div>
     <div class="bb-body">
-      <div class="bb-nutshell"><span class="bb-label">In a nutshell</span> Think of the black box in an aeroplane. It records quietly all the time. When something goes wrong, you open the recording and look. Unravis reads what it has recorded. It never changes your server.</div>
+      <p class="bb-nutshell">Blackbox records how a server is doing so you can look back when something goes wrong.</p>
       <div class="bb-actions">
-        <button type="button" class="primary-button" data-proto-inert>Place a Blackbox</button>
-        <button type="button" class="secondary-button" data-proto-inert>Scan this PC</button>
-        <button type="button" class="quiet-button" data-proto-inert>Add one by folder, share or address</button>
+        <button type="button" class="primary-button" data-stub>Place a Blackbox</button>
+        <button type="button" class="secondary-button" data-stub>Scan this PC</button>
+        <button type="button" class="quiet-button" data-stub>Add one by folder, share or address</button>
       </div>
       <p class="bb-note">Unravis reads your servers. It never changes them. On this PC it can start, stop, change or remove its own Blackbox, and Windows asks you first.</p>
       <ul class="bb-list" aria-label="Blackbox">
         <li class="bb-row" id="cardA"></li>
         <li class="bb-row">
-          <div class="bb-row-head"><strong>BG-SRV-DB-02</strong><span class="bb-sticker idle">Stopped</span></div>
+          <div class="bb-row-head"><strong>BG-SRV-DB-02</strong><span class="bb-sticker idle">■ Stopped</span></div>
           <p class="bb-note">Network share: \\BG-SRV-DB-02\Blackbox$</p>
-          <p class="bb-note">Last sample: 09:41, 30 Nov</p>
-          <div class="bb-actions"><button type="button" class="secondary-button" data-proto-inert aria-label="Open status: BG-SRV-DB-02">Open status</button></div>
+          <p class="bb-note">Last reading: 09:41, 30 Nov</p>
+          <div class="bb-actions"><button type="button" class="secondary-button" data-stub aria-label="Open status: BG-SRV-DB-02">Open status</button></div>
         </li>
       </ul>
     </div>
@@ -329,7 +379,7 @@ dialog.bbc[open] { display: flex; }
   <dialog class="pop" id="pop" aria-modal="true" aria-labelledby="popTitle">
     <div class="frame">
       <button type="button" class="x" id="closeP1" aria-label="Close this Blackbox">×</button>
-      <div class="shell-head"><h2 class="bb-pop-title" id="popTitle" tabindex="-1">BG-SRV-UK-01 <span class="bb-sticker good">Running</span><span class="bb-chip">this PC</span></h2></div>
+      <div class="shell-head"><h2 class="bb-pop-title" id="popTitle" tabindex="-1">BG-SRV-UK-01 <span class="bb-sticker good">▶ Running</span><span class="bb-chip">this PC</span></h2><button type="button" class="secondary-button tutorial-button" id="tutorial-status">Start the tutorial</button></div>
       <div class="shell-body" id="popBody"></div>
       <div class="shell-foot"><button type="button" class="secondary-button" id="closeP2">Close</button></div>
     </div>
@@ -338,6 +388,23 @@ dialog.bbc[open] { display: flex; }
   <div class="scrim" id="scrimC" hidden></div>
   <dialog class="bbc" id="charts" aria-modal="true" aria-labelledby="chartsTitle"></dialog>
 </div>
+
+<div class="tour" id="tour" hidden>
+  <div class="tour-target" aria-hidden="true"></div>
+  <section class="tour-pop" role="dialog" aria-modal="true" aria-labelledby="tourTitle" aria-describedby="tourCount tourText tourExample" tabindex="-1">
+    <div>
+      <p class="tour-count" id="tourCount"></p>
+      <h2 id="tourTitle"></h2>
+      <p id="tourText" aria-live="polite" aria-atomic="true"></p>
+    </div>
+    <div class="tour-actions">
+      <button type="button" class="secondary-button" id="tourBack">Back</button>
+      <button type="button" class="primary-button" id="tourNext">Next</button>
+      <button type="button" class="quiet-button" id="tourSkip" title="Press Esc to close and see the tour later">Skip tour</button>
+    </div>
+  </section>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
 
 <script>
 (() => {
@@ -355,34 +422,49 @@ const words = n => n + (n === 1 ? ' minute' : ' minutes');
 const FROM = 492, TO = 724;                       /* recorded span 08:12 to 12:04 */
 const pct = m => ((m - FROM) / (TO - FROM)) * 100;
 const HOST = 'BG-SRV-UK-01';
+const RECORDER_OK = 'The recorder is working normally. Nothing to do about the recorder.';
+const RECORDER_ONLY = 'This is about the recorder only. For the server itself, read the charts and the Windows events.';
+const RECORDED_RANGE = 'Nothing is recorded before 08:12 UTC, so earlier hours, such as overnight, cannot be checked here.';
+const HELD_BACK = 'Held back means the recorder skipped one reading on purpose so it would not slow your server.';
+
+const toast = $('#toast');
+let toastTimer;
+function showToast(message) {
+  clearTimeout(toastTimer);
+  toast.textContent = message;
+  toastTimer = setTimeout(() => { toast.textContent = ''; }, 3000);
+}
+D.addEventListener('click', event => {
+  if (event.target.closest('[data-stub]')) showToast('Not part of this prototype. The real app does this.');
+});
 
 /* ---- Wording and checks carried over from the earlier prototype ---- */
 /* Real plain names: web/src/lib/blackboxCatalogue.ts titles. */
-const PART = { facts: 'Server facts', paths: 'Log and config file paths', sqlLog: 'SQL Server error log', proc10: 'Watched programs: processor and memory', procIO: 'Watched program activity', aspnet: 'ASP.NET', clr: '.NET Framework programs', iis: 'Web workers', http: 'Web request queues', extraCounters: 'Extra Windows counters' };
+const PART = { facts: 'Server details', paths: 'Log and settings file locations', sqlLog: 'SQL Server error log', proc10: 'Watched programs’ processor and memory', procIO: 'Watched program activity', aspnet: 'Web app readings', clr: 'Windows program readings', iis: 'Web server processes', http: 'Waiting web requests', extraCounters: 'Extra Windows readings' };
 const REASON = {
-  'own-cpu':       { chip: 'recorder busy',   why: 'The recorder was using more of this PC’s processor than its limit, so it read this part less often. The core readings (CPU, memory, disk, network) were never slowed. Nothing for you to do.' },
-  'own-heap':      { chip: 'recorder memory', why: 'The recorder was holding more memory than its limit, so it read this part less often. The core readings were never slowed. Nothing for you to do.' },
-  'own-private':   { chip: 'recorder memory', why: 'The recorder was holding more memory than its limit, so it read this part less often. The core readings were never slowed. Nothing for you to do.' },
-  'still-running': { chip: 'still reading',   why: 'The last reading of this part had not finished, so this round skipped it. Nothing else was affected. Nothing for you to do.' },
-  'failing':       { chip: 'retrying later',  why: 'This part failed three times in a row, so the recorder waits longer between tries. The core readings were not affected. It tries again by itself; if it keeps failing, the note repeats here.' }
+  'own-cpu':       { chip: 'recorder at its limit', why: 'The recorder held back this reading because it reached its processor limit. The main readings (processor, memory, disk, network) carried on. Nothing for you to do.' },
+  'own-heap':      { chip: "recorder's own memory", why: 'The recorder held back this reading because it reached its memory limit. The main readings (processor, memory, disk, network) carried on. Nothing for you to do.' },
+  'own-private':   { chip: "recorder's own memory", why: 'The recorder held back this reading because it reached its memory limit. The main readings (processor, memory, disk, network) carried on. Nothing for you to do.' },
+  'still-running': { chip: 'last read still running', why: 'The recorder held back this reading while the previous one was still running. Nothing for you to do.' },
+  'failing':       { chip: 'will retry', why: 'The recorder skipped this reading after three failures. It tries again by itself. The main readings (processor, memory, disk, network) carried on. Nothing for you to do now.' }
 };
 const EVERY = secs => secs === 3600 ? 'once an hour' : secs === 60 ? 'once a minute' : secs % 3600 === 0 ? 'every ' + secs / 3600 + ' hours' : secs % 60 === 0 ? 'every ' + secs / 60 + ' minutes' : 'every ' + secs + ' seconds';
 /* Untrusted detail: only a known reason and a known part name are ever shown. Anything else is not repeated. */
 function heldBack(detail) {
   const p = String(detail).split(':'), r = p[0], g = p[1];
   if (!own(REASON, r) || !own(PART, g)) return null;
-  return { title: 'Held back: ' + PART[g], chip: REASON[r].chip, why: REASON[r].why };
+  return { title: 'Held back: ' + PART[g], chip: REASON[r].chip, why: REASON[r].why, reason: r.startsWith('own-') ? 'protect' : r };
 }
 function byDesign(detail) {
   const m = /^([A-Za-z0-9]{1,32}):(\d{1,5})$/.exec(String(detail));
   if (!m || !own(PART, m[1]) || +m[2] < 1 || +m[2] > 86400) return null;
   return { part: PART[m[1]], every: EVERY(+m[2]) };
 }
-const TITLE_RESTART = 'The recorder started again after a clean stop';
+const TITLE_RESTART = 'Clean stop and restart';
 const WHY_RESTART = 'The earlier run had stopped cleanly. Nothing for you to do.';
-const TITLE_UNKNOWN = 'The recorder held a reading back';
-const WHY_UNKNOWN = 'The recorder wrote this note in a format this version does not know, so the part and the reason cannot be shown. Nothing for you to do.';
-const TITLE_GAP = 'The recorder was stopped and started again';
+const TITLE_UNKNOWN = 'Reading held back';
+const WHY_UNKNOWN = 'This copy of Unravis cannot show which reading was held back, or why.';
+const TITLE_GAP = 'Recording stopped and restarted';
 
 /* ---- Example days (embedded sample notes only) ---- */
 const SCHED = [['08:12', 'facts:3600'], ['08:12', 'paths:3600'], ['08:13', 'sqlLog:60'], ['09:12', 'facts:3600'], ['09:12', 'paths:3600'], ['10:12', 'facts:3600'], ['11:12', 'facts:3600']];
@@ -411,10 +493,17 @@ function notesFor(day) {
   let ignored = 0, idx = 0;
   const gaps = day.gaps;
   for (const g of gaps) {
-    const len = mins(g.to) - mins(g.from);
-    rows.push({ end: mins(g.to), idx: idx++, when: g.from + ' to ' + g.to, icon: 'gap', tone: 'warn', title: TITLE_GAP, detail: 'No samples for ' + words(len) + '.',
-      why: 'The recorder was stopped, then started again. Nothing was recorded for ' + words(len) + ', shown as the hatched block in the timeline. The earlier run had stopped cleanly.' });
-    marks.restart.push(mins(g.to));
+    const start = mins(g.from), end = mins(g.to);
+    const clean = day.events.some(e => e.t === g.to && e.kind === 'restart' && e.detail === 'after-stop');
+    const eventTimes = day.win.flatMap(w => w.at);
+    const nearby = [...new Set(eventTimes.filter(time => {
+      const at = mins(time);
+      return Math.abs(at - start) <= 1 || Math.abs(at - end) <= 1;
+    }))].sort();
+    rows.push({ end, idx: idx++, when: g.from + ' to ' + g.to, icon: 'gap', tone: 'warn', title: TITLE_GAP, nearby,
+      verdict: 'The recorder stopped ' + (clean ? 'cleanly ' : '') + 'at ' + g.from + ' and restarted at ' + g.to + ' after ' + words(end - start) + '.',
+      why: 'The striped block in the timeline marks the time with no recording.' });
+    marks.restart.push(end);
   }
   for (const e of day.events) {
     const t = mins(e.t);
@@ -423,12 +512,12 @@ function notesFor(day) {
       marks.restart.push(t);
       /* A restart note inside a restart gap is the same event: the gap row already carries it. */
       if (gaps.some(g => t >= mins(g.from) - 1 && t <= mins(g.to) + 1)) continue;
-      rows.push({ end: t, idx: idx++, when: e.t, icon: 'restart', tone: 'info', title: TITLE_RESTART, verdict: 'No action needed', why: WHY_RESTART });
+      rows.push({ end: t, idx: idx++, when: e.t, icon: 'restart', tone: 'info', title: TITLE_RESTART, why: WHY_RESTART });
     } else if (e.kind === 'held') {
       const h = heldBack(e.detail);
-      const r = { end: t, idx: idx++, when: e.t, icon: 'pause', tone: 'warn', verdict: 'No action needed' };
-      if (h) { r.title = h.title; r.chip = h.chip; r.why = h.why; if (/^failing:/.test(String(e.detail))) r.verdict = 'Retries by itself'; }
-      else { r.title = TITLE_UNKNOWN; r.why = WHY_UNKNOWN; }
+      const r = { end: t, idx: idx++, when: e.t, icon: 'held', tone: 'warn' };
+      if (h) { r.title = h.title; r.chip = h.chip; r.why = h.why; r.heldReason = h.reason; }
+      else { r.title = TITLE_UNKNOWN; r.why = WHY_UNKNOWN; r.heldReason = 'unknown'; }
       rows.push(r);
     }
   }
@@ -441,7 +530,7 @@ const gapTotal = day => day.gaps.reduce((n, g) => n + mins(g.to) - mins(g.from),
 let helpN = 0;
 function icon(kind) {
   const s = sv('svg', { viewBox: '0 0 16 16', width: 14, height: 14, 'aria-hidden': 'true', focusable: 'false' });
-  if (kind === 'pause') { s.append(sv('rect', { x: 4, y: 3, width: 3, height: 10, fill: 'currentColor' }), sv('rect', { x: 9, y: 3, width: 3, height: 10, fill: 'currentColor' })); }
+  if (kind === 'held') { s.append(sv('circle', { cx: 8, cy: 8, r: 4, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.6 })); }
   else if (kind === 'restart') { s.append(sv('path', { d: 'M13 8a5 5 0 1 1-1.6-3.7', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.6, 'stroke-linecap': 'round' }), sv('path', { d: 'M13.2 2.2v3.2H10', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })); }
   else { s.append(sv('rect', { x: 2.5, y: 3.5, width: 11, height: 9, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.4 }), sv('path', { d: 'M4 12 9 4M7 12l5-8', stroke: 'currentColor', 'stroke-width': 1.2 })); }
   return s;
@@ -450,80 +539,126 @@ function helpPair(text) {
   const id = 'help' + (++helpN);
   const b = el('button', 'help', '?'); b.type = 'button';
   b.setAttribute('aria-expanded', 'false'); b.setAttribute('aria-controls', id); b.setAttribute('aria-label', 'What does this mean?');
-  const box = el('div', 'bbc-help', text); box.id = id; box.hidden = true;
-  b.addEventListener('click', () => { const open = box.hidden; box.hidden = !open; b.setAttribute('aria-expanded', String(open)); });
+  const box = el('div', 'bbc-help', text); box.id = id; box.hidden = true; box.tabIndex = -1;
+  b.addEventListener('click', () => {
+    const open = box.hidden;
+    if (open) $('.help[aria-expanded="true"]', charts)?.click();
+    box.hidden = !open;
+    b.setAttribute('aria-expanded', String(open));
+    if (open) box.focus();
+  });
   return [b, box];
 }
-function noteRow(r) {
+function noteRow(r, tourExample) {
   const tr = el('tr');
+  if (tourExample) tr.id = 'tour-held-example';
   tr.append(el('td', 'bbc-when', r.when));
   const td = el('td'); const w = el('div', 'bbc-what');
   const dot = el('span', 'bbc-dot ' + r.tone); dot.append(icon(r.icon));
   w.append(dot, el('span', 'bbc-ttl', r.title));
   if (r.chip) w.append(el('span', 'bbc-chip', r.chip));
-  if (r.verdict) w.append(el('span', 'bbc-verdict', r.verdict));
   const hp = helpPair(r.why); w.append(hp[0]);
-  if (r.detail) w.append(el('span', 'bbc-sub', r.detail));
   w.append(hp[1]); td.append(w); tr.append(td);
   return tr;
 }
-function quietBlock(day, n) {
+function quietBlock(n) {
   const box = el('div', 'bbc-quiet');
   const head = el('button', 'qhead'); head.type = 'button';
   head.setAttribute('aria-expanded', 'false'); head.setAttribute('aria-controls', 'quietBody');
   const show = el('span', 'show', 'Show ▾');
-  head.append(el('span', null, 'Normal gaps, by design'), el('span', 'bbc-chip', n.parts.length + (n.parts.length === 1 ? ' part' : ' parts')), show);
-  const names = el('div', 'parts', n.parts.map(p => p.part).join(', '));
+  head.append(el('span', null, 'Normal gaps, by design'), el('span', 'bbc-chip', 'on purpose'), show);
   const body = el('div'); body.id = 'quietBody'; body.hidden = true;
   const ul = el('ul');
   for (const p of n.parts) { const li = el('li'); li.append(el('b', null, p.part), el('span', null, p.every)); ul.append(li); }
-  body.append(ul, el('p', null, 'On purpose: these parts are looked at on a schedule, not held back. Nothing is wrong and there is nothing to do.'));
-  if (day.gaps.length) body.append(el('p', null, 'These normal gaps between reads are separate from the real gap in the timeline.'));
+  body.append(ul);
   head.addEventListener('click', () => { const open = body.hidden; body.hidden = !open; head.setAttribute('aria-expanded', String(open)); show.textContent = open ? 'Hide ▴' : 'Show ▾'; });
-  box.append(head, names, body);
+  box.append(head, el('p', null, 'Some readings are taken less often by design, so gaps in them are normal.'), body);
   return box;
 }
 
 /* ---- What happened ---- */
+function recordingVerdict(rows) {
+  const gap = rows.find(r => r.icon === 'gap');
+  const held = rows.filter(r => r.icon === 'held');
+  if (!held.length) return gap?.verdict ?? RECORDER_OK;
+  const reasons = [
+    ['failing', 'after failures'],
+    ['protect', 'to protect the server'],
+    ['still-running', 'because the last read was still running'],
+    ['unknown', 'with no reason shown']
+  ];
+  const split = reasons.flatMap(([reason, text]) => {
+    const count = held.filter(r => r.heldReason === reason).length;
+    return count ? [count + ' ' + text] : [];
+  });
+  const summary = held.length + ' held back: ' + split.join(', ') + '.';
+  if (gap) return gap.verdict + ' ' + summary;
+  return summary + (held.some(r => r.heldReason === 'failing') ? ' The recorder retries.' : '');
+}
 function lane(name, fill) { const r = el('div', 'bbc-lane'); r.append(el('span', 'bbc-lane-name', name)); const t = el('div', 'bbc-lane-track'); fill(t); r.append(t); return r; }
-function renderHappened(area, day) {
-  const n = notesFor(day);
+function renderHappened(area, day, n) {
   area.replaceChildren();
-  /* 1 Timeline */
-  const s1 = el('section', 'bbc-sec'); s1.append(el('h3', 'bbc-h', 'Timeline of this time range'), el('p', 'bbc-hint', 'Diamonds are crash dumps, bars are restarts, dots are Windows events and hatched blocks are time with no recording.'));
+  const explain = el('section', 'bbc-intro bbc-explain');
+  explain.id = 'happened-explain';
+  const summary = el('p');
+  summary.append(el('strong', null, 'What this shows'), ' · Blackbox, the flight recorder, records how this server behaves.');
+  explain.append(summary);
+  if (n.rows.some(r => r.icon === 'held')) explain.append(el('p', null, HELD_BACK));
+  const notes = el('section', 'bbc-sec'); notes.id = 'happened-notes'; notes.append(el('h3', 'bbc-h', 'Recorder notes'));
+  if (n.parts.length) notes.append(quietBlock(n));
+  if (n.ignored) notes.append(el('p', 'bbc-hint', n.ignored + (n.ignored === 1 ? ' more normal gap is' : ' more normal gaps are') + ' not shown by this copy of Unravis.'));
+  if (n.rows.length) {
+    const wrap = el('div', 'table-wrap'); const tb = el('table', 'bbc-list-table');
+    const th = el('thead'); const hr = el('tr'); hr.append(el('th', null, 'When'), el('th', null, 'What')); th.append(hr);
+    const example = n.rows.find(r => r.heldReason === 'protect');
+    const body = el('tbody'); for (const r of n.rows) body.append(noteRow(r, r === example));
+    tb.append(th, body); wrap.append(tb); notes.append(wrap);
+  } else notes.append(el('p', 'bbc-hint', 'Nothing unusual was recorded in this time range.'));
+
+  const timeline = el('section', 'bbc-sec'); timeline.append(el('h3', 'bbc-h', 'Timeline'));
   const tl = el('div', 'bbc-tl');
   tl.append(
     lane('No recording', t => { for (const g of day.gaps) { const b = el('div', 'bbc-gapblock'); b.style.left = pct(mins(g.from)) + '%'; b.style.width = (pct(mins(g.to)) - pct(mins(g.from))) + '%'; b.title = 'No recording, ' + g.from + ' to ' + g.to; t.append(b); } }),
     lane('Crash dumps', () => {}),
-    lane('Restarts', t => { for (const m of n.marks.restart) { const b = el('div', 'bbc-mark restart'); b.style.left = pct(m) + '%'; b.title = 'Restart at ' + hm(m); b.setAttribute('role', 'img'); b.setAttribute('aria-label', 'Restart at ' + hm(m)); t.append(b); } }),
-    lane('Windows events', t => { for (const w of day.win) for (const a of w.at) { const b = el('div', 'bbc-mark ev'); b.style.left = pct(mins(a)) + '%'; b.title = 'Event ' + w.id + ' at ' + a; b.setAttribute('role', 'img'); b.setAttribute('aria-label', 'Event ' + w.id + ' at ' + a); t.append(b); } })
+    lane('Restarts', t => { for (const m of n.marks.restart) { const b = el('div', 'bbc-mark restart'); b.style.left = pct(m) + '%'; b.title = 'Restart at ' + hm(m); b.setAttribute('role', 'img'); b.setAttribute('aria-label', 'Restart at ' + hm(m)); t.append(b); } })
   );
+  const lanes = el('details', 'bbc-lanes');
+  lanes.open = [...tl.querySelectorAll('.bbc-lane-track')].some(track => track.childElementCount > 0);
+  lanes.append(el('summary', null, lanes.open ? 'Timeline lanes' : 'Timeline lanes (all empty)'), tl);
+  const windows = lane('Windows events', t => { for (const w of day.win) for (const a of w.at) { const b = el('div', 'bbc-mark ev'); b.style.left = pct(mins(a)) + '%'; b.title = 'Event ' + w.id + ' at ' + a; b.setAttribute('role', 'img'); b.setAttribute('aria-label', 'Event ' + w.id + ' at ' + a); t.append(b); } });
   const ax = el('div', 'bbc-axis'); ax.append(el('span', null, hm(FROM)), el('span', null, hm(TO)));
-  s1.append(tl, ax);
-  /* 2 What the recorder noted */
-  const s2 = el('section', 'bbc-sec'); s2.append(el('h3', 'bbc-h', 'What the recorder noted'));
-  if (n.parts.length) s2.append(quietBlock(day, n));
-  if (n.ignored) s2.append(el('p', 'bbc-hint', n.ignored + (n.ignored === 1 ? ' note about normal gaps was' : ' notes about normal gaps were') + ' in a format this page cannot read, so they are not listed.'));
-  if (n.rows.length) {
-    const wrap = el('div', 'table-wrap'); const tb = el('table', 'bbc-list-table');
-    const th = el('thead'); const hr = el('tr'); hr.append(el('th', null, 'When'), el('th', null, 'What')); th.append(hr);
-    const body = el('tbody'); for (const r of n.rows) body.append(noteRow(r));
-    tb.append(th, body); wrap.append(tb); s2.append(wrap);
-  } else s2.append(el('p', 'bbc-hint', 'Nothing unusual was recorded in this time range.'));
+  timeline.append(lanes, windows, ax);
   /* 3 Windows events */
-  const s3 = el('section', 'bbc-sec'); s3.append(el('h3', 'bbc-h', 'Windows events in this range'), el('p', 'bbc-hint', 'Counts of events Windows wrote to its System and Application logs. The recorder keeps the number, not the message. Look the ID up in Event Viewer.'));
+  const s3 = el('details', 'bbc-extra'); const windowsTitle = el('summary', 'bbc-h', 'Windows events');
+  s3.id = 'nearby-windows-events'; windowsTitle.id = 'windows-events-title';
+  s3.append(windowsTitle, el('p', 'bbc-hint', 'Look up event IDs in Event Viewer.'));
   const w3 = el('div', 'table-wrap'); const t3 = el('table', 'bbc-list-table');
-  const h3 = el('thead'); const hr3 = el('tr'); for (const c of ['Log', 'Level', 'Event ID', 'Times', 'Meaning']) hr3.append(el('th', null, c)); h3.append(hr3);
-  const b3 = el('tbody'); for (const w of day.win) { const tr = el('tr'); for (const v of [w.log, w.level, String(w.id), String(w.at.length), w.meaning]) tr.append(el('td', null, v)); b3.append(tr); }
+  const h3 = el('thead'); const hr3 = el('tr'); for (const c of ['Log', 'Level', 'Event ID', 'When', 'Meaning']) hr3.append(el('th', null, c)); h3.append(hr3);
+  const b3 = el('tbody');
+  for (const w of day.win) {
+    const tr = el('tr');
+    const when = el('td');
+    w.at.forEach((time, index) => {
+      const label = el('span', 'bbc-event-time', time);
+      if (index) when.append(', ');
+      when.append(label);
+    });
+    for (const v of [w.log, w.level, String(w.id)]) tr.append(el('td', null, v));
+    tr.append(when, el('td', null, w.meaning));
+    b3.append(tr);
+  }
+  s3.addEventListener('toggle', () => {
+    if (!s3.open) s3.querySelectorAll('.bbc-nearby-time').forEach(label => label.classList.remove('bbc-nearby-time'));
+  });
   t3.append(h3, b3); w3.append(t3); s3.append(w3, el('p', 'bbc-hint', 'Names come from the recorded PC and are shown as plain text.'));
   /* 4 Health */
   const gt = gapTotal(day);
-  const s4 = el('section', 'bbc-sec'); s4.append(el('h3', 'bbc-h', 'How well the recording went'));
+  const s4 = el('details', 'bbc-extra'); s4.append(el('summary', 'bbc-h', 'Recording health'));
   const w4 = el('div', 'table-wrap'); const t4 = el('table', 'bbc-list-table'); const b4 = el('tbody');
-  const rowsH = [['Blackbox state', 'Running'], ['Samples in this range', String(Math.round((TO - FROM - gt) * 4))], ['Time with no recording', gt ? words(gt) + ' in ' + day.gaps.length + (day.gaps.length === 1 ? ' gap' : ' gaps') : 'none'], ['Recording files', '4 files']];
+  const rowsH = [['Blackbox state', 'Running'], ['Readings in this range', String(Math.round((TO - FROM - gt) * 4))], ['Time with no recording', gt ? words(gt) + ' in ' + day.gaps.length + (day.gaps.length === 1 ? ' gap' : ' gaps') : 'none'], ['Recording files', '4 files']];
   for (const r of rowsH) { const tr = el('tr'); const a = el('th', null, r[0]); a.scope = 'row'; tr.append(a, el('td', null, r[1])); b4.append(tr); }
   t4.append(b4); w4.append(t4); s4.append(w4);
-  area.append(s1, s2, s3, s4);
+  area.append(explain, notes, timeline, s3, s4);
 }
 
 /* ---- Charts view ---- */
@@ -548,7 +683,7 @@ function series(day) {
   return pts;
 }
 function strip(day, pts, defs, max, ticks, label) {
-  const box = el('div');
+  const box = el('div', 'bbc-chart-strip');
   const lg = el('div', 'bbc-legend');
   for (const d of defs) { const s = el('span'); const sw = el('i', 'bbc-swatch'); sw.style.background = d.color; s.append(sw, el('span', null, d.name + ' (' + d.perf + ')')); lg.append(s); }
   const row = el('div', 'bbc-strip');
@@ -606,12 +741,12 @@ function renderCharts(area, day) {
 function sidePanel() {
   const s = el('aside', 'bbc-side'); s.setAttribute('aria-label', 'What to chart'); s.dataset.protoInert = '';
   const tabs = el('div', 'bbc-tabs');
-  for (const [t, on] of [['Counters', true], ['Busiest programs', false]]) { const b = el('button', null, t); b.type = 'button'; b.setAttribute('aria-pressed', String(on)); tabs.append(b); }
+  for (const [t, on] of [['Counters', true], ['Busiest programs', false]]) { const b = el('button', null, t); b.type = 'button'; b.setAttribute('aria-pressed', String(on)); if (!on) b.dataset.stub = ''; tabs.append(b); }
   const q = el('div'); q.append(el('h3', null, 'Quick questions')); const ql = el('div', 'bbc-quick'); ql.style.marginTop = '6px';
-  for (const t of ['Is the processor busy?', 'Is memory running out?', 'Is the disk slow?', 'Is the network struggling?', 'Are web requests waiting?', 'Did Windows report problems?']) { const b = el('button', 'bbc-q', t); b.type = 'button'; ql.append(b); }
+  for (const t of ['Is the processor busy?', 'Is memory running out?', 'Is the disk slow?', 'Is the network struggling?', 'Are web requests waiting?', 'Did Windows report problems?']) { const b = el('button', 'bbc-q', t); b.type = 'button'; b.dataset.stub = ''; ql.append(b); }
   q.append(ql);
-  const se = el('div', 'bbc-search'); const lb = el('label'); lb.append(el('span', null, 'Find a counter')); const inp = el('input'); inp.type = 'search'; lb.append(inp); se.append(lb);
-  const act = el('div', 'bb-actions'); for (const t of ['Default set', 'Clear']) { const b = el('button', 'quiet-button', t); b.type = 'button'; act.append(b); }
+  const se = el('div', 'bbc-search'); const lb = el('label'); lb.append(el('span', null, 'Find a counter')); const inp = el('input'); inp.type = 'search'; inp.dataset.stub = ''; lb.append(inp); se.append(lb);
+  const act = el('div', 'bb-actions'); for (const t of ['Default set', 'Clear']) { const b = el('button', 'quiet-button', t); b.type = 'button'; b.dataset.stub = ''; act.append(b); }
   const pick = el('div', 'bbc-pick'); pick.append(el('h3', null, 'The whole machine'));
   const all = [...COUNTERS.map(c => [c, true]), [{ name: 'Free memory', perf: 'Available MBytes', color: 'var(--series-8, #8fa39a)' }, false], [{ name: 'Network data in', perf: 'Bytes Received/sec', color: 'var(--series-6, #54c2d9)' }, false]];
   for (const [c, on] of all) { const l = el('label'); const i = el('input'); i.type = 'checkbox'; i.checked = on; const sw = el('i', 'bbc-swatch'); sw.style.background = c.color; l.append(i, sw, el('span', null, c.name + ' (' + c.perf + ')')); pick.append(l); }
@@ -625,31 +760,75 @@ function buildCharts() {
   const day = DAYS[S.day];
   charts.replaceChildren();
   const head = el('header', 'bbc-head');
-  const titles = el('div', 'titles'); const h2 = el('h2', null, 'Charts: ' + HOST); h2.id = 'chartsTitle'; h2.tabIndex = -1;
-  titles.append(h2, el('p', 'bbc-note', 'Recorded from 30 Nov, ' + hm(FROM) + ' to ' + hm(TO) + '. Times are in UTC.'));
+  const happened = S.view === 'happened';
+  charts.classList.toggle('happened', happened);
+  const notes = happened ? notesFor(day) : null;
+  const titles = el('div', 'titles'); const h2 = el('h2', null, (happened ? 'What happened: ' : 'Charts: ') + HOST); h2.id = 'chartsTitle'; h2.tabIndex = -1;
+  titles.append(h2);
+  if (happened) {
+    titles.append(el('p', 'bbc-verdict', recordingVerdict(notes.rows)), el('p', 'bbc-note', RECORDER_ONLY));
+    const gap = notes.rows.find(row => row.nearby?.length);
+    if (gap) {
+      const action = el('button', 'secondary-button bbc-gap-action', 'Show Windows events near ' + gap.nearby.join(' and '));
+      action.type = 'button';
+      action.addEventListener('click', () => {
+        const events = $('#nearby-windows-events', charts);
+        events.open = true;
+        for (const label of events.querySelectorAll('.bbc-event-time')) {
+          label.classList.toggle('bbc-nearby-time', gap.nearby.includes(label.textContent));
+        }
+        const heading = $('#windows-events-title', events);
+        heading.scrollIntoView({ block: 'start', behavior: 'instant' });
+        heading.focus({ preventScroll: true });
+      });
+      titles.append(action);
+    }
+    titles.append(el('p', 'bbc-note', RECORDED_RANGE));
+  } else titles.append(el('p', 'bbc-note', '30 Nov'));
   const chips = el('div', 'bbc-chips'); chips.setAttribute('role', 'group'); chips.setAttribute('aria-label', 'Status of this recording');
-  if (day.gaps.length) chips.append(el('span', 'bbc-chip warn', 'Partly ready'));
+  if (day.gaps.length) chips.append(el('span', 'bbc-chip warn', '⚠ Earlier gap'));
   const close = el('button', 'x', '×'); close.type = 'button'; close.id = 'closeC'; close.setAttribute('aria-label', 'Close charts'); close.addEventListener('click', () => setLayer('charts', false));
-  head.append(titles, chips, close);
+  head.append(titles, chips);
+  if (happened) head.append(tutorialButton('tutorial-happened'));
+  head.append(close);
 
   const bar = el('div', 'bbc-bar');
-  const g1 = el('div', 'bbc-grp'); g1.setAttribute('role', 'group'); g1.setAttribute('aria-label', 'Time range'); g1.dataset.protoInert = ''; g1.append(el('span', null, 'Time range'));
-  const seg1 = el('div', 'bbc-seg'); for (const t of ['Last 15 min', 'Last hour', 'Last 6 hours', 'Last 24 hours', 'Last 7 days']) { const b = el('button', null, t); b.type = 'button'; b.setAttribute('aria-pressed', String(t === 'Last 6 hours')); seg1.append(b); } g1.append(seg1);
+  const g1 = el('div', 'bbc-grp'); g1.setAttribute('role', 'group'); g1.setAttribute('aria-label', 'Time range'); g1.dataset.protoInert = ''; g1.append(el('span', null, 'Last'));
+  const seg1 = el('div', 'bbc-seg');
+  for (const t of ['15 min', '1 hour', '6 hours', '24 hours', '7 days']) {
+    const b = el('button', null, t);
+    b.type = 'button';
+    b.setAttribute('aria-label', 'Last ' + t);
+    b.setAttribute('aria-pressed', String(t === '6 hours'));
+    if (t !== '6 hours') b.dataset.stub = '';
+    seg1.append(b);
+  }
+  g1.append(seg1);
+  if (!happened) g1.append(el('p', 'bbc-note bbc-range-note', RECORDED_RANGE));
   const g2 = el('div', 'bbc-grp'); g2.setAttribute('role', 'group'); g2.setAttribute('aria-label', 'View'); g2.append(el('span', null, 'View'));
   const seg2 = el('div', 'bbc-seg');
   for (const [t, key] of [['Charts', 'charts'], ['What happened', 'happened'], ['Latest compared', null], ['Everything', null]]) {
     const b = el('button', null, t); b.type = 'button'; b.setAttribute('aria-pressed', String(key === S.view));
-    if (key) b.addEventListener('click', () => { S.view = key; S.focus = 'view-' + key; buildCharts(); }); else b.dataset.protoInert = '';
+    if (key) {
+      b.id = 'view-' + key;
+      b.addEventListener('click', () => {
+        const entering = S.view !== key;
+        S.view = key;
+        S.focus = b.id;
+        buildCharts();
+        if (entering) maybeStartHappenedTutorial(b.id);
+      });
+    } else b.dataset.stub = '';
     seg2.append(b);
   }
   g2.append(seg2); bar.append(g1, g2);
   if (S.view === 'charts') {
     const g3 = el('div', 'bbc-grp'); g3.setAttribute('role', 'group'); g3.setAttribute('aria-label', 'Scale'); g3.dataset.protoInert = ''; g3.append(el('span', null, 'Scale'));
-    const seg3 = el('div', 'bbc-seg'); for (const [t, on] of [['Normal', true], ['Log (x10 steps)', false]]) { const b = el('button', null, t); b.type = 'button'; b.setAttribute('aria-pressed', String(on)); seg3.append(b); } g3.append(seg3); bar.append(g3);
+    const seg3 = el('div', 'bbc-seg'); for (const [t, on] of [['Normal', true], ['Log (x10 steps)', false]]) { const b = el('button', null, t); b.type = 'button'; b.setAttribute('aria-pressed', String(on)); if (!on) b.dataset.stub = ''; seg3.append(b); } g3.append(seg3); bar.append(g3);
   }
   const main = el('div', 'bbc-main' + (S.view === 'charts' ? '' : ' solo'));
   const area = el('div', 'bbc-chart-area'); area.id = 'chartArea';
-  if (S.view === 'charts') { main.append(sidePanel(), area); renderCharts(area, day); } else { main.append(area); renderHappened(area, day); }
+  if (happened) { main.append(area); renderHappened(area, day, notes); } else { main.append(sidePanel(), area); renderCharts(area, day); }
   charts.append(head, bar, main);
   if (S.focus) { const f = S.focus; S.focus = null; const t = f.startsWith('view-') ? [...charts.querySelectorAll('.bbc-grp[aria-label="View"] button')].find(b => b.getAttribute('aria-pressed') === 'true') : f === 'help' ? [...charts.querySelectorAll('button')].find(b => b.textContent === 'Show help') : null; if (t) t.focus(); }
 }
@@ -658,25 +837,32 @@ function refreshCharts() { if (S.charts) buildCharts(); else S.focus = null; }
 /* ---- Status pop-up ---- */
 function row(dt, dd) { const d = el('div'); d.append(el('dt', null, dt), el('dd', null, dd)); return d; }
 function cardA() {
-  const day = DAYS[S.day]; const li = $('#cardA'); li.replaceChildren();
-  const head = el('div', 'bb-row-head'); head.append(el('strong', null, HOST), el('span', 'bb-sticker good', 'Running'), el('span', 'bb-chip', 'this PC'));
+  const li = $('#cardA'); li.replaceChildren();
+  const head = el('div', 'bb-row-head'); head.append(el('strong', null, HOST), el('span', 'bb-sticker good', '▶ Running'), el('span', 'bb-chip', 'this PC'));
   const b = el('button', 'secondary-button', 'Open status'); b.type = 'button'; b.id = 'openStatus'; b.setAttribute('aria-label', 'Open status: ' + HOST);
   b.addEventListener('click', () => setLayer('status', true, b));
   const a = el('div', 'bb-actions'); a.append(b);
-  li.append(head, el('p', 'bb-note', 'Folder: C:\\ProgramData\\Unravis\\Blackbox'), el('p', 'bb-note', 'Last sample: 12:04, 30 Nov'), el('p', 'bb-note', 'Samples every 15 seconds. Recordings drive free: 62%'), a);
-  void day;
+  li.append(head, el('p', 'bb-note', 'Folder: C:\\ProgramData\\Unravis\\Blackbox'), el('p', 'bb-note', 'Last reading: 12:04, 30 Nov'), el('p', 'bb-note', 'Readings every 15 seconds. Recordings drive free: 62%'), a);
 }
 function gapsLine(day) { const g = day.gaps.length; return g ? g + (g === 1 ? ' gap' : ' gaps') + ', the longest ' + words(Math.max(...day.gaps.map(x => mins(x.to) - mins(x.from)))) : 'none'; }
 function buildStatus() {
   const day = DAYS[S.day]; const body = $('#popBody'); body.replaceChildren();
   const sec = el('section', 'bb-block');
-  const ready = el('p', 'bb-ready'); ready.append(el('strong', null, day.gaps.length ? 'Partly ready' : 'Ready'));
+  const summary = el('div', 'bbc-intro bbc-explain');
+  summary.id = 'status-summary';
+  const held = notesFor(day).rows.filter(row => row.icon === 'held').length;
+  summary.append(
+    el('h3', null, 'Recording status'),
+    el('p', null, day.gaps.length ? '⚠ Recording now, with an earlier gap.' : '✓ ' + RECORDER_OK)
+  );
+  if (held) summary.append(el('p', null, held + (held === 1 ? ' reading was' : ' readings were') + ' held back today. See What happened.'));
+  summary.append(el('p', null, RECORDER_ONLY));
+  if (day.gaps.length) summary.append(el('p', null, 'Open charts, then What happened, to see the gap and nearby Windows events.'));
   const dl = el('dl', 'bb-facts');
-  dl.append(row('Reached by', 'Folder: C:\\ProgramData\\Unravis\\Blackbox'), row('Last sample', '12:04, 30 Nov'), row('Samples every', '15 seconds'), row('Recorded', '4 files and ' + Math.round((TO - FROM - gapTotal(day)) * 4) + ' samples'), row('Gaps', gapsLine(day)), row('Recordings drive free', '62%'), row('Host', HOST + ', Version 1.4.2'));
-  const chk = el('div', 'bb-actions'); const again = el('button', 'secondary-button', 'Check again'); again.type = 'button'; again.dataset.protoInert = ''; chk.append(again);
-  const conf = el('div', 'bb-confirm'); conf.append(el('p', 'bb-note', 'See what this Blackbox recorded as Perfmon-style charts: the same Windows counters, read back from the recordings.'));
-  const oa = el('div', 'bb-actions'); const oc = el('button', 'secondary-button', 'Open charts'); oc.type = 'button'; oc.id = 'openCharts'; oc.addEventListener('click', () => setLayer('charts', true, oc)); oa.append(oc); conf.append(oa);
-  sec.append(ready, el('p', null, day.gaps.length ? 'The recorder is recording again, but there is a gap in the recording.' : 'The recorder is writing samples on time.'), el('p', 'bb-next', day.gaps.length ? 'Open the charts, then What happened, to see when and why.' : 'Nothing to do. It is recording.'), dl, chk, conf);
+  dl.append(row('Recording folder', 'C:\\ProgramData\\Unravis\\Blackbox'), row('Last reading', '12:04, 30 Nov'), row('Time between readings', '15 seconds'), row('Recorded', '4 files and ' + Math.round((TO - FROM - gapTotal(day)) * 4) + ' readings'), row('Gaps', gapsLine(day)), row('Free space on recording drive', '62%'), row('Server', HOST + ', Version 1.4.2'));
+  const chk = el('div', 'bb-actions'); const again = el('button', 'secondary-button', 'Check again'); again.type = 'button'; again.dataset.stub = ''; chk.append(again);
+  const oa = el('div', 'bb-actions'); const oc = el('button', 'secondary-button', 'Open charts'); oc.type = 'button'; oc.id = 'openCharts'; oc.addEventListener('click', () => setLayer('charts', true, oc)); oa.append(oc);
+  sec.append(summary, oa, dl, chk);
   const host = el('section', 'bb-host'); host.dataset.protoInert = ''; host.setAttribute('aria-label', 'Step 9: Host and network');
   host.append(el('h3', null, 'Step 9: Host and network'), el('p', 'bb-note', 'Was the web server or the SQL server short of CPU, memory or disk?'));
   const det = el('details'); det.open = true; det.append(el('summary', null, 'Step 9: choose the windows to read'));
@@ -686,7 +872,7 @@ function buildStatus() {
     for (const [n, v] of [['Start', a], ['End', b]]) { const l = el('label'); l.append(el('span', null, n)); const i = el('input'); i.type = 'datetime-local'; i.value = v; i.setAttribute('aria-label', lg + ' ' + n.toLowerCase()); l.append(i); pr.append(l); }
     fs.append(pr); grid.append(fs);
   }
-  const run = el('button', 'secondary-button', 'Read the host for these windows'); run.type = 'button'; run.style.justifySelf = 'start';
+  const run = el('button', 'secondary-button', 'Read the host for these windows'); run.type = 'button'; run.dataset.stub = ''; run.style.justifySelf = 'start';
   det.append(grid, run); host.append(det);
   body.append(sec, host);
 }
@@ -705,7 +891,10 @@ function setLayer(name, on, opener, quiet) {
     if (name === 'charts') buildCharts();
     if (l.node.tagName === 'DIALOG') l.node.show(); else l.node.hidden = false;
     syncInert();
-    if (!quiet) { const t = $(l.title, l.node); if (t) t.focus({ preventScroll: true }); }
+    if (!quiet) {
+      $(l.title, l.node)?.focus({ preventScroll: true });
+      if (name === 'charts') maybeStartHappenedTutorial('view-happened');
+    }
   } else {
     if (l.node.tagName === 'DIALOG') l.node.close(); else l.node.hidden = true;
     l.scrim.hidden = true;
@@ -727,6 +916,7 @@ function closeTop() {
 function topNode() { return S.charts ? charts : S.status ? L.status.node : S.panel ? L.panel.node : null; }
 const focusables = root => [...root.querySelectorAll('button,[href],input,select,textarea,summary,[tabindex]')].filter(e => !e.disabled && e.tabIndex >= 0 && !e.closest('[inert]') && e.checkVisibility());
 D.addEventListener('keydown', e => {
+  if (guide) { tourKeys(e); return; }
   if (e.key === 'Escape') { if (closeTop()) e.preventDefault(); return; }
   if (e.key !== 'Tab') return;
   const top = topNode(); if (!top) return;
@@ -746,6 +936,7 @@ addEventListener('resize', sizeHint);
 
 /* ---- Example-day bar ---- */
 const daysBox = $('#days');
+$('#proto').addEventListener('toggle', sizeHint);
 for (const key of ORDER) {
   const b = el('button', null, DAYS[key].label); b.type = 'button'; b.dataset.day = key; b.setAttribute('aria-pressed', String(key === S.day));
   b.addEventListener('click', () => setDay(key));
@@ -759,11 +950,259 @@ function setDay(key) {
   if (S.charts) { const keep = $('#chartArea'); const top = keep ? keep.scrollTop : 0; buildCharts(); const a = $('#chartArea'); if (a) a.scrollTop = top; }
 }
 
+/* ---- Tutorial ---- */
+const tour = $('#tour');
+const tourPop = $('.tour-pop', tour);
+const spotlight = $('.tour-target', tour);
+const back = $('#tourBack');
+const next = $('#tourNext');
+const skip = $('#tourSkip');
+const recordingStart = '2026-11-30T08:12:00Z';
+const resetStart = '2026-11-30T09:00:00Z';
+const newServer = 'example-new-server';
+const memory = Object.create(null);
+let visit = { itemId: HOST, recordingStart };
+let guide = null;
+
+const HEADER_STEPS = [
+  [0, 'charts', '#btnBb', 'Meet Blackbox', 'Blackbox is your flight recorder, keeping a record of how your server was doing while you were away.'],
+  [1, 'charts', '#cardA', 'Find your server', 'A server marked Running is being recorded right now.'],
+  [2, 'charts', '#status-summary', 'Check recording status', 'This shows whether the recorder is working and what to do next.'],
+  [3, 'charts', '.bbc-chart-strip', 'Read the charts', 'The charts show how readings changed over time.']
+];
+const HAPPENED_STEPS = [
+  [3, 'happened', '#happened-notes', 'See what happened', 'Start here to see where recording stopped or which readings were held back.'],
+  [3, 'happened', '.bbc-quiet', 'Spot normal gaps', 'Some readings are taken less often on purpose, so gaps between them are normal.'],
+  [3, 'happened', '#tour-held-example', 'Why readings are held back', 'The recorder held back this reading to protect the server. The “?” explains why.']
+];
+const FULL_STEPS = [
+  ...HEADER_STEPS,
+  ...HAPPENED_STEPS,
+  [3, 'happened', '#tutorial-happened', 'That is it', 'That is it. We will close these panels. Press Start the tutorial any time to see this again.']
+];
+
+const memoryKey = itemId => 'proto.tour.' + itemId;
+function tourRecord(itemId) {
+  const key = memoryKey(itemId);
+  if (visit.demo) return memory[key + '.demo'];
+  if (!own(memory, key)) {
+    try { memory[key] = JSON.parse(localStorage.getItem(key)) || {}; }
+    catch { memory[key] = {}; }
+  }
+  return memory[key];
+}
+function markSeen() {
+  const record = tourRecord(visit.itemId);
+  record.tourSeen = { recordingStart: visit.recordingStart };
+  if (visit.demo) return;
+  try { localStorage.setItem(memoryKey(visit.itemId), JSON.stringify(record)); }
+  catch { /* The in-memory record also works when storage is unavailable. */ }
+}
+function tutorialButton(id) {
+  const button = el('button', 'secondary-button tutorial-button', 'Start the tutorial: this screen');
+  button.id = id;
+  button.type = 'button';
+  button.addEventListener('click', () => startTutorial(id, HAPPENED_STEPS));
+  return button;
+}
+for (const id of ['tutorial-header', 'tutorial-panel', 'tutorial-status']) {
+  $('#' + id).addEventListener('click', () => startTutorial(id, FULL_STEPS));
+}
+function maybeStartHappenedTutorial(focusId) {
+  if (guide || !S.charts || S.view !== 'happened') return;
+  if (tourRecord(visit.itemId).tourSeen?.recordingStart !== visit.recordingStart) startTutorial(focusId, HAPPENED_STEPS);
+}
+function setReach(depth, view) {
+  if (depth < 3) setLayer('charts', false, null, true);
+  if (depth < 2) setLayer('status', false, null, true);
+  if (depth < 1) setLayer('panel', false, null, true);
+  const changedView = S.view !== view;
+  S.view = view;
+  if (depth >= 1) setLayer('panel', true, $('#btnBb'), true);
+  if (depth >= 2) setLayer('status', true, $('#openStatus'), true);
+  if (depth === 3) {
+    if (!S.charts) setLayer('charts', true, $('#openCharts'), true);
+    else if (changedView) buildCharts();
+  }
+}
+function setQuiet(open) {
+  const button = $('.qhead', charts);
+  if (button && (button.getAttribute('aria-expanded') === 'true') !== open) button.click();
+}
+function startTutorial(focusId, steps) {
+  if (guide) return;
+  const depth = S.charts ? 3 : S.status ? 2 : S.panel ? 1 : 0;
+  const quietOpen = $('.qhead', charts)?.getAttribute('aria-expanded') === 'true';
+  const details = [...$('#win').querySelectorAll('details')].map(node => node.open);
+  const helpIndex = [...charts.querySelectorAll('.help')].findIndex(button => button.getAttribute('aria-expanded') === 'true');
+  const scrollTops = scrollContainers().map(node => node?.scrollTop);
+  guide = { depth, view: S.view, day: S.day, focusId, quietOpen, details, helpIndex, scrollTops, steps, swapped: false };
+  tour.hidden = false;
+  sizeHint();
+  $('#win').inert = $('#proto').inert = true;
+  showTourStep(0);
+}
+function scrollContainers() {
+  return [$('#drawer'), $('#popBody'), $('.bbc-main'), $('#chartArea')];
+}
+function showTourStep(index) {
+  const run = guide;
+  run.index = index;
+  const [depth, view, selector, title, copy] = run.steps[index];
+  const showQuiet = selector === '.bbc-quiet';
+  const showHeld = selector === '#tour-held-example';
+  let day = run.day;
+  if (showQuiet && !notesFor(DAYS[day]).parts.length) day = 'normal';
+  if (showHeld && !notesFor(DAYS[day]).rows.some(r => r.heldReason === 'protect')) day = 'busy';
+  if (day !== run.day) run.swapped = true;
+  $('#tourExample')?.remove();
+  if (day !== S.day) setDay(day);
+  setReach(depth, view);
+  setQuiet(showQuiet);
+  run.target = $(selector);
+  run.lastSpotlitNote = selector === '#happened-notes' ? $('tbody tr:nth-child(2)', run.target) || $('tbody tr', run.target) : null;
+  if (day !== run.day && run.target) {
+    const tag = el('p', 'tour-example', 'Example day, for this step only');
+    tag.id = 'tourExample';
+    (showHeld ? $('.bbc-what', run.target) : run.target).prepend(tag);
+  }
+  $('#tourCount').textContent = (index + 1) + ' of ' + run.steps.length;
+  $('#tourTitle').textContent = title;
+  $('#tourText').textContent = copy;
+  if (index === 0 && D.activeElement === back) next.focus({ preventScroll: true });
+  back.disabled = index === 0;
+  next.textContent = index === run.steps.length - 1 ? 'Done' : 'Next';
+  revealTourTarget();
+  function restoreTourFocus() {
+    if (guide === run && run.index === index && !tourPop.contains(D.activeElement)) next.focus({ preventScroll: true });
+  }
+  restoreTourFocus();
+  requestAnimationFrame(async () => {
+    const animations = Object.values(L).flatMap(layer => layer.node.getAnimations());
+    await Promise.allSettled(animations.map(animation => animation.finished));
+    restoreTourFocus();
+  });
+}
+function revealTourTarget() {
+  if (!guide?.target) return;
+  const target = guide.target;
+  target.scrollIntoView({ block: guide.lastSpotlitNote ? 'start' : 'center', inline: 'nearest', behavior: 'instant' });
+  if (!positionTour()) {
+    const roomNeeded = tourTargetBottom() + tourPop.offsetHeight + 26 - innerHeight;
+    if (roomNeeded > 0) {
+      for (let parent = target.parentElement; parent; parent = parent.parentElement) {
+        if (!/^(auto|scroll)$/.test(getComputedStyle(parent).overflowY)) continue;
+        if (parent.scrollHeight - parent.clientHeight <= parent.scrollTop) continue;
+        parent.scrollTop += Math.ceil(roomNeeded);
+        break;
+      }
+    }
+    positionTour();
+  }
+}
+function tourTargetBottom() {
+  return (guide.lastSpotlitNote || guide.target).getBoundingClientRect().bottom;
+}
+function positionTour() {
+  if (!guide?.target) return;
+  const rect = guide.target.getBoundingClientRect();
+  const margin = 12, gap = 10, pad = 4;
+  const left = Math.max(0, rect.left - pad), top = Math.max(0, rect.top - pad);
+  const right = Math.min(innerWidth, rect.right + pad);
+  const bottom = Math.min(innerHeight, tourTargetBottom() + pad);
+  Object.assign(spotlight.style, { left: left + 'px', top: top + 'px', width: (right - left) + 'px', height: (bottom - top) + 'px' });
+
+  const width = tourPop.offsetWidth, height = tourPop.offsetHeight;
+  const maxX = innerWidth - width - margin, maxY = innerHeight - height - margin;
+  const alignedX = Math.max(margin, Math.min(left, maxX));
+  const alignedY = Math.max(margin, Math.min(top, maxY));
+  const below = [alignedX, bottom + gap];
+  const above = [alignedX, top - gap - height];
+  const sides = [[right + gap, alignedY], [left - gap - width, alignedY]];
+  const candidates = guide.target.id === 'tour-held-example' ? [...sides, above, below] : [below, above, ...sides];
+  const fit = candidates.find(([x, y]) => x >= margin && x <= maxX && y >= margin && y <= maxY);
+  const [x, y] = fit ?? [alignedX, Math.max(margin, Math.min(below[1], maxY))];
+  tourPop.style.left = x + 'px';
+  tourPop.style.top = y + 'px';
+  return Boolean(fit);
+}
+function endTutorial(seen) {
+  if (seen) markSeen();
+  const { depth, view, day, focusId, quietOpen, details, helpIndex, scrollTops, swapped } = guide;
+  $('#tourExample')?.remove();
+  if (S.day !== day) setDay(day);
+  setReach(depth, view);
+  setQuiet(quietOpen);
+  [...$('#win').querySelectorAll('details')].forEach((node, i) => { if (details[i] !== undefined) node.open = details[i]; });
+  const help = charts.querySelectorAll('.help')[helpIndex];
+  if (help?.getAttribute('aria-expanded') === 'false') help.click();
+  guide = null;
+  tour.hidden = true;
+  sizeHint();
+  scrollContainers().forEach((node, i) => { if (node && scrollTops[i] !== undefined) node.scrollTop = scrollTops[i]; });
+  $('#win').inert = $('#proto').inert = false;
+  ($('#' + focusId) || topNode()?.querySelector('[tabindex="-1"]') || $('#btnBb')).focus({ preventScroll: true });
+  if (swapped) showToast('Back to your own data.');
+}
+function nextTourStep() {
+  if (guide.index + 1 === guide.steps.length) endTutorial(true);
+  else showTourStep(guide.index + 1);
+}
+function previousTourStep() {
+  if (guide.index > 0) showTourStep(guide.index - 1);
+}
+function tourKeys(e) {
+  if (e.key === 'Escape') { e.preventDefault(); endTutorial(false); }
+  if (e.key === 'ArrowLeft') { e.preventDefault(); previousTourStep(); }
+  if (e.key === 'ArrowRight' || (e.key === 'Enter' && D.activeElement === tourPop)) {
+    e.preventDefault();
+    nextTourStep();
+  }
+  if (e.key === 'Tab') {
+    const stops = focusables(tourPop);
+    const i = stops.indexOf(D.activeElement);
+    if (i < 0 || (e.shiftKey ? i === 0 : i === stops.length - 1)) {
+      e.preventDefault();
+      stops[e.shiftKey ? stops.length - 1 : 0].focus();
+    }
+  }
+}
+next.addEventListener('click', nextTourStep);
+back.addEventListener('click', previousTourStep);
+skip.addEventListener('click', () => endTutorial(true));
+addEventListener('resize', revealTourTarget);
+addEventListener('scroll', positionTour, true);
+D.fonts.ready.then(revealTourTarget);
+
+const scenarios = [
+  ['First visit', HOST, recordingStart, null],
+  ['Seen before', HOST, recordingStart, recordingStart],
+  ['New server', newServer, recordingStart, null],
+  ['After reset', HOST, resetStart, recordingStart]
+];
+const memoryBar = $('#memory');
+for (const [label, itemId, start, oldStart] of scenarios) {
+  const button = el('button', null, label);
+  button.type = 'button';
+  button.id = 'memory-' + label.toLowerCase().replace(' ', '-');
+  button.setAttribute('aria-pressed', 'false');
+  button.addEventListener('click', () => {
+    visit = { itemId, recordingStart: start, demo: true };
+    // Scenario overrides are page-local and leave the ordinary prototype visit record alone.
+    memory[memoryKey(itemId) + '.demo'] = oldStart ? { tourSeen: { recordingStart: oldStart } } : {};
+    for (const choice of memoryBar.querySelectorAll('button')) choice.setAttribute('aria-pressed', String(choice === button));
+    setReach(3, 'happened');
+    maybeStartHappenedTutorial(button.id);
+  });
+  memoryBar.append(button);
+}
+
 /* ---- Deep links for review: #panel, #status, #charts, #happened, #gap, #busy, #failing, #odd ---- */
 function applyHash() {
   const h = location.hash.replace('#', '').split('/').join('');
   const days = { gap: 'gap', busy: 'busy', failing: 'failing', odd: 'odd' };
   const known = ['panel', 'status', 'charts', 'happened'].includes(h) || own(days, h);
+  if (guide) endTutorial(false);
   if (!known) return;
   S.charts && setLayer('charts', false, null, true); S.status && setLayer('status', false, null, true); S.panel && setLayer('panel', false, null, true);
   if (own(days, h)) S.day = days[h];
@@ -773,6 +1212,7 @@ function applyHash() {
   setLayer('panel', true, $('#btnBb'), true);
   if (h !== 'panel') setLayer('status', true, $('#openStatus'), true);
   if (h !== 'panel' && h !== 'status') setLayer('charts', true, $('#openCharts'), true);
+  maybeStartHappenedTutorial('view-happened');
 }
 cardA(); sizeHint();
 addEventListener('hashchange', applyHash);
