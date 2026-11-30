@@ -56,11 +56,23 @@ func IsCeilingFailure(err error) bool {
 // ceilingFail wraps a control-query failure, keeping its fixed code and adding
 // the C8 origin.
 func ceilingFail(err error) error {
+	if IsCeilingFailure(err) {
+		return err // an already-proven verdict (unreadable proof) keeps its origin
+	}
 	var e *Error
-	if errors.As(err, &e) {
+	if !errors.As(err, &e) {
+		e = Classify(err)
+	}
+	// Only a verdict on the rights latches. A slow or dropped control query
+	// proves nothing about the login (load, not duration: a busy server must
+	// never turn recording off), so it keeps its own code, the tick fails
+	// closed (no sampler runs without a passed proof) and the next connect
+	// re-proves after the normal back-off.
+	switch e.Code {
+	case CodePermission, CodeLoginFailed, CodeTooManyRights:
 		return &ceilingError{e}
 	}
-	return &ceilingError{Classify(err)}
+	return e
 }
 
 // ceilingAllowed is the complete C8 permission ceiling.

@@ -621,6 +621,8 @@ func (r *Runner) reconnect(ctx context.Context) error {
 	r.q, r.closeConn, r.connected = q, closeFn, true
 	r.connectedAt = r.now()
 	if err := CheckCeiling(ctx, r.q); err != nil {
+		// Fixed code only (C10): which gate failed, never driver text.
+		r.logf("connect: rights check: %s", Classify(err).Code)
 		return r.fail(err)
 	}
 	return nil
