@@ -181,10 +181,10 @@
       said = '';
       await tick();
       if (token !== run || closing) return;
-      said = T.counter(at + 1, live.length) + '. ' + step.title + '. ' + step.body;
       reveal();
       ready = true;
       await tick();
+      said = T.counter(at + 1, live.length) + '. ' + step.title + '. ' + step.body;
       keepFocus();
       return;
     }
@@ -209,7 +209,7 @@
 
   // ---- Keys ----
   function onKey(event: KeyboardEvent) {
-    if (closing) return;
+    if (closing) { if (event.key === 'Escape' || event.key === 'ArrowLeft' || event.key === 'ArrowRight' || event.key === 'Tab') { event.preventDefault(); event.stopPropagation(); event.stopImmediatePropagation(); } return; }
     if (event.key === 'Escape') {
       event.preventDefault(); event.stopPropagation(); event.stopImmediatePropagation();
       void finish('later');

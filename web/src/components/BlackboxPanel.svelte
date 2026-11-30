@@ -92,10 +92,13 @@
     const run = fullRun;
     if (seen && run?.charts && run.item?.facts?.firstSample) markTourSeen(run.item.id, run.item.facts.firstSample);
     chartsFor = null;
-    if (run?.statusId && items.some((i) => i.id === run.statusId)) await show({ kind: 'status', id: run.statusId });
-    else if (view.kind !== 'list') await show({ kind: 'list' });
-    fullSteps = null;
-    fullRun = null;
+    try {
+      if (run?.statusId && items.some((i) => i.id === run.statusId)) await show({ kind: 'status', id: run.statusId });
+      else if (view.kind !== 'list') await show({ kind: 'list' });
+    } finally {
+      fullSteps = null;
+      fullRun = null;
+    }
     if (run?.openedPanel) onClose();
   }
   const fullFocus = () => document.querySelector<HTMLElement>(view.kind === 'status' ? '.bbs-tutorial button' : '[data-tour="tutorial-panel"]');

@@ -35,7 +35,7 @@
 
   type Win = { startMs: number; endMs: number };
   type Saved = { keys?: string[]; log?: boolean };
-  const loadSaved = (id: string): Saved => { try { return JSON.parse(localStorage.getItem(STORE + id) ?? '{}') as Saved; } catch { return {}; } };
+  const loadSaved = (id: string): Saved => { try { const v = JSON.parse(localStorage.getItem(STORE + id) ?? '{}'); return v && typeof v === 'object' && !Array.isArray(v) ? (v as Saved) : {}; } catch { return {}; } };
   // The settings are written into the latest stored record (saveChartSettings), so the tour's "seen" mark in the same record is kept.
 
   // svelte-ignore state_referenced_locally
