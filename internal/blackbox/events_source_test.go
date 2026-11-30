@@ -169,12 +169,12 @@ func TestEventsBurstAcrossRoundsNoLossNoDuplicate(t *testing.T) {
 		t.Fatalf("after draining: (%v, %v), want (nil, nil)", v, err)
 	}
 	for i, src := range sources {
-		for id := uint64(1); id <= uint64(bursts[i]); id++ {
+		for id := uint64(1); id <= uint64(bursts[i]); id++ { // #nosec G115 -- small test constants
 			if n := src.delivered[id]; n != 1 {
 				t.Fatalf("channel %d record %d read %d times, want 1", i+1, id, n)
 			}
 		}
-		if got := g.committed.load().ch[i]; got != uint64(bursts[i]) {
+		if got := g.committed.load().ch[i]; got != uint64(bursts[i]) { // #nosec G115 -- small test constants
 			t.Fatalf("channel %d cursor = %d, want %d", i+1, got, bursts[i])
 		}
 	}

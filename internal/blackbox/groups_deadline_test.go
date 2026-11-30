@@ -159,7 +159,7 @@ func TestEventsLateReadKeepsBatch(t *testing.T) {
 			}
 			c := NewGroupCollector(r.col, groups, NewBudget(15)).(*groupCollector)
 			r.r.o.Collector = c
-			defer c.Close()
+			defer func() { _ = c.Close() }()
 			defer unblock()
 
 			// Cross the old 750 ms read cut while the native call is held
