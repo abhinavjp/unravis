@@ -72,6 +72,9 @@ export interface Facts {
   sql?: { enabled: boolean; state: string; lastOK?: string; failures?: number };
 }
 
+/** Free space as a whole percent: 38.612184957763205 reads "39%". */
+export const wholePercent = (x: number): string => Math.round(x) + '%';
+
 export type LocationKind = 'folder' | 'share' | 'url';
 
 export interface BlackboxItem {
@@ -98,6 +101,16 @@ export interface ThisPc {
   /** The SQL service (UnravisBlackboxSql), from the service manager. Whether it holds a login is not readable by an ordinary user. */
   sqlInstalled?: boolean;
   sqlRunning?: boolean;
+  /** The recorder's own SQL state (its sql-status): "ok", "needs-grant" or "waiting". Absent when the recorder was not asked or not understood. */
+  sqlState?: 'ok' | 'needs-grant' | 'waiting' | string;
+  /** Why SQL Server turned the recorder down: "connect", "tls", "login", "timeout", "query" or "other". */
+  sqlReason?: string;
+  /** True when the grant script is to be shown (a refusal that the script fixes). */
+  sqlShowGrant?: boolean;
+  sqlGrantScript?: string;
+  /** The recorder's own sentence and the time of its last good SQL read. */
+  sqlSay?: string;
+  sqlLastOK?: string;
   name?: string;
   folder?: string;
   port?: number;
@@ -436,7 +449,6 @@ export const blackboxApi = {
    */
   sqlSetup: (body: SqlSetupRequest) => call<SqlSetupAnswer>('POST', '/this-pc/sql/setup', body),
   /** Deletes the SQL login saved on this PC and stops the SQL service. */
-  sqlClearLogin: () => call<{ ok: boolean }>('POST', '/this-pc/sql/login/clear', {}),
   /** Replaces the recorder program installed on this PC with the one that ships with Unravis. One administrator approval. */
   updateThisPc: () => call<UpdateAnswer>('POST', '/this-pc/update', {}),
   hostReading: (id: string, body: { incident: { start: string; end: string }; reference: { start: string; end: string } }) =>
