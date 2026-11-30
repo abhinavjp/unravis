@@ -25,7 +25,8 @@
 .PARAMETER NoMerge    Open the pull request and stop (the check runs; merge it yourself or run again).
 .PARAMETER WaitMinutes  The lock is held with merges on hold: wait this long (checks every 30 s) instead of refusing. Default 0.
 .PARAMETER CiWaitMinutes  How long to wait for `build`. Default 45.
-.PARAMETER SkipNotesCheck  Do not stop when What's new notes are still waiting in docs/whatsnew/fragments (see "What's new check" below).
+.PARAMETER NoUserVisibleChange  A sentence saying why nothing a person can see changes in what is promoted (for example 'only CI and release scripts changed'). The only way to promote without What's new notes for the next release (see "What's new check" below). Not needed when the notes are in. It never lets note files that are still waiting through.
+.PARAMETER SkipNotesCheck  RETIRED. It used to turn the notes check off, which is how rc.70 to rc.74 went out without notes. It now stops with a message pointing at -NoUserVisibleChange.
 .PARAMETER Repo       owner/name. Default abhinavjp/unravis.
 .PARAMETER Project    The project id the holds are checked for (a hold for "all" counts too). Default unravis.
 .PARAMETER CiStore    The CI store folder that holds holds.json. Default: the one Homestretch uses (under LOCALAPPDATA).
@@ -34,9 +35,13 @@
 
 .NOTES
   What's new check (read only, before anything is created): people-visible changes bring a small note file in docs/whatsnew/fragments/.
-  tools/release/Prepare-WhatsNew.ps1 turns the waiting notes into the release's What's new entry and pictures and deletes them. If note
-  files are still waiting on the commit being promoted, the release would go out without its What's new, so this stops and says what to run.
-  No waiting notes (nothing visible, or already prepared) is fine. -SkipNotesCheck passes anyway. docs/whatsnew/README.md.
+  tools/release/Prepare-WhatsNew.ps1 turns the waiting notes into the release's What's new entry and pictures and deletes them. It stops
+  (and says what to run) when
+    - note files are still waiting on the commit being promoted (the release would go out without its What's new), or
+    - nothing is waiting but web/public/releases/notes.json on that commit has no entry NEWER than the newest release tag (notes were
+      never written for the next release; "nothing waiting" used to count as fine, and rc.70 to rc.74 went out that way).
+  It passes when the notes for the next release are in, or when -NoUserVisibleChange '<reason>' declares that nothing a person can see
+  changes. Release.ps1 checks the same again at Preflight, in the tree it builds. docs/whatsnew/README.md.
 #>
 [CmdletBinding()]
 param(
@@ -44,6 +49,7 @@ param(
     [switch]$DryRun,
     [switch]$NoMerge,
     [switch]$SkipNotesCheck,
+    [string]$NoUserVisibleChange = '',
     [int]$WaitMinutes = 0,
     [int]$CiWaitMinutes = 45,
     [string]$Repo = 'abhinavjp/unravis',
@@ -55,6 +61,7 @@ $ErrorActionPreference = 'Stop'
 # The Node version CI builds the web files with (ci.yml, release.yml, fast-gate.yml: node-version). tools/ci/test-promote-dist.mjs checks they agree.
 $DistNodeVersion = '22.23.5'
 function Stop-Here([string]$msg) { Write-Host $msg -ForegroundColor Red; exit 1 }
+if ($SkipNotesCheck) { Stop-Here "-SkipNotesCheck is retired: it is how rc.70 to rc.74 were promoted and released without What's new notes. Write the notes (tools\release\Prepare-WhatsNew.ps1, merge its pull request, promote again). If nothing a person can see changes in this promotion, say so on purpose: -NoUserVisibleChange 'what changed and why nobody sees it'." }
 # Not named Gh: PowerShell finds commands case-insensitively, so a function Gh made "& gh" call itself (call depth overflow).
 function Invoke-Gh { $out = & gh @args 2>&1; if ($LASTEXITCODE -ne 0) { throw "gh $($args -join ' ') failed: $($out | Out-String)" }; ($out | Out-String).Trim() }
 
@@ -170,13 +177,21 @@ $waitingNotes = @()
 try { $waitingNotes = @(Split-Lines (Invoke-Gh api "repos/$Repo/contents/docs/whatsnew/fragments?ref=$sha" --jq '.[] | select(.type == "file" and (.name | endswith(".json"))) | .name')) } catch {
     # Only "the folder does not exist" (404) means nothing is waiting. Any other failure (rate limit, network, token) must not look like "none waiting".
     if ($_.Exception.Message -match 'HTTP 404|Not Found') { $waitingNotes = @() }
-    else { Stop-Here "Could not check docs/whatsnew/fragments for waiting What's new notes: $($_.Exception.Message) (-SkipNotesCheck to promote without the check.)" }
+    else { Stop-Here "Could not check docs/whatsnew/fragments for waiting What's new notes: $($_.Exception.Message)" }
 }
-if ($waitingNotes.Count -and -not $SkipNotesCheck) {
-    Stop-Here "$($waitingNotes.Count) What's new note file(s) are still waiting in docs/whatsnew/fragments ($($waitingNotes -join ', ')). Run tools\release\Prepare-WhatsNew.ps1, merge the pull request it makes into develop, then promote again. (-SkipNotesCheck to promote without them.)"
+# The notes file itself and the release tags: "no note files waiting" is only good when the entry for the next release is really in.
+$notesJson = ''
+try { $notesJson = Invoke-Gh api "repos/$Repo/contents/web/public/releases/notes.json?ref=$sha" -H 'Accept: application/vnd.github.raw' } catch {
+    if ($_.Exception.Message -match 'HTTP 404|Not Found') { $notesJson = '' }
+    else { Stop-Here "Could not read web/public/releases/notes.json to check the What's new notes: $($_.Exception.Message)" }
 }
-if ($waitingNotes.Count) { Write-Host "What's new: $($waitingNotes.Count) note file(s) waiting; -SkipNotesCheck given, so they are not blocking." -ForegroundColor Yellow }
-else { Write-Host "What's new: no note files waiting." }
+$releaseTags = @()
+try { $releaseTags = @(Split-Lines (Invoke-Gh api "repos/$Repo/git/matching-refs/tags/v" --paginate --jq '.[].ref') | ForEach-Object { $_ -replace '^refs/tags/', '' }) } catch { Stop-Here "Could not read the release tags to check the What's new notes: $($_.Exception.Message)" }
+if ($NoUserVisibleChange -and -not (Get-NoUserVisibleChangeReason $NoUserVisibleChange)) { Stop-Here '-NoUserVisibleChange needs a real reason: a sentence of at least three words (at least 15 characters) saying why nobody sees a change in this promotion.' }
+$notesVerdict = Get-WhatsNewPromoteVerdict $waitingNotes $notesJson $releaseTags $NoUserVisibleChange
+if (-not $notesVerdict.Ok) { Stop-Here $notesVerdict.Message }
+Write-Host $notesVerdict.Message -ForegroundColor $(if ($notesVerdict.State -eq 'declared') { 'Yellow' } else { 'Gray' })
+$notesLine = if ($notesVerdict.State -eq 'declared') { "What's new: none for this promotion. Declared as no user-visible change: $(Get-NoUserVisibleChangeReason $NoUserVisibleChange)" } else { '' }
 if ($DryRun) { Write-Host 'Dry run: nothing created.'; exit 0 }
 
 # --- 4. branch, bring master in, pull request ------------------------------------------------------------------------
@@ -296,7 +311,7 @@ Merge it with a merge commit (not a squash): the promotion script does that.
 
 The branch ends with one generated commit, "Rebuild web files for promotion", holding the rebuilt web/dist, cmd/unravis-setup/ui and cmd/unravis-lite/ui (pull requests into develop do not commit them). check-dist in this run proves they equal a fresh build.
 
-$($lines -join "`n")
+$(if ($notesLine) { "$notesLine`n`n" })$($lines -join "`n")
 "@
     $url = Invoke-Gh pr create --repo $Repo --base master --head $branch --title "Promote develop $short to master" --body $body
     if ($url -notmatch '/pull/(\d+)') { Stop-Here "Could not read the pull request number from: $url" }
