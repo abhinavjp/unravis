@@ -85,9 +85,9 @@ actions: they change a repository and GitHub, not the CI store.
 - The script is found through `HOMESTRETCH_REPO` (the folder of the Unravis checkout) when set, otherwise by walking up
   from the current folder and then from the program's own folder until `tools/release/<script>` is found.
 - Flags are checked before anything runs (project keys, repositories, commit ids, versions, branches). `promote` takes
-  `--project`, `--up-to SHA`, `--repo`, `--state-dir`, `--dry-run`, `--no-merge`, `--skip-notes-check`,
+  `--project`, `--up-to SHA`, `--repo`, `--state-dir`, `--dry-run`, `--no-merge`, `--no-user-visible-change "reason"` (`--skip-notes-check` is retired and refused),
   `--wait-minutes`, `--ci-wait-minutes`. `release` takes `--version`, `--requester`, `--repo`, `--branch`,
-  `--wait-minutes`, `--yes`, `--dry-run` (the script's `-CheckOnly`) and `--status [--json]`.
+  `--no-user-visible-change "reason"`, `--wait-minutes`, `--yes`, `--dry-run` (the script's `-CheckOnly`) and `--status [--json]`.
 - The signing key's passphrase is never read by the program. The script asks for it itself.
 
 ## Not built yet (exit 3)

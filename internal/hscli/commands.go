@@ -85,9 +85,9 @@ var commands = []command{
 		Summary: "Compare the local runs with what GitHub says", Run: forward([]string{"compare"}, true)},
 
 	// ---- Ship
-	{Path: []string{"promote"}, Group: gShip, Usage: "promote [develop] [--project P] [--up-to SHA] [--dry-run] [--no-merge]",
+	{Path: []string{"promote"}, Group: gShip, Usage: "promote [develop] [--project P] [--up-to SHA] [--dry-run] [--no-merge] [--no-user-visible-change REASON]",
 		Summary: "Promote develop to master with one pull request (checks the freeze first)", Run: cmdPromote},
-	{Path: []string{"release"}, Group: gShip, Usage: "release <rc|stable> [--version V] [--dry-run] [--yes] | release --status [--json]",
+	{Path: []string{"release"}, Group: gShip, Usage: "release <rc|stable> [--version V] [--dry-run] [--yes] [--no-user-visible-change REASON] | release --status [--json]",
 		Summary: "Cut a release candidate or a stable release (checks the freeze first)", Run: cmdRelease},
 	{Path: []string{"rollback"}, Group: gShip, Usage: "rollback <step>",
 		Summary:   "Roll a step back",

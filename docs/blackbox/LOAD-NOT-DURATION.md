@@ -15,6 +15,19 @@ Each source has one read in flight. Other sources keep recording if that read is
 
 `bb:health` (BL-790) is off (`healthEnabled = false`) because it casts the `system_health` ring buffer (up to 4 MB of text) to XML and walks every event with an XQuery on the SQL engine, on every run. That is heavy CPU and memory work on the server being investigated. It ran past 30 s on the live host, but waiting is not why it is off. Do not read it as "statements over N seconds are removed". A cheaper read is BL-810.
 
+## Events group
+
+The Windows event log tailer (`internal/blackbox/events.go`, `events_source.go`, `events_windows.go`) used to run an `EvtQuery` every round with an allowlist plus `EventRecordID > N` filter. The event service evaluates that filter by scanning the whole log: 6.4 to 6.7 s of work per round on BG-SRV-UK-01 (System + Application, every 15 s), the biggest own-load item. The interval stays at 15 s; each round now does less work.
+
+- One persistent pull-mode subscription per channel (allowlist query, no record-ID or time term), opened on the first round at the end of the log (no historical backfill) and closed with the group.
+- Idle round: 2 non-blocking reads (one per channel) and no log scan. A drained subscription is checked with a zero-timeout wait on its signal event; `EvtNext` runs again only after the service signals. Once a channel has a cursor above zero, an idle round also does the log-clear probe below: one unfiltered, reverse, one-record read per channel (it starts at the end of the log, no filter, no scan).
+- Busy round: at most 256 events attempted across both channels (`maxEventsPerTick`, fair share per channel), read in batches of 64, within a 750 ms cooperative read budget (`eventsReadBudget`). Events not delivered stay queued for the next round and the batch says `truncated`; nothing is lost.
+- The one-record newest-ID read that detects a log clear runs only when a round fetched nothing and the channel cursor is above zero.
+- A failed read is returned for that round (group omitted, never 0). The next round re-creates the subscription once, from a bookmark at the last acknowledged record (or, while nothing is acknowledged yet, from the newest record the source saw when it opened). Only a "record no longer exists" answer falls back; any other failure is retried next round. If the bookmark cannot be used, the subscription restarts at the end of the log and the batch carries the `reset` and `lost` markers.
+- Wire format, caps and the acknowledge-after-store contract are unchanged.
+
+Enforced by `TestEventsIdleRoundIsOneReadPerChannel` (cursor at zero: 50 idle rounds make exactly 100 reads, no re-create, no newest-ID read; the probe with a cursor above zero is covered by `TestEventsLogClearProbe`). The 6.4 to 6.7 s figure is the measured before number; the after number has not been measured on UK-01 yet.
+
 ## Rules for new code
 
 - A statement is allowed only with a stated server-load note and a row cap (`internal/bbsql/cost_budget_test.go`). The gate compares nothing with a time.

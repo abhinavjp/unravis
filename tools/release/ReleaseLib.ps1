@@ -177,6 +177,122 @@ function Assert-NextVersion([string]$Version, [string[]]$Tags) {
     if ($n -and (Compare-SemVer $Version $n) -le 0) { throw "Version $Version is not newer than the newest tag v$n. Installed copies never go back, so it would never be offered." }
 }
 
+# ---- What's new notes ---------------------------------------------------------------------------------------------------------
+# Owner rule 2026-11-30: a release goes out WITH its What's new entry, or with a written reason why nothing a person can see changed.
+# rc.64, rc.67, rc.68 and rc.70 to rc.74 shipped without one because the only check lived in Promote-Develop and "no notes waiting"
+# counted as fine. These functions are the shared rule (Release.ps1 Preflight, Promote-Develop.ps1) and are covered by
+# Test-ReleaseManager.ps1.
+
+# The reason given with -NoUserVisibleChange, trimmed, or $null when it says nothing ("x", "none", "n/a" do not count: it must be a
+# sentence of at least three words and 15 characters, so a later reader can tell why a release had no notes).
+function Get-NoUserVisibleChangeReason([string]$Reason) {
+    if ([string]::IsNullOrWhiteSpace($Reason)) { return $null }
+    $r = ($Reason -replace '\s+', ' ').Trim()
+    if ($r.Length -lt 15 -or @($r -split ' ').Count -lt 3) { return $null }
+    return $r
+}
+
+# How many lines of real text an entry has: highlights with a non-blank text plus non-blank change lines. A missing or null array,
+# an empty string and a blank text count as nothing (the app drops them, so the reader would see no notes).
+function Get-WhatsNewItemCount($Entry) {
+    if (-not $Entry) { return 0 }
+    $h = @($Entry.highlights | Where-Object { $_ -and ([string]$_.text).Trim() }).Count
+    $c = @($Entry.changes | Where-Object { $_ -is [string] -and $_.Trim() }).Count
+    return $h + $c
+}
+
+# One version's entry in a notes.json file. File = does the file exist, Error = it exists but cannot be read, Entry = the release entry or $null.
+function Read-WhatsNewEntry([string]$Path, [string]$Version) {
+    $v = $Version -replace '^v', ''
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return [pscustomobject]@{ File = $false; Error = ''; Entry = $null } }
+    try {
+        $json = [System.IO.File]::ReadAllText($Path) | ConvertFrom-Json
+        $entry = @($json.releases | Where-Object { [string]$_.version -eq $v }) | Select-Object -First 1
+        return [pscustomobject]@{ File = $true; Error = ''; Entry = $entry }
+    } catch { return [pscustomobject]@{ File = $true; Error = $_.Exception.Message; Entry = $null } }
+}
+
+# Does the tree at $Root ship a What's new entry for $Version? The copy that counts is the one the app is built with and reads,
+# web/dist/releases/notes.json (Promote-Develop copies web/public/releases/notes.json there). Ok is true only for a non-empty entry
+# (at least one highlight or one change line). State: present, empty, missing, not-promoted (written in web/public but not in web/dist),
+# unreadable.
+function Get-WhatsNewStatus([string]$Root, [string]$Version) {
+    $v = $Version -replace '^v', ''
+    $dist = Read-WhatsNewEntry (Join-Path $Root 'web\dist\releases\notes.json') $v
+    $src = Read-WhatsNewEntry (Join-Path $Root 'web\public\releases\notes.json') $v
+    if ($dist.Error) { return [pscustomobject]@{ Ok = $false; State = 'unreadable'; Message = "web/dist/releases/notes.json cannot be read: $($dist.Error)" } }
+    if ($dist.Entry) {
+        $n = Get-WhatsNewItemCount $dist.Entry
+        if ($n -gt 0) { return [pscustomobject]@{ Ok = $true; State = 'present'; Message = "web/dist/releases/notes.json has the entry for $v ($n line(s) of notes)." } }
+        return [pscustomobject]@{ Ok = $false; State = 'empty'; Message = "The entry for $v in web/dist/releases/notes.json has no highlights and no change lines." }
+    }
+    if ($src.Entry) { return [pscustomobject]@{ Ok = $false; State = 'not-promoted'; Message = "web/public/releases/notes.json has an entry for $v but web/dist/releases/notes.json (the copy the app reads) does not: the web files were not rebuilt after the notes were merged. Promote again." } }
+    return [pscustomobject]@{ Ok = $false; State = 'missing'; Message = "There is no What's new entry for $v." }
+}
+
+# The text a person reads when the notes are missing; one place so Release.ps1 and the tests agree.
+function Get-WhatsNewMissingHelp([string]$Version, [string]$State) {
+    $why = if ($State -eq 'not-promoted') { '' } else { " Write it: run tools\release\Prepare-WhatsNew.ps1 (it turns the note files in docs/whatsnew/fragments into the entry and opens a pull request into develop), merge that, then promote develop to master again." }
+    return "Release $Version has no What's new notes ($State).$why If this release really has NOTHING a person can see (no screen, wording, behaviour or fix a user would notice), say so on purpose and give the reason: -NoUserVisibleChange 'what changed and why nobody sees it'. The reason is written to the audit log."
+}
+
+# Promote-Develop's check, with no GitHub in it so it can be tested. $Waiting are note files still in docs/whatsnew/fragments on the
+# commit being promoted; $NotesJson is web/public/releases/notes.json on that commit ('' when the file is missing); $Tags are the
+# release tags (v0.1.0-rc.N); $Reason is -NoUserVisibleChange. Notes still waiting always stop it (waiting notes ARE a visible change).
+# Otherwise the commit must carry an entry NEWER than the newest tag (the notes of the release this promotion leads to), or a reason.
+function Get-WhatsNewPromoteVerdict([string[]]$Waiting, [string]$NotesJson, [string[]]$Tags, [string]$Reason) {
+    $waitingList = @($Waiting | Where-Object { $_ })
+    if ($waitingList.Count) { return [pscustomobject]@{ Ok = $false; State = 'waiting'; Message = "$($waitingList.Count) What's new note file(s) are still waiting in docs/whatsnew/fragments ($($waitingList -join ', ')). Run tools\release\Prepare-WhatsNew.ps1, merge the pull request it makes into develop, then promote again." } }
+    $newestTag = Get-NewestVersion @($Tags)
+    $newestEntry = $null
+    if ($NotesJson) {
+        try {
+            foreach ($e in @(($NotesJson | ConvertFrom-Json).releases)) {
+                $ev = [string]$e.version
+                if ((ConvertTo-SemVer $ev) -and (Get-WhatsNewItemCount $e) -gt 0 -and (-not $newestEntry -or (Compare-SemVer $ev $newestEntry) -gt 0)) { $newestEntry = $ev }
+            }
+        } catch { return [pscustomobject]@{ Ok = $false; State = 'unreadable'; Message = "web/public/releases/notes.json on this commit cannot be read: $($_.Exception.Message)" } }
+    }
+    if ($newestEntry -and (-not $newestTag -or (Compare-SemVer $newestEntry $newestTag) -gt 0)) {
+        return [pscustomobject]@{ Ok = $true; State = 'prepared'; Message = "What's new: the notes for $newestEntry are in, and it is newer than the newest release v$newestTag." }
+    }
+    $r = Get-NoUserVisibleChangeReason $Reason
+    if ($r) { return [pscustomobject]@{ Ok = $true; State = 'declared'; Message = "What's new: no notes newer than v$newestTag; declared as no user-visible change: $r" } }
+    return [pscustomobject]@{ Ok = $false; State = 'missing'; Message = "There are no What's new notes for the release this promotion leads to (the newest entry is $(if ($newestEntry) { "v$newestEntry" } else { 'none' }), the newest release is v$newestTag). Run tools\release\Prepare-WhatsNew.ps1, merge its pull request into develop and promote again. If nothing a person can see changed, say so on purpose: -NoUserVisibleChange 'what changed and why nobody sees it'." }
+}
+
+# ---- committing only what a step owns (BL-761) ------------------------------------------------------------------------------
+
+# The files in $Files that are not one of $Owned (a path, or a folder: everything below it). Forward slashes, as git prints them.
+function Get-PathsOutsideOwned([string[]]$Files, [string[]]$Owned) {
+    return @($Files | Where-Object { $_ } | Where-Object { $f = $_; -not ($Owned | Where-Object { $f -eq $_ -or $f.StartsWith("$_/") }) })
+}
+
+# In the current git worktree: stage ONLY $Owned, refuse if anything else is staged, commit with the git hooks switched off, then read the
+# commit back and refuse (and undo it) if it holds a file outside $Owned. A pre-commit hook can stage and commit generated web files
+# (web/dist, cmd/*/ui) that the "generated web files" gate rejects (rc.69, PR 482); a check made only BEFORE the commit cannot see that.
+# Returns State: committed, nothing, stray-staged or stray-committed; Stray lists the offending files.
+function New-OwnedPathsCommit([string[]]$Owned, [string]$Message) {
+    # A path that is neither on disk nor tracked (a pictures folder nobody made yet) would make git add fail; leave it out.
+    $addable = @($Owned | Where-Object { (Test-Path -LiteralPath $_) -or (& git ls-files -- $_) })
+    & git add --all -- @addable
+    if ($LASTEXITCODE -ne 0) { throw 'git add failed.' }
+    $stray = @(Get-PathsOutsideOwned @(& git diff --cached --name-only) $Owned)
+    if ($stray.Count) { & git reset -q; return [pscustomobject]@{ State = 'stray-staged'; Stray = $stray } }
+    & git diff --cached --quiet
+    if ($LASTEXITCODE -eq 0) { return [pscustomobject]@{ State = 'nothing'; Stray = @() } }
+    $noHooks = Join-Path ([System.IO.Path]::GetTempPath()) ('unravis-no-hooks-' + [Guid]::NewGuid().ToString('N'))
+    $null = New-Item -ItemType Directory -Force -Path $noHooks
+    try {
+        # An empty hooks folder and no file-system monitor program: nothing from the repository's own configuration runs during the commit.
+        & git -c commit.gpgsign=false -c "core.hooksPath=$noHooks" -c core.fsmonitor=false commit -q -m $Message
+        if ($LASTEXITCODE -ne 0) { throw "git commit failed (exit $LASTEXITCODE)." }
+    } finally { Remove-Item -LiteralPath $noHooks -Recurse -Force -ErrorAction SilentlyContinue }
+    $made = @(Get-PathsOutsideOwned @(& git diff-tree --no-commit-id --name-only -r HEAD) $Owned)
+    if ($made.Count) { & git reset -q --hard 'HEAD~1'; return [pscustomobject]@{ State = 'stray-committed'; Stray = $made } }
+    return [pscustomobject]@{ State = 'committed'; Stray = @() }
+}
+
 # ---- signing-code checks ----------------------------------------------------------------------------------------------------
 
 # Packages sigtool is built from must be the Go standard library or the two packages of this repository it is meant to use.

@@ -9,7 +9,9 @@ import (
 )
 
 // BBX-4-01 Windows event log tailer: IDs and numbers only. A fixed allowlist
-// of disk/commit/port-exhaustion/WAS-recycle/crash events is queried per tick.
+// of disk/commit/port-exhaustion/WAS-recycle/crash events is read per tick from
+// one persistent pull-mode subscription per channel (events_source.go), so an
+// idle tick is one non-blocking read per channel and never a log scan.
 // Each channel keeps its own record-ID cursor (a stable identity timestamps
 // cannot give) and advances forward over consumed records only, with a fair
 // per-channel read budget. The read cursor is committed only when the recorder
@@ -65,7 +67,7 @@ type rawEvent struct {
 
 // eventsAllowlistPredicate builds the allowlisted (provider, EventID) predicate
 // for one channel. Numbers and fixed provider names only; the caller wraps it in
-// System[...] with a record-ID or time filter.
+// System[...].
 func eventsAllowlistPredicate(channel uint8) string {
 	var b strings.Builder
 	first := true
@@ -89,18 +91,12 @@ func eventsAllowlistPredicate(channel uint8) string {
 	return b.String()
 }
 
-// eventsXPath builds the first-read channel query: allowlisted pairs inside the
-// no-backfill time window (used only until a record-ID cursor exists).
-func eventsXPath(channel uint8, windowMS int64) string {
-	return fmt.Sprintf("*[System[(%s) and TimeCreated[timediff(@SystemTime) <= %d]]]",
-		eventsAllowlistPredicate(channel), windowMS)
-}
-
-// eventsXPathAfter builds the forward channel query: allowlisted pairs with a
-// record ID strictly greater than the channel cursor (W6-01).
-func eventsXPathAfter(channel uint8, afterID uint64) string {
-	return fmt.Sprintf("*[System[(%s) and EventRecordID > %d]]",
-		eventsAllowlistPredicate(channel), afterID)
+// eventsXPathSubscribe builds the subscription query for one channel: the
+// allowlisted pairs and nothing else. It has no record-ID or time term, so the
+// event service filters each new event as it is written and never rescans the
+// log.
+func eventsXPathSubscribe(channel uint8) string {
+	return fmt.Sprintf("*[System[(%s)]]", eventsAllowlistPredicate(channel))
 }
 
 // aggregateEvents groups rows by (channel, eventID, level), counts them, keeps
@@ -195,7 +191,8 @@ type eventChannelRead struct {
 // eventChannelQuery reads one channel forward from afterID, attempting at most
 // budget records and stopping cooperatively at deadline. floor is the
 // no-backfill start time used only on the first read (afterID==0). Production
-// uses queryEventChannel (per-OS twin); tests inject a fake.
+// uses eventSubscriptions.query (events_source.go), which ignores floor because
+// a subscription starts at the end of the log; tests inject a fake.
 type eventChannelQuery func(channel uint8, afterID uint64, floor time.Time, budget int, deadline time.Time) (eventChannelRead, error)
 
 // eventsPending is the last emitted batch awaiting acknowledgement. It is owned
@@ -210,9 +207,12 @@ type eventsPending struct {
 }
 
 // eventsGroup tails the log behind per-channel record-ID cursors. query is
-// injected so tests run without Windows; production uses queryEventChannel.
+// injected so tests run without Windows; production uses subs.query. subs owns
+// the open subscriptions and is closed with the group (nil when a test injects a
+// bare query).
 type eventsGroup struct {
 	query     eventChannelQuery
+	subs      *eventSubscriptions // native subscriptions, closed with the group
 	committed eventCommittedStore // acked cursors (atomic, W6-06)
 	pending   *eventsPending      // worker-only: batch awaiting ack
 	floor     time.Time           // worker-only: no-backfill start
@@ -223,7 +223,17 @@ func newEventsGroup(GroupDeps) (Group, error) {
 	if err := eventsSupported(); err != nil {
 		return nil, err // no wevtapi (non-Windows): group skipped
 	}
-	return &eventsGroup{query: queryEventChannel}, nil
+	subs := newEventSubscriptions(openEventSource)
+	return &eventsGroup{query: subs.query, subs: subs}, nil
+}
+
+// Close closes both channel subscriptions and their signal events. It is safe to
+// call twice and on a group built without subscriptions.
+func (g *eventsGroup) Close() error {
+	if g.subs == nil {
+		return nil
+	}
+	return g.subs.Close()
 }
 
 func (g *eventsGroup) Name() string   { return "events" }

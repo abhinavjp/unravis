@@ -27,7 +27,8 @@ function loadTypeScript(relativePath) {
   new Function('require', 'module', 'exports', output)(load, module, module.exports);
   return module.exports;
 }
-const { pickSqlSource, decideSqlRead, windowsOfBody, readKey } = loadTypeScript('src/lib/tracing/sqlAuto.ts');
+const sqlAuto = loadTypeScript('src/lib/tracing/sqlAuto.ts');
+const { pickSqlSource, decideSqlRead, windowsOfBody, readKey } = sqlAuto;
 
 const conn = (over = {}) => ({ id: 'c1', label: 'Sandbox', server: 'host', host: 'host', port: 1433, auth: 'windows', username: '', database: 'Brain', encrypt: true, trustServerCertificate: true, hasPassword: false, savedAt: '', ...over });
 const win = (start, end) => ({ start, end });
@@ -96,4 +97,25 @@ test('the read key is the same for the same source and window, different otherwi
   const a = readKey(s, win('2026-10-25T00:00:00Z', '2026-10-25T06:00:00Z'));
   assert.equal(a, readKey(s, win('2026-10-25T00:00:00.000Z', '2026-10-25T06:00:00.000Z')));
   assert.notEqual(a, readKey({ ...s, database: 'Other' }, win('2026-10-25T00:00:00Z', '2026-10-25T06:00:00Z')));
+});
+
+test('a case that uses a Blackbox never borrows the only saved SQL connection', () => {
+  assert.equal(pickSqlSource([], [conn()], true), null, 'no SQL day and a Blackbox: no source, so nothing is read or asked');
+  assert.equal(pickSqlSource([], [conn()], false).connectionId, 'c1', 'a case without a Blackbox keeps the old behaviour');
+  const withDay = pickSqlSource([day({ id: 1, database: 'Brain' })], [conn()], true);
+  assert.equal(withDay.connectionId, 'c1', 'a SQL day the case chose itself is still used');
+});
+
+test('a Blackbox blocks borrowing unless the case chose a SQL Server; unreadable tags block too', () => {
+  const { blackboxBlocksBorrowing } = sqlAuto;
+  assert.equal(blackboxBlocksBorrowing(null, 'blackbox'), true, 'a failed tag list fails closed');
+  assert.equal(blackboxBlocksBorrowing([], 'blackbox'), false, 'no Blackbox: the old behaviour');
+  assert.equal(blackboxBlocksBorrowing([{ kind: 'blackbox' }], 'blackbox'), true);
+  assert.equal(blackboxBlocksBorrowing([{ kind: 'blackbox' }, { kind: 'sql-server' }], 'blackbox'), false, 'a SQL Server chosen in Sources is the own choice of the case');
+});
+
+test('the Timeline lists saved connections only when a Blackbox case could use one', () => {
+  const src = fs.readFileSync(path.join(root, 'src/components/TracingPaper.svelte'), 'utf8');
+  assert.ok(src.includes('blackboxBlocksBorrowing(tags, BLACKBOX_TAG_KIND)'));
+  assert.ok(src.includes("blocked && !days.some((day) => day.kind === 'sql') ? [] : await api.sqlConnections()"));
 });
