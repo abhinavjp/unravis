@@ -195,6 +195,7 @@ func TestLookupMapsTheMergedImporterEvents(t *testing.T) {
 			resource.Metric{ID: resource.CLRGen2, Unit: "count", Scale: 1, Cumulative: true}, true},
 		{"gc time pdh", pdh("web-a", tm, ".NET CLR Memory", "w3wp", "% Time in GC", 9, ""), resource.Metric{ID: resource.CLRGCTime, Unit: "percent", Scale: 1}, true},
 		{"aspnet queued", pdh("web-a", tm, "ASP.NET", "", "Requests Queued", 9, ""), resource.Metric{ID: resource.ASPNetQueued, Unit: "count", Scale: 1}, true},
+		{"aspnet current", pdh("web-a", tm, "ASP.NET", "", "Requests Current", 9, ""), resource.Metric{ID: resource.ASPNetCurrent, Unit: "count", Scale: 1}, true},
 		{"aspnet versioned", pdh("web-a", tm, "ASP.NET v4.0.30319", "", "Requests Current", 9, ""), resource.Metric{ID: resource.ASPNetCurrent, Unit: "count", Scale: 1}, true},
 		{"aspnet wait", pdh("web-a", tm, "ASP.NET", "", "Request Wait Time", 9, ""), resource.Metric{ID: resource.ASPNetWaitMs, Unit: "ms", Scale: 1}, true},
 		{"aspnet apps is not aspnet", pdh("web-a", tm, "ASP.NET Applications", "", "Requests Queued", 9, ""), resource.Metric{}, false},

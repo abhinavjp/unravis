@@ -264,7 +264,7 @@ func hostGroups(l *line, nt *notes, put func(p *float64, object, counter, instan
 		put(g.RequestsRejected, "Blackbox ASP.NET", "Requests Rejected", "", "", "per-sec")
 		put(g.RequestWaitTimeMs, "ASP.NET", "Request Wait Time", "", "", "")
 		put(g.ApplicationRestarts, "ASP.NET", "Application Restarts", "", "", "")
-		put(g.RequestsCurrent, "ASP.NET Applications", "Requests Current", "__Total__", "", "")
+		put(g.RequestsCurrent, "ASP.NET", "Requests Current", "", "", "")
 	}
 	if len(l.MemPressure) > 0 {
 		var g struct {

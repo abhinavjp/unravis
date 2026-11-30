@@ -1,6 +1,9 @@
 package blackbox
 
-import "time"
+import (
+	"errors"
+	"time"
+)
 
 // BBX-4-03 Classic ASP.NET request queues and restarts, machine-wide: fixed
 // English PDH paths for .NET Framework hosts. No wildcards, nothing to
@@ -8,26 +11,64 @@ import "time"
 
 func init() { RegisterGroup("aspnet", true, newASPNETGroup) }
 
-// aspnetPaths are the fixed English PDH paths this group samples (UNVERIFIED
-// against a live Framework host pending the typeperf check).
-var aspnetPaths = []string{
-	`\ASP.NET\Requests Queued`,
-	`\ASP.NET\Requests Rejected`,
-	`\ASP.NET\Request Wait Time`,
-	`\ASP.NET\Application Restarts`,
-	`\ASP.NET Applications(__Total__)\Requests Current`,
+// aspnetObjects are the PDH objects that carry the machine-wide ASP.NET
+// counters, in the order they are tried. "ASP.NET" is the version-neutral
+// object; "ASP.NET v4.0.30319" is the object of the shared .NET Framework 4.x
+// runtime (Windows Server 2012 and later, the Web API case). A host may have
+// either or both. The first object that has any of the counters is used and
+// only that one is opened, so the per-round read cost never doubles. The names
+// are NOT live-verified (no live host was available); check them with
+// typeperf -qx "ASP.NET" and typeperf -qx "ASP.NET v4.0.30319".
+var aspnetObjects = []string{"ASP.NET", "ASP.NET v4.0.30319"}
+
+// aspnetCounters binds each counter name to its ASPNETGroup json field and
+// kind. Requests Rejected is the only rate (two baselines before emission);
+// the rest are gauges. All five are machine-wide counters of one object, so
+// there is no instance and no wildcard. Requests Current belongs to that
+// machine-wide object, not to the per-application "ASP.NET Applications"
+// object, which has Requests Executing and Requests In Application Queue.
+var aspnetCounters = []struct {
+	counter string
+	field   string
+	kind    CounterKind
+}{
+	{"Requests Queued", "requestsQueued", KindGauge},
+	{"Requests Rejected", "requestsRejected", KindRate},
+	{"Request Wait Time", "requestWaitTimeMs", KindGauge},
+	{"Application Restarts", "applicationRestarts", KindGauge},
+	{"Requests Current", "requestsCurrent", KindGauge},
 }
 
-// aspnetSpecs binds each fixed path to its ASPNETGroup json field and kind.
-// Requests Rejected is the only rate (two baselines before emission); the
-// rest are gauges. Field names are the ASPNETGroup json fields.
-var aspnetSpecs = []CounterSpec{
-	{Path: aspnetPaths[0], Field: "requestsQueued", Kind: KindGauge},
-	{Path: aspnetPaths[1], Field: "requestsRejected", Kind: KindRate},
-	{Path: aspnetPaths[2], Field: "requestWaitTimeMs", Kind: KindGauge},
-	{Path: aspnetPaths[3], Field: "applicationRestarts", Kind: KindGauge},
-	{Path: aspnetPaths[4], Field: "requestsCurrent", Kind: KindGauge},
+// aspnetPathOf is the fixed English PDH path of one counter of one object.
+func aspnetPathOf(object, counter string) string { return `\` + object + `\` + counter }
+
+// aspnetPathsFor lists the fixed English PDH paths of one object.
+func aspnetPathsFor(object string) []string {
+	out := make([]string, len(aspnetCounters))
+	for i, c := range aspnetCounters {
+		out[i] = aspnetPathOf(object, c.counter)
+	}
+	return out
 }
+
+// aspnetSpecsFor binds the paths of one object to their fields and kinds. The
+// engine keys on the path, so the specs must come from the object that opened.
+func aspnetSpecsFor(object string) []CounterSpec {
+	specs := make([]CounterSpec, len(aspnetCounters))
+	for i, c := range aspnetCounters {
+		specs[i] = CounterSpec{Path: aspnetPathOf(object, c.counter), Field: c.field, Kind: c.kind}
+	}
+	return specs
+}
+
+// aspnetPaths are the version-neutral paths (the set a test source is built on).
+var aspnetPaths = aspnetPathsFor(aspnetObjects[0])
+
+// aspnetAbsentWhy is the plain reason when no ASP.NET counter can be read here. PDH
+// answers "no such object" (0xC0000BB8) also when the account cannot read the
+// provider, so it must not claim the counters are not installed. Under 140 chars,
+// so the diagnostics line never truncates it.
+const aspnetAbsentWhy = "no ASP.NET counters here (not installed, not registered, or this account cannot read them), so queue figures are not recorded"
 
 type aspnetGroup struct {
 	src   CounterSource
@@ -35,16 +76,35 @@ type aspnetGroup struct {
 	owned bool // factory created the source: Close owns it
 }
 
+// openASPNETSource opens the first object that has any ASP.NET counter. The
+// open runs when the group is built or rechecked, never per round. Counters
+// are independent (queue, wait time, restarts), so a missing one is left out
+// and the others still record. Only "every counter of every object is missing"
+// (no such object or counter; a bad counter name is not that) means nothing to record; any other failure stays a real, visible error.
+func openASPNETSource() (CounterSource, []CounterSpec, error) {
+	for _, object := range aspnetObjects {
+		p, err := openTolerantPDH(aspnetPathsFor(object))
+		if err == nil {
+			return p, aspnetSpecsFor(object), nil
+		}
+		if !errors.Is(err, errPDHMissing) {
+			return nil, nil, err
+		}
+	}
+	return nil, nil, notApplicableBecause(aspnetAbsentWhy)
+}
+
 func newASPNETGroup(d GroupDeps) (Group, error) {
 	src, owned := d.Source, false
+	specs := aspnetSpecsFor(aspnetObjects[0])
 	if src == nil {
-		p, err := NewPDHSource(aspnetPaths)
+		p, sp, err := openASPNETSource()
 		if err != nil {
-			return nil, err // no PDH (non-Windows) or no ASP.NET objects: skipped
+			return nil, err // no PDH (non-Windows), not installed (not applicable) or a real failure
 		}
-		src, owned = p, true
+		src, specs, owned = p, sp, true
 	}
-	return &aspnetGroup{src: src, eng: NewEngine(aspnetSpecs, d.Cores), owned: owned}, nil
+	return &aspnetGroup{src: src, eng: NewEngine(specs, d.Cores), owned: owned}, nil
 }
 
 func (g *aspnetGroup) Name() string   { return "aspnet" }
