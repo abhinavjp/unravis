@@ -277,6 +277,28 @@ func TestResolveCostUnmappedWorkerRetriesOnALadder(t *testing.T) {
 	}
 }
 
+// TestResolveCostNewWorkerGetsItsOwnShortLadder: a worker that never gets a
+// counter instance sits at the 2 min step. A different worker that starts later
+// and registers 15 s after it appears must still be retried at the short step,
+// not at the old worker's cap.
+func TestResolveCostNewWorkerGetsItsOwnShortLadder(t *testing.T) {
+	f := newCostFixture()
+	f.round()
+	f.procs = append(f.procs, ProcInfo{PID: 6000, ParentPID: 4, Start: 12_000, Name: "w3wp.exe"})
+	for i := 0; i < 20; i++ { // climb to the cap with a worker that never maps
+		f.round()
+	}
+	f.procs = append(f.procs, ProcInfo{PID: 6100, ParentPID: 4, Start: 13_000, Name: "w3wp.exe"})
+	if c, _ := f.round(); c.inst != 1 {
+		t.Fatalf("new worker round: listings = %d, want 1", c.inst)
+	}
+	f.insts = []string{"4321_Pool", "6100_Other"}
+	f.mods[6100] = []string{"clr.dll"}
+	if c, _ := f.round(); c.inst != 1 {
+		t.Fatalf("one round (15 s) after the new worker: listings = %d, want 1 (short step, not the cap)", c.inst)
+	}
+}
+
 // TestResolveCostPendingRuntimeRetryIsTheOnlyRecurringRead documents what is
 // NOT reduced: a selected target whose runtime is still pending (a native
 // process, no CLR) is re-read once per retry window, never more, and never for

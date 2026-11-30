@@ -272,9 +272,17 @@ func (r *Resolver) refreshInstLocked(procs []ProcInfo, keys []procKey, now time.
 	// A w3wp.exe that is live but has no counter instance yet (IIS registers it a
 	// moment after the process starts) is retried on the bounded doubling ladder,
 	// since no later process change is guaranteed to bring the listing back.
-	if hasUnmappedW3WP(procs, bindings) {
+	if hasUnmappedW3WP(procs, bindings, nil) {
+		if hasUnmappedW3WP(procs, bindings, prev) {
+			bs.instUnmapped = 0 // a worker not seen last round is unmapped: its own ladder starts at the short step
+		}
+		keep := bs.instUnmapped > 0 && !bs.instUnmappedNext.IsZero()
+		pending := bs.instUnmappedNext
 		bs.instUnmapped++
 		bs.instUnmappedNext = now.Add(mapRetryDelay(bs.instUnmapped))
+		if keep && pending.Before(bs.instUnmappedNext) && pending.After(now) {
+			bs.instUnmappedNext = pending // an event listing never pushes a pending retry later
+		}
 	} else {
 		bs.instUnmapped = 0
 		bs.instUnmappedNext = time.Time{}
@@ -345,14 +353,15 @@ func hasKey(keys []procKey, k procKey) bool {
 }
 
 // hasUnmappedW3WP reports whether a live w3wp.exe with a readable creation time
-// has no confirmed instance binding.
-func hasUnmappedW3WP(procs []ProcInfo, bindings map[string]instBinding) bool {
+// has no confirmed instance binding. With a non-nil prev only workers that were
+// not in prev (new since the last round) count.
+func hasUnmappedW3WP(procs []ProcInfo, bindings map[string]instBinding, prev []procKey) bool {
 	bound := make(map[procKey]bool, len(bindings))
 	for _, b := range bindings {
 		bound[procKey{pid: b.pid, start: b.start}] = true
 	}
 	for i := range procs {
-		if isW3WP(&procs[i]) && identityTicks(procs[i]) != 0 && !bound[keyOf(procs[i])] {
+		if isW3WP(&procs[i]) && identityTicks(procs[i]) != 0 && !bound[keyOf(procs[i])] && (prev == nil || !hasKey(prev, keyOf(procs[i]))) {
 			return true
 		}
 	}

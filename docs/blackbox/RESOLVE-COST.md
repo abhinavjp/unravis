@@ -30,7 +30,7 @@ On a server with many processes, something starts or exits in almost every 15 s 
 2. **An unmapped worker is retried on a bounded ladder.** A `w3wp.exe` can appear in the process table a moment before IIS registers its counter instance. Before, a later unrelated change would incidentally list again; now it would not, so a live `w3wp.exe` with no instance is retried at 15 s, 30 s, 60 s, then every 2 minutes (the existing `mapRetryDelay`), until it is mapped. This is a retry for data that is not yet known, not a back-off of a read, and it never skips a read of something that is there. No new throttle reason was added (the stored vocabulary is unchanged).
 3. **One PDH refresh instead of two** (`refreshW3WPObjectCache`, `resolve_map_windows.go`): the size call refreshes, the buffered call reads the fresh cache without refreshing, the same pattern `sqlhost` already uses. Measured on the dev PC: pair (refresh, refresh) 258 ms, (refresh, no refresh) 144 ms, (no refresh, no refresh) 0.
 4. **No instance listing when no app pool is selected** (`hasPoolTarget`, `resolve_map.go`): the list is read only by `selectedPIDs` and `matchPool` for `appPool` targets. A host with only service targets (no IIS) no longer runs a failing PDH refresh on the retry ladder.
-5. The baseline the process set is compared against now moves every round, so "changed" means changed since the last round.
+5. The baseline the process set is compared against moves every round in which an app pool target is selected, so "changed" means changed since the last round. A worker that never gets a counter instance costs one listing per 2 minutes (the ladder cap) for as long as it lives; a different new worker restarts the ladder at the short step.
 
 Not changed on purpose:
 
