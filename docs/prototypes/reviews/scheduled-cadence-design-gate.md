@@ -23,3 +23,13 @@ File: `web/prototype/scheduled-cadence.html`. Gate = `tools/prototypes/precheck.
 - Impeccable read-through: each row now carries a plain verdict ("No action needed" / "Retries by itself") next to the chip; the by-design bar names its parts in a grey second line. Open: none.
 - Slop pass: nothing new (plain text, no decoration added). Open P0/P1: none.
 - Round 3 not run (rule: no third round without asking). Remaining round 2 items are the rejected ones in the triage file.
+
+## Run 5 (in-app rebuild: real window, Blackbox button to the timeline, 2026-11-30)
+- precheck (re-run by me): FAIL 0, WARN 3 (axe-core not installed; two empty-gap notes on the drawer and its scrim, which are the dimmed screen behind the panel). First screen 98 words (budget 120). Console clean. Builder also ran each layer by route (#panel, #status, #charts, #happened, #gap, #busy, #failing, #odd): FAIL 0, no horizontal scroll at 390 or 1440.
+- Impeccable read-through (1440 and 390 screenshots): the reach path is the real one (header Blackbox, panel host card Open status, status pop-up Open charts, View What happened). One focal point per layer; the by-design line stays one dashed quiet bar, held-back notes are rows with icon, chip, verdict and "?". Open: none.
+- Slop pass (rendered, text only): no gradient text, glass, glow or icon-tile grids; no invented proof (the PROTOTYPE bar says sample notes, no live data). Open P0/P1: none. P2 only: the Crash dumps and No recording tracks are empty bands (as in the real chart, kept for fidelity).
+- Known gaps vs the real app, listed by the builder: charts canvas is a static SVG; status pop-up omits StatusCards, CaseUse, Diagnostics, ReadKey, SqlCollect; Ready wording and the Partly ready chip are samples. Stated in the delivery note.
+
+## Run 6 (after in-app goldfish round 1 fixes, 2026-11-30)
+- precheck: FAIL 0, WARN 3 (axe-core not installed; two empty-gap notes on the dimmed drawer). First screen 110 words (budget 120). Gap-day status text checked with Playwright: no page errors.
+- Slop and Impeccable: only text changed (status line, prototype bar); nothing decorative added. Open P0/P1: none.
