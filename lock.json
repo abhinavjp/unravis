@@ -1,24 +1,24 @@
 {
   "v": 1,
-  "state": "held",
+  "state": "free",
   "id": "a2f782ed4c46448f8880cf8091b6ab47",
   "host": "9f484c6ac779",
   "pid": 30272,
   "requester": "unnamed-9f484c",
   "started": "2026-11-30T07:10:07.5980241Z",
-  "heartbeat": "2026-11-30T07:32:12.7068718Z",
+  "heartbeat": "2026-11-30T07:36:35.2434940Z",
   "channel": "rc",
   "version": "0.1.0-rc.74",
-  "stage": "Verify",
+  "stage": "idle",
   "commit": "cf3d0b3efa31bedeb0cbccf2575f24aa1995e915",
   "holdMerges": false,
   "lease_minutes": 180,
   "reason": "",
   "last": {
-    "requester": "rc-slot",
     "version": "0.1.0-rc.74",
-    "outcome": "stopped",
-    "at": "2026-11-30T06:19:05.4296537Z",
-    "reason": "These commits on master since v0.1.0-rc.73 (or, inside a promotion of develop, a pull request merged into develop or a clean merge of master) did not come through a merged pull request: 89b92f6. Find out who pushed them before releasing."
+    "requester": "unnamed-9f484c",
+    "outcome": "done",
+    "reason": "",
+    "at": "2026-11-30T07:36:34.8476434Z"
   }
 }
