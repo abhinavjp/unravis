@@ -84,7 +84,7 @@ No Blackbox Go file mentions Mongo. WHOLE-STACK.md lists it as phase 3 needing s
 | Item | Status | What exists | Where |
 |---|---|---|---|
 | HTTP.sys request queues | recorded | queue size, oldest item age, rejected, arrival rate, per pool, every sample | `blackbox/http.go:12` |
-| Pool Active Requests, Active Threads, WAS ping latency | partly | selected pools only; none selected means silent absence | `blackbox/iis.go:19`, `iis.go:66` |
+| Pool Active Requests, Active Threads, WAS ping latency | partly | selected pools only; none selected means silent absence | `blackbox/iis.go:22`, `iis.go:66` |
 | Worker recycle detection | recorded | pool, PID and start time per worker (selected pools) | `blackbox/groups_types.go` |
 | App pool current state | partly | only through events and w3svc and was service state | `blackbox/facts.go:159` |
 | WAS and System events (recycle, rapid-fail, resource exhaustion) | recorded, **blocked** on UK-01 | IDs only, no text | `blackbox/events.go:30` |

@@ -116,7 +116,7 @@ func newBenchData() *benchData {
 	add(0, `\HTTP Service\Request Arrival Rate`, "httpArrivalRate", KindPDHRate, 120)
 	// iis (mandatory).
 	add(1, `\W3SVC_W3WP(_Total)\Active Requests`, "iisActiveRequests", KindGauge, 7)
-	add(1, `\W3SVC_W3WP(_Total)\Ping Latency`, "iisPingLatency", KindGauge, 2)
+	add(1, `\WAS_W3WP(_Total)\Health Ping Reply Latency`, "iisPingLatency", KindGauge, 2)
 	// diskCpu (mandatory).
 	add(2, `\Processor Information(_Total)\Processor Queue Length`, "cpuQueue", KindGauge, 1)
 	add(2, `\Processor Information(_Total)\% Privileged Time`, "cpuPrivileged", KindPDHRate, 8)

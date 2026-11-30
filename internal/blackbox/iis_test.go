@@ -30,16 +30,16 @@ func iisReading(path string, v float64) CounterReading {
 func iisPoolPaths(inst string) []string {
 	return []string{
 		iisW3WPPath(inst, "Active Requests"),
-		iisW3WPPath(inst, "Active Threads"),
-		iisWASPath(inst, "Ping Response Latency"),
+		iisW3WPPath(inst, "Active Threads Count"),
+		iisWASPath(inst, "Health Ping Reply Latency"),
 	}
 }
 
 func iisPoolReadings(inst string, requests, threads, ping float64) []CounterReading {
 	return []CounterReading{
 		iisReading(iisW3WPPath(inst, "Active Requests"), requests),
-		iisReading(iisW3WPPath(inst, "Active Threads"), threads),
-		iisReading(iisWASPath(inst, "Ping Response Latency"), ping),
+		iisReading(iisW3WPPath(inst, "Active Threads Count"), threads),
+		iisReading(iisWASPath(inst, "Health Ping Reply Latency"), ping*iisPingTicksPerMs),
 	}
 }
 
@@ -219,8 +219,8 @@ func TestIISGroupMissingOmitted(t *testing.T) {
 	src := &iisFakeSource{paths: iisPoolPaths(inst)}
 	src.readings = []CounterReading{
 		iisReading(iisW3WPPath(inst, "Active Requests"), 5),
-		{Path: iisW3WPPath(inst, "Active Threads"), Value: 99, Status: 1, OK: false},
-		iisReading(iisWASPath(inst, "Ping Response Latency"), 2),
+		{Path: iisW3WPPath(inst, "Active Threads Count"), Value: 99, Status: 1, OK: false},
+		iisReading(iisWASPath(inst, "Health Ping Reply Latency"), 2*iisPingTicksPerMs),
 	}
 	iisWorkerIdent(src, "w3wp", 100, 10)
 	targets := []ResolvedTarget{{Key: "pool:pool-a", PID: 100, Start: 10, Pool: "pool-a"}}
@@ -323,5 +323,26 @@ func TestIISGroupRegistered(t *testing.T) {
 	}
 	if !reg.optional {
 		t.Fatal("iis group must be optional (true)")
+	}
+}
+
+// The group failed to open on a live IIS server because two counter names did
+// not exist ("Active Threads", "Ping Response Latency"). The published names
+// (IIS worker process counters, IIS 7 and later) are pinned here.
+func TestIISCounterNamesArePublishedNames(t *testing.T) {
+	want := map[string]bool{
+		`\W3SVC_W3WP(*)\Active Requests`:         true,
+		`\W3SVC_W3WP(*)\Active Threads Count`:    true,
+		`\WAS_W3WP(*)\Health Ping Reply Latency`: true,
+		`\Process(*)\ID Process`:                 true,
+		`\Process(*)\Elapsed Time`:               true,
+	}
+	if len(iisPaths) != len(want) {
+		t.Fatalf("iisPaths has %d entries, want %d", len(iisPaths), len(want))
+	}
+	for _, p := range iisPaths {
+		if !want[p] {
+			t.Errorf("counter path %q is not a published IIS counter", p)
+		}
 	}
 }
