@@ -202,7 +202,8 @@ function Get-FileSha256([string]$Path) { return (Get-FileHash -Algorithm SHA256 
 
 # The "clean merge of master" rule, shared by Get-PromotionSideCommits and Promote-Develop.ps1 (the re-run of a promotion): Sha is a
 # two-parent merge whose second parent is already on MasterRef (an ancestor of it) and whose tree is exactly what git's own merge of
-# its parents gives (git merge-tree), so it brings in nothing that was not on master or develop. Returns @{ Ok; Why }.
+# its parents gives (git merge-tree), so it brings in nothing that was not on master or develop. One exception: conflicts that sit only inside
+# the three generated web folders, with no difference from git's result outside them (the rebuild and check-dist own those bytes). Returns @{ Ok; Why }.
 function Test-CleanMasterMerge([string]$RepoRoot, [string]$Sha, [string]$MasterRef) {
     $ok = $false; $why = 'merge commit that is not a clean merge of master'
     $sp = @((git -C $RepoRoot rev-list --parents -n 1 $Sha) -split ' ' | Select-Object -Skip 1)
@@ -214,7 +215,25 @@ function Test-CleanMasterMerge([string]$RepoRoot, [string]$Sha, [string]$MasterR
             $tree = if ($mt.Count) { "$($mt[0])" } else { '' }
             $have = (git -C $RepoRoot rev-parse "$Sha^{tree}").Trim()
             if ($clean -and $tree -and $tree.Trim() -eq $have) { $ok = $true; $why = '' }
-            elseif (-not $clean) { $why = 'merge of master that git cannot redo cleanly' }
+            elseif (-not $clean) {
+                $why = 'merge of master that git cannot redo cleanly'
+                # Develop does not keep the three generated web folders in step with master (docs/pipeline/dist-on-promotion.md), so GitHub's
+                # "Merge master into promote/..." can carry conflicts that only touch those folders (hashed asset names renamed or deleted on
+                # one side). Accepted only when EVERY conflicted path is inside the three folders AND the commit differs from git's own result
+                # only inside them. The script's rebuild commit follows on the promote branch and check-dist proves those bytes against a
+                # fresh build, so nothing hand-written can stay there. A conflict or a difference anywhere else is still refused.
+                $gen = '^(web/dist|cmd/unravis-setup/ui|cmd/unravis-lite/ui)/'   # case sensitive: used with -cnotmatch
+                $names = @(git -C $RepoRoot -c core.quotepath=off -c merge.renames=true -c diff.renames=true -c diff.renameLimit=0 merge-tree --write-tree --name-only --no-messages $sp[0] $sp[1] 2>$null)
+                $mtExit = $LASTEXITCODE   # 1 = conflicts (the first line is the tree, the rest the conflicted paths); anything else is an error
+                $t = "$tree".Trim()
+                if ($mtExit -eq 1 -and $names.Count -gt 1 -and $t -match '^[0-9a-f]{40,64}$' -and "$($names[0])".Trim() -eq $t) {
+                    $conflicted = @($names | Select-Object -Skip 1 | Where-Object { "$_".Trim() })
+                    $diff = @(git -C $RepoRoot -c core.quotepath=off diff --no-renames --name-only $t $have)
+                    if ($LASTEXITCODE -eq 0 -and $conflicted.Count -gt 0 -and @($conflicted | Where-Object { $_ -cnotmatch $gen }).Count -eq 0 -and @($diff | Where-Object { $_ -cnotmatch $gen }).Count -eq 0) {
+                        $ok = $true; $why = ''
+                    }
+                }
+            }
             else { $why = 'merge of master with extra changes' }
         } else { $why = 'merge whose second parent is not on master' }
     }

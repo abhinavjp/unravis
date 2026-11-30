@@ -208,3 +208,14 @@ The numbers (compression ratio, Salt speed) are assumptions until measured. Rese
 - Limits the pull must respect: the investigation endpoint caps each window at 7 days and never reads the gap between them; the tracing picker allows up to 186 days. Servers uses the 7-day figure.
 - The note forbids credential and address keys, so the Servers feature never writes a host name into it. Only the machine names and times shown on screen are kept, and only in the pull record, not in the workspace note.
 - Real-data path for the build: the Servers service reads `windows` through the same workspace service the timeline uses (no second store), converts to UTC instants, and builds the manifest request from them. Not yet built; not yet verified on a live case.
+
+## 12. Blackbox config history (BL-698 slice 1)
+
+In the saved server's allowed Blackbox folders, add `<Blackbox program folder>\config-changes`.
+Use the absolute path on the selected machine and include `config-changes` itself.
+The service selects the first allowed Blackbox folder whose last path element matches `config-changes`, ignoring case.
+On a Salt server with several allowed machines, pass the exact saved machine ID as `?machine=`.
+`GET /api/servers/{id}/blackbox/config-history` returns the same JSON shape as `config history --json`.
+The service lists the folder for `audit.jsonl` and the `pending.json` marker.
+It reads only `audit.jsonl` through the existing transport and verifies the hash chain locally.
+A missing audit file gives an empty, verified history. The pending flag reflects the folder listing.
