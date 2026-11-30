@@ -16,7 +16,7 @@
         },
         {
           "label": "Blackbox",
-          "text": "You can now switch the SQL recording level of a Blackbox (standard, everything or deep) and turn SQL query text on or off without editing a file on the server. Query text can only be on in the deep level. The SQL service restarts by itself so the change takes effect."
+          "text": "You can now switch the SQL recording level of a Blackbox (standard, everything or deep) and turn SQL query text on or off from your PC with the remote tool, without editing a file on the server. Query text can only be on in the deep level. The SQL service restarts by itself so the change takes effect."
         },
         {
           "label": "Homestretch",
@@ -26,7 +26,7 @@
       "changes": [
         "A copy no longer stops after a set time. It keeps going for as long as the server needs.",
         "A copied snapshot is labelled with the time of its last sample, so you can see how fresh it is.",
-        "Servers keeps a tamper-evident log of every call it makes to a server, and the app can check that the log has not been changed.",
+        "Servers keeps a log of every call it makes to a server, and the app can check that nobody has changed that log afterwards.",
         "Groundwork for showing a server's Blackbox settings history inside Unravis. It only reads for now, and the screen for it is not built yet."
       ]
     },
@@ -69,11 +69,11 @@
         },
         {
           "label": "Charts",
-          "text": "The Blackbox charts can now show what SQL Server was waiting on and where locks were building up: wait totals and the top wait types, lock totals, locks that were not granted, and the busiest lock types and databases. They appear when SQL recording is switched on for that server."
+          "text": "The Blackbox charts can now show what SQL Server was waiting on and where locks were building up: what SQL Server spent time waiting for, how many locks were taken and how many were refused, and which databases had the most lock trouble. They appear when SQL recording is switched on for that server."
         },
         {
           "label": "Blackbox",
-          "text": "The Blackbox recorder is kinder to a busy server. Its basic readings (the host, disk and processor, memory, IIS and Redis) are never skipped or slowed down. Heavier optional readings slow down only when the recorder itself uses more than its allowance, and the charts mark when that happened."
+          "text": "The Blackbox recorder is kinder to a busy server. Its basic readings (the machine, disk, processor, memory, web sites and Redis) are never skipped or slowed down. Heavier optional readings slow down only when the recorder itself uses more than its allowance, and the charts mark when that happened."
         },
         {
           "label": "Blackbox",
@@ -81,8 +81,8 @@
         }
       ],
       "changes": [
-        "Homestretch: the dialog that withdraws a release now asks which lane, the update feed column reads Yes, No or Unknown, and the Activity list no longer has a word filter that hid lines by mistake.",
-        "The remote tool gained steps to set up SQL Server recording on the main server. The one that gives the recorder its read-only rights has its own switch in your settings file, and the switch is off by default.",
+        "Homestretch: withdrawing a release now asks which channel it applies to, the update column reads Yes, No or Unknown, and the Activity list no longer has a word filter that hid lines by mistake.",
+        "The remote tool gained steps to set up SQL Server recording on the main server. The one that gives the recorder its read-only rights has its own on/off setting in your settings file, and it is off by default.",
         "The deadlock and long-wait reading added in rc.70 was turned off because it was too heavy for a busy server. Deadlocks are still counted by the recorder."
       ]
     },
@@ -101,7 +101,7 @@
         },
         {
           "label": "Homestretch",
-          "text": "A pull request that Homestretch left alone on purpose (for example an automatic update from Dependabot) now reads \"not run on this PC on purpose\". It no longer breaks the streak of 20 matching results."
+          "text": "A pull request that Homestretch left alone on purpose (for example an automatic update from a helper bot) now reads \"not run on this PC on purpose\". It no longer counts against the run of 20 matching results that Homestretch uses to decide a branch is healthy."
         },
         {
           "label": "Blackbox",
@@ -110,7 +110,7 @@
       ],
       "changes": [
         "Right-click the Unravis tray icon to check for updates, restart into a ready update, or see what is new.",
-        "Your remote tool can now update the Blackbox and the Unravis app on the main server from your PC. Every step needs your approval, each download is checked against its checksums first, and the old version is kept so it can be put back.",
+        "Your remote tool can now update the Blackbox and the Unravis app on the main server from your PC. Every step needs your approval, each download is checked first to make sure it was not changed on the way, and the old version is kept so it can be put back.",
         "The Blackbox gained a first reading of SQL Server deadlocks and long waits. It was switched off again in rc.71 because it was too heavy for a busy server."
       ]
     },

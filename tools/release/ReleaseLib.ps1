@@ -192,6 +192,15 @@ function Get-NoUserVisibleChangeReason([string]$Reason) {
     return $r
 }
 
+# How many lines of real text an entry has: highlights with a non-blank text plus non-blank change lines. A missing or null array,
+# an empty string and a blank text count as nothing (the app drops them, so the reader would see no notes).
+function Get-WhatsNewItemCount($Entry) {
+    if (-not $Entry) { return 0 }
+    $h = @($Entry.highlights | Where-Object { $_ -and ([string]$_.text).Trim() }).Count
+    $c = @($Entry.changes | Where-Object { $_ -is [string] -and $_.Trim() }).Count
+    return $h + $c
+}
+
 # One version's entry in a notes.json file. File = does the file exist, Error = it exists but cannot be read, Entry = the release entry or $null.
 function Read-WhatsNewEntry([string]$Path, [string]$Version) {
     $v = $Version -replace '^v', ''
@@ -213,8 +222,8 @@ function Get-WhatsNewStatus([string]$Root, [string]$Version) {
     $src = Read-WhatsNewEntry (Join-Path $Root 'web\public\releases\notes.json') $v
     if ($dist.Error) { return [pscustomobject]@{ Ok = $false; State = 'unreadable'; Message = "web/dist/releases/notes.json cannot be read: $($dist.Error)" } }
     if ($dist.Entry) {
-        $n = @($dist.Entry.highlights).Count + @($dist.Entry.changes).Count
-        if ($n -gt 0) { return [pscustomobject]@{ Ok = $true; State = 'present'; Message = "web/dist/releases/notes.json has the entry for $v ($(@($dist.Entry.highlights).Count) highlight(s), $(@($dist.Entry.changes).Count) change line(s))." } }
+        $n = Get-WhatsNewItemCount $dist.Entry
+        if ($n -gt 0) { return [pscustomobject]@{ Ok = $true; State = 'present'; Message = "web/dist/releases/notes.json has the entry for $v ($n line(s) of notes)." } }
         return [pscustomobject]@{ Ok = $false; State = 'empty'; Message = "The entry for $v in web/dist/releases/notes.json has no highlights and no change lines." }
     }
     if ($src.Entry) { return [pscustomobject]@{ Ok = $false; State = 'not-promoted'; Message = "web/public/releases/notes.json has an entry for $v but web/dist/releases/notes.json (the copy the app reads) does not: the web files were not rebuilt after the notes were merged. Promote again." } }
@@ -240,7 +249,7 @@ function Get-WhatsNewPromoteVerdict([string[]]$Waiting, [string]$NotesJson, [str
         try {
             foreach ($e in @(($NotesJson | ConvertFrom-Json).releases)) {
                 $ev = [string]$e.version
-                if ((ConvertTo-SemVer $ev) -and (@($e.highlights).Count + @($e.changes).Count) -gt 0 -and (-not $newestEntry -or (Compare-SemVer $ev $newestEntry) -gt 0)) { $newestEntry = $ev }
+                if ((ConvertTo-SemVer $ev) -and (Get-WhatsNewItemCount $e) -gt 0 -and (-not $newestEntry -or (Compare-SemVer $ev $newestEntry) -gt 0)) { $newestEntry = $ev }
             }
         } catch { return [pscustomobject]@{ Ok = $false; State = 'unreadable'; Message = "web/public/releases/notes.json on this commit cannot be read: $($_.Exception.Message)" } }
     }

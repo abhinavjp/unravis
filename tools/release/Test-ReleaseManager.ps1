@@ -1105,7 +1105,11 @@ try {
     Assert-That 'whatsnew status: an entry with nothing in it is not notes' (-not $s.Ok -and $s.State -eq 'empty')
     $s = Get-WhatsNewStatus $wnRoot '0.1.0-rc.10'
     Assert-That 'whatsnew status: a version with no entry is missing (rc.70 to rc.74 shipped like this)' (-not $s.Ok -and $s.State -eq 'missing')
-    Set-WnNotes 'dist' '{"schema":1,"releases":[]}'
+    $wnStub = '{"schema":1,"releases":[{"version":"0.1.0-rc.11","date":"2026-01-03","headline":"TODO"},{"version":"0.1.0-rc.12","date":"2026-01-03","headline":"h","highlights":[{"text":""}],"changes":[" "]}]}'
+    Set-WnNotes 'dist' $wnStub; Set-WnNotes 'public' $wnStub
+    Assert-That 'whatsnew status: an entry with no arrays, or only blank text, is not notes' (-not (Get-WhatsNewStatus $wnRoot '0.1.0-rc.11').Ok -and -not (Get-WhatsNewStatus $wnRoot '0.1.0-rc.12').Ok)
+    Assert-That 'whatsnew promote: a stub entry with no real text does not count as prepared' ((Get-WhatsNewPromoteVerdict @() $wnStub @('v0.1.0-rc.10') $null).State -eq 'missing')
+    Set-WnNotes 'dist' '{"schema":1,"releases":[]}'; Set-WnNotes 'public' $wnFull
     $s = Get-WhatsNewStatus $wnRoot '0.1.0-rc.9'
     Assert-That 'whatsnew status: written in web/public but not in web/dist (the copy the app reads) is not promoted' (-not $s.Ok -and $s.State -eq 'not-promoted' -and $s.Message -match 'Promote again')
     Set-WnNotes 'dist' 'not json {'
