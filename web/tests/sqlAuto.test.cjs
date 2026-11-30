@@ -27,7 +27,8 @@ function loadTypeScript(relativePath) {
   new Function('require', 'module', 'exports', output)(load, module, module.exports);
   return module.exports;
 }
-const { pickSqlSource, decideSqlRead, windowsOfBody, readKey } = loadTypeScript('src/lib/tracing/sqlAuto.ts');
+const sqlAuto = loadTypeScript('src/lib/tracing/sqlAuto.ts');
+const { pickSqlSource, decideSqlRead, windowsOfBody, readKey } = sqlAuto;
 
 const conn = (over = {}) => ({ id: 'c1', label: 'Sandbox', server: 'host', host: 'host', port: 1433, auth: 'windows', username: '', database: 'Brain', encrypt: true, trustServerCertificate: true, hasPassword: false, savedAt: '', ...over });
 const win = (start, end) => ({ start, end });
@@ -105,8 +106,16 @@ test('a case that uses a Blackbox never borrows the only saved SQL connection', 
   assert.equal(withDay.connectionId, 'c1', 'a SQL day the case chose itself is still used');
 });
 
-test('the Timeline passes the Blackbox tag to the source pick and treats an unreadable tag list as a Blackbox', () => {
-  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'src/components/TracingPaper.svelte'), 'utf8');
-  assert.match(src, /listSourceTags\(caseId\)\.catch\(\(\) => null\)/);
-  assert.match(src, /tags === null \|\| tags\.some\(\(tag\) => tag\.kind === BLACKBOX_TAG_KIND\)/);
+test('a Blackbox blocks borrowing unless the case chose a SQL Server; unreadable tags block too', () => {
+  const { blackboxBlocksBorrowing } = sqlAuto;
+  assert.equal(blackboxBlocksBorrowing(null, 'blackbox'), true, 'a failed tag list fails closed');
+  assert.equal(blackboxBlocksBorrowing([], 'blackbox'), false, 'no Blackbox: the old behaviour');
+  assert.equal(blackboxBlocksBorrowing([{ kind: 'blackbox' }], 'blackbox'), true);
+  assert.equal(blackboxBlocksBorrowing([{ kind: 'blackbox' }, { kind: 'sql-server' }], 'blackbox'), false, 'a SQL Server chosen in Sources is the own choice of the case');
+});
+
+test('the Timeline lists saved connections only when a Blackbox case could use one', () => {
+  const src = fs.readFileSync(path.join(root, 'src/components/TracingPaper.svelte'), 'utf8');
+  assert.match(src, /blackboxBlocksBorrowing(tags, BLACKBOX_TAG_KIND)/);
+  assert.ok(src.includes("blocked && !days.some((day) => day.kind === 'sql') ? [] : await api.sqlConnections()"));
 });

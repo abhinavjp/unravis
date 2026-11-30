@@ -38,6 +38,18 @@ export function pickSqlSource(days: readonly LaneDay[], saved: readonly SavedSql
   return { connectionId: only.id, label: labelOf(only), database: only.database, needsPassword: needsPassword(only), remembered: false };
 }
 
+/** The tag kind the Sources wizard gives a SQL Server the person chose for the case. */
+export const SQL_SERVER_TAG_KIND = 'sql-server';
+
+/**
+ * True when the Timeline must not borrow a saved SQL connection by itself: the case uses a Blackbox and the person chose no SQL Server of
+ * their own for it. Unreadable tags (null) count as true, so a failed list never reads a connection the case may not want.
+ */
+export function blackboxBlocksBorrowing(tags: readonly { kind: string }[] | null, blackboxKind: string): boolean {
+  if (tags === null) return true;
+  return tags.some((tag) => tag.kind === blackboxKind) && !tags.some((tag) => tag.kind === SQL_SERVER_TAG_KIND);
+}
+
 /** What the line above the chart says about the database. */
 export type SqlStatusKind = 'suggest' | 'reading' | 'failed' | 'overlap' | 'password' | 'kept';
 
