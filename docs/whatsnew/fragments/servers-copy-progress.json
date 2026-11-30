@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "highlights": [
+    {
+      "label": "Servers",
+      "text": "Copying files from a server now shows how much is done, how fast it is going and about how long is left. If the link drops, Resume carries on where it stopped, and a slow link says it is still working."
+    }
+  ],
+  "changes": [
+    "A copy no longer stops after a set time. It keeps going for as long as the server needs.",
+    "A copied snapshot is labelled with the time of its last sample, so you can see how fresh it is."
+  ]
+}

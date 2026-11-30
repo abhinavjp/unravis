@@ -42,6 +42,8 @@ const (
 	OpProbePort     = "probe-port"     // BL-811: the TCP port of the local SQL Server (0 clears it)
 	OpProbeInstance = "probe-instance" // BL-811: the name of a local named instance (empty clears it)
 	OpProbeCert     = "probe-cert"     // BL-811: pin the certificate sql-fetch-cert saved, or take the pin away
+	OpSQLProfile    = "sql-profile"    // BL-808: choose the SQL checks to run
+	OpSQLQueryText  = "sql-query-text" // BL-808: switch query text on or off
 )
 
 // Reasons added by B5.
@@ -74,14 +76,16 @@ var changeNow = time.Now
 
 // ChangeOp is one settings change. Zero fields mean "leave as is".
 type ChangeOp struct {
-	Verb     string
-	ID       string // collector id
-	On       *bool
-	EverySec *int // 0 = every sample
-	Path     string
-	Port     int    // OpProbePort
-	Instance string // OpProbeInstance
-	Cert     string // OpProbeCert: ProbeCertFetched or ProbeCertOff
+	Verb      string
+	ID        string // collector id
+	On        *bool
+	EverySec  *int // 0 = every sample
+	Path      string
+	Port      int    // OpProbePort
+	Instance  string // OpProbeInstance
+	Cert      string // OpProbeCert: ProbeCertFetched or ProbeCertOff
+	Profile   string // OpSQLProfile
+	QueryText string // OpSQLQueryText: on or off
 }
 
 // The two words of the cert change. There is no way to name any other file: the pin is always the file sql-fetch-cert wrote.
@@ -133,6 +137,10 @@ func (op ChangeOp) Describe() string {
 			return "probe.serverCertificate fetched"
 		}
 		return "probe.serverCertificate off"
+	case OpSQLProfile:
+		return "sql.profile " + op.Profile
+	case OpSQLQueryText:
+		return "sql.queryText " + op.QueryText
 	}
 	return "unknown"
 }
@@ -228,6 +236,31 @@ func (op ChangeOp) Apply(cfg Config) (Config, error) {
 		default:
 			return cfg, refused("Say fetched or off.")
 		}
+	case OpSQLProfile:
+		profile := op.Profile
+		switch profile {
+		case SQLProfileStandard:
+			profile = ""
+		case SQLProfileEverything, SQLProfileDeep:
+		default:
+			return cfg, refused("Say standard, everything or deep.")
+		}
+		queryText, _ := out.SQLQueryText()
+		out.setSQLChangeFields(profile, profile == SQLProfileDeep && queryText)
+	case OpSQLQueryText:
+		switch op.QueryText {
+		case "on":
+			if out.SQLProfileName() != SQLProfileDeep {
+				return cfg, refused("Query text can only be turned on when the SQL profile is deep.")
+			}
+			out.setSQLChangeFields(SQLProfileDeep, true)
+		case "off":
+			if out.SQL != nil {
+				out.setSQLChangeFields(out.SQL.Profile, false)
+			}
+		default:
+			return cfg, refused("Say on or off.")
+		}
 	default:
 		return cfg, refused("That change is not one the Blackbox makes.")
 	}
@@ -235,6 +268,20 @@ func (op ChangeOp) Apply(cfg Config) (Config, error) {
 		return cfg, refused("The settings would not be valid: " + oneLine(err.Error()))
 	}
 	return out, nil
+}
+
+// setSQLChangeFields leaves extras and the query text size cap as they are.
+func (c *Config) setSQLChangeFields(profile string, queryText bool) {
+	if c.SQL == nil {
+		if profile == "" && !queryText {
+			return
+		}
+		c.SQL = &SQLSettings{}
+	}
+	c.SQL.Profile, c.SQL.QueryText = profile, queryText
+	if profile == "" && !queryText && len(c.SQL.Extras) == 0 && c.SQL.QueryTextMaxChars == 0 {
+		c.SQL = nil
+	}
 }
 
 func oneLine(s string) string {
@@ -536,7 +583,7 @@ func (m *Manager) RollbackConfig() (ChangeResult, error) {
 		if err != nil {
 			return snap, &ApplyError{Reason: ReasonNothingToRollBack, Message: "There is no earlier change to go back to."}
 		}
-		// Only collectors and counters.extra come back; the port, bind address, folder and the rest stay as they are now.
+		// Restore the settings managed by config set.
 		c, terr := tunables(cur, snap)
 		if terr != nil {
 			return cur, refused("The earlier settings no longer fit the settings now in force.")
@@ -593,9 +640,7 @@ func touchLock(dir string) {
 	_ = os.Chtimes(filepath.Join(dir, lockFileName), now, now)
 }
 
-// tunables returns cur with only the settings a change may touch (collectors, counters.extra and the SQL reach: probe.port, probe.instance and probe.serverCertificate) taken from from. A
-// roll-back or a recovery never brings back anything else: an administrator may have changed the port, the bind
-// address or the folder since, and that must stay.
+// tunables restores the config set fields from the snapshot and keeps the administrator's other settings.
 func tunables(cur, from Config) (Config, error) {
 	d1, err := cur.Marshal()
 	if err != nil {
@@ -615,6 +660,11 @@ func tunables(cur, from Config) (Config, error) {
 	}
 	out.Collectors, out.Counters = src.Collectors, src.Counters
 	out.Probe.Port, out.Probe.Instance, out.Probe.ServerCertificate = src.Probe.Port, src.Probe.Instance, src.Probe.ServerCertificate
+	if src.SQL != nil {
+		out.setSQLChangeFields(src.SQL.Profile, src.SQL.QueryText)
+	} else {
+		out.setSQLChangeFields("", false)
+	}
 	return out, out.Validate()
 }
 

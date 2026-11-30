@@ -75,23 +75,13 @@ another way. Ask the owner (see UNVERIFIED below).
 
 ## Pick the extras profile
 
-`blackbox.sqlprofile` is **not built**: there is no `config set sql.profile` on develop. `parseSetArgs`
-(`cmd/unravis-blackbox/configchange.go:64-95`) knows only collectors and counters, and the change verbs
-(`internal/blackbox/configchange.go:36-39`) are collector, counter-add, counter-remove and rollback.
+Use `-Fn blackbox.sqlprofileset` (BL-808) with either of these arguments.
 
-Today the profile is the `sql` block of the recorder's settings file `blackbox.json` in the program folder
-(`internal/blackbox/service.go:204-207`, `installedPaths`; `Program Files\Unravis Blackbox\blackbox.json`):
+- `-Name profile -FnArgs standard|everything|deep` sets the extras profile. The default is `standard`.
+- `-Name queryText -FnArgs on|off` controls query text capture. Only `deep` allows `on`.
 
-```json
-{ "sql": { "profile": "standard", "extras": [] } }
-```
-
-- `profile` is `standard` (default, also an empty value), `everything` or `deep`; `extras` adds named sampler kinds on top. Any
-  other profile is refused by validation (`internal/blackbox/config.go:128-189`).
-- The SQL service reads the profile once at start (`cmd/unravis-blackbox/sqlrunner.go:87` and `:115-121`), so a change needs a
-  stop and start of `UnravisBlackboxSql` (`service.stop` and `service.start`, or `service.restart`).
-- Editing the file is **not** possible through this tool (no file writes). Someone with access to the host changes it, or a
-  `config set sql.profile` verb is added to the recorder first and a `blackbox.sqlprofile` verb after it.
+A running SQL service restarts automatically. If the service did not restart, run `blackbox.enablesql` to apply the
+saved setting. A config rollback also restores the SQL profile snapshot.
 
 ## Read the samples back
 

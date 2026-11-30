@@ -632,8 +632,8 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 			text += " The recorder is stopped; the change applies at its next start."
 		}
 		extra := map[string]any{"change": res.Line, "restarted": res.Restarted}
-		if strings.HasPrefix(op.Verb, "probe-") {
-			sqlRestarted, note := restartSQLAfterProbeChange(d, paths.ConfigPath)
+		if strings.HasPrefix(op.Verb, "probe-") || op.Verb == blackbox.OpSQLProfile || op.Verb == blackbox.OpSQLQueryText {
+			sqlRestarted, note := restartSQLAfterSettingChange(d, paths.ConfigPath)
 			extra["sqlRestarted"] = sqlRestarted
 			if note != "" {
 				text += " " + note
@@ -649,8 +649,8 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		}
 		text := "The previous settings are back. " + map[bool]string{true: "The recorder restarted and was healthy.", false: "The recorder is stopped; they apply at its next start."}[res.Restarted]
 		extra := map[string]any{"change": res.Line, "restarted": res.Restarted}
-		if probeReachDiffers(before.Probe, res.Config.Probe) {
-			sqlRestarted, note := restartSQLAfterProbeChange(d, paths.ConfigPath)
+		if probeReachDiffers(before.Probe, res.Config.Probe) || sqlSettingsDiffer(before.SQL, res.Config.SQL) {
+			sqlRestarted, note := restartSQLAfterSettingChange(d, paths.ConfigPath)
 			extra["sqlRestarted"] = sqlRestarted
 			if note != "" {
 				text += " " + note

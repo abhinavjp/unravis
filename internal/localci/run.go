@@ -80,6 +80,7 @@ type JobResult struct {
 	Steps   []StepResult      `json:"steps,omitempty"`
 	Outputs map[string]string `json:"outputs,omitempty"`
 	Start   time.Time         `json:"start"`
+	Ran     time.Time         `json:"ran,omitempty"`
 	End     time.Time         `json:"end"`
 	// Pseudo marks a record of the runner itself (the stage a run stopped at), not a job of the workflow.
 	Pseudo bool `json:"pseudo,omitempty"`
@@ -625,6 +626,7 @@ func (r *runState) runInstance(ctx context.Context, job *Job, combo map[string]a
 	in := &instance{r: r, job: job, jr: jr, combo: combo, key: key, label: label, runsOn: runsOn,
 		runnerOS: runnerOSFor(runsOn), vars: vars, wfEnv: wfEnv, ghEnv: map[string]string{}, status: "success"}
 	r.emit(RunEvent{Kind: EventJobStart, Key: key, JobID: job.ID, Label: label, Start: r.now()})
+	jr.Ran = r.now()
 	in.run(ctx)
 	jr.End = r.now()
 	r.logf("[%s] job %s (%s)", key, jr.Status, fmtDur(jr.End.Sub(jr.Start)))

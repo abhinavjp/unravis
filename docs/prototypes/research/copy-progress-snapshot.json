@@ -1,0 +1,236 @@
+{
+  "note": "Real snapshot from nachi's master BG-SRV-UK-01, 2026-11-28. Blackbox job-5eebadfb84f662ae (52 files), IIS job-0fa187f1c3902e9f, SQL Server job-df818c871c38bb40.",
+  "blackbox": {
+    "machine": "BG-SRV-UK-01",
+    "dir": "D:\\UnravisBlackbox",
+    "files": [
+      {
+        "name": "bb-20261126-09.ndjson",
+        "bytes": 1640857
+      },
+      {
+        "name": "bb-20261126-10.ndjson",
+        "bytes": 2123710
+      },
+      {
+        "name": "bb-20261126-11.ndjson",
+        "bytes": 2092801
+      },
+      {
+        "name": "bb-20261126-12.ndjson",
+        "bytes": 2134945
+      },
+      {
+        "name": "bb-20261126-13.ndjson",
+        "bytes": 1940995
+      },
+      {
+        "name": "bb-20261126-14.ndjson",
+        "bytes": 1966881
+      },
+      {
+        "name": "bb-20261126-15.ndjson",
+        "bytes": 2099415
+      },
+      {
+        "name": "bb-20261126-16.ndjson",
+        "bytes": 2117180
+      },
+      {
+        "name": "bb-20261126-17.ndjson",
+        "bytes": 2150880
+      },
+      {
+        "name": "bb-20261126-18.ndjson",
+        "bytes": 2132118
+      },
+      {
+        "name": "bb-20261126-19.ndjson",
+        "bytes": 2169952
+      },
+      {
+        "name": "bb-20261126-20.ndjson",
+        "bytes": 2157823
+      },
+      {
+        "name": "bb-20261126-21.ndjson",
+        "bytes": 2175557
+      },
+      {
+        "name": "bb-20261126-22.ndjson",
+        "bytes": 2159408
+      },
+      {
+        "name": "bb-20261126-23.ndjson",
+        "bytes": 2157373
+      },
+      {
+        "name": "bb-20261127-00.ndjson",
+        "bytes": 2181027
+      },
+      {
+        "name": "bb-20261127-01.ndjson",
+        "bytes": 2158737
+      },
+      {
+        "name": "bb-20261127-02.ndjson",
+        "bytes": 2139344
+      },
+      {
+        "name": "bb-20261127-03.ndjson",
+        "bytes": 2116944
+      },
+      {
+        "name": "bb-20261127-04.ndjson",
+        "bytes": 2149113
+      },
+      {
+        "name": "bb-20261127-05.ndjson",
+        "bytes": 2108196
+      },
+      {
+        "name": "bb-20261127-06.ndjson",
+        "bytes": 2140384
+      },
+      {
+        "name": "bb-20261127-07.ndjson",
+        "bytes": 2117174
+      },
+      {
+        "name": "bb-20261127-08.ndjson",
+        "bytes": 2149364
+      },
+      {
+        "name": "bb-20261127-09.ndjson",
+        "bytes": 2029766
+      },
+      {
+        "name": "bb-20261127-10.ndjson",
+        "bytes": 1167261
+      },
+      {
+        "name": "bb-20261127-11.ndjson",
+        "bytes": 1177140
+      },
+      {
+        "name": "bb-20261127-12.ndjson",
+        "bytes": 1171347
+      },
+      {
+        "name": "bb-20261127-13.ndjson",
+        "bytes": 1173023
+      },
+      {
+        "name": "bb-20261127-14.ndjson",
+        "bytes": 1176422
+      },
+      {
+        "name": "bb-20261127-15.ndjson",
+        "bytes": 1179897
+      },
+      {
+        "name": "bb-20261127-16.ndjson",
+        "bytes": 1960805
+      },
+      {
+        "name": "bb-20261127-17.ndjson",
+        "bytes": 2130364
+      },
+      {
+        "name": "bb-20261127-18.ndjson",
+        "bytes": 2157273
+      },
+      {
+        "name": "bb-20261127-19.ndjson",
+        "bytes": 1611763
+      },
+      {
+        "name": "bb-20261127-20.ndjson",
+        "bytes": 905994
+      },
+      {
+        "name": "bb-20261127-21.ndjson",
+        "bytes": 1758063
+      },
+      {
+        "name": "bb-20261127-22.ndjson",
+        "bytes": 2157144
+      },
+      {
+        "name": "bb-20261127-23.ndjson",
+        "bytes": 2175994
+      },
+      {
+        "name": "bb-20261128-00.ndjson",
+        "bytes": 2156519
+      },
+      {
+        "name": "bb-20261128-01.ndjson",
+        "bytes": 2176092
+      },
+      {
+        "name": "bb-20261128-02.ndjson",
+        "bytes": 2110840
+      },
+      {
+        "name": "bb-20261128-03.ndjson",
+        "bytes": 2112845
+      },
+      {
+        "name": "bb-20261128-04.ndjson",
+        "bytes": 2152548
+      },
+      {
+        "name": "bb-20261128-05.ndjson",
+        "bytes": 2115621
+      },
+      {
+        "name": "bb-20261128-06.ndjson",
+        "bytes": 2146913
+      },
+      {
+        "name": "bb-20261128-07.ndjson",
+        "bytes": 2140629
+      },
+      {
+        "name": "bb-20261128-08.ndjson",
+        "bytes": 2169505
+      },
+      {
+        "name": "bb-20261128-09.ndjson",
+        "bytes": 2135110
+      },
+      {
+        "name": "bb-20261128-10.ndjson",
+        "bytes": 2170840
+      },
+      {
+        "name": "bb-20261128-11.ndjson",
+        "bytes": 485598
+      },
+      {
+        "name": "manifest.json",
+        "bytes": 9537
+      }
+    ]
+  },
+  "iis": {
+    "dir": "C:\\inetpub\\logs\\LogFiles\\W3SVC1",
+    "files": [
+      {
+        "name": "u_ex261125.log",
+        "bytes": 695
+      }
+    ]
+  },
+  "sqlserver": {
+    "dir": "C:\\Program Files\\Microsoft SQL Server\\MSSQL16.MSSQLSERVER\\MSSQL\\Log",
+    "files": [
+      {
+        "name": "ERRORLOG",
+        "status": "failed",
+        "note": "This is not a plain text file (it may be UTF-16 or binary), so it was not copied."
+      }
+    ]
+  }
+}
