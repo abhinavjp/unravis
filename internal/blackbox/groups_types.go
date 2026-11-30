@@ -124,9 +124,8 @@ type ProcIOTarget struct {
 
 type EventsGroup struct {
 	Events []EventEntry `json:"events,omitempty"`
-	// Truncated says the per-channel read budget was exhausted with backlog
-	// still unread: the cursor continues forward next tick, so this is a
-	// partial read, never a silent gap (W6-01/W6-02).
+	// Truncated says a channel reached its read cap with a possible backlog.
+	// The next read continues from the acknowledged batch (W6-01/W6-02).
 	Truncated bool `json:"truncated,omitempty"`
 	// Unreadable counts records that were fetched but could not be rendered
 	// (bad variant, unreadable Level/ID/time). They are missing, never 0, and
@@ -137,13 +136,14 @@ type EventsGroup struct {
 	// (W6-01).
 	Lost uint64 `json:"lost,omitempty"`
 
-	// commit/pending carry the W6-06 acknowledgement: the read cursor is
+	// The cursor pointers identify this batch and its predecessor. The cursor is
 	// published only by Ack(), which the recorder calls after Store.Append has
 	// durably accepted the sample - never inside Collect and never as a side
 	// effect of serialization. Unexported so they are never serialized; nil on
 	// a batch read back from disk.
-	commit  *eventCommittedStore
-	pending eventCursors
+	commit   *eventCommittedStore
+	previous *eventCursors
+	cursor   *eventCursors
 }
 
 type EventEntry struct {

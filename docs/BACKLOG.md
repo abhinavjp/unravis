@@ -193,6 +193,7 @@ Rule: "can build" completes an existing collector or reader. "DEFERRED, owner go
 - [ ] **BL-802** Host: free space of every volume, not only the recordings volume (`sample.go:40`) (can build).
 - [ ] **BL-803** VM: `stealPct` exists in the type but is never written (`blackbox/vm.go:37`, `groups_types.go:220`) (can build): read the steal counter or remove the field.
 - [ ] **BL-804** Windows events: allowlist only, plus `events:1000:timeout` on BG-SRV-UK-01 (can build): find why the 1 s group budget is not enough there (BL-604, BL-691) and whether the allowlist should widen.
+  - **BUILT, NOT live-verified** (packets 1 and 2). Event drains use record caps and record `read-cap:events`. Compare rc.69, develop and this build on BG-SRV-UK-01 with Everything at 15 s. See [Windows events build notes](blackbox/EVENTS-TIMEOUT.md#built).
 - [ ] **BL-805** `sqlHost` may show a false "sqlHost" in `Missing` on hosts with no SQL Server (`blackbox/sqlhost.go:305`, `groups.go:679`) (can build): read from code only; confirm with a test and make it silent absence.
 - [ ] **BL-806** Write the Brent Ozar check catalogue (research, can build): `docs/research/blackbox-sql-vs-brent-ozar.md` (cited by BL-546) does not exist. Produce it from primary sources, then re-score the SQL table in the coverage matrix check by check. Until then the SQL counts are by area and unverified.
 - [ ] **BL-807** Fix `docs/blackbox/WHOLE-STACK.md` where it is out of date (can build): Redis built, 17 extras not about 20, real collector ids, `diag-probe` not wired, see matrix section 9.

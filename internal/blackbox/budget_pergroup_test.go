@@ -15,6 +15,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unsafe"
 
 	"api-audit-explorer/internal/bbredis"
 )
@@ -575,6 +576,69 @@ func TestPerGroupFootprintBudget(t *testing.T) {
 		if res.quiet > 0 && row.cadence == 0 {
 			t.Errorf("%s: held back on %d of %d rounds but its row declares a cadence of every sample", name, res.quiet, pgRounds)
 		}
+	}
+}
+
+func TestEventsBurstFootprintBudget(t *testing.T) {
+	const (
+		attemptCap = 256
+		batchCap   = 64
+		stateCap   = 64 << 10
+		encodedCap = 32 << 10
+	)
+	now := time.Date(9999, 12, 31, 23, 59, 59, 999999999, time.FixedZone("fixture", 23*3600+59*60))
+	sys, app := &fakeSubscription{}, &fakeSubscription{}
+	for i := range 2 * attemptCap {
+		// Distinct, wide row keys and a full-width timestamp force one
+		// encoded row per readable record.
+		id := uint64(i + 1)
+		eventID := ^uint32(0) - uint32(i)
+		sys.records = append(sys.records, ev(1, id, eventID, 255, now))
+		app.records = append(app.records, ev(2, id, eventID, 255, now))
+	}
+	g, subs := subsGroup(sys, app)
+	// First, let Application use nearly all the share so the test also
+	// accounts for buffers retained after the channel shares change.
+	allSystem := sys.records
+	sys.records = sys.records[:1]
+	for round, want := range [][2]int{{1, 255}, {128, 128}, {128, 128}} {
+		before := [2]int{sys.pos, app.pos}
+		sys.maxPull, app.maxPull = 0, 0
+		v, err := g.Collect(now, 15)
+		if err != nil || v == nil {
+			t.Fatalf("round %d: Collect = (%v, %v)", round, v, err)
+		}
+		eg := v.(*EventsGroup)
+		if got := [2]int{sys.pos - before[0], app.pos - before[1]}; got != want || got[0]+got[1] != attemptCap {
+			t.Fatalf("round %d: attempted %v, want %v (%d total)", round, got, want, attemptCap)
+		}
+		if sys.maxPull != batchCap || app.maxPull != batchCap {
+			t.Fatalf("round %d: largest pulls System=%d Application=%d, want %d", round, sys.maxPull, app.maxPull, batchCap)
+		}
+		wantUnreadable := [3]uint32{0, 2, 0}[round]
+		if !eg.Truncated || eg.Unreadable != wantUnreadable || len(eg.Events)+int(eg.Unreadable) != attemptCap {
+			t.Fatalf("round %d: truncated=%t rows=%d unreadable=%d, want %d unreadable", round, eg.Truncated, len(eg.Events), eg.Unreadable, wantUnreadable)
+		}
+		// Include capacities (even empty space held after ack), both
+		// cursor identities, and the worker-owned structs. The fake's
+		// input log is outside the reader, like the native event queue.
+		retained := unsafe.Sizeof(*g) + unsafe.Sizeof(*subs) + unsafe.Sizeof(*eg) +
+			2*unsafe.Sizeof(eventCursors{}) + uintptr(cap(eg.Events))*unsafe.Sizeof(EventEntry{})
+		for _, st := range subs.ch {
+			retained += uintptr(cap(st.buf)) * unsafe.Sizeof(eventFetch{})
+		}
+		if retained > stateCap {
+			t.Fatalf("round %d retained %d bytes, limit %d", round, retained, stateCap)
+		}
+		b, err := json.Marshal(eg)
+		if err != nil || len(b) > encodedCap {
+			t.Fatalf("round %d encoded %d bytes, limit %d: %v", round, len(b), encodedCap, err)
+		}
+		t.Logf("round %d: %d retained bytes, %d encoded bytes", round, retained, len(b))
+		eg.Ack()
+		sys.records = allSystem
+		sys.unreadable = map[uint64]bool{2: true}
+		app.unreadable = map[uint64]bool{256: true}
 	}
 }
 

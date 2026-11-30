@@ -407,6 +407,9 @@ func (c *groupCollector) applyOutcome(g Group, w *workerSlot, now time.Time, s *
 	}
 	w.produced = true
 	applyGroup(s, name, out.v)
+	if name == "events" && s.Events != nil && s.Events.Truncated {
+		c.mark(throttleReadCap, name)
+	}
 	return true
 }
 

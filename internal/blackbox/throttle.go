@@ -13,6 +13,7 @@ const (
 	throttleOwnPrivate   throttleReason = "own-private"
 	throttleStillRunning throttleReason = "still-running"
 	throttleFailing      throttleReason = "failing"
+	throttleReadCap      throttleReason = "read-cap"
 	throttleMarkEvery                   = 10 * time.Minute
 )
 
@@ -51,10 +52,16 @@ func validGroupName(group string) bool {
 func parseThrottleDetail(detail string) (throttleMark, bool) {
 	word, group, ok := strings.Cut(detail, ":")
 	reason := throttleReason(word)
-	if !ok || (!reason.ownUsage() && reason != throttleStillRunning && reason != throttleFailing) {
+	if !ok || !validGroupName(group) {
 		return throttleMark{}, false
 	}
-	if !validGroupName(group) {
+	switch reason {
+	case throttleReadCap:
+		if group != "events" {
+			return throttleMark{}, false
+		}
+	case throttleStillRunning, throttleFailing, throttleOwnCPU, throttleOwnHeap, throttleOwnPrivate:
+	default:
 		return throttleMark{}, false
 	}
 	return throttleMark{reason: reason, group: group}, true

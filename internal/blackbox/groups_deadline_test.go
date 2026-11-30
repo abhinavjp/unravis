@@ -2,7 +2,9 @@ package blackbox
 
 import (
 	"errors"
+	"regexp"
 	"runtime"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -108,6 +110,112 @@ func TestBusyGroupDoesNotAccumulateWorkers(t *testing.T) {
 	}
 	if got := stalled.calls.Load(); got != 1 {
 		t.Errorf("stalled group entered %d times, want exactly 1 (one outstanding worker)", got)
+	}
+}
+
+type gatedEventPull struct {
+	eventSource
+	wait func()
+}
+
+func (s gatedEventPull) next(max int) ([]eventFetch, error) {
+	s.wait()
+	return s.eventSource.next(max)
+}
+
+func TestEventsLateReadKeepsBatch(t *testing.T) {
+	for _, slow := range []string{"open", "pull"} {
+		t.Run(slow, func(t *testing.T) {
+			r := newRig(t, func(cfg *Config) { cfg.IntervalSeconds = 15 })
+			r.r.o.Diag = OpenDiagLog(r.s.Dir(), r.clk.now)
+			defer r.r.o.Diag.Close()
+			sys, app := &fakeSubscription{}, &fakeSubscription{}
+			sys.add(1, eventsPullBatch+1, r.clk.t)
+			app.add(2, 1, r.clk.t)
+			entered, release := make(chan struct{}), make(chan struct{})
+			unblock := sync.OnceFunc(func() { close(release) })
+			var enteredAt time.Time
+			wait := sync.OnceFunc(func() {
+				enteredAt = time.Now()
+				close(entered)
+				<-release
+			})
+			var systemOpens atomic.Int64
+			subs := newEventSubscriptions(func(channel uint8) (eventSource, error) {
+				if channel == 2 {
+					return app, nil
+				}
+				systemOpens.Add(1)
+				if slow == "open" {
+					wait()
+					return sys, nil
+				}
+				return gatedEventPull{eventSource: sys, wait: wait}, nil
+			})
+			events := &eventsGroup{query: subs.query, subs: subs}
+			groups := []Group{events}
+			for _, g := range testCoreGroups() {
+				groups = append(groups, g)
+			}
+			c := NewGroupCollector(r.col, groups, NewBudget(15)).(*groupCollector)
+			r.r.o.Collector = c
+			defer c.Close()
+			defer unblock()
+
+			// Cross the old 750 ms read cut while the native call is held
+			// open. The round boundary still lets the recorder write core data.
+			r.r.roundDeadline = time.Now().Add(groupSerialWait)
+			r.r.Tick(r.clk.t)
+			r.r.roundDeadline = time.Time{}
+			select {
+			case <-entered:
+			default:
+				t.Fatal("the events worker did not enter the gated native call")
+			}
+			const busyRounds = 3
+			for i := 1; i < busyRounds; i++ {
+				r.tick(15 * time.Second)
+				if !c.slots[0].busy || c.slots[0].thisRound || systemOpens.Load() != 1 {
+					t.Fatalf("round %d started another events worker", i+1)
+				}
+			}
+			time.Sleep(time.Until(enteredAt.Add(groupSerialWait)))
+			unblock()
+			c.slots[0].wait(5 * time.Second)
+			if !c.slots[0].ready {
+				t.Fatal("the released events worker did not deliver")
+			}
+			r.tick(15 * time.Second)
+			r.tick(15 * time.Second)
+
+			rows := readSamples(t, r.s.Dir())
+			if len(rows) != busyRounds+2 {
+				t.Fatalf("stored %d samples, want %d", len(rows), busyRounds+2)
+			}
+			for i, s := range rows {
+				if s.CPU == nil || s.DiskCPU == nil || s.MemPressure == nil || s.IIS == nil || s.Redis == nil || s.SQLHost == nil {
+					t.Fatalf("round %d lost core readings: missing=%v", i+1, s.Missing)
+				}
+				if i < busyRounds && (s.Events != nil || !missingHas(s, "events: busy")) {
+					t.Fatalf("round %d should show events busy: events=%+v missing=%v", i+1, s.Events, s.Missing)
+				}
+			}
+			delivered := rows[busyRounds].Events
+			if delivered == nil || eventCount(delivered) != eventsPullBatch+2 || len(delivered.Events) != 2 ||
+				delivered.Truncated || delivered.Lost != 0 || rows[busyRounds+1].Events != nil {
+				t.Fatalf("late events = %+v, following events = %+v", delivered, rows[busyRounds+1].Events)
+			}
+			if c.slots[0].failures != 0 || !c.slots[0].retry.IsZero() || systemOpens.Load() != 1 {
+				t.Fatal("the slow read entered back-off or reopened the subscription")
+			}
+			marks := eventsOfKinds(r.s.Manifest(), EventThrottled)
+			if len(marks) != 1 || marks[0].Detail != "still-running:events" {
+				t.Fatalf("throttled markers = %+v, want one still-running:events", marks)
+			}
+			if regexp.MustCompile(`events:[^,\s]+:timeout`).Match(r.r.o.Diag.Tail(DiagTailBytes)) {
+				t.Fatal("the slow events batch was reported as a timeout")
+			}
+		})
 	}
 }
 

@@ -351,7 +351,7 @@ func TestSeriesPartialHostSampleIsAGapNotZeroCPU(t *testing.T) {
 	}
 }
 
-func TestSeriesReturnsStoredThrottleMarkerAndBusyCoverage(t *testing.T) {
+func TestBlackboxSeriesReturnsStoredThrottleMarkersAndBusyCoverage(t *testing.T) {
 	now := time.Date(2026, 11, 29, 8, 0, 0, 0, time.UTC)
 	dir := t.TempDir()
 	store, err := blackbox.OpenStore(dir, blackbox.StoreOptions{
@@ -363,8 +363,10 @@ func TestSeriesReturnsStoredThrottleMarkerAndBusyCoverage(t *testing.T) {
 	if err := store.Append(blackbox.Sample{Run: "r1", Seq: 1, T: now, Missing: []string{"events: busy"}}, ""); err != nil {
 		t.Fatal(err)
 	}
-	const detail = "still-running:events"
-	store.Event(blackbox.EventThrottled, detail)
+	details := map[string]bool{"still-running:events": false, "read-cap:events": false}
+	for detail := range details {
+		store.Event(blackbox.EventThrottled, detail)
+	}
 	if err := store.Close("stopped"); err != nil {
 		t.Fatal(err)
 	}
@@ -379,17 +381,18 @@ func TestSeriesReturnsStoredThrottleMarkerAndBusyCoverage(t *testing.T) {
 		t.Fatalf("read %d samples: %v, report %+v, files %+v", len(samples), err, report, m.Files)
 	}
 	ans := buildBBSeries(m, samples, report, blackbox.StateInfo{}, win, 15)
-	var found bool
 	for _, mark := range ans.Markers {
 		if mark.Kind == blackbox.EventThrottled {
-			if found || mark.Detail != detail || !mark.T.Equal(now) {
+			if found, want := details[mark.Detail]; !want || found || !mark.T.Equal(now) {
 				t.Fatalf("unexpected throttled marker %+v", mark)
 			}
-			found = true
+			details[mark.Detail] = true
 		}
 	}
-	if !found {
-		t.Fatalf("throttled marker absent from series: %+v", ans.Markers)
+	for detail, found := range details {
+		if !found {
+			t.Fatalf("throttled marker %q absent from series: %+v", detail, ans.Markers)
+		}
 	}
 	for _, group := range ans.Groups {
 		if group.Group == "events" && group.Busy == 1 && group.Read == 0 {
