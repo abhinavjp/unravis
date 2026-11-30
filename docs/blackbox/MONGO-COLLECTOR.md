@@ -20,7 +20,7 @@ Fields that need a right the role does not have come back as a fixed reason, not
 
 ## 2. Role and account
 
-Defined in `RECORDER-CREDENTIALS.md` section 3: a custom minimal role (`serverStatus`, `replSetGetStatus`, `connPoolStats`, `top`, `getLog`, `listDatabases`, `inprog`, and `find` on `system.profile`) or the built-in `clusterMonitor` (which may lack `find` on `system.profile`; then `mongo.slow` reports `no-access`). The action list is the four commands' needs only, checked on the sandbox before the generated script is written (see `RECORDER-CREDENTIALS.md` section 3). The app refuses an account whose privileges are outside an allow-list of resource/action pairs (`mongo-role-too-wide`; it tolerates `clusterMonitor`'s own `find` on `config.*` and `local.system.replset`), found by reading the account's own privileges with `connectionStatus: {showPrivileges: true}`, never by trying a read.
+Defined in `RECORDER-CREDENTIALS.md` section 3: a custom minimal role (`serverStatus`, `replSetGetStatus`, `inprog`, and `find` on `system.profile`; `connPoolStats`, `top`, `getLog` and `listDatabases` are left out because no group here uses them) or the built-in `clusterMonitor` (which may lack `find` on `system.profile`; then `mongo.slow` reports `no-access`). The action list is the four commands' needs only, checked on the sandbox before the generated script is written (see `RECORDER-CREDENTIALS.md` section 3). The app refuses an account whose privileges are outside an allow-list of resource/action pairs (`mongo-role-too-wide`; it tolerates `clusterMonitor`'s own `find` on `config.*` and `local.system.replset`), found by reading the account's own privileges with `connectionStatus: {showPrivileges: true}`, never by trying a read.
 
 ## 3. Footprint budget
 
