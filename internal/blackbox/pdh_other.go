@@ -16,6 +16,8 @@ func NewPDHSource(paths []string) (*PDHSource, error) { return nil, errPDHWindow
 
 func NewPDHSourceTolerant(paths []string) (*PDHSource, error) { return nil, errPDHWindowsOnly }
 
+func NewPDHSourceTolerantWild(paths []string) (*PDHSource, error) { return nil, errPDHWindowsOnly }
+
 func (p *PDHSource) Collect() ([]CounterReading, error) { return nil, errPDHWindowsOnly }
 func (p *PDHSource) RefreshInstances() error            { return errPDHWindowsOnly }
 func (p *PDHSource) Close() error                       { return errPDHWindowsOnly }

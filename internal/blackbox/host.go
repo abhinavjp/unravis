@@ -155,6 +155,10 @@ func RunHost(ctx context.Context, o HostOptions) error {
 	defer diag.Close()
 	diag.SetOnStuck(func() { store.Event(EventDiagStopped, "diag-log-stuck") })
 	diag.SetOnResumed(func() { store.Event(EventDiagResumed, "diag-log-ok") })
+	// A group that has nothing to record on this server says why, once per run.
+	for _, l := range NotApplicableLines(groups) {
+		diag.Line("group", "name", l[0], "state", "not-applicable", "why", l[1])
+	}
 	// Where the logs of this server are, for the Servers screen. Its own goroutine; never on the recording path.
 	keeper := NewSourcesKeeper(cfg.Folder, cfg, OSSourcesEnv(), host, o.Version, o.Now, diag)
 	rec := NewRecorder(RecorderOptions{Config: cfg, Store: store, Collector: col, Disk: disk, RunID: runID,

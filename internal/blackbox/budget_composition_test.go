@@ -630,7 +630,7 @@ func buildCompReadings(s *compCounterSource) {
 	s.addRate(`\ASP.NET\Requests Rejected`, 0, 0)
 	s.add(`\ASP.NET\Request Wait Time`, 3)
 	s.add(`\ASP.NET\Application Restarts`, 0)
-	s.add(`\ASP.NET Applications(__Total__)\Requests Current`, 5)
+	s.add(`\ASP.NET\Requests Current`, 5)
 	// diskCpu: one physical disk plus the processor aggregates.
 	dpre := `\PhysicalDisk(0 C:)\`
 	s.add(dpre+"Avg. Disk sec/Read", 0.001)

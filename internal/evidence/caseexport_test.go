@@ -751,7 +751,7 @@ func TestBuildCaseKeepsUnknownSQLSeverity(t *testing.T) {
 
 func TestBuildCaseKeepsTheBlackboxHostFigureNames(t *testing.T) {
 	keep := [][3]string{
-		{"ASP.NET Applications", "Requests Current", "__Total__"}, {"Paging File", "% Usage", "_Total"},
+		{"ASP.NET", "Requests Current", ""}, {"ASP.NET Applications", "Requests Current", "__Total__"}, {"Paging File", "% Usage", "_Total"},
 		{"Memory", "Modified Page List Bytes", ""}, {"Blackbox Memory", "Standby Bytes", ""}, {"Blackbox VM", "Memory Ballooned", ""},
 		{"PhysicalDisk", "Avg. Disk sec/Read", "disk-2"}, {"Processor Information", "% Processor Utility", "_Total"},
 	}

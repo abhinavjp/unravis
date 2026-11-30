@@ -188,7 +188,7 @@ func TestHostGroupsBecomeCountersWithTheWindowsNames(t *testing.T) {
 		{"ASP.NET", "Request Wait Time", "", "", 40},
 		// Requests Rejected is a running total in Windows; the recorder gives a rate, so it is not filed as the Windows counter.
 		{"Blackbox ASP.NET", "Requests Rejected", "", "per-sec", 0},
-		{"ASP.NET Applications", "Requests Current", "__Total__", "", 9},
+		{"ASP.NET", "Requests Current", "", "", 9},
 		{"Memory", "Pages Input/sec", "", "", 3},
 		{"Memory", "Pool Nonpaged Bytes", "", "", 500},
 		{"Memory", "Free & Zero Page List Bytes", "", "", 32},

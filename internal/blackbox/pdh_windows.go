@@ -178,8 +178,17 @@ func isWildcard(path string) bool { return strings.Contains(path, "*") }
 // the documented localization procedure) and primes with a single collect.
 // Any open/add failure closes the query.
 func NewPDHSource(paths []string) (*PDHSource, error) {
-	return newPDHSource(paths, false)
+	return newPDHSource(paths, pdhStrict)
 }
+
+// pdhOpenMode says how forgiving an open is about counters this host lacks.
+type pdhOpenMode int
+
+const (
+	pdhStrict         pdhOpenMode = iota // any add or expand failure fails the source
+	pdhTolerantPlain                     // a missing plain counter is left out
+	pdhTolerantAbsent                    // also a wildcard whose whole object is missing
+)
 
 // NewPDHSourceTolerant is NewPDHSource for groups made of independent machine
 // counters: a plain (non-wildcard) path that this Windows does not have is left
@@ -187,10 +196,22 @@ func NewPDHSource(paths []string) (*PDHSource, error) {
 // or trimmed system never removes the others. A wildcard that cannot expand
 // still fails, and so does a source with no counter at all.
 func NewPDHSourceTolerant(paths []string) (*PDHSource, error) {
-	return newPDHSource(paths, true)
+	return newPDHSource(paths, pdhTolerantPlain)
 }
 
-func newPDHSource(paths []string, tolerant bool) (*PDHSource, error) {
+// NewPDHSourceTolerantWild is NewPDHSourceTolerant that also leaves out a
+// wildcard path whose object or counter this Windows does not have (PDH status
+// "no such object" or "no such counter"), so one missing counter object never
+// removes the objects that do exist (for example .NET CLR Exceptions missing
+// while .NET CLR Memory is there). A wildcard that fails for any other reason
+// (a real PDH failure, an over-size expansion, an object with no instances)
+// still fails the source, so a real defect stays visible.
+func NewPDHSourceTolerantWild(paths []string) (*PDHSource, error) {
+	return newPDHSource(paths, pdhTolerantAbsent)
+}
+
+func newPDHSource(paths []string, mode pdhOpenMode) (*PDHSource, error) {
+	tolerant := mode != pdhStrict
 	p := &PDHSource{}
 	if err := pdh.Load(); err != nil {
 		return nil, err
@@ -200,7 +221,7 @@ func newPDHSource(paths []string, tolerant bool) (*PDHSource, error) {
 	}
 	// Tolerant sources count the plain adds that failed, so an all-absent result
 	// can be told apart from a mixed or real failure (see errPDHAbsent).
-	var addFailed, addAbsent int
+	var addFailed, addAbsent, addMissing int
 	for _, path := range paths {
 		if !isWildcard(path) {
 			if err := p.roomFor(1); err != nil {
@@ -213,6 +234,9 @@ func newPDHSource(paths []string, tolerant bool) (*PDHSource, error) {
 					if errors.Is(err, errPDHAbsent) {
 						addAbsent++
 					}
+					if errors.Is(err, errPDHMissing) {
+						addMissing++
+					}
 					continue
 				}
 				p.Close()
@@ -220,12 +244,20 @@ func newPDHSource(paths []string, tolerant bool) (*PDHSource, error) {
 			}
 			continue
 		}
-		p.wildcards = append(p.wildcards, path)
 		expanded, err := p.expandLocalized(path)
 		if err != nil {
+			if mode == pdhTolerantAbsent && errors.Is(err, errPDHMissing) {
+				// Not remembered in p.wildcards: a refresh must not retry an
+				// object this host does not have.
+				addFailed++
+				addAbsent++
+				addMissing++
+				continue
+			}
 			p.Close()
 			return nil, err
 		}
+		p.wildcards = append(p.wildcards, path)
 		if err := p.roomFor(len(expanded)); err != nil {
 			p.Close()
 			return nil, err
@@ -240,6 +272,9 @@ func newPDHSource(paths []string, tolerant bool) (*PDHSource, error) {
 	if tolerant && len(p.counters) == 0 {
 		p.Close()
 		if addFailed > 0 && addAbsent == addFailed {
+			if addMissing == addFailed {
+				return nil, fmt.Errorf("%w: %w: %w", errPDHNoCounters, errPDHAbsent, errPDHMissing)
+			}
 			return nil, fmt.Errorf("%w: %w", errPDHNoCounters, errPDHAbsent)
 		}
 		return nil, errPDHNoCounters
