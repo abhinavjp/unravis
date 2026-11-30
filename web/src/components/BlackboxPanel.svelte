@@ -549,7 +549,7 @@
               <HostCard {item} />
             {/if}
             {#if item.state.state !== 'not-found' && item.state.state !== 'not-placed' && item.state.state !== 'unreachable'}{#key item.id}<Diagnostics {item} />{/key}{/if}
-            {#if item.thisPc && thisPc.installed}{#key item.id}<SqlCollect {thisPc} onChecked={(found) => { if (list) list = { ...list, thisPc: found }; }} />{/key}{/if}
+            {#if item.thisPc && thisPc.installed}{#key item.id}<SqlCollect {thisPc} onChecked={(found) => { if (list) list = { ...list, thisPc: { ...found, updateAvailable: list.thisPc.updateAvailable, recorderVersion: list.thisPc.recorderVersion, programVersion: list.thisPc.programVersion } }; }} />{/key}{/if}
           </section>
             {/if}
       {/snippet}

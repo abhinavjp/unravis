@@ -647,7 +647,7 @@ func (h *handler) bbThisPCScan(w http.ResponseWriter, r *http.Request) {
 	}
 	found, scanErr := h.bb.scan()
 	pc := h.bb.thisPCBlock(entries, found, scanErr)
-	h.bb.fillSQL(r.Context(), &pc)
+	h.bb.fillSQL(blackbox.FreshSQLStatus(r.Context()), &pc)
 	writeJSON(w, http.StatusOK, pc, 16384+bbSQLScriptMax)
 }
 

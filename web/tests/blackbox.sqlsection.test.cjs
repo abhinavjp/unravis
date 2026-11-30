@@ -64,3 +64,23 @@ test('the SQL section has no saved-login form, radio, connection picker or clear
   assert.match(src, /checkAgain/);
   assert.ok(!read('src/lib/blackbox.ts').includes('sqlClearLogin'));
 });
+
+test('a reader that turned itself off offers the turn-on button and says why', () => {
+  const s = sqlSectionOf({ ...up, sqlState: 'turned-off', sqlReason: 'timeout' });
+  assert.equal(s.kind, 'turned-off');
+  assert.equal(s.canTurnOn, true);
+  assert.ok(s.line.startsWith(SQLC_TEXT.statusTurnedOff));
+  assert.ok(s.line.includes(SQLC_TEXT.refusedTimeout));
+});
+
+test('waiting adds the retry reason when there is one, and starting and unknown never read as running', () => {
+  assert.ok(sqlSectionOf({ ...up, sqlState: 'waiting', sqlReason: 'tls' }).line.includes(SQLC_TEXT.refusedTls));
+  assert.equal(sqlSectionOf({ ...up, sqlState: 'waiting', sqlReason: 'login' }).line, SQLC_TEXT.statusWaiting);
+  assert.equal(sqlSectionOf({ ...up, sqlState: 'starting' }).line, SQLC_TEXT.statusStarting);
+  assert.equal(sqlSectionOf({ ...up, sqlState: 'unknown' }).line, SQLC_TEXT.statusUnknown);
+});
+
+test('Check again keeps the update fields of the list', () => {
+  const src = read('src/components/BlackboxPanel.svelte');
+  assert.match(src, /updateAvailable: list\.thisPc\.updateAvailable/);
+});

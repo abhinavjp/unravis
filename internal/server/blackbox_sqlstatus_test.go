@@ -85,3 +85,12 @@ func TestBlackboxFillSQLRules(t *testing.T) {
 		t.Fatalf("odd reason: %+v", odd)
 	}
 }
+
+func TestFillSQLPassesTheTurnedOffStateAndNoScript(t *testing.T) {
+	doc := `{"ok":true,"sql":{"state":"turned-off","say":"off","showGrant":true,"service":"running","reason":"timeout"},"grantScript":"GRANT X;"}`
+	pc := &bbThisPC{Available: true, Installed: true}
+	(&blackboxHub{deps: BlackboxDeps{SQLStatus: fakeSQLStatus(doc, nil)}}).fillSQL(context.Background(), pc)
+	if pc.SQLState != "turned-off" || pc.SQLReason != "timeout" || pc.SQLGrantScript != "" {
+		t.Fatalf("turned-off must pass through with no script: %+v", pc)
+	}
+}

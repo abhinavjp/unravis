@@ -40,7 +40,7 @@ export const setupLine = (a: SqlSetupAnswer): string => SQLC_TEXT.done({ install
 
 /** What the SQL section shows, from the recorder's own state. `login` is never about a saved SQL connection: the recorder signs in as its own Windows login. */
 export interface SqlSection {
-  kind: 'recording' | 'refused' | 'waiting' | 'not-installed' | 'stopped' | 'running' | 'none';
+  kind: 'recording' | 'refused' | 'turned-off' | 'waiting' | 'not-installed' | 'stopped' | 'running' | 'none';
   /** The one plain sentence. */
   line: string;
   /** The grant script, only for a refusal that the script fixes. */
@@ -50,6 +50,18 @@ export interface SqlSection {
   /** True when the recorder's own turn-on is offered: the SQL part is not installed or not running yet. */
   canTurnOn: boolean;
 }
+
+/** The extra sentence for a retry reason (not a refusal): login and other say nothing more. */
+const retryLine = (reason: string | undefined): string => {
+  const t = SQLC_TEXT;
+  switch (reason) {
+    case 'query': return t.refusedQuery;
+    case 'connect': return t.refusedConnect;
+    case 'tls': return t.refusedTls;
+    case 'timeout': return t.refusedTimeout;
+    default: return '';
+  }
+};
 
 const refusedLine = (reason: string | undefined): string => {
   const t = SQLC_TEXT;
@@ -71,6 +83,10 @@ export function sqlSectionOf(pc: Pick<ThisPc, 'installed' | 'sqlInstalled' | 'sq
   if (!pc.sqlRunning) return { kind: 'stopped', line: t.statusStopped, script: '', canTurnOn: true };
   if (pc.sqlState === 'ok') return { kind: 'recording', line: t.recording + (pc.sqlLastOK ? '. ' + t.lastSample(when(pc.sqlLastOK)) : ''), script: '', lastOK: pc.sqlLastOK, canTurnOn: false };
   if (pc.sqlState === 'needs-grant') return { kind: 'refused', line: refusedLine(pc.sqlReason), script: pc.sqlShowGrant ? (pc.sqlGrantScript ?? '') : '', canTurnOn: false };
-  if (pc.sqlState === 'waiting') return { kind: 'waiting', line: t.statusWaiting, script: '', canTurnOn: false };
+  // The reader turned itself off after repeated failures: only the owner's turn-on starts it again, so the button is offered.
+  if (pc.sqlState === 'turned-off') return { kind: 'turned-off', line: [t.statusTurnedOff, retryLine(pc.sqlReason)].filter(Boolean).join(' '), script: '', canTurnOn: true };
+  if (pc.sqlState === 'waiting') return { kind: 'waiting', line: [t.statusWaiting, retryLine(pc.sqlReason)].filter(Boolean).join(' '), script: '', canTurnOn: false };
+  if (pc.sqlState === 'starting') return { kind: 'waiting', line: t.statusStarting, script: '', canTurnOn: false };
+  if (pc.sqlState === 'unknown') return { kind: 'running', line: t.statusUnknown, script: '', canTurnOn: false };
   return { kind: 'running', line: t.statusRunning, script: '', canTurnOn: false };
 }
