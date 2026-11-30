@@ -362,7 +362,7 @@ func TestEventsStaleBookmarkReportsLost(t *testing.T) {
 	sys2.add(1, 2, now.Add(time.Minute))
 	sys2.stale = true
 	sys2.failNext = errors.New("EvtNext: subscription lost")
-	g2.Collect(now.Add(15*time.Second), 15)
+	_, _ = g2.Collect(now.Add(15*time.Second), 15)
 	v, err = g2.Collect(now.Add(30*time.Second), 15)
 	if err != nil || v == nil {
 		t.Fatalf("stale round = (%v, %v), want a batch carrying the loss marker", v, err)
