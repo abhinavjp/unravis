@@ -54,3 +54,58 @@ WRONG = treats slowness as failure and is safe to change. KEEP = a real load or 
 | One read in flight, row and byte caps, `LOCK_TIMEOUT 1000`, dial and handshake timeouts, 25 MB/s pull throttle | | real load or network guards | KEEP |
 
 Unconfirmed in the audit: a Redis timeout, whether the Go Salt master retries `ErrNoMinion`, and whether `sampler.maxReadFailures` counts slow reads.
+
+## Per-group footprint budgets (enforced in CI)
+
+The recorder must cost the server almost nothing, and each group has to stay that way on its own. The whole-tick gate (`budget_composition_test.go`) cannot say which group got more expensive, so every group in the collector catalogue has its own row below. `internal/blackbox/budget_pergroup_test.go` fails when a group allocates more bytes or more objects in a round than its row allows. It compares nothing with wall time: a slow read is never a failure, only memory and allocations are limited.
+
+| Group | Tier | Cadence | Max bytes per round | Max allocs per round | Measured (bytes, allocs) |
+|---|---|---|---|---|---|
+| `host` | core | every sample | not in this gate (see note 1) | | |
+| `redis` | core | every sample | 9,000 | 130 | 2,756 and 43 |
+| `diskCpu` | core | every sample | 11,000 | 60 | 3,482 and 19 |
+| `memPressure` | core | every sample | 8,500 | 30 | 2,688 and 10 |
+| `iis` | core | every sample | 18,000 | 70 | 5,728 and 23 |
+| `sqlHost` | core | every sample | 6,000 | 70 | 1,936 and 23 |
+| `tcp` | optional | every sample | 9,000 | 35 | 2,903 and 11 |
+| `vm` | optional | every sample | 8,000 | 15 | 2,592 and 5 |
+| `events` | optional | every sample | 2,000 | 40 | 670 and 12 |
+| `dumps` | optional | every sample | 200 | 5 | 51 and 1 |
+| `proc10` | optional | every sample | 17,000 | 50 | 5,520 and 16 |
+| `procIO` | optional | every sample | 19,000 | 80 | 6,288 and 26 |
+| `http` | optional | every sample | 9,000 | 50 | 2,840 and 15 |
+| `aspnet` | optional | every sample | 8,000 | 30 | 2,656 and 9 |
+| `clr` | optional | every sample | 20,000 | 90 | 6,768 and 28 |
+| `extraCounters` | optional | every sample | 17,000 | 65 | 5,400 and 21 |
+| `facts` | optional | once an hour (catalogue default) | 100,000 | 700 | 33,763 and 222 |
+| `paths` | optional | once an hour (catalogue default) | 8,000 | 70 | 2,456 and 22 |
+| `sqlLog` | optional | once a minute (the group polls itself) | 10,000 | 55 | 3,149 and 17 (see note 2) |
+
+Limits are about three times the measured figure, rounded up to a clean number. Nothing is near 1 MB: the most expensive group is `facts` at about 34 KB, once an hour. Figures are per round in which the group runs, over fakes, on the day the row was set; they are not a promise for live servers.
+
+Notes.
+
+1. `host` (processor, memory, process list) is the recorder's own host collector, not a catalogue group, so it has no row here. The whole-tick gate and the host collector tests cover it.
+2. `sqlLog` answers "not applicable" between its once-a-minute polls, so its figure is the average over every 15 s sample. One poll costs about four times that (roughly 12 KB and 70 allocations).
+
+### Method
+
+- The groups come out of the same rig as the whole-tick gate, so they are the real production groups wrapped by the real `BuildGroups` (tracked, once-an-hour wrapper, retry wrapper). Groups that cannot run off Windows are measured through their fakes: redis over an in-memory connection (no socket), `facts` over a fake read, `paths` over a fake file stat, `extraCounters` over a fake counter source with 20 paths, `sqlLog` over a temporary ERRORLOG that gets three new lines a minute, and the others over the rig's counter source and process list.
+- After a warm-up of 8 rounds, each group runs 64 measured rounds (16 minutes of simulated time, so every cycle repeats). The test runs the garbage collector once, then reads `runtime.MemStats` before and after each `Collect` and adds up the `TotalAlloc` and `Mallocs` differences. Only the group's own work is counted. Groups that run less often than every sample are stepped by their own period, so each measured round is a round in which they run.
+- A group that produced no reading in the 64 rounds fails the test, so a figure always comes from a group that did its work.
+- The same test checks the cadence. A group held back by a slower cadence must have its cadence in the table, the table must match the collector catalogue and `config show`, and what the held-back rounds leave in the recording must match the `marker` declared in the row.
+- A calm run of the real recorder checks the core tier named in `docs/blackbox/bl813/SPEC.md`: every core group is in every sample (after the first few rounds that rate counters need) and no `throttled` marker is written.
+
+### Slower cadence and visible markers
+
+Three groups run less often than every sample: `facts` and `paths` (once an hour by default, or whatever "collectors" in `blackbox.json` says), and `sqlLog` (once a minute). None of them leaves a `throttled` marker, a Missing entry or any other trace in the recording when it is held back. The slower cadence is declared only in `config show` (and `CollectorStates`). The row says so with `marker: markerNone`, and the test fails if that ever changes without the row and this section changing too. If the owner wants the cadence visible in the recording, that needs a new design (the closed set of `throttled` reasons must not grow for it); this section does not change recorder behaviour.
+
+### What this gate does not prove
+
+- No live CPU. The figures are allocations over fakes. The native work of a group (performance counters, registry, Windows event log, the TCP table, file reads) is not measured, and the fake counter source returns every fixture reading on each call, which adds the same small fixture cost to every counter group.
+- Live numbers come from the recorder on UK-01 (its own CPU, heap and private bytes in `status`).
+- It does not measure the Windows API cost of `facts`, `events` or `sqlLog`, only what the group allocates around it.
+
+### Rule for a new group
+
+A new group needs a row in `pgBudgets` in `budget_pergroup_test.go` (or an entry in `pgUnmeasured` with a one-line reason) and a row in the table above. `TestPerGroupTableCoversCatalogue` fails when a catalogue group has neither, when a row names a group that is not in the catalogue, and when the core flag of a row differs from the recorder's core tier. A group with a slower cadence must also declare it (and what it leaves in the recording when held back).
