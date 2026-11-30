@@ -10,8 +10,10 @@
 // unresolved result never means "clean". Read-only: the app never grants or
 // alters rights, and protective DENYs are already subtracted by the function,
 // so no owner is ever told to remove a DENY. Refusal is the fixed
-// ErrTooManyRights. Every failure keeps its C8 origin (IsCeilingFailure)
-// independently of the public code, so the runner latches immediately (W9-03).
+// ErrTooManyRights. Every VERDICT and every unreadable proof keeps its C8 origin
+// (IsCeilingFailure) independently of the public code, so the runner latches
+// immediately (W9-03). A control query that is merely slow or dropped is not a
+// verdict: it fails closed but does not latch denied.
 // No goroutines, no tickers.
 package bbsql
 
@@ -44,8 +46,9 @@ type ceilingError struct{ e *Error }
 func (c *ceilingError) Error() string { return c.e.Error() }
 func (c *ceilingError) Unwrap() error { return c.e }
 
-// IsCeilingFailure reports whether err came from the C8 rights proof (either
-// control query failing, an unreadable result, or an excess-right refusal).
+// IsCeilingFailure reports whether err came from the C8 rights proof (a verdict
+// on the rights, an unreadable result, or an excess-right refusal; a slow or
+// dropped control query is NOT one).
 // The runner must treat every such failure as a ceiling failure: immediate
 // persisted auto-off, owner-only re-enable (W9-03).
 func IsCeilingFailure(err error) bool {
