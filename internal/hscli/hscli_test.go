@@ -646,7 +646,7 @@ func TestPromoteStopsWhenTheFreezeCannotBeChecked(t *testing.T) {
 
 func TestPromoteRunsTheScriptAfterAFreeCheck(t *testing.T) {
 	w := newWorld(t)
-	code, _, e := w.hs("promote", "develop", "--project", "unravis", "--up-to", "abc1234", "--dry-run", "--no-merge", "--skip-notes-check",
+	code, _, e := w.hs("promote", "develop", "--project", "unravis", "--up-to", "abc1234", "--dry-run", "--no-merge", "--no-user-visible-change", "only CI and release scripts changed",
 		"--wait-minutes", "5", "--ci-wait-minutes", "7", "--repo", "o/r", "--state-dir", "D")
 	if code != ExitOK {
 		t.Fatalf("exit %d: %s", code, e)
@@ -654,7 +654,7 @@ func TestPromoteRunsTheScriptAfterAFreeCheck(t *testing.T) {
 	if len(w.engineCalls) != 1 || !reflect.DeepEqual(w.engineCalls[0], []string{"hold", "check", "--project", "unravis", "--state-dir", "D"}) {
 		t.Fatalf("hold check call: %v", w.engineCalls)
 	}
-	want := []string{"-Project", "unravis", "-UpTo", "abc1234", "-Repo", "o/r", "-CiStore", "D", "-DryRun", "-NoMerge", "-SkipNotesCheck",
+	want := []string{"-Project", "unravis", "-UpTo", "abc1234", "-Repo", "o/r", "-CiStore", "D", "-DryRun", "-NoMerge", "-NoUserVisibleChange", "only CI and release scripts changed",
 		"-WaitMinutes", "5", "-CiWaitMinutes", "7"}
 	if len(w.scriptCalls) != 1 || !reflect.DeepEqual(w.scriptCalls[0].Args, want) || filepath.Base(w.scriptCalls[0].Script) != "Promote-Develop.ps1" {
 		t.Fatalf("script call: %+v", w.scriptCalls)
@@ -663,6 +663,22 @@ func TestPromoteRunsTheScriptAfterAFreeCheck(t *testing.T) {
 	w = newWorld(t)
 	if code, _, _ := w.hs("promote"); code != ExitOK || !reflect.DeepEqual(w.scriptCalls[0].Args, []string{"-Project", "unravis"}) {
 		t.Fatalf("plain promote: %d %+v", code, w.scriptCalls)
+	}
+}
+
+// --skip-notes-check is how rc.70 to rc.74 went out without What's new notes. It is refused, and the refusal says what to do.
+func TestPromoteRefusesTheRetiredSkipNotesCheck(t *testing.T) {
+	w := newWorld(t)
+	code, _, e := w.hs("promote", "--skip-notes-check")
+	if code != ExitUsage || len(w.scriptCalls) != 0 || !strings.Contains(e, "--no-user-visible-change") {
+		t.Fatalf("exit %d, scripts %v, err %q", code, w.scriptCalls, e)
+	}
+	// A reason that is too short or odd is refused before anything runs.
+	for _, reason := range []string{"none", "only ci changed $(whoami)"} {
+		w = newWorld(t)
+		if code, _, e := w.hs("promote", "--no-user-visible-change", reason); code != ExitUsage || len(w.scriptCalls) != 0 {
+			t.Errorf("reason %q: exit %d, scripts %v, err %q", reason, code, w.scriptCalls, e)
+		}
 	}
 }
 
@@ -708,6 +724,7 @@ func TestReleaseTranslatesItsFlags(t *testing.T) {
 		{"release stable --yes", []string{"-Channel", "stable", "-Yes"}},
 		{"release rc --version 1.2.3-rc.1 --dry-run", []string{"-Channel", "rc", "-Version", "1.2.3-rc.1", "-CheckOnly"}},
 		{"release rc --check-only", []string{"-Channel", "rc", "-CheckOnly"}},
+		{"release rc --no-user-visible-change only_ci_scripts_changed_here", []string{"-Channel", "rc", "-NoUserVisibleChange", "only_ci_scripts_changed_here"}},
 		{"release stable --requester nachi --repo o/r --branch master --wait-minutes 9",
 			[]string{"-Channel", "stable", "-Requester", "nachi", "-Repo", "o/r", "-Branch", "master", "-WaitMinutes", "9"}},
 	}

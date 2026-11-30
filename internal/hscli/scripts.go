@@ -26,6 +26,8 @@ var (
 	versionRe   = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z.+-]{0,63}$`)
 	branchRe    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$`)
 	requesterRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9 ._@-]{0,63}$`)
+	// reasonRe is a sentence for --no-user-visible-change: the script wants at least three words and 15 characters.
+	reasonRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9 .,;:'()/_+-]{14,299}$`)
 )
 
 // freezeCheck runs `hold check` and returns the exit code to stop with, or -1 to go on.
@@ -72,7 +74,7 @@ func (c *run) checkValue(cmd, flagName, value string, re *regexp.Regexp) bool {
 // cmdPromote is `promote [develop]`: Promote-Develop.ps1, which promotes develop (or develop up to a commit) to master
 // with one pull request. develop is the only step there is today.
 func cmdPromote(c *run, args []string) int {
-	pos, flags := positionals(args, "project", "up-to", "wait-minutes", "ci-wait-minutes", "repo", "state-dir")
+	pos, flags := positionals(args, "project", "up-to", "wait-minutes", "ci-wait-minutes", "repo", "state-dir", "no-user-visible-change")
 	fs := flag.NewFlagSet("promote", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	project := fs.String("project", defaultProject, "")
@@ -81,7 +83,8 @@ func cmdPromote(c *run, args []string) int {
 	stateDir := fs.String("state-dir", "", "")
 	dry := fs.Bool("dry-run", false, "")
 	noMerge := fs.Bool("no-merge", false, "")
-	skipNotes := fs.Bool("skip-notes-check", false, "")
+	skipNotes := fs.Bool("skip-notes-check", false, "") // retired: refused below, kept so the refusal can say what to do instead
+	noChange := fs.String("no-user-visible-change", "", "")
 	wait := fs.Int("wait-minutes", 0, "")
 	ciWait := fs.Int("ci-wait-minutes", 0, "")
 	if err := fs.Parse(flags); err != nil {
@@ -90,8 +93,12 @@ func cmdPromote(c *run, args []string) int {
 	if len(pos) > 1 || (len(pos) == 1 && pos[0] != "develop") {
 		return c.usageErr("promote: the only step is develop (develop to master); got %q", strings.Join(pos, " "))
 	}
-	if !c.checkValue("promote", "project", *project, projectRe) || !c.checkValue("promote", "up-to", *upTo, shaRe) || !c.checkValue("promote", "repo", *repo, repoRe) {
+	if !c.checkValue("promote", "project", *project, projectRe) || !c.checkValue("promote", "up-to", *upTo, shaRe) || !c.checkValue("promote", "repo", *repo, repoRe) ||
+		!c.checkValue("promote", "no-user-visible-change", *noChange, reasonRe) {
 		return ExitUsage
+	}
+	if *skipNotes {
+		return c.usageErr("promote: --skip-notes-check is retired (it is how releases went out without What's new notes). Write the notes with tools/release/Prepare-WhatsNew.ps1, or say that nothing a person can see changes: --no-user-visible-change \"what changed and why nobody sees it\"")
 	}
 	if *wait < 0 || *ciWait < 0 {
 		return c.usageErr("promote: the minutes cannot be negative")
@@ -115,8 +122,8 @@ func cmdPromote(c *run, args []string) int {
 	if *noMerge {
 		sargs = append(sargs, "-NoMerge")
 	}
-	if *skipNotes {
-		sargs = append(sargs, "-SkipNotesCheck")
+	if *noChange != "" {
+		sargs = append(sargs, "-NoUserVisibleChange", *noChange)
 	}
 	if *wait > 0 {
 		sargs = append(sargs, "-WaitMinutes", strconv.Itoa(*wait))
@@ -130,7 +137,7 @@ func cmdPromote(c *run, args []string) int {
 // cmdRelease is `release <rc|stable>`: Release.ps1, which cuts the release. `release --status` only reads, so the
 // freeze does not stop it. The passphrase of the signing key is never read here: the script asks for it itself.
 func cmdRelease(c *run, args []string) int {
-	pos, flags := positionals(args, "project", "version", "requester", "wait-minutes", "repo", "branch", "state-dir")
+	pos, flags := positionals(args, "project", "version", "requester", "wait-minutes", "repo", "branch", "state-dir", "no-user-visible-change")
 	fs := flag.NewFlagSet("release", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	project := fs.String("project", defaultProject, "")
@@ -139,6 +146,7 @@ func cmdRelease(c *run, args []string) int {
 	repo := fs.String("repo", "", "")
 	branch := fs.String("branch", "", "")
 	stateDir := fs.String("state-dir", "", "")
+	noChange := fs.String("no-user-visible-change", "", "")
 	wait := fs.Int("wait-minutes", 0, "")
 	status := fs.Bool("status", false, "")
 	asJSON := fs.Bool("json", false, "")
@@ -150,7 +158,7 @@ func cmdRelease(c *run, args []string) int {
 	}
 	if !c.checkValue("release", "project", *project, projectRe) || !c.checkValue("release", "version", *version, versionRe) ||
 		!c.checkValue("release", "repo", *repo, repoRe) || !c.checkValue("release", "branch", *branch, branchRe) ||
-		!c.checkValue("release", "requester", *requester, requesterRe) {
+		!c.checkValue("release", "requester", *requester, requesterRe) || !c.checkValue("release", "no-user-visible-change", *noChange, reasonRe) {
 		return ExitUsage
 	}
 	if *wait < 0 {
@@ -190,6 +198,9 @@ func cmdRelease(c *run, args []string) int {
 	}
 	if *wait > 0 {
 		sargs = append(sargs, "-WaitMinutes", strconv.Itoa(*wait))
+	}
+	if *noChange != "" {
+		sargs = append(sargs, "-NoUserVisibleChange", *noChange)
 	}
 	if *yes {
 		sargs = append(sargs, "-Yes")
