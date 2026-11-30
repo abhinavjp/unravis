@@ -199,6 +199,10 @@ func TestRecordScheduledKeepsOtherEventsWhenManyMarkersAreWritten(t *testing.T) 
 	clk := &clock{t: t0}
 	s := openT(t, t.TempDir(), "run", clk)
 	s.Event(EventClockJump, "kept")
+	// Fill the window with other events so the 200-event trim is in play.
+	for i := 0; i < maxEvents-maxScheduledEvents-1; i++ {
+		s.Event(EventResumed, "filler")
+	}
 	for i := 0; i < 3*maxScheduledEvents; i++ {
 		clk.t = t0.Add(time.Duration(i+1) * scheduledMarkEvery)
 		s.recordScheduled(clk.t, schedMarks(scheduledMark{"facts", 3600}))

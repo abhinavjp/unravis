@@ -216,7 +216,7 @@ func (c *groupCollector) collect(now time.Time, gate *processChangeGate, deadlin
 	if deadline.IsZero() {
 		deadline = start.Add(c.base)
 	}
-	c.marks, c.gt = c.marks[:0], c.gt[:0]
+	c.marks, c.gt, c.scheduled = c.marks[:0], c.gt[:0], c.scheduled[:0]
 	c.groupsDur, c.hostDur, c.slowName, c.slowDur = 0, 0, "", 0
 	c.hostErr = nil
 	clockBack := !c.last.IsZero() && now.Before(c.last)

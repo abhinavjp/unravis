@@ -163,27 +163,32 @@ func (s *Store) recordScheduled(now time.Time, marks []scheduledMark) {
 			}
 		}
 		s.lastScheduled[mark.group] = scheduledSeen{t: now, seconds: mark.seconds}
+		s.makeRoomForScheduledLocked()
 		s.event(now, EventScheduled, mark.detail())
 		wrote = true
 	}
 	if wrote {
-		s.trimScheduledLocked()
 		_ = s.writeManifestLocked(false)
 	}
 }
 
-// trimScheduledLocked drops the oldest scheduled markers past maxScheduledEvents.
-func (s *Store) trimScheduledLocked() {
+// makeRoomForScheduledLocked is called before a scheduled marker is appended. It keeps the markers within
+// maxScheduledEvents and, when the event window is already full, drops the oldest scheduled marker instead of letting
+// the window trim drop the oldest event of any kind (which could be a rare one).
+func (s *Store) makeRoomForScheduledLocked() {
 	n := 0
 	for _, e := range s.m.Events {
 		if e.Kind == EventScheduled {
 			n++
 		}
 	}
-	if n <= maxScheduledEvents {
+	drop := n - (maxScheduledEvents - 1)
+	if len(s.m.Events)-drop >= maxEvents && n > drop {
+		drop++
+	}
+	if drop <= 0 {
 		return
 	}
-	drop := n - maxScheduledEvents
 	kept := s.m.Events[:0]
 	for _, e := range s.m.Events {
 		if e.Kind == EventScheduled && drop > 0 {
