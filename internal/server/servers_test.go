@@ -53,6 +53,9 @@ type fakeSrvSvc struct {
 	pullMachine string
 	machines    []service.MachineView
 	machinesErr error
+	history     blackbox.ConfigHistory
+	historyErr  error
+	historyID   string
 }
 
 func (f *fakeSrvSvc) HostKeys(context.Context, string) ([]sshdirect.HostKey, error) {
@@ -78,6 +81,11 @@ func (f *fakeSrvSvc) Test(_ context.Context, _, machine string) (service.TestRes
 func (f *fakeSrvSvc) Discover(_ context.Context, _, machine string) (service.Discovery, error) {
 	f.lastMachine = machine
 	return service.Discovery{Machine: machine, Found: true}, f.testErr
+}
+
+func (f *fakeSrvSvc) ConfigHistory(_ context.Context, id, machine string) (blackbox.ConfigHistory, error) {
+	f.historyID, f.lastMachine = id, machine
+	return f.history, f.historyErr
 }
 
 func (f *fakeSrvSvc) Browse(context.Context, string, string, string) ([]transport.FileInfo, error) {
@@ -691,5 +699,35 @@ func TestServerSourcesRoute(t *testing.T) {
 	res := s.e.json(http.MethodPost, path, `{"machine":"web-01"}`)
 	if res.Code != http.StatusOK || s.svc.lastMachine != "web-01" || !strings.Contains(res.Body.String(), `"found":true`) {
 		t.Fatalf("sources = %d %s", res.Code, res.Body)
+	}
+}
+
+func TestServerConfigHistoryRoute(t *testing.T) {
+	s := newSrvEnv(t, false)
+	e := s.mustAdd()
+	path := "/api/servers/" + e.ID + "/blackbox/config-history?machine=web-01"
+	s.svc.history = blackbox.ConfigHistory{Pending: true, Problem: "line 2 was changed", Lines: []blackbox.AuditLine{{Seq: 1}}}
+	if res := request(s.e.h, http.MethodGet, path, "", false); res.Code != http.StatusUnauthorized || s.svc.historyID != "" {
+		t.Fatalf("unauthenticated GET = %d, service called for %q", res.Code, s.svc.historyID)
+	}
+	if res := s.e.json(http.MethodPost, path, ""); res.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("POST = %d", res.Code)
+	}
+	res := s.e.get(path)
+	if res.Code != http.StatusOK || !strings.HasPrefix(res.Header().Get("Content-Type"), "application/json") {
+		t.Fatalf("GET = %d %s", res.Code, res.Body)
+	}
+	want, err := json.Marshal(s.svc.history)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.TrimSpace(res.Body.String()) != string(want) || s.svc.historyID != e.ID || s.svc.lastMachine != "web-01" {
+		t.Fatalf("GET = %s, server = %q, machine = %q", res.Body, s.svc.historyID, s.svc.lastMachine)
+	}
+	s.svc.historyErr = service.ErrConfigHistoryFolder
+	res = s.e.get(path)
+	srvFailed(t, res, http.StatusUnprocessableEntity, "folder-not-allowed")
+	if !strings.Contains(res.Body.String(), service.ErrConfigHistoryFolder.Error()) {
+		t.Fatalf("missing folder guidance = %s", res.Body)
 	}
 }

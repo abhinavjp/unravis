@@ -29,6 +29,24 @@ func changeRig(t *testing.T) *svcRig {
 
 func (g *svcRig) changeDir() string { return filepath.Join(g.prog, changeDirName) }
 
+func TestVerifyAuditMatchesReadAudit(t *testing.T) {
+	dir := t.TempDir()
+	for range 2 {
+		if _, err := appendAudit(dir, AuditLine{Who: "test", Verb: OpCollector}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	data, err := os.ReadFile(filepath.Join(dir, auditFileName)) //nolint:gosec // test audit file in a temp directory
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantLines, wantProblem, wantErr := ReadAudit(dir)
+	lines, problem, err := VerifyAudit(strings.NewReader(string(data)))
+	if !reflect.DeepEqual(lines, wantLines) || problem != wantProblem || !errors.Is(err, wantErr) || len(lines) != 2 {
+		t.Fatalf("VerifyAudit = %v, %q, %v, ReadAudit = %v, %q, %v", lines, problem, err, wantLines, wantProblem, wantErr)
+	}
+}
+
 func (g *svcRig) installedCfg(t *testing.T) Config {
 	t.Helper()
 	c, err := LoadConfig(g.p.ConfigPath)

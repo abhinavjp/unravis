@@ -71,6 +71,16 @@ const (
 	auditMaxLines   = 100000
 )
 
+// ConfigChangeDir, ConfigAuditFile and ConfigPendingFile name the history folder and its files.
+const (
+	ConfigChangeDir   = changeDirName
+	ConfigAuditFile   = auditFileName
+	ConfigPendingFile = pendingFileName
+)
+
+// ConfigAuditMaxBytes bounds a remote read by the verifier's line count and line size limits.
+const ConfigAuditMaxBytes = auditMaxLines * auditMaxLine
+
 // changeNow is the clock of the audit file. A variable so tests are exact.
 var changeNow = time.Now
 
@@ -331,7 +341,7 @@ func (l AuditLine) computeHash() string {
 }
 
 // ReadAudit returns the audit lines and the first problem in the chain ("" when it verifies).
-func ReadAudit(dir string) (lines []AuditLine, problem string, err error) {
+func ReadAudit(dir string) ([]AuditLine, string, error) {
 	f, err := os.Open(filepath.Join(dir, auditFileName)) //nolint:gosec // the program folder, administrators only
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, "", nil
@@ -340,7 +350,12 @@ func ReadAudit(dir string) (lines []AuditLine, problem string, err error) {
 		return nil, "", err
 	}
 	defer func() { _ = f.Close() }()
-	sc := bufio.NewScanner(f)
+	return VerifyAudit(f)
+}
+
+// VerifyAudit returns the verified prefix and the first problem in the chain, if any.
+func VerifyAudit(r io.Reader) (lines []AuditLine, problem string, err error) {
+	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 0, 4096), auditMaxLine)
 	prev := ""
 	for sc.Scan() {
@@ -901,13 +916,14 @@ func (m *Manager) History() (ConfigHistory, error) {
 	if err != nil {
 		return ConfigHistory{}, errors.New("The change history could not be read. Run this as an administrator") //nolint:staticcheck // shown to the person as a sentence
 	}
-	h := ConfigHistory{Verified: problem == "", Problem: problem}
+	_, pendingErr := os.Stat(filepath.Join(dir, pendingFileName))
+	return HistoryFromAudit(lines, problem, pendingErr == nil), nil
+}
+
+// HistoryFromAudit keeps the newest changes from the verified prefix.
+func HistoryFromAudit(lines []AuditLine, problem string, pending bool) ConfigHistory {
 	if len(lines) > historyKeep {
 		lines = lines[len(lines)-historyKeep:]
 	}
-	h.Lines = lines
-	if _, err := os.Stat(filepath.Join(dir, pendingFileName)); err == nil {
-		h.Pending = true
-	}
-	return h, nil
+	return ConfigHistory{Lines: lines, Verified: problem == "", Problem: problem, Pending: pending}
 }

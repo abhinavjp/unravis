@@ -192,6 +192,7 @@ POST /api/servers	ui-only	holds a secret
 POST /api/servers/{id}/browse	ui-only	window only, remote file picker
 POST /api/servers/{id}/host-keys	ui-only	window only, host key check
 POST /api/servers/{id}/pin	ui-only	window only, host key pin
+GET /api/servers/{id}/blackbox/config-history	ui-only	window only, holds a secret
 POST /api/servers/{id}/plan	ui-only	window only, pull plan
 POST /api/servers/{id}/pulls	ui-only	window only, starts a pull
 POST /api/servers/{id}/replace-key	ui-only	window only, host key replacement
