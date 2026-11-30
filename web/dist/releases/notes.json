@@ -2,6 +2,146 @@
   "schema": 1,
   "releases": [
     {
+      "version": "0.1.0-rc.75",
+      "date": "2026-11-30",
+      "headline": "Blackbox SQL stays on after an update, and a case never asks you for a SQL, Mongo or Redis login",
+      "highlights": [
+        {
+          "label": "Blackbox",
+          "text": "The SQL part of a Blackbox no longer stays switched off after a short timeout. The panel now shows what the recorder itself sees (recording, waiting, turned off, or refused) and offers a Turn on button or the grant script only when that is the fix. The form that asked for a SQL login is gone, because the recorder signs in with its own Windows login."
+        },
+        {
+          "label": "Cases",
+          "text": "A case that has a Blackbox as its source never asks for a SQL, Mongo or Redis connection. The Blackbox on that server already holds what it needs."
+        },
+        {
+          "label": "Blackbox",
+          "text": "Reading the Windows event log is now much lighter on a busy server. The recorder keeps one subscription open per log instead of scanning the whole log every round, and it still picks up where it left off after a restart or a cleared log."
+        },
+        {
+          "label": "What’s new",
+          "text": "Every release now has a What’s new note in plain words, and the release steps refuse to go ahead without one."
+        }
+      ],
+      "changes": [
+        "Notes on how the recorder will hold a Redis or Mongo password (once per server, sealed on that server, never in a case) and what the Mongo recorder will collect.",
+        "Guides for setting up the remote Salt settings file and for updating a server by hand, plus a least-privilege access note for the remote user."
+      ]
+    },
+    {
+      "version": "0.1.0-rc.74",
+      "date": "2026-11-30",
+      "headline": "A step-by-step Servers screen with copy progress, and Blackbox SQL levels you can switch",
+      "highlights": [
+        {
+          "label": "Servers",
+          "text": "The Servers screen is now a step-by-step wizard. It connects to a server, asks you to trust the server once, lets you choose the machine, checks it can be reached, and copies the files you pick into Unravis so they can be used on an investigation timeline."
+        },
+        {
+          "label": "Servers",
+          "text": "Copying files from a server now shows how much is done, how fast it is going and about how long is left. If the link drops, Resume carries on where it stopped, and a slow link says it is still working."
+        },
+        {
+          "label": "Blackbox",
+          "text": "You can now switch the SQL recording level of a Blackbox (standard, everything or deep) and turn SQL query text on or off from your PC with the remote tool, without editing a file on the server. Query text can only be on in the deep level. The SQL service restarts by itself so the change takes effect."
+        },
+        {
+          "label": "Homestretch",
+          "text": "A machine you Pause just before a job is claimed now keeps that job waiting, and the advice on how many slots to use no longer overcounts: a 20-job run on two slots now says 2, not 20. The machine help text is corrected, and the help command can print the whole command list in a form that scripts and AI helpers can read."
+        }
+      ],
+      "changes": [
+        "A copy no longer stops after a set time. It keeps going for as long as the server needs.",
+        "A copied snapshot is labelled with the time of its last sample, so you can see how fresh it is.",
+        "Servers keeps a log of every call it makes to a server, and the app can check that nobody has changed that log afterwards.",
+        "Groundwork for showing a server's Blackbox settings history inside Unravis. It only reads for now, and the screen for it is not built yet."
+      ]
+    },
+    {
+      "version": "0.1.0-rc.73",
+      "date": "2026-11-29",
+      "headline": "Homestretch machines can be paused, and a Blackbox update keeps its SQL service",
+      "highlights": [
+        {
+          "label": "Homestretch",
+          "text": "Each machine in Homestretch can now be paused (no new jobs, or hold running jobs after the current step), resumed, or taken out of service (running jobs finish first and nothing is stopped halfway). You can set how many jobs run at once, see a recommendation with a short \"why this number\", and start the agent on a machine that is offline."
+        },
+        {
+          "label": "Blackbox",
+          "text": "Updating the recorder now also stops and restarts its SQL service, so the SQL part no longer stays stopped after an update. The step that switches SQL recording on works again every time, not only the first time."
+        }
+      ],
+      "changes": []
+    },
+    {
+      "version": "0.1.0-rc.72",
+      "date": "2026-11-29",
+      "headline": "Updating the Blackbox recorder no longer leaves it stopped",
+      "highlights": [
+        {
+          "label": "Blackbox",
+          "text": "Updating the Blackbox recorder on a server is safer. If Windows refuses the file swap, the update now tries again a few times. If it still cannot, the old version keeps running and the update tells you why. Before, a refused swap could leave the recorder stopped for nearly two minutes until someone restarted it by hand."
+        }
+      ],
+      "changes": []
+    },
+    {
+      "version": "0.1.0-rc.71",
+      "date": "2026-11-29",
+      "headline": "A new look for Homestretch, and gentler SQL Server recording",
+      "highlights": [
+        {
+          "label": "Homestretch",
+          "text": "Homestretch has a new look. The top of the page says in plain words when a main branch failed its last full check. A table lists each branch with its last full check and what it is doing now, and the open pull requests have their own table with a search box. There is also an Appearance panel for text size and colours."
+        },
+        {
+          "label": "Charts",
+          "text": "The Blackbox charts can now show what SQL Server was waiting on and where locks were building up: what SQL Server spent time waiting for, how many locks were taken and how many were refused, and which databases had the most lock trouble. They appear when SQL recording is switched on for that server."
+        },
+        {
+          "label": "Blackbox",
+          "text": "The Blackbox recorder is kinder to a busy server. Its basic readings (the machine, disk, processor, memory, web sites and Redis) are never skipped or slowed down. Heavier optional readings slow down only when the recorder itself uses more than its allowance, and the charts mark when that happened."
+        },
+        {
+          "label": "Blackbox",
+          "text": "The SQL Server reading can now use a port that is not the usual one, says why a connection failed (could not connect, certificate, login, took too long, query), and can remember the server certificate so that only that one is trusted."
+        }
+      ],
+      "changes": [
+        "Homestretch: withdrawing a release now asks which channel it applies to, the update column reads Yes, No or Unknown, and the Activity list no longer has a word filter that hid lines by mistake.",
+        "The remote tool gained steps to set up SQL Server recording on the main server. The one that gives the recorder its read-only rights has its own on/off setting in your settings file, and it is off by default.",
+        "The deadlock and long-wait reading added in rc.70 was turned off because it was too heavy for a busy server. Deadlocks are still counted by the recorder."
+      ]
+    },
+    {
+      "version": "0.1.0-rc.70",
+      "date": "2026-11-29",
+      "headline": "The tray icon shows your version, and Homestretch shows which machine runs what",
+      "highlights": [
+        {
+          "label": "Tray",
+          "text": "The Unravis icon near the clock now shows which version you have and whether an update is waiting. A small dot appears only when something needs you, and a pop-up tells you once when Unravis has been updated."
+        },
+        {
+          "label": "Homestretch",
+          "text": "Every run in Homestretch now says which machine and which slot it is on, for example \"local, slot 1 of 2\". A run that is waiting says why it is waiting and for how long, and a strip at the top tells you when a machine has a problem."
+        },
+        {
+          "label": "Homestretch",
+          "text": "A pull request that Homestretch left alone on purpose (for example an automatic update from a helper bot) now reads \"not run on this PC on purpose\". It no longer counts against the run of 20 matching results that Homestretch uses to decide a branch is healthy."
+        },
+        {
+          "label": "Blackbox",
+          "text": "The Blackbox list of logs now includes the folders of the IIS sites on a server, so you no longer have to find them by hand."
+        }
+      ],
+      "changes": [
+        "Right-click the Unravis tray icon to check for updates, restart into a ready update, or see what is new.",
+        "Your remote tool can now update the Blackbox and the Unravis app on the main server from your PC. Every step needs your approval, each download is checked first to make sure it was not changed on the way, and the old version is kept so it can be put back.",
+        "The Blackbox gained a first reading of SQL Server deadlocks and long waits. It was switched off again in rc.71 because it was too heavy for a busy server."
+      ]
+    },
+    {
       "version": "0.1.0-rc.69",
       "date": "2026-11-28",
       "headline": "Improvements and fixes behind the scenes",
