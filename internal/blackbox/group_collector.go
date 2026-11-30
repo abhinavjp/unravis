@@ -391,7 +391,11 @@ func (c *groupCollector) applyOutcome(g Group, w *workerSlot, now time.Time, s *
 		if out.err != nil {
 			outcome = "error"
 		}
-		c.gt = append(c.gt, groupTime{Name: name, Dur: out.dur, Outcome: outcome})
+		gt := groupTime{Name: name, Dur: out.dur, Outcome: outcome}
+		if out.err == nil {
+			gt.Reason = emptyReasonOf(g)
+		}
+		c.gt = append(c.gt, gt)
 		return false
 	}
 	if out.dur >= diagGroupMin {

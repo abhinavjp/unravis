@@ -349,6 +349,7 @@ type groupTime struct {
 	Name    string
 	Dur     time.Duration
 	Outcome string // ok, timeout, busy, skipped, empty, error
+	Reason  string // why an empty read was empty (one hyphenated word), "" when unknown
 }
 
 // roundDiag is where one round went.
@@ -374,7 +375,11 @@ func (r roundDiag) groupsText() string {
 	}
 	parts := make([]string, 0, len(r.Groups))
 	for _, g := range r.Groups {
-		parts = append(parts, g.Name+":"+strconv.FormatInt(g.Dur.Milliseconds(), 10)+":"+g.Outcome)
+		outcome := g.Outcome
+		if g.Reason != "" {
+			outcome += "(" + g.Reason + ")"
+		}
+		parts = append(parts, g.Name+":"+strconv.FormatInt(g.Dur.Milliseconds(), 10)+":"+outcome)
 	}
 	return strings.Join(parts, ",")
 }

@@ -35,7 +35,7 @@ func TestASPNETMapsFields(t *testing.T) {
 			aspnetReading(`\ASP.NET\Requests Rejected`, 2),
 			aspnetReading(`\ASP.NET\Request Wait Time`, 120),
 			aspnetReading(`\ASP.NET\Application Restarts`, 1),
-			aspnetReading(`\ASP.NET Applications(__Total__)\Requests Current`, 7),
+			aspnetReading(`\ASP.NET\Requests Current`, 7),
 		},
 	}
 	g := newASPNETTestGroup(t, src)
