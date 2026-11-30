@@ -572,8 +572,8 @@ func buildCompReadings(s *compCounterSource) {
 	}
 	// iis: the selected pool's worker (gauges).
 	s.add(`\W3SVC_W3WP(100_PayrollPool)\Active Requests`, 7)
-	s.add(`\W3SVC_W3WP(100_PayrollPool)\Active Threads`, 9)
-	s.add(`\WAS_W3WP(100_PayrollPool)\Ping Response Latency`, 2)
+	s.add(`\W3SVC_W3WP(100_PayrollPool)\Active Threads Count`, 9)
+	s.add(`\WAS_W3WP(100_PayrollPool)\Health Ping Reply Latency`, 2)
 	// clr: selected Framework instance "w3wp" (PID 100) plus an unselected one.
 	for _, inst := range []string{"w3wp", "w3wp#1"} {
 		pid := 100.0

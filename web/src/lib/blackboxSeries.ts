@@ -172,7 +172,7 @@ const FIELD_NAMES: Record<string, string> = {
   diskFreePct: 'Free space on the recordings drive', netInBps: 'Network received (Bytes Received/sec)', netOutBps: 'Network sent (Bytes Sent/sec)',
   currentQueueSize: 'Requests waiting in queue (CurrentQueueSize)', maxQueueItemAge: 'Oldest waiting request (MaxQueueItemAge)',
   rejectedRequests: 'Requests turned away (RejectedRequests)', arrivalRate: 'Requests arriving (ArrivalRate)',
-  activeRequests: 'Requests running (Active Requests)', activeThreads: 'Threads busy (Active Threads Count)', pingLatencyMs: 'Health ping time (Ping Response Latency)',
+  activeRequests: 'Requests running (Active Requests)', activeThreads: 'Threads busy (Active Threads Count)', pingLatencyMs: 'Health ping time (Health Ping Reply Latency)',
   readMs: 'Read time (Avg. Disk sec/Read)', writeMs: 'Write time (Avg. Disk sec/Write)', readsPerSec: 'Reads (Disk Reads/sec)',
   writesPerSec: 'Writes (Disk Writes/sec)', splitIOPerSec: 'Split reads and writes (Split IO/Sec)', queueLength: 'Processor queue (Processor Queue Length)',
   privilegedPct: 'Windows itself (% Privileged Time)', dpcPct: 'Driver work (% DPC Time)', interruptPct: 'Hardware interrupts (% Interrupt Time)',

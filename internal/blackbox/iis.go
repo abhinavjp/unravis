@@ -14,11 +14,15 @@ import (
 // collection-time inventory) and the selected pool before any reading is kept
 // (W5-02). The resolver may retarget the app PID to an out-of-process child, so
 // worker identities are kept separate from the application-child target. English
-// paths only; the WAS counter name is UNVERIFIED pending the live typeperf check.
+// paths only. The counter names are the ones IIS publishes ("Active Threads
+// Count" and "Health Ping Reply Latency"). The first version used names that do
+// not exist, so the whole group failed to open on BG-SRV-UK-01. Health Ping
+// Reply Latency is documented in 100 ns units and is stored as milliseconds;
+// check it against typeperf on a live IIS host.
 var iisPaths = []string{
 	`\W3SVC_W3WP(*)\Active Requests`,
-	`\W3SVC_W3WP(*)\Active Threads`,
-	`\WAS_W3WP(*)\Ping Response Latency`,
+	`\W3SVC_W3WP(*)\Active Threads Count`,
+	`\WAS_W3WP(*)\Health Ping Reply Latency`,
 	`\Process(*)\ID Process`,
 	`\Process(*)\Elapsed Time`,
 }
@@ -31,9 +35,12 @@ var iisCounters = []struct {
 	field   string
 }{
 	{`\W3SVC_W3WP(`, "Active Requests", "activeRequests"},
-	{`\W3SVC_W3WP(`, "Active Threads", "activeThreads"},
-	{`\WAS_W3WP(`, "Ping Response Latency", "pingLatencyMs"},
+	{`\W3SVC_W3WP(`, "Active Threads Count", "activeThreads"},
+	{`\WAS_W3WP(`, "Health Ping Reply Latency", "pingLatencyMs"},
 }
+
+// iisPingTicksPerMs: Health Ping Reply Latency is counted in 100 ns intervals.
+const iisPingTicksPerMs = 10000
 
 func init() { RegisterGroup("iis", true, newIISGroup) }
 
@@ -262,7 +269,8 @@ func (g *iisGroup) Collect(now time.Time, _ float64) (any, error) {
 		case "activeThreads":
 			w.ActiveThreads = &v
 		case "pingLatencyMs":
-			w.PingLatencyMs = &v
+			ms := v / iisPingTicksPerMs
+			w.PingLatencyMs = &ms
 		}
 	}
 	if len(byWorker) == 0 {
