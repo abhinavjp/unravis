@@ -7,6 +7,9 @@ import (
 	"testing"
 )
 
+func u32p(n uint32) *uint32 { return &n }
+func strp(s string) *string { return &s }
+
 // requestRow is one full bb:requests row (the exact SELECTed columns).
 func requestRow(waitType string) Row {
 	return Row{
@@ -133,7 +136,17 @@ func TestOutputNoNames(t *testing.T) {
 		for i := 0; i < typ.NumField(); i++ {
 			f := typ.Field(i)
 			if f.Name == "WaitType" {
-				continue // the only string field, regex-validated
+				continue // the only free string field, regex-validated
+			}
+			if typ == reflect.TypeOf(Requests{}) && (f.Name == "HeadSessionID" || f.Name == "HeadQueryHash") {
+				// BL-815: the head blocker's session number and query hash. The ONE
+				// narrow exemption, pinned to exactly these two fields and types; the
+				// hash is a validated 0x+16-hex string (ValidRequests), never text.
+				want := map[string]reflect.Type{"HeadSessionID": reflect.TypeOf((*uint32)(nil)), "HeadQueryHash": reflect.TypeOf((*string)(nil))}[f.Name]
+				if f.Type != want {
+					t.Errorf("Requests.%s is %s; want %s", f.Name, f.Type, want)
+				}
+				continue
 			}
 			switch f.Type.Kind() {
 			case reflect.Uint8, reflect.Uint32, reflect.Uint64, reflect.Int32:
@@ -154,7 +167,8 @@ func TestOutputNoNames(t *testing.T) {
 	}
 	banned := []string{"name", "login", "host", "program", "path", "text", "replica", "server", "query"}
 	samples := []any{
-		Requests{WaitType: "RUNNING", Tasks: 1, MaxWaitMs: 1, Blocked: 1, HeadBlockers: 1, MaxBlockMs: 1},
+		Requests{WaitType: "RUNNING", Tasks: 1, MaxWaitMs: 1, Blocked: 1, HeadBlockers: 1, MaxBlockMs: 1,
+			HeadSessionID: u32p(51), HeadQueryHash: strp("0x0123456789ABCDEF")},
 		Waits{WaitType: "WRITELOG", DeltaMs: 1, DeltaTasks: 1},
 		Schedulers{CurrentTasks: 1, RunnableTasks: 1},
 		Semaphores{PoolID: i32p(2), ResourceSemaphoreID: 1, Grantees: 1, Waiters: 1, Forced: i32p(1), Timeouts: i32p(1)},
@@ -177,12 +191,42 @@ func TestOutputNoNames(t *testing.T) {
 			}
 			lk := strings.ToLower(k)
 			for _, b := range banned {
+				// BL-815: exactly one key may carry "query": the head blocker's hash.
+				if allowedOutputKeyException(s, k, b) {
+					continue
+				}
 				if strings.Contains(lk, b) {
 					t.Errorf("%T: JSON key %q contains banned %q", s, k, b)
 				}
 			}
 		}
 	}
+}
+
+func allowedOutputKeyException(sample any, key, banned string) bool {
+	_, isRequests := sample.(Requests)
+	return isRequests && banned == "query" && key == "headQueryHash"
+}
+
+func TestOutputQueryHashExceptionIsRequestsOnly(t *testing.T) {
+	type stray struct {
+		HeadQueryHash string `json:"headQueryHash"`
+	}
+	sample := stray{HeadQueryHash: "0x0123456789ABCDEF"}
+	data, err := json.Marshal(sample)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var keys map[string]any
+	if err := json.Unmarshal(data, &keys); err != nil {
+		t.Fatal(err)
+	}
+	for key := range keys {
+		if strings.Contains(strings.ToLower(key), "query") && !allowedOutputKeyException(sample, key, "query") {
+			return
+		}
+	}
+	t.Fatal("stray headQueryHash was not refused")
 }
 
 // TestFileStatsIDsOnly proves bb:filestats decodes ids + stalls + size (the
@@ -246,6 +290,8 @@ func TestDecodeAllStatementColumns(t *testing.T) {
 		for _, c := range cols {
 			if c == "wait_type" {
 				row[c] = "PAGEIOLATCH_SH"
+			} else if c == "head_qhash" {
+				row[c] = "0x0123456789ABCDEF" // BL-815: the one string column besides wait_type
 			} else {
 				row[c] = int64(1)
 			}
