@@ -17,6 +17,10 @@
   } from '../lib/blackboxSeries';
   import { MAX_DRAWN, NO_HAPPENED, andList, eventDots, eventRows, happenedItems, healthRows, lengthWords, nearbyEventTimes, recorderVerdict, statusChips } from '../lib/blackboxHappened';
   import { POSITION_WORDS, QUICK_QUESTIONS, compareLatest, meaningOf, quickKeys, shapePath, type QuickQuestion } from '../lib/blackboxCompare';
+  import Tour from './Tour.svelte';
+  import { HAPPENED_STEPS, filterSteps, markTourSeen, saveChartSettings, shouldOpenTour, tourIsOpen, type TourStep } from '../lib/blackboxTour';
+  import { TOUR_TEXT as TT } from '../lib/copy/blackboxTourCopy';
+  import { registerChartsTour } from '../lib/blackboxTourRun.svelte';
 
   // The Blackbox charts view: what one Blackbox recorded, drawn like Perfmon (pick counters, linear or log scale, a figures bar
   // under the chart). The numbers come from POST /api/blackbox/{id}/series, which reads the recordings with the same reader as the
@@ -32,7 +36,7 @@
   type Win = { startMs: number; endMs: number };
   type Saved = { keys?: string[]; log?: boolean };
   const loadSaved = (id: string): Saved => { try { return JSON.parse(localStorage.getItem(STORE + id) ?? '{}') as Saved; } catch { return {}; } };
-  const save = (id: string, v: Saved) => { try { localStorage.setItem(STORE + id, JSON.stringify(v)); } catch { /* a convenience only */ } };
+  // The settings are written into the latest stored record (saveChartSettings), so the tour's "seen" mark in the same record is kept.
 
   // svelte-ignore state_referenced_locally
   const facts = item.facts;
@@ -136,7 +140,7 @@
     return () => { clearTimeout(timer); ctl.abort(); };
   });
 
-  $effect(() => { save(item.id, { keys, log }); });
+  $effect(() => { saveChartSettings(item.id, { keys, log }); });
 
   function pickPreset(p: WindowPreset) {
     const w = presetWindow(p, facts?.firstSample, facts?.lastSample);
@@ -219,6 +223,55 @@
   let eventsOpen = $state(false);
   let markedTimes = $state<number[]>([]);
   let byDesignOpen = $state(false);
+
+  // ---- The tour of this screen (3 steps). It never changes the user's data: a disclosure it opens for a step goes back to how it was. ----
+  let tourSteps = $state.raw<TourStep[] | null>(null);
+  let tourLauncher = $state.raw<HTMLElement | null>(null);
+  let tourSnap: { byDesign: boolean } | null = null;
+  let tourWait: (() => void) | null = null;
+  let tourArmed = false;
+  let tourEntered = '';
+  const hasTarget = (selector: string) => !!dialog?.querySelector(selector);
+  const firstHeldId = $derived(happened.items.find((i) => i.kind === 'held')?.id ?? '');
+  // Puts the layer a step needs in place: the view, and the Normal gaps disclosure open for its own step only.
+  async function tourPrepare(step: TourStep) {
+    const snap = (tourSnap ??= { byDesign: byDesignOpen });
+    if (step.layer === 'charts' && view !== 'charts') view = 'charts';
+    if (step.layer === 'happened' && view !== 'happened') view = 'happened';
+    if (step.layer === 'happened' && !answer && !problem) await new Promise<void>((resolve) => { tourWait = resolve; });
+    byDesignOpen = step.id === 'normal-gaps' ? true : snap.byDesign;
+    await tick();
+  }
+  function tourRestore() {
+    if (tourSnap) byDesignOpen = tourSnap.byDesign;
+    tourSnap = null;
+  }
+  $effect(() => { if ((answer || problem) && tourWait) { const resolve = tourWait; tourWait = null; resolve(); } });
+  onMount(() => registerChartsTour({ prepare: tourPrepare }));
+  function startTour(launcher: HTMLElement | null) {
+    if (tourSteps) return;
+    const steps = filterSteps(HAPPENED_STEPS, hasTarget);
+    if (!steps.length) return;
+    tourLauncher = launcher;
+    tourSteps = steps;
+  }
+  // Done and Skip tour remember the first reading they were seen for; Esc only closes.
+  function endTour(seen: boolean) {
+    if (seen && facts?.firstSample) markTourSeen(item.id, facts.firstSample);
+    tourRestore();
+    tourSteps = null;
+  }
+  // Once per entry into What happened, when the answer is in and the first-reading time is known: open it if this server's record has not seen this recording.
+  $effect(() => {
+    const v = view;
+    if (v !== tourEntered) { tourEntered = v; tourArmed = v === 'happened'; }
+    if (!tourArmed || !answer || problem || busy || tourSteps) return;
+    tourArmed = false;
+    if (tourIsOpen()) return;
+    if (!shouldOpenTour(item.id, facts?.firstSample)) return;
+    void tick().then(() => { if (view === 'happened') startTour(null); });
+  });
+  const tourFocus = () => dialog?.querySelector<HTMLElement>('.bbc-seg button.on') ?? null;
   $effect(() => { void answer; void win; helpOpen = ''; markedTimes = []; });
   $effect(() => { if (!eventsOpen) markedTimes = []; });
   const helpId = (id: string) => 'bbc-help-' + id.replace(/[^A-Za-z0-9]/g, '-');
@@ -406,7 +459,7 @@
 </script>
 
 <!-- Esc closes only this pop-up, wherever focus is: it is caught first here so the Blackbox drawer behind it and the app's own Esc stay put. -->
-<svelte:window onkeydowncapture={(e) => { const f = e.target as HTMLElement | null; if (f instanceof HTMLSelectElement || (f instanceof HTMLInputElement && f.type === 'search' && f.value)) return; if (e.key === 'Escape' && !inline && dialog?.open) { e.preventDefault(); e.stopPropagation(); dialog.close(); } }} />
+<svelte:window onkeydowncapture={(e) => { const f = e.target as HTMLElement | null; if (f instanceof HTMLSelectElement || (f instanceof HTMLInputElement && f.type === 'search' && f.value)) return; if (e.key === 'Escape' && !inline && dialog?.open && !tourIsOpen()) { e.preventDefault(); e.stopPropagation(); dialog.close(); } }} />
 <dialog bind:this={dialog} class="bbc" class:inline aria-labelledby="bbc-title" onclose={onClose}>
   <header class="bbc-head">
     <div>
@@ -419,6 +472,7 @@
       {/if}
     </div>
     <div class="bbc-head-actions">
+      {#if win && view === 'happened'}<button type="button" class="secondary-button bbc-tutorial" data-tour="tutorial-happened" title={TT.startScreenHint} onclick={(e) => startTour(e.currentTarget)}>{TT.startScreen}</button>{/if}
       {#if !showIntro}<button type="button" class="quiet-button" title={T.helpShowHint} onclick={() => setIntro(true)}>{T.helpShow}</button>{/if}
       {#if !inline}<button type="button" class="bbc-close" aria-label={T.close} title={T.close} onclick={() => dialog?.close()}>×</button>{/if}
     </div>
@@ -546,7 +600,7 @@
               </div>
             {/if}
           {/if}
-          <div class="bbc-canvas-wrap" role="img" aria-label={T.chartLabel(item.name, drawn.slice(0, 6).map((d) => d.title).join(', '), Math.max(0, drawn.length - 6))} style:height={height + 'px'} class:empty={!drawn.length || !!problem}>
+          <div class="bbc-canvas-wrap" data-tour="charts" role="img" aria-label={T.chartLabel(item.name, drawn.slice(0, 6).map((d) => d.title).join(', '), Math.max(0, drawn.length - 6))} style:height={height + 'px'} class:empty={!drawn.length || !!problem}>
             <div class="bbc-canvas" bind:this={node} bind:clientWidth={chartWidth}></div>
             <div class="bbc-legends" aria-hidden="true">
               {#each legends as lg, i (lg.unit)}
@@ -604,7 +658,7 @@
               {#if held.count}<p>{T.heldDefinition}</p>{/if}
             </section>
 
-            <h3 class="bbc-h">{T.happenedList}</h3>
+            <h3 class="bbc-h" data-tour="happened-notes">{T.happenedList}</h3>
             {#if held.count}
               <p class="bbc-held-count"><strong>{T.heldCount(held.count)}</strong></p>
               {#if held.split.length}
@@ -612,13 +666,13 @@
               {/if}
             {/if}
             {#if happened.byDesign.parts.length}
-              <details class="bbc-quiet" bind:open={byDesignOpen}>
+              <div data-tour="normal-gaps"><details class="bbc-quiet" bind:open={byDesignOpen}>
                 <summary title={T.byDesignHint}>
                   <span class="bbc-quiet-head"><span>{T.byDesignTitle}</span><span class="bbc-tag">{T.byDesignChip}</span><span class="bbc-show">{byDesignOpen ? T.byDesignHide : T.byDesignShow}</span></span>
                   <span class="bbc-quiet-sub">{T.byDesignSub}</span>
                 </summary>
                 <ul>{#each happened.byDesign.parts as p (p.group)}<li><strong>{p.part}</strong> <span>{p.every}</span></li>{/each}</ul>
-              </details>
+              </details></div>
             {/if}
             {#if happened.byDesign.ignored}<p class="bbc-note">{T.byDesignIgnored(happened.byDesign.ignored)}</p>{/if}
             {#if !happened.items.length}<p class="bbc-note">{T.happenedEmpty}</p>
@@ -628,7 +682,7 @@
                 <tbody>
                   {#each happened.items as it (it.id)}
                     {@const near = nearbyEventTimes(it, evDots.dots, slackMs)}
-                    <tr><td class="bbc-when">{whenText(it.t)}</td><td>
+                    <tr data-tour={it.kind === 'held' && it.id === firstHeldId ? 'held-example' : undefined}><td class="bbc-when">{whenText(it.t)}</td><td>
                       <div class="bbc-what">
                         <span class="bbc-dot {it.tone}" aria-hidden="true"></span>
                         <div class="bbc-what-main">
@@ -777,6 +831,7 @@
       </section>
     </div>
   {/if}
+  {#if tourSteps}<Tour steps={tourSteps} launcher={tourLauncher} prepare={tourPrepare} fallbackFocus={tourFocus} onDone={() => endTour(true)} onSkip={() => endTour(true)} onLater={() => endTour(false)} />{/if}
 </dialog>
 
 <style>
@@ -838,7 +893,8 @@
   .bbc-figs th[scope="row"], .bbc-figs thead th:nth-child(2) { text-align: left; white-space: normal; font-weight: 500; }
   .bbc-figs thead th { color: var(--text-2); font-weight: 500; border-top: 0; }
   .bbc-x { box-sizing: border-box; min-width: 24px; min-height: 24px; padding: 0.45px 7.5px; margin: -0.45px -1.5px; color: var(--text-2); background: transparent; border: 0; font-size: 16px; cursor: pointer; }
-  .bbc-head-actions { display: flex; align-items: flex-start; gap: var(--space-2); }
+  .bbc-head-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: flex-start; gap: var(--space-2); }
+  .bbc-tutorial { white-space: nowrap; }
   .bbc-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); list-style: none; margin: 6px 0 0; padding: 0; }
   .bbc-chip { display: inline-block; padding: 2px 10px; font-size: 12px; font-weight: 600; color: var(--text); background: var(--surface-2); border: 1px solid var(--line); border-radius: 999px; cursor: help; }
   .bbc-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -948,6 +1004,7 @@
   }
   @media (max-width: 639px) {
     .bbc-gap-action { width: 100%; min-height: 44px; }
+    .bbc-tutorial { min-height: 44px; }
     .bbc-qmark { width: 44px; height: 44px; border-radius: var(--radius-sm); }
     .bbc-quiet summary { min-height: 44px; align-content: center; }
     .bbc-lanes > summary, .bbc-extra > summary { padding-block: 11px; }

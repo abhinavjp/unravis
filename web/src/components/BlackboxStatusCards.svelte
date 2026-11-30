@@ -3,6 +3,8 @@
   import { stripParts, techCards } from '../lib/blackboxStatus';
   import { BBS_TEXT as T } from '../lib/copy/blackboxStatusCopy';
   import { timeZone } from '../lib/timeZone.svelte';
+  import { TOUR_TEXT as TT } from '../lib/copy/blackboxTourCopy';
+  import { startFullTour } from '../lib/blackboxTourRun.svelte';
 
   // The summary line and the cards of the Blackbox status screen: how much is recorded and, for each part it looks at, what Unravis could read.
   // Every figure comes from the recorder's own files and status page or from its settings. A part with nothing read has no card.
@@ -13,11 +15,12 @@
   const cards = $derived(techCards(item, thisPc, when));
 </script>
 
+<div class="bbs-tutorial"><button type="button" class="secondary-button" title={TT.startHint} onclick={(e) => startFullTour(e.currentTarget)}>{TT.start}</button></div>
 {#if parts.length}
-  <p class="bbs-strip" role="group" aria-label={T.stripLabel}>{#each parts as p, i (i)}{#if i > 0}<span class="bbs-dot" aria-hidden="true">·</span>{/if}<span>{p}</span>{/each}</p>
+  <p class="bbs-strip" data-tour="recording-status" role="group" aria-label={T.stripLabel}>{#each parts as p, i (i)}{#if i > 0}<span class="bbs-dot" aria-hidden="true">·</span>{/if}<span>{p}</span>{/each}</p>
 {/if}
 {#if cards.length}
-  <section class="bbs-cards" aria-labelledby="bbs-cards-title">
+  <section class="bbs-cards" data-tour="recording-status" aria-labelledby="bbs-cards-title">
     <h3 id="bbs-cards-title">{T.cardsTitle}</h3>
     <p class="bbs-intro">{T.cardsIntro}</p>
     <ul>
@@ -34,6 +37,8 @@
 
 <style>
   .bbs-strip { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 0; font-size: 13px; color: var(--text-2); }
+  .bbs-tutorial { display: flex; }
+  @media (max-width: 600px) { .bbs-tutorial button { min-height: 44px; } }
   .bbs-dot { color: var(--text-2); }
   .bbs-cards { display: grid; gap: var(--space-2); }
   .bbs-cards h3 { margin: 0; font-size: var(--fs-5); font-weight: 600; }

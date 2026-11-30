@@ -1,7 +1,7 @@
 <script lang="ts">
   import { timeZone } from '../lib/timeZone.svelte';
   import { formatTime } from '../lib/time';
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import {
     applyWait, blackboxApi, defaultSettings, fieldProblemNow, needsReload, pcControls, refusalText, settingsChanges, settingsProblem, shownTime, wholePercent,
     type BlackboxItem, type BlackboxList, type Settings, type SettingsProblem, type SnapshotAnswer, type ThisPc, shownBytes
@@ -21,6 +21,10 @@
   import SqlCollect from './BlackboxSqlCollect.svelte';
   import StatusCards from './BlackboxStatusCards.svelte';
   import { BBC_TEXT } from '../lib/copy/blackboxChartsCopy';
+  import Tour from './Tour.svelte';
+  import { fullStepsFor, markTourSeen, type TourStep } from '../lib/blackboxTour';
+  import { TOUR_TEXT as TT } from '../lib/copy/blackboxTourCopy';
+  import { chartsTour, startFullTour, tourRequest } from '../lib/blackboxTourRun.svelte';
   import WizardDialog from './blackboxWizard/WizardDialog.svelte';
 
   // The Blackbox page: the list with a sticker per state, the Place pop-up, Add by folder, share or address, a status
@@ -44,6 +48,57 @@
   let placeOpen = $state(false);
   // The charts pop-up, for one Blackbox. It opens over the drawer and closing it leaves the drawer as it was.
   let chartsFor = $state<BlackboxItem | null>(null);
+
+  // ---- The full tour (8 steps). The launcher buttons ask through blackboxTourRun; this panel owns the layers, so it opens what each step needs and runs the shared Tour. ----
+  const RUNNING_STATES = ['running', 'running-late', 'disk-low', 'clock-differs'];
+  let fullSteps = $state.raw<TourStep[] | null>(null);
+  let fullLauncher = $state.raw<HTMLElement | null>(null);
+  let fullRun: { item: BlackboxItem | null; charts: boolean; statusId: string | null; openedPanel: boolean } | null = null;
+  // The server the tour walks: the first running one that has a recording to chart, else the first with a recording, else the first in the list.
+  const tourPick = $derived.by(() => {
+    const withCharts = items.filter((i) => i.facts?.lastSample);
+    const best = withCharts.find((i) => RUNNING_STATES.includes(i.state.state)) ?? withCharts[0];
+    return best ? { item: best, charts: true } : { item: items[0] ?? null, charts: false };
+  });
+  $effect(() => {
+    if (!tourRequest.pending || !list || loading || fullSteps) return;
+    tourRequest.pending = false;
+    untrack(() => {
+      fullRun = { ...tourPick, statusId: view.kind === 'status' ? view.id : null, openedPanel: tourRequest.openedPanel };
+      fullLauncher = tourRequest.launcher;
+      fullSteps = fullStepsFor(tourPick.charts);
+    });
+  });
+  // A request nobody picked up (the list never loaded) must not start a tour the next time the panel opens.
+  $effect(() => () => { tourRequest.pending = false; });
+  // Puts the layer a step needs in place. Layers are not stacked: the status pop-up and the charts are closed again when a step needs a layer below them.
+  async function fullPrepare(step: TourStep) {
+    const item = fullRun?.item ?? null;
+    const wantCharts = step.layer === 'charts' || step.layer === 'happened';
+    if (!wantCharts && chartsFor) { chartsFor = null; await tick(); }
+    if (step.layer === 'status') {
+      if (item && !(view.kind === 'status' && view.id === item.id)) await show({ kind: 'status', id: item.id });
+    } else if (!wantCharts) {
+      if (view.kind !== 'list') await show({ kind: 'list' });
+    } else if (item && fullRun?.charts) {
+      if (view.kind !== 'list') await show({ kind: 'list' });
+      if (!chartsFor || chartsFor.id !== item.id) chartsFor = item;
+      await tick();
+      await (await chartsTour()).prepare(step);
+    }
+  }
+  // Closes only what the tour opened: the charts, a status pop-up that was not open when it started, and the panel itself when the launcher was outside it.
+  async function endFull(seen: boolean) {
+    const run = fullRun;
+    if (seen && run?.charts && run.item?.facts?.firstSample) markTourSeen(run.item.id, run.item.facts.firstSample);
+    chartsFor = null;
+    if (run?.statusId && items.some((i) => i.id === run.statusId)) await show({ kind: 'status', id: run.statusId });
+    else if (view.kind !== 'list') await show({ kind: 'list' });
+    fullSteps = null;
+    fullRun = null;
+    if (run?.openedPanel) onClose();
+  }
+  const fullFocus = () => document.querySelector<HTMLElement>(view.kind === 'status' ? '.bbs-tutorial button' : '[data-tour="tutorial-panel"]');
   let scanning = $state(false);
   let scanNote = $state('');
   let working = $state('');
@@ -330,6 +385,7 @@
         <button type="button" class="primary-button" onclick={() => { placeOpen = true; }}>{T.place}</button>
         <button type="button" class="secondary-button" disabled={scanning} onclick={scan}>{T.scanPc}</button>
         <button type="button" class="quiet-button" onclick={() => show({ kind: 'add', location: '', name: '' })}>{T.addExisting}</button>
+        <button type="button" class="secondary-button bb-tutorial" data-tour="tutorial-panel" title={TT.startHint} onclick={(e) => startFullTour(e.currentTarget)}>{TT.start}</button>
       </div>
       <p class="bb-note">{T.readOnly}</p>
 
@@ -364,7 +420,7 @@
       {:else}
         <ul class="bb-list" aria-label={T.title}>
           {#each items as item (item.id)}
-            <li class="bb-row">
+            <li class="bb-row" data-tour={item.id === tourPick.item?.id ? 'server-card' : undefined}>
               <div class="bb-row-head">
                 <strong>{item.name}</strong>
                 <Sticker info={item.state} />
@@ -567,8 +623,10 @@
   </div>
 </Drawer>
 {#if chartsFor}{#key chartsFor.id}<BlackboxCharts item={chartsFor} onClose={() => { chartsFor = null; }} />{/key}{/if}
+{#if fullSteps}<Tour steps={fullSteps} launcher={fullLauncher} prepare={fullPrepare} fallbackFocus={fullFocus} onDone={() => endFull(true)} onSkip={() => endFull(true)} onLater={() => endFull(false)} />{/if}
 
 <style>
+  @media (max-width: 600px) { .bb-tutorial { min-height: 44px; } }
   .bb-body { display: grid; gap: var(--space-4); align-content: start; min-width: 0; margin-top: var(--space-3); }
   .bb-block { display: grid; gap: var(--space-3); margin: 0; padding: 0; border: 0; min-width: 0; }
   .bb-block h3, .bb-empty h3 { margin: 0; font-size: var(--fs-5); font-weight: 600; overflow-wrap: anywhere; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
