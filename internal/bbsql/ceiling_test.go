@@ -404,12 +404,15 @@ func TestCeilingFailureKeepsOrigin(t *testing.T) {
 		name string
 		mut  func(*ceilingFake)
 		code string
+		// transient: a failed control QUERY (slow, dropped) is not a verdict, so
+		// it must not carry the C8 origin that latches denied.
+		transient bool
 	}{
-		{"unreadable", func(f *ceilingFake) { f.role = nil }, CodeFailed},
-		{"role-query-error", func(f *ceilingFake) { f.roleErr = errors.New("driver: SECRET reset") }, CodeQuery},
-		{"perms-query-error", func(f *ceilingFake) { f.permsErr = errors.New("driver: SECRET reset") }, CodeQuery},
-		{"too-many-rights", func(f *ceilingFake) { f.role = []Row{roleWith("sysadmin", 1)} }, CodeTooManyRights},
-		{"outside-right", func(f *ceilingFake) { f.perms = []Row{{"permission_name": "CONTROL SERVER"}} }, CodeTooManyRights},
+		{"unreadable", func(f *ceilingFake) { f.role = nil }, CodeFailed, false},
+		{"role-query-error", func(f *ceilingFake) { f.roleErr = errors.New("driver: SECRET reset") }, CodeQuery, true},
+		{"perms-query-error", func(f *ceilingFake) { f.permsErr = errors.New("driver: SECRET reset") }, CodeQuery, true},
+		{"too-many-rights", func(f *ceilingFake) { f.role = []Row{roleWith("sysadmin", 1)} }, CodeTooManyRights, false},
+		{"outside-right", func(f *ceilingFake) { f.perms = []Row{{"permission_name": "CONTROL SERVER"}} }, CodeTooManyRights, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -419,8 +422,8 @@ func TestCeilingFailureKeepsOrigin(t *testing.T) {
 			if err == nil {
 				t.Fatal("failed proof passed")
 			}
-			if !IsCeilingFailure(err) {
-				t.Fatalf("C8 origin lost: %v", err)
+			if IsCeilingFailure(err) == tc.transient {
+				t.Fatalf("C8 origin = %v, want %v: %v", IsCeilingFailure(err), !tc.transient, err)
 			}
 			e := Classify(err)
 			if e.Code != tc.code {
