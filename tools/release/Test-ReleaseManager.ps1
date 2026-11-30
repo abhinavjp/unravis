@@ -539,6 +539,34 @@ try {
     G merge -q --no-ff --no-edit promote2
     $side2 = Get-PromotionSideCommits $g (G rev-parse HEAD).Trim()
     Assert-That 'train: a merge of master with extra changes is refused' (@($side2 | Where-Object { $_.Sha -eq $bad -and -not $_.Ok }).Count -eq 1) (($side2 | ForEach-Object { "$($_.Sha.Substring(0,7)) $($_.Kind) $($_.Ok) $($_.Why)" }) -join '; ')
+    # A "merge master in" whose conflicts are only inside the three generated web folders (develop does not keep them in step with master)
+    # is accepted when it differs from git's own result only there; a conflict or an extra change anywhere else is still refused.
+    function Get-GenSide([string]$Branch, [bool]$OutsideConflict, [bool]$Extra) {
+        $gj = Join-Path $g 'web/dist/assets/g.js'
+        G checkout -q -b "hg-$Branch" $h
+        $null = New-Item -ItemType Directory -Path (Split-Path $gj) -Force
+        Set-Content -LiteralPath $gj 'master'; if ($OutsideConflict) { Set-Content -LiteralPath (Join-Path $g 'conflict.txt') 'master' }
+        G add -A; G commit -q -m "master side $Branch"
+        $hg = (G rev-parse HEAD).Trim()
+        G checkout -q -b $Branch $d2
+        $null = New-Item -ItemType Directory -Path (Split-Path $gj) -Force
+        Set-Content -LiteralPath $gj 'develop'; if ($OutsideConflict) { Set-Content -LiteralPath (Join-Path $g 'conflict.txt') 'develop' }
+        G add -A; G commit -q -m "develop side $Branch"
+        git -C $g -c user.name=t -c user.email=t@t -c commit.gpgsign=false merge --no-commit $hg *> $null   # conflicts, by design
+        Set-Content -LiteralPath $gj 'master'; if ($OutsideConflict) { Set-Content -LiteralPath (Join-Path $g 'conflict.txt') 'master' }
+        if ($Extra) { Set-Content -LiteralPath (Join-Path $g 'evil.txt') 'e' }
+        G add -A; G commit -q -m "Merge master into $Branch"
+        $mg = (G rev-parse HEAD).Trim()
+        G checkout -q $hg
+        G merge -q --no-ff --no-edit $Branch
+        return @{ Merge = $mg; Side = (Get-PromotionSideCommits $g (G rev-parse HEAD).Trim()) }
+    }
+    $gs = Get-GenSide 'genok' $false $false
+    Assert-That 'train: a merge of master whose only conflicts are in the generated web folders is accepted' (@($gs.Side | Where-Object { $_.Sha -eq $gs.Merge -and $_.Kind -eq 'mergein' -and $_.Ok }).Count -eq 1) (($gs.Side | ForEach-Object { "$($_.Sha.Substring(0,7)) $($_.Kind) $($_.Ok) $($_.Why)" }) -join '; ')
+    $gs = Get-GenSide 'genextra' $false $true
+    Assert-That 'train: a generated-folder conflict merge with an extra file outside the folders is refused' (@($gs.Side | Where-Object { $_.Sha -eq $gs.Merge -and -not $_.Ok }).Count -eq 1) (($gs.Side | ForEach-Object { "$($_.Sha.Substring(0,7)) $($_.Kind) $($_.Ok) $($_.Why)" }) -join '; ')
+    $gs = Get-GenSide 'genout' $true $false
+    Assert-That 'train: a conflict outside the generated folders is refused even when a generated file conflicts too' (@($gs.Side | Where-Object { $_.Sha -eq $gs.Merge -and -not $_.Ok }).Count -eq 1) (($gs.Side | ForEach-Object { "$($_.Sha.Substring(0,7)) $($_.Kind) $($_.Ok) $($_.Why)" }) -join '; ')
     # A merge on the develop side whose second parent is not on master (a side branch merged without a pull request) is refused.
     G checkout -q -b side $d1
     Set-Content -LiteralPath (Join-Path $g 's.txt') 's'; G add -A; G commit -q -m S
