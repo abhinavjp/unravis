@@ -111,7 +111,7 @@ export const BBC_TEXT = {
   happenedEmpty: 'Nothing unusual was recorded in this time range.',
   happenedTimeline: 'Timeline of this time range',
   happenedTimelineHint: 'Diamonds are crash dumps, bars are restarts, dots are Windows events and hatched blocks are time with no recording.',
-  happenedList: 'What the recorder noted',
+  happenedList: 'Recorder notes',
   happenedEvents: 'Windows events in this range',
   happenedEventsHint: 'Counts of events Windows wrote to its System and Application logs. The recorder keeps the number, not the message. Look the ID up in Event Viewer.',
   happenedHealth: 'How well the recording went',
@@ -133,5 +133,51 @@ export const BBC_TEXT = {
   markRestart: 'Restart',
   tooMany: (n: number) => 'Only the first ' + n + ' counters are drawn. Remove some to see the rest.',
   sameAsPerfmon: 'Same counters as Perfmon. Names in brackets are what Perfmon calls them.',
-  timesIn: (zone: string) => 'Times are in ' + zone + '.'
+  timesIn: (zone: string) => 'Times are in ' + zone + '.',
+  // "What happened": the recorder verdict, the strip, the held-back and by-design notes, the gap action. Only words; the facts come from the answer.
+  verdictOk: 'The recorder is working normally. Nothing to do about the recorder.',
+  verdictScope: 'This is about the recorder only. For the server itself, read the charts and the Windows events.',
+  rangeBefore: (time: string, zone: string) => 'Nothing is recorded before ' + time + ' ' + zone + ', so earlier hours, such as overnight, cannot be checked here.',
+  shows: 'What this shows',
+  showsText: 'Blackbox, the flight recorder, records how this server behaves.',
+  heldDefinition: 'Held back means the recorder skipped one reading on purpose so it would not slow your server.',
+  heldCount: (n: number) => n === 1 ? '1 reading was held back.' : n + ' readings were held back.',
+  heldSplit: (chip: string, n: number) => chip + ': ' + n,
+  heldSplitLabel: 'Held back, by reason',
+  heldUnknownChip: 'reason not shown',
+  heldUnknownHelp: 'This copy of Unravis cannot show why this reading was held back.',
+  helpOpen: 'What does this mean?',
+  helpOpenHint: 'Show a short explanation of this note.',
+  byDesignTitle: 'Normal gaps, by design',
+  byDesignChip: 'on purpose',
+  byDesignSub: 'Some readings are taken less often by design, so gaps in them are normal.',
+  byDesignShow: 'Show',
+  byDesignHide: 'Hide',
+  byDesignHint: 'Show or hide the readings that are taken less often on purpose.',
+  byDesignIgnored: (n: number) => n === 1 ? '1 more normal gap is not shown by this copy of Unravis.' : n + ' more normal gaps are not shown by this copy of Unravis.',
+  lanesEmpty: 'Timeline lanes (all empty)',
+  lanesUsed: 'Timeline lanes',
+  gapVerdict: (from: string, to: string, length: string) => 'The recorder stopped at ' + from + ' and started again at ' + to + ' (' + length + ').',
+  gapClean: 'The stop was clean.',
+  showNear: (times: string) => 'Show Windows events near ' + times,
+  showNearHint: 'Open the Windows events below and mark the times that fall close to this gap.',
+  windowsEventsTimes: 'When Windows wrote events',
+  windowsEventsTimesHint: 'The times marked in bold are close to the gap you picked.',
+  eventTimeRow: (level: string, n: number) => level + ', ' + (n === 1 ? '1 event' : n + ' events')
 } as const;
+
+/** One sample of every new string, for the copy lint. */
+export function happenedHeldCopyEntries(): Array<{ id: string; text: string }> {
+  const names = ['verdictOk', 'verdictScope', 'shows', 'showsText', 'heldDefinition', 'heldUnknownChip', 'heldUnknownHelp', 'helpOpen', 'helpOpenHint', 'heldSplitLabel', 'byDesignTitle', 'byDesignChip', 'byDesignSub', 'byDesignShow', 'byDesignHide', 'byDesignHint', 'lanesEmpty', 'lanesUsed', 'gapClean', 'showNearHint', 'windowsEventsTimes', 'windowsEventsTimesHint'] as const;
+  const out: Array<{ id: string; text: string }> = names.map((id) => ({ id: 'bbc.' + id, text: BBC_TEXT[id] }));
+  out.push(
+    { id: 'bbc.rangeBefore', text: BBC_TEXT.rangeBefore('08:12', 'UTC') },
+    { id: 'bbc.heldCount.1', text: BBC_TEXT.heldCount(1) }, { id: 'bbc.heldCount.n', text: BBC_TEXT.heldCount(3) },
+    { id: 'bbc.heldSplit', text: BBC_TEXT.heldSplit('will retry', 2) },
+    { id: 'bbc.byDesignIgnored.1', text: BBC_TEXT.byDesignIgnored(1) }, { id: 'bbc.byDesignIgnored.n', text: BBC_TEXT.byDesignIgnored(2) },
+    { id: 'bbc.gapVerdict', text: BBC_TEXT.gapVerdict('10:21', '10:35', '14 min') },
+    { id: 'bbc.showNear', text: BBC_TEXT.showNear('10:21 and 10:35') },
+    { id: 'bbc.eventTimeRow', text: BBC_TEXT.eventTimeRow('Warning', 2) }
+  );
+  return out;
+}

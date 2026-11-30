@@ -4,7 +4,7 @@
  * file name, a note's detail, an unknown note kind) is untrusted: it goes through safeText, which keeps a file name only (no
  * folders), drops control and direction-changing characters, and cuts it short. The view prints it as plain text, never as HTML.
  */
-import { own } from './blackboxSeries';
+import { own, GROUP_TITLES } from './blackboxSeries';
 import type { SeriesAnswer, SeriesDump, SeriesGap, SeriesMarker, SeriesEventId, SeriesLine } from './blackboxSeries';
 
 /** At most this many marks are drawn on one chart or timeline, and this many rows are listed, however much the answer carries. */
@@ -25,8 +25,13 @@ export function safeText(raw: unknown, max = MAX_TEXT): string {
 }
 
 export type Tone = 'bad' | 'warn' | 'info';
-export type HappenedKind = 'dump' | 'restart' | 'crash' | 'late' | 'disk' | 'note';
-export interface HappenedItem { id: string; kind: HappenedKind; t: number; end?: number; title: string; detail: string; tone: Tone }
+export type HappenedKind = 'dump' | 'restart' | 'crash' | 'late' | 'disk' | 'note' | 'held' | 'scheduled';
+/**
+ * `chip` and `reason` are set on a held-back note only (the chip is one of the fixed words in HELD_REASONS, empty when the reason is
+ * not known). `clean` is set on a restart or crash gap when the recording confirms the earlier run stopped cleanly. `group` and
+ * `every` are set on a scheduled note whose detail fits the fixed format.
+ */
+export interface HappenedItem { id: string; kind: HappenedKind; t: number; end?: number; title: string; detail: string; tone: Tone; chip?: string; clean?: boolean; group?: string; every?: string }
 
 const CAUSE_TITLES: Record<string, { title: string; kind: HappenedKind; tone: Tone }> = {
   late: { title: 'The recorder skipped samples', kind: 'late', tone: 'warn' },
@@ -135,9 +140,72 @@ export function gapItem(g: SeriesGap, i: number): HappenedItem | null {
   const c = own(CAUSE_TITLES, g.cause) ?? { title: 'No samples for a while', kind: 'late' as HappenedKind, tone: 'warn' as Tone };
   return { id: 'gap:' + i + ':' + t, kind: c.kind, t, end, tone: c.tone, title: c.title, detail: 'No samples for ' + lengthWords(g.seconds) + '.' };
 }
+/* ------------------------------------------------------------ held-back and by-design notes */
+
+/** Plain names of the parts the recorder reads. A name not listed here falls back to the charts' group titles, then to none. */
+const PART_NAMES: Record<string, string> = {
+  facts: 'Server details', paths: 'Log and settings file locations', sqlLog: 'SQL Server error log',
+  proc10: 'Watched programs\u2019 processor and memory', procIO: 'Watched program activity', aspnet: 'Web app readings',
+  clr: 'Windows program readings', iis: 'Web server processes', http: 'Waiting web requests', extraCounters: 'Extra Windows readings'
+};
+export const partName = (group: unknown): string | undefined => own(PART_NAMES, group) ?? own(GROUP_TITLES, group);
+
+const MAIN_READINGS = 'The main readings (processor, memory, disk, network) carried on.';
+const OWN_LIMIT_CHIP = 'recorder at its limit';
+const OWN_MEMORY_CHIP = "recorder's own memory";
+/** Why the recorder skipped one reading on purpose: the chip and the help text for each fixed reason code (see internal/blackbox/throttle.go). */
+export const HELD_REASONS: Record<string, { chip: string; why: string }> = {
+  'own-cpu': { chip: OWN_LIMIT_CHIP, why: 'The recorder held back this reading. It had reached its processor limit. ' + MAIN_READINGS + ' Nothing for you to do.' },
+  'read-cap': { chip: OWN_LIMIT_CHIP, why: 'The recorder held back this reading. It had reached its limit for how much it reads at once. ' + MAIN_READINGS + ' Nothing for you to do.' },
+  'own-heap': { chip: OWN_MEMORY_CHIP, why: 'The recorder held back this reading. It had reached its memory limit. ' + MAIN_READINGS + ' Nothing for you to do.' },
+  'own-private': { chip: OWN_MEMORY_CHIP, why: 'The recorder held back this reading. It had reached its memory limit. ' + MAIN_READINGS + ' Nothing for you to do.' },
+  'still-running': { chip: 'last read still running', why: 'The recorder held back this reading while the previous one was still running. Nothing for you to do.' },
+  failing: { chip: 'will retry', why: 'The recorder skipped this reading after three failures. It tries again by itself. ' + MAIN_READINGS + ' Nothing for you to do now.' }
+};
+/** The order the chips are listed in a split. */
+const CHIP_ORDER = [OWN_LIMIT_CHIP, OWN_MEMORY_CHIP, 'last read still running', 'will retry'];
+export const HELD_UNKNOWN_CHIP = 'reason not shown';
+export const SCHEDULED_NOTE = 'Some readings are taken less often by design, so gaps in them are normal.';
+
+/** How often a part is read, in plain words, from whole seconds. */
+export function everyWords(secs: number): string {
+  return secs === 3600 ? 'once an hour' : secs === 60 ? 'once a minute' : secs % 3600 === 0 ? 'every ' + secs / 3600 + ' hours' : secs % 60 === 0 ? 'every ' + secs / 60 + ' minutes' : 'every ' + secs + ' seconds';
+}
+
+/** "<reason>:<group>" with a lower-case reason code and a group of 1-32 letters or digits. Anything else is not repeated. */
+export function parseHeldDetail(detail: unknown): { reason: string; group: string } | null {
+  const m = typeof detail === 'string' ? /^([a-z]{1,16}(?:-[a-z]{1,16})?):([A-Za-z0-9]{1,32})$/.exec(detail) : null;
+  return m && own(HELD_REASONS, m[1]) ? { reason: m[1], group: m[2] } : null;
+}
+/** "<group>:<seconds>", seconds a whole number from 1 to 86400. */
+export function parseScheduledDetail(detail: unknown): { group: string; seconds: number } | null {
+  const m = typeof detail === 'string' ? /^([A-Za-z0-9]{1,32}):(\d{1,5})$/.exec(detail) : null;
+  if (!m) return null;
+  const seconds = Number(m[2]);
+  return seconds >= 1 && seconds <= 86400 ? { group: m[1], seconds } : null;
+}
+
+function heldNote(m: SeriesMarker, base: Pick<HappenedItem, 'id' | 't'>): HappenedItem {
+  const d = parseHeldDetail(m.detail);
+  const reason = d ? own(HELD_REASONS, d.reason) : undefined;
+  const part = d ? partName(d.group) : undefined;
+  return { ...base, kind: 'held', tone: 'info', title: 'A reading was held back' + (part ? ': ' + part : ''), detail: reason?.why ?? '', chip: reason?.chip ?? '' };
+}
+function scheduledNote(m: SeriesMarker, base: Pick<HappenedItem, 'id' | 't'>): HappenedItem {
+  const d = parseScheduledDetail(m.detail);
+  const part = d ? partName(d.group) : undefined;
+  return {
+    ...base, kind: 'scheduled', tone: 'info', title: part ? part + ' is read less often, by design' : 'Some readings are read less often, by design',
+    detail: d ? SCHEDULED_NOTE : '', ...(d && part ? { group: d.group, every: everyWords(d.seconds) } : {})
+  };
+}
+
 export function noteItem(m: SeriesMarker, i: number): HappenedItem | null {
   const t = Date.parse(m.t);
   if (!Number.isFinite(t)) return null;
+  const base = { id: 'note:' + i + ':' + t, t };
+  if (m.kind === 'throttled') return heldNote(m, base);
+  if (m.kind === 'scheduled') return scheduledNote(m, base);
   const known = own(NOTE_TITLES, m.kind);
   const detail = m.kind === 'restart' ? (own(RESTART_DETAIL, m.detail) ?? '') : failureDetail(m.kind, m.detail);
   return { id: 'note:' + i + ':' + t, kind: m.kind === 'restart' ? 'restart' : 'note', t, tone: known?.tone ?? 'info', title: known?.title ?? 'Recorder note: ' + (safeText(m.kind, 40) || 'unknown'), detail };
@@ -148,22 +216,78 @@ export function noteItem(m: SeriesMarker, i: number): HappenedItem | null {
  * dump (or note) older than the range is left out here. A restart that shows both as a note and as a gap is listed once (the gap
  * carries the length). `drawn` holds each kind on its own, capped on its own, so many gaps never push dumps off the timeline.
  */
-export interface Happened { items: HappenedItem[]; more: number; drawn: { gaps: HappenedItem[]; dumps: HappenedItem[]; restarts: HappenedItem[] } }
+export interface ByDesign { parts: Array<{ group: string; part: string; every: string }>; ignored: number }
+export interface Happened { items: HappenedItem[]; more: number; held: ReturnType<typeof heldSummary>; byDesign: ByDesign; drawn: { gaps: HappenedItem[]; dumps: HappenedItem[]; restarts: HappenedItem[] } }
+export const NO_HAPPENED: Happened = { items: [], more: 0, held: { count: 0, split: [] }, byDesign: { parts: [], ignored: 0 }, drawn: { gaps: [], dumps: [], restarts: [] } };
 export function happenedItems(a: SeriesAnswer): Happened {
   const lo = Date.parse(a.start), hi = Date.parse(a.end);
   const inRange = (x: HappenedItem) => !(Number.isFinite(lo) && (x.end ?? x.t) < lo) && !(Number.isFinite(hi) && x.t > hi);
   const gaps = a.gaps.map(gapItem).filter((x): x is HappenedItem => !!x).filter(inRange);
   const gapSpans = gaps.filter((g) => g.kind === 'restart' || g.kind === 'crash' || g.kind === 'disk');
-  const notes = a.markers.map(noteItem).filter((x): x is HappenedItem => !!x).filter(inRange)
+  // The recording confirms a clean stop when a restart note says "after-stop" at the end of the gap (the note itself is then not listed twice).
+  const stops = a.markers.filter((m) => m.kind === 'restart' && m.detail === 'after-stop').map((m) => Date.parse(m.t)).filter(Number.isFinite);
+  for (const g of gapSpans) if (g.kind === 'restart' && stops.some((t) => t >= g.t - 60_000 && t <= (g.end ?? g.t) + 60_000)) g.clean = true;
+  const noted = a.markers.map(noteItem).filter((x): x is HappenedItem => !!x).filter(inRange);
+  const notes = noted.filter((n) => n.kind !== 'scheduled')
     .filter((n) => !(n.kind === 'restart' && gapSpans.some((g) => n.t >= g.t - 60_000 && n.t <= (g.end ?? g.t) + 60_000)));
   const dumps = a.dumps.map(dumpItem).filter((x): x is HappenedItem => !!x).filter(inRange);
   const newest = (xs: HappenedItem[]) => xs.slice().sort((x, y) => y.t - x.t);
   const all = newest([...dumps, ...gaps, ...notes]);
   const restarts = [...notes, ...gaps].filter((x) => x.kind === 'restart' || x.kind === 'crash');
   return {
-    items: all.slice(0, MAX_LISTED), more: Math.max(0, all.length - MAX_LISTED),
+    items: all.slice(0, MAX_LISTED), more: Math.max(0, all.length - MAX_LISTED), held: heldSummary(all), byDesign: byDesignList(noted),
     drawn: { gaps: newest(gaps).slice(0, MAX_DRAWN), dumps: newest(dumps).slice(0, MAX_DRAWN), restarts: newest(restarts).slice(0, MAX_DRAWN) }
   };
+}
+
+/**
+ * The parts that are read less often by design, one line each (the newest note of a part wins), in the order of the plain names.
+ * A scheduled note that does not fit the fixed format, or names a part this copy does not know, is only counted in `ignored`.
+ * This list is kept apart from the held-back count on purpose: the two are never shown side by side.
+ */
+export function byDesignList(items: HappenedItem[]): ByDesign {
+  const byGroup = new Map<string, { t: number; every: string }>();
+  let ignored = 0;
+  for (const it of items) {
+    if (it.kind !== 'scheduled') continue;
+    if (!it.group || !it.every) { ignored++; continue; }
+    const seen = byGroup.get(it.group);
+    if (!seen || it.t >= seen.t) byGroup.set(it.group, { t: it.t, every: it.every });
+  }
+  const parts = [...byGroup].map(([group, v]) => ({ group, part: partName(group) ?? '', every: v.every })).filter((p) => p.part).sort((x, y) => x.part.localeCompare(y.part));
+  return { parts, ignored };
+}
+
+/** The held-back notes among the listed items, how many there are, and the count per chip, only when more than one reason is in play. */
+export function heldSummary(items: HappenedItem[]): { count: number; split: Array<{ chip: string; count: number }> } {
+  const held = items.filter((x) => x.kind === 'held');
+  const counts = new Map<string, number>();
+  for (const x of held) { const chip = x.chip || HELD_UNKNOWN_CHIP; counts.set(chip, (counts.get(chip) ?? 0) + 1); }
+  const order = (c: string) => { const i = CHIP_ORDER.indexOf(c); return i < 0 ? CHIP_ORDER.length : i; };
+  const split = counts.size > 1 ? [...counts].map(([chip, count]) => ({ chip, count })).sort((x, y) => order(x.chip) - order(y.chip)) : [];
+  return { count: held.length, split };
+}
+
+/**
+ * Whether the recorder itself is fine, for the verdict line: only when the recording's own state says it is running and nothing in
+ * this answer points the other way (no saved copy, no running late, nothing unread). Otherwise `problem` carries the worded state.
+ */
+export function recorderVerdict(a: SeriesAnswer | null): { ok: boolean; problem: string } {
+  if (!a || !a.state) return { ok: false, problem: '' };
+  const ok = a.state.state === 'running' && statusChips(a).length === 0;
+  if (ok) return { ok, problem: '' };
+  return { ok, problem: safeText(a.state.label, 40) + (a.state.detail ? ': ' + safeText(a.state.detail, 140) : '') };
+}
+
+/** "a", "a and b", "a, b and c". */
+export const andList = (parts: string[]): string => parts.length < 2 ? parts.join('') : parts.slice(0, -1).join(', ') + ' and ' + parts[parts.length - 1];
+
+/** Times (ms) of Windows event dots within `slackMs` of the start or the end of a restart or crash gap, oldest first, at most `max`. */
+export function nearbyEventTimes(gap: HappenedItem, dots: Array<{ t: number }>, slackMs = 60_000, max = 4): number[] {
+  if ((gap.kind !== 'restart' && gap.kind !== 'crash') || gap.end === undefined) return [];
+  const end = gap.end;
+  const near = (t: number) => Math.abs(t - gap.t) <= slackMs || Math.abs(t - end) <= slackMs;
+  return [...new Set(dots.map((d) => d.t).filter(near))].sort((x, y) => x - y).slice(0, max);
 }
 
 /* ------------------------------------------------------------ windows events */
