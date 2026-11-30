@@ -77,7 +77,7 @@ Until these three land, every SQL row marked X or S is invisible to the investig
 
 - **Symptom:** latency spikes of tens to hundreds of ms in all requests of one app at once; CPU may look normal.
 - **First signals:** % Time in GC rises; Gen2 and LOH sizes jump; allocated bytes/s high; request latency tails widen; thread count may rise.
-- **Isolate:** which process: CLR counters for selected targets (.NET Framework); for .NET Core and .NET 10 only `proc10` CPU, working set and private bytes exist.
+- **Isolate:** which process: CLR counters for selected targets (.NET Framework); `proc10` gives CPU, working set and private bytes for every selected target, Framework included (NLV); for .NET Core and .NET 10 it is the only per-process source.
 - **Drill:** .NET counters `time-in-gc`, `alloc-rate`, `gen-0/1/2-size`, `gc-fragmentation`, `gc-committed` and, from .NET 8, `total-pause-time-by-gc` (Microsoft Learn, available counters). Culprit allocation sites need a trace or dump: outside always-on scope.
 - **Today:** Framework: R, NLV (`clr.go`). .NET Core: N (BL-799; `internal/dotnetdiag` runs only through manual `diag-probe`, BL-110). ASP.NET group did not open on UK-01 (BL-691): fixed in code with tolerant opens, NLV on UK-01.
 - **Gap:** no GC pause time for any runtime; no GC counters for .NET Core / .NET 10 apps (the main Web API case).

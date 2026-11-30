@@ -104,7 +104,7 @@ No Blackbox Go file mentions Mongo. WHOLE-STACK.md lists it as phase 3 needing s
 |---|---|---|---|
 | ASP.NET (Framework): requests queued, rejected, wait time, restarts, current | recorded, NLV (BL-691 part 1: opens the `ASP.NET` object, else `ASP.NET v4.0.30319`, each counter independent; an absent object is a quiet "not applicable" with a plain reason in the diagnostics log) | machine-wide, NLV | `blackbox/aspnet.go` |
 | CLR (Framework): GC generations, % in GC, allocation rate, contention, threads, exceptions | partly | selected targets only, Framework only | `blackbox/clr.go:20` |
-| Per-process CPU, memory, handles, I/O of selected targets | recorded | named for .NET 10 pools; PDH fallback | `blackbox/proc10.go`, `procio.go` |
+| Per-process CPU, working set, private bytes (`proc10`) and I/O, page file, virtual bytes (`procIO`) of selected targets | recorded, NLV | every selected pool or service whatever its runtime (Framework, .NET Core and later, unknown), joined by PID and start time; an empty round names its reason in the round log (`empty(no-matching-process)`) | `blackbox/proc10.go`, `procio.go` |
 | Top processes (10 by CPU, 5 by working set) | recorded | pid, name, CPU, working set, private bytes, handles, threads | `blackbox/sample.go:19` |
 | .NET Framework version and runtime error events | recorded | facts plus events 1026 and 1000 (events blocked on UK-01) | `blackbox/facts.go`, `events.go` |
 | .NET Core and .NET 5+ runtime counters (System.Runtime via EventPipe) | missing | `internal/dotnetdiag` exists only behind the manual `diag-probe` command; not in the recording loop (BL-110) | `cmd/unravis-blackbox/main.go:105` |

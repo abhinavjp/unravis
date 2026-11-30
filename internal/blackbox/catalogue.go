@@ -55,7 +55,7 @@ var catalogue = []CollectorInfo{
 	{ID: "host.vm", Kind: KindCounter, Title: "Virtual machine counters", Group: "vm", Load: LoadLight},
 	{ID: "host.events", Kind: KindCommand, Title: "Selected Windows events", Group: "events", Load: LoadLight},
 	{ID: "host.dumps", Kind: KindPath, Title: "Crash dump list", Group: "dumps", Load: LoadLight},
-	{ID: "proc.top10", Kind: KindCounter, Title: "Busiest programs", Group: "proc10", Load: LoadLight},
+	{ID: "proc.top10", Kind: KindCounter, Title: "Processor and memory of watched programs", Group: "proc10", Load: LoadLight},
 	{ID: "proc.io", Kind: KindCounter, Title: "Disk and memory use of watched programs", Group: "procIO", Load: LoadLight},
 	{ID: "web.http", Kind: KindCounter, Title: "HTTP request queues", Group: "http", Load: LoadLight},
 	{ID: "web.iis", Kind: KindCounter, Title: "IIS sites and app pools", Group: "iis", Load: LoadLight},
@@ -213,3 +213,5 @@ func (g *everyGroup) Close() error {
 	}
 	return nil
 }
+
+func (g *everyGroup) EmptyReason() string { return emptyReasonOf(g.inner) }

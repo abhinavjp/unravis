@@ -451,3 +451,26 @@ func dedupMissing(names []string) []string {
 	}
 	return out
 }
+
+// emptyReasoner is implemented by a group that can say, in one hyphenated word,
+// why its last read returned nothing (for example "no-matching-process"). The
+// round log appends it to the "empty" outcome so an empty round is explained.
+// Wrappers pass the question to the group they hold.
+type emptyReasoner interface{ EmptyReason() string }
+
+// emptyReasonOf asks g, or the group it wraps, why its last read was empty.
+func emptyReasonOf(g Group) string {
+	if r, ok := g.(emptyReasoner); ok {
+		return r.EmptyReason()
+	}
+	return ""
+}
+
+func (t *trackedGroup) EmptyReason() string { return emptyReasonOf(t.inner) }
+
+func (g *lazyGroup) EmptyReason() string {
+	if g.real == nil {
+		return ""
+	}
+	return emptyReasonOf(g.real)
+}
