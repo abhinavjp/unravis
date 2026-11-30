@@ -213,3 +213,5 @@ func (g *everyGroup) Close() error {
 	}
 	return nil
 }
+
+func (g *everyGroup) EmptyReason() string { return emptyReasonOf(g.inner) }
