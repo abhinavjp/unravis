@@ -9,8 +9,7 @@ import (
 )
 
 // Subscription reader tests: a fake eventSource per channel stands in for the
-// native subscription, so nothing here touches the host's real event log, a
-// clock budget or a sleep.
+// native subscription, so nothing here touches the host's real event log.
 
 // fakeSubscription models one open subscription: records are delivered once, in
 // order, from pos. Counters record every call the reader makes.
@@ -26,19 +25,21 @@ type fakeSubscription struct {
 	originID   uint64 // id==0 replays the records after this one (the source's opening position)
 
 	nextCalls, newestCalls, resubCalls, closeCalls int
+	maxPull                                        int
 	resubArgs                                      []uint64
 	delivered                                      map[uint64]int
 }
 
-func (f *fakeSubscription) next(max int) ([]eventFetch, error) {
+func (f *fakeSubscription) next(limit int) ([]eventFetch, error) {
 	f.nextCalls++
+	f.maxPull = max(f.maxPull, limit)
 	if f.failNext != nil {
 		err := f.failNext
 		f.failNext = nil
 		return nil, err
 	}
 	var out []eventFetch
-	for len(out) < max && f.pos < len(f.records) {
+	for len(out) < limit && f.pos < len(f.records) {
 		r := f.records[f.pos]
 		f.pos++
 		if f.delivered == nil {
@@ -139,48 +140,43 @@ func TestEventsIdleRoundIsOneReadPerChannel(t *testing.T) {
 // A burst larger than the per-round budget is delivered across rounds, labelled
 // truncated until drained, with no record lost or delivered twice.
 func TestEventsBurstAcrossRoundsNoLossNoDuplicate(t *testing.T) {
-	const burst = 700
 	now := time.Unix(2000, 0)
-	sys, app := &fakeSubscription{}, &fakeSubscription{}
-	sys.add(1, burst, now)
-	g, _ := subsGroup(sys, app)
+	sources := [2]*fakeSubscription{{}, {}}
+	bursts := [2]int{700, 540}
+	for i, src := range sources {
+		src.add(uint8(i+1), bursts[i], now)
+	}
+	g, _ := subsGroup(sources[0], sources[1])
 
-	var total uint32
-	var truncated []bool
-	for round := 1; ; round++ {
-		if round > 20 {
-			t.Fatal("burst not drained in 20 rounds")
-		}
-		v, err := g.Collect(now.Add(time.Duration(round)*15*time.Second), 15)
-		if err != nil {
-			t.Fatalf("round %d: %v", round, err)
-		}
-		if v == nil {
-			break
+	wantRounds := [][2]uint32{{128, 128}, {128, 128}, {128, 128}, {128, 128}, {128, 28}, {60, 0}}
+	for i, want := range wantRounds {
+		v, err := g.Collect(now.Add(time.Duration(i)*15*time.Second), 15)
+		if err != nil || v == nil {
+			t.Fatalf("round %d = (%v, %v), want event batch", i, v, err)
 		}
 		eg := v.(*EventsGroup)
-		total += eventCount(eg)
-		truncated = append(truncated, eg.Truncated)
+		var got [2]uint32
+		for _, e := range eg.Events {
+			got[e.Channel-1] += e.Count
+		}
+		wantTruncated := i < len(wantRounds)-1
+		if got != want || eg.Truncated != wantTruncated {
+			t.Fatalf("round %d: counts=%v truncated=%t, want %v and %t", i, got, eg.Truncated, want, wantTruncated)
+		}
 		eg.Ack()
 	}
-	if total != burst {
-		t.Fatalf("delivered %d events, want %d", total, burst)
+	if v, err := g.Collect(now.Add(time.Duration(len(wantRounds))*15*time.Second), 15); err != nil || v != nil {
+		t.Fatalf("after draining: (%v, %v), want (nil, nil)", v, err)
 	}
-	if len(truncated) < 2 {
-		t.Fatalf("burst fit in %d round(s), want it spread over several", len(truncated))
-	}
-	for i, tr := range truncated {
-		if last := i == len(truncated)-1; tr == last {
-			t.Fatalf("round %d truncated=%v, want true until the last round (%v)", i+1, tr, truncated)
+	for i, src := range sources {
+		for id := uint64(1); id <= uint64(bursts[i]); id++ { // #nosec G115 -- small test constants
+			if n := src.delivered[id]; n != 1 {
+				t.Fatalf("channel %d record %d read %d times, want 1", i+1, id, n)
+			}
 		}
-	}
-	for id := uint64(1); id <= burst; id++ {
-		if n := sys.delivered[id]; n != 1 {
-			t.Fatalf("record %d read from the subscription %d times, want 1", id, n)
+		if got := g.committed.load().ch[i]; got != uint64(bursts[i]) { // #nosec G115 -- small test constants
+			t.Fatalf("channel %d cursor = %d, want %d", i+1, got, bursts[i])
 		}
-	}
-	if got := g.committed.load().ch[0]; got != burst {
-		t.Fatalf("cursor = %d, want %d", got, burst)
 	}
 }
 
@@ -341,7 +337,8 @@ func TestEventsStaleBookmarkReportsLost(t *testing.T) {
 	}
 
 	// Reader level: the next read reports reset and lost without a second try.
-	res, err := subs.query(1, 3, time.Time{}, 128, time.Now().Add(time.Hour))
+	subs.ack()
+	res, err := subs.query(1, 3, time.Time{}, 128)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -419,6 +416,8 @@ func TestEventsErrorOnOtherChannelLosesNothing(t *testing.T) {
 	now := time.Unix(8000, 0)
 	sys, app := &fakeSubscription{}, &fakeSubscription{}
 	sys.add(1, 4, now)
+	sys.records = append(sys.records, ev(1, 0, 51, 3, now.Add(time.Second)))
+	sys.unreadable = map[uint64]bool{0: true}
 	app.failNext = errors.New("EvtNext: boom")
 	g, _ := subsGroup(sys, app)
 
@@ -430,8 +429,9 @@ func TestEventsErrorOnOtherChannelLosesNothing(t *testing.T) {
 	if err != nil || v == nil {
 		t.Fatalf("next round = (%v, %v)", v, err)
 	}
+	eg := v.(*EventsGroup)
 	var sysN uint32
-	for _, e := range v.(*EventsGroup).Events {
+	for _, e := range eg.Events {
 		if e.Channel == 1 {
 			sysN += e.Count
 		}
@@ -439,7 +439,10 @@ func TestEventsErrorOnOtherChannelLosesNothing(t *testing.T) {
 	if sysN != 4 {
 		t.Fatalf("System events after the failed round = %d, want all 4", sysN)
 	}
-	for id := uint64(1); id <= 4; id++ {
+	if eg.Unreadable != 1 {
+		t.Fatalf("unreadable records after the failed round = %d, want 1", eg.Unreadable)
+	}
+	for id := uint64(0); id <= 4; id++ {
 		if n := sys.delivered[id]; n != 1 {
 			t.Fatalf("record %d read from the subscription %d times, want 1", id, n)
 		}

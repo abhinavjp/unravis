@@ -651,7 +651,7 @@ type compEventSource struct {
 	n  uint64
 }
 
-func (f *compEventSource) query(channel uint8, afterID uint64, floor time.Time, budget int, deadline time.Time) (eventChannelRead, error) {
+func (f *compEventSource) query(channel uint8, afterID uint64, floor time.Time, budget int) (eventChannelRead, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if budget <= 0 {

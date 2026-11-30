@@ -61,24 +61,9 @@ type eventSource interface {
 type eventChannelState struct {
 	src    eventSource
 	buf    []eventFetch // taken off the subscription, not yet acknowledged
+	served int          // prefix included in the last successful query
 	broken bool         // the last read failed: re-create before the next read
-	gap    uint64       // records possibly lost by a restart at the end of the log
-}
-
-// trimAcked drops the buffered records up to and including the acknowledged
-// cursor. The recorder acknowledges a batch only after it is stored (W6-06), so
-// until then the records stay here and a failed round on another channel does
-// not lose them.
-func (st *eventChannelState) trimAcked(afterID uint64) {
-	if afterID == 0 {
-		return
-	}
-	for i := len(st.buf) - 1; i >= 0; i-- {
-		if st.buf[i].ev.RecordID == afterID {
-			st.buf = append(st.buf[:0], st.buf[i+1:]...)
-			return
-		}
-	}
+	gap    uint64       // records possibly lost by a log clear or tail restart
 }
 
 // eventSubscriptions owns one lazily opened subscription per channel and serves
@@ -98,7 +83,7 @@ func newEventSubscriptions(open func(channel uint8) (eventSource, error)) *event
 // ACKNOWLEDGED record ID of the channel; it is the resume point if the
 // subscription has to be re-created. At most one re-create is tried per call and
 // a failure is returned for the round, so a persistent fault never loops.
-func (s *eventSubscriptions) query(channel uint8, afterID uint64, _ time.Time, budget int, deadline time.Time) (eventChannelRead, error) {
+func (s *eventSubscriptions) query(channel uint8, afterID uint64, _ time.Time, budget int) (eventChannelRead, error) {
 	res := eventChannelRead{lastID: afterID}
 	if budget <= 0 {
 		return res, nil
@@ -113,7 +98,6 @@ func (s *eventSubscriptions) query(channel uint8, afterID uint64, _ time.Time, b
 		return res, errEventsClosed
 	}
 	st := &s.ch[idx]
-	st.trimAcked(afterID)
 
 	switch {
 	case st.src == nil:
@@ -143,15 +127,8 @@ func (s *eventSubscriptions) query(channel uint8, afterID uint64, _ time.Time, b
 		}
 	}
 
-	served := len(st.buf)
-	if served > budget {
-		served = budget
-	}
+	served := min(len(st.buf), budget)
 	for served < budget {
-		if time.Now().After(deadline) {
-			res.truncated = true // cooperative elapsed-work budget (W6-02)
-			break
-		}
 		n := budget - served
 		if n > eventsPullBatch {
 			n = eventsPullBatch
@@ -172,7 +149,6 @@ func (s *eventSubscriptions) query(channel uint8, afterID uint64, _ time.Time, b
 	}
 
 	var lastServed uint64
-	idless := 0
 	cleared := false
 	for _, f := range st.buf[:served] {
 		res.attempted++
@@ -181,8 +157,6 @@ func (s *eventSubscriptions) query(channel uint8, afterID uint64, _ time.Time, b
 			if afterID > 0 && f.ev.RecordID < afterID {
 				cleared = true // an ID below the cursor: the log was cleared and IDs restarted
 			}
-		} else {
-			idless++
 		}
 		if f.readable {
 			res.rows = append(res.rows, f.ev)
@@ -193,18 +167,6 @@ func (s *eventSubscriptions) query(channel uint8, afterID uint64, _ time.Time, b
 	if lastServed != 0 {
 		res.lastID = lastServed
 	}
-	if idless > 0 {
-		// Records without a usable ID cannot be matched to an acknowledgement:
-		// let them go rather than serve (and count) them again.
-		kept := st.buf[:0]
-		for i, f := range st.buf {
-			if i < served && f.ev.RecordID == 0 {
-				continue
-			}
-			kept = append(kept, f)
-		}
-		st.buf = kept
-	}
 	if cleared {
 		res.reset, res.lost = true, afterID
 	}
@@ -214,16 +176,30 @@ func (s *eventSubscriptions) query(channel uint8, afterID uint64, _ time.Time, b
 	// normally survives a clear and is kept.
 	if afterID > 0 && served == 0 && st.gap == 0 {
 		if newest, ok := st.src.newestID(); ok && newest < afterID {
-			res.reset, res.lost = true, afterID
-			res.lastID = 0
+			st.gap = afterID
 		}
 	}
 	if st.gap > 0 {
 		res.reset, res.lost = true, st.gap
 		res.lastID = lastServed
-		st.gap = 0
 	}
+	st.served = served
 	return res, nil
+}
+
+// ack drops the prefixes included in the stored batch, even if their last
+// record IDs were absent or unchanged. A failed round keeps both buffers and
+// their loss markers for the retry.
+func (s *eventSubscriptions) ack() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := range s.ch {
+		st := &s.ch[i]
+		n := copy(st.buf, st.buf[st.served:])
+		clear(st.buf[n:])
+		st.buf = st.buf[:n]
+		st.served, st.gap = 0, 0
+	}
 }
 
 // Close closes every open source once and makes later reads fail. Safe to call
