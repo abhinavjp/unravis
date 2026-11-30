@@ -246,8 +246,20 @@ func TestRequestsNoForbiddenFields(t *testing.T) {
 		if f.Name == "WaitType" {
 			continue
 		}
-		if f.Type.Kind() == reflect.String {
-			t.Errorf("Requests.%s is a string; only WaitType may carry text", f.Name)
+		// BL-815: exactly one more text-bearing field, the validated head query hash.
+		if f.Name == "HeadQueryHash" {
+			if f.Type != reflect.TypeOf((*string)(nil)) {
+				t.Errorf("Requests.HeadQueryHash is %s; want *string", f.Type)
+			}
+			continue
+		}
+		// A pointer must not hide a string: look through it.
+		kind := f.Type.Kind()
+		if kind == reflect.Pointer {
+			kind = f.Type.Elem().Kind()
+		}
+		if kind == reflect.String {
+			t.Errorf("Requests.%s is a string; only WaitType and HeadQueryHash may carry text", f.Name)
 		}
 	}
 }
@@ -447,6 +459,8 @@ func TestRequestsRegistered(t *testing.T) {
 	for _, col := range outputColumns(t, text) {
 		if col == "wait_type" {
 			row[col] = "WRITELOG"
+		} else if col == "head_qhash" {
+			row[col] = "0x0123456789ABCDEF" // BL-815: a query hash is text, never a number
 		} else {
 			row[col] = int64(1)
 		}

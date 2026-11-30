@@ -94,6 +94,9 @@ var (
 	errNullColumn = errors.New("bbsql: required column is null")
 	// errEnumDomain: a value is outside its confirmed enum domain (AG sync state).
 	errEnumDomain = errors.New("bbsql: value outside enum domain")
+	// errHeadBlocker: the head-blocker identity of a bb:requests row is not a
+	// session number or query hash the engine could have produced (BL-815).
+	errHeadBlocker = errors.New("bbsql: invalid head blocker identity")
 )
 
 // agSyncStateMax is the highest confirmed sys.dm_hadr_database_replica_states
@@ -126,6 +129,9 @@ var rowSpecs = map[reflect.Type]rowSpec{
 	reflect.TypeOf(Requests{}): {cols: map[string]colRule{
 		"waitType": req(), "tasks": req(), "maxWaitMs": req(),
 		"blocked": req(), "headBlockers": req(), "maxBlockMs": req(),
+		// BL-815: NULL for every group with no head-blocked request, and absent
+		// in recordings from before the columns existed. Neither is an error.
+		"headSessionId": {nullable: true}, "headQueryHash": {nullable: true},
 	}},
 	reflect.TypeOf(Waits{}): {cols: map[string]colRule{
 		"waitType": req(), "deltaMs": req(), "deltaTasks": req(),
@@ -179,13 +185,24 @@ func validateRowSpec(keyed map[string]any, spec rowSpec) error {
 }
 
 // Requests (bb:requests, BL-101): running-at-once grouped by wait type.
+//
+// HeadSessionID and HeadQueryHash (BL-815) name the head blocker of the
+// longest-waiting directly-head-blocked request in the group: its session
+// number and the query_hash of the statement it is running. Both are nil when
+// the group has no such request, and HeadQueryHash is nil when the blocker has
+// no running statement (a sleeping session holding a transaction) or the hash is
+// the all-zero "none". Recordings written before BL-815 carry neither key, which
+// reads the same as nil: unknown, never zero. ValidRequests is the one shape
+// check, shared by the writer's decode and the reader.
 type Requests struct {
-	WaitType     string `json:"waitType"`
-	Tasks        uint32 `json:"tasks"`
-	MaxWaitMs    uint64 `json:"maxWaitMs"`
-	Blocked      uint32 `json:"blocked"`
-	HeadBlockers uint32 `json:"headBlockers"`
-	MaxBlockMs   uint64 `json:"maxBlockMs"`
+	WaitType      string  `json:"waitType"`
+	Tasks         uint32  `json:"tasks"`
+	MaxWaitMs     uint64  `json:"maxWaitMs"`
+	Blocked       uint32  `json:"blocked"`
+	HeadBlockers  uint32  `json:"headBlockers"`
+	MaxBlockMs    uint64  `json:"maxBlockMs"`
+	HeadSessionID *uint32 `json:"headSessionId,omitempty"`
+	HeadQueryHash *string `json:"headQueryHash,omitempty"`
 }
 
 // Waits (bb:waits, BL-102): decode holds the cumulative wait_time_ms /
@@ -261,6 +278,7 @@ type AG struct {
 var columnKeys = map[string]string{
 	"wait_type": "waitType", "tasks": "tasks", "max_wait_ms": "maxWaitMs",
 	"blocked": "blocked", "head_blockers": "headBlockers", "max_block_ms": "maxBlockMs",
+	"head_spid": "headSessionId", "head_qhash": "headQueryHash",
 	"wait_time_ms": "deltaMs", "waiting_tasks_count": "deltaTasks",
 	"current_tasks": "currentTasks", "runnable_tasks": "runnableTasks",
 	"pool_id":               "poolId",
@@ -303,6 +321,9 @@ func decodeRows(rows []Row, dst interface{}, cap int) (truncated bool, err error
 			}
 			if !waitTypeRe.MatchString(v.WaitType) {
 				return false, errWaitType
+			}
+			if err := normalizeHeadBlocker(v); err != nil {
+				return false, err
 			}
 		case *Waits:
 			if !waitTypeRe.MatchString(v.WaitType) {

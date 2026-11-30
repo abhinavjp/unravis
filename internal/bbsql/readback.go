@@ -1,5 +1,7 @@
 package bbsql
 
+import "strings"
+
 // readback.go is the small public face the READER of the sample files needs. The
 // samplers write; Unravis (a different process, usually a different account)
 // reads the hourly files back. Both sides must agree on the same shapes, so the
@@ -45,6 +47,55 @@ func ValidHealthEvent(e HealthEvent) bool {
 // strict C9 shape, or the fixed sentinel for running requests.
 func ValidWaitType(s string) bool {
 	return s == WaitTypeRunning || waitTypeRe.MatchString(s)
+}
+
+// maxSessionID is the largest session id the engine reports: session_id and
+// blocking_session_id are smallint in sys.dm_exec_requests.
+const maxSessionID = 32767
+
+// zeroQueryHash is the 8-byte "no hash" value the bb:requests statement uses for
+// a blocker that has no running statement. It is turned into "unknown" (nil).
+const zeroQueryHash = "0x0000000000000000"
+
+// ValidRequests says whether r is a bb:requests row the writer could have stored:
+// the wait type, and (BL-815) the head-blocker identity. A session id is 1 to
+// 32767, a query hash is the strict 0x plus 16 hex digits and is never the
+// all-zero hash (that is stored as nil), and a hash with no session id is
+// impossible because the two come out of one packed value. Both fields nil is the
+// normal case, and exactly what a recording from before BL-815 decodes to. The
+// writer's own decode calls normalizeHeadBlocker, which ends in this same check.
+func ValidRequests(r Requests) bool {
+	if !ValidWaitType(r.WaitType) {
+		return false
+	}
+	if r.HeadSessionID == nil {
+		return r.HeadQueryHash == nil
+	}
+	if *r.HeadSessionID < 1 || *r.HeadSessionID > maxSessionID {
+		return false
+	}
+	if r.HeadQueryHash == nil {
+		return true
+	}
+	return qHashRe.MatchString(*r.HeadQueryHash) && !strings.EqualFold(*r.HeadQueryHash, zeroQueryHash)
+}
+
+// normalizeHeadBlocker checks the head-blocker identity the statement returned and
+// maps the all-zero hash (a blocker with no running statement) to nil, so
+// "unknown" has exactly one stored form. Fixed error only: no value leaks.
+func normalizeHeadBlocker(r *Requests) error {
+	if r.HeadSessionID == nil && r.HeadQueryHash != nil {
+		return errHeadBlocker
+	}
+	normalized := *r
+	if normalized.HeadQueryHash != nil && strings.EqualFold(*normalized.HeadQueryHash, zeroQueryHash) {
+		normalized.HeadQueryHash = nil
+	}
+	if !ValidRequests(normalized) {
+		return errHeadBlocker
+	}
+	*r = normalized
+	return nil
 }
 
 // ValidWaiting says whether w is a bb:waiting row the writer could have stored. The

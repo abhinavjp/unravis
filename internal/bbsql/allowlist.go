@@ -21,14 +21,24 @@ const setPrefix = "SET NOCOUNT ON; SET LOCK_TIMEOUT 1000; SET DEADLOCK_PRIORITY 
 
 // bb:requests (BL-101): running-at-once grouped by wait type, own session
 // excluded. The self-join identifies head blockers (a blocker that is not
-// itself blocked) without a second SELECT. Only counts/ms/wait type are output.
+// itself blocked) without a second SELECT. Only counts/ms/wait type are output,
+// plus (BL-815) the identity of the head blocker of the longest-waiting blocked
+// request in each group: its session number and its query_hash (a 0x hash), no
+// free text. Both come from the same MAX over one packed key (wait_time, session id,
+// the blocker's own current query_hash, each in big-endian binary so MAX orders
+// by wait time first), so the pair always belongs to ONE blocker. A blocker with
+// no running request (a sleeping session with an open transaction) has no
+// b-row: its hash is the all-zero hash, which Decode turns into "unknown". No
+// extra statement, no extra source: the same self-join already read.
 // TOP 256 is the C6 cap in SQL (defense in depth; the reader stops at 257).
 const stmtRequests = setPrefix + `SELECT TOP 257 ISNULL(r.wait_type, N'') AS wait_type,
   COUNT(*) AS tasks,
   MAX(r.wait_time) AS max_wait_ms,
   SUM(CASE WHEN r.blocking_session_id > 0 THEN 1 ELSE 0 END) AS blocked,
   COUNT(DISTINCT CASE WHEN r.blocking_session_id > 0 AND ISNULL(b.blocking_session_id, 0) = 0 THEN r.blocking_session_id END) AS head_blockers,
-  MAX(CASE WHEN r.blocking_session_id > 0 THEN r.wait_time ELSE 0 END) AS max_block_ms
+  MAX(CASE WHEN r.blocking_session_id > 0 THEN r.wait_time ELSE 0 END) AS max_block_ms,
+  CAST(SUBSTRING(MAX(CASE WHEN r.blocking_session_id > 0 AND ISNULL(b.blocking_session_id, 0) = 0 THEN CAST(r.wait_time AS binary(4)) + CAST(r.blocking_session_id AS binary(4)) + ISNULL(b.query_hash, CAST(0 AS binary(8))) END), 5, 4) AS int) AS head_spid,
+  CONVERT(varchar(18), SUBSTRING(MAX(CASE WHEN r.blocking_session_id > 0 AND ISNULL(b.blocking_session_id, 0) = 0 THEN CAST(r.wait_time AS binary(4)) + CAST(r.blocking_session_id AS binary(4)) + ISNULL(b.query_hash, CAST(0 AS binary(8))) END), 9, 8), 1) AS head_qhash
 FROM sys.dm_exec_requests AS r
 LEFT JOIN sys.dm_exec_requests AS b ON b.session_id = r.blocking_session_id
 WHERE r.session_id <> @@SPID

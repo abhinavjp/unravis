@@ -1,6 +1,8 @@
 package bbsql
 
 import (
+	"encoding/json"
+	"regexp"
 	"sort"
 	"strings"
 	"testing"
@@ -31,6 +33,14 @@ const (
 	loadDMV       = "one row-capped DMV read; no xml or text build, no sort over a large set"
 	loadPlanCache = "reads plan-cache statistics, row-capped; heavier than a plain DMV, so opt-in only (Everything tier)"
 	loadControl   = "one-row control read, run only to check the account's own rights or availability"
+	// loadRequestsBlocker is bb:requests since BL-815: the same one self-join of
+	// sys.dm_exec_requests, group-by wait type, TOP 257 (256 kept). The head blocker's
+	// session number and query_hash are two more aggregates over those same rows:
+	// no extra statement, no second DMV, no sql text, no sort beyond the one it had.
+	// Per 15 s tick: one read, at most 257 rows back, no more than ~60 bytes a row of
+	// extra output (the text is one varchar(18)). The recorder's own CPU stays under
+	// 1% of a core (TestSQLBudgetAtCapPayload).
+	loadRequestsBlocker = "one row-capped DMV self-join (TOP 257, 256 kept); the head-blocker identity is two more aggregates over the same rows: no extra statement, no sql text, no second DMV"
 )
 
 // statementCostBudget has one row for every allowlisted statement (the private
@@ -58,7 +68,7 @@ var statementCostBudget = map[string]costBudget{
 	"bb:perfctr":       {Load: loadDMV},
 	"bb:qhash":         {Load: loadPlanCache},
 	"bb:qtext":         {Load: loadPlanCache},
-	"bb:requests":      {Load: loadDMV},
+	"bb:requests":      {Load: loadRequestsBlocker},
 	"bb:rg":            {Load: loadDMV},
 	"bb:schedulers":    {Load: loadDMV},
 	"bb:semaphores":    {Load: loadDMV},
@@ -84,7 +94,7 @@ func TestEveryAllowlistedStatementStatesItsLoad(t *testing.T) {
 		if b.Load == "" {
 			t.Errorf("%s: Load must say where the server-side load comes from", id)
 		}
-		if b.Load == loadDMV && strings.Contains(strings.ToLower(statements[id]), "xml") {
+		if (b.Load == loadDMV || b.Load == loadRequestsBlocker) && strings.Contains(strings.ToLower(statements[id]), "xml") {
 			t.Errorf("%s builds xml but claims the plain DMV-read load: give it its own Load text", id)
 		}
 	}
@@ -95,5 +105,100 @@ func TestCostBudgetTableHasNoStaleRows(t *testing.T) {
 		if _, ok := statements[id]; !ok {
 			t.Errorf("statementCostBudget names %s, which is not allowlisted (stale row)", id)
 		}
+	}
+}
+
+// TestRequestsBlockerIdentityCost is the BL-815 footprint gate for bb:requests: the head
+// blocker's identity is two more columns on the SAME single read, never a second statement
+// or a text source. It extends TestEveryAllowlistedStatementStatesItsLoad; it does not
+// replace or relax it (the row cap, the load note and the xml check all still apply).
+func TestRequestsBlockerIdentityCost(t *testing.T) {
+	// The fixed session prefix (SET NOCOUNT ... ) is not part of the read; judge the read.
+	text := strings.TrimPrefix(statements["bb:requests"], setPrefix)
+	up := strings.ToUpper(text)
+
+	// Row cap: 256 kept, 257 fetched, in SQL and in Go, unchanged by BL-815.
+	if CapRequests != 256 || statementCap(statements["bb:requests"]) != 256 || !strings.HasPrefix(up, "SELECT TOP 257 ") {
+		t.Errorf("bb:requests row cap changed: CapRequests=%d statementCap=%d, want 256 with TOP 257", CapRequests, statementCap(statements["bb:requests"]))
+	}
+	// One statement, one SELECT: no second statement, no subquery or CTE for the identity.
+	if strings.Contains(text, ";") || strings.Count(up, "SELECT") != 1 || strings.Contains(up, "WITH ") {
+		t.Error("bb:requests must stay one single SELECT: the identity is aggregates, not a second query")
+	}
+	// The only source is the DMV self-join it always had: no text, plan or handle source.
+	sources := map[string]bool{}
+	for _, m := range regexp.MustCompile(`(?i)\bsys\.[a-z_]+`).FindAllString(text, -1) {
+		sources[strings.ToLower(m)] = true
+	}
+	if len(sources) != 1 || !sources["sys.dm_exec_requests"] {
+		t.Errorf("bb:requests sources = %v, want only sys.dm_exec_requests", sources)
+	}
+	for _, banned := range []string{"SQL_TEXT", "SQL_HANDLE", "PLAN_HANDLE", "DM_EXEC_SQL_TEXT", "DM_EXEC_QUERY_STATS", "XML", "OUTER APPLY", "CROSS APPLY"} {
+		if strings.Contains(up, banned) {
+			t.Errorf("bb:requests contains %s: the identity must not add a text, plan or per-row function source", banned)
+		}
+	}
+	// Exactly the six original columns plus the two identity ones, in a fixed order.
+	want := []string{"wait_type", "tasks", "max_wait_ms", "blocked", "head_blockers", "max_block_ms", "head_spid", "head_qhash"}
+	if got := outputColumns(t, text); strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Errorf("bb:requests columns = %v, want %v", got, want)
+	}
+	// The one new text output is an 18-character hash, converted, never a free string.
+	if !strings.Contains(text, "CONVERT(varchar(18), SUBSTRING(MAX(") || strings.Contains(up, "NVARCHAR(") {
+		t.Error("the head query hash must be the one converted varchar(18) output, no nvarchar column")
+	}
+	// Pairing: the session number and the hash are unpacked from the SAME MAX(...) key,
+	// so they always describe one blocker. Two different keys could pair a session with
+	// another session's hash.
+	keys := regexp.MustCompile(`SUBSTRING\(MAX\((CASE .*? END)\), (\d), (\d)\)`).FindAllStringSubmatch(text, -1)
+	if len(keys) != 2 || keys[0][1] != keys[1][1] {
+		t.Fatalf("bb:requests must unpack the session and the hash from one identical MAX key, got %d keys", len(keys))
+	}
+	if keys[0][2] != "5" || keys[0][3] != "4" || keys[1][2] != "9" || keys[1][3] != "8" {
+		t.Errorf("key offsets = (%s,%s) and (%s,%s), want session at 5 for 4 bytes and hash at 9 for 8 bytes",
+			keys[0][2], keys[0][3], keys[1][2], keys[1][3])
+	}
+	// Check byte order in each SELECT expression, and bind each offset to its alias.
+	selectList := strings.SplitN(text, "\nFROM ", 2)[0]
+	for i, key := range keys {
+		packed := strings.SplitN(key[1], " THEN ", 2)
+		if len(packed) != 2 {
+			t.Fatalf("key %d has no THEN", i)
+		}
+		wait := strings.Index(packed[1], "CAST(r.wait_time AS binary(4))")
+		session := strings.Index(packed[1], "CAST(r.blocking_session_id AS binary(4))")
+		hash := strings.Index(packed[1], "ISNULL(b.query_hash, CAST(0 AS binary(8)))")
+		if wait != 0 || session <= wait || hash <= session {
+			t.Errorf("key %d must start with wait time, session, then query hash", i)
+		}
+	}
+	sessionExpr := "SUBSTRING(MAX(" + keys[0][1] + "), 5, 4) AS int) AS head_spid"
+	hashExpr := "SUBSTRING(MAX(" + keys[1][1] + "), 9, 8), 1) AS head_qhash"
+	if !strings.Contains(selectList, sessionExpr) || !strings.Contains(selectList, hashExpr) {
+		t.Error("SELECT must map bytes 5/4 to head_spid and 9/8 to head_qhash")
+	}
+	// Load note: the table row says what the load is, and it is the BL-815 one.
+	if statementCostBudget["bb:requests"].Load != loadRequestsBlocker {
+		t.Error("bb:requests must state its BL-815 load note in statementCostBudget")
+	}
+	// Worst-case output bound per row: a 60-character wait type, the widest numbers and
+	// the widest identity, marshalled. The per-line and per-tick caps live in
+	// TestSQLBudgetAtCapPayload; this pins the single-row figure the doc quotes.
+	hash := "0xFFFFFFFFFFFFFFFF"
+	spid := uint32(maxSessionID)
+	row := Requests{WaitType: maxWaitName, Tasks: 1<<32 - 1, MaxWaitMs: 1<<63 - 1, Blocked: 1<<32 - 1,
+		HeadBlockers: 1<<32 - 1, MaxBlockMs: 1<<63 - 1, HeadSessionID: &spid, HeadQueryHash: &hash}
+	data, err := json.Marshal(row)
+	if err != nil {
+		t.Fatal(err)
+	}
+	withoutID := row
+	withoutID.HeadSessionID, withoutID.HeadQueryHash = nil, nil
+	base, _ := json.Marshal(withoutID)
+	if extra := len(data) - len(base); extra > budgetBlockerIdentityRowBytes {
+		t.Errorf("the identity adds %d bytes to a row, budget is %d", extra, budgetBlockerIdentityRowBytes)
+	}
+	if len(data)*CapRequests > 80<<10 {
+		t.Errorf("256 widest rows = %d bytes, want <= 80 KiB", len(data)*CapRequests)
 	}
 }
