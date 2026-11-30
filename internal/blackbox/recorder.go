@@ -360,6 +360,9 @@ func (r *Recorder) Tick(now time.Time) {
 	if c, ok := r.o.Collector.(interface{ ThrottleMarks() []throttleMark }); ok {
 		r.o.Store.recordThrottled(now, c.ThrottleMarks())
 	}
+	if c, ok := r.o.Collector.(interface{ ScheduledMarks() []scheduledMark }); ok {
+		r.o.Store.recordScheduled(now, c.ScheduledMarks())
+	}
 	if t, ok := r.o.Collector.(interface {
 		Timings() (time.Duration, string, time.Duration)
 	}); ok {

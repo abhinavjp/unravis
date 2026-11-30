@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Timeline notes - PROTOTYPE</title>
+<style>
+  :root { --bg:#070b0b; --surface:#0d1414; --line:#1f2c2c; --soft:#162020; --text:#e6efee; --text2:#8fa6a3; --accent:#2dd4a8; --warn:#f0b429; --bad:#ff6b6b; --info:#6aa8ff; }
+  @media (prefers-color-scheme: light) { :root { --bg:#f6f8f8; --surface:#fff; --line:#d5dfde; --soft:#e8eeee; --text:#14201f; --text2:#4f6360; --accent:#0a7f63; --warn:#8a5a00; --bad:#b32525; --info:#1d5fd1; } }
+  * { box-sizing:border-box; } body { margin:0; background:var(--bg); color:var(--text); font:14px/1.5 system-ui,Segoe UI,sans-serif; }
+  header { border-bottom:1px solid var(--line); padding:12px 20px; display:flex; gap:14px; flex-wrap:wrap; align-items:center; }
+  h1 { font-size:16px; margin:0; } .tag { color:var(--accent); font-size:11px; font-weight:600; }
+  main { max-width:760px; margin:0 auto; padding:18px 20px 60px; }
+  .days { display:flex; gap:6px; flex-wrap:wrap; margin:0 0 16px; }
+  .days .eg { color:var(--text2); font-size:12px; align-self:center; margin-right:4px; }
+  .days button { border:1px solid var(--line); background:var(--surface); color:var(--text); border-radius:999px; padding:6px 14px; font:inherit; font-size:13px; cursor:pointer; }
+  .days button[aria-pressed=true] { background:var(--accent); color:#06201a; border-color:var(--accent); font-weight:600; }
+  .quiet { border:1px dashed var(--line); border-radius:10px; padding:10px 14px; margin:0 0 16px; color:var(--text2); }
+  .quiet > button { all:unset; cursor:pointer; display:flex; align-items:center; gap:10px; width:100%; }
+  .quiet > button:focus-visible, .days button:focus-visible, .help:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .quiet .n { background:var(--soft); border-radius:999px; padding:1px 9px; font-size:12px; color:var(--text); }
+  .quiet .parts { color:var(--text2); font-size:12px; margin-top:4px; }
+  .verdict { font-size:12px; color:var(--text2); }
+  .quiet ul { list-style:none; margin:10px 0 0; padding:0; display:grid; gap:8px; }
+  .quiet ul[hidden] { display:none; }
+  .quiet li { display:flex; gap:10px; align-items:baseline; flex-wrap:wrap; color:var(--text); }
+  .quiet li .when { color:var(--text2); font-size:12px; }
+  ul.feed { list-style:none; margin:0; padding:0; display:grid; gap:10px; }
+  .row { border:1px solid var(--line); border-left-width:4px; border-radius:10px; background:var(--surface); padding:10px 14px; }
+  .row.warn { border-left-color:var(--warn); } .row.info { border-left-color:var(--info); } .row.bad { border-left-color:var(--bad); }
+  .top { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .ico { width:22px; height:22px; border-radius:50%; display:grid; place-items:center; font-size:12px; font-weight:700; flex:none; background:var(--soft); }
+  .warn .ico { color:var(--warn); } .info .ico { color:var(--info); } .bad .ico { color:var(--bad); }
+  .title { font-weight:600; flex:1 1 120px; min-width:0; } time { color:var(--text2); font-size:12px; margin-left:auto; }
+  .chip { font-size:12px; border:1px solid var(--line); border-radius:999px; padding:0 9px; color:var(--text2); }
+  .help { all:unset; cursor:pointer; width:20px; height:20px; border-radius:50%; border:1px solid var(--line); display:inline-grid; place-items:center; font-size:12px; color:var(--text2); flex:none; }
+  .help[aria-expanded=true] { background:var(--soft); color:var(--text); }
+  .more { margin:8px 0 0 32px; padding:8px 12px; background:var(--soft); border-radius:8px; font-size:13px; }
+  .more[hidden] { display:none; }
+  .foot { color:var(--text2); font-size:12px; margin-top:22px; }
+  .foot a { color:var(--accent); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Timeline notes</h1><span class="tag">PROTOTYPE · wording only</span>
+</header>
+<main>
+  <div class="days" id="days" role="group" aria-label="Example day"><span class="eg">Example day:</span></div>
+  <div id="quiet"></div>
+  <ul class="feed" id="feed"></ul>
+  <p class="foot">Sample notes in the recorder’s real formats. No live server data yet.</p>
+</main>
+<script>
+/* Real plain names: web/src/lib/blackboxCatalogue.ts titles. */
+const PART = { facts:'Server facts', paths:'Log and config file paths', sqlLog:'SQL Server error log', proc10:'Watched programs: processor and memory', procIO:'Watched program activity', aspnet:'ASP.NET', clr:'.NET Framework programs', iis:'Web workers', http:'Web request queues', extraCounters:'Extra Windows counters' };
+const REASON = {
+  'own-cpu':      { chip:'recorder busy', why:'The recorder was using more of this PC’s processor than its limit, so it read this part less often. The core readings (CPU, memory, disk, network) were never slowed. Nothing for you to do.' },
+  'own-heap':     { chip:'recorder memory', why:'The recorder was holding more memory than its limit, so it read this part less often. The core readings were never slowed. Nothing for you to do.' },
+  'own-private':  { chip:'recorder memory', why:'The recorder was holding more memory than its limit, so it read this part less often. The core readings were never slowed. Nothing for you to do.' },
+  'still-running':{ chip:'still reading', why:'The last reading of this part had not finished, so this round skipped it. Nothing else was affected. Nothing for you to do.' },
+  'failing':      { chip:'retrying later', why:'This part failed three times in a row, so the recorder waits longer between tries. The core readings were not affected. It tries again by itself; if it keeps failing, the note repeats here.' }
+};
+const EVERY = secs => secs === 3600 ? 'once an hour' : secs === 60 ? 'once a minute' : secs % 3600 === 0 ? 'every ' + secs/3600 + ' hours' : secs % 60 === 0 ? 'every ' + secs/60 + ' minutes' : 'every ' + secs + ' seconds';
+const hhmm = t => t;
+/* Untrusted detail: only a known reason and a known part name are ever shown. Anything else is not repeated. */
+function throttled(detail) {
+  const [r, g] = String(detail).split(':');
+  if (!Object.prototype.hasOwnProperty.call(REASON, r) || !Object.prototype.hasOwnProperty.call(PART, g)) return null;
+  return { title:'Held back: ' + PART[g], chip:REASON[r].chip, why:REASON[r].why };
+}
+function scheduled(detail) {
+  const m = /^([A-Za-z0-9]{1,32}):(\d{1,5})$/.exec(String(detail));
+  if (!m || !Object.prototype.hasOwnProperty.call(PART, m[1]) || +m[2] < 1 || +m[2] > 86400) return null;
+  return { part:PART[m[1]], every:EVERY(+m[2]) };
+}
+const DAYS = {
+  'Calm day': [
+    { t:'08:12', kind:'restart', detail:'after-stop' },
+    { t:'08:12', kind:'scheduled', detail:'facts:3600' }, { t:'08:12', kind:'scheduled', detail:'paths:3600' }, { t:'08:13', kind:'scheduled', detail:'sqlLog:60' },
+    { t:'09:12', kind:'scheduled', detail:'facts:3600' }, { t:'09:12', kind:'scheduled', detail:'paths:3600' }, { t:'10:12', kind:'scheduled', detail:'facts:3600' }
+  ],
+  'Busy server': [
+    { t:'08:12', kind:'restart', detail:'after-stop' },
+    { t:'08:12', kind:'scheduled', detail:'facts:3600' }, { t:'08:12', kind:'scheduled', detail:'paths:3600' }, { t:'08:13', kind:'scheduled', detail:'sqlLog:60' },
+    { t:'10:40', kind:'throttled', detail:'own-cpu:proc10' }, { t:'10:40', kind:'throttled', detail:'own-cpu:procIO' },
+    { t:'10:52', kind:'throttled', detail:'still-running:iis' }
+  ],
+  'A reading keeps failing': [
+    { t:'08:12', kind:'restart', detail:'after-stop' },
+    { t:'08:12', kind:'scheduled', detail:'facts:3600' }, { t:'08:12', kind:'scheduled', detail:'paths:3600' }, { t:'08:13', kind:'scheduled', detail:'sqlLog:60' },
+    { t:'11:20', kind:'throttled', detail:'failing:clr' }, { t:'11:30', kind:'throttled', detail:'failing:clr' }, { t:'11:40', kind:'throttled', detail:'own-heap:aspnet' }
+  ],
+  'Odd note from the recorder': [
+    { t:'08:12', kind:'restart', detail:'after-stop' },
+    { t:'09:05', kind:'throttled', detail:'own-cpu:<img src=x onerror=alert(1)>' },
+    { t:'09:06', kind:'throttled', detail:'someday-new-reason:facts' },
+    { t:'09:07', kind:'scheduled', detail:'facts:soon' }, { t:'09:08', kind:'scheduled', detail:'paths:99999999' }
+  ]
+};
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+let n = 0;
+function help(text) {
+  const b = el('button', 'help', '?'); const id = 'h' + (++n);
+  b.setAttribute('aria-expanded', 'false'); b.setAttribute('aria-controls', id); b.setAttribute('aria-label', 'What does this mean?');
+  const box = el('div', 'more', text); box.id = id; box.hidden = true;
+  b.addEventListener('click', () => { const open = box.hidden; box.hidden = !open; b.setAttribute('aria-expanded', String(open)); });
+  return [b, box];
+}
+function render(name) {
+  document.querySelectorAll('#days button').forEach(b => b.setAttribute('aria-pressed', String(b.textContent === name)));
+  const feed = document.getElementById('feed'), quiet = document.getElementById('quiet');
+  feed.replaceChildren(); quiet.replaceChildren();
+  const events = DAYS[name];
+  /* by-design notes: collapse into ONE line, newest per part */
+  const by = new Map(); let ignored = 0;
+  for (const e of events.filter(e => e.kind === 'scheduled')) { const s = scheduled(e.detail); if (s) by.set(s.part, { ...s, t:e.t }); else ignored++; }
+  if (by.size) {
+    const box = el('div', 'quiet'); const btn = el('button'); btn.setAttribute('aria-expanded', 'false');
+    btn.append(el('span', null, 'Normal gaps, by design'), el('span', 'n', String(by.size) + (by.size === 1 ? ' part' : ' parts')), el('span', null, 'Show ▾'));
+    const list = el('ul'); list.hidden = true;
+    for (const s of by.values()) {
+      const li = el('li'); li.append(el('b', null, s.part), el('span', null, s.every)); list.append(li);
+    }
+    btn.addEventListener('click', () => { list.hidden = !list.hidden; btn.setAttribute('aria-expanded', String(!list.hidden)); btn.lastChild.textContent = list.hidden ? 'Show ▾' : 'Hide ▴'; });
+    const note = el('li', 'when', 'On purpose: these parts are looked at on a schedule, not held back. Nothing is wrong and there is nothing to do.'); list.append(note);
+    box.append(btn, el('div', 'parts', Array.from(by.keys()).join(', ')), list); quiet.append(box);
+  }
+  const rows = events.filter(e => e.kind !== 'scheduled').slice().reverse();
+  for (const e of rows) {
+    const li = el('li'); const row = el('div', 'row'); const top = el('div', 'top'); let tone = 'info', ico = 'i', title = '', chip = '', why = '', verdict = '';
+    if (e.kind === 'restart') { title = 'The recorder started again after a clean stop'; verdict = 'No action needed'; why = 'The earlier run had stopped cleanly. Nothing for you to do.'; }
+    else { const t = throttled(e.detail); tone = 'warn'; ico = '⏸'; verdict = 'No action needed'; if (t) { title = t.title; chip = t.chip; why = t.why; if (/^failing:/.test(String(e.detail))) verdict = 'Retries by itself'; } else { title = 'The recorder held a reading back'; why = 'The recorder wrote this note in a format this version does not know, so the part and the reason cannot be shown. Nothing for you to do.'; } }
+    row.className = 'row ' + tone;
+    top.append(el('span', 'ico', ico), el('span', 'title', title)); if (chip) top.append(el('span', 'chip', chip)); if (verdict) top.append(el('span', 'verdict', verdict));
+    const [q, more] = help(why); top.append(q, el('time', null, hhmm(e.t))); row.append(top, more); li.append(row); feed.append(li);
+  }
+  if (ignored) { const li = el('li'); li.append(el('div', 'row info')); li.firstChild.append(el('span', 'title', ignored + (ignored === 1 ? ' note about normal gaps was' : ' notes about normal gaps were') + ' in a format this page cannot read, so they are not listed.')); feed.append(li); }
+}
+const pills = document.getElementById('days');
+for (const name of Object.keys(DAYS)) { const b = el('button', null, name); b.addEventListener('click', () => render(name)); pills.append(b); }
+render('Busy server');
+</script>
+</body>
+</html>
