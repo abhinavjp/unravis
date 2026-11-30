@@ -1,0 +1,91 @@
+//go:build windows
+
+package blackbox
+
+import (
+	"testing"
+	"unsafe"
+
+	"golang.org/x/sys/windows"
+)
+
+var procGetProcessHandleCount = windows.NewLazySystemDLL("kernel32.dll").NewProc("GetProcessHandleCount")
+
+func processHandleCount(t *testing.T) uint32 {
+	t.Helper()
+	var n uint32
+	h, err := windows.GetCurrentProcess()
+	if err != nil {
+		t.Fatalf("GetCurrentProcess: %v", err)
+	}
+	if r, _, e := procGetProcessHandleCount.Call(uintptr(h), uintptr(unsafe.Pointer(&n))); r == 0 {
+		t.Fatalf("GetProcessHandleCount: %v", e)
+	}
+	return n
+}
+
+// Smoke test of the real subscription on the real System log. It asserts only
+// that opening, polling twice and closing work and that repeating that 20 times
+// leaks no handle. It says nothing about event counts or timing: the host's log
+// content is not ours to depend on.
+func TestEventsSubscriptionSmokeSystemLog(t *testing.T) {
+	if err := eventsSupported(); err != nil {
+		t.Skipf("wevtapi not available: %v", err)
+	}
+	cycle := func() {
+		src, err := openEventSource(1)
+		if err != nil {
+			t.Fatalf("openEventSource: %v", err)
+		}
+		for i := 0; i < 2; i++ {
+			if _, err := src.next(eventsPullBatch); err != nil {
+				t.Fatalf("next %d: %v", i, err)
+			}
+		}
+		src.close()
+		src.close() // twice is safe
+	}
+	cycle() // warm up lazy DLL loads before counting handles
+	before := processHandleCount(t)
+	for i := 0; i < 20; i++ {
+		cycle()
+	}
+	after := processHandleCount(t)
+	// A leak of one handle per cycle would add 20 or more (each cycle holds a
+	// subscription, a render context and a signal event).
+	if after > before+3 {
+		t.Fatalf("process handles grew from %d to %d over 20 open/close cycles", before, after)
+	}
+}
+
+// renderEventRow must read the four numeric fields of a real record. It guards
+// the EvtRender flag and the 16-bit EventID: a wrong flag makes every record
+// "unreadable" and a wide read returns undefined upper bits. It asserts the shape
+// of the numbers only, never which record or how many.
+func TestRenderEventRowReadsARealRecord(t *testing.T) {
+	if err := eventsSupported(); err != nil {
+		t.Skipf("wevtapi not available: %v", err)
+	}
+	np, _ := windows.UTF16PtrFromString("Application")
+	q, _, e := procEvtQuery.Call(0, uintptr(unsafe.Pointer(np)), 0, evtQueryChannelPath|evtQueryReverseDirection)
+	if q == 0 {
+		t.Skipf("EvtQuery: %v", e)
+	}
+	defer procEvtClose.Call(q)
+	var hs [1]uintptr
+	var got uint32
+	if r, _, _ := procEvtNext.Call(q, 1, uintptr(unsafe.Pointer(&hs[0])), 0, 0, uintptr(unsafe.Pointer(&got))); r == 0 || got == 0 {
+		t.Skip("Application log is empty")
+	}
+	defer procEvtClose.Call(hs[0])
+	paths := [...]*uint16{renderPathEventID, renderPathLevel, renderPathTime, renderPathRecordID}
+	ctx, _, e := procEvtCreateContext.Call(uintptr(len(paths)), uintptr(unsafe.Pointer(&paths[0])), evtRenderContextValues)
+	if ctx == 0 {
+		t.Fatalf("EvtCreateRenderContext: %v", e)
+	}
+	defer procEvtClose.Call(ctx)
+	row, ok := renderEventRow(ctx, hs[0], 2)
+	if !ok || row.RecordID == 0 || row.EventID > 0xFFFF || row.T.IsZero() || row.Channel != 2 {
+		t.Fatalf("renderEventRow = %+v ok=%v, want a readable record with a record ID, an EventID up to 65535 and a time", row, ok)
+	}
+}

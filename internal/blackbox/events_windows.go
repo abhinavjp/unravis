@@ -10,24 +10,31 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// wevtapi query: EvtQuery per channel with the allowlist XPath + watermark,
-// EvtNext in bounded batches, EvtRender of ONLY EventID/Level/TimeCreated via
-// a value-path render context (no message, no EventData, no strings at all).
+// wevtapi subscription: one pull-mode EvtSubscribe per channel with the
+// allowlist XPath (no record-ID or time term), EvtNext in bounded batches with a
+// zero timeout, EvtRender of ONLY EventID/Level/TimeCreated/EventRecordID via a
+// value-path render context (no message, no EventData, no strings at all).
+// Nothing here ever scans the log: the event service filters as events arrive.
 
 var (
-	wevtapi              = windows.NewLazySystemDLL("wevtapi.dll")
-	procEvtQuery         = wevtapi.NewProc("EvtQuery")
-	procEvtNext          = wevtapi.NewProc("EvtNext")
-	procEvtRender        = wevtapi.NewProc("EvtRender")
-	procEvtClose         = wevtapi.NewProc("EvtClose")
-	procEvtCreateContext = wevtapi.NewProc("EvtCreateRenderContext")
+	wevtapi               = windows.NewLazySystemDLL("wevtapi.dll")
+	procEvtQuery          = wevtapi.NewProc("EvtQuery")
+	procEvtSubscribe      = wevtapi.NewProc("EvtSubscribe")
+	procEvtNext           = wevtapi.NewProc("EvtNext")
+	procEvtRender         = wevtapi.NewProc("EvtRender")
+	procEvtClose          = wevtapi.NewProc("EvtClose")
+	procEvtCreateContext  = wevtapi.NewProc("EvtCreateRenderContext")
+	procEvtCreateBookmark = wevtapi.NewProc("EvtCreateBookmark")
 )
 
 const (
 	evtQueryChannelPath      = 0x1
 	evtQueryReverseDirection = 0x200 // newest first: only the reset probe uses it
+	evtSubscribeToFuture     = 1
+	evtSubscribeAfterMark    = 3
+	evtSubscribeStrict       = 0x10000 // fail rather than start at the nearest record
 	evtRenderContextValues   = 0
-	evtRenderEventValues     = 1
+	evtRenderEventValues     = 0
 	evtVarTypeByte           = 4
 	evtVarTypeUInt16         = 6
 	evtVarTypeUInt64         = 10
@@ -63,114 +70,183 @@ func eventsChannelName(channel uint8) string {
 	return ""
 }
 
-// queryEventChannel reads one channel forward from afterID, attempting at most
-// budget records (rendered or not, W6-02) and stopping cooperatively at deadline
-// between bounded native calls. The first read (afterID==0) uses the no-backfill
-// time window; later reads use a strict record-ID cursor (W6-01). Any query
-// failure (e.g. access denied) is returned: the group is omitted, never 0.
-func queryEventChannel(channel uint8, afterID uint64, floor time.Time, budget int, deadline time.Time) (eventChannelRead, error) {
-	res := eventChannelRead{lastID: afterID}
-	if budget <= 0 {
-		return res, nil
-	}
-	name := eventsChannelName(channel)
-	xpath := eventsXPathAfter(channel, afterID)
-	if afterID == 0 {
-		ms := time.Since(floor).Milliseconds()
-		if ms < 0 {
-			ms = 0
-		}
-		xpath = eventsXPath(channel, ms)
-	}
-	rows, lastID, attempted, failed, trunc, err := readEventQuery(name, xpath, channel, budget, deadline)
-	if err != nil {
-		return res, err
-	}
-	res.rows, res.lastID, res.attempted, res.failed, res.truncated = rows, lastID, attempted, failed, trunc
-	// Log clear/reset: a forward query past the cursor that finds nothing may
-	// mean record IDs restarted. Probe the newest ID once; if it is below the
-	// cursor, re-read the new generation from the start and mark the loss.
-	if afterID > 0 && attempted == 0 {
-		if newest, ok := newestRecordID(name); ok && newest < afterID {
-			res.reset, res.lost = true, afterID
-			ms := time.Since(floor).Milliseconds()
-			if ms < 0 {
-				ms = 0
-			}
-			rows2, lastID2, att2, fail2, trunc2, err2 := readEventQuery(name, eventsXPath(channel, ms), channel, budget, deadline)
-			if err2 != nil {
-				return res, err2
-			}
-			res.rows, res.lastID, res.attempted, res.failed, res.truncated = rows2, lastID2, att2, fail2, trunc2
-		}
-	}
-	return res, nil
+// errNoEventChannel is a channel number outside the fixed enum.
+var errNoEventChannel = fmt.Errorf("unknown event channel")
+
+// winEventSource is one channel's pull-mode subscription. It owns the
+// subscription handle, the manual-reset signal event EvtSubscribe requires in
+// pull mode (never blocked on: rounds poll with a zero timeout) and one render
+// context reused for every record.
+//
+// EvtNext fails with ERROR_INVALID_OPERATION when it is called again after it
+// returned ERROR_NO_MORE_ITEMS and before the service signalled new events, so
+// once drained the source only calls EvtNext again after the signal event is set.
+type winEventSource struct {
+	channel uint8
+	name    string
+	namep   *uint16
+	queryp  *uint16
+	sig     windows.Handle
+	ctx     uintptr
+	sub     uintptr
+	drained bool // EvtNext returned NO_MORE_ITEMS and the signal has not fired since
+	closed  bool
 }
 
-// readEventQuery is the bounded native read loop: EvtQuery (forward, oldest
-// first), EvtNext in batches, EvtRender of ONLY the numeric system values. Every
-// fetched record charges the budget whether or not it renders (W6-02), and the
-// deadline is checked between batches. lastID advances over every fetched record
-// ID so an unreadable record is never re-scanned forever.
-func readEventQuery(name, xpath string, channel uint8, budget int, deadline time.Time) (rows []rawEvent, lastID uint64, attempted, failed int, truncated bool, err error) {
+// openEventSource opens the channel's subscription at the end of the log, which
+// is the no-historical-backfill start. Any failure (e.g. access denied) is
+// returned: the group is omitted for the round, never 0.
+func openEventSource(channel uint8) (eventSource, error) {
+	name := eventsChannelName(channel)
+	if name == "" {
+		return nil, errNoEventChannel
+	}
 	np, err := windows.UTF16PtrFromString(name)
 	if err != nil {
-		return nil, 0, 0, 0, false, err
+		return nil, err
 	}
-	xp, err := windows.UTF16PtrFromString(xpath)
+	xp, err := windows.UTF16PtrFromString(eventsXPathSubscribe(channel))
 	if err != nil {
-		return nil, 0, 0, 0, false, err
+		return nil, err
 	}
-	q, _, e := procEvtQuery.Call(0, uintptr(unsafe.Pointer(np)), uintptr(unsafe.Pointer(xp)), evtQueryChannelPath)
-	if q == 0 {
-		return nil, 0, 0, 0, false, fmt.Errorf("EvtQuery: %w", e)
+	sig, err := windows.CreateEvent(nil, 1, 0, nil)
+	if err != nil {
+		return nil, fmt.Errorf("CreateEvent: %w", err)
 	}
-	defer procEvtClose.Call(q)
+	s := &winEventSource{channel: channel, name: name, namep: np, queryp: xp, sig: sig}
 	paths := [...]*uint16{renderPathEventID, renderPathLevel, renderPathTime, renderPathRecordID}
 	ctx, _, e := procEvtCreateContext.Call(uintptr(len(paths)), uintptr(unsafe.Pointer(&paths[0])), evtRenderContextValues)
 	if ctx == 0 {
-		return nil, 0, 0, 0, false, fmt.Errorf("EvtCreateRenderContext: %w", e)
+		s.close()
+		return nil, fmt.Errorf("EvtCreateRenderContext: %w", e)
 	}
-	defer procEvtClose.Call(ctx)
-	var hs [64]uintptr
-	for attempted < budget {
-		if time.Now().After(deadline) {
-			truncated = true // cooperative elapsed-work budget (W6-02)
-			break
-		}
-		n := budget - attempted
-		if n > len(hs) {
-			n = len(hs)
-		}
-		var got uint32
-		r, _, e := procEvtNext.Call(q, uintptr(n), uintptr(unsafe.Pointer(&hs[0])), 0, 0, uintptr(unsafe.Pointer(&got)))
-		if r == 0 {
-			if e == windows.ERROR_NO_MORE_ITEMS || e == windows.ERROR_TIMEOUT {
-				break
-			}
-			return rows, lastID, attempted, failed, truncated, fmt.Errorf("EvtNext: %w", e)
-		}
-		for i := 0; i < int(got); i++ {
-			attempted++ // charge every fetched record, rendered or not
-			row, ok := renderEventRow(ctx, hs[i], channel)
-			if row.RecordID > lastID {
-				lastID = row.RecordID // advance past unreadable records too
-			}
-			if ok {
-				rows = append(rows, row)
-			} else {
-				failed++
-			}
-			procEvtClose.Call(hs[i])
-		}
-		if int(got) < n {
-			break // no more items
-		}
-		if attempted >= budget {
-			truncated = true // budget exhausted with a full batch: backlog may remain
-		}
+	s.ctx = ctx
+	if err := s.subscribe(0); err != nil {
+		s.close()
+		return nil, err
 	}
-	return rows, lastID, attempted, failed, truncated, nil
+	return s, nil
+}
+
+// subscribe creates the subscription: at the end of the log (afterID==0) or
+// strictly after the bookmarked record afterID. The strict flag makes a missing
+// bookmark record an error instead of a silent start at the nearest record.
+func (s *winEventSource) subscribe(afterID uint64) error {
+	var bookmark uintptr
+	flags := uintptr(evtSubscribeToFuture)
+	if afterID > 0 {
+		xml, err := windows.UTF16PtrFromString(fmt.Sprintf(
+			"<BookmarkList><Bookmark Channel='%s' RecordId='%d' IsCurrent='true'/></BookmarkList>", s.name, afterID))
+		if err != nil {
+			return err
+		}
+		b, _, e := procEvtCreateBookmark.Call(uintptr(unsafe.Pointer(xml)))
+		if b == 0 {
+			return fmt.Errorf("EvtCreateBookmark: %w", e)
+		}
+		bookmark = b
+		defer procEvtClose.Call(bookmark)
+		flags = evtSubscribeAfterMark | evtSubscribeStrict
+	}
+	// EvtSubscribe(Session, SignalEvent, ChannelPath, Query, Bookmark, Context, Callback, Flags):
+	// pull mode is a non-null SignalEvent with no callback.
+	h, _, e := procEvtSubscribe.Call(0, uintptr(s.sig), uintptr(unsafe.Pointer(s.namep)),
+		uintptr(unsafe.Pointer(s.queryp)), bookmark, 0, 0, flags)
+	if h == 0 {
+		return fmt.Errorf("EvtSubscribe: %w", e)
+	}
+	s.sub = h
+	return nil
+}
+
+// next takes at most max queued records with a zero timeout and renders only the
+// numeric system values. Every fetched record is returned, rendered or not.
+func (s *winEventSource) next(max int) ([]eventFetch, error) {
+	if s.closed || s.sub == 0 {
+		return nil, fmt.Errorf("EvtNext: no open subscription")
+	}
+	if max > eventsPullBatch {
+		max = eventsPullBatch
+	}
+	if max < 1 {
+		return nil, nil
+	}
+	if s.drained {
+		if w, _ := windows.WaitForSingleObject(s.sig, 0); w != windows.WAIT_OBJECT_0 {
+			return nil, nil // nothing new since the last drain
+		}
+		// Reset before reading: an event written after this point signals again.
+		windows.ResetEvent(s.sig)
+		s.drained = false
+	}
+	var hs [eventsPullBatch]uintptr
+	var got uint32
+	r, _, e := procEvtNext.Call(s.sub, uintptr(max), uintptr(unsafe.Pointer(&hs[0])), 0, 0, uintptr(unsafe.Pointer(&got)))
+	if r == 0 {
+		switch e {
+		case windows.ERROR_NO_MORE_ITEMS:
+			s.drained = true
+			return nil, nil // nothing queued
+		case windows.ERROR_TIMEOUT:
+			return nil, nil
+		}
+		return nil, fmt.Errorf("EvtNext: %w", e)
+	}
+	out := make([]eventFetch, 0, got)
+	for i := 0; i < int(got); i++ {
+		row, ok := renderEventRow(s.ctx, hs[i], s.channel)
+		out = append(out, eventFetch{ev: row, readable: ok})
+		procEvtClose.Call(hs[i])
+	}
+	return out, nil
+}
+
+func (s *winEventSource) newestID() (uint64, bool) { return newestRecordID(s.name) }
+
+// resubscribeAfter closes the broken subscription and opens a new one just after
+// record id. If the bookmark cannot be used it starts at the end of the log and
+// reports errSubscribedFromNow so the caller can mark the gap.
+func (s *winEventSource) resubscribeAfter(id uint64) error {
+	if s.closed {
+		return errEventsClosed
+	}
+	s.closeSub()
+	windows.ResetEvent(s.sig)
+	s.drained = false
+	if id > 0 && s.subscribe(id) == nil {
+		return nil
+	}
+	if err := s.subscribe(0); err != nil {
+		return err
+	}
+	if id > 0 {
+		return errSubscribedFromNow
+	}
+	return nil
+}
+
+func (s *winEventSource) closeSub() {
+	if s.sub != 0 {
+		procEvtClose.Call(s.sub)
+		s.sub = 0
+	}
+}
+
+// close releases the subscription, render context and signal event. Safe twice.
+func (s *winEventSource) close() {
+	if s.closed {
+		return
+	}
+	s.closed = true
+	s.closeSub()
+	if s.ctx != 0 {
+		procEvtClose.Call(s.ctx)
+		s.ctx = 0
+	}
+	if s.sig != 0 {
+		windows.CloseHandle(s.sig)
+		s.sig = 0
+	}
 }
 
 // newestRecordID probes the channel's newest record ID (reverse, one record) to
@@ -235,7 +311,7 @@ func renderEventRow(ctx, h uintptr, channel uint8) (rawEvent, bool) {
 		return out, false // unreadable Level: missing, never 0
 	}
 	ft := windows.Filetime{LowDateTime: uint32(ts.val), HighDateTime: uint32(ts.val >> 32)}
-	out.EventID = uint32(id.val)
+	out.EventID = uint32(uint16(id.val)) // UInt16 variant: only the low 16 bits are defined
 	out.Level = uint8(level.val)
 	out.T = time.Unix(0, ft.Nanoseconds())
 	return out, true
