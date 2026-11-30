@@ -453,6 +453,16 @@ func TestATruncatedStreamNeverLooksComplete(t *testing.T) {
 	}
 }
 
+// longTempDir is t.TempDir() written with its long names: a CI runner's temp folder can come as an 8.3 short path (RUNNER~1), and the server answers with the long form.
+func longTempDir(t *testing.T) string {
+	t.Helper()
+	d := t.TempDir()
+	if l, err := filepath.EvalSymlinks(d); err == nil {
+		return l
+	}
+	return d
+}
+
 // Windows: the PowerShell scripts are run for real on this machine through the fake server.
 func TestWindowsScriptsAgainstARealPowerShell(t *testing.T) {
 	if runtime.GOOS != "windows" {
@@ -462,7 +472,7 @@ func TestWindowsScriptsAgainstARealPowerShell(t *testing.T) {
 	if err != nil {
 		t.Skip("no powershell.exe")
 	}
-	dir := t.TempDir()
+	dir := longTempDir(t)
 	content := []byte(strings.Repeat("0123456789", 5000)) // 50,000 bytes, crosses the 64 KiB copy size only partly
 	content = append(content, bytes.Repeat([]byte{0, 255, 13, 10}, 20000)...)
 	if err := os.WriteFile(filepath.Join(dir, "a b.log"), content, 0o600); err != nil {
@@ -672,7 +682,7 @@ func TestWindowsJunctionOutOfTheAllowedFolderIsRefused(t *testing.T) {
 	if err != nil {
 		t.Skip("no powershell.exe")
 	}
-	base := t.TempDir()
+	base := longTempDir(t)
 	allowed, outside := filepath.Join(base, "logs"), filepath.Join(base, "secret")
 	os.MkdirAll(allowed, 0o700)                                                                                                    //nolint:errcheck,gosec // test helper, error not needed
 	os.MkdirAll(outside, 0o700)                                                                                                    //nolint:errcheck,gosec // test helper, error not needed
