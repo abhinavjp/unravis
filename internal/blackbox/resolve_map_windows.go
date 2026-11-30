@@ -39,10 +39,12 @@ var (
 )
 
 // refreshW3WPObjectCache rebuilds the PDH object cache (all objects, including
-// W3SVC_W3WP) via PdhEnumObjectsW with bRefresh=TRUE: one size call, one
-// buffered call, both refreshing so the buffered read cannot see a stale
-// cache. The object list itself is discarded; only the refresh side effect is
-// wanted.
+// W3SVC_W3WP) via PdhEnumObjectsW: the size call refreshes (bRefresh=TRUE), the
+// buffered call reads that fresh cache (bRefresh=FALSE), the same pattern the
+// sqlhost group uses. A second refresh doubled the cost for nothing: measured on
+// a dev PC the pair (1,1) took about 258 ms against about 144 ms for (1,0).
+// The object list itself is discarded; only the refresh side effect is wanted.
+// NOT verified against a live IIS host (see docs/blackbox/RESOLVE-COST.md).
 func refreshW3WPObjectCache() error {
 	var n uint32
 	r, _, _ := procPdhEnumObjects.Call(0, 0, 0, uintptr(unsafe.Pointer(&n)), pdhDetailWizard, 1)
@@ -53,7 +55,7 @@ func refreshW3WPObjectCache() error {
 		return nil
 	}
 	buf := make([]uint16, n)
-	r, _, _ = procPdhEnumObjects.Call(0, 0, uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(&n)), pdhDetailWizard, 1)
+	r, _, _ = procPdhEnumObjects.Call(0, 0, uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(&n)), pdhDetailWizard, 0) //nolint:gosec // syscall argument: the buffer was just made and outlives the call
 	if r != 0 {
 		return fmt.Errorf("PdhEnumObjectsW: 0x%x", r)
 	}
