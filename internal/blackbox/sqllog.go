@@ -185,6 +185,8 @@ type sqlLogGroup struct {
 	lastPoll     time.Time
 	lastDiscover time.Time
 	insts        []sqlLogInstance
+	// active is true while an instance is found: the group is really reading, even when its polls come back quiet.
+	active atomic.Bool
 }
 
 func newSQLLogGroup(d GroupDeps) (Group, error) {
@@ -224,6 +226,7 @@ func (g *sqlLogGroup) Collect(now time.Time, dt float64) (any, error) {
 		g.insts = g.found()
 		g.lastDiscover = now
 	}
+	g.active.Store(len(g.insts) > 0)
 	if len(g.insts) == 0 {
 		return nil, errQuiet // no SQL Server on this host: stays quiet, looks again later
 	}

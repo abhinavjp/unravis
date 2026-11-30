@@ -50,6 +50,7 @@ type workerSlot struct {
 	ready     bool
 	out       groupOutcome
 
+	produced bool      // a real sample has come from this group in this run
 	last     time.Time // start of the last attempt, on the sampling grid
 	failures int
 	delay    time.Duration
@@ -146,6 +147,8 @@ type groupCollector struct {
 	base   time.Duration
 	last   time.Time
 	marks  []throttleMark
+	// scheduled is the last pass's scheduled-cadence offers (see offerScheduled).
+	scheduled []scheduledMark
 	// stop closes when the recorder is stopping: waits end early and no new
 	// read starts. A read already in flight is never cancelled.
 	stop <-chan struct{}
@@ -213,7 +216,7 @@ func (c *groupCollector) collect(now time.Time, gate *processChangeGate, deadlin
 	if deadline.IsZero() {
 		deadline = start.Add(c.base)
 	}
-	c.marks, c.gt = c.marks[:0], c.gt[:0]
+	c.marks, c.gt, c.scheduled = c.marks[:0], c.gt[:0], c.scheduled[:0]
 	c.groupsDur, c.hostDur, c.slowName, c.slowDur = 0, 0, "", 0
 	c.hostErr = nil
 	clockBack := !c.last.IsZero() && now.Before(c.last)
@@ -338,6 +341,7 @@ func (c *groupCollector) collect(now time.Time, gate *processChangeGate, deadlin
 		}
 	}
 	c.groupsDur = time.Since(groupsStart)
+	c.offerScheduled()
 	if hostErr != nil {
 		if !groupRead {
 			return Sample{}, hostErr
@@ -401,6 +405,7 @@ func (c *groupCollector) applyOutcome(g Group, w *workerSlot, now time.Time, s *
 	if out.dur >= diagGroupMin {
 		c.gt = append(c.gt, groupTime{Name: name, Dur: out.dur, Outcome: "ok"})
 	}
+	w.produced = true
 	applyGroup(s, name, out.v)
 	return true
 }
