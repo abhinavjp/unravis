@@ -1,6 +1,7 @@
 package blackbox
 
 import (
+	"errors"
 	"sort"
 	"strings"
 	"time"
@@ -68,6 +69,11 @@ type clrGroup struct {
 	changed  func() bool
 	cores    int
 	owned    bool // factory created the source: Close owns it
+	// stale means a process-set change arrived while rounds were skipped (no
+	// selected target ran on .NET Framework). The change tracker acks a round that
+	// returns no error, so the change would be lost; the first round that really
+	// reads refreshes the instances first.
+	stale bool
 }
 
 func newCLRGroup(d GroupDeps) (Group, error) {
@@ -79,15 +85,58 @@ func newCLRGroup(d GroupDeps) (Group, error) {
 			// primed every Process instance before filtering the output.
 			return nil, errNoTargets
 		}
-		p, err := NewPDHSource(clrPaths)
+		p, err := openCLRSource()
 		if err != nil {
-			return nil, err // no PDH (non-Windows) or no CLR objects: skipped
+			return nil, err // no PDH (non-Windows), no CLR counters (not applicable) or a real failure
 		}
 		src, owned = p, true
 	}
 	g := &clrGroup{src: src, targets: d.Targets, changed: d.ProcessSetChanged, cores: d.Cores, owned: owned}
 	g.rebuild(clrPathsOf(src))
 	return g, nil
+}
+
+// clrAbsentWhy and clrNoMemoryWhy are the plain reasons shown when this server
+// has no .NET CLR counters, or has some but not the one that maps a counter
+// instance to a process (without it no figure can be tied to a selected target).
+const (
+	clrAbsentWhy   = "no .NET CLR counters here (not installed, not registered, or this account cannot read them), so GC and heap figures are not recorded"
+	clrNoMemoryWhy = "no .NET CLR Memory counters here (not installed, not registered, or unreadable), so GC and heap figures cannot be tied to a process"
+)
+
+// openCLRSource opens the CLR and Process counters, tolerating a CLR object this
+// host does not have (a trimmed Windows may lack .NET CLR Exceptions or
+// LocksAndThreads while Memory is there; the figures of the missing one stay
+// absent, never 0). Without .NET CLR Memory's Process ID no instance can be
+// matched to a target, so that is "not applicable"; so is a host with none of the
+// counters at all. Any other failure is returned as it is and stays visible.
+// Opening is done when the group is built or rechecked, never per round.
+func openCLRSource() (CounterSource, error) {
+	p, err := openTolerantWildPDH(clrPaths)
+	if err != nil {
+		if errors.Is(err, errPDHMissing) {
+			return nil, notApplicableBecause(clrAbsentWhy)
+		}
+		return nil, err
+	}
+	for _, path := range p.Paths() {
+		if _, counter, _, ok := parseCLRPath(path); ok && counter == "Process ID" {
+			return p, nil
+		}
+	}
+	_ = p.Close()
+	return nil, notApplicableBecause(clrNoMemoryWhy)
+}
+
+// hasFrameworkTarget says whether any selected target runs on the .NET Framework
+// (runtime 1), the only runtime the CLR counters describe.
+func hasFrameworkTarget(targets []ResolvedTarget) bool {
+	for _, t := range targets {
+		if t.Runtime == 1 {
+			return true
+		}
+	}
+	return false
 }
 
 func (g *clrGroup) Name() string   { return "clr" }
@@ -169,12 +218,20 @@ func (g *clrGroup) Collect(now time.Time, _ float64) (any, error) {
 		targets = g.targets()
 	}
 	if len(targets) == 0 {
+		g.noteSkippedChange()
 		return nil, nil // nothing selected: nothing sampled, never machine-wide (BL-122)
 	}
-	if g.changed != nil && g.changed() {
+	if !hasFrameworkTarget(targets) {
+		// Only non-Framework targets (for example .NET 10): CLR counters cannot
+		// describe them, so skip the machine-wide read as well, not just its output.
+		g.noteSkippedChange()
+		return nil, nil
+	}
+	if g.stale || (g.changed != nil && g.changed()) {
 		if err := g.refresh(); err != nil {
 			return nil, err
 		}
+		g.stale = false
 	}
 	readings, err := g.src.Collect()
 	if err != nil {
@@ -312,4 +369,13 @@ func (g *clrGroup) Close() error {
 		return g.src.Close()
 	}
 	return nil
+}
+
+// noteSkippedChange remembers a process-set change seen on a skipped round, so
+// the refresh is not lost when the round is acked (a Framework runtime found
+// later, without a new inventory generation, must still get its instances).
+func (g *clrGroup) noteSkippedChange() {
+	if g.changed != nil && g.changed() {
+		g.stale = true
+	}
 }

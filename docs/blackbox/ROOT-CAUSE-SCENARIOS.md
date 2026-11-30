@@ -15,7 +15,7 @@ State tags used in every "Today" line:
 - **S** = needs the separate SQL service (`UnravisBlackboxSql`), which is not installed on BG-SRV-UK-01 (BL-791) and has no verb to switch profile (BL-808).
 - **N** = not collected at all.
 
-Verification: only items observed on BG-SRV-UK-01 (rc.69) are live-verified. Everything else is **NLV** (not live-verified; read from code or docs). Known live facts on UK-01: the `aspnet` group fails (BL-691); the `events` group times out (`events:1000:timeout`, BL-604, BL-804); own CPU is 1.0 to 1.4% of one core, over budget (BL-813); self-update is off.
+Verification: only items observed on BG-SRV-UK-01 (rc.69) are live-verified. Everything else is **NLV** (not live-verified; read from code or docs). Known live facts on UK-01: the `aspnet` and `clr` groups showed `skipped` (BL-691, code fix made, not yet live-verified; verify with `typeperf -qx "ASP.NET"`, `typeperf -qx "ASP.NET v4.0.30319"` and `typeperf -qx ".NET CLR Memory"` on UK-01; the recorder diagnostics log writes a `group ... state=not-applicable why=...` line at start when the server has no such counters); the `events` group times out (`events:1000:timeout`, BL-604, BL-804); own CPU is 1.0 to 1.4% of one core, over budget (BL-813); self-update is off.
 
 Footprint numbers in this file are estimates from reading the code and the SQL being added. None was measured.
 
@@ -79,7 +79,7 @@ Until these three land, every SQL row marked X or S is invisible to the investig
 - **First signals:** % Time in GC rises; Gen2 and LOH sizes jump; allocated bytes/s high; request latency tails widen; thread count may rise.
 - **Isolate:** which process: CLR counters for selected targets (.NET Framework); for .NET Core and .NET 10 only `proc10` CPU, working set and private bytes exist.
 - **Drill:** .NET counters `time-in-gc`, `alloc-rate`, `gen-0/1/2-size`, `gc-fragmentation`, `gc-committed` and, from .NET 8, `total-pause-time-by-gc` (Microsoft Learn, available counters). Culprit allocation sites need a trace or dump: outside always-on scope.
-- **Today:** Framework: R, NLV (`clr.go`). .NET Core: N (BL-799; `internal/dotnetdiag` runs only through manual `diag-probe`, BL-110). ASP.NET group fails on UK-01 (BL-691), so Framework ASP.NET context is missing there too.
+- **Today:** Framework: R, NLV (`clr.go`). .NET Core: N (BL-799; `internal/dotnetdiag` runs only through manual `diag-probe`, BL-110). ASP.NET group did not open on UK-01 (BL-691): fixed in code with tolerant opens, NLV on UK-01.
 - **Gap:** no GC pause time for any runtime; no GC counters for .NET Core / .NET 10 apps (the main Web API case).
 - **Cost:** BL-799: one in-process counter session per selected target, about one sample per 15 s; memory and CPU small but non-zero per target; it is a new collector, so owner go. Estimate M. Do not poll more than once per second (Microsoft states counters are not designed for that).
 
@@ -89,7 +89,7 @@ Until these three land, every SQL row marked X or S is invisible to the investig
 - **First signals, in order (Microsoft guidance):** thread count rises slowly while CPU is well below 100%; request or work-item queue length grows; completed work items per second stay low. A stable thread count above about 3 times the core count suggests code is blocking threads. Sync-over-async is the most common cause.
 - **Isolate:** ASP.NET Framework: Requests Queued, Request Wait Time, CLR physical threads, IIS Active Threads. HTTP.sys queue (CurrentQueueSize, MaxQueueItemAge) shows requests waiting before IIS.
 - **Drill:** `dotnet-stack`, `dotnet-dump`, or `dotnet-trace` with the `WaitHandleWait` event (.NET 9) to find the blocking call. Also see SQL: if requests wait on SQL, `bb:requests` shows many tasks in one wait type.
-- **Today:** Framework counters: R, NLV, but UK-01's `aspnet` group fails (BL-691). HTTP.sys queue R. IIS Active Threads and Active Requests (selected pools) R. .NET Core thread-pool queue length, thread count and lock contention: N (BL-799).
+- **Today:** Framework counters: R, NLV, the UK-01 `aspnet` skip (BL-691) is fixed in code, NLV. HTTP.sys queue R. IIS Active Threads and Active Requests (selected pools) R. .NET Core thread-pool queue length, thread count and lock contention: N (BL-799).
 - **Gap:** no thread-pool queue length for .NET Core; no stack at the moment of starvation; the working `aspnet` group on UK-01.
 - **Cost:** fix BL-691: cost L (existing counters). BL-799: as scenario 3. Stack capture (BL-110): H, manual and on demand only; do not run on a saturated host without the owner.
 
@@ -159,7 +159,7 @@ Until these three land, every SQL row marked X or S is invisible to the investig
 - **First signals:** worker PID or start time changes (recycle detected); WAS events (5002, 5009, 5011, 5013, 5021, 5057, 5074, 5079, 5080, 5117, 5186); Application Error 1000-1002; .NET Runtime 1026; ASP.NET Application Restarts; Resource-Exhaustion 2004; HTTP.sys rejected requests.
 - **Isolate:** which pool (PID change per selected pool).
 - **Drill:** the recycle reason: IIS logs a reason through `logEventOnRecycle` (flags: Time, Requests, Schedule, Memory, IsapiUnhealthy, OnDemand, ConfigChange, PrivateMemory; the IIS 10 default logs all of them), recorded as a WAS event; crash: Application Error plus a dump (list only).
-- **Today:** PID/start-time change and the WAS and Application Error IDs: R, NLV; but on UK-01 the events group times out (`events:1000:timeout`, BL-604, BL-804) and the `aspnet` group fails (BL-691), so both signals are weak there. Dump files: listed only.
+- **Today:** PID/start-time change and the WAS and Application Error IDs: R, NLV; but on UK-01 the events group times out (`events:1000:timeout`, BL-604, BL-804) and the `aspnet` group did not open (BL-691, fixed in code, NLV), so the first signal is weak there. Dump files: listed only.
 - **Gap:** the recycle reason in numbers (the WAS 5074/5079/5080 and related IDs are in the list; the reason is in the event text, which is not read by design); IIS per-pool recycle settings (BL-798, deferred); all pools are not covered (selected pools only).
 - **Cost:** none new for the reason beyond the existing allowlist; fix the events timeout (BL-604, BL-804 – cite only). Pool settings: part of BL-798 hourly facts: L.
 
@@ -221,7 +221,7 @@ All Redis items are NLV; the Linux guidance below is unverified for the Windows 
 - **First signals:** HTTP.sys queue size and rejected requests; IIS Active Requests; ASP.NET Requests Queued and Wait Time (Framework); thread count; GC time; SQL waits and blocking (scenario 5); recycles (scenario 11); .NET Core: `Microsoft.AspNetCore.Hosting` current-requests, failed-requests, requests-per-second, and Kestrel connection-queue-length and request-queue-length.
 - **Isolate:** which site and pool (selected pools only); whether the wait is before IIS (HTTP.sys), inside the app (thread pool) or downstream (SQL, Redis, Mongo).
 - **Drill:** per-request URL, time-taken and status: IIS logs (time-taken, status), IIS Failed Request Tracing (buffers a request trace and writes an XML file per failed request, keyed by status code or time taken; the page read is an archived IIS 7 article), or .NET EventPipe.
-- **Today:** HTTP.sys and selected-pool IIS counters: R. Framework ASP.NET counters: R but failing on UK-01 (BL-691). HTTPERR, IIS log and FREB: paths only, no content. Per-request timing and status codes: N (BL-800). Per-site counters, HTTPERR and IIS log counts, time-taken: N (BL-798). .NET Core counters: N (BL-799).
+- **Today:** HTTP.sys and selected-pool IIS counters: R. Framework ASP.NET counters: R; the UK-01 failure (BL-691) is fixed in code, NLV. HTTPERR, IIS log and FREB: paths only, no content. Per-request timing and status codes: N (BL-800). Per-site counters, HTTPERR and IIS log counts, time-taken: N (BL-798). .NET Core counters: N (BL-799).
 - **Gap:** cannot name the slow endpoint or count 5xx by status; cannot say which site was affected.
 - **Cost:** BL-798: read IIS log files for status counts and slow time-taken counts: bounded by bytes read (tail the last window; no parsing of text into the recording, only counts per status class and per site): M, disk read cost on a busy host, owner go. BL-800: per-request EventPipe or ETW: H. BL-691 fix: L.
 
@@ -235,7 +235,7 @@ Value = how much it helps find the exact culprit. Cost = footprint (CPU, memory,
 |---|---|---|---|---|---|---|
 | G1 | Root blocker's session id and query hash in `bb:requests` | H | L | none | optional-heavy (SQL service) | no |
 | G2 | `bb:qhash` ordered by per-interval delta so a newly hot query shows | H | L | none | optional-heavy | no |
-| G3 | UK-01 `aspnet` group failing (queue, wait time, restarts) | H | L | BL-691 | core | no |
+| G3 | UK-01 `aspnet` group skipped (queue, wait time, restarts); code fix made, NLV | H | L | BL-691 | core | no |
 | G4 | Widen the events allowlist (Kernel-Power 41, 6005/6006/6008, SCM 7031/7034, Windows Update, Defender scan, Schannel, Tcpip 4227/4231) and fix the UK-01 events timeout | H | L | BL-804 | core | no (listed "can build") |
 | G5 | Socket counts per owning PID (top 5) from the existing TCP table | H | L | none | core | no |
 | G6 | Dynamic port range hourly plus TIME_WAIT share (read-time) | M | L | none | core (hourly facts) | no |
@@ -271,7 +271,7 @@ Gaps marked "none" have no BACKLOG entry yet; the caller needs to add them (G1, 
 
 Do first, in parallel with the top 10: the gates G24, G25, G26 (BL-791, BL-808, BL-792). Without them the SQL rows (1, 4, 5 below) cannot be seen on UK-01.
 
-1. G3 BL-691: make the `aspnet` group work on UK-01 (queue, wait time, restarts for the Web API case).
+1. G3 BL-691: make the `aspnet` and `clr` groups work on UK-01 (part 1 code fix done, live check outstanding) (queue, wait time, restarts for the Web API case).
 2. G1 Root blocker session id and query hash in `bb:requests` (the missing link from "blocked" to "the query").
 3. G4 BL-804: widen the events allowlist and fix the UK-01 events timeout (reboots, crashes, service stops, port exhaustion, Defender and Schannel).
 4. G5 Socket counts per owning PID (top 5), from the buffer already fetched.
