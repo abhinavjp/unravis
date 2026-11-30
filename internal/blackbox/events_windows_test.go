@@ -3,6 +3,7 @@
 package blackbox
 
 import (
+	"errors"
 	"testing"
 	"unsafe"
 
@@ -89,5 +90,41 @@ func TestRenderEventRowReadsARealRecord(t *testing.T) {
 	row, ok := renderEventRow(ctx, hs[0], 2)
 	if !ok || row.RecordID == 0 || row.EventID > 0xFFFF || row.T.IsZero() || row.Channel != 2 {
 		t.Fatalf("renderEventRow = %+v ok=%v, want a readable record with a record ID, an EventID up to 65535 and a time", row, ok)
+	}
+}
+
+// The re-create paths on the real System log: from the opening position, from a
+// real bookmark, and from a record that no longer exists (the stale error must
+// become errSubscribedFromNow, not a plain error).
+func TestEventsResubscribePathsOnTheSystemLog(t *testing.T) {
+	if err := eventsSupported(); err != nil {
+		t.Skipf("wevtapi not available: %v", err)
+	}
+	src, err := openEventSource(1)
+	if err != nil {
+		t.Fatalf("openEventSource: %v", err)
+	}
+	defer src.close()
+	w := src.(*winEventSource)
+	if w.origin == 0 {
+		t.Skip("could not read the newest System record")
+	}
+	if err := src.resubscribeAfter(0); err != nil {
+		t.Fatalf("resubscribe from the opening position: %v", err)
+	}
+	if _, err := src.next(eventsPullBatch); err != nil {
+		t.Fatalf("read after replay: %v", err)
+	}
+	if err := src.resubscribeAfter(w.origin); err != nil {
+		t.Fatalf("resubscribe from a real bookmark: %v", err)
+	}
+	if err := src.resubscribeAfter(999999999999); !errors.Is(err, errSubscribedFromNow) {
+		t.Fatalf("resubscribe from a missing record = %v, want errSubscribedFromNow", err)
+	}
+	if _, err := src.next(eventsPullBatch); err != nil {
+		t.Fatalf("read after restart at the end: %v", err)
+	}
+	if id, ok := src.newestID(); !ok || id == 0 {
+		t.Fatalf("newestID = %d, %v", id, ok)
 	}
 }

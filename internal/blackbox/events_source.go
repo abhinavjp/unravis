@@ -43,8 +43,11 @@ type eventFetch struct {
 // returns none when nothing is queued. Records already fetched when an error
 // happens are returned with it. newestID reads the newest record ID in the
 // channel (the log-clear probe); ok=false on any failure. resubscribeAfter
-// re-creates the subscription just after record id (id==0: at the end of the
-// log); it returns errSubscribedFromNow when it had to start at the end instead.
+// re-creates the subscription so that it delivers every record after record id
+// again (id==0: every record after the position the source first opened at). It
+// returns nil only when it can replay that way. It returns errSubscribedFromNow
+// when it had to start at the end of the log instead (the position was gone, or
+// unknown), so records may have been missed.
 // close releases every native handle and is safe to call twice.
 type eventSource interface {
 	next(max int) ([]eventFetch, error)
@@ -123,18 +126,17 @@ func (s *eventSubscriptions) query(channel uint8, afterID uint64, _ time.Time, b
 		err := st.src.resubscribeAfter(afterID)
 		switch {
 		case err == nil:
-			// With a bookmark (afterID>0) the subscription delivers everything
-			// after the last acknowledged record again, so drop what is buffered.
-			// With nothing acknowledged yet it restarts at the end of the log and
-			// delivers none of it again: keep the buffer.
-			if afterID > 0 {
-				st.buf = nil
-			}
+			// The subscription replays everything after the last acknowledged
+			// record (or after its opening position when none is), so what is
+			// buffered comes again: drop it.
+			st.buf = nil
 			st.broken = false
 		case errors.Is(err, errSubscribedFromNow):
+			// Restarted at the end of the log: the buffer is not replayed, keep it.
 			st.broken = false
-			if afterID > 0 {
-				st.gap = afterID
+			st.gap = afterID
+			if st.gap == 0 {
+				st.gap = 1 // nothing acknowledged yet: loss is possible, count unknown
 			}
 		default:
 			return res, err
@@ -170,10 +172,17 @@ func (s *eventSubscriptions) query(channel uint8, afterID uint64, _ time.Time, b
 	}
 
 	var lastServed uint64
+	idless := 0
+	cleared := false
 	for _, f := range st.buf[:served] {
 		res.attempted++
 		if f.ev.RecordID != 0 {
 			lastServed = f.ev.RecordID
+			if afterID > 0 && f.ev.RecordID < afterID {
+				cleared = true // an ID below the cursor: the log was cleared and IDs restarted
+			}
+		} else {
+			idless++
 		}
 		if f.readable {
 			res.rows = append(res.rows, f.ev)
@@ -183,10 +192,21 @@ func (s *eventSubscriptions) query(channel uint8, afterID uint64, _ time.Time, b
 	}
 	if lastServed != 0 {
 		res.lastID = lastServed
-	} else if served > 0 {
+	}
+	if idless > 0 {
 		// Records without a usable ID cannot be matched to an acknowledgement:
-		// let them go rather than serve them again.
-		st.buf = append(st.buf[:0], st.buf[served:]...)
+		// let them go rather than serve (and count) them again.
+		kept := st.buf[:0]
+		for i, f := range st.buf {
+			if i < served && f.ev.RecordID == 0 {
+				continue
+			}
+			kept = append(kept, f)
+		}
+		st.buf = kept
+	}
+	if cleared {
+		res.reset, res.lost = true, afterID
 	}
 
 	// Log clear: a round that fetched nothing while the cursor is above zero may

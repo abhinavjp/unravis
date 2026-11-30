@@ -3,6 +3,7 @@
 package blackbox
 
 import (
+	"errors"
 	"fmt"
 	"time"
 	"unsafe"
@@ -91,6 +92,7 @@ type winEventSource struct {
 	sub     uintptr
 	drained bool // EvtNext returned NO_MORE_ITEMS and the signal has not fired since
 	closed  bool
+	origin  uint64 // newest record ID when the source first opened (0: unknown): the replay point while nothing is acknowledged
 }
 
 // openEventSource opens the channel's subscription at the end of the log, which
@@ -121,6 +123,11 @@ func openEventSource(channel uint8) (eventSource, error) {
 		return nil, fmt.Errorf("EvtCreateRenderContext: %w", e)
 	}
 	s.ctx = ctx
+	// Read the newest record ID BEFORE subscribing, so that a record written in
+	// between is replayed (a duplicate at worst) rather than lost.
+	if id, ok := newestRecordID(name); ok {
+		s.origin = id
+	}
 	if err := s.subscribe(0); err != nil {
 		s.close()
 		return nil, err
@@ -204,8 +211,10 @@ func (s *winEventSource) next(max int) ([]eventFetch, error) {
 func (s *winEventSource) newestID() (uint64, bool) { return newestRecordID(s.name) }
 
 // resubscribeAfter closes the broken subscription and opens a new one just after
-// record id. If the bookmark cannot be used it starts at the end of the log and
-// reports errSubscribedFromNow so the caller can mark the gap.
+// record id, or just after the opening position when id is 0. If that record is
+// gone (the log wrapped or was cleared) or unknown, it starts at the end of the
+// log and reports errSubscribedFromNow so the caller can mark the gap. Any other
+// failure is returned and the next round tries again.
 func (s *winEventSource) resubscribeAfter(id uint64) error {
 	if s.closed {
 		return errEventsClosed
@@ -213,16 +222,33 @@ func (s *winEventSource) resubscribeAfter(id uint64) error {
 	s.closeSub()
 	windows.ResetEvent(s.sig)
 	s.drained = false
-	if id > 0 && s.subscribe(id) == nil {
-		return nil
+	from := id
+	if from == 0 {
+		from = s.origin
+	}
+	if from > 0 {
+		err := s.subscribe(from)
+		if err == nil {
+			return nil
+		}
+		if !isStaleBookmark(err) {
+			return err
+		}
 	}
 	if err := s.subscribe(0); err != nil {
 		return err
 	}
-	if id > 0 {
-		return errSubscribedFromNow
+	return errSubscribedFromNow
+}
+
+// isStaleBookmark is true when the service says the bookmarked record no longer
+// exists in the log (ERROR_EVT_QUERY_RESULT_STALE or _INVALID_POSITION).
+func isStaleBookmark(err error) bool {
+	var en windows.Errno
+	if errors.As(err, &en) {
+		return uint32(en) == 15011 || uint32(en) == 15012
 	}
-	return nil
+	return false
 }
 
 func (s *winEventSource) closeSub() {

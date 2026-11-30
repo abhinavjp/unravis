@@ -19,10 +19,11 @@ type fakeSubscription struct {
 	pos        int
 	unreadable map[uint64]bool
 
-	failNext   error // returned once by the next read, no records
-	partialErr error // returned once WITH the records that read fetched
-	resubErr   error // returned by every resubscribeAfter while set
-	stale      bool  // resubscribeAfter starts at the end of the log
+	failNext   error  // returned once by the next read, no records
+	partialErr error  // returned once WITH the records that read fetched
+	resubErr   error  // returned by every resubscribeAfter while set
+	stale      bool   // resubscribeAfter starts at the end of the log
+	originID   uint64 // id==0 replays the records after this one (the source's opening position)
 
 	nextCalls, newestCalls, resubCalls, closeCalls int
 	resubArgs                                      []uint64
@@ -73,8 +74,7 @@ func (f *fakeSubscription) resubscribeAfter(id uint64) error {
 		return errSubscribedFromNow
 	}
 	if id == 0 {
-		f.pos = len(f.records) // no bookmark: the subscription starts at the end
-		return nil
+		id = f.originID // nothing acknowledged: replay from the opening position
 	}
 	f.pos = 0
 	for f.pos < len(f.records) && f.records[f.pos].RecordID <= id {
@@ -264,9 +264,8 @@ func TestEventsSubscriptionFailureRecoversFromBookmark(t *testing.T) {
 	}
 }
 
-// With nothing acknowledged yet there is no bookmark: the re-create starts at the
-// end of the log and would never deliver what the failed read already fetched, so
-// the reader keeps those records and serves them.
+// With nothing acknowledged yet the re-create replays from the source's opening
+// position, so what the failed read already fetched comes again once (not twice).
 func TestEventsFailureBeforeFirstAckKeepsFetchedRecords(t *testing.T) {
 	now := time.Unix(4500, 0)
 	sys, app := &fakeSubscription{}, &fakeSubscription{}
@@ -286,7 +285,7 @@ func TestEventsFailureBeforeFirstAckKeepsFetchedRecords(t *testing.T) {
 		t.Fatalf("recovery delivered %d events with lost=%d, want 3 and 0", n, eg.Lost)
 	}
 	if !reflect.DeepEqual(sys.resubArgs, []uint64{0}) {
-		t.Fatalf("re-creates = %v, want one from the end of the log (0)", sys.resubArgs)
+		t.Fatalf("re-creates = %v, want one from the opening position (0)", sys.resubArgs)
 	}
 	eg.Ack()
 	if got := g.committed.load().ch[0]; got != 3 {
@@ -487,6 +486,97 @@ func TestEventsSubscribeXPathHasNoCursorTerm(t *testing.T) {
 			if strings.Contains(q, bad) {
 				t.Fatalf("channel %s subscription query has %q: %s", ch.name, bad, q)
 			}
+		}
+	}
+}
+
+// Events written while the subscription is down, before anything was
+// acknowledged, are replayed from the opening position: none is lost.
+func TestEventsOutageBeforeFirstAckReplaysFromTheOpeningPosition(t *testing.T) {
+	now := time.Unix(6000, 0)
+	sys, app := &fakeSubscription{}, &fakeSubscription{}
+	g, _ := subsGroup(sys, app)
+	if v, err := g.Collect(now, 15); err != nil || v != nil {
+		t.Fatalf("empty first round = (%v, %v)", v, err)
+	}
+	sys.failNext = errors.New("EvtNext: RPC unavailable")
+	if _, err := g.Collect(now.Add(15*time.Second), 15); err == nil {
+		t.Fatal("want the failing round to return an error")
+	}
+	sys.add(1, 2, now.Add(20*time.Second)) // written while the subscription was down
+	v, err := g.Collect(now.Add(30*time.Second), 15)
+	if err != nil || v == nil {
+		t.Fatalf("recovery round = (%v, %v), want the two events", v, err)
+	}
+	if eg := v.(*EventsGroup); eventCount(eg) != 2 || eg.Lost != 0 {
+		t.Fatalf("recovery delivered %d with lost=%d, want 2 and 0", eventCount(eg), eg.Lost)
+	}
+}
+
+// When the opening position is gone too, the loss is reported even though no
+// record was ever acknowledged.
+func TestEventsOutageBeforeFirstAckReportsLossWhenThePositionIsGone(t *testing.T) {
+	now := time.Unix(6100, 0)
+	sys, app := &fakeSubscription{}, &fakeSubscription{}
+	g, _ := subsGroup(sys, app)
+	_, _ = g.Collect(now, 15)
+	sys.failNext = errors.New("EvtNext: RPC unavailable")
+	_, _ = g.Collect(now.Add(15*time.Second), 15)
+	sys.stale = true
+	v, err := g.Collect(now.Add(30*time.Second), 15)
+	if err != nil || v == nil {
+		t.Fatalf("recovery round = (%v, %v), want a batch carrying the loss marker", v, err)
+	}
+	if eg := v.(*EventsGroup); eg.Lost == 0 {
+		t.Fatal("want Lost > 0 when the opening position is gone")
+	}
+}
+
+// After a log clear the first new event has an ID below the cursor. It must
+// report the reset even though the round served a record.
+func TestEventsLogClearWithANewEventInTheSameRound(t *testing.T) {
+	now := time.Unix(6200, 0)
+	sys, app := &fakeSubscription{}, &fakeSubscription{}
+	sys.add(1, 100, now)
+	g, _ := subsGroup(sys, app)
+	v, err := g.Collect(now, 15)
+	if err != nil || v == nil {
+		t.Fatalf("first round = (%v, %v)", v, err)
+	}
+	v.(*EventsGroup).Ack()
+	sys.records = []rawEvent{ev(1, 2, 51, 3, now.Add(time.Minute))} // IDs restarted
+	sys.pos = 0
+	v, err = g.Collect(now.Add(15*time.Second), 15)
+	if err != nil || v == nil {
+		t.Fatalf("round after clear = (%v, %v)", v, err)
+	}
+	if eg := v.(*EventsGroup); eg.Lost == 0 || eventCount(eg) != 1 {
+		t.Fatalf("after clear: %d events, lost=%d, want 1 event and Lost > 0", eventCount(eg), eg.Lost)
+	}
+}
+
+// A fetched record with no usable ID after the last served ID is counted once.
+func TestEventsIdlessRecordAfterTheLastIDIsNotServedTwice(t *testing.T) {
+	now := time.Unix(6300, 0)
+	sys, app := &fakeSubscription{}, &fakeSubscription{}
+	sys.add(1, 1, now)
+	sys.records = append(sys.records, ev(1, 0, 51, 3, now.Add(time.Second)))
+	sys.unreadable = map[uint64]bool{0: true}
+	g, _ := subsGroup(sys, app)
+	v, err := g.Collect(now, 15)
+	if err != nil || v == nil {
+		t.Fatalf("first round = (%v, %v)", v, err)
+	}
+	eg := v.(*EventsGroup)
+	failed := eg.Unreadable
+	eg.Ack()
+	v, err = g.Collect(now.Add(15*time.Second), 15)
+	if err != nil {
+		t.Fatalf("second round: %v", err)
+	}
+	if v != nil {
+		if e2 := v.(*EventsGroup); e2.Unreadable != 0 {
+			t.Fatalf("the ID-less record was counted again (%d, first round %d)", e2.Unreadable, failed)
 		}
 	}
 }
