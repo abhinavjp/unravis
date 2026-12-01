@@ -62,12 +62,12 @@ const (
 	// test bound (not a documented budget number); the measured figure is ~68 KiB
 	// per tick, and the limit keeps ~3.8x headroom so a cardinality/scan
 	// regression that balloons allocations fails the gate. See the report.
-	compMaxBytesPerTick = 256 << 10
+	compMaxBytesPerTick = 150000
 	// compMaxRetainedGrowth bounds retained (post-GC) heap growth between the end
 	// of warmup and the end of the run: engines reuse history, the resolver prunes
 	// retired identities, the manifest is capped, so retained state must be flat.
 	// Measured growth is ~24 KiB; the limit keeps generous headroom.
-	compMaxRetainedGrowth = 1 << 20
+	compMaxRetainedGrowth = 64 << 10
 	// compMaxGoroutineGrowth bounds goroutine growth across the run. Each tick's
 	// workers deliver within the tick, so the count must return to baseline.
 	compMaxGoroutineGrowth = 4

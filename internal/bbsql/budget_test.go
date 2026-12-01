@@ -32,7 +32,7 @@ const (
 	// C13 is a CPU budget, not a wall-clock one: 1% of one core over a 15 s tick
 	// is 150 ms of process CPU per tick.
 	budgetMeanTickCPU  = 150 * time.Millisecond
-	budgetTickAllocCap = 10 << 20
+	budgetTickAllocCap = 512 << 10 // measured about 245 KB a tick
 	budgetGoroutineCap = 0
 	// C13's literal per-sample byte bound. Reported, not relaxed (owner decision).
 	c13SampleByteBound = 2048
