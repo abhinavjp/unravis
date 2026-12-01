@@ -15,7 +15,7 @@ func TestPeerPIDsNamesTheProcessThatAcceptedThisConnection(t *testing.T) {
 	if err != nil {
 		t.Skip("no loopback listener: " + err.Error())
 	}
-	defer ln.Close()
+	defer func() { _ = ln.Close() }()
 	accepted := make(chan net.Conn, 1)
 	go func() {
 		if c, aerr := ln.Accept(); aerr == nil {
@@ -26,9 +26,9 @@ func TestPeerPIDsNamesTheProcessThatAcceptedThisConnection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 	srv := <-accepted
-	defer srv.Close()
+	defer func() { _ = srv.Close() }()
 
 	port := ln.Addr().(*net.TCPAddr).Port
 	local := conn.LocalAddr().(*net.TCPAddr).Port
@@ -50,10 +50,10 @@ func TestListenerTrustedRefusesAUserProcess(t *testing.T) {
 	if err != nil {
 		t.Skip("no loopback listener: " + err.Error())
 	}
-	defer ln.Close()
+	defer func() { _ = ln.Close() }()
 	go func() {
 		if c, aerr := ln.Accept(); aerr == nil {
-			defer c.Close()
+			defer func() { _ = c.Close() }()
 			time.Sleep(2 * time.Second)
 		}
 	}()
@@ -61,8 +61,8 @@ func TestListenerTrustedRefusesAUserProcess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer c.Close()
-	if pidTrusted(uint32(os.Getpid())) {
+	defer func() { _ = c.Close() }()
+	if pidTrusted(uint32(os.Getpid())) { //nolint:gosec // the pid is a small positive number
 		t.Skip("running as a service: a user process cannot be tested here")
 	}
 	if err := listenerTrusted(c, ln.Addr().(*net.TCPAddr).Port); err != ErrUntrustedListener {

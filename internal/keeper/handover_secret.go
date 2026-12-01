@@ -78,7 +78,7 @@ func (b *Backend) secretHandover(_ context.Context, c *Call) (any, error) {
 		return nil, errSecretInvalid
 	}
 	c.Record = a.Kind
-	doc, err := json.Marshal(secretDoc{V: secretDocVersion, Kind: a.Kind, User: a.User, Password: a.Password})
+	doc, err := json.Marshal(secretDoc{V: secretDocVersion, Kind: a.Kind, User: a.User, Password: a.Password}) //nolint:gosec // the document is sealed before it is stored
 	if err != nil {
 		return nil, &WireError{Code: CodeInternal, Message: "The sign-in details could not be prepared for the Blackbox."}
 	}

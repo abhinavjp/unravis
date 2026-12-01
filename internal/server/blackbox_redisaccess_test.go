@@ -19,7 +19,7 @@ import (
 )
 
 const (
-	redisCredPath  = "/api/blackbox/this-pc/redis/credential"
+	redisCredPath  = "/api/blackbox/this-pc/redis/credential" //nolint:gosec // a URL path, not a credential
 	redisClearPath = "/api/blackbox/this-pc/redis/credential/clear"
 	plantedSecret  = "PLANTED-SECRET-pw-12345"
 	plantedUser    = "planted-user"

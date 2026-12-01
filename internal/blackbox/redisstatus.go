@@ -137,11 +137,11 @@ func ReadRedisStatus(folder string, now time.Time) RedisStatus {
 	if fi, err := os.Lstat(path); err != nil || !fi.Mode().IsRegular() {
 		return unknown
 	}
-	f, err := os.Open(path)
+	f, err := os.Open(path) //nolint:gosec // a fixed name inside the recorder's own folder
 	if err != nil {
 		return unknown
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	if fi, err := f.Stat(); err != nil || !fi.Mode().IsRegular() || fi.Size() > redisStatusMaxBytes {
 		return unknown
 	}

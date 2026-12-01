@@ -37,7 +37,7 @@ const (
 	// OpClearSQLLogin deletes the saved SQL login.
 	OpClearSQLLogin Op = "clear-sql-login"
 	// OpSetRedisPassword tests a Redis password the key keeper holds and saves it sealed; OpClearRedisPassword deletes the saved one.
-	OpSetRedisPassword   Op = "set-redis-password"
+	OpSetRedisPassword   Op = "set-redis-password" //nolint:gosec // an operation name, not a credential
 	OpClearRedisPassword Op = "clear-redis-password"
 )
 

@@ -41,7 +41,7 @@ func peerPIDs(port, localPort int) ([]uint32, error) {
 			buf = make([]byte, size)
 			p = unsafe.Pointer(&buf[0])
 		}
-		r, _, _ := procGetExtendedTcpTable.Call(uintptr(p), uintptr(unsafe.Pointer(&size)), 0, afInet, tcpTableOwnerPidAll, 0)
+		r, _, _ := procGetExtendedTcpTable.Call(uintptr(p), uintptr(unsafe.Pointer(&size)), 0, afInet, tcpTableOwnerPidAll, 0) //nolint:gosec // the Windows table call needs raw pointers
 		if r == errInsufficientBuffer {
 			size += 4096 // the table can grow between the two calls
 			continue

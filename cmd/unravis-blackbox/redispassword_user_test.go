@@ -16,7 +16,7 @@ import (
 
 const (
 	markUser = "mkuser-ZX91"
-	markPass = "mkpass-QW73"
+	markPass = "mkpass-QW73" //nolint:gosec // test value, not a real credential
 )
 
 func credJSON(user, pw string) string {

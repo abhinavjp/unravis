@@ -15,7 +15,7 @@ import (
 
 const (
 	redisUser   = "cache-reader"
-	redisSecret = "Zx9!redis-typed-SECRET"
+	redisSecret = "Zx9!redis-typed-SECRET" //nolint:gosec // test value, not a real credential
 )
 
 type secretDocGot struct {

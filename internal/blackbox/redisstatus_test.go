@@ -122,7 +122,7 @@ func TestRedisStatusFailedWriteIsRetriedOnNextSample(t *testing.T) {
 }
 
 func TestRedisStatusHoldsNoSecretOrUser(t *testing.T) {
-	const user, pw = "marker-user-7f3a91", "marker-pass-c5d20e"
+	const user, pw = "marker-user-7f3a91", "marker-pass-c5d20e" //nolint:gosec // test values, not real credentials
 	f := newRedisFake(t)
 	f.password, f.user = pw, user
 	g, cfg := newStatusGroup(t, f)

@@ -35,7 +35,7 @@ type RedisWords struct {
 	LastOK        *time.Time `json:"lastOK,omitempty"`
 }
 
-var redisSay = map[string]string{
+var redisSay = map[string]string{ //nolint:gosec // sentences for the owner, not credentials
 	RedisOK:                   "Redis is being recorded.",
 	RedisWordNoPasswordNeeded: "Redis is being recorded. It does not ask for a password.",
 	RedisPasswordNeeded:       "Redis asks for a password and the recorder has none saved. Make a read-only user for the recorder and save its password in Unravis.",
@@ -50,7 +50,7 @@ var redisSay = map[string]string{
 
 // redisSayVersionUnknown replaces the sentence while the recorder has not read the Redis version: before version 6 there
 // are no users, so the read-only user step is only offered once the version is known.
-var redisSayVersionUnknown = map[string]string{
+var redisSayVersionUnknown = map[string]string{ //nolint:gosec // sentences for the owner, not credentials
 	RedisPasswordNeeded:  "Redis asks for a password and the recorder has none saved. Save the Redis password in Unravis first. The step to make a read-only user is offered once the recorder has read the Redis version.",
 	RedisPasswordRefused: "Redis refused the saved password. Check it and save it again. The step to make a read-only user is offered once the recorder has read the Redis version.",
 	RedisDenied:          "Redis let the recorder in, but this user may not read the Redis figures. Save a password that may read them. The step to make a read-only user is offered once the recorder has read the Redis version.",
