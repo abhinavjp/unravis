@@ -126,7 +126,7 @@ export interface ThisPc {
   redisHasCredential?: boolean;
   /** Time of the last good Redis read. */
   redisLastOK?: string;
-  /** The recorder's own MongoDB state: ok, no-credential-needed, credential-needed, auth-refused, wide, down, denied, not-installed or unknown. */
+  /** The recorder's own MongoDB state: ok, no-credential-needed, credential-needed, auth-refused, wide, down, not-trusted, denied, not-installed or unknown. */
   mongoState?: string;
   /** The server's own plain sentence for that state. Shown as it comes. */
   mongoSay?: string;

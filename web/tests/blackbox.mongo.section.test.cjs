@@ -14,6 +14,7 @@ const EXPECTED = {
   'down': 'down',
   'wide': 'wide',
   'denied': 'denied',
+  'not-trusted': 'not-trusted',
   'not-installed': 'not-installed',
   'unknown': 'unknown'
 };
@@ -51,7 +52,7 @@ test('the script is withheld unless the server says to show it', () => {
 });
 
 test('which kinds need action, and the saved flag and time', () => {
-  const need = ['credential-needed', 'auth-refused', 'denied', 'wide', 'down'];
+  const need = ['credential-needed', 'auth-refused', 'denied', 'wide', 'down', 'not-trusted'];
   for (const state of Object.keys(EXPECTED)) assert.equal(m.mongoSectionOf({ mongoState: state }).needsAction, need.includes(state), state);
   const s = m.mongoSectionOf({ mongoState: 'ok', mongoHasCredential: true, mongoLastOK: '2026-12-01T10:00:00Z' }, (x) => 'at ' + x);
   assert.equal(s.hasCredential, true);

@@ -8,7 +8,7 @@
 
   // The summary line and the cards of the Blackbox status screen: how much is recorded and, for each part it looks at, what Unravis could read.
   // Every figure comes from the recorder's own files and status page or from its settings. A part with nothing read has no card.
-  let { item, thisPc, onRedis }: { item: BlackboxItem; thisPc: ThisPc; onRedis?: (opener: HTMLElement) => void } = $props();
+  let { item, thisPc, onRedis, onMongo }: { item: BlackboxItem; thisPc: ThisPc; onRedis?: (opener: HTMLElement) => void; onMongo?: (opener: HTMLElement) => void } = $props();
 
   const when = (iso: string) => shownTime(iso, timeZone.zone);
   const parts = $derived(stripParts(item, item.facts?.firstSample ? when(item.facts.firstSample) : ''));
@@ -31,6 +31,9 @@
           <p>{c.note}</p>
           {#if c.action && onRedis && c.id === 'redis'}
             <div class="bbs-action"><button type="button" class={c.tone === 'good' ? 'quiet-button' : 'secondary-button'} data-card-action="redis" onclick={(e) => onRedis(e.currentTarget)}>{c.action.label}</button></div>
+          {/if}
+          {#if c.action && onMongo && c.id === 'mongo'}
+            <div class="bbs-action"><button type="button" class={c.tone === 'good' ? 'quiet-button' : 'secondary-button'} data-card-action="mongo" onclick={(e) => onMongo(e.currentTarget)}>{c.action.label}</button></div>
           {/if}
         </li>
       {/each}

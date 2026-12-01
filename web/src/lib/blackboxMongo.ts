@@ -1,7 +1,7 @@
 import type { MongoCredentialRequest, ThisPc } from './blackbox';
 import { MONGOC_TEXT } from './copy/blackboxMongoCopy';
 
-export type MongoKind = 'recording' | 'none' | 'refused' | 'down' | 'wide' | 'denied' | 'not-installed' | 'unknown';
+export type MongoKind = 'recording' | 'none' | 'refused' | 'down' | 'wide' | 'denied' | 'not-trusted' | 'not-installed' | 'unknown';
 
 export interface MongoSection {
   kind: MongoKind;
@@ -25,14 +25,15 @@ const KIND_OF_STATE: Record<string, MongoKind> = {
   'auth-refused': 'refused',
   'down': 'down',
   'wide': 'wide',
+  'not-trusted': 'not-trusted',
   'denied': 'denied',
   'not-installed': 'not-installed'
 };
 
-const NEEDS_ACTION: MongoKind[] = ['none', 'refused', 'denied', 'wide', 'down'];
+const NEEDS_ACTION: MongoKind[] = ['none', 'refused', 'denied', 'wide', 'down', 'not-trusted'];
 
 type CopyKey = keyof typeof MONGOC_TEXT.chip;
-const copyKey = (kind: MongoKind): CopyKey => (kind === 'not-installed' ? 'notInstalled' : kind) as CopyKey;
+const copyKey = (kind: MongoKind): CopyKey => (kind === 'not-trusted' ? 'notTrusted' : kind === 'not-installed' ? 'notInstalled' : kind) as CopyKey;
 
 export const mongoChipFor = (kind: MongoKind): string => MONGOC_TEXT.chip[copyKey(kind)];
 export const mongoButtonFor = (kind: MongoKind): string => MONGOC_TEXT.button[copyKey(kind)];

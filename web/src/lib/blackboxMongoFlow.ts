@@ -8,7 +8,7 @@ import type { Mode, Step1Plan } from './blackboxRedisFlow';
 export { clock, splitTicks, stepDots, startMode, undoPart };
 export type { Mode, Step1Plan };
 
-export type MongoFlowKind = 'recording' | 'none' | 'refused' | 'down' | 'wide' | 'not-installed' | 'unknown';
+export type MongoFlowKind = 'recording' | 'none' | 'refused' | 'down' | 'wide' | 'not-trusted' | 'not-installed' | 'unknown';
 
 /** The part of the Mongo section the popup reads. The server's Mongo section has these fields. */
 export interface MongoFlowSection {

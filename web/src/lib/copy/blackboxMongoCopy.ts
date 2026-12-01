@@ -7,6 +7,7 @@ export const MONGOC_TEXT = {
     down: 'Cannot reach',
     wide: 'Too many rights',
     denied: 'Needs read rights',
+    notTrusted: 'Another program uses the port',
     notInstalled: 'Not installed',
     unknown: 'Not reported yet'
   },
@@ -17,6 +18,7 @@ export const MONGOC_TEXT = {
     down: 'Check again',
     wide: 'Fix sign-in',
     denied: 'Fix sign-in',
+    notTrusted: 'Check again',
     notInstalled: '',
     unknown: 'Check again'
   },
@@ -24,7 +26,7 @@ export const MONGOC_TEXT = {
     switch (kind) {
       case 'recording': return 'Manage ' + name;
       case 'refused': case 'wide': case 'denied': return 'Fix sign-in for ' + name;
-      case 'down': case 'unknown': return 'Check ' + name + ' again';
+      case 'down': case 'notTrusted': case 'unknown': return 'Check ' + name + ' again';
       case 'notInstalled': return name + ' is not installed';
       default: return 'Connect ' + name;
     }
@@ -37,6 +39,7 @@ export const MONGOC_TEXT = {
     down: 'Cannot reach MongoDB at that address. Start it on the server or fix the address, then check again.',
     wide: 'This user can do more than read. Make a read-only user and save that one instead.',
     denied: 'The recorder signed in, but MongoDB would not let it read. Give the user read rights, then press Check again.',
+    notTrusted: 'Another program uses the MongoDB port, so the recorder did not sign in. Press Check again once that is sorted out.',
     notInstalled: 'MongoDB was not found on this PC.',
     unknown: 'The recorder has not reported on MongoDB yet. Press Check again.'
   },
