@@ -5,17 +5,19 @@
   import { REDISX_TEXT as T } from '../lib/copy/blackboxRedisConnectCopy';
   import { redisBodyOk, redisCredentialBody, redisSectionOf } from '../lib/blackboxRedis';
   import { READ_ONLY_USER, clock, mayCheck, resultText, scriptWithPassword, skip2For, splitTicks, startMode, step1Plan, stepDots, stepTwoText, undoPart, type Mode, type Skip2 } from '../lib/blackboxRedisFlow';
+  import { TOUR_TEXT as TT } from '../lib/copy/blackboxTourCopy';
   import WizardDialog from './blackboxWizard/WizardDialog.svelte';
 
   // The "Connect Redis to the recorder" popup for Redis on this PC. Every state comes from the recorder's own answer.
   // The recorder can only test a password that is already sealed, so Check saves a typed password first. The password lives only in
   // this component, is cleared after every call that sends it (even a failed one) and is never kept anywhere else.
-  let { thisPc, open, onClose, onChecked, onOpenCharts, serverLabel = T.thisPc }: {
+  let { thisPc, open, onClose, onChecked, onOpenCharts, onTutorial, serverLabel = T.thisPc }: {
     thisPc: ThisPc;
     open: boolean;
     onClose: () => void;
     onChecked?: (found: ThisPc) => void;
     onOpenCharts?: () => void;
+    onTutorial?: () => void;
     serverLabel?: string;
   } = $props();
   const uid = $props.id();
@@ -220,6 +222,7 @@
   {#snippet header()}
     <h2 id={titleId} class="title" tabindex="-1">{mode === 'manage' ? T.manageTitle : T.title}</h2>
     <p class="sub">{serverLabel}</p>
+    {#if onTutorial}<div class="tut"><button type="button" class="secondary-button" title={TT.startHint} disabled={busy !== ''} data-tour="tutorial-connect" onclick={onTutorial}>{TT.start}</button></div>{/if}
     {#if mode === 'flow'}<p class="stepline">{T.stepLine(step, T.stepLabels[step - 1])}</p>{/if}
   {/snippet}
 
@@ -328,6 +331,7 @@
 </WizardDialog>
 
 <style>
+  .tut { display: flex; }
   .title { margin: 0; font-size: 20px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
   .title:focus { outline: none; }
   .sub { margin: 0; font-size: 13px; color: var(--text-2); }

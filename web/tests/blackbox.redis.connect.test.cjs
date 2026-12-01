@@ -98,3 +98,14 @@ test('the intro, the old-Redis words and the buttons are the prototype\'s', () =
   assert.deepEqual([REDISX_TEXT.check, REDISX_TEXT.next, REDISX_TEXT.makeUser, REDISX_TEXT.testAgain, REDISX_TEXT.ranIt, REDISX_TEXT.done], ['Check', 'Next', 'Make the read-only user', 'Test again', 'I ran the script. Test it', 'Done']);
   assert.ok(!/timeline as a Redis lane|Redis lane/.test(JSON.stringify(REDISX_TEXT)), 'the timeline lane is not built yet');
 });
+
+test('the connect popup has a Start the tutorial button that closes it and starts the full tour', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const dlg = fs.readFileSync(path.join(__dirname, '../src/components/BlackboxRedisConnect.svelte'), 'utf8');
+  const panel = fs.readFileSync(path.join(__dirname, '../src/components/BlackboxPanel.svelte'), 'utf8');
+  assert.match(dlg, /\{TT\.start\}/);
+  assert.match(dlg, /title=\{TT\.startHint\}/);
+  assert.match(dlg, /onclick=\{onTutorial\}/);
+  assert.match(panel, /onTutorial=\{\(\) => \{ redisOpen = false; startFullTour\(redisOpener/);
+});

@@ -630,7 +630,8 @@
       <RedisConnect {thisPc} open={redisOpen} serverLabel={T.rowThisPc}
         onClose={() => { redisOpen = false; redisOpener?.focus(); }}
         onChecked={(found) => { if (list) list = { ...list, thisPc: { ...found, updateAvailable: list.thisPc.updateAvailable, recorderVersion: list.thisPc.recorderVersion, programVersion: list.thisPc.programVersion } }; }}
-        onOpenCharts={() => { redisOpen = false; if (current) chartsFor = current; }} />
+        onOpenCharts={() => { redisOpen = false; if (current) chartsFor = current; }}
+        onTutorial={() => { redisOpen = false; startFullTour(redisOpener ?? null); }} />
     {/if}
   </div>
 </Drawer>
