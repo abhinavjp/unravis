@@ -627,6 +627,10 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		return ans.ok(text, extra)
 	case "status":
 		return runStatus(*folder, paths.ConfigPath, d, ans)
+	case "sql-revoke-script":
+		return runSQLRevokeScript(ans)
+	case "update-status":
+		return runUpdateStatus(paths.ConfigPath, d, ans)
 	case "redis-status":
 		return runRedisStatus(paths.ConfigPath, d, ans)
 	case "mongo-status":
