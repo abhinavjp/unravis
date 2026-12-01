@@ -1,10 +1,12 @@
 package bbredis
 
 import (
+	"math"
 	"regexp"
 	"sort"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // Everything here turns a server answer into numbers and fixed names. Nothing that can hold a key, a value, an
@@ -55,7 +57,7 @@ func Numbers(info map[string]string) map[string]float64 {
 	out := map[string]float64{}
 	for _, k := range InfoNumbers {
 		if v, ok := info[k]; ok {
-			if f, err := strconv.ParseFloat(strings.TrimSpace(v), 64); err == nil {
+			if f, err := strconv.ParseFloat(strings.TrimSpace(v), 64); err == nil && !math.IsNaN(f) && !math.IsInf(f, 0) {
 				out[k] = f
 			}
 		}
@@ -75,6 +77,19 @@ func Words(info map[string]string) map[string]string {
 		}
 	}
 	return out
+}
+
+// addSat adds two counts and stops at the largest number instead of wrapping negative. A single value too large to
+// parse is dropped, but a sum is the only way to see the other databases, so it is kept at the cap; map order must not
+// change the answer.
+func addSat(a, b int64) int64 {
+	if b > 0 && a > math.MaxInt64-b {
+		return math.MaxInt64
+	}
+	if b < 0 && a < math.MinInt64-b {
+		return math.MinInt64
+	}
+	return a + b
 }
 
 // Keyspace sums the keys and the keys with an expiry over all databases ("db0:keys=3,expires=1,avg_ttl=0").
@@ -97,9 +112,9 @@ func Keyspace(info map[string]string) (keys, expires int64) {
 			}
 			switch kv[0] {
 			case "keys":
-				keys += n
+				keys = addSat(keys, n)
 			case "expires":
-				expires += n
+				expires = addSat(expires, n)
 			}
 		}
 	}
@@ -201,15 +216,20 @@ func SlowEntries(r Reply, afterID int64, keepFirstArg bool) []SlowEntry {
 		se := SlowEntry{ID: id, Unix: ts, Usec: usec, Cmd: name}
 		if keepFirstArg && keyFirst[name] && len(args) > 1 {
 			a := args[1].Str
-			if len(a) > maxArgChars {
-				a = a[:maxArgChars]
-			}
-			se.Arg = strings.Map(func(c rune) rune {
+			a = strings.Map(func(c rune) rune {
 				if c < 0x20 || c == 0x7f {
 					return -1
 				}
 				return c
 			}, a)
+			if len(a) > maxArgChars {
+				cut := maxArgChars
+				for cut > 0 && !utf8.RuneStart(a[cut]) {
+					cut--
+				}
+				a = a[:cut]
+			}
+			se.Arg = a
 		}
 		out = append(out, se)
 	}
