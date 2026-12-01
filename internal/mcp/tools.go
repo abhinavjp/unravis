@@ -324,6 +324,12 @@ func (b *Bridge) call(ctx context.Context, name string, raw json.RawMessage) (an
 		return b.slowest(ctx, raw)
 	case "audit_get_breakdown":
 		return b.breakdown(ctx, raw)
+	case "blackbox_get_status":
+		return b.blackboxStatus(ctx, raw)
+	case "blackbox_get_series":
+		return b.blackboxSeries(ctx, raw)
+	case "blackbox_get_events":
+		return b.blackboxEvents(ctx, raw)
 	default:
 		return nil, coded(CodeInternal, "unknown tool; only the advertised read-only audit tools are available")
 	}

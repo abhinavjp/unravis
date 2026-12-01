@@ -38,7 +38,7 @@ type BindingTool struct {
 // BindingTools returns the ten tools in catalog order. Every call returns fresh copies.
 func BindingTools() []BindingTool {
 	var out []BindingTool
-	for _, def := range tools() {
+	for _, def := range allTools() {
 		name, _ := def["name"].(string)
 		description, _ := def["description"].(string)
 		in := copyMap(def["inputSchema"])
@@ -139,6 +139,14 @@ func narrowing(tool string, b *schemaBuilder) map[string]any {
 	case "audit_get_activity":
 		return map[string]any{"sourceIds": array(stringSchema()), "sources": sources,
 			"rows": array(b.projected([]string{"sourceId", "controller", "action", "kind", "outcome", "initiatedAt", "completedAt", "durationMs", "apiTimeMs", "auditCreateTimeMs", "payloadRecordTimeMs"}))}
+	case "blackbox_get_status":
+		return map[string]any{"items": array(of(BlackboxItem{}))}
+	case "blackbox_get_series":
+		return map[string]any{"lines": array(of(BlackboxLine{})), "groups": array(of(BlackboxCover{})), "processes": array(of(BlackboxProcess{})),
+			"state": of(BlackboxState{}), "read": of(BlackboxRead{})}
+	case "blackbox_get_events":
+		return map[string]any{"eventIds": array(of(BlackboxEventID{})), "dumps": array(of(BlackboxDump{})), "gaps": array(of(BlackboxGap{})),
+			"markers": array(of(BlackboxMarker{})), "hostBreaks": array(of(BlackboxGap{})), "state": of(BlackboxState{}), "read": of(BlackboxRead{})}
 	}
 	return nil
 }
