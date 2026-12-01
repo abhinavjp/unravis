@@ -8,9 +8,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+
+	"api-audit-explorer/internal/bbmongo"
 )
 
 // This file is how Unravis changes the Blackbox on the PC it runs on (decision
@@ -39,6 +43,9 @@ const (
 	// OpSetRedisPassword tests a Redis password the key keeper holds and saves it sealed; OpClearRedisPassword deletes the saved one.
 	OpSetRedisPassword   Op = "set-redis-password" //nolint:gosec // an operation name, not a credential
 	OpClearRedisPassword Op = "clear-redis-password"
+	// OpSetMongoCredentials tests a Mongo login the key keeper holds and saves it sealed; OpClearMongoCredentials deletes the saved one.
+	OpSetMongoCredentials   Op = "set-mongo-credentials" //nolint:gosec // an operation name, not a credential
+	OpClearMongoCredentials Op = "clear-mongo-credentials" //nolint:gosec // an operation name, not a credential
 )
 
 // NeedsAdmin says whether an operation changes the service (a snapshot only
@@ -54,7 +61,7 @@ func (o Op) NeedsAdmin() bool { return o != OpSnapshot }
 // Update fails closed as well: it copies the program that is about to run into
 // Program Files, so that program must be the pinned build.
 func (o Op) NeedsGuard() bool {
-	return o == OpInstall || o == OpApply || o == OpUpdate || o == OpSQLSetup || o == OpSetRedisPassword
+	return o == OpInstall || o == OpApply || o == OpUpdate || o == OpSQLSetup || o == OpSetRedisPassword || o == OpSetMongoCredentials
 }
 
 // Failure reasons beyond the install and snapshot ones.
@@ -103,6 +110,14 @@ type HelperRequest struct {
 	// set-redis-password: the typed credential is held by the key keeper under a one-time id; only the id and the keeper's pipe name travel.
 	RedisHandoverID   string
 	RedisHandoverPipe string
+
+	// set-mongo-credentials: the user and password are held by the key keeper under a one-time id; only the id, the pipe, the address (no
+	// user or password in it), the authentication database and the accept flag travel.
+	MongoHandoverID   string
+	MongoHandoverPipe string
+	MongoAddress      string
+	MongoAuthDB       string
+	MongoAcceptWide   bool
 }
 
 // HelperAnswer is what the helper printed.
@@ -143,6 +158,8 @@ type HelperAnswer struct {
 	Bytes               int64  `json:"bytes"`
 	Recordings          int    `json:"recordings"`
 	Logs                int    `json:"logs"`
+	// Databases is set-mongo-credentials' count of databases the login can see; nothing else of its answer is read.
+	Databases int `json:"databases"`
 }
 
 // ThisPCError is a change that did not happen. Message is the plain sentence
@@ -194,6 +211,11 @@ func HelperArgs(req HelperRequest, cfgPath string) []string {
 		}
 	case OpSetRedisPassword:
 		args = append(args, "--secret-handover", req.RedisHandoverID, "--keeper-pipe", req.RedisHandoverPipe)
+	case OpSetMongoCredentials:
+		args = append(args, "--secret-handover", req.MongoHandoverID, "--keeper-pipe", req.MongoHandoverPipe, "--mongo-address", req.MongoAddress, "--auth-db", req.MongoAuthDB)
+		if req.MongoAcceptWide {
+			args = append(args, "--accept-wide")
+		}
 	case OpRemove:
 		if req.DeleteRecordings {
 			args = append(args, "--delete-recordings", "--confirm-name", req.ConfirmName)
@@ -471,6 +493,35 @@ func (t *ThisPC) SetRedisPassword(ctx context.Context, handoverID, keeperPipe st
 // ClearRedisPassword deletes the saved Redis password.
 func (t *ThisPC) ClearRedisPassword(ctx context.Context) error {
 	_, err := t.do(ctx, HelperRequest{Op: OpClearRedisPassword})
+	return err
+}
+
+// maxMongoDatabases is the largest database count taken from the helper's answer.
+const maxMongoDatabases = 9999
+
+// SetMongoCredentials has the helper fetch the Mongo user and password the key keeper holds under the one-time id, test them against the
+// Mongo on this PC and save them sealed. Neither is on a command line or in a file. It returns the number of databases the login can see,
+// clamped to 0..9999. An empty authDB means the helper's default.
+func (t *ThisPC) SetMongoCredentials(ctx context.Context, handoverID, keeperPipe, address, authDB string, acceptWide bool) (int, error) {
+	if handoverID == "" {
+		return 0, &ThisPCError{Reason: ReasonInvalid, Message: "There is no Mongo login to hand to the Blackbox."}
+	}
+	host, port, perr := bbmongo.ParseAddress(address)
+	if perr != nil || (authDB != "" && !bbmongo.ValidAuthDB(authDB)) {
+		return 0, &ThisPCError{Reason: ReasonInvalid, Message: "The Mongo address or authentication database is not valid. Use host:port, without a user name or password."}
+	}
+	address = net.JoinHostPort(host, strconv.Itoa(port))
+	a, err := t.do(ctx, HelperRequest{Op: OpSetMongoCredentials, MongoHandoverID: handoverID, MongoHandoverPipe: keeperPipe,
+		MongoAddress: address, MongoAuthDB: authDB, MongoAcceptWide: acceptWide})
+	if err != nil {
+		return 0, err
+	}
+	return min(max(a.Databases, 0), maxMongoDatabases), nil
+}
+
+// ClearMongoCredentials deletes the saved Mongo login.
+func (t *ThisPC) ClearMongoCredentials(ctx context.Context) error {
+	_, err := t.do(ctx, HelperRequest{Op: OpClearMongoCredentials})
 	return err
 }
 
