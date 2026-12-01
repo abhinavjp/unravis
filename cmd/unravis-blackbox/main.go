@@ -37,111 +37,6 @@ const (
 	defaultKeyName    = "readkey.sha256"
 )
 
-const usageText = `Unravis Blackbox ` + "%s" + `
-
-Usage: unravis-blackbox <command> [options]
-
-Commands that change the service (run as administrator):
-  install     Install and start the recorder as the UnravisBlackbox service.
-              Prints the read key once. Options: --name --folder --port --bind
-  start       Start the service.
-  stop        Stop the service. The current run is closed cleanly.
-  apply       Save the settings to the installed blackbox.json and restart
-              the service. A stopped service keeps them for its next start.
-  update      Replace the installed recorder program with this one and
-              restart the service if it was running. Settings, key and
-              recordings are kept; the old program is kept as .old.
-  remove      Stop and remove the service. The recordings stay.
-              --delete-recordings --confirm-name <name>  also deletes them.
-  install-sql Install the SQL service (UnravisBlackboxSql) under its own
-              virtual account, STOPPED, then print the grant to run in SSMS.
-              The Blackbox never runs the grant for you. After the grant,
-              activate the service with enable-sql.
-  enable-sql  Activate the installed SQL service after the owner grant:
-              confirms the installed settings and folder, clears the
-              persisted off latch (owner-only) and starts the service.
-  sql-status  Read-only: say in plain words where SQL recording stands (not
-              installed, needs the grant, working, turned off) and the one
-              next step. Prints the grant text when that is the next step.
-              Never connects to SQL and never starts anything. After a failed
-              connect it also says why, in one word: connect, tls, login,
-              timeout, query or other.
-  sql-fetch-cert  Read-only, this PC only, administrator only: read the public
-              certificate the local SQL Server presents and save it as
-              server.der in the SQL data folder. Prints its SHA-256, subject
-              and expiry. No login, no password, no setting changed. Then pin
-              it with: config set probe.serverCertificate fetched
-  set-sql-login   Save one SQL login (or a server on another machine) sealed
-              inside the locked SQL folder. Reads {"server","user","password",
-              "trustServerCertificate"} from --login-stdin, or from
-              --login-file with --login-sha256 (Unravis). Never printed.
-  setup-sql   One call for the app: install the SQL service if needed, save the
-              login (--login-file --login-sha256, or --login-handover <id>
-              --keeper-pipe <name> to fetch a saved login from the key keeper)
-              or use Windows sign-in (--windows-signin), and start it with
-              --enable.
-  clear-sql-login  Remove the saved login; the SQL service goes back to
-              Windows sign-in.
-  remove-sql  Stop and remove the SQL service, then print the revoke script.
-              --confirm-name <name>  the Blackbox name, required.
-
-Redis password (only when Redis on this PC asks for one):
-  set-redis-password    Read the password from standard input, test it against
-              Redis on this PC, and save it sealed for this PC. Never printed.
-              Administrator only. Or one of:
-              --credential-stdin  standard input is JSON {"user","password"}
-              --secret-handover <id> --keeper-pipe <name>  fetch both from the
-              key keeper
-  clear-redis-password  Remove the saved password.
-  redis-status  Read-only: say in plain words where Redis recording stands and
-              the one next step. Prints the read-only user script (for
-              redis-cli, run by the owner) when that is the next step. Never
-              connects to Redis, never reads the password, starts nothing.
-
-Mongo login (Mongo on this PC):
-  set-mongo-credentials  Read the user and password (--credential-stdin JSON
-              {"user","password"}, or --secret-handover <id> --keeper-pipe
-              <name>), test them against Mongo on this PC, and save them sealed
-              for this PC. Never printed. Administrator only.
-              --mongo-address <host:port>  required, on this PC, no user or password
-              --auth-db <name>  authentication database (admin when empty)
-              --accept-wide  accept a user with more than read-only rights
-  clear-mongo-credentials  Remove the saved login.
-  mongo-status  Read-only: say in plain words where Mongo recording stands and
-              the one next step. Prints the read-only user script (for
-              mongosh, run by the owner) when that is the next step. Never
-              connects to Mongo, never reads the login, starts nothing.
-
-Other commands:
-  config set  Change one collector (on, off, --every) or add or remove an extra
-              counter. Checked, applied, watched for a minute, and rolled back
-              by itself if the recorder is not healthy. Administrator only.
-              Also: probe.port <1-65535|clear>, probe.instance <name|clear>
-              and probe.serverCertificate <fetched|off> (the file sql-fetch-cert
-              saved). A running SQL service is restarted so it takes effect.
-  config validate <file>  Check a settings file. Changes nothing.
-  config history          The last 20 changes. Says if the chain does not verify.
-  config rollback         Put the settings from before the last change back.
-  config show Print the settings in force and every collector with its id, what
-              it reads, and whether it is on. Read-only: changes nothing.
-  bundle      One zip for one question: the recordings of the last --since (default
-              2h, up to 7d), the settings, the newest server facts and a list of
-              every file with its SHA-256, in <folder>\snapshots\. A second copy
-              of the list, with the zip's own SHA-256, is written beside it.
-              Options: --since 2h --out <name>
-  snapshot    Copy the recordings into <folder>\snapshots\<name>-<date>-<time>.
-  run         Record in this window instead of as a service (Ctrl+C to stop).
-  vm-probe    Read-only: list which VMware counters this host has and what they
-              read. Options: --samples <1-10> --json
-  diag-probe  Test, read-only: ask one running .NET process for 20 s of runtime counters, then stop it. Needs --pid.
-  version     Print the version.
-
-Options for every command:
-  --config <file>     blackbox.json (default: the installed copy, else next to this program)
-  --key-file <file>   read key hash (default: the installed copy, else next to this program)
-  --json              answer as one JSON line (for the Unravis installer)
-`
-
 // deps is everything the commands reach out to, so tests can replace it.
 type deps struct {
 	mgr      *blackbox.Manager
@@ -377,14 +272,20 @@ func (a answer) failSQL(err error) int {
 }
 
 func run(args []string, stdout, stderr io.Writer, d deps) int {
-	if len(args) == 0 || args[0] == "help" || args[0] == "-h" || args[0] == "--help" {
+	if len(args) == 0 {
 		fmt.Fprintf(stderr, usageText, version)
-		if len(args) == 0 {
-			return exitUsage
-		}
-		return exitOK
+		return exitUsage
+	}
+	if args[0] == "help" {
+		return runHelp(args[1:], stdout, stderr)
+	}
+	if args[0] == "-h" || args[0] == "--help" {
+		return runHelp(nil, stdout, stderr)
 	}
 	cmd, rest := args[0], args[1:]
+	if wantsHelp(rest) && printVerbHelp(stdout, cmd) {
+		return exitOK
+	}
 	if cmd == "version" || cmd == "--version" {
 		fmt.Fprintln(stdout, "unravis-blackbox "+version)
 		return exitOK
@@ -724,6 +625,8 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 			extra["grantScript"] = grantScript
 		}
 		return ans.ok(text, extra)
+	case "status":
+		return runStatus(*folder, paths.ConfigPath, d, ans)
 	case "redis-status":
 		return runRedisStatus(paths.ConfigPath, d, ans)
 	case "mongo-status":
