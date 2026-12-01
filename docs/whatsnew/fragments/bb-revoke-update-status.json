@@ -7,6 +7,6 @@
     }
   ],
   "changes": [
-    "Neither command uses the network or changes anything, and neither prints paths, names or secrets."
+    "Neither command uses the network or changes anything, and neither prints a path or a secret."
   ]
 }

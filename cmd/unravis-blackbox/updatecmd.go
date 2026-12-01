@@ -2,14 +2,18 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 
 	"api-audit-explorer/internal/blackbox"
 )
 
-// updateStatusNotInstalled is the only message update-status prints for a failure.
+// The only two messages update-status prints for a failure.
+const updateStatusUnreadable = "The program folder could not be read. Run this as administrator."
+
 const updateStatusNotInstalled = "The recorder program is not installed here, so there is no update state to show."
 
 // runUpdateStatus is `update-status`: read-only, no network. It looks at the installed program folder only: whether the
@@ -18,16 +22,20 @@ const updateStatusNotInstalled = "The recorder program is not installed here, so
 // but fixed words and yes or no; no path leaves this function.
 func runUpdateStatus(configPath string, d deps, ans answer) int {
 	progDir, err := d.mgr.Env.ProgramDir()
-	if err != nil || !fileExists(filepath.Join(progDir, blackbox.InstalledExeName)) {
-		return failUpdateStatus(ans)
+	installed, serr := fileState(filepath.Join(progDir, blackbox.InstalledExeName))
+	if err != nil || (serr == nil && !installed) {
+		return failUpdateStatus(ans, updateStatusNotInstalled, "not-installed")
+	}
+	previous, e1 := fileState(filepath.Join(progDir, blackbox.InstalledExeName+blackbox.OldProgramSuffix))
+	pending, e2 := fileState(filepath.Join(progDir, "updates", "pending.json"))
+	managed, e3 := fileState(filepath.Join(progDir, blackbox.ManagedMarkerName))
+	if serr != nil || e1 != nil || e2 != nil || e3 != nil {
+		return failUpdateStatus(ans, updateStatusUnreadable, "unreadable")
 	}
 	mode := "unknown"
 	if cfg, lerr := blackbox.LoadConfig(configPath); lerr == nil {
 		mode = cfg.UpdateMode()
 	}
-	previous := fileExists(filepath.Join(progDir, blackbox.InstalledExeName+blackbox.OldProgramSuffix))
-	pending := fileExists(filepath.Join(progDir, "updates", "pending.json"))
-	managed := fileExists(filepath.Join(progDir, blackbox.ManagedMarkerName))
 	fields := map[string]any{
 		"version": version, "installed": true, "previousCopy": previous, "updatePending": pending,
 		"managedByUnravis": managed, "updateMode": mode,
@@ -50,16 +58,24 @@ func updateStatusText(previous, pending, managed bool, mode string) string {
 		"This only reads the program folder. It does not look for new versions."
 }
 
-func fileExists(p string) bool {
+// fileState says whether the file is there. Only a missing file is no; any other failure (no right to look) is an error,
+// so a locked folder is never reported as an empty one.
+func fileState(p string) (bool, error) {
 	_, err := os.Stat(p)
-	return err == nil
+	if err == nil {
+		return true, nil
+	}
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	return false, err
 }
 
-func failUpdateStatus(ans answer) int {
+func failUpdateStatus(ans answer, message, reason string) int {
 	if ans.asJSON {
-		_ = json.NewEncoder(ans.out).Encode(map[string]any{"ok": false, "reason": "not-installed", "message": updateStatusNotInstalled})
+		_ = json.NewEncoder(ans.out).Encode(map[string]any{"ok": false, "reason": reason, "message": message})
 	} else {
-		_, _ = fmt.Fprintln(ans.err, updateStatusNotInstalled)
+		_, _ = fmt.Fprintln(ans.err, message)
 	}
 	return exitFail
 }

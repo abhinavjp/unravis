@@ -108,6 +108,39 @@ func TestUpdateStatusWithoutPreviousCopy(t *testing.T) {
 	assertNoPersonal(t, out, prog)
 }
 
+func TestUpdateStatusReadsTheModeFromTheSettings(t *testing.T) {
+	r, prog := updateRig(t)
+	touch(t, filepath.Join(prog, blackbox.InstalledExeName))
+	cfg := blackbox.Default()
+	cfg.Name = "box-1"
+	cfg.Folder = filepath.Join(r.dir, "rec")
+	cfg.LogPaths = []string{r.dir}
+	cfg.AutoUpdate = &blackbox.AutoUpdate{Mode: blackbox.UpdateNotify}
+	path := filepath.Join(r.dir, "bb.json")
+	if err := blackbox.SaveConfig(path, cfg, false); err != nil {
+		t.Fatal(err)
+	}
+	code, out, errs := r.do("update-status", "--json", "--config", path)
+	got := jsonOf(t, out)
+	if code != 0 || errs != "" || got["updateMode"] != blackbox.UpdateNotify {
+		t.Fatalf("code %d json %v err %q", code, got, errs)
+	}
+	if code, out, _ := r.do("update-status", "--config", path); code != 0 || !strings.Contains(out, "settings: notify") {
+		t.Fatalf("text = %q", out)
+	}
+}
+
+func TestFileStateSeesPresentAndMissing(t *testing.T) {
+	dir := t.TempDir()
+	if ok, err := fileState(filepath.Join(dir, "missing")); ok || err != nil {
+		t.Fatalf("missing: %v %v", ok, err)
+	}
+	touch(t, filepath.Join(dir, "here"))
+	if ok, err := fileState(filepath.Join(dir, "here")); !ok || err != nil {
+		t.Fatalf("present: %v %v", ok, err)
+	}
+}
+
 func TestUpdateStatusNotInstalledSaysSo(t *testing.T) {
 	r, prog := updateRig(t)
 	code, out, _ := r.do("update-status", "--json")

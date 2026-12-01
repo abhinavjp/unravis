@@ -16,10 +16,10 @@ type helpGroup struct {
 // helpGroups is the order of usageText. verbHelp holds the paragraph of each verb, so
 // `help <verb>` and `<verb> --help` print the same words usageText shows.
 var helpGroups = []helpGroup{
-	{"Commands that change the service (run as administrator):", []string{"install", "start", "stop", "apply", "update", "remove", "install-sql", "enable-sql", "sql-status", "sql-fetch-cert", "set-sql-login", "setup-sql", "clear-sql-login", "remove-sql", "sql-revoke-script"}},
+	{"Commands that change the service (run as administrator):", []string{"install", "start", "stop", "apply", "update", "remove", "install-sql", "enable-sql", "sql-status", "sql-fetch-cert", "set-sql-login", "setup-sql", "clear-sql-login", "remove-sql"}},
 	{"Redis password (only when Redis on this PC asks for one):", []string{"set-redis-password", "clear-redis-password", "redis-status"}},
 	{"Mongo login (Mongo on this PC):", []string{"set-mongo-credentials", "clear-mongo-credentials", "mongo-status"}},
-	{"Other commands:", []string{"config", "status", "update-status", "bundle", "snapshot", "run", "vm-probe", "diag-probe", "version"}},
+	{"Other commands:", []string{"config", "status", "sql-revoke-script", "update-status", "bundle", "snapshot", "run", "vm-probe", "diag-probe", "version"}},
 }
 
 var verbHelp = map[string]string{ //nolint:gosec // help prose about the read key, not a credential
@@ -116,7 +116,7 @@ var verbHelp = map[string]string{ //nolint:gosec // help prose about the read ke
               Unravis updates this recorder, and the self-update mode in the
               settings. Does not use the network and changes nothing.
               Example: unravis-blackbox update-status --json`,
-	"bundle": `  bundle     One zip for one question: the recordings of the last --since (default
+	"bundle": `  bundle      One zip for one question: the recordings of the last --since (default
               2h, up to 7d), the settings, the newest server facts and a list of
               every file with its SHA-256, in <folder>\snapshots\. A second copy
               of the list, with the zip's own SHA-256, is written beside it.
