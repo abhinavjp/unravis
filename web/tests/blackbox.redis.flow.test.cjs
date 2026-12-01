@@ -8,12 +8,22 @@ const { REDISX_TEXT: T } = loadTypeScript('src/lib/copy/blackboxRedisConnectCopy
 const sec = (kind, extra) => ({ kind, line: 'line', showScript: false, script: '', hasUserStep: true, ...extra });
 const withScript = { showScript: true, script: 'S' };
 
-test('before any Check the primary is Next, off, with the note, unless the stored state is recording', () => {
-  for (const kind of ['none', 'refused', 'down', 'old', 'denied', 'not-trusted', 'not-installed', 'unknown']) {
+test('before any Check the primary is Next, off, with the note, unless the stored state is recording or already offers the user', () => {
+  for (const kind of ['down', 'old', 'not-trusted', 'not-installed', 'unknown']) {
     const p = f.step1Plan(sec(kind, withScript), true, false, false);
     assert.deepEqual(p, { label: T.next, disabled: true, goes: 'none', note: T.nextLocked }, kind);
   }
   assert.deepEqual(f.step1Plan(sec('recording'), false, false, false), { label: T.next, disabled: false, goes: 'step4' });
+});
+
+test('before any Check, none, refused and denied with a script already offer Make the read-only user', () => {
+  for (const kind of ['none', 'refused', 'denied']) {
+    assert.deepEqual(f.step1Plan(sec(kind, withScript), false, false, false), { label: T.makeUser, disabled: false, goes: 'step2' }, kind);
+    assert.equal(f.step1Plan(sec(kind, withScript), false, true, false).disabled, true, 'busy');
+    for (const extra of [{ showScript: true, script: '' }, { showScript: false, script: 'S' }]) {
+      assert.deepEqual(f.step1Plan(sec(kind, extra), false, false, false), { label: T.next, disabled: true, goes: 'none', note: T.nextLocked }, kind);
+    }
+  }
 });
 
 test('recording goes to step 4', () => {

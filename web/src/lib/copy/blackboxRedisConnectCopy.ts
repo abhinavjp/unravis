@@ -69,7 +69,7 @@ export const REDISX_TEXT = {
   copied: 'Copied.',
   copyFailed: 'Select the text and copy it by hand.',
   newPasswordLabel: 'Choose a password for the new user',
-  newPasswordHint: 'It goes into the script for you. Write it down: the recorder needs the same one.',
+  newPasswordHint: 'Copy script puts your password in for you. The box shows a stand-in until you press Show password. Write the password down. The recorder needs the same one.',
   undoSummary: 'Undo later',
   undoLabel: 'Undo script',
   ranIt: 'I ran the script. Test it',

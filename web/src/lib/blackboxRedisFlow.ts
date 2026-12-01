@@ -24,7 +24,8 @@ export const mayCheck = (section: Pick<RedisSection, 'kind'>, accepted: boolean,
 /** The whole decision table of step 1: what the one primary button says and does. */
 export function step1Plan(section: Pick<RedisSection, 'kind' | 'showScript' | 'script'>, accepted: boolean, busy: boolean, everChecked: boolean): Step1Plan {
   const kind = section.kind;
-  if (!everChecked && kind !== 'recording') return { label: T.next, disabled: true, goes: 'none', note: T.nextLocked };
+  const offersUser = (kind === 'none' || kind === 'refused' || kind === 'denied') && section.showScript && section.script !== '';
+  if (!everChecked && kind !== 'recording' && !offersUser) return { label: T.next, disabled: true, goes: 'none', note: T.nextLocked };
   if (kind === 'recording') return { label: T.next, disabled: busy, goes: 'step4' };
   if (kind === 'none' || kind === 'refused' || kind === 'denied') {
     if (section.showScript && section.script !== '') return { label: T.makeUser, disabled: busy, goes: 'step2' };

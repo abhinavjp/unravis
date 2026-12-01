@@ -110,6 +110,7 @@
       take(found);
       const sec = redisSectionOf(found, clock);
       result = resultText(sec, new Date());
+      bad = sec.kind === 'refused' || sec.kind === 'down' || sec.kind === 'denied' || sec.kind === 'not-trusted';
       if (mode === 'manage' && sec.kind !== 'recording') mode = 'flow';
       void focusResult();
     } catch (e) { if (t === token) fail(errorText(e, T.checkFailed)); }
@@ -295,7 +296,7 @@
       <div class="script" id="{uid}-script" hidden={!scriptShown}>
         <p class="note">{T.scriptNote}</p>
         <label for="{uid}-script-text">{T.scriptLabel}</label>
-        <textarea id="{uid}-script-text" readonly spellcheck={false} rows={Math.min(10, acl.split('\n').length)} value={acl} bind:this={scriptArea}></textarea>
+        <textarea id="{uid}-script-text" readonly spellcheck={false} rows={Math.max(3, Math.min(10, acl.split('\n').length + 1))} value={acl} bind:this={scriptArea}></textarea>
         <div class="row">
           <button type="button" class="secondary-button" onclick={() => void copy(scriptForCopy(), showNew ? scriptArea : null,(n) => { copyNote = n; })}>{T.copyScript}</button>
           <span class="note" role="status">{copyNote}</span>
@@ -370,14 +371,16 @@
   .pwrow input { flex: 1 1 auto; min-width: 0; }
   .pwrow button { flex: none; min-width: 64px; min-height: 40px; }
   .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
-  .result { font-size: 14px; font-weight: 600; scroll-margin-bottom: 24px; }
+  .result { padding: var(--space-2) var(--space-3); font-size: 14px; font-weight: 600; scroll-margin-bottom: 24px; }
   .result:empty { display: none; }
   .result.boxed { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--radius-sm); }
-  .result.bad { color: var(--bad); }
+  .result.bad { color: var(--bad); border: 1px solid var(--bad); border-radius: var(--radius-sm); background: color-mix(in srgb, var(--bad) 10%, var(--surface)); }
+  .result.bad.boxed { outline-color: var(--bad); }
   .result:focus { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--radius-sm); }
-  .check { display: flex; align-items: center; gap: var(--space-2); min-height: 40px; }
+  .check { display: flex; align-items: center; gap: var(--space-2); min-height: 40px; margin-bottom: var(--space-5); }
   .check input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
   .script { display: grid; gap: var(--space-2); min-width: 0; }
+  .script textarea { margin-bottom: var(--space-2); }
   .undo > summary { width: fit-content; cursor: pointer; }
   .undo[open] > summary { margin-bottom: var(--space-3); }
   .confirm { display: grid; gap: var(--space-3); }

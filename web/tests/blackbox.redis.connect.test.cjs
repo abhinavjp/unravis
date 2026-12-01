@@ -155,6 +155,27 @@ test('P18 item 4: a primary that is off is the faded primary; Check stays on in 
   assert.match(src, /<input type="checkbox" bind:checked=\{accepted\}/);
 });
 
+test('P21 item 2: the bad result has its own border and colour tokens, padded and bold', () => {
+  assert.match(whole, /\.result \{[^}]*padding: [^;]+;[^}]*font-weight: 600/);
+  assert.match(whole, /\.result\.bad \{[^}]*color: var\(--bad\)[^}]*border: 1px solid var\(--bad\)/);
+  assert.ok(!/\.result \{[^}]*--bad/.test(whole), 'the normal result does not use the error token');
+});
+
+test('P21 item 3: the script box shows the whole script and the copy button has room', () => {
+  assert.ok(src.includes("rows={Math.max(3, Math.min(10, acl.split('\\n').length + 1))}"));
+  assert.match(whole, /\.script textarea \{[^}]*margin-bottom/);
+});
+
+test('P21 item 4: the old-Redis tick clears the foot', () => {
+  assert.match(whole, /\.check \{[^}]*margin-bottom: var\(--space-5\)/);
+});
+
+test('P21 item 5: the new password hint matches the script box', () => {
+  assert.match(REDISX_TEXT.newPasswordHint, /Copy script puts your password in/);
+  assert.match(REDISX_TEXT.newPasswordHint, /stand-in until you press Show password/);
+  assert.ok(!/goes into the script/.test(REDISX_TEXT.newPasswordHint));
+});
+
 test('P18 item 7: the undo text is only in the Undo later disclosure; the script box holds the ACL lines', () => {
   const { aclPart, undoPart } = loadTypeScript('src/lib/blackboxRedisFlow.ts');
   const text = 'ACL SETUSER unravis-bb on >x\nACL SAVE\nTo take the user away again:\nACL DELUSER unravis-bb';
@@ -165,4 +186,9 @@ test('P18 item 7: the undo text is only in the Undo later disclosure; the script
   assert.match(src, /<details class="undo">\s*<summary>\{T\.undoSummary\}<\/summary>/);
   assert.match(src, /value=\{undo\}/);
   assert.ok(!/class="more"/.test(src), 'the global triangle is kept: the disclosure is not class "more"');
+});
+
+test('P21 item 2b: a refused, down, denied or not-trusted check result is marked bad', () => {
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/components/BlackboxRedisConnect.svelte'), 'utf8');
+  assert.match(src, /bad = sec\.kind === 'refused' \|\| sec\.kind === 'down' \|\| sec\.kind === 'denied' \|\| sec\.kind === 'not-trusted'/);
 });
