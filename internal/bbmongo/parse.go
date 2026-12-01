@@ -1,6 +1,7 @@
 package bbmongo
 
 import (
+	"math"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -131,7 +132,8 @@ func num(raw bson.Raw, path ...string) (float64, bool) {
 		return 0, false
 	}
 	if f, ok := rv.DoubleOK(); ok {
-		return f, true
+		// JSON cannot hold NaN or Inf: such a figure counts as absent
+		return f, !math.IsNaN(f) && !math.IsInf(f, 0)
 	}
 	if n, ok := rv.AsInt64OK(); ok {
 		return float64(n), true
