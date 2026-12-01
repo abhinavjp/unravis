@@ -102,7 +102,8 @@ func (*imp) Name() string { return Name }
 func (*imp) AllowedAttrs() map[string]bool {
 	return map[string]bool{"object": true, "counter": true, "instance": true, "sqlinstance": true, "intervals": true, "log": true, "error_number": true, "sql_severity": true,
 		"metric": true, "process": true, "pid": true, "role": true, "command": true, "id": true, "event": true,
-		"op": true, "ns": true, "waitingForLock": true, "numYields": true, "planSummary": true}
+		"op": true, "ns": true, "waitingForLock": true, "numYields": true, "planSummary": true,
+		"service": true, "state": true}
 }
 
 func (*imp) DefaultLimits() importer.Limits {

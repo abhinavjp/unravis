@@ -9,13 +9,18 @@ type MetricInfo struct {
 	Div  float64 // the raw value is divided by this
 	CPU  bool    // a counter of CPU seconds: the event is the rate between two samples, in percent of one core
 	Max  float64 // a raw value above this is not a valid reading
+	// Total: a running total since server start; its rate per second is the figure Key + RateSuffix.
+	Total bool
 }
+
+// RateSuffix is added to the key of a running total to name its rate per second (unit per-sec).
+const RateSuffix = "_per_sec"
 
 // InfoMetrics returns the INFO allowlist in emission order.
 func InfoMetrics() []MetricInfo {
 	out := make([]MetricInfo, len(metricSpecs))
 	for i, s := range metricSpecs {
-		out[i] = MetricInfo{Key: s.key, Unit: s.unit, Div: s.div, CPU: s.cpu, Max: s.max}
+		out[i] = MetricInfo{Key: s.key, Unit: s.unit, Div: s.div, CPU: s.cpu, Max: s.max, Total: s.total}
 	}
 	return out
 }

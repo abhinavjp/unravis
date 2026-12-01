@@ -2,6 +2,9 @@ package bbsource
 
 import (
 	"encoding/json"
+	"flag"
+	"os"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -128,6 +131,120 @@ func TestTheReaderReadsTheMongoBlocksTheRecorderWrites(t *testing.T) {
 	}
 	if contains(rep.KnownGaps, GapGroupDamaged) {
 		t.Errorf("known gaps %v", rep.KnownGaps)
+	}
+}
+
+var updateLaneNames = flag.Bool("update", false, "rewrite testdata/lane-names.json")
+
+const laneNamesFile = "testdata/lane-names.json"
+
+type laneName struct {
+	Metric string `json:"metric"`
+	Unit   string `json:"unit"`
+}
+
+// laneNumbers fills every key of a list with the same number; the second sample of a pair adds to it so the rates show.
+func laneNumbers(keys []string, n float64) map[string]float64 {
+	m := make(map[string]float64, len(keys))
+	for _, k := range keys {
+		m[k] = n
+	}
+	return m
+}
+
+// laneNamesOfTheImporter reads a recording that carries every Redis and Mongo figure the importer knows, in two samples
+// (a rate needs two), and returns each (metric, unit) it wrote, sorted.
+func laneNamesOfTheImporter(t *testing.T) []laneName {
+	t.Helper()
+	var redisKeys, mongoKeys []string
+	for _, m := range redis.InfoMetrics() {
+		redisKeys = append(redisKeys, m.Key)
+	}
+	for _, f := range append(append([]mongoFigure{}, mongoFigures...), mongoOpsFigures...) {
+		mongoKeys = append(mongoKeys, f.key)
+	}
+	var b strings.Builder
+	for i := 0; i < 2; i++ {
+		n := float64(100 + i*100)
+		rg, _ := json.Marshal(map[string]any{"state": "ok", "numbers": laneNumbers(redisKeys, n)})
+		mg, _ := json.Marshal(map[string]any{"state": "ok", "status": laneNumbers(mongoKeys, n), "serverStatusMs": 30,
+			"repl": map[string]any{"myState": 1, "electionCount": 2,
+				"members": []map[string]any{{"name": "db1", "state": 1, "health": 1, "lagSec": 0, "pingMs": 2}}}})
+		og, _ := json.Marshal(laneNumbers(mongoKeys, n))
+		ogm := map[string]json.RawMessage{}
+		_ = json.Unmarshal(og, &ogm)
+		ogm["state"] = json.RawMessage(`"ok"`)
+		ogb, _ := json.Marshal(ogm)
+		b.WriteString(`{"v":1,"run":"r","seq":` + itoa(int64(i+1)) + `,"t":"2001-09-09T01:47:` + []string{"00", "15"}[i] + `Z","redis":` + string(rg) +
+			`,"mongo":` + string(mg) + `,"mongoOps":` + string(ogb) + "}\n")
+	}
+	evs, rep, err := parse(t, b.String(), importer.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.Rejected != 0 {
+		t.Fatalf("the reader rejected %d rows", rep.Rejected)
+	}
+	seen := map[laneName]bool{}
+	for _, e := range ofKind(evs, KindRedisMetric) {
+		if e.Value != nil && e.Attrs["metric"] != "" {
+			seen[laneName{e.Attrs["metric"], e.Unit}] = true
+		}
+	}
+	units := map[string]string{}
+	var out []laneName
+	for n := range seen {
+		if u, dup := units[n.Metric]; dup && u != n.Unit {
+			t.Errorf("metric %q is written in two units: %q and %q", n.Metric, u, n.Unit)
+		}
+		units[n.Metric] = n.Unit
+		out = append(out, n)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		return out[i].Metric < out[j].Metric || out[i].Metric == out[j].Metric && out[i].Unit < out[j].Unit
+	})
+	return out
+}
+
+// The (metric, unit) pairs the importer writes for Redis and Mongo are kept in testdata/lane-names.json; the web lane test
+// reads that file, so a lane that names a metric the importer does not write, or in another unit, fails there. Run with
+// -update to rewrite the file after a deliberate change.
+func TestLaneNamesFileHoldsWhatTheImporterWrites(t *testing.T) {
+	got := laneNamesOfTheImporter(t)
+	have := map[string]bool{}
+	for _, n := range got {
+		have[n.Metric] = true
+	}
+	for _, m := range redis.InfoMetrics() {
+		if !have[m.Key] {
+			t.Errorf("redis figure %q was not written from a recording that holds it", m.Key)
+		}
+		if m.Total && !have[m.Key+redis.RateSuffix] {
+			t.Errorf("running total %q has no %s figure", m.Key, redis.RateSuffix)
+		}
+	}
+	for _, key := range mongoTotals {
+		if !have["mongo."+key+mongoRateSuffix] {
+			t.Errorf("mongo total %q has no %s figure", key, mongoRateSuffix)
+		}
+	}
+	raw, err := json.MarshalIndent(got, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw = append(raw, '\n')
+	if *updateLaneNames {
+		if err := os.WriteFile(laneNamesFile, raw, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	want, err := os.ReadFile(laneNamesFile)
+	if err != nil {
+		t.Fatalf("%v (run the test with -update to write it)", err)
+	}
+	if strings.ReplaceAll(string(want), "\r\n", "\n") != string(raw) {
+		t.Errorf("%s is out of date with the importer; run: go test ./internal/importer/bbsource -run TestLaneNames -update", laneNamesFile)
 	}
 }
 
