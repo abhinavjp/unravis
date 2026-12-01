@@ -93,6 +93,10 @@ Redis password (only when Redis on this PC asks for one):
               --secret-handover <id> --keeper-pipe <name>  fetch both from the
               key keeper
   clear-redis-password  Remove the saved password.
+  redis-status  Read-only: say in plain words where Redis recording stands and
+              the one next step. Prints the read-only user script (for
+              redis-cli, run by the owner) when that is the next step. Never
+              connects to Redis, never reads the password, starts nothing.
 
 Other commands:
   config set  Change one collector (on, off, --every) or add or remove an extra
@@ -700,6 +704,8 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 			extra["grantScript"] = grantScript
 		}
 		return ans.ok(text, extra)
+	case "redis-status":
+		return runRedisStatus(paths.ConfigPath, d, ans)
 	case "config-show":
 		cfg, err := blackbox.LoadConfig(paths.ConfigPath)
 		if err != nil {
