@@ -18,12 +18,10 @@
 //     two recordings can be matched by it, and anyone with a SQL Server can confirm a guessed query shape. A per-install salt is a later choice.
 //   - It keeps the TOP 50 hashes by CUMULATIVE CPU, not by CPU this interval. A
 //     hash that has only just become busy is not seen until it climbs into the
-//     top 50, and it needs one more cycle to get a baseline. Rows are ranked
-//     and reported by delta (BL-816), with the cumulative totals alongside.
+//     top 50, and it needs one more cycle to get a baseline. Rows also carry
+//     the cumulative totals (BL-816).
 //   - A plan that leaves the cache takes its counters with it, so a hash total
-//     can go DOWN. That hash reports its new totals as the delta, never a negative.
-//   - A baseline is kept for up to 200 hashes. A hash that returns after some
-//     cycles out of the top rows reports the change over all of them.
+//     can go DOWN. That hash is re-baselined, never reported as a negative.
 package bbsql
 
 import (
@@ -35,10 +33,6 @@ import (
 )
 
 const CapQHash = 50 // bb:qhash fetches TOP 51, keeps 50
-
-// maxQHashBaselines bounds the remembered counters: a hash that drops out of
-// the top rows for a few cycles still has a baseline when it comes back.
-const maxQHashBaselines = CapQHash * 4
 
 const stmtQHash = setPrefix + `SELECT TOP 51 CONVERT(varchar(18), query_hash, 1) AS qhash,
   SUM(execution_count) AS q_execs,
@@ -91,13 +85,12 @@ func (qhashSampler) Interval() time.Duration { return ExtraEvery5m }
 func (s *qhashSampler) Observe(o Observation) { s.obs = o }
 
 // Decode follows the bb:latches rules: the first cycle after startup or an
-// epoch change only baselines; a hash with no baseline baselines without
-// emitting; a hash whose counters went backwards reports its new totals as the
-// delta; an idle hash is dropped; an empty reply clears every baseline. The map
-// holds at most maxQHashBaselines entries. Output is ordered by CPU this
-// interval, largest first (BL-816), so a newly hot hash outranks old heavy ones
-// among the rows the statement returned. The statement itself still takes the
-// top rows by cumulative CPU: ordering it by delta needs a second statement.
+// epoch change only baselines; a hash with no baseline, or whose counters went
+// backwards (a plan left the cache, so the interval is unknown), baselines
+// without emitting; an idle hash is dropped; an empty reply clears every
+// baseline. The map is rebuilt from this cycle's cap-limited rows, so it cannot
+// grow. Output is ordered by CPU this interval, largest first; each row also
+// carries the cumulative totals it was computed from.
 func (s *qhashSampler) Decode(rows []Row) (any, bool, error) {
 	var cur []qhashRaw
 	truncated, err := decodeRows(rows, &cur, CapQHash)
@@ -114,61 +107,35 @@ func (s *qhashSampler) Decode(rows []Row) (any, bool, error) {
 		s.baselineEpoch = s.obs.Epoch
 		return nil, false, nil
 	}
+	next := make(map[string]qhashRaw, len(cur))
 	first := s.prev == nil || s.baselineEpoch != s.obs.Epoch
-	if first {
-		s.prev = make(map[string]qhashRaw, len(cur))
-	}
 	out := make([]QHash, 0, len(cur))
-	seen := make(map[string]struct{}, len(cur))
 	for _, r := range cur {
-		seen[r.Hash] = struct{}{}
-		p, ok := s.prev[r.Hash]
-		s.prev[r.Hash] = r
-		if first || !ok {
+		next[r.Hash] = r
+		if first {
 			continue
 		}
-		d := qhashDelta(p, r)
+		p, ok := s.prev[r.Hash]
+		if !ok || r.ExecsCum < p.ExecsCum || r.CPUCum < p.CPUCum || r.ElapCum < p.ElapCum || r.ReadsCum < p.ReadsCum {
+			continue
+		}
+		d := QHash{
+			Hash: r.Hash, Execs: r.ExecsCum - p.ExecsCum, CPUUs: r.CPUCum - p.CPUCum,
+			ElapsedUs: r.ElapCum - p.ElapCum, Reads: r.ReadsCum - p.ReadsCum,
+			ExecsCum: r.ExecsCum, CPUUsCum: r.CPUCum, ElapsedUsCum: r.ElapCum, ReadsCum: r.ReadsCum,
+		}
 		if d.Execs == 0 && d.CPUUs == 0 && d.ElapsedUs == 0 && d.Reads == 0 {
 			continue
 		}
 		out = append(out, d)
 	}
-	s.evict(seen)
+	s.prev = next
 	s.baselineEpoch = s.obs.Epoch
 	if len(out) == 0 {
 		return nil, truncated, nil
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].CPUUs > out[j].CPUUs })
 	return out, truncated, nil
-}
-
-// qhashDelta is the change from p to r. When any counter went backwards the
-// plan left the cache and came back, so the new totals ARE the change since
-// then: the whole row uses them, never a negative.
-func qhashDelta(p, r qhashRaw) QHash {
-	d := QHash{
-		Hash: r.Hash, ExecsCum: r.ExecsCum, CPUUsCum: r.CPUCum, ElapsedUsCum: r.ElapCum, ReadsCum: r.ReadsCum,
-	}
-	if r.ExecsCum < p.ExecsCum || r.CPUCum < p.CPUCum || r.ElapCum < p.ElapCum || r.ReadsCum < p.ReadsCum {
-		d.Execs, d.CPUUs, d.ElapsedUs, d.Reads = r.ExecsCum, r.CPUCum, r.ElapCum, r.ReadsCum
-		return d
-	}
-	d.Execs, d.CPUUs, d.ElapsedUs, d.Reads = r.ExecsCum-p.ExecsCum, r.CPUCum-p.CPUCum, r.ElapCum-p.ElapCum, r.ReadsCum-p.ReadsCum
-	return d
-}
-
-// evict keeps the baseline map under maxQHashBaselines by dropping hashes that
-// were not in this cycle's reply. The current rows are at most CapQHash, so the
-// bound always holds.
-func (s *qhashSampler) evict(seen map[string]struct{}) {
-	for h := range s.prev {
-		if len(s.prev) <= maxQHashBaselines {
-			return
-		}
-		if _, ok := seen[h]; !ok {
-			delete(s.prev, h)
-		}
-	}
 }
 
 func init() {

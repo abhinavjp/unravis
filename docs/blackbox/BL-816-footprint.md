@@ -1,20 +1,20 @@
-# BL-816 footprint: bb:qhash ranked by the change over the interval
+# BL-816 footprint: bb:qhash rows carry the cumulative totals
 
-Change: `bb:qhash` ranks and reports its rows by the delta against the stored
-counters (it did so before), now also carries the cumulative totals, reports a
-hash whose counters went backwards as its new totals instead of skipping it,
-and remembers baselines for hashes that left the reply for a few cycles.
+Change: each `bb:qhash` row now also carries the four cumulative totals it was
+computed from (`qExecsCum`, `qCpuUsCum`, `qElapsedUsCum`, `qReadsCum`). Nothing
+else changes: the ranking (by change over the interval), the skip of a hash
+whose counters went backwards, and the baseline handling (rebuilt from each
+reply, so a hash that left the reply loses its baseline) are as before.
 
 | Budget | Value | Enforced by |
 | --- | --- | --- |
 | SQL statements per round | unchanged: one statement, text not touched | `TestXQStatementContract`, allowlist and cost budget tests in `internal/bbsql` |
 | Rows read | unchanged: TOP 51, keep `CapQHash` = 50 | `TestXQCapKeepsCapAndTruncates` |
-| Memory | one map of at most `CapQHash * 4` = 200 entries of four uint64 and a hash string (about 200 x 100 bytes, around 20 KB) | `TestXQBaselineStaysBoundedUnderChurn` (2,500 distinct hashes over 50 cycles) |
-| CPU | one map lookup and one subtraction set per returned row, 50 rows every 5 minutes; the eviction walk runs only when the map is over 200 | measured over fakes only |
-| Disk / IO | the payload grows by four numbers per row (about 60 bytes per row, at most 3 KB per 5 minutes) | not measured live |
+| Memory | unchanged: the baseline map is rebuilt from each reply and holds at most `CapQHash` = 50 entries | `TestXQBaselineStaysBoundedUnderChurn` (2,500 distinct hashes over 50 cycles) |
+| CPU | four extra copies per emitted row, at most 50 rows every 5 minutes | measured over fakes only |
+| Disk / IO | the payload grows by four numbers per row (about 60 bytes per row, at most 3 KB per 5 minutes) | `TestXQJSONKeysAndInputContract` checks the keys; size not measured live |
 
 Not measured live: the real size of the stored payload and the behaviour
 against a live `sys.dm_exec_query_stats`. Limit kept on purpose: the statement
 still takes the top rows by cumulative CPU, so a hash that is hot but still
-outside that top 51 is not seen. Ordering the statement by delta would need a
-second statement or a larger cap.
+outside that top 51 is not seen.

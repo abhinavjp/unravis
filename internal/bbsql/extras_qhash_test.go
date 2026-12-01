@@ -134,34 +134,35 @@ func TestXQDeltaScenarios(t *testing.T) {
 			{1, xqRows(xqEntry{a, 3, 30, 30, 30}, xqEntry{b, 901, 9005, 9006, 9007}), []xqD{
 				{a, 1, 10, 10, 10}, {b, 1, 5, 6, 7}}},
 		}},
-		{"execs going backwards reports the new totals", []xqCycle{
+		{"execs going backwards is skipped and re-baselined", []xqCycle{
 			{1, xqRows(xqEntry{a, 100, 10, 10, 10}), nil},
-			{1, xqRows(xqEntry{a, 5, 20, 20, 20}), []xqD{{a, 5, 20, 20, 20}}},
+			{1, xqRows(xqEntry{a, 5, 20, 20, 20}), nil},
 			{1, xqRows(xqEntry{a, 7, 30, 30, 30}), []xqD{{a, 2, 10, 10, 10}}},
 		}},
-		{"cpu going backwards reports the new totals", []xqCycle{
+		{"cpu going backwards is skipped and re-baselined", []xqCycle{
 			{1, xqRows(xqEntry{a, 1, 100, 10, 10}), nil},
-			{1, xqRows(xqEntry{a, 2, 50, 20, 20}), []xqD{{a, 2, 50, 20, 20}}},
+			{1, xqRows(xqEntry{a, 2, 50, 20, 20}), nil},
 			{1, xqRows(xqEntry{a, 3, 80, 30, 30}), []xqD{{a, 1, 30, 10, 10}}},
 		}},
-		{"elapsed going backwards reports the new totals", []xqCycle{
+		{"elapsed going backwards is skipped and re-baselined", []xqCycle{
 			{1, xqRows(xqEntry{a, 1, 10, 100, 10}), nil},
-			{1, xqRows(xqEntry{a, 2, 20, 50, 20}), []xqD{{a, 2, 20, 50, 20}}},
+			{1, xqRows(xqEntry{a, 2, 20, 50, 20}), nil},
 			{1, xqRows(xqEntry{a, 3, 30, 60, 30}), []xqD{{a, 1, 10, 10, 10}}},
 		}},
-		{"reads going backwards reports the new totals", []xqCycle{
+		{"reads going backwards is skipped and re-baselined", []xqCycle{
 			{1, xqRows(xqEntry{a, 1, 10, 10, 100}), nil},
-			{1, xqRows(xqEntry{a, 2, 20, 20, 50}), []xqD{{a, 2, 20, 20, 50}}},
+			{1, xqRows(xqEntry{a, 2, 20, 20, 50}), nil},
 			{1, xqRows(xqEntry{a, 3, 30, 30, 70}), []xqD{{a, 1, 10, 10, 20}}},
 		}},
 		{"a reset in one hash does not hide a healthy one", []xqCycle{
 			{1, xqRows(xqEntry{a, 100, 100, 100, 100}, xqEntry{b, 1, 1, 1, 1}), nil},
-			{1, xqRows(xqEntry{a, 1, 1, 1, 1}, xqEntry{b, 2, 3, 4, 5}), []xqD{{b, 1, 2, 3, 4}, {a, 1, 1, 1, 1}}},
+			{1, xqRows(xqEntry{a, 1, 1, 1, 1}, xqEntry{b, 2, 3, 4, 5}), []xqD{{b, 1, 2, 3, 4}}},
 		}},
-		{"a hash that left the reply keeps its baseline", []xqCycle{
+		{"a hash that left the reply loses its baseline", []xqCycle{
 			{1, xqRows(xqEntry{a, 1, 10, 10, 10}, xqEntry{b, 1, 1, 1, 1}), nil},
 			{1, xqRows(xqEntry{b, 2, 2, 2, 2}), []xqD{{b, 1, 1, 1, 1}}},
-			{1, xqRows(xqEntry{a, 2, 20, 20, 20}), []xqD{{a, 1, 10, 10, 10}}},
+			{1, xqRows(xqEntry{a, 2, 20, 20, 20}), nil},
+			{1, xqRows(xqEntry{a, 3, 25, 25, 25}), []xqD{{a, 1, 5, 5, 5}}},
 		}},
 		{"an epoch change re-baselines and emits nothing", []xqCycle{
 			{1, xqRows(xqEntry{a, 1, 10, 10, 10}), nil},
@@ -283,8 +284,8 @@ func TestXQBaselineStaysBoundedUnderChurn(t *testing.T) {
 		if _, _, err := xsStep(s, 1, xqNamed(cycle*1000, CapQHash+5, uint64(cycle))); err != nil {
 			t.Fatalf("cycle %d: %v", cycle, err)
 		}
-		if len(s.prev) > maxQHashBaselines {
-			t.Fatalf("cycle %d: baseline holds %d entries, cap is %d", cycle, len(s.prev), maxQHashBaselines)
+		if len(s.prev) > CapQHash {
+			t.Fatalf("cycle %d: baseline holds %d entries, cap is %d", cycle, len(s.prev), CapQHash)
 		}
 	}
 }
