@@ -19,6 +19,7 @@ export const WEB_READS = [
   /^internal\/collect\/(collect\.go|testdata\/wording\.golden\.json)$/, // collect.test
   /^internal\/importer\/reasons\.go$/,               // import.test
   /^internal\/importer\/bbsource\//,                // blackbox.lanes.test.cjs: the lane counter names and event kinds equal what the importer writes
+  /^internal\/importer\/redis\/commands\.go$/,       // blackbox.lanes tests: the Redis figure names and units
   /^internal\/bbredis\/parse\.go$/,                  // blackbox.lanes.test.cjs: the Redis figure names
   /^internal\/bbmongo\/parse\.go$/,                  // blackbox.series.labels.test.cjs: the Mongo figure names
   /^internal\/importer\/sqlserver\/(xe|errorlog)\.go$/, // blackbox.lanes.test.cjs: the SQL event kinds
