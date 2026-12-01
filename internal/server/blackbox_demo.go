@@ -869,5 +869,22 @@ func WithBlackboxDemo(now time.Time) Option {
 	return WithBlackbox(BlackboxDeps{
 		Store: store, ThisPC: pc, Scan: pc.Scan, Program: bytesProgram("MZ demo recorder program"),
 		Open: world.Open, Now: func() time.Time { return now },
+		RedisStatus: demoRedisStatus(now),
 	})
+}
+
+// demoRedisStatus answers like the recorder's redis-status for a demo PC: Redis is being recorded with a saved password. Made up, like
+// the rest of the demo world: no program is run and no Redis is asked.
+func demoRedisStatus(now time.Time) func(context.Context) ([]byte, error) {
+	return func(context.Context) ([]byte, error) {
+		return jsonBytes(map[string]any{"ok": true, "redis": map[string]any{
+			"state": blackbox.RedisOK, "showScript": false, "version": 7, "aclPossible": true, "hasCredential": true,
+			"lastOK": now.Add(-5 * time.Second).UTC().Format(time.RFC3339),
+		}}), nil
+	}
+}
+
+func jsonBytes(v any) []byte {
+	raw, _ := json.Marshal(v)
+	return raw
 }
