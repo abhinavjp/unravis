@@ -48,7 +48,7 @@ import (
 //   - nothing here compares wall time. A slow read is never a failure (see
 //     docs/blackbox/LOAD-NOT-DURATION.md); the limits are on bytes and objects.
 //
-// Limits are about three times the measured figure, rounded up to a clean number.
+// Limits are about twice the measured figure, rounded up to a clean number.
 // A row is the group's cost in a round in which it runs; for a group that runs less
 // often than every sample the figure is the cost of one run (facts, paths) or the
 // average over its own cycle (sqlLog polls once a minute, redis reads its slower
@@ -100,45 +100,45 @@ type groupBudget struct {
 // (bytes and allocations per round, over the fakes named in the row).
 var pgBudgets = map[string]groupBudget{
 	// measured about 12.4 kB, 104 allocs (20 operations, listDatabases and a profile count per database, every round)
-	"mongoOps": {maxBytesPerRound: 38000, maxAllocsPerRound: 320, fake: "in-memory Mongo session, 20 running operations, 2 databases with one profile count"},
-	// measured 2756 B, 43 allocs
-	"redis": {maxBytesPerRound: 9000, maxAllocsPerRound: 130, core: true, fake: "in-memory Redis connection"},
+	"mongoOps": {maxBytesPerRound: 25000, maxAllocsPerRound: 210, fake: "in-memory Mongo session, 20 running operations, 2 databases with one profile count"},
+	// measured 2897 B, 44 allocs
+	"redis": {maxBytesPerRound: 6000, maxAllocsPerRound: 90, core: true, fake: "in-memory Redis connection"},
 	// measured about 12.9 kB, 117 allocs (serverStatus and replSetGetStatus every round)
-	"mongo": {maxBytesPerRound: 39000, maxAllocsPerRound: 350, core: true, fake: "in-memory Mongo session, 2000-connection serverStatus, 40-member replSetGetStatus"},
+	"mongo": {maxBytesPerRound: 27000, maxAllocsPerRound: 240, core: true, fake: "in-memory Mongo session, 2000-connection serverStatus, 40-member replSetGetStatus"},
 	// measured about 33.7 kB, 222 allocs (one run; it runs once an hour)
-	"facts": {maxBytesPerRound: 100000, maxAllocsPerRound: 700, cadence: time.Hour, cadenceKind: cadenceCatalogue, marker: markerNone, fake: "fake registry, 40 services, 30 certificates"},
+	"facts": {maxBytesPerRound: 68000, maxAllocsPerRound: 450, cadence: time.Hour, cadenceKind: cadenceCatalogue, marker: markerNone, fake: "fake registry, 40 services, 30 certificates"},
 	// measured 2456 B, 22 allocs (one run; it runs once an hour)
-	"paths": {maxBytesPerRound: 8000, maxAllocsPerRound: 70, cadence: time.Hour, cadenceKind: cadenceCatalogue, marker: markerNone, fake: "fake file stat, 20 extra paths"},
+	"paths": {maxBytesPerRound: 5000, maxAllocsPerRound: 45, cadence: time.Hour, cadenceKind: cadenceCatalogue, marker: markerNone, fake: "fake file stat, 20 extra paths"},
 	// measured 5400 B, 21 allocs
-	"extraCounters": {maxBytesPerRound: 17000, maxAllocsPerRound: 65, fake: "fake counter source, 20 extra counters"},
+	"extraCounters": {maxBytesPerRound: 11000, maxAllocsPerRound: 45, fake: "fake counter source, 20 extra counters"},
 	// measured 3482 B, 19 allocs
-	"diskCpu": {maxBytesPerRound: 11000, maxAllocsPerRound: 60, core: true, fake: "fake counter source"},
+	"diskCpu": {maxBytesPerRound: 7000, maxAllocsPerRound: 40, core: true, fake: "fake counter source"},
 	// measured 2688 B, 10 allocs
-	"memPressure": {maxBytesPerRound: 8500, maxAllocsPerRound: 30, core: true, fake: "fake counter source"},
-	// measured 2903 B, 11 allocs
-	"tcp": {maxBytesPerRound: 9000, maxAllocsPerRound: 35, fake: "fake counter source, fake TCP table"},
+	"memPressure": {maxBytesPerRound: 5500, maxAllocsPerRound: 20, core: true, fake: "fake counter source"},
+	// measured 2935 B, 11 allocs
+	"tcp": {maxBytesPerRound: 6000, maxAllocsPerRound: 25, fake: "fake counter source, fake TCP table"},
 	// measured 2592 B, 5 allocs
-	"vm": {maxBytesPerRound: 8000, maxAllocsPerRound: 15, fake: "fake counter source"},
+	"vm": {maxBytesPerRound: 5200, maxAllocsPerRound: 10, fake: "fake counter source"},
 	// measured 670 B, 12 allocs
-	"events": {maxBytesPerRound: 2000, maxAllocsPerRound: 40, fake: "fake event query, one new record a round"},
+	"events": {maxBytesPerRound: 1400, maxAllocsPerRound: 25, fake: "fake event query, one new record a round"},
 	// measured 51 B, 1 alloc
-	"dumps": {maxBytesPerRound: 200, maxAllocsPerRound: 5, fake: "fake dump scan, one dump"},
+	"dumps": {maxBytesPerRound: 200, maxAllocsPerRound: 4, fake: "fake dump scan, one dump"},
 	// measured 5520 B, 16 allocs
-	"proc10": {maxBytesPerRound: 17000, maxAllocsPerRound: 50, fake: "fake counter source, fake process list"},
+	"proc10": {maxBytesPerRound: 11000, maxAllocsPerRound: 33, fake: "fake counter source, fake process list"},
 	// measured 6288 B, 26 allocs
-	"procIO": {maxBytesPerRound: 19000, maxAllocsPerRound: 80, fake: "fake counter source, fake process list"},
+	"procIO": {maxBytesPerRound: 13000, maxAllocsPerRound: 55, fake: "fake counter source, fake process list"},
 	// measured 2840 B, 15 allocs
-	"http": {maxBytesPerRound: 9000, maxAllocsPerRound: 50, fake: "fake counter source"},
+	"http": {maxBytesPerRound: 5700, maxAllocsPerRound: 30, fake: "fake counter source"},
 	// measured 5728 B, 23 allocs
-	"iis": {maxBytesPerRound: 18000, maxAllocsPerRound: 70, core: true, fake: "fake counter source, fake process list"},
+	"iis": {maxBytesPerRound: 11500, maxAllocsPerRound: 46, core: true, fake: "fake counter source, fake process list"},
 	// measured 2656 B, 9 allocs
-	"aspnet": {maxBytesPerRound: 8000, maxAllocsPerRound: 30, fake: "fake counter source"},
+	"aspnet": {maxBytesPerRound: 5400, maxAllocsPerRound: 18, fake: "fake counter source"},
 	// measured 6768 B, 28 allocs
-	"clr": {maxBytesPerRound: 20000, maxAllocsPerRound: 90, fake: "fake counter source, fake process list"},
+	"clr": {maxBytesPerRound: 14000, maxAllocsPerRound: 56, fake: "fake counter source, fake process list"},
 	// measured 1936 B, 23 allocs
-	"sqlHost": {maxBytesPerRound: 6000, maxAllocsPerRound: 70, core: true, fake: "fake counter source, fake instance discovery"},
-	// measured 3149 B, 17 allocs, averaged over every sample (it polls once a minute, so about 12 KB and 70 allocs a poll)
-	"sqlLog": {maxBytesPerRound: 10000, maxAllocsPerRound: 55, cadence: sqlLogPollEvery, cadenceKind: cadenceInternal, marker: markerNone, fake: "temp ERRORLOG, three new lines a poll"},
+	"sqlHost": {maxBytesPerRound: 3900, maxAllocsPerRound: 46, core: true, fake: "fake counter source, fake instance discovery"},
+	// measured 3731 B, 17 allocs, averaged over every sample (it polls once a minute, so about 12 KB and 70 allocs a poll)
+	"sqlLog": {maxBytesPerRound: 7500, maxAllocsPerRound: 35, cadence: sqlLogPollEvery, cadenceKind: cadenceInternal, marker: markerNone, fake: "temp ERRORLOG, three new lines a poll"},
 }
 
 // pgUnmeasured lists catalogue groups no test can run, with the one-line reason.

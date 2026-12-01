@@ -19,7 +19,8 @@ const (
 	maxStatusStored = 1536
 	maxReplStored   = 3072
 	maxOpsStored    = 4096
-	maxParseAllocs  = 300
+	maxParseAllocs  = 40  // measured 19
+	maxReplAllocs   = 170 // measured 81
 )
 
 func mustRaw(t testing.TB, v any) bson.Raw {
@@ -201,7 +202,8 @@ func TestBigStatusStaysUnderCaps(t *testing.T) {
 		t.Fatalf("stored %d bytes, cap %d", n, maxStatusStored)
 	}
 	allocs := testing.AllocsPerRun(20, func() { ParseStatus(raw, nil, 0) })
-	if allocs > maxParseAllocs {
+	t.Logf("ParseStatus: %v allocations (cap %d)", allocs, maxParseAllocs)
+	if !raceEnabled && allocs > maxParseAllocs {
 		t.Fatalf("%v allocations, cap %d", allocs, maxParseAllocs)
 	}
 }
@@ -225,8 +227,10 @@ func TestRepl40Members(t *testing.T) {
 	if n := len(js(t, r)); n > maxReplStored {
 		t.Fatalf("stored %d bytes, cap %d", n, maxReplStored)
 	}
-	if allocs := testing.AllocsPerRun(20, func() { ParseRepl(raw) }); allocs > 600 {
-		t.Fatalf("%v allocations", allocs)
+	allocs := testing.AllocsPerRun(20, func() { ParseRepl(raw) })
+	t.Logf("ParseRepl: %v allocations (cap %d)", allocs, maxReplAllocs)
+	if !raceEnabled && allocs > maxReplAllocs {
+		t.Fatalf("%v allocations, cap %d", allocs, maxReplAllocs)
 	}
 }
 
