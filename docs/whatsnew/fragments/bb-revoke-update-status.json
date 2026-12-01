@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "highlights": [
+    {
+      "label": "Blackbox",
+      "text": "Two new read-only unravis-blackbox commands: sql-revoke-script prints the SQL revoke script without removing anything, and update-status shows whether a previous program copy was kept, whether an update is waiting to be confirmed, and the self-update mode."
+    }
+  ],
+  "changes": [
+    "Neither command uses the network or changes anything, and neither prints paths, names or secrets."
+  ]
+}
