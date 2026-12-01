@@ -112,4 +112,9 @@ type MongoOpsGroup struct {
 	ProfileLevel int   `json:"profileLevel,omitempty"`
 	SlowCount    int64 `json:"slowCount,omitempty"`
 	SlowMaxMs    int64 `json:"slowMaxMs,omitempty"`
+	// List is the longest-running operations, at most 20, fixed words and numbers only. Skipped says why a row is
+	// missing although the state is ok; Denied names a command this account may not run.
+	List    []bbmongo.Op `json:"list,omitempty"`
+	Skipped string       `json:"skipped,omitempty"`
+	Denied  []string     `json:"denied,omitempty"`
 }

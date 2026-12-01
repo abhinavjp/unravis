@@ -107,6 +107,10 @@ Mongo login (Mongo on this PC):
               --auth-db <name>  authentication database (admin when empty)
               --accept-wide  accept a user with more than read-only rights
   clear-mongo-credentials  Remove the saved login.
+  mongo-status  Read-only: say in plain words where Mongo recording stands and
+              the one next step. Prints the read-only user script (for
+              mongosh, run by the owner) when that is the next step. Never
+              connects to Mongo, never reads the login, starts nothing.
 
 Other commands:
   config set  Change one collector (on, off, --every) or add or remove an extra
@@ -722,6 +726,8 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		return ans.ok(text, extra)
 	case "redis-status":
 		return runRedisStatus(paths.ConfigPath, d, ans)
+	case "mongo-status":
+		return runMongoStatus(paths.ConfigPath, d, ans)
 	case "config-show":
 		cfg, err := blackbox.LoadConfig(paths.ConfigPath)
 		if err != nil {

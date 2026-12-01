@@ -25,6 +25,52 @@ import (
 
 func init() { RegisterGroup("mongo", true, newMongoGroup) }
 
+// mongoShared is the one connection of a Blackbox folder. The core group opens and closes it; the mongoOps group only
+// borrows it, and use keeps the two from sending at the same moment.
+type mongoShared struct {
+	mu  sync.Mutex // guards s only: Close can run while a timed-out Collect is still finishing
+	s   mongoSession
+	use sync.Mutex // held for the length of one group's round
+}
+
+func (h *mongoShared) get() mongoSession {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.s
+}
+
+func (h *mongoShared) set(s mongoSession) {
+	h.mu.Lock()
+	h.s = s
+	h.mu.Unlock()
+}
+
+// take empties the holder and returns what it held.
+func (h *mongoShared) take() mongoSession {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	s := h.s
+	h.s = nil
+	return s
+}
+
+var (
+	mongoSharedMu sync.Mutex
+	mongoSharedBy = map[string]*mongoShared{}
+)
+
+// mongoSharedFor returns the holder of the Blackbox at folder, made on first use.
+func mongoSharedFor(folder string) *mongoShared {
+	mongoSharedMu.Lock()
+	defer mongoSharedMu.Unlock()
+	h := mongoSharedBy[folder]
+	if h == nil {
+		h = &mongoShared{}
+		mongoSharedBy[folder] = h
+	}
+	return h
+}
+
 // The words of the block's state beyond MongoOK, MongoDown and MongoDenied (mongo_settings.go).
 const (
 	MongoCredentialNeeded = "credential-needed" //nolint:gosec // a state word, not a credential
@@ -77,8 +123,7 @@ type mongoGroup struct {
 	cfg Config
 	dir string
 
-	smu sync.Mutex // guards s only: Close can run while a timed-out Collect is still finishing
-	s   mongoSession
+	sh *mongoShared // the one session, also borrowed by the mongoOps group
 
 	replica bool // hello named a replica set on this connection
 	denied  map[string]bool
@@ -103,7 +148,7 @@ type mongoGroup struct {
 }
 
 func newMongoGroup(d GroupDeps) (Group, error) {
-	g := &mongoGroup{cfg: d.Config, dir: MongoDataDir(d.Config.Folder), denied: map[string]bool{}}
+	g := &mongoGroup{cfg: d.Config, dir: MongoDataDir(d.Config.Folder), denied: map[string]bool{}, sh: mongoSharedFor(d.Config.Folder)}
 	// Is there a Mongo to look at? A saved credential means the owner wants one; otherwise only a listener on the port.
 	if !bbmongo.HasCredential(g.dir) && !mongoListening(g.cfg.MongoPort()) {
 		return nil, errNotApplicable
@@ -116,23 +161,12 @@ func (g *mongoGroup) Optional() bool { return true }
 
 func (g *mongoGroup) Close() error { g.drop(); return nil }
 
-func (g *mongoGroup) session() mongoSession {
-	g.smu.Lock()
-	defer g.smu.Unlock()
-	return g.s
-}
+func (g *mongoGroup) session() mongoSession { return g.sh.get() }
 
-func (g *mongoGroup) setSession(s mongoSession) {
-	g.smu.Lock()
-	g.s = s
-	g.smu.Unlock()
-}
+func (g *mongoGroup) setSession(s mongoSession) { g.sh.set(s) }
 
 func (g *mongoGroup) drop() {
-	g.smu.Lock()
-	s := g.s
-	g.s = nil
-	g.smu.Unlock()
+	s := g.sh.take()
 	g.replica = false
 	if s != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), mongoCloseGrace)
@@ -235,6 +269,8 @@ func (g *mongoGroup) Collect(now time.Time, _ float64) (any, error) {
 }
 
 func (g *mongoGroup) collect(now time.Time) *MongoGroup {
+	g.sh.use.Lock() // one request at a time on the shared connection
+	defer g.sh.use.Unlock()
 	if g.session() == nil {
 		if g.held(mongoClock()) {
 			return &MongoGroup{State: g.holdState}

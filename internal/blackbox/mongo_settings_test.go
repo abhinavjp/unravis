@@ -3,6 +3,7 @@ package blackbox
 import (
 	"encoding/json"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -116,7 +117,7 @@ func TestMongoSampleJSONRoundTrip(t *testing.T) {
 	if back.Mongo == nil || back.Mongo.Numbers["connections_current"] != 12 || back.Mongo.Words["version"] != "7.0.5" {
 		t.Errorf("mongo block lost: %+v", back.Mongo)
 	}
-	if back.MongoOps == nil || *back.MongoOps != *s.MongoOps {
+	if back.MongoOps == nil || !reflect.DeepEqual(back.MongoOps, s.MongoOps) {
 		t.Errorf("mongoOps block lost: %+v", back.MongoOps)
 	}
 	if out, _ := json.Marshal(Sample{}); strings.Contains(string(out), "mongo") {
