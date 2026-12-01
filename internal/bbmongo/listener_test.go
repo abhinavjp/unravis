@@ -71,7 +71,7 @@ func TestUntrustedListenerGetsNoBytesAndIsReported(t *testing.T) {
 	if !IsUntrusted(err) {
 		t.Fatalf("err = %v, want an untrusted listener", err)
 	}
-	time.Sleep(100 * time.Millisecond)
+	time.Sleep(100 * time.Millisecond) // winok: proving that nothing arrives, so a short wait is the only way; a slow runner can only make it pass later, never fail
 	if n := got.Load(); n != 0 {
 		t.Fatalf("an untrusted listener received %d bytes", n)
 	}
