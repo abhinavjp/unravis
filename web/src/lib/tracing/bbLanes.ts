@@ -5,7 +5,7 @@
  *
  * Nothing here names a cause. A figure that was not read is absent and stays absent: a line breaks, it never drops to 0.
  */
-import { BBL_LANE_TEXT, BBL_TEXT } from '../copy/bbLanesCopy';
+import { BBL_LANE_TEXT, BBL_STATE_TEXT, BBL_TEXT } from '../copy/bbLanesCopy';
 import type { SeriesItem } from '../resource';
 
 export type LaneGroupId = 'host' | 'sql' | 'iis' | 'redis' | 'mongo' | 'mem' | 'net' | 'log';
@@ -81,6 +81,9 @@ export const LANES: LaneDef[] = [
   lane('rcu', 'redis', 'pctCore', 'used_cpu_user (Redis INFO, rate)', metricSel('used_cpu_user'), { wire: 'percent-one-core' }),
   lane('rup', 'redis', 's', 'uptime_in_seconds (Redis INFO)', metricSel('uptime_in_seconds'), { worry: 'low', wire: 'count' }),
   lane('rfr', 'redis', 'ratio', 'mem_fragmentation_ratio (Redis INFO)', metricSel('mem_fragmentation_ratio'), { wire: 'ratio' }),
+  lane('rev', 'redis', 'perSec', 'evicted_keys_per_sec (Redis INFO, rate)', metricSel('evicted_keys_per_sec'), { wire: 'per-sec' }),
+  lane('rrj', 'redis', 'perSec', 'rejected_connections_per_sec (Redis INFO, rate)', metricSel('rejected_connections_per_sec'), { wire: 'per-sec' }),
+  lane('rex', 'redis', 'perSec', 'expired_keys_per_sec (Redis INFO, rate)', metricSel('expired_keys_per_sec'), { wire: 'per-sec' }),
   lane('mcon', 'mongo', 'count', 'mongo.connCurrent', metricSel('mongo.connCurrent'), { wire: 'count' }),
   lane('mcu', 'mongo', 'pct', 'mongo.cacheUsedPct', metricSel('mongo.cacheUsedPct'), { wire: 'percent' }),
   lane('mcd', 'mongo', 'pct', 'mongo.cacheDirtyPct', metricSel('mongo.cacheDirtyPct'), { wire: 'percent' }),
@@ -90,6 +93,7 @@ export const LANES: LaneDef[] = [
   lane('mdel', 'mongo', 'perSec', 'mongo.deletePerSec', metricSel('mongo.deletePerSec'), { wire: 'per-sec' }),
   lane('mgm', 'mongo', 'perSec', 'mongo.getmorePerSec', metricSel('mongo.getmorePerSec'), { wire: 'per-sec' }),
   lane('mcmd', 'mongo', 'perSec', 'mongo.commandPerSec', metricSel('mongo.commandPerSec'), { wire: 'per-sec' }),
+  lane('masr', 'mongo', 'perSec', 'mongo.asserts_per_sec', metricSel('mongo.asserts_per_sec'), { wire: 'per-sec' }),
   lane('mqr', 'mongo', 'count', 'mongo.queueReaders', metricSel('mongo.queueReaders'), { wire: 'count' }),
   lane('mqw', 'mongo', 'count', 'mongo.queueWriters', metricSel('mongo.queueWriters'), { wire: 'count' }),
   lane('mops', 'mongo', 'count', 'mongo.ops', metricSel('mongo.ops'), { wire: 'count' }),
@@ -269,8 +273,18 @@ const EVENT_TEXT: Record<string, string> = {
 /** The event kinds the recorder writes that the timeline marks. */
 export const EVENT_KINDS = Object.keys(EVENT_TEXT);
 
-/** The sentence for an event kind, or '' for a kind the timeline does not mark. */
-export const eventText = (kind: string): string => EVENT_TEXT[kind] ?? '';
+/**
+ * The sentence for an event kind, or '' for a kind the timeline does not mark. A service-state event picks its sentence from
+ * its service and state words; an unknown word or a missing attribute keeps the generic sentence.
+ */
+export function eventText(kind: string, attrs?: Record<string, string>): string {
+  if (kind === 'service-state' && attrs) {
+    const words: Record<string, string> | undefined = attrs.service === 'redis' || attrs.service === 'mongo' ? BBL_STATE_TEXT[attrs.service] : undefined;
+    const text = words && Object.prototype.hasOwnProperty.call(words, attrs.state) ? words[attrs.state] : undefined;
+    if (text) return text;
+  }
+  return EVENT_TEXT[kind] ?? '';
+}
 
 /* ---------------------------------------------------------------- which lane moved first */
 

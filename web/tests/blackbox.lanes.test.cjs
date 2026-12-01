@@ -44,7 +44,8 @@ test('the counter names of the lanes are the ones the Blackbox importer writes (
   const src = goSource();
   for (const l of L.LANES.filter((x) => x.mode === 'value')) {
     for (const m of l.sel.matchAll(/attr\.(object|counter|metric|instance)=([^;]+)/g)) {
-      const value = m[2].replace(/^mongo\./, '');
+      // A rate is the raw key plus a suffix; blackbox.lanes.contract.test.cjs checks its exact name against lane-names.json.
+      const value = m[2].replace(/^mongo\./, '').replace(/^(evicted_keys|rejected_connections|expired_keys|asserts)_per_sec$/, '$1');
       // The Go source writes these as quoted literals (the Windows counters) or as the Redis key names.
       assert.ok(src.includes('"' + value + '"') || fs.readFileSync(path.join(__dirname, '..', '..', 'internal', 'bbredis', 'parse.go'), 'utf8').includes('"' + value + '"') || redisSource().includes('"' + value + '"'), l.id + ': ' + value + ' is not in the importer');
     }

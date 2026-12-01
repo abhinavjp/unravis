@@ -20,20 +20,15 @@ const metricLanes = L.LANES.filter((l) => laneMetric(l));
 // Figures the importer writes that no lane shows. A new importer figure fails the test until it is shown by a lane or added
 // here on purpose.
 const NOT_SHOWN = [
-  'aof_rewrite_in_progress', 'blocked_clients', 'connected_clients', 'evicted_keys', 'evicted_keys_per_sec', 'expired_keys',
-  'expired_keys_per_sec', 'instantaneous_ops_per_sec', 'keyspace_hits', 'keyspace_hits_per_sec', 'keyspace_misses',
-  'keyspace_misses_per_sec', 'latest_fork_usec', 'maxmemory', 'mem_fragmentation_ratio', 'rdb_bgsave_in_progress',
-  'rejected_connections', 'rejected_connections_per_sec', 'total_connections_received', 'total_connections_received_per_sec',
-  'uptime_in_seconds', 'used_cpu_sys', 'used_cpu_user', 'used_memory', 'used_memory_peak', 'used_memory_rss',
-  'mongo.activeReaders', 'mongo.activeWriters', 'mongo.asserts', 'mongo.asserts_per_sec', 'mongo.cacheBytes',
-  'mongo.cacheDirtyBytes', 'mongo.cacheDirtyPct', 'mongo.cacheMaxBytes', 'mongo.cacheUsedPct', 'mongo.connAvailable',
-  'mongo.connCurrent', 'mongo.deletePerSec', 'mongo.electionCount', 'mongo.getmorePerSec', 'mongo.insertPerSec',
-  'mongo.longestMs', 'mongo.memResidentBytes', 'mongo.memVirtualBytes', 'mongo.memberHealth', 'mongo.memberPingMs',
-  'mongo.memberState', 'mongo.myState', 'mongo.netInBytesPerSec', 'mongo.netOutBytesPerSec', 'mongo.ops',
-  'mongo.pageFaultsPerSec', 'mongo.profileLevel', 'mongo.queryPerSec', 'mongo.queueReaders', 'mongo.queueWriters',
-  'mongo.replLagSec', 'mongo.serverStatusMs', 'mongo.slowCount', 'mongo.slowMaxMs', 'mongo.ticketsReadAvail',
-  'mongo.ticketsReadOut', 'mongo.ticketsWriteAvail', 'mongo.ticketsWriteOut', 'mongo.updatePerSec', 'mongo.uptimeSec',
-  'mongo.commandPerSec',
+  'aof_rewrite_in_progress', 'evicted_keys', 'expired_keys', 'keyspace_hits', 'keyspace_hits_per_sec', 'keyspace_misses',
+  'keyspace_misses_per_sec', 'latest_fork_usec', 'maxmemory', 'rdb_bgsave_in_progress', 'rejected_connections',
+  'total_connections_received', 'total_connections_received_per_sec', 'used_memory_peak', 'used_memory_rss',
+  'aof_rewrite_in_progress',
+  'mongo.activeReaders', 'mongo.activeWriters', 'mongo.asserts', 'mongo.cacheBytes', 'mongo.cacheDirtyBytes',
+  'mongo.cacheMaxBytes', 'mongo.connAvailable', 'mongo.electionCount', 'mongo.longestMs', 'mongo.memResidentBytes',
+  'mongo.memVirtualBytes', 'mongo.memberPingMs', 'mongo.memberState', 'mongo.myState', 'mongo.netInBytesPerSec',
+  'mongo.netOutBytesPerSec', 'mongo.pageFaultsPerSec', 'mongo.profileLevel', 'mongo.serverStatusMs', 'mongo.slowCount',
+  'mongo.slowMaxMs', 'mongo.ticketsReadAvail', 'mongo.ticketsReadOut', 'mongo.ticketsWriteAvail', 'mongo.ticketsWriteOut',
 ];
 
 test('the file of importer names is not empty and gives each metric one unit', () => {

@@ -234,7 +234,7 @@ func TestLaneNamesFileHoldsWhatTheImporterWrites(t *testing.T) {
 	}
 	raw = append(raw, '\n')
 	if *updateLaneNames {
-		if err := os.WriteFile(laneNamesFile, raw, 0o644); err != nil {
+		if err := os.WriteFile(laneNamesFile, raw, 0o600); err != nil {
 			t.Fatal(err)
 		}
 		return

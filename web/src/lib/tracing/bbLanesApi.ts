@@ -7,7 +7,15 @@ import { BB_SOURCE, EVENT_KINDS, PROBE_SEL, laneById } from './bbLanes';
  * (GET /events), both from the case's own files. Nothing is sent to the server except the selectors and the window.
  */
 
-export interface BbEvent { kind: string; start: number; end: number }
+export interface BbEvent { kind: string; start: number; end: number; evidenceId?: string; attrs?: Record<string, string> }
+
+/** The string values of an attribute map; anything else is dropped. */
+function stringAttrs(v: unknown): Record<string, string> | undefined {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return undefined;
+  const out: Record<string, string> = {};
+  for (const [k, x] of Object.entries(v)) if (typeof x === 'string') out[k] = x;
+  return Object.keys(out).length ? out : undefined;
+}
 
 export interface BbData {
   fromMs: number;
@@ -49,7 +57,11 @@ export async function fetchBbEvents(caseId: string, fromMs: number, toMs: number
     const start = ms(r.start);
     if (typeof r.kind !== 'string' || Number.isNaN(start)) continue;
     const end = ms(r.end);
-    events.push({ kind: r.kind, start, end: Number.isNaN(end) ? start : end });
+    const ev: BbEvent = { kind: r.kind, start, end: Number.isNaN(end) ? start : end };
+    if (typeof r.evidenceId === 'string' && r.evidenceId) ev.evidenceId = r.evidenceId;
+    const attrs = stringAttrs(r.attrs);
+    if (attrs) ev.attrs = attrs;
+    events.push(ev);
   }
   events.sort((a, b) => a.start - b.start);
   return { events, truncated: !!body && body.truncated === true };

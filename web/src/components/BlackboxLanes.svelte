@@ -82,13 +82,14 @@
     const d = data;
     if (!d) return [];
     const seen = new Set<string>();
-    const out: { start: number; kind: string }[] = [];
+    const out: { start: number; text: string }[] = [];
     for (const e of d.events) {
       if (e.kind === 'recording-gap' || eventText(e.kind) === '') continue;
-      const key = e.kind + ':' + Math.floor((e.start - d.fromMs) / Math.max(1, d.bucketMs));
+      const text = eventText(e.kind, e.attrs);
+      const key = text + ':' + Math.floor((e.start - d.fromMs) / Math.max(1, d.bucketMs));
       if (seen.has(key)) continue;
       seen.add(key);
-      out.push({ start: e.start, kind: e.kind });
+      out.push({ start: e.start, text });
     }
     return out;
   });
@@ -234,7 +235,7 @@
         <div class="events">
           <h4>{BBL_TEXT.eventsHeading}</h4>
           {#if marks.length === 0}<p class="hint">{BBL_TEXT.eventsNone}</p>
-          {:else}<ol>{#each listed as m, i (i)}<li><span class="tri" aria-hidden="true">&#9650;</span> <time>{fmtTime(m.start)}</time> {eventText(m.kind)}</li>{/each}</ol>{#if allMarks.length > listed.length}<p class="hint">{BBL_TEXT.more(allMarks.length - listed.length)}</p>{/if}{/if}
+          {:else}<ol>{#each listed as m, i (i)}<li><span class="tri" aria-hidden="true">&#9650;</span> <time>{fmtTime(m.start)}</time> {m.text}</li>{/each}</ol>{#if allMarks.length > listed.length}<p class="hint">{BBL_TEXT.more(allMarks.length - listed.length)}</p>{/if}{/if}
         </div>
       {/if}
     </div>

@@ -73,6 +73,34 @@ export const BBL_TEXT = {
   laneHost: 'The server itself'
 } as const;
 
+const GAP = ' The lanes may have a gap here.';
+
+/**
+ * Sentences for a service-state event: one per group of the recorder's state words (see servicestate.go), for Redis and for
+ * MongoDB. They say what the recorder saw, never why. The word itself is never shown.
+ */
+export const BBL_STATE_TEXT: Record<'redis' | 'mongo', Record<string, string>> = {
+  redis: {
+    ok: 'The recorder could read Redis again.',
+    'password-needed': 'The recorder saw that Redis wants a password it does not have.' + GAP,
+    'password-refused': 'The recorder saw Redis turn down its saved password.' + GAP,
+    down: 'The recorder could not reach Redis.' + GAP,
+    'not-trusted': 'The recorder did not trust its link to Redis. It read no figures.' + GAP,
+    denied: 'The recorder was not allowed to read Redis.' + GAP
+  },
+  mongo: {
+    ok: 'The recorder could read MongoDB again.',
+    'password-needed': 'The recorder saw that MongoDB wants a login it does not have.' + GAP,
+    'credential-needed': 'The recorder saw that MongoDB wants a login it does not have.' + GAP,
+    'password-refused': 'The recorder saw MongoDB turn down its saved login.' + GAP,
+    'auth-refused': 'The recorder saw MongoDB turn down its saved login.' + GAP,
+    wide: 'The recorder held back from MongoDB. Its saved account can do more than read.' + GAP,
+    down: 'The recorder could not reach MongoDB.' + GAP,
+    'not-trusted': 'The recorder did not trust its link to MongoDB. It read no figures.' + GAP,
+    denied: 'The recorder was not allowed to read MongoDB.' + GAP
+  }
+};
+
 /** Lane names and meanings, one plain pair per lane. Kept apart from the chrome copy so the lane table stays one place. */
 export const BBL_LANE_TEXT: Record<string, { name: string; what: string }> = {
   cpu: { name: 'Host CPU busy', what: 'How busy the processors are, all together.' },
@@ -103,6 +131,10 @@ export const BBL_LANE_TEXT: Record<string, { name: string; what: string }> = {
   rcu: { name: 'Redis CPU (user)', what: 'Processor time Redis uses for its own work. 100 is one full core.' },
   rup: { name: 'Redis uptime', what: 'How long Redis has run since it last started. A drop means it started again. Low is the worry.' },
   rfr: { name: 'Redis memory fragmentation', what: 'Memory Redis holds from the system, compared with the memory it uses for data. 1 is even.' },
+  rev: { name: 'Redis keys pushed out per second', what: 'How many keys Redis pushed out of memory each second.' },
+  rrj: { name: 'Redis connections turned away per second', what: 'How many connections Redis refused each second.' },
+  rex: { name: 'Redis keys timed out per second', what: 'How many keys reached their time limit and went away each second.' },
+  masr: { name: 'Mongo asserts per second', what: 'How many times MongoDB logged an assert each second. An assert is an internal check that did not pass.' },
   mcon: { name: 'Mongo connections used', what: 'How many connections are open to MongoDB.' },
   mcu: { name: 'Mongo cache used', what: 'Share of the MongoDB cache that is full.' },
   mcd: { name: 'Mongo cache not yet saved', what: 'Share of the MongoDB cache that holds changes not yet written to disk.' },
@@ -143,6 +175,9 @@ export function bbLanesCopyEntries(): LintEntry[] {
   };
   const out: LintEntry[] = [];
   for (const [id, value] of Object.entries(BBL_TEXT)) out.push({ id: 'bbLanes.' + id, text: typeof value === 'function' ? samples[id] : value });
+  for (const [service, words] of Object.entries(BBL_STATE_TEXT)) {
+    for (const [word, text] of Object.entries(words)) out.push({ id: 'bbLanes.state.' + service + '.' + word, text });
+  }
   for (const [id, v] of Object.entries(BBL_LANE_TEXT)) {
     out.push({ id: 'bbLanes.lane.' + id + '.name', text: v.name }, { id: 'bbLanes.lane.' + id + '.what', text: v.what });
   }

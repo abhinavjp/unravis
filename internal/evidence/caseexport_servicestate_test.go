@@ -1,6 +1,9 @@
 package evidence
 
 import (
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -23,11 +26,34 @@ func TestCaseExportBlackboxServiceStateKeepsServiceAndState(t *testing.T) {
 	}
 	for _, a := range []string{"service", "state"} {
 		if _, ok := exportPolicy["blackbox-source"][a]; !ok {
-			// The attribute policy lives in caseexport.go, outside the packet that added the kind.
-			t.Skipf("blackbox-source has no %q attribute policy yet, so the export drops it; exported attrs: %v", a, x.Attrs)
+			t.Errorf("blackbox-source has no %q attribute policy, so the export drops it; exported attrs: %v", a, x.Attrs)
 		}
 	}
-	if len(x.Attrs) != 2 || x.Attrs["service"] != "mongo" || x.Attrs["state"] != "not-trusted" {
-		t.Errorf("attrs = %v, want only service and state", x.Attrs)
+	// "command" is a known attribute of the source, so it stays as a key, but a value outside its enum is removed.
+	if x.Attrs["service"] != "mongo" || x.Attrs["state"] != "not-trusted" || x.Attrs["command"] != "[removed]" || len(x.Attrs) != 3 {
+		t.Errorf("attrs = %v, want service and state kept and the planted command removed", x.Attrs)
+	}
+}
+
+// Every figure name the Blackbox importer writes (kept in its lane-names.json) is in the export enum, so a new importer
+// figure fails here until it is added.
+func TestCaseExportBlackboxMetricsCoverLaneNames(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "importer", "bbsource", "testdata", "lane-names.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lanes []struct {
+		Metric string `json:"metric"`
+	}
+	if err := json.Unmarshal(raw, &lanes); err != nil {
+		t.Fatal(err)
+	}
+	if len(lanes) == 0 {
+		t.Fatal("lane-names.json is empty")
+	}
+	for _, l := range lanes {
+		if blackboxMetrics[strings.ToLower(l.Metric)] != l.Metric {
+			t.Errorf("metric %q is not in the blackboxMetrics export enum", l.Metric)
+		}
 	}
 }
