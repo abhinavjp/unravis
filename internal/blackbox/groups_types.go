@@ -186,6 +186,8 @@ type TCPGroup struct {
 	StatesTruncated bool `json:"statesTruncated,omitempty"`
 	// Owners are the processes holding the most sockets, from the same table
 	// read as States (BL-817). At most tcpTopOwners entries, busiest first.
+	// When StatesTruncated is true the ranking covers only the part of the
+	// table that was scanned, so it may not be the true top.
 	Owners []TCPOwner `json:"owners,omitempty"`
 }
 

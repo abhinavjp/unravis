@@ -9,7 +9,7 @@ The `tcp` group now also records the 5 processes that own the most sockets, from
 | Data copied | owning pid (offset 20) and state (offset 0) per row; no address, port or name | `TestTCPOwnersCarryNoAddressOrName` |
 | Size per sample | at most 5 entries; worst case (65536 rows, 5000 owners) adds 236 bytes of JSON, limit under 1 KB | `TestTCPOwnersWorstCaseJSONUnderOneKB` |
 | Row work | capped by `maxTCPStateRows`; a table over the byte ceiling returns nothing new and allocates nothing | `TestTCPOwnersOverCeilingReadsAndAllocatesNothing` |
-| Tier | core; the field sits on the existing `tcp` group, never thinned | n/a |
+| Tier | optional (not core tier): the field sits on the existing `tcp` group, so it follows that group's cadence and own-load skipping; it adds no tier or switch of its own | n/a |
 
 Measured over fakes (`go test -bench TCPOwners`, worst case 65536 rows, 5000 owners): about 0.75 ms
 per sample and 556 KB of transient allocation (one map plus a slice of per-owner counters, freed

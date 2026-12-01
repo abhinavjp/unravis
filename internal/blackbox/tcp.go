@@ -424,8 +424,9 @@ func tcpStateCountsFromTable(buf []byte) ([]TCPStateCount, bool) {
 // tcpOwnersFromTable counts rows per dwOwningPid over the same buffer and the
 // same row bounds as tcpStateCountsFromTable, and keeps the tcpTopOwners
 // busiest, ordered by count then pid. Only the pid and the state are read.
-// The only allocation is one map entry per distinct owner, bounded by the row
-// cap; a buffer with no rows allocates nothing.
+// It allocates one map entry and one slice element per distinct owner (bounded
+// by the row cap) plus the small top slice; a buffer with no rows allocates
+// nothing.
 func tcpOwnersFromTable(buf []byte) []TCPOwner {
 	if len(buf) < 4 {
 		return nil
