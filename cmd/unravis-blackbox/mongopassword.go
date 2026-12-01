@@ -39,6 +39,7 @@ const (
 	reasonMongoCannotRead  = "mongo-cannot-read"
 	reasonMongoNoAuth      = "mongo-no-auth-needed"
 	reasonMongoSave        = "mongo-credential-save"
+	reasonMongoNotTrusted  = "mongo-not-trusted"
 )
 
 var mongoReasonSentences = map[string]string{
@@ -52,6 +53,7 @@ var mongoReasonSentences = map[string]string{
 	reasonMongoCannotRead:  "That Mongo user may not run the commands the recorder needs (serverStatus). Nothing was saved.",
 	reasonMongoNoAuth:      "This Mongo does not ask for a login. Nothing was saved and nothing was sent.",
 	reasonMongoSave:        "The Mongo login could not be saved or removed.",
+	reasonMongoNotTrusted:  "A program that is not an installed Mongo service is using the Mongo port, so the login was not sent to it. Nothing was saved.",
 	reasonLoginHandover:    "The password was not handed over in time, or was already used. Type it again and press Save.",
 }
 
@@ -233,6 +235,8 @@ func mongoCheckReason(err error) string {
 		return reasonMongoAddress
 	case errors.Is(err, errMongoInvalid):
 		return reasonMongoInvalid
+	case errors.Is(err, errMongoNotTrusted):
+		return reasonMongoNotTrusted
 	case errors.Is(err, errMongoRefused):
 		return reasonMongoRefused
 	case errors.Is(err, errMongoTooWide):

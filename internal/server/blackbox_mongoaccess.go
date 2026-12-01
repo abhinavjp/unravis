@@ -6,6 +6,8 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/netip"
+	"strings"
 	"time"
 
 	"api-audit-explorer/internal/bbmongo"
@@ -57,10 +59,12 @@ func readMongoCredential(w http.ResponseWriter, r *http.Request, req *bbMongoCre
 // checkMongoCredential refuses a login that could not be stored, with the fixed sentence of the reason.
 func checkMongoCredential(w http.ResponseWriter, req *bbMongoCredentialReq) bool {
 	reason := ""
-	_, _, addrErr := bbmongo.ParseAddress(req.Address)
+	host, _, addrErr := bbmongo.ParseAddress(req.Address)
 	switch {
 	case addrErr != nil:
 		reason = "mongo-address-invalid"
+	case !mongoThisPC(host): // before the password goes to the keeper or a prompt
+		reason = "mongo-address-not-local"
 	case !bbmongo.ValidUser(req.User):
 		reason = "mongo-user-invalid"
 	case !bbmongo.ValidPassword(req.Password):
@@ -73,6 +77,15 @@ func checkMongoCredential(w http.ResponseWriter, req *bbMongoCredentialReq) bool
 	}
 	writeMongoFailure(w, http.StatusBadRequest, reason)
 	return false
+}
+
+// mongoThisPC is the helper's rule: the login is only ever sent to a Mongo on this PC.
+func mongoThisPC(host string) bool {
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	a, err := netip.ParseAddr(host)
+	return err == nil && a.Unmap().IsLoopback()
 }
 
 // writeMongoFailure answers with the fixed sentence of one of the Mongo reasons, or the generic words for any other reason.

@@ -19,6 +19,7 @@ var (
 	errMongoRefused     = errors.New("mongo refused the login")
 	errMongoTooWide     = errors.New("mongo account too wide")
 	errMongoCannotRead  = errors.New("mongo account may not read")
+	errMongoNotTrusted  = errors.New("mongo port not trusted")
 )
 
 const (
@@ -113,6 +114,8 @@ func countDatabases(ctx context.Context, s mongoSession) int {
 
 func mapMongoErr(err error) error {
 	switch {
+	case bbmongo.IsUntrusted(err):
+		return errMongoNotTrusted
 	case errors.Is(err, bbmongo.ErrAuthRefused):
 		return errMongoRefused
 	case errors.Is(err, bbmongo.ErrNoAccess):

@@ -217,6 +217,22 @@ func TestMongoGroupStates(t *testing.T) {
 			t.Fatalf("unreachable on first command: state = %q", out.State)
 		}
 	})
+	t.Run("untrusted listener is held and looked at again", func(t *testing.T) {
+		r := newMongoRig(t, true)
+		r.fake.errs[bbmongo.CmdConnectionStatus] = bbmongo.ErrUntrustedListener
+		g := r.group()
+		if out := r.collect(g); out.State != MongoNotTrusted {
+			t.Fatalf("state = %q", out.State)
+		}
+		if out := r.collect(g); out.State != MongoNotTrusted || r.connects != 1 {
+			t.Fatalf("held round: state = %q, connects = %d", out.State, r.connects)
+		}
+		delete(r.fake.errs, bbmongo.CmdConnectionStatus)
+		r.clock = r.clock.Add(mongoBackoffMax)
+		if out := r.collect(g); out.State != MongoOK || r.connects != 2 {
+			t.Fatalf("after the hold: state = %q, connects = %d", out.State, r.connects)
+		}
+	})
 	t.Run("wide", func(t *testing.T) {
 		r := newMongoRig(t, true)
 		r.fake.replies[bbmongo.CmdConnectionStatus] = mongoPrivs(t, bson.D{{Key: "anyResource", Value: true}}, "anyAction")
@@ -571,5 +587,13 @@ func TestMongoRoundBudgetBytesAndAllocs(t *testing.T) {
 	t.Logf("mongo round: %d B, %d allocs", bytes, allocs)
 	if bytes > mongoRoundMaxBytes || allocs > mongoRoundMaxAllocs {
 		t.Errorf("a Mongo round allocated %d B and %d objects; caps are %d B and %d objects", bytes, allocs, mongoRoundMaxBytes, mongoRoundMaxAllocs)
+	}
+}
+
+func TestMongoLocalIgnoresCaseOfLocalhost(t *testing.T) {
+	for host, want := range map[string]bool{"localhost": true, "LOCALHOST": true, "LocalHost": true, "127.0.0.1": true, "::1": true, "db.example.test": false, "10.0.0.5": false} {
+		if got := mongoLocal(host); got != want {
+			t.Errorf("mongoLocal(%q) = %v, want %v", host, got, want)
+		}
 	}
 }

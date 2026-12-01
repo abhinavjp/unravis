@@ -341,3 +341,27 @@ func TestSecretHandoverMongoNotInLogs(t *testing.T) {
 		t.Fatalf("the hand-over is not audited by kind:\n%s", h.log.String())
 	}
 }
+
+// Mongo has the helper's own caps (256-byte password, a user is required); Redis keeps its looser rules.
+func TestOkSecretArgsMongoCaps(t *testing.T) {
+	cases := []struct {
+		name string
+		a    SecretHandoverArgs
+		want bool
+	}{
+		{"mongo ok", SecretHandoverArgs{Kind: "mongo", User: "u", Password: "p"}, true},
+		{"mongo password at cap", SecretHandoverArgs{Kind: "mongo", User: "u", Password: strings.Repeat("a", 256)}, true},
+		{"mongo password over cap", SecretHandoverArgs{Kind: "mongo", User: "u", Password: strings.Repeat("a", 257)}, false},
+		{"mongo empty user", SecretHandoverArgs{Kind: "mongo", Password: "p"}, false},
+		{"mongo empty password", SecretHandoverArgs{Kind: "mongo", User: "u"}, false},
+		{"redis long password", SecretHandoverArgs{Kind: "redis", Password: strings.Repeat("a", 4096)}, true},
+		{"redis empty user", SecretHandoverArgs{Kind: "redis", Password: "p"}, true},
+		{"redis over cap", SecretHandoverArgs{Kind: "redis", Password: strings.Repeat("a", 4097)}, false},
+		{"sql is not a kind", SecretHandoverArgs{Kind: "sql", User: "u", Password: "p"}, false},
+	}
+	for _, c := range cases {
+		if got := okSecretArgs(c.a); got != c.want {
+			t.Errorf("%s: okSecretArgs = %v, want %v", c.name, got, c.want)
+		}
+	}
+}

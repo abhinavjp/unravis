@@ -1,0 +1,53 @@
+package bbmongo
+
+import (
+	"context"
+	"errors"
+	"net"
+	"strconv"
+	"sync/atomic"
+
+	"api-audit-explorer/internal/bbredis"
+)
+
+// ErrUntrustedListener means whatever listens on the Mongo port is not a program an administrator installed or a
+// Windows service account. The login is then never sent: any user may open a port above 1024 on Windows.
+var ErrUntrustedListener = errors.New("bbmongo: the program on the Mongo port is not trusted")
+
+// ListenerCheck says whether the program that accepted conn to this PC's Mongo port may be given the login. It is a
+// variable so tests run without Windows; it is the same check the Redis collector uses.
+var ListenerCheck func(conn net.Conn, port int) error = bbredis.ConnTrusted
+
+// IsUntrusted says whether err came from an untrusted listener.
+func IsUntrusted(err error) bool { return errors.Is(err, ErrUntrustedListener) }
+
+// ctxDialer is the driver's dialer. It checks who accepted the connection before returning it: the driver sends nothing
+// (no hello, no SCRAM start) until the dialer returns, so the login never reaches an untrusted program.
+type ctxDialer struct {
+	d         net.Dialer
+	untrusted atomic.Bool // the last dial was refused; the driver wraps the error, so the client asks this too
+}
+
+func newDialer() *ctxDialer { return &ctxDialer{d: net.Dialer{Timeout: connectTimeout}} }
+
+// DialContext dials IPv4 only (so "localhost" is 127.0.0.1) and ignores the network the driver names.
+func (c *ctxDialer) DialContext(ctx context.Context, _, address string) (net.Conn, error) {
+	conn, err := c.d.DialContext(ctx, "tcp4", address)
+	if err != nil {
+		return nil, err
+	}
+	_, p, err := net.SplitHostPort(address)
+	if err == nil {
+		var port int
+		if port, err = strconv.Atoi(p); err == nil {
+			err = ListenerCheck(conn, port)
+		}
+	}
+	if err != nil {
+		_ = conn.Close()
+		c.untrusted.Store(true)
+		return nil, ErrUntrustedListener
+	}
+	c.untrusted.Store(false)
+	return conn, nil
+}

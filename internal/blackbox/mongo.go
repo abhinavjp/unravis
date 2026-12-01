@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/netip"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -211,7 +212,7 @@ func (g *mongoGroup) held(now time.Time) bool {
 // mongoLocal says whether host is this PC. The sealed document may name any host the address parser accepts; the
 // recorder runs as SYSTEM, so only a loopback address is used.
 func mongoLocal(host string) bool {
-	if host == "localhost" {
+	if strings.EqualFold(host, "localhost") {
 		return true
 	}
 	a, err := netip.ParseAddr(host)
@@ -256,6 +257,9 @@ func (g *mongoGroup) connect() string {
 }
 
 func failState(err error) string {
+	if bbmongo.IsUntrusted(err) {
+		return MongoNotTrusted
+	}
 	if errors.Is(err, bbmongo.ErrAuthRefused) {
 		return MongoAuthRefused
 	}

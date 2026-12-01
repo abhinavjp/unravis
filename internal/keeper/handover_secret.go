@@ -22,6 +22,7 @@ const (
 	maxSecretPassword = 4096
 	maxSecretUser     = 64
 	maxMongoUser      = 128
+	maxMongoPassword  = 256
 	secretDocVersion  = 1
 )
 
@@ -69,6 +70,9 @@ func okSecretUser(kind, u string) bool {
 }
 
 func okSecretArgs(a SecretHandoverArgs) bool {
+	if a.Kind == "mongo" && (a.User == "" || len(a.Password) > maxMongoPassword) { // the helper's own caps
+		return false
+	}
 	return secretKinds[a.Kind] && a.Password != "" && len(a.Password) <= maxSecretPassword && okSecretUser(a.Kind, a.User)
 }
 

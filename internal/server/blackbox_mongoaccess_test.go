@@ -28,7 +28,7 @@ func mongoBodyFor(addr, authDB string, wide bool) string {
 }
 
 var mongoHelperReasons = []string{"mongo-credential-invalid", "mongo-user-invalid", "mongo-address-invalid", "mongo-address-not-local", "mongo-unreachable",
-	"mongo-auth-refused", "mongo-role-too-wide", "mongo-cannot-read", "mongo-no-auth-needed", "mongo-credential-save", "login-handover"}
+	"mongo-auth-refused", "mongo-role-too-wide", "mongo-cannot-read", "mongo-not-trusted", "mongo-no-auth-needed", "mongo-credential-save", "login-handover"}
 
 // assertNoSecret fails for every place that holds the planted user, password or helper text.
 func assertNoSecret(t *testing.T, where map[string]string) {
@@ -57,6 +57,9 @@ func TestMongoCredentialRouteNeverEchoesSecret(t *testing.T) {
 		tc{name: "keeper plain error", answer: mongoOKAnswer, body: mongoBody, keeperErr: errors.New("boom " + plantedSecret + " " + plantedUser), wantCode: http.StatusBadGateway},
 		tc{name: "address with userinfo", body: mongoBodyFor(mongoPlantedAddr, "", false), wantCode: http.StatusBadRequest},
 		tc{name: "address with userinfo and scheme", body: mongoBodyFor(strings.TrimPrefix(mongoPlantedAddr, "mongodb://"), "", false), wantCode: http.StatusBadRequest},
+		tc{name: "host not on this PC", body: mongoBodyFor("db.example.test:27017", "", false), wantCode: http.StatusBadRequest},
+		tc{name: "remote ip", body: mongoBodyFor("10.1.2.3:27017", "", false), wantCode: http.StatusBadRequest},
+		tc{name: "loopback ip and upper case localhost", body: mongoBodyFor("LOCALHOST:27017", "", false), answer: mongoOKAnswer, wantCode: http.StatusOK},
 		tc{name: "invalid user", body: strings.Replace(mongoBody, plantedUser, plantedUser+" x", 1), wantCode: http.StatusBadRequest},
 		tc{name: "invalid password", body: strings.Replace(mongoBody, plantedSecret, plantedSecret+`\n`, 1), wantCode: http.StatusBadRequest},
 		tc{name: "invalid auth db", body: mongoBodyFor(mongoAddr, "a.b"+plantedSecret, false), wantCode: http.StatusBadRequest},
@@ -87,6 +90,19 @@ func TestMongoCredentialRouteNeverEchoesSecret(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestMongoCredentialRefusesAHostThatIsNotThisPCBeforeAnythingIsSent(t *testing.T) {
+	for _, addr := range []string{"db.example.test:27017", "10.1.2.3:27017", "[2001:db8::1]:27017"} {
+		r := newRedisEnv(t, mongoOKAnswer)
+		res := r.post(mongoCredPath, mongoBodyFor(addr, "", false))
+		if res.Code != http.StatusBadRequest || !strings.Contains(res.Body.String(), `"reason":"mongo-address-not-local"`) {
+			t.Errorf("%s: code %d, body %s", addr, res.Code, res.Body)
+		}
+		if len(r.keeper.handed) != 0 || len(r.elev.calls()) != 0 {
+			t.Errorf("%s: the login went on (keeper %d, prompts %d)", addr, len(r.keeper.handed), len(r.elev.calls()))
+		}
 	}
 }
 

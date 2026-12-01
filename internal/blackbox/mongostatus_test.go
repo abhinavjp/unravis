@@ -270,3 +270,17 @@ func TestMongoMajorOf(t *testing.T) {
 		}
 	}
 }
+
+// A held not-trusted state reaches the public status file, which the words and the this-PC block read.
+func TestMongoStatusFileCarriesNotTrusted(t *testing.T) {
+	r := newMongoRig(t, true)
+	r.fake.errs[bbmongo.CmdConnectionStatus] = bbmongo.ErrUntrustedListener
+	g := r.group()
+	t.Cleanup(func() { _ = g.Close() })
+	if s := r.collect(g); s.State != MongoNotTrusted {
+		t.Fatalf("state = %q", s.State)
+	}
+	if st := ReadMongoStatus(r.cfg.Folder, r.clock); st.State != MongoNotTrusted || !st.HasCredential {
+		t.Fatalf("status file: %+v", st)
+	}
+}

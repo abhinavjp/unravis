@@ -25,6 +25,7 @@ func TestMongoWordsTable(t *testing.T) {
 		{MongoCredentialNeeded, false, MongoCredentialNeeded, true},
 		{MongoAuthRefused, true, MongoAuthRefused, true},
 		{MongoDown, true, MongoDown, false},
+		{MongoNotTrusted, true, MongoNotTrusted, false},
 		{MongoWide, true, MongoWide, true},
 		{MongoDenied, true, MongoDenied, true},
 		{MongoWordNotInstalled, false, MongoWordNotInstalled, false},

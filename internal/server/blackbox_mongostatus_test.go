@@ -96,7 +96,7 @@ func TestFillMongoBadJSONIsUnknown(t *testing.T) {
 }
 
 func TestFillMongoWordMustMatchDescribe(t *testing.T) {
-	for _, state := range []string{"ok", "credential-needed", "auth-refused", "wide", "down", "denied", "not-installed", "no-credential-needed", "unknown"} {
+	for _, state := range []string{"ok", "credential-needed", "auth-refused", "wide", "down", "not-trusted", "denied", "not-installed", "no-credential-needed", "unknown"} {
 		pc := fillMongoWith(mongoDoc(state, true, 7, blackbox.MongoAclScript()))
 		raw, _ := json.Marshal(pc)
 		if strings.Contains(string(raw), "MARKER") {

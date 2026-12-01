@@ -148,6 +148,23 @@ func TestCheckCannotReadAndRefused(t *testing.T) {
 	}
 }
 
+// An untrusted listener ends the check at once: no SHA-1 retry, and the reason is the fixed not-trusted one.
+func TestCheckUntrustedListenerDoesNotRetryWithSHA1(t *testing.T) {
+	f := okMongo(t)
+	f.errs[bbmongo.CmdHello] = bbmongo.ErrUntrustedListener
+	var mechs []string
+	_, _, err := mongoCheckWith(dialer(f, &mechs), "localhost:27017", checkUser, checkPass, "", false)
+	if !errors.Is(err, errMongoNotTrusted) {
+		t.Fatalf("err = %v, want errMongoNotTrusted", err)
+	}
+	if len(mechs) != 1 || mechs[0] != mechSHA256 {
+		t.Fatalf("mechs = %v, want one SCRAM-SHA-256 try", mechs)
+	}
+	if got := mongoCheckReason(err); got != "mongo-not-trusted" {
+		t.Fatalf("reason = %q", got)
+	}
+}
+
 func TestCheckFallsBackToSHA1(t *testing.T) {
 	var mechs []string
 	dial := func(c bbmongo.Credential) (mongoSession, error) {

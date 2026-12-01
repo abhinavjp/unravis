@@ -48,16 +48,18 @@ type Client struct {
 	mc      *mongo.Client
 	exec    execFunc
 	ceiling int
+	dialer  *ctxDialer // nil in tests that bring their own exec
 }
 
 // NewClient connects lazily (the driver dials on the first command). TLS is off or system roots only. The password goes
 // in an options.Credential, never in a URI.
 func NewClient(c Credential) (*Client, error) {
-	mc, err := mongo.Connect(clientOptions(c))
+	d := newDialer()
+	mc, err := mongo.Connect(clientOptionsWith(c, d))
 	if err != nil {
 		return nil, ErrUnreachable
 	}
-	cl := &Client{mc: mc, ceiling: DefaultReplyCeiling}
+	cl := &Client{mc: mc, ceiling: DefaultReplyCeiling, dialer: d}
 	cl.exec = cl.runCommand
 	return cl, nil
 }
@@ -70,7 +72,9 @@ func authMech(c Credential) string {
 	return "SCRAM-SHA-256"
 }
 
-func clientOptions(c Credential) *options.ClientOptions {
+func clientOptions(c Credential) *options.ClientOptions { return clientOptionsWith(c, newDialer()) }
+
+func clientOptionsWith(c Credential, d *ctxDialer) *options.ClientOptions {
 	authSource := c.AuthDB
 	if authSource == "" {
 		authSource = DefaultAuthDB
@@ -84,6 +88,7 @@ func clientOptions(c Credential) *options.ClientOptions {
 			Username:      c.User,
 			Password:      c.Password,
 		}).
+		SetDialer(d).
 		SetMaxPoolSize(1).
 		SetAppName(appName).
 		SetConnectTimeout(connectTimeout).
@@ -122,6 +127,9 @@ func (c *Client) ProfileCount(ctx context.Context, database string, since time.T
 func (c *Client) send(ctx context.Context, db string, doc bson.D) (bson.Raw, error) {
 	raw, err := c.exec(ctx, db, doc)
 	if err != nil {
+		if c.dialer != nil && c.dialer.untrusted.Load() {
+			return nil, ErrUntrustedListener // the driver wraps dial errors, so the dialer's flag is asked too
+		}
 		return nil, classify(err)
 	}
 	if len(raw) > c.ceiling {
@@ -136,6 +144,9 @@ func (c *Client) runCommand(ctx context.Context, db string, doc bson.D) (bson.Ra
 
 // classify maps any driver error to a fixed one.
 func classify(err error) error {
+	if IsUntrusted(err) {
+		return ErrUntrustedListener
+	}
 	var ce mongo.CommandError
 	if errors.As(err, &ce) {
 		switch ce.Code {

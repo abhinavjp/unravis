@@ -44,7 +44,7 @@ type MongoStatus struct {
 
 func validMongoState(s string) bool {
 	switch s {
-	case MongoOK, MongoCredentialNeeded, MongoAuthRefused, MongoWide, MongoDown, MongoDenied:
+	case MongoOK, MongoCredentialNeeded, MongoAuthRefused, MongoWide, MongoDown, MongoNotTrusted, MongoDenied:
 		return true
 	}
 	return false

@@ -15,6 +15,7 @@ var mongoReasonWords = map[string]string{ //nolint:gosec // sentences for the ow
 	"mongo-auth-refused":       "Mongo did not accept that user name and password. Nothing was saved.",
 	"mongo-role-too-wide":      "That Mongo user may do more than read server figures. Use a monitoring-only user, or accept the wider rights on purpose. Nothing was saved.",
 	"mongo-cannot-read":        "That Mongo user may not run the commands the recorder needs (serverStatus). Nothing was saved.",
+	"mongo-not-trusted":        "A program that is not an installed Mongo service is using the Mongo port, so the login was not sent to it. Nothing was saved.",
 	"mongo-no-auth-needed":     "This Mongo does not ask for a login. Nothing was saved and nothing was sent.",
 	"mongo-credential-save":    "The Mongo login could not be saved or removed.",
 	"login-handover":           "The password was not handed over in time, or was already used. Type it again and press Save.",

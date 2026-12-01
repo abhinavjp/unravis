@@ -42,7 +42,7 @@ func bbMongoSource(state string, version int) (blackbox.MongoStatus, bool) {
 	case blackbox.MongoWordNoCredentialNeeded:
 		return blackbox.MongoStatus{State: blackbox.MongoOK, VersionMajor: version}, true
 	case blackbox.MongoCredentialNeeded, blackbox.MongoAuthRefused, blackbox.MongoWide, blackbox.MongoDenied,
-		blackbox.MongoDown, blackbox.MongoWordNotInstalled, blackbox.MongoWordUnknown:
+		blackbox.MongoDown, blackbox.MongoNotTrusted, blackbox.MongoWordNotInstalled, blackbox.MongoWordUnknown:
 		return blackbox.MongoStatus{State: state, VersionMajor: version}, true
 	}
 	return blackbox.MongoStatus{}, false
