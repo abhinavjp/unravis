@@ -433,6 +433,10 @@ func applyGroup(s *Sample, name string, v any) {
 		assignIf(&s.Facts, v)
 	case "redis":
 		assignIf(&s.Redis, v)
+	case "mongo":
+		assignIf(&s.Mongo, v)
+	case "mongoOps":
+		assignIf(&s.MongoOps, v)
 	}
 }
 

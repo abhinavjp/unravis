@@ -46,6 +46,11 @@ type CollectorInfo struct {
 
 var catalogue = []CollectorInfo{
 	{ID: "redis.info", Kind: KindCommand, Title: "Redis on this PC: figures, slow commands, latency, clients", Group: "redis", Load: LoadLight, Needs: "read-only access to Redis on this PC (a password, if it has one)"},
+	// The mongo rows name no Group yet: TestCatalogueMatchesRegistry refuses a group that is not registered, and the
+	// collector (which registers "mongo" and "mongoOps") comes in a later packet. That packet sets Group and Always.
+	{ID: "mongo.status", Kind: KindCommand, Title: "MongoDB on this PC: connections, operations, memory, queues", Load: LoadLight, Needs: "read-only access to MongoDB on this PC (a user and password, if it has them)"},
+	{ID: "mongo.ops", Kind: KindCommand, Title: "MongoDB on this PC: operations running now", Load: LoadLight, Needs: "read-only access to MongoDB on this PC"},
+	{ID: "mongo.slow", Kind: KindCommand, Title: "MongoDB on this PC: how many slow operations its own profiler saw", Load: LoadLight, Needs: "read-only access to MongoDB on this PC, with profiling already on"},
 	{ID: "host.facts", Kind: KindCommand, Title: "Server facts: versions, services, certificate dates", Group: "facts", Load: LoadLight, DefaultEverySec: 3600},
 	{ID: "paths.files", Kind: KindPath, Title: "Where the logs and settings files are", Group: "paths", Load: LoadLight, DefaultEverySec: 3600},
 	{ID: "counters.extra", Kind: KindCounter, Title: "Extra Windows counters you add", Group: "extraCounters", Load: LoadLight},

@@ -67,6 +67,9 @@ type Sample struct {
 	Facts *FactsGroup `json:"facts,omitempty"`
 	// Redis is the Redis on this PC: server figures, slow command names, latency spikes, client counts (B4).
 	Redis *RedisGroup `json:"redis,omitempty"`
+	// Mongo is the MongoDB on this PC: server figures; MongoOps its optional operation and slow counts.
+	Mongo    *MongoGroup    `json:"mongo,omitempty"`
+	MongoOps *MongoOpsGroup `json:"mongoOps,omitempty"`
 
 	Missing []string `json:"missing,omitempty"`
 }

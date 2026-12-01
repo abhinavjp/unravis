@@ -255,6 +255,8 @@ type Config struct {
 	Paths *PathSettings `json:"paths,omitempty"`
 	// Redis says what the Redis collector reads on this PC (B4). Absent means the standard set on port 6379.
 	Redis *RedisSettings `json:"redis,omitempty"`
+	// Mongo says what the MongoDB collector reads on this PC. Absent means the standard set on port 27017.
+	Mongo *MongoSettings `json:"mongo,omitempty"`
 	// AutoUpdate is left out of a new settings file: the defaults apply (install, every 30 minutes).
 	AutoUpdate *AutoUpdate `json:"autoUpdate,omitempty"`
 }
@@ -451,6 +453,11 @@ func (c Config) Validate() error {
 	}
 	if c.Redis != nil {
 		if err := c.Redis.validate(); err != nil {
+			return err
+		}
+	}
+	if c.Mongo != nil {
+		if err := c.Mongo.validate(); err != nil {
 			return err
 		}
 	}
