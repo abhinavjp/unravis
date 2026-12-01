@@ -723,6 +723,22 @@ func (p *simPC) ClearSQLLogin(ctx context.Context) error {
 	return nil
 }
 
+// SetRedisPassword pretends to save the Redis password the pretend keeper holds. The id is all it gets, and it keeps nothing.
+func (p *simPC) SetRedisPassword(ctx context.Context, handoverID, keeperPipe string) error {
+	if err := p.enter(ctx, "set-redis-password"); err != nil {
+		return err
+	}
+	if handoverID == "" {
+		return &blackbox.ThisPCError{Reason: blackbox.ReasonInvalid, Message: "There is no Redis password to hand to the Blackbox."}
+	}
+	return nil
+}
+
+// ClearRedisPassword pretends to delete the saved Redis password.
+func (p *simPC) ClearRedisPassword(ctx context.Context) error {
+	return p.enter(ctx, "clear-redis-password")
+}
+
 // cloneCfg copies the settings the simulated service runs with. The caller holds p.mu.
 func (p *simPC) cloneCfg() *blackbox.Config {
 	c := p.cfg

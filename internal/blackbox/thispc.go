@@ -36,6 +36,9 @@ const (
 	OpSQLSetup Op = "setup-sql"
 	// OpClearSQLLogin deletes the saved SQL login.
 	OpClearSQLLogin Op = "clear-sql-login"
+	// OpSetRedisPassword tests a Redis password the key keeper holds and saves it sealed; OpClearRedisPassword deletes the saved one.
+	OpSetRedisPassword   Op = "set-redis-password"
+	OpClearRedisPassword Op = "clear-redis-password"
 )
 
 // NeedsAdmin says whether an operation changes the service (a snapshot only
@@ -51,7 +54,7 @@ func (o Op) NeedsAdmin() bool { return o != OpSnapshot }
 // Update fails closed as well: it copies the program that is about to run into
 // Program Files, so that program must be the pinned build.
 func (o Op) NeedsGuard() bool {
-	return o == OpInstall || o == OpApply || o == OpUpdate || o == OpSQLSetup
+	return o == OpInstall || o == OpApply || o == OpUpdate || o == OpSQLSetup || o == OpSetRedisPassword
 }
 
 // Failure reasons beyond the install and snapshot ones.
@@ -96,6 +99,10 @@ type HelperRequest struct {
 	SQLHandoverPipe string
 	SQLWindows      bool
 	SQLEnable       bool
+
+	// set-redis-password: the typed credential is held by the key keeper under a one-time id; only the id and the keeper's pipe name travel.
+	RedisHandoverID   string
+	RedisHandoverPipe string
 }
 
 // HelperAnswer is what the helper printed.
@@ -185,6 +192,8 @@ func HelperArgs(req HelperRequest, cfgPath string) []string {
 		if req.SQLEnable {
 			args = append(args, "--enable")
 		}
+	case OpSetRedisPassword:
+		args = append(args, "--secret-handover", req.RedisHandoverID, "--keeper-pipe", req.RedisHandoverPipe)
 	case OpRemove:
 		if req.DeleteRecordings {
 			args = append(args, "--delete-recordings", "--confirm-name", req.ConfirmName)
@@ -446,6 +455,22 @@ func (t *ThisPC) SetupSQL(ctx context.Context, loginFile, loginSHA string, windo
 // ClearSQLLogin deletes the saved SQL login. The SQL service goes back to Windows sign-in at its next start.
 func (t *ThisPC) ClearSQLLogin(ctx context.Context) error {
 	_, err := t.do(ctx, HelperRequest{Op: OpClearSQLLogin})
+	return err
+}
+
+// SetRedisPassword has the helper fetch the Redis credential the key keeper holds under the one-time id, test it against Redis and save it
+// sealed. The credential is on no command line and in no file.
+func (t *ThisPC) SetRedisPassword(ctx context.Context, handoverID, keeperPipe string) error {
+	if handoverID == "" {
+		return &ThisPCError{Reason: ReasonInvalid, Message: "There is no Redis password to hand to the Blackbox."}
+	}
+	_, err := t.do(ctx, HelperRequest{Op: OpSetRedisPassword, RedisHandoverID: handoverID, RedisHandoverPipe: keeperPipe})
+	return err
+}
+
+// ClearRedisPassword deletes the saved Redis password.
+func (t *ThisPC) ClearRedisPassword(ctx context.Context) error {
+	_, err := t.do(ctx, HelperRequest{Op: OpClearRedisPassword})
 	return err
 }
 
