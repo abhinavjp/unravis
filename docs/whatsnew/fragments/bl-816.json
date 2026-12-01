@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "highlights": [
+    {
+      "label": "Blackbox",
+      "text": "In the SQL Server query list, a query that has just become busy now ranks above old queries with big lifetime totals, and each row shows both the change and the total."
+    }
+  ],
+  "changes": [
+    "When SQL Server forgets a query's totals and counts again from zero, the recorder now reports the new totals instead of skipping that query."
+  ]
+}
