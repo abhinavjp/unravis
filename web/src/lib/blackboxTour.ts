@@ -179,6 +179,16 @@ export const END_STEP: TourStep = step('end', 'tutorial-happened', 'happened');
 /** The end step when no server has charts to open: the same words are not true then, so it points at the panel's own button. */
 export const END_NO_CHARTS_STEP: TourStep = step('end-no-charts', 'tutorial-panel', 'panel');
 
+/** Shown only when a section needs access: the target exists only then, so the optional step drops out by itself. */
+export const CONNECT_STEP: TourStep = step('connect-access', 'connect-access', 'status', true);
+
+/** The steps with the connect step placed right after the recording status, or unchanged when no section needs action. */
+export function withConnectStep(steps: TourStep[], needsAction: boolean): TourStep[] {
+  const i = steps.findIndex((s) => s.id === 'recording-status');
+  if (!needsAction || i < 0) return steps;
+  return [...steps.slice(0, i + 1), CONNECT_STEP, ...steps.slice(i + 1)];
+}
+
 export const FULL_STEPS: TourStep[] = [...HEADER_STEPS, ...HAPPENED_STEPS, END_STEP];
 
 /** The steps of the full path. With no charts to open it keeps the steps before the charts and ends with the plain-words end step. */
