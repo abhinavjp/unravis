@@ -32,7 +32,6 @@
   const X = {
     testList: 'Test and list databases',
     addressLabel: 'Address',
-    nextLocked: 'Next unlocks after a successful test. Press “Test and list databases” first.',
     connectedTo: (host: string): string => 'Connected to: ' + host,
     sameAgain: 'Type the user name and the password you chose in the window. They go to the recorder sealed.'
   };
@@ -99,7 +98,12 @@
   onDestroy(() => { token++; });
 
   const errorText = (e: unknown, fallback: string): string => (e instanceof BlackboxError ? refusalText(e, BB_REFUSAL) : '') || fallback;
-  const focusResult = async () => { await tick(); resultEl?.focus({ preventScroll: true }); };
+  // Focus stays as before; the dialog's own scroll area then brings the result into view (a phone shows it below the fold).
+  const focusResult = async () => {
+    await tick();
+    resultEl?.focus({ preventScroll: true });
+    resultEl?.scrollIntoView({ block: 'nearest', behavior: 'auto' });
+  };
   async function go(n: number) { step = n; result = ''; bad = false; await tick(); dialog?.focusStep(); }
   function fail(text: string) { result = text; bad = true; void focusResult(); }
 
@@ -309,7 +313,7 @@
       <div class="row">
         <button type="button" class="secondary-button" disabled={busy !== ''} onclick={() => void testLogin()}>{testWord}</button>
       </div>
-      {#if plan.note}<p class="note">{plan.note === T.nextLocked ? X.nextLocked : plan.note}</p>{/if}
+      {#if plan.note && !(plan.note === T.nextLocked && (result !== '' || wideAsked))}<p class="note">{plan.note}</p>{/if}
       {@render resultPanel(shown, result === '' && section.kind === 'wide')}
       {@render wideTick()}
 

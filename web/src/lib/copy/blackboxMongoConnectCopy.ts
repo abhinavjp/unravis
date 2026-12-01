@@ -25,13 +25,16 @@ export const MONGOX_TEXT = {
   remove: 'Remove saved sign-in',
   removeAsk: 'Remove the saved sign-in?',
   removeLabel: 'Remove the saved sign-in',
-  removedNoCheck: 'The saved sign-in was removed. The check did not run. Press “Check again”.',
+  removedNoCheck: 'The saved sign-in was removed. The test did not run. Press “Check again”.',
   removed: 'Removed. The recorder has no saved sign-in now. The user on the server is still there; the undo script removes it.',
   badInput: 'That user name or password cannot be used. Both are needed. Neither may have line breaks.',
   saveFailed: 'The sign-in could not be saved. Try again.',
   acceptFirst: 'Test again unlocks after you tick “I accept this”.',
   acceptSend: 'Tick “I accept this” before a sign-in is sent.',
   wide: 'This Mongo user can do more than read. The recorder would only read, but the user could change data. Only continue if you accept that.',
+
+  nextLocked: 'Next unlocks after a successful test. Press “Test and list databases” first.',
+  scriptMissing: 'There is no script to offer for this server. Ask the owner of the Mongo server to give this user read rights, then press “Test and list databases”.',
 
   // Step 2
   leadLocal: 'On the computer that runs Mongo, open a command window. ',

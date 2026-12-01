@@ -1,6 +1,7 @@
 import { shownBytes, type BlackboxItem, type Settings, type ThisPc, type Tone } from './blackbox';
 import { redisSectionOf, type RedisKind } from './blackboxRedis';
 import { mongoSectionOf, type MongoKind } from './blackboxMongo';
+import { MONGOC_TEXT } from './copy/blackboxMongoCopy';
 import { BBS_TEXT as T } from './copy/blackboxStatusCopy';
 
 /** One part of the machine the Blackbox looks at, with what Unravis has read about it. Nothing here is guessed. */
@@ -85,7 +86,7 @@ function mongoCard(item: BlackboxItem, s: Settings | undefined, pc: ThisPc, when
   const port = s?.mongo ? T.mongoSub(s.mongo.port ?? 27017) : '';
   if (section.kind !== 'unknown' && section.kind !== 'not-installed') {
     const sub = section.lastOK ? [port, T.mongoLastOk(section.lastOK)].filter(Boolean).join(' · ') : port;
-    const card: TechCard = { id: 'mongo', title: T.mongoTitle, tone: MONGO_TONE[section.kind], word: section.chip, sub, note: section.line };
+    const card: TechCard = { id: 'mongo', title: T.mongoTitle, tone: MONGO_TONE[section.kind], word: section.chip, sub, note: pc.mongoSay ? section.line : MONGOC_TEXT.cardLine[section.kind === 'not-trusted' ? 'notTrusted' : section.kind] ?? section.line };
     if (section.needsAction || section.kind === 'recording') card.action = { label: section.button };
     return card;
   }

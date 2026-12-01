@@ -34,7 +34,7 @@ for (const [state, key, tone, label] of CASES) {
     assert.equal(c.word, MONGOC_TEXT.chip[key]);
     assert.equal(c.tone, tone);
     assert.equal(c.sub, 'Port 27018');
-    assert.equal(c.note, MONGOC_TEXT.line[key]);
+    assert.equal(c.note, MONGOC_TEXT.cardLine[key] ?? MONGOC_TEXT.line[key]);
     assert.deepEqual(c.action, { label });
   });
 }
