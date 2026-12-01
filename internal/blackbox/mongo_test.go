@@ -635,7 +635,7 @@ func TestMongoRoundBudgetBytesAndAllocs(t *testing.T) {
 	}
 	bytes, allocs = bytes/rounds, allocs/rounds
 	t.Logf("mongo round: %d B, %d allocs", bytes, allocs)
-	if bytes > mongoRoundMaxBytes || allocs > mongoRoundMaxAllocs {
+	if !raceEnabled && (bytes > mongoRoundMaxBytes || allocs > mongoRoundMaxAllocs) {
 		t.Errorf("a Mongo round allocated %d B and %d objects; caps are %d B and %d objects", bytes, allocs, mongoRoundMaxBytes, mongoRoundMaxAllocs)
 	}
 }

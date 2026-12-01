@@ -485,7 +485,7 @@ func TestSQLBudget(t *testing.T) {
 
 	bench := testing.Benchmark(BenchmarkSQLTick)
 	t.Logf("allocations: %d B/tick, %d allocs/tick (cap %d B)", bench.AllocedBytesPerOp(), bench.AllocsPerOp(), budgetTickAllocCap)
-	if bench.AllocedBytesPerOp() >= budgetTickAllocCap {
+	if !raceEnabled && bench.AllocedBytesPerOp() >= budgetTickAllocCap {
 		t.Errorf("tick allocates %d bytes, want < %d", bench.AllocedBytesPerOp(), budgetTickAllocCap)
 	}
 	if closed != 0 {

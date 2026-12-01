@@ -272,6 +272,9 @@ func checkGate(t *testing.T, perTick time.Duration, allocsPerTick, bytesPerTick 
 	if perTick > 75*time.Millisecond {
 		t.Errorf("a tick takes %v; the budget is 75 ms (0.5%% of one core at 15 s)", perTick)
 	}
+	if raceEnabled {
+		return // the race detector changes allocation counts and sizes
+	}
 	if allocsPerTick > benchMaxAllocsPerTick {
 		t.Errorf("%d allocs/tick; the gate allows %d", allocsPerTick, benchMaxAllocsPerTick)
 	}

@@ -70,7 +70,7 @@ The recorder must cost the server almost nothing, and each group has to stay tha
 | `tcp` | optional | every sample | 6,000 | 25 | 2,935 and 11 |
 | `vm` | optional | every sample | 5,200 | 10 | 2,592 and 5 |
 | `events` | optional | every sample | 1,400 | 25 | 670 and 12 |
-| `dumps` | optional | every sample | 110 | 2 | 51 and 1 |
+| `dumps` | optional | every sample | 200 | 4 | 51 and 1 (loose on purpose: at one allocation a tight limit would fail on a stray one) |
 | `proc10` | optional | every sample | 11,000 | 33 | 5,520 and 16 |
 | `procIO` | optional | every sample | 13,000 | 55 | 6,288 and 26 |
 | `http` | optional | every sample | 5,700 | 30 | 2,840 and 15 |
@@ -108,7 +108,7 @@ Three groups run less often than every sample: `facts` and `paths` (once an hour
 
 ### Footprint budget numbers
 
-Packet FPT tightened the deterministic limits (allocation counts, bytes allocated, retained heap) to about twice the measured cost, so a collector that gets twice as expensive fails CI. Wall-time and CPU-time limits and the 32 MiB heap and 128 MiB private-bytes caps were left alone on purpose. These numbers are measured over fakes on a developer PC, not on a live server. Retained-heap growth depends on the garbage collector, so it gets 3x; counts and bytes allocated do not depend on timing, so they get about 2x. Each limit passed five runs in a row on the developer PC. The per-group rows are in the table above.
+Packet FPT tightened the deterministic limits (allocation counts, bytes allocated, retained heap) to about twice the measured cost, so a collector that gets twice as expensive fails CI. Wall-time and CPU-time limits and the 32 MiB heap and 128 MiB private-bytes caps were left alone on purpose. These numbers are measured over fakes on a developer PC, not on a live server. Retained-heap growth depends on the garbage collector, so it gets about 5x (128 KiB against 19 to 24 KiB measured); counts and bytes allocated do not depend on timing, so they get about 2x, except `dumps`, which is floored. The allocation checks are skipped under the race detector (it changes counts and sizes); the normal `go test` run enforces them. The per-group rows are in the table above.
 
 | Test | What it measures | Measured | Limit | Headroom |
 |---|---|---|---|---|
@@ -120,7 +120,7 @@ Packet FPT tightened the deterministic limits (allocation counts, bytes allocate
 | `TestBigStatusStaysUnderCaps` | allocations to parse the big Mongo serverStatus reply | 19 | 40 | about 2.1x |
 | `TestRepl40Members` | allocations to parse the 40-member reply | 81 | 170 | about 2.1x |
 
-Not changed: the SQL per-sample 2 KB bound (already reported and failed as designed), the at-cap SQL tick cap (128 KiB against 71 KB measured, under 2x), the SQL working-set growth cap (real RSS, timing and GC dependent) and the Mongo round test in `mongo_test.go` (outside this packet).
+Not changed: the SQL per-sample 2 KB bound (already reported and failed as designed), the at-cap SQL tick cap (128 KiB against 71 KB measured, under 2x), the SQL working-set growth cap (real RSS, timing and GC dependent). The Mongo round test in `mongo_test.go` was set to 27,000 B and 240 allocations to match the `mongo` row.
 
 ### Rule for a new group
 

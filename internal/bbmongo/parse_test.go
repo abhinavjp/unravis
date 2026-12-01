@@ -203,7 +203,7 @@ func TestBigStatusStaysUnderCaps(t *testing.T) {
 	}
 	allocs := testing.AllocsPerRun(20, func() { ParseStatus(raw, nil, 0) })
 	t.Logf("ParseStatus: %v allocations (cap %d)", allocs, maxParseAllocs)
-	if allocs > maxParseAllocs {
+	if !raceEnabled && allocs > maxParseAllocs {
 		t.Fatalf("%v allocations, cap %d", allocs, maxParseAllocs)
 	}
 }
@@ -229,7 +229,7 @@ func TestRepl40Members(t *testing.T) {
 	}
 	allocs := testing.AllocsPerRun(20, func() { ParseRepl(raw) })
 	t.Logf("ParseRepl: %v allocations (cap %d)", allocs, maxReplAllocs)
-	if allocs > maxReplAllocs {
+	if !raceEnabled && allocs > maxReplAllocs {
 		t.Fatalf("%v allocations, cap %d", allocs, maxReplAllocs)
 	}
 }

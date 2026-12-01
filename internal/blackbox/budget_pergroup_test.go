@@ -101,7 +101,7 @@ type groupBudget struct {
 var pgBudgets = map[string]groupBudget{
 	// measured about 12.4 kB, 104 allocs (20 operations, listDatabases and a profile count per database, every round)
 	"mongoOps": {maxBytesPerRound: 25000, maxAllocsPerRound: 210, fake: "in-memory Mongo session, 20 running operations, 2 databases with one profile count"},
-	// measured 2756 B, 43 allocs
+	// measured 2897 B, 44 allocs
 	"redis": {maxBytesPerRound: 6000, maxAllocsPerRound: 90, core: true, fake: "in-memory Redis connection"},
 	// measured about 12.9 kB, 117 allocs (serverStatus and replSetGetStatus every round)
 	"mongo": {maxBytesPerRound: 27000, maxAllocsPerRound: 240, core: true, fake: "in-memory Mongo session, 2000-connection serverStatus, 40-member replSetGetStatus"},
@@ -115,7 +115,7 @@ var pgBudgets = map[string]groupBudget{
 	"diskCpu": {maxBytesPerRound: 7000, maxAllocsPerRound: 40, core: true, fake: "fake counter source"},
 	// measured 2688 B, 10 allocs
 	"memPressure": {maxBytesPerRound: 5500, maxAllocsPerRound: 20, core: true, fake: "fake counter source"},
-	// measured 2903 B, 11 allocs
+	// measured 2935 B, 11 allocs
 	"tcp": {maxBytesPerRound: 6000, maxAllocsPerRound: 25, fake: "fake counter source, fake TCP table"},
 	// measured 2592 B, 5 allocs
 	"vm": {maxBytesPerRound: 5200, maxAllocsPerRound: 10, fake: "fake counter source"},
@@ -137,7 +137,7 @@ var pgBudgets = map[string]groupBudget{
 	"clr": {maxBytesPerRound: 14000, maxAllocsPerRound: 56, fake: "fake counter source, fake process list"},
 	// measured 1936 B, 23 allocs
 	"sqlHost": {maxBytesPerRound: 3900, maxAllocsPerRound: 46, core: true, fake: "fake counter source, fake instance discovery"},
-	// measured 3149 B, 17 allocs, averaged over every sample (it polls once a minute, so about 12 KB and 70 allocs a poll)
+	// measured 3731 B, 17 allocs, averaged over every sample (it polls once a minute, so about 12 KB and 70 allocs a poll)
 	"sqlLog": {maxBytesPerRound: 7500, maxAllocsPerRound: 35, cadence: sqlLogPollEvery, cadenceKind: cadenceInternal, marker: markerNone, fake: "temp ERRORLOG, three new lines a poll"},
 }
 
