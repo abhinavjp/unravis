@@ -102,8 +102,8 @@ test('the intro, the old-Redis words and the buttons are the prototype\'s', () =
 
 test('the script on screen keeps the placeholder unless Show is on; Copy builds the real text at click time', () => {
   assert.match(script, /const typed = \$derived\(showNew \? scriptWithPassword\(section\.script, newPassword\) : section\.script\)/);
-  assert.match(script, /const scriptForCopy = \(\) => scriptWithPassword\(section\.script, newPassword\)/);
-  assert.match(src, /value=\{typed\}/);
+  assert.match(script, /const scriptForCopy = \(\) => aclPart\(scriptWithPassword\(section\.script, newPassword\)\)/);
+  assert.match(src, /value=\{acl\}/);
   assert.match(src, /void copy\(scriptForCopy\(\)/);
   assert.ok(!/copy\(typed/.test(src));
 });
@@ -137,4 +137,32 @@ test('the connect popup has a Start the tutorial button that closes it and start
   assert.match(dlg, /title=\{TT\.startHint\}/);
   assert.match(dlg, /onclick=\{onTutorial\}/);
   assert.match(panel, /onTutorial=\{\(\) => \{ redisOpen = false; startFullTour\(redisOpener/);
+});
+
+test('P18 item 2: the foot is Back as a text link, Close as a bordered button, one primary on the right', () => {
+  const foot = src.slice(src.indexOf('{#snippet footer()}'));
+  assert.match(foot, /class="quiet-button"[^\n]*\{T\.back\}/);
+  assert.match(foot, /class="secondary-button" onclick=\{\(\) => dialog\?\.requestLeave\(\)\}>\{T\.close\}/);
+  assert.ok(foot.indexOf('{T.back}') < foot.indexOf('{T.close}') && foot.indexOf('{T.close}') < foot.indexOf('{primary.label}'));
+  assert.match(src, /\n  flat\n/, 'the popup opts into the flat shell (no corner x, steps inside the head)');
+  assert.match(whole, /\.primary-button \{ margin-left: auto; \}/);
+});
+
+test('P18 item 4: a primary that is off is the faded primary; Check stays on in the old-Redis state', () => {
+  assert.match(whole, /\.primary-button:disabled \{ opacity: \.55;[^}]*background: var\(--accent\)/);
+  assert.match(src, /disabled=\{busy !== ''\} onclick=\{\(\) => void check\(\)\}>\{checkWord\}/);
+  assert.match(script, /if \(password !== '' && !mayCheck\(section, accepted, false\)\) \{ fail\(T\.acceptSend\); return; \}/);
+  assert.match(src, /<input type="checkbox" bind:checked=\{accepted\}/);
+});
+
+test('P18 item 7: the undo text is only in the Undo later disclosure; the script box holds the ACL lines', () => {
+  const { aclPart, undoPart } = loadTypeScript('src/lib/blackboxRedisFlow.ts');
+  const text = 'ACL SETUSER unravis-bb on >x\nACL SAVE\nTo take the user away again:\nACL DELUSER unravis-bb';
+  assert.equal(aclPart(text), 'ACL SETUSER unravis-bb on >x\nACL SAVE');
+  assert.ok(undoPart(text).startsWith('To take the user away again:'));
+  assert.ok(!aclPart(text).includes('DELUSER'));
+  assert.equal(aclPart('ACL SAVE'), 'ACL SAVE');
+  assert.match(src, /<details class="undo">\s*<summary>\{T\.undoSummary\}<\/summary>/);
+  assert.match(src, /value=\{undo\}/);
+  assert.ok(!/class="more"/.test(src), 'the global triangle is kept: the disclosure is not class "more"');
 });

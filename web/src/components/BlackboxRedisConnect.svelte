@@ -4,7 +4,7 @@
   import { BB_REFUSAL } from '../lib/copy/blackboxCopy';
   import { REDISX_TEXT as T } from '../lib/copy/blackboxRedisConnectCopy';
   import { redisBodyOk, redisCredentialBody, redisSectionOf } from '../lib/blackboxRedis';
-  import { READ_ONLY_USER, clock, mayCheck, resultText, scriptWithPassword, skip2For, splitTicks, startMode, step1Plan, stepDots, stepTwoText, undoPart, type Mode, type Skip2 } from '../lib/blackboxRedisFlow';
+  import { READ_ONLY_USER, aclPart, clock, mayCheck, resultText, scriptWithPassword, skip2For, splitTicks, startMode, step1Plan, stepDots, stepTwoText, undoPart, type Mode, type Skip2 } from '../lib/blackboxRedisFlow';
   import { TOUR_TEXT as TT } from '../lib/copy/blackboxTourCopy';
   import WizardDialog from './blackboxWizard/WizardDialog.svelte';
 
@@ -60,7 +60,9 @@
   const plan = $derived(step1Plan(section, accepted, busy !== '', everChecked));
   // The script on screen keeps the placeholder unless Show is on; the real text is built only when Copy is pressed.
   const typed = $derived(showNew ? scriptWithPassword(section.script, newPassword) : section.script);
-  const scriptForCopy = () => scriptWithPassword(section.script, newPassword);
+  const scriptForCopy = () => aclPart(scriptWithPassword(section.script, newPassword));
+  // The script box holds only the lines that make the user; the undo text lives in the "Undo later" disclosure.
+  const acl = $derived(aclPart(typed));
   const undo = $derived(undoPart(section.script));
   const dots = $derived(stepDots(step, skip2));
   const shown = $derived(result !== '' ? result : everChecked || mode === 'manage' ? '' : section.kind === 'old' ? T.old : section.line);
@@ -91,7 +93,8 @@
   }
 
   async function check() {
-    if (busy || !mayCheck(section, accepted, false)) return;
+    if (busy) return;
+    if (password !== '' && !mayCheck(section, accepted, false)) { fail(T.acceptSend); return; }
     const t = ++token;
     result = ''; bad = false;
     try {
@@ -196,8 +199,8 @@
   </div>
 {/snippet}
 
-{#snippet resultPanel(text: string)}
-  <p class="result" class:bad id="{uid}-result" role="status" tabindex="-1" bind:this={resultEl}>{text}</p>
+{#snippet resultPanel(text: string, boxed: boolean = false)}
+  <p class="result" class:bad class:boxed id="{uid}-result" role="status" tabindex="-1" bind:this={resultEl}>{text}</p>
 {/snippet}
 
 <WizardDialog
@@ -207,12 +210,21 @@
   busy={busy !== ''}
   finished={true}
   enterNeedsButton
+  flat
   labels={{ close: T.closeLabel, leaveTitle: T.leaveTitle, leaveBody: T.leaveBody, keepGoing: T.keepGoing, leave: T.leave, busyNote: T.busyNote }}
   onLeave={onClose}
   onPrimary={() => {}}
 >
-  {#snippet rail()}
+  {#snippet rail()}{/snippet}
+
+  {#snippet header()}
+    <h2 id={titleId} class="title" tabindex="-1">{mode === 'manage' ? T.manageTitle : T.title}</h2>
+    <div class="subrow">
+      <p class="sub">{serverLabel}</p>
+      {#if onTutorial}<button type="button" class="secondary-button tut" title={TT.startHint} disabled={busy !== ''} data-tour="tutorial-connect" onclick={onTutorial}>{TT.start}</button>{/if}
+    </div>
     {#if mode === 'flow'}
+      <p class="stepline">{T.stepLine(step, T.stepLabels[step - 1])}</p>
       <ol class="steps" aria-label={T.stepsLabel}>
         {#each dots as d (d.n)}
           <li class="st" class:cur={step === d.n} class:done={d.done} aria-current={step === d.n ? 'step' : undefined}>
@@ -224,17 +236,10 @@
     {/if}
   {/snippet}
 
-  {#snippet header()}
-    <h2 id={titleId} class="title" tabindex="-1">{mode === 'manage' ? T.manageTitle : T.title}</h2>
-    <p class="sub">{serverLabel}</p>
-    {#if onTutorial}<div class="tut"><button type="button" class="secondary-button" title={TT.startHint} disabled={busy !== ''} data-tour="tutorial-connect" onclick={onTutorial}>{TT.start}</button></div>{/if}
-    {#if mode === 'flow'}<p class="stepline">{T.stepLine(step, T.stepLabels[step - 1])}</p>{/if}
-  {/snippet}
-
   {#snippet body()}
     {#if mode === 'manage'}
       <div class="row">
-        <span class="chip ok">{section.kind === 'recording' ? T.manageChip : section.chip}</span>
+        <span class="pill ok">{section.kind === 'recording' ? T.manageChip : section.chip}</span>
         <span>{section.hasCredential ? T.hasPassword : T.noPassword}</span>
       </div>
       {#if confirming}
@@ -272,10 +277,10 @@
         {@render pwField(`${uid}-pw`, T.passwordLabel, password, (v) => { password = v; }, showPassword, () => { showPassword = !showPassword; }, section.hasUserStep ? '' : T.passwordHintOld, T.passwordPlaceholder)}
       </div>
       <div class="row">
-        <button type="button" class="secondary-button" disabled={!mayCheck(section, accepted, busy !== '')} onclick={() => void check()}>{checkWord}</button>
+        <button type="button" class="secondary-button" disabled={busy !== ''} onclick={() => void check()}>{checkWord}</button>
       </div>
       {#if plan.note}<p class="note">{plan.note}</p>{/if}
-      {@render resultPanel(shown)}
+      {@render resultPanel(shown, result === '' && section.kind === 'old')}
       {#if section.kind === 'old' && busy === ''}
         <label class="check"><input type="checkbox" bind:checked={accepted} /><span>{T.accept}</span></label>
       {/if}
@@ -290,14 +295,14 @@
       <div class="script" id="{uid}-script" hidden={!scriptShown}>
         <p class="note">{T.scriptNote}</p>
         <label for="{uid}-script-text">{T.scriptLabel}</label>
-        <textarea id="{uid}-script-text" readonly spellcheck={false} rows={Math.min(10, typed.split('\n').length)} value={typed} bind:this={scriptArea}></textarea>
+        <textarea id="{uid}-script-text" readonly spellcheck={false} rows={Math.min(10, acl.split('\n').length)} value={acl} bind:this={scriptArea}></textarea>
         <div class="row">
           <button type="button" class="secondary-button" onclick={() => void copy(scriptForCopy(), showNew ? scriptArea : null,(n) => { copyNote = n; })}>{T.copyScript}</button>
           <span class="note" role="status">{copyNote}</span>
         </div>
       </div>
       {#if undo !== ''}
-        <details class="more">
+        <details class="undo">
           <summary>{T.undoSummary}</summary>
           <div class="script">
             <label for="{uid}-undo-text">{T.undoLabel}</label>
@@ -313,7 +318,7 @@
 
     {:else}
       <div class="row">
-        <span class="chip ok">{T.recordingChip}</span>
+        <span class="pill ok">{T.recordingChip}</span>
         {#if section.lastOK}<span class="sum">{T.firstReading(section.lastOK)}</span>{/if}
       </div>
       <p>{T.readsEvery}</p>
@@ -329,14 +334,15 @@
   {/snippet}
 
   {#snippet footer()}
-    {#if primary.back}<button type="button" class="secondary-button" disabled={busy !== ''} onclick={() => void go(primary.back)}>{T.back}</button>{/if}
-    <button type="button" class="quiet-button" onclick={() => dialog?.requestLeave()}>{T.close}</button>
+    {#if primary.back}<button type="button" class="quiet-button" disabled={busy !== ''} onclick={() => void go(primary.back)}>{T.back}</button>{/if}
+    <button type="button" class="secondary-button" onclick={() => dialog?.requestLeave()}>{T.close}</button>
     <button type="button" class="primary-button" disabled={primary.disabled} onclick={primary.act}>{primary.label}</button>
   {/snippet}
 </WizardDialog>
 
 <style>
-  .tut { display: flex; }
+  .subrow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-3); }
+  .tut { min-height: 40px; }
   .title { margin: 0; font-size: 20px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
   .title:focus { outline: none; }
   .sub { margin: 0; font-size: 13px; color: var(--text-2); }
@@ -366,16 +372,23 @@
   .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
   .result { font-size: 14px; font-weight: 600; scroll-margin-bottom: 24px; }
   .result:empty { display: none; }
+  .result.boxed { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--radius-sm); }
   .result.bad { color: var(--bad); }
   .result:focus { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--radius-sm); }
   .check { display: flex; align-items: center; gap: var(--space-2); min-height: 40px; }
   .check input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
   .script { display: grid; gap: var(--space-2); min-width: 0; }
-  .more > summary { width: fit-content; cursor: pointer; }
-  .more[open] > summary { margin-bottom: var(--space-3); }
+  .undo > summary { width: fit-content; cursor: pointer; }
+  .undo[open] > summary { margin-bottom: var(--space-3); }
   .confirm { display: grid; gap: var(--space-3); }
-  .chip { display: inline-block; padding: 1px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; line-height: 1.5; color: var(--text-2); background: var(--surface-2); }
-  .chip.ok { color: color-mix(in srgb, var(--tone-ok) 76%, var(--text)); background: color-mix(in srgb, var(--tone-ok) 10%, var(--surface)); }
+  .pill { display: inline-block; padding: 1px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; line-height: 1.5; color: var(--text-2); background: var(--surface-2); }
+  .pill.ok { color: color-mix(in srgb, var(--tone-ok) 76%, var(--text)); background: color-mix(in srgb, var(--tone-ok) 10%, var(--surface)); }
   .primary-button { margin-left: auto; }
+  /* A primary that cannot be used yet is the faded primary, as in the prototype, not a grey neutral button. */
+  .primary-button:disabled { opacity: .55; color: var(--accent-ink); background: var(--accent); border-color: var(--accent); }
+  @media (max-width: 640px) {
+    .steps { gap: var(--space-1); }
+    .st { grid-template-columns: minmax(0, 1fr); justify-items: start; gap: 2px; }
+  }
   .secondary-button, .primary-button, .quiet-button { min-height: 40px; }
 </style>

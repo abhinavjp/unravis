@@ -46,6 +46,12 @@ export function undoPart(script: string): string {
   return at < 0 ? '' : script.slice(at);
 }
 
+/** The script without the undo part: only the lines that make the user. */
+export function aclPart(script: string): string {
+  const at = script.indexOf(UNDO_MARK);
+  return (at < 0 ? script : script.slice(0, at)).trimEnd();
+}
+
 /** Splits on backticks: odd parts are code. A backtick with no partner stays as plain text. */
 export function splitTicks(s: string): TickPart[] {
   const segs = s.split('`');

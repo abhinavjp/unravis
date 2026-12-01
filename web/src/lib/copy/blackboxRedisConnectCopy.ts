@@ -46,6 +46,7 @@ export const REDISX_TEXT = {
   acceptFirst: 'Test again unlocks after you tick “I accept this”.',
   scriptMissing: 'The script is not ready. Press “Check” again.',
   makeUser: 'Make the read-only user',
+  acceptSend: 'Tick “I accept this” before a password is sent.',
   accept: 'I accept this',
   old: 'This Redis is older than version 6, so it has no separate users. The recorder would have to use Redis’s one main password, which can do more than read. Only continue if you accept that.',
   connected: 'Connected to Redis on this PC.',

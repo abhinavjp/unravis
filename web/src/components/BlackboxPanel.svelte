@@ -631,7 +631,7 @@
         onPlaced={async () => { await load(); placeOpen = false; await show({ kind: 'list' }); }} />
     {/if}
     {#if current?.thisPc && thisPc.installed}
-      <RedisConnect {thisPc} open={redisOpen} serverLabel={T.rowThisPc}
+      <RedisConnect {thisPc} open={redisOpen} serverLabel={current.name + ' (' + T.rowThisPc + ')'}
         onClose={() => { redisOpen = false; redisOpener?.focus(); }}
         onChecked={(found) => { if (list) list = { ...list, thisPc: { ...found, updateAvailable: list.thisPc.updateAvailable, recorderVersion: list.thisPc.recorderVersion, programVersion: list.thisPc.programVersion } }; }}
         onOpenCharts={() => { redisOpen = false; if (current) chartsFor = current; }}
