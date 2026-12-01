@@ -100,6 +100,13 @@ var verbHelp = map[string]string{ //nolint:gosec // help prose about the read ke
               Also: probe.port <1-65535|clear>, probe.instance <name|clear>
               and probe.serverCertificate <fetched|off> (the file sql-fetch-cert
               saved). A running SQL service is restarted so it takes effect.
+              SQL settings: sql.profile <standard|everything|deep> (how many
+              SQL checks run), sql.extras <add|remove> <check-id> (one more
+              check) and sql.queryText <on|off> (keep statement text; only
+              with the deep profile).
+              Examples: config set sql.profile everything
+                        config set sql.extras add locks
+                        config set sql.queryText on
   config validate <file>  Check a settings file. Changes nothing.
   config history          The last 20 changes. Says if the chain does not verify.
   config rollback         Put the settings from before the last change back.

@@ -5,14 +5,22 @@
     "input": {"type": "string", "description": "A Blackbox recordings folder, or one hourly file bb-YYYYMMDD-HH.ndjson"},
     "from": {"type": "string", "format": "date-time"}, "to": {"type": "string", "format": "date-time"},
     "maxBytes": {"type": "integer", "minimum": 1, "default": 268435456},
-    "samples": {"type": "integer", "minimum": 0, "maximum": 1000, "default": 0}}},
+    "samples": {"type": "integer", "minimum": 0, "maximum": 1000, "default": 0},
+    "group": {"type": "string", "description": "Keep only this group of figures in each sample, for example cpu, memory, disk, network, sqlHost, tcp"},
+    "summary": {"type": "boolean", "default": false, "description": "Instead of raw samples, count, min, max and average per numeric figure over the from/to window (cannot be used with samples)"}}},
   "output": {"type": "object", "required": ["input", "kind", "manifest", "samples", "warnings"], "properties": {
     "input": {"type": "string"}, "kind": {"enum": ["folder", "file"]},
     "manifest": {"type": ["object", "null"], "properties": {"version": {"type": "integer"}, "host": {"type": "string"}, "state": {"type": "string"},
       "firstSample": {"type": ["string", "null"]}, "lastSample": {"type": ["string", "null"]}, "files": {"type": "integer"}, "gaps": {"type": "integer"},
       "events": {"type": "integer"}, "samples": {"type": "integer"}}},
-    "samples": {"type": "object", "properties": {"count": {"type": "integer"}, "from": {"type": ["string", "null"]}, "to": {"type": ["string", "null"]}, "first": {"type": "array"}}},
+    "samples": {"type": "object", "properties": {"count": {"type": "integer"}, "from": {"type": ["string", "null"]}, "to": {"type": ["string", "null"]}, "group": {"type": "string"},
+      "first": {"type": "array", "items": {"type": "object", "required": ["v", "run", "seq", "t"], "additionalProperties": true, "properties": {"v": {"type": "integer"}, "run": {"type": "string"}, "seq": {"type": "integer"}, "t": {"type": "string"},
+        "cpu": {"type": "number"}, "memAvail": {"type": "integer"}, "memCommit": {"type": "integer"}, "diskQueue": {"type": "number"}, "diskMs": {"type": "number"},
+        "netIn": {"type": "integer"}, "netOut": {"type": "integer"}, "diskFreePct": {"type": "number"}, "missing": {"type": "array", "items": {"type": "string"}}}}},
+      "summary": {"type": "array", "items": {"type": "object", "required": ["name", "count", "min", "max", "avg"], "properties": {"name": {"type": "string"}, "count": {"type": "integer"}, "min": {"type": "number"}, "max": {"type": "number"}, "avg": {"type": "number"}}}}}},
     "warnings": {"type": "array", "items": {"type": "string"}}}},
   "errors": ["INVALID_ARGUMENT", "LIVE_CASE_REFUSED", "REQUEST_TOO_LARGE", "NOT_FOUND", "VERSION_INCOMPATIBLE", "TIMEOUT", "CANCELED", "PERMISSION_DENIED"],
-  "examples": [{"command": "unravis blackbox inspect --offline --input D:\\copy\\bb -o json"}]
+  "examples": [{"command": "unravis blackbox inspect --offline --input D:\\copy\\bb -o json"},
+    {"command": "unravis blackbox inspect --offline --input D:\\copy\\bb --group memory --samples 5 -o json"},
+    {"command": "unravis blackbox inspect --offline --input D:\\copy\\bb --group cpu --summary -o json"}]
 }
