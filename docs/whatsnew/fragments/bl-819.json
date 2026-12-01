@@ -3,7 +3,7 @@
   "highlights": [
     {
       "label": "Blackbox",
-      "text": "The SQL Server recorder now notes how many backups, restores and integrity checks are running at each moment, and how far along the furthest one is."
+      "text": "The SQL Server recorder now tries to note how many backups, restores and integrity checks are running at each moment, and how far along the furthest one is (not yet confirmed on a live SQL Server)."
     }
   ],
   "changes": [

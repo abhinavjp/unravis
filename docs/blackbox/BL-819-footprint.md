@@ -1,6 +1,6 @@
 # BL-819: backup, restore and CHECKDB running now: footprint record
 
-Backlog: BL-819. Rule: `LOAD-NOT-DURATION.md`. Measured 2026-12-01 over fakes only.
+Backlog: BL-819. Rule: `LOAD-NOT-DURATION.md`. Byte figures are estimated by reading the code; tests ran over fakes only (2026-12-01).
 
 ## What changed
 
