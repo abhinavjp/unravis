@@ -98,6 +98,16 @@ Redis password (only when Redis on this PC asks for one):
               redis-cli, run by the owner) when that is the next step. Never
               connects to Redis, never reads the password, starts nothing.
 
+Mongo login (Mongo on this PC):
+  set-mongo-credentials  Read the user and password (--credential-stdin JSON
+              {"user","password"}, or --secret-handover <id> --keeper-pipe
+              <name>), test them against Mongo on this PC, and save them sealed
+              for this PC. Never printed. Administrator only.
+              --mongo-address <host:port>  required, on this PC, no user or password
+              --auth-db <name>  authentication database (admin when empty)
+              --accept-wide  accept a user with more than read-only rights
+  clear-mongo-credentials  Remove the saved login.
+
 Other commands:
   config set  Change one collector (on, off, --every) or add or remove an extra
               counter. Checked, applied, watched for a minute, and rolled back
@@ -148,6 +158,8 @@ type deps struct {
 	handover func(ctx context.Context, id, pipe string) ([]byte, error)
 	// redisCheck tests a Redis password against this PC's Redis (set-redis-password). Nil means the real check.
 	redisCheck func(port int, user, password string) error
+	// mongoCheck tests a Mongo login against this PC's Mongo (set-mongo-credentials). Nil means the real check.
+	mongoCheck mongoCheckFunc
 	// secretHandover fetches the typed Redis secret from the key keeper (set-redis-password --secret-handover); nil means the real fetch.
 	secretHandover func(ctx context.Context, id, pipe string) ([]byte, error)
 	// confirmDir proves the SQL data folder for a saved login (see sqlLoginDir); nil means SQLManager.ConfirmLoginDir. Test seam.
@@ -405,6 +417,9 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 	keeperPipe := fs.String("keeper-pipe", "", "the key keeper's pipe the login is fetched from (setup-sql, with --login-handover)")
 	credStdin := fs.Bool("credential-stdin", false, "read the Redis user and password as JSON from standard input (set-redis-password)")
 	secretHandover := fs.String("secret-handover", "", "one-time id of a typed Redis secret the key keeper holds (set-redis-password)")
+	mongoAddress := fs.String("mongo-address", "", "the Mongo address on this PC, host:port, without user or password (set-mongo-credentials)")
+	authDB := fs.String("auth-db", "", "the Mongo authentication database, admin when empty (set-mongo-credentials)")
+	acceptWide := fs.Bool("accept-wide", false, "accept a Mongo user with more rights than read-only (set-mongo-credentials)")
 	windowsSignin := fs.Bool("windows-signin", false, "use Windows sign-in, not a saved SQL login (setup-sql)")
 	enableSQL := fs.Bool("enable", false, "start the SQL service when it is set up (setup-sql)")
 	loginStdin := fs.Bool("login-stdin", false, "read the SQL login from standard input (set-sql-login)")
@@ -480,7 +495,8 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 			}
 		}
 		if cmd == "apply" || cmd == "remove" || cmd == "setup-sql" || cmd == "clear-sql-login" || cmd == "set-sql-login" || cmd == "sql-fetch-cert" ||
-			cmd == "set-redis-password" || cmd == "clear-redis-password" {
+			cmd == "set-redis-password" || cmd == "clear-redis-password" ||
+			cmd == "set-mongo-credentials" || cmd == "clear-mongo-credentials" {
 			// SEC-15: these run elevated from the app, whose folder an ordinary
 			// user can write to on a per-user install. Never take settings or a
 			// key file from there: use the installed copy (which may be missing,
@@ -713,6 +729,8 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		}
 		states := cfg.CollectorStates()
 		return ans.ok(configShowText(cfg, states), map[string]any{"config": cfg, "collectors": states})
+	case "set-mongo-credentials", "clear-mongo-credentials":
+		return runMongoCredentials(cmd, paths.ConfigPath, d, ans, mongoSource{CredStdin: *credStdin, HandoverID: *secretHandover, Pipe: *keeperPipe, Address: *mongoAddress, AuthDB: *authDB, Accept: *acceptWide})
 	case "set-redis-password", "clear-redis-password":
 		return runRedisPassword(cmd, paths.ConfigPath, d, ans, redisSource{CredStdin: *credStdin, HandoverID: *secretHandover, Pipe: *keeperPipe})
 	case "snapshot":

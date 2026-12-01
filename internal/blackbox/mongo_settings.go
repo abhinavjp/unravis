@@ -1,6 +1,10 @@
 package blackbox
 
-import "path/filepath"
+import (
+	"path/filepath"
+
+	"api-audit-explorer/internal/bbmongo"
+)
 
 // M4: settings, sample blocks and data folder of the MongoDB collector (docs/blackbox/MONGO-COLLECTOR.md). Types only:
 // the collector itself comes later. A Mongo user name or password is never kept in blackbox.json or in the sample; both
@@ -80,11 +84,21 @@ const (
 	MongoDenied          = "denied"      // the Mongo user may not run the command
 )
 
-// MongoGroup is the sample block of the core Mongo collector (serverStatus). Numbers and fixed names only.
+// MongoGroup is the sample block of the core Mongo collector (mongo.status, mongo.cache and mongo.repl). Numbers and
+// fixed names only. Numbers and Words are the M4 shape and stay for older samples; the collector fills the typed blocks.
 type MongoGroup struct {
 	State   string             `json:"state"`
 	Numbers map[string]float64 `json:"numbers,omitempty"`
 	Words   map[string]string  `json:"words,omitempty"`
+	Status  *bbmongo.Status    `json:"status,omitempty"`
+	Cache   *bbmongo.Cache     `json:"cache,omitempty"`
+	Repl    *bbmongo.Repl      `json:"repl,omitempty"`
+	// ServerStatusMs is how long serverStatus took: a value, never a failure.
+	ServerStatusMs int64 `json:"serverStatusMs,omitempty"`
+	// Skipped says why a round has no figures although the state is ok (the socket-liveness limit).
+	Skipped string `json:"skipped,omitempty"`
+	// Denied names the commands this account may not run, so a missing block is explained.
+	Denied []string `json:"denied,omitempty"`
 }
 
 // MongoOpsGroup is the sample block of the optional operations and slow-count reads: counts and milliseconds only,

@@ -13,7 +13,7 @@ const hostGroup = "host"
 // and service counters needed to interpret them under host stress.
 func coreTier(name string) bool {
 	switch name {
-	case hostGroup, "diskCpu", "memPressure", "iis", "redis", "sqlHost":
+	case hostGroup, "diskCpu", "memPressure", "iis", "redis", "mongo", "sqlHost":
 		return true
 	default:
 		return false
