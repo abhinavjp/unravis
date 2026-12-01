@@ -24,6 +24,7 @@ type redisFake struct {
 	mu       sync.Mutex
 	seen     [][]string
 	password string // "" = no password needed
+	user     string // "" = the default user (one-argument AUTH); otherwise AUTH must carry this name
 	authed   map[net.Conn]bool
 	unknown  map[string]bool // commands answered with -ERR unknown command
 	noperm   map[string]bool // commands answered with -NOPERM
@@ -103,7 +104,7 @@ func (f *redisFake) serve(c net.Conn) {
 		var resp string
 		switch {
 		case cmd == "AUTH":
-			if len(args) == 2 && args[1] == f.password {
+			if (f.user == "" && len(args) == 2 && args[1] == f.password) || (f.user != "" && len(args) == 3 && args[1] == f.user && args[2] == f.password) {
 				f.mu.Lock()
 				f.authed[c] = true
 				f.mu.Unlock()
@@ -523,4 +524,80 @@ func TestRedisCloseWhileCollectingIsSafe(t *testing.T) {
 	}
 	_ = g.(*redisGroup).Close()
 	<-done
+}
+
+func TestRedisGroupAuthsWithUser(t *testing.T) {
+	f := newRedisFake(t)
+	f.password, f.user = "s3cr3t", "unravis-bb"
+	cfg := redisTestConfig(t, "")
+	g, _ := newRedisGroup(GroupDeps{Config: cfg})
+	defer func() { _ = g.(*redisGroup).Close() }()
+	if err := bbredis.SaveCredential(RedisDataDir(cfg.Folder), "unravis-bb", "s3cr3t", xorSealer{}); err != nil {
+		t.Fatal(err)
+	}
+	if s := collectN(t, g, 1)[0]; s.State != RedisOK || s.Numbers["connected_clients"] != 7 {
+		t.Fatalf("user and password: %+v", s)
+	}
+	sent := false
+	for _, c := range f.commands() {
+		if strings.EqualFold(c[0], "AUTH") && len(c) == 3 && c[1] == "unravis-bb" {
+			sent = true
+		}
+	}
+	if !sent {
+		t.Error("AUTH with the user name was not sent")
+	}
+}
+
+func TestRedisGroupDefaultUserWhenNoUser(t *testing.T) {
+	f := newRedisFake(t)
+	f.password = "s3cr3t"
+	cfg := redisTestConfig(t, "")
+	g, _ := newRedisGroup(GroupDeps{Config: cfg})
+	defer func() { _ = g.(*redisGroup).Close() }()
+	if err := bbredis.SaveCredential(RedisDataDir(cfg.Folder), "", "s3cr3t", xorSealer{}); err != nil {
+		t.Fatal(err)
+	}
+	if s := collectN(t, g, 1)[0]; s.State != RedisOK {
+		t.Fatalf("password only: %+v", s)
+	}
+	for _, c := range f.commands() {
+		if strings.EqualFold(c[0], "AUTH") && len(c) != 2 {
+			t.Errorf("AUTH carried %d arguments, want 1", len(c)-1)
+		}
+	}
+}
+
+func TestRedisGroupWrongUserIsRefusedAndNotInTheSample(t *testing.T) {
+	f := newRedisFake(t)
+	f.password, f.user = "s3cr3t", "unravis-bb"
+	cfg := redisTestConfig(t, "")
+	g, _ := newRedisGroup(GroupDeps{Config: cfg})
+	defer func() { _ = g.(*redisGroup).Close() }()
+	if err := bbredis.SaveCredential(RedisDataDir(cfg.Folder), "someone-else", "s3cr3t", xorSealer{}); err != nil {
+		t.Fatal(err)
+	}
+	s := collectN(t, g, 1)[0]
+	if s.State != RedisPasswordRefused {
+		t.Fatalf("wrong user: %+v", s)
+	}
+	if b, _ := json.Marshal(s); strings.Contains(string(b), "someone-else") || strings.Contains(string(b), "s3cr3t") {
+		t.Error("the user name or password is in the sample")
+	}
+}
+
+func TestRedisGroupReadOnlyUserNoPermReported(t *testing.T) {
+	f := newRedisFake(t)
+	f.password, f.user = "s3cr3t", "unravis-bb"
+	f.noperm["CLIENT"] = true
+	cfg := redisTestConfig(t, RedisProfileEverything)
+	g, _ := newRedisGroup(GroupDeps{Config: cfg})
+	defer func() { _ = g.(*redisGroup).Close() }()
+	if err := bbredis.SaveCredential(RedisDataDir(cfg.Folder), "unravis-bb", "s3cr3t", xorSealer{}); err != nil {
+		t.Fatal(err)
+	}
+	s := collectN(t, g, 1)[0]
+	if s.State != RedisOK || s.Numbers["connected_clients"] != 7 {
+		t.Fatalf("a user that may not run CLIENT must still collect: %+v", s)
+	}
 }

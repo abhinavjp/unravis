@@ -251,7 +251,7 @@ func (g *redisGroup) connect(deadline time.Time) string {
 		if perr != nil {
 			return g.hold(RedisPasswordNeeded)
 		}
-		pw, found, lerr := bbredis.LoadPassword(g.dir, prot)
+		user, pw, found, lerr := bbredis.LoadCredential(g.dir, prot)
 		if lerr != nil || !found {
 			return g.hold(RedisPasswordNeeded)
 		}
@@ -260,7 +260,13 @@ func (g *redisGroup) connect(deadline time.Time) string {
 		if bbredis.ListenerCheck(g.cfg.RedisPort()) != nil {
 			return g.hold(RedisNotTrusted)
 		}
-		if aerr := c.Auth(pw); aerr != nil {
+		var aerr error
+		if user != "" {
+			aerr = c.AuthUser(user, pw)
+		} else {
+			aerr = c.Auth(pw)
+		}
+		if aerr != nil {
 			if bbredis.IsNoAuth(aerr) {
 				return g.hold(RedisPasswordRefused)
 			}
