@@ -64,6 +64,10 @@ type BlackboxPC interface {
 	// ClearRedisPassword deletes the saved one. Only the id and the pipe name reach the helper.
 	SetRedisPassword(ctx context.Context, handoverID, keeperPipe string) error
 	ClearRedisPassword(ctx context.Context) error
+	// SetMongoCredentials is the same for the Mongo user and password; it answers how many databases the login can see.
+	// ClearMongoCredentials deletes the saved login.
+	SetMongoCredentials(ctx context.Context, handoverID, keeperPipe, address, authDB string, acceptWide bool) (int, error)
+	ClearMongoCredentials(ctx context.Context) error
 }
 
 // BlackboxDeps wires the Blackbox pages. Only Store is required; a missing ThisPC
@@ -216,6 +220,8 @@ func init() {
 		bbRoute("/api/blackbox/this-pc/mongo/check", bbExact("/api/blackbox/this-pc/mongo/check"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbMongoCheck(w, r) })),
 		bbRoute("/api/blackbox/this-pc/redis/credential", bbExact("/api/blackbox/this-pc/redis/credential"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbRedisCredential(w, r) })),
 		bbRoute("/api/blackbox/this-pc/redis/credential/clear", bbExact("/api/blackbox/this-pc/redis/credential/clear"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbRedisClearCredential(w, r) })),
+		bbRoute("/api/blackbox/this-pc/mongo/credential", bbExact("/api/blackbox/this-pc/mongo/credential"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbMongoCredential(w, r) })),
+		bbRoute("/api/blackbox/this-pc/mongo/credential/clear", bbExact("/api/blackbox/this-pc/mongo/credential/clear"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbMongoClearCredential(w, r) })),
 		bbRoute("/api/blackbox/this-pc/snapshot", bbExact("/api/blackbox/this-pc/snapshot"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbSnapshot(w, r) })),
 		bbRoute("/api/blackbox/{id}/check", bbEntryPath("/check"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, id string) { h.bbCheck(w, r, id) })),
 		bbRoute("/api/blackbox/{id}/diagnostics", bbEntryPath("/diagnostics"), bbM(http.MethodGet, func(h *handler, w http.ResponseWriter, r *http.Request, id string) { h.bbDiagnostics(w, r, id) })),

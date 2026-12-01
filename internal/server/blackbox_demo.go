@@ -739,6 +739,22 @@ func (p *simPC) ClearRedisPassword(ctx context.Context) error {
 	return p.enter(ctx, "clear-redis-password")
 }
 
+// SetMongoCredentials pretends to save the Mongo login the pretend keeper holds. The id is all it gets, and it keeps nothing.
+func (p *simPC) SetMongoCredentials(ctx context.Context, handoverID, keeperPipe, address, authDB string, acceptWide bool) (int, error) {
+	if err := p.enter(ctx, "set-mongo-credentials"); err != nil {
+		return 0, err
+	}
+	if handoverID == "" {
+		return 0, &blackbox.ThisPCError{Reason: blackbox.ReasonInvalid, Message: "There is no Mongo login to hand to the Blackbox."}
+	}
+	return 3, nil
+}
+
+// ClearMongoCredentials pretends to delete the saved Mongo login.
+func (p *simPC) ClearMongoCredentials(ctx context.Context) error {
+	return p.enter(ctx, "clear-mongo-credentials")
+}
+
 // cloneCfg copies the settings the simulated service runs with. The caller holds p.mu.
 func (p *simPC) cloneCfg() *blackbox.Config {
 	c := p.cfg

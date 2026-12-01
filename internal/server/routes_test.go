@@ -160,6 +160,8 @@ var routeCases = []routeCase{
 	{"/api/blackbox/this-pc/redis/check", "/api/blackbox/this-pc/redis/check", "POST"},
 	{"/api/blackbox/this-pc/redis/credential", "/api/blackbox/this-pc/redis/credential", "POST"},
 	{"/api/blackbox/this-pc/redis/credential/clear", "/api/blackbox/this-pc/redis/credential/clear", "POST"},
+	{"/api/blackbox/this-pc/mongo/credential", "/api/blackbox/this-pc/mongo/credential", "POST"},
+	{"/api/blackbox/this-pc/mongo/credential/clear", "/api/blackbox/this-pc/mongo/credential/clear", "POST"},
 	{"/api/blackbox/{id}/check", "/api/blackbox/bb-1/check", "POST"},
 	{"/api/blackbox/{id}/diagnostics", "/api/blackbox/bb-1/diagnostics", "GET"},
 	{"/api/blackbox/{id}/key", "/api/blackbox/bb-1/key", "PUT"},
