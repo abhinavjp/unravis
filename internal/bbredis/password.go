@@ -21,9 +21,19 @@ const maxPasswordFile = 4 << 10
 // ErrPassword is the one error of the store. It never carries the password, a path or the cause.
 var ErrPassword = errors.New("bbredis: the Redis password could not be saved or read")
 
+// passwordDoc is version 1 (no user) or version 2 (user and password).
 type passwordDoc struct {
 	V    int    `json:"v"`
+	User string `json:"user,omitempty"`
 	Pass string `json:"password"`
+}
+
+// ValidUser says whether user can be stored: 1 to 64 bytes, no control character, no space, no DEL.
+func ValidUser(user string) bool {
+	if user == "" || len(user) > 64 {
+		return false
+	}
+	return !strings.ContainsFunc(user, func(r rune) bool { return r <= 0x20 || r == 0x7f })
 }
 
 func passwordPath(dir string) string { return filepath.Join(dir, PasswordFile) }
@@ -36,17 +46,26 @@ func ValidPassword(pw string) bool {
 	return !strings.ContainsFunc(pw, func(r rune) bool { return r < 0x20 || r == 0x7f })
 }
 
-// SavePassword seals pw into dir. The folder must already exist (the caller creates and locks it); this never creates
-// one, so a password is never written into a folder that was not locked first.
+// SavePassword seals pw (default user) into dir.
 func SavePassword(dir, pw string, p sealedfile.Protector) error {
-	if p == nil || !ValidPassword(pw) {
+	return SaveCredential(dir, "", pw, p)
+}
+
+// SaveCredential seals user (empty means the default user) and pw into dir. The folder must already exist (the caller
+// creates and locks it); this never creates one, so a password is never written into a folder that was not locked first.
+func SaveCredential(dir, user, pw string, p sealedfile.Protector) error {
+	if p == nil || !ValidPassword(pw) || (user != "" && !ValidUser(user)) {
 		return ErrPassword
 	}
 	fi, err := os.Lstat(dir)
 	if err != nil || !fi.IsDir() || fi.Mode()&os.ModeSymlink != 0 {
 		return ErrPassword
 	}
-	raw, err := json.Marshal(passwordDoc{V: 1, Pass: pw}) //nolint:gosec // the document is sealed before it is stored
+	doc := passwordDoc{V: 1, Pass: pw} // no user: stay version 1 so an older recorder can still read it
+	if user != "" {
+		doc = passwordDoc{V: 2, User: user, Pass: pw}
+	}
+	raw, err := json.Marshal(doc) //nolint:gosec // the document is sealed before it is stored
 	if err != nil {
 		return ErrPassword
 	}
@@ -63,24 +82,35 @@ func SavePassword(dir, pw string, p sealedfile.Protector) error {
 	return nil
 }
 
-// LoadPassword reads the sealed password. found is false (and err nil) when none is saved. A file that is there but
-// cannot be read is an error, never a silent fall back to "no password".
+// LoadPassword reads the sealed password (the user name, if one is stored, is ignored). found is false (and err nil)
+// when none is saved. A file that is there but cannot be read is an error, never a silent fall back to "no password".
 func LoadPassword(dir string, p sealedfile.Protector) (pw string, found bool, err error) {
+	_, pw, found, err = loadCredential(dir, p)
+	return pw, found, err
+}
+
+// LoadCredential reads the sealed user name (empty for the default user) and password, with the same found and error
+// rules as LoadPassword. A version 1 file loads with an empty user.
+func LoadCredential(dir string, p sealedfile.Protector) (user, pw string, found bool, err error) {
+	return loadCredential(dir, p)
+}
+
+func loadCredential(dir string, p sealedfile.Protector) (user, pw string, found bool, err error) {
 	path := passwordPath(dir)
 	fi, serr := os.Lstat(path)
 	if errors.Is(serr, os.ErrNotExist) {
-		return "", false, nil
+		return "", "", false, nil
 	}
 	if serr != nil || !fi.Mode().IsRegular() || fi.Size() > maxPasswordFile || p == nil {
-		return "", true, ErrPassword
+		return "", "", true, ErrPassword
 	}
 	sealed, rerr := os.ReadFile(path) //nolint:gosec // a fixed name inside the locked redis folder
 	if rerr != nil {
-		return "", true, ErrPassword
+		return "", "", true, ErrPassword
 	}
 	raw, uerr := p.Unprotect(sealed)
 	if uerr != nil {
-		return "", true, ErrPassword
+		return "", "", true, ErrPassword
 	}
 	defer func() {
 		for i := range raw {
@@ -88,11 +118,24 @@ func LoadPassword(dir string, p sealedfile.Protector) (pw string, found bool, er
 		}
 	}()
 	var d passwordDoc
-	if json.Unmarshal(raw, &d) != nil || d.V != 1 || !ValidPassword(d.Pass) {
-		return "", true, ErrPassword
+	if json.Unmarshal(raw, &d) != nil || !validDoc(d) {
+		return "", "", true, ErrPassword
 	}
-	return d.Pass, true, nil
+	return d.User, d.Pass, true, nil
 }
+
+func validDoc(d passwordDoc) bool {
+	switch d.V {
+	case 1:
+		return d.User == "" && ValidPassword(d.Pass)
+	case 2:
+		return (d.User == "" || ValidUser(d.User)) && ValidPassword(d.Pass)
+	}
+	return false
+}
+
+// HasCredential reports whether a credential file exists in dir (no secret is read).
+func HasCredential(dir string) bool { return HasPassword(dir) }
 
 // HasPassword reports whether a password file exists in dir (no secret is read).
 func HasPassword(dir string) bool {

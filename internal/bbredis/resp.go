@@ -111,6 +111,13 @@ func (c *Client) Auth(password string) error {
 	return err
 }
 
+// AuthUser sends a user name and password (Redis 6+ access control list user). The default-user form stays Auth, which
+// an old Redis needs. Neither value is part of an error or a log line.
+func (c *Client) AuthUser(user, password string) error {
+	_, err := c.roundTrip([]string{"AUTH", user, password})
+	return err
+}
+
 // Do sends one allowlisted command and returns its decoded answer.
 func (c *Client) Do(args ...string) (Reply, error) {
 	if err := Allowed(args); err != nil {
