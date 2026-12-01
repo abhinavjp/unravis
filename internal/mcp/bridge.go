@@ -55,12 +55,10 @@ type Bridge struct {
 	sources       map[string]struct{}
 	sessionFile   string
 	envToken      string
-	// bbMu guards the Blackbox tools' state (blackbox.go): one call in flight, the call times of the last minute, the status list cache.
-	bbMu     sync.Mutex
-	bbBusy   bool
-	bbCalls  []time.Time
-	bbList   []BlackboxItem
-	bbListAt time.Time
+	// bb is the Blackbox tools' state (blackbox.go): one call in flight, the call times of the last minute, the status list cache. A
+	// bridge made by newBridge has its own; NewLocal bridges (a Code Mode run builds a new one each time) share one per process so a
+	// script cannot get a fresh limit by starting another run.
+	bb *bbState
 	// proven is set by New: the client's transport runs the session proof on
 	// each connection, with the token passed through the request context.
 	proven bool
@@ -258,7 +256,7 @@ func checkSessionProcess(path string, record sessionRecord) error {
 }
 
 func newBridge(locate locator, client *http.Client, opts ...Option) *Bridge {
-	b := &Bridge{locate: locate, client: client, now: time.Now}
+	b := &Bridge{locate: locate, client: client, now: time.Now, bb: &bbState{}}
 	for _, opt := range opts {
 		opt(b)
 	}
@@ -377,7 +375,6 @@ func (b *Bridge) session() (string, string, error) {
 	changed := b.token != token
 	if changed {
 		b.token = token
-		b.bbListAt = time.Time{}
 		b.result = nil
 		b.resultID = ""
 		b.resultSize = 0

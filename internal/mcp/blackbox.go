@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -43,6 +44,19 @@ var bbIDPattern = regexp.MustCompile(`^bb-[0-9a-f]{24}$`)
 // bbSeriesGroupNames are the groups the dashboard's series route reports (internal/server/blackbox_series.go: "host" for the core
 // measurements, bbSeriesGroups, and the SQL service's "sqlDmv"), plus "processes" for the per-process list.
 var bbSeriesGroupNames = []string{"host", "http", "iis", "diskCpu", "sqlHost", "sqlDmv", "clr", "proc10", "procIO", "events", "tcp", "aspnet", "memPressure", "vm", "dumps", "processes"}
+
+// bbState is the limit and cache state of the Blackbox tools. mu is taken before Bridge.mu, never after.
+type bbState struct {
+	mu        sync.Mutex
+	busy      bool
+	calls     []time.Time
+	list      []BlackboxItem
+	listAt    time.Time
+	listToken string // the session token the cached list was read with: a new token (dashboard restart) drops the cache
+}
+
+// bbShared is the state of every NewLocal bridge in this process.
+var bbShared = &bbState{}
 
 type bbOp int
 
@@ -100,25 +114,26 @@ func (b *Bridge) bbScopeCheck() error {
 
 // bbAcquire takes the one in-flight slot and one of the six calls a minute. The returned function gives the slot back.
 func (b *Bridge) bbAcquire() (func(), error) {
-	b.bbMu.Lock()
-	defer b.bbMu.Unlock()
+	s := b.bb
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	now := b.now()
-	kept := b.bbCalls[:0]
-	for _, t := range b.bbCalls {
+	kept := s.calls[:0]
+	for _, t := range s.calls {
 		if now.Sub(t) < time.Minute {
 			kept = append(kept, t)
 		}
 	}
-	b.bbCalls = kept
-	if b.bbBusy {
+	s.calls = kept
+	if s.busy {
 		return nil, coded(CodeBusy, "a Blackbox call is already running in this MCP session; wait for it to finish")
 	}
-	if len(b.bbCalls) >= bbCallsPerMin {
+	if len(s.calls) >= bbCallsPerMin {
 		return nil, coded(CodeBusy, "too many Blackbox calls this minute (at most 6); wait and retry")
 	}
-	b.bbBusy = true
-	b.bbCalls = append(b.bbCalls, now)
-	return func() { b.bbMu.Lock(); b.bbBusy = false; b.bbMu.Unlock() }, nil
+	s.busy = true
+	s.calls = append(s.calls, now)
+	return func() { s.mu.Lock(); s.busy = false; s.mu.Unlock() }, nil
 }
 
 // bbRequest is the one way the Blackbox tools reach the dashboard. out must be an MCP-owned struct.
@@ -389,19 +404,29 @@ func (b *Bridge) blackboxStatus(ctx context.Context, raw json.RawMessage) (any, 
 	if list.Items == nil {
 		list.Items = []BlackboxItem{}
 	}
-	b.bbMu.Lock()
-	b.bbList, b.bbListAt = list.Items, b.now()
-	b.bbMu.Unlock()
+	b.mu.Lock()
+	token := b.token
+	b.mu.Unlock()
+	b.bb.mu.Lock()
+	b.bb.list, b.bb.listAt, b.bb.listToken = list.Items, b.now(), token
+	b.bb.mu.Unlock()
 	return map[string]any{"items": list.Items, "note": note}, nil
 }
 
 func (b *Bridge) bbCachedList() ([]BlackboxItem, bool) {
-	b.bbMu.Lock()
-	defer b.bbMu.Unlock()
-	if b.bbListAt.IsZero() || b.now().Sub(b.bbListAt) >= bbListCacheTTL {
+	s := b.bb
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.listAt.IsZero() || b.now().Sub(s.listAt) >= bbListCacheTTL {
 		return nil, false
 	}
-	return b.bbList, true
+	b.mu.Lock()
+	same := b.token == s.listToken
+	b.mu.Unlock()
+	if !same {
+		return nil, false
+	}
+	return s.list, true
 }
 
 // bbArgs is strictArgs, after the scope check: a scoped bridge answers the fixed refusal whatever the arguments are.

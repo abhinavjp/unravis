@@ -40,6 +40,7 @@ type bbFake struct {
 	dumpName   string
 	markerKind string
 	gapCause   string
+	itemText   string // when set, the host-written strings of a status item carry it
 }
 
 func newBBFake(t *testing.T) *bbFake {
@@ -66,6 +67,17 @@ func (f *bbFake) hitList() string {
 }
 
 func (f *bbFake) item() map[string]any {
+	it := f.item0()
+	if f.itemText != "" {
+		it["name"] = "N" + f.itemText
+		facts := it["facts"].(map[string]any)
+		facts["name"], facts["version"], facts["state"] = "FN"+f.itemText, "V"+f.itemText, "S"+f.itemText
+		facts["sql"].(map[string]any)["state"] = "Q" + f.itemText
+	}
+	return it
+}
+
+func (f *bbFake) item0() map[string]any {
 	return map[string]any{
 		"id": bbTestID, "name": "Recorder A", "kind": "url", "location": "http://10.1.2.3:7788", "canon": `\\srv\share`, "thisPc": true,
 		"recorderHost": "SRV01", "recorderName": "rec", "hasKey": true, "addedAt": "2026-11-01T08:00:00Z",
@@ -624,6 +636,7 @@ func TestBlackboxHostTextIsCappedAndOnlyAtUntrustedPaths(t *testing.T) {
 	f := newBBFake(t)
 	f.procName, f.dumpName, f.markerKind, f.gapCause = "P"+hostile, "D"+hostile, "M"+hostile, "G"+hostile
 	f.lineGroup = "host"
+	f.itemText = hostile
 	b := f.bridge()
 	seen := map[string]bool{}
 	for tool, body := range bbAllCalls(t, b) {
@@ -657,15 +670,12 @@ func TestBlackboxHostTextIsCappedAndOnlyAtUntrustedPaths(t *testing.T) {
 				}
 			}
 		})
-		if tool == "blackbox_get_status" {
-			continue
-		}
 		if len(got) == 0 {
 			t.Errorf("%s showed no hostile text; the check proves nothing", tool)
 		}
 	}
 	// Series and events between them show every host-written field that is declared untrusted.
-	for _, want := range []string{"blackbox_get_series:processes[].name", "blackbox_get_events:dumps[].name", "blackbox_get_events:dumps[].target", "blackbox_get_events:gaps[].cause", "blackbox_get_events:markers[].kind"} {
+	for _, want := range []string{"blackbox_get_status:items[].name", "blackbox_get_status:items[].facts.name", "blackbox_get_status:items[].facts.version", "blackbox_get_status:items[].facts.state", "blackbox_get_status:items[].facts.sql.state", "blackbox_get_series:processes[].name", "blackbox_get_events:dumps[].name", "blackbox_get_events:dumps[].target", "blackbox_get_events:gaps[].cause", "blackbox_get_events:markers[].kind"} {
 		if !seen[want] {
 			t.Errorf("no hostile text at %s: %v", want, seen)
 		}
@@ -681,5 +691,53 @@ func TestBBCleanText(t *testing.T) {
 	}
 	if got := cleanText(strings.Repeat("x", 500)); len(got) != 200 {
 		t.Errorf("length %d", len(got))
+	}
+}
+
+// A Code Mode run builds a new NewLocal bridge each time; the limit must not start over with it.
+func TestBBLimitIsSharedByLocalBridges(t *testing.T) {
+	f := newBBFake(t)
+	old := bbShared
+	bbShared = &bbState{}
+	t.Cleanup(func() { bbShared = old })
+	mk := func() *Bridge {
+		b := NewLocal(f.srv.Config.Handler, "tok")
+		b.client, b.locate = f.srv.Client(), fixed(f.srv.URL)
+		return b
+	}
+	for i := 0; i < 6; i++ {
+		if _, err := mk().call(context.Background(), "blackbox_get_events", bbEventsArgs()); err != nil {
+			t.Fatalf("call %d: %v", i+1, err)
+		}
+	}
+	if _, err := mk().call(context.Background(), "blackbox_get_events", bbEventsArgs()); Code(err) != CodeBusy || f.count() != 6 {
+		t.Fatalf("a new bridge got a fresh limit: %v, %d requests", err, f.count())
+	}
+}
+
+// A new session token (the dashboard restarted) drops the cached status list.
+func TestBBStatusListCacheDropsOnANewToken(t *testing.T) {
+	f := newBBFake(t)
+	b := f.bridge()
+	clock := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	b.now = func() time.Time { return clock }
+	b.locate = func() (string, string, error) { return f.srv.URL, "tok1", nil }
+	call := func() {
+		t.Helper()
+		if _, err := b.call(context.Background(), "blackbox_get_status", json.RawMessage(`{}`)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	call()
+	call()
+	if f.count() != 1 {
+		t.Fatalf("the second call should be cached: %d requests", f.count())
+	}
+	b.mu.Lock()
+	b.token = "tok2"
+	b.mu.Unlock()
+	call()
+	if f.count() != 2 {
+		t.Fatalf("a new token should drop the cache: %d requests", f.count())
 	}
 }

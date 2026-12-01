@@ -63,4 +63,4 @@ When the installer sets Unravis up for everyone on a PC, it makes the shared dat
 
 ## AI tools and Blackbox recordings
 
-An AI tool you run yourself on this PC (over the stdio server) can read your Blackbox recordings with three read-only tools: status, measurements and events. They cannot change a Blackbox, and they never return a read key, a folder, a network address or a recorder log line. An AI host you gave limited access in AI access cannot use them at all; there is no setting that gives them to a host.
+An AI tool you run yourself on this PC (over the stdio server) can read your Blackbox recordings with three read-only tools: status, measurements and events. They cannot change a Blackbox (the first time a recorder is read, the app may note the recorder's own name in the saved list, as it does when you open it yourself), and they never return a read key, a folder, a network address or a recorder log line. An AI host you gave limited access in AI access cannot use them at all; there is no setting that gives them to a host.
