@@ -1,6 +1,12 @@
 import type { MongoCredentialRequest, ThisPc } from './blackbox';
 import { MONGOC_TEXT } from './copy/blackboxMongoCopy';
 
+/** The reason the server gives when the account can write and the first save needs the "I accept this" tick. */
+export const MONGO_ROLE_TOO_WIDE = 'mongo-role-too-wide';
+
+/** True when a refused save asks for the "I accept this" tick. */
+export const mongoAsksAccept = (reason: unknown): boolean => reason === MONGO_ROLE_TOO_WIDE;
+
 export type MongoKind = 'recording' | 'none' | 'refused' | 'down' | 'wide' | 'denied' | 'not-trusted' | 'not-installed' | 'unknown';
 
 export interface MongoSection {

@@ -21,6 +21,8 @@
     invalid = false,
     describedBy = '',
     passwordPlaceholder = '',
+    hint = SOURCES_TEXT.mongoUriHint,
+    placeholder = '',
     onedit,
     onpassword,
     onkey,
@@ -43,6 +45,9 @@
     invalid?: boolean;
     describedBy?: string;
     passwordPlaceholder?: string;
+    // The words under the address box and its placeholder; the default hint is for the full connection address.
+    hint?: string;
+    placeholder?: string;
     onedit?: () => void;
     onpassword?: () => void;
     onkey?: (event: KeyboardEvent) => void;
@@ -56,9 +61,9 @@
 
 <div class="field">
   <label for="{uid}-uri">{labels.uri}</label>
-  <input id="{uid}-uri" type="text" bind:this={addressEl} bind:value={uri} oninput={onedit} autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="2000"
+  <input id="{uid}-uri" type="text" bind:this={addressEl} bind:value={uri} {placeholder} oninput={onedit} autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="2000"
     aria-describedby="{uid}-uri-hint{describedBy !== '' ? ' ' + describedBy : ''}" aria-invalid={invalid ? true : undefined} onkeydown={onkey} />
-  <p class="hint" id="{uid}-uri-hint">{SOURCES_TEXT.mongoUriHint}</p>
+  <p class="hint" id="{uid}-uri-hint">{hint}</p>
 </div>
 {#if showTls}
   <div class="field">

@@ -496,7 +496,7 @@ export const blackboxApi = {
   /** A fresh look at MongoDB through the recorder on this PC. */
   mongoCheck: () => call<ThisPc>('POST', '/this-pc/mongo/check', {}),
   /** Hands the typed MongoDB login to the recorder on this PC, which seals it. Nothing here keeps the body. */
-  mongoCredential: (body: MongoCredentialRequest) => call<{ ok: boolean }>('POST', '/this-pc/mongo/credential', body),
+  mongoCredential: (body: MongoCredentialRequest) => call<{ ok: boolean; databases?: number }>('POST', '/this-pc/mongo/credential', body),
   /** Removes the saved MongoDB login. */
   mongoClearCredential: () => call<{ ok: boolean }>('POST', '/this-pc/mongo/credential/clear', {}),
   /** Deletes the SQL login saved on this PC and stops the SQL service. */

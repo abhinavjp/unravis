@@ -169,3 +169,43 @@ test('the popup words pass the copy checks', () => {
   assert.deepEqual(found.filter((x) => x.rule === 'causal' || x.rule === 'wording'), []);
   assert.ok(!/JSON|\bACL\b|\bRESP\b|endpoint|\bAPI\b|\bHTTP\b|status code/.test(literals.join(' ')));
 });
+
+test('W7: only the server reason mongo-role-too-wide sets the accept state', () => {
+  assert.equal(mongo.MONGO_ROLE_TOO_WIDE, 'mongo-role-too-wide');
+  assert.equal(mongo.mongoAsksAccept('mongo-role-too-wide'), true);
+  assert.equal(mongo.mongoAsksAccept('wide'), false);
+  assert.match(script, /if \(e instanceof BlackboxError && mongoAsksAccept\(e\.refusal\.reason\)\) wideAsked = true;/);
+  assert.ok(!/reason === 'wide'/.test(script));
+});
+
+test('W7: the address hint and placeholder name the host:port form the recorder accepts', () => {
+  const { MONGOC_TEXT } = loadTypeScript('src/lib/copy/blackboxMongoCopy.ts');
+  assert.equal(MONGOC_TEXT.addressPlaceholder, 'localhost:27017');
+  assert.equal(MONGOC_TEXT.addressHint, 'Host and port, such as localhost:27017.');
+  assert.match(src, /hint=\{MONGOC_TEXT\.addressHint\}/);
+  assert.equal(mongo.mongoBodyOk(MONGOC_TEXT.addressPlaceholder, 'u', 'p'), true);
+  const found = lintCopy([{ id: 'mongoc.addressHint', text: MONGOC_TEXT.addressHint }], []);
+  assert.deepEqual(found.filter((x) => x.rule === 'causal' || x.rule === 'wording'), []);
+  const h = html(pc('credential-needed'));
+  assert.match(h, /placeholder="localhost:27017"/);
+  assert.ok(text(h).includes(MONGOC_TEXT.addressHint));
+  assert.ok(!/mongodb:\/\//.test(text(h)));
+});
+
+test('W7: the manage pill follows the section kind', () => {
+  assert.match(src, /<span class="pill" class:ok=\{section\.kind === 'recording'\} class:warn=\{section\.needsAction\}>/);
+  assert.match(src, /section\.kind !== 'recording' \? section\.line : section\.hasCredential \? T\.hasPassword : T\.noPassword/);
+  const ok = html(pc('ok', { mongoHasCredential: false }));
+  assert.ok(text(ok).includes(T.noPassword));
+  assert.ok(!/class="pill[^"]*warn/.test(ok));
+});
+
+test('W7: the database count comes from the save answer, not from a status field the server never sends', () => {
+  assert.ok(!/mongoDatabases|dbCount/.test(src));
+  assert.match(script, /\.then\(\(a\) => \{ databases = a\.databases; \}\)/);
+  assert.match(read('src/lib/blackbox.ts'), /call<\{ ok: boolean; databases\?: number \}>\('POST', '\/this-pc\/mongo\/credential'/);
+});
+
+test('W7: Replace sign-in is off while a call runs', () => {
+  assert.match(src, /<button type="button" class="secondary-button" disabled=\{busy !== ''\} onclick=\{replaceLogin\}>/);
+});

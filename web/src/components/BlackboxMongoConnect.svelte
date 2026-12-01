@@ -4,7 +4,8 @@
   import { BB_REFUSAL } from '../lib/copy/blackboxCopy';
   import { SOURCES_TEXT } from '../lib/copy/wizardSourcesCopy';
   import { MONGOX_TEXT as T } from '../lib/copy/blackboxMongoConnectCopy';
-  import { mongoBodyOk, mongoCredentialBody, mongoSectionOf, type MongoSection } from '../lib/blackboxMongo';
+  import { MONGOC_TEXT } from '../lib/copy/blackboxMongoCopy';
+  import { mongoAsksAccept, mongoBodyOk, mongoCredentialBody, mongoSectionOf, type MongoSection } from '../lib/blackboxMongo';
   import { clock, databasesText, mongoScript, mongoStep1Plan, resultText, splitTicks, stepDots, undoPart, type Mode, type MongoFlowSection } from '../lib/blackboxMongoFlow';
   import { READ_ONLY_USER, aclPart, type Skip2 } from '../lib/blackboxRedisFlow';
   import { TOUR_TEXT as TT } from '../lib/copy/blackboxTourCopy';
@@ -37,8 +38,6 @@
   };
   const labels = { uri: X.addressLabel, user: T.userLabel, password: T.passwordLabel, auth: SOURCES_TEXT.mongoAuth };
 
-  type Counted = ThisPc & { mongoDatabases?: number };
-  const dbCount = (p: ThisPc): number | undefined => (p as Counted).mongoDatabases;
   // The flow helpers know no "denied": it is offered the same way as a refused sign-in.
   const flowOf = (s: MongoSection, databases?: number): MongoFlowSection => ({ kind: s.kind === 'denied' ? 'refused' : s.kind, line: s.line, showScript: s.showScript, script: s.script, lastOK: s.lastOK, databases });
 
@@ -50,10 +49,12 @@
 
   // What the last test read. A newer answer from the page replaces it.
   let fresh = $state<ThisPc | null>(null);
+  // How many databases the last test listed. The count comes from the save answer; the status does not carry it.
+  let databases = $state<number | undefined>(undefined);
   $effect(() => { void thisPc; fresh = null; });
   const pc = $derived(fresh ?? thisPc);
   const section = $derived(mongoSectionOf(pc, clock));
-  const flow = $derived(flowOf(section, dbCount(pc)));
+  const flow = $derived(flowOf(section, databases));
 
   // The shared startMode is typed for Redis kinds, so it does not take "wide".
   const modeFor = (s: MongoSection): Mode => (s.kind === 'recording' ? 'manage' : 'flow');
@@ -88,7 +89,7 @@
   function begin() {
     token++;
     mode = modeFor(mongoSectionOf(thisPc, clock));
-    step = 1; skip2 = 'none'; busy = ''; everChecked = false; accepted = false; wideAsked = false;
+    step = 1; skip2 = 'none'; busy = ''; databases = undefined; everChecked = false; accepted = false; wideAsked = false;
     wipe(); result = ''; bad = false; confirming = false; scriptShown = false; copyNote = ''; undoNote = '';
   }
   // Clears every typed value, the fields included.
@@ -106,7 +107,7 @@
 
   // The sealed login call: the typed values are cleared whether it worked or not.
   async function sendLogin() {
-    try { await blackboxApi.mongoCredential(mongoCredentialBody(address, user, password, authDb, showTick && accepted)); }
+    try { await blackboxApi.mongoCredential(mongoCredentialBody(address, user, password, authDb, showTick && accepted)).then((a) => { databases = a.databases; }); }
     finally { user = ''; password = ''; }
   }
 
@@ -120,7 +121,7 @@
     try {
       busy = 'save';
       try { await sendLogin(); } catch (e) {
-        if (t === token) { if (e instanceof BlackboxError && e.refusal.reason === 'wide') wideAsked = true; fail(errorText(e, T.saveFailed)); }
+        if (t === token) { if (e instanceof BlackboxError && mongoAsksAccept(e.refusal.reason)) wideAsked = true; fail(errorText(e, T.saveFailed)); }
         return null;
       }
       if (t !== token) return null;
@@ -136,7 +137,7 @@
   function sayTest(found: ThisPc): string {
     const sec = mongoSectionOf(found, clock);
     if (sec.kind !== 'recording') return resultText(flowOf(sec), new Date());
-    const count = databasesText(dbCount(found));
+    const count = databasesText(databases);
     const line = X.connectedTo(address.trim()) + (count === '' ? '' : ' ' + count) + (sec.lastOK ? T.lastRead(sec.lastOK) : '');
     return T.testedAt(line, clock(new Date()));
   }
@@ -231,7 +232,7 @@
 <!-- The one place the sign-in fields are made. The password box refuses autofill and is never echoed anywhere. -->
 {#snippet loginFields()}
   <div class="form">
-    <MongoConnectFields {uid} bind:uri={address} bind:username={user} bind:password bind:authSource={authDb} {labels} passwordPlaceholder={T.passwordPlaceholder} />
+    <MongoConnectFields {uid} hint={MONGOC_TEXT.addressHint} placeholder={MONGOC_TEXT.addressPlaceholder} bind:uri={address} bind:username={user} bind:password bind:authSource={authDb} {labels} passwordPlaceholder={T.passwordPlaceholder} />
   </div>
 {/snippet}
 
@@ -281,8 +282,8 @@
   {#snippet body()}
     {#if mode === 'manage'}
       <div class="row">
-        <span class="pill ok">{section.kind === 'recording' ? T.manageChip : section.chip}</span>
-        <span>{section.hasCredential ? T.hasPassword : T.noPassword}</span>
+        <span class="pill" class:ok={section.kind === 'recording'} class:warn={section.needsAction}>{section.kind === 'recording' ? T.manageChip : section.chip}</span>
+        <span>{section.kind !== 'recording' ? section.line : section.hasCredential ? T.hasPassword : T.noPassword}</span>
       </div>
       {#if confirming}
         <div class="confirm" role="group" aria-label={T.removeLabel}>
@@ -294,7 +295,7 @@
         </div>
       {:else}
         <div class="row">
-          <button type="button" class="secondary-button" onclick={replaceLogin}>{T.replace}</button>
+          <button type="button" class="secondary-button" disabled={busy !== ''} onclick={replaceLogin}>{T.replace}</button>
           <button type="button" class="secondary-button" disabled={busy !== ''} onclick={() => void checkAgain()}>{busy ? T.checking : T.checkAgain}</button>
           {#if section.hasCredential}<button type="button" class="secondary-button" onclick={() => void askRemove()}>{T.remove}</button>{/if}
         </div>
@@ -408,6 +409,7 @@
   .confirm { display: grid; gap: var(--space-3); }
   .pill { display: inline-block; padding: 1px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; line-height: 1.5; color: var(--text-2); background: var(--surface-2); }
   .pill.ok { color: color-mix(in srgb, var(--tone-ok) 76%, var(--text)); background: color-mix(in srgb, var(--tone-ok) 10%, var(--surface)); }
+  .pill.warn { color: var(--warn); background: color-mix(in srgb, var(--warn) 10%, var(--surface)); }
   .primary-button { margin-left: auto; }
   /* A primary that cannot be used yet is the faded primary, as in the prototype, not a grey neutral button. */
   .primary-button:disabled { opacity: .55; color: var(--accent-ink); background: var(--accent); border-color: var(--accent); }

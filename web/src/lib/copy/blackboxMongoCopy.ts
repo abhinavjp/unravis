@@ -1,5 +1,6 @@
 /** Words for MongoDB in the Connect popup. Plain words, no causes named. */
 export const MONGOC_TEXT = {
+  addressPlaceholder: 'localhost:27017',
   chip: {
     recording: 'Recording',
     none: 'Needs access',
