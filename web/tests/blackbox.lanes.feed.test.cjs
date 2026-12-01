@@ -9,11 +9,9 @@ const { BBL_TEXT, BBL_LANE_TEXT } = loadTypeScript('src/lib/copy/bbLanesCopy.ts'
 const { lintScreenStrings } = loadTypeScript('src/lib/copy/copylint.ts');
 const { deck } = loadTypeScript('src/lib/copy/deck.ts');
 
-const importerDir = path.join(__dirname, '..', '..', 'internal', 'importer');
-const read = (...p) => fs.readFileSync(path.join(importerDir, ...p), 'utf8');
-const mongoSrc = () => read('bbsource', 'mongo.go');
-const redisSrc = () => read('redis', 'commands.go');
-const sqlSrc = () => read('bbsource', 'groups.go');
+const mongoSrc = () => fs.readFileSync(path.join(__dirname, '..', '..', 'internal', 'importer', 'bbsource', 'mongo.go'), 'utf8');
+const redisSrc = () => fs.readFileSync(path.join(__dirname, '..', '..', 'internal', 'importer', 'redis', 'commands.go'), 'utf8');
+const sqlSrc = () => fs.readFileSync(path.join(__dirname, '..', '..', 'internal', 'importer', 'bbsource', 'groups.go'), 'utf8');
 
 const NEW_MONGO = ['mcon', 'mcu', 'mcd', 'mqry', 'mins', 'mupd', 'mdel', 'mgm', 'mcmd', 'mqr', 'mqw', 'mops', 'mlag', 'mhl', 'mup'];
 const NEW_REDIS = ['rcn', 'rcs', 'rcu', 'rup', 'rfr'];
@@ -75,7 +73,7 @@ test('running totals have no lane; their rates do, off by default, in per-sec', 
 });
 
 test('a service-state event picks a fixed sentence from its service and state; an unknown word keeps the generic one', () => {
-  const src = read('bbsource', 'servicestate.go');
+  const src = fs.readFileSync(path.join(__dirname, '..', '..', 'internal', 'importer', 'bbsource', 'servicestate.go'), 'utf8');
   const words = (name) => [...new RegExp(name + ' += fixedWords\\(([^)]*)\\)').exec(src)[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
   const entries = [];
   for (const [service, name] of [['redis', 'redisStateWords'], ['mongo', 'mongoStateWords']]) {
@@ -115,7 +113,7 @@ test('the events reader keeps the evidence id and the string attributes, and dro
 });
 
 test('every new event kind has a sentence that passes the copy lint, and the timeline asks the server for it', () => {
-  const src = read('bbsource', 'mongo.go') + redisSrc() + read('sqlserver', 'xe.go');
+  const src = fs.readFileSync(path.join(__dirname, '..', '..', 'internal', 'importer', 'bbsource', 'mongo.go'), 'utf8') + redisSrc() + fs.readFileSync(path.join(__dirname, '..', '..', 'internal', 'importer', 'sqlserver', 'xe.go'), 'utf8');
   const entries = [];
   for (const k of NEW_KINDS) {
     assert.ok(src.includes('"' + k + '"'), k + ' is written by the importer');
@@ -127,7 +125,7 @@ test('every new event kind has a sentence that passes the copy lint, and the tim
 });
 
 test('the recorder service-state event has one generic sentence, is asked for, and the importer writes the kind', () => {
-  assert.ok(read('bbsource', 'servicestate.go').includes('KindServiceState = "service-state"'));
+  assert.ok(fs.readFileSync(path.join(__dirname, '..', '..', 'internal', 'importer', 'bbsource', 'servicestate.go'), 'utf8').includes('KindServiceState = "service-state"'));
   assert.ok(L.EVENT_KINDS.includes('service-state'));
   assert.equal(L.eventText('service-state'), BBL_TEXT.evServiceState);
   assert.deepEqual(lintScreenStrings([{ id: 'ev.service-state', text: L.eventText('service-state') }], deck.terms), []);
