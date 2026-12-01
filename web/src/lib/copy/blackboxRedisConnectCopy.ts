@@ -36,10 +36,7 @@ export const REDISX_TEXT = {
   passwordLabel: 'Password (optional)',
   passwordPlaceholder: 'Not shown again',
   passwordHintOld: 'Redis’s main password (`requirepass` in its settings file). Ask whoever runs this server.',
-  showPassword: 'Show',
-  hidePassword: 'Hide',
-  showPasswordAria: 'Show password',
-  hidePasswordAria: 'Hide password',
+  showPassword: 'Show password',
   check: 'Check',
   checking: 'Checking…',
   saving: 'Saving…',
@@ -97,5 +94,6 @@ export const REDISX_TEXT = {
   removeAsk: 'Remove the saved password?',
   removeLabel: 'Remove the saved password',
   keep: 'Keep it',
+  removedNoCheck: 'The saved password was removed. The check did not run. Press “Check again”.',
   removed: 'Removed. The recorder has no saved password now. The user on the server is still there; the undo script removes it.'
 };

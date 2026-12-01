@@ -37,7 +37,7 @@ func TestRedisWordsEveryStateHasASentence(t *testing.T) {
 	if w := DescribeRedis(RedisStatus{State: "something-new"}, redisWordsNow); w.State != RedisWordUnknown {
 		t.Errorf("an unknown word passed through: %+v", w)
 	}
-	// The three states that need a user get the script (version unknown or 6 and up); nothing else does.
+	// The three states that need a user get the script (version 6 and up); nothing else does.
 	for _, s := range states {
 		w := DescribeRedis(RedisStatus{State: s, VersionMajor: 7, HasCredential: true}, redisWordsNow)
 		want := s == RedisPasswordNeeded || s == RedisPasswordRefused || s == RedisDenied
@@ -45,8 +45,9 @@ func TestRedisWordsEveryStateHasASentence(t *testing.T) {
 			t.Errorf("%q: showScript = %v, want %v", s, w.ShowScript, want)
 		}
 	}
-	if w := DescribeRedis(RedisStatus{State: RedisPasswordNeeded}, redisWordsNow); !w.ShowScript || !w.AclPossible {
-		t.Errorf("version not read must still offer the script: %+v", w)
+	// Updated for P15: an unknown version (0) no longer offers the script, see TestRedisWordsUnknownVersionHoldsScriptBack.
+	if w := DescribeRedis(RedisStatus{State: RedisPasswordNeeded}, redisWordsNow); w.ShowScript || w.AclPossible {
+		t.Errorf("version not read must not offer the script: %+v", w)
 	}
 	// ok with no saved credential is "no password needed"; with one it stays ok.
 	if w := DescribeRedis(RedisStatus{State: RedisOK}, redisWordsNow); w.State != RedisWordNoPasswordNeeded {
@@ -71,6 +72,21 @@ func TestRedisWordsTooOldHasNoScript(t *testing.T) {
 	}
 	if w := DescribeRedis(RedisStatus{State: RedisDown, VersionMajor: 3}, redisWordsNow); w.State != RedisDown || w.AclPossible {
 		t.Errorf("down keeps its word: %+v", w)
+	}
+}
+
+func TestRedisWordsUnknownVersionHoldsScriptBack(t *testing.T) {
+	for _, s := range []string{RedisPasswordNeeded, RedisPasswordRefused, RedisDenied} {
+		w := DescribeRedis(RedisStatus{State: s}, redisWordsNow)
+		if w.State != s || w.ShowScript || w.AclPossible {
+			t.Errorf("%s, version unknown: %+v", s, w)
+		}
+		if !strings.Contains(w.Say, "read the Redis version") || strings.Contains(w.Say, "script below") {
+			t.Errorf("%s, version unknown: wording %q", s, w.Say)
+		}
+		if k := DescribeRedis(RedisStatus{State: s, VersionMajor: 7}, redisWordsNow); !k.ShowScript || strings.Contains(k.Say, "read the Redis version") {
+			t.Errorf("%s, Redis 7: %+v", s, k)
+		}
 	}
 }
 

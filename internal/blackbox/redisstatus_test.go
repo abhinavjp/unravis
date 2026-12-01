@@ -90,6 +90,37 @@ func TestRedisStatusWrittenOnlyOnChange(t *testing.T) {
 	}
 }
 
+func TestRedisStatusGoesStaleAfterThreeRewrites(t *testing.T) {
+	cfg := redisTestConfig(t, "")
+	doc := func(at time.Time) string {
+		return `{"state":"ok","redisVersionMajor":7,"hasCredential":true,"writtenAt":"` + at.UTC().Format(time.RFC3339) + `"}`
+	}
+	plant(t, cfg, doc(redisStatusT0))
+	if st := ReadRedisStatus(cfg.Folder, redisStatusT0.Add(redisStatusMaxAge-time.Minute)); st.State != RedisOK {
+		t.Fatalf("a file inside three rewrites should be read: %+v", st)
+	}
+	if st := ReadRedisStatus(cfg.Folder, redisStatusT0.Add(4*time.Hour)); st.State != RedisWordUnknown {
+		t.Fatalf("a file four hours old said %q", st.State)
+	}
+}
+
+func TestRedisStatusFailedWriteIsRetriedOnNextSample(t *testing.T) {
+	f := newRedisFake(t)
+	g, cfg := newStatusGroup(t, f)
+	target := filepath.Join(cfg.Folder, RedisStatusFile)
+	if err := os.Mkdir(target, 0o700); err != nil { // the rename cannot replace a folder
+		t.Fatal(err)
+	}
+	collectAt(t, g, redisStatusT0)
+	if err := os.Remove(target); err != nil {
+		t.Fatal(err)
+	}
+	collectAt(t, g, redisStatusT0.Add(15*time.Second)) // same state: only a retry writes
+	if st := ReadRedisStatus(cfg.Folder, redisStatusT0.Add(15*time.Second)); st.State != RedisOK {
+		t.Fatalf("the failed write was not retried: %+v", st)
+	}
+}
+
 func TestRedisStatusHoldsNoSecretOrUser(t *testing.T) {
 	const user, pw = "marker-user-7f3a91", "marker-pass-c5d20e"
 	f := newRedisFake(t)

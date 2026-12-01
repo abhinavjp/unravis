@@ -48,6 +48,14 @@ var redisSay = map[string]string{
 	RedisWordUnknown:          "The recorder has not reported on Redis yet. If Redis is not on this PC, nothing is needed.",
 }
 
+// redisSayVersionUnknown replaces the sentence while the recorder has not read the Redis version: before version 6 there
+// are no users, so the read-only user step is only offered once the version is known.
+var redisSayVersionUnknown = map[string]string{
+	RedisPasswordNeeded:  "Redis asks for a password and the recorder has none saved. Save the Redis password in Unravis first. The step to make a read-only user is offered once the recorder has read the Redis version.",
+	RedisPasswordRefused: "Redis refused the saved password. Check it and save it again. The step to make a read-only user is offered once the recorder has read the Redis version.",
+	RedisDenied:          "Redis let the recorder in, but this user may not read the Redis figures. Save a password that may read them. The step to make a read-only user is offered once the recorder has read the Redis version.",
+}
+
 // redisNeedsUser says whether the read-only user script is the useful next thing in this collector state.
 func redisNeedsUser(state string) bool {
 	return state == RedisPasswordNeeded || state == RedisPasswordRefused || state == RedisDenied
@@ -58,7 +66,7 @@ func redisNeedsUser(state string) bool {
 func DescribeRedis(st RedisStatus, now time.Time) RedisWords {
 	w := RedisWords{
 		Version: st.VersionMajor, HasCredential: st.HasCredential,
-		AclPossible: st.VersionMajor == 0 || st.VersionMajor >= redisAclMinMajor,
+		AclPossible: st.VersionMajor >= redisAclMinMajor, // an unknown version (0) is not "possible": the script waits for the version
 	}
 	if st.LastOK != nil && !st.LastOK.After(now) {
 		w.LastOK = st.LastOK
@@ -71,10 +79,13 @@ func DescribeRedis(st RedisStatus, now time.Time) RedisWords {
 	switch {
 	case state == RedisOK && !st.HasCredential:
 		state = RedisWordNoPasswordNeeded
-	case wantUser && !w.AclPossible:
+	case wantUser && st.VersionMajor > 0 && !w.AclPossible:
 		state = RedisWordTooOldForUser
 	}
 	w.State, w.Say = state, redisSay[state]
+	if say, ok := redisSayVersionUnknown[state]; ok && st.VersionMajor == 0 {
+		w.Say = say
+	}
 	w.ShowScript = wantUser && w.AclPossible
 	return w
 }

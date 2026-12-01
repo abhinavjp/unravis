@@ -23,11 +23,11 @@ const (
 	RedisWordUnknown = "unknown"
 
 	redisStatusMaxBytes = 4096
-	redisStatusMaxAge   = 24 * time.Hour
-	redisStatusRewrite  = time.Hour       // the file is rewritten at least this often while the group runs
-	redisCredCheckEvery = time.Minute     // how often the saved-credential flag is looked at (one Lstat)
-	redisStatusSkew     = 5 * time.Minute // a writtenAt this far ahead of the clock is not trusted
-	redisVersionDigits  = 3               // a major version longer than this is not a version
+	redisStatusMaxAge   = 3 * redisStatusRewrite // a running group rewrites the file hourly; three missed rewrites is stale
+	redisStatusRewrite  = time.Hour              // the file is rewritten at least this often while the group runs
+	redisCredCheckEvery = time.Minute            // how often the saved-credential flag is looked at (one Lstat)
+	redisStatusSkew     = 5 * time.Minute        // a writtenAt this far ahead of the clock is not trusted
+	redisVersionDigits  = 3                      // a major version longer than this is not a version
 	redisMaxMajor       = 999
 )
 
@@ -70,7 +70,7 @@ func redisMajorOf(v string) int {
 
 // publish records the state of this sample and rewrites the status file only when the state, the major version or the
 // saved-credential flag changed, or the last write is over an hour old. The unchanged path compares a few values and
-// allocates nothing. A failed write is silent and is tried again only on the next change or hour.
+// allocates nothing. A failed write is silent and is tried again on the next sample.
 func (g *redisGroup) publish(now time.Time, out *RedisGroup) {
 	if out.State == RedisOK {
 		g.lastOK = now
@@ -85,14 +85,16 @@ func (g *redisGroup) publish(now time.Time, out *RedisGroup) {
 	if !changed && g.cred == g.pub.cred && !g.pubAt.IsZero() && now.Sub(g.pubAt) < redisStatusRewrite && !now.Before(g.pubAt) {
 		return
 	}
-	g.pub = redisPublished{state: out.State, major: g.major, cred: g.cred}
-	g.pubAt = now
 	st := RedisStatus{State: out.State, VersionMajor: g.major, HasCredential: g.cred, WrittenAt: now.UTC()}
 	if !g.lastOK.IsZero() {
 		t := g.lastOK.UTC()
 		st.LastOK = &t
 	}
-	_ = writeRedisStatus(g.cfg.Folder, st)
+	// Only a write that worked counts as published, so a failed one is tried again on the next sample.
+	if writeRedisStatus(g.cfg.Folder, st) == nil {
+		g.pub = redisPublished{state: out.State, major: g.major, cred: g.cred}
+		g.pubAt = now
+	}
 }
 
 // writeRedisStatus writes the file atomically (temp file in the same folder, then rename), like the SQL status.
@@ -127,7 +129,7 @@ func writeRedisStatus(folder string, st RedisStatus) error {
 }
 
 // ReadRedisStatus reads the public status of the Blackbox at folder. A missing, oversize (over 4 KB), non-regular or
-// symlinked file, bad JSON, an unknown state word, a lastOK in the future or a writtenAt over 24 hours old gives the
+// symlinked file, bad JSON, an unknown state word, a lastOK in the future or a writtenAt over three rewrite intervals (3 hours) old gives the
 // zero status with state "unknown": a word the file holds is never passed through unless it is one of the fixed ones.
 func ReadRedisStatus(folder string, now time.Time) RedisStatus {
 	unknown := RedisStatus{State: RedisWordUnknown}

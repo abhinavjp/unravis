@@ -156,6 +156,9 @@
     return items.find((i) => i.id === id) ?? null;
   });
 
+  // The Redis popup never reopens by itself: it closes whenever its mount condition is false.
+  $effect(() => { if (!(current?.thisPc && thisPc.installed)) redisOpen = false; });
+
   onMount(() => { void load(); });
 
   /** The words for a failure. It also notes whether the cure is to reload the page. */
@@ -189,6 +192,7 @@
     // Leaving the pop-up from any of its screens goes back to the row it was opened from (D-C-22).
     const leavingStatus = view.kind !== 'list' && view.kind !== 'add' ? view.id : '';
     view = next;
+    redisOpen = false;
     pathNote = '';
     actionNote = '';
     actionError = '';

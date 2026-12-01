@@ -177,6 +177,26 @@ func TestRedisCredentialRouteNeverEchoesSecret(t *testing.T) {
 	}
 }
 
+func TestRedisCredentialRouteOversizeBodyGetsItsOwnRefusal(t *testing.T) {
+	r := newRedisEnv(t, `{"ok":true}`)
+	big := `{"user":"","password":"` + strings.Repeat("x", 3<<10) + `"}`
+	chunked := httptest.NewRequest(http.MethodPost, redisCredPath, strings.NewReader(big))
+	chunked.ContentLength = -1 // no Content-Length: only the read cap can catch it
+	chunked.Header.Set("X-Audit-Token", testToken)
+	chunked.Header.Set("Content-Type", "application/json")
+	for name, res := range map[string]*httptest.ResponseRecorder{"with length": r.post(redisCredPath, big), "chunked": r.e.serve(chunked)} {
+		if res.Code != http.StatusRequestEntityTooLarge {
+			t.Fatalf("%s: code %d: %s", name, res.Code, res.Body)
+		}
+		if strings.Contains(res.Body.String(), "1 MiB") || strings.Contains(res.Body.String(), "xxxx") {
+			t.Errorf("%s: wrong or echoing words: %s", name, res.Body)
+		}
+	}
+	if r.keeper.handoverCount() != 0 {
+		t.Error("the keeper was handed an oversize body")
+	}
+}
+
 func TestRedisCredentialRouteHelperGetsOnlyTheIdAndPipe(t *testing.T) {
 	r := newRedisEnv(t, `{"ok":true}`)
 	if res := r.post(redisCredPath, plantedBody); res.Code != http.StatusOK {

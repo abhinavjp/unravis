@@ -42,7 +42,8 @@ test('the popup never shows HTML, logs, or stores anything', () => {
 });
 
 test('there is one password field, made by the one helper', () => {
-  assert.ok(!/type="password"/.test(src));
+  const typedAsPassword = src.match(/type=(?:\{[^}]*password[^}]*\}|"password")|type:\s*['"]password['"]/g) || [];
+  assert.deepEqual(typedAsPassword, ["type={reveal ? 'text' : 'password'}"]);
   assert.equal((src.match(/'password'/g) || []).length, 1);
   assert.match(src, /\{#snippet pwField\(/);
   assert.match(src, /autocomplete="off" spellcheck=\{false\}/);
@@ -97,6 +98,34 @@ test('the intro, the old-Redis words and the buttons are the prototype\'s', () =
   assert.match(REDISX_TEXT.old, /^This Redis is older than version 6/);
   assert.deepEqual([REDISX_TEXT.check, REDISX_TEXT.next, REDISX_TEXT.makeUser, REDISX_TEXT.testAgain, REDISX_TEXT.ranIt, REDISX_TEXT.done], ['Check', 'Next', 'Make the read-only user', 'Test again', 'I ran the script. Test it', 'Done']);
   assert.ok(!/timeline as a Redis lane|Redis lane/.test(JSON.stringify(REDISX_TEXT)), 'the timeline lane is not built yet');
+});
+
+test('the script on screen keeps the placeholder unless Show is on; Copy builds the real text at click time', () => {
+  assert.match(script, /const typed = \$derived\(showNew \? scriptWithPassword\(section\.script, newPassword\) : section\.script\)/);
+  assert.match(script, /const scriptForCopy = \(\) => scriptWithPassword\(section\.script, newPassword\)/);
+  assert.match(src, /value=\{typed\}/);
+  assert.match(src, /void copy\(scriptForCopy\(\)/);
+  assert.ok(!/copy\(typed/.test(src));
+});
+
+test('the Show password button has one fixed label and aria-pressed', () => {
+  assert.equal(REDISX_TEXT.showPassword, 'Show password');
+  assert.ok(!('hidePassword' in REDISX_TEXT) && !('showPasswordAria' in REDISX_TEXT));
+  assert.match(src, /aria-pressed=\{reveal\}/);
+  assert.ok(!/aria-label=\{reveal/.test(src));
+  assert.match(src, /\{T\.showPassword\}<\/button>/);
+});
+
+test('removing the saved password clears the confirm first and says so when the check fails', () => {
+  assert.match(script, /await blackboxApi\.redisClearCredential\(\);[\s\S]*?confirming = false;[\s\S]*?await blackboxApi\.redisCheck\(\)/);
+  assert.match(script, /fail\(T\.removedNoCheck\)/);
+  assert.match(REDISX_TEXT.removedNoCheck, /removed/);
+});
+
+test('the panel closes the Redis popup when its mount condition goes false or the view changes', () => {
+  const panel = read('src/components/BlackboxPanel.svelte');
+  assert.match(panel, /\$effect\(\(\) => \{ if \(!\(current\?\.thisPc && thisPc\.installed\)\) redisOpen = false; \}\);/);
+  assert.match(panel, /view = next;\s*redisOpen = false;/);
 });
 
 test('the connect popup has a Start the tutorial button that closes it and starts the full tour', () => {

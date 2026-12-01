@@ -58,7 +58,9 @@
   let token = 0;
 
   const plan = $derived(step1Plan(section, accepted, busy !== '', everChecked));
-  const typed = $derived(scriptWithPassword(section.script, newPassword));
+  // The script on screen keeps the placeholder unless Show is on; the real text is built only when Copy is pressed.
+  const typed = $derived(showNew ? scriptWithPassword(section.script, newPassword) : section.script);
+  const scriptForCopy = () => scriptWithPassword(section.script, newPassword);
   const undo = $derived(undoPart(section.script));
   const dots = $derived(stepDots(step, skip2));
   const shown = $derived(result !== '' ? result : everChecked || mode === 'manage' ? '' : section.kind === 'old' ? T.old : section.line);
@@ -138,14 +140,17 @@
     busy = 'save'; result = ''; bad = false;
     try {
       await blackboxApi.redisClearCredential();
-      if (t !== token) return;
+    } catch (e) { if (t === token) { fail(errorText(e, T.checkFailed)); busy = ''; } return; }
+    if (t !== token) return;
+    confirming = false;
+    try {
       busy = 'check';
       const found = await blackboxApi.redisCheck();
       if (t !== token) return;
       take(found);
-      confirming = false; result = T.removed;
+      result = T.removed;
       void focusResult();
-    } catch (e) { if (t === token) fail(errorText(e, T.checkFailed)); }
+    } catch (e) { if (t === token) fail(T.removedNoCheck); }
     finally { if (t === token) busy = ''; }
   }
 
@@ -185,7 +190,7 @@
     <label for={id}>{label}</label>
     <div class="pwrow">
       <input {id} type={reveal ? 'text' : 'password'} {value} {placeholder} autocomplete="off" spellcheck={false} aria-describedby={hint ? `${id}-h` : undefined} oninput={(e) => set(e.currentTarget.value)} />
-      <button type="button" class="quiet-button" aria-pressed={reveal} aria-controls={id} aria-label={reveal ? T.hidePasswordAria : T.showPasswordAria} onclick={toggle}>{reveal ? T.hidePassword : T.showPassword}</button>
+      <button type="button" class="quiet-button" aria-pressed={reveal} aria-controls={id} onclick={toggle}>{T.showPassword}</button>
     </div>
     {#if hint}<p class="hint" id="{id}-h">{@render ticks(hint)}</p>{/if}
   </div>
@@ -287,7 +292,7 @@
         <label for="{uid}-script-text">{T.scriptLabel}</label>
         <textarea id="{uid}-script-text" readonly spellcheck={false} rows={Math.min(10, typed.split('\n').length)} value={typed} bind:this={scriptArea}></textarea>
         <div class="row">
-          <button type="button" class="secondary-button" onclick={() => void copy(typed, scriptArea, (n) => { copyNote = n; })}>{T.copyScript}</button>
+          <button type="button" class="secondary-button" onclick={() => void copy(scriptForCopy(), showNew ? scriptArea : null,(n) => { copyNote = n; })}>{T.copyScript}</button>
           <span class="note" role="status">{copyNote}</span>
         </div>
       </div>

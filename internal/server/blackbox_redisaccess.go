@@ -1,8 +1,10 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"time"
 
@@ -50,7 +52,17 @@ func readRedisCredential(w http.ResponseWriter, r *http.Request, req *bbRedisCre
 		writeError(w, http.StatusRequestEntityTooLarge, "The request is too large for a Redis password.")
 		return false
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, bbRedisCredentialMaxBody)
+	// Read one byte more than the cap, so a body of unknown length that is over it gets this route's own refusal.
+	body, err := io.ReadAll(io.LimitReader(r.Body, bbRedisCredentialMaxBody+1))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "Request body is invalid JSON.")
+		return false
+	}
+	if len(body) > bbRedisCredentialMaxBody {
+		writeError(w, http.StatusRequestEntityTooLarge, "The request is too large for a Redis password.")
+		return false
+	}
+	r.Body = io.NopCloser(bytes.NewReader(body))
 	if !decodeJSON(w, r, req) {
 		return false
 	}
