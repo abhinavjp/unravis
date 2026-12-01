@@ -95,6 +95,8 @@ type mongoGroupIn struct {
 type mongoState struct {
 	prevUp float64
 	haveUp bool
+
+	service serviceStateTracker
 }
 
 // mongoMaker makes the events of one sample's Mongo blocks.
@@ -185,15 +187,16 @@ func mongoEvents(raw json.RawMessage, t time.Time, no int64, opts importer.Optio
 		return nil
 	}
 	nt.mongoSeen = true
-	if g.State != "ok" {
-		return nil // a block of a server that was not read has no figures
-	}
 	st := nt.mongo
 	if st == nil {
 		st = &mongoState{}
 		nt.mongo = st
 	}
-	m := &mongoMaker{opts: opts, no: no, t: t, host: host, nt: nt}
+	stateEvs := serviceStateEvents(&st.service, serviceMongo, g.State, mongoStateWords, t, no, opts, host)
+	if g.State != "ok" {
+		return stateEvs // a block of a server that was not read has no figures
+	}
+	m := &mongoMaker{opts: opts, no: no, t: t, host: host, nt: nt, evs: stateEvs}
 	restarted := false
 	if up, have := mongoNumber(g.Status, mongoUptimeKey); have && validNumber(up) {
 		restarted = st.haveUp && up < st.prevUp

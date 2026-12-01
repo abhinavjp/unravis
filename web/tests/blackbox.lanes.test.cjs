@@ -13,6 +13,7 @@ const goSource = () => {
   const dir = path.join(__dirname, '..', '..', 'internal', 'importer', 'bbsource');
   return fs.readdirSync(dir).filter((f) => f.endsWith('.go') && !f.endsWith('_test.go')).map((f) => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n');
 };
+const redisSource = () => fs.readFileSync(path.join(__dirname, '..', '..', 'internal', 'importer', 'redis', 'commands.go'), 'utf8');
 const view = (def, points) => L.laneView(def, { sel: def.sel, unit: '', unitMixed: false, count: points.length, points });
 const pt = (t, v, count = 1) => ({ t, min: v, mean: v, max: v, count });
 
@@ -43,16 +44,16 @@ test('the counter names of the lanes are the ones the Blackbox importer writes (
   const src = goSource();
   for (const l of L.LANES.filter((x) => x.mode === 'value')) {
     for (const m of l.sel.matchAll(/attr\.(object|counter|metric|instance)=([^;]+)/g)) {
-      const value = m[2];
+      const value = m[2].replace(/^mongo\./, '');
       // The Go source writes these as quoted literals (the Windows counters) or as the Redis key names.
-      assert.ok(src.includes('"' + value + '"') || fs.readFileSync(path.join(__dirname, '..', '..', 'internal', 'bbredis', 'parse.go'), 'utf8').includes('"' + value + '"'), l.id + ': ' + value + ' is not in the importer');
+      assert.ok(src.includes('"' + value + '"') || fs.readFileSync(path.join(__dirname, '..', '..', 'internal', 'bbredis', 'parse.go'), 'utf8').includes('"' + value + '"') || redisSource().includes('"' + value + '"'), l.id + ': ' + value + ' is not in the importer');
     }
   }
   for (const l of L.LANES.filter((x) => x.eventKind)) assert.ok(src.includes('"' + l.eventKind + '"'), l.id + ' event kind');
 });
 
 test('the event kinds the timeline marks are the kinds the importer writes', () => {
-  const src = goSource() + fs.readFileSync(path.join(__dirname, '..', '..', 'internal', 'importer', 'sqlserver', 'xe.go'), 'utf8') + fs.readFileSync(path.join(__dirname, '..', '..', 'internal', 'importer', 'sqlserver', 'errorlog.go'), 'utf8');
+  const src = goSource() + redisSource() + fs.readFileSync(path.join(__dirname, '..', '..', 'internal', 'importer', 'sqlserver', 'xe.go'), 'utf8') + fs.readFileSync(path.join(__dirname, '..', '..', 'internal', 'importer', 'sqlserver', 'errorlog.go'), 'utf8');
   for (const k of L.EVENT_KINDS) assert.ok(src.includes('"' + k + '"'), k);
   assert.equal(L.eventText('recorder-start') !== '', true);
   assert.equal(L.eventText('nothing'), '');

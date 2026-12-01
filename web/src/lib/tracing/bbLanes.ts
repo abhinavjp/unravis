@@ -8,8 +8,8 @@
 import { BBL_LANE_TEXT, BBL_TEXT } from '../copy/bbLanesCopy';
 import type { SeriesItem } from '../resource';
 
-export type LaneGroupId = 'host' | 'sql' | 'iis' | 'redis' | 'mem' | 'net' | 'log';
-export type LaneUnit = 'pct' | 'ms' | 's' | 'perSec' | 'gb' | 'mb' | 'count';
+export type LaneGroupId = 'host' | 'sql' | 'iis' | 'redis' | 'mongo' | 'mem' | 'net' | 'log';
+export type LaneUnit = 'pct' | 'ms' | 's' | 'perSec' | 'gb' | 'mb' | 'count' | 'ratio' | 'pctCore';
 
 export interface LaneDef {
   id: string;
@@ -27,6 +27,8 @@ export interface LaneDef {
   sel: string;
   /** For a count lane: the event kind it counts. */
   eventKind?: string;
+  /** The unit word the importer writes for this figure. A series answer in another unit is not drawn. Absent when the importer sets none. */
+  wire?: string;
   /** In the starting set. */
   on?: true;
 }
@@ -46,8 +48,8 @@ const metricSel = (metric: string): string => 'kind=metric;source=' + BB_SOURCE 
 
 const lane = (
   id: string, group: LaneGroupId, unit: LaneUnit, counter: string, sel: string,
-  more: Partial<Pick<LaneDef, 'worry' | 'mode' | 'factor' | 'on' | 'eventKind'>> = {}
-): LaneDef => ({ id, group, unit, counter, sel, worry: more.worry ?? 'high', mode: more.mode ?? 'value', factor: more.factor ?? 1, ...(more.on ? { on: true as const } : {}), ...(more.eventKind ? { eventKind: more.eventKind } : {}) });
+  more: Partial<Pick<LaneDef, 'worry' | 'mode' | 'factor' | 'on' | 'eventKind' | 'wire'>> = {}
+): LaneDef => ({ id, group, unit, counter, sel, worry: more.worry ?? 'high', mode: more.mode ?? 'value', factor: more.factor ?? 1, ...(more.on ? { on: true as const } : {}), ...(more.eventKind ? { eventKind: more.eventKind } : {}), ...(more.wire ? { wire: more.wire } : {}) });
 
 /** The lanes, in the order the picker lists them inside a group. Counter names match what the importer writes. */
 export const LANES: LaneDef[] = [
@@ -62,14 +64,38 @@ export const LANES: LaneDef[] = [
   lane('gp', 'sql', 'count', 'SQLServer:Memory Manager\\Memory Grants Pending', counterSel('SQLServer:Memory Manager', 'Memory Grants Pending', undefined, '1')),
   lane('ple', 'sql', 's', 'SQLServer:Buffer Manager\\Page life expectancy', counterSel('SQLServer:Buffer Manager', 'Page life expectancy', undefined, '1'), { worry: 'low' }),
   lane('bat', 'sql', 'perSec', 'SQLServer:SQL Statistics\\Batch Requests/sec', counterSel('SQLServer:SQL Statistics', 'Batch Requests/sec', undefined, '1')),
+  lane('uc', 'sql', 'count', 'SQLServer:General Statistics\\User Connections', counterSel('SQLServer:General Statistics', 'User Connections', undefined, '1')),
+  lane('lw', 'sql', 'perSec', 'SQLServer:Locks\\Lock Waits/sec (_Total)', counterSel('SQLServer:Locks', 'Lock Waits/sec', '_Total', '1')),
+  lane('comp', 'sql', 'perSec', 'SQLServer:SQL Statistics\\SQL Compilations/sec', counterSel('SQLServer:SQL Statistics', 'SQL Compilations/sec', undefined, '1')),
+  lane('recomp', 'sql', 'perSec', 'SQLServer:SQL Statistics\\SQL Re-Compilations/sec', counterSel('SQLServer:SQL Statistics', 'SQL Re-Compilations/sec', undefined, '1')),
   lane('hq', 'iis', 'count', 'HTTP Service Request Queues\\CurrentQueueSize', counterSel('HTTP Service Request Queues', 'CurrentQueueSize'), { on: true }),
   lane('rej', 'iis', 'count', 'HTTP Service Request Queues\\RejectedRequests', counterSel('HTTP Service Request Queues', 'RejectedRequests')),
   lane('wr', 'iis', 'count', 'W3SVC_W3WP\\Active Requests', counterSel('W3SVC_W3WP', 'Active Requests'), { on: true }),
   lane('ping', 'iis', 'ms', 'Blackbox IIS\\Worker Ping Latency (ms)', counterSel('Blackbox IIS', 'Worker Ping Latency (ms)')),
   lane('aq', 'iis', 'count', 'ASP.NET\\Requests Queued', counterSel('ASP.NET', 'Requests Queued')),
-  lane('rmem', 'redis', 'gb', 'used_memory (Redis INFO)', metricSel('used_memory'), { factor: GB, on: true }),
-  lane('rcl', 'redis', 'count', 'blocked_clients (Redis INFO)', metricSel('blocked_clients')),
-  lane('rops', 'redis', 'perSec', 'instantaneous_ops_per_sec (Redis INFO)', metricSel('instantaneous_ops_per_sec')),
+  lane('rmem', 'redis', 'gb', 'used_memory (Redis INFO)', metricSel('used_memory'), { factor: GB, on: true, wire: 'bytes' }),
+  lane('rcl', 'redis', 'count', 'blocked_clients (Redis INFO)', metricSel('blocked_clients'), { wire: 'count' }),
+  lane('rops', 'redis', 'perSec', 'instantaneous_ops_per_sec (Redis INFO)', metricSel('instantaneous_ops_per_sec'), { wire: 'per-sec' }),
+  lane('rcn', 'redis', 'count', 'connected_clients (Redis INFO)', metricSel('connected_clients'), { wire: 'count' }),
+  lane('rcs', 'redis', 'pctCore', 'used_cpu_sys (Redis INFO, rate)', metricSel('used_cpu_sys'), { wire: 'percent-one-core' }),
+  lane('rcu', 'redis', 'pctCore', 'used_cpu_user (Redis INFO, rate)', metricSel('used_cpu_user'), { wire: 'percent-one-core' }),
+  lane('rup', 'redis', 's', 'uptime_in_seconds (Redis INFO)', metricSel('uptime_in_seconds'), { worry: 'low', wire: 'count' }),
+  lane('rfr', 'redis', 'ratio', 'mem_fragmentation_ratio (Redis INFO)', metricSel('mem_fragmentation_ratio'), { wire: 'ratio' }),
+  lane('mcon', 'mongo', 'count', 'mongo.connCurrent', metricSel('mongo.connCurrent'), { wire: 'count' }),
+  lane('mcu', 'mongo', 'pct', 'mongo.cacheUsedPct', metricSel('mongo.cacheUsedPct'), { wire: 'percent' }),
+  lane('mcd', 'mongo', 'pct', 'mongo.cacheDirtyPct', metricSel('mongo.cacheDirtyPct'), { wire: 'percent' }),
+  lane('mqry', 'mongo', 'perSec', 'mongo.queryPerSec', metricSel('mongo.queryPerSec'), { wire: 'per-sec' }),
+  lane('mins', 'mongo', 'perSec', 'mongo.insertPerSec', metricSel('mongo.insertPerSec'), { wire: 'per-sec' }),
+  lane('mupd', 'mongo', 'perSec', 'mongo.updatePerSec', metricSel('mongo.updatePerSec'), { wire: 'per-sec' }),
+  lane('mdel', 'mongo', 'perSec', 'mongo.deletePerSec', metricSel('mongo.deletePerSec'), { wire: 'per-sec' }),
+  lane('mgm', 'mongo', 'perSec', 'mongo.getmorePerSec', metricSel('mongo.getmorePerSec'), { wire: 'per-sec' }),
+  lane('mcmd', 'mongo', 'perSec', 'mongo.commandPerSec', metricSel('mongo.commandPerSec'), { wire: 'per-sec' }),
+  lane('mqr', 'mongo', 'count', 'mongo.queueReaders', metricSel('mongo.queueReaders'), { wire: 'count' }),
+  lane('mqw', 'mongo', 'count', 'mongo.queueWriters', metricSel('mongo.queueWriters'), { wire: 'count' }),
+  lane('mops', 'mongo', 'count', 'mongo.ops', metricSel('mongo.ops'), { wire: 'count' }),
+  lane('mlag', 'mongo', 's', 'mongo.replLagSec', metricSel('mongo.replLagSec'), { wire: 'seconds' }),
+  lane('mhl', 'mongo', 'count', 'mongo.memberHealth', metricSel('mongo.memberHealth'), { worry: 'low', wire: 'count' }),
+  lane('mup', 'mongo', 's', 'mongo.uptimeSec', metricSel('mongo.uptimeSec'), { worry: 'low', wire: 'seconds' }),
   lane('pgs', 'mem', 'perSec', 'Memory\\Pages/sec', counterSel('Memory', 'Pages/sec')),
   lane('pp', 'mem', 'mb', 'Memory\\Pool Paged Bytes', counterSel('Memory', 'Pool Paged Bytes'), { factor: MB }),
   lane('tcpr', 'net', 'perSec', 'Blackbox TCP\\Retransmits/sec', counterSel('Blackbox TCP', 'Retransmits/sec')),
@@ -82,6 +108,7 @@ export const GROUPS: { id: LaneGroupId; name: string; open?: true }[] = [
   { id: 'sql', name: BBL_TEXT.groupSql, open: true },
   { id: 'iis', name: BBL_TEXT.groupIis, open: true },
   { id: 'redis', name: BBL_TEXT.groupRedis, open: true },
+  { id: 'mongo', name: BBL_TEXT.groupMongo },
   { id: 'mem', name: BBL_TEXT.groupMem },
   { id: 'net', name: BBL_TEXT.groupNet },
   { id: 'log', name: BBL_TEXT.groupLog }
@@ -135,7 +162,13 @@ export interface LaneView {
   top: number;
   /** The lowest value shown (the worry value of a low-is-bad lane). */
   low: number;
+  /** The answer came in a unit the lane does not expect, so nothing is drawn. */
+  unitChanged?: true;
 }
+
+/** A lane with an importer unit word refuses an answer in another unit, or in mixed units. */
+export const unitDiffers = (def: LaneDef, item: SeriesItem): boolean =>
+  !!def.wire && (item.unitMixed || (item.unit !== '' && item.unit !== def.wire));
 
 /**
  * The drawable lane from the server's answer for its selector. A high-is-bad lane shows the highest value of each
@@ -145,6 +178,7 @@ export interface LaneView {
  */
 export function laneView(def: LaneDef, item: SeriesItem | undefined, events?: { times: readonly number[]; fromMs: number; toMs: number; bucketMs: number; present: ReadonlySet<number> }): LaneView {
   const points: LanePoint[] = [];
+  if (item && def.mode === 'value' && unitDiffers(def, item)) return { def, points, top: 1e-9, low: 0, unitChanged: true };
   if (def.mode === 'count') {
     if (events && events.bucketMs > 0) {
       const counts = new Map<number, number>();
@@ -176,6 +210,8 @@ export function formatLaneValue(unit: LaneUnit, v: number | null | undefined): s
     case 'pct': return v.toFixed(0) + ' %';
     case 'gb': return v.toFixed(2) + ' GB';
     case 'mb': return v.toFixed(0) + ' MB';
+    case 'ratio': return v.toFixed(2);
+    case 'pctCore': return v.toFixed(0) + ' % of one core';
     case 'ms': return v.toFixed(0) + ' ms';
     case 's': return v.toFixed(0) + ' s';
     case 'perSec': return (v % 1 ? v.toFixed(1) : v.toFixed(0)) + ' per second';
@@ -185,6 +221,7 @@ export function formatLaneValue(unit: LaneUnit, v: number | null | undefined): s
 
 /** The scale line under a lane name. */
 export function scaleLine(view: LaneView): string {
+  if (view.unitChanged) return BBL_TEXT.unitChanged;
   if (view.points.length === 0) return BBL_TEXT.noData;
   const top = formatLaneValue(view.def.unit, view.top).replace(' per second', '/s');
   if (view.def.worry === 'low') return BBL_TEXT.scaleLow(formatLaneValue(view.def.unit, view.low).replace(' per second', '/s'), top);
@@ -220,7 +257,12 @@ const EVENT_TEXT: Record<string, string> = {
   'io-stall': BBL_TEXT.evIoStall,
   start: BBL_TEXT.evSqlStart,
   stop: BBL_TEXT.evSqlStop,
-  error: BBL_TEXT.evSqlError
+  error: BBL_TEXT.evSqlError,
+  wait: BBL_TEXT.evSqlWait,
+  'slow-command': BBL_TEXT.evSlowCommand,
+  'latency-spike': BBL_TEXT.evLatencySpike,
+  'redis-start': BBL_TEXT.evRedisStart,
+  'inflight-op': BBL_TEXT.evInflightOp
 };
 
 /** The event kinds the recorder writes that the timeline marks. */

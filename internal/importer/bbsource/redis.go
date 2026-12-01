@@ -69,6 +69,7 @@ type redisState struct {
 	haveUp   bool
 	slowSeen map[[3]int64]struct{}
 	latSeen  map[latKey]struct{}
+	service  serviceStateTracker
 }
 
 type latKey struct {
@@ -111,6 +112,7 @@ func redisEvents(raw json.RawMessage, t time.Time, no int64, opts importer.Optio
 		e.Start, e.End = t, t
 		return e
 	}
+	evs = serviceStateEvents(&st.service, serviceRedis, g.State, redisStateWords, t, no, opts, host)
 	role := redis.CanonicalRole(g.Words["role"])
 	if g.State == "ok" {
 		dt := t.Sub(st.prevT).Seconds()
