@@ -1,0 +1,151 @@
+package clioffline
+
+import (
+	"encoding/json"
+	"math"
+	"sort"
+	"strings"
+
+	"api-audit-explorer/internal/blackbox"
+	"api-audit-explorer/internal/clicore"
+)
+
+// maxFigures bounds how many different figures one summary lists, so a group with free-form keys cannot make the answer grow.
+const maxFigures = 500
+
+// Figure is the summary of one numeric figure over the window: how many samples carried it, and its lowest, highest and mean value.
+type Figure struct {
+	Name  string  `json:"name"` // the name as recorded, for example memAvail or http.requestsPerSec
+	Count int     `json:"count"`
+	Min   float64 `json:"min"`
+	Max   float64 `json:"max"`
+	Avg   float64 `json:"avg"`
+}
+
+// groupCopiers says, per group name, how to copy that group's figures from one sample to another.
+var groupCopiers = map[string]func(src, dst *blackbox.Sample){
+	"cpu":    func(s, d *blackbox.Sample) { d.CPU = s.CPU },
+	"memory": func(s, d *blackbox.Sample) { d.MemAvail, d.MemCommit = s.MemAvail, s.MemCommit },
+	"disk": func(s, d *blackbox.Sample) {
+		d.DiskQueue, d.DiskMs, d.DiskFreePct = s.DiskQueue, s.DiskMs, s.DiskFreePct
+	},
+	"network":       func(s, d *blackbox.Sample) { d.NetIn, d.NetOut = s.NetIn, s.NetOut },
+	"volumes":       func(s, d *blackbox.Sample) { d.Volumes = s.Volumes },
+	"procs":         func(s, d *blackbox.Sample) { d.Procs = s.Procs },
+	"logs":          func(s, d *blackbox.Sample) { d.Logs = s.Logs },
+	"http":          func(s, d *blackbox.Sample) { d.HTTP = s.HTTP },
+	"iis":           func(s, d *blackbox.Sample) { d.IIS = s.IIS },
+	"diskCpu":       func(s, d *blackbox.Sample) { d.DiskCPU = s.DiskCPU },
+	"sqlHost":       func(s, d *blackbox.Sample) { d.SQLHost = s.SQLHost },
+	"clr":           func(s, d *blackbox.Sample) { d.CLR = s.CLR },
+	"proc10":        func(s, d *blackbox.Sample) { d.Proc10 = s.Proc10 },
+	"procIO":        func(s, d *blackbox.Sample) { d.ProcIO = s.ProcIO },
+	"events":        func(s, d *blackbox.Sample) { d.Events = s.Events },
+	"tcp":           func(s, d *blackbox.Sample) { d.TCP = s.TCP },
+	"aspnet":        func(s, d *blackbox.Sample) { d.ASPNET = s.ASPNET },
+	"memPressure":   func(s, d *blackbox.Sample) { d.MemPressure = s.MemPressure },
+	"vm":            func(s, d *blackbox.Sample) { d.VM = s.VM },
+	"dumps":         func(s, d *blackbox.Sample) { d.Dumps = s.Dumps },
+	"sqlLog":        func(s, d *blackbox.Sample) { d.SQLLog = s.SQLLog },
+	"extraCounters": func(s, d *blackbox.Sample) { d.ExtraCounters = s.ExtraCounters },
+	"paths":         func(s, d *blackbox.Sample) { d.Paths = s.Paths },
+	"facts":         func(s, d *blackbox.Sample) { d.Facts = s.Facts },
+	"redis":         func(s, d *blackbox.Sample) { d.Redis = s.Redis },
+	"mongo":         func(s, d *blackbox.Sample) { d.Mongo = s.Mongo },
+	"mongoOps":      func(s, d *blackbox.Sample) { d.MongoOps = s.MongoOps },
+}
+
+// GroupNames lists the valid values of --group, sorted.
+func GroupNames() []string {
+	names := make([]string, 0, len(groupCopiers))
+	for n := range groupCopiers {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	return names
+}
+
+// checkGroup is nil for an empty name or a known group; otherwise a plain error that lists the valid names.
+func checkGroup(name string) *clicore.Error {
+	if name == "" {
+		return nil
+	}
+	if _, ok := groupCopiers[name]; ok {
+		return nil
+	}
+	return clicore.NewError(clicore.CodeInvalidArgument, "--group "+clicore.Printable(name)+" is not a group of a sample.", "Valid groups: "+strings.Join(GroupNames(), ", ")+".")
+}
+
+// onlyGroup keeps the header of each sample (version, run, sequence, time) and the figures of one group.
+func onlyGroup(in []blackbox.Sample, group string) []blackbox.Sample {
+	cp := groupCopiers[group]
+	out := make([]blackbox.Sample, len(in))
+	for i := range in {
+		out[i] = blackbox.Sample{V: in[i].V, Run: in[i].Run, Seq: in[i].Seq, T: in[i].T}
+		cp(&in[i], &out[i])
+	}
+	return out
+}
+
+type acc struct {
+	count         int
+	min, max, sum float64
+}
+
+// summarize gives count, min, max and mean per numeric figure. A figure that is absent from a sample, or is not a number (text,
+// true/false, a list), adds nothing for that sample: nothing is guessed or counted as 0.
+func summarize(samples []blackbox.Sample) ([]Figure, bool) {
+	figs := map[string]*acc{}
+	capped := false
+	for i := range samples {
+		raw, err := json.Marshal(samples[i])
+		if err != nil {
+			continue
+		}
+		var doc map[string]any
+		if json.Unmarshal(raw, &doc) != nil {
+			continue
+		}
+		for _, k := range []string{"v", "seq"} { // the header is bookkeeping, not a measurement
+			delete(doc, k)
+		}
+		walkNumbers("", doc, func(name string, v float64) {
+			a := figs[name]
+			if a == nil {
+				if len(figs) >= maxFigures {
+					capped = true
+					return
+				}
+				a = &acc{min: math.Inf(1), max: math.Inf(-1)}
+				figs[name] = a
+			}
+			a.count++
+			a.sum += v
+			a.min, a.max = math.Min(a.min, v), math.Max(a.max, v)
+		})
+	}
+	out := make([]Figure, 0, len(figs))
+	for n, a := range figs {
+		out = append(out, Figure{Name: n, Count: a.count, Min: a.min, Max: a.max, Avg: a.sum / float64(a.count)})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out, capped
+}
+
+// walkNumbers visits every number in nested objects. Lists are skipped: their rows have no stable name.
+func walkNumbers(prefix string, v any, fn func(string, float64)) {
+	switch x := v.(type) {
+	case float64:
+		if !math.IsNaN(x) && !math.IsInf(x, 0) {
+			fn(prefix, x)
+		}
+	case map[string]any:
+		for k, c := range x {
+			name := k
+			if prefix != "" {
+				name = prefix + "." + k
+			}
+			walkNumbers(name, c, fn)
+		}
+	}
+}
