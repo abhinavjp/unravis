@@ -64,3 +64,14 @@ func TestMongoAssertsGetARatePerSecond(t *testing.T) {
 		t.Errorf("rates %+v, want one of 10 per-sec (none for the first reading, the reset or the restart)", r)
 	}
 }
+
+// A rate over a long gap (the group was unreadable) is left out; it would draw one smoothed point where the lane has a gap.
+func TestCounterRateSkipsALongGap(t *testing.T) {
+	prev := map[string]float64{"k": 100}
+	if r, ok := counterRate(prev, "k", 700, 15, false); !ok || r != 40 {
+		t.Fatalf("a normal span gave %v %v, want 40 true", r, ok)
+	}
+	if _, ok := counterRate(prev, "k", 700, 1800, false); ok {
+		t.Fatal("a 30 minute span gave a rate")
+	}
+}

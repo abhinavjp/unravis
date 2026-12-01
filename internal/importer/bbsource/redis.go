@@ -83,11 +83,14 @@ func newRedisState() *redisState {
 
 var redisMetrics = redis.InfoMetrics()
 
+// maxRateSpan: a rate over a longer span than this would smooth a gap (the group was unreadable) into one point, so it is left out.
+const maxRateSpan = 5 * time.Minute
+
 // counterRate is the rate per second of a running total between the last sample and this one. There is none for the first
 // reading, for a counter that started again (a restart, or a value below the last one) or for a span that is not positive.
 func counterRate(prev map[string]float64, key string, v, dt float64, restarted bool) (float64, bool) {
 	last, had := prev[key]
-	if !had || restarted || dt <= 0 || v < last {
+	if !had || restarted || dt <= 0 || dt > maxRateSpan.Seconds() || v < last {
 		return 0, false
 	}
 	rate := (v - last) / dt

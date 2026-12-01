@@ -23,7 +23,6 @@ const NOT_SHOWN = [
   'aof_rewrite_in_progress', 'evicted_keys', 'expired_keys', 'keyspace_hits', 'keyspace_hits_per_sec', 'keyspace_misses',
   'keyspace_misses_per_sec', 'latest_fork_usec', 'maxmemory', 'rdb_bgsave_in_progress', 'rejected_connections',
   'total_connections_received', 'total_connections_received_per_sec', 'used_memory_peak', 'used_memory_rss',
-  'aof_rewrite_in_progress',
   'mongo.activeReaders', 'mongo.activeWriters', 'mongo.asserts', 'mongo.cacheBytes', 'mongo.cacheDirtyBytes',
   'mongo.cacheMaxBytes', 'mongo.connAvailable', 'mongo.electionCount', 'mongo.longestMs', 'mongo.memResidentBytes',
   'mongo.memVirtualBytes', 'mongo.memberPingMs', 'mongo.memberState', 'mongo.myState', 'mongo.netInBytesPerSec',
@@ -50,7 +49,6 @@ test('every importer figure is on a lane or on the explicit not-shown list', () 
   const shown = new Set(metricLanes.map(laneMetric));
   const allowed = new Set(NOT_SHOWN);
   const hidden = written.map((w) => w.metric).filter((m) => !shown.has(m));
-  console.log('importer figures no lane shows (' + hidden.length + '): ' + hidden.join(', '));
   const undecided = hidden.filter((m) => !allowed.has(m));
   assert.deepEqual(undecided, [], 'a new importer figure: show it on a lane or add it to NOT_SHOWN');
   const gone = NOT_SHOWN.filter((m) => !unitOf.has(m));

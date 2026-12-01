@@ -69,7 +69,7 @@ export const BBL_TEXT = {
   evLatencySpike: 'Redis answered slowly for a moment',
   evRedisStart: 'Redis started',
   evInflightOp: 'MongoDB was running an operation at this time',
-  evServiceState: "The recorder's access to Redis or MongoDB changed here. The lanes may have a gap",
+  evServiceState: "The recorder's access to Redis or MongoDB changed here. The lanes may have a gap.",
   laneHost: 'The server itself'
 } as const;
 

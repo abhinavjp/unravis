@@ -38,6 +38,9 @@ type serviceStateTracker struct {
 
 // change returns the state to report when word differs from the last one seen, or when it is the first and not "ok".
 func (s *serviceStateTracker) change(word string, allowed map[string]bool) (string, bool) {
+	if word == "" {
+		return "", false // an older recording has no state word: nothing changed
+	}
 	state := word
 	if !allowed[word] {
 		state = stateUnknown

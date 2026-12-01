@@ -9,11 +9,12 @@ import { BB_SOURCE, EVENT_KINDS, PROBE_SEL, laneById } from './bbLanes';
 
 export interface BbEvent { kind: string; start: number; end: number; evidenceId?: string; attrs?: Record<string, string> }
 
-/** The string values of an attribute map; anything else is dropped. */
+/** The service and state words of an attribute map; anything else is dropped. */
 function stringAttrs(v: unknown): Record<string, string> | undefined {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return undefined;
   const out: Record<string, string> = {};
-  for (const [k, x] of Object.entries(v)) if (typeof x === 'string') out[k] = x;
+  // Only the words the lanes read: namespace and command text in an event never reach page state.
+  for (const [k, x] of Object.entries(v)) if ((k === 'service' || k === 'state') && typeof x === 'string') out[k] = x;
   return Object.keys(out).length ? out : undefined;
 }
 

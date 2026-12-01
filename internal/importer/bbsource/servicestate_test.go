@@ -153,3 +153,11 @@ func TestServiceStateEventsComeThroughTheRealPath(t *testing.T) {
 		t.Errorf("got %v, want %s", got, want)
 	}
 }
+
+// An older recording has no state word: that is not a change and says nothing on the timeline.
+func TestServiceStateEmptyWordIsNotAChange(t *testing.T) {
+	var tr serviceStateTracker
+	if s, changed := tr.change("", redisStateWords); changed || s != "" {
+		t.Fatalf("empty word gave %q %v", s, changed)
+	}
+}
