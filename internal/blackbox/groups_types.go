@@ -184,6 +184,18 @@ type TCPGroup struct {
 	// and could not be read completely: States is partial or absent, never an
 	// unlabeled complete count (W6-03).
 	StatesTruncated bool `json:"statesTruncated,omitempty"`
+	// Owners are the processes holding the most sockets, from the same table
+	// read as States (BL-817). At most tcpTopOwners entries, busiest first.
+	Owners []TCPOwner `json:"owners,omitempty"`
+}
+
+// TCPOwner is one process's socket count. Only the owning process id and the
+// state are read from the table: no address or port, no process name.
+type TCPOwner struct {
+	PID         uint32 `json:"pid"` // 0 is how Windows reports sockets in TIME_WAIT
+	Count       uint32 `json:"count"`
+	TimeWait    uint32 `json:"timeWait,omitempty"`
+	Established uint32 `json:"established,omitempty"`
 }
 
 type TCPStateCount struct {
