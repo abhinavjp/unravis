@@ -18,6 +18,8 @@ import (
 	"sync"
 	"time"
 	"unicode/utf8"
+
+	"api-audit-explorer/internal/bbsql"
 )
 
 // B5: small, checked settings changes with a history, an undo, an automatic roll-back and a hash-chained audit file.
@@ -283,6 +285,9 @@ func (op ChangeOp) Apply(cfg Config) (Config, error) {
 	case OpSQLExtraAdd, OpSQLExtraRemove:
 		if !sqlExtraRe.MatchString(op.Extra) {
 			return cfg, refused("A check id is letters and numbers, starting with a lowercase letter, at most 32 characters.")
+		}
+		if op.Verb == OpSQLExtraAdd && !slices.Contains(bbsql.ExtraKinds(), op.Extra) {
+			return cfg, refused("That is not a check the SQL recorder has. Choose one of: " + strings.Join(bbsql.ExtraKinds(), ", ") + ".")
 		}
 		var extras []string
 		if out.SQL != nil {

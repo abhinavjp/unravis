@@ -102,7 +102,7 @@ var verbHelp = map[string]string{ //nolint:gosec // help prose about the read ke
               check) and sql.queryText <on|off> (keep statement text; only
               with the deep profile).
               Examples: config set sql.profile everything
-                        config set sql.extras add waits
+                        config set sql.extras add locks
                         config set sql.queryText on
   config validate <file>  Check a settings file. Changes nothing.
   config history          The last 20 changes. Says if the chain does not verify.

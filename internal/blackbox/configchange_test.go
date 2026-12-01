@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"api-audit-explorer/internal/bbsql"
 )
 
 func changeRig(t *testing.T) *svcRig {
@@ -69,7 +71,7 @@ func reasonIs(err error, want Reason) bool {
 
 func TestSQLChangeApply(t *testing.T) {
 	deepWithText := &SQLSettings{Profile: SQLProfileDeep, QueryText: true}
-	deepWithExtras := &SQLSettings{Profile: SQLProfileDeep, QueryText: true, Extras: []string{"waits"}, QueryTextMaxChars: 1000}
+	deepWithExtras := &SQLSettings{Profile: SQLProfileDeep, QueryText: true, Extras: []string{"locks"}, QueryTextMaxChars: 1000}
 	for _, tc := range []struct {
 		name string
 		from *SQLSettings
@@ -79,7 +81,7 @@ func TestSQLChangeApply(t *testing.T) {
 	}{
 		{name: "standard clears the block", from: deepWithText, op: ChangeOp{Verb: OpSQLProfile, Profile: SQLProfileStandard}},
 		{name: "standard keeps extras and the cap", from: deepWithExtras, op: ChangeOp{Verb: OpSQLProfile, Profile: SQLProfileStandard},
-			want: &SQLSettings{Extras: []string{"waits"}, QueryTextMaxChars: 1000}},
+			want: &SQLSettings{Extras: []string{"locks"}, QueryTextMaxChars: 1000}},
 		{name: "everything", op: ChangeOp{Verb: OpSQLProfile, Profile: SQLProfileEverything}, want: &SQLSettings{Profile: SQLProfileEverything}},
 		{name: "deep", op: ChangeOp{Verb: OpSQLProfile, Profile: SQLProfileDeep}, want: &SQLSettings{Profile: SQLProfileDeep}},
 		{name: "invalid profile", from: deepWithText, op: ChangeOp{Verb: OpSQLProfile, Profile: "Deep"}, err: "Say standard, everything or deep."},
@@ -142,7 +144,7 @@ func TestSQLChangeHistoryAndRollback(t *testing.T) {
 	if cur.SQLProfileName() != SQLProfileEverything || cur.SQL.QueryText {
 		t.Fatalf("installed SQL settings = %+v", cur.SQL)
 	}
-	cur.SQL.Extras = []string{"waits"}
+	cur.SQL.Extras = []string{"locks"}
 	cur.SQL.QueryTextMaxChars = 1000
 	if _, err := g.m.ApplyConfig(cur); err != nil {
 		t.Fatal(err)
@@ -168,14 +170,15 @@ func TestSQLExtrasApply(t *testing.T) {
 		want *SQLSettings
 		err  string
 	}{
-		{name: "add to no block", op: add("waits"), want: &SQLSettings{Extras: []string{"waits"}}},
-		{name: "add keeps the list sorted", from: &SQLSettings{Profile: SQLProfileDeep, Extras: []string{"waits"}}, op: add("agent"),
-			want: &SQLSettings{Profile: SQLProfileDeep, Extras: []string{"agent", "waits"}}},
-		{name: "add twice changes nothing", from: &SQLSettings{Extras: []string{"waits"}}, op: add("waits"), want: &SQLSettings{Extras: []string{"waits"}}},
-		{name: "remove the last one drops the block", from: &SQLSettings{Extras: []string{"waits"}}, op: remove("waits")},
-		{name: "remove keeps the profile", from: &SQLSettings{Profile: SQLProfileEverything, Extras: []string{"waits"}}, op: remove("waits"),
+		{name: "add to no block", op: add("locks"), want: &SQLSettings{Extras: []string{"locks"}}},
+		{name: "add keeps the list sorted", from: &SQLSettings{Profile: SQLProfileDeep, Extras: []string{"locks"}}, op: add("agdetail"),
+			want: &SQLSettings{Profile: SQLProfileDeep, Extras: []string{"agdetail", "locks"}}},
+		{name: "add twice changes nothing", from: &SQLSettings{Extras: []string{"locks"}}, op: add("locks"), want: &SQLSettings{Extras: []string{"locks"}}},
+		{name: "remove the last one drops the block", from: &SQLSettings{Extras: []string{"locks"}}, op: remove("locks")},
+		{name: "remove keeps the profile", from: &SQLSettings{Profile: SQLProfileEverything, Extras: []string{"locks"}}, op: remove("locks"),
 			want: &SQLSettings{Profile: SQLProfileEverything}},
-		{name: "remove one that is not there", op: remove("waits")},
+		{name: "remove one that is not there", op: remove("locks")},
+		{name: "not a check", op: add("nosuchcheck"), err: "That is not a check the SQL recorder has. Choose one of: " + strings.Join(bbsql.ExtraKinds(), ", ") + "."},
 		{name: "bad characters", op: add("secret value?"), err: bad},
 		{name: "upper case", op: add("Waits"), err: bad},
 		{name: "too long", op: add("a" + strings.Repeat("b", 32)), err: bad},
@@ -198,10 +201,10 @@ func TestSQLExtrasApply(t *testing.T) {
 			}
 		})
 	}
-	if d := add("waits").Describe(); d != "sql.extras add waits" {
+	if d := add("locks").Describe(); d != "sql.extras add locks" {
 		t.Errorf("description = %q", d)
 	}
-	if d := remove("waits").Describe(); d != "sql.extras remove waits" {
+	if d := remove("locks").Describe(); d != "sql.extras remove locks" {
 		t.Errorf("description = %q", d)
 	}
 	full := testConfig(t)
@@ -216,15 +219,15 @@ func TestSQLExtrasApply(t *testing.T) {
 
 func TestSQLExtrasHistoryRollbackAndIdempotence(t *testing.T) {
 	g := changeRig(t)
-	res, err := g.m.ChangeConfig(ChangeOp{Verb: OpSQLExtraAdd, Extra: "waits"})
-	if err != nil || res.Line.Detail != "sql.extras add waits" || res.Line.Result != "applied" {
+	res, err := g.m.ChangeConfig(ChangeOp{Verb: OpSQLExtraAdd, Extra: "locks"})
+	if err != nil || res.Line.Detail != "sql.extras add locks" || res.Line.Result != "applied" {
 		t.Fatalf("change = %+v, error = %v", res, err)
 	}
-	if got := g.installedCfg(t).SQL; got == nil || !reflect.DeepEqual(got.Extras, []string{"waits"}) {
+	if got := g.installedCfg(t).SQL; got == nil || !reflect.DeepEqual(got.Extras, []string{"locks"}) {
 		t.Fatalf("installed SQL settings = %+v", got)
 	}
 	// The second add is refused without a history line.
-	if _, err := g.m.ChangeConfig(ChangeOp{Verb: OpSQLExtraAdd, Extra: "waits"}); !reasonIs(err, ReasonChangeRefused) {
+	if _, err := g.m.ChangeConfig(ChangeOp{Verb: OpSQLExtraAdd, Extra: "locks"}); !reasonIs(err, ReasonChangeRefused) {
 		t.Fatalf("second add: %v", err)
 	}
 	if h, err := g.m.History(); err != nil || !h.Verified || len(h.Lines) != 1 {
