@@ -95,6 +95,9 @@ type BlackboxDeps struct {
 	// RedisStatus returns what `unravis-blackbox redis-status --json` prints. It only reads. nil means the recorder's Redis state is not
 	// asked for and the this-PC answer carries no redisState.
 	RedisStatus func(ctx context.Context) ([]byte, error)
+	// MongoStatus returns what `unravis-blackbox mongo-status --json` prints. It only reads. nil means the recorder's Mongo state is not
+	// asked for and the this-PC answer carries no mongoState.
+	MongoStatus func(ctx context.Context) ([]byte, error)
 }
 
 // WithBlackbox attaches the Blackbox pages.
@@ -210,6 +213,7 @@ func init() {
 		bbRoute("/api/blackbox/this-pc/sql/setup", bbExact("/api/blackbox/this-pc/sql/setup"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbSQLSetup(w, r) })),
 		bbRoute("/api/blackbox/this-pc/sql/login/clear", bbExact("/api/blackbox/this-pc/sql/login/clear"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbSQLClearLogin(w, r) })),
 		bbRoute("/api/blackbox/this-pc/redis/check", bbExact("/api/blackbox/this-pc/redis/check"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbRedisCheck(w, r) })),
+		bbRoute("/api/blackbox/this-pc/mongo/check", bbExact("/api/blackbox/this-pc/mongo/check"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbMongoCheck(w, r) })),
 		bbRoute("/api/blackbox/this-pc/redis/credential", bbExact("/api/blackbox/this-pc/redis/credential"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbRedisCredential(w, r) })),
 		bbRoute("/api/blackbox/this-pc/redis/credential/clear", bbExact("/api/blackbox/this-pc/redis/credential/clear"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbRedisClearCredential(w, r) })),
 		bbRoute("/api/blackbox/this-pc/snapshot", bbExact("/api/blackbox/this-pc/snapshot"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbSnapshot(w, r) })),
@@ -334,6 +338,18 @@ type bbThisPC struct {
 	RedisAclPossible   bool       `json:"redisAclPossible"`
 	RedisHasCredential bool       `json:"redisHasCredential"`
 	RedisLastOK        *time.Time `json:"redisLastOK,omitempty"`
+
+	// The recorder's own Mongo state, from its mongo-status, the same way: a state word from a fixed list, our own sentence, whether the
+	// read-only user script is to be shown (and the script), the Mongo major version, and what the recorder knows about its sign-in.
+	MongoState         string     `json:"mongoState"`
+	MongoSay           string     `json:"mongoSay"`
+	MongoShowScript    bool       `json:"mongoShowScript"`
+	MongoAclScript     string     `json:"mongoAclScript,omitempty"`
+	MongoVersion       int        `json:"mongoVersion"`
+	MongoReplicaSet    bool       `json:"mongoReplicaSet"`
+	MongoHasCredential bool       `json:"mongoHasCredential"`
+	MongoWide          bool       `json:"mongoWide"`
+	MongoLastOK        *time.Time `json:"mongoLastOK,omitempty"`
 	Name               string     `json:"name,omitempty"`
 	Folder             string     `json:"folder,omitempty"`
 	Port               int        `json:"port,omitempty"`
@@ -603,6 +619,7 @@ func (h *handler) bbList(w http.ResponseWriter, r *http.Request) {
 	pc := b.thisPCBlock(entries, found, scanErr)
 	b.fillSQL(r.Context(), &pc)
 	b.fillRedis(r.Context(), &pc)
+	b.fillMongo(r.Context(), &pc)
 	b.markUpdate(&pc, items)
 	writeJSON(w, http.StatusOK, bbListAnswer{Items: items, ThisPC: pc, CanPack: b.deps.Program != nil}, maxResponseBytes)
 }
@@ -670,7 +687,8 @@ func (h *handler) bbThisPCScan(w http.ResponseWriter, r *http.Request) {
 	pc := h.bb.thisPCBlock(entries, found, scanErr)
 	h.bb.fillSQL(blackbox.FreshSQLStatus(r.Context()), &pc)
 	h.bb.fillRedis(r.Context(), &pc)
-	writeJSON(w, http.StatusOK, pc, 16384+bbSQLScriptMax+bbRedisScriptMax)
+	h.bb.fillMongo(r.Context(), &pc)
+	writeJSON(w, http.StatusOK, pc, 16384+bbSQLScriptMax+bbRedisScriptMax+bbMongoScriptMax)
 }
 
 /* ------------------------------------------------------- wizard targets */

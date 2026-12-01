@@ -11,6 +11,7 @@ POST /api/blackbox/this-pc/apply	planned	OPS-05
 GET /api/blackbox/this-pc/drives	ui-only	window only, wizard pickers
 GET /api/blackbox/this-pc/folders	ui-only	window only, wizard pickers
 POST /api/blackbox/this-pc/install	planned	OPS-05
+POST /api/blackbox/this-pc/mongo/check	ui-only	re-asks the local recorder, window only
 POST /api/blackbox/this-pc/redis/check	ui-only	re-asks the local recorder, window only
 POST /api/blackbox/this-pc/redis/credential	ui-only	holds a secret
 POST /api/blackbox/this-pc/redis/credential/clear	ui-only	needs the key keeper, window only
