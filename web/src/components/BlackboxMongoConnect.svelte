@@ -73,6 +73,7 @@
   let result = $state('');
   let bad = $state(false);
   let confirming = $state(false);
+  let replacing = $state(false);
   let copyNote = $state('');
   let undoNote = $state('');
   // A late answer from a call started before the popup closed or the step changed must not change the screen.
@@ -83,13 +84,13 @@
   const acl = $derived(aclPart(mongoScript(section.script)));
   const undo = $derived(undoPart(section.script));
   const dots = $derived(stepDots(step, skip2));
-  const shown = $derived(result !== '' ? result : everChecked || mode === 'manage' ? '' : section.kind === 'wide' ? T.wide : section.line);
+  const shown = $derived(busy !== '' ? '' : result !== '' ? result : everChecked || mode === 'manage' ? '' : section.kind === 'wide' ? T.wide : section.line);
 
   function begin() {
     token++;
     mode = modeFor(mongoSectionOf(thisPc, clock));
     step = 1; skip2 = 'none'; busy = ''; databases = undefined; everChecked = false; accepted = false; wideAsked = false;
-    wipe(); result = ''; bad = false; confirming = false; scriptShown = false; copyNote = ''; undoNote = '';
+    wipe(); result = ''; bad = false; confirming = false; replacing = false; scriptShown = false; copyNote = ''; undoNote = '';
   }
   // Clears every typed value, the fields included.
   function wipe() { address = DEFAULT_ADDRESS; authDb = ''; user = ''; password = ''; }
@@ -119,6 +120,7 @@
   async function sendAndRead(): Promise<ThisPc | null> {
     if (busy) return null;
     if (showTick && !accepted) { fail(T.acceptSend); return null; }
+    if (address.includes('@') || address.includes('://')) { password = ''; fail(T.addressHasLogin); return null; }
     if (!mongoBodyOk(address, user, password)) { password = ''; fail(T.badInput); return null; }
     const t = ++token;
     result = ''; bad = false;
@@ -142,7 +144,7 @@
     const sec = mongoSectionOf(found, clock);
     if (sec.kind !== 'recording') return resultText(flowOf(sec), new Date());
     const count = databasesText(databases);
-    const line = X.connectedTo(address.trim()) + (count === '' ? '' : ' ' + count) + (sec.lastOK ? T.lastRead(sec.lastOK) : '');
+    const line = X.connectedTo(address.trim()) + (count === '' ? '' : ' ' + count) + '.' + (sec.lastOK ? T.lastRead(sec.lastOK) : '');
     return T.testedAt(line, clock(new Date()));
   }
 
@@ -203,7 +205,7 @@
   }
 
   async function askRemove() { confirming = true; await tick(); keepEl?.focus({ preventScroll: true }); }
-  function replaceLogin() { mode = 'flow'; confirming = false; everChecked = false; result = ''; void go(1); }
+  function replaceLogin() { mode = 'flow'; replacing = true; confirming = false; everChecked = false; result = ''; void go(1); }
   async function toStepTwo() { user = READ_ONLY_USER; password = ''; await go(2); }
 
   // The clipboard first; if it is not allowed, the visible text is selected and copied by hand.
@@ -228,7 +230,7 @@
     };
     return { back: 0, label: plan.label, disabled: plan.disabled, act };
   });
-  const testWord = $derived(busy === 'save' ? T.saving : busy === 'check' ? T.checking : X.testList);
+  const testWord = $derived(busy !== '' ? T.checking : X.testList);
 </script>
 
 {#snippet ticks(text: string)}{#each splitTicks(text) as part}{#if part.code}<code>{part.text}</code>{:else}{part.text}{/if}{/each}{/snippet}
@@ -236,7 +238,7 @@
 <!-- The one place the sign-in fields are made. The password box refuses autofill and is never echoed anywhere. -->
 {#snippet loginFields()}
   <div class="form">
-    <MongoConnectFields {uid} hint={MONGOC_TEXT.addressHint} placeholder={MONGOC_TEXT.addressPlaceholder} bind:uri={address} bind:username={user} bind:password bind:authSource={authDb} {labels} passwordPlaceholder={T.passwordPlaceholder} />
+    <MongoConnectFields {uid} hint={MONGOC_TEXT.addressHint} placeholder={MONGOC_TEXT.addressPlaceholder} bind:uri={address} bind:username={user} bind:password bind:authSource={authDb} {labels} passwordPlaceholder={T.passwordPlaceholder} userPlaceholder={T.userPlaceholder} />
   </div>
 {/snippet}
 
@@ -307,6 +309,7 @@
       {@render resultPanel(shown)}
 
     {:else if step === 1}
+      {#if replacing}<p class="note">{T.replacingNote}</p>{/if}
       <p class="note">{T.note}</p>
       <p>{T.introLocal}</p>
       {@render loginFields()}
@@ -322,7 +325,7 @@
       <p class="note">{T.scriptNote}</p>
       <p class="note">{T.passwordPromptHint}</p>
       <div class="row">
-        <button type="button" class="quiet-button" aria-expanded={scriptShown} aria-controls="{uid}-script" onclick={() => { scriptShown = !scriptShown; }}>{scriptShown ? T.hideScript : T.showScript}</button>
+        <button type="button" class="secondary-button" aria-expanded={scriptShown} aria-controls="{uid}-script" onclick={() => { scriptShown = !scriptShown; }}>{scriptShown ? T.hideScript : T.showScript}</button>
       </div>
       <div class="script" id="{uid}-script" hidden={!scriptShown}>
         <label for="{uid}-script-text">{T.scriptLabel}</label>
@@ -398,7 +401,7 @@
   .sum, .h { font-size: 14px; font-weight: 600; margin: 0; }
   textarea { width: 100%; padding: 6px 10px; color: var(--text); background: var(--bg); border: 1px solid var(--control-line); border-radius: var(--radius-sm); box-sizing: border-box; font-family: var(--mono, ui-monospace, monospace); font-size: 12px; resize: vertical; overflow-wrap: anywhere; }
   .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
-  .result { padding: var(--space-2) var(--space-3); font-size: 14px; font-weight: 600; scroll-margin-bottom: 24px; }
+  .result { padding: var(--space-2) var(--space-3); font-size: 14px; font-weight: 600; scroll-margin-bottom: 84px; }
   .result:empty { display: none; }
   .result.boxed { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--radius-sm); }
   .result.bad { color: var(--bad); border: 1px solid var(--bad); border-radius: var(--radius-sm); background: color-mix(in srgb, var(--bad) 10%, var(--surface)); }
@@ -407,6 +410,7 @@
   .check { display: flex; align-items: center; gap: var(--space-2); min-height: 40px; margin-bottom: var(--space-5); }
   .check input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
   .script { display: grid; gap: var(--space-2); min-width: 0; }
+  .script[hidden] { display: none; }
   .script textarea { margin-bottom: var(--space-2); }
   .undo > summary { width: fit-content; cursor: pointer; }
   .undo[open] > summary { margin-bottom: var(--space-3); }

@@ -21,6 +21,7 @@
     invalid = false,
     describedBy = '',
     passwordPlaceholder = '',
+    userPlaceholder = '',
     hint = SOURCES_TEXT.mongoUriHint,
     placeholder = '',
     onedit,
@@ -45,6 +46,7 @@
     invalid?: boolean;
     describedBy?: string;
     passwordPlaceholder?: string;
+    userPlaceholder?: string;
     // The words under the address box and its placeholder; the default hint is for the full connection address.
     hint?: string;
     placeholder?: string;
@@ -90,7 +92,7 @@
 <div class="pair">
   <div class="field">
     <label for="{uid}-user">{labels.user}</label>
-    <input id="{uid}-user" type="text" bind:value={username} oninput={onedit} autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="200" onkeydown={onkey} />
+    <input id="{uid}-user" type="text" bind:value={username} placeholder={userPlaceholder} oninput={onedit} autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="200" onkeydown={onkey} />
   </div>
   <div class="field">
     <label for="{uid}-pass">{labels.password}</label>
@@ -117,6 +119,6 @@
   .field input[aria-invalid='true'] { border-color: var(--bad); }
   .hint { margin: 0; color: var(--text-2); font-size: var(--fs-3); overflow-wrap: anywhere; }
   .secret { display: flex; gap: var(--space-2); align-items: center; }
-  .more { display: grid; gap: var(--space-2); }
+  .more[open] { display: grid; gap: var(--space-2); }
   .more summary { cursor: pointer; font-size: var(--fs-3); font-weight: 600; min-height: 36px; }
 </style>

@@ -92,7 +92,12 @@ export function clock(value: Date | string): string {
 
 /** What step 2 says when the test after the script did not reach "recording". */
 export function stepTwoText(section: Pick<RedisSection, 'kind' | 'line'>, now: Date): string {
-  return T.testedAt(section.kind === 'refused' ? section.line + ' ' + T.stillRefused : section.line, clock(now));
+  // The fixed sentences point to a button on step 1, so step 2 uses its own words for these kinds.
+  const line = section.kind === 'refused' ? T.stillRefused
+    : section.kind === 'none' ? T.stepTwoNone
+    : section.kind === 'denied' ? T.stepTwoDenied
+    : section.line;
+  return T.testedAt(line, clock(now));
 }
 
 /** What the result panel says for a checked section. Old Redis shows the fixed old-Redis words. */

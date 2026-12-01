@@ -52,6 +52,7 @@
   let result = $state('');
   let bad = $state(false);
   let confirming = $state(false);
+  let replacing = $state(false);
   let copyNote = $state('');
   let undoNote = $state('');
   // A late answer from a call started before the popup closed or the step changed must not change the screen.
@@ -65,13 +66,13 @@
   const acl = $derived(aclPart(typed));
   const undo = $derived(undoPart(section.script));
   const dots = $derived(stepDots(step, skip2));
-  const shown = $derived(result !== '' ? result : everChecked || mode === 'manage' ? '' : section.kind === 'old' ? T.old : section.line);
+  const shown = $derived(busy !== '' ? '' : result !== '' ? result : everChecked || mode === 'manage' ? '' : section.kind === 'old' ? T.old : section.line);
 
   function begin() {
     token++;
     mode = startMode(redisSectionOf(thisPc, clock));
     step = 1; skip2 = 'none'; busy = ''; everChecked = false; accepted = false;
-    wipe(); result = ''; bad = false; confirming = false; scriptShown = false; copyNote = ''; undoNote = '';
+    wipe(); result = ''; bad = false; confirming = false; replacing = false; scriptShown = false; copyNote = ''; undoNote = '';
   }
   // Clears every typed value, the fields included.
   function wipe() { user = ''; password = ''; newPassword = ''; showPassword = false; showNew = false; }
@@ -80,7 +81,12 @@
   onDestroy(() => { token++; });
 
   const errorText = (e: unknown, fallback: string): string => (e instanceof BlackboxError ? refusalText(e, BB_REFUSAL) : '') || fallback;
-  const focusResult = async () => { await tick(); resultEl?.focus({ preventScroll: true }); };
+  // Focus stays as before; the dialog's own scroll area then brings the result into view (a phone shows it below the fold).
+  const focusResult = async () => {
+    await tick();
+    resultEl?.focus({ preventScroll: true });
+    resultEl?.scrollIntoView({ block: 'nearest', behavior: 'auto' });
+  };
   async function go(n: number) { step = n; result = ''; bad = false; await tick(); dialog?.focusStep(); }
   function fail(text: string) { result = text; bad = true; void focusResult(); }
 
@@ -159,7 +165,7 @@
   }
 
   async function askRemove() { confirming = true; await tick(); keepEl?.focus({ preventScroll: true }); }
-  function replacePassword() { mode = 'flow'; confirming = false; everChecked = false; result = ''; void go(1); }
+  function replacePassword() { mode = 'flow'; replacing = true; confirming = false; everChecked = false; result = ''; void go(1); }
 
   // The clipboard first; if it is not allowed, the visible text is selected and copied by hand.
   function selectAndCopy(area: HTMLTextAreaElement | null): boolean {
@@ -240,8 +246,8 @@
   {#snippet body()}
     {#if mode === 'manage'}
       <div class="row">
-        <span class="pill ok">{section.kind === 'recording' ? T.manageChip : section.chip}</span>
-        <span>{section.hasCredential ? T.hasPassword : T.noPassword}</span>
+        <span class="pill" class:ok={section.kind === 'recording'} class:warn={section.needsAction}>{section.kind === 'recording' ? T.manageChip : section.chip}</span>
+        <span>{section.kind !== 'recording' ? section.line : section.hasCredential ? T.hasPassword : T.noPassword}</span>
       </div>
       {#if confirming}
         <div class="confirm" role="group" aria-label={T.removeLabel}>
@@ -253,7 +259,7 @@
         </div>
       {:else}
         <div class="row">
-          <button type="button" class="secondary-button" onclick={replacePassword}>{T.replace}</button>
+          {#if section.hasCredential}<button type="button" class="secondary-button" onclick={replacePassword}>{T.replace}</button>{/if}
           <button type="button" class="secondary-button" disabled={busy !== ''} onclick={() => void check()}>{busy ? T.checking : T.checkAgain}</button>
           {#if section.hasCredential}<button type="button" class="secondary-button" onclick={() => void askRemove()}>{T.remove}</button>{/if}
         </div>
@@ -261,6 +267,7 @@
       {@render resultPanel(shown)}
 
     {:else if step === 1}
+      {#if replacing}<p class="note">{T.replacingNote}</p>{/if}
       <p class="note">{T.note}</p>
       <p>{T.introLocal}</p>
       <div class="form">
@@ -291,7 +298,7 @@
       <p class="note">{T.userFixed(READ_ONLY_USER)}</p>
       {@render pwField(`${uid}-newpw`, T.newPasswordLabel, newPassword, (v) => { newPassword = v; }, showNew, () => { showNew = !showNew; }, T.newPasswordHint, '')}
       <div class="row">
-        <button type="button" class="quiet-button" aria-expanded={scriptShown} aria-controls="{uid}-script" onclick={() => { scriptShown = !scriptShown; }}>{scriptShown ? T.hideScript : T.showScript}</button>
+        <button type="button" class="secondary-button" aria-expanded={scriptShown} aria-controls="{uid}-script" onclick={() => { scriptShown = !scriptShown; }}>{scriptShown ? T.hideScript : T.showScript}</button>
       </div>
       <div class="script" id="{uid}-script" hidden={!scriptShown}>
         <p class="note">{T.scriptNote}</p>
@@ -371,7 +378,7 @@
   .pwrow input { flex: 1 1 auto; min-width: 0; }
   .pwrow button { flex: none; min-width: 64px; min-height: 40px; }
   .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
-  .result { padding: var(--space-2) var(--space-3); font-size: 14px; font-weight: 600; scroll-margin-bottom: 24px; }
+  .result { padding: var(--space-2) var(--space-3); font-size: 14px; font-weight: 600; scroll-margin-bottom: 84px; }
   .result:empty { display: none; }
   .result.boxed { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--radius-sm); }
   .result.bad { color: var(--bad); border: 1px solid var(--bad); border-radius: var(--radius-sm); background: color-mix(in srgb, var(--bad) 10%, var(--surface)); }
@@ -380,12 +387,14 @@
   .check { display: flex; align-items: center; gap: var(--space-2); min-height: 40px; margin-bottom: var(--space-5); }
   .check input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
   .script { display: grid; gap: var(--space-2); min-width: 0; }
+  .script[hidden] { display: none; }
   .script textarea { margin-bottom: var(--space-2); }
   .undo > summary { width: fit-content; cursor: pointer; }
   .undo[open] > summary { margin-bottom: var(--space-3); }
   .confirm { display: grid; gap: var(--space-3); }
   .pill { display: inline-block; padding: 1px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; line-height: 1.5; color: var(--text-2); background: var(--surface-2); }
   .pill.ok { color: color-mix(in srgb, var(--tone-ok) 76%, var(--text)); background: color-mix(in srgb, var(--tone-ok) 10%, var(--surface)); }
+  .pill.warn { color: var(--warn); background: color-mix(in srgb, var(--warn) 10%, var(--surface)); }
   .primary-button { margin-left: auto; }
   /* A primary that cannot be used yet is the faded primary, as in the prototype, not a grey neutral button. */
   .primary-button:disabled { opacity: .55; color: var(--accent-ink); background: var(--accent); border-color: var(--accent); }

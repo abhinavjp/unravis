@@ -66,7 +66,7 @@ const NOTE_TITLES: Record<string, { title: string; tone: Tone }> = {
 };
 const RESTART_DETAIL: Record<string, string> = {
   'after-stop': 'The earlier run had stopped cleanly.',
-  'after-crash': 'The earlier run did not stop cleanly (power loss or a kill).'
+  'after-crash': 'The earlier run did not stop cleanly (power cut or forced close).'
 };
 
 /** Why a reading or a save failed, from the recorder's fixed codes. Anything else is not repeated. */

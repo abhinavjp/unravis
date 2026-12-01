@@ -34,7 +34,7 @@ export const REDISX_TEXT = {
   userHint: 'A suggested name for the recorder’s read-only user. If you already have one, type its name instead.',
   userPlaceholder: 'unravis-bb',
   passwordLabel: 'Password (optional)',
-  passwordPlaceholder: 'Not shown again',
+  passwordPlaceholder: '',
   passwordHintOld: 'Redis’s main password (`requirepass` in its settings file). Ask whoever runs this server.',
   showPassword: 'Show password',
   check: 'Check',
@@ -75,6 +75,8 @@ export const REDISX_TEXT = {
   ranIt: 'I ran the script. Test it',
   needPassword: 'Choose a password above first. Use the same one in the script, then test again.',
   stillRefused: 'The server did not accept the sign-in. Check that the script ran without an error and that the password matches.',
+  stepTwoNone: 'The recorder cannot find the new user yet. Run the script above on the Redis computer, then press “I ran the script. Test it” again.',
+  stepTwoDenied: 'The recorder signed in, but Redis would not let it read. Run the script above again without errors, then press “I ran the script. Test it” again.',
 
   // Step 4
   recordingChip: 'Redis: recording',
@@ -92,7 +94,8 @@ export const REDISX_TEXT = {
   replace: 'Replace password',
   checkAgain: 'Check again',
   remove: 'Remove saved password',
-  removeAsk: 'Remove the saved password?',
+  removeAsk: 'Remove the saved password? Recording will stop until you add a new one.',
+  replacingNote: 'Replacing the saved password. Nothing changes until you press Check.',
   removeLabel: 'Remove the saved password',
   keep: 'Keep it',
   removedNoCheck: 'The saved password was removed. The check did not run. Press “Check again”.',

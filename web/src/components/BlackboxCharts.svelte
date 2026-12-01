@@ -271,7 +271,7 @@
     if (!shouldOpenTour(item.id, facts?.firstSample)) return;
     void tick().then(() => { if (view === 'happened') startTour(null); });
   });
-  const tourFocus = () => dialog?.querySelector<HTMLElement>('.bbc-seg button.on') ?? null;
+  const tourFocus = () => dialog?.querySelector<HTMLElement>('.bbc-views button.on') ?? null;
   $effect(() => { void answer; void win; helpOpen = ''; markedTimes = []; });
   $effect(() => { if (!eventsOpen) markedTimes = []; });
   const helpId = (id: string) => 'bbc-help-' + id.replace(/[^A-Za-z0-9]/g, '-');
@@ -472,7 +472,7 @@
       {/if}
     </div>
     <div class="bbc-head-actions">
-      {#if win && view === 'happened'}<button type="button" class="secondary-button bbc-tutorial" data-tour="tutorial-happened" title={TT.startScreenHint} onclick={(e) => startTour(e.currentTarget)}>{TT.startScreen}</button>{/if}
+      {#if win && view === 'happened' && !problem}<button type="button" class="secondary-button bbc-tutorial" data-tour="tutorial-happened" title={TT.startScreenHint} onclick={(e) => startTour(e.currentTarget)}>{TT.startScreen}</button>{/if}
       {#if !showIntro}<button type="button" class="quiet-button" title={T.helpShowHint} onclick={() => setIntro(true)}>{T.helpShow}</button>{/if}
       {#if !inline}<button type="button" class="bbc-close" aria-label={T.close} title={T.close} onclick={() => dialog?.close()}>×</button>{/if}
     </div>
@@ -494,7 +494,7 @@
           <button type="button" class:on={preset === p} aria-pressed={preset === p} title={T.windowHint(PRESET_LABELS[p as WindowPreset])} onclick={() => pickPreset(p as WindowPreset)}>{PRESET_LABELS[p as WindowPreset]}</button>
         {/each}
       </div>
-      <div class="bbc-seg" role="group" aria-label={T.viewLabel}>
+      <div class="bbc-seg bbc-views" role="group" aria-label={T.viewLabel}>
         <button type="button" class:on={view === 'charts'} aria-pressed={view === 'charts'} title={T.viewChartsHint} onclick={() => { view = 'charts'; }}>{T.viewCharts}</button>
         <button type="button" class:on={view === 'happened'} aria-pressed={view === 'happened'} title={T.viewHappenedHint} onclick={() => { view = 'happened'; }}>{T.viewHappened}</button>
         <button type="button" class:on={view === 'latest'} aria-pressed={view === 'latest'} title={T.viewLatestHint} onclick={() => { view = 'latest'; }}>{T.viewLatest}</button>
@@ -677,7 +677,7 @@
             {#if happened.byDesign.ignored}<p class="bbc-note">{T.byDesignIgnored(happened.byDesign.ignored)}</p>{/if}
             {#if !happened.items.length}<p class="bbc-note">{T.happenedEmpty}</p>
             {:else}
-              <table class="bbc-list-table">
+              <table class="bbc-list-table bbc-stack">
                 <thead><tr><th scope="col">{T.colWhen}</th><th scope="col">{T.colWhat}</th></tr></thead>
                 <tbody>
                   {#each happened.items as it (it.id)}
@@ -772,7 +772,7 @@
             </details>
 
             <h3 class="bbc-h">{T.happenedHealth}</h3>
-            <table class="bbc-list-table">
+            <table class="bbc-list-table bbc-stack">
               <tbody>{#each health as h (h.label)}<tr><th scope="row">{h.label}</th><td><span class="bbc-dot {h.tone}" aria-hidden="true"></span>{h.value}</td></tr>{/each}</tbody>
             </table>
           {/if}
@@ -1003,6 +1003,11 @@
     .bbc-side { overflow: visible; max-height: none; }
   }
   @media (max-width: 639px) {
+    /* The notes and the recording-quality tables stack their cells, so a long name wraps inside the pop-up instead of widening it. */
+    .bbc-stack, .bbc-stack tbody, .bbc-stack tr, .bbc-stack th, .bbc-stack td { display: block; width: 100%; max-width: 100%; box-sizing: border-box; min-width: 0; overflow-wrap: anywhere; white-space: normal; }
+    .bbc-stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .bbc-stack tr { border-top: 1px solid var(--line); padding: 4px 0; }
+    .bbc-stack th, .bbc-stack td { border-top: 0; padding: 2px 8px; }
     .bbc-gap-action { width: 100%; min-height: 44px; }
     .bbc-tutorial { min-height: 44px; }
     .bbc-qmark { width: 44px; height: 44px; border-radius: var(--radius-sm); }
