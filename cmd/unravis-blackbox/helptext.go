@@ -19,7 +19,7 @@ var helpGroups = []helpGroup{
 	{"Commands that change the service (run as administrator):", []string{"install", "start", "stop", "apply", "update", "remove", "install-sql", "enable-sql", "sql-status", "sql-fetch-cert", "set-sql-login", "setup-sql", "clear-sql-login", "remove-sql"}},
 	{"Redis password (only when Redis on this PC asks for one):", []string{"set-redis-password", "clear-redis-password", "redis-status"}},
 	{"Mongo login (Mongo on this PC):", []string{"set-mongo-credentials", "clear-mongo-credentials", "mongo-status"}},
-	{"Other commands:", []string{"config", "status", "bundle", "snapshot", "run", "vm-probe", "diag-probe", "version"}},
+	{"Other commands:", []string{"config", "status", "sql-revoke-script", "update-status", "bundle", "snapshot", "run", "vm-probe", "diag-probe", "version"}},
 }
 
 var verbHelp = map[string]string{ //nolint:gosec // help prose about the read key, not a credential
@@ -65,6 +65,9 @@ var verbHelp = map[string]string{ //nolint:gosec // help prose about the read ke
               Windows sign-in.`,
 	"remove-sql": `  remove-sql  Stop and remove the SQL service, then print the revoke script.
               --confirm-name <name>  the Blackbox name, required.`,
+	"sql-revoke-script": `  sql-revoke-script  Read-only: print the SQL revoke script, the same text remove-sql
+              prints, for the owner to run in SSMS. Removes nothing and
+              connects to nothing. Example: unravis-blackbox sql-revoke-script --json`,
 
 	"set-redis-password": `  set-redis-password    Read the password from standard input, test it against
               Redis on this PC, and save it sealed for this PC. Never printed.
@@ -115,6 +118,11 @@ var verbHelp = map[string]string{ //nolint:gosec // help prose about the read ke
               means the newest sample in the newest file is older than a few
               intervals. Needs no read key and starts nothing.
               Options: --folder <dir> --json`,
+	"update-status": `  update-status  Read-only: say whether the installed program kept a previous copy
+              (.old), whether an update is waiting to be confirmed, whether
+              Unravis updates this recorder, and the self-update mode in the
+              settings. Does not use the network and changes nothing.
+              Example: unravis-blackbox update-status --json`,
 	"bundle": `  bundle      One zip for one question: the recordings of the last --since (default
               2h, up to 7d), the settings, the newest server facts and a list of
               every file with its SHA-256, in <folder>\snapshots\. A second copy
