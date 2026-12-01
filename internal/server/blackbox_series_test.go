@@ -122,7 +122,7 @@ func keysOf(ls []bbSeriesLine) []string {
 }
 
 func TestBBSeriesUnitMsNeedsCapitalMs(t *testing.T) {
-	for key, want := range map[string]string{"host.diskMs": "ms", "sqlHost.lockWaitTimeMs": "ms", "iis.items": "count", "x.queueItems": "count"} {
+	for key, want := range map[string]string{"host.diskMs": "ms", "sqlHost.lockWaitTimeMs": "ms", "iis.items": "count", "mongo.repl.lagSec": "sec", "mongo.uptimeSec": "sec", "x.queueItems": "count"} {
 		if got := bbSeriesUnit(key); got != want {
 			t.Errorf("bbSeriesUnit(%q) = %q, want %q", key, got, want)
 		}

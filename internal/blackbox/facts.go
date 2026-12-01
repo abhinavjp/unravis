@@ -156,7 +156,7 @@ func clip(s string) string {
 func factServiceWanted(name string) bool {
 	n := strings.ToLower(name)
 	switch n {
-	case "w3svc", "was", "mssqlserver", "sqlserveragent", "sqlbrowser", "redis", "salt-minion", "unravisblackbox", "unravisblackboxsql", "msdtc":
+	case "w3svc", "was", "mssqlserver", "sqlserveragent", "sqlbrowser", "redis", "mongodb", "salt-minion", "unravisblackbox", "unravisblackboxsql", "msdtc":
 		return true
 	}
 	return strings.HasPrefix(n, "mssql$") || strings.HasPrefix(n, "sqlagent$") || strings.HasPrefix(n, "redis")

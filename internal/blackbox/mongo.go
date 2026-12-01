@@ -91,6 +91,15 @@ type mongoGroup struct {
 	holdUntil time.Time
 	backoff   time.Duration
 	holdMod   time.Time // the sealed file's time when the hold began
+
+	// The public status file (mongostatus.go).
+	wide   bool      // the saved credential is an accepted wide one
+	major  int       // major version from serverStatus, 0 until seen
+	lastOK time.Time // the last round whose state was ok
+	pub    mongoPublished
+	pubAt  time.Time
+	cred   bool
+	credAt time.Time
 }
 
 func newMongoGroup(d GroupDeps) (Group, error) {
@@ -184,8 +193,10 @@ func (g *mongoGroup) connect() string {
 	}
 	cred, found, err := bbmongo.LoadCredential(g.dir, prot)
 	if err != nil || !found || !mongoLocal(cred.Host) {
+		g.wide = false
 		return g.hold(MongoCredentialNeeded)
 	}
+	g.wide = cred.AcceptWide
 	s, err := mongoConnect(cred)
 	if err != nil {
 		return g.hold(MongoDown)
@@ -218,7 +229,9 @@ func failState(err error) string {
 }
 
 func (g *mongoGroup) Collect(now time.Time, _ float64) (any, error) {
-	return g.collect(now), nil
+	out := g.collect(now)
+	g.publish(now, out)
+	return out, nil
 }
 
 func (g *mongoGroup) collect(now time.Time) *MongoGroup {
@@ -273,6 +286,11 @@ func (g *mongoGroup) status(ctx context.Context, s mongoSession, now time.Time, 
 	prev := &g.prev
 	if !g.hasPrev {
 		prev = nil
+	}
+	if v, ok := raw.Lookup("version").StringValueOK(); ok {
+		if m := mongoMajorOf(v); m > 0 {
+			g.major = m
+		}
 	}
 	st, cache, cur := bbmongo.ParseStatus(raw, prev, dt)
 	if st.NoAccess {

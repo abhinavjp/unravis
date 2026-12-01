@@ -369,7 +369,7 @@ func bbSeriesUnit(key string) string {
 		return "pct"
 	case "maxQueueItemAge":
 		return "ms"
-	case "pageLifeExpectancy", "elapsedSec":
+	case "pageLifeExpectancy", "elapsedSec", "lagSec", "uptimeSec":
 		return "sec"
 	}
 	switch {
