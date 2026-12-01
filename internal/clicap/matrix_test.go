@@ -117,6 +117,45 @@ func TestMCPAndSandboxNeverRunAdminOps(t *testing.T) {
 	}
 }
 
+// blackboxWriteOps are the write, secret and wizard routes of the web app's Blackbox pages (internal/server/blackbox.go), one row each.
+var blackboxWriteOps = []string{
+	"blackbox.add", "blackbox.test", "blackbox.pack", "blackbox.remove", "blackbox.key.set", "blackbox.key.reveal",
+	"blackbox.thispc.install", "blackbox.thispc.start", "blackbox.thispc.stop", "blackbox.thispc.apply", "blackbox.thispc.remove", "blackbox.thispc.update",
+	"blackbox.thispc.snapshot", "blackbox.sql.setup", "blackbox.sql.login.clear", "blackbox.redis.check", "blackbox.redis.credential",
+	"blackbox.redis.credential.clear", "blackbox.mongo.check", "blackbox.mongo.credential", "blackbox.mongo.credential.clear",
+}
+
+// BBM-1: no Blackbox write is open to the command line, an automation profile, an MCP host or the sandbox; the Blackbox reads are open to
+// none of them either (the unscoped stdio bridge that serves them is not a column of this matrix, and a host grant never reaches them).
+func TestBlackboxRowsOpenNothingButTheAppWindow(t *testing.T) {
+	var found int
+	for _, r := range Rows() {
+		if !strings.HasPrefix(r.Op, "blackbox.") || r.Op == "blackbox.inspect" {
+			continue
+		}
+		found++
+		for _, s := range []Surface{CLIHuman, CLIAuto, MCP, Sandbox} {
+			if c := r.Cell(s); c == Allow || c == Scoped {
+				t.Errorf("%s on %s is %s", r.Op, s, c)
+			}
+			if ok, _ := Gate(r.Op, s); ok {
+				t.Errorf("%s: Gate lets %s through", r.Op, s)
+			}
+		}
+		if r.Tool != "" {
+			t.Errorf("%s names the tool %s: the Blackbox tools are not in the ten-tool catalog", r.Op, r.Tool)
+		}
+	}
+	if want := 3 + len(blackboxWriteOps); found != want {
+		t.Errorf("%d Blackbox rows, want %d", found, want)
+	}
+	for _, op := range append([]string{"blackbox.status", "blackbox.series", "blackbox.events"}, blackboxWriteOps...) {
+		if _, ok := Lookup(op); !ok {
+			t.Errorf("no row for %s", op)
+		}
+	}
+}
+
 func TestToolNamesAreTheTenOfTheMCPCatalog(t *testing.T) {
 	want := map[string]bool{}
 	for _, n := range []string{"audit_compare", "audit_compare_timelines", "audit_get_activity", "audit_get_breakdown", "audit_get_groups", "audit_get_guide", "audit_get_requests", "audit_get_slowest", "audit_get_timeline", "audit_list_sources"} {
@@ -217,6 +256,14 @@ func TestMatrixIsTheSpecTable(t *testing.T) {
 		"code.run":                {d, a, d, d, d},
 		"code.types":              {d, a, d, d, d},
 		"code.replay":             {d, d, d, d, d},
+	}
+	// BBM-1: the Blackbox rows. The three reads are for the app window only here; every write, secret and wizard route is closed to
+	// everything but the app window.
+	for _, op := range []string{"blackbox.status", "blackbox.series", "blackbox.events"} {
+		golden[op] = [5]Access{a, n, d, d, d}
+	}
+	for _, op := range blackboxWriteOps {
+		golden[op] = [5]Access{a, d, d, d, d}
 	}
 	if len(Rows()) != len(golden) {
 		t.Errorf("%d rows, %d in the spec table", len(Rows()), len(golden))

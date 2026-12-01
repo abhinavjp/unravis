@@ -18,7 +18,7 @@ const unknownToolText = "unknown tool; only the advertised read-only audit tools
 
 // knownTool says whether name is one of the ten tools of the catalog.
 func knownTool(name string) bool {
-	for _, def := range tools() {
+	for _, def := range allTools() {
 		if n, _ := def["name"].(string); n == name {
 			return true
 		}

@@ -229,9 +229,9 @@ func newSDKServer(b Caller, withCode bool, life context.Context, workers *sync.W
 		SetCacheable: func(_ context.Context, _ sdk.Request, c *sdk.Cacheable) { c.TTLMs, c.CacheScope = 0, "private" },
 	})
 	order := map[string]int{}
-	catalog := tools()
+	catalog := allTools()
 	if withCode {
-		catalog = append(catalog, codeTools()...) // after the ten, in this order
+		catalog = append(catalog, codeTools()...) // after the thirteen, in this order
 	}
 	for i, def := range catalog {
 		name, _ := def["name"].(string)
