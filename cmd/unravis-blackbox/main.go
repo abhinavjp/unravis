@@ -88,7 +88,10 @@ Commands that change the service (run as administrator):
 Redis password (only when Redis on this PC asks for one):
   set-redis-password    Read the password from standard input, test it against
               Redis on this PC, and save it sealed for this PC. Never printed.
-              Administrator only.
+              Administrator only. Or one of:
+              --credential-stdin  standard input is JSON {"user","password"}
+              --secret-handover <id> --keeper-pipe <name>  fetch both from the
+              key keeper
   clear-redis-password  Remove the saved password.
 
 Other commands:
@@ -140,7 +143,9 @@ type deps struct {
 	// handover fetches a saved login from the key keeper (setup-sql --login-handover); nil means the real fetch over the keeper's pipe.
 	handover func(ctx context.Context, id, pipe string) ([]byte, error)
 	// redisCheck tests a Redis password against this PC's Redis (set-redis-password). Nil means the real check.
-	redisCheck func(port int, password string) error
+	redisCheck func(port int, user, password string) error
+	// secretHandover fetches the typed Redis secret from the key keeper (set-redis-password --secret-handover); nil means the real fetch.
+	secretHandover func(ctx context.Context, id, pipe string) ([]byte, error)
 	// confirmDir proves the SQL data folder for a saved login (see sqlLoginDir); nil means SQLManager.ConfirmLoginDir. Test seam.
 	confirmDir func(cfg blackbox.Config, configPath string) (string, error)
 	// vmProbe is the vm-probe reading. nil means the real PDH probe (BL-113).
@@ -394,6 +399,8 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 	loginSHA := fs.String("login-sha256", "", "SHA-256 of that file (set-sql-login)")
 	loginHandover := fs.String("login-handover", "", "one-time id of a saved SQL login the key keeper holds (setup-sql)")
 	keeperPipe := fs.String("keeper-pipe", "", "the key keeper's pipe the login is fetched from (setup-sql, with --login-handover)")
+	credStdin := fs.Bool("credential-stdin", false, "read the Redis user and password as JSON from standard input (set-redis-password)")
+	secretHandover := fs.String("secret-handover", "", "one-time id of a typed Redis secret the key keeper holds (set-redis-password)")
 	windowsSignin := fs.Bool("windows-signin", false, "use Windows sign-in, not a saved SQL login (setup-sql)")
 	enableSQL := fs.Bool("enable", false, "start the SQL service when it is set up (setup-sql)")
 	loginStdin := fs.Bool("login-stdin", false, "read the SQL login from standard input (set-sql-login)")
@@ -701,7 +708,7 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		states := cfg.CollectorStates()
 		return ans.ok(configShowText(cfg, states), map[string]any{"config": cfg, "collectors": states})
 	case "set-redis-password", "clear-redis-password":
-		return runRedisPassword(cmd, paths.ConfigPath, d, ans)
+		return runRedisPassword(cmd, paths.ConfigPath, d, ans, redisSource{CredStdin: *credStdin, HandoverID: *secretHandover, Pipe: *keeperPipe})
 	case "snapshot":
 		cfg, err := blackbox.LoadConfig(paths.ConfigPath)
 		if err != nil {
