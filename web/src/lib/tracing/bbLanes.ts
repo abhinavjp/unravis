@@ -262,7 +262,8 @@ const EVENT_TEXT: Record<string, string> = {
   'slow-command': BBL_TEXT.evSlowCommand,
   'latency-spike': BBL_TEXT.evLatencySpike,
   'redis-start': BBL_TEXT.evRedisStart,
-  'inflight-op': BBL_TEXT.evInflightOp
+  'inflight-op': BBL_TEXT.evInflightOp,
+  'service-state': BBL_TEXT.evServiceState
 };
 
 /** The event kinds the recorder writes that the timeline marks. */

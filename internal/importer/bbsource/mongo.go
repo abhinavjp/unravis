@@ -96,8 +96,17 @@ type mongoState struct {
 	prevUp float64
 	haveUp bool
 
+	// prevTotal and prevT are the last reading of each running total and when it was read, for its rate.
+	prevTotal map[string]float64
+	prevT     time.Time
+
 	service serviceStateTracker
 }
+
+// mongoTotals are the running totals since server start; each also gets a rate per second, <key>_per_sec.
+var mongoTotals = []string{"asserts"}
+
+const mongoRateSuffix = "_per_sec"
 
 // mongoMaker makes the events of one sample's Mongo blocks.
 type mongoMaker struct {
@@ -204,11 +213,30 @@ func mongoEvents(raw json.RawMessage, t time.Time, no int64, opts importer.Optio
 	}
 	m.figures(idxMongoStatus, g.Status, mongoFigures, restarted)
 	m.figures(idxMongoStatus, g.Cache, mongoFigures, restarted)
+	m.totalRates(st, g.Status, restarted)
 	m.opt(idxMongoStatus+len(mongoFigures)+2, "serverStatusMs", "ms", g.ServerStatusMs, nil)
 	if g.Repl != nil {
 		m.replEvents(g.Repl)
 	}
 	return m.evs
+}
+
+// totalRates adds the rate per second of each running total of the status block, between this sample and the last one that
+// read it. A first reading, a restart and a total that went down give none.
+func (m *mongoMaker) totalRates(st *mongoState, status map[string]json.RawMessage, restarted bool) {
+	dt := m.t.Sub(st.prevT).Seconds()
+	now := map[string]float64{}
+	for i, key := range mongoTotals {
+		v, have := mongoNumber(status, key)
+		if !have || !validNumber(v) || v > maxMongoFigure {
+			continue
+		}
+		now[key] = v
+		if rate, ok := counterRate(st.prevTotal, key, v, dt, restarted); ok {
+			m.add(idxMongoStatus+len(mongoFigures)+3+i, key+mongoRateSuffix, "per-sec", rate, nil)
+		}
+	}
+	st.prevTotal, st.prevT = now, m.t
 }
 
 func mongoNumber(obj map[string]json.RawMessage, key string) (float64, bool) {

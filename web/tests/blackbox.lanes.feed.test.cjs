@@ -77,6 +77,15 @@ test('every new event kind has a sentence that passes the copy lint, and the tim
   assert.deepEqual(lintScreenStrings(entries, deck.terms), []);
 });
 
+test('the recorder service-state event has one generic sentence, is asked for, and the importer writes the kind', () => {
+  assert.ok(read('bbsource', 'servicestate.go').includes('KindServiceState = "service-state"'));
+  assert.ok(L.EVENT_KINDS.includes('service-state'));
+  assert.equal(L.eventText('service-state'), BBL_TEXT.evServiceState);
+  assert.deepEqual(lintScreenStrings([{ id: 'ev.service-state', text: L.eventText('service-state') }], deck.terms), []);
+  // The event's state word does not reach the web (BbEvent has kind, start and end), so an unknown kind stays unmarked.
+  assert.equal(L.eventText('service-state-new'), '');
+});
+
 test('a lane with an importer unit draws nothing from an answer in another unit, and says so', () => {
   const def = L.laneById('mcd');
   const item = (unit, unitMixed = false) => ({ sel: def.sel, unit, unitMixed, count: 1, points: [{ t: 0, min: 5, mean: 5, max: 5, count: 1 }] });
