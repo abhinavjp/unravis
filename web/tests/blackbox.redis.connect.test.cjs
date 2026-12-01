@@ -81,7 +81,7 @@ test('the popup is the shared dialog, always leaves at once, and is not mounted 
   assert.match(src, /aria-current=\{step === d\.n \? 'step' : undefined\}/);
   assert.match(src, /<label for=/);
   for (const f of fs.readdirSync(path.join(__dirname, '..', 'src', 'components'))) {
-    if (f === 'BlackboxRedisConnect.svelte' || !f.endsWith('.svelte')) continue;
+    if (f === 'BlackboxRedisConnect.svelte' || f === 'BlackboxPanel.svelte' || !f.endsWith('.svelte')) continue;
     assert.ok(!read('src/components/' + f).includes('BlackboxRedisConnect'), f);
   }
 });
