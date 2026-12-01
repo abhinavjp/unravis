@@ -76,12 +76,12 @@ func checkGroup(name string) *clicore.Error {
 	return clicore.NewError(clicore.CodeInvalidArgument, "--group "+clicore.Printable(name)+" is not a group of a sample.", "Valid groups: "+strings.Join(GroupNames(), ", ")+".")
 }
 
-// onlyGroup keeps the header of each sample (version, run, sequence, time) and the figures of one group.
+// onlyGroup keeps the header of each sample (version, run, sequence, time), the groups that could not be read, and the figures of one group.
 func onlyGroup(in []blackbox.Sample, group string) []blackbox.Sample {
 	cp := groupCopiers[group]
 	out := make([]blackbox.Sample, len(in))
 	for i := range in {
-		out[i] = blackbox.Sample{V: in[i].V, Run: in[i].Run, Seq: in[i].Seq, T: in[i].T}
+		out[i] = blackbox.Sample{V: in[i].V, Run: in[i].Run, Seq: in[i].Seq, T: in[i].T, Missing: in[i].Missing}
 		cp(&in[i], &out[i])
 	}
 	return out
@@ -140,7 +140,13 @@ func walkNumbers(prefix string, v any, fn func(string, float64)) {
 			fn(prefix, x)
 		}
 	case map[string]any:
-		for k, c := range x {
+		keys := make([]string, 0, len(x))
+		for k := range x {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys) // the same figures are kept every run when the cap is reached
+		for _, k := range keys {
+			c := x[k]
 			name := k
 			if prefix != "" {
 				name = prefix + "." + k

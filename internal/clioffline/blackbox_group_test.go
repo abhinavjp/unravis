@@ -161,3 +161,38 @@ func TestInspectLimitsStillHold(t *testing.T) {
 		t.Errorf("byte cap: %v", e)
 	}
 }
+
+func TestOnlyGroupKeepsWhatCouldNotBeRead(t *testing.T) {
+	in := []blackbox.Sample{{Run: "r1", Seq: 1, CPU: f64(5), MemAvail: u64(9), Missing: []string{"host: slow"}}}
+	out := onlyGroup(in, "cpu")
+	if len(out) != 1 || out[0].CPU == nil || out[0].MemAvail != nil || len(out[0].Missing) != 1 || out[0].Missing[0] != "host: slow" {
+		t.Errorf("%+v", out)
+	}
+}
+
+func TestSummarizeCapKeepsTheSameFiguresEveryRun(t *testing.T) {
+	vals := map[string]float64{}
+	for i := 0; i < maxFigures+50; i++ {
+		vals["k"+strings.Repeat("x", i%7)+string(rune('a'+i%26))+string(rune('a'+(i/26)%26))+string(rune('a'+(i/676)%26))] = float64(i)
+	}
+	var first []string
+	for run := 0; run < 5; run++ {
+		doc := map[string]any{}
+		for k, v := range vals {
+			doc[k] = v
+		}
+		var names []string
+		count := 0
+		walkNumbers("", doc, func(n string, v float64) {
+			count++
+			if count <= maxFigures {
+				names = append(names, n)
+			}
+		})
+		if run == 0 {
+			first = names
+		} else if strings.Join(first, ",") != strings.Join(names, ",") {
+			t.Fatal("the figures visited differ between runs")
+		}
+	}
+}

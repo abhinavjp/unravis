@@ -1,10 +1,12 @@
 package cmdtree
 
 import (
+	"bytes"
 	"strings"
 	"testing"
 
 	"api-audit-explorer/internal/clicore"
+	"api-audit-explorer/internal/clioffline"
 )
 
 func TestBlackboxInspectGroupAndSummaryHoldTheSchema(t *testing.T) {
@@ -62,5 +64,22 @@ func TestBlackboxInspectHelpShowsTheNewFlags(t *testing.T) {
 		if !strings.Contains(r.out+r.err, want) {
 			t.Errorf("help lacks %q", want)
 		}
+	}
+}
+
+func TestSummaryTableShowsPlainNumbers(t *testing.T) {
+	var b bytes.Buffer
+	figs := []clioffline.Figure{{Name: "memAvail", Count: 2, Min: 8589934592, Max: 8589934592, Avg: 8589934592}, {Name: "cpu", Count: 3, Min: 0, Max: 33.3333333, Avg: 0.5}}
+	if err := summaryTable(&b, figs); err != nil {
+		t.Fatal(err)
+	}
+	out := b.String()
+	for _, want := range []string{"8589934592", "33.333", "0.5"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("table lacks %q: %s", want, out)
+		}
+	}
+	if strings.Contains(out, "e+") {
+		t.Errorf("exponent in the table: %s", out)
 	}
 }

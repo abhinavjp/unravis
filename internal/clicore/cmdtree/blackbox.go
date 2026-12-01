@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -91,7 +92,9 @@ func summaryTable(w io.Writer, figs []clioffline.Figure) error {
 	if _, err := fmt.Fprintln(w); err != nil {
 		return err
 	}
-	g := func(v float64) string { return strconv.FormatFloat(v, 'g', 6, 64) }
+	g := func(v float64) string {
+		return strings.TrimRight(strings.TrimRight(strconv.FormatFloat(v, 'f', 3, 64), "0"), ".")
+	} // plain digits, never 8.58e+09; at most 3 decimals
 	rows := make([][]string, len(figs))
 	for i, f := range figs {
 		rows[i] = []string{clicore.Printable(f.Name), strconv.Itoa(f.Count), g(f.Min), g(f.Max), g(f.Avg)}
