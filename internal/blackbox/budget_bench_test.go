@@ -34,9 +34,10 @@ const (
 	// benchInterval is the base sampling interval the gate budgets against.
 	benchInterval = 15
 	// benchMaxAllocsPerTick bounds per-tick allocations. The measured figure
-	// is ~90 allocs/tick (recorded in the BBX-1-09 report); the limit keeps
-	// ~4x headroom so the gate is stable, not flaky.
-	benchMaxAllocsPerTick = 400
+	// is ~125 allocs/tick and ~24 KB/tick; the limits sit at about 2x so a
+	// collector that doubles its cost fails. Counts and bytes do not depend on timing.
+	benchMaxAllocsPerTick = 250
+	benchMaxBytesPerTick  = 50000
 	// benchInvalidPath is read with a non-zero PDH status on every tick. Its
 	// field must stay absent from the sample: missing is never 0.
 	benchInvalidPath  = `\Memory\Pool Nonpaged Bytes`
@@ -271,8 +272,14 @@ func checkGate(t *testing.T, perTick time.Duration, allocsPerTick, bytesPerTick 
 	if perTick > 75*time.Millisecond {
 		t.Errorf("a tick takes %v; the budget is 75 ms (0.5%% of one core at 15 s)", perTick)
 	}
+	if raceEnabled {
+		return // the race detector changes allocation counts and sizes
+	}
 	if allocsPerTick > benchMaxAllocsPerTick {
 		t.Errorf("%d allocs/tick; the gate allows %d", allocsPerTick, benchMaxAllocsPerTick)
+	}
+	if bytesPerTick > benchMaxBytesPerTick {
+		t.Errorf("%d bytes/tick; the gate allows %d", bytesPerTick, benchMaxBytesPerTick)
 	}
 }
 

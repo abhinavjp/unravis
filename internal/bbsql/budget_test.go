@@ -32,7 +32,7 @@ const (
 	// C13 is a CPU budget, not a wall-clock one: 1% of one core over a 15 s tick
 	// is 150 ms of process CPU per tick.
 	budgetMeanTickCPU  = 150 * time.Millisecond
-	budgetTickAllocCap = 10 << 20
+	budgetTickAllocCap = 512 << 10 // measured about 245 KB a tick
 	budgetGoroutineCap = 0
 	// C13's literal per-sample byte bound. Reported, not relaxed (owner decision).
 	c13SampleByteBound = 2048
@@ -485,7 +485,7 @@ func TestSQLBudget(t *testing.T) {
 
 	bench := testing.Benchmark(BenchmarkSQLTick)
 	t.Logf("allocations: %d B/tick, %d allocs/tick (cap %d B)", bench.AllocedBytesPerOp(), bench.AllocsPerOp(), budgetTickAllocCap)
-	if bench.AllocedBytesPerOp() >= budgetTickAllocCap {
+	if !raceEnabled && bench.AllocedBytesPerOp() >= budgetTickAllocCap {
 		t.Errorf("tick allocates %d bytes, want < %d", bench.AllocedBytesPerOp(), budgetTickAllocCap)
 	}
 	if closed != 0 {

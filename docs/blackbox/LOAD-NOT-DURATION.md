@@ -62,26 +62,26 @@ The recorder must cost the server almost nothing, and each group has to stay tha
 | Group | Tier | Cadence | Max bytes per round | Max allocs per round | Measured (bytes, allocs) |
 |---|---|---|---|---|---|
 | `host` | core | every sample | not in this gate (see note 1) | | |
-| `redis` | core | every sample | 9,000 | 130 | 2,756 and 43 |
-| `diskCpu` | core | every sample | 11,000 | 60 | 3,482 and 19 |
-| `memPressure` | core | every sample | 8,500 | 30 | 2,688 and 10 |
-| `iis` | core | every sample | 18,000 | 70 | 5,728 and 23 |
-| `sqlHost` | core | every sample | 6,000 | 70 | 1,936 and 23 |
-| `tcp` | optional | every sample | 9,000 | 35 | 2,903 and 11 |
-| `vm` | optional | every sample | 8,000 | 15 | 2,592 and 5 |
-| `events` | optional | every sample | 2,000 | 40 | 670 and 12 |
-| `dumps` | optional | every sample | 200 | 5 | 51 and 1 |
-| `proc10` | optional | every sample | 17,000 | 50 | 5,520 and 16 |
-| `procIO` | optional | every sample | 19,000 | 80 | 6,288 and 26 |
-| `http` | optional | every sample | 9,000 | 50 | 2,840 and 15 |
-| `aspnet` | optional | every sample | 8,000 | 30 | 2,656 and 9 |
-| `clr` | optional | every sample | 20,000 | 90 | 6,768 and 28 |
-| `extraCounters` | optional | every sample | 17,000 | 65 | 5,400 and 21 |
-| `facts` | optional | once an hour (catalogue default) | 100,000 | 700 | about 33,700 and 222 |
-| `paths` | optional | once an hour (catalogue default) | 8,000 | 70 | 2,456 and 22 |
-| `sqlLog` | optional | once a minute (the group polls itself) | 10,000 | 55 | 3,149 and 17 (see note 2) |
+| `redis` | core | every sample | 6,000 | 90 | 2,897 and 44 |
+| `diskCpu` | core | every sample | 7,000 | 40 | 3,482 and 19 |
+| `memPressure` | core | every sample | 5,500 | 20 | 2,688 and 10 |
+| `iis` | core | every sample | 11,500 | 46 | 5,728 and 23 |
+| `sqlHost` | core | every sample | 3,900 | 46 | 1,936 and 23 |
+| `tcp` | optional | every sample | 6,000 | 25 | 2,935 and 11 |
+| `vm` | optional | every sample | 5,200 | 10 | 2,592 and 5 |
+| `events` | optional | every sample | 1,400 | 25 | 670 and 12 |
+| `dumps` | optional | every sample | 200 | 4 | 51 and 1 (loose on purpose: at one allocation a tight limit would fail on a stray one) |
+| `proc10` | optional | every sample | 11,000 | 33 | 5,520 and 16 |
+| `procIO` | optional | every sample | 13,000 | 55 | 6,288 and 26 |
+| `http` | optional | every sample | 5,700 | 30 | 2,840 and 15 |
+| `aspnet` | optional | every sample | 5,400 | 18 | 2,656 and 9 |
+| `clr` | optional | every sample | 14,000 | 56 | 6,768 and 28 |
+| `extraCounters` | optional | every sample | 11,000 | 45 | 5,400 and 21 |
+| `facts` | optional | once an hour (catalogue default) | 68,000 | 450 | about 33,700 and 222 |
+| `paths` | optional | once an hour (catalogue default) | 5,000 | 45 | 2,456 and 22 |
+| `sqlLog` | optional | once a minute (the group polls itself) | 7,500 | 35 | 3,731 and 17 (see note 2) |
 
-Limits are about three times the measured figure, rounded up to a clean number. Nothing is near 1 MB: the most expensive group is `facts` at about 34 KB, once an hour. Figures are per round in which the group runs, over fakes, on the day the row was set; they are not a promise for live servers.
+Limits are about twice the measured figure, rounded up to a clean number. Nothing is near 1 MB: the most expensive group is `facts` at about 34 KB, once an hour. Figures are per round in which the group runs, over fakes, on the day the row was set; they are not a promise for live servers.
 
 Notes.
 
@@ -105,6 +105,22 @@ Three groups run less often than every sample: `facts` and `paths` (once an hour
 - No live CPU. The figures are allocations over fakes. The native work of a group (performance counters, registry, Windows event log, the TCP table, file reads) is not measured, and the fake counter source returns every fixture reading on each call, which adds the same small fixture cost to every counter group.
 - Live numbers come from the recorder on UK-01 (its own CPU, heap and private bytes in `status`).
 - It does not measure the Windows API cost of `facts`, `events` or `sqlLog`, only what the group allocates around it.
+
+### Footprint budget numbers
+
+Packet FPT tightened the deterministic limits (allocation counts, bytes allocated, retained heap) to about twice the measured cost, so a collector that gets twice as expensive fails CI. Wall-time and CPU-time limits and the 32 MiB heap and 128 MiB private-bytes caps were left alone on purpose. These numbers are measured over fakes on a developer PC, not on a live server. Retained-heap growth depends on the garbage collector, so it gets about 5x (128 KiB against 19 to 24 KiB measured); counts and bytes allocated do not depend on timing, so they get about 2x, except `dumps`, which is floored. The allocation checks are skipped under the race detector (it changes counts and sizes); the normal `go test` run enforces them. The per-group rows are in the table above.
+
+| Test | What it measures | Measured | Limit | Headroom |
+|---|---|---|---|---|
+| `TestCompositionFootprintGate` (bytes) | bytes allocated per tick, whole recorder over fakes | about 73,500 | 150,000 | about 2.0x |
+| `TestCompositionFootprintGate` (retained) | retained heap growth over the run | about 19,300 | 65,536 | about 3.4x |
+| `TestBudgetTickStaysInTheBudget` (allocs) | allocations per tick, six fake counter groups | about 124 | 250 | about 2.0x |
+| `TestBudgetTickStaysInTheBudget` (bytes) | bytes allocated per tick, same rig (now enforced, was only logged) | about 24,400 | 50,000 | about 2.0x |
+| `TestSQLBudget` | bytes allocated per SQL tick, realistic tier | about 245,500 | 524,288 | about 2.1x |
+| `TestBigStatusStaysUnderCaps` | allocations to parse the big Mongo serverStatus reply | 19 | 40 | about 2.1x |
+| `TestRepl40Members` | allocations to parse the 40-member reply | 81 | 170 | about 2.1x |
+
+Not changed: the SQL per-sample 2 KB bound (already reported and failed as designed), the at-cap SQL tick cap (128 KiB against 71 KB measured, under 2x), the SQL working-set growth cap (real RSS, timing and GC dependent). The Mongo round test in `mongo_test.go` was set to 27,000 B and 240 allocations to match the `mongo` row.
 
 ### Rule for a new group
 

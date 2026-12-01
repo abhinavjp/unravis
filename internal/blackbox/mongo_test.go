@@ -587,11 +587,11 @@ func TestMongoGroupCloseClosesTheSession(t *testing.T) {
 	}
 }
 
-// Per-round caps over the M3 fixtures (serverstatus_big.json, replset_40.json): about three times the measured figure.
+// Per-round caps over the M3 fixtures (serverstatus_big.json, replset_40.json): about twice the measured figure.
 // The same figures are in pgBudgets, which runs the group through the real recorder.
 const (
-	mongoRoundMaxBytes  = 39000 // measured 12944 B
-	mongoRoundMaxAllocs = 350   // measured 117 allocs
+	mongoRoundMaxBytes  = 27000 // measured about 13000 B
+	mongoRoundMaxAllocs = 240   // measured about 117 allocs
 )
 
 func TestMongoRoundBudgetBytesAndAllocs(t *testing.T) {
@@ -635,7 +635,7 @@ func TestMongoRoundBudgetBytesAndAllocs(t *testing.T) {
 	}
 	bytes, allocs = bytes/rounds, allocs/rounds
 	t.Logf("mongo round: %d B, %d allocs", bytes, allocs)
-	if bytes > mongoRoundMaxBytes || allocs > mongoRoundMaxAllocs {
+	if !raceEnabled && (bytes > mongoRoundMaxBytes || allocs > mongoRoundMaxAllocs) {
 		t.Errorf("a Mongo round allocated %d B and %d objects; caps are %d B and %d objects", bytes, allocs, mongoRoundMaxBytes, mongoRoundMaxAllocs)
 	}
 }
