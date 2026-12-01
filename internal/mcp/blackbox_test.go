@@ -129,7 +129,7 @@ func (f *bbFake) serve(w http.ResponseWriter, r *http.Request) {
 	f.mu.Unlock()
 	if status != 0 {
 		w.WriteHeader(status)
-		io.WriteString(w, "internal detail ubk-PLANTEDSECRET")
+		_, _ = io.WriteString(w, "internal detail ubk-PLANTEDSECRET")
 		return
 	}
 	var out any
@@ -148,7 +148,7 @@ func (f *bbFake) serve(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(404)
 		return
 	}
-	json.NewEncoder(w).Encode(out)
+	_ = json.NewEncoder(w).Encode(out)
 }
 
 func bbArgsOf(m map[string]any) json.RawMessage {
