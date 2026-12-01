@@ -58,11 +58,12 @@ func (c *volumeCache) get(now time.Time) []VolumeFree {
 }
 
 // fixedVolumes keeps the fixed volumes that were read without error, at most
-// MaxVolumes. A volume that errors is left out, never written as zero.
+// MaxVolumes. A volume that errors or reports no size is left out, never
+// written as zero.
 func fixedVolumes(in []VolumeRead) []VolumeFree {
 	var out []VolumeFree
 	for _, v := range in {
-		if !v.Fixed || v.Err != nil || v.Letter == "" {
+		if !v.Fixed || v.Err != nil || v.Letter == "" || v.Info.Total == 0 {
 			continue
 		}
 		if len(out) == MaxVolumes {

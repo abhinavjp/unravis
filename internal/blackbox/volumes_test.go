@@ -1,6 +1,7 @@
 package blackbox
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"testing"
@@ -21,7 +22,8 @@ func fixedVol(letter string) VolumeRead {
 func TestVolumesOnlyFixedAndReadable(t *testing.T) {
 	f := &fakeVolumes{list: []VolumeRead{
 		fixedVol("C"),
-		{Letter: "E"}, // removable
+		{Letter: "E"},              // removable
+		{Letter: "G", Fixed: true}, // read without error but no size
 		{Letter: "D", Fixed: true, Err: errors.New("not ready")},
 		fixedVol("F"),
 	}}
@@ -59,6 +61,37 @@ func TestVolumesCachedForAMinute(t *testing.T) {
 	c.get(t0.Add(61 * time.Second))
 	if f.calls != 2 {
 		t.Fatalf("lister called %d times after a minute, want 2", f.calls)
+	}
+}
+
+func TestVolumesClockWentBackReadsAgain(t *testing.T) {
+	f := &fakeVolumes{list: []VolumeRead{fixedVol("C")}}
+	c := volumeCache{lister: f}
+	t0 := time.Unix(1000, 0)
+	c.get(t0)
+	c.get(t0.Add(-10 * time.Second))
+	if f.calls != 2 {
+		t.Fatalf("lister called %d times after the clock went back, want 2", f.calls)
+	}
+}
+
+func TestTickPutsVolumesOnSampleOnlyWithLister(t *testing.T) {
+	read := func(g *rig) Sample {
+		t.Helper()
+		g.r.Tick(g.clk.t)
+		got, _, err := ReadSamples(context.Background(), portableFolderSource(g.s.Dir()), g.s.Manifest(), t0, t0.Add(time.Hour))
+		if err != nil || len(got) != 1 {
+			t.Fatalf("read back %d samples: %v, want 1", len(got), err)
+		}
+		return got[0]
+	}
+	with := newRig(t, nil)
+	with.r.vols.lister = &fakeVolumes{list: []VolumeRead{fixedVol("C")}}
+	if s := read(with); len(s.Volumes) != 1 || s.Volumes[0].D != "C" {
+		t.Fatalf("volumes %+v, want C", s.Volumes)
+	}
+	if s := read(newRig(t, nil)); s.Volumes != nil {
+		t.Fatalf("volumes %+v, want none without a lister", s.Volumes)
 	}
 }
 
