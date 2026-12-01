@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "highlights": [
+    {
+      "label": "Blackbox",
+      "text": "In the SQL Server query list, each row now shows the lifetime totals next to the change over the interval."
+    }
+  ],
+  "changes": [
+    "The query rows keep their order (largest change over the interval first) and now also carry the cumulative executions, CPU, elapsed time and reads."
+  ]
+}

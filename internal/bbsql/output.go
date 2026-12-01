@@ -132,6 +132,8 @@ var rowSpecs = map[reflect.Type]rowSpec{
 		// BL-815: NULL for every group with no head-blocked request, and absent
 		// in recordings from before the columns existed. Neither is an error.
 		"headSessionId": {nullable: true}, "headQueryHash": {nullable: true},
+		// BL-819: absent in older recordings; maint_pct is NULL without a maintenance command.
+		"maintOps": {nullable: true}, "maintMaxPct": {nullable: true},
 	}},
 	reflect.TypeOf(Waits{}): {cols: map[string]colRule{
 		"waitType": req(), "deltaMs": req(), "deltaTasks": req(),
@@ -194,15 +196,22 @@ func validateRowSpec(keyed map[string]any, spec rowSpec) error {
 // the all-zero "none". Recordings written before BL-815 carry neither key, which
 // reads the same as nil: unknown, never zero. ValidRequests is the one shape
 // check, shared by the writer's decode and the reader.
+//
+// MaintOps and MaintMaxPct (BL-819) count the requests in the group whose command
+// is a backup, restore or DBCC, and give their highest percent_complete (0..100).
+// A group with none carries neither key: zero is never stored. MaintMaxPct is nil
+// too when no such request reports a percentage. No command text is read.
 type Requests struct {
-	WaitType      string  `json:"waitType"`
-	Tasks         uint32  `json:"tasks"`
-	MaxWaitMs     uint64  `json:"maxWaitMs"`
-	Blocked       uint32  `json:"blocked"`
-	HeadBlockers  uint32  `json:"headBlockers"`
-	MaxBlockMs    uint64  `json:"maxBlockMs"`
-	HeadSessionID *uint32 `json:"headSessionId,omitempty"`
-	HeadQueryHash *string `json:"headQueryHash,omitempty"`
+	WaitType      string   `json:"waitType"`
+	Tasks         uint32   `json:"tasks"`
+	MaxWaitMs     uint64   `json:"maxWaitMs"`
+	Blocked       uint32   `json:"blocked"`
+	HeadBlockers  uint32   `json:"headBlockers"`
+	MaxBlockMs    uint64   `json:"maxBlockMs"`
+	HeadSessionID *uint32  `json:"headSessionId,omitempty"`
+	HeadQueryHash *string  `json:"headQueryHash,omitempty"`
+	MaintOps      uint32   `json:"maintOps,omitempty"`
+	MaintMaxPct   *float64 `json:"maintMaxPct,omitempty"`
 }
 
 // Waits (bb:waits, BL-102): decode holds the cumulative wait_time_ms /
@@ -279,6 +288,7 @@ var columnKeys = map[string]string{
 	"wait_type": "waitType", "tasks": "tasks", "max_wait_ms": "maxWaitMs",
 	"blocked": "blocked", "head_blockers": "headBlockers", "max_block_ms": "maxBlockMs",
 	"head_spid": "headSessionId", "head_qhash": "headQueryHash",
+	"maint_ops": "maintOps", "maint_pct": "maintMaxPct",
 	"wait_time_ms": "deltaMs", "waiting_tasks_count": "deltaTasks",
 	"current_tasks": "currentTasks", "runnable_tasks": "runnableTasks",
 	"pool_id":               "poolId",

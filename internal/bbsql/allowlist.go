@@ -30,6 +30,9 @@ const setPrefix = "SET NOCOUNT ON; SET LOCK_TIMEOUT 1000; SET DEADLOCK_PRIORITY 
 // no running request (a sleeping session with an open transaction) has no
 // b-row: its hash is the all-zero hash, which Decode turns into "unknown". No
 // extra statement, no extra source: the same self-join already read.
+// BL-819: two more aggregates over the same rows count the requests whose
+// command is a backup, restore or DBCC (a closed list matched in SQL; the command
+// text is never output) and give their highest percent_complete (NULL when none).
 // TOP 256 is the C6 cap in SQL (defense in depth; the reader stops at 257).
 const stmtRequests = setPrefix + `SELECT TOP 257 ISNULL(r.wait_type, N'') AS wait_type,
   COUNT(*) AS tasks,
@@ -38,7 +41,9 @@ const stmtRequests = setPrefix + `SELECT TOP 257 ISNULL(r.wait_type, N'') AS wai
   COUNT(DISTINCT CASE WHEN r.blocking_session_id > 0 AND ISNULL(b.blocking_session_id, 0) = 0 THEN r.blocking_session_id END) AS head_blockers,
   MAX(CASE WHEN r.blocking_session_id > 0 THEN r.wait_time ELSE 0 END) AS max_block_ms,
   CAST(SUBSTRING(MAX(CASE WHEN r.blocking_session_id > 0 AND ISNULL(b.blocking_session_id, 0) = 0 THEN CAST(r.wait_time AS binary(4)) + CAST(r.blocking_session_id AS binary(4)) + ISNULL(b.query_hash, CAST(0 AS binary(8))) END), 5, 4) AS int) AS head_spid,
-  CONVERT(varchar(18), SUBSTRING(MAX(CASE WHEN r.blocking_session_id > 0 AND ISNULL(b.blocking_session_id, 0) = 0 THEN CAST(r.wait_time AS binary(4)) + CAST(r.blocking_session_id AS binary(4)) + ISNULL(b.query_hash, CAST(0 AS binary(8))) END), 9, 8), 1) AS head_qhash
+  CONVERT(varchar(18), SUBSTRING(MAX(CASE WHEN r.blocking_session_id > 0 AND ISNULL(b.blocking_session_id, 0) = 0 THEN CAST(r.wait_time AS binary(4)) + CAST(r.blocking_session_id AS binary(4)) + ISNULL(b.query_hash, CAST(0 AS binary(8))) END), 9, 8), 1) AS head_qhash,
+  SUM(CASE WHEN r.command IN (N'BACKUP DATABASE', N'BACKUP LOG', N'RESTORE DATABASE', N'RESTORE LOG', N'DBCC') THEN 1 ELSE 0 END) AS maint_ops,
+  MAX(CASE WHEN r.command IN (N'BACKUP DATABASE', N'BACKUP LOG', N'RESTORE DATABASE', N'RESTORE LOG', N'DBCC') THEN r.percent_complete END) AS maint_pct
 FROM sys.dm_exec_requests AS r
 LEFT JOIN sys.dm_exec_requests AS b ON b.session_id = r.blocking_session_id
 WHERE r.session_id <> @@SPID

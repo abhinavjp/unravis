@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "highlights": [
+    {
+      "label": "Blackbox",
+      "text": "The SQL Server recorder now tries to note how many backups, restores and integrity checks are running at each moment, and how far along the furthest one is (not yet confirmed on a live SQL Server)."
+    }
+  ],
+  "changes": [
+    "This comes from the running-requests read the recorder already makes: no new query, and no command text is read or stored."
+  ]
+}

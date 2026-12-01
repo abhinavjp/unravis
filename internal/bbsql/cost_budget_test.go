@@ -139,7 +139,7 @@ func TestRequestsBlockerIdentityCost(t *testing.T) {
 		}
 	}
 	// Exactly the six original columns plus the two identity ones, in a fixed order.
-	want := []string{"wait_type", "tasks", "max_wait_ms", "blocked", "head_blockers", "max_block_ms", "head_spid", "head_qhash"}
+	want := []string{"wait_type", "tasks", "max_wait_ms", "blocked", "head_blockers", "max_block_ms", "head_spid", "head_qhash", "maint_ops", "maint_pct"}
 	if got := outputColumns(t, text); strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Errorf("bb:requests columns = %v, want %v", got, want)
 	}
