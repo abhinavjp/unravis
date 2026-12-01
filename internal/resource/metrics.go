@@ -228,12 +228,16 @@ var rules = []rule{
 	{id: RedisOps, sources: redisInfo, kind: "metric", unit: "per-sec", when: []cond{metricIs("instantaneous_ops_per_sec")}},
 
 	// Mongo serverStatus and mongostat.
-	{id: MongoQueue, sources: mongoSS, kind: "metric", unit: "count", when: []cond{metricIs("globalLock.currentQueue.total")}},
+	// The Blackbox recording (bbsource/mongo.go) names the same serverStatus figures "mongo.<field>"; like mongostat it keeps
+	// the queue as readers and writers apart.
+	{id: MongoQueue, sources: mongoSS, kind: "metric", unit: "count", when: []cond{
+		metricIs("globalLock.currentQueue.total", "mongo.queueReaders", "mongo.queueWriters")}},
 	{id: MongoQueue, sources: mongostat, kind: "metric", unit: "count", when: []cond{metricIs("qr", "qw")}},
-	{id: MongoConns, sources: mongoSS, kind: "metric", unit: "count", when: []cond{metricIs("connections.current")}},
+	{id: MongoConns, sources: mongoSS, kind: "metric", unit: "count", when: []cond{metricIs("connections.current", "mongo.connCurrent")}},
 	{id: MongoConns, sources: mongostat, kind: "metric", unit: "count", when: []cond{metricIs("conn")}},
 	{id: MongoConnsRejected, sources: mongoSS, kind: "metric", unit: "count", cumulative: true, when: []cond{metricIs("connections.rejected")}},
-	{id: MongoWTDirty, sources: mongoSS, kind: "metric", unit: "bytes", when: []cond{metricIs("wiredTiger.cache.tracked dirty bytes in the cache")}},
+	{id: MongoWTDirty, sources: mongoSS, kind: "metric", unit: "bytes", when: []cond{
+		metricIs("wiredTiger.cache.tracked dirty bytes in the cache", "mongo.cacheDirtyBytes")}},
 	{id: MongoWTDirty, sources: mongostat, kind: "metric", unit: unitKeep, when: []cond{metricIs("dirty")}},
 
 	// SQL Server memory grants waiting (D6).
