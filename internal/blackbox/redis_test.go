@@ -42,7 +42,7 @@ func newRedisFake(t *testing.T) *redisFake {
 	// The fake is this test program, which is not an installed service: on Windows the real check would refuse it.
 	// Tests of the refusal set their own stub.
 	oldCheck := bbredis.ListenerCheck
-	bbredis.ListenerCheck = func(int) error { return nil }
+	bbredis.ListenerCheck = func(*bbredis.Client, int) error { return nil }
 	t.Cleanup(func() { bbredis.ListenerCheck = oldCheck })
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -444,7 +444,7 @@ func TestRedisPasswordIsNotSentToAnUntrustedListener(t *testing.T) {
 		t.Fatal(err)
 	}
 	old := bbredis.ListenerCheck
-	bbredis.ListenerCheck = func(int) error { return bbredis.ErrUntrustedListener }
+	bbredis.ListenerCheck = func(*bbredis.Client, int) error { return bbredis.ErrUntrustedListener }
 	defer func() { bbredis.ListenerCheck = old }()
 	g, _ := newRedisGroup(GroupDeps{Config: cfg})
 	defer func() { _ = g.(*redisGroup).Close() }()

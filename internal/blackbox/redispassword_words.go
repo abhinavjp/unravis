@@ -15,6 +15,7 @@ var redisReasonWords = map[string]string{
 	"redis-not-trusted":      "The program on the Redis port is not an installed program or a service. The password was not sent and nothing was saved.",
 	"redis-user-invalid":     "The Redis user name is not valid. Use 1 to 64 characters with no space or line break.",
 	"redis-no-acl":           "This Redis is older than version 6, so it has no separate users. Use its password without a user name. Nothing was saved.",
+	"login-handover":         "The password was not handed over in time, or was already used. Type it again and press Save.",
 	"redis-user-cannot-read": "That Redis user may not run the commands the recorder needs (PING and INFO). Nothing was saved.",
 }
 

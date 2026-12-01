@@ -154,7 +154,7 @@ func miniRedis(t *testing.T, pingAnswer string) (port int, words func() []string
 	// The fake is this test program, which is not an installed service: on Windows the real check would refuse it.
 	// Tests of the refusal set their own stub.
 	oldCheck := bbredis.ListenerCheck
-	bbredis.ListenerCheck = func(int) error { return nil }
+	bbredis.ListenerCheck = func(*bbredis.Client, int) error { return nil }
 	t.Cleanup(func() { bbredis.ListenerCheck = oldCheck })
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -227,7 +227,7 @@ func TestRedisCheckSendsThePasswordOnlyWhereItIsAskedForAndTrusted(t *testing.T)
 	// A Redis that asks, behind a listener that is not trusted: nothing is sent.
 	port, words = miniRedis(t, "-NOAUTH Authentication required.\r\n")
 	old := bbredis.ListenerCheck
-	bbredis.ListenerCheck = func(int) error { return bbredis.ErrUntrustedListener }
+	bbredis.ListenerCheck = func(*bbredis.Client, int) error { return bbredis.ErrUntrustedListener }
 	err := redisCheck(port, "", "pw")
 	bbredis.ListenerCheck = old
 	if !errors.Is(err, errRedisNotTrusted) {

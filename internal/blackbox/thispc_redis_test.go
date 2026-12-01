@@ -52,7 +52,7 @@ func TestRedisOpsNeedAdminAndSetNeedsGuard(t *testing.T) {
 
 func TestRedisReasonWordsCoverEveryHelperReason(t *testing.T) {
 	reasons := []string{"redis-password-invalid", "redis-unreachable", "redis-password-refused", "redis-password-save", "redis-no-password",
-		"redis-not-trusted", "redis-user-invalid", "redis-no-acl", "redis-user-cannot-read"}
+		"redis-not-trusted", "redis-user-invalid", "redis-no-acl", "redis-user-cannot-read", "login-handover"}
 	if len(redisReasonWords) != len(reasons) {
 		t.Errorf("the table has %d reasons, want %d", len(redisReasonWords), len(reasons))
 	}
@@ -61,7 +61,7 @@ func TestRedisReasonWordsCoverEveryHelperReason(t *testing.T) {
 			t.Errorf("no sentence for %s", r)
 		}
 	}
-	if _, ok := RedisReasonWords("login-handover"); ok {
-		t.Error("a reason outside the nine has a sentence")
+	if _, ok := RedisReasonWords("made-up"); ok {
+		t.Error("a reason outside the table has a sentence")
 	}
 }

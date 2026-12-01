@@ -224,7 +224,7 @@ func TestSetRedisNeverEchoesTheSecret(t *testing.T) {
 func scriptRedis(t *testing.T, reply func(words []string) string) (port int, sent func() [][]string) {
 	t.Helper()
 	oldCheck := bbredis.ListenerCheck
-	bbredis.ListenerCheck = func(int) error { return nil }
+	bbredis.ListenerCheck = func(*bbredis.Client, int) error { return nil }
 	t.Cleanup(func() { bbredis.ListenerCheck = oldCheck })
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

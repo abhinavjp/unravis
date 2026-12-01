@@ -99,6 +99,10 @@ func (h *handler) bbRedisCheck(w http.ResponseWriter, r *http.Request) {
 	if !h.bbReady(w) {
 		return
 	}
+	if !h.tests.allow() { // a fresh look starts a helper program: keep it to the same few a minute as the other tests
+		writeError(w, http.StatusTooManyRequests, "Too many checks in the last minute. Wait a minute, then try again.")
+		return
+	}
 	entries, err := h.bb.deps.Store.List()
 	if err != nil {
 		bbStoreFailure(w, err)

@@ -125,7 +125,10 @@ func (h *handler) bbRedisCredential(w http.ResponseWriter, r *http.Request) {
 	ho := keeper.SecretHandover{ID: bbRedisDemoHandoverID}
 	if !h.demo {
 		var err error
-		ho, err = k.HandoverSecret(ctx, "redis", req.User, req.Password)
+		// A request that is cancelled after the keeper stored the secret must still learn its id, or it cannot revoke it.
+		hctx, hcancel := context.WithTimeout(context.WithoutCancel(ctx), bbActionTimeout)
+		ho, err = k.HandoverSecret(hctx, "redis", req.User, req.Password)
+		hcancel()
 		req = bbRedisCredentialReq{} // the helper runs long; it does not need these strings
 		if err != nil {
 			if !writeKeeperError(w, err) {

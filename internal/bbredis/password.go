@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"api-audit-explorer/internal/sealedfile"
 )
@@ -28,12 +29,13 @@ type passwordDoc struct {
 	Pass string `json:"password"`
 }
 
-// ValidUser says whether user can be stored: 1 to 64 bytes, no control character, no space, no DEL.
+// ValidUser says whether user can be stored: 1 to 64 bytes of valid UTF-8, no control character (C0 or C1), no space, no DEL.
+// The key keeper applies the same rule, so a name is never valid for one and refused by the other.
 func ValidUser(user string) bool {
 	if user == "" || len(user) > 64 {
 		return false
 	}
-	return !strings.ContainsFunc(user, func(r rune) bool { return r <= 0x20 || r == 0x7f })
+	return utf8.ValidString(user) && !strings.ContainsFunc(user, func(r rune) bool { return r <= 0x20 || r == 0x7f || (r >= 0x80 && r < 0xa0) })
 }
 
 func passwordPath(dir string) string { return filepath.Join(dir, PasswordFile) }

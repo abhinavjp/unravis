@@ -74,6 +74,9 @@ func TestCredentialRejectsBadUser(t *testing.T) {
 	if ValidUser("") {
 		t.Error("an empty name is not a valid user (the default user is stored as no user)")
 	}
+	if ValidUser("a\u0085b") || ValidUser("a\xffb") {
+		t.Error("a C1 control character or invalid UTF-8 must be refused (the keeper refuses them too)")
+	}
 	if !ValidUser(strings.Repeat("u", 64)) {
 		t.Error("64 bytes must be valid")
 	}

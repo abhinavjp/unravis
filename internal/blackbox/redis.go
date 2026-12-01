@@ -266,7 +266,7 @@ func (g *redisGroup) connect(deadline time.Time) string {
 		}
 		// Loopback does not say who answers: any local user can open a port. The password is sent only when the
 		// program on the port is an installed one or a service account.
-		if bbredis.ListenerCheck(g.cfg.RedisPort()) != nil {
+		if bbredis.ListenerCheck(c, g.cfg.RedisPort()) != nil {
 			return g.hold(RedisNotTrusted)
 		}
 		var aerr error

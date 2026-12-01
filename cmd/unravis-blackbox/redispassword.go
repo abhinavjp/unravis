@@ -85,7 +85,7 @@ func redisCheck(port int, user, password string) error {
 	case password == "":
 		return errRedisRefused
 	}
-	if bbredis.ListenerCheck(port) != nil {
+	if bbredis.ListenerCheck(c, port) != nil {
 		return errRedisNotTrusted
 	}
 	if err := redisAuth(c, user, password); err != nil {

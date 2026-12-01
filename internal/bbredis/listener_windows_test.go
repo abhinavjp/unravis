@@ -1,0 +1,74 @@
+//go:build windows
+
+package bbredis
+
+import (
+	"net"
+	"os"
+	"testing"
+	"time"
+)
+
+// The owner of the server end of a connection is found from that connection's own row, not from whoever listens.
+func TestPeerPIDsNamesTheProcessThatAcceptedThisConnection(t *testing.T) {
+	ln, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Skip("no loopback listener: " + err.Error())
+	}
+	defer ln.Close()
+	accepted := make(chan net.Conn, 1)
+	go func() {
+		if c, aerr := ln.Accept(); aerr == nil {
+			accepted <- c
+		}
+	}()
+	conn, err := net.DialTimeout("tcp4", ln.Addr().String(), 2*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	srv := <-accepted
+	defer srv.Close()
+
+	port := ln.Addr().(*net.TCPAddr).Port
+	local := conn.LocalAddr().(*net.TCPAddr).Port
+	pids, err := peerPIDs(port, local)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pids) != 1 || int(pids[0]) != os.Getpid() {
+		t.Fatalf("owner of the accepted end = %v, want only this process (%d)", pids, os.Getpid())
+	}
+	if other, _ := peerPIDs(port, local+1); len(other) != 0 {
+		t.Fatalf("a connection that does not exist has an owner: %v", other)
+	}
+}
+
+// A program an ordinary user started (a test run is one) is not trusted, whatever folder its file is in.
+func TestListenerTrustedRefusesAUserProcess(t *testing.T) {
+	ln, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Skip("no loopback listener: " + err.Error())
+	}
+	defer ln.Close()
+	go func() {
+		if c, aerr := ln.Accept(); aerr == nil {
+			defer c.Close()
+			time.Sleep(2 * time.Second)
+		}
+	}()
+	c, err := Dial(ln.Addr().(*net.TCPAddr).Port, 2*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if pidTrusted(uint32(os.Getpid())) {
+		t.Skip("running as a service: a user process cannot be tested here")
+	}
+	if err := listenerTrusted(c, ln.Addr().(*net.TCPAddr).Port); err != ErrUntrustedListener {
+		t.Fatalf("listenerTrusted = %v, want ErrUntrustedListener", err)
+	}
+	if err := listenerTrusted(nil, 1); err != ErrUntrustedListener {
+		t.Fatalf("a missing connection must not be trusted, got %v", err)
+	}
+}
