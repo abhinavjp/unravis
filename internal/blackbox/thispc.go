@@ -44,7 +44,7 @@ const (
 	OpSetRedisPassword   Op = "set-redis-password" //nolint:gosec // an operation name, not a credential
 	OpClearRedisPassword Op = "clear-redis-password"
 	// OpSetMongoCredentials tests a Mongo login the key keeper holds and saves it sealed; OpClearMongoCredentials deletes the saved one.
-	OpSetMongoCredentials   Op = "set-mongo-credentials" //nolint:gosec // an operation name, not a credential
+	OpSetMongoCredentials   Op = "set-mongo-credentials"   //nolint:gosec // an operation name, not a credential
 	OpClearMongoCredentials Op = "clear-mongo-credentials" //nolint:gosec // an operation name, not a credential
 )
 
