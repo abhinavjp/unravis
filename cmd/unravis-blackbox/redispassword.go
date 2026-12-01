@@ -9,6 +9,7 @@ package main
 // fixed sentence.
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -21,7 +22,10 @@ import (
 	"api-audit-explorer/internal/blackbox"
 )
 
-const maxRedisPasswordInput = 1 << 10
+const (
+	maxRedisPasswordInput   = 1 << 10
+	maxRedisCredentialInput = 5 << 10 // room for the JSON around a 256 byte password and a 64 byte user name
+)
 
 // Fixed reasons of the Redis password commands.
 const (
@@ -31,6 +35,10 @@ const (
 	reasonRedisSave        = "redis-password-save"
 	reasonRedisNoPassword  = "redis-no-password"
 	reasonRedisNotTrusted  = "redis-not-trusted"
+
+	reasonRedisUserInvalid    = "redis-user-invalid"
+	reasonRedisNoACL          = "redis-no-acl"
+	reasonRedisUserCannotRead = "redis-user-cannot-read"
 )
 
 var redisReasonSentences = map[string]string{
@@ -40,6 +48,10 @@ var redisReasonSentences = map[string]string{
 	reasonRedisSave:        "The Redis password could not be saved or removed.",
 	reasonRedisNoPassword:  "This Redis does not ask for a password. Nothing was saved and nothing was sent.",
 	reasonRedisNotTrusted:  "The program on the Redis port is not an installed program or a service. The password was not sent and nothing was saved.",
+
+	reasonRedisUserInvalid:    "The Redis user name is not valid. Use 1 to 64 characters with no space or line break.",
+	reasonRedisNoACL:          "This Redis is older than version 6, so it has no separate users. Use its password without a user name. Nothing was saved.",
+	reasonRedisUserCannotRead: "That Redis user may not run the commands the recorder needs (PING and INFO). Nothing was saved.",
 }
 
 func (a answer) failRedis(reason string) int {
@@ -55,7 +67,7 @@ func (a answer) failRedis(reason string) int {
 // redisCheck tests a password against the Redis on this PC. A variable (on deps) so tests need no server. The
 // password is sent only when the server asks for one AND the program on the port is an installed one or a service
 // account (any local user can open a port, so loopback alone is not proof).
-func redisCheck(port int, password string) error {
+func redisCheck(port int, user, password string) error {
 	c, err := bbredis.Dial(port, 3*time.Second)
 	if err != nil {
 		return errRedisUnreachable
@@ -64,7 +76,7 @@ func redisCheck(port int, password string) error {
 	_, perr := c.Do("PING")
 	switch {
 	case perr == nil:
-		if password != "" {
+		if password != "" || user != "" {
 			return errRedisNoPassword // nothing asks for a password: do not send one
 		}
 		return nil
@@ -73,19 +85,76 @@ func redisCheck(port int, password string) error {
 	case password == "":
 		return errRedisRefused
 	}
-	if bbredis.ListenerCheck(port) != nil {
+	if bbredis.ListenerCheck(c, port) != nil {
 		return errRedisNotTrusted
 	}
-	if err := c.Auth(password); err != nil {
-		if bbredis.IsNoAuth(err) {
-			return errRedisRefused
-		}
-		return errRedisUnreachable
+	if err := redisAuth(c, user, password); err != nil {
+		return err
 	}
+	return redisCheckRights(c, user != "")
+}
+
+// redisAuth sends the secret: the one-argument AUTH for the default user, the two-argument AUTH for a named user.
+func redisAuth(c *bbredis.Client, user, password string) error {
+	if user == "" {
+		return mapRedisAuthErr(c.Auth(password), false)
+	}
+	return mapRedisAuthErr(c.AuthUser(user, password), true)
+}
+
+func mapRedisAuthErr(err error, named bool) error {
+	var re *bbredis.RedisError
+	switch {
+	case err == nil:
+		return nil
+	case bbredis.IsNoAuth(err):
+		return errRedisRefused
+	case !named && errors.As(err, &re) && re.Word == "ERR":
+		return errRedisRefused // a Redis before version 6 answers a wrong password with "ERR invalid password"
+	case named && errors.As(err, &re) && re.Word == "ERR":
+		return errRedisNoACL // a Redis before version 6 does not know AUTH with a user
+	}
+	return errRedisUnreachable
+}
+
+// redisCheckRights runs the two commands the recorder needs after a good AUTH (PING and INFO server) and reads the major
+// version from INFO. A user on a Redis older than 6 is refused; a version that cannot be read is not a failure.
+func redisCheckRights(c *bbredis.Client, named bool) error {
 	if _, err := c.Do("PING"); err != nil {
+		if bbredis.IsNoPerm(err) {
+			return errRedisCannotRead
+		}
 		return errRedisRefused
 	}
+	rep, err := c.Do("INFO", "server")
+	if err != nil {
+		if bbredis.IsNoPerm(err) {
+			return errRedisCannotRead
+		}
+		return nil
+	}
+	if major, ok := redisMajorVersion(rep.Str); ok && named && major < 6 {
+		return errRedisNoACL
+	}
 	return nil
+}
+
+// redisMajorVersion reads the major number of "redis_version:x.y.z" from INFO text.
+func redisMajorVersion(info string) (int, bool) {
+	const key = "redis_version:"
+	i := strings.Index(info, key)
+	if i < 0 {
+		return 0, false
+	}
+	n, digits := 0, 0
+	for _, ch := range info[i+len(key):] {
+		if ch < '0' || ch > '9' || digits > 3 {
+			break
+		}
+		n = n*10 + int(ch-'0')
+		digits++
+	}
+	return n, digits > 0
 }
 
 var (
@@ -93,6 +162,8 @@ var (
 	errRedisRefused     = errors.New("redis refused")
 	errRedisNoPassword  = errors.New("redis has no password")
 	errRedisNotTrusted  = errors.New("redis port not trusted")
+	errRedisNoACL       = errors.New("redis has no users")
+	errRedisCannotRead  = errors.New("redis user may not read")
 )
 
 // redisPasswordDir returns the locked folder for the password, creating it when it is not there. The administrator
@@ -136,7 +207,7 @@ func (d deps) redisPasswordDir(cfg blackbox.Config) (string, error) {
 var errRedisSaveFailed = errors.New("redis password save failed")
 
 // runRedisPassword handles set-redis-password and clear-redis-password.
-func runRedisPassword(cmd, configPath string, d deps, ans answer) int {
+func runRedisPassword(cmd, configPath string, d deps, ans answer, src redisSource) int {
 	cfg, err := loadInstalledConfig(configPath)
 	if err != nil {
 		return ans.fail(err)
@@ -154,41 +225,120 @@ func runRedisPassword(cmd, configPath string, d deps, ans answer) int {
 		}
 		return ans.ok("The saved Redis password was removed.", map[string]any{"removed": true})
 	}
-	in := d.stdin
-	if in == nil {
-		in = os.Stdin
-	}
-	raw, err := io.ReadAll(io.LimitReader(in, maxRedisPasswordInput+1))
-	if err != nil || len(raw) > maxRedisPasswordInput {
-		wipe(raw)
-		return ans.failRedis(reasonRedisInvalid)
-	}
-	pw := strings.TrimRight(string(raw), "\r\n")
-	wipe(raw)
-	if !bbredis.ValidPassword(pw) {
-		return ans.failRedis(reasonRedisInvalid)
+	user, pw, reason := d.readRedisSecret(src)
+	if reason != "" {
+		return ans.failRedis(reason)
 	}
 	check := d.redisCheck
 	if check == nil {
 		check = redisCheck
 	}
-	if err := check(cfg.RedisPort(), pw); err != nil {
-		switch {
-		case errors.Is(err, errRedisRefused):
-			return ans.failRedis(reasonRedisRefused)
-		case errors.Is(err, errRedisNoPassword):
-			return ans.failRedis(reasonRedisNoPassword)
-		case errors.Is(err, errRedisNotTrusted):
-			return ans.failRedis(reasonRedisNotTrusted)
-		}
-		return ans.failRedis(reasonRedisUnreachable)
+	if err := check(cfg.RedisPort(), user, pw); err != nil {
+		return ans.failRedis(redisCheckReason(err))
 	}
 	prot, err := d.loginSealer()
 	if err != nil {
 		return ans.failRedis(reasonRedisSave)
 	}
-	if err := bbredis.SavePassword(dir, pw, prot); err != nil {
+	if err := bbredis.SaveCredential(dir, user, pw, prot); err != nil {
 		return ans.failRedis(reasonRedisSave)
 	}
 	return ans.ok("The Redis password was saved, sealed for this PC. The Blackbox uses it at its next sample.", map[string]any{"saved": true})
+}
+
+func redisCheckReason(err error) string {
+	switch {
+	case errors.Is(err, errRedisRefused):
+		return reasonRedisRefused
+	case errors.Is(err, errRedisNoPassword):
+		return reasonRedisNoPassword
+	case errors.Is(err, errRedisNotTrusted):
+		return reasonRedisNotTrusted
+	case errors.Is(err, errRedisNoACL):
+		return reasonRedisNoACL
+	case errors.Is(err, errRedisCannotRead):
+		return reasonRedisUserCannotRead
+	}
+	return reasonRedisUnreachable
+}
+
+// redisSource says where the secret comes from: plain standard input (the password only), standard input holding a JSON
+// credential, or a hand-over the key keeper holds. At most one.
+type redisSource struct {
+	CredStdin  bool
+	HandoverID string
+	Pipe       string
+}
+
+func (s redisSource) valid() bool {
+	if s.HandoverID == "" && s.Pipe == "" {
+		return true
+	}
+	return !s.CredStdin && validHandover(s.HandoverID, s.Pipe)
+}
+
+// readRedisSecret returns the user (maybe empty) and password, or the fixed reason it could not. Nothing is read or sent
+// when the flags name more than one source. With a hand-over, standard input is not read at all.
+func (d deps) readRedisSecret(src redisSource) (user, pw, reason string) {
+	if !src.valid() {
+		return "", "", reasonRedisInvalid
+	}
+	if src.HandoverID != "" {
+		return d.redisSecretFromKeeper(src)
+	}
+	in := d.stdin
+	if in == nil {
+		in = os.Stdin
+	}
+	limit := int64(maxRedisPasswordInput)
+	if src.CredStdin {
+		limit = maxRedisCredentialInput
+	}
+	raw, err := io.ReadAll(io.LimitReader(in, limit+1))
+	defer wipe(raw)
+	if err != nil || int64(len(raw)) > limit {
+		return "", "", reasonRedisInvalid
+	}
+	if src.CredStdin {
+		return parseRedisCredential(raw, false)
+	}
+	pw = strings.TrimRight(string(raw), "\r\n")
+	if !bbredis.ValidPassword(pw) {
+		return "", "", reasonRedisInvalid
+	}
+	return "", pw, ""
+}
+
+func (d deps) redisSecretFromKeeper(src redisSource) (user, pw, reason string) {
+	fetch := d.secretHandover
+	if fetch == nil {
+		fetch = fetchSecretHandover
+	}
+	doc, err := fetch(context.Background(), src.HandoverID, src.Pipe)
+	defer wipe(doc)
+	if err != nil {
+		return "", "", reasonLoginHandover
+	}
+	return parseRedisCredential(doc, true)
+}
+
+// parseRedisCredential reads the JSON document. From the keeper it is {"v":1,"kind":"redis","user","password"}; from
+// standard input it is {"user","password"}. A bad user name from standard input has its own reason.
+func parseRedisCredential(raw []byte, fromKeeper bool) (user, pw, reason string) {
+	var doc struct {
+		V        int    `json:"v"`
+		Kind     string `json:"kind"`
+		User     string `json:"user"`
+		Password string `json:"password"`
+	}
+	if json.Unmarshal(raw, &doc) != nil || fromKeeper && (doc.V != 1 || doc.Kind != "redis") || !bbredis.ValidPassword(doc.Password) {
+		return "", "", reasonRedisInvalid
+	}
+	if doc.User != "" && !bbredis.ValidUser(doc.User) {
+		if fromKeeper {
+			return "", "", reasonRedisInvalid
+		}
+		return "", "", reasonRedisUserInvalid
+	}
+	return doc.User, doc.Password, ""
 }

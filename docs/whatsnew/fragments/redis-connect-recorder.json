@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "highlights": [
+    {
+      "label": "Blackbox",
+      "text": "You can now connect the Blackbox recorder to Redis on this PC from a short pop-up. It saves the Redis password safely, shows the lines that make a read-only Redis user, and tells you in plain words whether Redis is being recorded."
+    }
+  ],
+  "changes": [
+    "The Redis pop-up has a Start the tutorial button.",
+    "The recorder now writes a small Redis status file, so the app can say why Redis is or is not being recorded."
+  ]
+}

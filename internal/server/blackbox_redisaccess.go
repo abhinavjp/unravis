@@ -1,0 +1,185 @@
+package server
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"net/http"
+	"time"
+
+	"api-audit-explorer/internal/bbredis"
+	"api-audit-explorer/internal/blackbox"
+	"api-audit-explorer/internal/keeper"
+)
+
+// secretHandover is the keeper side of "save this Redis password": the keeper keeps the typed user and password in memory under a
+// one-time id, the elevated helper fetches them over the keeper's pipe, and RevokeSecretHandover forgets what is left. *keeper.Client is
+// the real one; tests give a fake that records what it was handed.
+type secretHandover interface {
+	HandoverSecret(ctx context.Context, kind, user, password string) (keeper.SecretHandover, error)
+	RevokeSecretHandover(ctx context.Context, id string) error
+}
+
+const (
+	bbRedisCredentialMaxBody = 2 << 10
+	bbRedisNeedsKeeperText   = "Saving a Redis password needs the Unravis Key Keeper service, which is not set up on this PC. Nothing was saved."
+	bbRedisKeeperFailText    = "The key keeper did not take the password. Nothing was saved."
+	bbRedisNext              = "Check the Redis details, then try again."
+	bbRedisDemoHandoverID    = "demo"
+)
+
+// bbRedisCredentialReq is the typed Redis credential. User is optional (empty: the default user). It is dropped as soon as the keeper has it.
+type bbRedisCredentialReq struct {
+	User     string `json:"user"`
+	Password string `json:"password"`
+}
+
+// redisKeeperFor is the keeper that takes the typed secret, or nil when this PC has none (the per-user layout).
+func (h *handler) redisKeeperFor() secretHandover {
+	if h.redisKeeper != nil {
+		return h.redisKeeper
+	}
+	if h.keeper != nil && h.keeper.Client != nil {
+		return h.keeper.Client
+	}
+	return nil
+}
+
+// readRedisCredential reads and checks the body before anything else is done with it. The answers never hold the value.
+func readRedisCredential(w http.ResponseWriter, r *http.Request, req *bbRedisCredentialReq) bool {
+	if r.ContentLength > bbRedisCredentialMaxBody {
+		writeError(w, http.StatusRequestEntityTooLarge, "The request is too large for a Redis password.")
+		return false
+	}
+	// Read one byte more than the cap, so a body of unknown length that is over it gets this route's own refusal.
+	body, err := io.ReadAll(io.LimitReader(r.Body, bbRedisCredentialMaxBody+1))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "Request body is invalid JSON.")
+		return false
+	}
+	if len(body) > bbRedisCredentialMaxBody {
+		writeError(w, http.StatusRequestEntityTooLarge, "The request is too large for a Redis password.")
+		return false
+	}
+	r.Body = io.NopCloser(bytes.NewReader(body))
+	if !decodeJSON(w, r, req) {
+		return false
+	}
+	if req.User != "" && !bbredis.ValidUser(req.User) {
+		writeRedisFailure(w, http.StatusBadRequest, "redis-user-invalid")
+		return false
+	}
+	if !bbredis.ValidPassword(req.Password) {
+		writeRedisFailure(w, http.StatusBadRequest, "redis-password-invalid")
+		return false
+	}
+	return true
+}
+
+// writeRedisFailure answers with the fixed sentence of one of the Redis reasons, or the generic words for any other reason.
+func writeRedisFailure(w http.ResponseWriter, status int, reason string) {
+	if s, ok := blackbox.RedisReasonWords(reason); ok {
+		writeJSON(w, status, bbFailure{Error: s, Reason: reason, What: s, Next: bbRedisNext}, 4096)
+		return
+	}
+	what, next := blackbox.FailureWords("other")
+	writeJSON(w, status, bbFailure{Error: what, Reason: "other", What: what, Next: next}, 4096)
+}
+
+// bbRedisPCFailure answers a failed helper call. The words come from fixed tables only: whatever message the helper printed is dropped.
+func bbRedisPCFailure(w http.ResponseWriter, err error) {
+	var te *blackbox.ThisPCError
+	if !errors.As(err, &te) {
+		writeRedisFailure(w, http.StatusInternalServerError, "other")
+		return
+	}
+	if _, ok := blackbox.RedisReasonWords(te.Reason); ok {
+		writeRedisFailure(w, http.StatusUnprocessableEntity, te.Reason)
+		return
+	}
+	switch te.Reason {
+	case blackbox.ReasonDeclined, blackbox.ReasonHelperChanged, blackbox.ReasonNoProgram, blackbox.ReasonInvalid, blackbox.ReasonNotInstall, string(blackbox.ReasonNoAdmin):
+		what, next := blackbox.FailureWords(te.Reason)
+		writeJSON(w, http.StatusUnprocessableEntity, bbFailure{Error: what, Reason: te.Reason, What: what, Next: next}, 4096)
+		return
+	}
+	writeRedisFailure(w, http.StatusUnprocessableEntity, "other")
+}
+
+// bbRedisCredential saves a typed Redis user and password for the recorder on this PC. The password goes to the key keeper and nowhere
+// else: the helper gets a one-time id and the keeper's pipe name, fetches the credential itself, tests it against Redis and seals it.
+func (h *handler) bbRedisCredential(w http.ResponseWriter, r *http.Request) {
+	pc, ok := h.bbPC(w)
+	if !ok {
+		return
+	}
+	k := h.redisKeeperFor()
+	if k == nil && !h.demo {
+		writeJSON(w, http.StatusServiceUnavailable, bbFailure{Error: bbRedisNeedsKeeperText, Reason: blackbox.ReasonRedisNeedsKeeper, What: bbRedisNeedsKeeperText, Next: "Use the Unravis installer that sets up the key keeper."}, 4096)
+		return
+	}
+	var req bbRedisCredentialReq
+	if !readRedisCredential(w, r, &req) {
+		return
+	}
+	if !h.tests.allow() {
+		writeError(w, http.StatusTooManyRequests, "Too many connection tests in the last minute. Wait a minute, then try again.")
+		return
+	}
+	if !h.bbLockPC(w) {
+		return
+	}
+	defer h.bb.pcMu.Unlock()
+	ctx, cancel := context.WithTimeout(r.Context(), bbActionTimeout)
+	defer cancel()
+	hasUser := req.User != ""
+	ho := keeper.SecretHandover{ID: bbRedisDemoHandoverID}
+	if !h.demo {
+		var err error
+		// A request that is cancelled after the keeper stored the secret must still learn its id, or it cannot revoke it.
+		hctx, hcancel := context.WithTimeout(context.WithoutCancel(ctx), bbActionTimeout)
+		ho, err = k.HandoverSecret(hctx, "redis", req.User, req.Password)
+		hcancel()
+		req = bbRedisCredentialReq{} // the helper runs long; it does not need these strings
+		if err != nil {
+			if !writeKeeperError(w, err) {
+				writeJSON(w, http.StatusBadGateway, bbFailure{Error: bbRedisKeeperFailText, Reason: "keeper-failed", What: bbRedisKeeperFailText}, 4096)
+			}
+			return
+		}
+		// Whatever the helper did not take is forgotten by the keeper when this ends, however it ends.
+		defer func() {
+			rctx, rcancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+			defer rcancel()
+			_ = k.RevokeSecretHandover(rctx, ho.ID)
+		}()
+	}
+	req = bbRedisCredentialReq{}
+	if err := pc.SetRedisPassword(ctx, ho.ID, ho.Pipe); err != nil {
+		bbRedisPCFailure(w, err)
+		return
+	}
+	h.event(r, "blackbox_redis_credential_saved", "hasUser", hasUser)
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true}, 1024)
+}
+
+// bbRedisClearCredential deletes the saved Redis password on this PC (one prompt).
+func (h *handler) bbRedisClearCredential(w http.ResponseWriter, r *http.Request) {
+	pc, ok := h.bbPC(w)
+	if !ok {
+		return
+	}
+	if !h.bbLockPC(w) {
+		return
+	}
+	defer h.bb.pcMu.Unlock()
+	ctx, cancel := context.WithTimeout(r.Context(), bbActionTimeout)
+	defer cancel()
+	if err := pc.ClearRedisPassword(ctx); err != nil {
+		bbRedisPCFailure(w, err)
+		return
+	}
+	h.event(r, "blackbox_redis_credential_cleared")
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true}, 1024)
+}

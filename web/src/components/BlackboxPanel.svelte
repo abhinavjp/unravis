@@ -20,6 +20,7 @@
   import BlackboxCharts from './BlackboxCharts.svelte';
   import SqlCollect from './BlackboxSqlCollect.svelte';
   import StatusCards from './BlackboxStatusCards.svelte';
+  import RedisConnect from './BlackboxRedisConnect.svelte';
   import { BBC_TEXT } from '../lib/copy/blackboxChartsCopy';
   import Tour from './Tour.svelte';
   import { fullStepsFor, markTourSeen, type TourStep } from '../lib/blackboxTour';
@@ -48,6 +49,8 @@
   let placeOpen = $state(false);
   // The charts pop-up, for one Blackbox. It opens over the drawer and closing it leaves the drawer as it was.
   let chartsFor = $state<BlackboxItem | null>(null);
+  let redisOpen = $state(false);
+  let redisOpener: HTMLElement | undefined;
 
   // ---- The full tour (8 steps). The launcher buttons ask through blackboxTourRun; this panel owns the layers, so it opens what each step needs and runs the shared Tour. ----
   const RUNNING_STATES = ['running', 'running-late', 'disk-low', 'clock-differs'];
@@ -153,6 +156,9 @@
     return items.find((i) => i.id === id) ?? null;
   });
 
+  // The Redis popup never reopens by itself: it closes whenever its mount condition is false.
+  $effect(() => { if (!(current?.thisPc && thisPc.installed)) redisOpen = false; });
+
   onMount(() => { void load(); });
 
   /** The words for a failure. It also notes whether the cure is to reload the page. */
@@ -186,6 +192,7 @@
     // Leaving the pop-up from any of its screens goes back to the row it was opened from (D-C-22).
     const leavingStatus = view.kind !== 'list' && view.kind !== 'add' ? view.id : '';
     view = next;
+    redisOpen = false;
     pathNote = '';
     actionNote = '';
     actionError = '';
@@ -526,7 +533,7 @@
             </dl>
             {#if item.facts && item.facts.effectiveIntervalSeconds && item.facts.effectiveIntervalSeconds !== item.facts.intervalSeconds}<p class="bb-note">{T.intervalHelp}</p>{/if}
             <p class="bb-note">{keyLine(item)}</p>
-            <StatusCards {item} {thisPc} />
+            <StatusCards {item} {thisPc} onRedis={(el) => { redisOpener = el; redisOpen = true; }} />
 
             <div>
               {#if working}<p class="bb-note" role="status">{working}</p>{/if}
@@ -622,6 +629,13 @@
       <PlaceWizard {thisPc} canPack={list?.canPack ?? false} open={placeOpen}
         onLeave={() => { placeOpen = false; }}
         onPlaced={async () => { await load(); placeOpen = false; await show({ kind: 'list' }); }} />
+    {/if}
+    {#if current?.thisPc && thisPc.installed}
+      <RedisConnect {thisPc} open={redisOpen} serverLabel={current.name + ' (' + T.rowThisPc + ')'}
+        onClose={() => { redisOpen = false; redisOpener?.focus(); }}
+        onChecked={(found) => { if (list) list = { ...list, thisPc: { ...found, updateAvailable: list.thisPc.updateAvailable, recorderVersion: list.thisPc.recorderVersion, programVersion: list.thisPc.programVersion } }; }}
+        onOpenCharts={() => { redisOpen = false; if (current) chartsFor = current; }}
+        onTutorial={() => { redisOpen = false; startFullTour(redisOpener ?? null); }} />
     {/if}
   </div>
 </Drawer>

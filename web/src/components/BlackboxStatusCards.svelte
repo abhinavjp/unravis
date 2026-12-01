@@ -8,7 +8,7 @@
 
   // The summary line and the cards of the Blackbox status screen: how much is recorded and, for each part it looks at, what Unravis could read.
   // Every figure comes from the recorder's own files and status page or from its settings. A part with nothing read has no card.
-  let { item, thisPc }: { item: BlackboxItem; thisPc: ThisPc } = $props();
+  let { item, thisPc, onRedis }: { item: BlackboxItem; thisPc: ThisPc; onRedis?: (opener: HTMLElement) => void } = $props();
 
   const when = (iso: string) => shownTime(iso, timeZone.zone);
   const parts = $derived(stripParts(item, item.facts?.firstSample ? when(item.facts.firstSample) : ''));
@@ -29,6 +29,9 @@
           <div class="bbs-head"><strong>{c.title}</strong><span class="bbs-word {c.tone}">{c.word}</span></div>
           {#if c.sub}<p class="bbs-sub">{c.sub}</p>{/if}
           <p>{c.note}</p>
+          {#if c.action && onRedis && c.id === 'redis'}
+            <div class="bbs-action"><button type="button" class={c.tone === 'good' ? 'quiet-button' : 'secondary-button'} data-card-action="redis" onclick={(e) => onRedis(e.currentTarget)}>{c.action.label}</button></div>
+          {/if}
         </li>
       {/each}
     </ul>
@@ -47,6 +50,8 @@
   li { display: grid; align-content: start; gap: 4px; padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); min-width: 0; }
   li p { margin: 0; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
   .bbs-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font-size: 13px; }
+  .bbs-action { display: flex; margin-top: 4px; }
+  @media (max-width: 600px) { .bbs-action button { min-height: 44px; } }
   .bbs-sub { color: var(--text-2); }
   .bbs-word { padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; line-height: 1.5; white-space: nowrap; color: var(--text-2); background: var(--surface-2); }
   .bbs-word.good { color: var(--tone-ok); background: color-mix(in srgb, var(--tone-ok) 10%, var(--surface)); }

@@ -10,9 +10,9 @@ import (
 // loopback address alone does not say who is on the other end.
 var ErrUntrustedListener = errors.New("bbredis: the program on the Redis port is not trusted")
 
-// ListenerCheck says whether the program listening on 127.0.0.1:port may be given the password. It is a variable so
-// tests run without Windows. On Windows it reads the owner of every listener on that port.
-var ListenerCheck = listenerTrusted
+// ListenerCheck says whether the program that accepted this connection to 127.0.0.1:port may be given the password. It
+// is a variable so tests run without Windows. On Windows it reads the owner of the server end of this very connection.
+var ListenerCheck func(c *Client, port int) error = listenerTrusted
 
 // pathUnder reports whether file is inside dir (case-insensitive, either slash). Pure string work, so it is the same
 // on every platform and can be tested anywhere.

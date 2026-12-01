@@ -3,31 +3,36 @@
 package bbredis
 
 import (
+	"net"
 	"syscall"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
 
-// UNVERIFIED on a live server: compiles (GOOS=windows go vet) and the pure parts are tested, but the table and token
-// calls have not run on a real Windows host yet.
-
 var procGetExtendedTcpTable = windows.NewLazySystemDLL("iphlpapi.dll").NewProc("GetExtendedTcpTable")
 
 const (
-	afInet                   = 2
-	tcpTableOwnerPidListener = 3
-	errInsufficientBuffer    = 122
+	afInet                = 2
+	tcpTableOwnerPidAll   = 5
+	tcpEstablished        = 5
+	errInsufficientBuffer = 122
 )
+
+// portOf turns a port in network byte order into a number.
+func portOf(p uint32) int { return int(p&0xff)<<8 | int(p>>8&0xff) }
+
+const loopback = 0x0100007f // 127.0.0.1 as the table stores it
 
 // tcpRowOwnerPID is MIB_TCPROW_OWNER_PID.
 type tcpRowOwnerPID struct {
 	State, LocalAddr, LocalPort, RemoteAddr, RemotePort, OwningPid uint32
 }
 
-// listenerPIDs returns the owner of every IPv4 listener that can take a connection to 127.0.0.1:port (bound to
-// 127.0.0.1 or to all addresses). More than one is possible on Windows (shared binds), so all must be checked.
-func listenerPIDs(port int) ([]uint32, error) {
+// peerPIDs returns the owner of the server end of this very connection: the row whose local end is 127.0.0.1:port and
+// whose remote end is 127.0.0.1:localPort (our own end). That names the process that accepted the connection, not
+// whoever happens to listen on the port now.
+func peerPIDs(port, localPort int) ([]uint32, error) {
 	size := uint32(0)
 	for try := 0; try < 5; try++ {
 		var buf []byte
@@ -36,7 +41,7 @@ func listenerPIDs(port int) ([]uint32, error) {
 			buf = make([]byte, size)
 			p = unsafe.Pointer(&buf[0])
 		}
-		r, _, _ := procGetExtendedTcpTable.Call(uintptr(p), uintptr(unsafe.Pointer(&size)), 0, afInet, tcpTableOwnerPidListener, 0)
+		r, _, _ := procGetExtendedTcpTable.Call(uintptr(p), uintptr(unsafe.Pointer(&size)), 0, afInet, tcpTableOwnerPidAll, 0) //nolint:gosec // the Windows table call needs raw pointers
 		if r == errInsufficientBuffer {
 			size += 4096 // the table can grow between the two calls
 			continue
@@ -55,11 +60,8 @@ func listenerPIDs(port int) ([]uint32, error) {
 		var pids []uint32
 		for i := 0; i < n; i++ {
 			row := (*tcpRowOwnerPID)(unsafe.Add(p, 4+i*rowSize))
-			lp := int(row.LocalPort&0xff)<<8 | int(row.LocalPort>>8&0xff) // network byte order
-			if lp != port {
-				continue
-			}
-			if row.LocalAddr == 0 || row.LocalAddr == 0x0100007f { // 0.0.0.0 or 127.0.0.1
+			if row.State == tcpEstablished && portOf(row.LocalPort) == port && portOf(row.RemotePort) == localPort &&
+				row.LocalAddr == loopback && row.RemoteAddr == loopback {
 				pids = append(pids, row.OwningPid)
 			}
 		}
@@ -68,8 +70,9 @@ func listenerPIDs(port int) ([]uint32, error) {
 	return nil, ErrUntrustedListener
 }
 
-// pidTrusted is true for a service account (SYSTEM, LocalService, NetworkService) or a program whose file is under a
-// Program Files folder, which only an administrator can write to.
+// pidTrusted is true for a service account (SYSTEM, LocalService, NetworkService) or a Windows service process (session 0)
+// whose file is under a Program Files folder, which only an administrator can write to. A program an ordinary user
+// started runs in a user session, so an interpreter under Program Files that a user launched does not pass.
 func pidTrusted(pid uint32) bool {
 	if pid <= 4 {
 		return false
@@ -90,6 +93,10 @@ func pidTrusted(pid uint32) bool {
 			}
 		}
 	}
+	var session uint32
+	if err := windows.ProcessIdToSessionId(pid, &session); err != nil || session != 0 {
+		return false
+	}
 	var name [windows.MAX_LONG_PATH]uint16
 	n := uint32(len(name))
 	if err := windows.QueryFullProcessImageName(h, 0, &name[0], &n); err != nil {
@@ -104,10 +111,17 @@ func pidTrusted(pid uint32) bool {
 	return false
 }
 
-func listenerTrusted(port int) error {
-	pids, err := listenerPIDs(port)
+func listenerTrusted(c *Client, port int) error {
+	if c == nil || c.conn == nil {
+		return ErrUntrustedListener
+	}
+	la, ok := c.conn.LocalAddr().(*net.TCPAddr)
+	if !ok {
+		return ErrUntrustedListener
+	}
+	pids, err := peerPIDs(port, la.Port)
 	if err != nil || len(pids) == 0 {
-		return ErrUntrustedListener // nobody listening any more, or the table could not be read: send nothing
+		return ErrUntrustedListener // no row for this connection, or the table could not be read: send nothing
 	}
 	for _, pid := range pids {
 		if !pidTrusted(pid) {

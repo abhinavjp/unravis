@@ -45,7 +45,7 @@ func redisRig(t *testing.T, input string) (*rig, string, string) {
 	}
 	r.d.sealer = func() (sealedfile.Protector, error) { return testSealer{}, nil }
 	r.d.stdin = strings.NewReader(input)
-	r.d.redisCheck = func(int, string) error { return nil }
+	r.d.redisCheck = func(int, string, string) error { return nil }
 	return r, path, blackbox.RedisDataDir(cfg.Folder)
 }
 
@@ -53,7 +53,7 @@ func TestSetRedisPasswordSealsItAndNeverPrintsIt(t *testing.T) {
 	const pw = "hunter2-secret"
 	r, path, dir := redisRig(t, pw+"\r\n")
 	var checked string
-	r.d.redisCheck = func(port int, p string) error { checked = p; return nil }
+	r.d.redisCheck = func(port int, u, p string) error { checked = p; return nil }
 	for _, asJSON := range []bool{true, false} {
 		r.d.stdin = strings.NewReader(pw + "\n")
 		args := []string{"set-redis-password", "--config", path}
@@ -111,7 +111,7 @@ func TestSetRedisPasswordRefusals(t *testing.T) {
 	}
 	for name, tc := range cases {
 		r, path, dir := redisRig(t, tc.in)
-		r.d.redisCheck = func(int, string) error { return tc.check }
+		r.d.redisCheck = func(int, string, string) error { return tc.check }
 		c, out, _ := r.do("set-redis-password", "--config", path, "--json")
 		if c != exitFail || !strings.Contains(out, tc.reason) {
 			t.Errorf("%s: %d %s", name, c, out)
@@ -154,7 +154,7 @@ func miniRedis(t *testing.T, pingAnswer string) (port int, words func() []string
 	// The fake is this test program, which is not an installed service: on Windows the real check would refuse it.
 	// Tests of the refusal set their own stub.
 	oldCheck := bbredis.ListenerCheck
-	bbredis.ListenerCheck = func(int) error { return nil }
+	bbredis.ListenerCheck = func(*bbredis.Client, int) error { return nil }
 	t.Cleanup(func() { bbredis.ListenerCheck = oldCheck })
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -216,7 +216,7 @@ func miniRedis(t *testing.T, pingAnswer string) (port int, words func() []string
 func TestRedisCheckSendsThePasswordOnlyWhereItIsAskedForAndTrusted(t *testing.T) {
 	// A Redis with no password: nothing is sent, and the owner is told.
 	port, words := miniRedis(t, "+PONG\r\n")
-	if err := redisCheck(port, "pw"); !errors.Is(err, errRedisNoPassword) {
+	if err := redisCheck(port, "", "pw"); !errors.Is(err, errRedisNoPassword) {
 		t.Fatalf("no-password server: %v", err)
 	}
 	for _, w := range words() {
@@ -227,8 +227,8 @@ func TestRedisCheckSendsThePasswordOnlyWhereItIsAskedForAndTrusted(t *testing.T)
 	// A Redis that asks, behind a listener that is not trusted: nothing is sent.
 	port, words = miniRedis(t, "-NOAUTH Authentication required.\r\n")
 	old := bbredis.ListenerCheck
-	bbredis.ListenerCheck = func(int) error { return bbredis.ErrUntrustedListener }
-	err := redisCheck(port, "pw")
+	bbredis.ListenerCheck = func(*bbredis.Client, int) error { return bbredis.ErrUntrustedListener }
+	err := redisCheck(port, "", "pw")
 	bbredis.ListenerCheck = old
 	if !errors.Is(err, errRedisNotTrusted) {
 		t.Fatalf("untrusted: %v", err)
@@ -240,7 +240,7 @@ func TestRedisCheckSendsThePasswordOnlyWhereItIsAskedForAndTrusted(t *testing.T)
 	}
 	// Trusted: it is sent.
 	port, words = miniRedis(t, "-NOAUTH x\r\n")
-	if err := redisCheck(port, "pw"); err != nil {
+	if err := redisCheck(port, "", "pw"); err != nil {
 		t.Fatal(err)
 	}
 	if w := words(); len(w) < 2 || w[1] != "AUTH" {
