@@ -49,6 +49,10 @@ type Backend struct {
 	handoverOnce sync.Once
 	hand         *handoverStore
 
+	// secretHand holds the typed secrets (handover_secret.go), apart from hand.
+	secretOnce sync.Once
+	secretHand *handoverStore
+
 	busyMu sync.Mutex
 	busy   map[string]bool
 
@@ -81,6 +85,9 @@ func (b *Backend) Register(s *Server) {
 	s.Handle(OpSQLHandover, classWrite, storeTimeout, b.sqlHandover)
 	s.Handle(OpSQLHandoverTake, classWrite, storeTimeout, b.sqlHandoverTake)
 	s.Handle(OpSQLHandoverRevoke, classWrite, storeTimeout, b.sqlHandoverRevoke)
+	s.Handle(OpSecretHandover, classWrite, storeTimeout, b.secretHandover)
+	s.Handle(OpSecretHandoverTake, classWrite, storeTimeout, b.secretHandoverTake)
+	s.Handle(OpSecretHandoverRevoke, classWrite, storeTimeout, b.secretHandoverRevoke)
 	s.Handle(OpSQLHealth, classReach, runTimeout, b.sqlHealth)
 	s.Handle(OpSQLLane, classReach, dbhealth.LaneRunTimeout, b.sqlLane)
 
