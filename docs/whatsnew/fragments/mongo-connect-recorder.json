@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "highlights": [
+    {
+      "label": "Blackbox",
+      "text": "You can now connect the Blackbox recorder to Mongo on this PC from a short pop-up. It saves the sign-in safely, shows the lines that make a read-only Mongo user, and tells you in plain words whether Mongo is being recorded."
+    }
+  ],
+  "changes": [
+    "The recorder reads Mongo status, cache and replica set figures without writing anything, and can add running operations and slow-operation counts when you choose the everything profile.",
+    "Before it sends a login, the recorder checks that a trusted program is the one listening on the Mongo port."
+  ]
+}

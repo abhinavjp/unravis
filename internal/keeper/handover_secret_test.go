@@ -18,6 +18,11 @@ const (
 	redisSecret = "Zx9!redis-typed-SECRET" //nolint:gosec // test value, not a real credential
 )
 
+const (
+	typedMongoUser   = "audit-reader@corp"
+	typedMongoSecret = "Qm7!mongo-typed-SECRET" //nolint:gosec // test value, not a real credential
+)
+
 type secretDocGot struct {
 	V                    int
 	Kind, User, Password string
@@ -132,7 +137,7 @@ func TestSecretHandoverNotInLogs(t *testing.T) {
 		}
 	}
 	// Failing mints that carry the secret, a good mint, failing takes and a good take.
-	_, err := h.client.HandoverSecret(context.Background(), "mongo", redisUser, redisSecret)
+	_, err := h.client.HandoverSecret(context.Background(), "memcached", redisUser, redisSecret)
 	note(err)
 	_, err = h.client.HandoverSecret(context.Background(), "redis", redisUser+" x", redisSecret)
 	note(err)
@@ -192,7 +197,10 @@ func TestSecretHandoverIsSeparateFromSQL(t *testing.T) {
 func TestSecretHandoverRejectsBadInput(t *testing.T) {
 	h := newHarness(t, nil)
 	cases := []struct{ name, kind, user, pass string }{
-		{"bad kind", "mongo", redisUser, redisSecret},
+		{"bad kind", "memcached", redisUser, redisSecret},
+		{"mongo 129 bytes", "mongo", strings.Repeat("u", 129), redisSecret},
+		{"mongo space", "mongo", "bad user", redisSecret},
+		{"mongo empty password", "mongo", typedMongoUser, ""},
 		{"empty kind", "", redisUser, redisSecret},
 		{"empty password", "redis", redisUser, ""},
 		{"long password", "redis", redisUser, strings.Repeat("p", 4097)},
@@ -259,4 +267,101 @@ func TestSecretHandoverAnswerHoldsNoSecret(t *testing.T) {
 	}
 	h.noSecrets()
 	h.noRedisSecret()
+}
+
+func mintMongo(t *testing.T, c *Client) SecretHandover {
+	t.Helper()
+	ho, err := c.HandoverSecret(context.Background(), "mongo", typedMongoUser, typedMongoSecret)
+	if err != nil || len(ho.ID) != 32 {
+		t.Fatalf("mint: %+v %v", ho, err)
+	}
+	return ho
+}
+
+func TestSecretHandoverMongoOneUse(t *testing.T) {
+	h := newHarness(t, nil)
+	ho := mintMongo(t, h.client)
+	helper := h.helperClient("S-1-5-21-1000-1000-1000-500", 1)
+	d, err := secretTakeAs(helper, ho.ID)
+	if err != nil || d.V != 1 || d.Kind != "mongo" || d.User != typedMongoUser || d.Password != typedMongoSecret {
+		t.Fatalf("the helper did not get the secret: %v", err)
+	}
+	if _, err := secretTakeAs(helper, ho.ID); !isRefused(err) {
+		t.Fatalf("a second take must be refused: %v", err)
+	}
+	if got := h.backend.secretHandovers().held(); got != 0 {
+		t.Fatalf("the keeper still holds %d", got)
+	}
+	// A 128-byte user is accepted for mongo; the Redis cap stays 64.
+	if _, err := h.client.HandoverSecret(context.Background(), "mongo", strings.Repeat("u", 128), typedMongoSecret); err != nil {
+		t.Fatalf("128-byte mongo user: %v", err)
+	}
+	if _, err := h.client.HandoverSecret(context.Background(), "redis", strings.Repeat("u", 65), redisSecret); err == nil {
+		t.Fatal("a 65-byte redis user must stay refused")
+	}
+}
+
+func TestSecretHandoverMongoKindIsSeparateFromRedis(t *testing.T) {
+	h := newHarness(t, nil)
+	helper := h.helperClient("S-1-5-21-1000-1000-1000-500", 1)
+	// The kind comes back in the document, so a helper that wants redis can see this id is not one.
+	// (The store holds one secret per person, so each is taken before the next is minted.)
+	mongoHo := mintMongo(t, h.client)
+	d, err := secretTakeAs(helper, mongoHo.ID)
+	if err != nil || d.Kind != "mongo" || d.Kind == "redis" || d.Password != typedMongoSecret {
+		t.Fatalf("the mongo id did not carry the mongo kind: %+v %v", d, err)
+	}
+	redisHo := mintSecret(t, h.client)
+	r, err := secretTakeAs(helper, redisHo.ID)
+	if err != nil || r.Kind != "redis" || r.Password != redisSecret {
+		t.Fatalf("the redis id was disturbed: %+v %v", r, err)
+	}
+	if _, err := secretTakeAs(helper, mongoHo.ID); !isRefused(err) {
+		t.Fatalf("the used mongo id must not open anything now: %v", err)
+	}
+}
+
+func TestSecretHandoverMongoNotInLogs(t *testing.T) {
+	h := newHarness(t, nil)
+	ho := mintMongo(t, h.client)
+	if _, err := secretTakeAs(h.helperClient(testSID, 1), ho.ID); err != nil {
+		t.Fatal(err)
+	}
+	_, errBad := h.client.HandoverSecret(context.Background(), "mongo", typedMongoUser+" x", typedMongoSecret)
+	if errBad == nil {
+		t.Fatal("a bad user must be refused")
+	}
+	all := errBad.Error() + h.log.String()
+	for _, s := range []string{typedMongoSecret, typedMongoUser, ho.ID} {
+		if strings.Contains(all, s) {
+			t.Fatal("an error text or the audit log holds a typed secret value or the id")
+		}
+	}
+	if !strings.Contains(h.log.String(), OpSecretHandover) || !strings.Contains(h.log.String(), "mongo") {
+		t.Fatalf("the hand-over is not audited by kind:\n%s", h.log.String())
+	}
+}
+
+// Mongo has the helper's own caps (256-byte password, a user is required); Redis keeps its looser rules.
+func TestOkSecretArgsMongoCaps(t *testing.T) {
+	cases := []struct {
+		name string
+		a    SecretHandoverArgs
+		want bool
+	}{
+		{"mongo ok", SecretHandoverArgs{Kind: "mongo", User: "u", Password: "p"}, true},
+		{"mongo password at cap", SecretHandoverArgs{Kind: "mongo", User: "u", Password: strings.Repeat("a", 256)}, true},
+		{"mongo password over cap", SecretHandoverArgs{Kind: "mongo", User: "u", Password: strings.Repeat("a", 257)}, false},
+		{"mongo empty user", SecretHandoverArgs{Kind: "mongo", Password: "p"}, false},
+		{"mongo empty password", SecretHandoverArgs{Kind: "mongo", User: "u"}, false},
+		{"redis long password", SecretHandoverArgs{Kind: "redis", Password: strings.Repeat("a", 4096)}, true},
+		{"redis empty user", SecretHandoverArgs{Kind: "redis", Password: "p"}, true},
+		{"redis over cap", SecretHandoverArgs{Kind: "redis", Password: strings.Repeat("a", 4097)}, false},
+		{"sql is not a kind", SecretHandoverArgs{Kind: "sql", User: "u", Password: "p"}, false},
+	}
+	for _, c := range cases {
+		if got := okSecretArgs(c.a); got != c.want {
+			t.Errorf("%s: okSecretArgs = %v, want %v", c.name, got, c.want)
+		}
+	}
 }

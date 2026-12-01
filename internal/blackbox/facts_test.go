@@ -11,7 +11,7 @@ import (
 )
 
 func TestFactServiceWantedIsAFixedList(t *testing.T) {
-	for _, n := range []string{"W3SVC", "WAS", "MSSQLSERVER", "MSSQL$REPORTING", "SQLSERVERAGENT", "SQLAgent$REPORTING", "Redis", "redis-6380", "salt-minion", "UnravisBlackbox", "UnravisBlackboxSql"} {
+	for _, n := range []string{"W3SVC", "WAS", "MSSQLSERVER", "MSSQL$REPORTING", "SQLSERVERAGENT", "SQLAgent$REPORTING", "Redis", "redis-6380", "MongoDB", "salt-minion", "UnravisBlackbox", "UnravisBlackboxSql"} {
 		if !factServiceWanted(n) {
 			t.Errorf("%s should be reported", n)
 		}

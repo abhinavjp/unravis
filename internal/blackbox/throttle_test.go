@@ -10,7 +10,7 @@ import (
 )
 
 func TestCoreTier(t *testing.T) {
-	want := []string{"diskCpu", "host", "iis", "memPressure", "redis", "sqlHost"}
+	want := []string{"diskCpu", "host", "iis", "memPressure", "mongo", "redis", "sqlHost"}
 	names := append(registeredNames(), hostGroup)
 	slices.Sort(names)
 	var core []string

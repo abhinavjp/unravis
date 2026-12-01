@@ -112,5 +112,6 @@ func (h *handler) bbRedisCheck(w http.ResponseWriter, r *http.Request) {
 	pc := h.bb.thisPCBlock(entries, found, scanErr)
 	h.bb.fillSQL(r.Context(), &pc) // the answer replaces the block on screen, so it keeps its SQL words (reused, not asked again)
 	h.bb.fillRedis(blackbox.FreshRedisStatus(r.Context()), &pc)
-	writeJSON(w, http.StatusOK, pc, 16384+bbSQLScriptMax+bbRedisScriptMax)
+	h.bb.fillMongo(r.Context(), &pc)
+	writeJSON(w, http.StatusOK, pc, 16384+bbSQLScriptMax+bbRedisScriptMax+bbMongoScriptMax)
 }

@@ -21,6 +21,7 @@
   import SqlCollect from './BlackboxSqlCollect.svelte';
   import StatusCards from './BlackboxStatusCards.svelte';
   import RedisConnect from './BlackboxRedisConnect.svelte';
+  import MongoConnect from './BlackboxMongoConnect.svelte';
   import { BBC_TEXT } from '../lib/copy/blackboxChartsCopy';
   import Tour from './Tour.svelte';
   import { fullStepsFor, markTourSeen, type TourStep } from '../lib/blackboxTour';
@@ -51,6 +52,8 @@
   let chartsFor = $state<BlackboxItem | null>(null);
   let redisOpen = $state(false);
   let redisOpener: HTMLElement | undefined;
+  let mongoOpen = $state(false);
+  let mongoOpener: HTMLElement | undefined;
 
   // ---- The full tour (8 steps). The launcher buttons ask through blackboxTourRun; this panel owns the layers, so it opens what each step needs and runs the shared Tour. ----
   const RUNNING_STATES = ['running', 'running-late', 'disk-low', 'clock-differs'];
@@ -158,6 +161,8 @@
 
   // The Redis popup never reopens by itself: it closes whenever its mount condition is false.
   $effect(() => { if (!(current?.thisPc && thisPc.installed)) redisOpen = false; });
+  // The same for the Mongo popup.
+  $effect(() => { if (!(current?.thisPc && thisPc.installed)) mongoOpen = false; });
 
   onMount(() => { void load(); });
 
@@ -193,6 +198,7 @@
     const leavingStatus = view.kind !== 'list' && view.kind !== 'add' ? view.id : '';
     view = next;
     redisOpen = false;
+    mongoOpen = false;
     pathNote = '';
     actionNote = '';
     actionError = '';
@@ -533,7 +539,7 @@
             </dl>
             {#if item.facts && item.facts.effectiveIntervalSeconds && item.facts.effectiveIntervalSeconds !== item.facts.intervalSeconds}<p class="bb-note">{T.intervalHelp}</p>{/if}
             <p class="bb-note">{keyLine(item)}</p>
-            <StatusCards {item} {thisPc} onRedis={(el) => { redisOpener = el; redisOpen = true; }} />
+            <StatusCards {item} {thisPc} onRedis={(el) => { redisOpener = el; redisOpen = true; }} onMongo={(el) => { mongoOpener = el; mongoOpen = true; }} />
 
             <div>
               {#if working}<p class="bb-note" role="status">{working}</p>{/if}
@@ -636,6 +642,11 @@
         onChecked={(found) => { if (list) list = { ...list, thisPc: { ...found, updateAvailable: list.thisPc.updateAvailable, recorderVersion: list.thisPc.recorderVersion, programVersion: list.thisPc.programVersion } }; }}
         onOpenCharts={() => { redisOpen = false; if (current) chartsFor = current; }}
         onTutorial={() => { redisOpen = false; startFullTour(redisOpener ?? null); }} />
+      <MongoConnect {thisPc} open={mongoOpen} serverLabel={current.name + ' (' + T.rowThisPc + ')'}
+        onClose={() => { mongoOpen = false; mongoOpener?.focus(); }}
+        onChecked={(found) => { if (list) list = { ...list, thisPc: { ...found, updateAvailable: list.thisPc.updateAvailable, recorderVersion: list.thisPc.recorderVersion, programVersion: list.thisPc.programVersion } }; }}
+        onOpenCharts={() => { mongoOpen = false; if (current) chartsFor = current; }}
+        onTutorial={() => { mongoOpen = false; startFullTour(mongoOpener ?? null); }} />
     {/if}
   </div>
 </Drawer>

@@ -158,7 +158,8 @@ export function settleWidth(current: number, measured: number): number {
 export const GROUP_TITLES: Record<string, string> = {
   host: 'Machine', diskCpu: 'Disks and processor detail', memPressure: 'Memory pressure', vm: 'Virtual machine', tcp: 'Network (TCP)',
   http: 'HTTP.sys request queues', iis: 'IIS worker processes', aspnet: 'ASP.NET', clr: '.NET runtime', proc10: 'Watched programs',
-  procIO: 'Watched programs: disk and memory', sqlHost: 'SQL Server', sqlDmv: 'SQL Server: deeper checks', events: 'Windows events'
+  procIO: 'Watched programs: disk and memory', sqlHost: 'SQL Server', sqlDmv: 'SQL Server: deeper checks', events: 'Windows events',
+  redis: 'Redis', mongo: 'MongoDB', mongoOps: 'MongoDB: slow work'
 };
 export const GROUP_ORDER = Object.keys(GROUP_TITLES);
 
@@ -201,6 +202,38 @@ const FIELD_NAMES: Record<string, string> = {
   lost: 'Events not read in time', unreadable: 'Events that could not be read'
 };
 const EVENT_LEVELS: Record<string, string> = { '1': 'Critical', '2': 'Error', '3': 'Warning', '4': 'Information' };
+/** Plain names for the Redis and MongoDB groups only, so a field like "state" or "ops" is not renamed in other groups. */
+const SERVICE_FIELD_NAMES: Record<string, string> = {
+  // MongoDB (mongo.status, mongo.cache, mongo.repl, mongoOps)
+  uptimeSec: 'Mongo running time', connCurrent: 'Mongo connections used', connAvailable: 'Mongo connections free',
+  memResidentBytes: 'Mongo memory in use', memVirtualBytes: 'Mongo virtual memory',
+  netInBytesPerSec: 'Mongo network received', netOutBytesPerSec: 'Mongo network sent',
+  queryPerSec: 'Mongo reads', insertPerSec: 'Mongo inserts', updatePerSec: 'Mongo updates', deletePerSec: 'Mongo deletes',
+  getmorePerSec: 'Mongo cursor reads', commandPerSec: 'Mongo commands', pageFaultsPerSec: 'Mongo page faults',
+  queueReaders: 'Reads waiting', queueWriters: 'Writes waiting', activeReaders: 'Reads running', activeWriters: 'Writes running',
+  asserts: 'Mongo asserts',
+  cacheBytes: 'Mongo cache in use', cacheDirtyBytes: 'Mongo cache not yet saved', cacheMaxBytes: 'Mongo cache size',
+  cacheUsedPct: 'Mongo cache full', cacheDirtyPct: 'Mongo cache not yet saved (share)',
+  ticketsReadOut: 'Read slots in use', ticketsReadAvail: 'Read slots free', ticketsWriteOut: 'Write slots in use', ticketsWriteAvail: 'Write slots free',
+  myState: 'Replica role', state: 'Replica member state', electionCount: 'Replica elections', health: 'Replica member health', lagSec: 'Replica lag', pingMs: 'Replica ping time',
+  serverStatusMs: 'Mongo answer time', ops: 'Operations running now', longestMs: 'Longest operation', profileLevel: 'Slow-work log level',
+  slowCount: 'Slow operations', slowMaxMs: 'Slowest operation',
+  // Redis (redis.numbers)
+  uptime_in_seconds: 'Redis running time', connected_clients: 'Redis clients connected', blocked_clients: 'Redis clients waiting', maxclients: 'Redis client limit',
+  used_memory: 'Redis memory used', used_memory_rss: 'Redis memory held by Windows', used_memory_peak: 'Redis memory peak', maxmemory: 'Redis memory limit',
+  mem_fragmentation_ratio: 'Redis memory waste ratio', total_connections_received: 'Redis connections accepted',
+  total_commands_processed: 'Redis commands run', instantaneous_ops_per_sec: 'Redis commands per second',
+  total_net_input_bytes: 'Redis network received', total_net_output_bytes: 'Redis network sent', rejected_connections: 'Redis connections turned away',
+  expired_keys: 'Redis keys expired', evicted_keys: 'Redis keys removed for space', keyspace_hits: 'Redis lookups found', keyspace_misses: 'Redis lookups missed',
+  latest_fork_usec: 'Redis last fork time', rdb_changes_since_last_save: 'Redis changes not yet saved', rdb_bgsave_in_progress: 'Redis save running',
+  aof_enabled: 'Redis write log on', aof_rewrite_in_progress: 'Redis log rewrite running', loading: 'Redis loading data',
+  connected_slaves: 'Redis copies connected', master_link_down_since_seconds: 'Redis link down for', master_repl_offset: 'Redis copy position',
+  used_cpu_sys: 'Redis processor (system)', used_cpu_user: 'Redis processor (user)'
+
+};
+const SERVICE_GROUPS = ['redis', 'mongo', 'mongoOps'];
+const fieldName = (group: string, field: string): string | undefined =>
+  (SERVICE_GROUPS.includes(group) ? own(SERVICE_FIELD_NAMES, field) : undefined) ?? own(FIELD_NAMES, field);
 
 /** "diskCpu.C:.readMs" → { field: "readMs", where: "C:" }. "tcp.states.time-wait" → TCP state. */
 function split(key: string): { group: string; where: string; field: string } {
@@ -221,8 +254,8 @@ export function seriesName(key: string): { name: string; where: string; group: s
   }
   if (group === 'tcp' && where === 'states') return { name: 'Connections in state ' + field, where: '', group };
   if (group === 'events' && /^level\d$/.test(field)) return { name: (own(EVENT_LEVELS, field.slice(5)) ?? 'Level ' + field.slice(5)) + ' events', where: '', group };
-  if (group === 'diskCpu' && where === 'cpu') return { name: own(FIELD_NAMES, field) ?? field, where: '', group };
-  return { name: own(FIELD_NAMES, field) ?? field, where, group };
+  if (group === 'diskCpu' && where === 'cpu') return { name: fieldName(group, field) ?? field, where: '', group };
+  return { name: fieldName(group, field) ?? field, where, group };
 }
 export const seriesTitle = (key: string): string => {
   const n = seriesName(key);

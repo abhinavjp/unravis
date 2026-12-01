@@ -3,6 +3,7 @@ package blackbox
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -17,7 +18,11 @@ import (
 	"time"
 	"unsafe"
 
+	"go.mongodb.org/mongo-driver/v2/bson"
+
+	"api-audit-explorer/internal/bbmongo"
 	"api-audit-explorer/internal/bbredis"
+	"api-audit-explorer/internal/sealedfile"
 )
 
 // Per-group footprint budgets (enforced in CI).
@@ -94,8 +99,12 @@ type groupBudget struct {
 // The comment beside each row is the measured figure on the day the row was set
 // (bytes and allocations per round, over the fakes named in the row).
 var pgBudgets = map[string]groupBudget{
+	// measured about 12.4 kB, 104 allocs (20 operations, listDatabases and a profile count per database, every round)
+	"mongoOps": {maxBytesPerRound: 38000, maxAllocsPerRound: 320, fake: "in-memory Mongo session, 20 running operations, 2 databases with one profile count"},
 	// measured 2756 B, 43 allocs
 	"redis": {maxBytesPerRound: 9000, maxAllocsPerRound: 130, core: true, fake: "in-memory Redis connection"},
+	// measured about 12.9 kB, 117 allocs (serverStatus and replSetGetStatus every round)
+	"mongo": {maxBytesPerRound: 39000, maxAllocsPerRound: 350, core: true, fake: "in-memory Mongo session, 2000-connection serverStatus, 40-member replSetGetStatus"},
 	// measured about 33.7 kB, 222 allocs (one run; it runs once an hour)
 	"facts": {maxBytesPerRound: 100000, maxAllocsPerRound: 700, cadence: time.Hour, cadenceKind: cadenceCatalogue, marker: markerNone, fake: "fake registry, 40 services, 30 certificates"},
 	// measured 2456 B, 22 allocs (one run; it runs once an hour)
@@ -232,6 +241,44 @@ func (*pgRedisConn) RemoteAddr() net.Addr             { return pgAddr{} }
 func (*pgRedisConn) SetDeadline(time.Time) error      { return nil }
 func (*pgRedisConn) SetReadDeadline(time.Time) error  { return nil }
 func (*pgRedisConn) SetWriteDeadline(time.Time) error { return nil }
+
+// pgMongoFixture reads a captured Mongo reply (extended JSON) from the bbmongo test data.
+func pgMongoFixture(t *testing.T, name string) bson.Raw {
+	t.Helper()
+	js, err := os.ReadFile(filepath.Join("..", "bbmongo", "testdata", name)) //nolint:gosec // a fixed testdata name
+	if err != nil {
+		t.Fatal(err)
+	}
+	var raw bson.Raw
+	if err := bson.UnmarshalExtJSON(js, false, &raw); err != nil {
+		t.Fatal(err)
+	}
+	return raw
+}
+
+// pgMongoSeams points the Mongo group at a fake session: no socket, no Windows seal. The session does not record what
+// it was sent, so the count is only the group's own work.
+func pgMongoSeams(t *testing.T) *opsFake {
+	t.Helper()
+	fake := newOpsFake(t)
+	fake.record = false
+	cur := bson.A{}
+	for i := 0; i < bbmongo.MaxOps; i++ {
+		cur = append(cur, opDoc(i, i, bson.E{Key: "client", Value: "10.20.30.40:50000"}))
+	}
+	fake.replies[bbmongo.CmdCurrentOp] = mongoDoc(t, bson.D{{Key: "inprog", Value: cur}, {Key: "ok", Value: 1}})
+	fake.profile["app"] = profileReply(t, 40, 900)
+	fake.replies[bbmongo.CmdServerStatus] = pgMongoFixture(t, "serverstatus_big.json")
+	fake.replies[bbmongo.CmdReplSetGetStatus] = pgMongoFixture(t, "replset_40.json")
+	fake.replies[bbmongo.CmdHello] = mongoDoc(t, bson.D{{Key: "setName", Value: "rs0"}, {Key: "ok", Value: 1}})
+	oldP, oldC, oldL := mongoProtector, mongoConnect, mongoListening
+	mongoProtector = func() (sealedfile.Protector, error) { return xorSealer{}, nil }
+	mongoConnect = func(bbmongo.Credential) (mongoSession, error) { return fake, nil }
+	mongoListening = func(int) bool { return true }
+	t.Cleanup(func() { mongoProtector, mongoConnect, mongoListening = oldP, oldC, oldL })
+	return fake
+}
+
 func pgFactsRead() *FactsGroup {
 	f := &FactsGroup{
 		OS: "Windows Server 2019 Standard 17763.5936", DotNetRelease: 528372, IIS: "10.0",
@@ -321,6 +368,37 @@ func newPGEnv(t *testing.T) *pgEnv {
 		return bbredis.NewClient(newPGRedisConn(), timeout), nil
 	}
 	t.Cleanup(func() { redisDial = oldDial })
+
+	// mongo: the production group over a fake session that answers with the M3 fixtures (2000 connections, 40 members).
+	pgMongoSeams(t)
+	mongoFolder := filepath.Join(t.TempDir(), "UnravisBlackbox")
+	// mongoOps: the production group over the same fake (20 operations, a profile count in one of two databases),
+	// borrowing the session through the folder's holder as it does in the recorder.
+	RegisterGroup("mongoOps", true, func(d GroupDeps) (Group, error) {
+		d.Config.Folder = mongoFolder
+		d.Config.Mongo = &MongoSettings{Profile: MongoProfileEverything}
+		return newMongoOpsGroup(d)
+	})
+	RegisterGroup("mongo", true, func(d GroupDeps) (Group, error) {
+		d.Config.Folder = mongoFolder
+		dir := MongoDataDir(d.Config.Folder)
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return nil, err
+		}
+		cred := bbmongo.Credential{User: "pg-user", Password: "pg-pass", Host: "127.0.0.1", Port: 27017}
+		if err := bbmongo.SaveCredential(dir, cred, xorSealer{}); err != nil {
+			return nil, err
+		}
+		g, err := newMongoGroup(d)
+		if err != nil {
+			return nil, err
+		}
+		// Connect now, so mongoOps finds the session and the core group has seen hello (a replica set).
+		if state := g.(*mongoGroup).connect(); state != MongoOK {
+			return nil, errors.New("pg: the fake Mongo did not connect: " + state)
+		}
+		return g, nil
+	})
 
 	// facts: the production group over a fake read (the real one needs Windows).
 	RegisterGroup("facts", true, func(GroupDeps) (Group, error) {
@@ -862,6 +940,7 @@ func TestPerGroupCoreTierNeverThinned(t *testing.T) {
 			"memPressure": s.MemPressure != nil,
 			"iis":         s.IIS != nil,
 			"redis":       s.Redis != nil && s.Redis.State == RedisOK,
+			"mongo":       s.Mongo != nil && s.Mongo.State == MongoOK && s.Mongo.Status != nil,
 			"sqlHost":     s.SQLHost != nil,
 		}
 		for name := range specCore {

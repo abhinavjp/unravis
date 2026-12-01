@@ -144,7 +144,7 @@ var (
 	sadf       = []string{sourceSadf}
 	pidstat    = []string{sourcePidstat}
 	vmstat     = []string{sourceVmstat}
-	mongoSS    = []string{sourceMongoSS}
+	mongoSS    = []string{sourceMongoSS, sourceBlackbox}
 	mongostat  = []string{sourceMongostat}
 	objProcess = attrIs("object", "Process", "Process V2")
 	objDisk    = attrIs("object", "PhysicalDisk", "LogicalDisk")

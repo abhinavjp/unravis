@@ -40,6 +40,11 @@ export const BBS_TEXT = {
   redisLastOk: (when: string): string => 'Last good read ' + when,
   redisNote: 'It only sends read commands to Redis. Whether Redis answered is not shown here yet.',
   redisNoteOff: 'You switched Redis recording off in the settings.',
+  mongoTitle: 'Mongo',
+  mongoSet: 'set to record',
+  mongoSub: (port: number): string => 'Port ' + port,
+  mongoLastOk: (when: string): string => 'Last good read ' + when,
+  mongoNote: 'It only sends read commands to Mongo. Whether Mongo answered is not shown here yet.',
   sitesTitle: 'Sites and programs',
   sitesNone: 'whole machine only',
   sitesPicked: 'watched closely',
@@ -65,6 +70,8 @@ export function blackboxStatusCopyEntries(): LintEntry[] {
       : id === 'kept' ? BBS_TEXT.kept(14)
       : id === 'sqlLastOk' ? BBS_TEXT.sqlLastOk('18:55')
       : id === 'redisLastOk' ? BBS_TEXT.redisLastOk('18:55')
+      : id === 'mongoLastOk' ? BBS_TEXT.mongoLastOk('18:55')
+      : id === 'mongoSub' ? BBS_TEXT.mongoSub(27017)
       : id === 'sqlNoteRetrying' ? BBS_TEXT.sqlNoteRetrying(3)
       : BBS_TEXT.redisSub(6379, 'Standard');
     entries.push({ id: 'status.' + id, text: sample });

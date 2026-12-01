@@ -15,14 +15,24 @@ import (
 // The request arguments carry the password. The server never logs arguments, and the audit Record of these operations is the kind word
 // alone; every refusal below is a fixed sentence that names no value.
 
-// secretKinds is the fixed list of what may be held. Mongo can be added here later.
-var secretKinds = map[string]bool{"redis": true}
+// secretKinds is the fixed list of what may be held.
+var secretKinds = map[string]bool{"redis": true, "mongo": true}
 
 const (
 	maxSecretPassword = 4096
 	maxSecretUser     = 64
+	maxMongoUser      = 128
+	maxMongoPassword  = 256
 	secretDocVersion  = 1
 )
+
+// secretUserCap is the longest user name a kind may carry.
+func secretUserCap(kind string) int {
+	if kind == "mongo" {
+		return maxMongoUser
+	}
+	return maxSecretUser
+}
 
 // SecretHandoverArgs is secret.handover.
 type SecretHandoverArgs struct {
@@ -50,16 +60,20 @@ func (b *Backend) secretHandovers() *handoverStore {
 	return b.secretHand
 }
 
-// okSecretUser accepts an empty user (the default user) or up to 64 bytes without a control character, a space or DEL.
-func okSecretUser(u string) bool {
-	if len(u) > maxSecretUser || !utf8.ValidString(u) {
+// okSecretUser accepts an empty user (the default user) or up to the kind's cap (64 bytes, 128 for mongo) without a control
+// character, a space or DEL.
+func okSecretUser(kind, u string) bool {
+	if len(u) > secretUserCap(kind) || !utf8.ValidString(u) {
 		return false
 	}
 	return !strings.ContainsFunc(u, func(r rune) bool { return r <= ' ' || r == 0x7f || (r >= 0x80 && r < 0xa0) })
 }
 
 func okSecretArgs(a SecretHandoverArgs) bool {
-	return secretKinds[a.Kind] && a.Password != "" && len(a.Password) <= maxSecretPassword && okSecretUser(a.User)
+	if a.Kind == "mongo" && (a.User == "" || len(a.Password) > maxMongoPassword) { // the helper's own caps
+		return false
+	}
+	return secretKinds[a.Kind] && a.Password != "" && len(a.Password) <= maxSecretPassword && okSecretUser(a.Kind, a.User)
 }
 
 // secretHandover keeps a typed secret for the Blackbox helper and answers with the one-time id only.

@@ -46,6 +46,11 @@ type CollectorInfo struct {
 
 var catalogue = []CollectorInfo{
 	{ID: "redis.info", Kind: KindCommand, Title: "Redis on this PC: figures, slow commands, latency, clients", Group: "redis", Load: LoadLight, Needs: "read-only access to Redis on this PC (a password, if it has one)"},
+	// mongo.status is the core group "mongo" (status, cache, replica set). mongo.ops is the optional group "mongoOps",
+	// which also reads mongo.slow (one group, one catalogue entry, so mongo.slow names no Group).
+	{ID: "mongo.status", Kind: KindCommand, Title: "MongoDB on this PC: connections, operations, memory, queues", Group: "mongo", Load: LoadLight, Needs: "read-only access to MongoDB on this PC (a user and password, if it has them)"},
+	{ID: "mongo.ops", Kind: KindCommand, Title: "MongoDB on this PC: operations running now", Group: "mongoOps", Load: LoadLight, Needs: "read-only access to MongoDB on this PC"},
+	{ID: "mongo.slow", Kind: KindCommand, Title: "MongoDB on this PC: how many slow operations its own profiler saw", Load: LoadLight, Needs: "read-only access to MongoDB on this PC, with profiling already on"},
 	{ID: "host.facts", Kind: KindCommand, Title: "Server facts: versions, services, certificate dates", Group: "facts", Load: LoadLight, DefaultEverySec: 3600},
 	{ID: "paths.files", Kind: KindPath, Title: "Where the logs and settings files are", Group: "paths", Load: LoadLight, DefaultEverySec: 3600},
 	{ID: "counters.extra", Kind: KindCounter, Title: "Extra Windows counters you add", Group: "extraCounters", Load: LoadLight},

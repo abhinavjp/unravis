@@ -56,13 +56,15 @@ const (
 
 // Fixed known-gap sentences. Each passes evidence.LintCausal.
 const (
-	GapGroupsNotRead = "Of a Blackbox recording the host figures, the SQL host counters, the HTTP request queues, the IIS worker figures, the TCP figures, the ASP.NET, memory pressure, virtual machine and disk and CPU detail figures, the busiest processes, the Redis INFO figures, slow commands and latency spikes, event log counts, SQL log counts and new dump files, " +
+	GapGroupsNotRead = "Of a Blackbox recording the host figures, the SQL host counters, the HTTP request queues, the IIS worker figures, the TCP figures, the ASP.NET, memory pressure, virtual machine and disk and CPU detail figures, the busiest processes, the Redis INFO figures, slow commands and latency spikes, the MongoDB server, cache, replica set and operation figures, event log counts, SQL log counts and new dump files, " +
 		"the start of each recorder run (sample 1 of a run) and the gaps are read so far; its per-program, CLR and other groups are not in the timeline yet."
 	GapGroupCut     = "A sample with more than 16 SQL instances, 64 HTTP queues or IIS workers, 128 processes, 128 Redis slow commands or 32 Redis latency spikes shows the first of them only."
 	GapGroupDamaged = "A group of a sample that could not be read is left out; the host figures of that sample are kept."
 	GapPartialSum   = "A TCP figure that the recorder marked as covering only some network adapters is left out, not shown as a machine-wide total."
 	GapRedisEdges   = "Redis figures that need an earlier sample (a CPU rate, a restart read from the uptime) are not shown for the first sample of a file, " +
 		"and a slow command or latency spike from more than five minutes before the first sample of a file is left out of it (the file before it holds it)."
+	GapMongo = "MongoDB figures that are a rate per second are not shown for the first sample after the recorder starts or the MongoDB server restarts, " +
+		"and a figure the MongoDB account was not allowed to read is left out; no operation, query or document text is recorded."
 	GapSQLInstance   = "A SQL Server log entry of a Blackbox recording does not say which SQL Server instance it came from."
 	GapDumpsExisting = "A dump file that already existed more than five minutes before the first sample of a file is not shown as an event of that file."
 	GapRecorderLoss  = "The recorder marked part of its event log, SQL log or dump readings as cut, unreadable or lost; the timeline shows only what was kept."
@@ -99,7 +101,8 @@ func (*imp) Name() string { return Name }
 // intervals it spans.
 func (*imp) AllowedAttrs() map[string]bool {
 	return map[string]bool{"object": true, "counter": true, "instance": true, "sqlinstance": true, "intervals": true, "log": true, "error_number": true, "sql_severity": true,
-		"metric": true, "process": true, "pid": true, "role": true, "command": true, "id": true, "event": true}
+		"metric": true, "process": true, "pid": true, "role": true, "command": true, "id": true, "event": true,
+		"op": true, "ns": true, "waitingForLock": true, "numYields": true, "planSummary": true}
 }
 
 func (*imp) DefaultLimits() importer.Limits {
@@ -147,9 +150,12 @@ type line struct {
 	IIS     json.RawMessage `json:"iis"`
 	TCP     json.RawMessage `json:"tcp"`
 	Redis   json.RawMessage `json:"redis"`
-	Events  json.RawMessage `json:"events"`
-	SQLLog  json.RawMessage `json:"sqlLog"`
-	Dumps   json.RawMessage `json:"dumps"`
+	Mongo   json.RawMessage `json:"mongo"`
+	// MongoOps is the optional operations and slow-count block of the Mongo collector.
+	MongoOps json.RawMessage `json:"mongoOps"`
+	Events   json.RawMessage `json:"events"`
+	SQLLog   json.RawMessage `json:"sqlLog"`
+	Dumps    json.RawMessage `json:"dumps"`
 
 	// Host-wide groups: one set of figures per sample, no client names.
 	ASPNET      json.RawMessage `json:"aspnet"`
@@ -360,6 +366,9 @@ func (m *imp) Parse(ctx context.Context, r io.Reader, opts importer.Options, emi
 	if nt.redisSeen {
 		acc.Gap(GapRedisEdges)
 	}
+	if nt.mongoSeen {
+		acc.Gap(GapMongo)
+	}
 	if nt.sqlLog {
 		acc.Gap(GapSQLInstance)
 	}
@@ -433,6 +442,12 @@ func buildEvents(l *line, t time.Time, no int64, opts importer.Options, host str
 	}
 	if len(l.Redis) > 0 {
 		evs = append(evs, redisEvents(l.Redis, t, no, opts, host, notes)...)
+	}
+	if len(l.Mongo) > 0 {
+		evs = append(evs, mongoEvents(l.Mongo, t, no, opts, host, notes)...)
+	}
+	if len(l.MongoOps) > 0 {
+		evs = append(evs, mongoOpsEvents(l.MongoOps, t, no, opts, host, notes)...)
 	}
 	if len(l.Events) > 0 || len(l.SQLLog) > 0 || len(l.Dumps) > 0 {
 		evs = append(evs, logEvents(l, t, no, opts, host, notes)...)

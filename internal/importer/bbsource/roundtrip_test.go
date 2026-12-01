@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"api-audit-explorer/internal/bbmongo"
 	"api-audit-explorer/internal/bbredis"
 	"api-audit-explorer/internal/blackbox"
 	"api-audit-explorer/internal/importer"
@@ -87,6 +88,46 @@ func TestTheReaderReadsWhatTheRecorderWrites(t *testing.T) {
 		if got := len(ofKind(evs, kind)); got != n {
 			t.Errorf("%d %s events, want %d", got, kind, n)
 		}
+	}
+}
+
+// A Mongo block as the recorder writes it, with its typed figures, reads back as the same numbers under the same names.
+func TestTheReaderReadsTheMongoBlocksTheRecorderWrites(t *testing.T) {
+	t0 := time.Date(2001, 9, 9, 1, 47, 0, 0, time.UTC)
+	var b strings.Builder
+	for i := 0; i < 2; i++ {
+		s := blackbox.Sample{
+			V: blackbox.FormatVersion, Run: "run-1", Seq: uint64(i + 1), T: t0.Add(time.Duration(i) * 15 * time.Second),
+			Mongo: &blackbox.MongoGroup{State: blackbox.MongoOK, ServerStatusMs: 30,
+				Status: &bbmongo.Status{UptimeSec: fp(500), ConnCurrent: fp(90), ConnAvailable: fp(700), QueryPerSec: fp(4), NetInBytesPerSec: fp(2048)},
+				Cache:  &bbmongo.Cache{CacheUsedPct: fp(64), CacheBytes: fp(1 << 20), TicketsWriteAvail: fp(100)},
+				Repl:   &bbmongo.Repl{MyState: fp(1), Members: []bbmongo.Member{{Name: "db1:27017", State: fp(1), LagSec: fp(0)}, {Name: "db2:27017", State: fp(2), LagSec: fp(12)}}}},
+			MongoOps: &blackbox.MongoOpsGroup{State: blackbox.MongoOK, Ops: 3, LongestMs: 5000, ProfileLevel: 1, SlowCount: 2, SlowMaxMs: 900},
+		}
+		raw, err := json.Marshal(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.Write(raw)
+		b.WriteString("\n")
+	}
+	evs, rep, err := parse(t, b.String(), importer.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.Rejected != 0 {
+		t.Fatalf("the reader rejected %d rows the recorder wrote", rep.Rejected)
+	}
+	for key, want := range map[string]int{
+		"connCurrent": 2, "connAvailable": 2, "queryPerSec": 2, "netInBytesPerSec": 2, "cacheUsedPct": 2, "cacheBytes": 2,
+		"ticketsWriteAvail": 2, "myState": 2, "memberState": 4, "replLagSec": 4, "serverStatusMs": 2, "ops": 2, "slowMaxMs": 2, "profileLevel": 2,
+	} {
+		if got := len(mongoMetric(evs, key)); got != want {
+			t.Errorf("%s: %d events, want %d", key, got, want)
+		}
+	}
+	if contains(rep.KnownGaps, GapGroupDamaged) {
+		t.Errorf("known gaps %v", rep.KnownGaps)
 	}
 }
 

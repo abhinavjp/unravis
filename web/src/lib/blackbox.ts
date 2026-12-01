@@ -126,6 +126,22 @@ export interface ThisPc {
   redisHasCredential?: boolean;
   /** Time of the last good Redis read. */
   redisLastOK?: string;
+  /** The recorder's own MongoDB state: ok, no-credential-needed, credential-needed, auth-refused, wide, down, not-trusted, denied, not-installed or unknown. */
+  mongoState?: string;
+  /** The server's own plain sentence for that state. Shown as it comes. */
+  mongoSay?: string;
+  /** True when the read-only user script is to be shown. The script holds no password. */
+  mongoShowScript?: boolean;
+  mongoAclScript?: string;
+  /** Major version of MongoDB, 0 when unknown. */
+  mongoVersion?: number;
+  mongoReplicaSet?: boolean;
+  /** True when a login is sealed on this PC. The login itself never reaches the page. */
+  mongoHasCredential?: boolean;
+  /** True when the owner accepted a user with more rights than read-only. */
+  mongoWide?: boolean;
+  /** Time of the last good MongoDB read. */
+  mongoLastOK?: string;
   name?: string;
   folder?: string;
   port?: number;
@@ -145,6 +161,9 @@ export interface ThisPc {
 
 /** What "Save for the recorder" sends. The user is left out when empty. The body goes up once and is never kept. */
 export interface RedisCredentialRequest { user?: string; password: string }
+
+/** What the MongoDB "Save for the recorder" sends. The address is host and port only. The body goes up once and is never kept. */
+export interface MongoCredentialRequest { address: string; user: string; password: string; authDb?: string; acceptWide?: boolean }
 
 /** The answer of Update the recorder. `updated` is false when the installed recorder already was the shipped one. */
 export interface UpdateAnswer {
@@ -259,6 +278,8 @@ export interface Settings {
   sql?: { profile?: string; extras?: string[]; queryText?: boolean; queryTextMaxChars?: number };
   /** What the Redis collector reads on this PC. Settings only: the password is never here (it is typed on the PC that runs Redis). */
   redis?: { profile?: string; port?: number; slowlog?: boolean; latency?: boolean; clients?: boolean; slowArgs?: boolean };
+  /** What the MongoDB collector reads on this PC. Settings only: no user or password lives here. */
+  mongo?: { port?: number; ops?: boolean; slow?: boolean };
   /** Collectors the owner switched off, by catalogue id (host.facts, paths.files). A missing id is on. Never carries everySec. */
   collectors?: Record<string, { on?: boolean }>;
   /** Windows counters recorded on top of the built-in ones. A missing block means nothing extra. */
@@ -472,6 +493,12 @@ export const blackboxApi = {
   redisCredential: (body: RedisCredentialRequest) => call<{ ok: boolean }>('POST', '/this-pc/redis/credential', body),
   /** Removes the saved Redis password. */
   redisClearCredential: () => call<{ ok: boolean }>('POST', '/this-pc/redis/credential/clear', {}),
+  /** A fresh look at MongoDB through the recorder on this PC. */
+  mongoCheck: () => call<ThisPc>('POST', '/this-pc/mongo/check', {}),
+  /** Hands the typed MongoDB login to the recorder on this PC, which seals it. Nothing here keeps the body. */
+  mongoCredential: (body: MongoCredentialRequest) => call<{ ok: boolean; databases?: number }>('POST', '/this-pc/mongo/credential', body),
+  /** Removes the saved MongoDB login. */
+  mongoClearCredential: () => call<{ ok: boolean }>('POST', '/this-pc/mongo/credential/clear', {}),
   /** Deletes the SQL login saved on this PC and stops the SQL service. */
   /** Replaces the recorder program installed on this PC with the one that ships with Unravis. One administrator approval. */
   updateThisPc: () => call<UpdateAnswer>('POST', '/this-pc/update', {}),

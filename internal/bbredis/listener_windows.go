@@ -22,17 +22,24 @@ const (
 // portOf turns a port in network byte order into a number.
 func portOf(p uint32) int { return int(p&0xff)<<8 | int(p>>8&0xff) }
 
-const loopback = 0x0100007f // 127.0.0.1 as the table stores it
+// tableAddr is an IPv4 address as the table stores it (the four bytes read as a little-endian number).
+func tableAddr(ip net.IP) (uint32, bool) {
+	v4 := ip.To4()
+	if v4 == nil {
+		return 0, false
+	}
+	return uint32(v4[0]) | uint32(v4[1])<<8 | uint32(v4[2])<<16 | uint32(v4[3])<<24, true
+}
 
 // tcpRowOwnerPID is MIB_TCPROW_OWNER_PID.
 type tcpRowOwnerPID struct {
 	State, LocalAddr, LocalPort, RemoteAddr, RemotePort, OwningPid uint32
 }
 
-// peerPIDs returns the owner of the server end of this very connection: the row whose local end is 127.0.0.1:port and
-// whose remote end is 127.0.0.1:localPort (our own end). That names the process that accepted the connection, not
-// whoever happens to listen on the port now.
-func peerPIDs(port, localPort int) ([]uint32, error) {
+// peerPIDs returns the owner of the server end of this very connection: the row whose local end is server:port and
+// whose remote end is ours (client:localPort). That names the process that accepted the connection, not whoever
+// happens to listen on the port now.
+func peerPIDs(server, client uint32, port, localPort int) ([]uint32, error) {
 	size := uint32(0)
 	for try := 0; try < 5; try++ {
 		var buf []byte
@@ -61,7 +68,7 @@ func peerPIDs(port, localPort int) ([]uint32, error) {
 		for i := 0; i < n; i++ {
 			row := (*tcpRowOwnerPID)(unsafe.Add(p, 4+i*rowSize))
 			if row.State == tcpEstablished && portOf(row.LocalPort) == port && portOf(row.RemotePort) == localPort &&
-				row.LocalAddr == loopback && row.RemoteAddr == loopback {
+				row.LocalAddr == server && row.RemoteAddr == client {
 				pids = append(pids, row.OwningPid)
 			}
 		}
@@ -115,11 +122,26 @@ func listenerTrusted(c *Client, port int) error {
 	if c == nil || c.conn == nil {
 		return ErrUntrustedListener
 	}
-	la, ok := c.conn.LocalAddr().(*net.TCPAddr)
-	if !ok {
+	return ConnTrusted(c.conn, port)
+}
+
+// ConnTrusted says whether the program that accepted conn (an IPv4 connection to port on this PC) may be given a
+// secret. The connection's own addresses name the table row, so the check holds for this connection, not for the port.
+func ConnTrusted(conn net.Conn, port int) error {
+	if conn == nil {
 		return ErrUntrustedListener
 	}
-	pids, err := peerPIDs(port, la.Port)
+	la, lok := conn.LocalAddr().(*net.TCPAddr)
+	ra, rok := conn.RemoteAddr().(*net.TCPAddr)
+	if !lok || !rok {
+		return ErrUntrustedListener
+	}
+	client, cok := tableAddr(la.IP)
+	server, sok := tableAddr(ra.IP)
+	if !cok || !sok || ra.Port != port {
+		return ErrUntrustedListener // IPv6 or an address that does not parse: no row can be matched
+	}
+	pids, err := peerPIDs(server, client, port, la.Port)
 	if err != nil || len(pids) == 0 {
 		return ErrUntrustedListener // no row for this connection, or the table could not be read: send nothing
 	}
