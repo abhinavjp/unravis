@@ -22,7 +22,7 @@ import (
 const bbTestID = "bb-0123456789abcdef01234567"
 
 // Things the fake dashboard plants that must never reach a tool answer.
-var bbPlanted = []string{"ubk-PLANTEDSECRET", "sealed:v1:", "10.1.2.3", `srv\\share`, `srv\share`, `C:\\ProgramData\\Rec`, `C:\ProgramData\Rec`, "GRANT VIEW SERVER STATE", "0.0.0.0", "update.log", "SRV01", "recorderHost", "canon", "location", "thisPc\":{"}
+var bbPlanted = []string{"ubk-PLANTEDSECRET", "sealed:v1:", "10.1.2.3", `srv\\share`, `srv\share`, `C:\\ProgramData\\Rec`, `C:\ProgramData\Rec`, "GRANT VIEW SERVER STATE", "0.0.0.0", "update.log", "SRV01", "recorderHost", "canon", "location", "thisPc\":{"} // winok: planted text compared as a string, never opened as a path
 
 type bbFake struct {
 	t       *testing.T
@@ -87,7 +87,7 @@ func (f *bbFake) item0() map[string]any {
 			"name": "Recorder A", "host": "SRV01", "version": "1.4.2", "intervalSeconds": 10, "state": "running", "files": 3, "samples": 900, "gaps": 1,
 			"maxGB": 5.0, "keepDays": 7, "freePercent": 41.5, "bytes": 123456,
 			"sql":    map[string]any{"enabled": true, "state": "ok", "failures": 0},
-			"update": map[string]any{"mode": "auto", "state": "idle", "latest": "9.9.9", "result": `C:\ProgramData\Rec\update.log`, "checked": "2026-11-30T00:00:00Z"},
+			"update": map[string]any{"mode": "auto", "state": "idle", "latest": "9.9.9", "result": `C:\ProgramData\Rec\update.log`, "checked": "2026-11-30T00:00:00Z"}, // winok: planted text compared as a string, never opened as a path
 		},
 	}
 }
@@ -135,7 +135,7 @@ func (f *bbFake) serve(w http.ResponseWriter, r *http.Request) {
 	var out any
 	switch key {
 	case "GET /api/blackbox":
-		out = map[string]any{"items": []any{f.item()}, "thisPc": map[string]any{"folder": `C:\ProgramData\Rec`, "port": 7788, "bind": "0.0.0.0", "sqlScript": "GRANT VIEW SERVER STATE TO [x]"}, "canPack": true}
+		out = map[string]any{"items": []any{f.item()}, "thisPc": map[string]any{"folder": `C:\ProgramData\Rec`, "port": 7788, "bind": "0.0.0.0", "sqlScript": "GRANT VIEW SERVER STATE TO [x]"}, "canPack": true} // winok: planted text compared as a string, never opened as a path
 	case "POST /api/blackbox/" + bbTestID + "/check":
 		out = f.item()
 	case "POST /api/blackbox/" + bbTestID + "/series":

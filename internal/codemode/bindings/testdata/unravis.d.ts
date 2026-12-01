@@ -1,4 +1,4 @@
-// schema_sha256: 204ce46651488528c10027c8ca488a19d1a750e139239cc8955266c1eae1f9cb
+// schema_sha256: 6dc54ce6c3c665f371818bc697ab1e51cb8b69b2ca35344aab60bb8079631b51
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -1700,7 +1700,7 @@ declare namespace unravis {
    * audit tools do not apply; host paths, addresses and keys are never returned. At most 6 Blackbox
    * calls a minute, one at a time.
    * Untrusted audit text at: items[].name, items[].facts.name, items[].facts.version,
-   * items[].facts.sql.state.
+   * items[].facts.state, items[].facts.sql.state.
    */
   function blackbox_get_status(input?: BlackboxGetStatusInput): Promise<BlackboxGetStatusOutput>;
   /**
