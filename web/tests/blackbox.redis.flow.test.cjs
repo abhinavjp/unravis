@@ -109,7 +109,7 @@ test('times are the local clock and the result panel ends with it', () => {
   assert.equal(f.resultText(sec('recording', { lastOK: '12:59' }), now), 'Connected to Redis on this PC. Last read 12:59. Tested at 13:05.');
   assert.equal(f.resultText(sec('recording'), now), 'Connected to Redis on this PC. Tested at 13:05.');
   assert.equal(f.resultText(sec('old', { line: 'server words' }), now), T.old + ' Tested at 13:05.');
-  assert.equal(f.stepTwoText(sec('refused', { line: 'No.' }), now), 'No. ' + T.stillRefused + ' Tested at 13:05.');
+  assert.equal(f.stepTwoText(sec('refused', { line: 'No.' }), now), T.stillRefused + ' Tested at 13:05.');
   assert.equal(f.stepTwoText(sec('down', { line: 'Down.' }), now), 'Down. Tested at 13:05.');
 });
 

@@ -96,7 +96,7 @@ test('a by-design detail that does not fit, or names an unknown group, shows no 
   assert.equal(r.byDesign.parts.length, 1);
   assert.equal(r.byDesign.ignored, 2);
   assert.equal(r.items.length, 0);
-  assert.equal(BBC_TEXT.byDesignIgnored(1), '1 more normal gap is not shown by this copy of Unravis.');
+  assert.equal(BBC_TEXT.byDesignIgnored(1), '1 more normal gap is not shown here.');
 });
 
 test('the held-back count and the split by chip come from the listed notes; the split shows only when reasons differ', () => {
