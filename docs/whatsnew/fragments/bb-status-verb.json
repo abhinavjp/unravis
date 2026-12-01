@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "highlights": [
+    {
+      "label": "Blackbox",
+      "text": "New unravis-blackbox status command: shows whether the recorder is running, how fresh the newest reading is, how much is recorded, and the SQL state, without needing the read key. Every command now also has its own help page (unravis-blackbox help followed by the command name)."
+    }
+  ],
+  "changes": [
+    "status only reads the recording folder on disk and the service state; it starts nothing and prints no paths, names or secrets."
+  ]
+}
