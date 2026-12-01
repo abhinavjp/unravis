@@ -79,15 +79,12 @@ func Words(info map[string]string) map[string]string {
 	return out
 }
 
-// addSat adds two counts and stops at the largest number instead of wrapping negative. A single value too large to
-// parse is dropped, but a sum is the only way to see the other databases, so it is kept at the cap; map order must not
-// change the answer.
+// addSat adds two non-negative counts and stops at the largest number instead of wrapping negative. A single value too
+// large to parse is dropped, but a sum is the only way to see the other databases, so it is kept at the cap. Counts are
+// never negative here, so the sum does not depend on map order.
 func addSat(a, b int64) int64 {
-	if b > 0 && a > math.MaxInt64-b {
+	if a > math.MaxInt64-b {
 		return math.MaxInt64
-	}
-	if b < 0 && a < math.MinInt64-b {
-		return math.MinInt64
 	}
 	return a + b
 }
@@ -107,7 +104,7 @@ func Keyspace(info map[string]string) (keys, expires int64) {
 				continue
 			}
 			n, err := strconv.ParseInt(kv[1], 10, 64)
-			if err != nil {
+			if err != nil || n < 0 { // a negative count is not a count
 				continue
 			}
 			switch kv[0] {

@@ -406,3 +406,27 @@ func TestHardeningCountClients(t *testing.T) {
 		t.Fatalf("counts = %+v", c)
 	}
 }
+
+// Guards against: a negative count making the keyspace sum depend on map order.
+func TestHardeningKeyspaceIgnoresNegativeCounts(t *testing.T) {
+	for i := 0; i < 20; i++ {
+		keys, exp := Keyspace(map[string]string{"db0": "keys=9223372036854775807,expires=-5", "db1": "keys=1", "db2": "keys=-1"})
+		if keys != math.MaxInt64 || exp != 0 {
+			t.Fatalf("keys = %d, expires = %d, want the cap and 0", keys, exp)
+		}
+	}
+}
+
+// Guards against: the line reader breaking on a line longer than its buffer, or on a line cut right after the CR.
+func TestHardeningLongLineAndSplitCRLF(t *testing.T) {
+	long := strings.Repeat("a", 10000) // longer than bufio's 4096-byte buffer, shorter than maxLineLen
+	c, _ := hostile("+" + long + "\r\n")
+	r, err := c.Do("PING")
+	if err != nil || r.Str != long {
+		t.Fatalf("long line: err = %v, len = %d, want %d", err, len(r.Str), len(long))
+	}
+	c, _ = hostile("+PONG\r")
+	if _, err := c.Do("PING"); err == nil {
+		t.Fatal("a line cut after the CR was accepted as a whole reply")
+	}
+}
