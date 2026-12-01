@@ -44,8 +44,15 @@ const (
 	tcpDiscSuffix   = `\Packets Received Discarded`
 	tcpOutErrSuffix = `\Packets Outbound Errors`
 	// tcpRowStride is the MIB_TCPROW2 size (7 DWORDs). Only dwState at
-	// offset 0 is ever read; addresses, ports and PIDs are never copied.
+	// offset 0 and dwOwningPid at offset 20 are ever read; addresses and ports
+	// are never copied.
 	tcpRowStride = 28
+	tcpPIDOffset = 20
+	// tcpTopOwners is how many owning processes are recorded per sample (BL-817).
+	tcpTopOwners = 5
+	// MIB_TCP_STATE values counted per owner.
+	tcpStateEstablished = 5
+	tcpStateTimeWait    = 11
 	// maxTCPStateRows caps the table scan for footprint (BL-122).
 	maxTCPStateRows = 65536
 	// maxTCPTableBytes is the checked byte ceiling for the native table. It is
@@ -69,6 +76,7 @@ var (
 // unreadable (error), and incomplete (truncated true, counts partial or nil).
 type tcpStates struct {
 	counts    []TCPStateCount
+	owners    []TCPOwner
 	truncated bool
 }
 
@@ -300,6 +308,7 @@ func (g *tcpGroup) Collect(now time.Time, _ float64) (any, error) {
 		if len(res.counts) > 0 {
 			grp.States, have = res.counts, true
 		}
+		grp.Owners = res.owners
 		if res.truncated {
 			grp.StatesTruncated, have = true, true
 		}
@@ -373,7 +382,7 @@ func tcpTableSnapshot(sizeOf func() (uint32, error), readInto func([]byte) (uint
 			n = uint32(len(buf))
 		}
 		counts, truncated := tcpStateCountsFromTable(buf[:n])
-		return tcpStates{counts: counts, truncated: truncated}, nil
+		return tcpStates{counts: counts, owners: tcpOwnersFromTable(buf[:n]), truncated: truncated}, nil
 	}
 	return tcpStates{truncated: true}, nil // kept growing past the retry bound
 }
@@ -410,4 +419,66 @@ func tcpStateCountsFromTable(buf []byte) ([]TCPStateCount, bool) {
 		}
 	}
 	return out, truncated
+}
+
+// tcpOwnersFromTable counts rows per dwOwningPid over the same buffer and the
+// same row bounds as tcpStateCountsFromTable, and keeps the tcpTopOwners
+// busiest, ordered by count then pid. Only the pid and the state are read.
+// It allocates one map entry and one slice element per distinct owner (bounded
+// by the row cap) plus the small top slice; a buffer with no rows allocates
+// nothing.
+func tcpOwnersFromTable(buf []byte) []TCPOwner {
+	if len(buf) < 4 {
+		return nil
+	}
+	n := min(int(binary.LittleEndian.Uint32(buf)), maxTCPStateRows, (len(buf)-4)/tcpRowStride)
+	if n <= 0 {
+		return nil
+	}
+	index := make(map[uint32]int)
+	var all []TCPOwner
+	for i := 0; i < n; i++ {
+		row := buf[4+i*tcpRowStride:]
+		pid := binary.LittleEndian.Uint32(row[tcpPIDOffset:])
+		at, ok := index[pid]
+		if !ok {
+			at = len(all)
+			index[pid] = at
+			all = append(all, TCPOwner{PID: pid})
+		}
+		all[at].Count++
+		switch binary.LittleEndian.Uint32(row) {
+		case tcpStateTimeWait:
+			all[at].TimeWait++
+		case tcpStateEstablished:
+			all[at].Established++
+		}
+	}
+	top := make([]TCPOwner, 0, tcpTopOwners)
+	for _, o := range all {
+		top = insertTopOwner(top, o)
+	}
+	return top
+}
+
+// ownerBefore orders busiest first, the lower pid winning a tie.
+func ownerBefore(a, b TCPOwner) bool {
+	return a.Count > b.Count || a.Count == b.Count && a.PID < b.PID
+}
+
+// insertTopOwner keeps top sorted and at most tcpTopOwners long.
+func insertTopOwner(top []TCPOwner, o TCPOwner) []TCPOwner {
+	i := len(top)
+	for i > 0 && ownerBefore(o, top[i-1]) {
+		i--
+	}
+	if i >= tcpTopOwners {
+		return top
+	}
+	if len(top) < tcpTopOwners {
+		top = append(top, TCPOwner{})
+	}
+	copy(top[i+1:], top[i:])
+	top[i] = o
+	return top
 }
