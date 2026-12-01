@@ -68,6 +68,9 @@ func ValidRequests(r Requests) bool {
 	if !ValidWaitType(r.WaitType) {
 		return false
 	}
+	if !validMaintenance(r) {
+		return false
+	}
 	if r.HeadSessionID == nil {
 		return r.HeadQueryHash == nil
 	}
@@ -78,6 +81,19 @@ func ValidRequests(r Requests) bool {
 		return true
 	}
 	return qHashRe.MatchString(*r.HeadQueryHash) && !strings.EqualFold(*r.HeadQueryHash, zeroQueryHash)
+}
+
+// validMaintenance checks the BL-819 pair: a count no larger than the group, and a
+// percent in 0..100 that only exists beside a non-zero count.
+func validMaintenance(r Requests) bool {
+	if r.MaintOps > r.Tasks {
+		return false
+	}
+	if r.MaintMaxPct == nil {
+		return true
+	}
+	p := *r.MaintMaxPct
+	return r.MaintOps > 0 && p >= 0 && p <= 100
 }
 
 // normalizeHeadBlocker checks the head-blocker identity the statement returned and

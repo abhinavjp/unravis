@@ -35,7 +35,13 @@ func xqRows(entries ...xqEntry) []Row {
 	return rows
 }
 
-func xqOut(t *testing.T, payload any) []QHash {
+// xqD is the delta part of a QHash; the tables compare deltas only.
+type xqD struct {
+	Hash                       string
+	Execs, CPU, Elapsed, Reads uint64
+}
+
+func xqOut(t *testing.T, payload any) []xqD {
 	t.Helper()
 	if payload == nil {
 		return nil
@@ -44,13 +50,17 @@ func xqOut(t *testing.T, payload any) []QHash {
 	if !ok {
 		t.Fatalf("qhash payload = %T %#v, want []QHash", payload, payload)
 	}
-	return got
+	out := make([]xqD, len(got))
+	for i, q := range got {
+		out[i] = xqD{q.Hash, q.Execs, q.CPUUs, q.ElapsedUs, q.Reads}
+	}
+	return out
 }
 
 type xqCycle struct {
 	epoch uint64
 	rows  []Row
-	want  []QHash
+	want  []xqD
 }
 
 func xqNamed(prefix, n int, v uint64) []Row {
@@ -111,60 +121,66 @@ func TestXQDeltaScenarios(t *testing.T) {
 	}{
 		{"first cycle is baseline only, second emits all four deltas", []xqCycle{
 			{1, xqRows(xqEntry{a, 10, 1000, 2000, 300}), nil},
-			{1, xqRows(xqEntry{a, 15, 1700, 2900, 340}), []QHash{{a, 5, 700, 900, 40}}},
+			{1, xqRows(xqEntry{a, 15, 1700, 2900, 340}), []xqD{{a, 5, 700, 900, 40}}},
 		}},
 		{"an idle hash (all four deltas zero) is dropped", []xqCycle{
 			{1, xqRows(xqEntry{a, 1, 1, 1, 1}, xqEntry{b, 1, 1, 1, 1}), nil},
-			{1, xqRows(xqEntry{a, 1, 1, 1, 1}, xqEntry{b, 2, 1, 1, 1}), []QHash{{b, 1, 0, 0, 0}}},
+			{1, xqRows(xqEntry{a, 1, 1, 1, 1}, xqEntry{b, 2, 1, 1, 1}), []xqD{{b, 1, 0, 0, 0}}},
 			{1, xqRows(xqEntry{a, 1, 1, 1, 1}, xqEntry{b, 2, 1, 1, 1}), nil},
 		}},
 		{"a hash with no baseline is skipped, then reported", []xqCycle{
 			{1, xqRows(xqEntry{a, 1, 10, 10, 10}), nil},
-			{1, xqRows(xqEntry{a, 2, 20, 20, 20}, xqEntry{b, 900, 9000, 9000, 9000}), []QHash{{a, 1, 10, 10, 10}}},
-			{1, xqRows(xqEntry{a, 3, 30, 30, 30}, xqEntry{b, 901, 9005, 9006, 9007}), []QHash{
+			{1, xqRows(xqEntry{a, 2, 20, 20, 20}, xqEntry{b, 900, 9000, 9000, 9000}), []xqD{{a, 1, 10, 10, 10}}},
+			{1, xqRows(xqEntry{a, 3, 30, 30, 30}, xqEntry{b, 901, 9005, 9006, 9007}), []xqD{
 				{a, 1, 10, 10, 10}, {b, 1, 5, 6, 7}}},
 		}},
-		{"execs going backwards re-baselines", []xqCycle{
+		{"execs going backwards is skipped and re-baselined", []xqCycle{
 			{1, xqRows(xqEntry{a, 100, 10, 10, 10}), nil},
 			{1, xqRows(xqEntry{a, 5, 20, 20, 20}), nil},
-			{1, xqRows(xqEntry{a, 7, 30, 30, 30}), []QHash{{a, 2, 10, 10, 10}}},
+			{1, xqRows(xqEntry{a, 7, 30, 30, 30}), []xqD{{a, 2, 10, 10, 10}}},
 		}},
-		{"cpu going backwards re-baselines", []xqCycle{
+		{"cpu going backwards is skipped and re-baselined", []xqCycle{
 			{1, xqRows(xqEntry{a, 1, 100, 10, 10}), nil},
 			{1, xqRows(xqEntry{a, 2, 50, 20, 20}), nil},
-			{1, xqRows(xqEntry{a, 3, 80, 30, 30}), []QHash{{a, 1, 30, 10, 10}}},
+			{1, xqRows(xqEntry{a, 3, 80, 30, 30}), []xqD{{a, 1, 30, 10, 10}}},
 		}},
-		{"elapsed going backwards re-baselines", []xqCycle{
+		{"elapsed going backwards is skipped and re-baselined", []xqCycle{
 			{1, xqRows(xqEntry{a, 1, 10, 100, 10}), nil},
 			{1, xqRows(xqEntry{a, 2, 20, 50, 20}), nil},
-			{1, xqRows(xqEntry{a, 3, 30, 60, 30}), []QHash{{a, 1, 10, 10, 10}}},
+			{1, xqRows(xqEntry{a, 3, 30, 60, 30}), []xqD{{a, 1, 10, 10, 10}}},
 		}},
-		{"reads going backwards re-baselines", []xqCycle{
+		{"reads going backwards is skipped and re-baselined", []xqCycle{
 			{1, xqRows(xqEntry{a, 1, 10, 10, 100}), nil},
 			{1, xqRows(xqEntry{a, 2, 20, 20, 50}), nil},
-			{1, xqRows(xqEntry{a, 3, 30, 30, 70}), []QHash{{a, 1, 10, 10, 20}}},
+			{1, xqRows(xqEntry{a, 3, 30, 30, 70}), []xqD{{a, 1, 10, 10, 20}}},
 		}},
 		{"a reset in one hash does not hide a healthy one", []xqCycle{
 			{1, xqRows(xqEntry{a, 100, 100, 100, 100}, xqEntry{b, 1, 1, 1, 1}), nil},
-			{1, xqRows(xqEntry{a, 1, 1, 1, 1}, xqEntry{b, 2, 3, 4, 5}), []QHash{{b, 1, 2, 3, 4}}},
+			{1, xqRows(xqEntry{a, 1, 1, 1, 1}, xqEntry{b, 2, 3, 4, 5}), []xqD{{b, 1, 2, 3, 4}}},
+		}},
+		{"a hash that left the reply loses its baseline", []xqCycle{
+			{1, xqRows(xqEntry{a, 1, 10, 10, 10}, xqEntry{b, 1, 1, 1, 1}), nil},
+			{1, xqRows(xqEntry{b, 2, 2, 2, 2}), []xqD{{b, 1, 1, 1, 1}}},
+			{1, xqRows(xqEntry{a, 2, 20, 20, 20}), nil},
+			{1, xqRows(xqEntry{a, 3, 25, 25, 25}), []xqD{{a, 1, 5, 5, 5}}},
 		}},
 		{"an epoch change re-baselines and emits nothing", []xqCycle{
 			{1, xqRows(xqEntry{a, 1, 10, 10, 10}), nil},
 			{2, xqRows(xqEntry{a, 99, 999, 999, 999}), nil},
-			{2, xqRows(xqEntry{a, 100, 1009, 1009, 1009}), []QHash{{a, 1, 10, 10, 10}}},
+			{2, xqRows(xqEntry{a, 100, 1009, 1009, 1009}), []xqD{{a, 1, 10, 10, 10}}},
 		}},
 		{"an empty reply clears baselines", []xqCycle{
 			{1, xqRows(xqEntry{a, 1, 10, 10, 10}), nil},
-			{1, xqRows(xqEntry{a, 2, 20, 20, 20}), []QHash{{a, 1, 10, 10, 10}}},
+			{1, xqRows(xqEntry{a, 2, 20, 20, 20}), []xqD{{a, 1, 10, 10, 10}}},
 			{1, nil, nil},
 			{1, xqRows(xqEntry{a, 500, 5000, 5000, 5000}), nil},
-			{1, xqRows(xqEntry{a, 501, 5010, 5010, 5010}), []QHash{{a, 1, 10, 10, 10}}},
+			{1, xqRows(xqEntry{a, 501, 5010, 5010, 5010}), []xqD{{a, 1, 10, 10, 10}}},
 		}},
 		{"a zero-length (non-nil) empty reply clears baselines too", []xqCycle{
 			{1, xqRows(xqEntry{a, 1, 10, 10, 10}), nil},
 			{1, []Row{}, nil},
 			{1, xqRows(xqEntry{a, 20, 200, 200, 200}), nil},
-			{1, xqRows(xqEntry{a, 21, 210, 210, 210}), []QHash{{a, 1, 10, 10, 10}}},
+			{1, xqRows(xqEntry{a, 21, 210, 210, 210}), []xqD{{a, 1, 10, 10, 10}}},
 		}},
 	}
 	for _, tc := range tests {
@@ -212,6 +228,28 @@ func TestXQOutputSortedByCPUDescendingStable(t *testing.T) {
 	want := []string{h[1], h[3], h[0], h[2], h[4]}
 	if !reflect.DeepEqual(order, want) {
 		t.Errorf("order = %v, want %v (CPU desc, stable for ties)", order, want)
+	}
+}
+
+// BL-816: a hash with a small total but a big change this interval outranks an
+// old heavy hash whose change is small; the report carries both.
+func TestXQNewlyHotRanksFirstAndCarriesCumulative(t *testing.T) {
+	oldH, newH := xqH(1), xqH(2)
+	s := &qhashSampler{}
+	if _, _, err := xsStep(s, 1, xqRows(xqEntry{oldH, 1000, 9_000_000, 9_000_000, 9_000_000}, xqEntry{newH, 1, 10, 10, 10})); err != nil {
+		t.Fatal(err)
+	}
+	payload, _, err := xsStep(s, 1, xqRows(xqEntry{oldH, 1001, 9_000_100, 9_000_100, 9_000_100}, xqEntry{newH, 500, 800_010, 800_010, 800_010}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _ := payload.([]QHash)
+	want := []QHash{
+		{newH, 499, 800_000, 800_000, 800_000, 500, 800_010, 800_010, 800_010},
+		{oldH, 1, 100, 100, 100, 1001, 9_000_100, 9_000_100, 9_000_100},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %#v, want %#v", got, want)
 	}
 }
 
@@ -288,7 +326,7 @@ func TestXQInvalidHashIsRejectedWithoutLeaking(t *testing.T) {
 			if err != nil {
 				t.Fatalf("after the error: %v", err)
 			}
-			if got := xqOut(t, payload); !reflect.DeepEqual(got, []QHash{{good, 4, 5, 6, 7}}) {
+			if got := xqOut(t, payload); !reflect.DeepEqual(got, []xqD{{good, 4, 5, 6, 7}}) {
 				t.Errorf("after the error: got %#v, want the delta against the old baseline", got)
 			}
 		})
@@ -305,7 +343,7 @@ func TestXQAcceptsUpperAndLowerCaseHex(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%q rejected on cycle 2: %v", name, err)
 		}
-		if got := xqOut(t, payload); !reflect.DeepEqual(got, []QHash{{name, 1, 2, 3, 4}}) {
+		if got := xqOut(t, payload); !reflect.DeepEqual(got, []xqD{{name, 1, 2, 3, 4}}) {
 			t.Errorf("%q: got %#v", name, got)
 		}
 	}
@@ -325,7 +363,8 @@ func TestXQJSONKeysAndInputContract(t *testing.T) {
 	if len(got) != 1 {
 		t.Fatalf("got %#v, want one row", got)
 	}
-	xsKeysEqual(t, xsJSONKeys(t, got[0]), []string{"qHash", "qExecs", "qCpuUs", "qElapsedUs", "qReads"})
+	xsKeysEqual(t, xsJSONKeys(t, payload.([]QHash)[0]), []string{"qHash", "qExecs", "qCpuUs", "qElapsedUs", "qReads",
+		"qExecsCum", "qCpuUsCum", "qElapsedUsCum", "qReadsCum"})
 
 	good := func() Row { return xqRows(xqEntry{h, 424242, 424242, 424242, 424242})[0] }
 	forbidden := []string{"424242", "qhash", "q_execs", "q_cpu_us", "q_elapsed_us", "q_reads",

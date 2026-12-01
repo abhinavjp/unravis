@@ -148,6 +148,13 @@ func TestOutputNoNames(t *testing.T) {
 				}
 				continue
 			}
+			if typ == reflect.TypeOf(Requests{}) && f.Name == "MaintMaxPct" {
+				// BL-819: the one nullable percent (0..100, ValidRequests), never text.
+				if f.Type != reflect.TypeOf((*float64)(nil)) {
+					t.Errorf("Requests.MaintMaxPct is %s; want *float64", f.Type)
+				}
+				continue
+			}
 			switch f.Type.Kind() {
 			case reflect.Uint8, reflect.Uint32, reflect.Uint64, reflect.Int32:
 			case reflect.Ptr:
