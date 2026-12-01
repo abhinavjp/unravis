@@ -42,6 +42,9 @@ type Sample struct {
 	NetOut      *uint64  `json:"netOut,omitempty"`      // cumulative bytes sent
 	DiskFreePct *float64 `json:"diskFreePct,omitempty"` // free space of the recordings volume
 
+	// Volumes is the free space of every fixed local volume (drive letter only), read at most once a minute.
+	Volumes []VolumeFree `json:"volumes,omitempty"`
+
 	Procs []ProcRow  `json:"procs,omitempty"`
 	Logs  []LogEntry `json:"logs,omitempty"` // names, sizes and times only
 
