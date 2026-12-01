@@ -564,7 +564,7 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 			text += " The recorder is stopped; the change applies at its next start."
 		}
 		extra := map[string]any{"change": res.Line, "restarted": res.Restarted}
-		if strings.HasPrefix(op.Verb, "probe-") || op.Verb == blackbox.OpSQLProfile || op.Verb == blackbox.OpSQLQueryText {
+		if changesSQLService(op.Verb) {
 			sqlRestarted, note := restartSQLAfterSettingChange(d, paths.ConfigPath)
 			extra["sqlRestarted"] = sqlRestarted
 			if note != "" {
@@ -911,6 +911,7 @@ func runSQLForeground(p blackbox.Paths, d deps, ans answer, stderr io.Writer) in
 func configShowText(cfg blackbox.Config, states []blackbox.CollectorState) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s: every %d s, keeps %d days, at most %.1f GB, folder %s\n", cfg.Name, cfg.IntervalSeconds, cfg.KeepDays, cfg.MaxGB, cfg.Folder)
+	b.WriteString(sqlShowText(cfg))
 	for _, s := range states {
 		state := "on"
 		switch {

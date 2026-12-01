@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -149,9 +150,91 @@ func TestSQLChangeHistoryAndRollback(t *testing.T) {
 	if _, err := g.m.RollbackConfig(); err != nil {
 		t.Fatal(err)
 	}
-	want := &SQLSettings{Profile: SQLProfileDeep, QueryText: true, Extras: cur.SQL.Extras, QueryTextMaxChars: cur.SQL.QueryTextMaxChars}
+	// Extras are a config set key now, so a roll-back puts them back as well; the size cap is not one and stays.
+	want := &SQLSettings{Profile: SQLProfileDeep, QueryText: true, QueryTextMaxChars: cur.SQL.QueryTextMaxChars}
 	if got := g.installedCfg(t).SQL; !reflect.DeepEqual(got, want) {
 		t.Fatalf("rolled back SQL settings = %+v, want %+v", got, want)
+	}
+}
+
+func TestSQLExtrasApply(t *testing.T) {
+	add := func(id string) ChangeOp { return ChangeOp{Verb: OpSQLExtraAdd, Extra: id} }
+	remove := func(id string) ChangeOp { return ChangeOp{Verb: OpSQLExtraRemove, Extra: id} }
+	bad := "A check id is letters and numbers, starting with a lowercase letter, at most 32 characters."
+	for _, tc := range []struct {
+		name string
+		from *SQLSettings
+		op   ChangeOp
+		want *SQLSettings
+		err  string
+	}{
+		{name: "add to no block", op: add("waits"), want: &SQLSettings{Extras: []string{"waits"}}},
+		{name: "add keeps the list sorted", from: &SQLSettings{Profile: SQLProfileDeep, Extras: []string{"waits"}}, op: add("agent"),
+			want: &SQLSettings{Profile: SQLProfileDeep, Extras: []string{"agent", "waits"}}},
+		{name: "add twice changes nothing", from: &SQLSettings{Extras: []string{"waits"}}, op: add("waits"), want: &SQLSettings{Extras: []string{"waits"}}},
+		{name: "remove the last one drops the block", from: &SQLSettings{Extras: []string{"waits"}}, op: remove("waits")},
+		{name: "remove keeps the profile", from: &SQLSettings{Profile: SQLProfileEverything, Extras: []string{"waits"}}, op: remove("waits"),
+			want: &SQLSettings{Profile: SQLProfileEverything}},
+		{name: "remove one that is not there", op: remove("waits")},
+		{name: "bad characters", op: add("secret value?"), err: bad},
+		{name: "upper case", op: add("Waits"), err: bad},
+		{name: "too long", op: add("a" + strings.Repeat("b", 32)), err: bad},
+		{name: "empty", op: remove(""), err: bad},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := testConfig(t)
+			cfg.SQL = tc.from
+			before := hashConfig(cfg)
+			got, err := tc.op.Apply(cfg)
+			if tc.err != "" {
+				if !reasonIs(err, ReasonChangeRefused) || err.Error() != tc.err || strings.Contains(err.Error(), tc.op.Extra) && tc.op.Extra != "" {
+					t.Fatalf("error = %v, want %q", err, tc.err)
+				}
+			} else if err != nil || !reflect.DeepEqual(got.SQL, tc.want) {
+				t.Fatalf("sql = %+v, error = %v, want %+v", got.SQL, err, tc.want)
+			}
+			if hashConfig(cfg) != before {
+				t.Fatal("Apply modified its input")
+			}
+		})
+	}
+	if d := add("waits").Describe(); d != "sql.extras add waits" {
+		t.Errorf("description = %q", d)
+	}
+	if d := remove("waits").Describe(); d != "sql.extras remove waits" {
+		t.Errorf("description = %q", d)
+	}
+	full := testConfig(t)
+	full.SQL = &SQLSettings{}
+	for i := range maxSQLExtras {
+		full.SQL.Extras = append(full.SQL.Extras, "x"+strconv.Itoa(i))
+	}
+	if _, err := add("one").Apply(full); err == nil || !reasonIs(err, ReasonChangeRefused) {
+		t.Errorf("a full list took one more: %v", err)
+	}
+}
+
+func TestSQLExtrasHistoryRollbackAndIdempotence(t *testing.T) {
+	g := changeRig(t)
+	res, err := g.m.ChangeConfig(ChangeOp{Verb: OpSQLExtraAdd, Extra: "waits"})
+	if err != nil || res.Line.Detail != "sql.extras add waits" || res.Line.Result != "applied" {
+		t.Fatalf("change = %+v, error = %v", res, err)
+	}
+	if got := g.installedCfg(t).SQL; got == nil || !reflect.DeepEqual(got.Extras, []string{"waits"}) {
+		t.Fatalf("installed SQL settings = %+v", got)
+	}
+	// The second add is refused without a history line.
+	if _, err := g.m.ChangeConfig(ChangeOp{Verb: OpSQLExtraAdd, Extra: "waits"}); !reasonIs(err, ReasonChangeRefused) {
+		t.Fatalf("second add: %v", err)
+	}
+	if h, err := g.m.History(); err != nil || !h.Verified || len(h.Lines) != 1 {
+		t.Fatalf("history = %+v, error = %v", h, err)
+	}
+	if _, err := g.m.RollbackConfig(); err != nil {
+		t.Fatal(err)
+	}
+	if got := g.installedCfg(t).SQL; got != nil {
+		t.Fatalf("after roll-back SQL settings = %+v, want none", got)
 	}
 }
 

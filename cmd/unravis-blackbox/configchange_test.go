@@ -43,6 +43,123 @@ func TestConfigSetSQLSettings(t *testing.T) {
 	}
 }
 
+func TestParseSetSQLKeys(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		words []string
+		every string
+		want  blackbox.ChangeOp // zero: must fail
+	}{
+		{"profile standard", []string{"sql.profile", "standard"}, "", blackbox.ChangeOp{Verb: blackbox.OpSQLProfile, Profile: "standard"}},
+		{"profile everything", []string{"sql.profile", "everything"}, "", blackbox.ChangeOp{Verb: blackbox.OpSQLProfile, Profile: "everything"}},
+		{"profile deep", []string{"sql.profile", "deep"}, "", blackbox.ChangeOp{Verb: blackbox.OpSQLProfile, Profile: "deep"}},
+		{"profile no value", []string{"sql.profile"}, "", blackbox.ChangeOp{}},
+		{"profile extra word", []string{"sql.profile", "deep", "x"}, "", blackbox.ChangeOp{}},
+		{"queryText on", []string{"sql.queryText", "on"}, "", blackbox.ChangeOp{Verb: blackbox.OpSQLQueryText, QueryText: "on"}},
+		{"queryText off", []string{"sql.queryText", "off"}, "", blackbox.ChangeOp{Verb: blackbox.OpSQLQueryText, QueryText: "off"}},
+		{"queryText every", []string{"sql.queryText", "on"}, "5m", blackbox.ChangeOp{}},
+		{"extras add", []string{"sql.extras", "add", "waits"}, "", blackbox.ChangeOp{Verb: blackbox.OpSQLExtraAdd, Extra: "waits"}},
+		{"extras remove", []string{"sql.extras", "remove", "waits"}, "", blackbox.ChangeOp{Verb: blackbox.OpSQLExtraRemove, Extra: "waits"}},
+		{"extras wrong case verb", []string{"sql.extras", "Add", "waits"}, "", blackbox.ChangeOp{}},
+		{"extras unknown verb", []string{"sql.extras", "set", "waits"}, "", blackbox.ChangeOp{}},
+		{"extras no id", []string{"sql.extras", "add"}, "", blackbox.ChangeOp{}},
+		{"extras extra word", []string{"sql.extras", "add", "waits", "agent"}, "", blackbox.ChangeOp{}},
+		{"extras every", []string{"sql.extras", "add", "waits"}, "5m", blackbox.ChangeOp{}},
+		{"extras only key", []string{"sql.extras"}, "", blackbox.ChangeOp{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			op, err := parseSetArgs(tc.words, tc.every)
+			if tc.want == (blackbox.ChangeOp{}) {
+				if err == nil {
+					t.Fatalf("accepted: %+v", op)
+				}
+				return
+			}
+			if err != nil || op != tc.want {
+				t.Fatalf("op = %+v, error = %v, want %+v", op, err, tc.want)
+			}
+		})
+	}
+}
+
+func TestConfigSetSQLExtras(t *testing.T) {
+	g := installedRig(t)
+	const bigID = "aXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX"
+	for _, tc := range []struct {
+		args    []string
+		want    string
+		success bool
+	}{
+		{[]string{"add", "waits"}, "sql.extras add waits", true},
+		{[]string{"add", "waits"}, "already how it is set", false},
+		{[]string{"add", "agent"}, "sql.extras add agent", true},
+		{[]string{"remove", "waits"}, "sql.extras remove waits", true},
+		{[]string{"add", "Not A Check"}, "A check id is letters and numbers", false},
+		{[]string{"add", bigID}, "A check id is letters and numbers", false},
+		{[]string{"add", ""}, "A check id is letters and numbers", false},
+	} {
+		code, out, errs := g.do(append([]string{"config", "set", "sql.extras"}, append(tc.args, "--json")...)...)
+		ans := jsonAnswer(t, out)
+		if (code == 0) != tc.success || ans["ok"] != tc.success || !strings.Contains(out, tc.want) {
+			t.Fatalf("%v: exit %d, stdout %s, stderr %s", tc.args, code, out, errs)
+		}
+		if !tc.success && (strings.Contains(out, tc.args[1]) && tc.args[1] != "" || strings.Contains(errs, tc.args[1]) && tc.args[1] != "") {
+			t.Errorf("%v: the refusal repeats the input: %s %s", tc.args, out, errs)
+		}
+	}
+	cfg, err := blackbox.LoadConfig(filepath.Join(g.env.prog, defaultConfigName))
+	if err != nil || cfg.SQL == nil || strings.Join(cfg.SQL.Extras, ",") != "agent" {
+		t.Fatalf("saved SQL settings = %+v, error = %v", cfg.SQL, err)
+	}
+	code, out, _ := g.do("config", "history", "--json")
+	if code != 0 || !strings.Contains(out, "sql.extras add waits") || strings.Contains(out, "Not A Check") {
+		t.Fatalf("history: %d %s", code, out)
+	}
+	if code, out, errs := g.do("config", "rollback", "--json"); code != 0 {
+		t.Fatalf("rollback: %d %s %s", code, out, errs)
+	}
+	cfg, err = blackbox.LoadConfig(filepath.Join(g.env.prog, defaultConfigName))
+	if err != nil || cfg.SQL == nil || strings.Join(cfg.SQL.Extras, ",") != "agent,waits" {
+		t.Fatalf("rolled back SQL settings = %+v, error = %v", cfg.SQL, err)
+	}
+}
+
+func TestConfigSetSQLExtrasRestartsRunningSQL(t *testing.T) {
+	g := runningSQLRig(t)
+	g.svc.calls = nil
+	code, out, errs := g.do("config", "set", "sql.extras", "add", "waits", "--json")
+	if code != 0 || jsonAnswer(t, out)["sqlRestarted"] != true || strings.Join(g.svc.calls, ",") != "stop,start" {
+		t.Fatalf("%d %s %s, SQL service calls %v", code, out, errs, g.svc.calls)
+	}
+}
+
+func TestConfigShowListsTheSQLSettings(t *testing.T) {
+	cfg := blackbox.Default()
+	if got := sqlShowText(cfg); !strings.Contains(got, "sql.profile standard") || !strings.Contains(got, "sql.extras none") || !strings.Contains(got, "sql.queryText off") {
+		t.Errorf("default: %q", got)
+	}
+	cfg.SQL = &blackbox.SQLSettings{Profile: blackbox.SQLProfileDeep, QueryText: true, Extras: []string{"agent", "waits"}}
+	got := configShowText(cfg, nil)
+	if !strings.Contains(got, "sql.profile deep, sql.extras agent, waits, sql.queryText on") {
+		t.Errorf("configured: %q", got)
+	}
+	cfg.SQL = &blackbox.SQLSettings{Profile: blackbox.SQLProfileEverything, QueryText: true} // text is ignored unless deep
+	if got := sqlShowText(cfg); !strings.Contains(got, "sql.queryText off") {
+		t.Errorf("text under everything: %q", got)
+	}
+}
+
+func TestConfigHelpCoversTheSQLKeys(t *testing.T) {
+	for _, want := range []string{"sql.profile", "sql.extras", "sql.queryText", "config set sql.extras add waits"} {
+		if !strings.Contains(verbHelp["config"], want) {
+			t.Errorf("config help does not mention %q", want)
+		}
+	}
+	if !strings.Contains(configUsage, "sql.extras add|remove <check-id>") {
+		t.Error("configUsage does not list sql.extras")
+	}
+}
+
 func TestParseSetSQLCollectors(t *testing.T) {
 	for _, tc := range []struct {
 		name  string

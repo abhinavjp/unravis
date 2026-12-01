@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -44,6 +45,9 @@ const (
 	OpProbeCert     = "probe-cert"     // BL-811: pin the certificate sql-fetch-cert saved, or take the pin away
 	OpSQLProfile    = "sql-profile"    // BL-808: choose the SQL checks to run
 	OpSQLQueryText  = "sql-query-text" // BL-808: switch query text on or off
+
+	OpSQLExtraAdd    = "sql-extra-add"    // add one check id to sql.extras
+	OpSQLExtraRemove = "sql-extra-remove" // take one out
 )
 
 // Reasons added by B5.
@@ -91,6 +95,7 @@ type ChangeOp struct {
 	On        *bool
 	EverySec  *int // 0 = every sample
 	Path      string
+	Extra     string // OpSQLExtraAdd, OpSQLExtraRemove: a check id
 	Port      int    // OpProbePort
 	Instance  string // OpProbeInstance
 	Cert      string // OpProbeCert: ProbeCertFetched or ProbeCertOff
@@ -151,6 +156,10 @@ func (op ChangeOp) Describe() string {
 		return "sql.profile " + op.Profile
 	case OpSQLQueryText:
 		return "sql.queryText " + op.QueryText
+	case OpSQLExtraAdd:
+		return "sql.extras add " + op.Extra
+	case OpSQLExtraRemove:
+		return "sql.extras remove " + op.Extra
 	}
 	return "unknown"
 }
@@ -271,6 +280,19 @@ func (op ChangeOp) Apply(cfg Config) (Config, error) {
 		default:
 			return cfg, refused("Say on or off.")
 		}
+	case OpSQLExtraAdd, OpSQLExtraRemove:
+		if !sqlExtraRe.MatchString(op.Extra) {
+			return cfg, refused("A check id is letters and numbers, starting with a lowercase letter, at most 32 characters.")
+		}
+		var extras []string
+		if out.SQL != nil {
+			extras = slices.DeleteFunc(slices.Clone(out.SQL.Extras), func(x string) bool { return x == op.Extra })
+		}
+		if op.Verb == OpSQLExtraAdd {
+			extras = append(extras, op.Extra)
+			slices.Sort(extras)
+		}
+		out.setSQLExtras(extras)
 	default:
 		return cfg, refused("That change is not one the Blackbox makes.")
 	}
@@ -278,6 +300,23 @@ func (op ChangeOp) Apply(cfg Config) (Config, error) {
 		return cfg, refused("The settings would not be valid: " + oneLine(err.Error()))
 	}
 	return out, nil
+}
+
+// setSQLExtras replaces the extras and drops the block when nothing is left in it. Validate checks the list.
+func (c *Config) setSQLExtras(extras []string) {
+	if c.SQL == nil {
+		if len(extras) == 0 {
+			return
+		}
+		c.SQL = &SQLSettings{}
+	}
+	c.SQL.Extras = slices.Clip(extras)
+	if len(extras) == 0 {
+		c.SQL.Extras = nil
+	}
+	if c.SQL.Profile == "" && !c.SQL.QueryText && len(extras) == 0 && c.SQL.QueryTextMaxChars == 0 {
+		c.SQL = nil
+	}
 }
 
 // setSQLChangeFields leaves extras and the query text size cap as they are.
@@ -680,6 +719,11 @@ func tunables(cur, from Config) (Config, error) {
 	} else {
 		out.setSQLChangeFields("", false)
 	}
+	var extras []string
+	if src.SQL != nil {
+		extras = src.SQL.Extras
+	}
+	out.setSQLExtras(extras)
 	return out, out.Validate()
 }
 
