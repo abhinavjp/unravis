@@ -502,14 +502,64 @@ func TestMongoSilentSocketSkipsTheRoundWithAMarker(t *testing.T) {
 	if out.State != MongoOK || out.Skipped != MongoSkipLiveness || out.Status != nil {
 		t.Fatalf("block = %+v", out)
 	}
-	if g.backoff != 0 || g.holdState != "" {
-		t.Fatalf("the skip started a hold: back-off %v, state %q", g.backoff, g.holdState)
+	if g.backoff != mongoBackoff0 || g.holdState != MongoDown {
+		t.Fatalf("the skip did not start the short hold: back-off %v, state %q", g.backoff, g.holdState)
 	}
-	// The next round opens a new connection and carries on.
-	r.fake.onRun, r.fake.errs = nil, map[bbmongo.Cmd]error{}
+	// Two failing rounds in a row make one connection attempt: the second round is held, not a new login.
+	r.fake.onRun = nil
 	mongoLiveness = 20 * time.Second
+	if out := r.collect(g); out.State != MongoDown || r.connects != 1 {
+		t.Fatalf("the held round: block = %+v, connects = %d", out, r.connects)
+	}
+	// After the hold a new connection is opened and the group carries on.
+	r.fake.errs = map[bbmongo.Cmd]error{}
 	if out := r.collect(g); out.State != MongoOK || out.Status == nil || r.connects != 2 {
 		t.Fatalf("block = %+v, connects = %d", out, r.connects)
+	}
+}
+
+// A failed replSetGetStatus keeps the session and leaves repl out for a few rounds: no new login each sample.
+func TestMongoReplFailureKeepsSessionAndSkipsRepl(t *testing.T) {
+	r := newMongoRig(t, true)
+	r.fake.replies[bbmongo.CmdHello] = mongoDoc(t, bson.D{{Key: "setName", Value: "rs0"}, {Key: "ok", Value: 1}})
+	g := r.group()
+	r.collect(g)
+	r.fake.errs[bbmongo.CmdReplSetGetStatus] = bbmongo.ErrUnreachable
+	for i := 0; i < 2; i++ {
+		if out := r.collect(g); out.State != MongoOK || out.Status == nil {
+			t.Fatalf("round %d: block = %+v", i, out)
+		}
+	}
+	if r.connects != 1 || r.fake.closed != 0 {
+		t.Fatalf("connects = %d, closed = %d: the failed repl read dropped the session", r.connects, r.fake.closed)
+	}
+	if n := r.fake.count(bbmongo.CmdReplSetGetStatus); n != 2 { // the good first round and one failure
+		t.Fatalf("replSetGetStatus sent %d times, want 2", n)
+	}
+	for i := 0; i < mongoReplSkipRounds-1; i++ { // the second round above already used one
+		r.collect(g)
+	}
+	delete(r.fake.errs, bbmongo.CmdReplSetGetStatus)
+	if out := r.collect(g); out.Repl == nil || r.connects != 1 {
+		t.Fatalf("repl did not come back: block = %+v, connects = %d", out, r.connects)
+	}
+}
+
+// A connect that finishes after Close must not leave a live client behind.
+func TestMongoLateConnectAfterCloseIsClosed(t *testing.T) {
+	r := newMongoRig(t, true)
+	g := r.group()
+	r.collect(g)
+	if err := g.Close(); err != nil || r.fake.closed != 1 {
+		t.Fatalf("err = %v, closed = %d", err, r.fake.closed)
+	}
+	late := newMongoFake(t)
+	g.setSession(late)
+	if g.session() != nil || late.closed != 1 {
+		t.Fatalf("a late client was kept: session %v, closed %d", g.session(), late.closed)
+	}
+	if again := r.group(); again.sh.closed {
+		t.Fatal("a new group on the same folder stays closed")
 	}
 }
 
@@ -591,7 +641,7 @@ func TestMongoRoundBudgetBytesAndAllocs(t *testing.T) {
 }
 
 func TestMongoLocalIgnoresCaseOfLocalhost(t *testing.T) {
-	for host, want := range map[string]bool{"localhost": true, "LOCALHOST": true, "LocalHost": true, "127.0.0.1": true, "::1": true, "db.example.test": false, "10.0.0.5": false} {
+	for host, want := range map[string]bool{"localhost": true, "LOCALHOST": true, "LocalHost": true, "127.0.0.1": true, "::1": false, "[::1]": false, "::ffff:127.0.0.1": false, "db.example.test": false, "10.0.0.5": false} {
 		if got := mongoLocal(host); got != want {
 			t.Errorf("mongoLocal(%q) = %v, want %v", host, got, want)
 		}

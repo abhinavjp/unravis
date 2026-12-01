@@ -63,10 +63,9 @@ func (g *mongoOpsGroup) Collect(now time.Time, _ float64) (any, error) {
 	if g.ops {
 		g.readOps(ctx, s, out)
 	}
-	if g.slow {
-		g.readSlow(ctx, s, now, out)
+	if g.slow && g.readSlow(ctx, s, now, out) {
+		g.last = now // a failed or refused read leaves the window start, so the next count covers the gap
 	}
-	g.last = now
 	return out, nil
 }
 
@@ -87,11 +86,12 @@ func (g *mongoOpsGroup) readOps(ctx context.Context, s mongoSession, out *MongoO
 }
 
 // readSlow counts the profiler entries since the last round in each database the account may see. A database with no
-// system.profile gives no count; when no database gives one, profiling is off and the row is left out.
-func (g *mongoOpsGroup) readSlow(ctx context.Context, s mongoSession, now time.Time, out *MongoOpsGroup) {
+// system.profile gives no count; when no database gives one, profiling is off and the row is left out. It says whether
+// the read ran to the end, which is when the window may move on.
+func (g *mongoOpsGroup) readSlow(ctx context.Context, s mongoSession, now time.Time, out *MongoOpsGroup) bool {
 	p, ok := s.(mongoProfiler)
 	if !ok {
-		return
+		return false
 	}
 	since := g.last
 	if since.IsZero() {
@@ -100,14 +100,14 @@ func (g *mongoOpsGroup) readSlow(ctx context.Context, s mongoSession, now time.T
 	raw, err := s.Run(ctx, bbmongo.CmdListDatabases)
 	if err != nil {
 		g.slowFailed(err, out)
-		return
+		return false
 	}
 	var seen bool
 	for _, db := range mongoDatabases(raw) {
 		pr, err := p.ProfileCount(ctx, db, since)
 		if err != nil {
 			g.slowFailed(err, out)
-			return
+			return false
 		}
 		prof := bbmongo.ParseProfile(pr)
 		if prof.Count == nil {
@@ -125,6 +125,7 @@ func (g *mongoOpsGroup) readSlow(ctx context.Context, s mongoSession, now time.T
 	if !seen {
 		out.SlowCount, out.SlowMaxMs, out.ProfileLevel = 0, 0, 0
 	}
+	return true
 }
 
 // slowFailed turns a refused command into a Denied name and any other failure (a count cut by maxTimeMS looks like

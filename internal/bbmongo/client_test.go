@@ -3,12 +3,15 @@ package bbmongo
 import (
 	"context"
 	"errors"
+	"fmt"
+	"net"
 	"strings"
 	"testing"
 	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
+	"go.mongodb.org/mongo-driver/v2/x/mongo/driver/auth"
 )
 
 const plantedPass = "Pl4nted-Secret-pw"
@@ -106,6 +109,12 @@ func TestErrorClasses(t *testing.T) {
 		{mongo.CommandError{Code: 13}, ErrNoAccess},
 		{mongo.CommandError{Code: 18}, ErrAuthRefused},
 		{errors.New("connection refused"), ErrUnreachable},
+		{&auth.Error{}, ErrAuthRefused},
+		{fmt.Errorf("server selection: %w", &auth.Error{}), ErrAuthRefused},
+		{errors.New("x509: certificate signed by unknown authority"), ErrUnreachable},
+		{errors.New("author unavailable"), ErrUnreachable},
+		{fmt.Errorf("auth: %w", &net.OpError{Op: "read", Err: errors.New("reset")}), ErrUnreachable},
+		{errors.Join(&auth.Error{}, &net.OpError{Op: "read", Err: errors.New("reset")}), ErrUnreachable},
 	}
 	for _, c := range cases {
 		if got := classify(c.in); !errors.Is(got, c.want) {

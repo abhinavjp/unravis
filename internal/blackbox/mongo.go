@@ -32,6 +32,8 @@ type mongoShared struct {
 	mu  sync.Mutex // guards s only: Close can run while a timed-out Collect is still finishing
 	s   mongoSession
 	use sync.Mutex // held for the length of one group's round
+
+	closed bool // guarded by mu: set by the core group's Close, so a late connect does not keep a client
 }
 
 func (h *mongoShared) get() mongoSession {
@@ -40,9 +42,20 @@ func (h *mongoShared) get() mongoSession {
 	return h.s
 }
 
-func (h *mongoShared) set(s mongoSession) {
+// set stores s and says whether it was kept; after Close it is not.
+func (h *mongoShared) set(s mongoSession) bool {
 	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.closed {
+		return false
+	}
 	h.s = s
+	return true
+}
+
+func (h *mongoShared) setClosed(c bool) {
+	h.mu.Lock()
+	h.closed = c
 	h.mu.Unlock()
 }
 
@@ -83,12 +96,14 @@ const (
 const MongoSkipLiveness = "socket-liveness"
 
 const (
-	mongoBackoff0    = 30 * time.Second // first pause after a failed connect; doubles up to mongoBackoffMax
-	mongoBackoffMax  = 5 * time.Minute
-	mongoAuthPause   = 10 * time.Minute // a missing, refused or too wide account waits this long unless the sealed file changes
-	mongoCloseGrace  = 2 * time.Second
-	mongoCmdServer   = "serverStatus"
-	mongoCmdReplStat = "replSetGetStatus"
+	mongoBackoff0   = 30 * time.Second // first pause after a failed connect; doubles up to mongoBackoffMax
+	mongoBackoffMax = 5 * time.Minute
+	mongoAuthPause  = 10 * time.Minute // a missing, refused or too wide account waits this long unless the sealed file changes
+	mongoCloseGrace = 2 * time.Second
+
+	mongoReplSkipRounds = 4
+	mongoCmdServer      = "serverStatus"
+	mongoCmdReplStat    = "replSetGetStatus"
 )
 
 // mongoSession is what the group needs from a connection; bbmongo.Client satisfies it.
@@ -129,6 +144,8 @@ type mongoGroup struct {
 	replica bool // hello named a replica set on this connection
 	denied  map[string]bool
 
+	replSkip int // rounds left without replSetGetStatus after it failed
+
 	prev    bbmongo.Counters
 	hasPrev bool
 	prevAt  time.Time
@@ -154,26 +171,40 @@ func newMongoGroup(d GroupDeps) (Group, error) {
 	if !bbmongo.HasCredential(g.dir) && !mongoListening(g.cfg.MongoPort()) {
 		return nil, errNotApplicable
 	}
+	g.sh.setClosed(false) // a new group on a folder whose earlier group was closed
 	return g, nil
 }
 
 func (g *mongoGroup) Name() string   { return "mongo" }
 func (g *mongoGroup) Optional() bool { return true }
 
-func (g *mongoGroup) Close() error { g.drop(); return nil }
+func (g *mongoGroup) Close() error {
+	g.sh.setClosed(true)
+	g.drop()
+	return nil
+}
 
 func (g *mongoGroup) session() mongoSession { return g.sh.get() }
 
-func (g *mongoGroup) setSession(s mongoSession) { g.sh.set(s) }
+// setSession keeps s, or closes it at once when the group was closed while it was being opened.
+func (g *mongoGroup) setSession(s mongoSession) {
+	if !g.sh.set(s) {
+		closeMongoSession(s)
+	}
+}
 
 func (g *mongoGroup) drop() {
 	s := g.sh.take()
 	g.replica = false
 	if s != nil {
-		ctx, cancel := context.WithTimeout(context.Background(), mongoCloseGrace)
-		s.Close(ctx)
-		cancel()
+		closeMongoSession(s)
 	}
+}
+
+func closeMongoSession(s mongoSession) {
+	ctx, cancel := context.WithTimeout(context.Background(), mongoCloseGrace)
+	s.Close(ctx)
+	cancel()
 }
 
 func mongoAuthState(state string) bool {
@@ -210,13 +241,14 @@ func (g *mongoGroup) held(now time.Time) bool {
 }
 
 // mongoLocal says whether host is this PC. The sealed document may name any host the address parser accepts; the
-// recorder runs as SYSTEM, so only a loopback address is used.
+// recorder runs as SYSTEM, so only an IPv4 loopback address is used: the connection and the listener-owner check are
+// IPv4 only.
 func mongoLocal(host string) bool {
 	if strings.EqualFold(host, "localhost") {
 		return true
 	}
 	a, err := netip.ParseAddr(host)
-	return err == nil && a.IsLoopback()
+	return err == nil && a.Is4() && a.IsLoopback()
 }
 
 // connect opens the session, checks the account's own privileges and asks hello. It returns the state to report;
@@ -310,7 +342,7 @@ func (g *mongoGroup) status(ctx context.Context, s mongoSession, now time.Time, 
 	switch {
 	case err == nil:
 	case ctx.Err() != nil:
-		g.drop() // a silent socket: skip this round, no back-off, the next round opens a new one
+		g.hold(MongoDown) // a silent socket: skip this round, then wait out the usual hold before a new login
 		return &MongoGroup{State: MongoOK, Skipped: MongoSkipLiveness}
 	case errors.Is(err, bbmongo.ErrNoAccess):
 		g.denied[mongoCmdServer] = true
@@ -348,10 +380,14 @@ func (g *mongoGroup) markNoAccess(out *MongoGroup) {
 	out.Status, out.Cache = &bbmongo.Status{NoAccess: true}, &bbmongo.Cache{NoAccess: true}
 }
 
-// repl runs replSetGetStatus on a replica set only. A failure other than "not allowed" drops the connection so the next
-// round opens a new one (and a refused login shows then); the figures of this round are kept.
+// repl runs replSetGetStatus on a replica set only. Any other failure keeps the connection (a broken one shows on
+// serverStatus, which holds as usual) and leaves repl out for the next mongoReplSkipRounds rounds; this round's figures stay.
 func (g *mongoGroup) repl(ctx context.Context, s mongoSession, out *MongoGroup) {
 	if !g.replica {
+		return
+	}
+	if g.replSkip > 0 {
+		g.replSkip--
 		return
 	}
 	if g.denied[mongoCmdReplStat] {
@@ -364,13 +400,13 @@ func (g *mongoGroup) repl(ctx context.Context, s mongoSession, out *MongoGroup) 
 		r := bbmongo.ParseRepl(raw)
 		out.Repl = &r
 	case ctx.Err() != nil:
-		g.drop()
+		g.hold(MongoDown)
 		out.Skipped = MongoSkipLiveness
 	case errors.Is(err, bbmongo.ErrNoAccess):
 		g.denied[mongoCmdReplStat] = true
 		out.Repl = &bbmongo.Repl{NoAccess: true}
 	default:
-		g.drop()
+		g.replSkip = mongoReplSkipRounds
 	}
 }
 

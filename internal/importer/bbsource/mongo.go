@@ -13,8 +13,9 @@ import (
 
 // The Mongo blocks of a sample ("mongo" and "mongoOps", internal/blackbox/mongo.go). Each figure the recorder kept becomes one
 // "metric" event whose "metric" attribute is "mongo." and the recorder's own field name, so a lane never mixes it with a Redis
-// or process figure. Nothing but numbers, the state word and a replica set member's name is in the recording, and nothing else
-// is read: no namespace, plan word, operation or client address.
+// or process figure. The recording holds numbers, the state word, a replica set member's name and, for each running operation,
+// its kind, a clipped namespace, its opid and a plan word; never the client address and never the command body. The importer
+// reads only what it needs: the namespace, opid and plan word never become an event attribute.
 
 // KindMongoMetric is the kind of a Mongo figure (the shared metric kind of the blackbox-source).
 const KindMongoMetric = "metric"

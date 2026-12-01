@@ -94,7 +94,7 @@ func TestMongoCredentialRouteNeverEchoesSecret(t *testing.T) {
 }
 
 func TestMongoCredentialRefusesAHostThatIsNotThisPCBeforeAnythingIsSent(t *testing.T) {
-	for _, addr := range []string{"db.example.test:27017", "10.1.2.3:27017", "[2001:db8::1]:27017"} {
+	for _, addr := range []string{"db.example.test:27017", "10.1.2.3:27017", "[2001:db8::1]:27017", "[::1]:27017", "mongodb://[::1]:27017"} {
 		r := newRedisEnv(t, mongoOKAnswer)
 		res := r.post(mongoCredPath, mongoBodyFor(addr, "", false))
 		if res.Code != http.StatusBadRequest || !strings.Contains(res.Body.String(), `"reason":"mongo-address-not-local"`) {

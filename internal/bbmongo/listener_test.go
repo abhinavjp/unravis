@@ -4,9 +4,13 @@ import (
 	"context"
 	"errors"
 	"net"
+	"strconv"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/x/mongo/driver/auth"
 )
 
 // countingServer listens on 127.0.0.1 and counts the bytes clients send; it never answers.
@@ -86,6 +90,36 @@ func TestTrustedListenerIsSentTheLogin(t *testing.T) {
 	}
 	if got.Load() == 0 {
 		t.Fatal("nothing was sent to a trusted listener")
+	}
+}
+
+// A refusal, then a good dial, then a login failure reads as a refused login, not as an untrusted program.
+func TestRefusalDoesNotColourALaterAuthError(t *testing.T) {
+	port, _ := countingServer(t)
+	d := newDialer()
+	addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
+	withListenerCheck(t, func(net.Conn, int) error { return errors.New("not a service") })
+	if _, err := d.DialContext(context.Background(), "tcp", addr); !IsUntrusted(err) || !d.untrusted.Load() {
+		t.Fatalf("refused dial: err=%v flag=%v", err, d.untrusted.Load())
+	}
+	ListenerCheck = func(net.Conn, int) error { return nil }
+	conn, err := d.DialContext(context.Background(), "tcp", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = conn.Close()
+	if d.untrusted.Load() {
+		t.Fatal("the flag survived a good dial")
+	}
+	d.untrusted.Store(true) // even a stale flag must not hide an answer from the server
+	cl := &Client{ceiling: 64, dialer: d}
+	cl.exec = func(context.Context, string, bson.D) (bson.Raw, error) { return nil, &auth.Error{} }
+	if _, err := cl.Run(context.Background(), CmdPing); !errors.Is(err, ErrAuthRefused) {
+		t.Fatalf("err = %v, want a refused login", err)
+	}
+	cl.exec = func(context.Context, string, bson.D) (bson.Raw, error) { return nil, errors.New("selection timeout") }
+	if _, err := cl.Run(context.Background(), CmdPing); !IsUntrusted(err) {
+		t.Fatalf("err = %v, want not trusted for a connection failure with the flag set", err)
 	}
 }
 

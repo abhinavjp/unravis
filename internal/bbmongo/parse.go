@@ -345,8 +345,9 @@ func elections(raw bson.Raw) *float64 {
 	return ptr(sum)
 }
 
-// ParseOps reads a currentOp reply and keeps the MaxOps operations that have run longest. The command, filter,
-// query, application name, message and client address of an operation are not read.
+// ParseOps reads a currentOp reply and keeps the MaxOps operations that have run longest. Each keeps its kind, a clipped
+// namespace, its opid, run time, waiting flag, plan word and yield count. The command, filter, query, application name,
+// message and client address of an operation are not read.
 func ParseOps(raw bson.Raw) []Op {
 	var ops []Op
 	for _, d := range docsOf(array(raw, "inprog"), maxOpsScan) {

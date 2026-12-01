@@ -85,7 +85,7 @@ func mongoThisPC(host string) bool {
 		return true
 	}
 	a, err := netip.ParseAddr(host)
-	return err == nil && a.Unmap().IsLoopback()
+	return err == nil && a.Is4() && a.IsLoopback() // IPv4 only: the connection and the listener-owner check are too
 }
 
 // writeMongoFailure answers with the fixed sentence of one of the Mongo reasons, or the generic words for any other reason.

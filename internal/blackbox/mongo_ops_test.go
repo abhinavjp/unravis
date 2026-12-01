@@ -21,10 +21,12 @@ type opsFake struct {
 	profile  map[string]bson.Raw
 	profErr  error
 	profSent []string
+	sinces   []time.Time
 }
 
-func (f *opsFake) ProfileCount(_ context.Context, db string, _ time.Time) (bson.Raw, error) {
+func (f *opsFake) ProfileCount(_ context.Context, db string, since time.Time) (bson.Raw, error) {
 	f.profSent = append(f.profSent, db)
+	f.sinces = append(f.sinces, since)
 	if f.profErr != nil {
 		return nil, f.profErr
 	}
@@ -156,6 +158,30 @@ func TestSlowCancelledIsASkipNotAnError(t *testing.T) {
 	}
 	if g.sh.get() == nil {
 		t.Fatal("the shared session was dropped by the optional group")
+	}
+}
+
+// The slow window moves on only after a read that ran to the end, so a failed or refused one is counted next time.
+func TestSlowWindowStaysAfterASkippedOrDeniedRead(t *testing.T) {
+	for name, perr := range map[string]error{"skipped": bbmongo.ErrUnreachable, "denied": bbmongo.ErrNoAccess} {
+		f := newOpsFake(t)
+		f.profile["app"], f.profile["logs"] = profileReply(t, 1, 5), profileReply(t, 1, 5)
+		g := opsGroupFor(t, false, true, f)
+		t0 := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+		collectOps(t, g, t0) // a good round: the window starts at t0
+		f.profErr = perr
+		collectOps(t, g, t0.Add(15*time.Second))
+		if !g.last.Equal(t0) {
+			t.Errorf("%s: the window moved to %v after a failed read", name, g.last)
+		}
+		f.profErr, f.sinces = nil, nil
+		collectOps(t, g, t0.Add(30*time.Second))
+		if len(f.sinces) == 0 || !f.sinces[0].Equal(t0) {
+			t.Errorf("%s: the next count started at %v, want %v", name, f.sinces, t0)
+		}
+		if !g.last.Equal(t0.Add(30 * time.Second)) {
+			t.Errorf("%s: a good read did not move the window: %v", name, g.last)
+		}
 	}
 }
 

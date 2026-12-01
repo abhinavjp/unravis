@@ -6,12 +6,12 @@ import (
 	"errors"
 	"net"
 	"strconv"
-	"strings"
 	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
+	"go.mongodb.org/mongo-driver/v2/x/mongo/driver/auth"
 )
 
 // The errors carry fixed sentences only: the driver's own text can name the user or the host, so it is never passed on.
@@ -127,8 +127,8 @@ func (c *Client) ProfileCount(ctx context.Context, database string, since time.T
 func (c *Client) send(ctx context.Context, db string, doc bson.D) (bson.Raw, error) {
 	raw, err := c.exec(ctx, db, doc)
 	if err != nil {
-		if c.dialer != nil && c.dialer.untrusted.Load() {
-			return nil, ErrUntrustedListener // the driver wraps dial errors, so the dialer's flag is asked too
+		if c.dialer != nil && c.dialer.untrusted.Load() && !serverAnswered(err) {
+			return nil, ErrUntrustedListener // server selection hides the dial error, so the dialer's flag is asked too
 		}
 		return nil, classify(err)
 	}
@@ -156,8 +156,22 @@ func classify(err error) error {
 			return ErrAuthRefused
 		}
 	}
-	if strings.Contains(strings.ToLower(err.Error()), "auth") {
+	if isAuthError(err) {
 		return ErrAuthRefused
 	}
 	return ErrUnreachable
+}
+
+// isAuthError matches the driver's own login failure (a failed SCRAM exchange), not the word "auth" in other text. A
+// network error inside it is a broken connection, not a refusal.
+func isAuthError(err error) bool {
+	var ae *auth.Error
+	var ne net.Error
+	return errors.As(err, &ae) && !errors.As(err, &ne)
+}
+
+// serverAnswered says the server replied (or the login ran), so a stale dial flag cannot explain err.
+func serverAnswered(err error) bool {
+	var ce mongo.CommandError
+	return errors.As(err, &ce) || isAuthError(err)
 }

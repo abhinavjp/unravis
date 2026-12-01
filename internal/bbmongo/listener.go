@@ -3,6 +3,7 @@ package bbmongo
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"strconv"
 	"sync/atomic"
@@ -25,7 +26,7 @@ func IsUntrusted(err error) bool { return errors.Is(err, ErrUntrustedListener) }
 // (no hello, no SCRAM start) until the dialer returns, so the login never reaches an untrusted program.
 type ctxDialer struct {
 	d         net.Dialer
-	untrusted atomic.Bool // the last dial was refused; the driver wraps the error, so the client asks this too
+	untrusted atomic.Bool // the last dial was refused; every other dial clears it. Server selection hides the dial error, so the client asks this for connection failures only
 }
 
 func newDialer() *ctxDialer { return &ctxDialer{d: net.Dialer{Timeout: connectTimeout}} }
@@ -34,6 +35,7 @@ func newDialer() *ctxDialer { return &ctxDialer{d: net.Dialer{Timeout: connectTi
 func (c *ctxDialer) DialContext(ctx context.Context, _, address string) (net.Conn, error) {
 	conn, err := c.d.DialContext(ctx, "tcp4", address)
 	if err != nil {
+		c.untrusted.Store(false)
 		return nil, err
 	}
 	_, p, err := net.SplitHostPort(address)
@@ -46,7 +48,7 @@ func (c *ctxDialer) DialContext(ctx context.Context, _, address string) (net.Con
 	if err != nil {
 		_ = conn.Close()
 		c.untrusted.Store(true)
-		return nil, ErrUntrustedListener
+		return nil, fmt.Errorf("dial: %w", ErrUntrustedListener)
 	}
 	c.untrusted.Store(false)
 	return conn, nil

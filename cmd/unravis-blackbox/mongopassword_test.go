@@ -215,13 +215,15 @@ func TestSetMongoAddressWithUserinfoRefused(t *testing.T) {
 		"remote ip":    "10.1.2.3:27017",
 		"unspecified":  "0.0.0.0:27017",
 		"loopbackname": "localhost.example.test:27017",
+		"ipv6 loop":    "[::1]:27017",
+		"ipv6 scheme":  "mongodb://[::1]:27017",
 	} {
 		r, path, _ := redisRig(t, credJSON("alice", "pw"))
 		mc := &mongoCall{}
 		r.d.mongoCheck = mc.fn
 		c, out, _ := r.do("set-mongo-credentials", "--config", path, mongoAddrF, addr, "--credential-stdin", "--json")
 		want := reasonMongoAddress
-		if name == "remote name" || name == "remote ip" || name == "unspecified" || name == "loopbackname" {
+		if name == "remote name" || name == "remote ip" || name == "unspecified" || name == "loopbackname" || name == "ipv6 loop" || name == "ipv6 scheme" {
 			want = reasonMongoNotLocal
 		}
 		if c != exitFail || !strings.Contains(out, want) {
