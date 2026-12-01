@@ -55,6 +55,12 @@ type Bridge struct {
 	sources       map[string]struct{}
 	sessionFile   string
 	envToken      string
+	// bbMu guards the Blackbox tools' state (blackbox.go): one call in flight, the call times of the last minute, the status list cache.
+	bbMu     sync.Mutex
+	bbBusy   bool
+	bbCalls  []time.Time
+	bbList   []BlackboxItem
+	bbListAt time.Time
 	// proven is set by New: the client's transport runs the session proof on
 	// each connection, with the token passed through the request context.
 	proven bool
@@ -371,6 +377,7 @@ func (b *Bridge) session() (string, string, error) {
 	changed := b.token != token
 	if changed {
 		b.token = token
+		b.bbListAt = time.Time{}
 		b.result = nil
 		b.resultID = ""
 		b.resultSize = 0
@@ -393,21 +400,24 @@ func (b *Bridge) request(ctx context.Context, path string, input, output any) er
 		return err
 	}
 	var payload []byte
-	var err error
+	method := http.MethodGet
 	if input != nil {
-		payload, err = json.Marshal(input)
-		if err != nil {
+		var err error
+		if payload, err = json.Marshal(input); err != nil {
 			return coded(CodeInternal, "invalid audit request")
 		}
+		method = http.MethodPost
 	}
+	return b.send(ctx, method, path, payload, output)
+}
+
+// send is the one place that talks to the dashboard: the proven connection, the token, the retry after a restart and the fixed error
+// texts. Its callers (request, bbRequest) have already decided that the method and path are allowed.
+func (b *Bridge) send(ctx context.Context, method, path string, payload []byte, output any) error {
 	for attempt := 0; attempt < 2; attempt++ {
 		base, token, err := b.session()
 		if err != nil {
 			return err
-		}
-		method := http.MethodGet
-		if input != nil {
-			method = http.MethodPost
 		}
 		reqCtx := ctx
 		if b.proven {
@@ -416,7 +426,7 @@ func (b *Bridge) request(ctx context.Context, path string, input, output any) er
 		req, _ := http.NewRequestWithContext(reqCtx, method, base+path, bytes.NewReader(payload))
 		req.Header.Set("X-Audit-Token", token)
 		req.Header.Set("User-Agent", "unravis-mcp") // the dashboard counts an MCP client at work as "in use" for updates
-		if input != nil {
+		if payload != nil {
 			req.Header.Set("Content-Type", "application/json")
 		}
 		res, err := b.client.Do(req)

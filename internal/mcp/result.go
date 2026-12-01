@@ -120,6 +120,24 @@ var toolShapes = map[string]shape{
 		stable:    []string{"start", "end", "sourceIds", "rows", "sources", "nextCursor", "truncated", "note"},
 		hint:      "repeat the same call with a smaller limit; rows after the last one shown were not returned",
 	},
+	"blackbox_get_status": {
+		rows:      "items",
+		untrusted: []string{"items[].name", "items[].facts.name", "items[].facts.version", "items[].facts.sql.state"},
+		stable:    []string{"items", "note"},
+		hint:      "ask for one Blackbox with id",
+	},
+	"blackbox_get_series": {
+		rows:      "lines",
+		untrusted: []string{"lines[].key", "lines[].label", "processes[].name"},
+		stable:    []string{"start", "end", "bucketSeconds", "intervalSeconds", "samples", "lines", "groups", "processes", "state", "truncated", "read", "note"},
+		hint:      "ask for fewer groups or fewer points",
+	},
+	"blackbox_get_events": {
+		rows:      "markers",
+		untrusted: []string{"dumps[].name", "dumps[].target", "gaps[].cause", "markers[].kind"},
+		stable:    []string{"start", "end", "eventIds", "dumps", "gaps", "markers", "hostBreaks", "state", "read", "note"},
+		hint:      "ask for a shorter window",
+	},
 }
 
 // withSources adds the strings of a source result (a failure text, a server version, an index warning: all from the database or its driver).

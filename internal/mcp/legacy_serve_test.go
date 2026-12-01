@@ -145,7 +145,7 @@ func (b *Bridge) legacyServe(parent context.Context, input io.Reader, output io.
 			continue
 		}
 		if request.Method == "tools/list" {
-			send(request.ID, map[string]any{"tools": tools()}, 0, "")
+			send(request.ID, map[string]any{"tools": allTools()}, 0, "")
 			continue
 		}
 		if request.Method != "tools/call" {

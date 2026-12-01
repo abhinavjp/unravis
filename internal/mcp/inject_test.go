@@ -158,7 +158,8 @@ func TestHostileTextOnlyAtUntrustedPaths(t *testing.T) {
 	}
 	// every tool that carries audit data showed some of it
 	for tool := range toolShapes {
-		if tool != "audit_get_guide" && len(seenIn[tool]) == 0 {
+		// The Blackbox tools have no demo data behind the wrapper; blackbox_test.go plants hostile text in them.
+		if tool != "audit_get_guide" && !strings.HasPrefix(tool, "blackbox_") && len(seenIn[tool]) == 0 {
 			t.Errorf("%s showed no hostile text; the check proves nothing about it", tool)
 		}
 	}
