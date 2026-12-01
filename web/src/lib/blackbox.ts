@@ -111,6 +111,21 @@ export interface ThisPc {
   /** The recorder's own sentence and the time of its last good SQL read. */
   sqlSay?: string;
   sqlLastOK?: string;
+  /** The recorder's own Redis state: ok, no-password-needed, password-needed, password-refused, down, not-trusted, denied, too-old-for-user, not-installed or unknown. */
+  redisState?: string;
+  /** The server's own plain sentence for that state. Shown as it comes. */
+  redisSay?: string;
+  /** True when the read-only user script is to be shown. The script holds a placeholder, never a password. */
+  redisShowScript?: boolean;
+  redisAclScript?: string;
+  /** Major version of Redis, 0 when unknown. */
+  redisVersion?: number;
+  /** False for Redis before 6, which has no separate users. */
+  redisAclPossible?: boolean;
+  /** True when a password is sealed on this PC. The password itself never reaches the page. */
+  redisHasCredential?: boolean;
+  /** Time of the last good Redis read. */
+  redisLastOK?: string;
   name?: string;
   folder?: string;
   port?: number;
@@ -127,6 +142,9 @@ export interface ThisPc {
   /** What the installed service runs with (blackbox.json holds no secret). Apply settings starts from it. */
   settings?: Settings;
 }
+
+/** What "Save for the recorder" sends. The user is left out when empty. The body goes up once and is never kept. */
+export interface RedisCredentialRequest { user?: string; password: string }
 
 /** The answer of Update the recorder. `updated` is false when the installed recorder already was the shipped one. */
 export interface UpdateAnswer {
@@ -448,6 +466,12 @@ export const blackboxApi = {
    * SQL service's own Windows account and prints a grant script first. A login that is not ready is refused with 409 and its access report.
    */
   sqlSetup: (body: SqlSetupRequest) => call<SqlSetupAnswer>('POST', '/this-pc/sql/setup', body),
+  /** A fresh look at Redis through the recorder on this PC. */
+  redisCheck: () => call<ThisPc>('POST', '/this-pc/redis/check', {}),
+  /** Hands the typed Redis password to the recorder on this PC, which seals it. Nothing here keeps the body. */
+  redisCredential: (body: RedisCredentialRequest) => call<{ ok: boolean }>('POST', '/this-pc/redis/credential', body),
+  /** Removes the saved Redis password. */
+  redisClearCredential: () => call<{ ok: boolean }>('POST', '/this-pc/redis/credential/clear', {}),
   /** Deletes the SQL login saved on this PC and stops the SQL service. */
   /** Replaces the recorder program installed on this PC with the one that ships with Unravis. One administrator approval. */
   updateThisPc: () => call<UpdateAnswer>('POST', '/this-pc/update', {}),
