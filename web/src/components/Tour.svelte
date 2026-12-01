@@ -148,6 +148,13 @@
   function keepFocus() {
     if (nextButton && !(pop && pop.contains(document.activeElement))) nextButton.focus({ preventScroll: true });
   }
+  // A tour that opens by itself can be placed while the page is still settling (the popover is just shown, a chart is still drawing), and a
+  // browser can refuse the first focus() while the box is still being shown: look again on the next frames (at most 12) until Next holds the focus.
+  function keepFocusSoon(left = 12) {
+    keepFocus();
+    if (closing || left <= 0 || (pop && pop.contains(document.activeElement))) return;
+    requestAnimationFrame(() => keepFocusSoon(left - 1));
+  }
   // A pop-up that is still sliding in has not reached its place yet: wait for the finite animations to end (no timer, no polling).
   async function settle() {
     try {
@@ -185,7 +192,7 @@
       ready = true;
       await tick();
       said = T.counter(at + 1, live.length) + '. ' + step.title + '. ' + step.body;
-      keepFocus();
+      keepFocusSoon();
       return;
     }
   }

@@ -121,16 +121,19 @@
     const pad = 6;
     let d = '';
     let run = 0;
-    // A reading further from the last one than 2.5 buckets is after a gap: the line breaks and never joins across it.
-    const step = (data?.bucketMs ?? 0) * 2.5;
+    // The line breaks only across a recording gap (the hatched stretch) and never joins across it.
     let last = -Infinity;
     for (const p of v.points) {
       const y = h - pad - (p.v / v.top) * (h - 2 * pad);
-      const joined = run > 0 && p.t - last <= step;
+      // A reading whose bucket starts inside a gap but ends after it is drawn where the gap ends, so it starts the second piece
+      // instead of being a lone dash inside the hatched stretch.
+      const inGap = gaps.find((g) => g.from < p.t && g.to > p.t);
+      const t = inGap ? inGap.to : p.t;
+      const joined = run > 0 && !gaps.some((g) => g.from < t && g.to > last);
       if (!joined && run === 1) d += 'l2 0';
-      d += (joined ? 'L' : 'M') + xOf(p.t).toFixed(1) + ' ' + y.toFixed(1);
+      d += (joined ? 'L' : 'M') + xOf(t).toFixed(1) + ' ' + y.toFixed(1);
       run = joined ? run + 1 : 1;
-      last = p.t;
+      last = t;
     }
     // A lone reading is drawn as a short stroke, so it can be seen.
     if (run === 1) d += 'l2 0';
@@ -172,7 +175,7 @@
   <section class="card bbl" aria-labelledby="bbl-h" data-testid="bbl">
     <header class="top">
       <h3 id="bbl-h">{BBL_TEXT.heading}</h3>
-      <span class="hint">{BBL_TEXT.summary(chosen.length, MAX_LANES)}</span>
+      {#if status !== 'error'}<span class="hint">{BBL_TEXT.summary(chosen.length, MAX_LANES)}</span>{/if}
       <span class="push">
         <button type="button" class="secondary-button" onclick={reset} title={BBL_TEXT.reset}>{BBL_TEXT.reset}</button>
         <button type="button" class="primary-button" onclick={() => { pickerOpen = true; }} data-testid="bbl-choose">{BBL_TEXT.choose}</button>
@@ -260,7 +263,7 @@
   .lanes { position: relative; border-top: 1px solid var(--line); }
   .lane { display: grid; grid-template-columns: var(--lw) 1fr; border-bottom: 1px solid var(--line); min-height: 62px; }
   .name { padding: var(--space-1) var(--space-2) var(--space-1) 0; display: grid; align-content: center; gap: 1px; min-width: 0; }
-  .name b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .name b { overflow-wrap: anywhere; }
   .name small { color: var(--text-2); font-size: var(--fs-2); overflow-wrap: anywhere; }
   .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
   .plot { position: relative; min-width: 0; }
@@ -279,5 +282,5 @@
   .first ol, .events ol { margin: var(--space-1) 0 0; padding-left: var(--space-4); }
   .tri { color: var(--bad); font-size: var(--fs-2); }
   time { font-variant-numeric: tabular-nums; color: var(--text-2); margin-right: var(--space-2); }
-  @media (max-width: 700px) { .bblchart { --lw: 120px; } }
+  @media (max-width: 700px) { .bblchart { --lw: 120px; } .ticks span:nth-child(even) { display: none; } }
 </style>

@@ -182,3 +182,14 @@ After nachi approves a prototype and the real UI is built, run the same goldfish
 ## Skill
 
 The skill form is [skill/SKILL.md](skill/SKILL.md). Install it by copying it to `.claude/skills/prototype-pipeline/SKILL.md` (that folder is gitignored, so it is not tracked).
+
+## Step 10: UI test gate for every UI-touching PR (standing rule, nachi 2026-12-01)
+
+No pull request that changes what people see in the app merges without all four of these. A prototype review does not replace them: prototypes are reviewed as standalone HTML, the real screen is tested in the real app.
+
+1. **Playwright flows.** A spec in `tools/e2e/specs/` (ids `UIT-...`) for every screen, state and flow the PR adds or touches: first visit, seen again, new item, reset; empty, loading, error, long text, many items; wrong input and no access; keyboard (Tab order, focus visible, focus returns, Escape). Each at 1440 and 390 wide, and in dark and light where the app has both. Flows that need an answer the demo app cannot give use `page.route` for that one route, with a `MOCK:` comment at the top of the test.
+2. **Screenshot report.** The flows save full-page screenshots to `tools/e2e/report/ui-shots/`. Run `node tile-shots.cjs` from `tools/e2e` to cut the tall 390 wide ones into readable tiles in `report/ui-tiles/` (a reviewer cannot read a 6000 px tall image). Where a screen can be added to `tools/uiaudit/extra-screens.json`, do that too, so `node run-audit.mjs --only <ids>` adds its layout checks.
+3. **Fresh reviewer reads the report AND the screenshots** (a new Sonnet `claude -p` or Agent, read-only, medium effort; give it the shot folder and the audit REPORT.md, nothing else). It looks for collisions, misalignment, congestion, clipped text, contrast, jargon and anything a first-time investigator would not understand. Save its answer unchanged as `docs/prototypes/reviews/<slug>-ui-r1.md`.
+4. **Findings fixed or rejected with a reason, then the flows and the audit run again.** At most two rounds without asking.
+
+The PR body says plainly which data is mock (routes answered by the test) and which is live (the demo app's own data, or a real recorder), and what was NOT run on a real server. The checkbox is in `.github/PULL_REQUEST_TEMPLATE.md`; a UI PR without it ticked, or without the review file, is not merged.

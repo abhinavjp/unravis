@@ -227,6 +227,7 @@ export function formatLaneValue(unit: LaneUnit, v: number | null | undefined): s
 export function scaleLine(view: LaneView): string {
   if (view.unitChanged) return BBL_TEXT.unitChanged;
   if (view.points.length === 0) return BBL_TEXT.noData;
+  if (view.top <= 1e-9) return BBL_TEXT.scaleZero;
   const top = formatLaneValue(view.def.unit, view.top).replace(' per second', '/s');
   if (view.def.worry === 'low') return BBL_TEXT.scaleLow(formatLaneValue(view.def.unit, view.low).replace(' per second', '/s'), top);
   return BBL_TEXT.scale(top);

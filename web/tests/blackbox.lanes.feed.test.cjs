@@ -143,7 +143,7 @@ test('a lane with an importer unit draws nothing from an answer in another unit,
     assert.deepEqual(v.points, []);
     assert.equal(L.scaleLine(v), BBL_TEXT.unitChanged);
   }
-  assert.equal(BBL_TEXT.unitChanged, "This lane's units changed, so it is not drawn.");
+  assert.equal(BBL_TEXT.unitChanged, 'Not drawn: its unit changed during this window, so the figures cannot share one scale. Choose a shorter window to see it.');
   assert.equal(L.scaleLine(L.laneView(def, undefined)), BBL_TEXT.noData);
 });
 
