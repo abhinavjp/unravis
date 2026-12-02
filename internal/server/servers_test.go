@@ -408,7 +408,7 @@ func TestServersPullAuditsFileBytesAndHash(t *testing.T) {
 func TestServersPullPassesFresh(t *testing.T) {
 	s := newSrvEnv(t, false)
 	e := s.mustAdd()
-	res := s.e.json(http.MethodPost, "/api/servers/"+e.ID+"/pulls", `{"kind":"iis","dir":"C:\\inetpub\\logs","fresh":true}`)
+	res := s.e.json(http.MethodPost, "/api/servers/"+e.ID+"/pulls", `{"kind":"iis","dir":"C:\\inetpub\\logs","fresh":true}`) // winok: remote Windows path sent as data
 	if res.Code != http.StatusAccepted {
 		t.Fatalf("start = %d %s", res.Code, res.Body)
 	}
