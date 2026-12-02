@@ -368,12 +368,10 @@ func TestSecondProcessCannotTakeOverARunningSave(t *testing.T) {
 		return func() {}, nil
 	}
 	firstErr := leftoverSave(src, dst)
-	if runtime.GOOS == "windows" {
-		if firstErr != nil || !errors.Is(secondErr, ErrCaseFileExists) {
-			t.Fatalf("first %v, second %v", firstErr, secondErr)
-		}
-	} else if firstErr != nil && secondErr != nil {
-		t.Fatalf("both saves failed: %v / %v", firstErr, secondErr)
+	// BL-660 L3: the same on every system. The second copy sees a placeholder written a moment ago and a temporary file being written,
+	// so it never counts either as a leftover of a crash, and the first save finishes.
+	if firstErr != nil || !errors.Is(secondErr, ErrCaseFileExists) {
+		t.Fatalf("first %v, second %v", firstErr, secondErr)
 	}
 	mustOpenCaseFile(t, dst)
 	for _, e := range mustReadDir(t, dir) {
@@ -483,5 +481,63 @@ func TestFreshTmpOrFreshPlaceholderIsNeverReclaimed(t *testing.T) {
 				t.Fatal("the temporary file was removed")
 			}
 		})
+	}
+}
+
+// BL-660 L1: when linking back fails and the name is taken between the failure and the rename, the file that took it is not replaced.
+func TestRestoreAsideNeverReplacesAFileThatTookTheNameInTheGap(t *testing.T) {
+	dir := t.TempDir()
+	dst := filepath.Join(dir, "case"+CaseFileExt)
+	aside := filepath.Join(dir, caseFileAsidePrefix+"abc"+caseFileAsideSuffix)
+	mustWrite(t, aside, []byte("the case that was set aside"), 0)
+	other := []byte("a finished case that took the name in the gap")
+	restoreRaceHook = func() { mustWrite(t, dst, other, 0) }
+	linkFile = func(string, string) error { return errors.New("links are not supported here") }
+	t.Cleanup(func() { restoreRaceHook = nil; linkFile = os.Link })
+	restoreAside(aside, dst)
+	if got, err := os.ReadFile(dst); err != nil || !bytes.Equal(got, other) { //nolint:gosec // G304: a test path
+		t.Fatalf("the file that took the name was replaced: %q %v", got, err)
+	}
+	if got, err := os.ReadFile(aside); err != nil || string(got) != "the case that was set aside" { //nolint:gosec // G304: a test path
+		t.Fatalf("the set-aside case was lost: %q %v", got, err)
+	}
+}
+
+// BL-660 L1: with a free name and no links, the file goes back to its name, content intact, and nothing else is left.
+func TestRestoreAsideWithoutLinksPutsTheFileBack(t *testing.T) {
+	dir := t.TempDir()
+	dst := filepath.Join(dir, "case"+CaseFileExt)
+	aside := filepath.Join(dir, caseFileAsidePrefix+"abc"+caseFileAsideSuffix)
+	mustWrite(t, aside, []byte("the case that was set aside"), 0)
+	linkFile = func(string, string) error { return errors.New("links are not supported here") }
+	t.Cleanup(func() { linkFile = os.Link })
+	restoreAside(aside, dst)
+	if got, err := os.ReadFile(dst); err != nil || string(got) != "the case that was set aside" { //nolint:gosec // G304: a test path
+		t.Fatalf("the case is not back at its name: %q %v", got, err)
+	}
+	if exists(aside) {
+		t.Fatal("the private file is still there")
+	}
+}
+
+// BL-660 L2: a placeholder that was dated by another clock is dated by this one as soon as a save starts keeping it fresh.
+func TestKeepPlaceholderFreshStampsItAtOnce(t *testing.T) {
+	old := placeholderRefreshEvery
+	placeholderRefreshEvery = time.Hour // no tick during the test: only the first stamp can freshen it
+	t.Cleanup(func() { placeholderRefreshEvery = old })
+	dst := filepath.Join(t.TempDir(), "case"+CaseFileExt)
+	mustWrite(t, dst, nil, 30*time.Minute) // as if the share's clock were half an hour behind
+	mine, err := os.Lstat(dst)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stop := keepPlaceholderFresh(dst, mine)
+	defer stop()
+	fi, err := os.Lstat(dst)
+	if err != nil || time.Since(fi.ModTime()) > time.Minute {
+		t.Fatalf("the placeholder was not dated by this clock at once: %v %v", fi.ModTime(), err)
+	}
+	if reclaimLeftover(dst, time.Now()) {
+		t.Fatal("a placeholder of a running save was taken for a leftover")
 	}
 }

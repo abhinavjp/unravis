@@ -6,6 +6,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"strconv"
 	"time"
 
 	"api-audit-explorer/internal/appdirs"
@@ -13,6 +14,7 @@ import (
 	"api-audit-explorer/internal/mcpadmin"
 	"api-audit-explorer/internal/mcpaudit"
 	"api-audit-explorer/internal/mcpsrv"
+	"api-audit-explorer/internal/pipesrv"
 	"api-audit-explorer/internal/sealedfile"
 	"api-audit-explorer/internal/server"
 	"api-audit-explorer/internal/version"
@@ -119,6 +121,7 @@ func openMCPEndpoint(ctx context.Context, getenv func(string) string, dashboard 
 		Recorder: db,
 		Info:     func() mcpsrv.Info { return mcpsrv.Info{PID: os.Getpid(), Gen: gen, AppVersion: version.Version} },
 		Code:     codeBackendFor(o.code),
+		Source:   pipePeerSource,
 		Logf:     log.Printf,
 	})
 	if err == nil {
@@ -161,6 +164,7 @@ func openMCPEndpoint(ctx context.Context, getenv func(string) string, dashboard 
 				return
 			case <-sweep.C:
 				backend.Sweep()
+				grants.ExpirePending(ctx) // BL-650: a host nobody approved in a day is dropped
 			case <-prune.C:
 				if _, err := db.Prune(ctx, time.Now()); err != nil {
 					log.Print("The MCP call ledger could not be pruned")
@@ -176,4 +180,14 @@ func openMCPEndpoint(ctx context.Context, getenv func(string) string, dashboard 
 		server.SetMasterKeyLockHook(dashboard, nil)
 		_ = db.Close()
 	}
+}
+
+// pipePeerSource names the process on the other end of the pipe for the rate limit of the enroll and claim routes (BL-650). It is only a key
+// for a small table: "" when the request did not come in on a pipe or the peer is not known.
+func pipePeerSource(r *http.Request) string {
+	pid := pipesrv.PeerPIDFrom(r.Context())
+	if pid == 0 {
+		return ""
+	}
+	return strconv.FormatUint(uint64(pid), 10)
 }

@@ -107,8 +107,8 @@ var pgBudgets = map[string]groupBudget{
 	"mongo": {maxBytesPerRound: 27000, maxAllocsPerRound: 240, core: true, fake: "in-memory Mongo session, 2000-connection serverStatus, 40-member replSetGetStatus"},
 	// measured about 33.7 kB, 222 allocs (one run; it runs once an hour)
 	"facts": {maxBytesPerRound: 68000, maxAllocsPerRound: 450, cadence: time.Hour, cadenceKind: cadenceCatalogue, marker: markerNone, fake: "fake registry, boot time, 8 links, 40 services, 30 certificates"},
-	// measured 2456 B, 22 allocs (one run; it runs once an hour)
-	"paths": {maxBytesPerRound: 5000, maxAllocsPerRound: 45, cadence: time.Hour, cadenceKind: cadenceCatalogue, marker: markerNone, fake: "fake file stat, 20 extra paths"},
+	// measured 8280 B, 204 allocs (one run; it runs once an hour; was 2456 B, 22 allocs before the SWP-1126-3 link walk)
+	"paths": {maxBytesPerRound: 10000, maxAllocsPerRound: 260, cadence: time.Hour, cadenceKind: cadenceCatalogue, marker: markerNone, fake: "fake file stat and fake Lstat (link walk), 20 extra paths"},
 	// measured 5400 B, 21 allocs
 	"extraCounters": {maxBytesPerRound: 11000, maxAllocsPerRound: 45, fake: "fake counter source, 20 extra counters"},
 	// measured 3482 B, 19 allocs
@@ -421,6 +421,11 @@ func newPGEnv(t *testing.T) *pgEnv {
 		}
 		if got := len(g.(*pathsGroup).list); got < len(FixedPaths())+maxExtraPaths {
 			return nil, fmt.Errorf("paths fixture: the group kept %d paths, want the fixed list plus %d extra", got, maxExtraPaths)
+		}
+		// The link walk (SWP-1126-3) runs in the same rig: a fake Lstat that reports every element as a plain folder,
+		// so the walk's full cost (all elements of every path) is measured with no real file system.
+		g.(*pathsGroup).lstat = func(p string) (os.FileInfo, error) {
+			return pgFileInfo{name: filepath.Base(p), dir: true}, nil
 		}
 		n := 0
 		g.(*pathsGroup).stat = func(p string) (os.FileInfo, error) {

@@ -111,13 +111,19 @@ func newRigBudgets(t *testing.T, b Budgets) *rig { return newRigClock(t, b, nil)
 // as the owner wires it: aliases over the grants, cursors signed with the server key of the store.
 func newRigClock(t *testing.T, b Budgets, backendNow func() time.Time) *rig {
 	t.Helper()
+	return newRigRate(t, b, backendNow, RateLimit{PerMinute: 1_000_000, Burst: 1_000_000})
+}
+
+// newRigRate is newRigClock with the call-rate limit of the dispatcher set (the other rigs keep it out of the way).
+func newRigRate(t *testing.T, b Budgets, backendNow func() time.Time, rate RateLimit) *rig {
+	t.Helper()
 	e := newEnv(t)
 	now := time.Now().UTC().Truncate(time.Hour)
 	r := &rig{env: e, t: t, dash: newDash(now), now: now}
 	r.led = &ledger{DB: e.db}
 	r.aliases = NewAliases(e.db, e.g, e.clk.Now, nil)
 	r.backend = NewLocalBackend(r.dash, dashToken, WithAliases(r.aliases), WithCursorKey(e.db.MAC), WithBackendClock(backendNow))
-	deps := Deps{Grants: e.g, Backend: r.backend, Recorder: r.led, Now: e.clk.Now, Budgets: b}
+	deps := Deps{Grants: e.g, Backend: r.backend, Recorder: r.led, Now: e.clk.Now, Budgets: b, CallRate: rate}
 	disp, err := NewDispatcher(deps)
 	if err != nil {
 		t.Fatal(err)

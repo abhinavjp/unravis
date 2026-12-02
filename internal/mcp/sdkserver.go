@@ -345,6 +345,11 @@ func serve(parent context.Context, b Caller, withCode bool, input io.Reader, out
 	if closer, ok := input.(io.Closer); ok {
 		_ = closer.Close()
 	}
+	// A failed write is the cause of the shutdown, and closing the input above makes a blocked read fail as a side effect, so the write
+	// failure is reported first; the other order made the answer depend on which goroutine got there first.
+	if out.failure() != nil {
+		return errors.New("MCP output could not be written")
+	}
 	var inputErr error
 	select {
 	case inputErr = <-scanErrors:
@@ -352,9 +357,6 @@ func serve(parent context.Context, b Caller, withCode bool, input io.Reader, out
 	}
 	if inputErr != nil && parent.Err() == nil {
 		return errors.New("MCP input could not be read or exceeded 1 MiB")
-	}
-	if out.failure() != nil {
-		return errors.New("MCP output could not be written")
 	}
 	return nil
 }

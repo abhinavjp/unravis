@@ -79,6 +79,7 @@ test('a by-design note is parsed for the three real groups and listed apart from
   assert.equal(h.everyWords(7200), 'every 2 hours');
   assert.equal(h.everyWords(900), 'every 15 minutes');
   assert.equal(h.everyWords(45), 'every 45 seconds');
+  assert.equal(h.everyWords(1), 'every second');
 });
 
 test('a by-design detail that does not fit, or names an unknown group, shows no detail and is only counted', () => {
