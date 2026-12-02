@@ -77,7 +77,7 @@ test('the body builder never trims the password or the user', () => {
 test('an address with a sign-in inside is refused', () => {
   assert.equal(m.mongoAddressOk('localhost:27017'), true);
   assert.equal(m.mongoAddressOk('user:pass@localhost:27017'), false);
-  assert.equal(m.mongoAddressOk('mongodb://user:pass@localhost'), false);
+  assert.equal(m.mongoAddressOk('mongodb://user:pass@localhost'), false); // trufflehog:ignore
   assert.equal(m.mongoAddressOk('@host'), false);
   assert.equal(m.mongoAddressOk(''), false);
   assert.equal(m.mongoAddressOk('a b'), false);
