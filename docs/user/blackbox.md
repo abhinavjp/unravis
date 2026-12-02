@@ -121,7 +121,7 @@ By default the SQL service signs in to the local SQL Server with its own Windows
 
 If Redis or MongoDB runs on the same server, the recorder can also record numbers from it: Redis figures, slow command names, latency spikes and client counts; MongoDB connections, operations, memory and queues, and the operations running now. It reads only on this PC. For both, give it a user that can only read, never an administrator.
 
-- `unravis-blackbox redis-status` and `unravis-blackbox mongo-status` say in plain words where each stands and the one next step. When a read-only user is the next step, they print the script for it (for `redis-cli` or `mongosh`) that you run yourself. They never connect and never read the login.
+- `unravis-blackbox redis-status` and `unravis-blackbox mongo-status` say in plain words where each stands and the one next step. When a read-only user is the next step, they print the script for it (for `redis-cli` or `mongosh`) that you run yourself. For Redis the script creates a user named `unravis-bb` that can only run the read commands the recorder needs. They never connect and never read the login.
 - `set-redis-password` (Redis, only when it asks for a password) and `set-mongo-credentials` (needs `--mongo-address HOST:PORT` on this PC; optional `--auth-db NAME`) test the login against the server and save it sealed for this PC. `--accept-wide` accepts a MongoDB user with more than read-only rights. `clear-redis-password` and `clear-mongo-credentials` remove the saved login.
 - The login is never printed, and it is not in `blackbox.json`, a pack or a case. These commands need an administrator. Unravis can hand a typed password to these commands through the key keeper, which holds it only until the command fetches it once.
 
