@@ -603,3 +603,11 @@ tr[hidden]{display:none}
 .rec-hint{margin-left:12px}
 .dlg header .st{margin-right:10px}
 .mach li > .st{vertical-align:middle}
+
+.branch-switch{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.branch-switch a,.branch-switch span{border:1px solid var(--line);border-radius:999px;padding:3px 10px;overflow-wrap:anywhere}
+.branch-switch span[aria-current=page]{font-weight:600;color:var(--text);background:var(--surface-2)}
+.branch-switch a{text-decoration:none}
+.branch-verdict{margin:4px 0 0}
+.branch-runs .run-where{max-width:48ch;overflow-wrap:anywhere}
+.chip a[data-clear]{display:inline-flex;align-items:center;justify-content:center;min-width:24px;min-height:24px;margin:-4px -7px -4px -2px;text-decoration:none}
