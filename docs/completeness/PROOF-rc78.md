@@ -2,6 +2,8 @@
 
 `node tools/completeness/check.mjs --mode agent --base 4b6f76b2^1 --head 4b6f76b2`
 
+The rc.78 tree predates the factory modules (PR 632), so the stubs ran here; on develop the real modules run (see REPORT.md).
+
 ```text
 1. BBCHK-2 is ticked. Where is the button? What are the clicks from home? Which test starts at home and reaches it? [R1:BBCHK-2]
    Missing entry point, click path or CLI command, named test, verified tag.

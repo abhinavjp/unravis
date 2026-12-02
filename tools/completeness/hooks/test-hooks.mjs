@@ -172,14 +172,14 @@ test('cap: a slow checker is killed at the cap and the hook allows', () => {
   const r = hook('stop', { session_id: sess() }, { FAKE_EXIT: '1', FAKE_SLEEP: '8000', COMPLETENESS_HOOK_CAP_MS: '600' });
   assert.equal(r.code, 0); assert.match(r.err, /exceeded 600 ms/); assert.ok(Date.now() - t < 4000, 'took ' + (Date.now() - t));
 });
-test('timing: no-op path median under 300 ms (5 runs)', () => {
+test('timing: no-op path median under 500 ms (5 runs)', () => {
   clean();
   const times = [];
   for (let i = 0; i < 5; i++) times.push(hook('stop', { session_id: sess() }, { FAKE_EXIT: '1' }).ms);
   times.push(...[]); const noopBash = []; for (let i = 0; i < 5; i++) noopBash.push(bash('ls').ms);
   const med = (a) => [...a].sort((x, y) => x - y)[2];
   console.log(`     no-op stop median ${med(times)} ms; no-op pre-bash median ${med(noopBash)} ms`);
-  assert.ok(med(times) < 300, 'stop median ' + med(times)); assert.ok(med(noopBash) < 300, 'bash median ' + med(noopBash));
+  assert.ok(med(times) < 500, 'stop median ' + med(times)); assert.ok(med(noopBash) < 500, 'bash median ' + med(noopBash));
 });
 
 fs.rmSync(tmp, { recursive: true, force: true });

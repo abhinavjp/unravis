@@ -31,7 +31,7 @@ Backlog fields (`Name: value`, ended by `;` or end of line): `Group:`, `Path:`, 
 
 ## Factory modules
 
-The checker prefers the factory's modules when they exist (`tools/ci/check-backlog-reach.mjs`, `tools/release/check-feature-groups.mjs`, `docs/ui/entrypoints.json`, `tools/release/partial-groups.txt`) and otherwise uses local stubs that follow the same field format. Every question says which it used ("factory: stub, module not landed" or "factory: module <path>"). Re-check the proof on rc.78 when the real modules land.
+The checker prefers the factory's modules when they exist (`tools/ci/check-backlog-reach.mjs`, `tools/release/check-feature-groups.mjs`, `docs/ui/entrypoints.json`, `tools/release/partial-groups.txt`) and otherwise uses local stubs that follow the same field format (this is why a run on an old commit such as rc.78 shows "factory: stub, module not landed": that tree has no modules). Every question says which it used ("factory: stub, module not landed" or "factory: module <path>"). On develop all four modules are present (PR 632), so the real ones run; items tagged guard, docs or prototype need no Path or Test, as in the factory check.
 
 ## Known limits
 

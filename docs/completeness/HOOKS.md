@@ -26,7 +26,7 @@ Only the owner: start the Claude Code process with `COMPLETENESS_HUMAN=1` in its
 ## Timing (Windows 11, Git Bash, median of 5, this worktree)
 
 - No-op Stop (clean tree): 200 to 280 ms (3 git calls dominate; node start ~45 ms). Pre-bash no-op: 40 to 60 ms. Protect/post-edit no-op are the same order as pre-bash.
-- Relevant Stop against the real `check.mjs` (dirty tree, agent mode, no new gaps, 3 runs): 496, 498, 506 ms. Pre-bash on `git push` (runs `--mode pr`): about 2.0 s. Both are inside the 10 s cap; the Stop target of 300 ms holds only for the no-op path.
+- Relevant Stop against the real `check.mjs` (dirty tree, agent mode, no new gaps, 3 runs): 496, 498, 506 ms. Pre-bash on `git push` (runs `--mode pr`): about 2.0 s. Both are inside the 10 s cap; the no-op path stays well under the 500 ms the test enforces (about 300 ms on a loaded Windows PC).
 
 ## Deviations / notes
 

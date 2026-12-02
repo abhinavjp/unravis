@@ -85,13 +85,20 @@ export async function prepareFactory(repository, { items, scope, release, today,
   let groupIssues = [];
   if (release) {
     let options = { backlog: BACKLOG, allow: ALLOW, today, whatsnew: fragments, ref: repository.ref, readFile: repository.read };
-    if (group.real) {
+    if (group.real && typeof group.module.parseAllowances === 'function' && typeof group.module.codeHasFlagFactory === 'function') {
       // The landed module (tools/release/check-feature-groups.mjs) is a pure check over text, with a git-grep flag lookup in the snapshot.
       const { parseAllowances, codeHasFlagFactory } = group.module;
       options = {
         backlogText: backlog, allowances: parseAllowances(allow), today,
         whatsNewText: fragments.map((file) => repository.read(file) ?? '').join('\n'),
         codeHasFlag: codeHasFlagFactory(repository.diskRoot()),
+      };
+    } else if (group.real) {
+      // A module with the earlier path-based contract.
+      const root = repository.diskRoot();
+      options = {
+        backlog: join(root, BACKLOG), allow: join(root, ALLOW),
+        whatsnew: fragments.map((file) => join(root, file)), ref: repository.ref, today,
       };
     }
     groupIssues = normalize(issues(await group.check(options)), [...groupsOf(items).keys()], 'R6', 'feature-groups', group.root);
