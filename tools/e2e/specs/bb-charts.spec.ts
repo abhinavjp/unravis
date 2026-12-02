@@ -9,7 +9,12 @@ import type { Request, Response } from '@playwright/test';
 test.use({ demoOptions: { cases: false } });
 
 async function openCharts(page: Page) {
-  await page.getByRole('button', { name: 'Blackbox', exact: true }).click();
+  const direct = page.getByRole('button', { name: 'Blackbox', exact: true });
+  if (await direct.isVisible()) await direct.click();
+  else {
+    await page.getByRole('button', { name: 'More', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Blackbox', exact: true }).click();
+  }
   const drawer = page.getByRole('dialog', { name: 'Blackbox' });
   await drawer.getByRole('button', { name: /^Open status: web-a/ }).first().click();
   await page.getByRole('button', { name: 'Open charts' }).first().click();
@@ -50,6 +55,10 @@ test('Blackbox charts: What happened lists dumps, restarts and Windows events, a
   await expect(charts.getByText('Crash dump: <img src=x onerror=alert(1)>.dmp')).toBeVisible();
   await expect(charts.locator('img')).toHaveCount(0);
   await expect(charts.getByText('The recorder started again')).toBeVisible();
+  // the first-time tour is up: Esc closes only the tour; the Windows events list is folded away until asked for
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.tour')).toHaveCount(0);
+  await charts.getByText('Windows events in this range').click();
   const events = charts.getByRole('table').nth(1);
   await expect(events.getByRole('row', { name: /System Critical 41 1 Usually means: Windows restarted without a clean shutdown/ })).toBeVisible();
   await expect(charts.getByRole('row', { name: /Time with no recording/ })).toBeVisible();
@@ -170,4 +179,19 @@ test('Blackbox charts: visible width uses binary M4, JSON draws the same pixels,
     release();
     await page.unroute(pattern);
   }
+});
+
+test('Blackbox charts at 390 wide: the Everything list stacks and the pop-up does not scroll sideways', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const charts = await openCharts(page);
+  await charts.getByRole('button', { name: 'Everything', exact: true }).click();
+  await expect(charts.getByText('Memory that programs could use right away')).toBeVisible();
+  const wide = await charts.evaluate((el) => {
+    const d = el as HTMLElement;
+    const table = d.querySelector('table.bbc-every') as HTMLElement | null;
+    return { dialog: d.scrollWidth - d.clientWidth, table: table ? table.scrollWidth - (table.parentElement as HTMLElement).clientWidth : -1 };
+  });
+  expect(wide.table).toBeLessThanOrEqual(1);
+  expect(wide.dialog).toBeLessThanOrEqual(1);
+  await page.screenshot({ path: test.info().outputPath('everything-390.png') });
 });

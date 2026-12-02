@@ -380,3 +380,15 @@ test('recorder notes of the kinds "throttled" and "scheduled" are worded, not sh
   assert.equal(h.happenedItems(base()).byDesign.parts.length, 0);
   assert.equal(h.NO_HAPPENED.items.length, 0);
 });
+
+test('the Everything table stacks at narrow widths and Windows event dots say their severity', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'src/components/BlackboxCharts.svelte'), 'utf8');
+  const m = /@media \(max-width: 899px\) \{\s*\/\*[^*]*\*\/\s*(\.bbc-every[^\n]*)/.exec(src);
+  assert.ok(m, 'a max-width 899px rule for bbc-every');
+  assert.match(m[1], /\.bbc-every tr/);
+  assert.match(m[1], /display: block/);
+  assert.ok(src.includes("aria-label={whenText(e.t) + ': ' + levelWord(e.level) + ' events from Windows'}"));
+  assert.ok(!src.includes('Windows wrote events'));
+  assert.ok(src.includes('data-label={T.last}') && src.includes('data-label={T.average}') && src.includes('data-label={T.highest}'));
+  assert.ok(src.includes('content: attr(data-label)'));
+});
