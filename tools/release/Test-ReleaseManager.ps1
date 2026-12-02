@@ -1150,6 +1150,27 @@ try {
     Assert-That 'promote: the notes verdict is taken before the dry run ends' ($proWn -match '(?s)Get-WhatsNewPromoteVerdict.*?if \(\$DryRun\)')
     Assert-That 'prepare-whatsnew: commits through New-OwnedPathsCommit (hooks off, commit read back)' ((Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'Prepare-WhatsNew.ps1')) -match 'New-OwnedPathsCommit \$paths')
 
+    # Prepare-WhatsNew: a temporary folder left by an earlier -NoPush run. The message says what it is and gives the ONE removal command; nothing is deleted.
+    $lo = Join-Path $root 'wn-leftover'; New-Item -ItemType Directory -Path $lo | Out-Null
+    $loEmpty = Join-Path $lo 'unravis-whatsnew-0.1.0-rc.9'; New-Item -ItemType Directory -Path $loEmpty | Out-Null
+    $loFiles = Join-Path $lo 'unravis-whatsnew-0.1.0-rc.8'; New-Item -ItemType Directory -Path $loFiles | Out-Null; Set-Content -LiteralPath (Join-Path $loFiles 'a.txt') -Value 'x'
+    $loTree = Join-Path $lo 'unravis-whatsnew-0.1.0-rc.7'; New-Item -ItemType Directory -Path $loTree | Out-Null; Set-Content -LiteralPath (Join-Path $loTree '.git') -Value 'gitdir: elsewhere'
+    $reg = @(($loTree.Replace([string][char]92, '/')), 'C:/some/other/worktree')
+    $hEmpty = Get-WhatsNewLeftoverHelp $loEmpty $reg
+    Assert-That 'whatsnew leftover: an empty folder git does not list is called safe, with Remove-Item as the one command' ($hEmpty -match 'empty folder' -and $hEmpty -match 'safe to delete' -and $hEmpty -match [regex]::Escape("Remove-Item -LiteralPath `"$loEmpty`" -Recurse -Force") -and $hEmpty -notmatch 'git worktree remove')
+    $hFiles = Get-WhatsNewLeftoverHelp $loFiles $reg
+    Assert-That 'whatsnew leftover: loose files git does not list are not a working copy, safe to delete' ($hFiles -match 'loose files' -and $hFiles -match 'safe to delete' -and $hFiles -match 'Remove-Item')
+    $hTree = Get-WhatsNewLeftoverHelp $loTree $reg
+    Assert-That 'whatsnew leftover: a worktree git lists (forward slashes in the list are fine) says look first and uses git worktree remove' ($hTree -match 'lists it as a worktree' -and $hTree -match 'never pushed' -and $hTree -match [regex]::Escape("git worktree remove --force `"$loTree`"") -and $hTree -notmatch 'safe to delete')
+    $hBroken = Get-WhatsNewLeftoverHelp $loEmpty @($loEmpty.ToUpperInvariant())
+    Assert-That 'whatsnew leftover: git lists it but the folder is empty is broken, removed and then pruned' ($hBroken -match 'broken' -and $hBroken -match 'git worktree prune' -and $hBroken -match 'Remove-Item')
+    $loOwn = Join-Path $lo 'unravis-whatsnew-0.1.0-rc.6'; New-Item -ItemType Directory -Path (Join-Path $loOwn '.git') -Force | Out-Null
+    $hOwn = Get-WhatsNewLeftoverHelp $loOwn @()
+    Assert-That 'whatsnew leftover: unlisted but with its own .git says look first, never "safe to delete"' ($hOwn -match 'look at it first' -and $hOwn -notmatch 'safe to delete')
+    Assert-That 'whatsnew leftover: the helper deletes nothing' ((Test-Path -LiteralPath $loEmpty) -and (Test-Path -LiteralPath (Join-Path $loFiles 'a.txt')) -and (Test-Path -LiteralPath $loTree))
+    $prepWn = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'Prepare-WhatsNew.ps1')
+    Assert-That 'prepare-whatsnew: a leftover folder stops with the helper message and does not delete it' ($prepWn -match 'Stop-Here \(\(Get-WhatsNewLeftoverHelp \$work \$registered\)' -and $prepWn -notmatch 'Remove-Item')
+
     # BL-761 hook gap: a pre-commit hook that stages generated web files used to ride into the commit; the check was made before the commit.
     Assert-That 'owned paths: a file under an owned folder is owned, a neighbour with the same prefix is not' ((@(Get-PathsOutsideOwned @('web/public/whatsnew/rc1/a.jpg', 'web/public/whatsnew2/a.jpg', 'web/dist/a.js') @('web/public/whatsnew')) -join ',') -eq 'web/public/whatsnew2/a.jpg,web/dist/a.js')
     function New-WnRepo([string]$Name, [bool]$WithHook) {

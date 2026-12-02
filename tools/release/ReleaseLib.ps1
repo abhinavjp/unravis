@@ -236,6 +236,29 @@ function Get-WhatsNewMissingHelp([string]$Version, [string]$State) {
     return "Release $Version has no What's new notes ($State).$why If this release really has NOTHING a person can see (no screen, wording, behaviour or fix a user would notice), say so on purpose and give the reason: -NoUserVisibleChange 'what changed and why nobody sees it'. The reason is written to the audit log."
 }
 
+# Prepare-WhatsNew.ps1 stops when its temporary folder is still there (an earlier -NoPush run, or a crash). This is the message: it says
+# what the folder is and the ONE command that removes it. Nothing is deleted here or by the caller. $Registered are the paths that
+# "git worktree list --porcelain" prints. Cases: a real worktree git knows (it may hold a commit that was never pushed); a worktree git
+# still lists whose folder is empty or has no .git (broken: the folder goes and git is told to forget it); a folder git does not know
+# (not part of any repository: safe to delete), unless it carries its own .git (then look first).
+function Get-WhatsNewLeftoverHelp([string]$Folder, [string[]]$Registered) {
+    $norm = { param([string]$p) ($p -replace '\\', '/').TrimEnd('/').ToLowerInvariant() }
+    $known = (@($Registered | Where-Object { $_ } | ForEach-Object { & $norm $_ }) -contains (& $norm $Folder))
+    $hasGit = Test-Path -LiteralPath (Join-Path $Folder '.git')
+    $isEmpty = -not (Get-ChildItem -LiteralPath $Folder -Force -ErrorAction SilentlyContinue | Select-Object -First 1)
+    $remove = "Remove-Item -LiteralPath `"$Folder`" -Recurse -Force"
+    if ($known -and $hasGit) {
+        return "$Folder is left over from an earlier run (a -NoPush run keeps its folder). Git lists it as a worktree, so it may hold a commit that was never pushed: look at it first if you want that. To remove it: git worktree remove --force `"$Folder`""
+    }
+    if ($known) {
+        return "$Folder is left over from an earlier run and is broken (git still lists it as a worktree, but the folder is $(if ($isEmpty) { 'empty' } else { 'not a working copy' })). Nothing in it can be lost. To remove it and make git forget it: $remove; git worktree prune"
+    }
+    if ($hasGit) {
+        return "$Folder is left over from an earlier run, but git does not list it as a worktree here and it has its own .git, so it may hold work: look at it first. If you do not need it, remove it: $remove"
+    }
+    return "$Folder is left over from an earlier run: git does not list it as a worktree, so it is $(if ($isEmpty) { 'an empty folder' } else { 'only loose files, not a working copy' }) and no commit lives in it. It is safe to delete. To remove it: $remove"
+}
+
 # Promote-Develop's check, with no GitHub in it so it can be tested. $Waiting are note files still in docs/whatsnew/fragments on the
 # commit being promoted; $NotesJson is web/public/releases/notes.json on that commit ('' when the file is missing); $Tags are the
 # release tags (v0.1.0-rc.N); $Reason is -NoUserVisibleChange. Notes still waiting always stop it (waiting notes ARE a visible change).
