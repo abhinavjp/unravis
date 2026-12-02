@@ -11,7 +11,10 @@
 
   const sqlGroups = RECORD_GROUPS.filter((group) => group.sqlHost);
   const total = sqlGroups.reduce((n, group) => n + group.figures.length, 0);
-  const options = SQL_PROFILES.map((value) => ({ value, label: BBW_TEXT[('sql.profile' + value[0].toUpperCase() + value.slice(1)) as 'sql.profileStandard'] }));
+  const options = SQL_PROFILES.map((value) => {
+    const key = 'sql.profile' + value[0].toUpperCase() + value.slice(1);
+    return { value, label: BBW_TEXT[(key + 'Name') as 'sql.profileStandardName'], hint: BBW_TEXT[(key + 'Hint') as 'sql.profileStandardHint'] };
+  });
   const deep = $derived(wizard.sqlChoice.profile === 'deep');
 
   function pick(value: SqlProfile | null): void {
