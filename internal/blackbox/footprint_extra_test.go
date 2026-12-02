@@ -75,8 +75,8 @@ func fpMeasure(warm, n int, tick func(i int)) fpResult {
 	runtime.GC()
 	runtime.ReadMemStats(&after)
 	return fpResult{
-		bytesPerTick: (after.TotalAlloc - before.TotalAlloc) / uint64(n),
-		retained:     int64(after.HeapAlloc) - int64(before.HeapAlloc),
+		bytesPerTick: (after.TotalAlloc - before.TotalAlloc) / uint64(n), //nolint:gosec // n is a small positive tick count
+		retained:     int64(after.HeapAlloc) - int64(before.HeapAlloc),   //nolint:gosec // heap sizes are far below 2^63
 		gBefore:      g0,
 		gEnd:         runtime.NumGoroutine(),
 	}
@@ -271,16 +271,16 @@ func fpTCPTable(n, owners int) []byte {
 		if i%2 == 0 {
 			state = tcpStateTimeWait
 		}
-		rows = append(rows, pidRow{state, uint32(1 + i%owners)})
+		rows = append(rows, pidRow{state, uint32(1 + i%owners)}) //nolint:gosec // value is below 5000
 	}
 	return tcpTableOf(rows)
 }
 
 func TestFootprintTCPOwnersWorstCase(t *testing.T) {
 	const conns = 5000
-	table := fpTCPTable(conns, conns) // 5000 connections, 5000 distinct owners: the map worst case
-	sizeOf := func() (uint32, error) { return uint32(len(table)), nil }
-	readInto := func(buf []byte) (uint32, error) { return uint32(copy(buf, table)), nil }
+	table := fpTCPTable(conns, conns)                                                     // 5000 connections, 5000 distinct owners: the map worst case
+	sizeOf := func() (uint32, error) { return uint32(len(table)), nil }                   //nolint:gosec // table is 140 KB
+	readInto := func(buf []byte) (uint32, error) { return uint32(copy(buf, table)), nil } //nolint:gosec // table is 140 KB
 
 	var st tcpStates
 	res := fpMeasure(8, fpTicks, func(int) {
@@ -306,7 +306,7 @@ func TestFootprintTCPOwnersWorstCase(t *testing.T) {
 	}
 	// Every owner has one row, so ties break on the lowest pid, deterministically.
 	for i, o := range st.owners {
-		if o.PID != uint32(i+1) || o.Count != 1 { //nolint:gosec // i < 5
+		if o.PID != uint32(i+1) || o.Count != 1 {
 			t.Errorf("owner %d = %+v, want pid %d with 1 row", i, o, i+1)
 		}
 	}
