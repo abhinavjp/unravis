@@ -1972,3 +1972,31 @@ function Save-ReleaseRunLogs([string]$Repo, [string]$Dir, [string]$AuditPath, [s
         Remove-OldReleaseLogs $logDir
     } catch {}
 }
+
+# Completeness gate for the release stage (docs/ci/COMPLETENESS-GATES.md): tools/completeness/check.mjs in release mode, tests run.
+# Fail closed: node missing, a checker that cannot run (exit 2) or output that cannot be read is NOT ok, and says why.
+# -Yes, -SkipVerify and -NoUserVisibleChange never skip it. $NodeCommand exists so a test can point at a missing node.
+function Get-CompletenessVerdict([string]$Root, [string]$NodeCommand = 'node') {
+    $result = { param($ok, $msg, $q) [pscustomobject]@{ Ok = $ok; Message = $msg; Questions = @($q) } }
+    $node = Get-Command $NodeCommand -ErrorAction SilentlyContinue
+    if (-not $node) { return (& $result $false 'Completeness check could not run: node is not installed or not on PATH. A release is refused when the check cannot run (fail closed).' @()) }
+    $script = Join-Path $Root 'tools/completeness/check.mjs'
+    if (-not (Test-Path -LiteralPath $script -PathType Leaf)) { return (& $result $false "Completeness check could not run: $script is missing. A release is refused when the check cannot run (fail closed)." @()) }
+    $prevPref = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    try { $raw = @(& $node.Source $script --mode release --json --run-tests --root $Root 2>&1); $code = $LASTEXITCODE } catch { $raw = @("$_"); $code = 2 } finally { $ErrorActionPreference = $prevPref }
+    $stdout = ($raw | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_" }) -join "`n"
+    $stderr = ($raw | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_" }) -join ' '
+    if ($code -eq 0) { return (& $result $true 'Completeness check: every feature a person can reach (release mode, tests run).' @()) }
+    if ($code -ne 1) {
+        $why = (($stderr + ' ' + $stdout).Trim() -replace '\s+', ' '); if ($why.Length -gt 300) { $why = $why.Substring(0, 300) }
+        return (& $result $false "Completeness check could not run (exit $code): $why A release is refused when the check cannot run (fail closed)." @())
+    }
+    $questions = @()
+    try {
+        $json = $stdout | ConvertFrom-Json -ErrorAction Stop
+        foreach ($f in @($json.questions)) { $questions += $(if ($f -is [string]) { $f } else { "$($f.question) [$($f.id)] To close: $($f.close)" }) }
+    } catch { return (& $result $false "Completeness check failed and its answer cannot be read: $stdout" @()) }
+    if (-not $questions.Count) { return (& $result $false 'Completeness check failed (exit 1) but named no question. A release is refused (fail closed).' @()) }
+    $lines = for ($i = 0; $i -lt $questions.Count; $i++) { '  ' + ($i + 1) + '. ' + $questions[$i] }
+    return (& $result $false ("Completeness check: $($questions.Count) open question(s). A feature is done only when a person reaches it. Answer each one or fix it, then run this again:`n" + ($lines -join "`n")) $questions)
+}

@@ -24,9 +24,15 @@ for (let n = 1; n <= total; n++) {
   const word = (text) => new RegExp(`${text}(?![0-9])`);
   assert.ok(word(`pp_begin ${n}`).test(src), `prepush.sh never begins step ${n}`);
   // every step from 5 on can be skipped: it has pp_skip N, or is in the Go skip loop ("for n in 7 8 9 10 11")
-  if (n >= 5) assert.ok(word(`pp_skip ${n}`).test(src) || new RegExp(`for n in [0-9 ]*(?<![0-9])${n}(?![0-9])`).test(src), `prepush.sh has no skip line for step ${n}`);
+  if (n >= 5 && n < 13) assert.ok(word(`pp_skip ${n}`).test(src) || new RegExp(`for n in [0-9 ]*(?<![0-9])${n}(?![0-9])`).test(src), `prepush.sh has no skip line for step ${n}`);
 }
 assert.ok(/pp_skip 12 /.test(src) && /finish "prepush: ready to push\."/.test(src));
+// The completeness step (13) is cheap and has no skip line: --skip-tests and --skip-web must not drop it.
+const after = src.slice(src.indexOf('pp_begin 13'));
+assert.ok(!/pp_skip 13/.test(src) && !/\$tests|\$web/.test(after.slice(0, after.indexOf('pp_end'))), 'step 13 must never be skipped');
+assert.match(after, /check\.mjs --mode pr --base "\$base" --head HEAD/);
+assert.match(after, /check\.mjs --check-baseline --base "\$base"/);
+assert.match(after, /fail "completeness: /);
 
 // 2. ok, FAILED (the failure count grew), ok with a note and a warning, SKIPPED, and a summary that shows what never ran.
 let r = bash(`
@@ -39,15 +45,15 @@ pp_begin 5
 pp_summary
 `);
 assert.equal(r.code, 0, r.err);
-assert.match(r.out, /== step 1\/12 branch is current with develop\nbody\nstep 1\/12 branch is current with develop \.\.\. ok\n/);
-assert.match(r.out, /step 2\/12 generated web files are not part of the change \.\.\. FAILED\n/);
-assert.match(r.out, /step 3\/12 scope \.\.\. ok \(no risky lines; 1 warning\(s\), see WARN above\)\n/);
-assert.match(r.out, /step 4\/12 tests of the CI tools \.\.\. SKIPPED \(Go is not affected by this change\)\n/);
+assert.match(r.out, /== step 1\/13 branch is current with develop\nbody\nstep 1\/13 branch is current with develop \.\.\. ok\n/);
+assert.match(r.out, /step 2\/13 generated web files are not part of the change \.\.\. FAILED\n/);
+assert.match(r.out, /step 3\/13 scope \.\.\. ok \(no risky lines; 1 warning\(s\), see WARN above\)\n/);
+assert.match(r.out, /step 4\/13 tests of the CI tools \.\.\. SKIPPED \(Go is not affected by this change\)\n/);
 const sum = r.out.slice(r.out.indexOf('Steps:'));
-assert.equal(sum.split('\n').filter((l) => l.startsWith('  step')).length, 12, 'the summary lists every step');
-assert.match(sum, /step  2\/12 .* \.\.\. FAILED/);
-assert.match(sum, /step  5\/12 .* \.\.\. NOT FINISHED \(the run ended while this step was running\)/);
-assert.match(sum, /step 12\/12 .* \.\.\. NOT RUN \(the run ended before this step\)/);
+assert.equal(sum.split('\n').filter((l) => l.startsWith('  step')).length, 13, 'the summary lists every step');
+assert.match(sum, /step  2\/13 .* \.\.\. FAILED/);
+assert.match(sum, /step  5\/13 .* \.\.\. NOT FINISHED \(the run ended while this step was running\)/);
+assert.match(sum, /step 13\/13 .* \.\.\. NOT RUN \(the run ended before this step\)/);
 
 // 3. pp_skip_rest fills only the steps that have no result.
 r = bash(`
@@ -56,8 +62,8 @@ pp_begin 1; pp_end
 pp_skip_rest "nothing changed against origin/develop"
 pp_summary
 `);
-assert.match(r.out, /step  1\/12 .* \.\.\. ok\n/);
-assert.match(r.out, /step 12\/12 .* \.\.\. SKIPPED \(nothing changed against origin\/develop\)/);
+assert.match(r.out, /step  1\/13 .* \.\.\. ok\n/);
+assert.match(r.out, /step 13\/13 .* \.\.\. SKIPPED \(nothing changed against origin\/develop\)/);
 assert.doesNotMatch(r.out, /NOT RUN/);
 
 // 4. The lock wait settings: 10 minutes and a line every 30 s by default; the environment overrides; a bad value is refused loudly.

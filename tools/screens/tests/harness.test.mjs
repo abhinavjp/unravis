@@ -22,6 +22,13 @@ function powershell(args, options = {}) {
   return spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-File', ...args], { encoding: 'utf8', ...options });
 }
 
+// Folders another run left behind. A second agent slot may run these tests at the same time on the same
+// temp folder, so a test checks that it added nothing new, not that the whole list is unchanged.
+function addedSince(before) {
+  const had = new Set(before);
+  return leftovers().filter((name) => !had.has(name));
+}
+
 function leftovers() {
   return readdirSync(tmpdir()).filter((name) => /^unravis-screens-[0-9a-f]{32}$/.test(name));
 }
@@ -251,7 +258,7 @@ test('run-screens.ps1 without a build says to build first and leaves nothing beh
     const run = powershell([join(root, 'tools', 'screens', 'run-screens.ps1')]);
     assert.equal(run.status, 2, run.stdout + run.stderr);
     assert.match(run.stdout + run.stderr, /dist\\unravis\.exe is missing\. Build first/);
-    assert.deepEqual(leftovers(), before);
+    assert.deepEqual(addedSince(before), []);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -284,7 +291,7 @@ test('run-screens.ps1 on a busy port says why, stops, and removes its temp folde
     assert.equal(run.status, 3, run.stdout + run.stderr);
     assert.match(run.stdout + run.stderr, /Unravis did not start/);
     assert.match(run.stdout + run.stderr, /already in use/);
-    assert.deepEqual(leftovers(), before);
+    assert.deepEqual(addedSince(before), []);
   } finally {
     listener.close();
   }
