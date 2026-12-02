@@ -1,0 +1,1778 @@
+{
+ "_note": "Impact map (tools/ci/impact.mjs). Data only. A path that no entry knows widens to everything. Globs: ** crosses folders, * does not. Self-test: tools/ci/test-impact.mjs.",
+ "version": 1,
+ "wide": [
+  "go.mod",
+  "go.sum",
+  "go.work",
+  "go.work.sum",
+  ".golangci*",
+  "build.ps1",
+  "build-blackbox.ps1",
+  "run.ps1",
+  ".github/workflows/**",
+  "tools/ci/**",
+  ".github/local-ci.yml",
+  "docs/desktop/baseline-go-*.txt",
+  "docs/ci/flaky-tests.txt",
+  "tools/ci/go-*shard-weights.json"
+ ],
+ "reads": [
+  {
+   "paths": [
+    "cmd/unravis-setup/main.go",
+    "internal/setup/*.go"
+   ],
+   "dirs": [
+    "cmd/audit-explorer"
+   ],
+   "web": false,
+   "why": "cmd/audit-explorer/gate_test.go:310,326 reads cmd/unravis-setup/main.go and internal/setup/*.go (the elevated worker never starts unravis.exe) (already in fast-scope)"
+  },
+  {
+   "paths": [
+    "web/src/lib/copy/**"
+   ],
+   "dirs": [
+    "internal/evidence",
+    "internal/server"
+   ],
+   "web": false,
+   "why": "internal/evidence/wording_test.go:11,72,139,280 reads web/src/lib/copy/wordings.ts; internal/server/secfix_ack_test.go:101 reads web/src/lib/copy/importCopy.ts (already in fast-scope)"
+  },
+  {
+   "paths": [
+    "contracts/**"
+   ],
+   "dirs": [
+    "internal/server"
+   ],
+   "web": false,
+   "why": "internal/server/contracts_test.go:28,34,122,148 reads contracts/schema/*.schema.json and contracts/fixtures/* (already in fast-scope)"
+  },
+  {
+   "paths": [
+    "docs/user/**"
+   ],
+   "dirs": [
+    "internal/investigate",
+    "."
+   ],
+   "web": true,
+   "why": "internal/investigate/docs_test.go:13 reads docs/user/guided-analysis.md; docs/user is embedded in the exe (root package); web tests read the help pages (already in fast-scope; WEB_READS)"
+  },
+  {
+   "paths": [
+    "testdata/investigate/**"
+   ],
+   "dirs": [
+    "internal/investigate"
+   ],
+   "web": false,
+   "why": "internal/investigate/golden_test.go:22 and thresholds_test.go:21 read the repo-root testdata/investigate/*.golden.json and thresholds.history.json. Today an unknown path, so it widens to all; list it precisely"
+  },
+  {
+   "paths": [
+    "internal/**/*.go",
+    "cmd/**/*.go"
+   ],
+   "dirs": [
+    "internal/leakcheck"
+   ],
+   "web": false,
+   "why": "internal/leakcheck/ticker_scan_test.go:205 parses every non-test Go file of internal/ and cmd/ (glob cannot exclude _test.go, so any Go change selects leakcheck)"
+  },
+  {
+   "paths": [
+    "internal/mcpaudit/*.go"
+   ],
+   "dirs": [
+    "internal/mcpsrv"
+   ],
+   "web": false,
+   "why": "internal/mcpsrv/store_test.go:140 reads internal/mcpaudit/*.go source"
+  },
+  {
+   "paths": [
+    "internal/server/*.go",
+    "internal/mcp/*.go",
+    "cmd/unravis/*.go"
+   ],
+   "dirs": [
+    "internal/clicore/cmdtree"
+   ],
+   "web": false,
+   "why": "internal/clicore/cmdtree/blackbox_routes_parity_test.go:191,218 reads internal/server and internal/mcp sources; run_test.go:597 reads cmd/unravis/*.go"
+  },
+  {
+   "paths": [
+    ".github/workflows/*.yml",
+    ".github/workflows/**"
+   ],
+   "dirs": [
+    "internal/localci",
+    "internal/cicli",
+    "internal/hscli",
+    "internal/hsaction"
+   ],
+   "web": false,
+   "why": "internal/localci/workflow_test.go:505-516, expr_test.go:534, run_test.go:772; internal/cicli/main_test.go:105,233,257; internal/hscli/shim_test.go:101-205 read .github/workflows/*.yml (fast-gate.yml included). A workflow-only change selected no Go tests (gap; fast-scope sends .github/ to OUTSIDE_GO). hsaction is a dependent"
+  },
+  {
+   "paths": [
+    "cmd/*/ui/ops.js"
+   ],
+   "dirs": [
+    "internal/localci"
+   ],
+   "web": false,
+   "why": "internal/localci/fidelity_pause_options_test.go:22 reads cmd/unravis-releases/ui/ops.js (gap; WEB_READS covers it for web only)"
+  },
+  {
+   "paths": [
+    "*.ps1",
+    "*.cmd",
+    "tools/**/*.ps1",
+    "tools/**/*.cmd",
+    "tools/**/*.sh",
+    "tools/ci/prepush.sh",
+    "tools/release/Promote-Develop.ps1",
+    "build.ps1",
+    "Start Releases.cmd",
+    "Start Homestretch.cmd",
+    "cmd/homestretch/main.go",
+    "cmd/unravis-ci/main.go",
+    "cmd/unravis-releases/main.go"
+   ],
+   "dirs": [
+    "internal/hscli",
+    "internal/hsaction"
+   ],
+   "web": false,
+   "why": "internal/hscli/shim_test.go:101-205 scans root *.ps1/*.cmd/*.sh and tools/** scripts, checks tools/ci/prepush.sh, tools/release/Promote-Develop.ps1, build.ps1, the Start *.cmd launchers, and that cmd/homestretch, cmd/unravis-ci, cmd/unravis-releases main.go exist; scripts.go:233 resolves tools/release/<name> at runtime. build.ps1 is already WIDE; tools/ci, tools/release are OUTSIDE_GO today (gap)"
+  },
+  {
+   "paths": [
+    "internal/bbmongo/testdata/**",
+    "docs/blackbox/bl813/SPEC.md"
+   ],
+   "dirs": [
+    "internal/blackbox"
+   ],
+   "web": false,
+   "why": "internal/blackbox/budget_pergroup_test.go:248 reads internal/bbmongo/testdata; budget_pergroup_test.go:891 and mongo_test.go:451 read docs/blackbox/bl813/SPEC.md (docs/ is NOTES today, so a gap)"
+  },
+  {
+   "paths": [
+    "internal/importer/wincounters/testdata/**",
+    "internal/importer/dotnetcounters/testdata/**",
+    "internal/importer/accesslog/testdata/**"
+   ],
+   "dirs": [
+    "internal/discover"
+   ],
+   "web": false,
+   "why": "internal/discover/detect_host_test.go:115,159,212,272 reads wincounters and dotnetcounters testdata (counters_basic.csv); detect_web_test.go reads accesslog testdata (nginx_good.log, apache_good.log)"
+  },
+  {
+   "paths": [
+    "internal/importer/*/testdata/**"
+   ],
+   "dirs": [
+    "internal/importer/all"
+   ],
+   "web": false,
+   "why": "internal/importer/all/all_test.go:126,226,254 and log4net_detect_test.go:17 read every importer's testdata (accesslog, appinsights, dotnetcounters, iis, linuxperf, log4net, mel, mongodlog, mongoexports, nlog, procsnap, schedule, serilog, sqlserver, wincounters, winevents, winlive)"
+  },
+  {
+   "paths": [
+    "internal/importer/mongodlog/testdata/**"
+   ],
+   "dirs": [
+    "internal/importer/mongoexports"
+   ],
+   "web": false,
+   "why": "internal/importer/mongoexports/common_test.go:214 reads internal/importer/mongodlog/testdata/good.log"
+  },
+  {
+   "paths": [
+    "internal/importer/log4net/testdata/**",
+    "internal/importer/serilog/testdata/**",
+    "internal/importer/mel/testdata/**"
+   ],
+   "dirs": [
+    "internal/importer/nlog"
+   ],
+   "web": false,
+   "why": "internal/importer/nlog/text_test.go:588 reads log4net good.log/offset.log/good.xml, serilog text_good.log and mel console_basic.log testdata"
+  },
+  {
+   "paths": [
+    "internal/importer/bbsource/testdata/**"
+   ],
+   "dirs": [
+    "internal/evidence"
+   ],
+   "web": true,
+   "why": "internal/evidence/caseexport_servicestate_test.go:41 reads internal/importer/bbsource/testdata/lane-names.json; web tests read internal/importer/bbsource/** (WEB_READS)"
+  },
+  {
+   "paths": [
+    "internal/evidence/caseexport_enums.go"
+   ],
+   "dirs": [
+    "internal/importer/bbsource",
+    "internal/importer/redis"
+   ],
+   "web": false,
+   "why": "internal/importer/bbsource/allowlist_test.go:37 and internal/importer/redis/log_test.go:379, redis_test.go:499 read internal/evidence/caseexport_enums.go source"
+  },
+  {
+   "paths": [
+    "internal/importer/linuxperf/testdata/**"
+   ],
+   "dirs": [
+    "internal/resource"
+   ],
+   "web": false,
+   "why": "internal/resource/linux_e2e_test.go:25 reads internal/importer/linuxperf/testdata"
+  },
+  {
+   "paths": [
+    "internal/secretscrub/testdata/parity_cases.json"
+   ],
+   "dirs": [
+    "internal/releasedash"
+   ],
+   "web": false,
+   "why": "internal/releasedash/redact_parity_test.go:13 reads internal/secretscrub/testdata/parity_cases.json"
+  },
+  {
+   "paths": [
+    "docs/user/**",
+    ".gitattributes",
+    "cmd/unravis-setup/ui/**",
+    "cmd/unravis-lite/ui/**",
+    "cmd/unravis-releases/ui/**",
+    "internal/server/**",
+    "internal/blackbox/**",
+    "internal/calltrace/**",
+    "internal/audit/models.go",
+    "internal/audit/thresholds.go",
+    "internal/casestore/plan.go",
+    "internal/collect/collect.go",
+    "internal/collect/testdata/wording.golden.json",
+    "internal/importer/reasons.go",
+    "internal/importer/bbsource/**",
+    "internal/importer/redis/commands.go",
+    "internal/bbredis/parse.go",
+    "internal/bbmongo/parse.go",
+    "internal/importer/sqlserver/xe.go",
+    "internal/importer/sqlserver/errorlog.go",
+    "internal/resource/metrics.go",
+    "tools/e2e/**",
+    "desktop/src-tauri/tauri.conf.json",
+    "internal/codemode/bindings/testdata/**",
+    "tools/codemode/**",
+    "tools/uiaudit/csp/**"
+   ],
+   "dirs": [],
+   "web": true,
+   "why": "Paths read by web/tests and web/scripts, taken verbatim from tools/ci/web-scope.mjs WEB_READS and verified by test-web-scope.mjs (already in fast-scope via touchesWeb)"
+  }
+ ],
+ "notes": [
+  ".forge/**",
+  "docs/**",
+  "*.md",
+  "LICENSE",
+  "NOTICE"
+ ],
+ "consumers": {
+  "sidecar": {
+   "packages": [
+    "internal/pipesec",
+    "internal/pipesrv",
+    "cmd/audit-explorer",
+    "internal/locator",
+    "internal/appdirs",
+    "internal/power",
+    "internal/clicore/cmdtree"
+   ],
+   "paths": [
+    "tools/desktop/**",
+    "desktop/**"
+   ]
+  },
+  "powershell": {
+   "paths": [
+    "**/*.ps1",
+    "**/*.psm1",
+    "build.ps1",
+    "run.ps1"
+   ]
+  },
+  "docsCheck": {
+   "paths": [
+    "docs/**",
+    "docs-check.mjs",
+    "tools/screens/**",
+    "web/**"
+   ]
+  },
+  "screenshots": {
+   "paths": [
+    "tools/screens/**",
+    "docs/user/**",
+    "web/**"
+   ],
+   "viaExe": true
+  }
+ },
+ "e2e": {
+  "areas": {
+   "analysis": {
+    "paths": [
+     "web/src/components/Pulse.svelte",
+     "web/src/components/RollupView.svelte",
+     "web/src/components/WhereView.svelte",
+     "web/src/components/WhereList.svelte",
+     "web/src/components/EvidenceView.svelte",
+     "web/src/components/RecordDetail.svelte",
+     "web/src/components/ZoomStrip.svelte",
+     "web/src/components/ProvenanceNote.svelte",
+     "web/src/components/Charts.svelte",
+     "web/src/components/ComparisonTable.svelte",
+     "web/src/components/OperationTable.svelte",
+     "web/src/components/RequestTable.svelte",
+     "web/src/components/RequestVolume.svelte",
+     "web/src/components/BreakdownPanel.svelte",
+     "web/src/components/DailyTable.svelte",
+     "web/src/components/HourHeatmap.svelte",
+     "web/src/components/DayOverlay.svelte",
+     "web/src/components/EndpointDaily.svelte",
+     "web/src/components/DrillOverview.svelte",
+     "web/src/components/filters/**",
+     "web/src/components/FilterChips.svelte",
+     "web/src/components/QueryControls.svelte",
+     "web/src/components/SubBar.svelte",
+     "web/src/components/PatternsPanel.svelte",
+     "web/src/components/FailurePanel.svelte",
+     "web/src/components/IncompletePanel.svelte",
+     "web/src/components/StallMinutesPanel.svelte",
+     "web/src/components/TrafficSlowness.svelte",
+     "web/src/components/OverviewStrip.svelte",
+     "web/src/components/PhaseBar.svelte",
+     "web/src/components/Inspector.svelte",
+     "web/src/components/PayloadViewer.svelte",
+     "web/src/components/PlainLine.svelte",
+     "web/src/components/Breadcrumb.svelte",
+     "web/src/components/StartScreen.svelte",
+     "web/src/lib/breakdown.ts",
+     "web/src/lib/rollup.ts",
+     "web/src/lib/rollupOverlay.ts",
+     "web/src/lib/pulse.ts",
+     "web/src/lib/patterns.ts",
+     "web/src/lib/volume.ts",
+     "web/src/lib/traffic.ts",
+     "web/src/lib/slowness.ts",
+     "web/src/lib/stallMinutes.ts",
+     "web/src/lib/overview.ts",
+     "web/src/lib/phases.ts",
+     "web/src/lib/presentation.ts",
+     "web/src/lib/promote.ts",
+     "web/src/lib/autorun.ts",
+     "web/src/lib/evidenceMemo.ts",
+     "web/src/lib/incomplete.ts",
+     "web/src/lib/provenance.ts",
+     "web/src/lib/requestActions.ts",
+     "web/src/lib/slowRead*.ts",
+     "web/src/lib/thresholds.ts",
+     "web/src/lib/filterRail.ts",
+     "web/src/lib/investigation.ts",
+     "web/src/lib/startScreen.ts",
+     "web/src/lib/startIntent.ts",
+     "web/src/lib/intervalNote.svelte.ts",
+     "web/src/lib/depth.ts",
+     "web/src/lib/readiness.ts",
+     "web/src/lib/copy/plainSummary.ts",
+     "web/src/lib/subbarHint.ts",
+     "web/src/lib/virtualList.ts",
+     "internal/server/activity*",
+     "internal/server/slowest*",
+     "internal/server/breakdown*",
+     "internal/server/rollup*",
+     "internal/server/patterns*",
+     "internal/server/repeats*",
+     "internal/server/endpoint_daily*",
+     "internal/server/fields*",
+     "internal/server/schema*",
+     "internal/investigate/**",
+     "internal/join/**"
+    ],
+    "why": "Explorer analysis screens (Pulse, rollup, Where, evidence, filters, patterns), the audit read API and demo data they use"
+   },
+   "timeline": {
+    "paths": [
+     "web/src/components/Tracing*.svelte",
+     "web/src/components/Trace*.svelte",
+     "web/src/components/SuspectsRail.svelte",
+     "web/src/components/MultiTimeline.svelte",
+     "web/src/components/ActivityContext.svelte",
+     "web/src/lib/tracing/**",
+     "web/src/lib/components/Timeline.svelte",
+     "web/src/lib/components/TimeBox.svelte",
+     "web/src/lib/components/StampField.svelte",
+     "web/src/lib/components/WindowPicker.svelte",
+     "web/src/lib/timeline.ts",
+     "web/src/lib/auditGap.ts",
+     "web/src/lib/copy/tracingCopy.ts",
+     "web/src/lib/copy/suspectsCopy.ts",
+     "web/src/lib/copy/pickerCopy.ts",
+     "web/src/lib/copy/auditGapCopy.ts",
+     "web/src/lib/serversTimeline.ts",
+     "internal/server/tracing*",
+     "internal/server/investigation*",
+     "internal/server/case_views*",
+     "internal/server/testdata/tracing_lanes_golden.json",
+     "internal/timeline/**",
+     "internal/investigate/**",
+     "internal/join/**"
+    ],
+    "why": "Tracing / Timeline screen, suspects rail, lanes, windows and the tracing and investigation APIs"
+   },
+   "slow-call": {
+    "paths": [
+     "web/src/components/Call*.svelte",
+     "web/src/components/SlowCallScreen.svelte",
+     "web/src/lib/callTrace.ts",
+     "web/src/lib/callTraceTray.svelte.ts",
+     "web/src/lib/drill/**",
+     "web/src/lib/copy/callTraceCopy.ts",
+     "internal/server/call_trace*",
+     "internal/calltrace/**"
+    ],
+    "why": "Slow-call trace screen and the call-trace and slowest APIs"
+   },
+   "blackbox": {
+    "paths": [
+     "web/src/components/Blackbox*.svelte",
+     "web/src/components/blackboxWizard/**",
+     "web/src/components/SqlLaneStatus.svelte",
+     "web/src/components/Tour.svelte",
+     "web/src/lib/blackbox*.ts",
+     "web/src/lib/blackbox*.svelte.ts",
+     "web/src/lib/copy/blackbox*.ts",
+     "internal/server/blackbox.go",
+     "internal/server/blackbox_test.go",
+     "internal/server/blackbox_demo*",
+     "internal/server/blackbox_drives*",
+     "internal/server/blackbox_folders*",
+     "internal/server/blackbox_glance*",
+     "internal/server/blackbox_mongo*",
+     "internal/server/blackbox_redis*",
+     "internal/server/blackbox_sqlsetup*",
+     "internal/server/blackbox_sqlstatus*",
+     "internal/server/blackbox_diag*",
+     "internal/server/blackbox_facts*",
+     "internal/server/blackbox_lanes*",
+     "internal/server/blackbox_listed*",
+     "internal/server/blackbox_scn1*",
+     "internal/server/blackbox_security*",
+     "internal/server/blackbox_source_import*",
+     "internal/server/blackbox_update*",
+     "internal/blackbox/**",
+     "internal/bbredis/**",
+     "internal/bbmongo/**",
+     "internal/bbsql/**",
+     "internal/bbsaved/**",
+     "internal/querytext/**"
+    ],
+    "why": "Blackbox recorder pages, wizard, tour, drives, status and the Redis, Mongo and SQL recorder setup APIs"
+   },
+   "blackbox-charts": {
+    "paths": [
+     "web/src/components/BlackboxCharts.svelte",
+     "web/src/lib/blackboxSeries.ts",
+     "web/src/lib/blackboxHappened.ts",
+     "web/src/lib/blackboxCompare.ts",
+     "web/src/lib/copy/blackboxChartsCopy.ts",
+     "web/src/lib/tracing/bbLanes.ts",
+     "web/src/lib/tracing/bbLanesApi.ts",
+     "web/src/lib/copy/bbLanesCopy.ts",
+     "internal/server/blackbox_series*",
+     "internal/server/blackbox_sqlseries*",
+     "internal/server/series_binary*",
+     "internal/server/series_*"
+    ],
+    "why": "Blackbox charts: What happened view, lanes, series API and binary series"
+   },
+   "charts-core": {
+    "paths": [
+     "web/src/lib/chart*.ts",
+     "web/src/lib/charts.ts",
+     "web/src/lib/zoom.ts",
+     "web/src/lib/zoomBrush.ts",
+     "web/src/lib/zoomView.svelte.ts",
+     "web/src/lib/copy/zoomCopy.ts"
+    ],
+    "why": "Shared ECharts helpers and zoom (lib/chart*, zoom*)"
+   },
+   "case-home": {
+    "paths": [
+     "web/src/components/EnterCase.svelte",
+     "web/src/components/CaseReconnect.svelte",
+     "web/src/components/RemoveConfirm.svelte",
+     "web/src/lib/components/CaseHome.svelte",
+     "web/src/lib/components/HealthPanel.svelte",
+     "web/src/lib/caseWorkspace.ts",
+     "web/src/lib/caseLifecycle.ts",
+     "web/src/lib/caseCode.ts",
+     "web/src/lib/caseAdded.svelte.ts",
+     "web/src/lib/caseFileApi.ts",
+     "web/src/lib/caseTagsApi.ts",
+     "web/src/lib/story.ts",
+     "web/src/lib/storyReturn.ts",
+     "web/src/lib/restoreCase.ts",
+     "web/src/lib/restoreIntent.ts",
+     "web/src/lib/health.ts",
+     "web/src/lib/removeFlow.ts",
+     "web/src/lib/copy/caseHomeCopy.ts",
+     "web/src/lib/copy/caseRestoreCopy.ts",
+     "web/src/lib/copy/enterCopy.ts",
+     "web/src/lib/copy/healthCopy.ts",
+     "internal/server/cases*",
+     "internal/server/case_workspace*",
+     "internal/server/case_lifecycle*",
+     "internal/server/health*",
+     "internal/server/case_file*",
+     "internal/server/erased_log*",
+     "internal/server/testdata/parity-routes.txt",
+     "internal/server/case_events*",
+     "internal/server/case_revision*",
+     "internal/server/retry_putback*",
+     "internal/server/capture_cases*"
+    ],
+    "why": "Case list, case home, health panel, case lifecycle (close, reopen, retries) and the case APIs"
+   },
+   "case-wizard": {
+    "paths": [
+     "web/src/components/CreateWizard.svelte",
+     "web/src/components/wizard/**",
+     "web/src/lib/wizard*.ts",
+     "web/src/lib/wizard*.svelte.ts",
+     "web/src/lib/createRequest.ts",
+     "web/src/lib/copy/wizard*.ts",
+     "web/src/lib/copy/zoneChoiceCopy.ts",
+     "internal/server/probe*",
+     "internal/server/launch*"
+    ],
+    "why": "Create-case wizard and its start, probe and create requests"
+   },
+   "import": {
+    "paths": [
+     "web/src/lib/components/importPopup/**",
+     "web/src/lib/dropEntries.ts",
+     "web/src/lib/zipRead.ts",
+     "web/src/lib/fileKinds.ts",
+     "web/src/lib/sniffKind.ts",
+     "web/src/lib/copy/importCopy.ts",
+     "web/src/lib/copy/importPopupCopy.ts",
+     "web/src/lib/copy/fileKindsCopy.ts",
+     "web/src/lib/discover*.ts",
+     "web/src/lib/copy/discoverCopy.ts",
+     "web/src/components/DiscoverEntry.svelte",
+     "web/src/lib/hostDefault.ts",
+     "internal/server/preparing*",
+     "internal/server/import_*",
+     "internal/server/importers*",
+     "internal/server/discover*",
+     "internal/server/collect*",
+     "internal/server/open_folder*",
+     "internal/importer/**",
+     "internal/discover/**",
+     "internal/collect/**",
+     "internal/sampler/**",
+     "tools/e2e/fixtures/files/access-*.log",
+     "tools/e2e/fixtures/files/empty.log",
+     "tools/e2e/fixtures/files/app-log4net.txt",
+     "tools/e2e/fixtures/files/u_ex261020.log",
+     "tools/e2e/fixtures/files/notes.txt",
+     "tools/e2e/fixtures/files/httperr1.log"
+    ],
+    "why": "Import popup, file drops, importers, discover scan and sampler, import jobs and the log fixtures"
+   },
+   "sources": {
+    "paths": [
+     "web/src/components/sources/**",
+     "web/src/components/sourcewiz/**",
+     "web/src/components/ConnectionsDrawer.svelte",
+     "web/src/components/CoverageDrawer.svelte",
+     "web/src/components/CoveragePanel.svelte",
+     "web/src/components/SourcePopover.svelte",
+     "web/src/lib/sources*.ts",
+     "web/src/lib/sources*.svelte.ts",
+     "web/src/lib/sourceWizard*.ts",
+     "web/src/lib/sourceSaved.ts",
+     "web/src/lib/sourceSize.ts",
+     "web/src/lib/sqlAccess.ts",
+     "web/src/lib/sqlConnection.ts",
+     "web/src/lib/lanes.ts",
+     "web/src/lib/savedFile.ts",
+     "web/src/lib/collect.ts",
+     "web/src/lib/wizardSources.ts",
+     "web/src/lib/wizardSources.svelte.ts",
+     "web/src/lib/wizardConnections.ts",
+     "web/src/lib/copy/sources*.ts",
+     "web/src/lib/copy/sourceWizardCopy.ts",
+     "web/src/lib/copy/sqlAccessCopy.ts",
+     "web/src/lib/copy/sqlAutoCopy.ts",
+     "web/src/lib/copy/savedFileCopy.ts",
+     "web/src/lib/copy/wizardSourcesCopy.ts",
+     "web/src/lib/copy/removeConnectionCopy.ts",
+     "web/src/lib/copy/startCopy.ts",
+     "internal/server/sqlconn*",
+     "internal/server/sql_access*",
+     "internal/server/source_stats*",
+     "internal/server/coverage*",
+     "internal/server/case_sources*",
+     "internal/server/lanes*",
+     "internal/server/demo_lanes*",
+     "internal/server/reconnect*",
+     "internal/server/fields*",
+     "internal/server/schema*",
+     "internal/server/set_aside*",
+     "internal/server/source_add_errors*",
+     "internal/history/**",
+     "internal/sqlconn/**",
+     "internal/sqlaccess/**",
+     "internal/sourcelinks/**",
+     "internal/dbhealth/**"
+    ],
+    "why": "Connections, SQL and Mongo source wizard, coverage, lanes, source stats and sql-access check"
+   },
+   "keeper": {
+    "paths": [
+     "web/src/components/sources/KeeperCard.svelte",
+     "web/src/lib/keeper.ts",
+     "internal/server/keeper*",
+     "internal/keeper/**",
+     "internal/keeperwire/**"
+    ],
+    "why": "Key keeper card, keeper process protocol and keeper routes"
+   },
+   "keys": {
+    "paths": [
+     "web/src/components/CaseKey*.svelte",
+     "web/src/components/MasterKey*.svelte",
+     "web/src/components/RewrapNotice.svelte",
+     "web/src/lib/caseKey*.ts",
+     "web/src/lib/masterKey*.ts",
+     "web/src/lib/copy/caseKeyCopy.ts",
+     "web/src/lib/copy/masterKeyCopy.ts",
+     "web/src/lib/components/NoMasterKey.svelte",
+     "internal/server/case_key*",
+     "internal/server/masterkey*",
+     "internal/server/key_reset*",
+     "internal/casekey/**",
+     "internal/masterkey/**"
+    ],
+    "why": "Case key and master key screens, lock state and their APIs"
+   },
+   "archive": {
+    "paths": [
+     "web/src/lib/components/Archive*.svelte",
+     "web/src/lib/components/FreeDrawer.svelte",
+     "web/src/lib/components/OrphanFiles.svelte",
+     "web/src/lib/components/RestoreDrawer.svelte",
+     "web/src/lib/archive*.ts",
+     "web/src/components/EraseCase.svelte",
+     "web/src/lib/erase.ts",
+     "web/src/lib/copy/archiveCopy.ts",
+     "web/src/lib/copy/eraseCopy.ts",
+     "internal/server/archive_*",
+     "internal/server/erased_log*",
+     "internal/server/case_file*",
+     "internal/server/erase_*",
+     "internal/server/link_junction*"
+    ],
+    "why": "Archive, restore, erase, free-space and orphan-file flows"
+   },
+   "mcp": {
+    "paths": [
+     "web/src/components/McpAccessPanel.svelte",
+     "web/src/components/McpApprovalCard.svelte",
+     "web/src/lib/mcpGrants*.ts",
+     "web/src/lib/copy/mcpGrantsCopy.ts",
+     "web/src/components/CodeMode*.svelte",
+     "web/src/lib/codeMode*.ts",
+     "web/src/lib/copy/codeModeCopy.ts",
+     "internal/server/mcp_*",
+     "internal/server/code_mount*",
+     "internal/server/code_gate*",
+     "internal/mcp/**",
+     "internal/mcpadmin/**",
+     "internal/mcpaudit/**",
+     "internal/mcpsrv/**",
+     "internal/codeapi/**",
+     "internal/codemode/**",
+     "internal/clicap/**",
+     "internal/clicore/**",
+     "internal/clisrv/**"
+    ],
+    "why": "AI access (MCP grants, approvals, bridge), the CLI surface and Code mode"
+   },
+   "help": {
+    "paths": [
+     "web/src/components/HelpGuide.svelte",
+     "web/src/components/Glossary.svelte",
+     "web/src/lib/help/**",
+     "web/src/lib/copy/helpCopy.ts",
+     "docs/user/**",
+     "tools/screens/**",
+     "MCP.md"
+    ],
+    "why": "Help guide, glossary, user docs, doc screenshots and the screens manifest checked by the docs specs"
+   },
+   "updates": {
+    "paths": [
+     "web/src/components/UpdateBanner.svelte",
+     "web/src/components/UpdatesPanel.svelte",
+     "web/src/components/UpdateHistoryList.svelte",
+     "web/src/components/WhatsNewDialog.svelte",
+     "web/src/lib/update*.ts",
+     "web/src/lib/updateState.svelte.ts",
+     "web/src/lib/versionLine.ts",
+     "web/src/lib/copy/updatesCopy.ts",
+     "internal/server/update_check*",
+     "internal/server/updater*",
+     "internal/update/**",
+     "web/public/**"
+    ],
+    "why": "Update banner, panel, What is new, update check and installer routes, public release notes"
+   },
+   "export": {
+    "paths": [
+     "web/src/components/ExportPanel.svelte",
+     "web/src/lib/export.ts",
+     "web/src/lib/exportScrub.svelte.ts",
+     "internal/server/export*",
+     "internal/server/case_export*",
+     "internal/server/case_report*",
+     "tools/e2e/fixtures/files/report-empty.csv",
+     "internal/evidence/**"
+    ],
+    "why": "Export panel and the case report, scrub and export APIs"
+   },
+   "ledger": {
+    "paths": [
+     "web/src/components/LedgerPanel.svelte",
+     "web/src/components/LedgerCount.svelte",
+     "web/src/lib/ledger.ts",
+     "web/src/lib/ledgerStore.svelte.ts",
+     "web/src/lib/theories.ts",
+     "web/src/lib/copy/theoriesCopy.ts",
+     "web/src/lib/citeInLedger.ts",
+     "internal/server/ledger*",
+     "internal/server/case_ledger*",
+     "internal/ledger/**"
+    ],
+    "why": "Ledger panel, theories and the ledger APIs"
+   },
+   "guided": {
+    "paths": [
+     "web/src/lib/components/guided/**",
+     "web/src/lib/guided/**",
+     "web/src/lib/copy/guided*.ts",
+     "internal/server/case_plan*"
+    ],
+    "why": "Guided analysis, plan, views and checklist (Manual tools)"
+   },
+   "servers": {
+    "paths": [
+     "web/src/components/servers/**",
+     "web/src/components/ServersPanel.svelte",
+     "web/src/lib/servers*.ts",
+     "web/src/lib/servers*.svelte.ts",
+     "web/src/lib/copy/serversCopy.ts",
+     "internal/server/servers*",
+     "internal/remote/**",
+     "tools/remote/**",
+     "docs/remote/**"
+    ],
+    "why": "Servers panel, remote Salt tooling and the servers APIs"
+   },
+   "resource": {
+    "paths": [
+     "web/src/components/ResourcePanel.svelte",
+     "web/src/components/resource/**",
+     "web/src/lib/resource.ts",
+     "web/src/lib/resourceSpan.ts",
+     "internal/server/resource*",
+     "internal/resource/**",
+     "tools/e2e/fixtures/files/access-*.log"
+    ],
+    "why": "Case resource panel, CPU and memory view and the resource APIs"
+   },
+   "installer": {
+    "paths": [
+     "web/setup/**",
+     "internal/setup/**",
+     "cmd/unravis-setup/**"
+    ],
+    "why": "Setup (installer) web app and Go packages, read by the docs specs"
+   },
+   "no-e2e": {
+    "paths": [
+     "web/lite/**",
+     "web/prototype/**",
+     "web/prototype.html",
+     "web/tests/**",
+     "tools/e2e/archive/**",
+     "tools/e2e/COVERAGE.md",
+     "cmd/homestretch/**",
+     "cmd/unravis/**",
+     "cmd/unravis-blackbox/**",
+     "cmd/unravis-ci/**",
+     "cmd/unravis-keeper/**",
+     "cmd/unravis-lite/**",
+     "cmd/unravis-perfdata/**",
+     "cmd/unravis-releases/**",
+     "cmd/unravis-sandbox/**",
+     "internal/activitylog/**",
+     "internal/cicli/**",
+     "internal/cliattach/**",
+     "internal/clioffline/**",
+     "internal/dotnetdiag/**",
+     "internal/hsaction/**",
+     "internal/hscli/**",
+     "internal/leakcheck/**",
+     "internal/lite/**",
+     "internal/localci/**",
+     "internal/mcpagent/**",
+     "internal/perfbench/**",
+     "internal/perfdata/**",
+     "internal/racedetect/**",
+     "internal/releasedash/**",
+     "internal/releasehold/**"
+    ],
+    "why": "Not built into the e2e exe or never run by e2e: other binaries, lite and releases apps, prototypes, web unit tests, non-exe packages. Used by no spec."
+   }
+  },
+  "specs": {
+   "a11y.spec.ts": [
+    "blackbox",
+    "blackbox-charts",
+    "case-wizard",
+    "sources",
+    "timeline",
+    "case-home"
+   ],
+   "ai-access.spec.ts": [
+    "mcp"
+   ],
+   "computer-flows.spec.ts": [
+    "case-wizard",
+    "sources",
+    "import",
+    "servers",
+    "case-home",
+    "blackbox"
+   ],
+   "screen-gaps.spec.ts": [
+    "servers",
+    "updates",
+    "mcp",
+    "help",
+    "analysis",
+    "case-home"
+   ],
+   "audit-db-source.spec.ts": [
+    "case-wizard",
+    "sources",
+    "import",
+    "keeper"
+   ],
+   "bb-add.spec.ts": [
+    "blackbox",
+    "servers",
+    "blackbox-charts",
+    "case-wizard",
+    "sources",
+    "timeline",
+    "case-home"
+   ],
+   "bb-change.spec.ts": [
+    "blackbox",
+    "case-home",
+    "blackbox-charts",
+    "case-wizard",
+    "sources",
+    "timeline"
+   ],
+   "bb-charts.spec.ts": [
+    "blackbox-charts",
+    "blackbox",
+    "case-wizard",
+    "sources",
+    "timeline",
+    "case-home",
+    "charts-core",
+    "resource"
+   ],
+   "blackbox.spec.ts": [
+    "blackbox",
+    "servers",
+    "blackbox-charts",
+    "case-wizard",
+    "sources",
+    "timeline",
+    "case-home"
+   ],
+   "case-api.spec.ts": [
+    "case-home",
+    "archive",
+    "keys"
+   ],
+   "case-drawers.spec.ts": [
+    "archive",
+    "case-home",
+    "keys",
+    "import",
+    "ledger",
+    "guided",
+    "resource",
+    "sources"
+   ],
+   "case-resource.spec.ts": [
+    "resource",
+    "case-home",
+    "import",
+    "archive",
+    "keys",
+    "ledger",
+    "guided",
+    "sources",
+    "charts-core",
+    "blackbox-charts"
+   ],
+   "case-retries.spec.ts": [
+    "case-home",
+    "import",
+    "archive",
+    "keys",
+    "ledger",
+    "guided",
+    "resource",
+    "sources"
+   ],
+   "case-start.spec.ts": [
+    "case-home",
+    "keys",
+    "archive",
+    "ledger",
+    "guided",
+    "resource",
+    "sources",
+    "import",
+    "case-wizard"
+   ],
+   "case-ui.spec.ts": [
+    "case-home",
+    "ledger",
+    "case-wizard",
+    "archive",
+    "keys",
+    "guided",
+    "resource",
+    "sources",
+    "import",
+    "timeline",
+    "analysis"
+   ],
+   "case-wizard.spec.ts": [
+    "case-wizard",
+    "sources",
+    "import",
+    "keys"
+   ],
+   "docs-more.spec.ts": [
+    "help",
+    "installer",
+    "updates"
+   ],
+   "docs.spec.ts": [
+    "help",
+    "installer",
+    "updates"
+   ],
+   "explorer.spec.ts": [
+    "analysis",
+    "charts-core",
+    "case-home",
+    "keys",
+    "archive",
+    "timeline",
+    "slow-call"
+   ],
+   "exports.spec.ts": [
+    "export",
+    "case-home",
+    "import",
+    "ledger",
+    "guided"
+   ],
+   "gate4-break.spec.ts": [
+    "import"
+   ],
+   "help-guide.spec.ts": [
+    "help",
+    "installer",
+    "updates"
+   ],
+   "help.spec.ts": [
+    "help",
+    "updates"
+   ],
+   "idle-hidden.spec.ts": [
+    "updates",
+    "analysis",
+    "charts-core"
+   ],
+   "idle-measure.spec.ts": [
+    "analysis",
+    "charts-core"
+   ],
+   "import-drawer.spec.ts": [
+    "import",
+    "case-home",
+    "sources",
+    "archive",
+    "keys",
+    "ledger",
+    "guided",
+    "resource",
+    "case-wizard"
+   ],
+   "import-grid.spec.ts": [
+    "import",
+    "case-wizard",
+    "case-home"
+   ],
+   "import-in-case.spec.ts": [
+    "import",
+    "case-home",
+    "archive",
+    "keys",
+    "ledger",
+    "guided",
+    "resource",
+    "sources"
+   ],
+   "import-popup-discards.spec.ts": [
+    "import",
+    "case-wizard",
+    "case-home"
+   ],
+   "import-popup-fix-cards.spec.ts": [
+    "import",
+    "servers",
+    "case-wizard",
+    "case-home"
+   ],
+   "import-popup-nocase.spec.ts": [
+    "import",
+    "case-wizard",
+    "case-home"
+   ],
+   "import-popup-retry.spec.ts": [
+    "import",
+    "case-home",
+    "case-wizard"
+   ],
+   "import-popup-shell.spec.ts": [
+    "import",
+    "servers",
+    "case-wizard",
+    "case-home"
+   ],
+   "import-popup-timeline.spec.ts": [
+    "import",
+    "timeline",
+    "blackbox",
+    "slow-call",
+    "sources",
+    "charts-core",
+    "analysis",
+    "servers",
+    "case-wizard",
+    "case-home"
+   ],
+   "import-popup-unsupported.spec.ts": [
+    "import",
+    "case-wizard",
+    "case-home"
+   ],
+   "imports.spec.ts": [
+    "import"
+   ],
+   "investigate.spec.ts": [
+    "analysis",
+    "charts-core"
+   ],
+   "keeper-update.spec.ts": [
+    "keeper",
+    "sources",
+    "case-wizard",
+    "import"
+   ],
+   "keeper.spec.ts": [
+    "keeper",
+    "sources",
+    "case-wizard",
+    "import"
+   ],
+   "keys-ui.spec.ts": [
+    "keys",
+    "case-home",
+    "archive",
+    "ledger",
+    "guided",
+    "resource",
+    "sources",
+    "import"
+   ],
+   "keys.spec.ts": [
+    "keys",
+    "case-home"
+   ],
+   "large-window.spec.ts": [
+    "timeline",
+    "analysis",
+    "blackbox",
+    "slow-call",
+    "sources",
+    "charts-core",
+    "servers"
+   ],
+   "log4net-import.spec.ts": [
+    "import",
+    "case-wizard",
+    "timeline",
+    "sources"
+   ],
+   "partial-notices.spec.ts": [
+    "analysis",
+    "timeline",
+    "blackbox",
+    "slow-call",
+    "sources",
+    "charts-core",
+    "servers"
+   ],
+   "plan.spec.ts": [
+    "guided",
+    "case-home",
+    "export",
+    "timeline"
+   ],
+   "sec.spec.ts": [
+    "blackbox",
+    "sources",
+    "keeper",
+    "case-home",
+    "blackbox-charts",
+    "case-wizard",
+    "timeline"
+   ],
+   "security.spec.ts": [
+    "case-home",
+    "keys",
+    "keeper"
+   ],
+   "slow-call-off.spec.ts": [
+    "slow-call",
+    "timeline",
+    "blackbox",
+    "sources",
+    "charts-core",
+    "analysis",
+    "servers"
+   ],
+   "slow-call-screen.spec.ts": [
+    "slow-call",
+    "timeline",
+    "blackbox",
+    "sources",
+    "charts-core",
+    "analysis",
+    "servers"
+   ],
+   "source-gaps.spec.ts": [
+    "sources",
+    "import",
+    "case-wizard",
+    "keeper"
+   ],
+   "sources-limit.spec.ts": [
+    "sources",
+    "case-wizard",
+    "import",
+    "keeper"
+   ],
+   "sources-list.spec.ts": [
+    "sources",
+    "import",
+    "case-home",
+    "case-wizard",
+    "keeper"
+   ],
+   "sources-steps.spec.ts": [
+    "sources",
+    "guided",
+    "case-home",
+    "case-wizard",
+    "import",
+    "keeper",
+    "export",
+    "timeline"
+   ],
+   "sources-ui.spec.ts": [
+    "sources",
+    "keeper",
+    "case-wizard",
+    "import"
+   ],
+   "sources.spec.ts": [
+    "sources",
+    "case-wizard",
+    "import",
+    "keeper"
+   ],
+   "story-refresh.spec.ts": [
+    "case-home",
+    "import",
+    "sources",
+    "archive",
+    "keys",
+    "ledger",
+    "guided",
+    "resource",
+    "timeline",
+    "analysis"
+   ],
+   "timeline-chart-frame.spec.ts": [
+    "timeline",
+    "charts-core",
+    "blackbox",
+    "slow-call",
+    "sources",
+    "analysis",
+    "servers"
+   ],
+   "timeline-drill.spec.ts": [
+    "timeline",
+    "slow-call",
+    "blackbox",
+    "sources",
+    "charts-core",
+    "analysis",
+    "servers"
+   ],
+   "timeline-gaps.spec.ts": [
+    "timeline",
+    "blackbox",
+    "slow-call",
+    "sources",
+    "charts-core",
+    "analysis",
+    "servers"
+   ],
+   "timeline-parity.spec.ts": [
+    "timeline",
+    "import",
+    "blackbox",
+    "slow-call",
+    "sources",
+    "charts-core",
+    "analysis",
+    "servers"
+   ],
+   "timeline-sources.spec.ts": [
+    "timeline",
+    "sources",
+    "blackbox",
+    "slow-call",
+    "charts-core",
+    "analysis",
+    "servers"
+   ],
+   "timeline-wizard-files.spec.ts": [
+    "timeline",
+    "case-wizard",
+    "import",
+    "sources",
+    "blackbox",
+    "slow-call",
+    "charts-core",
+    "analysis",
+    "servers"
+   ],
+   "tracing-handoff.spec.ts": [
+    "timeline",
+    "analysis",
+    "blackbox",
+    "slow-call",
+    "sources",
+    "charts-core",
+    "servers"
+   ],
+   "tracing-perf.spec.ts": [
+    "timeline",
+    "blackbox",
+    "slow-call",
+    "sources",
+    "charts-core",
+    "analysis",
+    "servers"
+   ],
+   "tracing-screen.spec.ts": [
+    "timeline",
+    "charts-core",
+    "blackbox",
+    "slow-call",
+    "sources",
+    "analysis",
+    "servers"
+   ],
+   "ui-connect.spec.ts": [
+    "blackbox",
+    "blackbox-charts",
+    "case-wizard",
+    "sources",
+    "timeline",
+    "case-home"
+   ],
+   "ui-hint-keys.spec.ts": [
+    "blackbox",
+    "help",
+    "analysis",
+    "charts-core",
+    "updates"
+   ],
+   "ui-lanes.spec.ts": [
+    "blackbox-charts",
+    "timeline",
+    "blackbox",
+    "slow-call",
+    "sources",
+    "charts-core",
+    "analysis",
+    "servers",
+    "resource"
+   ],
+   "ui-layout.spec.ts": [
+    "analysis",
+    "blackbox",
+    "blackbox-charts",
+    "sources",
+    "help",
+    "case-home",
+    "timeline",
+    "slow-call",
+    "updates",
+    "keeper",
+    "ledger",
+    "import",
+    "case-wizard",
+    "servers",
+    "charts-core",
+    "mcp",
+    "installer",
+    "keys",
+    "archive"
+   ],
+   "ui-ledger-intro.spec.ts": [
+    "ledger",
+    "analysis",
+    "case-home"
+   ],
+   "ui-sweep-f1.spec.ts": [
+    "analysis",
+    "charts-core"
+   ],
+   "ui-sweep-f2.spec.ts": [
+    "analysis",
+    "case-home",
+    "timeline",
+    "charts-core",
+    "archive",
+    "keys",
+    "ledger",
+    "guided",
+    "resource",
+    "sources",
+    "import"
+   ],
+   "ui-sweep-f3.spec.ts": [
+    "case-home",
+    "ledger",
+    "case-wizard",
+    "archive",
+    "keys",
+    "guided",
+    "resource",
+    "sources",
+    "import",
+    "timeline",
+    "analysis"
+   ],
+   "ui-sweep-f4.spec.ts": [
+    "blackbox",
+    "blackbox-charts",
+    "servers",
+    "case-wizard",
+    "sources",
+    "timeline",
+    "case-home",
+    "charts-core",
+    "resource"
+   ],
+   "ui-sweep-f5.spec.ts": [
+    "analysis",
+    "sources",
+    "help",
+    "updates",
+    "case-home",
+    "blackbox",
+    "keeper",
+    "import",
+    "charts-core",
+    "keys",
+    "archive",
+    "timeline",
+    "slow-call"
+   ],
+   "ui-time24.spec.ts": [
+    "analysis",
+    "charts-core"
+   ],
+   "ui-tour-connect.spec.ts": [
+    "blackbox",
+    "blackbox-charts",
+    "case-wizard",
+    "sources",
+    "timeline",
+    "case-home"
+   ],
+   "ui-tour.spec.ts": [
+    "blackbox",
+    "servers",
+    "blackbox-charts",
+    "case-wizard",
+    "sources",
+    "timeline",
+    "case-home"
+   ],
+   "update.spec.ts": [
+    "updates"
+   ],
+   "window-picker.spec.ts": [
+    "timeline",
+    "blackbox",
+    "slow-call",
+    "sources",
+    "charts-core",
+    "analysis",
+    "servers"
+   ],
+   "wizard-cards.spec.ts": [
+    "case-wizard",
+    "import",
+    "sources",
+    "servers"
+   ],
+   "wizard-guards.spec.ts": [
+    "case-wizard",
+    "sources",
+    "import"
+   ],
+   "wizard-import-files.spec.ts": [
+    "case-wizard",
+    "import",
+    "export",
+    "sources"
+   ],
+   "wizard-reload.spec.ts": [
+    "case-wizard",
+    "sources",
+    "import"
+   ],
+   "wizard-two-iis.spec.ts": [
+    "case-wizard",
+    "import",
+    "sources"
+   ],
+   "wizard-unlisted-host.spec.ts": [
+    "case-wizard",
+    "import",
+    "sources"
+   ]
+  },
+  "sharedPaths": [
+   "web/src/App.svelte",
+   "web/src/main.ts",
+   "web/src/app.css",
+   "web/src/brand/**",
+   "web/src/fonts/**",
+   "web/src/components/AppHeader.svelte",
+   "web/src/components/Landing.svelte",
+   "web/src/components/Drawer.svelte",
+   "web/src/components/Hint.svelte",
+   "web/src/components/HelpNote.svelte",
+   "web/src/components/FieldHelp.svelte",
+   "web/src/components/CodeIcon.svelte",
+   "web/src/components/LivenessBanner.svelte",
+   "web/src/components/Eli10Toggle.svelte",
+   "web/src/components/TimeZoneToggle.svelte",
+   "web/src/components/DateTimeField.svelte",
+   "web/src/lib/types.ts",
+   "web/src/lib/api.ts",
+   "web/src/lib/cases.ts",
+   "web/src/lib/time.ts",
+   "web/src/lib/time24.ts",
+   "web/src/lib/timeZone.svelte.ts",
+   "web/src/lib/zonedInput.ts",
+   "web/src/lib/zoneStamp.ts",
+   "web/src/lib/zoneChoice.ts",
+   "web/src/lib/format.ts",
+   "web/src/lib/theme.svelte.ts",
+   "web/src/lib/appState.svelte.ts",
+   "web/src/lib/visibility.ts",
+   "web/src/lib/liveness.svelte.ts",
+   "web/src/lib/livenessCore.ts",
+   "web/src/lib/lazy.ts",
+   "web/src/lib/requestTimeout.ts",
+   "web/src/lib/lockSignal.ts",
+   "web/src/lib/clientLog.ts",
+   "web/src/lib/binaryBody.ts",
+   "web/src/lib/screenFlow.ts",
+   "web/src/lib/screenRoute.ts",
+   "web/src/lib/screenFocus.ts",
+   "web/src/lib/docTitle.ts",
+   "web/src/lib/wayfinding.ts",
+   "web/src/lib/focusLoss.ts",
+   "web/src/lib/focusEmpty.ts",
+   "web/src/lib/drawerBusy.ts",
+   "web/src/lib/drawerHistory.ts",
+   "web/src/lib/drawerResults.svelte.ts",
+   "web/src/lib/components/LazyHost.svelte",
+   "web/src/lib/eli10.svelte.ts",
+   "web/src/lib/copy/copylint.ts",
+   "web/src/lib/copy/types.ts",
+   "web/src/lib/copy/lookup.ts",
+   "web/src/lib/copy/wordings.ts",
+   "web/src/lib/copy/hintState.ts",
+   "web/src/lib/copy/screenCopy.ts",
+   "web/src/lib/copy/startupCopy.ts",
+   "web/src/lib/copy/waitCopy.ts",
+   "web/src/lib/copy/livenessCopy.ts",
+   "web/src/lib/copy/unreachableCopy.ts",
+   "web/src/lib/copy/requestFailedCopy.ts",
+   "web/src/lib/copy/dictionary.ts",
+   "web/src/lib/copy/deck.ts",
+   "web/index.html",
+   "web/package.json",
+   "web/package-lock.json",
+   "web/tsconfig.json",
+   "web/.npmrc",
+   "web/vite.config.ts",
+   "web/scripts/**",
+   "internal/server/routes*",
+   "internal/server/server.go",
+   "internal/server/server_*",
+   "internal/server/security*",
+   "internal/server/secfix*",
+   "internal/server/contracts*",
+   "internal/server/int_test.go",
+   "internal/server/fix2*",
+   "internal/server/p0*_*",
+   "internal/server/zz_*",
+   "internal/server/parity_routes*",
+   "internal/server/e2e_wizard*",
+   "internal/server/binary_refuse*",
+   "internal/server/assets_cache*",
+   "internal/server/cookiepolicy*",
+   "internal/server/power_test.go",
+   "internal/server/lanegap*",
+   "internal/server/scn1_*",
+   "internal/server/httplog*",
+   "internal/server/clientlog*",
+   "internal/server/version*",
+   "internal/server/power_trim*",
+   "assets*.go",
+   "go.mod",
+   "go.sum",
+   "cmd/audit-explorer/**",
+   "build.ps1",
+   "run.ps1",
+   ".golangci.yml",
+   "internal/audit/**",
+   "internal/casestore/**",
+   "internal/store/**",
+   "internal/appdirs/**",
+   "internal/applog/**",
+   "internal/autostart/**",
+   "internal/clock/**",
+   "internal/crashlog/**",
+   "internal/datadir/**",
+   "internal/hosts/**",
+   "internal/instance/**",
+   "internal/jcs/**",
+   "internal/locator/**",
+   "internal/ownerlease/**",
+   "internal/pipesec/**",
+   "internal/pipesrv/**",
+   "internal/power/**",
+   "internal/sealedfile/**",
+   "internal/secretscrub/**",
+   "internal/sessionproof/**",
+   "internal/shelllink/**",
+   "internal/tray/**",
+   "internal/version/**",
+   "tools/e2e/support/**",
+   "tools/e2e/*.ts",
+   "tools/e2e/package*.json",
+   "tools/e2e/.npmrc",
+   "tools/e2e/.gitattributes",
+   "tools/e2e/known-defects.json",
+   "tools/e2e/run-e2e.ps1",
+   "tools/e2e/phase07-smoke.ps1",
+   "tools/e2e/tile-shots.cjs",
+   "tools/e2e/fixtures/make-fixtures.mjs",
+   "tools/e2e/fixtures/files/README.txt",
+   "tools/e2e/fixtures/files/access-bad-time.log",
+   "tools/e2e/fixtures/files/access-long-line.log",
+   "web/vite.lite.config.ts",
+   "web/vite.setup.config.ts"
+  ],
+  "ignore": [
+   "docs/**",
+   ".forge/**",
+   "*.md",
+   "LICENSE",
+   "NOTICE",
+   "tools/release/**",
+   "tools/security/**",
+   "tools/desktop/**",
+   "desktop/**",
+   "tools/remote/**",
+   "tools/codemode/**"
+  ]
+ },
+ "uiaudit": {
+  "areas": {
+   "analysis": [
+    "x-analysis-*",
+    "x-where-*",
+    "x-all-*",
+    "x-patterns",
+    "x-case-analysis"
+   ],
+   "timeline": [
+    "x-case-timeline"
+   ],
+   "slow-call": [
+    "x-slow-call*"
+   ],
+   "blackbox": [
+    "p9-*",
+    "x-blackbox-*"
+   ],
+   "blackbox-charts": [
+    "x-blackbox-charts*"
+   ],
+   "case-home": [
+    "p1-home",
+    "p1-case-*",
+    "p1-health",
+    "p2-*"
+   ],
+   "case-wizard": [
+    "p1-create-*",
+    "x-wizard-leave-*"
+   ],
+   "import": [
+    "p10-files-*",
+    "p7-import-drawer",
+    "p1-create-files"
+   ],
+   "sources": [
+    "p7-*",
+    "p1-connections",
+    "x-sql-access-check",
+    "x-blackbox-sql-collect"
+   ],
+   "keeper": [
+    "p14-*",
+    "p14b-*"
+   ],
+   "keys": [
+    "p4-*"
+   ],
+   "archive": [
+    "p3-*",
+    "p4-erase-*",
+    "p4-erased-home",
+    "p4-untrusted-home"
+   ],
+   "mcp": [
+    "x-ai-access*",
+    "x-code-mode-*"
+   ],
+   "help": [
+    "p13-*",
+    "p1-glossary"
+   ],
+   "updates": [
+    "p12-*",
+    "x-update-bar"
+   ],
+   "export": [
+    "p1-export",
+    "p6-export-*"
+   ],
+   "ledger": [
+    "x-ledger",
+    "x-case-add-theory"
+   ],
+   "guided": [
+    "p6-*"
+   ],
+   "resource": [
+    "x-case-resource*"
+   ],
+   "installer": [
+    "p11-*"
+   ],
+   "no-e2e": [
+    "r*-*",
+    "l*-lite-*"
+   ]
+  },
+  "shared": [
+   "web/src/app.css",
+   "web/src/brand/**",
+   "web/src/fonts/**",
+   "web/src/App.svelte",
+   "web/src/main.ts",
+   "web/src/components/AppHeader.svelte",
+   "web/src/components/Drawer.svelte",
+   "tools/uiaudit/**",
+   "tools/screens/screens.json",
+   "web/package.json",
+   "web/vite.config.ts",
+   "web/index.html"
+  ]
+ }
+}

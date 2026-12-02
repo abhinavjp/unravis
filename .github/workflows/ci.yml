@@ -49,6 +49,9 @@ on:
     branches: [master, develop]
   pull_request:
     branches: [master]
+  schedule:
+    # The nightly FULL run on develop (docs/ci/IMPACT-SELECTION.md): no selection, every job, so what the pushes skipped is checked at least daily.
+    - cron: '17 1 * * *'
   workflow_dispatch:
     inputs:
       regenerate_baselines:
@@ -74,15 +77,22 @@ jobs:
     # docs/desktop/baseline-go-tests.txt and baseline-go-race.txt are heavy: the Linux and the race known-failure baselines.
     # No pull request event, an empty diff or any other doubt means "run everything".
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 8
+    permissions:
+      contents: read
+      actions: read # impact-base.mjs lists the runs of this workflow to find the last green develop run
     outputs:
       code: ${{ steps.filter.outputs.code }}
+      selected: ${{ steps.impact.outputs.selected }}
+      run_go: ${{ steps.impact.outputs.run_go }}
+      packages: ${{ steps.impact.outputs.packages }}
     steps:
       - name: Check out the code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # The checked-out commit of a pull request is the merge with the base branch; its first parent is the base tip.
-          fetch-depth: 2
+          # A push to develop reads the whole history: the impact selection diffs against the last green run's commit.
+          fetch-depth: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/develop') && 0 || 2 }}
 
       - name: Do the changed files need the heavy jobs?
         id: filter
@@ -112,6 +122,43 @@ jobs:
           done <<< "$files"
           echo "code=$code" >> "$GITHUB_OUTPUT"
           if [ "$code" = "false" ]; then echo "::notice::Only notes changed, so the heavy jobs are skipped. The build gate still passes."; fi
+
+  # IMPACT SELECTION (docs/ci/IMPACT-SELECTION.md). ONLY a push to develop selects: the Go test shards (Windows and Linux) and the race run then check
+  # the packages that depend on what changed since the last fully green develop run, found with tools/ci/impact-base.mjs. Green at that base plus
+  # green on the impacted set means green everywhere. Anything doubtful (no green run, one older than 24 h, not an ancestor, impact.mjs failing,
+  # a core file changed) runs everything. Master, the promotion pull request, the nightly run and manual runs are never selected.
+      - name: Impact selection (push to develop only)
+        id: impact
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          set -uo pipefail
+          out="${RUNNER_TEMP}/impact.out"; : > "$out"
+          full() {
+            echo "selected=false" >> "$GITHUB_OUTPUT"; echo "run_go=true" >> "$GITHUB_OUTPUT"; echo "packages=all" >> "$GITHUB_OUTPUT"
+            echo "### Full run (no impact selection)" >> "$GITHUB_STEP_SUMMARY"; echo "$1" >> "$GITHUB_STEP_SUMMARY"
+            echo "Full run: $1"
+          }
+          if [ "$GITHUB_EVENT_NAME" != "push" ] || [ "$GITHUB_REF" != "refs/heads/develop" ]; then full "not a push to develop (master, promotion, nightly and manual runs are always full)"; exit 0; fi
+          base_out="${RUNNER_TEMP}/base.out"; GITHUB_OUTPUT="$base_out" node tools/ci/impact-base.mjs || true
+          base="$(sed -n 's/^base=//p' "$base_out" 2>/dev/null | head -n1)"
+          reason="$(sed -n 's/^base_reason=//p' "$base_out" 2>/dev/null | head -n1)"
+          if [ -z "$base" ]; then full "no usable green base: $reason"; exit 0; fi
+          if ! GITHUB_OUTPUT="$out" node tools/ci/impact.mjs --base "$base" --head HEAD --label "develop push ${GITHUB_SHA::9} since ${base::9}" --report impact-report.json; then full "impact.mjs failed, so everything runs"; exit 0; fi
+          if ! grep -q '^run_go=' "$out"; then full "impact.mjs gave no answer, so everything runs"; exit 0; fi
+          { echo "selected=true"; cat "$out"; } >> "$GITHUB_OUTPUT"
+          echo "Base: $reason" >> "$GITHUB_STEP_SUMMARY"
+          echo "Selection ON: base $base ($reason)"
+
+      - name: Impact report
+        if: ${{ always() && hashFiles('impact-report.json') != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: impact-report
+          path: impact-report.json
+          retention-days: 30
 
   web:
     needs: changes
@@ -172,9 +219,10 @@ jobs:
     # `go test ./...` in 4 shards. tools/ci/shard-go-packages.mjs gives every package to exactly one shard
     # (self-test: node tools/ci/test-shard.mjs). The weights in tools/ci/go-shard-weights.json only balance
     # the load; a missing or stale number makes a shard slower, it never drops a package.
+    # On a push to develop the shard count and the package list come from the impact selection (docs/ci/IMPACT-SELECTION.md); every other run is 4 shards of everything.
     name: go-tests (${{ matrix.shard }}/4)
     needs: changes
-    if: ${{ needs.changes.outputs.code == 'true' }}
+    if: ${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.run_go == 'true' }}
     runs-on: windows-2022
     timeout-minutes: 40
     strategy:
@@ -209,13 +257,23 @@ jobs:
 
       - name: Go - tests (shard ${{ matrix.shard }} of 4)
         shell: bash
+        env:
+          SELECTED_PACKAGES: ${{ needs.changes.outputs.packages }}
         run: |
           set -euo pipefail
           # The split itself is tested first, and a shard that comes back empty fails (it would otherwise run no tests and pass).
           node tools/ci/test-shard.mjs
-          node tools/ci/shard-go-packages.mjs --check --of 4
-          packages="$(node tools/ci/shard-go-packages.mjs --shard "${{ matrix.shard }}" --of 4)"
-          [ -n "$packages" ] || { echo "::error::Shard ${{ matrix.shard }} has no packages."; exit 1; }
+          # "all" (every run but a selected push to develop) splits go list ./...; otherwise only the impacted packages are split.
+          list=()
+          if [ "$SELECTED_PACKAGES" != "all" ]; then printf '%s\n' $SELECTED_PACKAGES > "$RUNNER_TEMP/packages.txt"; list=(--packages "$RUNNER_TEMP/packages.txt"); fi
+          node tools/ci/shard-go-packages.mjs --check --of 4 "${list[@]}"
+          packages="$(node tools/ci/shard-go-packages.mjs --shard "${{ matrix.shard }}" --of 4 "${list[@]}")"
+          if [ -z "$packages" ]; then
+            # A selected push to develop can leave a shard without a package. It runs one small, stable package so the steps after it still have a result.
+            # A full run never pads: an empty shard there means the split is broken.
+            [ "$SELECTED_PACKAGES" != "all" ] || { echo "::error::Shard ${{ matrix.shard }} has no packages."; exit 1; }
+            packages="api-audit-explorer/internal/jcs"; echo "No impacted package for this shard; running $packages as a placeholder."
+          fi
           echo "$packages"
           # shellcheck disable=SC2086
           go test -p 2 -timeout 25m $packages
@@ -439,7 +497,10 @@ jobs:
     needs: [changes, web, go-tests, go-race, package]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read # the scope-audit step reads the logs of this run's failed jobs
     env:
       CHANGES: ${{ needs.changes.result }}
       CODE: ${{ needs.changes.outputs.code }}
@@ -447,18 +508,52 @@ jobs:
       GO_TESTS: ${{ needs.go-tests.result }}
       GO_RACE: ${{ needs.go-race.result }}
       PACKAGE: ${{ needs.package.result }}
+      RUN_GO: ${{ needs.changes.outputs.run_go }}
     steps:
       - name: Every gate passed
         shell: bash
         run: |
-          echo "changes=$CHANGES code=$CODE web=$WEB go-tests=$GO_TESTS go-race=$GO_RACE package=$PACKAGE"
+          echo "changes=$CHANGES code=$CODE run_go=$RUN_GO web=$WEB go-tests=$GO_TESTS go-race=$GO_RACE package=$PACKAGE"
           if [ "$CHANGES" != "success" ]; then echo "::error::The changes job did not succeed ($CHANGES)."; exit 1; fi
           if [ "$CODE" = "true" ]; then want=success; elif [ "$CODE" = "false" ]; then want=skipped; else echo "::error::The changes job gave no answer (code='$CODE')."; exit 1; fi
+          # The Go test jobs are skipped on a selected push to develop when no package is impacted (run_go=false); then "skipped" is the right answer for them.
+          wantgo=$want
+          if [ "$CODE" = "true" ]; then
+            if [ "$RUN_GO" = "true" ]; then wantgo=success; elif [ "$RUN_GO" = "false" ]; then wantgo=skipped; else echo "::error::The changes job gave no run_go answer ('$RUN_GO')."; exit 1; fi
+          fi
           bad=0
-          for pair in "web=$WEB" "go-tests=$GO_TESTS" "go-race=$GO_RACE" "package=$PACKAGE"; do
-            if [ "${pair#*=}" != "$want" ]; then echo "::error::${pair%%=*} is ${pair#*=}, expected $want."; bad=1; fi
+          for pair in "web=$WEB:$want" "go-tests=$GO_TESTS:$wantgo" "go-race=$GO_RACE:$wantgo" "package=$PACKAGE:$want"; do
+            w="${pair##*:}"; pair="${pair%:*}"
+            if [ "${pair#*=}" != "$w" ]; then echo "::error::${pair%%=*} is ${pair#*=}, expected $w."; bad=1; fi
           done
           exit $bad
+
+      # SAFETY NET (docs/ci/IMPACT-SELECTION.md). On a FULL run (not a selected develop push) that has failures: would the selection of the commits since
+      # the last green develop run have included each failing package or spec? If not, the map is missing a path and this step says which. It only explains
+      # a red run; it cannot make a green gate red.
+      - name: Scope audit - check out the code
+        if: ${{ always() && needs.changes.outputs.selected != 'true' && (needs.go-tests.result == 'failure' || needs.go-race.result == 'failure' || needs.package.result == 'failure') }}
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Scope audit (full runs with failures)
+        if: ${{ always() && needs.changes.outputs.selected != 'true' && (needs.go-tests.result == 'failure' || needs.go-race.result == 'failure' || needs.package.result == 'failure') }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -uo pipefail
+          : > failed.log
+          for id in $(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/jobs?per_page=100" --jq '.jobs[] | select(.conclusion=="failure") | .id'); do
+            gh api "repos/${GITHUB_REPOSITORY}/actions/jobs/${id}/logs" >> failed.log 2>/dev/null || true
+          done
+          base_out="${RUNNER_TEMP}/base.out"; GITHUB_OUTPUT="$base_out" node tools/ci/impact-base.mjs || true
+          base="$(sed -n 's/^base=//p' "$base_out" 2>/dev/null | head -n1)"
+          node tools/ci/scope-audit.mjs --base "$base" --head HEAD --logs failed.log --report scope-audit.json
 
   desktop-sidecar:
     # BL-330. The Windows-only tests of the desktop sidecar's pipe code (internal/pipesec: first instance, full instance pool,
@@ -673,7 +768,7 @@ jobs:
   linux-tests:
     name: linux-tests (${{ matrix.shard }}/4)
     needs: changes
-    if: ${{ needs.changes.outputs.code == 'true' }}
+    if: ${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.run_go == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -692,13 +787,21 @@ jobs:
       - name: Go - tests (shard ${{ matrix.shard }} of 4, compared with the baseline)
         env:
           CGO_ENABLED: "0"
+          SELECTED_PACKAGES: ${{ needs.changes.outputs.packages }}
         run: |
           set +e
           # The split is tested first, and a shard that comes back empty fails (it would otherwise run no tests and pass).
           node tools/ci/test-shard.mjs || exit 1
-          node tools/ci/shard-go-packages.mjs --check --of 4 --weights tools/ci/go-race-shard-weights.json || exit 1
-          packages="$(node tools/ci/shard-go-packages.mjs --shard "${{ matrix.shard }}" --of 4 --weights tools/ci/go-race-shard-weights.json)"
-          [ -n "$packages" ] || { echo "::error::Linux test shard ${{ matrix.shard }} has no packages."; exit 1; }
+          list=()
+          if [ "$SELECTED_PACKAGES" != "all" ]; then printf '%s\n' $SELECTED_PACKAGES > "$RUNNER_TEMP/packages.txt"; list=(--packages "$RUNNER_TEMP/packages.txt"); fi
+          node tools/ci/shard-go-packages.mjs --check --of 4 --weights tools/ci/go-race-shard-weights.json "${list[@]}" || exit 1
+          packages="$(node tools/ci/shard-go-packages.mjs --shard "${{ matrix.shard }}" --of 4 --weights tools/ci/go-race-shard-weights.json "${list[@]}")"
+          if [ -z "$packages" ]; then
+            # A selected push to develop can leave a shard without a package. It runs one small, stable package so the steps after it still have a result.
+            # A full run never pads: an empty shard there means the split is broken.
+            [ "$SELECTED_PACKAGES" != "all" ] || { echo "::error::Linux test shard ${{ matrix.shard }} has no packages."; exit 1; }
+            packages="api-audit-explorer/internal/jcs"; echo "No impacted package for this shard; running $packages as a placeholder."
+          fi
           echo "$packages"
           # shellcheck disable=SC2086
           go test -count=1 -timeout 25m -coverprofile=go-linux.cover -skip '^TestRunHost(KeepsRecordingWhenThePortIsBusyAndTakesItLater|StopWhileWaitingForAPortReturns)$' -json $packages > go-test.json
@@ -732,16 +835,23 @@ jobs:
       CODE: ${{ needs.changes.outputs.code }}
       LINT: ${{ needs.linux-lint.result }}
       TESTS: ${{ needs.linux-tests.result }}
+      RUN_GO: ${{ needs.changes.outputs.run_go }}
     steps:
       - name: Every Linux gate passed
         shell: bash
         run: |
-          echo "changes=$CHANGES code=$CODE linux-lint=$LINT linux-tests=$TESTS"
+          echo "changes=$CHANGES code=$CODE run_go=$RUN_GO linux-lint=$LINT linux-tests=$TESTS"
           if [ "$CHANGES" != "success" ]; then echo "::error::The changes job did not succeed ($CHANGES)."; exit 1; fi
           if [ "$CODE" = "true" ]; then want=success; elif [ "$CODE" = "false" ]; then want=skipped; else echo "::error::The changes job gave no answer (code='$CODE')."; exit 1; fi
+          # linux-tests is skipped on a selected push to develop when no package is impacted (run_go=false).
+          wanttests=$want
+          if [ "$CODE" = "true" ]; then
+            if [ "$RUN_GO" = "true" ]; then wanttests=success; elif [ "$RUN_GO" = "false" ]; then wanttests=skipped; else echo "::error::The changes job gave no run_go answer ('$RUN_GO')."; exit 1; fi
+          fi
           bad=0
-          for pair in "linux-lint=$LINT" "linux-tests=$TESTS"; do
-            if [ "${pair#*=}" != "$want" ]; then echo "::error::${pair%%=*} is ${pair#*=}, expected $want."; bad=1; fi
+          for pair in "linux-lint=$LINT:$want" "linux-tests=$TESTS:$wanttests"; do
+            w="${pair##*:}"; pair="${pair%:*}"
+            if [ "${pair#*=}" != "$w" ]; then echo "::error::${pair%%=*} is ${pair#*=}, expected $w."; bad=1; fi
           done
           exit $bad
 
@@ -758,7 +868,7 @@ jobs:
     # The weights only balance the load; a missing or stale number makes a shard slower, it never drops a package.
     name: go-race (${{ matrix.shard }}/4)
     needs: changes
-    if: ${{ needs.changes.outputs.code == 'true' }}
+    if: ${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.run_go == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -793,13 +903,21 @@ jobs:
       - name: Go - race detector (shard ${{ matrix.shard }} of 4, compared with the baselines)
         env:
           CGO_ENABLED: "1"
+          SELECTED_PACKAGES: ${{ needs.changes.outputs.packages }}
         run: |
           set +e
           # The split itself is tested first, and a shard that comes back empty fails (it would otherwise run no tests and pass).
           node tools/ci/test-shard.mjs || exit 1
-          node tools/ci/shard-go-packages.mjs --check --of 4 --weights tools/ci/go-race-shard-weights.json || exit 1
-          packages="$(node tools/ci/shard-go-packages.mjs --shard "${{ matrix.shard }}" --of 4 --weights tools/ci/go-race-shard-weights.json)"
-          [ -n "$packages" ] || { echo "::error::Race shard ${{ matrix.shard }} has no packages."; exit 1; }
+          list=()
+          if [ "$SELECTED_PACKAGES" != "all" ]; then printf '%s\n' $SELECTED_PACKAGES > "$RUNNER_TEMP/packages.txt"; list=(--packages "$RUNNER_TEMP/packages.txt"); fi
+          node tools/ci/shard-go-packages.mjs --check --of 4 --weights tools/ci/go-race-shard-weights.json "${list[@]}" || exit 1
+          packages="$(node tools/ci/shard-go-packages.mjs --shard "${{ matrix.shard }}" --of 4 --weights tools/ci/go-race-shard-weights.json "${list[@]}")"
+          if [ -z "$packages" ]; then
+            # A selected push to develop can leave a shard without a package. It runs one small, stable package so the steps after it still have a result.
+            # A full run never pads: an empty shard there means the split is broken.
+            [ "$SELECTED_PACKAGES" != "all" ] || { echo "::error::Race shard ${{ matrix.shard }} has no packages."; exit 1; }
+            packages="api-audit-explorer/internal/jcs"; echo "No impacted package for this shard; running $packages as a placeholder."
+          fi
           echo "$packages"
           # shellcheck disable=SC2086
           go test -race -count=1 -timeout 25m -skip '^TestRunHost(KeepsRecordingWhenThePortIsBusyAndTakesItLater|StopWhileWaitingForAPortReturns)$' -json $packages > go-race.json
