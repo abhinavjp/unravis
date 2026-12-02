@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "highlights": [],
+  "changes": [
+    "A server with no SQL Server no longer shows a false \"sqlHost\" entry in the recording's list of missing counter groups."
+  ]
+}

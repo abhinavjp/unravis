@@ -7,7 +7,7 @@ const { loadTypeScript } = require('./helpers/loadTs.cjs');
 // The Connect Redis popup, read at source level like the SQL one: its words, and what it never does with a password.
 const { REDISX_TEXT } = loadTypeScript('src/lib/copy/blackboxRedisConnectCopy.ts');
 const { lintCopy } = loadTypeScript('src/lib/copy/copylint.ts');
-const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
+const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8').split('\r\n').join('\n'); // a Windows checkout has CRLF
 const whole = read('src/components/BlackboxRedisConnect.svelte');
 const src = whole.replace(/<style>[\s\S]*<\/style>/, '');
 const script = ((src.match(/<script[^>]*>([\s\S]*?)<\/script>/) || [])[1] || '').replace(/^\s*\/\/.*$/gm, '').replace(/\s\/\/ .*$/gm, '');

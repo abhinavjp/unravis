@@ -363,3 +363,55 @@ func TestTrayPressDoesNothingWhenTheStatusMovedOnSinceTheMenuWasBuilt(t *testing
 	trayOnSelect(d)(idUpdate)
 	waitUntil(t, func() bool { return c.installs.Load() == 1 })
 }
+
+func TestTrayMenuShowsBlackboxLinesAndOpensTheScreen(t *testing.T) {
+	c := newTrayCalls(false)
+	d := c.withUpdater(server.UpdateStatus{Status: "latest", Current: "1.4.0"})
+	d.openTo = func(to string) { c.opened = append(c.opened, to) }
+	g := glance("a", "SERVER-A", "stopped")
+	d.blackbox = func() bbSnap {
+		return bbSnap{List: []server.BlackboxGlance{g}, Since: map[string]time.Time{"a": time.Now().Add(-10 * time.Minute)}}
+	}
+	items := trayMenu(d)
+	if len(items) > tray.MaxItems {
+		t.Fatalf("%d items", len(items))
+	}
+	var line, open *tray.Item
+	for i := range items {
+		switch items[i].ID {
+		case idBBLine:
+			line = &items[i]
+		case idBBOpen:
+			open = &items[i]
+		}
+	}
+	if line == nil || line.Disabled || line.Text != "Blackbox on SERVER-A: stopped" || open == nil {
+		t.Fatalf("items = %+v", items)
+	}
+	if st := trayState(d); !st.Attention || !strings.Contains(st.Tooltip, "SERVER-A stopped") {
+		t.Fatalf("state = %+v", st)
+	}
+	on := trayOnSelect(d)
+	on(idBBLine)
+	on(idBBOpen)
+	if len(c.opened) != 2 || c.opened[0] != "blackbox" || c.opened[1] != "blackbox" {
+		t.Fatalf("opened = %v", c.opened)
+	}
+	// A line that is only information does nothing when pressed.
+	g = glance("a", "SERVER-A", "running")
+	c.opened = nil
+	on(idBBLine)
+	if len(c.opened) != 0 {
+		t.Fatalf("opened = %v", c.opened)
+	}
+}
+
+func TestTrayMenuWithoutBlackboxIsUnchanged(t *testing.T) {
+	d := newTrayCalls(false).deps()
+	d.blackbox = func() bbSnap { return bbSnap{} }
+	for _, it := range trayMenu(d) {
+		if it.ID == idBBLine || it.ID == idBBOpen {
+			t.Fatalf("Blackbox item with none saved: %+v", it)
+		}
+	}
+}

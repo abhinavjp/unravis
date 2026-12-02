@@ -29,7 +29,7 @@ has been updated (or is updating); say what happens on a server that has only Bl
 
 ## Indicators (what the tray says)
 
-Tooltip, 127 characters at most: `Unravis 1.4.0-rc.62 · up to date` / `... · update ready, restart to finish` / `... · Blackbox: last sample 12 s ago`.
+Tooltip, 127 characters at most: `Unravis 1.4.0-rc.62 · up to date` / `... · update ready, restart to finish` / `... · Blackbox: last reading 12 s ago`.
 
 Icon: the normal icon; a small dot on it only when attention is needed (update ready and waiting, update failed or rolled back, Blackbox stopped
 or silent for more than 5 minutes). One dot colour per kind is not needed: the menu says what.
@@ -40,7 +40,7 @@ Menu (flat, as the validator needs), top to bottom:
 | --- | --- |
 | `Unravis 1.4.0-rc.62 (rc channel)` | greyed, the installed version |
 | `Up to date, checked 3 minutes ago` / `Update 1.4.0-rc.63 ready: Restart now` / `Updating to 1.4.0-rc.63...` / `Update failed: see Updates` | one line; clickable only when it is an action |
-| `Blackbox: recording, last sample 12 s ago` | greyed; only when a recorder is known; `Blackbox: stopped` is a clickable line that opens its screen |
+| `Blackbox: recording, last reading 12 s ago` | greyed; only when a recorder is known; `Blackbox: stopped` is a clickable line that opens its screen |
 | `Code mode is on` | only while on; opens its settings |
 | separator | |
 | `Open Unravis` | |
@@ -68,7 +68,9 @@ surface than this needs, so the click is the action. (A real button is a later o
 | An unattended update is about to restart the app | `Unravis is updating and will restart in a moment` (one notice, then the restart) | nothing |
 | A Blackbox this app knows changes version | `Blackbox on SERVER-A has been updated to 1.4.0-rc.63` | Blackbox screen |
 | A Blackbox update failed or rolled back | `Blackbox on SERVER-A could not update` / `It keeps recording on 1.4.0-rc.62.` | Blackbox screen |
-| A Blackbox stops answering | `Blackbox on SERVER-A has stopped recording` | Blackbox screen |
+| A Blackbox recorder stops (clean stop seen in its own record) | `Blackbox on SERVER-A has stopped recording` | Blackbox screen |
+
+A recorder that is only not answering (crashed, hung, share unreachable) shows in the menu line as "not answering" but gets no dot and no pop-up: a clean stop is certain, a silent link is not, and the pop-up must never be a false alarm. A stop is told once, named by when it began (by the recorder alone when it has no last reading), so a restart of Unravis or one look that cannot reach the recorder never tells it again; a stop older than 24 hours keeps the dot but gets no pop-up. A refused read key reads "key not accepted".
 
 Not notified: no-change checks, "downloading", update held by the control file, and anything while the person has Windows "Do not disturb" on
 (Windows already hides it; the tray dot and the Updates page still show it). At most one notice per event, remembered by `from→to` so a restart
@@ -83,12 +85,12 @@ does not repeat it; a rollback notice is shown once.
 | C. Optional per-user helper | A very small program (`unravis-blackbox-tray`) started at sign-in by the person who sits at the server: tray icon, version, the same indicator lines, the same notices, reads `127.0.0.1:7788/status`. Off unless asked; installing it is a normal per-user setup, no admin | Recommended where someone sits at the server |
 | D. Unravis app watches it | The Unravis app (any PC) lists the server as a Blackbox it knows; it already reads its `/status`; it raises the notices in the table above | Recommended for everything else, and it is nearly built |
 
-Recommendation: **D first** (small, reuses `bbUpdate`), **then C as an optional extra** and **write an Event Log line for every Blackbox update
+Recommendation: **D first** (small, reuses `bbUpdate`), **then C as an optional extra** and **keep the Event Log lines the service already writes for every Blackbox update
 event** (started, done, rolled back, failed; version numbers only). C would reuse `internal/tray` unchanged, so it adds no second tray stack.
 
 How Blackbox updates itself, so the answer is complete: with the `managed-by-unravis` marker, Unravis updates it and the Blackbox waits; with none, the service
 checks the signed feed on its own interval, downloads, verifies, installs through the helper and rolls back when the new program does not answer. Either way
-the result is in `/status` (`update.state`, `update.result`), in the Event Log (to add), and, through D, in the notice.
+the result is in `/status` (`update.state`, `update.result`), in the Event Log (already written by the service), and, through D, in the notice.
 
 ## What must be built (after approval)
 
@@ -98,7 +100,7 @@ the result is in `/status` (`update.state`, `update.result`), in the Event Log (
 | 2 | Tray state: tooltip, dot, disabled info lines, the items above, fed by the existing update status and Blackbox status | `cmd/audit-explorer/trayapp.go` | M |
 | 3 | One-time notices on start: read `last-update.json`, remember the last version told, send the notice; the same for the "ready" state | `cmd/audit-explorer` + `internal/server/updater.go` | S |
 | 4 | Blackbox notices in the app: watch the version and update state of known recorders, notice on change or failure | `internal/server/blackbox.go` | M |
-| 5 | Event Log lines for Blackbox update events | `cmd/unravis-blackbox` | S |
+| 5 | Event Log lines for Blackbox update events: already there. The service's `SelfUpdater` writes started, finished, did not take and could not prepare lines to the Windows Event Log (no code needed) | `cmd/unravis-blackbox` | done |
 | 6 | Optional: `unravis-blackbox-tray` helper | new `cmd/` + `internal/tray` | M |
 | 7 | Tauri shell (BL-308) adopts 2 to 4 through the pipe; no second icon | `desktop/` | later |
 

@@ -587,11 +587,11 @@ func TestMongoGroupCloseClosesTheSession(t *testing.T) {
 	}
 }
 
-// Per-round caps over the M3 fixtures (serverstatus_big.json, replset_40.json): about twice the measured figure.
-// The same figures are in pgBudgets, which runs the group through the real recorder.
+// Per-round caps over the M3 fixtures (serverstatus_big.json, replset_40.json): about 1.5 times the measured figure.
+// pgBudgets holds the looser per-group row, which runs the group through the real recorder.
 const (
-	mongoRoundMaxBytes  = 27000 // measured about 13000 B
-	mongoRoundMaxAllocs = 240   // measured about 117 allocs
+	mongoRoundMaxBytes  = 19700 // measured 13137 B at most over 3 runs (2026-12-02)
+	mongoRoundMaxAllocs = 180   // measured 119 allocs at most over 3 runs
 )
 
 func TestMongoRoundBudgetBytesAndAllocs(t *testing.T) {

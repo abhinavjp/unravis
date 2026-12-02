@@ -166,6 +166,9 @@ func newSQLHostGroup(d GroupDeps) (Group, error) {
 		g.seenSig, g.haveSig = g.sqlSig(), true
 	}
 	prefixes, err := g.discover()
+	if errors.Is(err, errSQLHostNoPDH) {
+		return nil, errNotApplicable // no PDH on this OS, so no SQL host counters
+	}
 	if err != nil {
 		return nil, errSQLHostUnavailable
 	}
@@ -295,6 +298,11 @@ func (g *sqlHostGroup) Collect(now time.Time, dt float64) (any, error) {
 	}
 	if g.src == nil {
 		return nil, errSQLHostUnavailable
+	}
+	// No discovered SQL instance: nothing to read and nothing missing. Silent, and
+	// the process-set re-discovery above still notices a SQL Server installed later.
+	if len(g.targets) == 0 {
+		return nil, errNotApplicable
 	}
 	readings, err := g.src.Collect()
 	if err != nil {

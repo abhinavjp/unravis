@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "highlights": [
+    {
+      "label": "Blackbox in the tray",
+      "text": "The Unravis tray now shows how your Blackbox recorders are doing: recording and when the last sample came in, or stopped. It tells you once when a Blackbox has been updated, when its update failed, or when it stopped recording."
+    }
+  ],
+  "changes": [
+    "The tray menu has a Blackbox line and an Open Blackbox item whenever you have a recorder saved."
+  ]
+}
