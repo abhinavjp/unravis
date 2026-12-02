@@ -69,6 +69,14 @@
         {
           "label": "Blackbox",
           "text": "Narrow-screen and wording fixes found by screenshot review of the Blackbox lanes, the Redis and Mongo connect popups and the What happened tour: lane time labels no longer overlap on a phone, the empty password box no longer says Not shown again, the tutorial button is not offered when the recording could not be read, and the connect popups show the result in view."
+        },
+        {
+          "label": "Blackbox",
+          "text": "The hourly server facts now try to record the last boot time and the speed of each connected network adapter, stored in the recording for the timeline to use later (not yet confirmed on a real Windows server)."
+        },
+        {
+          "label": "Blackbox in the tray",
+          "text": "The Unravis tray now shows how your Blackbox recorders are doing: recording and when the last sample came in, or stopped. It tells you once when a Blackbox has been updated, when its update failed, or when it stopped recording."
         }
       ],
       "changes": [
@@ -196,7 +204,25 @@
         "MCP Blackbox tests: check the fake server's write errors",
         "MCP Blackbox: refresh the Code Mode d.ts golden (facts.state is untrusted), mark planted test paths",
         "UI test gate: Playwright flows for the Blackbox lanes, Redis and Mongo connect popups and the What happened tour, reviewed screenshots, fixes, standing gate in PIPELINE and the PR template",
-        "Update three copy tests to the reviewed wording"
+        "Update three copy tests to the reviewed wording",
+        "A server with no SQL Server no longer shows a false \"sqlHost\" entry in the recording's list of missing counter groups.",
+        "Both come from two read-only Windows calls once an hour: no new timer, no WMI, no PowerShell, and no address is read or stored.",
+        "If either cannot be read, the facts name it as unread instead of failing.",
+        "Homestretch (the releases dashboard): you can now open a run or a release row with the Space bar as well as Enter, and the page no longer scrolls when you do.",
+        "Homestretch dialogs now keep Tab inside them, close with Escape, and give the keyboard back to the button that opened them.",
+        "Homestretch stops waiting for a page read that never answers (after 20 seconds, 60 for releases) and says \"The server did not answer in time.\" The keyboard focus and scroll position now stay where they were when the page refreshes by itself.",
+        "If a case is reopened but cannot be loaded straight away, Unravis now says so and tells you to open it from All cases, instead of a general error.",
+        "The two tabs in the Connections window now work with a screen reader: it announces which tab is open, and the arrow keys, Home and End move between them.",
+        "The tray menu has a Blackbox line and an Open Blackbox item whenever you have a recorder saved.",
+        "Blackbox docs: correct WHOLE-STACK against the code (BL-807), SQL vs Brent Ozar checks research (BL-806)",
+        "Blackbox: a server with no SQL Server no longer lists sqlHost as missing (BL-805)",
+        "Two new tests read their source with CRLF checkouts in mind (the full CI on the Windows agent was red on develop)",
+        "What's new: notes and pictures for 0.1.0-rc.76",
+        "Tray: show saved Blackboxes with one-time notices (BL-780)",
+        "The Connect Redis popup test reads its source with CRLF in mind (last red test of the full CI on develop)",
+        "Blackbox facts: boot time and link speed (BL-820, BL-821)",
+        "Reopen that saved but could not open says so; Connections drawer tabs for screen readers (W-32, W-19)",
+        "Releases dashboard: Space on rows, dialog focus trap and focus return, 20 s fetch limit, focus and scroll kept on refresh (W-22, W-23)"
       ]
     },
     {

@@ -125,7 +125,7 @@ No Blackbox Go file mentions Mongo. WHOLE-STACK.md lists it as phase 3 needing s
 | Top processes | recorded | see section 5 | `blackbox/sample.go:19` |
 | Windows events | partly, **blocked** on UK-01 | allowlist of IDs only, not the full System or Application logs | `blackbox/events.go:30` |
 | VM (ballooning, steal) | partly | ballooned MB only; `stealPct` exists but is never written | `blackbox/vm.go:21`, `groups_types.go:220` |
-| Facts: OS build, versions, services, pending reboot, time zone | recorded | hourly | `blackbox/facts.go:19` |
+| Facts: OS build, versions, services, pending reboot, time zone, last boot time, link speed (BL-820, BL-821; unverified live) | recorded | hourly | `blackbox/facts.go:19` |
 | Paths: logs and config files (exists, size, time) | recorded | hourly, plus `paths.extra` | `blackbox/paths.go:78` |
 | Extra counters the owner adds | recorded (opt-in) | any Windows counter path | `blackbox/extracounters.go:16` |
 | Crash dumps | recorded | list only | `blackbox/dumps.go:50` |

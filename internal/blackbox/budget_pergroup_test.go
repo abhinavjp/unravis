@@ -106,7 +106,7 @@ var pgBudgets = map[string]groupBudget{
 	// measured about 13.1 kB, 119 allocs (serverStatus and replSetGetStatus every round)
 	"mongo": {maxBytesPerRound: 27000, maxAllocsPerRound: 240, core: true, fake: "in-memory Mongo session, 2000-connection serverStatus, 40-member replSetGetStatus"},
 	// measured about 33.7 kB, 222 allocs (one run; it runs once an hour)
-	"facts": {maxBytesPerRound: 68000, maxAllocsPerRound: 450, cadence: time.Hour, cadenceKind: cadenceCatalogue, marker: markerNone, fake: "fake registry, 40 services, 30 certificates"},
+	"facts": {maxBytesPerRound: 68000, maxAllocsPerRound: 450, cadence: time.Hour, cadenceKind: cadenceCatalogue, marker: markerNone, fake: "fake registry, boot time, 8 links, 40 services, 30 certificates"},
 	// measured 2456 B, 22 allocs (one run; it runs once an hour)
 	"paths": {maxBytesPerRound: 5000, maxAllocsPerRound: 45, cadence: time.Hour, cadenceKind: cadenceCatalogue, marker: markerNone, fake: "fake file stat, 20 extra paths"},
 	// measured 5400 B, 21 allocs
@@ -283,7 +283,10 @@ func pgFactsRead() *FactsGroup {
 	f := &FactsGroup{
 		OS: "Windows Server 2019 Standard 17763.5936", DotNetRelease: 528372, IIS: "10.0",
 		SQL:      map[string]string{"MSSQLSERVER": "15.0.4375.4 Enterprise Edition", "REPORTING": "15.0.4375.4 Standard Edition"},
-		TimeZone: "GMT Standard Time",
+		TimeZone: "GMT Standard Time", BootTime: "2026-12-01T03:04:05Z",
+	}
+	for i := 0; i < 8; i++ {
+		f.LinkMbps = append(f.LinkMbps, LinkFact{Name: fmt.Sprintf("Ethernet %d", i), Mbps: 10000})
 	}
 	for i := 0; i < 40; i++ {
 		f.Services = append(f.Services, ServiceFact{Name: fmt.Sprintf("Service%02d", i), State: "running", Start: "auto"})
