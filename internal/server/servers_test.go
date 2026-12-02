@@ -51,6 +51,7 @@ type fakeSrvSvc struct {
 	lastPlan    pull.Request
 	lastMachine string
 	pullMachine string
+	pullFresh   bool
 	machines    []service.MachineView
 	machinesErr error
 	history     blackbox.ConfigHistory
@@ -103,10 +104,11 @@ func (f *fakeSrvSvc) Plan(_ context.Context, _, _ string, req pull.Request) (pul
 	return pull.Plan{Kind: req.Kind, Dir: req.Dir, Bytes: 10, Files: []pull.PlanFile{{Name: "a.log", Size: 10}}}, nil
 }
 
-func (f *fakeSrvSvc) Pull(ctx context.Context, id, machine string, req pull.Request, jobID string, progress func(pull.Progress)) (service.Pulled, error) {
+func (f *fakeSrvSvc) Pull(ctx context.Context, id, machine string, req pull.Request, jobID string, progress func(pull.Progress), fresh bool) (service.Pulled, error) {
 	f.mu.Lock()
 	f.pulls = append(f.pulls, jobID)
 	f.pullMachine = machine
+	f.pullFresh = fresh
 	f.mu.Unlock()
 	progress(pull.Progress{
 		JobID: jobID, File: "a.log", FilesTotal: 2, FilesDone: 1, JobBytes: 5,
@@ -129,7 +131,9 @@ func (f *fakeSrvSvc) Pull(ctx context.Context, id, machine string, req pull.Requ
 	res := f.pulled
 	res.JobID, res.Server, res.Kind = jobID, id, req.Kind
 	for _, file := range res.Files {
-		progress(pull.Progress{JobID: jobID, CompletedFile: &file})
+		if !file.Reused {
+			progress(pull.Progress{JobID: jobID, CompletedFile: &file})
+		}
 	}
 	return res, f.pullErr
 }
@@ -378,8 +382,9 @@ func TestServersPullAuditsFileBytesAndHash(t *testing.T) {
 	s := newSrvEnv(t, false)
 	e := s.mustAdd()
 	checksum := strings.Repeat("a", 64)
-	s.svc.pulled = service.Pulled{Result: pull.Result{Bytes: 4, Files: []pull.FileResult{
+	s.svc.pulled = service.Pulled{Result: pull.Result{Bytes: 4, ReusedFiles: 1, ReusedBytes: 8, Files: []pull.FileResult{
 		{Name: "a.log", RawBytes: 4, SHA256: checksum, Status: "done", Note: srvSecretSentinel},
+		{Name: "b.log", OutBytes: 8, Status: "done", Reused: true, ReusedFrom: "old-job"},
 	}}}
 	res := s.e.json(http.MethodPost, "/api/servers/"+e.ID+"/pulls", `{"kind":"iis","dir":"C:\\inetpub\\logs"}`)
 	if res.Code != http.StatusAccepted {
@@ -394,6 +399,26 @@ func TestServersPullAuditsFileBytesAndHash(t *testing.T) {
 	}
 	if rec := records[1]; rec.Verb != "read" || rec.Path != `C:\inetpub\logs\a.log` || rec.Bytes != 4 || rec.SHA256 != checksum || rec.Outcome != remoteaudit.OK {
 		t.Fatalf("unexpected read record: %+v", rec)
+	}
+	if rec := records[2]; rec.Bytes != 4 || rec.Reason != "Pull completed. Reused 1 files (8 bytes)." {
+		t.Fatalf("unexpected finish record: %+v", rec)
+	}
+}
+
+func TestServersPullPassesFresh(t *testing.T) {
+	s := newSrvEnv(t, false)
+	e := s.mustAdd()
+	res := s.e.json(http.MethodPost, "/api/servers/"+e.ID+"/pulls", `{"kind":"iis","dir":"C:\\inetpub\\logs","fresh":true}`) // winok: remote Windows path sent as data
+	if res.Code != http.StatusAccepted {
+		t.Fatalf("start = %d %s", res.Code, res.Body)
+	}
+	var v srvJobView
+	decodeBody(t, res, &v)
+	s.waitJob(e.ID, v.ID, "done")
+	s.svc.mu.Lock()
+	defer s.svc.mu.Unlock()
+	if !s.svc.pullFresh {
+		t.Fatal("pull service did not receive fresh")
 	}
 }
 

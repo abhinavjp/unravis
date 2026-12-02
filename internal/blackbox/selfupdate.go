@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"math/rand"
 	"os"
 	"path/filepath"
@@ -275,11 +276,11 @@ func (u *SelfUpdater) Reconcile(ctx context.Context) {
 		}
 		u.logf("update to %s finished", p.To)
 		u.forgetRetry()
-	} else if u.staleMarker(p) && !u.retriedBefore(p.To) {
+	} else if u.staleMarker(p) && !u.retriedBefore(p.To) && u.noteRetry(p.To) {
 		// The marker is old: the helper was most likely stopped before it swapped the program, so the update never ran to a result.
 		// That is not a failed update, so the version is offered again, once. If that try also ends without a result it is skipped.
+		// The retry is noted first and only goes ahead when the note was written: without it the guard cannot count (BL-717).
 		u.logf("an earlier update to %s never finished; staying on %s and trying %s once more", p.To, u.Version, p.To)
-		u.noteRetry(p.To)
 	} else {
 		u.logf("update to %s did not take; staying on %s and not trying %s again", p.To, u.Version, p.To)
 		u.tracker().Skip(p.To)
@@ -303,16 +304,30 @@ type retryNote struct {
 
 func (u *SelfUpdater) retryPath() string { return filepath.Join(u.Dir, retryName) }
 
-// retriedBefore says whether version already had its one extra try after a marker that was left without a result.
+// retriedBefore says whether version already had its one extra try after a marker that was left without a result. The guard
+// fails closed: a note that is missing means no earlier try, but a note that cannot be read, is too big or is not valid is
+// read as "already tried", so a damaged file cannot give a version unlimited tries.
 func (u *SelfUpdater) retriedBefore(version string) bool {
 	var n retryNote
 	data, err := os.ReadFile(u.retryPath())
-	return err == nil && len(data) <= 1024 && json.Unmarshal(data, &n) == nil && n.To == version
+	if errors.Is(err, fs.ErrNotExist) {
+		return false
+	}
+	if err != nil || len(data) > 1024 || json.Unmarshal(data, &n) != nil {
+		return true
+	}
+	return n.To == version
 }
 
-func (u *SelfUpdater) noteRetry(version string) {
+// noteRetry records the one extra try and says whether it did. A false answer means the guard could not be written, and the
+// caller must not retry: a retry that cannot be counted could repeat on every restart.
+func (u *SelfUpdater) noteRetry(version string) bool {
 	b, _ := json.Marshal(retryNote{To: version})
-	_ = os.WriteFile(u.retryPath(), b, 0o600)
+	if err := writeFileAtomic(u.retryPath(), b, 0o600); err != nil {
+		u.logf("cannot record the retry of %s (%v); not trying it again", version, err)
+		return false
+	}
+	return true
 }
 
 func (u *SelfUpdater) forgetRetry() { _ = os.Remove(u.retryPath()) }

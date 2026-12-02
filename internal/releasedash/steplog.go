@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -100,25 +101,33 @@ type LogLine struct {
 // page at a time and every page used to unpack, redact and index the whole log again (a 64 MiB CI log took 22 s and 1.4 GB each time).
 // See memo for how it is kept. The returned lines are shared: callers must not change them.
 func ReadLog(dir, name string, names []string) (lines []LogLine, cut bool, err error) {
+	lines, cut, _, err = ReadLogRev(dir, name, names)
+	return lines, cut, err
+}
+
+// ReadLogRev is ReadLog that also answers the fold revision of the log (see foldRev). It is worked out once, when the
+// log is read into the cache, so a page of a long log does not count the folded blocks of every line again.
+func ReadLogRev(dir, name string, names []string) (lines []LogLine, cut bool, rev int, err error) {
 	if !validLogName(name) {
-		return nil, false, os.ErrNotExist
+		return nil, false, 0, os.ErrNotExist
 	}
 	path := filepath.Join(dir, logsDir, name)
 	fi, err := os.Stat(path) //nolint:gosec // the name passed validLogName above; the folder is the release data folder
 	if err != nil {
-		return nil, false, err
+		return nil, false, 0, err
 	}
 	key := logKey{path: path, names: strings.Join(names, "\x00"), size: fi.Size(), mod: fi.ModTime().UnixNano()}
 	r, err := logCache.get(key, ciLogRE.MatchString(name), func(r readLogResult) int { return len(r.lines) + 1 }, func() (readLogResult, error) {
 		l, c, e := readLogFile(path, name, names)
-		return readLogResult{l, c}, e
+		return readLogResult{lines: l, cut: c, rev: foldRev(l)}, e
 	})
-	return r.lines, r.cut, err
+	return r.lines, r.cut, r.rev, err
 }
 
 type readLogResult struct {
 	lines []LogLine
 	cut   bool
+	rev   int // foldRev of lines, worked out once when the entry is made
 }
 
 // 24 logs and 600 000 lines: about one full CI log plus the run logs of a release, which the detail page reads on every poll.
@@ -350,11 +359,15 @@ type ciReader struct {
 
 func (c *ciReader) Close() error { _ = c.gz.Close(); return c.f.Close() }
 
+// foldRevRuns counts the times foldRev ran (a test reads it to see that a cached log is not counted again).
+var foldRevRuns atomic.Int64
+
 var foldNoteRE = regexp.MustCompile(`^\((\d+) earlier copies of this status block are folded away`)
 
 // foldRev is the number of status blocks folded away in the lines. While a release is still running every new block folds the
 // previous one, which rewrites lines the page already has; the page watches this number and reloads the log from the top when it changes.
 func foldRev(lines []LogLine) int {
+	foldRevRuns.Add(1)
 	n := 0
 	for _, l := range lines {
 		if m := foldNoteRE.FindStringSubmatch(l.Text); m != nil {

@@ -54,7 +54,7 @@ func cmdRunPR(ctx context.Context, args []string, stdout, stderr io.Writer, envi
 	fs.Var(&wfFor, "workflow-for", "base=file.yml: the workflow that gates pull requests into base (repeatable; replaces the defaults)")
 	fs.Var(&protect, "protect", "extra path read from the base branch for pull requests of non-owners (repeatable; added to the defaults)")
 	fs.Var(&vars, "var", "vars context value k=v (repeatable)")
-	fs.Var(&trustedBase, "trusted-base", "extra base branch a pull request of a non-owner may run into (repeatable; the bases of --workflow-for are always trusted)")
+	fs.Var(&trustedBase, "trusted-base", "extra base branch a pull request may run into (the owner's too) (repeatable; the bases of --workflow-for are always trusted)")
 	fs.Var(&allowEnv, "allow-env", "NAME of an environment variable steps may see (repeatable; the default is a short allow-list)")
 	pos, err := parseInterspersed(fs, args)
 	if err != nil {

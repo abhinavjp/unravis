@@ -70,6 +70,11 @@ type Deps struct {
 	Recorder Recorder
 	Info     func() Info
 	Budgets  Budgets // zero value: DefaultBudgets
+	// Source names the process behind a request to the enroll and claim routes (the app gives the pid of the pipe peer). Nil: every request has one source.
+	Source func(*http.Request) string
+	// CallRate is the most calls one host may make a minute, of every tool class (SWP-1125-1). Zero fields: DefaultCallRate. Tests that make
+	// hundreds of calls on a clock that does not move set a high one.
+	CallRate RateLimit
 	// Code runs unravis_types and unravis_execute (BL-574). Nil: both tools are refused as "code mode is off".
 	Code CodeBackend
 	Now  func() time.Time
@@ -122,7 +127,8 @@ type Dispatcher struct {
 	d Deps
 
 	lim     *limiter
-	flights *flights // identical comparisons that are running (BL-350)
+	rate    *bucketSet // the call-rate limit of every host, all tool classes (callrate.go)
+	flights *flights   // identical comparisons that are running (BL-350)
 	mu      sync.Mutex
 	perProf map[string]int
 	total   int
@@ -145,7 +151,11 @@ func NewDispatcher(d Deps) (*Dispatcher, error) {
 		d.Info = func() Info { return Info{} }
 	}
 	d.Grants.OnRevoke(d.Backend.Forget)
-	return &Dispatcher{d: d, lim: newLimiter(d.Budgets), flights: newFlights(), perProf: map[string]int{}, byCall: map[string]context.CancelFunc{}}, nil
+	if d.Source != nil {
+		d.Grants.SetEnrollSource(d.Source)
+	}
+	d.Recorder = newDeniedGate(d.Recorder, d.Now) // SWP-1125-1: one denied row per profile, tool and reason a minute
+	return &Dispatcher{d: d, lim: newLimiter(d.Budgets), rate: newBucketSet(d.CallRate.orDefault(DefaultCallRate), maxRateKeys, d.Now), flights: newFlights(), perProf: map[string]int{}, byCall: map[string]context.CancelFunc{}}, nil
 }
 
 // refuse is an answer that carries no result.
@@ -212,6 +222,10 @@ func (s *Dispatcher) Call(ctx context.Context, header string, body []byte) (int,
 
 // CallAs is Call for a caller Authenticate has already accepted (the route authenticates before it reads the body).
 func (s *Dispatcher) CallAs(ctx context.Context, pr Principal, body []byte) (int, Answer) {
+	// The call-rate limit comes first: a host that loops costs a token check and nothing else, whatever it asks for.
+	if st, a, ok := s.admitRate(pr); !ok {
+		return st, a
+	}
 	var req callReq
 	if status, a, ok := parseCall(body, &req); !ok {
 		return status, a

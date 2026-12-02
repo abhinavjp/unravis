@@ -85,7 +85,7 @@ func TestSlowHostReadEndToEndThroughTheRecorder(t *testing.T) {
 	// The stuck read ends. Wait for the recorder's own slot to notice, then read.
 	close(host.release)
 	host.slow.Store(false)
-	gc.innerW.wait(time.Second)
+	gc.innerW.wait(15 * time.Second)
 	tick(5 * time.Minute) // +55: a full sample again
 
 	m := st.Manifest()

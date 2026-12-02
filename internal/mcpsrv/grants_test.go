@@ -7,6 +7,9 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -623,8 +626,12 @@ func TestDenyAndRemove(t *testing.T) {
 func TestProfileLimit(t *testing.T) {
 	e := newEnv(t)
 	for i := 0; i < MaxProfiles; i++ {
-		if _, err := e.g.Enroll(ctx, req("h"+strings.Repeat("a", i%10)+string(rune('a'+i/10)), nonce(t))); err != nil {
+		id := "h" + strings.Repeat("a", i%10) + string(rune('a'+i/10))
+		if _, err := e.g.Enroll(ctx, req(id, nonce(t))); err != nil {
 			t.Fatalf("%d: %v", i, err)
+		}
+		if _, err := e.g.Approve(ctx, id, appr()); err != nil { // approved hosts do not count against the pending cap
+			t.Fatalf("approve %d: %v", i, err)
 		}
 	}
 	if _, err := e.g.Enroll(ctx, req("one-more", nonce(t))); !errors.Is(err, ErrTooManyProfiles) {
@@ -632,6 +639,81 @@ func TestProfileLimit(t *testing.T) {
 	}
 	if err := e.g.CreatePending(ctx, "one-more"); !errors.Is(err, ErrTooManyProfiles) {
 		t.Fatalf("create over the limit: %v", err)
+	}
+}
+
+// SWP-1125-3: junk enrolls cannot use up the places of real hosts. MaxPending hosts may wait; the next enroll is refused with a plain
+// answer, the same host can still ask again (it already waits), the person's own "Add host" still works, and approving or removing a
+// waiting host makes room.
+func TestPendingCap(t *testing.T) {
+	e := newEnv(t)
+	for i := 0; i < MaxPending; i++ {
+		if _, err := e.g.Enroll(ctx, req(fmt.Sprintf("junk-%02d", i), nonce(t))); err != nil {
+			t.Fatalf("%d: %v", i, err)
+		}
+	}
+	if _, err := e.g.Enroll(ctx, req("junk-over", nonce(t))); !errors.Is(err, ErrTooManyPending) {
+		t.Fatalf("over the pending cap: %v", err)
+	}
+	if _, err := e.db.Get(ctx, "junk-over"); !errors.Is(err, mcpaudit.ErrNotFound) {
+		t.Fatalf("a refused enroll left a row: %v", err)
+	}
+	// the answer on the wire is a 429 with words the person can act on
+	rec := httptest.NewRecorder()
+	writeErr(rec, ErrTooManyPending)
+	if rec.Code != http.StatusTooManyRequests || !strings.Contains(rec.Body.String(), "waiting for approval") || !strings.Contains(rec.Body.String(), "AI access") {
+		t.Fatalf("wire answer: %d %s", rec.Code, rec.Body.String())
+	}
+	// a host that already waits can enroll again (a second process contesting it), and the person can add one by hand
+	if _, err := e.g.Enroll(ctx, req("junk-00", nonce(t))); err != nil {
+		t.Fatalf("re-enroll of a waiting host: %v", err)
+	}
+	if err := e.g.CreatePending(ctx, "by-hand"); err != nil {
+		t.Fatalf("the person's own add: %v", err)
+	}
+	// approving one makes room for a real host, and the person's own add does not take that place
+	if _, err := e.g.Approve(ctx, "junk-01", appr()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.g.Enroll(ctx, req("junk-over", nonce(t))); err != nil {
+		t.Fatalf("after approving one: %v", err)
+	}
+	if _, err := e.g.Enroll(ctx, req("junk-over-2", nonce(t))); !errors.Is(err, ErrTooManyPending) {
+		t.Fatalf("the cap must hold again: %v", err)
+	}
+	if err := e.g.Remove(ctx, "junk-02"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.g.Enroll(ctx, req("junk-over-2", nonce(t))); err != nil {
+		t.Fatalf("after room was made by a removal: %v", err)
+	}
+}
+
+// The person's own pending hosts (added by hand, or reissued) do not use up the places meant for hosts that enroll themselves.
+func TestOwnerAddedPendingHostsDoNotCountTowardTheCap(t *testing.T) {
+	e := newEnv(t)
+	for i := 0; i < MaxPending+4; i++ {
+		if err := e.g.CreatePending(ctx, fmt.Sprintf("mine-%02d", i)); err != nil {
+			t.Fatalf("add %d: %v", i, err)
+		}
+	}
+	for i := 0; i < MaxPending; i++ {
+		if _, err := e.g.Enroll(ctx, req(fmt.Sprintf("self-%02d", i), nonce(t))); err != nil {
+			t.Fatalf("self-enrolled %d: %v", i, err)
+		}
+	}
+	if _, err := e.g.Enroll(ctx, req("self-over", nonce(t))); !errors.Is(err, ErrTooManyPending) {
+		t.Fatalf("16 self-enrolled must cap: %v", err)
+	}
+	// a reissued host is pending again with no digest: it frees nothing and takes nothing
+	if _, err := e.g.Approve(ctx, "self-00", appr()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.g.Reissue(ctx, "self-00"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.g.Enroll(ctx, req("self-over", nonce(t))); err != nil {
+		t.Fatalf("a reissued host used a place: %v", err)
 	}
 }
 

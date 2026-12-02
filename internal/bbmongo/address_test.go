@@ -30,8 +30,8 @@ func TestParseAddress(t *testing.T) {
 	}
 	bad := []string{
 		"", "   ", "localhost", "[::1]", "::1", "::1:27017",
-		"user:pass@localhost:27017", "mongodb://user:pass@localhost", "mongodb://user@localhost:27017", "@localhost:27017",
-		"mongodb+srv://cluster.example.test", "mongodb+srv://u:p@cluster.example.test",
+		"user:pass@localhost:27017", "mongodb://user:pass@localhost", "mongodb://user@localhost:27017", "@localhost:27017", // trufflehog:ignore
+		"mongodb+srv://cluster.example.test", "mongodb+srv://u:p@cluster.example.test", // trufflehog:ignore
 		"localhost:0", "localhost:70000", "localhost:65536", "localhost:-1", "localhost:abc", "localhost:", "localhost:027017", "localhost:+1",
 		"mongodb://localhost:27017/", "mongodb://localhost/admin", "mongodb://localhost:27017?tls=true", "localhost:27017?x=1",
 		"a:27017,b:27017", "mongodb://a,b",
@@ -47,7 +47,7 @@ func TestParseAddress(t *testing.T) {
 }
 
 func TestParseAddressErrorNeverEchoesInput(t *testing.T) {
-	_, _, err := ParseAddress("mongodb://admin:hunter2-planted@host:27017")
+	_, _, err := ParseAddress("mongodb://admin:hunter2-planted@host:27017") // trufflehog:ignore
 	if err == nil {
 		t.Fatal("userinfo was accepted")
 	}

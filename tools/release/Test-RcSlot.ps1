@@ -393,6 +393,46 @@ try {
     $null = Act
     Check ([bool]($script:Runs | Where-Object { $_ -like 'Promote-Develop*' })) 'act: full path (not on master) runs Promote-Develop.ps1'
 
+    # Promote-Develop.ps1 refuses with exit 6 when there are no What's new notes for the next release: nothing a person can see changed. A skip, not a failure.
+    $noNotes = "There are no What's new notes for the release this promotion leads to (the newest entry is v0.1.0-rc.66, the newest release is v0.1.0-rc.66). Run tools\release\Prepare-WhatsNew.ps1, merge its pull request into develop and promote again."
+    $script:Release = Ok; $script:RelList = '[{"tagName":"v0.1.0-rc.67","isDraft":false}]'; $script:MasterHas = 0; $script:NewTagHas = 0
+    $ctx = @{ Tag = 'v0.1.0-rc.66'; GSha = $sha; ReleaseOnly = $false }
+    $script:Promote = Bad @($noNotes) 6
+    $r = Act
+    Check ($r.Outcome -eq 'skipped' -and $r.Reason -eq 'Nothing a person can see has changed since v0.1.0-rc.66; no release cut.' -and $r.Rc -eq '' -and $r.Previous -eq 'v0.1.0-rc.66' -and $r.GSha -eq $sha -and @($r.Carries).Count -eq 0) 'no notes (promote exit 6): outcome skipped with the plain reason naming the last release'
+    Check (-not ($script:Runs | Where-Object { $_ -like 'Release.ps1*' }) -and $script:Cleared -ge 1) 'no notes (promote exit 6): no release is run and the work tree is still cleaned'
+    $script:Promote = Bad @($noNotes) 1
+    $r = Act
+    Check ($r.Outcome -eq 'failed' -and $r.Reason -match '^promote: There are no What''s new notes') 'no notes: the same text with exit 1 stays failed (the exit code decides, not the words)'
+    $waiting = "2 What's new note file(s) are still waiting in docs/whatsnew/fragments (a.json, b.json). Run tools\release\Prepare-WhatsNew.ps1, merge the pull request it makes into develop, then promote again."
+    $script:Promote = Bad @($waiting) 1
+    $r = Act
+    Check ($r.Outcome -eq 'failed' -and $r.Reason -match '^promote: 2 What''s new note file\(s\) are still waiting' -and -not ($script:Runs | Where-Object { $_ -like 'Release.ps1*' })) 'waiting notes refusal stays failed'
+    foreach ($code in 2, 5, 7, 127, -1) {
+        $script:Promote = Bad @('promote said: other refusal') $code
+        $r = Act
+        Check ($r.Outcome -eq 'failed' -and $r.Reason -eq 'promote: promote said: other refusal') "other promote refusal (exit $code) stays failed"
+    }
+    $script:Promote = Bad @($noNotes) 6
+    $null = Act
+    Check (-not ($script:Runs | Where-Object { $_ -match 'NoUserVisibleChange' })) 'no notes: the slot never passes -NoUserVisibleChange'
+    # Whole run: exit 0, silent, status skipped, one log line, no housekeeping; a failure still exits 1 and prints.
+    $x = Run-Slot $goStep -Act { param($c) Invoke-SlotAct $c } -Dir ($script:CurDir = New-StateDir)
+    $s = Read-Status $x.Dir
+    Check ($x.Code -eq 0 -and -not $x.Text -and $s.outcome -eq 'skipped' -and $s.reason -eq 'Nothing a person can see has changed since v0.1.0-rc.66; no release cut.' -and $s.rc -eq '' -and $s.previous -eq 'v0.1.0-rc.66' -and $s.gSha -eq $sha) 'no notes, whole run: exit 0, silent, status.json skipped with the reason'
+    Check ((Get-Content -LiteralPath (Join-Path $x.Dir 'rc-slot.log') -Raw) -match ' skipped Nothing a person can see has changed since v0\.1\.0-rc\.66; no release cut\.' -and @(Get-Content -LiteralPath (Join-Path $x.Dir 'rc-slot.log')).Count -eq 1 -and $script:AfterCalls -eq 0) 'no notes, whole run: logged as skipped, no housekeeping'
+    $script:Promote = Bad @($waiting) 1
+    $x = Run-Slot $goStep -Act { param($c) Invoke-SlotAct $c } -Dir ($script:CurDir = New-StateDir)
+    $s = Read-Status $x.Dir
+    Check ($x.Code -eq 1 -and $x.Text -match 'rc slot: failed: promote: 2 What''s new note' -and $s.outcome -eq 'failed') 'waiting notes, whole run: exit 1, printed, status.json failed'
+    $script:Promote = Ok
+    $src = Get-Content -LiteralPath $script:RcSlotPath -Raw
+    $code = [regex]::Replace($src, "(?s)<#.*?#>", "")
+    Check (-not (@($code -split "`n" | Where-Object { $_ -match "NoUserVisibleChange" -and $_.TrimStart() -notmatch "^#" }).Count)) "Invoke-RcSlot.ps1: -NoUserVisibleChange appears only in comments and help text"
+    $pdSrc = (Get-Content -LiteralPath (Join-Path $here 'Promote-Develop.ps1') -Raw) -replace "`r`n", "`n"
+    Check ($pdSrc -match [regex]::Escape('Stop-Here $notesVerdict.Message $(if ($notesVerdict.State -eq ''missing'') { 6 } else { 1 })') -and $script:PromoteNoNotesExit -eq 6) 'Promote-Develop.ps1 exits 6 only for the "missing" notes verdict, the number the slot reads'
+    Check ([regex]::Matches($pdSrc, 'Stop-Here [^\n]*\b6\b').Count -eq 1 -and [regex]::Matches($pdSrc, '\bexit 6\b').Count -eq 0) 'Promote-Develop.ps1: exit code 6 is used in exactly one place'
+
     # the new rc must contain G
     $script:NewTagHas = 1
     $r = Act

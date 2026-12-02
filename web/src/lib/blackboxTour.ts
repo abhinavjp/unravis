@@ -1,4 +1,5 @@
-import { TOUR_STEP_COPY } from './copy/blackboxTourCopy';
+import type { TechCard } from './blackboxStatus';
+import { TOUR_STEP_COPY, connectTourCopy } from './copy/blackboxTourCopy';
 
 /**
  * The Blackbox first-run tour: what it remembers and the steps it walks. Pure TypeScript, no DOM, so it is tested on its own.
@@ -9,6 +10,8 @@ import { TOUR_STEP_COPY } from './copy/blackboxTourCopy';
  */
 
 export const TOUR_STORE = 'unravis.bbCharts.';
+/** The Connect step's own memory, same record shape, so the charts tour memory is never touched by it. */
+export const CONNECT_STORE = 'unravis.bbConnect.';
 
 export type TourStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 export interface TourSeen { recordingStart: string }
@@ -27,7 +30,7 @@ function storageOrNull(storage?: TourStorage): TourStorage | null {
   try { return storage ?? globalThis.localStorage ?? null; } catch { return null; }
 }
 // 'intro' is the charts intro strip's own key, not a server.
-const keyFor = (itemId: unknown): string | null => typeof itemId === 'string' && itemId !== '' && itemId !== 'intro' ? TOUR_STORE + itemId : null;
+const keyFor = (itemId: unknown, store = TOUR_STORE): string | null => typeof itemId === 'string' && itemId !== '' && itemId !== 'intro' ? store + itemId : null;
 
 /** The stored text as a plain record. Anything that is not a JSON object gives an empty record; an own "__proto__" key is dropped. */
 export function parseRecord(raw: string | null | undefined): Record<string, unknown> {
@@ -89,8 +92,8 @@ export function withoutTourSeen(raw: string | null | undefined): { text: string 
 }
 
 /** The stored record for a server (an empty record when there is none or it cannot be read). */
-export function readTourRecord(itemId: string, storage?: TourStorage): Record<string, unknown> {
-  const key = keyFor(itemId);
+export function readTourRecord(itemId: string, storage?: TourStorage, store = TOUR_STORE): Record<string, unknown> {
+  const key = keyFor(itemId, store);
   const s = storageOrNull(storage);
   if (!key || !s) return parseRecord(null);
   try { return parseRecord(s.getItem(key)); } catch { return parseRecord(null); }
@@ -99,8 +102,8 @@ export function readTourSeen(itemId: string, storage?: TourStorage): TourSeen | 
   return tourSeenOf(readTourRecord(itemId, storage));
 }
 /** Done and Skip tour call this. The latest stored record is read again just before writing, so chart settings are never lost. */
-export function markTourSeen(itemId: string, recordingStart: string, storage?: TourStorage): boolean {
-  const key = keyFor(itemId);
+export function markTourSeen(itemId: string, recordingStart: string, storage?: TourStorage, store = TOUR_STORE): boolean {
+  const key = keyFor(itemId, store);
   if (!key || timeOf(recordingStart) === null) return false;
   try {
     const s = storageOrNull(storage);
@@ -120,9 +123,21 @@ export function saveChartSettings(itemId: string, settings: { keys: string[]; lo
     return true;
   } catch { return false; }
 }
-/** The reset path: a forgotten or deleted recording starts over, so the tour may show again. Chart settings stay. */
+/** Should the one-step Connect tour open by itself for this server and recording start? Same rule as the charts tour, its own memory. */
+export function shouldOpenConnect(itemId: string, recordingStart: unknown, storage?: TourStorage): boolean {
+  return tourSeenDecision(readTourRecord(itemId, storage, CONNECT_STORE), recordingStart);
+}
+export function markConnectSeen(itemId: string, recordingStart: string, storage?: TourStorage): boolean {
+  return markTourSeen(itemId, recordingStart, storage, CONNECT_STORE);
+}
+/** The reset path: a forgotten or deleted recording starts over, so the tours may show again (the charts tour and the Connect step). Chart settings stay. */
 export function clearTourSeen(itemId: string, storage?: TourStorage): boolean {
-  const key = keyFor(itemId);
+  const charts = clearSeenIn(itemId, storage, TOUR_STORE);
+  const connect = clearSeenIn(itemId, storage, CONNECT_STORE);
+  return charts && connect;
+}
+function clearSeenIn(itemId: string, storage: TourStorage | undefined, store: string): boolean {
+  const key = keyFor(itemId, store);
   if (!key) return false;
   try {
     const s = storageOrNull(storage);
@@ -183,10 +198,20 @@ export const END_NO_CHARTS_STEP: TourStep = step('end-no-charts', 'tutorial-pane
 export const CONNECT_STEP: TourStep = step('connect-access', 'connect-access', 'status', true);
 
 /** The steps with the connect step placed right after the recording status, or unchanged when no section needs action. */
-export function withConnectStep(steps: TourStep[], needsAction: boolean): TourStep[] {
+export function withConnectStep(steps: TourStep[], needsAction: boolean, connect: TourStep = CONNECT_STEP): TourStep[] {
   const i = steps.findIndex((s) => s.id === 'recording-status');
   if (!needsAction || i < 0) return steps;
-  return [...steps.slice(0, i + 1), CONNECT_STEP, ...steps.slice(i + 1)];
+  return [...steps.slice(0, i + 1), connect, ...steps.slice(i + 1)];
+}
+
+/** The first card whose part needs action: Redis before MongoDB, as the cards are listed. */
+export const firstAccessCard = (cards: TechCard[]): TechCard | null => cards.find((c) => !!c.access && (c.id === 'redis' || c.id === 'mongo')) ?? null;
+
+/** The Connect step for the first card that needs action, worded for its state. Null when nothing needs action or the state has no words. */
+export function connectStepFromCards(cards: TechCard[]): TourStep | null {
+  const card = firstAccessCard(cards);
+  const copy = card && connectTourCopy(card.id === 'redis' ? 'redis' : 'mongo', card.access ?? '');
+  return copy ? { id: 'connect-access', title: copy.title, body: copy.body, target: at('connect-access'), layer: 'status', optional: true } : null;
 }
 
 export const FULL_STEPS: TourStep[] = [...HEADER_STEPS, ...HAPPENED_STEPS, END_STEP];
