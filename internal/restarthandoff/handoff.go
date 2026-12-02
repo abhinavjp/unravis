@@ -19,6 +19,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"time"
 
 	"api-audit-explorer/internal/mcp"
@@ -32,8 +34,15 @@ const FileName = "update-restart.json"
 // only costs the page its reload: the new copy then starts on a new address and opens its own page, as it always did.
 const Life = 2 * time.Minute
 
-// claimPrefix names a record being claimed. Anything left under this name by a crash is swept at the next Take.
+// claimPrefix names a record being claimed: ".restart-claim-<unix seconds>-<random>.json". Anything left under this name by a crash is swept
+// at the next Take, but not while it is younger than claimGrace, because another start that began a moment ago may own it.
 const claimPrefix = ".restart-claim-"
+
+// claimGrace is how long a claimed record is left alone by other starts' sweeps.
+const claimGrace = 10 * time.Second
+
+// tempGlob matches the temporary files Write makes. A crash between create and rename leaves one holding a token, so old ones are swept too.
+const tempGlob = ".restart-*.tmp"
 
 // The file operations, replaceable in tests (a locked file or a failed delete is not easy to make portably).
 var (
@@ -73,7 +82,7 @@ func Write(path string, port int, token string, now time.Time, secure func(file 
 	if err := removeFile(path); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return errors.New("an older restart handoff could not be removed")
 	}
-	temp, err := os.CreateTemp(dir, ".restart-*.tmp")
+	temp, err := os.CreateTemp(dir, tempGlob)
 	if err != nil {
 		return err
 	}
@@ -130,12 +139,12 @@ func readLimited(path string) ([]byte, error) {
 
 // claim moves the record to a name of its own and returns it. A start that loses the race, or cannot rename, gets nothing: the record is
 // never read in place, so one that cannot be deleted afterwards is not left where another start would find it.
-func claim(path string) (string, error) {
+func claim(path string, now time.Time) (string, error) {
 	var raw [8]byte
 	if _, err := rand.Read(raw[:]); err != nil {
 		return "", err
 	}
-	claimed := filepath.Join(filepath.Dir(path), claimPrefix+hex.EncodeToString(raw[:])+".json")
+	claimed := filepath.Join(filepath.Dir(path), claimPrefix+strconv.FormatInt(now.Unix(), 10)+"-"+hex.EncodeToString(raw[:])+".json")
 	if err := renameFile(path, claimed); err != nil {
 		return "", err
 	}
@@ -146,8 +155,8 @@ func claim(path string) (string, error) {
 // If the claim fails there is no record, and the original is deleted if that can be done. ok is true only for a record that is well
 // formed, has not expired (and does not claim to outlive Life, which a hand-edited file might), and names a usable port and token.
 func Take(path string, now time.Time) (rec Record, ok bool) {
-	sweepClaims(filepath.Dir(path))
-	claimed, err := claim(path)
+	sweepLeftovers(filepath.Dir(path), now)
+	claimed, err := claim(path, now)
 	if err != nil {
 		if !errors.Is(err, os.ErrNotExist) {
 			Remove(path)
@@ -171,10 +180,35 @@ func Take(path string, now time.Time) (rec Record, ok bool) {
 	return rec, true
 }
 
-// sweepClaims removes claimed records a crashed start left behind.
-func sweepClaims(dir string) {
-	old, _ := filepath.Glob(filepath.Join(dir, claimPrefix+"*.json"))
-	for _, name := range old {
+// sweepLeftovers removes what a crashed start or write left in dir: claimed records older than claimGrace (a younger one may be another
+// start's) and temporary files older than Life. A claim whose name has no readable time is treated as old.
+func sweepLeftovers(dir string, now time.Time) {
+	claims, _ := filepath.Glob(filepath.Join(dir, claimPrefix+"*.json"))
+	for _, name := range claims {
+		if claimIsYoung(filepath.Base(name), now) {
+			continue
+		}
 		Remove(name)
 	}
+	temps, _ := filepath.Glob(filepath.Join(dir, tempGlob))
+	for _, name := range temps {
+		if info, err := os.Stat(name); err == nil && now.Sub(info.ModTime()) >= Life {
+			Remove(name)
+		}
+	}
+}
+
+// claimIsYoung reads the claim time out of the file name. A time far in the future is not trusted either, so a bad name cannot keep a file.
+func claimIsYoung(base string, now time.Time) bool {
+	rest := strings.TrimPrefix(base, claimPrefix)
+	secs, _, found := strings.Cut(rest, "-")
+	if !found {
+		return false
+	}
+	at, err := strconv.ParseInt(secs, 10, 64)
+	if err != nil {
+		return false
+	}
+	age := now.Sub(time.Unix(at, 0))
+	return age >= -time.Hour && age < claimGrace
 }

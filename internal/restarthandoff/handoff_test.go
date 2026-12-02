@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -156,7 +157,7 @@ func TestTakeNeverLeavesAReadableRecordWhenTheDeleteFails(t *testing.T) {
 func TestTakeSweepsAClaimedRecordAnEarlierStartCouldNotDelete(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, FileName)
-	left := filepath.Join(dir, claimPrefix+"deadbeef00000000.json")
+	left := filepath.Join(dir, claimPrefix+"deadbeef00000000.json") // no readable time: old
 	if err := os.WriteFile(left, []byte(`{}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -250,5 +251,59 @@ func TestRemoveExpiredKeepsALiveRecordAndDeletesAnExpiredOrBrokenOne(t *testing.
 func TestRecordLifeIsShort(t *testing.T) {
 	if Life > 3*time.Minute {
 		t.Fatalf("a record left by a cancelled update must not outlive about two minutes, got %v", Life)
+	}
+}
+
+func TestTakeSweepsLeftoverTempFilesAndOldClaimsButNeverAFreshClaim(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, FileName)
+	old := base.Add(-time.Hour)
+	mk := func(name string, mtime time.Time) string {
+		t.Helper()
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(`{}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(p, mtime, mtime); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	staleTemp := mk(".restart-111.tmp", old)
+	freshTemp := mk(".restart-222.tmp", base.Add(-Life/2)) // a write in progress
+	staleClaim := mk(claimPrefix+strconv.FormatInt(base.Add(-time.Minute).Unix(), 10)+"-aa.json", base)
+	freshClaim := mk(claimPrefix+strconv.FormatInt(base.Add(-3*time.Second).Unix(), 10)+"-bb.json", base) // another start's, begun just now
+	if _, ok := Take(path, base); ok {
+		t.Fatal("nothing to take")
+	}
+	for _, gone := range []string{staleTemp, staleClaim} {
+		if _, err := os.Stat(gone); !os.IsNotExist(err) {
+			t.Errorf("%s should have been swept", filepath.Base(gone))
+		}
+	}
+	for _, kept := range []string{freshTemp, freshClaim} {
+		if _, err := os.Stat(kept); err != nil {
+			t.Errorf("%s is young and may belong to another start, but was deleted", filepath.Base(kept))
+		}
+	}
+}
+
+func TestAClaimMadeByTakeIsNotSweptByAnotherStartThatBeginsRightAfter(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, FileName)
+	if err := Write(path, 51234, token, base, nil); err != nil {
+		t.Fatal(err)
+	}
+	claimed, err := claim(path, base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sweepLeftovers(dir, base.Add(2*time.Second))
+	if _, err := os.Stat(claimed); err != nil {
+		t.Fatal("a claim two seconds old belongs to a start that may still be reading it")
+	}
+	sweepLeftovers(dir, base.Add(claimGrace))
+	if _, err := os.Stat(claimed); !os.IsNotExist(err) {
+		t.Fatal("a claim older than the grace is a leftover and goes")
 	}
 }

@@ -175,12 +175,21 @@ func (h *handler) updatePresence(w http.ResponseWriter, r *http.Request) {
 // copy holds the token. The route is public (no header) and keeps the host and origin checks; it takes POST with a JSON body only, and
 // refuses a request that a browser says came from another site.
 func (h *handler) pageReturnedAfterUpdate(w http.ResponseWriter, r *http.Request) {
+	// Only a request that fails counts against the limiter, and a valid proof never does: otherwise a local program flooding junk could make
+	// the real page's probes answer 429, which the page reads as "down". Checking the proof is one HMAC over a body capped at 4 KB, so
+	// every request can afford it; the limiter only turns a flood of failures into cheap 429 answers.
+	reject := func(status int, msg string) {
+		if !h.returns.allow() {
+			status, msg = http.StatusTooManyRequests, "Too many requests."
+		}
+		writeError(w, status, msg)
+	}
 	if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" {
-		writeError(w, http.StatusForbidden, "Not for other sites.")
+		reject(http.StatusForbidden, "Not for other sites.")
 		return
 	}
 	if mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mediaType != "application/json" {
-		writeError(w, http.StatusUnsupportedMediaType, "Expected JSON.")
+		reject(http.StatusUnsupportedMediaType, "Expected JSON.")
 		return
 	}
 	local, _ := r.Context().Value(http.LocalAddrContextKey).(*net.TCPAddr)
@@ -189,15 +198,11 @@ func (h *handler) pageReturnedAfterUpdate(w http.ResponseWriter, r *http.Request
 		Proof string `json:"proof"`
 	}
 	if h.token == "" || local == nil || json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body) != nil || !sessionproof.ValidNonce(body.Nonce) {
-		writeError(w, http.StatusBadRequest, "Invalid request.")
-		return
-	}
-	if !h.returns.allow() {
-		writeError(w, http.StatusTooManyRequests, "Too many requests.")
+		reject(http.StatusBadRequest, "Invalid request.")
 		return
 	}
 	if !sessionproof.VerifyReturnClient(h.token, local.Port, body.Nonce, body.Proof) {
-		writeError(w, http.StatusUnauthorized, "Invalid or missing session proof.")
+		reject(http.StatusUnauthorized, "Invalid or missing session proof.")
 		return
 	}
 	if h.pageReturned != nil {

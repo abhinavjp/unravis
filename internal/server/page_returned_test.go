@@ -145,15 +145,37 @@ func TestPageReturnedIsSafeUnderManyPagesAtOnce(t *testing.T) {
 	}
 }
 
-func TestPageReturnedIsLimitedAndTheLimitDoesNotTouchTheSessionProofRoute(t *testing.T) {
-	h := New(audit.NewDemo(time.Now()), nil, testToken, true)
-	nonce := newReturnNonce(t)
-	proof := sessionproof.ReturnClientProof(testToken, returnedPort, nonce)
+func TestPageReturnedLimitsFailuresButAFloodOfJunkNeverMakesAValidProofAnswer429(t *testing.T) {
+	var told atomic.Int32
+	h := New(audit.NewDemo(time.Now()), nil, testToken, true, WithPageReturned(func() { told.Add(1) }))
+	junk := newReturnNonce(t)
 	last := 0
-	for i := 0; i <= returnProofsPerWindow; i++ {
-		last = returnedRequest(t, h, nonce, proof, nil).Code
+	for i := 0; i < 2*returnProofsPerWindow+80; i++ {
+		last = returnedRequest(t, h, junk, "not-the-proof", nil).Code
 	}
 	if last != http.StatusTooManyRequests {
-		t.Fatalf("got %d after %d calls, want 429", last, returnProofsPerWindow+1)
+		t.Fatalf("got %d at the end of a junk flood, want 429", last)
+	}
+	// Other junk shapes are limited too, and still do not touch a valid proof.
+	if code := returnedRequest(t, h, "short", "x", nil).Code; code != http.StatusTooManyRequests {
+		t.Fatalf("got %d for a malformed nonce during a flood, want 429", code)
+	}
+	nonce := newReturnNonce(t)
+	res := returnedRequest(t, h, nonce, sessionproof.ReturnClientProof(testToken, returnedPort, nonce), nil)
+	if res.Code != http.StatusOK {
+		t.Fatalf("a valid proof got %d after a junk flood, want 200 (the page would read 429 as the app being down)", res.Code)
+	}
+	if told.Load() != 1 {
+		t.Fatalf("the starter was told %d times, want 1", told.Load())
+	}
+}
+
+func TestPageReturnedNeverLimitsValidProofs(t *testing.T) {
+	h := New(audit.NewDemo(time.Now()), nil, testToken, true)
+	for i := 0; i < 3*returnProofsPerWindow; i++ {
+		nonce := newReturnNonce(t)
+		if res := returnedRequest(t, h, nonce, sessionproof.ReturnClientProof(testToken, returnedPort, nonce), nil); res.Code != http.StatusOK {
+			t.Fatalf("valid proof %d got %d, want 200", i, res.Code)
+		}
 	}
 }
