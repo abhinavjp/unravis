@@ -113,6 +113,8 @@
     imported={done.imported}
     notImported={done.notImported}
     computers={done.computers}
+    {zone}
+    onReadAgain={(key, input) => void popup.readAgain(key, input)}
     onOpenTimeline={() => popup.openTimeline()}
     onImportMore={() => popup.importMore()}
   />
