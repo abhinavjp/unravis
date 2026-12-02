@@ -13,4 +13,4 @@ Left out, never zero: removable, network and optical drives (they are not asked 
 
 Cap: when more than 16 fixed volumes exist, the first 16 in the lister's order (drive letter order) are recorded and the rest are not recorded at all.
 
-Not measured live: the real call time of `GetDiskFreeSpaceEx` on a server with many drives, and a drive that hangs (the call runs on the tick goroutine, as the recordings-volume read already does). All figures above are over fakes.
+Not measured live: the real call time of `GetDiskFreeSpaceEx` on a server with many drives, and a drive that hangs (the read runs in its own goroutine and the tick waits at most 2 s for it, then uses the last reading). All figures above are over fakes.

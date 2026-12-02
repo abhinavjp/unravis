@@ -164,9 +164,9 @@ At every sample (`intervalSeconds`, 15 by default) it writes one line. Most sour
 - Free space of every fixed drive (up to 16, by drive letter), as a percent and in bytes.
 - The busiest processes: name, process id, start time, CPU seconds, CPU percent, working set, private bytes, handles and threads.
 - A catalogue of the `*.log` files found in `logPaths` (path, size, last write time). It does not open, copy or read the content of those files.
-- Web and network: HTTP queues, IIS, ASP.NET, TCP connections and resets, and the processes holding the most TCP sockets (process id and count only).
+- Web and network: HTTP queues, IIS, ASP.NET, TCP connections and resets, and the processes holding the most TCP sockets (process id, how many sockets, and how many of them are waiting or established; never a name or an address).
 - Runtime and programs: .NET memory and threads, CPU, memory and IO of the programs you watch (`targets`), and selected Windows events.
-- Server facts: versions, services, certificate end dates, the crash dump list, the places of logs and settings files (path, size, time, never content), and VM counters on a virtual machine.
+- Server facts: versions, services, certificate end dates, the crash dump list, the places of logs and settings files (path, size, time, never content), boot time and network link speeds, and VM counters on a virtual machine.
 - SQL Server on the same PC: host counters and the SQL ERRORLOG, apart from the deeper checks above.
 - Redis and MongoDB on the same PC, when you set them up (see Redis and MongoDB on the server). They need a read-only login.
 - Extra Windows counters and extra paths that you add yourself in `counters` and `paths`.
