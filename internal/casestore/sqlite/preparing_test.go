@@ -377,6 +377,9 @@ func TestFailedSeriesKeyBuildIsNotRetriedOnReopen(t *testing.T) {
 	attrBuildHook = func() { tries.Add(1) }
 	t.Cleanup(func() { attrBuildHook = nil })
 	t.Cleanup(func() { attrFailed.delete(cacheKey(c.dir)) })
+	clock := time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC)
+	attrFailed.setClock(func() time.Time { return clock })
+	t.Cleanup(func() { attrFailed.setClock(nil) })
 
 	c.attrIdx.Store(0)
 	c.ensureAttrIndexes()
@@ -399,6 +402,25 @@ func TestFailedSeriesKeyBuildIsNotRetriedOnReopen(t *testing.T) {
 	if got := c2.attrIdx.Load(); got != 2 || tries.Load() != before {
 		t.Fatalf("reopened: attrIdx=%d, tries %d -> %d: the failed build was tried again", got, before, tries.Load())
 	}
+	// the memory expires: a transient failure (busy database, a full disk that was freed) does not last until a restart
+	clock = clock.Add(attrFailedTTL - time.Second)
+	c2.attrIdx.Store(0)
+	c2.ensureAttrIndexes()
+	if tries.Load() != before {
+		t.Fatalf("tried again before the memory expired: %d", tries.Load())
+	}
+	clock = clock.Add(2 * time.Second)
+	c2.attrIdx.Store(0)
+	c2.ensureAttrIndexes()
+	if tries.Load() != before+1 || c2.attrIdx.Load() != 2 {
+		t.Fatalf("after expiry: tries=%d attrIdx=%d, want %d and a fresh failure remembered", tries.Load(), c2.attrIdx.Load(), before+1)
+	}
+	before = tries.Load()
+	c2.attrIdx.Store(0)
+	c2.ensureAttrIndexes()
+	if tries.Load() != before {
+		t.Fatal("the renewed failure was not remembered")
+	}
 	// clearing the memory (the case was erased or freed) lets a later case file of that name try again
 	attrFailed.delete(cacheKey(c2.dir))
 	c2.attrIdx.Store(0)
@@ -409,7 +431,7 @@ func TestFailedSeriesKeyBuildIsNotRetriedOnReopen(t *testing.T) {
 }
 
 func TestAttrFailedMemoryIsBounded(t *testing.T) {
-	f := &failedSet{m: map[string]struct{}{}}
+	f := &failedSet{m: map[string]time.Time{}}
 	for i := 0; i < 3*attrFailedMax; i++ {
 		f.add(fmt.Sprintf("case-%d", i))
 	}
@@ -419,5 +441,29 @@ func TestAttrFailedMemoryIsBounded(t *testing.T) {
 	f.add("case-last")
 	if !f.has("case-last") {
 		t.Fatal("the newest failure was not kept")
+	}
+}
+
+func TestAttrFailedMemoryExpires(t *testing.T) {
+	now := time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC)
+	f := &failedSet{m: map[string]time.Time{}, now: func() time.Time { return now }}
+	f.add("a")
+	now = now.Add(attrFailedTTL - time.Second)
+	if !f.has("a") {
+		t.Fatal("forgotten before the time ran out")
+	}
+	now = now.Add(time.Second)
+	if f.has("a") || len(f.m) != 0 {
+		t.Fatal("still remembered after the time ran out")
+	}
+	// a full set makes room by dropping the expired entries, not a live one
+	for i := 0; i < attrFailedMax; i++ {
+		f.add(fmt.Sprintf("old-%d", i))
+	}
+	now = now.Add(attrFailedTTL)
+	f.add("live")
+	f.add("newer")
+	if !f.has("live") || !f.has("newer") || len(f.m) != 2 {
+		t.Fatalf("expired entries were not the ones dropped: %d entries", len(f.m))
 	}
 }

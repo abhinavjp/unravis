@@ -1682,7 +1682,9 @@ func (c *Case) attrIndexHint(q casestore.EventQuery) string {
 // the import lock, so an import or a shutdown waits, and shutdown cancels it.
 // It never fails a query: when the build cannot finish (busy database, no space,
 // the case is closing) the query runs without the indexes, as slowly as before,
-// and a failed build is not tried again until the case is reopened.
+// and a failed build is not tried again by this handle, nor by a later open of
+// the same case file for attrFailedTTL (a busy database or a full disk can clear;
+// after that a query builds them again).
 //
 // It returns true only when an import held the lock and nothing was built; the
 // background build (startAttrBuild) then tries again, a query just goes on.

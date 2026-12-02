@@ -232,8 +232,10 @@ func (g *Grants) insertPending(ctx context.Context, p *mcpaudit.Profile) error {
 	return g.db.Insert(ctx, *p)
 }
 
-// checkPendingRoom refuses a new enroll while MaxPending hosts already wait for the person (SWP-1125-3). The person's own "Add host" and the
-// hosts they approved or removed do not count. Must be called with g.mu held.
+// checkPendingRoom refuses a new enroll while MaxPending hosts that enrolled themselves already wait for the person (SWP-1125-3).
+// A pending profile counts when a host has announced itself with a claim nonce (ClaimDigest is set). The ones the person made by hand
+// ("Add host") or reissued carry no digest until their host appears, so they never use up a place; approved, denied and removed hosts
+// do not count either. Must be called with g.mu held.
 func (g *Grants) checkPendingRoom(ctx context.Context) error {
 	all, err := g.db.List(ctx, MaxProfiles)
 	if err != nil {
@@ -241,7 +243,7 @@ func (g *Grants) checkPendingRoom(ctx context.Context) error {
 	}
 	n := 0
 	for _, p := range all {
-		if p.State == mcpaudit.StatePending {
+		if p.State == mcpaudit.StatePending && len(p.ClaimDigest) != 0 {
 			n++
 		}
 	}

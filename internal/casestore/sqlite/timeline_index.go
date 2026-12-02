@@ -51,34 +51,70 @@ var timelineFailed sync.Map
 
 // attrFailed is timelineFailed for the series-key indexes (BL-667): the case files whose index build failed in this process. A failed
 // build sets attrIdx=2 on the open case, but requests open and close the case all the time, so without this memory every open would start
-// the same failing scan again. It is bounded (attrFailedMax case files; past that an arbitrary one is forgotten and may be tried once
-// more) and cleared with timelineFailed when the case is erased, freed or found damaged (verifyCache.drop).
-var attrFailed = &failedSet{m: map[string]struct{}{}}
+// the same failing scan again. The memory expires after attrFailedTTL, because a failure can be a busy or locked database or a full disk
+// that is freed later, and the case should then get its indexes without a restart. It is bounded (attrFailedMax case files; past that an
+// arbitrary one is forgotten and may be tried once more) and cleared with timelineFailed when the case is erased, freed or found damaged
+// (verifyCache.drop).
+var attrFailed = &failedSet{m: map[string]time.Time{}}
 
-const attrFailedMax = 256
+const (
+	attrFailedMax = 256
+	attrFailedTTL = 10 * time.Minute
+)
 
 type failedSet struct {
-	mu sync.Mutex
-	m  map[string]struct{}
+	mu  sync.Mutex
+	m   map[string]time.Time // key -> when the failure was remembered
+	now func() time.Time     // nil means time.Now; tests set it with setClock
 }
 
+func (f *failedSet) clock() time.Time {
+	if f.now != nil {
+		return f.now()
+	}
+	return time.Now()
+}
+
+// setClock replaces the clock (tests only).
+func (f *failedSet) setClock(now func() time.Time) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.now = now
+}
+
+// has says whether a failure of key is remembered and still inside attrFailedTTL; an expired one is forgotten.
 func (f *failedSet) has(key string) bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	_, ok := f.m[key]
-	return ok
+	at, ok := f.m[key]
+	if !ok {
+		return false
+	}
+	if d := f.clock().Sub(at); d >= attrFailedTTL || d < 0 {
+		delete(f.m, key)
+		return false
+	}
+	return true
 }
 
 func (f *failedSet) add(key string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	now := f.clock()
 	if _, ok := f.m[key]; !ok && len(f.m) >= attrFailedMax {
-		for k := range f.m {
-			delete(f.m, k)
-			break
+		for k, at := range f.m { // drop the expired ones first; if none, an arbitrary one
+			if now.Sub(at) >= attrFailedTTL {
+				delete(f.m, k)
+			}
+		}
+		if len(f.m) >= attrFailedMax {
+			for k := range f.m {
+				delete(f.m, k)
+				break
+			}
 		}
 	}
-	f.m[key] = struct{}{}
+	f.m[key] = now
 }
 
 func (f *failedSet) delete(key string) {

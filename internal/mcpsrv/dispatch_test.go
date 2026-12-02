@@ -912,6 +912,23 @@ func TestDeniedGateRetriesAfterAFailedWrite(t *testing.T) {
 	}
 }
 
+// A grant change (a new profile revision) opens a new window: the first refusal under the new grant is recorded even inside the minute.
+func TestDeniedGateKeepsTheFirstRowAfterAGrantChange(t *testing.T) {
+	var rows []int
+	rec := recorderFunc(func(e mcpaudit.Event) error { rows = append(rows, e.ProfileRev); return nil })
+	now := time.Date(2026, 11, 23, 9, 0, 0, 0, time.UTC)
+	g := newDeniedGate(rec, func() time.Time { return now })
+	ev := mcpaudit.Event{ProfileID: "p", ProfileRev: 3, Tool: "audit_get_requests", Kind: mcpaudit.KindDenied, Code: "permission_required"}
+	_ = g.Record(ctx, ev)
+	_ = g.Record(ctx, ev)
+	ev.ProfileRev = 4 // the person changed the grant
+	_ = g.Record(ctx, ev)
+	_ = g.Record(ctx, ev)
+	if len(rows) != 2 || rows[0] != 3 || rows[1] != 4 {
+		t.Fatalf("rows by revision: %v (want one for 3 and one for 4)", rows)
+	}
+}
+
 type recorderFunc func(mcpaudit.Event) error
 
 func (f recorderFunc) Record(_ context.Context, e mcpaudit.Event) error { return f(e) }
