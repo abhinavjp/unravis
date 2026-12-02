@@ -32,7 +32,7 @@ Goal: cut the wall-clock of Unravis CI without lowering any gate. No test is ski
 
 ### Not done, on purpose
 
-- **`linux-gates` duplicates (item 5 of the brief): skipped.** The job is not in `build`'s needs and not on the critical path, and the docs refer to it by name. The risk is higher than the gain.
+- **`linux-gates` split (item 5, done 2026-12-02 in a follow-up).** The one 9 to 10 minute job set the length of the whole run. It is now three jobs side by side: `linux-lint` (vet, lint with the cached tool, the comparer self-test), `linux-tests` (the Linux Go tests with the baseline compare, in 4 shards that use the go-race weights) and `linux-gates`, a thin `always()` gate over both with the same result rule as `build`. The required check name `linux-gates` is unchanged. The web install, type check, tests and build are no longer repeated on Linux: the `web` job runs the same four commands. Nothing else was dropped; the Linux test compare against `docs/desktop/baseline-go-tests.txt` stays, per shard. The coverage profile artifact is now `go-linux-cover-1` to `-4`.
 - **Local pipeline (unravis-ci):** measured over the last 20 local runs: the `go-tests` shards serialize on the `desktop-first-instance` step-exclusive lock (about 450 s per shard), so more shards do not help locally. `go test -p` already defaults to the core count. A real local win needs the lock narrowed to the desktop-app packages. That is a Go/workflow change and is only recommended here.
 
 Weights only balance the load. Refresh them from a green run when a shard drifts (the per-package time is the last column of `go test` output, or the `Elapsed` of the package line in `go test -json`).
