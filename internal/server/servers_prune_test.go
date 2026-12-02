@@ -93,6 +93,40 @@ func TestServersPruneKeepsWhatIsInUse(t *testing.T) {
 	}
 }
 
+// A saved Blackbox that reaches the folder through a share (\\localhost\c$) is a path too, and the share spelling shares no text with
+// the folder, so only file identity sees it.
+func TestServersPruneKeepsFolderNamedThroughAShare(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("blackbox.ParseLocation only accepts Windows folder paths")
+	}
+	s := newSrvEnvPrune(t, true, true)
+	e := s.mustAdd()
+	old := s.oldJob(e.ID, prunedJobOld)
+	used := s.oldJob(e.ID, prunedJobBB)
+	vol := filepath.VolumeName(used)
+	if len(vol) != 2 || vol[1] != ':' {
+		t.Skip("the staging folder is not on a drive letter")
+	}
+	share := `\\localhost\` + vol[:1] + `$` + used[2:]
+	if _, err := os.Stat(share); err != nil {
+		t.Skipf("the admin share is not reachable here: %v", err)
+	}
+	loc, err := blackbox.ParseLocation(share)
+	if err != nil || loc.Kind != blackbox.LocShare {
+		t.Fatalf("parse %q: %+v %v", share, loc, err)
+	}
+	if _, err := s.bbs.Add(bbsaved.AddInput{Name: "through a share", Location: loc}); err != nil {
+		t.Fatal(err)
+	}
+	s.handler().srvPruneNow(false)
+	if _, err := os.Stat(used); err != nil {
+		t.Fatal("a folder a saved Blackbox reads through a share was removed")
+	}
+	if _, err := os.Stat(old); !os.IsNotExist(err) {
+		t.Fatal("the unused old job was not removed")
+	}
+}
+
 func TestServersPruneWithoutBlackboxListRemovesNothing(t *testing.T) {
 	s := newSrvEnvPrune(t, false, true)
 	e := s.mustAdd()

@@ -4,7 +4,7 @@ import (
 	"errors"
 	"time"
 
-	"api-audit-explorer/internal/blackbox"
+	"api-audit-explorer/internal/bbsaved"
 	"api-audit-explorer/internal/remote/pull"
 )
 
@@ -55,13 +55,7 @@ func (h *handler) srvPruneKeep() ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	var keep []string
-	for _, e := range list {
-		if e.Kind == blackbox.LocFolder {
-			keep = append(keep, e.Location, e.Canon)
-		}
-	}
-	return keep, nil
+	return bbsaved.KeepPaths(list), nil
 }
 
 // srvPruneNow runs one cleanup and logs one line. dry makes a plan only.
@@ -72,14 +66,11 @@ func (h *handler) srvPruneNow(dry bool) pull.PruneReport {
 		Keep:   h.srvPruneKeep,
 		DryRun: dry,
 		Claim:  h.servers.jobs.claim,
+		// The page forgets a finished pull as soon as its folder is gone, still under the claim, not after the whole run.
+		Removed: h.servers.jobs.drop,
 	})
-	for _, it := range rep.Items {
-		if it.Done {
-			h.servers.jobs.drop(it.Server, it.Job)
-		}
-	}
 	removed, removedBytes, kept, keptBytes := rep.Counts()
-	h.logEvent("servers.prune", "dryRun", dry, "removed", removed, "removedBytes", removedBytes, "kept", kept, "keptBytes", keptBytes, "stopped", rep.Err != "")
+	h.logEvent("servers.prune", "dryRun", dry, "removed", removed, "removedBytes", removedBytes, "kept", kept, "keptBytes", keptBytes, "stopped", rep.Err != "", "skipped", rep.Skipped)
 	return rep
 }
 

@@ -350,8 +350,8 @@ func TestPruneUnreadableMeansKeep(t *testing.T) {
 	dir := makeJob(t, root, pruneSrvA, jobOld1, days(30))
 	other := makeJob(t, root, pruneSrvB, jobOld1, days(30))
 
-	realRead, realLstat := pruneReadDir, pruneLstat
-	t.Cleanup(func() { pruneReadDir, pruneLstat = realRead, realLstat })
+	realRead, realLstat, realInfo := pruneReadDir, pruneLstat, pruneInfo
+	t.Cleanup(func() { pruneReadDir, pruneLstat, pruneInfo = realRead, realLstat, realInfo })
 
 	pruneReadDir = func(name string) ([]os.DirEntry, error) {
 		if filepath.Base(name) == "sub" {
@@ -368,18 +368,18 @@ func TestPruneUnreadableMeansKeep(t *testing.T) {
 	}
 
 	pruneReadDir = realRead
-	pruneLstat = func(name string) (os.FileInfo, error) {
-		if filepath.Base(name) == "a.log" {
+	pruneInfo = func(e os.DirEntry) (os.FileInfo, error) {
+		if e.Name() == "a.log" {
 			return nil, errors.New("access denied")
 		}
-		return realLstat(name)
+		return realInfo(e)
 	}
 	Prune(PruneOptions{Root: root, Now: pruneNow, Keep: noKeep})
 	if !exists(dir) || !exists(other) {
 		t.Fatal("a folder with an unreadable file was removed")
 	}
 
-	pruneLstat = realLstat
+	pruneLstat, pruneInfo = realLstat, realInfo
 	pruneReadDir = func(name string) ([]os.DirEntry, error) {
 		if name == root {
 			return nil, errors.New("access denied")

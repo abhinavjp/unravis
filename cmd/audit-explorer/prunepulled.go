@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"api-audit-explorer/internal/bbsaved"
-	"api-audit-explorer/internal/blackbox"
 	"api-audit-explorer/internal/remote/pull"
 )
 
@@ -40,13 +39,7 @@ func savedBlackboxFolders(getenv func(string) string) func() ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		var keep []string
-		for _, e := range entries {
-			if e.Kind == blackbox.LocFolder {
-				keep = append(keep, e.Location, e.Canon)
-			}
-		}
-		return keep, nil
+		return bbsaved.KeepPaths(entries), nil
 	}
 }
 
