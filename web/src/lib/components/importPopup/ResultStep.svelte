@@ -1,5 +1,7 @@
 <script lang="ts">
   import { POPUP_TEXT } from '../../copy/importPopupCopy';
+  import ResultFix from './ResultFix.svelte';
+  import type { NotImportedRow, ReadAgainInput } from './popupState.svelte';
 
   // Step 3 of the Import files popup, result (wireframe, "Step 3 result"). It says how many files came in, lists them by kind, lists the
   // files that were left out and why, and names the computers that were added. The popup draws its body and its footer in two places,
@@ -11,11 +13,17 @@
     onOpenTimeline,
     onImportMore,
     onSeeComputers,
+    onReadAgain = () => {},
+    zone = '',
     part = 'body'
   }: {
     imported: { name: string; count: number }[];
-    notImported: { name: string; reason: string }[];
+    notImported: NotImportedRow[];
     computers: string[];
+    /** Reads one left-out file again, with the fix the person gave. The popup still holds the file, so nothing is chosen again. */
+    onReadAgain?: (key: string, input: ReadAgainInput) => void;
+    /** The zone the case shows times in; offered when nothing better is known. */
+    zone?: string;
     onOpenTimeline: () => void;
     onImportMore: () => void;
     /** Opens the computer list. The link is always drawn; without a handler it does nothing. */
@@ -51,10 +59,13 @@
   {#if notImported.length > 0}
     <div class="result-section">
       <h4>{POPUP_TEXT.resultNotImported}</h4>
-      {#each notImported as file}
-        <div class="result-line">
-          <span class="rname">{file.name}</span>
-          <span class="rcount">{file.reason || POPUP_TEXT.resultNoType}</span>
+      {#each notImported as file (file.key)}
+        <div class="result-item">
+          <div class="result-line">
+            <span class="rname">{file.name}</span>
+            <span class="rcount">{file.reason || POPUP_TEXT.resultNoType}</span>
+          </div>
+          {#if file.fix !== null || file.again}<ResultFix row={file} {zone} {onReadAgain} />{/if}
         </div>
       {/each}
     </div>
@@ -95,6 +106,9 @@
   .result-section h4::before { content: "// "; color: var(--text-2); font-weight: 400; }
   .result-line { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line-soft); font-size: 13px; }
   .result-line:last-child { border-bottom: 0; }
+  .result-item { border-bottom: 1px solid var(--line-soft); padding-bottom: 6px; }
+  .result-item:last-child { border-bottom: 0; }
+  .result-item .result-line { border-bottom: 0; padding-bottom: 2px; }
   .rname { min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
   .rcount { margin-left: auto; padding-left: 12px; font-family: var(--mono); color: var(--text-2); font-size: 12px; text-align: right; }
 

@@ -47,11 +47,29 @@ export function loadHosts(force = false, api: HostsApi = realHostsApi): Promise<
   return inflight;
 }
 
-export type SaveHostResult = { ok: true; label: string } | { ok: false; reason: 'label' | 'zone' | 'taken' | 'locked' | 'failed' };
+/** Why a save did not happen. The first three are checked here; the rest are what the server (or the network) answered. */
+export type SaveFailReason = 'label' | 'zone' | 'taken' | 'locked' | 'invalid' | 'readonly' | 'not-saved' | 'session' | 'network' | 'failed';
+
+/** A failed save. `message` is the server's own sentence (for `invalid`, the rule that was broken) and `status` its HTTP status; both are only set when the server answered. */
+export interface SaveFailure { ok: false; reason: SaveFailReason; message?: string; status?: number }
+
+export type SaveHostResult = { ok: true; label: string } | SaveFailure;
 
 const blankEntry = (label: string, tz: string): HostEntry => ({ label, aliases: [], role: '', tz, logicalCores: null, runtime: '' });
 
-const failure = (error: unknown): SaveHostResult => ({ ok: false, reason: error instanceof CaseApiError && error.status === 423 ? 'locked' : 'failed' });
+/** Turns what a save threw into a reason the screen can explain. The server's code and message are kept, never flattened into one sentence. */
+export function failure(error: unknown): SaveFailure {
+  if (!(error instanceof CaseApiError)) return { ok: false, reason: 'failed' };
+  const { status, reason, message } = error;
+  const detail = { message, status };
+  if (status === 423) return { ok: false, reason: 'locked', ...detail };
+  if (status === 401) return { ok: false, reason: 'session', ...detail };
+  if (status === 0) return { ok: false, reason: 'network', ...detail };
+  if (reason === 'hosts-readonly') return { ok: false, reason: 'readonly', ...detail };
+  if (reason === 'invalid-hosts') return { ok: false, reason: 'invalid', ...detail };
+  if (reason === 'hosts-not-saved') return { ok: false, reason: 'not-saved', ...detail };
+  return { ok: false, reason: 'failed', ...detail };
+}
 
 /** Saves go one after another: each reads the list and writes it back, so two at once would have the second write drop the first computer. */
 let writeTail: Promise<unknown> = Promise.resolve();
@@ -88,7 +106,7 @@ export async function saveHost(label: string, tz: string, zoneOptional: boolean,
   }
 }
 
-export type SaveHostsResult = { ok: true; labels: string[] } | { ok: false; reason: 'label' | 'locked' | 'failed' };
+export type SaveHostsResult = { ok: true; labels: string[] } | SaveFailure;
 
 /**
  * Adds several computers with one read and one write (no time zone). Names already in the list (any case) are left as they are, so asking for
@@ -111,8 +129,7 @@ export async function saveHosts(labels: readonly string[], api: HostsApi = realH
       return { ok: true, labels: wanted.map((name) => listedLabel(name, hostsView.entries) || name) } as const;
     });
   } catch (error) {
-    const failed = failure(error);
-    return { ok: false, reason: failed.ok ? 'failed' : failed.reason === 'locked' ? 'locked' : 'failed' };
+    return failure(error);
   }
 }
 

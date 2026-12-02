@@ -43,11 +43,44 @@ export interface ImportGroup {
   count: number;
 }
 
+/** The fix a file left out can be given where it is listed on the Result step: a time zone, a computer, or a year. */
+export type ResultFixKind = 'zone' | 'computer' | 'year';
+
+/** One file the Result step lists as not imported. */
+export interface NotImportedRow {
+  key: string;
+  name: string;
+  reason: string;
+  /** The fix the reason allows, or null when there is nothing to give (the file is just read again). */
+  fix: ResultFixKind | null;
+  /** The computer the file was sent with, or ''. A zone fix is saved on it. */
+  host: string;
+  /** The computer name the file itself gave (an unknown-computer refusal), or ''. */
+  serverName: string;
+  /** The year offered first on a year fix: the year the file was last saved in. */
+  suggestedYear: string;
+  /** The popup still holds the file, so it can be read again with no new upload. */
+  again: boolean;
+  /** A read-again is running for this file. */
+  busy: boolean;
+}
+
 /** What the Result step shows. */
 export interface ImportResult {
   imported: { name: string; count: number }[];
-  notImported: { name: string; reason: string }[];
+  notImported: NotImportedRow[];
   computers: string[];
+}
+
+/** What a person gave on a Result row before reading the file again. The computer and zone are already saved when this is sent. */
+export interface ReadAgainInput { host?: string; year?: string }
+
+/** The fix a refusal reason can be given on the spot. Any other reason has none and offers only "Read again". */
+export function fixOfReason(reason: string): ResultFixKind | null {
+  if (reason === 'tz-unlabelled') return 'zone';
+  if (reason === 'unknown-host') return 'computer';
+  if (reason === 'needs-year') return 'year';
+  return null;
 }
 
 /** The server calls the popup makes. */
@@ -139,6 +172,11 @@ export interface PopupState {
   removeUnsupported(key: string): void;
   setKind(key: string, kind: string): void;
   openRetry(name: string): void;
+  /**
+   * Reads one file of the Result step again, from the copy the popup already holds (no new upload). `input` is the fix that was just given.
+   * A file that comes in moves to the imported count; one that is refused again stays listed with its new reason.
+   */
+  readAgain(key: string, input?: ReadAgainInput): Promise<void>;
   startImport(): void;
   cancelImport(): void;
   importMore(): void;
@@ -215,7 +253,12 @@ export function createPopupState(api: PopupApi = realPopupApi): PopupState {
   const leave = new AbortController();
   // What earlier runs of this popup already did, so the Result step tells the whole story even after a refused file sent the person back.
   let carryImported = new Map<string, number>();
-  let carryNotImported: { name: string; reason: string }[] = [];
+  // A file left out is held here (with how it was sent) until the popup closes, so the Result step can read it again with no new upload.
+  type Carried = { key: string; name: string; reason: string; code: string; importer: string; host: string; supplied?: Record<string, string>; serverName: string; file: File };
+  let carryNotImported: Carried[] = [];
+  /** How each file of the run in progress was sent. */
+  let sent = new Map<string, BatchItem>();
+  const reading = new Set<string>();
 
   const abortChecks = () => {
     checkAbort?.abort();
@@ -234,6 +277,8 @@ export function createPopupState(api: PopupApi = realPopupApi): PopupState {
     stopAfter = null;
     carryImported = new Map();
     carryNotImported = [];
+    sent = new Map();
+    reading.clear();
     s.step = 1; s.checking = false; s.checkError = ''; s.closeNote = ''; s.addNotes = []; s.importing = false; s.stopping = false; s.importDone = false;
     s.importProgress = 0; s.importTotal = 0; s.importGroups = []; s.result = null;
     s.expanded = initialExpanded(); s.selected = {}; s.cards = {}; s.labels = {}; s.years = {}; s.kinds = {};
@@ -333,21 +378,44 @@ export function createPopupState(api: PopupApi = realPopupApi): PopupState {
         const name = groupNames.get(key) ?? groupNameOf(outcome.importer);
         carryImported.set(name, (carryImported.get(name) ?? 0) + 1);
       } else {
-        carryNotImported.push({ name: stagedBy(key)?.name ?? key, reason: batchReasonText(outcome) });
+        const how = sent.get(key);
+        const staged = stagedBy(key);
+        if (staged) carryNotImported.push(carried(key, staged, outcome, how));
       }
     }
     dropFiles(ended);
   }
 
+  const carried = (key: string, staged: StagedFile, outcome: BatchOutcome, how: BatchItem | undefined): Carried => ({
+    key, name: staged.name, reason: batchReasonText(outcome), code: outcome.reason, importer: outcome.importer || how?.importer || '',
+    host: how?.host ?? '', ...(how?.supplied ? { supplied: how.supplied } : {}), serverName: outcome.serverName ?? '', file: staged.file
+  });
+
+  /** The year a log was most likely written in: the year its file was last saved (a log is written before it is saved). */
+  const yearOfFile = (file: File | undefined): string => {
+    const stamp = file?.lastModified ?? 0;
+    const year = stamp > 0 ? new Date(stamp).getFullYear() : new Date().getFullYear();
+    return String(Math.min(YEAR_MAX, Math.max(YEAR_MIN, year)));
+  };
+
+  function buildResult(): ImportResult {
+    const rows: NotImportedRow[] = carryNotImported.map((c) => ({
+      key: c.key, name: c.name, reason: c.reason, fix: fixOfReason(c.code), host: c.host, serverName: c.serverName,
+      suggestedYear: yearOfFile(c.file), again: true, busy: reading.has(c.key)
+    }));
+    for (const verdict of checked()) {
+      if (verdict.verdict !== 'not-supported') continue;
+      const staged = stagedBy(verdict.key);
+      rows.push({
+        key: verdict.key, name: verdict.name, reason: verdict.tied.length > 1 ? '' : (reasonText(verdict.reason) ?? ''), fix: null, host: '', serverName: '',
+        suggestedYear: yearOfFile(staged?.file), again: !!staged && staged.refusal === '', busy: reading.has(verdict.key)
+      });
+    }
+    return { imported: [...carryImported].map(([name, count]) => ({ name, count })), notImported: rows, computers: [...new Set(Object.values(s.labels))] };
+  }
+
   function showResult() {
-    const unsupported = checked()
-      .filter((verdict) => verdict.verdict === 'not-supported')
-      .map((verdict) => ({ name: verdict.name, reason: verdict.tied.length > 1 ? '' : (reasonText(verdict.reason) ?? '') }));
-    s.result = {
-      imported: [...carryImported].map(([name, count]) => ({ name, count })),
-      notImported: [...carryNotImported, ...unsupported],
-      computers: [...new Set(Object.values(s.labels))]
-    };
+    s.result = buildResult();
     s.step = 3; s.importing = false; s.importDone = true; s.closeNote = ''; s.focus = 'open-tl';
   }
 
@@ -385,6 +453,7 @@ export function createPopupState(api: PopupApi = realPopupApi): PopupState {
     const mine = ++importRun;
     const stop = new AbortController();
     stopAfter = stop;
+    sent = new Map(items.map((item) => [item.key, item]));
     const groupNames = new Map(items.map((item) => [item.key, groupNameOf(item.importer)]));
     const groups: ImportGroup[] = [];
     for (const name of groupNames.values()) {
@@ -514,7 +583,7 @@ export function createPopupState(api: PopupApi = realPopupApi): PopupState {
             }
             if (stale()) return;
             // A name already in the list is the goal reached. Any other failure is told to the person, and the card stays open.
-            if (!result.ok && result.reason !== 'taken') { s.addNotes.push(POPUP_TEXT.addFailed(id, result.reason)); continue; }
+            if (!result.ok && result.reason !== 'taken') { s.addNotes.push(POPUP_TEXT.addFailed(id, result.reason, result)); continue; }
             s.cards[id] = 'resolved'; s.labels[id] = id;
             keys.push(...filesOfServer(id));
           }
@@ -541,6 +610,44 @@ export function createPopupState(api: PopupApi = realPopupApi): PopupState {
       if (!s.report && s.files.length > 0) { s.continueToCheck(); return; }
       s.step = 2; s.checking = false;
       s.cards[name] = 'open'; s.expanded[name] = true; s.focus = 'name:' + name;
+    },
+    async readAgain(key, input = {}) {
+      if (!s.result || reading.has(key)) return;
+      const held = carryNotImported.find((entry) => entry.key === key);
+      const staged = held ? undefined : stagedBy(key);
+      const file = held?.file ?? staged?.file;
+      if (!file || (staged && staged.refusal !== '')) return;
+      const mine = importRun;
+      reading.add(key);
+      s.result = buildResult();
+      const year = (input.year ?? '').trim();
+      const supplied = { ...(held?.supplied ?? {}), ...(year === '' ? {} : { year }) };
+      const item: BatchItem = {
+        key, file, importer: held?.importer ?? s.kinds[key] ?? '', host: input.host ?? held?.host ?? '',
+        ...(Object.keys(supplied).length > 0 ? { supplied } : {})
+      };
+      let outcome: BatchOutcome | undefined;
+      try {
+        const runner = api.runner(s.caseId);
+        outcome = (await runImportQueue([item], (one) => runner(one, leave.signal), { signal: leave.signal }))[0]?.outcome;
+      } finally {
+        if (mine === importRun) reading.delete(key);
+      }
+      if (mine !== importRun || leave.signal.aborted || !outcome) return;
+      const name = held?.name ?? staged?.name ?? key;
+      if (outcome.verdict !== 'rejected') {
+        carryNotImported = carryNotImported.filter((entry) => entry.key !== key);
+        const group = groupNameOf(outcome.importer || item.importer);
+        carryImported.set(group, (carryImported.get(group) ?? 0) + 1);
+        dropFiles(new Set([key]));
+        noteCaseAdded(s.caseId);
+      } else {
+        const next = carried(key, { name, file } as StagedFile, outcome, item);
+        const at = carryNotImported.findIndex((entry) => entry.key === key);
+        if (at >= 0) carryNotImported[at] = next;
+        else { carryNotImported.push(next); dropFiles(new Set([key])); }
+      }
+      s.result = buildResult();
     },
     startImport() {
       if (!s.canImport()) return;
@@ -577,6 +684,7 @@ export function createPopupState(api: PopupApi = realPopupApi): PopupState {
     discardNow() { clearSession(); s.closed = true; },
     dispose() {
       leave.abort();
+      carryNotImported = []; sent = new Map(); reading.clear();
       addRun += 1; addingAll = false;
       abortChecks();
     }
