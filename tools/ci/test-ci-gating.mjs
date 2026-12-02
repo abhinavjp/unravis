@@ -84,6 +84,13 @@ for (const n of ['linux-lint', 'linux-tests']) assert.ok(real['linux-gates'].nee
   assert.equal((txt.match(/RUN_GO: \$\{\{ needs\.changes\.outputs\.run_go \}\}/g) || []).length, 2, 'build and linux-gates both read run_go')
 }
 
+// `cond && 0 || 2` yields 2 in Actions expressions (0 is falsy): the full history the impact base needs must be asked for as the string '0'.
+{
+  const txt = fs.readFileSync(path.join(here, '..', '..', '.github', 'workflows', 'ci.yml'), 'utf8');
+  assert.ok(!txt.includes('&& 0 ||'), "ci.yml: `&& 0 ||` never selects 0 (use '0')");
+  assert.ok(txt.includes("&& '0' || '2' }}"), 'changes job fetches full history on a develop push');
+}
+
 // BL-719: only pull requests cancel a running run; pushes to develop and master queue.
 const ciText = fs.readFileSync(path.join(here, '..', '..', '.github', 'workflows', 'ci.yml'), 'utf8')
 assert.match(ciText, /^ {2}cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}\r?$/m, 'ci.yml: only pull request runs cancel')
