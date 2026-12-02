@@ -10,7 +10,7 @@ const { loadTypeScript } = require('./helpers/loadTs.cjs');
 // The Connect Mongo popup: every state rendered by Svelte itself (server render, no DOM), plus a source-level look at what
 // it never does with a typed sign-in, like the Redis popup test.
 const root = path.join(__dirname, '..');
-const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
+const read = (p) => fs.readFileSync(path.join(root, p), 'utf8').split('\r\n').join('\n'); // a Windows checkout has CRLF
 const whole = read('src/components/BlackboxMongoConnect.svelte');
 const src = whole.replace(/<style>[\s\S]*<\/style>/, '');
 const script = ((src.match(/<script[^>]*>([\s\S]*?)<\/script>/) || [])[1] || '').replace(/^\s*\/\/.*$/gm, '').replace(/\s\/\/ .*$/gm, '');
