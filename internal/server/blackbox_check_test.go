@@ -178,16 +178,33 @@ func TestCheckStopsAtTheBudgetEvenWhenTheDriverHangs(t *testing.T) {
 	checkBudget = 250 * time.Millisecond
 	t.Cleanup(func() { checkBudget = old })
 	release := make(chan struct{})
-	t.Cleanup(func() { close(release) })
+	entered := make(chan struct{})
+	finished := make(chan struct{})
 	oldTest := testSQLFn
-	t.Cleanup(func() { testSQLFn = oldTest })
+	// One cleanup, in this order: let the stand-in driver go, wait until it has returned, only then put the real one back (the
+	// leaked check goroutine must never overlap the restore).
+	t.Cleanup(func() {
+		close(release)
+		select {
+		case <-finished:
+		case <-time.After(5 * time.Second):
+		}
+		testSQLFn = oldTest
+	})
 	testSQLFn = func(context.Context, dbhealth.SQLTarget) (dbhealth.TestResult, error) {
+		close(entered)
+		defer close(finished)
 		<-release // a driver that never looks at its context
 		return dbhealth.TestResult{}, nil
 	}
 	h := New(&fakeRepository{}, nil, testToken, false, WithSQLConnections(&fakeSavedSQL{in: sqlconn.Input{Server: "fine", Auth: "windows"}}))
 	started := time.Now()
 	code, res, _ := bbCheckCall(t, h, `{"kind":"sql","savedId":"saved1"}`)
+	select {
+	case <-entered: // the check goroutine has read the stand-in before anything is restored
+	case <-time.After(5 * time.Second):
+		t.Fatal("the stand-in driver was never called")
+	}
 	if code != http.StatusOK || res.ReasonCode != dbcheck.ReasonTimeout || time.Since(started) > 3*time.Second {
 		t.Fatalf("hung driver = %d %+v after %v", code, res, time.Since(started))
 	}
