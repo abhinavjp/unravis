@@ -286,6 +286,10 @@ func (d deps) readRedisSecret(src redisSource) (user, pw, reason string) {
 	if src.HandoverID != "" {
 		return d.redisSecretFromKeeper(src)
 	}
+	if d.stdin == nil && !src.CredStdin && stdinIsConsole() {
+		pw, reason = d.redisPasswordFromConsole()
+		return "", pw, reason
+	}
 	in := d.stdin
 	if in == nil {
 		in = os.Stdin
@@ -307,6 +311,23 @@ func (d deps) readRedisSecret(src redisSource) (user, pw, reason string) {
 		return "", "", reasonRedisInvalid
 	}
 	return "", pw, ""
+}
+
+// Seams for tests: whether standard input is a console, and the prompt that reads it with echo off.
+var (
+	stdinIsConsole = consoleStdin
+	promptSecret   = readSecretNoEcho
+)
+
+// redisPasswordFromConsole asks for the password on the console with echo off.
+func (d deps) redisPasswordFromConsole() (pw, reason string) {
+	raw, err := promptSecret("Redis password: ", maxRedisPasswordInput)
+	defer wipe(raw)
+	pw = string(raw)
+	if err != nil || !bbredis.ValidPassword(pw) {
+		return "", reasonRedisInvalid
+	}
+	return pw, ""
 }
 
 func (d deps) redisSecretFromKeeper(src redisSource) (user, pw, reason string) {

@@ -108,3 +108,17 @@ func TestConnTrustedRefusesIPv6WrongPortAndUserListener(t *testing.T) {
 		t.Fatal("an IPv6 address was matched against the IPv4 table")
 	}
 }
+
+// The service manager lists running services read-only; this test process is not one of them.
+func TestActiveServicePIDsListsServicesButNotThisProcess(t *testing.T) {
+	pids, err := activeServicePIDs()
+	if err != nil {
+		t.Skip("service manager not readable here: " + err.Error())
+	}
+	if len(pids) == 0 {
+		t.Fatal("no active service found on a Windows PC")
+	}
+	if pids[uint32(os.Getpid())] { //nolint:gosec // the pid is a small positive number
+		t.Fatal("this test process was listed as a service")
+	}
+}

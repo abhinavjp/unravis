@@ -45,6 +45,7 @@ func readMongoCredential(w http.ResponseWriter, r *http.Request, req *bbMongoCre
 		writeError(w, http.StatusBadRequest, "Request body is invalid JSON.")
 		return false
 	}
+	defer clear(body) // the body holds the password; the decoder's own copy dies with the request
 	if len(body) > bbMongoCredentialMaxBody {
 		writeError(w, http.StatusRequestEntityTooLarge, bbMongoTooLargeText)
 		return false

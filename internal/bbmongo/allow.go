@@ -70,9 +70,9 @@ func serverStatusDoc() bson.D {
 	return d
 }
 
-// currentOpFields is the allow-list: an inclusion projection, so command, originatingCommand, msg and appName (which
-// can carry caller text) never leave the server.
-var currentOpFields = []string{"opid", "op", "ns", "secs_running", "waitingForLock", "planSummary", "client", "numYields"}
+// currentOpFields is the allow-list: an inclusion projection, so command, originatingCommand, msg, appName and client
+// (which can carry caller text or an address) never leave the server.
+var currentOpFields = []string{"opid", "op", "ns", "secs_running", "waitingForLock", "planSummary", "numYields"}
 
 func currentOpDoc() bson.D {
 	proj := bson.D{}
