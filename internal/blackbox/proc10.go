@@ -3,14 +3,26 @@ package blackbox
 import (
 	"sort"
 	"strings"
+	"sync/atomic"
 	"time"
+)
+
+// Why an empty round was empty, in words a support reader can act on. They are
+// hyphenated so they stay one token in the round log.
+const (
+	proc10ReasonNoStart   = "no-start-time"       // no selected target has a readable start time: nothing was read
+	proc10ReasonNoProcess = "no-matching-process" // the counters list no process with a selected target's PID and start
+	proc10ReasonNoFigures = "no-valid-figures"    // a process matched but none of its counters gave a valid value yet
 )
 
 // proc10Paths are the English PDH wildcards this group samples. ID Process maps
 // each #N instance to its PID and Elapsed Time to its start (read time minus age); the
 // three metrics are per-process. Identity is (PID, creation) confirmed against
-// the shared per-tick view, never PID alone (W5-01). UNVERIFIED against a live
-// .NET 10 pool (see packet live-check).
+// the shared per-tick view, never PID alone (W5-01). The group covers every
+// selected target whatever its runtime (.NET Framework, .NET Core and later, or
+// a runtime still unknown), the same as procIO: the CLR group has Framework GC
+// figures but no per-process CPU or memory. UNVERIFIED against a live host (see
+// packet live-check).
 var proc10Paths = []string{
 	`\Process(*)\ID Process`,
 	`\Process(*)\Elapsed Time`,
@@ -30,7 +42,20 @@ type proc10Group struct {
 	changed func() bool
 	cores   int
 	owned   bool // factory created the source: Close owns it
+	// reason is why the last Collect returned nothing ("" when it returned rows).
+	// The collector reads it after the read, from another goroutine.
+	reason atomic.Pointer[string]
 }
+
+// EmptyReason is the plain reason the last round returned nothing, or "".
+func (g *proc10Group) EmptyReason() string {
+	if p := g.reason.Load(); p != nil {
+		return *p
+	}
+	return ""
+}
+
+func (g *proc10Group) setReason(r string) { g.reason.Store(&r) }
 
 func newProc10Group(d GroupDeps) (Group, error) {
 	src, owned := d.Source, false
@@ -135,8 +160,23 @@ func (g *proc10Group) Collect(now time.Time, _ float64) (any, error) {
 	if g.targets != nil {
 		targets = g.targets()
 	}
+	g.setReason("")
 	if len(targets) == 0 {
 		return nil, nil // nothing selected: nothing sampled, never machine-wide (BL-122)
+	}
+	// A target without a readable start time can never be confirmed, so when none
+	// has one the machine-wide read would be wasted work. Decide before touching
+	// the query: no instance refresh, no collect.
+	anyStart := false
+	for _, t := range targets {
+		if targetHasCreation(t) {
+			anyStart = true
+			break
+		}
+	}
+	if !anyStart {
+		g.setReason(proc10ReasonNoStart)
+		return nil, nil
 	}
 	if g.changed != nil && g.changed() {
 		if err := g.refresh(); err != nil {
@@ -157,8 +197,8 @@ func (g *proc10Group) Collect(now time.Time, _ float64) (any, error) {
 	instOfTarget := make(map[string]string)
 	selected := make(map[string]bool)
 	for _, t := range targets {
-		if t.Runtime != 2 || !targetHasCreation(t) {
-			continue // .NET 10 only; creation must be confirmed
+		if !targetHasCreation(t) {
+			continue // creation must be confirmed; any runtime qualifies
 		}
 		for inst, pid := range instPID {
 			if pid != t.PID || pidCount[pid] != 1 {
@@ -174,6 +214,7 @@ func (g *proc10Group) Collect(now time.Time, _ float64) (any, error) {
 		}
 	}
 	if len(selected) == 0 {
+		g.setReason(proc10ReasonNoProcess)
 		return nil, nil
 	}
 	// Only selected instances' detail reaches the engine (W5-03). PDH cannot
@@ -188,6 +229,7 @@ func (g *proc10Group) Collect(now time.Time, _ float64) (any, error) {
 	}
 	out := g.engine.Process(now, filtered)
 	if len(out) == 0 {
+		g.setReason(proc10ReasonNoFigures)
 		return nil, nil // nothing valid: group omitted
 	}
 	var grp Proc10Group
@@ -217,6 +259,7 @@ func (g *proc10Group) Collect(now time.Time, _ float64) (any, error) {
 		}
 	}
 	if len(grp.Targets) == 0 {
+		g.setReason(proc10ReasonNoFigures)
 		return nil, nil
 	}
 	sort.Slice(grp.Targets, func(i, j int) bool { return grp.Targets[i].Target < grp.Targets[j].Target })

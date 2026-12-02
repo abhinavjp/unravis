@@ -84,7 +84,7 @@ No Blackbox Go file mentions Mongo. WHOLE-STACK.md lists it as phase 3 needing s
 | Item | Status | What exists | Where |
 |---|---|---|---|
 | HTTP.sys request queues | recorded | queue size, oldest item age, rejected, arrival rate, per pool, every sample | `blackbox/http.go:12` |
-| Pool Active Requests, Active Threads, WAS ping latency | partly | selected pools only; none selected means silent absence | `blackbox/iis.go:19`, `iis.go:66` |
+| Pool Active Requests, Active Threads, WAS ping latency | partly | selected pools only; none selected means silent absence | `blackbox/iis.go:22`, `iis.go:66` |
 | Worker recycle detection | recorded | pool, PID and start time per worker (selected pools) | `blackbox/groups_types.go` |
 | App pool current state | partly | only through events and w3svc and was service state | `blackbox/facts.go:159` |
 | WAS and System events (recycle, rapid-fail, resource exhaustion) | recorded, **blocked** on UK-01 | IDs only, no text | `blackbox/events.go:30` |
@@ -102,9 +102,9 @@ No Blackbox Go file mentions Mongo. WHOLE-STACK.md lists it as phase 3 needing s
 
 | Item | Status | What exists | Where |
 |---|---|---|---|
-| ASP.NET (Framework): requests queued, rejected, wait time, restarts, current | recorded, **blocked** on UK-01 | machine-wide, NLV | `blackbox/aspnet.go:9` |
+| ASP.NET (Framework): requests queued, rejected, wait time, restarts, current | recorded, NLV (BL-691 part 1: opens the `ASP.NET` object, else `ASP.NET v4.0.30319`, each counter independent; an absent object is a quiet "not applicable" with a plain reason in the diagnostics log) | machine-wide, NLV | `blackbox/aspnet.go` |
 | CLR (Framework): GC generations, % in GC, allocation rate, contention, threads, exceptions | partly | selected targets only, Framework only | `blackbox/clr.go:20` |
-| Per-process CPU, memory, handles, I/O of selected targets | recorded | named for .NET 10 pools; PDH fallback | `blackbox/proc10.go`, `procio.go` |
+| Per-process CPU, working set, private bytes (`proc10`) and I/O, page file, virtual bytes (`procIO`) of selected targets | recorded, NLV | every selected pool or service whatever its runtime (Framework, .NET Core and later, unknown), joined by PID and start time; an empty round names its reason in the round log (`empty(no-matching-process)`) | `blackbox/proc10.go`, `procio.go` |
 | Top processes (10 by CPU, 5 by working set) | recorded | pid, name, CPU, working set, private bytes, handles, threads | `blackbox/sample.go:19` |
 | .NET Framework version and runtime error events | recorded | facts plus events 1026 and 1000 (events blocked on UK-01) | `blackbox/facts.go`, `events.go` |
 | .NET Core and .NET 5+ runtime counters (System.Runtime via EventPipe) | missing | `internal/dotnetdiag` exists only behind the manual `diag-probe` command; not in the recording loop (BL-110) | `cmd/unravis-blackbox/main.go:105` |
@@ -125,7 +125,7 @@ No Blackbox Go file mentions Mongo. WHOLE-STACK.md lists it as phase 3 needing s
 | Top processes | recorded | see section 5 | `blackbox/sample.go:19` |
 | Windows events | partly, **blocked** on UK-01 | allowlist of IDs only, not the full System or Application logs | `blackbox/events.go:30` |
 | VM (ballooning, steal) | partly | ballooned MB only; `stealPct` exists but is never written | `blackbox/vm.go:21`, `groups_types.go:220` |
-| Facts: OS build, versions, services, pending reboot, time zone | recorded | hourly | `blackbox/facts.go:19` |
+| Facts: OS build, versions, services, pending reboot, time zone, last boot time, link speed (BL-820, BL-821; unverified live) | recorded | hourly | `blackbox/facts.go:19` |
 | Paths: logs and config files (exists, size, time) | recorded | hourly, plus `paths.extra` | `blackbox/paths.go:78` |
 | Extra counters the owner adds | recorded (opt-in) | any Windows counter path | `blackbox/extracounters.go:16` |
 | Crash dumps | recorded | list only | `blackbox/dumps.go:50` |
@@ -136,7 +136,7 @@ No Blackbox Go file mentions Mongo. WHOLE-STACK.md lists it as phase 3 needing s
 
 ## 7. Blocked on BG-SRV-UK-01 (live read 28 Nov, rc.69, read-only)
 
-- `aspnet` group fails (BL-604, BL-691). Cause not yet found.
+- `aspnet` and `clr` groups showed `skipped` with 0 ms (BL-691 part 1). Cause from code: the groups opened their counters strictly, so one missing counter or counter object failed the whole group, three failures put it into back-off, and the round log then printed `skipped`. Fixed in code with tolerant opens and a plain "not applicable" reason; NOT live-verified on UK-01 (see ROOT-CAUSE-SCENARIOS.md BL-691).
 - `events` group times out: `events:1000:timeout` (the group budget is 1 s, `budget.go:17`). So no WAS, Application Error or .NET Runtime events are recorded there.
 - The SQL service `UnravisBlackboxSql` is not installed and does not start on its own (BL-604, BL-692). So **none of the section 1 service samplers record there**: no waits, requests, schedulers, file stats, tempdb, extras or qhash.- `sqlHost` (the 13 Windows counters) works there. So PLE, batch requests, blocked processes, deadlock rate and the other 10 do record.
 - Redis, IIS and SQL log locations show up in `sources.json` as paths only. No Redis figures were confirmed live.
@@ -154,7 +154,7 @@ No Blackbox Go file mentions Mongo. WHOLE-STACK.md lists it as phase 3 needing s
 | Host and OS | 18 | 12 | 4 | 2 |
 | **All** | **79** | **35** | **21** | **23** |
 
-"Recorded" counts what the code does. Three items are also blocked on UK-01 (events twice, aspnet once), and every SQL service item is blocked there until the service is installed.
+"Recorded" counts what the code does. Two items are also blocked on UK-01 (events twice; aspnet and clr were fixed in code for BL-691 part 1 but are not live-verified), and every SQL service item is blocked there until the service is installed.
 
 ## 9. Where WHOLE-STACK.md is out of date
 

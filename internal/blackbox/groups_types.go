@@ -124,9 +124,8 @@ type ProcIOTarget struct {
 
 type EventsGroup struct {
 	Events []EventEntry `json:"events,omitempty"`
-	// Truncated says the per-channel read budget was exhausted with backlog
-	// still unread: the cursor continues forward next tick, so this is a
-	// partial read, never a silent gap (W6-01/W6-02).
+	// Truncated says a channel reached its read cap with a possible backlog.
+	// The next read continues from the acknowledged batch (W6-01/W6-02).
 	Truncated bool `json:"truncated,omitempty"`
 	// Unreadable counts records that were fetched but could not be rendered
 	// (bad variant, unreadable Level/ID/time). They are missing, never 0, and
@@ -137,13 +136,14 @@ type EventsGroup struct {
 	// (W6-01).
 	Lost uint64 `json:"lost,omitempty"`
 
-	// commit/pending carry the W6-06 acknowledgement: the read cursor is
+	// The cursor pointers identify this batch and its predecessor. The cursor is
 	// published only by Ack(), which the recorder calls after Store.Append has
 	// durably accepted the sample - never inside Collect and never as a side
 	// effect of serialization. Unexported so they are never serialized; nil on
 	// a batch read back from disk.
-	commit  *eventCommittedStore
-	pending eventCursors
+	commit   *eventCommittedStore
+	previous *eventCursors
+	cursor   *eventCursors
 }
 
 type EventEntry struct {
@@ -184,6 +184,20 @@ type TCPGroup struct {
 	// and could not be read completely: States is partial or absent, never an
 	// unlabeled complete count (W6-03).
 	StatesTruncated bool `json:"statesTruncated,omitempty"`
+	// Owners are the processes holding the most sockets, from the same table
+	// read as States (BL-817). At most tcpTopOwners entries, busiest first.
+	// When StatesTruncated is true the ranking covers only the part of the
+	// table that was scanned, so it may not be the true top.
+	Owners []TCPOwner `json:"owners,omitempty"`
+}
+
+// TCPOwner is one process's socket count. Only the owning process id and the
+// state are read from the table: no address or port, no process name.
+type TCPOwner struct {
+	PID         uint32 `json:"pid"` // 0 is how Windows reports sockets in TIME_WAIT
+	Count       uint32 `json:"count"`
+	TimeWait    uint32 `json:"timeWait,omitempty"`
+	Established uint32 `json:"established,omitempty"`
 }
 
 type TCPStateCount struct {

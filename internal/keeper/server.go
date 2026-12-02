@@ -314,7 +314,9 @@ func (s *Server) serveConn(ctx context.Context, c Conn) {
 		s.finish(c, caller, op, "", nil, werr) // AuditLog.Write cleans op
 	}
 	var req Request
-	if err := json.Unmarshal(frame, &req); err != nil || req.Op == "" {
+	uerr := json.Unmarshal(frame, &req)
+	wipeBytes(frame) // the frame holds the password; Args is a copy, so this changes nothing the call reads
+	if uerr != nil || req.Op == "" {
 		bad("?", &WireError{Code: CodeInvalid, Message: "The request to the key keeper was not understood."})
 		return
 	}

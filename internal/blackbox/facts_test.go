@@ -11,7 +11,7 @@ import (
 )
 
 func TestFactServiceWantedIsAFixedList(t *testing.T) {
-	for _, n := range []string{"W3SVC", "WAS", "MSSQLSERVER", "MSSQL$REPORTING", "SQLSERVERAGENT", "SQLAgent$REPORTING", "Redis", "redis-6380", "salt-minion", "UnravisBlackbox", "UnravisBlackboxSql"} {
+	for _, n := range []string{"W3SVC", "WAS", "MSSQLSERVER", "MSSQL$REPORTING", "SQLSERVERAGENT", "SQLAgent$REPORTING", "Redis", "redis-6380", "MongoDB", "salt-minion", "UnravisBlackbox", "UnravisBlackboxSql"} {
 		if !factServiceWanted(n) {
 			t.Errorf("%s should be reported", n)
 		}
@@ -125,6 +125,44 @@ func TestFactsAndPathsRunHourlyByDefault(t *testing.T) {
 	for _, id := range []string{"host.facts", "paths.files"} {
 		if got := c.CollectorEvery(id); got != time.Hour {
 			t.Errorf("%s runs every %v by default, want 1h", id, got)
+		}
+	}
+}
+
+func TestFactsLinksAreSortedCappedAndClean(t *testing.T) {
+	in := &FactsGroup{BootTime: "2026-12-01T03:04:05Z"}
+	for i := 11; i >= 0; i-- {
+		in.LinkMbps = append(in.LinkMbps, LinkFact{Name: fmt.Sprintf("Ethernet %02d", i), Mbps: 1000})
+	}
+	in.LinkMbps = append(in.LinkMbps, LinkFact{Name: "Dead", Mbps: 0}, LinkFact{Name: strings.Repeat("x", 500) + "\n", Mbps: 10})
+	out := boundFacts(in)
+	if len(out.LinkMbps) != maxFactLinks {
+		t.Fatalf("links = %d, want the cap %d", len(out.LinkMbps), maxFactLinks)
+	}
+	for i := 1; i < len(out.LinkMbps); i++ {
+		if out.LinkMbps[i-1].Name > out.LinkMbps[i].Name {
+			t.Fatalf("links not sorted by name: %+v", out.LinkMbps)
+		}
+	}
+	for _, l := range out.LinkMbps {
+		if l.Name == "Dead" || len(l.Name) > maxFactText || l.Mbps == 0 {
+			t.Fatalf("unexpected link %+v", l)
+		}
+	}
+	if out.BootTime != in.BootTime {
+		t.Fatalf("boot time = %q, want it passed through", out.BootTime)
+	}
+}
+
+func TestFactsBootAndLinksJSONShape(t *testing.T) {
+	empty, _ := json.Marshal(boundFacts(&FactsGroup{OS: "x"}))
+	if strings.Contains(string(empty), "bootTime") || strings.Contains(string(empty), "links") {
+		t.Fatalf("empty fields must be omitted: %s", empty)
+	}
+	full, _ := json.Marshal(boundFacts(&FactsGroup{BootTime: "2026-12-01T03:04:05Z", LinkMbps: []LinkFact{{Name: "Ethernet", Mbps: 10000}}}))
+	for _, want := range []string{`"bootTime":"2026-12-01T03:04:05Z"`, `"links":[{"name":"Ethernet","mbps":10000}]`} {
+		if !strings.Contains(string(full), want) {
+			t.Fatalf("missing %s in %s", want, full)
 		}
 	}
 }

@@ -18,7 +18,8 @@
 //     two recordings can be matched by it, and anyone with a SQL Server can confirm a guessed query shape. A per-install salt is a later choice.
 //   - It keeps the TOP 50 hashes by CUMULATIVE CPU, not by CPU this interval. A
 //     hash that has only just become busy is not seen until it climbs into the
-//     top 50, and it needs one more cycle to get a baseline.
+//     top 50, and it needs one more cycle to get a baseline. Rows also carry
+//     the cumulative totals (BL-816).
 //   - A plan that leaves the cache takes its counters with it, so a hash total
 //     can go DOWN. That hash is re-baselined, never reported as a negative.
 package bbsql
@@ -57,13 +58,18 @@ type qhashRaw struct {
 	ReadsCum uint64 `json:"qReadsCum"`
 }
 
-// QHash is the bb:qhash payload: per-interval deltas for one query hash.
+// QHash is the bb:qhash payload: per-interval deltas for one query hash, with
+// the cumulative totals they were computed from.
 type QHash struct {
-	Hash      string `json:"qHash"`
-	Execs     uint64 `json:"qExecs"`
-	CPUUs     uint64 `json:"qCpuUs"`
-	ElapsedUs uint64 `json:"qElapsedUs"`
-	Reads     uint64 `json:"qReads"`
+	Hash         string `json:"qHash"`
+	Execs        uint64 `json:"qExecs"`
+	CPUUs        uint64 `json:"qCpuUs"`
+	ElapsedUs    uint64 `json:"qElapsedUs"`
+	Reads        uint64 `json:"qReads"`
+	ExecsCum     uint64 `json:"qExecsCum"`
+	CPUUsCum     uint64 `json:"qCpuUsCum"`
+	ElapsedUsCum uint64 `json:"qElapsedUsCum"`
+	ReadsCum     uint64 `json:"qReadsCum"`
 }
 
 type qhashSampler struct {
@@ -80,9 +86,11 @@ func (s *qhashSampler) Observe(o Observation) { s.obs = o }
 
 // Decode follows the bb:latches rules: the first cycle after startup or an
 // epoch change only baselines; a hash with no baseline, or whose counters went
-// backwards, baselines without emitting; an idle hash is dropped; an empty
-// reply clears every baseline. The map is rebuilt from this cycle's cap-limited
-// rows, so it cannot grow. Output is ordered by CPU this interval, largest first.
+// backwards (a plan left the cache, so the interval is unknown), baselines
+// without emitting; an idle hash is dropped; an empty reply clears every
+// baseline. The map is rebuilt from this cycle's cap-limited rows, so it cannot
+// grow. Output is ordered by CPU this interval, largest first; each row also
+// carries the cumulative totals it was computed from.
 func (s *qhashSampler) Decode(rows []Row) (any, bool, error) {
 	var cur []qhashRaw
 	truncated, err := decodeRows(rows, &cur, CapQHash)
@@ -114,6 +122,7 @@ func (s *qhashSampler) Decode(rows []Row) (any, bool, error) {
 		d := QHash{
 			Hash: r.Hash, Execs: r.ExecsCum - p.ExecsCum, CPUUs: r.CPUCum - p.CPUCum,
 			ElapsedUs: r.ElapCum - p.ElapCum, Reads: r.ReadsCum - p.ReadsCum,
+			ExecsCum: r.ExecsCum, CPUUsCum: r.CPUCum, ElapsedUsCum: r.ElapCum, ReadsCum: r.ReadsCum,
 		}
 		if d.Execs == 0 && d.CPUUs == 0 && d.ElapsedUs == 0 && d.Reads == 0 {
 			continue

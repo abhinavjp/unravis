@@ -558,7 +558,7 @@ test('chips are buttons that set a tag; nothing fills a tag in on its own', () =
 
 test('the Mongo password field is a password input that is cleared after a test', () => {
   const text = read('src/components/wizard/MongoClassify.svelte');
-  assert.match(text, /type="password"/);
+  assert.match(read('src/components/wizard/MongoConnectFields.svelte'), /'password'/);
   assert.match(text, /password = ''/);
   assert.doesNotMatch(text, /(?<!bind:value=)\{(?:password|uri)\}/);
 });

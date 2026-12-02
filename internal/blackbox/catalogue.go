@@ -46,6 +46,11 @@ type CollectorInfo struct {
 
 var catalogue = []CollectorInfo{
 	{ID: "redis.info", Kind: KindCommand, Title: "Redis on this PC: figures, slow commands, latency, clients", Group: "redis", Load: LoadLight, Needs: "read-only access to Redis on this PC (a password, if it has one)"},
+	// mongo.status is the core group "mongo" (status, cache, replica set). mongo.ops is the optional group "mongoOps",
+	// which also reads mongo.slow (one group, one catalogue entry, so mongo.slow names no Group).
+	{ID: "mongo.status", Kind: KindCommand, Title: "MongoDB on this PC: connections, operations, memory, queues", Group: "mongo", Load: LoadLight, Needs: "read-only access to MongoDB on this PC (a user and password, if it has them)"},
+	{ID: "mongo.ops", Kind: KindCommand, Title: "MongoDB on this PC: operations running now", Group: "mongoOps", Load: LoadLight, Needs: "read-only access to MongoDB on this PC"},
+	{ID: "mongo.slow", Kind: KindCommand, Title: "MongoDB on this PC: how many slow operations its own profiler saw", Load: LoadLight, Needs: "read-only access to MongoDB on this PC, with profiling already on"},
 	{ID: "host.facts", Kind: KindCommand, Title: "Server facts: versions, services, certificate dates", Group: "facts", Load: LoadLight, DefaultEverySec: 3600},
 	{ID: "paths.files", Kind: KindPath, Title: "Where the logs and settings files are", Group: "paths", Load: LoadLight, DefaultEverySec: 3600},
 	{ID: "counters.extra", Kind: KindCounter, Title: "Extra Windows counters you add", Group: "extraCounters", Load: LoadLight},
@@ -55,7 +60,7 @@ var catalogue = []CollectorInfo{
 	{ID: "host.vm", Kind: KindCounter, Title: "Virtual machine counters", Group: "vm", Load: LoadLight},
 	{ID: "host.events", Kind: KindCommand, Title: "Selected Windows events", Group: "events", Load: LoadLight},
 	{ID: "host.dumps", Kind: KindPath, Title: "Crash dump list", Group: "dumps", Load: LoadLight},
-	{ID: "proc.top10", Kind: KindCounter, Title: "Busiest programs", Group: "proc10", Load: LoadLight},
+	{ID: "proc.top10", Kind: KindCounter, Title: "Processor and memory of watched programs", Group: "proc10", Load: LoadLight},
 	{ID: "proc.io", Kind: KindCounter, Title: "Disk and memory use of watched programs", Group: "procIO", Load: LoadLight},
 	{ID: "web.http", Kind: KindCounter, Title: "HTTP request queues", Group: "http", Load: LoadLight},
 	{ID: "web.iis", Kind: KindCounter, Title: "IIS sites and app pools", Group: "iis", Load: LoadLight},
@@ -213,3 +218,5 @@ func (g *everyGroup) Close() error {
 	}
 	return nil
 }
+
+func (g *everyGroup) EmptyReason() string { return emptyReasonOf(g.inner) }

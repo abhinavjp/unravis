@@ -42,6 +42,9 @@ type Sample struct {
 	NetOut      *uint64  `json:"netOut,omitempty"`      // cumulative bytes sent
 	DiskFreePct *float64 `json:"diskFreePct,omitempty"` // free space of the recordings volume
 
+	// Volumes is the free space of every fixed local volume (drive letter only), read at most once a minute.
+	Volumes []VolumeFree `json:"volumes,omitempty"`
+
 	Procs []ProcRow  `json:"procs,omitempty"`
 	Logs  []LogEntry `json:"logs,omitempty"` // names, sizes and times only
 
@@ -67,6 +70,9 @@ type Sample struct {
 	Facts *FactsGroup `json:"facts,omitempty"`
 	// Redis is the Redis on this PC: server figures, slow command names, latency spikes, client counts (B4).
 	Redis *RedisGroup `json:"redis,omitempty"`
+	// Mongo is the MongoDB on this PC: server figures; MongoOps its optional operation and slow counts.
+	Mongo    *MongoGroup    `json:"mongo,omitempty"`
+	MongoOps *MongoOpsGroup `json:"mongoOps,omitempty"`
 
 	Missing []string `json:"missing,omitempty"`
 }

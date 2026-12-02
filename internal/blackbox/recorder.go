@@ -75,8 +75,10 @@ type RecorderOptions struct {
 	Store     *Store
 	Collector Collector
 	Disk      DiskSpace
-	RunID     string
-	Now       func() time.Time
+	// Volumes lists the drives for the per-volume free space. Optional: nil records none.
+	Volumes VolumeLister
+	RunID   string
+	Now     func() time.Time
 	// Mono is a steady clock (never moved by the user). Default: time since start.
 	Mono func() time.Duration
 	// Ticks drives the loop. Default: a ticker at the configured interval.
@@ -132,7 +134,8 @@ type Recorder struct {
 	lastHK       time.Time
 	lastLogs     time.Time
 	logs         []LogEntry
-	resumedFlag  bool // next sample follows a disk-low pause
+	vols         volumeCache // tick goroutine only
+	resumedFlag  bool        // next sample follows a disk-low pause
 	forceHK      bool
 	lastSkipMsg  string
 	floorHeldMsg bool // the keep-floor event was raised and the floor still holds
@@ -168,6 +171,7 @@ func NewRecorder(o RecorderOptions) *Recorder {
 		o.Mono = func() time.Duration { return time.Since(start) }
 	}
 	r := &Recorder{o: o, now: o.Now, started: o.Now().UTC(), writeOK: true, collectOK: true}
+	r.vols.lister = o.Volumes
 	if o.Store != nil {
 		// A restart while the drive is still full stays paused until the first
 		// housekeeping pass (which runs before the first sample) reads the free
@@ -360,6 +364,9 @@ func (r *Recorder) Tick(now time.Time) {
 	if c, ok := r.o.Collector.(interface{ ThrottleMarks() []throttleMark }); ok {
 		r.o.Store.recordThrottled(now, c.ThrottleMarks())
 	}
+	if c, ok := r.o.Collector.(interface{ ScheduledMarks() []scheduledMark }); ok {
+		r.o.Store.recordScheduled(now, c.ScheduledMarks())
+	}
 	if t, ok := r.o.Collector.(interface {
 		Timings() (time.Duration, string, time.Duration)
 	}); ok {
@@ -419,6 +426,7 @@ func (r *Recorder) Tick(now time.Time) {
 		s.DiskFreePct = &p
 	}
 	r.mu.Unlock()
+	s.Volumes = r.vols.get(now)
 	if r.o.Config.Record.LogsCatalogue && (r.lastLogs.IsZero() || now.Sub(r.lastLogs) >= logsEvery || now.Before(r.lastLogs)) {
 		roots := r.o.Config.LogPaths
 		if r.o.ExtraLogRoots != nil {

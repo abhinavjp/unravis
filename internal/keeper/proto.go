@@ -81,6 +81,11 @@ const (
 	OpSQLHandoverTake   = keeperwire.OpSQLHandoverTake
 	OpSQLHandoverRevoke = "sql.handover.revoke"
 
+	// The same hand-over for a secret the person typed (a Redis user name and password), held in its own store.
+	OpSecretHandover       = "secret.handover"
+	OpSecretHandoverTake   = keeperwire.OpSecretHandoverTake
+	OpSecretHandoverRevoke = "secret.handover.revoke"
+
 	OpMongoList     = "mongo.list"
 	OpMongoDescribe = "mongo.describe"
 	OpMongoRemember = "mongo.remember"

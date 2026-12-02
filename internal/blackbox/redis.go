@@ -154,6 +154,15 @@ type redisGroup struct {
 	holdUntil time.Time
 	backoff   time.Duration
 	holdMod   time.Time // the sealed password file's time when the hold began
+
+	// What the public status file says (redisstatus.go): the last write, the last good sample, the major version last
+	// read and whether a credential is saved (looked at about once a minute, not every sample).
+	pub    redisPublished
+	pubAt  time.Time
+	lastOK time.Time
+	major  int
+	cred   bool
+	credAt time.Time
 }
 
 func newRedisGroup(d GroupDeps) (Group, error) {
@@ -251,16 +260,22 @@ func (g *redisGroup) connect(deadline time.Time) string {
 		if perr != nil {
 			return g.hold(RedisPasswordNeeded)
 		}
-		pw, found, lerr := bbredis.LoadPassword(g.dir, prot)
+		user, pw, found, lerr := bbredis.LoadCredential(g.dir, prot)
 		if lerr != nil || !found {
 			return g.hold(RedisPasswordNeeded)
 		}
 		// Loopback does not say who answers: any local user can open a port. The password is sent only when the
 		// program on the port is an installed one or a service account.
-		if bbredis.ListenerCheck(g.cfg.RedisPort()) != nil {
+		if bbredis.ListenerCheck(c, g.cfg.RedisPort()) != nil {
 			return g.hold(RedisNotTrusted)
 		}
-		if aerr := c.Auth(pw); aerr != nil {
+		var aerr error
+		if user != "" {
+			aerr = c.AuthUser(user, pw)
+		} else {
+			aerr = c.Auth(pw)
+		}
+		if aerr != nil {
 			if bbredis.IsNoAuth(aerr) {
 				return g.hold(RedisPasswordRefused)
 			}
@@ -272,30 +287,36 @@ func (g *redisGroup) connect(deadline time.Time) string {
 }
 
 func (g *redisGroup) Collect(now time.Time, _ float64) (any, error) {
+	out := g.collect(now)
+	g.publish(now, out)
+	return out, nil
+}
+
+func (g *redisGroup) collect(now time.Time) *RedisGroup {
 	start := time.Now()
 	deadline := start.Add(redisBudget)
 	if g.client() == nil {
 		if g.held(start) {
-			return &RedisGroup{State: g.holdState}, nil
+			return &RedisGroup{State: g.holdState}
 		}
 		if state := g.connect(deadline); state != RedisOK {
-			return &RedisGroup{State: state}, nil
+			return &RedisGroup{State: state}
 		}
 	}
 	c := g.client()
 	if c == nil {
-		return &RedisGroup{State: RedisDown}, nil
+		return &RedisGroup{State: RedisDown}
 	}
 	c.SetOverall(deadline)
 	rep, err := c.Do("INFO")
 	if err != nil {
 		switch {
 		case bbredis.IsNoAuth(err):
-			return &RedisGroup{State: g.hold(RedisPasswordNeeded)}, nil
+			return &RedisGroup{State: g.hold(RedisPasswordNeeded)}
 		case bbredis.IsNoPerm(err):
-			return &RedisGroup{State: RedisDenied}, nil // still connected; the owner may change the ACL
+			return &RedisGroup{State: RedisDenied} // still connected; the owner may change the ACL
 		}
-		return &RedisGroup{State: g.hold(RedisDown)}, nil
+		return &RedisGroup{State: g.hold(RedisDown)}
 	}
 	info := bbredis.ParseInfo(rep.Str)
 	out := &RedisGroup{State: RedisOK, Numbers: bbredis.Numbers(info), Words: bbredis.Words(info)}
@@ -311,7 +332,7 @@ func (g *redisGroup) Collect(now time.Time, _ float64) (any, error) {
 	}
 	sortStringsStable(out.Unsupported)
 	sortStringsStable(out.Denied)
-	return out, nil
+	return out
 }
 
 // extra runs at most ONE slower read per sample, the one that has waited longest, so a sample stays inside its budget.

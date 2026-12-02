@@ -60,6 +60,14 @@ type BlackboxPC interface {
 	// SetupSQLHandover is SetupSQL for a saved login the key keeper holds: the helper fetches it from the keeper by the one-time id, so
 	// no file is made and the login never reaches this process.
 	SetupSQLHandover(ctx context.Context, handoverID, keeperPipe string, enable bool) (blackbox.SQLSetupOutcome, error)
+	// SetRedisPassword has the helper fetch the Redis credential the key keeper holds by the one-time id, test it and save it sealed;
+	// ClearRedisPassword deletes the saved one. Only the id and the pipe name reach the helper.
+	SetRedisPassword(ctx context.Context, handoverID, keeperPipe string) error
+	ClearRedisPassword(ctx context.Context) error
+	// SetMongoCredentials is the same for the Mongo user and password; it answers how many databases the login can see.
+	// ClearMongoCredentials deletes the saved login.
+	SetMongoCredentials(ctx context.Context, handoverID, keeperPipe, address, authDB string, acceptWide bool) (int, error)
+	ClearMongoCredentials(ctx context.Context) error
 }
 
 // BlackboxDeps wires the Blackbox pages. Only Store is required; a missing ThisPC
@@ -88,6 +96,12 @@ type BlackboxDeps struct {
 	// SQLStatus returns what `unravis-blackbox sql-status --json` prints for the recorder installed on this PC. It only reads. nil
 	// means the recorder's SQL state is not asked for and the this-PC answer carries no sqlState.
 	SQLStatus func(ctx context.Context) ([]byte, error)
+	// RedisStatus returns what `unravis-blackbox redis-status --json` prints. It only reads. nil means the recorder's Redis state is not
+	// asked for and the this-PC answer carries no redisState.
+	RedisStatus func(ctx context.Context) ([]byte, error)
+	// MongoStatus returns what `unravis-blackbox mongo-status --json` prints. It only reads. nil means the recorder's Mongo state is not
+	// asked for and the this-PC answer carries no mongoState.
+	MongoStatus func(ctx context.Context) ([]byte, error)
 }
 
 // WithBlackbox attaches the Blackbox pages.
@@ -202,6 +216,12 @@ func init() {
 		bbRoute("/api/blackbox/this-pc/update", bbExact("/api/blackbox/this-pc/update"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbUpdate(w, r) })),
 		bbRoute("/api/blackbox/this-pc/sql/setup", bbExact("/api/blackbox/this-pc/sql/setup"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbSQLSetup(w, r) })),
 		bbRoute("/api/blackbox/this-pc/sql/login/clear", bbExact("/api/blackbox/this-pc/sql/login/clear"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbSQLClearLogin(w, r) })),
+		bbRoute("/api/blackbox/this-pc/redis/check", bbExact("/api/blackbox/this-pc/redis/check"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbRedisCheck(w, r) })),
+		bbRoute("/api/blackbox/this-pc/mongo/check", bbExact("/api/blackbox/this-pc/mongo/check"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbMongoCheck(w, r) })),
+		bbRoute("/api/blackbox/this-pc/redis/credential", bbExact("/api/blackbox/this-pc/redis/credential"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbRedisCredential(w, r) })),
+		bbRoute("/api/blackbox/this-pc/redis/credential/clear", bbExact("/api/blackbox/this-pc/redis/credential/clear"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbRedisClearCredential(w, r) })),
+		bbRoute("/api/blackbox/this-pc/mongo/credential", bbExact("/api/blackbox/this-pc/mongo/credential"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbMongoCredential(w, r) })),
+		bbRoute("/api/blackbox/this-pc/mongo/credential/clear", bbExact("/api/blackbox/this-pc/mongo/credential/clear"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbMongoClearCredential(w, r) })),
 		bbRoute("/api/blackbox/this-pc/snapshot", bbExact("/api/blackbox/this-pc/snapshot"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbSnapshot(w, r) })),
 		bbRoute("/api/blackbox/{id}/check", bbEntryPath("/check"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, id string) { h.bbCheck(w, r, id) })),
 		bbRoute("/api/blackbox/{id}/diagnostics", bbEntryPath("/diagnostics"), bbM(http.MethodGet, func(h *handler, w http.ResponseWriter, r *http.Request, id string) { h.bbDiagnostics(w, r, id) })),
@@ -308,17 +328,39 @@ type bbThisPC struct {
 	// The recorder's own SQL state, from its sql-status: "ok", "needs-grant" or "waiting", why a refusal happened (reason), whether
 	// the grant script is to be shown, the script, the recorder's own sentence and the time of its last good read. Absent when the
 	// recorder was not asked or its answer was not understood.
-	SQLState         string     `json:"sqlState,omitempty"`
-	SQLReason        string     `json:"sqlReason,omitempty"`
-	SQLShowGrant     bool       `json:"sqlShowGrant,omitempty"`
-	SQLGrantScript   string     `json:"sqlGrantScript,omitempty"`
-	SQLSay           string     `json:"sqlSay,omitempty"`
-	SQLLastOK        *time.Time `json:"sqlLastOK,omitempty"`
-	Name             string     `json:"name,omitempty"`
-	Folder           string     `json:"folder,omitempty"`
-	Port             int        `json:"port,omitempty"`
-	Bind             string     `json:"bind,omitempty"`
-	ConfigUnreadable bool       `json:"configUnreadable,omitempty"`
+	SQLState       string     `json:"sqlState,omitempty"`
+	SQLReason      string     `json:"sqlReason,omitempty"`
+	SQLShowGrant   bool       `json:"sqlShowGrant,omitempty"`
+	SQLGrantScript string     `json:"sqlGrantScript,omitempty"`
+	SQLSay         string     `json:"sqlSay,omitempty"`
+	SQLLastOK      *time.Time `json:"sqlLastOK,omitempty"`
+	// The recorder's own Redis state, from its redis-status: a state word from a fixed list, our own sentence for it, whether the
+	// read-only user script is to be shown (and the script), the Redis major version, and what the recorder knows about its sign-in.
+	RedisState         string     `json:"redisState"`
+	RedisSay           string     `json:"redisSay"`
+	RedisShowScript    bool       `json:"redisShowScript"`
+	RedisAclScript     string     `json:"redisAclScript,omitempty"`
+	RedisVersion       int        `json:"redisVersion"`
+	RedisAclPossible   bool       `json:"redisAclPossible"`
+	RedisHasCredential bool       `json:"redisHasCredential"`
+	RedisLastOK        *time.Time `json:"redisLastOK,omitempty"`
+
+	// The recorder's own Mongo state, from its mongo-status, the same way: a state word from a fixed list, our own sentence, whether the
+	// read-only user script is to be shown (and the script), the Mongo major version, and what the recorder knows about its sign-in.
+	MongoState         string     `json:"mongoState"`
+	MongoSay           string     `json:"mongoSay"`
+	MongoShowScript    bool       `json:"mongoShowScript"`
+	MongoAclScript     string     `json:"mongoAclScript,omitempty"`
+	MongoVersion       int        `json:"mongoVersion"`
+	MongoReplicaSet    bool       `json:"mongoReplicaSet"`
+	MongoHasCredential bool       `json:"mongoHasCredential"`
+	MongoWide          bool       `json:"mongoWide"`
+	MongoLastOK        *time.Time `json:"mongoLastOK,omitempty"`
+	Name               string     `json:"name,omitempty"`
+	Folder             string     `json:"folder,omitempty"`
+	Port               int        `json:"port,omitempty"`
+	Bind               string     `json:"bind,omitempty"`
+	ConfigUnreadable   bool       `json:"configUnreadable,omitempty"`
 	// Listed is true when the list holds an entry that stands for it.
 	Listed  bool   `json:"listed"`
 	ListID  string `json:"listId,omitempty"`
@@ -582,6 +624,8 @@ func (h *handler) bbList(w http.ResponseWriter, r *http.Request) {
 	}
 	pc := b.thisPCBlock(entries, found, scanErr)
 	b.fillSQL(r.Context(), &pc)
+	b.fillRedis(r.Context(), &pc)
+	b.fillMongo(r.Context(), &pc)
 	b.markUpdate(&pc, items)
 	writeJSON(w, http.StatusOK, bbListAnswer{Items: items, ThisPC: pc, CanPack: b.deps.Program != nil}, maxResponseBytes)
 }
@@ -648,7 +692,9 @@ func (h *handler) bbThisPCScan(w http.ResponseWriter, r *http.Request) {
 	found, scanErr := h.bb.scan()
 	pc := h.bb.thisPCBlock(entries, found, scanErr)
 	h.bb.fillSQL(blackbox.FreshSQLStatus(r.Context()), &pc)
-	writeJSON(w, http.StatusOK, pc, 16384+bbSQLScriptMax)
+	h.bb.fillRedis(r.Context(), &pc)
+	h.bb.fillMongo(r.Context(), &pc)
+	writeJSON(w, http.StatusOK, pc, 16384+bbSQLScriptMax+bbRedisScriptMax+bbMongoScriptMax)
 }
 
 /* ------------------------------------------------------- wizard targets */

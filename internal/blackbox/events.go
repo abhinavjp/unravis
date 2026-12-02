@@ -24,11 +24,6 @@ func init() { RegisterGroup("events", true, newEventsGroup) }
 // (rendered or not, W6-02) and the entries emitted.
 const maxEventsPerTick = 256
 
-// eventsReadBudget is the cooperative elapsed-work budget for one tick's event
-// reads. The query checks it between batches and leaves the cursor for the
-// next read (W6-02). A partial batch is a successful reading.
-const eventsReadBudget = 750 * time.Millisecond
-
 // eventsChannels is the fixed channel enum: 1=System, 2=Application.
 var eventsChannels = []struct {
 	num  uint8
@@ -159,11 +154,9 @@ type eventCursors struct {
 	ch [2]uint64
 }
 
-// eventCommittedStore holds the acknowledged cursors: the read position the
-// recorder has durably accepted. It is written by the recorder's goroutine when
-// Store.Append serializes the batch (EventsGroup.MarshalJSON) and read by the
-// group's worker; the atomic pointer keeps that one field safe across the two
-// goroutines without sharing any other group state (W6-06).
+// eventCommittedStore holds the last acknowledged batch's cursors. The
+// recorder publishes a fresh pointer after Store.Append succeeds. The pointer
+// also identifies the batch when its cursor values did not change.
 type eventCommittedStore struct {
 	v atomic.Pointer[eventCursors]
 }
@@ -175,36 +168,21 @@ func (s *eventCommittedStore) load() eventCursors {
 	return eventCursors{}
 }
 
-func (s *eventCommittedStore) store(c eventCursors) { s.v.Store(&c) }
-
 // eventChannelRead is one channel's forward read result.
 type eventChannelRead struct {
 	rows      []rawEvent
 	lastID    uint64 // highest record ID fetched: the pending cursor
 	attempted int    // records fetched, rendered or not (charges the budget)
 	failed    int    // fetched but unreadable (bad variant/Level/ID/time)
-	truncated bool   // budget exhausted with backlog still unread
+	truncated bool   // budget exhausted with possible backlog
 	reset     bool   // log cleared: record IDs restarted below the cursor
 	lost      uint64 // records dropped from the old generation (loss marker)
 }
 
 // eventChannelQuery reads one channel forward from afterID, attempting at most
-// budget records and stopping cooperatively at deadline. floor is the
-// no-backfill start time used only on the first read (afterID==0). Production
-// uses eventSubscriptions.query (events_source.go), which ignores floor because
-// a subscription starts at the end of the log; tests inject a fake.
-type eventChannelQuery func(channel uint8, afterID uint64, floor time.Time, budget int, deadline time.Time) (eventChannelRead, error)
-
-// eventsPending is the last emitted batch awaiting acknowledgement. It is owned
-// by the group's single worker; only its cursor value is published (atomically)
-// on ack.
-type eventsPending struct {
-	entries    []EventEntry
-	cursors    eventCursors
-	truncated  bool
-	unreadable uint32
-	lost       uint64
-}
+// budget records. floor is the no-backfill start time for fakes on the first
+// read (afterID==0). A real subscription starts at the end of the log.
+type eventChannelQuery func(channel uint8, afterID uint64, floor time.Time, budget int) (eventChannelRead, error)
 
 // eventsGroup tails the log behind per-channel record-ID cursors. query is
 // injected so tests run without Windows; production uses subs.query. subs owns
@@ -214,7 +192,7 @@ type eventsGroup struct {
 	query     eventChannelQuery
 	subs      *eventSubscriptions // native subscriptions, closed with the group
 	committed eventCommittedStore // acked cursors (atomic, W6-06)
-	pending   *eventsPending      // worker-only: batch awaiting ack
+	pending   *EventsGroup        // worker-only: batch awaiting ack
 	floor     time.Time           // worker-only: no-backfill start
 	started   bool                // worker-only
 }
@@ -254,19 +232,18 @@ func (g *eventsGroup) Collect(now time.Time, dt float64) (any, error) {
 		g.started = true
 		g.floor = now // start at now: no historical backfill on restart
 	}
-	cur := g.committed.load()
-	// The previous batch is acknowledged once the committed cursor catches up to
-	// it (the recorder serialized it inside Store.Append). Until then it is
-	// re-emitted, never skipped: a sample that was never durably accepted must
-	// not advance the read position (W6-06).
-	if g.pending != nil && g.pending.cursors == cur {
+	committed := g.committed.v.Load()
+	if g.pending != nil {
+		if g.pending.cursor != committed {
+			return g.pending, nil
+		}
+		if g.subs != nil {
+			g.subs.ack()
+		}
 		g.pending = nil
 	}
-	if g.pending != nil {
-		return g.payload(g.pending), nil
-	}
+	cur := g.committed.load()
 
-	deadline := time.Now().Add(eventsReadBudget)
 	remaining := maxEventsPerTick
 	var rows []rawEvent
 	var next eventCursors
@@ -275,7 +252,7 @@ func (g *eventsGroup) Collect(now time.Time, dt float64) (any, error) {
 	var lost uint64
 	for i, ch := range eventsChannels {
 		share := fairShare(remaining, len(eventsChannels)-i)
-		read, err := g.query(ch.num, cur.ch[i], g.floor, share, deadline)
+		read, err := g.query(ch.num, cur.ch[i], g.floor, share)
 		if err != nil {
 			return nil, err // access denied etc: group omitted, never 0
 		}
@@ -293,31 +270,19 @@ func (g *eventsGroup) Collect(now time.Time, dt float64) (any, error) {
 		lost += read.lost
 	}
 
-	p := &eventsPending{
-		entries:    aggregateEvents(rows),
-		cursors:    next,
-		truncated:  truncated,
-		unreadable: unreadable,
-		lost:       lost,
-	}
-	if len(p.entries) == 0 && !p.truncated && p.unreadable == 0 && p.lost == 0 {
+	if len(rows) == 0 && !truncated && unreadable == 0 && lost == 0 {
 		return nil, nil // no events and no quality signal: omitted, never 0
 	}
-	g.pending = p
-	return g.payload(p), nil
-}
-
-// payload builds the emitted batch and wires its acknowledgement: the cursors
-// are published only when the recorder serializes this batch (MarshalJSON).
-func (g *eventsGroup) payload(p *eventsPending) *EventsGroup {
-	return &EventsGroup{
-		Events:     p.entries,
-		Truncated:  p.truncated,
-		Unreadable: p.unreadable,
-		Lost:       p.lost,
+	g.pending = &EventsGroup{
+		Events:     aggregateEvents(rows),
+		Truncated:  truncated,
+		Unreadable: unreadable,
+		Lost:       lost,
 		commit:     &g.committed,
-		pending:    p.cursors,
+		previous:   committed,
+		cursor:     &next,
 	}
+	return g.pending, nil
 }
 
 // Ack publishes this batch's read cursor. The recorder calls it only AFTER
@@ -333,5 +298,6 @@ func (e *EventsGroup) Ack() {
 	if e == nil || e.commit == nil {
 		return
 	}
-	e.commit.store(e.pending)
+	// A repeated or late ack cannot replace the cursor of a newer batch.
+	e.commit.v.CompareAndSwap(e.previous, e.cursor)
 }

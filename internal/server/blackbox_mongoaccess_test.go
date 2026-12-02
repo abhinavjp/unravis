@@ -1,0 +1,260 @@
+package server
+
+import (
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"api-audit-explorer/internal/keeper"
+)
+
+const (
+	mongoCredPath  = "/api/blackbox/this-pc/mongo/credential" //nolint:gosec // a URL path, not a credential
+	mongoClearPath = "/api/blackbox/this-pc/mongo/credential/clear"
+	mongoAddr      = "localhost:27017"
+	mongoOKAnswer  = `{"ok":true,"databases":3}`
+)
+
+var (
+	mongoPlantedAddr = "mongodb://" + plantedUser + ":" + plantedSecret + "@localhost:27017"
+	mongoBody        = mongoBodyFor(mongoAddr, "", false)
+)
+
+func mongoBodyFor(addr, authDB string, wide bool) string {
+	return fmt.Sprintf(`{"address":%q,"user":%q,"password":%q,"authDb":%q,"acceptWide":%v}`, addr, plantedUser, plantedSecret, authDB, wide)
+}
+
+var mongoHelperReasons = []string{"mongo-credential-invalid", "mongo-user-invalid", "mongo-address-invalid", "mongo-address-not-local", "mongo-unreachable",
+	"mongo-auth-refused", "mongo-role-too-wide", "mongo-cannot-read", "mongo-not-trusted", "mongo-no-auth-needed", "mongo-credential-save", "login-handover"}
+
+// assertNoSecret fails for every place that holds the planted user, password or helper text.
+func assertNoSecret(t *testing.T, where map[string]string) {
+	t.Helper()
+	for place, text := range where {
+		for _, secret := range []string{plantedSecret, plantedUser, "LEAK-ME"} {
+			if strings.Contains(text, secret) {
+				t.Errorf("a planted value is in the %s: %s", place, text)
+			}
+		}
+	}
+}
+
+func TestMongoCredentialRouteNeverEchoesSecret(t *testing.T) {
+	type tc struct {
+		name, answer, body string
+		keeperErr          error
+		wantCode           int
+	}
+	cases := []tc{{name: "success", answer: mongoOKAnswer, body: mongoBody, wantCode: http.StatusOK}}
+	for _, reason := range mongoHelperReasons {
+		cases = append(cases, tc{name: reason, answer: helperFailure(reason), body: mongoBody, wantCode: http.StatusUnprocessableEntity})
+	}
+	cases = append(cases,
+		tc{name: "keeper stopped", answer: mongoOKAnswer, body: mongoBody, keeperErr: keeper.ErrNotRunning, wantCode: http.StatusServiceUnavailable},
+		tc{name: "keeper plain error", answer: mongoOKAnswer, body: mongoBody, keeperErr: errors.New("boom " + plantedSecret + " " + plantedUser), wantCode: http.StatusBadGateway},
+		tc{name: "address with userinfo", body: mongoBodyFor(mongoPlantedAddr, "", false), wantCode: http.StatusBadRequest},
+		tc{name: "address with userinfo and scheme", body: mongoBodyFor(strings.TrimPrefix(mongoPlantedAddr, "mongodb://"), "", false), wantCode: http.StatusBadRequest},
+		tc{name: "host not on this PC", body: mongoBodyFor("db.example.test:27017", "", false), wantCode: http.StatusBadRequest},
+		tc{name: "remote ip", body: mongoBodyFor("10.1.2.3:27017", "", false), wantCode: http.StatusBadRequest},
+		tc{name: "loopback ip and upper case localhost", body: mongoBodyFor("LOCALHOST:27017", "", false), answer: mongoOKAnswer, wantCode: http.StatusOK},
+		tc{name: "invalid user", body: strings.Replace(mongoBody, plantedUser, plantedUser+" x", 1), wantCode: http.StatusBadRequest},
+		tc{name: "invalid password", body: strings.Replace(mongoBody, plantedSecret, plantedSecret+`\n`, 1), wantCode: http.StatusBadRequest},
+		tc{name: "invalid auth db", body: mongoBodyFor(mongoAddr, "a.b"+plantedSecret, false), wantCode: http.StatusBadRequest},
+		tc{name: "unknown field", body: strings.Replace(mongoBody, `"acceptWide"`, `"x":1,"acceptWide"`, 1), wantCode: http.StatusBadRequest},
+	)
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			r := newRedisEnv(t, c.answer)
+			r.keeper.err = c.keeperErr
+			res := r.post(mongoCredPath, c.body)
+			if res.Code != c.wantCode {
+				t.Fatalf("code %d, want %d: %s", res.Code, c.wantCode, res.Body)
+			}
+			assertNoSecret(t, map[string]string{
+				"body": res.Body.String(), "headers": fmt.Sprint(res.Header()), "argv": fmt.Sprint(r.elev.calls()), "log": r.log.String(),
+			})
+			if c.wantCode == http.StatusOK {
+				if strings.TrimSpace(res.Body.String()) != `{"databases":3,"ok":true}` {
+					t.Errorf("success answer %s", res.Body)
+				}
+				if !strings.Contains(r.log.String(), "blackbox_mongo_credential_saved") || !strings.Contains(r.log.String(), "hasUser=true") {
+					t.Errorf("log %s", r.log)
+				}
+			}
+			for _, h := range r.keeper.handed {
+				if h != [3]string{"mongo", plantedUser, plantedSecret} {
+					t.Errorf("the keeper was handed %q", h)
+				}
+			}
+		})
+	}
+}
+
+func TestMongoCredentialRefusesAHostThatIsNotThisPCBeforeAnythingIsSent(t *testing.T) {
+	for _, addr := range []string{"db.example.test:27017", "10.1.2.3:27017", "[2001:db8::1]:27017", "[::1]:27017", "mongodb://[::1]:27017"} {
+		r := newRedisEnv(t, mongoOKAnswer)
+		res := r.post(mongoCredPath, mongoBodyFor(addr, "", false))
+		if res.Code != http.StatusBadRequest || !strings.Contains(res.Body.String(), `"reason":"mongo-address-not-local"`) {
+			t.Errorf("%s: code %d, body %s", addr, res.Code, res.Body)
+		}
+		if len(r.keeper.handed) != 0 || len(r.elev.calls()) != 0 {
+			t.Errorf("%s: the login went on (keeper %d, prompts %d)", addr, len(r.keeper.handed), len(r.elev.calls()))
+		}
+	}
+}
+
+func TestMongoCredentialRouteRevokesOnFailure(t *testing.T) {
+	check := func(t *testing.T, r *redisEnv) {
+		t.Helper()
+		r.keeper.mu.Lock()
+		defer r.keeper.mu.Unlock()
+		if len(r.keeper.revoked) != 1 || r.keeper.revoked[0] != redisHandoffID || !r.keeper.revokeLive[0] {
+			t.Errorf("revoked %v (live %v)", r.keeper.revoked, r.keeper.revokeLive)
+		}
+	}
+	for name, answer := range map[string]string{"helper failure": helperFailure("mongo-auth-refused"), "success": mongoOKAnswer} {
+		t.Run(name, func(t *testing.T) {
+			r := newRedisEnv(t, answer)
+			r.post(mongoCredPath, mongoBody)
+			check(t, r)
+		})
+	}
+	t.Run("nothing to revoke when the keeper refuses", func(t *testing.T) {
+		r := newRedisEnv(t, mongoOKAnswer)
+		r.keeper.err = errors.New("no")
+		r.post(mongoCredPath, mongoBody)
+		if len(r.keeper.revoked) != 0 || len(r.elev.calls()) != 0 {
+			t.Errorf("revoked %v, helper calls %v", r.keeper.revoked, r.elev.calls())
+		}
+	})
+}
+
+func TestMongoCredentialRouteWideNeedsAccept(t *testing.T) {
+	r := newRedisEnv(t, helperFailure("mongo-role-too-wide"))
+	res := r.post(mongoCredPath, mongoBody)
+	if res.Code != http.StatusUnprocessableEntity || !strings.Contains(res.Body.String(), `"reason":"mongo-role-too-wide"`) {
+		t.Fatalf("%d %s", res.Code, res.Body)
+	}
+	if got := fmt.Sprint(r.elev.calls()); strings.Contains(got, "--accept-wide") {
+		t.Errorf("the helper was told to accept wide rights unasked: %s", got)
+	}
+	r = newRedisEnv(t, mongoOKAnswer)
+	if res := r.post(mongoCredPath, mongoBodyFor(mongoAddr, "ops", true)); res.Code != http.StatusOK {
+		t.Fatalf("%d %s", res.Code, res.Body)
+	}
+	want := fmt.Sprint([]string{"set-mongo-credentials", "--json", "--secret-handover", redisHandoffID, "--keeper-pipe", redisPipe,
+		"--mongo-address", mongoAddr, "--auth-db", "ops", "--accept-wide"})
+	if got := r.elev.calls(); len(got) != 1 || fmt.Sprint(got[0]) != want {
+		t.Errorf("argv %v, want %s", got, want)
+	}
+}
+
+func TestMongoCredentialRouteKeeperMissing(t *testing.T) {
+	b := newBBEnv(t, nil)
+	res := b.post(mongoCredPath, mongoBody)
+	if res.Code != http.StatusServiceUnavailable || !strings.Contains(res.Body.String(), `"reason":"mongo-needs-keeper"`) {
+		t.Errorf("%d %s", res.Code, res.Body)
+	}
+	assertNoSecret(t, map[string]string{"body": res.Body.String()})
+	if got := b.pc.callLog(); len(got) != 0 {
+		t.Errorf("the PC was changed: %v", got)
+	}
+}
+
+func TestMongoCredentialRouteValidatesBeforeKeeper(t *testing.T) {
+	for name, body := range map[string]string{ //nolint:gosec // planted secrets for the leak test
+		"no address":    `{"user":"u","password":"pw"}`,
+		"no user":       `{"address":"localhost:27017","password":"pw"}`,
+		"no password":   `{"address":"localhost:27017","user":"u"}`,
+		"long user":     `{"address":"localhost:27017","user":"` + strings.Repeat("u", 129) + `","password":"pw"}`,
+		"long password": `{"address":"localhost:27017","user":"u","password":"` + strings.Repeat("p", 257) + `"}`,
+		"too long body": `{"address":"localhost:27017","user":"u","password":"` + strings.Repeat("p", 3000) + `"}`,
+		"srv address":   `{"address":"mongodb+srv://localhost","user":"u","password":"pw"}`,
+		"not json":      `password=pw`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newRedisEnv(t, mongoOKAnswer)
+			res := r.post(mongoCredPath, body)
+			if res.Code < 400 || res.Code >= 500 {
+				t.Errorf("code %d: %s", res.Code, res.Body)
+			}
+			if r.keeper.handoverCount() != 0 || len(r.elev.calls()) != 0 {
+				t.Error("the keeper or the helper was reached")
+			}
+		})
+	}
+	r := newRedisEnv(t, mongoOKAnswer)
+	big := httptest.NewRequest(http.MethodPost, mongoCredPath, strings.NewReader(`{"password":"`+strings.Repeat("x", 3<<10)+`"}`))
+	big.ContentLength = -1
+	big.Header.Set("X-Audit-Token", testToken)
+	big.Header.Set("Content-Type", "application/json")
+	if res := r.e.serve(big); res.Code != http.StatusRequestEntityTooLarge || strings.Contains(res.Body.String(), "xxxx") {
+		t.Errorf("chunked: %d %s", res.Code, res.Body)
+	}
+}
+
+func TestMongoClearRoute(t *testing.T) {
+	r := newRedisEnv(t, `{"ok":true}`)
+	res := r.post(mongoClearPath, "")
+	if res.Code != http.StatusOK || strings.TrimSpace(res.Body.String()) != `{"ok":true}` {
+		t.Fatalf("%d %s", res.Code, res.Body)
+	}
+	if got := r.elev.calls(); len(got) != 1 || fmt.Sprint(got[0]) != "[clear-mongo-credentials --json]" {
+		t.Errorf("argv %v", got)
+	}
+	if r.keeper.handoverCount() != 0 || len(r.keeper.revoked) != 0 {
+		t.Error("the keeper was called")
+	}
+	r = newRedisEnv(t, helperFailure("mongo-credential-save"))
+	if res := r.post(mongoClearPath, ""); res.Code != http.StatusUnprocessableEntity || strings.Contains(res.Body.String(), "LEAK-ME") {
+		t.Errorf("%d %s", res.Code, res.Body)
+	}
+}
+
+func TestMongoCredentialSimKeepsNothing(t *testing.T) {
+	b := newBBEnvWith(t, nil, func(h *handler) { h.redisKeeper = &fakeSecretKeeper{} })
+	res := b.post(mongoCredPath, mongoBody)
+	if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), `"databases":3`) {
+		t.Fatalf("%d %s", res.Code, res.Body)
+	}
+	if dump := fmt.Sprintf("%+v", b.pc.calls) + fmt.Sprintf("%+v", b.pc.cfg); strings.Contains(dump, plantedSecret) || strings.Contains(dump, plantedUser) {
+		t.Errorf("the pretend PC holds the credential: %s", dump)
+	}
+	if got := b.pc.callLog(); got[len(got)-1] != "set-mongo-credentials" {
+		t.Errorf("calls %v", got)
+	}
+}
+
+// TestBlackboxRouteWalkPlantedSecrets saves a planted Redis password and a planted Mongo login, then asks every Blackbox route and
+// looks for the planted values in each answer, its headers and the log.
+func TestBlackboxRouteWalkPlantedSecrets(t *testing.T) {
+	r := newRedisEnv(t, `{"ok":true,"databases":3}`)
+	for _, step := range []struct{ path, body string }{{redisCredPath, plantedBody}, {mongoCredPath, mongoBody}} {
+		if res := r.post(step.path, step.body); res.Code != http.StatusOK {
+			t.Fatalf("%s: %d %s", step.path, res.Code, res.Body)
+		}
+	}
+	checks := map[string]bool{"/api/blackbox/this-pc/redis/check": true, "/api/blackbox/this-pc/mongo/check": true,
+		redisClearPath: true, mongoClearPath: true}
+	walked := 0
+	for _, c := range routeCases {
+		isGet := c.allow == http.MethodGet && strings.HasPrefix(c.path, "/api/blackbox/")
+		if !isGet && !checks[c.path] {
+			continue
+		}
+		method := c.allow
+		if checks[c.path] {
+			method = http.MethodPost
+		}
+		res := r.e.json(method, c.path, "")
+		walked++
+		assertNoSecret(t, map[string]string{method + " " + c.path: res.Body.String() + fmt.Sprint(res.Header())})
+	}
+	assertNoSecret(t, map[string]string{"log": r.log.String(), "argv": fmt.Sprint(r.elev.calls())})
+	if walked < 6 {
+		t.Errorf("only %d routes walked", walked)
+	}
+}

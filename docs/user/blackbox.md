@@ -1,6 +1,6 @@
 # Unravis Blackbox
 
-The Blackbox is a small program that sits on a server and keeps a flight recorder of it. When an incident happens, Unravis reads the recording and shows what the server was doing at that minute. It only reads the server. It never changes anything on it except its own recordings folder.
+The Blackbox is a small program that sits on a server and keeps a flight recorder of it. When an incident happens, Unravis reads the recording and shows what the server was doing at that minute. The recorder only reads the server. It writes only its own folders (the recordings, snapshots and, with the SQL service, its own SQL folder) and, at install, its own Windows service and program folder.
 
 ## Place
 
@@ -51,26 +51,26 @@ Add checks the place first and reports one of the states below. Adding the same 
 
 ## States
 
-Every Blackbox is in one of nine states. The sticker carries the word, and the readiness word is what a case step says: **Ready**, **Partly ready** or **Cannot test yet**. A sticker is never colour alone.
+Every Blackbox is in one of nine live states, plus **Pulled copy** (below the table). The sticker carries the word, and the readiness word is what a case step says: **Ready**, **Partly ready** or **Cannot test yet**. A sticker is never colour alone.
 
 | State | Readiness | What it means and what to do |
 | --- | --- | --- |
 | Running | Ready | Nothing to do. It is recording. |
 | Running late | Partly ready | No sample for more than three intervals. On the server, open Services, find UnravisBlackbox and restart it. |
 | Stopped | Partly ready | Start it again. On this PC press Start. On another server use Services. For another server the app says: Start it from Services on that server. Unravis does not start another server. |
-| Disk low | Partly ready | Free space on that drive, or lower the size limit. Recording resumes by itself. If it is still recording, the app says: Free space on that drive, or lower the size limit, before it pauses. |
+| Disk low | Partly ready | Free space on that drive, or lower the size limit. Recording resumes by itself. For a Blackbox read by address, the sticker shows Disk low when the drive has less than 10% free, whatever `minFreePercent` is set to; for a folder or share it comes from the recorder's own pause event. If it is still recording, the app says: Free space on that drive, or lower the size limit, before it pauses. |
 | Clock differs | Partly ready | Fix the clock on that server. Until then, events less than a second apart are not put in order. |
 | Not found | Cannot test yet | Check the folder, share or address, then check again. |
 | Unreachable | Cannot test yet | Check that the server is on and that Unravis can reach and read it, then check again. For an address the app says: Check that the server is on. Check that Listens on is the server address, not 127.0.0.1. Check that the port is open to this PC. Then check again. |
 | Incomplete | Partly ready | Some recording files could not be read to the end. Press Check again. If it stays, copy the files again. The recording has gaps. A gap of up to 2 minutes only warns. A longer gap makes the minutes inside it "Cannot test yet". |
 | Not placed | Cannot test yet | Place a Blackbox before you need it. Until then host steps say "Cannot test yet". |
 
-Stopped is Partly ready because the recordings are kept and can still be read. Clock differs means the server clock and this PC differ by more than a second. Not found means the folder, share or address does not exist. Unreachable means nothing answered, the key was refused, or the share dropped. Not placed is a this-PC entry whose service is gone; place a Blackbox again, or forget the place.
+**Pulled copy** (Partly ready) is a snapshot taken from a server and saved here. It is not a recorder that is running now, so it shows its last sample time and nothing is expected to update. Stopped is Partly ready because the recordings are kept and can still be read. Clock differs means the server clock and this PC differ by more than a second. Not found means the folder, share or address does not exist. Unreachable means nothing answered, the key was refused, or the share dropped. Not placed is a this-PC entry whose service is gone; place a Blackbox again, or forget the place.
 
 ![State Running, web-a, dark](screenshots/P9/p9-state-running-dark.png)
 ![State Running, web-a, light](screenshots/P9/p9-state-running-light.png)
 
-The Blackbox on this PC also shows its read key, masked. **Show** reveals it for 30 seconds and **Hide** puts it away at once. **Copy** puts it on the clipboard without showing it. This is for giving the key to another PC's Unravis. The demo key in the picture is made up.
+The Blackbox on this PC also shows its read key, masked. **Show** reveals it for 30 seconds and **Hide** puts it away at once. **Copy** puts it on the clipboard without showing it. (Not with the key keeper: there Show and Copy are refused; see [Security](security.md).) This is for giving the key to another PC's Unravis. The demo key in the picture is made up.
 
 ![The read key of web-a shown, dark](screenshots/P9/p9-read-key-dark.png)
 ![The read key of web-a shown, light](screenshots/P9/p9-read-key-light.png)
@@ -103,13 +103,27 @@ The Blackbox on this PC also shows its read key, masked. **Show** reveals it for
 
 ## SQL Server: deeper checks in the charts
 
-If the Blackbox's SQL service is on (an administrator runs `unravis-blackbox install-sql`, runs the printed grant in SSMS, then runs `enable-sql`), **Open charts** also lists a group called **SQL Server: deeper checks**. It draws what the service read from the local SQL Server: requests running at once and how many were blocked, the time requests spent in each wait type, tasks waiting for a processor, queries waiting for memory, tempdb use, the time a read or write to a database file took, and the state of availability-group databases. These are numbers only: no query text, login, program or database name is recorded or shown. A database is shown by its number.
+If the Blackbox's SQL service is on (an administrator runs `unravis-blackbox install-sql`, runs the printed grant in SSMS, then runs `enable-sql`), **Open charts** also lists a group called **SQL Server: deeper checks**. It draws what the service read from the local SQL Server: requests running at once and how many were blocked, the time requests spent in each wait type, tasks waiting for a processor, queries waiting for memory, tempdb use, the time a read or write to a database file took, and the state of availability-group databases. Running backups, restores and database consistency checks (DBCC) are counted in the requests figure. These are numbers only: no query text, login, program or database name is recorded or shown, unless an administrator turns on the deep profile with query text. A database is shown by its number.
+
+What the SQL service collects is set by `sql.profile` in `blackbox.json`: `standard` (the default, the original checks), `everything` (more checks) or `deep`. `sql.extras` adds single checks by name. `sql.queryText` is off by default and counts only with the `deep` profile; then the service also keeps the text of the heaviest statements, with literals and credentials removed.
+
+To see where SQL recording stands, an administrator runs `unravis-blackbox sql-status`. It says in plain words whether the SQL service is not installed, needs the grant, is working or is turned off, and gives the one next step. It never connects to SQL and starts nothing. After a failed connect it also says why in one word: connect, tls, login, timeout, query or other. This is the first thing to run on a server you have not seen before. `setup-sql` is the one-call path Unravis itself uses: it installs the SQL service if needed, saves the login (or uses Windows sign-in) and starts it.
+
+For a named SQL instance, or a port that is not the default, set `probe.instance` or `probe.port` (not both; the SQL Server must be on this PC). The same settings can be changed with `config set`.
 
 The service's folder can only be opened by administrators, so Unravis reads these files through the Blackbox's own address, with the same read key as the rest. A Blackbox added as a folder or share shows a note instead of the lines. A line is left out for a moment where the service took no reading (for example the first minute after it starts, when waits have nothing to be compared with); it is never drawn as 0.
 
 ### A SQL login instead of Windows sign-in
 
-By default the SQL service signs in to the local SQL Server with its own Windows account. If it must use a SQL login instead, or the SQL Server is on another machine, an administrator runs `unravis-blackbox set-sql-login --login-stdin` and gives it `{"server":"...","user":"...","password":"..."}` (add `"trustServerCertificate":true` only if the server's certificate cannot be checked). The login is saved sealed inside the service's own folder. It is not in the settings file, the logs, a pack or a case, and Unravis never shows it. `clear-sql-login` and `remove-sql` delete it. The same limits apply: the login may only read performance data, and the service stops if it has more rights.
+By default the SQL service signs in to the local SQL Server with its own Windows account. If it must use a SQL login instead, or the SQL Server is on another machine, an administrator runs `unravis-blackbox set-sql-login --login-stdin` and gives it `{"server":"...","user":"...","password":"..."}`. The safer way to deal with a certificate that cannot be checked is to pin it: run `unravis-blackbox sql-fetch-cert` (this PC only, administrator only; it reads the server's public certificate and saves it, with no login), then `unravis-blackbox config set probe.serverCertificate fetched`. Add `"trustServerCertificate":true` only if the certificate still cannot be checked. The login is saved sealed inside the service's own folder. It is not in the settings file, the logs, a pack or a case, and Unravis never shows it. `clear-sql-login` deletes it. `unravis-blackbox remove-sql --confirm-name NAME` (the Blackbox name) removes the SQL service and prints a revoke script that you run yourself in SSMS; the Blackbox never runs it. The same limits apply: the login may only read performance data, and the service does not record while it has more rights than read-only.
+
+## Redis and MongoDB on the server
+
+If Redis or MongoDB runs on the same server, the recorder can also record numbers from it: Redis figures, slow command names, latency spikes and client counts; MongoDB connections, operations, memory and queues, and the operations running now. It reads only on this PC. For both, give it a user that can only read, never an administrator.
+
+- `unravis-blackbox redis-status` and `unravis-blackbox mongo-status` say in plain words where each stands and the one next step. When a read-only user is the next step, they print the script for it (for `redis-cli` or `mongosh`) that you run yourself. They never connect and never read the login.
+- `set-redis-password` (Redis, only when it asks for a password) and `set-mongo-credentials` (needs `--mongo-address HOST:PORT` on this PC; optional `--auth-db NAME`) test the login against the server and save it sealed for this PC. `--accept-wide` accepts a MongoDB user with more than read-only rights. `clear-redis-password` and `clear-mongo-credentials` remove the saved login.
+- The login is never printed, and it is not in `blackbox.json`, a pack or a case. These commands need an administrator. Unravis can hand a typed password to these commands through the key keeper, which holds it only until the command fetches it once.
 
 ## Use in a case
 
@@ -144,12 +158,20 @@ The sections below describe the recorder program itself.
 
 ## What it records
 
-Every 15 seconds (`intervalSeconds`) it writes one line with:
+At every sample (`intervalSeconds`, 15 by default) it writes one line. Most sources run at every sample; a few run less often (for example the server facts and the file paths once an hour, and the free space of every drive once a minute). The `collectors` setting can change how often a source runs.
 
 - CPU use of the whole machine, available memory, committed memory, disk queue length and network bytes in and out.
-- Free space on the recordings drive, as a percent.
+- Free space of every fixed drive (up to 16, by drive letter), as a percent and in bytes.
 - The busiest processes: name, process id, start time, CPU seconds, CPU percent, working set, private bytes, handles and threads.
 - A catalogue of the `*.log` files found in `logPaths` (path, size, last write time). It does not open, copy or read the content of those files.
+- Web and network: HTTP queues, IIS, ASP.NET, TCP connections and resets, and the processes holding the most TCP sockets (process id and count only).
+- Runtime and programs: .NET memory and threads, CPU, memory and IO of the programs you watch (`targets`), and selected Windows events.
+- Server facts: versions, services, certificate end dates, the crash dump list, the places of logs and settings files (path, size, time, never content), and VM counters on a virtual machine.
+- SQL Server on the same PC: host counters and the SQL ERRORLOG, apart from the deeper checks above.
+- Redis and MongoDB on the same PC, when you set them up (see Redis and MongoDB on the server). They need a read-only login.
+- Extra Windows counters and extra paths that you add yourself in `counters` and `paths`.
+
+Run `unravis-blackbox config show` to see every source with its id, what it reads and whether it is on.
 
 It does not record request bodies, passwords, environment variables or command lines.
 
@@ -171,6 +193,17 @@ Settings are in `blackbox.json`. Before install it sits next to the program in t
 | `record.logsCatalogue` | true | Record the log file catalogue |
 | `record.copyLogsOnSnapshot` | false | Include log files in a snapshot |
 | `logPaths` | IIS log folder | Folders searched for log files |
+| `probe` | empty | How the SQL service reaches the local SQL Server: `port` or `instance` (not both), and a certificate to trust (`serverCertificate`, or `certificate` with `hostNameInCertificate`) |
+| `sql` | standard set | `profile` (`standard`, `everything`, `deep`), `extras`, `queryText` |
+| `targets` | none | Up to 32 app pools or Windows services (`kind` `appPool` or `service`, and `name`) to record in detail |
+| `collectors` | every source every sample | Switch single sources on or off and set how often each runs |
+| `counters` | none | `extra`: more Windows performance counters to record |
+| `paths` | none | `extra`: more files or folders to report (path, size and time only) |
+| `redis` | standard set, port 6379 | What is read from Redis on this PC |
+| `mongo` | standard set, port 27017 | What is read from MongoDB on this PC |
+| `autoUpdate` | install | `mode`: `install`, `notify` or `off` (no network call), and `intervalMinutes` |
+
+This table lists the settings of the file. `unravis-blackbox config show` prints the settings in force.
 
 ## Install
 
@@ -203,7 +236,7 @@ Read key (shown once, copy it now):
 Only a fingerprint of the key is kept on this server.
 ```
 
-Copy the key now. Unravis asks for it when you add this Blackbox to a case. If you lose it, remove and install again to get a new one.
+Copy the key now. Unravis asks for it in Add. If you lose it, remove and install again to get a new one.
 
 If something fails, the install says why and undoes everything it started, so a second try starts clean. The reasons, as the install reports them:
 
@@ -214,6 +247,7 @@ If something fails, the install says why and undoes everything it started, so a 
 | `port-busy` | Another program uses the port | Choose another with `--port` |
 | `folder` | The folder is read-only or has under 1 GB free | Choose another with `--folder` |
 | `antivirus` | The program file was removed or changed during install | Allow `unravis-blackbox.exe` in the antivirus, then retry |
+| `other` | Something else went wrong | Read the message |
 
 Other commands:
 
@@ -224,6 +258,15 @@ Other commands:
 | `snapshot` | Copy the recordings (and, if set, the log files) to `<folder>\snapshots\<name>-YYYY-MM-DD-HHMM` |
 | `run` | Record in this window instead of as a service. Ctrl+C stops it |
 | `version` | Print the version |
+| `update` | Replace the installed program with this one and restart the service if it was running. Settings, key and recordings are kept; the old program is kept as `.old` |
+| `bundle` | One zip for one question: the recordings of the last `--since` (default 2h, up to 7d), the settings, the newest server facts and a list of every file with its SHA-256, in `<folder>\snapshots`. `--out` names it |
+| `config set`, `config show`, `config validate`, `config history`, `config rollback` | Change one source or setting (checked, applied, watched for a minute and rolled back by itself if the recorder is not healthy), print the settings in force, check a file, list the last 20 changes, or put back the settings from before the last change |
+| `sql-status`, `sql-fetch-cert`, `setup-sql`, `set-sql-login`, `clear-sql-login`, `remove-sql` | The SQL service; see SQL Server above |
+| `redis-status`, `set-redis-password`, `clear-redis-password`, `mongo-status`, `set-mongo-credentials`, `clear-mongo-credentials` | Redis and MongoDB; see above |
+| `vm-probe` | Read-only: list which VMware counters this host has and what they read |
+| `diag-probe` | A read-only test: ask one running .NET process (`--pid`) for 20 seconds of runtime counters, then stop |
+
+Every command also accepts `--config FILE` (the `blackbox.json` to use), `--key-file FILE` (the read key fingerprint) and `--json` (one line of machine-readable output).
 
 ## Remove
 
@@ -231,7 +274,7 @@ Other commands:
 .\unravis-blackbox.exe remove
 ```
 
-stops and removes the service, deletes the stored fingerprint of the read key and the installed copy of the program (when it is not the one running the command; if you run `remove` from the program folder, `unravis-blackbox.exe` stays and can be deleted by hand). `blackbox.json` and the recordings stay where they are.
+stops and removes the service, deletes the stored fingerprint of the read key and the installed copy of the program (when it is not the one running the command; if you run `remove` from the program folder, `unravis-blackbox.exe` stays and can be deleted by hand). The recordings stay. The installed `blackbox.json` (and its `.bak`) is deleted with the program copy; a copy next to an unpacked zip stays.
 
 After an install, run `apply`, `remove` and the other commands from the program folder, or from the unpacked zip: they use the installed `blackbox.json` when there is one.
 
@@ -257,7 +300,7 @@ If the drive is still low after everything older has gone, recording pauses, the
 
 ## Status page
 
-The recorder runs a small read-only web server on `port`. It answers only GET and HEAD. Every answer needs the read key in the `X-Blackbox-Key` header. It is never accepted in the address. An address that sends too many wrong keys in a minute is turned away for a while, and at most 8 requests are served at the same time.
+The recorder runs a small read-only web server on `port`. It answers only GET and HEAD. Every answer needs the read key in the `X-Blackbox-Key` header, except the plain `/` line, which answers without a key from this PC only (from elsewhere it is 404). The key is never accepted in the address. An address that sends too many wrong keys in a minute is turned away for a while, and at most 8 requests are served at the same time.
 
 | Path | Answers |
 | --- | --- |
@@ -265,6 +308,9 @@ The recorder runs a small read-only web server on `port`. It answers only GET an
 | `/manifest` | The manifest of recordings |
 | `/files` | The list of recording files |
 | `/files/<name>` | One recording file |
+| `/diag` | The recent text of the recorder's own diagnostics log |
+| `/sources` | Where the logs of this server are (paths and counts only) |
+| `/sql/files/<name>` | One file of the SQL service, read through this address because its folder is administrators only |
 
 States: `running`, `running-late` (the newest sample is more than three intervals old, for example under heavy load), `disk-low` and `stopped`.
 

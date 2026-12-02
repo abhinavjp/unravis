@@ -377,7 +377,7 @@ func decodeObjectRow[T any](rows []byte, dst **T, valid func(T) bool) bool {
 // and the writer's extra registry in step.
 var sqlKindDecoders = map[string]sqlKindDecoder{
 	"requests": func(rows []byte, limit int, s *SQLSample) bool {
-		return decodeArrayRows(rows, limit, &s.Requests, func(r bbsql.Requests) bool { return bbsql.ValidWaitType(r.WaitType) })
+		return decodeArrayRows(rows, limit, &s.Requests, bbsql.ValidRequests)
 	},
 	"waits": func(rows []byte, limit int, s *SQLSample) bool {
 		return decodeArrayRows(rows, limit, &s.Waits, func(r bbsql.Waits) bool { return bbsql.ValidWaitType(r.WaitType) })

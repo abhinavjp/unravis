@@ -1,0 +1,29 @@
+package blackbox
+
+// The fixed words of the Mongo credential route. The helper (cmd/unravis-blackbox/mongopassword.go) prints one of these reasons; what the
+// person reads is taken from this table, never from the helper's own message, so nothing the program says can reach the screen.
+
+// ReasonMongoNeedsKeeper is the reason when no key keeper is set up on this PC.
+const ReasonMongoNeedsKeeper = "mongo-needs-keeper"
+
+var mongoReasonWords = map[string]string{ //nolint:gosec // sentences for the owner, not credentials
+	"mongo-credential-invalid": "The Mongo user name or password is not valid. Use 1 to 128 characters for the user and 1 to 256 for the password, with no line break.",
+	"mongo-user-invalid":       "The Mongo user name is not valid. Use 1 to 128 characters with no space or line break.",
+	"mongo-address-invalid":    "The Mongo address is not valid. Use host:port, without a user name or password.",
+	"mongo-address-not-local":  "The Mongo address is not on this PC. The Blackbox only logs in to Mongo on this PC. Use localhost or 127.0.0.1 and the port, for example localhost:27017. Nothing was saved.",
+	"mongo-unreachable":        "Mongo did not answer on this PC. Check the address and that Mongo is running. Nothing was saved.",
+	"mongo-auth-refused":       "Mongo did not accept that user name and password. Nothing was saved.",
+	"mongo-role-too-wide":      "That Mongo user may do more than read server figures. Use a monitoring-only user, or accept the wider rights on purpose. Nothing was saved.",
+	"mongo-cannot-read":        "That Mongo user may not run the commands the recorder needs (serverStatus). Nothing was saved.",
+	"mongo-not-trusted":        "A program that is not an installed Mongo service is using the Mongo port, so the login was not sent to it. Nothing was saved.",
+	"mongo-no-auth-needed":     "This Mongo does not ask for a login. Nothing was saved and nothing was sent.",
+	"mongo-credential-save":    "The Mongo login could not be saved or removed.",
+	"login-handover":           "The password was not handed over in time, or was already used. Type it again and press Save.",
+	"mongo-needs-keeper":       "The key keeper is not set up on this PC, so the Mongo password cannot be handed over safely. Set it up first.",
+}
+
+// MongoReasonWords is the fixed sentence for one of the Mongo credential reasons. ok is false for any other reason.
+func MongoReasonWords(reason string) (sentence string, ok bool) {
+	sentence, ok = mongoReasonWords[reason]
+	return sentence, ok
+}

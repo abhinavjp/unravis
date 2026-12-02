@@ -21,6 +21,7 @@ const (
 	maxFactServices = 64
 	maxFactCerts    = 200
 	maxFactText     = 128
+	maxFactLinks    = 8
 )
 
 // ServiceFact is one service of the stack.
@@ -37,6 +38,12 @@ type CertFact struct {
 	NotAfter   string `json:"notAfter"` // RFC 3339, UTC
 }
 
+// LinkFact is the speed of one connected network adapter, in megabits per second.
+type LinkFact struct {
+	Name string `json:"name"`
+	Mbps int64  `json:"mbps"`
+}
+
 // FactsGroup is the sample block of the server facts.
 type FactsGroup struct {
 	OS            string            `json:"os,omitempty"`            // "Windows Server 2019 Standard 17763.5936"
@@ -45,6 +52,8 @@ type FactsGroup struct {
 	SQL           map[string]string `json:"sql,omitempty"`           // instance name -> "16.0.1000.6 Enterprise Edition"
 	TimeZone      string            `json:"timeZone,omitempty"`      // Windows zone key, such as "GMT Standard Time"
 	PendingReboot bool              `json:"pendingReboot,omitempty"`
+	BootTime      string            `json:"bootTime,omitempty"` // last boot, RFC 3339, UTC
+	LinkMbps      []LinkFact        `json:"links,omitempty"`    // connected physical adapters, by name
 	Services      []ServiceFact     `json:"services,omitempty"`
 	Certs         []CertFact        `json:"certs,omitempty"`
 	// Unread names the questions that could not be answered (access denied, not present), so a gap is visible.
@@ -95,6 +104,8 @@ func boundFacts(f *FactsGroup) *FactsGroup {
 			out.SQL[clip(k)] = clip(f.SQL[k])
 		}
 	}
+	out.BootTime = clip(out.BootTime)
+	out.LinkMbps = boundLinks(f.LinkMbps)
 	out.Services = nil
 	seen := map[string]bool{}
 	for _, s := range f.Services {
@@ -135,6 +146,21 @@ func boundFacts(f *FactsGroup) *FactsGroup {
 	return &out
 }
 
+// boundLinks sorts by name first and cuts after, so the cut is the same on every read.
+func boundLinks(in []LinkFact) []LinkFact {
+	var out []LinkFact
+	for _, l := range in {
+		if l.Mbps > 0 {
+			out = append(out, LinkFact{Name: clip(l.Name), Mbps: l.Mbps})
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	if len(out) > maxFactLinks {
+		out = out[:maxFactLinks]
+	}
+	return out
+}
+
 func clip(s string) string {
 	if len(s) > maxFactText {
 		// Cut on a character boundary: half a character would be written as a replacement character.
@@ -156,7 +182,7 @@ func clip(s string) string {
 func factServiceWanted(name string) bool {
 	n := strings.ToLower(name)
 	switch n {
-	case "w3svc", "was", "mssqlserver", "sqlserveragent", "sqlbrowser", "redis", "salt-minion", "unravisblackbox", "unravisblackboxsql", "msdtc":
+	case "w3svc", "was", "mssqlserver", "sqlserveragent", "sqlbrowser", "redis", "mongodb", "salt-minion", "unravisblackbox", "unravisblackboxsql", "msdtc":
 		return true
 	}
 	return strings.HasPrefix(n, "mssql$") || strings.HasPrefix(n, "sqlagent$") || strings.HasPrefix(n, "redis")

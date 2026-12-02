@@ -89,6 +89,52 @@ func TestDecodeSQLLineKeepsAMissingReadingMissing(t *testing.T) {
 	}
 }
 
+// BL-815: the head blocker's identity on a bb:requests row. A line written before the
+// columns existed has neither key and reads as unknown, never zero; a line with the
+// identity reads back exactly; and the reader refuses an identity the writer never writes.
+func TestDecodeSQLLineRequestsHeadBlockerIdentity(t *testing.T) {
+	const head = `{"v":1,"t":"2026-11-23T10:00:15Z","kind":"requests","rows":`
+	oldRow := `{"waitType":"LCK_M_X","tasks":3,"maxWaitMs":900,"blocked":2,"headBlockers":1,"maxBlockMs":800}`
+	s, res := decodeSQLLine([]byte(head + `[` + oldRow + `]}`))
+	if res != sqlLineOK || len(s.Requests) != 1 || s.Requests[0].HeadSessionID != nil || s.Requests[0].HeadQueryHash != nil {
+		t.Fatalf("a line from before BL-815 must read as unknown: %v %+v", res, s.Requests)
+	}
+
+	newRow := `{"waitType":"LCK_M_X","tasks":3,"maxWaitMs":900,"blocked":2,"headBlockers":1,"maxBlockMs":800,"headSessionId":57,"headQueryHash":"0x1A2B3C4D5E6F7A8B"}`
+	sessionOnly := `{"waitType":"LCK_M_X","tasks":3,"maxWaitMs":900,"blocked":2,"headBlockers":1,"maxBlockMs":800,"headSessionId":88}`
+	s, res = decodeSQLLine([]byte(head + `[` + newRow + `,` + sessionOnly + `,` + oldRow + `]}`))
+	if res != sqlLineOK || len(s.Requests) != 3 {
+		t.Fatalf("a line with the identity: %v %+v", res, s.Requests)
+	}
+	a, b, c := s.Requests[0], s.Requests[1], s.Requests[2]
+	if a.HeadSessionID == nil || *a.HeadSessionID != 57 || a.HeadQueryHash == nil || *a.HeadQueryHash != "0x1A2B3C4D5E6F7A8B" {
+		t.Errorf("identity read back wrong: %+v", a)
+	}
+	if b.HeadSessionID == nil || *b.HeadSessionID != 88 || b.HeadQueryHash != nil {
+		t.Errorf("a blocker with no known statement: want session 88 and an unknown hash, got %+v", b)
+	}
+	if c.HeadSessionID != nil || c.HeadQueryHash != nil {
+		t.Errorf("a row without the identity must stay unknown: %+v", c)
+	}
+
+	tail := `"tasks":3,"maxWaitMs":900,"blocked":2,"headBlockers":1,"maxBlockMs":800`
+	bad := map[string]string{
+		"hash without 0x":        `{"waitType":"LCK_M_X",` + tail + `,"headSessionId":5,"headQueryHash":"1A2B3C4D5E6F7A8B"}`,
+		"hash is query text":     `{"waitType":"LCK_M_X",` + tail + `,"headSessionId":5,"headQueryHash":"select * from t"}`,
+		"all-zero hash":          `{"waitType":"LCK_M_X",` + tail + `,"headSessionId":5,"headQueryHash":"0x0000000000000000"}`,
+		"hash without session":   `{"waitType":"LCK_M_X",` + tail + `,"headQueryHash":"0x1A2B3C4D5E6F7A8B"}`,
+		"session zero":           `{"waitType":"LCK_M_X",` + tail + `,"headSessionId":0}`,
+		"session above smallint": `{"waitType":"LCK_M_X",` + tail + `,"headSessionId":32768}`,
+		"session as text":        `{"waitType":"LCK_M_X",` + tail + `,"headSessionId":"57"}`,
+		"another identity key":   `{"waitType":"LCK_M_X",` + tail + `,"headSessionId":5,"headLogin":"sa"}`,
+	}
+	for name, row := range bad {
+		if _, res := decodeSQLLine([]byte(head + `[` + row + `]}`)); res != sqlLineBad {
+			t.Errorf("%s: accepted (%v)", name, res)
+		}
+	}
+}
+
 func TestDecodeSQLLineRefusesWhatTheWriterNeverWrites(t *testing.T) {
 	bad := map[string]string{
 		"unknown kind":         `{"v":1,"t":"2026-11-23T10:00:15Z","kind":"sqltext","rows":[]}`,

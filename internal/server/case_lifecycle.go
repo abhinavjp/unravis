@@ -232,6 +232,13 @@ func (h *handler) viewOf(ctx context.Context, c casestore.Case) caseViewDTO {
 
 /* ---------------------------------------------------------------- reopen */
 
+// reopenedNotOpenedReason and reopenedNotOpenedText answer a reopen that was saved while the case could not be opened straight after (RV-SRV-10).
+// The page shows the same words under this reason (REASON_TEXT in web/src/lib/copy/importCopy.ts).
+const (
+	reopenedNotOpenedReason = "reopened-not-opened"
+	reopenedNotOpenedText   = "This case is open again, but it could not be loaded just now. Go back to All cases and open it from the list."
+)
+
 // reopenCase answers POST /api/cases/{id}/reopen. It clears the Closed stamp and
 // writes a history entry. It does not start the sampler and does not touch the
 // workspace note. The saved Mongo link and filters are not applied here: the page
@@ -267,7 +274,8 @@ func (h *handler) reopenCase(w http.ResponseWriter, r *http.Request, raw string)
 	}
 	c, err := h.cases.Open(r.Context(), id)
 	if err != nil {
-		writeStoreError(w, err)
+		// The reopen is already saved, so a plain store error would tell the person nothing happened. Say what did happen.
+		writeCaseFailure(w, http.StatusInternalServerError, reopenedNotOpenedReason, reopenedNotOpenedText)
 		return
 	}
 	defer c.Close()

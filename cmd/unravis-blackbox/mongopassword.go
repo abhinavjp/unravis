@@ -1,0 +1,303 @@
+package main
+
+// mongopassword.go: set-mongo-credentials and clear-mongo-credentials.
+//
+// The only commands that touch the stored Mongo login (internal/bbmongo/credential.go). They run as an administrator,
+// take the user and password from standard input as JSON or from the key keeper (never from an argument, so they are
+// not in a process list or a shell history), test the login against the Mongo on this PC before saving, seal it with the
+// machine key into the locked <folder>\mongo folder, and never print, log or answer with any part of it: every failure
+// is a fixed reason and a fixed sentence. The arguments carry only non-secret things: the address (without user or
+// password), the authentication database, the accept flag, the hand-over id and the pipe.
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/netip"
+	"os"
+	"strings"
+
+	"api-audit-explorer/internal/bbmongo"
+	"api-audit-explorer/internal/blackbox"
+)
+
+const maxMongoCredentialInput = 5 << 10 // room for the JSON around a 256 byte password and a 128 byte user name
+
+const maxDatabasesAnswer = 9999
+
+// Fixed reasons of the Mongo credential commands (reasonLoginHandover is shared).
+const (
+	reasonMongoInvalid     = "mongo-credential-invalid"
+	reasonMongoUserInvalid = "mongo-user-invalid"
+	reasonMongoAddress     = "mongo-address-invalid"
+	reasonMongoNotLocal    = "mongo-address-not-local"
+	reasonMongoUnreachable = "mongo-unreachable"
+	reasonMongoRefused     = "mongo-auth-refused"
+	reasonMongoTooWide     = "mongo-role-too-wide"
+	reasonMongoCannotRead  = "mongo-cannot-read"
+	reasonMongoNoAuth      = "mongo-no-auth-needed"
+	reasonMongoSave        = "mongo-credential-save"
+	reasonMongoNotTrusted  = "mongo-not-trusted"
+)
+
+var mongoReasonSentences = map[string]string{
+	reasonMongoInvalid:     "The Mongo user name or password is not valid. Use 1 to 128 characters for the user and 1 to 256 for the password, with no line break.",
+	reasonMongoUserInvalid: "The Mongo user name is not valid. Use 1 to 128 characters with no space or line break.",
+	reasonMongoAddress:     "The Mongo address is not valid. Use host:port, without a user name or password.",
+	reasonMongoNotLocal:    "The Mongo address is not on this PC. The Blackbox only logs in to Mongo on this PC. Use localhost or 127.0.0.1 and the port, for example localhost:27017. Nothing was saved.",
+	reasonMongoUnreachable: "Mongo did not answer on this PC. Check the address and that Mongo is running. Nothing was saved.",
+	reasonMongoRefused:     "Mongo did not accept that user name and password. Nothing was saved.",
+	reasonMongoTooWide:     "That Mongo user may do more than read server figures. Use a monitoring-only user, or accept the wider rights on purpose. Nothing was saved.",
+	reasonMongoCannotRead:  "That Mongo user may not run the commands the recorder needs (serverStatus). Nothing was saved.",
+	reasonMongoNoAuth:      "This Mongo does not ask for a login. Nothing was saved and nothing was sent.",
+	reasonMongoSave:        "The Mongo login could not be saved or removed.",
+	reasonMongoNotTrusted:  "A program that is not an installed Mongo service is using the Mongo port, so the login was not sent to it. Nothing was saved.",
+	reasonLoginHandover:    "The password was not handed over in time, or was already used. Type it again and press Save.",
+}
+
+func (a answer) failMongo(reason string) int {
+	msg := mongoReasonSentences[reason]
+	if a.asJSON {
+		_ = json.NewEncoder(a.out).Encode(map[string]any{"ok": false, "reason": reason, "message": msg})
+	} else {
+		_, _ = fmt.Fprintln(a.err, msg)
+	}
+	return exitFail
+}
+
+var errMongoSaveFailed = errors.New("mongo credential save failed")
+
+// mongoCheckFunc is the connect test (a seam on deps). The mechanism it returns is saved with the login so the
+// recorder logs in the way that worked.
+type mongoCheckFunc func(addr, user, pw, authDb string, accept bool) (databases int, mech string, err error)
+
+func realMongoCheck(addr, user, pw, authDb string, accept bool) (int, string, error) {
+	return mongoCheckWith(dialMongo, addr, user, pw, authDb, accept)
+}
+
+// mongoSource says where the login comes from (exactly one of standard input JSON or a keeper hand-over) and the
+// non-secret arguments.
+type mongoSource struct {
+	CredStdin  bool
+	HandoverID string
+	Pipe       string
+	Address    string
+	AuthDB     string
+	Accept     bool
+}
+
+func (s mongoSource) valid() bool {
+	if s.HandoverID == "" && s.Pipe == "" {
+		return s.CredStdin
+	}
+	return !s.CredStdin && validHandover(s.HandoverID, s.Pipe)
+}
+
+// mongoLocalHost applies the loopback rule: the password is only ever sent to a Mongo on this PC.
+func mongoLocalHost(host string) bool {
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	a, err := netip.ParseAddr(host)
+	return err == nil && a.Is4() && a.IsLoopback() // IPv4 only: the connection and the listener-owner check are too
+}
+
+// mongoTarget validates the address argument and returns it parsed, or the fixed reason.
+func mongoTarget(addr string) (host string, port int, reason string) {
+	host, port, err := bbmongo.ParseAddress(addr)
+	if err != nil {
+		return "", 0, reasonMongoAddress
+	}
+	if !mongoLocalHost(host) {
+		return "", 0, reasonMongoNotLocal
+	}
+	return host, port, ""
+}
+
+// lockedDir creates or re-locks the folder, administrator first (the check is the caller's). The folder is under the
+// Blackbox folder of the INSTALLED settings.
+func (d deps) lockedDir(dir string) error {
+	fi, err := os.Lstat(dir)
+	switch {
+	case err == nil && fi.IsDir() && fi.Mode()&os.ModeSymlink == 0:
+		// Already there: write its locked permissions again, so a folder somebody loosened is closed before use.
+		if d.mgr.Env.SecureDir(dir, false) != nil {
+			return errMongoSaveFailed
+		}
+	case err == nil:
+		return errMongoSaveFailed // a file or a link where the folder should be
+	case errors.Is(err, os.ErrNotExist):
+		if sc, ok := d.mgr.Env.(blackbox.SecureCreator); ok {
+			return mongoSaveErr(sc.CreateSecureDir(dir, false))
+		}
+		if os.Mkdir(dir, 0o700) != nil {
+			return errMongoSaveFailed
+		}
+		return mongoSaveErr(d.mgr.Env.SecureDir(dir, false))
+	default:
+		return errMongoSaveFailed
+	}
+	return nil
+}
+
+func mongoSaveErr(err error) error {
+	if err != nil {
+		return errMongoSaveFailed
+	}
+	return nil
+}
+
+func (d deps) mongoCredentialDir(cfg blackbox.Config) (string, error) {
+	if !d.mgr.Env.IsAdmin() {
+		return "", blackbox.ErrNotAdmin
+	}
+	dir := blackbox.MongoDataDir(cfg.Folder)
+	if err := d.lockedDir(dir); err != nil {
+		return "", err
+	}
+	return dir, nil
+}
+
+// runMongoCredentials handles set-mongo-credentials and clear-mongo-credentials.
+func runMongoCredentials(cmd, configPath string, d deps, ans answer, src mongoSource) int {
+	cfg, err := loadInstalledConfig(configPath)
+	if err != nil {
+		return ans.fail(err)
+	}
+	dir, err := d.mongoCredentialDir(cfg)
+	if err != nil {
+		if errors.Is(err, blackbox.ErrNotAdmin) {
+			return ans.fail(err)
+		}
+		return ans.failMongo(reasonMongoSave)
+	}
+	if cmd == "clear-mongo-credentials" {
+		if err := bbmongo.RemoveCredential(dir); err != nil {
+			return ans.failMongo(reasonMongoSave)
+		}
+		return ans.ok("The saved Mongo login was removed.", map[string]any{"removed": true})
+	}
+	return d.setMongoCredentials(dir, ans, src)
+}
+
+func (d deps) setMongoCredentials(dir string, ans answer, src mongoSource) int {
+	host, port, reason := mongoTarget(src.Address)
+	if reason != "" {
+		return ans.failMongo(reason)
+	}
+	authDB := src.AuthDB
+	if authDB == "" {
+		authDB = bbmongo.DefaultAuthDB
+	}
+	if !bbmongo.ValidAuthDB(authDB) {
+		return ans.failMongo(reasonMongoInvalid)
+	}
+	user, pw, reason := d.readMongoSecret(src)
+	if reason != "" {
+		return ans.failMongo(reason)
+	}
+	check := d.mongoCheck
+	if check == nil {
+		check = realMongoCheck
+	}
+	n, mech, err := check(mongoAddrText(host, port), user, pw, authDB, src.Accept)
+	if err != nil {
+		return ans.failMongo(mongoCheckReason(err))
+	}
+	prot, err := d.loginSealer()
+	if err != nil {
+		return ans.failMongo(reasonMongoSave)
+	}
+	cred := bbmongo.Credential{User: user, Password: pw, Host: host, Port: port, AuthDB: authDB, Mech: mech, AcceptWide: src.Accept}
+	if err := bbmongo.SaveCredential(dir, cred, prot); err != nil {
+		return ans.failMongo(reasonMongoSave)
+	}
+	fields := map[string]any{"saved": true}
+	if n >= 0 {
+		fields["databases"] = min(n, maxDatabasesAnswer)
+	}
+	return ans.ok("The Mongo login was saved, sealed for this PC. The Blackbox uses it at its next sample.", fields)
+}
+
+// mongoAddrText is host:port with brackets around an IPv6 host, the form ParseAddress reads back.
+func mongoAddrText(host string, port int) string {
+	if strings.Contains(host, ":") {
+		host = "[" + host + "]"
+	}
+	return fmt.Sprintf("%s:%d", host, port)
+}
+
+func mongoCheckReason(err error) string {
+	switch {
+	case errors.Is(err, bbmongo.ErrAddress):
+		return reasonMongoAddress
+	case errors.Is(err, errMongoInvalid):
+		return reasonMongoInvalid
+	case errors.Is(err, errMongoNotTrusted):
+		return reasonMongoNotTrusted
+	case errors.Is(err, errMongoRefused):
+		return reasonMongoRefused
+	case errors.Is(err, errMongoTooWide):
+		return reasonMongoTooWide
+	case errors.Is(err, errMongoCannotRead):
+		return reasonMongoCannotRead
+	}
+	return reasonMongoUnreachable
+}
+
+// readMongoSecret returns the user and password, or the fixed reason it could not. Nothing is read or sent when the
+// flags name no source or more than one. With a hand-over, standard input is not read at all.
+func (d deps) readMongoSecret(src mongoSource) (user, pw, reason string) {
+	if !src.valid() {
+		return "", "", reasonMongoInvalid
+	}
+	if src.HandoverID != "" {
+		return d.mongoSecretFromKeeper(src)
+	}
+	in := d.stdin
+	if in == nil {
+		in = os.Stdin
+	}
+	raw, err := io.ReadAll(io.LimitReader(in, maxMongoCredentialInput+1))
+	defer wipe(raw)
+	if err != nil || len(raw) > maxMongoCredentialInput {
+		return "", "", reasonMongoInvalid
+	}
+	return parseMongoCredential(raw, false)
+}
+
+func (d deps) mongoSecretFromKeeper(src mongoSource) (user, pw, reason string) {
+	fetch := d.secretHandover
+	if fetch == nil {
+		fetch = fetchSecretHandover
+	}
+	doc, err := fetch(context.Background(), src.HandoverID, src.Pipe)
+	defer wipe(doc)
+	if err != nil {
+		return "", "", reasonLoginHandover
+	}
+	return parseMongoCredential(doc, true)
+}
+
+// parseMongoCredential reads the JSON document. From the keeper it is {"v":1,"kind":"mongo","user","password"}; from
+// standard input it is {"user","password"}. A bad user name from standard input has its own reason.
+func parseMongoCredential(raw []byte, fromKeeper bool) (user, pw, reason string) {
+	var doc struct {
+		V        int    `json:"v"`
+		Kind     string `json:"kind"`
+		User     string `json:"user"`
+		Password string `json:"password"`
+	}
+	if json.Unmarshal(raw, &doc) != nil || fromKeeper && (doc.V != 1 || doc.Kind != "mongo") || !bbmongo.ValidPassword(doc.Password) {
+		return "", "", reasonMongoInvalid
+	}
+	if !bbmongo.ValidUser(doc.User) {
+		if fromKeeper {
+			return "", "", reasonMongoInvalid
+		}
+		return "", "", reasonMongoUserInvalid
+	}
+	return doc.User, doc.Password, ""
+}

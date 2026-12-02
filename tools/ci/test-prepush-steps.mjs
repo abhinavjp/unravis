@@ -1,0 +1,81 @@
+// Self-test of the step reporting and lock-wait settings of tools/ci/prepush.sh (helpers in tools/ci/prepush-lib.sh, BL-753).
+// Run: node tools/ci/test-prepush-steps.mjs
+// The wait/limit logic itself (lock file, holder, limit, stale lock) is tested in Go: internal/localci/exclusive_test.go and
+// internal/cicli/exclusive_cmd_test.go.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const read = (f) => fs.readFileSync(path.join(here, f), 'utf8').replace(/\r\n/g, '\n');
+
+function bash(script, env = {}) {
+  const r = spawnSync('bash', ['-c', `. ./prepush-lib.sh\n${script}`], { cwd: here, encoding: 'utf8', env: { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('PREPUSH_LOCK_'))), ...env } });
+  if (r.error) { console.log('bash is not available: test skipped'); process.exit(0); }
+  return { out: r.stdout.replace(/\r\n/g, '\n'), err: r.stderr.replace(/\r\n/g, '\n'), code: r.status };
+}
+
+// 1. Every step number has a start or a skip in prepush.sh, so no step can stay silent (steps 5 and 6 used to print nothing).
+const src = read('prepush.sh');
+const total = Number(/^PP_TOTAL=(\d+)/m.exec(read('prepush-lib.sh'))[1]);
+for (let n = 1; n <= total; n++) {
+  const word = (text) => new RegExp(`${text}(?![0-9])`);
+  assert.ok(word(`pp_begin ${n}`).test(src), `prepush.sh never begins step ${n}`);
+  // every step from 5 on can be skipped: it has pp_skip N, or is in the Go skip loop ("for n in 7 8 9 10 11")
+  if (n >= 5) assert.ok(word(`pp_skip ${n}`).test(src) || new RegExp(`for n in [0-9 ]*(?<![0-9])${n}(?![0-9])`).test(src), `prepush.sh has no skip line for step ${n}`);
+}
+assert.ok(/pp_skip 12 /.test(src) && /finish "prepush: ready to push\."/.test(src));
+
+// 2. ok, FAILED (the failure count grew), ok with a note and a warning, SKIPPED, and a summary that shows what never ran.
+let r = bash(`
+fails=(); warns=()
+pp_begin 1; echo body; pp_end
+pp_begin 2; fails+=("x"); pp_end
+pp_begin 3; warns+=("w"); pp_note "no risky lines"; pp_end
+pp_skip 4 "Go is not affected by this change"
+pp_begin 5
+pp_summary
+`);
+assert.equal(r.code, 0, r.err);
+assert.match(r.out, /== step 1\/12 branch is current with develop\nbody\nstep 1\/12 branch is current with develop \.\.\. ok\n/);
+assert.match(r.out, /step 2\/12 generated web files are not part of the change \.\.\. FAILED\n/);
+assert.match(r.out, /step 3\/12 scope \.\.\. ok \(no risky lines; 1 warning\(s\), see WARN above\)\n/);
+assert.match(r.out, /step 4\/12 tests of the CI tools \.\.\. SKIPPED \(Go is not affected by this change\)\n/);
+const sum = r.out.slice(r.out.indexOf('Steps:'));
+assert.equal(sum.split('\n').filter((l) => l.startsWith('  step')).length, 12, 'the summary lists every step');
+assert.match(sum, /step  2\/12 .* \.\.\. FAILED/);
+assert.match(sum, /step  5\/12 .* \.\.\. NOT FINISHED \(the run ended while this step was running\)/);
+assert.match(sum, /step 12\/12 .* \.\.\. NOT RUN \(the run ended before this step\)/);
+
+// 3. pp_skip_rest fills only the steps that have no result.
+r = bash(`
+fails=(); warns=()
+pp_begin 1; pp_end
+pp_skip_rest "nothing changed against origin/develop"
+pp_summary
+`);
+assert.match(r.out, /step  1\/12 .* \.\.\. ok\n/);
+assert.match(r.out, /step 12\/12 .* \.\.\. SKIPPED \(nothing changed against origin\/develop\)/);
+assert.doesNotMatch(r.out, /NOT RUN/);
+
+// 4. The lock wait settings: 10 minutes and a line every 30 s by default; the environment overrides; a bad value is refused loudly.
+const args = (env) => bash('pp_lock_args; echo "${PP_LOCK_ARGS[*]}|$PP_LOCK_WAIT_SECS"', env);
+r = args({ PREPUSH_LOCK_WAIT_SECS: '', PREPUSH_LOCK_PROGRESS_SECS: '', PREPUSH_LOCK_STATE_DIR: '' });
+assert.equal(r.out.trim(), '--max-wait 600s --progress-every 30s --no-steal|600');
+r = args({ PREPUSH_LOCK_WAIT_SECS: '20', PREPUSH_LOCK_PROGRESS_SECS: '5', PREPUSH_LOCK_STATE_DIR: 'x/state' });
+assert.equal(r.out.trim(), '--max-wait 20s --progress-every 5s --no-steal --state x/state|20');
+r = args({ PREPUSH_LOCK_WAIT_SECS: '0' });
+assert.match(r.out.trim(), /^--max-wait 0s /, 'a wait of 0 means no limit');
+r = args({ PREPUSH_LOCK_WAIT_SECS: 'ten minutes', PREPUSH_LOCK_PROGRESS_SECS: '-3' });
+assert.equal(r.out.trim(), '--max-wait 600s --progress-every 30s --no-steal|600');
+assert.match(r.err, /PREPUSH_LOCK_WAIT_SECS='ten minutes' is not a whole number/);
+assert.match(r.err, /PREPUSH_LOCK_PROGRESS_SECS='-3' is not a whole number/);
+
+// 5. The lock code the Go command returns is the one the script tells apart from a failed test.
+const exitCodes = fs.readFileSync(path.join(here, '..', '..', 'internal', 'cicli', 'exitcodes.go'), 'utf8');
+assert.match(exitCodes, /exitLockBusy\s*=\s*75/);
+assert.equal(bash('echo "$PP_LOCK_BUSY"').out.trim(), '75');
+
+console.log('prepush steps: ok');

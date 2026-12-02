@@ -221,8 +221,9 @@ func TestResolveTargetsServiceMatch(t *testing.T) {
 	}
 }
 
-// TestResolveTargetsEnumeratesOnChange guards the footprint: instance/service
-// enumeration runs only when the process set changes, never every tick.
+// TestResolveTargetsEnumeratesOnChange guards the footprint: the service
+// enumeration runs only when the process set changes, never every tick, and the
+// instance enumeration only when a w3wp.exe came or went.
 func TestResolveTargetsEnumeratesOnChange(t *testing.T) {
 	procs := []ProcInfo{{PID: 4321, Start: 1000, Name: "w3wp.exe"}}
 	var instCalls, svcCalls int
@@ -240,18 +241,29 @@ func TestResolveTargetsEnumeratesOnChange(t *testing.T) {
 	if instCalls != 1 || svcCalls != 1 {
 		t.Fatalf("unchanged set: enumerated %d/%d times, want 1/1", instCalls, svcCalls)
 	}
-	procs = append(procs, ProcInfo{PID: 5000, Start: 5000, Name: "new.exe"}) // set changed
+	// An unrelated process starts: the service list is read again, but the IIS
+	// instance listing (a PDH refresh, the costly one) is not, because no w3wp.exe
+	// came or went (RESOLVE-COST.md).
+	procs = append(procs, ProcInfo{PID: 5000, Start: 5000, Name: "new.exe"})
 	if _, m := r.ResolveTargets(targets); len(m) != 0 {
 		t.Fatalf("after change: missing %v", m)
 	}
-	if instCalls != 2 || svcCalls != 2 {
-		t.Fatalf("changed set: enumerated %d/%d times, want 2/2", instCalls, svcCalls)
+	if instCalls != 1 || svcCalls != 2 {
+		t.Fatalf("unrelated change: enumerated %d/%d times, want 1/2", instCalls, svcCalls)
+	}
+	// A new worker process appears: now both lists are read again.
+	procs = append(procs, ProcInfo{PID: 5001, Start: 5001, Name: "w3wp.exe"})
+	if _, m := r.ResolveTargets(targets); len(m) != 0 {
+		t.Fatalf("after new worker: missing %v", m)
+	}
+	if instCalls != 2 || svcCalls != 3 {
+		t.Fatalf("new worker: enumerated %d/%d times, want 2/3", instCalls, svcCalls)
 	}
 	if _, m := r.ResolveTargets(targets); len(m) != 0 {
 		t.Fatalf("stable again: missing %v", m)
 	}
-	if instCalls != 2 || svcCalls != 2 {
-		t.Fatalf("stable again: enumerated %d/%d times, want 2/2", instCalls, svcCalls)
+	if instCalls != 2 || svcCalls != 3 {
+		t.Fatalf("stable again: enumerated %d/%d times, want 2/3", instCalls, svcCalls)
 	}
 }
 
@@ -332,9 +344,9 @@ func TestResolveTargetsIndependentEnumCaches(t *testing.T) {
 				t.Fatalf("unchanged set re-enumerated %d/%d times, want 1/1 (healthy cached, failure waits for change)", instCalls, svcCalls)
 			}
 
-			// Set change: the failed enumerator retries (still failing), the
-			// healthy one re-enumerates because the set changed.
-			procs = append(procs, ProcInfo{PID: 5000, Start: 5000, Name: "new.exe"})
+			// Set change by a new worker process: the failed enumerator retries
+			// (still failing), the healthy one re-enumerates because the set changed.
+			procs = append(procs, ProcInfo{PID: 5000, Start: 5000, Name: "w3wp.exe"})
 			got, missing = r.ResolveTargets(targets)
 			if !reflect.DeepEqual(got, wantOK) || !reflect.DeepEqual(missing, wantMissing) {
 				t.Fatalf("after change: got %+v / %v, want %+v / %v", got, missing, wantOK, wantMissing)
@@ -345,7 +357,7 @@ func TestResolveTargetsIndependentEnumCaches(t *testing.T) {
 
 			// Recovery on the next change: both resolve, then both stay cached.
 			instFail, svcFail = false, false
-			procs = append(procs, ProcInfo{PID: 5001, Start: 5001, Name: "newer.exe"})
+			procs = append(procs, ProcInfo{PID: 5001, Start: 5001, Name: "w3wp.exe"})
 			got, missing = r.ResolveTargets(targets)
 			if !reflect.DeepEqual(got, []ResolvedTarget{poolRT, svcRT}) || len(missing) != 0 {
 				t.Fatalf("recovered: got %+v / %v, want both targets", got, missing)

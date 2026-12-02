@@ -57,6 +57,13 @@ It:
    last release as the full change list) and deletes the used note files,
 5. commits only those paths and opens ONE pull request into `develop` (`-NoPush` keeps it local).
 
+Running it again for a version that is already prepared but not released yet (more note files arrived before the release slot
+promoted) does NOT start over: the new notes are added to the entry that is there. The earlier highlights and change lines stay,
+a new highlight that is word for word the same as one already there is not added twice, and the earlier headline and date stay.
+With no new note files it changes nothing. If its temporary folder (`unravis-whatsnew-<version>` in the temp folder, kept by a
+`-NoPush` run) is still there, the script stops, says whether git knows it as a worktree or it is only leftover files, and prints
+the one command that removes it. It never deletes the folder itself.
+
 The notes file and the pictures are inside the program, so the signed update carries them and the signature covers them.
 The signed update list, the keys and the signing scripts are not touched.
 

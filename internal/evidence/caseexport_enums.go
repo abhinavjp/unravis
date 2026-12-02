@@ -50,7 +50,8 @@ var exportKinds = map[string]map[string]bool{
 	"win-counters":    set("counter"),
 	"sql-pdh":         set("counter"),
 	"blackbox-source": set("counter", "recorder-start", "recording-gap", "metric", "redis-start", "slow-command", "latency-spike",
-		"win-event", "dump-file", "error", "start", "stop", "io-stall", "non-yielding", "deadlock", "wait", "login-failed"),
+		"win-event", "dump-file", "error", "start", "stop", "io-stall", "non-yielding", "deadlock", "wait", "login-failed",
+		"inflight-op", "mongod-start", "service-state"),
 	"win-events": set("win-event", "apppool-recycle", "apppool-idle-shutdown", "task-start", "task-complete",
 		"task-fail", "task-skipped", "task-stop",
 		// W2-g
@@ -536,7 +537,25 @@ var (
 		"keyspace_hits", "keyspace_misses", "used_cpu_sys", "used_cpu_user", "rdb_bgsave_in_progress",
 		"aof_rewrite_in_progress")
 	// blackboxMetrics: the Redis INFO figures and the process figures of a Blackbox recording (the names do not meet).
-	blackboxMetrics = union(redisInfoMetrics, procMetrics)
+	blackboxMetrics = union(redisInfoMetrics, redisRateMetrics, mongoMetrics, procMetrics)
+	// redisRateMetrics: the per-second figures the importer derives from Redis running totals.
+	redisRateMetrics = fold("evicted_keys_per_sec", "expired_keys_per_sec", "keyspace_hits_per_sec",
+		"keyspace_misses_per_sec", "rejected_connections_per_sec", "total_connections_received_per_sec")
+	// mongoMetrics: the Mongo figures of a Blackbox recording (testdata/lane-names.json in bbsource holds this list).
+	mongoMetrics = fold("mongo.activeReaders", "mongo.activeWriters", "mongo.asserts", "mongo.asserts_per_sec",
+		"mongo.cacheBytes", "mongo.cacheDirtyBytes", "mongo.cacheDirtyPct", "mongo.cacheMaxBytes", "mongo.cacheUsedPct",
+		"mongo.commandPerSec", "mongo.connAvailable", "mongo.connCurrent", "mongo.deletePerSec", "mongo.electionCount",
+		"mongo.getmorePerSec", "mongo.insertPerSec", "mongo.longestMs", "mongo.memResidentBytes", "mongo.memVirtualBytes",
+		"mongo.memberHealth", "mongo.memberPingMs", "mongo.memberState", "mongo.myState", "mongo.netInBytesPerSec",
+		"mongo.netOutBytesPerSec", "mongo.ops", "mongo.pageFaultsPerSec", "mongo.profileLevel", "mongo.queryPerSec",
+		"mongo.queueReaders", "mongo.queueWriters", "mongo.replLagSec", "mongo.serverStatusMs", "mongo.slowCount",
+		"mongo.slowMaxMs", "mongo.ticketsReadAvail", "mongo.ticketsReadOut", "mongo.ticketsWriteAvail",
+		"mongo.ticketsWriteOut", "mongo.updatePerSec", "mongo.uptimeSec")
+	// blackboxServiceStates: the recorder's state words for Redis and Mongo (bbsource's lists, held equal by a test there)
+	// and "unknown", which the importer writes for any other word.
+	blackboxServiceStates = fold("ok", "password-needed", "password-refused", "credential-needed", "auth-refused", "wide",
+		"down", "not-trusted", "denied", "unknown")
+	blackboxServices = fold("redis", "mongo")
 	// redisRoles: redis.log M/S/C/X, and INFO role ("slave" is written as "replica").
 	redisRoles = fold("master", "replica", "child", "sentinel")
 	// redisLogFamilies refines a redis.log kind; W2-i writes "other" for a line

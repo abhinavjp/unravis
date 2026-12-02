@@ -24,7 +24,9 @@ const handoverTimeout = 20 * time.Second
 const reasonLoginHandover = "login-handover"
 
 func init() {
-	sqlReasonSentences[reasonLoginHandover] = "The saved login could not be fetched from the Unravis Key Keeper. It may have been used already or have waited too long. Start the set-up again from Unravis."
+	const sentence = "The saved login could not be fetched from the Unravis Key Keeper. It may have been used already or have waited too long. Start the set-up again from Unravis."
+	sqlReasonSentences[reasonLoginHandover] = sentence
+	redisReasonSentences[reasonLoginHandover] = sentence
 }
 
 // dialKeeper is the production dialer: it insists the answering program is the keeper's Windows service (session 0, a trusted owner of
@@ -67,6 +69,16 @@ func isAlnum(c rune) bool {
 
 // fetchHandover asks the keeper for the login held under id. The answer is the login document, which the caller wipes after use.
 func fetchHandover(ctx context.Context, id, pipe string) ([]byte, error) {
+	return fetchHandoverOp(ctx, id, pipe, keeperwire.OpSQLHandoverTake)
+}
+
+// fetchSecretHandover asks the keeper for the typed secret (a Redis user name and password) held under id.
+func fetchSecretHandover(ctx context.Context, id, pipe string) ([]byte, error) {
+	return fetchHandoverOp(ctx, id, pipe, keeperwire.OpSecretHandoverTake)
+}
+
+// fetchHandoverOp is the one fetch for both kinds of hand-over; op names which one the keeper is asked for.
+func fetchHandoverOp(ctx context.Context, id, pipe, op string) ([]byte, error) {
 	if !validHandover(id, pipe) {
 		return nil, errHandover
 	}
@@ -84,7 +96,7 @@ func fetchHandover(ctx context.Context, id, pipe string) ([]byte, error) {
 	if err != nil {
 		return nil, errHandover
 	}
-	if err := keeperwire.WriteJSONFrame(conn, keeperwire.Request{V: keeperwire.ProtocolVersion, Op: keeperwire.OpSQLHandoverTake, Args: args}); err != nil {
+	if err := keeperwire.WriteJSONFrame(conn, keeperwire.Request{V: keeperwire.ProtocolVersion, Op: op, Args: args}); err != nil {
 		return nil, errHandover
 	}
 	frame, err := keeperwire.ReadFrame(conn)

@@ -26,6 +26,7 @@ const configUsage = `usage:
   unravis-blackbox config set probe.instance <name>|clear [--json]
   unravis-blackbox config set probe.serverCertificate fetched|off [--json]
   unravis-blackbox config set sql.profile standard|everything|deep [--json]
+  unravis-blackbox config set sql.extras add|remove <check-id> [--json]
   unravis-blackbox config set sql.queryText on|off [--json]
   unravis-blackbox config validate <file> [--json]
   unravis-blackbox config history [--json]
@@ -73,7 +74,7 @@ func parseSetArgs(words []string, every string) (blackbox.ChangeOp, error) {
 	if len(words) >= 1 && strings.HasPrefix(words[0], "probe.") {
 		return parseProbeArgs(words, every)
 	}
-	if len(words) >= 1 && (words[0] == "sql.profile" || words[0] == "sql.queryText") {
+	if len(words) >= 1 && (words[0] == "sql.profile" || words[0] == "sql.queryText" || words[0] == "sql.extras") {
 		return parseSQLSetArgs(words, every)
 	}
 	if len(words) >= 1 && words[0] == "counters.extra" {
@@ -111,9 +112,41 @@ func parseSetArgs(words []string, every string) (blackbox.ChangeOp, error) {
 	return op, nil
 }
 
+// changesSQLService is true for the changes the SQL service reads at its start: the probe settings and every sql.* key.
+func changesSQLService(verb string) bool {
+	switch verb {
+	case blackbox.OpSQLProfile, blackbox.OpSQLQueryText, blackbox.OpSQLExtraAdd, blackbox.OpSQLExtraRemove:
+		return true
+	}
+	return strings.HasPrefix(verb, "probe-")
+}
+
+// sqlShowText is the SQL lines of `config show`: the profile, the extra checks and whether query text is kept.
+func sqlShowText(cfg blackbox.Config) string {
+	extras := "none"
+	if cfg.SQL != nil && len(cfg.SQL.Extras) > 0 {
+		extras = strings.Join(cfg.SQL.Extras, ", ")
+	}
+	text := "off"
+	if on, _ := cfg.SQLQueryText(); on {
+		text = "on"
+	}
+	return fmt.Sprintf("  sql.profile %s, sql.extras %s, sql.queryText %s\n", cfg.SQLProfileName(), extras, text)
+}
+
 func parseSQLSetArgs(words []string, every string) (blackbox.ChangeOp, error) {
+	if words[0] == "sql.extras" {
+		if len(words) != 3 || every != "" || (words[1] != "add" && words[1] != "remove") {
+			return blackbox.ChangeOp{}, fmt.Errorf("use config set sql.extras add|remove <check-id>")
+		}
+		verb := blackbox.OpSQLExtraAdd
+		if words[1] == "remove" {
+			verb = blackbox.OpSQLExtraRemove
+		}
+		return blackbox.ChangeOp{Verb: verb, Extra: words[2]}, nil
+	}
 	if len(words) != 2 || every != "" {
-		return blackbox.ChangeOp{}, fmt.Errorf("use config set sql.profile standard|everything|deep or config set sql.queryText on|off")
+		return blackbox.ChangeOp{}, fmt.Errorf("use config set sql.profile standard|everything|deep, sql.extras add|remove <check-id> or sql.queryText on|off")
 	}
 	switch words[0] {
 	case "sql.profile":

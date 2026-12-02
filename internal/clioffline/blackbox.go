@@ -33,6 +33,10 @@ type Options struct {
 	Samples int
 	// From and To limit the window that is read (To is exclusive); a zero time leaves that side open.
 	From, To time.Time
+	// Group keeps only that group's figures of each sample (see GroupNames); empty keeps all.
+	Group string
+	// Summary answers count, min, max and mean per numeric figure of the window instead of raw samples.
+	Summary bool
 }
 
 // Manifest is what an inspection says about manifest.json (counts and times, no process or file names).
@@ -54,6 +58,9 @@ type SampleInfo struct {
 	From  *time.Time        `json:"from"`
 	To    *time.Time        `json:"to"`
 	First []blackbox.Sample `json:"first,omitempty"` // only with Options.Samples
+	// Group is the group the figures were cut to, when Options.Group was given.
+	Group   string   `json:"group,omitempty"`
+	Summary []Figure `json:"summary,omitempty"` // only with Options.Summary
 }
 
 // Result is the data of `blackbox.inspect`.
@@ -163,6 +170,12 @@ func Inspect(ctx context.Context, input string, opt Options) (*Result, *clicore.
 	}
 	if opt.Samples < 0 || opt.Samples > MaxSamples {
 		return nil, clicore.NewError(clicore.CodeInvalidArgument, "--samples must be from 0 to 1000.", "")
+	}
+	if e := checkGroup(opt.Group); e != nil {
+		return nil, e
+	}
+	if opt.Summary && opt.Samples > 0 {
+		return nil, clicore.NewError(clicore.CodeInvalidArgument, "--summary and --samples cannot be used together: a summary replaces the raw samples.", "")
 	}
 	if !opt.From.IsZero() && !opt.To.IsZero() && !opt.From.Before(opt.To) {
 		return nil, clicore.NewError(clicore.CodeInvalidArgument, "--from must be before --to.", "")
@@ -297,12 +310,27 @@ func readInto(ctx context.Context, src blackbox.Source, m blackbox.Manifest, fro
 		first, last := samples[0].T, samples[len(samples)-1].T
 		res.Samples.From, res.Samples.To = &first, &last
 	}
-	if opt.Samples > 0 {
+	res.Samples.Group = opt.Group
+	if opt.Summary {
+		src := samples
+		if opt.Group != "" {
+			src = onlyGroup(samples, opt.Group)
+		}
+		figs, capped := summarize(src)
+		res.Samples.Summary = figs
+		if capped {
+			res.Warnings = append(res.Warnings, "The summary lists only the first figures found; more were left out.")
+		}
+	} else if opt.Samples > 0 {
 		n := opt.Samples
 		if n > len(samples) {
 			n = len(samples)
 		}
-		res.Samples.First = append([]blackbox.Sample(nil), samples[:n]...) // a copy: the rest can be freed
+		first := append([]blackbox.Sample(nil), samples[:n]...) // a copy: the rest can be freed
+		if opt.Group != "" {
+			first = onlyGroup(first, opt.Group)
+		}
+		res.Samples.First = first
 	}
 	res.Warnings = append(res.Warnings, warnings(rep, err)...)
 	if res.Manifest != nil && opt.From.IsZero() && opt.To.IsZero() && res.Manifest.Samples != res.Samples.Count {

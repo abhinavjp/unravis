@@ -59,15 +59,16 @@ const (
 	compMeasured = 220 // measured ticks after warmup (240 total ~ one simulated hour)
 
 	// compMaxBytesPerTick bounds average heap BYTES allocated per tick. This is a
-	// test bound (not a documented budget number); the measured figure is ~68 KiB
-	// per tick, and the limit keeps ~3.8x headroom so a cardinality/scan
-	// regression that balloons allocations fails the gate. See the report.
-	compMaxBytesPerTick = 256 << 10
+	// test bound (not a documented budget number); the measured figure is ~73 KB
+	// per tick, and the limit is about 2x so a cardinality/scan regression that
+	// doubles allocations fails the gate. Skipped under the race detector.
+	compMaxBytesPerTick = 150000
 	// compMaxRetainedGrowth bounds retained (post-GC) heap growth between the end
 	// of warmup and the end of the run: engines reuse history, the resolver prunes
 	// retired identities, the manifest is capped, so retained state must be flat.
-	// Measured growth is ~24 KiB; the limit keeps generous headroom.
-	compMaxRetainedGrowth = 1 << 20
+	// Measured growth is ~19-24 KiB; it depends on GC pacing, so the limit keeps
+	// about 5x headroom.
+	compMaxRetainedGrowth = 128 << 10
 	// compMaxGoroutineGrowth bounds goroutine growth across the run. Each tick's
 	// workers deliver within the tick, so the count must return to baseline.
 	compMaxGoroutineGrowth = 4
@@ -572,8 +573,8 @@ func buildCompReadings(s *compCounterSource) {
 	}
 	// iis: the selected pool's worker (gauges).
 	s.add(`\W3SVC_W3WP(100_PayrollPool)\Active Requests`, 7)
-	s.add(`\W3SVC_W3WP(100_PayrollPool)\Active Threads`, 9)
-	s.add(`\WAS_W3WP(100_PayrollPool)\Ping Response Latency`, 2)
+	s.add(`\W3SVC_W3WP(100_PayrollPool)\Active Threads Count`, 9)
+	s.add(`\WAS_W3WP(100_PayrollPool)\Health Ping Reply Latency`, 2)
 	// clr: selected Framework instance "w3wp" (PID 100) plus an unselected one.
 	for _, inst := range []string{"w3wp", "w3wp#1"} {
 		pid := 100.0
@@ -630,7 +631,7 @@ func buildCompReadings(s *compCounterSource) {
 	s.addRate(`\ASP.NET\Requests Rejected`, 0, 0)
 	s.add(`\ASP.NET\Request Wait Time`, 3)
 	s.add(`\ASP.NET\Application Restarts`, 0)
-	s.add(`\ASP.NET Applications(__Total__)\Requests Current`, 5)
+	s.add(`\ASP.NET\Requests Current`, 5)
 	// diskCpu: one physical disk plus the processor aggregates.
 	dpre := `\PhysicalDisk(0 C:)\`
 	s.add(dpre+"Avg. Disk sec/Read", 0.001)
@@ -651,7 +652,7 @@ type compEventSource struct {
 	n  uint64
 }
 
-func (f *compEventSource) query(channel uint8, afterID uint64, floor time.Time, budget int, deadline time.Time) (eventChannelRead, error) {
+func (f *compEventSource) query(channel uint8, afterID uint64, floor time.Time, budget int) (eventChannelRead, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if budget <= 0 {
@@ -719,11 +720,11 @@ func TestCompositionFootprintGate(t *testing.T) {
 
 	// Allocated BYTES per tick (not just count): a cardinality/scan regression
 	// that balloons allocations must fail even if the count looks similar.
-	if bytesPerTick > compMaxBytesPerTick {
+	if !raceEnabled && bytesPerTick > compMaxBytesPerTick {
 		t.Errorf("%d bytes/tick exceeds the gate bound %d", bytesPerTick, compMaxBytesPerTick)
 	}
 	// Retained state must be flat across the run.
-	if retainedGrowth > compMaxRetainedGrowth {
+	if !raceEnabled && retainedGrowth > compMaxRetainedGrowth {
 		t.Errorf("retained heap grew %d bytes over the run; bound %d", retainedGrowth, compMaxRetainedGrowth)
 	}
 	// Goroutines must not grow across many ticks.

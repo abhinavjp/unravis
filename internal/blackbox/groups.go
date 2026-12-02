@@ -134,6 +134,7 @@ func BuildGroups(d GroupDeps) []Group {
 				factory: regs[name].factory, deps: gd,
 			}
 			lg.dormant.Store(true)
+			lg.setWhy(err)
 			built = lg
 		case err != nil:
 			built = &lazyGroup{
@@ -269,6 +270,52 @@ type lazyGroup struct {
 	// It is atomic because the tick goroutine reads it (dormantNow) while a worker
 	// that is still inside a slow recheck may write it.
 	dormant atomic.Bool
+	// why is the plain reason of the last not-applicable answer ("" when it gave
+	// none or the group is built). Atomic for the same reason as dormant.
+	why atomic.Pointer[string]
+}
+
+// setWhy keeps the reason carried by a not-applicable answer, or clears it.
+func (g *lazyGroup) setWhy(err error) {
+	if w := notApplicableReason(err); w != "" {
+		g.why.Store(&w)
+		return
+	}
+	g.why.Store(nil)
+}
+
+// NotApplicableWhy is the plain reason this group has nothing to record here.
+func (g *lazyGroup) NotApplicableWhy() string {
+	if p := g.why.Load(); p != nil && g.dormant.Load() {
+		return *p
+	}
+	return ""
+}
+
+// whyGroup is implemented by a group that can say why it is not applicable.
+type whyGroup interface{ NotApplicableWhy() string }
+
+func (t *trackedGroup) NotApplicableWhy() string { return notApplicableWhyOf(t.inner) }
+func (g *everyGroup) NotApplicableWhy() string   { return notApplicableWhyOf(g.inner) }
+
+func notApplicableWhyOf(g Group) string {
+	if w, ok := g.(whyGroup); ok {
+		return w.NotApplicableWhy()
+	}
+	return ""
+}
+
+// NotApplicableLines lists "name, reason" for every group that is not applicable
+// on this host and has said why, in group order. The recorder writes them once
+// at start, so a quiet group is explained without any per-round cost.
+func NotApplicableLines(groups []Group) [][2]string {
+	var out [][2]string
+	for _, g := range groups {
+		if why := notApplicableWhyOf(g); why != "" {
+			out = append(out, [2]string{g.Name(), why})
+		}
+	}
+	return out
 }
 
 func (g *lazyGroup) Name() string   { return g.name }
@@ -299,6 +346,7 @@ func (g *lazyGroup) Collect(now time.Time, dt float64) (any, error) {
 	if err != nil {
 		if errors.Is(err, errNotApplicable) {
 			g.dormant.Store(true)
+			g.setWhy(err)
 			g.failures = 0
 			g.next = now.Add(notApplicableRecheck)
 			return nil, errNotApplicable
@@ -385,6 +433,10 @@ func applyGroup(s *Sample, name string, v any) {
 		assignIf(&s.Facts, v)
 	case "redis":
 		assignIf(&s.Redis, v)
+	case "mongo":
+		assignIf(&s.Mongo, v)
+	case "mongoOps":
+		assignIf(&s.MongoOps, v)
 	}
 }
 
@@ -402,4 +454,27 @@ func dedupMissing(names []string) []string {
 		}
 	}
 	return out
+}
+
+// emptyReasoner is implemented by a group that can say, in one hyphenated word,
+// why its last read returned nothing (for example "no-matching-process"). The
+// round log appends it to the "empty" outcome so an empty round is explained.
+// Wrappers pass the question to the group they hold.
+type emptyReasoner interface{ EmptyReason() string }
+
+// emptyReasonOf asks g, or the group it wraps, why its last read was empty.
+func emptyReasonOf(g Group) string {
+	if r, ok := g.(emptyReasoner); ok {
+		return r.EmptyReason()
+	}
+	return ""
+}
+
+func (t *trackedGroup) EmptyReason() string { return emptyReasonOf(t.inner) }
+
+func (g *lazyGroup) EmptyReason() string {
+	if g.real == nil {
+		return ""
+	}
+	return emptyReasonOf(g.real)
 }

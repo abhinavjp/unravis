@@ -121,26 +121,6 @@ func TestProc10PIDMap(t *testing.T) {
 	checkU("b.PrivateBytes", b.PrivateBytes, 2000)
 }
 
-func TestProc10Net10Only(t *testing.T) {
-	src := &proc10FakeSource{}
-	proc10Instance(src, "w3wp", 4321, 1000, 10, 1000, 2000)   // runtime 1: skip
-	proc10Instance(src, "dotnet", 7777, 1000, 20, 3000, 4000) // runtime 2: keep
-	proc10Instance(src, "svc", 900, 1000, 30, 5000, 6000)     // runtime 0: skip
-	targets := []ResolvedTarget{
-		{Key: "pool:fw", PID: 4321, Start: 1000, Runtime: 1},
-		{Key: "pool:net10", PID: 7777, Start: 1000, Runtime: 2},
-		{Key: "svc:unk", PID: 900, Start: 1000, Runtime: 0},
-	}
-	g := newProc10TestGroup(t, src, targets, nil)
-	grp := proc10Collect(t, g, src, 3)
-	if grp == nil || len(grp.Targets) != 1 {
-		t.Fatalf("targets = %+v, want only the runtime-2 target", grp)
-	}
-	if grp.Targets[0].Target != "pool:net10" {
-		t.Fatalf("target = %q, want pool:net10 (runtime 1 and 0 skipped)", grp.Targets[0].Target)
-	}
-}
-
 func TestProc10MultiCoreNotCapped(t *testing.T) {
 	src := &proc10FakeSource{}
 	proc10Instance(src, "dotnet", 7777, 1000, 250, 1000, 2000)

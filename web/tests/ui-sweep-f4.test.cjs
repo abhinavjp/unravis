@@ -99,7 +99,7 @@ test('SWEEP-F4-04: a colour is never used twice inside one chart; a crowded char
 
 test('SWEEP-F4-05: the chart has a text name and can be zoomed with buttons', () => {
   const c = read('src/components/BlackboxCharts.svelte');
-  assert.match(c, /class="bbc-canvas-wrap" role="img" aria-label=\{T\.chartLabel\(/);
+  assert.match(c, /class="bbc-canvas-wrap" data-tour="charts" role="img" aria-label=\{T\.chartLabel\(/);
   for (const how of ['earlier', 'later', 'in', 'out']) assert.match(c, new RegExp("moveZoom\\('" + how + "'\\)"));
   assert.match(c, /chart\.dispatchAction\(\{ type: 'dataZoom', startValue/);
   const label = charts.BBC_TEXT.chartLabel('web-a', 'Processor busy, Memory in use', 2);

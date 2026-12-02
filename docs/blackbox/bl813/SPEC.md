@@ -11,6 +11,7 @@ The recorder takes host samples on the configured interval. The own-load budget 
 | `memPressure` | Paging, fault and kernel-pool counters. |
 | `iis` | IIS site and app-pool counters, including active requests and worker ping latency. |
 | `redis` | Existing Redis service counters from the local Redis collector. |
+| `mongo` | MongoDB server status, WiredTiger cache and replica set state from the local Mongo collector. |
 | `sqlHost` | SQL Server's existing Windows counters, including batch rate, locks and buffer activity. |
 
 Core groups are never thinned, widened or skipped, and they never enter the retry back-off below. If a core sampler returns errors, it is attempted on every round and no `failing` marker is written for it, because those readings are what root cause needs under host stress.

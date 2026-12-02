@@ -10,7 +10,7 @@ import (
 )
 
 func TestCoreTier(t *testing.T) {
-	want := []string{"diskCpu", "host", "iis", "memPressure", "redis", "sqlHost"}
+	want := []string{"diskCpu", "host", "iis", "memPressure", "mongo", "redis", "sqlHost"}
 	names := append(registeredNames(), hostGroup)
 	slices.Sort(names)
 	var core []string
@@ -257,7 +257,7 @@ func TestThrottledMarkersSurviveRestartAndRateLimit(t *testing.T) {
 	dir := t.TempDir()
 	clk := &clock{t: t0}
 	store := openT(t, dir, "first", clk)
-	marks := []throttleMark{{throttleFailing, "events"}, {throttleFailing, "aspnet"}, {throttleOwnCPU, "events"}}
+	marks := []throttleMark{{throttleFailing, "events"}, {throttleFailing, "aspnet"}, {throttleOwnCPU, "events"}, {throttleReadCap, "events"}}
 	store.recordThrottled(clk.t, marks)
 	if err := store.Close("stopped"); err != nil {
 		t.Fatal(err)
@@ -289,6 +289,64 @@ func TestThrottledMarkersSurviveRestartAndRateLimit(t *testing.T) {
 		if _, ok := parseThrottleDetail(detail); ok {
 			t.Errorf("accepted malformed marker detail %q", detail)
 		}
+	}
+}
+
+func TestReadCapThrottleDetail(t *testing.T) {
+	want := throttleMark{reason: throttleReadCap, group: "events"}
+	if got, ok := parseThrottleDetail("read-cap:events"); !ok || got != want {
+		t.Fatalf("read-cap:events parsed as (%+v, %t), want %+v", got, ok, want)
+	}
+	for _, detail := range []string{"unknown:events", "read-cap:unknown", "read-cap:events:more", "read-cap:event log"} {
+		if _, ok := parseThrottleDetail(detail); ok {
+			t.Errorf("accepted invalid detail %q", detail)
+		}
+	}
+	for _, name := range append(registeredNames(), hostGroup) {
+		if !coreTier(name) {
+			continue
+		}
+		if _, ok := parseThrottleDetail("read-cap:" + name); ok {
+			t.Errorf("accepted read-cap for core group %q", name)
+		}
+	}
+}
+
+func TestEventsReadCapMarker(t *testing.T) {
+	r := newRig(t, func(cfg *Config) { cfg.IntervalSeconds = 15 })
+	sys, app := &fakeSubscription{}, &fakeSubscription{}
+	// Give System a longer burst to also exercise a cap on its fair
+	// share after Application has drained.
+	sys.add(1, 3*maxEventsPerTick/2+1, r.clk.t)
+	app.add(2, maxEventsPerTick/2+1, r.clk.t)
+	events, _ := subsGroup(sys, app)
+	groups := []Group{events}
+	for _, g := range testCoreGroups() {
+		groups = append(groups, g)
+	}
+	r.r.o.Collector = NewGroupCollector(r.col, groups, NewBudget(15))
+	for range 4 {
+		r.tick(15 * time.Second)
+	}
+	samples := readSamples(t, r.s.Dir())
+	if len(samples) != 4 {
+		t.Fatalf("stored %d samples, want 4", len(samples))
+	}
+	for i, sample := range samples {
+		if sample.Events == nil || sample.Events.Truncated != (i < 3) {
+			t.Fatalf("round %d: events = %+v", i, sample.Events)
+		}
+		if sample.CPU == nil || sample.DiskCPU == nil || sample.MemPressure == nil || sample.IIS == nil || sample.Redis == nil || sample.SQLHost == nil {
+			t.Fatalf("round %d lost core samples: missing=%v", i, sample.Missing)
+		}
+	}
+	m, err := ReadManifest(r.s.Dir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	marks := eventsOfKinds(m, EventThrottled)
+	if len(marks) != 1 || marks[0].Detail != "read-cap:events" || !marks[0].T.Equal(samples[0].T) {
+		t.Fatalf("throttled markers = %+v, want one read-cap:events at the first cap", marks)
 	}
 }
 
