@@ -125,7 +125,7 @@ func TestServersPruneRunsAfterPullAndForgetsRemovedJob(t *testing.T) {
 	h.servers.jobs.mu.Unlock()
 
 	s.svc.pulled = service.Pulled{Result: pull.Result{}}
-	res := s.e.json(http.MethodPost, "/api/servers/"+e.ID+"/pulls", jb(map[string]any{"kind": "iis", "dir": `C:\inetpub\logs`}))
+	res := s.e.json(http.MethodPost, "/api/servers/"+e.ID+"/pulls", jb(map[string]any{"kind": "iis", "dir": filepath.Join(t.TempDir(), "logs")}))
 	if res.Code != http.StatusAccepted {
 		t.Fatalf("pull = %d %s", res.Code, res.Body)
 	}
