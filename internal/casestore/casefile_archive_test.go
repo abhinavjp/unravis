@@ -272,7 +272,8 @@ func TestArchivePartRecoversFromACrashedEmptyLeftover(t *testing.T) {
 		if _, err := casestore.WriteArchivePart(context.Background(), p, arSource(t, e, info), fk, nil); !errors.Is(err, casestore.ErrCaseFileExists) {
 			t.Fatalf("%s: %v, want ErrCaseFileExists", name, err)
 		}
-		if b, _ := os.ReadFile(p) //nolint:gosec // a path the test made; !bytes.Equal(b, content) {
+		b, _ := os.ReadFile(p) //nolint:gosec // a path the test made
+		if !bytes.Equal(b, content) {
 			t.Fatalf("%s was changed", name)
 		}
 	}
