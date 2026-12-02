@@ -11,11 +11,15 @@
     3. Builds the program from the tip of develop (and the previous release's program when a note asks for a "before" picture).
     4. Takes the screenshots the notes ask for from the demo build (tools/whatsnew/capture.mjs): web/public/whatsnew/<rcNN>/.
     5. Writes the version's entry into web/public/releases/notes.json (the notes plus the plain commit subjects since the last
-       release as the full change list) and deletes the used note files (tools/whatsnew/compile-notes.mjs).
+       release as the full change list) and deletes the used note files (tools/whatsnew/compile-notes.mjs). If the version already
+       has an entry (prepared earlier, not released yet), the new notes are ADDED to it: the earlier highlights, change lines and
+       headline stay.
     6. Commits only those paths on the branch whatsnew/<version>, pushes it, and opens the pull request into develop.
   The notes file and pictures are inside the program, so the signed update carries them and the existing signature covers them.
   Nothing here touches the signed update list, the keys or the signing scripts.
   Nothing is pushed or opened with -NoPush; with -DryRun nothing is built or created at all.
+  A -NoPush run keeps its temporary folder. If it is still there next time, the script stops, says whether it is a worktree git
+  knows or only leftover files, and prints the one command that removes it. It never deletes anything itself.
 
 .PARAMETER Channel   rc (default) or stable. Used only to work out the version.
 .PARAMETER Version   X.Y.Z or X.Y.Z-rc.N (no leading v). Default: the next version of the channel from the tags.
@@ -76,7 +80,8 @@ try {
 
     $key = $Version -replace '[^0-9A-Za-z.-]', '-'
     $work = Join-Path ([System.IO.Path]::GetTempPath()) "unravis-whatsnew-$key"
-    if (Test-Path -LiteralPath $work) { Stop-Here "$work already exists (an earlier run?). Remove it (git worktree remove --force `"$work`") and run again." }
+    $registered = @(& git worktree list --porcelain | ForEach-Object { if ($_ -match '^worktree (.+)$') { $Matches[1] } })
+    if (Test-Path -LiteralPath $work) { Stop-Here ((Get-WhatsNewLeftoverHelp $work $registered) + "`nThen run this again. Nothing was deleted.") }
     $branch = "whatsnew/$key"
     & git worktree prune   # forget worktrees whose folder was deleted by hand, so their branch can be reused
     Invoke-Checked git @('worktree', 'add', '-q', '-B', $branch, $work, $baseSha) 'git worktree add'
@@ -87,7 +92,7 @@ try {
     $beforeExe = ''
     if ($needBefore) {
         $oldDir = Join-Path ([System.IO.Path]::GetTempPath()) "unravis-whatsnew-$key-before"
-        if (Test-Path -LiteralPath $oldDir) { Stop-Here "$oldDir already exists. Remove it and run again." }
+        if (Test-Path -LiteralPath $oldDir) { Stop-Here ((Get-WhatsNewLeftoverHelp $oldDir $registered) + "`nThen run this again. Nothing was deleted.") }
         Invoke-Checked git @('worktree', 'add', '-q', '--detach', $oldDir, $prevTag) 'git worktree add (previous release)'
         $worktrees += $oldDir
         Push-Location $oldDir

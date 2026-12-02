@@ -15,4 +15,7 @@ const (
 	exitStopped = 4
 	// exitHeld: the work was not started because a freeze (a hold) is active. `hold check` returns it.
 	exitHeld = 5
+	// exitLockBusy: `exclusive` could not take the resource (the wait limit ran out, or the lock file looks stale and
+	// --no-steal left it alone). The command was not run. 75 is EX_TEMPFAIL, away from the codes of the commands it wraps.
+	exitLockBusy = 75
 )
