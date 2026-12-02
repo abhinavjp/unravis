@@ -28,8 +28,43 @@ const WIDE = /^(go\.mod$|go\.sum$|go\.work(\.sum)?$|\.golangci[^/]*$|build\.ps1$
 export const CROSS_WEB = { test: (f) => !f.replace(/\\/g, '/').startsWith('web/') && touchesWeb(f) };
 const OUTSIDE_GO = /^(desktop\/|tools\/(ci|e2e|screens|security|desktop|release)\/|\.github\/(?!workflows\/ci\.yml$))/;
 
+/** Glob (** crosses folders, * and ? do not) -> RegExp. */
+export function globToRe(g) {
+  let out = '';
+  for (let i = 0; i < g.length; i++) {
+    const c = g[i];
+    if (c === '*' && g[i + 1] === '*') { if (g[i + 2] === '/') { out += '(?:.*/)?'; i += 2; } else { out += '.*'; i += 1; } }
+    else if (c === '*') out += '[^/]*';
+    else if (c === '?') out += '[^/]';
+    else out += '.+^${}()|[]\\'.includes(c) ? `\\${c}` : c;
+  }
+  return new RegExp(`^${out}$`);
+}
+const reCache = new Map();
+export function globMatch(g, f) { let re = reCache.get(g); if (!re) { re = globToRe(g); reCache.set(g, re); } return re.test(f); }
+
+let readsCache = null;
+/** The "reads" list of tools/ci/impact-map.json (next to this file). */
+export function defaultReads() {
+  if (!readsCache) readsCache = JSON.parse(fs.readFileSync(new URL('./impact-map.json', import.meta.url), 'utf8')).reads;
+  return readsCache;
+}
+
+/** Adds the packages (and web) that a test reads from path f; true when f is read by something. */
+function applyReads(f, reads, out) {
+  let hit = false;
+  for (const r of reads) {
+    if (!r.paths.some((g) => globMatch(g, f))) continue;
+    hit = true;
+    for (const d of r.dirs || []) out.dirs.add(d);
+    if (r.web) out.web = true;
+    out.reasons.push(`${f}: read by ${(r.dirs || []).join(', ') || 'the web tests'}`);
+  }
+  return hit;
+}
+
 /** Path -> what it affects. Pure; `pkgDirs` is the set of directories (relative, '.' for the root) that hold a Go package. */
-export function classify(files, pkgDirs) {
+export function classify(files, pkgDirs, reads = defaultReads()) {
   const out = { notes: false, all: false, web: false, dirs: new Set(), gofiles: [], reasons: [] };
   let anyCode = false;
   for (const raw of files) {
@@ -42,18 +77,13 @@ export function classify(files, pkgDirs) {
         // A Go file under docs/user (any case) is also a Go file of its own package: it goes on to the gofmt list and the package mapping below.
         if (!f.endsWith('.go')) continue;
       } else { out.all = true; out.reasons.push(`${f}: changes how every Linux failure is judged, so every package`); continue; }
-    } else if (NOTES.test(f)) { out.reasons.push(`${f}: notes`); continue; }
+    } else if (NOTES.test(f) && !applyReads(f, reads, out)) { out.reasons.push(`${f}: notes`); continue; } // a note that a test reads (docs/blackbox/bl813/SPEC.md) is code
     anyCode = true;
     if (WIDE.test(f)) { out.all = true; out.reasons.push(`${f}: can affect every package`); continue; }
     if (f.endsWith('.go')) out.gofiles.push(f);
-    // Tests that read files of another directory (found by reading the tests; extend when a new one appears):
-    //   internal/evidence and internal/server read web/src/lib/copy (wordings.ts, importCopy.ts);
-    //   cmd/audit-explorer reads cmd/unravis-setup/main.go and internal/setup/*.go (the elevated worker never starts unravis.exe);
-    //   the web tests read internal/server/routes.go, internal/blackbox, internal/calltrace and tools/e2e/archive.
-    if (f.startsWith('web/src/lib/copy/')) { out.dirs.add('internal/evidence'); out.dirs.add('internal/server'); }
-    if (/^(cmd\/unravis-setup\/|internal\/setup\/)/.test(f)) out.dirs.add('cmd/audit-explorer');
-    // contracts/ (BL-445): schemas and golden answers, read by internal/server/contracts_test.go and by desktop/ipc-core/tests (promotion only).
-    if (f.startsWith('contracts/')) { out.dirs.add('internal/server'); out.reasons.push(`${f}: read by internal/server contract tests`); continue; }
+    // Tests that read files of another directory: the list is data (tools/ci/impact-map.json, "reads"), found by reading the tests
+    // and kept honest by test-impact.mjs, which scans the tests for reads outside their own folder. A hit selects the listed package(s).
+    const hit = applyReads(f, reads, out) || NOTES.test(f); // (a read note was applied above)
     if (CROSS_WEB.test(f)) { out.web = true; out.reasons.push(`${f}: read by the web tests`); }
     if (f.startsWith('web/dist/')) { out.web = true; out.dirs.add('.'); out.reasons.push(`${f}: committed web build, embedded by the root package`); continue; }
     if (f.startsWith('web/')) { out.web = true; out.reasons.push(`${f}: web`); continue; }
@@ -66,6 +96,7 @@ export function classify(files, pkgDirs) {
       if (pkgDirs.has(d) && (d !== '.' || parts.length === 1)) { dir = d; break; }
     }
     if (dir) { out.dirs.add(dir); out.reasons.push(`${f}: package ${dir}`); }
+    else if (hit) { out.reasons.push(`${f}: read by a test (impact-map reads)`); }
     else { out.all = true; out.reasons.push(`${f}: unknown path, so every package`); }
   }
   out.notes = !anyCode;

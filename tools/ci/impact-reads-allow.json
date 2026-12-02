@@ -1,0 +1,1 @@
+{"_note":"Pairs \"<test file> -> <path it reads>\" that test-impact.mjs may skip: the read is a comment, a negative check or already covered. Prefer a reads entry in impact-map.json.","allow":[]}
