@@ -185,7 +185,7 @@ export const KIND_LABELS: Readonly<Record<string, string>> = {
   'mongo-database': 'MongoDB database',
   'sql-server': 'SQL Server',
   redis: 'Redis',
-  blackbox: 'Blackbox recorder',
+  blackbox: 'Blackbox',
   'iis-logs': 'IIS web server logs',
   'hangfire-csv': 'Hangfire jobs (CSV)',
   'redis-slowlog-csv': 'Redis slow log (CSV)',

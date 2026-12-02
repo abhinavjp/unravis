@@ -932,7 +932,24 @@
     "charts-core",
     "resource"
    ],
+   "bb-check-connection-real.spec.ts": [
+    "blackbox"
+   ],
+   "bb-check-connection.spec.ts": [
+    "blackbox"
+   ],
+   "bb-check-fidelity.spec.ts": [
+    "blackbox"
+   ],
    "bb-sqlstep-layout.spec.ts": [
+    "blackbox"
+   ],
+   "bb-flow-consistency.spec.ts": [
+    "blackbox",
+    "case-wizard",
+    "sources"
+   ],
+   "bb-wave2.spec.ts": [
     "blackbox"
    ],
    "blackbox.spec.ts": [

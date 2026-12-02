@@ -1,16 +1,18 @@
 import { BB_TEXT } from './blackboxCopy';
+import { NAME_COPY } from './blackboxNameCopy';
 import type { LintEntry } from './copylint';
 
 /** Fixed copy for the Blackbox Place pop-up. Refusals and server errors stay in blackboxCopy.ts. */
 export const BBW_TEXT = {
   'step.name.title': 'What do you call this Blackbox?',
   'step.name.lead': 'A Blackbox is a small recorder. It writes down how a server behaves, all the time, so you can look back after a problem.',
-  'step.name.help': 'Up to 63 characters. Letters, numbers and dashes. No spaces. Start with a letter or number.',
-  'name.empty': 'Type a name.',
-  'name.long': 'Use 63 characters or fewer.',
-  'name.chars': 'Use letters, numbers and dashes only, starting with a letter or number.',
-  'name.space': 'No spaces. Use a dash instead.',
-  'name.limit': 'Up to 63 characters. You have reached the limit.',
+  // The name words live in blackboxNameCopy.ts, shared with the Add form and the case card.
+  'step.name.help': NAME_COPY.hint,
+  'name.empty': NAME_COPY.empty,
+  'name.long': NAME_COPY.long,
+  'name.chars': NAME_COPY.chars,
+  'name.space': NAME_COPY.space,
+  'name.limit': NAME_COPY.limit,
 
   'step.where.title': 'Where should it run?',
   'step.where.lead': 'Install it on this PC, or build a pack (one zip file) that you copy to another server.',
@@ -185,7 +187,9 @@ export const BBW_TEXT = {
   'review.redisPassword': 'Password',
   'review.redisPasswordText': 'Typed once on the PC that runs Redis, if Redis asks for one.',
   'review.sqlSet': 'Starting point',
+  // Two sentences, one per case (BBFLOW-17): the "nothing to choose" one is used only when the screen offers no choice.
   'sql.allRecorded': (n: number): string => 'All ' + n + ' figures are recorded. There is nothing to choose here.',
+  'sql.allRecordedChoose': (n: number): string => 'All ' + n + ' figures are recorded on their own. The only thing to choose is how far to look beyond them.',
   'sql.automaticPc': 'Recorded on its own if SQL Server runs on this PC.',
   'sql.automaticPack': 'Recorded on its own if SQL Server runs on the server.',
   'sql.hostOnly': 'Windows supplies these figures for each SQL Server instance it finds. No SQL login is used.',
@@ -287,7 +291,7 @@ export const BBW_TEXT = {
   'review.keeps': 'Keeps',
   'review.onWord': 'on',
   'review.windowsDriveConfirmed': 'Windows drive, you confirmed it',
-  'review.name': 'Name',
+  'review.name': NAME_COPY.label,
   'review.runs': 'Runs',
   'review.runsPc': 'On this PC',
   'review.runsPack': 'A pack for another server',
@@ -307,7 +311,7 @@ export const BBW_TEXT = {
 
   'result.allDone': 'All done',
   'result.placedTitle': 'Blackbox placed',
-  'result.packTitle': 'Pack built',
+  'result.packTitle': 'Zip file built',
   'result.placed': (name: string, interval: number): string => name + ' is placed and recording. The first sample arrives in about ' + interval + ' seconds.',
   'result.next': 'What happens next',
   'result.status': 'Status',
@@ -317,19 +321,19 @@ export const BBW_TEXT = {
   'result.readKeySealed': 'Saved sealed on this PC',
   'result.cases': 'Cases',
   'result.casesText': 'Host steps can use it from now on',
-  'result.packReady': (file: string): string => 'Your pack is ready: ' + file,
-  'result.packStep1': 'Copy the file to the other server.',
-  'result.packStep2': 'Unzip it and run install as an administrator.',
+  'result.packReady': (file: string): string => 'Your zip file is ready: ' + file,
+  'result.packStep1': 'Copy the zip file to the other server and unzip it there.',
+  'result.packStep2': 'On that server, right-click PowerShell. Choose Run as administrator. Go to the unzipped folder. Type: .\\unravis-blackbox.exe install',
   'result.packFolder': (path: string): string => 'Recordings will go to ' + path + ' there.',
-  'result.packStep4': 'Come back and add the Blackbox by its address and read key.',
+  'result.packStep4': 'The install prints the read key once, on that server. Copy it there. Then come back here, choose Add, and give the address and the read key.',
   'result.changeFolder': 'Change',
   'result.folderHere': 'Folder',
   'result.partialTitle': 'Installed, but the read key was not saved',
   'result.partialNext': 'The recorder is installed on this PC. Remove it and place it again to get a read key you can use.',
-  'result.packFailedTitle': 'The pack was not built',
+  'result.packFailedTitle': 'The zip file was not built',
   'result.unknownOutcome': 'Unravis lost contact, so it cannot tell if anything changed. Check the list before you try again.',
   'result.readKeyMissing': 'Not saved on this PC',
-  'result.packRebuildNote': 'Changing the folder builds a new pack. This one keeps the folder above.'
+  'result.packRebuildNote': 'Changing the folder builds a new zip file. This one keeps the folder above.'
 } as const;
 
 /** Every fixed string and a sample of each built string, for the copy lint. */
@@ -353,6 +357,7 @@ export function blackboxWizardCopyEntries(): LintEntry[] {
     'folder.noOtherDrive': BBW_TEXT['folder.noOtherDrive']('C'),
     'review.fixAt': BBW_TEXT['review.fixAt']('Folder'),
     'sql.allRecorded': BBW_TEXT['sql.allRecorded'](12),
+    'sql.allRecordedChoose': BBW_TEXT['sql.allRecordedChoose'](12),
     'review.watchText': BBW_TEXT['review.watchText'](['PoolA', 'PoolB'], ['SvcOne']),
     'review.setText': BBW_TEXT['review.setText']('Recommended', 29, 30),
     'review.keepText': BBW_TEXT['review.keepText'](7, 2, 10),

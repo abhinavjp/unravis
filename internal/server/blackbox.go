@@ -377,10 +377,19 @@ type bbThisPC struct {
 	UpdateAvailable bool   `json:"updateAvailable"`
 }
 
+// bbHelpScripts is the text an administrator on another server runs to give the recorder read access to each database. It is the
+// recorder program's own text (one source), so the screen never keeps a copy that could drift (BBFLOW-8).
+type bbHelpScripts struct {
+	SQL   string `json:"sql"`
+	Redis string `json:"redis"`
+	Mongo string `json:"mongo"`
+}
+
 type bbListAnswer struct {
-	Items   []bbItem `json:"items"`
-	ThisPC  bbThisPC `json:"thisPc"`
-	CanPack bool     `json:"canPack"`
+	Items       []bbItem      `json:"items"`
+	ThisPC      bbThisPC      `json:"thisPc"`
+	CanPack     bool          `json:"canPack"`
+	HelpScripts bbHelpScripts `json:"helpScripts"`
 }
 
 type bbFailure struct {
@@ -632,7 +641,7 @@ func (h *handler) bbList(w http.ResponseWriter, r *http.Request) {
 	b.fillRedis(r.Context(), &pc)
 	b.fillMongo(r.Context(), &pc)
 	b.markUpdate(&pc, items)
-	writeJSON(w, http.StatusOK, bbListAnswer{Items: items, ThisPC: pc, CanPack: b.deps.Program != nil}, maxResponseBytes)
+	writeJSON(w, http.StatusOK, bbListAnswer{Items: items, ThisPC: pc, CanPack: b.deps.Program != nil, HelpScripts: bbHelpScripts{SQL: blackbox.SQLGrantScript, Redis: blackbox.RedisAclScript(), Mongo: blackbox.MongoAclScript()}}, maxResponseBytes)
 }
 
 // markUpdate fills the update fields of the this-PC block from the version the

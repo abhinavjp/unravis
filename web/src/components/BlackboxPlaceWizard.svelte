@@ -29,6 +29,7 @@
   import StepKeep from './blackboxWizard/StepKeep.svelte';
   import StepFolder from './blackboxWizard/StepFolder.svelte';
   import StepReview from './blackboxWizard/StepReview.svelte';
+  import { BBY_TEXT as Y } from '../lib/copy/blackboxWhyCopy';
 
   let { thisPc, canPack, onLeave, onPlaced, open = true }: {
     /** What the this-pc scan said. The Where step gates its cards on it and the SQL step follows its services. */
@@ -38,7 +39,7 @@
     /** The owner left without placing anything. */
     onLeave: () => void;
     /** Something was really placed (an install, a pack, or an install whose read key was not saved). */
-    onPlaced: (entry: BlackboxItem | null) => void;
+    onPlaced: (entry: BlackboxItem | null, opts?: { openMongo?: boolean }) => void;
     open?: boolean;
   } = $props();
 
@@ -291,6 +292,11 @@
     void afterStepChange();
   }
 
+  // MongoDB has no step here (BBFLOW-12): it is set up after the Blackbox exists, from its MongoDB card on the status screen.
+  function openMongoCard(): void {
+    if (phase.kind === 'installed') onPlaced(phase.answer.entry, { openMongo: true });
+  }
+
   function leave(): void {
     if (phase.kind === 'installed') onPlaced(phase.answer.entry);
     else if (phase.kind === 'pack' || partial || lostContact) onPlaced(null);
@@ -396,6 +402,13 @@
           onDownloadAgain={phase.kind === 'pack' ? downloadAgain : undefined}
           onChangeFolder={phase.kind === 'pack' || (phase.kind === 'failed' && !partial) ? changeFolder : undefined}
         />
+        {#if outcome.kind === 'installed'}
+          <div class="mongo-later" data-mongo-later="after">
+            <p><b>{Y.mongoLater}</b> {Y.mongoLaterWhere}</p>
+            <button type="button" class="secondary-button" data-mongo-open aria-describedby="{uid}-mongo-hint" onclick={openMongoCard}>{Y.mongoLaterOpen}</button>
+            <span class="hint" id="{uid}-mongo-hint">{Y.mongoLaterOpenHint}</span>
+          </div>
+        {/if}
       {:else if wizard.step === 'name'}
         <StepName {wizard} showProblem={attempted} onChange={(to) => { wizard = to; }} />
       {:else if wizard.step === 'where'}
@@ -405,10 +418,13 @@
         {/if}
       {:else if wizard.step === 'record'}
         <StepRecord bind:wizard />
+        {#if !list.includes('sql') && !list.includes('redis')}{@render mongoLater()}{/if}
       {:else if wizard.step === 'sql'}
         <StepSql bind:wizard />
+        {@render mongoLater()}
       {:else if wizard.step === 'redis'}
         <StepRedis bind:wizard />
+        {@render mongoLater()}
       {:else if wizard.step === 'watch'}
         <StepWatch bind:wizard problem={watchProblem} />
       {:else if wizard.step === 'keep'}
@@ -456,7 +472,14 @@
   {/snippet}
 </WizardDialog>
 
+{#snippet mongoLater()}
+  <p class="mongo-later" data-mongo-later="step"><b>{Y.mongoLater}</b> {Y.mongoLaterWhere}</p>
+{/snippet}
+
 <style>
+  .mongo-later { margin: 0; display: grid; justify-items: start; gap: var(--space-2); padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-2); color: var(--text-2); font-size: var(--fs-3); }
+  .mongo-later p { margin: 0; }
+  .mongo-later .hint { font-size: var(--fs-2); }
   .eyebrow { margin: 0; color: var(--text-2); font-size: var(--fs-2); font-weight: 500; letter-spacing: .4px; }
   .head-title { margin: 0; font-size: var(--fs-6); font-weight: 600; line-height: 1.25; }
   .head-title:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }

@@ -106,3 +106,31 @@ func TestSQLAccessVerdictsMapToReasons(t *testing.T) {
 		}
 	}
 }
+
+func TestRecorderSQLStatesMapToReasons(t *testing.T) {
+	for _, c := range []struct{ state, reason, want string }{
+		{"ok", "", ReasonOK}, {"ok", "login", ReasonOK},
+		{"needs-grant", "login", ReasonPermissionMissing}, {"needs-grant", "", ReasonPermissionMissing},
+		{"", "", ReasonNotSetUp}, {"turned-off", "", ReasonNotSetUp},
+		{"waiting", "connect", ReasonCannotReach}, {"waiting", "tls", ReasonTLS}, {"waiting", "login", ReasonWindowsAuth},
+		{"waiting", "timeout", ReasonTimeout}, {"waiting", "query", ReasonPermissionMissing},
+		{"waiting", "other", ReasonFailed}, {"starting", "", ReasonFailed}, {"unknown", "", ReasonFailed},
+	} {
+		if got := FromRecorderSQL(c.state, c.reason); got != c.want {
+			t.Fatalf("FromRecorderSQL(%q, %q) = %q, want %q", c.state, c.reason, got, c.want)
+		}
+	}
+}
+
+func TestFromRecorderMongo(t *testing.T) {
+	for state, want := range map[string]string{
+		"ok": ReasonOK, "no-credential-needed": ReasonOK,
+		"credential-needed": ReasonLoginRefused, "auth-refused": ReasonLoginRefused,
+		"wide": ReasonTooManyRights, "denied": ReasonPermissionMissing, "down": ReasonCannotReach, "not-trusted": ReasonFailed,
+		"not-installed": ReasonNotSetUp, "unknown": ReasonNotSetUp, "": ReasonNotSetUp, "something new": ReasonNotSetUp,
+	} {
+		if got := FromRecorderMongo(state); got != want {
+			t.Fatalf("FromRecorderMongo(%q) = %q, want %q", state, got, want)
+		}
+	}
+}

@@ -74,7 +74,7 @@ test('BB-11: Use in this case shows Stop using it, survives closing the drawer, 
   await expect(again.region.getByRole('button', { name: 'Use in this case' })).toBeEnabled();
 });
 
-test('BB-11a: a case reads one Blackbox, so another one cannot be added until the first is stopped', async ({ page }) => {
+test('BB-11a: a case reads one Blackbox, so another one cannot be added until the first is stopped (BBFLOW-9)', async ({ page }) => {
   await openCase(page, CASE);
   const a = await openStatus(page, 'web-a');
   await a.region.getByRole('button', { name: 'Use in this case' }).click();
@@ -82,7 +82,7 @@ test('BB-11a: a case reads one Blackbox, so another one cannot be added until th
   await page.getByRole('button', { name: 'Close this Blackbox', exact: true }).click();
   await a.dialog.getByRole('button', { name: 'Open status: web-b' }).click();
   const b = a.dialog.getByRole('region', { name: 'web-b' });
-  await expect(b.getByText('This case already uses web-a. A case reads one Blackbox. Stop using that one first.')).toBeVisible();
+  await expect(b.getByText('This case already reads web-a. A case reads one Blackbox.')).toBeVisible();
   await expect(b.getByRole('button', { name: 'Use in this case' })).toBeDisabled();
   // leave the demo as it was found
   await page.getByRole('button', { name: 'Close this Blackbox', exact: true }).click();
