@@ -2,6 +2,9 @@
 //
 //   node tools/ci/shard-go-packages.mjs --shard 2 --of 3        prints shard 2's packages, one per line
 //   node tools/ci/shard-go-packages.mjs --check --of 3          prints every shard and fails on a gap or overlap
+//   --packages <file>   split the packages in this file (one per line) and not `go list ./...`
+//   --solo-up-to <n>    when n packages or fewer are listed, shard 1 takes them all and the other shards are empty
+//                       (a shard job costs about a minute to start; two of them for a handful of packages only add cost)
 //
 // Every shard job computes the split from the same `go list ./...` output and the same weights file,
 // so the shards are disjoint and together hold every package. Weights (tools/ci/go-shard-weights.json)
@@ -31,6 +34,18 @@ export function split(packages, weights, defaultWeight, shards) {
   return out
 }
 
+/** Like split, but a small list stays whole in shard 1 (see --solo-up-to). */
+export function splitSolo(packages, weights, defaultWeight, shards, soloUpTo) {
+  const unique = [...new Set(packages)]
+  if (soloUpTo > 0 && unique.length <= soloUpTo) {
+    const out = split([], weights, defaultWeight, shards)
+    out[0].packages = unique.sort()
+    out[0].load = unique.reduce((t, p) => t + (Object.hasOwn(weights, p) ? weights[p] : defaultWeight), 0)
+    return out
+  }
+  return split(packages, weights, defaultWeight, shards)
+}
+
 function arg(name, fallback) {
   const i = process.argv.indexOf(`--${name}`)
   return i === -1 ? fallback : process.argv[i + 1]
@@ -48,7 +63,8 @@ function main() {
     : execFileSync('go', ['list', './...'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })
   const packages = listing.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
   if (packages.length === 0) throw new Error('no Go packages found')
-  const shards = split(packages, cfg.weights ?? {}, cfg.default ?? 2, of)
+  const soloUpTo = Number(arg('solo-up-to', '0'))
+  const shards = splitSolo(packages, cfg.weights ?? {}, cfg.default ?? 2, of, soloUpTo)
 
   if (check) {
     const seen = new Map()
