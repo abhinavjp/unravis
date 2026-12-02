@@ -87,19 +87,19 @@ func Write(path string, port int, token string, now time.Time, secure func(file 
 		return err
 	}
 	name := temp.Name()
-	defer os.Remove(name) // no-op after a successful rename
+	defer func() { _ = os.Remove(name) }() // no-op after a successful rename
 	if secure != nil {
 		if err := secure(name); err != nil {
-			temp.Close()
+			_ = temp.Close()
 			return errors.New("restart handoff could not be restricted to this user")
 		}
 	}
 	if _, err := temp.Write(data); err != nil {
-		temp.Close()
+		_ = temp.Close()
 		return err
 	}
 	if err := temp.Sync(); err != nil {
-		temp.Close()
+		_ = temp.Close()
 		return err
 	}
 	if err := temp.Close(); err != nil {
@@ -129,11 +129,11 @@ func RemoveExpired(path string, now time.Time) {
 }
 
 func readLimited(path string) ([]byte, error) {
-	file, err := os.Open(path)
+	file, err := os.Open(path) //nolint:gosec // path is the fixed record file under the user's own app folder
 	if err != nil {
 		return nil, err
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 	return io.ReadAll(io.LimitReader(file, maxRecordBytes+1))
 }
 

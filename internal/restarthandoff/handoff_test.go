@@ -47,7 +47,7 @@ func TestTakeIgnoresAndDeletesAnExpiredRecordSoALaterStartNeverReusesAnOldSessio
 
 func TestTakeRejectsBadRecords(t *testing.T) {
 	good := `"port":51234,"token":"` + token + `","expires":"2026-12-02T10:02:00Z"`
-	cases := map[string]string{
+	cases := map[string]string{ //nolint:gosec // fake test tokens
 		"not json":          `{{{`,
 		"port zero":         `{"port":0,"token":"` + token + `","expires":"2026-12-02T10:02:00Z"}`,
 		"port too big":      `{"port":70000,"token":"` + token + `","expires":"2026-12-02T10:02:00Z"}`,

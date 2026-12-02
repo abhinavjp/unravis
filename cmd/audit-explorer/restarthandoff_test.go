@@ -30,7 +30,7 @@ func freePort(t *testing.T) int {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer l.Close()
+	defer func() { _ = l.Close() }()
 	return l.Addr().(*net.TCPAddr).Port
 }
 
@@ -55,7 +55,7 @@ func TestRestartSessionKeepsThePortAndSessionOfTheCopyBeforeTheUpdate(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer l.Close()
+	defer func() { _ = l.Close() }()
 	if token != handoffToken || l.Addr().(*net.TCPAddr).Port != port {
 		t.Fatalf("token kept=%v port=%v want the old copy's", token == handoffToken, l.Addr())
 	}
@@ -69,14 +69,14 @@ func TestRestartSessionFallsBackToANewSessionWhenTheOldPortIsTaken(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer taken.Close()
+	defer func() { _ = taken.Close() }()
 	path := writeHandoff(t, taken.Addr().(*net.TCPAddr).Port)
 	token, l, err := restartSession(path, true, handoffNow.Add(time.Minute), loopbackListen, mintOther, noWait)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if l != nil {
-		l.Close()
+		_ = l.Close()
 		t.Fatal("no listener may be returned when the port is taken: the caller listens on a new address")
 	}
 	if token == handoffToken {
@@ -315,7 +315,7 @@ func TestRestartSessionKeepsTheSessionWhenTheOldPortFreesUpAfterAFewTries(t *tes
 	if err != nil || l == nil {
 		t.Fatalf("listener=%v err=%v", l, err)
 	}
-	defer l.Close()
+	defer func() { _ = l.Close() }()
 	if token != handoffToken || tries != 4 {
 		t.Fatalf("token kept=%v tries=%d", token == handoffToken, tries)
 	}
