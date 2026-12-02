@@ -351,7 +351,7 @@ func (h *handler) serveAsset(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *handler) testConnection(w http.ResponseWriter, r *http.Request) {
-	if !h.tests.allow() {
+	if !h.testsAllow(r) {
 		writeError(w, http.StatusTooManyRequests, "Too many connection tests in the last minute. Wait a minute, then test again.")
 		return
 	}

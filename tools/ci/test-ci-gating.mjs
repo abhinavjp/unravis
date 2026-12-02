@@ -1,8 +1,8 @@
 // Self-test for how .github/workflows/ci.yml skips jobs for a notes-only pull request (RV-CI-1, BL-461).
 // Run: node tools/ci/test-ci-gating.mjs
 //
-// The rule it holds in place: every job except `changes` (which decides) and `build` (the required gate, which reports a result on every
-// run) needs `changes` and runs only when `needs.changes.outputs.code == 'true'`. A job added later without that line would run on a
+// The rule it holds in place: every job except `changes` (which decides) and the gates `build` and `linux-gates` (required checks, which
+// report a result on every run) needs `changes` and runs only when `needs.changes.outputs.code == 'true'`. A job added later without that line would run on a
 // docs-only pull request and cost Windows minutes for nothing. And the gate `build` must keep running when jobs are skipped
 // (`if: always()`) and must not be able to wait for a job that never starts. The file is read line by line (no YAML library in this repo's tools).
 import assert from 'node:assert/strict'
@@ -37,6 +37,7 @@ export function readJobs(text) {
   return jobs
 }
 
+const GATES = ['build', 'linux-gates']
 const GATED = '${{ needs.changes.outputs.code == \'true\' }}'
 
 // Names of the jobs that break the rule, with the reason.
@@ -45,14 +46,17 @@ export function problems(jobs) {
   if (!jobs.changes) bad.push('there is no `changes` job')
   if (!jobs.build) bad.push('there is no `build` job (the required check)')
   for (const [name, j] of Object.entries(jobs)) {
-    if (name === 'changes' || name === 'build') continue
+    if (name === 'changes' || GATES.includes(name)) continue
     if (!j.needs.includes('changes')) bad.push(`${name}: does not need \`changes\``)
     if (j.ifExpr !== GATED) bad.push(`${name}: its \`if\` is not ${GATED} (it is ${j.ifExpr})`)
   }
-  if (jobs.build) {
-    if (jobs.build.ifExpr !== '${{ always() }}') bad.push('build: must run `if: ${{ always() }}`, or a skipped job leaves the required check without a result')
-    for (const n of jobs.build.needs) {
-      if (!jobs[n]) bad.push(`build: needs ${n}, which is not a job`)
+  for (const g of GATES) {
+    if (g !== 'build' && !jobs[g]) continue // linux-gates is asserted below against the real file; the samples below have only build
+    const j = jobs[g]
+    if (!j) continue
+    if (j.ifExpr !== '${{ always() }}') bad.push(`${g}: must run \`if: \${{ always() }}\`, or a skipped job leaves the required check without a result`)
+    for (const n of j.needs) {
+      if (!jobs[n]) bad.push(`${g}: needs ${n}, which is not a job`)
     }
   }
   return bad
@@ -65,6 +69,8 @@ for (const n of ['desktop-sidecar', 'linux-gates', 'powershell-syntax']) {
   assert.ok(real[n], `${n} is still a job of ci.yml`)
   assert.ok(real[n].needs.includes('changes'), `${n} needs changes`)
 }
+// linux-gates is a gate over the Linux jobs: it must wait for every one of them.
+for (const n of ['linux-lint', 'linux-tests']) assert.ok(real['linux-gates'].needs.includes(n), `linux-gates needs ${n}`)
 
 // BL-719: only pull requests cancel a running run; pushes to develop and master queue.
 const ciText = fs.readFileSync(path.join(here, '..', '..', '.github', 'workflows', 'ci.yml'), 'utf8')

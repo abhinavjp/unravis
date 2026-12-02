@@ -206,6 +206,17 @@ type tracingSelection struct {
 	// KindOf maps a cs_ source id to the importer name its tag was saved with, so a
 	// tag with no import can still be placed on its lane.
 	KindOf map[string]string
+	// Group maps a tag that no single import could be paired with to every usable
+	// import its kind fits (an "IIS logs" tag stands for all the IIS files of the case).
+	// Such a tag is not a source with no file: the lanes read those imports for it.
+	Group map[string][]int64
+	// Importers maps a source id to the importer names behind it. The lanes read events by
+	// importer name, so the cap counts these names, not the files.
+	Importers map[string][]string
+	// CappedImport remembers the import (or the group) of each capped source for the
+	// per-source state, because a capped source is not read.
+	CappedImport map[string]int64
+	CappedGroup  map[string][]int64
 	// SavedAudit are the names of the audit-class Mongo databases the case saved
 	// (tags with no file behind them), in saved order. Only read when the request
 	// reads tags or names an audit source; they are never refs.
@@ -249,12 +260,16 @@ func tracingImportID(id int64) string { return "imp_" + strconv.FormatInt(id, 10
 // present.
 func resolveTracingSources(ctx context.Context, c casestore.Case, ids []string) (tracingSelection, *tracingFailure) {
 	sel := tracingSelection{
-		Refs:     []tracingRef{},
-		ImportOf: map[string]int64{},
-		KindOf:   map[string]string{},
-		AuditIDs: []string{},
-		Explicit: len(ids) > 0,
-		Warnings: []string{},
+		Refs:         []tracingRef{},
+		ImportOf:     map[string]int64{},
+		KindOf:       map[string]string{},
+		Group:        map[string][]int64{},
+		Importers:    map[string][]string{},
+		CappedImport: map[string]int64{},
+		CappedGroup:  map[string][]int64{},
+		AuditIDs:     []string{},
+		Explicit:     len(ids) > 0,
+		Warnings:     []string{},
 	}
 	needTags, needImports := len(ids) == 0, len(ids) == 0
 	for _, id := range ids {
@@ -310,6 +325,29 @@ func resolveTracingSources(ctx context.Context, c casestore.Case, ids []string) 
 		}
 		return t.ImportID
 	}
+	// place records what a tag stands for: its one import, or (when no single import could
+	// be paired) every usable import its kind fits.
+	taken := map[int64]bool{}
+	for _, t := range tags {
+		if imp := tagImport(t); imp > 0 {
+			taken[imp] = true
+		}
+	}
+	place := func(sid string, t casestore.SourceTag) {
+		imp := tagImport(t)
+		sel.ImportOf[sid] = imp
+		sel.KindOf[sid] = t.Kind
+		if imp > 0 {
+			if im, ok := importByID[imp]; ok {
+				sel.Importers[sid] = []string{im.Importer}
+			}
+			return
+		}
+		if ids := familyImports(t, imports, taken); len(ids) > 0 {
+			sel.Group[sid] = ids
+			sel.Importers[sid] = importerNames(ids, importByID)
+		}
+	}
 
 	if len(ids) > 0 {
 		for _, id := range ids {
@@ -321,8 +359,7 @@ func resolveTracingSources(ctx context.Context, c casestore.Case, ids []string) 
 					return sel, tracingUnknownSource()
 				}
 				sel.Refs = append(sel.Refs, tracingRef{SourceID: id, Label: tracingLabel(t.Label, t.Kind)})
-				sel.ImportOf[id] = tagImport(t)
-				sel.KindOf[id] = t.Kind
+				place(id, t)
 			case "imp":
 				im, found := importByID[n]
 				if !found {
@@ -330,6 +367,7 @@ func resolveTracingSources(ctx context.Context, c casestore.Case, ids []string) 
 				}
 				sel.Refs = append(sel.Refs, tracingRef{SourceID: id, Label: tracingLabel(im.Importer)})
 				sel.ImportOf[id] = im.ID
+				sel.Importers[id] = []string{im.Importer}
 			default:
 				sel.AuditIDs = append(sel.AuditIDs, id)
 			}
@@ -350,11 +388,12 @@ func resolveTracingSources(ctx context.Context, c casestore.Case, ids []string) 
 		}
 		sid := tracingTagID(t.ID)
 		refs = append(refs, tracingRef{SourceID: sid, Label: tracingLabel(t.Label, t.Kind)})
-		imp := tagImport(t)
-		sel.ImportOf[sid] = imp
-		sel.KindOf[sid] = t.Kind
-		if imp > 0 {
+		place(sid, t)
+		if imp := sel.ImportOf[sid]; imp > 0 {
 			linked[imp] = true
+		}
+		for _, imp := range sel.Group[sid] {
+			linked[imp] = true // the group's files are read through the tag, not listed again
 		}
 	}
 	byID := make([]casestore.ImportRecord, len(imports))
@@ -367,16 +406,22 @@ func resolveTracingSources(ctx context.Context, c casestore.Case, ids []string) 
 		sid := tracingImportID(im.ID)
 		refs = append(refs, tracingRef{SourceID: sid, Label: tracingLabel(im.Importer)})
 		sel.ImportOf[sid] = im.ID
+		sel.Importers[sid] = []string{im.Importer}
 	}
 	sel.Refs = refs
 	sel.markNoFile()
 	return sel, nil
 }
 
-// applyCombinedCap keeps the default call to tracingMaxSources sources in all:
-// the audit sources it reads (auditRead) come first, the file sources fill what
-// is left. A file source past that is moved to Capped (listed, not read) and
-// the cap warning is added once.
+// applyCombinedCap keeps the default call to tracingMaxSources sources in all: the audit
+// sources it reads (auditRead) come first, the file sources fill what is left. The lanes
+// read events by importer name, so a file source takes a place only for an importer no
+// earlier source already brought: two hundred IIS files cost one place. Sources that have
+// a file are placed first, then the sources with no file yet take what is left, one place
+// each, so a case with many empty tags still reads the files it holds (the 2 Dec 2026 case
+// showed every real file as "not read" because eight empty tags had taken all the places).
+// A source past that is moved to Capped (listed, not read) and the cap warning is added
+// once (BL-020).
 func (s *tracingSelection) applyCombinedCap(auditRead int) {
 	if s.Explicit {
 		return
@@ -385,24 +430,92 @@ func (s *tracingSelection) applyCombinedCap(auditRead int) {
 	if room < 0 {
 		room = 0
 	}
-	if len(s.Refs) <= room {
-		return
+	used := map[string]bool{}
+	drop := map[string]bool{}
+	for _, r := range s.Refs {
+		var fresh []string
+		for _, name := range s.Importers[r.SourceID] {
+			if !used[name] {
+				fresh = append(fresh, name)
+			}
+		}
+		if len(fresh) == 0 {
+			continue
+		}
+		if len(used)+len(fresh) > room {
+			drop[r.SourceID] = true
+			continue
+		}
+		for _, name := range fresh {
+			used[name] = true
+		}
 	}
-	for _, r := range s.Refs[room:] {
+	empty := 0
+	for _, r := range s.Refs {
+		if len(s.Importers[r.SourceID]) > 0 {
+			continue
+		}
+		if len(used)+empty >= room {
+			drop[r.SourceID] = true
+			continue
+		}
+		empty++
+	}
+	kept := make([]tracingRef, 0, len(s.Refs))
+	for _, r := range s.Refs {
+		if !drop[r.SourceID] {
+			kept = append(kept, r)
+			continue
+		}
+		s.CappedImport[r.SourceID] = s.ImportOf[r.SourceID]
+		s.CappedGroup[r.SourceID] = s.Group[r.SourceID]
 		delete(s.ImportOf, r.SourceID)
-		delete(s.KindOf, r.SourceID)
+		delete(s.Group, r.SourceID)
 		r.Capped, r.NoFile = true, false
 		s.Capped = append(s.Capped, r)
 	}
-	s.Refs = s.Refs[:room]
-	s.Warnings = append(s.Warnings, tracingCappedWarn)
+	if len(s.Capped) > 0 {
+		s.Warnings = append(s.Warnings, tracingCappedWarn)
+	}
+	s.Refs = kept
+}
+
+// familyImports are the ids of the usable imports a tag that names no single file stands
+// for: the imports its kind fits that no other tag already holds. Only a file kind has any
+// (a tag of kind "discover", or a live connection, fits no importer).
+func familyImports(t casestore.SourceTag, imports []casestore.ImportRecord, taken map[int64]bool) []int64 {
+	if t.Kind == mongoDatabaseKind || t.Kind == "" {
+		return nil
+	}
+	var ids []int64
+	for _, im := range imports {
+		if (im.Status == casestore.StatusOK || im.Status == "") && !taken[im.ID] && tagKindFits(t.Kind, im.Importer) {
+			ids = append(ids, im.ID)
+		}
+	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	return ids
+}
+
+// importerNames are the distinct importer names of the given imports, sorted.
+func importerNames(ids []int64, byID map[int64]casestore.ImportRecord) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, id := range ids {
+		if im, ok := byID[id]; ok && !seen[im.Importer] {
+			seen[im.Importer] = true
+			out = append(out, im.Importer)
+		}
+	}
+	sort.Strings(out)
+	return out
 }
 
 // markNoFile flags every listed source whose file was never imported, so the
 // panel can say so instead of listing it as traced.
 func (s *tracingSelection) markNoFile() {
 	for i := range s.Refs {
-		if s.ImportOf[s.Refs[i].SourceID] == 0 {
+		if s.ImportOf[s.Refs[i].SourceID] == 0 && len(s.Group[s.Refs[i].SourceID]) == 0 {
 			s.Refs[i].NoFile = true
 		}
 	}
@@ -514,7 +627,10 @@ type tracingResponse struct {
 	AllLanesStored   bool          `json:"allLanesStored"`
 	Warnings         []string      `json:"warnings"`
 	Sources          []tracingRef  `json:"sources"`
-	Lanes            []tracingLane `json:"lanes"`
+	// SourceStates say, per listed source, whether its file is in the case and where its
+	// time range sits against the window (see tracing_states.go).
+	SourceStates []tracingSourceState `json:"sourceStates"`
+	Lanes        []tracingLane        `json:"lanes"`
 	// AuditSources are the live audit sources open in the process (the whole
 	// listing, not only the ones this request read); SavedNotConnected are the
 	// audit databases the case saved that no open connection carries. Both are left
@@ -751,6 +867,15 @@ func resolveLaneSources(ctx context.Context, c casestore.Case, sel tracingSelect
 	for _, ref := range sel.Refs {
 		id := sel.ImportOf[ref.SourceID]
 		if id == 0 {
+			if group := sel.Group[ref.SourceID]; len(group) > 0 {
+				// A tag for a kind of file stands for the files of that kind: the lane reads them.
+				for _, gid := range group {
+					if _, dup := refByImport[gid]; !dup {
+						refByImport[gid] = ref
+					}
+				}
+				continue
+			}
 			noFile = true
 			if lane := calltrace.LaneOf(sel.KindOf[ref.SourceID]); lane == calltrace.LaneSQL || lane == calltrace.LaneIIS {
 				notImported[lane]++
@@ -1150,6 +1275,7 @@ func (h *handler) caseTracing(w http.ResponseWriter, r *http.Request, raw string
 		Sources:    append(append([]tracingRef{}, sel.Refs...), sel.Capped...),
 		Lanes:      []tracingLane{},
 	}
+	resp.SourceStates = tracingSourceStates(ctx, unwrapCase(c), sel, axis)
 	lanes, warns, err := tracingSQLIISLanes(ctx, unwrapCase(c), axis, sel, now)
 	if err != nil {
 		writeStoreError(w, err)

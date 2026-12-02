@@ -47,7 +47,10 @@ func TestTwoPCsRunAnItemOnce(t *testing.T) {
 	if runsB.Load() == 1 {
 		winner, loser, wreq, lreq = b, a, rb, ra
 	}
-	waitFor(t, "the other PC notes who is running it", func() bool { return strings.Contains(loser.get(lreq.ID).DeferNote, "running on PC m-") }) // under load the 150 ms above can pass before the note is written
+	waitFor(t, "the other PC notes who is running it and puts the item back to queued", func() bool {
+		g := loser.get(lreq.ID)
+		return g.State == StateQueued && strings.Contains(g.DeferNote, "running on PC m-")
+	}) // under load the 150 ms above can pass before the note is written, and the item shows as running while the claim is being tried
 	if g := loser.get(lreq.ID); g.State != StateQueued || !strings.Contains(g.DeferNote, "running on PC m-") || g.Attempts != 0 {
 		t.Fatalf("the other PC keeps it queued with a plain note, not counting an attempt: %+v", g)
 	}

@@ -17,7 +17,7 @@
   // The footer (fix hint, acknowledgement, Import button) is drawn by the shell. `onResolve` is how the shell learns a fix was saved,
   // so it can check again and show a case the first check missed.
   let {
-    report, files, retryServerName = null, checking = false, cards = {}, years = {}, expanded = {}, selected = {}, kinds = {}, zone = 'UTC', totalServers,
+    report, files, retryServerName = null, checking = false, cards = {}, years = {}, expanded = {}, selected = {}, kinds = {}, zone = '', totalServers,
     onResolve, onLeaveOut, onUndo, onAddAll, onRemoveUnsupported, onPickKind, onToggle, onGroupAll, onSelect
   }: {
     report: CheckReport | null;
@@ -34,7 +34,7 @@
     selected?: Record<string, boolean>;
     /** The kind picked for a file the check could not place, keyed by file key. */
     kinds?: Record<string, string>;
-    /** The time zone offered first on a card that asks for one. */
+    /** The zone the case shows times in. A card that asks for a time zone offers it when the computer has none saved. '' offers none. */
     zone?: string;
     /** The number of server names that need a computer. Counted from the report when not given. */
     totalServers?: number;
@@ -103,7 +103,7 @@
       if (yearCard !== null) add(yearLists, yearCard, verdict);
     }
     const serverCards: Card[] = [...servers].map(([id, verdicts]) => ({
-      id, verdicts, needsZone: false, suggested: id,
+      id, verdicts, needsZone: verdicts.some((verdict) => verdict.needsZone), suggested: id,
       kind: [...new Set(verdicts.map((verdict) => kindText(verdict.importer)))].join(', ')
     }));
     if (!report && retryServerName) serverCards.push({ id: retryServerName, verdicts: [], kind: '', needsZone: false, suggested: retryServerName });
