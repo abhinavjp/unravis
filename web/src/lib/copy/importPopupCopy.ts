@@ -1,4 +1,5 @@
 import type { LintEntry } from './copylint';
+import { saveFailText, type SaveFailDetail } from './zoneChoiceCopy';
 
 /**
  * Every sentence in the Import files popup, in one place so the copy lint and a reviewer can read them together.
@@ -7,14 +8,6 @@ import type { LintEntry } from './copylint';
  */
 
 export const filesWord = (n: number): string => (n === 1 ? ' file' : ' files');
-
-/** Why one computer could not be added, in plain words. The codes are the ones `saveHost` answers with. */
-function addFailReason(reason: string): string {
-  if (reason === 'label') return 'its name is not allowed as a computer name.';
-  if (reason === 'zone') return 'it needs a time zone.';
-  if (reason === 'locked') return 'the computer list is locked right now. Try again in a moment.';
-  return 'it could not be saved. Try again.';
-}
 
 export const POPUP_TEXT = {
   title: 'Add files',
@@ -48,9 +41,16 @@ export const POPUP_TEXT = {
   fixLeftOut: (n: number, kind: string): string => n + ' ' + kind + filesWord(n) + ' left out',
   fixNoComputerTitle: (n: number, kind: string): string => n + ' ' + kind + filesWord(n) + (n === 1 ? ' does not say which computer wrote it.' : ' do not say which computer wrote them.'),
   fixNameLabel: 'Name of the computer',
+  fixNameFromFile: 'The name comes from the file, so it cannot be changed here.',
   fixNameHint: 'Suggested from the folder name. Change it if wrong.',
   fixZoneLabel: 'Time zone of its clock',
-  fixZoneHelp: 'SQL error logs use the computer\u2019s own clock, so the time zone changes where events land on the timeline.',
+  fixZoneHelp: 'This log uses the computer\u2019s own clock, so the time zone changes where events land on the timeline.',
+  fixZoneFromList: (name: string, zone: string): string => 'Suggested: ' + zone + ', the zone saved for ' + name + '. Change it if the clock is set to another zone.',
+  fixZoneFromCase: (zone: string): string => 'Suggested: ' + zone + ', the zone this case shows times in. Change it if the computer\u2019s clock is set to another zone.',
+  fixZoneNone: 'No zone is suggested. Pick the zone the computer\u2019s clock is set to.',
+  fixZonePick: 'Pick a time zone',
+  fixZoneDiffers: (name: string, zone: string): string => name + ' is already saved with the zone ' + zone + '. Pick that zone, or give this computer another name.',
+  fixAddWithZone: (name: string, zone: string, n: number): string => 'Add ' + name + ' with ' + (zone === '' ? 'its zone' : 'zone ' + zone) + ' and accept ' + n + filesWord(n),
   fixUseName: (name: string, n: number): string => 'Use ' + name + ' and accept ' + n + filesWord(n),
 
   yearTitle: (n: number, kind: string): string => (n === 1 ? 'This ' + kind + ' log does not say which year it was written in.' : n + ' ' + kind + ' logs do not say which year they were written in.'),
@@ -86,7 +86,7 @@ export const POPUP_TEXT = {
 
   closeWhileImporting: 'An import is running. Press Cancel first.',
   closeWhileStopping: 'Cancel was pressed. Close this once the file being sent has finished.',
-  addFailed: (name: string, reason: string): string => name + ' could not be added: ' + addFailReason(reason),
+  addFailed: (name: string, reason: string, detail: SaveFailDetail = {}): string => name + ' could not be added. ' + saveFailText(reason, detail),
 
   impLine: (p: number, total: number): string => 'Importing ' + p + ' of ' + total + filesWord(total),
   cancel: 'Cancel',
@@ -95,6 +95,16 @@ export const POPUP_TEXT = {
   resultImported: 'Imported',
   resultNotImported: 'Not imported',
   resultNoType: 'No file type chosen',
+  resultReadAgain: 'Read again',
+  resultReadingAgain: 'Reading again…',
+  resultReadAgainHelp: 'Unravis still holds this file, so you do not need to choose it again.',
+  resultFixZoneHelp: 'This log uses the computer’s own clock, so Unravis needs its time zone. Pick it, and the file is read again.',
+  resultFixZoneButton: 'Save the time zone and read again',
+  resultFixComputerHelp: 'This file names a computer that is not on your list. Add it, and the file is read again.',
+  resultFixComputerButton: (name: string): string => 'Add ' + name + ' and read again',
+  resultFixYearHelp: 'Redis writes only the day and month on each line. Give the year this log was written in, and the file is read again.',
+  resultFixYearButton: (year: string): string => 'Use ' + year + ' and read again',
+  resultFixYearLabel: 'Year this log was written',
   computersLine: (n: number, names: string): string => 'Added ' + n + (n === 1 ? ' computer: ' : ' computers: ') + names + '.',
   seeComputers: 'See computers',
   openTimeline: 'Open timeline',
@@ -123,6 +133,13 @@ export function popupCopyEntries(): LintEntry[] {
     fixLeftOut: T.fixLeftOut(8, 'IIS'),
     fixNoComputerTitle: T.fixNoComputerTitle(3, 'SQL error log'),
     fixUseName: T.fixUseName('sql-prod-2', 3),
+    fixZoneFromList: T.fixZoneFromList('BG-SRV-UK-01', 'Europe/London'),
+    fixZoneFromCase: T.fixZoneFromCase('Europe/London'),
+    fixAddWithZone: T.fixAddWithZone('BG-SRV-UK-01', 'Europe/London', 1),
+    fixZoneDiffers: T.fixZoneDiffers('BG-SRV-UK-01', 'Europe/London'),
+    fixAddWithZoneNone: T.fixAddWithZone('BG-SRV-UK-01', '', 2),
+    resultFixComputerButton: T.resultFixComputerButton('BG-SRV-UK-01'),
+    resultFixYearButton: T.resultFixYearButton('2026'),
     yearTitle: T.yearTitle(1, 'Redis'),
     yearTitleMany: T.yearTitle(3, 'Redis'),
     yearAccept: T.yearAccept('2026', 1),

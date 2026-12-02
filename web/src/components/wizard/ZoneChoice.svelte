@@ -66,7 +66,7 @@
     const pickedBefore = host;
     const result = await saveHost(newName, newZone, !zoneRequired);
     saving = false;
-    if (!result.ok) { failure = saveFailText(result.reason); return; }
+    if (!result.ok) { failure = saveFailText(result.reason, result); return; }
     adding = false;
     touched = false;
     newName = '';
@@ -82,7 +82,7 @@
     saving = true;
     const result = await saveHostZone(host, zoneFor);
     saving = false;
-    if (!result.ok) { failure = saveFailText(result.reason); return; }
+    if (!result.ok) { failure = saveFailText(result.reason, result); return; }
     touched = false;
     zoneFor = '';
     void focusSelect();
