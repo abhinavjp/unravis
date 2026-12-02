@@ -145,5 +145,8 @@ for (const h of commits) {
   for (const c of changed) assert.ok(sel.has(c), `commit ${h.slice(0, 9)}: the changed package ${c} is not selected`);
   checked++;
 }
-assert.ok(checked > 0 || commits.length === 0, 'the property test looked at no commit');
+// A shallow checkout (the fast gate fetches 2 commits) has too little history to sample: say so rather than fail. Full clones (pre-push, nightly) still enforce it.
+const shallow = git('rev-parse', '--is-shallow-repository').trim() === 'true';
+if (shallow && checked === 0) console.log('impact property test: shallow checkout, no commit to sample (runs on a full clone)');
+else assert.ok(checked > 0 || commits.length === 0, 'the property test looked at no commit');
 console.log(`impact tests ok (${allSpecs.length} specs mapped, ${checked} sampled commits)`);
