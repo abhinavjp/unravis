@@ -871,6 +871,22 @@
    "ai-access.spec.ts": [
     "mcp"
    ],
+   "computer-flows.spec.ts": [
+    "case-wizard",
+    "sources",
+    "import",
+    "servers",
+    "case-home",
+    "blackbox"
+   ],
+   "screen-gaps.spec.ts": [
+    "servers",
+    "updates",
+    "mcp",
+    "help",
+    "analysis",
+    "case-home"
+   ],
    "audit-db-source.spec.ts": [
     "case-wizard",
     "sources",
