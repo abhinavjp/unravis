@@ -194,7 +194,8 @@ var keyFirst = map[string]bool{
 }
 
 // SlowEntries decodes SLOWLOG GET. Entries are [id, unix time, microseconds, [args...], client addr, client name]; the
-// address and the name are never read. Only entries with id > afterID are returned, oldest first.
+// address and the name are never read. Only entries with id > afterID are returned, oldest first, and at most the newest
+// MaxSlowlogGet of them.
 func SlowEntries(r Reply, afterID int64, keepFirstArg bool) []SlowEntry {
 	var out []SlowEntry
 	for _, e := range r.Arr {
@@ -231,6 +232,9 @@ func SlowEntries(r Reply, afterID int64, keepFirstArg bool) []SlowEntry {
 		out = append(out, se)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	if len(out) > MaxSlowlogGet {
+		out = out[len(out)-MaxSlowlogGet:] // a hostile server may send far more than was asked for: keep the newest
+	}
 	return out
 }
 
