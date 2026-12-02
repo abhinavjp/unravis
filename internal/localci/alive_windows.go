@@ -2,7 +2,11 @@
 
 package localci
 
-import "golang.org/x/sys/windows"
+import (
+	"path/filepath"
+
+	"golang.org/x/sys/windows"
+)
 
 // processAlive reports whether a process with this id is still running.
 func processAlive(pid int) bool {
@@ -16,4 +20,19 @@ func processAlive(pid int) bool {
 		return true
 	}
 	return code == 259 // STILL_ACTIVE
+}
+
+// processName is the program name of a running process, or "" when the system does not tell it.
+func processName(pid int) string {
+	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(pid)) //nolint:gosec // a process id fits in 32 bits
+	if err != nil {
+		return ""
+	}
+	defer func() { _ = windows.CloseHandle(h) }()
+	buf := make([]uint16, windows.MAX_PATH)
+	n := uint32(len(buf))
+	if err := windows.QueryFullProcessImageName(h, 0, &buf[0], &n); err != nil {
+		return ""
+	}
+	return filepath.Base(windows.UTF16ToString(buf[:n]))
 }

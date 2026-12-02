@@ -2,8 +2,10 @@ package localci
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -269,5 +271,119 @@ jobs:
 	res := <-done
 	if got := job(t, res, "j").Status; got != "success" {
 		t.Fatalf("job %s after the wait, want success:\n%s", got, h.logText())
+	}
+}
+
+// A wait with a limit says so every ProgressEvery, names the holder from the lock file, and ends with a LockWaitError
+// when the limit runs out. The lock file stays.
+func TestExclusiveWaitLimitReportsTheHolderAndGivesUp(t *testing.T) {
+	dir := t.TempDir()
+	path := dir + "/res.lock"
+	if err := os.WriteFile(path, []byte(fmt.Sprintf("%d %d", os.Getpid(), time.Now().Add(-90*time.Second).Unix())), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	var seen []WaitInfo
+	_, err := acquireExclusiveOpts(context.Background(), "res", dir, ExclusiveOptions{
+		MaxWait: 400 * time.Millisecond, ProgressEvery: 100 * time.Millisecond, Poll: 20 * time.Millisecond,
+		OnWait: func(w WaitInfo) { mu.Lock(); seen = append(seen, w); mu.Unlock() },
+	})
+	var busy *LockWaitError
+	if !errors.As(err, &busy) {
+		t.Fatalf("got %v, want a LockWaitError", err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(seen) < 3 {
+		t.Fatalf("%d progress calls in 400 ms at 100 ms, want at least 3", len(seen))
+	}
+	if seen[0].Waited > 150*time.Millisecond {
+		t.Fatalf("the first call came after %s, want at once", seen[0].Waited)
+	}
+	h := busy.Holder
+	if !h.Known || h.PID != os.Getpid() || !h.Alive {
+		t.Fatalf("holder %+v, want this live process", h)
+	}
+	if age := busy.Now.Sub(h.Since); age < 89*time.Second {
+		t.Fatalf("holder age %s, want about 90 s", age)
+	}
+	if !strings.Contains(busy.Describe(), fmt.Sprintf("pid %d", os.Getpid())) || !strings.Contains(busy.Describe(), "still running") {
+		t.Fatalf("describe: %s", busy.Describe())
+	}
+	if busy.Limit != 400*time.Millisecond || busy.Waited < 400*time.Millisecond {
+		t.Fatalf("limit %s waited %s", busy.Limit, busy.Waited)
+	}
+	if _, err := os.Stat(dir + "/res.lock"); err != nil {
+		t.Fatalf("the lock file must stay: %v", err)
+	}
+}
+
+// With KeepStale a lock file whose process is gone ends the wait at once and is not removed; without it the file is taken.
+func TestExclusiveKeepStaleNeverRemovesTheFile(t *testing.T) {
+	dir := t.TempDir()
+	path := dir + "/res.lock"
+	if err := os.WriteFile(path, []byte(fmt.Sprintf("%d %d", 0x7FFFFFF0, time.Now().Unix())), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := acquireExclusiveOpts(context.Background(), "res", dir, ExclusiveOptions{KeepStale: true, MaxWait: time.Minute})
+	var stale *StaleLockError
+	if !errors.As(err, &stale) {
+		t.Fatalf("got %v, want a StaleLockError", err)
+	}
+	if stale.Holder.Alive || !strings.Contains(stale.Reason, "no longer running") || filepath.ToSlash(stale.LockFile) != filepath.ToSlash(path) {
+		t.Fatalf("stale %+v", stale)
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("KeepStale removed the file: %v", err)
+	}
+	release, err := acquireExclusiveOpts(context.Background(), "res", dir, ExclusiveOptions{})
+	if err != nil {
+		t.Fatalf("the default still takes a dead holder's lock: %v", err)
+	}
+	release()
+}
+
+// The limit also covers a wait on another run inside this same process.
+func TestExclusiveWaitLimitInProcess(t *testing.T) {
+	held, err := acquireExclusive(context.Background(), "test-limit-inproc", "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held()
+	calls := 0
+	_, err = acquireExclusiveOpts(context.Background(), "test-limit-inproc", "", ExclusiveOptions{
+		MaxWait: 250 * time.Millisecond, ProgressEvery: 50 * time.Millisecond,
+		OnWait: func(w WaitInfo) {
+			calls++
+			if !w.InProcess {
+				t.Errorf("want InProcess: %+v", w)
+			}
+		},
+	})
+	var busy *LockWaitError
+	if !errors.As(err, &busy) || !strings.Contains(busy.Describe(), "inside this same process") {
+		t.Fatalf("got %v", err)
+	}
+	if calls < 3 {
+		t.Fatalf("%d progress calls, want at least 3", calls)
+	}
+}
+
+// Without ProgressEvery the callback is called once, as the agent has always done.
+func TestExclusiveOnWaitOnceByDefault(t *testing.T) {
+	dir := t.TempDir()
+	first, err := acquireExclusive(context.Background(), "res once", dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer first()
+	calls := 0
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	if _, err := acquireExclusiveOpts(ctx, "res once", dir, ExclusiveOptions{Poll: 20 * time.Millisecond, OnWait: func(WaitInfo) { calls++ }}); err == nil {
+		t.Fatal("got the lock while held")
+	}
+	if calls != 1 {
+		t.Fatalf("%d calls, want 1", calls)
 	}
 }

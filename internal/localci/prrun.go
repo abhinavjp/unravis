@@ -262,8 +262,14 @@ func RunPR(ctx context.Context, o PROptions) (res *PRResult, err error) {
 			note("%s: treated like a collaborator's pull request", why)
 		}
 	}
-	if trust.FromBase && !TrustedBase(pr.BaseRef, o.trustedBases()) {
+	if !TrustedBase(pr.BaseRef, o.trustedBases()) {
+		// BL-619: every path that runs pull request code needs a trusted base, the owner's own pull request too:
+		// the head is merged into origin/<base> by name, and any other branch can be created or rewritten by
+		// whoever has push access.
 		reason := fmt.Sprintf("the code is not all the owner's and %q is not a base branch this PC trusts for that", pr.BaseRef)
+		if !trust.FromBase {
+			reason = fmt.Sprintf("%q is not a base branch this PC trusts, so a pull request into it is not run, the owner's included", pr.BaseRef)
+		}
 		note("not run: %s", reason)
 		return finish(failedRun(file, TrustJobKey, reason, logPath, start, o.now()), "", reason, nil)
 	}

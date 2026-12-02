@@ -5,7 +5,8 @@
 // - The pictures named by the fragments must already exist (capture.mjs takes them first); --no-check-files skips that check.
 // - --since-tag adds the commit subjects since that tag (plain words, no merges, no CI-only lines) to the full change list.
 // - --consume deletes the fragments that were used, so the next release starts clean (git history keeps them).
-// - Run again for a version that already has an entry and has no fragments left: nothing changes.
+// - A version that already has an entry (prepared, not released yet, more notes arrived) is MERGED, not replaced: its earlier highlights
+//   and change lines stay, the new ones are added after them, the earlier headline and date stay. Run again with no new fragments: nothing changes.
 // Exit 0 ok, 1 a fragment or the result is wrong, 2 cannot run.
 
 import { existsSync, readFileSync, writeFileSync, unlinkSync } from 'node:fs';
@@ -63,11 +64,16 @@ export function compile(o) {
   if (problems.length) throw new Error('The notes for ' + o.version + ' are not right:\n  ' + problems.join('\n  '));
   const merged = mergeNotes(existing, entry);
   const text = JSON.stringify(merged, null, 2) + '\n';
+  if (has && JSON.stringify(existing) === JSON.stringify(merged)) {
+    if (!o.dry && o.consume) for (const f of fragments) unlinkSync(join(o.fragments, f.file));
+    return { changed: false, message: 'Version ' + o.version + ' already has all of these notes: nothing to add.' };
+  }
+  const now = merged.releases.find((r) => String(r.version).replace(/^v/i, '') === o.version);
   if (!o.dry) {
     writeFileSync(o.notes, text);
     if (o.consume) for (const f of fragments) unlinkSync(join(o.fragments, f.file));
   }
-  return { changed: true, entry, fragments: fragments.length, message: (o.dry ? 'Would write' : 'Wrote') + ' notes for ' + o.version + ': ' + entry.highlights.length + ' highlight(s), ' + entry.highlights.filter((h) => h.image).length + ' with a picture, ' + entry.changes.length + ' change line(s).' };
+  return { changed: true, entry, fragments: fragments.length, message: (o.dry ? 'Would write' : 'Wrote') + ' notes for ' + o.version + (has ? ' (merged into its earlier entry)' : '') + ': ' + now.highlights.length + ' highlight(s), ' + now.highlights.filter((h) => h.image).length + ' with a picture, ' + now.changes.length + ' change line(s).' };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

@@ -83,7 +83,7 @@ test('an entry reads the three kinds: note, screenshot, before and after; the he
 });
 
 test('commit subjects: merges, CI-only and bookkeeping lines go; pull request numbers go; repeats collapse', () => {
-  assert.deepEqual(plainSubjects(['Merge pull request #25 from x/y', 'CI: pin an action', 'Rebuild web files for promotion', 'Backlog: tick BL-1', 'Charts get real units (#123)', 'Charts get real units', '', 'Fix export']), ['Charts get real units', 'Fix export']);
+  assert.deepEqual(plainSubjects(['Merge pull request #25 from x/y', 'CI: pin an action', 'Rebuild web files for promotion', 'Backlog: tick BL-1', "What's new: notes and pictures for 0.1.0-rc.76 (#574)", 'Charts get real units (#123)', 'Charts get real units', '', 'Fix export']), ['Charts get real units', 'Fix export']);
 });
 
 test('versions order as numbers and a final release comes after its candidates', () => {
@@ -92,16 +92,40 @@ test('versions order as numbers and a final release comes after its candidates',
   assert.equal(compareVersions('v0.1.0-rc.5', '0.1.0-rc.5'), 0);
 });
 
-test('merging into the notes file replaces the same version, keeps newest first and starts a file when there is none', () => {
-  const mk = (version) => ({ version, date: '2026-11-01', headline: 'h', highlights: [], changes: [] });
+test('merging into the notes file: a new version is added newest first, an empty file is started, the input is not changed', () => {
+  const mk = (version, extra = {}) => ({ version, date: '2026-11-01', headline: 'h', highlights: [], changes: [], ...extra });
   const file = { schema: 1, releases: [mk('0.1.0-rc.9'), mk('0.1.0-rc.5')] };
-  const merged = mergeNotes(file, { ...mk('0.1.0-rc.10'), headline: 'new' });
+  const merged = mergeNotes(file, mk('0.1.0-rc.10', { headline: 'new' }));
   assert.deepEqual(merged.releases.map((r) => r.version), ['0.1.0-rc.10', '0.1.0-rc.9', '0.1.0-rc.5']);
-  const again = mergeNotes(merged, { ...mk('0.1.0-rc.10'), headline: 'newer' });
-  assert.equal(again.releases.length, 3);
-  assert.equal(again.releases[0].headline, 'newer');
   assert.deepEqual(mergeNotes(null, mk('0.1.0-rc.1')).releases.map((r) => r.version), ['0.1.0-rc.1']);
   assert.equal(file.releases.length, 2, 'the input is not changed');
+});
+
+test('merging into the notes file: a version that already has an entry keeps its earlier highlights, changes, headline and date', () => {
+  const first = { version: '0.1.0-rc.76', date: '2026-12-01', headline: 'Earlier headline', highlights: [{ label: 'Charts', text: 'Axes show units.', image: '/whatsnew/rc76/a-1.jpg' }, { text: 'Small note.' }], changes: ['one', 'two'] };
+  const other = { version: '0.1.0-rc.75', date: '2026-11-28', headline: 'rc75', highlights: [{ text: 'old' }], changes: ['x'] };
+  const file = { schema: 1, releases: [first, other] };
+  const later = { version: '0.1.0-rc.76', date: '2026-12-02', headline: 'Later headline', highlights: [{ text: 'Small note.' }, { text: 'Brand new note.' }], changes: ['two', 'three'] };
+  const merged = mergeNotes(file, later);
+  assert.deepEqual(merged.releases.map((r) => r.version), ['0.1.0-rc.76', '0.1.0-rc.75']);
+  const r = merged.releases[0];
+  assert.equal(r.headline, 'Earlier headline');
+  assert.equal(r.date, '2026-12-01');
+  assert.deepEqual(r.highlights.map((h) => h.text), ['Axes show units.', 'Small note.', 'Brand new note.'], 'old ones first, a identical new one is not added twice');
+  assert.deepEqual(r.changes, ['one', 'two', 'three']);
+  assert.deepEqual(merged.releases[1], other, 'other versions are not touched');
+  assert.equal(file.releases[0].highlights.length, 2, 'the input is not changed');
+  // The same highlight with its keys in another order is the same highlight; a different picture is a different one.
+  const reordered = mergeNotes(merged, { ...later, highlights: [{ image: '/whatsnew/rc76/a-1.jpg', text: 'Axes show units.', label: 'Charts' }, { label: 'Charts', text: 'Axes show units.', image: '/whatsnew/rc76/b-1.jpg' }], changes: [] });
+  assert.equal(reordered.releases[0].highlights.length, 4);
+});
+
+test('merging into the notes file: merging the same entry again changes nothing', () => {
+  const entry = { version: '0.1.0-rc.76', date: '2026-12-02', headline: 'h', highlights: [{ text: 'a' }, { text: 'b', image: '/whatsnew/rc76/b-1.jpg' }], changes: ['one', 'two'] };
+  const once = mergeNotes({ schema: 1, releases: [{ version: '0.1.0-rc.75', date: '2026-11-28', headline: 'x', highlights: [], changes: [] }] }, entry);
+  const twice = mergeNotes(once, entry);
+  assert.equal(JSON.stringify(twice), JSON.stringify(once));
+  assert.equal(JSON.stringify(mergeNotes(twice, { ...entry, headline: 'different', date: '2027-01-01' })), JSON.stringify(once));
 });
 
 test('an entry the app would drop parts of is refused', () => {
@@ -140,6 +164,30 @@ test('compile: fragments become a new newest entry, the fragments are consumed, 
   const again = compile(opts(root, { consume: true }));
   assert.equal(again.changed, false);
   assert.equal(readFileSync(join(root, 'web/public/releases/notes.json'), 'utf8'), text);
+});
+
+test('compile: a version that is already prepared gets later notes added, not replaced; running it again changes nothing', () => {
+  const root = make('again');
+  const dir = join(root, 'docs/whatsnew/fragments');
+  writeFileSync(join(dir, 'charts.json'), JSON.stringify({ schema: 1, headline: 'Clearer charts', highlights: [{ text: 'Axes show units.' }], changes: ['Axis units'] }));
+  compile(opts(root, { consume: true }));
+  const first = readFileSync(join(root, 'web/public/releases/notes.json'), 'utf8');
+  writeFileSync(join(dir, 'later.json'), JSON.stringify({ schema: 1, headline: 'Another headline', highlights: [{ text: 'A later note.' }], changes: ['Later change'] }));
+  const r = compile(opts(root, { consume: true }));
+  assert.equal(r.changed, true);
+  assert.match(r.message, /merged/);
+  const entry = readNotes(root).releases[0];
+  assert.equal(entry.headline, 'Clearer charts');
+  assert.deepEqual(entry.highlights.map((h) => h.text), ['Axes show units.', 'A later note.']);
+  assert.deepEqual(entry.changes, ['Axis units', 'Later change']);
+  assert.equal(readNotes(root).releases[1].version, '0.1.0-rc.63');
+  const second = readFileSync(join(root, 'web/public/releases/notes.json'), 'utf8');
+  assert.notEqual(second, first);
+  assert.equal(compile(opts(root, { consume: true })).changed, false, 'no new notes: nothing to do');
+  // The same note file given again (not consumed) adds nothing.
+  writeFileSync(join(dir, 'later.json'), JSON.stringify({ schema: 1, highlights: [{ text: 'A later note.' }], changes: ['Later change'] }));
+  assert.equal(compile(opts(root)).changed, false);
+  assert.equal(readFileSync(join(root, 'web/public/releases/notes.json'), 'utf8'), second);
 });
 
 test('compile: a missing picture, a bad fragment and a dry run', () => {
