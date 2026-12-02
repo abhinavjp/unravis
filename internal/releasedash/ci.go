@@ -477,6 +477,7 @@ func (v *ciView) rows() []CIRun {
 type CIFilter struct {
 	Status  string
 	Branch  string
+	Own     bool   // restrict a branch to its own non-pull-request runs
 	SHA     string // a prefix of at least 4 hex characters
 	Release string // a release version: only runs of its commit
 	PR      int
@@ -489,7 +490,7 @@ func (f CIFilter) match(r CIRun, relCommits []string) bool {
 	if f.PR != 0 && r.PR != f.PR {
 		return false
 	}
-	if f.Branch != "" && r.Branch != f.Branch && r.Base != f.Branch {
+	if f.Branch != "" && ((f.Own && (r.Branch != f.Branch || r.Event == "pull_request")) || (!f.Own && r.Branch != f.Branch && r.Base != f.Branch)) {
 		return false
 	}
 	if f.SHA != "" && !strings.HasPrefix(r.SHA, f.SHA) && !strings.HasPrefix(r.HeadSHA, f.SHA) {
