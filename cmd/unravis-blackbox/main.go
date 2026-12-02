@@ -322,7 +322,7 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 	keeperPipe := fs.String("keeper-pipe", "", "the key keeper's pipe the login is fetched from (setup-sql, with --login-handover)")
 	credStdin := fs.Bool("credential-stdin", false, "read the Redis user and password as JSON from standard input (set-redis-password)")
 	secretHandover := fs.String("secret-handover", "", "one-time id of a typed Redis secret the key keeper holds (set-redis-password)")
-	mongoAddress := fs.String("mongo-address", "", "the Mongo address on this PC, host:port, without user or password (set-mongo-credentials)")
+	mongoAddress := fs.String("mongo-address", "", "the Mongo address on this machine, host:port, without user or password (set-mongo-credentials)")
 	authDB := fs.String("auth-db", "", "the Mongo authentication database, admin when empty (set-mongo-credentials)")
 	acceptWide := fs.Bool("accept-wide", false, "accept a Mongo user with more rights than read-only (set-mongo-credentials)")
 	windowsSignin := fs.Bool("windows-signin", false, "use Windows sign-in, not a saved SQL login (setup-sql)")

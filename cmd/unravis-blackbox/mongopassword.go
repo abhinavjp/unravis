@@ -218,7 +218,7 @@ func (d deps) setMongoCredentials(dir string, ans answer, src mongoSource) int {
 	if n >= 0 {
 		fields["databases"] = min(n, maxDatabasesAnswer)
 	}
-	return ans.ok("The Mongo login was saved, sealed for this PC. The Blackbox uses it at its next sample.", fields)
+	return ans.ok("The Mongo login was saved, sealed for this machine. The Blackbox uses it at its next sample.", fields)
 }
 
 // mongoAddrText is host:port with brackets around an IPv6 host, the form ParseAddress reads back.

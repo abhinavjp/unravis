@@ -299,7 +299,7 @@ func TestRedisCredentialRouteNeedsKeeper(t *testing.T) {
 	b := newBBEnv(t, nil)
 	res := b.post(redisCredPath, plantedBody)
 	if res.Code != http.StatusServiceUnavailable || !strings.Contains(res.Body.String(), `"reason":"redis-needs-keeper"`) ||
-		!strings.Contains(res.Body.String(), "Saving a Redis password needs the Unravis Key Keeper service, which is not set up on this PC. Nothing was saved.") {
+		!strings.Contains(res.Body.String(), "Saving a Redis password needs the Unravis Key Keeper service, which is not set up on this machine. Nothing was saved.") {
 		t.Errorf("%d %s", res.Code, res.Body)
 	}
 	if strings.Contains(res.Body.String(), plantedSecret) {

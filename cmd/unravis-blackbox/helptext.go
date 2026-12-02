@@ -70,7 +70,7 @@ var verbHelp = map[string]string{ //nolint:gosec // help prose about the read ke
               connects to nothing. Example: unravis-blackbox sql-revoke-script --json`,
 
 	"set-redis-password": `  set-redis-password    Read the password from standard input, test it against
-              Redis on this machine, and save it sealed for this PC. Never printed.
+              Redis on this machine, and save it sealed for this machine. Never printed.
               Administrator only. Or one of:
               --credential-stdin  standard input is JSON {"user","password"}
               --secret-handover <id> --keeper-pipe <name>  fetch both from the

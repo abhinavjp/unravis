@@ -1,6 +1,7 @@
 package blackbox
 
 import (
+	"net"
 	"strings"
 	"testing"
 	"time"
@@ -48,5 +49,42 @@ func TestRedisMongoStateChangeDiagLine(t *testing.T) {
 		if n := strings.Count(got, w); n != 1 {
 			t.Errorf("want %q once, found %d in:\n%s", w, n, got)
 		}
+	}
+}
+
+// The Redis and Mongo factories hand the diagnostics log to their group, so a state change reaches it.
+func TestRedisMongoFactoriesPassTheDiagLog(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			_ = c.Close()
+		}
+	}()
+	port := ln.Addr().(*net.TCPAddr).Port
+	d := OpenDiagLog(t.TempDir(), time.Now)
+	defer d.Close()
+	cfg := Config{Folder: t.TempDir(), Redis: &RedisSettings{Port: port}, Mongo: &MongoSettings{Port: port}}
+	deps := GroupDeps{Config: cfg, Diag: d}
+	g, err := newRedisGroup(deps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g.(*redisGroup).diag != d {
+		t.Error("newRedisGroup dropped GroupDeps.Diag")
+	}
+	m, err := newMongoGroup(deps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.(*mongoGroup).diag != d {
+		t.Error("newMongoGroup dropped GroupDeps.Diag")
 	}
 }

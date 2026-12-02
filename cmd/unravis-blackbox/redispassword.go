@@ -243,7 +243,7 @@ func runRedisPassword(cmd, configPath string, d deps, ans answer, src redisSourc
 	if err := bbredis.SaveCredential(dir, user, pw, prot); err != nil {
 		return ans.failRedis(reasonRedisSave)
 	}
-	return ans.ok("The Redis password was saved, sealed for this PC. The Blackbox uses it at its next sample.", map[string]any{"saved": true})
+	return ans.ok("The Redis password was saved, sealed for this machine. The Blackbox uses it at its next sample.", map[string]any{"saved": true})
 }
 
 func redisCheckReason(err error) string {
