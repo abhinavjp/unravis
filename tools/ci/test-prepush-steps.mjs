@@ -12,7 +12,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const read = (f) => fs.readFileSync(path.join(here, f), 'utf8').replace(/\r\n/g, '\n');
 
 function bash(script, env = {}) {
-  const r = spawnSync('bash', ['-c', `. ./prepush-lib.sh\n${script}`], { cwd: here, encoding: 'utf8', env: { ...process.env, ...env } });
+  const r = spawnSync('bash', ['-c', `. ./prepush-lib.sh\n${script}`], { cwd: here, encoding: 'utf8', env: { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('PREPUSH_LOCK_'))), ...env } });
   if (r.error) { console.log('bash is not available: test skipped'); process.exit(0); }
   return { out: r.stdout.replace(/\r\n/g, '\n'), err: r.stderr.replace(/\r\n/g, '\n'), code: r.status };
 }
