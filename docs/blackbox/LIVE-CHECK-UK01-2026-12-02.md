@@ -30,3 +30,11 @@ Source: three screenshots nachi took on the server (remote session, no copy and 
 ## SQL latch (why `denied failures 1` stays)
 
 The latch fix (commit 85ee380a, in rc.75 to rc.77) stops a slow or dropped rights-check query from latching `denied`. It does not clear a latch already saved on disk: `denied` is sticky and only the owner's `enable-sql` clears it (`internal/bbsql/backoff.go`, `EnableSQL` in `internal/blackbox/sqlservice.go`). The 30 Nov pull shows the latch set at 08:27Z with reason `query` (connected, a check failed) after an earlier good read; the fix was committed three minutes later. `status --json` and `sql-status --json` at 17:04-17:05Z (rc.77) still say needs-grant, runner denied, failures 1, and print no reason word. Next step is `enable-sql` (panel button or admin command), then `sql-status --json` and a look at `sql\status.json`. If it latches again, the reason word says whether the grant is incomplete.
+
+## SQL latch: found and cleared (17:09-17:13Z)
+
+- 17:09Z: `enable-sql` on UK-01 printed "enabled and running", but `sql-status --json` right after still said needs-grant, runner `denied`, failures 1, enabled false, no reason. Same after a repeat.
+- Cause (code): the SQL runner reads `state.json` only at service start (`NewRunner`). `EnableSQL` clears the saved latch on disk but does not restart a service that is already running, so the running process keeps the latch in memory and keeps writing `denied`. The grant was not the problem.
+- 17:13Z: after `Restart-Service UnravisBlackboxSql`, `sql-status --json` says state `ok`, "SQL is being recorded.", runner enabled true, state `on`, failures 0, `lastOK` 2026-12-02T17:13:16Z. So the grant and the ceiling pass on UK-01 and SQL recording works on the live path.
+- Follow-up fixes (each its own PR): `enable-sql` restarts a latched running service; a `rights` reason word, `failedAt` and `code` in the status, and an honest denied sentence; `config show` prints the sql probe settings.
+- Not proven yet: that SQL samples reach the timeline and the dump rows (only the runner status was read); no BACKLOG item is ticked on this alone.
