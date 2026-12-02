@@ -424,7 +424,7 @@ func run(args []string, getenv func(string) string) error {
 		defer listenInstanceEvents(appCtx, cancel, instanceNames)()
 	}
 	if interactive {
-		defer startInteractive(appCtx, cancel, reo, instanceNames, updater)()
+		defer startInteractive(appCtx, cancel, reo, instanceNames, updater, wired.glancer)()
 	}
 
 	opened := false
@@ -492,6 +492,8 @@ func openSupportLog(getenv func(string) string, token string) *applog.File {
 type dataWiring struct {
 	repo    audit.Repository
 	options []server.Option
+	// glancer reads the saved Blackboxes for the tray; nil when there are none to read.
+	glancer *server.BlackboxGlancer
 	// closeCases closes the case store; closeRepo closes the audit repository. The caller defers closeCases first, then closeRepo.
 	closeCases func()
 	closeRepo  func()
@@ -530,11 +532,13 @@ func wireData(f runFlags, demoCfg demoSettings, getenv func(string) string) (dat
 		return dataWiring{}, casesErr
 	}
 	serverOptions = append(serverOptions, caseOptions...)
-	serverOptions = append(serverOptions, wireBlackbox(f.demo, demoCfg, getenv, saved.bb)...)
+	bbOptions, glancer := wireBlackbox(f.demo, demoCfg, getenv, saved.bb)
+	serverOptions = append(serverOptions, bbOptions...)
 	serverOptions = append(serverOptions, wireServers(f.demo, getenv, saved.bb)...)
 	return dataWiring{
 		repo:       repo,
 		options:    serverOptions,
+		glancer:    glancer,
 		closeCases: closeCases,
 		closeRepo: func() {
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -592,7 +596,7 @@ func writeSessionFile(getenv func(string) string, listener net.Listener, token s
 // through ("open" re-arms a launch code and opens the browser, "quit" cancels appCtx) and the tray icon. Quit and an end-session cancel
 // appCtx, which runs the same shutdown as Ctrl+C. If either cannot start the app still runs. The result stops the tray, then the
 // instance listener; the caller defers it.
-func startInteractive(appCtx context.Context, cancel context.CancelFunc, reo *reopener, names instance.Names, updater *server.Updater) (stop func()) {
+func startInteractive(appCtx context.Context, cancel context.CancelFunc, reo *reopener, names instance.Names, updater *server.Updater, glancer *server.BlackboxGlancer) (stop func()) {
 	stopListen := func() {}
 	if stopFn, lerr := instance.Listen(appCtx, names, reo.Reopen, cancel); lerr != nil {
 		log.Printf("Second launches cannot reach this copy: %v", lerr)
@@ -602,6 +606,7 @@ func startInteractive(appCtx context.Context, cancel context.CancelFunc, reo *re
 	deps := productionTrayDeps(reo.Reopen, cancel, showMessage)
 	deps.openTo = reo.ReopenTo
 	stopUpdates := wireTrayUpdates(appCtx, &deps, updater, tray.Notify, log.Printf)
+	stopBlackbox := wireTrayBlackbox(appCtx, &deps, glancer, tray.Notify, log.Printf)
 	opts := tray.Options{
 		Tooltip:      "Unravis",
 		State:        func() tray.State { return trayState(deps) },
@@ -615,6 +620,7 @@ func startInteractive(appCtx context.Context, cancel context.CancelFunc, reo *re
 	return func() {
 		stopTray(cancel, &endingSession, trayDone, trayExitGuard)
 		stopUpdates()
+		stopBlackbox()
 		stopListen()
 	}
 }
