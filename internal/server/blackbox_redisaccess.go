@@ -58,6 +58,7 @@ func readRedisCredential(w http.ResponseWriter, r *http.Request, req *bbRedisCre
 		writeError(w, http.StatusBadRequest, "Request body is invalid JSON.")
 		return false
 	}
+	defer clear(body) // the body holds the password; the decoder's own copy dies with the request
 	if len(body) > bbRedisCredentialMaxBody {
 		writeError(w, http.StatusRequestEntityTooLarge, "The request is too large for a Redis password.")
 		return false

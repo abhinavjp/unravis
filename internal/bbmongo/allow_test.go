@@ -110,7 +110,7 @@ func TestCurrentOpProjectsAllowListOnly(t *testing.T) {
 	if len(got) != len(currentOpFields) {
 		t.Errorf("projection has %d fields, want %d", len(got), len(currentOpFields))
 	}
-	for _, bad := range []string{"command", "originatingCommand", "msg", "appName"} {
+	for _, bad := range []string{"command", "originatingCommand", "msg", "appName", "client"} {
 		if got[bad] {
 			t.Errorf("projection keeps %q", bad)
 		}

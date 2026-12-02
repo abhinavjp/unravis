@@ -12,11 +12,13 @@ const D = { projects: [], pid: '', overview: null, runs: [], runsTotal: 0, machi
 
 // How often each kind of data is read, and how many missed reads it takes before the page calls its data old.
 const POLL = { fast: 4000, slow: 30000, warnAfter: 3 };
+// How long one read may take before the page stops waiting: 20 seconds, and 60 for the releases read, which asks GitHub.
+const LIMIT = { read: 20000, snapshot: 60000 };
 
 // A failed read in plain words. The browser's own text for a request that never arrived ("Failed to fetch") means nothing to a
 // first-time reader; here it means the program that serves this page no longer answers.
 function plainReason(e) {
-  if (e && e.status) return e.message;
+  if (e && (e.status || e.timedOut)) return e.message;
   return 'Homestretch could not reach the unravis-releases program on this PC. It may have been closed.';
 }
 
@@ -69,9 +71,17 @@ const Data = (() => {
 
   async function api(path, params) {
     const q = new URLSearchParams(params || {});
-    const res = await fetch(path + (q.toString() ? '?' + q.toString() : ''), { credentials: 'same-origin', cache: 'no-store' });
-    let body = null;
-    try { body = await res.json(); } catch (e) { /* not JSON */ }
+    // A request that never answers must not hold the poll for good: it is cut off at the limit and reported in plain words.
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), path === '/api/snapshot' ? LIMIT.snapshot : LIMIT.read);
+    let res; let body = null;
+    try {
+      res = await fetch(path + (q.toString() ? '?' + q.toString() : ''), { credentials: 'same-origin', cache: 'no-store', signal: ctl.signal });
+      try { body = await res.json(); } catch (e) { if (ctl.signal.aborted) throw e; /* not JSON */ }
+    } catch (e) {
+      if (!ctl.signal.aborted) throw e;
+      const t = new Error('The server did not answer in time.'); t.timedOut = true; throw t;
+    } finally { clearTimeout(timer); }
     if (!res.ok) { const e = new Error((body && body.error) || (res.status === 401 ? 'This page needs a fresh link. Open the link that unravis-releases printed.' : `The server answered ${res.status}.`)); e.status = res.status; e.old = res.status === 404 && !(body && body.error); throw e; }
     return body;
   }

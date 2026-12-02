@@ -130,7 +130,7 @@ function paintChrome() {
 // ---------- small pieces ----------
 const bindRows = () => $$('tr.row[data-href]').forEach((tr) => {
   const open = (e) => { if (e.target.closest('a,button,.rowmenu')) return; go(tr.dataset.href.slice(1)); };
-  tr.onclick = open; tr.onkeydown = (e) => { if (e.key === 'Enter') open(e); };
+  tr.onclick = open; A11y.onActivate(tr, open);
 });
 function branchHist(branch) {
   const rs = D.runs.filter((r) => r.branch === branch && !r.pr && r.event !== 'pull_request').slice(0, 16).reverse();
@@ -1036,7 +1036,7 @@ function bindReleases() {
       render();
       openReleaseTiming();
     };
-    tr.onclick = pick; tr.onkeydown = (e) => { if (e.key === 'Enter') pick(e); };
+    tr.onclick = pick; A11y.onActivate(tr, pick);
   });
   $$('[data-dlg]').forEach((b) => { b.onclick = () => dialog(b.dataset.dlg, b.dataset.v, b.dataset.ch); });
   const rs = sn.releases || []; const sel = route().q.get('v') || S.rel || (rs[0] && rs[0].version);
@@ -1050,20 +1050,15 @@ function openReleaseTiming() {
   timing.querySelector('summary').focus({ preventScroll: true });
 }
 function dialog(kind, v, ch = 'rc') {
-  const previous = document.activeElement;
   const promote = kind === 'promote';
   const cmd = promote ? 'pwsh tools/release/Release.ps1 -Channel stable' : `pwsh tools/release/Set-Control.ps1 -Channel ${ch === 'stable' ? 'stable' : 'rc'} -KeyFile <your key file> -Block ${v}`;
   const pts = promote
     ? [`It builds the newest master commit that has green checks. That may be a newer commit than ${v}; it only takes the version number from the rc.`, 'You type the signing passphrase in that PowerShell window. This page never sees the key.', 'It waits for the checks, signs, publishes on GitHub and the stable feed, then verifies on a clean GitHub machine.', 'If verify fails, the version is withdrawn on its own.']
     : [`It writes a signed control file that blocks ${v}. The feed still lists the version; PCs that have not installed it are not offered it.`, 'The control file lasts at most 90 days.', 'You type the signing passphrase in that PowerShell window.'];
-  $('#layer').innerHTML = `<div class="scrim" id="scrim"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgt"><header><h2 id="dlgt">${promote ? 'Promote to stable' : 'Withdraw ' + esc(v) + (ch === 'stable' ? ' from stable' : ' from rc')}</h2><p class="muted fs-xs mt4"><span class="chip">Later</span> A button here that runs it is not planned yet. Today you run it in PowerShell on this PC.</p></header>
+  A11y.Layer.open(`<div class="scrim" id="scrim"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgt"><header><h2 id="dlgt">${promote ? 'Promote to stable' : 'Withdraw ' + esc(v) + (ch === 'stable' ? ' from stable' : ' from rc')}</h2><p class="muted fs-xs mt4"><span class="chip">Later</span> A button here that runs it is not planned yet. Today you run it in PowerShell on this PC.</p></header>
     <div class="body"><p class="muted m0">Only one release action runs at a time; the others wait for the release lock.</p><ul>${pts.map((p) => `<li>${esc(p)}</li>`).join('')}</ul><div class="cmd"><code>${esc(cmd)}</code><button type="button" class="btn sm" data-copy="${esc(cmd)}">${ico('copy')} Copy</button></div></div>
-    <footer><button type="button" class="btn primary" id="dlgc">Close</button></footer></div></div>`;
-  const close = () => { $('#layer').innerHTML = ''; previous?.focus(); };
-  $('#scrim').onkeydown = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
-  $('#dlgc').onclick = close; $('#scrim').onclick = (e) => { if (e.target.id === 'scrim') close(); };
+    <footer><button type="button" class="btn primary" id="dlgc">Close</button></footer></div></div>`);
   $$('#layer [data-copy]').forEach((b) => { b.onclick = () => navigator.clipboard.writeText(b.dataset.copy).then(() => toast('Command copied.'), () => toast('Could not copy.')); });
-  $('#dlgc').focus();
 }
 
 // ---------- Machines ----------
@@ -1167,21 +1162,15 @@ function viewMachines() {
 
 // ---------- keys ----------
 function keysDialog() {
-  const previous = document.activeElement;
   const trigger = $('#keysb');
   trigger.setAttribute('aria-expanded', 'true');
   const rows = [['g', 'then o Overview, r Runs, q Queue, l Releases, m Machines, h Holds, a Activity'], ['/', 'Search the runs, or the log on a run page'], ['e', 'Go to the first error of a failed run'], ['f', 'Next failed job'], ['Enter', 'In log search: next match (Shift for previous)'], ['Esc', 'Close a menu, dialog or full-screen log']];
-  $('#layer').innerHTML = `<div class="scrim" id="scrim"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgt"><header><h2 id="dlgt">Keyboard shortcuts</h2><p class="note">Navigate Homestretch and jump to errors from the keyboard.</p></header><div class="body"><div class="keys">${rows.map(([k, t]) => `<kbd>${esc(k)}</kbd><span>${esc(t)}</span>`).join('')}</div></div><footer><button type="button" class="btn primary" id="dlgc">Close shortcuts</button></footer></div></div>`;
-  const close = () => { $('#layer').innerHTML = ''; trigger.setAttribute('aria-expanded', 'false'); previous?.focus(); };
-  $('#scrim').onkeydown = (e) => {
-    if (e.key === 'Escape') { e.stopPropagation(); close(); }
-    if (e.key === 'Tab') e.preventDefault();
-  };
-  $('#dlgc').onclick = close; $('#scrim').onclick = (e) => { if (e.target.id === 'scrim') close(); }; $('#dlgc').focus();
+  A11y.Layer.open(`<div class="scrim" id="scrim"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgt"><header><h2 id="dlgt">Keyboard shortcuts</h2><p class="note">Navigate Homestretch and jump to errors from the keyboard.</p></header><div class="body"><div class="keys">${rows.map(([k, t]) => `<kbd>${esc(k)}</kbd><span>${esc(t)}</span>`).join('')}</div></div><footer><button type="button" class="btn primary" id="dlgc">Close shortcuts</button></footer></div></div>`, { onClose: () => trigger.setAttribute('aria-expanded', 'false') });
 }
 
 // ---------- render ----------
 const TITLES = { overview: 'Overview', runs: 'Runs', run: 'Run', ghrun: 'GitHub run', releases: 'Releases', machines: 'Machines', queue: 'Queue', holds: 'Holds', activity: 'Activity' };
+let lastMarkup = '';
 function render() {
   const R = route(); const main = $('#main'); const w = worst();
   const run = isRun(R);
@@ -1194,6 +1183,9 @@ function render() {
   const href = samePage && main.contains(active) ? active.getAttribute('href') : null;
   const links = () => $$('a[href]', main).filter((a) => a.getAttribute('href') === href);
   const linkIndex = href ? links().indexOf(active) : -1;
+  // A row or button with no id is found again by its data- attributes, so the keyboard stays on it across a redraw.
+  const where = samePage && !focused && !href && !summary ? A11y.focusKey(active, main) : null;
+  const scroll = samePage ? [scrollX, scrollY] : null;
   const caret = ['lq', 'cq'].includes(focused) ? [active.selectionStart, active.selectionEnd] : null;
   const boardScroll = run ? $('#run-board')?.scrollLeft : null;
   const stepScroll = run ? $('.run-steps')?.scrollTop : null;
@@ -1213,7 +1205,10 @@ function render() {
   else html = '<div class="empty"><b>No such page.</b> <a href="#/overview">Back to the overview</a>.</div>';
   // Older data is named at the top of the page; the Releases page puts its own note under its heading (viewReleases).
   const banner = (R.name === 'releases' ? '' : Fresh.noteHtml(R.name, Date.now())) || (D.err && D.loaded && !D.at ?`<div class="empty"><b>The last refresh failed.</b> ${esc(D.err)}</div>` : '');
-  main.innerHTML = banner + html;
+  // A redraw that would write the same markup is skipped, so nothing under the keyboard or the mouse is replaced for no reason.
+  const markup = banner + html;
+  if (!(samePage && markup === lastMarkup)) main.innerHTML = markup;
+  lastMarkup = markup;
   main.dataset.route = pageKey(R);
   for (const id of openCovers) {
     const details = document.getElementById(id);
@@ -1242,6 +1237,8 @@ function render() {
     replacement?.focus({ preventScroll: true });
     if (replacement && caret) replacement.setSelectionRange(...caret);
   }
+  if (where) A11y.focusBack(where, main)?.focus({ preventScroll: true });
+  if (scroll && (scrollX !== scroll[0] || scrollY !== scroll[1])) scrollTo(scroll[0], scroll[1]);
   if (summary) document.getElementById(summary)?.querySelector('summary')?.focus({ preventScroll: true });
   if (!focused && linkIndex >= 0) links()[linkIndex]?.focus({ preventScroll: true });
   if (landedOn !== pageKey(R)) landOnSection(R);
@@ -1313,7 +1310,7 @@ function start() {
   if (!location.hash) history.replaceState(null, '', '#/overview');
   lastPath = location.hash.split('?')[0];
   addEventListener('hashchange', () => {
-    $('#layer').innerHTML = ''; S.menu = null;
+    A11y.Layer.close(); S.menu = null;
     $('#keysb').setAttribute('aria-expanded', 'false');
     landedOn = '';
     const p = location.hash.split('?')[0];
@@ -1344,7 +1341,7 @@ function start() {
   let gPending = 0;
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
-      if ($('#layer').children.length) { $('#layer').innerHTML = ''; return; }
+      if (A11y.Layer.escape()) return;
       if (Ops.escape()) return;
       if (S.full) { S.full = false; paintLog(); return; }
       if (S.menu) { S.menu = null; paintChrome(); $$('.rowmenu .menu').forEach((x) => { x.hidden = true; }); }

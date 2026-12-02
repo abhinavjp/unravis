@@ -7,6 +7,7 @@ import (
 	"os"
 	"testing"
 	"time"
+	"unsafe"
 )
 
 // The owner of the server end of a connection is found from that connection's own row, not from whoever listens.
@@ -106,5 +107,45 @@ func TestConnTrustedRefusesIPv6WrongPortAndUserListener(t *testing.T) {
 	}
 	if _, ok := tableAddr(net.ParseIP("::1")); ok {
 		t.Fatal("an IPv6 address was matched against the IPv4 table")
+	}
+}
+
+// The service manager lists running services read-only; this test process is not one of them.
+func TestActiveServicePIDsListsServicesButNotThisProcess(t *testing.T) {
+	pids, err := activeServicePIDs()
+	if err != nil {
+		t.Skip("service manager not readable here: " + err.Error())
+	}
+	if len(pids) == 0 {
+		t.Fatal("no active service found on a Windows PC")
+	}
+	if pids[uint32(os.Getpid())] { //nolint:gosec // the pid is a small positive number
+		t.Fatal("this test process was listed as a service")
+	}
+}
+
+// A per-user service instance runs under the user's own token: its process is not trusted. A buffer shorter than its rows is refused.
+func TestPidsOfRowsSkipsUserServicesAndRefusesAShortBuffer(t *testing.T) {
+	rows := []enumServiceStatusProcess{
+		{ServiceType: 0x10, ProcessID: 1000},        // own-process service
+		{ServiceType: 0x20, ProcessID: 1001},        // shared-process service
+		{ServiceType: 0x10 | 0x40, ProcessID: 1002}, // user service template
+		{ServiceType: 0x20 | 0x80, ProcessID: 1003}, // user service instance
+		{ServiceType: 0x10, ProcessID: 0},           // not running a process
+	}
+	size := int(unsafe.Sizeof(enumServiceStatusProcess{}))
+	buf := make([]byte, size*len(rows))
+	for i := range rows {
+		*(*enumServiceStatusProcess)(unsafe.Pointer(&buf[i*size])) = rows[i] //nolint:gosec // the buffer holds exactly these rows
+	}
+	pids, err := pidsOfRows(buf, uint32(len(rows)))
+	if err != nil || !pids[1000] || !pids[1001] || pids[1002] || pids[1003] || pids[0] || len(pids) != 2 {
+		t.Fatalf("pids %v, err %v", pids, err)
+	}
+	if _, err := pidsOfRows(buf[:size*2], uint32(len(rows))); err != ErrUntrustedListener {
+		t.Fatalf("a short buffer must fail closed: %v", err)
+	}
+	if _, err := pidsOfRows(nil, 1); err != ErrUntrustedListener {
+		t.Fatalf("an empty buffer must fail closed: %v", err)
 	}
 }

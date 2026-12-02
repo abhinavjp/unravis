@@ -77,45 +77,105 @@ func peerPIDs(server, client uint32, port, localPort int) ([]uint32, error) {
 	return nil, ErrUntrustedListener
 }
 
-// pidTrusted is true for a service account (SYSTEM, LocalService, NetworkService) or a Windows service process (session 0)
-// whose file is under a Program Files folder, which only an administrator can write to. A program an ordinary user
-// started runs in a user session, so an interpreter under Program Files that a user launched does not pass.
+var procEnumServicesStatusEx = windows.NewLazySystemDLL("advapi32.dll").NewProc("EnumServicesStatusExW")
+
+const (
+	scEnumProcessInfo  = 0
+	serviceWin32       = 0x30 // SERVICE_WIN32: own-process and shared-process services
+	serviceUserBits    = 0xC0 // SERVICE_USER_SERVICE (0x40) and SERVICE_USERSERVICE_INSTANCE (0x80)
+	serviceStateActive = 1    // SERVICE_ACTIVE
+	errMoreData        = 234
+)
+
+// enumServiceStatusProcess is ENUM_SERVICE_STATUS_PROCESSW: two name pointers, then SERVICE_STATUS_PROCESS.
+type enumServiceStatusProcess struct {
+	ServiceName, DisplayName                                                 *uint16
+	ServiceType, CurrentState, ControlsAccepted, Win32ExitCode, SpecificExit uint32
+	CheckPoint, WaitHint, ProcessID, ServiceFlags                            uint32
+}
+
+// activeServicePIDs lists the process IDs of the running Windows services. The service manager is opened for connect and
+// enumerate only. Any failure is returned, and the caller then trusts nothing.
+func activeServicePIDs() (map[uint32]bool, error) {
+	scm, err := windows.OpenSCManager(nil, nil, windows.SC_MANAGER_CONNECT|windows.SC_MANAGER_ENUMERATE_SERVICE)
+	if err != nil {
+		return nil, err
+	}
+	defer windows.CloseServiceHandle(scm)
+
+	var buf []byte
+	var needed, returned, resume uint32
+	for try := 0; try < 8; try++ {
+		var p *byte
+		if len(buf) > 0 {
+			p = &buf[0]
+		}
+		resume = 0
+		r, _, e := procEnumServicesStatusEx.Call(uintptr(scm), scEnumProcessInfo, serviceWin32, serviceStateActive,
+			uintptr(unsafe.Pointer(p)), uintptr(len(buf)), uintptr(unsafe.Pointer(&needed)),
+			uintptr(unsafe.Pointer(&returned)), uintptr(unsafe.Pointer(&resume)), 0) //nolint:gosec // the Windows service call needs raw pointers
+		if r == 0 {
+			if e == syscall.Errno(errMoreData) {
+				// `needed` can count only the rows left after a partial page, so at least double the buffer (4 MiB cap).
+				size := max(int(needed)+4096, 2*len(buf))
+				if size > 4<<20 {
+					return nil, ErrUntrustedListener
+				}
+				buf = make([]byte, size)
+				continue
+			}
+			return nil, e
+		}
+		return pidsOfRows(buf, returned)
+	}
+	return nil, ErrUntrustedListener
+}
+
+// pidsOfRows reads `returned` rows from the buffer the service manager filled. A buffer shorter than its rows fails closed.
+func pidsOfRows(buf []byte, returned uint32) (map[uint32]bool, error) {
+	pids := make(map[uint32]bool, returned)
+	size := unsafe.Sizeof(enumServiceStatusProcess{})
+	for i := uintptr(0); i < uintptr(returned); i++ {
+		if (i+1)*size > uintptr(len(buf)) {
+			return nil, ErrUntrustedListener
+		}
+		row := (*enumServiceStatusProcess)(unsafe.Pointer(&buf[i*size])) //nolint:gosec // bounds checked just above
+		// A per-user service instance runs under the logged-on user's own token, so it is not a trusted service.
+		if row.ProcessID != 0 && row.ServiceType&serviceUserBits == 0 {
+			pids[row.ProcessID] = true
+		}
+	}
+	return pids, nil
+}
+
+// pidTrusted is true when the process runs under a service account (SYSTEM, LocalService, NetworkService) or is the
+// process of an active Windows service, which only an administrator can install. Where the file lives and which session
+// the process is in prove nothing: a user can run an installed interpreter from a session-0 logon. If the services cannot
+// be listed the process is not trusted.
 func pidTrusted(pid uint32) bool {
 	if pid <= 4 {
 		return false
 	}
+	return trustDecision(tokenIsServiceAccount(pid), pid, activeServicePIDs)
+}
+
+func tokenIsServiceAccount(pid uint32) bool {
 	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
 	if err != nil {
 		return false
 	}
 	defer windows.CloseHandle(h)
-
 	var tok windows.Token
-	if err := windows.OpenProcessToken(h, windows.TOKEN_QUERY, &tok); err == nil {
-		defer tok.Close()
-		if u, err := tok.GetTokenUser(); err == nil && u.User.Sid != nil {
-			if u.User.Sid.IsWellKnown(windows.WinLocalSystemSid) || u.User.Sid.IsWellKnown(windows.WinLocalServiceSid) ||
-				u.User.Sid.IsWellKnown(windows.WinNetworkServiceSid) {
-				return true
-			}
-		}
-	}
-	var session uint32
-	if err := windows.ProcessIdToSessionId(pid, &session); err != nil || session != 0 {
+	if err := windows.OpenProcessToken(h, windows.TOKEN_QUERY, &tok); err != nil {
 		return false
 	}
-	var name [windows.MAX_LONG_PATH]uint16
-	n := uint32(len(name))
-	if err := windows.QueryFullProcessImageName(h, 0, &name[0], &n); err != nil {
+	defer tok.Close()
+	u, err := tok.GetTokenUser()
+	if err != nil || u.User.Sid == nil {
 		return false
 	}
-	image := windows.UTF16ToString(name[:n])
-	for _, id := range []*windows.KNOWNFOLDERID{windows.FOLDERID_ProgramFiles, windows.FOLDERID_ProgramFilesX86} {
-		if dir, err := windows.KnownFolderPath(id, 0); err == nil && pathUnder(image, dir) {
-			return true
-		}
-	}
-	return false
+	return u.User.Sid.IsWellKnown(windows.WinLocalSystemSid) || u.User.Sid.IsWellKnown(windows.WinLocalServiceSid) ||
+		u.User.Sid.IsWellKnown(windows.WinNetworkServiceSid)
 }
 
 func listenerTrusted(c *Client, port int) error {

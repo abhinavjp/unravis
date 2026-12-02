@@ -83,7 +83,8 @@ func TestSharedLayoutAsksTheKeeper(t *testing.T) {
 		t.Fatalf("shared wiring: %d options, blackbox %v", len(saved.options), saved.bb)
 	}
 	const token = "storage-test-token-0123456789abcdef"
-	opts := append(saved.options, wireBlackbox(false, demoSettings{}, env, saved.bb)...)
+	bbOpts, _ := wireBlackbox(false, demoSettings{}, env, saved.bb)
+	opts := append(saved.options, bbOpts...)
 	h := server.New(audit.NewDemo(time.Now()), nil, token, false, opts...)
 	do := func(method, path, body string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, path, strings.NewReader(body))

@@ -7,7 +7,7 @@ const { loadTypeScript } = require('./helpers/loadTs.cjs');
 // The Connect Redis popup, read at source level like the SQL one: its words, and what it never does with a password.
 const { REDISX_TEXT } = loadTypeScript('src/lib/copy/blackboxRedisConnectCopy.ts');
 const { lintCopy } = loadTypeScript('src/lib/copy/copylint.ts');
-const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
+const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8').split('\r\n').join('\n'); // a Windows checkout has CRLF
 const whole = read('src/components/BlackboxRedisConnect.svelte');
 const src = whole.replace(/<style>[\s\S]*<\/style>/, '');
 const script = ((src.match(/<script[^>]*>([\s\S]*?)<\/script>/) || [])[1] || '').replace(/^\s*\/\/.*$/gm, '').replace(/\s\/\/ .*$/gm, '');
@@ -100,11 +100,12 @@ test('the intro, the old-Redis words and the buttons are the prototype\'s', () =
   assert.ok(!/timeline as a Redis lane|Redis lane/.test(JSON.stringify(REDISX_TEXT)), 'the timeline lane is not built yet');
 });
 
-test('the script on screen keeps the placeholder unless Show is on; Copy builds the real text at click time', () => {
-  assert.match(script, /const typed = \$derived\(showNew \? scriptWithPassword\(section\.script, newPassword\) : section\.script\)/);
-  assert.match(script, /const scriptForCopy = \(\) => aclPart\(scriptWithPassword\(section\.script, newPassword\)\)/);
+test('the script on screen always keeps the placeholder; Copy builds a hashed text at click time', () => {
+  assert.ok(!/scriptWithPassword\(/.test(script));
+  assert.match(script, /const scriptForCopy = async \(\) => aclPart\(await scriptWithPasswordHash\(section\.script, newPassword\)\)/);
+  assert.match(script, /const acl = \$derived\(aclPart\(section\.script\)\)/);
   assert.match(src, /value=\{acl\}/);
-  assert.match(src, /void copy\(scriptForCopy\(\)/);
+  assert.match(src, /await copy\(await scriptForCopy\(\)/);
   assert.ok(!/copy\(typed/.test(src));
 });
 
@@ -171,8 +172,8 @@ test('P21 item 4: the old-Redis tick clears the foot', () => {
 });
 
 test('P21 item 5: the new password hint matches the script box', () => {
-  assert.match(REDISX_TEXT.newPasswordHint, /Copy script puts your password in/);
-  assert.match(REDISX_TEXT.newPasswordHint, /stand-in until you press Show password/);
+  assert.match(REDISX_TEXT.newPasswordHint, /Copy script puts your password in for you as a one-way hash/);
+  assert.match(REDISX_TEXT.newPasswordHint, /never sits on the clipboard in clear/);
   assert.ok(!/goes into the script/.test(REDISX_TEXT.newPasswordHint));
 });
 

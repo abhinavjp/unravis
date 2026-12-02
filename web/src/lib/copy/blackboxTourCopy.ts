@@ -34,7 +34,7 @@ export const REMOTE_SERVER_TEXT = {
   lead: 'Unravis cannot type the password on another server. Sign in to that server and run this one command there.',
   command: 'unravis-blackbox.exe set-mongo-credentials',
   commandRedis: 'unravis-blackbox.exe set-redis-password',
-  typed: 'It asks for the password. Type it there. The password never leaves that server and is not sent through Unravis.',
+  typed: 'For MongoDB, add --credential-stdin and feed the login to the command as JSON from a file or a password manager. Never type it into the command line. For Redis, the command asks for the password and hides it as you type, or reads it from standard input. The password never leaves that server and is not sent through Unravis.',
   after: 'Then press Check again here.'
 } as const;
 
