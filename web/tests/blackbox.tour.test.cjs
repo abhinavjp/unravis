@@ -220,7 +220,7 @@ test('the components are wired as the spec says', () => {
   assert.match(panel, /startFullTour\(e\.currentTarget\)/);
   assert.match(panel, /if \(run\?\.openedPanel\) onClose\(\)/, 'it closes the panel only when the tour opened it');
   const cards = read('src/components/BlackboxStatusCards.svelte');
-  assert.match(cards, /startFullTour\(e\.currentTarget\)/);
+  assert.match(cards, /startFullTour\(e\.currentTarget, connectStep !== null\)/);
   assert.match(cards, /data-tour="recording-status"/);
   assert.match(read('src/components/AppHeader.svelte'), /data-tour="blackbox-button"/);
   const run = read('src/lib/blackboxTourRun.svelte.ts');

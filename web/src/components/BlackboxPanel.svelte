@@ -24,7 +24,8 @@
   import MongoConnect from './BlackboxMongoConnect.svelte';
   import { BBC_TEXT } from '../lib/copy/blackboxChartsCopy';
   import Tour from './Tour.svelte';
-  import { fullStepsFor, markTourSeen, type TourStep } from '../lib/blackboxTour';
+  import { connectStepFromCards, fullStepsFor, markConnectSeen, markTourSeen, shouldOpenConnect, tourIsOpen, withConnectStep, type TourStep } from '../lib/blackboxTour';
+  import { techCards } from '../lib/blackboxStatus';
   import { TOUR_TEXT as TT } from '../lib/copy/blackboxTourCopy';
   import { chartsTour, startFullTour, tourRequest } from '../lib/blackboxTourRun.svelte';
   import WizardDialog from './blackboxWizard/WizardDialog.svelte';
@@ -59,24 +60,50 @@
   const RUNNING_STATES = ['running', 'running-late', 'disk-low', 'clock-differs'];
   let fullSteps = $state.raw<TourStep[] | null>(null);
   let fullLauncher = $state.raw<HTMLElement | null>(null);
-  let fullRun: { item: BlackboxItem | null; charts: boolean; statusId: string | null; openedPanel: boolean } | null = null;
+  // `connect` is true when the steps hold the Connect step, so finishing the tour marks it seen for that server.
+  let fullRun: { item: BlackboxItem | null; charts: boolean; statusId: string | null; openedPanel: boolean; connect: boolean } | null = null;
   // The server the tour walks: the first running one that has a recording to chart, else the first with a recording, else the first in the list.
   const tourPick = $derived.by(() => {
     const withCharts = items.filter((i) => i.facts?.lastSample);
     const best = withCharts.find((i) => RUNNING_STATES.includes(i.state.state)) ?? withCharts[0];
     return best ? { item: best, charts: true } : { item: items[0] ?? null, charts: false };
   });
+  // The Connect step for a server: worded for the state of its first Redis or MongoDB card that needs action, null when none does.
+  const connectStepOf = (item: BlackboxItem | null | undefined): TourStep | null =>
+    item ? connectStepFromCards(techCards(item, thisPc, (iso) => shownTime(iso, timeZone.zone))) : null;
+  const statusItem = () => {
+    const v = view;
+    return v.kind === 'status' ? items.find((i) => i.id === v.id) ?? null : null;
+  };
+  function beginTour(steps: TourStep[], run: NonNullable<typeof fullRun>, launcher: HTMLElement | null) {
+    fullRun = run;
+    fullLauncher = launcher;
+    fullSteps = steps;
+  }
   $effect(() => {
     if (!tourRequest.pending || !list || loading || fullSteps) return;
     tourRequest.pending = false;
     untrack(() => {
-      fullRun = { ...tourPick, statusId: view.kind === 'status' ? view.id : null, openedPanel: tourRequest.openedPanel };
-      fullLauncher = tourRequest.launcher;
-      fullSteps = fullStepsFor(tourPick.charts);
+      const statusId = view.kind === 'status' ? view.id : null;
+      const base = { statusId, openedPanel: tourRequest.openedPanel };
+      const only = tourRequest.connectOnly ? connectStepOf(statusItem()) : null;
+      tourRequest.connectOnly = false;
+      if (only) { beginTour([only], { ...base, item: statusItem(), charts: false, connect: true }, tourRequest.launcher); return; }
+      const connect = connectStepOf(tourPick.item);
+      beginTour(withConnectStep(fullStepsFor(tourPick.charts), connect !== null, connect ?? undefined), { ...tourPick, ...base, connect: connect !== null }, tourRequest.launcher);
     });
   });
   // A request nobody picked up (the list never loaded) must not start a tour the next time the panel opens.
-  $effect(() => () => { tourRequest.pending = false; });
+  $effect(() => () => { tourRequest.pending = false; tourRequest.connectOnly = false; });
+  // First visit: opening a server's status pop-up shows the one Connect step once per server and recording start. Not over another tour or dialog.
+  function maybeStartConnect(id: string) {
+    if (fullSteps || tourIsOpen() || chartsFor || placeOpen || redisOpen || mongoOpen) return;
+    const item = statusItem();
+    const first = item?.facts?.firstSample;
+    const step = connectStepOf(item);
+    if (!item || item.id !== id || !first || !step || !shouldOpenConnect(item.id, first)) return;
+    beginTour([step], { item, charts: false, statusId: id, openedPanel: false, connect: true }, null);
+  }
   // Puts the layer a step needs in place. Layers are not stacked: the status pop-up and the charts are closed again when a step needs a layer below them.
   async function fullPrepare(step: TourStep) {
     const item = fullRun?.item ?? null;
@@ -96,7 +123,9 @@
   // Closes only what the tour opened: the charts, a status pop-up that was not open when it started, and the panel itself when the launcher was outside it.
   async function endFull(seen: boolean) {
     const run = fullRun;
-    if (seen && run?.charts && run.item?.facts?.firstSample) markTourSeen(run.item.id, run.item.facts.firstSample);
+    const first = run?.item?.facts?.firstSample;
+    if (seen && run?.charts && run.item && first) markTourSeen(run.item.id, first);
+    if (seen && run?.connect && run.item && first) markConnectSeen(run.item.id, first);
     chartsFor = null;
     try {
       if (run?.statusId && items.some((i) => i.id === run.statusId)) await show({ kind: 'status', id: run.statusId });
@@ -235,7 +264,10 @@
     if (view.kind === 'status' && view.id === id && !items.some((i) => i.id === id)) {
       await show({ kind: 'list' });
       scanNote = T.goneFromList;
+      return;
     }
+    await tick();
+    maybeStartConnect(id);
   }
   async function scan() {
     if (scanning) return;
