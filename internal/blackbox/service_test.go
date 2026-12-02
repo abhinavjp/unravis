@@ -1175,3 +1175,24 @@ func TestInstallUndoRemovesRecordingsTheServiceWrote(t *testing.T) {
 		}
 	})
 }
+
+// A log folder too large to read in full is reported on the snapshot result, so a partial copy is never presented as
+// complete (SWP-1129-1 review).
+func TestSnapshotSaysWhenTheLogScanWasCutShort(t *testing.T) {
+	cfg, logs := snapRig(t)
+	cfg.Record.CopyLogsOnSnapshot = true
+	writeLog(t, logs, "u_ex.log")
+	res, err := Snapshot(cfg, time.Now(), SnapshotOptions{Disk: fixedDisk{free: 1 << 30}})
+	if err != nil || res.LogsTruncated {
+		t.Fatalf("a small folder reported as cut short: %+v %v", res, err)
+	}
+	for i := 0; i <= logMaxVisited; i++ {
+		if err := os.WriteFile(filepath.Join(logs, fmt.Sprintf("f%05d.txt", i)), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	res, err = Snapshot(cfg, time.Now().Add(time.Minute), SnapshotOptions{Disk: fixedDisk{free: 1 << 30}})
+	if err != nil || !res.LogsTruncated {
+		t.Fatalf("a folder over the scan budget was not reported: %+v %v", res, err)
+	}
+}
