@@ -932,6 +932,9 @@
     "charts-core",
     "resource"
    ],
+   "bb-sqlstep-layout.spec.ts": [
+    "blackbox"
+   ],
    "blackbox.spec.ts": [
     "blackbox",
     "servers",
