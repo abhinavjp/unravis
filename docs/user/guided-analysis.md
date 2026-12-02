@@ -281,7 +281,7 @@ The report is made from the run on screen. The server reads the case data again 
 - The file never contains a request payload, a user id, a connection detail or a password.
 - The CSV starts with a byte-order mark so a spreadsheet reads it as UTF-8, and any cell that starts with =, +, - or @ is written as text so it cannot run as a formula.
 - The file is saved only when its checksum matches what was built. If it does not, nothing is saved and the page says so.
-- A report made from a run that is out of date, or from a read that stopped at its limit, says so at the top and the button asks you to confirm.
+- A report made from a run that is out of date, or from a read that was cut short (there were too many audit calls, or a source stopped sending calls before the end), lists a warning on the page and at the top of the saved file, and the download button says it saves the report with those warnings. Some calls are then not in the figures, so shorten the windows (or check that source) and run again for a whole report.
 - An empty case still exports, with a note that nothing was analysed.
 
 ## What the engine does not do yet

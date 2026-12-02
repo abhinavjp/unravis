@@ -74,8 +74,9 @@ func ListRequests(stateDir string) ([]Request, error) {
 	}
 	q := &Queue{Dir: QueueDir(stateDir)}
 	var out []Request
+	seen := map[string]bool{}
 	for _, folder := range []string{StateQueued, StateRunning, "done"} {
-		rs, err := q.folderOf(folder)
+		rs, err := q.folderOfWith(folder, seen)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
@@ -84,6 +85,7 @@ func ListRequests(stateDir string) ([]Request, error) {
 		}
 		out = append(out, rs...)
 	}
+	forgetUnseen(q.Dir, seen)
 	return out, nil
 }
 

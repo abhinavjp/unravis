@@ -74,8 +74,18 @@ const (
 	healthStep      = 5 * time.Second
 	healthStable    = 3 // polls in a row
 	auditMaxLine    = 4096
-	auditMaxLines   = 100000
+	// auditMaxLines is the most lines one audit file may hold and still be read and verified. It is the hard stop
+	// of the old design and is kept only as the read limit of a file written by an older version.
+	auditMaxLines = 100000
+	// auditTooLongProblem is the problem a file over auditMaxLines reports.
+	auditTooLongProblem = "the audit file is too long"
 )
+
+// auditRollLines is how many lines the current audit file may hold. When it holds this many, the next change moves
+// it to an archive file and starts a new one that carries on the chain (SWP-1126-4). Every change re-reads the
+// current file, so this also bounds that cost to about 3 MB, under the 8 MiB the remote history read allows. It is a
+// variable so tests can lower it.
+var auditRollLines = 5000
 
 // ConfigChangeDir, ConfigAuditFile and ConfigPendingFile name the history folder and its files.
 const (
@@ -384,27 +394,125 @@ func (l AuditLine) computeHash() string {
 	return hex.EncodeToString(sum[:])
 }
 
-// ReadAudit returns the audit lines and the first problem in the chain ("" when it verifies).
+// AuditArchiveName is the name an audit file gets when it is rolled over: audit.jsonl.<number of its last line>,
+// zero-padded so the names sort in order. Archives are never deleted or rewritten by the program.
+func AuditArchiveName(lastSeq int) string { return fmt.Sprintf("%s.%09d", auditFileName, lastSeq) }
+
+// IsAuditArchiveName says whether name is the name of a rolled-over audit file (audit.jsonl.<digits>).
+func IsAuditArchiveName(name string) bool {
+	rest, ok := strings.CutPrefix(name, auditFileName+".")
+	if !ok || rest == "" {
+		return false
+	}
+	for _, c := range rest {
+		if c < '0' || c > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+// auditNewName is the file the next audit file is written to before it takes the place of the current one.
+const auditNewName = auditFileName + ".new"
+
+// Problems ReadAudit and the remote history report when the current file does not carry on from the archives.
+const (
+	auditCurrentMissing = "the current audit file is missing although earlier audit files exist"
+	auditStartedOver    = "the audit file starts over although earlier audit files exist"
+	// AuditAnchorMissing is the problem when a current file that starts after line 1 has no matching earlier file.
+	AuditAnchorMissing = "the earlier audit file is missing or does not match"
+)
+
+// auditArchivesExist says whether the folder holds any rolled-over audit file. Only called when the answer decides
+// whether a missing or fresh-looking current file is tampering, so the folder listing is rare.
+func auditArchivesExist(dir string) bool {
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		return false
+	}
+	for _, e := range ents {
+		if IsAuditArchiveName(e.Name()) {
+			return true
+		}
+	}
+	return false
+}
+
+// AuditArchivesCurrentProblem is the problem for a current audit file that is missing (have is false), empty, or
+// starts at line 1 while archives exist: a roll-over never leaves such a file, so someone removed or replaced it.
+func AuditArchivesCurrentProblem(have bool, lines []AuditLine) string {
+	switch {
+	case !have || len(lines) == 0:
+		return auditCurrentMissing
+	case lines[0].Seq == 1:
+		return auditStartedOver
+	}
+	return ""
+}
+
+// ReadAudit returns the audit lines of the current audit file and the first problem in the chain ("" when it
+// verifies). After a roll-over the current file starts at a later line number; its first line must carry on from the
+// last line of the archive it follows, which is checked here. A current file that is missing, empty or starts at
+// line 1 while archives exist is a problem too, so a removed file cannot silently start a new chain.
 func ReadAudit(dir string) ([]AuditLine, string, error) {
 	f, err := os.Open(filepath.Join(dir, auditFileName)) //nolint:gosec // the program folder, administrators only
 	if errors.Is(err, os.ErrNotExist) {
+		// A roll-over that stopped between its two renames leaves the new file under its temporary name.
+		f, err = os.Open(filepath.Join(dir, auditNewName)) //nolint:gosec // the program folder, administrators only
+	}
+	if errors.Is(err, os.ErrNotExist) {
+		if auditArchivesExist(dir) {
+			return nil, AuditArchivesCurrentProblem(false, nil), nil
+		}
 		return nil, "", nil
 	}
 	if err != nil {
 		return nil, "", err
 	}
 	defer func() { _ = f.Close() }()
-	return VerifyAudit(f)
+	lines, problem, err := VerifyAudit(f)
+	if err != nil || problem != "" {
+		return lines, problem, err
+	}
+	if len(lines) == 0 || lines[0].Seq == 1 {
+		if auditArchivesExist(dir) {
+			return lines, AuditArchivesCurrentProblem(true, lines), nil
+		}
+		return lines, "", nil
+	}
+	return lines, verifyAuditAnchor(dir, lines[0]), nil
 }
 
-// VerifyAudit returns the verified prefix and the first problem in the chain, if any.
+// verifyAuditAnchor checks that the archive before the current file verifies and ends on the line the current
+// file's first line follows. Only that one archive is read, so the cost stays bounded.
+func verifyAuditAnchor(dir string, first AuditLine) string {
+	f, err := os.Open(filepath.Join(dir, AuditArchiveName(first.Seq-1))) //nolint:gosec // the program folder, administrators only
+	if err != nil {
+		return AuditAnchorMissing
+	}
+	defer func() { _ = f.Close() }()
+	return CheckAuditAnchor(f, first)
+}
+
+// CheckAuditAnchor reads an archive and says whether it verifies and ends on the line first follows ("" when it
+// does). The remote history uses it too, so both sides judge a roll-over the same way.
+func CheckAuditAnchor(archive io.Reader, first AuditLine) string {
+	prior, problem, err := VerifyAudit(archive)
+	if err != nil || problem != "" || len(prior) == 0 || prior[len(prior)-1].Seq != first.Seq-1 || prior[len(prior)-1].Hash != first.Prev {
+		return AuditAnchorMissing
+	}
+	return ""
+}
+
+// VerifyAudit returns the verified prefix and the first problem in the chain, if any. The first line is number 1 with
+// no previous hash, or, in a file that follows a roll-over, a later number whose previous hash is the last line of
+// the archive (checked by ReadAudit, which can see the archive; this function sees one stream).
 func VerifyAudit(r io.Reader) (lines []AuditLine, problem string, err error) {
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 0, 4096), auditMaxLine)
-	prev := ""
 	for sc.Scan() {
 		if len(lines) >= auditMaxLines {
-			return lines, "the audit file is too long", nil
+			return lines, auditTooLongProblem, nil
 		}
 		var l AuditLine
 		dec := json.NewDecoder(strings.NewReader(sc.Text()))
@@ -412,15 +520,22 @@ func VerifyAudit(r io.Reader) (lines []AuditLine, problem string, err error) {
 		if err := dec.Decode(&l); err != nil {
 			return lines, fmt.Sprintf("line %d is not valid", len(lines)+1), nil
 		}
-		switch {
-		case l.Seq != len(lines)+1:
-			return lines, fmt.Sprintf("line %d has the wrong number", len(lines)+1), nil
-		case l.Prev != prev:
-			return lines, fmt.Sprintf("line %d does not follow line %d", l.Seq, l.Seq-1), nil
-		case l.Hash != l.computeHash():
+		if len(lines) == 0 {
+			if l.Seq < 1 || (l.Seq == 1) != (l.Prev == "") {
+				return lines, "line 1 has the wrong number", nil
+			}
+		} else {
+			last := lines[len(lines)-1]
+			switch {
+			case l.Seq != last.Seq+1:
+				return lines, fmt.Sprintf("line %d has the wrong number", last.Seq+1), nil
+			case l.Prev != last.Hash:
+				return lines, fmt.Sprintf("line %d does not follow line %d", l.Seq, l.Seq-1), nil
+			}
+		}
+		if l.Hash != l.computeHash() {
 			return lines, fmt.Sprintf("line %d was changed", l.Seq), nil
 		}
-		prev = l.Hash
 		lines = append(lines, l)
 	}
 	if err := sc.Err(); err != nil {
@@ -429,11 +544,63 @@ func VerifyAudit(r io.Reader) (lines []AuditLine, problem string, err error) {
 	return lines, "", nil
 }
 
+// nextAuditSeq is the number the next audit line gets.
+func nextAuditSeq(lines []AuditLine) int {
+	if len(lines) == 0 {
+		return 1
+	}
+	return lines[len(lines)-1].Seq + 1
+}
+
+// auditLineAt finds the line with number seq among the lines of the current file.
+func auditLineAt(lines []AuditLine, seq int) (AuditLine, bool) {
+	for _, l := range lines {
+		if l.Seq == seq {
+			return l, true
+		}
+	}
+	return AuditLine{}, false
+}
+
 var auditMu sync.Mutex
 
+// Test seams: the rename that moves audit files and the wait between its retries.
+var (
+	auditRename    = os.Rename
+	auditRetryWait = 100 * time.Millisecond
+)
+
+// auditRenameTries is how often a rename is tried when another program (a virus scanner, an open history read) holds
+// the file for a moment.
+const auditRenameTries = 5
+
+// renameAudit renames from to to, trying again briefly because Windows refuses a rename while another program has
+// the file open without sharing.
+func renameAudit(from, to string) error {
+	var err error
+	for i := 0; i < auditRenameTries; i++ {
+		if err = auditRename(from, to); err == nil || errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		time.Sleep(auditRetryWait)
+	}
+	return err
+}
+
+// auditRollError is the plain answer when the audit file could not be moved: nothing was changed.
+func auditRollError(cause error) error {
+	return &ApplyError{Reason: ReasonSaveFailed, Cause: cause,
+		Message: "The change history could not be moved to a new file, so nothing was changed. Another program may have it open. Try again in a minute."}
+}
+
+// appendAudit adds one line to the current audit file. It never rolls the file over (ensureAuditRoom does that
+// before a change starts), so it cannot fail for that reason after the settings were applied.
 func appendAudit(dir string, l AuditLine) (AuditLine, error) {
 	auditMu.Lock()
 	defer auditMu.Unlock()
+	if err := promoteAuditNew(dir); err != nil {
+		return l, auditRollError(err)
+	}
 	lines, problem, err := ReadAudit(dir)
 	if err != nil {
 		return l, err
@@ -441,7 +608,7 @@ func appendAudit(dir string, l AuditLine) (AuditLine, error) {
 	if problem != "" {
 		return l, auditBroken(problem)
 	}
-	l.Seq = len(lines) + 1
+	l.Seq = nextAuditSeq(lines)
 	if len(lines) > 0 {
 		l.Prev = lines[len(lines)-1].Hash
 	}
@@ -451,19 +618,100 @@ func appendAudit(dir string, l AuditLine) (AuditLine, error) {
 	if err != nil {
 		return l, err
 	}
-	f, err := os.OpenFile(filepath.Join(dir, auditFileName), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600) //nolint:gosec // program folder
-	if err != nil {
-		return l, err
+	b = append(b, '\n')
+	return l, writeAuditFile(filepath.Join(dir, auditFileName), b, os.O_APPEND)
+}
+
+// ensureAuditRoom rolls the current audit file over when it holds auditRollLines lines (SWP-1126-4). It is its own
+// step that runs before a change touches any setting: if the roll fails the change is refused and nothing was
+// applied, so a setting is never applied without room to record it. The first line of the new file is a "roll" line
+// that carries on the numbers and hashes.
+func ensureAuditRoom(dir string) error {
+	auditMu.Lock()
+	defer auditMu.Unlock()
+	if err := promoteAuditNew(dir); err != nil {
+		return auditRollError(err)
 	}
-	if _, err := f.Write(append(b, '\n')); err != nil {
+	lines, problem, err := ReadAudit(dir)
+	if err != nil {
+		return applySaveError(err)
+	}
+	if problem != "" {
+		return auditBroken(problem)
+	}
+	if len(lines) < auditRollLines {
+		return nil
+	}
+	last := lines[len(lines)-1]
+	roll := AuditLine{Seq: last.Seq + 1, At: changeNow().UTC().Truncate(time.Second), Who: "local-admin", Verb: "roll",
+		Detail: "the change history moved to a new file (" + AuditArchiveName(last.Seq) + " holds the earlier lines)",
+		Before: last.After, After: last.After, Result: "rolled", Prev: last.Hash}
+	roll.Hash = roll.computeHash()
+	b, err := json.Marshal(roll)
+	if err != nil {
+		return applySaveError(err)
+	}
+	return rollAudit(dir, last, append(b, '\n'))
+}
+
+// writeAuditFile writes b to path and flushes it to disk. flag is os.O_APPEND to add to the file or os.O_TRUNC to
+// start it over.
+func writeAuditFile(path string, b []byte, flag int) error {
+	f, err := os.OpenFile(path, flag|os.O_CREATE|os.O_WRONLY, 0o600) //nolint:gosec // program folder
+	if err != nil {
+		return err
+	}
+	if _, err := f.Write(b); err != nil {
 		_ = f.Close()
-		return l, err
+		return err
 	}
 	if err := f.Sync(); err != nil {
 		_ = f.Close()
-		return l, err
+		return err
 	}
-	return l, f.Close()
+	return f.Close()
+}
+
+// rollAudit moves the full audit file to an archive named for its last line and starts a new file whose first line
+// (first, already chained to last) carries on the numbers and the hashes. Nothing is deleted. The order is
+// crash-safe: the new file is written and flushed under a temporary name first, then the current file is renamed to
+// the archive, then the temporary file takes its place. If the process stops between the two renames the current file
+// is missing and the temporary one is complete; promoteAuditNew and ReadAudit both handle that. An archive that
+// already exists is an error that refuses the change, never overwritten. Every failure is an error the caller must
+// treat as "refuse the change".
+func rollAudit(dir string, last AuditLine, first []byte) error {
+	cur := filepath.Join(dir, auditFileName)
+	archive := filepath.Join(dir, AuditArchiveName(last.Seq))
+	if _, err := os.Lstat(archive); err == nil {
+		return auditBroken("the earlier audit file " + AuditArchiveName(last.Seq) + " already exists")
+	}
+	tmp := filepath.Join(dir, auditNewName)
+	if err := writeAuditFile(tmp, first, os.O_TRUNC); err != nil {
+		return auditRollError(err)
+	}
+	if err := renameAudit(cur, archive); err != nil {
+		_ = os.Remove(tmp)
+		return auditRollError(err)
+	}
+	if err := renameAudit(tmp, cur); err != nil {
+		// The current file is missing and the temporary one is complete; the next call finishes the move.
+		return auditRollError(err)
+	}
+	return nil
+}
+
+// promoteAuditNew finishes a roll-over that stopped between its two renames. A failed rename is returned so the
+// caller refuses the change: going on would start a second file next to the complete temporary one.
+func promoteAuditNew(dir string) error {
+	cur := filepath.Join(dir, auditFileName)
+	if _, err := os.Lstat(cur); err == nil {
+		return nil
+	}
+	tmp := filepath.Join(dir, auditNewName)
+	if _, err := os.Lstat(tmp); err != nil {
+		return nil //nolint:nilerr // no temporary file: nothing to finish
+	}
+	return renameAudit(tmp, cur)
 }
 
 // ---- snapshots and the pending marker ----
@@ -780,6 +1028,11 @@ func (m *Manager) change(op ChangeOp, next func(cur Config, dir string) (Config,
 		res.Config = cur
 		return res, refused("That is already how it is set. Nothing was changed.")
 	}
+	// Room for the outcome line is made first, as its own step: a failed roll refuses the change before any setting
+	// is touched, so nothing is ever applied that could not be recorded.
+	if err := ensureAuditRoom(dir); err != nil {
+		return res, err
+	}
 	// The snapshot of "before" is named for the line the outcome will get, so a roll-back finds the newest.
 	lines, problem, rerr := ReadAudit(dir)
 	if rerr != nil {
@@ -788,7 +1041,7 @@ func (m *Manager) change(op ChangeOp, next func(cur Config, dir string) (Config,
 	if problem != "" {
 		return res, auditBroken(problem)
 	}
-	seq := len(lines) + 1
+	seq := nextAuditSeq(lines)
 	snap, err := writeSnapshot(dir, seq, cur)
 	if err != nil {
 		return res, applySaveError(err)
@@ -799,14 +1052,15 @@ func (m *Manager) change(op ChangeOp, next func(cur Config, dir string) (Config,
 	}
 	ar, aerr := m.ApplyConfig(want)
 	if aerr != nil {
-		// ApplyConfig already put the previous settings back.
-		_ = os.Remove(filepath.Join(dir, pendingFileName))
-		_ = os.Remove(filepath.Join(dir, snap))
+		// ApplyConfig already put the previous settings back. The marker and snapshot go only once the line is
+		// written: if it cannot be, they stay and the next change command writes the missing line.
 		line.Result, line.After = "refused", before
 		line.Detail += " (not applied)"
 		if _, e := appendAudit(dir, line); e != nil {
 			return res, e
 		}
+		_ = os.Remove(filepath.Join(dir, pendingFileName))
+		_ = os.Remove(filepath.Join(dir, snap))
 		return res, aerr
 	}
 	res.Restarted, res.Config = ar.Restarted, want
@@ -825,31 +1079,45 @@ func (m *Manager) change(op ChangeOp, next func(cur Config, dir string) (Config,
 				// The roll-back did not take. The snapshot and the marker stay, so the next change command tries again.
 				line.Result = "rollback-failed"
 			} else {
-				_ = os.Remove(filepath.Join(dir, snap)) // it equals the settings now in force: nothing to go back to
 				line.Result, line.After = "rolled-back", before
 			}
 			l, aerr := appendAudit(dir, line)
+			if aerr != nil {
+				// No line was written: the marker and the snapshot stay, so the next change command finishes the record.
+				return res, aerr
+			}
 			if rb == nil {
 				_ = os.Remove(filepath.Join(dir, pendingFileName))
-			}
-			if aerr != nil {
-				return res, aerr
+				_ = os.Remove(filepath.Join(dir, snap)) // it equals the settings now in force: nothing to go back to
 			}
 			res.Line, res.Config = l, cur
 			return res, unhealthyError(rb == nil, running)
 		}
 	}
 	l, aerr := appendAudit(dir, line)
-	_ = os.Remove(filepath.Join(dir, pendingFileName))
-	pruneSnapshots(dir)
 	if aerr != nil {
+		// The change is in force but has no line. The marker stays, so the next change command undoes it and says so.
 		return res, aerr
 	}
+	_ = os.Remove(filepath.Join(dir, pendingFileName))
+	pruneSnapshots(dir)
 	res.Line = l
 	return res, nil
 }
 
+// auditSeqFinished says whether the change whose outcome line is number seq wrote that line. A line that is no longer
+// in the current file was written before a roll-over, so it finished.
+func auditSeqFinished(lines []AuditLine, seq int) bool {
+	if l, ok := auditLineAt(lines, seq); ok {
+		return l.Result != "rollback-failed"
+	}
+	return len(lines) > 0 && seq < lines[0].Seq
+}
+
 func auditBroken(problem string) error {
+	if problem == auditTooLongProblem {
+		return &ApplyError{Reason: ReasonAuditBroken, Message: "The change history file is full, so nothing was changed. An administrator must look at " + changeDirName + " in the program folder."}
+	}
 	return &ApplyError{Reason: ReasonAuditBroken, Message: "The change history does not verify (" + problem + "). Nothing was changed. An administrator must look at " + changeDirName + " in the program folder."}
 }
 
@@ -904,7 +1172,7 @@ func (m *Manager) recoverPending(_ string, dir string) (recovered bool, err erro
 	if problem != "" {
 		return false, auditBroken(problem)
 	}
-	finished := len(lines) >= p.Seq && lines[p.Seq-1].Result != "rollback-failed"
+	finished := auditSeqFinished(lines, p.Seq)
 	for _, l := range lines {
 		if l.Ref == p.Seq && (l.Result == "recovered" || l.Result == "recover-failed") {
 			finished = true // an earlier recovery wrote its line and died before it removed the marker
@@ -966,7 +1234,29 @@ func (m *Manager) History() (ConfigHistory, error) {
 		return ConfigHistory{}, errors.New("The change history could not be read. Run this as an administrator") //nolint:staticcheck // shown to the person as a sentence
 	}
 	_, pendingErr := os.Stat(filepath.Join(dir, pendingFileName))
+	if problem == "" && len(lines) > 0 && len(lines) < historyKeep && lines[0].Seq > 1 {
+		// Just after a roll-over the current file is short: the newest lines of the archive before it (which
+		// ReadAudit has just verified) fill the list, so the history does not seem to start over.
+		lines = append(auditArchiveTail(dir, lines[0].Seq-1, historyKeep-len(lines)), lines...)
+	}
 	return HistoryFromAudit(lines, problem, pendingErr == nil), nil
+}
+
+// auditArchiveTail returns the last n lines of the archive that ends on line lastSeq, or nothing if it cannot be read.
+func auditArchiveTail(dir string, lastSeq, n int) []AuditLine {
+	f, err := os.Open(filepath.Join(dir, AuditArchiveName(lastSeq))) //nolint:gosec // the program folder, administrators only
+	if err != nil {
+		return nil
+	}
+	defer func() { _ = f.Close() }()
+	lines, problem, err := VerifyAudit(f)
+	if err != nil || problem != "" || len(lines) == 0 {
+		return nil
+	}
+	if len(lines) > n {
+		lines = lines[len(lines)-n:]
+	}
+	return lines
 }
 
 // HistoryFromAudit keeps the newest changes from the verified prefix.

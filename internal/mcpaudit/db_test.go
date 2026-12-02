@@ -216,7 +216,7 @@ func TestLedgerKeepsAtMostMaxEvents(t *testing.T) {
 	}
 	defer func() { _ = db.Close() }()
 	// Fill the table in one statement (the cap is checked by Record), then write until the check has run.
-	if _, err := mcpaudit.ExecForTest(db, `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<?) INSERT INTO audit_events(ts,profile_id,profile_rev,kind) SELECT CAST(strftime('%s','now') AS INTEGER)*1000,'p',1,'end' FROM n`, mcpaudit.MaxEvents+500); err != nil {
+	if _, err := mcpaudit.ExecForTest(db, `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<?) INSERT INTO audit_events(ts,profile_id,profile_rev,kind) SELECT CAST(strftime('%s','now') AS INTEGER)*1000,'p'||(i%10),1,'end' FROM n`, mcpaudit.MaxEvents+500); err != nil {
 		t.Fatal(err)
 	}
 	for i := 0; i < 1000; i++ {
@@ -344,7 +344,7 @@ func downgradeStoreToV4(t *testing.T, dir string) {
 		t.Fatal(err)
 	}
 	defer func() { _ = raw.Close() }()
-	for _, q := range []string{"ALTER TABLE profiles DROP COLUMN code", "PRAGMA user_version=4"} {
+	for _, q := range []string{"ALTER TABLE profiles DROP COLUMN code", "ALTER TABLE audit_events DROP COLUMN repeats", "PRAGMA user_version=4"} {
 		if _, err := raw.Exec(q); err != nil {
 			t.Fatal(err)
 		}
@@ -390,8 +390,8 @@ func TestUpgradeKeepsACopyOfTheOlderStore(t *testing.T) {
 	if got := userVersionOf(t, bak); got != 4 {
 		t.Fatalf("the copy is at version %d, want the older store's 4", got)
 	}
-	if got := userVersionOf(t, filepath.Join(dir, mcpaudit.FileName)); got != 5 {
-		t.Fatalf("the store is at version %d after the open, want 5", got)
+	if got := userVersionOf(t, filepath.Join(dir, mcpaudit.FileName)); got != 6 {
+		t.Fatalf("the store is at version %d after the open, want 6", got)
 	}
 	if _, err := db.Get(ctx, "h1"); err != nil {
 		t.Fatalf("the upgraded store lost the grant: %v", err)

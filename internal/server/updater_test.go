@@ -478,6 +478,46 @@ func TestUpdaterSaveFailureIs500(t *testing.T) {
 	}
 }
 
+// A refused value is the person's input (400); a failed save is ours (500). Each answer is checked on its own, and a refused
+// value must stay a 400 even when the settings folder cannot be written, because it is refused before any save is tried (BL-663).
+func TestSettingsPutAnswers400ForARefusedValueAnd500ForAFailedSave(t *testing.T) {
+	setVersion(t, "0.1.0-rc.47")
+	k, _ := rcKey(t)
+	good := NewUpdater(t.TempDir(), []update.Key{k})
+	file := filepath.Join(t.TempDir(), "afile")
+	if err := writeFileForTest(file, "x"); err != nil {
+		t.Fatal(err)
+	}
+	broken := NewUpdater(file, []update.Key{k}) // the "folder" is a file, so a save fails
+	put := func(u *Updater, body string) (int, string) {
+		rec := request(updHandler(u), http.MethodPut, "/api/update/settings", body, true)
+		return rec.Code, rec.Body.String()
+	}
+	for _, bad := range []string{`{"intervalMinutes":1}`, `{"intervalMinutes":99999999}`, `{"intervalMinutes":-5}`} {
+		for name, u := range map[string]*Updater{"writable folder": good, "unwritable folder": broken} {
+			code, body := put(u, bad)
+			if code != http.StatusBadRequest || !strings.Contains(body, "check interval") {
+				t.Errorf("%s, %s: %d %s, want 400 naming the check interval", name, bad, code, body)
+			}
+		}
+	}
+	for _, bad := range []string{`nope`, `{"auto":"yes"}`} {
+		if code, body := put(good, bad); code != http.StatusBadRequest {
+			t.Errorf("%s: %d %s, want 400", bad, code, body)
+		}
+	}
+	if s := good.Settings(); s.IntervalMinutes != defaultUpdateMinutes(good.channel) {
+		t.Errorf("a refused value was kept: %+v", s)
+	}
+	code, body := put(broken, `{"auto":true,"intervalMinutes":60}`)
+	if code != http.StatusInternalServerError || !strings.Contains(body, "could not save") {
+		t.Errorf("a failed save: %d %s, want 500 saying it could not save", code, body)
+	}
+	if code, body := put(good, `{"auto":true,"intervalMinutes":60}`); code != http.StatusOK {
+		t.Errorf("a good value on a writable folder: %d %s, want 200", code, body)
+	}
+}
+
 func TestDefaultIntervalFollowsTheChannel(t *testing.T) {
 	k, _ := rcKey(t)
 	setVersion(t, "0.1.0")
