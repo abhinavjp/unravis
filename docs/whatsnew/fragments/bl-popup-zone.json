@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "highlights": [],
+  "changes": [
+    "The Redis and MongoDB connect windows now show the time of the last good read with its date and time zone, the same as the status cards, instead of a bare hour and minute."
+  ]
+}

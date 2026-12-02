@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy, tick, untrack } from 'svelte';
-  import { BlackboxError, blackboxApi, refusalText, type ThisPc } from '../lib/blackbox';
+  import { BlackboxError, blackboxApi, refusalText, shownTime, type ThisPc } from '../lib/blackbox';
+  import { timeZone } from '../lib/timeZone.svelte';
   import { BB_REFUSAL } from '../lib/copy/blackboxCopy';
   import { SOURCES_TEXT } from '../lib/copy/wizardSourcesCopy';
   import { MONGOX_TEXT as T } from '../lib/copy/blackboxMongoConnectCopy';
@@ -52,12 +53,14 @@
   let databases = $state<number | undefined>(undefined);
   $effect(() => { void thisPc; fresh = null; });
   const pc = $derived(fresh ?? thisPc);
-  const section = $derived(mongoSectionOf(pc, clock));
+  /** A recorded time, in the zone the rest of the page uses (the same words as the status cards). */
+  const when = (iso: string): string => shownTime(iso, timeZone.zone);
+  const section = $derived(mongoSectionOf(pc, when));
   const flow = $derived(flowOf(section, databases));
 
   // The shared startMode is typed for Redis kinds, so it does not take "wide".
   const modeFor = (s: MongoSection): Mode => (s.kind === 'recording' ? 'manage' : 'flow');
-  let mode = $state<Mode>(untrack(() => modeFor(mongoSectionOf(thisPc, clock))));
+  let mode = $state<Mode>(untrack(() => modeFor(mongoSectionOf(thisPc, when))));
   let step = $state(1);
   let skip2 = $state<Skip2>('none');
   let busy = $state<'' | 'save' | 'check'>('');
@@ -88,7 +91,7 @@
 
   function begin() {
     token++;
-    mode = modeFor(mongoSectionOf(thisPc, clock));
+    mode = modeFor(mongoSectionOf(thisPc, when));
     step = 1; skip2 = 'none'; busy = ''; databases = undefined; everChecked = false; accepted = false; wideAsked = false;
     wipe(); result = ''; bad = false; confirming = false; replacing = false; scriptShown = false; copyNote = ''; undoNote = '';
   }
@@ -141,7 +144,7 @@
   }
 
   function sayTest(found: ThisPc): string {
-    const sec = mongoSectionOf(found, clock);
+    const sec = mongoSectionOf(found, when);
     if (sec.kind !== 'recording') return resultText(flowOf(sec), new Date());
     const count = databasesText(databases);
     const line = X.connectedTo(address.trim()) + (count === '' ? '' : ' ' + count) + '.' + (sec.lastOK ? T.lastRead(sec.lastOK) : '');
@@ -151,7 +154,7 @@
   async function testLogin() {
     const found = await sendAndRead();
     if (!found) return;
-    const sec = mongoSectionOf(found, clock);
+    const sec = mongoSectionOf(found, when);
     result = sayTest(found);
     bad = sec.kind !== 'recording';
     if (mode === 'manage' && sec.kind !== 'recording') mode = 'flow';
@@ -161,7 +164,7 @@
   async function testScript() {
     const found = await sendAndRead();
     if (!found) return;
-    const sec = mongoSectionOf(found, clock);
+    const sec = mongoSectionOf(found, when);
     if (sec.kind === 'recording') { skip2 = 'none'; await go(4); return; }
     fail(sec.kind === 'refused' ? sayTest(found) + ' ' + T.stillRefused : sayTest(found));
   }
@@ -175,7 +178,7 @@
       const found = await blackboxApi.mongoCheck();
       if (t !== token) return;
       take(found);
-      const sec = mongoSectionOf(found, clock);
+      const sec = mongoSectionOf(found, when);
       result = sayTest(found);
       bad = sec.kind !== 'recording';
       if (sec.kind !== 'recording') mode = 'flow';
