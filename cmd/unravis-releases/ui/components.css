@@ -425,7 +425,8 @@ details.panel[open]>summary .ch{transform:none}
   .overview-needs li > a{grid-column:2;justify-self:start}
   .overview .st-l,.runs-table .st-l,.mach .st-l{display:inline}
   .disclosure-body{padding-left:0}
-  .seg button{padding:0 6px;gap:4px}
+  .seg{display:flex;max-width:100%;overflow-x:auto}
+  .seg button{padding:0 6px;gap:4px;flex:0 0 auto}
   .runs-table,.runs-table tbody{display:block}
   .runs-table thead{display:none}
   .runs-table tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) auto;gap:4px 8px;padding:8px 0;border-bottom:1px solid var(--line)}
