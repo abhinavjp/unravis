@@ -14,7 +14,7 @@ Selection starts from a base commit: the head of the newest successful `ci.yml` 
 | push to `develop` | yes, from the base above |
 | promotion pull request, push to `master`, `schedule` (nightly 01:17 UTC), manual run | never: everything runs |
 
-`ci.yml` job `changes` runs `tools/ci/impact.mjs` and exposes `run_go`, `packages`, `shards_win`, `of_win`, `shards_race`, `of_race`. The Go jobs (`go-tests`, `go-race`, `linux-tests`) skip when `run_go=false`, and shard only the selected packages when it is true (`shard-go-packages.mjs --packages`). Shard counts follow the weighted selection (about 300 s of work per shard). `build` and `linux-gates` expect `skipped` for those jobs exactly when `run_go=false`; anything else (failed, cancelled, skipped by accident) fails the gate.
+`ci.yml` job `changes` runs `tools/ci/impact.mjs` and exposes `run_go` and `packages`. The Go jobs (`go-tests`, `go-race`, `linux-tests`) skip when `run_go=false`, and split only the selected packages over the same 4 shards when it is true (`shard-go-packages.mjs --packages`). The matrix stays a fixed 4 (the local pipeline, `internal/localci`, cannot evaluate a matrix built from an expression); a shard that gets no impacted package runs the small package `internal/jcs` as a placeholder so the steps after it still have a result. A full run never pads: an empty shard there fails. `build` and `linux-gates` expect `skipped` for those jobs exactly when `run_go=false`; anything else (failed, cancelled, skipped by accident) fails the gate.
 
 ## The map (`tools/ci/impact-map.json`)
 

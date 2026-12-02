@@ -86,10 +86,6 @@ jobs:
       selected: ${{ steps.impact.outputs.selected }}
       run_go: ${{ steps.impact.outputs.run_go }}
       packages: ${{ steps.impact.outputs.packages }}
-      shards_win: ${{ steps.impact.outputs.shards_win }}
-      of_win: ${{ steps.impact.outputs.of_win }}
-      shards_race: ${{ steps.impact.outputs.shards_race }}
-      of_race: ${{ steps.impact.outputs.of_race }}
     steps:
       - name: Check out the code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -142,8 +138,6 @@ jobs:
           out="${RUNNER_TEMP}/impact.out"; : > "$out"
           full() {
             echo "selected=false" >> "$GITHUB_OUTPUT"; echo "run_go=true" >> "$GITHUB_OUTPUT"; echo "packages=all" >> "$GITHUB_OUTPUT"
-            echo "shards_win=[1,2,3,4]" >> "$GITHUB_OUTPUT"; echo "of_win=4" >> "$GITHUB_OUTPUT"
-            echo "shards_race=[1,2,3,4]" >> "$GITHUB_OUTPUT"; echo "of_race=4" >> "$GITHUB_OUTPUT"
             echo "### Full run (no impact selection)" >> "$GITHUB_STEP_SUMMARY"; echo "$1" >> "$GITHUB_STEP_SUMMARY"
             echo "Full run: $1"
           }
@@ -226,7 +220,7 @@ jobs:
     # (self-test: node tools/ci/test-shard.mjs). The weights in tools/ci/go-shard-weights.json only balance
     # the load; a missing or stale number makes a shard slower, it never drops a package.
     # On a push to develop the shard count and the package list come from the impact selection (docs/ci/IMPACT-SELECTION.md); every other run is 4 shards of everything.
-    name: go-tests (${{ matrix.shard }}/${{ needs.changes.outputs.of_win }})
+    name: go-tests (${{ matrix.shard }}/4)
     needs: changes
     if: ${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.run_go == 'true' }}
     runs-on: windows-2022
@@ -234,7 +228,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON(needs.changes.outputs.shards_win) }}
+        shard: [1, 2, 3, 4]
     steps:
       - name: Check out the code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -261,11 +255,10 @@ jobs:
             go-build-${{ runner.os }}-shard${{ matrix.shard }}-${{ hashFiles('go.sum') }}-
             go-build-${{ runner.os }}-shard${{ matrix.shard }}-
 
-      - name: Go - tests (shard ${{ matrix.shard }} of ${{ needs.changes.outputs.of_win }})
+      - name: Go - tests (shard ${{ matrix.shard }} of 4)
         shell: bash
         env:
           SELECTED_PACKAGES: ${{ needs.changes.outputs.packages }}
-          OF: ${{ needs.changes.outputs.of_win }}
         run: |
           set -euo pipefail
           # The split itself is tested first, and a shard that comes back empty fails (it would otherwise run no tests and pass).
@@ -273,9 +266,14 @@ jobs:
           # "all" (every run but a selected push to develop) splits go list ./...; otherwise only the impacted packages are split.
           list=()
           if [ "$SELECTED_PACKAGES" != "all" ]; then printf '%s\n' $SELECTED_PACKAGES > "$RUNNER_TEMP/packages.txt"; list=(--packages "$RUNNER_TEMP/packages.txt"); fi
-          node tools/ci/shard-go-packages.mjs --check --of "$OF" "${list[@]}"
-          packages="$(node tools/ci/shard-go-packages.mjs --shard "${{ matrix.shard }}" --of "$OF" "${list[@]}")"
-          [ -n "$packages" ] || { echo "::error::Shard ${{ matrix.shard }} has no packages."; exit 1; }
+          node tools/ci/shard-go-packages.mjs --check --of 4 "${list[@]}"
+          packages="$(node tools/ci/shard-go-packages.mjs --shard "${{ matrix.shard }}" --of 4 "${list[@]}")"
+          if [ -z "$packages" ]; then
+            # A selected push to develop can leave a shard without a package. It runs one small, stable package so the steps after it still have a result.
+            # A full run never pads: an empty shard there means the split is broken.
+            [ "$SELECTED_PACKAGES" != "all" ] || { echo "::error::Shard ${{ matrix.shard }} has no packages."; exit 1; }
+            packages="api-audit-explorer/internal/jcs"; echo "No impacted package for this shard; running $packages as a placeholder."
+          fi
           echo "$packages"
           # shellcheck disable=SC2086
           go test -p 2 -timeout 25m $packages
@@ -768,7 +766,7 @@ jobs:
   # The Linux Go tests (CGO off, coverage profile), in 4 shards that run side by side. The shards use the same package split and weights file as
   # go-race (a Linux run of the same tests), so each shard takes about a quarter of what the single linux-gates run took.
   linux-tests:
-    name: linux-tests (${{ matrix.shard }}/${{ needs.changes.outputs.of_race }})
+    name: linux-tests (${{ matrix.shard }}/4)
     needs: changes
     if: ${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.run_go == 'true' }}
     runs-on: ubuntu-24.04
@@ -776,7 +774,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON(needs.changes.outputs.shards_race) }}
+        shard: [1, 2, 3, 4]
     steps:
       - name: Check out the code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -786,20 +784,24 @@ jobs:
         with:
           go-version-file: go.mod
 
-      - name: Go - tests (shard ${{ matrix.shard }} of ${{ needs.changes.outputs.of_race }}, compared with the baseline)
+      - name: Go - tests (shard ${{ matrix.shard }} of 4, compared with the baseline)
         env:
           CGO_ENABLED: "0"
           SELECTED_PACKAGES: ${{ needs.changes.outputs.packages }}
-          OF: ${{ needs.changes.outputs.of_race }}
         run: |
           set +e
           # The split is tested first, and a shard that comes back empty fails (it would otherwise run no tests and pass).
           node tools/ci/test-shard.mjs || exit 1
           list=()
           if [ "$SELECTED_PACKAGES" != "all" ]; then printf '%s\n' $SELECTED_PACKAGES > "$RUNNER_TEMP/packages.txt"; list=(--packages "$RUNNER_TEMP/packages.txt"); fi
-          node tools/ci/shard-go-packages.mjs --check --of "$OF" --weights tools/ci/go-race-shard-weights.json "${list[@]}" || exit 1
-          packages="$(node tools/ci/shard-go-packages.mjs --shard "${{ matrix.shard }}" --of "$OF" --weights tools/ci/go-race-shard-weights.json "${list[@]}")"
-          [ -n "$packages" ] || { echo "::error::Linux test shard ${{ matrix.shard }} has no packages."; exit 1; }
+          node tools/ci/shard-go-packages.mjs --check --of 4 --weights tools/ci/go-race-shard-weights.json "${list[@]}" || exit 1
+          packages="$(node tools/ci/shard-go-packages.mjs --shard "${{ matrix.shard }}" --of 4 --weights tools/ci/go-race-shard-weights.json "${list[@]}")"
+          if [ -z "$packages" ]; then
+            # A selected push to develop can leave a shard without a package. It runs one small, stable package so the steps after it still have a result.
+            # A full run never pads: an empty shard there means the split is broken.
+            [ "$SELECTED_PACKAGES" != "all" ] || { echo "::error::Linux test shard ${{ matrix.shard }} has no packages."; exit 1; }
+            packages="api-audit-explorer/internal/jcs"; echo "No impacted package for this shard; running $packages as a placeholder."
+          fi
           echo "$packages"
           # shellcheck disable=SC2086
           go test -count=1 -timeout 25m -coverprofile=go-linux.cover -skip '^TestRunHost(KeepsRecordingWhenThePortIsBusyAndTakesItLater|StopWhileWaitingForAPortReturns)$' -json $packages > go-test.json
@@ -864,7 +866,7 @@ jobs:
     # package takes under -race on a 4-core runner). Every package is in exactly one shard (--check, and an empty shard fails), each shard
     # has the same -skip, -timeout, data-race grep and baseline comparison the single run had, and `build` needs every shard.
     # The weights only balance the load; a missing or stale number makes a shard slower, it never drops a package.
-    name: go-race (${{ matrix.shard }}/${{ needs.changes.outputs.of_race }})
+    name: go-race (${{ matrix.shard }}/4)
     needs: changes
     if: ${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.run_go == 'true' }}
     runs-on: ubuntu-24.04
@@ -872,7 +874,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON(needs.changes.outputs.shards_race) }}
+        shard: [1, 2, 3, 4]
     steps:
       - name: Check out the code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -898,20 +900,24 @@ jobs:
             go-race-build-${{ runner.os }}-shard${{ matrix.shard }}-${{ hashFiles('go.sum') }}-
             go-race-build-${{ runner.os }}-shard${{ matrix.shard }}-
 
-      - name: Go - race detector (shard ${{ matrix.shard }} of ${{ needs.changes.outputs.of_race }}, compared with the baselines)
+      - name: Go - race detector (shard ${{ matrix.shard }} of 4, compared with the baselines)
         env:
           CGO_ENABLED: "1"
           SELECTED_PACKAGES: ${{ needs.changes.outputs.packages }}
-          OF: ${{ needs.changes.outputs.of_race }}
         run: |
           set +e
           # The split itself is tested first, and a shard that comes back empty fails (it would otherwise run no tests and pass).
           node tools/ci/test-shard.mjs || exit 1
           list=()
           if [ "$SELECTED_PACKAGES" != "all" ]; then printf '%s\n' $SELECTED_PACKAGES > "$RUNNER_TEMP/packages.txt"; list=(--packages "$RUNNER_TEMP/packages.txt"); fi
-          node tools/ci/shard-go-packages.mjs --check --of "$OF" --weights tools/ci/go-race-shard-weights.json "${list[@]}" || exit 1
-          packages="$(node tools/ci/shard-go-packages.mjs --shard "${{ matrix.shard }}" --of "$OF" --weights tools/ci/go-race-shard-weights.json "${list[@]}")"
-          [ -n "$packages" ] || { echo "::error::Race shard ${{ matrix.shard }} has no packages."; exit 1; }
+          node tools/ci/shard-go-packages.mjs --check --of 4 --weights tools/ci/go-race-shard-weights.json "${list[@]}" || exit 1
+          packages="$(node tools/ci/shard-go-packages.mjs --shard "${{ matrix.shard }}" --of 4 --weights tools/ci/go-race-shard-weights.json "${list[@]}")"
+          if [ -z "$packages" ]; then
+            # A selected push to develop can leave a shard without a package. It runs one small, stable package so the steps after it still have a result.
+            # A full run never pads: an empty shard there means the split is broken.
+            [ "$SELECTED_PACKAGES" != "all" ] || { echo "::error::Race shard ${{ matrix.shard }} has no packages."; exit 1; }
+            packages="api-audit-explorer/internal/jcs"; echo "No impacted package for this shard; running $packages as a placeholder."
+          fi
           echo "$packages"
           # shellcheck disable=SC2086
           go test -race -count=1 -timeout 25m -skip '^TestRunHost(KeepsRecordingWhenThePortIsBusyAndTakesItLater|StopWhileWaitingForAPortReturns)$' -json $packages > go-race.json

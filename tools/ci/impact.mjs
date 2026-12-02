@@ -13,8 +13,6 @@ import { classify, withDependents, loadGoGraph, globMatch } from './fast-scope.m
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const loadMap = (p = path.join(here, 'impact-map.json')) => JSON.parse(fs.readFileSync(p, 'utf8'));
-/** Seconds of work one shard should carry; fewer packages get fewer shards. */
-export const SHARD_TARGET_SECONDS = 300;
 const any = (globs, f) => (globs || []).some((g) => globMatch(g, f));
 
 /** Seconds a package list takes, from a weights file ({default, weights}); packages not listed count as the default. */
@@ -151,12 +149,7 @@ function main() {
   emit('uiaudit_screens', r.e2e.screens.join(' '));
   emit('docs_check', r.docsCheck); emit('screenshots', r.screenshots); emit('exe', r.exe); emit('sidecar', r.sidecar);
   emit('powershell', r.powershell); emit('lint', r.lint);
-  // Jobs and shards: a shard job costs about a minute to start, so a small selection gets fewer shards (never zero: the job's `if` skips it).
-  const pkgs = r.widen ? ctx.allPackages : r.packages;
-  const shards = (cfg) => { const n = r.widen ? 4 : Math.min(4, Math.max(1, Math.ceil(weigh(cfg, pkgs) / SHARD_TARGET_SECONDS))); return { n, list: JSON.stringify(Array.from({ length: n }, (_, i) => i + 1)) }; };
-  const sw = shards(ctx.weights.tests), sr = shards(ctx.weights.race);
   emit('run_go', r.widen || r.packages.length > 0); emit('run_web', r.web); emit('run_sidecar', r.sidecar); emit('run_powershell', r.powershell);
-  emit('shards_win', sw.list); emit('of_win', sw.n); emit('shards_race', sr.list); emit('of_race', sr.n);
   const report = { label, base, head, at: new Date().toISOString(), ...r, e2e: { ...r.e2e, total: ctx.allSpecs.length }, packages: r.packages };
   const rp = opt('--report', '');
   if (rp) fs.writeFileSync(rp, JSON.stringify(report, null, 1));
