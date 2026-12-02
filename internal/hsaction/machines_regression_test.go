@@ -13,8 +13,9 @@ func TestRegressionStartWithoutHeartbeatAndDebounce(t *testing.T) {
 	dir, _ := store(t, "old")
 	calls := 0
 	env := Env{Dir: dir, Actor: "cli", Host: func() (string, error) { return "here", nil }, Spawn: func(string, []string, string) error { calls++; return nil }}
+	exe := goodStartExe(t)
 	for _, tc := range []struct{ name, host, want string }{{"drained-local", "here", "started"}, {"drained-remote", "elsewhere", "other-pc"}} {
-		if err := localci.WriteStart(dir, tc.name, localci.StartInfo{Host: tc.host}); err != nil {
+		if err := localci.WriteStart(dir, tc.name, localci.StartInfo{Host: tc.host, Exe: exe}); err != nil {
 			t.Fatal(err)
 		}
 		r := Run(env, "machines.start", MachineArgs{Name: tc.name})

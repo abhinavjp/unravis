@@ -220,6 +220,13 @@ func machinesStart(env Env, a *MachineArgs) step {
 			res.Message = a.Name + ": this agent belongs to another PC"
 			break
 		}
+		if cerr := checkStartInfo(info.Exe, info.Args, env.Dir); cerr != nil {
+			// SWP-1129-4: the file can be written by anything that reaches the state folder, so it is not trusted to name a program.
+			d.Outcome = "no-start-info"
+			res.Status = Refused
+			res.Message = a.Name + ": the saved start information is not safe to use (" + cerr.Error() + "); start the agent by hand once"
+			break
+		}
 		spawn := env.Spawn
 		if spawn == nil {
 			spawn = spawnDetached
