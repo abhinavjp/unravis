@@ -4,7 +4,7 @@
   import { BB_REFUSAL } from '../lib/copy/blackboxCopy';
   import { REDISX_TEXT as T } from '../lib/copy/blackboxRedisConnectCopy';
   import { redisBodyOk, redisCredentialBody, redisSectionOf } from '../lib/blackboxRedis';
-  import { READ_ONLY_USER, aclPart, clock, mayCheck, resultText, scriptWithPassword, skip2For, splitTicks, startMode, step1Plan, stepDots, stepTwoText, undoPart, type Mode, type Skip2 } from '../lib/blackboxRedisFlow';
+  import { READ_ONLY_USER, aclPart, clock, mayCheck, resultText, scriptWithPasswordHash, skip2For, splitTicks, startMode, step1Plan, stepDots, stepTwoText, undoPart, type Mode, type Skip2 } from '../lib/blackboxRedisFlow';
   import { TOUR_TEXT as TT } from '../lib/copy/blackboxTourCopy';
   import WizardDialog from './blackboxWizard/WizardDialog.svelte';
 
@@ -27,7 +27,6 @@
   let dialog = $state<ReturnType<typeof WizardDialog> | null>(null);
   let resultEl = $state<HTMLElement | null>(null);
   let keepEl = $state<HTMLButtonElement | null>(null);
-  let scriptArea = $state<HTMLTextAreaElement | null>(null);
   let undoArea = $state<HTMLTextAreaElement | null>(null);
 
   // What the last Check read. A newer answer from the page replaces it.
@@ -59,11 +58,10 @@
   let token = 0;
 
   const plan = $derived(step1Plan(section, accepted, busy !== '', everChecked));
-  // The script on screen keeps the placeholder unless Show is on; the real text is built only when Copy is pressed.
-  const typed = $derived(showNew ? scriptWithPassword(section.script, newPassword) : section.script);
-  const scriptForCopy = () => aclPart(scriptWithPassword(section.script, newPassword));
+  // The script on screen always keeps the placeholder. Copy puts a one-way hash of the password in, never the password.
+  const scriptForCopy = async () => aclPart(await scriptWithPasswordHash(section.script, newPassword));
   // The script box holds only the lines that make the user; the undo text lives in the "Undo later" disclosure.
-  const acl = $derived(aclPart(typed));
+  const acl = $derived(aclPart(section.script));
   const undo = $derived(undoPart(section.script));
   const dots = $derived(stepDots(step, skip2));
   const shown = $derived(busy !== '' ? '' : result !== '' ? result : everChecked || mode === 'manage' ? '' : section.kind === 'old' ? T.old : section.line);
@@ -303,9 +301,9 @@
       <div class="script" id="{uid}-script" hidden={!scriptShown}>
         <p class="note">{T.scriptNote}</p>
         <label for="{uid}-script-text">{T.scriptLabel}</label>
-        <textarea id="{uid}-script-text" readonly spellcheck={false} rows={Math.max(3, Math.min(10, acl.split('\n').length + 1))} value={acl} bind:this={scriptArea}></textarea>
+        <textarea id="{uid}-script-text" readonly spellcheck={false} rows={Math.max(3, Math.min(10, acl.split('\n').length + 1))} value={acl}></textarea>
         <div class="row">
-          <button type="button" class="secondary-button" onclick={() => void copy(scriptForCopy(), showNew ? scriptArea : null,(n) => { copyNote = n; })}>{T.copyScript}</button>
+          <button type="button" class="secondary-button" onclick={async () => { await copy(await scriptForCopy(), null, (n) => { copyNote = n; }); }}>{T.copyScript}</button>
           <span class="note" role="status">{copyNote}</span>
         </div>
       </div>

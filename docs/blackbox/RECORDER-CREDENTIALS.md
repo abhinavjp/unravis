@@ -32,8 +32,12 @@ There is no Mongo collector (BL-797, owner go given in the 08:21Z relay). Spec i
 
 - **Account**: one user on the server's `admin` database, created by the person once, read-only. Preferred least-privilege role: a custom role with only the actions the four collector commands use (`serverStatus`, `replSetGetStatus`, `inprog` for current operations, and `find` on `system.profile` for any database). `getLog`, `top`, `connPoolStats` and `listDatabases` are left out until a group needs them; `getLog` in particular can return slow-query text with filter values. Fallback if a custom role is refused by policy: the built-in `clusterMonitor`. Never `root`, `dbAdmin`, `readWrite` or any role that can read user collections. The exact action list is verified on the Sable sandbox record before it is written into the generated script.
 - **Generated script**, like the SQL grant: the app shows a `mongosh` script (create role, create user with a placeholder for the password the person types into mongosh themselves) plus the revoke text. The app never generates or sees the password for creation; the person chooses it, then types it once into the Blackbox panel.
-- **Storage**: `password.sealed` style file in a locked `<folder>\mongo` folder holding user, authentication database, host, port and the sealed password (`internal/bbmongo`, same shape as `bbredis/password.go`). TLS and the CA are recorded as a certificate fingerprint (pinned, like the SQL certificate), not as a stored private key.
+- **Storage**: `password.sealed` style file in a locked `<folder>\mongo` folder holding user, authentication database, host, port and the sealed password (`internal/bbmongo`, same shape as `bbredis/password.go`). **Mongo TLS and certificate pinning are NOT built.** The plan was a certificate fingerprint (pinned, like the SQL certificate), not a stored private key. In code, `set-mongo-credentials` never sets `Credential.TLS` (`internal/bbmongo/credential.go`), so a server that requires TLS shows as unreachable. If TLS were switched on, `internal/bbmongo/client.go` would use the system roots and ServerName `localhost` with no pin. Not verified on a live host.
 - **Command**: `set-mongo-credentials` and `clear-mongo-credentials`, standard input for the password, test connect before saving, trust check of the listener before the password is sent, fixed reasons (same set as Redis plus `mongo-auth-refused`, `mongo-role-too-wide`). `mongo-role-too-wide` refuses an account whose privileges are not on an allow-list of resource/action pairs (it reads them with `connectionStatus {showPrivileges: true}`), so a wrong account is never silently used. An allow-list, not a deny-list: a deny-list misses `shutdown`, `killop`, `killAnyCursor`, drops and user or role administration.
+
+Open items for this section:
+
+- Mongo TLS: build the pin before TLS can be enabled.
 
 ## 4. Where it is configured (once per server, never per case)
 
@@ -51,7 +55,7 @@ The sealed file is read on every (re)connect after the server asks for a passwor
 
 1. How the secret gets into the elevated process (Q1) and that no copy lands in a process list, log, temp file, crash dump or audit line.
 2. The seal: machine key versus user key, the locked-folder ACL set before the file is written, atomic write, file-size cap.
-3. The listener trust check before a password is sent (precondition: `docs/BACKLOG.md` SWP-1126-1 says `pidTrusted` trusts any process under Program Files, and `listener_windows.go` has never run on a live host; the check is not sound until that is closed). The Mongo equivalent: pinned certificate, no downgrade to plain; SCRAM does not send the Mongo password in clear, unlike Redis AUTH.
+3. The listener trust check before a password is sent (precondition: `docs/BACKLOG.md` SWP-1126-1 says `pidTrusted` trusts any process under Program Files, and `listener_windows.go` has never run on a live host; the check is not sound until that is closed). *2 Dec 2026:* Closed in code by BL-841 follow-up: a listener is trusted only if it runs as SYSTEM, LocalService or NetworkService, or is the process of an active Windows service; the Program Files path rule was removed. Not verified on a live Windows host. The Mongo equivalent: pinned certificate, no downgrade to plain; SCRAM does not send the Mongo password in clear, unlike Redis AUTH.
 4. The role-too-wide check cannot be bypassed and cannot leak role contents.
 5. No route, pack or bundle can carry the secret out (grep and a test that walks every route's answer for the planted secret).
 

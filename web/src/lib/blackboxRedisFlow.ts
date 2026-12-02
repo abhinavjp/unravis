@@ -36,9 +36,17 @@ export function step1Plan(section: Pick<RedisSection, 'kind' | 'showScript' | 's
   return { label, disabled: busy, goes: 'recheck' };
 }
 
-/** The script with the typed password in place of the placeholder. An empty password leaves the placeholder. */
-export function scriptWithPassword(script: string, password: string): string {
-  return password === '' ? script : script.split(PLACEHOLDER).join(password);
+/** Hex SHA-256 of the password, the form Redis 6+ takes after `#` in ACL SETUSER. Computed in the browser. */
+export async function passwordHashHex(password: string): Promise<string> {
+  const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(password));
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** The script with `>placeholder` replaced by `#<hash of the typed password>`, so the password itself is never in the text.
+ *  An empty password leaves the placeholder. */
+export async function scriptWithPasswordHash(script: string, password: string): Promise<string> {
+  if (password === '') return script;
+  return script.split('>' + PLACEHOLDER).join('#' + (await passwordHashHex(password)));
 }
 
 /** The part of the script that takes the user away again, or '' when the script has none. */
