@@ -15,7 +15,7 @@ const reuseOrigin = "machine|redis|/var/log/x"
 func runReuseJob(t *testing.T, f *fakeT, opt Options) Result {
 	t.Helper()
 	ctx := context.Background()
-	req := Request{Kind: "redis", Dir: "/var/log/x"}
+	req := Request{Kind: "redis", Dir: "/var/log/x"} // winok: remote Unix path sent as data, never opened locally
 	opt.Free = testFree
 	plan, err := BuildPlan(ctx, f, req, opt.Limits)
 	if err != nil {
@@ -30,7 +30,7 @@ func runReuseJob(t *testing.T, f *fakeT, opt Options) Result {
 
 func readReuseTestFile(t *testing.T, name string) []byte {
 	t.Helper()
-	data, err := os.ReadFile(name)
+	data, err := os.ReadFile(name) //nolint:gosec // test helper reads a file the test just wrote
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -29,12 +29,12 @@ func seedFromEarlierJobs(opt Options, plan Plan, outs []string, states []fileSta
 	if err != nil {
 		return
 	}
-	defer staging.Close()
+	defer func() { _ = staging.Close() }() // read-only handle
 	dir, dirInfo := openReuseDir(staging, opt.JobID)
 	if dir == nil {
 		return
 	}
-	defer dir.Close()
+	defer func() { _ = dir.Close() }() // read-only handle
 
 	for _, candidate := range earlierJobs(staging, dirInfo, opt.Origin) {
 		source, info := openReuseDir(staging, candidate.name)
@@ -174,7 +174,7 @@ func copyEarlierFile(source, dir *os.Root, oldName, out string, info os.FileInfo
 	if err != nil {
 		return false
 	}
-	defer in.Close()
+	defer func() { _ = in.Close() }() // read-only handle
 	opened, err := in.Stat()
 	return err == nil && os.SameFile(info, opened) && stageReusedFile(dir, out, in, info.Size())
 }
