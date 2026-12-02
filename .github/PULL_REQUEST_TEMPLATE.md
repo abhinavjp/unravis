@@ -13,6 +13,11 @@
 - [ ] If people can see this change in the app: a What's new note is in `docs/whatsnew/fragments/` (see `docs/whatsnew/README.md`). Otherwise: "no visible change"
 - [ ] UI change: Playwright flows (`UIT-...`, 1440 and 390, dark and light, empty/loading/error/long/many, keyboard), screenshot report read by a fresh reviewer (`docs/prototypes/reviews/<slug>-ui-r1.md`), findings fixed, flows re-run (docs/prototypes/PIPELINE.md step 10). Otherwise: "no UI change"
 - [ ] UI change: matches the approved prototype, or deviations are listed and approved (list them under "Deviations" below; docs/prototypes/PIPELINE.md step 9). Otherwise: "no UI change"
+- [ ] Reachable: a person gets to what this builds by clicks from the home screen, and a Playwright test that starts at the home screen follows that path (CLI or MCP only: the test that makes the call). Or this is `backend only`: not ticked, not in What's new (fill the field below)
+- [ ] Part of a split feature (backend, prototype, UI)? The same `Group:` is on every part in docs/BACKLOG.md; this PR stays on a feature branch or behind an off-by-default `Flag:` until all parts are ready. Otherwise: "not a grouped feature"
+
+## Click path from the home screen
+<!-- Home > More > ... (the clicks) and the test file that follows them. Or "CLI path: ..." / "MCP path: ..." with its test. Or "backend only: not done" with the BACKLOG id of the UI item that will reach it. Group: <slug or none>. -->
 
 <!-- completeness:start -->
 ## Does a person reach this? (docs/ci/COMPLETENESS-GATES.md)

@@ -153,6 +153,18 @@
   },
   {
    "paths": [
+    "docs/ui/entrypoints.json",
+    "docs/ui/BACKEND-ONLY.md",
+    "docs/BACKLOG.md"
+   ],
+   "dirs": [
+    "internal/server"
+   ],
+   "web": false,
+   "why": "internal/server/entrypoints_test.go reads docs/ui/entrypoints.json (every route, MCP tool, CLI command and collector needs a click path), docs/ui/BACKEND-ONLY.md and docs/BACKLOG.md (a backend-only id must be open and listed)"
+  },
+  {
+   "paths": [
     "internal/bbmongo/testdata/**",
     "docs/blackbox/bl813/SPEC.md"
    ],

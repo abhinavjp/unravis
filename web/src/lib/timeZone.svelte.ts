@@ -4,6 +4,8 @@
  * shown and typed follows the choice. The choice is remembered in this browser (localStorage, guarded: it can be blocked or full).
  * `zone` is always a valid IANA name, so it can be handed straight to formatTime, the charts and the pickers.
  */
+import { zoneLabel } from './time';
+
 export type TimeZoneChoice = 'london' | 'dublin' | 'utc' | 'india' | 'australia' | 'local';
 const KEY = 'unravis.timeZone';
 export const DEFAULT_TIME_ZONE: TimeZoneChoice = 'london';
@@ -37,6 +39,8 @@ export const timeZone = {
   get zone() { return option(choice).zone; },
   /** The words a picker shows beside a typed time: "London time", "UTC". */
   get short() { return option(choice).short; },
+  /** The zone named the one way every screen names it, with its clock offset at that moment: "London time (GMT+0)", "UTC". */
+  named(at?: string | number | Date) { const o = option(choice); return zoneLabel(o.short, o.zone, at); },
   /** The browser's own zone, shown in the "This computer" choice: "Asia/Dubai". */
   get browserZone() { return browserZone; },
   set(next: TimeZoneChoice) {

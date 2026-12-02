@@ -18,6 +18,7 @@ Docs and process only. This file changes no app UI. UI rule from the project sti
 | 7 | Goldfish round 2, ONLY IF round 1 had at least one blocker or 3 or more majors, or the fixes changed more than about a third of the screen. Otherwise skip it and say so in the delivery note. | a NEW fresh agent, medium effort | `docs/prototypes/reviews/<slug>-r2.md` |
 | 8 | Final auto gate (step 3 once more, so late edits cannot break the budget or add dead buttons), then deliver (see "Step 8: delivery") | author | final prototype shown to nachi |
 | 9 | Build fidelity, after nachi approves (see "Step 9: build fidelity"): contract, builder rules, fidelity check, one comparison reviewer | author, builder, Sonnet | `docs/prototypes/contracts/<slug>.md`, fidelity report, "Deviations" in the PR |
+| 11 | Reachable: final gate. The built feature is reached by clicks from the home screen, proven by a Playwright test that starts there (see "Step 11: reachable"). Without it the feature is not done, not ticked and not announced | builder | the click path and the test, in the PR and in the BACKLOG item |
 
 Stop rule: no third review round without asking. After round 2 fix what is left. If a blocker or major finding cannot be fixed, say so in the delivery message.
 
@@ -143,6 +144,7 @@ Why: the Servers prototype was approved as a full page with a two-button toggle 
 
 ## Definition of done
 
+- Reachable (step 11): the built feature is reached by clicks from the home screen and a Playwright test that starts at the home screen follows that path. A prototype, an endpoint or a component nobody can open is not done.
 - The precheck is clean.
 - Impeccable and AI Slop Detector have no open findings.
 - The last review's findings are all triaged.
@@ -193,3 +195,14 @@ No pull request that changes what people see in the app merges without all four 
 4. **Findings fixed or rejected with a reason, then the flows and the audit run again.** At most two rounds without asking.
 
 The PR body says plainly which data is mock (routes answered by the test) and which is live (the demo app's own data, or a real recorder), and what was NOT run on a real server. The checkbox is in `.github/PULL_REQUEST_TEMPLATE.md`; a UI PR without it ticked, or without the review file, is not merged.
+
+## Step 11: reachable (final gate, owner rule 2026-12-02)
+
+rc.78 shipped the Blackbox "Check connection" endpoint and a prototype. Nobody could find the button, and the notes read as a feature. Every other gate in this file runs on a prototype or on a screen that exists; none asks whether the feature can be reached. This one does.
+
+1. **Write the click path** from the home screen, for example `Home > More > Blackbox > Check connection`. A feature with no screen (a CLI command, an MCP tool) names the command or tool instead.
+2. **Prove it with a Playwright test that starts at the home screen** (`tools/e2e/specs/`, `page.goto('/')`, then clicks; no deep link to the screen under test). A CLI or MCP item: the test that makes that call.
+3. **Record both in the BACKLOG item** as `Path:` and `Test:`, and in the PR ("Click path from the home screen" in `.github/PULL_REQUEST_TEMPLATE.md`). `tools/ci/check-backlog-reach.mjs` refuses a newly ticked UI or backend item without them.
+4. **Map the entry point** in `docs/ui/entrypoints.json` (a route, MCP tool, capability or collector with no entry fails `go test ./internal/server`). A backend slice whose UI is not built is `backend-only` there, with its BACKLOG id, and is listed in `docs/ui/BACKEND-ONLY.md`.
+5. **Split features:** every part carries the same `Group:` in the BACKLOG. The backend and the UI reach an rc together, or the backend waits behind an off-by-default flag with no What's new note (`tools/release/check-feature-groups.mjs`, run by `Promote-Develop.ps1`).
+6. **Before the owner is told to test an rc:** run the real-build journeys (`docs/prototypes/REAL-BUILD-JOURNEYS.md`, `docs/ci/RC-CADENCE.md`).

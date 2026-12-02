@@ -569,6 +569,8 @@
                 <div><dt>{T.lastSample}</dt><dd>{T.noRecordingYet}</dd></div>
               {/if}
             </dl>
+            {#if item.facts && item.facts.gaps > 0}<p class="bb-note" data-gaps-help>{T.gapsHelp}</p>{/if}
+            {#if item.facts && (item.facts.unread ?? 0) > 0}<p class="bb-note" data-unread-help>{T.unreadHelp}</p>{/if}
             {#if item.facts && item.facts.effectiveIntervalSeconds && item.facts.effectiveIntervalSeconds !== item.facts.intervalSeconds}<p class="bb-note">{T.intervalHelp}</p>{/if}
             <p class="bb-note">{keyLine(item)}</p>
             <StatusCards {item} {thisPc} onRedis={(el) => { redisOpener = el; redisOpen = true; }} onMongo={(el) => { mongoOpener = el; mongoOpen = true; }} />

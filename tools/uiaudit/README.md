@@ -51,6 +51,11 @@ Sideways scroll, elements past the window edge, cut-off or spilling text, overla
 stack that are a few pixels off line, broken pictures, code words on screen (`undefined`, `NaN`), buttons and fields with no name,
 duplicate ids, heading jumps, big surfaces of the wrong brightness for the theme, console errors, failed requests and server errors.
 A tap target smaller than 24 px may be grown by an absolutely positioned `::before` or `::after` of the control, but only when the browser confirms it (`elementFromPoint` at the centre and the four corners of that rectangle, all inside the window, must answer with the control) and the rectangle touches the control's box: a far-off, clipped, covered or shrunk pseudo-element does not count.
+Three more, from `lib/reach-checks.js` (injected before `page-checks.js`; BACKLOG REACH-6, all three are warnings until a full run on a real build shows they are quiet enough to fail on):
+`contradictory-status` (one row, card or list entry says opposite things about one state, such as Imported and Not imported; the pair table `PAIRS` in that file lists the words, and a negative phrase is cut out first so "Not imported" alone is fine),
+`mixed-time-zones` (one screen shows UTC and the person's local time, or UTC and a named zone such as GST or Europe/London), and
+`unexplained-number` (a duration over 120 minutes written in minutes, or a count badge or chip with no title, label or words that say what it counts).
+The three are pure functions over words, so they are tested on `fixtures/reach-bad.html` and `reach-good.html` with `node --test` and a tiny DOM (`tests/fake-dom.mjs`), no browser (`tools/ci/test-uiaudit-reach.mjs` runs them in the fast gate).
 `lib/page-checks.js` does the looking inside the page. Closed `<details>` and hidden things are skipped.
 The window is stretched to the height of the content before the checks, because the app is a fixed-height shell with inner scrollers.
 
@@ -83,7 +88,7 @@ or file the backlog item first.
 ## Tests of the checker
 
 ```
-npm test                                   # report logic (node --test)
+npm test                                   # report logic and the reach checks (node --test)
 npx playwright test -c playwright.selftest.config.ts   # lib/page-checks.js finds the faults planted in fixtures/bad.html and nothing in good.html
 ```
 
