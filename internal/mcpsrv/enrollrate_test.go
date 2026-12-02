@@ -25,7 +25,7 @@ func postFrom(t *testing.T, url, source string, body any) int {
 	}
 	r, _ := http.NewRequest(http.MethodPost, url, rd)
 	r.Header.Set("X-Test-Source", source)
-	resp, err := http.DefaultClient.Do(r) //nolint:gosec // the URL of this test's own httptest server
+	resp, err := http.DefaultClient.Do(r)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +74,7 @@ func postBodyFrom(t *testing.T, url, source string) (int, string) {
 	t.Helper()
 	r, _ := http.NewRequest(http.MethodPost, url, strings.NewReader("{}"))
 	r.Header.Set("X-Test-Source", source)
-	resp, err := http.DefaultClient.Do(r) //nolint:gosec // the URL of this test's own httptest server
+	resp, err := http.DefaultClient.Do(r)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,7 +110,7 @@ func TestEnrollRateWithoutASourceStillLimits(t *testing.T) {
 	defer srv.Close()
 	hit := 0
 	for i := 0; i < 3*DefaultEnrollRate.Burst; i++ {
-		resp, err := http.Post(srv.URL+"/mcp/v1/enroll", "application/json", strings.NewReader("{}")) //nolint:gosec // this test's own server
+		resp, err := http.Post(srv.URL+"/mcp/v1/enroll", "application/json", strings.NewReader("{}"))
 		if err != nil {
 			t.Fatal(err)
 		}
