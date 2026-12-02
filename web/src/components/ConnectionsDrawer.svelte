@@ -7,12 +7,25 @@
 
   // The Connections drawer: saved connection settings, and the form that tests a MongoDB connection and adds its databases as sources.
   // Esc is not stopped here, as before: the page closes the drawer and hands focus back to the button that opened it.
+
+  // The two tabs follow the usual tab pattern for a screen reader: a tab list, the open tab marked selected, one tab stop for the whole row, and Left, Right,
+  // Home and End to move between them. The arrows only move focus; Enter or Space opens the tab, because opening "New connection" clears the form and
+  // moves focus into it, which must not happen just by passing over it.
+  function onTabKeys(event: KeyboardEvent & { currentTarget: HTMLElement }) {
+    if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(event.key)) return;
+    const tabs = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]:not(:disabled)')];
+    if (!tabs.length) return;
+    event.preventDefault();
+    const at = tabs.findIndex(tab => tab === document.activeElement);
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : (Math.max(at, 0) + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+    tabs[next].focus();
+  }
 </script>
 
 <Drawer title="Connections" titleId="connections-title" intro="Saved settings and database sources" closeLabel="Close connections" focusOnOpen busy={conn.sourceBusy} busyText="Adding the databases. Please wait." focusable={'button:not(:disabled), input:not(:disabled), select:not(:disabled), [href], [tabindex]:not([tabindex="-1"])'} stopEscape={false} bind:element={panels.drawerElement} onClose={closeConnections}>
-  <div class="connection-tabs"><button class:active={panels.connectionTab === 'saved'} disabled={conn.sourceBusy || conn.connectionTesting || conn.historyMutationBusy} onclick={() => panels.connectionTab = 'saved'}>Saved connections</button><button class:active={panels.connectionTab === 'new'} disabled={conn.sourceBusy || conn.connectionTesting || conn.historyMutationBusy} onclick={startNewConnection}>New connection</button></div>
+  <div class="connection-tabs" role="tablist" aria-label="Connections" tabindex="-1" onkeydown={onTabKeys}><button type="button" role="tab" id="connections-tab-saved" aria-selected={panels.connectionTab === 'saved'} aria-controls="connections-panel-saved" tabindex={panels.connectionTab === 'saved' ? 0 : -1} class:active={panels.connectionTab === 'saved'} disabled={conn.sourceBusy || conn.connectionTesting || conn.historyMutationBusy} onclick={() => panels.connectionTab = 'saved'}>Saved connections</button><button type="button" role="tab" id="connections-tab-new" aria-selected={panels.connectionTab === 'new'} aria-controls="connections-panel-new" tabindex={panels.connectionTab === 'new' ? 0 : -1} class:active={panels.connectionTab === 'new'} disabled={conn.sourceBusy || conn.connectionTesting || conn.historyMutationBusy} onclick={startNewConnection}>New connection</button></div>
   {#if panels.connectionTab === 'saved'}
-    <div class="saved-connections-panel">
+    <div class="saved-connections-panel" role="tabpanel" id="connections-panel-saved" aria-labelledby="connections-tab-saved">
       {#if conn.recentFileDamaged}<SavedFileDamaged detail={conn.recentDamagedDetail} shared={conn.recentDamagedShared} onRecheck={recheckRecents} onDone={async (name, folder) => { await finishRecentSetAside(name, folder); announceConnectionsChanged(); }} />
       {:else if conn.recentConnections.length}{#each conn.recentConnections as recent (recent.id)}
         <article class="recent-card"><div class="recent-card-copy"><strong>{recent.label}</strong><div class="recent-username"><span>Username</span><b>{recent.username || 'Not provided'}</b></div><small>{redactedAddress(recent.uri)}</small><small>{recent.tlsMode === 'system' ? 'TLS · Verified certificate' : recent.tlsMode === 'custom' ? 'TLS · Certificate file' : recent.tlsMode === 'insecure' ? 'TLS · Verification skipped' : recent.tlsMode === 'off' ? 'TLS off' : 'TLS · From address'} · {recent.collection || 'ApiAuditLog'}</small><small>Saved {displayLastUsed(recent.lastUsedAt)}</small>{#if recent.hasCredentials}<span class="saved-badge">Password saved on this account</span>{/if}</div>{#if !app.info?.demo}<div class="recent-card-actions"><button class="quiet-button" disabled={conn.sourceBusy || conn.connectionTesting || conn.historyMutationBusy} onclick={() => { if (conn.sourceBusy || conn.connectionTesting || conn.historyMutationBusy) return; clearConnectionDetails(); loadRecent(recent); panels.connectionTab = 'new'; }}>{conn.sourceBusy || conn.connectionTesting || conn.historyMutationBusy ? 'Working…' : 'Use settings'}</button><RemoveConfirm label={recent.label} locked={conn.sourceBusy || conn.connectionTesting || conn.historyMutationBusy} remove={() => forgetRecent(recent)} /></div>{/if}</article>
@@ -23,6 +36,7 @@
       {#if conn.recentSaveSuccess}<p class="connection-status" role="status">{conn.recentSaveSuccess}</p>{/if}
     </div>
   {:else}
+  <div role="tabpanel" id="connections-panel-new" aria-labelledby="connections-tab-new">
   {#if !app.info?.demo}
   <form class="source-form" onsubmit={addSource}>
     {#if conn.sourceError}<div class="inline-error" role="alert">{conn.sourceError}</div>{/if}
@@ -115,5 +129,6 @@
   {:else}
   <div class="drawer-empty" data-demo-connections><strong>This is the demo</strong><p>The demo uses sample data, so new connections cannot be added here.</p></div>
   {/if}
+  </div>
   {/if}
 </Drawer>
