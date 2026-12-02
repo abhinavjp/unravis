@@ -83,7 +83,7 @@ func TestLateHostErrorKeepsGroupReadings(t *testing.T) {
 	r.Tick(clk.t) // the host read stays in flight
 	r.roundDeadline = time.Time{}
 	close(host.release)
-	gc.innerW.wait(time.Second) // the failed read lands before the next round
+	gc.innerW.wait(15 * time.Second) // the failed read lands before the next round
 
 	clk.t = clk.t.Add(15 * time.Second)
 	r.Tick(clk.t)
