@@ -9,9 +9,11 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"runtime"
 	"sync"
 	"testing"
 	"time"
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 
@@ -134,6 +136,26 @@ func TestRealPipe(t *testing.T) {
 	if err := NewClient(PipeDialer{Name: name, RequireKeeperOwner: true, ExtraOwners: []string{u.User.Sid.String()}}).Ping(context.Background()); err != nil {
 		t.Fatalf("owner check trusting this account: %v", err)
 	}
+	mu.Lock()
+	wantElevated := tok.IsElevated()
+	if seen.Elevated != wantElevated {
+		t.Fatalf("unmodified client: Elevated=%v, this process's token says %v", seen.Elevated, wantElevated)
+	}
+	mu.Unlock()
+
+	// BL-751: a client whose token carries the elevation flag but runs below High integrity is not elevated. A copy of this process's
+	// own token is lowered to Medium (lowering needs no privilege) and the client connects as it. On a non-elevated run the copy is
+	// not elevated at all, which is the plain "non-elevated client reports Elevated=false" case.
+	lowered := NewClient(mediumIntegrityDialer{inner: PipeDialer{Name: name, RequireKeeperOwner: true, ExtraOwners: []string{u.User.Sid.String()}}})
+	if err := lowered.Call(context.Background(), "test.whoami", nil, &sid); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	if seen.Elevated {
+		t.Fatalf("a client at Medium integrity read as elevated: %+v", seen)
+	}
+	mu.Unlock()
+
 	if p := NewPipeDialer(name); !p.RequireSession0 || !p.RequireKeeperOwner {
 		t.Fatalf("production dialer must check session and owner: %+v", p)
 	}
@@ -151,4 +173,45 @@ func TestRealPipe(t *testing.T) {
 	if err := c.Ping(context.Background()); !errors.Is(err, ErrNotRunning) {
 		t.Fatalf("after stop: %v", err)
 	}
+}
+
+// mediumIntegrityDialer connects as an impersonation copy of this process's token lowered to Medium integrity. The pipe takes the
+// connecting thread's token, so the dial runs on one locked thread that reverts before it returns.
+type mediumIntegrityDialer struct {
+	inner PipeDialer
+}
+
+func (d mediumIntegrityDialer) Dial(ctx context.Context) (ClientConn, error) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	var own windows.Token // GetCurrentProcessToken is a pseudo-handle that cannot be duplicated
+	if err := windows.OpenProcessToken(windows.CurrentProcess(), windows.TOKEN_DUPLICATE|windows.TOKEN_QUERY, &own); err != nil {
+		return nil, err
+	}
+	defer func() { _ = own.Close() }()
+	var dup windows.Token
+	if err := windows.DuplicateTokenEx(own, windows.MAXIMUM_ALLOWED, nil, windows.SecurityImpersonation, windows.TokenImpersonation, &dup); err != nil {
+		return nil, err
+	}
+	defer func() { _ = dup.Close() }()
+	sid, err := windows.StringToSid("S-1-16-8192")
+	if err != nil {
+		return nil, err
+	}
+	label := windows.Tokenmandatorylabel{Label: windows.SIDAndAttributes{Sid: sid, Attributes: windows.SE_GROUP_INTEGRITY}}
+	if err := windows.SetTokenInformation(dup, windows.TokenIntegrityLevel, (*byte)(unsafe.Pointer(&label)), label.Size()); err != nil { //nolint:gosec // G103: label outlives the call
+		return nil, err
+	}
+	if err := windows.SetThreadToken(nil, dup); err != nil {
+		return nil, err
+	}
+	conn, derr := d.inner.Dial(ctx)
+	if rerr := windows.RevertToSelf(); rerr != nil {
+		// The thread is still impersonating: never hand it back to the pool.
+		if conn != nil {
+			_ = conn.Close()
+		}
+		panic("revert failed: " + rerr.Error())
+	}
+	return conn, derr
 }
