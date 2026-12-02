@@ -49,7 +49,7 @@ func TestCheckStartExe(t *testing.T) {
 	selfExe = old
 	// not a file: a folder named like the program
 	folder := filepath.Join(dir, "sub", "unravis-ci.exe")
-	if err := os.MkdirAll(folder, 0o600); err != nil {
+	if err := os.MkdirAll(folder, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	for name, p := range map[string]string{
@@ -111,7 +111,7 @@ func TestCheckStartInfo(t *testing.T) {
 	}
 	state := t.TempDir()
 	inside := filepath.Join(state, "agents", "unravis-ci.exe")
-	if err := os.MkdirAll(filepath.Dir(inside), 0o600); err != nil {
+	if err := os.MkdirAll(filepath.Dir(inside), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(inside, []byte("x"), 0o600); err != nil {
