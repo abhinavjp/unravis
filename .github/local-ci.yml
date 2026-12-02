@@ -35,9 +35,9 @@ jobs:
         "Go - build and root test with the tauri_sidecar tag": powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/ci/watch-test-windows.ps1 -Log "{log}" -StopFile "{stop}"
     go-tests:
       step-exclusive:
-        "Go - tests (shard ${{ matrix.shard }} of 3)": desktop-first-instance
+        "Go - tests (shard ${{ matrix.shard }} of 4)": desktop-first-instance
       step-watch:
-        "Go - tests (shard ${{ matrix.shard }} of 3)": powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/ci/watch-test-windows.ps1 -Log "{log}" -StopFile "{stop}"
+        "Go - tests (shard ${{ matrix.shard }} of 4)": powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/ci/watch-test-windows.ps1 -Log "{log}" -StopFile "{stop}"
     linux-gates:
       step-env:
         # Same as fast-gate lint: the GitHub runner is Linux, so lint the Linux build. Without this a PC lints the *_windows.go
