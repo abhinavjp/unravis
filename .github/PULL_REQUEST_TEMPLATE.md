@@ -19,6 +19,15 @@
 ## Click path from the home screen
 <!-- Home > More > ... (the clicks) and the test file that follows them. Or "CLI path: ..." / "MCP path: ..." with its test. Or "backend only: not done" with the BACKLOG id of the UI item that will reach it. Group: <slug or none>. -->
 
+<!-- completeness:start -->
+## Does a person reach this? (docs/ci/COMPLETENESS-GATES.md)
+<!-- Answer for every feature or capability this PR adds. A backend that nobody can reach is not done. -->
+- Entry point (screen, CLI command or MCP tool):
+- Click path from home (or CLI / MCP call):
+- Test name (a spec that starts at home and reaches it):
+- Backend only? Say so, and say which PR adds the screen:
+<!-- completeness:end -->
+
 ## Mock versus live data (UI changes)
 <!-- Routes the tests answer themselves (MOCK) and what ran on the real demo app. Say what was NOT run on a real server. "no UI change" if none. -->
 

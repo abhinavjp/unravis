@@ -45,6 +45,9 @@
   Exit codes: 0 done or nothing to promote, 1 refused (any reason not listed), 5 a hold (freeze window) covers the project, 6 refused ONLY
   because there are no What's new notes for the next release and no -NoUserVisibleChange (state 'missing': nothing a person can see changed
   since the last release; the rc slot records that as skipped). Waiting note files and unreadable notes stay exit 1.
+  Completeness check (docs/ci/COMPLETENESS-GATES.md): node tools/completeness/check.mjs --mode release --run-tests runs before anything is
+  created; it fails closed (no node, or the checker cannot run, refuses). -NoUserVisibleChange does not skip it; -DryRun reports it and goes
+  on. Exit 7 = refused ONLY by the completeness check (the questions are printed); the rc slot records that as a stop, not a skip.
 #>
 [CmdletBinding()]
 param(
@@ -198,6 +201,14 @@ $notesVerdict = Get-WhatsNewPromoteVerdict $waitingNotes $notesJson $releaseTags
 if (-not $notesVerdict.Ok) { Stop-Here $notesVerdict.Message $(if ($notesVerdict.State -eq 'missing') { 6 } else { 1 }) }
 Write-Host $notesVerdict.Message -ForegroundColor $(if ($notesVerdict.State -eq 'declared') { 'Yellow' } else { 'Gray' })
 $notesLine = if ($notesVerdict.State -eq 'declared') { "What's new: none for this promotion. Declared as no user-visible change: $(Get-NoUserVisibleChangeReason $NoUserVisibleChange)" } else { '' }
+# Completeness gate (tools/completeness/check.mjs --mode release, includes the feature-group check R6): before anything is created.
+# Nothing skips it (not -NoUserVisibleChange, not a dry run's silence): a dry run reports it and goes on. Exit 7.
+$completeness = Get-CompletenessVerdict (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
+if (-not $completeness.Ok) {
+    if ($DryRun) { Write-Host "$($completeness.Message)`n(Dry run: this would stop a real promotion with exit 7.)" -ForegroundColor Yellow }
+    else { Stop-Here $completeness.Message 7 }
+} else { Write-Host $completeness.Message -ForegroundColor Gray }
+
 # Split features (BL "Group:" fields): a feature built in parts reaches master whole, or its backend waits behind an off-by-default flag with no
 # What's new note. tools/release/check-feature-groups.mjs judges docs/BACKLOG.md as it is at $sha, with the waiting What's new notes and the
 # release notes file; it needs only node (checked above). Read only; runs before any branch or pull request is made, so also in -DryRun and

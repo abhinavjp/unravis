@@ -4,11 +4,11 @@
 #
 # Every step prints one start line and one result line, and the run ends with a summary that lists every step, so a run that
 # stopped early (a kill, a lock that never came free) cannot be mistaken for one that passed:
-#   == step 5/12 gofmt of the changed Go files
-#   step 5/12 gofmt of the changed Go files ... ok
-#   step 8/12 tauri_sidecar build and test ... SKIPPED (Go is not affected by this change)
+#   == step 5/13 gofmt of the changed Go files
+#   step 5/13 gofmt of the changed Go files ... ok
+#   step 8/13 tauri_sidecar build and test ... SKIPPED (Go is not affected by this change)
 
-PP_TOTAL=12
+PP_TOTAL=13
 PP_NAMES=("" \
   "branch is current with develop" \
   "generated web files are not part of the change" \
@@ -21,7 +21,8 @@ PP_NAMES=("" \
   "tests of the affected packages, compared with the baseline" \
   "go.mod and go.sum are tidy" \
   "lint of the new code" \
-  "web: type check and tests")
+  "web: type check and tests" \
+  "completeness: does a person reach this?")
 PP_RESULT=()      # index -> "ok", "FAILED", "SKIPPED (reason)", ...
 PP_CUR=0; PP_F0=0; PP_W0=0; PP_NOTE=""
 
