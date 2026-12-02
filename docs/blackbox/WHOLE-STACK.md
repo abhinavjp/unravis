@@ -1,6 +1,6 @@
 # Blackbox: collect the whole stack, change it remotely
 
-Date: 26 Nov 2026. Read from `develop` at `cbe4e63`. Nothing here is built. Nothing was run on a real server today.
+Date: 26 Nov 2026, corrected 2 Dec 2026 (BL-807) against the code and `COVERAGE-MATRIX.md`. Redis is built; remote settings, bundle and auto-detect are proposals unless a section says otherwise. Nothing was run on a real server for this correction.
 Replaces the open parts of `/mnt/project-files/blackbox-collect-everything/PLAN.md` (23 Nov). That plan's tables still hold; this one adds Redis, remote settings, auto-detect, bundles.
 
 ## 1. Remote access: what the PuTTY host key is
@@ -26,19 +26,20 @@ Host recorder (service `UnravisBlackbox`, LocalSystem, every 15 s, 7 days, 2 GB 
 | SQL host counters (13, no login) | `sqlHost` | built, live |
 | SQL ERRORLOG as a file (numbers, 4 kinds) | `sqlLog` | built, never run on Windows. `system_health` .xel reader missing (needs a real sample file) |
 | Log file catalogue (names, size, time) | `logs` | built, content never read |
+| Redis on this PC (INFO, commandstats, slowlog, latency, client counts) | `redis` (collector `redis.info`) | built, not live-verified; `set-redis-password` seals a password |
 | Snapshot (copy recordings to `snapshots\`) | CLI `snapshot` | built |
 | Watch list (app pools, services, up to 32) | `targets` | built |
 
-SQL service `UnravisBlackboxSql` (own Windows service, virtual account, opt-in): 7 Standard samplers (requests, waits, schedulers, semaphores, tempdb, filestats, ag) plus about 20 "Everything" extras (perfctr, mem, conns, trans, waiting, agdetail, locks, facts, grants, workers, pendingio, latches, rg, qhash, qtext). Also built: `setup-sql`, `set-sql-login` (sealed), query hash, scrubbed query text opt-in. **All unit-tested on Linux. None verified on a live SQL Server** (BL-141, BL-551, BL-552, BL-555, BL-548, BL-549, BL-550).
+SQL service `UnravisBlackboxSql` (own Windows service, virtual account, opt-in): 7 Standard samplers (requests, waits, schedulers, semaphores, tempdb, filestats, ag) plus 17 "Everything" extras (perfctr, mem, memclerks, conns, trans, waiting, agdetail, locks, facts, factsdb, factscfg, grants, workers, pendingio, latches, rg, qhash) and the separate query text sampler (qtext, opt-in). Also built: `setup-sql`, `set-sql-login` (sealed), query hash, scrubbed query text opt-in. **All unit-tested on Linux. None verified on a live SQL Server** (BL-141, BL-551, BL-552, BL-555, BL-548, BL-549, BL-550).
 
-**Not in the Blackbox at all:** Redis, Mongo, remote settings, bundles for pulling, auto-detect of SQL. SQL is not installed on BG-SRV-UK-01 (BL-604).
+**Not in the Blackbox at all:** auto-detect of SQL, a remote write verb, a Redis log tail and `CONFIG GET`. Built since this plan: Redis (above), MongoDB (`mongo`, `mongoOps`), the `config` verbs and `bundle`. SQL is not installed on BG-SRV-UK-01 (BL-604).
 
 ## 3. Gaps
 
 | # | Gap | Why it matters |
 |---|---|---|
 | G1 | SQL deep collection is opt-in and CLI only. Nothing detects SQL and says "collection is off, here is why". | On BG-SRV-UK-01 no SQL stats exist. |
-| G2 | No Redis collector. Redis log import exists in the main app, nothing live. | Redis is on the stack. |
+| G2 | Redis collector is built (BL-693: `blackbox/redis.go`, `bbredis`). Open: `CONFIG GET`, Redis log content, rdb/aof size, no live proof. | Redis is on the stack. |
 | G3 | Settings change only on the server: `apply` with a local file. No remote verb. The remote tool is read-only (write mode: restart one service). | You cannot tune a Blackbox from your PC. |
 | G4 | No way to add a collector without a new release. | You want to add steps. |
 | G5 | `aspnet` and `events` fail on a real server, reason unknown. Status file names it. | Two groups blind. |
@@ -49,7 +50,7 @@ SQL service `UnravisBlackboxSql` (own Windows service, virtual account, opt-in):
 
 ### 4.1 One collector list, everything addressable by id
 
-Every source is a **collector** with an id (`host.tcp`, `sql.waits`, `redis.slowlog`, `path.iislogs`), a kind, an interval, a load tag and a rights need. `blackbox.json` gets one `collectors` map: `{ "redis.slowlog": {"on": true, "everySec": 60} }`. Existing keys (`record`, `sql.profile`, `sql.extras`, `targets`) keep working and are mapped to ids. Kinds:
+Every source is a **collector** with an id (built ids are in `blackbox/catalogue.go:47`, for example `host.tcp`, `sql.host`, `redis.info`, `paths.files`: one id per recorder group, none per DMV or Redis command; `sql.waits`, `redis.slowlog` and `path.iislogs` are this plan's names and do not exist), a kind, an interval, a load tag and a rights need. `blackbox.json` gets one `collectors` map: `{ "redis.slowlog": {"on": true, "everySec": 60} }`. Existing keys (`record`, `sql.profile`, `sql.extras`, `targets`) keep working and are mapped to ids. Kinds:
 
 - **counter**: PDH path. A new `counters.extra` list lets you add any Windows counter by path with no release. Same source as Perfmon.
 - **dmv**: fixed compiled SQL statement (existing rules: one SELECT, row cap, time limit, lint).
@@ -160,11 +161,11 @@ Level: **N** numbers, **P** path only, **F** file facts (size/time/hash), none r
 | Certificates: subject, thumbprint, expiry date for local machine store | N | expiry outages | no private keys, ever |
 | Pending reboot, last boot time, hotfix list | N | "what changed" | |
 | Time sync state (`w32tm`: offset, source) | N | log correlation across servers | |
-| .NET: installed runtimes, per-process runtime counters | N | exists as `clr`, `diag-probe` | EventPipe is BL-110 |
+| .NET: installed runtimes, per-process runtime counters | N | exists as `clr`; `diag-probe` is a manual CLI command, not wired into the recorder | EventPipe is BL-110 |
 | Application logs (config `logPaths`) | P, F | | exists |
 | Windows Error Reporting dump folders | P, F | | `dumps` exists |
 | SQL: ERRORLOG, `system_health` .xel, default trace, SQL Agent log, backup folder path, data and log file paths | P, F, N | | ERRORLOG built; rest path-only first |
-| Redis: conf, log, rdb, aof | P, F | | section 4.3 |
+| Redis: conf, log, rdb, aof | P, F | | conf and log paths catalogued, rdb/aof not built; section 4.3 |
 | Mongo (phase 3): serverStatus, replica lag, current operations, `mongod.log` path, `mongod.cfg` path | N, P | needs sealed credentials | `clusterMonitor` role only |
 | Salt minion: version, log path, last highstate time (read of a file) | P, F | tells what Salt changed | never state content |
 | Unravis app and Blackbox own logs, update history | P, F | | exists in part |
