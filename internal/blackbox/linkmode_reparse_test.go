@@ -81,3 +81,40 @@ func TestReparseIsLink(t *testing.T) {
 		}
 	}
 }
+
+// IsPlainFileAt: a regular file is plain; an irregular entry is plain only where the system can report one for a file and
+// says it is not a link; links, folders and irregular folders (a junction) are never plain files.
+func TestIsPlainFileAt(t *testing.T) {
+	oldLink, oldPossible := irregularIsLink, irregularFilesPossible
+	t.Cleanup(func() { irregularIsLink, irregularFilesPossible = oldLink, oldPossible })
+	irregularFilesPossible = true
+	linkAnswer := false
+	var asked []string
+	irregularIsLink = func(p string) bool { asked = append(asked, p); return linkAnswer }
+	for _, tc := range []struct {
+		name string
+		m    fs.FileMode
+		link bool
+		want bool
+	}{
+		{"regular file", 0o644, true, true},
+		{"folder", fs.ModeDir | 0o755, false, false},
+		{"symlink", fs.ModeSymlink, false, false},
+		{"cloud placeholder or dedup file (irregular, not a link)", fs.ModeIrregular, false, true},
+		{"irregular file that is a link", fs.ModeIrregular, true, false},
+		{"irregular folder (a volume mount or junction)", fs.ModeIrregular | fs.ModeDir, false, false},
+		{"device", fs.ModeDevice, false, false},
+	} {
+		linkAnswer = tc.link
+		if got := IsPlainFileAt(tc.m, "dir", "f.ndjson"); got != tc.want {
+			t.Errorf("%s: IsPlainFileAt(%v) = %v, want %v", tc.name, tc.m, got, tc.want)
+		}
+	}
+	// Where a file cannot be irregular (not Windows), an irregular entry is never a plain file and is not even looked at.
+	irregularFilesPossible = false
+	asked = nil
+	linkAnswer = false
+	if IsPlainFileAt(fs.ModeIrregular, "dir", "f") || len(asked) != 0 {
+		t.Errorf("an irregular entry outside Windows was accepted or looked at: %v", asked)
+	}
+}

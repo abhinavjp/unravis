@@ -270,7 +270,7 @@ func (d DirAccess) openContained(name string) (io.ReadCloser, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !li.Mode().IsRegular() {
+	if !IsPlainFileAt(li.Mode(), dir, name) {
 		return nil, errLinkRefused // a link, junction, pipe, device or directory
 	}
 	f, err := os.Open(path)
@@ -285,7 +285,7 @@ func (d DirAccess) openContained(name string) (io.ReadCloser, error) {
 		return nil, err
 	}
 	li2, err := os.Lstat(path)
-	if err != nil || !os.SameFile(fi, li2) || !li2.Mode().IsRegular() {
+	if err != nil || !os.SameFile(fi, li2) || !IsPlainFileAt(li2.Mode(), dir, name) {
 		f.Close()
 		if err != nil {
 			return nil, err
@@ -295,7 +295,7 @@ func (d DirAccess) openContained(name string) (io.ReadCloser, error) {
 	// An ancestor swapped while the open ran is caught by re-checking identities.
 	for _, a := range anc {
 		st, serr := os.Lstat(a.path)
-		if serr != nil || !os.SameFile(st, a.info) || !st.IsDir() || st.Mode()&(fs.ModeSymlink|fs.ModeIrregular) != 0 {
+		if serr != nil || !os.SameFile(st, a.info) || !st.IsDir() || IsLinkAt(st.Mode(), a.path, "") {
 			f.Close()
 			if serr != nil {
 				return nil, serr
@@ -336,7 +336,7 @@ func statAncestors(dir string) ([]ancestorStat, error) {
 		if err != nil {
 			return nil, err
 		}
-		if !st.IsDir() || st.Mode()&(fs.ModeSymlink|fs.ModeIrregular) != 0 {
+		if !st.IsDir() || IsLinkAt(st.Mode(), a, "") {
 			return nil, errLinkRefused
 		}
 		out = append(out, ancestorStat{path: a, info: st})

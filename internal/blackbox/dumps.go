@@ -89,7 +89,8 @@ var dumpReadDir = func(f *os.File, n int) ([]fs.DirEntry, error) { return f.Read
 // base name, size, mtime and parsed target. Only DirEntry.Info() is read —
 // never file content. Symlinks, junctions and other reparse aliases are
 // skipped (a junction Lstats as ModeIrregular on Windows, so ModeSymlink alone
-// is not enough); newest first, capped at 200, with the scan status alongside.
+// is not enough; IsLinkAt still lets cloud-placeholder, dedup and volume-mount
+// entries through); newest first, capped at 200, with the scan status alongside.
 func catalogueDumps(roots []string) ([]DumpEntry, DumpScanStatus) {
 	var st DumpScanStatus
 	h := &dumpHeap{}
@@ -139,7 +140,7 @@ func catalogueDumps(roots []string) ([]DumpEntry, DumpScanStatus) {
 						c.mtime = info.ModTime().UTC().Truncate(time.Second)
 					}
 				} else {
-					if d.Type()&(fs.ModeSymlink|fs.ModeIrregular) != 0 || !strings.EqualFold(filepath.Ext(name), ".dmp") {
+					if IsLinkAt(d.Type(), dir, name) || !strings.EqualFold(filepath.Ext(name), ".dmp") {
 						continue
 					}
 					info, ierr := d.Info() // stat only: the content is never opened
@@ -175,7 +176,7 @@ func catalogueDumps(roots []string) ([]DumpEntry, DumpScanStatus) {
 				// A junction or symlink directory is not followed: Lstat
 				// sees the alias itself (ModeIrregular / ModeSymlink).
 				li, lerr := os.Lstat(sub)
-				if lerr != nil || !li.IsDir() || li.Mode()&(fs.ModeSymlink|fs.ModeIrregular) != 0 {
+				if lerr != nil || !li.IsDir() || IsLinkAt(li.Mode(), sub, "") {
 					if lerr != nil && !os.IsNotExist(lerr) {
 						st.Unreadable++
 					}
@@ -210,7 +211,7 @@ func catalogueDumps(roots []string) ([]DumpEntry, DumpScanStatus) {
 			}
 			continue
 		}
-		if !li.IsDir() || li.Mode()&(fs.ModeSymlink|fs.ModeIrregular) != 0 {
+		if !li.IsDir() || IsLinkAt(li.Mode(), root, "") {
 			st.Unreadable++ // a link or reparse root is refused, not followed
 			continue
 		}
