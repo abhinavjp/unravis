@@ -40,6 +40,9 @@ type SnapshotResult struct {
 	Bytes      int64
 	Recordings int
 	Logs       int
+	// LogsTruncated is true when a very large log folder was only partly read, so the newest logs may be missing
+	// from the copy.
+	LogsTruncated bool
 }
 
 // SnapshotOptions are the machine effects of Snapshot. Zero values are real.
@@ -134,7 +137,9 @@ func Snapshot(cfg Config, now time.Time, o SnapshotOptions) (res SnapshotResult,
 		return res, &SnapshotError{Reason: SnapOther, Message: "There are no recordings to copy yet."}
 	}
 	if cfg.Record.CopyLogsOnSnapshot {
-		for _, l := range CatalogueLogs(cfg.LogPaths) {
+		found, scan := CatalogueLogsStatus(cfg.LogPaths)
+		res.LogsTruncated = scan.Truncated
+		for _, l := range found {
 			if l.MTime.Before(first) {
 				continue
 			}

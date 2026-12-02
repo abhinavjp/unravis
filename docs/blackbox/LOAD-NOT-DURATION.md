@@ -78,7 +78,7 @@ The recorder must cost the server almost nothing, and each group has to stay tha
 | `clr` | optional | every sample | 14,000 | 56 | 6,768 and 28 |
 | `extraCounters` | optional | every sample | 11,000 | 45 | 5,400 and 21 |
 | `facts` | optional | once an hour (catalogue default) | 68,000 | 450 | about 33,700 and 222 |
-| `paths` | optional | once an hour (catalogue default) | 5,000 | 45 | 2,456 and 22 |
+| `paths` | optional | once an hour (catalogue default) | 10,000 | 260 | 8,280 and 204 (was 2,456 and 22 before the SWP-1126-3 link walk; see `SWP-1129-1-footprint.md`) |
 | `sqlLog` | optional | once a minute (the group polls itself) | 7,500 | 35 | 3,731 and 17 (see note 2) |
 
 Limits are about twice the measured figure, rounded up to a clean number. Nothing is near 1 MB: the most expensive group is `facts` at about 34 KB, once an hour. Figures are per round in which the group runs, over fakes, on the day the row was set; they are not a promise for live servers.
@@ -90,7 +90,7 @@ Notes.
 
 ### Method
 
-- The groups come out of the same rig as the whole-tick gate, so they are the real production groups wrapped by the real `BuildGroups` (tracked, once-an-hour wrapper, retry wrapper). Groups that cannot run off Windows are measured through their fakes: redis over an in-memory connection (no socket), `facts` over a fake read, `paths` over a fake file stat, `extraCounters` over a fake counter source with 20 paths, `sqlLog` over a temporary ERRORLOG that gets three new lines a minute, and the others over the rig's counter source and process list.
+- The groups come out of the same rig as the whole-tick gate, so they are the real production groups wrapped by the real `BuildGroups` (tracked, once-an-hour wrapper, retry wrapper). Groups that cannot run off Windows are measured through their fakes: redis over an in-memory connection (no socket), `facts` over a fake read, `paths` over a fake file stat and a fake Lstat, `extraCounters` over a fake counter source with 20 paths, `sqlLog` over a temporary ERRORLOG that gets three new lines a minute, and the others over the rig's counter source and process list.
 - After a warm-up of 8 rounds, each group runs 64 measured rounds (16 minutes of simulated time, so every cycle repeats). The test runs the garbage collector once, then reads `runtime.MemStats` before and after each `Collect` and adds up the `TotalAlloc` and `Mallocs` differences. Only the group's own work is counted. Groups that run less often than every sample are stepped by their own period, so each measured round is a round in which they run.
 - A group that produced no reading in the 64 rounds fails the test, so a figure always comes from a group that did its work.
 - The same test checks the cadence. A group held back by a slower cadence must have its cadence in the table, the table must match the collector catalogue and `config show`, and what the held-back rounds leave in the recording must match the `marker` declared in the row.
