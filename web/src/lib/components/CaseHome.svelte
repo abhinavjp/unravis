@@ -8,7 +8,7 @@
   import { archiveFilePath, archivedActions, type ArchiveDrawerKind } from '../archiveModel';
   import { ARCHIVE_TEXT, filesMadeText, restoredNewNotice } from '../copy/archiveCopy';
   import ArchiveDrawers from './ArchiveDrawers.svelte';
-  import { CASE_HOME_TEXT, closedEraseText, retryKindLabel } from '../copy/caseHomeCopy';
+  import { CASE_HOME_TEXT, closedEraseText, retryKindLabel, retryWhyText } from '../copy/caseHomeCopy';
   import { errorText, importerLabel, formatBytes } from '../copy/importCopy';
   import { fetchHealthRuns, type HealthRun } from '../health';
   import { stateLabel } from '../ledger';
@@ -658,9 +658,11 @@
               <div class="retry-main">
                 <span class="state">{retryKindLabel(item.kind)}</span>
                 {#if item.label}<strong>{item.label}</strong>{/if}
+                {#if retryWhyText(item)}<p class="note" data-testid="retry-why">{retryWhyText(item)}</p>{/if}
                 {#if retryNote[item.id]}<p class="note" role="status">{retryNote[item.id]}</p>{/if}
                 {#if action === 'reopen-first'}<p class="note">{CASE_HOME_TEXT.retryClosed}</p>{/if}
                 {#if action === 'in-wizard'}<p class="note">{CASE_HOME_TEXT.retryInPage}</p>{/if}
+                {#if action === 'add-file'}<p class="note" data-testid="retry-recopy">{CASE_HOME_TEXT.retryAddFileNote}</p>{/if}
               </div>
               {#if action !== 'hidden'}
                 <div class="actions">

@@ -9,7 +9,7 @@ import (
 	"api-audit-explorer/internal/casestore"
 )
 
-// What the Timeline can say about each listed source (BL-815). The old answer was one
+// What the Timeline can say about each listed source (BL-880). The old answer was one
 // flag, "not imported", for four different things. These are the states, each with
 // what the page needs to explain it and offer the fix:
 //
