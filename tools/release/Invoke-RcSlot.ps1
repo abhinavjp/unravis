@@ -23,6 +23,10 @@
 
   A held release lock or an open promote/* pull request older than 3 hours is a failed run (stuck?), not a skip. The new rc tag must contain G.
 
+  Nothing a person can see changed: when Promote-Develop.ps1 refuses ONLY because there are no What's new notes for the next release (its exit
+  code 6; waiting note files and every other refusal stay exit 1 = failed), the slot is "skipped" ("Nothing a person can see has changed since
+  <last release>; no release cut."), exit 0, silent, no Release.ps1. This script never passes -NoUserVisibleChange: that declaration is a person's.
+
   status.json: { at (UTC), outcome running|released|skipped|failed|busy, reason, rc, previous, gSha, carries[] }. It is written for EVERY run; 'running' is written before the promote/release and overwritten at the end (a killed run leaves it).
 
 .PARAMETER Repo        GitHub repository (default abhinavjp/unravis).
@@ -53,6 +57,7 @@ param(
 $script:RcTask = 'Unravis rc slot'
 $script:NodeVersion = 'v22.23.5'
 $script:LogKeep = 500
+$script:PromoteNoNotesExit = 6   # Promote-Develop.ps1's exit code for "no What's new notes for the next release" (see its .NOTES)
 $script:Cfg = @{}
 
 # ---- Small pure helpers -------------------------------------------------------------------------------------------------------
@@ -169,6 +174,8 @@ function Get-Carries {
 }
 
 function New-Refusal { param([string]$Outcome, [string]$Reason) return [pscustomobject]@{ Outcome = $Outcome; Reason = $Reason } }
+
+function Get-NoVisibleChangeReason { param([string]$LastRelease) return "Nothing a person can see has changed since $LastRelease; no release cut." }
 
 function New-SlotResult {
     param([string]$Outcome, [string]$Reason, [string]$Rc = '', [string]$Previous = '', [string]$GSha = '', [string[]]$Carries = @())
@@ -474,6 +481,10 @@ function Invoke-SlotAct {
             if ($why) { return (& $fail $why) }
             $run = Invoke-RcScript $wt (Join-Path $wt 'tools\release\Promote-Develop.ps1') @('-UpTo', $g, '-CiWaitMinutes', '60', '-Repo', $script:Cfg.Repo)
             Save-LastOutput 'promote' $run
+            # Promote-Develop.ps1 exits 6 ONLY when it refused for "no What's new notes for the release this promotion leads to": nothing a person can
+            # see changed since the last release. That is not a failure of the slot: record a skip, raise no failure. This script never passes
+            # -NoUserVisibleChange (that declaration is a person's), and every other refusal, including waiting note files, stays "failed".
+            if ($run.Code -eq $script:PromoteNoNotesExit) { return (New-SlotResult 'skipped' (Get-NoVisibleChangeReason $prev) '' $prev $g) }
             if ($run.Code -ne 0) { return (& $fail (Get-RunFailure 'promote' $run)) }
         }
 

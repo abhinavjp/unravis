@@ -42,6 +42,9 @@
       never written for the next release; "nothing waiting" used to count as fine, and rc.70 to rc.74 went out that way).
   It passes when the notes for the next release are in, or when -NoUserVisibleChange '<reason>' declares that nothing a person can see
   changes. Release.ps1 checks the same again at Preflight, in the tree it builds. docs/whatsnew/README.md.
+  Exit codes: 0 done or nothing to promote, 1 refused (any reason not listed), 5 a hold (freeze window) covers the project, 6 refused ONLY
+  because there are no What's new notes for the next release and no -NoUserVisibleChange (state 'missing': nothing a person can see changed
+  since the last release; the rc slot records that as skipped). Waiting note files and unreadable notes stay exit 1.
 #>
 [CmdletBinding()]
 param(
@@ -60,7 +63,7 @@ param(
 $ErrorActionPreference = 'Stop'
 # The Node version CI builds the web files with (ci.yml, release.yml, fast-gate.yml: node-version). tools/ci/test-promote-dist.mjs checks they agree.
 $DistNodeVersion = '22.23.5'
-function Stop-Here([string]$msg) { Write-Host $msg -ForegroundColor Red; exit 1 }
+function Stop-Here([string]$msg, [int]$Code = 1) { Write-Host $msg -ForegroundColor Red; exit $Code }
 if ($SkipNotesCheck) { Stop-Here "-SkipNotesCheck is retired: it is how rc.70 to rc.74 were promoted and released without What's new notes. Write the notes (tools\release\Prepare-WhatsNew.ps1, merge its pull request, promote again). If nothing a person can see changes in this promotion, say so on purpose: -NoUserVisibleChange 'what changed and why nobody sees it'." }
 # Not named Gh: PowerShell finds commands case-insensitively, so a function Gh made "& gh" call itself (call depth overflow).
 function Invoke-Gh { $out = & gh @args 2>&1; if ($LASTEXITCODE -ne 0) { throw "gh $($args -join ' ') failed: $($out | Out-String)" }; ($out | Out-String).Trim() }
@@ -189,7 +192,10 @@ $releaseTags = @()
 try { $releaseTags = @(Split-Lines (Invoke-Gh api "repos/$Repo/git/matching-refs/tags/v" --paginate --jq '.[].ref') | ForEach-Object { $_ -replace '^refs/tags/', '' }) } catch { Stop-Here "Could not read the release tags to check the What's new notes: $($_.Exception.Message)" }
 if ($NoUserVisibleChange -and -not (Get-NoUserVisibleChangeReason $NoUserVisibleChange)) { Stop-Here '-NoUserVisibleChange needs a real reason: a sentence of at least three words (at least 15 characters) saying why nobody sees a change in this promotion.' }
 $notesVerdict = Get-WhatsNewPromoteVerdict $waitingNotes $notesJson $releaseTags $NoUserVisibleChange
-if (-not $notesVerdict.Ok) { Stop-Here $notesVerdict.Message }
+# Exit 6 = the 'missing' refusal only (nothing waiting, no entry newer than the newest release, no -NoUserVisibleChange): nothing a person can
+# see changed since the last release. The rc slot (Invoke-RcSlot.ps1) reads it as "skipped, no release cut". The text and the gate are
+# unchanged; every other refusal (waiting notes, unreadable notes, ...) stays exit 1.
+if (-not $notesVerdict.Ok) { Stop-Here $notesVerdict.Message $(if ($notesVerdict.State -eq 'missing') { 6 } else { 1 }) }
 Write-Host $notesVerdict.Message -ForegroundColor $(if ($notesVerdict.State -eq 'declared') { 'Yellow' } else { 'Gray' })
 $notesLine = if ($notesVerdict.State -eq 'declared') { "What's new: none for this promotion. Declared as no user-visible change: $(Get-NoUserVisibleChangeReason $NoUserVisibleChange)" } else { '' }
 if ($DryRun) { Write-Host 'Dry run: nothing created.'; exit 0 }
