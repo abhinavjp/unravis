@@ -138,6 +138,20 @@ export const formatTime = (value: string | number | Date | null | undefined, opt
 /** The zone's short name at a moment ("UTC", "GMT+4"), for a table heading that names the zone once. */
 export const zoneAbbreviation = (zone = 'UTC', at: string | number | Date = Date.now()): string => timeParts(at, zone, 'minute')?.zone ?? 'UTC';
 /**
+ * The one way a time zone is named beside a time or in a sentence: "London time (GMT+0)", "Sydney time (GMT+11)", "UTC". The offset is the same
+ * word the timestamps carry at that moment (it changes across a clock change), so the name and the times can never disagree.
+ * `name` is the short name of the choice ("London time"); a zone that is UTC is just "UTC".
+ */
+export const zoneLabel = (name: string, zone = 'UTC', at: string | number | Date = Date.now()): string => {
+  if (zone === 'UTC' || name === 'UTC') return 'UTC';
+  // A picker value is "YYYY-MM-DDTHH:mm" in UTC with no zone mark; Date would read it in the browser's zone, so it is read as UTC here.
+  const ms = typeof at === 'string' ? Date.parse(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(at) ? at + 'Z' : at) : new Date(at).getTime();
+  // A value that is not a time has no offset to name: the zone is named without one, never guessed from now.
+  if (!Number.isFinite(ms)) return name;
+  const offset = zoneAbbreviation(zone, ms);
+  return offset && offset !== name ? name + ' (' + offset + ')' : name;
+};
+/**
  * A window in the same pattern, with the zone printed once (twice when a daylight-saving change makes the two ends differ): "24 Oct 15:04:37–15:19:37 UTC" on one day,
  * "24 Oct 23:50:00 – 25 Oct 00:05:00 UTC" across days. When the two ends are the same instant it prints that instant once.
  */
