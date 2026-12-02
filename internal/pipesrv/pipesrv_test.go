@@ -440,3 +440,48 @@ func TestMCPRoutesNeedAnMCPImageAndOnlyOnAG(t *testing.T) {
 		t.Errorf("no option, but the mcp handler answered")
 	}
 }
+
+// peerListener hands every accepted connection out with the peer info the real pipe listener adds.
+type peerListener struct{ *memListener }
+
+func (l peerListener) Accept() (net.Conn, error) {
+	c, err := l.memListener.Accept()
+	if err != nil {
+		return nil, err
+	}
+	return peerConn{c}, nil
+}
+
+// BL-650: a request that came in on a pipe carries the peer's process id (a key for the rate limit of enroll and claim), and one that did not carries 0.
+func TestRequestCarriesThePeerPID(t *testing.T) {
+	if got := PeerPIDFrom(context.Background()); got != 0 {
+		t.Fatalf("no peer: %d", got)
+	}
+	if got := PeerPIDFrom(WithPeerPID(context.Background(), 77)); got != 77 {
+		t.Fatalf("round trip: %d", got)
+	}
+	var made []*memListener
+	listen := func(pipesec.ListenConfig) (net.Listener, error) {
+		m := newMem()
+		made = append(made, m)
+		return peerListener{m}, nil
+	}
+	p, err := Open(listen, pipesec.PeerPolicy{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = fmt.Fprint(w, PeerPIDFrom(r.Context())) })
+	g := Serve(p, h, func(h http.Handler) *http.Server { return &http.Server{Handler: h, ReadHeaderTimeout: 5 * time.Second} })
+	defer func() { _ = g.Shutdown(context.Background()) }()
+	for i, m := range made {
+		resp, err := client(m).Get("http://pipe/x")
+		if err != nil {
+			t.Fatalf("pipe %d: %v", i, err)
+		}
+		b, _ := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		if string(b) != "4242" {
+			t.Fatalf("pipe %d: peer pid %q, want 4242", i, b)
+		}
+	}
+}

@@ -319,6 +319,10 @@ func TestStopBuildCancelsTheSeriesKeyBuildAndWaits(t *testing.T) {
 	if st.preparing.Load() {
 		t.Fatal("still preparing after the build was cancelled")
 	}
+	// BL-667: the build was cancelled while it waited in the hook, so it must not run at all: no index is built and the case is not marked as done
+	if got := st.attrIdx.Load(); got != 0 {
+		t.Fatalf("the cancelled build went on and ran: attrIdx = %d, want 0", got)
+	}
 }
 
 // The timeline index build is background work too, and counts as preparing.
@@ -465,5 +469,37 @@ func TestAttrFailedMemoryExpires(t *testing.T) {
 	f.add("newer")
 	if !f.has("live") || !f.has("newer") || len(f.m) != 2 {
 		t.Fatalf("expired entries were not the ones dropped: %d entries", len(f.m))
+	}
+}
+
+// BL-667: a build that is cancelled while it waits in the hook (the case is closing) must stop there, not start reading every event first.
+func TestSeriesKeyBuildCancelledDuringTheHookDoesNotRun(t *testing.T) {
+	for run := 0; run < 20; run++ {
+		s, _ := newTestStore(t)
+		info := mustCreate(t, s, fmt.Sprintf("hook-%d", run))
+		c := mustOpen(t, s, info.ID)
+		if _, err := c.Import(context.Background(), tMeta("a.csv"), tBody("a"), tRun(tEvents(c, "a", 20))); err != nil {
+			t.Fatal(err)
+		}
+		waitNotPreparing(t, c)
+		dropAttrIndexes(t, c)
+		c.attrIdx.Store(0)
+		hooked := false
+		attrBuildHook = func() { hooked = true; c.quitOnce.Do(func() { close(c.quit) }) } // the shutdown arrives while the build waits
+		busy := c.ensureAttrIndexes()
+		attrBuildHook = nil
+		if !hooked {
+			t.Fatal("the build never reached the hook")
+		}
+		if busy {
+			t.Fatal("a cancelled build said it was busy, so the caller would try again")
+		}
+		if n := attrIndexCount(t, c); n != 0 {
+			t.Fatalf("run %d: the cancelled build created %d indexes", run, n)
+		}
+		if got := c.attrIdx.Load(); got != 0 {
+			t.Fatalf("run %d: attrIdx = %d after a cancelled build, want 0", run, got)
+		}
+		_ = c.Close()
 	}
 }
