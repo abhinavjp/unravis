@@ -250,9 +250,19 @@ export function missingEntries(entries, mapping, read, files) {
   const consumers = map === undefined
     ? files.filter(consumerFile).map((file) => [file, read(file) ?? ''])
     : [];
+  // The map names a collector by its catalogue ID ("host.diskcpu"); the code registers its group ("diskCpu"). Join them through the catalogue.
+  const groupIds = new Map();
+  if (map) {
+    for (const row of (read('internal/blackbox/catalogue.go') ?? '').matchAll(/\{ID:\s*"([^"]+)"[^\n]*?\bGroup:\s*"([^"]+)"/g)) {
+      groupIds.set(row[2], [...(groupIds.get(row[2]) ?? []), row[1]]);
+    }
+  }
   return entries.filter((entry) => {
     if (entry.apiOnly) return false;
-    if (map) return !map.some((text) => mentionsCapability(text, entry));
+    if (map) {
+      const aliases = entry.kind === 'collector' ? (groupIds.get(entry.name) ?? []) : [];
+      return !map.some((text) => mentionsCapability(text, entry) || aliases.includes(text));
+    }
     return !consumers.some(([file, text]) => file !== entry.file && mentionsCapability(text, entry));
   });
 }

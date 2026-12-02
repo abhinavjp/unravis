@@ -34,6 +34,9 @@ export function parseBacklog(text) {
       id, body, line, number: index + 1, section, fields,
       ticked: mark.toLowerCase() === 'x',
       backend: /\bbackend only\b/i.test(/^\[([^\]]*)\]/.exec(body)?.[1] ?? ''),
+      // The tags the factory reach check treats as not shipped product (tools/ci/check-backlog-reach.mjs): no Path needed.
+      nonShipped: (/^\[([^\]]*)\]/.exec(body)?.[1] ?? '').split(',').map((tag) => tag.split(':')[0].trim().toLowerCase())
+        .some((tag) => ['prototype', 'docs', 'doc', 'guard'].includes(tag)),
       verified: /(?<![\w-])(?:live-verified|demo-only-verified)(?![\w-])/i.test(
         body.replace(/\b(?:not(?:\s+yet)?|never)\s+\**(?:live-verified|demo-only-verified)\b/gi, '')
       ),

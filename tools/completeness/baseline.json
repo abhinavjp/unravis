@@ -1,9 +1,29 @@
 {
   "schema": 1,
   "gaps": {
-    "R1:BBCHK-2": {
+    "R1:BBUI-1": {
       "rule": "R1",
-      "subject": "BBCHK-2",
+      "subject": "BBUI-1",
+      "note": "Missing entry point, click path or CLI command, named test, verified tag."
+    },
+    "R1:BBUI-2": {
+      "rule": "R1",
+      "subject": "BBUI-2",
+      "note": "Missing entry point, click path or CLI command, named test, verified tag."
+    },
+    "R1:BBUI-3": {
+      "rule": "R1",
+      "subject": "BBUI-3",
+      "note": "Missing entry point, click path or CLI command, named test, verified tag."
+    },
+    "R1:BBUI-4": {
+      "rule": "R1",
+      "subject": "BBUI-4",
+      "note": "Missing entry point, click path or CLI command, named test, verified tag."
+    },
+    "R1:BBUI-5": {
+      "rule": "R1",
+      "subject": "BBUI-5",
       "note": "Missing entry point, click path or CLI command, named test, verified tag."
     },
     "R1:BL-013": {
@@ -396,16 +416,6 @@
       "subject": "BL-838",
       "note": "Missing entry point, click path or CLI command, named test, verified tag."
     },
-    "R1:BL-CONNAI-1": {
-      "rule": "R1",
-      "subject": "BL-CONNAI-1",
-      "note": "Missing entry point, click path or CLI command, named test, verified tag."
-    },
-    "R1:BL-CONNAI-2": {
-      "rule": "R1",
-      "subject": "BL-CONNAI-2",
-      "note": "Missing entry point, click path or CLI command, named test, verified tag."
-    },
     "R1:HS-20": {
       "rule": "R1",
       "subject": "HS-20",
@@ -451,635 +461,35 @@
       "subject": "BL-706",
       "note": "Item names a registration and has no Path."
     },
-    "R2:BL-CONNAI-1": {
-      "rule": "R2",
-      "subject": "BL-CONNAI-1",
-      "note": "Item names a registration and has no Path."
-    },
-    "R3:CLI verb audit activity": {
-      "rule": "R3",
-      "subject": "CLI verb audit activity",
-      "note": "Registered in internal/clicore/cmdtree/audit_reads.go."
-    },
-    "R3:CLI verb audit breakdown": {
-      "rule": "R3",
-      "subject": "CLI verb audit breakdown",
-      "note": "Registered in internal/clicore/cmdtree/audit_reads.go."
-    },
-    "R3:CLI verb audit guide": {
-      "rule": "R3",
-      "subject": "CLI verb audit guide",
-      "note": "Registered in internal/clicore/cmdtree/audit.go."
-    },
-    "R3:CLI verb audit timeline": {
-      "rule": "R3",
-      "subject": "CLI verb audit timeline",
-      "note": "Registered in internal/clicore/cmdtree/audit_reads.go."
-    },
-    "R3:CLI verb audit timelines compare": {
-      "rule": "R3",
-      "subject": "CLI verb audit timelines compare",
-      "note": "Registered in internal/clicore/cmdtree/audit_reads.go."
-    },
-    "R3:CLI verb sources list": {
-      "rule": "R3",
-      "subject": "CLI verb sources list",
-      "note": "Registered in internal/clicore/cmdtree/audit.go."
-    },
-    "R3:DELETE /api/cases/erased/{id}": {
-      "rule": "R3",
-      "subject": "DELETE /api/cases/erased/{id}",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:DELETE /api/cases/{id}/archive": {
-      "rule": "R3",
-      "subject": "DELETE /api/cases/{id}/archive",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:DELETE /api/cases/{id}/checklist/{iid}": {
-      "rule": "R3",
-      "subject": "DELETE /api/cases/{id}/checklist/{iid}",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:DELETE /api/cases/{id}/ledger/{hid}": {
-      "rule": "R3",
-      "subject": "DELETE /api/cases/{id}/ledger/{hid}",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:DELETE /api/cases/{id}/verify": {
-      "rule": "R3",
-      "subject": "DELETE /api/cases/{id}/verify",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:DELETE /api/cases/{id}/views/{vid}": {
-      "rule": "R3",
-      "subject": "DELETE /api/cases/{id}/views/{vid}",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:DELETE /api/connections/recent/{id}": {
-      "rule": "R3",
-      "subject": "DELETE /api/connections/recent/{id}",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:DELETE /api/ledger/{id}": {
-      "rule": "R3",
-      "subject": "DELETE /api/ledger/{id}",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:DELETE /api/servers/{id}": {
-      "rule": "R3",
-      "subject": "DELETE /api/servers/{id}",
-      "note": "Registered in internal/server/servers.go."
-    },
-    "R3:DELETE /api/servers/{id}/pulls/{job}": {
-      "rule": "R3",
-      "subject": "DELETE /api/servers/{id}/pulls/{job}",
-      "note": "Registered in internal/server/servers.go."
-    },
-    "R3:DELETE /api/sources/{id}": {
-      "rule": "R3",
-      "subject": "DELETE /api/sources/{id}",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:DELETE /api/sql-connections/{id}": {
-      "rule": "R3",
-      "subject": "DELETE /api/sql-connections/{id}",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:GET /api/blackbox/this-pc/folders": {
-      "rule": "R3",
-      "subject": "GET /api/blackbox/this-pc/folders",
-      "note": "Registered in internal/server/blackbox.go."
-    },
-    "R3:GET /api/blackbox/{id}/diagnostics": {
-      "rule": "R3",
-      "subject": "GET /api/blackbox/{id}/diagnostics",
-      "note": "Registered in internal/server/blackbox.go."
-    },
-    "R3:GET /api/cases/orphan-files": {
-      "rule": "R3",
-      "subject": "GET /api/cases/orphan-files",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:GET /api/cases/{id}/archive": {
-      "rule": "R3",
-      "subject": "GET /api/cases/{id}/archive",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:GET /api/cases/{id}/checklist": {
-      "rule": "R3",
-      "subject": "GET /api/cases/{id}/checklist",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:GET /api/cases/{id}/events": {
-      "rule": "R3",
-      "subject": "GET /api/cases/{id}/events",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:GET /api/cases/{id}/lanes": {
-      "rule": "R3",
-      "subject": "GET /api/cases/{id}/lanes",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:GET /api/cases/{id}/ledger": {
-      "rule": "R3",
-      "subject": "GET /api/cases/{id}/ledger",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:GET /api/cases/{id}/verify": {
-      "rule": "R3",
-      "subject": "GET /api/cases/{id}/verify",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:GET /api/cases/{id}/views": {
-      "rule": "R3",
-      "subject": "GET /api/cases/{id}/views",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:GET /api/code/types": {
-      "rule": "R3",
-      "subject": "GET /api/code/types",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:GET /api/connections/recent": {
-      "rule": "R3",
-      "subject": "GET /api/connections/recent",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:GET /api/keeper/status": {
-      "rule": "R3",
-      "subject": "GET /api/keeper/status",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:GET /api/logs/info": {
-      "rule": "R3",
-      "subject": "GET /api/logs/info",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:GET /api/mcp/evidence/{alias}": {
-      "rule": "R3",
-      "subject": "GET /api/mcp/evidence/{alias}",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:GET /api/servers/audit/verify": {
-      "rule": "R3",
-      "subject": "GET /api/servers/audit/verify",
-      "note": "Registered in internal/server/servers.go."
-    },
-    "R3:GET /api/servers/{id}/blackbox/config-history": {
-      "rule": "R3",
-      "subject": "GET /api/servers/{id}/blackbox/config-history",
-      "note": "Registered in internal/server/servers.go."
-    },
-    "R3:GET /api/servers/{id}/pulls": {
-      "rule": "R3",
-      "subject": "GET /api/servers/{id}/pulls",
-      "note": "Registered in internal/server/servers.go."
-    },
-    "R3:GET /api/servers/{id}/pulls/{job}": {
-      "rule": "R3",
-      "subject": "GET /api/servers/{id}/pulls/{job}",
-      "note": "Registered in internal/server/servers.go."
-    },
-    "R3:GET /api/servers/{id}/pulls/{job}/files/{name}": {
-      "rule": "R3",
-      "subject": "GET /api/servers/{id}/pulls/{job}/files/{name}",
-      "note": "Registered in internal/server/servers.go."
-    },
-    "R3:GET /api/sources/{id}/fields": {
-      "rule": "R3",
-      "subject": "GET /api/sources/{id}/fields",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:GET /api/sources/{id}/schema": {
-      "rule": "R3",
-      "subject": "GET /api/sources/{id}/schema",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:GET /api/sources/{id}/stats": {
-      "rule": "R3",
-      "subject": "GET /api/sources/{id}/stats",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:GET /api/sql-connections": {
-      "rule": "R3",
-      "subject": "GET /api/sql-connections",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:GET /api/update/status": {
-      "rule": "R3",
-      "subject": "GET /api/update/status",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:PATCH /api/servers/{id}": {
-      "rule": "R3",
-      "subject": "PATCH /api/servers/{id}",
-      "note": "Registered in internal/server/servers.go."
-    },
-    "R3:POST /api/blackbox/check-connection": {
-      "rule": "R3",
-      "subject": "POST /api/blackbox/check-connection",
-      "note": "Registered in internal/server/blackbox_check.go."
-    },
-    "R3:POST /api/blackbox/pack": {
-      "rule": "R3",
-      "subject": "POST /api/blackbox/pack",
-      "note": "Registered in internal/server/blackbox.go."
-    },
-    "R3:POST /api/blackbox/this-pc/apply": {
-      "rule": "R3",
-      "subject": "POST /api/blackbox/this-pc/apply",
-      "note": "Registered in internal/server/blackbox.go."
-    },
-    "R3:POST /api/blackbox/this-pc/install": {
-      "rule": "R3",
-      "subject": "POST /api/blackbox/this-pc/install",
-      "note": "Registered in internal/server/blackbox.go."
-    },
-    "R3:POST /api/blackbox/this-pc/mongo/check": {
-      "rule": "R3",
-      "subject": "POST /api/blackbox/this-pc/mongo/check",
-      "note": "Registered in internal/server/blackbox.go."
-    },
-    "R3:POST /api/blackbox/this-pc/mongo/credential": {
-      "rule": "R3",
-      "subject": "POST /api/blackbox/this-pc/mongo/credential",
-      "note": "Registered in internal/server/blackbox.go."
-    },
-    "R3:POST /api/blackbox/this-pc/mongo/credential/clear": {
-      "rule": "R3",
-      "subject": "POST /api/blackbox/this-pc/mongo/credential/clear",
-      "note": "Registered in internal/server/blackbox.go."
-    },
-    "R3:POST /api/blackbox/this-pc/redis/check": {
-      "rule": "R3",
-      "subject": "POST /api/blackbox/this-pc/redis/check",
-      "note": "Registered in internal/server/blackbox.go."
-    },
-    "R3:POST /api/blackbox/this-pc/redis/credential": {
-      "rule": "R3",
-      "subject": "POST /api/blackbox/this-pc/redis/credential",
-      "note": "Registered in internal/server/blackbox.go."
-    },
-    "R3:POST /api/blackbox/this-pc/redis/credential/clear": {
-      "rule": "R3",
-      "subject": "POST /api/blackbox/this-pc/redis/credential/clear",
-      "note": "Registered in internal/server/blackbox.go."
-    },
-    "R3:POST /api/blackbox/this-pc/remove": {
-      "rule": "R3",
-      "subject": "POST /api/blackbox/this-pc/remove",
-      "note": "Registered in internal/server/blackbox.go."
-    },
-    "R3:POST /api/blackbox/this-pc/snapshot": {
-      "rule": "R3",
-      "subject": "POST /api/blackbox/this-pc/snapshot",
-      "note": "Registered in internal/server/blackbox.go."
-    },
-    "R3:POST /api/blackbox/this-pc/sql/login/clear": {
-      "rule": "R3",
-      "subject": "POST /api/blackbox/this-pc/sql/login/clear",
-      "note": "Registered in internal/server/blackbox.go."
-    },
-    "R3:POST /api/blackbox/this-pc/sql/setup": {
-      "rule": "R3",
-      "subject": "POST /api/blackbox/this-pc/sql/setup",
-      "note": "Registered in internal/server/blackbox.go."
-    },
-    "R3:POST /api/blackbox/this-pc/start": {
-      "rule": "R3",
-      "subject": "POST /api/blackbox/this-pc/start",
-      "note": "Registered in internal/server/blackbox.go."
-    },
-    "R3:POST /api/blackbox/this-pc/stop": {
-      "rule": "R3",
-      "subject": "POST /api/blackbox/this-pc/stop",
-      "note": "Registered in internal/server/blackbox.go."
-    },
-    "R3:POST /api/blackbox/{id}/reveal-key": {
-      "rule": "R3",
-      "subject": "POST /api/blackbox/{id}/reveal-key",
-      "note": "Registered in internal/server/blackbox.go."
-    },
-    "R3:POST /api/cases/{id}/archive": {
-      "rule": "R3",
-      "subject": "POST /api/cases/{id}/archive",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:POST /api/cases/{id}/checklist": {
-      "rule": "R3",
-      "subject": "POST /api/cases/{id}/checklist",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:POST /api/cases/{id}/free": {
-      "rule": "R3",
-      "subject": "POST /api/cases/{id}/free",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:POST /api/cases/{id}/health/run": {
-      "rule": "R3",
-      "subject": "POST /api/cases/{id}/health/run",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:POST /api/cases/{id}/imports/check": {
-      "rule": "R3",
-      "subject": "POST /api/cases/{id}/imports/check",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:POST /api/cases/{id}/lanes/mongo": {
-      "rule": "R3",
-      "subject": "POST /api/cases/{id}/lanes/mongo",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:POST /api/cases/{id}/lanes/sql": {
-      "rule": "R3",
-      "subject": "POST /api/cases/{id}/lanes/sql",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:POST /api/cases/{id}/ledger": {
-      "rule": "R3",
-      "subject": "POST /api/cases/{id}/ledger",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:POST /api/cases/{id}/ledger/copy-shared": {
-      "rule": "R3",
-      "subject": "POST /api/cases/{id}/ledger/copy-shared",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:POST /api/cases/{id}/ledger/{hid}/reuse": {
-      "rule": "R3",
-      "subject": "POST /api/cases/{id}/ledger/{hid}/reuse",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:POST /api/cases/{id}/report": {
-      "rule": "R3",
-      "subject": "POST /api/cases/{id}/report",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:POST /api/cases/{id}/restore-as-new": {
-      "rule": "R3",
-      "subject": "POST /api/cases/{id}/restore-as-new",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:POST /api/cases/{id}/restore-in-place": {
-      "rule": "R3",
-      "subject": "POST /api/cases/{id}/restore-in-place",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:POST /api/cases/{id}/verify": {
-      "rule": "R3",
-      "subject": "POST /api/cases/{id}/verify",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:POST /api/cases/{id}/views": {
-      "rule": "R3",
-      "subject": "POST /api/cases/{id}/views",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:POST /api/code/run": {
-      "rule": "R3",
-      "subject": "POST /api/code/run",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:POST /api/code/runs/{id}/cancel": {
-      "rule": "R3",
-      "subject": "POST /api/code/runs/{id}/cancel",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:POST /api/connections/recent/set-aside": {
-      "rule": "R3",
-      "subject": "POST /api/connections/recent/set-aside",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:POST /api/connections/remember": {
-      "rule": "R3",
-      "subject": "POST /api/connections/remember",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:POST /api/connections/test": {
-      "rule": "R3",
-      "subject": "POST /api/connections/test",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:POST /api/export": {
-      "rule": "R3",
-      "subject": "POST /api/export",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:POST /api/keeper/migrate": {
-      "rule": "R3",
-      "subject": "POST /api/keeper/migrate",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:POST /api/keeper/remove-old": {
-      "rule": "R3",
-      "subject": "POST /api/keeper/remove-old",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:POST /api/ledger/{id}/reuse": {
-      "rule": "R3",
-      "subject": "POST /api/ledger/{id}/reuse",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:POST /api/local/open-folder": {
-      "rule": "R3",
-      "subject": "POST /api/local/open-folder",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:POST /api/master-key/reset-damaged": {
-      "rule": "R3",
-      "subject": "POST /api/master-key/reset-damaged",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:POST /api/mcp/profiles/{id}/{action}": {
-      "rule": "R3",
-      "subject": "POST /api/mcp/profiles/{id}/{action}",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:POST /api/payload": {
-      "rule": "R3",
-      "subject": "POST /api/payload",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:POST /api/record": {
-      "rule": "R3",
-      "subject": "POST /api/record",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:POST /api/servers/{id}/browse": {
-      "rule": "R3",
-      "subject": "POST /api/servers/{id}/browse",
-      "note": "Registered in internal/server/servers.go."
-    },
-    "R3:POST /api/servers/{id}/host-keys": {
-      "rule": "R3",
-      "subject": "POST /api/servers/{id}/host-keys",
-      "note": "Registered in internal/server/servers.go."
-    },
-    "R3:POST /api/servers/{id}/machines": {
-      "rule": "R3",
-      "subject": "POST /api/servers/{id}/machines",
-      "note": "Registered in internal/server/servers.go."
-    },
-    "R3:POST /api/servers/{id}/pin": {
-      "rule": "R3",
-      "subject": "POST /api/servers/{id}/pin",
-      "note": "Registered in internal/server/servers.go."
-    },
-    "R3:POST /api/servers/{id}/plan": {
-      "rule": "R3",
-      "subject": "POST /api/servers/{id}/plan",
-      "note": "Registered in internal/server/servers.go."
-    },
-    "R3:POST /api/servers/{id}/pulls": {
-      "rule": "R3",
-      "subject": "POST /api/servers/{id}/pulls",
-      "note": "Registered in internal/server/servers.go."
-    },
-    "R3:POST /api/servers/{id}/replace-key": {
-      "rule": "R3",
-      "subject": "POST /api/servers/{id}/replace-key",
-      "note": "Registered in internal/server/servers.go."
-    },
-    "R3:POST /api/servers/{id}/test": {
-      "rule": "R3",
-      "subject": "POST /api/servers/{id}/test",
-      "note": "Registered in internal/server/servers.go."
-    },
-    "R3:POST /api/sql-connections": {
-      "rule": "R3",
-      "subject": "POST /api/sql-connections",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:POST /api/sql-connections/access": {
-      "rule": "R3",
-      "subject": "POST /api/sql-connections/access",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:POST /api/sql-connections/test": {
-      "rule": "R3",
-      "subject": "POST /api/sql-connections/test",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:POST /api/ui/presence": {
-      "rule": "R3",
-      "subject": "POST /api/ui/presence",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:POST /api/update-check": {
-      "rule": "R3",
-      "subject": "POST /api/update-check",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:POST /api/update/download": {
-      "rule": "R3",
-      "subject": "POST /api/update/download",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:POST /api/update/install": {
-      "rule": "R3",
-      "subject": "POST /api/update/install",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:POST /api/update/result/dismiss": {
-      "rule": "R3",
-      "subject": "POST /api/update/result/dismiss",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:PUT /api/cases/{id}/checklist/{iid}": {
-      "rule": "R3",
-      "subject": "PUT /api/cases/{id}/checklist/{iid}",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:PUT /api/cases/{id}/ledger/{hid}": {
-      "rule": "R3",
-      "subject": "PUT /api/cases/{id}/ledger/{hid}",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:PUT /api/ledger/{id}": {
-      "rule": "R3",
-      "subject": "PUT /api/ledger/{id}",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:PUT /api/servers/{id}/secret": {
-      "rule": "R3",
-      "subject": "PUT /api/servers/{id}/secret",
-      "note": "Registered in internal/server/servers.go."
-    },
-    "R3:PUT /api/update/settings": {
-      "rule": "R3",
-      "subject": "PUT /api/update/settings",
-      "note": "Registered in internal/server/routes.go."
-    },
-    "R3:capability unravis.audit_compare": {
-      "rule": "R3",
-      "subject": "capability unravis.audit_compare",
-      "note": "Registered in internal/capdata/capabilities.json."
-    },
-    "R3:capability unravis.audit_compare_timelines": {
-      "rule": "R3",
-      "subject": "capability unravis.audit_compare_timelines",
-      "note": "Registered in internal/capdata/capabilities.json."
-    },
-    "R3:capability unravis.audit_get_activity": {
-      "rule": "R3",
-      "subject": "capability unravis.audit_get_activity",
-      "note": "Registered in internal/capdata/capabilities.json."
-    },
-    "R3:capability unravis.audit_get_breakdown": {
-      "rule": "R3",
-      "subject": "capability unravis.audit_get_breakdown",
-      "note": "Registered in internal/capdata/capabilities.json."
-    },
-    "R3:capability unravis.audit_get_groups": {
-      "rule": "R3",
-      "subject": "capability unravis.audit_get_groups",
-      "note": "Registered in internal/capdata/capabilities.json."
-    },
-    "R3:capability unravis.audit_get_guide": {
-      "rule": "R3",
-      "subject": "capability unravis.audit_get_guide",
-      "note": "Registered in internal/capdata/capabilities.json."
-    },
-    "R3:capability unravis.audit_get_requests": {
-      "rule": "R3",
-      "subject": "capability unravis.audit_get_requests",
-      "note": "Registered in internal/capdata/capabilities.json."
-    },
-    "R3:capability unravis.audit_get_slowest": {
-      "rule": "R3",
-      "subject": "capability unravis.audit_get_slowest",
-      "note": "Registered in internal/capdata/capabilities.json."
-    },
-    "R3:capability unravis.audit_get_timeline": {
-      "rule": "R3",
-      "subject": "capability unravis.audit_get_timeline",
-      "note": "Registered in internal/capdata/capabilities.json."
-    },
-    "R3:capability unravis.audit_list_sources": {
+    "R3:CLI verb help": {
       "rule": "R3",
-      "subject": "capability unravis.audit_list_sources",
-      "note": "Registered in internal/capdata/capabilities.json."
+      "subject": "CLI verb help",
+      "note": "Registered in internal/clicore/cmdtree/run.go."
     },
-    "R3:capability unravis.blackbox_get_events": {
+    "R3:MCP tool unravis_execute": {
       "rule": "R3",
-      "subject": "capability unravis.blackbox_get_events",
-      "note": "Registered in internal/capdata/capabilities.json."
+      "subject": "MCP tool unravis_execute",
+      "note": "Registered in internal/mcp/codetools.go."
     },
-    "R3:capability unravis.blackbox_get_series": {
+    "R3:MCP tool unravis_types": {
       "rule": "R3",
-      "subject": "capability unravis.blackbox_get_series",
-      "note": "Registered in internal/capdata/capabilities.json."
+      "subject": "MCP tool unravis_types",
+      "note": "Registered in internal/mcp/codetools.go."
     },
-    "R3:capability unravis.blackbox_get_status": {
+    "R3:collector ag": {
       "rule": "R3",
-      "subject": "capability unravis.blackbox_get_status",
-      "note": "Registered in internal/capdata/capabilities.json."
+      "subject": "collector ag",
+      "note": "Registered in internal/bbsql/filestats.go."
     },
     "R3:collector agdetail": {
       "rule": "R3",
       "subject": "collector agdetail",
       "note": "Registered in internal/bbsql/extras_agdetail.go."
+    },
+    "R3:collector conns": {
+      "rule": "R3",
+      "subject": "collector conns",
+      "note": "Registered in internal/bbsql/extras_conns.go."
     },
     "R3:collector factscfg": {
       "rule": "R3",
@@ -1091,10 +501,30 @@
       "subject": "collector factsdb",
       "note": "Registered in internal/bbsql/extras_facts.go."
     },
+    "R3:collector filestats": {
+      "rule": "R3",
+      "subject": "collector filestats",
+      "note": "Registered in internal/bbsql/filestats.go."
+    },
+    "R3:collector grants": {
+      "rule": "R3",
+      "subject": "collector grants",
+      "note": "Registered in internal/bbsql/extras_grants.go."
+    },
     "R3:collector latches": {
       "rule": "R3",
       "subject": "collector latches",
       "note": "Registered in internal/bbsql/extras_latches.go."
+    },
+    "R3:collector locks": {
+      "rule": "R3",
+      "subject": "collector locks",
+      "note": "Registered in internal/bbsql/extras_locks.go."
+    },
+    "R3:collector mem": {
+      "rule": "R3",
+      "subject": "collector mem",
+      "note": "Registered in internal/bbsql/extras_mem.go."
     },
     "R3:collector memclerks": {
       "rule": "R3",
@@ -1121,9 +551,69 @@
       "subject": "collector qtext",
       "note": "Registered in internal/bbsql/extras_qtext.go."
     },
-    "R4:BBCHK-2": {
+    "R3:collector rg": {
+      "rule": "R3",
+      "subject": "collector rg",
+      "note": "Registered in internal/bbsql/extras_rg.go."
+    },
+    "R3:collector schedulers": {
+      "rule": "R3",
+      "subject": "collector schedulers",
+      "note": "Registered in internal/bbsql/schedulers.go."
+    },
+    "R3:collector semaphores": {
+      "rule": "R3",
+      "subject": "collector semaphores",
+      "note": "Registered in internal/bbsql/schedulers.go."
+    },
+    "R3:collector tempdb": {
+      "rule": "R3",
+      "subject": "collector tempdb",
+      "note": "Registered in internal/bbsql/schedulers.go."
+    },
+    "R3:collector trans": {
+      "rule": "R3",
+      "subject": "collector trans",
+      "note": "Registered in internal/bbsql/extras_trans.go."
+    },
+    "R3:collector waiting": {
+      "rule": "R3",
+      "subject": "collector waiting",
+      "note": "Registered in internal/bbsql/extras_waiting.go."
+    },
+    "R3:collector waits": {
+      "rule": "R3",
+      "subject": "collector waits",
+      "note": "Registered in internal/bbsql/waits.go."
+    },
+    "R3:collector workers": {
+      "rule": "R3",
+      "subject": "collector workers",
+      "note": "Registered in internal/bbsql/extras_workers.go."
+    },
+    "R4:BBUI-1": {
       "rule": "R4",
-      "subject": "BBCHK-2",
+      "subject": "BBUI-1",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BBUI-2": {
+      "rule": "R4",
+      "subject": "BBUI-2",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BBUI-3": {
+      "rule": "R4",
+      "subject": "BBUI-3",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BBUI-4": {
+      "rule": "R4",
+      "subject": "BBUI-4",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BBUI-5": {
+      "rule": "R4",
+      "subject": "BBUI-5",
       "note": "name an existing Playwright spec or Go test file"
     },
     "R4:BL-013": {
@@ -1519,16 +1009,6 @@
     "R4:BL-838": {
       "rule": "R4",
       "subject": "BL-838",
-      "note": "name an existing Playwright spec or Go test file"
-    },
-    "R4:BL-CONNAI-1": {
-      "rule": "R4",
-      "subject": "BL-CONNAI-1",
-      "note": "name an existing Playwright spec or Go test file"
-    },
-    "R4:BL-CONNAI-2": {
-      "rule": "R4",
-      "subject": "BL-CONNAI-2",
       "note": "name an existing Playwright spec or Go test file"
     },
     "R4:HS-20": {

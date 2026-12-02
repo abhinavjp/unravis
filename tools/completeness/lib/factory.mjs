@@ -42,7 +42,7 @@ async function load(repository, path, name, stub) {
   const root = repository.diskRoot();
   const module = await import(pathToFileURL(join(root, path)).href);
   if (typeof module[name] !== 'function') throw new Error(path + ' must export ' + name);
-  return { check: module[name], source: 'factory: module ' + path, real: true, root };
+  return { check: module[name], source: 'factory: module ' + path, real: true, root, module };
 }
 
 function issues(result) {
@@ -57,7 +57,7 @@ function normalize(errors, subjects, fallbackRule, fallbackSubject, root) {
   const paths = root ? [root, root.replaceAll('\\', '/')].map(escapeRegExp) : [];
   const prefix = paths.length ? new RegExp('(?:' + paths.join('|') + ')[/\\\\]', 'gi') : undefined;
   return errors.map((error) => {
-    let message = String(typeof error === 'string' ? error : error?.message ?? error?.note ?? error?.reason ?? JSON.stringify(error))
+    let message = String(typeof error === 'string' ? error : error?.message ?? error?.problem ?? error?.note ?? error?.reason ?? JSON.stringify(error))
       .replace(/[\r\n]+/g, ' ');
     if (prefix) message = message.replace(prefix, '');
     const supplied = error?.group ?? error?.itemId ?? error?.id ?? error?.subject;
@@ -86,10 +86,12 @@ export async function prepareFactory(repository, { items, scope, release, today,
   if (release) {
     let options = { backlog: BACKLOG, allow: ALLOW, today, whatsnew: fragments, ref: repository.ref, readFile: repository.read };
     if (group.real) {
-      const root = repository.diskRoot();
+      // The landed module (tools/release/check-feature-groups.mjs) is a pure check over text, with a git-grep flag lookup in the snapshot.
+      const { parseAllowances, codeHasFlagFactory } = group.module;
       options = {
-        backlog: join(root, BACKLOG), allow: join(root, ALLOW),
-        whatsnew: fragments.map((file) => join(root, file)), ref: repository.ref, today,
+        backlogText: backlog, allowances: parseAllowances(allow), today,
+        whatsNewText: fragments.map((file) => repository.read(file) ?? '').join('\n'),
+        codeHasFlag: codeHasFlagFactory(repository.diskRoot()),
       };
     }
     groupIssues = normalize(issues(await group.check(options)), [...groupsOf(items).keys()], 'R6', 'feature-groups', group.root);

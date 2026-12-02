@@ -13,8 +13,8 @@ export function changedLine(changed, file, from, to = from) {
 export function itemContext({ read, changed, mode }) {
   const items = parseBacklog(read(BACKLOG) ?? '');
   const scope = (item) => mode === 'release' || changedLine(changed, BACKLOG, item.number);
-  const specScope = (item) => scope(item) || changed.has(item.fields.Test);
-  const specs = new Map(items.filter((item) => item.ticked || item.fields.Test)
+  const specScope = (item) => !item.nonShipped && (scope(item) || changed.has(item.fields.Test));
+  const specs = new Map(items.filter((item) => !item.nonShipped && (item.ticked || item.fields.Test))
     .map((item) => [item.id, specEvidence(item, read)]));
   return { items, scope, specScope, specs };
 }
@@ -51,6 +51,7 @@ function evidence({ items, specs, read, factory, added, prBody }) {
   const backendOnly = new Map();
   const bodyLines = linesOf(prBody);
   for (const item of items) {
+    if (item.nonShipped) continue; // guard, docs and prototype items are not shipped product: no Path or Test needed
     const missing = proofGaps(item, (file) => read(file) !== undefined);
     if (specs.get(item.id)?.problem && !missing.includes('named test')) missing.push('named test evidence for ' + item.id);
     if (missing.length) itemProof.set(item.id, 'Missing ' + missing.join(', ') + '.');
