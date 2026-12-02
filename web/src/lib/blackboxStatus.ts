@@ -5,7 +5,9 @@ import { MONGOC_TEXT } from './copy/blackboxMongoCopy';
 import { BBS_TEXT as T } from './copy/blackboxStatusCopy';
 
 /** One part of the machine the Blackbox looks at, with what Unravis has read about it. Nothing here is guessed. */
-export interface TechCard { id: 'sql' | 'redis' | 'mongo' | 'sites'; title: string; tone: Tone; word: string; sub: string; note: string; action?: { label: string } }
+export interface TechCard { id: 'sql' | 'redis' | 'mongo' | 'sites'; title: string; tone: Tone; word: string; sub: string; note: string; action?: { label: string };
+  /** The state kind when this part needs the person to act (Redis and MongoDB only). */
+  access?: string }
 
 /** "412 MB used of 5 GB". Only the parts that were read: no cap means no "of", no size means no line. */
 export function usedLine(item: BlackboxItem): string {
@@ -70,6 +72,7 @@ function redisCard(item: BlackboxItem, s: Settings | undefined, pc: ThisPc, when
       sub: section.lastOK ? port + ' · ' + T.redisLastOk(section.lastOK) : port, note: section.line
     };
     if (section.needsAction || section.kind === 'recording') card.action = { label: section.button };
+    if (section.needsAction) card.access = section.kind;
     return card;
   }
   return { id: 'redis', title: T.redisTitle, tone: 'idle', word: T.redisSet, sub: port, note: T.redisNote };
@@ -88,6 +91,7 @@ function mongoCard(item: BlackboxItem, s: Settings | undefined, pc: ThisPc, when
     const sub = section.lastOK ? [port, T.mongoLastOk(section.lastOK)].filter(Boolean).join(' · ') : port;
     const card: TechCard = { id: 'mongo', title: T.mongoTitle, tone: MONGO_TONE[section.kind], word: section.chip, sub, note: pc.mongoSay ? section.line : MONGOC_TEXT.cardLine[section.kind === 'not-trusted' ? 'notTrusted' : section.kind] ?? section.line };
     if (section.needsAction || section.kind === 'recording') card.action = { label: section.button };
+    if (section.needsAction) card.access = section.kind;
     return card;
   }
   if (!s?.mongo) return null;

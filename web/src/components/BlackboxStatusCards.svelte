@@ -5,6 +5,7 @@
   import { timeZone } from '../lib/timeZone.svelte';
   import { TOUR_TEXT as TT } from '../lib/copy/blackboxTourCopy';
   import { startFullTour } from '../lib/blackboxTourRun.svelte';
+  import { connectStepFromCards, firstAccessCard } from '../lib/blackboxTour';
 
   // The summary line and the cards of the Blackbox status screen: how much is recorded and, for each part it looks at, what Unravis could read.
   // Every figure comes from the recorder's own files and status page or from its settings. A part with nothing read has no card.
@@ -13,9 +14,12 @@
   const when = (iso: string) => shownTime(iso, timeZone.zone);
   const parts = $derived(stripParts(item, item.facts?.firstSample ? when(item.facts.firstSample) : ''));
   const cards = $derived(techCards(item, thisPc, when));
+  // The first part that needs access carries the tour's target; the tutorial button then runs only that step.
+  const connectCard = $derived(firstAccessCard(cards)?.id ?? null);
+  const connectStep = $derived(connectStepFromCards(cards));
 </script>
 
-<div class="bbs-tutorial"><button type="button" class="secondary-button" title={TT.startHint} onclick={(e) => startFullTour(e.currentTarget)}>{TT.start}</button></div>
+<div class="bbs-tutorial"><button type="button" class="secondary-button" title={TT.startHint} onclick={(e) => startFullTour(e.currentTarget, connectStep !== null)}>{TT.start}</button></div>
 {#if parts.length}
   <p class="bbs-strip" data-tour="recording-status" role="group" aria-label={T.stripLabel}>{#each parts as p, i (i)}{#if i > 0}<span class="bbs-dot" aria-hidden="true">·</span>{/if}<span>{p}</span>{/each}</p>
 {/if}
@@ -30,10 +34,10 @@
           {#if c.sub}<p class="bbs-sub">{c.sub}</p>{/if}
           <p>{c.note}</p>
           {#if c.action && onRedis && c.id === 'redis'}
-            <div class="bbs-action"><button type="button" class={c.tone === 'good' ? 'quiet-button' : 'secondary-button'} data-card-action="redis" onclick={(e) => onRedis(e.currentTarget)}>{c.action.label}</button></div>
+            <div class="bbs-action"><button type="button" class={c.tone === 'good' ? 'quiet-button' : 'secondary-button'} data-card-action="redis" data-tour={connectCard === 'redis' ? 'connect-access' : undefined} onclick={(e) => onRedis(e.currentTarget)}>{c.action.label}</button></div>
           {/if}
           {#if c.action && onMongo && c.id === 'mongo'}
-            <div class="bbs-action"><button type="button" class={c.tone === 'good' ? 'quiet-button' : 'secondary-button'} data-card-action="mongo" onclick={(e) => onMongo(e.currentTarget)}>{c.action.label}</button></div>
+            <div class="bbs-action"><button type="button" class={c.tone === 'good' ? 'quiet-button' : 'secondary-button'} data-card-action="mongo" data-tour={connectCard === 'mongo' ? 'connect-access' : undefined} onclick={(e) => onMongo(e.currentTarget)}>{c.action.label}</button></div>
           {/if}
         </li>
       {/each}

@@ -145,6 +145,10 @@ async function openStatus(page: Page, name = NAME): Promise<Locator> {
   await dialog.getByRole('button', { name: 'Open status: ' + name }).click();
   const region = dialog.getByRole('region', { name });
   await expect(region).toBeVisible();
+  // The one-step Connect tour starts by itself on the first visit when a part needs access. These flows test the pop-ups, so it is skipped here (the tour has its own spec).
+  const tour = page.locator('section.tour-pop[role="dialog"]');
+  if (await tour.waitFor({ state: 'visible', timeout: 1500 }).then(() => true, () => false)) await tour.getByRole('button', { name: 'Skip tour' }).click();
+  await expect(tour).toHaveCount(0);
   return region;
 }
 
