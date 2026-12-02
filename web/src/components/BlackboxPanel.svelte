@@ -7,6 +7,7 @@
     type BlackboxItem, type BlackboxList, type Settings, type SettingsProblem, type SnapshotAnswer, type ThisPc, shownBytes
   } from '../lib/blackbox';
   import { BB_REFUSAL, BB_TEXT as T, ageWords, applyChangePart, intervalWords } from '../lib/copy/blackboxCopy';
+  import { openConnections } from '../lib/appState.svelte';
   import Drawer from './Drawer.svelte';
   import Sticker from './BlackboxSticker.svelte';
   import PlaceWizard from './BlackboxPlaceWizard.svelte';
@@ -20,6 +21,9 @@
   import BlackboxCharts from './BlackboxCharts.svelte';
   import SqlCollect from './BlackboxSqlCollect.svelte';
   import StatusCards from './BlackboxStatusCards.svelte';
+  import ConnectionsSection from './blackboxCheck/ConnectionsSection.svelte';
+  import ConnectionChips from './blackboxCheck/ConnectionChips.svelte';
+  import ConnectionLegend from './blackboxCheck/ConnectionLegend.svelte';
   import RedisConnect from './BlackboxRedisConnect.svelte';
   import MongoConnect from './BlackboxMongoConnect.svelte';
   import ChangeStep from './BlackboxChangeStep.svelte';
@@ -315,6 +319,12 @@
     }
     await load();
   }
+  /** "Set it up" in the Connections section: the Redis or MongoDB Connect pop-up on this PC, else the saved connections. */
+  function setUpConnection(kind: 'sql' | 'redis' | 'mongo'): void {
+    if (kind === 'redis' && current?.thisPc && thisPc.installed) redisOpen = true;
+    else if (kind === 'mongo' && current?.thisPc && thisPc.installed) mongoOpen = true;
+    else void openConnections('saved');
+  }
   const check = (item: BlackboxItem) => act(T.checking, async () => { replaceItem(await blackboxApi.check(item.id)); return ''; });
   const start = () => act(T.workingStart, async () => { await blackboxApi.start(); return T.started; });
   const update = () => act(T.workingUpdate, async () => {
@@ -474,6 +484,7 @@
           <p>{T.emptyText}</p>
         </section>
       {:else}
+        <ConnectionLegend />
         <ul class="bb-list" aria-label={T.title}>
           {#each items as item (item.id)}
             <li class="bb-row" data-tour={item.id === tourPick.item?.id ? 'server-card' : undefined}>
@@ -489,6 +500,7 @@
               {:else}
                 <p class="bb-note">{T.noRecordingYet}</p>
               {/if}
+              <ConnectionChips {item} {thisPc} onOpen={() => show({ kind: 'status', id: item.id })} />
               <div class="bb-actions"><button type="button" class="secondary-button" data-open-for={item.id} onclick={() => show({ kind: 'status', id: item.id })} aria-label={T.openStatus + ': ' + item.name}>{T.openStatus}</button></div>
             </li>
           {/each}
@@ -564,6 +576,7 @@
             <p>{item.state.detail}</p>
             <p class="bb-next">{nextLineFor(item.state, item.thisPc, item.kind, techCards(item, thisPc, (iso) => shownTime(iso, timeZone.zone)))}</p>
             {#if footnote(item)}<p class="bb-note bb-foot">{footnote(item)}</p>{/if}
+            <ConnectionsSection {item} {thisPc} onSetUp={setUpConnection} />
             <dl class="bb-facts">
               <div><dt>{T.rowReachedBy}</dt><dd>{kindWord(item)}: {item.location}</dd></div>
               {#if item.facts}

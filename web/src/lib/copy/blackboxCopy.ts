@@ -1,6 +1,7 @@
 import type { PageState, SettingsProblem, TargetsProblem } from '../blackbox';
 import type { LintEntry } from './copylint';
 import { NAME_COPY } from './blackboxNameCopy';
+import { CHK_TEXT } from './blackboxCheckCopy';
 
 /**
  * Every word of the Blackbox panel. Plain sentences: say what happened, then what to do. The state labels and the
@@ -82,7 +83,7 @@ export const BB_TEXT = {
   noRecordingYet: 'No recording yet.',
   noGaps: 'none',
   openStatus: 'Open status',
-  check: 'Check again',
+  check: CHK_TEXT.again,
   checking: 'Checking.',
   back: 'Back to the list',
 

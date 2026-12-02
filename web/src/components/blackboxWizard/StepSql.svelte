@@ -1,5 +1,6 @@
 <script lang="ts">
   import FigureRow from './FigureRow.svelte';
+  import SetupCheck from '../blackboxCheck/SetupCheck.svelte';
   import SegmentedControl from './SegmentedControl.svelte';
   import { RECORD_GROUPS } from '../../lib/blackboxCatalogue';
   import { SQL_PROFILES, type SqlProfile } from '../../lib/blackboxSql';
@@ -54,6 +55,8 @@
     <p>{BBW_TEXT['sql.singleCounters']}</p>
     <p>{BBW_TEXT['sql.deeperChecks']}</p>
   </div>
+
+  <SetupCheck kind="sql" scope="wizard" thisPc={wizard.where !== 'pack'} />
 </div>
 
 <style>
