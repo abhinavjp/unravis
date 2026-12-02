@@ -87,6 +87,7 @@ Notes.
 
 1. `host` (processor, memory, process list) is the recorder's own host collector, not a catalogue group, so it has no row here. The whole-tick gate and the host collector tests cover it.
 2. `sqlLog` answers "not applicable" between its once-a-minute polls, so its figure is the average over every 15 s sample. One poll costs about four times that (roughly 12 KB and 70 allocations).
+3. `proc10` and `procIO` rows stay as they are: the rig reads them through a fake counter source, so the allocation saving of the target-only PDH read (about 60 % fewer objects and 45 % fewer bytes per call on a real PDH query, 726 processes, two targets) is not visible here and the limits were not tightened. The live figures are in `FOOTPRINT-PASS-2-PROC.md`.
 
 ### Method
 
