@@ -3,7 +3,7 @@
 //   (from the repo root; exit 1 when a group is only partly merged, exit 2 when the check itself could not judge, for example a --ref that cannot be read)
 //
 // A feature that is built in parts (a backend slice, a prototype, a UI) carries "Group: <slug>" on every part in docs/BACKLOG.md.
-// A part counts as MERGED when it is ticked [x] or carries "Merged: <PR or rc>" (a backend part is never ticked, so it says this instead).
+// A part counts as MERGED when it is ticked [x] or carries "Merged: <PR or rc>" (a backend part is not ticked until the UI that reaches it is, so it says this instead).
 // A group is PARTLY MERGED when at least one SHIPPED part is merged and at least one other part (not dropped [~]) is not.
 // A merged [prototype], [Docs] or [guard] part is not shipped product (nothing a person could be told about), so prototype-first work
 // (prototype ticked, UI still open) is the normal path and never blocks an rc by itself.
@@ -93,7 +93,8 @@ export function compareVersions(a, b) {
  */
 export function pendingNotesText(notesJson, released) {
   let data;
-  try { data = typeof notesJson === 'string' ? JSON.parse(notesJson) : notesJson; } catch { return String(notesJson || ''); }
+  // Windows PowerShell 5.1 writes a BOM with Set-Content -Encoding utf8; JSON.parse refuses it.
+  try { data = typeof notesJson === 'string' ? JSON.parse(notesJson.replace(/^﻿/, '')) : notesJson; } catch { return String(notesJson || ''); }
   const list = Array.isArray(data && data.releases) ? data.releases : [];
   const base = released ? parseVersion(released) : null;
   return list
@@ -177,7 +178,7 @@ export function codeHasFlagFactory(root, ref) {
   };
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const here = path.dirname(fileURLToPath(import.meta.url));
   const root = path.resolve(here, '..', '..');
   const a = process.argv.slice(2);

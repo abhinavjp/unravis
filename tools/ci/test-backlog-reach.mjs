@@ -49,6 +49,11 @@ assert.deepEqual(run(BO + '; Group: g\n- [x] **NEW-3** [prototype] p Group: g\n-
 assert.deepEqual(run(BO + '; Group: g\n- [ ] **NEW-2** [UI] u Group: g\n'), ['NEW-1']);
 // Complete group but no Path on the backend-only item: still asked.
 assert.deepEqual(run('- [x] **NEW-1** [backend only] x Group: g\n' + UI + '\n'), ['NEW-1']);
+// A ticked prototype or document alone does not reach it (the UI part was dropped, or never added): not ticked.
+assert.deepEqual(run(BO + '; Group: g\n- [x] **NEW-3** [prototype] p Group: g\n- [~] **NEW-5** [UI] dropped Group: g\n'), ['NEW-1']);
+assert.deepEqual(run(BO + '; Group: g\n- [x] **NEW-3** [Docs] d Group: g\n'), ['NEW-1']);
+// Two backend-only items do not reach each other.
+assert.deepEqual(run(BO + '; Group: g\n- [x] **NEW-2** [backend only] b Group: g; Path: Home > More; Test: tools/e2e/specs/a.spec.ts\n'), ['NEW-1', 'NEW-2']);
 // A group of one backend-only item has no UI part: not ticked.
 assert.deepEqual(run(BO + '; Group: g\n'), ['NEW-1']);
 // Other tags are not asked; a Group makes the item ask.

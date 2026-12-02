@@ -87,6 +87,8 @@ const notes = JSON.stringify({ schema: 1, releases: [
 assert.equal(withNote(pendingNotesText(notes, '0.1.0-rc.78')), true, 'rc.78 is already released: its notes are history');
 assert.equal(withNote(pendingNotesText(notes, '0.1.0-rc.77')), false, 'rc.78 is newer than the newest release: it is still waiting');
 assert.equal(withNote(pendingNotesText(notes)), false, 'with no released version every entry counts');
+// Windows PowerShell 5.1 writes a BOM into the temp copy of notes.json: it must not make the whole history count again.
+assert.equal(withNote(pendingNotesText('﻿' + notes, '0.1.0-rc.78')), true, 'a BOM-prefixed notes.json is still read as JSON');
 assert.equal(compareVersions('0.1.0-rc.10', '0.1.0-rc.9'), 1);
 assert.equal(compareVersions('0.1.0', '0.1.0-rc.99'), 1);
 assert.equal(compareVersions('0.1.1-rc.1', '0.1.0'), 1);
@@ -123,7 +125,8 @@ const allowances = parseAllowances(fs.readFileSync(path.join(root, 'tools', 'rel
 for (const a of allowances) assert.match(a.expires, /^\d{4}-\d{2}-\d{2}$/, `allowance for ${a.group} needs an expiry date`);
 assert.ok(groupItems(backlogText).length > 0, 'docs/BACKLOG.md has Group: fields');
 const realResult = checkFeatureGroups({ backlogText, allowances, today: '2000-01-01' });
-assert.equal(realResult.ok, true, realResult.errors.join(' ')); // far-past date: every dated allowance is still valid, so only a group with a malformed allowance could fail
+// Far-past date: every dated allowance is still valid. So this fails a pull request that leaves a group partly merged with no allowance and no off-by-default flag (deliberate: the gate is enforced on every PR, not only at release time). It never fails because time passed.
+assert.equal(realResult.ok, true, realResult.errors.join(' '));
 const realFuture = checkFeatureGroups({ backlogText, allowances, today: '2999-01-01' });
 assert.equal(typeof realFuture.ok, 'boolean');
 

@@ -3,7 +3,7 @@
 // An item may be ticked [x] only when a person can reach what it built. A newly ticked item tagged UI or backend must say how:
 //   Path: Home > More > Blackbox > Check connection      (click path from the home screen; or "CLI: unravis blackbox check", or "MCP: audit_list_sources")
 //   Test: web/e2e/blackbox-check.spec.ts                 (an existing test file that follows that path; for a CLI or MCP path, the Go or Node test that calls it)
-// An item tagged "backend only" cannot be ticked on its own: it is not done until a UI item reaches it. It may be ticked (with Path: and Test:) in the same edit that ticks the last other part of its Group.
+// An item tagged "backend only" cannot be ticked on its own: it is not done until a UI item reaches it. It may be ticked (with Path: and Test:) in the same edit that ticks the last other part of its Group, when that group has a ticked shipped part that is not itself "backend only" (a prototype alone does not reach it).
 // A [prototype], [Docs] or [guard] part is not shipped product: it needs no Path:, also inside a Group.
 // Items ticked before this rule came in are listed in tools/ci/backlog-reach-baseline.txt (one id per line) and are not asked again.
 // Field format and examples: the header of docs/BACKLOG.md. Release gate for split features: tools/release/check-feature-groups.mjs.
@@ -108,8 +108,10 @@ export function checkBacklogReach(text, opts = {}) {
     const backendOnly = tags.includes('backend only');
     if (backendOnly) {
       const others = f.Group === undefined ? [] : (groups.get(f.Group.trim()) || []).filter((o) => o !== it && o.mark !== '~');
-      if (!others.length || others.some((o) => o.mark !== 'x')) {
-        problems.push({ id: it.id, line: it.line, problem: 'is tagged "backend only", so it cannot be ticked on its own. Leave it open until the UI item that reaches it is done. When every other part of its Group is ticked, tick it in the same edit with a Path: and a Test: (the tag may stay)' });
+      // Every other live part is ticked AND at least one of them is shipped UI or feature work that is not itself "backend only" (a prototype or a document is not what reaches it).
+      const reaching = others.some((o) => { const ot = tagsOf(o.body); return o.mark === 'x' && !isNonShipped(ot) && !ot.includes('backend only'); });
+      if (!reaching || others.some((o) => o.mark !== 'x')) {
+        problems.push({ id: it.id, line: it.line, problem: 'is tagged "backend only", so it cannot be ticked on its own. Leave it open until the UI item that reaches it is done. When every other part of its Group is ticked, and at least one of them is the shipped UI (not a prototype or a document), tick it in the same edit with a Path: and a Test: (the tag may stay)' });
         continue;
       }
     }
@@ -137,7 +139,7 @@ export function loadBaseline(file) {
   } catch { return new Set(); }
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const here = path.dirname(fileURLToPath(import.meta.url));
   const root = path.resolve(here, '..', '..');
   const args = process.argv.slice(2);

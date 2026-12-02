@@ -23,4 +23,4 @@ Seven Blackbox routes have a UI but no command or MCP tool yet; they are tracked
 
 ## Split features waiting on a part
 
-These groups have a merged part and an open part and are allowed to stay half merged until 2026-12-09 (`tools/release/partial-groups.txt`): `blackbox-check` (above), `connect-ai` (BL-CONNAI-3, the in-app Connect an AI guide), `import-zone-fix` (IMPZ-1, IMPZ-2, IMPZ-3, IMPZ-5: the Add files zone and Read again screens).
+These groups have a shipped part merged and another part open, and are allowed to stay half merged until 2026-12-09 (`tools/release/partial-groups.txt`): `blackbox-check` (above) and `import-zone-fix` (IMPZ-1, IMPZ-2, IMPZ-3, IMPZ-5: the Add files zone and Read again screens). `connect-ai` (BL-CONNAI-3, the in-app Connect an AI guide) has only documents merged so far, which are not shipped product, so it does not count as half merged; its allowance line is kept until it expires. A merged prototype or document never makes a group half merged.
