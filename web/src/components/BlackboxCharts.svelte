@@ -743,7 +743,7 @@
               <div class="bbc-lane"><span class="bbc-lane-name">{T.laneEvents}</span><div class="bbc-lane-track">
                 {#each evDots.dots as e (e.t + ':' + e.level)}
                   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-                  <span class="bbc-mark ev l{e.level}" style:left={pos(e.t) + '%'} title={whenText(e.t) + ': ' + levelWord(e.level) + ' events from Windows'} tabindex="0" role="img" aria-label={whenText(e.t) + ': Windows wrote events'}></span>
+                  <span class="bbc-mark ev l{e.level}" style:left={pos(e.t) + '%'} title={whenText(e.t) + ': ' + levelWord(e.level) + ' events from Windows'} tabindex="0" role="img" aria-label={whenText(e.t) + ': ' + levelWord(e.level) + ' events from Windows'}></span>
                 {/each}
               </div></div>
               <div class="bbc-axis"><span>{whenText(w0)}</span><span>{whenText(w1)}</span></div>
@@ -814,7 +814,7 @@
                         {@const f = lineFigures(l.points)}
                         <tr>
                           <th scope="row">{seriesTitle(l.key)}</th>
-                          <td class="num">{formatValue(u, f.last)}</td><td class="num">{formatValue(u, f.avg)}</td><td class="num">{formatValue(u, f.max)}</td>
+                          <td class="num" data-label={T.last}>{formatValue(u, f.last)}</td><td class="num" data-label={T.average}>{formatValue(u, f.avg)}</td><td class="num" data-label={T.highest}>{formatValue(u, f.max)}</td>
                           <td><svg class="bbc-spark" viewBox="0 0 80 18" aria-hidden="true"><path d={shapePath(l.points)} /></svg></td>
                           <td class="bbc-mean">{meaningOf(l.key, l.unit)}</td>
                         </tr>
@@ -1001,6 +1001,16 @@
     .bbc-main { overflow: visible; }
     .bbc-chart-area { overflow: visible; }
     .bbc-side { overflow: visible; max-height: none; }
+  }
+  @media (max-width: 899px) {
+    /* The Everything table stacks each row: the name, then the numbers, then the meaning, so nothing scrolls sideways. */
+    .bbc-every, .bbc-every tbody, .bbc-every tr, .bbc-every th, .bbc-every td { display: block; width: 100%; max-width: 100%; box-sizing: border-box; min-width: 0; overflow-wrap: anywhere; white-space: normal; }
+    .bbc-every thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .bbc-every tr { border-top: 1px solid var(--line); padding: 4px 0; }
+    .bbc-every th, .bbc-every td { border-top: 0; padding: 2px 8px; text-align: left; }
+    /* With the header row hidden, each number says what it is. */
+    .bbc-every td.num { display: flex; justify-content: space-between; gap: 12px; }
+    .bbc-every td.num::before { content: attr(data-label); color: var(--text-2); }
   }
   @media (max-width: 639px) {
     /* The notes and the recording-quality tables stack their cells, so a long name wraps inside the pop-up instead of widening it. */
