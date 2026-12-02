@@ -60,6 +60,8 @@ function ratchet(options, env) {
   const { root, base } = options;
   const previous = repository(root, revision(root, base));
   const current = repository(root, options.head && options.head !== 'WORKTREE' ? revision(root, options.head) : 'WORKTREE');
+  // No baseline on the base yet: this change introduces the gates and seeds the baseline once.
+  if (previous.read(BASELINE) === undefined) return [];
   const oldGaps = baselineOf(previous.read(BASELINE));
   const oldRules = rulesOf(previous.read(RULES));
   const newGaps = baselineOf(current.read(BASELINE));
