@@ -177,7 +177,7 @@ func TestRetryGuardFailsClosed(t *testing.T) {
 		}
 	}
 	// a note that cannot be written: the retry is refused (the path is a folder, so neither read nor write works)
-	os.Remove(r.u.retryPath())
+	_ = os.Remove(r.u.retryPath())
 	if err := os.Mkdir(r.u.retryPath(), 0o700); err != nil {
 		t.Fatal(err)
 	}

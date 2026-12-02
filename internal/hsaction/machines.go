@@ -220,7 +220,7 @@ func machinesStart(env Env, a *MachineArgs) step {
 			res.Message = a.Name + ": this agent belongs to another PC"
 			break
 		}
-		if cerr := checkStartExe(info.Exe); cerr != nil {
+		if cerr := checkStartInfo(info.Exe, info.Args, env.Dir); cerr != nil {
 			// SWP-1129-4: the file can be written by anything that reaches the state folder, so it is not trusted to name a program.
 			d.Outcome = "no-start-info"
 			res.Status = Refused

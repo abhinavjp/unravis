@@ -15,7 +15,7 @@ import (
 func goodStartExe(t *testing.T) string {
 	t.Helper()
 	p := filepath.Join(t.TempDir(), "unravis-ci.exe")
-	if err := os.WriteFile(p, []byte("x"), 0o700); err != nil {
+	if err := os.WriteFile(p, []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	return p
@@ -30,7 +30,7 @@ func TestCheckStartExe(t *testing.T) {
 	other := filepath.Join(dir, "cmd.exe")
 	hs := filepath.Join(dir, "Homestretch.EXE")
 	for _, p := range []string{other, hs} {
-		if err := os.WriteFile(p, []byte("x"), 0o700); err != nil {
+		if err := os.WriteFile(p, []byte("x"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -49,7 +49,7 @@ func TestCheckStartExe(t *testing.T) {
 	selfExe = old
 	// not a file: a folder named like the program
 	folder := filepath.Join(dir, "sub", "unravis-ci.exe")
-	if err := os.MkdirAll(folder, 0o700); err != nil {
+	if err := os.MkdirAll(folder, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	for name, p := range map[string]string{
@@ -101,5 +101,32 @@ func TestStartRefusesAnUnsafeStartFile(t *testing.T) {
 	}
 	if r := Run(env, "machines.start", MachineArgs{Name: "m1"}); r.Data.(Started).Outcome != "started" || calls != 1 {
 		t.Fatalf("%+v calls %d", r, calls)
+	}
+}
+
+func TestCheckStartInfo(t *testing.T) {
+	good := goodStartExe(t)
+	if err := checkStartInfo(good, []string{"serve", "--repo", "o/r", "--name", "m1"}, t.TempDir()); err != nil {
+		t.Fatalf("plain start: %v", err)
+	}
+	state := t.TempDir()
+	inside := filepath.Join(state, "agents", "unravis-ci.exe")
+	if err := os.MkdirAll(filepath.Dir(inside), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(inside, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkStartInfo(inside, nil, state); err == nil {
+		t.Error("a program inside the state folder must be refused")
+	}
+	for _, a := range []string{"--origin", "-origin", "--origin=C:/x", "--trusted-base", "--workflow-for=develop=x.yml", "--ORIGIN"} {
+		if err := checkStartInfo(good, []string{"serve", "--repo", "o/r", a, "v"}, t.TempDir()); err == nil {
+			t.Errorf("argument %q must be refused", a)
+		}
+	}
+	// a value that merely looks like a flag name is not a flag
+	if err := checkStartInfo(good, []string{"serve", "--repo", "origin/trusted-base"}, t.TempDir()); err != nil {
+		t.Errorf("a value is not a flag: %v", err)
 	}
 }
