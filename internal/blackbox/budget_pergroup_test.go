@@ -99,11 +99,11 @@ type groupBudget struct {
 // The comment beside each row is the measured figure on the day the row was set
 // (bytes and allocations per round, over the fakes named in the row).
 var pgBudgets = map[string]groupBudget{
-	// measured about 12.4 kB, 104 allocs (20 operations, listDatabases and a profile count per database, every round)
+	// measured about 12.5 kB, 104 allocs (20 operations, listDatabases and a profile count per database, every round)
 	"mongoOps": {maxBytesPerRound: 25000, maxAllocsPerRound: 210, fake: "in-memory Mongo session, 20 running operations, 2 databases with one profile count"},
 	// measured 2897 B, 44 allocs
 	"redis": {maxBytesPerRound: 6000, maxAllocsPerRound: 90, core: true, fake: "in-memory Redis connection"},
-	// measured about 12.9 kB, 117 allocs (serverStatus and replSetGetStatus every round)
+	// measured about 13.1 kB, 119 allocs (serverStatus and replSetGetStatus every round)
 	"mongo": {maxBytesPerRound: 27000, maxAllocsPerRound: 240, core: true, fake: "in-memory Mongo session, 2000-connection serverStatus, 40-member replSetGetStatus"},
 	// measured about 33.7 kB, 222 allocs (one run; it runs once an hour)
 	"facts": {maxBytesPerRound: 68000, maxAllocsPerRound: 450, cadence: time.Hour, cadenceKind: cadenceCatalogue, marker: markerNone, fake: "fake registry, 40 services, 30 certificates"},
@@ -119,7 +119,7 @@ var pgBudgets = map[string]groupBudget{
 	"tcp": {maxBytesPerRound: 6000, maxAllocsPerRound: 25, fake: "fake counter source, fake TCP table"},
 	// measured 2592 B, 5 allocs
 	"vm": {maxBytesPerRound: 5200, maxAllocsPerRound: 10, fake: "fake counter source"},
-	// measured 670 B, 12 allocs
+	// measured 606 B, 11 allocs
 	"events": {maxBytesPerRound: 1400, maxAllocsPerRound: 25, fake: "fake event query, one new record a round"},
 	// measured 51 B, 1 alloc
 	"dumps": {maxBytesPerRound: 200, maxAllocsPerRound: 4, fake: "fake dump scan, one dump"},
@@ -137,7 +137,7 @@ var pgBudgets = map[string]groupBudget{
 	"clr": {maxBytesPerRound: 14000, maxAllocsPerRound: 56, fake: "fake counter source, fake process list"},
 	// measured 1936 B, 23 allocs
 	"sqlHost": {maxBytesPerRound: 3900, maxAllocsPerRound: 46, core: true, fake: "fake counter source, fake instance discovery"},
-	// measured 3731 B, 17 allocs, averaged over every sample (it polls once a minute, so about 12 KB and 70 allocs a poll)
+	// measured 3.1 to 4.3 kB (varies run to run), 17 allocs, averaged over every sample (it polls once a minute, so about 12 KB and 70 allocs a poll)
 	"sqlLog": {maxBytesPerRound: 7500, maxAllocsPerRound: 35, cadence: sqlLogPollEvery, cadenceKind: cadenceInternal, marker: markerNone, fake: "temp ERRORLOG, three new lines a poll"},
 }
 
