@@ -869,7 +869,7 @@ func TestEnableSQLRestartsARunningLatchedService(t *testing.T) {
 		if g.svc.state != SvcRunning {
 			t.Fatalf("service is %s", g.svc.state)
 		}
-		cleared, err := os.ReadFile(statePath)
+		cleared, err := os.ReadFile(statePath) //nolint:gosec // G304: a test temp file
 		if err != nil {
 			t.Fatal(err)
 		}
