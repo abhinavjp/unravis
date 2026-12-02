@@ -89,15 +89,18 @@ async function frame(page: Page, id: string, width: number) {
   mkdirSync(SHOTS, { recursive: true });
   const was = await page.evaluate(() => document.documentElement.getAttribute('data-theme'));
   const set = (t: string | null) => page.evaluate((v) => (v === null ? document.documentElement.removeAttribute('data-theme') : document.documentElement.setAttribute('data-theme', v)), t);
+  const endTransitions = () => page.evaluate(() => Promise.all(document.getAnimations().filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime ?? Infinity)).map((a) => a.finished.catch(() => undefined))));
   try {
     await set('dark');
+    await endTransitions();
     await page.screenshot({ path: join(SHOTS, id + '-' + width + '.png'), fullPage: true });
     await set('light');
+    await endTransitions();
     await page.screenshot({ path: join(SHOTS, id + '-' + width + '-light.png'), fullPage: true });
   } finally {
     await set(was);
     // the theme flip starts colour transitions on the whole page: let them end before the test goes on
-    await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime ?? Infinity)).map((a) => a.finished.catch(() => undefined))));
+    await endTransitions();
   }
 }
 
