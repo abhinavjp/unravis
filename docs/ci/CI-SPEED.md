@@ -22,6 +22,19 @@ Goal: cut the wall-clock of Unravis CI without lowering any gate. No test is ski
 2. **`go-tests` in 4 shards**, weights refreshed from the green develop run 46881523578 (the old file was missing `internal/localci` at 178 s). The step names in `.github/local-ci.yml` follow the rename ("of 4").
 3. The self-test `node tools/ci/test-shard.mjs` now also checks that both weights files are well formed and balanced, that every `--of N` in `ci.yml` equals the size of its matrix, and that `local-ci.yml` names the shard step the workflow has.
 
+### Fast gate (pull requests)
+
+`fast-gate.yml` is a set of parallel jobs, like build steps that wait only on what they need. `fast-build` (the required check) needs all of them and still has `if: always()`, so a failed, cancelled or unexpectedly skipped job fails it.
+
+4. **Jobs.** `go` = checks that always run (gofmt, vet and cross-vet, tauri sidecar build and test, mod tidy). `go-tests` = affected-package tests in 2 shards, compared with the baseline (skipped on push events only). `go-cover` = joins the shard profiles and prints the diff-cover report (report only, as before). `ci-tools` = the node self-tests and the action-pin check. `web` and `lint` as before. `tools/ci/shard-go-packages.mjs --solo-up-to 12` keeps up to 12 affected packages in one shard (the second shard stays empty and passes), so small changes pay no second runner. `tools/ci/test-fast-gate-jobs.mjs` guards the wiring (fast-build needs every non-advisory job, reads every result, the matrix size equals `--of`, jobs that read `HEAD^1` run the merge script).
+5. **golangci-lint binary cached** in the `lint` job (same cache steps as `ci.yml` `linux-gates`). Saves the 40 to 54 s source build on a warm cache.
+6. `tools/ci/fast-gate-merge-develop.sh` holds the manual-run merge logic, shared by every job that reads `HEAD^1`. `.github/local-ci.yml` step-exclusive and step-watch keys moved from job `go` to job `go-tests`.
+
+### Not done, on purpose
+
+- **`linux-gates` duplicates (item 5 of the brief): skipped.** The job is not in `build`'s needs and not on the critical path, and the docs refer to it by name. The risk is higher than the gain.
+- **Local pipeline (unravis-ci):** measured over the last 20 local runs: the `go-tests` shards serialize on the `desktop-first-instance` step-exclusive lock (about 450 s per shard), so more shards do not help locally. `go test -p` already defaults to the core count. A real local win needs the lock narrowed to the desktop-app packages. That is a Go/workflow change and is only recommended here.
+
 Weights only balance the load. Refresh them from a green run when a shard drifts (the per-package time is the last column of `go test` output, or the `Elapsed` of the package line in `go test -json`).
 
 ## After

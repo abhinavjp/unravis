@@ -27,6 +27,17 @@ assert.equal(dup.flatMap((s) => s.packages).length, 2)
 assert.equal(dup.reduce((t, s) => t + s.load, 0), 10)
 
 assert.throws(() => split(pkgs, weights, 2, 0))
+
+// --solo-up-to: a short list stays whole in shard 1, a longer one is split as usual; either way every package appears exactly once.
+import { splitSolo } from './shard-go-packages.mjs'
+const few = pkgs.slice(0, 12)
+const solo = splitSolo(few, weights, 2, 2, 12)
+assert.deepEqual(solo[0].packages, [...few].sort(), 'up to the limit: shard 1 takes all')
+assert.deepEqual(solo[1].packages, [], 'up to the limit: shard 2 is empty')
+const many = splitSolo(pkgs.slice(0, 13), weights, 2, 2, 12)
+assert.ok(many[0].packages.length > 0 && many[1].packages.length > 0, 'over the limit: both shards work')
+assert.deepEqual(many.flatMap((x) => x.packages).sort(), pkgs.slice(0, 13).sort(), 'over the limit: every package once')
+assert.deepEqual(splitSolo(few, weights, 2, 2, 0), split(few, weights, 2, 2), 'no limit: the plain split')
 console.log('shard-go-packages: ok')
 
 // The two weights files are well formed, and every package they name lands in exactly one of 4 shards with a balanced load.
