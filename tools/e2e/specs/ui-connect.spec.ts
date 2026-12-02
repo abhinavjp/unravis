@@ -154,7 +154,7 @@ async function openStatus(page: Page, name = NAME): Promise<Locator> {
 
 const TITLE: Record<Kind, { flow: string; manage: string }> = {
   redis: { flow: 'Connect Redis to the recorder', manage: 'Redis and the recorder' },
-  mongo: { flow: 'Connect Mongo to the recorder', manage: 'Mongo and the recorder' }
+  mongo: { flow: 'Connect MongoDB to the recorder', manage: 'MongoDB and the recorder' }
 };
 const cardOf = (region: Locator, kind: Kind) => region.locator(`[data-card="${kind}"]`);
 const popupOf = (page: Page, kind: Kind, mode: 'flow' | 'manage') => page.getByRole('dialog', { name: TITLE[kind][mode], exact: true });
@@ -686,8 +686,8 @@ test('UIT-CONN-22: Mongo steps 1 to 4 are each reached (needs access, script, Te
     await expectMasked(page, box);
     await popup.getByRole('button', { name: 'I ran the script. Test it' }).click();
     await expect(popup.getByText('Step 4 of 4: Recording')).toBeVisible();
-    await expect(popup.getByText('Mongo: recording')).toBeVisible();
-    await expect(popup.getByText('The recorder reads Mongo every 15 seconds. It only reads.')).toBeVisible();
+    await expect(popup.getByText('MongoDB: recording')).toBeVisible();
+    await expect(popup.getByText('The recorder reads MongoDB every 15 seconds. It only reads.')).toBeVisible();
     expect(m.sent).toEqual([{ kind: 'mongo', path: 'credential', body: { address: 'localhost:27017', user: 'unravis-bb', password: SECRET } }]);
     await noSecretAnywhere(page);
     await shot(page, 'UIT-CONN-22c-mongo-step4');
@@ -768,7 +768,7 @@ test('UIT-CONN-25: Mongo no access: a user that cannot read is refused in the re
     m.checks.mongo = [MONGO_STATE.denied];
     await fillMongo(popup, { user: MONGO_USER, password: SECRET });
     await popup.getByRole('button', { name: 'Test and list databases' }).click();
-    await expect(result(popup)).toContainText('Mongo would not let it read.');
+    await expect(result(popup)).toContainText('MongoDB would not let it read.');
     await expect(result(popup)).toContainText(TESTED);
     await expect(result(popup)).toHaveClass(BAD);
     await noSecretAnywhere(page);
@@ -923,7 +923,7 @@ test('UIT-CONN-31: Mongo keyboard: Tab reaches every control in order with a vis
   for (const vp of VPS) {
     await m.reset(page, vp, MONGO_STATE.needsAccess);
     let o = await openPopup(page, 'mongo', 'flow');
-    await expect(o.popup.getByRole('heading', { name: 'Connect Mongo to the recorder' })).toBeFocused();
+    await expect(o.popup.getByRole('heading', { name: 'Connect MongoDB to the recorder' })).toBeFocused();
     await tabOrder(page, o.popup, ['Start the tutorial', 'Address', 'User name', 'Password', /^Show password$/, 'Test and list databases', 'Close', 'Make the read-only user']);
     await page.keyboard.press('Escape');
     await expect(o.opener).toBeFocused();

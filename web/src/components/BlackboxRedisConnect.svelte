@@ -8,6 +8,7 @@
   import { READ_ONLY_USER, aclPart, mayCheck, resultText, scriptWithPasswordHash, skip2For, splitTicks, startMode, step1Plan, stepDots, stepTwoText, undoPart, type Mode, type Skip2 } from '../lib/blackboxRedisFlow';
   import { TOUR_TEXT as TT } from '../lib/copy/blackboxTourCopy';
   import WizardDialog from './blackboxWizard/WizardDialog.svelte';
+  import WhyLine from './BlackboxWhyLine.svelte';
 
   // The "Connect Redis to the recorder" popup for Redis on this PC. Every state comes from the recorder's own answer.
   // The recorder can only test a password that is already sealed, so Check saves a typed password first. The password lives only in
@@ -245,6 +246,7 @@
   {/snippet}
 
   {#snippet body()}
+    <WhyLine thisPc={true} surface="connect" />
     {#if mode === 'manage'}
       <div class="row">
         <span class="pill" class:ok={section.kind === 'recording'} class:warn={section.needsAction}>{section.kind === 'recording' ? T.manageChip : section.chip}</span>

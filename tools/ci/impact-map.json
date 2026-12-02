@@ -935,6 +935,14 @@
    "bb-sqlstep-layout.spec.ts": [
     "blackbox"
    ],
+   "bb-flow-consistency.spec.ts": [
+    "blackbox",
+    "case-wizard",
+    "sources"
+   ],
+   "bb-wave2.spec.ts": [
+    "blackbox"
+   ],
    "blackbox.spec.ts": [
     "blackbox",
     "servers",
