@@ -1,24 +1,24 @@
 {
   "v": 1,
-  "state": "held",
+  "state": "free",
   "id": "784692430bc04be5931e36888dba5a10",
   "host": "9f484c6ac779",
   "pid": 9584,
   "requester": "claude-factory",
   "started": "2026-12-02T11:00:47.2530233Z",
-  "heartbeat": "2026-12-02T11:11:10.4494787Z",
+  "heartbeat": "2026-12-02T11:16:07.4153776Z",
   "channel": "rc",
   "version": "",
-  "stage": "WaitCI",
+  "stage": "idle",
   "commit": "",
-  "holdMerges": true,
+  "holdMerges": false,
   "lease_minutes": 180,
   "reason": "",
   "last": {
+    "at": "2026-12-02T11:16:06.9706052Z",
+    "requester": "claude-factory",
+    "outcome": "stopped",
     "reason": "",
-    "version": "0.1.0-rc.76",
-    "outcome": "done",
-    "at": "2026-12-02T06:09:44.7057094Z",
-    "requester": "project-thread-b8o7q7"
+    "version": ""
   }
 }
