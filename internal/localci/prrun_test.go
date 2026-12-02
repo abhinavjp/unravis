@@ -635,8 +635,8 @@ func TestRunPRPromotionFromATrustedBaseRunsItsOwnDefinition(t *testing.T) {
 		fork         bool
 		wantPR       bool
 	}{
-		"owner, head is a trusted base":     {head: "develop", author: "acme", wantPR: true},
-		"owner, head is an ordinary branch": {head: "feature", author: "acme", wantPR: false},
+		"owner, head is a trusted base":            {head: "develop", author: "acme", wantPR: true},
+		"owner, head is an ordinary branch":        {head: "feature", author: "acme", wantPR: false},
 		"owner, head is a trusted base but a fork": {head: "develop", author: "acme", fork: true},
 		"collaborator, head is a trusted base":     {head: "develop", author: "alice"},
 	} {
