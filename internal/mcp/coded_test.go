@@ -64,7 +64,7 @@ func TestLocalCallHonoursContext(t *testing.T) {
 	}
 	dctx, dcancel := context.WithTimeout(context.Background(), time.Millisecond)
 	defer dcancel()
-	<-dctx.Done() // wait for the deadline itself; a fixed sleep can end before the timer fires (about 15 ms ticks on Windows)
+	<-dctx.Done() // wait for the deadline itself; BL-888; a fixed sleep can end before the timer fires (about 15 ms ticks on Windows)
 	if _, err := b.Call(dctx, "audit_list_sources", json.RawMessage(`{}`)); Code(err) != CodeDeadlineExceeded {
 		t.Errorf("deadline: %v", err)
 	}
