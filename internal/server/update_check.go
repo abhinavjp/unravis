@@ -1,10 +1,15 @@
 package server
 
 import (
+	"encoding/json"
 	"errors"
+	"mime"
+	"net"
 	"net/http"
 	"sync"
 	"time"
+
+	"api-audit-explorer/internal/sessionproof"
 )
 
 // "Check for updates" and the background check (docs/auto-updater/SPEC.md section 6).
@@ -163,14 +168,44 @@ func (h *handler) updatePresence(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true}, 64)
 }
 
-// pageReturnedAfterUpdate answers POST /api/ui/returned: a page that was open before an update restart is asking whether the app is back,
-// with its old session. Only a page that holds this copy's session reaches here (the token check runs first), so the answer 200 means "yes,
-// reload". It also tells the starter that a page is here, so no second page is opened for it.
+// pageReturnedAfterUpdate answers POST /api/ui/returned: the page that pressed Update, back after the restart, asks whether the app is at
+// its old address with its old session. The page never sends the session token here, because the address was free for a moment and
+// another program may hold it now. It sends a fresh nonce and a proof that it holds the token; this copy checks the proof, answers with its
+// own, and only then tells the starter that a page is here (so no second page opens). The page reloads only when the answer proves this
+// copy holds the token. The route is public (no header) and keeps the host and origin checks; it takes POST with a JSON body only, and
+// refuses a request that a browser says came from another site.
 func (h *handler) pageReturnedAfterUpdate(w http.ResponseWriter, r *http.Request) {
+	if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" {
+		writeError(w, http.StatusForbidden, "Not for other sites.")
+		return
+	}
+	if mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mediaType != "application/json" {
+		writeError(w, http.StatusUnsupportedMediaType, "Expected JSON.")
+		return
+	}
+	local, _ := r.Context().Value(http.LocalAddrContextKey).(*net.TCPAddr)
+	var body struct {
+		Nonce string `json:"nonce"`
+		Proof string `json:"proof"`
+	}
+	if h.token == "" || local == nil || json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body) != nil || !sessionproof.ValidNonce(body.Nonce) {
+		writeError(w, http.StatusBadRequest, "Invalid request.")
+		return
+	}
+	if !h.returns.allow() {
+		writeError(w, http.StatusTooManyRequests, "Too many requests.")
+		return
+	}
+	if !sessionproof.VerifyReturnClient(h.token, local.Port, body.Nonce, body.Proof) {
+		writeError(w, http.StatusUnauthorized, "Invalid or missing session proof.")
+		return
+	}
 	if h.pageReturned != nil {
 		h.pageReturned()
 	}
-	writeJSON(w, http.StatusOK, map[string]bool{"ok": true}, 64)
+	writeJSON(w, http.StatusOK, struct {
+		Proof string `json:"proof"`
+	}{sessionproof.ReturnServerProof(h.token, local.Port, body.Nonce)}, 256)
 }
 
 // updateResultDismiss answers POST /api/update/result/dismiss: the person has read what the last unattended update did.

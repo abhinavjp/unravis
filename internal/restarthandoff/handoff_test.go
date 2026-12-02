@@ -45,13 +45,13 @@ func TestTakeIgnoresAndDeletesAnExpiredRecordSoALaterStartNeverReusesAnOldSessio
 }
 
 func TestTakeRejectsBadRecords(t *testing.T) {
-	good := `"port":51234,"token":"` + token + `","expires":"2026-12-02T10:05:00Z"`
+	good := `"port":51234,"token":"` + token + `","expires":"2026-12-02T10:02:00Z"`
 	cases := map[string]string{
 		"not json":          `{{{`,
-		"port zero":         `{"port":0,"token":"` + token + `","expires":"2026-12-02T10:05:00Z"}`,
-		"port too big":      `{"port":70000,"token":"` + token + `","expires":"2026-12-02T10:05:00Z"}`,
-		"short token":       `{"port":51234,"token":"short","expires":"2026-12-02T10:05:00Z"}`,
-		"space in token":    `{"port":51234,"token":"` + strings.Repeat("a b ", 12) + `","expires":"2026-12-02T10:05:00Z"}`,
+		"port zero":         `{"port":0,"token":"` + token + `","expires":"2026-12-02T10:02:00Z"}`,
+		"port too big":      `{"port":70000,"token":"` + token + `","expires":"2026-12-02T10:02:00Z"}`,
+		"short token":       `{"port":51234,"token":"short","expires":"2026-12-02T10:02:00Z"}`,
+		"space in token":    `{"port":51234,"token":"` + strings.Repeat("a b ", 12) + `","expires":"2026-12-02T10:02:00Z"}`,
 		"no expiry":         `{"port":51234,"token":"` + token + `"}`,
 		"expiry too far on": `{"port":51234,"token":"` + token + `","expires":"2027-12-02T10:05:00Z"}`,
 		"oversized":         `{` + good + `,"pad":"` + strings.Repeat("x", maxRecordBytes) + `"}`,
@@ -118,5 +118,137 @@ func TestWriteRestrictsTheFileBeforeTheTokenGoesInAndWritesNothingWhenThatFails(
 	entries, _ := os.ReadDir(dir)
 	if len(entries) != 0 {
 		t.Fatalf("no file with the token may remain: %v", entries)
+	}
+}
+
+// swapFileOps replaces the rename and remove steps for one test and puts them back after it.
+func swapFileOps(t *testing.T, rename func(from, to string) error, remove func(string) error) {
+	t.Helper()
+	oldRename, oldRemove := renameFile, removeFile
+	if rename != nil {
+		renameFile = rename
+	}
+	if remove != nil {
+		removeFile = remove
+	}
+	t.Cleanup(func() { renameFile, removeFile = oldRename, oldRemove })
+}
+
+func TestTakeNeverLeavesAReadableRecordWhenTheDeleteFails(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, FileName)
+	if err := Write(path, 51234, token, base, nil); err != nil {
+		t.Fatal(err)
+	}
+	swapFileOps(t, nil, func(string) error { return errors.New("the file is locked") })
+	rec, ok := Take(path, base.Add(time.Second))
+	if !ok || rec.Token != token {
+		t.Fatalf("the first start takes the record: %+v %v", rec, ok)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatal("the record must not stay at its own name when it cannot be deleted: a second start would adopt it")
+	}
+	if _, ok := Take(path, base.Add(2*time.Second)); ok {
+		t.Fatal("a second start must find no record")
+	}
+}
+
+func TestTakeSweepsAClaimedRecordAnEarlierStartCouldNotDelete(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, FileName)
+	left := filepath.Join(dir, claimPrefix+"deadbeef00000000.json")
+	if err := os.WriteFile(left, []byte(`{}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := Take(path, base); ok {
+		t.Fatal("nothing to take")
+	}
+	if _, err := os.Stat(left); !os.IsNotExist(err) {
+		t.Fatal("a leftover claimed record must be swept")
+	}
+}
+
+func TestTakeWithAFailedClaimGivesNoRecord(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, FileName)
+	if err := Write(path, 51234, token, base, nil); err != nil {
+		t.Fatal(err)
+	}
+	swapFileOps(t, func(string, string) error { return errors.New("access denied") }, nil)
+	if _, ok := Take(path, base.Add(time.Second)); ok {
+		t.Fatal("a record that cannot be claimed must not be used")
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatal("the record that could not be claimed is deleted when it can be")
+	}
+}
+
+func TestOnlyOneOfManyStartsClaimsTheRecord(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, FileName)
+	if err := Write(path, 51234, token, base, nil); err != nil {
+		t.Fatal(err)
+	}
+	const starts = 16
+	won := make(chan bool, starts)
+	for i := 0; i < starts; i++ {
+		go func() { _, ok := Take(path, base.Add(time.Second)); won <- ok }()
+	}
+	winners := 0
+	for i := 0; i < starts; i++ {
+		if <-won {
+			winners++
+		}
+	}
+	if winners > 1 {
+		t.Fatalf("%d starts took the same record", winners)
+	}
+}
+
+func TestWriteLeavesNoOldRecordWhenTheRenameOntoItFails(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, FileName)
+	if err := Write(path, 40000, token, base.Add(-time.Hour), nil); err != nil {
+		t.Fatal(err)
+	}
+	swapFileOps(t, func(string, string) error { return errors.New("the file is locked by another program") }, nil)
+	if err := Write(path, 51234, token, base, nil); err == nil {
+		t.Fatal("the rename failed, so Write must say so")
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatal("a stale record must not remain for the next start to adopt")
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
+		t.Fatalf("no temporary file may remain: %v", entries)
+	}
+}
+
+func TestRemoveExpiredKeepsALiveRecordAndDeletesAnExpiredOrBrokenOne(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, FileName)
+	if err := Write(path, 51234, token, base, nil); err != nil {
+		t.Fatal(err)
+	}
+	RemoveExpired(path, base.Add(time.Second))
+	if _, err := os.Stat(path); err != nil {
+		t.Fatal("a record still in its life stays")
+	}
+	RemoveExpired(path, base.Add(Life))
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatal("an expired record is deleted")
+	}
+	if err := os.WriteFile(path, []byte(`{{{`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	RemoveExpired(path, base)
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatal("a broken record is deleted")
+	}
+	RemoveExpired(path, base) // nothing there: no panic
+}
+
+func TestRecordLifeIsShort(t *testing.T) {
+	if Life > 3*time.Minute {
+		t.Fatalf("a record left by a cancelled update must not outlive about two minutes, got %v", Life)
 	}
 }

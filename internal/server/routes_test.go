@@ -232,10 +232,16 @@ func TestRouteTableCoversEveryRoute(t *testing.T) {
 	}
 }
 
+// publicTestRoute: the routes that answer without the X-Audit-Token header. /api/ui/returned proves the session with an HMAC instead, so the
+// token never travels to an address that may have been taken by another program (docs/ui/update-restart-flow.md).
+func publicTestRoute(path string) bool {
+	return path == "/" || path == sessionproof.Path || path == launchPath || path == launchStylePath || path == "/api/ui/returned"
+}
+
 func TestRoutesAnswerExpectedStatusPerMethod(t *testing.T) {
 	h := New(&fakeRepository{}, testAssets(), testToken, false)
 	for _, c := range routeCases {
-		public := c.path == "/" || c.path == sessionproof.Path || c.path == launchPath || c.path == launchStylePath
+		public := publicTestRoute(c.path)
 		for _, method := range routeTestMethods {
 			res := request(h, method, c.path, "", !public)
 			if hasMethod(c.allow, method) {
@@ -260,7 +266,7 @@ func TestRoutesAnswerExpectedStatusPerMethod(t *testing.T) {
 func TestRoutesRequireTokenBeforeMethodCheck(t *testing.T) {
 	h := New(&fakeRepository{}, testAssets(), testToken, false)
 	for _, c := range routeCases {
-		if c.path == "/" || c.path == sessionproof.Path || c.path == launchPath || c.path == launchStylePath {
+		if publicTestRoute(c.path) {
 			continue
 		}
 		for _, method := range routeTestMethods {

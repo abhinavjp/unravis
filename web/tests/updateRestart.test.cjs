@@ -75,6 +75,50 @@ test('Installing and "Unravis has stopped" at once: no stopped or earlier-run ba
   } finally { h.done(); }
 });
 
+test('token safety: the page stops sending its session from the first lost read, and only a proved copy lifts that', async (t) => {
+  const app = quitApp(async () => 'down');
+  const h = setup(t, app.api);
+  try {
+    await h.mod.startUpdateInstall();
+    assert.equal(h.core.sessionHeld(), false, 'while the app is alive the page talks to it as usual');
+    app.state.alive = false;
+    await h.tick(3000); // one lost read
+    assert.equal(h.core.sessionHeld(), true, 'the old address may be taken by another program: nothing goes there with the token');
+    await h.tick(6000);
+    assert.equal(h.mod.restart.phase, 'restarting');
+    assert.equal(h.core.sessionHeld(), true);
+    app.state.probe = async () => 'back';
+    await h.tick(2000);
+    assert.equal(h.reloads.count, 1);
+    assert.equal(h.core.sessionHeld(), false, 'lifted only after the app proved it holds the session');
+  } finally { h.done(); }
+});
+
+test('token safety: an answer at the old address that cannot prove itself is never reloaded onto, and the page stays on hold', async (t) => {
+  const app = quitApp(async () => 'down');
+  const h = setup(t, app.api);
+  try {
+    await launchAndLose(h, app);
+    app.state.probe = async () => 'refused';
+    await h.tick(2000);
+    assert.equal(h.reloads.count, 0);
+    assert.equal(h.mod.restart.phase, 'newWindow');
+    assert.equal(h.core.sessionHeld(), true, 'still nothing is sent to whatever is there');
+  } finally { h.done(); }
+});
+
+test('token safety: a changed version seen at the address does not reload the page unless the app proves itself', async (t) => {
+  for (const answer of ['down', 'refused']) {
+    const h = setup(t, { probeReturn: async () => answer });
+    try {
+      h.mod.noteAppVersion('1.2.0', 'aaa');
+      h.mod.noteAppVersion('1.3.0', 'bbb');
+      await flush(); await flush();
+      assert.equal(h.reloads.count, 0, answer + ' is not a proof');
+    } finally { h.done(); }
+  }
+});
+
 test('the app came back on another address: the page says a new window opened and does not reload', async (t) => {
   const app = quitApp(async () => 'down');
   const h = setup(t, app.api);

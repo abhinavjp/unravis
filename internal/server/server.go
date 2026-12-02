@@ -50,6 +50,8 @@ type handler struct {
 	tests        connectionTestLimiter
 	adds         connectionTestLimiter
 	proofs       connectionTestLimiter
+	// returns limits POST /api/ui/returned (the page that pressed Update asking whether the app is back).
+	returns connectionTestLimiter
 	// launchTries is the one-time /launch link's own limiter, apart from proofs,
 	// so a flood on one route cannot lock out the other.
 	launchTries connectionTestLimiter
@@ -142,6 +144,7 @@ func New(repo audit.Repository, assets fs.FS, token string, demo bool, options .
 	h.tests.limit = connectionTestsPerWindow
 	h.adds.limit = sourceAddsPerWindow
 	h.proofs.limit = sessionProofsPerWindow
+	h.returns.limit = returnProofsPerWindow
 	h.launchTries.limit = launchTriesPerWindow
 	h.clientLogs.limit = clientLogPerMinute
 	for _, option := range options {
@@ -196,6 +199,7 @@ const (
 	connectionTestsPerWindow = 10
 	sourceAddsPerWindow      = 20
 	sessionProofsPerWindow   = 600
+	returnProofsPerWindow    = 120
 	launchTriesPerWindow     = 600
 	connectionTestWindow     = time.Minute
 )

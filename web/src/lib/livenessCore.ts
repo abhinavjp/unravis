@@ -52,6 +52,16 @@ export function expectRestart(on: boolean): void {
 
 const restarting = (): boolean => Date.now() < expectUntil;
 
+let held = false;
+
+/**
+ * While the page waits for the app after an update restart, the app's old address is free and another program may take it, so the page
+ * must not send its session token to whatever answers there. True from the first lost read after the install was launched until the app
+ * has proved it holds the token (api.probeReturn). The request layer sends nothing while this is true.
+ */
+export function holdSession(on: boolean): void { held = on; }
+export const sessionHeld = (): boolean => held;
+
 /** Tells the rules that the light check is running (so a refused session is read as an earlier run even before any stop). */
 export function setLivenessWatching(on: boolean): void { watching = on; }
 
@@ -94,6 +104,7 @@ export function resetLiveness(): void {
   misses = 0;
   watching = false;
   expectUntil = 0;
+  held = false;
   state.stopped = false;
   state.earlier = false;
   state.lastHeardAt = 0;

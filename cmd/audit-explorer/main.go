@@ -220,7 +220,7 @@ func run(args []string, getenv func(string) string) error {
 	// reaches the gate: no mutex, no events. --mcp, --version and --quit have
 	// already returned.
 	pipeMode := f.pipeServer || f.pipeOnly
-	interactive := !f.noBrowser && hostOS == "windows" && !pipeMode
+	interactive := !f.noBrowser && hostOS == "windows" && !pipeMode // same rule as startIsInteractive (restarthandoff.go), which a test pins
 	background := f.background || pipeMode
 	openBrowser := interactive && !background
 	var instanceNames instance.Names
@@ -247,7 +247,8 @@ func run(args []string, getenv func(string) string) error {
 	}
 	// After an update restart the new copy may take the old copy's port and session, so the page that pressed Update now can reload onto it
 	// (restarthandoff.go). The listener is opened here with the session so the two always agree; any failure falls back to a fresh session.
-	token, handoffListener, err := restartSession(restartHandoffPath(getenv), restartHandoffEligible(f, interactive, getenv), time.Now(), listenTCP, func() (string, error) { return sessionToken(getenv) })
+	handoffEligible := restartHandoffEligible(f, interactive, getenv)
+	token, handoffListener, err := restartSession(restartHandoffPath(getenv), handoffEligible, time.Now(), listenTCP, func() (string, error) { return sessionToken(getenv) }, time.Sleep)
 	if err != nil {
 		return err
 	}
@@ -309,10 +310,7 @@ func run(args []string, getenv func(string) string) error {
 	// browser is opened on a single-use /launch link; the server answers it with
 	// a redirect that carries the token in the fragment, which the browser never
 	// sends back. The page reads the fragment and removes it from the address bar.
-	codeLife := launchCodeLifeManual
-	if openBrowser {
-		codeLife = launchCodeLifeBrowser
-	}
+	codeLife := launchCodeLife(openBrowser, handoffListener != nil)
 	// A --background start mints no code: one is made only when someone asks to open.
 	code, err := startupCode(background, mintLaunchCode)
 	if err != nil {
@@ -343,10 +341,12 @@ func run(args []string, getenv func(string) string) error {
 			} else {
 				updater = server.NewUpdater(filepath.Join(dir, "update"), keys)
 				launchSetup, launchSilent, launchReopen := server.Launcher(update.LaunchSetup), server.Launcher(update.LaunchSilent), server.Launcher(update.LaunchSilentReopen)
-				if listener != nil {
-					// The setup program restarts this app: leave the new copy this address and session (restarthandoff.go).
+				if listener != nil && handoffEligible {
+					// The setup program restarts this app: leave the new copy this address and session (restarthandoff.go). Only an
+					// interactive start with a session the app made itself: a token the person chose is never copied to disk.
+					deps := handoffDeps{now: time.Now, secure: casestore.SecureFile, logf: log.Printf, after: func(d time.Duration, fn func()) { time.AfterFunc(d, fn) }}
 					keep := func(l server.Launcher) server.Launcher {
-						return withRestartHandoff(l, restartHandoffPath(getenv), listenerPort(listener), token, time.Now, casestore.SecureFile, log.Printf)
+						return withRestartHandoff(l, restartHandoffPath(getenv), listenerPort(listener), token, deps)
 					}
 					launchSetup, launchSilent, launchReopen = keep(launchSetup), keep(launchSilent), keep(launchReopen)
 				}
@@ -464,10 +464,9 @@ func run(args []string, getenv func(string) string) error {
 	if openBrowser && handoffListener != nil {
 		// An update restart on the same address: the page that started it reloads itself when it sees this copy. Open a page only if none does.
 		link := launchLink(localURL, code)
+		lines := startupLines(localURL, code, codeLife, f.demo, false)
 		go openUnlessReturned(appCtx, pageReturned, time.After(restartReturnGrace), func() {
-			if openInBrowser(link) != nil {
-				log.Print("Unravis restarted after an update but could not open your browser. Open Unravis from the Start menu or its tray icon.")
-			}
+			openRestartPage(func() error { return openInBrowser(link) }, lines, os.Stderr, func(s string) { log.Print(s) })
 		})
 		opened = true // the page is either coming back by itself or opened by the line above
 	} else if openBrowser {

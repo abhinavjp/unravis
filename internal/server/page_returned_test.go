@@ -1,44 +1,126 @@
 package server
 
 import (
+	"context"
+	"encoding/json"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"api-audit-explorer/internal/audit"
+	"api-audit-explorer/internal/sessionproof"
 )
 
-// After an update restart the old page asks the new copy whether it is back (POST /api/ui/returned). Only a page with the copy's session
-// may get a 200, and that 200 is what tells the starter not to open a second page.
+// After an update restart the old page asks the new copy whether it is back (POST /api/ui/returned). The page never sends its session
+// token there: the address was free for a moment, so whatever answers may not be the app. It sends a nonce and a proof that it holds the
+// token, the copy proves the same back, and the copy's answer is what tells the starter not to open a second page.
 
-func TestPageReturnedAnswersOnlyAPageHoldingTheSessionAndTellsTheStarterOnce(t *testing.T) {
+const returnedPort = 8765
+
+func returnedRequest(t *testing.T, h http.Handler, nonce, proof string, mutate func(*http.Request)) *httptest.ResponseRecorder {
+	t.Helper()
+	body, _ := json.Marshal(map[string]string{"nonce": nonce, "proof": proof})
+	req := httptest.NewRequest(http.MethodPost, "/api/ui/returned", strings.NewReader(string(body)))
+	req.Host = "127.0.0.1:8765"
+	req.Header.Set("Content-Type", "application/json")
+	req = req.WithContext(context.WithValue(req.Context(), http.LocalAddrContextKey, &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: returnedPort}))
+	if mutate != nil {
+		mutate(req)
+	}
+	res := httptest.NewRecorder()
+	h.ServeHTTP(res, req)
+	return res
+}
+
+func newReturnNonce(t *testing.T) string {
+	t.Helper()
+	nonce, err := sessionproof.NewNonce()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return nonce
+}
+
+func TestPageReturnedAnswersWithoutTheTokenHeaderAndProvesTheCopyBack(t *testing.T) {
 	var told atomic.Int32
 	h := New(audit.NewDemo(time.Now()), nil, testToken, true, WithPageReturned(func() { told.Add(1) }))
-
-	if res := request(h, http.MethodPost, "/api/ui/returned", "", false); res.Code != http.StatusUnauthorized {
-		t.Fatalf("a page without the session got %d, want 401: it belongs to another run", res.Code)
-	}
-	if told.Load() != 0 {
-		t.Fatal("a refused request must not tell the starter that a page is here")
-	}
-	res := request(h, http.MethodPost, "/api/ui/returned", "", true)
+	nonce := newReturnNonce(t)
+	res := returnedRequest(t, h, nonce, sessionproof.ReturnClientProof(testToken, returnedPort, nonce), nil)
 	if res.Code != http.StatusOK {
-		t.Fatalf("a page with the session got %d, want 200", res.Code)
+		t.Fatalf("got %d, want 200: %s", res.Code, res.Body.String())
+	}
+	var out struct{ Proof string }
+	if err := json.Unmarshal(res.Body.Bytes(), &out); err != nil || out.Proof != sessionproof.ReturnServerProof(testToken, returnedPort, nonce) {
+		t.Fatalf("the copy must answer with its proof for this nonce and port: %q %v", res.Body.String(), err)
+	}
+	if out.Proof == sessionproof.ReturnClientProof(testToken, returnedPort, nonce) {
+		t.Fatal("the two proofs must differ, or the page's own proof could be echoed back")
+	}
+	if strings.Contains(res.Body.String(), testToken) {
+		t.Fatal("the token must never be in the answer")
 	}
 	if told.Load() != 1 {
 		t.Fatalf("the starter was told %d times, want 1", told.Load())
 	}
-	if res := request(h, http.MethodGet, "/api/ui/returned", "", true); res.Code != http.StatusMethodNotAllowed {
-		t.Fatalf("GET got %d, want 405", res.Code)
+}
+
+func TestPageReturnedRefusesAPageThatDoesNotHoldTheSessionAndStaysQuiet(t *testing.T) {
+	var told atomic.Int32
+	h := New(audit.NewDemo(time.Now()), nil, testToken, true, WithPageReturned(func() { told.Add(1) }))
+	nonce := newReturnNonce(t)
+	cases := map[string]string{
+		"another token":      sessionproof.ReturnClientProof("another-token-0123456789abcdef0123456789", returnedPort, nonce),
+		"another port":       sessionproof.ReturnClientProof(testToken, returnedPort+1, nonce),
+		"the server's proof": sessionproof.ReturnServerProof(testToken, returnedPort, nonce),
+		"nothing":            "",
+		"not hex":            strings.Repeat("z", 64),
+	}
+	for name, proof := range cases {
+		if res := returnedRequest(t, h, nonce, proof, nil); res.Code != http.StatusUnauthorized {
+			t.Errorf("%s: got %d, want 401", name, res.Code)
+		}
+	}
+	if told.Load() != 0 {
+		t.Fatal("a refused request must not tell the starter that a page is here")
+	}
+}
+
+func TestPageReturnedKeepsTheHostOriginMethodAndBodyChecks(t *testing.T) {
+	h := New(audit.NewDemo(time.Now()), nil, testToken, true)
+	nonce := newReturnNonce(t)
+	proof := sessionproof.ReturnClientProof(testToken, returnedPort, nonce)
+	check := func(name string, want int, mutate func(*http.Request)) {
+		t.Helper()
+		if res := returnedRequest(t, h, nonce, proof, mutate); res.Code != want {
+			t.Errorf("%s: got %d, want %d", name, res.Code, want)
+		}
+	}
+	check("a rebound host name", http.StatusForbidden, func(r *http.Request) { r.Host = "evil.example:8765" })
+	check("another origin", http.StatusForbidden, func(r *http.Request) { r.Header.Set("Origin", "http://evil.example") })
+	check("a cross-site fetch", http.StatusForbidden, func(r *http.Request) { r.Header.Set("Sec-Fetch-Site", "cross-site") })
+	check("a same-site fetch", http.StatusForbidden, func(r *http.Request) { r.Header.Set("Sec-Fetch-Site", "same-site") })
+	check("a form post", http.StatusUnsupportedMediaType, func(r *http.Request) { r.Header.Set("Content-Type", "text/plain") })
+	check("GET", http.StatusMethodNotAllowed, func(r *http.Request) { r.Method = http.MethodGet })
+	check("the page's own fetch", http.StatusOK, func(r *http.Request) { r.Header.Set("Sec-Fetch-Site", "same-origin") })
+	for _, bad := range []string{"", "short", strings.Repeat("A", 64)} {
+		if res := returnedRequest(t, h, bad, proof, nil); res.Code != http.StatusBadRequest {
+			t.Errorf("nonce %q: got %d, want 400", bad, res.Code)
+		}
+	}
+	if res := returnedRequest(t, h, strings.Repeat("a", 64), proof, func(r *http.Request) { r.Body = http.NoBody }); res.Code != http.StatusBadRequest {
+		t.Errorf("an empty body got %d, want 400", res.Code)
 	}
 }
 
 func TestPageReturnedWithNoListenerStillAnswersOK(t *testing.T) {
 	h := New(audit.NewDemo(time.Now()), nil, testToken, true)
-	if res := request(h, http.MethodPost, "/api/ui/returned", "", true); res.Code != http.StatusOK {
+	nonce := newReturnNonce(t)
+	if res := returnedRequest(t, h, nonce, sessionproof.ReturnClientProof(testToken, returnedPort, nonce), nil); res.Code != http.StatusOK {
 		t.Fatalf("got %d, want 200", res.Code)
 	}
 }
@@ -51,18 +133,27 @@ func TestPageReturnedIsSafeUnderManyPagesAtOnce(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			req := httptest.NewRequest(http.MethodPost, "/api/ui/returned", nil)
-			req.Host = "127.0.0.1:8765"
-			req.Header.Set("X-Audit-Token", testToken)
-			rec := httptest.NewRecorder()
-			h.ServeHTTP(rec, req)
-			if rec.Code != http.StatusOK {
-				t.Errorf("got %d", rec.Code)
+			nonce := newReturnNonce(t)
+			if res := returnedRequest(t, h, nonce, sessionproof.ReturnClientProof(testToken, returnedPort, nonce), nil); res.Code != http.StatusOK {
+				t.Errorf("got %d", res.Code)
 			}
 		}()
 	}
 	wg.Wait()
 	if told.Load() != 8 {
 		t.Fatalf("told %d times, want 8: the hook itself is what makes it once", told.Load())
+	}
+}
+
+func TestPageReturnedIsLimitedAndTheLimitDoesNotTouchTheSessionProofRoute(t *testing.T) {
+	h := New(audit.NewDemo(time.Now()), nil, testToken, true)
+	nonce := newReturnNonce(t)
+	proof := sessionproof.ReturnClientProof(testToken, returnedPort, nonce)
+	last := 0
+	for i := 0; i <= returnProofsPerWindow; i++ {
+		last = returnedRequest(t, h, nonce, proof, nil).Code
+	}
+	if last != http.StatusTooManyRequests {
+		t.Fatalf("got %d after %d calls, want 429", last, returnProofsPerWindow+1)
 	}
 }

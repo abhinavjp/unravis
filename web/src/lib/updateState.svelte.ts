@@ -1,6 +1,6 @@
 import { api } from './api';
 import { isUnreachableError } from './copy/unreachableCopy';
-import { expectRestart, noteCheckUnreachable } from './livenessCore';
+import { expectRestart, holdSession, noteCheckUnreachable } from './livenessCore';
 import { updatePreviewNow } from './updateCheck';
 import type { UpdateCheckReply } from './types';
 import { visiblePoll } from './visibility';
@@ -36,6 +36,9 @@ function appAnswered(): void { failedReads = 0; appLink.gone = false; appLink.re
 function readFailed(cause: unknown): void {
   if (!lostServer(cause)) return;
   failedReads += 1;
+  // From the first lost read of a launched update this page stops sending its session token: the old address is free now, and a program
+  // that takes it must not be handed the token. The page asks again only with a proof that needs no token on the wire (api.probeReturn).
+  if (armed || updates.reply?.install?.state === 'launched') holdSession(true);
   if (failedReads >= GONE_AFTER_FAILURES && updates.reply?.install?.state === 'launched') markGone();
 }
 
@@ -74,6 +77,7 @@ function armRestart(reply: UpdateCheckReply): void {
 function disarmRestart(): void {
   armed = false;
   launchedFrom = '';
+  holdSession(false);
   stopRecovery();
   restart.phase = 'none';
   expectRestart(false);
@@ -92,17 +96,24 @@ function reloadNow(): void {
   try { window.location.reload(); } catch { reloading = false; }
 }
 
-/** The app is at this address with a newer version than this page: tell it this page is here (so it opens no second page), then reload. */
+/**
+ * The app is at this address with a newer version than this page: prove it holds this page's session (and tell it this page is here, so it
+ * opens no second page), then reload. Nothing else is trusted: an answer that cannot prove it is not the app, and the page does not reload onto it.
+ */
 async function reloadOntoNewVersion(): Promise<void> {
   if (reloading) return;
   stopRecovery();
-  try { await api.probeReturn(); } catch { /* the reload does not depend on it */ }
-  reloadNow();
+  let answer: Awaited<ReturnType<typeof api.probeReturn>> = 'down';
+  try { answer = await api.probeReturn(); } catch { /* not proved */ }
+  if (answer === 'back') { holdSession(false); reloadNow(); return; }
+  if (!armed) return;
+  if (answer === 'refused') { holdSession(true); restart.phase = 'newWindow'; } else beginRecovery(); // not proved yet: keep asking
 }
 
 function beginRecovery(): void {
   if (recovering) return;
   recovering = true;
+  holdSession(true);
   restart.phase = 'restarting';
   recoverDeadline = Date.now() + RESTART_WAIT_MS;
   recoverTimer = setTimeout(recoverStep, RECOVER_CHECK_MS);
@@ -114,7 +125,7 @@ async function recoverStep(): Promise<void> {
   let answer: Awaited<ReturnType<typeof api.probeReturn>> = 'down';
   try { answer = await api.probeReturn(); } catch { /* counts as not back yet */ }
   if (!recovering) return; // ended while the question was out
-  if (answer === 'back') { reloadNow(); return; }
+  if (answer === 'back') { holdSession(false); reloadNow(); return; } // only a copy that proved it holds this session
   // Another session answers at this address: the app came back as a new run, which opened its own page. Reloading would only fail.
   if (answer === 'refused' || Date.now() >= recoverDeadline) { recovering = false; restart.phase = 'newWindow'; return; }
   recoverTimer = setTimeout(recoverStep, RECOVER_CHECK_MS);
