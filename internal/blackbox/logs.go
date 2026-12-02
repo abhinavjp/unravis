@@ -68,14 +68,14 @@ func CatalogueLogsStatus(roots []string) ([]LogEntry, LogScanStatus) {
 	}
 	var scan func(dir string, depth int)
 	scan = func(dir string, depth int) {
-		f, err := os.Open(dir) // a directory handle, never a log's content
+		f, err := os.Open(dir) //nolint:gosec // a directory handle, never a log's content
 		if err != nil {
 			if !os.IsNotExist(err) {
 				st.Unreadable++
 			}
 			return
 		}
-		defer f.Close()
+		defer func() { _ = f.Close() }()
 		var subs []string
 		for {
 			room := logMaxVisited - st.Visited

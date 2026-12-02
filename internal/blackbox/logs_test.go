@@ -59,11 +59,11 @@ func TestCatalogueLogsReadsAtMostTheBudget(t *testing.T) {
 func TestCatalogueLogsStatusIsCleanWhenNothingIsCut(t *testing.T) {
 	root := t.TempDir()
 	deep := filepath.Join(root, "1", "2", "3")
-	if err := os.MkdirAll(deep, 0o755); err != nil {
+	if err := os.MkdirAll(deep, 0o750); err != nil {
 		t.Fatal(err)
 	}
 	for _, p := range []string{filepath.Join(root, "a.log"), filepath.Join(deep, "c.log"), filepath.Join(deep, "4.txt")} {
-		if err := os.WriteFile(p, []byte("x"), 0o644); err != nil {
+		if err := os.WriteFile(p, []byte("x"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}

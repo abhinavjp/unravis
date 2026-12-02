@@ -114,7 +114,7 @@ func TestAuditChangedArchiveIsReported(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(path, []byte(strings.Replace(string(b), `"detail":"d"`, `"detail":"x"`, 1)), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte(strings.Replace(string(b), `"detail":"d"`, `"detail":"x"`, 1)), 0o600); err != nil { //nolint:gosec // test file in a temp directory
 		t.Fatal(err)
 	}
 	if _, problem, _ := ReadAudit(dir); problem == "" {
