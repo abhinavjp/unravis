@@ -61,7 +61,6 @@ type DB struct {
 	closed bool         // Close wiped the key: MAC answers random bytes from then on
 	key    []byte
 	amu    sync.Mutex // one writer of the aliases table at a time
-	dmu    sync.Mutex // one writer of the repeat count of a denied row at a time (events.go)
 }
 
 // Open opens (and creates) dir/mcp.db. dir must be an absolute local path (no relative path, no UNC share). The folder gets the

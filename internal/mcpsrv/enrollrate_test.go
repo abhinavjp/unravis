@@ -123,3 +123,56 @@ func TestEnrollRateWithoutASourceStillLimits(t *testing.T) {
 		t.Fatalf("only %d of %d were refused", hit, 3*DefaultEnrollRate.Burst)
 	}
 }
+
+// SWP-1125-3: a process that gets a fresh source each time (child processes) drains the shared bucket with guesses; the claim of the host
+// that enrolled a pending profile, proven by its nonce, does not draw from that bucket and is still answered. Anything not proven does.
+func TestProvenPendingClaimIsNotStarvedByTheSharedBucket(t *testing.T) {
+	e := newEnv(t)
+	srv := serveWithSource(e)
+	defer srv.Close()
+	n := nonce(t)
+	if _, err := e.g.Enroll(ctx, req("waiting", n)); err != nil {
+		t.Fatal(err)
+	}
+	claim := func(source, profile, nonce string) int {
+		return postFrom(t, srv.URL+"/mcp/v1/enroll/claim", source, fmt.Sprintf(`{"profile":%q,"claimNonce":%q}`, profile, nonce))
+	}
+	// the drain: guesses, from a few sources that each spend their own burst (fewer than the table holds, so no source falls into the overflow
+	// bucket: that one is shared by design and is not what is tested here)
+	for c := 0; c < 2*DefaultEnrollGlobal.Burst/DefaultEnrollRate.Burst+2; c++ {
+		for i := 0; i < DefaultEnrollRate.Burst; i++ {
+			_ = claim(fmt.Sprintf("child-%02d", c), "waiting", nonce(t))
+		}
+	}
+	if st := postFrom(t, srv.URL+"/mcp/v1/enroll/claim", "child-x", "{}"); st != http.StatusTooManyRequests {
+		t.Fatalf("the shared bucket was not drained: %d", st)
+	}
+	if st := claim("child-y", "waiting", nonce(t)); st != http.StatusTooManyRequests {
+		t.Fatalf("a guessed nonce drew no token: %d", st)
+	}
+	if st := claim("child-z", "no-such-host", n); st != http.StatusTooManyRequests {
+		t.Fatalf("a claim for another profile with a real nonce drew no token: %d", st)
+	}
+	// the real host: served (the answer is "still waiting", not the rate 429), as long as its own source has tokens
+	if st := claim("the-host", "waiting", n); st == http.StatusTooManyRequests {
+		t.Fatalf("the waiting host was starved by the shared bucket: %d", st)
+	}
+	// the source's own bucket still holds it
+	limited := false
+	for i := 0; i < 3*DefaultEnrollRate.Burst; i++ {
+		if claim("the-host", "waiting", n) == http.StatusTooManyRequests {
+			limited = true
+			break
+		}
+	}
+	if !limited {
+		t.Fatal("a proven claim escaped its own source's bucket")
+	}
+	// once the person approved and the secret was handed over, the profile is not pending and a claim draws from the bucket again
+	if _, err := e.g.Approve(ctx, "waiting", appr()); err != nil {
+		t.Fatal(err)
+	}
+	if st := claim("the-host-2", "waiting", n); st != http.StatusTooManyRequests {
+		t.Fatalf("a claim of an approved profile skipped the shared bucket: %d", st)
+	}
+}

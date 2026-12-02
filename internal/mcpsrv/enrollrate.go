@@ -33,18 +33,21 @@ func newEnrollLimit(now func() time.Time) *enrollLimit {
 	}
 }
 
-// allow reports whether the request may go on. The source's own bucket is taken first, so a source that loops spends its own tokens and
-// only the calls it is still allowed reach the shared bucket. A request that names no source shares the one bucket of "unknown".
-func (l *enrollLimit) allow(r *http.Request) bool {
+// allowSource spends a token of the request's own source. A source that loops spends its own tokens and only the calls it is still allowed
+// reach the shared bucket. A request that names no source shares the one bucket of "unknown".
+func (l *enrollLimit) allowSource(r *http.Request) bool {
 	key := ""
 	if f := l.source.Load(); f != nil && *f != nil {
 		key = (*f)(r)
 	}
-	if !l.perSource.allow(key) {
-		return false
-	}
-	return l.global.allow(globalKey)
+	return l.perSource.allow(key)
 }
+
+// allowGlobal spends a token of the bucket all sources share.
+func (l *enrollLimit) allowGlobal() bool { return l.global.allow(globalKey) }
+
+// allow spends one token of the source and then one of the shared bucket.
+func (l *enrollLimit) allow(r *http.Request) bool { return l.allowSource(r) && l.allowGlobal() }
 
 // SetEnrollSource tells the enroll and claim routes how to name the source of a request (the app gives the pid of the process on the other
 // end of the pipe). The text is only a key for a bounded table: it is never stored, logged or shown.

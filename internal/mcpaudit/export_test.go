@@ -14,3 +14,10 @@ func CountForTest(d *DB, profile string) (n int, err error) {
 	err = d.sql.QueryRow(`SELECT count(*) FROM audit_events WHERE profile_id=?`, profile).Scan(&n)
 	return n, err
 }
+
+// SetCapsForTest lowers the global and the per-host row caps and returns the function that puts them back (tests only).
+func SetCapsForTest(global, perProfile int) (restore func()) {
+	g, p := capGlobal, capProfile
+	capGlobal, capProfile = global, perProfile
+	return func() { capGlobal, capProfile = g, p }
+}

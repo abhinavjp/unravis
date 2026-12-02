@@ -2,8 +2,6 @@ package mcpaudit
 
 import (
 	"context"
-	"crypto/subtle"
-	"database/sql"
 	"errors"
 	"sync/atomic"
 	"time"
@@ -60,6 +58,13 @@ const maxRepeat = 1_000_000_000
 
 const RetainFor = 90 * 24 * time.Hour
 
+// capGlobal and capProfile are the caps Prune applies. They are the constants above; a test lowers them (export_test.go) so that it does not
+// have to write a hundred thousand rows.
+var (
+	capGlobal  = MaxEvents
+	capProfile = MaxEventsPerProfile
+)
+
 const (
 	pruneEvery    = 1000 // rows between two cap checks
 	maxEventField = 64   // strings are cut here (spec 03 section 3.4)
@@ -111,8 +116,6 @@ func (d *DB) Record(ctx context.Context, e Event) error {
 	e.Repeat = min(max(e.Repeat, 1), maxRepeat)
 	if e.Kind == KindDenied {
 		// SWP-1125-1 (b): a denied row identical to the profile's latest row is that row once more, not a new row.
-		d.dmu.Lock()
-		defer d.dmu.Unlock()
 		if merged, err := d.foldDenied(ctx, e); err == nil && merged {
 			return nil
 		}
@@ -129,30 +132,26 @@ func (d *DB) Record(ctx context.Context, e Event) error {
 	return nil
 }
 
-// foldDenied adds the denied row e to the profile's latest row when that row says the same thing (same revision, tool, class, outcome, code and
-// fingerprint, and it is a denied row too). The row keeps its place; its time moves to the later of the two and its count grows. It reports
-// whether it did. A failure is not an error of the call: the caller writes e as a new row.
+// foldDenied adds the denied row e to the profile's latest row (the highest id of that profile, whatever its kind) when that row is a denied
+// row that says the same thing (same revision, tool, class, outcome, code and fingerprint). It is ONE statement, so it is atomic: an admit or
+// end row of the same profile written meanwhile is a newer row, the condition then fails and e is written as a new row, and only truly
+// consecutive identical rows fold. The row takes the newest id, so the ledger (newest first, by id) shows the latest denial where it
+// happened, with the time of the latest of them and the count of all. (The time of the first of them is not kept.) It reports whether it
+// folded. A failure is not an error of the call: the caller writes e as a new row.
+//
+// The digest is compared inside SQLite, which is not a constant-time compare: it is the keyed digest of the caller's own arguments against
+// the digest it stored for the same profile, not a secret the caller is guessing.
 func (d *DB) foldDenied(ctx context.Context, e Event) (bool, error) {
-	var id int64
-	var rev, repeats int
-	var kind, tool, class, outcome, code string
-	var fp []byte
-	err := d.sql.QueryRowContext(ctx,
-		`SELECT id,profile_rev,kind,tool,op_class,outcome,code,fingerprint,repeats FROM audit_events WHERE profile_id=? ORDER BY ts DESC, id DESC LIMIT 1`,
-		cut(e.ProfileID)).Scan(&id, &rev, &kind, &tool, &class, &outcome, &code, &fp, &repeats)
-	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil
-	}
+	r, err := d.sql.ExecContext(ctx,
+		`UPDATE audit_events SET id=(SELECT max(id)+1 FROM audit_events), ts=max(ts,?), repeats=min(repeats+?,?)
+		 WHERE id=(SELECT id FROM audit_events WHERE profile_id=? ORDER BY id DESC LIMIT 1)
+		   AND kind=? AND profile_rev=? AND tool=? AND op_class=? AND outcome=? AND code=? AND fingerprint IS ?`,
+		ms(e.Time), e.Repeat, maxRepeat, cut(e.ProfileID), KindDenied, e.ProfileRev, cut(e.Tool), cut(e.OpClass), cut(e.Outcome), cut(e.Code), e.Fingerprint)
 	if err != nil {
 		return false, err
 	}
-	if kind != KindDenied || rev != e.ProfileRev || tool != cut(e.Tool) || class != cut(e.OpClass) || outcome != cut(e.Outcome) || code != cut(e.Code) || subtle.ConstantTimeCompare(fp, e.Fingerprint) != 1 {
-		return false, nil
-	}
-	if _, err := d.sql.ExecContext(ctx, `UPDATE audit_events SET ts=max(ts,?), repeats=min(repeats+?,?) WHERE id=?`, ms(e.Time), e.Repeat, maxRepeat, id); err != nil {
-		return false, err
-	}
-	return true, nil
+	n, err := r.RowsAffected()
+	return err == nil && n == 1, err
 }
 
 // Prune deletes the rows older than RetainFor (at now), the rows of a host beyond its newest MaxEventsPerProfile and the rows beyond the newest MaxEvents, and returns how many it deleted. The
@@ -178,11 +177,14 @@ func (d *DB) Prune(ctx context.Context, now time.Time) (int64, error) {
 		return total, err
 	}
 	for _, id := range hosts {
-		if err := exec(`DELETE FROM audit_events WHERE profile_id=? AND id <= (SELECT id FROM audit_events WHERE profile_id=? ORDER BY id DESC LIMIT 1 OFFSET ?)`, id, id, MaxEventsPerProfile); err != nil {
+		if err := exec(`DELETE FROM audit_events WHERE profile_id=? AND id <= (SELECT id FROM audit_events WHERE profile_id=? ORDER BY id DESC LIMIT 1 OFFSET ?)`, id, id, capProfile); err != nil {
 			return total, err
 		}
 	}
-	if err := exec(`DELETE FROM audit_events WHERE id <= (SELECT max(id) FROM audit_events) - ?`, MaxEvents); err != nil {
+	// The global cap counts rows, not ids: ids only grow, and a host that writes and loses rows pushes the highest id up without adding rows,
+	// so "highest id minus the cap" would delete the other hosts' older rows. The row at position MaxEvents (newest first) and every older
+	// row go; with fewer rows the subquery is NULL and nothing goes.
+	if err := exec(`DELETE FROM audit_events WHERE id <= (SELECT id FROM audit_events ORDER BY id DESC LIMIT 1 OFFSET ?)`, capGlobal); err != nil {
 		return total, err
 	}
 	// The evidence aliases that ended or whose profile is gone or changed (BL-349) go with the ledger rows.
@@ -196,7 +198,7 @@ func (d *DB) Prune(ctx context.Context, now time.Time) (int64, error) {
 
 // profilesOverCap lists the profiles that hold more than MaxEventsPerProfile rows.
 func (d *DB) profilesOverCap(ctx context.Context) ([]string, error) {
-	rows, err := d.sql.QueryContext(ctx, `SELECT profile_id FROM audit_events GROUP BY profile_id HAVING count(*) > ?`, MaxEventsPerProfile)
+	rows, err := d.sql.QueryContext(ctx, `SELECT profile_id FROM audit_events GROUP BY profile_id HAVING count(*) > ?`, capProfile)
 	if err != nil {
 		return nil, errors.New("mcpaudit: the ledger could not be pruned")
 	}

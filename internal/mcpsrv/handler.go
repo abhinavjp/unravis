@@ -128,11 +128,23 @@ func (g *Grants) serveEnroll(w http.ResponseWriter, r *http.Request) {
 }
 
 func (g *Grants) serveClaim(w http.ResponseWriter, r *http.Request) {
-	if !g.enrollAllowed(w, r) {
+	// The source pays first, before the body is read. The shared bucket is paid after, and not at all for a claim that is proven to come from
+	// the host that enrolled the pending profile (SWP-1125-3): a process that spawns children to get a fresh source each time drains the
+	// shared bucket with guesses, and the real host's waiting claim must not be starved by it.
+	if !g.enroll.allowSource(r) {
+		writeErr(w, ErrEnrollRate)
 		return
 	}
 	var req claimReq
-	if !readBody(w, r, &req) {
+	if err := decodeBody(w, r, &req); err != nil {
+		if !g.enroll.allowGlobal() {
+			err = ErrEnrollRate
+		}
+		writeErr(w, err)
+		return
+	}
+	if !g.provenPendingClaim(r.Context(), req) && !g.enroll.allowGlobal() {
+		writeErr(w, ErrEnrollRate)
 		return
 	}
 	secret, rev, err := g.Claim(r.Context(), req.Profile, req.ClaimNonce)
@@ -147,22 +159,28 @@ func (g *Grants) serveClaim(w http.ResponseWriter, r *http.Request) {
 }
 
 func readBody(w http.ResponseWriter, r *http.Request, v any) bool {
+	if err := decodeBody(w, r, v); err != nil {
+		writeErr(w, err)
+		return false
+	}
+	return true
+}
+
+// decodeBody reads one JSON object of at most maxEnrollBody bytes into v and returns the error to answer with (nil when it is fine).
+func decodeBody(w http.ResponseWriter, r *http.Request, v any) error {
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxEnrollBody))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(v); err != nil {
 		var tooBig *http.MaxBytesError
 		if errors.As(err, &tooBig) {
-			writeErr(w, errBodyTooLarge)
-			return false
+			return errBodyTooLarge
 		}
-		writeErr(w, ErrBadRequest)
-		return false
+		return ErrBadRequest
 	}
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) { // trailing data
-		writeErr(w, ErrBadRequest)
-		return false
+		return ErrBadRequest
 	}
-	return true
+	return nil
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

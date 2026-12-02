@@ -327,6 +327,21 @@ func (g *Grants) Enroll(ctx context.Context, r EnrollReq) (EnrollResp, error) {
 	return EnrollResp{State: p.State, Rev: p.Rev}, nil
 }
 
+// provenPendingClaim reports whether the claim names a profile that is pending with a claim digest and carries the nonce that digest was made
+// from: the host that enrolled it, waiting for the person. It is a hint for the shared rate bucket only (such a claim does not draw from it,
+// SWP-1125-3) and never an answer to the caller; it fails closed, so any doubt (a bad shape, a read that fails, a state that is not pending,
+// no digest, another nonce) is "not proven" and the claim draws from the bucket as before. The compare is constant time.
+func (g *Grants) provenPendingClaim(ctx context.Context, req claimReq) bool {
+	if !idRe.MatchString(req.Profile) || len(req.ClaimNonce) != nonceLen || !b64urRe.MatchString(req.ClaimNonce) {
+		return false
+	}
+	p, err := g.db.Get(ctx, req.Profile)
+	if err != nil || p.State != mcpaudit.StatePending || len(p.ClaimDigest) == 0 {
+		return false
+	}
+	return subtle.ConstantTimeCompare(p.ClaimDigest, g.db.MAC(macClaim, []byte(req.ClaimNonce))) == 1
+}
+
 // Claim hands the secret of an approved profile to the bridge that enrolled it: once, with the nonce only it holds.
 func (g *Grants) Claim(ctx context.Context, id, nonce string) (secret string, rev int, err error) {
 	if !idRe.MatchString(id) || len(nonce) != nonceLen || !b64urRe.MatchString(nonce) {
