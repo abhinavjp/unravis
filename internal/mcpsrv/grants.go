@@ -26,6 +26,7 @@ type Profile = mcpaudit.Profile
 // Defaults and bounds (spec 03 D11, D25, section 3.4). The numbers are the spec's; BL-355 may change them.
 const (
 	MaxProfiles        = 64
+	MaxPending         = 16 // SWP-1125-3: hosts that enrolled and wait for the person; junk enrolls cannot use up all MaxProfiles places
 	DefaultIdleTTL     = 8 * time.Hour
 	MinIdleTTL         = 5 * time.Minute // more than touchEvery, so steady use always slides the expiry before it can fire
 	MaxIdleTTL         = 30 * 24 * time.Hour
@@ -231,6 +232,27 @@ func (g *Grants) insertPending(ctx context.Context, p *mcpaudit.Profile) error {
 	return g.db.Insert(ctx, *p)
 }
 
+// checkPendingRoom refuses a new enroll while MaxPending hosts that enrolled themselves already wait for the person (SWP-1125-3).
+// A pending profile counts when a host has announced itself with a claim nonce (ClaimDigest is set). The ones the person made by hand
+// ("Add host") or reissued carry no digest until their host appears, so they never use up a place; approved, denied and removed hosts
+// do not count either. Must be called with g.mu held.
+func (g *Grants) checkPendingRoom(ctx context.Context) error {
+	all, err := g.db.List(ctx, MaxProfiles)
+	if err != nil {
+		return err
+	}
+	n := 0
+	for _, p := range all {
+		if p.State == mcpaudit.StatePending && len(p.ClaimDigest) != 0 {
+			n++
+		}
+	}
+	if n >= MaxPending {
+		return ErrTooManyPending
+	}
+	return nil
+}
+
 // Enroll is the first call of a host. A new profile id (including the default one of a legacy `--mcp`) becomes pending and is never
 // approved by this call. The claim nonce is kept, as a keyed digest, on the first enroll only: a second process that learns the
 // profile id cannot replace it and claim the credential the person approves. If the first bridge is gone, the person uses Reissue.
@@ -251,6 +273,9 @@ func (g *Grants) Enroll(ctx context.Context, r EnrollReq) (EnrollResp, error) {
 	p, err := g.db.Get(ctx, r.Profile)
 	switch {
 	case errors.Is(err, mcpaudit.ErrNotFound):
+		if err := g.checkPendingRoom(ctx); err != nil {
+			return EnrollResp{}, err
+		}
 		np := mcpaudit.Profile{ID: r.Profile, HostName: r.HostName, HostVersion: r.HostVersion, Exe: r.Exe, PPID: r.PPID,
 			RequestedIdentifiers: r.RequestIdentifiers, ClaimDigest: digest}
 		if err := g.insertPending(ctx, &np); err != nil {
