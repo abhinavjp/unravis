@@ -28,3 +28,49 @@ assert.equal(dup.reduce((t, s) => t + s.load, 0), 10)
 
 assert.throws(() => split(pkgs, weights, 2, 0))
 console.log('shard-go-packages: ok')
+
+// The two weights files are well formed, and every package they name lands in exactly one of 4 shards with a balanced load.
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+const here = path.dirname(fileURLToPath(import.meta.url))
+for (const f of ['go-shard-weights.json', 'go-race-shard-weights.json']) {
+  const cfg = JSON.parse(fs.readFileSync(path.join(here, f), 'utf8'))
+  assert.ok(Number.isFinite(cfg.default) && cfg.default > 0, `${f}: default weight`)
+  const names = Object.keys(cfg.weights)
+  assert.ok(names.length > 20, `${f}: lists the packages`)
+  for (const [p, v] of Object.entries(cfg.weights)) {
+    assert.match(p, /^api-audit-explorer(\/|$)/, `${f}: ${p} is a package of this module`)
+    assert.ok(Number.isFinite(v) && v > 0, `${f}: ${p} has a positive weight`)
+  }
+  const shards = split(names, cfg.weights, cfg.default, 4)
+  assert.deepEqual(shards.flatMap((s) => s.packages).sort(), [...names].sort(), `${f}: every package in exactly one of 4 shards`)
+  const heaviest = Math.max(...Object.values(cfg.weights))
+  const ls = shards.map((s) => s.load)
+  assert.ok(Math.max(...ls) - Math.min(...ls) <= heaviest, `${f}: balanced, loads ${ls}`)
+}
+
+// ci.yml: a matrix of N shards must call the split with --of N everywhere, so a change 3 -> 4 cannot be half done (a shard left out would drop packages).
+const ci = fs.readFileSync(path.join(here, '..', '..', '.github', 'workflows', 'ci.yml'), 'utf8')
+const jobText = (name) => {
+  const m = new RegExp(String.raw`^  ${name}:\r?\n([\s\S]*?)(?=^  [A-Za-z0-9_-]+:\r?\n)`, 'm').exec(ci)
+  assert.ok(m, `${name} is a job of ci.yml`)
+  return m[1]
+}
+for (const job of ['go-tests', 'go-race']) {
+  const t = jobText(job)
+  const mat = /shard: \[([^\]]*)\]/.exec(t)
+  assert.ok(mat, `${job}: has a shard matrix`)
+  const n = mat[1].split(',').length
+  assert.deepEqual(mat[1].split(',').map((s) => Number(s.trim())), Array.from({ length: n }, (_, i) => i + 1), `${job}: matrix is 1..N`)
+  const ofs = [...t.matchAll(/--of (\d+)/g)].map((x) => Number(x[1]))
+  assert.ok(ofs.length >= 2, `${job}: --check and --shard both name the shard count`)
+  assert.ok(ofs.every((x) => x === n), `${job}: every --of is ${n} (found ${ofs})`)
+  assert.ok(t.includes('name: ' + job + ' (${{ matrix.shard }}/' + n + ')'), `${job}: job name shows /${n}`)
+}
+assert.match(jobText('go-race'), /--weights tools\/ci\/go-race-shard-weights\.json/, 'go-race uses its own weights')
+// The local pipeline keys step settings on the step name, so a renamed shard step must be renamed there too.
+const local = fs.readFileSync(path.join(here, '..', '..', '.github', 'local-ci.yml'), 'utf8')
+const goTestsN = /--of (\d+)/.exec(jobText('go-tests'))[1]
+assert.ok(local.includes(`Go - tests (shard \${{ matrix.shard }} of ${goTestsN})`), `local-ci.yml names the go-tests step "of ${goTestsN}"`)
+console.log('ci shard matrices: ok')
