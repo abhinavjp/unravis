@@ -2,6 +2,56 @@
   "schema": 1,
   "releases": [
     {
+      "version": "0.1.0-rc.78",
+      "date": "2026-12-02",
+      "headline": "A new Help page, Connect an AI tool, shows how to let Claude, Cursor or Codex read your audit data. It covers the three",
+      "highlights": [
+        {
+          "label": "AI tools",
+          "text": "A new Help page, Connect an AI tool, shows how to let Claude, Cursor or Codex read your audit data. It covers the three ways (MCP, the command line and code mode), copy-and-paste settings and a fix list."
+        },
+        {
+          "label": "AI tools",
+          "text": "An AI tool can now ask Unravis what it can do. One list of every tool, command and code mode function, with examples and limits, comes with the guide and with the new unravis capabilities command."
+        },
+        {
+          "label": "Add files",
+          "text": "A log that uses the computer's own clock, like a Redis server log, now asks for that computer's time zone right on the Check step. One button saves the computer with its zone."
+        },
+        {
+          "label": "Add files",
+          "text": "A file that was not imported can be fixed on the Result step. Give the time zone, the computer or the year, press the button, and Unravis reads the same file again. You do not need to choose it again."
+        },
+        {
+          "label": "Timeline",
+          "text": "The Timeline now tells you why a source shows nothing. For each one it says if the file was never added, if adding it failed and why, if the files were added but none fall inside your window, or if it was left out because only 8 sources are read at once. Each line has a button: Import now, Try again, or Move the window to the dates the files cover."
+        }
+      ],
+      "changes": [
+        "The unravis command line has two new read-only commands: unravis capabilities and unravis help --json.",
+        "When a computer cannot be saved, the message now says why, such as a locked key, a read-only session or a name that is taken.",
+        "Every left-out file on the Result step has a Read again button.",
+        "Many empty sources no longer crowd real IIS files out of the 8 that are read at once.",
+        "A source made for a whole folder of IIS files now covers all of its files.",
+        "The list of files that did not go through names each file and says why, and says that the file has to be chosen again.",
+        "Blackbox: enforcing footprint tests for volumes, native facts and TCP owners worst case",
+        "Footprint tests: lint annotations",
+        "Prune old pulled server-log folders (SWP-1129-2)",
+        "CI speed: go-race in 4 shards with a race build cache, go-tests in 4 shards with refreshed weights",
+        "CI speed: fast gate in parallel jobs (go, go-tests x2, go-cover, ci-tools), lint tool cache",
+        "CI speed: document the fast-gate split, lint cache and what was skipped",
+        "Fix TestDryRunFastGatePlan for the parallel fast-gate jobs (broke develop CI after #610)",
+        "Audit the computer flows and add Playwright specs for them and for screens with no automation",
+        "Add files: say why a computer cannot be saved, ask for the zone of host-local logs, fix and read again on the Result step",
+        "Fix flaky TestTwoPCsRunAnItemOnce: wait for the item to be queued again, not only for the note",
+        "gofmt the fleet test",
+        "Timeline sources: say each source's state and why, with a button",
+        "CI-SPEED: mark linux-gates as split",
+        "Blackbox: read-only Check connection for SQL, Redis and Mongo (endpoint and prototype)",
+        "Connect-an-AI guide and one generated capability manifest"
+      ]
+    },
+    {
       "version": "0.1.0-rc.77",
       "date": "2026-12-02",
       "headline": "Improvements and fixes behind the scenes",
