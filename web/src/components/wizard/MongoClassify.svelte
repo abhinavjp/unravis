@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, tick as tick0 } from 'svelte';
+  import MongoConnectFields from './MongoConnectFields.svelte';
   import { wizard } from '../../lib/wizard.svelte';
   import { classifyMongo, removeConnection, sourcesView, testMongo } from '../../lib/wizardSources.svelte';
   import { DEFAULT_COLLECTION, heldCollection, heldConnection } from '../../lib/wizardConnections';
@@ -144,44 +145,17 @@
         {#if savedId !== '' && savedHasPassword}<p class="hint">{SOURCES_TEXT.mongoSavedPasswordUsed}</p>{/if}
       </div>
     {/if}
-    <div class="field">
-      <label for="{uid}-uri">{SOURCES_TEXT.mongoUri}</label>
-      <input id="{uid}-uri" type="text" bind:this={uriField} bind:value={uri} oninput={edited} autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="2000"
-        aria-describedby="{uid}-uri-hint {uid}-line" aria-invalid={failed && uri.trim() === '' && line !== '' ? true : undefined} onkeydown={onKey} />
-      <p class="hint" id="{uid}-uri-hint">{SOURCES_TEXT.mongoUriHint}</p>
-    </div>
-    <div class="field">
-      <label for="{uid}-tls">{SOURCES_TEXT.mongoTls}</label>
-      <select id="{uid}-tls" bind:value={tlsMode}>
-        <option value="system">{SOURCES_TEXT.mongoTlsSystem}</option>
-        <option value="custom">{SOURCES_TEXT.mongoTlsCustom}</option>
-        <option value="insecure">{SOURCES_TEXT.mongoTlsInsecure}</option>
-        <option value="uri">{SOURCES_TEXT.mongoTlsUri}</option>
-        <option value="off">{SOURCES_TEXT.mongoTlsOff}</option>
-      </select>
-      {#if tlsMode === 'custom'}<label for="{uid}-ca">{SOURCES_TEXT.mongoCa}</label><input id="{uid}-ca" type="file" accept=".pem,.crt,application/x-pem-file" onchange={loadCa} />{/if}
-      {#if tlsMode === 'insecure'}<p class="hint" role="alert">{SOURCES_TEXT.mongoTlsInsecureWarning}</p>{/if}
-      {#if tlsMode === 'off'}<p class="hint" role="alert">{SOURCES_TEXT.mongoTlsOffWarning}</p>{/if}
-    </div>
-    <div class="field">
-      <label for="{uid}-coll">{SOURCES_TEXT.mongoCollection}</label>
-      <input id="{uid}-coll" type="text" bind:value={collection} autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="120" onkeydown={onKey} />
-      <p class="hint">{SOURCES_TEXT.mongoCollectionHint}</p>
-    </div>
-    <div class="pair">
+    <MongoConnectFields uid={uid} bind:uri bind:username bind:password bind:authSource bind:tlsMode bind:addressEl={uriField} showTls moreOptions={false} reveal={false}
+      invalid={failed && uri.trim() === '' && line !== ''} describedBy="{uid}-line" passwordPlaceholder={passwordKept || (savedId !== '' && savedHasPassword) ? SOURCES_TEXT.mongoPasswordKept : ''}
+      onedit={edited} onpassword={() => { passwordKept = false; }} onkey={onKey} onca={loadCa}>
+      {#snippet middle()}
       <div class="field">
-        <label for="{uid}-user">{SOURCES_TEXT.mongoUser}</label>
-        <input id="{uid}-user" type="text" bind:value={username} oninput={edited} autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="200" onkeydown={onKey} />
+        <label for="{uid}-coll">{SOURCES_TEXT.mongoCollection}</label>
+        <input id="{uid}-coll" type="text" bind:value={collection} autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="120" onkeydown={onKey} />
+        <p class="hint">{SOURCES_TEXT.mongoCollectionHint}</p>
       </div>
-      <div class="field">
-        <label for="{uid}-pass">{SOURCES_TEXT.mongoPassword}</label>
-        <input id="{uid}-pass" type="password" bind:value={password} oninput={() => { passwordKept = false; }} placeholder={passwordKept || (savedId !== '' && savedHasPassword) ? SOURCES_TEXT.mongoPasswordKept : ''} autocomplete="new-password" spellcheck="false" maxlength="500" onkeydown={onKey} />
-      </div>
-      <div class="field">
-        <label for="{uid}-auth">{SOURCES_TEXT.mongoAuth}</label>
-        <input id="{uid}-auth" type="text" bind:value={authSource} oninput={edited} autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="120" onkeydown={onKey} />
-      </div>
-    </div>
+      {/snippet}
+    </MongoConnectFields>
     <div class="actions"><button type="button" class="secondary-button" disabled={busy} onclick={() => void test()}>{busy ? SOURCES_TEXT.mongoTesting : SOURCES_TEXT.mongoTest}</button></div>
     <p class="line" class:bad={failed} id="{uid}-line" role="status" hidden={line === ''}>{line}</p>
     {#if connectedTo !== '' && !failed}<p class="hint connected">{SOURCES_TEXT.mongoConnectedTo}: {connectedTo}</p>{/if}
@@ -237,12 +211,10 @@
 <style>
   .mongo { display: grid; gap: var(--space-3); min-width: 0; max-width: 640px; }
   .form { display: grid; gap: var(--space-3); min-width: 0; }
-  .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: var(--space-3); }
   .field { display: grid; gap: var(--space-1); align-content: start; min-width: 0; }
   .field label { font-size: var(--fs-3); font-weight: 600; }
   .field input, .field select { box-sizing: border-box; width: 100%; max-width: 100%; min-height: 44px; padding: 8px 10px; color: var(--text); background: var(--bg); border: var(--hairline-width) solid var(--control-line); border-radius: var(--radius-sm); font: inherit; font-size: var(--fs-4); }
   .field input:focus-visible, .field select:focus-visible, .tick input:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
-  .field input[aria-invalid='true'] { border-color: var(--bad); }
   .hint { margin: 0; color: var(--text-2); font-size: var(--fs-3); overflow-wrap: anywhere; }
   .actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
   .line { margin: 0; color: var(--text-2); font-size: var(--fs-3); overflow-wrap: anywhere; }

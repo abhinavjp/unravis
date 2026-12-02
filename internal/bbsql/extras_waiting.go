@@ -57,7 +57,7 @@ func (waitingSampler) Decode(rows []Row) (any, bool, error) {
 		return nil, false, err
 	}
 	for _, w := range out {
-		if !waitTypeRe.MatchString(w.WaitType) {
+		if !ValidWaiting(w) {
 			return nil, false, errWaitType
 		}
 	}

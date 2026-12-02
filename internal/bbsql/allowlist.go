@@ -21,14 +21,29 @@ const setPrefix = "SET NOCOUNT ON; SET LOCK_TIMEOUT 1000; SET DEADLOCK_PRIORITY 
 
 // bb:requests (BL-101): running-at-once grouped by wait type, own session
 // excluded. The self-join identifies head blockers (a blocker that is not
-// itself blocked) without a second SELECT. Only counts/ms/wait type are output.
+// itself blocked) without a second SELECT. Only counts/ms/wait type are output,
+// plus (BL-815) the identity of the head blocker of the longest-waiting blocked
+// request in each group: its session number and its query_hash (a 0x hash), no
+// free text. Both come from the same MAX over one packed key (wait_time, session id,
+// the blocker's own current query_hash, each in big-endian binary so MAX orders
+// by wait time first), so the pair always belongs to ONE blocker. A blocker with
+// no running request (a sleeping session with an open transaction) has no
+// b-row: its hash is the all-zero hash, which Decode turns into "unknown". No
+// extra statement, no extra source: the same self-join already read.
+// BL-819: two more aggregates over the same rows count the requests whose
+// command is a backup, restore or DBCC (a closed list matched in SQL; the command
+// text is never output) and give their highest percent_complete (NULL when none).
 // TOP 256 is the C6 cap in SQL (defense in depth; the reader stops at 257).
 const stmtRequests = setPrefix + `SELECT TOP 257 ISNULL(r.wait_type, N'') AS wait_type,
   COUNT(*) AS tasks,
   MAX(r.wait_time) AS max_wait_ms,
   SUM(CASE WHEN r.blocking_session_id > 0 THEN 1 ELSE 0 END) AS blocked,
   COUNT(DISTINCT CASE WHEN r.blocking_session_id > 0 AND ISNULL(b.blocking_session_id, 0) = 0 THEN r.blocking_session_id END) AS head_blockers,
-  MAX(CASE WHEN r.blocking_session_id > 0 THEN r.wait_time ELSE 0 END) AS max_block_ms
+  MAX(CASE WHEN r.blocking_session_id > 0 THEN r.wait_time ELSE 0 END) AS max_block_ms,
+  CAST(SUBSTRING(MAX(CASE WHEN r.blocking_session_id > 0 AND ISNULL(b.blocking_session_id, 0) = 0 THEN CAST(r.wait_time AS binary(4)) + CAST(r.blocking_session_id AS binary(4)) + ISNULL(b.query_hash, CAST(0 AS binary(8))) END), 5, 4) AS int) AS head_spid,
+  CONVERT(varchar(18), SUBSTRING(MAX(CASE WHEN r.blocking_session_id > 0 AND ISNULL(b.blocking_session_id, 0) = 0 THEN CAST(r.wait_time AS binary(4)) + CAST(r.blocking_session_id AS binary(4)) + ISNULL(b.query_hash, CAST(0 AS binary(8))) END), 9, 8), 1) AS head_qhash,
+  SUM(CASE WHEN r.command IN (N'BACKUP DATABASE', N'BACKUP LOG', N'RESTORE DATABASE', N'RESTORE LOG', N'DBCC') THEN 1 ELSE 0 END) AS maint_ops,
+  MAX(CASE WHEN r.command IN (N'BACKUP DATABASE', N'BACKUP LOG', N'RESTORE DATABASE', N'RESTORE LOG', N'DBCC') THEN r.percent_complete END) AS maint_pct
 FROM sys.dm_exec_requests AS r
 LEFT JOIN sys.dm_exec_requests AS b ON b.session_id = r.blocking_session_id
 WHERE r.session_id <> @@SPID
@@ -318,6 +333,15 @@ var lintApprovedFrom = map[string]bool{
 	"sys.fn_my_permissions(NULL, N'SERVER')":   true,
 }
 
+// BL-790 lint carve-out (security review item). lintHealthDerived is the exact text
+// of the only derived table the grammar admits: it reads one column of the approved
+// source (the ring buffer text) and casts it to xml. Nothing else is selected in it.
+const (
+	lintHealthID          = "bb:health"
+	lintHealthDerived     = "(SELECT CAST(t.target_data AS xml) AS d)"
+	lintHealthDerivedWord = "xe_ring_xml"
+)
+
 // renderTokens joins tokens with single spaces, tightening around punctuation
 // so "sys . fn ( NULL , N'SERVER' )" renders as the approved source shape.
 func renderTokens(toks []sqlToken) string {
@@ -360,6 +384,24 @@ func lintStatementFrags(id, text string, frags []string) error {
 	sql := strings.TrimSpace(body[:len(body)-len(tag)])
 	if strings.Contains(sql, "/*") || strings.Contains(sql, "--") {
 		return fmt.Errorf("comment inside the statement body")
+	}
+	// BL-790: the one reviewed derived table. bb:health must cast the system_health
+	// ring buffer to xml before .nodes() can read it, and T-SQL has no way to do that
+	// without a derived table. That is the only second SELECT in the allowlist: it is
+	// matched as ONE fixed string, only for bb:health, and replaced by a plain
+	// placeholder word before the single-SELECT and approved-source checks below, so
+	// any other derived table, or this one under another id, still fails.
+	if id == lintHealthID {
+		// The carve-out admits the whole ring buffer XML, which the token lint cannot
+		// look inside (the N'...' paths are opaque to it). So the text is pinned to the
+		// reviewed constant: any edit to it, however small, must change this pin too.
+		if text != stmtHealth {
+			return fmt.Errorf("%s must equal the reviewed statement exactly", lintHealthID)
+		}
+		if strings.Count(sql, lintHealthDerived) != 1 {
+			return fmt.Errorf("%s must carry the fixed ring buffer derived table once", lintHealthID)
+		}
+		sql = strings.Replace(sql, lintHealthDerived, lintHealthDerivedWord, 1)
 	}
 	scan := text
 	for _, f := range frags {
@@ -439,6 +481,9 @@ func lintStatementFrags(id, text string, frags []string) error {
 			}
 		}
 		src := renderTokens(toks[from+1 : end])
+		if strings.Contains(src, lintHealthDerivedWord) && id != lintHealthID {
+			return fmt.Errorf("the ring buffer source is reviewed for %s only", lintHealthID)
+		}
 		if !lintApprovedFrom[src] {
 			return fmt.Errorf("unapproved source %q", src)
 		}

@@ -1,0 +1,31 @@
+package keeper
+
+import "context"
+
+// kindSecret words the errors of the typed-secret hand-over: it is not a saved list, so it takes the plain "invalid" wording.
+const kindSecret = kindBB
+
+// SecretHandover is a typed secret the keeper holds for the Blackbox helper: the one-time id and the keeper's pipe name. Neither holds
+// any part of the secret.
+type SecretHandover struct {
+	ID   string
+	Pipe string
+}
+
+// HandoverSecret has the keeper keep a typed secret (kind "redis": a user name, which may be empty, and a password) for the Blackbox
+// helper, which fetches it once over the keeper's pipe. End the set-up with RevokeSecretHandover.
+func (c *Client) HandoverSecret(ctx context.Context, kind, user, password string) (SecretHandover, error) {
+	var out HandoverTicket
+	if err := c.Call(ctx, OpSecretHandover, SecretHandoverArgs{Kind: kind, User: user, Password: password}, &out); err != nil {
+		return SecretHandover{}, native(err, kindSecret)
+	}
+	if out.ID == "" {
+		return SecretHandover{}, &WireError{Code: CodeInternal, Message: "The key keeper's answer was not understood."}
+	}
+	return SecretHandover{ID: out.ID, Pipe: c.pipeName()}, nil
+}
+
+// RevokeSecretHandover has the keeper forget a typed secret the helper did not take. It is safe to call after the helper took it.
+func (c *Client) RevokeSecretHandover(ctx context.Context, id string) error {
+	return native(c.Call(ctx, OpSecretHandoverRevoke, HandoverArgs{ID: id}, nil), kindSecret)
+}

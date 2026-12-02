@@ -1362,3 +1362,45 @@ func TestUnreadableCeilingProofLatchesImmediately(t *testing.T) {
 		t.Fatalf("state = %+v, want auto-off/denied after one unreadable proof", st)
 	}
 }
+
+// TestSlowCeilingProofDoesNotLatchDenied: a rights-check query that times out,
+// drops or fails is not a verdict on the login. The tick fails closed (no
+// sampler statement is sent), the state backs off, and the next connect proves
+// the ceiling again and recovers. Only a real verdict latches (BL-839 follow-up).
+func TestSlowCeilingProofDoesNotLatchDenied(t *testing.T) {
+	now := time.Date(2026, 3, 4, 9, 0, 0, 0, time.UTC)
+	for _, code := range []string{CodeTimeout, CodeConnectTimeout, CodeNetwork, CodeConnect, CodeQuery, CodeFailed} {
+		slow := true
+		q := &recQuery{replies: map[string][]Row{Statements["bb:waits"]: fakeWaitRows(1)}}
+		q.errFor = func(text string) error {
+			if slow && text == Statements["bb:ceiling_role"] {
+				return &Error{code, "x"}
+			}
+			return nil
+		}
+		r := newFakeRunner(t, q, runnerOpts{
+			now:      now,
+			samplers: []Sampler{baseSampler("bb:waits", "waits")},
+		})
+		if err := r.Tick(now); err == nil {
+			t.Fatalf("%s: tick succeeded although the rights proof failed", code)
+		}
+		st := r.CurrentState()
+		if st.AutoOff || st.State == StateDenied {
+			t.Fatalf("%s: state = %+v, want backing off and still enabled", code, st)
+		}
+		if got := q.countID("bb:waits"); got != 0 {
+			t.Errorf("%s: %d sampler statements sent without a passed proof, want 0", code, got)
+		}
+		slow = false
+		if err := r.Tick(now.Add(time.Hour)); err != nil {
+			t.Fatalf("%s: tick after the server recovered: %v", code, err)
+		}
+		if got := q.countID("bb:waits"); got != 1 {
+			t.Errorf("%s: sampler sent %d times after recovery, want 1", code, got)
+		}
+		if st := r.CurrentState(); st.AutoOff {
+			t.Errorf("%s: auto-off after recovery: %+v", code, st)
+		}
+	}
+}

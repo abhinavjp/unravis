@@ -18,7 +18,8 @@ import (
 //
 // It holds timings, counts, fixed codes and counter group names only. Never a
 // path, a host name, an instance name, a user name, an error text or any
-// measured value. Two files of at most diagMaxBytes each (this one and ".1"),
+// measured value. The one exception: a failed update writes one "update" line
+// whose detail is the error text with every path cut to its file name. Two files of at most diagMaxBytes each (this one and ".1"),
 // so it can never grow past about 400 KB.
 const (
 	DiagFileName = "diagnostics.log"
@@ -348,6 +349,7 @@ type groupTime struct {
 	Name    string
 	Dur     time.Duration
 	Outcome string // ok, timeout, busy, skipped, empty, error
+	Reason  string // why an empty read was empty (one hyphenated word), "" when unknown
 }
 
 // roundDiag is where one round went.
@@ -373,7 +375,11 @@ func (r roundDiag) groupsText() string {
 	}
 	parts := make([]string, 0, len(r.Groups))
 	for _, g := range r.Groups {
-		parts = append(parts, g.Name+":"+strconv.FormatInt(g.Dur.Milliseconds(), 10)+":"+g.Outcome)
+		outcome := g.Outcome
+		if g.Reason != "" {
+			outcome += "(" + g.Reason + ")"
+		}
+		parts = append(parts, g.Name+":"+strconv.FormatInt(g.Dur.Milliseconds(), 10)+":"+outcome)
 	}
 	return strings.Join(parts, ",")
 }

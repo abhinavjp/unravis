@@ -6,7 +6,6 @@
 const P = () => D.projects.find((p) => p.id === D.pid) || {};
 const REPO = () => P().repo || '';
 const ghUrl = (path) => `https://github.com/${REPO()}${path}`;
-const ts = (v) => (typeof v === 'number' ? v : Date.parse(v));
 
 // ---------- write actions that are not built yet ----------
 const LATER = (why) => toast('Later, not in the first release. ' + why);
@@ -16,7 +15,7 @@ const WHY = {
   rerunjob: 'Re-running only the failed job needs write actions and a change to the runner.',
   pause: 'Pause needs write actions built first, and it only works for this PC.',
 };
-const laterBtn = (cls, icon, label, why, extra) => `<button type="button" class="${cls} later" data-later="${esc(why)}" ${extra || ''}>${icon}${label}<span class="chip">Later</span></button>`;
+const laterBtn = (cls, icon, label, why, extra) => `<button type="button" class="${cls} later" data-later="${esc(why)}" title="Not available yet. ${esc(why)}" ${extra || ''}>${icon}${label}</button>`;
 
 // ---------- reading the runner's words ----------
 // "q-20261125-101500-..." is the request id; the run's wait is the time between the request and the start.
@@ -34,7 +33,9 @@ function whereHtml(r) {
   if (s === 'running') return '<span class="where none">Running…</span>';
   const w = parseWhy(r.reason);
   if (w) return `<span class="where"><span class="j">${esc(w.job)} › ${w.n}</span> ${esc(w.name)}</span>`;
-  if (s === 'stopped' || s === 'waiting' || !r.reason) return `<span class="where none">${esc(r.reason || (s === 'waiting' ? 'Waiting for a machine' : 'Stopped before it finished'))}</span>`;
+  if (s === 'stopped' || s === 'waiting' || !r.reason) return `<span class="where none">${esc(r.reason || ({
+    waiting: 'Waiting for a machine', stopped: 'Stopped before it finished', failed: 'Failure details not recorded',
+  })[s] || 'No details recorded')}</span>`;
   return `<span class="where">${esc(r.reason)}</span>`;
 }
 
@@ -63,7 +64,7 @@ function redSince(branch, wf) {
 
 // ---------- state ----------
 const S = { job: null, step: null, detailOpen: false, jobFilter: 'all', showPassed: false, readRunQuery: true, revealRunDetail: false, causeLogs: null,
-  logQ: '', logHit: 0, logFilter: 'all', wrap: true, follow: true, full: false, rel: null, menu: null, pin: null, lineTop: 0, runErr: '' };
+  logQ: '', cq: '', logHit: 0, logFilter: 'all', wrap: true, follow: true, full: false, rel: null, menu: null, pin: null, lineTop: 0, runErr: '' };
 
 // ---------- routing ----------
 const route = () => {
@@ -85,34 +86,45 @@ const pageKey = (R = route()) => `${R.name}/${R.id || ''}?${['changes', 'control
 // ---------- header ----------
 function worst() {
   const o = D.overview; if (!o) return 'passed';
-  if ((o.branches || []).some((b) => b.run && norm(b.run.status) === 'failed')) return 'failed';
-  if ((o.running || []).length) return 'running';
-  return 'passed';
+  return overviewVerdict(branchChecks(o)).state;
 }
 const FAV = { passed: 'favicon-passed.svg', failed: 'favicon-failed.svg', running: 'favicon-running.svg' };
 
+function paintAppearance() {
+  const host = $('#themesw'), open = S.menu === 'theme';
+  if ($('button', host)?.getAttribute('aria-expanded') === String(open)) return;
+  host.innerHTML = Appearance.html(open);
+  Appearance.bind(host, { toggle: () => {
+    S.menu = open ? null : 'theme';
+    paintChrome();
+    $(open ? '#apb' : '#appearance-close').focus();
+  }, toast });
+}
+
 function paintChrome() {
   const w = worst(); const R = route(); const o = D.overview;
-  $('#sw').innerHTML = `<button type="button" class="btn-q" id="swb" aria-haspopup="true" aria-expanded="${S.menu === 'proj'}"><span class="dot ${w}"></span><b class="fw6">${esc(P().name || 'No project')}</b>${ico('chev')}</button>
+  $('#sw').innerHTML = `<button type="button" class="btn-q" id="swb" aria-haspopup="true" aria-expanded="${S.menu === 'proj'}">${sic(w)}<b class="fw6">${esc(P().name || 'No project')}</b>${ico('chev')}</button>
     <div class="menu" ${S.menu === 'proj' ? '' : 'hidden'} role="menu"><div class="hd">Projects</div>
-    <button type="button" class="mi" role="menuitem" disabled><span class="dot dot-open"></span><span><b>All projects</b><span class="sub">One view of every project. Shows once there are two or more.</span></span></button>
-    ${D.projects.map((p) => `<button type="button" class="mi" role="menuitemradio" aria-checked="${p.id === D.pid}" data-proj="${esc(p.id)}"><span class="dot ${p.id === D.pid ? w : ''}"></span><span><b>${esc(p.name)}</b><span class="sub mono">${esc(p.repo || '')}</span>${p.channels && p.channels.length ? `<span class="sub">· ${esc(p.channels.join(' and '))} channels</span>` : ''}</span></button>`).join('')}
+    <button type="button" class="mi" role="menuitem" disabled><span class="dot dot-open"></span><span><b>All projects</b><span class="sub">One view of every project. Available once there are two or more projects.</span></span></button>
+    ${D.projects.map((p) => `<button type="button" class="mi" role="menuitemradio" aria-checked="${p.id === D.pid}" data-proj="${esc(p.id)}">${p.id === D.pid ? sic(w) : '<span class="dot"></span>'}<span><b>${esc(p.name)}</b><span class="sub mono">${esc(p.repo || '')}</span>${p.channels && p.channels.length ? `<span class="sub">${esc(p.channels.join(' and '))} channels</span>` : ''}</span></button>`).join('')}
     <div class="note">${ico('plus')} To add a project, list it in the projects file and restart. Each project keeps its own runs, releases and machines.</div></div>`;
   const nR = D.runsTotal || D.runs.length; const nRel = D.snapshot && D.snapshot.releases ? D.snapshot.releases.length : '';
   const nM = D.machines && D.machines.machines ? D.machines.machines.length : '';
   const cur = isRun(R) ? 'runs' : R.name; const oc = Ops.counts();
   $('#tabs').innerHTML = [['overview', 'Overview', ''], ['runs', 'Runs', nR], ['queue', 'Queue', oc.queue], ['releases', 'Releases', nRel], ['machines', 'Machines', nM], ['holds', 'Holds', oc.holds], ['activity', 'Activity', oc.activity]]
     .map(([k, l, n]) => `<a class="tab" href="#/${k}" ${cur === k ? 'aria-current="page"' : ''}>${l}${n !== '' ? `<span class="n">${esc(n)}</span>` : ''}</a>`).join('');
-  const run = o ? (o.running || []).length : 0; const wait = o ? (o.waiting || []).length : 0;
-  $('#now').innerHTML = run ? `<span class="c-running sic-wrap">${ico('running', 'spin')}</span><b>${run} running</b> · ${wait} waiting` : `<span class="dot"></span>Nothing running · ${wait} waiting`;
+  const run = D.ops?.queue?.counts?.running ?? o?.running?.length ?? 0;
+  const wait = D.ops?.queue?.counts?.queued ?? o?.waiting?.length ?? 0;
+  const held = Ops.heldCount(); const now = $('#now'), counts = `${Math.max(0, run - held)} running · ${held} on hold · ${wait} waiting`;
+  if (now.textContent !== counts) now.innerHTML = `${run - (Ops.heldCount ? Ops.heldCount() : 0) > 0 ? '<span class="c-running">' + statusIcon('running') + '</span>' : ''}<span>${esc(counts)}</span>`;
   const fc = Fresh.chip(Date.now()); // the older of the two read times; the warning style after 3 missed polls of either
   const f = $('#fresh'); f.className = 'fresh' + (fc.stale ? ' stale' : ''); f.title = fc.title;
   f.innerHTML = fc.text ? (fc.stale ? ico('clock') : '') + esc(fc.text) : '';
-  $('#themesw').innerHTML = Appearance.html(S.menu === 'theme');
-  Appearance.bind($('#themesw'), { toggle: () => { S.menu = S.menu === 'theme' ? null : 'theme'; paintChrome(); }, changed: () => paintChrome(), toast });
+  paintAppearance();
   $('#swb').onclick = (e) => { e.stopPropagation(); S.menu = S.menu === 'proj' ? null : 'proj'; paintChrome(); };
   $$('[data-proj]').forEach((b) => { b.onclick = () => { S.menu = null; if (b.dataset.proj !== D.pid) { Data.pick(b.dataset.proj); go('/overview'); render(); Data.tick(true); } else paintChrome(); }; });
-  $('#fav').href = FAV[w]; // the tab shows the state at a glance
+  const favicon = $('#fav'), icon = FAV[w] || FAV.passed;
+  if (favicon.getAttribute('href') !== icon) favicon.setAttribute('href', icon);
 }
 
 // ---------- small pieces ----------
@@ -145,83 +157,204 @@ function coverChip(r, request) {
 }
 
 // ---------- Overview ----------
+function branchChecks(o) {
+  return (o.branches || []).map((b) => {
+    const workflow = b.run?.workflow || 'ci.yml';
+    const runs = [b.run, ...D.runs].filter((r) => r && r.branch === b.branch && r.workflow === workflow &&
+      !r.pr && r.event !== 'pull_request' && ['failed', 'passed'].includes(norm(r.status)));
+    runs.sort((a, b) => (ts(b.end || b.start) || 0) - (ts(a.end || a.start) || 0));
+    return { ...b, finished: runs[0] };
+  });
+}
+
+function overviewVerdict(branches) {
+  const failed = branches.filter((b) => norm(b.finished?.status) === 'failed');
+  const running = branches.filter((b) => norm(b.run?.status) === 'running');
+  if (failed.length) return {
+    state: 'failed', title: 'A main branch failed its last full check',
+    detail: failed.map(({ branch, finished, run }) => {
+      const reason = parseWhy(finished.reason)?.name || finished.reason;
+      const again = norm(run?.status) === 'running' && run.id !== finished.id;
+      return `<a href="#/run/${encodeURIComponent(finished.id)}">${esc(branch)}</a>${again ? `: <a href="#/run/${encodeURIComponent(run.id)}">re-checking</a>` : ` failed ${esc(rel(finished.end || finished.start))}${reason ? ` (${esc(reason)})` : ''}`}`;
+    }).join('; '),
+  };
+  if (running.length) return {
+    state: 'running', title: 'A main branch is being checked',
+    detail: running.map(({ branch, finished }) => `${esc(branch)} running (${finished
+      ? `last passed ${when(finished.end || finished.start)}` : 'no completed full check'})`).join(' · '),
+  };
+  if (branches.length && branches.every((b) => norm(b.finished?.status) === 'passed')) {
+    return { state: 'passed', title: 'Main branches pass their last full check', detail: 'A release also needs its own check and no hold.' };
+  }
+  return { state: 'unknown', title: 'Still waiting for a full check', detail: 'Full check results are needed for every main branch.' };
+}
+
+function failureHistory(r) {
+  const previous = D.runs.filter((x) => x.id !== r.id && x.pr === r.pr && x.workflow === r.workflow &&
+    ts(x.start) < ts(r.start) && ['failed', 'passed'].includes(norm(x.status)))
+    .sort((a, b) => ts(b.start) - ts(a.start));
+  let since;
+  for (const run of previous) {
+    if (norm(run.status) !== 'failed' || run.reason !== r.reason) {
+      return since ? `Failing since ${when(since)}` : 'First failed in this run';
+    }
+    since = run.end || run.start;
+  }
+  return since ? `Failing since at least ${when(since)}` : '';
+}
+
+function disagreementText(d) {
+  return d.txt.split(/,\s*/).map((part) => part.replace(/^local\b/, 'Local')
+    .replace(/\bpass$/, 'passed').replace(/\bfail$/, 'failed')).join(' · ');
+}
+
+function applyCq() {
+  const input = $('#cq'); if (!input) return;
+  const terms = input.value.toLowerCase().split(/\s+/).filter(Boolean);
+  const rows = $$('#overview-pr-table tr.row[data-q]');
+  let shown = 0;
+  rows.forEach((tr) => { const ok = terms.every((x) => tr.dataset.q.includes(x)); tr.hidden = !ok; if (ok) shown++; });
+  const none = $('#overview-pr-table .cq-none'); if (none) none.hidden = !(terms.length && !shown);
+  const note = $('#cq-note');
+  if (note) note.innerHTML = terms.length ? `${shown} of ${rows.length} shown. Older runs: <a href="#/runs?ev=pr&q=${encodeURIComponent(input.value.trim())}">search all pull request runs</a>` : '';
+}
+const bindCq = () => { const input = $('#cq'); if (input) input.oninput = () => { S.cq = input.value; applyCq(); }; applyCq(); };
+
 function viewOverview() {
   const o = D.overview;
   if (!o) return D.err ? noStore('The overview could not be read.') : loadingHtml;
   if (!o.ciFound) return noStore('No check records found for this project.');
-  const bs = o.branches || []; const failing = bs.filter((b) => b.run && norm(b.run.status) === 'failed');
-  const reds = failing.map((b) => redSince(b.branch, b.run.workflow)).filter(Boolean);
-  const oldest = reds.length ? reds.reduce((a, b) => (Date.parse(a.since) < Date.parse(b.since) ? a : b)) : null;
-  let head;
-  if (failing.length && failing.length === bs.length && bs.length > 1) head = `${bs.map((b) => b.branch).join(' and ')} are both failing.`;
-  else if (failing.length) head = `${failing.map((b) => b.branch).join(' and ')} ${failing.length > 1 ? 'are' : 'is'} failing.`;
-  else head = bs.some((b) => b.run) ? 'Everything is passing.' : 'No check has run on the main branches yet.';
-  const hs = failing.length ? 'failed' : 'passed';
-  let sub;
-  if (oldest) {
-    const w = parseWhy(failing[0].run.reason);
-    sub = `Red for ${oldest.sure ? '' : 'at least '}${dur(Date.now() - Date.parse(oldest.since))}. ` + (failing.length > 1 && new Set(failing.map((b) => b.run.reason)).size === 1 ? `Both stop at the same step: ${w ? w.name : failing[0].run.reason}.` : '');
-  } else sub = failing.length ? 'Open the failed run to see where it stopped.' : 'The last full check on every main branch passed.';
-  const snap = D.snapshot; const rl = snap && snap.releases && snap.releases[0];
-  const feeds = (snap && snap.feeds) || []; const rc = feeds.find((f) => f.channel === 'rc'); const stb = feeds.find((f) => f.channel === 'stable');
-  const ag = reportedMachines(); const online = ag.filter((a) => a.state !== 'gone').length;
-  const free = ag.filter((a) => a.state === 'ready').reduce((n, a) => n + Math.max(0, (a.slots || 0) - (a.running || 0)), 0);
-  const claims = runningClaims();
-  const problems = ag.map(Ops.machineProblem).filter(Boolean);
-  const active = [...(o.running || []), ...(o.waiting || [])];
+
+  const branches = branchChecks(o);
+  const verdict = overviewVerdict(branches);
+  const machines = reportedMachines();
+  const machineState = (m) => ({ gone: 'offline', stopped: 'offline', paused: 'paused', draining: 'draining', 'low-disk': 'low disk' })[m.state] || 'online';
+  const online = machines.filter((m) => machineState(m) !== 'offline').length;
+  const free = machines.reduce((n, m) => n + (m.state === 'ready' ? Math.max(0, (m.slots || 0) - (m.running || 0)) : 0), 0);
+  const oneState = (m) => { const t = Ops.mstat(m); return t.key === 'busy' ? 'running' : t.label.toLowerCase(); };
+  const machineSummary = machines.length === 1 ? `${machines[0].name} ${oneState(machines[0])}` : `${online} of ${machines.length} machines online`;
+  const capacity = machines.length === 1 && machines[0].slots > 0 && Number.isInteger(machines[0].running)
+    ? slotsBusy(machines[0]) : `${free} free ${free === 1 ? 'slot' : 'slots'}`;
+
+  const snap = D.snapshot;
+  const releases = snap?.releases || [];
+  const rc = snap?.feeds?.find((f) => f.channel === 'rc');
+  const stable = snap?.feeds?.find((f) => f.channel === 'stable');
+  const candidate = releases.find((r) => r.version === rc?.version);
+  const verified = releases.find((r) => r.verify === 'passed' && (!r.channel || r.channel === 'rc'));
+  const verifyTime = verified?.steps?.find((s) => s.name.toLowerCase() === 'verify' && s.state === 'done')?.at || verified?.published;
+  const rcName = (version) => version.replace(/^.*-(rc\.)/, '$1');
+  const laneSummary = (feed, name) => feed?.status === 'ok' && feed.version
+    ? `${name === 'rc' ? rcName(feed.version) : 'stable ' + feed.version}${name === 'rc' && candidate?.verify === 'passed' ? ' verified' : ''}`
+    : `${name} unknown`;
+  const lane = (f, name) => {
+    if (f?.status === 'ok') {
+      const v = releases.find((r) => r.version === f.version)?.verify === 'passed';
+      return `<div class="lane"><div class="ch">${esc(name)}</div><div class="v">${esc(f.version)}</div>
+        <div class="s">${st(v ? 'passed' : 'unknown', v ? 'Verified' : 'On feed')} <span class="muted">${when(f.published)}</span></div></div>`;
+    }
+    return `<div class="lane"><div class="ch">${esc(name)}</div><div class="v muted">Unknown</div><div class="s c-waiting">Feed not reachable from this PC</div></div>`;
+  };
+
+  const latestPulls = new Map();
+  for (const r of o.pulls || []) {
+    const key = `${r.pr}|${r.workflow}`; const previous = latestPulls.get(key);
+    if (!previous || ts(r.start) > ts(previous.start)) latestPulls.set(key, r);
+  }
+  const pulls = [...latestPulls.values()].sort((a, b) => (norm(b.status) === 'failed') - (norm(a.status) === 'failed'));
+  const attention = [];
+  for (const r of pulls) {
+    const failed = norm(r.status) === 'failed', d = disFor(r);
+    if (!failed && !d) continue;
+    const w = parseWhy(r.reason);
+    const log = runHref({ name: 'run', id: r.id }, w?.job, w?.n);
+    const denied = /^(.+) is not in the allow-list of authors who may run code on this PC$/.exec(r.reason || '');
+    const reason = denied ? `${denied[1].replace(/^app\//, '')} needs permission to run checks.` : r.reason;
+    const description = failed ? (w ? `${esc(w.job)} failed at ${esc(w.name)}` : esc(reason || 'Check failed')) : esc(disagreementText(d));
+    const extra = failed ? [failureHistory(r), d ? esc(disagreementText(d)) : ''].filter(Boolean).join(' · ') : '';
+    attention.push(`<li>${sic(failed ? 'failed' : 'waiting')}<div><strong>PR ${esc(r.pr)}</strong> <span>${description}</span>
+      ${extra ? `<small>${extra}</small>` : ''}</div><a href="${esc(log)}"${failed ? ` aria-label="See the log for PR ${esc(r.pr)}"` : ''}>${failed ? 'Log' : 'Run'}</a></li>`);
+  }
+  attention.push(...Ops.activeHolds().map((h) => `<li>${sic('waiting')}<div>Promotion held for <strong>${esc(Ops.projName(h.project))}</strong>
+    <small>${esc(h.reason)}</small></div><a href="#/holds">See the hold</a></li>`));
+  for (const m of machines) {
+    const problem = Ops.machineProblem(m) || (m.state === 'stopped' ? `${machineLink(m.name)} is offline.` : '');
+    if (problem && !(m.state === 'paused' && m.pausedBy === 'release')) attention.push(`<li>${sic('waiting')}<div>${problem}</div><a href="#/machines">See machine</a></li>`);
+  }
+
+  const branchRow = (b) => {
+    const r = b.run, f = b.finished;
+    if (!r) return `<tr><td colspan="4" class="muted">${esc(b.branch)} has no recorded run yet.</td></tr>`;
+    const shown = f || r;
+    const failed = f && norm(f.status) === 'failed';
+    const red = failed ? redSince(b.branch, f.workflow) : null;
+    const redText = red ? (red.sure ? `Failing for ${dur(Date.now() - ts(red.since))}` : `No pass in last ${red.n}`) : '';
+    const last = f ? `${st(f.status)}<small>${esc(rel(f.end || f.start))}${redText ? `<br><span title="${esc(red.sure ? 'Red since the last pass.' : 'Only the checks captured here are known: no pass among the last ' + red.n + ' checks, red for at least ' + dur(Date.now() - ts(red.since)) + '.')}">${esc(redText)}</span>` : ''}</small>` : st('unknown', 'No full check yet');
+    const request = queueRequest(r);
+    const now = f && r.id === f.id ? '<span class="muted">Idle</span>'
+      : `<a class="rl" href="#/run/${encodeURIComponent(r.id)}">${st(r.status, norm(r.status) === 'running' ? (f ? 'Re-checking' : 'Checking') : null)}</a><small>${when(r.start)}</small>${norm(r.status) === 'running' ? (Ops.stoppedReporting(r.agent || request?.claimedBy) || '') : ''}`;
+    const reason = failed && f.reason ? `<tr class="branch-reason"><td></td><td colspan="3">${whereHtml(f)}</td></tr>` : '';
+    return `<tr class="row" tabindex="0" data-href="#/run/${encodeURIComponent(shown.id)}"><td>${last}</td>
+      <td><a class="rl title" href="#/run/${encodeURIComponent(shown.id)}">${esc(b.branch)}</a> <span class="mono muted">${esc(short(shown.headSha || shown.sha))}</span>${shown.release ? ` <span class="chip mono">${ico('tag')}${esc(shown.release)}</span>` : ''}${coverChip(r, request)}
+        <small>${esc(wfName(shown.workflow))} · took ${esc(dur(shown.ms))}</small>${runLocation(shown)}</td>
+      <td>${now}</td>
+      <td class="hide-s">${branchHist(b.branch)}</td></tr>${reason}`;
+  };
+  const pullRow = (r) => {
+    const d = disFor(r);
+    const hay = [r.pr, r.author, r.branch, short(r.headSha || r.sha), norm(r.status), WORD[norm(r.status)], r.reason, wfName(r.workflow)].join(' ').toLowerCase();
+    return `<tr class="row" tabindex="0" data-href="#/run/${encodeURIComponent(r.id)}" data-q="${esc(hay)}"><td class="w-st">${st(r.status)}</td>
+      <td><a class="rl title" href="#/run/${encodeURIComponent(r.id)}">PR ${esc(r.pr)}</a><small>${r.author ? `${esc(r.author)} · ` : ''}<span class="mono" title="${esc(r.branch)}">${esc(r.branch)}</span></small></td>
+      <td>${['failed', 'running'].includes(norm(r.status)) ? whereHtml(r) : ''}</td><td class="hide-s">${d ? `<span class="muted">${esc(disagreementText(d))}</span>` : ''}</td><td class="num">${when(r.start)}</td></tr>`;
+  };
+  const pullCounts = ['failed', 'running', 'waiting', 'stopped', 'passed', 'skipped', 'unknown']
+    .map((s) => [s, pulls.filter((r) => norm(r.status) === s).length]).filter(([, n]) => n)
+    .map(([s, n]) => `${n} ${s === 'unknown' ? 'not recorded' : s}`).join(', ');
+  const sh = o.shadow || {};
+  const shadowSummary = sh.available ? `${sh.agree || 0} agree, ${sh.disagree || 0} disagree` : 'Comparison unavailable';
+  const q = D.ops?.queue;
+  const running = q?.counts?.running ?? (o.running || []).length;
+  const waiting = q?.counts?.queued ?? (o.waiting || []).length;
+    const active = [...(o.running || []), ...(o.waiting || [])];
   const activeLine = (r) => {
     const request = queueRequest(r);
     return `<li>${st(r.status)} <a href="#/run/${encodeURIComponent(r.id)}">${esc(wfName(r.workflow))} · ${esc(subject(r))}</a>
       ${coverChip(r, request)}${runLocation(r, request)}</li>`;
   };
-  const pulls = (o.pulls || []).slice().sort((a, b) => (norm(b.status) === 'failed') - (norm(a.status) === 'failed'));
-  const sh = o.shadow || {};
-  const lane = (f, name) => {
-    if (!f) return '';
-    if (f.status === 'ok') { const v = rl && rl.version === f.version && rl.verify === 'passed'; return `<div class="lane"><div class="ch">${esc(name)}</div><div class="v">${esc(f.version)}</div><div class="s">${st(v ? 'passed' : 'unknown', v ? 'Verified' : 'On feed')} <span class="muted">${when(f.published)}</span></div></div>`; }
-    return `<div class="lane"><div class="ch">${esc(name)}</div><div class="v muted">unknown</div><div class="s c-waiting">Feed not reachable from this PC</div></div>`;
-  };
-  const branchRow = (b) => {
-    const r = b.run;
-    if (!r) return `<tr><td colspan="6" class="muted">${esc(b.branch)} has no recorded run yet.</td></tr>`;
-    const red = norm(r.status) === 'failed' ? redSince(b.branch, r.workflow) : null;
-    return `<tr class="row" tabindex="0" data-href="#/run/${encodeURIComponent(r.id)}"><td class="w-st">${st(r.status)}</td>
-      <td><a class="rl title" href="#/run/${encodeURIComponent(r.id)}">${esc(b.branch)}</a> <span class="mono muted">${esc(short(r.headSha || r.sha))}</span>${r.release ? ` <span class="chip mono">${ico('tag')}${esc(r.release)}</span>` : ''}${coverChip(r, queueRequest(r))}<small>${esc(wfName(r.workflow))} · took ${esc(dur(r.ms))}</small>${runLocation(r)}</td>
-      <td class="clip"><div>${whereHtml(r)}</div></td>
-      <td class="hide-s since">${red ? `<b>${red.sure ? '' : '≥ '}${esc(dur(Date.now() - Date.parse(red.since)))}</b>` : '<span class="muted">–</span>'}</td>
-      <td class="hide-s">${branchHist(b.branch)}</td><td class="num">${when(r.start)}</td></tr>`;
-  };
-  const pullRow = (r) => { const d = disFor(r); return `<tr class="row" tabindex="0" data-href="#/run/${encodeURIComponent(r.id)}"><td class="w-st">${st(r.status)}</td>
-      <td><a class="rl title" href="#/run/${encodeURIComponent(r.id)}">PR ${esc(r.pr)}</a><small class="mono" title="${esc(r.branch)}">${esc(r.branch)}</small>${runLocation(r)}</td><td class="clip"><div>${whereHtml(r)}</div></td>
-      <td class="hide-s">${d ? '<span class="chip warn">No: GitHub passed</span>' : '<span class="muted" title="The run on GitHub is compared about every 10 minutes. Only differences are listed.">No difference found</span>'}</td><td class="num">${when(r.start)}</td></tr>`; };
-  return `<div class="lead">${sic(hs, 'lg')}<div><h1>${esc(head)}</h1><p>${esc(sub)}</p></div></div>
-  ${problems.length ? `<div class="nowline"><p class="note"><b>Machine problem:</b> ${problems.join(' ')} <a href="#/machines">See machine</a></p></div>` : ''}
-  ${Ops.holdLine()}
-  <div class="nowline"><span>${sic('waiting')}<b>${(o.waiting || []).length} waiting</b></span>
-    <span>${ico('pc')} <b>${online} of ${ag.length}</b> machine${ag.length === 1 ? '' : 's'} online, ${free} free slot${free === 1 ? '' : 's'}</span>
-    ${rl ? `<span>${ico('tag')} Latest release <b class="mono">${esc(rl.version)}</b> ${rl.verify === 'passed' ? 'verified' : rl.verify === 'failed' ? 'failed verify' : 'not verified yet'} ${when(rl.published)}</span>` : ''}</div>
-  <div class="grid2"><div>
-    ${active.length ? `<section class="sec"><div class="sh"><h2>Running and waiting</h2></div><ul class="cover-list">${active.map(activeLine).join('')}</ul></section>` : ''}
-    <section class="sec"><div class="sh"><h2>Main branches</h2><span class="muted">last full check on each</span></div>
-      <table class="tbl"><thead><tr><th class="w-st">Result</th><th>Branch</th><th>Where it failed</th><th class="hide-s">Red for</th><th class="hide-s">Last 16 pushes</th><th class="num">Started</th></tr></thead><tbody>${bs.map(branchRow).join('') || '<tr><td colspan="6" class="muted">This project lists no main branches.</td></tr>'}</tbody></table></section>
-    <section class="sec"><div class="sh"><h2>Pull requests</h2><span class="muted">latest run for each, failing first</span><a href="#/runs?ev=pr">All pull request runs</a></div>
-      ${pulls.length ? `<table class="tbl"><thead><tr><th class="w-st">Result</th><th>Pull request</th><th>Where it failed</th><th class="hide-s">GitHub agrees?</th><th class="num">Started</th></tr></thead><tbody>${pulls.map(pullRow).join('')}</tbody></table>` : '<p class="empty">No pull request has run on this PC yet.</p>'}</section>
-  </div>
-  <aside class="panel">
-    <div class="card"><h3>Releases</h3><a href="#/releases">All releases</a>
-      <div class="lanes">${lane(rc, 'rc') || '<div class="lane"><div class="ch">rc</div><div class="v muted">unknown</div></div>'}<div class="arrow" aria-hidden="true">→</div>${lane(stb, 'stable') || '<div class="lane"><div class="ch">stable</div><div class="v muted">unknown</div></div>'}</div>
-      <p class="muted">Releases move from rc to stable.${stb && stb.status !== 'ok' ? ' The stable feed cannot be read from this PC, so promotion state is unknown.' : ''}${!snap ? ' ' + esc(D.snapshotErr || 'Release data is still loading.') : ''}</p></div>
-    <div class="card"><h3>Switch to local checks</h3>${sh.disagree ? `<a href="#/runs?dis=1">See ${sh.disagree} disagreement${sh.disagree === 1 ? '' : 's'}</a>` : ''}
-      ${sh.available === false ? '<p class="muted">The comparison with GitHub has not been generated yet.</p>' : `<div class="streak">${Array.from({ length: sh.gate || 20 }, (_, i) => `<i class="${i < (sh.streak || 0) ? 'on' : ''}"></i>`).join('')}</div>
-      <p><b>${sh.streak || 0} of ${sh.gate || 20}</b> pull requests in a row agree with GitHub</p>
-      <dl class="kv"><dt>Agree</dt><dd>${sh.agree || 0}</dd><dt>Disagree</dt><dd class="${sh.disagree ? 'c-failed' : ''}">${sh.disagree || 0}</dd><dt>Only on GitHub</dt><dd>${sh.githubOnly || 0}</dd><dt>Only on this PC</dt><dd>${sh.localOnly || 0}</dd></dl>`}
-      <p class="muted">GitHub still decides merges. After ${sh.gate || 20} agreeing pull requests in a row, the local result can take over.</p></div>
-    <div class="card"><h3>Machines</h3><a href="#/machines">All machines</a>
-      ${ag.length ? ag.map((a) => `<div class="mrow">${ico('pc')}${machineLink(a.name)}${machineChips(a)} ${a.slots && Number.isInteger(a.running) && a.state !== 'gone' ? `<span class="muted">${esc(slotsBusy(a))}</span>` : ''}</div>
-        ${a.state === 'gone' ? `<p class="note">Offline (${lastSeen(a)}).</p>` : ''}${machineJobs(a, claims)}
-        ${Number.isInteger(a.posted) ? `<p class="muted">${esc(a.posted)} result${a.posted === 1 ? '' : 's'} sent to GitHub, ${esc(a.postFailed || 0)} failed.</p>` : ''}`).join('') : '<p class="muted">No machine has reported yet.</p>'}</div>
-    ${Ops.queueCard()}
-  </aside></div>`;
+  const claims = runningClaims();
+  const lastJob = [...(q?.done || [])].sort((a, b) => (ts(b.finishedAt) || 0) - (ts(a.finishedAt) || 0))[0];
+  const lastDone = lastJob ? `${({ success: 'passed', failure: 'failed', error: 'failed', cancelled: 'stopped', superseded: 'replaced' })[lastJob.conclusion] || 'finished'} ${rel(lastJob.finishedAt)}` : '';
+  const feedLine = snap ? `${rc?.status === 'ok' && rc.version ? `${rcName(rc.version)}${candidate?.verify === 'passed' ? ' verified' : ' on the feed'}` : 'rc unknown'}, ${stable?.status === 'ok' && stable.version ? `stable ${stable.version}` : 'stable unknown'}, read ${rel(snap.at)}` : '';
+  return `<div class="overview">
+    <section class="overview-verdict">${sic(verdict.state, 'lg')}<div>
+      <h1>${esc(verdict.title)}</h1>${verdict.detail ? `<p>${verdict.detail}</p>` : ''}
+      </div></section>
+    ${attention.length ? `<section class="overview-needs"><h2>Needs you</h2><ul>${attention.slice(0, 4).join('')}</ul>
+      ${attention.length > 4 ? `<details class="cover-more" id="overview-needs-more" data-cover><summary><span>and ${attention.length - 4} more</span><span>Show fewer</span></summary><ul>${attention.slice(4).join('')}</ul></details>` : ''}</section>`
+      : '<p class="muted">Nothing needs you.</p>'}
+    <section class="sec overview-branches"><div class="sh"><h2>Main branches</h2></div>
+      <table class="tbl"><thead><tr><th title="The newest finished check of this branch. A re-check that is still running does not replace it.">Last full check</th><th>Branch</th><th title="A check running on this branch right now.">Now</th><th class="hide-s" title="Recent checks on this branch, oldest first. Green passed, orange failed, grey stopped, blue running. Holds do not change these.">Checks</th></tr></thead>
+      <tbody>${branches.map(branchRow).join('') || '<tr><td colspan="4" class="muted">This project lists no main branches.</td></tr>'}</tbody></table></section>
+    <section class="sec overview-branches overview-prs"><div class="sh"><h2>Pull requests</h2><span class="muted">${esc(pullCounts || 'No runs yet')}</span><a href="#/runs?ev=pr">All pull request runs</a></div>
+      ${pulls.length ? `<div class="cq-bar"><label class="field">${ico('search')}<input id="cq" type="search" placeholder="Search PR, author, branch or commit" value="${esc(S.cq)}" aria-label="Search these pull requests" title="Searches only the latest run of each pull request shown here. Older runs are under All pull request runs."></label><span class="muted" id="cq-note" role="status"></span></div>
+      <table class="tbl qt" id="overview-pr-table"><thead><tr><th>Result</th><th>Pull request</th><th>Where it failed</th><th class="hide-s">GitHub agrees?</th><th class="num">Started</th></tr></thead><tbody>${pulls.map(pullRow).join('')}<tr class="cq-none" hidden><td colspan="5" class="muted">No pull request here matches.</td></tr></tbody></table>` : ''}
+      <p class="muted">Merge state and release membership are not recorded here yet.</p></section>
+    <div class="overview-folds">
+      ${fold('overview-releases', 'Releases', feedLine,
+        `<p><a href="#/releases">All releases</a></p><p class="muted">Verified means the release's own smoke test passed. It says nothing about code checks on that commit.${stable?.status === 'ok' ? '' : ' The stable feed could not be reached from this PC, so its version is not known here.'}</p><div class="lanes">${lane(rc, 'rc')}<div class="arrow" aria-hidden="true">→</div>${lane(stable, 'stable')}</div>${!snap ? `<p>${esc(D.snapshotErr || 'Release data is still loading.')}</p>` : ''}`)}
+      ${fold('overview-local', 'Local checks', shadowSummary, sh.available
+        ? `${sh.disagree ? `<p><a href="#/runs?dis=1">See ${sh.disagree} ${sh.disagree === 1 ? 'disagreement' : 'disagreements'}</a></p>` : ''}
+          <div class="streak">${Array.from({ length: sh.gate || 20 }, (_, i) => `<i class="${i < (sh.streak || 0) ? 'on' : ''}"></i>`).join('')}</div>
+          <dl class="kv"><dt>Only on GitHub</dt><dd>${sh.githubOnly || 0}</dd><dt>Only on this PC</dt><dd>${sh.localOnly || 0}</dd></dl>
+          <p>These checks are advisory. GitHub decides merges until ${sh.gate || 20} pull requests in a row agree.</p>`
+        : '<p>The comparison with GitHub has not been generated yet.</p>')}
+      ${fold('overview-machines', 'Machines', `${machineSummary}, ${capacity}`, `<p><a href="#/machines">All machines</a></p>
+        ${machines.length ? machines.map((m) => `<div class="mrow">${ico('pc')}${machineLink(m.name)}${machineChips(m)}</div>
+          ${m.state === 'gone' ? `<p class="note">Offline (${lastSeen(m)}).</p>` : ''}${machineJobs(m, claims)}
+          ${Number.isInteger(m.posted) ? `<p class="muted">${esc(m.posted)} results sent to GitHub, ${esc(m.postFailed || 0)} failed.</p>` : ''}`).join('') : '<p>No machine has reported yet.</p>'}`)}
+      ${fold('overview-queue', 'Queue', `${running} running${waiting ? `, ${waiting} waiting` : ''}`, `<p><a href="#/queue">Open the queue</a>${lastDone ? ` · Last job ${lastDone}.` : ''}</p>
+        ${active.length ? `<ul class="cover-list">${active.map(activeLine).join('')}</ul>` : ''}${Ops.queueDetail()}`)}
+    </div></div>`;
 }
 
 // ---------- Runs ----------
@@ -263,16 +396,16 @@ function viewRuns() {
   const med = waits.length ? dur(waits[Math.floor(waits.length / 2)]) : '';
   const row = (r) => { const d = disFor(r); const w = waitMs(r); const request = queueRequest(r); return `<tr class="row" tabindex="0" data-href="#/run/${encodeURIComponent(r.id)}"><td class="w-st">${st(r.status)}</td>
     <td><a class="rl" href="#/run/${encodeURIComponent(r.id)}"><span class="title">${esc(wfName(r.workflow))}</span> <span class="muted">·</span> ${esc(subject(r))}</a>${d ? ' <span class="chip warn" title="GitHub’s own run passed">GitHub disagrees</span>' : ''}${coverChip(r, request)}<small class="mono">${esc([r.event === 'pull_request' ? r.branch : '', r.author].filter(Boolean).join(' · ')) || '&nbsp;'}</small>${runLocation(r, request)}</td>
-    <td class="clip"><div>${whereHtml(r)}</div></td><td class="hide-s mono muted">${esc(short(r.headSha || r.sha))}</td>
-    <td class="num hide-s ${w != null && w > 3e5 ? 'c-waiting' : 'muted'}">${w == null ? '–' : esc(dur(w))}</td><td class="num">${norm(r.status) === 'running' ? 'running' : esc(dur(r.ms))}</td><td class="num">${when(r.start)}</td><td>${rowMenu(r)}</td></tr>`; };
-  return `<div class="ph"><h1>Runs</h1><p>Every check this project ran. Each failed row shows where it failed.</p></div>
-  <div class="tools"><div class="seg" role="group" aria-label="Filter by result">${['all', 'failed', 'passed', 'stopped'].map((k) => `<button type="button" data-f="${k}" aria-pressed="${s === k}">${k === 'all' ? 'All' : WORD[k]}<span class="n">${cnt(k)}</span></button>`).join('')}</div>
+    <td class="run-where">${whereHtml(r)}</td><td class="hide-s mono muted">${esc(short(r.headSha || r.sha))}</td>
+    <td class="num hide-s ${w != null && w > 3e5 ? 'c-waiting' : 'muted'}">${w == null ? '–' : esc(dur(w))}</td><td class="num" data-l="Time">${norm(r.status) === 'running' ? elapsed(r) : esc(dur(r.ms))}</td><td class="num" data-l="Started">${when(r.start)}</td><td>${rowMenu(r)}</td></tr>`; };
+  return `<div class="ph ph-stacked"><h1>Runs</h1><p>Find a check by branch, pull request or result. Open it for the log.</p></div>
+  <div class="tools"><div class="seg" role="group" aria-label="Filter by result">${['all', 'failed', 'running', 'passed', 'stopped'].map((k) => `<button type="button" data-f="${k}" aria-pressed="${s === k}">${k === 'all' ? 'All' : WORD[k]} <span class="n">${cnt(k)}</span></button>`).join('')}</div>
     <select class="sel" id="wfs" aria-label="Workflow"><option value="">All workflows</option>${wfs.map((w) => `<option value="${esc(w)}" ${w === wf ? 'selected' : ''}>${esc(wfName(w))}</option>`).join('')}</select>
     <label class="field">${ico('search')}<input id="q" type="search" placeholder="PR, branch, step, commit" value="${esc(q.get('q') || '')}" aria-label="Search runs"><kbd>/</kbd></label>
     <label class="tog" title="Hide older runs of the same pull request or branch"><input type="checkbox" id="latest" ${latest ? 'checked' : ''}> Latest per PR or branch</label>
     ${ev === 'pr' ? '<span class="chip">Pull requests only <a href="#" data-clear="ev" aria-label="Clear">×</a></span>' : ''}${dsh ? '<span class="chip warn">GitHub disagrees <a href="#" data-clear="dis" aria-label="Clear">×</a></span>' : ''}
     <span class="count">${list.length} of ${D.runs.length} loaded${D.runsTotal > D.runs.length ? ` (${D.runsTotal} in all)` : ''}${med ? ` · waited ${esc(med)} median for a machine` : ''}</span></div>
-  ${list.length ? `<table class="tbl"><thead><tr><th class="w-st">Result</th><th>Run</th><th>Where it failed</th><th class="hide-s">Commit</th><th class="num hide-s" title="Time from asking for the run to a machine starting it">Waited</th><th class="num">Took</th><th class="num">Started</th><th class="w40"><span class="sr">Actions</span></th></tr></thead><tbody>${list.map(row).join('')}</tbody></table>` : '<div class="empty"><b>No run matches.</b> Clear the search or pick All to see every run again.</div>'}`;
+  ${list.length ? `<table class="tbl runs-table"><thead><tr><th class="w-st">Result</th><th>Run</th><th>Where it failed</th><th class="hide-s">Commit</th><th class="num hide-s" title="Time from asking for the run to a machine starting it">Waited</th><th class="num">Time</th><th class="num">Started</th><th class="w40"><span class="sr">Actions</span></th></tr></thead><tbody>${list.map(row).join('')}</tbody></table>` : '<div class="empty"><b>No run matches.</b> Clear the search or pick All to see every run again.</div>'}`;
 }
 function bindRuns() {
   $$('[data-f]').forEach((b) => { b.onclick = () => { setQuery({ s: b.dataset.f === 'all' ? '' : b.dataset.f }); render(); }; });
@@ -300,11 +433,29 @@ const runStates = { passed: 'Passed', failed: 'Failed', running: 'Running', wait
   skipped: 'Skipped', stopped: 'Stopped', finished: 'Finished', unknown: 'Not recorded' };
 const runState = (record) => Object.hasOwn(runStates, norm(record.status)) ? norm(record.status) : 'unknown';
 const runWord = (record) => record.word && record.status !== 'waiting' ? record.word : runStates[runState(record)];
-const statusIcon = (state) => state === 'finished' ? 'clock' : state;
-const runStatus = (record) => {
-  const state = runState(record);
-  return state === 'finished' ? `<span class="st">${ico('clock')}${esc(runWord(record))}</span>` : st(state, runWord(record));
-};
+const runStatus = (record) => st(runState(record), runWord(record));
+const stepSeen = new Map();
+function elapsed(record, observed) {
+  const start = ts(record.start);
+  const since = Number.isFinite(start) ? start : observed;
+  if (since == null) return record.ms != null ? esc(dur(record.ms)) : '';
+  return `<span data-elapsed="${since}">${esc(dur(Math.max(0, Date.now() - since)))}</span>`;
+}
+function stepElapsed(j, s) {
+  if (Number.isFinite(ts(s.start))) return elapsed(s);
+  // Older live records report the current step without its start time.
+  const key = stepKey(j, s);
+  if (!stepSeen.has(key)) stepSeen.set(key, Date.now());
+  return elapsed(s, stepSeen.get(key));
+}
+function tickElapsed() {
+  if (document.hidden) return;
+  const now = Date.now();
+  for (const timer of $$('[data-elapsed]')) {
+    const value = dur(Math.max(0, now - Number(timer.dataset.elapsed)));
+    if (timer.firstChild.nodeValue !== value) timer.firstChild.nodeValue = value;
+  }
+}
 const ERR_RE = /NEW FAILURE|^--- FAIL|panic:|::error::/;
 const errorInLog = new WeakMap();
 function firstError(log) {
@@ -367,8 +518,8 @@ function jobHtml(j) {
     return `<span class="run-cell ${status}${S.step === k ? ' current' : ''}" data-strip="${esc(s.index)}" title="${esc(tip)}"></span>`;
   }).join('');
   return `<button class="run-node ${state}" type="button" id="node-${esc(j.key)}" data-job="${esc(j.key)}" data-job-state="${state}" aria-pressed="${selected}">
-    <span class="run-node-head">${ico(statusIcon(state))}<strong>${esc(jobName(j))}</strong>${j.ms != null ? `<span class="mono">${esc(dur(j.ms))}</span>` : ''}</span>
-    <span class="run-node-meta">${esc(runWord(j))}${active ? ` · Step ${esc(active.index)}` : ''}
+    <span class="run-node-head">${statusIcon(state)}<strong>${esc(jobName(j))}</strong>${state === 'running' || j.ms != null ? `<span class="mono">${state === 'running' ? elapsed(j) : esc(dur(j.ms))}</span>` : ''}</span>
+    <span class="run-node-meta">${esc(runWord(j))}${active ? ` · Step ${esc(active.index)}${runState(active) === 'running' ? ` · ${stepElapsed(j, active)}` : ''}` : ''}
       ${j.reason && ['skipped', 'waiting', 'stopped'].includes(state) ? `<span class="run-reason">${esc(j.reason)}</span>` : ''}</span>
     ${strip ? `<span class="run-strip" aria-hidden="true">${strip}</span>` : ''}</button>`;
 }
@@ -389,15 +540,15 @@ function runSteps(det, j) {
     if (hide && state === 'passed' && k !== S.step) { hidden++; continue; }
     flush();
     rows.push(`<li><button type="button" class="run-step ${state}" id="step-${esc(k)}" data-step="${esc(s.index)}" ${S.step === k ? 'aria-current="true"' : ''}>
-      <span class="mono">${esc(s.index)}</span>${ico(statusIcon(state))}<span class="run-step-name">${esc(s.name)}<small>${esc(runWord(s))}${state === 'skipped' && s.err ? ` · ${esc(s.err)}` : ''}</small>
+      <span class="mono">${esc(s.index)}</span>${statusIcon(state)}<span class="run-step-name">${esc(s.name)}<small>${esc(runWord(s))}${state === 'skipped' && s.err ? ` · ${esc(s.err)}` : ''}</small>
       ${s.ms > 0 ? `<span class="tb" aria-hidden="true"><i data-w="${Math.max(2, Math.round(100 * s.ms / max))}"></i></span>` : ''}</span>
-      ${s.ms != null ? `<span class="mono">${esc(dur(s.ms))}</span>` : ''}</button></li>`);
+      ${state === 'running' || s.ms != null ? `<span class="mono">${state === 'running' ? stepElapsed(j, s) : esc(dur(s.ms))}</span>` : ''}</button></li>`);
   }
   flush();
   const checkout = det.checkout ? `<button type="button" class="run-checkout link" id="run-checkout">Checkout log</button>` : '';
   return `<div class="panel run-steps" aria-label="Steps">
     <div class="run-step-head"><h3>${esc(S.step === '_checkout:0' && !j ? 'Getting the code' : j ? jobName(j) : 'Steps')}</h3>
-    ${j ? `<div>${runStatus(j)}${j.ms != null ? ` · ${esc(dur(j.ms))}` : ''}</div>` : ''}
+    ${j ? `<div>${runStatus(j)}${runState(j) === 'running' ? ` · ${elapsed(j)}` : j.ms != null ? ` · ${esc(dur(j.ms))}` : ''}</div>` : ''}
     ${j?.reason && ['skipped', 'waiting', 'stopped'].includes(runState(j)) ? `<div class="run-reason">${esc(j.reason)}</div>` : ''}
     ${canHide ? `<button type="button" class="link" id="run-show-passed">${hide ? 'Show passed steps' : 'Hide passed steps'}</button>` : ''}</div>
     ${rows.length ? `<ol>${rows.join('')}</ol>` : '<p class="run-step-note">No steps recorded.</p>'}${checkout}</div>`;
@@ -425,6 +576,8 @@ function viewRun(R) {
     if (s === 'failed') failed.push(j);
     if (s === 'running' && !running) running = j;
   }
+  const finish = (job) => ts(failedStepOf(job)?.end || job.end);
+  failed.sort((a, b) => (finish(a) || Infinity) - (finish(b) || Infinity));
   if (!byKey.has(S.job) && !(S.job === '_checkout' && det.checkout)) {
     const job = failed[0] || running || jobs[0];
     S.job = job?.key ?? (det.checkout ? '_checkout' : null);
@@ -472,58 +625,81 @@ function viewRun(R) {
   const extra = Object.keys(runStates).filter((s) => !primary.includes(s) && counts[s]);
   const states = [...primary, ...extra];
   const totals = states.map((s) => `${counts[s]} ${runStates[s].toLowerCase()}`);
-  const tiles = primary.map((s) => `<div class="run-tile ${s}">${ico(statusIcon(s))}<strong>${counts[s]}</strong><span>${runStates[s].toLowerCase()}</span></div>`).join('');
+  const tiles = primary.map((s) => `<div class="run-tile ${s}${counts[s] ? '' : ' zero'}">${statusIcon(counts[s] ? s : 'unknown')}<span><strong>${counts[s]}</strong> ${runStates[s].toLowerCase()}</span></div>`).join('');
+  const why = parseWhy(r.reason);
+  const namedFailure = why && failed.find((job) => [job.key, job.id, job.label].includes(why.job));
+  const summaryJob = namedFailure || failed[0];
+  const summaryStep = summaryJob && failedStepOf(summaryJob);
+  const jobCount = (n) => `${n} ${n === 1 ? 'job' : 'jobs'}`;
+  let story = '';
+  if (state === 'running') {
+    story = `${counts.running} of ${total} jobs running, ${counts.failed ? jobCount(counts.failed) + ' failed' : 'none failed yet'}${r.start || r.ms != null ? `, ${elapsed(r)} so far` : ''}.`;
+  } else if (state === 'failed') {
+    const failure = summaryJob ? `${esc(namedFailure ? why.job : jobName(summaryJob))} failed${summaryStep ? ` at step ${esc(summaryStep.index)} ${esc(summaryStep.name)}` : ''}` : esc(r.reason || 'The run failed before recording a failing job');
+    const remaining = [counts.running ? `${jobCount(counts.running)} ${counts.running === 1 ? 'is' : 'are'} still running` : '',
+      counts.waiting ? `${counts.running ? counts.waiting : jobCount(counts.waiting)} never started` : ''].filter(Boolean);
+    story = `${failure}.${remaining.length ? ` ${remaining.join(', ')}.` : ''}`;
+  } else if (state === 'passed') {
+    story = `${total ? counts.passed === total ? 'all ' + jobCount(total) : jobCount(counts.passed) + ' passed' : 'check complete'}${r.ms != null ? `, ${esc(dur(r.ms))}` : ''}.`;
+  } else {
+    story = esc(r.reason || (total ? jobCount(total) + ' recorded.' : 'No jobs recorded.'));
+  }
   const { columns, hasWaiting } = runColumns(jobs, unlisted);
   const filters = `<div class="run-filters" role="radiogroup" aria-label="Filter jobs">${[['all', 'All'], ...primary.map((s) => [s, runStates[s]])].map(([s, label]) =>
     `<label><input type="radio" name="run-filter" id="run-filter-${s}" value="${s}" ${S.jobFilter === s ? 'checked' : ''}><span>${label}</span></label>`).join('')}</div>`;
   const board = total ? `<div class="run-board" id="run-board" tabindex="0" aria-label="Jobs in run order">${columns.map((col, i) => {
-    const label = hasWaiting && i === columns.length - 1 ? 'Waiting' : i === 0 ? 'Ran first' : i === columns.length - 1 ? 'Last' : 'Then';
-    const notStarted = unlisted && i === (hasWaiting ? columns.length - 1 : 0) ? `<p class="run-unlisted">${unlisted} ${unlisted === 1 ? 'job' : 'jobs'} not started</p>` : '';
+    const label = hasWaiting && i === columns.length - 1 ? 'Not started yet' : i === 0 ? 'Started first' : 'Started after the one before';
+    const notStarted = unlisted && i === (hasWaiting ? columns.length - 1 : 0) ? `<p class="run-unlisted">${unlisted} more ${unlisted === 1 ? 'job' : 'jobs'} will start when these finish; names show once they start</p>` : '';
     return `<div class="run-column${col.length >= 5 && columns.length <= 3 ? ' wide' : ''}">
       <h3><span>${i + 1}</span> ${label}</h3><div class="run-stack">${col.map(jobHtml).join('')}${notStarted}<p class="run-column-empty" hidden>No jobs match.</p></div></div>`;
   }).join('')}</div>` : '<p class="run-step-note">No jobs recorded.</p>';
   const actions = `${failed.length ? `<button type="button" class="btn" id="goerr">${gh ? 'Open failed job' : 'Go to error'} <kbd>e</kbd></button>` : ''}
     ${failed.length > 1 ? '<button type="button" class="btn" id="nextf">Next failed job <kbd>f</kbd></button>' : ''}`;
-  const cards = failed.map((job) => {
+  const firstFailed = failed.filter((job) => Number.isFinite(finish(job))).sort((a, b) => finish(a) - finish(b))[0];
+  const ordered = [...failed].sort((a, b) => (b === summaryJob) - (a === summaryJob));
+  const cards = (state === 'failed' ? ordered : []).map((job, i) => {
     const step = failedStepOf(job);
     const lg = !gh && (step?.hasLog ? logOf(R, job.key, step.index) : job.key === '_checkout' && det.checkout ? logOf(R, job.key, 0) : null);
-    const line = firstError(lg)?.text || (step?.err || '').split(/\r?\n/, 1)[0];
+    const message = step?.err || job.reason;
+    const first = firstError(lg)?.text;
+    const ms = step?.ms ?? job.ms;
     return `<article class="run-cause">
-      <div class="run-cause-head">${sic('failed')}<div><h3>${esc(jobName(job))}</h3>${step ? `<p>${esc(step.name)}</p>` : ''}</div></div>
-      <p class="run-cause-line mono" id="cause-${esc(job.key)}"${line ? '' : ' hidden'}>${esc(line)}</p>
-      <a class="btn sm" data-cause="${esc(job.key)}" href="${esc(runHref(R, job.key, step?.index))}">See the log</a></article>`;
+      <div class="run-cause-head">${sic('failed')}<div><h3>${esc(jobName(job))}</h3>${step ? `<p>Step ${esc(step.index)} · ${esc(step.name)}</p>` : ''}</div></div>
+      <p class="run-cause-timing">${ms != null ? `Failed after ${esc(ms < 1000 ? '<1 s' : dur(ms))}` : 'Failure time not recorded'}${failed.length > 1 && job === firstFailed ? ' · <strong>Failed first</strong>' : ''}${failed.length > 1 && job === summaryJob ? ' · <strong>Named in the banner</strong>' : ''}</p>
+      ${message ? `<p class="run-cause-message">${esc(message)}</p>` : ''}
+      <p class="run-cause-line mono" id="cause-${esc(job.key)}"${first && first !== message ? '' : ' hidden'}>${esc(first)}</p>
+      <a class="btn sm${i === 0 ? ' primary' : ''}" data-cause="${esc(job.key)}" href="${esc(runHref(R, job.key, step?.index))}">See the log</a></article>`;
   }).join('');
   const rate = !gh && state === 'failed' ? stepRate(r) : null;
   return `<div class="run-page"><div class="crumb">${crumb} / ${esc(title)}</div>
-    <header class="rh"><h1>${esc(title)}</h1><div class="meta">${meta}</div>
+    <header class="rh"><h1>${esc(title)}</h1><p class="run-source">Follow this check job by job, from start to log.</p><div class="meta">${meta}</div>
       ${gh ? `<p class="run-source">Read from GitHub${url ? ` · <a href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open the run on GitHub</a>` : ''}</p>` : ''}</header>
     <section class="run-hero ${state}" aria-label="Run result">
-      <div class="run-verdict">${ico(statusIcon(state))}<div><h2>${esc(runWord(r))}</h2>
-        <p>${total} ${total === 1 ? 'job' : 'jobs'}${r.ms != null ? ` · ${esc(dur(r.ms))}` : ''}</p>
-        ${r.reason && (['skipped', 'waiting', 'stopped'].includes(state) || (state === 'failed' && !failed.length)) ? `<p>${esc(r.reason)}</p>` : ''}</div></div>
-      <div class="run-tiles">${tiles}</div>
+      <div class="run-verdict">${statusIcon(state)}<div><h2>${esc(runWord(r))}:</h2> <p>${story}</p></div></div>
       ${total ? `<div class="run-bar" role="img" aria-label="${esc(totals.join(', '))}">${states.filter((s) => counts[s]).map((s) =>
         `<span class="${s}" data-flex="${counts[s]}"></span>`).join('')}</div>` : ''}
-      ${extra.length ? `<p class="run-other-counts">${esc(totals.slice(primary.length).join(' · '))}</p>` : ''}
-      ${actions.trim() ? `<div class="run-actions">${actions}</div>` : ''}</section>
-    ${cards ? `<section class="run-causes" aria-label="What failed">${cards}</section>` : ''}
+      <div class="run-tiles">${tiles}</div>
+      ${extra.length ? `<p class="run-other-counts">${esc(totals.slice(primary.length).join(' · '))}</p>` : ''}</section>
+    ${cards ? `<section class="run-failures" aria-labelledby="run-failures"><h2 id="run-failures">What failed</h2>
+      <div class="run-causes">${cards}</div></section>` : ''}
     ${!gh && state === 'waiting' ? `<p class="note mt">${Ops.waitForRun(r)}</p>` : ''}
     ${!gh && state === 'running' ? Ops.stoppedReporting(r.agent || request?.claimedBy) : ''}
     ${request ? Ops.replacement(request) : ''}
+    <section class="run-flow panel" aria-labelledby="run-order"><div class="run-flow-head"><h2 id="run-order">The run, in order</h2>${filters}</div>${board}</section>
+    <details class="run-detail panel" id="run-detail"${S.detailOpen ? ' open' : ''}>
+      <summary id="run-toggle">${ico('chev', 'ch')}<strong>Steps and log</strong>
+        ${j ? `<span class="run-selected">${runStatus(j)} <span>${esc(jobName(j))}${selectedStep ? ` · Step ${esc(selectedStep.index)}` : ''}</span></span>` : ''}
+        <span class="run-detail-toggle" aria-hidden="true"></span></summary>
+      ${actions.trim() ? `<div class="run-actions">${actions}</div>` : ''}
+      <div class="rbody">${runSteps(det, j)}<section id="logpane" aria-label="Log"></section></div>
+    </details>
     ${changes ? `<section class="sec panel card" id="run-changes" tabindex="-1" aria-labelledby="run-changes-title">
       <div class="sh"><h2 id="run-changes-title" title="${esc(CHANGE_TITLE)}">Changes this run checks</h2></div>
       <p class="note">One run checks all of these changes together, so its result counts for each of them.${posts ? ' When the run ends, this agent sends the result to GitHub as a shadow <span class="mono">local/*</span> status. It does not block merging.' : posts === false ? ' This agent does not send results to GitHub, so they stay on this page.' : ''}</p>
       ${state === 'failed' ? '<p class="note">This run failed, so we cannot tell which of these changes broke it. The failing job is under “The run, in order” on this page. Open it to see the error.</p>' : ''}
       ${coverList(request, Ops.statusResult(state), posts ? 'Result on GitHub' : 'Result')}
     </section>` : ''}
-    ${rate?.of > 1 ? `<p class="run-rate">This step failed in ${rate.same} of the last ${rate.of} finished runs of this workflow on this PC.</p>` : ''}
-    <section class="run-flow panel" aria-labelledby="run-order"><div class="run-flow-head"><h2 id="run-order">The run, in order</h2>${filters}</div>${board}</section>
-    <details class="run-detail panel" id="run-detail"${S.detailOpen ? ' open' : ''}>
-      <summary id="run-toggle">${ico('chev', 'ch')}<strong>Steps and log</strong>
-        ${j ? `<span class="run-selected">${runStatus(j)} <span>${esc(jobName(j))}${selectedStep ? ` · Step ${esc(selectedStep.index)}` : ''}</span></span>` : ''}
-        <span class="run-detail-toggle" aria-hidden="true"></span></summary>
-      <div class="rbody">${runSteps(det, j)}<section id="logpane" aria-label="Log"></section></div>
-    </details></div>`;
+    ${rate?.of > 1 ? `<p class="run-rate">This step failed in ${rate.same} of the last ${rate.of} finished runs of this workflow on this PC.</p>` : ''}</div>`;
 }
 
 const pendingLogs = new Map();
@@ -542,7 +718,7 @@ function ensureLog(R, jk, idx) {
 }
 
 function syncCauseLogs(R) {
-  if (R.name !== 'run') return;
+  if (R.name !== 'run' || !$('#run-failures')) return;
   const epoch = Data.epoch, det = detOf(R);
   const work = S.causeLogs ||= { queue: [], seen: new Set(), active: 0 };
   const current = () => Data.epoch === epoch && sameRun(R) && S.causeLogs === work;
@@ -563,7 +739,10 @@ function syncCauseLogs(R) {
         if (!current()) return;
         const error = firstError(logOf(R, key, idx));
         const line = document.getElementById('cause-' + key);
-        if (error && line) { line.textContent = error.text; line.hidden = false; }
+        if (error && line && error.text !== line.previousElementSibling?.textContent) {
+          line.textContent = error.text;
+          line.hidden = false;
+        }
       }
     } finally {
       work.active--;
@@ -607,7 +786,7 @@ function paintLog() {
   if (lg.err) { empty(`<b>The log could not be read.</b> ${esc(lg.err)}`); return; }
   const active = document.activeElement;
   const focused = pane.contains(active) ? active.id : '';
-  const caret = focused === 'lq' ? [active.selectionStart, active.selectionEnd] : null;
+  const caret = ['lq', 'cq'].includes(focused) ? [active.selectionStart, active.selectionEnd] : null;
   const cls = (x) => (/NEW FAILURE|^--- FAIL|panic:|FAIL\t|::error::|exit code [1-9]/.test(x) ? 'err' : /::notice::|::warning::/.test(x) ? 'note' : /^\s+\|/.test(x) ? 'dim' : '');
   const all = (lg.lines || []).map((l, i) => [Number(lg.from) + i + 1, l.x, cls(l.x)]);
   const nErr = all.filter((l) => l[2] === 'err' || l[2] === 'note').length;
@@ -811,14 +990,15 @@ function bindRun(R) {
 const vst = (v) => (v === 'passed' ? st('passed', 'Verified') : v === 'failed' ? st('failed', 'Verify failed') : v === 'pending' ? st('running', 'Verifying') : st('unknown'));
 function viewReleases() {
   const sn = D.snapshot;
-  if (!sn) return `<div class="ph"><h1>Releases</h1></div><div class="empty">${D.snapshotErr ? `<b>Releases could not be read.</b> ${esc(D.snapshotErr)}` : '<b>Loading…</b> Reading the releases from GitHub and this PC.'}</div>`;
+  const heading = '<div class="ph ph-stacked"><h1>Releases</h1><p>See which versions reached each channel and whether they passed verification.</p></div>';
+  if (!sn) return `${heading}<div class="empty">${D.snapshotErr ? `<b>Releases could not be read.</b> ${esc(D.snapshotErr)}` : '<b>Loading…</b> Reading the releases from GitHub and this PC.'}</div>`;
   const rs = sn.releases || []; const feeds = sn.feeds || [];
   const sel = route().q.get('v') || S.rel || (rs[0] && rs[0].version); const cur = rs.find((x) => x.version === sel) || rs[0];
   const names = P().steps && P().steps.length ? P().steps : LegacyCore.STEPS;
   const stepsOf = (x) => (x.steps || []).map((s) => ({ ...s, t: s.at ? Date.parse(s.at) : NaN }));
   const lane = (name) => { const f = feeds.find((x) => x.channel === name); const rel0 = f && rs.find((x) => x.version === f.version);
     if (f && f.status === 'ok') return `<div class="lane"><div class="ch">${esc(name)} channel${f.paused ? ' <span class="chip warn">paused</span>' : ''}</div><div class="v">${esc(f.version)}</div><div class="row2">${vst(rel0 ? rel0.verify : 'unknown')} <span class="muted">published ${when(f.published)}</span> <span class="chip ok">Feed OK</span></div>
-      <div class="btns">${name === 'rc' ? laterBtn('btn sm', ico('promote'), 'How to promote to stable', 'Promoting runs in PowerShell today.', `data-dlg="promote" data-v="${esc(f.version)}"`) : ''}${laterBtn('btn sm', '', 'How to withdraw', 'Withdrawing runs in PowerShell today.', `data-dlg="withdraw" data-v="${esc(f.version)}"`)}</div></div>`;
+      <div class="btns"><a class="btn sm" href="#/releases?v=${encodeURIComponent(f.version)}">View release</a>${name === 'rc' ? laterBtn('btn sm', ico('promote'), 'How to promote to stable', 'Promoting runs in PowerShell today.', `data-dlg="promote" data-v="${esc(f.version)}"`) : ''}${laterBtn('btn sm', '', 'How to withdraw', 'Withdrawing runs in PowerShell today.', `data-dlg="withdraw" data-v="${esc(f.version)}" data-ch="${esc(name)}"`)}</div></div>`;
     return `<div class="lane"><div class="ch">${esc(name)} channel</div><div class="v muted">unknown</div><div class="row2"><span class="chip warn">Feed not reachable from this PC</span> So which version ${esc(name)} users have is unknown here.</div><div class="btns"><button type="button" class="btn sm" data-check>Check again</button></div></div>`; };
   let detail = '';
   if (cur) {
@@ -830,55 +1010,71 @@ function viewReleases() {
       : '<div class="empty">No step record on this PC. This release was made before step recording started, or on another PC. Its GitHub page still has the build log.</div>';
     detail = `<section class="panel rel-d" aria-live="polite"><div class="relh"><h2 class="mono fs-xl">${esc(cur.version)}</h2>${vst(cur.verify)}<span class="chip">${esc(cur.channel || 'rc')}</span>${cur.withdrawn ? '<span class="chip bad">Withdrawn</span>' : ''}</div>
       <p class="muted mt4">Published ${when(cur.published)}${tot > 0 ? `, the whole release took <b class="strong">${esc(dur(tot))}</b>` : ''}.</p>${wf}
-      <dl class="facts"><dt>Tag</dt><dd class="mono">${esc(cur.tag || '–')}</dd><dt>Channel</dt><dd>${esc(cur.channel || 'rc')}</dd><dt>On GitHub</dt><dd>${cur.onGitHub ? 'Yes' : 'No'}</dd><dt>On the update feed</dt><dd>${cur.onFeed ? 'Yes' : feeds.some((f) => f.status === 'ok') ? 'No' : 'Unknown'}</dd><dt>Published</dt><dd>${when(cur.published)}</dd><dt>Withdrawn</dt><dd>${cur.withdrawn ? 'Yes' : 'No'}</dd></dl>
+      <dl class="facts"><dt>Tag</dt><dd class="mono">${esc(cur.tag || '–')}</dd><dt>Channel</dt><dd>${esc(cur.channel || 'rc')}</dd><dt>On GitHub</dt><dd>${cur.onGitHub ? 'Yes' : 'No'}</dd><dt>On the update feed</dt><dd>${(() => { const cf = feeds.find((f) => f.channel === (cur.channel || 'rc')); return cur.onFeed ? 'Yes' : cf && cf.status === 'ok' ? 'No' : `Unknown (${esc(cur.channel || 'rc')} feed not reachable)`; })()}</dd><dt>Published</dt><dd>${when(cur.published)}</dd><dt>Withdrawn</dt><dd>${cur.withdrawn ? 'Yes' : 'No'}</dd></dl>
       <div class="btnrow">${LegacyCore.link(cur.url, 'Release on GitHub') ? `<a class="btn" href="${esc(cur.url)}" target="_blank" rel="noopener noreferrer">${ico('out')} Release on GitHub</a>` : ''}${LegacyCore.link(cur.runUrl, 'x') ? `<a class="btn" href="${esc(cur.runUrl)}" target="_blank" rel="noopener noreferrer">${ico('out')} Build log on GitHub</a>` : ''}</div></section>`;
   }
   const row = (x) => `<tr class="row" tabindex="0" data-v="${esc(x.version)}" aria-selected="${cur && x.version === cur.version}"><td><a class="rl mono title" href="#/releases?v=${encodeURIComponent(x.version)}">${esc(x.version)}</a> <span class="muted">${esc(x.channel || '')}</span>${x.withdrawn ? ' <span class="chip bad">Withdrawn</span>' : ''}</td>
     <td class="hide-s"><span class="pips">${names.map((n) => { const s2 = (x.steps || []).find((y) => y.name === n); return `<i class="${s2 ? (s2.state === 'done' ? 'done' : s2.state === 'failed' ? 'failed' : '') : ''}" title="${esc(n)}${s2 ? ': ' + esc(s2.state) : ''}"></i>`; }).join('')}</span></td>
     <td>${vst(x.verify)}</td><td class="num hide-s">${(() => { const t = stepsOf(x).filter((y) => isFinite(y.t)); return t.length > 1 ? esc(dur(t[t.length - 1].t - t[0].t)) : '–'; })()}</td><td class="num">${when(x.published)}</td></tr>`;
   const withSteps = rs.filter((x) => (x.steps || []).length).length;
-  return `<div class="ph"><h1>Releases</h1><p>Each release runs ${names.length} steps, from ${esc(names[0])} to ${esc(names[names.length - 1])}. Today releases are still built on GitHub; this page reads them.</p></div>
+  return `${heading}
   ${Fresh.noteHtml('releases', Date.now())}
   ${sn.github && sn.github.ok === false ? `<p class="empty"><b>GitHub could not be reached.</b> ${esc(sn.github.detail || '')}</p>` : ''}
   <div class="chan">${lane('rc')}<div class="arrow" aria-hidden="true">→</div>${lane('stable')}</div>
-  <div class="split"><section><div class="sh"><h2>All releases</h2><span class="muted">${rs.length} on GitHub, ${withSteps} with step records on this PC</span></div>
-    ${rs.length ? `<table class="tbl"><thead><tr><th>Version</th><th class="hide-s">Steps</th><th>Verify</th><th class="num hide-s">Took</th><th class="num">Published</th></tr></thead><tbody>${rs.map(row).join('')}</tbody></table>` : '<p class="empty">No release found yet.</p>'}</section>${detail}</div>
-  <div id="detail"></div>`;
+  ${fold('release-list', 'All releases', `${rs.length} on GitHub, ${withSteps} with step records`,
+    rs.length ? `<table class="tbl"><thead><tr><th>Version</th><th class="hide-s">Steps</th><th>Verify</th><th class="num hide-s">Took</th><th class="num">Published</th></tr></thead><tbody>${rs.map(row).join('')}</tbody></table>` : '<p>No release found yet.</p>')}
+  ${cur ? fold('release-timing', 'Verification and timing', cur.version, detail) + fold('release-detail', 'Release logs and details', cur.version, '<div id="detail"></div>') : '<div id="detail"></div>'}`;
 }
 function bindReleases() {
   const sn = D.snapshot; if (!sn) return;
   $$('tr.row[data-v]').forEach((tr) => {
-    const a = tr.querySelector('a.rl'); if (a) a.onclick = (e) => e.preventDefault();
-    const pick = () => { S.rel = tr.dataset.v; setQuery({ v: tr.dataset.v }); render(); };
-    tr.onclick = pick; tr.onkeydown = (e) => { if (e.key === 'Enter') pick(); };
+    const pick = (e) => {
+      if (!plainClick(e)) return;
+      e.preventDefault();
+      S.rel = tr.dataset.v;
+      setQuery({ v: tr.dataset.v });
+      render();
+      openReleaseTiming();
+    };
+    tr.onclick = pick; tr.onkeydown = (e) => { if (e.key === 'Enter') pick(e); };
   });
-  $$('[data-dlg]').forEach((b) => { b.onclick = () => dialog(b.dataset.dlg, b.dataset.v); });
+  $$('[data-dlg]').forEach((b) => { b.onclick = () => dialog(b.dataset.dlg, b.dataset.v, b.dataset.ch); });
   const rs = sn.releases || []; const sel = route().q.get('v') || S.rel || (rs[0] && rs[0].version);
   Legacy.renderDetail(rs.find((x) => x.version === sel) || rs[0] || null, { releases: rs, snap: sn });
 }
-function dialog(kind, v) {
+function openReleaseTiming() {
+  const timing = $('#release-timing');
+  if (!timing) return;
+  timing.open = true;
+  timing.scrollIntoView({ block: 'start' });
+  timing.querySelector('summary').focus({ preventScroll: true });
+}
+function dialog(kind, v, ch = 'rc') {
+  const previous = document.activeElement;
   const promote = kind === 'promote';
-  const cmd = promote ? 'pwsh tools/release/Release.ps1 -Channel stable' : `pwsh tools/release/Set-Control.ps1 -Channel rc -KeyFile <your key file> -Block ${v}`;
+  const cmd = promote ? 'pwsh tools/release/Release.ps1 -Channel stable' : `pwsh tools/release/Set-Control.ps1 -Channel ${ch === 'stable' ? 'stable' : 'rc'} -KeyFile <your key file> -Block ${v}`;
   const pts = promote
     ? [`It builds the newest master commit that has green checks. That may be a newer commit than ${v}; it only takes the version number from the rc.`, 'You type the signing passphrase in that PowerShell window. This page never sees the key.', 'It waits for the checks, signs, publishes on GitHub and the stable feed, then verifies on a clean GitHub machine.', 'If verify fails, the version is withdrawn on its own.']
     : [`It writes a signed control file that blocks ${v}. The feed still lists the version; PCs that have not installed it are not offered it.`, 'The control file lasts at most 90 days.', 'You type the signing passphrase in that PowerShell window.'];
-  $('#layer').innerHTML = `<div class="scrim" id="scrim"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgt"><header><h2 id="dlgt">${promote ? 'Promote to stable' : 'Withdraw ' + esc(v)}</h2><p class="muted fs-xs mt4"><span class="chip">Later</span> A button here that runs it is not planned yet. Today you run it in PowerShell on this PC.</p></header>
+  $('#layer').innerHTML = `<div class="scrim" id="scrim"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgt"><header><h2 id="dlgt">${promote ? 'Promote to stable' : 'Withdraw ' + esc(v) + (ch === 'stable' ? ' from stable' : ' from rc')}</h2><p class="muted fs-xs mt4"><span class="chip">Later</span> A button here that runs it is not planned yet. Today you run it in PowerShell on this PC.</p></header>
     <div class="body"><p class="muted m0">Only one release action runs at a time; the others wait for the release lock.</p><ul>${pts.map((p) => `<li>${esc(p)}</li>`).join('')}</ul><div class="cmd"><code>${esc(cmd)}</code><button type="button" class="btn sm" data-copy="${esc(cmd)}">${ico('copy')} Copy</button></div></div>
     <footer><button type="button" class="btn primary" id="dlgc">Close</button></footer></div></div>`;
-  const close = () => { $('#layer').innerHTML = ''; };
+  const close = () => { $('#layer').innerHTML = ''; previous?.focus(); };
+  $('#scrim').onkeydown = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
   $('#dlgc').onclick = close; $('#scrim').onclick = (e) => { if (e.target.id === 'scrim') close(); };
   $$('#layer [data-copy]').forEach((b) => { b.onclick = () => navigator.clipboard.writeText(b.dataset.copy).then(() => toast('Command copied.'), () => toast('Could not copy.')); });
   $('#dlgc').focus();
 }
 
 // ---------- Machines ----------
+// One status chip for what the machine is doing now (the wording lives in Ops.mstat so every page agrees).
+const CHIP_TONE = { passed: 'ok', failed: 'bad', waiting: 'warn', stopped: 'warn', running: 'run', unknown: '' };
 function machineChips(m) {
-  const offline = m.state === 'gone' || m.state === 'stopped';
-  const online = m.state && !offline;
-  const accepting = m.state === 'ready';
-  return `${m.state ? `<span class="chip ${online ? 'ok' : 'warn'}" title="Whether the machine is reporting to Homestretch">${online ? 'Online' : 'Offline'}</span>` : ''}
-    ${m.state && m.state !== 'reported' ? `<span class="chip ${accepting ? 'ok' : 'warn'}" title="Whether the machine accepts new jobs">${accepting ? 'Accepting runs' : 'Not accepting'}</span>` : ''}
-    ${!offline && m.running > 0 ? `<span class="chip run" title="Jobs running on this machine">Busy ${esc(m.running)}${m.slots > 0 ? ` of ${esc(m.slots)}` : ''}</span>` : ''}`;
+  const s = Ops.mstat(m);
+  const n = Number.isInteger(m.running) ? m.running : 0;
+  return `<span class="chip ${CHIP_TONE[s.tone] || ''}" title="What this machine is doing now">${statusIcon(s.tone)}${esc(s.label)}</span>
+    ${s.detail ? `<span class="chip">${esc(s.detail)}</span>` : ''}
+    ${n > 0 && !s.detail && ['release', 'held', 'pausing'].includes(s.key) ? `<span class="chip ${s.key === 'release' ? 'run' : ''}">${s.key === 'release' ? statusIcon('running') : ''}${esc(n)} ${s.key === 'held' ? (n === 1 ? 'job on hold' : 'jobs on hold') : s.key === 'pausing' ? (n === 1 ? 'job finishing a step' : 'jobs finishing a step') : 'running'}</span>` : ''}`;
 }
 
 function machineJobs(m, claims, allSlots = false) {
@@ -891,7 +1087,9 @@ function machineJobs(m, claims, allSlots = false) {
     const label = job.label || 'a job';
     const item = run ? `<a href="#/run/${encodeURIComponent(run)}">${esc(label)}</a>` : esc(label);
     const location = machineLink(m.name) + (slot ? `, ${slotLabel(slot, slots)}` : '');
-    return `<li>${item} · ${location}${job.claimedAt ? ` · started ${when(job.claimedAt)}` : ''}</li>`;
+    const running = !['gone', 'stopped'].includes(m.state);
+    const mark = (m.heldJobs || []).includes(job.id) ? st('waiting', 'On hold') : m.buildHold === 'pausing' ? st('waiting', 'Finishing step') : running ? st('running') : st('unknown');
+    return `<li>${mark} ${item} · ${location}${job.claimedAt ? ` · started ${when(job.claimedAt)}` : ''}</li>`;
   };
   const unplaced = [];
   for (const job of jobs) {
@@ -933,38 +1131,52 @@ function viewMachines() {
   const card = (x) => {
     const slots = slotCount(x.slots), a = x.agent;
     const mine = D.runs.filter((r) => r.agent === x.name && ts(r.start) > hourAgo);
-    const waiting = (D.ops?.queue?.queued || []).filter((r) => r.why?.code !== 'ready' && r.why?.machines?.includes(x.name) &&
+    const freeNow = x.state === 'ready' && Number.isInteger(x.running) && x.running < x.slots;
+    const waiting = freeNow ? [] : (D.ops?.queue?.queued || []).filter((r) => r.why?.code !== 'ready' && r.why?.machines?.includes(x.name) &&
       ['busy', 'offline', 'draining'].includes(r.why.code));
     // The fleet API returns labels and start times only. Tied or missing times cannot identify a slot there.
     const fleetJobs = (x.jobs || []).map((j, i) => ({ id: String(i), label: j.label, claimedAt: j.since, claimedBy: x.name }));
-    return `<div class="mach"><div><div class="mach-top">${ico('pc')}<b>${machineLink(x.name)}</b>${x.self ? '<span class="chip">This PC</span>' : ''}</div>
-      <div class="mrow mt6">${machineChips(x)}</div>
-      <p class="note">${lastSeen(x)} · Disk: ${x.state === 'ready' ? 'ok' : x.state === 'low-disk' ? 'low' : 'unknown'}</p>
-      ${['low-disk', 'paused', 'draining'].includes(x.state) ? Ops.machineProblem(x) : ''}
-      ${x.state === 'stopped' ? '<span class="why">Stopped. It takes no new jobs.</span>' : ''}</div>
-      <div><div class="lbl">Slots</div><div class="val">${slots && Number.isInteger(x.running) ? `${slotSquares(slots, x.running)}${esc(slotsBusy(x))}` : '<span class="muted">Capacity not recorded</span>'}</div>
-        ${Ops.nextFree(x)}${machineJobs(x, x.fleet ? fleetJobs : claims, true)}</div>
-      <div><div class="lbl">Last hour</div><div class="val">${a ? `${esc(mine.length)} run${mine.length === 1 ? '' : 's'}, ${esc(mine.filter((r) => norm(r.status) === 'failed').length)} failed` : '<span class="muted">Not reported by other PCs</span>'}</div></div>
-      <div><div class="lbl">Wait for a slot</div><div class="val">${pc(0.5)} median</div><div class="muted fs-xs">slowest 1 in 20 waited ${pc(0.95)} or more, over the runs loaded</div></div>
-      <div><div class="lbl">Results to GitHub</div><div class="val">${a ? `${a.posted || 0} sent${a.postFailed ? ', ' + a.postFailed + ' failed' : ', none failed'}${a.postWaiting ? ', ' + a.postWaiting + ' waiting' : ''}` : '<span class="muted">Not reported</span>'}</div><div class="muted fs-xs">Shadow mode: reported as <span class="mono">local/*</span>, does not gate merges</div></div>
-      <div>${Ops.machineCell(x)}</div>
-      ${waiting.length ? `<div class="machine-waiting"><div class="lbl">Waiting for this machine</div><ul class="cover-list">${waiting.map((r) =>
-        `<li><a href="#/run/${encodeURIComponent(r.id)}">${esc(r.label)}</a>${Ops.waitReason(r, 'machines')}</li>`).join('')}</ul></div>` : ''}</div>`;
+    const s = Ops.mstat(x);
+    const off = s.key === 'offline';
+    const rec = x.advice && x.advice.recommended;
+    const hint = rec && rec !== x.slots && !off ? ` <span class="muted rec-hint">Recommended ${rec}</span>` : '';
+    const problem = ['offline', 'low-disk', 'draining', 'paused', 'held', 'pausing', 'release'].includes(s.key) ? Ops.machineProblem(x) : '';
+    return `<div class="mach"><div class="mach-head">${ico('pc')}<b class="mach-name">${machineLink(x.name)}</b>${x.self ? '<span class="chip">This PC</span>' : ''}${machineChips(x)}${Ops.machineActs(x)}</div>
+      <div class="mach-body"><div class="mach-main">
+        <p class="note">${lastSeen(x)} · Disk: ${x.state === 'low-disk' ? 'low' : x.specs?.freeDiskGb != null ? esc(x.specs.freeDiskGb) + ' GB free' : 'not reported yet'}</p>
+        ${problem ? `<p class="mach-problem">${problem}</p>` : ''}
+      </div><div class="mach-slots">
+        <div class="lbl">Slots</div><div class="val">${off ? `<span class="muted">None running: the agent is not running (${slots || '?'} slots when it is)</span>` : slots && Number.isInteger(x.running) ? `${slotSquares(slots, x.running)}${esc(slotsBusy(x))}${hint}` : '<span class="muted">Capacity not recorded</span>'}</div>
+        ${Ops.nextFree(x)}${off ? '' : machineJobs(x, x.fleet ? fleetJobs : claims, true)}
+      </div></div>
+      ${waiting.length ? `<p class="note mach-wait">${waiting.length === 1 ? '1 job is' : waiting.length + ' jobs are'} waiting for this PC. <a href="#/queue">See the Queue</a> for which and why.</p>` : ''}
+      ${fold('machine-stats-' + x.id, 'Machine statistics', '', `<dl class="kv">
+        <dt>Processor cores</dt><dd>${x.specs?.logicalCores == null ? 'not reported yet' : esc(x.specs.logicalCores)}</dd><dt>Memory</dt><dd>${x.specs?.ramGb == null ? 'not reported yet' : esc(x.specs.ramGb) + ' GB'}</dd><dt>Free disk</dt><dd>${x.specs?.freeDiskGb == null ? 'not reported yet' : esc(x.specs.freeDiskGb) + ' GB'}</dd><dt>Last hour</dt><dd>${a ? `${mine.length} ${mine.length === 1 ? 'run' : 'runs'}, ${mine.filter((r) => norm(r.status) === 'failed').length} failed` : 'Not reported by other PCs'}</dd>
+        <dt>Wait for a slot</dt><dd>${pc(0.5)} median. Slowest 1 in 20 waited ${pc(0.95)} or more.</dd>
+        <dt>Results to GitHub</dt><dd>${a ? `${a.posted || 0} sent, ${a.postFailed || 0} failed, ${a.postWaiting || 0} waiting` : 'Not reported'}<br>GitHub uses its own checks to decide merges.</dd></dl>`)}</div>`;
   };
   const cmd = `unravis-ci serve --repo ${REPO()}`;
-  return `<div class="ph"><h1>Machines</h1><p>A machine is a PC that runs checks. Each slot runs one job at a time. ${SLOT_TITLE}</p></div>
+  return `<div class="ph ph-stacked"><h1>Machines</h1><p>See which PCs can start checks and which jobs occupy their slots.</p></div>
+  ${Ops.machinesNote()}
   ${ms.length ? `<div class="panel">${ms.map(card).join('')}</div>` : '<div class="empty"><b>No machine has reported yet.</b></div>'}
-  <section class="sec"><div class="sh"><h2>Add a machine</h2></div><p class="muted lede">A second machine lets two pull requests check at the same time, and keeps checks going when this PC is off. On that machine, run the agent for this project:</p>
+  ${fold('machine-add', 'Add a machine', '', `<p class="muted lede">A second PC can run checks while this one is busy or offline. Start the check agent on that PC:</p>
     <div class="cmd"><code>${esc(cmd)}</code><button type="button" class="btn sm" data-copy="${esc(cmd)}">${ico('copy')} Copy</button></div>
-    <p class="muted m0">It shows up here within about a minute. It needs a GitHub token that can write repository contents, or it stops at start.</p></section>
+    <p class="muted m0">It appears here within about a minute. The agent needs a GitHub token with write access to the repository.</p>`)}
   ${Ops.machinesExtra()}`;
 }
 
 // ---------- keys ----------
 function keysDialog() {
+  const previous = document.activeElement;
+  const trigger = $('#keysb');
+  trigger.setAttribute('aria-expanded', 'true');
   const rows = [['g', 'then o Overview, r Runs, q Queue, l Releases, m Machines, h Holds, a Activity'], ['/', 'Search the runs, or the log on a run page'], ['e', 'Go to the first error of a failed run'], ['f', 'Next failed job'], ['Enter', 'In log search: next match (Shift for previous)'], ['Esc', 'Close a menu, dialog or full-screen log']];
-  $('#layer').innerHTML = `<div class="scrim" id="scrim"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgt"><header><h2 id="dlgt">Keyboard shortcuts</h2></header><div class="body"><div class="keys">${rows.map(([k, t]) => `<kbd>${esc(k)}</kbd><span>${esc(t)}</span>`).join('')}</div></div><footer><button type="button" class="btn primary" id="dlgc">Close</button></footer></div></div>`;
-  const close = () => { $('#layer').innerHTML = ''; };
+  $('#layer').innerHTML = `<div class="scrim" id="scrim"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgt"><header><h2 id="dlgt">Keyboard shortcuts</h2><p class="note">Navigate Homestretch and jump to errors from the keyboard.</p></header><div class="body"><div class="keys">${rows.map(([k, t]) => `<kbd>${esc(k)}</kbd><span>${esc(t)}</span>`).join('')}</div></div><footer><button type="button" class="btn primary" id="dlgc">Close shortcuts</button></footer></div></div>`;
+  const close = () => { $('#layer').innerHTML = ''; trigger.setAttribute('aria-expanded', 'false'); previous?.focus(); };
+  $('#scrim').onkeydown = (e) => {
+    if (e.key === 'Escape') { e.stopPropagation(); close(); }
+    if (e.key === 'Tab') e.preventDefault();
+  };
   $('#dlgc').onclick = close; $('#scrim').onclick = (e) => { if (e.target.id === 'scrim') close(); }; $('#dlgc').focus();
 }
 
@@ -978,10 +1190,11 @@ function render() {
   const focused = samePage && main.contains(active) ? active.id : '';
   const summary = samePage && active?.matches('details[data-cover] > summary') ? active.parentElement.id : '';
   const openCovers = samePage ? $$('details[data-cover][open]', main).map((d) => d.id) : [];
+  const closedDefaults = samePage ? $$('details[data-open-default]:not([open])', main).map((d) => d.id) : [];
   const href = samePage && main.contains(active) ? active.getAttribute('href') : null;
   const links = () => $$('a[href]', main).filter((a) => a.getAttribute('href') === href);
   const linkIndex = href ? links().indexOf(active) : -1;
-  const caret = focused === 'lq' ? [active.selectionStart, active.selectionEnd] : null;
+  const caret = ['lq', 'cq'].includes(focused) ? [active.selectionStart, active.selectionEnd] : null;
   const boardScroll = run ? $('#run-board')?.scrollLeft : null;
   const stepScroll = run ? $('.run-steps')?.scrollTop : null;
   loadDis(); paintChrome();
@@ -1006,12 +1219,16 @@ function render() {
     const details = document.getElementById(id);
     if (details) details.open = true;
   }
+  for (const id of closedDefaults) {
+    const details = document.getElementById(id);
+    if (details) details.open = false;
+  }
   $$('[data-check]', main).forEach((b) => { b.onclick = () => { toast('Checking again…'); Data.tick(true); }; });
   $$('table.tbl th', main).forEach((th) => th.setAttribute('scope', 'col'));
   $$('table.tbl', main).forEach((t) => { if (t.parentElement.className !== 'tw') { const d = document.createElement('div'); d.className = 'tw'; t.replaceWith(d); d.appendChild(t); } });
   applyDyn(main);
   if (!loading) {
-    if (R.name === 'overview') bindRows();
+    if (R.name === 'overview') { bindRows(); bindCq(); }
     else if (R.name === 'runs') bindRuns();
     else if (run) bindRun(R);
     else if (R.name === 'releases') bindReleases();
@@ -1028,11 +1245,17 @@ function render() {
   if (summary) document.getElementById(summary)?.querySelector('summary')?.focus({ preventScroll: true });
   if (!focused && linkIndex >= 0) links()[linkIndex]?.focus({ preventScroll: true });
   if (landedOn !== pageKey(R)) landOnSection(R);
+  if (R.name === 'machines') Ops.keepDialogFocus();
   document.title = ({ failed: 'Failing · ', running: 'Running · ', passed: 'Passing · ' }[w]) + (TITLES[R.name] || 'Homestretch') + ' · ' + (P().name || 'Homestretch') + ' · Homestretch';
 }
 
 function landOnSection(R) {
   let target;
+  if (R.name === 'releases' && R.q.has('v') && $('#release-timing')) {
+    landedOn = pageKey(R);
+    openReleaseTiming();
+    return true;
+  }
   if (R.name === 'queue' && R.q.has('controls')) target = $('#queue-controls');
   else if (R.name === 'queue' && R.q.has('changes')) {
     const details = document.getElementById('queue-covers-' + R.q.get('changes'));
@@ -1041,10 +1264,11 @@ function landOnSection(R) {
       target = details.querySelector('summary');
     }
   } else if (R.name === 'run' && R.q.has('changes')) target = $('#run-changes');
-  if (!target) return;
+  if (!target) return false;
   landedOn = pageKey(R);
   target.scrollIntoView({ block: 'start' });
   target.focus({ preventScroll: true });
+  return true;
 }
 
 // A run that is open keeps refreshing its jobs and the log of the step on screen while it is live.
@@ -1090,9 +1314,11 @@ function start() {
   lastPath = location.hash.split('?')[0];
   addEventListener('hashchange', () => {
     $('#layer').innerHTML = ''; S.menu = null;
+    $('#keysb').setAttribute('aria-expanded', 'false');
     landedOn = '';
     const p = location.hash.split('?')[0];
     if (p !== lastPath) {
+      stepSeen.clear();
       Object.assign(S, { job: null, step: null, detailOpen: false, jobFilter: 'all', showPassed: false, revealRunDetail: false, causeLogs: null,
         logQ: '', logHit: 0, logFilter: 'all', full: false, pin: null, lineTop: 0, runErr: '' });
       scrollTo(0, 0);
@@ -1105,7 +1331,13 @@ function start() {
   });
   document.addEventListener('click', (e) => {
     const link = e.target.closest('a[href]');
-    if (link && link.getAttribute('href') === location.hash && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) landOnSection(route());
+    if (link && link.getAttribute('href') === location.hash && plainClick(e)) {
+      if (!landOnSection(route()) && link.closest('.bar')) {
+        scrollTo(0, 0);
+        const heading = $('#main h1');
+        if (heading) { heading.tabIndex = -1; heading.focus({ preventScroll: true }); }
+      }
+    }
     if (S.menu && !e.target.closest('.sw') && !e.target.closest('.rowmenu')) { S.menu = null; paintChrome(); $$('.rowmenu .menu').forEach((x) => { x.hidden = true; }); $$('.kebab').forEach((x) => x.setAttribute('aria-expanded', 'false')); }
   });
   $('#keysb').onclick = keysDialog;
@@ -1129,6 +1361,7 @@ function start() {
     if (isRun(route())) { if (e.key === 'e') gotoError(); else if (e.key === 'f') nextFailedJob(); }
   });
   render();
+  setInterval(tickElapsed, 1000);
   Data.start(async (kind) => {
     if (kind === 'tick') { paintChrome(); const c = await refreshRun(); if (c) render(); return; }
     const ae = document.activeElement; const typing = ae && ['INPUT', 'SELECT'].includes(ae.tagName) && ae.id !== 'lq';

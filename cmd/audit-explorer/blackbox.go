@@ -51,6 +51,9 @@ func wireBlackbox(demo bool, cfg demoSettings, getenv func(string) string, kept 
 		// can offer "Update the recorder" when the installed one is older.
 		pv := &blackbox.ProgramVersioner{Elev: blackbox.OSElevator{}, Program: program.Path, Guard: blackbox.GuardHelper}
 		deps.ProgramVersion = pv.Version
+		deps.SQLStatus = (&blackbox.SQLStatusAsker{Elev: blackbox.OSElevator{}, Program: program.Path, Guard: blackbox.GuardHelper}).SQLStatus
+		deps.RedisStatus = (&blackbox.RedisStatusAsker{Elev: blackbox.OSElevator{}, Program: program.Path, Guard: blackbox.GuardHelper}).RedisStatus
+		deps.MongoStatus = (&blackbox.MongoStatusAsker{Elev: blackbox.OSElevator{}, Program: program.Path, Guard: blackbox.GuardHelper}).MongoStatus
 	}
 	return []server.Option{server.WithBlackbox(deps)}, server.NewBlackboxGlancer(deps)
 }

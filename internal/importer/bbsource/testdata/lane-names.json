@@ -1,0 +1,270 @@
+[
+  {
+    "metric": "aof_rewrite_in_progress",
+    "unit": "count"
+  },
+  {
+    "metric": "blocked_clients",
+    "unit": "count"
+  },
+  {
+    "metric": "connected_clients",
+    "unit": "count"
+  },
+  {
+    "metric": "evicted_keys",
+    "unit": "count"
+  },
+  {
+    "metric": "evicted_keys_per_sec",
+    "unit": "per-sec"
+  },
+  {
+    "metric": "expired_keys",
+    "unit": "count"
+  },
+  {
+    "metric": "expired_keys_per_sec",
+    "unit": "per-sec"
+  },
+  {
+    "metric": "instantaneous_ops_per_sec",
+    "unit": "per-sec"
+  },
+  {
+    "metric": "keyspace_hits",
+    "unit": "count"
+  },
+  {
+    "metric": "keyspace_hits_per_sec",
+    "unit": "per-sec"
+  },
+  {
+    "metric": "keyspace_misses",
+    "unit": "count"
+  },
+  {
+    "metric": "keyspace_misses_per_sec",
+    "unit": "per-sec"
+  },
+  {
+    "metric": "latest_fork_usec",
+    "unit": "ms"
+  },
+  {
+    "metric": "maxmemory",
+    "unit": "bytes"
+  },
+  {
+    "metric": "mem_fragmentation_ratio",
+    "unit": "ratio"
+  },
+  {
+    "metric": "mongo.activeReaders",
+    "unit": "count"
+  },
+  {
+    "metric": "mongo.activeWriters",
+    "unit": "count"
+  },
+  {
+    "metric": "mongo.asserts",
+    "unit": "count"
+  },
+  {
+    "metric": "mongo.asserts_per_sec",
+    "unit": "per-sec"
+  },
+  {
+    "metric": "mongo.cacheBytes",
+    "unit": "bytes"
+  },
+  {
+    "metric": "mongo.cacheDirtyBytes",
+    "unit": "bytes"
+  },
+  {
+    "metric": "mongo.cacheDirtyPct",
+    "unit": "percent"
+  },
+  {
+    "metric": "mongo.cacheMaxBytes",
+    "unit": "bytes"
+  },
+  {
+    "metric": "mongo.cacheUsedPct",
+    "unit": "percent"
+  },
+  {
+    "metric": "mongo.commandPerSec",
+    "unit": "per-sec"
+  },
+  {
+    "metric": "mongo.connAvailable",
+    "unit": "count"
+  },
+  {
+    "metric": "mongo.connCurrent",
+    "unit": "count"
+  },
+  {
+    "metric": "mongo.deletePerSec",
+    "unit": "per-sec"
+  },
+  {
+    "metric": "mongo.electionCount",
+    "unit": "count"
+  },
+  {
+    "metric": "mongo.getmorePerSec",
+    "unit": "per-sec"
+  },
+  {
+    "metric": "mongo.insertPerSec",
+    "unit": "per-sec"
+  },
+  {
+    "metric": "mongo.longestMs",
+    "unit": "ms"
+  },
+  {
+    "metric": "mongo.memResidentBytes",
+    "unit": "bytes"
+  },
+  {
+    "metric": "mongo.memVirtualBytes",
+    "unit": "bytes"
+  },
+  {
+    "metric": "mongo.memberHealth",
+    "unit": "count"
+  },
+  {
+    "metric": "mongo.memberPingMs",
+    "unit": "ms"
+  },
+  {
+    "metric": "mongo.memberState",
+    "unit": "count"
+  },
+  {
+    "metric": "mongo.myState",
+    "unit": "count"
+  },
+  {
+    "metric": "mongo.netInBytesPerSec",
+    "unit": "bytes-per-sec"
+  },
+  {
+    "metric": "mongo.netOutBytesPerSec",
+    "unit": "bytes-per-sec"
+  },
+  {
+    "metric": "mongo.ops",
+    "unit": "count"
+  },
+  {
+    "metric": "mongo.pageFaultsPerSec",
+    "unit": "per-sec"
+  },
+  {
+    "metric": "mongo.profileLevel",
+    "unit": "count"
+  },
+  {
+    "metric": "mongo.queryPerSec",
+    "unit": "per-sec"
+  },
+  {
+    "metric": "mongo.queueReaders",
+    "unit": "count"
+  },
+  {
+    "metric": "mongo.queueWriters",
+    "unit": "count"
+  },
+  {
+    "metric": "mongo.replLagSec",
+    "unit": "seconds"
+  },
+  {
+    "metric": "mongo.serverStatusMs",
+    "unit": "ms"
+  },
+  {
+    "metric": "mongo.slowCount",
+    "unit": "count"
+  },
+  {
+    "metric": "mongo.slowMaxMs",
+    "unit": "ms"
+  },
+  {
+    "metric": "mongo.ticketsReadAvail",
+    "unit": "count"
+  },
+  {
+    "metric": "mongo.ticketsReadOut",
+    "unit": "count"
+  },
+  {
+    "metric": "mongo.ticketsWriteAvail",
+    "unit": "count"
+  },
+  {
+    "metric": "mongo.ticketsWriteOut",
+    "unit": "count"
+  },
+  {
+    "metric": "mongo.updatePerSec",
+    "unit": "per-sec"
+  },
+  {
+    "metric": "mongo.uptimeSec",
+    "unit": "seconds"
+  },
+  {
+    "metric": "rdb_bgsave_in_progress",
+    "unit": "count"
+  },
+  {
+    "metric": "rejected_connections",
+    "unit": "count"
+  },
+  {
+    "metric": "rejected_connections_per_sec",
+    "unit": "per-sec"
+  },
+  {
+    "metric": "total_connections_received",
+    "unit": "count"
+  },
+  {
+    "metric": "total_connections_received_per_sec",
+    "unit": "per-sec"
+  },
+  {
+    "metric": "uptime_in_seconds",
+    "unit": "count"
+  },
+  {
+    "metric": "used_cpu_sys",
+    "unit": "percent-one-core"
+  },
+  {
+    "metric": "used_cpu_user",
+    "unit": "percent-one-core"
+  },
+  {
+    "metric": "used_memory",
+    "unit": "bytes"
+  },
+  {
+    "metric": "used_memory_peak",
+    "unit": "bytes"
+  },
+  {
+    "metric": "used_memory_rss",
+    "unit": "bytes"
+  }
+]

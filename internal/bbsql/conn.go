@@ -98,6 +98,11 @@ func CheckLocalTarget(server string) error {
 // each sampler's cadence, so a config file cannot widen a timeout.
 type ConnConfig struct {
 	Server string
+	// Port is the TCP port of the LOCAL instance (BL-811), 1..65535, or 0 for
+	// the driver default. It applies only to a local server, never with an
+	// instance in Server (a named instance finds its own port through SQL
+	// Browser), and a remote server keeps the port in its own name.
+	Port int
 	// ServerCertificate is the absolute path to the instance certificate PEM.
 	// The driver byte-pins it (serverCertificate=<path>): the handshake only
 	// succeeds when the server presents exactly this certificate. Mutually
@@ -174,6 +179,24 @@ func validateAnchors(cfg ConnConfig) error {
 	return nil
 }
 
+// validatePort enforces the local-port shape (BL-811): 0 is unset, otherwise
+// 1..65535, never together with an instance (the instance already names its
+// port through SQL Browser) and never on a remote server, which carries its
+// own port in its name.
+func validatePort(cfg ConnConfig) error {
+	if cfg.Port == 0 {
+		return nil
+	}
+	bad := &Error{CodeConnect, "The local SQL connection settings are invalid."}
+	if cfg.Port < 1 || cfg.Port > 65535 || remoteWithLogin(cfg) {
+		return bad
+	}
+	if _, instance, _, _ := splitTarget(cfg.Server); instance != "" {
+		return bad
+	}
+	return nil
+}
+
 // connDSN builds the driver URL: integrated auth (no user/password), encrypt
 // on, fixed app name, 5 s connect/dial timeouts. The lpc: hint is dropped: the
 // shared-memory dialer is Windows-only and cannot be imported here, so the
@@ -185,6 +208,9 @@ func connDSN(cfg ConnConfig) (string, error) {
 		return "", err
 	}
 	if err := validateAnchors(cfg); err != nil {
+		return "", err
+	}
+	if err := validatePort(cfg); err != nil {
 		return "", err
 	}
 	if cfg.Login != nil {
@@ -211,6 +237,9 @@ func connDSN(cfg ConnConfig) (string, error) {
 			host = "."
 		}
 		u = url.URL{Scheme: "sqlserver", Host: host}
+		if cfg.Port != 0 {
+			u.Host = net.JoinHostPort(host, strconv.Itoa(cfg.Port))
+		}
 		if instance != "" {
 			u.Path = "/" + instance
 		}

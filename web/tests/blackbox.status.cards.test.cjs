@@ -87,5 +87,5 @@ test('the copy passes the copy lint and has no em dash', () => {
 
 test('the panel shows the cards in the Status view', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'components', 'BlackboxPanel.svelte'), 'utf8');
-  assert.match(src, /<StatusCards \{item\} \{thisPc\} \/>/);
+  assert.match(src, /<StatusCards \{item\} \{thisPc\} onRedis=/);
 });

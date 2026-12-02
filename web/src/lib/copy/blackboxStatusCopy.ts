@@ -3,6 +3,10 @@ import type { LintEntry } from './copylint';
 /** Words for the summary line and the "What it records" cards on a Blackbox status screen. Plain words, only what Unravis has read. */
 export const BBS_TEXT = {
   stripLabel: 'Recording summary',
+  // The same verdict and scope line as What happened in the charts. Only to be shown when the recording state says it is running.
+  verdictOk: 'The recorder is working normally. Nothing to do about the recorder.',
+  verdictScope: 'This is about the recorder only. For the server itself, read the charts and the Windows events.',
+  heldInRecording: (n: number): string => (n === 1 ? '1 reading was held back' : n + ' readings were held back') + ' in the recording. See What happened.',
   usedOf: (used: string, cap: string): string => used + ' used of ' + cap,
   usedOnly: (used: string): string => used + ' recorded',
   since: (when: string): string => 'Recording since ' + when,
@@ -18,23 +22,29 @@ export const BBS_TEXT = {
   sqlTurnedOff: 'turned itself off',
   sqlRetrying: 'retrying',
   sqlNoteOn: 'The SQL reader had a good read.',
-  sqlNoteGrant: 'SQL refused the login. Use Collect SQL data below to check access and get the grant.',
+  sqlNoteGrant: "SQL Server refused the recorder's own Windows login. The SQL section below says what to do.",
   sqlNoteOff: 'The SQL service is not set up on this PC. Collect SQL data below turns it on.',
   sqlNoteStopped: 'The SQL service is set up and stopped. Collect SQL data below turns it on.',
   sqlNoteWaiting: 'The SQL service runs but has not had a good read yet.',
-  sqlNoteGrantRemote: 'SQL refused the login on that server. Fix the access there.',
+  sqlNoteGrantRemote: "SQL Server refused that recorder's Windows login. Allow it on that server.",
   sqlNoteOffRemote: 'This Blackbox reports SQL as off.',
   sqlNoteRunsOff: 'The SQL service runs but reports itself off. Collect SQL data below shows why.',
-  sqlNoteTurnedOffRemote: 'The SQL reader turned itself off after repeated failures. Check access on that server.',
+  sqlNoteTurnedOffRemote: 'The SQL reader turned itself off after repeated failures. Allow its Windows login on that server.',
   sqlNoteRetrying: (failures: number): string => 'Reads are failing' + (failures > 0 ? ' (' + failures + ' in a row)' : '') + '. It keeps trying.',
-  sqlNoteTurnedOff: 'The SQL reader turned itself off after repeated failures. Check access below, then turn it on again.',
+  sqlNoteTurnedOff: 'The SQL reader turned itself off after repeated failures. The SQL section below shows what is wrong.',
   sqlLastOk: (when: string): string => 'Last good read ' + when,
   redisTitle: 'Redis',
   redisSet: 'set to record',
   redisOff: 'switched off',
   redisSub: (port: number, set: string): string => 'Port ' + port + ', ' + set + ' set',
+  redisLastOk: (when: string): string => 'Last good read ' + when,
   redisNote: 'It only sends read commands to Redis. Whether Redis answered is not shown here yet.',
   redisNoteOff: 'You switched Redis recording off in the settings.',
+  mongoTitle: 'Mongo',
+  mongoSet: 'set to record',
+  mongoSub: (port: number): string => 'Port ' + port,
+  mongoLastOk: (when: string): string => 'Last good read ' + when,
+  mongoNote: 'It only sends read commands to Mongo. Whether Mongo answered is not shown here yet.',
   sitesTitle: 'Sites and programs',
   sitesNone: 'whole machine only',
   sitesPicked: 'watched closely',
@@ -56,8 +66,12 @@ export function blackboxStatusCopyEntries(): LintEntry[] {
       : id === 'usedOf' ? BBS_TEXT.usedOf('412 MB', '5 GB')
       : id === 'usedOnly' ? BBS_TEXT.usedOnly('412 MB')
       : id === 'since' ? BBS_TEXT.since('26 Nov 18:55')
+      : id === 'heldInRecording' ? BBS_TEXT.heldInRecording(3)
       : id === 'kept' ? BBS_TEXT.kept(14)
       : id === 'sqlLastOk' ? BBS_TEXT.sqlLastOk('18:55')
+      : id === 'redisLastOk' ? BBS_TEXT.redisLastOk('18:55')
+      : id === 'mongoLastOk' ? BBS_TEXT.mongoLastOk('18:55')
+      : id === 'mongoSub' ? BBS_TEXT.mongoSub(27017)
       : id === 'sqlNoteRetrying' ? BBS_TEXT.sqlNoteRetrying(3)
       : BBS_TEXT.redisSub(6379, 'Standard');
     entries.push({ id: 'status.' + id, text: sample });

@@ -1,0 +1,32 @@
+{
+  "host": "fixture-host:27017",
+  "version": "6.0.5",
+  "process": "mongod",
+  "uptime": 86400.0,
+  "asserts": {"regular": 2, "warning": 1, "msg": 0, "user": 40, "rollovers": 0},
+  "connections": {"current": 2000, "available": 48000, "totalCreated": {"$numberLong": "99000"}},
+  "extra_info": {"note": "fixture", "page_faults": 1500},
+  "globalLock": {"totalTime": {"$numberLong": "86400000000"}, "currentQueue": {"total": 5, "readers": 2, "writers": 3}, "activeClients": {"total": 9, "readers": 4, "writers": 5}},
+  "mem": {"bits": 64, "resident": 7168, "virtual": 15360},
+  "network": {"bytesIn": {"$numberLong": "5000000000"}, "bytesOut": {"$numberLong": "9000000000"}, "numRequests": {"$numberLong": "1234567"}},
+  "opcounters": {"insert": {"$numberLong": "1000"}, "query": {"$numberLong": "50000"}, "update": {"$numberLong": "2000"}, "delete": {"$numberLong": "100"}, "getmore": {"$numberLong": "300"}, "command": {"$numberLong": "90000"}},
+  "wiredTiger": {
+    "uri": "statistics:",
+    "cache": {
+      "bytes currently in the cache": {"$numberLong": "6442450944"},
+      "tracked dirty bytes in the cache": {"$numberLong": "322122547"},
+      "maximum bytes configured": {"$numberLong": "8589934592"},
+      "pages read into cache": {"$numberLong": "123456"},
+      "pages written from cache": {"$numberLong": "654321"},
+      "unmodified pages evicted": {"$numberLong": "777"}
+    },
+    "concurrentTransactions": {
+      "read": {"out": 3, "available": 125, "totalTickets": 128},
+      "write": {"out": 1, "available": 127, "totalTickets": 128}
+    },
+    "block-manager": {"blocks read": {"$numberLong": "1"}, "blocks written": {"$numberLong": "2"}},
+    "connection": {"files currently open": 250, "memory allocations": {"$numberLong": "99999999"}},
+    "log": {"log bytes written": {"$numberLong": "123456789"}, "log sync operations": {"$numberLong": "4567"}},
+    "session": {"open session count": 21, "open cursor count": 80}
+  }
+}

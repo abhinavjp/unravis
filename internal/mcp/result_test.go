@@ -203,12 +203,12 @@ func checkGolden(t *testing.T, path string, got []byte) {
 
 // The output schemas are a public contract: a change shows here and must be reviewed.
 func TestOutputSchemasGolden(t *testing.T) {
-	for _, d := range tools() {
+	for _, d := range allTools() {
 		name := d["name"].(string)
 		checkGolden(t, filepath.Join("testdata", "outputschema", name+".json"), canonicalIndent(t, canonical(t, outputSchema(name))))
 	}
-	if len(toolShapes) != len(tools()) {
-		t.Fatalf("%d shapes for %d tools", len(toolShapes), len(tools()))
+	if len(toolShapes) != len(allTools()) {
+		t.Fatalf("%d shapes for %d tools", len(toolShapes), len(allTools()))
 	}
 }
 

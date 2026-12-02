@@ -224,6 +224,24 @@ func TestFetchHandoverAsksTheKeeperOnceForThatIDAndReturnsTheLogin(t *testing.T)
 	}
 }
 
+func TestFetchHandoverOpSendsTheRightOp(t *testing.T) {
+	for name, tc := range map[string]struct {
+		fetch func(context.Context, string, string) ([]byte, error)
+		op    string
+	}{
+		"sql wrapper": {fetchHandover, keeperwire.OpSQLHandoverTake},
+		"secret":      {fetchSecretHandover, keeperwire.OpSecretHandoverTake},
+	} {
+		k := useFakeKeeper(t, keeperwire.Response{OK: true, Result: json.RawMessage(loginDoc)}, nil)
+		if _, err := tc.fetch(context.Background(), testHandoverID, testHandoverPipe); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if req := <-k.got; req.Op != tc.op {
+			t.Errorf("%s sent %q, want %q", name, req.Op, tc.op)
+		}
+	}
+}
+
 func TestFetchHandoverRefusalsAllLookTheSame(t *testing.T) {
 	for name, tc := range map[string]struct {
 		reply keeperwire.Response

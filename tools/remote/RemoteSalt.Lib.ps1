@@ -118,6 +118,7 @@ function Get-RemoteConfig {
     return [pscustomobject]@{
         Host = $h; Port = $port; User = $user; Password = $pw; KeyPath = $key; Fingerprint = $fp
         Targets = $targets; LogPaths = $logPaths; UseSudo = (ConvertTo-Bool (V 'SALT_USE_SUDO') $true); Mode = $mode
+        SqlGrantAllowed = (ConvertTo-Bool (V 'SQL_GRANT_ALLOWED') $false)
     }
 }
 
@@ -256,7 +257,7 @@ function Test-SaltTarget {
     if (-not $Target) { return 'no target given' }
     if ($Target -notmatch '^[A-Za-z0-9][A-Za-z0-9._\-]{0,127}\z') { return 'target must be one exact minion id (no wildcards, lists or compound matches)' }
     if ($Config.Targets.Count -eq 0) { return 'SALT_MINION_TARGETS is empty: run -Action Keys, then put the minion id in the settings file' }
-    if ($Config.Targets -notcontains $Target) { return "target '$Target' is not in SALT_MINION_TARGETS" }
+    if ($Config.Targets -cnotcontains $Target) { return "target '$Target' is not in SALT_MINION_TARGETS" }
     return $null
 }
 
@@ -795,8 +796,17 @@ $old = @(
 # Only these fixed verbs of `unravis-blackbox config ...` can be run on a minion. Reads work in readonly mode; the four
 # changes go through the same WriteRequest / WriteApprove gate as a service restart. The recorder itself checks every change,
 # restarts, waits 60 s for a healthy recorder and rolls back by itself; this tool only builds the exact command.
-$script:BlackboxReads = @('blackbox.show', 'blackbox.history', 'blackbox.status')
-$script:BlackboxWrites = @('blackbox.collector', 'blackbox.counter.add', 'blackbox.counter.remove', 'blackbox.rollback')
+$script:BlackboxReads = @('blackbox.show', 'blackbox.history', 'blackbox.status', 'blackbox.sqlstatus')
+# The SQL sampler service verbs take no arguments at all. install/enable only run the recorder's own install-sql / enable-sql;
+# grant/revoke run the fixed texts below (owner-authorised C14 change, 2026-11-28; refused unless SQL_GRANT_ALLOWED is true).
+# BL-811 adds two more: sqlfetchcert (the recorder's own read-only sql-fetch-cert, no arguments, no SQL_GRANT_ALLOWED needed) and
+# sqlprobeset (one fixed key of the SQL reach: port, instance or certificate; goes through config set so history and rollback work).
+# BL-808 adds sqlprofileset (the profile or queryText setting through config set).
+# These SQL steps run on the one SQL server only and are judged from the output text (Get-SqlOutcome).
+$script:SqlWrites = @('blackbox.installsql', 'blackbox.grantsql', 'blackbox.enablesql', 'blackbox.revokesql', 'blackbox.sqlfetchcert', 'blackbox.sqlprobeset', 'blackbox.sqlprofileset')
+$script:SqlProbeWrites = @('blackbox.sqlprobeset')
+$script:SqlFlagWrites = @('blackbox.grantsql', 'blackbox.revokesql')
+$script:BlackboxWrites = @('blackbox.collector', 'blackbox.counter.add', 'blackbox.counter.remove', 'blackbox.rollback') + $script:SqlWrites
 # Stricter than the recorder's own check: no & ^ " $ or * in a counter path, so no shell on the way can read it as more than text.
 $script:BlackboxCounterRe = '^\\[A-Za-z0-9 .#_%/:-]+(\([A-Za-z0-9 .#_%/:-]+\))?\\[A-Za-z0-9 .#_%/:()-]+\z'
 # The command starts with a variable, not '&': Salt reads a command-line value as YAML, and a leading & is a YAML anchor.
@@ -810,6 +820,48 @@ function Test-BlackboxWrite {
     if ($null -eq $WriteArgs) { $WriteArgs = @() }
     if ($Config.Mode -ne 'write') { return 'REMOTE_MODE is readonly; set REMOTE_MODE=write in the settings file to request changes' }
     if ($script:BlackboxWrites -notcontains $Fn) { return "'$Fn' is not a Blackbox change this tool can make ($($script:BlackboxWrites -join ', '))" }
+    if ($Fn -in $script:SqlProbeWrites) {
+        # Name = the key (port | instance | certificate), one argument = the value. Nothing else can be said: no host, no path, no free text.
+        if ($Name -cnotin 'port', 'instance', 'certificate') { return 'the key must be port, instance or certificate' }
+        if ($WriteArgs.Count -ne 1) { return 'give exactly one value' }
+        $v = $WriteArgs[0]
+        switch ($Name) {
+            'port' {
+                if ($v -cne 'clear' -and ($v -cnotmatch '^[1-9][0-9]{0,4}\z' -or [int]$v -gt 65535)) { return 'port must be a whole number from 1 to 65535, or clear' }
+            }
+            'instance' {
+                if ($v -cne 'clear') {
+                    if ($v -cnotmatch '^[A-Za-z_][A-Za-z0-9_]{0,15}\z') { return 'instance must be a named instance such as SQL2022 (letters, digits and underscore, at most 16)' }
+                    if ($v -ieq 'default' -or $v -ieq 'mssqlserver') { return 'instance must be a named instance, not the default one; use port for the default instance' }
+                    if (-not (Test-YamlSafe $v)) { return 'instance could be read as YAML; rephrase it' }
+                }
+            }
+            'certificate' {
+                if ($v -cnotin 'fetched', 'off') { return 'certificate takes fetched (the file sql-fetch-cert wrote) or off' }
+            }
+        }
+        return $null
+    }
+    if ($Fn -eq 'blackbox.sqlprofileset') {
+        if ($Name -cnotin 'profile', 'queryText') { return 'the key must be profile or queryText' }
+        if ($WriteArgs.Count -ne 1) { return 'give exactly one value' }
+        switch ($Name) {
+            'profile' {
+                if ($WriteArgs[0] -cnotin 'standard', 'everything', 'deep') { return 'profile takes standard, everything or deep' }
+            }
+            'queryText' {
+                if ($WriteArgs[0] -cnotin 'on', 'off') { return 'queryText takes on or off' }
+            }
+        }
+        return $null
+    }
+    if ($Fn -in $script:SqlWrites) {
+        if (-not [string]::IsNullOrEmpty($Name) -or $WriteArgs.Count -ne 0) { return "$Fn takes no name and no arguments" }
+        if ($Fn -in $script:SqlFlagWrites -and -not ($null -ne $Config.PSObject.Properties['SqlGrantAllowed'] -and $Config.SqlGrantAllowed -eq $true)) {
+            return 'the SQL grant and revoke are switched off: the owner must set SQL_GRANT_ALLOWED=true in the settings file (outside the repo) first'
+        }
+        return $null
+    }
     switch ($Fn) {
         'blackbox.collector' {
             if ($Name -cnotmatch '^[a-z][a-z0-9._]{1,62}\z') { return 'collector id must be a plain id such as redis.info' }
@@ -843,6 +895,25 @@ function New-BlackboxCommand {
         'blackbox.show' { $tail = 'config show --json' }
         'blackbox.history' { $tail = 'config history --json' }
         'blackbox.status' { $tail = 'status --json' }
+        'blackbox.sqlstatus' { $tail = 'sql-status --json' }
+        'blackbox.installsql' { $tail = 'install-sql --json' }
+        'blackbox.enablesql' { $tail = 'enable-sql --json' }
+        'blackbox.sqlfetchcert' { $tail = 'sql-fetch-cert --json' }
+        'blackbox.sqlprobeset' {
+            # Test-BlackboxWrite has already limited the key and the value to a fixed set; the value is quoted here as well.
+            $key = switch ($Name) { 'port' { 'probe.port' } 'instance' { 'probe.instance' } 'certificate' { 'probe.serverCertificate' } default { throw "unknown SQL reach key '$Name'" } }
+            $tail = "config set $key '$($WriteArgs[0])' --json"
+        }
+        'blackbox.sqlprofileset' {
+            $key = switch -CaseSensitive ($Name) { 'profile' { 'sql.profile' } 'queryText' { 'sql.queryText' } default { throw "unknown SQL settings key '$Name'" } }
+            $tail = "config set $key '$($WriteArgs[0])' --json"
+        }
+        { $_ -in $script:SqlFlagWrites } {
+            # Not the recorder: a fixed SQL recipe over Windows authentication (no password anywhere).
+            $mode = if ($Fn -eq 'blackbox.grantsql') { 'grant' } else { 'revoke' }
+            $recipe = New-SqlGrantCommand $mode
+            return @{ Cmd = $recipe.Cmd; Kwargs = $recipe.Kwargs; Text = "$Fn (fixed SQL $mode text, recipe sha256 $($recipe.Sha256))"; Sha256 = $recipe.Sha256; Sha256Full = $recipe.Sha256Full }
+        }
         'blackbox.rollback' { $tail = 'config rollback --json' }
         'blackbox.collector' {
             $tail = "config set '$Name' $($WriteArgs[0])"
@@ -858,11 +929,197 @@ function New-BlackboxCommand {
     return @{ Cmd = $cmd; Kwargs = @('shell=powershell'); Text = "unravis-blackbox $tail" }
 }
 
+# ---------------------------------------------------------------- SQL grant / revoke (owner-authorised C14 change)
+# The text below is a SNAPSHOT of what `unravis-blackbox` prints today (cmd/unravis-blackbox/grant.go, grantScript and
+# revokeScript, without the comments); Test-RemoteSalt.ps1 compares the two so they cannot drift apart. Fixed text only: nothing
+# a caller types ever reaches SQL. The 2022 form is for SQL Server 2022 and newer (major version 16 or more); older servers
+# have no VIEW SERVER PERFORMANCE STATE and use VIEW SERVER STATE.
+$script:SqlLogin = 'NT SERVICE\UnravisBlackboxSql'
+$script:SqlGrant2022 = @(
+    'CREATE LOGIN [NT SERVICE\UnravisBlackboxSql] FROM WINDOWS WITH DEFAULT_DATABASE=master;',
+    'GRANT VIEW SERVER PERFORMANCE STATE TO [NT SERVICE\UnravisBlackboxSql];',
+    'GRANT VIEW ANY DATABASE TO [NT SERVICE\UnravisBlackboxSql];')
+$script:SqlGrant2019 = @($script:SqlGrant2022 | ForEach-Object { $_.Replace('VIEW SERVER PERFORMANCE STATE', 'VIEW SERVER STATE') })
+$script:SqlRevoke2022 = @(
+    'REVOKE VIEW ANY DATABASE FROM [NT SERVICE\UnravisBlackboxSql];',
+    'REVOKE VIEW SERVER PERFORMANCE STATE FROM [NT SERVICE\UnravisBlackboxSql];',
+    'DROP LOGIN [NT SERVICE\UnravisBlackboxSql];')
+$script:SqlRevoke2019 = @($script:SqlRevoke2022 | ForEach-Object { $_.Replace('VIEW SERVER PERFORMANCE STATE', 'VIEW SERVER STATE') })
+# What the login must hold after the grant, EXACTLY: right:state pairs from sys.server_permissions (G = granted, W = granted with
+# grant option, D = denied). CONNECT SQL is the one SQL Server gives every new login. No server role membership at all.
+$script:SqlRights2022 = @('CONNECT SQL:G', 'VIEW ANY DATABASE:G', 'VIEW SERVER PERFORMANCE STATE:G')
+$script:SqlRights2019 = @($script:SqlRights2022 | ForEach-Object { $_.Replace('VIEW SERVER PERFORMANCE STATE', 'VIEW SERVER STATE') })
+
+function Get-SqlRecipeSource {
+    # The PowerShell text (Windows PowerShell 5.1 on the minion) for the grant or the revoke. Built only from the constants above.
+    # Connects to the default local instance, the same "(local)" the sampler uses, with Windows authentication of the minion's own
+    # account. The only SQL it sends is the fixed statements, and two read-only checks (the version, and who holds what).
+    param([Parameter(Mandatory)][ValidateSet('grant', 'revoke')][string]$Mode)
+    $q = { param($list) '@(' + (($list | ForEach-Object { '"' + $_ + '"' }) -join ',') + ')' }
+    $login = $script:SqlLogin
+    $head = @(
+        '$ErrorActionPreference=''Stop'''
+        '$who=[Security.Principal.WindowsIdentity]::GetCurrent().Name'
+        'try{'
+        '$cn=New-Object System.Data.SqlClient.SqlConnection ''Server=(local);Database=master;Integrated Security=SSPI;Connect Timeout=15'''
+        'function Q([string]$s){$c=$cn.CreateCommand();$c.CommandText=$s;$c.CommandTimeout=30;$c}'
+    )
+    if ($Mode -eq 'revoke') {
+        $head += '$sv=Get-Service -Name UnravisBlackboxSql -ErrorAction SilentlyContinue'
+        $head += 'if($sv -and $sv.Status -ne ''Stopped''){throw ''The UnravisBlackboxSql service is not stopped. Stop it first (service.stop UnravisBlackboxSql), then revoke.''}'
+    }
+    $body = @(
+        '$cn.Open()'
+        '$v=[int](Q "SELECT CONVERT(int,SERVERPROPERTY(''ProductMajorVersion''))").ExecuteScalar()'
+        ('$have=[int](Q "SELECT COUNT(*) FROM sys.server_principals WHERE name=N''' + $login + '''").ExecuteScalar()')
+    )
+    if ($Mode -eq 'grant') {
+        $body += ('if($v -ge 16){$st=' + (& $q $script:SqlGrant2022) + '}else{$st=' + (& $q $script:SqlGrant2019) + '}')
+        $body += 'foreach($s in $st){if($s.StartsWith(''CREATE LOGIN'') -and $have -gt 0){continue};[void](Q $s).ExecuteNonQuery()}'
+        # Read back what the login holds and refuse anything but the exact allowed set: no extra right, no 'W' (grant option), no
+        # denied right, no missing right, and no server role at all. The statements above have already run; a failure here is
+        # reported as GRANT-FAILED with the surprise, and the owner decides (revokesql rolls it back).
+        $body += ('$rd=(Q "SELECT p.permission_name,p.state FROM sys.server_permissions p JOIN sys.server_principals s ON s.principal_id=p.grantee_principal_id WHERE s.name=N''' + $login + '''").ExecuteReader()')
+        $body += '$got=@();while($rd.Read()){$got+=($rd.GetString(0)+'':''+$rd.GetString(1).Trim())};$rd.Close();$got=@($got|Sort-Object -Unique)'
+        $body += ('$rd=(Q "SELECT r.name FROM sys.server_role_members m JOIN sys.server_principals s ON s.principal_id=m.member_principal_id JOIN sys.server_principals r ON r.principal_id=m.role_principal_id WHERE s.name=N''' + $login + '''").ExecuteReader()')
+        $body += '$roles=@();while($rd.Read()){$roles+=$rd.GetString(0)};$rd.Close()'
+        $body += ('if($v -ge 16){$want=' + (& $q $script:SqlRights2022) + '}else{$want=' + (& $q $script:SqlRights2019) + '}')
+        $body += '$extra=@($got|Where-Object{$want -notcontains $_});$miss=@($want|Where-Object{$got -notcontains $_})'
+        $body += 'if($extra.Count -gt 0 -or $miss.Count -gt 0 -or $roles.Count -gt 0){throw (''unexpected rights: extra=[{0}] missing=[{1}] roles=[{2}]'' -f ($extra -join '', ''),($miss -join '', ''),($roles -join '', ''))}'
+        $body += '''GRANT-OK as={0} major={1} rights={2}'' -f $who,$v,($got -join '','')'
+    } else {
+        $body += ('if($have -gt 0){if($v -ge 16){$st=' + (& $q $script:SqlRevoke2022) + '}else{$st=' + (& $q $script:SqlRevoke2019) + '};foreach($s in $st){[void](Q $s).ExecuteNonQuery()}}')
+        $body += '''REVOKE-OK as={0} major={1} login-was-present={2}'' -f $who,$v,($have -gt 0)'
+    }
+    $tail = @(
+        '$cn.Close()'
+        '}catch{''{0}-FAILED as={1}: {2}'' -f ''' + $Mode.ToUpperInvariant() + ''',$who,$_.Exception.Message;exit 1}'
+    )
+    return (($head + $body + $tail) -join "`n")
+}
+
+function New-SqlGrantCommand {
+    # The one Salt command for a grant or revoke: the recipe above, base64 inside the same loader the update recipes use.
+    param([Parameter(Mandatory)][ValidateSet('grant', 'revoke')][string]$Mode)
+    $src = Get-SqlRecipeSource $Mode
+    $rec = New-UpdatePowerShellCommand $src
+    $wrapped = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($rec.Cmd)).Length + 80
+    if ($wrapped -gt $script:UpdateSingleCallLimit) { throw 'the SQL recipe is longer than one Salt call allows' }
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    $hex = -join ($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($src)) | ForEach-Object { $_.ToString('x2') })
+    return @{ Cmd = $rec.Cmd; Kwargs = $rec.Kwargs; Source = $src; Sha256 = $hex.Substring(0, 16); Sha256Full = $hex }
+}
+
+function Get-SqlOutcome {
+    # Decides from the OUTPUT TEXT alone whether a SQL step worked (this master refuses --retcode-passthrough, so no exit code is
+    # available). Fails closed: only a recognised success shape is 'ok'. Returns @{ Outcome = ok|failed|unrecognised; Rights; Detail }.
+    #   grantsql  -> a line 'GRANT-OK as=.. major=.. rights=..'        revokesql -> a line 'REVOKE-OK as=..'
+    #   installsql -> the recorder's JSON line with ok=true, service=UnravisBlackboxSql, started=false
+    #   enablesql  -> the same with started=true
+    # Any '-FAILED' text, or a recorder line with ok=false, is 'failed'.
+    param([string]$Fn, [string]$Out)
+    $res = @{ Outcome = 'unrecognised'; Rights = ''; Detail = '' }
+    $text = [string]$Out
+    try {
+        $o = $text | ConvertFrom-Json -ErrorAction Stop
+        if ($o -is [pscustomobject]) {
+            $vals = @($o.PSObject.Properties | ForEach-Object { $_.Value })
+            if ($vals.Count -ne 1 -or $vals[0] -isnot [string]) { $res.Detail = 'the master did not return the minion text'; return $res }
+            $text = $vals[0]
+        }
+    } catch { $text = [string]$Out }
+    $cut = { param($t) $t = ([string]$t).Trim(); if ($t.Length -gt 300) { $t.Substring(0, 300) } else { $t } }
+    $lines = @($text -split "\r?\n" | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' })
+    $bad = @($lines | Where-Object { $_ -match '-FAILED' })
+    if ($bad.Count -gt 0) { $res.Outcome = 'failed'; $res.Detail = & $cut $bad[0]; return $res }
+    switch ($Fn) {
+        'blackbox.grantsql' {
+            $ok = @($lines | Where-Object { $_ -match '^GRANT-OK as=' })
+            if ($ok.Count -eq 1 -and @($lines | Where-Object { $_ -match '^REVOKE-OK' }).Count -eq 0) {
+                $res.Outcome = 'ok'; $res.Rights = & $cut $ok[0]
+            }
+        }
+        'blackbox.revokesql' {
+            $ok = @($lines | Where-Object { $_ -match '^REVOKE-OK as=' })
+            if ($ok.Count -eq 1 -and @($lines | Where-Object { $_ -match '^GRANT-OK' }).Count -eq 0) {
+                $res.Outcome = 'ok'; $res.Rights = & $cut $ok[0]
+            }
+        }
+        { $_ -in 'blackbox.installsql', 'blackbox.enablesql' } {
+            $started = ($Fn -eq 'blackbox.enablesql')
+            $oks = 0
+            foreach ($l in @($lines | Where-Object { $_.StartsWith('{') })) {
+                $j = $null
+                try { $j = $l | ConvertFrom-Json -ErrorAction Stop } catch { continue }
+                if ($j -isnot [pscustomobject] -or $null -eq $j.PSObject.Properties['ok']) { continue }
+                if ($j.ok -eq $false) {
+                    $why = if ($null -ne $j.PSObject.Properties['reason']) { [string]$j.reason } else { '' }
+                    $res.Outcome = 'failed'; $res.Detail = & $cut ("recorder refused: reason=$why"); return $res
+                }
+                if ($j.ok -eq $true -and $null -ne $j.PSObject.Properties['service'] -and $j.service -ceq 'UnravisBlackboxSql' -and $null -ne $j.PSObject.Properties['started'] -and $j.started -eq $started) { $oks++ }
+            }
+            if ($oks -eq 1) { $res.Outcome = 'ok' }
+        }
+        'blackbox.sqlfetchcert' {
+            # The recorder's JSON line: ok=true, saved=true, file=server.der and a 64-hex sha256. Rights carries the fingerprint, the
+            # subject and the expiry so the approver can compare them with the SQL Server before pinning.
+            $oks = 0
+            foreach ($l in @($lines | Where-Object { $_.StartsWith('{') })) {
+                $j = $null
+                try { $j = $l | ConvertFrom-Json -ErrorAction Stop } catch { continue }
+                if ($j -isnot [pscustomobject] -or $null -eq $j.PSObject.Properties['ok']) { continue }
+                if ($j.ok -eq $false) {
+                    $why = if ($null -ne $j.PSObject.Properties['reason'] -and [string]$j.reason -cmatch '^[a-z][a-z0-9-]{0,39}\z') { [string]$j.reason } else { 'other' }
+                    $res.Outcome = 'failed'; $res.Detail = & $cut ("recorder refused: reason=$why"); return $res
+                }
+                if ($j.ok -eq $true -and $null -ne $j.PSObject.Properties['saved'] -and $j.saved -eq $true -and $null -ne $j.PSObject.Properties['file'] -and $j.file -ceq 'server.der' -and
+                    $null -ne $j.PSObject.Properties['sha256'] -and [string]$j.sha256 -cmatch '^[0-9a-f]{64}\z') {
+                    $oks++
+                    $subject = if ($null -ne $j.PSObject.Properties['subject']) { ([string]$j.subject -replace '[^\x20-\x7E]', '?') } else { '' }
+                    # PowerShell 7 turns a date string into a DateTime, so read the expiry from the line itself.
+                    $until = [regex]::Match($l, '"notAfter"\s*:\s*"([0-9TZ:.+-]{1,40})"').Groups[1].Value
+                    $expired = if ($null -ne $j.PSObject.Properties['expired'] -and $j.expired -eq $true) { ' EXPIRED' } else { '' }
+                    $res.Rights = & $cut ("sha256=$($j.sha256) subject=$subject notAfter=$until$expired")
+                }
+            }
+            if ($oks -ne 1) { $res.Rights = '' }
+            if ($oks -eq 1) { $res.Outcome = 'ok' }
+        }
+        { $_ -in $script:SqlProbeWrites -or $_ -eq 'blackbox.sqlprofileset' } {
+            # config set --json reports ok=true with a change object and restart status for both services.
+            $oks = 0
+            foreach ($l in @($lines | Where-Object { $_.StartsWith('{') })) {
+                $j = $null
+                try { $j = $l | ConvertFrom-Json -ErrorAction Stop } catch { continue }
+                if ($j -isnot [pscustomobject] -or $null -eq $j.PSObject.Properties['ok']) { continue }
+                if ($j.ok -eq $false) {
+                    $why = if ($null -ne $j.PSObject.Properties['reason'] -and [string]$j.reason -cmatch '^[a-z][a-z0-9-]{0,39}\z') { [string]$j.reason } else { 'other' }
+                    $res.Outcome = 'failed'; $res.Detail = & $cut ("recorder refused: reason=$why"); return $res
+                }
+                if ($j.ok -eq $true -and $null -ne $j.PSObject.Properties['change'] -and $null -ne $j.PSObject.Properties['restarted']) {
+                    $oks++
+                    $saved = if ($Fn -in $script:SqlProbeWrites) { 'probe change saved' } else { 'SQL setting saved' }
+                    $sqlR = if ($null -ne $j.PSObject.Properties['sqlRestarted'] -and $j.sqlRestarted -eq $true) { 'SQL service restarted' }
+                    elseif ($Fn -eq 'blackbox.sqlprofileset') { 'SQL service not restarted. Use blackbox.enablesql to apply the setting.' }
+                    else { 'SQL service not restarted' }
+                    $res.Rights = & $cut ("$saved; recorder restarted=$($j.restarted); $sqlR")
+                }
+            }
+            if ($oks -ne 1) { $res.Rights = '' }
+            if ($oks -eq 1) { $res.Outcome = 'ok' }
+        }
+    }
+    if ($res.Outcome -eq 'unrecognised') { $res.Detail = 'no recognisable success line in the output' }
+    return $res
+}
+
 function Get-WriteHash {
     # The 12-character code of a change request. A request with no extra arguments keeps the older text, so a service request
     # made before this version still verifies.
-    param([string]$Target, [string]$Fn, [string]$Name, [string]$WriteArgsText, [string]$Created)
+    # A SQL grant or revoke also binds the SHA-256 of the exact recipe the request was made for, so the approval is for that text.
+    param([string]$Target, [string]$Fn, [string]$Name, [string]$WriteArgsText, [string]$Created, [string]$RecipeSha = '')
     $text = if ($WriteArgsText) { "$Target|$Fn|$Name|$WriteArgsText|$Created" } else { "$Target|$Fn|$Name|$Created" }
+    if ($RecipeSha) { $text += "|recipe:$RecipeSha" }
     $sha = [System.Security.Cryptography.SHA256]::Create()
     return -join ($sha.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($text)) | Select-Object -First 6 | ForEach-Object { $_.ToString('x2') })
 }

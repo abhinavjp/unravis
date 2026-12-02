@@ -14,6 +14,7 @@
   import TraceSources from './TraceSources.svelte';
   import { CaseApiError, listImports } from '../lib/cases';
   import { listSourceTags } from '../lib/caseTagsApi';
+  import { BLACKBOX_TAG_KIND } from '../lib/blackboxCase';
   import { ALL_SOURCES, NO_SOURCES, SOURCES_TEXT, composeSourceIds, fileSourceIds, reconnectFailedText, savedStillClosed, loadSources, mergeUniverse, saveSources, switchOnNew, toggleOutcome, unselectedLanes, type SourceSelection, type SourceUniverse } from '../lib/tracing/sources';
   import { allLanesVisible, toggleLane } from '../lib/tracing/toolbar';
   import { exportScrub } from '../lib/exportScrub.svelte';
@@ -24,7 +25,7 @@
   import { requestSourcesList } from '../lib/sourcesNav.svelte';
   import { api } from '../lib/api';
   import { fetchLaneDays, runProblem, runSqlLane } from '../lib/lanes';
-  import { decideSqlRead, pickSqlSource, readKey, windowsOfBody, type SqlAutoVerdict, type SqlSource, type SqlStatusKind } from '../lib/tracing/sqlAuto';
+  import { blackboxBlocksBorrowing, decideSqlRead, pickSqlSource, readKey, windowsOfBody, type SqlAutoVerdict, type SqlSource, type SqlStatusKind } from '../lib/tracing/sqlAuto';
   import { SQL_AUTO_TEXT } from '../lib/copy/sqlAutoCopy';
   import SqlLaneStatus from './SqlLaneStatus.svelte';
   import { lazyComponent } from '../lib/lazy';
@@ -205,9 +206,13 @@
     let source: SqlSource | null = null;
     let verdict: SqlAutoVerdict;
     try {
-      const [days, saved] = await Promise.all([fetchLaneDays(caseId), api.sqlConnections()]);
+      const [days, tags] = await Promise.all([fetchLaneDays(caseId), listSourceTags(caseId).catch(() => null)]);
       if (seq !== sqlSeq) return;
-      source = pickSqlSource(days, Array.isArray(saved) ? saved : []);
+      // A Blackbox case with no SQL day and no SQL Server of its own never lists saved connections: nothing would use them.
+      const blocked = blackboxBlocksBorrowing(tags, BLACKBOX_TAG_KIND);
+      const saved = blocked && !days.some((day) => day.kind === 'sql') ? [] : await api.sqlConnections();
+      if (seq !== sqlSeq) return;
+      source = pickSqlSource(days, Array.isArray(saved) ? saved : [], blocked);
       const windows = windowsOfBody(body);
       verdict = decideSqlRead({ source, days, incident: windows?.incident ?? null, reference: windows?.reference ?? null, demo: false, closed: false, enabled: sqlOn || confirmed });
     } catch {

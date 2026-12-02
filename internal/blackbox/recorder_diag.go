@@ -4,15 +4,12 @@ import (
 	"errors"
 	"os"
 	"runtime"
-	"strings"
 	"time"
 )
 
 // diagErrCode is the fixed word for why a round gave no sample. Never err.Error().
 func diagErrCode(err error) string {
 	switch {
-	case errors.Is(err, errHostSlow):
-		return codeHostSlow
 	case errors.Is(err, errHostBusy):
 		return codeHostBusy
 	case errors.Is(err, errGroupPanic):
@@ -35,7 +32,7 @@ func (r *Recorder) diagRound(now time.Time, rd roundDiag, start time.Time, pause
 		return
 	}
 	rd.Total = time.Since(start)
-	interval := time.Duration(effectiveInterval(r.o.Budget, r.o.Config.IntervalSeconds)) * time.Second
+	interval := time.Duration(r.o.Config.IntervalSeconds) * time.Second
 	if r.agg.since.IsZero() {
 		r.agg.since = now
 		r.lastBeat = now
@@ -87,7 +84,10 @@ func (r *Recorder) diagBeat(now time.Time) {
 		avg = a.sumTotal / time.Duration(a.rounds)
 	}
 	base := r.o.Config.IntervalSeconds
-	eff := effectiveInterval(r.o.Budget, base)
+	eff := base
+	if r.o.Budget != nil {
+		eff = r.o.Budget.OptionalInterval()
+	}
 	r.mu.Lock()
 	free, known := r.freePct, r.freeKnown
 	r.mu.Unlock()
@@ -97,7 +97,7 @@ func (r *Recorder) diagBeat(now time.Time) {
 	}
 	d.Line("beat", "rounds", a.rounds, "avg", avg, "max", a.maxTotal, "lagmax", a.maxLag,
 		"missed", a.missed, "errs", a.errs, "hkmax", a.maxHK, "appendmax", a.maxAppend,
-		"suppressed", a.suppressed, "slow", a.slowText(), "interval", base, "effective", eff,
+		"suppressed", a.suppressed, "slow", a.slowText(), "interval", base, "effective", base, "optionalInterval", eff,
 		"cpu", round1(r.lastSelf.CPUPct), "heapMB", toMB(r.lastSelf.HeapInUse), "privateMB", toMB(r.lastSelf.Private),
 		"handles", r.lastSelf.Handles, "free", freeText, "cores", runtime.NumCPU())
 	*a = diagAgg{since: now}
@@ -105,8 +105,7 @@ func (r *Recorder) diagBeat(now time.Time) {
 }
 
 // diagBudget logs what the light budget decided: each finished window with its
-// numbers, any change of the interval with the reason, and the groups put on
-// probation.
+// numbers, any change of the interval with the reason, for optional groups.
 func (r *Recorder) diagBudget(now time.Time) {
 	b, d := r.o.Budget, r.o.Diag
 	if b == nil || d == nil {
@@ -121,13 +120,6 @@ func (r *Recorder) diagBudget(now time.Time) {
 			d.Line("budget", "window", kind, "reason", w.Reason, "cpu", w.CPUPct, "heapMB", w.HeapMB,
 				"privateMB", w.Private, "action", w.Action, "from", w.From, "to", w.To)
 		}
-	}
-	if prob := strings.Join(b.SlowGroups(), ","); prob != r.lastProb {
-		r.lastProb = prob
-		if prob == "" {
-			prob = "none"
-		}
-		d.Line("budget", "probation", prob)
 	}
 }
 
@@ -144,6 +136,6 @@ func (r *Recorder) diagStart() {
 		groups = g.GroupCount()
 	}
 	r.o.Diag.Line("start", "run", r.o.RunID, "os", runtime.GOOS, "cores", runtime.NumCPU(),
-		"interval", r.o.Config.IntervalSeconds, "effective", effectiveInterval(r.o.Budget, r.o.Config.IntervalSeconds),
+		"interval", r.o.Config.IntervalSeconds,
 		"groups", groups, "keepDays", r.o.Config.KeepDays, "maxGB", r.o.Config.MaxGB)
 }

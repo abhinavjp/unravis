@@ -214,14 +214,17 @@ type SampleDoc struct {
 	Rows      any       `json:"rows"`
 }
 
-// StatusDoc is the only SQL thing the host publishes (C11): four fixed fields,
-// no instance name, version or error text. The host reads it strictly, so an
-// extra key would make it report "off".
+// StatusDoc is the only SQL thing the host publishes (C11): four fixed fields
+// plus one optional closed-set word (BL-811), no instance name, version or
+// error text. The host reads it strictly, so an unknown key would make it
+// report "off". Reason is one of FailReasons, present only after a failed
+// connect; an older file without it reads as before.
 type StatusDoc struct {
 	Enabled  bool       `json:"enabled"`
 	State    string     `json:"state"`
 	LastOK   *time.Time `json:"lastOK,omitempty"`
 	Failures int        `json:"failures"`
+	Reason   string     `json:"reason,omitempty"`
 }
 
 // Runner owns one tick loop against one local instance. Everything in it is
@@ -266,15 +269,20 @@ type Runner struct {
 	// the owner's config.
 	MaxBytes int64
 
-	state     State
-	samplers  []Sampler
-	lastRun   map[string]time.Time
-	lastOK    time.Time
-	running   bool
-	skipped   int
-	q         Queryer
-	closeConn func() error
-	connected bool
+	state    State
+	samplers []Sampler
+	lastRun  map[string]time.Time
+	lastOK   time.Time
+	// lastReason is the closed-set word for the last failure (ReasonOf); empty
+	// after a success. reasonLoaded notes that the word left by an earlier run
+	// was read back once, so a restart does not blank why the service is off.
+	lastReason   string
+	reasonLoaded bool
+	running      bool
+	skipped      int
+	q            Queryer
+	closeConn    func() error
+	connected    bool
 	// connectedAt is when the live connection was opened and its ceiling
 	// proved. It drives connExpired.
 	connectedAt time.Time
@@ -537,6 +545,7 @@ func (r *Runner) tick(parent context.Context, now time.Time) error {
 	}
 	if hadSuccess {
 		r.state.OnSuccess()
+		r.lastReason = ""
 	}
 	return r.persist()
 }
@@ -599,7 +608,7 @@ func (r *Runner) reconnect(ctx context.Context) error {
 		q, closeFn, err = DefaultConnectContext(ctx, r.Conn)
 	}
 	if err != nil {
-		return r.fail(err)
+		return r.failPhase(err, true)
 	}
 	// A legacy ConnectFunc has no context parameter; honour cancellation here
 	// so a stop during connect does not proceed to sample on a connection the
@@ -612,6 +621,8 @@ func (r *Runner) reconnect(ctx context.Context) error {
 	r.q, r.closeConn, r.connected = q, closeFn, true
 	r.connectedAt = r.now()
 	if err := CheckCeiling(ctx, r.q); err != nil {
+		// Fixed code only (C10): which gate failed, never driver text.
+		r.logf("connect: rights check: %s", Classify(err).Code)
 		return r.fail(err)
 	}
 	return nil
@@ -642,8 +653,14 @@ func (r *Runner) gateIsOpen(ctx context.Context, g Gate, timeout time.Duration) 
 // fail records one instance failure, drops the connection so the next tick
 // re-checks the ceiling, persists the state, and returns the fixed code. The
 // raw error is classified and then forgotten: it never reaches disk or logs.
-func (r *Runner) fail(err error) error {
+func (r *Runner) fail(err error) error { return r.failPhase(err, false) }
+
+// failPhase is fail with the phase known: connect is true only for a failure
+// to open the connection, the one place "connect" and "timeout" are reported.
+func (r *Runner) failPhase(err error, connect bool) error {
 	e := Classify(err)
+	r.lastReason = ReasonOf(err, connect)
+	r.reasonLoaded = true
 	// A failed C8 proof latches at once whatever its public code (W9-03): an
 	// unreadable proof carries the generic failed code but keeps its origin.
 	ceiling := e.Code == CodeTooManyRights || IsCeilingFailure(err)
@@ -878,8 +895,17 @@ func (r *Runner) writeStatus() error {
 		t := r.lastOK.UTC()
 		last = &t
 	}
+	if !r.reasonLoaded {
+		// Once per process: keep the reason an earlier run left, so a restart
+		// does not blank why the service is backing off or off.
+		r.reasonLoaded = true
+		if r.lastReason == "" && r.state.Failures > 0 {
+			r.lastReason = readReason(r.Dir)
+		}
+	}
 	data, err := json.Marshal(StatusDoc{
 		Enabled: !r.state.AutoOff, State: r.state.State, LastOK: last, Failures: r.state.Failures,
+		Reason: r.lastReason,
 	})
 	if err != nil {
 		return errWriteFailed
@@ -1127,4 +1153,20 @@ func sampleFileHour(name string) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// readReason returns the reason word an earlier run left in status.json, or ""
+// when the file is missing, unreadable, over 4 KiB or holds a word outside the
+// closed set. It is read at most once per process.
+func readReason(dir string) string {
+	f, err := os.Open(StatusPath(dir))
+	if err != nil {
+		return ""
+	}
+	defer func() { _ = f.Close() }()
+	var doc StatusDoc
+	if err := json.NewDecoder(io.LimitReader(f, 4096)).Decode(&doc); err != nil || !ValidReason(doc.Reason) {
+		return ""
+	}
+	return doc.Reason
 }

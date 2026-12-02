@@ -3,18 +3,23 @@ package blackbox
 import (
 	"bufio"
 	"crypto/sha256"
+	"crypto/x509"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
+
+	"api-audit-explorer/internal/bbsql"
 )
 
 // B5: small, checked settings changes with a history, an undo, an automatic roll-back and a hash-chained audit file.
@@ -37,6 +42,14 @@ const (
 	OpCounterAdd    = "counter-add"    // add a PDH path to counters.extra
 	OpCounterRemove = "counter-remove" // take one out
 	OpRollback      = "rollback"       // put the previous settings back (written by RollbackConfig)
+	OpProbePort     = "probe-port"     // BL-811: the TCP port of the local SQL Server (0 clears it)
+	OpProbeInstance = "probe-instance" // BL-811: the name of a local named instance (empty clears it)
+	OpProbeCert     = "probe-cert"     // BL-811: pin the certificate sql-fetch-cert saved, or take the pin away
+	OpSQLProfile    = "sql-profile"    // BL-808: choose the SQL checks to run
+	OpSQLQueryText  = "sql-query-text" // BL-808: switch query text on or off
+
+	OpSQLExtraAdd    = "sql-extra-add"    // add one check id to sql.extras
+	OpSQLExtraRemove = "sql-extra-remove" // take one out
 )
 
 // Reasons added by B5.
@@ -64,17 +77,45 @@ const (
 	auditMaxLines   = 100000
 )
 
+// ConfigChangeDir, ConfigAuditFile and ConfigPendingFile name the history folder and its files.
+const (
+	ConfigChangeDir   = changeDirName
+	ConfigAuditFile   = auditFileName
+	ConfigPendingFile = pendingFileName
+)
+
+// ConfigAuditMaxBytes bounds a remote read by the verifier's line count and line size limits.
+const ConfigAuditMaxBytes = auditMaxLines * auditMaxLine
+
 // changeNow is the clock of the audit file. A variable so tests are exact.
 var changeNow = time.Now
 
 // ChangeOp is one settings change. Zero fields mean "leave as is".
 type ChangeOp struct {
-	Verb     string
-	ID       string // collector id
-	On       *bool
-	EverySec *int // 0 = every sample
-	Path     string
+	Verb      string
+	ID        string // collector id
+	On        *bool
+	EverySec  *int // 0 = every sample
+	Path      string
+	Extra     string // OpSQLExtraAdd, OpSQLExtraRemove: a check id
+	Port      int    // OpProbePort
+	Instance  string // OpProbeInstance
+	Cert      string // OpProbeCert: ProbeCertFetched or ProbeCertOff
+	Profile   string // OpSQLProfile
+	QueryText string // OpSQLQueryText: on or off
 }
+
+// The two words of the cert change. There is no way to name any other file: the pin is always the file sql-fetch-cert wrote.
+const (
+	ProbeCertFetched = "fetched"
+	ProbeCertOff     = "off"
+)
+
+// FetchedCertName is the one file name sql-fetch-cert writes inside the SQL data folder and the cert change pins.
+const FetchedCertName = "server.der"
+
+// FetchedCertPath is where the fetched server certificate lives for a recordings folder.
+func FetchedCertPath(folder string) string { return filepath.Join(SQLDataDir(folder), FetchedCertName) }
 
 // Describe is the fixed one-line text of the change, safe for the audit file (ids and checked paths only).
 func (op ChangeOp) Describe() string {
@@ -98,6 +139,29 @@ func (op ChangeOp) Describe() string {
 		return "counters.extra remove " + op.Path
 	case OpRollback:
 		return "rollback"
+	case OpProbePort:
+		if op.Port == 0 {
+			return "probe.port clear"
+		}
+		return "probe.port " + strconv.Itoa(op.Port)
+	case OpProbeInstance:
+		if op.Instance == "" {
+			return "probe.instance clear"
+		}
+		return "probe.instance " + op.Instance
+	case OpProbeCert:
+		if op.Cert == ProbeCertFetched {
+			return "probe.serverCertificate fetched"
+		}
+		return "probe.serverCertificate off"
+	case OpSQLProfile:
+		return "sql.profile " + op.Profile
+	case OpSQLQueryText:
+		return "sql.queryText " + op.QueryText
+	case OpSQLExtraAdd:
+		return "sql.extras add " + op.Extra
+	case OpSQLExtraRemove:
+		return "sql.extras remove " + op.Extra
 	}
 	return "unknown"
 }
@@ -169,6 +233,71 @@ func (op ChangeOp) Apply(cfg Config) (Config, error) {
 		if len(next) == 0 {
 			out.Counters = nil
 		}
+	case OpProbePort:
+		// Setting a port drops an instance name (the two cannot be set together); 0 takes the port away.
+		out.Probe.Port = op.Port
+		if op.Port != 0 {
+			out.Probe.Instance = ""
+		}
+	case OpProbeInstance:
+		out.Probe.Instance = op.Instance
+		if op.Instance != "" {
+			out.Probe.Port = 0
+		}
+	case OpProbeCert:
+		switch op.Cert {
+		case ProbeCertFetched:
+			p := FetchedCertPath(out.Folder)
+			if err := checkFetchedCert(p); err != nil {
+				return cfg, refused(err.Error())
+			}
+			out.Probe.ServerCertificate = p
+		case ProbeCertOff:
+			out.Probe.ServerCertificate = ""
+		default:
+			return cfg, refused("Say fetched or off.")
+		}
+	case OpSQLProfile:
+		profile := op.Profile
+		switch profile {
+		case SQLProfileStandard:
+			profile = ""
+		case SQLProfileEverything, SQLProfileDeep:
+		default:
+			return cfg, refused("Say standard, everything or deep.")
+		}
+		queryText, _ := out.SQLQueryText()
+		out.setSQLChangeFields(profile, profile == SQLProfileDeep && queryText)
+	case OpSQLQueryText:
+		switch op.QueryText {
+		case "on":
+			if out.SQLProfileName() != SQLProfileDeep {
+				return cfg, refused("Query text can only be turned on when the SQL profile is deep.")
+			}
+			out.setSQLChangeFields(SQLProfileDeep, true)
+		case "off":
+			if out.SQL != nil {
+				out.setSQLChangeFields(out.SQL.Profile, false)
+			}
+		default:
+			return cfg, refused("Say on or off.")
+		}
+	case OpSQLExtraAdd, OpSQLExtraRemove:
+		if !sqlExtraRe.MatchString(op.Extra) {
+			return cfg, refused("A check id is letters and numbers, starting with a lowercase letter, at most 32 characters.")
+		}
+		if op.Verb == OpSQLExtraAdd && !slices.Contains(bbsql.ExtraKinds(), op.Extra) {
+			return cfg, refused("That is not a check the SQL recorder has. Choose one of: " + strings.Join(bbsql.ExtraKinds(), ", ") + ".")
+		}
+		var extras []string
+		if out.SQL != nil {
+			extras = slices.DeleteFunc(slices.Clone(out.SQL.Extras), func(x string) bool { return x == op.Extra })
+		}
+		if op.Verb == OpSQLExtraAdd {
+			extras = append(extras, op.Extra)
+			slices.Sort(extras)
+		}
+		out.setSQLExtras(extras)
 	default:
 		return cfg, refused("That change is not one the Blackbox makes.")
 	}
@@ -176,6 +305,37 @@ func (op ChangeOp) Apply(cfg Config) (Config, error) {
 		return cfg, refused("The settings would not be valid: " + oneLine(err.Error()))
 	}
 	return out, nil
+}
+
+// setSQLExtras replaces the extras and drops the block when nothing is left in it. Validate checks the list.
+func (c *Config) setSQLExtras(extras []string) {
+	if c.SQL == nil {
+		if len(extras) == 0 {
+			return
+		}
+		c.SQL = &SQLSettings{}
+	}
+	c.SQL.Extras = slices.Clip(extras)
+	if len(extras) == 0 {
+		c.SQL.Extras = nil
+	}
+	if c.SQL.Profile == "" && !c.SQL.QueryText && len(extras) == 0 && c.SQL.QueryTextMaxChars == 0 {
+		c.SQL = nil
+	}
+}
+
+// setSQLChangeFields leaves extras and the query text size cap as they are.
+func (c *Config) setSQLChangeFields(profile string, queryText bool) {
+	if c.SQL == nil {
+		if profile == "" && !queryText {
+			return
+		}
+		c.SQL = &SQLSettings{}
+	}
+	c.SQL.Profile, c.SQL.QueryText = profile, queryText
+	if profile == "" && !queryText && len(c.SQL.Extras) == 0 && c.SQL.QueryTextMaxChars == 0 {
+		c.SQL = nil
+	}
 }
 
 func oneLine(s string) string {
@@ -225,7 +385,7 @@ func (l AuditLine) computeHash() string {
 }
 
 // ReadAudit returns the audit lines and the first problem in the chain ("" when it verifies).
-func ReadAudit(dir string) (lines []AuditLine, problem string, err error) {
+func ReadAudit(dir string) ([]AuditLine, string, error) {
 	f, err := os.Open(filepath.Join(dir, auditFileName)) //nolint:gosec // the program folder, administrators only
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, "", nil
@@ -234,7 +394,12 @@ func ReadAudit(dir string) (lines []AuditLine, problem string, err error) {
 		return nil, "", err
 	}
 	defer func() { _ = f.Close() }()
-	sc := bufio.NewScanner(f)
+	return VerifyAudit(f)
+}
+
+// VerifyAudit returns the verified prefix and the first problem in the chain, if any.
+func VerifyAudit(r io.Reader) (lines []AuditLine, problem string, err error) {
+	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 0, 4096), auditMaxLine)
 	prev := ""
 	for sc.Scan() {
@@ -431,6 +596,37 @@ type ChangeResult struct {
 	Config    Config
 }
 
+// maxFetchedCert caps what a fetched certificate file may be: a server certificate is a few KB.
+const maxFetchedCert = 64 * 1024
+
+// MaxFetchedCertBytes is the same cap for the command that writes the file.
+const MaxFetchedCertBytes = maxFetchedCert
+
+// checkFetchedCert proves the file the pin would name is a plain file holding one X.509 certificate, so a pin can never point at
+// nothing, a folder or junk. The messages are fixed text.
+func checkFetchedCert(path string) error {
+	fi, err := os.Lstat(path)
+	if err != nil {
+		return errors.New("There is no fetched certificate yet. Run sql-fetch-cert first.") //nolint:staticcheck // ST1005: shown to the person as a sentence
+	}
+	if !fi.Mode().IsRegular() || fi.Size() == 0 || fi.Size() > maxFetchedCert {
+		return errors.New("The fetched certificate file is not usable. Run sql-fetch-cert again.") //nolint:staticcheck // ST1005: shown to the person as a sentence
+	}
+	f, err := os.Open(path) //nolint:gosec // path is the recorder's own fetched-certificate file, checked above as a plain file
+	if err != nil {
+		return errors.New("The fetched certificate file could not be read.") //nolint:staticcheck // ST1005: shown to the person as a sentence
+	}
+	defer func() { _ = f.Close() }()
+	raw, err := io.ReadAll(io.LimitReader(f, maxFetchedCert+1))
+	if err != nil || len(raw) > maxFetchedCert {
+		return errors.New("The fetched certificate file could not be read.") //nolint:staticcheck // ST1005: shown to the person as a sentence
+	}
+	if _, err := x509.ParseCertificate(raw); err != nil {
+		return errors.New("The fetched certificate file is not a certificate. Run sql-fetch-cert again.") //nolint:staticcheck // ST1005: shown to the person as a sentence
+	}
+	return nil
+}
+
 // ChangeConfig makes one change to the installed settings: checked, applied, watched, and rolled back by itself when the
 // recorder is not healthy within a minute. It needs administrator rights and an installed recorder.
 func (m *Manager) ChangeConfig(op ChangeOp) (ChangeResult, error) {
@@ -446,7 +642,7 @@ func (m *Manager) RollbackConfig() (ChangeResult, error) {
 		if err != nil {
 			return snap, &ApplyError{Reason: ReasonNothingToRollBack, Message: "There is no earlier change to go back to."}
 		}
-		// Only collectors and counters.extra come back; the port, bind address, folder and the rest stay as they are now.
+		// Restore the settings managed by config set.
 		c, terr := tunables(cur, snap)
 		if terr != nil {
 			return cur, refused("The earlier settings no longer fit the settings now in force.")
@@ -503,9 +699,7 @@ func touchLock(dir string) {
 	_ = os.Chtimes(filepath.Join(dir, lockFileName), now, now)
 }
 
-// tunables returns cur with only the settings a change may touch (collectors and counters.extra) taken from from. A
-// roll-back or a recovery never brings back anything else: an administrator may have changed the port, the bind
-// address or the folder since, and that must stay.
+// tunables restores the config set fields from the snapshot and keeps the administrator's other settings.
 func tunables(cur, from Config) (Config, error) {
 	d1, err := cur.Marshal()
 	if err != nil {
@@ -524,6 +718,17 @@ func tunables(cur, from Config) (Config, error) {
 		return cur, err
 	}
 	out.Collectors, out.Counters = src.Collectors, src.Counters
+	out.Probe.Port, out.Probe.Instance, out.Probe.ServerCertificate = src.Probe.Port, src.Probe.Instance, src.Probe.ServerCertificate
+	if src.SQL != nil {
+		out.setSQLChangeFields(src.SQL.Profile, src.SQL.QueryText)
+	} else {
+		out.setSQLChangeFields("", false)
+	}
+	var extras []string
+	if src.SQL != nil {
+		extras = src.SQL.Extras
+	}
+	out.setSQLExtras(extras)
 	return out, out.Validate()
 }
 
@@ -760,13 +965,14 @@ func (m *Manager) History() (ConfigHistory, error) {
 	if err != nil {
 		return ConfigHistory{}, errors.New("The change history could not be read. Run this as an administrator") //nolint:staticcheck // shown to the person as a sentence
 	}
-	h := ConfigHistory{Verified: problem == "", Problem: problem}
+	_, pendingErr := os.Stat(filepath.Join(dir, pendingFileName))
+	return HistoryFromAudit(lines, problem, pendingErr == nil), nil
+}
+
+// HistoryFromAudit keeps the newest changes from the verified prefix.
+func HistoryFromAudit(lines []AuditLine, problem string, pending bool) ConfigHistory {
 	if len(lines) > historyKeep {
 		lines = lines[len(lines)-historyKeep:]
 	}
-	h.Lines = lines
-	if _, err := os.Stat(filepath.Join(dir, pendingFileName)); err == nil {
-		h.Pending = true
-	}
-	return h, nil
+	return ConfigHistory{Lines: lines, Verified: problem == "", Problem: problem, Pending: pending}
 }

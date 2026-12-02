@@ -15,6 +15,11 @@ const PauseFileName = "PAUSE"
 // PausePath is the pause file of a state folder.
 func PausePath(stateDir string) string { return filepath.Join(stateDir, PauseFileName) }
 
+// AgentPausePath is the pause file for one agent.
+func AgentPausePath(stateDir, name string) string {
+	return filepath.Join(AgentsDir(stateDir), name+".pause")
+}
+
 // IsPaused says whether the pause file of the state folder exists.
 func IsPaused(stateDir string) bool {
 	_, err := os.Stat(PausePath(stateDir))

@@ -68,7 +68,9 @@ func (b *Bridge) Call(ctx context.Context, name string, args json.RawMessage) (a
 // agents, IP addresses) follow the option; the command line of a person passes WithIdentifiers(true), the operator policy of the app.
 func NewLocal(handler http.Handler, token string, opts ...Option) *Bridge {
 	client := &http.Client{Transport: localTransport{handler}, CheckRedirect: func(*http.Request, []*http.Request) error { return errors.New("redirect refused") }}
-	return newBridge(func() (string, string, error) { return "http://127.0.0.1", token, nil }, client, opts...)
+	b := newBridge(func() (string, string, error) { return "http://127.0.0.1", token, nil }, client, opts...)
+	b.bb = bbShared
+	return b
 }
 
 // localTransport sends a request straight to a handler.

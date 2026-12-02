@@ -2,6 +2,7 @@
   import { tick } from 'svelte';
   import { BlackboxError, blackboxApi, refusalText, removeConfirmed, type BlackboxItem, type RemoveAnswer, type ThisPc } from '../lib/blackbox';
   import { BB_REFUSAL, BB_TEXT as T } from '../lib/copy/blackboxCopy';
+  import { clearTourSeen } from '../lib/blackboxTour';
 
   // Remove a Blackbox. On this PC: stop and uninstall the service, keep or delete the recordings (typing the name
   // turns that button on). On another server Unravis does nothing there: it shows the two commands and can forget the place.
@@ -38,7 +39,10 @@
     if (busy || !ready) return;
     phase = { kind: 'working' };
     try {
-      const answer: RemoveAnswer = await blackboxApi.remove(deleteRecordings, typed);
+      const deleting = deleteRecordings;
+      const answer: RemoveAnswer = await blackboxApi.remove(deleting, typed);
+      // A reset (recordings deleted, or a place forgotten below) starts over, so the tour may show again.
+      if (deleting) clearTourSeen(item.id);
       phase = { kind: 'done', text: answer.recordingsDeleted ? T.removedDeleted(answer.filesDeleted) : T.removedKept };
     } catch (error) {
       phase = { kind: 'failed', text: refusalText(error, BB_REFUSAL) };
@@ -49,6 +53,7 @@
     phase = { kind: 'working' };
     try {
       await blackboxApi.forget(item.id);
+      clearTourSeen(item.id); // a reset, see above
       phase = { kind: 'done', text: T.forgotten };
     } catch (error) {
       // 404: another window already took it out of the list. There is nothing left to forget, so the way on is the list.

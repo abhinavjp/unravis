@@ -60,7 +60,7 @@ func (locksSampler) Decode(rows []Row) (any, bool, error) {
 		return nil, false, err
 	}
 	for _, l := range out {
-		if !lockTypeRe.MatchString(l.Type) || !lockModeRe.MatchString(l.Mode) || !lockTypeRe.MatchString(l.Status) {
+		if !ValidLockCount(l) {
 			return nil, false, errLockShape
 		}
 	}

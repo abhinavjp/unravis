@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "highlights": [
+    {
+      "label": "Blackbox",
+      "text": "Narrow-screen and wording fixes found by screenshot review of the Blackbox lanes, the Redis and Mongo connect popups and the What happened tour: lane time labels no longer overlap on a phone, the empty password box no longer says Not shown again, the tutorial button is not offered when the recording could not be read, and the connect popups show the result in view."
+    }
+  ],
+  "changes": [
+    "Redis and Mongo connect popups now refuse an address that has a login in it, show a replacing note, and only offer Replace when a password is saved."
+  ]
+}

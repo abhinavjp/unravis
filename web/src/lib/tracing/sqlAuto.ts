@@ -23,17 +23,31 @@ const needsPassword = (item: SavedSqlConnection): boolean => item.auth === 'sql'
 /**
  * The case's SQL source. The newest saved SQL day names the connection (by label) and the database it was read from. A case with no
  * saved day uses the only saved connection there is, if there is exactly one. Anything else has no source: the person picks in Sources.
+ * A case that uses a Blackbox recording and has no SQL day of its own never borrows a saved connection: the recorder already holds that
+ * data, so the case must not read or ask for a database it never chose.
  */
-export function pickSqlSource(days: readonly LaneDay[], saved: readonly SavedSqlConnection[]): SqlSource | null {
+export function pickSqlSource(days: readonly LaneDay[], saved: readonly SavedSqlConnection[], caseUsesBlackbox = false): SqlSource | null {
   const newest = newestDay(days.filter((day) => day.kind === 'sql'));
   if (newest) {
     const match = saved.find((item) => labelOf(item) === newest.label);
     if (!match) return null;
     return { connectionId: match.id, label: labelOf(match), database: newest.database || match.database, needsPassword: needsPassword(match), remembered: true };
   }
-  if (saved.length !== 1) return null;
+  if (caseUsesBlackbox || saved.length !== 1) return null;
   const only = saved[0];
   return { connectionId: only.id, label: labelOf(only), database: only.database, needsPassword: needsPassword(only), remembered: false };
+}
+
+/** The tag kind the Sources wizard gives a SQL Server the person chose for the case. */
+export const SQL_SERVER_TAG_KIND = 'sql-server';
+
+/**
+ * True when the Timeline must not borrow a saved SQL connection by itself: the case uses a Blackbox and the person chose no SQL Server of
+ * their own for it. Unreadable tags (null) count as true, so a failed list never reads a connection the case may not want.
+ */
+export function blackboxBlocksBorrowing(tags: readonly { kind: string }[] | null, blackboxKind: string): boolean {
+  if (tags === null) return true;
+  return tags.some((tag) => tag.kind === blackboxKind) && !tags.some((tag) => tag.kind === SQL_SERVER_TAG_KIND);
 }
 
 /** What the line above the chart says about the database. */

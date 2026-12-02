@@ -539,6 +539,34 @@ try {
     G merge -q --no-ff --no-edit promote2
     $side2 = Get-PromotionSideCommits $g (G rev-parse HEAD).Trim()
     Assert-That 'train: a merge of master with extra changes is refused' (@($side2 | Where-Object { $_.Sha -eq $bad -and -not $_.Ok }).Count -eq 1) (($side2 | ForEach-Object { "$($_.Sha.Substring(0,7)) $($_.Kind) $($_.Ok) $($_.Why)" }) -join '; ')
+    # A "merge master in" whose conflicts are only inside the three generated web folders (develop does not keep them in step with master)
+    # is accepted when it differs from git's own result only there; a conflict or an extra change anywhere else is still refused.
+    function Get-GenSide([string]$Branch, [bool]$OutsideConflict, [bool]$Extra) {
+        $gj = Join-Path $g 'web/dist/assets/g.js'
+        G checkout -q -b "hg-$Branch" $h
+        $null = New-Item -ItemType Directory -Path (Split-Path $gj) -Force
+        Set-Content -LiteralPath $gj 'master'; if ($OutsideConflict) { Set-Content -LiteralPath (Join-Path $g 'conflict.txt') 'master' }
+        G add -A; G commit -q -m "master side $Branch"
+        $hg = (G rev-parse HEAD).Trim()
+        G checkout -q -b $Branch $d2
+        $null = New-Item -ItemType Directory -Path (Split-Path $gj) -Force
+        Set-Content -LiteralPath $gj 'develop'; if ($OutsideConflict) { Set-Content -LiteralPath (Join-Path $g 'conflict.txt') 'develop' }
+        G add -A; G commit -q -m "develop side $Branch"
+        git -C $g -c user.name=t -c user.email=t@t -c commit.gpgsign=false merge --no-commit $hg *> $null   # conflicts, by design
+        Set-Content -LiteralPath $gj 'master'; if ($OutsideConflict) { Set-Content -LiteralPath (Join-Path $g 'conflict.txt') 'master' }
+        if ($Extra) { Set-Content -LiteralPath (Join-Path $g 'evil.txt') 'e' }
+        G add -A; G commit -q -m "Merge master into $Branch"
+        $mg = (G rev-parse HEAD).Trim()
+        G checkout -q $hg
+        G merge -q --no-ff --no-edit $Branch
+        return @{ Merge = $mg; Side = (Get-PromotionSideCommits $g (G rev-parse HEAD).Trim()) }
+    }
+    $gs = Get-GenSide 'genok' $false $false
+    Assert-That 'train: a merge of master whose only conflicts are in the generated web folders is accepted' (@($gs.Side | Where-Object { $_.Sha -eq $gs.Merge -and $_.Kind -eq 'mergein' -and $_.Ok }).Count -eq 1) (($gs.Side | ForEach-Object { "$($_.Sha.Substring(0,7)) $($_.Kind) $($_.Ok) $($_.Why)" }) -join '; ')
+    $gs = Get-GenSide 'genextra' $false $true
+    Assert-That 'train: a generated-folder conflict merge with an extra file outside the folders is refused' (@($gs.Side | Where-Object { $_.Sha -eq $gs.Merge -and -not $_.Ok }).Count -eq 1) (($gs.Side | ForEach-Object { "$($_.Sha.Substring(0,7)) $($_.Kind) $($_.Ok) $($_.Why)" }) -join '; ')
+    $gs = Get-GenSide 'genout' $true $false
+    Assert-That 'train: a conflict outside the generated folders is refused even when a generated file conflicts too' (@($gs.Side | Where-Object { $_.Sha -eq $gs.Merge -and -not $_.Ok }).Count -eq 1) (($gs.Side | ForEach-Object { "$($_.Sha.Substring(0,7)) $($_.Kind) $($_.Ok) $($_.Why)" }) -join '; ')
     # A merge on the develop side whose second parent is not on master (a side branch merged without a pull request) is refused.
     G checkout -q -b side $d1
     Set-Content -LiteralPath (Join-Path $g 's.txt') 's'; G add -A; G commit -q -m S
@@ -1061,6 +1089,115 @@ try {
         Assert-That 'run log: a check mark printed as UTF-8 reaches the screen and the saved log intact' ($seen8.Count -eq 1 -and $seen8[0] -eq "$mark ok" -and $saved8.Count -eq 1 -and $saved8[0].EndsWith("$mark ok")) (($seen8 + $saved8) -join '|')
     } finally { [Console]::OutputEncoding = $prevEnc }
     Assert-That 'bootstrap: CI logs are saved only after the locks are free' ($rel2 -match '(?s)\$osLock\.Dispose\(\) \}\s*#[^\r\n]*\r?\n\s*if \(-not \$CheckOnly -and \$st[^\r\n]*Save-ReleaseRunLogs')
+
+    # ---- What's new notes: a release needs them, or a written reason (owner rule 2026-11-30) ---------------------------------------
+    Assert-That 'whatsnew reason: empty, one word and filler are not a reason' (-not (Get-NoUserVisibleChangeReason $null) -and -not (Get-NoUserVisibleChangeReason '   ') -and -not (Get-NoUserVisibleChangeReason 'n/a') -and -not (Get-NoUserVisibleChangeReason 'nothing to see') -and -not (Get-NoUserVisibleChangeReason 'ci only'))
+    Assert-That 'whatsnew reason: a sentence is kept, trimmed and on one line' ((Get-NoUserVisibleChangeReason "  only CI and  release scripts`nchanged ") -eq 'only CI and release scripts changed')
+    $wnRoot = Join-Path $root 'wn-tree'
+    foreach ($d in 'web\dist\releases', 'web\public\releases') { New-Item -ItemType Directory -Force -Path (Join-Path $wnRoot $d) | Out-Null }
+    function Set-WnNotes([string]$Which, [string]$Json) { Set-Content -LiteralPath (Join-Path $wnRoot "web\$Which\releases\notes.json") -Value $Json -NoNewline }
+    $wnFull = '{"schema":1,"releases":[{"version":"0.1.0-rc.9","date":"2026-01-02","headline":"h","highlights":[{"text":"A real highlight."}],"changes":[]},{"version":"0.1.0-rc.8","date":"2026-01-01","headline":"h","highlights":[],"changes":["A line."]},{"version":"0.1.0-rc.7","date":"2026-01-01","headline":"h","highlights":[],"changes":[]}]}'
+    Set-WnNotes 'dist' $wnFull; Set-WnNotes 'public' $wnFull
+    $s = Get-WhatsNewStatus $wnRoot '0.1.0-rc.9'
+    Assert-That 'whatsnew status: an entry with a highlight in the shipped file is present' ($s.Ok -and $s.State -eq 'present')
+    Assert-That 'whatsnew status: an entry with only change lines is present, and a leading v is accepted' ((Get-WhatsNewStatus $wnRoot 'v0.1.0-rc.8').Ok)
+    $s = Get-WhatsNewStatus $wnRoot '0.1.0-rc.7'
+    Assert-That 'whatsnew status: an entry with nothing in it is not notes' (-not $s.Ok -and $s.State -eq 'empty')
+    $s = Get-WhatsNewStatus $wnRoot '0.1.0-rc.10'
+    Assert-That 'whatsnew status: a version with no entry is missing (rc.70 to rc.74 shipped like this)' (-not $s.Ok -and $s.State -eq 'missing')
+    $wnStub = '{"schema":1,"releases":[{"version":"0.1.0-rc.11","date":"2026-01-03","headline":"TODO"},{"version":"0.1.0-rc.12","date":"2026-01-03","headline":"h","highlights":[{"text":""}],"changes":[" "]}]}'
+    Set-WnNotes 'dist' $wnStub; Set-WnNotes 'public' $wnStub
+    Assert-That 'whatsnew status: an entry with no arrays, or only blank text, is not notes' (-not (Get-WhatsNewStatus $wnRoot '0.1.0-rc.11').Ok -and -not (Get-WhatsNewStatus $wnRoot '0.1.0-rc.12').Ok)
+    Assert-That 'whatsnew promote: a stub entry with no real text does not count as prepared' ((Get-WhatsNewPromoteVerdict @() $wnStub @('v0.1.0-rc.10') $null).State -eq 'missing')
+    Set-WnNotes 'dist' '{"schema":1,"releases":[]}'; Set-WnNotes 'public' $wnFull
+    $s = Get-WhatsNewStatus $wnRoot '0.1.0-rc.9'
+    Assert-That 'whatsnew status: written in web/public but not in web/dist (the copy the app reads) is not promoted' (-not $s.Ok -and $s.State -eq 'not-promoted' -and $s.Message -match 'Promote again')
+    Set-WnNotes 'dist' 'not json {'
+    Assert-That 'whatsnew status: a notes file that cannot be read is a failure, not "fine"' ((Get-WhatsNewStatus $wnRoot '0.1.0-rc.9').State -eq 'unreadable')
+    Remove-Item -LiteralPath (Join-Path $wnRoot 'web\dist\releases\notes.json')
+    Assert-That 'whatsnew status: no notes file at all is missing' ((Get-WhatsNewStatus (Join-Path $root 'no-such-tree') '0.1.0-rc.9').State -eq 'missing')
+    Assert-That 'whatsnew help: names the fix and the explicit declaration' ((Get-WhatsNewMissingHelp '0.1.0-rc.75' 'missing') -match 'Prepare-WhatsNew\.ps1' -and (Get-WhatsNewMissingHelp '0.1.0-rc.75' 'missing') -match '-NoUserVisibleChange')
+    $realNotes = Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'web\public\releases\notes.json'
+    foreach ($n70 in 70..74) { $e70 = Read-WhatsNewEntry $realNotes "0.1.0-rc.$n70"; Assert-That "whatsnew backfill: rc.$n70 has its entry in web/public/releases/notes.json" ($e70.Entry -and (@($e70.Entry.highlights).Count + @($e70.Entry.changes).Count) -gt 0) }
+
+    # Promote-Develop's verdict (no GitHub): "nothing waiting" used to be fine even when no notes were written for the next release.
+    $tagsWn = @('v0.1.0-rc.7', 'v0.1.0-rc.8', 'v0.1.0-rc.9')
+    $vw = Get-WhatsNewPromoteVerdict @('a.json') $wnFull $tagsWn ''
+    Assert-That 'promote notes: waiting note files stop it' (-not $vw.Ok -and $vw.State -eq 'waiting')
+    $vw = Get-WhatsNewPromoteVerdict @('a.json') $wnFull $tagsWn 'only CI and release scripts changed'
+    Assert-That 'promote notes: waiting note files stop it even with a declaration (they ARE a visible change)' (-not $vw.Ok -and $vw.State -eq 'waiting')
+    $vw = Get-WhatsNewPromoteVerdict @() $wnFull $tagsWn ''
+    Assert-That 'promote notes: nothing waiting and no entry newer than the newest tag stops it (the old check let this through)' (-not $vw.Ok -and $vw.State -eq 'missing' -and $vw.Message -match '-NoUserVisibleChange')
+    $wnNext = $wnFull -replace '"releases":\[', '"releases":[{"version":"0.1.0-rc.10","date":"2026-01-03","headline":"h","highlights":[{"text":"New."}],"changes":[]},'
+    $vw = Get-WhatsNewPromoteVerdict @() $wnNext $tagsWn ''
+    Assert-That 'promote notes: an entry newer than the newest tag passes' ($vw.Ok -and $vw.State -eq 'prepared')
+    $wnEmptyNext = $wnFull -replace '"releases":\[', '"releases":[{"version":"0.1.0-rc.10","date":"2026-01-03","headline":"h","highlights":[],"changes":[]},'
+    Assert-That 'promote notes: an empty entry for the next version is not notes' (-not (Get-WhatsNewPromoteVerdict @() $wnEmptyNext $tagsWn '').Ok)
+    $vw = Get-WhatsNewPromoteVerdict @() $wnFull $tagsWn 'only CI and release scripts changed'
+    Assert-That 'promote notes: a written reason passes, and the verdict says it was declared' ($vw.Ok -and $vw.State -eq 'declared' -and $vw.Message -match 'only CI and release scripts changed')
+    Assert-That 'promote notes: a one-word reason does not pass' (-not (Get-WhatsNewPromoteVerdict @() $wnFull $tagsWn 'skip').Ok)
+    Assert-That 'promote notes: no notes file on the commit stops it' (-not (Get-WhatsNewPromoteVerdict @() '' $tagsWn '').Ok)
+    Assert-That 'promote notes: a notes file that cannot be read stops it' ((Get-WhatsNewPromoteVerdict @() 'not json {' $tagsWn '').State -eq 'unreadable')
+    Assert-That 'promote notes: no release tags yet, any entry passes' ((Get-WhatsNewPromoteVerdict @() $wnFull @() '').Ok)
+
+    # The scripts use them: the gate sits in Release.ps1 Preflight before the CI wait, and -SkipNotesCheck can no longer switch the check off.
+    $relWn = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'Release.ps1')
+    $proWn = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'Promote-Develop.ps1')
+    Assert-That 'release: has -NoUserVisibleChange as a string (a reason), not a bare switch' ($relWn -match '\[string\]\$NoUserVisibleChange')
+    Assert-That 'release: Preflight fails without notes, before the CI wait' ($relWn -match '(?s)Get-WhatsNewStatus \$repoRoot \$Version.*?else \{ Fail \(Get-WhatsNewMissingHelp.*?Wait-CiGreen \$head')
+    Assert-That 'release: the declaration and the notes state go into the preflight-ok audit entry' ($relWn -match "event = 'preflight-ok'[^\r\n]*whatsnew =[^\r\n]*no_user_visible_change =")
+    Assert-That 'promote: -SkipNotesCheck stops with a pointer to -NoUserVisibleChange instead of skipping the check' ($proWn -match 'if \(\$SkipNotesCheck\) \{ Stop-Here "[^"]*-NoUserVisibleChange' -and $proWn -notmatch 'and -not \$SkipNotesCheck')
+    Assert-That 'promote: the notes verdict is taken before the dry run ends' ($proWn -match '(?s)Get-WhatsNewPromoteVerdict.*?if \(\$DryRun\)')
+    Assert-That 'prepare-whatsnew: commits through New-OwnedPathsCommit (hooks off, commit read back)' ((Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'Prepare-WhatsNew.ps1')) -match 'New-OwnedPathsCommit \$paths')
+
+    # BL-761 hook gap: a pre-commit hook that stages generated web files used to ride into the commit; the check was made before the commit.
+    Assert-That 'owned paths: a file under an owned folder is owned, a neighbour with the same prefix is not' ((@(Get-PathsOutsideOwned @('web/public/whatsnew/rc1/a.jpg', 'web/public/whatsnew2/a.jpg', 'web/dist/a.js') @('web/public/whatsnew')) -join ',') -eq 'web/public/whatsnew2/a.jpg,web/dist/a.js')
+    function New-WnRepo([string]$Name, [bool]$WithHook) {
+        $dir = Join-Path $root $Name
+        New-Item -ItemType Directory -Force -Path $dir | Out-Null
+        Push-Location $dir
+        try {
+            & git init -q 2>&1 | Out-Null
+            & git config user.email 'wn@example.invalid'; & git config user.name 'wn test'; & git config commit.gpgsign false; & git config core.autocrlf false
+            New-Item -ItemType Directory -Force -Path 'web/public/releases', 'web/dist', 'docs/whatsnew/fragments' | Out-Null
+            Set-Content -LiteralPath 'web/public/releases/notes.json' -Value '{}' -NoNewline
+            Set-Content -LiteralPath 'web/dist/app.js' -Value 'old' -NoNewline
+            Set-Content -LiteralPath 'docs/whatsnew/fragments/.keep' -Value '' -NoNewline
+            & git add -A; & git commit -q -m init 2>&1 | Out-Null
+            if ($WithHook) {
+                $hook = Join-Path $dir '.git/hooks/pre-commit'
+                Set-Content -LiteralPath $hook -Value "#!/bin/sh`necho rebuilt > web/dist/app.js`ngit add web/dist/app.js`n" -NoNewline
+                if (-not $IsWindows) { & chmod +x $hook }
+            }
+        } finally { Pop-Location }
+        return $dir
+    }
+    $ownedWn = @('docs/whatsnew/fragments', 'web/public/releases/notes.json', 'web/public/whatsnew')
+    $repoOld = New-WnRepo 'wn-repo-old' $true
+    Push-Location $repoOld
+    try {
+        Set-Content -LiteralPath 'web/public/releases/notes.json' -Value '{"a":1}' -NoNewline
+        & git add --all -- web/public/releases/notes.json; & git commit -q -m 'old way' 2>&1 | Out-Null     # the old behaviour: a plain commit after a clean "staged" check
+        $oldFiles = @(& git diff-tree --no-commit-id --name-only -r HEAD)
+        Assert-That 'owned paths: the OLD plain commit lets a pre-commit hook put generated web files into the commit' ($oldFiles -contains 'web/dist/app.js') ($oldFiles -join ',')
+    } finally { Pop-Location }
+    $repoNew = New-WnRepo 'wn-repo-new' $true
+    Push-Location $repoNew
+    try {
+        Set-Content -LiteralPath 'web/public/releases/notes.json' -Value '{"a":1}' -NoNewline
+        $r = New-OwnedPathsCommit $ownedWn 'notes'
+        $newFiles = @(& git diff-tree --no-commit-id --name-only -r HEAD)
+        Assert-That 'owned paths: the new commit runs with hooks off and holds only the owned files' ($r.State -eq 'committed' -and ($newFiles -join ',') -eq 'web/public/releases/notes.json') "$($r.State) $($newFiles -join ',')"
+        Assert-That 'owned paths: the hook did not touch the generated file' ((Get-Content -Raw -LiteralPath 'web/dist/app.js') -eq 'old')
+        $r = New-OwnedPathsCommit $ownedWn 'again'
+        Assert-That 'owned paths: nothing new to commit is reported, not committed' ($r.State -eq 'nothing')
+        Set-Content -LiteralPath 'web/public/releases/notes.json' -Value '{"a":2}' -NoNewline
+        Set-Content -LiteralPath 'web/dist/app.js' -Value 'changed' -NoNewline
+        & git add web/dist/app.js
+        $headBefore = (& git rev-parse HEAD)
+        $r = New-OwnedPathsCommit $ownedWn 'stray'
+        Assert-That 'owned paths: a generated file already staged is refused, nothing is committed and the index is cleared' ($r.State -eq 'stray-staged' -and $r.Stray -contains 'web/dist/app.js' -and (& git rev-parse HEAD) -eq $headBefore -and -not @(& git diff --cached --name-only).Count)
+    } finally { Pop-Location }
 } finally {
     Remove-Item Env:UNRAVIS_RELEASE_DATA -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue

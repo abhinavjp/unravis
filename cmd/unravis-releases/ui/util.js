@@ -3,15 +3,21 @@
 // Everything that writes HTML goes through esc() or a number, so no page text is ever read as markup.
 const $ = (sel, root) => (root || document).querySelector(sel);
 const $$ = (sel, root) => Array.from((root || document).querySelectorAll(sel));
+const ts = (v) => (typeof v === 'number' ? v : Date.parse(v));
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const WORD = { passed: 'Passed', failed: 'Failed', running: 'Running', waiting: 'Waiting', stopped: 'Stopped', skipped: 'Skipped', unknown: 'Not recorded here' };
 // The server says "not-recorded"; the page says "unknown".
 const norm = (s) => (s === 'not-recorded' ? 'unknown' : s || 'unknown');
 
-const ico = (n, cls) => `<svg class="ic ${cls || ''}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
-const sic = (s, cls) => { s = norm(s); return `<span class="sic c-${s} ${cls || ''}" title="${esc(WORD[s] || s)}">${ico(s, s === 'running' ? 'spin' : '')}<span class="sr">${esc(WORD[s] || s)}</span></span>`; };
-const st = (s, label) => { s = norm(s); return `<span class="st c-${s}" title="${esc(WORD[s] || s)}">${ico(s, s === 'running' ? 'spin' : '')}<span class="st-l">${esc(label || WORD[s] || s)}</span></span>`; };
+const ico = (n, cls = '') => `<svg class="ic${n === 'running' ? ' spin' : ''}${cls ? ' ' + cls : ''}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+const statusIcon = (s) => ico(s === 'finished' ? 'clock' : s);
+const sic = (s, cls = '') => { s = norm(s); return `<span class="sic c-${s} ${cls}" title="${esc(WORD[s] || s)}">${statusIcon(s)}<span class="sr">${esc(WORD[s] || s)}</span></span>`; };
+const st = (s, label) => { s = norm(s); return `<span class="st c-${s}" title="${esc(label || WORD[s] || s)}">${statusIcon(s)}<span class="st-l">${esc(label || WORD[s] || s)}</span></span>`; };
+const queueCounts = (running, waiting, held = 0) => `${running - held} running${held ? ` · ${held} on hold` : ''} · ${waiting} waiting`;
+const fold = (id, label, summary, body, open) => `<details class="disclosure" id="${esc(id)}" data-cover${open ? ' open data-open-default' : ''}>
+  <summary>${ico('chev')}<strong>${esc(label)}</strong>${summary ? ` <span>${esc(summary)}</span>` : ''}</summary>
+  <div class="disclosure-body">${body}</div></details>`;
 
 const short = (sha) => (sha ? String(sha).slice(0, 7) : '');
 const WF = { 'fast-gate.yml': 'Fast gate', 'ci.yml': 'Full CI' };
@@ -39,7 +45,8 @@ const subject = (r) => (r.pr ? `PR ${r.pr}` : `Push to ${r.branch || 'a branch'}
 
 const SLOT_TITLE = 'Slots are numbered in the order jobs started.';
 const CHANGE_TITLE = 'A change is a pull request that was merged into the branch. One run can check several changes together.';
-const machineLink = (name) => `<a class="mono" href="#/machines" title="See the machines that run checks">${esc(name)}</a>`;
+// On the Machines page itself the name is plain text: a link to the page you are on does nothing.
+const machineLink = (name) => (typeof location !== 'undefined' && (location.hash || '').startsWith('#/machines')) ? `<span class="mono">${esc(name)}</span>` : `<a class="mono" href="#/machines" title="See the machines that run checks">${esc(name)}</a>`;
 const slotLabel = (slot, slots) => `<span title="${SLOT_TITLE}">slot ${esc(slot)} of ${esc(slots)}</span>`;
 const slotSquares = (slots, busy) => `<span class="slots" aria-hidden="true">${Array.from({ length: slots }, (_, i) => `<i${i < busy ? ' class="busy"' : ''}></i>`).join('')}</span>`;
 const slotsBusy = (m) => `${m.running} of ${m.slots} slots busy`;

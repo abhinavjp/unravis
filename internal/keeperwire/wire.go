@@ -23,6 +23,10 @@ const ProtocolVersion = 1
 // Unravis asked the keeper to hold for it. The rest of the keeper's operations live in the keeper package.
 const OpSQLHandoverTake = "sql.handover.take"
 
+// OpSecretHandoverTake is the elevated Blackbox helper's other request: it fetches the typed secret (a Redis user name and password) the
+// person's Unravis asked the keeper to hold for it, once. It is a separate store from the SQL hand-over; ids of one never open the other.
+const OpSecretHandoverTake = "secret.handover.take"
+
 // MaxFrame bounds one frame (request, response or chunk).
 const MaxFrame = 1 << 20
 

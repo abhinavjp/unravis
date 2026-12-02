@@ -647,3 +647,28 @@ func TestAgentNegativeMinFreeTurnsTheGuardOff(t *testing.T) {
 	rig.start()
 	waitFor(t, "done", func() bool { return rig.get(req.ID).State == StateDone })
 }
+
+func TestAgentRequeuesWhenPauseAppearsAfterClaim(t *testing.T) {
+	started := make(chan struct{}, 1)
+	rig := newAgentRig(t, "a1", 1, func(context.Context, Request) (Outcome, error) {
+		started <- struct{}{}
+		return Outcome{Conclusion: "success"}, nil
+	})
+	rig.agent.jobs = map[string]*agentJob{}
+	rig.agent.MinFree = -1
+	calls := 0
+	rig.agent.Paused = func() bool { calls++; return calls > 1 }
+	req := mustEnqueue(t, rig.q, prReq(1, strings.Repeat("a", 40)))
+	rig.agent.claim(context.Background())
+	if got := rig.get(req.ID); got.State != StateQueued {
+		t.Fatalf("request was not requeued: %+v", got)
+	}
+	if calls != 2 || rig.agent.Running() != 0 {
+		t.Fatalf("pause checks = %d, running = %d", calls, rig.agent.Running())
+	}
+	select {
+	case <-started:
+		t.Fatal("runner started")
+	default:
+	}
+}
