@@ -97,7 +97,8 @@ type PathFact struct {
 	Size   int64  `json:"size,omitempty"`    // bytes; 0 for a folder
 	ModT   int64  `json:"modUnix,omitempty"` // last write, Unix seconds
 	// Err is set when the path could not be looked at for a reason other than "it is not there" (access denied and so
-	// on), so a path that exists but is unreadable is never reported as missing.
+	// on), so a path that exists but is unreadable is never reported as missing. "link" means the path, or a folder
+	// above it, is a link, junction or other reparse alias: it is not followed and nothing else is reported for it.
 	Err string `json:"err,omitempty"`
 }
 
@@ -107,8 +108,9 @@ type PathsGroup struct {
 }
 
 type pathsGroup struct {
-	list []string
-	stat func(string) (os.FileInfo, error)
+	list  []string
+	stat  func(string) (os.FileInfo, error)
+	lstat func(string) (os.FileInfo, error) // the link walk; never follows a link
 }
 
 func newPathsGroup(d GroupDeps) (Group, error) {
@@ -139,7 +141,31 @@ func newPathsGroup(d GroupDeps) (Group, error) {
 		}
 	}
 	sort.Strings(uniq)
-	return &pathsGroup{list: uniq, stat: os.Stat}, nil
+	return &pathsGroup{list: uniq, stat: os.Stat, lstat: os.Lstat}, nil
+}
+
+// hasLink walks p from its drive root, one element at a time, with Lstat, and says whether any existing element (the
+// last one included) is a link, junction or other reparse alias. The recorder runs as SYSTEM and stats these paths
+// every hour; os.Stat follows a link at every level, so a link planted by an ordinary user under a folder such as
+// ProgramData\Salt Project could point the recorder at a network share or another file (SWP-1126-3). A missing or
+// unreadable element ends the walk with false: the stat that follows reports the real answer for it.
+func (g *pathsGroup) hasLink(p string) bool {
+	p = filepath.Clean(p)
+	// Every prefix that ends before a separator (and the whole path) is one element of the walk; a prefix is a
+	// substring, so the walk allocates nothing of its own.
+	for i := len(filepath.VolumeName(p)) + 1; i <= len(p); i++ {
+		if i < len(p) && !os.IsPathSeparator(p[i]) {
+			continue
+		}
+		fi, err := g.lstat(p[:i])
+		if err != nil {
+			return false
+		}
+		if IsLinkMode(fi.Mode()) {
+			return true
+		}
+	}
+	return false
 }
 
 func (g *pathsGroup) Name() string   { return "paths" }
@@ -149,6 +175,11 @@ func (g *pathsGroup) Collect(time.Time, float64) (any, error) {
 	out := PathsGroup{Paths: make([]PathFact, 0, len(g.list))}
 	for _, p := range g.list {
 		f := PathFact{Path: p}
+		if g.hasLink(p) {
+			f.Err = "link" // not followed: nothing about what it points at is read
+			out.Paths = append(out.Paths, f)
+			continue
+		}
 		fi, err := g.stat(p)
 		switch {
 		case err == nil:

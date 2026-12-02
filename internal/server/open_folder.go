@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 
+	"api-audit-explorer/internal/blackbox"
 	"api-audit-explorer/internal/discover"
 )
 
@@ -142,13 +143,13 @@ func checkFolder(raw string) (string, string) {
 	if err != nil {
 		return "", openFolderNotFound
 	}
-	if fi.Mode()&os.ModeSymlink != 0 {
+	if blackbox.IsLinkMode(fi.Mode()) {
 		return "", openFolderUnsafe
 	}
 	if !fi.IsDir() {
 		parent := parentDir(clean)
 		pi, perr := os.Lstat(parent)
-		if perr != nil || !pi.IsDir() || pi.Mode()&os.ModeSymlink != 0 {
+		if perr != nil || !pi.IsDir() || blackbox.IsLinkMode(pi.Mode()) {
 			return "", openFolderNotAFolder
 		}
 		return parent, ""
