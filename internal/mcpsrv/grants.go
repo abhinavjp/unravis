@@ -26,6 +26,7 @@ type Profile = mcpaudit.Profile
 // Defaults and bounds (spec 03 D11, D25, section 3.4). The numbers are the spec's; BL-355 may change them.
 const (
 	MaxProfiles        = 64
+	MaxPending         = 16 // SWP-1125-3: hosts that enrolled and wait for the person; junk enrolls cannot use up all MaxProfiles places
 	DefaultIdleTTL     = 8 * time.Hour
 	MinIdleTTL         = 5 * time.Minute // more than touchEvery, so steady use always slides the expiry before it can fire
 	MaxIdleTTL         = 30 * 24 * time.Hour
@@ -33,8 +34,9 @@ const (
 	DefaultIdentifiers = time.Hour
 	MaxIdentifiers     = 7 * 24 * time.Hour
 	ClaimTTL           = 10 * time.Minute
-	maxContested       = 100         // the contested counter stops here: a flood of enrolls makes no more writes
-	touchEvery         = time.Minute // LastCallAt and the sliding expiry are written at most this often
+	PendingTTL         = 24 * time.Hour // BL-650: a host that announced itself and was never approved is dropped after this long; the person can still add it again
+	maxContested       = 100            // the contested counter stops here: a flood of enrolls makes no more writes
+	touchEvery         = time.Minute    // LastCallAt and the sliding expiry are written at most this often
 
 	maxHostName, maxHostVersion, maxExe = 64, 32, 520
 	maxSources, maxSourceID             = 256, 128
@@ -122,6 +124,8 @@ type Grants struct {
 
 	stopped atomic.Bool
 
+	enroll *enrollLimit // BL-650: the rate of the two routes that need no credential
+
 	expMu    sync.Mutex           // guards expNoted
 	expNoted map[string]time.Time // profile id -> the expiry a ledger row was written for (so a flood of refused calls writes one row)
 }
@@ -131,12 +135,13 @@ func NewGrants(ctx context.Context, db *mcpaudit.DB, now func() time.Time) (*Gra
 	if now == nil {
 		now = time.Now
 	}
-	g := &Grants{db: db, now: now, secrets: map[string]pendingSecret{}, running: map[string]map[uint64]context.CancelCauseFunc{}}
+	g := &Grants{db: db, now: now, secrets: map[string]pendingSecret{}, running: map[string]map[uint64]context.CancelCauseFunc{}, enroll: newEnrollLimit(now)}
 	v, ok, err := db.Meta(ctx, metaStop)
 	if err != nil {
 		return nil, errors.New("mcpsrv: reading the stop flag failed")
 	}
 	g.stopped.Store(ok && string(v) == "1")
+	g.ExpirePending(ctx) // BL-650: hosts that waited more than a day while the app was closed go at the start
 	return g, nil
 }
 
@@ -231,6 +236,27 @@ func (g *Grants) insertPending(ctx context.Context, p *mcpaudit.Profile) error {
 	return g.db.Insert(ctx, *p)
 }
 
+// checkPendingRoom refuses a new enroll while MaxPending hosts that enrolled themselves already wait for the person (SWP-1125-3).
+// A pending profile counts when a host has announced itself with a claim nonce (ClaimDigest is set). The ones the person made by hand
+// ("Add host") or reissued carry no digest until their host appears, so they never use up a place; approved, denied and removed hosts
+// do not count either. Must be called with g.mu held.
+func (g *Grants) checkPendingRoom(ctx context.Context) error {
+	all, err := g.db.List(ctx, MaxProfiles)
+	if err != nil {
+		return err
+	}
+	n := 0
+	for _, p := range all {
+		if p.State == mcpaudit.StatePending && len(p.ClaimDigest) != 0 {
+			n++
+		}
+	}
+	if n >= MaxPending {
+		return ErrTooManyPending
+	}
+	return nil
+}
+
 // Enroll is the first call of a host. A new profile id (including the default one of a legacy `--mcp`) becomes pending and is never
 // approved by this call. The claim nonce is kept, as a keyed digest, on the first enroll only: a second process that learns the
 // profile id cannot replace it and claim the credential the person approves. If the first bridge is gone, the person uses Reissue.
@@ -251,6 +277,10 @@ func (g *Grants) Enroll(ctx context.Context, r EnrollReq) (EnrollResp, error) {
 	p, err := g.db.Get(ctx, r.Profile)
 	switch {
 	case errors.Is(err, mcpaudit.ErrNotFound):
+		g.expirePendingLocked(ctx) // a stale unanswered host must not hold one of the MaxPending places
+		if err := g.checkPendingRoom(ctx); err != nil {
+			return EnrollResp{}, err
+		}
 		np := mcpaudit.Profile{ID: r.Profile, HostName: r.HostName, HostVersion: r.HostVersion, Exe: r.Exe, PPID: r.PPID,
 			RequestedIdentifiers: r.RequestIdentifiers, ClaimDigest: digest}
 		if err := g.insertPending(ctx, &np); err != nil {
@@ -274,6 +304,9 @@ func (g *Grants) Enroll(ctx context.Context, r EnrollReq) (EnrollResp, error) {
 			p.HostName, p.HostVersion, p.Exe, p.PPID = r.HostName, r.HostVersion, r.Exe, r.PPID
 			p.RequestedIdentifiers = r.RequestIdentifiers
 			p.ClaimDigest = digest
+			if firstSeen && p.ApprovedAt.IsZero() {
+				p.CreatedAt = g.now().UTC() // the 24 hours of PendingTTL run from the day the host appeared, not the day the person added it
+			}
 			return nil
 		})
 		if err != nil {
@@ -292,6 +325,21 @@ func (g *Grants) Enroll(ctx context.Context, r EnrollReq) (EnrollResp, error) {
 		g.note(ctx, p, mcpaudit.KindEnroll, "contested")
 	}
 	return EnrollResp{State: p.State, Rev: p.Rev}, nil
+}
+
+// provenPendingClaim reports whether the claim names a profile that is pending with a claim digest and carries the nonce that digest was made
+// from: the host that enrolled it, waiting for the person. It is a hint for the shared rate bucket only (such a claim does not draw from it,
+// SWP-1125-3) and never an answer to the caller; it fails closed, so any doubt (a bad shape, a read that fails, a state that is not pending,
+// no digest, another nonce) is "not proven" and the claim draws from the bucket as before. The compare is constant time.
+func (g *Grants) provenPendingClaim(ctx context.Context, req claimReq) bool {
+	if !idRe.MatchString(req.Profile) || len(req.ClaimNonce) != nonceLen || !b64urRe.MatchString(req.ClaimNonce) {
+		return false
+	}
+	p, err := g.db.Get(ctx, req.Profile)
+	if err != nil || p.State != mcpaudit.StatePending || len(p.ClaimDigest) == 0 {
+		return false
+	}
+	return subtle.ConstantTimeCompare(p.ClaimDigest, g.db.MAC(macClaim, []byte(req.ClaimNonce))) == 1
 }
 
 // Claim hands the secret of an approved profile to the bridge that enrolled it: once, with the nonce only it holds.
@@ -810,4 +858,41 @@ func validateApproval(a *Approval) error {
 	}
 	a.Tools, a.Sources = slices.Clone(a.Tools), slices.Clone(a.Sources)
 	return nil
+}
+
+// ExpirePending drops the pending hosts that enrolled themselves and were not approved within PendingTTL, and returns how many (BL-650).
+// Only a never-approved host that announced itself with a claim nonce can expire: a profile the person added by hand has no such host yet
+// (its clock starts when the host first appears), and a reissued one keeps its ApprovedAt. Each drop is a ledger row ("expire",
+// "pending-24h") and goes through Delete, so the revision floor keeps a later host of the same id from reusing an old revision.
+// It is called lazily by Enroll and by NewGrants, and by the sweep of the app every minute.
+func (g *Grants) ExpirePending(ctx context.Context) int {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.expirePendingLocked(ctx)
+}
+
+// expirePendingLocked is ExpirePending with g.mu held. A store that cannot be read or written expires nothing (fail closed for the
+// person's data: a row is only removed when it was read and is certainly stale).
+func (g *Grants) expirePendingLocked(ctx context.Context) int {
+	all, err := g.db.List(ctx, MaxProfiles)
+	if err != nil {
+		return 0
+	}
+	now := g.now().UTC()
+	n := 0
+	for _, p := range all {
+		if p.State != mcpaudit.StatePending || len(p.ClaimDigest) == 0 || !p.ApprovedAt.IsZero() || p.CreatedAt.IsZero() {
+			continue
+		}
+		if now.Sub(p.CreatedAt) < PendingTTL {
+			continue
+		}
+		if err := g.db.Delete(ctx, p.ID); err != nil {
+			continue
+		}
+		delete(g.secrets, p.ID)
+		g.note(ctx, p, mcpaudit.KindExpire, "pending-24h")
+		n++
+	}
+	return n
 }

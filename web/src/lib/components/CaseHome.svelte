@@ -517,10 +517,12 @@
   // shows is not put in, so nothing is redrawn.
   let preparingTurn = $state(0);
   let preparingFailures = 0;
+  // True once reading gave up (BL-667): the note then says so, instead of claiming for ever that the case is being prepared.
+  let preparingStalled = $state(false);
   $effect(() => {
     const id = caseId;
     void preparingTurn;
-    if (!id || phase !== 'ready' || view !== 'home' || !info?.preparing) { preparingFailures = 0; return; }
+    if (!id || phase !== 'ready' || view !== 'home' || !info?.preparing) { preparingFailures = 0; preparingStalled = false; return; }
     return pacedTimeout(() => { void rereadPreparing(id); }, PREPARING_POLL_MS);
   });
   async function rereadPreparing(id: string) {
@@ -529,13 +531,14 @@
       const fresh = await getCaseView(id);
       if (destroyed || id !== caseId || phase !== 'ready') return;
       preparingFailures = 0;
+      preparingStalled = false;
       if (caseReads.accept(token) && !sameRead(info, fresh)) info = fresh;
     } catch (error) {
       if (destroyed || id !== caseId || phase !== 'ready') return;
       const next = preparingAfterError(error, ++preparingFailures);
       if (next === 'gone') { gone(); return; }
       if (next === 'locked') { lockedUnder(error); return; }
-      if (next === 'stop') return;
+      if (next === 'stop') { preparingStalled = true; return; }
     }
     preparingTurn += 1;
   }
@@ -616,7 +619,7 @@
         <div class="actions"><button type="button" class="secondary-button" aria-haspopup="dialog" disabled={stale} onclick={(e) => openArchiveDrawer('archive', e.currentTarget)}>{ARCHIVE_TEXT.showProgress}</button></div>
       {:else if info && believedState(info) === 'closed'}<p class="notice" role="status">{CASE_HOME_TEXT.closedNote}{#if eraseAt} {closedEraseText(when(eraseAt))}{/if}</p>{/if}
       {#if archiveNote}<p class="notice" role="status">{archiveNote}</p>{/if}
-      {#if info?.preparing}<p class="notice" role="status" data-testid="case-preparing">{CASE_HOME_TEXT.preparing}</p>{/if}
+      {#if info?.preparing}<p class="notice" role="status" data-testid="case-preparing">{preparingStalled ? CASE_HOME_TEXT.preparingStalled : CASE_HOME_TEXT.preparing}</p>{/if}
       {#if archiveState !== 'hidden' || isArchived || closeState !== 'hidden'}
         <div class="actions">
           {#if archiveState !== 'hidden'}<button type="button" class="secondary-button" aria-haspopup="dialog" disabled={archiveState !== 'enabled' || stale} onclick={(e) => openArchiveDrawer('archive', e.currentTarget)}>{ARCHIVE_TEXT.archiveButton}</button>{/if}

@@ -48,6 +48,7 @@ type Options struct {
 	// Origin names what this job reads (machine, kind, folder). A job folder that already holds a different origin is refused, so a
 	// resume can never mix files from another machine or folder into an earlier run.
 	Origin string
+	Fresh  bool // ignore earlier jobs, read everything
 	Limits Limits
 	// Free reports free bytes on the staging drive at startup and at checkpoints. Nil uses the OS check.
 	Free func(dir string) (int64, error)
@@ -95,6 +96,8 @@ type FileResult struct {
 	Status        string `json:"status"` // done, failed, interrupted
 	Note          string `json:"note,omitempty"`
 	Reason        string `json:"reason,omitempty"`
+	Reused        bool   `json:"reused,omitempty"`
+	ReusedFrom    string `json:"reusedFrom,omitempty"`
 	readAttempted bool
 }
 
@@ -112,6 +115,8 @@ type Result struct {
 	Interrupted bool         `json:"interrupted"`
 	StopReason  string       `json:"stopReason,omitempty"`
 	Bytes       int64        `json:"bytesCopied"`
+	ReusedFiles int          `json:"reusedFiles,omitempty"`
+	ReusedBytes int64        `json:"reusedBytes,omitempty"`
 }
 
 // OK reports whether every planned file finished (done, with or without a changed-while-copying note).
@@ -135,7 +140,15 @@ type fileState struct {
 	Hash     string      `json:"hash"` // base64 of the SHA-256 state at RawOff
 	Scrubbed int         `json:"scrubbed"`
 	Dropped  int         `json:"dropped"`
+	ScrubRev int         `json:"scrubRev,omitempty"`
 	Result   *FileResult `json:"result,omitempty"`
+}
+
+func (st fileState) currentScrubRev() bool {
+	if st.ScrubRev == 0 {
+		return scrubRev == 1
+	}
+	return st.ScrubRev == scrubRev
 }
 
 var (
@@ -185,6 +198,7 @@ func Run(ctx context.Context, t transport.Transport, req Request, plan Plan, opt
 	used := map[string]bool{}
 	outs := make([]string, len(plan.Files))
 	states := make([]fileState, len(plan.Files))
+	settled := make([]bool, len(plan.Files))
 	// Find every reusable file before the first snapshot so resumed progress starts with those bytes.
 	for i, pf := range plan.Files {
 		out := safeName(pf.Name, used)
@@ -193,10 +207,21 @@ func Run(ctx context.Context, t transport.Transport, req Request, plan Plan, opt
 		if b, err := os.ReadFile(filepath.Join(dir, out+".state")); err == nil { //nolint:gosec // path comes from a checked, app-owned location
 			_ = json.Unmarshal(b, st)
 		}
-		if st.Size == pf.Size && st.MTime == pf.MTime.Unix() && st.Result != nil && st.Result.Status == statusDone {
+		if st.Size == pf.Size && st.MTime == pf.MTime.Unix() && st.currentScrubRev() && st.Result != nil && st.Result.Status == statusDone {
 			if fi, err := os.Stat(filepath.Join(dir, out)); err == nil && fi.Size() == st.Result.OutBytes {
-				res.Files[i] = *st.Result
-				j.settle(pf, statusDone)
+				settled[i] = true
+			}
+		}
+	}
+	seedFromEarlierJobs(opt, plan, outs, states, settled)
+	for i, pf := range plan.Files {
+		if settled[i] {
+			f := *states[i].Result
+			res.Files[i] = f
+			j.settle(pf, statusDone)
+			if f.Reused {
+				res.ReusedFiles++
+				res.ReusedBytes += f.OutBytes
 			}
 		}
 	}
@@ -437,7 +462,7 @@ func (j *job) copyFile(ctx context.Context, pf PlanFile, out string, st fileStat
 	planned := min(max(0, pf.Size), j.lim.PerFile)
 	limit := planned + min(max(1<<20, planned/10), j.lim.PerFile-planned)
 
-	if st.Size != pf.Size || st.MTime != pf.MTime.Unix() || st.RawOff > limit {
+	if st.Size != pf.Size || st.MTime != pf.MTime.Unix() || !st.currentScrubRev() || st.RawOff > limit {
 		st = fileState{Size: pf.Size, MTime: pf.MTime.Unix()}
 		_ = os.Remove(partPath)
 	}
@@ -514,6 +539,7 @@ func (j *job) copyFile(ctx context.Context, pf PlanFile, out string, st fileStat
 			return err
 		}
 		st.RawOff, st.OutBytes, st.Scrubbed, st.Dropped = off, outBytes, scrubbed, dropped
+		st.ScrubRev = scrubRev
 		st.Hash = base64.StdEncoding.EncodeToString(state)
 		sinceCP = 0
 		j.progress(pf.Name, off)
@@ -634,6 +660,7 @@ func (j *job) copyFile(ctx context.Context, pf PlanFile, out string, st fileStat
 		return fail("disk", "Could not finish the staged file: "+err.Error())
 	}
 	fr.Status = statusDone
+	st.ScrubRev = scrubRev
 	st.Result = &fr
 	_ = writeJSON(statePath, st)
 	return fr

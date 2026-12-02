@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 
+	"api-audit-explorer/internal/mcp"
 	"api-audit-explorer/internal/mcpaudit"
 )
 
@@ -111,6 +112,9 @@ func readRaw(w http.ResponseWriter, r *http.Request, max int64) ([]byte, bool) {
 }
 
 func (g *Grants) serveEnroll(w http.ResponseWriter, r *http.Request) {
+	if !g.enrollAllowed(w, r) {
+		return
+	}
 	var req EnrollReq
 	if !readBody(w, r, &req) {
 		return
@@ -124,8 +128,23 @@ func (g *Grants) serveEnroll(w http.ResponseWriter, r *http.Request) {
 }
 
 func (g *Grants) serveClaim(w http.ResponseWriter, r *http.Request) {
+	// The source pays first, before the body is read. The shared bucket is paid after, and not at all for a claim that is proven to come from
+	// the host that enrolled the pending profile (SWP-1125-3): a process that spawns children to get a fresh source each time drains the
+	// shared bucket with guesses, and the real host's waiting claim must not be starved by it.
+	if !g.enroll.allowSource(r) {
+		writeErr(w, ErrEnrollRate)
+		return
+	}
 	var req claimReq
-	if !readBody(w, r, &req) {
+	if err := decodeBody(w, r, &req); err != nil {
+		if !g.enroll.allowGlobal() {
+			err = ErrEnrollRate
+		}
+		writeErr(w, err)
+		return
+	}
+	if !g.provenPendingClaim(r.Context(), req) && !g.enroll.allowGlobal() {
+		writeErr(w, ErrEnrollRate)
 		return
 	}
 	secret, rev, err := g.Claim(r.Context(), req.Profile, req.ClaimNonce)
@@ -140,22 +159,28 @@ func (g *Grants) serveClaim(w http.ResponseWriter, r *http.Request) {
 }
 
 func readBody(w http.ResponseWriter, r *http.Request, v any) bool {
+	if err := decodeBody(w, r, v); err != nil {
+		writeErr(w, err)
+		return false
+	}
+	return true
+}
+
+// decodeBody reads one JSON object of at most maxEnrollBody bytes into v and returns the error to answer with (nil when it is fine).
+func decodeBody(w http.ResponseWriter, r *http.Request, v any) error {
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxEnrollBody))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(v); err != nil {
 		var tooBig *http.MaxBytesError
 		if errors.As(err, &tooBig) {
-			writeErr(w, errBodyTooLarge)
-			return false
+			return errBodyTooLarge
 		}
-		writeErr(w, ErrBadRequest)
-		return false
+		return ErrBadRequest
 	}
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) { // trailing data
-		writeErr(w, ErrBadRequest)
-		return false
+		return ErrBadRequest
 	}
-	return true
+	return nil
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -175,6 +200,10 @@ func writeErr(w http.ResponseWriter, err error) {
 		status, code, msg = http.StatusRequestEntityTooLarge, "invalid_arguments", "The request is too large."
 	case errors.Is(err, ErrTooManyProfiles):
 		status, code, msg = http.StatusTooManyRequests, "query_budget_exceeded", "Too many hosts are registered in Unravis."
+	case errors.Is(err, ErrTooManyPending):
+		status, code, msg = http.StatusTooManyRequests, "query_budget_exceeded", "Too many hosts are waiting for approval in Unravis. Open Unravis > AI access and approve or remove the ones you do not recognise, then try again."
+	case errors.Is(err, ErrEnrollRate):
+		status, code, msg = http.StatusTooManyRequests, mcp.WireBudgetExceeded, "This host is asking to connect too often, so Unravis paused it for a moment. Wait a minute, then try again. If it keeps happening, open Unravis > AI access to see which host it is."
 	case errors.Is(err, ErrClaimPending):
 		status, code, msg = http.StatusConflict, CodePermissionRequired, denied(ReasonPending).Message
 	case errors.Is(err, ErrClaimGone):

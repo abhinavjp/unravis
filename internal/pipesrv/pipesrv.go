@@ -43,6 +43,20 @@ func peerImageFrom(ctx context.Context) string {
 	return s
 }
 
+type peerPIDKey struct{}
+
+// WithPeerPID returns ctx carrying the process id of the connected peer (0 when unknown).
+func WithPeerPID(ctx context.Context, pid uint32) context.Context {
+	return context.WithValue(ctx, peerPIDKey{}, pid)
+}
+
+// PeerPIDFrom returns the process id of the peer on ctx; 0 when the request did not come in on a pipe or the peer is not known. It names a source
+// for a rate limit; it is not an identity (a process id is reused once the process ends).
+func PeerPIDFrom(ctx context.Context) uint32 {
+	p, _ := ctx.Value(peerPIDKey{}).(uint32)
+	return p
+}
+
 // WithRole returns ctx carrying role.
 func WithRole(ctx context.Context, role Role) context.Context {
 	return context.WithValue(ctx, roleKey{}, role)
@@ -290,7 +304,9 @@ func Serve(p *Pipes, h http.Handler, newServer func(http.Handler) *http.Server) 
 		s.ConnContext = func(ctx context.Context, c net.Conn) context.Context {
 			logPeer(role, c)
 			if pc, ok := c.(interface{ Peer() pipesec.Peer }); ok {
-				ctx = WithPeerImage(ctx, pc.Peer().Image)
+				peer := pc.Peer()
+				ctx = WithPeerImage(ctx, peer.Image)
+				ctx = WithPeerPID(ctx, peer.PID)
 			}
 			return WithRole(ctx, role)
 		}

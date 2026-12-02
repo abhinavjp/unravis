@@ -273,6 +273,12 @@ func writeAtomic(path string, v any) error {
 
 // folderOf reads the requests of one folder, skipping temp files and ones that vanished while listing.
 func (q *Queue) folderOf(folder string) ([]Request, error) {
+	return q.folderOfWith(folder, nil)
+}
+
+// folderOfWith is folderOf that can use the parsed-file cache (see readcache.go): seen, when not nil, gets the path of
+// every request file the listing found, and those files are read through the cache.
+func (q *Queue) folderOfWith(folder string, seen map[string]bool) ([]Request, error) {
 	ents, err := os.ReadDir(filepath.Join(q.Dir, folder))
 	if err != nil {
 		return nil, err
@@ -283,7 +289,15 @@ func (q *Queue) folderOf(folder string) ([]Request, error) {
 		if e.IsDir() || strings.HasPrefix(n, ".") || !strings.HasSuffix(n, ".json") {
 			continue
 		}
-		r, err := q.read(filepath.Join(q.Dir, folder, n))
+		path := filepath.Join(q.Dir, folder, n)
+		var r Request
+		var err error
+		if info, ierr := e.Info(); seen != nil && ierr == nil {
+			seen[path] = true
+			r, err = q.readCached(path, info)
+		} else {
+			r, err = q.read(path)
+		}
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}

@@ -377,6 +377,11 @@ func keepPlaceholderFresh(dst string, mine os.FileInfo) (stop func()) {
 	quit := make(chan struct{})
 	done := make(chan struct{})
 	every := placeholderRefreshEvery
+	// BL-660 L2: stamp it now, from this PC's clock. A new file on a share is dated by the server's clock, which can be minutes behind,
+	// so until the first refresh another copy of the app would see an old placeholder. Every later touch is from this clock too.
+	if now := time.Now(); isOwnPlaceholder(dst, mine) {
+		_ = os.Chtimes(dst, now, now)
+	}
 	go func() {
 		defer close(done)
 		// idle-ok: runs only while one case file is being saved and is stopped before the replace.
@@ -477,17 +482,38 @@ func reclaimLeftover(dst string, now time.Time) bool {
 	return false
 }
 
+// restoreRaceHook is set by a test; it runs when linking failed, before the name is
+// claimed for the rename.
+var restoreRaceHook func()
+
 // restoreAside returns a file moved aside to its old name without replacing anything:
 // by a link, or when links are not supported (FAT, exFAT, some shares) by a
 // rename onto a name that is still free. If neither works the file stays under
 // its private name.
+//
+// A rename replaces what is at the new name (on Windows and elsewhere), so "look,
+// then rename" would let another process slip a file in between and lose it (BL-660 L1).
+// The name is claimed instead: O_EXCL makes the claim atomic and refuses a name
+// that is taken, and the rename then replaces only the empty file made here (a
+// fresh empty file is never taken for a leftover, so nothing else touches it).
 func restoreAside(aside, dst string) {
 	if linkFile(aside, dst) == nil {
 		_ = os.Remove(aside)
 		return
 	}
-	if _, err := os.Lstat(dst); errors.Is(err, os.ErrNotExist) {
-		_ = os.Rename(aside, dst)
+	if restoreRaceHook != nil {
+		restoreRaceHook()
+	}
+	claim, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) //nolint:gosec // G304: the folder and name were chosen by the person
+	if err != nil {
+		return
+	}
+	_ = claim.Close()
+	if os.Rename(aside, dst) != nil {
+		// Do not leave an empty file in the name of the case that stays under its private name.
+		if fi, err := os.Lstat(dst); err == nil && fi.Mode().IsRegular() && fi.Size() == 0 {
+			_ = os.Remove(dst)
+		}
 	}
 }
 

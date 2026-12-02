@@ -1,7 +1,6 @@
 package localci
 
 import (
-	"bufio"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -171,29 +170,6 @@ func (s *Store) AppendIndex(e IndexEntry, redact func(string) string) error {
 		werr = cerr
 	}
 	return werr
-}
-
-// ReadIndex returns every readable line of the index, oldest first. A line that does not parse (a torn
-// write after a crash) is skipped.
-func (s *Store) ReadIndex() ([]IndexEntry, error) {
-	f, err := os.Open(s.IndexPath())
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = f.Close() }()
-	var out []IndexEntry
-	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 64*1024), 4*1024*1024)
-	for sc.Scan() {
-		var e IndexEntry
-		if json.Unmarshal(sc.Bytes(), &e) == nil && e.RunID != "" {
-			out = append(out, e)
-		}
-	}
-	return out, sc.Err()
 }
 
 // ---------------------------------------------------------------- caches
