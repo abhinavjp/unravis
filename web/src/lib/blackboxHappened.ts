@@ -169,7 +169,7 @@ export const SCHEDULED_NOTE = 'Some readings are taken less often by design, so 
 
 /** How often a part is read, in plain words, from whole seconds. */
 export function everyWords(secs: number): string {
-  return secs === 3600 ? 'once an hour' : secs === 60 ? 'once a minute' : secs % 3600 === 0 ? 'every ' + secs / 3600 + ' hours' : secs % 60 === 0 ? 'every ' + secs / 60 + ' minutes' : 'every ' + secs + ' seconds';
+  return secs === 3600 ? 'once an hour' : secs === 60 ? 'once a minute' : secs === 1 ? 'every second' : secs % 3600 === 0 ? 'every ' + secs / 3600 + ' hours' : secs % 60 === 0 ? 'every ' + secs / 60 + ' minutes' : 'every ' + secs + ' seconds';
 }
 
 /** "<reason>:<group>" with a lower-case reason code and a group of 1-32 letters or digits. Anything else is not repeated. */

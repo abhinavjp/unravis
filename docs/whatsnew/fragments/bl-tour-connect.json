@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "highlights": [],
+  "changes": [
+    "The recorder tutorial now has a Connect step: when Redis or MongoDB is found on a server but the recorder cannot read it yet, it points at the Connect button and says what to press."
+  ]
+}

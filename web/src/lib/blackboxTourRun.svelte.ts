@@ -6,15 +6,19 @@ import type { TourStep } from './blackboxTour';
  * the Blackbox panel, which owns the layers, sees the request, opens what the steps need and runs the shared Tour inside.
  * Nothing here runs, listens or waits while no tour is asked for.
  */
-export const tourRequest = $state<{ pending: boolean; launcher: HTMLElement | null; openedPanel: boolean }>({ pending: false, launcher: null, openedPanel: false });
+export const tourRequest = $state<{ pending: boolean; launcher: HTMLElement | null; openedPanel: boolean; connectOnly: boolean }>({ pending: false, launcher: null, openedPanel: false, connectOnly: false });
 
-/** Ask for the full path. Opens the Blackbox side panel first when it is not open (and remembers that, so the tour closes only what it opened). */
-export function startFullTour(launcher: HTMLElement | null): void {
+/**
+ * Ask for the full path. Opens the Blackbox side panel first when it is not open (and remembers that, so the tour closes only what it opened).
+ * `connectOnly` asks for the one Connect step on the open status pop-up; the panel runs the full path instead when no such step applies.
+ */
+export function startFullTour(launcher: HTMLElement | null, connectOnly = false): void {
   const wasOpen = panels.sidePanel === 'blackbox';
   if (!wasOpen) openSidePanel('blackbox');
   if (panels.sidePanel !== 'blackbox') return;
   tourRequest.launcher = launcher;
   tourRequest.openedPanel = !wasOpen;
+  tourRequest.connectOnly = connectOnly;
   tourRequest.pending = true;
 }
 
