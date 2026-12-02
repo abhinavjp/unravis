@@ -175,6 +175,8 @@ func writeErr(w http.ResponseWriter, err error) {
 		status, code, msg = http.StatusRequestEntityTooLarge, "invalid_arguments", "The request is too large."
 	case errors.Is(err, ErrTooManyProfiles):
 		status, code, msg = http.StatusTooManyRequests, "query_budget_exceeded", "Too many hosts are registered in Unravis."
+	case errors.Is(err, ErrTooManyPending):
+		status, code, msg = http.StatusTooManyRequests, "query_budget_exceeded", "Too many hosts are waiting for approval in Unravis. Open Unravis > AI access and approve or remove the ones you do not recognise, then try again."
 	case errors.Is(err, ErrClaimPending):
 		status, code, msg = http.StatusConflict, CodePermissionRequired, denied(ReasonPending).Message
 	case errors.Is(err, ErrClaimGone):
