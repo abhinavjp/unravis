@@ -7,6 +7,19 @@ import type { LintEntry } from './copylint';
  * `blackboxCopyEntries()` lists the texts for the copy lint (web/tests/blackbox.test.cjs).
  */
 
+/** A length of time in the words a person says it: "45 seconds", "12 minutes", "21 hours 36 minutes", "3 days 4 hours". Up to 2 minutes it counts seconds, unless `wholeMinutes` (a count of minutes) says to keep minutes. */
+export function gapLength(seconds: number, wholeMinutes = false): string {
+  const unit = (n: number, word: string) => n + ' ' + word + (n === 1 ? '' : 's');
+  const total = Math.max(0, Math.round(seconds));
+  if (total <= 120 && !wholeMinutes) return unit(total, 'second');
+  const minutes = Math.round(total / 60);
+  if (minutes < 60) return unit(minutes, 'minute');
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return unit(hours, 'hour') + (minutes % 60 ? ' ' + unit(minutes % 60, 'minute') : '');
+  const days = Math.floor(hours / 24);
+  return unit(days, 'day') + (hours % 24 ? ' ' + unit(hours % 24, 'hour') : '');
+}
+
 export const BB_TEXT = {
   title: 'Blackbox',
   intro: 'A recorder you place on a server. It is not part of any case.',
@@ -87,7 +100,7 @@ export const BB_TEXT = {
   servicesStepsLate: 'On the server, open Services (services.msc). Find UnravisBlackbox. Choose Restart. Wait one minute. The state here changes to Running.',
   servicesSteps: 'On the server, open Services (services.msc). Find UnravisBlackbox. Choose Start, or Restart if it is late. Wait one minute. The state here changes to Running.',
   servicesTitle: 'Steps for the server',
-  anotherServer: 'This is not the Blackbox installed on this PC, so Unravis does not offer Stop or Snapshot for it. Use the steps below.',
+  anotherServer: 'This Blackbox is on another server, so Unravis only reads it. It does not offer Start, Stop or Snapshot for it. The steps for the server, if it needs any, are below.',
   unreachableUrl: 'Check that the server is on. Check that Listens on is the server address, not 127.0.0.1. Check that the port is open to this PC. Then check again.',
   unreachableShare: 'Check the server name, the share name and that the account Unravis runs as may read the share, then check again.',
   stoppedThisPc: 'Press Start. The recordings are kept.',
@@ -174,7 +187,7 @@ export const BB_TEXT = {
       let text = gaps + (gaps === 1 ? ' gap' : ' gaps');
       if (longestSeconds > 0) {
         const short = longestSeconds <= 120;
-        const length = short ? longestSeconds + (longestSeconds === 1 ? ' second' : ' seconds') : Math.round(longestSeconds / 60) + ' minutes';
+        const length = gapLength(longestSeconds);
         text = (gaps === 1 ? '1 gap of ' + length : gaps + ' gaps, the longest is ' + length)
           + (short ? '. This is a warning only. Missing minutes are never counted as zero' : '. In a case, those minutes say "Cannot test yet"');
       }
@@ -183,6 +196,10 @@ export const BB_TEXT = {
     if (unread > 0) parts.push(unread + (unread === 1 ? ' recording file was' : ' recording files were') + ' not read to the end');
     return parts.length ? parts.join('. ') : 'none';
   },
+  // Under the facts, only when there are gaps: what a gap is, what it does to a case and what to do about it.
+  gapsHelp: 'A gap is a stretch of time in which the recorder wrote no readings. The recordings that exist are not changed by it. A case never counts the missing minutes as zero: it says "Cannot test yet" for them. A gap in the past needs no fix. Check that the service is running only if the last sample is old or the gaps keep growing.',
+  // Under the facts, when a recording file could not be read to the end: what it costs and what to do.
+  unreadHelp: 'Press "Check again". A recording file that still cannot be read to the end counts as missing, so its minutes say "Cannot test yet" in a case. If it stays, check that the folder or share can still be reached and that nothing else is holding the file.',
   goneFromList: 'That Blackbox is not in the list any more. It may have been removed in another window.',
 
   /* wizard */
@@ -500,16 +517,16 @@ export const BB_TEXT = {
   hostRun: 'Read the host for these windows',
   hostRunning: 'Reading the recordings.',
   hostChecks: 'Checks',
-  hostMinutes: (covered: number) => covered + ' minutes were read.',
+  hostMinutes: (covered: number) => covered === 1 ? '1 minute was read.' : gapLength(covered * 60, true) + ' were read.',
   hostOnset: 'The host first moved at',
   hostTopProcess: 'Busiest process near the start',
   hostNutshellLabel: 'In a nutshell',
   hostNutshell: 'We check the host against what this Blackbox recorded: CPU, memory, disk and network. A minute it did not record is never counted as zero.',
   hostGapTitle: 'Some minutes were not recorded',
-  hostGapShort: (minutes: number) => minutes + (minutes === 1 ? ' minute has' : ' minutes have') + ' no sample, in gaps of 2 minutes or less. The check ran on the minutes that exist. Missing minutes are never counted as zero.',
-  hostGapLong: (minutes: number) => minutes + (minutes === 1 ? ' minute has' : ' minutes have') + ' no sample, in gaps longer than 2 minutes. For those minutes this step says "Cannot test yet".',
+  hostGapShort: (minutes: number) => 'No sample was recorded for ' + gapLength(minutes * 60, true) + ', in gaps of 2 minutes or less. The check ran on the minutes that exist. Missing minutes are never counted as zero.',
+  hostGapLong: (minutes: number) => 'No sample was recorded for ' + gapLength(minutes * 60, true) + ', in gaps longer than 2 minutes. For those minutes this step says "Cannot test yet".',
   hostGapList: 'Gaps',
-  hostGapMinutes: (m: number) => m + (m === 1 ? ' minute' : ' minutes'),
+  hostGapMinutes: (m: number) => gapLength(m * 60, true),
   hostReadNote: (files: number, samples: number) => files + (files === 1 ? ' file' : ' files') + ', ' + samples + ' samples read.',
   hostTorn: (n: number) => n + (n === 1 ? ' line was' : ' lines were') + ' cut off at the end of a file and skipped.',
   hostDropped: 'Some files could not be read to the end, so their minutes count as a gap.',
@@ -641,7 +658,7 @@ export function blackboxCopyEntries(): LintEntry[] {
       else if (key === 'filesAndSamples') { add(key + '.1', fn(1, 1)); add(key + '.2', fn(4, 960)); }
       else if (key === 'gapsText') {
         add(key + '.none', fn(0, 0)); add(key + '.gaps', fn(2, 0)); add(key + '.unread', fn(0, 1)); add(key + '.both', fn(1, 3));
-        add(key + '.short', fn(1, 0, 90)); add(key + '.shorts', fn(2, 0, 100)); add(key + '.long', fn(1, 0, 300)); add(key + '.longs', fn(3, 1, 1800));
+        add(key + '.hours', fn(38, 0, 77760)); add(key + '.days', fn(2, 0, 270000)); add(key + '.short', fn(1, 0, 90)); add(key + '.shorts', fn(2, 0, 100)); add(key + '.long', fn(1, 0, 300)); add(key + '.longs', fn(3, 1, 1800));
       }
     }
   }

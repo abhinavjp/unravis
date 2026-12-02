@@ -1,6 +1,7 @@
 package server
 
 import (
+	"net/http"
 	"testing"
 
 	"api-audit-explorer/internal/blackbox"
@@ -116,5 +117,56 @@ func TestBlackboxFlaggedEntryStillWinsAndNothingFoundClaimsNothing(t *testing.T)
 	b2.mustAdd(`D:\UnravisBlackbox`, "")
 	if l := b2.list(); l.ThisPC.Installed || l.ThisPC.Listed {
 		t.Fatalf("this PC = %+v", l.ThisPC)
+	}
+}
+
+// BBUI-1: an entry recognised as this PC's Blackbox (by its folder, an address, a
+// share) must say thisPc in the list, or the panel shows "this is not the Blackbox
+// installed on this PC" next to "Ready" for the very Blackbox that is installed here.
+func TestBlackboxRecognisedEntryIsThisPcInTheListAndIsKept(t *testing.T) {
+	b := bbListedEnv(t)
+	hand := b.mustAdd(`D:\UnravisBlackbox`, "")
+	if hand.ThisPC {
+		t.Fatal("a hand-added entry started as this PC")
+	}
+	l := b.list()
+	if len(l.Items) != 1 || !l.Items[0].ThisPC || !l.ThisPC.Listed || l.ThisPC.ListID != hand.ID {
+		t.Fatalf("list = %+v this PC = %+v", l.Items, l.ThisPC)
+	}
+	saved, err := b.bbs.Get(hand.ID)
+	if err != nil || !saved.ThisPC {
+		t.Fatalf("saved entry = %+v %v, want it kept as this PC", saved, err)
+	}
+	// The read key is this PC's to show; a folder has none, so it says so (not "not this PC").
+	res := b.post("/api/blackbox/"+hand.ID+"/reveal-key", "")
+	if res.Code == http.StatusForbidden {
+		t.Fatalf("reveal-key refused a recognised entry as another PC's: %s", res.Body)
+	}
+}
+
+func TestBlackboxRemoteEntryStaysAnotherServer(t *testing.T) {
+	b := bbListedEnv(t)
+	b.world.put("http://other-pc:7788", bbRec("web", func(r *simRec) { r.Key = "ubk-other-web"; r.Host = "OTHER-PC" }))
+	remote := b.mustAdd("http://other-pc:7788", "ubk-other-web")
+	l := b.list()
+	if len(l.Items) != 1 || l.Items[0].ThisPC || l.ThisPC.Listed {
+		t.Fatalf("list = %+v this PC = %+v", l.Items, l.ThisPC)
+	}
+	if saved, _ := b.bbs.Get(remote.ID); saved.ThisPC {
+		t.Fatal("a remote entry was saved as this PC")
+	}
+	bbFail(t, b.post("/api/blackbox/"+remote.ID+"/reveal-key", ""), http.StatusForbidden, "not-this-pc")
+}
+
+func TestBlackboxNothingInstalledNeverMakesAnEntryThisPc(t *testing.T) {
+	b := newBBEnv(t, nil)
+	b.world.put(`D:\UnravisBlackbox`, bbRec("web", nil))
+	hand := b.mustAdd(`D:\UnravisBlackbox`, "")
+	l := b.list()
+	if len(l.Items) != 1 || l.Items[0].ThisPC || l.ThisPC.Installed || l.ThisPC.Listed {
+		t.Fatalf("list = %+v this PC = %+v", l.Items, l.ThisPC)
+	}
+	if saved, _ := b.bbs.Get(hand.ID); saved.ThisPC {
+		t.Fatal("an entry became this PC while nothing is installed here")
 	}
 }

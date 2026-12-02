@@ -162,7 +162,7 @@ test('BL-181: Health checks earlier runs and the Blackbox times follow the zone 
     for (const call of source.match(/shownTime\([^)]*\)/g) || []) assert.match(call, /timeZone\.zone\)$/, file + ': ' + call);
   }
   const host = read('src/components/BlackboxHostCard.svelte');
-  assert.equal((host.match(/zone=\{timeZone\.zone\} zoneName=\{timeZone\.short\}/g) || []).length, 2, 'both host-read windows are typed in the chosen zone');
+  assert.equal((host.match(/zone=\{timeZone\.zone\} zoneName=\{timeZone\.named\(\w+\)\}/g) || []).length, 2, 'both host-read windows are typed in the chosen zone');
 });
 
 test('BL-191: no screen glues " UTC" onto a time any more; Blackbox charts and the read-day range follow the zone choice', () => {
@@ -170,7 +170,7 @@ test('BL-191: no screen glues " UTC" onto a time any more; Blackbox charts and t
   const charts = read('src/components/BlackboxCharts.svelte');
   assert.doesNotMatch(charts, /const ZONE = 'UTC'/);
   assert.match(charts, /void timeZone\.zone;/, 'a new zone choice redraws the charts');
-  assert.match(charts, /T\.timesIn\(timeZone\.short\)/);
+  assert.match(charts, /T\.timesIn\(timeZone\.named\(facts\?\.lastSample\)\)/);
   assert.match(read('src/components/sources/LaneResultView.svelte'), /formatTimeRange\(w\.start, w\.end, \{ zone: timeZone\.zone/);
 });
 

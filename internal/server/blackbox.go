@@ -622,6 +622,11 @@ func (h *handler) bbList(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	// An entry the person added by hand that is this PC's Blackbox says so now, so the
+	// panel offers it the this-PC controls and not the "another server" note.
+	if i := b.adoptThisPC(entries, found); i >= 0 {
+		items[i].Entry.ThisPC = entries[i].ThisPC
+	}
 	pc := b.thisPCBlock(entries, found, scanErr)
 	b.fillSQL(r.Context(), &pc)
 	b.fillRedis(r.Context(), &pc)
@@ -658,13 +663,9 @@ func (b *blackboxHub) thisPCBlock(entries []bbsaved.Entry, found *blackbox.Local
 	}
 	// An entry the person added by hand (its folder, an address of this PC, a share
 	// of this PC's recorder) stands for the Blackbox on this PC too.
-	if !t.Listed && found != nil && found.Installed {
-		local := b.localNames()
-		for _, e := range entries {
-			if loc, err := blackbox.ParseLocation(e.Location); err == nil && found.IsEntry(loc, e.RecorderHost, e.RecorderName, local) {
-				t.Listed, t.ListID = true, e.ID
-				break
-			}
+	if !t.Listed {
+		if i := b.recognisedEntry(entries, found); i >= 0 {
+			t.Listed, t.ListID = true, entries[i].ID
 		}
 	}
 	switch {
@@ -1167,6 +1168,56 @@ type bbRevealKeyAnswer struct {
 	Key string `json:"key"`
 }
 
+// recognisedEntry is the index of the saved entry that is the Blackbox found on this
+// PC although it was added by hand (its folder, an address of this PC, a share of this
+// PC's recorder), or -1. An entry that already says it is this PC is not looked for.
+func (b *blackboxHub) recognisedEntry(entries []bbsaved.Entry, found *blackbox.LocalFound) int {
+	if found == nil || !found.Installed {
+		return -1
+	}
+	for _, e := range entries {
+		if e.ThisPC {
+			return -1
+		}
+	}
+	local := b.localNames()
+	for i, e := range entries {
+		loc, err := blackbox.ParseLocation(e.Location)
+		if err != nil || !found.IsEntry(loc, e.RecorderHost, e.RecorderName, local) {
+			continue
+		}
+		// The folder is this one but the recorder in it has another name: it is not the
+		// service installed here, so it is not offered the this-PC controls.
+		if found.Name != "" && e.RecorderName != "" && !strings.EqualFold(found.Name, e.RecorderName) {
+			continue
+		}
+		return i
+	}
+	return -1
+}
+
+// adoptThisPC makes the entry that stands for the installed Blackbox on this PC say so:
+// the page picks the this-PC controls (Stop, Snapshot, update) from that flag, so a
+// recognised entry must carry it, in the answer and, best effort, in the saved list. It
+// returns the index of the entry that is this PC, or -1. entries is changed in place.
+func (b *blackboxHub) adoptThisPC(entries []bbsaved.Entry, found *blackbox.LocalFound) int {
+	if found == nil || !found.Installed {
+		return -1
+	}
+	for i, e := range entries {
+		if e.ThisPC {
+			return i
+		}
+	}
+	i := b.recognisedEntry(entries, found)
+	if i < 0 {
+		return -1
+	}
+	entries[i].ThisPC = true
+	_ = b.deps.Store.SetThisPC(entries[i].ID, true) // best effort: the answer is right either way
+	return i
+}
+
 // bbRevealKey answers POST /api/blackbox/{id}/reveal-key with the sealed read key of
 // the Blackbox that this Unravis installed on this PC, so its owner can give the key
 // to another PC's Unravis. It is a POST, never cached, never logged and never kept: the
@@ -1181,7 +1232,7 @@ func (h *handler) bbRevealKey(w http.ResponseWriter, _ *http.Request, id string)
 		bbStoreFailure(w, err)
 		return
 	}
-	if !e.ThisPC {
+	if !e.ThisPC && !h.bb.isThisPCEntry(id) {
 		writeJSON(w, http.StatusForbidden, bbFailure{Error: "A read key is shown only for the Blackbox installed on this PC.", Reason: "not-this-pc"}, 4096)
 		return
 	}
@@ -1337,12 +1388,23 @@ func (b *blackboxHub) thisPCEntry() (bbsaved.Entry, bool) {
 	if err != nil {
 		return bbsaved.Entry{}, false
 	}
+	found, _ := b.scan()
+	if i := b.adoptThisPC(es, found); i >= 0 {
+		return es[i], true
+	}
 	for _, e := range es {
 		if e.ThisPC {
 			return e, true
 		}
 	}
 	return bbsaved.Entry{}, false
+}
+
+// isThisPCEntry says whether the saved entry with this id stands for the Blackbox
+// installed on this PC, flagged or only recognised (and then flagged now).
+func (b *blackboxHub) isThisPCEntry(id string) bool {
+	e, ok := b.thisPCEntry()
+	return ok && e.ID == id
 }
 
 func (h *handler) bbInstall(w http.ResponseWriter, r *http.Request) {
