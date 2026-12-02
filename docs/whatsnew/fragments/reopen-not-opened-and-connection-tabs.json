@@ -1,8 +1,0 @@
-{
-  "schema": 1,
-  "highlights": [],
-  "changes": [
-    "If a case is reopened but cannot be loaded straight away, Unravis now says so and tells you to open it from All cases, instead of a general error.",
-    "The two tabs in the Connections window now work with a screen reader: it announces which tab is open, and the arrow keys, Home and End move between them."
-  ]
-}
