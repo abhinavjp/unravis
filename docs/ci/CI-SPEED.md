@@ -37,6 +37,30 @@ Goal: cut the wall-clock of Unravis CI without lowering any gate. No test is ski
 
 Weights only balance the load. Refresh them from a green run when a shard drifts (the per-package time is the last column of `go test` output, or the `Elapsed` of the package line in `go test -json`).
 
+## Full CI: e2e and UI audit in shards
+
+Two workflows that ran as one long job on one runner are now split. Nothing was lowered: the same tests and screens run, the same gates judge them, nothing is skipped or quarantined, and the required checks `build` and `fast-build` are not touched. Both workflows are scheduled or path-limited, so this shortens the wait for their verdicts, not the pull-request path.
+
+### `nightly-e2e.yml`: 4 shards and a verdict job
+
+- Job `e2e` is a matrix of 4 (`playwright test --shard=N/4`, `fail-fast: false`). Each shard builds the web files and the demo exe, writes `tools/e2e/report/results-shardN.json` and uploads the artifact `e2e-report-shardN` (always, 14 days).
+- New job `verdict` (keeps the old job name `e2e (ubuntu-24.04)`; `needs: e2e`; runs when the workflow is not cancelled, even after a failed shard). It downloads all shard reports and runs the same `tools/ci/compare-e2e-failures.mjs` on the merged result: same known-failures file (`tools/ci/e2e-linux-known-failures.txt`), same `--max-skipped 25`, with the skips of all shards added. It uploads the merged summary as the artifact `e2e-summary`.
+- A missing, unreadable or empty shard report FAILS the verdict (exit 2), never passes it, and so does a shard job that did not end as `success`. Only a by-hand run with a title filter may leave a shard empty (`--allow-empty-inputs`).
+- `compare-e2e-failures.mjs` takes several `--json` files (one file works as before). `tools/ci/test-compare-e2e.mjs` has the mutants: a failing test in shard 3 fails the merged verdict, a missing report of any of the 4 shards fails, as do a garbled report, an empty shard, the same file twice, a run error, and skips over the limit only when added up. It also checks the workflow wiring (matrix size equals `--shard=N/4` and the `seq 1 4` of the verdict).
+- Playwright splits by spec file here (one worker, not fully parallel), and the shards are not equal: counted with `--list`, about 215, 217, 269 and 151 tests of 852. The slowest shard sets the wall clock, so the expected gain is roughly the sum divided by the biggest part, around 3x, not 4x. Rebalance by moving spec files only if the first runs show one shard far behind.
+
+### `ui-audit.yml`: OS x 3 shards and a merge job per system
+
+- Job `shard` is a matrix of 2 systems x 3 shards. `node run-audit.mjs --shard N/3` sorts the screen ids by name and deals them out round-robin (`tools/uiaudit/lib/shard.mjs`), so every screen is in exactly one shard and neighbours of one group land in different shards. A shard with no screen fails (exit 2), and so does a bad `--shard` value.
+- Each shard uploads `ui-audit-shard-<os>-N` (data, screenshots and `shard-status.json` with how its job ended).
+- Job `merge` per system keeps the old name `audit (<os>)` and the old artifact `ui-audit-report-<os>`. `tools/uiaudit/merge-shards.mjs` puts the data files together and rebuilds the one REPORT.md with the same baseline and the same verdict rule. It FAILS when a shard report is missing (its screens come back as not reached), a shard job did not end as `success`, a shard has no results, or two shards overlap.
+- Kept: the checker tests and the self-test (in shard 1 of each system), the strict-CSP run (in shard 2 of each system only, as before once per system) and the build of the web files and demo exe per shard.
+- Tests: `tools/uiaudit/tests/shard.test.mjs` (`npm test` in `tools/uiaudit`) checks that every real screen is in exactly one shard for 1 to 8 shards, balance, determinism, empty shards, and the merge with a missing, failed, empty and overlapping shard. `tools/ci/test-compare-e2e.mjs` checks the `ui-audit.yml` wiring (matrix size equals `--shard N/3` and `--expect 3`, CSP in one shard only).
+
+### Expected time
+
+To be measured on the first real runs; no number here is measured. The e2e job should drop from the length of one serial run towards that of its biggest shard, and the UI audit from about 20 minutes towards a third of the screen time plus the fixed set-up (checkout, `npm ci`, web build, Go build, Chromium) that every shard now pays. The set-up cost is why the gain is less than 3x. Runner minutes used go up a little for the same reason. Fill this in after the first scheduled run, and rebalance if one shard is far behind.
+
 ## After
 
 (filled in after the changes ran on develop)
