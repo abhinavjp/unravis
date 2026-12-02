@@ -47,7 +47,7 @@ func cmdRunItem(ctx context.Context, args []string, stdout, stderr io.Writer, en
 	holdFile := fs.String("hold-file", "", "pause file for holding between steps")
 	child := fs.Bool("child", false, "started by an agent: leave the outcome file, stop when stdin closes")
 	var protect, vars, trustedBase, allowEnv multiFlag
-	fs.Var(&trustedBase, "trusted-base", "extra base branch a pull request of a non-owner may run into (repeatable)")
+	fs.Var(&trustedBase, "trusted-base", "extra base branch a pull request may run into (the owner's too) (repeatable)")
 	fs.Var(&allowEnv, "allow-env", "NAME of an environment variable steps may see (repeatable)")
 	fs.Var(&protect, "protect", "extra path read from the base branch for pull requests of non-owners (repeatable; added to the defaults)")
 	fs.Var(&vars, "var", "vars context value k=v (repeatable)")
