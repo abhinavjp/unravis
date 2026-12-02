@@ -148,7 +148,9 @@ type srvEnv struct {
 	auditPath string
 }
 
-func newSrvEnv(t *testing.T, withBB bool) *srvEnv {
+func newSrvEnv(t *testing.T, withBB bool) *srvEnv { return newSrvEnvPrune(t, withBB, false) }
+
+func newSrvEnvPrune(t *testing.T, withBB, prune bool) *srvEnv {
 	t.Helper()
 	dir := t.TempDir()
 	reg, err := registry.New(filepath.Join(dir, "servers.dat"), storetest.RandomProtector())
@@ -157,7 +159,7 @@ func newSrvEnv(t *testing.T, withBB bool) *srvEnv {
 	}
 	s := &srvEnv{t: t, reg: reg, svc: &fakeSrvSvc{}, staging: filepath.Join(dir, "pulled"),
 		auditPath: filepath.Join(dir, "audit", "servers-audit.jsonl")}
-	opts := []Option{WithServers(ServersDeps{Reg: reg, Svc: s.svc, StagingRoot: s.staging, AuditPath: s.auditPath})}
+	opts := []Option{WithServers(ServersDeps{Reg: reg, Svc: s.svc, StagingRoot: s.staging, AuditPath: s.auditPath, Prune: prune})}
 	if withBB {
 		bbs, err := bbsaved.New(filepath.Join(dir, "blackboxes.dat"), storetest.RandomProtector())
 		if err != nil {
