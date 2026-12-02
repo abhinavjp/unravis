@@ -34,6 +34,7 @@ New copy (Go):
 | Port taken | Says "opened in a new window" after 401 or 90 s | New port, opens one tab |
 | Record missing, expired or unreadable | Same as port taken | Same as port taken |
 | Old page closed | n/a | Opens one tab after 20 s |
+| Tray-only restart (`--background`, no browser) | Reloads by itself (same port and session are kept; the tray start counts as interactive) | Opens no tab, as always |
 
 ## Security note
 
