@@ -36,24 +36,51 @@ type VolumeLister interface {
 	Volumes() []VolumeRead
 }
 
+// volumesWait is the longest get holds the tick for a drive read. A fixed drive
+// that hangs (a dead SAN or iSCSI target) must not stall the samples.
+var volumesWait = 2 * time.Second
+
 // volumeCache reuses one reading for volumesEvery. Used by the tick goroutine only.
 type volumeCache struct {
-	lister VolumeLister
-	at     time.Time
-	have   bool
-	vols   []VolumeFree
+	lister  VolumeLister
+	at      time.Time
+	have    bool
+	vols    []VolumeFree
+	pending chan []VolumeRead // the one read in flight, nil when none
 }
 
 // get returns the fixed volumes, reading them again only when the cached
-// reading is a minute old (or the clock went back).
+// reading is a minute old (or the clock went back). The read runs in its own
+// goroutine, at most one at a time: when it does not finish within volumesWait
+// the previous volumes are returned and the read is kept, its late result
+// being taken by a later get. A later get never waits for a read still running.
 func (c *volumeCache) get(now time.Time) []VolumeFree {
 	if c.lister == nil {
 		return nil
 	}
+	if c.pending != nil {
+		select {
+		case in := <-c.pending:
+			c.pending = nil
+			c.vols, c.at, c.have = fixedVolumes(in), now, true
+		default:
+		}
+		return c.vols
+	}
 	if c.have && now.Sub(c.at) < volumesEvery && !now.Before(c.at) {
 		return c.vols
 	}
-	c.vols, c.at, c.have = fixedVolumes(c.lister.Volumes()), now, true
+	ch := make(chan []VolumeRead, 1)
+	c.pending = ch
+	go func(l VolumeLister) { ch <- l.Volumes() }(c.lister)
+	t := time.NewTimer(volumesWait)
+	defer t.Stop()
+	select {
+	case in := <-ch:
+		c.pending = nil
+		c.vols, c.at, c.have = fixedVolumes(in), now, true
+	case <-t.C:
+	}
 	return c.vols
 }
 
