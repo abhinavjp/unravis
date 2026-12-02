@@ -843,6 +843,26 @@
       ]
     },
     {
+      "id": "r10-branch-runs",
+      "phase": "R",
+      "note": "Runs screen filtered to one branch (#/runs?branch=...): heading, branch switch, verdict line, the branch's own runs only, counts from the server own=1 filter.",
+      "app": "releases",
+      "steps": [
+        { "goto": "#/runs?branch=audit-failed" },
+        { "waitFor": "css=table.branch-runs" }
+      ]
+    },
+    {
+      "id": "r11-branch-runs-none",
+      "phase": "R",
+      "note": "Runs screen filtered to a branch that has no runs of its own.",
+      "app": "releases",
+      "steps": [
+        { "goto": "#/runs?branch=develop" },
+        { "waitFor": "text=Runs on" }
+      ]
+    },
+    {
       "id": "l1-lite-home",
       "phase": "L",
       "note": "Unravis Lite: one Blackbox that is recording, with its facts.",

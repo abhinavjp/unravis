@@ -1,0 +1,707 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Servers copy step prototype</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #050807;
+      --surface: #0a0f0d;
+      --surface-2: #101714;
+      --line: #1a2621;
+      --control-line: #6b8478;
+      --text: #eef3f1;
+      --text-2: #93a39b;
+      --accent: #3fd6b0;
+      --accent-ink: #03130e;
+      --bad: #ff7b72;
+      --tone-ok: #3fb27f;
+      --focus: #7ff0d0;
+      --scrim: rgb(2 5 9 / 62%);
+      --font: "Segoe UI Variable Text", system-ui, sans-serif;
+      --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+      --fs-2: 12px;
+      --fs-3: 13px;
+      --fs-5: 16px;
+      --fs-6: 20px;
+      --space-1: 4px;
+      --space-2: 8px;
+      --space-3: 12px;
+      --space-4: 16px;
+      --space-5: 20px;
+      --space-6: 24px;
+      --radius-sm: 2px;
+      font: 14px / 1.45 var(--font);
+      font-feature-settings: "tnum" 1;
+      background: var(--bg);
+      color: var(--text);
+    }
+    @media (prefers-color-scheme: light) {
+      :root {
+        color-scheme: light;
+        --bg: #f5f5f3;
+        --surface: #ffffff;
+        --surface-2: #eeeeeb;
+        --line: #d9d9d4;
+        --control-line: #74808f;
+        --text: #16191d;
+        --text-2: #4a525c;
+        --accent: #0b6b57;
+        --accent-ink: #ffffff;
+        --bad: #b02a3d;
+        --tone-ok: #176b43;
+        --focus: #0b6b57;
+        --scrim: rgb(20 28 40 / 38%);
+      }
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; }
+    p, h1, h2 { margin: 0; }
+    button {
+      border-radius: var(--radius-sm);
+      padding: 6px 12px;
+      font: inherit;
+      font-size: var(--fs-3);
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:disabled { cursor: default; }
+    button:disabled { opacity: .65; }
+    .primary-button { color: var(--accent-ink); background: var(--accent); border: 1px solid var(--accent); }
+    .primary-button:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 88%, var(--text)); }
+    .primary-button:disabled { opacity: 1; color: var(--text-2); background: var(--surface-2); border-color: var(--control-line); }
+    .secondary-button { color: var(--text); background: transparent; border: 1px solid var(--control-line); }
+    .secondary-button:hover:not(:disabled) { background: var(--surface-2); border-color: var(--text-2); }
+    .secondary-button[aria-pressed="true"] { color: var(--accent-ink); background: var(--accent); border-color: var(--accent); }
+    :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+    .switcher, .servers-content { max-width: 1100px; margin-inline: auto; }
+    .switcher { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-6); }
+    .switcher-bar { background: var(--surface); border-bottom: 1px solid var(--line); }
+    .servers-content { display: grid; gap: var(--space-4); padding: var(--space-5) var(--space-6) var(--space-4); }
+    .sv-block { display: grid; gap: var(--space-3); min-width: 0; }
+    .heading, .reading, .metrics { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: baseline; }
+    h1 { font-size: var(--fs-6); font-weight: 600; letter-spacing: -.01em; }
+    .purpose {
+      margin-top: var(--space-1);
+      padding: var(--space-2) var(--space-3);
+      border-inline-start: 2px solid var(--accent);
+      background: var(--surface);
+      color: var(--text-2);
+      font-size: var(--fs-3);
+    }
+    .sv-note, .sv-sub { color: var(--text-2); font-size: var(--fs-2); overflow-wrap: anywhere; }
+    .sv-mono { font-family: var(--mono); font-size: var(--fs-2); overflow-wrap: anywhere; }
+    .sv-panel { border: 1px solid var(--line); background: var(--surface); min-width: 0; }
+    .overall { padding: var(--space-4); }
+    .percent { display: block; font: 600 clamp(40px, 5vw, 56px) / 1 var(--mono); }
+    .sv-meter { height: 6px; background: var(--surface-2); border: 1px solid var(--line); overflow: hidden; }
+    .sv-meter > i { display: block; height: 100%; background: var(--accent); transition: width .3s ease; }
+    .overall-meter { height: 12px; margin-block: var(--space-3); }
+    .outcome, .metrics { margin-top: var(--space-2); }
+    .sv-chip {
+      display: inline-flex;
+      align-items: center;
+      min-height: 22px;
+      padding: 1px 8px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-sm);
+      background: var(--surface-2);
+      color: var(--text-2);
+      font-size: var(--fs-2);
+      font-weight: 500;
+    }
+    .copy-notice { margin-bottom: var(--space-1); }
+    .status { font-size: var(--fs-3); font-weight: 500; }
+    .ok { color: var(--tone-ok); }
+    .sv-tbl { width: 100%; border-collapse: collapse; table-layout: fixed; text-align: left; font-size: var(--fs-3); overflow-wrap: anywhere; }
+    .sv-tbl th { padding: 8px 14px; color: var(--text-2); font-size: var(--fs-2); font-weight: 600; border-bottom: 1px solid var(--line); }
+    .sv-tbl td { padding: 9px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    .sv-tbl tbody th { vertical-align: top; }
+    .sv-tbl tr:last-child td { border-bottom: 0; }
+    .sv-tbl .progress-cell { vertical-align: middle; }
+    .sv-tbl .r { text-align: right; }
+    .sv-tbl .source-details > td { padding-top: 0; }
+    .progress-col { width: 28%; }
+    .status-col { width: 30%; }
+    .size-col { width: 18%; }
+    details { margin-top: var(--space-1); }
+    summary { cursor: pointer; color: var(--text-2); font-size: var(--fs-2); width: fit-content; }
+    details[open] .disclosure-open, details:not([open]) .disclosure-close { display: none; }
+    .file-list { list-style: none; padding: 0; margin: 0; }
+    .file-list li {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto auto;
+      align-items: center;
+      gap: var(--space-2);
+      padding-block: var(--space-1);
+      border-bottom: 1px solid var(--line);
+    }
+    .file-list li:last-child { border-bottom: 0; }
+    .file-list .active-file { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto auto; }
+    .step-footer {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-3);
+      padding-block: var(--space-3);
+      border-top: 1px solid var(--line);
+    }
+    .footer-spacer { flex: 1 1 0; min-width: 0; }
+    .again-help { flex-basis: 100%; text-align: end; }
+    .danger { background: var(--surface); color: var(--bad); border-color: var(--bad); }
+    dialog {
+      width: min(620px, calc(100% - 32px));
+      max-height: 80dvh;
+      padding: var(--space-4);
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--control-line);
+      overflow-wrap: anywhere;
+    }
+    dialog::backdrop { background: var(--scrim); }
+    .dialog-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-3); }
+    dialog h2 { font-size: var(--fs-5); }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    @media (max-width: 600px) {
+      .switcher, .servers-content { padding: var(--space-3); }
+      button { min-height: 44px; }
+      .sv-tbl th, .sv-tbl td { padding-inline: var(--space-1); }
+      .progress-col, .size-col { width: 20%; }
+      summary { min-height: 44px; align-content: center; }
+      .file-list .active-file { grid-template-columns: minmax(0, 1fr) auto auto; }
+      .active-file .sv-meter { grid-column: 1 / -1; grid-row: 2; }
+      .step-footer { gap: var(--space-2); }
+      .again-help { text-align: start; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .sv-meter > i { transition: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="switcher-bar">
+    <nav class="switcher" aria-label="Prototype states">
+      <span class="sv-sub">Demo states:</span>
+      <button type="button" class="secondary-button" data-state="first" aria-pressed="true">First copy</button>
+      <button type="button" class="secondary-button" data-state="second" aria-pressed="false">Second copy</button>
+      <button type="button" class="secondary-button" data-state="again" aria-pressed="false">Get again</button>
+      <button type="button" class="secondary-button" data-state="nothing" aria-pressed="false">Nothing new</button>
+    </nav>
+  </div>
+
+  <main class="servers-content">
+    <p class="sv-sub">Servers / Step 6 of 7</p>
+    <section class="sv-block" aria-labelledby="copy-title">
+      <header>
+        <div class="heading">
+          <h1 id="copy-title" tabindex="-1">Copied to your PC</h1>
+          <span class="sv-sub sv-mono" id="machine"></span>
+        </div>
+        <p class="purpose">See what is copying, what finished and what needs attention.</p>
+      </header>
+
+      <section class="sv-panel overall" aria-label="Overall copy progress">
+        <strong class="percent" id="percent"></strong>
+        <div class="sv-meter overall-meter" id="overall-meter" role="progressbar" aria-label="Overall progress by size" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+        <div class="reading">
+          <strong class="sv-mono" id="bytes"></strong>
+          <span class="sv-sub" id="count"></span>
+        </div>
+        <p class="outcome" id="outcome" hidden></p>
+        <div class="metrics" id="metrics" hidden>
+          <span class="sv-chip" id="speed"></span>
+          <span class="sv-chip" id="time-left"></span>
+          <span class="sv-chip">Last data 0 s ago</span>
+        </div>
+      </section>
+
+      <div class="copy-notice" id="copy-status" aria-hidden="true"></div>
+      <p class="sr-only" id="announcement" role="status"></p>
+
+      <div class="sv-panel">
+        <table class="sv-tbl" aria-label="Copy progress by item">
+          <colgroup><col><col class="progress-col"><col class="status-col"><col class="size-col"></colgroup>
+          <thead><tr><th scope="col">What</th><th scope="col">Progress</th><th scope="col">Status</th><th scope="col" class="r">Size</th></tr></thead>
+          <tbody>
+            <tr>
+              <th scope="row">Blackbox recordings</th>
+              <td class="progress-cell"><div class="sv-meter" id="source-meter" role="progressbar" aria-label="Blackbox file progress" aria-valuemin="0" aria-valuemax="100"><i></i></div></td>
+              <td id="source-status"></td>
+              <td class="r sv-sub sv-mono" id="source-size"></td>
+            </tr>
+            <tr class="source-details">
+              <td colspan="4">
+                <details id="file-details">
+                  <summary><span class="disclosure-open">Show files</span><span class="disclosure-close">Hide files</span></summary>
+                  <p class="sv-note">Copied from <span class="sv-mono" id="folder"></span> on the server</p>
+                  <ul class="file-list" id="files"></ul>
+                </details>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <footer class="step-footer">
+        <button type="button" class="secondary-button" data-proto-inert title="Demo only. In the app this goes to the previous step.">Back</button>
+        <span class="footer-spacer"></span>
+        <button type="button" class="secondary-button" id="review" aria-haspopup="dialog">Review copied files</button>
+        <button type="button" class="secondary-button" id="get-again" aria-describedby="again-help">Get again</button>
+        <button type="button" class="primary-button" id="continue" data-proto-inert title="Demo only. In the app this goes to the next step.">Continue</button>
+        <button type="button" class="primary-button danger" id="stop" hidden>Stop copying</button>
+        <button type="button" class="primary-button" id="resume" hidden>Resume the copy</button>
+        <p class="again-help sv-note" id="again-help">Get again: use this if a file looks wrong. It reads every file from the server again, into a new folder. Your earlier copy stays where it is.</p>
+      </footer>
+    </section>
+    <footer class="sv-note">Prototype with real file names from BG-SRV-UK-01. Nothing here is connected to the app.</footer>
+  </main>
+
+  <dialog id="review-dialog" aria-labelledby="review-title">
+    <header class="dialog-heading">
+      <div>
+        <h2 id="review-title">Files copied to your PC</h2>
+        <p class="sv-sub">Files copied now are listed first.</p>
+      </div>
+      <form method="dialog"><button class="secondary-button">Close</button></form>
+    </header>
+    <ul class="file-list" id="review-files"></ul>
+  </dialog>
+
+  <script type="application/json" id="snapshot">
+{
+  "note": "Real snapshot from nachi's master BG-SRV-UK-01, 2026-11-28. Blackbox job-5eebadfb84f662ae (52 files), IIS job-0fa187f1c3902e9f, SQL Server job-df818c871c38bb40.",
+  "blackbox": {
+    "machine": "BG-SRV-UK-01",
+    "dir": "D:\\UnravisBlackbox",
+    "files": [
+      {
+        "name": "bb-20261126-09.ndjson",
+        "bytes": 1640857
+      },
+      {
+        "name": "bb-20261126-10.ndjson",
+        "bytes": 2123710
+      },
+      {
+        "name": "bb-20261126-11.ndjson",
+        "bytes": 2092801
+      },
+      {
+        "name": "bb-20261126-12.ndjson",
+        "bytes": 2134945
+      },
+      {
+        "name": "bb-20261126-13.ndjson",
+        "bytes": 1940995
+      },
+      {
+        "name": "bb-20261126-14.ndjson",
+        "bytes": 1966881
+      },
+      {
+        "name": "bb-20261126-15.ndjson",
+        "bytes": 2099415
+      },
+      {
+        "name": "bb-20261126-16.ndjson",
+        "bytes": 2117180
+      },
+      {
+        "name": "bb-20261126-17.ndjson",
+        "bytes": 2150880
+      },
+      {
+        "name": "bb-20261126-18.ndjson",
+        "bytes": 2132118
+      },
+      {
+        "name": "bb-20261126-19.ndjson",
+        "bytes": 2169952
+      },
+      {
+        "name": "bb-20261126-20.ndjson",
+        "bytes": 2157823
+      },
+      {
+        "name": "bb-20261126-21.ndjson",
+        "bytes": 2175557
+      },
+      {
+        "name": "bb-20261126-22.ndjson",
+        "bytes": 2159408
+      },
+      {
+        "name": "bb-20261126-23.ndjson",
+        "bytes": 2157373
+      },
+      {
+        "name": "bb-20261127-00.ndjson",
+        "bytes": 2181027
+      },
+      {
+        "name": "bb-20261127-01.ndjson",
+        "bytes": 2158737
+      },
+      {
+        "name": "bb-20261127-02.ndjson",
+        "bytes": 2139344
+      },
+      {
+        "name": "bb-20261127-03.ndjson",
+        "bytes": 2116944
+      },
+      {
+        "name": "bb-20261127-04.ndjson",
+        "bytes": 2149113
+      },
+      {
+        "name": "bb-20261127-05.ndjson",
+        "bytes": 2108196
+      },
+      {
+        "name": "bb-20261127-06.ndjson",
+        "bytes": 2140384
+      },
+      {
+        "name": "bb-20261127-07.ndjson",
+        "bytes": 2117174
+      },
+      {
+        "name": "bb-20261127-08.ndjson",
+        "bytes": 2149364
+      },
+      {
+        "name": "bb-20261127-09.ndjson",
+        "bytes": 2029766
+      },
+      {
+        "name": "bb-20261127-10.ndjson",
+        "bytes": 1167261
+      },
+      {
+        "name": "bb-20261127-11.ndjson",
+        "bytes": 1177140
+      },
+      {
+        "name": "bb-20261127-12.ndjson",
+        "bytes": 1171347
+      },
+      {
+        "name": "bb-20261127-13.ndjson",
+        "bytes": 1173023
+      },
+      {
+        "name": "bb-20261127-14.ndjson",
+        "bytes": 1176422
+      },
+      {
+        "name": "bb-20261127-15.ndjson",
+        "bytes": 1179897
+      },
+      {
+        "name": "bb-20261127-16.ndjson",
+        "bytes": 1960805
+      },
+      {
+        "name": "bb-20261127-17.ndjson",
+        "bytes": 2130364
+      },
+      {
+        "name": "bb-20261127-18.ndjson",
+        "bytes": 2157273
+      },
+      {
+        "name": "bb-20261127-19.ndjson",
+        "bytes": 1611763
+      },
+      {
+        "name": "bb-20261127-20.ndjson",
+        "bytes": 905994
+      },
+      {
+        "name": "bb-20261127-21.ndjson",
+        "bytes": 1758063
+      },
+      {
+        "name": "bb-20261127-22.ndjson",
+        "bytes": 2157144
+      },
+      {
+        "name": "bb-20261127-23.ndjson",
+        "bytes": 2175994
+      },
+      {
+        "name": "bb-20261128-00.ndjson",
+        "bytes": 2156519
+      },
+      {
+        "name": "bb-20261128-01.ndjson",
+        "bytes": 2176092
+      },
+      {
+        "name": "bb-20261128-02.ndjson",
+        "bytes": 2110840
+      },
+      {
+        "name": "bb-20261128-03.ndjson",
+        "bytes": 2112845
+      },
+      {
+        "name": "bb-20261128-04.ndjson",
+        "bytes": 2152548
+      },
+      {
+        "name": "bb-20261128-05.ndjson",
+        "bytes": 2115621
+      },
+      {
+        "name": "bb-20261128-06.ndjson",
+        "bytes": 2146913
+      },
+      {
+        "name": "bb-20261128-07.ndjson",
+        "bytes": 2140629
+      },
+      {
+        "name": "bb-20261128-08.ndjson",
+        "bytes": 2169505
+      },
+      {
+        "name": "bb-20261128-09.ndjson",
+        "bytes": 2135110
+      },
+      {
+        "name": "bb-20261128-10.ndjson",
+        "bytes": 2170840
+      },
+      {
+        "name": "bb-20261128-11.ndjson",
+        "bytes": 485598
+      },
+      {
+        "name": "manifest.json",
+        "bytes": 9537
+      }
+    ]
+  },
+  "iis": {
+    "dir": "C:\\inetpub\\logs\\LogFiles\\W3SVC1",
+    "files": [
+      {
+        "name": "u_ex261125.log",
+        "bytes": 695
+      }
+    ]
+  },
+  "sqlserver": {
+    "dir": "C:\\Program Files\\Microsoft SQL Server\\MSSQL16.MSSQLSERVER\\MSSQL\\Log",
+    "files": [
+      {
+        "name": "ERRORLOG",
+        "status": "failed",
+        "note": "This is not a plain text file (it may be UTF-16 or binary), so it was not copied."
+      }
+    ]
+  }
+}
+  </script>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const { machine, dir, files } = JSON.parse($('snapshot').textContent).blackbox;
+    const sizeOf = (list) => list.reduce((sum, file) => sum + file.bytes, 0);
+    const totalBytes = sizeOf(files);
+    const reusedOnSecondCopy = 49;
+    const demoBytesPerSecond = 1_000_000;
+    const switcher = document.querySelectorAll('[data-state]');
+    const details = $('file-details');
+    const reviewDialog = $('review-dialog');
+
+    let scene;
+    let transferred;
+    let stopped;
+    let timer;
+
+    $('machine').textContent = machine;
+    $('folder').textContent = dir;
+    $('get-again').title = $('again-help').textContent;
+
+    function formatBytes(bytes) {
+      if (bytes >= 1e6) return (bytes / 1e6).toFixed(1) + ' MB';
+      if (bytes >= 1e3) return Math.round(bytes / 1e3) + ' KB';
+      return Math.round(bytes) + ' B';
+    }
+
+    const statusLabels = {
+      done: ['✓', 'Done'],
+      copied: ['✓', 'Copied'],
+      reused: ['✓', 'Already on this PC'],
+      copying: ['↓', 'Copying'],
+      stopped: ['■', 'Stopped'],
+      waiting: ['○', 'Waiting']
+    };
+
+    function statusElement(kind) {
+      const [symbol, label] = statusLabels[kind];
+      const status = document.createElement('span');
+      status.className = 'status';
+      if (kind === 'done' || kind === 'copied') status.classList.add('ok');
+      const icon = document.createElement('span');
+      icon.setAttribute('aria-hidden', 'true');
+      icon.textContent = symbol;
+      status.append(icon, ' ' + label);
+      return status;
+    }
+
+    function setMeter(meter, percentage) {
+      meter.setAttribute('aria-valuenow', percentage);
+      meter.firstElementChild.style.width = percentage + '%';
+    }
+
+    function fileStates() {
+      const reused = scene === 'second' ? reusedOnSecondCopy : scene === 'nothing' ? files.length : 0;
+      let remaining = transferred;
+      const rows = files.map((file, index) => {
+        if (index < reused) return { ...file, kind: 'reused' };
+        const bytes = Math.max(0, Math.min(file.bytes, remaining));
+        remaining -= bytes;
+        if (bytes === file.bytes) return { ...file, kind: 'copied' };
+        if (bytes > 0) return { ...file, kind: stopped ? 'stopped' : 'copying', copiedBytes: bytes };
+        return { ...file, kind: 'waiting' };
+      });
+      return rows.sort((a, b) => (a.kind === 'reused') - (b.kind === 'reused'));
+    }
+
+    function renderFiles(list, rows) {
+      list.replaceChildren(...rows.map((file) => {
+        const row = document.createElement('li');
+        const name = document.createElement('b');
+        name.className = 'sv-mono';
+        name.textContent = file.name;
+        const size = document.createElement('span');
+        size.className = 'sv-sub';
+        size.textContent = formatBytes(file.bytes);
+        row.append(name);
+        if (file.copiedBytes !== undefined) {
+          row.classList.add('active-file');
+          const meter = document.createElement('div');
+          meter.className = 'sv-meter';
+          meter.setAttribute('role', 'progressbar');
+          meter.setAttribute('aria-label', file.name);
+          meter.setAttribute('aria-valuemin', '0');
+          meter.setAttribute('aria-valuemax', '100');
+          meter.append(document.createElement('i'));
+          setMeter(meter, Math.round(100 * file.copiedBytes / file.bytes));
+          size.textContent = formatBytes(file.copiedBytes) + ' of ' + size.textContent;
+          row.append(meter);
+        }
+        row.append(size, statusElement(file.kind));
+        return row;
+      }));
+    }
+
+    function render(announce = false) {
+      const rows = fileStates();
+      const reusedBytes = sizeOf(rows.filter((file) => file.kind === 'reused'));
+      const done = rows.filter((file) => file.kind === 'copied' || file.kind === 'reused').length;
+      const finished = done === files.length;
+      const running = !finished && !stopped;
+      const percent = Math.floor(100 * (reusedBytes + transferred) / totalBytes);
+      const state = finished ? 'done' : stopped ? 'stopped' : 'copying';
+      const title = scene === 'nothing' ? 'Already up to date' : finished ? 'Copied to your PC' : stopped ? 'Copying stopped' : 'Copying to your PC';
+      const messages = {
+        first: '',
+        second: '49 of 52 files were already on this PC with the same size and date. They were not read from the server. 3 copied now.',
+        nothing: 'Nothing new on the server. All 52 files were already on this PC.',
+        again: stopped ? 'Stopped. Your earlier copy is untouched. Resume to carry on.' : finished
+          ? 'Every file was read from the server again into a new folder. Your earlier copy is untouched.'
+          : 'Reading every file from the server again into a new folder. Your earlier copy is untouched.'
+      };
+      const outcome = messages[scene];
+
+      $('copy-title').textContent = title;
+      $('percent').textContent = percent + '%';
+      setMeter($('overall-meter'), percent);
+      setMeter($('source-meter'), Math.floor(100 * done / files.length));
+      $('bytes').textContent = reusedBytes
+        ? 'Already on this PC ' + formatBytes(reusedBytes) + (transferred ? ', copied now ' + formatBytes(transferred) : '')
+        : formatBytes(transferred) + ' of ' + formatBytes(totalBytes);
+      $('count').textContent = done + ' of ' + files.length + ' files done';
+      $('outcome').textContent = outcome;
+      $('outcome').hidden = !outcome;
+      $('source-size').textContent = formatBytes(totalBytes);
+      $('copy-status').replaceChildren(statusElement(state));
+      $('source-status').replaceChildren(statusElement(state));
+      $('metrics').hidden = !running;
+      $('speed').textContent = formatBytes(demoBytesPerSecond) + '/s';
+      $('time-left').textContent = 'About ' + Math.max(1, Math.ceil((totalBytes - transferred) / demoBytesPerSecond / 60)) + ' min left';
+      $('review').hidden = !finished;
+      $('continue').hidden = !finished;
+      $('get-again').hidden = !finished;
+      $('again-help').hidden = !finished;
+      $('stop').hidden = !running;
+      $('resume').hidden = !stopped;
+      if (announce || details.open) renderFiles($('files'), rows);
+      if (announce) $('announcement').textContent = title + '. ' + outcome;
+    }
+
+    function startTimer() {
+      timer = setInterval(() => {
+        transferred = Math.min(totalBytes, transferred + demoBytesPerSecond);
+        const finished = transferred === totalBytes;
+        if (finished) clearInterval(timer);
+        const stopHadFocus = document.activeElement === $('stop');
+        render(finished && !stopHadFocus);
+        if (finished && stopHadFocus) $('get-again').focus();
+      }, 1000);
+    }
+
+    function selectScene(next) {
+      clearInterval(timer);
+      scene = next;
+      stopped = false;
+      if (scene === 'again') details.open = false;
+      transferred = {
+        first: totalBytes,
+        second: sizeOf(files.slice(reusedOnSecondCopy)),
+        again: Math.round(files[0].bytes * .65),
+        nothing: 0
+      }[scene];
+      for (const button of switcher) button.setAttribute('aria-pressed', String(button.dataset.state === scene));
+      render(true);
+      if (scene === 'again') startTimer();
+    }
+
+    for (const button of switcher) {
+      button.addEventListener('click', () => selectScene(button.dataset.state));
+    }
+    $('get-again').addEventListener('click', () => {
+      selectScene('again');
+      $('copy-title').focus();
+    });
+    $('stop').addEventListener('click', () => {
+      clearInterval(timer);
+      stopped = true;
+      render(true);
+      $('resume').focus();
+    });
+    $('resume').addEventListener('click', () => {
+      stopped = false;
+      render(true);
+      startTimer();
+      $('stop').focus();
+    });
+    $('review').addEventListener('click', () => {
+      renderFiles($('review-files'), fileStates());
+      reviewDialog.showModal();
+    });
+    details.addEventListener('toggle', () => {
+      if (details.open) renderFiles($('files'), fileStates());
+    });
+    selectScene('first');
+  </script>
+</body>
+</html>
+

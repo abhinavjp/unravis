@@ -240,7 +240,7 @@ func TestRunDryRunFastGate(t *testing.T) {
 	if code != exitOK {
 		t.Fatalf("%d\n%s\n%s", code, out, errOut)
 	}
-	for _, want := range []string{"job go:", "job web:", "job lint:", "job fast-build:"} {
+	for _, want := range []string{"job go:", "job go-tests:", "job go-cover:", "job ci-tools:", "job web:", "job lint:", "job fast-build:"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("plan lacks %q:\n%s", want, out)
 		}
@@ -279,7 +279,7 @@ func TestRunDryRunDispatchOnlyFastGate(t *testing.T) {
 			if code != exitOK {
 				t.Fatalf("%d\n%s\n%s", code, out, errOut)
 			}
-			for _, want := range []string{"job go:", "job web:", "job lint:", "job fast-build:"} {
+			for _, want := range []string{"job go:", "job go-tests:", "job go-cover:", "job ci-tools:", "job web:", "job lint:", "job fast-build:"} {
 				if !strings.Contains(out, want) {
 					t.Errorf("plan lacks %q:\n%s", want, out)
 				}

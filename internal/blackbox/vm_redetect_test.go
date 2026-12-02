@@ -316,11 +316,11 @@ func TestBuiltVMGroupThatGoesNotApplicableIsQuietWhenTheRecheckIsSlow(t *testing
 	}
 	// Past the recheck interval the re-detect blocks longer than the 1 s budget.
 	later := at.Add(time.Duration(vmRedetectAfter)*15*time.Second + notApplicableRecheck + time.Second)
-	s, _ = c.Collect(later)
+	s, _ = c.collectUntil(later, time.Now().Add(100*time.Millisecond))
 	if len(s.Missing) != 0 || c.slowName != "" || len(c.GroupTimings()) != 0 {
 		t.Fatalf("slow recheck of a built group: Missing = %v slow = %q timings = %v, want silent", s.Missing, c.slowName, c.GroupTimings())
 	}
-	if _, ok := b.groups["vm"]; ok || len(b.SlowGroups()) != 0 {
+	if c.slots[0].failures != 0 || len(c.ThrottleMarks()) != 0 {
 		t.Fatal("slow recheck of a built group took a budget strike")
 	}
 	s, _ = c.Collect(later.Add(15 * time.Second)) // the worker is still inside the recheck
@@ -329,8 +329,5 @@ func TestBuiltVMGroupThatGoesNotApplicableIsQuietWhenTheRecheckIsSlow(t *testing
 	}
 	once.Do(func() { close(release) })
 	// Let the released worker finish before the seam is restored (no stray goroutine).
-	deadline := time.Now().Add(2 * time.Second)
-	for !c.slots[0].idle() && time.Now().Before(deadline) {
-		time.Sleep(5 * time.Millisecond)
-	}
+	c.slots[0].wait(2 * time.Second)
 }

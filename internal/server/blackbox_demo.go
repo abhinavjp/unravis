@@ -723,6 +723,38 @@ func (p *simPC) ClearSQLLogin(ctx context.Context) error {
 	return nil
 }
 
+// SetRedisPassword pretends to save the Redis password the pretend keeper holds. The id is all it gets, and it keeps nothing.
+func (p *simPC) SetRedisPassword(ctx context.Context, handoverID, keeperPipe string) error {
+	if err := p.enter(ctx, "set-redis-password"); err != nil {
+		return err
+	}
+	if handoverID == "" {
+		return &blackbox.ThisPCError{Reason: blackbox.ReasonInvalid, Message: "There is no Redis password to hand to the Blackbox."}
+	}
+	return nil
+}
+
+// ClearRedisPassword pretends to delete the saved Redis password.
+func (p *simPC) ClearRedisPassword(ctx context.Context) error {
+	return p.enter(ctx, "clear-redis-password")
+}
+
+// SetMongoCredentials pretends to save the Mongo login the pretend keeper holds. The id is all it gets, and it keeps nothing.
+func (p *simPC) SetMongoCredentials(ctx context.Context, handoverID, keeperPipe, address, authDB string, acceptWide bool) (int, error) {
+	if err := p.enter(ctx, "set-mongo-credentials"); err != nil {
+		return 0, err
+	}
+	if handoverID == "" {
+		return 0, &blackbox.ThisPCError{Reason: blackbox.ReasonInvalid, Message: "There is no Mongo login to hand to the Blackbox."}
+	}
+	return 3, nil
+}
+
+// ClearMongoCredentials pretends to delete the saved Mongo login.
+func (p *simPC) ClearMongoCredentials(ctx context.Context) error {
+	return p.enter(ctx, "clear-mongo-credentials")
+}
+
 // cloneCfg copies the settings the simulated service runs with. The caller holds p.mu.
 func (p *simPC) cloneCfg() *blackbox.Config {
 	c := p.cfg
@@ -869,5 +901,33 @@ func WithBlackboxDemo(now time.Time) Option {
 	return WithBlackbox(BlackboxDeps{
 		Store: store, ThisPC: pc, Scan: pc.Scan, Program: bytesProgram("MZ demo recorder program"),
 		Open: world.Open, Now: func() time.Time { return now },
+		RedisStatus: demoRedisStatus(now), MongoStatus: demoMongoStatus(now),
 	})
+}
+
+// demoMongoStatus answers like the recorder's mongo-status for a demo PC: MongoDB is being recorded with a saved login. Made up, like
+// the rest of the demo world: no program is run and no Mongo is asked.
+func demoMongoStatus(now time.Time) func(context.Context) ([]byte, error) {
+	return func(context.Context) ([]byte, error) {
+		return jsonBytes(map[string]any{"ok": true, "mongo": map[string]any{
+			"state": blackbox.MongoOK, "showScript": false, "version": 7, "replicaSet": false, "hasCredential": true, "wide": false,
+			"lastOK": now.Add(-5 * time.Second).UTC().Format(time.RFC3339),
+		}}), nil
+	}
+}
+
+// demoRedisStatus answers like the recorder's redis-status for a demo PC: Redis is being recorded with a saved password. Made up, like
+// the rest of the demo world: no program is run and no Redis is asked.
+func demoRedisStatus(now time.Time) func(context.Context) ([]byte, error) {
+	return func(context.Context) ([]byte, error) {
+		return jsonBytes(map[string]any{"ok": true, "redis": map[string]any{
+			"state": blackbox.RedisOK, "showScript": false, "version": 7, "aclPossible": true, "hasCredential": true,
+			"lastOK": now.Add(-5 * time.Second).UTC().Format(time.RFC3339),
+		}}), nil
+	}
+}
+
+func jsonBytes(v any) []byte {
+	raw, _ := json.Marshal(v)
+	return raw
 }

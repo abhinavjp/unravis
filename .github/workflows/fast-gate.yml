@@ -5,16 +5,19 @@ name: Fast gate
 # it runs on every push to develop (the newest one wins) and on the pull request that promotes develop to master.
 #
 # The required status check on develop is the job named `fast-build`. It is NOT called `build`: the promotion pull request into
-# master runs ci.yml's `build`, and two checks with one name on one commit could be mixed up (review of PR 126). One list per job:
-#   go     scope (tools/ci/fast-scope.mjs: the changed packages plus every package that imports them), gofmt of changed
-#          files, go vet on Linux and cross-vet for Windows, tests of those packages on Linux compared with the Linux
-#          failure baseline, go mod tidy when go.mod or go.sum changed, the action-pin check.
-#   web    only when web/ changed: type check, tests and build (the build must succeed). It does NOT compare the build with committed
-#          files: pull requests into develop do not commit web/dist, cmd/unravis-setup/ui or cmd/unravis-lite/ui (they would conflict on
-#          nearly every merge). The promotion rebuilds and commits them once; check-dist runs there (ci.yml, release.yml).
-#          A cheap guard step fails a pull request that does change those folders (except a back-merge that makes them equal master's). See docs/pipeline/dist-on-promotion.md.
-#   lint   golangci-lint on the new code only. Advisory, like the lint step in ci.yml's linux-gates: not part of `build`.
-#   fast-build  the gate: passes only when go and web passed.
+# master runs ci.yml's `build`, and two checks with one name on one commit could be mixed up (review of PR 126). One list per job (they start
+# together; the pull request waits for the slowest one, see docs/ci/CI-SPEED.md):
+#   go        scope (tools/ci/fast-scope.mjs: the changed packages plus every package that imports them), gofmt of changed files,
+#             go vet on Linux and cross-vet for Windows, the tauri_sidecar build, go mod tidy when go.mod or go.sum changed.
+#   go-tests  tests of the affected packages on Linux, compared with the Linux failure baseline. Two shards.
+#   go-cover  the diff-coverage report (report only, not in the gate).
+#   ci-tools  the self-tests of the CI tools and the action-pin check.
+#   web       only when web/ changed: type check, tests and build (the build must succeed). It does NOT compare the build with committed
+#             files: pull requests into develop do not commit web/dist, cmd/unravis-setup/ui or cmd/unravis-lite/ui (they would conflict on
+#             nearly every merge). The promotion rebuilds and commits them once; check-dist runs there (ci.yml, release.yml).
+#             A cheap guard step fails a pull request that does change those folders (except a back-merge that makes them equal master's). See docs/pipeline/dist-on-promotion.md.
+#   lint      golangci-lint on the new code only. Advisory, like the lint step in ci.yml's linux-gates: not part of `build`.
+#   fast-build  the gate: passes only when go, ci-tools, go-tests and web passed.
 # Not in this gate (it is in the full run on develop and on promotion): Windows tests, the race run, the exe build,
 # screenshots, the docs check, govulncheck, osv, the desktop shell. See "What the fast gate does not check" in the spec.
 # A push to develop runs the same job once to compile everything and save the Go cache, so pull requests start warm.
@@ -37,6 +40,13 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # CI-SPEED (docs/ci/CI-SPEED.md): the Go work of the gate used to be one long job (self-tests, vet, tests, coverage, tidy). It is now
+  # four jobs that start together, so the pull request waits for the slowest one and not for the sum:
+  #   go        scope, gofmt of changed files, vet + cross-vet, tauri_sidecar build, go mod tidy (and, on a push, the cache warm-up)
+  #   go-tests  the affected packages, in two shards when many packages are affected (tools/ci/shard-go-packages.mjs --solo-up-to)
+  #   go-cover  report only: joins the shards' coverage profiles and judges the changed lines
+  #   ci-tools  the self-tests of the CI tools and the action-pin check
+  # Each Go job works out the scope itself (a few seconds): `needs` outputs would tie them together for nothing.
   go:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -49,26 +59,9 @@ jobs:
           fetch-depth: 2
 
       - name: Merge develop into the checkout (manual runs only)
-        # A pull request is checked as its merge commit with develop (first parent = the develop tip; every HEAD^1 below relies on it).
-        # A manual run (the fallback, `unravis-ci fallback <pr>`) checks out the branch alone, where HEAD^1 would be an older commit of
-        # the same branch and the scope would be wrong. So the manual run builds the same merge commit here and fails if there is none.
+        # See tools/ci/fast-gate-merge-develop.sh: a manual run checks the same merge commit a pull request has (HEAD^1 = the develop tip).
         if: ${{ github.event_name == 'workflow_dispatch' }}
-        run: |
-          set -euo pipefail
-          branch_sha="$(git rev-parse HEAD)"
-          # The merge needs the history of both sides; a shallow checkout (GitHub) is completed first, a full clone (the local runner) is not.
-          if [ "$(git rev-parse --is-shallow-repository)" = "true" ]; then git fetch --no-tags --unshallow origin; fi
-          git fetch --no-tags origin "+refs/heads/develop:refs/remotes/origin/develop"
-          if git merge-base --is-ancestor "$branch_sha" origin/develop; then
-            echo "::error::This branch has nothing that develop does not have, so there is nothing to check. Run the workflow on the branch of the pull request."
-            exit 1
-          fi
-          git checkout --quiet --detach origin/develop
-          if ! git -c user.name=fast-gate -c user.email=fast-gate@localhost merge --no-ff --no-edit "$branch_sha"; then
-            echo "::error::The branch does not merge into develop without conflicts (the pull request could not be merged either). Merge develop into the branch and run again."
-            exit 1
-          fi
-          echo "Checked ${branch_sha} merged into develop $(git rev-parse --short HEAD^1)."
+        run: bash tools/ci/fast-gate-merge-develop.sh
 
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -98,26 +91,6 @@ jobs:
           restore-keys: |
             fast-go-${{ hashFiles('go.sum') }}-
             fast-go-
-
-      - name: Checks that always run (tests of the CI tools, action pins)
-        run: |
-          set -euo pipefail
-          node tools/ci/test-ci-lint-cache.mjs
-          node tools/ci/test-fast-scope.mjs
-          node tools/ci/test-diff-cover.mjs
-          node tools/ci/test-web-scope.mjs
-          node tools/ci/test-compare.mjs
-          node tools/ci/test-promote-dist.mjs
-          node tools/ci/test-check-no-e2e-switch.mjs
-          node tools/ci/test-compare-e2e.mjs
-          node tools/ci/test-backlog-ids.mjs
-          node tools/ci/test-whatsnew.mjs
-          node tools/ci/test-trufflehog-allowlist.mjs
-          node tools/ci/test-windows-risk.mjs
-          node tools/ci/test-no-real-dialogs.mjs
-          node tools/ci/test-ci-gating.mjs
-          node tools/ci/no-real-dialogs.mjs
-          node tools/security/check-action-pins.mjs
 
       - name: Scope - what does this change affect?
         id: scope
@@ -166,30 +139,6 @@ jobs:
           go build -tags tauri_sidecar ./...
           go test -count=1 -tags tauri_sidecar .
 
-      - name: Go - tests of the affected packages (Linux, compared with the baseline)
-        if: ${{ github.event_name != 'push' && steps.scope.outputs.go == 'true' }}
-        env:
-          CGO_ENABLED: "0"
-          PACKAGES: ${{ steps.scope.outputs.packages }}
-        run: |
-          set +e
-          # Same rules as the linux-gates job of ci.yml: the baseline holds the known Windows-only failures, so go test
-          # exits 1 on a normal run; the compare below is the pass/fail. The two skipped tests hang on Linux.
-          # shellcheck disable=SC2086
-          go test -count=1 -timeout 10m -coverprofile=go.cover -skip '^TestRunHost(KeepsRecordingWhenThePortIsBusyAndTakesItLater|StopWhileWaitingForAPortReturns)$' -json $PACKAGES > go-test.json
-          code=$?
-          echo "go test exit code: $code"
-          if [ ! -s go-test.json ]; then echo "go test produced no JSON"; exit 1; fi
-          if [ "$code" -gt 1 ]; then exit "$code"; fi
-          node tools/ci/compare-go-failures.mjs --json go-test.json --baseline docs/desktop/baseline-go-tests.txt
-
-      # BL-451: how much of the changed code do the tests run? A report in the job summary for now; it blocks nothing.
-      # Only Linux-visible code is counted (a Windows-only file is not in the profile), and only the affected packages ran.
-      - name: Go - diff coverage (report only)
-        if: ${{ github.event_name != 'push' && steps.scope.outputs.go == 'true' && hashFiles('go.cover') != '' }}
-        # Exit 2 (the tool could not run) must not go unseen, and must not turn the gate red while this is a report.
-        run: node tools/ci/diff-cover.mjs --base HEAD^1 --head HEAD --go go.cover --min 80 --min-lines 10 --report-only || echo "::warning::diff-cover could not run (exit $?)"
-
       - name: Go - modules are tidy
         if: ${{ github.event_name != 'push' && steps.scope.outputs.go == 'true' }}
         run: |
@@ -222,6 +171,198 @@ jobs:
             ~/go/pkg/mod
           key: fast-go-${{ hashFiles('go.sum') }}-${{ steps.cachekey.outputs.week }}
 
+  go-tests:
+    # The tests of the affected packages, compared with the Linux failure baseline. Two shards: one takes everything when 12 packages or
+    # fewer are affected (the other ends at once), two split the load by the package weights of tools/ci/go-shard-weights.json.
+    # Nothing to do on a push (the `go` job warms the cache there).
+    if: ${{ github.event_name != 'push' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    name: go-tests (${{ matrix.shard }}/2)
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+
+      - name: Merge develop into the checkout (manual runs only)
+        # See tools/ci/fast-gate-merge-develop.sh.
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        run: bash tools/ci/fast-gate-merge-develop.sh
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22.23.5'
+
+      - name: Go build cache - where and which week
+        id: cachekey
+        run: |
+          echo "dir=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+          echo "week=$(date -u +%G-W%V)-$(go env GOVERSION)" >> "$GITHUB_OUTPUT"
+
+      - name: Go build cache - restore
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ steps.cachekey.outputs.dir }}
+            ~/go/pkg/mod
+          key: fast-go-${{ hashFiles('go.sum') }}-${{ steps.cachekey.outputs.week }}
+          restore-keys: |
+            fast-go-${{ hashFiles('go.sum') }}-
+            fast-go-
+
+      - name: Scope - what does this change affect?
+        id: scope
+        run: node tools/ci/fast-scope.mjs --base HEAD^1 --head HEAD
+
+      - name: Go - which packages are this shard's?
+        id: mine
+        if: ${{ steps.scope.outputs.go == 'true' }}
+        env:
+          PACKAGES: ${{ steps.scope.outputs.packages }}
+        run: |
+          set -euo pipefail
+          # shellcheck disable=SC2086
+          go list $PACKAGES > "$RUNNER_TEMP/affected.txt"
+          node tools/ci/shard-go-packages.mjs --check --of 2 --packages "$RUNNER_TEMP/affected.txt" --solo-up-to 12
+          node tools/ci/shard-go-packages.mjs --shard ${{ matrix.shard }} --of 2 --packages "$RUNNER_TEMP/affected.txt" --solo-up-to 12 > "$RUNNER_TEMP/mine.txt"
+          echo "This shard: $(wc -l < "$RUNNER_TEMP/mine.txt" | tr -d ' ') of $(wc -l < "$RUNNER_TEMP/affected.txt" | tr -d ' ') affected packages."
+          if [ -s "$RUNNER_TEMP/mine.txt" ]; then echo "any=true" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Go - tests of the affected packages (Linux, compared with the baseline)
+        if: ${{ steps.mine.outputs.any == 'true' }}
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          set +e
+          # Same rules as the linux-gates job of ci.yml: the baseline holds the known Windows-only failures, so go test
+          # exits 1 on a normal run; the compare below is the pass/fail. The two skipped tests hang on Linux.
+          # The baseline compare is per shard: a baseline entry that belongs to the other shard just does not appear here (a notice, not a failure).
+          packages="$(tr '\n' ' ' < "$RUNNER_TEMP/mine.txt")"
+          # shellcheck disable=SC2086
+          go test -count=1 -timeout 10m -coverprofile=go.cover -skip '^TestRunHost(KeepsRecordingWhenThePortIsBusyAndTakesItLater|StopWhileWaitingForAPortReturns)$' -json $packages > go-test.json
+          code=$?
+          echo "go test exit code: $code"
+          if [ ! -s go-test.json ]; then echo "go test produced no JSON"; exit 1; fi
+          if [ "$code" -gt 1 ]; then exit "$code"; fi
+          node tools/ci/compare-go-failures.mjs --json go-test.json --baseline docs/desktop/baseline-go-tests.txt
+
+      # The coverage report (job go-cover) joins the shards' profiles; a shard with nothing to run sends an empty file, so the report always has all of them.
+      - name: Go - keep this shard's coverage profile
+        if: ${{ always() && !cancelled() }}
+        run: |
+          mkdir -p cover
+          if [ -s go.cover ]; then cp go.cover "cover/shard-${{ matrix.shard }}.out"; else : > "cover/shard-${{ matrix.shard }}.out"; fi
+
+      - name: Go - upload this shard's coverage profile
+        if: ${{ always() && !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: go-cover-shard-${{ matrix.shard }}
+          path: cover/shard-${{ matrix.shard }}.out
+          retention-days: 3
+
+  go-cover:
+    # BL-451: how much of the changed code do the tests run? A report in the job summary for now; it blocks nothing (fast-build does not wait for it).
+    # Only Linux-visible code is counted (a Windows-only file is not in the profile), and only the affected packages ran.
+    if: ${{ github.event_name != 'push' && !cancelled() }}
+    needs: [go-tests]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+
+      - name: Merge develop into the checkout (manual runs only)
+        # See tools/ci/fast-gate-merge-develop.sh.
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        run: bash tools/ci/fast-gate-merge-develop.sh
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22.23.5'
+
+      - name: Go - download the shards' coverage profiles
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: cover
+          merge-multiple: true
+
+      - name: Go - diff coverage (report only)
+        # Exit 2 (the tool could not run) must not go unseen, and must not turn the gate red while this is a report.
+        run: |
+          set -uo pipefail
+          # The profiles are joined into one: the "mode:" line once, then every other line (the shards hold different packages, so no line repeats).
+          mode="$(head -qn 1 cover/*.out 2>/dev/null | grep -m1 '^mode:' || true)"
+          if [ -z "$mode" ]; then echo "No test ran for this change, so there is no coverage to report."; exit 0; fi
+          { echo "$mode"; grep -hv '^mode:' cover/*.out | grep -v '^$'; } > go.cover
+          node tools/ci/diff-cover.mjs --base HEAD^1 --head HEAD --go go.cover --min 80 --min-lines 10 --report-only || echo "::warning::diff-cover could not run (exit $?)"
+
+  ci-tools:
+    # The self-tests of the CI tools and the action-pin check: Node only, so they run beside the Go jobs and not in front of them.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+
+      - name: Merge develop into the checkout (manual runs only)
+        # See tools/ci/fast-gate-merge-develop.sh.
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        run: bash tools/ci/fast-gate-merge-develop.sh
+
+      # Some of the tool tests run `go list` (see test-fast-scope.mjs), so the module's Go is on the PATH here too.
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22.23.5'
+
+      - name: Checks that always run (tests of the CI tools, action pins)
+        run: |
+          set -euo pipefail
+          node tools/ci/test-ci-lint-cache.mjs
+          node tools/ci/test-fast-scope.mjs
+          node tools/ci/test-impact.mjs
+          node tools/ci/test-scope-audit.mjs
+          node tools/ci/test-diff-cover.mjs
+          node tools/ci/test-web-scope.mjs
+          node tools/ci/test-compare.mjs
+          node tools/ci/test-promote-dist.mjs
+          node tools/ci/test-check-no-e2e-switch.mjs
+          node tools/ci/test-compare-e2e.mjs
+          node tools/ci/test-backlog-ids.mjs
+          node tools/ci/test-whatsnew.mjs
+          node tools/ci/test-trufflehog-allowlist.mjs
+          node tools/ci/test-windows-risk.mjs
+          node tools/ci/test-no-real-dialogs.mjs
+          node tools/ci/test-ci-gating.mjs
+          node tools/ci/test-fast-gate-jobs.mjs
+          node tools/ci/test-shard.mjs
+          node tools/ci/no-real-dialogs.mjs
+          node tools/security/check-action-pins.mjs
+
   web:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -232,26 +373,9 @@ jobs:
           fetch-depth: 2
 
       - name: Merge develop into the checkout (manual runs only)
-        # A pull request is checked as its merge commit with develop (first parent = the develop tip; every HEAD^1 below relies on it).
-        # A manual run (the fallback, `unravis-ci fallback <pr>`) checks out the branch alone, where HEAD^1 would be an older commit of
-        # the same branch and the scope would be wrong. So the manual run builds the same merge commit here and fails if there is none.
+        # See tools/ci/fast-gate-merge-develop.sh.
         if: ${{ github.event_name == 'workflow_dispatch' }}
-        run: |
-          set -euo pipefail
-          branch_sha="$(git rev-parse HEAD)"
-          # The merge needs the history of both sides; a shallow checkout (GitHub) is completed first, a full clone (the local runner) is not.
-          if [ "$(git rev-parse --is-shallow-repository)" = "true" ]; then git fetch --no-tags --unshallow origin; fi
-          git fetch --no-tags origin "+refs/heads/develop:refs/remotes/origin/develop"
-          if git merge-base --is-ancestor "$branch_sha" origin/develop; then
-            echo "::error::This branch has nothing that develop does not have, so there is nothing to check. Run the workflow on the branch of the pull request."
-            exit 1
-          fi
-          git checkout --quiet --detach origin/develop
-          if ! git -c user.name=fast-gate -c user.email=fast-gate@localhost merge --no-ff --no-edit "$branch_sha"; then
-            echo "::error::The branch does not merge into develop without conflicts (the pull request could not be merged either). Merge develop into the branch and run again."
-            exit 1
-          fi
-          echo "Checked ${branch_sha} merged into develop $(git rev-parse --short HEAD^1)."
+        run: bash tools/ci/fast-gate-merge-develop.sh
 
       - name: Generated web files are not part of this pull request
         # Policy (docs/pipeline/dist-on-promotion.md): the promotion rebuilds and commits web/dist, cmd/unravis-setup/ui and
@@ -341,16 +465,79 @@ jobs:
         with:
           go-version-file: go.mod
 
-      - name: Go - install golangci-lint
-        # Built with the module's Go, not downloaded: the released binaries refuse a module on a newer Go (see ci.yml).
-        run: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
+      - name: Go - lint tool, which version and where it is kept
+        # RV-CI-2: building golangci-lint took 33 to 44 seconds on every run (five runs on 2026-11-26), so the built tool is kept
+        # between runs. The key holds the tool version and the Go that builds it: a new tool version, or a new Go from go.mod,
+        # misses the cache and builds again. The version is written here once; the install and the key both read it.
+        id: golangci
+        run: |
+          version=v2.15.0
+          bin="${RUNNER_TEMP}/golangci-lint-bin"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "bin=${bin}" >> "$GITHUB_OUTPUT"
+          # Runner OS, CPU and image are in the key: a binary built on one is not assumed to run on another.
+          echo "key=golangci-lint-${version}-${RUNNER_OS}-${RUNNER_ARCH}-${ImageOS:-noimage}-$(go env GOVERSION)" >> "$GITHUB_OUTPUT"
+          echo "${bin}" >> "$GITHUB_PATH"
+
+      - name: Go - lint tool, restore
+        id: golangci-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.golangci.outputs.bin }}
+          key: ${{ steps.golangci.outputs.key }}
+
+      - name: Go - lint tool, check the restored copy
+        # A restored copy that is missing, broken or the wrong version is not used: it is built again below and not saved
+        # (the cache cannot replace a key that exists, so the bad copy stays until the key changes or the entry is deleted).
+        id: golangci-check
+        if: ${{ steps.golangci-cache.outputs.cache-hit == 'true' }}
+        env:
+          GOLANGCI_LINT_VERSION: ${{ steps.golangci.outputs.version }}
+          GOLANGCI_LINT_BIN: ${{ steps.golangci.outputs.bin }}
+          GOLANGCI_KEY: ${{ steps.golangci.outputs.key }}
+        run: |
+          want="${GOLANGCI_LINT_VERSION#v}"
+          # First line only, one line, so output that starts with :: cannot act as a workflow command; the version must be a whole word
+          # (2.1.6 must not match 2.1.60), with or without a leading v.
+          status=0
+          got="$("${GOLANGCI_LINT_BIN}/golangci-lint" version 2>&1)" || status=$?
+          got="$(printf '%s\n' "$got" | head -n 1 | tr -d '\r')"
+          if [ "$status" = 0 ] && printf '%s\n' "$got" | tr ' ' '\n' | grep -qxF -e "$want" -e "v$want"; then
+            echo "Restored golangci-lint is the expected version $want."
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::The restored golangci-lint is not usable or not version $want (exit $status, first line: $got). Building it again. To stop this on every run, delete the bad entry: gh cache delete ${GOLANGCI_KEY}"
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Go - install golangci-lint (only when the cache had no usable copy)
+        if: ${{ steps.golangci-cache.outputs.cache-hit != 'true' || steps.golangci-check.outputs.ok != 'true' }}
+        # Built here with the module's Go, not downloaded: the released binaries are built with Go 1.26
+        # and refuse a module that says go 1.27 ("Go language version used to build golangci-lint is lower").
+        # Go from go.mod is first on PATH (setup-go), so this builds with it.
+        env:
+          GOBIN: ${{ steps.golangci.outputs.bin }}
+          GOLANGCI_LINT_VERSION: ${{ steps.golangci.outputs.version }}
+        run: go install "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@${GOLANGCI_LINT_VERSION}"
+
+      - name: Go - lint tool, save
+        # Right after the build, not at the end of the job: a lint finding must not throw the built tool away.
+        # Only on master and develop pushes, like the other cache saves, so a pull request never writes the shared cache.
+        # Never after a cache hit (a bad copy under the same key is not overwritten, see the check above).
+        if: ${{ success() && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop') && steps.golangci-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.golangci.outputs.bin }}
+          key: ${{ steps.golangci.outputs.key }}
 
       - name: Go - lint (only code changed since develop)
         run: golangci-lint run --new-from-rev="origin/${GITHUB_BASE_REF}"
 
   fast-build:
     # The gate. Branch protection on develop asks for this name and nothing else.
-    needs: [go, web]
+    # Every job that judges the change is listed here (tools/ci/test-fast-gate-jobs.mjs holds that): a new one that is left out would not gate.
+    # go-cover (a report) and lint (advisory) are not. go-tests does not run on a push, so `skipped` is right there and only there.
+    needs: [go, ci-tools, go-tests, web]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -358,10 +545,17 @@ jobs:
       - name: Everything the fast gate runs passed
         env:
           GO: ${{ needs.go.result }}
+          CI_TOOLS: ${{ needs.ci-tools.result }}
+          GO_TESTS: ${{ needs.go-tests.result }}
           WEB: ${{ needs.web.result }}
         run: |
-          echo "go=$GO web=$WEB"
-          if [ "$GO" != "success" ] || [ "$WEB" != "success" ]; then
-            echo "::error::A fast-gate job did not pass (go=$GO, web=$WEB)."
+          echo "go=$GO ci-tools=$CI_TOOLS go-tests=$GO_TESTS web=$WEB"
+          bad=""
+          for r in "go=$GO" "ci-tools=$CI_TOOLS" "web=$WEB"; do
+            [ "${r#*=}" = "success" ] || bad="$bad $r"
+          done
+          if [ "$GO_TESTS" != "success" ] && { [ "$GO_TESTS" != "skipped" ] || [ "$GITHUB_EVENT_NAME" != "push" ]; }; then bad="$bad go-tests=$GO_TESTS"; fi
+          if [ -n "$bad" ]; then
+            echo "::error::A fast-gate job did not pass:$bad"
             exit 1
           fi

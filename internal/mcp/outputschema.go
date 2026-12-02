@@ -56,6 +56,16 @@ var stableTypes = map[string]map[string]any{
 		"start": jsonType("string"), "end": jsonType("string"), "sourceIds": jsonType("array", "null"), "rows": jsonType("array"), "sources": jsonType("array", "null"),
 		"nextCursor": jsonType("string"), "truncated": jsonType("boolean"), "note": jsonType("string"), "provenance": jsonType("array"),
 	},
+	"blackbox_get_status": {"items": jsonType("array"), "note": jsonType("string")},
+	"blackbox_get_series": {
+		"start": jsonType("string"), "end": jsonType("string"), "bucketSeconds": jsonType("integer"), "intervalSeconds": jsonType("integer"), "samples": jsonType("integer"),
+		"first": jsonType("string", "null"), "last": jsonType("string", "null"), "lines": jsonType("array"), "groups": jsonType("array"), "processes": jsonType("array"),
+		"state": jsonType("object"), "truncated": jsonType("boolean"), "read": jsonType("object"), "note": jsonType("string"),
+	},
+	"blackbox_get_events": {
+		"start": jsonType("string"), "end": jsonType("string"), "eventIds": jsonType("array"), "dumps": jsonType("array"), "gaps": jsonType("array"), "markers": jsonType("array"),
+		"hostBreaks": jsonType("array"), "state": jsonType("object"), "read": jsonType("object"), "note": jsonType("string"),
+	},
 }
 
 // outputSchema is the JSON Schema (2020-12) of the structuredContent of one tool.

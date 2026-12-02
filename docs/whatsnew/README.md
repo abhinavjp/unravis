@@ -57,11 +57,29 @@ It:
    last release as the full change list) and deletes the used note files,
 5. commits only those paths and opens ONE pull request into `develop` (`-NoPush` keeps it local).
 
+Running it again for a version that is already prepared but not released yet (more note files arrived before the release slot
+promoted) does NOT start over: the new notes are added to the entry that is there. The earlier highlights and change lines stay,
+a new highlight that is word for word the same as one already there is not added twice, and the earlier headline and date stay.
+With no new note files it changes nothing. If its temporary folder (`unravis-whatsnew-<version>` in the temp folder, kept by a
+`-NoPush` run) is still there, the script stops, says whether git knows it as a worktree or it is only leftover files, and prints
+the one command that removes it. It never deletes the folder itself.
+
 The notes file and the pictures are inside the program, so the signed update carries them and the signature covers them.
 The signed update list, the keys and the signing scripts are not touched.
 
-`Promote-Develop.ps1` checks, read only, that no note file is still waiting on the commit it promotes. If one is, it stops and
-says to run Prepare-WhatsNew first (`-SkipNotesCheck` passes anyway). No waiting notes (nothing visible, or already prepared) is fine.
+`Promote-Develop.ps1` checks, read only, before it opens the pull request: no note file may be waiting on the commit it promotes, and
+`web/public/releases/notes.json` on that commit must already hold an entry newer than the newest release tag (Prepare-WhatsNew's
+pull request merged). If not, it stops and says to run Prepare-WhatsNew. The old `-SkipNotesCheck` is retired (rc.70 to rc.74 went
+out without notes through it) and stops with a message. If nothing a person can see changes in the promotion, say so on purpose:
+`-NoUserVisibleChange "only CI and release scripts changed"` (a real sentence, at least three words). The sentence goes into the pull request.
+
+`Release.ps1` is the last gate. Preflight reads `web/dist/releases/notes.json` (the file the app actually ships) and FAILS when the
+version has no entry with at least one highlight or change. The same switch declares a version with nothing visible:
+`-NoUserVisibleChange "reason"`. It is ignored when the entry exists, and the reason is written to the audit log (`preflight-ok`).
+The Homestretch commands take it too: `hs promote --no-user-visible-change "..."`, `hs release rc --no-user-visible-change "..."`.
+
+Prepare-WhatsNew commits only its own paths and never a generated web file (`web/dist`, `cmd/*/ui`): git hooks are off for that
+commit, nothing else may be staged, and the commit is read back and undone if it holds anything else.
 
 `.github/workflows/release.yml` then builds the GitHub release notes with `tools/release/New-ReleaseNotes.ps1`, which puts the same
 highlights (words and pictures) in front of the full change list.

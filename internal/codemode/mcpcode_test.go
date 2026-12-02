@@ -698,10 +698,10 @@ func TestMCPExecuteAnswerTooBigIsReplaced(t *testing.T) {
 	}
 }
 
-// The code tools are not tools a script can call, and the ten audit tools are all it is told about.
+// The code tools are not tools a script can call; the script catalog is the ten audit tools and the three Blackbox tools (BBM-1).
 func TestCodeToolsAreNotInTheScriptCatalog(t *testing.T) {
 	tools := bindings.Spec().Tools
-	if len(tools) != 10 {
+	if len(tools) != 13 {
 		t.Errorf("%d tools", len(tools))
 	}
 	for _, tl := range tools {

@@ -14,9 +14,9 @@ var (
 )
 
 // tcpTableCounts snapshots the TCP table via GetTcpTable2 and counts rows by
-// dwState. The raw buffer goes straight to tcpStateCountsFromTable, which
-// reads only the state DWORD: addresses, ports and PIDs are never copied
-// into any struct. No handle is held between calls; no goroutine. The byte
+// dwState. The raw buffer goes straight to tcpStateCountsFromTable and
+// tcpOwnersFromTable, which read only the state and owning-pid DWORDs:
+// addresses and ports are never copied into any struct. No handle is held between calls; no goroutine. The byte
 // ceiling is checked BEFORE allocation and retries are bounded (W6-03) by
 // tcpTableSnapshot; the native calls are the injected seams below.
 func tcpTableCounts() (tcpStates, error) {

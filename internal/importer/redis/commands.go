@@ -130,6 +130,9 @@ type metricSpec struct {
 	unit string  // Event.Unit
 	div  float64 // the parsed number is divided by this (latest_fork_usec is read as ms)
 	cpu  bool    // cumulative CPU seconds: emitted as percent-one-core between samples
+	// total marks a running total since server start. The INFO importer keeps it as is; the Blackbox source importer also
+	// writes its rate per second as <key>_per_sec.
+	total bool
 	// max is the largest value accepted; a larger one is a bad number.
 	max float64
 }
@@ -152,13 +155,13 @@ var metricSpecs = []metricSpec{
 	{key: "connected_clients", unit: "count", div: 1, max: maxCounter},
 	{key: "blocked_clients", unit: "count", div: 1, max: maxCounter},
 	{key: "instantaneous_ops_per_sec", unit: "per-sec", div: 1, max: maxCounter},
-	{key: "rejected_connections", unit: "count", div: 1, max: maxCounter},
-	{key: "evicted_keys", unit: "count", div: 1, max: maxCounter},
-	{key: "expired_keys", unit: "count", div: 1, max: maxCounter},
+	{key: "rejected_connections", unit: "count", div: 1, total: true, max: maxCounter},
+	{key: "evicted_keys", unit: "count", div: 1, total: true, max: maxCounter},
+	{key: "expired_keys", unit: "count", div: 1, total: true, max: maxCounter},
 	{key: "latest_fork_usec", unit: "ms", div: 1000, max: maxCounter},
-	{key: "total_connections_received", unit: "count", div: 1, max: maxCounter},
-	{key: "keyspace_hits", unit: "count", div: 1, max: maxCounter},
-	{key: "keyspace_misses", unit: "count", div: 1, max: maxCounter},
+	{key: "total_connections_received", unit: "count", div: 1, total: true, max: maxCounter},
+	{key: "keyspace_hits", unit: "count", div: 1, total: true, max: maxCounter},
+	{key: "keyspace_misses", unit: "count", div: 1, total: true, max: maxCounter},
 	{key: "used_cpu_sys", unit: "percent-one-core", div: 1, cpu: true, max: maxCounter},
 	{key: "used_cpu_user", unit: "percent-one-core", div: 1, cpu: true, max: maxCounter},
 	{key: "rdb_bgsave_in_progress", unit: "count", div: 1, max: maxCounter},

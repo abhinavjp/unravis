@@ -158,6 +158,62 @@ func TestAStaleMarkerRetriesTheVersionOnceThenSkipsIt(t *testing.T) {
 	}
 }
 
+// BL-717: the loop guard fails closed. A note that cannot be written, or read back, never gives a version another try.
+func TestRetryGuardFailsClosed(t *testing.T) {
+	r := newSURig(t, UpdateInstall)
+	if r.u.retriedBefore("1.2.0") {
+		t.Fatal("no note at all must mean no earlier try")
+	}
+	if !r.u.noteRetry("1.2.0") || !r.u.retriedBefore("1.2.0") || r.u.retriedBefore("1.3.0") {
+		t.Fatal("a written note must be found for its own version only")
+	}
+	// damaged notes read as "already tried"
+	for name, content := range map[string]string{"garbage": "not json", "empty": "", "huge": `{"to":"1.2.0","x":"` + strings.Repeat("a", 2000) + `"}`} {
+		if err := os.WriteFile(r.u.retryPath(), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if !r.u.retriedBefore("9.9.9") {
+			t.Fatalf("%s note: a damaged guard must read as already tried", name)
+		}
+	}
+	// a note that cannot be written: the retry is refused (the path is a folder, so neither read nor write works)
+	_ = os.Remove(r.u.retryPath())
+	if err := os.Mkdir(r.u.retryPath(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if r.u.noteRetry("1.2.0") {
+		t.Fatal("noteRetry said it wrote a note it could not write")
+	}
+}
+
+func TestAStaleMarkerWithAnUnwritableGuardSkipsTheVersion(t *testing.T) {
+	r := newSURig(t, UpdateInstall)
+	clock := time.Date(2026, 11, 26, 10, 0, 0, 0, time.UTC)
+	r.u.Now = func() time.Time { return clock }
+	r.u.CheckOnce(context.Background())
+	if err := os.Mkdir(r.u.retryPath(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	clock = clock.Add(3 * time.Hour)
+	r.u.Reconcile(context.Background())
+	if !r.u.tracker().Skipped("1.2.0") {
+		t.Fatal("a retry that cannot be counted must not go ahead")
+	}
+}
+
+// A marker dated in the future (a clock that went backwards) has a negative age: it is not stale, so the version is skipped as before.
+func TestAFutureMarkerIsNotStale(t *testing.T) {
+	r := newSURig(t, UpdateInstall)
+	clock := time.Date(2026, 11, 26, 10, 0, 0, 0, time.UTC)
+	r.u.Now = func() time.Time { return clock }
+	r.u.CheckOnce(context.Background())
+	clock = clock.Add(-3 * time.Hour)
+	r.u.Reconcile(context.Background())
+	if !r.u.tracker().Skipped("1.2.0") {
+		t.Fatal("a marker from the future must not be read as stale")
+	}
+}
+
 func TestAFreshMarkerOnTheOldVersionStillSkipsTheVersion(t *testing.T) {
 	r := newSURig(t, UpdateInstall)
 	clock := time.Date(2026, 11, 26, 10, 0, 0, 0, time.UTC)

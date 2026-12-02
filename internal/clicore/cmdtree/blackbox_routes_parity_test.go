@@ -1,0 +1,383 @@
+package cmdtree
+
+import (
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+	"testing"
+
+	"api-audit-explorer/internal/clicap"
+)
+
+// Parity gap 10 (D:\Scratch\blackbox-parity-gaps.md): every /api/blackbox route the server registers must say how the command line
+// and the MCP bridge serve it, or why they must not. A route added later fails TestBlackboxRoutesAreAllClassified until it is listed.
+//
+// Keys are "METHOD /pattern", the pattern as written in the route table (internal/server/blackbox.go).
+
+// blackboxRouteMap: the route is, or should be, served by a read-only command or tool. The value is either a capability-matrix row
+// (an operation name that exists in internal/clicap) or "gap N: ..." where N is the gap number of the parity analysis. A "gap"
+// is work left, not a claim that something is mapped.
+var blackboxRouteMap = map[string]string{
+	"GET /api/blackbox":                    "gap 2: list the Blackboxes the app knows; read-only tool not built",
+	"POST /api/blackbox/validate":          "gap 11: settings-file validation is only in unravis-blackbox 'config validate'; no read-only unravis command",
+	"POST /api/blackbox/{id}/check":        "gap 1: a recorder status check; there is no 'blackbox status' command or tool yet",
+	"GET /api/blackbox/{id}/diagnostics":   "gap 1: recorder diagnostics; no status verb or tool yet",
+	"POST /api/blackbox/{id}/series":       "gap 3: downsampled series and the dump list; no series or dumps command or tool yet",
+	"POST /api/blackbox/{id}/host-reading": "gap 3: what happened at a time; no command or tool yet",
+	"GET /api/blackbox/this-pc":            "gap 1: find the recorder on this PC and its state; no status verb yet",
+}
+
+// blackboxUIOnly: the route stays in the web app on purpose. The value is the one-line reason.
+var blackboxUIOnly = map[string]string{
+	"POST /api/blackbox":                                "write: adds a Blackbox to the list (carries a read key)",
+	"POST /api/blackbox/test":                           "wizard step: dry run of adding a Blackbox (carries a read key)",
+	"POST /api/blackbox/pack":                           "wizard step: builds a settings file for the installer",
+	"GET /api/blackbox/this-pc/targets":                 "wizard step: lists what the install wizard can record",
+	"GET /api/blackbox/this-pc/folders":                 "wizard step: folder picker of the install wizard",
+	"GET /api/blackbox/this-pc/drives":                  "wizard step: drive picker of the install wizard",
+	"POST /api/blackbox/this-pc/install":                "write: installs the recorder service (elevated)",
+	"POST /api/blackbox/this-pc/start":                  "write: starts the recorder service",
+	"POST /api/blackbox/this-pc/stop":                   "write: stops the recorder service",
+	"POST /api/blackbox/this-pc/apply":                  "write: applies a settings file and restarts the recorder (elevated)",
+	"POST /api/blackbox/this-pc/remove":                 "write: removes the recorder service (elevated)",
+	"POST /api/blackbox/this-pc/update":                 "write: replaces the recorder program (elevated)",
+	"POST /api/blackbox/this-pc/snapshot":               "write: copies the recordings to a new folder",
+	"POST /api/blackbox/this-pc/sql/setup":              "secret: turns SQL collection on and takes a SQL login",
+	"POST /api/blackbox/this-pc/sql/login/clear":        "secret: removes the stored SQL login",
+	"POST /api/blackbox/this-pc/redis/check":            "wizard step: probes Redis with a password the person just typed",
+	"POST /api/blackbox/this-pc/mongo/check":            "wizard step: probes MongoDB with a password the person just typed",
+	"POST /api/blackbox/check-connection":               "wizard step: read-only connection check for a saved SQL or MongoDB source, or Redis with a password typed for that call",
+	"POST /api/blackbox/this-pc/redis/credential":       "secret: stores the Redis password",
+	"POST /api/blackbox/this-pc/redis/credential/clear": "secret: removes the Redis password",
+	"POST /api/blackbox/this-pc/mongo/credential":       "secret: stores the MongoDB password",
+	"POST /api/blackbox/this-pc/mongo/credential/clear": "secret: removes the MongoDB password",
+	"PUT /api/blackbox/{id}/key":                        "secret: sets the read key",
+	"POST /api/blackbox/{id}/reveal-key":                "secret: shows the sealed read key",
+	"DELETE /api/blackbox/{id}":                         "write: removes a Blackbox from the list",
+}
+
+var (
+	bbRouteStart   = regexp.MustCompile(`\bbbRoute\(`)
+	bbRoutePattern = regexp.MustCompile(`^bbRoute\(\s*"([^"]*)"`)
+	bbRouteHead    = regexp.MustCompile(`^bbRoute\(\s*"([^"]*)"\s*,\s*(\w+)\(\s*"([^"]*)"\s*\)`)
+	bbRouteMethod  = regexp.MustCompile(`http\.Method(Get|Post|Put|Delete|Patch)\b`)
+)
+
+const bbEntryPrefix = "/api/blackbox/{id}"
+
+// bbCallEnd returns the index just after the parenthesis that closes the call opening at src[start] ("bbRoute(" starts there), so a
+// route's methods are searched only inside its own call. String and rune literals are skipped. It returns len(src) when unbalanced.
+func bbCallEnd(src string, start int) int {
+	depth := 0
+	for i := start; i < len(src); i++ {
+		switch c := src[i]; c {
+		case '(':
+			depth++
+		case ')':
+			if depth--; depth == 0 {
+				return i + 1
+			}
+		case '"', '\'', '`':
+			for i++; i < len(src) && src[i] != c; i++ {
+				if c != '`' && src[i] == '\\' {
+					i++
+				}
+			}
+		}
+	}
+	return len(src)
+}
+
+// bbMatcherPattern is the pattern a matcher literal stands for: bbExact("/p") is "/p", bbEntryPath("/s") is "/api/blackbox/{id}/s".
+// ok is false for a matcher this test does not know, which is then not compared.
+func bbMatcherPattern(matcher, lit string) (string, bool) {
+	switch matcher {
+	case "bbExact":
+		return lit, true
+	case "bbEntryPath":
+		return bbEntryPrefix + lit, true
+	}
+	return "", false
+}
+
+// scanBlackboxRoutes reads the route registrations out of Go source: each bbRoute("/pattern", matcher("..."), ...) call, with the
+// http.Method... names inside that call only. It returns "METHOD /pattern" keys, sorted, and one problem per call it cannot read: a
+// pattern that is not a string literal, a matcher that stands for another pattern, or a call with no http.Method... in it.
+func scanBlackboxRoutes(src string) (routes, problems []string) {
+	for _, m := range bbRouteStart.FindAllStringIndex(src, -1) {
+		if strings.HasSuffix(src[:m[0]], "func ") {
+			continue // the definition, not a registration
+		}
+		call := src[m[0]:bbCallEnd(src, m[1]-1)]
+		pat := bbRoutePattern.FindStringSubmatch(call)
+		if pat == nil {
+			problems = append(problems, "a bbRoute call has a pattern that is not a string literal: "+firstLine(call))
+			continue
+		}
+		pattern := pat[1]
+		if !strings.HasPrefix(pattern, "/api/blackbox") {
+			continue
+		}
+		head := bbRouteHead.FindStringSubmatch(call)
+		if head == nil {
+			problems = append(problems, "route "+pattern+" is not bbRoute(\"literal\", matcher(\"literal\"), ...): "+firstLine(call))
+			continue
+		}
+		if want, ok := bbMatcherPattern(head[2], head[3]); ok && want != pattern {
+			problems = append(problems, "route "+pattern+" has a matcher for another pattern: "+want)
+		}
+		methods := bbRouteMethod.FindAllStringSubmatch(call, -1)
+		if len(methods) == 0 {
+			problems = append(problems, "route "+pattern+" has no http.Method... in its bbRoute call")
+		}
+		for _, mm := range methods {
+			routes = append(routes, strings.ToUpper(mm[1])+" "+pattern)
+		}
+	}
+	sort.Strings(routes)
+	return routes, problems
+}
+
+func firstLine(s string) string {
+	if i := strings.IndexByte(s, '\n'); i >= 0 {
+		s = s[:i]
+	}
+	return strings.TrimSpace(s)
+}
+
+// checkBlackboxRoutes returns one problem per route that is in neither map, in both, or has no reason, and per listed route that
+// no longer exists.
+func checkBlackboxRoutes(routes []string, mapped, uiOnly map[string]string) []string {
+	var problems []string
+	seen := map[string]bool{}
+	for _, r := range routes {
+		seen[r] = true
+		m, inMap := mapped[r]
+		u, inUI := uiOnly[r]
+		switch {
+		case !inMap && !inUI:
+			problems = append(problems, "route "+r+" has no CLI/MCP mapping: add it to blackboxRouteMap or blackboxUIOnly")
+		case inMap && inUI:
+			problems = append(problems, "route "+r+" is listed in both maps")
+		case inMap && strings.TrimSpace(m) == "":
+			problems = append(problems, "route "+r+" is mapped with no row or gap")
+		case inUI && strings.TrimSpace(u) == "":
+			problems = append(problems, "route "+r+" is ui-only with no reason")
+		}
+	}
+	for _, list := range []map[string]string{mapped, uiOnly} {
+		for r := range list {
+			if !seen[r] {
+				problems = append(problems, "listed route "+r+" is not registered any more")
+			}
+		}
+	}
+	sort.Strings(problems)
+	return problems
+}
+
+func blackboxRoutesFromServer(t *testing.T) []string {
+	t.Helper()
+	routes, problems := scanServerSources(t)
+	for _, p := range problems {
+		t.Error(p)
+	}
+	return routes
+}
+
+func scanServerSources(t *testing.T) (routes, problems []string) {
+	t.Helper()
+	dir := filepath.Join("..", "..", "server")
+	files, err := filepath.Glob(filepath.Join(dir, "*.go"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("cannot list the server sources in %s: %v", dir, err)
+	}
+	for _, f := range files {
+		if strings.HasSuffix(f, "_test.go") {
+			continue
+		}
+		raw, err := os.ReadFile(f) //nolint:gosec // f comes from a directory listing of internal/server in this repo
+		if err != nil {
+			t.Fatal(err)
+		}
+		r, p := scanBlackboxRoutes(string(raw))
+		routes = append(routes, r...)
+		problems = append(problems, p...)
+	}
+	sort.Strings(routes)
+	return routes, problems
+}
+
+var apiLiteral = regexp.MustCompile(`"(/api/[^"]*)"`)
+
+// bridgeAPIPaths returns every "/api/..." string literal in the non-test sources of internal/mcp. The MCP bridge allow-list
+// (Bridge.request in bridge.go) is a switch of such literals, and the Code Mode tools call the same bridge, so this covers both.
+func bridgeAPIPaths(t *testing.T) map[string]bool {
+	t.Helper()
+	dir := filepath.Join("..", "..", "mcp")
+	files, err := filepath.Glob(filepath.Join(dir, "*.go"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("cannot list the MCP sources in %s: %v", dir, err)
+	}
+	paths := map[string]bool{}
+	for _, f := range files {
+		if strings.HasSuffix(f, "_test.go") {
+			continue
+		}
+		raw, err := os.ReadFile(f) //nolint:gosec // f comes from a directory listing of internal/mcp in this repo
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range apiLiteral.FindAllStringSubmatch(string(raw), -1) {
+			paths[m[1]] = true
+		}
+	}
+	return paths
+}
+
+// bbPatternMatches reports whether a concrete path is the route pattern, a {id} segment standing for any one segment.
+func bbPatternMatches(pattern, path string) bool {
+	re := regexp.MustCompile("^" + strings.ReplaceAll(regexp.QuoteMeta(pattern), regexp.QuoteMeta("{id}"), "[^/]+") + "$")
+	return re.MatchString(path)
+}
+
+// bbBridgeProblems returns one problem per bridge path that reaches a UI-only route, or that is a Blackbox path no map knows. A path
+// equal to a pattern reaches that route only; any other path is tried against the {id} patterns.
+func bbBridgeProblems(paths map[string]bool, mapped, uiOnly map[string]string) []string {
+	var problems []string
+	for p := range paths {
+		if !strings.HasPrefix(p, "/api/blackbox") {
+			continue
+		}
+		known := false
+		for _, exact := range []bool{true, false} {
+			for _, list := range []map[string]string{mapped, uiOnly} {
+				for route := range list {
+					pattern := route[strings.IndexByte(route, ' ')+1:]
+					if (pattern == p) != exact || !bbPatternMatches(pattern, p) {
+						continue
+					}
+					known = true
+					if _, ui := uiOnly[route]; ui {
+						problems = append(problems, "the MCP bridge reaches "+route+", which is classified UI-only")
+					}
+				}
+			}
+			if known {
+				break
+			}
+		}
+		if !known {
+			problems = append(problems, "the MCP bridge names the Blackbox path "+p+", which is in neither route map")
+		}
+	}
+	sort.Strings(problems)
+	return problems
+}
+
+func TestBlackboxUIOnlyRoutesAreNotReachableFromMCP(t *testing.T) {
+	paths := bridgeAPIPaths(t)
+	if !paths["/api/info"] || !paths["/api/requests"] {
+		t.Fatalf("the scan no longer finds the MCP bridge allow-list (bridge.go Bridge.request): %v", paths)
+	}
+	for _, p := range bbBridgeProblems(paths, blackboxRouteMap, blackboxUIOnly) {
+		t.Error(p)
+	}
+}
+
+func TestBlackboxBridgeCheckFlagsAUIOnlyRoute(t *testing.T) {
+	paths := map[string]bool{"/api/info": true, "/api/blackbox/abc/reveal-key": true, "/api/blackbox/this-pc/start": true, "/api/blackbox/novel/deeper": true}
+	got := strings.Join(bbBridgeProblems(paths, blackboxRouteMap, blackboxUIOnly), "\n")
+	for _, want := range []string{"reaches POST /api/blackbox/{id}/reveal-key", "reaches POST /api/blackbox/this-pc/start", "path /api/blackbox/novel/deeper"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("problems %q miss %q", got, want)
+		}
+	}
+	if p := bbBridgeProblems(map[string]bool{"/api/blackbox/this-pc": true}, blackboxRouteMap, blackboxUIOnly); len(p) != 0 {
+		t.Errorf("a mapped route was reported: %v", p)
+	}
+}
+
+func TestBlackboxRoutesAreAllClassified(t *testing.T) {
+	routes := blackboxRoutesFromServer(t)
+	if len(routes) < 20 {
+		t.Fatalf("found only %d Blackbox routes: the scan no longer matches the route table: %v", len(routes), routes)
+	}
+	for _, p := range checkBlackboxRoutes(routes, blackboxRouteMap, blackboxUIOnly) {
+		t.Error(p)
+	}
+}
+
+// A mapped route may only name a matrix row that exists and is not denied; everything else must say which gap it waits on.
+func TestBlackboxRouteMapNamesRealRowsOrGaps(t *testing.T) {
+	for route, target := range blackboxRouteMap {
+		if strings.HasPrefix(target, "gap ") {
+			continue
+		}
+		row, ok := clicap.Lookup(target)
+		if !ok || !row.Complete() {
+			t.Errorf("route %s names %q, which is not a complete capability-matrix row (write \"gap N: ...\" if nothing serves it yet)", route, target)
+		}
+	}
+}
+
+func TestBlackboxRouteScanReadsMethodsAndPatterns(t *testing.T) {
+	src := `bbRoute("/api/blackbox", bbExact("/api/blackbox"), map[string]routeFunc{
+		http.MethodGet: f,
+		http.MethodPost: g,
+	}),
+	bbRoute("/api/blackbox/{id}", bbEntryPath(""), bbM(http.MethodDelete, f)),
+	bbRoute("/api/other", x, bbM(http.MethodGet, f)),`
+	routes, problems := scanBlackboxRoutes(src)
+	got := strings.Join(routes, "|")
+	want := "DELETE /api/blackbox/{id}|GET /api/blackbox|POST /api/blackbox"
+	if got != want || len(problems) != 0 {
+		t.Fatalf("scan = %s %v, want %s", got, problems, want)
+	}
+}
+
+func TestBlackboxRouteScanStopsAtTheEndOfItsCall(t *testing.T) {
+	src := `bbRoute("/api/blackbox/x", bbExact("/api/blackbox/x"), bbM(http.MethodGet, f))
+	func later() { _ = http.MethodPost }`
+	routes, problems := scanBlackboxRoutes(src)
+	if got := strings.Join(routes, "|"); got != "GET /api/blackbox/x" || len(problems) != 0 {
+		t.Fatalf("scan = %s %v, want only GET /api/blackbox/x", got, problems)
+	}
+}
+
+func TestBlackboxRouteScanReportsCallsItCannotRead(t *testing.T) {
+	cases := map[string]string{
+		"no method":            `bbRoute("/api/blackbox/a", bbExact("/api/blackbox/a"), nil)`,
+		"pattern not lit":      `bbRoute(pathVar, bbExact("/api/blackbox/a"), bbM(http.MethodGet, f))`,
+		"matcher differs":      `bbRoute("/api/blackbox/a", bbExact("/api/blackbox/b"), bbM(http.MethodGet, f))`,
+		"entry suffix differs": `bbRoute("/api/blackbox/{id}/a", bbEntryPath("/b"), bbM(http.MethodGet, f))`,
+	}
+	for name, src := range cases {
+		if routes, problems := scanBlackboxRoutes(src); len(problems) != 1 {
+			t.Errorf("%s: routes %v problems %v, want exactly one problem", name, routes, problems)
+		}
+	}
+	if _, problems := scanBlackboxRoutes(`func bbRoute(pattern string, match func(string) (string, bool)) route {`); len(problems) != 0 {
+		t.Errorf("the function definition was reported: %v", problems)
+	}
+}
+
+func TestBlackboxRouteCheckFailsForAnUnmappedRoute(t *testing.T) {
+	routes := []string{"GET /api/blackbox/a", "GET /api/blackbox/b", "POST /api/blackbox/c", "GET /api/blackbox/d"}
+	mapped := map[string]string{"GET /api/blackbox/a": "gap 1: x"}
+	ui := map[string]string{"GET /api/blackbox/b": "write: y", "POST /api/blackbox/c": ""}
+	got := strings.Join(checkBlackboxRoutes(routes, mapped, ui), "\n")
+	for _, want := range []string{"GET /api/blackbox/d has no CLI/MCP mapping", "POST /api/blackbox/c is ui-only with no reason"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("problems %q miss %q", got, want)
+		}
+	}
+	if strings.Contains(got, "/a ") || strings.Contains(got, "/b ") {
+		t.Errorf("a listed route was reported: %s", got)
+	}
+	if p := checkBlackboxRoutes(routes[:1], mapped, ui); len(p) != 2 {
+		t.Errorf("stale entries not reported: %v", p)
+	}
+}

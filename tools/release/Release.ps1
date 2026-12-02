@@ -43,6 +43,7 @@
 .PARAMETER Again        Release even though the newest tag of this channel already holds this commit and finished.
 .PARAMETER CiWaitMinutes  How long to wait for CI on the master head before giving up (default 45).
 .PARAMETER RunWatchMinutes  How long to wait for one GitHub Actions run (the release build, the verify run) before giving up (default 120, 1 to 170: the lock lease is 180 minutes and the wait sends no heartbeat, so it must end before the lease does; the build, smoke test and draft take up to 90 minutes in a row, plus queue time). A run still going then is NOT treated as good: the release stays unpublished and the same command can be run again.
+.PARAMETER NoUserVisibleChange  A sentence saying why this release has NOTHING a person can see (no screen, wording, behaviour or fix a user would notice), for example 'only CI and release scripts changed'. Without it, Preflight REFUSES a version that has no What's new entry in web/dist/releases/notes.json. Not needed when the entry exists. The reason is written to the audit log (event preflight-ok). It is the explicit replacement for the old -SkipNotesCheck of Promote-Develop.ps1.
 .PARAMETER Status    Print where the release machinery is (lock, state, last audit entries) and stop. -Json for a machine-readable form.
 .PARAMETER Pinned    (internal) The commit this run releases. Set only by the bootstrap; do not pass it by hand.
 .PARAMETER LockId    (internal) The release-lock record this run belongs to. Set only by the bootstrap.
@@ -65,6 +66,7 @@ param(
     [string]$Requester,
     [switch]$LastGreen,
     [switch]$Again,
+    [string]$NoUserVisibleChange,
     [int]$CiWaitMinutes = 45,
     [ValidateRange(1, 170)] [int]$RunWatchMinutes = 120,
     [switch]$Status,
@@ -593,6 +595,21 @@ try {
         $existing = @((Get-GhJson 'list the existing releases' @('release', 'list', '--repo', $Repo, '--limit', '100', '--json', 'tagName')).tagName)
         if ($existing -contains $tag) { Fail "A release $tag already exists." }
         try { Assert-NextVersion $Version @($tags | Where-Object { $_ -ne $tag }) } catch { Fail $_.Exception.Message }
+        # What's new (owner rule 2026-11-30): the release goes out with its notes, or with a written reason that nothing visible changed.
+        # Checked before the CI wait (cheap, and a missing note is not fixed by waiting). The copy that counts is the one in the tree this
+        # release is built from, web/dist/releases/notes.json, which the app reads at /releases/notes.json.
+        $wn = Get-WhatsNewStatus $repoRoot $Version
+        $noChange = $null
+        if ($PSBoundParameters.ContainsKey('NoUserVisibleChange')) {
+            $noChange = Get-NoUserVisibleChangeReason $NoUserVisibleChange
+            if (-not $noChange) { Fail '-NoUserVisibleChange needs a real reason: a sentence of at least three words (at least 15 characters) saying why nobody sees a change in this release.' }
+        }
+        if ($wn.Ok) {
+            Write-Host "What's new: $($wn.Message)"
+            if ($noChange) { Write-Host '-NoUserVisibleChange was given but the notes exist: the notes ship, the declaration is not used.' -ForegroundColor Yellow; $noChange = $null }
+        } elseif ($noChange) {
+            Write-Host "What's new: none for $Version ($($wn.State)). Declared as NO user-visible change: $noChange" -ForegroundColor Yellow
+        } else { Fail (Get-WhatsNewMissingHelp $Version $wn.State) }
         Wait-CiGreen $head $CiWaitMinutes
         Write-Host "CI green on $($head.Substring(0,7))."
         $risks = Get-PassphraseLoggingRisks
@@ -679,7 +696,7 @@ try {
         if ($LASTEXITCODE -ne 0) { Fail 'Test-NoUpx.Tests.ps1 failed.' }
         Write-Host "Preflight OK: $Branch at $($head.Substring(0,7)), CI green, $tag is free, key $($chosen.Name)." -ForegroundColor Green
         if ($CheckOnly) { Write-Host "`nCHECK ONLY. Would release $tag with key $($chosen.Name). Nothing was changed." -ForegroundColor Yellow; exit 0 }
-        Write-AuditEntry $audit @{ event = 'preflight-ok'; version = $Version; commit = $head; go_installed = "$($script:report.go.installed)"; go_used = "$($script:report.go.used)"; key = $chosen.Name; key_pub = $chosen.Pub; feed = "$($feed.Tag)"; sensitive_prs = @($script:report.sensitive | Where-Object { $_ }) }
+        Write-AuditEntry $audit @{ event = 'preflight-ok'; version = $Version; commit = $head; whatsnew = "$($wn.State)"; no_user_visible_change = "$noChange"; go_installed = "$($script:report.go.installed)"; go_used = "$($script:report.go.used)"; key = $chosen.Name; key_pub = $chosen.Pub; feed = "$($feed.Tag)"; sensitive_prs = @($script:report.sensitive | Where-Object { $_ }) }
         Done 'Preflight'
     }
     # 2 Tag -------------------------------------------------------------------------------------------------------------------

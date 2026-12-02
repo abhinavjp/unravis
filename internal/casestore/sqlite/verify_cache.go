@@ -232,6 +232,7 @@ func (v *verifyCache) drop(dir string) {
 		e.stale.Store(true)
 	}
 	timelineFailed.Delete(key)
+	attrFailed.delete(key)
 }
 
 // isDamage reports whether err says the database file itself is bad: a corrupt

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fidelity fixture - prototype</title>
+<style>
+  body { margin: 0; font: 16px/1.4 system-ui, sans-serif; background: #f4f4f6; color: #1c1c28; }
+  .modal { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(420px, 90vw); box-sizing: border-box; padding: 24px; background: #fff; border-radius: 12px; box-shadow: 0 8px 32px rgba(0, 0, 0, .25); }
+  .segmented { display: flex; gap: 4px; margin: 16px 0; }
+  .segmented button { flex: 1; padding: 8px; }
+  .actions { display: flex; gap: 8px; margin-top: 16px; }
+  #extra[hidden] { display: none; }
+</style>
+</head>
+<body>
+<div class="modal" role="dialog" aria-modal="true" aria-label="Connect a source">
+  <h2>Connect a source</h2>
+  <div class="segmented" role="tablist">
+    <button role="tab" aria-selected="true">Server</button>
+    <button role="tab" aria-selected="false">Cloud</button>
+    <button role="tab" aria-selected="false">File</button>
+  </div>
+  <p id="extra" hidden>Extra paragraph revealed by the second state.</p>
+  <div class="actions">
+    <button>Connect</button>
+    <button>Cancel</button>
+    <button id="more" onclick="document.getElementById('extra').hidden = false">More</button>
+  </div>
+</div>
+</body>
+</html>

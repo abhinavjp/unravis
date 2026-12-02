@@ -20,9 +20,12 @@ import (
 
 // RunOptions configures Run.
 type RunOptions struct {
-	Workflow *Workflow
-	Config   *LocalConfig // may be nil => defaults
-	Workdir  string       // the checkout (already exists); every job runs here unless JobTree gives it a tree of its own
+	HoldFile   string
+	HeldMarker string
+	HoldPoll   time.Duration
+	Workflow   *Workflow
+	Config     *LocalConfig // may be nil => defaults
+	Workdir    string       // the checkout (already exists); every job runs here unless JobTree gives it a tree of its own
 	// JobTree, when set and the workflow has more than one job, gives each job instance a checkout of its
 	// own (as on GitHub, where every job has a fresh machine), so one job's npm ci or build cannot pull
 	// files from under another job's tests. name is a short tag unique within the run. cleanup always runs.
@@ -77,6 +80,7 @@ type JobResult struct {
 	Steps   []StepResult      `json:"steps,omitempty"`
 	Outputs map[string]string `json:"outputs,omitempty"`
 	Start   time.Time         `json:"start"`
+	Ran     time.Time         `json:"ran,omitempty"`
 	End     time.Time         `json:"end"`
 	// Pseudo marks a record of the runner itself (the stage a run stopped at), not a job of the workflow.
 	Pseudo bool `json:"pseudo,omitempty"`
@@ -129,18 +133,20 @@ func (a *jobAgg) needsResult() string {
 }
 
 type runState struct {
-	progMu sync.Mutex
-	o      RunOptions
-	wf     *Workflow
-	file   string // workflow base name (for config overrides)
-	masks  masker
-	sem    chan struct{}
-	logMu  sync.Mutex
-	sumMu  sync.Mutex
-	tblMu  sync.Mutex
-	table  map[string]*jobAgg
-	inputs map[string]any
-	trees  atomic.Int32 // job trees made so far, for their names
+	holdMu       sync.Mutex
+	active, held int
+	progMu       sync.Mutex
+	o            RunOptions
+	wf           *Workflow
+	file         string // workflow base name (for config overrides)
+	masks        masker
+	sem          chan struct{}
+	logMu        sync.Mutex
+	sumMu        sync.Mutex
+	tblMu        sync.Mutex
+	table        map[string]*jobAgg
+	inputs       map[string]any
+	trees        atomic.Int32 // job trees made so far, for their names
 }
 
 func (r *runState) now() time.Time {
@@ -250,6 +256,9 @@ func Run(ctx context.Context, o RunOptions) (*RunResult, error) {
 		}
 	}
 	r := &runState{o: o, wf: w, file: filepath.Base(w.File), table: map[string]*jobAgg{}}
+	if o.HeldMarker != "" {
+		defer func() { _ = os.Remove(o.HeldMarker) }()
+	}
 	if o.Slots <= 0 {
 		r.o.Slots = 2
 	}
@@ -617,6 +626,7 @@ func (r *runState) runInstance(ctx context.Context, job *Job, combo map[string]a
 	in := &instance{r: r, job: job, jr: jr, combo: combo, key: key, label: label, runsOn: runsOn,
 		runnerOS: runnerOSFor(runsOn), vars: vars, wfEnv: wfEnv, ghEnv: map[string]string{}, status: "success"}
 	r.emit(RunEvent{Kind: EventJobStart, Key: key, JobID: job.ID, Label: label, Start: r.now()})
+	jr.Ran = r.now()
 	in.run(ctx)
 	jr.End = r.now()
 	r.logf("[%s] job %s (%s)", key, jr.Status, fmtDur(jr.End.Sub(jr.Start)))
@@ -688,6 +698,8 @@ func (in *instance) fail(reason string) {
 
 func (in *instance) run(ctx context.Context) {
 	r, job := in.r, in.job
+	r.changeHold(1, 0)
+	defer r.changeHold(-1, 0)
 	in.tmpDir = filepath.Join(r.o.StateDir, "tmp", in.key)
 	in.steps = map[string]any{}
 	in.workdir = r.o.Workdir
@@ -726,6 +738,9 @@ func (in *instance) run(ctx context.Context) {
 		return
 	}
 	for i, st := range job.Steps {
+		start := time.Now()
+		in.waitWhileHeld(ctx)
+		in.deadline = in.deadline.Add(time.Since(start))
 		in.step(ctx, i+1, st)
 	}
 	switch {
@@ -1232,6 +1247,58 @@ func (r *runState) plan(levels [][]string, only map[string]bool, res *RunResult)
 				}
 				res.Jobs = append(res.Jobs, jr)
 			}
+		}
+	}
+}
+
+func (r *runState) changeHold(active, held int) {
+	r.holdMu.Lock()
+	defer r.holdMu.Unlock()
+	r.active += active
+	r.held += held
+	if r.o.HeldMarker == "" {
+		return
+	}
+	if r.held > 0 && r.held == r.active {
+		_ = os.WriteFile(r.o.HeldMarker, nil, 0600)
+	} else {
+		_ = os.Remove(r.o.HeldMarker)
+	}
+}
+
+func (in *instance) waitWhileHeld(ctx context.Context) bool {
+	o := in.r.o
+	if o.HoldFile == "" {
+		return ctx.Err() == nil
+	}
+	waiting := false
+	defer func() {
+		if waiting {
+			in.r.changeHold(0, -1)
+		}
+	}()
+	delay := o.HoldPoll
+	if delay <= 0 {
+		delay = time.Second
+	}
+	for {
+		b, err := os.ReadFile(o.HoldFile)
+		var p Pause
+		if err != nil || json.Unmarshal(b, &p) != nil || !p.HoldRunning {
+			return ctx.Err() == nil
+		}
+		if !waiting {
+			in.r.changeHold(0, 1)
+			waiting = true
+		} else {
+			in.r.changeHold(0, 0)
+		}
+		t := time.NewTimer(delay)
+		select {
+		case <-ctx.Done():
+			t.Stop()
+			return false
+		case <-t.C:
 		}
 	}
 }

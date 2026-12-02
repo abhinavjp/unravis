@@ -164,6 +164,13 @@ func (sp readSpec) command(st *state) *cobra.Command {
 		long = sp.short + ". Give the same arguments as one JSON object with --request FILE (or - for the input) to use every field of the tool ('unravis schema " + sp.op + "' lists them)."
 	}
 	ann := online(sp.op, "")
+	var req []string
+	for _, fl := range sp.flags {
+		if fl.required {
+			req = append(req, fl.name)
+		}
+	}
+	withRequired(ann, req...)
 	if sp.page > 0 {
 		ann[jsonlAnnotation] = "1"
 		long += " With -o jsonl it prints one line per row, page after page, up to --max-rows (1000 unless set) and 64 MiB; --limit is then the page size. A stream that stops at a limit ends with coverage partial and the nextCursor to continue from."

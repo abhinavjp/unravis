@@ -140,6 +140,18 @@ func (l *pipeListener) Accept() (Conn, error) {
 	}
 }
 
+// connectPendingHook, when set by a test, runs in connect after ConnectNamedPipe returned "pending" and before the wait.
+var connectPendingHook atomic.Pointer[func()]
+
+// newOverlapped returns an Overlapped that lives on the heap. The kernel keeps the address of the Overlapped it was given until the
+// operation completes, so it must never move. syscall.Syscall does not make its pointer arguments escape, so a plain &windows.Overlapped{}
+// in connect stayed on the goroutine stack; when the runtime grew or shrank that stack during the wait, the kernel wrote the result to the
+// old copy, CancelIoEx(h, ov) found nothing (ERROR_NOT_FOUND), and GetOverlappedResult waited for ever, so Close never finished (BL-873,
+// same bug as BL-745 in internal/pipesec). Not inlined, so the allocation is in this function and escapes through its result.
+//
+//go:noinline
+func newOverlapped(ev windows.Handle) *windows.Overlapped { return &windows.Overlapped{HEvent: ev} }
+
 // connect waits for a client on h, or for Close.
 func (l *pipeListener) connect(h windows.Handle) (bool, error) {
 	ev, err := windows.CreateEvent(nil, 1, 0, nil)
@@ -147,7 +159,7 @@ func (l *pipeListener) connect(h windows.Handle) (bool, error) {
 		return false, err
 	}
 	defer windows.CloseHandle(ev)
-	ov := &windows.Overlapped{HEvent: ev}
+	ov := newOverlapped(ev)
 	err = windows.ConnectNamedPipe(h, ov)
 	switch {
 	case err == nil, errors.Is(err, windows.ERROR_PIPE_CONNECTED):
@@ -156,6 +168,9 @@ func (l *pipeListener) connect(h windows.Handle) (bool, error) {
 		return false, nil
 	case !errors.Is(err, windows.ERROR_IO_PENDING):
 		return false, err
+	}
+	if hook := connectPendingHook.Load(); hook != nil {
+		(*hook)()
 	}
 	idx, werr := windows.WaitForMultipleObjects([]windows.Handle{ev, l.closeEv}, false, windows.INFINITE)
 	var n uint32

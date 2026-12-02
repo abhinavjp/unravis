@@ -458,22 +458,50 @@ func TestSlowEntryZeroIsReportedWithTheStartCursor(t *testing.T) {
 	}
 }
 
-func TestPathUnder(t *testing.T) {
-	for file, want := range map[string]bool{
-		`C:\Program Files\Redis\redis-server.exe`: true, // winok: string compare only, no filesystem
-		`c:\program files\Memurai\memurai.exe`:    true,
-		`C:/Program Files/Redis/x.exe`:            true,
-		`C:\Program Files (x86)\Redis\x.exe`:      false, // winok: string compare only, no filesystem
-		`C:\Users\bob\Program Files\x.exe`:        false, // winok: string compare only, no filesystem
-		`C:\Program Files\..\Users\bob\x.exe`:     false, // winok: string compare only, no filesystem
-		`C:\Program FilesEvil\x.exe`:              false, // winok: string compare only, no filesystem
-		`C:\Program Files`:                        false, // winok: string compare only, no filesystem
-	} {
-		if got := pathUnder(file, `C:\Program Files`); got != want { // winok: string compare only, no filesystem
-			t.Errorf("%s: %v", file, got)
+func TestSlowEntriesCapsAHostileReplyAtTheNewest(t *testing.T) {
+	var es []Reply
+	for id := int64(5000); id > 0; id-- { // newest first, as the server sends them
+		es = append(es, slowEntry(id, 1, 1, "GET", "k"))
+	}
+	got := SlowEntries(slowReply(es...), 0, false)
+	if len(got) != MaxSlowlogGet {
+		t.Fatalf("kept %d entries, want %d", len(got), MaxSlowlogGet)
+	}
+	if got[0].ID != 5000-MaxSlowlogGet+1 || got[len(got)-1].ID != 5000 {
+		t.Errorf("not the newest, oldest first: %d..%d", got[0].ID, got[len(got)-1].ID)
+	}
+}
+
+func TestTrustDecision(t *testing.T) {
+	list := func(pids ...uint32) func() (map[uint32]bool, error) {
+		return func() (map[uint32]bool, error) {
+			m := map[uint32]bool{}
+			for _, p := range pids {
+				m[p] = true
+			}
+			return m, nil
 		}
 	}
-	if pathUnder(`C:\x.exe`, "") {
-		t.Error("an empty folder matched")
+	failing := func() (map[uint32]bool, error) { return nil, errors.New("scm closed") }
+	never := func() (map[uint32]bool, error) {
+		t.Fatal("services listed although the token decided")
+		return nil, nil
+	}
+	for _, c := range []struct {
+		name  string
+		token bool
+		pid   uint32
+		list  func() (map[uint32]bool, error)
+		want  bool
+	}{
+		{"service account token", true, 100, never, true},
+		{"active service process", false, 100, list(7, 100), true},
+		{"session 0 interpreter under Program Files that is not a service", false, 100, list(7, 8), false},
+		{"no active services", false, 100, list(), false},
+		{"enumeration failed", false, 100, failing, false},
+	} {
+		if got := trustDecision(c.token, c.pid, c.list); got != c.want {
+			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
+		}
 	}
 }

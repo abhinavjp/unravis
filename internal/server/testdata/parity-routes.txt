@@ -4,6 +4,7 @@ POST /api/activity	cli	audit.activity
 POST /api/analyze	ui-only	undecided, no plan item yet
 GET /api/blackbox	planned	OPS-14
 POST /api/blackbox	ui-only	holds a secret
+POST /api/blackbox/check-connection	ui-only	holds a secret
 POST /api/blackbox/pack	planned	OPS-05
 POST /api/blackbox/test	ui-only	holds a secret
 GET /api/blackbox/this-pc	planned	OPS-05
@@ -11,6 +12,12 @@ POST /api/blackbox/this-pc/apply	planned	OPS-05
 GET /api/blackbox/this-pc/drives	ui-only	window only, wizard pickers
 GET /api/blackbox/this-pc/folders	ui-only	window only, wizard pickers
 POST /api/blackbox/this-pc/install	planned	OPS-05
+POST /api/blackbox/this-pc/mongo/check	ui-only	re-asks the local recorder, window only
+POST /api/blackbox/this-pc/redis/check	ui-only	re-asks the local recorder, window only
+POST /api/blackbox/this-pc/mongo/credential	ui-only	holds a secret
+POST /api/blackbox/this-pc/mongo/credential/clear	ui-only	needs the key keeper, window only
+POST /api/blackbox/this-pc/redis/credential	ui-only	holds a secret
+POST /api/blackbox/this-pc/redis/credential/clear	ui-only	needs the key keeper, window only
 POST /api/blackbox/this-pc/remove	planned	OPS-05
 POST /api/blackbox/this-pc/snapshot	planned	OPS-05
 POST /api/blackbox/this-pc/sql/login/clear	ui-only	holds a secret
@@ -180,3 +187,23 @@ GET /launch	ui-only	window or tray only
 GET /launch.css	ui-only	window or tray only
 HEAD /launch.css	ui-only	window or tray only
 GET /api/session-proof	ui-only	window or tray only
+DELETE /api/servers/{id}	ui-only	window only, saved server and its secret
+DELETE /api/servers/{id}/pulls/{job}	ui-only	window only, discards a pulled job
+GET /api/servers	ui-only	window only, saved servers list
+GET /api/servers/audit/verify	ui-only	window only, checks the audit chain
+GET /api/servers/{id}/pulls	ui-only	window only, pull jobs list
+GET /api/servers/{id}/pulls/{job}	ui-only	window only, pull job progress
+GET /api/servers/{id}/pulls/{job}/files/{name}	ui-only	window only, streams a pulled file
+PATCH /api/servers/{id}	ui-only	window only, edits a saved server
+POST /api/servers	ui-only	holds a secret
+POST /api/servers/{id}/browse	ui-only	window only, remote file picker
+POST /api/servers/{id}/host-keys	ui-only	window only, host key check
+POST /api/servers/{id}/pin	ui-only	window only, host key pin
+GET /api/servers/{id}/blackbox/config-history	ui-only	window only, holds a secret
+POST /api/servers/{id}/plan	ui-only	window only, pull plan
+POST /api/servers/{id}/pulls	ui-only	window only, starts a pull
+POST /api/servers/{id}/replace-key	ui-only	window only, host key replacement
+POST /api/servers/{id}/test	ui-only	holds a secret
+POST /api/servers/{id}/sources	ui-only	holds a secret
+POST /api/servers/{id}/machines	ui-only	holds a secret
+PUT /api/servers/{id}/secret	ui-only	holds a secret

@@ -4,9 +4,13 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"api-audit-explorer/internal/bbsql"
 )
 
 func changeRig(t *testing.T) *svcRig {
@@ -28,6 +32,24 @@ func changeRig(t *testing.T) *svcRig {
 
 func (g *svcRig) changeDir() string { return filepath.Join(g.prog, changeDirName) }
 
+func TestVerifyAuditMatchesReadAudit(t *testing.T) {
+	dir := t.TempDir()
+	for range 2 {
+		if _, err := appendAudit(dir, AuditLine{Who: "test", Verb: OpCollector}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	data, err := os.ReadFile(filepath.Join(dir, auditFileName)) //nolint:gosec // test audit file in a temp directory
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantLines, wantProblem, wantErr := ReadAudit(dir)
+	lines, problem, err := VerifyAudit(strings.NewReader(string(data)))
+	if !reflect.DeepEqual(lines, wantLines) || problem != wantProblem || !errors.Is(err, wantErr) || len(lines) != 2 {
+		t.Fatalf("VerifyAudit = %v, %q, %v, ReadAudit = %v, %q, %v", lines, problem, err, wantLines, wantProblem, wantErr)
+	}
+}
+
 func (g *svcRig) installedCfg(t *testing.T) Config {
 	t.Helper()
 	c, err := LoadConfig(g.p.ConfigPath)
@@ -45,6 +67,178 @@ func off(id string) ChangeOp {
 func reasonIs(err error, want Reason) bool {
 	var ae *ApplyError
 	return errors.As(err, &ae) && ae.Reason == want
+}
+
+func TestSQLChangeApply(t *testing.T) {
+	deepWithText := &SQLSettings{Profile: SQLProfileDeep, QueryText: true}
+	deepWithExtras := &SQLSettings{Profile: SQLProfileDeep, QueryText: true, Extras: []string{"locks"}, QueryTextMaxChars: 1000}
+	for _, tc := range []struct {
+		name string
+		from *SQLSettings
+		op   ChangeOp
+		want *SQLSettings
+		err  string
+	}{
+		{name: "standard clears the block", from: deepWithText, op: ChangeOp{Verb: OpSQLProfile, Profile: SQLProfileStandard}},
+		{name: "standard keeps extras and the cap", from: deepWithExtras, op: ChangeOp{Verb: OpSQLProfile, Profile: SQLProfileStandard},
+			want: &SQLSettings{Extras: []string{"locks"}, QueryTextMaxChars: 1000}},
+		{name: "everything", op: ChangeOp{Verb: OpSQLProfile, Profile: SQLProfileEverything}, want: &SQLSettings{Profile: SQLProfileEverything}},
+		{name: "deep", op: ChangeOp{Verb: OpSQLProfile, Profile: SQLProfileDeep}, want: &SQLSettings{Profile: SQLProfileDeep}},
+		{name: "invalid profile", from: deepWithText, op: ChangeOp{Verb: OpSQLProfile, Profile: "Deep"}, err: "Say standard, everything or deep."},
+		{name: "query text on under standard", op: ChangeOp{Verb: OpSQLQueryText, QueryText: "on"}, err: "Query text can only be turned on when the SQL profile is deep."},
+		{name: "query text on under everything", from: &SQLSettings{Profile: SQLProfileEverything}, op: ChangeOp{Verb: OpSQLQueryText, QueryText: "on"},
+			err: "Query text can only be turned on when the SQL profile is deep."},
+		{name: "query text on under deep", from: &SQLSettings{Profile: SQLProfileDeep}, op: ChangeOp{Verb: OpSQLQueryText, QueryText: "on"}, want: deepWithText},
+		{name: "query text off under deep", from: deepWithText, op: ChangeOp{Verb: OpSQLQueryText, QueryText: "off"}, want: &SQLSettings{Profile: SQLProfileDeep}},
+		{name: "invalid query text value", from: deepWithText, op: ChangeOp{Verb: OpSQLQueryText, QueryText: "true"}, err: "Say on or off."},
+		{name: "downgrade to everything", from: deepWithText, op: ChangeOp{Verb: OpSQLProfile, Profile: SQLProfileEverything}, want: &SQLSettings{Profile: SQLProfileEverything}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := testConfig(t)
+			cfg.SQL = tc.from
+			before := hashConfig(cfg)
+			got, err := tc.op.Apply(cfg)
+			if tc.err != "" {
+				if !reasonIs(err, ReasonChangeRefused) || err.Error() != tc.err {
+					t.Fatalf("error = %v, want %q", err, tc.err)
+				}
+			} else {
+				if err != nil || !reflect.DeepEqual(got.SQL, tc.want) {
+					t.Fatalf("sql = %+v, error = %v, want %+v", got.SQL, err, tc.want)
+				}
+				key, value := "sql.profile", tc.op.Profile
+				if tc.op.Verb == OpSQLQueryText {
+					key, value = "sql.queryText", tc.op.QueryText
+				}
+				if desc := tc.op.Describe(); desc != key+" "+value {
+					t.Errorf("description = %q, want %q", desc, key+" "+value)
+				}
+			}
+			if hashConfig(cfg) != before {
+				t.Fatal("Apply modified its input")
+			}
+		})
+	}
+}
+
+func TestSQLChangeHistoryAndRollback(t *testing.T) {
+	g := changeRig(t)
+	for _, tc := range []struct {
+		op     ChangeOp
+		detail string
+	}{
+		{ChangeOp{Verb: OpSQLProfile, Profile: SQLProfileDeep}, "sql.profile deep"},
+		{ChangeOp{Verb: OpSQLQueryText, QueryText: "on"}, "sql.queryText on"},
+		{ChangeOp{Verb: OpSQLProfile, Profile: SQLProfileEverything}, "sql.profile everything"},
+	} {
+		res, err := g.m.ChangeConfig(tc.op)
+		if err != nil || !res.Restarted || res.Line.Detail != tc.detail {
+			t.Fatalf("change = %+v, error = %v", res, err)
+		}
+	}
+	h, err := g.m.History()
+	if err != nil || !h.Verified || len(h.Lines) != 3 || h.Lines[1].Verb != OpSQLQueryText || h.Lines[2].Verb != OpSQLProfile {
+		t.Fatalf("history = %+v, error = %v", h, err)
+	}
+	cur := g.installedCfg(t)
+	if cur.SQLProfileName() != SQLProfileEverything || cur.SQL.QueryText {
+		t.Fatalf("installed SQL settings = %+v", cur.SQL)
+	}
+	cur.SQL.Extras = []string{"locks"}
+	cur.SQL.QueryTextMaxChars = 1000
+	if _, err := g.m.ApplyConfig(cur); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := g.m.RollbackConfig(); err != nil {
+		t.Fatal(err)
+	}
+	// Extras are a config set key now, so a roll-back puts them back as well; the size cap is not one and stays.
+	want := &SQLSettings{Profile: SQLProfileDeep, QueryText: true, QueryTextMaxChars: cur.SQL.QueryTextMaxChars}
+	if got := g.installedCfg(t).SQL; !reflect.DeepEqual(got, want) {
+		t.Fatalf("rolled back SQL settings = %+v, want %+v", got, want)
+	}
+}
+
+func TestSQLExtrasApply(t *testing.T) {
+	add := func(id string) ChangeOp { return ChangeOp{Verb: OpSQLExtraAdd, Extra: id} }
+	remove := func(id string) ChangeOp { return ChangeOp{Verb: OpSQLExtraRemove, Extra: id} }
+	bad := "A check id is letters and numbers, starting with a lowercase letter, at most 32 characters."
+	for _, tc := range []struct {
+		name string
+		from *SQLSettings
+		op   ChangeOp
+		want *SQLSettings
+		err  string
+	}{
+		{name: "add to no block", op: add("locks"), want: &SQLSettings{Extras: []string{"locks"}}},
+		{name: "add keeps the list sorted", from: &SQLSettings{Profile: SQLProfileDeep, Extras: []string{"locks"}}, op: add("agdetail"),
+			want: &SQLSettings{Profile: SQLProfileDeep, Extras: []string{"agdetail", "locks"}}},
+		{name: "add twice changes nothing", from: &SQLSettings{Extras: []string{"locks"}}, op: add("locks"), want: &SQLSettings{Extras: []string{"locks"}}},
+		{name: "remove the last one drops the block", from: &SQLSettings{Extras: []string{"locks"}}, op: remove("locks")},
+		{name: "remove keeps the profile", from: &SQLSettings{Profile: SQLProfileEverything, Extras: []string{"locks"}}, op: remove("locks"),
+			want: &SQLSettings{Profile: SQLProfileEverything}},
+		{name: "remove one that is not there", op: remove("locks")},
+		{name: "not a check", op: add("nosuchcheck"), err: "That is not a check the SQL recorder has. Choose one of: " + strings.Join(bbsql.ExtraKinds(), ", ") + "."},
+		{name: "bad characters", op: add("secret value?"), err: bad},
+		{name: "upper case", op: add("Waits"), err: bad},
+		{name: "too long", op: add("a" + strings.Repeat("b", 32)), err: bad},
+		{name: "empty", op: remove(""), err: bad},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := testConfig(t)
+			cfg.SQL = tc.from
+			before := hashConfig(cfg)
+			got, err := tc.op.Apply(cfg)
+			if tc.err != "" {
+				if !reasonIs(err, ReasonChangeRefused) || err.Error() != tc.err || strings.Contains(err.Error(), tc.op.Extra) && tc.op.Extra != "" {
+					t.Fatalf("error = %v, want %q", err, tc.err)
+				}
+			} else if err != nil || !reflect.DeepEqual(got.SQL, tc.want) {
+				t.Fatalf("sql = %+v, error = %v, want %+v", got.SQL, err, tc.want)
+			}
+			if hashConfig(cfg) != before {
+				t.Fatal("Apply modified its input")
+			}
+		})
+	}
+	if d := add("locks").Describe(); d != "sql.extras add locks" {
+		t.Errorf("description = %q", d)
+	}
+	if d := remove("locks").Describe(); d != "sql.extras remove locks" {
+		t.Errorf("description = %q", d)
+	}
+	full := testConfig(t)
+	full.SQL = &SQLSettings{}
+	for i := range maxSQLExtras {
+		full.SQL.Extras = append(full.SQL.Extras, "x"+strconv.Itoa(i))
+	}
+	if _, err := add("one").Apply(full); err == nil || !reasonIs(err, ReasonChangeRefused) {
+		t.Errorf("a full list took one more: %v", err)
+	}
+}
+
+func TestSQLExtrasHistoryRollbackAndIdempotence(t *testing.T) {
+	g := changeRig(t)
+	res, err := g.m.ChangeConfig(ChangeOp{Verb: OpSQLExtraAdd, Extra: "locks"})
+	if err != nil || res.Line.Detail != "sql.extras add locks" || res.Line.Result != "applied" {
+		t.Fatalf("change = %+v, error = %v", res, err)
+	}
+	if got := g.installedCfg(t).SQL; got == nil || !reflect.DeepEqual(got.Extras, []string{"locks"}) {
+		t.Fatalf("installed SQL settings = %+v", got)
+	}
+	// The second add is refused without a history line.
+	if _, err := g.m.ChangeConfig(ChangeOp{Verb: OpSQLExtraAdd, Extra: "locks"}); !reasonIs(err, ReasonChangeRefused) {
+		t.Fatalf("second add: %v", err)
+	}
+	if h, err := g.m.History(); err != nil || !h.Verified || len(h.Lines) != 1 {
+		t.Fatalf("history = %+v, error = %v", h, err)
+	}
+	if _, err := g.m.RollbackConfig(); err != nil {
+		t.Fatal(err)
+	}
+	if got := g.installedCfg(t).SQL; got != nil {
+		t.Fatalf("after roll-back SQL settings = %+v, want none", got)
+	}
 }
 
 func TestChangeSwitchesACollectorAndWritesOneVerifiedLine(t *testing.T) {

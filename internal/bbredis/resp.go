@@ -2,6 +2,7 @@ package bbredis
 
 import (
 	"bufio"
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -111,6 +112,13 @@ func (c *Client) Auth(password string) error {
 	return err
 }
 
+// AuthUser sends a user name and password (Redis 6+ access control list user). The default-user form stays Auth, which
+// an old Redis needs. Neither value is part of an error or a log line.
+func (c *Client) AuthUser(user, password string) error {
+	_, err := c.roundTrip([]string{"AUTH", user, password})
+	return err
+}
+
 // Do sends one allowlisted command and returns its decoded answer.
 func (c *Client) Do(args ...string) (Reply, error) {
 	if err := Allowed(args); err != nil {
@@ -143,20 +151,24 @@ func (c *Client) roundTrip(args []string) (Reply, error) {
 func (c *Client) line() (string, error) {
 	var out []byte
 	for {
-		part, isPrefix, err := c.r.ReadLine()
-		if err != nil {
+		part, err := c.r.ReadSlice('\n')
+		if err != nil && err != bufio.ErrBufferFull {
+			if err == io.EOF {
+				err = io.ErrUnexpectedEOF // a line cut before its CRLF is a truncated reply, never a value
+			}
 			return "", err
 		}
-		out = append(out, part...)
-		if c.bytes -= len(part) + 2; c.bytes < 0 {
+		if c.bytes -= len(part); c.bytes < 0 {
 			_ = c.conn.Close()
 			return "", ErrTooLarge
 		}
-		if len(out) > maxLineLen {
+		out = append(out, part...)
+		if len(out) > maxLineLen+2 {
 			return "", ErrTooLarge
 		}
-		if !isPrefix {
-			return string(out), nil
+		if err == nil {
+			out = bytes.TrimSuffix(out, []byte("\n"))
+			return string(bytes.TrimSuffix(out, []byte("\r"))), nil
 		}
 	}
 }

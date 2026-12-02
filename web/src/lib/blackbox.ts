@@ -72,6 +72,9 @@ export interface Facts {
   sql?: { enabled: boolean; state: string; lastOK?: string; failures?: number };
 }
 
+/** Free space as a whole percent: 38.612184957763205 reads "39%". */
+export const wholePercent = (x: number): string => Math.round(x) + '%';
+
 export type LocationKind = 'folder' | 'share' | 'url';
 
 export interface BlackboxItem {
@@ -98,6 +101,47 @@ export interface ThisPc {
   /** The SQL service (UnravisBlackboxSql), from the service manager. Whether it holds a login is not readable by an ordinary user. */
   sqlInstalled?: boolean;
   sqlRunning?: boolean;
+  /** The recorder's own SQL state (its sql-status): "ok", "needs-grant" or "waiting". Absent when the recorder was not asked or not understood. */
+  sqlState?: 'ok' | 'needs-grant' | 'waiting' | string;
+  /** Why SQL Server turned the recorder down: "connect", "tls", "login", "timeout", "query" or "other". */
+  sqlReason?: string;
+  /** True when the grant script is to be shown (a refusal that the script fixes). */
+  sqlShowGrant?: boolean;
+  sqlGrantScript?: string;
+  /** The recorder's own sentence and the time of its last good SQL read. */
+  sqlSay?: string;
+  sqlLastOK?: string;
+  /** The recorder's own Redis state: ok, no-password-needed, password-needed, password-refused, down, not-trusted, denied, too-old-for-user, not-installed or unknown. */
+  redisState?: string;
+  /** The server's own plain sentence for that state. Shown as it comes. */
+  redisSay?: string;
+  /** True when the read-only user script is to be shown. The script holds a placeholder, never a password. */
+  redisShowScript?: boolean;
+  redisAclScript?: string;
+  /** Major version of Redis, 0 when unknown. */
+  redisVersion?: number;
+  /** False for Redis before 6, which has no separate users. */
+  redisAclPossible?: boolean;
+  /** True when a password is sealed on this PC. The password itself never reaches the page. */
+  redisHasCredential?: boolean;
+  /** Time of the last good Redis read. */
+  redisLastOK?: string;
+  /** The recorder's own MongoDB state: ok, no-credential-needed, credential-needed, auth-refused, wide, down, not-trusted, denied, not-installed or unknown. */
+  mongoState?: string;
+  /** The server's own plain sentence for that state. Shown as it comes. */
+  mongoSay?: string;
+  /** True when the read-only user script is to be shown. The script holds no password. */
+  mongoShowScript?: boolean;
+  mongoAclScript?: string;
+  /** Major version of MongoDB, 0 when unknown. */
+  mongoVersion?: number;
+  mongoReplicaSet?: boolean;
+  /** True when a login is sealed on this PC. The login itself never reaches the page. */
+  mongoHasCredential?: boolean;
+  /** True when the owner accepted a user with more rights than read-only. */
+  mongoWide?: boolean;
+  /** Time of the last good MongoDB read. */
+  mongoLastOK?: string;
   name?: string;
   folder?: string;
   port?: number;
@@ -114,6 +158,12 @@ export interface ThisPc {
   /** What the installed service runs with (blackbox.json holds no secret). Apply settings starts from it. */
   settings?: Settings;
 }
+
+/** What "Save for the recorder" sends. The user is left out when empty. The body goes up once and is never kept. */
+export interface RedisCredentialRequest { user?: string; password: string }
+
+/** What the MongoDB "Save for the recorder" sends. The address is host and port only. The body goes up once and is never kept. */
+export interface MongoCredentialRequest { address: string; user: string; password: string; authDb?: string; acceptWide?: boolean }
 
 /** The answer of Update the recorder. `updated` is false when the installed recorder already was the shipped one. */
 export interface UpdateAnswer {
@@ -228,6 +278,8 @@ export interface Settings {
   sql?: { profile?: string; extras?: string[]; queryText?: boolean; queryTextMaxChars?: number };
   /** What the Redis collector reads on this PC. Settings only: the password is never here (it is typed on the PC that runs Redis). */
   redis?: { profile?: string; port?: number; slowlog?: boolean; latency?: boolean; clients?: boolean; slowArgs?: boolean };
+  /** What the MongoDB collector reads on this PC. Settings only: no user or password lives here. */
+  mongo?: { port?: number; ops?: boolean; slow?: boolean };
   /** Collectors the owner switched off, by catalogue id (host.facts, paths.files). A missing id is on. Never carries everySec. */
   collectors?: Record<string, { on?: boolean }>;
   /** Windows counters recorded on top of the built-in ones. A missing block means nothing extra. */
@@ -435,8 +487,19 @@ export const blackboxApi = {
    * SQL service's own Windows account and prints a grant script first. A login that is not ready is refused with 409 and its access report.
    */
   sqlSetup: (body: SqlSetupRequest) => call<SqlSetupAnswer>('POST', '/this-pc/sql/setup', body),
+  /** A fresh look at Redis through the recorder on this PC. */
+  redisCheck: () => call<ThisPc>('POST', '/this-pc/redis/check', {}),
+  /** Hands the typed Redis password to the recorder on this PC, which seals it. Nothing here keeps the body. */
+  redisCredential: (body: RedisCredentialRequest) => call<{ ok: boolean }>('POST', '/this-pc/redis/credential', body),
+  /** Removes the saved Redis password. */
+  redisClearCredential: () => call<{ ok: boolean }>('POST', '/this-pc/redis/credential/clear', {}),
+  /** A fresh look at MongoDB through the recorder on this PC. */
+  mongoCheck: () => call<ThisPc>('POST', '/this-pc/mongo/check', {}),
+  /** Hands the typed MongoDB login to the recorder on this PC, which seals it. Nothing here keeps the body. */
+  mongoCredential: (body: MongoCredentialRequest) => call<{ ok: boolean; databases?: number }>('POST', '/this-pc/mongo/credential', body),
+  /** Removes the saved MongoDB login. */
+  mongoClearCredential: () => call<{ ok: boolean }>('POST', '/this-pc/mongo/credential/clear', {}),
   /** Deletes the SQL login saved on this PC and stops the SQL service. */
-  sqlClearLogin: () => call<{ ok: boolean }>('POST', '/this-pc/sql/login/clear', {}),
   /** Replaces the recorder program installed on this PC with the one that ships with Unravis. One administrator approval. */
   updateThisPc: () => call<UpdateAnswer>('POST', '/this-pc/update', {}),
   hostReading: (id: string, body: { incident: { start: string; end: string }; reference: { start: string; end: string } }) =>

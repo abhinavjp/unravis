@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -376,16 +375,8 @@ func (n *noticer) onStatus(st server.UpdateStatus) {
 		to := pick.to
 		note.OnClick = func() { n.openTo(to) }
 	}
-	switch err := n.notify(note); {
-	case err == nil:
+	if deliverNotice(n.notify, n.logf, note) {
 		n.told.add(pick.key)
-	case errors.Is(err, tray.ErrNotRunning), errors.Is(err, tray.ErrUnsupported):
-		// no icon yet; the next refresh tries again
-	default:
-		if n.logf != nil {
-			n.logf("tray: pop-up not shown: %v", err)
-		}
-		n.told.add(pick.key) // a notice the tray refuses will not be accepted later either
 	}
 }
 

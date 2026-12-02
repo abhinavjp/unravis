@@ -74,8 +74,13 @@ func TestCommandTableIsSound(t *testing.T) {
 			t.Errorf("%q has both Run and NotBacked", key)
 		}
 		if !cmd.Hidden {
-			if cmd.Group == "" || cmd.Summary == "" || !strings.HasPrefix(cmd.Usage, cmd.Path[0]) {
-				t.Errorf("%q needs a group, a summary and a usage line that starts with its first word", key)
+			if cmd.Group == "" || strings.TrimSpace(cmd.Summary) == "" || (cmd.Usage != key && !strings.HasPrefix(cmd.Usage, key+" ")) {
+				t.Errorf("%q needs a group, a summary and a usage line that starts with its path", key)
+			}
+			for _, placeholder := range []string{"pause a machine", "slots a machine", "start a machine"} {
+				if cmd.Summary == placeholder {
+					t.Errorf("%q has placeholder summary %q", key, placeholder)
+				}
 			}
 		}
 	}
@@ -84,6 +89,65 @@ func TestCommandTableIsSound(t *testing.T) {
 		"hold list", "activity", "claim", "brief", "compare", "version", "ci"} {
 		if !seen[want] {
 			t.Errorf("the design lists %q but the table has no such command", want)
+		}
+	}
+}
+
+func TestJSONHelpAndMachineFlags(t *testing.T) {
+	w := newWorld(t)
+	code, out, stderr := w.hs("help", "--json")
+	if code != ExitOK || stderr != "" {
+		t.Fatalf("help --json: exit %d, stderr %q", code, stderr)
+	}
+	var got helpJSON
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Program != "homestretch" || got.ExitCodes["0"] != "done" || len(got.ExitCodes) != 6 {
+		t.Errorf("unexpected help header: %+v", got)
+	}
+	listed := map[string]helpCommand{}
+	for _, entry := range got.Commands {
+		key := strings.Join(entry.Path, " ")
+		if _, exists := listed[key]; exists {
+			t.Errorf("duplicate JSON command %q", key)
+		}
+		listed[key] = entry
+	}
+	for _, cmd := range commands {
+		key := strings.Join(cmd.Path, " ")
+		entry, exists := listed[key]
+		if cmd.Hidden {
+			if exists {
+				t.Errorf("hidden command %q listed", key)
+			}
+			continue
+		}
+		if !exists {
+			t.Errorf("missing command %q", key)
+			continue
+		}
+		if entry.Group != cmd.Group || entry.Usage != cmd.Usage || entry.Summary != cmd.Summary || entry.Action != cmd.Action || entry.Backed != (cmd.NotBacked == "") || entry.NotBacked != cmd.NotBacked || entry.JSON != strings.Contains(cmd.Usage, "--json") {
+			t.Errorf("incorrect JSON entry for %q: %+v", key, entry)
+		}
+		delete(listed, key)
+	}
+	if len(listed) != 0 {
+		t.Errorf("unexpected commands: %v", listed)
+	}
+	for verb, flags := range map[string][]string{
+		"pause": {"--hold-build", "--state-dir", "--json"},
+		"slots": {"--state-dir", "--json"}, "start": {"--state-dir", "--json"},
+		"resume": {"--state-dir", "--json"}, "drain": {"--state-dir"},
+	} {
+		cmd, _ := find([]string{"machines", verb})
+		if cmd == nil {
+			t.Fatalf("missing machines %s", verb)
+		}
+		for _, flag := range flags {
+			if !strings.Contains(cmd.Usage, flag) {
+				t.Errorf("%s lacks %s", cmd.Usage, flag)
+			}
 		}
 	}
 }
@@ -229,6 +293,9 @@ func TestEveryActionRunsFromItsCommand(t *testing.T) {
 		{"machines.allow", func() []string { return []string{"machines", "allow", "m1", "--project", "o/r"} }},
 		{"machines.deny", func() []string { return []string{"machines", "deny", "m2", "--project", "o/r"} }},
 		{"policy.set", func() []string { return []string{"policy", "set", "o/r", "--any"} }},
+		{"machines.pause", func() []string { return []string{"machines", "pause", "m1", "--hold-build"} }},
+		{"machines.slots", func() []string { return []string{"machines", "slots", "m1", "1"} }},
+		{"machines.start", func() []string { return []string{"machines", "start", "m1"} }},
 		{"machines.drain", func() []string { return []string{"machines", "drain", "m1"} }},
 		{"machines.resume", func() []string { return []string{"machines", "resume", "m1"} }},
 		{"hold.add", func() []string {
@@ -579,7 +646,7 @@ func TestPromoteStopsWhenTheFreezeCannotBeChecked(t *testing.T) {
 
 func TestPromoteRunsTheScriptAfterAFreeCheck(t *testing.T) {
 	w := newWorld(t)
-	code, _, e := w.hs("promote", "develop", "--project", "unravis", "--up-to", "abc1234", "--dry-run", "--no-merge", "--skip-notes-check",
+	code, _, e := w.hs("promote", "develop", "--project", "unravis", "--up-to", "abc1234", "--dry-run", "--no-merge", "--no-user-visible-change", "only CI and release scripts changed",
 		"--wait-minutes", "5", "--ci-wait-minutes", "7", "--repo", "o/r", "--state-dir", "D")
 	if code != ExitOK {
 		t.Fatalf("exit %d: %s", code, e)
@@ -587,7 +654,7 @@ func TestPromoteRunsTheScriptAfterAFreeCheck(t *testing.T) {
 	if len(w.engineCalls) != 1 || !reflect.DeepEqual(w.engineCalls[0], []string{"hold", "check", "--project", "unravis", "--state-dir", "D"}) {
 		t.Fatalf("hold check call: %v", w.engineCalls)
 	}
-	want := []string{"-Project", "unravis", "-UpTo", "abc1234", "-Repo", "o/r", "-CiStore", "D", "-DryRun", "-NoMerge", "-SkipNotesCheck",
+	want := []string{"-Project", "unravis", "-UpTo", "abc1234", "-Repo", "o/r", "-CiStore", "D", "-DryRun", "-NoMerge", "-NoUserVisibleChange", "only CI and release scripts changed",
 		"-WaitMinutes", "5", "-CiWaitMinutes", "7"}
 	if len(w.scriptCalls) != 1 || !reflect.DeepEqual(w.scriptCalls[0].Args, want) || filepath.Base(w.scriptCalls[0].Script) != "Promote-Develop.ps1" {
 		t.Fatalf("script call: %+v", w.scriptCalls)
@@ -596,6 +663,22 @@ func TestPromoteRunsTheScriptAfterAFreeCheck(t *testing.T) {
 	w = newWorld(t)
 	if code, _, _ := w.hs("promote"); code != ExitOK || !reflect.DeepEqual(w.scriptCalls[0].Args, []string{"-Project", "unravis"}) {
 		t.Fatalf("plain promote: %d %+v", code, w.scriptCalls)
+	}
+}
+
+// --skip-notes-check is how rc.70 to rc.74 went out without What's new notes. It is refused, and the refusal says what to do.
+func TestPromoteRefusesTheRetiredSkipNotesCheck(t *testing.T) {
+	w := newWorld(t)
+	code, _, e := w.hs("promote", "--skip-notes-check")
+	if code != ExitUsage || len(w.scriptCalls) != 0 || !strings.Contains(e, "--no-user-visible-change") {
+		t.Fatalf("exit %d, scripts %v, err %q", code, w.scriptCalls, e)
+	}
+	// A reason that is too short or odd is refused before anything runs.
+	for _, reason := range []string{"none", "only ci changed $(whoami)"} {
+		w = newWorld(t)
+		if code, _, e := w.hs("promote", "--no-user-visible-change", reason); code != ExitUsage || len(w.scriptCalls) != 0 {
+			t.Errorf("reason %q: exit %d, scripts %v, err %q", reason, code, w.scriptCalls, e)
+		}
 	}
 }
 
@@ -641,6 +724,7 @@ func TestReleaseTranslatesItsFlags(t *testing.T) {
 		{"release stable --yes", []string{"-Channel", "stable", "-Yes"}},
 		{"release rc --version 1.2.3-rc.1 --dry-run", []string{"-Channel", "rc", "-Version", "1.2.3-rc.1", "-CheckOnly"}},
 		{"release rc --check-only", []string{"-Channel", "rc", "-CheckOnly"}},
+		{"release rc --no-user-visible-change only_ci_scripts_changed_here", []string{"-Channel", "rc", "-NoUserVisibleChange", "only_ci_scripts_changed_here"}},
 		{"release stable --requester nachi --repo o/r --branch master --wait-minutes 9",
 			[]string{"-Channel", "stable", "-Requester", "nachi", "-Repo", "o/r", "-Branch", "master", "-WaitMinutes", "9"}},
 	}

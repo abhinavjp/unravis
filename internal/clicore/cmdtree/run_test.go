@@ -436,7 +436,7 @@ func TestGroupsAndHelpNeverSucceedOnATypo(t *testing.T) {
 		{[]string{"blackbox", "nosuch", "--json"}, "UNKNOWN_OPERATION"},
 		{[]string{"blackbox", "--json"}, "INVALID_ARGUMENT"},
 		{[]string{"--json"}, "INVALID_ARGUMENT"},
-		{[]string{"help", "version", "--json"}, "INVALID_ARGUMENT"},
+		{[]string{"help", "version", "-o", "jsonl"}, "INVALID_ARGUMENT"},
 	} {
 		r := run(t, nil, tc.args...)
 		if r.code != 2 || errCode(t, r) != tc.code {

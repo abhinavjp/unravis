@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -20,6 +22,12 @@ const configUsage = `usage:
   unravis-blackbox config set <collector-id> on|off [--every <seconds|5m>] [--json]
   unravis-blackbox config set <collector-id> --every <seconds|5m> [--json]
   unravis-blackbox config set counters.extra add|remove "<\Object(Instance)\Counter>" [--json]
+  unravis-blackbox config set probe.port <1-65535>|clear [--json]
+  unravis-blackbox config set probe.instance <name>|clear [--json]
+  unravis-blackbox config set probe.serverCertificate fetched|off [--json]
+  unravis-blackbox config set sql.profile standard|everything|deep [--json]
+  unravis-blackbox config set sql.extras add|remove <check-id> [--json]
+  unravis-blackbox config set sql.queryText on|off [--json]
   unravis-blackbox config validate <file> [--json]
   unravis-blackbox config history [--json]
   unravis-blackbox config rollback [--json]`
@@ -63,6 +71,12 @@ func parseEvery(v string) (int, error) {
 // parseSetArgs turns the words of `config set` into one ChangeOp.
 func parseSetArgs(words []string, every string) (blackbox.ChangeOp, error) {
 	var op blackbox.ChangeOp
+	if len(words) >= 1 && strings.HasPrefix(words[0], "probe.") {
+		return parseProbeArgs(words, every)
+	}
+	if len(words) >= 1 && (words[0] == "sql.profile" || words[0] == "sql.queryText" || words[0] == "sql.extras") {
+		return parseSQLSetArgs(words, every)
+	}
 	if len(words) >= 1 && words[0] == "counters.extra" {
 		if len(words) != 3 || every != "" {
 			return op, fmt.Errorf("usage: config set counters.extra add|remove \"<counter path>\"")
@@ -96,6 +110,52 @@ func parseSetArgs(words []string, every string) (blackbox.ChangeOp, error) {
 		op.EverySec = &n
 	}
 	return op, nil
+}
+
+// changesSQLService is true for the changes the SQL service reads at its start: the probe settings and every sql.* key.
+func changesSQLService(verb string) bool {
+	switch verb {
+	case blackbox.OpSQLProfile, blackbox.OpSQLQueryText, blackbox.OpSQLExtraAdd, blackbox.OpSQLExtraRemove:
+		return true
+	}
+	return strings.HasPrefix(verb, "probe-")
+}
+
+// sqlShowText is the SQL lines of `config show`: the profile, the extra checks and whether query text is kept.
+func sqlShowText(cfg blackbox.Config) string {
+	extras := "none"
+	if cfg.SQL != nil && len(cfg.SQL.Extras) > 0 {
+		extras = strings.Join(cfg.SQL.Extras, ", ")
+	}
+	text := "off"
+	if on, _ := cfg.SQLQueryText(); on {
+		text = "on"
+	}
+	return fmt.Sprintf("  sql.profile %s, sql.extras %s, sql.queryText %s\n", cfg.SQLProfileName(), extras, text)
+}
+
+func parseSQLSetArgs(words []string, every string) (blackbox.ChangeOp, error) {
+	if words[0] == "sql.extras" {
+		if len(words) != 3 || every != "" || (words[1] != "add" && words[1] != "remove") {
+			return blackbox.ChangeOp{}, fmt.Errorf("use config set sql.extras add|remove <check-id>")
+		}
+		verb := blackbox.OpSQLExtraAdd
+		if words[1] == "remove" {
+			verb = blackbox.OpSQLExtraRemove
+		}
+		return blackbox.ChangeOp{Verb: verb, Extra: words[2]}, nil
+	}
+	if len(words) != 2 || every != "" {
+		return blackbox.ChangeOp{}, fmt.Errorf("use config set sql.profile standard|everything|deep, sql.extras add|remove <check-id> or sql.queryText on|off")
+	}
+	switch words[0] {
+	case "sql.profile":
+		return blackbox.ChangeOp{Verb: blackbox.OpSQLProfile, Profile: words[1]}, nil
+	case "sql.queryText":
+		return blackbox.ChangeOp{Verb: blackbox.OpSQLQueryText, QueryText: words[1]}, nil
+	default:
+		return blackbox.ChangeOp{}, fmt.Errorf("that SQL setting cannot be changed with config set")
+	}
 }
 
 func historyText(h blackbox.ConfigHistory) string {
@@ -161,4 +221,86 @@ func validateFile(path string) (blackbox.Config, error) {
 		return blackbox.Config{}, fmt.Errorf("%s: %w", cleanText(err.Error(), 200), blackbox.ErrInvalidConfig)
 	}
 	return draft, nil
+}
+
+// parseProbeArgs turns "config set probe.port|probe.instance|probe.serverCertificate <value>" into one ChangeOp (BL-811). These are the only
+// SQL reach settings a command may change: the host is always this PC, and the certificate is only ever the file sql-fetch-cert wrote, so there
+// is no way to name a path or a server here.
+func parseProbeArgs(words []string, every string) (blackbox.ChangeOp, error) {
+	var op blackbox.ChangeOp
+	if len(words) != 2 || every != "" {
+		return op, fmt.Errorf("usage: config set probe.port <1-65535>|clear, probe.instance <name>|clear or probe.serverCertificate fetched|off")
+	}
+	switch words[0] {
+	case "probe.port":
+		if words[1] == "clear" {
+			return blackbox.ChangeOp{Verb: blackbox.OpProbePort}, nil
+		}
+		n, err := strconv.Atoi(words[1])
+		if err != nil || n < 1 || n > 65535 {
+			return op, fmt.Errorf("probe.port must be a number from 1 to 65535, or clear")
+		}
+		return blackbox.ChangeOp{Verb: blackbox.OpProbePort, Port: n}, nil
+	case "probe.instance":
+		if words[1] == "clear" {
+			return blackbox.ChangeOp{Verb: blackbox.OpProbeInstance}, nil
+		}
+		return blackbox.ChangeOp{Verb: blackbox.OpProbeInstance, Instance: words[1]}, nil
+	case "probe.serverCertificate":
+		if words[1] != blackbox.ProbeCertFetched && words[1] != blackbox.ProbeCertOff {
+			return op, fmt.Errorf("probe.serverCertificate takes fetched or off")
+		}
+		return blackbox.ChangeOp{Verb: blackbox.OpProbeCert, Cert: words[1]}, nil
+	}
+	return op, fmt.Errorf("that setting cannot be changed with config set")
+}
+
+// restartSQLAfterSettingChange reloads settings that affect the SQL service. The service reads blackbox.json at startup,
+// independently of the host recorder. A running SQL service is stopped and started with enable-sql's checks, which also
+// clear the auto-off latch. A stopped or uninstalled service reads the settings at its next start. The returned note
+// reports the restart outcome for the already saved and audited change.
+func restartSQLAfterSettingChange(d deps, configPath string) (restarted bool, note string) {
+	if d.sqlMgr == nil || d.sqlMgr.Svc == nil {
+		return false, "The SQL service was not restarted. Run enable-sql to use the new setting."
+	}
+	st, err := d.sqlMgr.Svc.State(blackbox.SQLServiceName)
+	if err != nil {
+		return false, "The SQL service could not be read, so it was not restarted. Run enable-sql to use the new setting."
+	}
+	if st != blackbox.SvcRunning && st != blackbox.SvcStartPending {
+		return false, "The SQL service is not running. The new setting is used the next time it starts (enable-sql)."
+	}
+	abs, err := filepath.Abs(configPath)
+	if err != nil {
+		return false, "The SQL service was not restarted. Run enable-sql to use the new setting."
+	}
+	cfg, err := loadInstalledConfig(abs)
+	if err != nil {
+		return false, "The SQL service was not restarted. Run enable-sql to use the new setting."
+	}
+	if err := stopSQLService(d, 30*time.Second); err != nil {
+		return false, "The SQL service did not stop, so it was not restarted. Run enable-sql to use the new setting."
+	}
+	if err := d.sqlMgr.EnableSQL(cfg, abs); err != nil {
+		return false, "The SQL service was stopped but could not be started again. Run enable-sql."
+	}
+	return true, "The SQL service was restarted so it uses the new setting."
+}
+
+// probeReachDiffers is true when a roll-back changed what the SQL service connects to (port, instance or the pinned certificate).
+func probeReachDiffers(a, b blackbox.Probe) bool {
+	return a.Port != b.Port || a.Instance != b.Instance || a.ServerCertificate != b.ServerCertificate
+}
+
+// sqlSettingsDiffer compares SQL blocks using the effective profile and zero defaults for an absent block.
+func sqlSettingsDiffer(a, b *blackbox.SQLSettings) bool {
+	var zero blackbox.SQLSettings
+	if a == nil {
+		a = &zero
+	}
+	if b == nil {
+		b = &zero
+	}
+	return (blackbox.Config{SQL: a}).SQLProfileName() != (blackbox.Config{SQL: b}).SQLProfileName() || a.QueryText != b.QueryText ||
+		a.QueryTextMaxChars != b.QueryTextMaxChars || !slices.Equal(a.Extras, b.Extras)
 }

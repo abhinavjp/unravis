@@ -44,9 +44,10 @@ func cmdRunItem(ctx context.Context, args []string, stdout, stderr io.Writer, en
 	origin := fs.String("origin", "", "URL or path the mirror fetches from (default: the host's clone URL)")
 	keep := fs.Bool("keep", false, "keep the worktree after the run")
 	jobSlots := fs.Int("job-slots", 2, "jobs at once")
+	holdFile := fs.String("hold-file", "", "pause file for holding between steps")
 	child := fs.Bool("child", false, "started by an agent: leave the outcome file, stop when stdin closes")
 	var protect, vars, trustedBase, allowEnv multiFlag
-	fs.Var(&trustedBase, "trusted-base", "extra base branch a pull request of a non-owner may run into (repeatable)")
+	fs.Var(&trustedBase, "trusted-base", "extra base branch a pull request may run into (the owner's too) (repeatable)")
 	fs.Var(&allowEnv, "allow-env", "NAME of an environment variable steps may see (repeatable)")
 	fs.Var(&protect, "protect", "extra path read from the base branch for pull requests of non-owners (repeatable; added to the defaults)")
 	fs.Var(&vars, "var", "vars context value k=v (repeatable)")
@@ -94,7 +95,7 @@ func cmdRunItem(ctx context.Context, args []string, stdout, stderr io.Writer, en
 	}
 	ir := &localci.ItemRunner{
 		Store: store, Host: newHost(environ), OriginURL: *origin, Protect: append(append([]string{}, defaultProtect...), protect...),
-		TrustedBases: trustedBase, Env: scrubEnv(environ, allowEnv), Vars: varMap, Slots: *jobSlots, Keep: *keep, Redact: redact, Log: stdout,
+		HoldFile: *holdFile, TrustedBases: trustedBase, Env: scrubEnv(environ, allowEnv), Vars: varMap, Slots: *jobSlots, Keep: *keep, Redact: redact, Log: stdout,
 	}
 	out, err := ir.Run(ctx, req)
 	if err != nil {

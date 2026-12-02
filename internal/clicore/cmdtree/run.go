@@ -318,7 +318,7 @@ func (st *state) root() *cobra.Command {
 		st.ctx, st.cancel = context.WithTimeout(st.ctx, st.opts.timeout) // Run cancels it when the command ends
 		return nil
 	}
-	root.AddCommand(st.versionCmd(), st.schemaCmd(), st.blackboxCmd(), st.completionCmd(), st.auditCmd(), st.sourcesCmd(), st.casesCmd(), st.codeCmd(), st.doctorCmd(), st.appCmd())
+	root.AddCommand(st.versionCmd(), st.schemaCmd(), st.blackboxCmd(), st.completionCmd(), st.capabilitiesCmd(), st.auditCmd(), st.sourcesCmd(), st.casesCmd(), st.codeCmd(), st.doctorCmd(), st.appCmd())
 	return root
 }
 
@@ -354,7 +354,8 @@ func (st *state) groupHelp(c *cobra.Command) error {
 	return c.Help()
 }
 
-// helpCmd is `unravis help [command]`; an unknown command is an error, not the root help with exit 0.
+// helpCmd is `unravis help [command]`; an unknown command is an error, not the root help with exit 0. With -o json (or --json) it prints the
+// live command tree as data, for an AI client or a script; -o jsonl is refused.
 func (st *state) helpCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:         "help [command]",
@@ -365,10 +366,13 @@ func (st *state) helpCmd() *cobra.Command {
 			if err != nil || target == nil || len(rest) > 0 {
 				return clicore.NewError(clicore.CodeUnknownOperation, "That is not a command.", "Run 'unravis --help' to see the commands.")
 			}
-			if st.mode != clicore.ModeTable {
-				return usage("Help is text. Use -o table.")
+			switch st.mode {
+			case clicore.ModeTable:
+				return target.Help()
+			case clicore.ModeJSON:
+				return st.helpJSON(c.Root(), target)
 			}
-			return target.Help()
+			return usage("Help is text, or data with -o json. Use -o table or -o json.")
 		},
 	}
 }

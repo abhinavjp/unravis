@@ -342,7 +342,7 @@ func TestSDKBothLifecycles(t *testing.T) {
 			t.Fatalf("identity %v", res)
 		}
 		list := resultOf(t, w.request("tools/list", ""))["tools"].([]any)
-		if len(list) != 10 {
+		if len(list) != 13 {
 			t.Fatalf("%d tools", len(list))
 		}
 		text, isError := w.call("audit_list_sources", map[string]any{})
@@ -369,7 +369,7 @@ func TestSDKBothLifecycles(t *testing.T) {
 		if info["name"] != "unravis" {
 			t.Fatalf("serverInfo %v", info)
 		}
-		if n := len(resultOf(t, w.request("tools/list", ""))["tools"].([]any)); n != 10 {
+		if n := len(resultOf(t, w.request("tools/list", ""))["tools"].([]any)); n != 13 {
 			t.Fatalf("%d tools", n)
 		}
 		text, isError := w.call("audit_list_sources", map[string]any{})
@@ -417,7 +417,7 @@ func TestSDKBothLifecycles(t *testing.T) {
 
 // ---- catalog ----
 
-var wantToolOrder = []string{"audit_get_activity", "audit_get_guide", "audit_list_sources", "audit_compare", "audit_get_groups", "audit_get_timeline", "audit_compare_timelines", "audit_get_requests", "audit_get_slowest", "audit_get_breakdown"}
+var wantToolOrder = []string{"audit_get_activity", "audit_get_guide", "audit_list_sources", "audit_compare", "audit_get_groups", "audit_get_timeline", "audit_compare_timelines", "audit_get_requests", "audit_get_slowest", "audit_get_breakdown", "blackbox_get_status", "blackbox_get_series", "blackbox_get_events"}
 
 func wireCatalog(t *testing.T, im impl, stateless bool) []any {
 	w := dial(t, im, bridgeFor(t, demoDashboard(t)))
@@ -430,7 +430,7 @@ func wireCatalog(t *testing.T, im impl, stateless bool) []any {
 }
 
 func TestSDKCatalogParity(t *testing.T) {
-	want := canonical(t, tools()).([]any)
+	want := canonical(t, allTools()).([]any)
 	for _, c := range []struct {
 		name      string
 		im        impl
@@ -472,7 +472,7 @@ func TestSDKCatalogParity(t *testing.T) {
 
 // TestCatalogDigest pins the catalog: a change to a tool name, description or schema shows here and must be reviewed.
 func TestCatalogDigest(t *testing.T) {
-	sum := sha256.Sum256(mustJSON(t, tools()))
+	sum := sha256.Sum256(mustJSON(t, allTools()))
 	got := hex.EncodeToString(sum[:])
 	path := "testdata/catalog.sha256"
 	if *updateGolden {
@@ -492,7 +492,7 @@ func TestCatalogDigest(t *testing.T) {
 // TestCatalogOrder pins the fixed order of the catalog (not the SDK's own, by name): the order tools/list shows on both lifecycles.
 func TestCatalogOrder(t *testing.T) {
 	var names []string
-	for _, d := range tools() {
+	for _, d := range allTools() {
 		names = append(names, d["name"].(string))
 	}
 	if !reflect.DeepEqual(names, wantToolOrder) {

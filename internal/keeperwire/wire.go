@@ -23,6 +23,10 @@ const ProtocolVersion = 1
 // Unravis asked the keeper to hold for it. The rest of the keeper's operations live in the keeper package.
 const OpSQLHandoverTake = "sql.handover.take"
 
+// OpSecretHandoverTake is the elevated Blackbox helper's other request: it fetches the typed secret (a Redis user name and password) the
+// person's Unravis asked the keeper to hold for it, once. It is a separate store from the SQL hand-over; ids of one never open the other.
+const OpSecretHandoverTake = "secret.handover.take"
+
 // MaxFrame bounds one frame (request, response or chunk).
 const MaxFrame = 1 << 20
 
@@ -57,7 +61,8 @@ type Caller struct {
 	Name    string `json:"name"`
 	PID     uint32 `json:"pid"`
 	Session uint32 `json:"session"`
-	// Elevated is true when the client's token is an elevated (administrator) token, as Windows reports it for the client's connection.
+	// Elevated is true when the client's token is an elevated (administrator) token running at High integrity or above, as Windows
+	// reports it for the client's connection (both are checked).
 	// A person's ordinary Unravis is not elevated; the Blackbox set-up helper started through the UAC prompt is. A failed or missing
 	// answer is false.
 	Elevated bool `json:"elevated"`

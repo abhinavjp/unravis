@@ -288,6 +288,9 @@ func TestEveryActionIsCallableOverHTTP(t *testing.T) {
 		{"machines.allow", func() string { return `{"name":"a1","project":"o/r"}` }, 200},
 		{"machines.deny", func() string { return f.confirmArgs(t, "machines.deny", `"name":"a1","project":"o/r"`) }, 200},
 		{"policy.set", func() string { return `{"project":"o/r","mode":"any"}` }, 200},
+		{"machines.pause", func() string { return `{"name":"a1","holdRunning":true}` }, 200},
+		{"machines.slots", func() string { return `{"name":"a1","slots":1}` }, 200},
+		{"machines.start", func() string { return `{"name":"a1"}` }, 200},
 		{"machines.drain", func() string { return `{"name":"a1"}` }, 200},
 		{"machines.resume", func() string { return `{"name":"a1"}` }, 200},
 		{"hold.add", func() string { return `{"project":"unravis","until":"2h","reason":"freeze"}` }, 200},
@@ -383,5 +386,17 @@ func TestActionStrandingPolicyEditNeedsConfirmOverHTTP(t *testing.T) {
 	must(t, err)
 	if len(es) != 4 || es[0].Outcome != "refused" || es[1].Outcome != "invalid" || es[2].Outcome != "refused" || es[3].Outcome != "done" {
 		t.Fatalf("entries: %+v", es)
+	}
+}
+
+func TestMachineArgumentTypeErrorsNameField(t *testing.T) {
+	f := newCIFixture(t)
+	for _, tc := range []struct{ id, args, field string }{{"machines.pause", `{"name":"a1","holdRunning":"yes"}`, "holdRunning"}, {"machines.slots", `{"name":"a1","slots":1.5}`, "slots"}, {"machines.slots", `{"name":"a1","slots":"abc"}`, "slots"}} {
+		w := f.post(t, actionReq{path: "/api/action/" + tc.id, cookie: "tok", token: fxActionToken, body: body("unravis", tc.args)})
+		var r hsaction.Result
+		must(t, json.Unmarshal(w.Body.Bytes(), &r))
+		if w.Code != 400 || r.OK || r.Field != tc.field {
+			t.Fatalf("%s: %d %+v", tc.id, w.Code, r)
+		}
 	}
 }

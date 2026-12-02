@@ -129,7 +129,7 @@ const queueFixture = () => ({
   running: [req({ id: 'r1', state: 'running', claimedBy: 'bp-pc-7', claimedAt: NOW, label: 'develop push' })],
   queued: [req({ id: 'a1', label: 'PR 400: <img src=x onerror=alert(1)>', why: { code: 'ready', text: 'A machine is free and will take it next.' } }),
     req({ id: 'a2', label: 'PR 401', waiting: true, labels: ['windows', 'gpu'], why: { code: 'no-machine', text: 'No machine has the labels windows and gpu.' } })],
-  done: [req({ id: 'd1', state: 'done', conclusion: 'success', runId: '9001', finishedAt: NOW }), req({ id: 'd2', state: 'done', conclusion: 'superseded', display: 'Replaced by a newer push.', finishedAt: NOW })],
+  done: [req({ id: 'd1', state: 'done', conclusion: 'failure', runId: '9001', finishedAt: NOW }), req({ id: 'd3', state: 'done', conclusion: 'success', runId: '9002', finishedAt: NOW }), req({ id: 'd2', state: 'done', conclusion: 'superseded', display: 'Replaced by a newer push.', finishedAt: NOW })],
 });
 
 test('queue page: every job says where it is or why it waits, with real buttons, and text from the store is escaped', () => {
@@ -144,8 +144,11 @@ test('queue page: every job says where it is or why it waits, with real buttons,
   assert.match(h, /Pull requests from forks never run on your machines/);
   assert.doesNotMatch(h, /<img src=x/, 'a hostile job name is escaped');
   assert.doesNotMatch(h, /\sstyle=/);
-  assert.match(h, /data-ops="retry" data-id="9001"/, 'Retry carries the run id of the finished job');
-  assert.match(h, /No job has finished|Recently finished/);
+  assert.match(h, /data-ops="retry" data-id="9001"/, 'Retry carries the run id of the failed job');
+  assert.doesNotMatch(h, /data-ops="retry" data-id="9002"/, 'a job that passed is not offered a Retry');
+  assert.match(h, /Queue order and commands/);
+  assert.match(h, /<strong>1 running · 2 waiting<\/strong>/, 'the counts line');
+  assert.match(h, /Recently finished/);
 });
 
 test('queue page: a paused queue says so and offers Resume; an empty queue reads well', () => {
@@ -159,7 +162,7 @@ test('queue page: a paused queue says so and offers Resume; an empty queue reads
 
 test('pages say why there is nothing to show: loading, no store, an old program, a failed read', () => {
   assert.match(ops({ loaded: false }).Ops.viewQueue(), /Loading/);
-  assert.match(ops({ old: true }).Ops.viewHolds(), /older than this page/);
+  assert.match(ops({ old: true }).Ops.viewHolds(), /Update Homestretch to use this page\./);
   assert.match(ops({ queue: { ciFound: false } }).Ops.viewQueue(), /No check records found/);
   assert.match(ops({ activity: null, err: { activity: 'The activity log could not be opened.' } }).Ops.viewActivity(), /could not be opened/);
   const part = Object.assign(queueFixture(), { error: 'The queue file is half written.' });
@@ -176,22 +179,58 @@ test('machine rules: the matrix shows allowed and not allowed in words, the draw
   const t = ops({ policy: policyFixture() });
   const m = t.Ops.machinesExtra();
   assert.match(m, /Who may build what/); assert.match(m, /Allowed/); assert.match(m, /Not allowed/); assert.match(m, /the default/);
-  assert.match(m, /Labels decide|labels/i);
-  assert.match(t.Ops.machineCell({ id: 'bp-pc-9' }), /Draining/);
-  assert.match(t.Ops.machineCell({ id: 'bp-pc-7' }), /Rules and drain/);
-  await t.click({ ops: 'drawer-open', name: 'bp-pc-7' });
+  assert.match(m, /label/i);
+  assert.match(t.Ops.machineActs({ id: 'bp-pc-9' }), /data-ops="m-resume"/, 'a draining machine offers Resume');
+  assert.match(t.Ops.machineActs({ id: 'bp-pc-7' }), /Pause…/);
+  assert.match(t.Ops.machineActs({ id: 'bp-pc-7' }), /Rules…/);
+  await t.click({ ops: 'modal-pause', name: 'bp-pc-7' });
   let d = t.Ops.machinesExtra();
-  assert.match(d, /role="dialog"/); assert.match(d, /Drain this machine/); assert.match(d, /Projects this machine may build/);
-  await t.click({ ops: 'm-drain', name: 'bp-pc-7' });
-  d = t.Ops.machinesExtra();
-  assert.match(d, /finishes the 1 job it is running, takes nothing new, then stops/);
-  assert.match(d, /unravis-ci serve/, 'the drain copy says how to bring the machine back');
-  await t.click({ ops: 'm-drain-yes', name: 'bp-pc-7' });
+  assert.match(d, /role="dialog"/); assert.match(d, /Take out of service/);
+  assert.match(d, /Finishes its running jobs, then stops/, 'the text says the running jobs finish');
+  t.type('pchoice', 'drain');
+  await t.click({ ops: 'mp-go' });
   assert.deepEqual(t.calls.map((c) => [c.id, c.project, c.args]), [['machines.drain', 'unravis', { name: 'bp-pc-7' }]]);
-  t.Ops.state.drawer = 'bp-pc-9';
-  assert.match(t.Ops.machinesExtra(), /asked to drain/);
   await t.click({ ops: 'm-resume', name: 'bp-pc-9' });
   assert.equal(t.calls[1].id, 'machines.resume');
+});
+
+test('the Pause dialog keeps Shift+Tab and Tab inside it, treating a radio group as one stop', async () => {
+  const t = ops({ policy: policyFixture() });
+  await t.click({ ops: 'modal-pause', name: 'bp-pc-7' });
+  t.type('pchoice', 'drain');
+  const mk = (id, extra) => Object.assign({ id, offsetParent: {}, focused: false, focus() { this.focused = true; sb.document.activeElement = this; } }, extra);
+  const sb = t.sb;
+  const radios = ['new', 'hold', 'drain'].map((v) => mk('r-' + v, { type: 'radio', name: 'pchoice', checked: v === 'drain' }));
+  const go = mk('go', { type: 'submit' }); const cancel = mk('cancel', { type: 'submit' });
+  const all = [...radios, go, cancel];
+  const dlg = { contains: (x) => all.includes(x), querySelectorAll: (q) => (q.startsWith('input[type="radio"]') ? radios : all) };
+  sb.document.querySelector = (q) => (q === '.dlg' ? dlg : null);
+  const press = (shiftKey) => { let prevented = false; t.Ops.trapTab({ key: 'Tab', shiftKey, preventDefault() { prevented = true; } }); return prevented; };
+  sb.document.activeElement = radios[2];
+  assert.equal(press(true), true, 'Shift+Tab from the checked radio, the first stop, wraps to the last control');
+  assert.equal(sb.document.activeElement, cancel);
+  sb.document.activeElement = cancel;
+  assert.equal(press(false), true, 'Tab from the last control wraps to the checked radio');
+  assert.equal(sb.document.activeElement, radios[2]);
+  sb.document.activeElement = go;
+  assert.equal(press(true), false, 'Shift+Tab inside the dialog is left alone');
+  sb.document.activeElement = { id: 'behind' };
+  assert.equal(press(true), true, 'focus outside the dialog is pulled back in');
+});
+
+test('closing a dialog returns focus to the same machine and action, even when the list moved', async () => {
+  const t = ops({ policy: policyFixture() });
+  const sb = t.sb;
+  const btn = (ops, name) => ({ dataset: { ops, name }, focused: false, focus() { this.focused = true; sb.document.activeElement = this; } });
+  const first = btn('modal-pause', 'bp-pc-7'); const other = btn('modal-pause', 'bp-pc-9');
+  sb.document.querySelectorAll = (q) => (q === '[data-ops^="modal-"]' ? [first, other] : []);
+  sb.document.activeElement = first;
+  await t.click({ ops: 'modal-pause', name: 'bp-pc-7' });
+  const moved = btn('modal-pause', 'bp-pc-7'); const sibling = btn('modal-pause', 'bp-pc-9');
+  sb.document.querySelectorAll = (q) => (q === '[data-ops^="modal-"]' ? [sibling, moved] : []);
+  await t.click({ ops: 'modal-close' });
+  assert.equal(moved.focused, true, 'focus goes back to the machine and action that opened it');
+  assert.equal(sibling.focused, false, 'not to whatever now sits at the old position');
 });
 
 test('machine rules: Set policy runs a dry run first, shows the stranded jobs, and saves only with base and the same ids', async () => {
@@ -248,7 +287,7 @@ test('queue actions send the registry ids with the right arguments, and a refusa
   t.setReply({ ok: false, status: 404, message: 'There is no such action.' });
   await t.click({ ops: 'pause' });
   assert.equal(t.Ops.state.note.kind, 'bad');
-  assert.match(t.Ops.state.note.text, /older|no such action|cannot do that/i);
+  assert.match(t.Ops.state.note.text, /Update Homestretch to use this action./);
   t.setReply({ ok: false, status: 409, message: 'That job already finished.', error: 'finished' });
   await t.click({ ops: 'top', id: 'a2' });
   assert.match(t.Ops.state.note.text, /already finished/);
@@ -264,13 +303,17 @@ const holdFixture = () => ({
 test('holds: the page, the Overview line, lift with a reason, and start a hold with the chosen length', async () => {
   const t = ops({ holds: holdFixture() });
   const h = t.Ops.viewHolds();
-  assert.match(h, /Promote is held for Unravis/); assert.match(h, /Demo on Friday/); assert.match(h, /Owner: nachi/);
-  assert.match(h, /Lift it/); assert.match(h, /Cancel it/); assert.match(h, /All projects/); assert.match(h, /lifted by abhinav: demo moved/);
-  assert.match(h, /only stops Promote/);
-  const line = t.Ops.holdLine();
-  assert.match(line, /Promote is held/); assert.match(line, /nachi/); assert.match(line, /Demo on Friday/);
-  assert.equal(ops({ holds: Object.assign(holdFixture(), { active: [] }) }).Ops.holdLine(), '');
+  assert.match(h, /1 hold blocks promotion\./); assert.match(h, /<td data-l="Project">Unravis<\/td>/); assert.match(h, /Demo on Friday/); assert.match(h, /Owner: nachi/);
+  assert.match(h, /data-ops="lift" data-id="h1"[^>]*>Lift hold/); assert.match(h, /data-ops="lift" data-id="h2"[^>]*>Cancel hold/); assert.match(h, /All projects/); assert.match(h, /Lifted by abhinav · demo moved/);
+  assert.match(h, /Checks, the queue and candidate releases keep going/);
+  assert.match(ops({ holds: Object.assign(holdFixture(), { active: [] }) }).Ops.viewHolds(), /No hold is active\.<\/b> Holds stop Promote only/);
+  // The Overview lists active holds under "needs attention" (app.js), fed by Ops.activeHolds.
+  assert.deepEqual(t.Ops.activeHolds().map((x) => [x.id, x.owner, x.reason]), [['h1', 'nachi', 'Demo on Friday']]);
+  assert.equal(ops({ holds: Object.assign(holdFixture(), { active: [] }) }).Ops.activeHolds().length, 0);
+  assert.equal(ops({}).Ops.activeHolds().length, 0);
+  assert.match(read('app.js'), /Ops\.activeHolds\(\)\.map[\s\S]{0,200}Promotion held for[\s\S]{0,200}href="#\/holds">See the hold/);
   await t.click({ ops: 'lift', id: 'h1' });
+  assert.match(t.Ops.viewHolds(), /Lift this hold now\?/);
   t.type('reason', 'demo moved');
   await t.click({ ops: 'lift-yes', id: 'h1' });
   assert.deepEqual(t.calls[0], { id: 'hold.lift', project: 'unravis', args: { id: 'h1', reason: 'demo moved' } });
@@ -301,23 +344,36 @@ test('activity: newest first, from where, a source filter, outcome and escaped t
     { time: '2026-11-27T09:40:00Z', actor: 'claude', action: 'hold.add', target: 'h1', reason: 'Demo' }];
   const t = ops({ activity: { ciFound: true, now: NOW, skipped: 1, order: 'oldest-first', entries } });
   let h = t.Ops.viewActivity();
-  assert.ok(h.indexOf('Add a hold') < h.indexOf('Pause the queue'), 'newest entry first');
-  assert.match(h, /Set a machine rule/); assert.match(h, /refused/); assert.doesNotMatch(h, /<b>2 stranded/);
+  const hold = h.indexOf('put a hold on h1'), refused = h.indexOf('Refused: change not made'), paused = h.indexOf('abhinav paused the queue');
+  assert.ok(hold > 0 && hold < refused && refused < paused, 'newest entry first');
+  assert.match(h, /Refused: change not made\./); assert.match(h, /<span class="chip warn">Refused<\/span>/);
+  assert.match(h, /Reason: &lt;b&gt;2 stranded&lt;\/b&gt;\./); assert.doesNotMatch(h, /<b>2 stranded/);
   assert.match(h, /1 line of the log could not be read and was left out/);
-  assert.match(h, /not recorded/, 'an entry with no person says so');
+  assert.match(h, /Not recorded/, 'an entry with no person says so');
+  assert.match(h, /<span class="chip">Claude<\/span>/); assert.match(h, /<span class="chip">Command line<\/span>/);
   await t.click({ ops: 'actor', actor: 'cli' });
   h = t.Ops.viewActivity();
-  assert.match(h, /Pause the queue/); assert.doesNotMatch(h, /Set a machine rule/);
+  assert.match(h, /abhinav paused the queue/); assert.doesNotMatch(h, /Refused: change not made/); assert.doesNotMatch(h, /put a hold on h1/);
   await t.click({ ops: 'actor', actor: 'all' });
   const empty = ops({ activity: { ciFound: true, now: NOW, skipped: 0, entries: [] } }).Ops.viewActivity();
-  assert.match(empty, /No change has been made yet/);
+  assert.match(empty, /No recorded changes yet\./);
 });
 
 test('tab numbers and the Overview queue card come from the answers, and stay blank until there is one', () => {
   assert.deepEqual(Object.assign({}, ops({}).Ops.counts()), { queue: '', holds: '', activity: '' });
   const t = ops({ queue: queueFixture(), holds: holdFixture(), activity: { ciFound: true, entries: [{}, {}] } });
   assert.deepEqual(Object.assign({}, t.Ops.counts()), { queue: 3, holds: 2, activity: 2 });
-  assert.match(t.Ops.queueCard(), /1<\/b> running, <b>2<\/b> queued, <b>1<\/b> waiting for a machine/);
+  // The Overview Queue fold takes its counts line from the answer (app.js) and its detail from Ops.queueDetail.
+  assert.equal(ops({}).Ops.queueDetail(), '', 'nothing to say until there is an answer');
+  assert.equal(ops({ queue: { ciFound: false } }).Ops.queueDetail(), '');
+  assert.equal(ops({ old: true, queue: queueFixture() }).Ops.queueDetail(), '');
+  const detail = t.Ops.queueDetail();
+  assert.match(detail, /A machine is free and will take it next\./, 'why the next job waits, or that it starts next');
+  assert.doesNotMatch(detail, /The queue is paused/);
+  const paused = Object.assign(queueFixture(), { paused: true, queued: [] });
+  assert.match(ops({ queue: paused }).Ops.queueDetail(), /The queue is paused\. Nothing new starts\./);
+  assert.match(read('app.js'), /const run = D\.ops\?\.queue\?\.counts\?\.running[\s\S]{0,200}const wait = D\.ops\?\.queue\?\.counts\?\.queued/);
+  assert.match(read('app.js'), /fold\('overview-queue', 'Queue'[\s\S]{0,400}Open the queue[\s\S]{0,300}Ops\.queueDetail\(\)/);
 });
 
 test('every Ops button action in the markup has a handler, and the key shortcuts match the tabs', () => {
@@ -334,12 +390,13 @@ test('every Ops button action in the markup has a handler, and the key shortcuts
 test('times in the future read as how far away they are, not "just now"', () => {
   const soon = new Date(Date.now() + 3 * 3600e3 + 60e3).toISOString();
   const h = ops({ holds: Object.assign(holdFixture(), { active: [{ id: 'h1', project: 'unravis', reason: 'Demo', owner: 'nachi', state: 'active', start: NOW, end: soon }] }) });
-  assert.match(h.Ops.viewHolds(), /\(in 3 h\)/);
-  assert.match(h.Ops.holdLine(), /\(in 3 h\)/);
-  assert.doesNotMatch(h.Ops.holdLine(), /just now/);
+  const endCell = (html) => /<td class="num" data-l="Ends">([\s\S]*?)<\/td>/.exec(html)[1];
+  assert.match(endCell(h.Ops.viewHolds()), />in 3 h<\/time>/);
+  assert.doesNotMatch(endCell(h.Ops.viewHolds()), /just now|ago/);
   const far = new Date(Date.now() + 3 * 86400e3 + 3600e3).toISOString();
   const f = ops({ holds: Object.assign(holdFixture(), { active: [{ id: 'h1', project: 'unravis', reason: 'Demo', owner: 'nachi', state: 'active', start: NOW, end: far }] }) });
-  assert.match(f.Ops.holdLine(), /\(in 3 days\)/);
+  assert.match(endCell(f.Ops.viewHolds()), />in 3 days<\/time>/);
+  assert.match(endCell(f.Ops.viewHolds()), new RegExp(`datetime="${far}"`), 'the exact time stays in the tooltip and datetime');
 });
 
 test('holds: a lifted hold shows when it was lifted, not its planned end; narrow tables carry cell labels', () => {
@@ -349,15 +406,16 @@ test('holds: a lifted hold shows when it was lifted, not its planned end; narrow
   assert.match(h, /Ended or lifted/);
   assert.match(h, /class="tbl qt"/); assert.match(h, /data-l="Lifted"/); assert.match(h, /data-l="Why"/);
   const a = ops({ activity: { ciFound: true, now: NOW, entries: [{ time: NOW, actor: 'ui', person: 'nachi', action: 'hold.add', target: 'h1' }] } }).Ops.viewActivity();
-  assert.match(a, /class="tbl qt"/); for (const l of ['When', 'From', 'Who', 'On', 'Why']) assert.ok(a.includes(`data-l="${l}"`), l);
+  assert.match(a, /class="tbl qt activity-table"/); for (const l of ['When', 'Who / From', 'Why']) assert.ok(a.includes(`data-l="${l}"`), l);
+  assert.match(a, /nachi put a hold on h1/, 'what it was done to is in the sentence');
 });
 
-test('machines: the machine names in the grid open the drawer, and this PC finds its rules under the name "local"', () => {
+test('machines: the machine names in the grid open the rules dialog, and this PC finds its rules under the name "local"', () => {
   const pol = policyFixture(); pol.machines = [{ name: 'local', state: 'ready', labels: [], slots: 1, running: 0, lastSeen: NOW, seenAgo: '1 min ago', drainAsked: false, denied: [] }];
   const t = ops({ policy: pol });
-  assert.match(t.Ops.machinesExtra(), /class="thbtn" data-ops="drawer-open" data-name="local"/);
-  assert.match(t.Ops.machineCell({ id: 'm-9ebd7193', self: true }), /Rules and drain/, 'the enrolled id of this PC is matched to local');
-  assert.match(t.Ops.machineCell({ id: 'm-other', self: false }), /Who may build what, below/);
+  assert.match(t.Ops.machinesExtra(), /class="thbtn" data-ops="modal-rules" data-name="local"/);
+  assert.match(t.Ops.machineActs({ id: 'm-9ebd7193', self: true }), /Rules…/, 'the enrolled id of this PC is matched to local');
+  assert.match(t.Ops.machineActs({ id: 'm-other', self: false }), /Who may build what, below/);
 });
 
 test('server messages start with a capital letter and the impact headline is not repeated', async () => {
@@ -382,10 +440,10 @@ test('server messages start with a capital letter and the impact headline is not
 
 // W-05: the page says when its data is old. util.js and data.js run in a sandbox with a fake clock and a fake fetch, so the
 // real Data.tick / loadSlow / loadFast and the real chip and note words are the code under test.
-function dataSandbox() {
+function dataSandbox(hash = '') {
   const clock = { t: Date.parse('2026-11-27T14:00:00') };
   class FakeDate extends Date { static now() { return clock.t; } }
-  const net = { snapshot: 'ok', fast: 'ok' };
+  const net = { snapshot: 'ok', fast: 'ok', runsUrls: [], branchDown: false };
   const json = (body, status = 200) => ({ ok: status < 400, status, json: async () => body });
   const fetch = async (url) => {
     const p = String(url).split('?')[0];
@@ -393,11 +451,16 @@ function dataSandbox() {
     if (p === '/api/snapshot') { if (net.snapshot === 'down') throw new TypeError('Failed to fetch'); return json({ at: 'x', releases: [{ version: 'rc.1' }], feeds: [] }); }
     if (net.fast === 'down') throw new TypeError('Failed to fetch');
     if (p === '/api/overview') return json({ now: 1, branches: [] });
-    if (p === '/api/runs') return json({ runs: [], total: 0 });
+    if (p === '/api/runs') {
+      net.runsUrls.push(String(url));
+      const q = new URLSearchParams(String(url).split('?')[1] || '');
+      if (q.get('branch') && net.branchDown) throw new TypeError('Failed to fetch');
+      return q.get('branch') ? json({ runs: [{ id: 'r1', branch: q.get('branch') }], total: 7 }) : json({ runs: [], total: 0 });
+    }
     return json({ machines: [], updated: 0 });
   };
   const sb = { document: { querySelector: () => null, querySelectorAll: () => [], visibilityState: 'visible', addEventListener() {} }, Date: FakeDate, Math, isFinite, String, Array, Set, JSON, Object, Promise, Error, TypeError, URLSearchParams,
-    fetch, setInterval: () => 0, addEventListener() {}, history: {}, sessionStorage: {}, localStorage: { getItem: () => '', setItem() {} }, location: { hash: '', pathname: '/', search: '' } };
+    fetch, AbortController, setTimeout, clearTimeout, setInterval: () => 0, addEventListener() {}, history: {}, sessionStorage: {}, localStorage: { getItem: () => '', setItem() {} }, location: { hash, pathname: '/', search: '' } };
   vm.createContext(sb);
   vm.runInContext(read('util.js') + '\n' + read('data.js') + '\n;globalThis.__t = { D, Data, Fresh, POLL, plainReason };', sb, { filename: 'data.js' });
   const kinds = [];
@@ -477,4 +540,188 @@ test('W-05 wiring: the page source draws the note under the Releases heading, th
   assert.match(app, /\$\$\('\[data-check\]', main\)\.forEach/);
   assert.match(read('components.css'), /\.stale-note\{/);
   assert.match(read('components.css'), /\.fresh\.stale\{color:var\(--warn\)/);
+});
+
+// ---------- W-22 keyboard and dialogs, W-23 time limit and focus on redraw ----------
+// A small fake of the parts of the document that a11y.js touches, so the real helper code is the code under test.
+function fakeDom() {
+  const doc = { activeElement: null, listeners: [], addEventListener(t, f) { this.listeners.push([t, f]); } };
+  const el = (id, extra) => {
+    const e = Object.assign({ id, offsetParent: {}, isConnected: true, removed: false, focused: false, attrs: {},
+      focus() { this.focused = true; doc.activeElement = this; },
+      contains(x) { return x === this || (this.kids || []).some((k) => k === x || (k.contains && k.contains(x))); },
+      getAttribute(n) { return this.attrs[n]; }, getAttributeNames() { return Object.keys(this.attrs); } }, extra);
+    return e;
+  };
+  const layer = { kids: [], toasts: [], contains(x) { return this.kids.includes(x); }, querySelector(q) { return q === '.scrim' ? this.kids[0] || null : null; },
+    insertAdjacentHTML(_where, html) {
+      const ctl = { dlg: el('dlg'), close: el('dlgc'), copy: el('copy') };
+      ctl.dlg.kids = [ctl.copy, ctl.close];
+      ctl.dlg.querySelectorAll = () => [ctl.copy, ctl.close];
+      const scrim = el('scrim', { kids: [ctl.dlg, ctl.copy, ctl.close], html, ctl, remove() { layer.kids = layer.kids.filter((k) => k !== scrim); },
+        querySelector(q) { return q === '#dlgc' ? ctl.close : q === '.dlg' ? ctl.dlg : null; } });
+      layer.kids.push(scrim);
+    } };
+  doc.getElementById = (id) => (id === 'layer' ? layer : (doc.byId && doc.byId[id]) || null);
+  doc.body = el('body');
+  return { doc, layer, el };
+}
+function a11ySandbox() {
+  const d = fakeDom();
+  const sb = { document: d.doc, Array, String, Object };
+  vm.createContext(sb);
+  vm.runInContext(read('a11y.js') + '\n;globalThis.__a = A11y;', sb, { filename: 'a11y.js' });
+  return { ...d, A11y: sb.__a };
+}
+const keyEvent = (key, extra) => { const e = Object.assign({ key, shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, repeat: false, prevented: false, target: null, preventDefault() { this.prevented = true; } }, extra); return e; };
+
+test('W-22 rows: Enter and Space both open a row; Space does not scroll the page, and keeps its own meaning on a button inside the row', () => {
+  const { A11y, el } = a11ySandbox();
+  const row = el('r'); const inner = el('b'); const opened = [];
+  A11y.onActivate(row, (e) => opened.push(e.key));
+  const space = keyEvent(' ', { target: row }); row.onkeydown(space);
+  assert.deepEqual(opened, [' ']); assert.equal(space.prevented, true, 'Space is cancelled so the page does not scroll');
+  const enter = keyEvent('Enter', { target: row }); row.onkeydown(enter);
+  assert.deepEqual(opened, [' ', 'Enter']); assert.equal(enter.prevented, false, 'Enter is left alone');
+  const onButton = keyEvent(' ', { target: inner }); row.onkeydown(onButton);
+  assert.equal(opened.length, 2, 'Space on a control inside the row is that control\'s own'); assert.equal(onButton.prevented, false);
+  row.onkeydown(keyEvent(' ', { target: row, ctrlKey: true })); row.onkeydown(keyEvent('a', { target: row })); row.onkeydown(keyEvent(' ', { target: row, repeat: true }));
+  assert.equal(opened.length, 2, 'a shortcut, another key or a held key does not open the row');
+});
+
+test('W-22 rows: every clickable row in app.js goes through the one helper, and no row listens for Enter alone', () => {
+  const app = read('app.js');
+  assert.equal((app.match(/A11y\.onActivate\(tr, (open|pick)\)/g) || []).length, 2, 'the run rows and the release rows');
+  assert.doesNotMatch(app, /tr\.onkeydown\s*=/, 'a row key handler written by hand');
+  assert.match(html, /<script src="a11y\.js"><\/script>\s*<script src="appearance\.js">/, 'a11y.js loads before the files that use it');
+});
+
+test('W-22 dialog: focus goes to the Close button, Tab and Shift+Tab stay inside, Escape closes and focus returns to what opened it', () => {
+  const { A11y, doc, layer, el } = a11ySandbox();
+  const opener = el('opener'); doc.activeElement = opener;
+  const s = A11y.Layer.open('<div class="scrim">', { focus: '#dlgc' });
+  assert.equal(A11y.Layer.isOpen(), true); assert.equal(doc.activeElement, s.ctl.close, 'focus moves into the dialog');
+  const press = (shiftKey) => { const e = keyEvent('Tab', { shiftKey }); A11y.Layer.onTab(e); return e.prevented; };
+  assert.equal(press(false), true); assert.equal(doc.activeElement, s.ctl.copy, 'Tab from the last control wraps to the first');
+  assert.equal(press(true), true); assert.equal(doc.activeElement, s.ctl.close, 'Shift+Tab from the first control wraps to the last');
+  assert.equal(press(true), false, 'Shift+Tab between controls is left to the browser');
+  doc.activeElement = opener; assert.equal(press(false), true); assert.equal(doc.activeElement, s.ctl.copy, 'focus behind the dialog is pulled back in');
+  assert.equal(A11y.Layer.escape(), true, 'Escape closes it and says so'); assert.equal(A11y.Layer.isOpen(), false);
+  assert.equal(opener.focused, true); assert.equal(doc.activeElement, opener, 'focus returns to the element that opened the dialog');
+  assert.equal(A11y.Layer.escape(), false, 'Escape with nothing open is left for the page'); assert.equal(layer.kids.length, 0);
+});
+
+test('W-22 dialog: a second dialog keeps the first opener, onClose runs once, and a redrawn opener is found again by its data- attributes', () => {
+  const { A11y, doc, el } = a11ySandbox();
+  const row = (v) => el('', { attrs: { 'data-dlg': 'promote', 'data-v': v }, tagName: 'BUTTON' });
+  const old = row('1.0.0-rc.2'); doc.activeElement = old;
+  doc.body.contains = () => true;
+  let closed = 0;
+  A11y.Layer.open('a', { onClose: () => { closed++; } });
+  A11y.Layer.open('b');
+  assert.equal(closed, 1, 'replacing a dialog runs the first one\'s onClose'); assert.equal(A11y.Layer.isOpen(), true);
+  old.isConnected = false; // the page was redrawn while the dialog was open
+  const fresh = row('1.0.0-rc.2'); doc.body.querySelector = (q) => (q === 'button[data-dlg="promote"][data-v="1.0.0-rc.2"]' ? fresh : null);
+  assert.equal(A11y.Layer.close(), true);
+  assert.equal(fresh.focused, true, 'focus goes to the same button in the new page, not to nothing');
+});
+
+test('W-22 dialogs in app.js: both use the shared helper, carry role, aria-modal and a label, and Escape asks the helper first', () => {
+  const app = read('app.js');
+  assert.equal((app.match(/A11y\.Layer\.open\(/g) || []).length, 2, 'the release action dialog and the keyboard list');
+  assert.equal((app.match(/role="dialog" aria-modal="true" aria-labelledby="dlgt"/g) || []).length, 2);
+  assert.match(app, /if \(A11y\.Layer\.escape\(\)\) return;/);
+  assert.doesNotMatch(app, /\$\('#layer'\)\.innerHTML\s*=/, 'nothing wipes the layer (and its toasts) by hand any more');
+});
+
+test('W-23 focusKey: a control without an id is found again by its tag and data- attributes', () => {
+  const { A11y, doc, el } = a11ySandbox();
+  const root = { contains: (x) => x !== doc.body, querySelector: null };
+  const withId = el('lq'); assert.deepEqual(JSON.parse(JSON.stringify(A11y.focusKey(withId, root))), { id: 'lq' });
+  const tr = el('', { tagName: 'TR', attrs: { 'data-href': '#/run/a"b', 'data-q': 'x'.repeat(200) } });
+  assert.equal(A11y.focusKey(tr, root).sel, 'tr[data-href="#/run/a\\"b"]', 'a long search text is not part of the key, quotes are escaped');
+  assert.equal(A11y.focusKey(el('', { tagName: 'DIV' }), root), null, 'nothing to find it by');
+  assert.equal(A11y.focusKey(doc.body, root), null);
+  assert.equal(A11y.focusBack({ sel: '[' }, { querySelector() { throw new Error('bad selector'); } }), null, 'a bad selector never throws');
+});
+
+test('W-23 render: focus and scroll are noted before the redraw and restored after; an unchanged page is not rewritten', () => {
+  const app = read('app.js');
+  const i = app.indexOf('function render()'); const body = app.slice(i, app.indexOf('function landOnSection'));
+  assert.match(body, /A11y\.focusKey\(active, main\)/); assert.match(body, /A11y\.focusBack\(where, main\)/);
+  assert.match(body, /const scroll = samePage \? \[scrollX, scrollY\] : null/); assert.match(body, /scrollTo\(scroll\[0\], scroll\[1\]\)/);
+  assert.match(body, /if \(!\(samePage && markup === lastMarkup\)\) main\.innerHTML = markup;/);
+  assert.ok(body.indexOf('main.innerHTML = markup') < body.indexOf('A11y.focusBack(where, main)'), 'restored after the markup is written');
+});
+
+// The time limit: a fetch that never answers is cut off by an AbortController. Timers are fake, so no test waits 20 seconds.
+function timeoutSandbox() {
+  const timers = []; const aborted = []; let calls = [];
+  class FakeAbort { constructor() { this.signal = { aborted: false, listeners: [], addEventListener(_t, f) { this.listeners.push(f); } }; } abort() { this.signal.aborted = true; this.signal.listeners.forEach((f) => f()); aborted.push(1); } }
+  const fetch = (url, opts) => { calls.push({ url, opts }); return new Promise((_ok, bad) => { opts.signal.addEventListener('abort', () => bad(Object.assign(new Error('The operation was aborted.'), { name: 'AbortError' }))); }); };
+  const sb = { document: { querySelector: () => null, querySelectorAll: () => [], visibilityState: 'visible', addEventListener() {} }, Date, Math, isFinite, String, Array, Set, JSON, Object, Promise, Error, TypeError, URLSearchParams,
+    fetch, AbortController: FakeAbort, setTimeout: (f, ms) => { timers.push({ f, ms, live: true }); return timers.length - 1; }, clearTimeout: (n) => { if (timers[n]) timers[n].live = false; },
+    setInterval: () => 0, addEventListener() {}, history: {}, sessionStorage: {}, localStorage: { getItem: () => '', setItem() {} }, location: { hash: '', pathname: '/', search: '' } };
+  vm.createContext(sb);
+  vm.runInContext(read('util.js') + '\n' + read('data.js') + '\n;globalThis.__t = { D, Data, LIMIT, plainReason };', sb, { filename: 'data.js' });
+  return { ...sb.__t, timers, aborted, calls: () => calls };
+}
+
+test('W-23 time limit: a read that never answers is cut off after 20 seconds (60 for the releases read) with a plain message', async () => {
+  const h = timeoutSandbox();
+  assert.equal(h.LIMIT.read, 20000); assert.equal(h.LIMIT.snapshot, 60000);
+  const p = h.Data.api('/api/runs', { project: 'u' });
+  const q = h.Data.api('/api/snapshot');
+  assert.deepEqual(h.timers.map((t) => t.ms), [20000, 60000], 'the two reads get their own limits');
+  assert.equal(h.calls()[0].opts.signal.aborted, false);
+  h.timers[0].f(); // the 20 seconds pass for the first read only
+  await assert.rejects(p, (e) => e.message === 'The server did not answer in time.' && e.timedOut === true);
+  assert.equal(h.calls()[1].opts.signal.aborted, false, 'the slower releases read is still waiting');
+  assert.equal(h.plainReason(Object.assign(new Error('The server did not answer in time.'), { timedOut: true })), 'The server did not answer in time.', 'the message is shown as it is');
+  h.timers[1].f(); await assert.rejects(q, /did not answer in time/);
+});
+
+test('W-23 time limit: a read that answers clears its timer, and a timed out poll frees the next one with the old data kept', async () => {
+  const h = timeoutSandbox();
+  h.D.snapshot = { releases: [{ version: 'rc.1' }] }; h.D.snapshotAt = 123;
+  const tick = h.Data.tick(true);
+  await new Promise((r) => setImmediate(r));
+  const live = h.timers.filter((t) => t.live); assert.ok(live.length >= 2, 'the projects and snapshot reads are waiting');
+  live.forEach((t) => t.f());
+  await tick;
+  assert.match(h.D.snapshotErr, /did not answer in time/); assert.equal(h.D.snapshotAt, 123); assert.ok(h.D.snapshot, 'the old snapshot stays');
+  assert.equal(h.timers.filter((t) => t.live).length, 0, 'no timer is left behind');
+  const next = h.Data.tick(true); await new Promise((r) => setImmediate(r));
+  assert.ok(h.calls().length > 2, 'the next poll starts instead of waiting for a hung one for good');
+  h.timers.filter((t) => t.live).forEach((t) => t.f()); await next;
+});
+
+test('branch runs: the poll asks for the branch with own=1 and keeps the page and the total', async () => {
+  const h = dataSandbox('#/runs?branch=develop'); await settle();
+  const asked = h.net.runsUrls.filter((u) => /branch=develop/.test(u));
+  assert.ok(asked.length >= 1, 'the branch read is made');
+  assert.match(asked[0], /own=1/); assert.match(asked[0], /limit=200/);
+  assert.equal(h.D.branchRuns.develop.total, 7); assert.equal(h.D.branchRuns.develop.runs.length, 1);
+});
+
+test('branch runs: no branch in the address, no branch read', async () => {
+  const h = dataSandbox('#/runs'); await settle();
+  assert.equal(h.net.runsUrls.filter((u) => /branch=/.test(u)).length, 0);
+  assert.equal(Object.keys(h.D.branchRuns).length, 0);
+});
+
+test('branch runs: a failed read drops the old entry instead of showing stale counts', async () => {
+  const h = dataSandbox('#/runs?branch=develop'); await settle();
+  assert.ok(h.D.branchRuns.develop);
+  h.net.branchDown = true; assert.equal(await h.Data.loadBranch(), true, 'losing the entry is a change');
+  assert.equal(h.D.branchRuns.develop, undefined);
+  assert.equal(await h.Data.loadBranch(), false, 'a repeat failure changes nothing');
+});
+
+test('branch runs: odd branch names are plain keys and never touch Object.prototype', async () => {
+  for (const name of ['__proto__', 'constructor', 'toString']) {
+    const h = dataSandbox('#/runs?branch=' + name); await settle();
+    assert.equal(Object.getPrototypeOf(h.D.branchRuns), null, 'the map has no prototype to pollute (' + name + ')');
+    assert.equal(({}).total, undefined); assert.equal(({}).runs, undefined);
+  }
 });

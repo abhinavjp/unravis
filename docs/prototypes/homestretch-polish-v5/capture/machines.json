@@ -1,0 +1,1 @@
+{"ciFound":true,"show":false,"enabled":false,"seen":true,"now":"2026-11-28T14:59:27Z","updated":"2026-11-28T14:58:58Z","machines":[{"id":"m-9ebd7193","self":true,"labels":[],"state":"Running","jobs":[{"id":"","label":"push develop","since":"2026-11-28T14:32:59Z"},{"id":"","label":"push master","since":"2026-11-28T14:55:00Z"}],"slots":2,"lastHeard":"2026-11-28T14:58:57Z"}]}

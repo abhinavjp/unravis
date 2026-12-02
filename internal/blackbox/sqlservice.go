@@ -709,6 +709,13 @@ func trustedSQLFolderOwner(owner, sid string) bool {
 		(sid != "" && strings.EqualFold(owner, sid))
 }
 
+// trustedChildOwner also accepts the installing token user. The SQL service is
+// the only account besides SYSTEM and Administrators in the folder's DACL, and
+// the files it writes must not lock the owner out of re-enabling SQL sampling.
+func trustedChildOwner(owner, self, sid string) bool {
+	return trustedSQLFolderOwner(owner, sid) || (self != "" && strings.EqualFold(owner, self))
+}
+
 // trustedFileOwner is the owner rule for a file the installer writes and then
 // trusts with its own rights: SYSTEM or BUILTIN\Administrators, nothing else
 // (R1-s2). The account that ran the install is deliberately NOT accepted here,

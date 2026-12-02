@@ -255,3 +255,18 @@ func TestSetRecorderFillsOnlyWhatIsEmpty(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestKeepPathsListsEveryPathKindAndSkipsUrls(t *testing.T) {
+	got := KeepPaths([]Entry{
+		{Kind: blackbox.LocFolder, Location: `D:\Box`, Canon: `d:\box`},
+		{Kind: blackbox.LocShare, Location: `\Host\Share\Sub`, Canon: `\host\share\sub`},
+		{Kind: blackbox.LocFolder, Location: `E:\One`, Canon: `E:\Other`},
+		{Kind: blackbox.LocURL, Location: "http://web-b:7788", Canon: "http://web-b:7788"},
+		{Kind: "future-kind", Location: `F:\Later`},
+		{Kind: blackbox.LocFolder, Location: "  ", Canon: ""},
+	})
+	want := []string{`D:\Box`, `\Host\Share\Sub`, `E:\One`, `E:\Other`, `F:\Later`}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}

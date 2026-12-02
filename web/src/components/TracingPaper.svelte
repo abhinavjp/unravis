@@ -12,8 +12,10 @@
   import { comparisonQuickRanges, equalPeriodBefore, incidentQuickChips, incidentQuickRanges, quickRangeIsActive, withQuickRange, type QuickRange } from '../lib/tracing/pickerModel';
   import TraceToolbar from './TraceToolbar.svelte';
   import TraceSources from './TraceSources.svelte';
+  import { flagsOf, stateLinesOf, type StateLine } from '../lib/tracing/sourceStates';
   import { CaseApiError, listImports } from '../lib/cases';
   import { listSourceTags } from '../lib/caseTagsApi';
+  import { BLACKBOX_TAG_KIND } from '../lib/blackboxCase';
   import { ALL_SOURCES, NO_SOURCES, SOURCES_TEXT, composeSourceIds, fileSourceIds, reconnectFailedText, savedStillClosed, loadSources, mergeUniverse, saveSources, switchOnNew, toggleOutcome, unselectedLanes, type SourceSelection, type SourceUniverse } from '../lib/tracing/sources';
   import { allLanesVisible, toggleLane } from '../lib/tracing/toolbar';
   import { exportScrub } from '../lib/exportScrub.svelte';
@@ -24,7 +26,7 @@
   import { requestSourcesList } from '../lib/sourcesNav.svelte';
   import { api } from '../lib/api';
   import { fetchLaneDays, runProblem, runSqlLane } from '../lib/lanes';
-  import { decideSqlRead, pickSqlSource, readKey, windowsOfBody, type SqlAutoVerdict, type SqlSource, type SqlStatusKind } from '../lib/tracing/sqlAuto';
+  import { blackboxBlocksBorrowing, decideSqlRead, pickSqlSource, readKey, windowsOfBody, type SqlAutoVerdict, type SqlSource, type SqlStatusKind } from '../lib/tracing/sqlAuto';
   import { SQL_AUTO_TEXT } from '../lib/copy/sqlAutoCopy';
   import SqlLaneStatus from './SqlLaneStatus.svelte';
   import { lazyComponent } from '../lib/lazy';
@@ -116,6 +118,21 @@
   const nothingSelected = $derived(composeSourceIds(selection).nothing);
   const offLanes = $derived(unselectedLanes(selection, universe.chips));
   // Saved databases no open audit source answers to yet: only then does the page say it is reconnecting.
+  // Why a source shows nothing (BL-880): one line per state with the button that fixes it, and the short word on each chip.
+  const stateLines = $derived(result ? stateLinesOf(result, readOnly) : []);
+  const stateFlags = $derived(result ? flagsOf(result) : {});
+  function stateAction(line: StateLine) {
+    const action = line.action;
+    if (!action) return;
+    if (action.kind === 'sources') { void seeSources(); return; }
+    if (action.kind === 'move' && action.range) {
+      fields = withQuickRange(fields, { id: 'sources', label: '', range: action.range });
+      edited = true;
+      startTracing();
+      return;
+    }
+    openCaseImport();
+  }
   const closedSaved = $derived(savedStillClosed(universe.saved, universe.chips, result?.auditSources ?? []));
   // A lane the server left empty for a time zone that was not checked (packet P11). The notice names the lanes and leads to the Sources list.
   const uncheckedLanes = $derived(result ? result.lanes.filter((lane) => lane.state === 'clock-unchecked' || lane.disabled === 'tz-rule').map((lane) => lane.label) : []);
@@ -205,9 +222,13 @@
     let source: SqlSource | null = null;
     let verdict: SqlAutoVerdict;
     try {
-      const [days, saved] = await Promise.all([fetchLaneDays(caseId), api.sqlConnections()]);
+      const [days, tags] = await Promise.all([fetchLaneDays(caseId), listSourceTags(caseId).catch(() => null)]);
       if (seq !== sqlSeq) return;
-      source = pickSqlSource(days, Array.isArray(saved) ? saved : []);
+      // A Blackbox case with no SQL day and no SQL Server of its own never lists saved connections: nothing would use them.
+      const blocked = blackboxBlocksBorrowing(tags, BLACKBOX_TAG_KIND);
+      const saved = blocked && !days.some((day) => day.kind === 'sql') ? [] : await api.sqlConnections();
+      if (seq !== sqlSeq) return;
+      source = pickSqlSource(days, Array.isArray(saved) ? saved : [], blocked);
       const windows = windowsOfBody(body);
       verdict = decideSqlRead({ source, days, incident: windows?.incident ?? null, reference: windows?.reference ?? null, demo: false, closed: false, enabled: sqlOn || confirmed });
     } catch {
@@ -495,7 +516,7 @@
   <div data-region="sources">
     <TraceSources chips={universe.chips} saved={universe.saved} {selection} disabled={readOnly}
       onToggle={(id) => { const out = toggleOutcome(selection, universe.chips, id); if (out.refused) capNote = SOURCES_TEXT.capNote; else changeSelection(out.selection); }} onAll={() => changeSelection(ALL_SOURCES)} onNone={() => changeSelection(NO_SOURCES)}
-      onConnect={() => void openConnections('new')}>
+      onConnect={() => void openConnections('new')} {stateLines} flags={stateFlags} onStateAction={stateAction}>
       {#snippet actions()}
         <!-- Start tracing submits the windows form above (the form attribute), so Enter in a date box still starts it. -->
         <button type="submit" form="tp-window-form" class="primary-button" title={WINDOW_TEXT.startTitle} disabled={readOnly || status === 'loading'}>{WINDOW_TEXT.startTracing}</button>

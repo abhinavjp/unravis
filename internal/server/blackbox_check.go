@@ -1,0 +1,266 @@
+package server
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"net"
+	"net/http"
+	"net/netip"
+	"time"
+
+	"api-audit-explorer/internal/audit"
+	"api-audit-explorer/internal/dbcheck"
+	"api-audit-explorer/internal/sqlaccess"
+)
+
+// "Check connection" for a saved database source (SQL Server, Redis, MongoDB): one read-only call that answers
+// works or does not work, the plain reason from a closed list, and one next step. It is for the first Blackbox screen,
+// so it needs no recorder and no this-PC install.
+//
+// SQL Server and MongoDB reuse the wizard's own handlers (testSQLConnection, accessSQLConnection, testConnection),
+// so the saved password, the key keeper, the demo and every driver rule stay in one place; this file only calls them
+// and turns their answers into dbcheck words. Redis has no saved record in the app, so its check is dbcheck.CheckRedis:
+// PING and INFO server, nothing else, over a dial that refuses special addresses. The password of a Redis check is
+// used for the call and dropped; it is never saved, logged or put in an answer.
+
+const (
+	checkKindSQL   = dbcheck.KindSQL
+	checkKindRedis = dbcheck.KindRedis
+	checkKindMongo = dbcheck.KindMongo
+)
+
+type checkRequest struct {
+	Kind    string `json:"kind"`
+	SavedID string `json:"savedId"`
+	// Redis only: where it is, and the sign-in typed for this one check.
+	Host     string `json:"host"`
+	Port     int    `json:"port"`
+	Username string `json:"username"`
+	Password string `json:"password"`
+}
+
+func init() {
+	routes = append(routes,
+		bbRoute("/api/blackbox/check-connection", bbExact("/api/blackbox/check-connection"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbCheckConnection(w, r) })),
+	)
+}
+
+// checkBudget is dbcheck.Budget; a test shortens it.
+var checkBudget = dbcheck.Budget
+
+// noTestLimitKey marks a call made by the check endpoint on behalf of the wizard handlers: the check takes one place in
+// the connection-test window itself, so the handlers it calls must not take another.
+type noTestLimitKey struct{}
+
+// testsAllow takes one place in the connection-test window unless an outer check already did.
+func (h *handler) testsAllow(r *http.Request) bool {
+	if r != nil && r.Context().Value(noTestLimitKey{}) != nil {
+		return true
+	}
+	return h.tests.allow()
+}
+
+func (h *handler) bbCheckConnection(w http.ResponseWriter, r *http.Request) {
+	var req checkRequest
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	switch req.Kind {
+	case checkKindSQL, checkKindRedis, checkKindMongo:
+	default:
+		writeError(w, http.StatusBadRequest, "Kind must be sql, redis or mongo.")
+		return
+	}
+	if !h.tests.allow() {
+		writeJSON(w, http.StatusTooManyRequests, dbcheck.Build(req.Kind, dbcheck.ReasonTooMany, ""), 4096)
+		return
+	}
+	start := time.Now()
+	ctx, cancel := context.WithTimeout(r.Context(), checkBudget)
+	defer cancel()
+	ctx = context.WithValue(ctx, noTestLimitKey{}, true)
+	res := runChecked(ctx, req.Kind, func(ctx context.Context) dbcheck.Result {
+		switch req.Kind {
+		case checkKindSQL:
+			return h.checkSQL(ctx, r, req)
+		case checkKindMongo:
+			return h.checkMongo(ctx, r, req)
+		}
+		return h.checkRedis(ctx, req)
+	})
+	res.TookMs = time.Since(start).Milliseconds()
+	// The log line carries the kind and the reason code only: no host, no user, no password.
+	if res.OK {
+		h.event(r, "blackbox_connection_check", "kind", res.Kind, "reason", res.ReasonCode, "ms", res.TookMs)
+	} else {
+		h.eventWarn(r, "blackbox_connection_check", "kind", res.Kind, "reason", res.ReasonCode, "ms", res.TookMs)
+	}
+	writeJSON(w, http.StatusOK, res, 4096)
+}
+
+// runChecked gives back fn's answer, or the timeout answer when the budget is spent first. A driver that ignores its
+// context is left to finish on its own; the person is not kept waiting for it.
+func runChecked(ctx context.Context, kind string, fn func(context.Context) dbcheck.Result) dbcheck.Result {
+	done := make(chan dbcheck.Result, 1)
+	go func() { done <- fn(ctx) }()
+	select {
+	case res := <-done:
+		return res
+	case <-ctx.Done():
+		return dbcheck.Build(kind, dbcheck.ReasonTimeout, "")
+	}
+}
+
+/* ------------------------------------------------------------ the wizard's handlers, called from here */
+
+// callWizard runs one of the wizard's handlers with a JSON body and returns its status and body.
+func callWizard(ctx context.Context, r *http.Request, fn func(http.ResponseWriter, *http.Request), body any) (int, []byte) {
+	raw, err := json.Marshal(body)
+	if err != nil {
+		return http.StatusInternalServerError, nil
+	}
+	req := r.Clone(ctx)
+	req.Body = io.NopCloser(bytes.NewReader(raw))
+	req.ContentLength = int64(len(raw))
+	req.Header = r.Header.Clone()
+	req.Header.Set("Content-Type", "application/json")
+	cw := &captureWriter{}
+	fn(cw, req)
+	if cw.status == 0 {
+		cw.status = http.StatusOK
+	}
+	return cw.status, cw.buf.Bytes()
+}
+
+// wizardFailure is the part of a failed wizard answer this file reads: the fixed code. The text is never used.
+type wizardFailure struct {
+	Code string `json:"code"`
+}
+
+func isKeeperCode(code string) bool { return len(code) > 7 && code[:7] == "keeper-" }
+
+func (h *handler) checkSQL(ctx context.Context, r *http.Request, req checkRequest) dbcheck.Result {
+	if req.SavedID == "" {
+		return dbcheck.Build(checkKindSQL, dbcheck.ReasonNotSetUp, "")
+	}
+	body := sqlRequest{SavedID: req.SavedID}
+	status, raw := callWizard(ctx, r, h.testSQLConnection, body)
+	if status != http.StatusOK {
+		var f wizardFailure
+		_ = json.Unmarshal(raw, &f)
+		switch {
+		case isKeeperCode(f.Code) || f.Code == "":
+			if status == http.StatusBadRequest && f.Code == "" { // "Enter the server name": the saved entry has none
+				return dbcheck.Build(checkKindSQL, dbcheck.ReasonNotSetUp, "")
+			}
+			return dbcheck.Build(checkKindSQL, dbcheck.FromStatus(status, f.Code), "")
+		}
+		return dbcheck.Build(checkKindSQL, dbcheck.FromSQLCode(f.Code), "")
+	}
+	var ok struct {
+		Version string `json:"version"`
+	}
+	_ = json.Unmarshal(raw, &ok)
+	// The login connects. Now the permission probe the Blackbox setup already uses: can this login read what the
+	// Blackbox reads, and no more? If the probe cannot run, the connection result stands.
+	status, raw = callWizard(ctx, r, h.accessSQLConnection, body)
+	if status == http.StatusOK {
+		var rep sqlaccess.Report
+		if json.Unmarshal(raw, &rep) == nil {
+			if reason := dbcheck.FromSQLAccess(rep); reason != dbcheck.ReasonOK {
+				return dbcheck.Build(checkKindSQL, reason, ok.Version)
+			}
+		}
+	}
+	return dbcheck.Build(checkKindSQL, dbcheck.ReasonOK, ok.Version)
+}
+
+func (h *handler) checkMongo(ctx context.Context, r *http.Request, req checkRequest) dbcheck.Result {
+	if req.SavedID == "" {
+		return dbcheck.Build(checkKindMongo, dbcheck.ReasonNotSetUp, "")
+	}
+	if h.history == nil {
+		return dbcheck.Build(checkKindMongo, dbcheck.ReasonUnavailable, "")
+	}
+	items, err := h.history.List()
+	if err != nil {
+		return dbcheck.Build(checkKindMongo, dbcheck.ReasonUnavailable, "")
+	}
+	var input audit.ConnectionInput
+	found := false
+	for _, it := range items {
+		if it.ID == req.SavedID {
+			input = audit.ConnectionInput{URI: it.URI, Username: it.Username, AuthSource: it.AuthSource, TLSMode: it.TLSMode, CACertificate: it.CACertificate, SavedConnectionID: it.ID}
+			found = true
+			break
+		}
+	}
+	if !found {
+		return dbcheck.Build(checkKindMongo, dbcheck.ReasonNotSetUp, "")
+	}
+	status, raw := callWizard(ctx, r, h.testConnection, input)
+	if status == http.StatusOK {
+		return dbcheck.Build(checkKindMongo, dbcheck.ReasonOK, "")
+	}
+	var f wizardFailure
+	_ = json.Unmarshal(raw, &f)
+	if f.Code != "" && !isKeeperCode(f.Code) {
+		return dbcheck.Build(checkKindMongo, dbcheck.FromMongoCode(f.Code), "")
+	}
+	return dbcheck.Build(checkKindMongo, dbcheck.FromStatus(status, f.Code), "")
+}
+
+func (h *handler) checkRedis(ctx context.Context, req checkRequest) dbcheck.Result {
+	host, _, ok := normalizeProbeHost(req.Host)
+	if !ok || req.Port < 1 || req.Port > 65535 {
+		return dbcheck.Build(checkKindRedis, dbcheck.ReasonNotSetUp, "")
+	}
+	if h.demo {
+		return dbcheck.Build(checkKindRedis, dbcheck.ReasonOK, "7.2.4")
+	}
+	return dbcheck.CheckRedis(ctx, dbcheck.RedisTarget{Host: host, Port: req.Port, Username: req.Username, Password: req.Password}, checkDial)
+}
+
+// checkDial opens the connection for a Redis check with the reachability probe's rules: a name is resolved first, any
+// address the probe refuses (metadata services, link-local, unspecified) ends the check, and the address that passed is
+// the address that is dialled. Loopback and private ranges are allowed: this PC's own Redis and a LAN server are the point.
+func checkDial(ctx context.Context, address string) (net.Conn, error) {
+	host, port, err := net.SplitHostPort(address)
+	if err != nil {
+		return nil, dbcheck.ErrBlocked
+	}
+	name, literal, ok := normalizeProbeHost(host)
+	if !ok {
+		return nil, dbcheck.ErrBlocked
+	}
+	addrs := []netip.Addr{literal}
+	if !literal.IsValid() {
+		resolved, err := probeLookup(ctx, name)
+		if err != nil || len(resolved) == 0 {
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			return nil, &net.DNSError{Err: "no such host", Name: name, IsNotFound: true}
+		}
+		addrs = resolved
+	}
+	for _, a := range addrs {
+		if probeBlockedAddr(a) {
+			return nil, dbcheck.ErrBlocked
+		}
+	}
+	var last error
+	for _, a := range addrs {
+		conn, err := probeDial(ctx, net.JoinHostPort(a.Unmap().String(), port))
+		if err == nil {
+			return conn, nil
+		}
+		last = err
+		if ctx.Err() != nil {
+			break
+		}
+	}
+	return nil, last
+}

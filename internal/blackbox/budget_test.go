@@ -1,7 +1,6 @@
 package blackbox
 
 import (
-	"sync"
 	"testing"
 	"time"
 )
@@ -51,7 +50,7 @@ func (r *budgetRig) windows(n int, rd SelfReading) {
 
 func (r *budgetRig) want(interval int, why string) {
 	r.t.Helper()
-	if got := r.b.EffectiveInterval(); got != interval {
+	if got := r.b.OptionalInterval(); got != interval {
 		r.t.Fatalf("%s: effective = %d, want %d", why, got, interval)
 	}
 }
@@ -70,14 +69,11 @@ func widenBudget(b *Budget, start time.Time, rungs int) time.Time {
 func TestBudgetStartsAtBase(t *testing.T) {
 	for _, base := range []int{5, 15, 30, 60} {
 		b := NewBudget(base)
-		if got := b.EffectiveInterval(); got != base {
+		if got := b.OptionalInterval(); got != base {
 			t.Fatalf("base %d: effective = %d, want %d", base, got, base)
 		}
-		if len(b.SlowGroups()) != 0 {
-			t.Fatalf("base %d: slow groups at start: %v", base, b.SlowGroups())
-		}
-		if b.GroupSkipped("http", true) || b.GroupSkipped("http", false) {
-			t.Fatalf("base %d: a group is skipped at start", base)
+		if b.reason != "" {
+			t.Fatalf("base %d: unexpected reason %q", base, b.reason)
 		}
 	}
 }
@@ -217,124 +213,35 @@ func TestBudgetMissingReadingCountsAsCalm(t *testing.T) {
 	r.want(30, "five windows of missing readings step back")
 }
 
-// An optional group over 1 s twice in a row sits out 10 minutes, alone; then it
-// is tried once more.
-func TestBudgetOptionalGroupProbation(t *testing.T) {
-	r := newBudgetRig(t, 15)
-	b := r.b
-	b.GroupTiming("tcp", 2*time.Second, true)
-	if b.GroupSkipped("tcp", true) {
-		t.Fatal("one slow run must not skip the group")
-	}
-	b.GroupTiming("tcp", 2*time.Second, true)
-	if !b.GroupSkipped("tcp", true) {
-		t.Fatal("two slow runs in a row must put the group on probation")
-	}
-	if got := b.SlowGroups(); len(got) != 1 || got[0] != "tcp" {
-		t.Fatalf("SlowGroups = %v, want [tcp]", got)
-	}
-	if b.GroupSkipped("http", true) {
-		t.Fatal("one slow group must not switch other groups off")
-	}
-	if b.GroupSkipped("tcp", false) {
-		t.Fatal("a mandatory group is never skipped")
-	}
-
-	// Still on probation just before the time box ends...
-	r.now = r.now.Add(budgetProbation - time.Second)
-	b.Cycle(r.now, rdCalm, true)
-	if !b.GroupSkipped("tcp", true) {
-		t.Fatal("probation ended early")
-	}
-	// ...and over once it has passed.
-	r.now = r.now.Add(2 * time.Second)
-	b.Cycle(r.now, rdCalm, true)
-	if b.GroupSkipped("tcp", true) {
-		t.Fatal("the group must be tried again after the probation")
-	}
-	// Slow again on that one try: a new probation starts at once.
-	b.GroupTiming("tcp", 2*time.Second, true)
-	if !b.GroupSkipped("tcp", true) {
-		t.Fatal("a slow retry must start a new probation")
-	}
-	// A fast run clears everything.
-	r.now = r.now.Add(budgetProbation + time.Second)
-	b.Cycle(r.now, rdCalm, true)
-	b.GroupTiming("tcp", 50*time.Millisecond, true)
-	b.GroupTiming("tcp", 2*time.Second, true)
-	if b.GroupSkipped("tcp", true) {
-		t.Fatal("a fast run must clear the strikes: one slow run after it is not two in a row")
-	}
-}
-
-// A slow mandatory group is never skipped; it makes the window over budget, so
-// the interval widens (after two such windows).
-func TestBudgetMandatorySlowCountsAsOverWindow(t *testing.T) {
-	r := newBudgetRig(t, 15)
-	for w := 0; w < 2; w++ {
-		r.tick(rdCalm)
-		r.b.GroupTiming("diskCpu", 2*time.Second, false)
-		r.b.GroupTiming("diskCpu", 2*time.Second, false)
-		r.tick(rdCalm)
-		r.tick(rdCalm)
-		r.tick(rdCalm)
-		if r.b.GroupSkipped("diskCpu", false) {
-			t.Fatal("a mandatory group must never be skipped")
-		}
-	}
-	r.want(30, "two windows with a slow mandatory group widen")
-	if len(r.b.SlowGroups()) != 0 {
-		t.Fatalf("a mandatory group is not on probation: %v", r.b.SlowGroups())
-	}
-}
-
 func TestBudgetPersistedStateRestores(t *testing.T) {
-	now := time.Date(2026, 11, 17, 9, 0, 0, 0, time.UTC)
 	r := newBudgetRig(t, 15)
 	r.windows(4, rdOver)
-	r.want(60, "widened")
-	r.b.GroupTiming("tcp", 2*time.Second, true)
-	r.b.GroupTiming("tcp", 2*time.Second, true)
 	st := r.b.Persisted()
-	if st.Base != 15 || st.Effective != 60 || len(st.Probation) != 1 || st.Probation[0].Group != "tcp" {
+	if st.Base != 15 || st.Effective != 60 || st.Reason != throttleOwnCPU || len(st.Probation) != 0 {
 		t.Fatalf("persisted = %+v", st)
 	}
-
-	// Same base: effective and probation come back.
-	nb := NewBudget(15)
-	nb.Restore(r.now, st)
-	if nb.EffectiveInterval() != 60 {
-		t.Fatalf("restored effective = %d, want 60", nb.EffectiveInterval())
-	}
-	if !nb.GroupSkipped("tcp", true) {
-		t.Fatal("restored probation must still skip the group")
-	}
-
-	// A different base (the owner changed the interval): ignored.
-	nb = NewBudget(30)
-	nb.Restore(r.now, st)
-	if nb.EffectiveInterval() != 30 {
-		t.Fatalf("a state learned at another base must be ignored, got %d", nb.EffectiveInterval())
-	}
-
-	// Probation that already ended is dropped; an effective outside the ladder is ignored.
-	nb = NewBudget(15)
-	nb.Restore(r.now.Add(budgetProbation+time.Minute), st)
-	if nb.GroupSkipped("tcp", true) {
-		t.Fatal("expired probation must not come back")
-	}
-	nb = NewBudget(15)
-	nb.Restore(now, BudgetState{Base: 15, Effective: 600})
-	if nb.EffectiveInterval() != 15 {
-		t.Fatalf("an out-of-range interval must be ignored, got %d", nb.EffectiveInterval())
-	}
-	nb.Restore(now, BudgetState{Base: 15, Effective: 3})
-	if nb.EffectiveInterval() != 15 {
-		t.Fatalf("an interval below base must be ignored, got %d", nb.EffectiveInterval())
+	for _, tc := range []struct {
+		name  string
+		base  int
+		state BudgetState
+		want  int
+	}{
+		{"own overspend", 15, st, 60},
+		{"base changed", 30, st, 30},
+		{"legacy slowness", 15, BudgetState{Base: 15, Effective: 60, Probation: []GroupProbation{{Group: "tcp", Until: r.now.Add(time.Hour)}}}, 15},
+		{"outside ladder", 15, BudgetState{Base: 15, Effective: 600, Reason: throttleOwnCPU}, 15},
+		{"outside allowed reasons", 15, BudgetState{Base: 15, Effective: 60, Reason: throttleFailing}, 15},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b := NewBudget(tc.base)
+			b.Restore(tc.state)
+			if got := b.OptionalInterval(); got != tc.want {
+				t.Fatalf("restored cadence = %d, want %d", got, tc.want)
+			}
+		})
 	}
 }
 
-// Cycle is on the tick path: it must not allocate.
 func TestBudgetCycleAllocatesNothing(t *testing.T) {
 	r := newBudgetRig(t, 15)
 	now := r.now
@@ -344,59 +251,5 @@ func TestBudgetCycleAllocatesNothing(t *testing.T) {
 	})
 	if n != 0 {
 		t.Fatalf("Cycle allocated %v per call, want 0", n)
-	}
-}
-
-// TestBudgetEffectiveIntervalConcurrentReads models the real split: one tick
-// goroutine advances the budget (Cycle -> widen/stepBack write effective) while
-// many status-server goroutines read EffectiveInterval, as Recorder.Status does
-// from handleStatus. effective is an atomic.Int64, so this must not race. Run
-// with -race to detect a regression; without it (CGO off) the bounds assertion
-// still checks correctness under concurrent goroutines.
-func TestBudgetEffectiveIntervalConcurrentReads(t *testing.T) {
-	b := NewBudget(15)
-	var wg sync.WaitGroup
-	stop := make(chan struct{})
-
-	for i := 0; i < 8; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			for {
-				select {
-				case <-stop:
-					return
-				default:
-				}
-				if v := b.EffectiveInterval(); v < 15 || v > 60 {
-					t.Errorf("effective interval %d outside the ladder bounds [15,60]", v)
-					return
-				}
-			}
-		}()
-	}
-
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		now := time.Date(2026, 11, 17, 9, 0, 0, 0, time.UTC)
-		for round := 0; round < 200; round++ {
-			for i := 0; i < budgetWindowTicks*budgetOverWindows+budgetWarmupCycles; i++ {
-				now = now.Add(15 * time.Second)
-				b.Cycle(now, rdOver, true)
-			}
-			for i := 0; i < budgetWindowTicks*budgetCalmWindows; i++ {
-				now = now.Add(15 * time.Second)
-				b.Cycle(now, rdCalm, true)
-			}
-		}
-	}()
-
-	<-done
-	close(stop)
-	wg.Wait()
-
-	if v := b.EffectiveInterval(); v < 15 || v > 60 {
-		t.Fatalf("final effective interval %d outside [15,60]", v)
 	}
 }

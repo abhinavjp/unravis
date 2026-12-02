@@ -120,7 +120,7 @@ const usageText = `usage:
         [--protect PATH]... [--trusted-base B]... [--allow-env NAME]... [--var k=v]...
         [--no-status] [--post-required] [--context file.yml=name]...
         [--no-claims] [--claim-ttl 5m] [--compare-every 10m]
-  unravis-ci exclusive <resource> [--state DIR] -- <command> [args...]
+  unravis-ci exclusive <resource> [--state DIR] [--max-wait 10m] [--progress-every 30s] [--no-steal] -- <command> [args...]
   unravis-ci run-item <id> [--state DIR] [--child] [--origin URL] [--job-slots N] [--protect PATH]... [--trusted-base B]... [--allow-env NAME]...
   unravis-ci status [--state DIR] [--recent N] [--json]
   unravis-ci cancel <id|pr> [--state DIR] [--reason TEXT]
@@ -133,6 +133,9 @@ const usageText = `usage:
   unravis-ci policy show <owner/name> [--state-dir DIR] [--json]
   unravis-ci machines [list] [--state-dir DIR] [--json]
   unravis-ci machines allow|deny <name> --project owner/name [--force] [--dry-run] [--state-dir DIR] [--json]
+  unravis-ci machines pause <name> [--hold-build] [--state-dir DIR] [--json]
+  unravis-ci machines slots <name> <n> [--state-dir DIR] [--json]
+  unravis-ci machines start <name> [--state-dir DIR] [--json]
   unravis-ci machines resume <name> [--state-dir DIR] [--json]
   unravis-ci compare [--repo owner/name] [--state DIR] [--limit N] [--json] [--workflow-for base=file.yml]... [--context file.yml=name]...
   unravis-ci claims [--repo owner/name] [--clean]

@@ -17,7 +17,7 @@ Docs and process only. This file changes no app UI. UI rule from the project sti
 | 6 | Triage and fix (fixed, or rejected with a one-line reason; one in, one out), then rerun step 3 on what changed | author | triage table, updated design-gate file |
 | 7 | Goldfish round 2, ONLY IF round 1 had at least one blocker or 3 or more majors, or the fixes changed more than about a third of the screen. Otherwise skip it and say so in the delivery note. | a NEW fresh agent, medium effort | `docs/prototypes/reviews/<slug>-r2.md` |
 | 8 | Final auto gate (step 3 once more, so late edits cannot break the budget or add dead buttons), then deliver (see "Step 8: delivery") | author | final prototype shown to nachi |
-| 9 | After nachi approves and the real UI is built: prototype-to-build check (see "Step 9") | author, on the PC | same-state screenshot pairs, a reason for every difference, the build fixed |
+| 9 | Build fidelity, after nachi approves (see "Step 9: build fidelity"): contract, builder rules, fidelity check, one comparison reviewer | author, builder, Sonnet | `docs/prototypes/contracts/<slug>.md`, fidelity report, "Deviations" in the PR |
 
 Stop rule: no third review round without asking. After round 2 fix what is left. If a blocker or major finding cannot be fixed, say so in the delivery message.
 
@@ -52,7 +52,7 @@ Research basis for this pipeline itself (why the steps look like this):
 
 Run, in this order, and fix until nothing is open:
 
-1. `node tools/prototypes/precheck.mjs <file.html> [--out <dir>]`. Plain node and Playwright, no network. It prints PASS, WARN or FAIL with the exact element text and exits 1 on any FAIL. It checks: visible words on the first screen at 1440x900, label length, sentence length, console and page errors, horizontal overflow at 390x844 and 1440x900, every button and link (dead ones fail; changes outside the viewport warn "hidden-state"), and contrast when axe-core is installed. Mark a deliberately inert element with `data-proto-inert`. It also writes first-screen screenshots and `visible-text.txt` for the author.
+1. `node tools/prototypes/precheck.mjs <file.html> [--out <dir>]`. Plain node and Playwright, no network. It prints PASS, WARN or FAIL with the exact element text and exits 1 on any FAIL. It checks: visible words on the first screen at 1440x900, label length, sentence length, console and page errors, horizontal overflow at 390x844 and 1440x900, every button and link (dead ones fail; changes outside the viewport warn "hidden-state"), and contrast when axe-core is installed. Mark a deliberately inert element with `data-proto-inert`. Pass `--route <hash>` (repeatable, for example `--route "#/machines"`) to sweep a page of a multi-page prototype; every route is swept at 390x844 and 1440x900 and its dialogs and dropdowns are opened. Per-route layout checks: text collision (two text runs overlapping, for example a name run into its repo), icon-far (an icon more than 24px from its label is a FAIL), space-between with a lone left item, and large empty gaps inside a panel or dialog. Screenshots of each visited state go to `states/NN-*.png`. Git Bash on Windows rewrites an argument like `#/machines` into a path; the precheck repairs it (`normRoute`), but prefer `MSYS_NO_PATHCONV=1`. It also writes first-screen screenshots and `visible-text.txt` for the author.
 2. Impeccable (`~/.claude/skills/impeccable`, on the PC): design critique and audit of the rendered page (its `critique` and `audit` references). Its `impeccable detect` command is a bundled rule checker; the installed copy has no launcher (`scripts/impeccable`), so `detect` cannot run offline here. Do not fetch one with `npx` unreviewed. Use the critique and audit read-through instead, and run `detect` only if nachi installs the launcher.
 3. AI Slop Detector = the `audit-ai-design-slop` skill (`~/.claude/skills/audit-ai-design-slop`, MengTo/Skills, text only: no scripts, no downloads, read-only). Run it on the rendered page at 1440 and 390 and keep its P0 and P1 findings in the design-gate file. This is the named detector; to swap it for another, change this line and the skill file together. The Impeccable `detect` rules are NOT this detector. The `the-antislop` skill checks writing, not UI, so it is not used here.
 
@@ -124,6 +124,23 @@ A model is not a real newbie. It knows what CI and release managers are, even wh
 5. In the reply give the full file path, then a short summary: what research changed, what the reviews found and what was fixed, what is still open, and whether round 2 was skipped and why. No more than 100 words, then the link.
 6. Keep the research note and review files in the repo under `docs/prototypes/`.
 
+## Step 9: build fidelity (prototype to built screen)
+
+Why: the Servers prototype was approved as a full page with a two-button toggle and route cards, and was built as a modal right-side drawer with radio buttons (23 differences, none reported). The builder reused existing app parts and nobody compared the two. See [drift/servers-and-blackbox-wizard.md](drift/servers-and-blackbox-wizard.md). Approval of a prototype is approval of its container, widgets and layout, not only of its words.
+
+1. **Build contract.** When nachi approves, the author writes `docs/prototypes/contracts/<slug>.md`, one page at most: the container type (page, modal, popover or drawer); the layout regions; each key component with its widget type (radio, segmented, select, chips, toggle ...); the key states to reproduce (list them); the exact prototype file path; one screenshot per state (saved next to the contract or in the review folder). The contract goes to the builder together with the prototype file, never a text summary alone.
+2. **Builder rules.** The builder brief must contain the prototype file path and the contract. Reuse real app components only where they match the contract. Every deviation is listed up front in the PR description under "Deviations", with a reason, and needs nachi's OK or a stated reason that makes it as good or better. A deviation nobody listed is a bug.
+3. **After the build.** Do this before the PR is called done, and show nachi the pair first.
+   1. Run `node tools/prototypes/fidelity.mjs --proto <prototype.html> --built <url-or-html> [--state "<name>=<selector>" ...] --out <dir>` at the same states (same step, same choices, same data). It writes side-by-side screenshots at 1440x900 and 390x844. It FAILs on a container mismatch (page, pop-up or drawer) or a widget type that is in one and not the other, and WARNs on large count or pixel differences. No FAIL may stay unexplained.
+   2. ONE fresh reviewer (Sonnet, medium effort, no context) gets the two screenshot sets side by side and answers only: "does the build match the prototype, and where does it differ in container, widgets, layout and state?"
+   3. List every real difference. For each one write a reason from this fixed list: **older component** (an existing component was reused and not updated); **not buildable as drawn** (the data or backend does not exist yet; name the backlog item); **our decision** (we chose it on purpose; name the ruling or test); **not noticed** (nobody caught it; fix it).
+   4. Fix the build to match the prototype. Never edit the prototype to match the build.
+   5. Anything that stays different goes into `docs/BACKLOG.md` with its reason, and under "Deviations" in the PR description.
+   6. A copy-lint or beginner-hint test that rejects prototype wording is an "our decision". Record it; do not weaken the test.
+   7. Run the tools in "Using it for the real UI" on the built screens.
+4. **PR template.** `.github/PULL_REQUEST_TEMPLATE.md` has a checkbox: "UI change: matches the approved prototype, or deviations are listed and approved".
+5. **Builder brief for a UI task (required inputs).** Prototype file path; contract path; the list of states; "container and widget types are fixed by the contract"; "report deviations in the PR under Deviations before you build them". Delegate and hub-delegate briefs for UI work include these five lines.
+
 ## Definition of done
 
 - The precheck is clean.
@@ -132,6 +149,7 @@ A model is not a real newbie. It knows what CI and release managers are, even wh
 - No blocker is open.
 - Text-budget numbers are recorded ("words on first screen: N" per round).
 - Delivered per step 8.
+- Built UI: contract written, builder brief carried the prototype path and the contract, fidelity check has no FAIL, the comparison reviewer's differences are fixed or listed under "Deviations" in the PR (step 9).
 - Every variant or state-set of a screen (for example the live run and the release run) gets its own design gate and goldfish review, not only the first one.
 - KNOWN-CONFUSIONS.md was read at step 0 and is updated if nachi finds something.
 
@@ -143,6 +161,7 @@ A model is not a real newbie. It knows what CI and release managers are, even wh
 | Precheck, Impeccable, AI Slop Detector | about free (a script plus two skills) |
 | Goldfish round 1 | one reviewer run: measured about 80k subagent tokens and 3 minutes on the run page (effort low then) |
 | Goldfish round 2 | only when needed (see step 7) |
+| Build fidelity (step 9) | the fidelity script is free; one comparison reviewer run (Sonnet, medium) per built screen |
 
 All other numbers are unmeasured until the "Cost:" header lines in the review files fill in.
 
@@ -160,23 +179,17 @@ Kept: a fresh agent each round, the goldfish isolation rules, Sonnet only.
 
 After nachi approves a prototype and the real UI is built, run the same goldfish prompt on real screenshots (see `tools/uiaudit`) before the PR is called done. Same rules.
 
-## Step 9: prototype-to-build check (after the real UI is built)
-
-Do this before the PR is called done, and show nachi the before/after pair first.
-
-1. Open the approved prototype and the built screen in the same state (same step, same choices, same data). Take a full-window screenshot of each at 1280x900, light theme. Put them side by side.
-2. List every real difference. For each one write a reason from this fixed list:
-   - **older component**: an existing component was reused and not updated;
-   - **not buildable as drawn**: the data or backend for it does not exist yet (name the backlog item);
-   - **our decision**: we chose it on purpose (name the ruling or test that requires it);
-   - **not noticed**: nobody caught it. Fix it.
-3. Fix the build to match the prototype. Never edit the prototype to match the build.
-4. Anything that stays different goes into `docs/BACKLOG.md` with its reason, so the next thread does not rediscover it.
-5. A copy-lint or a beginner-hint test that rejects prototype wording is an "our decision". Record it; do not weaken the test.
-6. Run the tools in "Using it for the real UI" on the built screens.
-
-Checklist for the PR: same-state screenshots attached; every difference has a reason; no unexplained "not noticed" left; BACKLOG updated.
-
 ## Skill
 
 The skill form is [skill/SKILL.md](skill/SKILL.md). Install it by copying it to `.claude/skills/prototype-pipeline/SKILL.md` (that folder is gitignored, so it is not tracked).
+
+## Step 10: UI test gate for every UI-touching PR (standing rule, nachi 2026-12-01)
+
+No pull request that changes what people see in the app merges without all four of these. A prototype review does not replace them: prototypes are reviewed as standalone HTML, the real screen is tested in the real app.
+
+1. **Playwright flows.** A spec in `tools/e2e/specs/` (ids `UIT-...`) for every screen, state and flow the PR adds or touches: first visit, seen again, new item, reset; empty, loading, error, long text, many items; wrong input and no access; keyboard (Tab order, focus visible, focus returns, Escape). Each at 1440 and 390 wide, and in dark and light where the app has both. Flows that need an answer the demo app cannot give use `page.route` for that one route, with a `MOCK:` comment at the top of the test.
+2. **Screenshot report.** The flows save full-page screenshots to `tools/e2e/report/ui-shots/`. Run `node tile-shots.cjs` from `tools/e2e` to cut the tall 390 wide ones into readable tiles in `report/ui-tiles/` (a reviewer cannot read a 6000 px tall image). Where a screen can be added to `tools/uiaudit/extra-screens.json`, do that too, so `node run-audit.mjs --only <ids>` adds its layout checks.
+3. **Fresh reviewer reads the report AND the screenshots** (a new Sonnet `claude -p` or Agent, read-only, medium effort; give it the shot folder and the audit REPORT.md, nothing else). It looks for collisions, misalignment, congestion, clipped text, contrast, jargon and anything a first-time investigator would not understand. Save its answer unchanged as `docs/prototypes/reviews/<slug>-ui-r1.md`.
+4. **Findings fixed or rejected with a reason, then the flows and the audit run again.** At most two rounds without asking.
+
+The PR body says plainly which data is mock (routes answered by the test) and which is live (the demo app's own data, or a real recorder), and what was NOT run on a real server. The checkbox is in `.github/PULL_REQUEST_TEMPLATE.md`; a UI PR without it ticked, or without the review file, is not merged.

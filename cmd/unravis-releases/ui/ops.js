@@ -5,7 +5,7 @@
 // Nothing here is simulated: with no answer, a page says why in plain words. All text goes through esc().
 const Ops = (() => {
   // State of the page itself: what is open, what is being typed, the last result. The data lives in D.ops.
-  const O = { repo: '', actor: 'all', confirm: null, reason: '', pol: null, edit: null, drawer: null, note: null, busy: {}, hold: { project: '', hours: '4h', reason: '' } };
+  const O = { repo: '', actor: 'all', confirm: null, reason: '', modal: null, pol: null, edit: null, note: null, busy: {}, starting: {}, hold: { project: '', hours: '4h', reason: '' } };
   const repaint = () => render();
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
   const ops = () => D.ops;
@@ -32,7 +32,7 @@ const Ops = (() => {
   function blocked(key, title, lead) {
     const o = ops();
     if (!D.loaded || !o.loaded) return head(title, lead) + loading;
-    if (o.old) return head(title, lead) + `<div class="empty empty-top"><b>This copy of unravis-releases is older than this page.</b> It does not know about the queue, machine rules or holds yet, so nothing can be shown or changed here. Update unravis-releases, then open the new link it prints.</div>`;
+    if (o.old) return head(title, lead) + '<div class="empty empty-top"><b>Update Homestretch to use this page.</b> Then open the new link it gives you.</div>';
     const v = o[key];
     if (!v) return head(title, lead) + `<div class="empty empty-top"><b>${esc(title)} could not be read.</b> ${esc(o.err[key] || 'Waiting for the first answer.')}</div>`;
     if (!v.ciFound) return head(title, lead) + `<div class="empty empty-top"><b>No check records found for this project.</b> This page reads them from the runs saved by <span class="mono">unravis-ci</span> on this PC. Start the agent once, and this page fills in.</div>`;
@@ -41,21 +41,22 @@ const Ops = (() => {
   const staleNote = (key) => { const o = ops(); const v = o[key]; return `${v && v.error ? `<div class="warnbox bad" role="status">${ico('failed')}<div class="wb"><b>Part of this could not be read.</b><p>${esc(v.error)}</p></div></div>` : ''}${o.err[key] ? `<div class="warnbox" role="status">${ico('waiting')}<div class="wb"><b>The last refresh failed.</b> ${esc(o.err[key])} Showing the last answer.</div></div>` : ''}`; };
 
   // ---------- doing things ----------
-  const ACTION_WORD = { 'queue.top': 'Move to top', 'queue.cancel': 'Cancel', 'queue.retry': 'Retry', 'queue.pause': 'Pause the queue', 'queue.resume': 'Resume the queue', 'machines.drain': 'Drain a machine', 'machines.resume': 'Resume a machine', 'machines.allow': 'Allow a machine', 'machines.deny': 'Deny a machine', 'policy.set': 'Set a machine rule', 'hold.add': 'Add a hold', 'hold.lift': 'Lift a hold' };
-  const actionWord = (a) => ACTION_WORD[a] || String(a || '');
+  const ACTION_WORD = { 'queue.top': 'Move to top', 'queue.cancel': 'Cancel', 'queue.retry': 'Retry', 'queue.pause': 'Pause the queue', 'queue.resume': 'Resume the queue', 'machines.pause': 'Pause a machine', 'machines.drain': 'Take a machine out of service', 'machines.resume': 'Resume a machine', 'machines.slots': 'Change slots', 'machines.start': 'Start the agent', 'machines.allow': 'Allow a machine', 'machines.deny': 'Deny a machine', 'policy.set': 'Set a machine rule', 'hold.add': 'Add a hold', 'hold.lift': 'Lift a hold' };
+  const readableCode = (code) => String(code || '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[._/-]+/g, ' ').trim().toLowerCase();
+  const actionWord = (a) => ACTION_WORD[a] || cap(readableCode(a)) || 'Change';
   // A refusal or failure, in plain words. The server's own message is shown; nothing is swallowed.
   function plainFail(res) {
     const m = cap(String(res.message || '').trim());
-    const e = res.error && !m.includes(res.error) ? ` (${res.error})` : '';
-    if (res.status === 404 && !res.error) return 'This copy of unravis-releases cannot do that yet. Update it, then open the new link it prints.';
-    if (res.status === 500) return `Something broke inside unravis-releases. ${m}${e}`.trim();
-    return (m || 'That did not work.') + e;
+    const e = res.error ? readableCode(res.error) : '';
+    if (res.status === 404 && !res.error) return 'Update Homestretch to use this action.';
+    if (res.status === 500) return `Homestretch could not save the change. ${m || cap(e)}`.trim();
+    return m || cap(e) || 'The change could not be saved.';
   }
   async function run(key, id, args) {
     if (O.busy[key]) return null;
     O.busy[key] = 1; repaint();
     let res;
-    try { res = await Data.act(id, D.pid, args); } catch (e) { res = { ok: false, message: 'Could not reach unravis-releases. Is it still running? ' + e.message, status: 0 }; }
+    try { res = await Data.act(id, D.pid, args); } catch (e) { res = { ok: false, message: 'Could not reach Homestretch. Check that it is still running. ' + e.message, status: 0 }; }
     delete O.busy[key];
     return res;
   }
@@ -135,12 +136,46 @@ const Ops = (() => {
   const queueControls = '<a href="#/queue?controls=1" title="Go to the Pause or Resume button">Queue controls</a>';
   const seeMachine = '<a href="#/machines">See machine</a>';
 
+  // Why a machine is not accepting: a release running on this PC, or a pause file. The agent reports which one.
+  const isFull = (m) => Number.isInteger(m.running) && m.slots > 0 && m.running >= m.slots;
+  const fullWord = (m) => (m.slots === 1 ? 'The slot is busy' : m.slots === 2 ? 'Both slots busy' : `All ${m.slots} slots busy`);
+  const startingNow = (n) => !!(O.starting[n] && Date.now() - O.starting[n] < 90000);
+  function pauseWhy(m) {
+    if (m.buildHold === 'held') return 'You paused this PC. The running build is on hold after its current step. Resume to carry on, or stop the build from the Queue.';
+    if (m.buildHold === 'pausing') return 'You paused this PC. The running build is finishing its current step, then it will hold.';
+    if (m.pausedBy === 'release') {
+      const live = D.snapshot && D.snapshot.live;
+      return `${live && live.version ? `Release ${esc(live.version)}` : 'A release'} is running here: Unravis is publishing a new version. New jobs start when it ends, and only if a slot is free. Nothing to do.`;
+    }
+    if (m.pausedBy === 'file') return 'You paused this PC. It starts nothing new. Jobs already running carry on. Resume to let it take jobs again.';
+    return 'This machine did not say why.';
+  }
+  // One answer to "what is this machine doing right now": tone for the icon, a short label, and a plain detail.
+  // A release holding new starts is NOT a pause by you, and "slots busy" is NOT a pause either.
+  function mstat(m) {
+    const full = isFull(m);
+    const busy = Number.isInteger(m.running) && m.running > 0;
+    if ((m.state === 'gone' || m.state === 'stopped') && startingNow(m.name)) return { tone: 'waiting', label: 'Starting?', key: 'offline' };
+    if (m.state === 'gone' || m.state === 'stopped') return { tone: 'stopped', label: 'Offline', key: 'offline' };
+    if (m.state === 'draining') return { tone: 'waiting', label: 'Out of service soon', key: 'draining' };
+    if (m.state === 'low-disk') return { tone: 'failed', label: 'Low disk', key: 'low-disk' };
+    if (m.buildHold === 'held') return { tone: 'stopped', label: 'Paused, build on hold', key: 'held' };
+    if (m.buildHold === 'pausing') return { tone: 'waiting', label: 'Pausing', key: 'pausing' };
+    if (m.state === 'paused' && m.pausedBy === 'release') return { tone: 'running', label: 'Release running', key: 'release', detail: full ? fullWord(m) : '' };
+    if (m.state === 'paused') return { tone: 'stopped', label: 'Paused by you', key: 'paused' };
+    if (m.state === 'ready' && busy) return { tone: 'running', label: full ? 'Running, full' : 'Running', key: 'running', detail: full ? fullWord(m) : '' };
+    if (m.state === 'ready') return { tone: 'passed', label: 'Ready', key: 'ready' };
+    if (m.state === 'reported') return { tone: busy ? 'running' : 'passed', label: busy ? 'Running' : 'Reporting', key: 'reported' };
+    return { tone: 'unknown', label: 'Not reported', key: 'unknown' };
+  }
+    const pausedShort = (m) => (m.pausedBy === 'release' ? `Waiting for the release on ${machineLink(m.name)} to end${isFull(m) ? ', then for a free slot' : ''}.` : `${machineLink(m.name)} is paused${m.buildHold === 'held' ? ' and its build is on hold' : ''}.`);
   function machineProblem(m) {
     const link = machineLink(m.name);
-    if (m.state === 'gone') return `${link} is offline (${lastSeen(m)}). Start the Unravis agent on it.`;
+    if (m.state === 'gone' && startingNow(m.name)) return `The agent on ${link} is starting. It shows here within about a minute. Jobs that need it wait in the queue. If it does not appear, run unravis-ci serve on the PC.`;
+    if (m.state === 'gone') return `${link} is offline (${lastSeen(m)}). ${m.self ? 'Start the agent to wake it.' : 'Start the Unravis agent on it.'}`;
     if (m.state === 'low-disk') return `${link} is not starting runs: disk is low. Free some disk space on it.`;
-    if (m.state === 'draining') return `${link} is draining. It finishes its current jobs before it stops.`;
-    if (m.state === 'paused') return `${link} is paused. Resume it to start new jobs.`;
+    if (m.state === 'draining') return `${link} is out of service. It finishes its current jobs before it stops.`;
+    if (m.state === 'paused') return m.pausedBy === 'release' ? `${isFull(m) ? `${fullWord(m)}, new jobs wait. ` : ''}${pauseWhy(m)}` : pauseWhy(m);
     return '';
   }
   function stoppedReporting(name, machines = reportedMachines()) {
@@ -174,8 +209,8 @@ const Ops = (() => {
     const m = matches[0];
     let text = esc(why?.text ? cap(why.text) : r.deferNote || r.reason || (r.waiting ? 'No machine can take this yet.' : 'The queue has not reported why this run is waiting.'));
     if (ops().queue?.paused || why?.code === 'paused') {
-      text = `The queue is paused. Nothing new starts. ${queueControls}`;
-    } else if (why?.code === 'ready' && names.length) {
+      text = ops().queue?.pausedReason === 'paused by hand' ? `You paused this PC by hand. Nothing new starts until you resume it.${page === 'machines' ? '' : ` ${seeMachine}`}` : `The queue is paused. Nothing new starts. ${queueControls}`;
+    } else if ((why?.code === 'ready' || (why?.code === 'busy' && matches.length && matches.every((x) => x.state === 'ready' && Number.isInteger(x.running) && x.running < x.slots))) && names.length) {
       const link = machineLink(names[0]);
       text = longWait(r) ? `Not starting though a slot is free on ${link}. This is longer than usual. Is the queue paused? ${queueControls}` : `Slot free on ${link}. Starts soon.`;
     } else if (why?.code === 'busy' && names.length) {
@@ -190,7 +225,7 @@ const Ops = (() => {
       }).join(' ')}${page === 'machines' ? '' : ` ${seeMachine}`}`;
     } else if (why?.code === 'draining' && matches.length === names.length && matches.length &&
         matches.every((m) => ['low-disk', 'draining', 'paused'].includes(m.state))) {
-      text = `${matches.map(machineProblem).join(' ')}${page === 'machines' ? '' : ` ${seeMachine}`}`;
+      text = `${matches.map((m) => (m.state === 'paused' ? pausedShort(m) : machineProblem(m))).join(' ')}${page === 'machines' ? '' : ` ${seeMachine}`}`;
     }
     const minutes = waitMinutes(r);
     const age = Number.isFinite(minutes) ? ` · waiting ${minutes >= 60 ? `${Math.floor(minutes / 60)} h ` : ''}${minutes % 60} min` : '';
@@ -212,8 +247,9 @@ const Ops = (() => {
   }
   function runningRow(r, claims, machines) {
     const offline = machines.find((m) => m.name === r.claimedBy && m.state === 'gone');
-    const where = `<span class="why">Running on ${placementHtml(machinePlacement(r.claimedBy, r, claims, machines)) || 'a machine'}${offline ? `, but it stopped reporting (${lastSeen(offline)})` : r.claimedAt ? `, started ${when(r.claimedAt)}` : ''}${r.attempts > 1 ? `, attempt ${esc(r.attempts)}` : ''}.</span>`;
-    return `<tr><td class="w-st">${st('running', 'Running')}</td><td>${jobCell(r)}</td><td class="whyc">${where}${queueCovers(r, 'Checking')}</td><td class="hide-s" data-l="Priority">${prio(r)}</td><td class="num hide-s" data-l="Queued">${when(r.enqueuedAt)}</td><td>${queueActions(r, true)}</td></tr>`;
+    const where = `<span class="why">Running on ${placementHtml(machinePlacement(r.claimedBy, r, claims, machines)) || 'a machine'}${offline ? `, but it stopped reporting (${lastSeen(offline)})` : r.claimedAt ? `, started ${when(r.claimedAt)}` : ''}${r.attempts > 1 ? `, attempt ${esc(r.attempts)}` : ''}.</span>${r.claimedAt && r.enqueuedAt ? `<span class="why">Waited ${esc(dur(ts(r.claimedAt) - ts(r.enqueuedAt)))} · running ${esc(dur(Date.now() - ts(r.claimedAt)))}</span>` : ''}`;
+    const hm = machines.find((m) => m.name === r.claimedBy); const hs = hm && (hm.heldJobs || []).includes(r.id) ? st('waiting', 'On hold') : hm && hm.buildHold === 'pausing' ? st('waiting', 'Finishing step') : st('running', 'Running');
+    return `<tr><td class="w-st">${hs}</td><td>${jobCell(r)}</td><td class="whyc">${where}${queueCovers(r, 'Checking')}</td><td class="hide-s" data-l="Priority">${prio(r)}</td><td class="num hide-s" data-l="Queued">${when(r.enqueuedAt)}</td><td>${queueActions(r, true)}</td></tr>`;
   }
   function queuedRow(r, first, paused) {
     const need = (r.labels || []).length ? `<span class="why">Needs a machine with: ${r.labels.map((x) => `<span class="mono">${esc(x)}</span>`).join(', ')}.</span>` : '';
@@ -225,11 +261,12 @@ const Ops = (() => {
     const [s, w] = RESULT[r.conclusion] || RESULT[r.state] || ['unknown', r.state || 'Done'];
     const c = O.confirm;
     const why = r.display || r.reason || '';
-    const retry = r.runId ? (c && c.kind === 'retry' && c.id === r.runId
+    const canRetry = s === 'failed' || s === 'stopped';
+    const retry = !canRetry ? '' : r.runId ? (c && c.kind === 'retry' && c.id === r.runId
       ? confirmCell('retry', r.runId, 'Run this job again?', 'Yes, run it again')
       : `<button type="button" class="btn sm" data-ops="retry" data-id="${esc(r.runId)}" ${O.busy['retry:' + r.runId] ? 'disabled' : ''} title="Put this job back in the queue as a new run">${ico('rerun')}Retry</button>`) : '<span class="muted fs-xs" title="Only a job that made a run can be run again.">No run to repeat</span>';
     const covering = r.state === 'superseded' || r.conclusion === 'superseded' ? replacement(r) : '';
-    return `<tr><td class="w-st">${st(s, w)}</td><td>${jobCell(r)}</td><td class="whyc">${why || !r.claimedBy ? `<span class="why">${esc(why) || '<span class="dim">nothing more recorded</span>'}</span>` : ''}${r.claimedBy ? `<span class="why">ran on ${machineLink(r.claimedBy)}</span>` : ''}${covering}${!covering && s !== 'skipped' ? queueCovers(r, coverVerb(r)) : ''}</td><td class="num hide-s" data-l="Finished">${when(r.finishedAt)}</td><td>${retry}</td></tr>`;
+    return `<tr><td class="w-st">${st(s, w)}</td><td>${jobCell(r)}</td><td class="whyc">${why || !r.claimedBy ? `<span class="why">${esc(why) || '<span class="dim">nothing more recorded</span>'}</span>` : ''}${r.claimedBy ? `<span class="why">ran on ${machineLink(r.claimedBy)}</span>` : ''}${r.claimedAt && r.enqueuedAt && r.finishedAt ? `<span class="why">Waited ${esc(dur(ts(r.claimedAt) - ts(r.enqueuedAt)))} · ran ${esc(dur(ts(r.finishedAt) - ts(r.claimedAt)))}</span>` : ''}${covering}${!covering && s !== 'skipped' ? queueCovers(r, coverVerb(r)) : ''}</td><td class="num hide-s" data-l="Finished">${when(r.finishedAt)}</td><td>${retry}</td></tr>`;
   }
   function replacement(r) {
     if (r.state !== 'superseded' && r.conclusion !== 'superseded') return '';
@@ -240,8 +277,9 @@ const Ops = (() => {
     const run = runIdForRequest(next);
     return `<span class="why">covered by run on <a class="mono" href="#/run/${encodeURIComponent(run)}?changes=1" title="Open the run that checks this commit">${esc(short(next.sha))}</a></span>`;
   }
+  const doneTable = (rows) => `<table class="tbl qt"><thead><tr><th class="w-st">Result</th><th>Job</th><th>What happened</th><th class="num hide-s">Finished</th><th>Actions</th></tr></thead><tbody>${rows.map(doneRow).join('')}</tbody></table>`;
   function viewQueue() {
-    const lead = 'The jobs waiting for a machine, the ones running now, and the ones that just finished.';
+    const lead = 'See what is running, what is waiting for a machine, and why.';
     const b = blocked('queue', 'Queue', lead); if (b) return b;
     const q = ops().queue; const c = q.counts || {};
     const repos = [...new Set([...(q.running || []), ...(q.queued || []), ...(q.done || [])].map((r) => r.repo).filter(Boolean))];
@@ -250,7 +288,7 @@ const Ops = (() => {
     const run = f(q.running); const que = f(q.queued); const done = f(q.done);
     const right = q.paused
       ? `<button type="button" class="btn primary" id="queue-controls" data-ops="resume" ${O.busy['resume'] ? 'disabled' : ''} title="Let machines start jobs again">${ico('play')}Resume the queue</button>`
-      : `<button type="button" class="btn" id="queue-controls" data-ops="pause" ${O.busy['pause'] ? 'disabled' : ''} title="Stop machines from starting new jobs. Jobs already running finish.">${ico('pause')}Pause the queue</button><span class="chip" title="Machines may start new jobs">Queue running</span>`;
+      : `<button type="button" class="btn" id="queue-controls" data-ops="pause" ${O.busy['pause'] ? 'disabled' : ''} title="Stop every project on this PC from starting new jobs. Jobs already running finish.">${ico('pause')}Pause the queue</button>`;
     const firstReady = que.findIndex((r) => r.why?.code === 'ready');
     const claims = runningClaims(), machines = reportedMachines();
     const rows = run.map((r) => runningRow(r, claims, machines)).join('') + que.map((r, i) => queuedRow(r, i === firstReady, q.paused)).join('');
@@ -258,16 +296,19 @@ const Ops = (() => {
     const summary = next ? coverSummary(next, { 'Will check': 'The next run will check', Checking: 'This run is checking', Checked: 'This run checked' }[coverVerb(next)] || 'This run was cancelled before it checked', 'queue') : '';
     const none = '<div class="empty-big"><h2>Nothing is waiting or running.</h2><p>When a pull request or a push needs checking, it appears here, with the reason if it has to wait.</p></div>';
     return `${head('Queue', lead, right)}${noteHtml()}${staleNote('queue')}
-    <div class="nowline"><span>${stw('running', plural(c.running || 0, 'running', 'running'), 'running')}</span><span>${stw('waiting', (c.queued || 0) + ' queued', 'waiting')}</span><span><b>${c.waiting || 0} waiting</b> for a machine</span><span class="fork">${esc(FORK)}</span></div>
-    ${q.paused ? `<div class="warnbox" role="status">${ico('pause')}<div class="wb"><b>The queue is paused.</b> No machine starts a new job until it is resumed.<p>It was paused with a pause file on this PC. Resuming removes that file.</p>${q.pausedReason ? `<p class="ev mono">${esc(q.pausedReason)}</p>` : ''}</div></div>` : ''}
+    <p class="queue-counts">${c.running ? statusIcon('running') : ''}<strong>${esc(queueCounts(c.running || 0, c.queued || 0, heldCount()))}</strong>
+      ${c.waiting ? `<span class="muted">(${esc(c.waiting)} waiting for a machine)</span>` : ''}</p>
+    ${q.paused ? `<div class="warnbox" role="status">${ico('pause')}<div class="wb"><b>The queue is paused.</b> No machine starts a new job until it is resumed.<p>It was paused by hand on this PC. Resuming lets it take jobs again.</p>${q.pausedReason ? `<p class="ev mono">${esc(q.pausedReason)}</p>` : ''}</div></div>` : ''}
     ${summary ? `<p class="note">${summary}</p>` : ''}
     ${repos.length > 1 ? `<div class="chips qf" role="group" aria-label="Show jobs for">${[''].concat(repos).map((x) => `<button type="button" class="chipbtn" data-ops="repo" data-repo="${esc(x)}" aria-pressed="${x === repo}">${x ? esc(x) : 'All projects'}</button>`).join('')}</div>` : ''}
     <section class="sec"><div class="sh"><h2>Now and next</h2><span class="muted">running first, then in the order they will start</span></div>
     ${rows ? `<table class="tbl qt"><thead><tr><th class="w-st">State</th><th>Job</th><th>Where it is, or why it waits</th><th class="hide-s">Priority</th><th class="num hide-s">Queued</th><th>Actions</th></tr></thead><tbody>${rows}</tbody></table>` : none}</section>
-    <section class="sec"><div class="sh"><h2>Recently finished</h2><span class="muted">the latest ${done.length} of this project’s finished jobs</span></div>
-    ${done.length ? `<table class="tbl qt"><thead><tr><th class="w-st">Result</th><th>Job</th><th>What happened</th><th class="num hide-s">Finished</th><th>Actions</th></tr></thead><tbody>${done.map(doneRow).join('')}</tbody></table>` : '<p class="empty">No job has finished here yet.</p>'}</section>
-    <p class="note mt">Pull requests start before pushes, and pushes before scheduled runs. Move to top puts a job ahead of everything waiting. Cancel and Retry are written to the Activity tab.</p>
-    ${cli('unravis-ci queue top <id|pr>', 'The same buttons as commands: unravis-ci cancel <id|pr> [--reason R], unravis-ci rerun <run id>, unravis-ci queue pause|resume.')}`;
+    ${fold('queue-finished', 'Recently finished', plural(done.length, 'job', 'jobs'),
+      done.length ? `${doneTable(done.slice(0, 10))}${done.length > 10 ? `<details class="cover-more" id="queue-finished-older" data-cover><summary><span>Show ${done.length - 10} older</span><span>Show fewer</span></summary>${doneTable(done.slice(10))}</details>` : ''}` : '<p>No job has finished here yet.</p>', true)}
+    ${fold('queue-help', 'Queue order and commands', '', `<p class="note">A passed check is not a finished release. Releases are on the Releases page.</p>
+      <p class="note">Pull requests start before pushes. Scheduled runs follow pushes. Move to top puts a job ahead of everything waiting.</p>
+      <p class="note">${esc(FORK)} Cancel and Retry are written to Activity.</p>
+      ${cli('unravis-ci queue top <id|pr>', 'Other commands: unravis-ci cancel <id|pr> [--reason R], unravis-ci rerun <run id>, unravis-ci queue pause|resume.')}`)}`;
   }
 
   // ---------- who may build what (machine rules) ----------
@@ -275,8 +316,7 @@ const Ops = (() => {
   const modeText = { any: 'Any machine', only: 'Only these machines', except: 'Any machine except these' };
   const allowed = (p, name) => p.mode === 'any' || (p.mode === 'only' ? (p.machines || []).includes(name) : !(p.machines || []).includes(name));
   const polMachine = (name) => ((pol() && pol().machines) || []).find((m) => m.name === name) || null;
-  const MSTATE = { ready: ['passed', 'Ready'], paused: ['stopped', 'Paused'], draining: ['waiting', 'Draining'], 'low-disk': ['failed', 'Low disk'], gone: ['stopped', 'Not running'] };
-  const mst = (m) => { const [c, w] = MSTATE[m.state] || ['unknown', m.state || 'Unknown']; return st(c, w); };
+  const mst = (m) => { const s = mstat(m); return st(s.tone, s.label); };
   function impactBox(e) {
     const i = e.impact || {}; const n = i.strandedCount || (i.stranded || []).length;
     const ids = (i.stranded || []).slice(0, 8).map((x) => `<span class="chip mono">${esc(x)}</span>`).join(' ') + ((i.stranded || []).length > 8 ? ` <span class="muted">and ${(i.stranded || []).length - 8} more</span>` : '');
@@ -313,64 +353,116 @@ const Ops = (() => {
     if (!p.ciFound) return '';
     const ms = p.machines || []; const ps = p.projects || [];
     const body = ps.map((x) => `<tr><td class="hd">${esc(x.project)}<div class="ev">${esc(x.text || modeText[x.mode] || '')}${x.explicit ? '' : ' (the default)'}</div>${x.error ? `<div class="ev c-failed">${esc(x.error)}</div>` : ''}</td>${ms.map((m) => `<td>${allowed(x, m.name) ? st('passed', 'Allowed') : st('stopped', 'Not allowed')}</td>`).join('')}<td><button type="button" class="btn sm" data-ops="pol-open" data-project="${esc(x.project)}">Change</button></td></tr>`).join('');
-    return `<section class="sec" id="rules"><div class="sh"><h2>Who may build what</h2><span class="muted">one rule for each project</span></div>
-      <p class="note">Fit and permission are separate. A machine needs the right labels to be able to run a job, and the rule below to be allowed. ${esc(FORK)}</p>
-      ${ps.length && ms.length ? `<div class="tw"><table class="dtbl pm"><thead><tr><th>Project</th>${ms.map((m) => `<th><button type="button" class="thbtn" data-ops="drawer-open" data-name="${esc(m.name)}" title="Drain or resume ${esc(m.name)}, and choose which projects it may build">${esc(m.name)}</button><div class="ev">${esc((MSTATE[m.state] || [0, m.state])[1])}</div></th>`).join('')}<th><span class="sr">Change</span></th></tr></thead><tbody>${body}</tbody></table></div>` : `<div class="empty"><b>${ms.length ? 'No project is listed.' : 'No machine has reported yet.'}</b> ${ms.length ? '' : 'Once a machine runs unravis-ci serve, you can choose who builds what here.'}</div>`}
+    return `<section class="sec" id="rules"><div class="sh"><h2>Who may build what</h2><span class="muted">One rule per project. Rules… on a machine shows the same rules from that machine's side.</span></div>
+      <p class="note">Allowed means the project may use that PC. A job that asks for a label the PC lacks waits; the Queue says which. ${esc(FORK)}</p>
+      ${ps.length && ms.length ? `<div class="tw"><table class="dtbl pm"><thead><tr><th>Project</th>${ms.map((m) => `<th><button type="button" class="thbtn" data-ops="modal-rules" data-name="${esc(m.name)}" title="Open the rules for ${esc(m.name)}">${esc(m.name)}</button><div class="ev">${esc(mstat(m).label)}</div></th>`).join('')}<th><span class="sr">Change</span></th></tr></thead><tbody>${body}</tbody></table></div>` : `<div class="empty"><b>${ms.length ? 'No project is listed.' : 'No machine has reported yet.'}</b> ${ms.length ? '' : 'Once a machine runs unravis-ci serve, you can choose who builds what here.'}</div>`}
       ${polEditor()}</section>`;
   }
 
-  // ---------- the machine drawer ----------
-  function drainBox(m) {
-    const c = O.confirm;
-    if (m.drainAsked || m.state === 'draining') return `<div class="note"><b>This machine has been asked to drain.</b> It finishes what it is running and takes nothing new.</div><div class="row-actions mt8"><button type="button" class="btn" data-ops="m-resume" data-name="${esc(m.name)}" ${O.busy['mres:' + m.name] ? 'disabled' : ''}>${ico('play')}Resume this machine</button></div><p class="note">Resume only works before the machine has stopped. After that, start it again with <span class="mono">unravis-ci serve</span>.</p>`;
-    if (c && c.kind === 'drain' && c.id === m.name) return `<div class="warnbox" role="status">${ico('waiting')}<div class="wb"><b>Drain ${esc(m.name)}?</b><p>It finishes the ${plural(m.running || 0, 'job', 'jobs')} it is running, takes nothing new, then stops. To bring it back after that, start it again with <span class="mono">unravis-ci serve</span>.</p></div></div><div class="row-actions"><button type="button" class="btn warn" data-ops="m-drain-yes" data-name="${esc(m.name)}">Drain it</button><button type="button" class="btn ghost" data-ops="confirm-no">Keep it running</button></div>`;
-    return `<div class="row-actions"><button type="button" class="btn" data-ops="m-drain" data-name="${esc(m.name)}" ${m.state === 'gone' ? 'disabled' : ''} title="Finish the current job, take nothing new, then stop">${ico('pause')}Drain this machine</button></div><p class="note">Use Drain to take a machine out of service without losing a job.</p>`;
+  // ---------- slots: how many jobs this PC runs at once ----------
+  const slotMax = (m) => Math.min(64, Math.max(1, (m.specs && m.specs.logicalCores) || 64));
+  const slotValid = (m, v) => Number.isInteger(v) && v >= 1 && v <= slotMax(m);
+  function slotFx(m, v) {
+    if (!slotValid(m, v)) return `Enter a whole number from 1 to ${slotMax(m)}.`;
+    if (v === m.slots) return `No change: it already runs ${v} at once.`;
+    if (v > m.slots) return 'Takes effect at once. Waiting jobs can start sooner.';
+    return m.running > v ? `The ${m.running} jobs running keep running. No new job starts until fewer than ${v} are running.` : 'Takes effect at once. Running jobs are not cancelled.';
   }
-  function drawerHtml() {
-    if (!O.drawer || ops().old || !pol()) return '';
-    const m = polMachine(O.drawer);
-    if (!m) return '';
+  // Why the recommended number: three plain lines, always visible (no fold, so nothing jumps).
+  function slotReasons(m) {
+    const a = m.advice; const sp = m.specs;
+    if (!a || !sp || !sp.logicalCores || !a.widest) return '<p class="note">The information needed for a recommendation is not reported yet.</p>';
+    const per = Math.floor(sp.logicalCores / a.widest);
+    return `<div class="why-box"><h3>Why ${a.recommended}</h3><ul class="rsn">
+      <li>Each running job needs about one processor core. This PC has ${sp.logicalCores}.</li>
+      <li>The biggest check (${esc(a.widestCheck)}) runs up to ${a.widest} jobs at once, ${a.fromRuns ? `as seen in your last ${a.fromRuns} runs` : 'from the project checks'}. ${sp.logicalCores} ÷ ${a.widest} = ${per}.</li>
+      <li>If the PC slows down while building, pick a lower number. Memory (${sp.ramGb == null ? 'not reported yet' : esc(sp.ramGb) + ' GB'}) is not measured per run, so it is not part of this number.${a.waiting ? ' ' + plural(a.waiting, 'job is', 'jobs are') + ' waiting now.' : ''}</li></ul></div>`;
+  }
+
+  // ---------- machine dialogs: pause, slots, rules ----------
+  function dlg(id, title, sub, body, footer) {
+    return `<div class="scrim" data-ops="modal-scrim"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="${id}-t"><header><h2 id="${id}-t">${esc(title)}</h2>${sub ? `<p class="note">${sub}</p>` : ''}</header><div class="body">${body}</div><footer>${footer}</footer></div></div>`;
+  }
+  const runningOn = (m) => ((ops().queue && ops().queue.running) || []).filter((r) => r.claimedBy === m.name);
+  const opt = (id, value, on, title, text, extra, dis) => `<label class="opt${on ? ' on' : ''}${dis ? ' off' : ''}" for="${id}"><input type="radio" name="pchoice" id="${id}" value="${value}" data-in="pchoice" ${on ? 'checked' : ''} ${dis ? 'disabled' : ''}><span><b>${title}</b><span class="h">${text}</span>${extra || ''}</span></label>`;
+  function pauseModal(m) {
+    const c = O.modal.choice; const run = runningOn(m); const n = esc(m.name);
+    const list = run.length ? `<ul class="rsn">${run.map((r) => `<li>${esc(r.label || r.workflow)} <span class="muted">(${esc(r.workflow || '')})</span></li>`).join('')}</ul>` : '';
+    const rel = m.pausedBy === 'release' ? `<p class="note">A release is running here too. It carries on and is not held. Your pause stays after the release ends, until you resume.</p>` : '';
+    const body = `<div class="opts" role="radiogroup" aria-label="How to pause ${n}">
+      ${opt('pc-new', 'new', c === 'new', 'Stop new jobs; running jobs finish', 'Jobs running now carry on until they finish. Waiting jobs stay in the queue.')}
+      ${opt('pc-hold', 'hold', c === 'hold', 'Hold the running jobs after their current step', run.length ? `${plural(run.length, 'running job', 'running jobs')} pause${run.length === 1 ? 's' : ''} after the step ${run.length === 1 ? 'it is' : 'each is'} on, so you can decide. Resume continues ${run.length === 1 ? 'it' : 'them'}.` : 'Nothing is running on this PC now.', c === 'hold' ? list : '', !run.length)}
+      ${opt('pc-drain', 'drain', c === 'drain', 'Take out of service', `Finishes its running jobs, then stops. To bring it back, start the agent again.`)}</div>${rel}`;
+    const label = c === 'hold' ? 'Pause and hold the build' : c === 'drain' ? 'Take out of service' : 'Pause';
+    return dlg('mp', `Pause ${m.name}`, '', body, `<button type="button" class="btn ghost" data-ops="modal-close">Cancel</button><button type="button" class="btn ${c === 'drain' ? 'warn' : 'primary'}" data-ops="mp-go" data-focus ${O.busy['mpause:' + m.name] ? 'disabled' : ''}>${label}</button>`);
+  }
+  function slotsModal(m) {
+    const v = Number(O.modal.value); const ok = slotValid(m, v) && v !== m.slots; const rec = m.advice && m.advice.recommended;
+    const body = `<div class="stepper"><button type="button" class="btn icon" data-ops="sl-dec" aria-label="One fewer" ${v > 1 ? '' : 'disabled'}>−</button><input id="sl-in" type="number" inputmode="numeric" min="1" max="${slotMax(m)}" step="1" class="numin" data-in="slots" aria-label="Jobs at once" value="${esc(O.modal.value)}"><button type="button" class="btn icon" data-ops="sl-inc" aria-label="One more" ${v < slotMax(m) ? '' : 'disabled'}>+</button><span class="muted">now ${m.slots}</span></div>
+      ${rec ? `<p class="recline">Recommended: <b>${rec}</b> <button type="button" class="chipbtn" data-ops="sl-rec" aria-pressed="${v === rec}">Use ${rec}</button></p>` : ''}
+      <p class="note" id="sl-fx" aria-live="polite">${esc(slotFx(m, v))}</p>
+      ${slotReasons(m)}`;
+    return dlg('ms', `Jobs at once on ${m.name}`, 'One slot runs one waiting job from start to end.', body, `<button type="button" class="btn ghost" data-ops="modal-close">Cancel</button><button type="button" class="btn primary" data-ops="sl-save" ${ok && !O.busy['slots:' + m.name] ? '' : 'disabled'}>Save</button>`);
+  }
+  function rulesModal(m) {
     const ps = pol().projects || [];
     const rows = ps.map((x) => {
       const ok = allowed(x, m.name);
-      return `<tr><td class="hd">${esc(x.project)}<div class="ev">${esc(x.text || '')}</div></td><td>${ok ? st('passed', 'Allowed') : st('stopped', 'Not allowed')}</td><td><button type="button" class="btn sm" data-ops="${ok ? 'm-deny' : 'm-allow'}" data-name="${esc(m.name)}" data-project="${esc(x.project)}" ${O.busy.check ? 'disabled' : ''}>${ok ? 'Deny' : 'Allow'}</button></td></tr>`;
+      return `<tr><td class="hd">${esc(x.project)}<div class="ev">${esc(x.text || modeText[x.mode] || '')}</div></td><td>${ok ? st('passed', 'Allowed') : st('stopped', 'Not allowed')}</td><td><button type="button" class="btn sm" data-ops="${ok ? 'm-deny' : 'm-allow'}" data-name="${esc(m.name)}" data-project="${esc(x.project)}" ${O.busy.check ? 'disabled' : ''}>${ok ? 'Deny' : 'Allow'}</button></td></tr>`;
     }).join('');
-    const e = O.edit && O.edit.where === 'drawer' ? O.edit : null;
-    return `<div class="scrim under" data-ops="drawer-close"></div><aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="dr-t"><header><div class="minw0"><h2 id="dr-t" class="mono">${esc(m.name)}</h2><div class="mt6">${mst(m)} <span class="muted fs-xs">heard from ${esc(m.seenAgo || 'not recorded')}</span></div></div><button type="button" class="btn ghost icon" data-ops="drawer-close" aria-label="Close" title="Close">${ico('x')}</button></header>
-      <div class="db">${noteHtml()}
-        <dl class="kv"><dt>Slots</dt><dd>${m.running || 0} of ${m.slots || 0} in use</dd><dt>Labels</dt><dd>${(m.labels || []).length ? m.labels.map((l) => `<span class="chip mono">${esc(l)}</span>`).join(' ') : '<span class="muted">none reported</span>'}</dd></dl>
-        <div class="sh"><h2>Take it out of service</h2></div><div class="fld">${drainBox(m)}</div>
-        <div class="sh"><h2>Projects this machine may build</h2></div>
-        ${ps.length ? `<table class="dtbl"><thead><tr><th>Project</th><th>Now</th><th><span class="sr">Change</span></th></tr></thead><tbody>${rows}</tbody></table>` : '<p class="note">No project is listed.</p>'}
-        ${e ? editPanel('drawer', e.id === 'machines.allow' ? 'Allow it' : 'Deny it') : ''}
-        <p class="note mt">${esc(FORK)} Allow and Deny change the project’s rule, and the effect is checked before anything is saved.</p>
-        ${cli(`unravis-ci machines ${allowed(ps[0] || { mode: 'any' }, m.name) ? 'deny' : 'allow'} ${m.name} --project ${(ps[0] && ps[0].project) || 'owner/name'}`, 'Drain and resume as commands: unravis-ci drain --name N, unravis-ci machines resume N.')}</div></aside>`;
+    const e = O.edit && O.edit.where === 'modal' ? O.edit : null;
+    const body = `${noteHtml()}${ps.length ? `<table class="dtbl"><thead><tr><th>Project</th><th>Now</th><th><span class="sr">Change</span></th></tr></thead><tbody>${rows}</tbody></table>` : '<p class="note">No project is listed.</p>'}
+      ${e ? editPanel('modal', e.id === 'machines.allow' ? 'Allow it' : 'Deny it') : ''}
+      ${fold('machine-rules-info', 'Machine details and commands', '',
+        `<dl class="kv"><dt>Last seen</dt><dd>${esc(m.seenAgo || 'Not recorded')}</dd><dt>Labels</dt><dd>${(m.labels || []).map(esc).join(', ') || 'None reported'}</dd></dl>
+        <p class="note">${esc(FORK)} Allow and Deny show the effect before the rule is saved.</p>
+        ${ps[0] ? cli(`unravis-ci machines ${allowed(ps[0], m.name) ? 'deny' : 'allow'} ${m.name} --project ${ps[0].project}`) : ''}
+        ${cli(`unravis-ci machines pause ${m.name} --hold-build`, 'Pause, and hold the running build after its current step.')}${cli(`unravis-ci machines resume ${m.name}`)}${cli(`unravis-ci drain --name ${m.name}`, 'Take it out of service.')}${cli(`unravis-ci machines slots ${m.name} ${m.slots || '<number>'}`, 'Change how many jobs this PC runs at once.')}${cli(`unravis-ci machines start ${m.name}`, 'Wake an offline PC: start its agent again.')}`)}`;
+    return dlg('mr', `Rules for ${m.name}`, `${mst(m)} Choose which projects this PC may build.`, body, '<button type="button" class="btn primary" data-ops="modal-close">Done</button>');
   }
-  // The cell at the end of each machine card on the Machines page.
-  function machineCell(x) {
+  function modalHtml() {
+    if (!O.modal || ops().old || !pol()) return '';
+    const m = polMachine(O.modal.name); if (!m) return '';
+    return O.modal.kind === 'pause' ? pauseModal(m) : O.modal.kind === 'slots' ? slotsModal(m) : rulesModal(m);
+  }
+  // The buttons at the top right of each machine card on the Machines page.
+  function machineActs(x) {
     const o = ops();
-    if (o.old) return '<span class="muted fs-xs">Drain and rules need a newer unravis-releases.</span>';
+    if (o.old) return '<span class="muted fs-xs">Update Homestretch to manage machines.</span>';
     const all = (pol() && pol().machines) || [];
     const m = polMachine(x.id) || polMachine(x.name) || (x.self ? (polMachine('local') || (all.length === 1 ? all[0] : null)) : null);
     if (!m) return `<span class="muted fs-xs">${o.loaded ? 'Rules for this machine are in Who may build what, below.' : 'Reading the rules…'}</span>`;
-    const drain = m.drainAsked || m.state === 'draining' ? `<span class="chip warn">${ico('waiting')}Draining</span> ` : '';
-    return `<div class="row-actions">${drain}<button type="button" class="btn sm" data-ops="drawer-open" data-name="${esc(m.name)}" title="Drain or resume this machine, and choose which projects it may build">${ico('pc')}Rules and drain</button></div>`;
+    const s = mstat(m); const n = esc(m.name); const busy = (k) => (O.busy[k + ':' + m.name] ? 'disabled' : '');
+    let main = '';
+    if (s.key === 'offline') main = !m.canStart ? '' : startingNow(m.name) ? `<button type="button" class="btn primary" data-ops="m-wake" data-name="${n}" disabled title="The agent is starting">Starting…</button>` : `<button type="button" class="btn primary" data-ops="m-wake" data-name="${n}" ${busy('mwake')} title="Start the Unravis agent on this PC again">${ico('play')}Start the agent</button>`;
+    else if (['paused', 'held', 'pausing', 'draining'].includes(s.key)) main = `<button type="button" class="btn primary" data-ops="m-resume" data-name="${n}" ${busy('mres')} title="${s.key === 'held' ? 'Take new jobs again and continue the held build' : 'Let this PC take new jobs again'}">${ico('play')}${s.key === 'held' ? 'Resume machine and build' : 'Resume'}</button>`;
+    else main = `<button type="button" class="btn" data-ops="modal-pause" data-name="${n}" title="Stop this PC taking new jobs, and choose what happens to the running build">${ico('pause')}Pause…</button>`;
+    const slots = s.key === 'offline' ? '' : `<button type="button" class="btn" data-ops="modal-slots" data-name="${n}" title="Change how many jobs this PC runs at once">Slots…</button>`;
+    return `<div class="mach-acts">${main}${slots}<button type="button" class="btn" data-ops="modal-rules" data-name="${n}" title="Choose which projects this PC may build">Rules…</button></div>`;
   }
-  const machinesExtra = () => `${O.drawer ? '' : noteHtml()}${matrix()}${drawerHtml()}`;
+  const heldCount = () => ((ops().queue && ops().queue.running) || []).filter((r) => { const m = ((pol() && pol().machines) || []).find((x) => x.name === r.claimedBy); return m && (m.heldJobs || []).includes(r.id); }).length;
+  const machinesNote = () => (O.modal ? '' : noteHtml());
+  const machinesExtra = () => `${matrix()}${modalHtml()}`;
+
 
   // ---------- holds ----------
   const HSTATE = { active: ['lock', 'Active', 'waiting'], upcoming: ['clock', 'Starts later', 'unknown'], lifted: ['stopped', 'Lifted', 'stopped'], ended: ['passed', 'Ended', 'passed'] };
   const projName = (id) => { if (!id || id === 'all') return 'All projects'; const p = (D.projects || []).find((x) => x.id === id); return p ? p.name : id; };
+  const presentName = (value) => {
+    const name = String(value || '').trim();
+    return /^<[^<>]*>$/.test(name) ? '' : name;
+  };
   function holdRow(h, kind) {
     const [ic, w, cls] = HSTATE[kind]; const c = O.confirm;
-    const who = h.liftedBy ? ` · lifted by ${esc(h.liftedBy)}${h.liftReason ? ': ' + esc(h.liftReason) : ''}` : '';
+    const owner = presentName(h.owner), liftedBy = presentName(h.liftedBy);
+    const who = [owner && `Owner: ${owner}`, liftedBy && `Lifted by ${liftedBy}`, h.liftReason].filter(Boolean).join(' · ');
     let act = '';
     if (kind === 'active' || kind === 'upcoming') {
       act = c && c.kind === 'lift' && c.id === h.id
         ? confirmCell('lift', h.id, kind === 'active' ? 'Lift this hold now?' : 'Cancel this hold?', kind === 'active' ? 'Yes, lift it' : 'Yes, cancel it', reasonBox('Why'))
-        : `<button type="button" class="btn sm" data-ops="lift" data-id="${esc(h.id)}" ${O.busy['lift:' + h.id] ? 'disabled' : ''} title="${kind === 'active' ? 'End the hold now, so Promote is allowed again' : 'Remove this hold before it starts'}">${kind === 'active' ? 'Lift it' : 'Cancel it'}</button>`;
+        : `<button type="button" class="btn sm" data-ops="lift" data-id="${esc(h.id)}" ${O.busy['lift:' + h.id] ? 'disabled' : ''} title="${kind === 'active' ? 'End the hold now. Promote is no longer held by it' : 'Remove this hold before it starts'}">${kind === 'active' ? 'Lift hold' : 'Cancel hold'}</button>`;
     }
-    return `<tr><td class="w-st">${stw(ic, w, cls)}</td><td data-l="Project">${esc(projName(h.project))}</td><td data-l="Why">${esc(h.reason)}<div class="ev">Owner: ${esc(h.owner || 'not recorded')}${who}</div></td><td class="num" data-l="${kind === 'lifted' || kind === 'ended' ? 'Started' : 'Starts'}">${at(h.start)}</td><td class="num" data-l="${kind === 'lifted' ? 'Lifted' : kind === 'ended' ? 'Ended' : 'Ends'}">${at(kind === 'lifted' ? (h.liftedAt || h.end) : h.end)}</td><td>${act}</td></tr>`;
+    return `<tr><td class="w-st">${stw(ic, w, cls)}</td><td data-l="Project">${esc(projName(h.project))}</td><td data-l="Why">${esc(h.reason)}${who ? `<div class="ev">${esc(who)}</div>` : ''}</td><td class="num" data-l="${kind === 'lifted' || kind === 'ended' ? 'Started' : 'Starts'}">${at(h.start)}</td><td class="num" data-l="${kind === 'lifted' ? 'Lifted' : kind === 'ended' ? 'Ended' : 'Ends'}">${at(kind === 'lifted' ? (h.liftedAt || h.end) : h.end)}</td><td>${act}</td></tr>`;
   }
   const HOURS = [['1h', 'An hour'], ['4h', '4 hours'], ['12h', '12 hours'], ['24h', 'A day'], ['3d', '3 days'], ['7d', 'A week'], ['30d', '30 days']];
   function holdForm() {
@@ -381,52 +473,86 @@ const Ops = (() => {
       <button type="submit" class="btn primary" ${O.busy.hold ? 'disabled' : ''}>${ico('lock')}Start the hold</button></form>`;
   }
   function viewHolds() {
-    const lead = 'A hold stops Promote for a project until a set time. Use it before a demo or a freeze.';
+    const lead = 'See or set temporary blocks on promotion from release candidate to stable.';
     const b = blocked('holds', 'Holds', lead); if (b) return b;
     const h = ops().holds;
     const act = h.active || []; const up = h.upcoming || []; const past = (h.lifted || []).concat(h.ended || []);
     const top = act.length
-      ? `<div class="warnbox" role="status">${ico('lock')}<div class="wb">${act.map((x) => `<p><b>Promote is held for ${esc(projName(x.project))}</b> until ${until(x.end)}. ${esc(x.reason)} Owner: ${esc(x.owner || 'not recorded')}.</p>`).join('')}</div></div>`
-      : `<div class="warnbox ok" role="status">${ico('passed')}<div class="wb"><b>No hold is active.</b> Promotion is allowed.</div></div>`;
+      ? `<div class="warnbox" role="status">${ico('lock')}<div class="wb"><b>${plural(act.length, 'hold blocks', 'holds block')} promotion.</b></div></div>`
+      : `<div class="warnbox ok" role="status">${ico('passed')}<div class="wb"><b>No hold is active.</b> Holds stop Promote only; checks keep running. Other conditions can still block Promote.</div></div>`;
     const rows = act.map((x) => holdRow(x, 'active')).concat(up.map((x) => holdRow(x, 'upcoming'))).join('');
     return `${head('Holds', lead)}${noteHtml()}${staleNote('holds')}${top}
-    <section class="sec"><div class="sh"><h2>Holds that matter now</h2><span class="muted">active, and starting later</span></div>
-    ${rows ? `<table class="tbl qt"><thead><tr><th class="w-st">State</th><th>Project</th><th>Why</th><th class="num">Starts</th><th class="num">Ends</th><th>Actions</th></tr></thead><tbody>${rows}</tbody></table>` : '<p class="empty">No hold is active or planned.</p>'}</section>
-    <section class="sec"><div class="sh"><h2>Start a hold</h2></div>${holdForm()}
-      <p class="note mt8">A hold only stops Promote (moving a build from rc to stable). Checks, the queue and ordinary releases keep running. It ends by itself at the time you pick, or you can lift it early here.</p>
-      ${cli('unravis-ci hold add --project <id> --until 4h --reason "demo on Friday"', 'Lift one early with: unravis-ci hold lift <id> --reason R')}</section>
-    ${past.length ? `<section class="sec"><div class="sh"><h2>Earlier holds</h2><span class="muted">lifted or ended</span></div><table class="tbl qt"><thead><tr><th class="w-st">State</th><th>Project</th><th>Why</th><th class="num">Started</th><th class="num">Ended or lifted</th><th><span class="sr">Actions</span></th></tr></thead><tbody>${(h.lifted || []).map((x) => holdRow(x, 'lifted')).join('')}${(h.ended || []).map((x) => holdRow(x, 'ended')).join('')}</tbody></table></section>` : ''}`;
+    ${rows ? `<section class="sec"><div class="sh"><h2>Active and scheduled holds</h2></div>
+      <table class="tbl qt"><thead><tr><th class="w-st">State</th><th>Project</th><th>Why</th><th class="num">Starts</th><th class="num">Ends</th><th>Actions</th></tr></thead><tbody>${rows}</tbody></table></section>` : ''}
+    <section class="sec"><div class="sh"><h2>Start a hold</h2></div>${holdForm()}</section>
+    ${past.length ? fold('holds-earlier', 'Earlier holds', plural(past.length, 'hold', 'holds'), `<table class="tbl qt"><thead><tr><th class="w-st">State</th><th>Project</th><th>Why</th><th class="num">Started</th><th class="num">Ended or lifted</th><th><span class="sr">Actions</span></th></tr></thead><tbody>${(h.lifted || []).map((x) => holdRow(x, 'lifted')).join('')}${(h.ended || []).map((x) => holdRow(x, 'ended')).join('')}</tbody></table>`) : ''}
+    ${fold('holds-help', 'How holds work', '', `<p class="note">Checks, the queue and candidate releases keep going. A hold ends at the time you pick, or you can lift it early here.</p>
+      ${cli('unravis-ci hold add --project <id> --until 4h --reason "demo on Friday"', 'Lift one early with: unravis-ci hold lift <id> --reason R')}`)}`;
   }
 
   // ---------- activity ----------
-  const ACTORS = [['all', 'Everyone', ''], ['ui', 'This screen', 'ui'], ['cli', 'Command line', 'cli'], ['claude', 'Claude', 'claude']];
+  const ACTORS = [['all', 'Everyone'], ['ui', 'This screen'], ['cli', 'Command line'], ['claude', 'Claude']];
+  const ACTIVITY_VERBS = {
+    'queue.top': (t) => `moved ${t || 'a job'} to the top of the queue`,
+    'queue.cancel': (t) => `cancelled ${t || 'a job'}`,
+    'queue.retry': (t) => `retried ${t || 'a check'}`,
+    'queue.pause': () => 'paused the queue',
+    'queue.resume': () => 'resumed the queue',
+    'machines.drain': (t) => t ? `drained machine ${t}` : 'drained a machine',
+    'machines.resume': (t) => t ? `resumed machine ${t}` : 'resumed a machine',
+    'machines.allow': (t) => t ? `allowed machine ${t}` : 'allowed a machine',
+    'machines.deny': (t) => t ? `denied machine ${t}` : 'denied a machine',
+    'policy.set': (t) => t ? `changed the machine rule for ${t}` : 'changed a machine rule',
+    'hold.add': (t) => `put a hold on ${t}`,
+    'hold.lift': (t) => `lifted a hold on ${t}`,
+  };
+  const holdTarget = (target) => /^(h-\d{8}-\d{6}-[a-f\d]+)(?:\s+(.+))?$/i.exec(target || '');
+  function activityTable(entries) {
+    const row = (e) => {
+      const from = ACTORS.find(([key]) => key === e.actor)?.[1] || 'Other source';
+      const person = presentName(e.person) || 'Someone';
+      const hold = e.action === 'hold.add' || e.action === 'hold.lift';
+      const owner = /\s*\(owner\s*([^()]*)\)\s*$/i.exec(e.target || '');
+      const rawTarget = owner ? e.target.slice(0, owner.index) : e.target;
+      const target = hold ? projName(holdTarget(rawTarget)?.[2] || rawTarget) : presentName(rawTarget);
+      const verb = Object.hasOwn(ACTIVITY_VERBS, e.action) ? ACTIVITY_VERBS[e.action](target)
+        : `made a change (${readableCode(e.action) || 'action unknown'})${target ? ' on ' + target : ''}`;
+      const refused = e.outcome === 'invalid' || e.outcome === 'refused';
+      const failed = e.outcome && !['done', 'invalid', 'refused'].includes(e.outcome);
+      const outcome = refused ? 'Refused' : failed ? 'Unsuccessful' : '';
+      const addReason = !outcome && e.action === 'hold.add' && e.reason;
+      const detail = (e.detail || '').replace(/\) or "all"(?=\.?$)/, ', or "all")');
+      const refusal = e.action === 'hold.add' ? 'hold not created' : e.action === 'hold.lift' ? 'hold not lifted' : 'change not made';
+      const reason = detail ? ` Reason: ${detail}${/[.!?]$/.test(detail) ? '' : '.'}` : '';
+      const event = refused ? `Refused: ${refusal}.${reason}` : failed ? `${person} tried to make a change.${reason}`
+        : `${person} ${verb}${addReason ? ': ' + addReason : ''}`;
+      return `<tr><td class="num" data-l="When">${when(e.time)}</td>
+        <td class="act" title="${esc(holdTarget(rawTarget)?.[1] || '')}">${esc(event)}${outcome ? ` <span class="chip ${refused ? 'warn' : 'bad'}">${esc(outcome)}</span>` : ''}
+          ${owner && presentName(owner[1]) ? `<small>Owner: ${esc(presentName(owner[1]))}</small>` : ''}</td>
+        <td class="activity-who" data-l="Who / From">${esc(presentName(e.person) || 'Not recorded')} <span class="chip">${esc(from)}</span></td>
+        <td data-l="Why">${addReason ? '' : esc(e.reason || '')}${detail && !outcome ? `<span class="ev">${esc(detail)}</span>` : ''}</td></tr>`;
+    };
+    return `<table class="tbl qt activity-table"><thead><tr><th class="num">When</th><th>What happened</th><th>Who / From</th><th>Why</th></tr></thead>
+      <tbody>${entries.map(row).join('')}</tbody></table>`;
+  }
   function viewActivity() {
-    const lead = 'Every change made to the queue, machines, rules and holds: who did it, from where, and why.';
+    const lead = 'A record of changes people and tools made to this PC’s queue, machines and holds. Read-only. See who paused a machine or put a hold on a project, and when.';
     const b = blocked('activity', 'Activity', lead); if (b) return b;
     const a = ops().activity; const all = (a.entries || []).slice().reverse();
     const n = (k) => (k === 'all' ? all.length : all.filter((e) => e.actor === k).length);
     const list = O.actor === 'all' ? all : all.filter((e) => e.actor === O.actor);
-    const row = (e) => `<tr><td class="num" data-l="When">${when(e.time)}</td><td data-l="From"><span class="chip actor-${esc(e.actor)}">${esc((ACTORS.find((x) => x[0] === e.actor) || [0, e.actor])[1])}</span></td><td data-l="Who">${esc(e.person || '') || '<span class="dim">not recorded</span>'}</td>
-      <td class="act">${esc(actionWord(e.action))}${e.outcome && e.outcome !== 'done' ? ` <span class="chip warn">${esc(e.outcome)}</span>` : ''}</td><td class="mono" data-l="On">${esc(e.target || '')}</td><td data-l="Why">${esc(e.reason || '')}${e.detail ? `<span class="ev">${esc(e.detail)}</span>` : ''}</td></tr>`;
+    const real = list;
     return `${head('Activity', lead)}${staleNote('activity')}
     <div class="chips qf" role="group" aria-label="Show actions from">${ACTORS.map(([k, l]) => `<button type="button" class="chipbtn" data-ops="actor" data-actor="${k}" aria-pressed="${O.actor === k}">${l}<span class="n">${n(k)}</span></button>`).join('')}</div>
-    ${list.length ? `<table class="tbl qt"><thead><tr><th class="num">When</th><th>From</th><th>Who</th><th>Action</th><th>On</th><th>Why</th></tr></thead><tbody>${list.map(row).join('')}</tbody></table>`
-      : `<div class="empty-big"><h2>${all.length ? 'Nothing from that source.' : 'No change has been made yet.'}</h2><p>${all.length ? 'Pick Everyone to see all of it.' : 'When someone pauses the queue, moves a job, changes a rule or starts a hold, a line appears here.'}</p></div>`}
-    ${a.skipped ? `<p class="note mt8">${plural(a.skipped, 'line', 'lines')} of the log could not be read and ${a.skipped === 1 ? 'was' : 'were'} left out.</p>` : ''}
-    <p class="note mt8">This list is read-only, newest first.</p>`;
+    ${real.length ? activityTable(real) : '<p class="empty">No recorded changes yet.</p>'}
+    ${a.skipped ? `<p class="note mt8">${plural(a.skipped, 'line', 'lines')} of the log could not be read and ${a.skipped === 1 ? 'was' : 'were'} left out.</p>` : ''}`;
   }
 
   // ---------- small pieces other pages use ----------
-  // Overview: a line when Promote is held.
-  function holdLine() {
-    const h = ops().holds; const act = (h && h.active) || [];
-    if (!act.length) return '';
-    return `<div class="warnbox" role="status">${ico('lock')}<div class="wb">${act.map((x) => `<p><b>Promote is held</b> by ${esc(x.owner || 'someone')} until ${until(x.end)}${x.project && x.project !== 'all' ? ' for ' + esc(projName(x.project)) : ''}. ${esc(x.reason)}</p>`).join('')}<p><a href="#/holds">See the hold</a></p></div></div>`;
-  }
-  function queueCard() {
+  const activeHolds = () => ops().holds?.active || [];
+  function queueDetail() {
     const o = ops(); const q = o.queue;
     if (o.old || !q || !q.ciFound) return '';
-    const c = q.counts || {};
     const claims = runningClaims(), machines = reportedMachines();
     const next = q.queued?.[0];
     const covered = [...(q.running || []), ...(q.queued || []), ...(q.done || [])]
@@ -434,9 +560,9 @@ const Ops = (() => {
     const active = (q.running || []).map((r) => placementHtml(machinePlacement(r.claimedBy, r, claims, machines))).filter(Boolean);
     const capacity = machines.map((m) => machineProblem(m) || (Number.isInteger(m.running) && m.slots > 0
       ? `${machineLink(m.name)}: ${esc(slotsBusy(m))}` : '')).filter(Boolean);
-    return `<div class="card"><h3>Queue <a href="#/queue">Open the queue</a></h3><p><b>${esc(c.running || 0)}</b> running, <b>${esc(c.queued || 0)}</b> queued${c.waiting ? `, <b>${esc(c.waiting)}</b> waiting for a machine` : ''}.${q.paused && !next ? ' The queue is paused. Nothing new starts.' : ''}</p>
+    return `${q.paused && !next ? '<p>The queue is paused. Nothing new starts.</p>' : ''}
       ${active.length || capacity.length ? `<p title="A machine is a PC that runs checks. Each slot runs one job at a time. ${SLOT_TITLE}">${[...active, ...capacity].join(' · ')}</p>` : ''}
-      ${next || covered ? `<p>${next ? waitReason(next) : ''}${covered ? coverSummary(covered, { 'Will check': 'Next run checks' }[coverVerb(covered)] || coverVerb(covered)) : ''}</p>` : ''}</div>`;
+      ${next || covered ? `<p>${next ? waitReason(next) : ''}${covered ? coverSummary(covered, { 'Will check': 'Next run checks' }[coverVerb(covered)] || coverVerb(covered)) : ''}</p>` : ''}`;
   }
   // The numbers on the tabs. '' while there is nothing to say.
   function counts() {
@@ -450,7 +576,54 @@ const Ops = (() => {
 
   // ---------- events ----------
   const val = (el) => el.value;
-  function click(e) {
+  // The three machine dialogs (pause, slots, rules). One at a time; Esc, the scrim and Cancel all close it and give focus back.
+  function focusDlg() { const d = $('.dlg'); if (d) (d.querySelector('[data-focus]') || d.querySelector('button:not([disabled]),input:not([disabled])'))?.focus(); }
+  function openModal(kind, name) {
+    const m = polMachine(name); if (!m) return;
+    const openerIndex = $$('[data-ops^="modal-"]').indexOf(document.activeElement);
+    O.modal = kind === 'slots' ? { kind, name, value: String(m.slots) } : kind === 'pause' ? { kind, name, choice: 'new' } : { kind, name };
+    O.modal.openerIndex = openerIndex; O.modal.openerOps = document.activeElement?.dataset.ops; O.modal.openerName = document.activeElement?.dataset.name; O.edit = null; O.confirm = null; O.note = null;
+    repaint(); focusDlg();
+  }
+  function closeModal() {
+    const md = O.modal;
+    O.modal = null; O.edit = null; O.confirm = null;
+    repaint();
+    if (md) {
+      const buttons = $$('[data-ops^="modal-"]');
+      const opener = md.openerOps == null ? null : buttons.find((b) => b.dataset.ops === md.openerOps && b.dataset.name === md.openerName);
+      const target = opener || buttons[md.openerIndex] || document.querySelector('main');
+      if (target && target.tagName === 'MAIN') target.tabIndex = -1;
+      target?.focus();
+    }
+  }
+  // Slot dialog: keep the number box, the effect line, the Save button and the stepper in step without redrawing (so typing keeps its place).
+  function slotSync() {
+    const md = O.modal; if (!md || md.kind !== 'slots') return;
+    const m = polMachine(md.name); if (!m) return;
+    const n = Number(md.value); const rec = m.advice && m.advice.recommended;
+    const inp = $('#sl-in'); if (inp && inp.value !== md.value) inp.value = md.value;
+    const fx = $('#sl-fx'); if (fx) fx.textContent = slotFx(m, n);
+    const sv = $('[data-ops="sl-save"]'); if (sv) sv.disabled = !(slotValid(m, n) && n !== m.slots) || !!O.busy['slots:' + m.name];
+    const dec = $('[data-ops="sl-dec"]'); if (dec) dec.disabled = !(n > 1);
+    const inc = $('[data-ops="sl-inc"]'); if (inc) inc.disabled = !(n < slotMax(m));
+    const rb = $('[data-ops="sl-rec"]'); if (rb) rb.setAttribute('aria-pressed', String(n === rec));
+  }
+  const slotSet = (v) => { if (O.modal) { O.modal.value = String(v); slotSync(); } };
+  // Tab stays inside the open dialog.
+  function trapTab(e) {
+    if (e.key !== 'Tab' || !O.modal) return;
+    const d = $('.dlg'); if (!d) return;
+    // A radio group is one tab stop: only the checked radio (or the first, if none is checked) counts.
+    const radios = [...d.querySelectorAll('input[type="radio"]:not([disabled])')];
+    const stops = new Set(radios.filter((r) => { const g = radios.filter((x) => x.name === r.name); return g.some((x) => x.checked) ? r.checked : r === g[0]; }));
+    const f = [...d.querySelectorAll('button:not([disabled]),input:not([disabled]),a[href],summary')].filter((x) => x.offsetParent !== null && (x.type !== 'radio' || stops.has(x)));
+    if (!f.length) return;
+    const first = f[0]; const last = f[f.length - 1];
+    if (e.shiftKey && (document.activeElement === first || !d.contains(document.activeElement))) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && (document.activeElement === last || !d.contains(document.activeElement))) { e.preventDefault(); first.focus(); }
+  }
+  async function click(e) {
     const t = e.target.closest('[data-ops]'); if (!t || t.tagName === 'FORM') return;
     const k = t.dataset.ops; const id = t.dataset.id; const name = t.dataset.name; const project = t.dataset.project;
     if (t.tagName === 'A') return;
@@ -468,15 +641,27 @@ const Ops = (() => {
       case 'confirm-no': O.confirm = null; return repaint();
       case 'lift': O.confirm = { kind: 'lift', id }; O.reason = ''; return repaint();
       case 'lift-yes': return simple('lift:' + id, 'hold.lift', O.reason.trim() ? { id, reason: O.reason.trim() } : { id });
-      case 'drawer-open': O.drawer = name; O.edit = null; O.confirm = null; O.note = null; return repaint();
-      case 'drawer-close': O.drawer = null; O.edit = null; O.confirm = null; return repaint();
-      case 'm-drain': O.confirm = { kind: 'drain', id: name }; return repaint();
-      case 'm-drain-yes': return simple('mdrain:' + name, 'machines.drain', { name });
-      case 'm-resume': return simple('mres:' + name, 'machines.resume', { name });
-      case 'm-allow': return check('machines.allow', { name, project }, 'drawer');
-      case 'm-deny': return check('machines.deny', { name, project }, 'drawer');
+      case 'modal-pause': case 'modal-slots': case 'modal-rules': return openModal(k.slice(6), name);
+      case 'modal-close': return closeModal();
+      case 'modal-scrim': return e.target === t ? closeModal() : undefined;
+      case 'mp-go': {
+        const md = O.modal; if (!md) return; const choice = md.choice; const n = md.name; const m = polMachine(n);
+        O.modal = null;
+        if (choice === 'drain') return simple('mdrain:' + n, 'machines.drain', { name: n }, () => `${n} takes no new jobs. Running jobs finish, then the machine stops.`);
+        const hold = choice === 'hold';
+        return simple('mpause:' + n, 'machines.pause', { name: n, holdRunning: hold }, () => (hold ? `${n} is paused. The running ${m && m.running === 1 ? 'build stops' : 'builds stop'} after the current step. Resume when you have decided.` : `${n} is paused. Jobs already running finish; nothing new starts.`));
+      }
+      case 'm-resume': { const m = polMachine(name); const held = m && m.buildHold && m.buildHold !== 'none'; return simple('mres:' + name, 'machines.resume', { name }, null); }
+      case 'm-wake': { const res = await run('mwake:' + name, 'machines.start', { name }); if (!res) return; if (res.ok && /starting the agent/i.test(res.message || '')) { O.starting[name] = Date.now(); setTimeout(() => { delete O.starting[name]; repaint(); }, 90000); } return finish(res); }
+      case 'sl-dec': { const n = Number(O.modal && O.modal.value); if (n > 1) slotSet(n - 1); return $('#sl-in')?.focus(); }
+      case 'sl-inc': { const m = polMachine(O.modal && O.modal.name); const n = Number(O.modal && O.modal.value); if (m && n < slotMax(m)) slotSet(n + 1); return $('#sl-in')?.focus(); }
+      case 'sl-rec': { const m = polMachine(O.modal && O.modal.name); if (m && m.advice) slotSet(m.advice.recommended); return $('#sl-in')?.focus(); }
+      case 'sl-save': { const md = O.modal; if (!md) return; const n = Number(md.value); const m = polMachine(md.name); O.modal = null; return simple('slots:' + md.name, 'machines.slots', { name: md.name, slots: n }, () => `${md.name} now runs ${plural(n, 'job', 'jobs')} at once. Takes effect at once. Running jobs keep running.`); }
+      case 'm-allow': return check('machines.allow', { name, project }, 'modal');
+      case 'm-deny': return check('machines.deny', { name, project }, 'modal');
       case 'pol-open': {
         const p = ((pol() && pol().projects) || []).find((x) => x.project === project);
+        O.modal = null;
         O.pol = { project, mode: p ? p.mode : 'any', machines: p ? (p.machines || []).slice() : [] }; O.edit = null; O.note = null;
         if (route().name !== 'machines') { go('/machines'); return; }
         repaint(); const r = $('#rules'); if (r && r.scrollIntoView) r.scrollIntoView({ block: 'start' }); return;
@@ -496,6 +681,8 @@ const Ops = (() => {
     else if (k === 'hold-reason') O.hold.reason = val(t);
     else if (k === 'hold-hours') O.hold.hours = val(t);
     else if (k === 'hold-project') O.hold.project = val(t);
+    else if (k === 'slots') { if (O.modal) { O.modal.value = val(t); const inp = $('#sl-in'); const keep = inp && inp.value; slotSync(); if (inp && keep !== undefined) inp.value = keep; } }
+    else if (k === 'pchoice') { if (O.modal) { O.modal.choice = t.value; repaint(); $('#pc-' + t.value)?.focus(); } }
     else if (k === 'ack') { if (O.edit) O.edit.ack = !!t.checked; const b = $('[data-ops="save"]'); if (b) b.disabled = !!O.busy.save || !t.checked; }
   }
   function submit(e) {
@@ -516,15 +703,19 @@ const Ops = (() => {
     m.onclick = (e) => { copy(e); click(e); };
     m.oninput = input; m.onchange = input; m.onsubmit = submit;
   }
-  // Esc closes the drawer first, then the rule editor. True when it closed something.
+  // On the document, so Tab is caught even when focus has fallen to the page body after a redraw.
+  if (typeof document.addEventListener === 'function') document.addEventListener('keydown', trapTab);
+  // After any redraw: if a dialog is open and focus is not inside it, put focus back in it.
+  function keepDialogFocus() { const d = $('.dlg'); if (O.modal && d && !d.contains(document.activeElement)) focusDlg(); }
+  // Esc closes the open dialog first, then the rule editor. True when it closed something.
   function escape() {
-    if (O.drawer) { O.drawer = null; O.edit = null; O.confirm = null; repaint(); return true; }
+    if (O.modal) { closeModal(); return true; }
     if (O.pol) { O.pol = null; O.edit = null; repaint(); return true; }
     return false;
   }
   // A new page: forget what was half done there.
-  function reset() { O.confirm = null; O.note = null; O.edit = null; O.drawer = null; O.reason = ''; }
+  function reset() { O.confirm = null; O.note = null; O.edit = null; O.modal = null; O.reason = ''; }
 
-  return { viewQueue, viewHolds, viewActivity, machineCell, machinesExtra, holdLine, queueCard, counts, bind, escape, reset, state: O, allowed, actionWord, plainFail,
-    waitReason, waitForRun, machineProblem, stoppedReporting, nextFree, statusResult, replacement };
+  return { isFull, fullWord, viewQueue, viewHolds, viewActivity, mstat, machineActs, machinesNote, machinesExtra, activeHolds, projName, queueDetail, counts, bind, keepDialogFocus, trapTab, escape, reset, state: O, allowed, actionWord, plainFail,
+    waitReason, waitForRun, heldCount, machineProblem, stoppedReporting, nextFree, statusResult, replacement };
 })();

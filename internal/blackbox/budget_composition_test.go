@@ -59,15 +59,16 @@ const (
 	compMeasured = 220 // measured ticks after warmup (240 total ~ one simulated hour)
 
 	// compMaxBytesPerTick bounds average heap BYTES allocated per tick. This is a
-	// test bound (not a documented budget number); the measured figure is ~68 KiB
-	// per tick, and the limit keeps ~3.8x headroom so a cardinality/scan
-	// regression that balloons allocations fails the gate. See the report.
-	compMaxBytesPerTick = 256 << 10
+	// test bound (not a documented budget number); the measured figure is ~73 KB
+	// per tick, and the limit is about 2x so a cardinality/scan regression that
+	// doubles allocations fails the gate. Skipped under the race detector.
+	compMaxBytesPerTick = 150000
 	// compMaxRetainedGrowth bounds retained (post-GC) heap growth between the end
 	// of warmup and the end of the run: engines reuse history, the resolver prunes
 	// retired identities, the manifest is capped, so retained state must be flat.
-	// Measured growth is ~24 KiB; the limit keeps generous headroom.
-	compMaxRetainedGrowth = 1 << 20
+	// Measured growth is ~19-24 KiB; it depends on GC pacing, so the limit keeps
+	// about 5x headroom.
+	compMaxRetainedGrowth = 128 << 10
 	// compMaxGoroutineGrowth bounds goroutine growth across the run. Each tick's
 	// workers deliver within the tick, so the count must return to baseline.
 	compMaxGoroutineGrowth = 4
@@ -538,12 +539,6 @@ func (r *compRig) tick() {
 	r.rec.Tick(r.clk.now())
 }
 
-// tickBy advances the fake clock by d and runs the real Recorder.Tick.
-func (r *compRig) tickBy(d time.Duration) {
-	r.clk.advance(d)
-	r.rec.Tick(r.clk.now())
-}
-
 // readLastSample reads the newest sample line back from the real Store, proving
 // the write path produced it.
 func (r *compRig) readLastSample() Sample {
@@ -578,8 +573,8 @@ func buildCompReadings(s *compCounterSource) {
 	}
 	// iis: the selected pool's worker (gauges).
 	s.add(`\W3SVC_W3WP(100_PayrollPool)\Active Requests`, 7)
-	s.add(`\W3SVC_W3WP(100_PayrollPool)\Active Threads`, 9)
-	s.add(`\WAS_W3WP(100_PayrollPool)\Ping Response Latency`, 2)
+	s.add(`\W3SVC_W3WP(100_PayrollPool)\Active Threads Count`, 9)
+	s.add(`\WAS_W3WP(100_PayrollPool)\Health Ping Reply Latency`, 2)
 	// clr: selected Framework instance "w3wp" (PID 100) plus an unselected one.
 	for _, inst := range []string{"w3wp", "w3wp#1"} {
 		pid := 100.0
@@ -636,7 +631,7 @@ func buildCompReadings(s *compCounterSource) {
 	s.addRate(`\ASP.NET\Requests Rejected`, 0, 0)
 	s.add(`\ASP.NET\Request Wait Time`, 3)
 	s.add(`\ASP.NET\Application Restarts`, 0)
-	s.add(`\ASP.NET Applications(__Total__)\Requests Current`, 5)
+	s.add(`\ASP.NET\Requests Current`, 5)
 	// diskCpu: one physical disk plus the processor aggregates.
 	dpre := `\PhysicalDisk(0 C:)\`
 	s.add(dpre+"Avg. Disk sec/Read", 0.001)
@@ -657,7 +652,7 @@ type compEventSource struct {
 	n  uint64
 }
 
-func (f *compEventSource) query(channel uint8, afterID uint64, floor time.Time, budget int, deadline time.Time) (eventChannelRead, error) {
+func (f *compEventSource) query(channel uint8, afterID uint64, floor time.Time, budget int) (eventChannelRead, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if budget <= 0 {
@@ -725,21 +720,20 @@ func TestCompositionFootprintGate(t *testing.T) {
 
 	// Allocated BYTES per tick (not just count): a cardinality/scan regression
 	// that balloons allocations must fail even if the count looks similar.
-	if bytesPerTick > compMaxBytesPerTick {
+	if !raceEnabled && bytesPerTick > compMaxBytesPerTick {
 		t.Errorf("%d bytes/tick exceeds the gate bound %d", bytesPerTick, compMaxBytesPerTick)
 	}
 	// Retained state must be flat across the run.
-	if retainedGrowth > compMaxRetainedGrowth {
+	if !raceEnabled && retainedGrowth > compMaxRetainedGrowth {
 		t.Errorf("retained heap grew %d bytes over the run; bound %d", retainedGrowth, compMaxRetainedGrowth)
 	}
 	// Goroutines must not grow across many ticks.
 	if endGoroutines > baseGoroutines+compMaxGoroutineGrowth {
 		t.Errorf("goroutines grew %d -> %d over %d ticks", baseGoroutines, endGoroutines, compMeasured)
 	}
-	// Per-group duration bound: the real groupCollector marks any group over
-	// budgetMaxGroup (1 s) slow. A calm composition must mark none.
-	if slow := r.budget.SlowGroups(); len(slow) != 0 {
-		t.Errorf("groups over the 1 s per-group budget: %v", slow)
+	// A calm composition needs no throttled markers.
+	if marks := eventsOfKinds(r.store.Manifest(), EventThrottled); len(marks) != 0 {
+		t.Errorf("markers in calm composition: %v", marks)
 	}
 	// Loose wall proxy for the 75 ms/tick CPU budget (real CPU asserted below on
 	// Windows). A calm tick must not block.
@@ -851,24 +845,26 @@ func compAnySampleHasLogs(r *compRig) bool {
 
 // --- adverse cases ----------------------------------------------------------
 
-// TestCompositionStalledSourceBounded proves a blocked provider costs at most one
-// group budget per tick through the REAL recorder, the other groups still run,
+// TestCompositionStalledSourceBounded proves a blocked provider holds one
+// slot through the real recorder, the other groups still run,
 // goroutines do not grow, and Close skips a source whose worker is still inside.
 func TestCompositionStalledSourceBounded(t *testing.T) {
 	r := newCompRig(t, compOpts{stall: true})
 	defer close(r.stall.release)
 
-	// First tick: the stalled worker hits the 1 s deadline; the tick is bounded
-	// and the healthy groups still land.
+	// First tick: the stalled worker reaches the round boundary while the
+	// healthy groups still land.
 	t0 := time.Now()
+	r.rec.roundDeadline = t0.Add(100 * time.Millisecond)
 	r.tick()
+	r.rec.roundDeadline = time.Time{}
 	first := time.Since(t0)
-	if first > 3*budgetMaxGroup {
+	if first > 3*groupSerialWait {
 		t.Fatalf("first tick took %v with a stalled source, want about one group budget", first)
 	}
 	s := r.readLastSample()
-	if !missingHas(s, "compStall: slow") {
-		t.Fatalf("Missing = %v, want compStall: slow", s.Missing)
+	if !missingHas(s, "compStall: busy") {
+		t.Fatalf("Missing = %v, want compStall: busy", s.Missing)
 	}
 	if s.HTTP == nil || s.MemPressure == nil {
 		t.Fatalf("healthy groups stopped while another stalled: missing=%v", s.Missing)
@@ -878,17 +874,15 @@ func TestCompositionStalledSourceBounded(t *testing.T) {
 	for i := 0; i < 40; i++ {
 		t0 := time.Now()
 		r.tick()
-		if d := time.Since(t0); d > 3*budgetMaxGroup {
+		if d := time.Since(t0); d > 3*groupSerialWait {
 			t.Fatalf("tick %d took %v; a busy slot must not re-block", i, d)
 		}
 		s := r.readLastSample()
-		// From the tick after the timeout the still-outstanding worker is reported
-		// as busy (it is not timed again, so it is never put on probation).
+		// The outstanding worker remains busy while the siblings continue.
 		if !missingHas(s, "compStall: busy") {
 			t.Fatalf("tick %d Missing = %v, want compStall: busy", i, s.Missing)
 		}
 		// The mandatory siblings keep running while the stalled provider is busy.
-		// (Optional groups are correctly skipped by the budget after a slow group.)
 		if s.MemPressure == nil || s.DiskCPU == nil {
 			t.Fatalf("tick %d: mandatory groups stopped: missing=%v", i, s.Missing)
 		}
@@ -972,8 +966,8 @@ func TestCompositionProcessChurnStableRates(t *testing.T) {
 	if cached > live {
 		t.Errorf("resolver cache %d exceeds live set %d under churn (must prune)", cached, live)
 	}
-	if slow := r.budget.SlowGroups(); len(slow) != 0 {
-		t.Errorf("groups marked slow under churn: %v", slow)
+	if marks := eventsOfKinds(r.store.Manifest(), EventThrottled); len(marks) != 0 {
+		t.Errorf("markers under churn: %v", marks)
 	}
 }
 
@@ -1017,42 +1011,8 @@ func TestCompositionFailedFactoryRecovers(t *testing.T) {
 	}
 }
 
-// TestCompositionProbationAndMissingReadings drives the real Recorder.Tick: an
-// optional group that was slow twice is named "tcp: slow" and sits out for the
-// time box; a missing self reading is calm (it never widens the interval); when
-// the probation has passed the group is tried again and a fast run clears it.
-func TestCompositionProbationAndMissingReadings(t *testing.T) {
-	r := newCompRig(t, compOpts{})
-	r.tick()
-	r.tick()
-	r.budget.GroupTiming("tcp", 2*time.Second, true)
-	r.budget.GroupTiming("tcp", 2*time.Second, true)
-
-	r.self.set(SelfReading{}, false)
-	for i := 0; i < 12; i++ {
-		r.tick()
-		if s := r.readLastSample(); !missingHas(s, "tcp: slow") {
-			t.Fatalf("tick %d: optional group ran during its probation: missing=%v", i, s.Missing)
-		}
-	}
-	if got := r.budget.EffectiveInterval(); got != compInterval {
-		t.Fatalf("missing readings moved the interval to %d", got)
-	}
-
-	// The probation is 10 minutes; run past it.
-	for i := 0; i < int(budgetProbation/(compInterval*time.Second))+2; i++ {
-		r.tick()
-	}
-	if s := r.readLastSample(); missingHas(s, "tcp: slow") || missingHas(s, "tcp") {
-		t.Fatalf("group still skipped after the probation: missing=%v", s.Missing)
-	}
-	if slow := r.budget.SlowGroups(); len(slow) != 0 {
-		t.Fatalf("a fast run must clear the probation: %v", slow)
-	}
-}
-
 // TestCompositionOverReadingWidensThenSteps: an over-budget self reading widens
-// the real recorder's interval after two windows; calm readings step it back
+// the optional cadence after two windows; calm readings step it back
 // after five.
 func TestCompositionOverReadingWidensThenSteps(t *testing.T) {
 	r := newCompRig(t, compOpts{})
@@ -1060,14 +1020,14 @@ func TestCompositionOverReadingWidensThenSteps(t *testing.T) {
 	for i := 0; i < budgetWarmupCycles+budgetWindowTicks*budgetOverWindows; i++ {
 		r.tick()
 	}
-	if got := r.budget.EffectiveInterval(); got != 2*compInterval {
+	if got := r.budget.OptionalInterval(); got != 2*compInterval {
 		t.Fatalf("effective interval = %d, want %d after two over windows", got, 2*compInterval)
 	}
 	r.self.set(rdCalm, true)
 	for i := 0; i < budgetWindowTicks*budgetCalmWindows+1; i++ {
-		r.tickBy(30 * time.Second)
+		r.tick()
 	}
-	if got := r.budget.EffectiveInterval(); got != compInterval {
+	if got := r.budget.OptionalInterval(); got != compInterval {
 		t.Fatalf("effective interval = %d, want back at %d after calm windows", got, compInterval)
 	}
 }

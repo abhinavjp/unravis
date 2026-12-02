@@ -529,6 +529,9 @@ export const BB_REFUSAL: Record<string, string> = {
   'busy-here': 'Another change to the Blackbox on this PC is still running. Try again when it has finished.',
   'list-damaged': 'The saved Blackbox list is damaged and was left as it is.',
   'list-unavailable': 'The saved Blackbox list could not be opened.',
+  'redis-needs-keeper': "The recorder's key keeper is needed to save the Redis password and to install or update the Blackbox.",
+  'redis-password-invalid': 'That password cannot be saved. Use 1 to 256 characters with no control characters.',
+  'mongo-not-trusted': 'Another program uses the MongoDB port, so the sign-in was not sent. Nothing was saved. Press Check again once that is sorted out.',
   'key-not-saved': 'The Blackbox was installed, but Unravis could not save its read key. Remove it from this PC and install it again.',
   // The server refused the settings and did not say which field. Every such refusal is checked before
   // anything is written, so nothing was changed (UX-4).

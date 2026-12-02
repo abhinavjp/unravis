@@ -73,7 +73,7 @@ var commands = []command{
 	{Path: []string{"queue", "list"}, Hidden: true, Run: forward([]string{"queue", "list"}, false)},
 	{Path: []string{"machines"}, Group: gLook, Usage: "machines [list] [--state-dir DIR] [--json]",
 		Summary: "List the machines that run this project's work",
-		Run:     groupRun("machines", []string{"list", "drain", "resume", "allow", "deny", "label", "enrol"}, forward([]string{"machines", "list"}, false))},
+		Run:     groupRun("machines", []string{"list", "drain", "pause", "slots", "start", "resume", "allow", "deny", "label", "enrol"}, forward([]string{"machines", "list"}, false))},
 	{Path: []string{"machines", "list"}, Hidden: true, Run: forward([]string{"machines", "list"}, false)},
 	{Path: []string{"policy", "show"}, Group: gLook, Usage: "policy show <owner/name> [--state-dir DIR] [--json]",
 		Summary: "Show which machines may run a project", Run: forward([]string{"policy", "show"}, false)},
@@ -85,9 +85,9 @@ var commands = []command{
 		Summary: "Compare the local runs with what GitHub says", Run: forward([]string{"compare"}, true)},
 
 	// ---- Ship
-	{Path: []string{"promote"}, Group: gShip, Usage: "promote [develop] [--project P] [--up-to SHA] [--dry-run] [--no-merge]",
+	{Path: []string{"promote"}, Group: gShip, Usage: "promote [develop] [--project P] [--up-to SHA] [--dry-run] [--no-merge] [--no-user-visible-change REASON]",
 		Summary: "Promote develop to master with one pull request (checks the freeze first)", Run: cmdPromote},
-	{Path: []string{"release"}, Group: gShip, Usage: "release <rc|stable> [--version V] [--dry-run] [--yes] | release --status [--json]",
+	{Path: []string{"release"}, Group: gShip, Usage: "release <rc|stable> [--version V] [--dry-run] [--yes] [--no-user-visible-change REASON] | release --status [--json]",
 		Summary: "Cut a release candidate or a stable release (checks the freeze first)", Run: cmdRelease},
 	{Path: []string{"rollback"}, Group: gShip, Usage: "rollback <step>",
 		Summary:   "Roll a step back",
@@ -109,9 +109,12 @@ var commands = []command{
 
 	// ---- Machines and policy
 	{Path: []string{"machines", "drain"}, Group: gMachines, Usage: "machines drain <name> [--state-dir DIR]",
-		Summary: "Finish what runs, take nothing new", Action: "machines.drain", Run: cmdMachinesDrain},
+		Summary: "Finish running jobs, then stop; never kill them", Action: "machines.drain", Run: cmdMachinesDrain},
+	{Path: []string{"machines", "pause"}, Group: gMachines, Usage: "machines pause <name> [--hold-build] [--state-dir DIR] [--json]", Summary: "Stop new jobs; --hold-build holds running jobs after their current step", Action: "machines.pause", Run: forward([]string{"machines", "pause"}, false)},
+	{Path: []string{"machines", "slots"}, Group: gMachines, Usage: "machines slots <name> <N> [--state-dir DIR] [--json]", Summary: "Set job slots from 1 to 64", Action: "machines.slots", Run: forward([]string{"machines", "slots"}, false)},
+	{Path: []string{"machines", "start"}, Group: gMachines, Usage: "machines start <name> [--state-dir DIR] [--json]", Summary: "Start an offline agent on this PC if it was started here before", Action: "machines.start", Run: forward([]string{"machines", "start"}, false)},
 	{Path: []string{"machines", "resume"}, Group: gMachines, Usage: "machines resume <name> [--state-dir DIR] [--json]",
-		Summary: "Withdraw a drain the machine has not acted on", Action: "machines.resume", Run: forward([]string{"machines", "resume"}, false)},
+		Summary: "Lift a pause or drain mark; report if the whole queue is paused", Action: "machines.resume", Run: forward([]string{"machines", "resume"}, false)},
 	{Path: []string{"machines", "allow"}, Group: gMachines, Usage: "machines allow <name> --project owner/name [--force] [--dry-run] [--json]",
 		Summary: "Let a machine run a project", Action: "machines.allow", Run: forward([]string{"machines", "allow"}, false)},
 	{Path: []string{"machines", "deny"}, Group: gMachines, Usage: "machines deny <name> --project owner/name [--force] [--dry-run] [--json]",

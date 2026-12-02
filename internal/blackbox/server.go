@@ -14,6 +14,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"api-audit-explorer/internal/bbsql"
 )
 
 // TimeHeader carries the recorder's clock on every answer. A reader compares it
@@ -74,6 +76,9 @@ type SQLStatus struct {
 	State    string     `json:"state"`
 	LastOK   *time.Time `json:"lastOK,omitempty"`
 	Failures int        `json:"failures"`
+	// Reason is the closed-set word of the last failed connect (BL-811, bbsql.FailReasons). It is read for `sql-status` only: it is
+	// never written to /status, so the plain-HTTP document keeps its four fields.
+	Reason string `json:"-"`
 }
 
 // ServerOptions wire the status server.
@@ -346,6 +351,7 @@ func readSQLStatus(folder string, now time.Time) SQLStatus {
 		State    *string    `json:"state"`
 		LastOK   *time.Time `json:"lastOK"`
 		Failures *int       `json:"failures"`
+		Reason   *string    `json:"reason"` // BL-811, optional; an old file has none
 	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
@@ -377,30 +383,40 @@ func readSQLStatus(folder string, now time.Time) SQLStatus {
 	if st.LastOK != nil && st.LastOK.IsZero() {
 		return off
 	}
+	// The reason is a courtesy: a word outside the closed set, or one that does not fit the state, is dropped and the rest of the
+	// record is kept (an old or odd reason must never blank the SQL status).
+	if p.Reason != nil && bbsql.ValidReason(*p.Reason) && (st.State == "backing-off" || st.State == "auto-off" || st.State == "denied") {
+		st.Reason = *p.Reason
+	}
 	return st
 }
 
 func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 	now := s.now().UTC()
-	m := s.o.Store.Manifest()
-	st := s.o.Recorder.Status(now)
-	doc := StatusDoc{
-		Format: FormatVersion, Time: now, Name: s.o.Config.Name, Version: m.Version, Host: m.Host,
-		State: st.State, Run: st.RunID, IntervalSeconds: s.o.Config.IntervalSeconds, Started: st.Started,
-		FirstSample: m.FirstSample, LastSample: m.LastSample,
-		Samples: m.SampleCount(), Files: len(m.Files), Bytes: m.TotalBytes(), Gaps: len(m.Gaps),
-		MinFreePercent: s.o.Config.MinFreePercent, KeepDays: s.o.Config.KeepDays, MaxGB: s.o.Config.MaxGB,
-		ManifestOK: s.o.Store.ManifestWritable(), WriteOK: st.WriteOK, Probe: Probe{Enabled: false},
-		SQL: readSQLStatus(s.o.Config.Folder, now),
-	}
+	doc := BuildStatusDoc(now, s.o.Config, s.o.Store.Manifest(), s.o.Recorder.Status(now), s.o.Store.ManifestWritable())
 	if s.o.Update != nil {
 		doc.Update = s.o.Update()
+	}
+	s.writeJSON(w, http.StatusOK, doc)
+}
+
+// BuildStatusDoc is the one place the /status document is put together, shared by the HTTP handler and the offline
+// `unravis-blackbox status`. The caller adds Update, which only a running recorder knows.
+func BuildStatusDoc(now time.Time, cfg Config, m Manifest, st RecorderStatus, manifestOK bool) StatusDoc {
+	doc := StatusDoc{
+		Format: FormatVersion, Time: now, Name: cfg.Name, Version: m.Version, Host: m.Host,
+		State: st.State, Run: st.RunID, IntervalSeconds: cfg.IntervalSeconds, Started: st.Started,
+		FirstSample: m.FirstSample, LastSample: m.LastSample,
+		Samples: m.SampleCount(), Files: len(m.Files), Bytes: m.TotalBytes(), Gaps: len(m.Gaps),
+		MinFreePercent: cfg.MinFreePercent, KeepDays: cfg.KeepDays, MaxGB: cfg.MaxGB,
+		ManifestOK: manifestOK, WriteOK: st.WriteOK, Probe: Probe{Enabled: false},
+		SQL: readSQLStatus(cfg.Folder, now),
 	}
 	if st.FreeKnown {
 		p := st.FreePercent
 		doc.FreePercent = &p
 	}
-	s.writeJSON(w, http.StatusOK, doc)
+	return doc
 }
 
 // handleDiag serves the newest part of the diagnostics log as plain text.
@@ -468,7 +484,7 @@ var errRecordingRefused = errors.New("recording entry refused")
 // only adds filesystem containment underneath them.
 func openRecordingFile(dir, name string) (*os.File, error) {
 	fi, err := os.Lstat(dir)
-	if err != nil || !fi.IsDir() || fi.Mode()&(os.ModeSymlink|os.ModeIrregular) != 0 {
+	if err != nil || !fi.IsDir() || IsLinkAt(fi.Mode(), dir, "") {
 		return nil, errRecordingRefused
 	}
 	root, err := os.OpenRoot(dir)
@@ -485,7 +501,7 @@ func openRecordingFile(dir, name string) (*os.File, error) {
 		f.Close()
 		return nil, err
 	}
-	if li.Mode()&(os.ModeSymlink|os.ModeIrregular) != 0 {
+	if IsLinkAt(li.Mode(), dir, name) {
 		f.Close()
 		return nil, errRecordingRefused
 	}
@@ -494,7 +510,7 @@ func openRecordingFile(dir, name string) (*os.File, error) {
 		f.Close()
 		return nil, err
 	}
-	if !st.Mode().IsRegular() || !os.SameFile(li, st) {
+	if !IsPlainFileAt(st.Mode(), dir, name) || !os.SameFile(li, st) {
 		f.Close()
 		return nil, errRecordingRefused
 	}

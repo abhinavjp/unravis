@@ -58,7 +58,7 @@ details[open]>summary.lg-srow .lg-at::after{content:"  ▾"}
 .lg-logd .lg-srow{grid-template-columns:minmax(0,1fr) auto}
 
 /* where it stopped */
-.lg-fail{border:1px solid var(--bad);border-left-width:4px;border-radius:var(--r-ctl);padding:10px 14px;margin:6px 0 4px;background:var(--surface)}
+.lg-fail{border:1px solid var(--bad);border-radius:var(--r-ctl);padding:10px 14px;margin:6px 0 4px;background:var(--bad-bg)}
 .lg-fail .lg-ft{font-weight:600;color:var(--bad)}.lg-fail .lg-fm{margin:2px 0 6px}
 .lg-fail .lg-fnext{margin:8px 0 0;color:var(--text)}
 .lg-fctx{font-family:var(--font-mono);font-size:var(--fs-sm);background:var(--log-bg);color:var(--log-tx);border-radius:var(--r-ctl);padding:6px 8px;margin:0 0 8px;overflow-x:auto}
@@ -86,7 +86,7 @@ details[open]>summary.lg-srow .lg-at::after{content:"  ▾"}
 .lg-tsum .lg-tag{font-weight:600}
 .lg-trun{margin-bottom:22px}
 .lg-suite{border-bottom:1px solid var(--line)}
-.lg-suite.lg-bad{border-left:3px solid var(--bad);padding-left:8px}
+.lg-suite.lg-bad{border-color:var(--bad)}
 .lg-suite .lg-srow{grid-template-columns:auto minmax(0,1fr) auto}
 .lg-sbody{padding:0 0 10px 30px}
 .lg-tf{margin:6px 0}

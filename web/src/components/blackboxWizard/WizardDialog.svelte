@@ -25,6 +25,7 @@
     onPrimary,
     enterNeedsButton = false,
     fixedHeight = false,
+    flat = false,
     header,
     rail,
     body,
@@ -39,6 +40,7 @@
     onPrimary: () => void;     // Enter, when it is allowed
     fixedHeight?: boolean;     // true for the Place wizard: one height for every step, so the buttons stay where the pointer is
     enterNeedsButton?: boolean; // true on the step whose primary button really does the work: Enter then acts only on that button itself
+    flat?: boolean;            // opt-in (Redis connect): no corner close, the rail row is not shown (the header carries the steps), wider, the prototype's paddings
     header: Snippet;
     rail: Snippet;
     body: Snippet;
@@ -255,10 +257,10 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<dialog class="pop" class:fixed={fixedHeight} bind:this={dialog} aria-labelledby={titleId} oncancel={onCancel} onclose={onClose} onkeydown={onKey}>
+<dialog class="pop" class:fixed={fixedHeight} class:flat bind:this={dialog} aria-labelledby={titleId} oncancel={onCancel} onclose={onClose} onkeydown={onKey}>
   <div class="frame">
     <div class="shell" inert={leaving} bind:this={shell} tabindex="-1">
-      <button type="button" class="x" aria-label={labels.close} onclick={handleLeaveRequest}>&times;</button>
+      {#if !flat}<button type="button" class="x" aria-label={labels.close} onclick={handleLeaveRequest}>&times;</button>{/if}
       <div class="shell-rail">{@render rail()}</div>
       <div class="shell-head">{@render header()}</div>
       <div class="shell-body">{@render body()}</div>
@@ -310,6 +312,14 @@
   dialog.pop.fixed .shell { height: min(700px, calc(100vh - 50px)); height: min(700px, calc(100dvh - 50px)); }
   .shell-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); padding: var(--space-4) var(--space-6); border-top: 1px solid var(--hairline); background: var(--surface); }
 
+  /* Opt-in "flat" shell (Redis connect): head with the steps, scrolling body, fixed foot, the approved prototype's width and paddings. */
+  dialog.pop.flat { width: min(760px, calc(100vw - 32px)); }
+  dialog.pop.flat .shell { grid-template-rows: auto minmax(0, 1fr) auto; }
+  dialog.pop.flat .shell-rail { display: none; }
+  dialog.pop.flat .shell-head { gap: var(--space-3); padding: var(--space-8) var(--space-8) var(--space-4); border-bottom: 0; }
+  dialog.pop.flat .shell-body { gap: var(--space-6); padding: var(--space-6) var(--space-8); }
+  dialog.pop.flat .shell-foot { padding: var(--space-4) var(--space-8); }
+
   /* The close button sits in the top corner, 40px square. */
   .x { position: absolute; top: var(--space-3); right: var(--space-3); z-index: 2; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; color: var(--text-2); background: transparent; border: 1px solid transparent; border-radius: var(--radius-sm); font-size: var(--fs-6); line-height: 1; }
   .x:hover { color: var(--text); background: var(--surface-2); }
@@ -339,6 +349,10 @@
     .shell-body { padding: var(--space-4); }
     .shell-foot { padding: var(--space-3) var(--space-4); }
     .busy-note { left: var(--space-4); right: var(--space-4); }
+    dialog.pop.flat { width: 100vw; }
+    dialog.pop.flat .shell-head { padding: var(--space-4) var(--space-4) var(--space-3); }
+    dialog.pop.flat .shell-body { gap: var(--space-5); padding: var(--space-4); }
+    dialog.pop.flat .shell-foot { padding: var(--space-3) var(--space-4); }
   }
 
   @media (prefers-reduced-motion: reduce) {

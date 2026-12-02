@@ -87,6 +87,8 @@ type fakeEnv struct {
 	log       []string
 	// hashFor, when set, answers FileSHA256 for the paths it knows (ok true).
 	hashFor func(path string) (string, bool)
+	// hashErr, when set, is asked before every FileSHA256; a non-nil answer is the read's error.
+	hashErr func(path string) error
 	// aliveFails is how many ProbeAlive calls fail first; alive counts the calls.
 	aliveFails int
 	alive      int
@@ -104,6 +106,11 @@ func (e *fakeEnv) SecureDir(dir string, usersRead bool) error {
 func (e *fakeEnv) PortFree(string, int) error  { return e.portErr }
 func (e *fakeEnv) FolderWritable(string) error { return e.folder }
 func (e *fakeEnv) FileSHA256(p string) (string, error) {
+	if e.hashErr != nil {
+		if err := e.hashErr(p); err != nil {
+			return "", err
+		}
+	}
 	if e.hashFor != nil {
 		if h, ok := e.hashFor(p); ok {
 			return h, nil
@@ -1167,4 +1174,25 @@ func TestInstallUndoRemovesRecordingsTheServiceWrote(t *testing.T) {
 			t.Fatal("pre-existing folder removed")
 		}
 	})
+}
+
+// A log folder too large to read in full is reported on the snapshot result, so a partial copy is never presented as
+// complete (SWP-1129-1 review).
+func TestSnapshotSaysWhenTheLogScanWasCutShort(t *testing.T) {
+	cfg, logs := snapRig(t)
+	cfg.Record.CopyLogsOnSnapshot = true
+	writeLog(t, logs, "u_ex.log")
+	res, err := Snapshot(cfg, time.Now(), SnapshotOptions{Disk: fixedDisk{free: 1 << 30}})
+	if err != nil || res.LogsTruncated {
+		t.Fatalf("a small folder reported as cut short: %+v %v", res, err)
+	}
+	for i := 0; i <= logMaxVisited; i++ {
+		if err := os.WriteFile(filepath.Join(logs, fmt.Sprintf("f%05d.txt", i)), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	res, err = Snapshot(cfg, time.Now().Add(time.Minute), SnapshotOptions{Disk: fixedDisk{free: 1 << 30}})
+	if err != nil || !res.LogsTruncated {
+		t.Fatalf("a folder over the scan budget was not reported: %+v %v", res, err)
+	}
 }

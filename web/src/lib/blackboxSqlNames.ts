@@ -29,11 +29,22 @@ const PLAIN: Record<string, Entry> = {
   'ag.notSynchronizing': { name: 'Availability databases not synchronizing', meaning: 'How many local databases got no changes from the other copy. Above zero is worth a look.' },
   'ag.synchronizing': { name: 'Availability databases synchronizing', meaning: 'How many got changes but had not caught up yet. Normal for a copy that commits later.' },
   'ag.synchronized': { name: 'Availability databases synchronized', meaning: 'How many were fully caught up with the other copy.' },
-  'ag.other': { name: 'Availability databases reverting or starting', meaning: 'How many were in a state that is neither synchronizing nor synchronized.' }
+  'ag.other': { name: 'Availability databases reverting or starting', meaning: 'How many were in a state that is neither synchronizing nor synchronized.' },
+  'waiting.tasks': { name: 'Tasks waiting right now', meaning: 'How many tasks were in a wait at that moment, all wait types together. Tasks that are running do not count.' },
+  'waiting.blocked': { name: 'Waiting tasks held up by a lock', meaning: 'How many of the waiting tasks were held up by a session that held a lock. Not drawn for a reading that was cut at the row limit.' },
+  'waiting.maxWaitMs': { name: 'Longest wait of any task', meaning: 'The longest time one waiting task had been in its wait at that moment. Not drawn for a reading that was cut at the row limit.' },
+  'waiting.maxBlockMs': { name: 'Longest lock hold-up of any task', meaning: 'The longest time one task had been held up by a lock at that moment. Not drawn for a reading that was cut at the row limit.' },
+  'locks.total': { name: 'Locks held or asked for', meaning: 'How many locks existed at that moment, all databases together. Only the number is stored, never what was locked.' },
+  'locks.notGranted': { name: 'Locks asked for but not granted', meaning: 'How many lock requests had not yet been given the lock or the change of lock. A number above zero for long is worth a look. Not drawn for a reading that was cut at the row limit.' },
+  'health.deadlocks': { name: 'Deadlocks', meaning: 'How many deadlocks the server recorded in this stretch. The server ends one of the two sessions in each deadlock.' },
+  'health.longWaits': { name: 'Long waits reported by the server', meaning: 'How many waits the server itself flagged as long in this stretch.' },
+  'health.longWaitMax': { name: 'Longest long wait reported', meaning: 'The longest of the long waits the server flagged in this stretch.' }
 };
 
 /** Lines about a named thing, by "<kind>.<field>"; the thing is shown after the name. */
 const NAMED: Record<string, Entry> = {
+  'waitingByType.tasks': { name: 'Tasks waiting in wait type', meaning: 'How many tasks were in this wait type at that moment. SQL Server names each kind of wait.' },
+  'locksByType.count': { name: 'Locks of type', meaning: 'How many locks of this resource type existed at that moment. Only the busiest types are drawn.' },
   'requestsByWait.tasks': { name: 'Requests in wait type', meaning: 'How many requests were in this wait type at that moment. SQL Server names each kind of wait.' },
   'waits.deltaMs': { name: 'Wait time added (wait stats)', meaning: 'Time requests spent in this wait type since the last reading. Added over all requests, so it can exceed the time that passed.' },
   'waits.deltaTasks': { name: 'Waits ended (wait stats)', meaning: 'How many waits of this wait type ended since the last reading.' },
@@ -65,6 +76,10 @@ export function sqlDmvLine(key: string): SqlDmvName | null {
     const m = /^db(\d+)$/.exec(p[2]);
     const e = own(DB_FIELD, field);
     return m && e ? { name: e.name, where: 'database ' + m[1], meaning: e.meaning } : null;
+  }
+  if (p.length === 4 && kind === 'locksByDb' && field === 'count') {
+    const m = /^db(\d+)$/.exec(p[2]);
+    return m ? { name: 'Locks in a database', where: 'database ' + m[1], meaning: 'How many locks existed in this database at that moment. The database is shown by its number. Only the busiest databases are drawn.' } : null;
   }
   if (p.length === 4) {
     const e = own(NAMED, kind + '.' + field);

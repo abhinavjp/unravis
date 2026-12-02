@@ -1,9 +1,9 @@
 <script lang="ts">
   import { timeZone } from '../lib/timeZone.svelte';
   import { formatTime } from '../lib/time';
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import {
-    applyWait, blackboxApi, defaultSettings, fieldProblemNow, needsReload, pcControls, refusalText, settingsChanges, settingsProblem, shownTime,
+    applyWait, blackboxApi, defaultSettings, fieldProblemNow, needsReload, pcControls, refusalText, settingsChanges, settingsProblem, shownTime, wholePercent,
     type BlackboxItem, type BlackboxList, type Settings, type SettingsProblem, type SnapshotAnswer, type ThisPc, shownBytes
   } from '../lib/blackbox';
   import { BB_REFUSAL, BB_TEXT as T, ageWords, applyChangePart, intervalWords, stateNextFor } from '../lib/copy/blackboxCopy';
@@ -20,7 +20,14 @@
   import BlackboxCharts from './BlackboxCharts.svelte';
   import SqlCollect from './BlackboxSqlCollect.svelte';
   import StatusCards from './BlackboxStatusCards.svelte';
+  import RedisConnect from './BlackboxRedisConnect.svelte';
+  import MongoConnect from './BlackboxMongoConnect.svelte';
   import { BBC_TEXT } from '../lib/copy/blackboxChartsCopy';
+  import Tour from './Tour.svelte';
+  import { connectStepFromCards, fullStepsFor, markConnectSeen, markTourSeen, shouldOpenConnect, tourIsOpen, withConnectStep, type TourStep } from '../lib/blackboxTour';
+  import { techCards } from '../lib/blackboxStatus';
+  import { TOUR_TEXT as TT } from '../lib/copy/blackboxTourCopy';
+  import { chartsTour, startFullTour, tourRequest } from '../lib/blackboxTourRun.svelte';
   import WizardDialog from './blackboxWizard/WizardDialog.svelte';
 
   // The Blackbox page: the list with a sticker per state, the Place pop-up, Add by folder, share or address, a status
@@ -44,6 +51,92 @@
   let placeOpen = $state(false);
   // The charts pop-up, for one Blackbox. It opens over the drawer and closing it leaves the drawer as it was.
   let chartsFor = $state<BlackboxItem | null>(null);
+  let redisOpen = $state(false);
+  let redisOpener: HTMLElement | undefined;
+  let mongoOpen = $state(false);
+  let mongoOpener: HTMLElement | undefined;
+
+  // ---- The full tour (8 steps). The launcher buttons ask through blackboxTourRun; this panel owns the layers, so it opens what each step needs and runs the shared Tour. ----
+  const RUNNING_STATES = ['running', 'running-late', 'disk-low', 'clock-differs'];
+  let fullSteps = $state.raw<TourStep[] | null>(null);
+  let fullLauncher = $state.raw<HTMLElement | null>(null);
+  // `connect` is true when the steps hold the Connect step, so finishing the tour marks it seen for that server.
+  let fullRun: { item: BlackboxItem | null; charts: boolean; statusId: string | null; openedPanel: boolean; connect: boolean } | null = null;
+  // The server the tour walks: the first running one that has a recording to chart, else the first with a recording, else the first in the list.
+  const tourPick = $derived.by(() => {
+    const withCharts = items.filter((i) => i.facts?.lastSample);
+    const best = withCharts.find((i) => RUNNING_STATES.includes(i.state.state)) ?? withCharts[0];
+    return best ? { item: best, charts: true } : { item: items[0] ?? null, charts: false };
+  });
+  // The Connect step for a server: worded for the state of its first Redis or MongoDB card that needs action, null when none does.
+  const connectStepOf = (item: BlackboxItem | null | undefined): TourStep | null =>
+    item ? connectStepFromCards(techCards(item, thisPc, (iso) => shownTime(iso, timeZone.zone))) : null;
+  const statusItem = () => {
+    const v = view;
+    return v.kind === 'status' ? items.find((i) => i.id === v.id) ?? null : null;
+  };
+  function beginTour(steps: TourStep[], run: NonNullable<typeof fullRun>, launcher: HTMLElement | null) {
+    fullRun = run;
+    fullLauncher = launcher;
+    fullSteps = steps;
+  }
+  $effect(() => {
+    if (!tourRequest.pending || !list || loading || fullSteps) return;
+    tourRequest.pending = false;
+    untrack(() => {
+      const statusId = view.kind === 'status' ? view.id : null;
+      const base = { statusId, openedPanel: tourRequest.openedPanel };
+      const only = tourRequest.connectOnly ? connectStepOf(statusItem()) : null;
+      tourRequest.connectOnly = false;
+      if (only) { beginTour([only], { ...base, item: statusItem(), charts: false, connect: true }, tourRequest.launcher); return; }
+      const connect = connectStepOf(tourPick.item);
+      beginTour(withConnectStep(fullStepsFor(tourPick.charts), connect !== null, connect ?? undefined), { ...tourPick, ...base, connect: connect !== null }, tourRequest.launcher);
+    });
+  });
+  // A request nobody picked up (the list never loaded) must not start a tour the next time the panel opens.
+  $effect(() => () => { tourRequest.pending = false; tourRequest.connectOnly = false; });
+  // First visit: opening a server's status pop-up shows the one Connect step once per server and recording start. Not over another tour or dialog.
+  function maybeStartConnect(id: string) {
+    if (fullSteps || tourIsOpen() || chartsFor || placeOpen || redisOpen || mongoOpen) return;
+    const item = statusItem();
+    const first = item?.facts?.firstSample;
+    const step = connectStepOf(item);
+    if (!item || item.id !== id || !first || !step || !shouldOpenConnect(item.id, first)) return;
+    beginTour([step], { item, charts: false, statusId: id, openedPanel: false, connect: true }, null);
+  }
+  // Puts the layer a step needs in place. Layers are not stacked: the status pop-up and the charts are closed again when a step needs a layer below them.
+  async function fullPrepare(step: TourStep) {
+    const item = fullRun?.item ?? null;
+    const wantCharts = step.layer === 'charts' || step.layer === 'happened';
+    if (!wantCharts && chartsFor) { chartsFor = null; await tick(); }
+    if (step.layer === 'status') {
+      if (item && !(view.kind === 'status' && view.id === item.id)) await show({ kind: 'status', id: item.id });
+    } else if (!wantCharts) {
+      if (view.kind !== 'list') await show({ kind: 'list' });
+    } else if (item && fullRun?.charts) {
+      if (view.kind !== 'list') await show({ kind: 'list' });
+      if (!chartsFor || chartsFor.id !== item.id) chartsFor = item;
+      await tick();
+      await (await chartsTour()).prepare(step);
+    }
+  }
+  // Closes only what the tour opened: the charts, a status pop-up that was not open when it started, and the panel itself when the launcher was outside it.
+  async function endFull(seen: boolean) {
+    const run = fullRun;
+    const first = run?.item?.facts?.firstSample;
+    if (seen && run?.charts && run.item && first) markTourSeen(run.item.id, first);
+    if (seen && run?.connect && run.item && first) markConnectSeen(run.item.id, first);
+    chartsFor = null;
+    try {
+      if (run?.statusId && items.some((i) => i.id === run.statusId)) await show({ kind: 'status', id: run.statusId });
+      else if (view.kind !== 'list') await show({ kind: 'list' });
+    } finally {
+      fullSteps = null;
+      fullRun = null;
+    }
+    if (run?.openedPanel) onClose();
+  }
+  const fullFocus = () => document.querySelector<HTMLElement>(view.kind === 'status' ? '.bbs-tutorial button' : '[data-tour="tutorial-panel"]');
   let scanning = $state(false);
   let scanNote = $state('');
   let working = $state('');
@@ -95,6 +188,11 @@
     return items.find((i) => i.id === id) ?? null;
   });
 
+  // The Redis popup never reopens by itself: it closes whenever its mount condition is false.
+  $effect(() => { if (!(current?.thisPc && thisPc.installed)) redisOpen = false; });
+  // The same for the Mongo popup.
+  $effect(() => { if (!(current?.thisPc && thisPc.installed)) mongoOpen = false; });
+
   onMount(() => { void load(); });
 
   /** The words for a failure. It also notes whether the cure is to reload the page. */
@@ -128,6 +226,8 @@
     // Leaving the pop-up from any of its screens goes back to the row it was opened from (D-C-22).
     const leavingStatus = view.kind !== 'list' && view.kind !== 'add' ? view.id : '';
     view = next;
+    redisOpen = false;
+    mongoOpen = false;
     pathNote = '';
     actionNote = '';
     actionError = '';
@@ -164,7 +264,10 @@
     if (view.kind === 'status' && view.id === id && !items.some((i) => i.id === id)) {
       await show({ kind: 'list' });
       scanNote = T.goneFromList;
+      return;
     }
+    await tick();
+    maybeStartConnect(id);
   }
   async function scan() {
     if (scanning) return;
@@ -330,6 +433,7 @@
         <button type="button" class="primary-button" onclick={() => { placeOpen = true; }}>{T.place}</button>
         <button type="button" class="secondary-button" disabled={scanning} onclick={scan}>{T.scanPc}</button>
         <button type="button" class="quiet-button" onclick={() => show({ kind: 'add', location: '', name: '' })}>{T.addExisting}</button>
+        <button type="button" class="secondary-button bb-tutorial" data-tour="tutorial-panel" title={TT.startHint} onclick={(e) => startFullTour(e.currentTarget)}>{TT.start}</button>
       </div>
       <p class="bb-note">{T.readOnly}</p>
 
@@ -364,7 +468,7 @@
       {:else}
         <ul class="bb-list" aria-label={T.title}>
           {#each items as item (item.id)}
-            <li class="bb-row">
+            <li class="bb-row" data-tour={item.id === tourPick.item?.id ? 'server-card' : undefined}>
               <div class="bb-row-head">
                 <strong>{item.name}</strong>
                 <Sticker info={item.state} />
@@ -373,7 +477,7 @@
               <p class="bb-note">{kindWord(item)}: {item.location}</p>
               {#if item.facts}
                 <p class="bb-note">{T.lastSample}: {sampleLine(item)}</p>
-                <p class="bb-note">{intervalFor(item.facts)}{#if item.facts.freePercent != null}. {T.diskFree}: {item.facts.freePercent}%{/if}</p>
+                <p class="bb-note">{intervalFor(item.facts)}{#if item.facts.freePercent != null}. {T.diskFree}: {wholePercent(item.facts.freePercent)}{/if}</p>
               {:else}
                 <p class="bb-note">{T.noRecordingYet}</p>
               {/if}
@@ -458,7 +562,7 @@
                 <div><dt>{T.samplesEvery}</dt><dd>{intervalFor(item.facts)}</dd></div>
                 <div><dt>{T.recorded}</dt><dd>{T.filesAndSamples(item.facts.files, item.facts.samples)}</dd></div>
                 <div><dt>{T.gaps}</dt><dd>{T.gapsText(item.facts.gaps, item.facts.unread ?? 0, item.facts.longestGapSeconds ?? 0)}</dd></div>
-                {#if item.facts.freePercent != null}<div><dt>{T.diskFree}</dt><dd>{item.facts.freePercent}%</dd></div>{/if}
+                {#if item.facts.freePercent != null}<div><dt>{T.diskFree}</dt><dd>{wholePercent(item.facts.freePercent)}</dd></div>{/if}
                 {#if item.facts.update}<div><dt>{T.updates}</dt><dd>{T.updateLine(item.facts.update)}</dd></div>{/if}
                 <div><dt>{T.host}</dt><dd>{item.facts.host}{#if item.facts.version}, {T.version} {item.facts.version}{/if}</dd></div>
               {:else}
@@ -467,7 +571,7 @@
             </dl>
             {#if item.facts && item.facts.effectiveIntervalSeconds && item.facts.effectiveIntervalSeconds !== item.facts.intervalSeconds}<p class="bb-note">{T.intervalHelp}</p>{/if}
             <p class="bb-note">{keyLine(item)}</p>
-            <StatusCards {item} {thisPc} />
+            <StatusCards {item} {thisPc} onRedis={(el) => { redisOpener = el; redisOpen = true; }} onMongo={(el) => { mongoOpener = el; mongoOpen = true; }} />
 
             <div>
               {#if working}<p class="bb-note" role="status">{working}</p>{/if}
@@ -549,7 +653,7 @@
               <HostCard {item} />
             {/if}
             {#if item.state.state !== 'not-found' && item.state.state !== 'not-placed' && item.state.state !== 'unreachable'}{#key item.id}<Diagnostics {item} />{/key}{/if}
-            {#if item.thisPc && thisPc.installed}{#key item.id}<SqlCollect {thisPc} />{/key}{/if}
+            {#if item.thisPc && thisPc.installed}{#key item.id}<SqlCollect {thisPc} onChecked={(found) => { if (list) list = { ...list, thisPc: { ...found, updateAvailable: list.thisPc.updateAvailable, recorderVersion: list.thisPc.recorderVersion, programVersion: list.thisPc.programVersion } }; }} />{/key}{/if}
           </section>
             {/if}
       {/snippet}
@@ -564,11 +668,25 @@
         onLeave={() => { placeOpen = false; }}
         onPlaced={async () => { await load(); placeOpen = false; await show({ kind: 'list' }); }} />
     {/if}
+    {#if current?.thisPc && thisPc.installed}
+      <RedisConnect {thisPc} open={redisOpen} serverLabel={current.name + ' (' + T.rowThisPc + ')'}
+        onClose={() => { redisOpen = false; redisOpener?.focus(); }}
+        onChecked={(found) => { if (list) list = { ...list, thisPc: { ...found, updateAvailable: list.thisPc.updateAvailable, recorderVersion: list.thisPc.recorderVersion, programVersion: list.thisPc.programVersion } }; }}
+        onOpenCharts={() => { redisOpen = false; if (current) chartsFor = current; }}
+        onTutorial={() => { redisOpen = false; startFullTour(redisOpener ?? null); }} />
+      <MongoConnect {thisPc} open={mongoOpen} serverLabel={current.name + ' (' + T.rowThisPc + ')'}
+        onClose={() => { mongoOpen = false; mongoOpener?.focus(); }}
+        onChecked={(found) => { if (list) list = { ...list, thisPc: { ...found, updateAvailable: list.thisPc.updateAvailable, recorderVersion: list.thisPc.recorderVersion, programVersion: list.thisPc.programVersion } }; }}
+        onOpenCharts={() => { mongoOpen = false; if (current) chartsFor = current; }}
+        onTutorial={() => { mongoOpen = false; startFullTour(mongoOpener ?? null); }} />
+    {/if}
   </div>
 </Drawer>
 {#if chartsFor}{#key chartsFor.id}<BlackboxCharts item={chartsFor} onClose={() => { chartsFor = null; }} />{/key}{/if}
+{#if fullSteps}<Tour steps={fullSteps} launcher={fullLauncher} prepare={fullPrepare} fallbackFocus={fullFocus} onDone={() => endFull(true)} onSkip={() => endFull(true)} onLater={() => endFull(false)} />{/if}
 
 <style>
+  @media (max-width: 600px) { .bb-tutorial { min-height: 44px; } }
   .bb-body { display: grid; gap: var(--space-4); align-content: start; min-width: 0; margin-top: var(--space-3); }
   .bb-block { display: grid; gap: var(--space-3); margin: 0; padding: 0; border: 0; min-width: 0; }
   .bb-block h3, .bb-empty h3 { margin: 0; font-size: var(--fs-5); font-weight: 600; overflow-wrap: anywhere; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }

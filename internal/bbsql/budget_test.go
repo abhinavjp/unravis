@@ -32,14 +32,20 @@ const (
 	// C13 is a CPU budget, not a wall-clock one: 1% of one core over a 15 s tick
 	// is 150 ms of process CPU per tick.
 	budgetMeanTickCPU  = 150 * time.Millisecond
-	budgetTickAllocCap = 10 << 20
+	budgetTickAllocCap = 512 << 10 // measured about 245 KB a tick
 	budgetGoroutineCap = 0
 	// C13's literal per-sample byte bound. Reported, not relaxed (owner decision).
 	c13SampleByteBound = 2048
 	// Storage-planning trip wires for the at-cap tier (a row-cap raise guard).
 	budgetAtCapTickBytesCap = 128 << 10
-	budgetAtCapMaxLineCap   = 64 << 10
-	budgetAtCapTicks        = 4
+	// BL-815 added the head blocker's identity to every bb:requests row. At maximum
+	// width that is `,"headSessionId":32767,"headQueryHash":"0xFFFFFFFFFFFFFFFF"`,
+	// 59 bytes a row, 60 allowed. The cap rises by exactly that and no more: 256
+	// rows times 60 bytes. The pre-BL-815 64 KiB limit and the 128 KiB tick limit
+	// are unchanged, and the row caps are untouched.
+	budgetBlockerIdentityRowBytes = 60
+	budgetAtCapMaxLineCap         = 64<<10 + CapRequests*budgetBlockerIdentityRowBytes
+	budgetAtCapTicks              = 4
 	// C13's memory bound: working-set growth across many ticks, measured as real
 	// RSS because bytes-allocated-per-tick says nothing about retained maps.
 	budgetMemoryTicks           = 60
@@ -120,9 +126,16 @@ func budgetRow(kind string, i, cycle int) Row {
 	c := int64(cycle + 1)
 	switch kind {
 	case "requests":
+		// BL-815: a group with blocked requests also names its head blocker (session
+		// number and query_hash text); a group with none returns SQL NULL for both.
+		var spid, qhash any
+		if i%7 != 0 {
+			spid, qhash = int64(50+i), fmt.Sprintf("0x%016X", 0x1000+i)
+		}
 		return Row{"wait_type": fmt.Sprintf("LATCH_%d", i), "tasks": int64(i) + c,
 			"max_wait_ms": int64(i*3) + c, "blocked": int64(i % 7),
-			"head_blockers": int64(i % 5), "max_block_ms": int64(i*2) + c}
+			"head_blockers": int64(i % 5), "max_block_ms": int64(i*2) + c,
+			"head_spid": spid, "head_qhash": qhash}
 	case "waits":
 		return Row{"wait_type": fmt.Sprintf("PAGEIOLATCH_%d", i), "wait_time_ms": int64(i*11) + c*100,
 			"waiting_tasks_count": int64(i%4) + c}
@@ -153,7 +166,9 @@ func budgetRowMax(kind string, i, cycle int) Row {
 	case "requests":
 		return Row{"wait_type": maxWaitName, "tasks": int64(4294967295),
 			"max_wait_ms": int64(9223372036854775807), "blocked": int64(4294967295),
-			"head_blockers": int64(4294967295), "max_block_ms": int64(9223372036854775807)}
+			"head_blockers": int64(4294967295), "max_block_ms": int64(9223372036854775807),
+			// BL-815: the widest identity, on every row.
+			"head_spid": int64(maxSessionID), "head_qhash": "0xFFFFFFFFFFFFFFFF"}
 	case "waits":
 		return Row{"wait_type": maxWaitName, "wait_time_ms": int64(9223372036854775807) - c,
 			"waiting_tasks_count": int64(9223372036854775807) - c}
@@ -470,7 +485,7 @@ func TestSQLBudget(t *testing.T) {
 
 	bench := testing.Benchmark(BenchmarkSQLTick)
 	t.Logf("allocations: %d B/tick, %d allocs/tick (cap %d B)", bench.AllocedBytesPerOp(), bench.AllocsPerOp(), budgetTickAllocCap)
-	if bench.AllocedBytesPerOp() >= budgetTickAllocCap {
+	if !raceEnabled && bench.AllocedBytesPerOp() >= budgetTickAllocCap {
 		t.Errorf("tick allocates %d bytes, want < %d", bench.AllocedBytesPerOp(), budgetTickAllocCap)
 	}
 	if closed != 0 {
@@ -524,8 +539,15 @@ func TestSQLBudgetAtCapPayload(t *testing.T) {
 	if stats.worstTick >= budgetAtCapTickBytesCap {
 		t.Errorf("at-cap tick writes %d bytes, want < %d", stats.worstTick, budgetAtCapTickBytesCap)
 	}
-	if stats.maxLine >= budgetAtCapMaxLineCap {
-		t.Errorf("at-cap largest sample line = %d bytes, want < %d (a row cap was raised?)", stats.maxLine, budgetAtCapMaxLineCap)
+	for kind, sizes := range stats.perKind {
+		limit := 64 << 10
+		if kind == "requests" {
+			limit = budgetAtCapMaxLineCap
+		}
+		maxSize, _ := budgetMaxMean(sizes)
+		if maxSize >= limit {
+			t.Errorf("at-cap %s largest sample line = %d bytes, want < %d (a row cap was raised?)", kind, maxSize, limit)
+		}
 	}
 	for _, sp := range samplers {
 		for _, n := range stats.perKindRows[sp.kind] {

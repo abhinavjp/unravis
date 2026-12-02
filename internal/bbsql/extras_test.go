@@ -241,6 +241,11 @@ func TestExtraSourcesArePinned(t *testing.T) {
 		"sys.dm_exec_query_stats":                                  true,
 		"sys.dm_exec_query_stats AS qs CROSS APPLY sys.dm_exec_sql_text(qs.sql_handle) AS st": true,
 	}
+	// BL-790: the system_health ring buffer source (the one reviewed derived table,
+	// allowlist.go lintHealthDerived) is approved only while healthEnabled; it is off.
+	if healthEnabled {
+		want[healthSource] = true
+	}
 	if !maps.Equal(extraSources, want) {
 		t.Errorf("extraSources = %v, want exactly %v", extraSources, want)
 	}

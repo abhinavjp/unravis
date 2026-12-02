@@ -172,7 +172,7 @@ export function plainSubjects(lines) {
   const out = [];
   for (const raw of lines) {
     const line = String(raw).replace(/\s*\(#\d+\)\s*$/, '').trim();
-    if (!line || /^merge\b/i.test(line) || /^ci:/i.test(line) || /^rebuild web files for promotion/i.test(line) || /^backlog:/i.test(line)) continue;
+    if (!line || /^merge\b/i.test(line) || /^ci:/i.test(line) || /^rebuild web files for promotion/i.test(line) || /^what's new: notes and pictures for\b/i.test(line) || /^backlog:/i.test(line)) continue;
     if (!out.includes(line)) out.push(line);
   }
   return out;
@@ -189,14 +189,30 @@ export function compareVersions(a, b) {
   return 0;
 }
 
+/** The same JSON text whatever the order of the keys, so two highlights can be compared by what they say. */
+const canonical = (v) => JSON.stringify(v, (_k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, x[k]])) : x));
+
 /**
- * Puts the entry into the notes file: replaces the same version, otherwise adds it; newest first. A version that already has an
- * entry and no fragments to say otherwise is left alone (running the pipeline twice changes nothing).
+ * Puts the entry into the notes file, newest first. A version with no entry yet is added. A version that ALREADY has an entry (it was
+ * prepared, but not released yet, and more notes arrived) is merged, never replaced: highlights = the ones already there, then the
+ * new ones that are not identical to one already there; changes = the ones already there, then the new ones not already listed
+ * (exact text); the headline and the date stay the earlier ones. Entries of other versions are not touched. The same entry merged
+ * twice gives the same file (running the pipeline again changes nothing).
  */
 export function mergeNotes(file, entry) {
   const base = file && typeof file === 'object' && file.schema === SCHEMA && Array.isArray(file.releases) ? file : { schema: SCHEMA, releases: [] };
-  const releases = base.releases.filter((r) => String(r.version).replace(/^v/i, '') !== entry.version);
-  releases.push(entry);
+  const same = (r) => String(r.version).replace(/^v/i, '') === entry.version;
+  const old = base.releases.find(same);
+  const releases = base.releases.filter((r) => !same(r));
+  if (!old) releases.push(entry);
+  else {
+    const highlights = [...(old.highlights ?? [])];
+    const seen = new Set(highlights.map(canonical));
+    for (const h of entry.highlights ?? []) if (!seen.has(canonical(h))) { seen.add(canonical(h)); highlights.push(h); }
+    const changes = [...(old.changes ?? [])];
+    for (const line of entry.changes ?? []) if (!changes.includes(line)) changes.push(line);
+    releases.push({ ...old, headline: old.headline || entry.headline, date: old.date || entry.date, highlights, changes });
+  }
   releases.sort((a, b) => compareVersions(b.version, a.version));
   return { schema: SCHEMA, releases };
 }

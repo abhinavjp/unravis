@@ -1,4 +1,5 @@
 import type { LintEntry } from './copylint';
+import { REASON_TEXT } from './importCopy';
 
 /**
  * Words for the case home page: one page per case that holds its story, its theories, its health checks, the analysis and its files.
@@ -22,6 +23,7 @@ export const CASE_HOME_TEXT = {
   checksCount: 'Health checks',
   untrusted: 'This case came from another place, so it is read-only here.',
   preparing: 'Preparing this case so its charts open quickly. This can take a few minutes for a large case.',
+  preparingStalled: 'Unravis could not check whether this case has finished preparing. Its charts still work, but may open slowly until it has. Reload this page to check again.',
   closedNote: 'This case is closed. You can read it, but nothing can be added.',
   closeButton: 'Close this case',
   closing: 'Closing…',
@@ -39,6 +41,8 @@ export const CASE_HOME_TEXT = {
   retryButton: 'Try again',
   retrying: 'Trying…',
   retryAddFile: 'Add the file again',
+  retryAddFileNote: 'The case does not keep a copy of a file it refused, so you choose the file once more.',
+  retryWhyFallback: 'It did not go through.',
   retryDrop: 'Remove from list',
   retryInPage: 'This one needs details only the wizard holds. Remove it, then add it again from Connections or Add data.',
   retryFailed: 'It did not go through again. It stays on the list.',
@@ -103,6 +107,12 @@ export const closedEraseText = (when: string): string => 'It will be erased on '
 export function fileDetail(fileName: string, rows: number, source: string, skipped: number): string {
   const head = `${fileName || 'A file'}: ${rows} ${rows === 1 ? 'row' : 'rows'}${source ? ' from ' + source : ''}`;
   return skipped > 0 ? `${head}, ${skipped} skipped.` : head + '.';
+}
+
+/** Why an item of the list did not go through, in plain words. An import names its reason from the import list; any other item says only that it did not go through. */
+export function retryWhyText(item: { kind: string; reason: string }): string {
+  if (item.kind === 'import' && item.reason !== '') return REASON_TEXT[item.reason] ?? CASE_HOME_TEXT.retryWhyFallback;
+  return '';
 }
 
 /** The sticker for one item of the list. "Not added to analysis" and "import failed" stay different words (C19). */

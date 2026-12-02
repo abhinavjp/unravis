@@ -111,13 +111,19 @@ func newRigBudgets(t *testing.T, b Budgets) *rig { return newRigClock(t, b, nil)
 // as the owner wires it: aliases over the grants, cursors signed with the server key of the store.
 func newRigClock(t *testing.T, b Budgets, backendNow func() time.Time) *rig {
 	t.Helper()
+	return newRigRate(t, b, backendNow, RateLimit{PerMinute: 1_000_000, Burst: 1_000_000})
+}
+
+// newRigRate is newRigClock with the call-rate limit of the dispatcher set (the other rigs keep it out of the way).
+func newRigRate(t *testing.T, b Budgets, backendNow func() time.Time, rate RateLimit) *rig {
+	t.Helper()
 	e := newEnv(t)
 	now := time.Now().UTC().Truncate(time.Hour)
 	r := &rig{env: e, t: t, dash: newDash(now), now: now}
 	r.led = &ledger{DB: e.db}
 	r.aliases = NewAliases(e.db, e.g, e.clk.Now, nil)
 	r.backend = NewLocalBackend(r.dash, dashToken, WithAliases(r.aliases), WithCursorKey(e.db.MAC), WithBackendClock(backendNow))
-	deps := Deps{Grants: e.g, Backend: r.backend, Recorder: r.led, Now: e.clk.Now, Budgets: b}
+	deps := Deps{Grants: e.g, Backend: r.backend, Recorder: r.led, Now: e.clk.Now, Budgets: b, CallRate: rate}
 	disp, err := NewDispatcher(deps)
 	if err != nil {
 		t.Fatal(err)
@@ -830,3 +836,106 @@ func eventually(t *testing.T, what string, ok func() bool) {
 	}
 	t.Fatalf("timed out: %s", what)
 }
+
+// SWP-1125-1: a host that loops on a tool it may not use writes one denied row a minute for that tool, not one per call, and the older rows of
+// another host stay. The host still gets its refusal on every call, and a call that ran still gets its admit and end rows.
+func TestDeniedFloodWritesOneRowPerToolAndMinute(t *testing.T) {
+	r := newRig(t)
+	other := r.enroll("other", r.approval(TierAggregate, "audit_get_guide"))
+	r.call(other, "audit_get_requests", map[string]any{}) // the other host's own earlier denied row
+	flood := r.enroll("flood", r.approval(TierAggregate, "audit_get_guide"))
+	for i := 0; i < 300; i++ {
+		if a := r.call(flood, "audit_get_requests", map[string]any{}); a.Status != 403 {
+			t.Fatalf("call %d: %d %s", i, a.Status, a.Raw)
+		}
+		r.call(flood, "no_such_tool", map[string]any{})
+	}
+	if !r.call(flood, "audit_get_guide", map[string]any{}).OK {
+		t.Fatal("an allowed tool was refused")
+	}
+	count := func() (denied map[string]int, admits int) {
+		denied = map[string]int{}
+		rows, err := r.db.RecentEvents(ctx, 5000)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, row := range rows {
+			if row.Kind == mcpaudit.KindDenied {
+				denied[row.ProfileID+"/"+row.Tool]++
+			}
+			if row.Kind == mcpaudit.KindAdmit && row.ProfileID == "flood" {
+				admits++
+			}
+		}
+		return denied, admits
+	}
+	denied, admits := count()
+	if denied["flood/audit_get_requests"] != 1 || denied["flood/unknown"] != 1 || denied["other/audit_get_requests"] != 1 {
+		t.Fatalf("denied rows after the flood: %v", denied)
+	}
+	if admits != 1 {
+		t.Errorf("the allowed call's admit row: %d", admits)
+	}
+	// a minute later the same host's next refusal is written again, with the count of rows still bounded
+	r.clk.Add(deniedWindow + time.Second)
+	r.call(flood, "audit_get_requests", map[string]any{})
+	r.call(flood, "audit_get_requests", map[string]any{})
+	if denied, _ = count(); denied["flood/audit_get_requests"] != 2 {
+		t.Fatalf("denied rows a minute later: %v", denied)
+	}
+}
+
+// A ledger that could not take the row does not start the window: the next refusal tries again.
+func TestDeniedGateRetriesAfterAFailedWrite(t *testing.T) {
+	fail := true
+	var wrote int
+	rec := recorderFunc(func(e mcpaudit.Event) error {
+		if fail {
+			return errors.New("disk full")
+		}
+		wrote++
+		return nil
+	})
+	now := time.Date(2026, 11, 23, 9, 0, 0, 0, time.UTC)
+	g := newDeniedGate(rec, func() time.Time { return now })
+	ev := mcpaudit.Event{ProfileID: "p", Tool: "audit_get_requests", Kind: mcpaudit.KindDenied, Code: "permission_required"}
+	if err := g.Record(ctx, ev); err == nil {
+		t.Fatal("the failure was swallowed")
+	}
+	fail = false
+	_ = g.Record(ctx, ev)
+	_ = g.Record(ctx, ev)
+	if wrote != 1 {
+		t.Fatalf("rows written: %d", wrote)
+	}
+	for i := 0; i < 3*deniedMaxKeys; i++ { // the memory of the gate is bounded
+		ev.Tool = "t" + strings.Repeat("x", i%7) + string(rune('a'+i%26))
+		ev.ProfileID = "p" + strings.Repeat("y", i%50) + string(rune('a'+i%26))
+		_ = g.Record(ctx, ev)
+	}
+	if len(g.last) > deniedMaxKeys {
+		t.Fatalf("keys: %d", len(g.last))
+	}
+}
+
+// A grant change (a new profile revision) opens a new window: the first refusal under the new grant is recorded even inside the minute.
+func TestDeniedGateKeepsTheFirstRowAfterAGrantChange(t *testing.T) {
+	var rows []int
+	rec := recorderFunc(func(e mcpaudit.Event) error { rows = append(rows, e.ProfileRev); return nil })
+	now := time.Date(2026, 11, 23, 9, 0, 0, 0, time.UTC)
+	g := newDeniedGate(rec, func() time.Time { return now })
+	ev := mcpaudit.Event{ProfileID: "p", ProfileRev: 3, Tool: "audit_get_requests", Kind: mcpaudit.KindDenied, Code: "permission_required"}
+	_ = g.Record(ctx, ev)
+	_ = g.Record(ctx, ev)
+	ev.ProfileRev = 4 // the person changed the grant
+	_ = g.Record(ctx, ev)
+	_ = g.Record(ctx, ev)
+	if len(rows) != 2 || rows[0] != 3 || rows[1] != 4 {
+		t.Fatalf("rows by revision: %v (want one for 3 and one for 4)", rows)
+	}
+}
+
+type recorderFunc func(mcpaudit.Event) error
+
+func (f recorderFunc) Record(_ context.Context, e mcpaudit.Event) error { return f(e) }
+func (f recorderFunc) Fingerprint(a []byte) []byte                      { return a }

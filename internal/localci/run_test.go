@@ -8,9 +8,38 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
+
+func TestJobRanAfterWaitingForSlot(t *testing.T) {
+	start := time.Now()
+	var clock atomic.Int64
+	clock.Store(start.UnixNano())
+	started := make(chan struct{})
+	var once sync.Once
+	r := &runState{wf: &Workflow{}, sem: make(chan struct{}, 1), o: RunOptions{
+		StateDir: t.TempDir(), Workdir: t.TempDir(),
+		Now: func() time.Time {
+			now := time.Unix(0, clock.Load())
+			once.Do(func() { close(started) })
+			return now
+		},
+	}}
+	r.sem <- struct{}{}
+	done := make(chan *JobResult, 1)
+	go func() {
+		done <- r.runInstance(context.Background(), &Job{ID: "job", RunsOn: "ubuntu-24.04"}, nil, "job", "job", "success")
+	}()
+	<-started
+	clock.Store(start.Add(time.Second).UnixNano())
+	<-r.sem
+	result := <-done
+	if !result.Ran.After(result.Start) {
+		t.Fatalf("start = %v, ran = %v, status = %s: %s", result.Start, result.Ran, result.Status, result.Reason)
+	}
+}
 
 func needBash(t *testing.T) {
 	t.Helper()
@@ -762,13 +791,13 @@ func TestDryRunFastGatePlan(t *testing.T) {
 			t.Errorf("%s status %s", j.ID, j.Status)
 		}
 	}
-	for _, want := range []string{"go", "web", "lint", "fast-build"} {
+	for _, want := range []string{"go", "go-tests", "go-cover", "ci-tools", "web", "lint", "fast-build"} {
 		if !ids[want] {
 			t.Errorf("plan lacks job %s: %v", want, ids)
 		}
 	}
 	out := log.String()
-	for _, want := range []string{"job go:", "uses actions/checkout", "uses actions/setup-go", "uses actions/setup-node", "uses actions/cache/restore", "run bash", "needs go,web"} {
+	for _, want := range []string{"job go:", "uses actions/checkout", "uses actions/setup-go", "uses actions/setup-node", "uses actions/cache/restore", "run bash", "job go-tests:", "job ci-tools:", "job go-cover:"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("plan lacks %q:\n%s", want, out)
 		}

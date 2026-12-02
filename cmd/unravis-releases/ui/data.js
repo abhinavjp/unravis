@@ -4,7 +4,7 @@
 // onChange only when an answer really changed, so the page does not redraw for nothing.
 // D.at is when runs and machines were last read (the fast poll); D.snapshotAt is when the releases were last read (the slow
 // poll). Each moves only on a successful read, so when a read fails the old answer stays on screen and its time stays put.
-const D = { projects: [], pid: '', overview: null, runs: [], runsTotal: 0, machines: null, snapshot: null,
+const D = { projects: [], pid: '', overview: null, runs: [], runsTotal: 0, branchRuns: Object.create(null), machines: null, snapshot: null,
   run: {}, ghrun: {}, logs: {}, at: 0, snapshotAt: 0, snapshotErr: '', err: '', loaded: false, projectsErr: '',
   // The queue, machine rules, holds and activity (BL-706). err holds one plain-words message per answer that failed;
   // old is true when this program is too old to know the four routes (it answered 404 without a message).
@@ -12,11 +12,13 @@ const D = { projects: [], pid: '', overview: null, runs: [], runsTotal: 0, machi
 
 // How often each kind of data is read, and how many missed reads it takes before the page calls its data old.
 const POLL = { fast: 4000, slow: 30000, warnAfter: 3 };
+// How long one read may take before the page stops waiting: 20 seconds, and 60 for the releases read, which asks GitHub.
+const LIMIT = { read: 20000, snapshot: 60000 };
 
 // A failed read in plain words. The browser's own text for a request that never arrived ("Failed to fetch") means nothing to a
 // first-time reader; here it means the program that serves this page no longer answers.
 function plainReason(e) {
-  if (e && e.status) return e.message;
+  if (e && (e.status || e.timedOut)) return e.message;
   return 'Homestretch could not reach the unravis-releases program on this PC. It may have been closed.';
 }
 
@@ -69,9 +71,17 @@ const Data = (() => {
 
   async function api(path, params) {
     const q = new URLSearchParams(params || {});
-    const res = await fetch(path + (q.toString() ? '?' + q.toString() : ''), { credentials: 'same-origin', cache: 'no-store' });
-    let body = null;
-    try { body = await res.json(); } catch (e) { /* not JSON */ }
+    // A request that never answers must not hold the poll for good: it is cut off at the limit and reported in plain words.
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), path === '/api/snapshot' ? LIMIT.snapshot : LIMIT.read);
+    let res; let body = null;
+    try {
+      res = await fetch(path + (q.toString() ? '?' + q.toString() : ''), { credentials: 'same-origin', cache: 'no-store', signal: ctl.signal });
+      try { body = await res.json(); } catch (e) { if (ctl.signal.aborted) throw e; /* not JSON */ }
+    } catch (e) {
+      if (!ctl.signal.aborted) throw e;
+      const t = new Error('The server did not answer in time.'); t.timedOut = true; throw t;
+    } finally { clearTimeout(timer); }
     if (!res.ok) { const e = new Error((body && body.error) || (res.status === 401 ? 'This page needs a fresh link. Open the link that unravis-releases printed.' : `The server answered ${res.status}.`)); e.status = res.status; e.old = res.status === 404 && !(body && body.error); throw e; }
     return body;
   }
@@ -81,7 +91,7 @@ const Data = (() => {
   function pick(id) {
     if (id === D.pid) return;
     D.pid = id; epoch++;
-    D.overview = null; D.runs = []; D.runsTotal = 0; D.machines = null; D.run = {}; D.ghrun = {}; D.logs = {};
+    D.overview = null; D.runs = []; D.runsTotal = 0; D.branchRuns = Object.create(null); D.machines = null; D.run = {}; D.ghrun = {}; D.logs = {};
     D.ops = { queue: null, policy: null, holds: null, activity: null, err: {}, old: false, loaded: false };
     for (const k of Object.keys(sig)) if (k !== 'projects' && k !== 'snapshot') delete sig[k];
     try { localStorage.setItem(SAVED, id); } catch (e) { /* not saved */ }
@@ -111,6 +121,27 @@ const Data = (() => {
     const c1 = !same('overview', ovs); const c2 = !same('runs', rs); const c3 = !same('machines', mas);
     D.overview = ov; D.runs = rs.runs || []; D.runsTotal = rs.total || 0; D.machines = ma;
     return c1 || c2 || c3;
+  }
+
+  async function loadBranch() {
+    const match = /^#\/runs(?:\?(.*))?$/.exec(location.hash);
+    const branch = match && new URLSearchParams(match[1] || '').get('branch');
+    if (!D.pid || !branch) return false;
+    const my = epoch;
+    try {
+      const page = await api('/api/runs', { ...P(), branch, own: 1, limit: 200 });
+      if (my !== epoch) return false;
+      const value = { runs: page.runs || [], total: page.total || 0 };
+      const changed = !same('branch:' + branch, value);
+      D.branchRuns[branch] = value;
+      return changed;
+    } catch (e) {
+      if (my !== epoch) return false;
+      const had = !!D.branchRuns[branch];
+      delete D.branchRuns[branch];
+      delete sig['branch:' + branch];
+      return had;
+    }
   }
 
   // The four Homestretch answers are loaded on their own, never inside loadFast: one of them failing must not blank the
@@ -184,6 +215,7 @@ const Data = (() => {
       if (slow || !D.loaded) c = (await loadSlow().catch((e) => { D.projectsErr = e.message; return false; })) || c;
       c = (await loadFast()) || c;
       D.loaded = true;
+      c = (await loadBranch()) || c;
       c = (await loadOps()) || c;
       if (c || was !== D.err + '\n' + D.snapshotErr) onChange('data');
       else onChange('tick');
@@ -215,5 +247,5 @@ const Data = (() => {
     try { body = await res.json(); } catch (e) { /* not JSON */ }
     return Object.assign({ ok: false, message: `The server answered ${res.status}.` }, body || {}, { status: res.status });
   }
-  return { api, act, start, tick, pick, loadRun, loadGhRun, loadLog, logKey, refreshOps, get epoch() { return epoch; } };
+  return { api, act, start, tick, pick, loadBranch, loadRun, loadGhRun, loadLog, logKey, refreshOps, get epoch() { return epoch; } };
 })();

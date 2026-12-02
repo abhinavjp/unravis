@@ -151,7 +151,7 @@ test('saveHost reports a locked key and a failed save in their own words', async
   const { CaseApiError } = loadTypeScript('src/lib/cases.ts');
   hosts.resetHosts();
   const locked = await hosts.saveHost('WEB01', 'UTC', false, { get: async () => [], put: async () => { throw new CaseApiError('locked', 423, 'locked'); } });
-  assert.deepEqual(locked, { ok: false, reason: 'locked' });
+  assert.deepEqual(locked, { ok: false, reason: 'locked', message: 'locked', status: 423 });
   assert.match(zoneCopy.saveFailText('locked'), /master key/i);
   const failed = await hosts.saveHost('WEB01', 'UTC', false, { get: async () => [], put: async () => { throw new Error('x'); } });
   assert.deepEqual(failed, { ok: false, reason: 'failed' });

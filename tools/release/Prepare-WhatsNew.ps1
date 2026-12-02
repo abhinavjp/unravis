@@ -11,11 +11,15 @@
     3. Builds the program from the tip of develop (and the previous release's program when a note asks for a "before" picture).
     4. Takes the screenshots the notes ask for from the demo build (tools/whatsnew/capture.mjs): web/public/whatsnew/<rcNN>/.
     5. Writes the version's entry into web/public/releases/notes.json (the notes plus the plain commit subjects since the last
-       release as the full change list) and deletes the used note files (tools/whatsnew/compile-notes.mjs).
+       release as the full change list) and deletes the used note files (tools/whatsnew/compile-notes.mjs). If the version already
+       has an entry (prepared earlier, not released yet), the new notes are ADDED to it: the earlier highlights, change lines and
+       headline stay.
     6. Commits only those paths on the branch whatsnew/<version>, pushes it, and opens the pull request into develop.
   The notes file and pictures are inside the program, so the signed update carries them and the existing signature covers them.
   Nothing here touches the signed update list, the keys or the signing scripts.
   Nothing is pushed or opened with -NoPush; with -DryRun nothing is built or created at all.
+  A -NoPush run keeps its temporary folder. If it is still there next time, the script stops, says whether it is a worktree git
+  knows or only leftover files, and prints the one command that removes it. It never deletes anything itself.
 
 .PARAMETER Channel   rc (default) or stable. Used only to work out the version.
 .PARAMETER Version   X.Y.Z or X.Y.Z-rc.N (no leading v). Default: the next version of the channel from the tags.
@@ -76,7 +80,8 @@ try {
 
     $key = $Version -replace '[^0-9A-Za-z.-]', '-'
     $work = Join-Path ([System.IO.Path]::GetTempPath()) "unravis-whatsnew-$key"
-    if (Test-Path -LiteralPath $work) { Stop-Here "$work already exists (an earlier run?). Remove it (git worktree remove --force `"$work`") and run again." }
+    $registered = @(& git worktree list --porcelain | ForEach-Object { if ($_ -match '^worktree (.+)$') { $Matches[1] } })
+    if (Test-Path -LiteralPath $work) { Stop-Here ((Get-WhatsNewLeftoverHelp $work $registered) + "`nThen run this again. Nothing was deleted.") }
     $branch = "whatsnew/$key"
     & git worktree prune   # forget worktrees whose folder was deleted by hand, so their branch can be reused
     Invoke-Checked git @('worktree', 'add', '-q', '-B', $branch, $work, $baseSha) 'git worktree add'
@@ -87,7 +92,7 @@ try {
     $beforeExe = ''
     if ($needBefore) {
         $oldDir = Join-Path ([System.IO.Path]::GetTempPath()) "unravis-whatsnew-$key-before"
-        if (Test-Path -LiteralPath $oldDir) { Stop-Here "$oldDir already exists. Remove it and run again." }
+        if (Test-Path -LiteralPath $oldDir) { Stop-Here ((Get-WhatsNewLeftoverHelp $oldDir $registered) + "`nThen run this again. Nothing was deleted.") }
         Invoke-Checked git @('worktree', 'add', '-q', '--detach', $oldDir, $prevTag) 'git worktree add (previous release)'
         $worktrees += $oldDir
         Push-Location $oldDir
@@ -121,18 +126,14 @@ try {
 
         # Only the paths this step owns. The build made other files (web/dist, cmd/*/ui); they are never committed here.
         $paths = @('docs/whatsnew/fragments', 'web/public/releases/notes.json', 'web/public/whatsnew')
-        Invoke-Checked git @('add', '--all', '--') $paths 'git add'
-        # Fail closed: nothing but the owned paths may be staged. A generated web file in this commit fails the "generated web files" gate (rc.69, PR 482).
-        $staged = @(& git diff --cached --name-only)
-        $stray = @($staged | Where-Object { $f = $_; -not ($paths | Where-Object { $f -eq $_ -or $f.StartsWith("$_/") }) })
-        if ($stray.Count) {
-            & git reset -q
-            Stop-Here ("Refusing to commit: $($stray.Count) staged file(s) are outside the paths this step owns, for example $($stray[0]). Nothing was committed.")
-        }
-        & git diff --cached --quiet
-        if ($LASTEXITCODE -eq 0) { Stop-Here "Nothing to commit: the notes for $Version are already there." }
+        # Fail closed (ReleaseLib.ps1 New-OwnedPathsCommit): nothing but the owned paths may be staged, the commit runs with git hooks off
+        # (a pre-commit hook could stage the generated web files), and the commit is read back and undone if it holds anything else.
+        # A generated web file in this commit fails the "generated web files" gate (rc.69, PR 482).
         $msg = "What's new: notes and pictures for $Version`n`nMade by tools/release/Prepare-WhatsNew.ps1 from the note files in docs/whatsnew/fragments.`n`nCo-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
-        Invoke-Checked git @('-c', 'commit.gpgsign=false', 'commit', '-q', '-m', $msg) 'git commit'
+        $made = New-OwnedPathsCommit $paths $msg
+        if ($made.State -eq 'stray-staged') { Stop-Here ("Refusing to commit: $($made.Stray.Count) staged file(s) are outside the paths this step owns, for example $($made.Stray[0]). Nothing was committed.") }
+        if ($made.State -eq 'stray-committed') { Stop-Here ("The commit held $($made.Stray.Count) file(s) outside the paths this step owns, for example $($made.Stray[0]) (a git hook or setting added them). The commit was undone and nothing was pushed.") }
+        if ($made.State -eq 'nothing') { Stop-Here "Nothing to commit: the notes for $Version are already there." }
         Write-Host "Committed on $branch." -ForegroundColor Green
 
         if ($NoPush) {

@@ -1,0 +1,203 @@
+package main
+
+import (
+	"fmt"
+	"io"
+	"sort"
+	"strings"
+)
+
+// helpGroup is one heading of the usage text and the verbs listed under it, in order.
+type helpGroup struct {
+	heading string
+	verbs   []string
+}
+
+// helpGroups is the order of usageText. verbHelp holds the paragraph of each verb, so
+// `help <verb>` and `<verb> --help` print the same words usageText shows.
+var helpGroups = []helpGroup{
+	{"Commands that change the service (run as administrator):", []string{"install", "start", "stop", "apply", "update", "remove", "install-sql", "enable-sql", "sql-status", "sql-fetch-cert", "set-sql-login", "setup-sql", "clear-sql-login", "remove-sql"}},
+	{"Redis password (only when Redis on this PC asks for one):", []string{"set-redis-password", "clear-redis-password", "redis-status"}},
+	{"Mongo login (Mongo on this PC):", []string{"set-mongo-credentials", "clear-mongo-credentials", "mongo-status"}},
+	{"Other commands:", []string{"config", "status", "sql-revoke-script", "update-status", "bundle", "snapshot", "run", "vm-probe", "diag-probe", "version"}},
+}
+
+var verbHelp = map[string]string{ //nolint:gosec // help prose about the read key, not a credential
+	"install": `  install     Install and start the recorder as the UnravisBlackbox service.
+              Prints the read key once. Options: --name --folder --port --bind`,
+	"start": `  start       Start the service.`,
+	"stop":  `  stop        Stop the service. The current run is closed cleanly.`,
+	"apply": `  apply       Save the settings to the installed blackbox.json and restart
+              the service. A stopped service keeps them for its next start.`,
+	"update": `  update      Replace the installed recorder program with this one and
+              restart the service if it was running. Settings, key and
+              recordings are kept; the old program is kept as .old.`,
+	"remove": `  remove      Stop and remove the service. The recordings stay.
+              --delete-recordings --confirm-name <name>  also deletes them.`,
+	"install-sql": `  install-sql Install the SQL service (UnravisBlackboxSql) under its own
+              virtual account, STOPPED, then print the grant to run in SSMS.
+              The Blackbox never runs the grant for you. After the grant,
+              activate the service with enable-sql.`,
+	"enable-sql": `  enable-sql  Activate the installed SQL service after the owner grant:
+              confirms the installed settings and folder, clears the
+              persisted off latch (owner-only) and starts the service.`,
+	"sql-status": `  sql-status  Read-only: say in plain words where SQL recording stands (not
+              installed, needs the grant, working, turned off) and the one
+              next step. Prints the grant text when that is the next step.
+              Never connects to SQL and never starts anything. After a failed
+              connect it also says why, in one word: connect, tls, login,
+              timeout, query or other.`,
+	"sql-fetch-cert": `  sql-fetch-cert  Read-only, this PC only, administrator only: read the public
+              certificate the local SQL Server presents and save it as
+              server.der in the SQL data folder. Prints its SHA-256, subject
+              and expiry. No login, no password, no setting changed. Then pin
+              it with: config set probe.serverCertificate fetched`,
+	"set-sql-login": `  set-sql-login   Save one SQL login (or a server on another machine) sealed
+              inside the locked SQL folder. Reads {"server","user","password",
+              "trustServerCertificate"} from --login-stdin, or from
+              --login-file with --login-sha256 (Unravis). Never printed.`,
+	"setup-sql": `  setup-sql   One call for the app: install the SQL service if needed, save the
+              login (--login-file --login-sha256, or --login-handover <id>
+              --keeper-pipe <name> to fetch a saved login from the key keeper)
+              or use Windows sign-in (--windows-signin), and start it with
+              --enable.`,
+	"clear-sql-login": `  clear-sql-login  Remove the saved login; the SQL service goes back to
+              Windows sign-in.`,
+	"remove-sql": `  remove-sql  Stop and remove the SQL service, then print the revoke script.
+              --confirm-name <name>  the Blackbox name, required.`,
+	"sql-revoke-script": `  sql-revoke-script  Read-only: print the SQL revoke script, the same text remove-sql
+              prints, for the owner to run in SSMS. Removes nothing and
+              connects to nothing. Example: unravis-blackbox sql-revoke-script --json`,
+
+	"set-redis-password": `  set-redis-password    Read the password from standard input, test it against
+              Redis on this PC, and save it sealed for this PC. Never printed.
+              Administrator only. Or one of:
+              --credential-stdin  standard input is JSON {"user","password"}
+              --secret-handover <id> --keeper-pipe <name>  fetch both from the
+              key keeper`,
+	"clear-redis-password": `  clear-redis-password  Remove the saved password.`,
+	"redis-status": `  redis-status  Read-only: say in plain words where Redis recording stands and
+              the one next step. Prints the read-only user script (for
+              redis-cli, run by the owner) when that is the next step. Never
+              connects to Redis, never reads the password, starts nothing.`,
+
+	"set-mongo-credentials": `  set-mongo-credentials  Read the user and password (--credential-stdin JSON
+              {"user","password"}, or --secret-handover <id> --keeper-pipe
+              <name>), test them against Mongo on this PC, and save them sealed
+              for this PC. Never printed. Administrator only.
+              --mongo-address <host:port>  required, on this PC, no user or password
+              --auth-db <name>  authentication database (admin when empty)
+              --accept-wide  accept a user with more than read-only rights`,
+	"clear-mongo-credentials": `  clear-mongo-credentials  Remove the saved login.`,
+	"mongo-status": `  mongo-status  Read-only: say in plain words where Mongo recording stands and
+              the one next step. Prints the read-only user script (for
+              mongosh, run by the owner) when that is the next step. Never
+              connects to Mongo, never reads the login, starts nothing.`,
+
+	"config": `  config set  Change one collector (on, off, --every) or add or remove an extra
+              counter. Checked, applied, watched for a minute, and rolled back
+              by itself if the recorder is not healthy. Administrator only.
+              Also: probe.port <1-65535|clear>, probe.instance <name|clear>
+              and probe.serverCertificate <fetched|off> (the file sql-fetch-cert
+              saved). A running SQL service is restarted so it takes effect.
+              SQL settings: sql.profile <standard|everything|deep> (how many
+              SQL checks run), sql.extras <add|remove> <check-id> (one more
+              check) and sql.queryText <on|off> (keep statement text; only
+              with the deep profile).
+              Examples: config set sql.profile everything
+                        config set sql.extras add locks
+                        config set sql.queryText on
+  config validate <file>  Check a settings file. Changes nothing.
+  config history          The last 20 changes. Says if the chain does not verify.
+  config rollback         Put the settings from before the last change back.
+  config show Print the settings in force and every collector with its id, what
+              it reads, and whether it is on. Read-only: changes nothing.`,
+	"status": `  status      Read-only: say in plain words what the recording folder holds
+              (first and last sample, samples, files, bytes, gaps, free space),
+              where SQL recording stands, and the state of the service. "running-late"
+              means the newest sample in the newest file is older than a few
+              intervals. Needs no read key and starts nothing.
+              Options: --folder <dir> --json`,
+	"update-status": `  update-status  Read-only: say whether the installed program kept a previous copy
+              (.old), whether an update is waiting to be confirmed, whether
+              Unravis updates this recorder, and the self-update mode in the
+              settings. Does not use the network and changes nothing.
+              Example: unravis-blackbox update-status --json`,
+	"bundle": `  bundle      One zip for one question: the recordings of the last --since (default
+              2h, up to 7d), the settings, the newest server facts and a list of
+              every file with its SHA-256, in <folder>\snapshots\. A second copy
+              of the list, with the zip's own SHA-256, is written beside it.
+              Options: --since 2h --out <name>`,
+	"snapshot": `  snapshot    Copy the recordings into <folder>\snapshots\<name>-<date>-<time>.`,
+	"run":      `  run         Record in this window instead of as a service (Ctrl+C to stop).`,
+	"vm-probe": `  vm-probe    Read-only: list which VMware counters this host has and what they
+              read. Options: --samples <1-10> --json`,
+	"diag-probe": `  diag-probe  Test, read-only: ask one running .NET process for 20 s of runtime counters, then stop it. Needs --pid.`,
+	"version":    `  version     Print the version.`,
+}
+
+// buildUsage assembles the full usage text from the table, in the order of helpGroups.
+func buildUsage() string {
+	var b strings.Builder
+	b.WriteString("Unravis Blackbox %s\n\nUsage: unravis-blackbox <command> [options]\n\n")
+	for _, g := range helpGroups {
+		b.WriteString(g.heading + "\n")
+		for _, v := range g.verbs {
+			b.WriteString(verbHelp[v] + "\n")
+		}
+		b.WriteString("\n")
+	}
+	b.WriteString(`Options for every command:
+  --config <file>     blackbox.json (default: the installed copy, else next to this program)
+  --key-file <file>   read key hash (default: the installed copy, else next to this program)
+  --json              answer as one JSON line (for the Unravis installer)
+`)
+	return b.String()
+}
+
+// usageText is the full help. It carries one %s: the version.
+var usageText = buildUsage()
+
+// helpVerbs lists every verb that has a help paragraph, sorted.
+func helpVerbs() []string {
+	var vs []string
+	for v := range verbHelp {
+		vs = append(vs, v)
+	}
+	sort.Strings(vs)
+	return vs
+}
+
+// printVerbHelp prints the paragraph of one verb and reports whether the verb is known.
+func printVerbHelp(w io.Writer, verb string) bool {
+	text, ok := verbHelp[verb]
+	if !ok {
+		return false
+	}
+	_, _ = fmt.Fprintln(w, text)
+	return true
+}
+
+// runHelp answers `help [verb]`. A verb the program does not know exits non-zero
+// with a one-line list of the verbs.
+func runHelp(args []string, stdout, stderr io.Writer) int {
+	if len(args) == 0 {
+		_, _ = fmt.Fprintf(stderr, usageText, version)
+		return exitOK
+	}
+	if printVerbHelp(stdout, args[0]) {
+		return exitOK
+	}
+	_, _ = fmt.Fprintf(stderr, "no help for %q. The commands are: %s\n", args[0], strings.Join(helpVerbs(), ", "))
+	return exitUsage
+}
+
+// wantsHelp reports whether the words after a verb ask for its help.
+func wantsHelp(rest []string) bool {
+	for _, a := range rest {
+		if a == "--help" || a == "-h" || a == "-help" {
+			return true
+		}
+	}
+	return false
+}

@@ -183,6 +183,10 @@ type Manager struct {
 	// ExpectSHA256, when set, is the hash the new recorder program must have for Update to go on (the self-update helper sets it
 	// to the hash it checked before starting the program). Empty skips the check.
 	ExpectSHA256 string
+
+	// rename replaces os.Rename in an update's program swap; tests set it to
+	// refuse a rename. Nil means os.Rename.
+	rename func(from, to string) error
 }
 
 // InstallResult is a finished install. ReadKey is shown once; only its hash is
@@ -493,21 +497,25 @@ func copyProgram(src, dst string) error {
 
 // waitFor polls the service until it reaches want or the time is up.
 func (m *Manager) waitFor(want SvcState, within time.Duration) error {
+	return waitForService(want, within, m.Env.Sleep, func() (SvcState, error) {
+		return m.Svc.State(ServiceName)
+	})
+}
+
+func waitForService(want SvcState, within time.Duration, sleep func(time.Duration), state func() (SvcState, error)) error {
 	const step = 250 * time.Millisecond
-	var last SvcState
 	for waited := time.Duration(0); ; waited += step {
-		st, err := m.Svc.State(ServiceName)
+		st, err := state()
 		if err != nil {
 			return err
 		}
 		if st == want {
 			return nil
 		}
-		last = st
 		if waited >= within {
-			return fmt.Errorf("the service is %s, expected %s", last, want)
+			return fmt.Errorf("the service is %s, expected %s", st, want)
 		}
-		m.Env.Sleep(step)
+		sleep(step)
 	}
 }
 

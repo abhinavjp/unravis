@@ -1,0 +1,66 @@
+# CI speed (December 2026)
+
+Goal: cut the wall-clock of Unravis CI without lowering any gate. No test is skipped or quarantined, and the required check names `build` and `fast-build` do not change.
+
+## Before (GitHub, last 10 develop and master CI runs, 2 Dec 2026)
+
+| Job | Time |
+|---|---|
+| `ci.yml` wall-clock | 11 to 16 min |
+| `go-race` (one Linux job, no race build cache) | avg 12.6 min, max 15.8 (critical path of `build`) |
+| `go-tests` shards (Windows, 3 shards) | avg 5.7 / 8.1 / 7.4 min (unbalanced) |
+| `package` | 5.0 min |
+| `web` | 3.8 min |
+| `linux-gates` (not in the gate) | 9.4 min (one job; now split into `linux-lint` and 4 `linux-tests` shards, new numbers in "After" once measured) |
+| fast-gate `go` job (pull request) | 215 to 393 s (serial) |
+| fast-gate `web` | 140 to 160 s |
+| fast-gate `lint` (advisory) | 130 to 160 s (golangci-lint built from source, 40 to 54 s each run) |
+
+## Changes
+
+1. **`go-race` in 4 shards.** `ci.yml` job `go-race` is a matrix of 4. Each shard takes its packages from `tools/ci/shard-go-packages.mjs` with `tools/ci/go-race-shard-weights.json` (seconds per package under `-race` on a 4-core runner; packages not listed count as 2). Kept as before: the `--check` guard (every package in exactly one shard, an empty shard fails), the same `-skip`, `-timeout`, the data-race grep and the baseline comparison (`baseline-go-tests.txt` + `baseline-go-race.txt`) per shard, and the JSON artifact on failure (`go-race-json-shardN`). New: a race build cache (restore always, save on develop and master pushes only, key = OS, shard, `go.sum`, week and Go version). `build` still needs `go-race`, and a matrix job is only `success` when all four shards are, so any failed, cancelled or skipped shard fails `build`.
+2. **`go-tests` in 4 shards**, weights refreshed from the green develop run 46881523578 (the old file was missing `internal/localci` at 178 s). The step names in `.github/local-ci.yml` follow the rename ("of 4").
+3. The self-test `node tools/ci/test-shard.mjs` now also checks that both weights files are well formed and balanced, that every `--of N` in `ci.yml` equals the size of its matrix, and that `local-ci.yml` names the shard step the workflow has.
+
+### Fast gate (pull requests)
+
+`fast-gate.yml` is a set of parallel jobs, like build steps that wait only on what they need. `fast-build` (the required check) needs all of them and still has `if: always()`, so a failed, cancelled or unexpectedly skipped job fails it.
+
+4. **Jobs.** `go` = checks that always run (gofmt, vet and cross-vet, tauri sidecar build and test, mod tidy). `go-tests` = affected-package tests in 2 shards, compared with the baseline (skipped on push events only). `go-cover` = joins the shard profiles and prints the diff-cover report (report only, as before). `ci-tools` = the node self-tests and the action-pin check. `web` and `lint` as before. `tools/ci/shard-go-packages.mjs --solo-up-to 12` keeps up to 12 affected packages in one shard (the second shard stays empty and passes), so small changes pay no second runner. `tools/ci/test-fast-gate-jobs.mjs` guards the wiring (fast-build needs every non-advisory job, reads every result, the matrix size equals `--of`, jobs that read `HEAD^1` run the merge script).
+5. **golangci-lint binary cached** in the `lint` job (same cache steps as `ci.yml` `linux-gates`). Saves the 40 to 54 s source build on a warm cache.
+6. `tools/ci/fast-gate-merge-develop.sh` holds the manual-run merge logic, shared by every job that reads `HEAD^1`. `.github/local-ci.yml` step-exclusive and step-watch keys moved from job `go` to job `go-tests`.
+
+### Not done, on purpose
+
+- **`linux-gates` split (item 5, done 2026-12-02 in a follow-up).** The one 9 to 10 minute job set the length of the whole run. It is now three jobs side by side: `linux-lint` (vet, lint with the cached tool, the comparer self-test), `linux-tests` (the Linux Go tests with the baseline compare, in 4 shards that use the go-race weights) and `linux-gates`, a thin `always()` gate over both with the same result rule as `build`. The required check name `linux-gates` is unchanged. The web install, type check, tests and build are no longer repeated on Linux: the `web` job runs the same four commands. Nothing else was dropped; the Linux test compare against `docs/desktop/baseline-go-tests.txt` stays, per shard. The coverage profile artifact is now `go-linux-cover-1` to `-4`.
+- **Local pipeline (unravis-ci):** measured over the last 20 local runs: the `go-tests` shards serialize on the `desktop-first-instance` step-exclusive lock (about 450 s per shard), so more shards do not help locally. `go test -p` already defaults to the core count. A real local win needs the lock narrowed to the desktop-app packages. That is a Go/workflow change and is only recommended here.
+
+Weights only balance the load. Refresh them from a green run when a shard drifts (the per-package time is the last column of `go test` output, or the `Elapsed` of the package line in `go test -json`).
+
+## Full CI: e2e and UI audit in shards
+
+Two workflows that ran as one long job on one runner are now split. Nothing was lowered: the same tests and screens run, the same gates judge them, nothing is skipped or quarantined, and the required checks `build` and `fast-build` are not touched. Both workflows are scheduled or path-limited, so this shortens the wait for their verdicts, not the pull-request path.
+
+### `nightly-e2e.yml`: 4 shards and a verdict job
+
+- Job `e2e` is a matrix of 4 (`playwright test --shard=N/4`, `fail-fast: false`). Each shard builds the web files and the demo exe, writes `tools/e2e/report/results-shardN.json` and uploads the artifact `e2e-report-shardN` (always, 14 days).
+- New job `verdict` (keeps the old job name `e2e (ubuntu-24.04)`; `needs: e2e`; runs when the workflow is not cancelled, even after a failed shard). It downloads all shard reports and runs the same `tools/ci/compare-e2e-failures.mjs` on the merged result: same known-failures file (`tools/ci/e2e-linux-known-failures.txt`), same `--max-skipped 25`, with the skips of all shards added. It uploads the merged summary as the artifact `e2e-summary`.
+- A missing, unreadable or empty shard report FAILS the verdict (exit 2), never passes it, and so does a shard job that did not end as `success`. Only a by-hand run with a title filter may leave a shard empty (`--allow-empty-inputs`).
+- `compare-e2e-failures.mjs` takes several `--json` files (one file works as before). `tools/ci/test-compare-e2e.mjs` has the mutants: a failing test in shard 3 fails the merged verdict, a missing report of any of the 4 shards fails, as do a garbled report, an empty shard, the same file twice, a run error, and skips over the limit only when added up. It also checks the workflow wiring (matrix size equals `--shard=N/4` and the `seq 1 4` of the verdict).
+- Playwright splits by spec file here (one worker, not fully parallel), and the shards are not equal: counted with `--list`, about 215, 217, 269 and 151 tests of 852. The slowest shard sets the wall clock, so the expected gain is roughly the sum divided by the biggest part, around 3x, not 4x. Rebalance by moving spec files only if the first runs show one shard far behind.
+
+### `ui-audit.yml`: OS x 3 shards and a merge job per system
+
+- Job `shard` is a matrix of 2 systems x 3 shards. `node run-audit.mjs --shard N/3` sorts the screen ids by name and deals them out round-robin (`tools/uiaudit/lib/shard.mjs`), so every screen is in exactly one shard and neighbours of one group land in different shards. A shard with no screen fails (exit 2), and so does a bad `--shard` value.
+- Each shard uploads `ui-audit-shard-<os>-N` (data, screenshots and `shard-status.json` with how its job ended).
+- Job `merge` per system keeps the old name `audit (<os>)` and the old artifact `ui-audit-report-<os>`. `tools/uiaudit/merge-shards.mjs` puts the data files together and rebuilds the one REPORT.md with the same baseline and the same verdict rule. It FAILS when a shard report is missing (its screens come back as not reached), a shard job did not end as `success`, a shard has no results, or two shards overlap.
+- Kept: the checker tests and the self-test (in shard 1 of each system), the strict-CSP run (in shard 2 of each system only, as before once per system) and the build of the web files and demo exe per shard.
+- Tests: `tools/uiaudit/tests/shard.test.mjs` (`npm test` in `tools/uiaudit`) checks that every real screen is in exactly one shard for 1 to 8 shards, balance, determinism, empty shards, and the merge with a missing, failed, empty and overlapping shard. `tools/ci/test-compare-e2e.mjs` checks the `ui-audit.yml` wiring (matrix size equals `--shard N/3` and `--expect 3`, CSP in one shard only).
+
+### Expected time
+
+To be measured on the first real runs; no number here is measured. The e2e job should drop from the length of one serial run towards that of its biggest shard, and the UI audit from about 20 minutes towards a third of the screen time plus the fixed set-up (checkout, `npm ci`, web build, Go build, Chromium) that every shard now pays. The set-up cost is why the gain is less than 3x. Runner minutes used go up a little for the same reason. Fill this in after the first scheduled run, and rebalance if one shard is far behind.
+
+## After
+
+(filled in after the changes ran on develop)

@@ -6,6 +6,8 @@ package sqlite
 
 import (
 	"context"
+	"fmt"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -317,6 +319,10 @@ func TestStopBuildCancelsTheSeriesKeyBuildAndWaits(t *testing.T) {
 	if st.preparing.Load() {
 		t.Fatal("still preparing after the build was cancelled")
 	}
+	// BL-667: the build was cancelled while it waited in the hook, so it must not run at all: no index is built and the case is not marked as done
+	if got := st.attrIdx.Load(); got != 0 {
+		t.Fatalf("the cancelled build went on and ran: attrIdx = %d, want 0", got)
+	}
 }
 
 // The timeline index build is background work too, and counts as preparing.
@@ -355,4 +361,145 @@ func TestTimelineBuildCountsAsPreparing(t *testing.T) {
 	releaseOnce()
 	waitIndexes(t, c, 2)
 	waitNotPreparing(t, c)
+}
+
+// BL-667: a series-key index build that failed is remembered for the case file, so reopening the case (every request does) does not read
+// every event and hold the import lock again. The memory is cleared with the other build memories (verifyCache.drop) and is bounded.
+func TestFailedSeriesKeyBuildIsNotRetriedOnReopen(t *testing.T) {
+	s, _ := newTestStore(t)
+	info := mustCreate(t, s, "failing build")
+	c := mustOpen(t, s, info.ID)
+	if _, err := c.Import(context.Background(), tMeta("a.csv"), tBody("a"), tRun(tEvents(c, "a", 10))); err != nil {
+		t.Fatal(err)
+	}
+	dropAttrIndexes(t, c)
+	// A table with the name of an index makes CREATE INDEX fail, as a full disk would.
+	if _, err := c.db.Exec(`CREATE TABLE ev_kind_counter(x)`); err != nil {
+		t.Fatal(err)
+	}
+	var tries atomic.Int32
+	attrBuildHook = func() { tries.Add(1) }
+	t.Cleanup(func() { attrBuildHook = nil })
+	t.Cleanup(func() { attrFailed.delete(cacheKey(c.dir)) })
+	clock := time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC)
+	attrFailed.setClock(func() time.Time { return clock })
+	t.Cleanup(func() { attrFailed.setClock(nil) })
+
+	c.attrIdx.Store(0)
+	c.ensureAttrIndexes()
+	if got := c.attrIdx.Load(); got != 2 || tries.Load() != 1 {
+		t.Fatalf("first build: attrIdx=%d tries=%d, want 2 and 1", got, tries.Load())
+	}
+	if !attrFailed.has(cacheKey(c.dir)) {
+		t.Fatal("the failure was not remembered for the case file")
+	}
+	// the same handle, and a reopened one (a fresh handle starts at 0), do not read the case again
+	c.ensureAttrIndexes()
+	_ = c.Close()
+	c2 := mustOpen(t, s, info.ID)
+	waitNotPreparing(t, c2)
+	c2.attrIdx.Store(0)
+	before := tries.Load()
+	if busy := c2.ensureAttrIndexes(); busy {
+		t.Fatal("reported busy")
+	}
+	if got := c2.attrIdx.Load(); got != 2 || tries.Load() != before {
+		t.Fatalf("reopened: attrIdx=%d, tries %d -> %d: the failed build was tried again", got, before, tries.Load())
+	}
+	// the memory expires: a transient failure (busy database, a full disk that was freed) does not last until a restart
+	clock = clock.Add(attrFailedTTL - time.Second)
+	c2.attrIdx.Store(0)
+	c2.ensureAttrIndexes()
+	if tries.Load() != before {
+		t.Fatalf("tried again before the memory expired: %d", tries.Load())
+	}
+	clock = clock.Add(2 * time.Second)
+	c2.attrIdx.Store(0)
+	c2.ensureAttrIndexes()
+	if tries.Load() != before+1 || c2.attrIdx.Load() != 2 {
+		t.Fatalf("after expiry: tries=%d attrIdx=%d, want %d and a fresh failure remembered", tries.Load(), c2.attrIdx.Load(), before+1)
+	}
+	before = tries.Load()
+	c2.attrIdx.Store(0)
+	c2.ensureAttrIndexes()
+	if tries.Load() != before {
+		t.Fatal("the renewed failure was not remembered")
+	}
+	// clearing the memory (the case was erased or freed) lets a later case file of that name try again
+	attrFailed.delete(cacheKey(c2.dir))
+	c2.attrIdx.Store(0)
+	c2.ensureAttrIndexes()
+	if tries.Load() != before+1 {
+		t.Fatalf("after the memory was cleared: tries=%d, want %d", tries.Load(), before+1)
+	}
+}
+
+func TestAttrFailedMemoryIsBounded(t *testing.T) {
+	f := &failedSet{m: map[string]time.Time{}}
+	for i := 0; i < 3*attrFailedMax; i++ {
+		f.add(fmt.Sprintf("case-%d", i))
+	}
+	if len(f.m) > attrFailedMax {
+		t.Fatalf("%d entries, cap %d", len(f.m), attrFailedMax)
+	}
+	f.add("case-last")
+	if !f.has("case-last") {
+		t.Fatal("the newest failure was not kept")
+	}
+}
+
+func TestAttrFailedMemoryExpires(t *testing.T) {
+	now := time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC)
+	f := &failedSet{m: map[string]time.Time{}, now: func() time.Time { return now }}
+	f.add("a")
+	now = now.Add(attrFailedTTL - time.Second)
+	if !f.has("a") {
+		t.Fatal("forgotten before the time ran out")
+	}
+	now = now.Add(time.Second)
+	if f.has("a") || len(f.m) != 0 {
+		t.Fatal("still remembered after the time ran out")
+	}
+	// a full set makes room by dropping the expired entries, not a live one
+	for i := 0; i < attrFailedMax; i++ {
+		f.add(fmt.Sprintf("old-%d", i))
+	}
+	now = now.Add(attrFailedTTL)
+	f.add("live")
+	f.add("newer")
+	if !f.has("live") || !f.has("newer") || len(f.m) != 2 {
+		t.Fatalf("expired entries were not the ones dropped: %d entries", len(f.m))
+	}
+}
+
+// BL-667: a build that is cancelled while it waits in the hook (the case is closing) must stop there, not start reading every event first.
+func TestSeriesKeyBuildCancelledDuringTheHookDoesNotRun(t *testing.T) {
+	for run := 0; run < 20; run++ {
+		s, _ := newTestStore(t)
+		info := mustCreate(t, s, fmt.Sprintf("hook-%d", run))
+		c := mustOpen(t, s, info.ID)
+		if _, err := c.Import(context.Background(), tMeta("a.csv"), tBody("a"), tRun(tEvents(c, "a", 20))); err != nil {
+			t.Fatal(err)
+		}
+		waitNotPreparing(t, c)
+		dropAttrIndexes(t, c)
+		c.attrIdx.Store(0)
+		hooked := false
+		attrBuildHook = func() { hooked = true; c.quitOnce.Do(func() { close(c.quit) }) } // the shutdown arrives while the build waits
+		busy := c.ensureAttrIndexes()
+		attrBuildHook = nil
+		if !hooked {
+			t.Fatal("the build never reached the hook")
+		}
+		if busy {
+			t.Fatal("a cancelled build said it was busy, so the caller would try again")
+		}
+		if n := attrIndexCount(t, c); n != 0 {
+			t.Fatalf("run %d: the cancelled build created %d indexes", run, n)
+		}
+		if got := c.attrIdx.Load(); got != 0 {
+			t.Fatalf("run %d: attrIdx = %d after a cancelled build, want 0", run, got)
+		}
+		_ = c.Close()
+	}
 }

@@ -1,8 +1,13 @@
 import { shownBytes, type BlackboxItem, type Settings, type ThisPc, type Tone } from './blackbox';
+import { redisSectionOf, type RedisKind } from './blackboxRedis';
+import { mongoSectionOf, type MongoKind } from './blackboxMongo';
+import { MONGOC_TEXT } from './copy/blackboxMongoCopy';
 import { BBS_TEXT as T } from './copy/blackboxStatusCopy';
 
 /** One part of the machine the Blackbox looks at, with what Unravis has read about it. Nothing here is guessed. */
-export interface TechCard { id: 'sql' | 'redis' | 'sites'; title: string; tone: Tone; word: string; sub: string; note: string }
+export interface TechCard { id: 'sql' | 'redis' | 'mongo' | 'sites'; title: string; tone: Tone; word: string; sub: string; note: string; action?: { label: string };
+  /** The state kind when this part needs the person to act (Redis and MongoDB only). */
+  access?: string }
 
 /** "412 MB used of 5 GB". Only the parts that were read: no cap means no "of", no size means no line. */
 export function usedLine(item: BlackboxItem): string {
@@ -49,14 +54,48 @@ function sqlCard(item: BlackboxItem, pc: ThisPc, when: (iso: string) => string):
   return { ...base, tone: 'idle', word: T.sqlWaiting, note: T.sqlNoteWaiting };
 }
 
-/** Redis is read from the settings only: the recorder does not report whether Redis answered, and the card says so. */
-function redisCard(s: Settings | undefined): TechCard | null {
+const REDIS_TONE: Record<RedisKind, Tone> = {
+  recording: 'good', none: 'warn', refused: 'warn', denied: 'warn', old: 'warn', down: 'warn', 'not-trusted': 'warn', unknown: 'idle', 'not-installed': 'idle'
+};
+
+/** Redis: the recorder's own answer for this PC when it gave one; otherwise the settings only, and the card says so. */
+function redisCard(item: BlackboxItem, s: Settings | undefined, pc: ThisPc, when: (iso: string) => string): TechCard | null {
   if (!s?.redis) return null;
   const off = s.collectors?.['redis.info']?.on === false;
+  if (off) return { id: 'redis', title: T.redisTitle, tone: 'idle', word: T.redisOff, sub: '', note: T.redisNoteOff };
   const set = s.redis.profile ? s.redis.profile.charAt(0).toUpperCase() + s.redis.profile.slice(1) : 'Standard';
-  return off
-    ? { id: 'redis', title: T.redisTitle, tone: 'idle', word: T.redisOff, sub: '', note: T.redisNoteOff }
-    : { id: 'redis', title: T.redisTitle, tone: 'idle', word: T.redisSet, sub: T.redisSub(s.redis.port ?? 6379, set), note: T.redisNote };
+  const port = T.redisSub(s.redis.port ?? 6379, set);
+  if (item.thisPc && typeof pc.redisState === 'string') {
+    const section = redisSectionOf(pc, when);
+    const card: TechCard = {
+      id: 'redis', title: T.redisTitle, tone: REDIS_TONE[section.kind], word: section.chip,
+      sub: section.lastOK ? port + ' · ' + T.redisLastOk(section.lastOK) : port, note: section.line
+    };
+    if (section.needsAction || section.kind === 'recording') card.action = { label: section.button };
+    if (section.needsAction) card.access = section.kind;
+    return card;
+  }
+  return { id: 'redis', title: T.redisTitle, tone: 'idle', word: T.redisSet, sub: port, note: T.redisNote };
+}
+
+const MONGO_TONE: Record<MongoKind, Tone> = {
+  recording: 'good', none: 'warn', refused: 'warn', denied: 'warn', wide: 'warn', down: 'warn', 'not-trusted': 'warn', unknown: 'idle', 'not-installed': 'idle'
+};
+
+/** MongoDB: only for this PC, only when the recorder gave a state worth showing or the settings name Mongo. Never a made-up state. */
+function mongoCard(item: BlackboxItem, s: Settings | undefined, pc: ThisPc, when: (iso: string) => string): TechCard | null {
+  if (!item.thisPc) return null;
+  const section = mongoSectionOf(pc, when);
+  const port = s?.mongo ? T.mongoSub(s.mongo.port ?? 27017) : '';
+  if (section.kind !== 'unknown' && section.kind !== 'not-installed') {
+    const sub = section.lastOK ? [port, T.mongoLastOk(section.lastOK)].filter(Boolean).join(' · ') : port;
+    const card: TechCard = { id: 'mongo', title: T.mongoTitle, tone: MONGO_TONE[section.kind], word: section.chip, sub, note: pc.mongoSay ? section.line : MONGOC_TEXT.cardLine[section.kind === 'not-trusted' ? 'notTrusted' : section.kind] ?? section.line };
+    if (section.needsAction || section.kind === 'recording') card.action = { label: section.button };
+    if (section.needsAction) card.access = section.kind;
+    return card;
+  }
+  if (!s?.mongo) return null;
+  return { id: 'mongo', title: T.mongoTitle, tone: 'idle', word: T.mongoSet, sub: port, note: T.mongoNote };
 }
 
 function sitesCard(s: Settings | undefined): TechCard | null {
@@ -69,8 +108,8 @@ function sitesCard(s: Settings | undefined): TechCard | null {
     : { id: 'sites', title: T.sitesTitle, tone: 'good', word: T.sitesPicked, sub: '', note: T.sitesNotePicked(pools, services) };
 }
 
-/** The cards for one Blackbox. Only parts with something read are listed: no card for MongoDB or the Salt minion, nothing Unravis cannot see. */
+/** The cards for one Blackbox. Only parts with something read are listed: no card for the Salt minion, nothing Unravis cannot see. */
 export function techCards(item: BlackboxItem, pc: ThisPc, when: (iso: string) => string): TechCard[] {
   const settings = item.thisPc ? pc.settings : undefined;
-  return [sqlCard(item, pc, when), redisCard(settings), sitesCard(settings)].filter((c): c is TechCard => c !== null);
+  return [sqlCard(item, pc, when), redisCard(item, settings, pc, when), mongoCard(item, settings, pc, when), sitesCard(settings)].filter((c): c is TechCard => c !== null);
 }

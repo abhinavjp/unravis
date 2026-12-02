@@ -223,6 +223,8 @@ export const REASON_TEXT: Record<string, string> = {
   'case-not-found': 'That case was not found. It may have been erased.',
   'case-closed': 'This case is closed, so nothing can be imported into it.',
   'case-changed': 'This case changed in another tab. The list now shows how it is.',
+  // 500 from Reopen: the reopen was saved, but the case could not be opened straight after (same words as the server's own message).
+  'reopened-not-opened': 'This case is open again, but it could not be loaded just now. Go back to All cases and open it from the list.',
   'archive-running': 'An archive is already running.',
   'cancel-archive-first': 'An archive is running. Cancel it first.',
   'case-erasing': 'This case is being erased.',

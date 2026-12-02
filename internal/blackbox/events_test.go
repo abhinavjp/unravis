@@ -2,6 +2,7 @@ package blackbox
 
 import (
 	"errors"
+	"os"
 	"reflect"
 	"testing"
 	"time"
@@ -22,7 +23,7 @@ type fakeEventSource struct {
 	lastBudget [2]int
 }
 
-func (f *fakeEventSource) query(channel uint8, afterID uint64, floor time.Time, budget int, deadline time.Time) (eventChannelRead, error) {
+func (f *fakeEventSource) query(channel uint8, afterID uint64, floor time.Time, budget int) (eventChannelRead, error) {
 	idx := int(channel) - 1
 	f.calls++
 	f.lastBudget[idx] = budget
@@ -39,10 +40,6 @@ func (f *fakeEventSource) query(channel uint8, afterID uint64, floor time.Time, 
 		}
 		if res.attempted >= budget {
 			res.truncated = true // backlog remains beyond the budget
-			break
-		}
-		if !deadline.IsZero() && time.Now().After(deadline) {
-			res.truncated = true
 			break
 		}
 		res.attempted++
@@ -330,7 +327,7 @@ func TestEventsLogReset(t *testing.T) {
 	if g.committed.load().ch[0] != 100 {
 		t.Fatalf("precondition cursor = %d, want 100", g.committed.load().ch[0])
 	}
-	g.query = func(channel uint8, afterID uint64, floor time.Time, budget int, deadline time.Time) (eventChannelRead, error) {
+	g.query = func(channel uint8, afterID uint64, floor time.Time, budget int) (eventChannelRead, error) {
 		if channel == 1 && afterID >= 100 {
 			return eventChannelRead{
 				rows:      []rawEvent{ev(1, 1, 51, 3, now.Add(2*time.Second))},
@@ -358,37 +355,76 @@ func TestEventsLogReset(t *testing.T) {
 // Append failure + retry: a batch that is never acknowledged is retained and
 // re-emitted; once acknowledged it commits and is not replayed (W6-06).
 func TestEventsAppendFailureRetry(t *testing.T) {
-	now := time.Unix(9000, 0)
-	f := &fakeEventSource{records: [2][]rawEvent{
-		{ev(1, 1, 51, 3, now.Add(time.Second))},
-	}}
-	g := &eventsGroup{query: f.query}
-	v1, _ := g.Collect(now, 0)
-	eg1 := v1.(*EventsGroup)
-	// The append failed before the batch was serialized: no ack. The next tick
-	// must re-emit the SAME batch, not skip it.
-	v2, _ := g.Collect(now.Add(15*time.Second), 15)
-	if !reflect.DeepEqual(v2.(*EventsGroup).Events, eg1.Events) {
-		t.Fatalf("failed-append batch not retried: %+v vs %+v", v2.(*EventsGroup).Events, eg1.Events)
-	}
-	if g.committed.load() != (eventCursors{}) {
-		t.Fatal("cursor committed without a successful append")
-	}
-	// The retry succeeds: the recorder acknowledges after the durable write.
-	v2.(*EventsGroup).Ack()
-	if g.committed.load().ch[0] != 1 {
-		t.Fatalf("successful retry did not commit: %+v", g.committed.load())
-	}
-	f.records[0] = append(f.records[0], ev(1, 2, 51, 3, now.Add(20*time.Second)))
-	v3, _ := g.Collect(now.Add(30*time.Second), 15)
-	eg3 := v3.(*EventsGroup)
-	if len(eg3.Events) != 1 || eg3.Events[0].Count != 1 || !eg3.Events[0].T.Equal(now.Add(20*time.Second)) {
-		t.Fatalf("post-retry batch = %+v, want only the new record (no duplicate)", eg3.Events)
+	for _, tc := range []struct {
+		name       string
+		recordID   uint64
+		wantRows   int
+		unreadable uint32
+	}{
+		{"advancing-cursors", 2, 2, 0},
+		{"unchanged-cursors", 0, 0, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newRig(t, nil)
+			now := r.clk.t
+			sys, app := &fakeSubscription{}, &fakeSubscription{}
+			g, _ := subsGroup(sys, app)
+			r.r.o.Collector = NewGroupCollector(r.col, []Group{g}, NewBudget(15))
+			fail := false
+			r.s.wrapFile = func(f *os.File) recFile {
+				return codeFailWriter{File: f, fail: &fail, err: errors.New("injected write failure")}
+			}
+			sys.records = []rawEvent{ev(1, 1, 51, 3, now)}
+			app.records = []rawEvent{ev(2, 1, 1000, 2, now)}
+			r.r.Tick(now)
+			first := g.pending
+			if got := g.committed.load().ch; got != [2]uint64{1, 1} {
+				t.Fatalf("initial cursors = %v", got)
+			}
+
+			sys.records = append(sys.records, ev(1, tc.recordID, 51, 3, now.Add(time.Second)))
+			app.records = append(app.records, ev(2, tc.recordID, 1000, 2, now.Add(time.Second)))
+			sys.unreadable, app.unreadable = map[uint64]bool{0: true}, map[uint64]bool{0: true}
+			fail = true
+			r.tick(15 * time.Second)
+			failed := g.pending
+			if r.r.Status(r.clk.t).WriteOK || g.committed.v.Load() != first.cursor || failed == nil || failed == first {
+				t.Fatal("failed append did not leave a new, unacknowledged batch")
+			}
+			reads := sys.nextCalls + app.nextCalls
+			sys.records = append(sys.records, ev(1, 3, 51, 3, now.Add(20*time.Second)))
+			app.records = append(app.records, ev(2, 3, 1000, 2, now.Add(20*time.Second)))
+			fail = false
+			r.tick(15 * time.Second)
+			if !r.r.Status(r.clk.t).WriteOK || g.committed.v.Load() != failed.cursor || sys.nextCalls+app.nextCalls != reads {
+				t.Fatal("successful retry did not acknowledge the same batch without reading again")
+			}
+			first.Ack()
+			if g.committed.v.Load() != failed.cursor {
+				t.Fatal("stale acknowledgement replaced the committed batch")
+			}
+			r.tick(15 * time.Second)
+			samples := readSamples(t, r.s.Dir())
+			if len(samples) != 3 {
+				t.Fatalf("stored samples = %d, want 3", len(samples))
+			}
+			retry := samples[1].Events
+			if retry == nil || len(retry.Events) != tc.wantRows || retry.Unreadable != tc.unreadable ||
+				(tc.wantRows > 0 && !reflect.DeepEqual(retry.Events, failed.Events)) {
+				t.Fatalf("stored retry = %+v, failed batch = %+v", retry, failed)
+			}
+			next := samples[2].Events
+			if next == nil || len(next.Events) != 2 || eventCount(next) != 2 || next.Unreadable != 0 ||
+				next.Events[0].Channel != 1 || next.Events[1].Channel != 2 ||
+				!next.Events[0].T.Equal(now.Add(20*time.Second)) || !next.Events[1].T.Equal(now.Add(20*time.Second)) {
+				t.Fatalf("stored next batch = %+v, want only the new record from each channel", next)
+			}
+		})
 	}
 }
 
 func TestEventsAccessDeniedOmitted(t *testing.T) {
-	g := &eventsGroup{query: func(uint8, uint64, time.Time, int, time.Time) (eventChannelRead, error) {
+	g := &eventsGroup{query: func(uint8, uint64, time.Time, int) (eventChannelRead, error) {
 		return eventChannelRead{}, errors.New("access denied")
 	}}
 	v, err := g.Collect(time.Unix(4000, 0), 0)

@@ -10,6 +10,16 @@ import (
 // failure of the reader: a group may treat it as "not applicable on this host".
 var errPDHAbsent = errors.New("PDH object or counter is not present on this host")
 
+// errPDHMissing is the narrower "no such object (0xC0000BB8) or no such counter
+// (0xC0000BB9)". A bad counter name (0xC0000BC0) or counter name (0xC0000BBF) is
+// NOT in it: those can be a typo in our own path, which must stay a visible
+// error, not a quiet "not applicable". The ASP.NET and CLR groups use this one.
+var errPDHMissing = errors.New("PDH object or counter is missing on this host")
+
+// pdhMissingStatus reports the two statuses that mean the object or counter is
+// not there. 0xC0000BB8 also appears when this account cannot read the provider.
+func pdhMissingStatus(code uint32) bool { return code == 0xC0000BB8 || code == 0xC0000BB9 }
+
 // pdhAbsentStatus reports the PDH statuses that mean "no such object or
 // counter": 0xC0000BB8 PDH_CSTATUS_NO_OBJECT, 0xC0000BB9 PDH_CSTATUS_NO_COUNTER,
 // 0xC0000BBF PDH_CSTATUS_NO_COUNTERNAME, 0xC0000BC0 PDH_CSTATUS_BAD_COUNTERNAME.
@@ -40,5 +50,11 @@ func (e *pdhStatusErr) Error() string {
 
 // Is makes errors.Is(err, errPDHAbsent) true when the status is an absent one.
 func (e *pdhStatusErr) Is(target error) bool {
-	return target == errPDHAbsent && pdhAbsentStatus(e.code)
+	switch target {
+	case errPDHAbsent:
+		return pdhAbsentStatus(e.code)
+	case errPDHMissing:
+		return pdhMissingStatus(e.code)
+	}
+	return false
 }

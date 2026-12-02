@@ -19,17 +19,17 @@ import (
 // never stops Unravis from starting.
 //
 // kept is the key keeper's Blackbox list in the shared layout (P14): the read keys stay in the keeper, which does the keyed reads. Nil means
-// the per-user sealed list, as before.
-func wireBlackbox(demo bool, cfg demoSettings, getenv func(string) string, kept server.BlackboxStore) []server.Option {
+// the per-user sealed list, as before. The glancer is what the tray reads (nil in demo mode or when the list is off).
+func wireBlackbox(demo bool, cfg demoSettings, getenv func(string) string, kept server.BlackboxStore) ([]server.Option, *server.BlackboxGlancer) {
 	if demo {
-		return []server.Option{server.WithBlackboxDemo(cfg.now), server.WithUpdateCheckDemo()}
+		return []server.Option{server.WithBlackboxDemo(cfg.now), server.WithUpdateCheckDemo()}, nil
 	}
 	var saved server.BlackboxStore = kept
 	if saved == nil {
 		list, err := bbsaved.NewDefault(getenv)
 		if err != nil {
 			log.Printf("Blackbox list unavailable: %v", err)
-			return nil
+			return nil, nil
 		}
 		saved = list
 	}
@@ -51,6 +51,9 @@ func wireBlackbox(demo bool, cfg demoSettings, getenv func(string) string, kept 
 		// can offer "Update the recorder" when the installed one is older.
 		pv := &blackbox.ProgramVersioner{Elev: blackbox.OSElevator{}, Program: program.Path, Guard: blackbox.GuardHelper}
 		deps.ProgramVersion = pv.Version
+		deps.SQLStatus = (&blackbox.SQLStatusAsker{Elev: blackbox.OSElevator{}, Program: program.Path, Guard: blackbox.GuardHelper}).SQLStatus
+		deps.RedisStatus = (&blackbox.RedisStatusAsker{Elev: blackbox.OSElevator{}, Program: program.Path, Guard: blackbox.GuardHelper}).RedisStatus
+		deps.MongoStatus = (&blackbox.MongoStatusAsker{Elev: blackbox.OSElevator{}, Program: program.Path, Guard: blackbox.GuardHelper}).MongoStatus
 	}
-	return []server.Option{server.WithBlackbox(deps)}
+	return []server.Option{server.WithBlackbox(deps)}, server.NewBlackboxGlancer(deps)
 }

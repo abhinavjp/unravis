@@ -64,11 +64,12 @@ type redisGroup struct {
 // redisState is what the Redis group needs from one sample to the next in one file.
 type redisState struct {
 	prevT    time.Time
-	prevCPU  map[string]float64
+	prevCum  map[string]float64 // the last reading of each CPU counter and running total
 	prevUp   float64
 	haveUp   bool
 	slowSeen map[[3]int64]struct{}
 	latSeen  map[latKey]struct{}
+	service  serviceStateTracker
 }
 
 type latKey struct {
@@ -77,10 +78,27 @@ type latKey struct {
 }
 
 func newRedisState() *redisState {
-	return &redisState{prevCPU: map[string]float64{}, slowSeen: map[[3]int64]struct{}{}, latSeen: map[latKey]struct{}{}}
+	return &redisState{prevCum: map[string]float64{}, slowSeen: map[[3]int64]struct{}{}, latSeen: map[latKey]struct{}{}}
 }
 
 var redisMetrics = redis.InfoMetrics()
+
+// maxRateSpan: a rate over a longer span than this would smooth a gap (the group was unreadable) into one point, so it is left out.
+const maxRateSpan = 5 * time.Minute
+
+// counterRate is the rate per second of a running total between the last sample and this one. There is none for the first
+// reading, for a counter that started again (a restart, or a value below the last one) or for a span that is not positive.
+func counterRate(prev map[string]float64, key string, v, dt float64, restarted bool) (float64, bool) {
+	last, had := prev[key]
+	if !had || restarted || dt <= 0 || dt > maxRateSpan.Seconds() || v < last {
+		return 0, false
+	}
+	rate := (v - last) / dt
+	if math.IsNaN(rate) || math.IsInf(rate, 0) {
+		return 0, false
+	}
+	return rate, true
+}
 
 // seenCap bounds the maps that keep what was already read, so a damaged file cannot grow them without limit.
 const seenCap = 100000
@@ -111,6 +129,7 @@ func redisEvents(raw json.RawMessage, t time.Time, no int64, opts importer.Optio
 		e.Start, e.End = t, t
 		return e
 	}
+	evs = serviceStateEvents(&st.service, serviceRedis, g.State, redisStateWords, t, no, opts, host)
 	role := redis.CanonicalRole(g.Words["role"])
 	if g.State == "ok" {
 		dt := t.Sub(st.prevT).Seconds()
@@ -122,7 +141,7 @@ func redisEvents(raw json.RawMessage, t time.Time, no int64, opts importer.Optio
 			up, haveUp = u, true
 			restarted = st.haveUp && up < st.prevUp
 		}
-		cpuNow := map[string]float64{}
+		cumNow := map[string]float64{}
 		for i, m := range redisMetrics {
 			v, have := g.Numbers[m.Key]
 			if !have {
@@ -137,15 +156,12 @@ func redisEvents(raw json.RawMessage, t time.Time, no int64, opts importer.Optio
 				attrs["role"] = role
 			}
 			if m.CPU {
-				cpuNow[m.Key] = v
-				prev, had := st.prevCPU[m.Key]
-				if !had || restarted || dt <= 0 || v < prev {
+				cumNow[m.Key] = v
+				rate, ok := counterRate(st.prevCum, m.Key, v, dt, restarted)
+				if !ok {
 					continue // the first reading, or a counter that started again: no rate
 				}
-				rate := (v - prev) / dt * 100
-				if math.IsNaN(rate) || math.IsInf(rate, 0) {
-					continue
-				}
+				rate *= 100
 				e := mk(KindRedisMetric, idxRedisMetric+i, attrs)
 				e.Value, e.Unit = &rate, m.Unit
 				evs = append(evs, e)
@@ -155,8 +171,22 @@ func redisEvents(raw json.RawMessage, t time.Time, no int64, opts importer.Optio
 			e := mk(KindRedisMetric, idxRedisMetric+i, attrs)
 			e.Value, e.Unit = &x, m.Unit
 			evs = append(evs, e)
+			if m.Total {
+				// The raw total stays (the recorder's charts name it); its rate is a figure beside it.
+				cumNow[m.Key] = v
+				if rate, ok := counterRate(st.prevCum, m.Key, v, dt, restarted); ok {
+					rate /= m.Div
+					ra := map[string]string{"metric": m.Key + redis.RateSuffix}
+					if role != "" {
+						ra["role"] = role
+					}
+					re := mk(KindRedisMetric, idxRedisMetric+len(redisMetrics)+i, ra)
+					re.Value, re.Unit = &rate, "per-sec"
+					evs = append(evs, re)
+				}
+			}
 		}
-		st.prevCPU, st.prevT = cpuNow, t
+		st.prevCum, st.prevT = cumNow, t
 		if haveUp {
 			if restarted {
 				at := t.Add(-time.Duration(up * float64(time.Second)))

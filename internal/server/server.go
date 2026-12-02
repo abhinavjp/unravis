@@ -71,8 +71,12 @@ type handler struct {
 	evidence evidenceHolder
 	// bb is the Blackbox pages (nil when not wired, see WithBlackbox).
 	bb *blackboxHub
+	// servers is the Servers wiring: saved servers, host key checks and pulls (nil when not wired, see WithServers).
+	servers *serversHub
 	// keeper is the key keeper wiring for the shared layout (nil in the per-user layout, see WithKeeper).
 	keeper *KeeperHub
+	// redisKeeper, when set, stands in for keeper.Client in the Redis password route (tests only).
+	redisKeeper secretHandover
 	// links remembers which saved audit sources were open so they are reopened after a restart (nil when not wired, see WithSourceLinks).
 	links sourceLinkStore
 	// reconn is the state of the reopening pass (see reconnect.go).
@@ -138,6 +142,12 @@ func New(repo audit.Repository, assets fs.FS, token string, demo bool, options .
 		if option != nil {
 			option(h)
 		}
+	}
+	if h.bb != nil && h.servers != nil {
+		h.bb.stagingRoot = h.servers.deps.StagingRoot
+	}
+	if h.servers != nil && h.servers.deps.Prune {
+		time.AfterFunc(pruneStartDelay, h.srvPruneKick)
 	}
 	if demo {
 		// The demo keeps its saved connections in memory and reads from canned rows, so the SQL Server and MongoDB screens work without a server.
@@ -341,7 +351,7 @@ func (h *handler) serveAsset(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *handler) testConnection(w http.ResponseWriter, r *http.Request) {
-	if !h.tests.allow() {
+	if !h.testsAllow(r) {
 		writeError(w, http.StatusTooManyRequests, "Too many connection tests in the last minute. Wait a minute, then test again.")
 		return
 	}

@@ -265,8 +265,10 @@ func (c *PipeConn) Identify() (Caller, error) {
 			return
 		}
 		sid, cerr := tu.User.Sid.Copy()
-		// TokenElevation works on this identification-level token (TOKEN_QUERY); an error reads as not elevated.
-		ch <- result{sid: sid, elevated: tok.IsElevated(), err: cerr}
+		// TokenElevation and TokenIntegrityLevel both work on this identification-level token (TOKEN_QUERY). Elevated needs both: the
+		// elevation flag and an integrity level of High or above. An error on either reads as not elevated.
+		rid, rerr := tokenIntegrityRID(tok)
+		ch <- result{sid: sid, elevated: callerElevated(tok.IsElevated(), rid, rerr), err: cerr}
 	}()
 	res := <-ch
 	if res.err != nil {
@@ -281,6 +283,35 @@ func (c *PipeConn) Identify() (Caller, error) {
 		}
 	}
 	return caller, nil
+}
+
+// integrityHigh is the integrity level of an elevated administrator's token (SECURITY_MANDATORY_HIGH_RID, S-1-16-12288). SYSTEM
+// (S-1-16-16384) is above it.
+const integrityHigh uint32 = 0x3000
+
+// callerElevated is the keeper's "elevated" answer: the token's elevation flag AND an integrity level of High or above. Any error
+// reading the level, or a level below High, is false (fail closed).
+func callerElevated(elevated bool, integrityRID uint32, integrityErr error) bool {
+	return elevated && integrityErr == nil && integrityRID >= integrityHigh
+}
+
+// tokenIntegrityRID reads the integrity level (the last sub-authority of the token's integrity SID) of tok.
+func tokenIntegrityRID(tok windows.Token) (uint32, error) {
+	var n uint32
+	if err := windows.GetTokenInformation(tok, windows.TokenIntegrityLevel, nil, 0, &n); !errors.Is(err, windows.ERROR_INSUFFICIENT_BUFFER) || n == 0 {
+		return 0, fmt.Errorf("integrity level size: %w", err)
+	}
+	buf := make([]byte, n)
+	if err := windows.GetTokenInformation(tok, windows.TokenIntegrityLevel, &buf[0], n, &n); err != nil {
+		return 0, fmt.Errorf("integrity level: %w", err)
+	}
+	sid := (*windows.Tokenmandatorylabel)(unsafe.Pointer(&buf[0])).Label.Sid //nolint:gosec // G103: buf is a TOKEN_MANDATORY_LABEL the OS just wrote, and stays alive through the reads below
+	if sid == nil || sid.SubAuthorityCount() == 0 {
+		return 0, errors.New("the integrity level has no sub-authority")
+	}
+	rid := sid.SubAuthority(uint32(sid.SubAuthorityCount()) - 1)
+	runtime.KeepAlive(buf)
+	return rid, nil
 }
 
 /* -------------------------------------------------------------- dialer */

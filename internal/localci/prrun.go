@@ -57,7 +57,10 @@ type PROptions struct {
 	Log    io.Writer // progress for the person at the console
 	Now    func() time.Time
 	// Progress is told how the jobs of the run go (see RunOptions.Progress).
-	Progress func(RunEvent)
+	HoldFile   string
+	HeldMarker string
+	HoldPoll   time.Duration
+	Progress   func(RunEvent)
 }
 
 // PRResult is what RunPR returns once a run folder exists.
@@ -259,8 +262,14 @@ func RunPR(ctx context.Context, o PROptions) (res *PRResult, err error) {
 			note("%s: treated like a collaborator's pull request", why)
 		}
 	}
-	if trust.FromBase && !TrustedBase(pr.BaseRef, o.trustedBases()) {
+	if !TrustedBase(pr.BaseRef, o.trustedBases()) {
+		// BL-619: every path that runs pull request code needs a trusted base, the owner's own pull request too:
+		// the head is merged into origin/<base> by name, and any other branch can be created or rewritten by
+		// whoever has push access.
 		reason := fmt.Sprintf("the code is not all the owner's and %q is not a base branch this PC trusts for that", pr.BaseRef)
+		if !trust.FromBase {
+			reason = fmt.Sprintf("%q is not a base branch this PC trusts, so a pull request into it is not run, the owner's included", pr.BaseRef)
+		}
 		note("not run: %s", reason)
 		return finish(failedRun(file, TrustJobKey, reason, logPath, start, o.now()), "", reason, nil)
 	}
@@ -342,7 +351,7 @@ func RunPR(ctx context.Context, o PROptions) (res *PRResult, err error) {
 	o.logf("running %s on the merge of %s into %s (%s)", file, shortSHA(wt.HeadSHA), pr.BaseRef, shortSHA(wt.Commit))
 	run, err := Run(ctx, RunOptions{
 		Workflow: wf, Config: cfg, Workdir: wt.Path, StateDir: runDir, LockDir: filepath.Join(o.Store.Dir, "locks"), GitHub: prGitHubContext(o.Repo, pr, wt, wf.Name, start),
-		Vars: o.Vars, Env: env, Slots: o.Slots, Log: o.Log, Redact: o.Redact, Now: o.Now, Progress: o.Progress,
+		Vars: o.Vars, Env: env, Slots: o.Slots, Log: o.Log, Redact: o.Redact, Now: o.Now, Progress: o.Progress, HoldFile: o.HoldFile, HeldMarker: o.HeldMarker, HoldPoll: o.HoldPoll,
 		JobTree: func(c context.Context, name string) (string, func(), error) {
 			jt, err := co.JobTree(c, wt, name, trust.FromBase, o.Protect)
 			if err != nil {

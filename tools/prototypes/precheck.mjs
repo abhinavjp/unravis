@@ -5,7 +5,10 @@
 // Playwright lookup (no network, no repo dependency): env PRECHECK_PLAYWRIGHT (module path), then playwright,
 // playwright-core, @playwright/test from this dir, tools/uiaudit|e2e|screens, cwd, then PRECHECK_NODE_MODULES.
 // On this PC: PRECHECK_NODE_MODULES=D:\Projects\api-audit-explorer\tools\e2e\node_modules. PW_CHROMIUM = browser exe.
-// Output files in --out (default os.tmpdir()/precheck-<basename>): first-screen-1440.png, first-screen-390.png, visible-text.txt.
+// --route <hash> (repeatable, e.g. --route '#/machines'): after the first page, run the layout checks and the click sweep on that route too.
+// Output files in --out (default os.tmpdir()/precheck-<basename>): first-screen-1440.png, first-screen-390.png, visible-text.txt,
+// states/NN-<label>.png (one screenshot per click that changed something visible: dropdowns, modals, expanded sections).
+// Layout checks (text-collision, icon-far, space-between, empty-gap) run on the first screen at 1440 and 390, and again after every click.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -22,6 +25,10 @@ const root = path.resolve(here, '..', '..');
 const tooling = (msg) => { console.error(`ERROR precheck - ${msg}`); process.exit(2); };
 
 const args = process.argv.slice(2);
+const routes = [];
+// Git Bash rewrites an argument like '#/machines' into '#C:/Program Files/Git/machines'; undo that so a route always ends up as '#/name'.
+function normRoute(r) { let x = String(r || ''); const k = x.search(/Program Files.Git/); if (k >= 0) x = x.slice(k + 'Program Files/Git'.length); x = x.replace(/^#/, ''); while (x.startsWith('/')) x = x.slice(1); return '#/' + x; }
+for (let ri; (ri = args.indexOf('--route')) >= 0;) routes.push(normRoute(args.splice(ri, 2)[1]));
 const oi = args.indexOf('--out');
 const outArg = oi >= 0 ? args.splice(oi, 2)[1] : null;
 if (!args[0] || (oi >= 0 && !outArg)) tooling('usage: node precheck.mjs <file.html> [--out <dir>]');
@@ -138,12 +145,90 @@ function pageHelpers() {
     const visible = S.own || S.nodes.some((x) => { const e = x.nodeType === 1 ? x : x.parentElement; return e && e.isConnected && isVis(e) && inVP(e.getBoundingClientRect()); });
     return { n: S.n, scrolled: scrollX !== S.sx || scrollY !== S.sy, hrefChanged: location.href !== S.href, visible };
   }
+  // Layout defects the eye catches at once: text touching text, an icon far from its label, space-between rows, empty gaps.
+  function layout() {
+    fresh();
+    const out = [];
+    const q = (t) => (t || '').replace(/\s+/g, ' ').trim().slice(0, 36);
+    const runs = []; const range = document.createRange();
+    const tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let n; (n = tw.nextNode());) {
+      const el = n.parentElement; const t = n.nodeValue;
+      if (!el || !isVis(el) || !/[\p{L}\p{N}]/u.test(t)) continue;
+      const m = t.match(/\S[\s\S]*\S|\S/); const at = t.indexOf(m[0]);
+      range.setStart(n, at); range.setEnd(n, at + m[0].length);
+      const rs = [...range.getClientRects()].filter((r) => r.width > 0 && r.height > 0);
+      if (!rs.length) continue;
+      // text hidden under a popover or modal, or clipped, is not on screen: skip it
+      const hit = document.elementFromPoint(rs[0].left + Math.min(rs[0].width / 2, 6), rs[0].top + rs[0].height / 2);
+      if (hit && !el.contains(hit) && !hit.contains(el)) continue;
+      // clipped by a scrolling or hidden-overflow ancestor (e.g. the Appearance popover's lower part)
+      let clipped = false;
+      for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) { const ov = getComputedStyle(p).overflow + getComputedStyle(p).overflowY; if (/auto|scroll|hidden|clip/.test(ov)) { const pr = p.getBoundingClientRect(); if (rs[0].top >= pr.bottom || rs[0].bottom <= pr.top || rs[0].left >= pr.right || rs[0].right <= pr.left) { clipped = true; break; } } }
+      if (clipped) continue;
+      runs.push({ el, text: m[0], first: rs[0], last: rs[rs.length - 1] });
+    }
+    const PRE = /[(\[{"'\/#@·•|]$/; const POST = /^[)\]}.,;:!?%"'\/·•|]/;
+    const seen = new Set();
+    for (const a of runs) for (const b of runs) {
+      if (a === b || a.el === b.el || a.el.contains(b.el) || b.el.contains(a.el)) continue;
+      const h = Math.min(a.last.height, b.first.height);
+      const ov = Math.min(a.last.bottom, b.first.bottom) - Math.max(a.last.top, b.first.top);
+      if (ov < h * 0.5) continue;
+      const gap = b.first.left - a.last.right;
+      if (gap < -1 || gap >= 2.5 || PRE.test(a.text) || POST.test(b.text)) continue;
+      const k = a.text + '|' + b.text; if (seen.has(k)) continue; seen.add(k);
+      out.push({ kind: 'text-collision', level: 'FAIL', detail: `"${q(a.text)}" and "${q(b.text)}" are ${gap.toFixed(1)}px apart, no room for a space (${a.el.tagName.toLowerCase()}.${String(a.el.className).split(' ')[0]} / ${b.el.tagName.toLowerCase()}.${String(b.el.className).split(' ')[0]} at ${Math.round(a.last.left)},${Math.round(a.last.top)} vw ${innerWidth})` });
+    }
+    const iconLike = (e) => { const r = e.getBoundingClientRect(); return e.matches('svg,img') || (r.width <= 28 && r.height <= 28 && !e.textContent.trim() && e.querySelector('svg,img')); };
+    for (const el of document.querySelectorAll('*')) {
+      if (!isVis(el)) continue;
+      const cs = getComputedStyle(el);
+      if (!/flex|grid/.test(cs.display)) continue;
+      const kids = [...el.children].filter((c) => isVis(c) && c.getBoundingClientRect().width > 0);
+      for (let i = 0; i + 1 < kids.length; i++) {
+        const a = kids[i]; const b = kids[i + 1];
+        if (!iconLike(a) || !q(b.textContent)) continue;
+        const ra = a.getBoundingClientRect(); const rb = b.getBoundingClientRect();
+        if (Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top) <= 0) continue;
+        const gap = rb.left - ra.right;
+        if (gap > 24) out.push({ kind: 'icon-far', level: 'FAIL', detail: `icon is ${Math.round(gap)}px from its label "${q(b.textContent)}"` });
+      }
+      if (cs.justifyContent === 'space-between' && kids.length >= 3 && el.getBoundingClientRect().width > 500) {
+        out.push({ kind: 'space-between', level: 'WARN', detail: `row with ${kids.length} items spread apart (first: "${q(kids[0].textContent) || kids[0].tagName.toLowerCase()}"); the middle items float` });
+      }
+    }
+    // empty gaps: a bordered or filled box with a band of 96px or more that holds no text, control, image or icon
+    const items = [...runs.map((r) => r.first), ...[...document.querySelectorAll('input,select,textarea,button,img,svg,canvas,hr')].filter(isVis).map((e) => e.getBoundingClientRect())].filter((r) => r.width > 0);
+    const gaps = [];
+    for (const el of document.body.querySelectorAll('*')) {
+      if (!isVis(el) || el.matches('svg,svg *,tr,td,th,thead,tbody,table')) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width < 300 || r.height < 160) continue;
+      const cs = getComputedStyle(el);
+      if (cs.position === 'fixed' && r.width >= innerWidth * 0.9 && r.height >= innerHeight * 0.9) continue;
+      const box = (parseFloat(cs.borderTopWidth) > 0 && cs.borderTopStyle !== 'none') || (cs.backgroundColor !== 'rgba(0, 0, 0, 0)' && cs.backgroundColor !== getComputedStyle(el.parentElement).backgroundColor);
+      if (!box) continue;
+      const inside = items.filter((i) => i.left < r.right && i.right > r.left && i.top < r.bottom && i.bottom > r.top);
+      if (!inside.length) { gaps.push({ el, h: r.height }); continue; }
+      const edges = [r.top, ...inside.flatMap((i) => [Math.max(i.top, r.top), Math.min(i.bottom, r.bottom)]), r.bottom].sort((x, y) => x - y);
+      let best = 0; const lows = inside.map((i) => [i.top, i.bottom]).sort((x, y) => x[0] - y[0]); let cur = r.top;
+      for (const [t, b] of lows) { best = Math.max(best, t - cur); cur = Math.max(cur, b); }
+      best = Math.max(best, r.bottom - cur);
+      void edges;
+      if (best >= 96) gaps.push({ el, h: best });
+    }
+    const deepest = gaps.filter((g) => !gaps.some((o) => o !== g && g.el.contains(o.el)));
+    for (const g of deepest.slice(0, 5)) out.push({ kind: 'empty-gap', level: 'WARN', detail: `${Math.round(g.h)}px band with nothing in it inside <${g.el.tagName.toLowerCase()} class="${q(g.el.getAttribute('class'))}">` });
+    return out;
+  }
   document.addEventListener('fullscreenchange', () => { S.n++; S.own = true; });
-  window.__pc = { S, scan, labels, cand, observe, reset, result, overflow: () => ({ sw: document.documentElement.scrollWidth, iw: innerWidth }) };
+  window.__pc = { S, scan, labels, layout, cand, observe, reset, result, overflow: () => ({ sw: document.documentElement.scrollWidth, iw: innerWidth }) };
 }
 
 // ---- run ---------------------------------------------------------------------------------------
-const url = pathToFileURL(file).href;
+const baseFileUrl = pathToFileURL(file).href;
+let url = baseFileUrl;
 let browser;
 try {
   browser = await pw.chromium.launch({ headless: true, executablePath: process.env.PW_CHROMIUM || undefined });
@@ -168,7 +253,7 @@ try {
   page.on('pageerror', (e) => addErr(`uncaught: ${e.message}`));
   const open = async () => { await page.goto(url, { waitUntil: 'load' }); await page.waitForTimeout(300); await page.evaluate(() => window.__pc.observe()); };
   await open();
-  const baseUrl = page.url();
+  let baseUrl = page.url();
 
   // (1) first-screen words, (2) labels, (3) sentences, artefacts
   const sc = await page.evaluate(() => window.__pc.scan());
@@ -193,7 +278,17 @@ try {
     if (name) await page.screenshot({ path: path.join(outDir, name) });
   };
   await overflow(PHONE, 'first-screen-390.png');
+  const layoutSeen = new Set();
+  const layoutChecks = async (tag) => {
+    const found = await page.evaluate(() => window.__pc.layout()).catch((e) => { say('WARN', 'layout-error', trunc(String(e.message).split('\n')[0], 120)); return []; });
+    if (process.env.PRECHECK_DEBUG) console.error('layout', tag, JSON.stringify(found), await page.evaluate(() => document.querySelectorAll('.mach-top,.mach-head').length));
+    let n = 0;
+    for (const x of found) { const k = x.kind + '|' + x.detail; if (layoutSeen.has(k)) continue; layoutSeen.add(k); n++; say(x.level, x.kind, `[${tag}] ${trunc(x.detail, 150)}`); }
+    return n;
+  };
+  await layoutChecks('first screen 390');
   await overflow(DESKTOP);
+  await layoutChecks('first screen 1440');
 
   // (7) contrast (before clicks, so the DOM is pristine)
   if (!axePath) say('WARN', 'contrast', 'skipped (axe-core not installed)');
@@ -209,11 +304,16 @@ try {
   // (6) click every interactive element
   await page.evaluate(() => window.__pc.reset()); await page.waitForTimeout(400);
   if ((await page.evaluate(() => window.__pc.result())).n > 0) say('WARN', 'click-noise', 'page mutates on its own (timers/animation); dead-click detection may miss dead elements');
-  const tested = []; let clicked = 0; let changed = 0; let inert = 0; let dead = 0;
-  while (clicked < CLICK_CAP) {
+  const statesDir = path.join(outDir, 'states'); fs.mkdirSync(statesDir, { recursive: true });
+  for (const old of fs.readdirSync(statesDir)) fs.rmSync(path.join(statesDir, old), { force: true });
+  let shots = 0; let clicked = 0; let changed = 0; let inert = 0; let dead = 0;
+  for (const route of [null, ...routes]) {
+  if (route) { url = baseFileUrl + (route.startsWith('#') ? route : '#' + route); await page.goto('about:blank'); await open(); baseUrl = page.url(); await page.waitForTimeout(1200); for (const vp of [PHONE, DESKTOP]) { await page.setViewportSize(vp); await page.waitForTimeout(250); await layoutChecks(`route ${route} ${vp.width}`); } await page.evaluate(() => window.__pc.reset()); await page.waitForTimeout(400); }
+  const tested = []; let routeClicks = 0;
+  while (routeClicks < CLICK_CAP) {
     const c = await page.evaluate((t) => window.__pc.cand(t), tested);
     if (!c) break;
-    tested.push(c.sig); clicked++;
+    tested.push(c.sig); clicked++; routeClicks++;
     const label = `${c.tag} "${trunc(c.text || '(no text)', 60)}"`;
     where = `click ${label}`;
     const h = await page.evaluateHandle(() => window.__pc.S.el);
@@ -234,11 +334,22 @@ try {
       changed++;
       if (r && !navigated && !dialogSeen && !downloaded && !newPage && !blockedNav && !c.ext && !r.scrolled && !r.visible) say('WARN', 'click-hidden-state', `change not visible in viewport after clicking ${label}`);
     }
+    if (!clickErr && did && !navigated && r && r.visible && shots < 40) {
+      await layoutChecks(label);
+      shots++;
+      await page.screenshot({ path: path.join(statesDir, `${String(shots).padStart(2, '0')}-${label.replace(/[^\w]+/g, '-').slice(0, 40)}.png`) }).catch(() => {});
+      await page.keyboard.press('Escape').catch(() => {});
+    }
     if (navigated) { await page.goto('about:blank'); await open(); }
+  }
   }
   where = 'load';
   if (!dead) say('PASS', 'click-dead', `${clicked} clicked, ${changed} changed, ${inert} inert (data-proto-inert)`);
   else say('PASS', 'click-summary', `${clicked} clicked, ${changed} changed, ${inert} inert, ${dead} dead`);
+
+  if (![...layoutSeen].length) say('PASS', 'layout', 'no text collisions, far icons, spread rows or empty gaps (first screens and after every click)');
+  else if (![...layoutSeen].some((k) => /^(text-collision|icon-far)/.test(k))) say('PASS', 'layout-collisions', 'no text collisions or far icons');
+  say('PASS', 'state-shots', `${shots} screenshots of changed states in ${statesDir}`);
 
   // (4) console / page errors (load + clicks)
   if (!errors.size) say('PASS', 'console-errors', 'none during load and clicks');

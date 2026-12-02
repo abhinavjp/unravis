@@ -5,8 +5,10 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -22,6 +24,16 @@ const OldProgramSuffix = ".old"
 // updateSettle is how long the updated recorder must stay up before an update
 // counts as good, when the status page cannot be asked.
 const updateSettle = 2 * time.Second
+
+const (
+	updateStopTimeout  = 30 * time.Second
+	updateStartTimeout = 15 * time.Second
+)
+
+// updateServiceWaiter polls asynchronous transitions with one service handle.
+type updateServiceWaiter interface {
+	waitForUpdateService(string, SvcState, time.Duration, func(time.Duration)) error
+}
 
 // AliveProber is an optional part of Env: a check that the recorder answers on
 // its status port WITHOUT a read key (an answer of 401 means it is up and is
@@ -47,6 +59,105 @@ type UpdateError struct {
 func (e *UpdateError) Error() string { return e.Message }
 func (e *UpdateError) Unwrap() error { return e.Cause }
 
+// Detail is the cause as plain text for the --json answer and the diagnostics
+// log: the Go error string with every path cut down to its file name. Empty when
+// there is no cause.
+func (e *UpdateError) Detail() string {
+	if e == nil || e.Cause == nil {
+		return ""
+	}
+	return plainCause(e.Cause)
+}
+
+// pathInText matches a path without spaces inside an error text (the fallback
+// for causes that are not file errors).
+var pathInText = regexp.MustCompile(`(?:[A-Za-z]:)?[\\/][^\s:*?"<>|]*`)
+
+// lastElem is the last element of a Windows or Unix path.
+func lastElem(p string) string {
+	if i := strings.LastIndexAny(p, `\/`); i >= 0 && i < len(p)-1 {
+		return p[i+1:]
+	}
+	return p
+}
+
+// plainCause is err's text with each path cut down to its last element, so the
+// text names the exe and the failure but not the folders it lives in. File errors
+// are rebuilt from their parts, because a folder name may hold spaces.
+func plainCause(err error) string {
+	var le *os.LinkError
+	var pe *fs.PathError
+	switch {
+	case errors.As(err, &le):
+		return le.Op + " " + lastElem(le.Old) + " " + lastElem(le.New) + ": " + le.Err.Error()
+	case errors.As(err, &pe):
+		return pe.Op + " " + lastElem(pe.Path) + ": " + pe.Err.Error()
+	}
+	return pathInText.ReplaceAllStringFunc(err.Error(), lastElem)
+}
+
+// Swap retry: a rename onto the program can be refused for a moment while
+// antivirus or an indexer holds a file that was just written. 11 attempts with
+// waits of 250 ms doubling to a 2 s cap sleep 15.75 s in all, once, in an update.
+const (
+	swapAttempts  = 11
+	swapFirstWait = 250 * time.Millisecond
+	swapMaxWait   = 2 * time.Second
+)
+
+// retrySwap runs op until it works or the attempts are used up. A missing file is
+// not transient: it is returned at once. Waits go through Env.Sleep.
+func (m *Manager) retrySwap(op func() error) error {
+	wait := swapFirstWait
+	for attempt := 1; ; attempt++ {
+		err := op()
+		if err == nil || errors.Is(err, fs.ErrNotExist) || attempt >= swapAttempts {
+			return err
+		}
+		m.Env.Sleep(wait)
+		if wait *= 2; wait > swapMaxWait {
+			wait = swapMaxWait
+		}
+	}
+}
+
+// hashWithRetry reads the SHA-256 of path, retrying a read that antivirus
+// refused for a moment, with the same attempts and waits as the swap. A missing
+// file is returned at once.
+func (m *Manager) hashWithRetry(path string) (string, error) {
+	var sum string
+	err := m.retrySwap(func() error {
+		var e error
+		sum, e = m.Env.FileSHA256(path)
+		return e
+	})
+	return sum, err
+}
+
+// swapIn renames the staged file onto dst, retrying a refused rename. The
+// rename hook is only for tests.
+func (m *Manager) swapIn(staged, dst string) error {
+	return m.retrySwap(func() error {
+		if m.rename != nil {
+			return m.rename(staged, dst)
+		}
+		return os.Rename(staged, dst) //nolint:gosec // the paths are the recorder program and its staged copy
+	})
+}
+
+// writeProgram writes data to dst through a staged file and a retried rename.
+func (m *Manager) writeProgram(dst string, data []byte) error {
+	tmp, err := stageProgram(dst, data)
+	if err != nil {
+		return err
+	}
+	if err := m.swapIn(tmp, dst); err != nil {
+		_ = os.Remove(tmp) //nolint:gosec // the staged copy this function made
+		return err
+	}
+	return nil
+}
+
 // UpdateResult is a finished update.
 type UpdateResult struct {
 	// Updated is false when the installed program already is the one Unravis
@@ -54,8 +165,10 @@ type UpdateResult struct {
 	Updated bool
 	// WasRunning says the recorder ran before the update; Restarted that it was
 	// started again with the new program (a stopped recorder stays stopped).
-	WasRunning bool
-	Restarted  bool
+	WasRunning   bool
+	Restarted    bool
+	SQLRestarted bool
+	SQLNote      string
 	// OldHash and NewHash are the full SHA-256 of the program before and after.
 	// OldHash is empty when the installed program was missing.
 	OldHash string
@@ -118,7 +231,41 @@ func stageProgram(dst string, data []byte) (string, error) {
 // started again and checked. If anything fails after the program changed, the
 // previous program is put back and started again. A recorder that was stopped
 // stays stopped.
-func (m *Manager) Update() (res UpdateResult, err error) {
+func (m *Manager) Update() (UpdateResult, error) {
+	res, err := m.update()
+	var ue *UpdateError
+	if errors.As(err, &ue) || res.SQLNote != "" {
+		m.logUpdateIssue(ue, res.SQLNote)
+	}
+	return res, err
+}
+
+// logUpdateIssue records an update failure or SQL warning in the recordings folder.
+func (m *Manager) logUpdateIssue(ue *UpdateError, sqlNote string) {
+	progDir, err := m.Env.ProgramDir()
+	if err != nil {
+		return
+	}
+	cfg, err := LoadConfig(installedPaths(progDir).ConfigPath)
+	if err != nil || cfg.Folder == "" {
+		return
+	}
+	if st, e := os.Stat(cfg.Folder); e != nil || !st.IsDir() {
+		return
+	}
+	dl := OpenDiagLog(cfg.Folder, nil)
+	defer dl.Close()
+	fields := []any{"result", "updated"}
+	if ue != nil {
+		fields = []any{"result", "failed", "rolledBack", ue.RolledBack, "running", ue.Running, "detail", ue.Detail()}
+	}
+	if sqlNote != "" {
+		fields = append(fields, "sqlNote", sqlNote)
+	}
+	dl.Line("update", fields...)
+}
+
+func (m *Manager) update() (res UpdateResult, err error) {
 	if !m.Env.IsAdmin() {
 		return res, ErrNotAdmin
 	}
@@ -169,13 +316,41 @@ func (m *Manager) Update() (res UpdateResult, err error) {
 
 	wasRunning := st == SvcRunning || st == SvcStartPending || st == SvcStopPending
 	res.WasRunning = wasRunning
+	sqlState, e := m.Svc.State(SQLServiceName)
+	if e != nil {
+		return res, updateFailed("Could not check the SQL service, so nothing was changed.", e, false, st == SvcRunning)
+	}
+	sqlInstalled := sqlState != SvcNotInstalled
+	sqlWasRunning := sqlInstalled && sqlState != SvcStopped
+	if sqlWasRunning && sqlState != SvcStopPending {
+		if e := m.Svc.Stop(SQLServiceName); e != nil {
+			return res, updateFailed("The SQL service could not be stopped, so nothing was changed.", e, false, st == SvcRunning)
+		}
+	}
+
+	programReplaced, programRestored := false, false
+	if sqlInstalled {
+		defer func() {
+			res.SQLRestarted, res.SQLNote = m.finishSQLUpdate(progDir, sqlWasRunning, programReplaced, res.Updated || programRestored)
+			var ue *UpdateError
+			if res.SQLNote != "" && errors.As(err, &ue) {
+				ue.Message += " " + res.SQLNote
+			}
+		}()
+	}
+	if sqlWasRunning {
+		if e := m.waitForSQLUpdateStop(); e != nil {
+			return res, updateFailed("The SQL service could not be stopped, so nothing was changed.", e, false, st == SvcRunning)
+		}
+	}
+
 	if st != SvcStopped {
 		if st != SvcStopPending {
 			if e := m.Svc.Stop(ServiceName); e != nil {
 				return res, updateFailed("The recorder did not stop, so nothing was changed. It keeps running the previous program. Try again.", e, false, m.recoverService())
 			}
 		}
-		if e := m.waitFor(SvcStopped, 30*time.Second); e != nil {
+		if e := m.waitFor(SvcStopped, updateStopTimeout); e != nil {
 			return res, updateFailed("The recorder did not stop, so nothing was changed. It keeps running the previous program. Try again.", e, false, m.recoverService())
 		}
 	}
@@ -188,25 +363,40 @@ func (m *Manager) Update() (res UpdateResult, err error) {
 			_ = m.Svc.Stop(ServiceName)
 			_ = m.waitFor(SvcStopped, 15*time.Second)
 		}
-		rolled := false
-		if haveOld {
+		rolled, inPlace := false, false
+		// The rename may never have replaced the program: when the installed one
+		// still is the previous one, nothing needs writing back.
+		if oldSum != "" {
+			if got, e := m.hashWithRetry(exe); e == nil && strings.EqualFold(got, oldSum) {
+				rolled, inPlace = true, true
+			}
+		}
+		if !rolled && haveOld {
 			if prev, e := os.ReadFile(old); e == nil {
-				if e := writeFileAtomic(exe, prev, 0o755); e == nil {
-					if got, e := m.Env.FileSHA256(exe); e == nil && strings.EqualFold(got, oldSum) {
+				if e := m.writeProgram(exe, prev); e == nil {
+					programReplaced = true
+					if got, e := m.hashWithRetry(exe); e == nil && strings.EqualFold(got, oldSum) {
 						rolled = true
 					}
 				}
 			}
 		}
+		programRestored = rolled
 		running := false
 		if wasRunning && rolled {
 			running = m.recoverService()
 		}
 		switch {
-		case !haveOld:
+		case !haveOld && !rolled:
 			msg += " The previous program could not be put back because there was no copy of it. Reinstall the Blackbox from Unravis."
 		case !rolled:
 			msg += " The previous program could not be put back. Remove the Blackbox and place it again."
+		case inPlace && wasRunning && running:
+			msg += " The recorder is running with the previous program."
+		case inPlace && wasRunning:
+			msg += " The previous program is still in place, but the recorder is stopped. Press Start on the Blackbox, or check Services in Windows."
+		case inPlace:
+			msg += " The previous program is still in place. The recorder was stopped and stays stopped."
 		case wasRunning && running:
 			msg += " The previous program was put back and the recorder is running with it again."
 		case wasRunning:
@@ -223,7 +413,7 @@ func (m *Manager) Update() (res UpdateResult, err error) {
 	if e != nil {
 		return res, m.afterNoChange(wasRunning, updateFailed("The new recorder program could not be written, so nothing was changed. Antivirus may block it: allow unravis-blackbox.exe, then retry.", e, false, false))
 	}
-	defer os.Remove(staged) // gone after the rename; cleans up after any failure
+	defer func() { _ = os.Remove(staged) }() //nolint:gosec // the staged copy this update made
 	if got, e := m.Env.FileSHA256(staged); e != nil || !strings.EqualFold(got, newSum) {
 		cause := e
 		if cause == nil {
@@ -242,9 +432,10 @@ func (m *Manager) Update() (res UpdateResult, err error) {
 		}
 		haveOld = true
 	}
-	if e := os.Rename(staged, exe); e != nil {
+	if e := m.swapIn(staged, exe); e != nil {
 		return res, back(e, "The new recorder program could not be put in place.", haveOld)
 	}
+	programReplaced = true
 	if got, e := m.Env.FileSHA256(exe); e != nil || !strings.EqualFold(got, newSum) {
 		cause := e
 		if cause == nil {
@@ -260,7 +451,7 @@ func (m *Manager) Update() (res UpdateResult, err error) {
 	if e := m.Svc.Start(ServiceName); e != nil {
 		return res, back(e, "The updated recorder did not start.", haveOld)
 	}
-	if e := m.waitFor(SvcRunning, 15*time.Second); e != nil {
+	if e := m.waitFor(SvcRunning, updateStartTimeout); e != nil {
 		return res, back(e, "The updated recorder did not start.", haveOld)
 	}
 	if ap, ok := m.Env.(AliveProber); ok && port != 0 {
@@ -279,6 +470,69 @@ func (m *Manager) Update() (res UpdateResult, err error) {
 	}
 	res.Updated, res.Restarted = true, true
 	return res, nil
+}
+
+func (m *Manager) waitForSQLUpdateStop() error {
+	if w, ok := m.Svc.(updateServiceWaiter); ok {
+		return w.waitForUpdateService(SQLServiceName, SvcStopped, updateStopTimeout, m.Env.Sleep)
+	}
+	// Synchronous service controls need only one state check.
+	st, err := m.Svc.State(SQLServiceName)
+	if err == nil && st != SvcStopped {
+		return fmt.Errorf("the SQL service is %s, expected stopped", st)
+	}
+	return err
+}
+
+func (m *Manager) finishSQLUpdate(progDir string, wasRunning, replaced, programReady bool) (bool, string) {
+	launchGrantSkipped := false
+	if replaced {
+		if !programReady {
+			if wasRunning {
+				return false, "The SQL service remains stopped because the recorder program could not be restored."
+			}
+			return false, ""
+		}
+		granted, err := m.restoreSQLLaunchAccess(progDir)
+		if err != nil {
+			return false, "The SQL service is stopped because its launch permissions could not be restored."
+		}
+		launchGrantSkipped = !granted
+	}
+	if !wasRunning {
+		return false, ""
+	}
+	err := m.Svc.Start(SQLServiceName)
+	if w, ok := m.Svc.(updateServiceWaiter); ok && err == nil {
+		err = w.waitForUpdateService(SQLServiceName, SvcRunning, updateStartTimeout, m.Env.Sleep)
+	}
+	if err != nil {
+		if launchGrantSkipped {
+			return false, "The SQL service could not be restarted because its launch permission was not restored (custom or missing install record). Run install-sql again."
+		}
+		return false, "The SQL service could not be restarted and may still be stopped."
+	}
+	return true, ""
+}
+
+func (m *Manager) restoreSQLLaunchAccess(progDir string) (granted bool, err error) {
+	rec, err := readSQLInstallRecord(sqlInstallMarkerPath(progDir))
+	if err != nil {
+		return false, nil //nolint:nilerr // a missing record means install-sql never finished; nothing to restore
+	}
+	if !isInstalledConfigPath(progDir, rec.Config) {
+		return false, nil
+	}
+	granter, ok := m.Env.(sqlLaunchGranter)
+	if !ok {
+		return false, errors.New("blackbox: cannot grant the SQL service read access on this system")
+	}
+	sid, err := sqlServiceSID(SQLServiceName)
+	if err != nil {
+		return false, err
+	}
+	err = granter.GrantSQLLaunchAccess(filepath.Join(progDir, InstalledExeName), installedPaths(progDir).ConfigPath, sid)
+	return err == nil, err
 }
 
 // afterNoChange starts the recorder again when it ran before and the program was

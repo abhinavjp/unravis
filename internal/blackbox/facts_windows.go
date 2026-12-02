@@ -73,10 +73,48 @@ func readFactsPlatform() *FactsGroup {
 	f.TimeZone, _ = regString(lm, `SYSTEM\CurrentControlSet\Control\TimeZoneInformation`, "TimeZoneKeyName")
 	f.PendingReboot = regKeyExists(lm, `SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending`) ||
 		regKeyExists(lm, `SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired`)
+	// To the minute: now minus uptime moves by a few milliseconds between reads, and a changed stamp would read as a reboot.
+	f.BootTime = time.Now().Add(-windows.DurationSinceBoot()).UTC().Truncate(time.Minute).Format(time.RFC3339)
+	f.LinkMbps = readLinkFacts(&f.Unread)
 	f.SQL = readSQLVersions()
 	f.Services = readServiceFacts(&f.Unread)
 	f.Certs = readCertFacts(&f.Unread)
 	return f
+}
+
+// readLinkFacts reports the speed of each connected physical adapter (loopback, tunnel and virtual ones are skipped).
+// Names and speeds only: never an address.
+func readLinkFacts(unread *[]string) []LinkFact {
+	const flags = windows.GAA_FLAG_SKIP_UNICAST | windows.GAA_FLAG_SKIP_ANYCAST | windows.GAA_FLAG_SKIP_MULTICAST | windows.GAA_FLAG_SKIP_DNS_SERVER
+	size := uint32(16 * 1024)
+	var buf []byte
+	for try := 0; try < 3; try++ {
+		buf = make([]byte, size)
+		err := windows.GetAdaptersAddresses(windows.AF_UNSPEC, flags, 0, (*windows.IpAdapterAddresses)(unsafe.Pointer(&buf[0])), &size) // winok: iphlpapi fills a caller buffer
+		if err == nil {
+			break
+		}
+		if err != windows.ERROR_BUFFER_OVERFLOW || try == 2 {
+			*unread = append(*unread, "links")
+			return nil
+		}
+	}
+	var out []LinkFact
+	for a := (*windows.IpAdapterAddresses)(unsafe.Pointer(&buf[0])); a != nil; a = a.Next { // winok: walk the list iphlpapi wrote into buf
+		if a.OperStatus != windows.IfOperStatusUp || a.TransmitLinkSpeed == 0 || a.TransmitLinkSpeed == ^uint64(0) {
+			continue
+		}
+		if a.IfType != windows.IF_TYPE_ETHERNET_CSMACD && a.IfType != windows.IF_TYPE_IEEE80211 {
+			continue
+		}
+		name := windows.UTF16PtrToString(a.FriendlyName)
+		if strings.Contains(strings.ToLower(windows.UTF16PtrToString(a.Description)), "virtual") {
+			continue
+		}
+		out = append(out, LinkFact{Name: name, Mbps: int64(a.TransmitLinkSpeed / 1_000_000)})
+	}
+	runtime.KeepAlive(buf)
+	return out
 }
 
 // readSQLVersions maps each instance name to "<version> <edition>" from the instance's Setup key.

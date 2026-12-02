@@ -2,6 +2,474 @@
   "schema": 1,
   "releases": [
     {
+      "version": "0.1.0-rc.78",
+      "date": "2026-12-02",
+      "headline": "A new Help page, Connect an AI tool, shows how to let Claude, Cursor or Codex read your audit data. It covers the three",
+      "highlights": [
+        {
+          "label": "AI tools",
+          "text": "A new Help page, Connect an AI tool, shows how to let Claude, Cursor or Codex read your audit data. It covers the three ways (MCP, the command line and code mode), copy-and-paste settings and a fix list."
+        },
+        {
+          "label": "AI tools",
+          "text": "An AI tool can now ask Unravis what it can do. One list of every tool, command and code mode function, with examples and limits, comes with the guide and with the new unravis capabilities command."
+        },
+        {
+          "label": "Add files",
+          "text": "A log that uses the computer's own clock, like a Redis server log, now asks for that computer's time zone right on the Check step. One button saves the computer with its zone."
+        },
+        {
+          "label": "Add files",
+          "text": "A file that was not imported can be fixed on the Result step. Give the time zone, the computer or the year, press the button, and Unravis reads the same file again. You do not need to choose it again."
+        },
+        {
+          "label": "Timeline",
+          "text": "The Timeline now tells you why a source shows nothing. For each one it says if the file was never added, if adding it failed and why, if the files were added but none fall inside your window, or if it was left out because only 8 sources are read at once. Each line has a button: Import now, Try again, or Move the window to the dates the files cover."
+        }
+      ],
+      "changes": [
+        "The unravis command line has two new read-only commands: unravis capabilities and unravis help --json.",
+        "When a computer cannot be saved, the message now says why, such as a locked key, a read-only session or a name that is taken.",
+        "Every left-out file on the Result step has a Read again button.",
+        "Many empty sources no longer crowd real IIS files out of the 8 that are read at once.",
+        "A source made for a whole folder of IIS files now covers all of its files.",
+        "The list of files that did not go through names each file and says why, and says that the file has to be chosen again.",
+        "Blackbox: enforcing footprint tests for volumes, native facts and TCP owners worst case",
+        "Footprint tests: lint annotations",
+        "Prune old pulled server-log folders (SWP-1129-2)",
+        "CI speed: go-race in 4 shards with a race build cache, go-tests in 4 shards with refreshed weights",
+        "CI speed: fast gate in parallel jobs (go, go-tests x2, go-cover, ci-tools), lint tool cache",
+        "CI speed: document the fast-gate split, lint cache and what was skipped",
+        "Fix TestDryRunFastGatePlan for the parallel fast-gate jobs (broke develop CI after #610)",
+        "Audit the computer flows and add Playwright specs for them and for screens with no automation",
+        "Add files: say why a computer cannot be saved, ask for the zone of host-local logs, fix and read again on the Result step",
+        "Fix flaky TestTwoPCsRunAnItemOnce: wait for the item to be queued again, not only for the note",
+        "gofmt the fleet test",
+        "Timeline sources: say each source's state and why, with a button",
+        "CI-SPEED: mark linux-gates as split",
+        "Blackbox: read-only Check connection for SQL, Redis and Mongo (endpoint and prototype)",
+        "Connect-an-AI guide and one generated capability manifest"
+      ]
+    },
+    {
+      "version": "0.1.0-rc.77",
+      "date": "2026-12-02",
+      "headline": "Improvements and fixes behind the scenes",
+      "highlights": [],
+      "changes": [
+        "The Redis and MongoDB connect windows now show the time of the last good read with its date and time zone, the same as the status cards, instead of a bare hour and minute.",
+        "A host that asks for access far too often is now paused for a moment instead of filling the AI access history, and each host keeps its own share of that history.",
+        "A host that asked to connect but was never approved is removed from the AI access list after 24 hours.",
+        "If Unravis cannot check whether a large old case has finished preparing, the note now says so and asks you to reload, instead of saying it is still preparing.",
+        "Security hardening 1a: BL-619, BL-717, SWP-1129-4, BL-680",
+        "Keeper pipe: elevated caller must also be at High integrity (BL-751)",
+        "MCP ledger/grants and case-file hardening (SWP-1125-1/3, BL-650, BL-662, BL-667)",
+        "Secret scan: tag the fake Mongo logins in the new tests with trufflehog:ignore",
+        "Blackbox robustness: audit roll-over, bounded logs scan, junction-safe link checks",
+        "Releases app performance and small tech debt (SWP-1125-6 part 1, SWP-1123-3, BL-663, BL-666, BL-720)",
+        "Make the app stop wait test count looks instead of timing them",
+        "Redis and Mongo connect popups show the last read with date and time zone, like the status cards",
+        "Servers: skip files already copied by an earlier pull (BL-843 backend)",
+        "Recorder: use IsLinkAt for dump scan, folder reader and recordings file open",
+        "MCP hardening follow-ups: call-rate limit, ledger cap, pending expiry, enroll limit, BL-660/667",
+        "rc slot: nothing a person can see changed is a skip, not a failure (Promote-Develop exit 6)",
+        "Popup time zone: stub the zone store in the Mongo render test, drop an unused import",
+        "Releases CI rows: keep built rows, redact at output, read only the index tail (SWP-1125-6)",
+        "Blackbox charts review fixes: stacked Everything rows keep Last/Average/Highest labels, Windows event dot names its severity, 'every second' spacing, e2e opens the folded events list",
+        "MCP limiter follow-ups: evict idle sources before the overflow bucket; sanity-check the clock for the 24h pending expiry (SWP-1125-3, F5)",
+        "pipesec: heap-allocate the connect Overlapped so a moved goroutine stack cannot hang Close (BL-745)",
+        "Flakes: report a failed MCP write before the read error its own shutdown causes; give the slot wait 15 s in two blackbox tests",
+        "keeper: heap-allocate the pipe connect Overlapped so Close cannot hang after a stack move (BL-873)",
+        "The recorder tutorial now has a Connect step: when Redis or MongoDB is found on a server but the recorder cannot read it yet, it points at the Connect button and says what to press.",
+        "Tour: Connect step when Redis or Mongo needs access (prototype recorder-connect), Playwright UIT-CTOUR-01..07, review r1 triage",
+        "Homestretch branch-runs prototype: research, build, gates, goldfish rounds 1 and 2",
+        "Homestretch branch runs: Runs screen with branch filter, reviewed in two goldfish rounds",
+        "Contract and state screenshots for the branch-runs UI",
+        "Homestretch: branch click opens Runs filtered to that branch (own=1 server filter, branch view, breadcrumb)",
+        "Homestretch: UI gate for the branch runs view (audit screens, tests, reviews, backlog)",
+        "Blackbox review fixes: TCP owners skip pid 0, a failed Mongo slow read drops partial counts, a hung drive read cannot stall the tick",
+        "Docs: BL-826 status is current, the Redis read-only user is named",
+        "Docs: Mongo collector, TCP pid 0, drive hang and Redis user form notes match the code",
+        "Blackbox tests: Mongo 8-database cap, currentOp failure, Redis 10 min pause, 5 min back-off cap and once-a-minute extra read"
+      ]
+    },
+    {
+      "version": "0.1.0-rc.76",
+      "date": "2026-12-02",
+      "headline": "The recorder's footprint tests now fail at about twice the measured cost, so a collector that becomes twice as",
+      "highlights": [
+        {
+          "label": "Blackbox",
+          "text": "The recorder's footprint tests now fail at about twice the measured cost, so a collector that becomes twice as expensive in memory or allocations is caught before release."
+        },
+        {
+          "label": "Command line",
+          "text": "unravis blackbox inspect can now keep one group of figures (for example memory or cpu) with --group, and give the count, lowest, highest and average of every numeric figure with --summary, over the time window you choose."
+        },
+        {
+          "label": "AI access",
+          "text": "An AI tool you run yourself on this PC can now read your Blackbox recordings with three read-only tools: the status of each Blackbox, its measurements over a window of up to 24 hours, and its events, crash dumps and gaps. They cannot change anything, and they never show keys, folders or addresses."
+        },
+        {
+          "label": "Blackbox",
+          "text": "Two new read-only unravis-blackbox commands: sql-revoke-script prints the SQL revoke script without removing anything, and update-status shows whether a previous program copy was kept, whether an update is waiting to be confirmed, and the self-update mode."
+        },
+        {
+          "label": "Blackbox",
+          "text": "unravis-blackbox config set now changes the SQL recording settings: sql.profile (standard, everything or deep), sql.extras add or remove one check, and sql.queryText on or off. Each change is checked like the other config set keys and written to the change history."
+        },
+        {
+          "label": "Blackbox",
+          "text": "New unravis-blackbox status command: shows whether the recorder is running, how fresh the newest reading is, how much is recorded, and the SQL state, without needing the read key. Every command now also has its own help page (unravis-blackbox help followed by the command name)."
+        },
+        {
+          "label": "Blackbox",
+          "text": "The recorder now keeps the free space of every fixed drive on the PC, by drive letter, not only the drive that holds the recordings."
+        },
+        {
+          "label": "Blackbox",
+          "text": "In the SQL Server query list, each row now shows the lifetime totals next to the change over the interval."
+        },
+        {
+          "label": "Blackbox",
+          "text": "The recorder now notes which five processes hold the most network connections, so a pile-up of sockets can be traced to a process id."
+        },
+        {
+          "label": "Blackbox",
+          "text": "The SQL Server recorder now tries to note how many backups, restores and integrity checks are running at each moment, and how far along the furthest one is (not yet confirmed on a live SQL Server)."
+        },
+        {
+          "label": "Blackbox",
+          "text": "What happened now says in plain words when the recorder skipped a reading on purpose, why, and which gaps are normal. It also says clearly that its good news is about the recorder, not the server."
+        },
+        {
+          "label": "Blackbox",
+          "text": "A short guided tour shows you around the first time you open What happened on a server. Press Start the tutorial any time to see it again."
+        },
+        {
+          "label": "Blackbox",
+          "text": "You can now connect the Blackbox recorder to Mongo on this PC from a short pop-up. It saves the sign-in safely, shows the lines that make a read-only Mongo user, and tells you in plain words whether Mongo is being recorded."
+        },
+        {
+          "label": "Blackbox",
+          "text": "You can now connect the Blackbox recorder to Redis on this PC from a short pop-up. It saves the Redis password safely, shows the lines that make a read-only Redis user, and tells you in plain words whether Redis is being recorded."
+        },
+        {
+          "label": "Blackbox",
+          "text": "The Blackbox lane picker now has Redis and Mongo lanes, and the timeline marks the moments when the recorder lost or regained access to Redis or Mongo, so a gap in a lane has a reason beside it."
+        },
+        {
+          "label": "Blackbox",
+          "text": "Narrow-screen and wording fixes found by screenshot review of the Blackbox lanes, the Redis and Mongo connect popups and the What happened tour: lane time labels no longer overlap on a phone, the empty password box no longer says Not shown again, the tutorial button is not offered when the recording could not be read, and the connect popups show the result in view."
+        },
+        {
+          "label": "Blackbox",
+          "text": "The hourly server facts now try to record the last boot time and the speed of each connected network adapter, stored in the recording for the timeline to use later (not yet confirmed on a real Windows server)."
+        },
+        {
+          "label": "Blackbox in the tray",
+          "text": "The Unravis tray now shows how your Blackbox recorders are doing: recording and when the last sample came in, or stopped. It tells you once when a Blackbox has been updated, when its update failed, or when it stopped recording."
+        },
+        {
+          "label": "Blackbox",
+          "text": "Redis setup: Copy script now puts a one-way hash of the new password in the script, so the password itself never sits on the Windows clipboard."
+        }
+      ],
+      "changes": [
+        "The limits on allocations, bytes allocated per tick and retained memory were tightened from 3 to 40 times the measured cost to about 2 times. Measured over test doubles on a developer PC; not yet measured on a live server.",
+        "A figure that a sample does not have is left out of that sample, never counted as 0. Both options only read the recording files.",
+        "The three Blackbox tools are not available to an AI host that you gave limited access in AI access; they only work for an AI tool you run yourself on this PC.",
+        "They are limited to 6 calls a minute, one at a time, and a window of 24 hours.",
+        "Neither command uses the network or changes anything, and neither prints a path or a secret.",
+        "config show now lists the SQL profile, the extra checks and whether query text is kept.",
+        "Turning query text on is refused unless the profile is deep. config rollback also puts the extra checks back. The history keeps only the key and the accepted value, never statement text.",
+        "status only reads the recording folder on disk and the service state; it starts nothing and prints no paths, names or secrets.",
+        "Removable, network and optical drives are skipped, and a drive that cannot be read is left out instead of shown as empty.",
+        "The drives are read at most once a minute, so this adds almost nothing to each sample.",
+        "The query rows keep their order (largest change over the interval first) and now also carry the cumulative executions, CPU, elapsed time and reads.",
+        "Each network sample lists up to five process ids with their connection counts, including how many are waiting to close or established. It adds no new system call.",
+        "This comes from the running-requests read the recorder already makes: no new query, and no command text is read or stored.",
+        "The tour comes back for a new server, or when that server's recording starts again from the beginning.",
+        "The tour works with the keyboard and on a phone-sized window.",
+        "The recorder reads Mongo status, cache and replica set figures without writing anything, and can add running operations and slow-operation counts when you choose the everything profile.",
+        "Before it sends a login, the recorder checks that a trusted program is the one listening on the Mongo port.",
+        "The Redis pop-up has a Start the tutorial button.",
+        "The recorder now writes a small Redis status file, so the app can say why Redis is or is not being recorded.",
+        "New lanes, off until you add them: Mongo connections, operations, queues, cache and replica lag, and per-second Redis evictions, turned-away connections and timed-out keys.",
+        "A lane whose unit changed between recordings says so instead of drawing one line across two units.",
+        "Redis and Mongo connect popups now refuse an address that has a login in it, show a replacing note, and only offer Replace when a password is saved.",
+        "Runs filter: scroll instead of clipping at phone width (HS-20)",
+        "Blackbox IIS: use the published counter names so the group opens (Active Threads Count, Health Ping Reply Latency)",
+        "IIS group: bench path and matrix line refs follow the published counter names",
+        "Blackbox aspnet and clr: open per counter, say why a group is not applicable (BL-691 part 1)",
+        "Check the Collect return values in the not-applicable recheck test (lint)",
+        "Check src.Close in the Windows PDH wildcard tests (lint)",
+        "Blackbox proc10: sample every runtime and say why a round is empty (BL-691 part 2)",
+        "proc10 review round 1: watched-programs copy, forwarding test, backlog note",
+        "Blackbox resolve: list IIS instances only when it can change, one PDH refresh (BL-691 part 3)",
+        "Resolve cost: new worker restarts its own short ladder; document never-mappable cost",
+        "Blackbox: per-group footprint budget test and documented budgets",
+        "Per-group budget review round 1: skip the allocation budget under -race, assert paths fixture and sqlLog polled more than once, fix docs figure",
+        "Blackbox: scheduled cadence marker (BL-842) and timeline wording prototype",
+        "Scheduled markers: make room before appending so the event window never drops a rare event; reset offers per collect round; stronger cap test",
+        "Scheduled cadence prototype: rebuilt inside the real app window (Blackbox button to What happened), gate runs 5-6, goldfish round 1 and triage",
+        "Blackbox SQL: head blocker identity (session number and query hash) on bb:requests (BL-815)",
+        "BL-804 spec: why the events group ran out of time and the smallest change",
+        "BL-804 build: events reads without an elapsed-time cut, ack after append, read-cap marker",
+        "BL-804: update docs that still promised the 750 ms events budget",
+        "BL-804: lint fixes in new tests",
+        "Scheduled cadence prototype: first-run guided tour, replay rules, reviews and spec",
+        "Contract for the approved scheduled-cadence prototype",
+        "Blackbox What happened: held-back and by-design notes, recorder verdict, range caption, gap action, collapsed empty lanes",
+        "Blackbox: guided tour (shared Tour component, 8-step and 3-step paths, per-server first-open memory, reset wiring)",
+        "What's new: What happened notes and the guided tour",
+        "Drift record for the scheduled-cadence build",
+        "Tour review fixes: tolerate null saved state, swallow keys while closing, always clear the full run, announce the first step",
+        "Recorder credentials: reuse of case wizards and the SQL pattern (section 9), Mongo role list aligned",
+        "Blackbox connect redesign: prototype, Redis access plan, review rounds 1-3 and gate log",
+        "Redis recorder: AUTH with a user name and a sealed user (P1); recorder-connect build contract",
+        "Key keeper: hold a typed secret for one one-time hand-over (P7a)",
+        "Redis password command: user name, version check, typed-secret hand-over from the key keeper (P3, P7b, P8)",
+        "Redis collector signs in with the saved user and password (P2)",
+        "Redis status file and the redis-status verb (P4, P5)",
+        "Server asks the recorder for redis-status and answers Check again (P6)",
+        "Blackbox Redis: credential and clear routes (P9, P13); the keeper holds the typed password, the helper gets only an id and a pipe",
+        "Redis: review fixes (listener trust by accepted connection, user rule, login-handover words, check rate limit)",
+        "Redis web: types, API calls, copy and section helper (P10)",
+        "Redis connect popup for this PC: four steps plus manage, from the recorder's own answers (P11a)",
+        "Mount the Redis connect popup; the Redis card shows the recorder's own answer (P11b)",
+        "Redis connect popup: Start the tutorial button (P12)",
+        "Review fixes: status goes stale after 3 rewrites, failed write retried, unknown Redis version holds the script back, own 413, no password in the script box, one Show label, remove-then-check wording, panel closes popup, stronger tests",
+        "Redis connect popup: match the approved prototype (head order, foot, phone stepper, disabled Next, undo disclosure, flat dialog)",
+        "Redis connect popup: first-run Make-the-user button, errors look like errors, full script box, checkbox clears the foot, honest password hint",
+        "Redis connect: drift record, What's new line, BACKLOG note",
+        "Redis access: clear golangci-lint findings (errcheck on Close, gosec notes with reasons)",
+        "Mongo access M1 and M9: sealed credential store, address parser, keeper kind mongo",
+        "Mongo access M4: settings, catalogue rows, sample fields",
+        "Mongo access M2 and M3: read-only command allowlist, client, reply parsers",
+        "Mongo access M10a: role-too-wide check and connect test",
+        "Mongo access W2: shared MongoConnectFields component for the Case wizard",
+        "Mongo access M5 (core mongo group) and M10b (set/clear-mongo-credentials)",
+        "Mongo access M7 (status file), M14 (timeline feed), M15 (evidence, units, service name)",
+        "Mongo access M6 (ops group) and M8 (words, script, mongo-status verb)",
+        "Mongo access M11 (helper ops and mongo-status asker)",
+        "gofmt thispc.go",
+        "Mongo access M12 (server Mongo fields, status fill, check route)",
+        "Mongo access M13 (credential and clear routes, pretend PC, route walk)",
+        "Mongo access W1 (types, API calls, state helper, copy) and W3 (flow helpers, popup copy)",
+        "Blackbox Mongo: connect popup (W4), tour step, chart labels and remote-server text (W6)",
+        "Blackbox Mongo: mount the connect popup and add the Mongo status card (W5), not-trusted words",
+        "Mongo: refuse a login to a program that is not a trusted service (listener owner check), local-only address before the keeper, keeper caps, EqualFold localhost",
+        "Mongo connect popup: accept tick on the real refusal reason, address hint, manage pill follows state, database count from the save answer, no Replace while busy; footprint record",
+        "Mongo recorder review fixes: auth classification by driver type, hold after a hung or failing read, IPv4 loopback only, untrusted flag per dial, no session after Close, slow window advances only on success",
+        "Mongo connect: plain copy that names buttons on screen, phone scroll, Mongo wording, drift doc, What's new",
+        "web-scope: the Mongo figure names are read by a web test",
+        "bbmongo listener test: mark the no-bytes wait as intended",
+        "Timeline feed: Mongo lanes, more Redis and SQL lanes, event sentences, unit guard, service-state events, resource names for Blackbox Mongo figures",
+        "Timeline feed: rates for running totals, lane-names contract test, service-state sentence and export kind",
+        "Timeline feed: event attributes, service-state sentences, rate lanes, allow-lists for the new names",
+        "Timeline feed: footprint note and What's new fragment",
+        "Timeline feed: review round 1 (full stop, event attrs kept to service and state, empty state word, no rate across a long gap)",
+        "Timeline feed: list the Redis commands source in the web scope, read importer files by full path",
+        "Blackbox: record the busiest TCP owners by pid (BL-817)",
+        "Blackbox SQL: qhash rows carry cumulative totals and keep resets and baselines (BL-816, partial)",
+        "Blackbox: record free space of every fixed volume (BL-802)",
+        "BL-817: review fixes (comments, prefix caveat, tier wording)",
+        "BL-816: skip reset hashes, rebuild baselines each reply, claim only cumulative totals",
+        "BL-802: skip zero-size drives, more tests, exact footprint wording",
+        "BL-819: count backup/restore/DBCC requests and their highest percent complete",
+        "BL-819: soften footprint and What's new wording (not live-verified)",
+        "BL-817: owners' timeWait/established are not chart series (web name test)",
+        "Blackbox CLI: status verb and per-verb help (parity gaps 1 and 7)",
+        "Test: every /api/blackbox route is classified for CLI/MCP parity (gap 10)",
+        "Blackbox status: fix What's new wording",
+        "Redis and Mongo collectors: reject truncated RESP lines, NaN and Inf figures, saturate keyspace sums, cut slow args on a character boundary; hardening tests",
+        "Blackbox inspect: --group keeps one group of figures, --summary gives count, min, max and average per figure",
+        "Redis keyspace: ignore negative counts so the sum never depends on map order; tests for long lines and a cut CRLF",
+        "Blackbox user docs: fix wrong claims and add the Redis, Mongo, TCP, volumes, SQL and command-line pieces the audit found missing",
+        "Blackbox CLI: sql-revoke-script and update-status verbs (read-only)",
+        "Blackbox CLI: config set sql.extras add|remove, SQL lines in config show",
+        "Blackbox CLI: sql.extras refuses a name no check has; plain fragment wording",
+        "Blackbox update-status: only a missing file means no; a locked folder says so. Settings-mode test, help group fix",
+        "Blackbox inspect review fixes: keep Missing under --group, plain numbers in the summary table, same figures kept every run at the cap",
+        "Blackbox: record the update-check, BL-803 and BL-818 decisions (docs only)",
+        "Blackbox: footprint limits on allocations and bytes tightened to about 2x measured; numbers table in LOAD-NOT-DURATION",
+        "Footprint tighten review round 1: skip allocation checks under race, align doc and comments, floor dumps, retained growth 128 KiB",
+        "MCP: three read-only Blackbox tools (status, series, events) on the unscoped bridge only",
+        "MCP Blackbox tools review round 1: limit state shared by Code Mode bridges, cache race and token drop, facts.state untrusted, doc note",
+        "MCP Blackbox tests: check the fake server's write errors",
+        "MCP Blackbox: refresh the Code Mode d.ts golden (facts.state is untrusted), mark planted test paths",
+        "UI test gate: Playwright flows for the Blackbox lanes, Redis and Mongo connect popups and the What happened tour, reviewed screenshots, fixes, standing gate in PIPELINE and the PR template",
+        "Update three copy tests to the reviewed wording",
+        "A server with no SQL Server no longer shows a false \"sqlHost\" entry in the recording's list of missing counter groups.",
+        "Both come from two read-only Windows calls once an hour: no new timer, no WMI, no PowerShell, and no address is read or stored.",
+        "If either cannot be read, the facts name it as unread instead of failing.",
+        "Homestretch (the releases dashboard): you can now open a run or a release row with the Space bar as well as Enter, and the page no longer scrolls when you do.",
+        "Homestretch dialogs now keep Tab inside them, close with Escape, and give the keyboard back to the button that opened them.",
+        "Homestretch stops waiting for a page read that never answers (after 20 seconds, 60 for releases) and says \"The server did not answer in time.\" The keyboard focus and scroll position now stay where they were when the page refreshes by itself.",
+        "If a case is reopened but cannot be loaded straight away, Unravis now says so and tells you to open it from All cases, instead of a general error.",
+        "The two tabs in the Connections window now work with a screen reader: it announces which tab is open, and the arrow keys, Home and End move between them.",
+        "The tray menu has a Blackbox line and an Open Blackbox item whenever you have a recorder saved.",
+        "Blackbox docs: correct WHOLE-STACK against the code (BL-807), SQL vs Brent Ozar checks research (BL-806)",
+        "Blackbox: a server with no SQL Server no longer lists sqlHost as missing (BL-805)",
+        "Two new tests read their source with CRLF checkouts in mind (the full CI on the Windows agent was red on develop)",
+        "What's new: notes and pictures for 0.1.0-rc.76",
+        "Tray: show saved Blackboxes with one-time notices (BL-780)",
+        "The Connect Redis popup test reads its source with CRLF in mind (last red test of the full CI on develop)",
+        "Blackbox facts: boot time and link speed (BL-820, BL-821)",
+        "Reopen that saved but could not open says so; Connections drawer tabs for screen readers (W-32, W-19)",
+        "Releases dashboard: Space on rows, dialog focus trap and focus return, 20 s fetch limit, focus and scroll kept on refresh (W-22, W-23)",
+        "The steps for a remote server now say how to give the MongoDB login in safely, and the Redis password command hides what you type.",
+        "The recorder only hands a Redis or MongoDB password to a program that runs as a Windows service or as a built-in service account.",
+        "Redis Copy script sends a hash, not the password; remote-server copy; credentials note (BL-841 review M1, M2, L3)",
+        "Sealed credentials second opinion: listener trust by service token or SCM, slowlog cap, keeper frame wipe, currentOp client dropped, Redis password prompt with echo off",
+        "Listener trust: per-user services are not trusted, retry grows the buffer, rows read in one tested function",
+        "UIG-6: light-theme review of the lane, popup and tour flows; tour spec waits for the theme transition before each shot",
+        "What's new: merge into an already prepared version instead of replacing it; say what a leftover Prepare-WhatsNew folder is",
+        "What's new: leftover message keeps the branch note, own bookkeeping line filtered from change lists, compare parsed notes"
+      ]
+    },
+    {
+      "version": "0.1.0-rc.75",
+      "date": "2026-11-30",
+      "headline": "Blackbox SQL stays on after an update, and a case never asks you for a SQL, Mongo or Redis login",
+      "highlights": [
+        {
+          "label": "Blackbox",
+          "text": "The SQL part of a Blackbox no longer stays switched off after a short timeout. The panel now shows what the recorder itself sees (recording, waiting, turned off, or refused) and offers a Turn on button or the grant script only when that is the fix. The form that asked for a SQL login is gone, because the recorder signs in with its own Windows login."
+        },
+        {
+          "label": "Cases",
+          "text": "A case that has a Blackbox as its source never asks for a SQL, Mongo or Redis connection. The Blackbox on that server already holds what it needs."
+        },
+        {
+          "label": "Blackbox",
+          "text": "Reading the Windows event log is now much lighter on a busy server. The recorder keeps one subscription open per log instead of scanning the whole log every round, and it still picks up where it left off after a restart or a cleared log."
+        },
+        {
+          "label": "What’s new",
+          "text": "Every release now has a What’s new note in plain words, and the release steps refuse to go ahead without one."
+        }
+      ],
+      "changes": [
+        "Notes on how the recorder will hold a Redis or Mongo password (once per server, sealed on that server, never in a case) and what the Mongo recorder will collect.",
+        "Guides for setting up the remote Salt settings file and for updating a server by hand, plus a least-privilege access note for the remote user."
+      ]
+    },
+    {
+      "version": "0.1.0-rc.74",
+      "date": "2026-11-30",
+      "headline": "A step-by-step Servers screen with copy progress, and Blackbox SQL levels you can switch",
+      "highlights": [
+        {
+          "label": "Servers",
+          "text": "The Servers screen is now a step-by-step wizard. It connects to a server, asks you to trust the server once, lets you choose the machine, checks it can be reached, and copies the files you pick into Unravis so they can be used on an investigation timeline."
+        },
+        {
+          "label": "Servers",
+          "text": "Copying files from a server now shows how much is done, how fast it is going and about how long is left. If the link drops, Resume carries on where it stopped, and a slow link says it is still working."
+        },
+        {
+          "label": "Blackbox",
+          "text": "You can now switch the SQL recording level of a Blackbox (standard, everything or deep) and turn SQL query text on or off from your PC with the remote tool, without editing a file on the server. Query text can only be on in the deep level. The SQL service restarts by itself so the change takes effect."
+        },
+        {
+          "label": "Homestretch",
+          "text": "A machine you Pause just before a job is claimed now keeps that job waiting, and the advice on how many slots to use no longer overcounts: a 20-job run on two slots now says 2, not 20. The machine help text is corrected, and the help command can print the whole command list in a form that scripts and AI helpers can read."
+        }
+      ],
+      "changes": [
+        "A copy no longer stops after a set time. It keeps going for as long as the server needs.",
+        "A copied snapshot is labelled with the time of its last sample, so you can see how fresh it is.",
+        "Servers keeps a log of every call it makes to a server, and the app can check that nobody has changed that log afterwards.",
+        "Groundwork for showing a server's Blackbox settings history inside Unravis. It only reads for now, and the screen for it is not built yet."
+      ]
+    },
+    {
+      "version": "0.1.0-rc.73",
+      "date": "2026-11-29",
+      "headline": "Homestretch machines can be paused, and a Blackbox update keeps its SQL service",
+      "highlights": [
+        {
+          "label": "Homestretch",
+          "text": "Each machine in Homestretch can now be paused (no new jobs, or hold running jobs after the current step), resumed, or taken out of service (running jobs finish first and nothing is stopped halfway). You can set how many jobs run at once, see a recommendation with a short \"why this number\", and start the agent on a machine that is offline."
+        },
+        {
+          "label": "Blackbox",
+          "text": "Updating the recorder now also stops and restarts its SQL service, so the SQL part no longer stays stopped after an update. The step that switches SQL recording on works again every time, not only the first time."
+        }
+      ],
+      "changes": []
+    },
+    {
+      "version": "0.1.0-rc.72",
+      "date": "2026-11-29",
+      "headline": "Updating the Blackbox recorder no longer leaves it stopped",
+      "highlights": [
+        {
+          "label": "Blackbox",
+          "text": "Updating the Blackbox recorder on a server is safer. If Windows refuses the file swap, the update now tries again a few times. If it still cannot, the old version keeps running and the update tells you why. Before, a refused swap could leave the recorder stopped for nearly two minutes until someone restarted it by hand."
+        }
+      ],
+      "changes": []
+    },
+    {
+      "version": "0.1.0-rc.71",
+      "date": "2026-11-29",
+      "headline": "A new look for Homestretch, and gentler SQL Server recording",
+      "highlights": [
+        {
+          "label": "Homestretch",
+          "text": "Homestretch has a new look. The top of the page says in plain words when a main branch failed its last full check. A table lists each branch with its last full check and what it is doing now, and the open pull requests have their own table with a search box. There is also an Appearance panel for text size and colours."
+        },
+        {
+          "label": "Charts",
+          "text": "The Blackbox charts can now show what SQL Server was waiting on and where locks were building up: what SQL Server spent time waiting for, how many locks were taken and how many were refused, and which databases had the most lock trouble. They appear when SQL recording is switched on for that server."
+        },
+        {
+          "label": "Blackbox",
+          "text": "The Blackbox recorder is kinder to a busy server. Its basic readings (the machine, disk, processor, memory, web sites and Redis) are never skipped or slowed down. Heavier optional readings slow down only when the recorder itself uses more than its allowance, and the charts mark when that happened."
+        },
+        {
+          "label": "Blackbox",
+          "text": "The SQL Server reading can now use a port that is not the usual one, says why a connection failed (could not connect, certificate, login, took too long, query), and can remember the server certificate so that only that one is trusted."
+        }
+      ],
+      "changes": [
+        "Homestretch: withdrawing a release now asks which channel it applies to, the update column reads Yes, No or Unknown, and the Activity list no longer has a word filter that hid lines by mistake.",
+        "The remote tool gained steps to set up SQL Server recording on the main server. The one that gives the recorder its read-only rights has its own on/off setting in your settings file, and it is off by default.",
+        "The deadlock and long-wait reading added in rc.70 was turned off because it was too heavy for a busy server. Deadlocks are still counted by the recorder."
+      ]
+    },
+    {
+      "version": "0.1.0-rc.70",
+      "date": "2026-11-29",
+      "headline": "The tray icon shows your version, and Homestretch shows which machine runs what",
+      "highlights": [
+        {
+          "label": "Tray",
+          "text": "The Unravis icon near the clock now shows which version you have and whether an update is waiting. A small dot appears only when something needs you, and a pop-up tells you once when Unravis has been updated."
+        },
+        {
+          "label": "Homestretch",
+          "text": "Every run in Homestretch now says which machine and which slot it is on, for example \"local, slot 1 of 2\". A run that is waiting says why it is waiting and for how long, and a strip at the top tells you when a machine has a problem."
+        },
+        {
+          "label": "Homestretch",
+          "text": "A pull request that Homestretch left alone on purpose (for example an automatic update from a helper bot) now reads \"not run on this PC on purpose\". It no longer counts against the run of 20 matching results that Homestretch uses to decide a branch is healthy."
+        },
+        {
+          "label": "Blackbox",
+          "text": "The Blackbox list of logs now includes the folders of the IIS sites on a server, so you no longer have to find them by hand."
+        }
+      ],
+      "changes": [
+        "Right-click the Unravis tray icon to check for updates, restart into a ready update, or see what is new.",
+        "Your remote tool can now update the Blackbox and the Unravis app on the main server from your PC. Every step needs your approval, each download is checked first to make sure it was not changed on the way, and the old version is kept so it can be put back.",
+        "The Blackbox gained a first reading of SQL Server deadlocks and long waits. It was switched off again in rc.71 because it was too heavy for a busy server."
+      ]
+    },
+    {
       "version": "0.1.0-rc.69",
       "date": "2026-11-28",
       "headline": "Improvements and fixes behind the scenes",

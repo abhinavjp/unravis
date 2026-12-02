@@ -108,6 +108,18 @@ func info(s PageState, tone, readiness, detail string) StateInfo {
 	return StateInfo{State: s, Label: s.Label(), Tone: tone, Readiness: readiness, Detail: detail}
 }
 
+// PulledCopyState describes a saved snapshot of a remote recording.
+func PulledCopyState(lastSample time.Time) StateInfo {
+	detail := "Pulled copy, no sample time recorded."
+	if !lastSample.IsZero() {
+		detail = "Pulled copy, last sample " + lastSample.Local().Format("2 Jan 15:04") + "."
+	}
+	return StateInfo{
+		State: SStopped, Label: "Pulled copy", Tone: ToneIdle, Readiness: WordPartlyReady,
+		Detail: detail + " It is a snapshot taken from the server, not a recorder that is running now.",
+	}
+}
+
 // recordingFileCount says how many recording files, with correct singular/plural
 // wording: "1 recording file" vs "N recording files".
 func recordingFileCount(n int) string {

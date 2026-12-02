@@ -366,3 +366,29 @@ test('a diagnostics file that stopped growing, and one growing again, get plain 
   assert.equal(byT('2026-11-18T06:40:00Z').detail, '', 'a detail that is not the fixed code is not repeated');
   for (const i of items) assert.ok(!/^Recorder note: /.test(i.title), 'known kinds are not shown as unknown notes');
 });
+
+test('recorder notes of the kinds "throttled" and "scheduled" are worded, not shown as "Recorder note: ..."', () => {
+  const { items, byDesign } = h.happenedItems(base({ markers: [
+    { t: '2026-11-18T06:20:00Z', kind: 'throttled', detail: 'own-cpu:proc10' },
+    { t: '2026-11-18T06:30:00Z', kind: 'scheduled', detail: 'facts:3600' }
+  ] }));
+  assert.equal(items.length, 1, 'the by-design note sits in its own list');
+  assert.equal(items[0].kind, 'held');
+  assert.equal(items[0].title, 'A reading was held back: Watched programs\u2019 processor and memory');
+  assert.doesNotMatch(items[0].title, /Recorder note/);
+  assert.deepEqual(byDesign.parts, [{ group: 'facts', part: 'Server details', every: 'once an hour' }]);
+  assert.equal(h.happenedItems(base()).byDesign.parts.length, 0);
+  assert.equal(h.NO_HAPPENED.items.length, 0);
+});
+
+test('the Everything table stacks at narrow widths and Windows event dots say their severity', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'src/components/BlackboxCharts.svelte'), 'utf8');
+  const m = /@media \(max-width: 899px\) \{\s*\/\*[^*]*\*\/\s*(\.bbc-every[^\n]*)/.exec(src);
+  assert.ok(m, 'a max-width 899px rule for bbc-every');
+  assert.match(m[1], /\.bbc-every tr/);
+  assert.match(m[1], /display: block/);
+  assert.ok(src.includes("aria-label={whenText(e.t) + ': ' + levelWord(e.level) + ' events from Windows'}"));
+  assert.ok(!src.includes('Windows wrote events'));
+  assert.ok(src.includes('data-label={T.last}') && src.includes('data-label={T.average}') && src.includes('data-label={T.highest}'));
+  assert.ok(src.includes('content: attr(data-label)'));
+});
