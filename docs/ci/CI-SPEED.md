@@ -11,7 +11,7 @@ Goal: cut the wall-clock of Unravis CI without lowering any gate. No test is ski
 | `go-tests` shards (Windows, 3 shards) | avg 5.7 / 8.1 / 7.4 min (unbalanced) |
 | `package` | 5.0 min |
 | `web` | 3.8 min |
-| `linux-gates` (not in the gate) | 9.4 min |
+| `linux-gates` (not in the gate) | 9.4 min (one job; now split into `linux-lint` and 4 `linux-tests` shards, new numbers in "After" once measured) |
 | fast-gate `go` job (pull request) | 215 to 393 s (serial) |
 | fast-gate `web` | 140 to 160 s |
 | fast-gate `lint` (advisory) | 130 to 160 s (golangci-lint built from source, 40 to 54 s each run) |
