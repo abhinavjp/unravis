@@ -148,7 +148,7 @@ func TestConfigShowListsTheSQLSettings(t *testing.T) {
 	}
 	pinned := blackbox.Default()
 	pinned.Probe.Port, pinned.Probe.Instance = 1655, "SQL2022"
-	pinned.Probe.ServerCertificate, pinned.Probe.Certificate = `C:\secret\path\server.pem`, `C:\secret\path\ca.pem`
+	pinned.Probe.ServerCertificate, pinned.Probe.Certificate = `C:\secret\path\server.pem`, `C:\secret\path\ca.pem` // winok: strings only checked for absence in the output, never opened
 	got = sqlShowText(pinned)
 	if !strings.Contains(got, "sql.connect port 1655, instance SQL2022, server certificate pin yes, CA certificate yes\n") || strings.Contains(got, "secret") {
 		t.Errorf("pinned connect line: %q", got)

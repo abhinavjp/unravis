@@ -267,7 +267,7 @@ func TestSQLStatusShowsTheLastFailureLineAndTheDeniedReason(t *testing.T) {
 	}
 	write(`{"enabled":false,"state":"denied","failures":1,"reason":"rights","code":"too-many-rights","failedAt":"` + at + `"}`)
 	c, out, errs := g.do("sql-status")
-	if c != 0 || !strings.Contains(out, "latched itself off (reason rights)") || !strings.Contains(out, "last failure: too-many-rights, reason rights, "+at) || strings.Contains(out, "Run this grant in SSMS") {
+	if c != 0 || !strings.Contains(out, "latched itself off (reason rights)") || !strings.Contains(out, "last failure: too-many-rights, reason rights, "+at) || !strings.Contains(out, "Run this grant in SSMS") {
 		t.Fatalf("%d %s %s", c, out, errs)
 	}
 	c, out, _ = g.do("sql-status", "--json")
