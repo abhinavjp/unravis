@@ -5,7 +5,7 @@
   import { BB_REFUSAL } from '../lib/copy/blackboxCopy';
   import { REDISX_TEXT as T } from '../lib/copy/blackboxRedisConnectCopy';
   import { redisBodyOk, redisCredentialBody, redisSectionOf } from '../lib/blackboxRedis';
-  import { READ_ONLY_USER, aclPart, clock, mayCheck, resultText, scriptWithPasswordHash, skip2For, splitTicks, startMode, step1Plan, stepDots, stepTwoText, undoPart, type Mode, type Skip2 } from '../lib/blackboxRedisFlow';
+  import { READ_ONLY_USER, aclPart, mayCheck, resultText, scriptWithPasswordHash, skip2For, splitTicks, startMode, step1Plan, stepDots, stepTwoText, undoPart, type Mode, type Skip2 } from '../lib/blackboxRedisFlow';
   import { TOUR_TEXT as TT } from '../lib/copy/blackboxTourCopy';
   import WizardDialog from './blackboxWizard/WizardDialog.svelte';
 

@@ -27,6 +27,7 @@ function loadSvelte(rel) {
   const load = (request) => {
     if (!request.startsWith('.')) return require(request);
     const target = path.posix.join(path.posix.dirname(rel), request);
+    if (target.endsWith('lib/timeZone.svelte')) return { timeZone: { zone: 'UTC' } }; // the page-wide zone store uses runes; the render test only needs its zone
     return target.endsWith('.svelte') ? loadSvelte(target) : loadTypeScript(target + '.ts');
   };
   new Function('require', 'module', 'exports', js)(load, held, held.exports);
