@@ -12,6 +12,7 @@ const reportDir = process.env.UIAUDIT_REPORT_DIR || join(root, 'report');
 mkdirSync(join(reportDir, 'data'), { recursive: true });
 mkdirSync(join(reportDir, 'shots'), { recursive: true });
 
+const reachChecks = readFileSync(join(root, 'lib', 'reach-checks.js'), 'utf8');
 const pageChecks = readFileSync(join(root, 'lib', 'page-checks.js'), 'utf8');
 const base: Screen[] = JSON.parse(readFileSync(join(root, '..', 'screens', 'screens.json'), 'utf8')).screens;
 const extraFile: { macros?: Record<string, Step[]>; screens: Screen[] } = JSON.parse(readFileSync(join(root, 'extra-screens.json'), 'utf8'));
@@ -138,6 +139,7 @@ for (const screen of screens) {
       try {
         await settle(page);
         const height = await growToContent(page, width);
+        await page.evaluate(reachChecks);
         await page.evaluate(pageChecks);
         const result = await page.evaluate((h) => (window as any).__uiaudit.run({ baseHeight: h }), baseHeight);
         const rank = { error: 0, warn: 1, info: 2 } as const;

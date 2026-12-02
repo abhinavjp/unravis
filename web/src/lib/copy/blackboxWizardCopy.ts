@@ -151,6 +151,13 @@ export const BBW_TEXT = {
   'sql.profileStandard': 'Standard: usual health figures',
   'sql.profileEverything': 'Everything: all the safe figures',
   'sql.profileDeep': 'Deep: everything, plus heavier checks',
+  // The same three choices as a short name and a line under it, for the starting-point control (the long lines above are for the review step).
+  'sql.profileStandardName': 'Standard',
+  'sql.profileStandardHint': 'Usual health figures',
+  'sql.profileEverythingName': 'Everything',
+  'sql.profileEverythingHint': 'All the safe figures',
+  'sql.profileDeepName': 'Deep',
+  'sql.profileDeepHint': 'Everything, plus heavier checks',
   'redis.found': 'Redis or Memurai was found on this PC.',
   'redis.packNote': 'A pack cannot look at Redis on the other server. It looks when it first starts there. If Redis wants a password, it is typed on that server and never goes into the pack.',
   'redis.passwordNote': 'If Redis asks for a password, the Blackbox needs it once. It is stored encrypted on this PC only, never shown again, and never put in settings, a pack or chat. Set it after placing, with the set-redis-password command in an administrator window.',
