@@ -355,6 +355,7 @@ jobs:
           node tools/ci/test-backlog-ids.mjs
           node tools/ci/test-backlog-reach.mjs
           node tools/ci/test-check-feature-groups.mjs
+          node tools/ci/test-uiaudit-reach.mjs
           node tools/ci/test-whatsnew.mjs
           node tools/ci/test-trufflehog-allowlist.mjs
           node tools/ci/test-windows-risk.mjs
