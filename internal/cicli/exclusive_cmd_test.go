@@ -3,7 +3,10 @@ package cicli
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -56,5 +59,65 @@ func TestExclusiveNeedsAResourceAndACommand(t *testing.T) {
 		if code := realMain(context.Background(), args, &out, &errb, os.Environ()); code != exitUsage {
 			t.Errorf("%v: exit %d, want usage", args, code)
 		}
+	}
+}
+
+// With --max-wait the command gives up with exit 75, names the holder from the lock file, says how long it waited, repeats the
+// wait line with --progress-every, never runs the command and never touches the lock file.
+func TestExclusiveMaxWaitGivesUpAndNamesTheHolder(t *testing.T) {
+	state := t.TempDir()
+	locks := filepath.Join(state, "locks")
+	if err := os.MkdirAll(locks, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	lock := filepath.Join(locks, "res.lock")
+	if err := os.WriteFile(lock, []byte(fmt.Sprintf("%d %d", os.Getpid(), time.Now().Add(-5*time.Minute).Unix())), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	marker := filepath.Join(state, "ran")
+	var out, errb bytes.Buffer
+	code := realMain(context.Background(), []string{"exclusive", "res", "--state", state, "--max-wait", "400ms", "--progress-every", "100ms", "--", os.Args[0], "-test.run=^$", "-test.coverprofile=" + marker}, &out, &errb, os.Environ())
+	if code != exitLockBusy {
+		t.Fatalf("exit %d, want %d: %s", code, exitLockBusy, errb.String())
+	}
+	text := errb.String()
+	for _, want := range []string{"waiting for \"res\"", "waited ", fmt.Sprintf("pid %d", os.Getpid()), "still running", "since 5m", "GAVE UP", "Nothing was removed"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("stderr lacks %q:\n%s", want, text)
+		}
+	}
+	if n := strings.Count(text, "waiting for \"res\""); n < 3 {
+		t.Errorf("%d wait lines, want at least 3 (once, then every 100 ms):\n%s", n, text)
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Error("the command ran although the lock was never taken")
+	}
+	if _, err := os.Stat(lock); err != nil {
+		t.Errorf("the lock file must stay: %v", err)
+	}
+}
+
+// With --no-steal a lock file of a process that is gone is reported as stale with the one command that removes it, and stays.
+func TestExclusiveNoStealReportsAStaleLockAndKeepsIt(t *testing.T) {
+	state := t.TempDir()
+	locks := filepath.Join(state, "locks")
+	if err := os.MkdirAll(locks, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	lock := filepath.Join(locks, "res.lock")
+	if err := os.WriteFile(lock, []byte(fmt.Sprintf("%d %d", 0x7FFFFFF0, time.Now().Unix())), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out, errb bytes.Buffer
+	code := realMain(context.Background(), []string{"exclusive", "res", "--state", state, "--no-steal", "--", os.Args[0], "-test.run=^$"}, &out, &errb, os.Environ())
+	if code != exitLockBusy {
+		t.Fatalf("exit %d, want %d: %s", code, exitLockBusy, errb.String())
+	}
+	text := errb.String()
+	if !strings.Contains(text, "STALE") || !strings.Contains(text, "no longer running") || !strings.Contains(text, "rm -f \""+filepath.ToSlash(lock)+"\"") {
+		t.Errorf("stderr:\n%s", text)
+	}
+	if _, err := os.Stat(lock); err != nil {
+		t.Errorf("--no-steal removed the file: %v", err)
 	}
 }
