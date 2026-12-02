@@ -376,6 +376,7 @@ func (v *ciView) liveRuns(reqs []localci.Request) map[string]localci.Request {
 type CIFilter struct {
 	Status  string
 	Branch  string
+	Own     bool   // restrict a branch to its own non-pull-request runs
 	SHA     string // a prefix of at least 4 hex characters
 	Release string // a release version: only runs of its commit
 	PR      int
@@ -389,7 +390,7 @@ func (f CIFilter) match(v *ciView, r CIRun, relCommits []string) bool {
 	if f.PR != 0 && r.PR != f.PR {
 		return false
 	}
-	if f.Branch != "" && v.rdm(r.Branch) != f.Branch && v.rdm(r.Base) != f.Branch {
+	if f.Branch != "" && ((f.Own && (v.rdm(r.Branch) != f.Branch || r.Event == "pull_request")) || (!f.Own && v.rdm(r.Branch) != f.Branch && v.rdm(r.Base) != f.Branch)) {
 		return false
 	}
 	if f.SHA != "" && !strings.HasPrefix(r.SHA, f.SHA) && !strings.HasPrefix(r.HeadSHA, f.SHA) {
