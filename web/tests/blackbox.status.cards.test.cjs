@@ -55,7 +55,10 @@ test('SQL card follows the recorder status and the service, never invents a good
   // Another server: only its own status page counts, never this PC's service.
   const other = techCards(item({ sql: { enabled: true, state: 'on', lastOK: '2026-11-27T09:00:00Z' } }, false), pc({ sqlInstalled: false }), when);
   assert.equal(other.find((c) => c.id === 'sql').word, 'Collecting');
-  assert.deepEqual(techCards(item({}, false), pc(), when), [], 'another server with no SQL report has no cards');
+  // BBFLOW-8: another server with no SQL report still shows the three cards, each "Not known from here" with a way to set it up.
+  const none = techCards(item({}, false), pc(), when);
+  assert.deepEqual(none.map((c) => c.id), ['sql', 'redis', 'mongo']);
+  assert.ok(none.every((c) => c.word === 'Not known from here' && c.tone === 'idle' && c.action === undefined && c.help === c.id), 'no button that promises an action');
 });
 
 test('Redis and the watched sites come from this PC settings only', () => {
@@ -70,7 +73,9 @@ test('Redis and the watched sites come from this PC settings only', () => {
   const noList = settings(); delete noList.targets;
   assert.equal(techCards(item({}), pc({ settings: noList }), when).find((c) => c.id === 'sites').word, 'Whole machine only');
   assert.equal(techCards(item({}), pc({ settings: undefined }), when).some((c) => c.id === 'redis' || c.id === 'sites'), false);
-  assert.equal(techCards(item({}, false), pc({ settings: settings({ redis: {} }) }), when).some((c) => c.id === 'redis'), false, 'another server never shows this PC settings');
+  const remoteRedis = techCards(item({}, false), pc({ settings: settings({ redis: {} }), redisState: 'ok' }), when).find((c) => c.id === 'redis');
+  assert.equal(remoteRedis.word, 'Not known from here', 'another server never shows this PC settings or this PC state');
+  assert.equal(remoteRedis.change, undefined);
 });
 
 test('no card exists for anything Unravis cannot read', () => {

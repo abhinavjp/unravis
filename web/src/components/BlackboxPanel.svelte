@@ -22,6 +22,8 @@
   import StatusCards from './BlackboxStatusCards.svelte';
   import RedisConnect from './BlackboxRedisConnect.svelte';
   import MongoConnect from './BlackboxMongoConnect.svelte';
+  import ChangeStep from './BlackboxChangeStep.svelte';
+  import WhyLine from './BlackboxWhyLine.svelte';
   import { BBC_TEXT } from '../lib/copy/blackboxChartsCopy';
   import Tour from './Tour.svelte';
   import { connectStepFromCards, fullStepsFor, markConnectSeen, markTourSeen, shouldOpenConnect, tourIsOpen, withConnectStep, type TourStep } from '../lib/blackboxTour';
@@ -56,6 +58,9 @@
   let redisOpener: HTMLElement | undefined;
   let mongoOpen = $state(false);
   let mongoOpener: HTMLElement | undefined;
+  // "Change" on a database card of a Blackbox on this PC: the SQL or Redis step of the wizard, with today's values (BBFLOW-13).
+  let changeDb = $state<'sql' | 'redis' | null>(null);
+  let changeOpener: HTMLElement | undefined;
 
   // ---- The full tour (8 steps). The launcher buttons ask through blackboxTourRun; this panel owns the layers, so it opens what each step needs and runs the shared Tour. ----
   const RUNNING_STATES = ['running', 'running-late', 'disk-low', 'clock-differs'];
@@ -193,6 +198,7 @@
   $effect(() => { if (!(current?.thisPc && thisPc.installed)) redisOpen = false; });
   // The same for the Mongo popup.
   $effect(() => { if (!(current?.thisPc && thisPc.installed)) mongoOpen = false; });
+  $effect(() => { if (!(current?.thisPc && thisPc.installed && thisPc.settings)) changeDb = null; });
 
   onMount(() => { void load(); });
 
@@ -229,6 +235,7 @@
     view = next;
     redisOpen = false;
     mongoOpen = false;
+    changeDb = null;
     pathNote = '';
     actionNote = '';
     actionError = '';
@@ -529,6 +536,7 @@
           <section class="bb-block" aria-label={T.applyTitle}>
             <h3 tabindex="-1">{T.applyTitle}</h3>
             <p class="bb-note">{T.applyIntro}</p>
+            <WhyLine thisPc={current.thisPc} surface="apply" />
             {#if thisPc.settings}
               <SettingsFields bind:settings={applySettings} bind:logPathsText={applyLogs} idPrefix="bb-apply" problem={applyFieldShown} lockReached />
             {/if}
@@ -574,7 +582,7 @@
             {#if item.facts && (item.facts.unread ?? 0) > 0}<p class="bb-note" data-unread-help>{T.unreadHelp}</p>{/if}
             {#if item.facts && item.facts.effectiveIntervalSeconds && item.facts.effectiveIntervalSeconds !== item.facts.intervalSeconds}<p class="bb-note">{T.intervalHelp}</p>{/if}
             <p class="bb-note">{keyLine(item)}</p>
-            <StatusCards {item} {thisPc} onRedis={(el) => { redisOpener = el; redisOpen = true; }} onMongo={(el) => { mongoOpener = el; mongoOpen = true; }} />
+            <StatusCards {item} {thisPc} onRedis={(el) => { redisOpener = el; redisOpen = true; }} onMongo={(el) => { mongoOpener = el; mongoOpen = true; }} onChange={(db, el) => { changeOpener = el; changeDb = db; }} helpScripts={list?.helpScripts} />
 
             <div>
               {#if working}<p class="bb-note" role="status">{working}</p>{/if}
@@ -669,9 +677,18 @@
     {#if placeOpen}
       <PlaceWizard {thisPc} canPack={list?.canPack ?? false} open={placeOpen}
         onLeave={() => { placeOpen = false; }}
-        onPlaced={async () => { await load(); placeOpen = false; await show({ kind: 'list' }); }} />
+        onPlaced={async (entry, opts) => {
+          await load(); placeOpen = false;
+          if (opts?.openMongo && entry) { await show({ kind: 'status', id: entry.id }); await tick(); document.querySelector<HTMLElement>('[data-card="mongo"]')?.scrollIntoView({ block: 'center' }); document.querySelector<HTMLElement>('[data-card="mongo"] button')?.focus(); }
+          else await show({ kind: 'list' });
+        }} />
     {/if}
     {#if current?.thisPc && thisPc.installed}
+      {#if changeDb && thisPc.settings}
+        <ChangeStep db={changeDb} found={thisPc.settings} name={current.name} open={true}
+          onClose={() => { changeDb = null; changeOpener?.focus(); }}
+          onSaved={async (answer) => { changeDb = null; await load(); actionNote = (answer.restarted ? T.applied : T.appliedNoRestart) + (answer.sqlWarning ? ' ' + answer.sqlWarning : ''); changeOpener?.focus(); }} />
+      {/if}
       <RedisConnect {thisPc} open={redisOpen} serverLabel={current.name + ' (' + T.rowThisPc + ')'}
         onClose={() => { redisOpen = false; redisOpener?.focus(); }}
         onChecked={(found) => { if (list) list = { ...list, thisPc: { ...found, updateAvailable: list.thisPc.updateAvailable, recorderVersion: list.thisPc.recorderVersion, programVersion: list.thisPc.programVersion } }; }}

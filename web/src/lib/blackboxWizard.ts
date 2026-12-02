@@ -10,7 +10,7 @@ import {
 } from './blackbox';
 import type { Settings, TargetRef, ThisPc } from './blackbox';
 import type { DriveInfo } from './blackboxDrives';
-import { DEFAULT_QUERY_TEXT_SIZE, type SqlProfile } from './blackboxSql';
+import { DEFAULT_QUERY_TEXT_SIZE, keepsQueryText, profileOf, queryTextSizeOf, withProfile, type SqlProfile } from './blackboxSql';
 
 /**
  * The state machine of the Place a Blackbox pop-up (contract C-1, payload contract C-5). Pure TypeScript: no Svelte,
@@ -580,5 +580,44 @@ export function buildSettings(s: WizardState): Settings {
     if (c.rows.slowArgs) block.slowArgs = true;
     if (Object.keys(block).length > 0) out.redis = block;
   }
+  return out;
+}
+
+/* ---------------------------------------------------------------- Change: one step of an installed Blackbox (BBFLOW-13) */
+
+const REDIS_BLOCK_ROWS: RedisRowId[] = ['slowlog', 'latency', 'clients', 'slowArgs'];
+
+/**
+ * The wizard state for a Blackbox that already runs on this PC: the SQL and Redis steps show what the recorder runs now.
+ * It is the same state the Place pop-up holds, so the same step files draw it. Only those two steps read it.
+ */
+export function wizardFromSettings(found: Settings): WizardState {
+  let w: WizardState = { ...initialState(), where: 'pc', sqlSeen: true, redisSeen: true, settings: JSON.parse(JSON.stringify(found)) as Settings };
+  w = setSqlProfile(w, profileOf(found));
+  w = setSqlText(w, keepsQueryText(found));
+  const r = found.redis;
+  w = setRedisProfile(w, r?.profile === 'everything' ? 'everything' : 'standard');
+  for (const row of REDIS_BLOCK_ROWS) {
+    const v = r?.[row];
+    if (typeof v === 'boolean') w = setRedisRow(w, row, v);
+  }
+  return w;
+}
+
+/**
+ * The recorder's own settings with one step's answer written in, and everything else left as the recorder has it
+ * (its port, address, folder, extras). Standard writes no block, like a fresh install.
+ */
+export function settingsWithStep(found: Settings, w: WizardState, which: 'sql' | 'redis'): Settings {
+  const out = JSON.parse(JSON.stringify(found)) as Settings;
+  if (which === 'sql') {
+    return withProfile(out, w.sqlChoice.profile, { on: w.sqlChoice.text, size: queryTextSizeOf(found) });
+  }
+  const built = buildSettings({ ...w, where: 'pc', redisSeen: true }).redis ?? {};
+  const keep: NonNullable<Settings['redis']> = {};
+  if (found.redis?.port !== undefined) keep.port = found.redis.port;
+  const block = { ...keep, ...built };
+  if (Object.keys(block).length > 0) out.redis = block;
+  else delete out.redis;
   return out;
 }

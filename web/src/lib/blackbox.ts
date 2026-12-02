@@ -180,7 +180,10 @@ export interface UpdateAnswer {
 export interface FolderCandidate { path: string; drive: string; recordings: number; newest: string; fromService: boolean; recommended: boolean }
 export interface FoldersAnswer { folders: FolderCandidate[]; complete: boolean }
 
-export interface BlackboxList { items: BlackboxItem[]; thisPc: ThisPc; canPack: boolean }
+/** The three owner-run admin texts, as the recorder words them (one source: the Go side). Shown for a Blackbox on another server. */
+export interface HelpScripts { sql: string; redis: string; mongo: string }
+
+export interface BlackboxList { items: BlackboxItem[]; thisPc: ThisPc; canPack: boolean; helpScripts?: HelpScripts }
 
 /** The kind of an owner-selected target: an IIS app pool or a Windows service (BBX-1-12). */
 export type TargetKind = 'appPool' | 'service';

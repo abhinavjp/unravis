@@ -48,7 +48,9 @@ test('not-installed and unknown show no card unless the settings name Mongo', ()
 });
 
 test('the card is for this PC only, and sits between redis and sites', () => {
-  assert.equal(card(pc({ mongoState: 'ok' }), item(false)), undefined);
+  const remote = card(pc({ mongoState: 'ok' }), item(false));
+  assert.equal(remote.word, 'Not known from here', 'another server never shows this PC state, only that it is not known');
+  assert.equal(remote.action, undefined); assert.equal(remote.help, 'mongo'); assert.equal(remote.change, undefined);
   assert.deepEqual(techCards(item(), pc({ mongoState: 'ok' }), when).map((c) => c.id).filter((i) => i !== 'sql'), ['redis', 'mongo', 'sites']);
 });
 
