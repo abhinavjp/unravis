@@ -25,7 +25,16 @@
   const permanentFailures = $derived(failed.filter((f) => fileFailureAction(f.reason) === 'leave-out').length);
   const omissions = $derived(pulls.reduce((sum, p) => sum + leftOutCount(p.leftOut?.map((f) => f.name)), 0));
   const allDone = $derived(pulls.length > 0 && pulls.every((p) => p.state === 'done'));
-  const canContinue = $derived(!flow.running && (allDone || flow.copyTotals.done > 0));
+  const totals = $derived(flow.copyTotals);
+  const canGetAgain = $derived(!flow.running && allDone && flow.chosenKeys.length > 0);
+  const canContinue = $derived(!flow.running && (allDone || totals.done > 0));
+  const allReused = $derived(!flow.running && allDone && !flow.freshRun && !failed.length && !omissions
+    && totals.copiedNowBytes === 0 && totals.reusedFiles > 0 && totals.reusedFiles === totals.files);
+  const outcome = $derived(flow.freshRun
+    ? flow.running ? T.copyGetAgainRunning : stoppedKey ? T.copyGetAgainStopped : allDone && !omissions ? T.copyGetAgainDone : ''
+    : allReused ? T.copyNothingNew(totals.files)
+    : !flow.running && !stoppedKey && totals.reusedFiles > 0
+      ? T.copyReusedOutcome(totals.reusedFiles, totals.files, totals.done - totals.reusedFiles) : '');
   const progress = $derived(current?.job?.progress);
   const age = $derived.by(() => {
     if (current?.job?.state !== 'running') return null;
@@ -57,8 +66,9 @@
     : allDone ? omissions ? 'doneLeftOut' : 'done' : flow.running ? 'copying' : 'failed');
   const title = $derived(status === 'limited' ? T.copyLimitedTitle : stoppedKey && !flow.running ? T.copyStoppedTitle
     : status === 'failedFile' && failed.length === 1 ? T.copyFailedTitle
+    : allReused ? T.copyUpToDateTitle
     : !flow.running ? allDone ? T.copyDoneTitle : T.copyPartialTitle : T.pullTitle);
-  const remaining = $derived(T.copyRemaining(Math.max(0, flow.copyTotals.files - flow.copyTotals.done - permanentFailures)));
+  const remaining = $derived(T.copyRemaining(Math.max(0, totals.files - totals.done - permanentFailures)));
   const notes = $derived<Partial<Record<CopyStatus, string>>>({
     slow: T.copySlowNote, quiet: T.copyQuietNote,
     stuck: T.copyStuckNote + ' ' + remaining, limited: T.copyLimitedNote + ' ' + remaining,
@@ -102,18 +112,25 @@
       {/if}
       {#if pulls.some((p) => p.stopping)}<p class="sv-note">{T.pullStopping}</p>{/if}
     {/if}
+    {#if outcome}<p class="sv-note">{outcome}</p>{/if}
   </div>
   <div class="sv-panel sources">
-    {@render copyTable(first, false)}
-    {#if others.length}
-      <details>
-        <summary>{T.copyOtherMachines}</summary>
-        {@render copyTable(others, true)}
-      </details>
-    {/if}
+    {#key flow.order}
+      {@render copyTable(first, false)}
+      {#if others.length}
+        <details>
+          <summary>{T.copyOtherMachines}</summary>
+          {@render copyTable(others, true)}
+        </details>
+      {/if}
+    {/key}
   </div>
   {#snippet copyActions()}
     <CopiedFiles {flow} />
+    {#if canGetAgain}
+      <button type="button" class="secondary-button" title={T.copyGetAgainHint} onclick={() => flow.getAgain()}>{T.copyGetAgain}</button>
+      <p class="sv-note again-help">{T.copyGetAgainHint}</p>
+    {/if}
     {#if flow.running && resumeKey}
       <button type="button" class="secondary-button stop" disabled={stopping} onclick={() => flow.stop()}>{T.pullStop}</button>
     {/if}
@@ -138,8 +155,10 @@
   .status-col { width: 30%; }
   .size-col { width: 18%; }
   .stop { color: var(--bad); border-color: var(--bad); }
+  .again-help { order: 1; flex-basis: 100%; text-align: end; }
   @media (max-width: 600px) {
     summary { min-height: 44px; align-content: center; }
     .progress-col, .size-col { width: 20%; }
+    .again-help { text-align: start; }
   }
 </style>

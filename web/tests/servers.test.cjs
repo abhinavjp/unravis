@@ -494,6 +494,15 @@ test('the patch body sends only what it is given and the pull body names the fol
 
 /* ------------------------------------------------------------ plans, jobs */
 
+test('the pull body only includes fresh when requested', () => {
+  const target = { machine: 'm', pullKind: 'iis', dir: '/logs' };
+  assert.equal(Object.hasOwn(sv.buildPullBody(target, 24), 'fresh'), false);
+  assert.equal(Object.hasOwn(sv.buildPullBody(target, 24, undefined, undefined, false), 'fresh'), false);
+  assert.deepEqual(sv.buildPullBody(target, 24, 'job-1', '*.log', true), {
+    machine: 'm', kind: 'iis', dir: '/logs', pattern: '*.log', sinceHours: 24, resume: 'job-1', fresh: true
+  });
+});
+
 test('a plan with a problem or no files is never counted', () => {
   const ok = { kind: 'blackbox', dir: '/a', files: [{ name: 'a', size: 1, mtime: '2026-11-26T10:00:00Z' }, { name: 'b', size: 2, mtime: '2026-11-26T11:00:00Z' }], skipped: [], bytes: 3 };
   const bad = { ...ok, problem: 'Too large.' };
@@ -591,15 +600,66 @@ function copyFlow(startPull) {
   return { flow, key, requests };
 }
 
+test('Get again starts a fresh copy without a resume id, and resuming keeps fresh', async () => {
+  const { flow, key, requests } = copyFlow((attempt) => ({
+    id: 'job-' + Math.min(attempt, 2), kind: 'iis', state: 'stopped', stopReason: 'user'
+  }));
+  await flow.startPulls();
+  await flow.getAgain();
+  assert.equal(flow.freshRun, true);
+  assert.equal(Object.hasOwn(requests[0], 'fresh'), false);
+  assert.equal(requests[1].fresh, true);
+  assert.equal(Object.hasOwn(requests[1], 'resume'), false);
+  await flow.resume(key);
+  assert.equal(requests[2].fresh, true);
+  assert.equal(requests[2].resume, 'job-2');
+  await flow.startPulls();
+  assert.equal(flow.freshRun, false);
+  assert.equal(Object.hasOwn(requests[3], 'fresh'), false);
+});
+
+test('Get again does nothing while a copy is running', async () => {
+  let complete;
+  const { flow, requests } = copyFlow(() => new Promise((resolve) => { complete = resolve; }));
+  const run = flow.startPulls();
+  await flow.getAgain();
+  assert.equal(requests.length, 1);
+  assert.equal(flow.freshRun, false);
+  complete({ id: 'job-1', kind: 'iis', state: 'done' });
+  await run;
+});
+
+test('copy totals separate reused files and bytes from the bytes read now', async () => {
+  const planFile = (name, reused) => ({ name, status: 'done', rawBytes: 50, outBytes: 40, ...(reused && { reused }) });
+  const reused = [planFile('a.log', true), planFile('ERRORLOG', true)];
+  const copied = planFile('b.log');
+  const { flow, key } = copyFlow((attempt) => ({
+    id: 'job-' + attempt, kind: 'iis', state: 'done',
+    result: attempt === 1
+      ? { files: [reused[0], copied, reused[1]], reusedFiles: 2, reusedBytes: 80, bytesCopied: 50 }
+      : { files: [copied], bytesCopied: 50 }
+  }));
+  const secondKey = 'machine|iis|/other';
+  flow.targets.push({ ...flow.targets[0], key: secondKey, dir: '/other' });
+  flow.rows[secondKey] = { ...flow.rows[key], plan: { files: [{ name: copied.name, size: 50 }], bytes: 50 } };
+  await flow.startPulls();
+  assert.deepEqual(flow.copyTotals, {
+    bytes: 200, planned: 200, done: 4, files: 4, reusedFiles: 2, reusedBytes: 80, copiedNowBytes: 100, percent: 100
+  });
+  assert.deepEqual(flow.copiedGroups[0].files, [copied, ...reused]);
+  assert.deepEqual(flow.pulls[key].result.files, [reused[0], copied, reused[1]]);
+});
+
 test('time-limit resumes reuse the job id and stop automatically after six attempts', async () => {
   const { flow, key, requests } = copyFlow((attempt) => ({
     id: 'job-1', kind: 'iis', state: 'stopped', stopReason: 'time-limit',
     progress: { planBytes: 1000, bytesDone: 100 * attempt, filesTotal: 10, filesDone: 1 },
   }));
-  await flow.startPulls();
+  await flow.startPulls(true);
   assert.equal(requests.length, 7);
   assert.equal(requests[0].resume, undefined);
   assert.ok(requests.slice(1).every((body) => body.resume === 'job-1'));
+  assert.ok(requests.every((body) => body.fresh === true));
   assert.equal(flow.pulls[key].state, 'stopped');
   assert.equal(flow.pulls[key].continuing, false);
   assert.equal(flow.copyTotals.percent, 70);

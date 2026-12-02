@@ -16,7 +16,10 @@
   const byName = $derived(new Map(result.map((f) => [f.name, f.status])));
   const active = $derived(pull.state === 'running' ? activeFiles(progress, files) : []);
   const activeNames = $derived(new Set(active.map((f) => f.name)));
-  const names = $derived(files?.map((f) => ({ name: f.name, size: f.size })) ?? result.map((f) => ({ name: f.name, size: f.rawBytes })));
+  const reusedNames = $derived(new Set(result.filter((f) => f.reused).map((f) => f.name)));
+  const listed = $derived(files?.map((f) => ({ name: f.name, size: f.size })) ?? result.map((f) => ({ name: f.name, size: f.rawBytes })));
+  /** Files copied now come first, then the ones that were already on this PC. */
+  const names = $derived([...listed.filter((f) => !reusedNames.has(f.name)), ...listed.filter((f) => reusedNames.has(f.name))]);
   const count = $derived(pull.state === 'done' ? result.filter((f) => f.status === 'done').length : progress?.filesDone ?? 0);
   const percent = $derived(copyPercent(count, files?.length ?? progress?.filesTotal ?? result.length));
   const size = $derived(pull.state === 'done' && pull.leftOut?.length ? pull.planned : progress?.planBytes || pull.planned);
@@ -47,12 +50,12 @@
   {#if names.length}
     <details>
       <summary><span>{T.copyFileList}</span><span>{T.copyHideFiles}</span></summary>
-      <p class="sv-note sv-mono">{T.copyServerFolder}: {target.dir}</p>
+      <p class="sv-note sv-mono">{T.copyShownFrom(target.dir)}</p>
       <ul>
         {#each names as file (file.name)}
           {@const state = byName.get(file.name)}
           <li><b class="sv-mono">{file.name}</b><span class="sv-sub">{formatBytes(file.size)}</span>
-            <span class="sv-sub">{state === 'done' ? T.copyDone : state === 'failed' ? T.pullFailedStatus : activeNames.has(file.name) ? T.pullCopyingStatus : T.copyWaiting}</span></li>
+            <span class="sv-sub">{state === 'done' ? (reusedNames.has(file.name) ? T.copyReusedLabel : T.copyCopiedLabel) : state === 'failed' ? T.pullFailedStatus : activeNames.has(file.name) ? T.pullCopyingStatus : T.copyWaiting}</span></li>
         {/each}
       </ul>
     </details>

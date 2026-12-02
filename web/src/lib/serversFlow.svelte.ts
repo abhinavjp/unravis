@@ -77,6 +77,7 @@ export class ServersFlow {
   pulls = $state<Record<string, PullState>>({});
   order = $state<string[]>([]);
   running = $state(false);
+  freshRun = $state(false);
   copyPeak = $state(0);
   private purpose = $state<{ id: string; windows: WindowFields | null } | null>(null);
   planning = $state(false);
@@ -182,7 +183,7 @@ export class ServersFlow {
   private clearConnection(): void {
     this.server = null; this.needSecret = false; this.error = null; this.note = ''; this.changed = null; this.hostKeys = [];
     this.machines = []; this.picks = []; this.sudo = false; this.tests = {}; this.discoveries = {}; this.rows = {}; this.targets = []; this.pulls = {}; this.order = [];
-    this.running = false; this.copyPeak = 0; this.reached = 0;
+    this.running = false; this.freshRun = false; this.copyPeak = 0; this.reached = 0;
   }
 
   reset(): void {
@@ -580,13 +581,14 @@ export class ServersFlow {
     const row = this.rows[target.key];
     const now = this.env.now();
     const hours = row ? rangeHours(row.range, this.caseRange(now), now) : null;
-    return buildPullBody(target, hours ?? 0, resume, patternFor(this.memory, this.server?.id ?? '', target.machine, target.dir));
+    return buildPullBody(target, hours ?? 0, resume, patternFor(this.memory, this.server?.id ?? '', target.machine, target.dir), this.freshRun);
   }
 
   /** Copies the chosen items one after the other. One copy runs on a server at a time. */
-  async startPulls(): Promise<void> {
+  async startPulls(fresh = false): Promise<void> {
     const keys = this.chosenKeys;
     if (!this.server || keys.length === 0 || this.running) return;
+    this.freshRun = fresh;
     this.pulls = {}; this.order = keys; this.stopAsked = false; this.restartRequested = ''; this.copyPeak = 0; this.error = null;
     for (const k of keys) this.pulls[k] = { state: 'queued', planned: this.rows[k]?.plan?.bytes ?? 0 };
     this.goto('pull');
@@ -601,15 +603,23 @@ export class ServersFlow {
     } finally { this.running = false; }
   }
 
+  async getAgain(): Promise<void> {
+    if (!this.running) await this.startPulls(true);
+  }
+
   private finishIfDone(): void {
     if (this.order.length > 0 && this.order.every((k) => this.pulls[k]?.state === 'done')) this.goto('land');
   }
 
   get copyTotals() {
     let bytes = 0, planned = 0, done = 0, files = 0;
+    let reusedFiles = 0, reusedBytes = 0, copiedNowBytes = 0;
     for (const key of this.order) {
       const p = this.pulls[key], progress = p?.job?.progress;
       if (!p) continue;
+      reusedFiles += p.result?.reusedFiles ?? 0;
+      reusedBytes += p.result?.reusedBytes ?? 0;
+      copiedNowBytes += (p.job?.state === 'running' ? progress?.jobBytes : p.result?.bytesCopied ?? progress?.jobBytes) ?? 0;
       const saved = (p.result?.files ?? []).filter((f) => f.status === 'done');
       const planBytes = p.state === 'done' && p.leftOut?.length ? p.planned : (progress?.planBytes || p.planned);
       const planFiles = this.rows[key]?.plan?.files.length ?? p.result?.files?.length ?? 0;
@@ -619,13 +629,14 @@ export class ServersFlow {
       done += p.state === 'done' && p.leftOut?.length ? saved.length : progress?.filesDone ?? saved.length;
       files += (p.state === 'done' && p.leftOut?.length || p.retained?.length) ? planFiles : progress?.filesTotal || planFiles;
     }
-    return { bytes, planned, done, files, percent: copyPercent(bytes, planned, this.copyPeak) };
+    return { bytes, planned, done, files, reusedFiles, reusedBytes, copiedNowBytes, percent: copyPercent(bytes, planned, this.copyPeak) };
   }
 
   get copiedGroups() {
     return this.targets.flatMap((target) => {
       const pull = this.pulls[target.key], job = pull?.job;
-      const files = (pull?.result?.files ?? []).filter((f) => f.status === 'done');
+      const files = (pull?.result?.files ?? []).filter((f) => f.status === 'done')
+        .sort((a, b) => Number(!!a.reused) - Number(!!b.reused));
       return job && files.length ? [{ target, job, files }] : [];
     });
   }
@@ -808,6 +819,7 @@ export class ServersFlow {
   private async showRunning(job: JobView): Promise<void> {
     const key = (job.machine ?? '') + '|' + (folderKindInfo(job.kind)?.kind ?? job.kind) + '|' + job.dir;
     this.order = [key];
+    this.freshRun = false;
     this.copyPeak = 0; this.stopAsked = false; this.restartRequested = '';
     this.pulls = { [key]: { state: 'running', job, planned: job.progress?.planBytes ?? 0 } };
     this.targets = [{ machine: job.machine ?? '', kind: folderKindInfo(job.kind)?.kind ?? job.kind, pullKind: job.kind, label: folderKindInfo(job.kind)?.label ?? job.kind, dir: job.dir, key }];

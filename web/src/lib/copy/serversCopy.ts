@@ -316,6 +316,7 @@ export const SV_TEXT = {
   copyAuto: 'The copy paused. Continuing automatically.',
   copyAutoNote: 'Unravis can start again on its own. If the link drops, press Resume the copy.',
   copyDoneTitle: 'Copied to your PC',
+  copyUpToDateTitle: 'Already up to date',
   copyPartialTitle: 'Copy finished',
   copyFailedTitle: 'Copy finished, 1 file failed',
   copyDoneLeftOut: 'Done. One log was left out.',
@@ -328,10 +329,23 @@ export const SV_TEXT = {
   copyRetryFile: 'Retry file',
   copyFileList: 'Show files',
   copyServerFolder: 'On the server',
+  copyShownFrom: (dir: string) => 'Copied from ' + dir + ' on the server',
   copyHideFiles: 'Hide files',
   copyOtherMachines: 'Files from other machines',
   copyWaiting: 'Waiting',
   copyDone: 'Done',
+  copyReusedLabel: 'Already on this PC',
+  copyCopiedLabel: 'Copied',
+  copyBytesSplit: (reused: string, now: string) => 'Already on this PC ' + reused + ', copied now ' + now,
+  copyBytesAllReused: (reused: string) => 'Already on this PC ' + reused,
+  copyReusedOutcome: (reused: number, total: number, now: number) => reused + ' of ' + total + ' files were already on this PC with the same size and date. They were not read from the server. ' + now + ' copied now.',
+  copyNothingNew: (total: number) => 'Nothing new on the server. All ' + total + ' files were already on this PC.',
+  copyGetAgain: 'Get again',
+  copyGetAgainHint: 'Get again: use this if a file looks wrong. It reads every file from the server again, into a new folder. Your earlier copy stays where it is.',
+  copyGetAgainRunning: 'Reading every file from the server again into a new folder. Your earlier copy is untouched.',
+  copyGetAgainDone: 'Every file was read from the server again into a new folder. Your earlier copy is untouched.',
+  copyGetAgainStopped: 'Stopped. Your earlier copy is untouched. Resume to carry on.',
+  copyReviewNote: 'Files copied now are listed first.',
   copyNotCopied: 'Not copied',
   copyContinue: 'Continue',
   copySqlReason: 'Unravis cannot read this log file yet. Waiting will not fix it, so leave it out. The other files are fine.',
@@ -438,6 +452,11 @@ export function serversCopyEntries(): LintEntry[] {
       else if (key === 'landSets') { add(key + '.1', fn(1, '2 MB')); add(key + '.2', fn(30, '2 GB')); }
       else if (key === 'pullFile' || key === 'copyFilesDone' || key === 'landLogsReady') add(key, fn(2, 5));
       else if (key === 'copySize') add(key, fn('1 MB', '2 MB'));
+      else if (key === 'copyBytesSplit') add(key, fn('3 MB', '2 MB'));
+      else if (key === 'copyBytesAllReused') add(key, fn('3 MB'));
+      else if (key === 'copyReusedOutcome') add(key, fn(3, 5, 2));
+      else if (key === 'copyNothingNew') add(key, fn(5));
+      else if (key === 'copyShownFrom') add(key, fn('/logs'));
       else if (key === 'copyAge' || key === 'copyRemaining' || key === 'copyMachines' || key === 'copyDoneOmissions' || key === 'copyFailedFiles' || key === 'landLogsUnavailable') { add(key + '.1', fn(1)); add(key + '.2', fn(180)); }
       else if (key === 'landAdded') add(key, fn('Payroll slowdown'));
       else if (key === 'pullCopied') add(key, fn('12.0 MB'));
