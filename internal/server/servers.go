@@ -14,6 +14,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"api-audit-explorer/internal/bbsaved"
@@ -64,6 +65,9 @@ type ServersDeps struct {
 	StagingRoot string
 	AuditPath   string
 	Now         func() time.Time
+	// Prune turns on the cleanup of old pulled folders at start and after each pull (SWP-1129-2). Off by default so tests and builds that
+	// do not ask for it never delete anything.
+	Prune bool
 }
 
 // WithServers attaches the Servers pages. A build without the list leaves them off.
@@ -82,6 +86,8 @@ type serversHub struct {
 	// tries is the budget of actions that open a connection to a server, so a loop in the page cannot hammer a server.
 	tries connectionTestLimiter
 	jobs  srvJobs
+	// pruning is set while the cleanup of old pulled folders runs, so only one run goes at a time (servers_prune.go).
+	pruning atomic.Bool
 }
 
 func newServersHub(d ServersDeps) *serversHub {
@@ -888,7 +894,11 @@ type srvJob struct {
 type srvJobs struct {
 	mu   sync.Mutex
 	byID map[string]*srvJob
+	// claimed is the folder the cleanup is deleting right now: a job to remove, or a whole server folder when job is empty.
+	claimed *srvClaim
 }
+
+type srvClaim struct{ server, job string }
 
 func (j *srvJobs) runningOn(server string) string {
 	j.mu.Lock()
@@ -927,6 +937,9 @@ func (j *srvJobs) add(job *srvJob, before func() error) (bool, error) {
 	defer j.mu.Unlock()
 	if other := j.byID[job.id]; other != nil && other.server != job.server {
 		return false, nil
+	}
+	if c := j.claimed; c != nil && c.server == job.server && (c.job == "" || c.job == job.id) {
+		return false, nil // the cleanup is removing this folder this moment; a retry a second later works
 	}
 	for _, other := range j.byID {
 		if other.server == job.server && other.running() {
@@ -1151,6 +1164,7 @@ func (h *handler) srvRunPull(ctx context.Context, job *srvJob, req pull.Request,
 	if res.BlackboxFolder != nil && err == nil && res.OK() {
 		h.srvListPulledBlackbox(job, res)
 	}
+	h.srvPruneKick() // the next cleanup, once this pull's folder is on the Blackbox list
 }
 
 // srvFailureOf is srvFail's mapping for a job that ends in the background.
