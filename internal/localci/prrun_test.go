@@ -624,7 +624,7 @@ func TestRunPRUnchangedBaseStillRuns(t *testing.T) {
 
 // TestRunPRPromotionFromATrustedBaseRunsItsOwnDefinition: a promotion (the owner's pull request whose head is
 // itself a trusted base branch) runs the pull request's own definition even when the branch holds other
-// accounts' commits and pushes, because this PC already runs that branch on every push to it. A branch that is
+// accounts' commits and pushes, because this PC has already run that exact commit on its push to the branch (a head with no push run here keeps the checks). A branch that is
 // not a trusted base, a fork and a collaborator's pull request keep the base definition.
 func TestRunPRPromotionFromATrustedBaseRunsItsOwnDefinition(t *testing.T) {
 	needBash(t)
@@ -633,12 +633,14 @@ func TestRunPRPromotionFromATrustedBaseRunsItsOwnDefinition(t *testing.T) {
 	for name, tc := range map[string]struct {
 		head, author string
 		fork         bool
+		unpushed     bool
 		wantPR       bool
 	}{
-		"owner, head is a trusted base":            {head: "develop", author: "acme", wantPR: true},
-		"owner, head is an ordinary branch":        {head: "feature", author: "acme", wantPR: false},
-		"owner, head is a trusted base but a fork": {head: "develop", author: "acme", fork: true},
-		"collaborator, head is a trusted base":     {head: "develop", author: "alice"},
+		"owner, head is a trusted base":                   {head: "develop", author: "acme", wantPR: true},
+		"owner, head is a trusted base never pushed here": {head: "develop", author: "acme", unpushed: true},
+		"owner, head is an ordinary branch":               {head: "feature", author: "acme", wantPR: false},
+		"owner, head is a trusted base but a fork":        {head: "develop", author: "acme", fork: true},
+		"collaborator, head is a trusted base":            {head: "develop", author: "alice"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			pr := okPR(o, 3, o.evil, tc.author)
@@ -646,6 +648,9 @@ func TestRunPRPromotionFromATrustedBaseRunsItsOwnDefinition(t *testing.T) {
 			h := &fakeHost{pr: pr, commits: others, pusher: "dependabot[bot]", collabs: []string{"alice"}}
 			opts, console := prOptions(t, o, h)
 			opts.TrustedBases = []string{"develop", "master"}
+			if !tc.unpushed {
+				_ = opts.Store.AppendIndex(IndexEntry{RunID: "push-1", Event: "push", Repo: opts.Repo, HeadRef: pr.HeadRef, HeadSHA: pr.HeadSHA}, nil)
+			}
 			res, err := RunPR(context.Background(), opts)
 			if err != nil {
 				t.Fatalf("%v\n%s", err, console.String())
