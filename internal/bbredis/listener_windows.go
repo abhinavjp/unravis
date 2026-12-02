@@ -82,6 +82,7 @@ var procEnumServicesStatusEx = windows.NewLazySystemDLL("advapi32.dll").NewProc(
 const (
 	scEnumProcessInfo  = 0
 	serviceWin32       = 0x30 // SERVICE_WIN32: own-process and shared-process services
+	serviceUserBits    = 0xC0 // SERVICE_USER_SERVICE (0x40) and SERVICE_USERSERVICE_INSTANCE (0x80)
 	serviceStateActive = 1    // SERVICE_ACTIVE
 	errMoreData        = 234
 )
@@ -104,7 +105,7 @@ func activeServicePIDs() (map[uint32]bool, error) {
 
 	var buf []byte
 	var needed, returned, resume uint32
-	for try := 0; try < 5; try++ {
+	for try := 0; try < 8; try++ {
 		var p *byte
 		if len(buf) > 0 {
 			p = &buf[0]
@@ -115,25 +116,36 @@ func activeServicePIDs() (map[uint32]bool, error) {
 			uintptr(unsafe.Pointer(&returned)), uintptr(unsafe.Pointer(&resume)), 0) //nolint:gosec // the Windows service call needs raw pointers
 		if r == 0 {
 			if e == syscall.Errno(errMoreData) {
-				buf = make([]byte, needed+4096) // the list can grow between the two calls
+				// `needed` can count only the rows left after a partial page, so at least double the buffer (4 MiB cap).
+				size := max(int(needed)+4096, 2*len(buf))
+				if size > 4<<20 {
+					return nil, ErrUntrustedListener
+				}
+				buf = make([]byte, size)
 				continue
 			}
 			return nil, e
 		}
-		pids := make(map[uint32]bool, returned)
-		size := unsafe.Sizeof(enumServiceStatusProcess{})
-		for i := uintptr(0); i < uintptr(returned); i++ {
-			if (i+1)*size > uintptr(len(buf)) {
-				return nil, ErrUntrustedListener
-			}
-			row := (*enumServiceStatusProcess)(unsafe.Pointer(&buf[i*size])) //nolint:gosec // bounds checked just above
-			if row.ProcessID != 0 {
-				pids[row.ProcessID] = true
-			}
-		}
-		return pids, nil
+		return pidsOfRows(buf, returned)
 	}
 	return nil, ErrUntrustedListener
+}
+
+// pidsOfRows reads `returned` rows from the buffer the service manager filled. A buffer shorter than its rows fails closed.
+func pidsOfRows(buf []byte, returned uint32) (map[uint32]bool, error) {
+	pids := make(map[uint32]bool, returned)
+	size := unsafe.Sizeof(enumServiceStatusProcess{})
+	for i := uintptr(0); i < uintptr(returned); i++ {
+		if (i+1)*size > uintptr(len(buf)) {
+			return nil, ErrUntrustedListener
+		}
+		row := (*enumServiceStatusProcess)(unsafe.Pointer(&buf[i*size])) //nolint:gosec // bounds checked just above
+		// A per-user service instance runs under the logged-on user's own token, so it is not a trusted service.
+		if row.ProcessID != 0 && row.ServiceType&serviceUserBits == 0 {
+			pids[row.ProcessID] = true
+		}
+	}
+	return pids, nil
 }
 
 // pidTrusted is true when the process runs under a service account (SYSTEM, LocalService, NetworkService) or is the
