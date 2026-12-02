@@ -1,6 +1,6 @@
 # Live check, BG-SRV-UK-01, 2 December 2026
 
-Source: three screenshots nachi took on the server (remote session, no copy and paste) between 16:12Z and 16:59Z: the tail of `manifest.json`, the beat and budget lines of `diagnostics.log`, and `D:\UnravisBlackbox\sql\status.json` in Notepad++. Read by eye; nothing was changed on the server. The recorder version is not in the screenshots (the owner said rc.77 was installed; not proven here).
+Source: three screenshots nachi took on the server (remote session, no copy and paste) between 16:12Z and 16:59Z: the tail of `manifest.json`, the beat and budget lines of `diagnostics.log`, and `D:\UnravisBlackbox\sql\status.json` in Notepad++. Read by eye; nothing was changed on the server. A fourth set of screenshots at 17:04-17:05Z shows `status --json` and `sql-status --json`: recorderVersion 0.1.0-rc.77, service running, ok true, interval 15, 34,468 samples, 153 files, 270 MB, 41.8% free, gaps 2, last sample 17:01:09Z.
 
 ## What the screenshots show
 
@@ -24,8 +24,9 @@ Source: three screenshots nachi took on the server (remote session, no copy and 
 - BL-842: the markers are in the manifest on UK-01. The BACKLOG item also needs them shown on the timeline, so it is not ticked.
 - BL-813: throttled markers and the own-CPU numbers are live, but the item asks for before and after numbers and the recorder is still over budget (mean about 1.4%). Not ticked; next pass is the footprint work below.
 - BL-691 / BL-604 (why `aspnet` and `events` fail): `errs=0` in the window seen and both appear only as own-CPU throttled, not as failing. No event data was seen, so this is a lead, not a close.
-- Not seen: per-group CPU split, Redis and Mongo collector lines, timeline lanes, recorder version.
+- Redis and Mongo: a search of `diagnostics.log` for `redis|mongo` printed nothing (four tries at 17:04Z). That proves neither that the collectors are off nor that they work.
+- Not seen: per-group CPU split, timeline lanes.
 
 ## SQL latch (why `denied failures 1` stays)
 
-The latch fix (commit 85ee380a, in rc.75 to rc.77) stops a slow or dropped rights-check query from latching `denied`. It does not clear a latch already saved on disk: `denied` is sticky and only the owner's `enable-sql` clears it (`internal/bbsql/backoff.go`, `EnableSQL` in `internal/blackbox/sqlservice.go`). The 30 Nov pull shows the latch set at 08:27Z with reason `query` (connected, a check failed) after an earlier good read; the fix was committed three minutes later. Next step is `enable-sql` (panel button or admin command), then `sql-status --json` and a look at `sql\status.json`. If it latches again, the reason word says whether the grant is incomplete.
+The latch fix (commit 85ee380a, in rc.75 to rc.77) stops a slow or dropped rights-check query from latching `denied`. It does not clear a latch already saved on disk: `denied` is sticky and only the owner's `enable-sql` clears it (`internal/bbsql/backoff.go`, `EnableSQL` in `internal/blackbox/sqlservice.go`). The 30 Nov pull shows the latch set at 08:27Z with reason `query` (connected, a check failed) after an earlier good read; the fix was committed three minutes later. `status --json` and `sql-status --json` at 17:04-17:05Z (rc.77) still say needs-grant, runner denied, failures 1, and print no reason word. Next step is `enable-sql` (panel button or admin command), then `sql-status --json` and a look at `sql\status.json`. If it latches again, the reason word says whether the grant is incomplete.
