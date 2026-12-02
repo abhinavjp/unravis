@@ -238,3 +238,47 @@ test('BBFLOW-12: the Place wizard says MongoDB is set up after the Blackbox exis
   // No step of its own for MongoDB.
   expect(titles.join('|')).not.toMatch(/Mongo/i);
 });
+
+test('BBFLOW-12: after Place on this PC, "Open the MongoDB card" opens the new Blackbox on its MongoDB card', async ({ page }) => {
+  // MOCK: a real install would put a service on the machine, so the drives, the settings check and the install answer are the test's.
+  await page.route('**/api/blackbox/this-pc/drives', (r) => r.fulfill({ json: { drives: [
+    { letter: 'D', label: 'Data', type: 'fixed', system: false, freeBytes: 300e9, totalBytes: 500e9 }
+  ] } }));
+  await page.route('**/api/blackbox/validate', (r) => r.fulfill({ json: { ok: true } }));
+  let entry: Json = null;
+  const freePc = async (r: import('@playwright/test').Route) => {
+    const res = await r.fetch();
+    const body = await res.json();
+    Object.assign(body.thisPc ?? body, { installed: false, listed: false, running: false });
+    if (body.items) entry = body.items.find((i: Json) => i.name === 'web-a');
+    await r.fulfill({ response: res, json: body });
+  };
+  await page.route(/\/api\/blackbox(\?.*)?$/, freePc);
+  await page.route('**/api/blackbox/this-pc', freePc);
+  await page.route('**/api/blackbox/this-pc/install', (r) => r.fulfill({ json: { installed: true, name: 'web-a', folder: 'D:\UnravisBlackbox', port: 7788, entry } }));
+  await page.reload();
+  const dialog = await openDrawer(page);
+  await dialog.getByRole('button', { name: 'Place a Blackbox' }).click();
+  await page.getByLabel('Name', { exact: true }).fill('web-z');
+  const next = pop(page).getByRole('button', { name: 'Next', exact: true });
+  await next.click();
+  await page.getByText('On this PC', { exact: true }).click();
+  const folder = page.getByRole('dialog', { name: 'Where should recordings be saved?' });
+  for (let i = 0; i < 6 && !(await folder.isVisible()); i++) await next.click();
+  await expect(folder).toBeVisible();
+  await next.click();
+  await expect(page.getByRole('dialog', { name: 'Check it, then finish' })).toBeVisible();
+  await pop(page).getByRole('button', { name: 'Place on this PC' }).click();
+  const after = pop(page).locator('[data-mongo-later="after"]');
+  await expect(after).toContainText('MongoDB is set up after the Blackbox exists.');
+  await after.locator('[data-mongo-open]').click();
+  await expect(page.locator('[data-card="mongo"]')).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Blackbox' }).getByRole('region', { name: 'web-a' })).toBeVisible();
+});
+
+test('BBWHY-1: Apply settings carries the Why line too', async ({ page }) => {
+  const region = await openStatus(page, 'web-a');
+  const apply = region.getByRole('button', { name: /^Apply settings/ });
+  await apply.click();
+  await expect(page.locator('dialog.pop[open] [data-why="this-pc"][data-why-surface="apply"]')).toContainText('you can apply settings here');
+});
