@@ -29,7 +29,10 @@ export const CHECK_HELP = {
   'console-error': 'The browser console printed an error.',
   'page-error': 'A script error was thrown on the page.',
   'request-failed': 'A request did not complete.',
-  'http-error': 'The app got an error status from its server.'
+  'http-error': 'The app got an error status from its server.',
+  'contradictory-status': 'One item says opposite things about the same state (for example Imported and Not imported).',
+  'mixed-time-zones': 'One screen shows times in two kinds of time zone (UTC and local time, or UTC and a named zone).',
+  'unexplained-number': 'A duration over 120 minutes written in minutes, or a count with no words that say what it counts.'
 };
 
 export function loadResults(dataDir) {

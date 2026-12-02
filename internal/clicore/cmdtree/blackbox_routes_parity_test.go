@@ -48,7 +48,7 @@ var blackboxUIOnly = map[string]string{
 	"POST /api/blackbox/this-pc/sql/login/clear":        "secret: removes the stored SQL login",
 	"POST /api/blackbox/this-pc/redis/check":            "wizard step: probes Redis with a password the person just typed",
 	"POST /api/blackbox/this-pc/mongo/check":            "wizard step: probes MongoDB with a password the person just typed",
-	"POST /api/blackbox/check-connection":               "wizard step: read-only connection check for a saved SQL or MongoDB source, or Redis with a password typed for that call",
+	"POST /api/blackbox/check-connection":               "read-only connection check for a saved SQL or MongoDB source, or Redis with a password typed for that call. BACKEND ONLY today: the Check connection button is BBCHK-3 (docs/ui/BACKEND-ONLY.md); it stays out of the CLI and MCP on purpose because it takes a typed password",
 	"POST /api/blackbox/this-pc/redis/credential":       "secret: stores the Redis password",
 	"POST /api/blackbox/this-pc/redis/credential/clear": "secret: removes the Redis password",
 	"POST /api/blackbox/this-pc/mongo/credential":       "secret: stores the MongoDB password",
