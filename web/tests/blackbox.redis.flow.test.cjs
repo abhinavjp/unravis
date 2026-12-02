@@ -65,12 +65,16 @@ test('the popup opens in manage mode only when Redis is recording', () => {
   for (const kind of ['none', 'refused', 'down', 'old', 'denied', 'not-trusted', 'not-installed', 'unknown']) assert.equal(f.startMode(sec(kind)), 'flow', kind);
 });
 
-test('the typed password goes into every placeholder and stays literal', () => {
+test('the copied script has # plus 64 hex characters and never the typed password', async () => {
   const script = 'replace PASTE_A_PASSWORD first\nACL SETUSER unravis-bb on >PASTE_A_PASSWORD -@all';
-  assert.equal(f.scriptWithPassword(script, 'abc'), 'replace abc first\nACL SETUSER unravis-bb on >abc -@all');
-  assert.equal(f.scriptWithPassword('x PASTE_A_PASSWORD', "$&$1$'"), "x $&$1$'");
-  assert.equal(f.scriptWithPassword(script, ''), script);
-  assert.equal(f.scriptWithPassword('', 'abc'), '');
+  const typed = 'hunter2-Secret';
+  const out = await f.scriptWithPasswordHash(script, typed);
+  assert.match(out, /on #[0-9a-f]{64} -@all/);
+  assert.ok(!out.includes(typed));
+  assert.ok(!out.includes('>'));
+  assert.equal(await f.passwordHashHex('abc'), 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+  assert.equal(await f.scriptWithPasswordHash(script, ''), script);
+  assert.equal(await f.scriptWithPasswordHash('', 'abc'), '');
 });
 
 test('the undo part starts at its own line and is empty when the script has none', () => {
