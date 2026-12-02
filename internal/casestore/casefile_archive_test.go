@@ -248,7 +248,7 @@ func TestArchivePartRecoversFromACrashedEmptyLeftover(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the retried file does not open: %v", err)
 	}
-	cf.Close()
+	_ = cf.Close()
 
 	// a fresh empty file may belong to a job that is running now (here or on another PC): not ours to clear
 	fresh := filepath.Join(dir, "fresh.part")
@@ -272,7 +272,7 @@ func TestArchivePartRecoversFromACrashedEmptyLeftover(t *testing.T) {
 		if _, err := casestore.WriteArchivePart(context.Background(), p, arSource(t, e, info), fk, nil); !errors.Is(err, casestore.ErrCaseFileExists) {
 			t.Fatalf("%s: %v, want ErrCaseFileExists", name, err)
 		}
-		if b, _ := os.ReadFile(p); !bytes.Equal(b, content) {
+		if b, _ := os.ReadFile(p) //nolint:gosec // a path the test made; !bytes.Equal(b, content) {
 			t.Fatalf("%s was changed", name)
 		}
 	}
