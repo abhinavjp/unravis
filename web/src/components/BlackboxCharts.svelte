@@ -464,7 +464,7 @@
   <header class="bbc-head">
     <div>
       <h2 id="bbc-title">{T.title(item.name)}</h2>
-      <p class="bbc-note">{[facts?.firstSample && facts?.lastSample ? T.recordedSpan(shownTime(facts.firstSample, timeZone.zone), shownTime(facts.lastSample, timeZone.zone)) : '', T.timesIn(timeZone.short), T.sameAsPerfmon].filter(Boolean).join(' ')}</p>
+      <p class="bbc-note">{[facts?.firstSample && facts?.lastSample ? T.recordedSpan(shownTime(facts.firstSample, timeZone.zone), shownTime(facts.lastSample, timeZone.zone)) : '', T.timesIn(timeZone.named(facts?.lastSample)), T.sameAsPerfmon].filter(Boolean).join(' ')}</p>
       {#if chips.length}
         <ul class="bbc-chips" aria-label={T.chipsLabel}>
           {#each chips as c (c.id)}<li><span class="bbc-chip {c.id}" title={c.hint}>{c.text}<span class="bbc-sr">. {c.hint}</span></span></li>{/each}
@@ -652,7 +652,7 @@
               <p class="bbc-verdict">{verdict.ok ? T.verdictOk : verdict.problem}</p>
               <p class="bbc-note">{T.verdictScope}</p>
             {/if}
-            {#if Number.isFinite(firstReading)}<p class="bbc-note">{T.rangeBefore(clock(firstReading), timeZone.short)}</p>{/if}
+            {#if Number.isFinite(firstReading)}<p class="bbc-note">{T.rangeBefore(clock(firstReading), timeZone.named(firstReading))}</p>{/if}
             <section class="bbc-explain" aria-label={T.shows}>
               <p><strong>{T.shows}</strong> · {T.showsText}</p>
               {#if held.count}<p>{T.heldDefinition}</p>{/if}
