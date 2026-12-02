@@ -41,8 +41,8 @@ func scaleName(i int) string {
 	return "u_ex" + at.Format("060102") + fmt.Sprintf("_%02d.log", at.Hour())
 }
 
-// realIISLog copies the real log pulled from a server on this PC into a temp dir (the
-// original is never opened for writing) and returns its text, or "" when this PC has none.
+// realIISLog reads the real log pulled from a server on this PC (read-only, the original is
+// never written) and returns its text, or "" when this PC has none.
 func realIISLog(t *testing.T) string {
 	t.Helper()
 	root := os.Getenv("LOCALAPPDATA")
@@ -53,20 +53,11 @@ func realIISLog(t *testing.T) string {
 	if len(matches) == 0 {
 		return ""
 	}
-	b, err := os.ReadFile(matches[0])
+	b, err := os.ReadFile(matches[0]) //nolint:gosec // a read-only look at a log the owner's pull left on this PC
 	if err != nil || len(b) == 0 || len(b) > 1<<20 {
 		return ""
 	}
-	dir := t.TempDir()
-	copyPath := filepath.Join(dir, "real.log")
-	if err := os.WriteFile(copyPath, b, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	back, err := os.ReadFile(copyPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return strings.ReplaceAll(string(back), "\r\n", "\n")
+	return strings.ReplaceAll(string(b), "\r\n", "\n")
 }
 
 type scaleCase struct {
@@ -243,7 +234,7 @@ func TestScaleCaseCappedSourceSaysNotRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer c.Close()
+	defer func() { _ = c.Close() }()
 	imports, err := c.Imports(context.Background())
 	if err != nil || len(imports) == 0 {
 		t.Fatalf("imports = %v, %v", len(imports), err)
