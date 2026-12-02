@@ -145,6 +145,7 @@ func NewDispatcher(d Deps) (*Dispatcher, error) {
 		d.Info = func() Info { return Info{} }
 	}
 	d.Grants.OnRevoke(d.Backend.Forget)
+	d.Recorder = newDeniedGate(d.Recorder, d.Now) // SWP-1125-1: one denied row per profile, tool and reason a minute
 	return &Dispatcher{d: d, lim: newLimiter(d.Budgets), flights: newFlights(), perProf: map[string]int{}, byCall: map[string]context.CancelFunc{}}, nil
 }
 

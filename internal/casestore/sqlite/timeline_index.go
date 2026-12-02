@@ -49,6 +49,44 @@ var timelineBuildRuns atomic.Int64
 // It is cleared when the case is erased, freed or found damaged (verifyCache.drop).
 var timelineFailed sync.Map
 
+// attrFailed is timelineFailed for the series-key indexes (BL-667): the case files whose index build failed in this process. A failed
+// build sets attrIdx=2 on the open case, but requests open and close the case all the time, so without this memory every open would start
+// the same failing scan again. It is bounded (attrFailedMax case files; past that an arbitrary one is forgotten and may be tried once
+// more) and cleared with timelineFailed when the case is erased, freed or found damaged (verifyCache.drop).
+var attrFailed = &failedSet{m: map[string]struct{}{}}
+
+const attrFailedMax = 256
+
+type failedSet struct {
+	mu sync.Mutex
+	m  map[string]struct{}
+}
+
+func (f *failedSet) has(key string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	_, ok := f.m[key]
+	return ok
+}
+
+func (f *failedSet) add(key string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if _, ok := f.m[key]; !ok && len(f.m) >= attrFailedMax {
+		for k := range f.m {
+			delete(f.m, k)
+			break
+		}
+	}
+	f.m[key] = struct{}{}
+}
+
+func (f *failedSet) delete(key string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.m, key)
+}
+
 // timelineMinHeadroom is the least free room a build wants, however small the case.
 const timelineMinHeadroom = 16 << 20
 

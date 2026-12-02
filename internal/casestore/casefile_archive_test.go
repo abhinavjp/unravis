@@ -213,3 +213,95 @@ func TestHoldCaseDBDoesNotBlockWriters(t *testing.T) {
 		t.Fatal("a write did not commit while the case file was held: the hold blocks writers")
 	}
 }
+
+// BL-650 / BL-660: a crash right after the .part was created leaves an empty file. A later job for the same name clears it (only it) and
+// writes the file; anything with content, a fresh empty file (a job that may still be running) and a name another job of this process holds are
+// never touched.
+func TestArchivePartRecoversFromACrashedEmptyLeftover(t *testing.T) {
+	e := newCFEnv(t)
+	info := cfSeed(t, e, "Crashed", 3)
+	fk := arKey(t)
+	dir := t.TempDir()
+	age := func(p string, d time.Duration) {
+		t.Helper()
+		past := time.Now().Add(-d)
+		if err := os.Chtimes(p, past, past); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// the crash: O_EXCL made the file, the process died before the first byte
+	crashed := filepath.Join(dir, "crashed.part")
+	if err := os.WriteFile(crashed, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	age(crashed, 5*time.Minute)
+	w, err := casestore.WriteArchivePart(context.Background(), crashed, arSource(t, e, info), fk, nil)
+	if err != nil {
+		t.Fatalf("a crashed empty leftover blocked the retry: %v", err)
+	}
+	size, sum, err := casestore.HashFile(context.Background(), crashed, nil)
+	if err != nil || size != w.Bytes || sum != w.SHA256 || size == 0 {
+		t.Fatalf("the retried file: %d %q %v (writer said %d %q)", size, sum, err, w.Bytes, w.SHA256)
+	}
+	cf, err := casestore.OpenCaseFileWith(crashed, casestore.FixedKey(fk.Key))
+	if err != nil {
+		t.Fatalf("the retried file does not open: %v", err)
+	}
+	cf.Close()
+
+	// a fresh empty file may belong to a job that is running now (here or on another PC): not ours to clear
+	fresh := filepath.Join(dir, "fresh.part")
+	if err := os.WriteFile(fresh, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := casestore.WriteArchivePart(context.Background(), fresh, arSource(t, e, info), fk, nil); !errors.Is(err, casestore.ErrCaseFileExists) {
+		t.Fatalf("fresh empty file: %v, want ErrCaseFileExists", err)
+	}
+	if fi, err := os.Lstat(fresh); err != nil || fi.Size() != 0 {
+		t.Fatalf("a fresh empty file was changed: %v", err)
+	}
+
+	// a file with content is never replaced, however old: a partial or a complete part is not a placeholder
+	for name, content := range map[string][]byte{"partial.part": []byte("UNRAVIS-partial-bytes"), "complete.part": bytes.Repeat([]byte("x"), 4096)} {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, content, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		age(p, 72*time.Hour)
+		if _, err := casestore.WriteArchivePart(context.Background(), p, arSource(t, e, info), fk, nil); !errors.Is(err, casestore.ErrCaseFileExists) {
+			t.Fatalf("%s: %v, want ErrCaseFileExists", name, err)
+		}
+		if b, _ := os.ReadFile(p); !bytes.Equal(b, content) {
+			t.Fatalf("%s was changed", name)
+		}
+	}
+
+	// a directory is not a leftover either
+	d := filepath.Join(dir, "dir.part")
+	if err := os.Mkdir(d, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	age(d, 5*time.Minute)
+	if _, err := casestore.WriteArchivePart(context.Background(), d, arSource(t, e, info), fk, nil); err == nil {
+		t.Fatal("a directory was replaced")
+	}
+	if fi, err := os.Lstat(d); err != nil || !fi.IsDir() {
+		t.Fatal("the directory is gone")
+	}
+}
+
+// A write refused before it starts leaves no file.
+func TestArchivePartRefusedWriteLeavesNoFile(t *testing.T) {
+	e := newCFEnv(t)
+	info := cfSeed(t, e, "Fails", 3)
+	fk := arKey(t)
+	fk.Key = fk.Key[:5] // not a key: the writer refuses before it creates anything
+	part := filepath.Join(t.TempDir(), "f.part")
+	if _, err := casestore.WriteArchivePart(context.Background(), part, arSource(t, e, info), fk, nil); err == nil {
+		t.Fatal("a short key was accepted")
+	}
+	if _, err := os.Lstat(part); err == nil {
+		t.Fatal("a refused write left a file")
+	}
+}

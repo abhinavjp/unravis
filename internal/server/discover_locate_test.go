@@ -588,6 +588,34 @@ func TestRunWithinReleasesTheSlotWhenTheWorkerEndsEvenOnPanic(t *testing.T) {
 	}
 }
 
+// BL-662: a hook that panics itself must not kill the process, free the slot late or turn the answer into something else. The first
+// panic is the one that was handed to the hook.
+func TestRunWithinSurvivesAPanickingPanicHook(t *testing.T) {
+	slots := make(chan struct{}, 1)
+	var seen []any
+	var mu sync.Mutex
+	onPanic := func(v any, _ []byte) {
+		mu.Lock()
+		seen = append(seen, v)
+		mu.Unlock()
+		panic("the hook failed too")
+	}
+	_, err := runWithin(context.Background(), slots, time.Second, onPanic, func(context.Context) int { panic("first") })
+	if !errors.Is(err, errLocatePanicked) {
+		t.Fatalf("got %v, want errLocatePanicked", err)
+	}
+	waitUntil(t, "slot release after a panicking hook", func() bool { return len(slots) == 0 })
+	mu.Lock()
+	defer mu.Unlock()
+	if len(seen) != 1 || seen[0] != "first" {
+		t.Errorf("the hook saw %v, want the first panic once", seen)
+	}
+	// and the slot works again
+	if out, err := runWithin(context.Background(), slots, time.Second, nil, func(context.Context) int { return 7 }); err != nil || out != 7 {
+		t.Errorf("after the panic: %d %v", out, err)
+	}
+}
+
 // panicFS panics in Final once armed: a fault inside the locate worker.
 type panicFS struct {
 	discover.FS

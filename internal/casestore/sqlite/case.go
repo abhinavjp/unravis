@@ -1702,6 +1702,12 @@ func (c *Case) ensureAttrIndexes() (busy bool) {
 		return true
 	}
 	defer c.importMu.Unlock()
+	// BL-667: a build that failed once in this process (no space, a full cap) is not tried again by a later open of the same case file;
+	// each try holds the import lock for as long as it reads every event.
+	if attrFailed.has(cacheKey(c.dir)) {
+		c.attrIdx.Store(2)
+		return false
+	}
 	if attrBuildHook != nil {
 		attrBuildHook()
 	}
@@ -1743,6 +1749,7 @@ func (c *Case) ensureAttrIndexes() (busy bool) {
 		_ = tx.Rollback()
 		if ctx.Err() == nil {
 			c.attrIdx.Store(2)
+			attrFailed.add(cacheKey(c.dir))
 			c.s.logf("case %s series-key index build failed: %v", c.id, err)
 		}
 		return false
@@ -1750,6 +1757,7 @@ func (c *Case) ensureAttrIndexes() (busy bool) {
 	if err := tx.Commit(); err != nil {
 		if ctx.Err() == nil {
 			c.attrIdx.Store(2)
+			attrFailed.add(cacheKey(c.dir))
 			c.s.logf("case %s series-key index build failed: %v", c.id, err)
 		}
 		return false
