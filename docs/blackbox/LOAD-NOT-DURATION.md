@@ -125,3 +125,10 @@ Not changed: the SQL per-sample 2 KB bound (already reported and failed as desig
 ### Rule for a new group
 
 A new group needs a row in `pgBudgets` in `budget_pergroup_test.go` (or an entry in `pgUnmeasured` with a one-line reason) and a row in the table above. `TestPerGroupTableCoversCatalogue` fails when a catalogue group has neither, when a row names a group that is not in the catalogue, and when the core flag of a row differs from the recorder's core tier. A group with a slower cadence must also declare it (and what it leaves in the recording when held back).
+
+## Pass 2, spikes (sqlHost and dumps)
+
+- `sqlHost`: the safety-net re-discovery (`sqlRediscoverEvery`) is 30 minutes, was 5. It calls `PdhEnumObjectsW` with refresh, which re-reads every performance library. Signature change, recheck ticks and due retries are unchanged. Per-group table row `sqlHost` is unchanged (steady-state rounds do not discover).
+- `dumps`: an unchanged-folder round skips the catalogue scan (one `Lstat` per watched folder instead of a listing plus a stat per dump). Never skipped when the scan was incomplete, a listed dump is under 10 minutes old, or an hour has passed. Per-group row `dumps` limits stay as they are (the fake scan path is unchanged).
+
+See `FOOTPRINT-PASS-2-SPIKES.md`.
