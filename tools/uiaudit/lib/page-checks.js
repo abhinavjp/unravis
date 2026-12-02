@@ -551,6 +551,11 @@
       if (!dark && l < 0.08) add('theme-mismatch', 'warn', 'A big dark surface in the light theme.', el);
     });
 
+    // 24. Words that contradict, time zones of two families, numbers nobody explains (lib/reach-checks.js, injected before this file; skipped when it is not there).
+    if (window.__uiauditReach && opts.reach !== false) {
+      window.__uiauditReach.pageFindings(vis, document).forEach(function (f) { add(f.check, f.severity, f.message, f.el); });
+    }
+
     return {
       findings: findings,
       totals: counts,

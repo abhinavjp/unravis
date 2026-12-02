@@ -117,3 +117,53 @@ Every finding names an exact element. "The page is cluttered" is not a finding; 
 - If the reviewer returns no findings, be suspicious: re-check that it opened the file and visited every state. A clean review of a non-trivial screen is rare.
 - Task answers of "No" or "Partly" with no matching finding mean the reviewer was vague. Ask it (SendMessage) to name the element; do not spawn a new agent for that.
 - Save the reply unchanged as `docs/prototypes/reviews/<slug>-r<round>.md`.
+
+---
+
+## Real installed build mode (journey tasks only)
+
+Owner rule, 2026-12-02: a prototype review looks at a file that exists. It cannot say whether the **installed app** leads a person to a feature at all (rc.78 shipped a Check connection endpoint with no button, and every review of the prototype was green). This mode runs the same fresh, first-time reviewer against the real build, with only the journey tasks from `docs/prototypes/REAL-BUILD-JOURNEYS.md`. It does not replace the prototype review; it runs after an rc is published (`docs/ci/RC-CADENCE.md`, "Before the owner is told to test") and on any pull request that claims a UI item done.
+
+How it differs from the prompt above:
+
+- **Subject:** the installed rc (or the build the pull request produced), opened from its own icon or address. Not a prototype file, not the dev server. Say which version the title bar or the Updates drawer shows.
+- **Tasks:** only the "Task" column of the journeys you were given, word for word. Do not give the reviewer the Expected clicks, the labels, or this file's other columns. The slots become `{{BUILD}}` (version and how it was opened) and `{{JOURNEYS}}` (the Task sentences, numbered as in the journeys file).
+- **Data:** the real data path. If the build has no case or no source for a task, say so; do not invent one. A demo case is allowed only when a journey says so.
+- **Stop rule:** the reviewer stops a journey when it has done the task, or when it has looked in every place a first-time person would and found no way. "No way found" is a finding, not a failure of the reviewer. It must not guess a URL, open developer tools, or call an endpoint.
+- **Read only:** the reviewer does not install, delete, lock, update or import anything unless the journey is exactly that action, and then only in a test install.
+
+Prompt for this mode (replace the slots, keep the rest):
+
+```
+You are a person using Unravis for the first time. You know what an API call is and that a server is slow sometimes. You know nothing else about this app.
+
+The app is already installed: {{BUILD}}. Open it. Do not use developer tools, the address bar, or anything outside the app window.
+
+Do these tasks, one at a time, in the order given. Each task is what you want to get done, in your own words. Start every task from the home screen.
+
+{{JOURNEYS}}
+
+For each task, work like a person in a hurry: look at the screen, click what looks like the way, and stop as soon as you have done it. If you cannot find any way after looking in the places you would expect (the header, a menu, the screen you are on), stop and say so. Do not keep clicking everything.
+
+Reply in exactly this form, no praise, no summary:
+
+## Journey results
+J<number>: reached | partly | not reached
+  clicks: Home > ... (every click, with the exact label you clicked)
+  saw: what the screen said at the end, in its own words
+  stuck: (only if partly or not reached) the last screen, what you expected to find there, what was missing
+
+## Findings
+1. [severity] [category] <exact element or screen>: <what a first-time person sees or cannot find>
+
+## Words I could not explain
+<word or label>: <where it appears>
+```
+
+Severity and category are the same as above. Add one category: `not-reachable` (the feature exists in the build but no click path from home leads to it). Any `not reached` journey is a blocker.
+
+What the author does with the reply:
+
+- Compare each `clicks:` line with the journey's Expected clicks. A working different path: update the journeys file. A `not reached` journey: the feature is not done. Reopen the BACKLOG item (or name the REACH-N item that already tracks it, `docs/ui/BACKEND-ONLY.md`), and do not write it in What's new.
+- Save the reply unchanged as `docs/prototypes/reviews/real-build-<rc>.md`.
+- Re-review only the journeys that failed, after the fix, on the next rc.

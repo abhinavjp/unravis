@@ -74,6 +74,8 @@ Check these first; they are where the 277 failures came from. Read the pull requ
 - [ ] No timing test: no `time.Sleep` to order events, no `time.Since` budget under about 1 s.
 - [ ] `go.mod` and `go.sum` changed together, and tidy.
 - [ ] The pull request targets `develop`, and the pull request body has the gate evidence.
+- [ ] **Reachable** (docs/BACKLOG.md, "Definition of done: reachable"): what this PR builds can be reached from the home screen by clicks, the PR body gives the click path (or the CLI or MCP call), and a Playwright test that starts at the home screen follows it. A backend-only slice is labelled `backend only`, is not ticked, and no What's new note or release note lists it as a feature. A new route, MCP tool, capability or collector has its entry in `docs/ui/entrypoints.json`.
+- [ ] **Grouped feature:** a PR for one part of a split feature (backend, prototype, UI) has the same `Group:` in the BACKLOG as the others, and stays on a feature branch or behind an off-by-default flag (`Flag:`) until every part is ready. It is not merged to develop as a lone backend with a What's new note.
 
 Findings are labelled MUST (red on CI or breaks Windows) or SHOULD. A reviewer does not re-run the whole gate; one `windows-risk.mjs` run and the evidence lines are enough.
 
