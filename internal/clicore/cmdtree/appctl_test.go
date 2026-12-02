@@ -7,7 +7,6 @@ import (
 	"os"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -307,8 +306,6 @@ func TestAppStopWaitsForTheProcess(t *testing.T) {
 	fastApp(t)
 	o := newOwnerHeadless(t)
 	var asked []int
-	var gone atomic.Bool
-	go func() { time.Sleep(150 * time.Millisecond); gone.Store(true) }()
 	var mu sync.Mutex
 	a := o.attacher()
 	r := runWithGone(t, a, func(pid int, started time.Time) bool {
@@ -318,7 +315,7 @@ func TestAppStopWaitsForTheProcess(t *testing.T) {
 		if started.IsZero() {
 			t.Error("the start time of the process was not passed")
 		}
-		return gone.Load()
+		return len(asked) >= 3 // counted, not timed: the process "exits" on the third look
 	}, "app", "stop", "--json")
 	d := data(t, r)
 	if d["stopped"] != true || len(asked) < 2 || asked[0] != 4242 {

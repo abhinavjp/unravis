@@ -380,7 +380,8 @@ type Pulled struct {
 }
 
 // Pull plans and runs one job. The same jobID resumes an interrupted one.
-func (s *Service) Pull(ctx context.Context, id, machine string, req pull.Request, jobID string, progress func(pull.Progress)) (Pulled, error) {
+// fresh true ignores copies from earlier jobs and reads every file again.
+func (s *Service) Pull(ctx context.Context, id, machine string, req pull.Request, jobID string, progress func(pull.Progress), fresh bool) (Pulled, error) {
 	t, err := s.open(ctx, id, machine)
 	if err != nil {
 		return Pulled{}, err
@@ -403,6 +404,7 @@ func (s *Service) Pull(ctx context.Context, id, machine string, req pull.Request
 		JobID:      jobID,
 		Server:     label,
 		Origin:     t.machine + "|" + req.Kind + "|" + req.Dir,
+		Fresh:      fresh,
 		Limits:     s.d.Limits,
 		Free:       s.d.Free,
 		Progress:   progress,

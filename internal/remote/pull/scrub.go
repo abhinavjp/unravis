@@ -6,6 +6,9 @@ import (
 	"api-audit-explorer/internal/evidence"
 )
 
+// Bump scrubRev when scrub rules change so older copies are not reused.
+const scrubRev = 1
+
 // Extra rules per kind, on top of evidence.ScrubSecrets. Redis logs and slowlogs can carry the password of an AUTH command or a config line.
 var kindScrubbers = map[string][]*regexp.Regexp{
 	"redis": {
