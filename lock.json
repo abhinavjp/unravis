@@ -6,7 +6,7 @@
   "pid": 51564,
   "requester": "claude-factory",
   "started": "2026-12-02T11:28:41.5950468Z",
-  "heartbeat": "2026-12-02T11:28:59.4882990Z",
+  "heartbeat": "2026-12-02T11:29:03.6864962Z",
   "channel": "rc",
   "version": "0.1.0-rc.77",
   "stage": "Preflight",
