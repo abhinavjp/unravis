@@ -1682,7 +1682,9 @@ func (c *Case) attrIndexHint(q casestore.EventQuery) string {
 // the import lock, so an import or a shutdown waits, and shutdown cancels it.
 // It never fails a query: when the build cannot finish (busy database, no space,
 // the case is closing) the query runs without the indexes, as slowly as before,
-// and a failed build is not tried again until the case is reopened.
+// and a failed build is not tried again by this handle, nor by a later open of
+// the same case file for attrFailedTTL (a busy database or a full disk can clear;
+// after that a query builds them again).
 //
 // It returns true only when an import held the lock and nothing was built; the
 // background build (startAttrBuild) then tries again, a query just goes on.
@@ -1702,6 +1704,12 @@ func (c *Case) ensureAttrIndexes() (busy bool) {
 		return true
 	}
 	defer c.importMu.Unlock()
+	// BL-667: a build that failed once in this process (no space, a full cap) is not tried again by a later open of the same case file;
+	// each try holds the import lock for as long as it reads every event.
+	if attrFailed.has(cacheKey(c.dir)) {
+		c.attrIdx.Store(2)
+		return false
+	}
 	if attrBuildHook != nil {
 		attrBuildHook()
 	}
@@ -1743,6 +1751,7 @@ func (c *Case) ensureAttrIndexes() (busy bool) {
 		_ = tx.Rollback()
 		if ctx.Err() == nil {
 			c.attrIdx.Store(2)
+			attrFailed.add(cacheKey(c.dir))
 			c.s.logf("case %s series-key index build failed: %v", c.id, err)
 		}
 		return false
@@ -1750,6 +1759,7 @@ func (c *Case) ensureAttrIndexes() (busy bool) {
 	if err := tx.Commit(); err != nil {
 		if ctx.Err() == nil {
 			c.attrIdx.Store(2)
+			attrFailed.add(cacheKey(c.dir))
 			c.s.logf("case %s series-key index build failed: %v", c.id, err)
 		}
 		return false

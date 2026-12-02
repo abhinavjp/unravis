@@ -518,8 +518,14 @@ func runWithin[T any](ctx context.Context, slots chan struct{}, d time.Duration,
 		defer func() { <-slots }() // freed when the worker ends, not when the request does
 		defer func() {
 			if rec := recover(); rec != nil {
+				// BL-662: the hook runs inside a recover of its own. A hook that panics too must not kill the process (this is a
+				// goroutine nothing else recovers) or hide the first panic: the caller still gets errLocatePanicked.
 				if onPanic != nil {
-					onPanic(rec, debug.Stack())
+					stack := debug.Stack()
+					func() {
+						defer func() { _ = recover() }()
+						onPanic(rec, stack)
+					}()
 				}
 				panicked <- struct{}{}
 			}

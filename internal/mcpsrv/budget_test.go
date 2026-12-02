@@ -277,8 +277,9 @@ func TestCodeRunCallsShareTheHostBudgets(t *testing.T) {
 			denied++
 		}
 	}
-	if admits != 12 || ends != 12 || denied != 2 {
-		t.Errorf("ledger rows of the host's comparisons: %d admit, %d end, %d denied (want 12, 12, 2)", admits, ends, denied)
+	// SWP-1125-1: the two refusals (direct and script) fall in the same minute for the same tool and reason, so one denied row is written.
+	if admits != 12 || ends != 12 || denied != 1 {
+		t.Errorf("ledger rows of the host's comparisons: %d admit, %d end, %d denied (want 12, 12, 1)", admits, ends, denied)
 	}
 	// An hour later the oldest leave the window.
 	r.clk.Add(time.Hour)

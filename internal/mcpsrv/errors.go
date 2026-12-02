@@ -52,6 +52,7 @@ var (
 	ErrUnauthenticated = errors.New("mcpsrv: credential not accepted")
 	ErrBadRequest      = errors.New("mcpsrv: bad request")
 	ErrTooManyProfiles = errors.New("mcpsrv: too many profiles")
+	ErrTooManyPending  = errors.New("mcpsrv: too many hosts waiting for approval")
 	ErrClaimPending    = errors.New("mcpsrv: still waiting for approval")
 	ErrClaimGone       = errors.New("mcpsrv: nothing to claim")
 	ErrWrongNonce      = errors.New("mcpsrv: claim nonce does not match")

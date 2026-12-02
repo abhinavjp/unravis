@@ -110,18 +110,42 @@ func WriteArchivePart(ctx context.Context, part string, src CaseFileSource, fk F
 		len(src.Keys.DB) != 32 || len(src.Keys.Pseudo) != 32 || !CaseID(src.CaseID).Valid() {
 		return ArchiveWritten{}, errors.New("case file source is invalid")
 	}
+	// Two jobs in this process must not take each other's empty file for a left-over of a crash (BL-650, as in WriteCaseFile).
+	if !claimSavePath(part) {
+		return ArchiveWritten{}, ErrCaseFileExists
+	}
+	defer releaseSavePath(part)
+	// O_EXCL makes "never replace" atomic. If the process died right after it made the file, an empty .part is left; reclaimLeftover
+	// clears such a file, and only such a file (regular, 0 bytes, a minute old, no live temp file beside it), once. A .part with any
+	// content is never touched here: the Archiving mark clears the one its own job wrote (removePartNamed) and anything else is the
+	// person's.
 	out, err := os.OpenFile(part, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil && errors.Is(err, os.ErrExist) && reclaimLeftover(part, time.Now()) {
+		out, err = os.OpenFile(part, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o600) //nolint:gosec // G304: the folder and name were chosen by the archive job
+	}
 	if err != nil {
 		if errors.Is(err, os.ErrExist) {
 			return ArchiveWritten{}, ErrCaseFileExists
 		}
 		return ArchiveWritten{}, err
 	}
+	mine, err := out.Stat()
+	if err != nil {
+		_ = out.Close() // cannot tell later which file is ours: leave the empty file, which the next job clears once it is a minute old
+		return ArchiveWritten{}, err
+	}
+	// While the file is still empty (waiting for the hold on the database) another copy of the app must see a running job, not a
+	// left-over: keep its time fresh until the first bytes are written.
+	stopRefresh := keepPlaceholderFresh(part, mine)
 	done := false
 	defer func() {
+		stopRefresh()
 		if !done {
 			_ = out.Close()
-			_ = os.Remove(part)
+			// Remove the name only while it is still the file this job made.
+			if fi, err := os.Lstat(part); err == nil && os.SameFile(fi, mine) {
+				_ = os.Remove(part)
+			}
 		}
 	}()
 	if src.Hold != nil {
