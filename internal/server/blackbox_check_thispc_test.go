@@ -99,3 +99,62 @@ func TestCheckSQLThisPCDemoNeverAsksTheRecorder(t *testing.T) {
 		t.Fatalf("demo = %d %+v", code, res)
 	}
 }
+
+// BBFLOW-14 (MongoDB): "Check connection" for MongoDB on this PC asks the recorder for its own mongo-status. No saved connection is needed.
+func thisPCMongoEnv(t *testing.T, installed bool, doc string) *bbEnv {
+	t.Helper()
+	return newBBEnv(t, func(d *BlackboxDeps) {
+		scan := d.Scan
+		d.Scan = func() (blackbox.LocalFound, error) {
+			f, err := scan()
+			f.Installed = installed
+			return f, err
+		}
+		if doc != "" {
+			d.MongoStatus = fakeMongoStatus(doc, nil)
+		}
+	})
+}
+
+func TestCheckMongoThisPCReadsTheRecordersOwnState(t *testing.T) {
+	const body = `{"kind":"mongo","thisPc":true}`
+	for state, want := range map[string]string{
+		"ok": dbcheck.ReasonOK, "no-credential-needed": dbcheck.ReasonOK,
+		"credential-needed": dbcheck.ReasonLoginRefused, "auth-refused": dbcheck.ReasonLoginRefused,
+		"wide": dbcheck.ReasonTooManyRights, "denied": dbcheck.ReasonPermissionMissing,
+		"down": dbcheck.ReasonCannotReach, "not-trusted": dbcheck.ReasonFailed,
+	} {
+		res := thisPCSQLCheck(t, thisPCMongoEnv(t, true, mongoDoc(state, false, 7, "")), body)
+		if res.ReasonCode != want || res.OK != (want == dbcheck.ReasonOK) || res.Kind != dbcheck.KindMongo {
+			t.Fatalf("%s: %+v, want %s", state, res, want)
+		}
+		// The recorder's own sentence never reaches the answer: only the fixed one.
+		raw, _ := json.Marshal(res)
+		if strings.Contains(string(raw), "MARKER-SAY") {
+			t.Fatalf("%s: recorder text reached the answer: %s", state, raw)
+		}
+	}
+}
+
+func TestCheckMongoThisPCNotSetUpWhenThereIsNothingToAsk(t *testing.T) {
+	const body = `{"kind":"mongo","thisPc":true}`
+	if res := thisPCSQLCheck(t, thisPCMongoEnv(t, false, mongoDoc("ok", false, 7, "")), body); res.ReasonCode != dbcheck.ReasonNotSetUp {
+		t.Fatalf("no recorder installed = %+v", res)
+	}
+	if res := thisPCSQLCheck(t, thisPCMongoEnv(t, true, ""), body); res.ReasonCode != dbcheck.ReasonNotSetUp {
+		t.Fatalf("no way to ask = %+v", res)
+	}
+	if res := thisPCSQLCheck(t, thisPCMongoEnv(t, true, "nope"), body); res.ReasonCode != dbcheck.ReasonNotSetUp {
+		t.Fatalf("unreadable answer = %+v", res)
+	}
+	if res := thisPCSQLCheck(t, thisPCMongoEnv(t, true, mongoDoc("not-installed", false, 0, "")), body); res.ReasonCode != dbcheck.ReasonNotSetUp {
+		t.Fatalf("not installed = %+v", res)
+	}
+	if res := thisPCSQLCheck(t, thisPCMongoEnv(t, true, mongoDoc("ok", false, 7, "")), `{"kind":"mongo"}`); res.ReasonCode != dbcheck.ReasonNotSetUp {
+		t.Fatalf("no target = %+v", res)
+	}
+	demo := New(&fakeRepository{}, nil, testToken, true)
+	if code, res, _ := bbCheckCall(t, demo, body); code != http.StatusOK || !res.OK {
+		t.Fatalf("demo = %d %+v", code, res)
+	}
+}

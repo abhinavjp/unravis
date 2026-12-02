@@ -120,7 +120,7 @@ export const checkSources = new CheckSources();
 export function sourcesOf(item: { id: string; thisPc: boolean }, pc?: ThisPc): Record<CheckKind, Resolved> {
   return resolveSources({
     thisPc: item.thisPc,
-    pc: item.thisPc && pc ? { sqlInstalled: pc.sqlInstalled, redisState: pc.redisState, redisPort: pc.settings?.redis?.port } : undefined,
+    pc: item.thisPc && pc ? { sqlInstalled: pc.sqlInstalled, redisState: pc.redisState, redisPort: pc.settings?.redis?.port, mongoState: pc.mongoState } : undefined,
     serverHost: item.thisPc ? '' : (checkSources.serverOf(item.id)?.host ?? ''),
     sql: checkSources.sql,
     mongo: checkSources.mongo,

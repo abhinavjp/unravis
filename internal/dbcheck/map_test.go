@@ -121,3 +121,16 @@ func TestRecorderSQLStatesMapToReasons(t *testing.T) {
 		}
 	}
 }
+
+func TestFromRecorderMongo(t *testing.T) {
+	for state, want := range map[string]string{
+		"ok": ReasonOK, "no-credential-needed": ReasonOK,
+		"credential-needed": ReasonLoginRefused, "auth-refused": ReasonLoginRefused,
+		"wide": ReasonTooManyRights, "denied": ReasonPermissionMissing, "down": ReasonCannotReach, "not-trusted": ReasonFailed,
+		"not-installed": ReasonNotSetUp, "unknown": ReasonNotSetUp, "": ReasonNotSetUp, "something new": ReasonNotSetUp,
+	} {
+		if got := FromRecorderMongo(state); got != want {
+			t.Fatalf("FromRecorderMongo(%q) = %q, want %q", state, got, want)
+		}
+	}
+}

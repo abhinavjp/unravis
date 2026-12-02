@@ -157,8 +157,8 @@
       <p class="running" role="status"><span class="spin" aria-hidden="true"></span><span>{CHK_TEXT.running(secondsUsed(entry?.startedAt ?? now, now))}</span></p>
     {:else if st === 'notset'}
       <p>{CHK_TEXT.notSet}</p>
-      {#if fix}<p class="fix"><b>Fix:</b><span>{fix}</span></p>{/if}
-      {#if !setup && onSetIt}<div class="actions"><button type="button" class="secondary-button" onclick={setIt}>{CHK_TEXT.setIt}</button></div>{/if}
+      {#if fix}<p class="fix" data-check-fix><b>Fix:</b><span>{fix}</span></p>{/if}
+      {#if !setup && onSetIt}<div class="actions"><button type="button" class="secondary-button" data-set-it onclick={setIt}>{CHK_TEXT.setIt}</button></div>{/if}
     {:else if entry?.stopped}
       <p class="note" role="status">{CHK_TEXT.stopped}</p>
     {:else if entry?.error}

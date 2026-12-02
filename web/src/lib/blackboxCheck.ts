@@ -168,7 +168,7 @@ export interface Resolved {
 export interface ResolveInput {
   thisPc: boolean;
   /** This PC only: what the recorder installed here reports. */
-  pc?: { sqlInstalled?: boolean; redisState?: string; redisPort?: number };
+  pc?: { sqlInstalled?: boolean; redisState?: string; redisPort?: number; mongoState?: string };
   /** Another server: the saved server entry of this Blackbox (host as saved), else ''. */
   serverHost: string;
   sql: Candidate[];
@@ -180,6 +180,9 @@ export interface ResolveInput {
 }
 
 const REDIS_DEFAULT_PORT = 6379;
+
+/** The recorder's own MongoDB words that mean MongoDB is on this PC and the recorder can be asked about it. */
+export const mongoOnThisPc = (state: string | undefined): boolean => !!state && state !== 'not-installed' && state !== 'unknown';
 const SERVER_WORD = 'Server ';
 
 function saved(kind: 'sql' | 'mongo', all: Candidate[], inp: ResolveInput): Resolved {
@@ -196,7 +199,11 @@ export function resolveSources(inp: ResolveInput): Record<CheckKind, Resolved> {
   const sql: Resolved = inp.thisPc
     ? { kind: 'sql', set: !!inp.pc?.sqlInstalled, addr: "The recorder's own Windows login", thisPc: true, savedId: '', candidates: [], autoPicked: false, host: '', port: 0, askAddress: false }
     : saved('sql', inp.sql, inp);
-  const mongo = saved('mongo', inp.mongo, inp);
+  // MongoDB on this PC: the recorder's own saved read-only user is asked, like the Windows login for SQL Server. When the recorder
+  // has not reported MongoDB here, a saved connection can still be picked.
+  const mongo: Resolved = inp.thisPc && mongoOnThisPc(inp.pc?.mongoState)
+    ? { kind: 'mongo', set: true, addr: CHK_TEXT.mongoThisPc, thisPc: true, savedId: '', candidates: [], autoPicked: false, host: '', port: 0, askAddress: false }
+    : saved('mongo', inp.mongo, inp);
   // Redis: this PC's recorder says where its Redis is (the port from its settings); another server's address is its saved entry. The password is never known here.
   const known = inp.thisPc
     ? (inp.pc?.redisState && inp.pc.redisState !== 'not-installed' ? { host: '127.0.0.1', port: inp.pc.redisPort || REDIS_DEFAULT_PORT } : null)
@@ -212,7 +219,7 @@ export function resolveSources(inp: ResolveInput): Record<CheckKind, Resolved> {
 /** What a press of Check connection sends for one source, or a plain sentence saying what is missing. A password is typed for this one call. */
 export function requestFor(r: Resolved, password: string): CheckConnectionRequest | string {
   if (r.kind === 'sql') return r.thisPc ? { kind: 'sql', thisPc: true } : r.savedId ? { kind: 'sql', savedId: r.savedId } : CHK_TEXT.pickNone;
-  if (r.kind === 'mongo') return r.savedId ? { kind: 'mongo', savedId: r.savedId } : CHK_TEXT.pickNone;
+  if (r.kind === 'mongo') return r.thisPc ? { kind: 'mongo', thisPc: true } : r.savedId ? { kind: 'mongo', savedId: r.savedId } : CHK_TEXT.pickNone;
   if (!r.host) return CHK_TEXT.redisNeedHost;
   if (r.port < 1) return CHK_TEXT.redisNeedPort;
   return { kind: 'redis', host: r.host, port: r.port, password };

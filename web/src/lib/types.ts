@@ -351,7 +351,7 @@ export interface CheckConnectionRequest {
   kind: 'sql' | 'redis' | 'mongo';
   /** A saved SQL or MongoDB connection (its id). Empty for Redis and for the recorder's own Windows login. */
   savedId?: string;
-  /** SQL Server only: true asks about the recorder installed on this PC, which signs in with its own Windows login. */
+  /** SQL Server and MongoDB: true asks about the recorder installed on this PC (SQL: its own Windows login; MongoDB: its own saved read-only user). */
   thisPc?: boolean;
   /** Redis only. */
   host?: string;

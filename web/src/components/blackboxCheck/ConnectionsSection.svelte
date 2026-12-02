@@ -6,6 +6,7 @@
   import { CHK_TEXT, type CheckKind } from '../../lib/copy/blackboxCheckCopy';
   import { app, openConnections } from '../../lib/appState.svelte';
   import CheckConnection from './CheckConnection.svelte';
+  import CheckWords from './CheckWords.svelte';
 
   /**
    * The Connections section of the Blackbox status pop-up: SQL Server, Redis and MongoDB of one Blackbox, each with the shared Check
@@ -18,10 +19,14 @@
 
   const src = $derived(sourcesOf(item, thisPc));
   const states = $derived(CHECK_KINDS.map((k) => stateOf(checks.get(checkKey(item.id, k)), canAsk(src[k]))));
-  const summary = $derived(summaryText(states));
+  /** True after "Check all three" was pressed while nothing is set up: the summary then says what to do instead of staying silent. */
+  let pressedEmpty = $state(false);
+  /** True when at least one of the three can be asked right now (a saved entry, this PC, or a Redis address that is complete). */
+  const askable = $derived(CHECK_KINDS.some((k) => typeof requestFor(src[k], '') !== 'string'));
+  const summary = $derived(!askable && pressedEmpty ? CHK_TEXT.checkAllEmpty : summaryText(states));
   const typed = $derived(checkSources.typedFor(item.id));
-  const anySet = $derived(CHECK_KINDS.some((k) => canAsk(src[k])));
 
+  let root: HTMLElement | undefined = $state();
   function password(): string { return ''; }
 
   function all(): void {
@@ -30,7 +35,10 @@
       const req = requestFor(src[k], password());
       if (typeof req !== 'string') jobs.push({ key: checkKey(item.id, k), body: () => req });
     }
-    if (jobs.length) void checks.runAll(jobs);
+    if (jobs.length) { pressedEmpty = false; void checks.runAll(jobs); return; }
+    // Nothing is set up: never a dead end. Say so, and put the cursor on the first "Set it up".
+    pressedEmpty = true;
+    queueMicrotask(() => root?.querySelector<HTMLButtonElement>('[data-set-it]')?.focus());
   }
 
   function pick(kind: CheckKind, value: string): void {
@@ -49,12 +57,13 @@
   }
 </script>
 
-<section class="conns" data-connections={item.id} aria-labelledby={'conns-' + item.id}>
+<section class="conns" data-connections={item.id} aria-labelledby={'conns-' + item.id} bind:this={root}>
   <div class="head">
     <h3 id={'conns-' + item.id}>{CHK_TEXT.heading}</h3>
-    <button type="button" class="secondary-button" data-check-all disabled={!anySet || checks.allRunning} onclick={all}>{checks.allRunning ? CHK_TEXT.checkAllRunning : CHK_TEXT.checkAll}</button>
+    <button type="button" class="secondary-button" data-check-all disabled={checks.allRunning} onclick={all}>{checks.allRunning ? CHK_TEXT.checkAllRunning : CHK_TEXT.checkAll}</button>
   </div>
   <p class="note">{CHK_TEXT.intro}</p>
+  <CheckWords />
   <p class="summary" data-check-summary role="status" aria-live="polite">{summary}</p>
   <div class="rows">
     {#each CHECK_KINDS as k (k)}
@@ -83,8 +92,9 @@
 </section>
 
 <style>
-  .conns { display: grid; gap: var(--space-2, 8px); }
-  .head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+  .conns { display: grid; gap: 10px; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+  .head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 10px; }
+  .head :global(button) { white-space: nowrap; flex: none; }
   h3 { margin: 0; font-size: var(--fs-5, 15px); font-weight: 600; }
   .note { margin: 0; color: var(--text-2); font-size: 12px; line-height: 1.5; }
   .summary { margin: 0; font-size: 13px; font-weight: 600; }

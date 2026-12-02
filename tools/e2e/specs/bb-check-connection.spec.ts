@@ -133,7 +133,7 @@ test('BBCHK-3: timeout - Timed out, wait and check again, no second button for t
 
 test('BBCHK-3: tls - Secure connection failed, on a saved MongoDB connection chosen in the list', async ({ page }) => {
   const { asked } = await stub(page, () => ANSWERS.tls);
-  const pop = await openStatus(page, 'web-a');
+  const pop = await openStatus(page, 'web-b');
   const mongo = row(pop, 'mongo');
   await mongo.getByLabel('Saved connection to check').selectOption({ value: 'demo-mongo-1' });
   await mongo.getByRole('button', { name: pressName('mongo') }).click();
@@ -160,7 +160,7 @@ test('BBCHK-3: wrong database - Wrong database, with the Fix line and the step t
   await stub(page, () => ANSWERS.database);
   const pop = await openStatus(page, 'web-a');
   const mongo = row(pop, 'mongo');
-  await mongo.getByLabel('Saved connection to check').selectOption({ value: 'demo-mongo-1' });
+  await expect(mongo.getByLabel('Saved connection to check')).toHaveCount(0); // this PC: the recorder's own saved MongoDB login
   await mongo.getByRole('button', { name: pressName('mongo') }).click();
   await expect(mongo.locator('[data-check-sentence]')).toContainText('Wrong database.');
   await expect(mongo.locator('[data-check-fix]')).toContainText('Correct the database name');
@@ -194,10 +194,10 @@ test('BBCHK-3: Check all three asks one at a time, and the summary says what is 
     return b.kind === 'sql' ? ANSWERS.works : b.kind === 'redis' ? ANSWERS.unreachable : ANSWERS.works;
   });
   const pop = await openStatus(page, 'web-a');
-  await row(pop, 'mongo').getByLabel('Saved connection to check').selectOption({ value: 'demo-mongo-1' });
   await pop.getByRole('button', { name: 'Check all three' }).click();
   await expect(pop.locator('[data-check-summary]')).toContainText('2 of 3 passed.');
   expect(asked.map((a) => a.kind)).toEqual(['sql', 'redis', 'mongo']);
+  expect(asked.find((x) => x.kind === 'mongo')).toEqual({ kind: 'mongo', thisPc: true }); // this PC: the recorder's own saved MongoDB login, no picker
   expect(flight.peak).toBe(1);
   await expect(pop.getByRole('button', { name: 'Check all three' })).toBeEnabled();
 });

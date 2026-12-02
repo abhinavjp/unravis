@@ -180,3 +180,30 @@ test('the shared component is the only place that asks, and the pop-ups and step
     assert.ok(!/api\.checkConnection/.test(read(f)), f + ' goes through the store, not api directly');
   }
 });
+
+test('this PC: MongoDB is the recorder\'s own saved login when the recorder reports it, else a saved connection is picked', () => {
+  for (const state of ['ok', 'credential-needed', 'auth-refused', 'wide', 'denied', 'down', 'not-trusted', 'no-credential-needed']) {
+    const r = C.resolveSources(input({ thisPc: true, pc: { sqlInstalled: true, mongoState: state } })).mongo;
+    assert.equal(r.set, true, state);
+    assert.equal(r.thisPc, true, state);
+    assert.equal(r.candidates.length, 0, state);
+    assert.deepEqual(C.requestFor(r, ''), { kind: 'mongo', thisPc: true }, state);
+  }
+  for (const state of ['not-installed', 'unknown', '', undefined]) {
+    const r = C.resolveSources(input({ thisPc: true, pc: { sqlInstalled: true, mongoState: state } })).mongo;
+    assert.equal(r.thisPc, false, String(state));
+    assert.equal(r.savedId, 'm1', String(state)); // a saved connection to localhost is still used
+  }
+  // Another server never asks this PC's recorder.
+  assert.equal(C.resolveSources(input({ thisPc: false, pc: { mongoState: 'ok' } })).mongo.thisPc, false);
+});
+
+test('the status pop-up carries the Words used here fold, the chips show mark and name only, and Check all three is never disabled for nothing', () => {
+  const section = read('src/components/blackboxCheck/ConnectionsSection.svelte');
+  assert.match(section, /<CheckWords \/>/);
+  assert.doesNotMatch(section, /disabled=\{!anySet/);
+  assert.match(section, /white-space: nowrap/);
+  const chips = read('src/components/blackboxCheck/ConnectionChips.svelte');
+  assert.doesNotMatch(chips, /class="word"/);
+  assert.match(chips, /title=\{CHK_KIND\[k\]/);
+});

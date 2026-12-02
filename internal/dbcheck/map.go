@@ -53,6 +53,26 @@ func FromRecorderSQL(state, reason string) string {
 	return ReasonFailed
 }
 
+// FromRecorderMongo turns the recorder's own MongoDB state (its mongo-status: the saved read-only user it signs in with) into a
+// reason. A state this build does not know, an empty one, "unknown" and "not-installed" mean nothing is set up to check.
+func FromRecorderMongo(state string) string {
+	switch state {
+	case "ok", "no-credential-needed":
+		return ReasonOK
+	case "credential-needed", "auth-refused":
+		return ReasonLoginRefused
+	case "wide":
+		return ReasonTooManyRights
+	case "denied":
+		return ReasonPermissionMissing
+	case "down":
+		return ReasonCannotReach
+	case "not-trusted":
+		return ReasonFailed
+	}
+	return ReasonNotSetUp
+}
+
 // FromMongoCode turns a code of the wizard's MongoDB connection test (audit.ConnectionError) into a reason.
 func FromMongoCode(code string) string {
 	switch code {
