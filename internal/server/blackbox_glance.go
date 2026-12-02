@@ -2,8 +2,10 @@ package server
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"api-audit-explorer/internal/blackbox"
 )
@@ -16,6 +18,7 @@ type BlackboxGlance struct {
 	ThisPC          bool
 	State           string // blackbox.PageState: "running", "stopped", "unreachable", ...
 	Version         string // the recorder program's version, when it could be read
+	KeyRefused      bool   // the recorder answered but did not accept the saved read key
 	LastSample      *time.Time
 	IntervalSeconds int
 	UpdateState     string // the recorder's update state (bbUpdateStates), "" when it does not say
@@ -24,6 +27,28 @@ type BlackboxGlance struct {
 
 // maxGlances is how many saved Blackboxes the tray looks at. The list screen shows all of them.
 const maxGlances = 24
+
+const (
+	glanceNameRunes    = 80
+	glanceVersionRunes = 40
+)
+
+// cleanGlanceText makes recorder-supplied text safe to say out loud in the tray: line breaks and tabs become one space, control,
+// direction (bidi), zero-width and other invisible format characters are dropped, spaces are collapsed, and the result is cut to max
+// characters.
+func cleanGlanceText(s string, max int) string {
+	var b strings.Builder
+	for _, r := range s {
+		switch {
+		case r == '\t' || r == '\n' || r == '\r' || r == ' ' || r == ' ':
+			b.WriteByte(' ')
+		case unicode.IsControl(r) || unicode.Is(unicode.Cf, r):
+		default:
+			b.WriteRune(r)
+		}
+	}
+	return capRunes(strings.Join(strings.Fields(b.String()), " "), max)
+}
 
 // BlackboxGlancer reads the saved Blackboxes for the tray. It shares the saved list and the readers of the Blackbox pages, so it sees
 // exactly what those pages see.
@@ -60,7 +85,7 @@ func (g *BlackboxGlancer) Glance(ctx context.Context) []BlackboxGlance {
 			defer wg.Done()
 			e := entries[i]
 			l := b.lookEntry(ctx, e, found)
-			gl := BlackboxGlance{ID: e.ID, Name: e.Name, ThisPC: e.ThisPC, State: string(l.State.State)}
+			gl := BlackboxGlance{ID: e.ID, Name: e.Name, ThisPC: e.ThisPC, State: string(l.State.State), KeyRefused: l.State.Reason == "key"}
 			if f := b.facts(l.Reading, l.Report); f != nil {
 				if f.Name != "" {
 					gl.Name = f.Name
@@ -72,6 +97,9 @@ func (g *BlackboxGlancer) Glance(ctx context.Context) []BlackboxGlance {
 					gl.UpdateState, gl.UpdateLatest = f.Update.State, f.Update.Latest
 				}
 			}
+			// The recorder's own words come over plain HTTP, so a name or version with a control or direction character must not reach
+			// the tray (a menu with one in it is refused whole, and the tray would stop answering).
+			gl.Name, gl.Version = cleanGlanceText(gl.Name, glanceNameRunes), cleanGlanceText(gl.Version, glanceVersionRunes)
 			out[i] = gl
 		}(i)
 	}

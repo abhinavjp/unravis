@@ -2,9 +2,11 @@ package server
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"api-audit-explorer/internal/blackbox"
+	"api-audit-explorer/internal/tray"
 )
 
 func glancerOf(t *testing.T) (*bbEnv, *BlackboxGlancer) {
@@ -48,6 +50,37 @@ func TestGlanceRecordingStates(t *testing.T) {
 	} {
 		if got := (BlackboxGlance{State: string(st)}).Recording(); got != want {
 			t.Errorf("%s recording = %v, want %v", st, got, want)
+		}
+	}
+}
+
+func TestGlanceCleansWhatTheRecorderSays(t *testing.T) {
+	b, g := glancerOf(t)
+	b.world.put(share, bbRec("web\tb\n‮evil‬\x00​", nil))
+	b.mustAdd(share, "")
+	got := g.Glance(context.Background())
+	if len(got) != 1 || got[0].Name != "web b evil" {
+		t.Fatalf("glance = %+v", got)
+	}
+	// What the tray builds from it is accepted whole.
+	if err := tray.ValidateItems([]tray.Item{{ID: 1, Text: "Blackbox on " + got[0].Name + ": stopped"}}); err != nil {
+		t.Fatalf("menu refused: %v", err)
+	}
+	if err := tray.ValidateNotice(tray.Notice{Title: "Blackbox on " + got[0].Name, Text: "ok"}); err != nil {
+		t.Fatalf("notice refused: %v", err)
+	}
+}
+
+func TestCleanGlanceText(t *testing.T) {
+	for in, want := range map[string]string{
+		"1.4.0":                  "1.4.0",
+		" 1.4\t0\r\n":            "1.4 0",
+		"‮1.4.0⁩":                "1.4.0",
+		"a b c\x1b[2Jd\x7fe":     "a b c[2Jde",
+		strings.Repeat("é", 100): strings.Repeat("é", 40),
+	} {
+		if got := cleanGlanceText(in, 40); got != want {
+			t.Errorf("%q -> %q, want %q", in, got, want)
 		}
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -21,13 +22,14 @@ import (
 // writes to a recorder. Design: docs/desktop/TRAY-AND-UPDATE-NOTICES.md.
 
 const (
-	bbRefreshEvery  = 60 * time.Second // each look reads every saved Blackbox, so it is slower than the update refresh
-	bbStoppedAfter  = 5 * time.Minute  // a stopped recorder must stay stopped this long before the dot or a pop-up
-	bbGlanceTimeout = 20 * time.Second
-	bbStopWait      = 3 * time.Second // how long quitting waits for the last look to end
-	bbNameRunes     = 24
-	bbToldKeep      = 40
-	bbSeenKeep      = 64
+	bbRefreshEvery       = 60 * time.Second // each look reads every saved Blackbox, so it is slower than the update refresh
+	bbStoppedAfter       = 5 * time.Minute  // a stopped recorder must stay stopped this long before the dot or a pop-up
+	bbStoppedNoticeUntil = 24 * time.Hour   // a stop older than this still shows the dot but is no longer a news pop-up
+	bbGlanceTimeout      = 20 * time.Second
+	bbStopWait           = 3 * time.Second // how long quitting waits for the last look to end
+	bbNameRunes          = 24
+	bbToldKeep           = 40
+	bbSeenKeep           = 64
 )
 
 // bbSnap is the last look at the saved Blackboxes and when each stopped one was first seen stopped.
@@ -104,31 +106,35 @@ func viewBlackbox(s bbSnap, now time.Time) bbView {
 	switch {
 	case len(probs) == 1:
 		word := "stopped"
-		if !bbStopped(probs[0]) {
+		switch {
+		case bbStopped(probs[0]):
+		case probs[0].KeyRefused:
+			word = "key not accepted"
+		default:
 			word = "not answering"
 		}
 		v.Line, v.Act, v.Tip = "Blackbox on "+bbName(probs[0])+": "+word, true, "Blackbox: "+bbName(probs[0])+" "+word
 	case len(probs) > 1:
-		v.Line, v.Act = fmt.Sprintf("Blackbox: %d need a look", len(probs)), true
-		v.Tip = v.Line
+		v.Line, v.Act = fmt.Sprintf("Blackbox: %d need a look, click to check", len(probs)), true
+		v.Tip = fmt.Sprintf("Blackbox: %d need a look, open Unravis to check", len(probs))
 	case len(failed) == 1:
 		v.Line, v.Act, v.Tip = "Blackbox on "+bbName(failed[0])+" could not update", true, "Blackbox: update failed"
 	case len(failed) > 1:
 		v.Line, v.Act = fmt.Sprintf("Blackbox: %d could not update", len(failed)), true
 		v.Tip = v.Line
 	case len(broken) == 1 && len(rec) == 0:
-		v.Line, v.Act = "Blackbox on "+bbName(broken[0])+": not found", true
-		v.Tip = "Blackbox: " + bbName(broken[0]) + " not found"
+		v.Line, v.Act = "Blackbox on "+bbName(broken[0])+": not found, click to check", true
+		v.Tip = "Blackbox: " + bbName(broken[0]) + " not found, open Unravis to check"
 	case len(broken) > 1 && len(rec) == 0:
-		v.Line, v.Act = fmt.Sprintf("Blackbox: %d not found", len(broken)), true
-		v.Tip = v.Line
+		v.Line, v.Act = fmt.Sprintf("Blackbox: %d not found, click to check", len(broken)), true
+		v.Tip = fmt.Sprintf("Blackbox: %d not found, open Unravis to check", len(broken))
 	case len(broken) > 0:
-		v.Line, v.Act = fmt.Sprintf("Blackbox: %d recording, %d need a look", len(rec), len(broken)), true
-		v.Tip = v.Line
+		v.Line, v.Act = fmt.Sprintf("Blackbox: %d recording, %d need a look, click to check", len(rec), len(broken)), true
+		v.Tip = fmt.Sprintf("Blackbox: %d recording, %d need a look, open Unravis to check", len(rec), len(broken))
 	case len(rec) == 1:
 		v.Line = "Blackbox: recording"
 		if t := rec[0].LastSample; t != nil {
-			v.Line += ", last sample " + sampleAge(now, *t)
+			v.Line += ", last reading " + sampleAge(now, *t)
 		}
 		v.Tip = "Blackbox: " + v.Line[len("Blackbox: "):]
 	case len(rec) > 1:
@@ -209,7 +215,8 @@ func (c *bbCache) run(ctx context.Context, every time.Duration, onSnap func(bbSn
 
 // ---- memory ----
 
-// bbMemory remembers, in a small file, the version each Blackbox last showed and which failures were told, so a restart repeats nothing.
+// bbMemory remembers, in a small file, the version each Blackbox last showed and which failures and stops were told, so a restart
+// repeats nothing.
 type bbMemory struct {
 	path string
 	mu   sync.Mutex
@@ -264,6 +271,22 @@ func (m *bbMemory) addTold(key string) {
 		m.Told = m.Told[len(m.Told)-bbToldKeep:]
 	}
 	m.saveLocked()
+}
+
+// untell drops every told key that starts with prefix, so the next failure or stop of that kind is told again.
+func (m *bbMemory) untell(prefix string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	kept := m.Told[:0:0]
+	for _, k := range m.Told {
+		if !strings.HasPrefix(k, prefix) {
+			kept = append(kept, k)
+		}
+	}
+	if len(kept) != len(m.Told) {
+		m.Told = kept
+		m.saveLocked()
+	}
 }
 
 // forget drops the versions of Blackboxes no longer saved, so the file stays small.
@@ -331,6 +354,14 @@ type bbNoticer struct {
 	now    func() time.Time
 }
 
+// bbStopKey names one stop of one recorder for the told list.
+func bbStopKey(g server.BlackboxGlance, s bbSnap, now time.Time) string {
+	if g.LastSample == nil || g.LastSample.After(now) {
+		return "bb-stopped:" + g.ID + ":unknown-start"
+	}
+	return "bb-stopped:" + g.ID + ":" + fmt.Sprint(s.Since[g.ID].Unix())
+}
+
 type bbCandidate struct {
 	title, text string
 	done        func() // runs once the pop-up was handed over (or can never be)
@@ -340,8 +371,20 @@ func (n *bbNoticer) candidates(s bbSnap, now time.Time) []bbCandidate {
 	var out []bbCandidate
 	for _, g := range s.List {
 		g := g
+		// A look that read the recorder and found its update no longer failed ends that failure, so a later one is told even when it
+		// names the same version (or none).
+		if g.UpdateState != "" && g.UpdateState != "failed" {
+			n.mem.untell("bb-failed:" + g.ID + ":")
+		}
+		if g.Recording() {
+			n.mem.untell("bb-stopped:" + g.ID + ":")
+		}
 		if g.UpdateState == "failed" {
-			key := "bb-failed:" + g.ID + ":" + g.UpdateLatest
+			latest := g.UpdateLatest
+			if latest == "" {
+				latest = "unknown"
+			}
+			key := "bb-failed:" + g.ID + ":" + latest
 			if !n.mem.hasTold(key) {
 				text := "Click to see why."
 				if g.Version != "" && g.Recording() {
@@ -350,9 +393,11 @@ func (n *bbNoticer) candidates(s bbSnap, now time.Time) []bbCandidate {
 				out = append(out, bbCandidate{"Blackbox on " + bbName(g) + " could not update", text, func() { n.mem.addTold(key) }})
 			}
 		}
-		// One pop-up per stop, remembered in the file: a stop is named by when it began, so a restart or a look that could not reach
-		// the recorder does not tell it again.
-		if key := "bb-stopped:" + g.ID + ":" + fmt.Sprint(s.Since[g.ID].Unix()); s.stoppedLong(g.ID, now) && bbStopped(g) && !n.mem.hasTold(key) {
+		// One pop-up per stop, remembered in the file. A stop is named by when it began (the last sample), so a restart or a look that
+		// could not reach the recorder does not tell it again. With no last sample the start is only when this app first saw it, which
+		// changes at every restart, so the stop is named by nothing but the recorder and the next recording ends it. A stop older than
+		// bbStoppedNoticeUntil keeps the dot but gets no pop-up: nobody wants a "stopped 3 days ago" balloon at the first start.
+		if key := bbStopKey(g, s, now); s.stoppedLong(g.ID, now) && bbStopped(g) && now.Sub(s.Since[g.ID]) <= bbStoppedNoticeUntil && !n.mem.hasTold(key) {
 			out = append(out, bbCandidate{"Blackbox on " + bbName(g) + " has stopped recording",
 				"It stopped " + agoWords(now, s.Since[g.ID]) + ". Click to open Blackbox.", func() { n.mem.addTold(key) }})
 		}

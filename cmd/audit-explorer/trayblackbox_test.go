@@ -32,16 +32,21 @@ func TestViewBlackboxLines(t *testing.T) {
 		hasTip string
 	}{
 		{"none", nil, nil, "", false, false, ""},
-		{"one recording", []server.BlackboxGlance{glance("a", "A", "running")}, nil, "Blackbox: recording, last sample 12 s ago", false, false, "last sample 12 s ago"},
+		{"one recording", []server.BlackboxGlance{glance("a", "A", "running")}, nil, "Blackbox: recording, last reading 12 s ago", false, false, "last reading 12 s ago"},
 		{"two recording", []server.BlackboxGlance{glance("a", "A", "running"), glance("b", "B", "running-late")}, nil, "Blackbox: 2 recording", false, false, "2 recording"},
 		{"stopped a minute", []server.BlackboxGlance{glance("a", "SERVER-A", "stopped")}, map[string]time.Time{"a": bbT0.Add(-time.Minute)}, "Blackbox on SERVER-A: stopped", true, false, "SERVER-A stopped"},
 		{"stopped long", []server.BlackboxGlance{glance("a", "SERVER-A", "stopped")}, map[string]time.Time{"a": bbT0.Add(-6 * time.Minute)}, "Blackbox on SERVER-A: stopped", true, true, "SERVER-A stopped"},
 		{"not answering is no dot", []server.BlackboxGlance{glance("a", "SERVER-A", "unreachable")}, nil, "Blackbox on SERVER-A: not answering", true, false, "not answering"},
-		{"two problems", []server.BlackboxGlance{glance("a", "A", "stopped"), glance("b", "B", "unreachable")}, nil, "Blackbox: 2 need a look", true, false, "2 need a look"},
+		{"key refused", []server.BlackboxGlance{func() server.BlackboxGlance {
+			g := glance("a", "SERVER-A", "unreachable")
+			g.KeyRefused = true
+			return g
+		}()}, nil, "Blackbox on SERVER-A: key not accepted", true, false, "key not accepted"},
+		{"two problems", []server.BlackboxGlance{glance("a", "A", "stopped"), glance("b", "B", "unreachable")}, nil, "Blackbox: 2 need a look, click to check", true, false, "open Unravis to check"},
 		{"update failed", []server.BlackboxGlance{failed}, nil, "Blackbox on SERVER-A could not update", true, true, "update failed"},
-		{"nothing placed", []server.BlackboxGlance{glance("a", "A", "not-placed")}, nil, "Blackbox on A: not found", true, false, "A not found"},
-		{"one recording one gone", []server.BlackboxGlance{glance("a", "A", "running"), glance("b", "B", "not-found")}, nil, "Blackbox: 1 recording, 1 need a look", true, false, "need a look"},
-		{"two gone", []server.BlackboxGlance{glance("a", "A", "not-found"), glance("b", "B", "not-placed")}, nil, "Blackbox: 2 not found", true, false, "2 not found"},
+		{"nothing placed", []server.BlackboxGlance{glance("a", "A", "not-placed")}, nil, "Blackbox on A: not found, click to check", true, false, "A not found, open Unravis to check"},
+		{"one recording one gone", []server.BlackboxGlance{glance("a", "A", "running"), glance("b", "B", "not-found")}, nil, "Blackbox: 1 recording, 1 need a look, click to check", true, false, "need a look"},
+		{"two gone", []server.BlackboxGlance{glance("a", "A", "not-found"), glance("b", "B", "not-placed")}, nil, "Blackbox: 2 not found, click to check", true, false, "2 not found"},
 	}
 	for _, c := range cases {
 		v := viewBlackbox(bbSnap{List: c.list, Since: c.since}, bbT0)
@@ -252,5 +257,82 @@ func TestBBMemoryForgetsRemovedBlackboxesAndTellsMostImportantFirst(t *testing.T
 	}
 	if len(r.shown) != 1 || !strings.Contains(r.shown[0].Title, "could not update") {
 		t.Fatalf("failure should come first: %+v", r.shown)
+	}
+}
+
+func TestBBStopKeyIsStableWhenThereIsNoLastSample(t *testing.T) {
+	g := glance("a", "A", "stopped")
+	g.LastSample = nil
+	k1 := bbStopKey(g, bbSnap{Since: map[string]time.Time{"a": bbT0}}, bbT0)
+	k2 := bbStopKey(g, bbSnap{Since: map[string]time.Time{"a": bbT0.Add(40 * time.Minute)}}, bbT0.Add(50*time.Minute))
+	if k1 != k2 {
+		t.Fatalf("key changed with the clock: %q vs %q", k1, k2)
+	}
+	r := newBBRig(t)
+	r.n.onSnap(bbSnap{List: []server.BlackboxGlance{g}, Since: map[string]time.Time{"a": bbT0.Add(-10 * time.Minute)}})
+	if len(r.shown) != 1 {
+		t.Fatalf("shown = %d", len(r.shown))
+	}
+	// The app restarts hours later: the stop is "first seen" again at a new time, but it is the same stop.
+	r.now = bbT0.Add(3 * time.Hour)
+	again := &bbNoticer{mem: openBBMemory(r.n.mem.path), notify: r.n.notify, now: r.n.now}
+	again.onSnap(bbSnap{List: []server.BlackboxGlance{g}, Since: map[string]time.Time{"a": r.now.Add(-10 * time.Minute)}})
+	if len(r.shown) != 1 {
+		t.Fatalf("told again after a restart: %d", len(r.shown))
+	}
+	// Once the recorder records again, a new stop is told.
+	g.State = "running"
+	again.onSnap(bbSnap{List: []server.BlackboxGlance{g}})
+	g.State = "stopped"
+	again.onSnap(bbSnap{List: []server.BlackboxGlance{g}, Since: map[string]time.Time{"a": r.now.Add(-10 * time.Minute)}})
+	if len(r.shown) != 2 {
+		t.Fatalf("a second stop was not told: %d", len(r.shown))
+	}
+}
+
+func TestBBNoticerOldStopHasTheDotButNoPopup(t *testing.T) {
+	g := glance("a", "A", "stopped")
+	old := bbT0.Add(-25 * time.Hour)
+	g.LastSample = &old
+	s := bbSnap{List: []server.BlackboxGlance{g}, Since: map[string]time.Time{"a": old}}
+	if v := viewBlackbox(s, bbT0); !v.Attention || v.Line != "Blackbox on A: stopped" {
+		t.Fatalf("an old stop lost its dot: %+v", v)
+	}
+	r := newBBRig(t)
+	r.n.onSnap(s)
+	if len(r.shown) != 0 {
+		t.Fatalf("a 25 hour old stop gave a pop-up: %+v", r.shown)
+	}
+	recent := bbT0.Add(-23 * time.Hour)
+	g.LastSample = &recent
+	r.n.onSnap(bbSnap{List: []server.BlackboxGlance{g}, Since: map[string]time.Time{"a": recent}})
+	if len(r.shown) != 1 || !strings.Contains(r.shown[0].Text, "23 hours ago") {
+		t.Fatalf("a stop inside a day was not told: %+v", r.shown)
+	}
+}
+
+func TestBBNoticerFailedUpdateWithNoVersionIsToldAgainAfterItRecovers(t *testing.T) {
+	r := newBBRig(t)
+	g := glance("a", "A", "running")
+	g.UpdateState, g.UpdateLatest = "failed", ""
+	r.n.onSnap(bbSnap{List: []server.BlackboxGlance{g}})
+	r.n.onSnap(bbSnap{List: []server.BlackboxGlance{g}})
+	if len(r.shown) != 1 {
+		t.Fatalf("shown = %d", len(r.shown))
+	}
+	// An unreadable look (no update state) does not end the failure.
+	g.UpdateState = ""
+	r.n.onSnap(bbSnap{List: []server.BlackboxGlance{g}})
+	g.UpdateState = "failed"
+	r.n.onSnap(bbSnap{List: []server.BlackboxGlance{g}})
+	if len(r.shown) != 1 {
+		t.Fatalf("told again with no recovery: %d", len(r.shown))
+	}
+	g.UpdateState = "idle"
+	r.n.onSnap(bbSnap{List: []server.BlackboxGlance{g}})
+	g.UpdateState = "failed"
+	r.n.onSnap(bbSnap{List: []server.BlackboxGlance{g}})
+	if len(r.shown) != 2 {
+		t.Fatalf("a later failure was silent: %d", len(r.shown))
 	}
 }

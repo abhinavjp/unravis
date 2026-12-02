@@ -29,7 +29,7 @@ has been updated (or is updating); say what happens on a server that has only Bl
 
 ## Indicators (what the tray says)
 
-Tooltip, 127 characters at most: `Unravis 1.4.0-rc.62 · up to date` / `... · update ready, restart to finish` / `... · Blackbox: last sample 12 s ago`.
+Tooltip, 127 characters at most: `Unravis 1.4.0-rc.62 · up to date` / `... · update ready, restart to finish` / `... · Blackbox: last reading 12 s ago`.
 
 Icon: the normal icon; a small dot on it only when attention is needed (update ready and waiting, update failed or rolled back, Blackbox stopped
 or silent for more than 5 minutes). One dot colour per kind is not needed: the menu says what.
@@ -40,7 +40,7 @@ Menu (flat, as the validator needs), top to bottom:
 | --- | --- |
 | `Unravis 1.4.0-rc.62 (rc channel)` | greyed, the installed version |
 | `Up to date, checked 3 minutes ago` / `Update 1.4.0-rc.63 ready: Restart now` / `Updating to 1.4.0-rc.63...` / `Update failed: see Updates` | one line; clickable only when it is an action |
-| `Blackbox: recording, last sample 12 s ago` | greyed; only when a recorder is known; `Blackbox: stopped` is a clickable line that opens its screen |
+| `Blackbox: recording, last reading 12 s ago` | greyed; only when a recorder is known; `Blackbox: stopped` is a clickable line that opens its screen |
 | `Code mode is on` | only while on; opens its settings |
 | separator | |
 | `Open Unravis` | |
@@ -70,7 +70,7 @@ surface than this needs, so the click is the action. (A real button is a later o
 | A Blackbox update failed or rolled back | `Blackbox on SERVER-A could not update` / `It keeps recording on 1.4.0-rc.62.` | Blackbox screen |
 | A Blackbox recorder stops (clean stop seen in its own record) | `Blackbox on SERVER-A has stopped recording` | Blackbox screen |
 
-A recorder that is only not answering (crashed, hung, share unreachable) shows in the menu line as "not answering" but gets no dot and no pop-up: a clean stop is certain, a silent link is not, and the pop-up must never be a false alarm. A stop is told once, named by when it began, so a restart of Unravis or one look that cannot reach the recorder never tells it again.
+A recorder that is only not answering (crashed, hung, share unreachable) shows in the menu line as "not answering" but gets no dot and no pop-up: a clean stop is certain, a silent link is not, and the pop-up must never be a false alarm. A stop is told once, named by when it began (by the recorder alone when it has no last reading), so a restart of Unravis or one look that cannot reach the recorder never tells it again; a stop older than 24 hours keeps the dot but gets no pop-up. A refused read key reads "key not accepted".
 
 Not notified: no-change checks, "downloading", update held by the control file, and anything while the person has Windows "Do not disturb" on
 (Windows already hides it; the tray dot and the Updates page still show it). At most one notice per event, remembered by `from→to` so a restart
