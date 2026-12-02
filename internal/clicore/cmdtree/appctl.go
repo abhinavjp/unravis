@@ -77,7 +77,7 @@ func (st *state) appStartCmd() *cobra.Command {
 		Long: "Starts the app program with no window and no browser (an owner called headless) and waits until it answers. If the app already runs, " +
 			"nothing is started and the answer says so. The app runs on after this command ends; stop it with 'unravis app stop'.",
 		Args:        cobra.NoArgs,
-		Annotations: online("app.start", ""),
+		Annotations: withRequired(online("app.start", ""), "headless"),
 		RunE: func(c *cobra.Command, _ []string) error {
 			if _, err := st.noArgs(c, "app start"); err != nil {
 				return err

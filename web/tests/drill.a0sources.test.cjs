@@ -14,12 +14,12 @@ test('not-imported chip is disabled', () => {
 
 test('not-imported chip points at the reason paragraph', () => {
   assert.ok(src.includes(
-    "aria-describedby={chip.noFile ? 'ts-not-imported-reason' : undefined}",
+    "aria-describedby={chip.noFile && stateLines.length === 0 ? 'ts-not-imported-reason' : undefined}",
   ));
 });
 
 test('reason paragraph is rendered with its testid and id', () => {
-  assert.ok(src.includes('{#if chips.some((c) => c.noFile)}'));
+  assert.ok(src.includes('{#if chips.some((c) => c.noFile) && stateLines.length === 0}'));
   assert.ok(src.includes('id="ts-not-imported-reason"'));
   assert.ok(src.includes('data-testid="chip-not-imported-reason"'));
   assert.ok(src.includes('{SOURCES_TEXT.notImportedTitle}</p>'));

@@ -11,8 +11,9 @@ name: CI
 #               Notes-only pull requests skip the heavy jobs and the gate still passes. Anything else, a
 #               push to master and a manual run always run everything.
 #   web         web install, type check, tests, build, and the committed-build check (BL-031).
-#   go-tests    `go test ./...` split in 3 shards that run side by side (tools/ci/shard-go-packages.mjs).
+#   go-tests    `go test ./...` split in 4 shards that run side by side (tools/ci/shard-go-packages.mjs).
 #               Every package is in exactly one shard; the split is computed from `go list ./...`.
+#   go-race     `go test -race` on Linux in 4 shards (tools/ci/go-race-shard-weights.json), with its own race build cache.
 #   package     go vet, gofmt of changed files, go mod tidy, release script self-test, the exe build,
 #               the UPX guard, the screenshots and the docs check.
 #   build       the gate.
@@ -168,10 +169,10 @@ jobs:
           node scripts/check-dist.cjs
 
   go-tests:
-    # `go test ./...` in 3 shards. tools/ci/shard-go-packages.mjs gives every package to exactly one shard
+    # `go test ./...` in 4 shards. tools/ci/shard-go-packages.mjs gives every package to exactly one shard
     # (self-test: node tools/ci/test-shard.mjs). The weights in tools/ci/go-shard-weights.json only balance
     # the load; a missing or stale number makes a shard slower, it never drops a package.
-    name: go-tests (${{ matrix.shard }}/3)
+    name: go-tests (${{ matrix.shard }}/4)
     needs: changes
     if: ${{ needs.changes.outputs.code == 'true' }}
     runs-on: windows-2022
@@ -179,7 +180,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     steps:
       - name: Check out the code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -206,14 +207,14 @@ jobs:
             go-build-${{ runner.os }}-shard${{ matrix.shard }}-${{ hashFiles('go.sum') }}-
             go-build-${{ runner.os }}-shard${{ matrix.shard }}-
 
-      - name: Go - tests (shard ${{ matrix.shard }} of 3)
+      - name: Go - tests (shard ${{ matrix.shard }} of 4)
         shell: bash
         run: |
           set -euo pipefail
           # The split itself is tested first, and a shard that comes back empty fails (it would otherwise run no tests and pass).
           node tools/ci/test-shard.mjs
-          node tools/ci/shard-go-packages.mjs --check --of 3
-          packages="$(node tools/ci/shard-go-packages.mjs --shard "${{ matrix.shard }}" --of 3)"
+          node tools/ci/shard-go-packages.mjs --check --of 4
+          packages="$(node tools/ci/shard-go-packages.mjs --shard "${{ matrix.shard }}" --of 4)"
           [ -n "$packages" ] || { echo "::error::Shard ${{ matrix.shard }} has no packages."; exit 1; }
           echo "$packages"
           # shellcheck disable=SC2086
@@ -555,15 +556,14 @@ jobs:
         shell: pwsh
         run: ./tools/desktop/Test-Sidecar.ps1 -Check Acl
 
-  linux-gates:
-    # BL-441. Lint, vet, race tests against a known-failure baseline, and the web checks, on Linux.
-    # The Windows `build` job stays the correctness gate. A few tests are Windows-only and fail here;
-    # they are listed in docs/desktop/baseline-go-tests.txt and only a failure NOT in that file fails the job.
-    # RV-CI-1: skipped for a notes-only pull request (the `changes` job). Not part of `build`'s needs and not a required check, so a skip blocks nothing.
+  linux-lint:
+    # BL-441. Vet and lint on Linux. The Linux tests are the linux-tests shards; the gate over both is `linux-gates` below.
+    # The web checks are not repeated here: the `web` job above runs the same four commands (install, type check, tests, build).
+    # RV-CI-1: skipped for a notes-only pull request (the `changes` job).
     needs: changes
     if: ${{ needs.changes.outputs.code == 'true' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 20
     steps:
       - name: Check out the code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -580,8 +580,6 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
-          cache: npm
-          cache-dependency-path: web/package-lock.json
 
       - name: Go - vet
         run: go vet ./...
@@ -670,19 +668,40 @@ jobs:
       - name: Go - tests of the failure comparer
         run: node tools/ci/test-compare.mjs
 
-      - name: Go - tests (compared with the baseline)
+  # The Linux Go tests (CGO off, coverage profile), in 4 shards that run side by side. The shards use the same package split and weights file as
+  # go-race (a Linux run of the same tests), so each shard takes about a quarter of what the single linux-gates run took.
+  linux-tests:
+    name: linux-tests (${{ matrix.shard }}/4)
+    needs: changes
+    if: ${{ needs.changes.outputs.code == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Go - tests (shard ${{ matrix.shard }} of 4, compared with the baseline)
         env:
           CGO_ENABLED: "0"
-        # No -race here: budget tests (time, memory) fail under the race detector on the runner and made the gate flaky.
-        # The race run is the separate blocking job go-race.
-        # -skip: these two tests hang until the timeout on Linux (the blackbox host waits for a port that never frees).
-        # They are the only skips; every other Linux failure is in the baseline file.
-        # The baseline holds known failures, so go test exits 1 on every run. Tolerate that exit code here;
-        # the compare step below is the pass/fail gate. Fail here only when go test produced no JSON at all
-        # (build or setup problem) or exited with something other than a test failure (0 or 1).
         run: |
           set +e
-          go test -count=1 -timeout 25m -coverprofile=go-linux.cover -skip '^TestRunHost(KeepsRecordingWhenThePortIsBusyAndTakesItLater|StopWhileWaitingForAPortReturns)$' -json ./... > go-test.json
+          # The split is tested first, and a shard that comes back empty fails (it would otherwise run no tests and pass).
+          node tools/ci/test-shard.mjs || exit 1
+          node tools/ci/shard-go-packages.mjs --check --of 4 --weights tools/ci/go-race-shard-weights.json || exit 1
+          packages="$(node tools/ci/shard-go-packages.mjs --shard "${{ matrix.shard }}" --of 4 --weights tools/ci/go-race-shard-weights.json)"
+          [ -n "$packages" ] || { echo "::error::Linux test shard ${{ matrix.shard }} has no packages."; exit 1; }
+          echo "$packages"
+          # shellcheck disable=SC2086
+          go test -count=1 -timeout 25m -coverprofile=go-linux.cover -skip '^TestRunHost(KeepsRecordingWhenThePortIsBusyAndTakesItLater|StopWhileWaitingForAPortReturns)$' -json $packages > go-test.json
           code=$?
           echo "go test exit code: $code"
           if [ ! -s go-test.json ]; then echo "go test produced no JSON"; exit 1; fi
@@ -693,33 +712,38 @@ jobs:
         if: ${{ always() && hashFiles('go-linux.cover') != '' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: go-linux-cover
+          name: go-linux-cover-${{ matrix.shard }}
           path: go-linux.cover
           retention-days: 14
-
-      - name: Web - install
-        if: ${{ !cancelled() }}
-        working-directory: web
-        run: npm ci
-
-      - name: Web - type check
-        if: ${{ !cancelled() }}
-        working-directory: web
-        run: npm run check
-
-      - name: Web - tests
-        if: ${{ !cancelled() }}
-        working-directory: web
-        run: npm test
-
-      - name: Web - build
-        if: ${{ !cancelled() }}
-        working-directory: web
-        run: npm run build
 
       - name: Go - compare failures with the baseline
         if: ${{ always() && hashFiles('go-test.json') != '' }}
         run: node tools/ci/compare-go-failures.mjs --json go-test.json --baseline docs/desktop/baseline-go-tests.txt
+
+  linux-gates:
+    # REQUIRED CHECK on master (BL-745), next to `build`: keep this job id and no `name:`. Like `build` it never skips itself: it passes when
+    # lint and every Linux test shard passed, or when the changes job found only notes and they were skipped.
+    needs: [changes, linux-lint, linux-tests]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      CHANGES: ${{ needs.changes.result }}
+      CODE: ${{ needs.changes.outputs.code }}
+      LINT: ${{ needs.linux-lint.result }}
+      TESTS: ${{ needs.linux-tests.result }}
+    steps:
+      - name: Every Linux gate passed
+        shell: bash
+        run: |
+          echo "changes=$CHANGES code=$CODE linux-lint=$LINT linux-tests=$TESTS"
+          if [ "$CHANGES" != "success" ]; then echo "::error::The changes job did not succeed ($CHANGES)."; exit 1; fi
+          if [ "$CODE" = "true" ]; then want=success; elif [ "$CODE" = "false" ]; then want=skipped; else echo "::error::The changes job gave no answer (code='$CODE')."; exit 1; fi
+          bad=0
+          for pair in "linux-lint=$LINT" "linux-tests=$TESTS"; do
+            if [ "${pair#*=}" != "$want" ]; then echo "::error::${pair%%=*} is ${pair#*=}, expected $want."; bad=1; fi
+          done
+          exit $bad
 
 
   go-race:
@@ -727,10 +751,20 @@ jobs:
     # promotion pull request and shows red on develop. It fails on any "WARNING: DATA RACE" and on any test failure that is not in
     # docs/desktop/baseline-go-tests.txt (Linux known failures) or docs/desktop/baseline-go-race.txt (tests whose timing or budget
     # does not hold under -race; a known-slow test goes there, a real race never does).
+    #
+    # CI-SPEED: the run is split in 4 shards (tools/ci/shard-go-packages.mjs with tools/ci/go-race-shard-weights.json, the seconds each
+    # package takes under -race on a 4-core runner). Every package is in exactly one shard (--check, and an empty shard fails), each shard
+    # has the same -skip, -timeout, data-race grep and baseline comparison the single run had, and `build` needs every shard.
+    # The weights only balance the load; a missing or stale number makes a shard slower, it never drops a package.
+    name: go-race (${{ matrix.shard }}/4)
     needs: changes
     if: ${{ needs.changes.outputs.code == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - name: Check out the code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -740,12 +774,35 @@ jobs:
         with:
           go-version-file: go.mod
 
-      - name: Go - race detector (compared with the baselines)
+      - name: Go race build cache - where and which week
+        id: cachekey
+        run: |
+          echo "dir=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+          echo "week=$(date -u +%G-W%V)-$(go env GOVERSION)" >> "$GITHUB_OUTPUT"
+
+      - name: Go race build cache - restore
+        id: gocache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.cachekey.outputs.dir }}
+          key: go-race-build-${{ runner.os }}-shard${{ matrix.shard }}-${{ hashFiles('go.sum') }}-${{ steps.cachekey.outputs.week }}
+          restore-keys: |
+            go-race-build-${{ runner.os }}-shard${{ matrix.shard }}-${{ hashFiles('go.sum') }}-
+            go-race-build-${{ runner.os }}-shard${{ matrix.shard }}-
+
+      - name: Go - race detector (shard ${{ matrix.shard }} of 4, compared with the baselines)
         env:
           CGO_ENABLED: "1"
         run: |
           set +e
-          go test -race -count=1 -timeout 25m -skip '^TestRunHost(KeepsRecordingWhenThePortIsBusyAndTakesItLater|StopWhileWaitingForAPortReturns)$' -json ./... > go-race.json
+          # The split itself is tested first, and a shard that comes back empty fails (it would otherwise run no tests and pass).
+          node tools/ci/test-shard.mjs || exit 1
+          node tools/ci/shard-go-packages.mjs --check --of 4 --weights tools/ci/go-race-shard-weights.json || exit 1
+          packages="$(node tools/ci/shard-go-packages.mjs --shard "${{ matrix.shard }}" --of 4 --weights tools/ci/go-race-shard-weights.json)"
+          [ -n "$packages" ] || { echo "::error::Race shard ${{ matrix.shard }} has no packages."; exit 1; }
+          echo "$packages"
+          # shellcheck disable=SC2086
+          go test -race -count=1 -timeout 25m -skip '^TestRunHost(KeepsRecordingWhenThePortIsBusyAndTakesItLater|StopWhileWaitingForAPortReturns)$' -json $packages > go-race.json
           code=$?
           echo "go test -race exit code: $code"
           if [ ! -s go-race.json ]; then echo "::error::go test -race produced no JSON"; exit 1; fi
@@ -763,9 +820,16 @@ jobs:
         if: ${{ failure() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: go-race-json
+          name: go-race-json-shard${{ matrix.shard }}
           path: go-race.json
           retention-days: 7
+
+      - name: Go race build cache - save (master and develop pushes, once a week)
+        if: ${{ success() && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop') && steps.gocache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.cachekey.outputs.dir }}
+          key: go-race-build-${{ runner.os }}-shard${{ matrix.shard }}-${{ hashFiles('go.sum') }}-${{ steps.cachekey.outputs.week }}
 
 
   powershell-syntax:

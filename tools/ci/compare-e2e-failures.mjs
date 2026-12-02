@@ -1,5 +1,9 @@
 // Compares a Playwright JSON report of the e2e suite (tools/e2e) with tools/ci/e2e-linux-known-failures.txt.
 //   node tools/ci/compare-e2e-failures.mjs --json report.json --baseline tools/ci/e2e-linux-known-failures.txt [--out summary.md]
+// Sharded run: pass --json once per shard (--json r1.json --json r2.json ...). The reports are merged into one result: tests, failures, skips and
+// run errors are summed, the baseline and --max-skipped apply to the sum. Every file must be there and be valid JSON (a missing or unreadable
+// shard report is exit 2, never a pass), and every file must hold at least one test unless --allow-empty-inputs is given (only for a by-hand run
+// with a title filter, where a shard can honestly have nothing to run). The same file twice is exit 2.
 // Failure name: "<spec file> > <test title>". A test that fails, times out or is interrupted counts. A skipped test does not.
 // A test that passed only on a retry (flaky) counts as a failure too: the suite runs with no retries, so a flaky test is a bug to fix.
 // A test with no result at all (never started: the run was interrupted) or with an interrupted result counts as a failure. An error
@@ -8,6 +12,7 @@
 // Exit 0: no failure outside the baseline. Exit 1: prints "NEW FAILURE <name>" per line. Exit 2: bad input, or a report with no
 // tests in it (an empty run must not look green). A baseline line that now passes prints a ::notice:: and is NOT an error (trim by hand).
 import fs from 'node:fs';
+import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 /** Walks the report and returns every test with its file, title and final status. */
@@ -31,6 +36,11 @@ export function readReport(report) {
   return tests;
 }
 
+/** Merges the JSON reports of the shards of one run into one report: suites and run errors are joined. */
+export function mergeReports(reports) {
+  return { suites: reports.flatMap((r) => r.suites || []), errors: reports.flatMap((r) => r.errors || []) };
+}
+
 export function compare(report, baselineText, maxSkipped = Infinity) {
   const tests = readReport(report);
   const baseline = new Set(baselineText.split('\n').map((s) => s.trim()).filter((s) => s && !s.startsWith('#')));
@@ -47,11 +57,20 @@ export function compare(report, baselineText, maxSkipped = Infinity) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const args = process.argv.slice(2);
   const opt = (n) => { const i = args.indexOf(n); return i < 0 ? null : args[i + 1]; };
-  const jsonFile = opt('--json'), baselineFile = opt('--baseline'), out = opt('--out');
+  const jsonFiles = args.flatMap((a, i) => (a === '--json' ? [args[i + 1]] : []));
+  const baselineFile = opt('--baseline'), out = opt('--out');
+  const allowEmptyInputs = args.includes('--allow-empty-inputs');
   const maxSkipped = opt('--max-skipped') === null ? Infinity : Number(opt('--max-skipped'));
-  if (!jsonFile || !baselineFile) { console.error('usage: --json <report.json> --baseline <file> [--out summary.md] [--max-skipped N]'); process.exit(2); }
-  let report;
-  try { report = JSON.parse(fs.readFileSync(jsonFile, 'utf8')); } catch (e) { console.error(`cannot read ${jsonFile}: ${e.message}`); process.exit(2); }
+  if (!jsonFiles.length || jsonFiles.some((f) => !f || f.startsWith('--')) || !baselineFile) { console.error('usage: --json <report.json> [--json <more.json> ...] --baseline <file> [--out summary.md] [--max-skipped N] [--allow-empty-inputs]'); process.exit(2); }
+  if (new Set(jsonFiles.map((f) => path.resolve(f))).size !== jsonFiles.length) { console.error('The same report file is given twice.'); process.exit(2); }
+  const reports = [];
+  for (const jsonFile of jsonFiles) {
+    let one;
+    try { one = JSON.parse(fs.readFileSync(jsonFile, 'utf8')); } catch (e) { console.error(`cannot read ${jsonFile}: ${e.message}`); process.exit(2); }
+    if (jsonFiles.length > 1 && !allowEmptyInputs && readReport(one).length === 0) { console.error(`${jsonFile} has no tests: that shard did not run.`); process.exit(2); }
+    reports.push(one);
+  }
+  const report = mergeReports(reports);
   const baselineText = fs.existsSync(baselineFile) ? fs.readFileSync(baselineFile, 'utf8') : '';
   const r = compare(report, baselineText, maxSkipped);
   if (r.total === 0) { console.error('The report has no tests: the run did not happen.'); process.exit(2); }
@@ -59,7 +78,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   for (const f of r.fresh) console.log(`NEW FAILURE ${f}`);
   for (const e of r.errors) console.log(`RUN ERROR ${e}`);
   if (r.tooManySkipped) console.log(`TOO MANY SKIPPED ${r.skipped} tests skipped, the limit is ${maxSkipped}`);
-  const summary = `### e2e failures vs baseline\n\n| | count |\n|---|---|\n| tests | ${r.total} |\n| passed | ${r.passed} |\n| skipped | ${r.skipped} |\n| failing now | ${r.failures.length} |\n| in baseline | ${r.baselineSize} |\n| new | ${r.fresh.length} |\n| baseline now passing | ${r.stale.length} |\n`;
+  const merged = jsonFiles.length > 1 ? `| reports merged | ${jsonFiles.length} |\n` : '';
+  const summary = `### e2e failures vs baseline\n\n| | count |\n|---|---|\n${merged}| tests | ${r.total} |\n| passed | ${r.passed} |\n| skipped | ${r.skipped} |\n| failing now | ${r.failures.length} |\n| in baseline | ${r.baselineSize} |\n| new | ${r.fresh.length} |\n| baseline now passing | ${r.stale.length} |\n`;
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary + (r.fresh.length ? '\n' + r.fresh.map((f) => `- NEW FAILURE \`${f}\``).join('\n') + '\n' : '') + (r.errors.length ? '\n' + r.errors.map((e) => `- RUN ERROR ${e}`).join('\n') + '\n' : '') + (r.tooManySkipped ? `\n- TOO MANY SKIPPED: ${r.skipped}, limit ${maxSkipped}\n` : ''));
   if (out) fs.writeFileSync(out, summary);
   console.log(`${r.total} tests, ${r.failures.length} failing, ${r.baselineSize} in baseline, ${r.fresh.length} new`);

@@ -146,6 +146,9 @@ func New(repo audit.Repository, assets fs.FS, token string, demo bool, options .
 	if h.bb != nil && h.servers != nil {
 		h.bb.stagingRoot = h.servers.deps.StagingRoot
 	}
+	if h.servers != nil && h.servers.deps.Prune {
+		time.AfterFunc(pruneStartDelay, h.srvPruneKick)
+	}
 	if demo {
 		// The demo keeps its saved connections in memory and reads from canned rows, so the SQL Server and MongoDB screens work without a server.
 		now := time.Now().UTC()
@@ -348,7 +351,7 @@ func (h *handler) serveAsset(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *handler) testConnection(w http.ResponseWriter, r *http.Request) {
-	if !h.tests.allow() {
+	if !h.testsAllow(r) {
 		writeError(w, http.StatusTooManyRequests, "Too many connection tests in the last minute. Wait a minute, then test again.")
 		return
 	}

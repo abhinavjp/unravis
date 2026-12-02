@@ -55,6 +55,7 @@ func wireServers(demo bool, getenv func(string) string, bb server.BlackboxStore)
 	return []server.Option{server.WithServers(server.ServersDeps{
 		Reg: reg, Svc: svc, StagingRoot: root,
 		AuditPath: filepath.Join(filepath.Dir(reg.Path()), "servers-audit.jsonl"),
+		Prune:     true, // SWP-1129-2: old pulled folders are cleaned up at start and after each pull
 	})}
 }
 

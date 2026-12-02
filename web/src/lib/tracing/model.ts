@@ -36,6 +36,46 @@ export interface TracingWindow {
 export interface TracingSourceRef { sourceId: string; label: string; noFile?: true; capped?: true }
 
 /**
+ * What the case holds for one listed source, by the server's own count (BL-880):
+ * in-window (some of its time range is inside the window), outside (imported, none of it inside), imported (imported but no time
+ * range was recorded), not-imported, unmatched (the case holds files nobody named, so this source cannot be told from them),
+ * connection (a live connection: the timeline shows saved data only), failed (the file was tried; `reason` says why), not-read (past the cap).
+ */
+export type TracingSourceStateName = 'in-window' | 'outside' | 'imported' | 'not-imported' | 'unmatched' | 'connection' | 'failed' | 'not-read';
+export interface TracingSourceState {
+  sourceId: string;
+  state: TracingSourceStateName;
+  importer?: string;
+  files?: number;
+  rows?: number;
+  /** RFC3339: the time range the source's files recorded. Present for in-window and outside. */
+  from?: string;
+  to?: string;
+  /** The reason id of a failure (the page puts it in words). */
+  reason?: string;
+  fileName?: string;
+}
+
+const STATE_NAMES: readonly string[] = ['in-window', 'outside', 'imported', 'not-imported', 'unmatched', 'connection', 'failed', 'not-read'];
+
+function parseSourceStates(value: unknown): TracingSourceState[] {
+  if (!Array.isArray(value)) return [];
+  const out: TracingSourceState[] = [];
+  for (const item of value) {
+    if (!isObject(item) || !isText(item.sourceId) || !isText(item.state) || !STATE_NAMES.includes(item.state)) continue;
+    const state: TracingSourceState = { sourceId: item.sourceId, state: item.state as TracingSourceStateName };
+    if (isText(item.importer) && item.importer !== '') state.importer = item.importer;
+    if (isNumber(item.files) && item.files > 0) state.files = Math.floor(item.files);
+    if (isNumber(item.rows) && item.rows > 0) state.rows = Math.floor(item.rows);
+    if (isText(item.from) && isParseableDate(item.from) && isText(item.to) && isParseableDate(item.to)) { state.from = item.from; state.to = item.to; }
+    if (isText(item.reason) && item.reason !== '') state.reason = item.reason;
+    if (isText(item.fileName) && item.fileName !== '') state.fileName = item.fileName;
+    out.push(state);
+  }
+  return out;
+}
+
+/**
  * The server bucket is `{start,count,errors?}`; SQL and IIS have no 5xx, so `errors` is absent there and
  * `parseTracing` fills it with 0. The server also sends `end` and `clipped`; both are kept when readable,
  * because a clipped edge bucket covers only start..end and its count must be divided by those covered
@@ -131,6 +171,8 @@ export interface TracingResponse {
   window: TracingWindow;
   lanes: TracingLane[];
   sources: TracingSourceRef[];
+  /** One entry per listed source, saying what the case holds for it. Absent from an older server. */
+  sourceStates?: TracingSourceState[];
   allLanesStored: boolean;
   mixedConsistency: boolean;
   /** Server-derived (true when any lane is truncated); `parseTracing` only falls back when the field is missing. */
@@ -366,6 +408,7 @@ export function parseTracing(raw: unknown): TracingResponse {
     window,
     lanes,
     sources: parseSourceRefs(raw.sources),
+    ...(Array.isArray(raw.sourceStates) ? { sourceStates: parseSourceStates(raw.sourceStates) } : {}),
     allLanesStored: raw.allLanesStored === true,
     mixedConsistency,
     truncated,

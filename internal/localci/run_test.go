@@ -791,13 +791,13 @@ func TestDryRunFastGatePlan(t *testing.T) {
 			t.Errorf("%s status %s", j.ID, j.Status)
 		}
 	}
-	for _, want := range []string{"go", "web", "lint", "fast-build"} {
+	for _, want := range []string{"go", "go-tests", "go-cover", "ci-tools", "web", "lint", "fast-build"} {
 		if !ids[want] {
 			t.Errorf("plan lacks job %s: %v", want, ids)
 		}
 	}
 	out := log.String()
-	for _, want := range []string{"job go:", "uses actions/checkout", "uses actions/setup-go", "uses actions/setup-node", "uses actions/cache/restore", "run bash", "needs go,web"} {
+	for _, want := range []string{"job go:", "uses actions/checkout", "uses actions/setup-go", "uses actions/setup-node", "uses actions/cache/restore", "run bash", "job go-tests:", "job ci-tools:", "job go-cover:"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("plan lacks %q:\n%s", want, out)
 		}

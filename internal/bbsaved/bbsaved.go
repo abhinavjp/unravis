@@ -149,6 +149,25 @@ func (s *Store) List() ([]Entry, error) {
 	return out, nil
 }
 
+// KeepPaths lists every place on disk that the entries read from: the location of each folder or share entry (and of any kind other than a
+// URL, so a new kind is kept until someone decides otherwise), and the canonical spelling when it differs. The cleanup of pulled files
+// keeps whatever these paths lead to. A URL entry is not a path and is left out.
+func KeepPaths(entries []Entry) []string {
+	var out []string
+	for _, e := range entries {
+		if e.Kind == blackbox.LocURL {
+			continue
+		}
+		if strings.TrimSpace(e.Location) != "" {
+			out = append(out, e.Location)
+		}
+		if strings.TrimSpace(e.Canon) != "" && !strings.EqualFold(e.Canon, e.Location) {
+			out = append(out, e.Canon)
+		}
+	}
+	return out
+}
+
 // Get returns one entry.
 func (s *Store) Get(id string) (Entry, error) {
 	v, err := s.read()

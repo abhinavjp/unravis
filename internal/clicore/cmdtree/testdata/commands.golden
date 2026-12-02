@@ -16,6 +16,7 @@ unravis audit timelines |
 unravis audit | 
 unravis blackbox inspect | --from string, --group string, --input string, --max-bytes int64, --offline bool, --samples int, --summary bool, --to string
 unravis blackbox | 
+unravis capabilities | 
 unravis cases list | --archived bool, --offset int
 unravis cases show | 
 unravis cases | 

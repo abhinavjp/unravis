@@ -114,7 +114,7 @@ func (b *Bridge) call(ctx context.Context, name string, raw json.RawMessage) (an
 		if err := strictArgs(raw, &struct{}{}); err != nil {
 			return nil, err
 		}
-		return map[string]any{"guide": investigationGuide}, nil
+		return map[string]any{"guide": guideAnswer()}, nil
 	case "audit_list_sources":
 		if err := strictArgs(raw, &struct{}{}); err != nil {
 			return nil, err

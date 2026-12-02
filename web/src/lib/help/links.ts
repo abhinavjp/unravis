@@ -11,7 +11,7 @@ export type HelpTarget =
 export const UNLISTED_PAGES: readonly string[] = ['guided-analysis', 'manual-tools'];
 
 export const PAGE_ORDER: readonly string[] = [
-  'index', 'getting-started', 'install', 'cases', 'sources', 'blackbox',
+  'index', 'getting-started', 'install', 'cases', 'sources', 'blackbox', 'connect-ai',
   'upgrade-and-uninstall', 'troubleshooting', 'security', 'logs',
 ];
 

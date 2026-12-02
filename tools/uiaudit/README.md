@@ -16,7 +16,9 @@ npm ci
 npx playwright install chromium          # once
 node run-audit.mjs                       # all screens, about 20 minutes
 node run-audit.mjs --only p1-home,x-where-is-it
+node run-audit.mjs --shard 2/3           # every 3rd screen of the name-sorted list, starting at the 2nd (also UIAUDIT_SHARD=2/3)
 node run-audit.mjs --report-only         # rebuild REPORT.md from the last run's data
+node merge-shards.mjs --out report --expect 3 <shard report dir> ...   # one report and verdict from the reports of all shards
 ```
 
 `run-audit.mjs` builds the demo exe with Go when `UNRAVIS_EXE` is not set, and the setup window's capture build
@@ -88,8 +90,11 @@ npx playwright test -c playwright.selftest.config.ts   # lib/page-checks.js find
 ## CI
 
 `.github/workflows/ui-audit.yml` runs the audit on Linux (ubuntu-24.04) and on Windows (windows-2022): by hand, weekly, and on
-pull requests that change `tools/uiaudit` or the workflow itself. It uploads `report/` as an artifact per system and prints the
-verdict in the job summary. It is not a check on every pull request (about 20 minutes). On Linux the Windows-only screens are
+pull requests that change `tools/uiaudit` or the workflow itself. It is not a check on every pull request (about 20 minutes on one runner).
+Each system runs in 3 shards (`--shard N/3`; every screen is in exactly one shard, an empty shard fails). The job `audit (<os>)` merges the 3
+shard reports with `merge-shards.mjs` into one REPORT.md and one verdict, uploads it as the artifact `ui-audit-report-<os>` and prints the verdict
+in the job summary. The merge fails when a shard did not run, did not upload, or ended in anything but success, so a split can never let a screen
+through unchecked. The checker tests and the self-test run in shard 1, the strict-CSP run in shard 2. On Linux the Windows-only screens are
 reported as not reached (see BL-441 for the Linux test baseline).
 
 ## Width survey (not part of the gate)
