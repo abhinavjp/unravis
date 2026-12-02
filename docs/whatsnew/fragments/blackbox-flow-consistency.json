@@ -20,6 +20,6 @@
     "The Blackbox status says which databases need a fix, and every status word starts with a capital letter.",
     "\"MongoDB\" is written the same way across the Blackbox screens.",
     "Each database card has a \"Change\" entry that opens the same step used when the Blackbox was set up, with your current values filled in.",
-    "The \"Zip file built\" screen gives plain numbered steps and says the read key is shown once, on that server."
+    "The screen shown after you build the Blackbox file gives plain numbered steps for the other server, and says the key is shown only once."
   ]
 }
