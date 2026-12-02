@@ -11,6 +11,7 @@ The catalogue is in `.dev/scenarios/groups` (g01 to g12). Status words:
 Totals: 179 covered, 2 expected-fail, 54 manual-only, 0 not yet automated, 235 scenarios. The main suite declares 326 tests in `specs/` (plus the guided ones in `archive/guided/`); a full run executes 329 because some tests are generated in a loop. Checked 2026-11-03: 329 run, 0 unexpected.
 Extra ids with no catalogue entry (IMP-01 to IMP-04, the file import fixtures) are in `specs/imports.spec.ts`.
 Extra ids TRACE-01 to TRACE-16 (the timeline screen) are in `specs/tracing-screen.spec.ts`; HAND-01 to HAND-19 (guided unlisted, timeline bar hand-off) are in `specs/tracing-handoff.spec.ts`. All 35 run live; none is `test.fixme`. They have no catalogue entry, so they are not in the scenario totals.
+Extra ids HOSTFLOW-01 to HOSTFLOW-09 (the same computer made and changed in every place) are in `specs/computer-flows.spec.ts`; SCRGAP-01 to SCRGAP-05 (screens that had no spec) are in `specs/screen-gaps.spec.ts`. They run against the DEMO build only, so they prove the page and the server contract, not the owner's live data. Seven HOSTFLOW tests are `test.fixme` (they assert the wanted behaviour and fail today for the right reason); switch them on after the computer-flow fixes listed in `docs/ui/computer-flows-audit.md` land. They are not in the totals above.
 A scenario id with a letter after it (for example SRC-07a) is an extra check that belongs to the same scenario; it has its own row under the scenario and is not counted in the totals. A "covered (...)" status names the part of the scenario that cannot be run in the demo; the reasons are in `.dev/reports/e2e-ui-2.md`.
 
 ## How to run
@@ -554,3 +555,27 @@ The archive suite runs before a release and on a schedule, not in the default ru
 | UIFIX-31d | ui-layout.spec.ts | covered |
 | UIFIX-31e | ui-layout.spec.ts | covered |
 | UIFIX-32 | ui-layout.spec.ts | covered |
+| HOSTFLOW-01 | computer-flows.spec.ts | covered (demo only) |
+| HOSTFLOW-02a | computer-flows.spec.ts | covered (demo only) |
+| HOSTFLOW-02b | computer-flows.spec.ts | covered (demo only) |
+| HOSTFLOW-02c | computer-flows.spec.ts | covered (demo only) |
+| HOSTFLOW-02d | computer-flows.spec.ts | covered (demo only) |
+| HOSTFLOW-03 | computer-flows.spec.ts | covered (demo only) |
+| HOSTFLOW-04 | computer-flows.spec.ts | covered (demo only) |
+| HOSTFLOW-05a | computer-flows.spec.ts | covered (demo only) |
+| HOSTFLOW-05b | computer-flows.spec.ts | covered (demo only) |
+| HOSTFLOW-05c | computer-flows.spec.ts | covered (demo only) |
+| HOSTFLOW-05d | computer-flows.spec.ts | covered (demo only) |
+| HOSTFLOW-06 | computer-flows.spec.ts | covered (demo only) |
+| HOSTFLOW-07a | computer-flows.spec.ts | covered (demo only) |
+| HOSTFLOW-08 | computer-flows.spec.ts | covered (demo only) |
+| HOSTFLOW-07b | computer-flows.spec.ts | fixme (Redis log needs a zone in the popup; BL-CF-02) |
+| HOSTFLOW-07c | computer-flows.spec.ts | fixme (Redis log needs a zone in the wizard; BL-CF-02) |
+| HOSTFLOW-08b | computer-flows.spec.ts | fixme (page and server judge a Windows zone alike; BL-CF-03) |
+| HOSTFLOW-09a | computer-flows.spec.ts | fixme (the server reason is shown in the popup, for 400 and 500; BL-CF-01) |
+| HOSTFLOW-09b | computer-flows.spec.ts | fixme (the server reason is shown in the wizard, for 400 and 500; BL-CF-01) |
+| SCRGAP-01 | screen-gaps.spec.ts | covered (demo only) |
+| SCRGAP-02 | screen-gaps.spec.ts | covered (demo only) |
+| SCRGAP-03 | screen-gaps.spec.ts | covered (demo only) |
+| SCRGAP-04 | screen-gaps.spec.ts | covered (demo only) |
+| SCRGAP-05 | screen-gaps.spec.ts | covered (demo only) |
