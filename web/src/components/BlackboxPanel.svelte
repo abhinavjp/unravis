@@ -6,7 +6,7 @@
     applyWait, blackboxApi, defaultSettings, fieldProblemNow, needsReload, pcControls, refusalText, settingsChanges, settingsProblem, shownTime, wholePercent,
     type BlackboxItem, type BlackboxList, type Settings, type SettingsProblem, type SnapshotAnswer, type ThisPc, shownBytes
   } from '../lib/blackbox';
-  import { BB_REFUSAL, BB_TEXT as T, ageWords, applyChangePart, intervalWords, stateNextFor } from '../lib/copy/blackboxCopy';
+  import { BB_REFUSAL, BB_TEXT as T, ageWords, applyChangePart, intervalWords } from '../lib/copy/blackboxCopy';
   import Drawer from './Drawer.svelte';
   import Sticker from './BlackboxSticker.svelte';
   import PlaceWizard from './BlackboxPlaceWizard.svelte';
@@ -26,6 +26,7 @@
   import Tour from './Tour.svelte';
   import { connectStepFromCards, fullStepsFor, markConnectSeen, markTourSeen, shouldOpenConnect, tourIsOpen, withConnectStep, type TourStep } from '../lib/blackboxTour';
   import { techCards } from '../lib/blackboxStatus';
+  import { nextLineFor } from '../lib/blackboxHeadline';
   import { TOUR_TEXT as TT } from '../lib/copy/blackboxTourCopy';
   import { chartsTour, startFullTour, tourRequest } from '../lib/blackboxTourRun.svelte';
   import WizardDialog from './blackboxWizard/WizardDialog.svelte';
@@ -553,7 +554,7 @@
           <section class="bb-block" aria-labelledby="bb-pop-title">
             <p class="bb-ready"><strong>{item.state.readiness}</strong>{#if item.state.state === 'unreachable' || item.state.state === 'not-found'}<span class="bb-ready-why">{T.failHeadline}</span>{/if}</p>
             <p>{item.state.detail}</p>
-            <p class="bb-next">{stateNextFor(item.state, item.thisPc, item.kind)}</p>
+            <p class="bb-next">{nextLineFor(item.state, item.thisPc, item.kind, techCards(item, thisPc, (iso) => shownTime(iso, timeZone.zone)))}</p>
             {#if footnote(item)}<p class="bb-note bb-foot">{footnote(item)}</p>{/if}
             <dl class="bb-facts">
               <div><dt>{T.rowReachedBy}</dt><dd>{kindWord(item)}: {item.location}</dd></div>

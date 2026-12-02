@@ -205,18 +205,18 @@ const EVENT_LEVELS: Record<string, string> = { '1': 'Critical', '2': 'Error', '3
 /** Plain names for the Redis and MongoDB groups only, so a field like "state" or "ops" is not renamed in other groups. */
 const SERVICE_FIELD_NAMES: Record<string, string> = {
   // MongoDB (mongo.status, mongo.cache, mongo.repl, mongoOps)
-  uptimeSec: 'Mongo running time', connCurrent: 'Mongo connections used', connAvailable: 'Mongo connections free',
-  memResidentBytes: 'Mongo memory in use', memVirtualBytes: 'Mongo virtual memory',
-  netInBytesPerSec: 'Mongo network received', netOutBytesPerSec: 'Mongo network sent',
-  queryPerSec: 'Mongo reads', insertPerSec: 'Mongo inserts', updatePerSec: 'Mongo updates', deletePerSec: 'Mongo deletes',
-  getmorePerSec: 'Mongo cursor reads', commandPerSec: 'Mongo commands', pageFaultsPerSec: 'Mongo page faults',
+  uptimeSec: 'MongoDB running time', connCurrent: 'MongoDB connections used', connAvailable: 'MongoDB connections free',
+  memResidentBytes: 'MongoDB memory in use', memVirtualBytes: 'MongoDB virtual memory',
+  netInBytesPerSec: 'MongoDB network received', netOutBytesPerSec: 'MongoDB network sent',
+  queryPerSec: 'MongoDB reads', insertPerSec: 'MongoDB inserts', updatePerSec: 'MongoDB updates', deletePerSec: 'MongoDB deletes',
+  getmorePerSec: 'MongoDB cursor reads', commandPerSec: 'MongoDB commands', pageFaultsPerSec: 'MongoDB page faults',
   queueReaders: 'Reads waiting', queueWriters: 'Writes waiting', activeReaders: 'Reads running', activeWriters: 'Writes running',
-  asserts: 'Mongo asserts',
-  cacheBytes: 'Mongo cache in use', cacheDirtyBytes: 'Mongo cache not yet saved', cacheMaxBytes: 'Mongo cache size',
-  cacheUsedPct: 'Mongo cache full', cacheDirtyPct: 'Mongo cache not yet saved (share)',
+  asserts: 'MongoDB asserts',
+  cacheBytes: 'MongoDB cache in use', cacheDirtyBytes: 'MongoDB cache not yet saved', cacheMaxBytes: 'MongoDB cache size',
+  cacheUsedPct: 'MongoDB cache full', cacheDirtyPct: 'MongoDB cache not yet saved (share)',
   ticketsReadOut: 'Read slots in use', ticketsReadAvail: 'Read slots free', ticketsWriteOut: 'Write slots in use', ticketsWriteAvail: 'Write slots free',
   myState: 'Replica role', state: 'Replica member state', electionCount: 'Replica elections', health: 'Replica member health', lagSec: 'Replica lag', pingMs: 'Replica ping time',
-  serverStatusMs: 'Mongo answer time', ops: 'Operations running now', longestMs: 'Longest operation', profileLevel: 'Slow-work log level',
+  serverStatusMs: 'MongoDB answer time', ops: 'Operations running now', longestMs: 'Longest operation', profileLevel: 'Slow-work log level',
   slowCount: 'Slow operations', slowMaxMs: 'Slowest operation',
   // Redis (redis.numbers)
   uptime_in_seconds: 'Redis running time', connected_clients: 'Redis clients connected', blocked_clients: 'Redis clients waiting', maxclients: 'Redis client limit',

@@ -1,5 +1,6 @@
 import type { PageState, SettingsProblem, TargetsProblem } from '../blackbox';
 import type { LintEntry } from './copylint';
+import { NAME_COPY } from './blackboxNameCopy';
 
 /**
  * Every word of the Blackbox panel. Plain sentences: say what happened, then what to do. The state labels and the
@@ -227,12 +228,12 @@ export const BB_TEXT = {
   popBusy: 'Please let the current action finish first.',
 
   nameHeading: 'Name it',
-  nameLabel: 'Name',
+  nameLabel: NAME_COPY.label,
   nameHelp: 'Used in file names, for example unravis-blackbox-sql-prod-01.zip. Letters, numbers and dashes. Keep it the same as the server name so cases find it easily.',
   nameProblems: {
-    empty: 'Type a name.',
-    long: 'Use 63 characters or fewer.',
-    chars: 'Use letters, numbers and dashes only, starting with a letter or number.'
+    empty: NAME_COPY.empty,
+    long: NAME_COPY.long,
+    chars: NAME_COPY.chars
   } as Record<string, string>,
 
   whereHeading: 'Where should it run?',
@@ -403,8 +404,8 @@ export const BB_TEXT = {
   addWhere: 'Where is it?',
   addPlace: 'Folder, network share, or address and port',
   addPlaceHelp: 'A folder such as D:\\UnravisBlackbox, a share such as \\\\web-c\\UnravisBlackbox, or an address such as http://web-a:7788. Unravis reads it as the account it runs as, which needs read access only. It does not scan the network.',
-  addName: 'Name (optional)',
-  addNameHelp: 'Leave it empty to use the name the Blackbox gives itself.',
+  addName: NAME_COPY.label,
+  addNameHelp: NAME_COPY.optionalNote + ' ' + NAME_COPY.hint,
   addKey: 'Read key (for an address)',
   addKeyHelp: 'Made at install and shown once on that Blackbox. It is saved sealed on this PC with Windows data protection, never shown again, and never put in a case file.',
   addKeyShow: 'Show what I type',
@@ -474,7 +475,7 @@ export const BB_TEXT = {
 
   /* use in a case (wireframe 35) */
   caseUseTitle: 'Use in a case',
-  caseUseIntro: 'A case can take its host readings for Step 9 from one Blackbox. The case keeps only the name, never the address, the folder or the read key.',
+  caseUseIntro: 'A case reads one Blackbox for Step 9. The case keeps only the name, never the address, the folder or the read key.',
   caseUseNoCase: 'Open a case first. Then this Blackbox can be used in it.',
   caseUseNotPlaced: 'This Blackbox is not placed yet, so a case cannot use it.',
   caseUseNotReadable: 'This Blackbox cannot be read right now, so a case cannot use it yet. Fix that first, then use it here.',
@@ -483,7 +484,7 @@ export const BB_TEXT = {
   caseUseStop: 'Stop using it in this case',
   caseUseChecking: 'Looking at the case.',
   caseUseOn: 'This case uses this Blackbox for Step 9.',
-  caseUseOther: (name: string) => 'This case already uses ' + name + '. A case reads one Blackbox. Stop using that one first.',
+  caseUseOther: (name: string) => 'This case already reads ' + name + '. A case reads one Blackbox. Stop using that one first.',
   caseUseAdded: 'Added. Step 9 reads this Blackbox the next time the case is investigated.',
   caseUseRemoved: 'Removed from this case. The Blackbox and its recordings are as they were.',
   caseUseNext: 'Try again. If it fails again, close and reopen this page.',

@@ -50,15 +50,15 @@ test('the server sentence and the last good read are shown, formatted by the cal
 test('collector off keeps the switched-off card with no action', () => {
   const p = pc({ redisState: 'ok', settings: { name: 'web-a', redis: {}, collectors: { 'redis.info': { on: false } } } });
   const c = card(p);
-  assert.equal(c.word, 'switched off'); assert.equal(c.action, undefined);
+  assert.equal(c.word, 'Switched off'); assert.equal(c.action, undefined);
 });
 
 test('no redisState, or a Blackbox on another server, keeps the old card', () => {
   for (const c of [card(pc()), card(pc({ redisState: 'ok' }), item(false))]) {
     if (c === undefined) continue;
-    assert.equal(c.word, 'set to record'); assert.equal(c.tone, 'idle'); assert.equal(c.note, BBS_TEXT.redisNote); assert.equal(c.action, undefined);
+    assert.equal(c.word, 'Set to record'); assert.equal(c.tone, 'idle'); assert.equal(c.note, BBS_TEXT.redisNote); assert.equal(c.action, undefined);
   }
-  assert.equal(card(pc()).word, 'set to record');
+  assert.equal(card(pc()).word, 'Set to record');
   assert.equal(techCards(item(false), pc({ redisState: 'ok' }), when).some((c) => c.id === 'redis'), false);
 });
 

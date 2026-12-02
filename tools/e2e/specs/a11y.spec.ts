@@ -196,7 +196,7 @@ test('A11Y-03: the add form fields have labels and descriptions that exist, and 
   const dialog = await openBlackbox(page);
   await dialog.getByRole('button', { name: 'Add one by folder, share or address' }).click();
   const where = dialog.getByLabel('Folder, network share, or address and port');
-  const name = dialog.getByLabel('Name (optional)');
+  const name = dialog.getByLabel('Name', { exact: true });
   await expect(where).toBeVisible();
   await where.fill('http://web-x:7788');
   const key = dialog.getByLabel('Read key (for an address)');
@@ -240,7 +240,7 @@ test('A11Y-03b: changing the location makes the key field appear and vanish with
   }
   const pos = (re: RegExp) => order.findIndex((l) => re.test(l));
   expect(pos(/Folder, network share/), order.join(' > ')).toBe(0);
-  expect(pos(/Name \(optional\)|^$/)).toBeGreaterThan(-1);
+  expect(pos(/^Name$|^$/)).toBeGreaterThan(-1);
   expect(pos(/Add to the list/), order.join(' > ')).toBeGreaterThan(pos(/Folder, network share/));
 });
 
