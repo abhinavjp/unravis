@@ -88,7 +88,7 @@ test('saveHosts refuses a bad name before any call, and reports a locked key', a
   assert.deepEqual(await hosts.saveHosts(['ok', 'not valid'], api), { ok: false, reason: 'label' });
   assert.equal(api.gets, 0);
   const locked = fakeApi([], { putStatus: 423 });
-  assert.deepEqual(await hosts.saveHosts(['WEB01'], locked), { ok: false, reason: 'locked' });
+  assert.deepEqual(await hosts.saveHosts(['WEB01'], locked), { ok: false, reason: 'locked', message: 'locked', status: 423 });
   const down = fakeApi([], { getFails: true });
   assert.deepEqual(await hosts.saveHosts(['WEB01'], down), { ok: false, reason: 'failed' });
 });

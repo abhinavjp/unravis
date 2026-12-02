@@ -439,8 +439,8 @@ func TestImportCheckNeedsYearBesideComputer(t *testing.T) {
 	id := e.newCase("Check, needs year and computer")
 	_, done := startedCheck(t, e, id, e.upload(checkPath(id), nil, &upload{"server_log.txt", checkRedisYearless}))
 	v := onlyVerdict(t, done)
-	if !v.NeedsYear || v.Importer != "redis-log" || v.Verdict != verdictNoComputer {
-		t.Fatalf("verdict = %+v, want no-computer with needsYear for redis-log", v)
+	if !v.NeedsYear || v.Importer != "redis-log" || v.Verdict != verdictNoComputer || !v.NeedsZone {
+		t.Fatalf("verdict = %+v, want no-computer with needsYear and needsZone for redis-log (its times are in the computer's own clock)", v)
 	}
 	if n := len(e.importsOf(id)); n != 0 {
 		t.Fatalf("a check stored %d imports", n)
