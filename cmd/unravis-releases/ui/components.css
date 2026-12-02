@@ -610,3 +610,4 @@ tr[hidden]{display:none}
 .branch-switch a{text-decoration:none}
 .branch-verdict{margin:4px 0 0}
 .branch-runs .run-where{max-width:48ch;overflow-wrap:anywhere}
+.chip a[data-clear]{display:inline-flex;align-items:center;justify-content:center;min-width:24px;min-height:24px;margin:-4px -7px -4px -2px;text-decoration:none}

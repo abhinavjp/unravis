@@ -97,6 +97,11 @@ async function runStep(page: Page, step: Step, env: Env, app?: AppName): Promise
     if (!a) throw new Error('The ' + app + ' program was not started on this run.');
     // Releases takes its code in the query (it sets a cookie), Lite and the full app in the fragment.
     await page.goto(a.url + (app.startsWith('releases') ? '/?t=' + a.code : '/#t=' + a.code));
+    // A goto that starts with # then moves to that page of the program (Releases keeps its pages in the fragment).
+    if (step.goto.startsWith('#')) {
+      await page.waitForLoadState('load');
+      await page.evaluate((h) => { location.hash = h; }, step.goto);
+    }
   } else if ('goto' in step) {
     const hash = step.goto.startsWith('#') ? step.goto : '#t=' + env.token;
     await page.goto(env.base + '/' + hash);

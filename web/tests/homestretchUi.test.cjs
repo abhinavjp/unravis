@@ -440,10 +440,10 @@ test('server messages start with a capital letter and the impact headline is not
 
 // W-05: the page says when its data is old. util.js and data.js run in a sandbox with a fake clock and a fake fetch, so the
 // real Data.tick / loadSlow / loadFast and the real chip and note words are the code under test.
-function dataSandbox() {
+function dataSandbox(hash = '') {
   const clock = { t: Date.parse('2026-11-27T14:00:00') };
   class FakeDate extends Date { static now() { return clock.t; } }
-  const net = { snapshot: 'ok', fast: 'ok' };
+  const net = { snapshot: 'ok', fast: 'ok', runsUrls: [], branchDown: false };
   const json = (body, status = 200) => ({ ok: status < 400, status, json: async () => body });
   const fetch = async (url) => {
     const p = String(url).split('?')[0];
@@ -451,11 +451,16 @@ function dataSandbox() {
     if (p === '/api/snapshot') { if (net.snapshot === 'down') throw new TypeError('Failed to fetch'); return json({ at: 'x', releases: [{ version: 'rc.1' }], feeds: [] }); }
     if (net.fast === 'down') throw new TypeError('Failed to fetch');
     if (p === '/api/overview') return json({ now: 1, branches: [] });
-    if (p === '/api/runs') return json({ runs: [], total: 0 });
+    if (p === '/api/runs') {
+      net.runsUrls.push(String(url));
+      const q = new URLSearchParams(String(url).split('?')[1] || '');
+      if (q.get('branch') && net.branchDown) throw new TypeError('Failed to fetch');
+      return q.get('branch') ? json({ runs: [{ id: 'r1', branch: q.get('branch') }], total: 7 }) : json({ runs: [], total: 0 });
+    }
     return json({ machines: [], updated: 0 });
   };
   const sb = { document: { querySelector: () => null, querySelectorAll: () => [], visibilityState: 'visible', addEventListener() {} }, Date: FakeDate, Math, isFinite, String, Array, Set, JSON, Object, Promise, Error, TypeError, URLSearchParams,
-    fetch, AbortController, setTimeout, clearTimeout, setInterval: () => 0, addEventListener() {}, history: {}, sessionStorage: {}, localStorage: { getItem: () => '', setItem() {} }, location: { hash: '', pathname: '/', search: '' } };
+    fetch, AbortController, setTimeout, clearTimeout, setInterval: () => 0, addEventListener() {}, history: {}, sessionStorage: {}, localStorage: { getItem: () => '', setItem() {} }, location: { hash, pathname: '/', search: '' } };
   vm.createContext(sb);
   vm.runInContext(read('util.js') + '\n' + read('data.js') + '\n;globalThis.__t = { D, Data, Fresh, POLL, plainReason };', sb, { filename: 'data.js' });
   const kinds = [];
@@ -689,4 +694,34 @@ test('W-23 time limit: a read that answers clears its timer, and a timed out pol
   const next = h.Data.tick(true); await new Promise((r) => setImmediate(r));
   assert.ok(h.calls().length > 2, 'the next poll starts instead of waiting for a hung one for good');
   h.timers.filter((t) => t.live).forEach((t) => t.f()); await next;
+});
+
+test('branch runs: the poll asks for the branch with own=1 and keeps the page and the total', async () => {
+  const h = dataSandbox('#/runs?branch=develop'); await settle();
+  const asked = h.net.runsUrls.filter((u) => /branch=develop/.test(u));
+  assert.ok(asked.length >= 1, 'the branch read is made');
+  assert.match(asked[0], /own=1/); assert.match(asked[0], /limit=200/);
+  assert.equal(h.D.branchRuns.develop.total, 7); assert.equal(h.D.branchRuns.develop.runs.length, 1);
+});
+
+test('branch runs: no branch in the address, no branch read', async () => {
+  const h = dataSandbox('#/runs'); await settle();
+  assert.equal(h.net.runsUrls.filter((u) => /branch=/.test(u)).length, 0);
+  assert.equal(Object.keys(h.D.branchRuns).length, 0);
+});
+
+test('branch runs: a failed read drops the old entry instead of showing stale counts', async () => {
+  const h = dataSandbox('#/runs?branch=develop'); await settle();
+  assert.ok(h.D.branchRuns.develop);
+  h.net.branchDown = true; assert.equal(await h.Data.loadBranch(), true, 'losing the entry is a change');
+  assert.equal(h.D.branchRuns.develop, undefined);
+  assert.equal(await h.Data.loadBranch(), false, 'a repeat failure changes nothing');
+});
+
+test('branch runs: odd branch names are plain keys and never touch Object.prototype', async () => {
+  for (const name of ['__proto__', 'constructor', 'toString']) {
+    const h = dataSandbox('#/runs?branch=' + name); await settle();
+    assert.equal(Object.getPrototypeOf(h.D.branchRuns), null, 'the map has no prototype to pollute (' + name + ')');
+    assert.equal(({}).total, undefined); assert.equal(({}).runs, undefined);
+  }
 });
