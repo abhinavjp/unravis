@@ -1,9 +1,0 @@
-{
-  "schema": 1,
-  "highlights": [],
-  "changes": [
-    "Homestretch (the releases dashboard): you can now open a run or a release row with the Space bar as well as Enter, and the page no longer scrolls when you do.",
-    "Homestretch dialogs now keep Tab inside them, close with Escape, and give the keyboard back to the button that opened them.",
-    "Homestretch stops waiting for a page read that never answers (after 20 seconds, 60 for releases) and says \"The server did not answer in time.\" The keyboard focus and scroll position now stay where they were when the page refreshes by itself."
-  ]
-}
