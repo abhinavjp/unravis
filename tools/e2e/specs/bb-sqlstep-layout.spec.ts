@@ -45,7 +45,8 @@ for (const { w, h } of WIDTHS) {
       await page.screenshot({ path: join(dir, (process.env.BB_SHOT_TAG ?? 'shot') + '-' + w + '.png') });
     }
     // Every choice keeps its radio, its name and a description line.
-    for (const name of [/^Standard/, /^Everything/, /^Deep/]) await expect(group.getByRole('radio', { name })).toHaveCount(1);
+    // The radios keep a readable name (name, colon, description), as before the split into two lines.
+    for (const name of ['Standard: Usual health figures', 'Everything: All the safe figures', 'Deep: Everything, plus heavier checks']) await expect(group.getByRole('radio', { name, exact: true })).toHaveCount(1);
 
     const report = await group.evaluate((fs) => {
       const box = (e: Element) => e.getBoundingClientRect();
@@ -74,7 +75,7 @@ for (const { w, h } of WIDTHS) {
         }
       });
       // Every choice carries a description line as well as a label.
-      for (const l of labels) if (l.querySelectorAll('span').length < 2) problems.push('no separate description line: ' + (l.textContent ?? '').trim());
+      for (const l of labels) if (l.querySelectorAll('.name, .sub').length < 2) problems.push('no separate description line: ' + (l.textContent ?? '').trim());
       return problems;
     });
     expect(report, 'layout problems at ' + w + ' px').toEqual([]);

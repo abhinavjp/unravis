@@ -21,7 +21,7 @@
   <div class="segments" class:described>
     {#each options as option (option.value)}
       <label class:chosen={value === option.value} class:unavailable={option.disabled || disabled}>
-        <input type="radio" {name} value={option.value} bind:group={value} disabled={option.disabled} />
+        <input type="radio" {name} value={option.value} bind:group={value} disabled={option.disabled} aria-label={option.hint ? option.label + ': ' + option.hint : undefined} />
         <span class="name">{option.label}</span>
         {#if option.hint}<span class="sub">{option.hint}</span>{/if}
       </label>

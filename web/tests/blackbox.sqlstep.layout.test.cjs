@@ -35,6 +35,8 @@ test('the described choices wrap their text and wrap onto new rows', () => {
 test('the control gives each choice a separate description line and keeps its radio input', () => {
   assert.ok(/class="name"/.test(control) && /class="sub"/.test(control), 'a name span and a description span');
   assert.ok(/type="radio"/.test(control) && /bind:group/.test(control));
+  // The radio's spoken name stays "Standard: Usual health figures" (two spans would otherwise read "Standard Usual ...").
+  assert.ok(/aria-label=\{option\.hint \? option\.label \+ ': ' \+ option\.hint : undefined\}/.test(control), 'the radio keeps one name made of label, colon and description');
 });
 
 test('the SQL step passes a short name and a description for each starting point', () => {
