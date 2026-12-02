@@ -159,7 +159,7 @@ func TestNothingConnectsBeforeTheHostKeyIsPinned(t *testing.T) {
 	if _, err := r.svc.Plan(ctx, r.id, "", pull.Request{Kind: "blackbox", Dir: `D:\Blackbox`}); !errors.Is(err, ErrNeedHostKey) {
 		t.Errorf("Plan: %v", err)
 	}
-	if _, err := r.svc.Pull(ctx, r.id, "", pull.Request{Kind: "blackbox", Dir: `D:\Blackbox`}, "j1", nil, false) // winok: remote Windows path sent as data; !errors.Is(err, ErrNeedHostKey) {
+	if _, err := r.svc.Pull(ctx, r.id, "", pull.Request{Kind: "blackbox", Dir: `D:\Blackbox`}, "j1", nil, false); !errors.Is(err, ErrNeedHostKey) { // winok: remote Windows path sent as data
 		t.Errorf("Pull: %v", err)
 	}
 	if _, _, err := r.svc.BlackboxSource(ctx, r.id); !errors.Is(err, ErrNeedHostKey) {
@@ -290,7 +290,7 @@ func TestPullRefusesAFolderThatIsNotOnTheListForThatKind(t *testing.T) {
 	r := newRig(t, nil)
 	r.pin(t)
 	ctx := context.Background()
-	if _, err := r.svc.Pull(ctx, r.id, "", pull.Request{Kind: "iis", Dir: `D:\Blackbox`}, "x1", nil, false) // winok: remote Windows path sent as data; !errors.Is(err, ErrFolderNotKind) {
+	if _, err := r.svc.Pull(ctx, r.id, "", pull.Request{Kind: "iis", Dir: `D:\Blackbox`}, "x1", nil, false); !errors.Is(err, ErrFolderNotKind) { // winok: remote Windows path sent as data
 		t.Errorf("a Blackbox folder was pulled as IIS: %v", err)
 	}
 	if _, err := r.svc.Plan(ctx, r.id, "", pull.Request{Kind: "blackbox", Dir: `C:\Windows`}); !errors.Is(err, ErrFolderNotKind) {
