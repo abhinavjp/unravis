@@ -77,6 +77,10 @@
         {
           "label": "Blackbox in the tray",
           "text": "The Unravis tray now shows how your Blackbox recorders are doing: recording and when the last sample came in, or stopped. It tells you once when a Blackbox has been updated, when its update failed, or when it stopped recording."
+        },
+        {
+          "label": "Blackbox",
+          "text": "Redis setup: Copy script now puts a one-way hash of the new password in the script, so the password itself never sits on the Windows clipboard."
         }
       ],
       "changes": [
@@ -222,7 +226,15 @@
         "The Connect Redis popup test reads its source with CRLF in mind (last red test of the full CI on develop)",
         "Blackbox facts: boot time and link speed (BL-820, BL-821)",
         "Reopen that saved but could not open says so; Connections drawer tabs for screen readers (W-32, W-19)",
-        "Releases dashboard: Space on rows, dialog focus trap and focus return, 20 s fetch limit, focus and scroll kept on refresh (W-22, W-23)"
+        "Releases dashboard: Space on rows, dialog focus trap and focus return, 20 s fetch limit, focus and scroll kept on refresh (W-22, W-23)",
+        "The steps for a remote server now say how to give the MongoDB login in safely, and the Redis password command hides what you type.",
+        "The recorder only hands a Redis or MongoDB password to a program that runs as a Windows service or as a built-in service account.",
+        "Redis Copy script sends a hash, not the password; remote-server copy; credentials note (BL-841 review M1, M2, L3)",
+        "Sealed credentials second opinion: listener trust by service token or SCM, slowlog cap, keeper frame wipe, currentOp client dropped, Redis password prompt with echo off",
+        "Listener trust: per-user services are not trusted, retry grows the buffer, rows read in one tested function",
+        "UIG-6: light-theme review of the lane, popup and tour flows; tour spec waits for the theme transition before each shot",
+        "What's new: merge into an already prepared version instead of replacing it; say what a leftover Prepare-WhatsNew folder is",
+        "What's new: leftover message keeps the branch note, own bookkeeping line filtered from change lists, compare parsed notes"
       ]
     },
     {
