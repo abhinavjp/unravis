@@ -176,7 +176,7 @@ func TestToolNamesAreTheTenOfTheMCPCatalog(t *testing.T) {
 }
 
 func TestOfflineOpsAreNotGatedForAutomation(t *testing.T) {
-	for _, op := range []string{"version", "schema", "blackbox.inspect"} {
+	for _, op := range []string{"version", "schema", "capabilities", "blackbox.inspect"} {
 		if Check(op, CLIAuto) != NA || permits(op, CLIAuto) {
 			t.Errorf("%s: n/a for cli_auto, and a call that reaches the owner for it is refused", op)
 		}
@@ -233,6 +233,7 @@ func TestMatrixIsTheSpecTable(t *testing.T) {
 	golden := map[string][5]Access{
 		"version":                 {n, a, n, n, n},
 		"schema":                  {n, a, n, n, n},
+		"capabilities":            {n, a, n, n, n},
 		"sources.list":            {a, a, s, s, d},
 		"audit.guide":             {a, a, s, s, d},
 		"audit.compare":           {a, a, s, s, d},
