@@ -865,7 +865,7 @@ func TestReopenSavedButNotOpenedSaysSo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer c.Close()
+	defer func() { _ = c.Close() }()
 	if st := casestore.StateOf(c.Info()); st != casestore.StateOpen {
 		t.Fatalf("state after the failed open = %s, want open", st)
 	}
