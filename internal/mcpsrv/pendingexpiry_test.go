@@ -24,20 +24,34 @@ func expireRows(t *testing.T, e *env, id string) int {
 	return n
 }
 
+// tick moves the fake clock the way time passes in the app: the sweep runs every few minutes, so no step between two passes is a jump of
+// the clock (pendingStepMax). The step is not a divisor of a day, so the clock ends inside a step, and the last step is left without a pass:
+// the test makes that one itself. It returns how many rows the passes in between expired.
+func (e *env) tick(d time.Duration) int {
+	n := 0
+	for d > 7*time.Minute {
+		e.clk.Add(7 * time.Minute)
+		n += e.g.ExpirePending(ctx)
+		d -= 7 * time.Minute
+	}
+	e.clk.Add(d)
+	return n
+}
+
 // BL-650: a host that enrolled itself and was not approved within 24 hours is dropped, with one ledger row, and the ones younger stay.
 func TestPendingHostExpiresAfterADay(t *testing.T) {
 	e := newEnv(t)
 	if _, err := e.g.Enroll(ctx, req("old", nonce(t))); err != nil {
 		t.Fatal(err)
 	}
-	e.clk.Add(PendingTTL - time.Minute)
+	e.tick(PendingTTL - time.Minute)
 	if _, err := e.g.Enroll(ctx, req("young", nonce(t))); err != nil {
 		t.Fatal(err)
 	}
 	if n := e.g.ExpirePending(ctx); n != 0 {
 		t.Fatalf("expired %d inside the day", n)
 	}
-	e.clk.Add(2 * time.Minute) // "old" is now a day and a minute old
+	e.tick(2 * time.Minute) // "old" is now a day and a minute old
 	if n := e.g.ExpirePending(ctx); n != 1 {
 		t.Fatalf("expired %d, want 1", n)
 	}
@@ -99,12 +113,10 @@ func TestPendingExpiryLeavesThePersonsDecisionsAlone(t *testing.T) {
 	if _, err := e.g.Enroll(ctx, req("by-hand", nonce(t))); err != nil {
 		t.Fatal(err)
 	}
-	e.clk.Add(time.Hour)
-	if n := e.g.ExpirePending(ctx); n != 0 {
+	if n := e.tick(time.Hour) + e.g.ExpirePending(ctx); n != 0 {
 		t.Fatalf("expired %d; the hand-added host appeared an hour ago", n)
 	}
-	e.clk.Add(PendingTTL)
-	if n := e.g.ExpirePending(ctx); n != 1 {
+	if n := e.tick(PendingTTL) + e.g.ExpirePending(ctx); n != 1 {
 		t.Fatalf("expired %d, want the hand-added host a day after it appeared", n)
 	}
 	if _, err := e.db.Get(ctx, "reissued"); err != nil {
@@ -123,7 +135,7 @@ func TestPendingExpiryFreesPlacesLazilyAndAtStart(t *testing.T) {
 	if _, err := e.g.Enroll(ctx, req("real", nonce(t))); !errors.Is(err, ErrTooManyPending) {
 		t.Fatalf("over the cap: %v", err)
 	}
-	e.clk.Add(PendingTTL + time.Second)
+	e.tick(PendingTTL + time.Second)
 	if _, err := e.g.Enroll(ctx, req("real", nonce(t))); err != nil {
 		t.Fatalf("a real host after the day: %v", err)
 	}

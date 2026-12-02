@@ -126,6 +126,8 @@ type Grants struct {
 
 	enroll *enrollLimit // BL-650: the rate of the two routes that need no credential
 
+	pclock passClock // F5: what the last expiry pass saw of the clock; guarded by mu
+
 	expMu    sync.Mutex           // guards expNoted
 	expNoted map[string]time.Time // profile id -> the expiry a ledger row was written for (so a flood of refused calls writes one row)
 }
@@ -294,6 +296,13 @@ func (g *Grants) Enroll(ctx context.Context, r EnrollReq) (EnrollResp, error) {
 	same := subtle.ConstantTimeCompare(p.ClaimDigest, digest) == 1
 	if p.State == mcpaudit.StatePending && (len(p.ClaimDigest) == 0 || same) {
 		firstSeen := len(p.ClaimDigest) == 0 // after "Add host" or a reissue: the host this profile waits for has now appeared
+		if firstSeen {
+			// F5: a jump of the clock is settled before the date of a host is written, or the next pass would move the new date again
+			rows, lerr := g.db.List(ctx, MaxProfiles)
+			if lerr != nil || !g.settleClock(ctx, rows, g.now().UTC()) {
+				return EnrollResp{}, errors.New("mcpsrv: the waiting hosts could not be checked")
+			}
+		}
 		p, err = g.db.Update(ctx, p.ID, func(p *Profile) error {
 			// The revision is what an approval is tied to (ExpectRev): when the text the person is looking at changes, the card they
 			// have is stale and Approve answers 409, so a host cannot swap its name or path after the card was shown (review of #273, M1).
@@ -879,9 +888,16 @@ func (g *Grants) expirePendingLocked(ctx context.Context) int {
 		return 0
 	}
 	now := g.now().UTC()
+	if !g.settleClock(ctx, all, now) {
+		return 0 // F5: nothing expires on a clock that could not be settled; the next pass tries again
+	}
 	n := 0
 	for _, p := range all {
-		if p.State != mcpaudit.StatePending || len(p.ClaimDigest) == 0 || !p.ApprovedAt.IsZero() || p.CreatedAt.IsZero() {
+		if !expirable(p) {
+			continue
+		}
+		if now.Sub(p.CreatedAt) < -pendingBackSlack { // dated in the future: the clock was set back while the app was closed
+			g.redatePending(ctx, p, now)
 			continue
 		}
 		if now.Sub(p.CreatedAt) < PendingTTL {
