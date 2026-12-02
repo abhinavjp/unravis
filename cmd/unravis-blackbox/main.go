@@ -616,6 +616,9 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		if line := blackbox.SQLReasonSay(w.Reason); line != "" {
 			text += "\nLast failed connect: " + w.Reason + ". " + line
 		}
+		if w.Code != "" || w.FailedAt != nil {
+			text += "\n" + sqlLastFailureLine(w)
+		}
 		if w.Next != "" {
 			text += "\nNext: unravis-blackbox " + w.Next
 		}
@@ -927,4 +930,19 @@ func configShowText(cfg blackbox.Config, states []blackbox.CollectorState) strin
 		fmt.Fprintf(&b, "  %-18s %-8s %-12s every %3d s  %s\n", s.ID, s.Kind, state, s.EverySec, s.Title)
 	}
 	return strings.TrimRight(b.String(), "\n")
+}
+
+// sqlLastFailureLine prints the last SQL failure from fixed words only: the public code, the reason word and the UTC time.
+func sqlLastFailureLine(w blackbox.SQLWords) string {
+	var parts []string
+	if w.Code != "" {
+		parts = append(parts, w.Code)
+	}
+	if w.Reason != "" {
+		parts = append(parts, "reason "+w.Reason)
+	}
+	if w.FailedAt != nil {
+		parts = append(parts, w.FailedAt.UTC().Format(time.RFC3339))
+	}
+	return "last failure: " + strings.Join(parts, ", ")
 }
