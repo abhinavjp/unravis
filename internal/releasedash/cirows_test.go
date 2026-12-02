@@ -3,6 +3,7 @@ package releasedash
 import (
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -134,6 +135,7 @@ func TestCIRowsAreBuiltAgainWhenAnyInputChanges(t *testing.T) {
 	}
 
 	// An index line is appended: the rows are built again, and only that line is parsed.
+	ciRowsRacy = time.Hour // every key counts as young, however slow this machine is
 	before = readCounters()
 	f.addRuns(t, 1, 0)
 	if n := total(); n != 5 {
@@ -149,6 +151,7 @@ func TestCIRowsAreBuiltAgainWhenAnyInputChanges(t *testing.T) {
 	if d := readCounters().since(before); d.builds != 2 || d.parsed != 0 {
 		t.Fatalf("two polls right after a write: %+v, want 2 builds and no parsing", d)
 	}
+	ciRowsRacy = 50 * time.Millisecond
 	settle()
 	_ = total()
 	before = readCounters()
@@ -258,7 +261,7 @@ func TestCIRowsNeverLeakASecretFromTheKeptRows(t *testing.T) {
 	check := func(label string) {
 		t.Helper()
 		var all strings.Builder
-		for _, p := range []string{"/api/runs?limit=200", "/api/overview", "/api/runs?limit=200&branch=" + "<name>/topic"} {
+		for _, p := range []string{"/api/runs?limit=200", "/api/overview", "/api/runs?limit=200&branch=" + url.QueryEscape("<name>/topic")} {
 			w := f.get(t, p)
 			if w.Code != 200 {
 				t.Fatalf("%s %s: %d", label, p, w.Code)
