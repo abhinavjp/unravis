@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { blackboxApi, refusalText, type Settings } from '../lib/blackbox';
-  import { settingsWithStep, wizardFromSettings, type WizardState } from '../lib/blackboxWizard';
+  import { sameSettings, settingsWithStep, wizardFromSettings, type WizardState } from '../lib/blackboxWizard';
   import { BB_REFUSAL, BB_TEXT as BT } from '../lib/copy/blackboxCopy';
   import { BBY_TEXT as Y } from '../lib/copy/blackboxWhyCopy';
   import StepSql from './blackboxWizard/StepSql.svelte';
@@ -30,7 +30,7 @@
   let saved = $state('');
 
   const next = $derived(settingsWithStep(found, wizard, db));
-  const changed = $derived(JSON.stringify(next) !== JSON.stringify(found));
+  const changed = $derived(!sameSettings(next, found));
 
   async function save(): Promise<void> {
     if (busy || !changed) return;

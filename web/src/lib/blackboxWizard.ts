@@ -621,3 +621,15 @@ export function settingsWithStep(found: Settings, w: WizardState, which: 'sql' |
   else delete out.redis;
   return out;
 }
+
+/** True when two settings say the same thing, whatever order their keys are written in. */
+export function sameSettings(a: Settings, b: Settings): boolean {
+  const sorted = (v: unknown): unknown => {
+    if (Array.isArray(v)) return v.map(sorted);
+    if (v && typeof v === 'object') {
+      return Object.fromEntries(Object.entries(v as Record<string, unknown>).sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0)).map(([k, x]) => [k, sorted(x)]));
+    }
+    return v;
+  };
+  return JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
+}

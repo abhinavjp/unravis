@@ -62,3 +62,12 @@ test('a changed Redis choice keeps its port, and the standard choice drops the b
   const plain = base({ redis: { profile: 'everything' } });
   assert.equal(W.settingsWithStep(plain, W.setRedisProfile(W.wizardFromSettings(plain), 'standard'), 'redis').redis, undefined);
 });
+
+test('an untouched Change step is "no difference" whatever order the saved keys are written in', () => {
+  const found = base({ redis: { profile: 'everything', port: 6380 }, sql: { profile: 'deep' } });
+  const w = W.wizardFromSettings(found);
+  assert.equal(W.sameSettings(W.settingsWithStep(found, w, 'redis'), found), true, 'redis: port then profile is the same as profile then port');
+  assert.equal(W.sameSettings(W.settingsWithStep(found, w, 'sql'), found), true);
+  const other = W.settingsWithStep(found, W.setRedisProfile(w, 'standard'), 'redis');
+  assert.equal(W.sameSettings(other, found), false, 'a real change still counts');
+});

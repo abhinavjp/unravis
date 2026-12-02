@@ -37,7 +37,7 @@
   p { margin: 0; font-size: 12px; line-height: 1.5; color: var(--text-2); overflow-wrap: anywhere; }
   .line strong { color: var(--text); font-weight: 600; }
   .link { display: inline; padding: 0; margin-left: 4px; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }
-  @media (max-width: 600px) { .link { min-height: 44px; } }
+  @media (max-width: 600px) { .link { display: block; margin: 0; min-height: 44px; } }
   .rules { display: grid; gap: var(--space-2); min-width: 0; }
   h4 { margin: 0; font-size: 13px; font-weight: 600; }
   .scroll { overflow-x: auto; max-width: 100%; }

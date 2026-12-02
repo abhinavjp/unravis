@@ -940,6 +940,9 @@
     "case-wizard",
     "sources"
    ],
+   "bb-wave2.spec.ts": [
+    "blackbox"
+   ],
    "blackbox.spec.ts": [
     "blackbox",
     "servers",

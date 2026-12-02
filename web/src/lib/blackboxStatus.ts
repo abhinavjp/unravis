@@ -83,23 +83,27 @@ const REDIS_TONE: Record<RedisKind, Tone> = {
 /** Redis: the recorder's own answer for this PC when it gave one; otherwise the settings only, and the card says so. */
 function redisCard(item: BlackboxItem, s: Settings | undefined, pc: ThisPc, when: (iso: string) => string): TechCard | null {
   if (!item.thisPc) return notKnownCard('redis', T.redisTitle);
-  if (!s?.redis) return null;
-  const off = s.collectors?.['redis.info']?.on === false;
+  // The recorder's own report is enough for a card: a recorder with the standard Redis choice saves no Redis block in its settings.
+  const reported = pc.installed && typeof pc.redisState === 'string' && pc.redisState !== 'unknown' && pc.redisState !== 'not-installed';
+  if (!s?.redis && !reported) return null;
+  const choice = s?.redis ?? {};
+  const off = s?.collectors?.['redis.info']?.on === false;
   if (off) return { id: 'redis', title: T.redisTitle, tone: 'idle', word: T.redisOff, sub: '', note: T.redisNoteOff };
-  const set = s.redis.profile ? s.redis.profile.charAt(0).toUpperCase() + s.redis.profile.slice(1) : 'Standard';
-  const port = T.redisSub(s.redis.port ?? 6379, set);
+  const set = choice.profile ? choice.profile.charAt(0).toUpperCase() + choice.profile.slice(1) : 'Standard';
+  // With the settings unread, the port and the set are not claimed.
+  const port = s ? T.redisSub(choice.port ?? 6379, set) : '';
   if (item.thisPc && typeof pc.redisState === 'string') {
     const section = redisSectionOf(pc, when);
     const card: TechCard = {
       id: 'redis', title: T.redisTitle, tone: REDIS_TONE[section.kind], word: section.chip,
-      sub: section.lastOK ? port + ' · ' + T.redisLastOk(section.lastOK) : port, note: section.line
+      sub: section.lastOK ? [port, T.redisLastOk(section.lastOK)].filter(Boolean).join(' · ') : port, note: section.line
     };
     if (section.needsAction || section.kind === 'recording') card.action = { label: section.button };
     if (section.needsAction) card.access = section.kind;
-    card.change = 'redis';
+    if (pc.settings) card.change = 'redis';
     return card;
   }
-  return { id: 'redis', title: T.redisTitle, tone: 'idle', word: T.redisSet, sub: port, note: T.redisNote, change: 'redis' };
+  return { id: 'redis', title: T.redisTitle, tone: 'idle', word: T.redisSet, sub: port, note: T.redisNote, ...(pc.settings ? { change: 'redis' as const } : {}) };
 }
 
 const MONGO_TONE: Record<MongoKind, Tone> = {
