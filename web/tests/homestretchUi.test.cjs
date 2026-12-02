@@ -455,7 +455,7 @@ function dataSandbox() {
     return json({ machines: [], updated: 0 });
   };
   const sb = { document: { querySelector: () => null, querySelectorAll: () => [], visibilityState: 'visible', addEventListener() {} }, Date: FakeDate, Math, isFinite, String, Array, Set, JSON, Object, Promise, Error, TypeError, URLSearchParams,
-    fetch, setInterval: () => 0, addEventListener() {}, history: {}, sessionStorage: {}, localStorage: { getItem: () => '', setItem() {} }, location: { hash: '', pathname: '/', search: '' } };
+    fetch, AbortController, setTimeout, clearTimeout, setInterval: () => 0, addEventListener() {}, history: {}, sessionStorage: {}, localStorage: { getItem: () => '', setItem() {} }, location: { hash: '', pathname: '/', search: '' } };
   vm.createContext(sb);
   vm.runInContext(read('util.js') + '\n' + read('data.js') + '\n;globalThis.__t = { D, Data, Fresh, POLL, plainReason };', sb, { filename: 'data.js' });
   const kinds = [];
@@ -535,4 +535,158 @@ test('W-05 wiring: the page source draws the note under the Releases heading, th
   assert.match(app, /\$\$\('\[data-check\]', main\)\.forEach/);
   assert.match(read('components.css'), /\.stale-note\{/);
   assert.match(read('components.css'), /\.fresh\.stale\{color:var\(--warn\)/);
+});
+
+// ---------- W-22 keyboard and dialogs, W-23 time limit and focus on redraw ----------
+// A small fake of the parts of the document that a11y.js touches, so the real helper code is the code under test.
+function fakeDom() {
+  const doc = { activeElement: null, listeners: [], addEventListener(t, f) { this.listeners.push([t, f]); } };
+  const el = (id, extra) => {
+    const e = Object.assign({ id, offsetParent: {}, isConnected: true, removed: false, focused: false, attrs: {},
+      focus() { this.focused = true; doc.activeElement = this; },
+      contains(x) { return x === this || (this.kids || []).some((k) => k === x || (k.contains && k.contains(x))); },
+      getAttribute(n) { return this.attrs[n]; }, getAttributeNames() { return Object.keys(this.attrs); } }, extra);
+    return e;
+  };
+  const layer = { kids: [], toasts: [], contains(x) { return this.kids.includes(x); }, querySelector(q) { return q === '.scrim' ? this.kids[0] || null : null; },
+    insertAdjacentHTML(_where, html) {
+      const ctl = { dlg: el('dlg'), close: el('dlgc'), copy: el('copy') };
+      ctl.dlg.kids = [ctl.copy, ctl.close];
+      ctl.dlg.querySelectorAll = () => [ctl.copy, ctl.close];
+      const scrim = el('scrim', { kids: [ctl.dlg, ctl.copy, ctl.close], html, ctl, remove() { layer.kids = layer.kids.filter((k) => k !== scrim); },
+        querySelector(q) { return q === '#dlgc' ? ctl.close : q === '.dlg' ? ctl.dlg : null; } });
+      layer.kids.push(scrim);
+    } };
+  doc.getElementById = (id) => (id === 'layer' ? layer : (doc.byId && doc.byId[id]) || null);
+  doc.body = el('body');
+  return { doc, layer, el };
+}
+function a11ySandbox() {
+  const d = fakeDom();
+  const sb = { document: d.doc, Array, String, Object };
+  vm.createContext(sb);
+  vm.runInContext(read('a11y.js') + '\n;globalThis.__a = A11y;', sb, { filename: 'a11y.js' });
+  return { ...d, A11y: sb.__a };
+}
+const keyEvent = (key, extra) => { const e = Object.assign({ key, shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, repeat: false, prevented: false, target: null, preventDefault() { this.prevented = true; } }, extra); return e; };
+
+test('W-22 rows: Enter and Space both open a row; Space does not scroll the page, and keeps its own meaning on a button inside the row', () => {
+  const { A11y, el } = a11ySandbox();
+  const row = el('r'); const inner = el('b'); const opened = [];
+  A11y.onActivate(row, (e) => opened.push(e.key));
+  const space = keyEvent(' ', { target: row }); row.onkeydown(space);
+  assert.deepEqual(opened, [' ']); assert.equal(space.prevented, true, 'Space is cancelled so the page does not scroll');
+  const enter = keyEvent('Enter', { target: row }); row.onkeydown(enter);
+  assert.deepEqual(opened, [' ', 'Enter']); assert.equal(enter.prevented, false, 'Enter is left alone');
+  const onButton = keyEvent(' ', { target: inner }); row.onkeydown(onButton);
+  assert.equal(opened.length, 2, 'Space on a control inside the row is that control\'s own'); assert.equal(onButton.prevented, false);
+  row.onkeydown(keyEvent(' ', { target: row, ctrlKey: true })); row.onkeydown(keyEvent('a', { target: row })); row.onkeydown(keyEvent(' ', { target: row, repeat: true }));
+  assert.equal(opened.length, 2, 'a shortcut, another key or a held key does not open the row');
+});
+
+test('W-22 rows: every clickable row in app.js goes through the one helper, and no row listens for Enter alone', () => {
+  const app = read('app.js');
+  assert.equal((app.match(/A11y\.onActivate\(tr, (open|pick)\)/g) || []).length, 2, 'the run rows and the release rows');
+  assert.doesNotMatch(app, /tr\.onkeydown\s*=/, 'a row key handler written by hand');
+  assert.match(html, /<script src="a11y\.js"><\/script>\s*<script src="appearance\.js">/, 'a11y.js loads before the files that use it');
+});
+
+test('W-22 dialog: focus goes to the Close button, Tab and Shift+Tab stay inside, Escape closes and focus returns to what opened it', () => {
+  const { A11y, doc, layer, el } = a11ySandbox();
+  const opener = el('opener'); doc.activeElement = opener;
+  const s = A11y.Layer.open('<div class="scrim">', { focus: '#dlgc' });
+  assert.equal(A11y.Layer.isOpen(), true); assert.equal(doc.activeElement, s.ctl.close, 'focus moves into the dialog');
+  const press = (shiftKey) => { const e = keyEvent('Tab', { shiftKey }); A11y.Layer.onTab(e); return e.prevented; };
+  assert.equal(press(false), true); assert.equal(doc.activeElement, s.ctl.copy, 'Tab from the last control wraps to the first');
+  assert.equal(press(true), true); assert.equal(doc.activeElement, s.ctl.close, 'Shift+Tab from the first control wraps to the last');
+  assert.equal(press(true), false, 'Shift+Tab between controls is left to the browser');
+  doc.activeElement = opener; assert.equal(press(false), true); assert.equal(doc.activeElement, s.ctl.copy, 'focus behind the dialog is pulled back in');
+  assert.equal(A11y.Layer.escape(), true, 'Escape closes it and says so'); assert.equal(A11y.Layer.isOpen(), false);
+  assert.equal(opener.focused, true); assert.equal(doc.activeElement, opener, 'focus returns to the element that opened the dialog');
+  assert.equal(A11y.Layer.escape(), false, 'Escape with nothing open is left for the page'); assert.equal(layer.kids.length, 0);
+});
+
+test('W-22 dialog: a second dialog keeps the first opener, onClose runs once, and a redrawn opener is found again by its data- attributes', () => {
+  const { A11y, doc, el } = a11ySandbox();
+  const row = (v) => el('', { attrs: { 'data-dlg': 'promote', 'data-v': v }, tagName: 'BUTTON' });
+  const old = row('1.0.0-rc.2'); doc.activeElement = old;
+  doc.body.contains = () => true;
+  let closed = 0;
+  A11y.Layer.open('a', { onClose: () => { closed++; } });
+  A11y.Layer.open('b');
+  assert.equal(closed, 1, 'replacing a dialog runs the first one\'s onClose'); assert.equal(A11y.Layer.isOpen(), true);
+  old.isConnected = false; // the page was redrawn while the dialog was open
+  const fresh = row('1.0.0-rc.2'); doc.body.querySelector = (q) => (q === 'button[data-dlg="promote"][data-v="1.0.0-rc.2"]' ? fresh : null);
+  assert.equal(A11y.Layer.close(), true);
+  assert.equal(fresh.focused, true, 'focus goes to the same button in the new page, not to nothing');
+});
+
+test('W-22 dialogs in app.js: both use the shared helper, carry role, aria-modal and a label, and Escape asks the helper first', () => {
+  const app = read('app.js');
+  assert.equal((app.match(/A11y\.Layer\.open\(/g) || []).length, 2, 'the release action dialog and the keyboard list');
+  assert.equal((app.match(/role="dialog" aria-modal="true" aria-labelledby="dlgt"/g) || []).length, 2);
+  assert.match(app, /if \(A11y\.Layer\.escape\(\)\) return;/);
+  assert.doesNotMatch(app, /\$\('#layer'\)\.innerHTML\s*=/, 'nothing wipes the layer (and its toasts) by hand any more');
+});
+
+test('W-23 focusKey: a control without an id is found again by its tag and data- attributes', () => {
+  const { A11y, doc, el } = a11ySandbox();
+  const root = { contains: (x) => x !== doc.body, querySelector: null };
+  const withId = el('lq'); assert.deepEqual(JSON.parse(JSON.stringify(A11y.focusKey(withId, root))), { id: 'lq' });
+  const tr = el('', { tagName: 'TR', attrs: { 'data-href': '#/run/a"b', 'data-q': 'x'.repeat(200) } });
+  assert.equal(A11y.focusKey(tr, root).sel, 'tr[data-href="#/run/a\\"b"]', 'a long search text is not part of the key, quotes are escaped');
+  assert.equal(A11y.focusKey(el('', { tagName: 'DIV' }), root), null, 'nothing to find it by');
+  assert.equal(A11y.focusKey(doc.body, root), null);
+  assert.equal(A11y.focusBack({ sel: '[' }, { querySelector() { throw new Error('bad selector'); } }), null, 'a bad selector never throws');
+});
+
+test('W-23 render: focus and scroll are noted before the redraw and restored after; an unchanged page is not rewritten', () => {
+  const app = read('app.js');
+  const i = app.indexOf('function render()'); const body = app.slice(i, app.indexOf('function landOnSection'));
+  assert.match(body, /A11y\.focusKey\(active, main\)/); assert.match(body, /A11y\.focusBack\(where, main\)/);
+  assert.match(body, /const scroll = samePage \? \[scrollX, scrollY\] : null/); assert.match(body, /scrollTo\(scroll\[0\], scroll\[1\]\)/);
+  assert.match(body, /if \(!\(samePage && markup === lastMarkup\)\) main\.innerHTML = markup;/);
+  assert.ok(body.indexOf('main.innerHTML = markup') < body.indexOf('A11y.focusBack(where, main)'), 'restored after the markup is written');
+});
+
+// The time limit: a fetch that never answers is cut off by an AbortController. Timers are fake, so no test waits 20 seconds.
+function timeoutSandbox() {
+  const timers = []; const aborted = []; let calls = [];
+  class FakeAbort { constructor() { this.signal = { aborted: false, listeners: [], addEventListener(_t, f) { this.listeners.push(f); } }; } abort() { this.signal.aborted = true; this.signal.listeners.forEach((f) => f()); aborted.push(1); } }
+  const fetch = (url, opts) => { calls.push({ url, opts }); return new Promise((_ok, bad) => { opts.signal.addEventListener('abort', () => bad(Object.assign(new Error('The operation was aborted.'), { name: 'AbortError' }))); }); };
+  const sb = { document: { querySelector: () => null, querySelectorAll: () => [], visibilityState: 'visible', addEventListener() {} }, Date, Math, isFinite, String, Array, Set, JSON, Object, Promise, Error, TypeError, URLSearchParams,
+    fetch, AbortController: FakeAbort, setTimeout: (f, ms) => { timers.push({ f, ms, live: true }); return timers.length - 1; }, clearTimeout: (n) => { if (timers[n]) timers[n].live = false; },
+    setInterval: () => 0, addEventListener() {}, history: {}, sessionStorage: {}, localStorage: { getItem: () => '', setItem() {} }, location: { hash: '', pathname: '/', search: '' } };
+  vm.createContext(sb);
+  vm.runInContext(read('util.js') + '\n' + read('data.js') + '\n;globalThis.__t = { D, Data, LIMIT, plainReason };', sb, { filename: 'data.js' });
+  return { ...sb.__t, timers, aborted, calls: () => calls };
+}
+
+test('W-23 time limit: a read that never answers is cut off after 20 seconds (60 for the releases read) with a plain message', async () => {
+  const h = timeoutSandbox();
+  assert.equal(h.LIMIT.read, 20000); assert.equal(h.LIMIT.snapshot, 60000);
+  const p = h.Data.api('/api/runs', { project: 'u' });
+  const q = h.Data.api('/api/snapshot');
+  assert.deepEqual(h.timers.map((t) => t.ms), [20000, 60000], 'the two reads get their own limits');
+  assert.equal(h.calls()[0].opts.signal.aborted, false);
+  h.timers[0].f(); // the 20 seconds pass for the first read only
+  await assert.rejects(p, (e) => e.message === 'The server did not answer in time.' && e.timedOut === true);
+  assert.equal(h.calls()[1].opts.signal.aborted, false, 'the slower releases read is still waiting');
+  assert.equal(h.plainReason(Object.assign(new Error('The server did not answer in time.'), { timedOut: true })), 'The server did not answer in time.', 'the message is shown as it is');
+  h.timers[1].f(); await assert.rejects(q, /did not answer in time/);
+});
+
+test('W-23 time limit: a read that answers clears its timer, and a timed out poll frees the next one with the old data kept', async () => {
+  const h = timeoutSandbox();
+  h.D.snapshot = { releases: [{ version: 'rc.1' }] }; h.D.snapshotAt = 123;
+  const tick = h.Data.tick(true);
+  await new Promise((r) => setImmediate(r));
+  const live = h.timers.filter((t) => t.live); assert.ok(live.length >= 2, 'the projects and snapshot reads are waiting');
+  live.forEach((t) => t.f());
+  await tick;
+  assert.match(h.D.snapshotErr, /did not answer in time/); assert.equal(h.D.snapshotAt, 123); assert.ok(h.D.snapshot, 'the old snapshot stays');
+  assert.equal(h.timers.filter((t) => t.live).length, 0, 'no timer is left behind');
+  const next = h.Data.tick(true); await new Promise((r) => setImmediate(r));
+  assert.ok(h.calls().length > 2, 'the next poll starts instead of waiting for a hung one for good');
+  h.timers.filter((t) => t.live).forEach((t) => t.f()); await next;
 });
