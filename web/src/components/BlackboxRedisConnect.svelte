@@ -6,8 +6,10 @@
   import { REDISX_TEXT as T } from '../lib/copy/blackboxRedisConnectCopy';
   import { redisBodyOk, redisCredentialBody, redisSectionOf } from '../lib/blackboxRedis';
   import { READ_ONLY_USER, aclPart, mayCheck, resultText, scriptWithPasswordHash, skip2For, splitTicks, startMode, step1Plan, stepDots, stepTwoText, undoPart, type Mode, type Skip2 } from '../lib/blackboxRedisFlow';
+  import SetupCheck from './blackboxCheck/SetupCheck.svelte';
   import { TOUR_TEXT as TT } from '../lib/copy/blackboxTourCopy';
   import WizardDialog from './blackboxWizard/WizardDialog.svelte';
+  import WhyLine from './BlackboxWhyLine.svelte';
 
   // The "Connect Redis to the recorder" popup for Redis on this PC. Every state comes from the recorder's own answer.
   // The recorder can only test a password that is already sealed, so Check saves a typed password first. The password lives only in
@@ -245,6 +247,7 @@
   {/snippet}
 
   {#snippet body()}
+    <WhyLine thisPc={true} surface="connect" />
     {#if mode === 'manage'}
       <div class="row">
         <span class="pill" class:ok={section.kind === 'recording'} class:warn={section.needsAction}>{section.kind === 'recording' ? T.manageChip : section.chip}</span>
@@ -266,6 +269,7 @@
         </div>
       {/if}
       {@render resultPanel(shown)}
+      <SetupCheck kind="redis" scope="popup" defaultHost="127.0.0.1" defaultPort={String(port)} server={serverLabel} fixText={() => acl} />
 
     {:else if step === 1}
       {#if replacing}<p class="note">{T.replacingNote}</p>{/if}
@@ -293,6 +297,7 @@
       {#if section.kind === 'old' && busy === ''}
         <label class="check"><input type="checkbox" bind:checked={accepted} /><span>{T.accept}</span></label>
       {/if}
+      <SetupCheck kind="redis" scope="popup" defaultHost="127.0.0.1" defaultPort={String(port)} server={serverLabel} fixText={() => acl} getPassword={() => password} />
 
     {:else if step === 2}
       <p>{@render ticks(T.leadLocal + T.tool)}</p>

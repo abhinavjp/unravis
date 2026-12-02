@@ -749,6 +749,11 @@ function Invoke-RemoteSsh($Config, [string]$RemoteCommand, [int]$TimeoutSec) {
     if (Test-Path -LiteralPath $grantGo) {
         $go = Get-Content -LiteralPath $grantGo -Raw
         $gText = [regex]::Match($go, '(?s)const grantScript = `(.*?)`').Groups[1].Value
+        # The plain part of the grant lives in internal/blackbox/sqlgrant_text.go (grant.go joins it with the rest), so read both.
+        $plainGo = Join-Path $repoTop 'internal\blackbox\sqlgrant_text.go'
+        if ((Test-Path -LiteralPath $plainGo) -and $go.Contains('const grantScript = blackbox.SQLGrantScript +')) {
+            $gText = [regex]::Match((Get-Content -LiteralPath $plainGo -Raw), '(?s)const SQLGrantScript = `(.*?)`').Groups[1].Value + $gText
+        }
         $rText = [regex]::Match($go, '(?s)const revokeScript = `(.*?)`').Groups[1].Value
         $stmts = { param($t) @($t -split "`r?`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' -and -not $_.StartsWith('--') }) }
         Check 'snapshot: grant statements equal what the recorder prints (2022 form)' (((& $stmts $gText) -join '|') -eq ($script:SqlGrant2022 -join '|') -and $gText.Length -gt 100)

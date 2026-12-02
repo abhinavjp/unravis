@@ -42,7 +42,8 @@ type PROptions struct {
 	// from a branch in the same repository. It is for a run the owner starts by hand at their own console (the
 	// agent never sets it): commits made by tools often carry no GitHub login, and without it the pull request
 	// would run from the base branch's runner definition. It does NOT skip the check of who pushed to the
-	// branch (HeadPushedByOwner), which always runs.
+	// branch (HeadPushedByOwner), which runs unless the head is a trusted base branch whose head commit this PC
+	// already ran on push (a promotion; see pushedHere).
 	TrustOwnerBranch bool
 	// Keep leaves the worktree in place after the run.
 	Keep bool
@@ -116,6 +117,21 @@ func (o *PROptions) trustedBases() []string {
 		bases = append(bases, b)
 	}
 	return bases
+}
+
+// pushedHere reports whether this store holds a push run of the head commit of pr on its head branch. Any
+// doubt (an unreadable index included) is false.
+func (o *PROptions) pushedHere(pr PullRequest) bool {
+	entries, err := o.Store.ReadIndexShared()
+	if err != nil {
+		return false
+	}
+	for _, e := range entries {
+		if e.Event == "push" && e.Repo == o.Repo && e.HeadRef == pr.HeadRef && e.HeadSHA == pr.HeadSHA {
+			return true
+		}
+	}
+	return false
 }
 
 // ErrHeadMoved is returned by RunPR when ExpectHead is no longer the head of the pull request.
@@ -240,7 +256,15 @@ func RunPR(ctx context.Context, o PROptions) (res *PRResult, err error) {
 		note("not run: %s", trust.Reason)
 		return finish(failedRun(file, TrustJobKey, trust.Reason, logPath, start, o.now()), "", trust.Reason, nil)
 	}
-	if !trust.FromBase && !o.TrustOwnerBranch {
+	// A promotion (develop into master): its head is itself a trusted base branch, and this PC has already run
+	// this exact head commit on its push to that branch (the run is in the store's index). The per-commit and
+	// push-record checks only keep a stranger's commit off the PC, so here they prove nothing new, and failing
+	// them would send the runner definition to the base branch, which then disagrees with the code under test.
+	// Only the owner's own pull request gets here (a collaborator's has FromBase already) and a fork never
+	// does. A head commit with no push run here (the agent does not watch pushes, or the commit is newer than
+	// its run) keeps the checks.
+	headIsTrustedBase := !pr.IsFork && TrustedBase(pr.HeadRef, o.trustedBases()) && o.pushedHere(pr)
+	if !trust.FromBase && !o.TrustOwnerBranch && !headIsTrustedBase {
 		// The owner opened it, but a commit on the branch may be somebody else's (a collaborator pushed to the
 		// owner's branch). Only a branch written start to end by the owner gets the owner's trust.
 		commits, cerr := o.Host.Commits(ctx, o.Repo, pr.Number)
@@ -253,7 +277,7 @@ func RunPR(ctx context.Context, o PROptions) (res *PRResult, err error) {
 			note("not every commit of the branch was written and committed by %s: treated like a collaborator's pull request", owner)
 		}
 	}
-	if !trust.FromBase {
+	if !trust.FromBase && !headIsTrustedBase {
 		// The logins in a commit are text, and TrustOwnerBranch only waives that check. Whatever the flag, the
 		// owner's trust needs the host's own record to show that nobody but the owner ever pushed to the branch;
 		// any doubt, a failed lookup included, is the untrusted path.

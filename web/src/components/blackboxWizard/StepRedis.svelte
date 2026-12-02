@@ -2,6 +2,7 @@
   // The Redis step of the Place a Blackbox pop-up (B4 settings). Every choice is written to settings.redis by
   // buildSettings; the password is never here (it is typed on the PC that runs Redis, with set-redis-password).
   import SegmentedControl from './SegmentedControl.svelte';
+  import SetupCheck from '../blackboxCheck/SetupCheck.svelte';
   import {
     redisPresetNow, redisRowOn, setRedisProfile, setRedisRow,
     type RedisProfile, type RedisRowId, type WizardState
@@ -61,6 +62,8 @@
 
   {#if wizard.where === 'pc'}<p class="hint">{W['redis.passwordNote']}</p>{/if}
   <p class="hint">{W['redis.localOnly']}</p>
+
+  <SetupCheck kind="redis" scope="wizard" defaultHost={wizard.where === 'pack' ? '' : '127.0.0.1'} />
 </div>
 
 <style>

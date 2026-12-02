@@ -66,10 +66,10 @@
     <summary>{T.hostRead}</summary>
     <div class="bb-grid">
       <fieldset><legend>{T.hostIncident}</legend>
-        <WindowPicker variant="inline" label={T.hostIncident} bind:start={incStart} bind:end={incEnd} zone={timeZone.zone} zoneName={timeZone.short} />
+        <WindowPicker variant="inline" label={T.hostIncident} bind:start={incStart} bind:end={incEnd} zone={timeZone.zone} zoneName={timeZone.named(incStart)} />
       </fieldset>
       <fieldset><legend>{T.hostReference}</legend>
-        <WindowPicker variant="inline" label={T.hostReference} bind:start={refStart} bind:end={refEnd} zone={timeZone.zone} zoneName={timeZone.short} />
+        <WindowPicker variant="inline" label={T.hostReference} bind:start={refStart} bind:end={refEnd} zone={timeZone.zone} zoneName={timeZone.named(refStart)} />
       </fieldset>
     </div>
     {#if noEarlier}<p class="bb-note" id="bb-host-no-earlier">{T.hostNoEarlier(shownTime(item.facts?.firstSample, timeZone.zone))}</p>{/if}

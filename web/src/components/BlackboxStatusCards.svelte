@@ -1,7 +1,10 @@
 <script lang="ts">
-  import { shownTime, type BlackboxItem, type ThisPc } from '../lib/blackbox';
+  import { shownTime, type BlackboxItem, type HelpScripts, type ThisPc } from '../lib/blackbox';
   import { stripParts, techCards } from '../lib/blackboxStatus';
   import { BBS_TEXT as T } from '../lib/copy/blackboxStatusCopy';
+  import { BBY_TEXT as Y } from '../lib/copy/blackboxWhyCopy';
+  import CardHelp from './BlackboxCardHelp.svelte';
+  import WhyLine from './BlackboxWhyLine.svelte';
   import { timeZone } from '../lib/timeZone.svelte';
   import { TOUR_TEXT as TT } from '../lib/copy/blackboxTourCopy';
   import { startFullTour } from '../lib/blackboxTourRun.svelte';
@@ -9,7 +12,7 @@
 
   // The summary line and the cards of the Blackbox status screen: how much is recorded and, for each part it looks at, what Unravis could read.
   // Every figure comes from the recorder's own files and status page or from its settings. A part with nothing read has no card.
-  let { item, thisPc, onRedis, onMongo }: { item: BlackboxItem; thisPc: ThisPc; onRedis?: (opener: HTMLElement) => void; onMongo?: (opener: HTMLElement) => void } = $props();
+  let { item, thisPc, onRedis, onMongo, onChange, helpScripts }: { item: BlackboxItem; thisPc: ThisPc; onRedis?: (opener: HTMLElement) => void; onMongo?: (opener: HTMLElement) => void; onChange?: (db: 'sql' | 'redis', opener: HTMLElement) => void; helpScripts?: HelpScripts } = $props();
 
   const when = (iso: string) => shownTime(iso, timeZone.zone);
   const parts = $derived(stripParts(item, item.facts?.firstSample ? when(item.facts.firstSample) : ''));
@@ -23,6 +26,7 @@
 {#if parts.length}
   <p class="bbs-strip" data-tour="recording-status" role="group" aria-label={T.stripLabel}>{#each parts as p, i (i)}{#if i > 0}<span class="bbs-dot" aria-hidden="true">·</span>{/if}<span>{p}</span>{/each}</p>
 {/if}
+<WhyLine thisPc={item.thisPc} surface="status" />
 {#if cards.length}
   <section class="bbs-cards" data-tour="recording-status" aria-labelledby="bbs-cards-title">
     <h3 id="bbs-cards-title">{T.cardsTitle}</h3>
@@ -39,6 +43,10 @@
           {#if c.action && onMongo && c.id === 'mongo'}
             <div class="bbs-action"><button type="button" class={c.tone === 'good' ? 'quiet-button' : 'secondary-button'} data-card-action="mongo" data-tour={connectCard === 'mongo' ? 'connect-access' : undefined} onclick={(e) => onMongo(e.currentTarget)}>{c.action.label}</button></div>
           {/if}
+          {#if c.change}
+            <div class="bbs-action"><button type="button" class="quiet-button" data-card-change={c.change} aria-label={Y.change + ' ' + c.title} onclick={(e) => (c.change === 'mongo' ? onMongo?.(e.currentTarget) : onChange?.(c.change === 'sql' ? 'sql' : 'redis', e.currentTarget))}>{Y.change}</button></div>
+          {/if}
+          {#if c.help}<CardHelp db={c.help} scripts={helpScripts} />{/if}
         </li>
       {/each}
     </ul>

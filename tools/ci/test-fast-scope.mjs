@@ -16,7 +16,12 @@ const { classify, withDependents, CROSS_WEB, HEAVY_DOCS, NOTES } = await import(
 
 const dirs = new Set(['.', 'cmd/unravis-lite', 'cmd/unravis-setup', 'cmd/audit-explorer', 'internal/store', 'internal/investigate', 'internal/server', 'internal/evidence', 'internal/setup']);
 const c = (files) => classify(files, dirs);
-const keys = (x) => ({ notes: x.notes, all: x.all, web: x.web, dirs: [...x.dirs].sort() });
+// internal/leakcheck parses every non-test Go file of internal/ and cmd/ (impact-map "reads"), so any Go change there selects it; the checks below look past it.
+const keys = (x) => ({ notes: x.notes, all: x.all, web: x.web, dirs: [...x.dirs].filter((d) => d !== 'internal/leakcheck').sort() });
+assert.ok(c(['internal/store/q.go']).dirs.has('internal/leakcheck'), 'a Go change under internal/ selects leakcheck');
+assert.ok(!c(['web/src/App.svelte']).dirs.has('internal/leakcheck'), 'a web change does not');
+// The 611 incident: a workflow-only change must select the packages whose tests read the workflows.
+assert.deepEqual([...c(['.github/workflows/fast-gate.yml']).dirs].sort(), ['internal/cicli', 'internal/hsaction', 'internal/hscli', 'internal/localci']);
 
 // Notes only: nothing to run. A note in docs/user is not a note.
 assert.deepEqual(keys(c(['docs/ci/RELEASE-TRAIN.md', '.forge/x/y.md', 'README.md', 'LICENSE'])), { notes: true, all: false, web: false, dirs: [] });
@@ -41,7 +46,7 @@ for (const f of ['docs/user/x.go', 'Docs/User/x.go']) {
   const d = f.slice(0, f.lastIndexOf('/'));
   const r = classify([f], new Set([...dirs, d]));
   assert.deepEqual(r.gofiles, [f], `${f} stays on the gofmt list`);
-  assert.deepEqual([...r.dirs].sort(), ['.', d, 'internal/investigate'].sort(), `${f} keeps its own package and the docs/user dirs`);
+  assert.deepEqual([...r.dirs].filter((x) => x !== 'internal/leakcheck').sort(), ['.', d, 'internal/investigate'].sort(), `${f} keeps its own package and the docs/user dirs`);
   assert.equal(r.all, false, `${f} does not widen to every package`);
   assert.equal(r.web, true, `${f} still runs the web tests`);
   assert.equal(r.notes, false, f);
@@ -135,6 +140,7 @@ if (!isMutationRun) {
   const run = (env) => spawnSync(process.execPath, [self], { encoding: 'utf8', env: { ...process.env, ...env } });
   try {
     fs.copyFileSync(path.join(here, 'web-scope.mjs'), path.join(dir, 'web-scope.mjs')); // fast-scope.mjs imports it from its own folder
+    fs.copyFileSync(path.join(here, 'impact-map.json'), path.join(dir, 'impact-map.json')); // and reads the "reads" list from its own folder
     const source = fs.readFileSync(path.join(here, 'fast-scope.mjs'), 'utf8');
     const yml = fs.readFileSync(ciYmlPath, 'utf8');
     // An untouched copy passes, so a failure below comes from the edit and not from the way the copy is made.
@@ -147,6 +153,7 @@ if (!isMutationRun) {
       const file = path.join(dir, `m${n}`, 'fast-scope.mjs');
       fs.mkdirSync(path.dirname(file));
       fs.copyFileSync(path.join(here, 'web-scope.mjs'), path.join(path.dirname(file), 'web-scope.mjs'));
+      fs.copyFileSync(path.join(here, 'impact-map.json'), path.join(path.dirname(file), 'impact-map.json'));
       fs.writeFileSync(file, mutated);
       assert.notEqual(run({ FAST_SCOPE_MODULE: file }).status, 0, `${label}: the self-test still passes`);
     });

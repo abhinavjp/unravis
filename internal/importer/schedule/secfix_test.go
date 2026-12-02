@@ -26,8 +26,14 @@ func TestSecondCronRowsHitWorkBudget(t *testing.T) {
 	o.Window = importer.Window{From: utc("2001-03-24T00:00:00Z"), To: utc("2001-03-24T00:00:01Z")}
 	start := time.Now()
 	_, _, err := parse(NewHangfire(), []byte(sb.String()), o)
-	if d := time.Since(start); d > 20*time.Second {
-		t.Fatalf("took %v, want a fast refusal", d)
+	// Under `go test -cover` (the Linux CI shards) the instrumented loop runs several times slower next to other packages
+	// (21 s against 3 s uninstrumented), so the bound is widened there like the race skip above; a runaway loop still takes minutes.
+	limit := 20 * time.Second
+	if testing.CoverMode() != "" {
+		limit = 80 * time.Second
+	}
+	if d := time.Since(start); d > limit {
+		t.Fatalf("took %v, want a fast refusal (limit %v)", d, limit)
 	}
 	var le *importer.LimitError
 	if !errors.As(err, &le) || le.Limit != "work" {

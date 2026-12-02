@@ -120,8 +120,8 @@ test('F: Where shows the scan notice and the helper-missing line, and Next stays
 
 test('G: Name shows the no-spaces and the 63-character notes (defect G)', () => {
   const name = stepSource('StepName.svelte');
-  assert.match(name, /BBW_TEXT\['name\.space'\]/);
-  assert.match(name, /BBW_TEXT\['name\.limit'\]/);
+  assert.match(name, /NAME_COPY\.limit/);
+  assert.match(name, /checkName/);
   assert.match(name, /atLimit/);
 });
 

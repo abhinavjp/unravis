@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"api-audit-explorer/internal/audit"
+	"api-audit-explorer/internal/blackbox"
 	"api-audit-explorer/internal/dbcheck"
 	"api-audit-explorer/internal/sqlaccess"
 )
@@ -34,6 +35,9 @@ const (
 type checkRequest struct {
 	Kind    string `json:"kind"`
 	SavedID string `json:"savedId"`
+	// SQL Server and MongoDB: true asks about the recorder installed on this PC (SQL: its own Windows login; MongoDB: its own saved read-only user). No saved
+	// connection is involved, so SavedID stays empty.
+	ThisPC bool `json:"thisPc"`
 	// Redis only: where it is, and the sign-in typed for this one check.
 	Host     string `json:"host"`
 	Port     int    `json:"port"`
@@ -143,6 +147,9 @@ func isKeeperCode(code string) bool { return len(code) > 7 && code[:7] == "keepe
 
 func (h *handler) checkSQL(ctx context.Context, r *http.Request, req checkRequest) dbcheck.Result {
 	if req.SavedID == "" {
+		if req.ThisPC {
+			return h.checkSQLThisPC(ctx)
+		}
 		return dbcheck.Build(checkKindSQL, dbcheck.ReasonNotSetUp, "")
 	}
 	body := sqlRequest{SavedID: req.SavedID}
@@ -177,8 +184,54 @@ func (h *handler) checkSQL(ctx context.Context, r *http.Request, req checkReques
 	return dbcheck.Build(checkKindSQL, dbcheck.ReasonOK, ok.Version)
 }
 
+// checkSQLThisPC checks the recorder's own Windows login the way the wizard's SQL step does: it asks the recorder for its sql-status
+// (a fresh read, never a cached one) and turns that state into the same closed list of reasons. No SQL login or password is
+// involved, and nothing is typed. A PC without a recorder, a SQL service or a way to ask is "not set up", never an error.
+func (h *handler) checkSQLThisPC(ctx context.Context) dbcheck.Result {
+	if h.demo {
+		return dbcheck.Build(checkKindSQL, dbcheck.ReasonOK, "")
+	}
+	if h.bb == nil || h.bb.deps.Store == nil || h.bb.deps.SQLStatus == nil {
+		return dbcheck.Build(checkKindSQL, dbcheck.ReasonNotSetUp, "")
+	}
+	entries, err := h.bb.deps.Store.List()
+	if err != nil {
+		return dbcheck.Build(checkKindSQL, dbcheck.ReasonUnavailable, "")
+	}
+	found, scanErr := h.bb.scan()
+	pc := h.bb.thisPCBlock(entries, found, scanErr)
+	if !pc.SQLInstalled {
+		return dbcheck.Build(checkKindSQL, dbcheck.ReasonNotSetUp, "")
+	}
+	h.bb.fillSQL(blackbox.FreshSQLStatus(ctx), &pc)
+	return dbcheck.Build(checkKindSQL, dbcheck.FromRecorderSQL(pc.SQLState, pc.SQLReason), "")
+}
+
+// checkMongoThisPC checks the recorder's own MongoDB the way the Blackbox status does: it asks the recorder for its mongo-status (a
+// fresh read) and turns that state into the same closed list of reasons. Nothing is typed and no saved connection is needed. A PC
+// without a recorder, without MongoDB or without a way to ask is "not set up", never an error.
+func (h *handler) checkMongoThisPC(ctx context.Context) dbcheck.Result {
+	if h.demo {
+		return dbcheck.Build(checkKindMongo, dbcheck.ReasonOK, "")
+	}
+	if h.bb == nil || h.bb.deps.Store == nil || h.bb.deps.MongoStatus == nil {
+		return dbcheck.Build(checkKindMongo, dbcheck.ReasonNotSetUp, "")
+	}
+	entries, err := h.bb.deps.Store.List()
+	if err != nil {
+		return dbcheck.Build(checkKindMongo, dbcheck.ReasonUnavailable, "")
+	}
+	found, scanErr := h.bb.scan()
+	pc := h.bb.thisPCBlock(entries, found, scanErr)
+	h.bb.fillMongo(blackbox.FreshMongoStatus(ctx), &pc)
+	return dbcheck.Build(checkKindMongo, dbcheck.FromRecorderMongo(pc.MongoState), "")
+}
+
 func (h *handler) checkMongo(ctx context.Context, r *http.Request, req checkRequest) dbcheck.Result {
 	if req.SavedID == "" {
+		if req.ThisPC {
+			return h.checkMongoThisPC(ctx)
+		}
 		return dbcheck.Build(checkKindMongo, dbcheck.ReasonNotSetUp, "")
 	}
 	if h.history == nil {
