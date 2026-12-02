@@ -92,7 +92,7 @@ jobs:
         with:
           # The checked-out commit of a pull request is the merge with the base branch; its first parent is the base tip.
           # A push to develop reads the whole history: the impact selection diffs against the last green run's commit.
-          fetch-depth: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/develop') && 0 || 2 }}
+          fetch-depth: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/develop') && '0' || '2' }}
 
       - name: Do the changed files need the heavy jobs?
         id: filter
