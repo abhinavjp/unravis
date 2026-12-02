@@ -143,6 +143,7 @@ var routeCases = []routeCase{
 	{"/api/hosts", "/api/hosts", "GET, PUT"},
 	{"/api/importers", "/api/importers", "GET"},
 	{"/api/blackbox", "/api/blackbox", "GET, POST"},
+	{"/api/blackbox/check-connection", "/api/blackbox/check-connection", "POST"},
 	{"/api/blackbox/test", "/api/blackbox/test", "POST"},
 	{"/api/blackbox/validate", "/api/blackbox/validate", "POST"},
 	{"/api/blackbox/pack", "/api/blackbox/pack", "POST"},
