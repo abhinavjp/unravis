@@ -68,20 +68,23 @@ const jobText = (name) => {
   assert.ok(m, `${name} is a job of ci.yml`)
   return m[1]
 }
-for (const job of ['go-tests', 'go-race']) {
+// The shard count comes from the impact selection (needs.changes.outputs), so the full-run default of the `changes` job must be 1..FULL, and every Go job must take
+// its matrix, its shard count (OF) and its job name from the same output pair. The weights file the job uses must match its kind.
+const FULL = 4
+assert.ok(ci.includes('echo "shards_win=[1,2,3,4]"') && ci.includes('echo "of_win=4"'), 'full run: win shards are 1..4 of 4')
+assert.ok(ci.includes('echo "shards_race=[1,2,3,4]"') && ci.includes('echo "of_race=4"'), 'full run: race shards are 1..4 of 4')
+for (const [job, kind] of [['go-tests', 'win'], ['go-race', 'race'], ['linux-tests', 'race']]) {
   const t = jobText(job)
-  const mat = /shard: \[([^\]]*)\]/.exec(t)
-  assert.ok(mat, `${job}: has a shard matrix`)
-  const n = mat[1].split(',').length
-  assert.deepEqual(mat[1].split(',').map((s) => Number(s.trim())), Array.from({ length: n }, (_, i) => i + 1), `${job}: matrix is 1..N`)
-  const ofs = [...t.matchAll(/--of (\d+)/g)].map((x) => Number(x[1]))
-  assert.ok(ofs.length >= 2, `${job}: --check and --shard both name the shard count`)
-  assert.ok(ofs.every((x) => x === n), `${job}: every --of is ${n} (found ${ofs})`)
-  assert.ok(t.includes('name: ' + job + ' (${{ matrix.shard }}/' + n + ')'), `${job}: job name shows /${n}`)
+  assert.ok(t.includes('shard: ${{ fromJSON(needs.changes.outputs.shards_' + kind + ') }}'), `${job}: matrix comes from shards_${kind}`)
+  assert.ok(t.includes('OF: ${{ needs.changes.outputs.of_' + kind + ' }}'), `${job}: OF is of_${kind}`)
+  assert.ok(t.includes('name: ' + job + ' (${{ matrix.shard }}/${{ needs.changes.outputs.of_' + kind + ' }})'), `${job}: job name shows /of_${kind}`)
+  assert.ok(!/--of [0-9]+/.test(t), `${job}: no hard-coded --of`)
+  assert.ok(t.split('--of "$OF"').length - 1 >= 2, `${job}: --check and --shard both use OF`)
 }
+void FULL
 assert.match(jobText('go-race'), /--weights tools\/ci\/go-race-shard-weights\.json/, 'go-race uses its own weights')
 // The local pipeline keys step settings on the step name, so a renamed shard step must be renamed there too.
 const local = fs.readFileSync(path.join(here, '..', '..', '.github', 'local-ci.yml'), 'utf8')
-const goTestsN = /--of (\d+)/.exec(jobText('go-tests'))[1]
+const goTestsN = 4 // the full-run shard count; local-ci.yml names the step with it
 assert.ok(local.includes(`Go - tests (shard \${{ matrix.shard }} of ${goTestsN})`), `local-ci.yml names the go-tests step "of ${goTestsN}"`)
 console.log('ci shard matrices: ok')
