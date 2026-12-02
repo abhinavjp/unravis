@@ -1710,15 +1710,6 @@ func (c *Case) ensureAttrIndexes() (busy bool) {
 		c.attrIdx.Store(2)
 		return false
 	}
-	if attrBuildHook != nil {
-		attrBuildHook()
-	}
-	db, err := c.handle()
-	if err != nil {
-		return false
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
 	c.mu.Lock()
 	ab := c.attrBg
 	c.mu.Unlock()
@@ -1726,6 +1717,30 @@ func (c *Case) ensureAttrIndexes() (busy bool) {
 	if ab != nil {
 		stop = ab.stop
 	}
+	// BL-667: the cancel goroutine below starts a moment later, so a shutdown that arrives while the hook runs is checked here
+	// directly; a cancelled build must not go on to read every event of the case.
+	cancelled := func() bool {
+		select {
+		case <-c.quit:
+			return true
+		case <-stop:
+			return true
+		default:
+			return false
+		}
+	}
+	if attrBuildHook != nil {
+		attrBuildHook()
+	}
+	if cancelled() {
+		return false
+	}
+	db, err := c.handle()
+	if err != nil {
+		return false
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 	go func() {
 		select {
 		case <-c.quit:
@@ -1741,6 +1756,9 @@ func (c *Case) ensureAttrIndexes() (busy bool) {
 	}
 	if have == len(attrIndexNames) {
 		c.attrIdx.Store(1)
+		return false
+	}
+	if cancelled() || ctx.Err() != nil {
 		return false
 	}
 	tx, err := db.BeginTx(ctx, nil)

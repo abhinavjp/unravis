@@ -2,6 +2,8 @@ package mcpaudit
 
 import (
 	"context"
+	"crypto/subtle"
+	"database/sql"
 	"errors"
 	"sync/atomic"
 	"time"
@@ -49,6 +51,13 @@ const (
 // is kept: the ledger screen says "kept 90 days".
 const MaxEvents = 100_000
 
+// MaxEventsPerProfile is the most rows one host keeps (SWP-1125-1 (c)): a host that floods the ledger pushes out only its own older rows, never
+// another host's. The cap is checked with the global one, every thousand rows.
+const MaxEventsPerProfile = 20_000
+
+// maxRepeat bounds the repeat count of one row, so a count can never overflow.
+const maxRepeat = 1_000_000_000
+
 const RetainFor = 90 * 24 * time.Hour
 
 const (
@@ -70,6 +79,10 @@ type Event struct {
 	Code        string
 	Bytes       int
 	Fingerprint []byte // HMAC of the arguments (Fingerprint), never the arguments
+	// Repeat is how many identical calls this row stands for. Zero (a row written before the field existed, or a caller that does not set it)
+	// means once. Only a "denied" row can stand for more than one: Record folds an identical denied row into the profile's latest row, and the
+	// row's Time is then the time of the latest of them. Additive: a reader that ignores it sees the same rows as before.
+	Repeat int
 }
 
 // ErrBadEvent is a row with an unknown kind or no profile.
@@ -95,9 +108,18 @@ func (d *DB) Record(ctx context.Context, e Event) error {
 	if e.Time.IsZero() {
 		e.Time = time.Now()
 	}
+	e.Repeat = min(max(e.Repeat, 1), maxRepeat)
+	if e.Kind == KindDenied {
+		// SWP-1125-1 (b): a denied row identical to the profile's latest row is that row once more, not a new row.
+		d.dmu.Lock()
+		defer d.dmu.Unlock()
+		if merged, err := d.foldDenied(ctx, e); err == nil && merged {
+			return nil
+		}
+	}
 	if _, err := d.sql.ExecContext(ctx,
-		`INSERT INTO audit_events(ts,profile_id,profile_rev,kind,tool,op_class,corr_id,dur_ms,outcome,code,bytes,fingerprint) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
-		ms(e.Time), cut(e.ProfileID), e.ProfileRev, e.Kind, cut(e.Tool), cut(e.OpClass), cut(e.CorrID), e.DurMs, cut(e.Outcome), cut(e.Code), e.Bytes, e.Fingerprint); err != nil {
+		`INSERT INTO audit_events(ts,profile_id,profile_rev,kind,tool,op_class,corr_id,dur_ms,outcome,code,bytes,fingerprint,repeats) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		ms(e.Time), cut(e.ProfileID), e.ProfileRev, e.Kind, cut(e.Tool), cut(e.OpClass), cut(e.CorrID), e.DurMs, cut(e.Outcome), cut(e.Code), e.Bytes, e.Fingerprint, e.Repeat); err != nil {
 		return errors.New("mcpaudit: the ledger row was not written")
 	}
 	if inserted.Add(1)%pruneEvery == 0 {
@@ -107,23 +129,61 @@ func (d *DB) Record(ctx context.Context, e Event) error {
 	return nil
 }
 
-// Prune deletes the rows older than RetainFor (at now) and the rows beyond the newest MaxEvents, and returns how many it deleted. The
+// foldDenied adds the denied row e to the profile's latest row when that row says the same thing (same revision, tool, class, outcome, code and
+// fingerprint, and it is a denied row too). The row keeps its place; its time moves to the later of the two and its count grows. It reports
+// whether it did. A failure is not an error of the call: the caller writes e as a new row.
+func (d *DB) foldDenied(ctx context.Context, e Event) (bool, error) {
+	var id int64
+	var rev, repeats int
+	var kind, tool, class, outcome, code string
+	var fp []byte
+	err := d.sql.QueryRowContext(ctx,
+		`SELECT id,profile_rev,kind,tool,op_class,outcome,code,fingerprint,repeats FROM audit_events WHERE profile_id=? ORDER BY ts DESC, id DESC LIMIT 1`,
+		cut(e.ProfileID)).Scan(&id, &rev, &kind, &tool, &class, &outcome, &code, &fp, &repeats)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if kind != KindDenied || rev != e.ProfileRev || tool != cut(e.Tool) || class != cut(e.OpClass) || outcome != cut(e.Outcome) || code != cut(e.Code) || subtle.ConstantTimeCompare(fp, e.Fingerprint) != 1 {
+		return false, nil
+	}
+	if _, err := d.sql.ExecContext(ctx, `UPDATE audit_events SET ts=max(ts,?), repeats=min(repeats+?,?) WHERE id=?`, ms(e.Time), e.Repeat, maxRepeat, id); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// Prune deletes the rows older than RetainFor (at now), the rows of a host beyond its newest MaxEventsPerProfile and the rows beyond the newest MaxEvents, and returns how many it deleted. The
 // owner calls it when the store is opened; Record calls it every thousand rows.
 func (d *DB) Prune(ctx context.Context, now time.Time) (int64, error) {
 	var total int64
-	for _, q := range []struct {
-		sql string
-		arg any
-	}{
-		{`DELETE FROM audit_events WHERE ts < ?`, ms(now.Add(-RetainFor))},
-		{`DELETE FROM audit_events WHERE id <= (SELECT max(id) FROM audit_events) - ?`, MaxEvents},
-	} {
-		r, err := d.sql.ExecContext(ctx, q.sql, q.arg)
+	exec := func(q string, args ...any) error {
+		r, err := d.sql.ExecContext(ctx, q, args...)
 		if err != nil {
-			return total, errors.New("mcpaudit: the ledger could not be pruned")
+			return errors.New("mcpaudit: the ledger could not be pruned")
 		}
 		n, _ := r.RowsAffected()
 		total += n
+		return nil
+	}
+	if err := exec(`DELETE FROM audit_events WHERE ts < ?`, ms(now.Add(-RetainFor))); err != nil {
+		return total, err
+	}
+	// Each host keeps its newest MaxEventsPerProfile rows (SWP-1125-1 (c)), before the global cap looks at the rest: a host that floods the
+	// ledger pushes out its own older rows, not another host's.
+	hosts, err := d.profilesOverCap(ctx)
+	if err != nil {
+		return total, err
+	}
+	for _, id := range hosts {
+		if err := exec(`DELETE FROM audit_events WHERE profile_id=? AND id <= (SELECT id FROM audit_events WHERE profile_id=? ORDER BY id DESC LIMIT 1 OFFSET ?)`, id, id, MaxEventsPerProfile); err != nil {
+			return total, err
+		}
+	}
+	if err := exec(`DELETE FROM audit_events WHERE id <= (SELECT max(id) FROM audit_events) - ?`, MaxEvents); err != nil {
+		return total, err
 	}
 	// The evidence aliases that ended or whose profile is gone or changed (BL-349) go with the ledger rows.
 	n, err := d.pruneAliases(ctx, now)
@@ -132,6 +192,27 @@ func (d *DB) Prune(ctx context.Context, now time.Time) (int64, error) {
 		return total, err
 	}
 	return total, nil
+}
+
+// profilesOverCap lists the profiles that hold more than MaxEventsPerProfile rows.
+func (d *DB) profilesOverCap(ctx context.Context) ([]string, error) {
+	rows, err := d.sql.QueryContext(ctx, `SELECT profile_id FROM audit_events GROUP BY profile_id HAVING count(*) > ?`, MaxEventsPerProfile)
+	if err != nil {
+		return nil, errors.New("mcpaudit: the ledger could not be pruned")
+	}
+	defer func() { _ = rows.Close() }()
+	var out []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, errors.New("mcpaudit: the ledger could not be pruned")
+		}
+		out = append(out, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, errors.New("mcpaudit: the ledger could not be pruned")
+	}
+	return out, nil
 }
 
 // CountEvents returns how many ledger rows there are.
@@ -158,7 +239,7 @@ func (d *DB) RecentEvents(ctx context.Context, limit int) ([]Event, error) {
 	if limit <= 0 || limit > 1000 {
 		limit = 1000
 	}
-	rows, err := d.sql.QueryContext(ctx, `SELECT ts,profile_id,profile_rev,kind,tool,op_class,corr_id,dur_ms,outcome,code,bytes,fingerprint FROM audit_events ORDER BY id DESC LIMIT ?`, limit)
+	rows, err := d.sql.QueryContext(ctx, `SELECT ts,profile_id,profile_rev,kind,tool,op_class,corr_id,dur_ms,outcome,code,bytes,fingerprint,repeats FROM audit_events ORDER BY id DESC LIMIT ?`, limit)
 	if err != nil {
 		return nil, errors.New("mcpaudit: the ledger could not be read")
 	}
@@ -167,7 +248,7 @@ func (d *DB) RecentEvents(ctx context.Context, limit int) ([]Event, error) {
 	for rows.Next() {
 		var e Event
 		var t int64
-		if err := rows.Scan(&t, &e.ProfileID, &e.ProfileRev, &e.Kind, &e.Tool, &e.OpClass, &e.CorrID, &e.DurMs, &e.Outcome, &e.Code, &e.Bytes, &e.Fingerprint); err != nil {
+		if err := rows.Scan(&t, &e.ProfileID, &e.ProfileRev, &e.Kind, &e.Tool, &e.OpClass, &e.CorrID, &e.DurMs, &e.Outcome, &e.Code, &e.Bytes, &e.Fingerprint, &e.Repeat); err != nil {
 			return nil, errors.New("mcpaudit: the ledger could not be read")
 		}
 		e.Time = tm(t)

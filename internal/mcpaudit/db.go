@@ -35,7 +35,7 @@ const (
 	metaServerKey = "serverKey"
 	metaRevFloor  = "revFloor" // the highest revision any removed profile had: a new profile starts above it (S3)
 	keyLen        = 32
-	schemaVersion = 5 // 2: profiles.contested; 3: audit_events; 4: aliases; 5: profiles.code
+	schemaVersion = 6 // 2: profiles.contested; 3: audit_events; 4: aliases; 5: profiles.code; 6: audit_events.repeats
 )
 
 // ErrNewerVersion means the file was written by a later version of Unravis (a downgrade). It is not set aside: the grants in it are
@@ -61,6 +61,7 @@ type DB struct {
 	closed bool         // Close wiped the key: MAC answers random bytes from then on
 	key    []byte
 	amu    sync.Mutex // one writer of the aliases table at a time
+	dmu    sync.Mutex // one writer of the repeat count of a denied row at a time (events.go)
 }
 
 // Open opens (and creates) dir/mcp.db. dir must be an absolute local path (no relative path, no UNC share). The folder gets the
@@ -208,7 +209,8 @@ CREATE TABLE IF NOT EXISTS audit_events(
   outcome TEXT NOT NULL DEFAULT '',
   code TEXT NOT NULL DEFAULT '',
   bytes INTEGER NOT NULL DEFAULT 0,
-  fingerprint BLOB
+  fingerprint BLOB,
+  repeats INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS audit_ts ON audit_events(ts);
 CREATE INDEX IF NOT EXISTS audit_profile ON audit_events(profile_id, ts);
@@ -282,6 +284,15 @@ func (d *DB) init(ctx context.Context, prot sealedfile.Protector) error {
 	}
 	if has == 0 {
 		if _, err := d.sql.ExecContext(ctx, "ALTER TABLE profiles ADD COLUMN code INTEGER NOT NULL DEFAULT 0"); err != nil {
+			return errors.New("mcpaudit: upgrading the schema failed")
+		}
+	}
+	// Version 6 added the repeat count of a ledger row: an older row happened once.
+	if err := d.sql.QueryRowContext(ctx, "SELECT count(*) FROM pragma_table_info('audit_events') WHERE name='repeats'").Scan(&has); err != nil {
+		return errors.New("mcpaudit: the store is unreadable")
+	}
+	if has == 0 {
+		if _, err := d.sql.ExecContext(ctx, "ALTER TABLE audit_events ADD COLUMN repeats INTEGER NOT NULL DEFAULT 1"); err != nil {
 			return errors.New("mcpaudit: upgrading the schema failed")
 		}
 	}

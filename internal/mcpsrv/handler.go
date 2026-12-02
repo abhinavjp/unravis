@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 
+	"api-audit-explorer/internal/mcp"
 	"api-audit-explorer/internal/mcpaudit"
 )
 
@@ -111,6 +112,9 @@ func readRaw(w http.ResponseWriter, r *http.Request, max int64) ([]byte, bool) {
 }
 
 func (g *Grants) serveEnroll(w http.ResponseWriter, r *http.Request) {
+	if !g.enrollAllowed(w, r) {
+		return
+	}
 	var req EnrollReq
 	if !readBody(w, r, &req) {
 		return
@@ -124,6 +128,9 @@ func (g *Grants) serveEnroll(w http.ResponseWriter, r *http.Request) {
 }
 
 func (g *Grants) serveClaim(w http.ResponseWriter, r *http.Request) {
+	if !g.enrollAllowed(w, r) {
+		return
+	}
 	var req claimReq
 	if !readBody(w, r, &req) {
 		return
@@ -177,6 +184,8 @@ func writeErr(w http.ResponseWriter, err error) {
 		status, code, msg = http.StatusTooManyRequests, "query_budget_exceeded", "Too many hosts are registered in Unravis."
 	case errors.Is(err, ErrTooManyPending):
 		status, code, msg = http.StatusTooManyRequests, "query_budget_exceeded", "Too many hosts are waiting for approval in Unravis. Open Unravis > AI access and approve or remove the ones you do not recognise, then try again."
+	case errors.Is(err, ErrEnrollRate):
+		status, code, msg = http.StatusTooManyRequests, mcp.WireBudgetExceeded, "This host is asking to connect too often, so Unravis paused it for a moment. Wait a minute, then try again. If it keeps happening, open Unravis > AI access to see which host it is."
 	case errors.Is(err, ErrClaimPending):
 		status, code, msg = http.StatusConflict, CodePermissionRequired, denied(ReasonPending).Message
 	case errors.Is(err, ErrClaimGone):

@@ -1,0 +1,8 @@
+{
+  "schema": 1,
+  "changes": [
+    "A host that asks for access far too often is now paused for a moment instead of filling the AI access history, and each host keeps its own share of that history.",
+    "A host that asked to connect but was never approved is removed from the AI access list after 24 hours.",
+    "If Unravis cannot check whether a large old case has finished preparing, the note now says so and asks you to reload, instead of saying it is still preparing."
+  ]
+}
