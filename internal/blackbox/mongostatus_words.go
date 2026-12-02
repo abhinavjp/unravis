@@ -48,12 +48,12 @@ var mongoSay = map[string]string{ //nolint:gosec // sentences for the owner, not
 	MongoWordNoCredentialNeeded: "MongoDB is being recorded. It does not ask for a sign-in.",
 	MongoCredentialNeeded:       "MongoDB asks for a sign-in and the recorder has none saved. Make a read-only user for the recorder and save its login in Unravis.",
 	MongoAuthRefused:            "MongoDB refused the saved login. Check it, or make a read-only user for the recorder and save that one.",
-	MongoDown:                   "MongoDB is not answering on this PC right now. The recorder will look again shortly.",
+	MongoDown:                   "MongoDB is not answering on this machine right now. The recorder will look again shortly.",
 	MongoNotTrusted:             "A program that is not an installed Mongo service is using the Mongo port, so the recorder sent no login to it.",
 	MongoWide:                   "The saved MongoDB user may do more than read, so the recorder sent nothing. Make a read-only user with the script below and save that one.",
 	MongoDenied:                 "MongoDB let the recorder in, but this user may not read the MongoDB figures. Give it read-only rights with the script below.",
-	MongoWordNotInstalled:       "MongoDB is not installed on this PC.",
-	MongoWordUnknown:            "The recorder has not reported on MongoDB yet. If MongoDB is not on this PC, nothing is needed.",
+	MongoWordNotInstalled:       "MongoDB is not installed on this machine.",
+	MongoWordUnknown:            "The recorder has not reported on MongoDB yet. If MongoDB is not on this machine, nothing is needed.",
 }
 
 // mongoNeedsUser says whether the read-only user script is the useful next thing in this collector state.
