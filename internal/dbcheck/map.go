@@ -27,6 +27,32 @@ func FromSQLCode(code string) string {
 	return ReasonFailed
 }
 
+// FromRecorderSQL turns the recorder's own SQL state (its sql-status, which signs in with the recorder's Windows login) and the
+// reason it gave into a reason. An empty state means the recorder could not be asked: nothing is set up to check.
+func FromRecorderSQL(state, reason string) string {
+	switch state {
+	case "ok":
+		return ReasonOK
+	case "needs-grant":
+		return ReasonPermissionMissing
+	case "", "turned-off":
+		return ReasonNotSetUp
+	}
+	switch reason {
+	case "connect":
+		return ReasonCannotReach
+	case "tls":
+		return ReasonTLS
+	case "login":
+		return ReasonWindowsAuth
+	case "timeout":
+		return ReasonTimeout
+	case "query":
+		return ReasonPermissionMissing
+	}
+	return ReasonFailed
+}
+
 // FromMongoCode turns a code of the wizard's MongoDB connection test (audit.ConnectionError) into a reason.
 func FromMongoCode(code string) string {
 	switch code {

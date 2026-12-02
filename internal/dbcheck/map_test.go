@@ -106,3 +106,18 @@ func TestSQLAccessVerdictsMapToReasons(t *testing.T) {
 		}
 	}
 }
+
+func TestRecorderSQLStatesMapToReasons(t *testing.T) {
+	for _, c := range []struct{ state, reason, want string }{
+		{"ok", "", ReasonOK}, {"ok", "login", ReasonOK},
+		{"needs-grant", "login", ReasonPermissionMissing}, {"needs-grant", "", ReasonPermissionMissing},
+		{"", "", ReasonNotSetUp}, {"turned-off", "", ReasonNotSetUp},
+		{"waiting", "connect", ReasonCannotReach}, {"waiting", "tls", ReasonTLS}, {"waiting", "login", ReasonWindowsAuth},
+		{"waiting", "timeout", ReasonTimeout}, {"waiting", "query", ReasonPermissionMissing},
+		{"waiting", "other", ReasonFailed}, {"starting", "", ReasonFailed}, {"unknown", "", ReasonFailed},
+	} {
+		if got := FromRecorderSQL(c.state, c.reason); got != c.want {
+			t.Fatalf("FromRecorderSQL(%q, %q) = %q, want %q", c.state, c.reason, got, c.want)
+		}
+	}
+}
