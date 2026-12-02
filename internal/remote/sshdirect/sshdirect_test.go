@@ -502,8 +502,10 @@ func TestWindowsScriptsAgainstARealPowerShell(t *testing.T) {
 	}
 	defer cl.Close() //nolint:errcheck // test helper, error not needed
 
+	// The remote clock is read after PowerShell has started; on a loaded runner that start takes many seconds (6 s seen), so the bound only has to catch a clock that is minutes off.
+	const clockSlack = 30 * time.Second
 	info, err := cl.Probe(ctx(t))
-	if err != nil || info.Description == "" || info.ClockOffset > 5*time.Second || info.ClockOffset < -5*time.Second {
+	if err != nil || info.Description == "" || info.ClockOffset > clockSlack || info.ClockOffset < -clockSlack {
 		t.Fatalf("%+v %v", info, err)
 	}
 	files, err := cl.List(ctx(t), dir)
