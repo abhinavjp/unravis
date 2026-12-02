@@ -1161,7 +1161,7 @@ try {
     $hFiles = Get-WhatsNewLeftoverHelp $loFiles $reg
     Assert-That 'whatsnew leftover: loose files git does not list are not a working copy, safe to delete' ($hFiles -match 'loose files' -and $hFiles -match 'safe to delete' -and $hFiles -match 'Remove-Item')
     $hTree = Get-WhatsNewLeftoverHelp $loTree $reg
-    Assert-That 'whatsnew leftover: a worktree git lists (forward slashes in the list are fine) says look first and uses git worktree remove' ($hTree -match 'lists it as a worktree' -and $hTree -match 'never pushed' -and $hTree -match [regex]::Escape("git worktree remove --force `"$loTree`"") -and $hTree -notmatch 'safe to delete')
+    Assert-That 'whatsnew leftover: a worktree git lists (forward slashes in the list are fine) says look first and uses git worktree remove' ($hTree -match 'lists it as a worktree' -and $hTree -match 'keeps its branch' -and $hTree -match [regex]::Escape("git worktree remove --force `"$loTree`"") -and $hTree -notmatch 'safe to delete')
     $hBroken = Get-WhatsNewLeftoverHelp $loEmpty @($loEmpty.ToUpperInvariant())
     Assert-That 'whatsnew leftover: git lists it but the folder is empty is broken, removed and then pruned' ($hBroken -match 'broken' -and $hBroken -match 'git worktree prune' -and $hBroken -match 'Remove-Item')
     $loOwn = Join-Path $lo 'unravis-whatsnew-0.1.0-rc.6'; New-Item -ItemType Directory -Path (Join-Path $loOwn '.git') -Force | Out-Null

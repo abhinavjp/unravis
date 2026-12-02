@@ -172,7 +172,7 @@ export function plainSubjects(lines) {
   const out = [];
   for (const raw of lines) {
     const line = String(raw).replace(/\s*\(#\d+\)\s*$/, '').trim();
-    if (!line || /^merge\b/i.test(line) || /^ci:/i.test(line) || /^rebuild web files for promotion/i.test(line) || /^backlog:/i.test(line)) continue;
+    if (!line || /^merge\b/i.test(line) || /^ci:/i.test(line) || /^rebuild web files for promotion/i.test(line) || /^what's new: notes and pictures for\b/i.test(line) || /^backlog:/i.test(line)) continue;
     if (!out.includes(line)) out.push(line);
   }
   return out;

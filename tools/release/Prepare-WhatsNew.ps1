@@ -81,7 +81,7 @@ try {
     $key = $Version -replace '[^0-9A-Za-z.-]', '-'
     $work = Join-Path ([System.IO.Path]::GetTempPath()) "unravis-whatsnew-$key"
     $registered = @(& git worktree list --porcelain | ForEach-Object { if ($_ -match '^worktree (.+)$') { $Matches[1] } })
-    if (Test-Path -LiteralPath $work) { Stop-Here ((Get-WhatsNewLeftoverHelp $work $registered) + ' Then run this again. Nothing was deleted.') }
+    if (Test-Path -LiteralPath $work) { Stop-Here ((Get-WhatsNewLeftoverHelp $work $registered) + "`nThen run this again. Nothing was deleted.") }
     $branch = "whatsnew/$key"
     & git worktree prune   # forget worktrees whose folder was deleted by hand, so their branch can be reused
     Invoke-Checked git @('worktree', 'add', '-q', '-B', $branch, $work, $baseSha) 'git worktree add'
@@ -92,7 +92,7 @@ try {
     $beforeExe = ''
     if ($needBefore) {
         $oldDir = Join-Path ([System.IO.Path]::GetTempPath()) "unravis-whatsnew-$key-before"
-        if (Test-Path -LiteralPath $oldDir) { Stop-Here ((Get-WhatsNewLeftoverHelp $oldDir $registered) + ' Then run this again. Nothing was deleted.') }
+        if (Test-Path -LiteralPath $oldDir) { Stop-Here ((Get-WhatsNewLeftoverHelp $oldDir $registered) + "`nThen run this again. Nothing was deleted.") }
         Invoke-Checked git @('worktree', 'add', '-q', '--detach', $oldDir, $prevTag) 'git worktree add (previous release)'
         $worktrees += $oldDir
         Push-Location $oldDir

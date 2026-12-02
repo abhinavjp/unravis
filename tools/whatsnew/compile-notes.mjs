@@ -64,7 +64,7 @@ export function compile(o) {
   if (problems.length) throw new Error('The notes for ' + o.version + ' are not right:\n  ' + problems.join('\n  '));
   const merged = mergeNotes(existing, entry);
   const text = JSON.stringify(merged, null, 2) + '\n';
-  if (has && readFileSync(o.notes, 'utf8') === text) {
+  if (has && JSON.stringify(existing) === JSON.stringify(merged)) {
     if (!o.dry && o.consume) for (const f of fragments) unlinkSync(join(o.fragments, f.file));
     return { changed: false, message: 'Version ' + o.version + ' already has all of these notes: nothing to add.' };
   }

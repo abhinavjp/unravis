@@ -238,7 +238,7 @@ function Get-WhatsNewMissingHelp([string]$Version, [string]$State) {
 
 # Prepare-WhatsNew.ps1 stops when its temporary folder is still there (an earlier -NoPush run, or a crash). This is the message: it says
 # what the folder is and the ONE command that removes it. Nothing is deleted here or by the caller. $Registered are the paths that
-# "git worktree list --porcelain" prints. Cases: a real worktree git knows (it may hold a commit that was never pushed); a worktree git
+# "git worktree list --porcelain" prints. Cases: a real worktree git knows (removing it keeps its branch and commits); a worktree git
 # still lists whose folder is empty or has no .git (broken: the folder goes and git is told to forget it); a folder git does not know
 # (not part of any repository: safe to delete), unless it carries its own .git (then look first).
 function Get-WhatsNewLeftoverHelp([string]$Folder, [string[]]$Registered) {
@@ -248,7 +248,7 @@ function Get-WhatsNewLeftoverHelp([string]$Folder, [string[]]$Registered) {
     $isEmpty = -not (Get-ChildItem -LiteralPath $Folder -Force -ErrorAction SilentlyContinue | Select-Object -First 1)
     $remove = "Remove-Item -LiteralPath `"$Folder`" -Recurse -Force"
     if ($known -and $hasGit) {
-        return "$Folder is left over from an earlier run (a -NoPush run keeps its folder). Git lists it as a worktree, so it may hold a commit that was never pushed: look at it first if you want that. To remove it: git worktree remove --force `"$Folder`""
+        return "$Folder is left over from an earlier run (a -NoPush run keeps its folder). Git lists it as a worktree. Removing it keeps its branch and every commit on it; only files that were never committed are lost. To remove it: git worktree remove --force `"$Folder`""
     }
     if ($known) {
         return "$Folder is left over from an earlier run and is broken (git still lists it as a worktree, but the folder is $(if ($isEmpty) { 'empty' } else { 'not a working copy' })). Nothing in it can be lost. To remove it and make git forget it: $remove; git worktree prune"

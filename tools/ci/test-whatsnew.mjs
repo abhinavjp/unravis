@@ -83,7 +83,7 @@ test('an entry reads the three kinds: note, screenshot, before and after; the he
 });
 
 test('commit subjects: merges, CI-only and bookkeeping lines go; pull request numbers go; repeats collapse', () => {
-  assert.deepEqual(plainSubjects(['Merge pull request #25 from x/y', 'CI: pin an action', 'Rebuild web files for promotion', 'Backlog: tick BL-1', 'Charts get real units (#123)', 'Charts get real units', '', 'Fix export']), ['Charts get real units', 'Fix export']);
+  assert.deepEqual(plainSubjects(['Merge pull request #25 from x/y', 'CI: pin an action', 'Rebuild web files for promotion', 'Backlog: tick BL-1', "What's new: notes and pictures for 0.1.0-rc.76 (#574)", 'Charts get real units (#123)', 'Charts get real units', '', 'Fix export']), ['Charts get real units', 'Fix export']);
 });
 
 test('versions order as numbers and a final release comes after its candidates', () => {
