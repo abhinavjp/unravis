@@ -79,7 +79,7 @@ func sqlCheckEnv(t *testing.T, server string, verdict string) http.Handler {
 	accessSQLFn = func(_ context.Context, _ dbhealth.SQLTarget) sqlaccess.Report {
 		return sqlaccess.Report{Reached: true, Verdict: verdict, Checks: []sqlaccess.Check{}}
 	}
-	saved := &fakeSavedSQL{in: sqlconn.Input{Server: server, Auth: "sql", Username: "svc_secret", Password: "stored-pw-77", Database: "AuditDB", Encrypt: "mandatory"}}
+	saved := &fakeSavedSQL{in: sqlconn.Input{Server: server, Auth: "sql", Username: "svc_secret", Password: "stored-pw-77", Database: "AuditDB", Encrypt: "mandatory"}} //nolint:gosec // planted secrets for the leak test
 	return New(&fakeRepository{}, nil, testToken, false, WithSQLConnections(saved))
 }
 
@@ -196,7 +196,7 @@ func TestCheckStopsAtTheBudgetEvenWhenTheDriverHangs(t *testing.T) {
 /* ------------------------------------------------------------------ MongoDB */
 
 func mongoCheckEnv(err error) (http.Handler, *connectionTestRepository, *fakeHistory) {
-	in := audit.ConnectionInput{URI: "mongodb://db01.corp.example:27017", Username: "reader_secret", Password: "mongo-pw-31", AuthSource: "admin", TLSMode: "system"}
+	in := audit.ConnectionInput{URI: "mongodb://db01.corp.example:27017", Username: "reader_secret", Password: "mongo-pw-31", AuthSource: "admin", TLSMode: "system"} //nolint:gosec // planted secrets for the leak test
 	repo := &connectionTestRepository{fakeRepository: &fakeRepository{}, err: err, result: audit.ConnectionResult{Databases: []string{"audit"}}}
 	saved := &fakeHistory{resolved: in, items: []history.Recent{{ID: "saved-1", URI: in.URI, Username: in.Username, AuthSource: in.AuthSource, TLSMode: in.TLSMode, HasCredentials: true}}}
 	return New(repo, nil, testToken, false, WithHistory(saved)), repo, saved
@@ -223,7 +223,7 @@ func TestCheckMongoOneAnswerPerReasonCode(t *testing.T) {
 		t.Run(c.want+"/"+c.code, func(t *testing.T) {
 			var err error
 			if c.code != "" {
-				err = &audit.ConnectionError{Stage: "connection", Code: c.code, Message: "mongodb://reader_secret:mongo-pw-31@db01.corp.example failed"}
+				err = &audit.ConnectionError{Stage: "connection", Code: c.code, Message: "mongodb://reader_secret:mongo-pw-31@db01.corp.example failed"} //nolint:gosec // planted secrets for the leak test
 			}
 			h, repo, _ := mongoCheckEnv(err)
 			code, res, raw := bbCheckCall(t, h, `{"kind":"mongo","savedId":"saved-1"}`)
@@ -299,7 +299,7 @@ func (w *wireRedis) port() int {
 }
 
 func (w *wireRedis) serve(c net.Conn) {
-	defer c.Close()
+	defer func() { _ = c.Close() }()
 	r := bufio.NewReader(c)
 	authed := w.password == ""
 	for {
@@ -367,7 +367,7 @@ func (w *wireRedis) assertReadOnly(t *testing.T) {
 }
 
 func redisBody(host string, port int, password string) string {
-	b, _ := json.Marshal(checkRequest{Kind: "redis", Host: host, Port: port, Password: password})
+	b, _ := json.Marshal(checkRequest{Kind: "redis", Host: host, Port: port, Password: password}) //nolint:gosec // test request with a planted password
 	return string(b)
 }
 

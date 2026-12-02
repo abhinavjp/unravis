@@ -48,7 +48,7 @@ func (f *fakeRedis) serve() {
 }
 
 func (f *fakeRedis) handle(conn net.Conn) {
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 	r := bufio.NewReader(conn)
 	for {
 		cmd, err := readCommand(r)
@@ -244,7 +244,7 @@ func TestRedisTimesOutWhenTheServerNeverAnswers(t *testing.T) {
 // TestRedisNeverWritesAndNeverShowsThePassword runs every server behaviour with a password and checks two things at
 // the wire and in the answer: only PING, INFO (server) and AUTH were sent, and the password is in no answer.
 func TestRedisNeverWritesAndNeverShowsThePassword(t *testing.T) {
-	const secret = "S3cret-pw-9f2"
+	const secret = "S3cret-pw-9f2" //nolint:gosec // planted secret for the leak test
 	answers := map[string]func([]string) string{
 		"healthy": healthy(secret),
 		"wrong":   healthy("other"),
@@ -281,7 +281,7 @@ func TestRedisWriteCommandsAreRefusedBeforeTheyAreSent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 	for _, cmd := range [][]string{{"SET", "k", "v"}, {"DEL", "k"}, {"FLUSHALL"}, {"CONFIG", "SET", "save", ""}, {"INFO", "all"}} {
 		if err := tryClient(conn, cmd...); err == nil {
 			t.Fatalf("%v was allowed", cmd)

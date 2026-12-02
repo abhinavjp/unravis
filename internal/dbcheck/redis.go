@@ -57,7 +57,7 @@ func checkRedis(ctx context.Context, t RedisTarget, dial Dialer) Result {
 		case <-done:
 		}
 	}()
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 
 	deadline := time.Now().Add(budget)
 	if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
@@ -76,7 +76,7 @@ func checkRedis(ctx context.Context, t RedisTarget, dial Dialer) Result {
 		if authErr != nil {
 			var re *bbredis.RedisError
 			// "ERR ... without any password configured": the server needs no password, so the check goes on without one.
-			if !(errors.As(authErr, &re) && re.Word == "ERR") {
+			if !errors.As(authErr, &re) || re.Word != "ERR" {
 				return Build(KindRedis, reasonOfRedisError(ctx, authErr), "")
 			}
 		}
