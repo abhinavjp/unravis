@@ -124,7 +124,7 @@ test('a case that is preparing says so once, in plain words, and is read again u
   assert.equal(cases.toView({ id: 'a'.repeat(26), preparing: true }).preparing, true);
   assert.ok(cases.PREPARING_POLL_MS >= 1000, 'the case is not read every moment');
   const page = read('src/lib/components/CaseHome.svelte');
-  assert.match(page, /\{#if info\?\.preparing\}<p class="notice" role="status"[^>]*>\{CASE_HOME_TEXT\.preparing\}<\/p>\{\/if\}/);
+  assert.match(page, /\{#if info\?\.preparing\}<p class="notice" role="status"[^>]*>\{preparingStalled \? CASE_HOME_TEXT\.preparingStalled : CASE_HOME_TEXT\.preparing\}<\/p>\{\/if\}/);
   assert.match(page, /pacedTimeout\(\(\) => \{ void rereadPreparing\(id\); \}, PREPARING_POLL_MS\)/);
   // The read that follows a preparing case reads the case only: it never sends the page back to its home or reloads the files.
   const fn = page.slice(page.indexOf('async function rereadPreparing'), page.indexOf('async function rereadPreparing') + 1100);
@@ -145,4 +145,15 @@ test('a failed read of a preparing case stops for a case that is gone, locked or
   assert.equal(cases.preparingAfterError(refusal(0, 'unreachable'), 1), 'again');
   assert.equal(cases.preparingAfterError(new Error('boom'), cases.JOB_MAX_UNREACHABLE - 1), 'again');
   assert.equal(cases.preparingAfterError(refusal(0, 'unreachable'), cases.JOB_MAX_UNREACHABLE), 'stop');
+});
+
+// BL-667: after the reads give up the note must stop claiming that the case is being prepared, and must say what to do.
+test('a preparing case whose reads gave up says so, and goes back to the normal note when a read works again or the case is ready', () => {
+  assert.match(copy.CASE_HOME_TEXT.preparingStalled, /Reload this page/);
+  assert.notEqual(copy.CASE_HOME_TEXT.preparingStalled, copy.CASE_HOME_TEXT.preparing);
+  const page = read('src/lib/components/CaseHome.svelte').replace(/\r\n/g, '\n');
+  const fn = page.slice(page.indexOf('async function rereadPreparing'), page.indexOf('async function rereadPreparing') + 1300);
+  assert.match(fn, /if \(next === 'stop'\) \{ preparingStalled = true; return; \}/);
+  assert.match(fn, /preparingFailures = 0;\n\s+preparingStalled = false;/);
+  assert.match(page, /\{ preparingFailures = 0; preparingStalled = false; return; \}/);
 });
