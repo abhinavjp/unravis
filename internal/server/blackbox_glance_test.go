@@ -56,7 +56,7 @@ func TestGlanceRecordingStates(t *testing.T) {
 
 func TestGlanceCleansWhatTheRecorderSays(t *testing.T) {
 	b, g := glancerOf(t)
-	b.world.put(share, bbRec("web\tb\n‮evil‬\x00​", nil))
+	b.world.put(share, bbRec("web\tb\n\u202eevil\u202c\x00\u200b", nil))
 	b.mustAdd(share, "")
 	got := g.Glance(context.Background())
 	if len(got) != 1 || got[0].Name != "web b evil" {
@@ -75,7 +75,7 @@ func TestCleanGlanceText(t *testing.T) {
 	for in, want := range map[string]string{
 		"1.4.0":                  "1.4.0",
 		" 1.4\t0\r\n":            "1.4 0",
-		"‮1.4.0⁩":                "1.4.0",
+		"\u202e1.4.0\u2069":      "1.4.0",
 		"a b c\x1b[2Jd\x7fe":     "a b c[2Jde",
 		strings.Repeat("é", 100): strings.Repeat("é", 40),
 	} {
