@@ -29,9 +29,10 @@ type tokenBucket struct {
 	at     time.Time
 }
 
-// bucketSet holds one bucket per key. It never holds more than max keys: when it is full, the buckets that have refilled completely (a key
-// that has been quiet) are dropped, and if none can be, new keys share one overflow bucket, so a flood of new keys cannot grow it and cannot
-// walk around the limit by being new.
+// bucketSet holds one bucket per key. It never holds more than max keys: when it is full, the idle buckets (a key that has been quiet,
+// so its bucket has refilled completely and holds nothing a new bucket would not) are dropped first, and only if none can be, because max
+// keys are all being limited at that moment, new keys share one overflow bucket, so a flood of new keys cannot grow it and cannot walk
+// around the limit by being new. The overflow bucket is one extra value outside the table, so it never takes the place of a key.
 type bucketSet struct {
 	mu    sync.Mutex
 	rate  float64 // tokens a second
@@ -39,9 +40,8 @@ type bucketSet struct {
 	max   int
 	now   func() time.Time
 	m     map[string]*tokenBucket
+	over  *tokenBucket // shared by every key that finds the table full of buckets that are in use
 }
-
-const overflowKey = "\x00overflow"
 
 func newBucketSet(l RateLimit, max int, now func() time.Time) *bucketSet {
 	return &bucketSet{rate: float64(l.PerMinute) / 60, burst: float64(l.Burst), max: max, now: now, m: map[string]*tokenBucket{}}
@@ -60,6 +60,17 @@ func (s *bucketSet) refill(b *tokenBucket, now time.Time) {
 	}
 }
 
+// dropIdle removes every bucket that has refilled completely: a key that comes back later starts with the same full bucket, so nothing is
+// lost, and a key that is still being limited is never dropped.
+func (s *bucketSet) dropIdle(now time.Time) {
+	for k, kb := range s.m {
+		s.refill(kb, now)
+		if kb.tokens >= s.burst {
+			delete(s.m, k)
+		}
+	}
+}
+
 // allow takes one token for key. It reports false when the key has none.
 func (s *bucketSet) allow(key string) bool {
 	now := s.now()
@@ -68,18 +79,14 @@ func (s *bucketSet) allow(key string) bool {
 	b, ok := s.m[key]
 	if !ok {
 		if len(s.m) >= s.max {
-			for k, kb := range s.m {
-				s.refill(kb, now)
-				if kb.tokens >= s.burst {
-					delete(s.m, k)
-				}
-			}
+			s.dropIdle(now)
 		}
 		if len(s.m) >= s.max {
-			key = overflowKey
-			b, ok = s.m[key]
-		}
-		if !ok {
+			if s.over == nil {
+				s.over = &tokenBucket{tokens: s.burst, at: now}
+			}
+			b = s.over
+		} else {
 			b = &tokenBucket{tokens: s.burst, at: now}
 			s.m[key] = b
 		}
