@@ -168,6 +168,9 @@ type ciView struct {
 	names []string // machine and user names to hide
 	rels  []relCommit
 	now   time.Time
+
+	agents map[string]localci.Heartbeat // read when first needed (agentMemo)
+	rdMemo map[string]string            // redacted texts that are only compared (rdm)
 }
 
 type relCommit struct{ version, commit string }
@@ -211,6 +214,7 @@ func (v *ciView) rd(s string) string {
 	if s == "" {
 		return ""
 	}
+	ciRedactions.Add(1)
 	return NewRedactor(v.names...).Line(s)
 }
 
@@ -342,48 +346,6 @@ func eventOf(kind string) string {
 	}
 }
 
-func (v *ciView) fromIndex(e localci.IndexEntry) (CIRun, bool) {
-	if !localci.ValidRunID(e.RunID) {
-		return CIRun{}, false
-	}
-	r := CIRun{ID: e.RunID, Kind: "run", Workflow: v.rd(e.Workflow), Event: v.rd(e.Event), Repo: v.rd(e.Repo), PR: e.PR, Author: v.rd(e.Author),
-		Base: v.rd(e.BaseRef), Branch: v.rd(e.HeadRef), SHA: shaOnly(e.CommitSHA), HeadSHA: shaOnly(e.HeadSHA), Reason: v.rd(e.Reason),
-		Start: tstr(e.Start), End: tstr(e.End), Ms: dur(e.Start, e.End), at: e.Start}
-	if r.SHA == "" {
-		r.SHA = r.HeadSHA
-	}
-	setStatus(&r, conclusionStatus(e.Conclusion))
-	return r, true
-}
-
-func (v *ciView) fromRequest(q localci.Request, agents map[string]localci.Heartbeat) CIRun {
-	r := CIRun{ID: q.ID, Kind: "request", Workflow: v.rd(q.Workflow), Event: eventOf(q.Kind), Repo: v.rd(q.Repo), PR: q.Number, Base: v.rd(q.Base), Branch: v.rd(q.Ref),
-		SHA: shaOnly(q.SHA), HeadSHA: shaOnly(q.SHA), Request: q.ID, Agent: v.rd(q.ClaimedBy), Reason: v.rd(q.Reason)}
-	switch q.State {
-	case localci.StateQueued:
-		setStatus(&r, stWaiting)
-		r.Start, r.at = tstr(q.EnqueuedAt), q.EnqueuedAt
-	case localci.StateRunning:
-		setStatus(&r, stRunning)
-		r.Start, r.at = tstr(q.ClaimedAt), q.ClaimedAt
-		r.Ms = dur(q.ClaimedAt, v.now)
-		if n := v.staleNote(q.ClaimedBy, agents); n != "" {
-			r.Stale, r.Note = true, n
-		}
-	default:
-		setStatus(&r, conclusionStatus(q.Conclusion))
-		if q.Conclusion == "" || q.State == localci.StateCancelled || q.State == localci.StateSuperseded {
-			setStatus(&r, stStopped)
-		}
-		r.Start, r.End, r.at = tstr(q.EnqueuedAt), tstr(q.FinishedAt), q.FinishedAt
-		if r.at.IsZero() {
-			r.at = q.EnqueuedAt
-		}
-		r.Ms = dur(q.ClaimedAt, q.FinishedAt)
-	}
-	return r
-}
-
 // requests lists the queue, newest first by the time that matters for its state.
 func (v *ciView) requests() []localci.Request {
 	if !v.found {
@@ -410,69 +372,6 @@ func (v *ciView) liveRuns(reqs []localci.Request) map[string]localci.Request {
 	return m
 }
 
-// rows builds every row the store knows about, newest first: runs that ended, runs that are going, requests that wait,
-// and requests that ended without a run of their own.
-func (v *ciView) rows() []CIRun {
-	if !v.found {
-		return nil
-	}
-	reqs := v.requests()
-	agents := v.agentMap()
-	entries, _ := v.st.ReadIndex()
-	byRun := map[string]localci.Request{}
-	for _, q := range reqs {
-		if q.RunID != "" {
-			byRun[q.RunID] = q
-		}
-	}
-	live := v.liveRuns(reqs)
-	seen := map[string]bool{}
-	var out []CIRun
-	for i := len(entries) - 1; i >= 0; i-- {
-		r, ok := v.fromIndex(entries[i])
-		if !ok || seen[r.ID] {
-			continue
-		}
-		seen[r.ID] = true
-		if q, ok := byRun[r.ID]; ok {
-			r.Agent, r.Request = v.rd(q.ClaimedBy), q.ID
-		}
-		out = append(out, r)
-	}
-	usedReq := map[string]bool{}
-	for runID, q := range live {
-		if seen[runID] {
-			continue
-		}
-		seen[runID] = true
-		usedReq[q.ID] = true
-		r := v.fromRequest(q, agents)
-		r.ID, r.Kind = runID, "run"
-		out = append(out, r)
-	}
-	for _, q := range reqs {
-		if usedReq[q.ID] || (q.RunID != "" && seen[q.RunID]) {
-			continue
-		}
-		r := v.fromRequest(q, agents)
-		if q.State != localci.StateQueued && q.State != localci.StateRunning && q.RunID != "" {
-			// It ran, but this store has no record of the run.
-			setStatus(&r, stNotRecorded)
-		}
-		out = append(out, r)
-	}
-	for i := range out {
-		out[i].Release = v.releaseOf(out[i].SHA, out[i].HeadSHA)
-	}
-	sort.SliceStable(out, func(i, j int) bool {
-		if !out[i].at.Equal(out[j].at) {
-			return out[i].at.After(out[j].at)
-		}
-		return out[i].ID > out[j].ID
-	})
-	return out
-}
-
 // CIFilter narrows the run list. Zero values filter nothing.
 type CIFilter struct {
 	Status  string
@@ -483,14 +382,15 @@ type CIFilter struct {
 	PR      int
 }
 
-func (f CIFilter) match(r CIRun, relCommits []string) bool {
+// match says whether a row passes the filter. A branch is compared as the page shows it (redacted), which is what the person types back.
+func (f CIFilter) match(v *ciView, r CIRun, relCommits []string) bool {
 	if f.Status != "" && r.Status != f.Status {
 		return false
 	}
 	if f.PR != 0 && r.PR != f.PR {
 		return false
 	}
-	if f.Branch != "" && ((f.Own && (r.Branch != f.Branch || r.Event == "pull_request")) || (!f.Own && r.Branch != f.Branch && r.Base != f.Branch)) {
+	if f.Branch != "" && ((f.Own && (v.rdm(r.Branch) != f.Branch || r.Event == "pull_request")) || (!f.Own && v.rdm(r.Branch) != f.Branch && v.rdm(r.Base) != f.Branch)) {
 		return false
 	}
 	if f.SHA != "" && !strings.HasPrefix(r.SHA, f.SHA) && !strings.HasPrefix(r.HeadSHA, f.SHA) {
@@ -551,24 +451,27 @@ func (v *ciView) Page(f CIFilter, limit int, cursor string) CIPage {
 		relCommits = v.commitsOf(f.Release)
 	}
 	matched := 0
-	var kept []CIRun
-	for _, r := range v.rows() {
-		if !f.match(r, relCommits) {
+	rows := v.rawRows()
+	var kept []int // the rows after the cursor that pass the filter: only one page and one more are kept
+	for i := range rows {
+		if !f.match(v, rows[i].CIRun, relCommits) {
 			continue
 		}
 		matched++
-		if cursor != "" && !after(r, cursor) {
+		if cursor != "" && !after(rows[i].CIRun, cursor) {
 			continue
 		}
-		kept = append(kept, r)
+		if len(kept) <= limit {
+			kept = append(kept, i)
+		}
 	}
 	page.Total = matched
 	if len(kept) > limit {
-		page.Next = cursorOf(kept[limit-1])
+		page.Next = cursorOf(rows[kept[limit-1]].CIRun)
 		kept = kept[:limit]
 	}
-	if kept != nil {
-		page.Runs = kept
+	for _, i := range kept { // only the rows that are returned are redacted
+		page.Runs = append(page.Runs, v.out(rows[i], nil))
 	}
 	return page
 }
@@ -1060,25 +963,26 @@ func (v *ciView) Overview() CIOverview {
 	if !v.found {
 		return o
 	}
-	rows := v.rows()
+	rows := v.rawRows()
 	pullSeen := map[int]bool{}
-	for _, r := range rows {
+	for i := range rows {
+		r := &rows[i]
 		switch r.Status {
 		case stRunning:
-			o.Running = append(o.Running, r)
+			o.Running = append(o.Running, v.out(*r, nil))
 		case stWaiting:
-			o.Waiting = append(o.Waiting, r)
+			o.Waiting = append(o.Waiting, v.out(*r, nil))
 		}
 		if r.Event == "pull_request" && r.PR != 0 && !pullSeen[r.PR] && len(o.Pulls) < maxOverviewPulls {
 			pullSeen[r.PR] = true
-			o.Pulls = append(o.Pulls, r)
+			o.Pulls = append(o.Pulls, v.out(*r, nil))
 		}
 	}
 	for _, b := range v.p.Branches {
 		cb := CIBranch{Branch: v.rd(b)}
 		for i := range rows {
 			if rows[i].Event == "push" && rows[i].Branch == b && rows[i].Status != stWaiting {
-				r := rows[i]
+				r := v.out(rows[i], nil)
 				cb.Run = &r
 				break
 			}

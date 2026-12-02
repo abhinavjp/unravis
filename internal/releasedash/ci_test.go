@@ -248,7 +248,7 @@ func TestCIRunsListFiltersAndPages(t *testing.T) {
 		{CIRun{Branch: "develop", Event: "pull_request"}, false},
 		{CIRun{Branch: "feature", Base: "develop", Event: "pull_request"}, false},
 	} {
-		if got := (CIFilter{Branch: "develop", Own: true}).match(tc.run, nil); got != tc.want {
+		if got := (CIFilter{Branch: "develop", Own: true}).match(&ciView{}, tc.run, nil); got != tc.want {
 			t.Errorf("own match %+v = %v, want %v", tc.run, got, tc.want)
 		}
 	}

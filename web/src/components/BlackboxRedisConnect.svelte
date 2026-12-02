@@ -1,10 +1,11 @@
 <script lang="ts">
   import { onDestroy, tick, untrack } from 'svelte';
-  import { BlackboxError, blackboxApi, refusalText, type ThisPc } from '../lib/blackbox';
+  import { BlackboxError, blackboxApi, refusalText, shownTime, type ThisPc } from '../lib/blackbox';
+  import { timeZone } from '../lib/timeZone.svelte';
   import { BB_REFUSAL } from '../lib/copy/blackboxCopy';
   import { REDISX_TEXT as T } from '../lib/copy/blackboxRedisConnectCopy';
   import { redisBodyOk, redisCredentialBody, redisSectionOf } from '../lib/blackboxRedis';
-  import { READ_ONLY_USER, aclPart, clock, mayCheck, resultText, scriptWithPasswordHash, skip2For, splitTicks, startMode, step1Plan, stepDots, stepTwoText, undoPart, type Mode, type Skip2 } from '../lib/blackboxRedisFlow';
+  import { READ_ONLY_USER, aclPart, mayCheck, resultText, scriptWithPasswordHash, skip2For, splitTicks, startMode, step1Plan, stepDots, stepTwoText, undoPart, type Mode, type Skip2 } from '../lib/blackboxRedisFlow';
   import { TOUR_TEXT as TT } from '../lib/copy/blackboxTourCopy';
   import WizardDialog from './blackboxWizard/WizardDialog.svelte';
 
@@ -33,7 +34,9 @@
   let fresh = $state<ThisPc | null>(null);
   $effect(() => { void thisPc; fresh = null; });
   const pc = $derived(fresh ?? thisPc);
-  const section = $derived(redisSectionOf(pc, clock));
+  /** A recorded time, in the zone the rest of the page uses (the same words as the status cards). */
+  const when = (iso: string): string => shownTime(iso, timeZone.zone);
+  const section = $derived(redisSectionOf(pc, when));
   const port = $derived(thisPc.settings?.redis?.port || DEFAULT_PORT);
 
   let mode = $state<Mode>('flow');
@@ -68,7 +71,7 @@
 
   function begin() {
     token++;
-    mode = startMode(redisSectionOf(thisPc, clock));
+    mode = startMode(redisSectionOf(thisPc, when));
     step = 1; skip2 = 'none'; busy = ''; everChecked = false; accepted = false;
     wipe(); result = ''; bad = false; confirming = false; replacing = false; scriptShown = false; copyNote = ''; undoNote = '';
   }
@@ -112,7 +115,7 @@
       const found = await blackboxApi.redisCheck();
       if (t !== token) return;
       take(found);
-      const sec = redisSectionOf(found, clock);
+      const sec = redisSectionOf(found, when);
       result = resultText(sec, new Date());
       bad = sec.kind === 'refused' || sec.kind === 'down' || sec.kind === 'denied' || sec.kind === 'not-trusted';
       if (mode === 'manage' && sec.kind !== 'recording') mode = 'flow';
@@ -134,7 +137,7 @@
       const found = await blackboxApi.redisCheck();
       if (t !== token) return;
       take(found);
-      const sec = redisSectionOf(found, clock);
+      const sec = redisSectionOf(found, when);
       if (sec.kind === 'recording') { skip2 = 'none'; busy = ''; await go(4); return; }
       fail(stepTwoText(sec, new Date()));
     } catch (e) { if (t === token) fail(errorText(e, T.checkFailed)); }

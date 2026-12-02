@@ -503,6 +503,7 @@ test('UIT-CONN-08: Redis success path: type the password, Check, Next, Done, and
     await popup.getByRole('button', { name: 'Check' }).click();
     await expect(result(popup)).toContainText('Connected to Redis on this PC.');
     await expect(result(popup)).toContainText(TESTED);
+    await expect(result(popup)).toContainText('Last read 2026-10-20 08:59 UTC'); // the page's zone with its name, like the status cards, not a bare HH:MM
     await expect(result(popup)).not.toHaveClass(BAD);
     await expect(box).toHaveValue('');
     await expect(popup.getByRole('button', { name: 'Next' })).toBeEnabled();
@@ -511,6 +512,7 @@ test('UIT-CONN-08: Redis success path: type the password, Check, Next, Done, and
     await shot(page, 'UIT-CONN-08a-redis-connected');
     await popup.getByRole('button', { name: 'Next' }).click();
     await expect(popup.getByText('Step 4 of 4: Recording')).toBeVisible();
+    await expect(popup.getByText('First reading 2026-10-20 08:59 UTC')).toBeVisible();
     await expect(popup.getByText('Already set', { exact: true })).toHaveCount(2); // steps 2 and 3 are done; the skipped step 2 is told
     await popup.getByRole('button', { name: 'Done' }).click();
     await expect(popup).toBeHidden();
@@ -839,6 +841,7 @@ test('UIT-CONN-28: Mongo success path: fill the login, Test and list databases, 
     await popup.getByRole('button', { name: 'Test and list databases' }).click();
     await expect(result(popup)).toContainText('Connected to: localhost:27017 (3 databases)');
     await expect(result(popup)).toContainText(TESTED);
+    await expect(result(popup)).toContainText('Last read 2026-10-20 08:59 UTC');
     await expect(result(popup)).not.toHaveClass(BAD);
     await expect(popup.getByLabel('Password', { exact: true })).toHaveValue('');
     await noSecretAnywhere(page);
@@ -846,6 +849,7 @@ test('UIT-CONN-28: Mongo success path: fill the login, Test and list databases, 
     await shot(page, 'UIT-CONN-28a-mongo-connected');
     await popup.getByRole('button', { name: 'Next' }).click();
     await expect(popup.getByText('Step 4 of 4: Recording')).toBeVisible();
+    await expect(popup.getByText('First reading 2026-10-20 08:59 UTC')).toBeVisible();
     await popup.getByRole('button', { name: 'Done' }).click();
     await expect(popup).toBeHidden();
     await expect(card).toContainText('Recording');
