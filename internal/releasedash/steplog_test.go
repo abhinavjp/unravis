@@ -123,3 +123,33 @@ func TestReadLogLiveGrowthIsAppendOnlyWhileFoldCountHolds(t *testing.T) {
 		prev, prevRev = got, rev
 	}
 }
+
+// The fold revision is worked out when the log is read into the cache, not on every page of it (SWP-1123-3).
+func TestReadLogRevIsWorkedOutOnceAndMatchesFoldRev(t *testing.T) {
+	const ts = "2026-11-22T11:45:0"
+	rows := []string{ts + "0Z [5/7] Wait for the release build"}
+	for i := 1; i <= 3; i++ {
+		rows = append(rows,
+			fmt.Sprintf("%s%dZ Refreshing run status every 10 seconds. Press Ctrl+C to quit.", ts, i),
+			fmt.Sprintf("%s%dZ JOBS", ts, i),
+			fmt.Sprintf("%s%dZ   step %d", ts, i, i))
+	}
+	dir, name := writeRunLog(t, rows)
+	before := foldRevRuns.Load()
+	lines, _, rev, err := ReadLogRev(dir, name, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rev != foldRev(lines) || rev == 0 {
+		t.Fatalf("rev %d, foldRev of the lines %d (the log folds two blocks)", rev, foldRev(lines))
+	}
+	before++ // the check just above ran foldRev once itself
+	for i := 0; i < 3; i++ {
+		if _, _, again, err := ReadLogRev(dir, name, nil); err != nil || again != rev {
+			t.Fatalf("page %d: rev %d err %v, want %d", i, again, err, rev)
+		}
+	}
+	if got := foldRevRuns.Load() - before; got != 1 { // the one run was made when the entry was made
+		t.Fatalf("foldRev ran %d times for one log read four times, want once", got)
+	}
+}
