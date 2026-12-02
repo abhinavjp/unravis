@@ -375,16 +375,16 @@ jobs:
         # The baseline ratchet runs on every event against the first parent (the develop tip); the label gate-change lets it grow.
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
-          PR_LABELS: ${{ toJson(github.event.pull_request.labels.*.name) }}
+          PR_LABELS: ${{ toJson(github.event.pull_request.labels) }}
         run: |
           set -euo pipefail
           if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
             printf '%s' "$PR_BODY" > "$RUNNER_TEMP/pr-body.md"
             node tools/completeness/check.mjs --mode pr --base HEAD^1 --head HEAD --pr-body-file "$RUNNER_TEMP/pr-body.md"
           fi
-          case "$PR_LABELS" in
-            *'"gate-change"'*) export COMPLETENESS_GATE_CHANGE=1 ;;
-          esac
+          if printf '%s' "$PR_LABELS" | grep -Eq '"name":[[:space:]]*"gate-change"'; then
+            export COMPLETENESS_GATE_CHANGE=1
+          fi
           node tools/completeness/check.mjs --check-baseline --base HEAD^1
 
   web:
