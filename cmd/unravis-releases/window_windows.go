@@ -18,11 +18,7 @@ import (
 func rundll32Path() string {
 	dir, err := windows.GetSystemDirectory()
 	if err != nil || dir == "" {
-		root := os.Getenv("SystemRoot")
-		if root == "" {
-			root = `C:\Windows`
-		}
-		dir = filepath.Join(root, "System32")
+		dir = `C:\Windows\System32` // fixed: the SystemRoot variable is not trusted (BL-680)
 	}
 	return filepath.Join(dir, "rundll32.exe")
 }
@@ -56,17 +52,32 @@ func appWindow(link, profile string) (*exec.Cmd, error) {
 	return cmd, nil
 }
 
-func findEdge() string {
-	for _, env := range []string{"ProgramFiles(x86)", "ProgramFiles", "LocalAppData"} {
-		if base := os.Getenv(env); base != "" {
-			p := filepath.Join(base, "Microsoft", "Edge", "Application", "msedge.exe")
-			if fi, err := os.Stat(p); err == nil && fi.Mode().IsRegular() {
-				return p
-			}
+// findEdge is Edge by full path in a Program Files folder, or "" when it is not there (the caller then opens the default
+// browser). It never looks at PATH, and never at %LocalAppData%, which the user can write to (BL-680).
+func findEdge() string { return findEdgeIn(programFilesFolders()) }
+
+// programFilesFolders asks Windows for the two Program Files folders (not the ProgramFiles variables, which a parent process
+// can change). Writing into them needs an administrator.
+func programFilesFolders() []string {
+	var out []string
+	for _, id := range []*windows.KNOWNFOLDERID{windows.FOLDERID_ProgramFilesX86, windows.FOLDERID_ProgramFiles} {
+		if dir, err := windows.KnownFolderPath(id, 0); err == nil && dir != "" {
+			out = append(out, dir)
 		}
 	}
-	if p, err := exec.LookPath("msedge.exe"); err == nil {
-		return p
+	return out
+}
+
+// findEdgeIn returns Microsoft\Edge\Application\msedge.exe under the first root that has it as a regular file.
+func findEdgeIn(roots []string) string {
+	for _, base := range roots {
+		if !filepath.IsAbs(base) {
+			continue
+		}
+		p := filepath.Join(base, "Microsoft", "Edge", "Application", "msedge.exe")
+		if fi, err := os.Stat(p); err == nil && fi.Mode().IsRegular() {
+			return p
+		}
 	}
 	return ""
 }
