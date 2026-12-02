@@ -99,7 +99,7 @@ rootLoop:
 			if ctx.Err() != nil {
 				break rootLoop
 			}
-			if !e.IsDir() || blackbox.IsLinkMode(e.Type()) || !looksLikeBlackboxName(e.Name()) {
+			if !e.IsDir() || blackbox.IsLinkAt(e.Type(), root, e.Name()) || !looksLikeBlackboxName(e.Name()) {
 				continue
 			}
 			dir := filepath.Join(root, e.Name())
@@ -113,7 +113,7 @@ rootLoop:
 				if ctx.Err() != nil {
 					break rootLoop
 				}
-				if s.IsDir() && !blackbox.IsLinkMode(s.Type()) {
+				if s.IsDir() && !blackbox.IsLinkAt(s.Type(), dir, s.Name()) {
 					add(filepath.Join(dir, s.Name()), false)
 				}
 			}

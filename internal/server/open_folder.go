@@ -143,13 +143,13 @@ func checkFolder(raw string) (string, string) {
 	if err != nil {
 		return "", openFolderNotFound
 	}
-	if blackbox.IsLinkMode(fi.Mode()) {
+	if blackbox.IsLinkAt(fi.Mode(), clean, "") {
 		return "", openFolderUnsafe
 	}
 	if !fi.IsDir() {
 		parent := parentDir(clean)
 		pi, perr := os.Lstat(parent)
-		if perr != nil || !pi.IsDir() || blackbox.IsLinkMode(pi.Mode()) {
+		if perr != nil || !pi.IsDir() || blackbox.IsLinkAt(pi.Mode(), parent, "") {
 			return "", openFolderNotAFolder
 		}
 		return parent, ""

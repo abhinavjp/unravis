@@ -9,24 +9,6 @@ import (
 	"time"
 )
 
-func TestIsLinkMode(t *testing.T) {
-	for _, tc := range []struct {
-		name string
-		m    fs.FileMode
-		want bool
-	}{
-		{"plain file", 0o644, false},
-		{"plain folder", fs.ModeDir | 0o755, false},
-		{"symlink", fs.ModeSymlink, true},
-		{"junction (Go reports ModeIrregular with ModeDir)", fs.ModeIrregular | fs.ModeDir, true},
-		{"other reparse alias", fs.ModeIrregular, true},
-	} {
-		if got := IsLinkMode(tc.m); got != tc.want {
-			t.Errorf("%s: IsLinkMode(%v) = %v, want %v", tc.name, tc.m, got, tc.want)
-		}
-	}
-}
-
 // lgFakeStat is a FileInfo with a chosen mode.
 type lgFakeStat struct {
 	name string
@@ -49,6 +31,9 @@ func TestPathsGroupDoesNotFollowALinkInTheMiddleOfAPath(t *testing.T) {
 	if vol := filepath.VolumeName(os.TempDir()); vol != "" {
 		root = vol + root
 	}
+	old := irregularIsLink
+	t.Cleanup(func() { irregularIsLink = old })
+	irregularIsLink = func(string) bool { return true } // the fake junction is not on disk to be read
 	linkDir := filepath.Join(root, "ProgramData", "Salt Project")
 	under := filepath.Join(linkDir, "Salt", "var", "log", "minion")
 	plain := filepath.Join(root, "inetpub", "logs")

@@ -161,7 +161,7 @@ func (g *pathsGroup) hasLink(p string) bool {
 		if err != nil {
 			return false
 		}
-		if IsLinkMode(fi.Mode()) {
+		if IsLinkAt(fi.Mode(), p[:i], "") {
 			return true
 		}
 	}

@@ -87,7 +87,7 @@ func CatalogueLogsStatus(roots []string) ([]LogEntry, LogScanStatus) {
 			st.Visited += len(batch)
 			for _, d := range batch {
 				switch {
-				case IsLinkMode(d.Type()):
+				case IsLinkAt(d.Type(), dir, d.Name()):
 					// not followed, not listed (a junction is ModeIrregular on Windows)
 				case d.IsDir():
 					if depth+1 < logMaxDepth {
@@ -130,7 +130,7 @@ func CatalogueLogsStatus(roots []string) ([]LogEntry, LogScanStatus) {
 			}
 			continue
 		}
-		if !li.IsDir() || IsLinkMode(li.Mode()) {
+		if !li.IsDir() || IsLinkAt(li.Mode(), root, "") {
 			st.Unreadable++ // a link or reparse root is refused, not followed
 			continue
 		}

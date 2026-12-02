@@ -128,20 +128,21 @@ type Recorder struct {
 	writeF     failureTrack // tick goroutine only
 	hostF      failureTrack // slow host reads; tick goroutine only
 
-	lastTickWall time.Time
-	lastTickMono time.Duration
-	haveTick     bool
-	lastHK       time.Time
-	lastLogs     time.Time
-	logs         []LogEntry
-	vols         volumeCache // tick goroutine only
-	resumedFlag  bool        // next sample follows a disk-low pause
-	forceHK      bool
-	lastSkipMsg  string
-	floorHeldMsg bool // the keep-floor event was raised and the floor still holds
-	clockFwd     bool // the wall clock jumped forward since the last housekeeping pass
-	lastFreeMem  time.Time
-	self         selfTracker // this run's own cost; tick goroutine only
+	lastTickWall  time.Time
+	lastTickMono  time.Duration
+	haveTick      bool
+	lastHK        time.Time
+	lastLogs      time.Time
+	logsTruncated bool // the last logs scan stopped at its entry budget
+	logs          []LogEntry
+	vols          volumeCache // tick goroutine only
+	resumedFlag   bool        // next sample follows a disk-low pause
+	forceHK       bool
+	lastSkipMsg   string
+	floorHeldMsg  bool // the keep-floor event was raised and the floor still holds
+	clockFwd      bool // the wall clock jumped forward since the last housekeeping pass
+	lastFreeMem   time.Time
+	self          selfTracker // this run's own cost; tick goroutine only
 
 	// Diagnostics (tick goroutine only): where the rounds went, kept cheap.
 	sched         schedInfo // set by Run just before each Tick
@@ -432,7 +433,13 @@ func (r *Recorder) Tick(now time.Time) {
 		if r.o.ExtraLogRoots != nil {
 			roots = MergeLogRoots(roots, r.o.ExtraLogRoots())
 		}
-		r.logs = CatalogueLogs(roots)
+		var st LogScanStatus
+		r.logs, st = CatalogueLogsStatus(roots)
+		if st.Truncated != r.logsTruncated {
+			// A very large log folder was only partly read: say so once, and again when that changes.
+			r.logsTruncated = st.Truncated
+			r.o.Diag.Line("logs", "truncated", st.Truncated, "visited", st.Visited)
+		}
 		r.lastLogs = now
 		s.Logs = r.logs
 	}

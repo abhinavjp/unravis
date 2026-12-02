@@ -17,8 +17,8 @@ func junctionTo(t *testing.T, link, target string) {
 	}
 }
 
-// A real junction: Lstat reports it as a link for IsLinkMode (it is ModeIrregular on Windows, not ModeSymlink).
-func TestIsLinkModeSeesARealJunction(t *testing.T) {
+// A real junction: Lstat reports it as a link for IsLinkAt (it is ModeIrregular on Windows, not ModeSymlink).
+func TestIsLinkAtSeesARealJunction(t *testing.T) {
 	root := t.TempDir()
 	target := filepath.Join(root, "target")
 	if err := os.Mkdir(target, 0o700); err != nil {
@@ -30,10 +30,10 @@ func TestIsLinkModeSeesARealJunction(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !IsLinkMode(li.Mode()) {
+	if !IsLinkAt(li.Mode(), link, "") {
 		t.Errorf("a junction was not seen as a link: mode %v", li.Mode())
 	}
-	if ti, _ := os.Lstat(target); IsLinkMode(ti.Mode()) {
+	if ti, _ := os.Lstat(target); IsLinkAt(ti.Mode(), target, "") {
 		t.Errorf("a plain folder was seen as a link: mode %v", ti.Mode())
 	}
 }
