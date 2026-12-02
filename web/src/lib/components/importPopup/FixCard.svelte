@@ -1,16 +1,17 @@
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { POPUP_TEXT } from '../../copy/importPopupCopy';
-  import { labelProblemText, saveFailText, zoneProblemText } from '../../copy/zoneChoiceCopy';
-  import { saveHost } from '../../wizardHosts.svelte';
-  import { labelProblem, zoneNameProblem } from '../../zoneChoice';
+  import { labelProblemText, saveFailCode, saveFailText, zoneProblemText } from '../../copy/zoneChoiceCopy';
+  import { hostsView, loadHosts, saveHost, saveHostZone } from '../../wizardHosts.svelte';
+  import type { SaveHostResult } from '../../wizardHosts.svelte';
+  import { COMMON_ZONES, labelProblem, suggestZone, zoneNameProblem } from '../../zoneChoice';
 
   // One guided fix card per server name (Check step, wireframe fixCardA and fixCardB). Open: add the computer and accept its files, leave the
   // files out, or add every missing server at once. A kind that writes its computer's own clock (`needsZone`) also asks for the name and the
-  // time zone; any other kind keeps the server name as it is. The card reports the group key of its file list as `serverName`.
+  // time zone (suggested from the computer's saved zone, else the case's "Times in" zone, else none); any other kind keeps the server name as it is. The card reports the group key of its file list as `serverName`.
   // `totalServers` is the number of open server cards, for the "Add all" shortcut (hidden below two).
   let {
-    card, kind, serverName, fileCount, files, selected = {}, needsZone = false, askName = false, suggestedZone = 'UTC', expanded = false, totalServers = 1,
+    card, kind, serverName, fileCount, files, selected = {}, needsZone = false, askName = false, suggestedZone = '', expanded = false, totalServers = 1,
     onResolve, onLeaveOut, onUndo, onAddAll, onToggle, onGroupAll, onSelect
   }: {
     card: 'open' | 'resolved' | 'leftout';
@@ -22,6 +23,7 @@
     needsZone?: boolean;
     /** Asks for the computer's name even when the kind needs no time zone. */
     askName?: boolean;
+    /** The zone the case shows times in. It is offered only when the computer has no zone saved. '' offers none. */
     suggestedZone?: string;
     expanded?: boolean;
     totalServers?: number;
@@ -34,8 +36,6 @@
     onSelect?: (key: string, on: boolean) => void;
   } = $props();
 
-  const COMMON_ZONES = ['UTC', 'Europe/London', 'Europe/Paris', 'America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles', 'Asia/Dubai', 'Asia/Kolkata', 'Asia/Tokyo', 'Australia/Sydney'];
-
   const uid = $props.id();
   const nameId = uid + '-name';
   const hintId = uid + '-hint';
@@ -45,6 +45,7 @@
   let typedZone = $state<string | null>(null);
   let saving = $state(false);
   let failure = $state('');
+  let failureCode = $state('');
   let touched = $state(false);
   let nameEl = $state<HTMLInputElement>();
   let primaryEl = $state<HTMLButtonElement>();
@@ -52,8 +53,12 @@
   let allEl = $state<HTMLInputElement>();
 
   const name = $derived((typedName ?? serverName).trim());
-  const zone = $derived(typedZone ?? suggestedZone);
-  const zones = $derived(COMMON_ZONES.includes(zone) ? COMMON_ZONES : [...COMMON_ZONES, zone]);
+  const listedEntry = $derived(hostsView.entries?.find((entry) => entry.label.toLowerCase() === name.toLowerCase()) ?? null);
+  const suggestion = $derived(suggestZone(name, hostsView.entries, suggestedZone));
+  const zone = $derived(typedZone ?? suggestion.zone);
+  const zones = $derived(zone === '' || COMMON_ZONES.includes(zone) ? COMMON_ZONES : [...COMMON_ZONES, zone]);
+  // Says where the suggested zone came from, so it is never taken for a guess. Hidden once the person picks a zone of their own.
+  const zoneSource = $derived(typedZone !== null ? '' : suggestion.source === 'listed' && listedEntry ? POPUP_TEXT.fixZoneFromList(listedEntry.label, zone) : suggestion.source === 'case' ? POPUP_TEXT.fixZoneFromCase(zone) : POPUP_TEXT.fixZoneNone);
   const nameBad = $derived(touched && (needsZone || askName) ? labelProblemText(labelProblem(name, null)) : '');
   const zoneBad = $derived(touched && needsZone ? zoneProblemText(zoneNameProblem(zone)) : '');
   const chosen = $derived(files.filter((file) => selected[file.key]).length);
@@ -64,6 +69,8 @@
     if (allEl) allEl.indeterminate = chosen > 0 && chosen < files.length;
   });
 
+  onMount(() => { void loadHosts(); });
+
   /** Puts the focus on the card's first control: the name field, or the primary button. Used when the popup opens on a retried server. */
   export async function focus(): Promise<void> {
     await tick();
@@ -72,18 +79,31 @@
 
   async function resolve() {
     touched = true;
-    failure = '';
+    failure = ''; failureCode = '';
     if ((needsZone || askName) && labelProblem(name, null) !== '') return;
     if (needsZone && zoneNameProblem(zone) !== '') return;
+    // The list is read again first, so a computer saved a moment ago (or one that differs only in case) is found.
     saving = true;
-    const result = await saveHost(name, needsZone ? zone : '', !needsZone);
+    await loadHosts(true);
+    const saved = listedEntry;
+    let result: SaveHostResult;
+    if (needsZone && saved && saved.tz.trim() !== '' && saved.tz.trim() !== zone) {
+      // A computer's saved zone is not changed here: it holds for every case. The person keeps it or picks another name.
+      saving = false;
+      failure = POPUP_TEXT.fixZoneDiffers(saved.label, saved.tz.trim());
+      return;
+    }
+    if (needsZone && saved && saved.tz.trim() === '') result = await saveHostZone(saved.label, zone);
+    else if (saved) result = { ok: true, label: saved.label };
+    else result = await saveHost(name, needsZone ? zone : '', !needsZone);
     saving = false;
     // A name already in the list is the goal reached: the server accepts it, so the files are accepted too.
     if (!result.ok && !(result.reason === 'taken' && !needsZone)) {
-      failure = saveFailText(result.reason);
+      failure = saveFailText(result.reason, result);
+      failureCode = saveFailCode(result.reason, result);
       return;
     }
-    onResolve?.(name, needsZone ? zone : undefined);
+    onResolve?.(result.ok ? result.label : name, needsZone ? zone : undefined);
     void tick().then(() => undoEl?.focus());
   }
 </script>
@@ -151,18 +171,18 @@
           <button type="button" class="linkbtn" disabled={saving} onclick={() => onAddAll?.()}>{POPUP_TEXT.fixAddAll(totalServers)}</button>
         {/if}
       </div>
-      {#if failure}<p class="fail" role="alert">{failure}</p>{/if}
+      {#if failure}<p class="fail" role="alert">{failure}{#if failureCode} <small class="code">{failureCode}</small>{/if}</p>{/if}
     </div>
     {#if fileCount > 0}{@render fileList()}{/if}
   {:else}
     <div class="fix-head">
-      <div class="fix-title"><span class="warn">{@render warnIcon()}</span> {POPUP_TEXT.fixNoComputerTitle(fileCount, kind)}</div>
+      <div class="fix-title"><span class="warn">{@render warnIcon()}</span> {askName ? POPUP_TEXT.fixNoComputerTitle(fileCount, kind) : POPUP_TEXT.fixTitleNeedsComputer(fileCount, serverName, kind)}</div>
     </div>
     <div class="fix-body">
       <div class="field">
         <label for={nameId}>{POPUP_TEXT.fixNameLabel}</label>
-        <input type="text" id={nameId} bind:this={nameEl} value={typedName ?? serverName} aria-describedby={hintId} aria-invalid={nameBad !== ''} disabled={saving} oninput={(event) => (typedName = event.currentTarget.value)} />
-        <span class="hint" id={hintId}>{POPUP_TEXT.fixNameHint}</span>
+        <input type="text" id={nameId} bind:this={nameEl} value={typedName ?? serverName} aria-describedby={hintId} aria-invalid={nameBad !== ''} disabled={saving} readonly={!askName} oninput={(event) => (typedName = event.currentTarget.value)} />
+        <span class="hint" id={hintId}>{askName ? POPUP_TEXT.fixNameHint : POPUP_TEXT.fixNameFromFile}</span>
         {#if nameBad}<span class="fail" role="alert">{nameBad}</span>{/if}
       </div>
       {#if needsZone}
@@ -170,18 +190,19 @@
         <div class="field">
           <label for={zoneId}>{POPUP_TEXT.fixZoneLabel}</label>
           <select id={zoneId} value={zone} aria-invalid={zoneBad !== ''} disabled={saving} onchange={(event) => (typedZone = event.currentTarget.value)}>
+            {#if zone === ''}<option value="">{POPUP_TEXT.fixZonePick}</option>{/if}
             {#each zones as option (option)}<option value={option}>{option}</option>{/each}
           </select>
           {#if zoneBad}<span class="fail" role="alert">{zoneBad}</span>{/if}
         </div>
       </div>
-      <p class="fix-help">{POPUP_TEXT.fixZoneHelp}</p>
+      <p class="fix-help">{POPUP_TEXT.fixZoneHelp} {zoneSource}</p>
       {/if}
       <div class="fix-actions">
-        <button type="button" class="btn btn-primary" bind:this={primaryEl} disabled={saving} onclick={resolve}>{needsZone || name === '' ? POPUP_TEXT.fixUseName(name, fileCount) : POPUP_TEXT.fixAccept(name, fileCount)}</button>
+        <button type="button" class="btn btn-primary" bind:this={primaryEl} disabled={saving} onclick={resolve}>{name === '' ? POPUP_TEXT.fixUseName(name, fileCount) : needsZone ? POPUP_TEXT.fixAddWithZone(name, zone, fileCount) : POPUP_TEXT.fixAccept(name, fileCount)}</button>
         <button type="button" class="linkbtn" disabled={saving} onclick={() => onLeaveOut?.()}>{POPUP_TEXT.fixLeaveOut(fileCount)}</button>
       </div>
-      {#if failure}<p class="fail" role="alert">{failure}</p>{/if}
+      {#if failure}<p class="fail" role="alert">{failure}{#if failureCode} <small class="code">{failureCode}</small>{/if}</p>{/if}
     </div>
     {@render fileList()}
   {/if}
@@ -201,6 +222,7 @@
   .resolved-line { display: flex; align-items: center; gap: 8px; color: var(--tone-ok); font-size: 13px; font-weight: 600; }
   .resolved-line svg { flex: 0 0 auto; }
   .fail { margin: 0; color: var(--bad); font-size: 12px; }
+  .fail .code { color: var(--text-2); font-size: 11px; font-family: var(--mono); }
 
   .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: var(--radius); padding: 8px 14px; font-size: 13px; font-weight: 600; min-height: 33px; cursor: pointer; transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease), color var(--dur) var(--ease); }
   .btn-primary { color: var(--accent-ink); background: var(--accent); border: 1px solid var(--accent); }
