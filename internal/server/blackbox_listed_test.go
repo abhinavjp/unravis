@@ -125,7 +125,7 @@ func TestBlackboxFlaggedEntryStillWinsAndNothingFoundClaimsNothing(t *testing.T)
 // installed on this PC" next to "Ready" for the very Blackbox that is installed here.
 func TestBlackboxRecognisedEntryIsThisPcInTheListAndIsKept(t *testing.T) {
 	b := bbListedEnv(t)
-	hand := b.mustAdd(`D:\UnravisBlackbox`, "")
+	hand := b.mustAdd(`D:\UnravisBlackbox`, "") // winok: the fake world answers by name on every OS
 	if hand.ThisPC {
 		t.Fatal("a hand-added entry started as this PC")
 	}
@@ -157,8 +157,8 @@ func TestBlackboxRemoteEntryStaysAnotherServer(t *testing.T) {
 
 func TestBlackboxNothingInstalledNeverMakesAnEntryThisPc(t *testing.T) {
 	b := newBBEnv(t, nil)
-	b.world.put(`D:\UnravisBlackbox`, bbRec("web", nil))
-	hand := b.mustAdd(`D:\UnravisBlackbox`, "")
+	b.world.put(`D:\UnravisBlackbox`, bbRec("web", nil)) // winok: the fake world answers by name on every OS
+	hand := b.mustAdd(`D:\UnravisBlackbox`, "")          // winok: the fake world answers by name on every OS
 	l := b.list()
 	if len(l.Items) != 1 || l.Items[0].ThisPC || l.ThisPC.Installed || l.ThisPC.Listed {
 		t.Fatalf("list = %+v this PC = %+v", l.Items, l.ThisPC)

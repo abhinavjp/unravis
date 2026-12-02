@@ -625,7 +625,7 @@ func (h *handler) bbList(w http.ResponseWriter, r *http.Request) {
 	// An entry the person added by hand that is this PC's Blackbox says so now, so the
 	// panel offers it the this-PC controls and not the "another server" note.
 	if i := b.adoptThisPC(entries, found); i >= 0 {
-		items[i].Entry.ThisPC = entries[i].ThisPC
+		items[i].ThisPC = entries[i].ThisPC
 	}
 	pc := b.thisPCBlock(entries, found, scanErr)
 	b.fillSQL(r.Context(), &pc)
