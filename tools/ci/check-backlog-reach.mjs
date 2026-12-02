@@ -3,7 +3,8 @@
 // An item may be ticked [x] only when a person can reach what it built. A newly ticked item tagged UI or backend must say how:
 //   Path: Home > More > Blackbox > Check connection      (click path from the home screen; or "CLI: unravis blackbox check", or "MCP: audit_list_sources")
 //   Test: web/e2e/blackbox-check.spec.ts                 (an existing test file that follows that path; for a CLI or MCP path, the Go or Node test that calls it)
-// An item tagged "backend only" is never ticked: it is not done until a UI item reaches it.
+// An item tagged "backend only" cannot be ticked on its own: it is not done until a UI item reaches it. It may be ticked (with Path: and Test:) in the same edit that ticks the last other part of its Group.
+// A [prototype], [Docs] or [guard] part is not shipped product: it needs no Path:, also inside a Group.
 // Items ticked before this rule came in are listed in tools/ci/backlog-reach-baseline.txt (one id per line) and are not asked again.
 // Field format and examples: the header of docs/BACKLOG.md. Release gate for split features: tools/release/check-feature-groups.mjs.
 import fs from 'node:fs';
@@ -38,7 +39,16 @@ function collectItems(text) {
 export function tagsOf(body) {
   const m = /^\s*\[([^\]]*)\]/.exec(body);
   if (!m) return [];
-  return m[1].split(',').map((t) => t.trim().toLowerCase().split(':')[0].trim()).filter(Boolean);
+  // Everything after the first ":" is free text ("deferred: needs approval, then more"), not more tags.
+  const colon = m[1].indexOf(':');
+  const tagText = colon >= 0 ? m[1].slice(0, colon) : m[1];
+  return tagText.split(',').map((t) => t.trim().toLowerCase()).filter(Boolean);
+}
+
+/** Tags of a part that is not shipped product: a prototype, a document, a guard (check, test or process). Such a part needs no Path: when ticked, and does not make a group "partly merged". */
+export const NON_SHIPPED_TAGS = ['prototype', 'docs', 'doc', 'guard'];
+export function isNonShipped(tags) {
+  return tags.some((t) => NON_SHIPPED_TAGS.includes(t)) && !tags.includes('backend only') && !tags.includes('ui') && !tags.includes('backend');
 }
 
 /** The "Name: value" fields of an item. A value ends at ";" or at the end of the line; a trailing "(done ...)" and a final "." are dropped. */
@@ -81,17 +91,30 @@ export function checkBacklogReach(text, opts = {}) {
   const baseline = opts.baselineIds || new Set();
   const fileExists = opts.fileExists || (() => true);
   const problems = [];
-  for (const it of collectItems(text)) {
+  const items = collectItems(text);
+  // The other live parts of each Group: a "backend only" item may be ticked once every one of them is ticked (the UI that reaches it is done).
+  const groups = new Map();
+  for (const it of items) {
+    const g = fieldsOf(it.body).Group;
+    if (g === undefined) continue;
+    if (!groups.has(g.trim())) groups.set(g.trim(), []);
+    groups.get(g.trim()).push(it);
+  }
+  for (const it of items) {
     if (it.mark !== 'x') continue;
     if (baseline.has(it.id)) continue;
     const tags = tagsOf(it.body);
     const f = fieldsOf(it.body);
     const backendOnly = tags.includes('backend only');
     if (backendOnly) {
-      problems.push({ id: it.id, line: it.line, problem: 'is tagged "backend only", so it can never be ticked. Leave it open until the UI item that reaches it is done, or give it a Path: and a Test: and drop the tag' });
-      continue;
+      const others = f.Group === undefined ? [] : (groups.get(f.Group.trim()) || []).filter((o) => o !== it && o.mark !== '~');
+      if (!others.length || others.some((o) => o.mark !== 'x')) {
+        problems.push({ id: it.id, line: it.line, problem: 'is tagged "backend only", so it cannot be ticked on its own. Leave it open until the UI item that reaches it is done. When every other part of its Group is ticked, tick it in the same edit with a Path: and a Test: (the tag may stay)' });
+        continue;
+      }
     }
-    const needs = tags.includes('ui') || tags.includes('backend') || f.Group !== undefined;
+    // A prototype, a document or a guard is not shipped product: it needs no Path:, whatever Group it belongs to.
+    const needs = !isNonShipped(tags) && (tags.includes('ui') || tags.includes('backend') || backendOnly || f.Group !== undefined);
     if (!needs) continue;
     if (!f.Path) { problems.push({ id: it.id, line: it.line, problem: 'is ticked but has no "Path:" (home > ... click path, or CLI: / MCP: path). Done means reachable' }); continue; }
     if (!validPath(f.Path)) { problems.push({ id: it.id, line: it.line, problem: `has Path "${f.Path}": write "Home > ... " (clicks from the home screen), "CLI: <command>" or "MCP: <tool>"` }); continue; }

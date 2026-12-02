@@ -12,6 +12,10 @@ const run = (t, o = opts) => checkBacklogReach(t, o).map((p) => p.id);
 // Tags and fields.
 assert.deepEqual(tagsOf(' [Must, UI, deferred: needs approval] text'), ['must', 'ui', 'deferred']);
 assert.deepEqual(tagsOf(' no tag here'), []);
+// Free text after the colon is not more tags, even with commas in it.
+assert.deepEqual(tagsOf(' [UI, deferred: needs approval, then backend, and docs] text'), ['ui', 'deferred']);
+// Free text after the colon is not more tags, even with commas in it.
+assert.deepEqual(tagsOf(' [UI, deferred: needs approval, then backend, and docs] text'), ['ui', 'deferred']);
 assert.deepEqual(fieldsOf(' [UI] x. Path: Home > More > Blackbox; Test: tools/e2e/specs/a.spec.ts (done 2026-12-02, rc79)'),
   { Path: 'Home > More > Blackbox', Test: 'tools/e2e/specs/a.spec.ts' });
 assert.deepEqual(fieldsOf(' x Group: blackbox-check.'), { Group: 'blackbox-check' });
@@ -34,11 +38,26 @@ assert.deepEqual(run('- [x] **NEW-1** [backend] x Path: MCP: audit_list_sources;
 // A Path that does not start at home is refused; so is a Test file that does not exist.
 assert.deepEqual(run('- [x] **NEW-1** [UI] x Path: the Blackbox panel; Test: tools/e2e/specs/a.spec.ts\n'), ['NEW-1']);
 assert.deepEqual(run('- [x] **NEW-1** [UI] x Path: Home > More; Test: tools/e2e/specs/missing.spec.ts\n'), ['NEW-1']);
-// "backend only" is never ticked, whatever else it says.
-assert.deepEqual(run('- [x] **NEW-1** [Must, backend only] x Path: Home > More; Test: tools/e2e/specs/a.spec.ts\n'), ['NEW-1']);
+// "backend only" cannot be ticked on its own, whatever else it says.
+const BO = '- [x] **NEW-1** [Must, backend only] x Path: Home > More; Test: tools/e2e/specs/a.spec.ts';
+const UI = '- [x] **NEW-2** [UI] u Group: g; Path: Home > More; Test: tools/e2e/specs/a.spec.ts';
+assert.deepEqual(run(BO + '\n'), ['NEW-1']);
+// ... but it can be ticked once every other live part of its Group is ticked (the UI that reaches it is done), with Path and Test.
+assert.deepEqual(run(BO + '; Group: g\n' + UI + '\n'), []);
+assert.deepEqual(run(BO + '; Group: g\n- [x] **NEW-3** [prototype] p Group: g\n- [~] **NEW-5** [UI] dropped Group: g\n' + UI + '\n'), []);
+// A part of the group still open: the backend-only item stays unticked.
+assert.deepEqual(run(BO + '; Group: g\n- [ ] **NEW-2** [UI] u Group: g\n'), ['NEW-1']);
+// Complete group but no Path on the backend-only item: still asked.
+assert.deepEqual(run('- [x] **NEW-1** [backend only] x Group: g\n' + UI + '\n'), ['NEW-1']);
+// A group of one backend-only item has no UI part: not ticked.
+assert.deepEqual(run(BO + '; Group: g\n'), ['NEW-1']);
 // Other tags are not asked; a Group makes the item ask.
 assert.deepEqual(run('- [x] **NEW-1** [Docs] x\n- [x] **NEW-2** [prototype] y\n- [x] **NEW-3** z\n'), []);
-assert.deepEqual(run('- [x] **NEW-1** [Docs] x Group: g\n'), ['NEW-1']);
+// A prototype, document or guard part of a Group needs no Path (it is not shipped product); a UI or backend part does.
+assert.deepEqual(run('- [x] **NEW-1** [Docs] x Group: g\n- [x] **NEW-2** [Must, prototype] y Group: g\n- [x] **NEW-3** [guard] z Group: g\n'), []);
+assert.deepEqual(run('- [x] **NEW-1** x Group: g\n'), ['NEW-1']);
+assert.deepEqual(run('- [x] **NEW-1** [UI, deferred: after the prototype, then build] x Group: g\n'), ['NEW-1']);
+assert.deepEqual(run('- [x] **NEW-1** [prototype, deferred: a, b] x Group: g\n'), []);
 // Baseline: ticked before the rule.
 assert.deepEqual(run('- [x] **OLD-1** [UI] x\n'), []);
 // Continuation lines belong to the item; a fenced example is skipped; dropped items are skipped.
