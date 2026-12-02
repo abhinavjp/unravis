@@ -44,7 +44,7 @@ func TestUpdateGolden(t *testing.T) {
 		filepath.Join(root, "internal", "capdata", "llms.txt"):          []byte(LLMS(m)),
 		filepath.Join(root, "docs", "llms.txt"):                         []byte(LLMS(m)),
 	} {
-		if err := os.WriteFile(path, data, 0o644); err != nil {
+		if err := os.WriteFile(path, data, 0o644); err != nil { //nolint:gosec // generated docs are meant to be world-readable
 			t.Fatal(err)
 		}
 	}

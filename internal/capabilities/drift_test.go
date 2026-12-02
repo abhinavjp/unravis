@@ -98,8 +98,8 @@ func serveToolsList(t *testing.T) (names []string, guide string) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
-	go func() { _ = b.Serve(ctx, input, output); output.Close(); close(done) }()
-	defer func() { cancel(); clientInput.Close(); <-done }()
+	go func() { _ = b.Serve(ctx, input, output); _ = output.Close(); close(done) }()
+	defer func() { cancel(); _ = clientInput.Close(); <-done }()
 	sc := bufio.NewScanner(clientOutput)
 	sc.Buffer(make([]byte, 1<<20), 8<<20)
 	send := func(msg string) map[string]any {

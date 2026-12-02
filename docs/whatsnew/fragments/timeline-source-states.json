@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "highlights": [
+    {
+      "label": "Timeline",
+      "text": "The Timeline now tells you why a source shows nothing. For each one it says if the file was never added, if adding it failed and why, if the files were added but none fall inside your window, or if it was left out because only 8 sources are read at once. Each line has a button: Import now, Try again, or Move the window to the dates the files cover."
+    }
+  ],
+  "changes": [
+    "Many empty sources no longer crowd real IIS files out of the 8 that are read at once.",
+    "A source made for a whole folder of IIS files now covers all of its files.",
+    "The list of files that did not go through names each file and says why, and says that the file has to be chosen again."
+  ]
+}
