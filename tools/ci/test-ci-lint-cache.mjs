@@ -33,7 +33,7 @@ export function stepsOf(text, job) {
 }
 
 // Problems with the lint-tool steps of a job, as sentences.
-export function problems(text, job = 'linux-gates') {
+export function problems(text, job = 'linux-lint') {
   const bad = []
   const steps = stepsOf(text, job)
   const find = (re) => steps.find((s) => re.test(s.name))

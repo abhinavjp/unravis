@@ -109,7 +109,7 @@ func writeConnectFailure(w http.ResponseWriter, err error) {
 // testSQLConnection connects, reads the version and lists the databases the login can open. A login that connects but cannot list the databases
 // is still a success (listError says why), so the person can type the name.
 func (h *handler) testSQLConnection(w http.ResponseWriter, r *http.Request) {
-	if !h.tests.allow() {
+	if !h.testsAllow(r) {
 		writeError(w, http.StatusTooManyRequests, "Too many connection tests in the last minute. Wait a minute, then test again.")
 		return
 	}
