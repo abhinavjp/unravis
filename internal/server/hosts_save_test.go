@@ -16,9 +16,7 @@ import (
 // server listed them, plus the new one (web/src/lib/wizardHosts.svelte.ts saveHost and hostsBody).
 func hostsBodyFor(existing []string, added string, tz string) string {
 	parts := make([]string, 0, len(existing)+1)
-	for _, e := range existing {
-		parts = append(parts, e)
-	}
+	parts = append(parts, existing...)
 	entry := `{"label":"` + added + `"`
 	if tz != "" {
 		entry += `,"tz":"` + tz + `"`

@@ -25,12 +25,12 @@ func realServerLog(t *testing.T) string {
 		}
 		src = filepath.Join(local, "APIAuditExplorer", "pulled", "srv-c0046371481a2b971b259d2e", "job-48346f62f7ec99a7", "server_log.txt")
 	}
-	data, err := os.ReadFile(src)
+	data, err := os.ReadFile(src) //nolint:gosec // a test reads the owner's own pulled file, read-only
 	if err != nil {
 		t.Skipf("real server_log.txt not available: %v", err)
 	}
 	dst := filepath.Join(t.TempDir(), "server_log.txt")
-	if err := os.WriteFile(dst, data, 0o600); err != nil {
+	if err := os.WriteFile(dst, data, 0o600); err != nil { //nolint:gosec // dst is inside t.TempDir()
 		t.Fatal(err)
 	}
 	return dst
@@ -40,7 +40,7 @@ func realServerLog(t *testing.T) string {
 // needs a zone and a year; with the computer saved at Europe/London the same file reads and the time range is sane.
 func TestRealRedisServerLogZoneFlow(t *testing.T) {
 	path := realServerLog(t)
-	body, err := os.ReadFile(path)
+	body, err := os.ReadFile(path) //nolint:gosec // path is the private copy made above
 	if err != nil {
 		t.Fatal(err)
 	}
