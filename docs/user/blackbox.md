@@ -121,7 +121,7 @@ By default the SQL service signs in to the local SQL Server with its own Windows
 
 If Redis or MongoDB runs on the same server, the recorder can also record numbers from it: Redis figures, slow command names, latency spikes and client counts; MongoDB connections, operations, memory and queues, and the operations running now. It reads only on this PC. For both, give it a user that can only read, never an administrator.
 
-- `unravis-blackbox redis-status` and `unravis-blackbox mongo-status` say in plain words where each stands and the one next step. When a read-only user is the next step, they print the script for it (for `redis-cli` or `mongosh`) that you run yourself. They never connect and never read the login.
+- `unravis-blackbox redis-status` and `unravis-blackbox mongo-status` say in plain words where each stands and the one next step. When a read-only user is the next step, they print the script for it (for `redis-cli` or `mongosh`) that you run yourself. For Redis the script creates a user named `unravis-bb` that can only run the read commands the recorder needs. They never connect and never read the login.
 - `set-redis-password` (Redis, only when it asks for a password) and `set-mongo-credentials` (needs `--mongo-address HOST:PORT` on this PC; optional `--auth-db NAME`) test the login against the server and save it sealed for this PC. `--accept-wide` accepts a MongoDB user with more than read-only rights. `clear-redis-password` and `clear-mongo-credentials` remove the saved login.
 - The login is never printed, and it is not in `blackbox.json`, a pack or a case. These commands need an administrator. Unravis can hand a typed password to these commands through the key keeper, which holds it only until the command fetches it once.
 
@@ -164,9 +164,9 @@ At every sample (`intervalSeconds`, 15 by default) it writes one line. Most sour
 - Free space of every fixed drive (up to 16, by drive letter), as a percent and in bytes.
 - The busiest processes: name, process id, start time, CPU seconds, CPU percent, working set, private bytes, handles and threads.
 - A catalogue of the `*.log` files found in `logPaths` (path, size, last write time). It does not open, copy or read the content of those files.
-- Web and network: HTTP queues, IIS, ASP.NET, TCP connections and resets, and the processes holding the most TCP sockets (process id and count only).
+- Web and network: HTTP queues, IIS, ASP.NET, TCP connections and resets, and the processes holding the most TCP sockets (process id, how many sockets, and how many of them are waiting or established; never a name or an address).
 - Runtime and programs: .NET memory and threads, CPU, memory and IO of the programs you watch (`targets`), and selected Windows events.
-- Server facts: versions, services, certificate end dates, the crash dump list, the places of logs and settings files (path, size, time, never content), and VM counters on a virtual machine.
+- Server facts: versions, services, certificate end dates, the crash dump list, the places of logs and settings files (path, size, time, never content), boot time and network link speeds, and VM counters on a virtual machine.
 - SQL Server on the same PC: host counters and the SQL ERRORLOG, apart from the deeper checks above.
 - Redis and MongoDB on the same PC, when you set them up (see Redis and MongoDB on the server). They need a read-only login.
 - Extra Windows counters and extra paths that you add yourself in `counters` and `paths`.

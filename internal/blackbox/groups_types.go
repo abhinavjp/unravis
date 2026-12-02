@@ -194,7 +194,7 @@ type TCPGroup struct {
 // TCPOwner is one process's socket count. Only the owning process id and the
 // state are read from the table: no address or port, no process name.
 type TCPOwner struct {
-	PID         uint32 `json:"pid"` // 0 is how Windows reports sockets in TIME_WAIT
+	PID         uint32 `json:"pid"` // never 0: rows Windows reports with owner 0 are not counted
 	Count       uint32 `json:"count"`
 	TimeWait    uint32 `json:"timeWait,omitempty"`
 	Established uint32 `json:"established,omitempty"`

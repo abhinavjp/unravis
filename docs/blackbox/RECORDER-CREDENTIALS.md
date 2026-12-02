@@ -96,7 +96,7 @@ The owner asked whether the Redis and Mongo steps that already exist when a case
 4. **Check again** (read-only, like SQL) and **Clear** (maps to `clear-redis-password` / `clear-mongo-credentials`).
 5. **A server this PC does not run (UK-01)**: step 1 shows the script for the person to run there, step 2 shows the one command to run on that server (password typed on the server's own standard input). No secret goes through Salt (section 2, item 2).
 
-### 9.2 Changes this needs that do not exist yet
+### 9.2 Changes this needed (Redis user form and Mongo are now built; kept for the reasoning)
 
 - Redis: `Client.Auth` sends `AUTH password` only (default user). It needs `Auth(user, password)` and a stored user name beside the sealed password. Without it the dedicated read-only user cannot be used; a Redis whose default user has the password would still work today. A `redis-status --json` verb and `ThisPc.redis*` fields, the same shape as `sql-status` (`program_sqlstatus.go`, `blackbox_sqlstatus.go`, 8 KB cap, fixed state and reason lists).
 - Redis older than 6 (the common Windows builds) has no ACL: the script step says so and only the password box is offered (the default user's `requirepass`).
