@@ -1,24 +1,24 @@
 {
   "v": 1,
-  "state": "held",
+  "state": "free",
   "id": "4568bf3f816c4ebe859a37a2d8560874",
   "host": "9f484c6ac779",
   "pid": 38888,
   "requester": "rc-slot",
   "started": "2026-12-02T23:27:30.135126Z",
-  "heartbeat": "2026-12-02T23:32:26.6717787Z",
+  "heartbeat": "2026-12-02T23:32:41.8511539Z",
   "channel": "rc",
   "version": "0.1.0-rc.79",
-  "stage": "Preflight",
+  "stage": "idle",
   "commit": "aa102f72c655c1acee29cb72c3a4365afa8e85e9",
-  "holdMerges": true,
+  "holdMerges": false,
   "lease_minutes": 180,
   "reason": "",
   "last": {
-    "version": "",
-    "reason": "",
     "outcome": "stopped",
-    "requester": "rc-slot",
-    "at": "2026-12-02T23:26:45.4578279Z"
+    "version": "0.1.0-rc.79",
+    "at": "2026-12-02T23:32:41.4246703Z",
+    "reason": "Completeness check: 19 open question(s). A feature is done only when a person reaches it. Answer each one or fix it, then run this again: 1. Which passing test proves BBCHK-3? [R4:BBCHK-3] To close: Name an existing spec that contains the item ID and make its targeted run pass. 2. Which passing test proves BBFLOW-0? [R4:BBFLOW-0] To close: Name an existing spec that contains the item ID and make its targeted run pass. 3. Which passing test proves BBFLOW-1? [R4:BBFLOW-1] To close: Name an existing spec that contains the item ID and make its targeted run pass. 4. Which passing test proves BBFLOW-10? [R4:BBFLOW-10] To close: Name an existing spec that contains the item ID and make its targeted run pass. 5. Which passing test proves BBFLOW-12? [R4:BBFLOW-12] To close: Name an existing spec that contains the item ID and make its targeted run pass. 6. Which passing test proves BBFLOW-13? [R4:BBFLOW-13] To close: Name an existing spec that contains the item ID and make its targeted run pass. 7. Which passing test proves BBFLOW-14? [R4:BBFLOW-14] To close: Name an existing spec that contains the item ID and make its targeted run pass. 8. Which passing test proves BBFLOW-16? [R4:BBFLOW-16] To close: Name an existing spec that contains the item ID and make its targeted run pass. 9. Which passing test proves BBFLOW-17? [R4:BBFLOW-17] To close: Name an existing spec that contains the item ID and make its targeted run pass. 10. Which passing test proves BBFLOW-18? [R4:BBFLOW-18] To close: Name an existing spec that contains the item ID and make its targeted run pass. 11. Which passing test proves BBFLOW-2? [R4:BBFLOW-2] To close: Name an existing spec that contains the item ID and make its targeted run pass. 12. Which passing test proves BBFLOW-3? [R4:BBFLOW-3] To close: Name an existing spec that contains the item ID and make its targeted run pass. 13. Which passing test proves BBFLOW-4? [R4:BBFLOW-4] To close: Name an existing spec that contains the item ID and make its targeted run pass. 14. Which passing test proves BBFLOW-5? [R4:BBFLOW-5] To close: Name an existing spec that contains the item ID and make its targeted run pass. 15. Which passing test proves BBFLOW-6? [R4:BBFLOW-6] To close: Name an existing spec that contains the item ID and make its targeted run pass. 16. Which passing test proves BBFLOW-7? [R4:BBFLOW-7] To close: Name an existing spec that contains the item ID and make its targeted run pass. 17. Which passing test proves BBFLOW-8? [R4:BBFLOW-8] To close: Name an existing spec that contains the item ID and make its targeted run pass. 18. Which passing test proves BBFLOW-9? [R4:BBFLOW-9] To close: Name an existing spec that contains the item ID and make its targeted run pass. 19. Which passing test proves BBWHY-1? [R4:BBWHY-1] To close: Name an existing spec that contains the item ID and make its targeted run pass.",
+    "requester": "rc-slot"
   }
 }
