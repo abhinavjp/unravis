@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "highlights": [
+    {
+      "label": "Blackbox",
+      "text": "The hourly server facts now try to record the last boot time and the speed of each connected network adapter, stored in the recording for the timeline to use later (not yet confirmed on a real Windows server)."
+    }
+  ],
+  "changes": [
+    "Both come from two read-only Windows calls once an hour: no new timer, no WMI, no PowerShell, and no address is read or stored.",
+    "If either cannot be read, the facts name it as unread instead of failing."
+  ]
+}
