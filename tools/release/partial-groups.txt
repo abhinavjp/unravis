@@ -1,0 +1,5 @@
+# Dated allowances for feature groups that are already only partly merged (tools/release/check-feature-groups.mjs).
+# One line per group: group | reason | expiry YYYY-MM-DD. The line stops covering the group ON the day after the expiry. Finish the group or add a flag instead of renewing.
+blackbox-check | rc.78 shipped the check-connection endpoint (BBCHK-1) and the prototype (BBCHK-2); the UI (BBCHK-3) waits for the owner's approval of the prototype | 2026-12-09
+connect-ai | the capability manifest and the guide are in Help (BL-CONNAI-1, -2); the in-app guide screen (BL-CONNAI-3) is a follow-up | 2026-12-09
+import-zone-fix | the zone and Read again screens shipped in rc.78 (IMPZ-1 to 3) but are ticked only after the owner's live run (IMPZ-5) | 2026-12-09

@@ -198,6 +198,39 @@ $notesVerdict = Get-WhatsNewPromoteVerdict $waitingNotes $notesJson $releaseTags
 if (-not $notesVerdict.Ok) { Stop-Here $notesVerdict.Message $(if ($notesVerdict.State -eq 'missing') { 6 } else { 1 }) }
 Write-Host $notesVerdict.Message -ForegroundColor $(if ($notesVerdict.State -eq 'declared') { 'Yellow' } else { 'Gray' })
 $notesLine = if ($notesVerdict.State -eq 'declared') { "What's new: none for this promotion. Declared as no user-visible change: $(Get-NoUserVisibleChangeReason $NoUserVisibleChange)" } else { '' }
+# Split features (BL "Group:" fields): a feature built in parts reaches master whole, or its backend waits behind an off-by-default flag with no
+# What's new note. tools/release/check-feature-groups.mjs judges docs/BACKLOG.md as it is at $sha, with the waiting What's new notes and the
+# release notes file; it needs only node (checked above). Read only; runs before any branch or pull request is made, so also in -DryRun and
+# in the rc slot (Invoke-RcSlot.ps1 runs this script). Fails closed: a refusal or an error stops the promotion.
+$groupDir = Join-Path ([System.IO.Path]::GetTempPath()) ("unravis-groups-" + [guid]::NewGuid().ToString('N'))
+$null = New-Item -ItemType Directory -Force -Path $groupDir
+try {
+    $backlogRaw = ''
+    try { $backlogRaw = Invoke-Gh api "repos/$Repo/contents/docs/BACKLOG.md?ref=$sha" -H 'Accept: application/vnd.github.raw' } catch {
+        if ($_.Exception.Message -match 'HTTP 404|Not Found') { $backlogRaw = '' } else { Stop-Here "Could not read docs/BACKLOG.md to check the feature groups: $($_.Exception.Message)" }
+    }
+    if (-not $backlogRaw) { Write-Host 'Feature groups: docs/BACKLOG.md is not on this commit; group check skipped.' -ForegroundColor Yellow }
+    else {
+        $groupArgs = @((Join-Path $PSScriptRoot 'check-feature-groups.mjs'), '--ref', $sha)
+        Set-Content -LiteralPath (Join-Path $groupDir 'BACKLOG.md') -Value $backlogRaw -Encoding utf8; $groupArgs += @('--backlog', (Join-Path $groupDir 'BACKLOG.md'))
+        $allowRaw = ''
+        try { $allowRaw = Invoke-Gh api "repos/$Repo/contents/tools/release/partial-groups.txt?ref=$sha" -H 'Accept: application/vnd.github.raw' } catch {
+            if ($_.Exception.Message -notmatch 'HTTP 404|Not Found') { Stop-Here "Could not read tools/release/partial-groups.txt to check the feature groups: $($_.Exception.Message)" }
+        }
+        Set-Content -LiteralPath (Join-Path $groupDir 'partial-groups.txt') -Value $allowRaw -Encoding utf8; $groupArgs += @('--allow', (Join-Path $groupDir 'partial-groups.txt'))
+        # Everything a person would read about this promotion: the waiting note files and the release notes file.
+        if ($notesJson) { Set-Content -LiteralPath (Join-Path $groupDir 'notes.json') -Value $notesJson -Encoding utf8; $groupArgs += @('--whatsnew', (Join-Path $groupDir 'notes.json')) }
+        foreach ($wn in $waitingNotes) {
+            $wnRaw = Invoke-Gh api "repos/$Repo/contents/docs/whatsnew/fragments/${wn}?ref=$sha" -H 'Accept: application/vnd.github.raw'
+            Set-Content -LiteralPath (Join-Path $groupDir "frag-$wn") -Value $wnRaw -Encoding utf8; $groupArgs += @('--whatsnew', (Join-Path $groupDir "frag-$wn"))
+        }
+        $ErrorActionPreference = 'Continue'
+        $groupOut = (& node @groupArgs 2>&1 | Out-String).Trim(); $groupExit = $LASTEXITCODE
+        $ErrorActionPreference = 'Stop'
+        if ($groupExit -ne 0) { Stop-Here "Promote refused: a feature is only partly merged.`n$groupOut`nThe backend and the UI of one feature reach an rc together (docs/BACKLOG.md, 'Split features')." }
+        Write-Host $groupOut -ForegroundColor Gray
+    }
+} finally { Remove-Item -LiteralPath $groupDir -Recurse -Force -ErrorAction SilentlyContinue }
 if ($DryRun) { Write-Host 'Dry run: nothing created.'; exit 0 }
 
 # --- 4. branch, bring master in, pull request ------------------------------------------------------------------------
