@@ -22,7 +22,7 @@ func processAlive(pid int) bool {
 
 // processName is the program name of a running process, or "" when the system does not tell it.
 func processName(pid int) string {
-	b, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/comm") //nolint:gosec // a process id
+	b, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/comm")
 	if err != nil {
 		return ""
 	}

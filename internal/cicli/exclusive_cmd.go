@@ -60,13 +60,13 @@ func cmdExclusive(ctx context.Context, args []string, stdout, stderr io.Writer, 
 		var stale *localci.StaleLockError
 		switch {
 		case errors.As(err, &busy):
-			_, _ = fmt.Fprintln(stderr, fmt.Sprintf("exclusive: GAVE UP waiting for %q after %s (the limit): %s.", resource, busy.Waited.Round(time.Second), busy.Describe()))
+			_, _ = fmt.Fprintf(stderr, "exclusive: GAVE UP waiting for %q after %s (the limit): %s.\n", resource, busy.Waited.Round(time.Second), busy.Describe())
 			_, _ = fmt.Fprintln(stderr, "exclusive: it is not stuck, someone is using it. Wait for that run to finish and try again, or ask whoever owns it to stop it. Nothing was removed.")
 			return exitLockBusy
 		case errors.As(err, &stale):
-			_, _ = fmt.Fprintln(stderr, fmt.Sprintf("exclusive: the lock on %q looks STALE: %s (%s).", resource, stale.Describe(), stale.Reason))
+			_, _ = fmt.Fprintf(stderr, "exclusive: the lock on %q looks STALE: %s (%s).\n", resource, stale.Describe(), stale.Reason)
 			_, _ = fmt.Fprintln(stderr, "exclusive: nothing was removed. If you are sure that process is gone, remove the lock file yourself with this one command:")
-			_, _ = fmt.Fprintln(stderr, fmt.Sprintf("  rm -f \"%s\"", filepath.ToSlash(stale.LockFile)))
+			_, _ = fmt.Fprintf(stderr, "  rm -f \"%s\"\n", filepath.ToSlash(stale.LockFile))
 			return exitLockBusy
 		}
 		_, _ = fmt.Fprintln(stderr, "exclusive:", err)
