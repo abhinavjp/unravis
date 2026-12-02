@@ -66,7 +66,7 @@ test('BBCHK-3: Check all three with nothing set up is not a dead end: each sourc
   expect(asked).toHaveLength(0);
 });
 
-test('BBCHK-3: SQL Server on this PC is checked by the recorder\'s own Windows login, so there are no login fields', async ({ page }) => {
+test('BBCHK-3 BBFLOW-14: SQL Server on this PC is checked by the recorder\'s own Windows login, so there are no login fields', async ({ page }) => {
   await page.route(/\/api\/blackbox(\/this-pc)?(\?.*)?$/, async (route) => {
     if (route.request().method() !== 'GET') return route.fallback();
     const res = await route.fetch();

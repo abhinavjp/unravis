@@ -76,7 +76,7 @@ test('BBCHK-3: a Blackbox on this PC lists SQL Server, Redis and MongoDB, with n
   expect(asked).toHaveLength(0);
 });
 
-test('BBCHK-3: works - the sticker says Passed, the sentence has no leading Works, and the button becomes Check again', async ({ page }) => {
+test('BBCHK-3 BBFLOW-6: works - the sticker says Passed, the sentence has no leading Works, and the button becomes Check again', async ({ page }) => {
   const { asked } = await stub(page, () => ANSWERS.works);
   const pop = await openStatus(page, 'web-a');
   const sql = row(pop, 'sql');
@@ -188,7 +188,7 @@ test('BBCHK-3: not set up - a source with nothing to check says so and sends no 
   expect(asked).toEqual([{ kind: 'redis', host: 'redis-b.example.com', port: 6379, password: '' }]);
 });
 
-test('BBCHK-3: Check all three asks one at a time, and the summary says what is left', async ({ page }) => {
+test('BBCHK-3 BBFLOW-6: Check all three asks one at a time, and the summary says what is left', async ({ page }) => {
   const { asked, flight } = await stub(page, async (b) => {
     await new Promise((r) => setTimeout(r, 250));
     return b.kind === 'sql' ? ANSWERS.works : b.kind === 'redis' ? ANSWERS.unreachable : ANSWERS.works;
