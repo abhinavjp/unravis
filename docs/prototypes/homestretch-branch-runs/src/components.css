@@ -616,3 +616,6 @@ tr[hidden]{display:none}
 .rec-hint{margin-left:12px}
 .dlg header .st{margin-right:10px}
 .mach li > .st{vertical-align:middle}
+.branch-verdict{margin:4px 0 0}
+
+.branch-switch a{text-decoration:none}

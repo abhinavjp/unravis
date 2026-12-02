@@ -110,7 +110,7 @@ function paintChrome() {
     <div class="note">${ico('plus')} To add a project, list it in the projects file and restart. Each project keeps its own runs, releases and machines.</div></div>`;
   const nR = D.runsTotal || D.runs.length; const nRel = D.snapshot && D.snapshot.releases ? D.snapshot.releases.length : '';
   const nM = D.machines && D.machines.machines ? D.machines.machines.length : '';
-  const cur = isRun(R) ? 'runs' : R.name === 'branch' ? 'overview' : R.name; const oc = Ops.counts();
+  const cur = isRun(R) ? 'runs' : R.name; const oc = Ops.counts();
   $('#tabs').innerHTML = [['overview', 'Overview', ''], ['runs', 'Runs', nR], ['queue', 'Queue', oc.queue], ['releases', 'Releases', nRel], ['machines', 'Machines', nM], ['holds', 'Holds', oc.holds], ['activity', 'Activity', oc.activity]]
     .map(([k, l, n]) => `<a class="tab" href="#/${k}" ${cur === k ? 'aria-current="page"' : ''}>${l}${n !== '' ? `<span class="n">${esc(n)}</span>` : ''}</a>`).join('');
   const run = D.ops?.queue?.counts?.running ?? o?.running?.length ?? 0;
@@ -175,7 +175,7 @@ function overviewVerdict(branches) {
     detail: failed.map(({ branch, finished, run }) => {
       const reason = parseWhy(finished.reason)?.name || finished.reason;
       const again = norm(run?.status) === 'running' && run.id !== finished.id;
-      return `<a href="#/branch/${encodeURIComponent(branch)}">${esc(branch)}</a>${again ? `: <a href="#/run/${encodeURIComponent(run.id)}">re-checking</a>` : ` failed ${esc(rel(finished.end || finished.start))}${reason ? ` (${esc(reason)})` : ''}`}`;
+      return `<a href="#/runs?branch=${encodeURIComponent(branch)}">${esc(branch)}</a>${again ? `: <a href="#/run/${encodeURIComponent(run.id)}">re-checking</a>` : ` failed ${esc(rel(finished.end || finished.start))}${reason ? ` (${esc(reason)})` : ''}`}`;
     }).join('; '),
   };
   if (running.length) return {
@@ -284,7 +284,7 @@ function viewOverview() {
 
   const branchRow = (b) => {
     const r = b.run, f = b.finished;
-    if (!r) return `<tr class="row" tabindex="0" data-href="#/branch/${encodeURIComponent(b.branch)}"><td class="muted">No run yet</td><td><a class="rl title" href="#/branch/${encodeURIComponent(b.branch)}">${esc(b.branch)}</a></td><td></td><td class="hide-s"></td></tr>`;
+    if (!r) return `<tr class="row" tabindex="0" data-href="#/runs?branch=${encodeURIComponent(b.branch)}"><td class="muted">No run yet</td><td><a class="rl title" href="#/runs?branch=${encodeURIComponent(b.branch)}">${esc(b.branch)}</a></td><td></td><td class="hide-s"></td></tr>`;
     const shown = f || r;
     const failed = f && norm(f.status) === 'failed';
     const red = failed ? redSince(b.branch, f.workflow) : null;
@@ -294,8 +294,8 @@ function viewOverview() {
     const now = f && r.id === f.id ? '<span class="muted">Idle</span>'
       : `<a class="rl" href="#/run/${encodeURIComponent(r.id)}">${st(r.status, norm(r.status) === 'running' ? (f ? 'Re-checking' : 'Checking') : null)}</a><small>${when(r.start)}</small>${norm(r.status) === 'running' ? (Ops.stoppedReporting(r.agent || request?.claimedBy) || '') : ''}`;
     const reason = failed && f.reason ? `<tr class="branch-reason"><td></td><td colspan="3">${whereHtml(f)}</td></tr>` : '';
-    return `<tr class="row" tabindex="0" data-href="#/branch/${encodeURIComponent(b.branch)}"><td>${last}</td>
-      <td><a class="rl title" href="#/branch/${encodeURIComponent(b.branch)}">${esc(b.branch)}</a> <span class="mono muted">${esc(short(shown.headSha || shown.sha))}</span>${shown.release ? ` <span class="chip mono">${ico('tag')}${esc(shown.release)}</span>` : ''}${coverChip(r, request)}
+    return `<tr class="row" tabindex="0" data-href="#/runs?branch=${encodeURIComponent(b.branch)}"><td>${last}</td>
+      <td><a class="rl title" href="#/runs?branch=${encodeURIComponent(b.branch)}">${esc(b.branch)}</a> <span class="mono muted">${esc(short(shown.headSha || shown.sha))}</span>${shown.release ? ` <span class="chip mono">${ico('tag')}${esc(shown.release)}</span>` : ''}${coverChip(r, request)}
         <small>${esc(wfName(shown.workflow))} · took ${esc(dur(shown.ms))}</small>${runLocation(shown)}</td>
       <td>${now} <a href="#/run/${encodeURIComponent(r.id)}">Open latest run</a></td>
       <td class="hide-s">${branchHist(b.branch)}</td></tr>${reason}`;
@@ -382,12 +382,13 @@ function viewRuns() {
   if (D.overview && !D.overview.ciFound) return noStore('No check records found for this project.');
   const q = route().q; const s = q.get('s') || 'all'; const wf = q.get('wf') || ''; const text = (q.get('q') || '').toLowerCase();
   const latest = q.get('latest') === '1'; const ev = q.get('ev') || ''; const dsh = q.get('dis') === '1';
-  let rs = D.runs.slice();
+  const br = q.get('branch') || '';
+  let rs = br ? branchRuns(br) : D.runs.slice();
   if (ev === 'pr') rs = rs.filter((r) => r.event === 'pull_request');
   if (dsh) rs = rs.filter(disFor);
-  if (latest) { const seen = new Set(); rs = rs.filter((r) => { const k = r.workflow + '|' + (r.pr ? 'pr' + r.pr : r.branch); if (seen.has(k)) return false; seen.add(k); return true; }); }
+  if (latest && !br) { const seen = new Set(); rs = rs.filter((r) => { const k = r.workflow + '|' + (r.pr ? 'pr' + r.pr : r.branch); if (seen.has(k)) return false; seen.add(k); return true; }); }
   const cnt = (k) => (k === 'all' ? rs.length : rs.filter((r) => norm(r.status) === k).length);
-  const wfs = [...new Set(D.runs.map((r) => r.workflow))];
+  const wfs = [...new Set((br ? rs : D.runs).map((r) => r.workflow))];
   let list = rs;
   if (s !== 'all') list = list.filter((r) => norm(r.status) === s);
   if (wf) list = list.filter((r) => r.workflow === wf);
@@ -398,55 +399,45 @@ function viewRuns() {
     <td><a class="rl" href="#/run/${encodeURIComponent(r.id)}"><span class="title">${esc(wfName(r.workflow))}</span> <span class="muted">·</span> ${esc(subject(r))}</a>${d ? ' <span class="chip warn" title="GitHub’s own run passed">GitHub disagrees</span>' : ''}${coverChip(r, request)}<small class="mono">${esc([r.event === 'pull_request' ? r.branch : '', r.author].filter(Boolean).join(' · ')) || '&nbsp;'}</small>${runLocation(r, request)}</td>
     <td class="run-where">${whereHtml(r)}</td><td class="hide-s mono muted">${esc(short(r.headSha || r.sha))}</td>
     <td class="num hide-s ${w != null && w > 3e5 ? 'c-waiting' : 'muted'}">${w == null ? '–' : esc(dur(w))}</td><td class="num" data-l="Time">${norm(r.status) === 'running' ? elapsed(r) : esc(dur(r.ms))}</td><td class="num" data-l="Started">${when(r.start)}</td><td>${rowMenu(r)}</td></tr>`; };
-  return `<div class="ph ph-stacked"><h1>Runs</h1><p>Find a check by branch, pull request or result. Open it for the log.</p></div>
+  return `<div class="ph ph-stacked"><h1>${br ? `Runs on <span class="mono">${esc(br)}</span>` : 'Runs'}</h1>${branchHead(br, rs)}</div>
   <div class="tools"><div class="seg" role="group" aria-label="Filter by result">${['all', 'failed', 'running', 'passed', 'stopped'].map((k) => `<button type="button" data-f="${k}" aria-pressed="${s === k}">${k === 'all' ? 'All' : WORD[k]} <span class="n">${cnt(k)}</span></button>`).join('')}</div>
     <select class="sel" id="wfs" aria-label="Workflow"><option value="">All workflows</option>${wfs.map((w) => `<option value="${esc(w)}" ${w === wf ? 'selected' : ''}>${esc(wfName(w))}</option>`).join('')}</select>
     <label class="field">${ico('search')}<input id="q" type="search" placeholder="PR, branch, step, commit" value="${esc(q.get('q') || '')}" aria-label="Search runs"><kbd>/</kbd></label>
-    <label class="tog" title="Hide older runs of the same pull request or branch"><input type="checkbox" id="latest" ${latest ? 'checked' : ''}> Latest per PR or branch</label>
-    ${ev === 'pr' ? '<span class="chip">Pull requests only <a href="#" data-clear="ev" aria-label="Clear">×</a></span>' : ''}${dsh ? '<span class="chip warn">GitHub disagrees <a href="#" data-clear="dis" aria-label="Clear">×</a></span>' : ''}
-    <span class="count">${list.length} of ${D.runs.length} loaded${D.runsTotal > D.runs.length ? ` (${D.runsTotal} in all)` : ''}${med ? ` · waited ${esc(med)} median for a machine` : ''}</span></div>
+    ${br ? '' : `<label class="tog" title="Hide older runs of the same pull request or branch"><input type="checkbox" id="latest" ${latest ? 'checked' : ''}> Latest per PR or branch</label>`}
+    ${br ? `<span class="chip">Branch: ${esc(br)} <a href="#" data-clear="branch" aria-label="Clear branch filter">×</a></span>` : ''}${ev === 'pr' ? '<span class="chip">Pull requests only <a href="#" data-clear="ev" aria-label="Clear">×</a></span>' : ''}${dsh ? '<span class="chip warn">GitHub disagrees <a href="#" data-clear="dis" aria-label="Clear">×</a></span>' : ''}
+    <span class="count">${list.length} of ${br ? rs.length : D.runs.length} ${br ? 'on this branch' : 'loaded'}${!br && D.runsTotal > D.runs.length ? ` (${D.runsTotal} in all)` : ''}${med ? ` · waited ${esc(med)} median for a machine` : ''}</span></div>
   ${list.length ? `<table class="tbl runs-table"><thead><tr><th class="w-st">Result</th><th>Run</th><th>Where it failed</th><th class="hide-s">Commit</th><th class="num hide-s" title="Time from asking for the run to a machine starting it">Waited</th><th class="num">Time</th><th class="num">Started</th><th class="w40"><span class="sr">Actions</span></th></tr></thead><tbody>${list.map(row).join('')}</tbody></table>` : '<div class="empty"><b>No run matches.</b> Clear the search or pick All to see every run again.</div>'}`;
 }
 function bindRuns() {
   $$('[data-f]').forEach((b) => { b.onclick = () => { setQuery({ s: b.dataset.f === 'all' ? '' : b.dataset.f }); render(); }; });
   $('#wfs').onchange = (e) => { setQuery({ wf: e.target.value }); render(); };
-  $('#latest').onchange = (e) => { setQuery({ latest: e.target.checked }); render(); };
+  const lt = $('#latest'); if (lt) lt.onchange = (e) => { setQuery({ latest: e.target.checked }); render(); };
   const q = $('#q'); q.oninput = () => { const pos = q.selectionStart; setQuery({ q: q.value }); render(); const n = $('#q'); n.focus(); n.setSelectionRange(pos, pos); };
   $$('[data-clear]').forEach((a) => { a.onclick = (e) => { e.preventDefault(); setQuery({ [a.dataset.clear]: '' }); render(); }; });
   bindRows(); bindMenus();
 }
 
-// ---------- branch runs ----------
-function viewBranch(R) {
-  const name = R.id || '';
-  const branches = D.overview?.branches || [];
-  const entry = branches.find((b) => b.branch === name);
+// ---------- branch filter on the Runs screen ----------
+function branchRuns(name) {
+  const entry = (D.overview?.branches || []).find((b) => b.branch === name);
   let runs = D.runs.filter((r) => r.branch === name && r.event !== 'pull_request');
-  if (!runs.length && entry) {
-    runs = [entry.run, entry.finished].filter((r, i, a) => r && r.event !== 'pull_request' && a.findIndex((x) => x && x.id === r.id) === i);
-  }
-  runs.sort((a, b) => (ts(b.start) || 0) - (ts(a.start) || 0));
+  if (!runs.length && entry) runs = [entry.run, entry.finished].filter((r, i, a) => r && r.event !== 'pull_request' && a.findIndex((x) => x && x.id === r.id) === i);
+  return runs.sort((a, b) => (ts(b.start) || 0) - (ts(a.start) || 0));
+}
+function branchHead(name, runs) {
+  const branches = D.overview?.branches || [];
+  if (!name) return `<nav class="branch-switch" aria-label="Branches"><span aria-current="page">All runs</span>${branches.map((b) => `<a href="#/runs?branch=${encodeURIComponent(b.branch)}">${esc(b.branch)}</a>`).join('')}</nav><p class="branch-verdict">Find a check by branch, pull request or result. Open it for the log.</p>`;
   const latest = runs[0];
   const state = latest ? norm(latest.status) : 'unknown';
   const red = state === 'failed' ? redSince(name, latest.workflow) : null;
   const verdict = !latest ? 'No recorded run yet.' : state === 'failed' ? (red?.sure ? `Failing for ${dur(Date.now() - ts(red.since))}` : 'Failing')
     : ({ passed: 'Passing', running: 'Running', waiting: 'Waiting', stopped: 'Stopped', skipped: 'Skipped', unknown: 'Result not recorded' }[state] || 'Result not recorded');
   const prevFull = runs.find((r) => wfName(r.workflow) === 'Full CI' && !['running', 'waiting'].includes(norm(r.status)));
-  const filter = ['all', 'failed', 'running', 'passed', 'stopped'].includes(R.q.get('s')) ? R.q.get('s') : 'all';
-  const list = filter === 'all' ? runs : runs.filter((r) => norm(r.status) === filter);
-  const row = (r) => `<tr class="row" tabindex="0" data-href="#/run/${encodeURIComponent(r.id)}">
-    <td class="w-st">${st(r.status)}</td><td><a class="rl title" href="#/run/${encodeURIComponent(r.id)}"${wfName(r.workflow) === 'Fast gate' ? ' title="Quick check that runs on every change"' : wfName(r.workflow) === 'Full CI' ? ' title="The complete check, with every job"' : ''}>${esc(wfName(r.workflow) || 'Run')}</a></td>
-    <td class="run-where">${norm(r.status) === 'failed' ? whereHtml(r) : ''}</td><td class="mono" data-l="Commit">${esc(short(r.headSha || r.sha) || 'Not recorded')}</td>
-    <td data-l="Started">${when(r.start)}</td><td data-l="Time">${esc(dur(r.ms))}</td></tr>`;
-  return `<div class="branch-page"><a href="#/">All branches</a>
-    <div class="ph ph-stacked"><h1 class="mono">${esc(name)}</h1><nav class="branch-switch" aria-label="Branches">${branches.map((b) => b.branch === name ? `<span aria-current="page">${esc(b.branch)}</span>` : `<a href="#/branch/${encodeURIComponent(b.branch)}">${esc(b.branch)}</a>`).join('')}</nav><p>${esc(verdict)}</p>${state === 'running' ? `<p>${prevFull && norm(prevFull.status) === 'failed' ? `The last full check failed ${esc(rel(prevFull.end || prevFull.start))}. A new full check is running now.` : 'A new check is running now. It has not finished.'}</p>` : ''}</div>
-    <div class="tools"><div class="seg" role="group" aria-label="Filter by result">${['all', 'failed', 'running', 'passed', 'stopped'].map((k) => `<button type="button" id="branch-filter-${k}" data-branch-filter="${k}" aria-pressed="${filter === k}">${k === 'all' ? 'All' : WORD[k]} <span class="n">${k === 'all' ? runs.length : runs.filter((r) => norm(r.status) === k).length}</span></button>`).join('')}</div></div>
-    ${filter !== 'all' ? `<small class="muted">Showing ${list.length} of ${runs.length} runs</small>` : ''}
-    ${list.length ? `<table class="tbl branch-runs"><thead><tr><th>Result</th><th>Run</th><th>Where it failed</th><th>Commit</th><th>Started</th><th>Time</th></tr></thead><tbody>${list.map(row).join('')}</tbody></table>` : `<div class="empty"><b>${runs.length ? 'No runs match this result.' : 'No recorded run for this branch yet.'}</b></div>`}</div>`;
-}
-function bindBranch() {
-  $$('[data-branch-filter]').forEach((b) => { b.onclick = () => { setQuery({ s: b.dataset.branchFilter === 'all' ? '' : b.dataset.branchFilter }); render(); }; });
-  bindRows();
+  const note = state === 'running' ? (prevFull && norm(prevFull.status) === 'failed' ? `The last full check failed ${rel(prevFull.end || prevFull.start)}. A new full check is running now.` : 'A new check is running now. It has not finished.') : '';
+  const failedRun = state === 'failed' ? latest : (state === 'running' && prevFull && norm(prevFull.status) === 'failed' ? prevFull : null);
+  const act = failedRun ? ` <a href="#/run/${encodeURIComponent(failedRun.id)}">Open the failed run</a>` : '';
+  return `<nav class="branch-switch" aria-label="Branches">${name ? '<a href="#/runs">All runs</a>' : '<span aria-current="page">All runs</span>'}${branches.map((b) => b.branch === name ? `<span aria-current="page">${esc(b.branch)}</span>` : `<a href="#/runs?branch=${encodeURIComponent(b.branch)}">${esc(b.branch)}</a>`).join('')}</nav>
+    <p class="branch-verdict"><b>${esc(verdict)}</b>${note ? ' ' + esc(note) : ''}${act}</p>`;
 }
 
 // ---------- one run ----------
@@ -590,9 +581,10 @@ function runSteps(det, j) {
 function viewRun(R) {
   const det = detOf(R);
   const gh = R.name === 'ghrun';
-  const crumb = '<a href="#/runs">Runs</a>';
-  if (!det) return `<div class="crumb">${crumb}</div>${S.runErr ? `<div class="empty"><b>The run could not be read.</b> ${esc(S.runErr)} <a href="#/branch/develop" title="Latest develop run">See develop runs</a> <a href="#/branch/master" title="Latest master run">See master runs</a></div>` : loadingHtml}`;
+  let crumb = '<a href="#/runs">Runs</a>';
+  if (!det) return `<div class="crumb">${crumb}</div>${S.runErr ? `<div class="empty"><b>The run could not be read.</b> ${esc(S.runErr)} <a href="#/runs?branch=develop" title="Latest develop run">See develop runs</a> <a href="#/runs?branch=master" title="Latest master run">See master runs</a></div>` : loadingHtml}`;
   const r = det.run;
+  if (r.event !== 'pull_request' && (D.overview?.branches || []).some((b) => b.branch === r.branch)) crumb += ` / <a href="#/runs?branch=${encodeURIComponent(r.branch)}">${esc(r.branch)}</a>`;
   const state = runState(r), jobs = jobsOf(R);
   const request = gh ? null : queueRequest(r);
   const placement = gh ? (r.agent ? machineLink(r.agent) : '') : runPlacement(r, request);
@@ -1236,7 +1228,6 @@ function render() {
   if (loading) html = loadingHtml;
   else if (D.projectsErr && !D.projects.length) html = `<div class="empty empty-top"><b>The project list could not be read.</b> ${esc(D.projectsErr)}</div>`;
   else if (R.name === 'overview') html = viewOverview();
-  else if (R.name === 'branch') html = viewBranch(R);
   else if (R.name === 'runs') html = viewRuns();
   else if (run) html = viewRun(R);
   else if (R.name === 'releases') html = viewReleases();
@@ -1263,7 +1254,6 @@ function render() {
   applyDyn(main);
   if (!loading) {
     if (R.name === 'overview') { bindRows(); bindCq(); }
-    else if (R.name === 'branch') bindBranch();
     else if (R.name === 'runs') bindRuns();
     else if (run) bindRun(R);
     else if (R.name === 'releases') bindReleases();
