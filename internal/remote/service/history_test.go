@@ -174,3 +174,86 @@ func TestConfigHistoryOverSalt(t *testing.T) {
 		t.Fatalf("history = %+v, closed = %v, err = %v", got, c.closed, err)
 	}
 }
+
+// historyChain writes audit lines from..to that carry on from prev and returns the text and the last line's hash.
+func historyChain(t *testing.T, from, to int, prev string) (string, string) {
+	t.Helper()
+	var b strings.Builder
+	enc := json.NewEncoder(&b)
+	for seq := from; seq <= to; seq++ {
+		line := blackbox.AuditLine{Seq: seq, Who: "test", Prev: prev}
+		unsigned, err := json.Marshal(line)
+		if err != nil {
+			t.Fatal(err)
+		}
+		hash := sha256.Sum256(unsigned)
+		line.Hash = hex.EncodeToString(hash[:])
+		if err := enc.Encode(line); err != nil {
+			t.Fatal(err)
+		}
+		prev = line.Hash
+	}
+	return b.String(), prev
+}
+
+// After a roll-over the current file starts at a later line. It is trusted only when the archive right before it is
+// there, verifies and ends on the line it follows; a current file that is missing or starts over while archives
+// exist is tampering (SWP-1126-4 review).
+func TestConfigHistoryChecksTheArchiveBeforeTheCurrentFile(t *testing.T) {
+	const dir = `D:\Blackbox\config-changes` // winok: fake remote path, never opened locally
+	archive3 := blackbox.AuditArchiveName(3)
+	for _, tc := range []struct {
+		name        string
+		build       func(t *testing.T) map[string]string
+		listedSize  int64
+		wantProblem string
+		wantLines   int
+		wantOpens   int
+	}{
+		{name: "anchored", build: func(t *testing.T) map[string]string {
+			a, last := historyChain(t, 1, 3, "")
+			c, _ := historyChain(t, 4, 5, last)
+			return map[string]string{archive3: a, blackbox.ConfigAuditFile: c}
+		}, wantLines: 2, wantOpens: 2},
+		{name: "archive missing from the folder", build: func(t *testing.T) map[string]string {
+			_, last := historyChain(t, 1, 3, "")
+			c, _ := historyChain(t, 4, 5, last)
+			return map[string]string{blackbox.ConfigAuditFile: c}
+		}, wantProblem: blackbox.AuditAnchorMissing, wantLines: 2, wantOpens: 1},
+		{name: "archive from another chain", build: func(t *testing.T) map[string]string {
+			a, _ := historyChain(t, 1, 3, "")
+			c, _ := historyChain(t, 4, 5, "not-the-hash")
+			return map[string]string{archive3: a, blackbox.ConfigAuditFile: c}
+		}, wantProblem: blackbox.AuditAnchorMissing, wantLines: 2, wantOpens: 2},
+		{name: "current file missing while an archive exists", build: func(t *testing.T) map[string]string {
+			a, _ := historyChain(t, 1, 3, "")
+			return map[string]string{archive3: a}
+		}, wantProblem: blackbox.AuditArchivesCurrentProblem(false, nil), wantOpens: 0},
+		{name: "current file starts over while an archive exists", build: func(t *testing.T) map[string]string {
+			a, _ := historyChain(t, 1, 3, "")
+			c, _ := historyChain(t, 1, 2, "")
+			return map[string]string{archive3: a, blackbox.ConfigAuditFile: c}
+		}, wantProblem: blackbox.AuditArchivesCurrentProblem(true, []blackbox.AuditLine{{Seq: 1}}), wantLines: 2, wantOpens: 1},
+		{name: "a leftover temporary file means a roll-over stopped", build: func(t *testing.T) map[string]string {
+			c, _ := historyChain(t, 4, 5, "x")
+			return map[string]string{blackbox.ConfigAuditFile + ".new": c}
+		}, wantProblem: blackbox.AuditArchivesCurrentProblem(false, nil)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newRig(t, func(in *registry.AddInput) {
+				in.Folders[registry.FolderBlackbox] = []string{`D:\Blackbox`, dir} // winok: fake remote paths, never opened locally
+			})
+			r.pin(t)
+			r.conn.files[dir] = tc.build(t)
+			c := &historyConn{fakeConn: r.conn}
+			r.svc.d.Connect = func(context.Context, sshdirect.Config) (Conn, error) { return c, nil }
+			got, err := r.svc.ConfigHistory(context.Background(), r.id, "")
+			if err != nil || got.Verified != (tc.wantProblem == "") || got.Problem != tc.wantProblem || len(got.Lines) != tc.wantLines {
+				t.Fatalf("history = %+v, err = %v", got, err)
+			}
+			if len(c.opens) != tc.wantOpens {
+				t.Errorf("opened %q, want %d files", c.opens, tc.wantOpens)
+			}
+		})
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -52,7 +53,7 @@ type ServersService interface {
 	ConfigHistory(ctx context.Context, id, machine string) (blackbox.ConfigHistory, error)
 	Browse(ctx context.Context, id, machine, dir string) ([]transport.FileInfo, error)
 	Plan(ctx context.Context, id, machine string, req pull.Request) (pull.Plan, error)
-	Pull(ctx context.Context, id, machine string, req pull.Request, jobID string, progress func(pull.Progress)) (service.Pulled, error)
+	Pull(ctx context.Context, id, machine string, req pull.Request, jobID string, progress func(pull.Progress), fresh bool) (service.Pulled, error)
 }
 
 // ServersDeps wires the Servers pages. Remote operations also require a writable AuditPath.
@@ -245,6 +246,7 @@ type srvPullBody struct {
 	SinceHours int `json:"sinceHours"`
 	// Resume is the id of an interrupted job of this server to carry on.
 	Resume string `json:"resume"`
+	Fresh  bool   `json:"fresh"`
 }
 
 type srvFailure struct {
@@ -1077,11 +1079,11 @@ func (h *handler) srvPullStart(w http.ResponseWriter, r *http.Request, id string
 		return
 	}
 	h.event(r, "servers.pull.started", "server", id, "job", jobID, "kind", req.Kind)
-	go h.srvRunPull(ctx, job, req)
+	go h.srvRunPull(ctx, job, req, b.Fresh)
 	writeJSON(w, http.StatusAccepted, job.view(), 1<<16)
 }
 
-func (h *handler) srvRunPull(ctx context.Context, job *srvJob, req pull.Request) {
+func (h *handler) srvRunPull(ctx context.Context, job *srvJob, req pull.Request, fresh bool) {
 	defer job.cancel()
 	var auditFailed bool
 	res, err := h.servers.deps.Svc.Pull(ctx, job.server, job.machine, req, job.id, func(p pull.Progress) {
@@ -1106,7 +1108,7 @@ func (h *handler) srvRunPull(ctx context.Context, job *srvJob, req pull.Request)
 		}
 		p.CompletedFile = nil
 		job.progress = p
-	})
+	}, fresh)
 	job.mu.Lock()
 	stopped := ctx.Err() != nil || res.Interrupted
 	finish := srvAuditOutcome(job.audit, err)
@@ -1119,6 +1121,9 @@ func (h *handler) srvRunPull(ctx context.Context, job *srvJob, req pull.Request)
 	}
 	if stopped && finish.Outcome != audit.Refused {
 		finish.Outcome, finish.Reason = audit.Failed, "Pull stopped."
+	}
+	if res.ReusedFiles > 0 {
+		finish.Reason += fmt.Sprintf(" Reused %d files (%d bytes).", res.ReusedFiles, res.ReusedBytes)
 	}
 	if h.servers.audit.Append(finish) != nil {
 		auditFailed = true

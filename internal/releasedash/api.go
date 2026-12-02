@@ -106,7 +106,7 @@ func (d *Dash) registerDetail(mux *http.ServeMux) {
 			from = 0
 		}
 		loc := ReadLocal(d.DataDir)
-		lines, cut, err := ReadLog(d.DataDir, q.Get("file"), loc.Names)
+		lines, cut, rev, err := ReadLogRev(d.DataDir, q.Get("file"), loc.Names)
 		if err != nil {
 			if errors.Is(err, os.ErrNotExist) {
 				fail(w, http.StatusNotFound, "That log is not on this PC.")
@@ -123,6 +123,6 @@ func (d *Dash) registerDetail(mux *http.ServeMux) {
 		if end > total {
 			end = total
 		}
-		writeJSON(w, map[string]any{"lines": lines[from:end], "from": from, "total": total, "cut": cut, "rev": foldRev(lines)})
+		writeJSON(w, map[string]any{"lines": lines[from:end], "from": from, "total": total, "cut": cut, "rev": rev})
 	})
 }

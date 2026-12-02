@@ -9,59 +9,143 @@ import (
 	"time"
 )
 
-// Limits on the logs catalogue walk, so a huge log tree cannot slow a sample.
+// Limits on the logs catalogue scan, so a huge log tree cannot slow a sample.
 const (
-	logMaxDepth   = 4
+	logMaxDepth = 4
+	// logMaxVisited is the most directory entries (files and folders, of any
+	// kind) one scan reads across ALL roots. It is enforced while reading, not
+	// after: a folder of 200,000 files costs 5,000 entries, not 200,000
+	// (SWP-1129-1; budget record docs/blackbox/SWP-1129-1-footprint.md).
 	logMaxVisited = 5000
+	// logReadBatch is how many entries one ReadDir call takes, so the budget
+	// stops the scan between batches instead of after a whole folder listing.
+	logReadBatch = 64
 )
+
+// logReadDir is the batched directory-read seam: tests wrap it to count how
+// many entries a scan fetched.
+var logReadDir = func(f *os.File, n int) ([]fs.DirEntry, error) { return f.ReadDir(n) }
+
+// LogScanStatus says how much of the log folders a scan read, so a partly read
+// scan is never presented as complete.
+type LogScanStatus struct {
+	// Visited is how many directory entries the scan read.
+	Visited int
+	// Truncated is true when the entry budget stopped the scan before every
+	// folder was read: the newest logs of a very large folder may be missing.
+	Truncated bool
+	// Unreadable counts folders that could not be opened or were refused (a
+	// link, junction or other reparse alias). A folder that does not exist is
+	// normal and is not counted.
+	Unreadable int
+}
 
 // CatalogueLogs lists the log files (*.log) under the given folders: path, size
 // and time of last write. File content is never opened. The newest MaxLogEntries
 // files are returned, newest first. A folder that does not exist is skipped.
 func CatalogueLogs(roots []string) []LogEntry {
-	var all []LogEntry
-	visited := 0
-	for _, root := range roots {
-		root = filepath.Clean(root)
-		base := strings.Count(root, string(os.PathSeparator))
-		_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-			if err != nil {
-				if d != nil && d.IsDir() {
-					return fs.SkipDir
-				}
-				return nil
-			}
-			visited++
-			if visited > logMaxVisited {
-				return fs.SkipAll
-			}
-			if d.IsDir() {
-				if strings.Count(path, string(os.PathSeparator))-base >= logMaxDepth {
-					return fs.SkipDir
-				}
-				return nil
-			}
-			if d.Type()&fs.ModeSymlink != 0 || !strings.EqualFold(filepath.Ext(path), ".log") {
-				return nil
-			}
-			info, err := d.Info()
-			if err != nil {
-				return nil
-			}
-			all = append(all, LogEntry{Path: path, Size: info.Size(), MTime: info.ModTime().UTC().Truncate(time.Second)})
-			return nil
-		})
-	}
-	sort.Slice(all, func(i, j int) bool {
-		if !all[i].MTime.Equal(all[j].MTime) {
-			return all[i].MTime.After(all[j].MTime)
-		}
-		return all[i].Path < all[j].Path
-	})
-	if len(all) > MaxLogEntries {
-		all = all[:MaxLogEntries]
-	}
+	all, _ := CatalogueLogsStatus(roots)
 	return all
+}
+
+// CatalogueLogsStatus is CatalogueLogs with the scan status.
+//
+// The scan is a bounded, batched directory read, never filepath.WalkDir (which
+// reads and sorts a whole folder before any limit can act). At most
+// logMaxVisited entries are read in all, in batches of logReadBatch, to depth
+// logMaxDepth; only the newest MaxLogEntries log files are kept in memory.
+// Links, junctions and other reparse aliases are not followed or listed.
+func CatalogueLogsStatus(roots []string) ([]LogEntry, LogScanStatus) {
+	var st LogScanStatus
+	var all []LogEntry
+	// trim keeps the newest MaxLogEntries; called when the slice doubles so the
+	// memory stays bounded however many log files a folder holds.
+	trim := func() {
+		sort.Slice(all, func(i, j int) bool { return logNewer(all[i], all[j]) })
+		if len(all) > MaxLogEntries {
+			all = all[:MaxLogEntries]
+		}
+	}
+	var scan func(dir string, depth int)
+	scan = func(dir string, depth int) {
+		f, err := os.Open(dir) //nolint:gosec // a directory handle, never a log's content
+		if err != nil {
+			if !os.IsNotExist(err) {
+				st.Unreadable++
+			}
+			return
+		}
+		defer func() { _ = f.Close() }()
+		var subs []string
+		for {
+			room := logMaxVisited - st.Visited
+			if room <= 0 {
+				st.Truncated = true // there may be more here than the scan may read
+				break
+			}
+			batch, rerr := logReadDir(f, min(logReadBatch, room))
+			st.Visited += len(batch)
+			for _, d := range batch {
+				switch {
+				case IsLinkAt(d.Type(), dir, d.Name()):
+					// not followed, not listed (a junction is ModeIrregular on Windows)
+				case d.IsDir():
+					if depth+1 < logMaxDepth {
+						subs = append(subs, d.Name())
+					}
+				case strings.EqualFold(filepath.Ext(d.Name()), ".log"):
+					if info, ierr := d.Info(); ierr == nil {
+						all = append(all, LogEntry{Path: filepath.Join(dir, d.Name()), Size: info.Size(), MTime: info.ModTime().UTC().Truncate(time.Second)})
+					}
+				}
+			}
+			if len(all) >= 2*MaxLogEntries {
+				trim()
+			}
+			if rerr != nil || len(batch) == 0 {
+				break
+			}
+		}
+		sort.Strings(subs)
+		for _, name := range subs {
+			if st.Visited >= logMaxVisited {
+				st.Truncated = true
+				return
+			}
+			scan(filepath.Join(dir, name), depth+1)
+		}
+	}
+	for _, root := range roots {
+		// The budget is checked before the next root is opened: a spent scan
+		// touches no other folder.
+		if st.Visited >= logMaxVisited {
+			st.Truncated = true
+			break
+		}
+		root = filepath.Clean(root)
+		li, err := os.Lstat(root)
+		if err != nil {
+			if !os.IsNotExist(err) {
+				st.Unreadable++
+			}
+			continue
+		}
+		if !li.IsDir() || IsLinkAt(li.Mode(), root, "") {
+			st.Unreadable++ // a link or reparse root is refused, not followed
+			continue
+		}
+		scan(root, 0)
+	}
+	trim()
+	return all, st
+}
+
+// logNewer orders log entries newest first, ties by path.
+func logNewer(a, b LogEntry) bool {
+	if !a.MTime.Equal(b.MTime) {
+		return a.MTime.After(b.MTime)
+	}
+	return a.Path < b.Path
 }
 
 // MergeLogRoots adds the folders the sources manifest found (for example IIS sites logging outside the default folder) to
