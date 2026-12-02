@@ -29,7 +29,18 @@
         "MCP limiter follow-ups: evict idle sources before the overflow bucket; sanity-check the clock for the 24h pending expiry (SWP-1125-3, F5)",
         "pipesec: heap-allocate the connect Overlapped so a moved goroutine stack cannot hang Close (BL-745)",
         "Flakes: report a failed MCP write before the read error its own shutdown causes; give the slot wait 15 s in two blackbox tests",
-        "keeper: heap-allocate the pipe connect Overlapped so Close cannot hang after a stack move (BL-873)"
+        "keeper: heap-allocate the pipe connect Overlapped so Close cannot hang after a stack move (BL-873)",
+        "The recorder tutorial now has a Connect step: when Redis or MongoDB is found on a server but the recorder cannot read it yet, it points at the Connect button and says what to press.",
+        "Tour: Connect step when Redis or Mongo needs access (prototype recorder-connect), Playwright UIT-CTOUR-01..07, review r1 triage",
+        "Homestretch branch-runs prototype: research, build, gates, goldfish rounds 1 and 2",
+        "Homestretch branch runs: Runs screen with branch filter, reviewed in two goldfish rounds",
+        "Contract and state screenshots for the branch-runs UI",
+        "Homestretch: branch click opens Runs filtered to that branch (own=1 server filter, branch view, breadcrumb)",
+        "Homestretch: UI gate for the branch runs view (audit screens, tests, reviews, backlog)",
+        "Blackbox review fixes: TCP owners skip pid 0, a failed Mongo slow read drops partial counts, a hung drive read cannot stall the tick",
+        "Docs: BL-826 status is current, the Redis read-only user is named",
+        "Docs: Mongo collector, TCP pid 0, drive hang and Redis user form notes match the code",
+        "Blackbox tests: Mongo 8-database cap, currentOp failure, Redis 10 min pause, 5 min back-off cap and once-a-minute extra read"
       ]
     },
     {
