@@ -218,8 +218,13 @@ try {
             if ($_.Exception.Message -notmatch 'HTTP 404|Not Found') { Stop-Here "Could not read tools/release/partial-groups.txt to check the feature groups: $($_.Exception.Message)" }
         }
         Set-Content -LiteralPath (Join-Path $groupDir 'partial-groups.txt') -Value $allowRaw -Encoding utf8; $groupArgs += @('--allow', (Join-Path $groupDir 'partial-groups.txt'))
-        # Everything a person would read about this promotion: the waiting note files and the release notes file.
-        if ($notesJson) { Set-Content -LiteralPath (Join-Path $groupDir 'notes.json') -Value $notesJson -Encoding utf8; $groupArgs += @('--whatsnew', (Join-Path $groupDir 'notes.json')) }
+        # Everything a person would read about this promotion: the waiting note files, and the release notes entries NEWER than the newest release tag
+        # (older entries are history that says nothing about this promotion; the check reads only the newer ones).
+        if ($notesJson) {
+            Set-Content -LiteralPath (Join-Path $groupDir 'notes.json') -Value $notesJson -Encoding utf8; $groupArgs += @('--notes', (Join-Path $groupDir 'notes.json'))
+            $releasedVersion = Get-NewestVersion @($releaseTags)
+            if ($releasedVersion) { $groupArgs += @('--released', $releasedVersion) }
+        }
         foreach ($wn in $waitingNotes) {
             $wnRaw = Invoke-Gh api "repos/$Repo/contents/docs/whatsnew/fragments/${wn}?ref=$sha" -H 'Accept: application/vnd.github.raw'
             Set-Content -LiteralPath (Join-Path $groupDir "frag-$wn") -Value $wnRaw -Encoding utf8; $groupArgs += @('--whatsnew', (Join-Path $groupDir "frag-$wn"))
@@ -227,7 +232,9 @@ try {
         $ErrorActionPreference = 'Continue'
         $groupOut = (& node @groupArgs 2>&1 | Out-String).Trim(); $groupExit = $LASTEXITCODE
         $ErrorActionPreference = 'Stop'
-        if ($groupExit -ne 0) { Stop-Here "Promote refused: a feature is only partly merged.`n$groupOut`nThe backend and the UI of one feature reach an rc together (docs/BACKLOG.md, 'Split features')." }
+        # Exit 1 = a group is only partly merged. Any other failure (exit 2 = the check could not judge, for example the commit could not be read) is its own message.
+        if ($groupExit -eq 1) { Stop-Here "Promote refused: a feature is only partly merged.`n$groupOut`nThe backend and the UI of one feature reach an rc together (docs/BACKLOG.md, 'Split features')." }
+        if ($groupExit -ne 0) { Stop-Here "Promote stopped: the feature-group check could not judge (it failed, which is not the same as a feature being partly merged).`n$groupOut" }
         Write-Host $groupOut -ForegroundColor Gray
     }
 } finally { Remove-Item -LiteralPath $groupDir -Recurse -Force -ErrorAction SilentlyContinue }
