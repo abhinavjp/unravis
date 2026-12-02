@@ -83,17 +83,9 @@ export function withDependents(graph, seeds) {
 
 function git(...args) { return execFileSync('git', args, { encoding: 'utf8', maxBuffer: 64 << 20 }); }
 
-function main() {
-  const a = process.argv.slice(2);
-  const opt = (n, d) => { const i = a.indexOf(n); return i < 0 ? d : a[i + 1]; };
-  const base = opt('--base', 'HEAD^1'), head = opt('--head', 'HEAD');
-  const files = git('diff', '--no-renames', '--name-only', base, head).split('\n').map((s) => s.trim()).filter(Boolean);
-  const out = (k, v) => { console.log(`${k}=${v}`); if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `${k}=${v}\n`); };
-  if (files.length === 0) { // an empty diff is a doubt: widen
-    console.log('No changed files found: checking everything.');
-    for (const [k, v] of [['notes', false], ['all', true], ['go', true], ['web', true], ['gofiles', ''], ['packages', './...']]) out(k, v);
-    return;
-  }
+/** Every Go package, its directory and its imports, for Linux and Windows (some imports exist only on one). Run from the repo root.
+ *  Returns { graph: importPath -> [imports], dirOf: relative dir -> importPath, pkgDirs: Set of relative dirs }. */
+export function loadGoGraph() {
   // One `go list` gives every package, its directory and its imports (including the imports of its tests).
   // Twice: some imports exist only on Windows (the fast gate also vets for Windows), so the graph is the union of both.
   const listArgs = ['list', '-f', '{{.ImportPath}}|{{.Dir}}|{{join .Imports " "}} {{join .TestImports " "}} {{join .XTestImports " "}}', './...'];
@@ -107,6 +99,21 @@ function main() {
     const list = imps.split(/\s+/).filter(Boolean);
     graph.set(ip, [...new Set([...(graph.get(ip) || []), ...list])]); dirOf.set(rel, ip); pkgDirs.add(rel);
   }
+  return { graph, dirOf, pkgDirs };
+}
+
+function main() {
+  const a = process.argv.slice(2);
+  const opt = (n, d) => { const i = a.indexOf(n); return i < 0 ? d : a[i + 1]; };
+  const base = opt('--base', 'HEAD^1'), head = opt('--head', 'HEAD');
+  const files = git('diff', '--no-renames', '--name-only', base, head).split('\n').map((s) => s.trim()).filter(Boolean);
+  const out = (k, v) => { console.log(`${k}=${v}`); if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `${k}=${v}\n`); };
+  if (files.length === 0) { // an empty diff is a doubt: widen
+    console.log('No changed files found: checking everything.');
+    for (const [k, v] of [['notes', false], ['all', true], ['go', true], ['web', true], ['gofiles', ''], ['packages', './...']]) out(k, v);
+    return;
+  }
+  const { graph, dirOf, pkgDirs } = loadGoGraph();
   const c = classify(files, pkgDirs);
   for (const r of c.reasons) console.log(r);
   const seeds = [...c.dirs].map((d) => dirOf.get(d)).filter(Boolean);
