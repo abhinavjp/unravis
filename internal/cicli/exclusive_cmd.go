@@ -2,12 +2,14 @@ package cicli
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"time"
 
 	"api-audit-explorer/internal/localci"
 )
@@ -16,6 +18,12 @@ import (
 // (.github/local-ci.yml): `unravis-ci exclusive desktop-first-instance -- go test ./cmd/audit-explorer`. A developer's own
 // test run then waits for a CI job that uses the resource, and the job waits for it, instead of both fighting over the
 // per-user first-instance name. The command's exit code is returned.
+//
+// The wait is visible and can be limited, so a person (or a script) can tell stuck from working: the first busy look prints a
+// line, --progress-every (default 30s) repeats it with who holds the lock and how long this wait has taken, --max-wait ends the
+// wait with exit code exitLockBusy and a message naming the holder, and --no-steal never removes a lock file whose process is
+// gone: it ends the wait at once, says the lock looks stale and prints the one command that would remove it. Nothing is removed
+// on the caller's behalf.
 func cmdExclusive(ctx context.Context, args []string, stdout, stderr io.Writer, environ []string) int {
 	split := len(args)
 	for i, a := range args {
@@ -31,6 +39,9 @@ func cmdExclusive(ctx context.Context, args []string, stdout, stderr io.Writer, 
 	fs := flag.NewFlagSet("exclusive", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	state := fs.String("state", "", "the CI store folder (default: under LOCALAPPDATA)")
+	maxWait := fs.Duration("max-wait", 0, "give up after waiting this long (0 = wait for ever)")
+	every := fs.Duration("progress-every", 30*time.Second, "say who holds the lock this often while waiting (0 = once)")
+	noSteal := fs.Bool("no-steal", false, "never remove a left-behind lock file: stop and print the command instead")
 	pos, err := parseInterspersed(fs, args[:split])
 	if err != nil || len(pos) != 1 {
 		if err == nil {
@@ -39,10 +50,25 @@ func cmdExclusive(ctx context.Context, args []string, stdout, stderr io.Writer, 
 		return exitUsage
 	}
 	dir := stateDirOf(*state, environ)
-	release, err := localci.HoldExclusive(ctx, pos[0], filepath.Join(dir, "locks"), func() {
-		_, _ = fmt.Fprintf(stderr, "exclusive: waiting for %q (a CI job or another run holds it)\n", pos[0])
+	resource := pos[0]
+	release, err := localci.HoldExclusiveWith(ctx, resource, filepath.Join(dir, "locks"), localci.ExclusiveOptions{
+		MaxWait: *maxWait, ProgressEvery: *every, KeepStale: *noSteal,
+		OnWait: func(w localci.WaitInfo) { _, _ = fmt.Fprintln(stderr, waitLine(w)) },
 	})
 	if err != nil {
+		var busy *localci.LockWaitError
+		var stale *localci.StaleLockError
+		switch {
+		case errors.As(err, &busy):
+			_, _ = fmt.Fprintln(stderr, fmt.Sprintf("exclusive: GAVE UP waiting for %q after %s (the limit): %s.", resource, busy.Waited.Round(time.Second), busy.Describe()))
+			_, _ = fmt.Fprintln(stderr, "exclusive: it is not stuck, someone is using it. Wait for that run to finish and try again, or ask whoever owns it to stop it. Nothing was removed.")
+			return exitLockBusy
+		case errors.As(err, &stale):
+			_, _ = fmt.Fprintln(stderr, fmt.Sprintf("exclusive: the lock on %q looks STALE: %s (%s).", resource, stale.Describe(), stale.Reason))
+			_, _ = fmt.Fprintln(stderr, "exclusive: nothing was removed. If you are sure that process is gone, remove the lock file yourself with this one command:")
+			_, _ = fmt.Fprintln(stderr, fmt.Sprintf("  rm -f \"%s\"", filepath.ToSlash(stale.LockFile)))
+			return exitLockBusy
+		}
 		_, _ = fmt.Fprintln(stderr, "exclusive:", err)
 		return exitFailed
 	}
@@ -58,4 +84,13 @@ func cmdExclusive(ctx context.Context, args []string, stdout, stderr io.Writer, 
 		return exitFailed
 	}
 	return exitOK
+}
+
+// waitLine is the line printed when the resource is busy, first at once and then every --progress-every.
+func waitLine(w localci.WaitInfo) string {
+	limit := "no limit"
+	if w.Limit > 0 {
+		limit = "gives up at " + w.Limit.Round(time.Second).String()
+	}
+	return fmt.Sprintf("exclusive: waiting for %q, waited %s so far (%s): %s", w.Resource, w.Waited.Round(time.Second), limit, w.Describe())
 }
