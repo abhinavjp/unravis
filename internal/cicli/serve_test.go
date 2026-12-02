@@ -233,7 +233,7 @@ func TestRunItemByHandAndAsChild(t *testing.T) {
 		t.Fatalf("unknown id: %d %q", code, e)
 	}
 	// by hand: runs and prints the result, leaves no outcome file and the request where it was
-	code, out, errOut := cli(t, nil, "run-item", r.ID, "--state", state, "--origin", bare)
+	code, out, errOut := cli(t, nil, "run-item", r.ID, "--state", state, "--origin", bare, "--trusted-base", "develop")
 	if code != exitOK || !strings.Contains(out, "success") || !strings.Contains(out, "run id:") {
 		t.Fatalf("by hand: %d\n%s\n%s", code, out, errOut)
 	}
@@ -245,7 +245,7 @@ func TestRunItemByHandAndAsChild(t *testing.T) {
 	old := childStdin
 	childStdin = pr
 	t.Cleanup(func() { childStdin = old })
-	code, out, errOut = cli(t, nil, "run-item", r.ID, "--state", state, "--origin", bare, "--child")
+	code, out, errOut = cli(t, nil, "run-item", r.ID, "--state", state, "--origin", bare, "--trusted-base", "develop", "--child")
 	_ = pw.Close()
 	if code != exitOK {
 		t.Fatalf("child: %d\n%s\n%s", code, out, errOut)
@@ -267,7 +267,7 @@ func TestRunItemChildStopsWhenStdinCloses(t *testing.T) {
 	old := childStdin
 	childStdin = strings.NewReader("") // closed at once: the agent wants it stopped
 	t.Cleanup(func() { childStdin = old })
-	code, out, _ := cli(t, nil, "run-item", r.ID, "--state", state, "--origin", bare, "--child")
+	code, out, _ := cli(t, nil, "run-item", r.ID, "--state", state, "--origin", bare, "--trusted-base", "develop", "--child")
 	if code == exitOK && strings.Contains(out, ": success") {
 		t.Fatalf("a child whose stdin is closed must not run to success:\n%s", out)
 	}

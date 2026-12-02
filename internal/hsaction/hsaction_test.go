@@ -382,7 +382,7 @@ func TestStartOfflineWithFakeSpawner(t *testing.T) {
 	if r := run(); r.Data.(Started).Outcome != "other-pc" || r.Changed {
 		t.Fatalf("remote: %+v", r)
 	}
-	if err := localci.WriteStart(dir, "m1", localci.StartInfo{Host: "local", Exe: "fake"}); err != nil {
+	if err := localci.WriteStart(dir, "m1", localci.StartInfo{Host: "local", Exe: goodStartExe(t)}); err != nil {
 		t.Fatal(err)
 	}
 	if r := run(); r.Data.(Started).Outcome != "started" || !r.Changed || calls != 1 {

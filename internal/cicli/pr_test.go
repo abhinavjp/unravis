@@ -270,9 +270,12 @@ func TestRunPRNonOwnerRunsOnlyIntoATrustedBase(t *testing.T) {
 	if code, out := run("--workflow", "fast-gate.yml", "--trusted-base", "staging"); code != exitOK {
 		t.Fatalf("--trusted-base staging: exit %d\n%s", code, out)
 	}
-	// the owner's own pull request is not restricted
+	// BL-619: the owner's own pull request needs a trusted base too
 	h.pr.Author, h.pr.BaseRef = "acme", "staging"
-	if code, out := run("--workflow", "fast-gate.yml"); code != exitOK {
-		t.Fatalf("the owner into staging: exit %d\n%s", code, out)
+	if code, out := run("--workflow", "fast-gate.yml"); code != exitFailed || !strings.Contains(out, "trusts") {
+		t.Fatalf("the owner into staging must be refused: exit %d\n%s", code, out)
+	}
+	if code, out := run("--workflow", "fast-gate.yml", "--trusted-base", "staging"); code != exitOK {
+		t.Fatalf("the owner into a trusted staging: exit %d\n%s", code, out)
 	}
 }

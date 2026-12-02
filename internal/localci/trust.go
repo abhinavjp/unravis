@@ -166,6 +166,7 @@ func IsTrustRefusal(reason string) bool {
 	return strings.HasPrefix(reason, "fork pull request:") ||
 		strings.HasSuffix(reason, "is not in the allow-list of authors who may run code on this PC") ||
 		strings.HasPrefix(reason, "the code is not all the owner's and ") ||
+		strings.HasSuffix(reason, " is not a base branch this PC trusts, so a pull request into it is not run, the owner's included") ||
 		strings.HasPrefix(reason, "the author of the pull request is unknown")
 }
 

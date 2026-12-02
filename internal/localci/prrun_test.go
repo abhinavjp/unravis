@@ -546,10 +546,41 @@ func TestRunPRNonOwnerCodeNeedsATrustedBase(t *testing.T) {
 	if res, err = RunPR(ctx, opts); err != nil || res.Run.Conclusion != "success" {
 		t.Fatalf("%v %+v", err, res)
 	}
-	// the owner's own pull request needs no trusted base
+	// BL-619: the owner's own pull request needs a trusted base too, on every path that runs its code
+	noLogin := []PRCommit{{SHA: strings.Repeat("a", 40)}}
+	for name, tc := range map[string]struct {
+		host      *fakeHost
+		ownerFlag bool
+	}{
+		"owner, own branch":                  {&fakeHost{pr: okPR(o, 1, o.feature, "acme")}, false},
+		"owner, --trust-owner-branch":        {&fakeHost{pr: okPR(o, 3, o.evil, "acme"), commits: noLogin}, true},
+		"owner, collaborator pushed to it":   {&fakeHost{pr: okPR(o, 3, o.evil, "acme"), commits: noLogin, pusher: "alice"}, true},
+		"owner, a commit by somebody else":   {&fakeHost{pr: okPR(o, 3, o.evil, "acme"), commits: []PRCommit{{AuthorLogin: "alice", CommitterLogin: "alice"}}}, false},
+		"collaborator, base is not in a map": {&fakeHost{pr: okPR(o, 3, o.evil, "alice"), collabs: []string{"alice"}}, false},
+	} {
+		opts, _ := prOptions(t, o, tc.host)
+		opts.Workflows, opts.Workflow, opts.TrustOwnerBranch = nil, "fast-gate.yml", tc.ownerFlag
+		res, err := RunPR(ctx, opts)
+		if err != nil || res.Run.Conclusion != "failure" || !strings.Contains(res.Entry.Reason, "trusts") || res.Run.Jobs[0].Key != TrustJobKey {
+			t.Fatalf("%s: %v %+v", name, err, res)
+		}
+		if exists(opts.Store.RepoPath()) {
+			t.Fatalf("%s: a refused pull request must not be fetched", name)
+		}
+		if !IsTrustRefusal(res.Entry.Reason) {
+			t.Fatalf("%s: %q is not read as a trust refusal", name, res.Entry.Reason)
+		}
+	}
+	// naming the base lets the owner's pull request run, with its own workflow
 	h = &fakeHost{pr: okPR(o, 1, o.feature, "acme")}
 	opts, _ = prOptions(t, o, h)
-	opts.Workflows, opts.Workflow = nil, "fast-gate.yml"
+	opts.Workflows, opts.Workflow, opts.TrustedBases = nil, "fast-gate.yml", []string{"develop"}
+	if res, err = RunPR(ctx, opts); err != nil || res.Run.Conclusion != "success" {
+		t.Fatalf("%v %+v", err, res)
+	}
+	// a base of the workflow map is trusted as well (the default options)
+	h = &fakeHost{pr: okPR(o, 1, o.feature, "acme")}
+	opts, _ = prOptions(t, o, h)
 	if res, err = RunPR(ctx, opts); err != nil || res.Run.Conclusion != "success" {
 		t.Fatalf("%v %+v", err, res)
 	}
