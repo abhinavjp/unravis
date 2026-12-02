@@ -39,7 +39,7 @@ func TestServiceStateWordsMatchExportEnum(t *testing.T) {
 		t.Fatal(err)
 	}
 	words := func(name string) []string {
-		m := regexp.MustCompile(`(?s)\b` + name + `\s*=\s*fold\((.*?)\)\n`).FindStringSubmatch(string(src))
+		m := regexp.MustCompile(`(?s)\b` + name + `\s*=\s*fold\((.*?)\)\r?\n`).FindStringSubmatch(string(src))
 		if m == nil {
 			t.Fatalf("%s not found in caseexport_enums.go", name)
 		}
