@@ -484,7 +484,7 @@ var errRecordingRefused = errors.New("recording entry refused")
 // only adds filesystem containment underneath them.
 func openRecordingFile(dir, name string) (*os.File, error) {
 	fi, err := os.Lstat(dir)
-	if err != nil || !fi.IsDir() || fi.Mode()&(os.ModeSymlink|os.ModeIrregular) != 0 {
+	if err != nil || !fi.IsDir() || IsLinkAt(fi.Mode(), dir, "") {
 		return nil, errRecordingRefused
 	}
 	root, err := os.OpenRoot(dir)
@@ -501,7 +501,7 @@ func openRecordingFile(dir, name string) (*os.File, error) {
 		f.Close()
 		return nil, err
 	}
-	if li.Mode()&(os.ModeSymlink|os.ModeIrregular) != 0 {
+	if IsLinkAt(li.Mode(), dir, name) {
 		f.Close()
 		return nil, errRecordingRefused
 	}
@@ -510,7 +510,7 @@ func openRecordingFile(dir, name string) (*os.File, error) {
 		f.Close()
 		return nil, err
 	}
-	if !st.Mode().IsRegular() || !os.SameFile(li, st) {
+	if !IsPlainFileAt(st.Mode(), dir, name) || !os.SameFile(li, st) {
 		f.Close()
 		return nil, errRecordingRefused
 	}

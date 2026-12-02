@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"io/fs"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"unicode/utf16"
 )
@@ -41,6 +42,21 @@ func IsLinkAt(m fs.FileMode, dir, name string) bool {
 		p = filepath.Join(dir, name)
 	}
 	return irregularIsLink(p)
+}
+
+// irregularFilesPossible says whether a plain file can carry ModeIrregular on this system: only on Windows, where a file
+// that is a reparse point which is not a link (cloud placeholder, dedup, WOF) is reported that way. It is a variable so
+// tests can stand in for the operating system.
+var irregularFilesPossible = runtime.GOOS == "windows"
+
+// IsPlainFileAt says whether a file mode (from Lstat, a directory entry or a handle) is an ordinary file that may be
+// read: a regular file, or on Windows an irregular entry that is not a link (see IsLinkAt). Symbolic links, junctions,
+// folders, devices and every other kind of entry are not plain files.
+func IsPlainFileAt(m fs.FileMode, dir, name string) bool {
+	if m.IsRegular() {
+		return true
+	}
+	return irregularFilesPossible && m.Type() == fs.ModeIrregular && !IsLinkAt(m, dir, name)
 }
 
 // reparseIsLink decides from the raw bytes of an FSCTL_GET_REPARSE_POINT answer (REPARSE_DATA_BUFFER) whether the
