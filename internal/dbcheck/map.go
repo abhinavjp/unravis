@@ -1,0 +1,85 @@
+package dbcheck
+
+import (
+	"net/http"
+
+	"api-audit-explorer/internal/sqlaccess"
+)
+
+// FromSQLCode turns a code of the wizard's SQL connection test (dbhealth.ClassifyConnect) into a reason.
+func FromSQLCode(code string) string {
+	switch code {
+	case "login_failed":
+		return ReasonLoginRefused
+	case "database":
+		return ReasonWrongDatabase
+	case "certificate":
+		return ReasonCertificate
+	case "tls":
+		return ReasonTLS
+	case "timeout":
+		return ReasonTimeout
+	case "network":
+		return ReasonCannotReach
+	case "windows_auth":
+		return ReasonWindowsAuth
+	}
+	return ReasonFailed
+}
+
+// FromMongoCode turns a code of the wizard's MongoDB connection test (audit.ConnectionError) into a reason.
+func FromMongoCode(code string) string {
+	switch code {
+	case "credentials_rejected":
+		return ReasonLoginRefused
+	case "permission_denied", "database_listing_failed":
+		return ReasonPermissionMissing
+	case "network_timeout":
+		return ReasonTimeout
+	case "connection_refused", "network_failure":
+		return ReasonCannotReach
+	case "dns_failure":
+		return ReasonHostNotFound
+	case "tls_failure", "handshake_failed":
+		return ReasonTLS
+	case "certificate_expired", "certificate_untrusted", "hostname_mismatch":
+		return ReasonCertificate
+	case "unsupported_version":
+		return ReasonDriverTooOld
+	}
+	return ReasonFailed
+}
+
+// FromStatus is the reason for an answer of the wizard's own handler that carries no connect code: the saved source is
+// missing, the limit was hit, the key keeper is down or the saved file is unreadable.
+func FromStatus(status int, code string) string {
+	switch {
+	case code == "keeper-stopped" || code == "keeper-impostor":
+		return ReasonKeeperDown
+	case code == "keeper-busy" || code == "keeper-audit-busy":
+		return ReasonBusy
+	case code == "keeper-rate":
+		return ReasonTooMany
+	case status == http.StatusTooManyRequests:
+		return ReasonTooMany
+	case status == http.StatusNotFound:
+		return ReasonNotSetUp
+	case status == http.StatusServiceUnavailable:
+		return ReasonUnavailable
+	}
+	return ReasonFailed
+}
+
+// FromSQLAccess is the reason for a SQL login that connected, from the access probe's verdict: ReasonOK when the
+// Blackbox can read everything it needs with a login that holds no more than it accepts.
+func FromSQLAccess(rep sqlaccess.Report) string {
+	switch rep.Verdict {
+	case sqlaccess.VerdictReady:
+		return ReasonOK
+	case sqlaccess.VerdictNeedsGrant:
+		return ReasonPermissionMissing
+	case sqlaccess.VerdictTooMany:
+		return ReasonTooManyRights
+	}
+	return ReasonFailed
+}
