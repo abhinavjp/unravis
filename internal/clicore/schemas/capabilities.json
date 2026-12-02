@@ -1,0 +1,11 @@
+{
+  "operation": "capabilities",
+  "description": "Print what an AI tool can use: the MCP tools, the command line commands and the code mode functions, each with a one-line description, its arguments, an example, what it refuses and what it needs.",
+  "input": {"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object", "additionalProperties": false, "properties": {}},
+  "output": {"type": "object", "required": ["schemaVersion", "mcp", "cli", "codeMode"], "properties": {
+    "schemaVersion": {"type": "integer"}, "name": {"type": "string"}, "summary": {"type": "string"},
+    "needs": {"type": "array"}, "safety": {"type": "array"},
+    "mcp": {"type": "object"}, "cli": {"type": "object"}, "codeMode": {"type": "object"}}},
+  "errors": [],
+  "examples": [{"command": "unravis capabilities"}, {"command": "unravis capabilities -o json"}]
+}

@@ -58,7 +58,7 @@ func (st *state) compareCmd() *cobra.Command {
 			"Times are RFC 3339 with an explicit zone, for example 2026-11-23T09:00:00Z. Give the same arguments as one JSON object with --request FILE (or - for the input) " +
 			"to use every field of the tool ('unravis schema audit.compare' lists them). A comparison can take five minutes.",
 		Args:        cobra.NoArgs,
-		Annotations: online("audit.compare", CompareTimeout.String()),
+		Annotations: withRequired(online("audit.compare", CompareTimeout.String()), "source", "start", "end", "baseline-start", "baseline-end"),
 		RunE: func(c *cobra.Command, args []string) error {
 			fields := make([]string, 0, len(compareFlags)+len(compareTop))
 			for f := range compareFlags {
@@ -245,7 +245,7 @@ func (st *state) groupsCmd() *cobra.Command {
 		Use:         "groups --result-id ID",
 		Short:       "Page, search or sort the groups of the latest comparison (no new query on the sources)",
 		Args:        cobra.NoArgs,
-		Annotations: online("audit.groups", ""),
+		Annotations: withRequired(online("audit.groups", ""), "result-id"),
 		RunE: func(c *cobra.Command, args []string) error {
 			fields := make([]string, 0, len(groupsFlags))
 			for f := range groupsFlags {

@@ -1,6 +1,8 @@
 # AI slowdown investigations through local MCP
 
-The same `unravis.exe` serves the dashboard normally and, with `--mcp`, provides ten read-only MCP tools over standard input/output. Codex and Claude Code can use the tools alongside their existing access to this repository. No model API key, Cloudflare service, new runtime or npm package is required.
+The same `unravis.exe` serves the dashboard normally and, with `--mcp`, provides thirteen read-only MCP tools over standard input/output (ten audit tools and three Blackbox tools). Codex and Claude Code can use the tools alongside their existing access to this repository. No model API key, Cloudflare service, new runtime or npm package is required.
+
+New here? [docs/user/connect-ai.md](docs/user/connect-ai.md) is the step-by-step guide for a person: what MCP, the command line and code mode are, how to switch each on, copy-paste settings for Claude Code, Claude Desktop, Cursor and Codex, a first test, and a fix list. For an AI tool, one generated list of every tool, command and code mode function (arguments, examples, limits, what needs the app) is in [docs/llms.txt](docs/llms.txt). It comes from the real code and a test fails when it drifts. An AI client gets it by calling `audit_get_guide` (the answer ends with the list), or in a terminal with `unravis capabilities` (and `-o json` for the full detail, or `unravis help --json` for the command tree).
 
 ## Use it
 
@@ -28,6 +30,9 @@ The browser's session-only filters are not shared with MCP. State the desired fi
 | `audit_get_slowest` | Slowest completed requests for the cached comparison's query, with record IDs and timing phases (no payloads, URLs, IPs or agents) | Read-only metadata query |
 | `audit_get_breakdown` | Top values of one dimension (status code, user, UI version, user agent, polling type; IP only with `includeIp`) with an Other row | Read-only aggregate query |
 | `audit_get_activity` | Timing metadata across selected sources in an explicit window, including known earlier overlaps | Read-only metadata query |
+| `blackbox_get_status` | The saved Blackboxes and how each recorder is doing, or one by id (for an AI tool you run on this PC) | Read-only, through the app |
+| `blackbox_get_series` | Host measurements of one Blackbox for a window (1 to 120 points, up to 4 groups) | Read-only, through the app |
+| `blackbox_get_events` | Event counts, crash dump names, recording gaps and markers of one Blackbox for a window | Read-only, through the app |
 
 The default group ranking is largest absolute P95 increase in milliseconds; the AI should also inspect ratios, medians, sample counts and workload rates. Timing values are estimates. Missing timings or failed sources remain visible; no partial failure may be described as complete coverage.
 
@@ -89,7 +94,7 @@ If no sources are listed, connect them in the dashboard first. If the app restar
 
 Protocol reference: [MCP stdio](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports), [tools](https://modelcontextprotocol.io/specification/2025-11-25/server/tools). Client configuration: [Codex official documentation](https://learn.chatgpt.com/docs/extend/mcp), [Claude Code official documentation](https://code.claude.com/docs/en/mcp).
 
-Cloudflare Code Mode is intentionally deferred. This small typed tool set can be wrapped later for sandboxed composition without exposing raw database access or publishing the local dashboard.
+Code mode (a short script in a local sandbox that calls these same tools) is described in [docs/user/connect-ai.md](docs/user/connect-ai.md). It is a local feature of the app, not a Cloudflare service. Nothing here publishes the dashboard or exposes raw database access.
 
 ## Multi-API timeline in the dashboard
 
