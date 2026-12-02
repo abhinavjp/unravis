@@ -40,7 +40,7 @@ export const timeZone = {
   /** The words a picker shows beside a typed time: "London time", "UTC". */
   get short() { return option(choice).short; },
   /** The zone named the one way every screen names it, with its clock offset at that moment: "London time (GMT+0)", "UTC". */
-  named(at?: string | number | Date) { const o = option(choice); return zoneLabel(o.short, o.zone, at && !Number.isNaN(new Date(at).getTime()) ? at : Date.now()); },
+  named(at?: string | number | Date) { const o = option(choice); return zoneLabel(o.short, o.zone, at); },
   /** The browser's own zone, shown in the "This computer" choice: "Asia/Dubai". */
   get browserZone() { return browserZone; },
   set(next: TimeZoneChoice) {

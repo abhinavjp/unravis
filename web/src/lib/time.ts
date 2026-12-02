@@ -144,7 +144,11 @@ export const zoneAbbreviation = (zone = 'UTC', at: string | number | Date = Date
  */
 export const zoneLabel = (name: string, zone = 'UTC', at: string | number | Date = Date.now()): string => {
   if (zone === 'UTC' || name === 'UTC') return 'UTC';
-  const offset = zoneAbbreviation(zone, at);
+  // A picker value is "YYYY-MM-DDTHH:mm" in UTC with no zone mark; Date would read it in the browser's zone, so it is read as UTC here.
+  const ms = typeof at === 'string' ? Date.parse(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(at) ? at + 'Z' : at) : new Date(at).getTime();
+  // A value that is not a time has no offset to name: the zone is named without one, never guessed from now.
+  if (!Number.isFinite(ms)) return name;
+  const offset = zoneAbbreviation(zone, ms);
   return offset && offset !== name ? name + ' (' + offset + ')' : name;
 };
 /**

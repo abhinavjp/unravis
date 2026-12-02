@@ -71,3 +71,36 @@ test('BBUI-3: every picker and chart caption names the zone through timeZone.nam
   }
   assert.match(read('src/lib/timeZone.svelte.ts'), /named\(at\?/);
 });
+
+test('BBUI-5: "were read" agrees with a single unit (1 hour was read)', () => {
+  assert.equal(T.hostMinutes(60), '1 hour was read.');
+  assert.equal(T.hostMinutes(1440), '1 day was read.');
+  assert.equal(T.hostMinutes(1), '1 minute was read.');
+  assert.equal(T.hostMinutes(61), '1 hour 1 minute were read.');
+  assert.equal(T.hostMinutes(120), '2 hours were read.');
+});
+
+test('BBUI-2: the help names the 2-minute rule so it does not contradict a warn-only row', () => {
+  assert.match(T.gapsHelp, /2 minutes or less only warns/);
+  assert.match(T.gapsHelp, /longer gap, the case says "Cannot test yet"/);
+  assert.doesNotMatch(T.gapsHelp, /never counts the missing minutes as zero: it says/);
+});
+
+test('BBUI-3: a picker value is read as UTC, whatever the browser zone is, and a bad value is not guessed from now', () => {
+  const was = process.env.TZ;
+  try {
+    for (const tz of ['Pacific/Auckland', 'America/Los_Angeles', 'Europe/London']) {
+      process.env.TZ = tz;
+      // 00:30 UTC on 29 Mar 2026 is before London's clocks go forward (01:00 UTC); 01:30 UTC is after.
+      assert.equal(zoneLabel('London time', 'Europe/London', '2026-03-29T00:30'), 'London time (GMT+0)', tz);
+      assert.equal(zoneLabel('London time', 'Europe/London', '2026-03-29T01:30'), 'London time (GMT+1)', tz);
+      assert.equal(zoneLabel('London time', 'Europe/London', '2026-03-29T01:30:15.250'), 'London time (GMT+1)', tz);
+      assert.equal(zoneLabel('London time', 'Europe/London', '2026-03-29T00:30:00Z'), 'London time (GMT+0)', tz);
+    }
+  } finally {
+    if (was === undefined) delete process.env.TZ; else process.env.TZ = was;
+  }
+  assert.equal(zoneLabel('London time', 'Europe/London', ''), 'London time');
+  assert.equal(zoneLabel('London time', 'Europe/London', 'not a time'), 'London time');
+  assert.equal(zoneLabel('London time', 'Europe/London', NaN), 'London time');
+});

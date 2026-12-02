@@ -197,7 +197,7 @@ export const BB_TEXT = {
     return parts.length ? parts.join('. ') : 'none';
   },
   // Under the facts, only when there are gaps: what a gap is, what it does to a case and what to do about it.
-  gapsHelp: 'A gap is a stretch of time in which the recorder wrote no readings. The recordings that exist are not changed by it. A case never counts the missing minutes as zero: it says "Cannot test yet" for them. A gap in the past needs no fix. Check that the service is running only if the last sample is old or the gaps keep growing.',
+  gapsHelp: 'A gap is a stretch of time in which the recorder wrote no readings. The recordings that exist are not changed by it. A case never counts the missing minutes as zero. A gap of 2 minutes or less only warns. For a longer gap, the case says "Cannot test yet" for its minutes. A gap in the past needs no fix. Check that the service is running only if the last sample is old or the gaps keep growing.',
   // Under the facts, when a recording file could not be read to the end: what it costs and what to do.
   unreadHelp: 'Press "Check again". A recording file that still cannot be read to the end counts as missing, so its minutes say "Cannot test yet" in a case. If it stays, check that the folder or share can still be reached and that nothing else is holding the file.',
   goneFromList: 'That Blackbox is not in the list any more. It may have been removed in another window.',
@@ -517,7 +517,7 @@ export const BB_TEXT = {
   hostRun: 'Read the host for these windows',
   hostRunning: 'Reading the recordings.',
   hostChecks: 'Checks',
-  hostMinutes: (covered: number) => covered === 1 ? '1 minute was read.' : gapLength(covered * 60, true) + ' were read.',
+  hostMinutes: (covered: number) => { const length = gapLength(covered * 60, true); return length + (/^1 [a-z]+$/.test(length) ? ' was read.' : ' were read.'); },
   hostOnset: 'The host first moved at',
   hostTopProcess: 'Busiest process near the start',
   hostNutshellLabel: 'In a nutshell',

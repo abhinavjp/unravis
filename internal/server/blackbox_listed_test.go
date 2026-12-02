@@ -138,10 +138,7 @@ func TestBlackboxRecognisedEntryIsThisPcInTheListAndIsKept(t *testing.T) {
 		t.Fatalf("saved entry = %+v %v, want it kept as this PC", saved, err)
 	}
 	// The read key is this PC's to show; a folder has none, so it says so (not "not this PC").
-	res := b.post("/api/blackbox/"+hand.ID+"/reveal-key", "")
-	if res.Code == http.StatusForbidden {
-		t.Fatalf("reveal-key refused a recognised entry as another PC's: %s", res.Body)
-	}
+	bbFail(t, b.post("/api/blackbox/"+hand.ID+"/reveal-key", ""), http.StatusNotFound, "no-key")
 }
 
 func TestBlackboxRemoteEntryStaysAnotherServer(t *testing.T) {
