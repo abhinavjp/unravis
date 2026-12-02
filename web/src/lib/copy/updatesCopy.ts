@@ -1,6 +1,6 @@
 /** Every word of the Updates page, the "Update now" windows and the "What's new" window. Plain words for a first-time investigator. */
 
-export type UpdatePhase = 'checking' | 'available' | 'ready' | 'autowait' | 'installing' | 'failed' | 'error' | 'uptodate' | 'dev' | 'unverified' | 'none';
+export type UpdatePhase = 'checking' | 'available' | 'ready' | 'autowait' | 'installing' | 'failed' | 'error' | 'uptodate' | 'dev' | 'unverified' | 'none' | 'restarted';
 
 export const INSTALL_STEPS = ['Downloading the update', 'Checking its signature', 'Installing', 'Reopening Unravis'] as const;
 
@@ -72,6 +72,10 @@ export const UPD_TEXT = {
   installingTitle: (version: string) => 'Installing ' + version,
   installingSub: 'Keep Unravis open. It reopens by itself when it is done.',
   installingAutoSub: 'Unravis is installing it while nobody uses the app. It reopens by itself.',
+  restartingSub: 'Unravis is restarting. This page reloads by itself when it is back.',
+  movedTitle: 'Unravis updated and opened in a new window',
+  movedSub: 'This page cannot follow it. Use the new Unravis window and close this page. If you do not see one, open Unravis from the Start menu or its tray icon.',
+  checkAgain: 'Check again',
   stepLine: (n: number, name: string) => 'Step ' + n + ' of ' + INSTALL_STEPS.length + ': ' + name,
   failedTitle: (version: string) => version + ' did not install',
   failedSub: (current: string) => 'Unravis went back to ' + current + ' on its own and works as before. Nothing was lost.',
@@ -83,14 +87,16 @@ export const UPD_TEXT = {
     error: 'Could not check for updates',
     dev: 'This is a development build',
     unverified: 'The update answer was ignored',
-    none: 'No check has run yet'
+    none: 'No check has run yet',
+    restarted: 'Unravis updated and opened in a new window'
   },
   statusSub: {
     checking: 'Asking the update server. This takes a few seconds.',
     error: 'Unravis could not reach the update server. Check your internet connection, then try again.',
     dev: 'A development build has nothing to compare with, so it does not look for updates.',
     unverified: 'An answer came back, but it did not pass the safety check, so Unravis did not trust it. Nothing was changed.',
-    none: 'Press Check for updates to ask the update server.'
+    none: 'Press Check for updates to ask the update server.',
+    restarted: 'This page cannot follow it. Use the new Unravis window and close this page.'
   },
   available: (latest: string) => 'Version ' + latest + ' is ready to install',
   availableSub: (current: string) => 'You are on ' + current + '. Installing takes about a minute, then Unravis reopens by itself.',
@@ -126,7 +132,7 @@ export function updatesSentences(): string[] {
   const list: string[] = [
     t.intro, t.channelHelp, t.notesCurrentHelp, t.notesMissing, t.checkAutoHelp + t.checkAutoOff, t.checkAutoHelp + t.checkAutoPaused,
     t.installAutoOn, t.installAutoOff, t.settingsError, t.historyEmpty, t.allChangesHelp, t.noNotesYet, t.readNotes,
-    t.installingSub, t.installingAutoSub, t.failedHelp, ...Object.values(t.statusSub), ...Object.values(t.statusTitle),
+    t.installingSub, t.installingAutoSub, t.restartingSub, t.movedTitle, t.movedSub, t.failedHelp, ...Object.values(t.statusSub), ...Object.values(t.statusTitle),
     t.readySub, t.autowaitSub, t.tourSubOne, t.tourEmpty, t.imageMissing,
     t.historySub(16), t.notesUnread(3), t.notesUnreadHelp('rc.60'), t.notesCurrent('rc.63'),
     t.pendingNotes('rc.63'), t.pendingFailed('rc.62', 'rc.63'), t.available('rc.63'), t.availableSub('rc.62'), t.ready('rc.63'),

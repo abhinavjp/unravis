@@ -176,6 +176,7 @@ POST /api/sql-connections/access	ui-only	connection credential
 POST /api/sql-connections/test	ui-only	connection credential
 DELETE /api/sql-connections/{id}	ui-only	connection credential
 POST /api/ui/presence	ui-only	ui presence
+POST /api/ui/returned	ui-only	ui restart check
 POST /api/update-check	planned	OPS-04
 POST /api/update/download	planned	OPS-07
 POST /api/update/install	planned	OPS-07

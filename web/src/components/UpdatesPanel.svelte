@@ -5,7 +5,7 @@
   import { UPDATE_INTERVALS, intervalLabel, isOwnReleaseUrl, updatePreviewNow } from '../lib/updateCheck';
   import { loadNotes, shortVersion, versionsSince, type ReleaseNotes } from '../lib/updateNotes';
   import { checkedLabel, installPercent, installStep, nextCheckNote, statusWords, updatePhase } from '../lib/updatesPage';
-  import { installing, openWhatsNew, refreshUpdateStatus, setUpdateReply, updateFlow, updateNow, updates, whatsNew } from '../lib/updateState.svelte';
+  import { checkAppAgain, installing, openWhatsNew, refreshUpdateStatus, restart, setUpdateReply, updateFlow, updateNow, updates, whatsNew } from '../lib/updateState.svelte';
   import Drawer from './Drawer.svelte';
   import UpdateHistoryList from './UpdateHistoryList.svelte';
 
@@ -22,7 +22,9 @@
   let dialog = $state<HTMLDialogElement>();
 
   const reply = $derived(updates.reply);
-  const phase = $derived(updatePhase(reply, checking));
+  const moved = $derived(restart.phase === 'newWindow');
+  const restarting = $derived(restart.phase === 'restarting');
+  const phase = $derived(updatePhase(reply, checking, moved));
   const words = $derived(statusWords(phase, reply));
   const current = $derived(reply?.current ?? '');
   const target = $derived(reply?.install?.version || reply?.latest || '');
@@ -42,10 +44,11 @@
   });
 
   // The window: asking first, then the steps, then (if it did not work) the reason.
-  const view = $derived<'confirm' | 'installing' | 'failed'>(updateFlow.chaining || phase === 'installing' ? 'installing' : phase === 'failed' || (installing.error && !installing.busy) ? 'failed' : 'confirm');
+  const view = $derived<'confirm' | 'installing' | 'failed' | 'moved'>(moved ? 'moved' : updateFlow.chaining || phase === 'installing' ? 'installing' : phase === 'failed' || (installing.error && !installing.busy) ? 'failed' : 'confirm');
   // A refusal the page itself met (the download or the install could not start) has its own words; the program's reason wins when it gave one.
   const failReason = $derived(words.reason || installing.error);
-  const step = $derived(updateFlow.chaining && installStep(reply, true) === 0 ? 1 : installStep(reply, updateFlow.chaining) || 1);
+  // Once the app has quit for the restart, the last step is under way: the page never keeps saying "Installing" while it waits.
+  const step = $derived(restarting ? INSTALL_STEPS.length : updateFlow.chaining && installStep(reply, true) === 0 ? 1 : installStep(reply, updateFlow.chaining) || 1);
 
   onMount(() => {
     void refreshUpdateStatus();
@@ -106,7 +109,7 @@
   {#if tab === 'now'}
     <div class="upd-body" id="upd-pane-now" role="tabpanel" aria-labelledby="upd-tab-now" data-testid="updates-now">
       <section class="status" data-phase={phase} aria-live="polite">
-        <span class="icon" aria-hidden="true">{#if phase === 'checking'}<span class="spin"></span>{:else if phase === 'uptodate'}✓{:else if phase === 'failed' || phase === 'error'}!{:else if phase === 'installing'}<span class="spin"></span>{:else if phase === 'available' || phase === 'ready' || phase === 'autowait'}↑{:else}•{/if}</span>
+        <span class="icon" aria-hidden="true">{#if phase === 'checking'}<span class="spin"></span>{:else if phase === 'uptodate'}✓{:else if phase === 'failed' || phase === 'error'}!{:else if phase === 'installing'}<span class="spin"></span>{:else if phase === 'restarted'}✓{:else if phase === 'available' || phase === 'ready' || phase === 'autowait'}↑{:else}•{/if}</span>
         <div class="said">
           <h3 data-testid="updates-title-line">{words.title}</h3>
           <p>{words.sub}</p>
@@ -120,6 +123,8 @@
             <button type="button" class="primary-button" data-testid="updates-update-now" onclick={() => { popup = true; }}>{T.tryAgain}</button>
           {:else if phase === 'installing'}
             <button type="button" class="secondary-button" data-testid="updates-show" onclick={() => { popup = true; }}>{T.showDetails}</button>
+          {:else if phase === 'restarted'}
+            <button type="button" class="secondary-button" data-testid="updates-check-again" onclick={() => { void checkAppAgain(); }}>{T.checkAgain}</button>
           {:else if phase !== 'checking'}
             <button type="button" class="secondary-button" data-testid="updates-check" onclick={check}>{T.checkNow}</button>
           {/if}
@@ -192,7 +197,7 @@
       <div class="dlg-acts"><button type="button" class="secondary-button" onclick={() => { popup = false; }}>{T.later}</button><button type="button" class="primary-button" data-primary data-testid="updates-confirm" onclick={startNow}>{T.updateNow}</button></div>
     {:else if view === 'installing'}
       <h3 id="upd-dlg-title">{T.installingTitle(shortVersion(target))}</h3>
-      <p class="sub">{reply?.applyAuto && !reply?.inUse && !updateFlow.chaining ? T.installingAutoSub : T.installingSub}</p>
+      <p class="sub" data-testid="updates-installing-sub">{restarting ? T.restartingSub : reply?.applyAuto && !reply?.inUse && !updateFlow.chaining ? T.installingAutoSub : T.installingSub}</p>
       <div class="bar" role="progressbar" aria-label={T.installingTitle(shortVersion(target))} aria-valuemin="0" aria-valuemax="100" aria-valuenow={percent}><i style:width="{percent}%"></i></div>
       <ol class="steps" aria-label={T.stepLine(step, INSTALL_STEPS[step - 1])}>
         {#each INSTALL_STEPS as name, n (name)}
@@ -201,6 +206,10 @@
       </ol>
       <p class="sr-only" role="status">{T.stepLine(step, INSTALL_STEPS[step - 1])}</p>
       <div class="dlg-acts"><button type="button" class="secondary-button" data-primary onclick={() => { popup = false; }}>{T.hide}</button></div>
+    {:else if view === 'moved'}
+      <h3 id="upd-dlg-title" data-testid="updates-moved-title">{T.movedTitle}</h3>
+      <p class="sub">{T.movedSub}</p>
+      <div class="dlg-acts"><button type="button" class="secondary-button" onclick={() => { popup = false; }}>{T.close}</button><button type="button" class="primary-button" data-primary data-testid="updates-moved-recheck" onclick={() => { void checkAppAgain(); }}>{T.checkAgain}</button></div>
     {:else}
       <h3 id="upd-dlg-title">{T.failedTitle(shortVersion(target))}</h3>
       <p class="sub">{T.failedSub(shortVersion(current))}</p>

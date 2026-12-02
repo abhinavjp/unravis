@@ -6,6 +6,7 @@ import { guardSignal, isAbortLike, READ_TIMEOUT_MS, TIMEOUT_CODE, timeoutMessage
 import { REQUEST_FAILED_MESSAGE } from './copy/requestFailedCopy';
 import { UNREACHABLE_CODE, UNREACHABLE_MESSAGE } from './copy/unreachableCopy';
 import { noteAnswered, noteRefused, noteUnreachable } from './livenessCore';
+import { readReturnStatus, type ReturnProbe } from './updateLink';
 import { rollupPath, type DailyResponse, type HourGridResponse, type RollupParams } from './rollup';
 
 const base = '/api';
@@ -213,6 +214,19 @@ export const api = {
   updateInstall: (preview = '') => request<UpdateCheckReply>('/update/install' + (preview ? '?preview=' + encodeURIComponent(preview) : ''), { method: 'POST' }),
   /** Says a person is using the page, so an update is not applied under them. Sent only while the page is visible and was touched. */
   uiPresence: () => request<{ ok: boolean }>('/ui/presence', { method: 'POST' }),
+  /**
+   * The update-restart watch: asks whether the app is back at this address with this page's session, and tells it this page is waiting,
+   * so the new run does not open a second page. It reports nothing to the liveness rules and keeps the session on a refusal: during a
+   * restart a lost connection or a refused session is expected and is read by the caller, not by the request layer.
+   */
+  probeReturn: async (): Promise<ReturnProbe> => {
+    if (!token) return 'refused';
+    try {
+      const signal = typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(4000) : undefined;
+      const response = await fetch(base + '/ui/returned', { method: 'POST', headers: { 'X-Audit-Token': token }, credentials: 'same-origin', cache: 'no-store', signal });
+      return readReturnStatus(response.status);
+    } catch { return 'down'; }
+  },
   /** The person has read what the last unattended update did. */
   updateResultDismiss: () => request<UpdateCheckReply>('/update/result/dismiss', { method: 'POST' }),
   updateSettings: (auto: boolean, intervalMinutes: number, applyAuto?: boolean) => request<UpdateCheckReply>('/update/settings', { method: 'PUT', body: JSON.stringify(applyAuto === undefined ? { auto, intervalMinutes } : { auto, intervalMinutes, applyAuto }) }),

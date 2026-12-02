@@ -163,6 +163,16 @@ func (h *handler) updatePresence(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true}, 64)
 }
 
+// pageReturnedAfterUpdate answers POST /api/ui/returned: a page that was open before an update restart is asking whether the app is back,
+// with its old session. Only a page that holds this copy's session reaches here (the token check runs first), so the answer 200 means "yes,
+// reload". It also tells the starter that a page is here, so no second page is opened for it.
+func (h *handler) pageReturnedAfterUpdate(w http.ResponseWriter, r *http.Request) {
+	if h.pageReturned != nil {
+		h.pageReturned()
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true}, 64)
+}
+
 // updateResultDismiss answers POST /api/update/result/dismiss: the person has read what the last unattended update did.
 func (h *handler) updateResultDismiss(w http.ResponseWriter, r *http.Request) {
 	u, _ := h.updaterAndDemo()

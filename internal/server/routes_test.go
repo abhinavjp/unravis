@@ -66,6 +66,7 @@ var routeCases = []routeCase{
 	{"/api/update-check", "/api/update-check", "POST"},
 	{"/api/update/status", "/api/update/status", "GET"},
 	{"/api/ui/presence", "/api/ui/presence", "POST"},
+	{"/api/ui/returned", "/api/ui/returned", "POST"},
 	{"/api/update/result/dismiss", "/api/update/result/dismiss", "POST"},
 	{"/api/update/settings", "/api/update/settings", "PUT"},
 	{"/api/update/download", "/api/update/download", "POST"},
