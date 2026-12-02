@@ -240,7 +240,13 @@ func RunPR(ctx context.Context, o PROptions) (res *PRResult, err error) {
 		note("not run: %s", trust.Reason)
 		return finish(failedRun(file, TrustJobKey, trust.Reason, logPath, start, o.now()), "", trust.Reason, nil)
 	}
-	if !trust.FromBase && !o.TrustOwnerBranch {
+	// A promotion (develop into master): its head is itself a trusted base branch, and this PC already runs
+	// every commit of that branch on each push to it. The per-commit and push-record checks only keep a
+	// stranger's commit off the PC, so here they prove nothing new, and failing them would send the runner
+	// definition to the base branch, which then disagrees with the code under test. Only the owner's own pull
+	// request gets here (a collaborator's has FromBase already) and a fork never does.
+	headIsTrustedBase := !pr.IsFork && TrustedBase(pr.HeadRef, o.trustedBases())
+	if !trust.FromBase && !o.TrustOwnerBranch && !headIsTrustedBase {
 		// The owner opened it, but a commit on the branch may be somebody else's (a collaborator pushed to the
 		// owner's branch). Only a branch written start to end by the owner gets the owner's trust.
 		commits, cerr := o.Host.Commits(ctx, o.Repo, pr.Number)
@@ -253,7 +259,7 @@ func RunPR(ctx context.Context, o PROptions) (res *PRResult, err error) {
 			note("not every commit of the branch was written and committed by %s: treated like a collaborator's pull request", owner)
 		}
 	}
-	if !trust.FromBase {
+	if !trust.FromBase && !headIsTrustedBase {
 		// The logins in a commit are text, and TrustOwnerBranch only waives that check. Whatever the flag, the
 		// owner's trust needs the host's own record to show that nobody but the owner ever pushed to the branch;
 		// any doubt, a failed lookup included, is the untrusted path.
