@@ -1,3 +1,5 @@
+import { CHK_STATE_WORD, CHK_TEXT } from './blackboxCheckCopy';
+
 /** Every fixed sentence of the one source wizard (create a case, or add to an open case). Plain words, one idea per line. */
 
 export const WIZ = {
@@ -106,10 +108,10 @@ export const WIZ = {
     another: 'Another folder',
     anotherLabel: 'Folder path',
     anotherHint: 'A full path that starts with a drive letter, such as D:\\Blackbox.',
-    check: 'Check it works',
+    check: CHK_TEXT.check,
     checking: 'Checking…',
-    works: 'Works',
-    failed: 'Failed',
+    works: CHK_STATE_WORD.ok,
+    failed: CHK_STATE_WORD.fail,
     add: 'Add this recorder',
     nameLabel: 'Name it',
     nameHint: 'A short name you will recognise, such as Server 1.',
