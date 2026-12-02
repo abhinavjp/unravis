@@ -205,7 +205,7 @@ func TestSetMongoAddressWithUserinfoRefused(t *testing.T) {
 	for name, addr := range map[string]string{ //nolint:gosec // planted refused addresses, not credentials
 		"userinfo":     "alice:pw@127.0.0.1:27017",
 		"user only":    "alice@127.0.0.1",
-		"scheme":       "mongodb://alice:pw@127.0.0.1:27017",
+		"scheme":       "mongodb://alice:pw@127.0.0.1:27017", // trufflehog:ignore
 		"srv":          "mongodb+srv://127.0.0.1",
 		"query":        "127.0.0.1:27017?x=1",
 		"list":         "127.0.0.1:1,127.0.0.1:2",
