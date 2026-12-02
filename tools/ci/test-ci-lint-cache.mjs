@@ -1,5 +1,6 @@
 // Self-test for how .github/workflows/ci.yml keeps the built golangci-lint between runs (RV-CI-2).
-// Run: node tools/ci/test-ci-lint-cache.mjs
+// Run: node tools/ci/test-ci-lint-cache.mjs            checks ci.yml, then proves each rule fails when ci.yml is broken on purpose
+//      node tools/ci/test-ci-lint-cache.mjs <file.yml>  checks one workflow file: prints its problems and exits 1 when there are any
 //
 // What it holds in place: the tool is built from source with the module's Go (a released binary refuses a module on a newer Go), so
 // the cache key must name BOTH the tool version and the Go version, the install must run only when the cache had no copy, the
@@ -7,7 +8,9 @@
 // version would hand a binary built by an old Go to a job that has a new one; an install that always runs makes the cache pointless.
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
+import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -70,21 +73,52 @@ export function problems(text, job = 'linux-gates') {
   return bad
 }
 
-const ci = fs.readFileSync(path.join(here, '..', '..', '.github', 'workflows', 'ci.yml'), 'utf8')
+const ciPath = path.join(here, '..', '..', '.github', 'workflows', 'ci.yml')
+const target = process.argv[2]
+
+// One file: the real check, with an exit code (this is what the mutation runs below execute).
+if (target) {
+  const found = problems(fs.readFileSync(path.resolve(target), 'utf8'))
+  if (found.length > 0) { console.error(found.join('\n')); process.exit(1) }
+  console.log('ci lint cache: ok')
+  process.exit(0)
+}
+
+const ci = fs.readFileSync(ciPath, 'utf8')
 assert.deepEqual(problems(ci), [], 'ci.yml lint tool cache')
 
-// The checker catches what it is for.
-const bad = (edit) => problems(edit(ci)).join('\n')
-assert.match(bad((t) => t.replace('noimage}-$(go env GOVERSION)', 'noimage}')), /Go version/)
-assert.match(bad((t) => t.replace(/ \|\| steps\.golangci-check\.outputs\.ok != 'true'/, '')), /install does not run only on a cache miss or a failed check/)
-assert.match(bad((t) => t.replace(/ \&\& \(github\.ref == 'refs\/heads\/master' \|\| github\.ref == 'refs\/heads\/develop'\) \&\& steps\.golangci-cache/, ' && steps.golangci-cache')), /ref guard/)
-assert.match(bad((t) => t.replace('-${RUNNER_ARCH}-', '-')), /RUNNER_ARCH/)
-assert.match(bad((t) => t.replace('GOLANGCI_LINT_VERSION#v', 'GOLANGCI_LINT_VERSION')), /expected version without the leading v/)
-assert.match(bad((t) => t.replace('grep -qxF ', 'grep -qF ')), /whole word/)
-assert.match(bad((t) => t.replace('head -n 1', 'cat')), /one line/)
-assert.match(bad((t) => t.replace('Go - lint tool, check the restored copy','Go - something else')), /a step is missing/)
-assert.match(bad((t) => t.replace('GOBIN: ${{ steps.golangci.outputs.bin }}', 'X: 1')), /GOBIN/)
-assert.match(bad((t) => t.replace('key=golangci-lint-${version}-', 'key=golangci-lint-')), /tool version/)
-assert.match(bad((t) => t.replace(/echo "\$\{bin\}" >> "\$GITHUB_PATH"/, 'true')), /PATH/)
-assert.match(bad((t) => t.replace('Go - lint tool, save', 'Go - something else')), /a step is missing/)
+// The checker catches what it is for (BL-666): each edit breaks a copy of ci.yml on purpose, and the real script is run on that copy in
+// a child process. The run must fail (exit 1) with the sentence for that rule. An edit that changes nothing proves nothing, so it fails the test too.
+const mutants = [
+  ['Go version left out of the key', (t) => t.replace('noimage}-$(go env GOVERSION)', 'noimage}'), /Go version/],
+  ['install always runs', (t) => t.replace(/ \|\| steps\.golangci-check\.outputs\.ok != 'true'/, ''), /install does not run only on a cache miss or a failed check/],
+  ['save has no ref guard', (t) => t.replace(/ \&\& \(github\.ref == 'refs\/heads\/master' \|\| github\.ref == 'refs\/heads\/develop'\) \&\& steps\.golangci-cache/, ' && steps.golangci-cache'), /ref guard/],
+  ['runner CPU left out of the key', (t) => t.replace('-${RUNNER_ARCH}-', '-'), /RUNNER_ARCH/],
+  ['leading v kept in the version compare', (t) => t.replace('GOLANGCI_LINT_VERSION#v', 'GOLANGCI_LINT_VERSION'), /expected version without the leading v/],
+  ['version not matched as a whole word', (t) => t.replace('grep -qxF ', 'grep -qF '), /whole word/],
+  ['tool output not cut to one line', (t) => t.replace('head -n 1', 'cat'), /one line/],
+  ['check step renamed', (t) => t.replace('Go - lint tool, check the restored copy', 'Go - something else'), /a step is missing/],
+  ['install not built into the cached folder', (t) => t.replace('GOBIN: ${{ steps.golangci.outputs.bin }}', 'X: 1'), /GOBIN/],
+  ['tool version left out of the key', (t) => t.replace('key=golangci-lint-${version}-', 'key=golangci-lint-'), /tool version/],
+  ['cached folder not put on PATH', (t) => t.replace(/echo "\$\{bin\}" >> "\$GITHUB_PATH"/, 'true'), /PATH/],
+  ['save step renamed', (t) => t.replace('Go - lint tool, save', 'Go - something else'), /a step is missing/],
+]
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lint-cache-mutant-'))
+const runScript = (file) => spawnSync(process.execPath, [fileURLToPath(import.meta.url), file], { encoding: 'utf8' })
+try {
+  // The real file passes through the same command line.
+  const clean = runScript(ciPath)
+  assert.equal(clean.status, 0, `the script rejects ci.yml: ${clean.stderr}`)
+  mutants.forEach(([label, edit, rule], n) => {
+    const mutated = edit(ci)
+    assert.notEqual(mutated, ci, `${label}: the edit changed nothing in ci.yml, so it proves nothing (update the mutant)`)
+    const file = path.join(dir, `ci-${n}.yml`)
+    fs.writeFileSync(file, mutated)
+    const r = runScript(file)
+    assert.equal(r.status, 1, `${label}: the script accepted a broken ci.yml (exit ${r.status})`)
+    assert.match(r.stderr, rule, `${label}: the script failed, but not with the sentence for this rule`)
+  })
+} finally {
+  fs.rmSync(dir, { recursive: true, force: true })
+}
 console.log('ci lint cache: ok')

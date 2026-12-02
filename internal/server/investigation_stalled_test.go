@@ -99,6 +99,40 @@ func TestInvestigationStallOnTheFirstPageMarksTheReadCut(t *testing.T) {
 	}
 }
 
+// The investigation reads its windows one after the other. A stall in the second of two windows (the first read whole) is
+// the same cut read: the rows of the first window are not used either, the warning is the stopped-part-way sentence, and
+// the source is asked once for each window (BL-720 c).
+func TestInvestigationStallInTheSecondRangeMarksTheReadCut(t *testing.T) {
+	whole := okPage(invRows()) // no cursor: the first window ends normally
+	stalled := okPage(nil)
+	stalled.NextCursor = "more"
+	repo := &fakeRepository{requestPages: []audit.Page{whole, stalled}}
+	e := tagEnv(t, casestore.NewMemory(), repo)
+	id := e.newCase("inv")
+	// Two windows with a gap between them are two stretches (windows that touch are read as one).
+	apart := `{"sourceIds":["demo-west"],
+ "incident":{"start":"2026-10-20T10:00:00Z","end":"2026-10-20T11:30:00Z"},
+ "reference":{"start":"2026-10-20T06:00:00Z","end":"2026-10-20T07:00:00Z"}}`
+	res := e.json(http.MethodPost, "/api/cases/"+id+"/investigation", apart)
+	if res.Code != http.StatusOK {
+		t.Fatalf("code = %d %s", res.Code, res.Body)
+	}
+	var out investigationAnswer
+	decodeBody(t, res, &out)
+	if !out.Read.Truncated || out.Read.Requests != 0 {
+		t.Fatalf("read = %+v, want a cut read with no calls used (the first window's calls are dropped too)", out.Read)
+	}
+	if len(out.Read.Warnings) != 1 || out.Read.Warnings[0] != investigationStalledText {
+		t.Errorf("warnings = %q, want the stopped-part-way sentence once", out.Read.Warnings)
+	}
+	if out.Result.Steps[0].Readiness != investigate.CannotTestYet {
+		t.Errorf("step 0 = %q, want %q", out.Result.Steps[0].Readiness, investigate.CannotTestYet)
+	}
+	if repo.requestCalls != 2 {
+		t.Errorf("source asked %d times, want 2 (one page for the first window, the stall page for the second)", repo.requestCalls)
+	}
+}
+
 // The CSV export loop had the same hole: a source that keeps answering "more" with no rows made it ask without end.
 // It now stops, and the file says it is not whole (X-Export-Truncated).
 func TestExportStopsOnAnEmptyPageWithACursor(t *testing.T) {
