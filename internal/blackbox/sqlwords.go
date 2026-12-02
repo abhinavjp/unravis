@@ -85,6 +85,7 @@ func DescribeSQL(svc SvcState, svcErr error, run SQLStatus) SQLWords {
 				w.ShowGrant = true
 			default:
 				w.Say = "The SQL reader latched itself off (reason " + reason + "). " + SQLReasonSay(reason) + " Then enable-sql."
+				w.ShowGrant = reason == bbsql.ReasonRights // a missing permission or too many rights is fixed by the grant
 			}
 		case run.State == "auto-off":
 			w.State = SQLWordTurnedOff

@@ -99,7 +99,7 @@ func TestDescribeSQLDeniedSaysTheReason(t *testing.T) {
 			continue
 		}
 		w = denied(r)
-		if !strings.Contains(w.Say, "(reason "+r+")") || !strings.Contains(w.Say, SQLReasonSay(r)) || w.ShowGrant || w.Next != "enable-sql" {
+		if !strings.Contains(w.Say, "(reason "+r+")") || !strings.Contains(w.Say, SQLReasonSay(r)) || w.ShowGrant != (r == bbsql.ReasonRights) || w.Next != "enable-sql" {
 			t.Errorf("%s: %+v", r, w)
 		}
 	}
