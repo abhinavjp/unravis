@@ -28,7 +28,7 @@
     const result = await saveHost(serverName, zoneRequired ? zone : '', !zoneRequired);
     saving = false;
     // A name that is already in the list is the goal reached when no zone is needed.
-    if (!result.ok && !(result.reason === 'taken' && !zoneRequired)) { failure = saveFailText(result.reason); return; }
+    if (!result.ok && !(result.reason === 'taken' && !zoneRequired)) { failure = saveFailText(result.reason, result); return; }
     onFixed(serverName.trim());
   }
 </script>

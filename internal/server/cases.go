@@ -2052,6 +2052,8 @@ func (h *handler) putHosts(w http.ResponseWriter, r *http.Request) {
 	h.hostsMu.Lock()
 	defer h.hostsMu.Unlock()
 	if err := h.hostsSave(next); err != nil {
+		// The answer stays plain; the log keeps the cause (a locked file, a permission) so a failed save can be traced.
+		h.eventWarn(r, "hosts_save_failed", "error", err.Error())
 		writeCaseFailure(w, http.StatusInternalServerError, "hosts-not-saved", "The host map could not be saved. The previous map is unchanged.")
 		return
 	}

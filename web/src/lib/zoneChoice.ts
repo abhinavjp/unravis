@@ -73,3 +73,22 @@ export function hostProblem(kind: string, host: string, entries: readonly HostRe
 
 /** The time zone saved for a label, or ''. */
 export const zoneOf = (label: string, entries: readonly HostRef[] | null): string => entries?.find((entry) => entry.label === label)?.tz.trim() ?? '';
+
+/** The zones offered first on a card that asks for one. A person can still pick any other zone offered by the suggestion. */
+export const COMMON_ZONES: readonly string[] = ['UTC', 'Europe/London', 'Europe/Paris', 'America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles', 'Asia/Dubai', 'Asia/Kolkata', 'Asia/Tokyo', 'Australia/Sydney'];
+
+/** Where a suggested zone came from. `none` means nothing is suggested and the person picks. */
+export type ZoneSource = 'listed' | 'case' | 'none';
+
+/**
+ * The zone to offer first for a computer's clock: the zone already saved for a computer of that name, else the zone the case shows times in,
+ * else none. A zone is never guessed beyond these two, so a wrong one cannot slip in unseen.
+ */
+export function suggestZone(name: string, entries: readonly HostRef[] | null, caseZone: string): { zone: string; source: ZoneSource } {
+  const wanted = name.trim().toLowerCase();
+  const listed = wanted === '' ? '' : (entries?.find((entry) => entry.label.toLowerCase() === wanted)?.tz.trim() ?? '');
+  if (listed !== '' && zoneNameProblem(listed) === '') return { zone: listed, source: 'listed' };
+  const fallback = (caseZone ?? '').trim();
+  if (fallback !== '' && zoneNameProblem(fallback) === '') return { zone: fallback, source: 'case' };
+  return { zone: '', source: 'none' };
+}
