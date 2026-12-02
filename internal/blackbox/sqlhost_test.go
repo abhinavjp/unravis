@@ -227,14 +227,12 @@ func TestSQLHostMissingOmitted(t *testing.T) {
 }
 
 func TestSQLHostNoDiscoveryNil(t *testing.T) {
-	// No SQL instances discovered: the group is nil, not an error.
+	// No SQL instances discovered: silent absence (BL-805), not a nil payload that
+	// the collector would list as Missing.
 	g := newSQLHostTestGroup(t, nil, &sqlHostFakeSource{})
 	v, err := g.Collect(time.Unix(1000, 0), 15)
-	if err != nil {
-		t.Fatalf("Collect with no instances must not error: %v", err)
-	}
-	if v != nil {
-		t.Fatalf("no instances must yield nil group, got %+v", v)
+	if !errors.Is(err, errNotApplicable) || v != nil {
+		t.Fatalf("no instances must be errNotApplicable, got %+v, %v", v, err)
 	}
 }
 
