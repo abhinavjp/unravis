@@ -346,6 +346,37 @@ finally {
     if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue }
 }
 
+# Get-CompletenessVerdict (ReleaseLib.ps1): a fake tools/completeness/check.mjs in a temp root stands in for the real checker.
+$cvRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('unravis-completeness-selftest-' + [guid]::NewGuid().ToString('N'))
+try {
+    . (Join-Path $PSScriptRoot 'ReleaseLib.ps1')
+    New-Item -ItemType Directory -Force -Path (Join-Path $cvRoot 'tools/completeness') | Out-Null
+    $fake = Join-Path $cvRoot 'tools/completeness/check.mjs'
+    $setFake = { param($code, $stdout, $stderr) Set-Content -LiteralPath $fake -Encoding utf8 -Value "process.stdout.write(JSON.stringify($stdout));process.stderr.write('$stderr');process.exit($code);" }
+    & $setFake 0 '{questions:[]}' ''
+    $v = Get-CompletenessVerdict $cvRoot
+    Assert-That 'completeness: exit 0 is ok' ($v.Ok -eq $true -and $v.Questions.Count -eq 0) $v.Message
+    & $setFake 1 '{questions:[{id:"R1:BL-9",question:"Where is the button?",close:"add a path"}]}' ''
+    $v = Get-CompletenessVerdict $cvRoot
+    Assert-That 'completeness: questions are not ok and are listed' ($v.Ok -eq $false -and $v.Questions.Count -eq 1 -and $v.Message -match 'Where is the button\? \[R1:BL-9\]' -and $v.Message -match 'To close: add a path') $v.Message
+    & $setFake 1 '{questions:[]}' ''
+    $v = Get-CompletenessVerdict $cvRoot
+    Assert-That 'completeness: exit 1 with no question still fails closed' ($v.Ok -eq $false) $v.Message
+    & $setFake 2 '{}' 'bad base ref'
+    $v = Get-CompletenessVerdict $cvRoot
+    Assert-That 'completeness: exit 2 is not ok and says why' ($v.Ok -eq $false -and $v.Message -match 'exit 2' -and $v.Message -match 'bad base ref' -and $v.Message -match 'fail closed') $v.Message
+    $v = Get-CompletenessVerdict $cvRoot 'no-such-node-command-for-selftest'
+    Assert-That 'completeness: node missing is not ok and says why' ($v.Ok -eq $false -and $v.Message -match 'node is not installed') $v.Message
+    $v = Get-CompletenessVerdict (Join-Path $cvRoot 'nowhere')
+    Assert-That 'completeness: a missing checker is not ok' ($v.Ok -eq $false -and $v.Message -match 'is missing') $v.Message
+    foreach ($f in 'Promote-Develop.ps1', 'Release.ps1', 'Prepare-WhatsNew.ps1', 'Invoke-RcSlot.ps1') {
+        $text = Get-Content -LiteralPath (Join-Path $PSScriptRoot $f) -Raw
+        $hit = if ($f -eq 'Invoke-RcSlot.ps1') { $text -match 'PromoteCompletenessExit' } else { $text -match 'Get-CompletenessVerdict' }
+        Assert-That "completeness: $f is wired" $hit
+    }
+}
+finally { if (Test-Path -LiteralPath $cvRoot) { Remove-Item -LiteralPath $cvRoot -Recurse -Force -ErrorAction SilentlyContinue } }
+
 if ($script:failures.Count -gt 0) {
     Write-Host ''
     Write-Host "Release self-test FAILED: $($script:failures.Count) of $($script:checks) check(s)."

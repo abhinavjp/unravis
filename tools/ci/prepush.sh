@@ -232,4 +232,21 @@ else
   pp_end
 fi
 
+# Cheap, and never skipped by --skip-tests or --skip-web (docs/ci/COMPLETENESS-GATES.md). Every question is printed as a FAIL.
+pp_begin 13
+if ! command -v node >/dev/null 2>&1; then warn "node is missing: the completeness gate did not run"
+else
+  node tools/completeness/check.mjs --mode pr --base "$base" --head HEAD >"$tmp/c.out" 2>&1; rc=$?
+  if [ "$rc" = 0 ]; then echo "ok: pr check"
+  elif [ "$rc" = 1 ]; then
+    while IFS= read -r line; do [ -z "$line" ] || fail "completeness: $line"; done <"$tmp/c.out"
+  else fail "completeness check could not run (exit $rc)"; head -10 "$tmp/c.out"; fi
+  node tools/completeness/check.mjs --check-baseline --base "$base" >"$tmp/c.out" 2>&1; rc=$?
+  if [ "$rc" = 0 ]; then echo "ok: baseline did not grow"
+  elif [ "$rc" = 1 ]; then
+    while IFS= read -r line; do [ -z "$line" ] || fail "completeness baseline: $line"; done <"$tmp/c.out"
+  else fail "completeness baseline check could not run (exit $rc)"; head -10 "$tmp/c.out"; fi
+fi
+pp_end
+
 finish "prepush: ready to push."

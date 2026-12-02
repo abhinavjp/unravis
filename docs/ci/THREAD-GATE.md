@@ -77,6 +77,9 @@ Check these first; they are where the 277 failures came from. Read the pull requ
 
 Findings are labelled MUST (red on CI or breaks Windows) or SHOULD. A reviewer does not re-run the whole gate; one `windows-risk.mjs` run and the evidence lines are enough.
 
+## 4a. Completeness: does a person reach this?
+A ticked backlog item needs an entry point, a click path, a named test and a verified tag; a new route, MCP tool, CLI command or collector needs a caller or entry; backend-only work is never "done". `bash tools/ci/prepush.sh` step 13 and the `ci-tools` job run `tools/completeness/check.mjs`; only new gaps block, and the baseline may grow only with the PR label `gate-change`. Details: docs/ci/COMPLETENESS-GATES.md.
+
 ## 5. Block to paste into a thread's instructions
 
 ```text

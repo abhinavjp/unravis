@@ -14,6 +14,15 @@
 - [ ] UI change: Playwright flows (`UIT-...`, 1440 and 390, dark and light, empty/loading/error/long/many, keyboard), screenshot report read by a fresh reviewer (`docs/prototypes/reviews/<slug>-ui-r1.md`), findings fixed, flows re-run (docs/prototypes/PIPELINE.md step 10). Otherwise: "no UI change"
 - [ ] UI change: matches the approved prototype, or deviations are listed and approved (list them under "Deviations" below; docs/prototypes/PIPELINE.md step 9). Otherwise: "no UI change"
 
+<!-- completeness:start -->
+## Does a person reach this? (docs/ci/COMPLETENESS-GATES.md)
+<!-- Answer for every feature or capability this PR adds. A backend that nobody can reach is not done. -->
+- Entry point (screen, CLI command or MCP tool):
+- Click path from home (or CLI / MCP call):
+- Test name (a spec that starts at home and reaches it):
+- Backend only? Say so, and say which PR adds the screen:
+<!-- completeness:end -->
+
 ## Mock versus live data (UI changes)
 <!-- Routes the tests answer themselves (MOCK) and what ran on the real demo app. Say what was NOT run on a real server. "no UI change" if none. -->
 

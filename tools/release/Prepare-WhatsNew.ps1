@@ -73,6 +73,11 @@ try {
         $j = (git show "${baseSha}:$f") -join "`n" | ConvertFrom-Json
         foreach ($h in @($j.highlights)) { if ($h -and $h.PSObject.Properties['before']) { $needBefore = $true } }
     }
+    # Completeness gate (docs/ci/COMPLETENESS-GATES.md), before anything is written: a note must not announce a feature nobody can reach.
+    $cv = Get-CompletenessVerdict $repoRoot
+    if (-not $cv.Ok) {
+        if ($DryRun) { Write-Host "$($cv.Message)`n(Dry run: a real run would stop here.)" -ForegroundColor Yellow } else { Stop-Here $cv.Message }
+    } else { Write-Host $cv.Message }
     Write-Host "Next version: $Version (after $prevTag), date $Date."
     Write-Host "Base: origin/$Base at $($baseSha.Substring(0, 7)). Waiting note files: $($fragNames.Count)$(if ($fragNames.Count) { ' (' + (($fragNames | ForEach-Object { Split-Path $_ -Leaf }) -join ', ') + ')' })."
     Write-Host "Previous release's program needed for a 'before' picture: $(if ($needBefore) { 'yes' } else { 'no' })."

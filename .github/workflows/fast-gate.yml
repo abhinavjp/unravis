@@ -362,6 +362,27 @@ jobs:
           node tools/ci/test-shard.mjs
           node tools/ci/no-real-dialogs.mjs
           node tools/security/check-action-pins.mjs
+          node tools/completeness/test-check.mjs
+          node tools/completeness/test-report.mjs
+          node tools/completeness/hooks/test-hooks.mjs
+          node tools/completeness/test-release-stage.mjs
+
+      - name: Completeness (pull requests)
+        # docs/ci/COMPLETENESS-GATES.md. The pull request text and labels come through env, never into the script text.
+        # The baseline ratchet runs on every event against the first parent (the develop tip); the label gate-change lets it grow.
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_LABELS: ${{ toJson(github.event.pull_request.labels.*.name) }}
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            printf '%s' "$PR_BODY" > "$RUNNER_TEMP/pr-body.md"
+            node tools/completeness/check.mjs --mode pr --base HEAD^1 --head HEAD --pr-body-file "$RUNNER_TEMP/pr-body.md"
+          fi
+          case "$PR_LABELS" in
+            *'"gate-change"'*) export COMPLETENESS_GATE_CHANGE=1 ;;
+          esac
+          node tools/completeness/check.mjs --check-baseline --base HEAD^1
 
   web:
     runs-on: ubuntu-24.04

@@ -610,6 +610,11 @@ try {
         } elseif ($noChange) {
             Write-Host "What's new: none for $Version ($($wn.State)). Declared as NO user-visible change: $noChange" -ForegroundColor Yellow
         } else { Fail (Get-WhatsNewMissingHelp $Version $wn.State) }
+        # Completeness gate (docs/ci/COMPLETENESS-GATES.md): -Yes, -SkipVerify and -NoUserVisibleChange never skip it. -CheckOnly reports it and goes on.
+        $cv = Get-CompletenessVerdict $repoRoot
+        if ($cv.Ok) { Write-Host $cv.Message }
+        elseif ($CheckOnly) { Write-Host "$($cv.Message)`n(-CheckOnly: a real release would stop here.)" -ForegroundColor Yellow }
+        else { Fail $cv.Message }
         Wait-CiGreen $head $CiWaitMinutes
         Write-Host "CI green on $($head.Substring(0,7))."
         $risks = Get-PassphraseLoggingRisks
