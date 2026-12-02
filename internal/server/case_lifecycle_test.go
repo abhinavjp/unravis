@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -813,4 +814,59 @@ func TestRetryRoutesWaitForTheCaseGate(t *testing.T) {
 			}
 		}
 	})
+}
+
+// reopenThenFailOpenStore saves a reopen like the real store, then refuses to open any case, so the handler meets the half-done state of RV-SRV-10.
+type reopenThenFailOpenStore struct {
+	casestore.Store
+	lc     casestore.Lifecycle
+	failed atomic.Bool
+}
+
+func (s *reopenThenFailOpenStore) Open(ctx context.Context, id casestore.CaseID) (casestore.Case, error) {
+	if s.failed.Load() {
+		return nil, errors.New("the case file could not be opened")
+	}
+	return s.Store.Open(ctx, id)
+}
+
+func (s *reopenThenFailOpenStore) ReopenCase(ctx context.Context, id casestore.CaseID) error {
+	if err := s.lc.ReopenCase(ctx, id); err != nil {
+		return err
+	}
+	s.failed.Store(true)
+	return nil
+}
+
+func (s *reopenThenFailOpenStore) CreateFor(ctx context.Context, title, requestID string) (casestore.CaseInfo, bool, error) {
+	return s.lc.CreateFor(ctx, title, requestID)
+}
+func (s *reopenThenFailOpenStore) SetMark(ctx context.Context, id casestore.CaseID, mark string) error {
+	return s.lc.SetMark(ctx, id, mark)
+}
+func (s *reopenThenFailOpenStore) Mark(ctx context.Context, id casestore.CaseID) (string, error) {
+	return s.lc.Mark(ctx, id)
+}
+
+// A reopen that is saved but whose case cannot be opened straight after answers its own reason and plain words, not the generic store error (RV-SRV-10).
+func TestReopenSavedButNotOpenedSaysSo(t *testing.T) {
+	inner := casestore.NewMemory()
+	store := &reopenThenFailOpenStore{Store: inner, lc: inner.(casestore.Lifecycle)}
+	e := tagEnv(t, store, &fakeRepository{})
+	id := e.newCase("reopen-fail")
+	base := "/api/cases/" + id
+	if res := e.believing(http.MethodPost, base+"/close", "", "open"); res.Code != http.StatusOK {
+		t.Fatalf("close = %d %s", res.Code, res.Body)
+	}
+	wantFailure(t, e.believing(http.MethodPost, base+"/reopen", "", "closed"), http.StatusInternalServerError, "reopened-not-opened",
+		"This case is open again, but it could not be loaded just now. Go back to All cases and open it from the list.")
+	// The reopen really was saved: the store holds the case as open.
+	c, err := inner.Open(context.Background(), casestore.CaseID(id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = c.Close() }()
+	if st := casestore.StateOf(c.Info()); st != casestore.StateOpen {
+		t.Fatalf("state after the failed open = %s, want open", st)
+	}
 }
