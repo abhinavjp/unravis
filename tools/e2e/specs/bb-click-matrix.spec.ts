@@ -175,6 +175,7 @@ async function tagKeys(scope: Locator): Promise<string[]> {
       const d = b.dataset;
       const text = (b.textContent || '').trim().replace(/\s+/g, ' ');
       const key = d.checkBtn !== undefined ? 'check'
+        : d.checkEdit ? 'step:edit'
         : d.checkStep ? 'step:' + d.checkStep
         : d.setIt !== undefined ? 'set-it'
         : d.helpToggle ? 'help-how'
