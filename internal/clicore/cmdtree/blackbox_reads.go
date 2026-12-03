@@ -23,10 +23,19 @@ const (
 	bbEndUsage   = "end of the window (RFC 3339); the window is at most 24 hours"
 )
 
+// bbExits says what the exit code is, for the --help of every one of the three verbs, so the help is enough on its own.
+const bbExits = "\n\nExit codes: 0 done; 2 a flag or value is wrong (a missing flag, a bad time, a window over 24 hours, an unknown group); 3the Unravis app is not running or not reachable, " +
+	"or the call limit was hit (OWNER_BUSY: wait a minute and run it again); 4 not allowed; 5 no Blackbox with that id (NOT_FOUND); 6 stopped or timed out; 1 an internal error. " +
+	"With -o json the same code is in error.code of the printed envelope."
+
 var blackboxStatusSpec = readSpec{op: "blackbox.status", use: "status [--id ID]", short: "Status and recorder facts of the saved Blackboxes (a live read)",
 	long: "Lists every saved Blackbox with its state, how many samples it holds and when it last recorded, or with --id one Blackbox, which is checked once. " +
 		"Read only. At most 6 Blackbox calls a minute are allowed, one at a time, and the list is cached for 30 seconds, the same as for an AI tool on this PC. " +
-		"Give the same arguments as one JSON object with --request FILE (or - for the input).\n\nExamples:\n  unravis blackbox status\n  unravis blackbox status --id bb-0123456789abcdef01234567 -o json",
+		"Give the same arguments as one JSON object with --request FILE (or - for the input).\n\n" +
+		"Output: one row per Blackbox. ID is what the other two verbs take as --id; KIND is the type of host it watches;STATE says if it is recording, and why not if it is not; " +
+		"SAMPLES is how many measurements it holds; LAST SAMPLE is the time of the newest one (UTC); GAPS is how many breaks the recording has; FREE % is the free space left for the recording. " +
+		"A column with nothing to show is left out. With no Blackbox saved it says so and exits 0. With -o json it prints the same data as the MCP tool blackbox_get_status (items[] with id, name, kind, state, stateReason, facts)." +
+		bbExits + "\n\nExamples:\n  unravis blackbox status\n  unravis blackbox status --id bb-0123456789abcdef01234567 -o json",
 	flags: []fieldFlag{{"id", "id", bbIDUsage, kString, false}},
 	table: blackboxStatusTable}
 
@@ -34,7 +43,12 @@ var blackboxSeriesSpec = readSpec{op: "blackbox.series", use: "series --id ID --
 	long: "Reads the measurements of one Blackbox for a window of at most 24 hours, cut to --points values (1 to 120, 60 unless set) and to the 1 to 4 groups you name with --group (repeat it). " +
 		"Groups: host, http, iis, diskCpu, sqlHost, sqlDmv, clr, proc10, procIO, events, tcp, aspnet, memPressure, vm, dumps and processes (the per-process lists). " +
 		"A bucket with no reading is left out, never counted as 0. At most 40 lines are returned; ask for fewer groups to see the rest. Names and labels come from the monitored host. " +
-		"Read only; at most 6 Blackbox calls a minute, one at a time. Give the same arguments as one JSON object with --request FILE (or - for the input).\n\nExample:\n  unravis blackbox series --id bb-0123456789abcdef01234567 --start 2026-12-01T08:00:00Z --end 2026-12-01T10:00:00Z --group host --group http",
+		"Read only; at most 6 Blackbox calls a minute, one at a time. Give the same arguments as one JSON object with --request FILE (or - for the input).\n\n" +
+		"Output: a header with the window, the seconds each point covers and how many samples were read, then one row per line: LINE (its key), GROUP, LABEL, UNIT, POINTS (how many values), " +
+		"and the MIN, AVG, MAX and LAST value over the window. Then the coverage per group: READ samples read, MISSING with no reading, SLOW and BUSY (the host was slow or busy while reading) and PARTIAL (read in part). " +
+		"Then the processes with their peak CPU %. A line that says the answer was cut means the 40-line limit was reached. With -o json it prints the same data as the MCP tool blackbox_get_series " +
+		"(lines[].points are [time in ms, average, lowest, highest])." +
+		bbExits + "\n\nExamples:\n  unravis blackbox series --id bb-0123456789abcdef01234567 --start 2026-12-01T08:00:00Z --end 2026-12-01T10:00:00Z --group host --group http\n  unravis blackbox series --id bb-0123456789abcdef01234567 --start 2026-12-01T08:00:00Z --end 2026-12-01T09:00:00Z --group host --points 12 -o json",
 	flags: []fieldFlag{{"id", "id", bbIDUsage, kString, true}, {"start", "start", bbStartUsage, kTime, true}, {"end", "end", bbEndUsage, kTime, true},
 		{"points", "points", "values per line, 1 to 120 (60 unless set)", kInt, false},
 		{"group", "groups", "a group to read (repeat for up to 4): host, http, iis, diskCpu, sqlHost, sqlDmv, clr, proc10, procIO, events, tcp, aspnet, memPressure, vm, dumps or processes", kStrings, true}},
@@ -43,7 +57,11 @@ var blackboxSeriesSpec = readSpec{op: "blackbox.series", use: "series --id ID --
 var blackboxEventsSpec = readSpec{op: "blackbox.events", use: "events --id ID --start T --end T", short: "Event counts, crash dumps, gaps and markers of one Blackbox over a window (a live read)",
 	long: "Reads what happened on the monitored host in a window of at most 24 hours: how often each event id was logged (counts only, with no message text), crash dump names, gaps in the recording and markers. " +
 		"Dump names, gap causes and marker kinds come from the monitored host. Read only; at most 6 Blackbox calls a minute, one at a time. " +
-		"Give the same arguments as one JSON object with --request FILE (or - for the input).\n\nExample:\n  unravis blackbox events --id bb-0123456789abcdef01234567 --start 2026-12-01T08:00:00Z --end 2026-12-01T10:00:00Z",
+		"Give the same arguments as one JSON object with --request FILE (or - for the input).\n\n" +
+		"Output: a header with the window and the Blackbox state, then a section for each kind that has rows. Event ids: CHANNEL, EVENT ID, LEVEL and COUNT (how often it was logged). " +
+		"Dumps: crash dump NAME, SIZE in bytes, MTIME and the TARGET process. Gaps: FROM, TO, SECONDS and the CAUSE of a break in the recording. Markers: the time and KIND of a marker. " +
+		"Host breaks: FROM, TO and SECONDS of a break on the monitored host. When nothing was recorded it says so and exits 0. With -o json it prints the same data as the MCP tool blackbox_get_events." +
+		bbExits + "\n\nExamples:\n  unravis blackbox events --id bb-0123456789abcdef01234567 --start 2026-12-01T08:00:00Z --end 2026-12-01T10:00:00Z\n  unravis blackbox events --id bb-0123456789abcdef01234567 --start 2026-12-01T08:00:00Z --end 2026-12-01T10:00:00Z -o json",
 	flags: []fieldFlag{{"id", "id", bbIDUsage, kString, true}, {"start", "start", bbStartUsage, kTime, true}, {"end", "end", bbEndUsage, kTime, true}},
 	table: blackboxEventsTable}
 
