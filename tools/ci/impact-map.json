@@ -932,6 +932,12 @@
     "charts-core",
     "resource"
    ],
+   "bb-click-matrix.spec.ts": [
+    "blackbox"
+   ],
+   "bb-fix-editors.spec.ts": [
+    "blackbox"
+   ],
    "bb-check-connection-real.spec.ts": [
     "blackbox"
    ],

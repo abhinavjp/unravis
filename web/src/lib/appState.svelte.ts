@@ -237,6 +237,8 @@ let requestSequence = 0;
 let recordSequence = 0;
 let querySnapshot = '';
 let connectionsOpen = $state(false);
+// True when the connections drawer was opened from inside another drawer (the Blackbox status pop-up's fix button): it then stacks on top with its own scrim.
+let connectionStacked = $state(false);
 let glossaryOpen = $state(false);
 // P2-lite drawers: incident patterns and the hypothesis ledger.
 let sidePanel = $state<'patterns' | 'ledger' | 'export' | 'blackbox' | 'servers' | 'mcp' | 'updates' | null>(null);
@@ -1547,6 +1549,7 @@ export async function runAnalysis(auto = false) {
 export function cancelAnalysis() { analysisSequence++; analysisController?.abort(); inflightSignature = ''; loading = false; }
 export async function closeConnections() {
   connectionsOpen = false;
+  connectionStacked = false;
   await tick();
   drawerReturnFocus?.focus();
   drawerReturnFocus = null;
@@ -1606,6 +1609,23 @@ export async function openConnections(tab: 'saved' | 'new' = 'saved') {
   connectionsOpen = true;
   await tick();
   drawerElement?.querySelector<HTMLElement>('button, input, select, [tabindex="0"]')?.focus();
+}
+/**
+ * The fix button of a failed MongoDB check: the same connection form, on its New connection tab with the server filled in, stacked on top of the
+ * Blackbox status pop-up. The Saved connections tab stays one click away. Closing it hands the keyboard back to the button that opened it.
+ */
+export async function openConnectionsStacked(prefill: { uri: string; label?: string }) {
+  if (sourceBusy || connectionTesting || historyMutationBusy) return;
+  if (!connectionsOpen) drawerReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  clearConnectionDetails();
+  addLabel = prefill.label ?? '';
+  addUri = prefill.uri;
+  addCollection = 'ApiAuditLog';
+  connectionTab = 'new';
+  connectionStacked = true;
+  connectionsOpen = true;
+  await tick();
+  drawerElement?.querySelector<HTMLElement>('#source-uri')?.focus();
 }
 export async function startNewConnection() {
   if (sourceBusy || connectionTesting || historyMutationBusy) return;
@@ -1771,6 +1791,8 @@ export function onWindowKey(event: KeyboardEvent) {
   // The import popup handles its own Esc (it asks before it closes), so the page behind it must not step up.
   if (importPopup) return;
   // A drawer closes on Esc even when focus is on the page itself (after a click on the page behind it); one with focus inside handles its own Esc.
+  // A connections drawer stacked on top of another drawer is the top one: Esc closes it first and leaves the drawer below open.
+  if (connectionsOpen && connectionStacked) { closeUnlessBusy(sourceBusy, () => void closeConnections()); return; }
   if (glossaryOpen) { void closeGlossary(); return; }
   if (coverageSource) { void closeCoverage(); return; }
   if (sidePanel) { void closeSidePanel(); return; }
@@ -2060,6 +2082,7 @@ export const importWork = {
 // The modal drawers: connections, glossary and the side panels (patterns, ledger, export).
 export const panels = {
   get connectionsOpen() { return connectionsOpen; }, set connectionsOpen(value) { connectionsOpen = value; },
+  get connectionStacked() { return connectionStacked; },
   get glossaryOpen() { return glossaryOpen; }, set glossaryOpen(value) { glossaryOpen = value; },
   get sidePanel() { return sidePanel ?? (importPopup ? 'import' as const : null); }, set sidePanel(value) { sidePanel = value === 'import' ? null : value; },
   get importPopup() { return importPopup; }, set importPopup(value) { if (value) importPopup = value; else void closeImportPopup(); },

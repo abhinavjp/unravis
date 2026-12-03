@@ -18,9 +18,11 @@
   // The "Connect Mongo to the recorder" popup for Mongo on this PC. Every state comes from the recorder's own answer.
   // The server tests the typed login and only then seals it, so a failed test saves nothing. The user name and password live only in
   // this component, are cleared after every call that sends them (even a failed one) and are never kept anywhere else.
-  let { thisPc, open, onClose, onChecked, onOpenCharts, onTutorial, serverLabel = T.thisPc }: {
+  let { thisPc, open, fixEdit = false, onClose, onChecked, onOpenCharts, onTutorial, serverLabel = T.thisPc }: {
     thisPc: ThisPc;
     open: boolean;
+    /** Opened by the fix button of a failed Check connection: it lands on the form that types the connection and the login. */
+    fixEdit?: boolean;
     onClose: () => void;
     onChecked?: (found: ThisPc) => void;
     onOpenCharts?: () => void;
@@ -93,7 +95,7 @@
 
   function begin() {
     token++;
-    mode = modeFor(mongoSectionOf(thisPc, when));
+    mode = fixEdit ? 'flow' : modeFor(mongoSectionOf(thisPc, when));
     step = 1; skip2 = 'none'; busy = ''; databases = undefined; everChecked = false; accepted = false; wideAsked = false;
     wipe(); result = ''; bad = false; confirming = false; replacing = false; scriptShown = false; copyNote = ''; undoNote = '';
   }
@@ -261,6 +263,7 @@
   bind:this={dialog}
   {open}
   {titleId}
+  fixEditor="mongo"
   busy={busy !== ''}
   finished={true}
   enterNeedsButton

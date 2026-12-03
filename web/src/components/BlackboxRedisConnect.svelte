@@ -3,7 +3,10 @@
   import { BlackboxError, blackboxApi, refusalText, shownTime, type ThisPc } from '../lib/blackbox';
   import { timeZone } from '../lib/timeZone.svelte';
   import { BB_REFUSAL } from '../lib/copy/blackboxCopy';
+  import { FIX_TEXT } from '../lib/blackboxFix';
+  import type { Settings } from '../lib/blackbox';
   import { REDISX_TEXT as T } from '../lib/copy/blackboxRedisConnectCopy';
+  import { parsePort } from '../lib/blackboxCheck';
   import { redisBodyOk, redisCredentialBody, redisSectionOf } from '../lib/blackboxRedis';
   import { READ_ONLY_USER, aclPart, mayCheck, resultText, scriptWithPasswordHash, skip2For, splitTicks, startMode, step1Plan, stepDots, stepTwoText, undoPart, type Mode, type Skip2 } from '../lib/blackboxRedisFlow';
   import SetupCheck from './blackboxCheck/SetupCheck.svelte';
@@ -14,10 +17,14 @@
   // The "Connect Redis to the recorder" popup for Redis on this PC. Every state comes from the recorder's own answer.
   // The recorder can only test a password that is already sealed, so Check saves a typed password first. The password lives only in
   // this component, is cleared after every call that sends it (even a failed one) and is never kept anywhere else.
-  let { thisPc, open, onClose, onChecked, onOpenCharts, onTutorial, serverLabel = T.thisPc }: {
+  let { thisPc, open, fixEdit = false, onClose, onChecked, onApplied, onOpenCharts, onTutorial, serverLabel = T.thisPc }: {
     thisPc: ThisPc;
     open: boolean;
+    /** Opened by the fix button of a failed Check connection: it lands on the form that changes the port and the password. */
+    fixEdit?: boolean;
     onClose: () => void;
+    /** The port was saved (the recorder restarted to use it). */
+    onApplied?: () => void;
     onChecked?: (found: ThisPc) => void;
     onOpenCharts?: () => void;
     onTutorial?: () => void;
@@ -57,6 +64,10 @@
   let bad = $state(false);
   let confirming = $state(false);
   let replacing = $state(false);
+  let portText = $state('');
+  let portBusy = $state(false);
+  let portNote = $state('');
+  let portBad = $state(false);
   let copyNote = $state('');
   let undoNote = $state('');
   // A late answer from a call started before the popup closed or the step changed must not change the screen.
@@ -73,7 +84,8 @@
 
   function begin() {
     token++;
-    mode = startMode(redisSectionOf(thisPc, when));
+    mode = fixEdit ? 'flow' : startMode(redisSectionOf(thisPc, when));
+    portText = String(thisPc.settings?.redis?.port || DEFAULT_PORT); portNote = ''; portBad = false; portBusy = false;
     step = 1; skip2 = 'none'; busy = ''; everChecked = false; accepted = false;
     wipe(); result = ''; bad = false; confirming = false; replacing = false; scriptShown = false; copyNote = ''; undoNote = '';
   }
@@ -167,6 +179,23 @@
     finally { if (t === token) busy = ''; }
   }
 
+  /** Saves a new port for the recorder's Redis reading. The recorder restarts to use it, and the line says so. */
+  async function savePort() {
+    if (portBusy || busy) return;
+    const base = thisPc.settings;
+    const n = parsePort(portText);
+    if (!base) { portBad = true; portNote = T.portNoSettings; return; }
+    if (n === 0) { portBad = true; portNote = T.portBad; return; }
+    portBusy = true; portBad = false; portNote = '';
+    try {
+      const next = JSON.parse(JSON.stringify({ ...base, redis: { ...(base.redis ?? {}), port: n } })) as Settings;
+      await blackboxApi.apply(next);
+      portNote = T.portSaved(n);
+      onApplied?.();
+    } catch (e) { portBad = true; portNote = errorText(e, T.portFailed); }
+    finally { portBusy = false; }
+  }
+
   async function askRemove() { confirming = true; await tick(); keepEl?.focus({ preventScroll: true }); }
   function replacePassword() { mode = 'flow'; replacing = true; confirming = false; everChecked = false; result = ''; void go(1); }
 
@@ -217,7 +246,8 @@
   bind:this={dialog}
   {open}
   {titleId}
-  busy={busy !== ''}
+  fixEditor="redis"
+  busy={busy !== '' || portBusy}
   finished={true}
   enterNeedsButton
   flat
@@ -276,10 +306,27 @@
       <p class="note">{T.note}</p>
       <p>{T.introLocal}</p>
       <div class="form">
-        <div class="field">
-          <p class="sum" id="{uid}-addr">{T.address(port)}</p>
-          <p class="hint" id="{uid}-addr-h">{T.addressHint}</p>
-        </div>
+        {#if fixEdit}
+          <div class="field" data-fix-address>
+            <label for="{uid}-host">{T.hostLabel}</label>
+            <input id="{uid}-host" name="redis-host" type="text" value="127.0.0.1" readonly aria-describedby="{uid}-host-h" />
+            <p class="hint" id="{uid}-host-h">{T.hostHint}</p>
+          </div>
+          <div class="field">
+            <label for="{uid}-port">{T.portLabel}</label>
+            <div class="pwrow">
+              <input id="{uid}-port" name="redis-port" type="text" inputmode="numeric" autocomplete="off" bind:value={portText} aria-describedby="{uid}-port-h" />
+              <button type="button" class="secondary-button" data-fix-save-port disabled={portBusy || busy !== ''} onclick={() => void savePort()}>{portBusy ? T.portSaving : T.portSave}</button>
+            </div>
+            <p class="hint" id="{uid}-port-h">{FIX_TEXT.portChangeRestarts}</p>
+            {#if portNote}<p class="hint" class:bad={portBad} role="status" data-fix-port-note>{portNote}</p>{/if}
+          </div>
+        {:else}
+          <div class="field">
+            <p class="sum" id="{uid}-addr">{T.address(port)}</p>
+            <p class="hint" id="{uid}-addr-h">{T.addressHint}</p>
+          </div>
+        {/if}
         {#if section.hasUserStep}
           <div class="field">
             <label for="{uid}-user">{T.userLabel}</label>
@@ -376,6 +423,7 @@
   .field { display: grid; gap: 6px; min-width: 0; }
   .field label, .script label, .check { font-size: 13px; font-weight: 500; }
   .hint { font-size: 12px; color: var(--text-2); }
+  .hint.bad { color: var(--bad); }
   .note { font-size: 13px; color: var(--text-2); }
   .sum, .h { font-size: 14px; font-weight: 600; margin: 0; }
   input[type="text"], input[type="password"], textarea { width: 100%; min-height: 40px; padding: 6px 10px; color: var(--text); background: var(--bg); border: 1px solid var(--control-line); border-radius: var(--radius-sm); box-sizing: border-box; }

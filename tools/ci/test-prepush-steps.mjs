@@ -33,6 +33,9 @@ assert.ok(!/pp_skip 13/.test(src) && !/\$tests|\$web/.test(after.slice(0, after.
 assert.match(after, /check\.mjs --mode pr --base "\$base" --head HEAD/);
 assert.match(after, /check\.mjs --check-baseline --base "\$base"/);
 assert.match(after, /fail "completeness: /);
+assert.match(after, /check-button-coverage\.mjs >/);
+assert.match(after, /check-button-coverage\.mjs --check-allow --base "\$base"/);
+assert.match(after, /fail "button coverage: /);
 
 // 2. ok, FAILED (the failure count grew), ok with a note and a warning, SKIPPED, and a summary that shows what never ran.
 let r = bash(`

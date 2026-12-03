@@ -1,7 +1,9 @@
 <script lang="ts">
   import { onDestroy, onMount, type Snippet } from 'svelte';
   import { closeUnlessBusy } from '../lib/drawerBusy';
+  import { liftIntoModal } from '../lib/stackHost';
 
+  // stacked (off by default) is for a drawer opened from inside another open drawer: it gets its own scrim and sits above the one below it (see --drawer-z-stacked in app.css), and closing it returns to the one below.
   // The one drawer template: a title row (title, one-line purpose, close button), optional header extras such as tabs, the body, and an optional footer of actions.
   // Modal (the default): the scrim, the dialog box, Esc to close and a Tab trap, as Glossary, Patterns, Ledger, Export and Connections use it.
   // Not modal: a side panel that leaves the page beside it usable (the inspector). It has no scrim, no focus trap and does not handle Esc; the page owns that.
@@ -24,6 +26,8 @@
     modal = true,
     focusTitle = false,
     focusOnOpen = false,
+    stacked = false,
+    fixEditor = undefined,
     busy = false,
     busyText = '',
     element = $bindable(),
@@ -44,6 +48,8 @@
     modal?: boolean;
     focusTitle?: boolean;
     focusOnOpen?: boolean;
+    stacked?: boolean;
+    fixEditor?: string;
     busy?: boolean;
     busyText?: string;
     element?: HTMLElement;
@@ -74,9 +80,9 @@
   }
 </script>
 
-{#if modal}<button type="button" class="drawer-scrim" aria-label={closeLabel} onclick={close}></button>{/if}
+{#if modal}<button type="button" class="drawer-scrim" class:stacked aria-label={closeLabel} onclick={close} use:liftIntoModal={stacked}></button>{/if}
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-<svelte:element this={modal ? 'div' : 'aside'} class={modal ? (extra ? 'connections-drawer ' + extra : 'connections-drawer') : extra} bind:this={element} onkeydown={modal ? onKey : undefined} role={modal ? 'dialog' : undefined} aria-modal={modal ? 'true' : undefined} aria-labelledby={titleId} tabindex={modal ? -1 : undefined}>
+<svelte:element this={modal ? 'div' : 'aside'} class={modal ? (extra ? 'connections-drawer ' + extra : 'connections-drawer') + (stacked ? ' stacked' : '') : extra} data-fix-editor={fixEditor} bind:this={element} use:liftIntoModal={stacked} onkeydown={modal ? onKey : undefined} role={modal ? 'dialog' : undefined} aria-modal={modal ? 'true' : undefined} aria-labelledby={titleId} tabindex={modal ? -1 : undefined}>
   <div class="drawer-header" class:panel={!modal} class:has-extra={!!headerExtra}>
     <div class="drawer-heading"><h2 id={titleId} bind:this={titleElement} tabindex={focusTitle || focusOnOpen ? -1 : undefined}>{title}</h2>{#if intro}<p>{intro}</p>{/if}</div>
     <button type="button" class="drawer-close" class:busy aria-label={closeLabel} aria-disabled={busy ? 'true' : undefined} title={closeTitle || undefined} onclick={close}>×</button>

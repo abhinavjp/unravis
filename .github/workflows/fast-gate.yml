@@ -354,6 +354,7 @@ jobs:
           node tools/ci/test-compare-e2e.mjs
           node tools/ci/test-backlog-ids.mjs
           node tools/ci/test-backlog-reach.mjs
+          node tools/ci/test-button-coverage.mjs
           node tools/ci/test-check-feature-groups.mjs
           node tools/ci/test-uiaudit-reach.mjs
           node tools/ci/test-whatsnew.mjs
@@ -369,6 +370,7 @@ jobs:
           node tools/completeness/test-report.mjs
           node tools/completeness/hooks/test-hooks.mjs
           node tools/completeness/test-release-stage.mjs
+          node tools/completeness/test-click-matrix.mjs
 
       - name: Completeness (pull requests)
         # docs/ci/COMPLETENESS-GATES.md. The pull request text and labels come through env, never into the script text.
@@ -386,6 +388,19 @@ jobs:
             export COMPLETENESS_GATE_CHANGE=1
           fi
           node tools/completeness/check.mjs --check-baseline --base HEAD^1
+
+      - name: Every button is clicked
+        # docs/ci/THREAD-GATE.md, "Every button is clicked". The coverage check runs on every event; the allow list may only shrink
+        # against the first parent (the develop tip), and the label gate-change lets it grow, like the completeness baseline.
+        env:
+          PR_LABELS: ${{ toJson(github.event.pull_request.labels) }}
+        run: |
+          set -euo pipefail
+          node tools/ci/check-button-coverage.mjs
+          if printf '%s' "$PR_LABELS" | grep -Eq '"name":[[:space:]]*"gate-change"'; then
+            export BUTTON_GATE_CHANGE=1
+          fi
+          node tools/ci/check-button-coverage.mjs --check-allow --base HEAD^1
 
   web:
     runs-on: ubuntu-24.04

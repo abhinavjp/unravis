@@ -72,8 +72,8 @@ test('the cards and the panel mount the Mongo popup like the Redis one', () => {
   assert.match(cards, /data-card-action="mongo"/);
   const panel = read('src', 'components', 'BlackboxPanel.svelte');
   assert.match(panel, /import MongoConnect from '\.\/BlackboxMongoConnect\.svelte'/);
-  assert.match(panel, /onMongo=\{\(el\) => \{ mongoOpener = el; mongoOpen = true; \}\}/);
-  assert.match(panel, /<MongoConnect \{thisPc\} open=\{mongoOpen\}/);
+  assert.match(panel, /onMongo=\{\(el\) => \{ mongoOpener = el; mongoFix = false; mongoOpen = true; \}\}/);
+  assert.match(panel, /<MongoConnect \{thisPc\} open=\{mongoOpen\} fixEdit=\{mongoFix\}/);
   assert.match(panel, /mongoOpener\?\.focus\(\)/);
   assert.match(panel, /if \(!\(current\?\.thisPc && thisPc\.installed\)\) mongoOpen = false;/);
 });
