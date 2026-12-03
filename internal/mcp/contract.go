@@ -7,7 +7,7 @@ package mcp
 // Bump rule: add 1 whenever a tool is added, removed or renamed, or when a tool's input or output changes in a way an existing caller
 // could trip over (a new required argument, a removed or retyped field). A new optional argument or a clearer description does not need
 // a bump. Every bump needs a new "## Contract N" section in docs/mcp/CHANGELOG.md listing the tool names after the change; the test
-// TestBL892ChangelogMatchesContract fails when the tool list changes without that, or when the section for this number is missing. The test
+// TestBL893ChangelogMatchesContract fails when the tool list changes without that, or when the section for this number is missing. The test
 // sees names only, so a change to a schema with the same names is the author's to bump (reviewers: check this).
 const ContractVersion = 1
 
