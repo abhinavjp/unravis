@@ -24,7 +24,7 @@ const (
 )
 
 // bbExits says what the exit code is, for the --help of every one of the three verbs, so the help is enough on its own.
-const bbExits = "\n\nExit codes: 0 done; 2 a flag or value is wrong (a missing flag, a bad time, a window over 24 hours, an unknown group); 3the Unravis app is not running or not reachable, " +
+const bbExits = "\n\nExit codes: 0 done; 2 a flag or value is wrong (a missing flag, a bad time, a window over 24 hours, an unknown group); 3 the Unravis app is not running or not reachable, " +
 	"or the call limit was hit (OWNER_BUSY: wait a minute and run it again); 4 not allowed; 5 no Blackbox with that id (NOT_FOUND); 6 stopped or timed out; 1 an internal error. " +
 	"With -o json the same code is in error.code of the printed envelope."
 
