@@ -29,6 +29,7 @@ unravis code |
 unravis completion | 
 unravis doctor | 
 unravis schema | 
+unravis sources import-list | --file string, --yes bool
 unravis sources list | 
 unravis sources | 
 unravis version | 

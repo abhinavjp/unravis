@@ -91,6 +91,7 @@
     "POST /api/activity": {"ui":"Home > Run analysis"},
     "POST /api/analyze": {"ui":"Home > Run analysis"},
     "POST /api/blackbox": {"ui":"Home > More > Blackbox > Place a Blackbox"},
+    "POST /api/sources/import-list": {"cli":"sources import-list"},
     "POST /api/blackbox/check-connection": {"backendOnly":{"id":"BBCHK-3","missing":"no button: the Blackbox panel has no \"Check connection\" for a saved SQL, Redis or Mongo source","clickPath":"Home > More > Blackbox > Check connection"}},
     "POST /api/blackbox/pack": {"ui":"Home > More > Blackbox > Place a Blackbox"},
     "POST /api/blackbox/test": {"ui":"Home > More > Blackbox > Place a Blackbox"},
@@ -252,6 +253,7 @@
     "completion": {"cli":"completion"},
     "doctor": {"cli":"doctor"},
     "schema": {"cli":"schema"},
+    "sources import-list": {"cli":"sources import-list", "internal":"The command is sources import-list; its operation is named sources.import, which the completeness check reads as the verb `sources import`."},
     "sources list": {"cli":"sources list"},
     "version": {"cli":"version"}
   },
