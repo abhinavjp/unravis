@@ -154,7 +154,7 @@ var blackboxWriteOps = []string{
 	"blackbox.redis.credential.clear", "blackbox.mongo.check", "blackbox.mongo.credential", "blackbox.mongo.credential.clear",
 }
 
-// blackboxReads are the three read-only Blackbox rows, which the person's own command line may run.
+// blackboxReads are the four read-only Blackbox rows, which the person's own command line may run.
 var blackboxReads = map[string]bool{"blackbox.status": true, "blackbox.series": true, "blackbox.events": true, "blackbox.coverage": true}
 
 // BBM-1: no Blackbox write is open to the command line, an automation profile, an MCP host or the sandbox; the Blackbox reads are open to
@@ -169,7 +169,7 @@ func TestBlackboxRowsOpenNothingButTheAppWindow(t *testing.T) {
 		found++
 		surfaces := []Surface{CLIHuman, CLIAuto, MCP, Sandbox}
 		if blackboxReads[r.Op] {
-			// The three reads are open to the person's own command line too (parity rows 33 to 35), and to nothing else.
+			// The four reads are open to the person's own command line too (parity rows 33 to 35 and BL-963), and to nothing else.
 			surfaces = []Surface{CLIAuto, MCP, Sandbox}
 			if ok, grant := Gate(r.Op, CLIHuman); !ok || grant {
 				t.Errorf("%s: a person at the command line must be let through with no grant: %v %v", r.Op, ok, grant)
@@ -299,7 +299,7 @@ func TestMatrixIsTheSpecTable(t *testing.T) {
 		"code.types":              {d, a, d, d, d},
 		"code.replay":             {d, d, d, d, d},
 	}
-	// BBM-1: the Blackbox rows. The three reads are for the app window and the person's own command line (parity rows 33 to 35); every
+	// BBM-1: the Blackbox rows. The four reads are for the app window and the person's own command line (parity rows 33 to 35 and BL-963); every
 	// write, secret and wizard route is closed to everything but the app window.
 	for _, op := range []string{"blackbox.status", "blackbox.series", "blackbox.events", "blackbox.coverage", "servers.list", "servers.browse", "servers.plan"} {
 		golden[op] = [5]Access{a, a, d, d, d}

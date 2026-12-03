@@ -16,7 +16,7 @@ import (
 	"unicode/utf8"
 )
 
-// BBM-1: the three Blackbox tools against a fake dashboard that counts every request it receives. Nothing here runs against a real
+// BBM-1: the four Blackbox tools against a fake dashboard that counts every request it receives. Nothing here runs against a real
 // recorder or a real dashboard.
 
 const bbTestID = "bb-0123456789abcdef01234567"
@@ -308,7 +308,7 @@ func TestBBMethodsAndBodies(t *testing.T) {
 
 // ---- scope ----
 
-// A scoped bridge (a host's grant) refuses all three tools with a fixed message, whatever the arguments, and the dashboard sees nothing.
+// A scoped bridge (a host's grant) refuses all four tools with a fixed message, whatever the arguments, and the dashboard sees nothing.
 func TestScopedBridgeRefusesTheBlackboxTools(t *testing.T) {
 	f := newBBFake(t)
 	for name, b := range map[string]*Bridge{"granted sources": f.bridge(WithSources([]string{"s1"})), "empty grant": f.bridge(WithSources(nil))} {

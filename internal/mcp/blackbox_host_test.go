@@ -425,6 +425,7 @@ func TestBBStretches(t *testing.T) {
 		"two missing in a row":            {run(5, 6), [][2]int{{5, 7}}},
 		"a hole in the middle":            {append(between(0, 2), between(30, 60)...), [][2]int{{2, 30}}},
 		"late start":                      {between(10, 60), [][2]int{{0, 10}}},
+		"first bucket missing":            {between(1, 60), [][2]int{{0, 1}}},
 		"stops early":                     {between(0, 58), [][2]int{{58, 60}}},
 		"last bucket missing":             {between(0, 59), [][2]int{{59, 60}}},
 		"unsorted input":                  {rev(run(20)), [][2]int{{20, 21}}},
@@ -440,10 +441,26 @@ func TestBBStretches(t *testing.T) {
 			if !g.From.Equal(from) || !g.To.Equal(to) || g.Seconds != int(to.Sub(from)/time.Second) || g.From.Location() != time.UTC {
 				t.Errorf("%s: stretch %d is %v to %v (%ds), want %v to %v", name, i, g.From, g.To, g.Seconds, from, to)
 			}
-			if !strings.HasPrefix(g.RecordID, bbTestID+":linegap:"+from.Format(time.RFC3339)+":") {
-				t.Errorf("%s: id %s", name, g.RecordID)
+			// The id is keyed on the time the recorder's data fixes: the stretch start, except for the stretch before the first reading (BL-963),
+			// which is keyed on its end, because its start is only the start of whatever window was asked for.
+			idAt := from
+			if i == 0 && len(tc.times) > 0 && tc.want[0][0] == 0 {
+				idAt = to
+			}
+			if !strings.HasPrefix(g.RecordID, bbTestID+":linegap:"+idAt.Format(time.RFC3339)+":") {
+				t.Errorf("%s: id %s, want it keyed on %v", name, g.RecordID, idAt)
 			}
 		}
+	}
+	// A leading stretch gets the same id when the window is read from earlier, so a citation survives a second read (BL-963).
+	wide := bbStretches(bbTestID, "linegap", "k", between(10, 60), start.Add(-3*time.Hour), end, 60)
+	narrow := bbStretches(bbTestID, "linegap", "k", between(10, 60), start, end, 60)
+	if len(wide) != 1 || len(narrow) != 1 || wide[0].RecordID != narrow[0].RecordID || wide[0].Seconds == narrow[0].Seconds {
+		t.Errorf("leading stretch ids differ by window: %v / %v", wide, narrow)
+	}
+	// A first bucket that is missing is one whole bucket (1 bucket is enough, it does not need 1.5), and is reported (BL-963).
+	if got := bbStretches(bbTestID, "linegap", "k", between(1, 60), start, end, 60); len(got) != 1 || got[0].Seconds != 60 || !got[0].From.Equal(start) {
+		t.Errorf("first bucket missing: %v", got)
 	}
 	// A bucket size of 0 (an answer that says nothing) is read as 1 second, never a division by zero.
 	if got := bbStretches(bbTestID, "linegap", "k", []int64{at(0)}, start, end, 0); len(got) != 1 || got[0].Seconds != 3599 {
@@ -613,8 +630,13 @@ func bbSeriesAt(f *bbFake, long, tail []time.Duration) func(map[string]any) map[
 		}
 		s["bucketSeconds"], s["gaps"], s["eventIds"], s["dumps"], s["markers"], s["hostBreaks"], s["processes"] = bucket, []any{}, []any{}, []any{}, []any{}, []any{}, []any{}
 		s["lines"] = []any{map[string]any{"key": "cpu", "group": "host", "label": "CPU", "unit": "pct", "points": pts}}
+		// The recorder's own first and last sample of the range are exact, as the real answer has them.
 		delete(s, "first")
 		delete(s, "last")
+		if len(ages) > 0 {
+			s["first"] = bbClock.Add(-slices.Max(ages)).Format(time.RFC3339Nano)
+			s["last"] = bbClock.Add(-slices.Min(ages)).Format(time.RFC3339Nano)
+		}
 		return s
 	}
 }
@@ -668,6 +690,12 @@ func TestBBCoverageDetailPerDataType(t *testing.T) {
 		start, _ := time.Parse(time.RFC3339, req["start"].(string))
 		end, _ := time.Parse(time.RFC3339, req["end"].(string))
 		s["first"], s["last"] = nil, nil
+		if end.Sub(start) <= time.Hour {
+			s["first"], s["last"] = bbClock.Add(-30*time.Second).Format(time.RFC3339Nano), bbClock.Add(-30*time.Second).Format(time.RFC3339Nano)
+		} else {
+			// The recorder's own first sample sits inside the first bucket; its last is the newest sample before the tail.
+			s["first"], s["last"] = bbClock.Add(-20*time.Hour+7*time.Minute).Format(time.RFC3339Nano), bbClock.Add(-60*time.Second).Format(time.RFC3339Nano)
+		}
 		s["gaps"] = []any{map[string]any{"from": "2026-12-01T03:00:00Z", "to": "2026-12-01T03:20:00Z", "seconds": 1200, "cause": "stopped"}, map[string]any{"from": "2026-12-01T05:00:00Z", "to": "2026-12-01T05:10:00Z", "seconds": 600, "cause": "stopped"}}
 		s["eventIds"] = []any{map[string]any{"channel": 1, "eventId": 7, "level": 2, "count": 1}}
 		s["processes"] = []any{}
@@ -721,22 +749,30 @@ func TestBBCoverageDetailPerDataType(t *testing.T) {
 		t.Fatalf("types: %v", order)
 	}
 	host := byType["host_metrics"]
-	if host["recorded"] != true || host["first"] != "2026-11-30T16:00:00Z" || host["last"] != "2026-12-01T11:59:30Z" || host["stale"] != false {
+	if host["recorded"] != true || host["first"] != "2026-11-30T16:07:00Z" || host["last"] != "2026-12-01T11:59:30Z" || host["stale"] != false {
 		t.Errorf("host_metrics: %v", host)
 	}
 	// Gaps of a type are the holes of at least a bucket: after the first two readings, then up to the one 2 hours ago, and on to the one a minute ago.
 	if host["gaps"].(float64) != 3 {
 		t.Errorf("host_metrics gaps: %v", host["gaps"])
 	}
-	// Processes were last seen 2 hours ago: stale on its own, though the Blackbox as a whole is fresh.
+	// Processes were last seen 2 hours ago: stale on its own, though the Blackbox as a whole is fresh. They are bucket-accurate: first is the
+	// start of the oldest bucket and last the end of the newest one (the 12 minute bucket that starts 2 hours ago).
 	proc := byType["processes"]
-	if proc["recorded"] != true || proc["last"] != "2026-12-01T10:00:00Z" || proc["stale"] != true || proc["lagSeconds"].(float64) != 7200 {
+	if proc["recorded"] != true || proc["first"] != "2026-12-01T10:00:00Z" || proc["last"] != "2026-12-01T10:12:00Z" || proc["stale"] != true || proc["lagSeconds"].(float64) != 6480 {
 		t.Errorf("processes: %v", proc)
 	}
 	// The event id counts have no time, so the type is recorded but cannot be called fresh.
 	ev := byType["events"]
 	if ev["recorded"] != true || ev["last"] != nil || ev["stale"] != true || ev["lagSeconds"] != nil {
 		t.Errorf("events: %v", ev)
+	}
+	// ...and with no time there is no stretch to measure: recorded and gaps must not contradict each other (BL-963).
+	if ev["gaps"].(float64) != 0 {
+		t.Errorf("a type with only event id counts has gaps: %v", ev)
+	}
+	if it["truncated"] != false {
+		t.Errorf("truncated: %v", it["truncated"])
 	}
 	// SQL is enabled but nothing is in the window: not recorded, stale, no gap count to invent.
 	sql := byType["sql"]

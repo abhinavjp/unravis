@@ -194,32 +194,43 @@ type BlackboxStretch struct {
 }
 
 // bbStretches finds the stretches of [start,end] that no bucket covers. times are bucket start times in milliseconds. A neighbour more
-// than one and a half buckets away means at least one whole bucket has no reading. With no times at all the whole window is one stretch.
+// than one and a half buckets away means at least one whole bucket has no reading. At the start of the window one whole bucket is enough:
+// the first bucket sits at the window start, so the first reading a whole bucket or more after it means the first bucket is missing.
+// With no times at all the whole window is one stretch.
+//
+// The id of a stretch is keyed on a time that does not move with the window asked for: the start of the missing run for a middle or a
+// trailing stretch, and the end of the run (the first reading after it) for a leading one, because its start is the window start.
 func bbStretches(id, kind, disc string, times []int64, start, end time.Time, bucketSeconds int) []BlackboxStretch {
 	bucket := int64(max(bucketSeconds, 1)) * 1000
 	startMs, endMs := start.UnixMilli(), end.UnixMilli()
-	mk := func(from, to int64) BlackboxStretch {
+	mk := func(from, to, idAt int64) BlackboxStretch {
 		f, t := time.UnixMilli(from).UTC(), time.UnixMilli(to).UTC()
-		return BlackboxStretch{RecordID: bbRecID(id, kind, f, disc), From: f, To: t, Seconds: int((to - from) / 1000)}
+		return BlackboxStretch{RecordID: bbRecID(id, kind, time.UnixMilli(idAt).UTC(), disc), From: f, To: t, Seconds: int((to - from) / 1000)}
 	}
 	if len(times) == 0 {
-		return []BlackboxStretch{mk(startMs, endMs)}
+		return []BlackboxStretch{mk(startMs, endMs, startMs)}
 	}
 	ts := slices.Clone(times)
 	slices.Sort(ts)
 	var out []BlackboxStretch
-	if (ts[0]-startMs)*2 >= bucket*3 {
-		out = append(out, mk(startMs, ts[0]))
+	if ts[0]-startMs >= bucket {
+		out = append(out, mk(startMs, ts[0], ts[0]))
 	}
 	for i := 1; i < len(ts); i++ {
 		if (ts[i]-ts[i-1])*2 >= bucket*3 {
-			out = append(out, mk(ts[i-1]+bucket, ts[i]))
+			out = append(out, mk(ts[i-1]+bucket, ts[i], ts[i-1]+bucket))
 		}
 	}
 	if last := ts[len(ts)-1]; (endMs-last)*2 >= bucket*3 {
-		out = append(out, mk(last+bucket, endMs))
+		out = append(out, mk(last+bucket, endMs, last+bucket))
 	}
 	return out
+}
+
+// bbEventRecID is the id of one event id count. It has no time (the count covers the whole window) and is made from the Blackbox id, the
+// channel, the event id and the level, which are the three things the recorder counts by.
+func bbEventRecID(id string, e BlackboxEventID) string {
+	return bbRecID(id, "event", time.Time{}, strconv.Itoa(e.Channel)+"/"+strconv.FormatUint(uint64(e.EventID), 10)+"/"+strconv.Itoa(e.Level))
 }
 
 // pointTimes is the time in milliseconds of each [time, average, low, high] point.

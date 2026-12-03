@@ -13,8 +13,8 @@ import (
 	"api-audit-explorer/internal/clicore"
 )
 
-// The three read-only Blackbox verbs (parity gap rows 33 to 35). Each one is a field-flag command like the audit reads: the owner runs the
-// tool code of the MCP bridge (blackbox_get_status, blackbox_get_series, blackbox_get_events), so the window (24 hours at most), the
+// The four read-only Blackbox verbs (parity gap rows 33 to 35, and BL-963 for coverage). Each one is a field-flag command like the audit reads: the owner runs the
+// tool code of the MCP bridge (blackbox_get_status, blackbox_get_series, blackbox_get_events, blackbox_get_coverage), so the window (24 hours at most), the
 // points (1 to 120, 60 unless set), the groups (1 to 4), the call limit (6 a minute, one at a time) and the allow-list of fields are the
 // ones of that code and are checked there, not here. Every flag-to-field name is data in these specs.
 const (
@@ -28,7 +28,7 @@ const (
 const bbTarget = "Choose the Blackbox with --id (as 'unravis blackbox status' lists it) or with --host (the host label, which is the name of the Blackbox and equals the Salt minion id); give exactly one. " +
 	"A --host that no Blackbox has, or that two have, is an error (INVALID_ARGUMENT, exit 2) whose message lists the names to choose from. All times are UTC."
 
-// bbExits says what the exit code is, for the --help of every one of the three verbs, so the help is enough on its own.
+// bbExits says what the exit code is, for the --help of every one of the four verbs, so the help is enough on its own.
 const bbExits = "\n\nExit codes: 0 done; 2 a flag or value is wrong (a missing flag, a bad time, a window over 24 hours, an unknown group); 3 the Unravis app is not running or not reachable, " +
 	"or the call limit was hit (OWNER_BUSY: wait a minute and run it again); 4 not allowed (for example the case is locked); 5 the thing asked for is gone or not found (NOT_FOUND: no Blackbox has that id; also an answer too large or a version that does not fit); " +
 	"6 stopped or timed out; 1 an internal error. With -o json a failure prints an envelope whose error.code is the name (INVALID_ARGUMENT, NOT_FOUND, OWNER_BUSY and so on), and the exit code is the number above."
@@ -65,9 +65,9 @@ var blackboxEventsSpec = readSpec{op: "blackbox.events", use: "events --start T 
 		"Dump names, gap causes and marker kinds come from the monitored host. Read only; at most 6 Blackbox calls a minute, one at a time. " +
 		"Give the same arguments as one JSON object with --request FILE (or - for the input).\n\n" +
 		"Output: a header with the Blackbox name, the window (UTC) and the Blackbox state, then a section for each kind that has rows. Every row ends with its RECORD ID, a stable id to cite that record " +
-		"(it is made from the Blackbox id, the kind and the UTC time, and holds no path or address). Event ids: CHANNEL, EVENT ID, LEVEL and COUNT (how often it was logged). " +
+		"(it is made from the Blackbox id and the kind and, except for an event id, the UTC time; an event id has no time, so its id is made from the channel, event id and level; it holds no path or address). Event ids: CHANNEL, EVENT ID, LEVEL and COUNT (how often it was logged). " +
 		"Crash dumps: NAME of the dump file, its size in BYTES, the TIME it was written and the TARGET process. Gaps: FROM, TO, SECONDS and the CAUSE of a break in the recording. Markers: the TIME and KIND of a marker. " +
-		"Host breaks: FROM, TO and SECONDS of a break on the monitored host. When nothing was recorded it says so and exits 0. With -o json it prints the same data as the MCP tool blackbox_get_events." +
+		"Host breaks: FROM, TO and SECONDS of a break on the monitored host, and its RECORD ID. When nothing was recorded it says so and exits 0. With -o json it prints the same data as the MCP tool blackbox_get_events." +
 		bbExits + "\n\nExamples:\n  unravis blackbox events --host UK-WEB-01 --start 2026-12-01T08:00:00Z --end 2026-12-01T10:00:00Z\n  unravis blackbox events --id bb-0123456789abcdef01234567 --start 2026-12-01T08:00:00Z --end 2026-12-01T10:00:00Z -o json",
 	flags: []fieldFlag{{"id", "id", bbIDUsage, kString, false}, {"host", "host", bbHostUsage, kString, false}, {"start", "start", bbStartUsage, kTime, true}, {"end", "end", bbEndUsage, kTime, true}},
 	table: blackboxEventsTable}
@@ -80,8 +80,9 @@ var blackboxCoverageSpec = readSpec{op: "blackbox.coverage", use: "coverage [--i
 		"Give the same arguments as one JSON object with --request FILE (or - for the input).\n\n" +
 		"Output: a header with the time now (UTC) and the stale limit, then one row per data type: BLACKBOX (the name and id), TYPE (host_metrics, processes, events or sql), RECORDED (yes or no), " +
 		"FIRST and LAST (the oldest and newest record, UTC), LAG (seconds since the newest record), GAPS (stretches with no record) and STALE (yes when the newest record is older than 5 minutes). " +
-		"In the overview a Blackbox has one row for its host metrics and one for SQL when it is recorded; its GAPS count the whole retained recording. With -o json it prints the same data as the MCP tool blackbox_get_coverage " +
-		"(items[] with recordId, state, retainedFrom, newest, lagSeconds, gaps, gapsScope, stale and dataTypes[])." +
+		"In the overview a Blackbox has one row for its host metrics and one for SQL when it is recorded; its GAPS count the whole retained recording. FIRST and LAST of host metrics are exact; for the other types they are accurate to one bucket. " +
+		"A line under the table says what GAPS covers (the whole retained recording in the overview, the last 24 hours from the start of the recording in the detail), and another says when the read was cut short (truncated), because a type shown as not recorded may then be hidden by the cut. With -o json it prints the same data as the MCP tool blackbox_get_coverage " +
+		"(items[] with recordId, state, truncated, retainedFrom, newest, lagSeconds, gaps, gapsScope, stale and dataTypes[]; the coverage recordId names that one read)." +
 		bbExits + "\n\nExamples:\n  unravis blackbox coverage\n  unravis blackbox coverage --host UK-WEB-01\n  unravis blackbox coverage --id bb-0123456789abcdef01234567 -o json",
 	flags: []fieldFlag{{"id", "id", bbIDUsage, kString, false}, {"host", "host", bbHostUsage, kString, false}},
 	table: blackboxCoverageTable}
@@ -97,7 +98,7 @@ var (
 	bbDumpHeader     = []string{"NAME", "BYTES", "TIME", "TARGET", "RECORD ID"}
 	bbGapHeader      = []string{"FROM", "TO", "SECONDS", "CAUSE", "RECORD ID"}
 	bbMarkerHeader   = []string{"TIME", "KIND", "RECORD ID"}
-	bbBreakHeader    = []string{"FROM", "TO", "SECONDS"}
+	bbBreakHeader    = []string{"FROM", "TO", "SECONDS", "RECORD ID"}
 	bbTypeHeader     = []string{"BLACKBOX", "TYPE", "RECORDED", "FIRST", "LAST", "LAG", "GAPS", "STALE"}
 )
 
@@ -363,9 +364,10 @@ func blackboxEventsTable(w io.Writer, data json.RawMessage) error {
 			Kind     string  `json:"kind"`
 		} `json:"markers"`
 		HostBreaks []struct {
-			From    bbStamp `json:"from"`
-			To      bbStamp `json:"to"`
-			Seconds int     `json:"seconds"`
+			RecordID string  `json:"recordId"`
+			From     bbStamp `json:"from"`
+			To       bbStamp `json:"to"`
+			Seconds  int     `json:"seconds"`
 		} `json:"hostBreaks"`
 		State    struct{ Label, State string } `json:"state"`
 		HostName string                        `json:"hostName"`
@@ -406,7 +408,7 @@ func blackboxEventsTable(w io.Writer, data json.RawMessage) error {
 		ma = append(ma, []string{m.T.String(), m.Kind, m.RecordID})
 	}
 	for _, b := range d.HostBreaks {
-		hb = append(hb, []string{b.From.String(), b.To.String(), itoa(b.Seconds)})
+		hb = append(hb, []string{b.From.String(), b.To.String(), itoa(b.Seconds), b.RecordID})
 	}
 	for _, s := range []struct {
 		title  string
@@ -452,6 +454,8 @@ func blackboxCoverageTable(w io.Writer, data json.RawMessage) error {
 		Items             []struct {
 			ID        string `json:"id"`
 			Name      string `json:"name"`
+			GapsScope string `json:"gapsScope"`
+			Truncated bool   `json:"truncated"`
 			DataTypes []struct {
 				Type       string  `json:"type"`
 				Recorded   bool    `json:"recorded"`
@@ -473,8 +477,16 @@ func blackboxCoverageTable(w io.Writer, data json.RawMessage) error {
 		return err
 	}
 	var rows [][]string
+	scopes, cut := map[string]bool{}, false
 	for _, it := range d.Items {
-		who := it.Name + " (" + it.ID + ")"
+		who := it.ID
+		if it.Name != "" {
+			who = it.Name + " (" + it.ID + ")"
+		}
+		if it.GapsScope != "" {
+			scopes[it.GapsScope] = true
+		}
+		cut = cut || it.Truncated
 		for _, t := range it.DataTypes {
 			lag := ""
 			if t.LagSeconds != nil {
@@ -487,7 +499,26 @@ func blackboxCoverageTable(w io.Writer, data json.RawMessage) error {
 		return writeLine(w, "No data type is recorded yet.")
 	}
 	h, rows := dropEmpty(bbTypeHeader, rows)
-	return clicore.WriteTable(w, h, rows)
+	if err := clicore.WriteTable(w, h, rows); err != nil {
+		return err
+	}
+	// gapsScope: what the GAPS count covers. It is a note under the table, not a column, so the table stays narrow.
+	var scope []string
+	if scopes["retained"] {
+		scope = append(scope, "the whole retained recording (the overview)")
+	}
+	if scopes["window"] {
+		scope = append(scope, "the last 24 hours, counted from the start of the recording (the detail)")
+	}
+	if len(scope) > 0 {
+		if err := writeLine(w, "\nGAPS counts stretches with no record over "+strings.Join(scope, " and ")+"."); err != nil {
+			return err
+		}
+	}
+	if cut {
+		return writeLine(w, "The read was cut short (truncated): a data type shown as not recorded or stale may be hidden by the cut.")
+	}
+	return nil
 }
 
 func yesNo(b bool) string {
@@ -509,7 +540,7 @@ func writeLine(w io.Writer, s string) error {
 	return err
 }
 
-// addBlackboxReads adds the three verbs to the blackbox group.
+// addBlackboxReads adds the four verbs to the blackbox group.
 func (st *state) addBlackboxReads(group *cobra.Command) {
 	for _, sp := range blackboxReadSpecs() {
 		group.AddCommand(sp.command(st))

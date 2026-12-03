@@ -1,4 +1,4 @@
-// schema_sha256: 4a361eb7eb950a7d8992f82b325c520de66db6939b23ff874bdf6790140983d7
+// schema_sha256: 87282a2e71ca447a8f086a14aea36c5ef4ea5ad7b495ea2f6b50a226ef9e2aa1
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -1015,7 +1015,7 @@ declare namespace unravis {
     gapsScope: string;
     id: string;
     lagSeconds: number | null;
-    name: string;
+    name?: string;
     /**
      * [format date-time]
      */
@@ -1027,6 +1027,7 @@ declare namespace unravis {
     retainedFrom: string | null;
     stale: boolean;
     state: BlackboxState;
+    truncated: boolean;
     /**
      * [format date-time]
      */
@@ -2201,10 +2202,13 @@ declare namespace unravis {
    * recorded. With no argument: one entry per saved Blackbox from the recorders' own facts (detailed
    * false). With id or host: one entry with the data types host_metrics, processes, events and sql (sql
    * only when recorded), read from the last 24 hours. Answer: now, staleAfterSeconds (300), timeZone,
-   * items[] {recordId, id, name, state, detailed, windowStart, windowEnd, bucketSeconds, retainedFrom,
-   * newest, lagSeconds, gaps, gapsScope (retained or window), stale, dataTypes[] {type, recorded, first,
-   * last, lagSeconds, gaps, stale}}, note. stale is true when the newest record is more than 5 minutes
-   * old, or when nothing was recorded. All times in the answer are RFC3339 UTC (end in Z), and every
+   * items[] {recordId, id, name, state, detailed, truncated, windowStart, windowEnd, bucketSeconds,
+   * retainedFrom, newest, lagSeconds, gaps, gapsScope (retained or window), stale, dataTypes[] {type,
+   * recorded, first, last, lagSeconds, gaps, stale}}, note. stale is true when the newest record is more
+   * than 5 minutes old, or when nothing was recorded. host_metrics first and last are exact; the other
+   * types are bucket-accurate. truncated true means the read was cut short, so a type with no record may
+   * be hidden, not unrecorded. A coverage recordId names this one read (it holds the time of the read)
+   * and is not the same on the next read. All times in the answer are RFC3339 UTC (end in Z), and every
    * time you give must carry a zone. Example: {} for all, or {"host":"UK-WEB-01"} for the detail.
    * Read-only; reads the recording of a Blackbox that Unravis already knows. Works only for an AI tool
    * run by the person on this PC, never for an AI host with a limited grant. Names, versions, line keys

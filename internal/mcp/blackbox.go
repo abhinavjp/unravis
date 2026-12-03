@@ -7,7 +7,6 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -15,11 +14,12 @@ import (
 	"unicode/utf8"
 )
 
-// BBM-1: three read-only Blackbox tools (blackbox_get_status, blackbox_get_series, blackbox_get_events). They reach the dashboard through
-// bbRequest only, never through request: a static table of three operations (method and exact path), an id checked against the real
-// Blackbox id format before any string is built, MCP-owned decode structs that keep only an allow-list of fields, caps on every string
-// that comes from the monitored host, and a rate and concurrency limit. The tools exist on the unscoped bridge only (the stdio server and
-// the command line): a bridge built with WithSources refuses all three, so no host grant can reach them.
+// BBM-1: four read-only Blackbox tools (blackbox_get_status, blackbox_get_series, blackbox_get_events and, from contract 3,
+// blackbox_get_coverage, which reuses the series operation). They reach the dashboard through bbRequest only, never through request: a
+// static table of three operations (method and exact path), an id checked against the real Blackbox id format before any string is built,
+// MCP-owned decode structs that keep only an allow-list of fields, caps on every string that comes from the monitored host, and a rate and
+// concurrency limit. The tools exist on the unscoped bridge only (the stdio server and the command line): a bridge built with WithSources
+// refuses all four, so no host grant can reach them.
 
 // bbScopeRefused is the answer of a scoped bridge. It never repeats what was asked for.
 const bbScopeRefused = "Blackbox tools are not available to this host. They work only for an AI tool the person runs on this PC."
@@ -617,15 +617,16 @@ func (b *Bridge) blackboxEvents(ctx context.Context, raw json.RawMessage) (any, 
 		markers[i].Kind, markers[i].T = cleanText(markers[i].Kind), markers[i].T.UTC()
 		markers[i].RecordID = bbRecID(id, "marker", markers[i].T, markers[i].Kind)
 	}
-	// An event id count covers the whole window, so its id carries the window start as its time.
+	// An event id count covers the whole window and has no time of its own. The server counts by channel, event id and level, so the id is
+	// made from those three and the Blackbox id only: it does not move with the window asked for, and two levels never share one.
 	events := slices.Clone(capSlice(in.EventIDs, bbMaxEventIDs))
 	for i := range events {
-		events[i].RecordID = bbRecID(id, "event", in.Start, strconv.Itoa(events[i].Channel)+"/"+strconv.FormatUint(uint64(events[i].EventID), 10))
+		events[i].RecordID = bbEventRecID(id, events[i])
 	}
 	out := map[string]any{
 		"id": id, "start": in.Start.UTC(), "end": in.End.UTC(), "eventIds": events, "dumps": dumps, "gaps": gaps, "markers": markers,
 		"hostBreaks": breaks, "state": bbCleanState(in.State), "read": bbRead(in), "timeZone": "UTC",
-		"note": "Times are RFC3339 UTC. Event ids are counts only (channel, id, level, count), with no message text. Each record has a recordId made from the Blackbox id, its kind and its UTC time, so it can be cited and found again. Dump names and targets, gap causes and marker kinds are text written by the monitored host.",
+		"note": "Times are RFC3339 UTC. Event ids are counts only (channel, id, level, count), with no message text. Each record has a recordId made from the Blackbox id, its kind and its UTC time (an event id count has no time, so its recordId is made from the channel, event id and level), so it can be cited and found again; the same recording read again gives the same ids. Dump names and targets, gap causes and marker kinds are text written by the monitored host.",
 	}
 	if name := b.bbNameOf(target); name != "" {
 		out["hostName"] = name
@@ -658,7 +659,7 @@ func blackboxTools() []map[string]any {
 				"groups": map[string]any{"type": "array", "items": map[string]any{"type": "string", "enum": groups}, "minItems": 1, "maxItems": bbMaxGroups, "uniqueItems": true, "description": "Groups to return; processes adds the per-process lists"}}, "start", "end", "groups")},
 		{"blackbox_get_events", "Live query. Event id counts, crash dumps (names only), gaps in the recording and markers of one Blackbox, named by id or host, for a window of at most 24 hours. Answer: id, hostName, start, end, timeZone, eventIds[] {recordId, channel, eventId, level, count} (at most 20), dumps[] {recordId, name, size, mtime, target} (at most 50), gaps[] {recordId, from, to, seconds, cause} (at most 100), markers[] {recordId, t, kind} (at most 100), hostBreaks[], state, read, note. Each record has a stable recordId made from the Blackbox id, its kind and its UTC time. " + times + " Example: {\"host\":\"UK-WEB-01\",\"start\":\"2026-12-01T09:00:00Z\",\"end\":\"2026-12-01T10:00:00Z\"}. " + common,
 			object(map[string]any{"id": idSchema, "host": hostSchema, "start": stamp("Start"), "end": stamp("End")}, "start", "end")},
-		{"blackbox_get_coverage", "Live query. What each Blackbox has recorded, so you can tell nothing happened from nothing was recorded. With no argument: one entry per saved Blackbox from the recorders' own facts (detailed false). With id or host: one entry with the data types host_metrics, processes, events and sql (sql only when recorded), read from the last 24 hours. Answer: now, staleAfterSeconds (300), timeZone, items[] {recordId, id, name, state, detailed, windowStart, windowEnd, bucketSeconds, retainedFrom, newest, lagSeconds, gaps, gapsScope (retained or window), stale, dataTypes[] {type, recorded, first, last, lagSeconds, gaps, stale}}, note. stale is true when the newest record is more than 5 minutes old, or when nothing was recorded. " + times + " Example: {} for all, or {\"host\":\"UK-WEB-01\"} for the detail. " + common,
+		{"blackbox_get_coverage", "Live query. What each Blackbox has recorded, so you can tell nothing happened from nothing was recorded. With no argument: one entry per saved Blackbox from the recorders' own facts (detailed false). With id or host: one entry with the data types host_metrics, processes, events and sql (sql only when recorded), read from the last 24 hours. Answer: now, staleAfterSeconds (300), timeZone, items[] {recordId, id, name, state, detailed, truncated, windowStart, windowEnd, bucketSeconds, retainedFrom, newest, lagSeconds, gaps, gapsScope (retained or window), stale, dataTypes[] {type, recorded, first, last, lagSeconds, gaps, stale}}, note. stale is true when the newest record is more than 5 minutes old, or when nothing was recorded. host_metrics first and last are exact; the other types are bucket-accurate. truncated true means the read was cut short, so a type with no record may be hidden, not unrecorded. A coverage recordId names this one read (it holds the time of the read) and is not the same on the next read. " + times + " Example: {} for all, or {\"host\":\"UK-WEB-01\"} for the detail. " + common,
 			object(map[string]any{"id": idSchema, "host": hostSchema})},
 	}
 	out := make([]map[string]any, 0, len(defs))

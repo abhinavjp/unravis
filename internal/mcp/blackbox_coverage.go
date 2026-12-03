@@ -48,9 +48,10 @@ type BlackboxCoverageType struct {
 type BlackboxCoverageItem struct {
 	RecordID      string                 `json:"recordId"`
 	ID            string                 `json:"id"`
-	Name          string                 `json:"name"`
+	Name          string                 `json:"name,omitempty"`
 	State         BlackboxState          `json:"state"`
 	Detailed      bool                   `json:"detailed"`
+	Truncated     bool                   `json:"truncated"`
 	WindowStart   *time.Time             `json:"windowStart"`
 	WindowEnd     *time.Time             `json:"windowEnd"`
 	BucketSeconds int                    `json:"bucketSeconds"`
@@ -97,7 +98,7 @@ func (b *Bridge) blackboxCoverage(ctx context.Context, raw json.RawMessage) (any
 	}
 	now := b.now().UTC()
 	var items []BlackboxCoverageItem
-	note := "Times are RFC3339 UTC. stale is true when the newest record of that data type is more than 5 minutes old, or when nothing was recorded. "
+	note := "Times are RFC3339 UTC. stale is true when the newest record of that data type is more than 5 minutes old, or when nothing was recorded. A coverage recordId names this one read (it holds the time of the read), so it is not the same on the next read. "
 	if target.ID == "" {
 		list, _, err := b.bbItems(ctx)
 		if err != nil {
@@ -114,7 +115,7 @@ func (b *Bridge) blackboxCoverage(ctx context.Context, raw json.RawMessage) (any
 			return nil, err
 		}
 		items = []BlackboxCoverageItem{item}
-		note += "first and last are the oldest and newest record in the 24 hours read (windowStart to windowEnd); retainedFrom is the oldest record the Blackbox still keeps. the Blackbox gaps count is what the recorder itself reports as not recorded in that window, and each data type gaps counts the stretches of at least bucketSeconds seconds in which that type has no record at all. Newest times are exact to the recorder's interval."
+		note += "first and last are the oldest and newest record in the 24 hours read (windowStart to windowEnd); retainedFrom is the oldest record the Blackbox still keeps, and first is never before it. For host_metrics first and last are the recorder's own first and newest sample times. For processes, events and sql they are bucket-accurate: first is the start of the oldest bucket and last the end of the newest bucket (about 5 seconds wide in the last 10 minutes, otherwise bucketSeconds). The Blackbox gaps count is what the recorder itself reports as not recorded in that window, and each data type gaps counts the stretches of at least bucketSeconds seconds, from the start of the recording, in which that type has no record at all. Event id counts carry no time, so a type that only has them is recorded with no first, last or gaps. truncated is true when the read was cut short: a data type with no record may then be hidden by the cut, not unrecorded."
 	}
 	return map[string]any{"now": now, "staleAfterSeconds": int(bbStaleAfter / time.Second), "timeZone": "UTC", "items": items, "note": note}, nil
 }
@@ -174,38 +175,53 @@ func (b *Bridge) bbCoverageDetail(ctx context.Context, now time.Time, t bbTarget
 	if sqlOn || len(longTimes[bbTypeSQL]) > 0 || len(tailTimes[bbTypeSQL]) > 0 {
 		kinds = append(kinds, bbTypeSQL)
 	}
-	// The recorder's own first and last sample times belong to the host sample, the unit every other type rides on.
-	hostEdges := []*time.Time{long.First, long.Last, tail.First, tail.Last}
+	// Per-type gaps count from the start of the recording, not from the start of the 24 hours: time before the recording existed is not a gap.
+	gapStart := ws
+	if out.RetainedFrom != nil && out.RetainedFrom.After(gapStart) {
+		gapStart = *out.RetainedFrom
+	}
+	// Nothing that was recorded in the last bbTailWindow is missing from the tail read, so a bucket of the long read is never newer than its start.
+	tailStart := now.Add(-bbTailWindow)
 	out.DataTypes = make([]BlackboxCoverageType, 0, len(kinds))
 	for _, kind := range kinds {
-		times := append(slices.Clone(longTimes[kind]), tailTimes[kind]...)
 		ct := BlackboxCoverageType{Type: kind}
-		if len(times) > 0 {
-			f, l := time.UnixMilli(slices.Min(times)).UTC(), time.UnixMilli(slices.Max(times)).UTC()
-			ct.First, ct.Last = &f, &l
-		}
+		// The recorder's own first and last sample times are exact. They belong to the host sample, the unit every other type rides on, so
+		// only host_metrics has them. Every other type is as accurate as one bucket: first is the start of its oldest bucket, last the end of
+		// its newest bucket (the tail read has small buckets, so the end is close to the newest record).
 		if kind == bbTypeHost {
-			for _, e := range hostEdges {
-				if e == nil {
-					continue
-				}
-				if ct.First == nil || e.Before(*ct.First) {
-					v := e.UTC()
-					ct.First = &v
-				}
-				if ct.Last == nil || e.After(*ct.Last) {
-					v := e.UTC()
-					ct.Last = &v
-				}
+			ct.First = bbEarliest(long.First, tail.First)
+			ct.Last = bbLatest(long.Last, tail.Last)
+		}
+		if lt := longTimes[kind]; len(lt) > 0 && ct.First == nil {
+			ct.First = bbMsPtr(slices.Min(lt))
+		}
+		if tt := tailTimes[kind]; len(tt) > 0 && ct.First == nil {
+			ct.First = bbMsPtr(slices.Min(tt))
+		}
+		if ct.Last == nil {
+			if tt := tailTimes[kind]; len(tt) > 0 {
+				ct.Last = bbBucketEnd(slices.Max(tt), tail.BucketSeconds, now)
+			} else if lt := longTimes[kind]; len(lt) > 0 {
+				ct.Last = bbBucketEnd(slices.Max(lt), long.BucketSeconds, tailStart)
 			}
 		}
+		// A first time before the recording began (a bucket reaches back before the first sample) is clamped to the start of the recording.
+		if rf := out.RetainedFrom; rf != nil && ct.First != nil && ct.First.Before(*rf) {
+			v := rf.UTC()
+			ct.First = &v
+		}
+		if ct.First != nil && ct.Last != nil && ct.First.After(*ct.Last) {
+			v := *ct.Last
+			ct.First = &v
+		}
 		ct.Recorded = ct.Last != nil || (kind == bbTypeEvents && len(long.EventIDs) > 0)
-		ct.Gaps = len(bbStretches(t.ID, "typegap", kind, longTimes[kind], ws, we, long.BucketSeconds))
-		if !ct.Recorded {
-			ct.Gaps = 0
+		// A type with no timed record (not recorded, or only event id counts, which carry no time) has no stretch to measure, so no gaps.
+		if len(longTimes[kind]) > 0 {
+			ct.Gaps = len(bbStretches(t.ID, "typegap", kind, longTimes[kind], gapStart, we, long.BucketSeconds))
 		}
 		out.DataTypes = append(out.DataTypes, bbCoverageType(now, ct))
 	}
+	out.Truncated = long.Truncated || tail.Truncated
 	out.Gaps, out.BucketSeconds = len(long.Gaps), long.BucketSeconds
 	// The Blackbox as a whole is as fresh as its freshest data type.
 	for _, d := range out.DataTypes {
@@ -217,6 +233,37 @@ func (b *Bridge) bbCoverageDetail(ctx context.Context, now time.Time, t bbTarget
 	out.LagSeconds = bbLag(now, out.Newest)
 	out.Stale = out.Newest == nil || now.Sub(*out.Newest) > bbStaleAfter
 	return out, nil
+}
+
+// bbMsPtr is a UTC time from milliseconds.
+func bbMsPtr(ms int64) *time.Time {
+	t := time.UnixMilli(ms).UTC()
+	return &t
+}
+
+// bbBucketEnd is the end of the bucket that starts at ms, never later than limit. A bucket holds a record somewhere inside it, so its end
+// is the closest time the bucket can name to the newest record without going back before it.
+func bbBucketEnd(ms int64, bucketSeconds int, limit time.Time) *time.Time {
+	end := time.UnixMilli(ms).Add(time.Duration(max(bucketSeconds, 1)) * time.Second).UTC()
+	if end.After(limit) {
+		end = limit.UTC()
+	}
+	return &end
+}
+
+// bbEarliest and bbLatest pick the earlier or later of two optional times, in UTC.
+func bbEarliest(a, b *time.Time) *time.Time {
+	if a == nil || (b != nil && b.Before(*a)) {
+		return utcPtr(b)
+	}
+	return utcPtr(a)
+}
+
+func bbLatest(a, b *time.Time) *time.Time {
+	if a == nil || (b != nil && b.After(*a)) {
+		return utcPtr(b)
+	}
+	return utcPtr(a)
 }
 
 // bbTypeTimes collects the bucket times (milliseconds) of every point of an answer, by data type. Only times leave this function, never

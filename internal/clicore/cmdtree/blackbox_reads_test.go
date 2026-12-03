@@ -13,7 +13,7 @@ import (
 	"api-audit-explorer/internal/mcp"
 )
 
-// The three Blackbox read verbs run the MCP tools of the owner. These tests use the real command line, the real handler and the real MCP
+// The four Blackbox read verbs run the MCP tools of the owner. These tests use the real command line, the real handler and the real MCP
 // bridge code, over a small fake dashboard: no network and no recorder. The limit state of the bridge is shared by the whole process, so
 // the tests give it a clock that only moves forward. These tests are the proof of BL-961 (built, not live-verified: no real recorder was read).
 
@@ -50,7 +50,7 @@ func (c *bbTick) freeze(t *testing.T) {
 	})
 }
 
-// bbDash is the dashboard side: it answers the three routes the Blackbox tools may reach, and records what it was asked.
+// bbDash is the dashboard side: it answers the three routes the four Blackbox tools may reach, and records what it was asked.
 type bbDash struct {
 	mu    sync.Mutex
 	items []map[string]any

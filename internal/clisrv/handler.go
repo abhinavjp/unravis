@@ -25,7 +25,7 @@ import (
 	"api-audit-explorer/internal/clicore"
 )
 
-// blackboxTools maps the three Blackbox read operations to the MCP tool each one runs on the owner's bridge. They have no tool column in
+// blackboxTools maps the four Blackbox read operations to the MCP tool each one runs on the owner's bridge. They have no tool column in
 // the capability matrix (the ten-tool catalog does not hold them), so the handler dispatches them by name.
 var blackboxTools = map[string]string{
 	"blackbox.status": "blackbox_get_status",
@@ -257,7 +257,7 @@ func (s *server) run(parent context.Context, req request) (answer, int) {
 	case row.Tool != "":
 		data, cerr = s.d.Backend.Call(ctx, row.Tool, args)
 	case blackboxTools[req.Op] != "":
-		// The three read-only Blackbox verbs run the very tool code of the MCP bridge (blackbox_get_*), with its limits (a 24 hour window,
+		// The four read-only Blackbox verbs run the very tool code of the MCP bridge (blackbox_get_*), with its limits (a 24 hour window,
 		// 1 to 120 points, 1 to 4 groups, 6 calls a minute, one at a time) and its allow-list of fields: the count is
 		// shared among the command line and Code Mode in this process, and counted separately from an AI tool's own stdio server.
 		data, cerr = s.d.Backend.Call(ctx, blackboxTools[req.Op], args)
