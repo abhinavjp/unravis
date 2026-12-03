@@ -41,10 +41,10 @@ THE LIST FILE (JSON, at most 100 entries and 256 KiB; a list, or an object with 
   [{"name":"norfolk-live","connection":"Norfolk prod","database":"payroll","collection":"audit"}]
   name        the stable source id: 3 to 48 lowercase letters, digits and single hyphens (this is what 'sources list' and the audit commands call the source)
   connection  the name (as shown in the app) or the id of a connection that is already saved in Unravis, with its password
-  database    the database that holds the audit collection
+  database    the database that holds the audit collection (no space, and none of / \ . " $ * < > : | ? @)
   collection  the audit collection
   kind        optional, only "mongodb"
-  label       optional, a display name (up to 100 characters); the name is used when it is missing
+  label       optional, a display name (up to 100 characters, not an address); the name is used when it is missing
 The file never holds a password. A field that looks like a password, secret, token, key or address anywhere in the file (a "password" field, a "uri", a connection string) refuses the whole file with exit 2 and the value is never printed. Save the connection once in the app (it seals the password), then name it here. Unravis does not check that the saved connection's user is read-only: use a read-only user.
 
 OUTPUT: one line per entry with POS (its place in the file), NAME, STATUS and DETAIL. With -o json the same lines are data.results, with data.counts (entries for each status), data.links (saved source links now, or as they would be after a dry run), data.maxLinks (64) and data.maxOpen (8).
@@ -60,7 +60,7 @@ STATUS:
   failed              the link could not be written
 One bad entry never stops the others.
 
-LIMITS: up to 100 entries a file; up to 64 saved source links and 40 saved connections; up to 8 sources open at once. A dry run does not connect, so it cannot tell whether the collection exists or the connection works, and it cannot see a name that was removed earlier (opening it later is refused then).
+LIMITS: up to 100 entries a file; up to 64 saved source links and 40 saved connections; up to 8 sources open at once. A dry run does not connect, so it cannot tell whether the collection exists or the connection works, and it cannot see a name that was removed earlier (opening it later is refused then). Downgrading to an earlier build after saving more than 20 connections or 32 links makes that build set the file aside; keep a copy first.
 
 EXIT CODES: 0 everything is fine (saved, or nothing to change); 6 dry run, all entries pass and would be saved (add --yes); 7 at least one entry was refused (the others are still handled); 2 usage, an unreadable file, or a secret-like field; 3 the app is not running or saving is unavailable.`
 
