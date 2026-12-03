@@ -227,6 +227,26 @@ func TestImportListNeverEvictsWhenAnotherAddFillsTheListFirst(t *testing.T) {
 	}
 }
 
+// A database or a label that carries an address with a password is an entry-level problem on the server path too (a direct post skips
+// the command line's checks), and the value is never echoed or logged.
+func TestImportListRefusesAnAddressInDatabaseOrLabelWithoutEchoingIt(t *testing.T) {
+	e := newImportEnv(t)
+	address := "mongodb://u:" + importSentinel + "@h"
+	bad := ent(1, "norfolk-live", "saved-1", address, "audit")
+	badLabel := ent(2, "suffolk-live", "saved-1", "suffolk", "audit")
+	badLabel.Entry.Label = "x://u:" + importSentinel + "@h"
+	code, a, body := e.post(t, true, bad, badLabel)
+	if code != http.StatusOK || !equalStrings(statuses(a), []string{"invalid", "invalid"}) {
+		t.Fatalf("%d %v %s", code, statuses(a), body)
+	}
+	if strings.Contains(body, importSentinel) || strings.Contains(e.log.String(), importSentinel) {
+		t.Fatalf("the secret reached the answer or the log: %s", body)
+	}
+	if got, _ := e.links.List(); len(got) != 0 {
+		t.Fatalf("a refused entry wrote links: %+v", got)
+	}
+}
+
 func TestImportListRefusesAPasswordFieldAndNeverEchoesOrLogsASecret(t *testing.T) {
 	e := newImportEnv(t)
 	for _, field := range []string{"password", "uri", "connectionString", "token", "secret"} {

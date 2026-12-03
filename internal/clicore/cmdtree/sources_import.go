@@ -45,7 +45,7 @@ THE LIST FILE (JSON, at most 100 entries and 256 KiB; a list, or an object with 
   collection  the audit collection
   kind        optional, only "mongodb"
   label       optional, a display name (up to 100 characters, not an address); the name is used when it is missing
-The file never holds a password. A field that looks like a password, secret, token, key or address anywhere in the file (a "password" field, a "uri", a connection string) refuses the whole file with exit 2 and the value is never printed. Save the connection once in the app (it seals the password), then name it here. Unravis does not check that the saved connection's user is read-only: use a read-only user.
+The file never holds a password. A field whose name looks like a password, secret, token, key, certificate, cookie, user, host or address (a "password", "uri", "username" or "host" field), or whose name uses non-ASCII letters, anywhere in the file refuses the whole file with exit 2 and the value is never printed. Save the connection once in the app (it seals the password), then name it here. Unravis does not check that the saved connection's user is read-only: use a read-only user.
 
 OUTPUT: one line per entry with POS (its place in the file), NAME, STATUS and DETAIL. With -o json the same lines are data.results, with data.counts (entries for each status), data.links (saved source links now, or as they would be after a dry run), data.maxLinks (64) and data.maxOpen (8).
 STATUS:
