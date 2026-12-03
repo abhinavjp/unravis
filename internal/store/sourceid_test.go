@@ -124,7 +124,7 @@ func TestChosenNameIsNeverReusedForADifferentSource(t *testing.T) {
 	}
 }
 
-func TestRemovedRandomIDIsNotHandedOutAsAChosenName(t *testing.T) {
+func TestRemovedRandomIDIsNotHandedOutAsAChosenNameAndIsNotRemembered(t *testing.T) {
 	ctx := context.Background()
 	s := newNamedTestStore()
 	src, err := s.AddSource(ctx, input("mongodb://host", "db", "audit"))
@@ -134,9 +134,23 @@ func TestRemovedRandomIDIsNotHandedOutAsAChosenName(t *testing.T) {
 	if err := s.DeleteSource(ctx, src.ID); err != nil {
 		t.Fatal(err)
 	}
-	// A random id looks like a generated id, which a chosen name may not be; and the tombstone covers it anyway.
-	if _, err := s.AddSource(ctx, named(src.ID, "mongodb://host", "elsewhere", "audit")); err == nil {
-		t.Fatal("a removed random id was accepted as a chosen name")
+	// A generated id has the shape of 32 hex characters, which a chosen name may not have, so it is refused as an invalid name ...
+	if _, err := s.AddSource(ctx, named(src.ID, "mongodb://host", "elsewhere", "audit")); !errors.Is(err, audit.ErrSourceIDInvalid) {
+		t.Fatalf("a removed random id as a chosen name: err = %v, want ErrSourceIDInvalid", err)
+	}
+	// ... so nothing has to be remembered for it: only the names a person chose are kept after a source is removed.
+	if n := len(s.retired); n != 0 {
+		t.Fatalf("%d removed ids remembered for a source with a random id, want 0", n)
+	}
+	chosen, err := s.AddSource(ctx, named("norfolk-live", "mongodb://host", "norfolk", "audit"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteSource(ctx, chosen.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, kept := s.retired["norfolk-live"]; !kept || len(s.retired) != 1 {
+		t.Fatalf("remembered names = %v, want only norfolk-live", s.retired)
 	}
 }
 

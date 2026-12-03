@@ -26,10 +26,15 @@ type AuditRouter struct {
 	client   *Client
 	instance string
 
-	mu     sync.Mutex
-	held   map[string]audit.Source // sources the keeper opened for this Unravis, as last seen
-	down   bool                    // the last keeper call found it stopped (or something else on its pipe)
-	seated bool                    // the keeper has (or had) a seat for this Unravis
+	// named serializes the adds that choose a source name (the check of the name and the add that follows), so two requests for one
+	// name cannot both succeed. Adds without a chosen name do not take it. It is taken before mu, never while holding mu.
+	named sync.Mutex
+
+	mu      sync.Mutex
+	held    map[string]audit.Source // sources the keeper opened for this Unravis, as last seen
+	retired map[string]string       // chosen names of removed sources (either side), by name: the source's SelectionKey
+	down    bool                    // the last keeper call found it stopped (or something else on its pipe)
+	seated  bool                    // the keeper has (or had) a seat for this Unravis
 }
 
 // MaxAuditAnswer bounds one audit answer read from the keeper. The audit repository's own budgets keep real answers far below it
@@ -54,7 +59,27 @@ func NewAuditRouter(local audit.Repository, c *Client) *AuditRouter {
 		// Without randomness the instance is still unique per process start (the keeper also keys by process id).
 		copy(b[:], fmt.Sprintf("%016x", time.Now().UnixNano()))
 	}
-	return &AuditRouter{local: local, client: c, instance: hex.EncodeToString(b[:]), held: map[string]audit.Source{}}
+	return &AuditRouter{local: local, client: c, instance: hex.EncodeToString(b[:]), held: map[string]audit.Source{}, retired: map[string]string{}}
+}
+
+// nameRetiredForOther says whether a chosen name belonged to a removed source that is not the one now being opened. The local store
+// and the keeper each remember the names they removed themselves; this covers a name removed on one side and asked for on the other.
+// A source without a SelectionKey cannot be shown to be the same one, so it counts as another.
+func (r *AuditRouter) nameRetiredForOther(id, selectionKey string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	key, gone := r.retired[id]
+	return gone && (key == "" || key != selectionKey)
+}
+
+// retire remembers a removed source's chosen name (not a generated id, which is never handed out again anyway).
+func (r *AuditRouter) retire(id, selectionKey string) {
+	if audit.ValidateSourceID(id) != nil {
+		return
+	}
+	r.mu.Lock()
+	r.retired[id] = selectionKey
+	r.mu.Unlock()
 }
 
 // keeperUnreachable reports whether err means the keeper could not be used at all (stopped, an impostor, a dropped pipe).
@@ -181,6 +206,10 @@ func (r *AuditRouter) AddHeldSource(ctx context.Context, in audit.SourceInput) (
 	if in.Password != "" || in.SavedConnectionID == "" {
 		return audit.Source{}, fmt.Errorf("%w: the key keeper opens only a saved link, with the password it stores", audit.ErrInvalidInput)
 	}
+	if in.ID != "" {
+		r.named.Lock()
+		defer r.named.Unlock()
+	}
 	localItems, err := r.local.Sources(ctx)
 	if err != nil {
 		return audit.Source{}, err
@@ -220,6 +249,11 @@ func (r *AuditRouter) AddHeldSource(ctx context.Context, in audit.SourceInput) (
 			return audit.Source{}, errHeldDuplicate
 		}
 	}
+	if in.ID != "" && r.nameRetiredForOther(in.ID, src.SelectionKey) {
+		// The name was freed on this Unravis's side by a different source; the keeper could not know. Close what it just opened.
+		_ = r.client.Call(ctx, OpAuditDelete, AuditIDArgs{Instance: r.instance, ID: src.ID}, nil)
+		return audit.Source{}, audit.NewSourceIDTakenError()
+	}
 	r.mu.Lock()
 	r.held[src.ID] = src
 	r.down, r.seated = false, true
@@ -229,6 +263,10 @@ func (r *AuditRouter) AddHeldSource(ctx context.Context, in audit.SourceInput) (
 
 // AddSource opens a source in this Unravis (a typed password, or a link with none).
 func (r *AuditRouter) AddSource(ctx context.Context, in audit.SourceInput) (audit.Source, error) {
+	if in.ID != "" {
+		r.named.Lock()
+		defer r.named.Unlock()
+	}
 	localItems, err := r.local.Sources(ctx)
 	if err != nil {
 		return audit.Source{}, err
@@ -251,6 +289,11 @@ func (r *AuditRouter) AddSource(ctx context.Context, in audit.SourceInput) (audi
 	src, err := r.local.AddSource(ctx, in)
 	if err != nil {
 		return audit.Source{}, err
+	}
+	if in.ID != "" && r.nameRetiredForOther(in.ID, src.SelectionKey) {
+		// The name was freed on the keeper's side by a different source; the local store could not know.
+		_ = r.local.DeleteSource(ctx, src.ID)
+		return audit.Source{}, audit.NewSourceIDTakenError()
 	}
 	r.mu.Lock()
 	dup := false
@@ -320,20 +363,44 @@ func (r *AuditRouter) SourcesWithKeeper(ctx context.Context) ([]audit.Source, ma
 // DeleteSource removes a source on its side. A keeper that is not running has closed its sources already, so the source is only
 // forgotten here.
 func (r *AuditRouter) DeleteSource(ctx context.Context, id string) error {
-	if !r.isHeld(id) {
-		return r.local.DeleteSource(ctx, id)
+	r.mu.Lock()
+	held, isHeld := r.held[id]
+	r.mu.Unlock()
+	if !isHeld {
+		key := r.localSelectionKey(ctx, id)
+		if err := r.local.DeleteSource(ctx, id); err != nil {
+			return err
+		}
+		r.retire(id, key)
+		return nil
 	}
 	err := r.client.Call(ctx, OpAuditDelete, AuditIDArgs{Instance: r.instance, ID: id}, nil)
 	if err == nil || keeperUnreachable(err) {
+		r.retire(id, held.SelectionKey)
 		r.forget(id)
 		return nil
 	}
 	err = r.fromKeeper(err)
 	if errors.Is(err, audit.ErrNotFound) {
+		r.retire(id, held.SelectionKey)
 		r.forget(id)
 		return nil
 	}
 	return err
+}
+
+// localSelectionKey is the SelectionKey of a source opened in this Unravis, or "" when it is not listed.
+func (r *AuditRouter) localSelectionKey(ctx context.Context, id string) string {
+	items, err := r.local.Sources(ctx)
+	if err != nil {
+		return ""
+	}
+	for _, s := range items {
+		if s.ID == id {
+			return s.SelectionKey
+		}
+	}
+	return ""
 }
 
 /* ------------------------------------------------------------ reads */

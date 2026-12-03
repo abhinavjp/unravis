@@ -764,6 +764,43 @@ func TestChosenSourceNameSurvivesARestartThroughItsLink(t *testing.T) {
 	}
 }
 
+// BL-892: opening a collection again without typing its name does not quietly drop the name saved on its link.
+func TestBL892OpeningANamedCollectionWithoutTheNameKeepsTheNameOnItsLink(t *testing.T) {
+	saved := &reconnHistory{items: []history.Recent{savedRecent("saved-1", true)}, passwords: map[string]string{"saved-1": "stored-secret"}}
+	links := &reconnLinks{}
+	h := reconnectHandler(t, newReconnRepo(), saved, links)
+	in := audit.SourceInput{ID: "norfolk-live", Label: "Norfolk", ConnectionLabel: "Sandbox", URI: reconnAddress, Username: "reader", AuthSource: "admin", TLSMode: "system", SavedConnectionID: "saved-1", Database: "norfolk", Collection: "audit"}
+	if res := request(h, http.MethodPost, "/api/sources", addSourceBody(t, in), true); res.Code != http.StatusCreated {
+		t.Fatalf("add named = %d %s", res.Code, res.Body)
+	}
+
+	// After a restart nothing is open yet (the reconnect has not run); the person opens the same collection without the name.
+	h2 := reconnectHandler(t, newReconnRepo(), saved, links)
+	in.ID = ""
+	if res := request(h2, http.MethodPost, "/api/sources", addSourceBody(t, in), true); res.Code != http.StatusCreated {
+		t.Fatalf("add without the name = %d %s", res.Code, res.Body)
+	}
+	got, _ := links.List()
+	if len(got) != 1 || got[0].SourceID != "norfolk-live" {
+		t.Fatalf("the saved name was dropped: %+v", got)
+	}
+}
+
+// BL-892: a saved name that cannot be used again says so, and does not read as "could not be reached".
+func TestBL892ReconnectSaysWhenTheSavedNameIsTakenOrNotAllowed(t *testing.T) {
+	taken := reconnectWhy(fmt.Errorf("%w: %w", audit.ErrInvalidInput, audit.ErrSourceIDTaken))
+	if taken.action != actionFreeSource || !strings.Contains(taken.reason, "already used by another source") || strings.Contains(taken.reason, "reached") {
+		t.Errorf("taken: %+v", taken)
+	}
+	invalid := reconnectWhy(fmt.Errorf("%w: %w", audit.ErrInvalidInput, audit.ErrSourceIDInvalid))
+	if invalid.action != actionConnect || !strings.Contains(invalid.reason, "no longer allowed") || strings.Contains(invalid.reason, "reached") {
+		t.Errorf("invalid: %+v", invalid)
+	}
+	if got, _ := reconnectFailedReason([]tracingReconnectFail{{Name: "norfolk", Reason: taken.reason, Action: taken.action}}, []string{"norfolk"}); got != "Could not reconnect norfolk: the name saved for it is already used by another source. Remove a source, then press Start tracing again." {
+		t.Errorf("sentence = %q", got)
+	}
+}
+
 // BL-892: a taken or invalid chosen name is answered in plain words with its own code.
 func TestTakenAndInvalidSourceNamesAnswerInPlainWords(t *testing.T) {
 	repo := newReconnRepo(audit.Source{ID: "norfolk-live", Database: "norfolk", Collection: "audit", SelectionKey: "key-norfolk-audit"})

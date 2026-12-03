@@ -357,6 +357,9 @@ var auditKinds = []struct {
 	{"limit", audit.ErrLimit},
 	{"not-found", audit.ErrNotFound},
 	{"source-exists", audit.ErrDuplicate},
+	// A chosen source name that is taken or breaks the rules. Both also carry ErrInvalidInput, so "invalid" travels with them.
+	{"source-name-taken", audit.ErrSourceIDTaken},
+	{"source-name-invalid", audit.ErrSourceIDInvalid},
 	{"invalid", audit.ErrInvalidInput},
 	{"timeout", context.DeadlineExceeded},
 	{"canceled", context.Canceled},

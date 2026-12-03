@@ -200,7 +200,11 @@ func (s *Store) DeleteSource(ctx context.Context, id string) error {
 		return errSourceNotFound
 	}
 	delete(s.sources, id)
-	s.retired[id] = p.identity
+	if audit.ValidateSourceID(id) == nil {
+		// Only a chosen name is remembered. A generated id (32 hex characters) can never be asked for as a name, so keeping it would
+		// only grow the map.
+		s.retired[id] = p.identity
+	}
 	delete(s.perSource, id)
 	p.shared.refs--
 	var closeClient clientHandle

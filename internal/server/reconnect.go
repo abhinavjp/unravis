@@ -233,7 +233,7 @@ func (h *handler) noteOpenedNamedSource(item audit.Source, chosenID, savedID str
 		link.SourceID = chosenID
 	}
 	if savedID != "" {
-		_ = h.links.Add(link)
+		h.saveLink(link)
 		return
 	}
 	conn.Password, conn.SavedConnectionID, conn.URI = "", "", addressWithout(conn.URI, conn.Password)
@@ -244,6 +244,24 @@ func (h *handler) noteOpenedNamedSource(item audit.Source, chosenID, savedID str
 	}
 	h.reconn.mu.Unlock()
 	h.promotePending()
+}
+
+// saveLink writes a link for a source that was just opened. A link replaces the earlier link of the same saved connection, database and
+// collection; when the source was opened without a name and that earlier link carried a chosen name, the name stays on the link, so
+// opening the collection again without typing the name does not quietly give up the name the person chose (BL-892). The source in this
+// session keeps its random id; after a restart it comes back under the name.
+func (h *handler) saveLink(link sourcelinks.Link) {
+	if link.SourceID == "" {
+		if all, err := h.links.List(); err == nil {
+			for _, prior := range all {
+				if prior.SourceID != "" && linkKey(prior) == linkKey(link) {
+					link.SourceID = prior.SourceID
+					break
+				}
+			}
+		}
+	}
+	_ = h.links.Add(link)
 }
 
 // promotePending links the sources added from typed details to the saved connection with the same address, once there is one.
@@ -269,7 +287,7 @@ func (h *handler) promotePending() {
 		for _, rec := range recents {
 			if sameAddress(rec, p.address) {
 				p.link.SavedConnectionID = rec.ID
-				_ = h.links.Add(p.link)
+				h.saveLink(p.link)
 				matched = true
 				break
 			}
@@ -630,6 +648,13 @@ func reconnectWhy(err error) reconnectFail {
 	var ce *audit.ConnectionError
 	var we *keeper.WireError
 	switch {
+	case errors.Is(err, audit.ErrSourceIDTaken):
+		// The saved name is held by another source that is open now. The fix is to remove that source (the name then frees up), not to
+		// retype a password. The action is one of the four the screen already knows.
+		return reconnectFail{reason: "the name saved for it is already used by another source", action: actionFreeSource}
+	case errors.Is(err, audit.ErrSourceIDInvalid):
+		// The name no longer passes the rules (they can only tighten). Opening the source again by hand gives it a new link.
+		return reconnectFail{reason: "the name saved for it is no longer allowed", action: actionConnect}
 	case errors.As(err, &ce) && ce != nil && strings.TrimSpace(ce.Message) != "":
 		return reconnectFail{reason: plainReason(ce.Message), action: actionConnect}
 	case errors.Is(err, keeper.ErrNotRunning):

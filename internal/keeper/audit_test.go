@@ -105,7 +105,20 @@ func (f *fakeHosted) AddSource(_ context.Context, in audit.SourceInput) (audit.S
 	if prefix == "" {
 		prefix = "kept"
 	}
-	src := audit.Source{ID: fmt.Sprintf("%s-%d", prefix, f.next), Label: in.Label, Database: in.Database, Collection: in.Collection, SelectionKey: in.Database + "/" + in.Collection}
+	id := fmt.Sprintf("%s-%d", prefix, f.next)
+	if in.ID != "" {
+		// Like the real store: a chosen name must be valid and not held by another source here.
+		if err := audit.ValidateSourceID(in.ID); err != nil {
+			return audit.Source{}, err
+		}
+		for _, s := range f.sources {
+			if s.ID == in.ID {
+				return audit.Source{}, audit.NewSourceIDTakenError()
+			}
+		}
+		id = in.ID
+	}
+	src := audit.Source{ID: id, Label: in.Label, Database: in.Database, Collection: in.Collection, SelectionKey: in.Database + "/" + in.Collection}
 	if leak == "answer" {
 		src.Label = "opened with " + in.Password
 	}
