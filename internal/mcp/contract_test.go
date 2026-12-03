@@ -37,14 +37,15 @@ func TestBL893InitializeReportsVersionContractAndToolNames(t *testing.T) {
 	for _, item := range resultOf(t, w.request("tools/list", ""))["tools"].([]any) {
 		listed = append(listed, item.(map[string]any)["name"].(string))
 	}
-	if len(listed) != 13 || !reflect.DeepEqual(announced, listed) {
+	if len(listed) != len(ToolNames(false)) || !reflect.DeepEqual(announced, listed) {
 		t.Fatalf("initialize tools %v differ from tools/list %v", announced, listed)
 	}
 }
 
 func TestToolNamesAreNamesOnly(t *testing.T) {
 	plain, code := ToolNames(false), ToolNames(true)
-	if len(plain) != 13 || len(code) != 15 || !reflect.DeepEqual(code[:13], plain) || code[13] != ToolTypes || code[14] != ToolExecute {
+	n := len(plain)
+	if n == 0 || len(code) != n+2 || !reflect.DeepEqual(code[:n], plain) || code[n] != ToolTypes || code[n+1] != ToolExecute {
 		t.Fatalf("plain %v, code %v", plain, code)
 	}
 	name := regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
@@ -101,5 +102,22 @@ func TestBL893ChangelogMatchesContract(t *testing.T) {
 	}
 	if got := namesOf("Code mode adds:"); !reflect.DeepEqual(got, all[13:]) {
 		t.Errorf("changelog Code mode adds: %v\nserver tools:            %v\n%s", got, all[13:], hint)
+	}
+}
+
+// BL-893: the code-mode server announces the same names in initialize as it lists in tools/list, in the same order.
+func TestCodeModeInitializeAnnouncesToolList(t *testing.T) {
+	on := dialCaller(t, &fakeCaller{}, true)
+	init := on.handshake()
+	caps, _ := resultOf(t, init)["capabilities"].(map[string]any)
+	extra, _ := caps["experimental"].(map[string]any)
+	u, _ := extra["unravis"].(map[string]any)
+	raw, _ := u["tools"].([]any)
+	var announced []string
+	for _, n := range raw {
+		announced = append(announced, n.(string))
+	}
+	if listed := listedNames(t, on); len(announced) == 0 || !reflect.DeepEqual(announced, listed) || !reflect.DeepEqual(announced, ToolNames(true)) {
+		t.Fatalf("initialize announces %v, tools/list has %v, catalog %v", announced, listed, ToolNames(true))
 	}
 }
