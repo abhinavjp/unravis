@@ -240,4 +240,5 @@ Every new UI feature has its CLI, MCP and Code mode equivalent, or a written rea
 1. **Prototype:** the prototype notes carry a "Parity" line: the CLI command, MCP tool and Code mode binding that do what this screen does (names are enough; real ones come in step 9). A screen with no equivalent says why. The goldfish reviewer is not asked about this; the owner decides it.
 2. **Build brief:** the brief to the builder lists the same three, so the CLI, MCP and Code mode parts are built with the screen, in the same pull request or in one named in the backlog (`Group:` items; the UI part stays off by default until all parts are ready).
 3. **Pull request:** the body has the "## Parity" section. CI fails a web UI change without it (`tools/ci/check-parity-answer.mjs`). A new `/api` route has its line in `internal/server/testdata/parity-routes.txt`.
-4. **Review:** the fresh reviewer checks the answer is true (THREAD-GATE section 4, "Parity"). A reason such as "not needed" is rejected.
+4. **Help:** each CLI command, MCP tool and Code mode function named in the Parity answer is self-documenting (help text, example, tool and input descriptions); the tests in `docs/ci/COMPLETENESS-GATES.md` ("Help an AI can read") enforce it.
+5. **Review:** the fresh reviewer checks the answer is true (THREAD-GATE section 4, "Parity"). A reason such as "not needed" is rejected.

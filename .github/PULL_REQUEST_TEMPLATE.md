@@ -15,6 +15,7 @@
 - [ ] UI change: matches the approved prototype, or deviations are listed and approved (list them under "Deviations" below; docs/prototypes/PIPELINE.md step 9). Otherwise: "no UI change"
 - [ ] Reachable: a person gets to what this builds by clicks from the home screen, and a Playwright test that starts at the home screen follows that path (CLI or MCP only: the test that makes the call). Or this is `backend only`: not ticked, not in What's new (fill the field below)
 - [ ] Parity: if this changes the web UI, the "## Parity" section below names the CLI, MCP and Code mode equivalent (or `no: <reason>` or `later: BL-id`). Otherwise: "no UI change"
+- [ ] Help: every new CLI command, MCP tool or Code mode function has help text an AI can use alone (Short line, example, flag usage, tool and input descriptions)
 - [ ] Part of a split feature (backend, prototype, UI)? The same `Group:` is on every part in docs/BACKLOG.md; this PR stays on a feature branch or behind an off-by-default `Flag:` until all parts are ready. Otherwise: "not a grouped feature"
 
 ## Click path from the home screen
