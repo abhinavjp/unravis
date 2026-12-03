@@ -190,7 +190,7 @@ export const BBW_TEXT = {
   // Two sentences, one per case (BBFLOW-17): the "nothing to choose" one is used only when the screen offers no choice.
   'sql.allRecorded': (n: number): string => 'All ' + n + ' figures are recorded. There is nothing to choose here.',
   'sql.allRecordedChoose': (n: number): string => 'All ' + n + ' figures are recorded on their own. The only thing to choose is how far to look beyond them.',
-  // The figures themselves sit behind one fold so the one choice on this step (the starting point) is on screen first (BBFLOW-19 fidelity pass).
+  // The figures themselves sit behind one fold so the one choice on this step (the starting point) is on screen first (fidelity pass against the approved prototype).
   'sql.showFigures': (n: number): string => 'Show the ' + n + ' figures that are read',
   'sql.automaticPc': 'Recorded on its own if SQL Server runs on this PC.',
   'sql.automaticPack': 'Recorded on its own if SQL Server runs on the server.',
