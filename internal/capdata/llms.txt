@@ -76,7 +76,7 @@ Names ending in * are required. Start with audit_get_guide, then audit_list_sour
   example: {"id":"bb-000000000000000000000000","start":"2026-12-01T09:00:00Z","end":"2026-12-01T10:00:00Z"}
   limits: window of at most 24 hours; at most 6 Blackbox calls a minute, one at a time. refuses: dump contents, read keys, folders and network addresses
 
-## Command line (23 commands)
+## Command line (26 commands)
 unravis.exe in the bin folder of the install (it is on the PATH after setup) is the command line; the app itself is the unravis.exe one folder up. Add -o json for data, -o jsonl for long lists, --request FILE for a whole request as JSON. Most commands talk to the running app.
 - unravis app start --headless - Start the app with no window, for the command line and the shell to use [changes: starts the app with no window, for this Windows user]
 - unravis app status - Say whether the app runs and what it is
@@ -90,7 +90,10 @@ unravis.exe in the bin folder of the install (it is on the PATH after setup) is 
 - unravis audit slowest --result-id ID - The slowest completed requests of the comparison (a live read of metadata) [needs: app, result] [same as audit_get_slowest]
 - unravis audit timeline --result-id ID --api-key KEY - One group's timeline and baseline statistics (from the stored comparison) [needs: app, result] [same as audit_get_timeline]
 - unravis audit timelines compare --result-id ID --api-key KEY [--api-key KEY ...] - Compare 1 to 8 groups on aligned time slots (from the stored comparison) [needs: app, result] [same as audit_compare_timelines]
+- unravis blackbox events --id ID --start T --end T - Event counts, crash dumps, gaps and markers of one Blackbox over a window (a live read) [needs: app, blackbox]
 - unravis blackbox inspect --offline --input PATH - Read a Blackbox recording from disk, with no running app, and say what it holds
+- unravis blackbox series --id ID --start T --end T --group NAME - Host measurements of one Blackbox over a window, downsampled (a live read) [needs: app, blackbox]
+- unravis blackbox status [--id ID] - Status and recorder facts of the saved Blackboxes (a live read) [needs: app, blackbox]
 - unravis capabilities - Print what an AI tool can use: the MCP tools, the commands and code mode
 - unravis cases list - List the cases of the running app (the same list as its window) [needs: app]
 - unravis cases show ID - Show one case: dates, size, counts and history (no key text, path or ledger text) [needs: app, case]

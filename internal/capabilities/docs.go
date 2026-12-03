@@ -182,6 +182,24 @@ var cmdDocs = map[string]cmdDoc{
 		Example: "unravis audit timelines compare --result-id <resultId> --api-key <apiKey> -o json",
 		Limits:  []string{"1 to 8 groups"},
 	},
+	"blackbox status": {
+		Needs:   []string{"blackbox"},
+		Example: "unravis blackbox status -o json",
+		Limits:  []string{"at most 6 Blackbox calls a minute, one at a time", "the list is cached for 30 seconds"},
+		Refuses: []string{"read keys, folders, network addresses and recorder log lines"},
+	},
+	"blackbox series": {
+		Needs:   []string{"blackbox"},
+		Example: "unravis blackbox series --id <blackbox-id> --start 2026-12-01T09:00:00Z --end 2026-12-01T10:00:00Z --group host -o json",
+		Limits:  []string{"window of at most 24 hours", "1 to 120 points (60 by default) and 1 to 4 groups", "at most 40 lines", "at most 6 Blackbox calls a minute, one at a time"},
+		Refuses: []string{"read keys, folders, network addresses and recorder log lines"},
+	},
+	"blackbox events": {
+		Needs:   []string{"blackbox"},
+		Example: "unravis blackbox events --id <blackbox-id> --start 2026-12-01T09:00:00Z --end 2026-12-01T10:00:00Z -o json",
+		Limits:  []string{"window of at most 24 hours", "at most 6 Blackbox calls a minute, one at a time"},
+		Refuses: []string{"dump contents, read keys, folders and network addresses"},
+	},
 	"blackbox inspect": {
 		Example: "unravis blackbox inspect --offline --input <recording-file> --summary -o json",
 		Limits:  []string{"reads one recording file from disk; no app and no network", "the file may be at most 256 MiB by default (--max-bytes)"},
