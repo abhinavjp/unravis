@@ -301,6 +301,9 @@ type AuditAddArgs struct {
 type AuditIDArgs struct {
 	Instance string `json:"instance"`
 	ID       string `json:"id"`
+	// Discard asks the keeper to close a source it opened a moment ago without reserving its name (audit.SourceDiscarder), because the
+	// router refused it. A keeper that does not know the field refuses the call; the router then falls back to a plain delete.
+	Discard bool `json:"discard,omitempty"`
 }
 
 // AuditArgs is every audit read: the seat and the typed input of the audit package's own call.
@@ -671,7 +674,11 @@ func (b *Backend) auditDelete(ctx context.Context, c *Call) (any, error) {
 		return nil, errNoAuditSource
 	}
 	defer release()
-	return struct{}{}, scrubbed(s.repo.DeleteSource(ctx, a.ID), b.Audit.secretsOf(s, ""))
+	remove := s.repo.DeleteSource
+	if d, ok := s.repo.(audit.SourceDiscarder); ok && a.Discard {
+		remove = d.DiscardSource
+	}
+	return struct{}{}, scrubbed(remove(ctx, a.ID), b.Audit.secretsOf(s, ""))
 }
 
 func (b *Backend) auditClose(_ context.Context, c *Call) (any, error) {

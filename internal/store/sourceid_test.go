@@ -82,6 +82,7 @@ func TestAddSourceRefusesInvalidChosenNames(t *testing.T) {
 	bad := []string{
 		"ab", strings.Repeat("a", 49), "Norfolk-Live", "norfolk live", "norfolk_live", "-norfolk", "norfolk-", "nor--folk",
 		"norfolk/live", "..", "schema", "stats", "demo-west", "demo", "null",
+		"sql-held", "blackbox", // lanes of the tracing screen that are not audit sources
 		"0123456789abcdef0123456789abcdef", // the shape of a generated id
 		"nörfolk",
 	}
@@ -193,5 +194,36 @@ func TestChosenNameComesBackInAFreshStore(t *testing.T) {
 	src, err := second.AddSource(ctx, named("norfolk-live", "mongodb://host", "norfolk", "audit"))
 	if err != nil || src.ID != "norfolk-live" {
 		t.Fatalf("fresh store: %+v, %v", src, err)
+	}
+}
+
+// A source that was opened and then refused straight away is discarded, not removed: its name is not reserved for it, so the source the
+// name really belongs to can still be opened under it. A plain removal does reserve the name.
+func TestDiscardedSourceDoesNotReserveItsName(t *testing.T) {
+	ctx := context.Background()
+	s := newNamedTestStore()
+	if _, err := s.AddSource(ctx, named("norfolk-live", "mongodb://host", "suffolk", "audit")); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DiscardSource(ctx, "norfolk-live"); err != nil {
+		t.Fatal(err)
+	}
+	if items, _ := s.Sources(ctx); len(items) != 0 {
+		t.Fatalf("%d sources still open after the discard", len(items))
+	}
+	if n := len(s.retired); n != 0 {
+		t.Fatalf("a discarded source left %d reservations", n)
+	}
+	if src, err := s.AddSource(ctx, named("norfolk-live", "mongodb://host", "norfolk", "audit")); err != nil || src.ID != "norfolk-live" {
+		t.Fatalf("the name's owner was refused after a discard: %+v, %v", src, err)
+	}
+	if err := s.DeleteSource(ctx, "norfolk-live"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.AddSource(ctx, named("norfolk-live", "mongodb://host", "suffolk", "audit")); !errors.Is(err, audit.ErrSourceIDTaken) {
+		t.Fatalf("a removed name went to a different source: %v", err)
+	}
+	if err := s.DiscardSource(ctx, "no-such-source"); !errors.Is(err, audit.ErrNotFound) {
+		t.Fatalf("discarding an unknown source: %v", err)
 	}
 }

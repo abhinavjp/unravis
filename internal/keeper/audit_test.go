@@ -66,6 +66,18 @@ type fakeHosted struct {
 	next      int
 	closed    int
 	prefix    string
+	discarded []string
+}
+
+// DiscardSource closes a source without remembering its name, like the real store's. It records what was discarded.
+func (f *fakeHosted) DiscardSource(ctx context.Context, id string) error {
+	if err := f.DeleteSource(ctx, id); err != nil {
+		return err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.discarded = append(f.discarded, id)
+	return nil
 }
 
 var rollupAt = time.Date(2026, 10, 1, 9, 30, 0, 0, time.UTC)

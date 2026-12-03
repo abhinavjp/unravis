@@ -27,6 +27,7 @@ import (
 	"api-audit-explorer/internal/ledger"
 	"api-audit-explorer/internal/power"
 	"api-audit-explorer/internal/sessionproof"
+	"api-audit-explorer/internal/sourcelinks"
 )
 
 const (
@@ -760,6 +761,9 @@ func (h *handler) addSource(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	conn := audit.ConnectionInput{URI: input.URI, Username: input.Username, Password: input.Password, AuthSource: input.AuthSource, TLSMode: input.TLSMode, CACertificate: input.CACertificate, SavedConnectionID: input.SavedConnectionID}
+	if h.refuseNameSavedElsewhere(w, input) {
+		return
+	}
 	if ka, isKeeper := h.repo.(keeperAudit); isKeeper {
 		k, proceed := h.heldMongo(w, conn)
 		if !proceed {
@@ -784,10 +788,47 @@ func (h *handler) addSource(w http.ResponseWriter, r *http.Request) {
 		writeSourceAddError(w, err)
 		return
 	}
+	if !h.keptChosenName(w, input.ID, item) {
+		return
+	}
 	h.rollups.clear()
 	h.noteOpenedNamedSource(item, input.ID, conn.SavedConnectionID, conn)
 	h.event(r, "source_added", "source_id", item.ID)
 	writeJSON(w, http.StatusCreated, item, maxResponseBytes)
+}
+
+// refuseNameSavedElsewhere answers 409 and returns true when the request asks for a source name that a saved link of a different source
+// holds. That source may not be open now (the key keeper or Unravis may just have started), so the repository cannot know about it. The
+// check runs before anything is opened, so a refusal leaves nothing behind.
+func (h *handler) refuseNameSavedElsewhere(w http.ResponseWriter, input audit.SourceInput) bool {
+	if input.ID == "" || audit.ValidateSourceID(input.ID) != nil {
+		return false // no name, or a name the repository refuses with its own answer
+	}
+	holder, held := h.otherLinkHoldingName(input.ID, sourcelinks.Link{SavedConnectionID: input.SavedConnectionID, Database: input.Database, Collection: input.Collection})
+	if !held {
+		return false
+	}
+	writeJSON(w, http.StatusConflict, struct {
+		Error string `json:"error"`
+		Code  string `json:"code"`
+	}{sourceNameSavedText(&nameSavedElsewhereError{name: input.ID, holder: holder}), "source-name-taken"}, 4096)
+	return true
+}
+
+// keptChosenName checks that a source opened for a request that chose a name carries that name. When it does not (a repository that
+// ignored the name), the source is closed again and the person is told plainly, rather than left with a source they cannot find under the
+// name they chose. It returns true when the request may go on.
+func (h *handler) keptChosenName(w http.ResponseWriter, chosen string, item audit.Source) bool {
+	if chosen == "" || item.ID == chosen {
+		return true
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), requestTimeout)
+	defer cancel()
+	if err := h.repo.DeleteSource(ctx, item.ID); err != nil {
+		slog.Warn("a source opened under a different name than the one asked for could not be closed again; remove it from the sources list", "source", item.ID, "error", err)
+	}
+	writeError(w, http.StatusInternalServerError, "The source could not be opened under the name you chose, so it was not added. Try again, or choose a different name.")
+	return false
 }
 
 func (h *handler) deleteSource(w http.ResponseWriter, r *http.Request, id string) {

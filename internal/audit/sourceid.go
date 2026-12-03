@@ -1,6 +1,7 @@
 package audit
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -32,6 +33,8 @@ var reservedSourceIDs = map[string]bool{
 	"schema": true, "fields": true, "coverage": true, "stats": true, "sources": true, "source": true, "api": true,
 	"all": true, "none": true, "null": true, "undefined": true, "new": true, "default": true, "admin": true, "system": true,
 	"local": true, "demo": true,
+	// Ids the tracing screen already uses for lanes that are not audit sources (the SQL Query Store lane and the black box).
+	"sql-held": true, "blackbox": true,
 }
 
 // ValidateSourceID checks a chosen source id. The empty string is not valid here: callers treat "" as "no name chosen".
@@ -78,4 +81,12 @@ func isGeneratedSourceID(id string) bool {
 // NewSourceIDTakenError is the error a repository returns for a taken name: ErrInvalidInput and ErrSourceIDTaken both match it.
 func NewSourceIDTakenError() error {
 	return fmt.Errorf("%w: %w", ErrInvalidInput, ErrSourceIDTaken)
+}
+
+// SourceDiscarder is implemented by a repository that can close a source it has only just opened, without remembering its name. A
+// repository remembers the name of every source it removes, so the name cannot later be given to a different customer (the tombstone).
+// A source that was opened and refused straight away (the name turned out to belong to someone else on the other side of the router)
+// was never given to anybody, so it must not leave a tombstone that would also refuse the source the name does belong to.
+type SourceDiscarder interface {
+	DiscardSource(ctx context.Context, id string) error
 }

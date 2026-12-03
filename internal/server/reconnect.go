@@ -250,6 +250,10 @@ func (h *handler) noteOpenedNamedSource(item audit.Source, chosenID, savedID str
 // collection; when the source was opened without a name and that earlier link carried a chosen name, the name stays on the link, so
 // opening the collection again without typing the name does not quietly give up the name the person chose (BL-892). The source in this
 // session keeps its random id; after a restart it comes back under the name.
+//
+// A name is saved on one link only. When another source's link already holds the name (the person chose it for a different source
+// before), this link does not take it, neither from the request nor from its own earlier link: two links with one name could not both
+// be reopened under it.
 func (h *handler) saveLink(link sourcelinks.Link) {
 	if link.SourceID == "" {
 		if all, err := h.links.List(); err == nil {
@@ -261,7 +265,88 @@ func (h *handler) saveLink(link sourcelinks.Link) {
 			}
 		}
 	}
+	if link.SourceID != "" {
+		if _, held := h.otherLinkHoldingName(link.SourceID, link); held {
+			link.SourceID = ""
+		}
+	}
 	_ = h.links.Add(link)
+}
+
+// nameSavedElsewhereError is a source name that a saved link of a different source already holds. It is a taken name (it answers
+// errors.Is for audit.ErrSourceIDTaken), but the person cannot free it by removing an open source, so it is worded on its own.
+type nameSavedElsewhereError struct {
+	name   string
+	holder sourcelinks.Link
+}
+
+func (e *nameSavedElsewhereError) Error() string {
+	return "the name " + e.name + " is already saved for " + describeLink(e.holder)
+}
+
+func (e *nameSavedElsewhereError) Is(target error) bool {
+	return target == audit.ErrSourceIDTaken || target == audit.ErrInvalidInput
+}
+
+// describeLink names a saved link for the person: the connection's name when it has one, and the database and collection.
+func describeLink(l sourcelinks.Link) string {
+	where := strings.Trim(l.Database+" / "+l.Collection, " /")
+	name := strings.TrimSpace(l.ConnectionLabel)
+	if name == "" {
+		name = strings.TrimSpace(l.Label)
+	}
+	switch {
+	case name != "" && where != "":
+		return name + " (" + where + ")"
+	case name != "":
+		return name
+	case where != "":
+		return where
+	}
+	return "another saved source"
+}
+
+// sourceNameSavedText is the answer to adding a source under a name that a saved link of another source holds.
+func sourceNameSavedText(e *nameSavedElsewhereError) string {
+	return "The name " + e.name + " is already saved for " + describeLink(e.holder) + ". Choose a different name, or open that source and remove it to free the name."
+}
+
+// otherLinkHoldingName finds a saved link that keeps name for a different source than own. Links are listed oldest first and the
+// oldest keeps the name: a link that comes after own's own place in the list is not a holder. Two links are one source when they share
+// a saved connection, database and collection, or (when both are known) a SelectionKey. A link list that cannot be read finds nothing:
+// the repository still refuses a name that is open or was removed for another source.
+func (h *handler) otherLinkHoldingName(name string, own sourcelinks.Link) (sourcelinks.Link, bool) {
+	if h.links == nil || name == "" {
+		return sourcelinks.Link{}, false
+	}
+	all, err := h.links.List()
+	if err != nil {
+		return sourcelinks.Link{}, false
+	}
+	for _, l := range all {
+		if linkKey(l) == linkKey(own) {
+			break // own's own place: the links after it are newer, so they do not hold the name against it
+		}
+		if sameSavedSource(l, own) {
+			continue
+		}
+		if l.SourceID == name {
+			return l, true
+		}
+	}
+	return sourcelinks.Link{}, false
+}
+
+// sameSavedSource says whether two links are for one source. A link made from typed details has no saved connection yet, so it is the
+// same as another link when only the database and collection can be compared.
+func sameSavedSource(a, b sourcelinks.Link) bool {
+	if linkKey(a) == linkKey(b) {
+		return true
+	}
+	if a.SelectionKey != "" && a.SelectionKey == b.SelectionKey {
+		return true
+	}
+	return (a.SavedConnectionID == "" || b.SavedConnectionID == "") && a.Database == b.Database && a.Collection == b.Collection
 }
 
 // promotePending links the sources added from typed details to the saved connection with the same address, once there is one.
@@ -552,6 +637,11 @@ func linkIsOpen(l sourcelinks.Link, items []audit.Source) bool {
 // openSavedLink opens one link with the saved connection's stored password. It is addSource without the HTTP request: a password the
 // key keeper holds is used in the keeper, any other is read from the saved connections here.
 func (h *handler) openSavedLink(ctx context.Context, l sourcelinks.Link, rec history.Recent) error {
+	if holder, held := h.otherLinkHoldingName(l.SourceID, l); held {
+		// Two saved links carry one name (saved before a name could be held by one link only). The older link keeps it; this one is not
+		// opened under it, so a removal of this source cannot take the name away from the older link.
+		return &nameSavedElsewhereError{name: l.SourceID, holder: holder}
+	}
 	in := audit.SourceInput{
 		ID:              l.SourceID,
 		ConnectionLabel: l.ConnectionLabel, Label: l.Label, URI: rec.URI, Username: rec.Username, AuthSource: rec.AuthSource,
@@ -647,10 +737,16 @@ func (h *handler) currentReconnectFailures() []tracingReconnectFail {
 func reconnectWhy(err error) reconnectFail {
 	var ce *audit.ConnectionError
 	var we *keeper.WireError
+	var saved *nameSavedElsewhereError
 	switch {
+	case errors.As(err, &saved):
+		// Another saved source keeps this name and was connected first. Nothing open can be removed to free it; connecting this one again by
+		// hand gives it a new link, without the name. The action is one of the four the screen already knows.
+		return reconnectFail{reason: "its saved name " + saved.name + " is also saved for " + describeLink(saved.holder) + "; connecting it again by hand gives it a new name", action: actionConnect}
 	case errors.Is(err, audit.ErrSourceIDTaken):
-		// The saved name is held by another source that is open now. The fix is to remove that source (the name then frees up), not to
-		// retype a password. The action is one of the four the screen already knows.
+		// The saved name is held by another source that is open now, or was removed in this session for a different source. Removing the
+		// open source frees the name; a name freed this way stays reserved for its own source until Unravis restarts. The action is one
+		// of the four the screen already knows.
 		return reconnectFail{reason: "the name saved for it is already used by another source", action: actionFreeSource}
 	case errors.Is(err, audit.ErrSourceIDInvalid):
 		// The name no longer passes the rules (they can only tighten). Opening the source again by hand gives it a new link.

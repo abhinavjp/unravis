@@ -186,8 +186,19 @@ func (s *Store) AddSource(ctx context.Context, in audit.SourceInput) (audit.Sour
 	return p.source, nil
 }
 
-// DeleteSource removes a profile and closes its connection when no profile shares it.
+// DeleteSource removes a profile and closes its connection when no profile shares it. A chosen name stays reserved for the source that
+// held it (see DiscardSource for the one case where it does not).
 func (s *Store) DeleteSource(ctx context.Context, id string) error {
+	return s.removeSource(ctx, id, true)
+}
+
+// DiscardSource removes a profile that was only just opened and is being refused, without reserving its name, so the name stays free for
+// the source it really belongs to (audit.SourceDiscarder). Everything else about it is DeleteSource.
+func (s *Store) DiscardSource(ctx context.Context, id string) error {
+	return s.removeSource(ctx, id, false)
+}
+
+func (s *Store) removeSource(ctx context.Context, id string, reserveName bool) error {
 	s.addMu.Lock()
 	defer s.addMu.Unlock()
 	if err := ctx.Err(); err != nil {
@@ -200,7 +211,7 @@ func (s *Store) DeleteSource(ctx context.Context, id string) error {
 		return errSourceNotFound
 	}
 	delete(s.sources, id)
-	if audit.ValidateSourceID(id) == nil {
+	if reserveName && audit.ValidateSourceID(id) == nil {
 		// Only a chosen name is remembered. A generated id (32 hex characters) can never be asked for as a name, so keeping it would
 		// only grow the map.
 		s.retired[id] = p.identity
