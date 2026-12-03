@@ -268,7 +268,7 @@ func TestBlackboxReadErrors(t *testing.T) {
 	}{
 		{"bad id", t0("blackbox", "status", "--id", "bb-short"), 2, "INVALID_ARGUMENT"},
 		{"uppercase id", t0("blackbox", "status", "--id", "BB-0123456789ABCDEF01234567"), 2, "INVALID_ARGUMENT"},
-		{"unknown id", t0("blackbox", "status", "--id", "bb-ffffffffffffffffffffffff"), 0, "NOT_FOUND"},
+		{"unknown id", t0("blackbox", "status", "--id", "bb-ffffffffffffffffffffffff"), 5, "NOT_FOUND"},
 		{"end before start", t0("blackbox", "events", "--id", bbCLIID, "--start", bbEnd, "--end", bbStart), 2, "INVALID_ARGUMENT"},
 		{"window over 24 hours", t0("blackbox", "events", "--id", bbCLIID, "--start", "2026-12-01T00:00:00Z", "--end", "2026-12-02T00:00:01Z"), 2, "INVALID_ARGUMENT"},
 		{"series window over 24 hours", t0("blackbox", "series", "--id", bbCLIID, "--start", "2026-11-01T00:00:00Z", "--end", "2026-12-01T00:00:00Z", "--group", "host"), 2, "INVALID_ARGUMENT"},
@@ -341,7 +341,7 @@ func TestBlackboxReadsAreRateLimited(t *testing.T) {
 		}
 	}
 	r := o.run("blackbox", "events", "--id", bbCLIID, "--start", bbStart, "--end", bbEnd, "--json")
-	if r.code == 0 || errCode(t, r) != "OWNER_BUSY" {
+	if r.code != 3 || errCode(t, r) != "OWNER_BUSY" {
 		t.Fatalf("the 7th call: %+v", r)
 	}
 	if d.hitCount() != 6 {

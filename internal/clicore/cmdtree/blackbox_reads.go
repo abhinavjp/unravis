@@ -25,14 +25,14 @@ const (
 
 // bbExits says what the exit code is, for the --help of every one of the three verbs, so the help is enough on its own.
 const bbExits = "\n\nExit codes: 0 done; 2 a flag or value is wrong (a missing flag, a bad time, a window over 24 hours, an unknown group); 3 the Unravis app is not running or not reachable, " +
-	"or the call limit was hit (OWNER_BUSY: wait a minute and run it again); 4 not allowed; 5 no Blackbox with that id (NOT_FOUND); 6 stopped or timed out; 1 an internal error. " +
-	"With -o json the same code is in error.code of the printed envelope."
+	"or the call limit was hit (OWNER_BUSY: wait a minute and run it again); 4 not allowed (for example the case is locked); 5 the thing asked for is gone or not found (NOT_FOUND: no Blackbox has that id; also an answer too large or a version that does not fit); " +
+	"6 stopped or timed out; 1 an internal error. With -o json a failure prints an envelope whose error.code is the name (INVALID_ARGUMENT, NOT_FOUND, OWNER_BUSY and so on), and the exit code is the number above."
 
 var blackboxStatusSpec = readSpec{op: "blackbox.status", use: "status [--id ID]", short: "Status and recorder facts of the saved Blackboxes (a live read)",
 	long: "Lists every saved Blackbox with its state, how many samples it holds and when it last recorded, or with --id one Blackbox, which is checked once. " +
-		"Read only. At most 6 Blackbox calls a minute are allowed, one at a time, and the list is cached for 30 seconds, the same as for an AI tool on this PC. " +
+		"Read only. At most 6 Blackbox calls a minute are allowed, one at a time, and the list is cached for 30 seconds. These are the limits of the AI tool of the same name, but they are counted separately from an AI tool's own server. " +
 		"Give the same arguments as one JSON object with --request FILE (or - for the input).\n\n" +
-		"Output: one row per Blackbox. ID is what the other two verbs take as --id; KIND is the type of host it watches;STATE says if it is recording, and why not if it is not; " +
+		"Output: one row per Blackbox. ID is what the other two verbs take as --id; NAME is the name of the Blackbox (from its recorder, or typed when it was added); KIND is how the recording is reached (folder, share or url); STATE says if it is recording, and why not if it is not; " +
 		"SAMPLES is how many measurements it holds; LAST SAMPLE is the time of the newest one (UTC); GAPS is how many breaks the recording has; FREE % is the free space left for the recording. " +
 		"A column with nothing to show is left out. With no Blackbox saved it says so and exits 0. With -o json it prints the same data as the MCP tool blackbox_get_status (items[] with id, name, kind, state, stateReason, facts)." +
 		bbExits + "\n\nExamples:\n  unravis blackbox status\n  unravis blackbox status --id bb-0123456789abcdef01234567 -o json",
@@ -46,7 +46,7 @@ var blackboxSeriesSpec = readSpec{op: "blackbox.series", use: "series --id ID --
 		"Read only; at most 6 Blackbox calls a minute, one at a time. Give the same arguments as one JSON object with --request FILE (or - for the input).\n\n" +
 		"Output: a header with the window, the seconds each point covers and how many samples were read, then one row per line: LINE (its key), GROUP, LABEL, UNIT, POINTS (how many values), " +
 		"and the MIN, AVG, MAX and LAST value over the window. Then the coverage per group: READ samples read, MISSING with no reading, SLOW and BUSY (the host was slow or busy while reading) and PARTIAL (read in part). " +
-		"Then the processes with their peak CPU %. A line that says the answer was cut means the 40-line limit was reached. With -o json it prints the same data as the MCP tool blackbox_get_series " +
+		"Then one row per PROCESS with its PEAK CPU %. A line that says the answer was cut means the 40-line limit was reached. With -o json it prints the same data as the MCP tool blackbox_get_series " +
 		"(lines[].points are [time in ms, average, lowest, highest])." +
 		bbExits + "\n\nExamples:\n  unravis blackbox series --id bb-0123456789abcdef01234567 --start 2026-12-01T08:00:00Z --end 2026-12-01T10:00:00Z --group host --group http\n  unravis blackbox series --id bb-0123456789abcdef01234567 --start 2026-12-01T08:00:00Z --end 2026-12-01T09:00:00Z --group host --points 12 -o json",
 	flags: []fieldFlag{{"id", "id", bbIDUsage, kString, true}, {"start", "start", bbStartUsage, kTime, true}, {"end", "end", bbEndUsage, kTime, true},
@@ -59,11 +59,24 @@ var blackboxEventsSpec = readSpec{op: "blackbox.events", use: "events --id ID --
 		"Dump names, gap causes and marker kinds come from the monitored host. Read only; at most 6 Blackbox calls a minute, one at a time. " +
 		"Give the same arguments as one JSON object with --request FILE (or - for the input).\n\n" +
 		"Output: a header with the window and the Blackbox state, then a section for each kind that has rows. Event ids: CHANNEL, EVENT ID, LEVEL and COUNT (how often it was logged). " +
-		"Dumps: crash dump NAME, SIZE in bytes, MTIME and the TARGET process. Gaps: FROM, TO, SECONDS and the CAUSE of a break in the recording. Markers: the time and KIND of a marker. " +
+		"Crash dumps: NAME of the dump file, its size in BYTES, the TIME it was written and the TARGET process. Gaps: FROM, TO, SECONDS and the CAUSE of a break in the recording. Markers: the TIME and KIND of a marker. " +
 		"Host breaks: FROM, TO and SECONDS of a break on the monitored host. When nothing was recorded it says so and exits 0. With -o json it prints the same data as the MCP tool blackbox_get_events." +
 		bbExits + "\n\nExamples:\n  unravis blackbox events --id bb-0123456789abcdef01234567 --start 2026-12-01T08:00:00Z --end 2026-12-01T10:00:00Z\n  unravis blackbox events --id bb-0123456789abcdef01234567 --start 2026-12-01T08:00:00Z --end 2026-12-01T10:00:00Z -o json",
 	flags: []fieldFlag{{"id", "id", bbIDUsage, kString, true}, {"start", "start", bbStartUsage, kTime, true}, {"end", "end", bbEndUsage, kTime, true}},
 	table: blackboxEventsTable}
+
+// The column names of the tables. The --help of each verb explains every one of them, and a test checks that it does.
+var (
+	bbStatusHeader   = []string{"ID", "NAME", "KIND", "STATE", "SAMPLES", "LAST SAMPLE", "GAPS", "FREE %"}
+	bbLineHeader     = []string{"LINE", "GROUP", "LABEL", "UNIT", "POINTS", "MIN", "AVG", "MAX", "LAST"}
+	bbCoverageHeader = []string{"GROUP", "READ", "MISSING", "SLOW", "BUSY", "PARTIAL"}
+	bbProcessHeader  = []string{"PROCESS", "PEAK CPU %"}
+	bbEventIDHeader  = []string{"CHANNEL", "EVENT ID", "LEVEL", "COUNT"}
+	bbDumpHeader     = []string{"NAME", "BYTES", "TIME", "TARGET"}
+	bbGapHeader      = []string{"FROM", "TO", "SECONDS", "CAUSE"}
+	bbMarkerHeader   = []string{"TIME", "KIND"}
+	bbBreakHeader    = []string{"FROM", "TO", "SECONDS"}
+)
 
 func blackboxReadSpecs() []readSpec {
 	return []readSpec{blackboxStatusSpec, blackboxSeriesSpec, blackboxEventsSpec}
@@ -142,7 +155,7 @@ func blackboxStatusTable(w io.Writer, data json.RawMessage) error {
 		}
 		rows[i] = row
 	}
-	h, rows := dropEmpty([]string{"ID", "NAME", "KIND", "STATE", "SAMPLES", "LAST SAMPLE", "GAPS", "FREE %"}, rows)
+	h, rows := dropEmpty(bbStatusHeader, rows)
 	return clicore.WriteTable(w, h, rows)
 }
 
@@ -221,7 +234,7 @@ func blackboxSeriesTable(w io.Writer, data json.RawMessage) error {
 			}
 			rows[i] = row
 		}
-		h, rows := dropEmpty([]string{"LINE", "GROUP", "LABEL", "UNIT", "POINTS", "MIN", "AVG", "MAX", "LAST"}, rows)
+		h, rows := dropEmpty(bbLineHeader, rows)
 		if err := clicore.WriteTable(w, h, rows); err != nil {
 			return err
 		}
@@ -234,7 +247,7 @@ func blackboxSeriesTable(w io.Writer, data json.RawMessage) error {
 		for i, g := range d.Groups {
 			rows[i] = []string{g.Group, itoa(g.Read), itoa(g.Missing), itoa(g.Slow), itoa(g.Busy), itoa(g.Partial)}
 		}
-		if err := clicore.WriteTable(w, []string{"GROUP", "READ", "MISSING", "SLOW", "BUSY", "PARTIAL"}, rows); err != nil {
+		if err := clicore.WriteTable(w, bbCoverageHeader, rows); err != nil {
 			return err
 		}
 	}
@@ -246,7 +259,7 @@ func blackboxSeriesTable(w io.Writer, data json.RawMessage) error {
 		for i, p := range d.Processes {
 			rows[i] = []string{p.Name, num2(p.PeakCPUPct)}
 		}
-		if err := clicore.WriteTable(w, []string{"PROCESS", "PEAK CPU %"}, rows); err != nil {
+		if err := clicore.WriteTable(w, bbProcessHeader, rows); err != nil {
 			return err
 		}
 	}
@@ -332,11 +345,11 @@ func blackboxEventsTable(w io.Writer, data json.RawMessage) error {
 		header []string
 		rows   [][]string
 	}{
-		{"Event ids (counts only):", []string{"CHANNEL", "EVENT ID", "LEVEL", "COUNT"}, ev},
-		{"Crash dumps:", []string{"NAME", "BYTES", "TIME", "TARGET"}, du},
-		{"Gaps in the recording:", []string{"FROM", "TO", "SECONDS", "CAUSE"}, ga},
-		{"Markers:", []string{"TIME", "KIND"}, ma},
-		{"Host breaks:", []string{"FROM", "TO", "SECONDS"}, hb},
+		{"Event ids (counts only):", bbEventIDHeader, ev},
+		{"Crash dumps:", bbDumpHeader, du},
+		{"Gaps in the recording:", bbGapHeader, ga},
+		{"Markers:", bbMarkerHeader, ma},
+		{"Host breaks:", bbBreakHeader, hb},
 	} {
 		h, rows := dropEmpty(s.header, s.rows)
 		if len(s.rows) > 0 {

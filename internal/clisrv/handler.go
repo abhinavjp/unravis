@@ -243,8 +243,8 @@ func (s *server) run(parent context.Context, req request) (answer, int) {
 		data, cerr = s.d.Backend.Call(ctx, row.Tool, args)
 	case blackboxTools[req.Op] != "":
 		// The three read-only Blackbox verbs run the very tool code of the MCP bridge (blackbox_get_*), with its limits (a 24 hour window,
-		// 1 to 120 points, 1 to 4 groups, 6 calls a minute, one at a time) and its allow-list of fields: the bridge is shared, so the
-		// rate limit is shared with the person's own AI tool.
+		// 1 to 120 points, 1 to 4 groups, 6 calls a minute, one at a time) and its allow-list of fields: the count is
+		// shared among the command line and Code Mode in this process, and counted separately from an AI tool's own stdio server.
 		data, cerr = s.d.Backend.Call(ctx, blackboxTools[req.Op], args)
 	case req.Op == "app.status":
 		data, cerr = s.appStatus(args)

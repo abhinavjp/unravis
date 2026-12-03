@@ -95,8 +95,6 @@ func TestHello(t *testing.T) {
 	}
 }
 
-// Deny by default: every row of the matrix that the human command line may not run is refused with PERMISSION_DENIED before any
-// handler runs, and an operation with no row does not exist.
 // The three Blackbox reads run the tools of the MCP bridge, with the arguments as they came and no others.
 func TestBlackboxReadsRunTheMCPTools(t *testing.T) {
 	var tools []string
@@ -129,6 +127,8 @@ func TestBlackboxReadsRunTheMCPTools(t *testing.T) {
 	}
 }
 
+// Deny by default: every row of the matrix that the human command line may not run is refused with PERMISSION_DENIED before any
+// handler runs, and an operation with no row does not exist.
 func TestGateIsTheMatrix(t *testing.T) {
 	called := false
 	h := newHandler(fakeBackend{func(context.Context, string, json.RawMessage) (any, *clicore.Error) {
