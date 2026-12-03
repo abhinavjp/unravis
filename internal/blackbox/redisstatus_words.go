@@ -40,12 +40,12 @@ var redisSay = map[string]string{ //nolint:gosec // sentences for the owner, not
 	RedisWordNoPasswordNeeded: "Redis is being recorded. It does not ask for a password.",
 	RedisPasswordNeeded:       "Redis asks for a password and the recorder has none saved. Make a read-only user for the recorder and save its password in Unravis.",
 	RedisPasswordRefused:      "Redis refused the saved password. Check it, or make a read-only user for the recorder and save that one.",
-	RedisDown:                 "Redis is not answering on this PC right now. The recorder will look again shortly.",
+	RedisDown:                 "Redis is not answering on this machine right now. The recorder will look again shortly.",
 	RedisNotTrusted:           "A program that is not an installed Redis service is using the Redis port, so the recorder sent no password to it.",
 	RedisDenied:               "Redis let the recorder in, but this user may not read the Redis figures. Give it read-only rights with the script below.",
 	RedisWordTooOldForUser:    "This Redis is older than version 6, which has no separate users. The recorder signs in with a password only: save the Redis password in Unravis.",
-	RedisWordNotInstalled:     "Redis is not installed on this PC.",
-	RedisWordUnknown:          "The recorder has not reported on Redis yet. If Redis is not on this PC, nothing is needed.",
+	RedisWordNotInstalled:     "Redis is not installed on this machine.",
+	RedisWordUnknown:          "The recorder has not reported on Redis yet. If Redis is not on this machine, nothing is needed.",
 }
 
 // redisSayVersionUnknown replaces the sentence while the recorder has not read the Redis version: before version 6 there
