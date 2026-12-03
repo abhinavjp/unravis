@@ -12,9 +12,9 @@ import (
 	"api-audit-explorer/internal/version"
 )
 
-// BL-892: the initialize reply names the build's version and carries the contract version and the tool names, and the names are the ones
+// BL-893: the initialize reply names the build's version and carries the contract version and the tool names, and the names are the ones
 // tools/list returns (they come from the same catalog).
-func TestBL892InitializeReportsVersionContractAndToolNames(t *testing.T) {
+func TestBL893InitializeReportsVersionContractAndToolNames(t *testing.T) {
 	old := version.Version
 	t.Cleanup(func() { version.Version = old })
 	version.Version = "1.2.3-test"
@@ -55,8 +55,8 @@ func TestToolNamesAreNamesOnly(t *testing.T) {
 	}
 }
 
-// BL-892: a tool added, removed or renamed without a new section in docs/mcp/CHANGELOG.md and a ContractVersion bump fails here.
-func TestBL892ChangelogMatchesContract(t *testing.T) {
+// BL-893: a tool added, removed or renamed without a new section in docs/mcp/CHANGELOG.md and a ContractVersion bump fails here.
+func TestBL893ChangelogMatchesContract(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join("..", "..", "docs", "mcp", "CHANGELOG.md"))
 	if err != nil {
 		t.Fatal(err)
