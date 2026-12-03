@@ -51,7 +51,7 @@ func everyScript() []script {
 }
 
 // Static: every offered script passes the run-twice lint, and the lint is not asleep (each kind has a script with a statement it actually checks).
-func TestEveryOfferedScriptIsSafeToRunTwice(t *testing.T) {
+func TestBBSC1EveryOfferedScriptIsSafeToRunTwice(t *testing.T) {
 	for _, s := range everyScript() {
 		var bad []string
 		switch s.kind {
