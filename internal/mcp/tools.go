@@ -330,6 +330,8 @@ func (b *Bridge) call(ctx context.Context, name string, raw json.RawMessage) (an
 		return b.blackboxSeries(ctx, raw)
 	case "blackbox_get_events":
 		return b.blackboxEvents(ctx, raw)
+	case "blackbox_get_coverage":
+		return b.blackboxCoverage(ctx, raw)
 	default:
 		return nil, coded(CodeInternal, "unknown tool; only the advertised read-only audit tools are available")
 	}

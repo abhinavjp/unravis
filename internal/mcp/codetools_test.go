@@ -54,7 +54,7 @@ func TestToolsListWithAndWithoutCode(t *testing.T) {
 	for _, d := range allTools() {
 		ten = append(ten, d["name"].(string))
 	}
-	if len(ten) != 13 {
+	if len(ten) != 14 {
 		t.Fatalf("the catalog has %d tools", len(ten))
 	}
 	off := dialCaller(t, &fakeCaller{}, false)
@@ -65,7 +65,7 @@ func TestToolsListWithAndWithoutCode(t *testing.T) {
 	on := dialCaller(t, &fakeCaller{}, true)
 	initOn := on.handshake()
 	got := listedNames(t, on)
-	if len(got) != 15 || strings.Join(got[:13], ",") != strings.Join(ten, ",") || got[13] != ToolTypes || got[14] != ToolExecute {
+	if n := len(ten); len(got) != n+2 || strings.Join(got[:n], ",") != strings.Join(ten, ",") || got[n] != ToolTypes || got[n+1] != ToolExecute {
 		t.Errorf("with code: %v", got)
 	}
 	if a, b := resultOf(t, initOff)["instructions"], resultOf(t, initOn)["instructions"]; a == b || a != serverInstructions || b != serverInstructionsCode {

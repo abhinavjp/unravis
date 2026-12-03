@@ -4,7 +4,20 @@ What changed in the tools the Unravis MCP server offers, one section per contrac
 
 **When to bump** (`ContractVersion` in `internal/mcp/contract.go`): add 1 when a tool is added, removed or renamed, or when its input or output changes in a way an existing caller could trip over (a new required argument, a removed or retyped field). A new optional argument or a clearer description needs no bump. A bump needs a new section here, newest first, in the exact format below; never edit an older section. `TestBL893ChangelogMatchesContract` (`internal/mcp/contract_test.go`) fails when the newest section's number is not `ContractVersion`, or when its tool lists differ from the tools the server registers. The test compares names only; a schema change under the same names is for the author to bump and the reviewer to check.
 
-Format of a section, read by the test: a `## Contract N` heading, a `Tools:` line (the thirteen tools, in the order `tools/list` returns them) and a `Code mode adds:` line (the two tools a code-mode server adds after them), each name in backticks, then free text.
+Format of a section, read by the test: a `## Contract N` heading, a `Tools:` line (the tools, in the order `tools/list` returns them) and a `Code mode adds:` line (the two tools a code-mode server adds after them), each name in backticks, then free text.
+
+## Contract 2
+
+RC wish list R2 and R7: Blackbox reads by host name and UTC window, with citable ids and explicit gaps, and a coverage tool.
+
+- New tool `blackbox_get_coverage`: per Blackbox (or one host) and per data type (host metrics, processes, events, SQL), the first and last record time in UTC, the lag now, a gaps count and `stale` (newest record older than 5 minutes).
+- New optional argument `host` (the Blackbox name, which is the Salt minion id) on `blackbox_get_status`, `blackbox_get_series`, `blackbox_get_events` and `blackbox_get_coverage`, beside `id`. Exactly one of the two; an unknown or ambiguous host is an error that lists the choices. `id` is no longer a required property of series and events (the tool still needs one of the two).
+- `start` and `end` are RFC3339 times with a zone; a time without a zone is refused, never read as UTC. Every time in an answer is RFC3339 UTC.
+- Series and events answers: `id`, `hostName` and `timeZone` fields; a `recordId` on each line, gap, dump, marker and event id count; series lines list their missing stretches in `gaps`, and the series answer lists the recorder's own `gaps`. A missing stretch is a gap, never zero.
+
+Tools: `audit_get_activity`, `audit_get_guide`, `audit_list_sources`, `audit_compare`, `audit_get_groups`, `audit_get_timeline`, `audit_compare_timelines`, `audit_get_requests`, `audit_get_slowest`, `audit_get_breakdown`, `blackbox_get_status`, `blackbox_get_series`, `blackbox_get_events`, `blackbox_get_coverage`
+
+Code mode adds: `unravis_types`, `unravis_execute`
 
 ## Contract 1
 
