@@ -36,3 +36,13 @@ Prototype: `web/prototype/blackbox-status-PROTOTYPE.html`. Research: `docs/proto
 
 ## Open questions for nachi
 - Should the SQL card have its own "Stop SQL recording" button? The recorder can only be stopped as a whole today; the prototype matches that. (Raised by the clumsy-user reviewer, round 2.)
+
+## Round 2 feedback (2026-12-03, on the prototype, nachi's words)
+- [ ] 1. Redis: "I clicked on Save. It's not going back to the main list, so I had to click on Check Connection explicitly. Instead, on Save, we can just do the Check Connection by default and then automatically go for Save. If it doesn't, just give a warning or just block it." Same for Mongo and SQL (saved SQL login and recorder's Windows login).
+- [ ] 2. "When there are multiple issues, the card system needs to improve again. Same card system where everything is working, and then give red over there ... positive/negative layout consistent. If needed, increase the size of the pop-up."
+- [ ] 3. "Analyze whether this is enough information without being too cluttered, monotonous, complicated, intimidating."
+- [ ] 4. "Is there a way to change the recorder settings? Capture more or less, not just for the recorder but for each and every card. Research it."
+
+## Round 3 feedback (2026-12-03 13:32 UTC, nachi's words)
+- [ ] 5. Help where help is needed, only when a check fails or a permission is missing, never every time. Example: the SQL service is there but the login lacks permission; give the script needed, and the script must raise no error when run twice (an `IF NOT EXISTS` style guard before CREATE LOGIN, check before GRANT or ALTER). Same pattern for everything the recorder offers (Redis, Mongo, Windows, service rights).
+- [ ] 6. Help is a guided tour: slow, steady, gradual, one step at a time, not everything at once. Not always an accordion or a slideshow: a pop-up, a separate pop-up or another style, chosen by research. Show it for SQL permission missing, Redis auth failed, Mongo auth failed, service not running. Copy button for each script, and an "I ran it, check again" button.

@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Visual style: the Unravis app shell as it is (same tokens, fonts, outlined buttons, chips); the Open status pop-up becomes a one-line health headline, big cards only for what needs you, small quiet tiles for the rest, details one click deeper. Calm card grid, one signal colour for problems, never colour alone. -->
+<!-- Visual style: the Unravis app shell as it is (same tokens, fonts, outlined buttons, chips); the Open status pop-up shows one headline and one fixed grid of eight identical cards that never move; a problem card turns red, never colour alone. Round 3: save runs the check first; capture settings per card are a PROPOSAL. -->
 <html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
@@ -54,18 +54,25 @@ ul { padding: 0; list-style: none; }
 .proto button[aria-pressed="true"] { background: #1a1400; color: #fff6d6; }
 .proto button:focus-visible { outline: 2px solid #1a1400; outline-offset: 2px; }
 .proto-note { max-width: 80ch; }
+.proto-note p { margin: 0 0 6px; }
 
 .win { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; isolation: isolate; background: var(--bg); }
 .shell-bar { flex: none; display: flex; align-items: center; justify-content: space-between; height: var(--header-h); padding: 0 var(--space-4); border-bottom: 1px solid var(--line); background: var(--surface); }
 .shell-bar strong { letter-spacing: .02em; }
 .shell-body { flex: 1; min-height: 0; padding: var(--space-6); color: var(--text-2); overflow: auto; }
 
-.btn { user-select: none; min-height: 36px; padding: 4px 14px; border: 1px solid var(--control-line); border-radius: var(--radius-sm); background: transparent; display: inline-flex; align-items: center; gap: 6px; }
+.btn { user-select: none; min-height: 40px; padding: 4px 14px; border: 1px solid var(--control-line); border-radius: var(--radius-sm); background: transparent; display: inline-flex; align-items: center; gap: 6px; }
 .btn:hover { border-color: var(--accent); }
 .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
 .btn.quiet { border-color: transparent; color: var(--text-2); text-decoration: underline; text-underline-offset: 3px; }
 .btn.danger { border-color: var(--bad); color: var(--bad); }
-.btn:disabled { opacity: .55; cursor: not-allowed; }
+.btn:disabled, .btn[aria-disabled="true"] { opacity: .55; cursor: not-allowed; }
+.checked { font-size: 13px; color: var(--text); padding: var(--space-2) var(--space-3); background: var(--surface-2); border-left: 4px solid var(--control-line); border-radius: var(--radius-sm); }
+.showpw { display: flex; align-items: center; gap: var(--space-2); min-height: 40px; font-size: 13px; color: var(--text-2); cursor: pointer; }
+.showpw input { width: 18px; height: 18px; margin: 0; }
+.copied { font-size: 13px; font-weight: 600; color: var(--tone-ok); align-self: center; }
+.result.idle { border-left-color: var(--pending); } .result.idle .r-ico { color: var(--text-2); }
+.proto-controls > #pbtn { display: none; }
 
 /* The Blackbox side panel: the screen the pop-up opens from. */
 .drawer { max-width: 560px; margin: 0 auto; display: grid; gap: var(--space-4); }
@@ -80,7 +87,7 @@ ul { padding: 0; list-style: none; }
 
 /* The pop-up. */
 .scrim { position: absolute; inset: 0; z-index: 10; background: var(--scrim); display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; padding: var(--space-4); }
-.pop { width: min(760px, 100%); max-height: 100%; display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); box-shadow: 0 18px 60px rgb(0 0 0 / 40%); }
+.pop { width: min(980px, 100%); min-height: min(616px, 100%); max-height: 100%; display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); box-shadow: 0 18px 60px rgb(0 0 0 / 40%); }
 .pop-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-5); border-bottom: 1px solid var(--line); }
 .pop-head h2 { font-size: 18px; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .pop-body { flex: 1; min-height: 0; overflow: auto; padding: var(--space-5); display: grid; gap: var(--space-5); align-content: start; }
@@ -89,6 +96,7 @@ ul { padding: 0; list-style: none; }
 .foot-r { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); }
 .foot-l { display: flex; gap: var(--space-2); }
 #res:empty { display: none; }
+#res.reserve:empty { display: block; min-height: 40px; }
 #res .result { animation: flash .5s var(--ease); }
 @keyframes flash { from { background: var(--surface-2); } }
 .ask { font-size: 13px; color: var(--text); margin-right: var(--space-2); }
@@ -101,37 +109,38 @@ ul { padding: 0; list-style: none; }
 .pop-foot .notebox { max-height: 112px; overflow: auto; }
 
 /* The headline: the one thing to read first. */
-.headline { display: flex; align-items: flex-start; gap: var(--space-4); padding: var(--space-4) var(--space-5); border: 1px solid var(--line); border-left-width: 6px; border-radius: var(--radius-sm); background: var(--surface-2); }
+.headline { display: flex; align-items: center; gap: var(--space-4); min-height: 84px; padding: var(--space-4) var(--space-5); border: 1px solid var(--line); border-left-width: 6px; border-radius: var(--radius-sm); background: var(--surface-2); }
 .headline.good { border-left-color: var(--tone-ok); } .headline.warn { border-left-color: var(--warn); } .headline.bad { border-left-color: var(--bad); }
 .headline .big-ico { flex: none; width: 32px; height: 32px; }
 .headline .big-ico svg { width: 32px; height: 32px; }
+.headline.idle { border-left-color: var(--pending); } .headline.idle .big-ico { color: var(--text-2); }
 .headline.good .big-ico { color: var(--tone-ok); } .headline.warn .big-ico { color: var(--warn); } .headline.bad .big-ico { color: var(--bad); }
 .headline h3 { font-size: 20px; line-height: 1.25; color: var(--text); }
-.headline p { color: var(--text-2); font-size: 13px; margin-top: 2px; }
+.headline p { color: var(--text-2); font-size: 13px; margin-top: 2px; min-height: 20px; }
+.headline p.ok-line { color: var(--tone-ok); font-weight: 600; display: flex; align-items: center; gap: 6px; }
+.headline p.ok-line svg { width: 14px; height: 14px; flex: none; }
 .sec-title { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-2); display: flex; align-items: center; gap: var(--space-2); }
 .sec { display: grid; gap: var(--space-3); }
 
-/* A card that needs you is big and carries its own button. A card that is fine is small and quiet. */
-.need { display: grid; gap: var(--space-2); padding: var(--space-4); border: 1px solid var(--line); border-left-width: 4px; border-radius: var(--radius-sm); background: var(--surface); }
-.need.warn { border-left-color: var(--warn); } .need.bad { border-left-color: var(--bad); }
-.need-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
-.need-head strong { font-size: 15px; }
-.need p { font-size: 13px; color: var(--text-2); }
-.need-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-1); }
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: var(--space-3); }
-.tile { width: 100%; height: 100%; text-align: left; display: grid; gap: 2px; align-content: start; padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); min-height: 88px; }
-.tile:hover { border-color: var(--accent); }
-.tile-top { display: flex; align-items: center; gap: var(--space-2); color: var(--text-2); font-size: 12px; font-weight: 600; }
+/* Eight identical cards in a fixed order. A calm card is plain. A problem card is red (border, bar, tint, chip word). */
+.grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-3); }
+.card { width: 100%; height: 136px; text-align: left; display: grid; grid-template-rows: auto auto 1fr; gap: 6px; align-content: start; padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); overflow: hidden; }
+.card:hover { border-color: var(--control-line); }
+.card:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.card.bad { border-color: var(--bad); box-shadow: inset 4px 0 0 var(--bad); background: var(--surface-2); background: color-mix(in srgb, var(--bad) 9%, var(--surface)); padding-left: calc(var(--space-3) + 4px); }
+.card.warn { border-color: var(--warn); box-shadow: inset 4px 0 0 var(--warn); background: var(--surface-2); background: color-mix(in srgb, var(--warn) 9%, var(--surface)); padding-left: calc(var(--space-3) + 4px); }
+.card-top { display: flex; align-items: center; gap: var(--space-2); color: var(--text); font-size: 14px; font-weight: 600; }
+.card-line { font-size: 12px; line-height: 1.4; color: var(--text-2); display: -webkit-box; -webkit-line-clamp: 4; line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; align-self: start; }
+.card .chip { justify-self: start; white-space: normal; padding: 1px 8px; gap: 4px; line-height: 1.35; }
+.chip.idle { color: var(--text-2); }
 svg.t { width: 16px; height: 16px; flex: none; }
-.tile-num { font-size: 18px; font-weight: 600; color: var(--text); line-height: 1.3; }
-.tile-sub { font-size: 12px; color: var(--text-2); }
 .state { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; }
 .state svg { width: 14px; height: 14px; }
 .state.good { color: var(--tone-ok); } .state.warn { color: var(--warn); } .state.bad { color: var(--bad); } .state.idle { color: var(--text-2); }
 .chev { margin-left: auto; display: inline-flex; color: var(--text-2); }
 .chev svg { width: 16px; height: 16px; }
-.tile:hover .chev { color: var(--accent); }
-.q { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--control-line); background: transparent; font-size: 12px; line-height: 1; color: var(--text-2); }
+.card:hover .chev { color: var(--text); }
+.q { display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--control-line); background: transparent; font-size: 12px; line-height: 1; color: var(--text-2); }
 .helpbox { padding: var(--space-2) var(--space-3); background: var(--surface-2); border-radius: var(--radius-sm); font-size: 12px; color: var(--text-2); }
 
 /* Detail view. */
@@ -163,22 +172,160 @@ svg.t { width: 16px; height: 16px; flex: none; }
 .r-ico { flex: none; display: inline-flex; margin-top: 2px; }
 .r-ico svg { width: 16px; height: 16px; }
 .result.good .r-ico { color: var(--tone-ok); } .result.bad .r-ico { color: var(--bad); }
+@media (max-width: 859px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.hl-sub { display: block; }
+.detail-wrap { max-width: 640px; width: 100%; justify-self: center; display: grid; gap: var(--space-5); }
+.cap { border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); }
+.cap > summary, .cap-custom > summary { list-style: none; cursor: pointer; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-height: 40px; padding: 6px var(--space-3); font-weight: 600; }
+.cap > summary::-webkit-details-marker, .cap-custom > summary::-webkit-details-marker { display: none; }
+.cap > summary::before, .cap-custom > summary::before { content: ""; width: 7px; height: 7px; border-right: 2px solid var(--text-2); border-bottom: 2px solid var(--text-2); transform: rotate(-45deg); flex: none; margin-right: 4px; }
+.cap[open] > summary::before, .cap-custom[open] > summary::before { transform: rotate(45deg); }
+.cap-body { display: grid; gap: var(--space-3); padding: 0 var(--space-3) var(--space-3); }
+.presets { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); border: 0; margin: 0; padding: 0; min-width: 0; }
+.presets legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.pre { display: grid; gap: 2px; align-content: start; padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); cursor: pointer; background: var(--surface); }
+.pre:has(input:checked) { border-color: var(--accent); background: var(--surface-2); }
+.pre-top { display: flex; align-items: center; gap: var(--space-2); font-weight: 600; }
+.pre small { color: var(--text-2); font-size: 12px; margin-left: 26px; }
+.cap-custom { border-top: 1px solid var(--line); }
+.cap-custom > summary { padding-left: 0; font-weight: 500; color: var(--text-2); }
+.cap-fields { display: grid; gap: var(--space-3); padding-bottom: var(--space-2); }
+.cap-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.cap-status { font-size: 13px; color: var(--text-2); }
+.cap-status.good { color: var(--tone-ok); font-weight: 600; }
+.cap-status.bad { color: var(--bad); font-weight: 600; }
+.cap-status:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cap-clean:has(.cap-status:empty) { display: none; }
+.pbar { position: sticky; bottom: calc(-1 * var(--space-5)); z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin: 0 calc(-1 * var(--space-3)) calc(-1 * var(--space-3)); padding: var(--space-3); background: var(--surface); border-top: 1px solid var(--line); }
+.tag.on { border-color: var(--tone-ok); color: var(--tone-ok); }
+.wz-h:has(input:disabled) { cursor: default; color: var(--text-2); }
+.wz-h:has(input:disabled):hover { background: none; }
+.foot-r .any { display: inline-flex; }
+.presets.p2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 859px) { .presets, .presets.p2 { grid-template-columns: 1fr; } }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.gd { display: grid; gap: var(--space-2); }
+.gd-card { background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: var(--space-4); }
+.gd-page { padding: 0; }
+.g-count { margin: 0; font-size: 12px; font-weight: 600; color: var(--text-2); }
+.g-title { margin: 0; font-size: 16px; }
+.g-title:focus { outline: none; }
+.g-title:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.g-why, .g-do, .g-small { margin: 0; font-size: 14px; }
+.g-do { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.g-small { font-size: 12px; color: var(--text-2); }
+.g-still, .g-done, .g-fixed { margin: 0; display: flex; align-items: flex-start; gap: var(--space-2); font-size: 13px; font-weight: 600; }
+.g-still { color: var(--bad); }
+.g-done, .g-fixed { color: var(--tone-ok); }
+.g-fixed { padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-left: 4px solid var(--tone-ok); border-radius: var(--radius-sm); }
+.g-fixed:focus { outline: none; }
+.g-fixed:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.g-still svg, .g-done svg, .g-fixed svg { flex: none; width: 16px; height: 16px; margin-top: 2px; }
+.g-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
+.fold > summary { cursor: pointer; min-height: 36px; display: flex; align-items: center; font-size: 13px; color: var(--text-2); }
+.fold > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.gd .code { max-height: 200px; overflow: auto; }
+.fold.btnfold > summary { width: fit-content; min-height: 40px; padding: 4px 14px; border: 1px solid var(--control-line); border-radius: var(--radius-sm); color: var(--text); font-weight: 600; gap: 8px; }
+.fold.btnfold > summary::after { content: ""; width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); margin-top: -3px; }
+.fold.btnfold[open] > summary::after { transform: rotate(-135deg); margin-top: 3px; }
+.fold.btnfold > summary:hover { border-color: var(--accent); }
+.fold.btnfold > .code { margin-top: var(--space-2); }
+/* What to record: one panel for the four cards, copied from the Place Blackbox wizard's Record step. */
+.wz-pre { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); border: 0; margin: 0; padding: 0; min-width: 0; }
+.wz-pre legend { padding: 0; margin-bottom: var(--space-2); font-size: 13px; font-weight: 600; color: var(--text); }
+.wz-pre.p2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.wz-pre.p4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.pre:has(input:disabled) { cursor: default; }
+.based { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); min-height: 32px; font-size: 13px; color: var(--text-2); }
+.based:empty { display: none; }
+.dotc { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.dotc.warn { background: var(--warn); }
+.linkbtn { min-height: 40px; padding: 0 var(--space-2); border: 0; background: none; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+.linkbtn:hover { color: var(--text); }
+.wz-h2 { margin: 0; font-size: 14px; font-weight: 500; color: var(--text); }
+.wz-list { border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); min-width: 0; }
+.wz-row + .wz-row { border-top: 1px solid var(--line); }
+.wz-h { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: var(--space-3); align-items: start; min-height: 48px; padding: var(--space-3); cursor: pointer; }
+.wz-h.lock { cursor: default; }
+.wz-h:hover:not(.lock) { background: var(--surface-2); }
+.wz-h input[type="checkbox"] { width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--accent); }
+.lockok { display: inline-flex; color: var(--tone-ok); margin-top: 1px; }
+.lockok svg { width: 18px; height: 18px; }
+.wz-t { display: grid; min-width: 0; }
+.wz-name { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.wz-name b { font-weight: 600; }
+.wz-d { font-size: 12px; color: var(--text-2); }
+.tag { padding: 0 8px; border: 1px solid var(--line); border-radius: var(--radius-sm); color: var(--text-2); font-size: 11px; line-height: 16px; white-space: nowrap; }
+.tag.warn { border-color: var(--warn); color: var(--warn); }
+.cnt { color: var(--text-2); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.wz-extra { display: grid; gap: 6px; margin: 0 var(--space-3) var(--space-3) calc(var(--space-3) + 36px); }
+.wz-extra > label { font-weight: 600; font-size: 13px; }
+.wz-figs { margin: 0; padding: 0 var(--space-3) var(--space-3) calc(var(--space-3) + 36px); }
+.wz-figs > summary { cursor: pointer; display: flex; align-items: center; width: fit-content; min-height: 32px; font-size: 13px; color: var(--text-2); text-decoration: underline; text-underline-offset: 3px; }
+.wz-figs > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.figs { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.fig { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: 8px; padding: 4px 0; font-size: 12px; border-top: 1px solid var(--line); }
+.fig:first-child { border-top: 0; }
+.fig .m { color: var(--tone-ok); font-weight: 700; }
+.fig .m svg { width: 14px; height: 14px; display: block; }
+.wz-fold { margin: 0; }
+.wz-fold > .figs { padding-top: var(--space-2); }
+.fig.off .m, .fig.off .fm { color: var(--text-2); }
+.fig .fm { color: var(--text-2); text-align: right; }
+.cap textarea, .fields textarea { width: 100%; min-height: 96px; padding: 6px 10px; resize: vertical; background: var(--bg); color: var(--text); border: 1px solid var(--control-line); border-radius: var(--radius-sm); font-family: var(--mono); font-size: 13px; line-height: 1.45; }
+.cap textarea[aria-invalid="true"] { border-color: var(--bad); }
+.cue { font-size: 12px; font-weight: 600; color: var(--warn); }
+.result .at { color: var(--text-2); font-size: 13px; white-space: nowrap; }
+.r-acts { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
+.bcap { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.cbtn { display: inline-grid; gap: 2px; justify-items: stretch; }
+.cbtn small { font-size: 12px; color: var(--text-2); text-align: center; }
+.cbtn .btn { width: 100%; justify-content: center; }
+.fld .showpw { min-height: 44px; }
+.fld select { max-width: 100%; }
+.res-acts { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
+.res-acts .btn { min-height: 36px; padding: 2px 10px; }
+@media (max-width: 859px) { .wz-pre, .wz-pre.p2 { grid-template-columns: 1fr; } .wz-pre.p4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 600px) {
+  .fld input[type="text"], .fld input[type="password"], .fld select, .cap textarea, .fields textarea { min-height: 44px; font-size: 16px; }
+  .cap textarea, .fields textarea { min-height: 96px; }
+  .opt, .pre { min-height: 44px; }
+  .wz-h { min-height: 48px; }
+  .wz-figs > summary { min-height: 44px; }
+  .linkbtn { min-height: 44px; }
+  .showpw, .fld .showpw { min-height: 44px; }
+  .showpw input { width: 22px; height: 22px; }
+  .res-acts .btn { min-height: 44px; }
+}
 @media (max-width: 600px) {
   .shell-body { padding: var(--space-3); }
   .scrim { padding: 0; }
   .pop { height: 100%; border: 0; }
-  .pop-body { padding: var(--space-4); }
-  .grid { grid-template-columns: 1fr 1fr; }
+  .pop-body { padding: var(--space-4) var(--space-4) var(--space-8); }
+  .pbar { bottom: calc(-1 * var(--space-8)); }
+  .grid { gap: var(--space-2); }
+  .card { height: 160px; padding: var(--space-3) 10px; }
+  .card.bad, .card.warn { padding-left: 14px; }
+  .headline { min-height: 112px; }
+  #res.reserve:empty { display: none; }
+  .cap summary, .cap-custom summary { min-height: 44px; }
+  .pre { min-height: 44px; }
+  .cap select, .cap input[type="text"] { min-height: 44px; }
   .headline h3 { font-size: 18px; }
   .btn { min-height: 44px; }
-  .need-actions .btn { flex: 1 1 100%; justify-content: center; }
+  .fold > summary { min-height: 44px; }
+  .fold.btnfold > summary { min-height: 44px; }
+  .g-actions .btn { flex: 1 1 100%; justify-content: center; }
   .pop-foot { padding: var(--space-3) var(--space-4); }
   .foot-row { flex-direction: column-reverse; align-items: stretch; }
   .foot-l, .foot-r { width: 100%; }
   .foot-r .btn, .foot-l .btn { flex: 1 1 auto; justify-content: center; }
+  .foot-r .bcap { flex: 1 1 auto; align-items: stretch; }
   .ask { flex: 1 1 100%; }
   .x, .q { min-width: 44px; min-height: 44px; width: 44px; height: 44px; }
   .proto button[data-p="note"] { min-width: 44px; min-height: 44px; }
+  .proto-controls > #pbtn { display: inline-flex; align-items: center; min-height: 44px; }
+  .proto:not(.open) .proto-controls > :not(strong):not(#pbtn), .proto:not(.open) .proto-note { display: none; }
 }
 @media (prefers-reduced-motion: no-preference) { .pop { animation: up .18s var(--ease); } @keyframes up { from { transform: translateY(8px); opacity: 0; } } }
 </style>
@@ -187,19 +334,30 @@ svg.t { width: 16px; height: 16px; flex: none; }
 <div class="proto" role="region" aria-label="Prototype controls">
   <div class="proto-controls">
     <strong>PROTOTYPE, not Unravis</strong>
+    <button type="button" id="pbtn" data-p="bar" aria-expanded="false">Prototype controls</button>
     <div class="proto-group" role="group" aria-label="Whose status"><b>Showing</b>
       <button type="button" data-p="who" data-v="pc" aria-pressed="true">This PC</button>
       <button type="button" data-p="who" data-v="other" aria-pressed="false">Another server</button></div>
     <div class="proto-group" role="group" aria-label="Data"><b>Data</b>
       <button type="button" data-p="data" data-v="real" aria-pressed="true">Real</button>
-      <button type="button" data-p="data" data-v="fine" aria-pressed="false">Everything works (made up)</button>
+      <button type="button" data-p="data" data-v="fine" aria-pressed="false">All fine (made up)</button>
       <button type="button" data-p="data" data-v="many" aria-pressed="false">Many problems (made up)</button></div>
+    <div class="proto-group" role="group" aria-label="Made-up problem"><b>Made-up problem</b>
+      <button type="button" data-p="prob" data-v="none" aria-pressed="true">None</button>
+      <button type="button" data-p="prob" data-v="sqlperm" aria-pressed="false">SQL permission missing</button>
+      <button type="button" data-p="prob" data-v="redis" aria-pressed="false">Redis password refused</button>
+      <button type="button" data-p="prob" data-v="mongo" aria-pressed="false">MongoDB sign-in refused</button>
+      <button type="button" data-p="prob" data-v="service" aria-pressed="false">Service not running</button></div>
+    <div class="proto-group" role="group" aria-label="Check again gives"><b>Check again gives</b>
+      <button type="button" data-p="outcome" data-v="pass" aria-pressed="true">Fixed</button>
+      <button type="button" data-p="outcome" data-v="same" aria-pressed="false">Same problem</button>
+      <button type="button" data-p="outcome" data-v="other" aria-pressed="false">Another problem</button></div>
     <div class="proto-group" role="group" aria-label="Theme">
       <button type="button" data-p="theme" data-v="dark" aria-pressed="true">Dark</button>
       <button type="button" data-p="theme" data-v="light" aria-pressed="false">Light</button></div>
     <button type="button" data-p="note" aria-expanded="false" aria-controls="pnote" aria-label="About this prototype">?</button>
   </div>
-  <p class="proto-note" id="pnote" hidden>Open the Blackbox side panel, then press Open status. Only Real is live data, read from this PC on 3 Dec. Everything works and Many problems are made up. Another server has the same cards, but a note for the admin replaces the fixes. Connection checks are simulated here: they fail for values with wrong, bad or nosuch in them.</p>
+  <div class="proto-note" id="pnote" hidden><p>Open the Blackbox side panel, then press Open status. Only Real is live data, read from this PC on 3 Dec. All fine, Many problems and Another server are stand-ins. Another server is view only.</p><p>Connection checks are simulated and send nothing. A server or address with nosuch, down or a space cannot be reached. A Redis port from 1 to 1023 cannot be reached either. A value with wrong or bad is refused. Any other password, even an empty one, passes. The real check is the real sign-in.</p><p>Saved connections in the lists are samples with the real field shapes. Redis has no saved list in the real app. MongoDB has no row in the Place Blackbox wizard, so it shows only the starting point and two ticks. The SQL size choice comes from the brief.</p><p>A SQL login that lacks permission can be saved, then the card asks for the grant script. A Windows login that lacks permission is refused. Made-up problem adds a failure so you can try the fix steps. Check again gives decides the answer to every check, including Disk space.</p><p>The scripts are the real texts, with placeholders. What to record is a proposal, waiting for the owner’s OK.</p></div>
 </div>
 <div class="win" id="win">
   <div class="shell-bar"><strong>Unravis</strong><span class="pill">Blackbox</span></div>
@@ -210,306 +368,940 @@ svg.t { width: 16px; height: 16px; flex: none; }
   <div class="scrim" id="scrim" hidden><div class="pop" id="pop" role="dialog" aria-modal="true" aria-labelledby="pt" tabindex="-1"></div></div>
 </div>
 <script>
-const SNAP = { host: 'DESKTOP-QQDVSD1', version: '0.1.0-rc.79', intervalSeconds: 15, keepDays: 7, capGB: 2, used: '100 MB', minFree: 10, files: 149, samples: '25,759', gaps: 682, longest: '21.6 hours', longestMin: 1296, window: 'last 7 days', first: '26 Nov 2026, 12:00', firstShort: '26 Nov', lastSaved: '3 Dec, 16:14', savedMin: 16 * 60 + 14, readMin: 16 * 60 + 16, folder: 'D:\\UnravisBlackbox', freePct: 63, freeGB: '349.6', tzName: 'Arabian Standard Time', tzShort: 'UTC+4', targets: 'Tailscale (service)' };
+const SNAP = { host: 'DESKTOP-QQDVSD1', version: '0.1.0-rc.79', intervalSeconds: 15, keepDays: 7, capGB: 2, used: '100 MB', minFree: 10, files: 149, samples: '25,759', gaps: 682, longest: '21.6 hours', longestMin: 1296, window: 'last 7 days', first: '26 Nov, 12:00', firstShort: '26 Nov', lastSaved: '3 Dec, 16:14', savedMin: 16 * 60 + 14, readMin: 16 * 60 + 16, folder: 'D:\\UnravisBlackbox', freePct: 63, freeGB: '349.6', tzName: 'Arabian Standard Time', tzShort: 'UTC+4', targets: 'Tailscale (service)' };
 const SQLLOGIN = 'blackbox_reader';
-const GRANT_LINE = 'GRANT VIEW SERVER STATE TO [' + SQLLOGIN + '];';
 const ZONES = [['Arabian Standard Time', 'UTC+4'], ['UTC', 'UTC'], ['GMT Standard Time', 'UTC+0'], ['India Standard Time', 'UTC+5:30'], ['Eastern Standard Time', 'UTC-5']];
-const agoMin = SNAP.readMin - SNAP.savedMin;
-const ago = agoMin < 1 ? 'just now' : agoMin < 60 ? agoMin + ' min ago' : Math.round(agoMin / 60) + ' h ago';
 const I = (d) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
 const T = (d) => '<svg class="t" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
 const ICON = {
   good: I('<circle cx="12" cy="12" r="9"/><path d="m8 12.5 3 3 5-6"/>'),
   warn: I('<path d="M12 3 2.5 20h19z"/><path d="M12 10v4.5M12 17.5v.1"/>'),
-  bad: I('<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/>'),
+  bad: I('<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5M12 16v.1"/>'),
   idle: I('<circle cx="12" cy="12" r="9"/><path d="M8.5 12h7"/>'),
   rec: T('<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5" fill="currentColor"/>'),
-  db: T('<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/>'),
-  disk: T('<rect x="3" y="14" width="18" height="6" rx="1"/><path d="M5 14 7.5 5h9L19 14M16.5 17h.1"/>'),
-  gap: T('<path d="M3 12h5M16 12h5M10 8l-2 4 2 4M14 8l2 4-2 4"/>'),
-  tz: T('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
-  files: T('<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>'),
   chev: T('<path d="m9 6 6 6-6 6"/>')
 };
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const cap1 = (s) => String(s).charAt(0).toUpperCase() + String(s).slice(1);
+const short = (v) => v.length > 30 ? v.slice(0, 30) + '…' : v;
 /* ui = what the person is looking at. run = what the buttons changed (reset when the prototype switches change). */
-const ui = { who: 'pc', data: 'real', nav: [], opener: null, signin: 'windows', f: { srv: '', usr: '', pw: '' }, sqlDraft: false, dbf: {}, tzSel: 0, msg: null, note: '', stopAsk: false, down: false, t: 0, footChanged: null };
-const run = { sql: null, rec: 'on', fixed: {}, saved: {}, tz: null };
-function resetRun() { run.sql = null; run.rec = 'on'; run.fixed = {}; run.saved = {}; run.tz = null; ui.msg = null; ui.note = ''; ui.stopAsk = false; ui.f = { srv: '', usr: '', pw: '' }; ui.sqlDraft = false; ui.signin = 'windows'; ui.dbf = {}; }
+const ui = { who: 'pc', data: 'real', nav: [], opener: null, sqlDraft: false, tzSel: 0, msg: null, note: '', stopAsk: false, saveAsk: null, down: false, t: 0, anyway: false, busy: false, confirm: null, cTimer: 0, capd: {}, capOpen: {}, capCustom: {}, capFold: {}, capMsg: {}, prob: 'none', outcome: 'pass', gfix: null, copied: null, notice: '', checked: {}, annT: 0 };
+const run = { sql: null, rec: 'on', saved: {}, tz: null, cap: {}, gd: {}, svcOk: false, cred: {}, rc: 0, lastAt: null, freed: false };
+const lastRead = () => run.lastAt || SNAP.lastSaved;
+const here = () => ui.who === 'pc' ? 'this PC' : 'this server';
+let job = 0, epoch = 0;
+function resetRun() {
+  job++; epoch++; clearTimeout(ui.cTimer);
+  run.sql = null; run.rec = 'on'; run.saved = {}; run.tz = null; run.cap = {}; run.gd = {}; run.svcOk = false; run.cred = {}; run.rc = 0; run.lastAt = null; run.freed = false; ui.gfix = null;
+  Object.assign(ui, { msg: null, note: '', stopAsk: false, saveAsk: null, fm: fmDef(), sqlDraft: false, anyway: false, busy: false, confirm: null, capd: {}, capOpen: {}, capCustom: {}, capFold: {}, capMsg: {}, notice: '', checked: {} });
+}
 const methodName = (m) => m === 'windows' ? 'the recorder’s Windows login' : 'saved SQL login';
 const cur = () => ui.nav[ui.nav.length - 1] || null;
 const popOpen = () => !document.getElementById('scrim').hidden;
 
-/* One object per area. tone: good | warn | bad | idle. attn = shown in "Needs you". quiet = no state chip. */
+/* How much to record (a PROPOSAL, waiting for the owner's OK). Only knobs that already exist. */
+const num = (x) => (String(x).trim() !== '' && isFinite(Number(x))) ? Number(x) : '?';
+/* Light and Normal read the same on the three databases, so they get Normal and Detailed. Only the Recorder keeps Light with its real cost (15 s to 5 s is 3 times the readings, 15 s to 60 s is a quarter). */
+const CAPS = {
+  disk: { title: 'How much to keep', labels: { light: 'Short', normal: 'Normal', detailed: 'Long' }, presets: { light: { floor: 10, gb: 1, days: 3 }, normal: { floor: 10, gb: 2, days: 7 }, detailed: { floor: 10, gb: 10, days: 30 } }, note: { normal: 'recommended' }, short: (v) => v.gb + ' GB cap, ' + v.days + ' days', say: (v) => 'Stops writing below ' + num(v.floor) + '% free. Keeps up to ' + num(v.gb) + ' GB, for ' + num(v.days) + ' days.' },
+  files: { title: 'How much to keep', labels: { light: 'Short', normal: 'Normal', detailed: 'Long' }, presets: { light: { days: 3 }, normal: { days: 7 }, detailed: { days: 30 } }, note: { normal: 'recommended' }, short: (v) => v.days + ' days', say: (v) => 'Keeps ' + num(v.days) + ' days of files.' }
+};
+const detailLine = (v) => v === 'everything' ? 'Reads the basic and extra health numbers.' : v === 'deep' ? 'Reads everything, with query details.' : v === 'custom' ? 'Reads the figures you picked.' : 'Reads the basic health numbers.';
+const readsFact = (v) => v === 'everything' ? 'Basic and extra health numbers' : v === 'deep' ? 'Health numbers and query details' : v === 'custom' ? 'The figures you picked' : 'Health numbers only';
+const KNOBS = {
+  disk: [{ k: 'floor', label: 'Stop writing below (% free)', num: { min: 1, max: 50, int: true, msg: 'Type a whole number, 1 to 50.' } }, { k: 'gb', label: 'Size cap (GB)', num: { min: 0.1, max: 10000, msg: 'Type a size, 0.1 to 10000.' } }, { k: 'days', label: 'Keep for (days)', num: { min: 1, max: 365, int: true, msg: 'Type a whole number, 1 to 365.' } }],
+  files: [{ k: 'days', label: 'Keep for (days)', num: { min: 1, max: 365, int: true, msg: 'Type a whole number, 1 to 365.' } }]
+};
+const BASE = (id) => id === 'recorder' ? { every: SNAP.intervalSeconds } : id === 'disk' ? { floor: SNAP.minFree, gb: SNAP.capGB } : id === 'files' ? { days: SNAP.keepDays } : { detail: 'standard' };
+/* Keep for (days) is one setting with two entrances: the Files card and the Disk card's Custom. */
+const cfg = (id) => id === 'disk' ? { ...(run.cap.disk ? run.cap.disk.vals : BASE('disk')), days: cfg('files').days } : id === 'recorder' ? { every: pSaved('recorder').every } : PNL[id] ? { detail: pPick(id, pSaved(id)) } : run.cap[id] ? run.cap[id].vals : BASE(id);
+const capState = (id) => { if (ui.capd[id]) return ui.capd[id]; const v = { ...cfg(id) }; return { preset: matchPreset(id, { preset: run.cap[id] ? run.cap[id].preset : 'normal', vals: v }), vals: v }; };
+const capDraft = (id) => ui.capd[id] || (ui.capd[id] = capState(id));
+const eqv = (a, b) => Object.keys(a).every((k) => String(a[k]) === String(b[k]));
+function matchPreset(id, d) { const P = CAPS[id].presets; if (d.preset && P[d.preset] && eqv(P[d.preset], d.vals)) return d.preset; return ['normal', 'light', 'detailed'].find((n) => P[n] && eqv(P[n], d.vals)) || null; }
+const capSay = (id, d) => (d.preset ? '' : 'Custom. ') + CAPS[id].say(d.vals);
+
+/* What to record: the Place Blackbox wizard's Record, SQL and Redis steps, reused word for word. MongoDB has no wizard step today. */
+const LOGF = 'C:\\inetpub\\logs\\LogFiles';
+const SQL13 = ['Batch requests per second', 'User connections', 'Lock waits per second', 'Processes blocked', 'Memory grants pending', 'Page life expectancy', 'Free list stalls per second', 'Compilations per second', 'Re-compilations per second', 'Deadlocks per second', 'Lock wait time in milliseconds', 'Log flush wait time in milliseconds', 'Forwarded records per second'];
+const RROWS = [
+  { id: 'machine', t: 'The whole machine', d: 'Processor, memory, disk and network of this server.', tag: 'always on', f: ['Core figures', 'Processor detail', 'Memory detail', 'Disk detail', 'Network detail'] },
+  { id: 'iis', t: 'Web server (IIS)', d: 'Queues and workers of your websites.', tag: 'when present', f: ['Requests waiting to reach a website', 'Activity in watched web app pools', 'ASP.NET requests and restarts', '.NET Framework memory and threads'] },
+  { id: 'processes', key: 'processes', t: 'Process list', d: 'The top 10 by processor and top 5 by memory, plus any you watch.', f: ['Busiest programs and programs you watch'] },
+  { id: 'watched', t: 'Watched programs', d: 'Extra detail for the apps and services you watch.', tag: 'when present', f: ['.NET 10 processor and memory', 'Disk and memory activity for watched programs'] },
+  { id: 'events', t: 'Selected Windows events', d: 'A fixed list of known trouble events, not every event. Never the message text.', tag: 'when present', f: ['System log', 'Application log'] },
+  { id: 'logsCatalogue', key: 'logsCatalogue', t: 'IIS log catalogue', d: 'A list of log files, not what is in them.', f: ['Log file names, sizes and times'], extra: 'folders' },
+  { id: 'copyLogsOnSnapshot', key: 'copyLogsOnSnapshot', t: 'Log copies in a snapshot', d: 'Copies the log files only when you take a snapshot.', f: ['Log files from the snapshot window'] },
+  { id: 'crash', t: 'Crash dump list', d: 'A note when a program leaves a crash file.', tag: 'when present', f: ['Crash dump files found'] },
+  { id: 'sqlhost', t: 'SQL Server host counters', d: 'Counters SQL Server keeps in Windows. No SQL login needed.', tag: 'extra step', f: SQL13 },
+  { id: 'facts', key: 'facts', t: 'Server facts', d: 'Versions, services, certificate expiry dates, time sync and pending reboot. Once an hour.', tag: 'new', f: ['Versions and install paths', 'Services and their state', 'Certificate expiry dates', 'Time sync and pending reboot'] },
+  { id: 'counters', key: 'counters', t: 'Extra Windows counters', d: 'Any counter you name, read the same way Performance Monitor reads it.', tag: 'new', f: ['Counters you add'], extra: 'counters' },
+  { id: 'paths', key: 'paths', t: 'Log and config file paths', d: 'Where the logs and settings files are. Path, size and time only, never what is in them.', tag: 'new', f: ['IIS, HTTP.sys and failed request tracing folders', 'SQL Server and Redis logs and settings', 'Salt minion log', 'Unravis and Blackbox own logs'] }
+];
+const XROWS = {
+  redis: [
+    { lock: 1, t: 'Server figures', tag: 'always on', d: 'Operations per second, memory, clients, hits and saving to disk. Always recorded.' },
+    { key: 'slow', t: 'Slow commands', d: 'When it happened, how long it took and the command name. No keys, no values.' },
+    { key: 'latency', t: 'Latency spikes', d: 'Spikes by event. Redis keeps these only when it has latency monitoring on. It is never turned on for you.' },
+    { key: 'clients', t: 'Client counts', d: 'Counts by state and idle time. Never addresses.' },
+    { key: 'slowArgs', t: 'Also keep the first argument of slow commands', tag: 'off unless ticked', d: 'It can be a key name or a value. Values are removed, but key names can still show something. Off unless you tick it.' }
+  ],
+  mongo: [
+    { key: 'ops', t: 'Operations running now', d: 'How many operations the server is working on at this moment.' },
+    { key: 'slow', t: 'Slow operations MongoDB’s profiler saw', d: 'How many slow operations MongoDB’s own profiler saw. Needs profiling already on.' }
+  ]
+};
+const T6 = ['processes', 'logsCatalogue', 'copyLogsOnSnapshot', 'facts', 'counters', 'paths'];
+const ON6 = (on) => Object.fromEntries(T6.map((k) => [k, on.includes(k) ? 1 : 0]));
+const PNL = {
+  recorder: { keys: T6, def: 'recommended', pre: { recommended: ON6(['processes', 'logsCatalogue', 'facts', 'paths']), light: ON6([]) },
+    opts: [['recommended', 'Recommended', 'Process list, IIS log catalogue, server facts and log paths. Log copies off.'], ['light', 'Light', 'Only what is recorded on its own. All the extras off.'], ['custom', 'Custom', 'Tick the groups you want.']] },
+  redis: { keys: ['slow', 'latency', 'clients', 'slowArgs'], def: 'standard', pre: { standard: { slow: 1, latency: 0, clients: 0, slowArgs: 0 }, everything: { slow: 1, latency: 1, clients: 1, slowArgs: 0 } },
+    opts: [['standard', 'Standard', 'Server figures and slow commands.'], ['everything', 'Everything', 'Adds latency spikes and client counts.'], ['custom', 'Custom', 'Tick the groups you want.']] },
+  mongo: { keys: ['ops', 'slow'], def: 'standard', pre: { standard: { ops: 0, slow: 0 }, everything: { ops: 1, slow: 1 } },
+    opts: [['standard', 'Standard', 'Server figures only.'], ['everything', 'Everything', 'Adds running operations and slow counts.'], ['custom', 'Custom', 'Tick the groups you want.']] },
+  sql: { keys: [], def: 'standard', opts: [['standard', 'Standard', 'Usual health figures'], ['everything', 'Everything', 'All the safe figures'], ['deep', 'Deep', 'Everything, plus heavier checks']] }
+};
+const PNAME = { recommended: 'Recommended', light: 'Light', standard: 'Standard', everything: 'Everything', deep: 'Deep', custom: 'Custom' };
+const FIGS_ALL = RROWS.reduce((n, r) => n + r.f.length, 0);
+const pBase = (id) => { const P = PNL[id], d = { pick: P.def, basedOn: P.def, pinned: false, ticks: P.pre ? { ...P.pre[P.def] } : {} }; if (id === 'recorder') Object.assign(d, { every: SNAP.intervalSeconds, folders: LOGF, counters: '' }); if (id === 'sql') Object.assign(d, { text: false, size: 1000 }); return d; };
+const pCopy = (d) => JSON.parse(JSON.stringify(d));
+const pSaved = (id) => run.cap[id] || pBase(id);
+const pDraft = (id) => ui.capd[id] || (ui.capd[id] = pCopy(pSaved(id)));
+const pMatch = (id, t) => { const P = PNL[id]; return P.pre ? Object.keys(P.pre).find((n) => P.keys.every((k) => !!P.pre[n][k] === !!t[k])) || null : null; };
+const pLines = (s) => String(s).split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+/* M8: How often and Log folders are part of the starting point, so changing either makes it Custom. */
+const pEveryOff = (id, d) => id === 'recorder' && Number(d.every) !== SNAP.intervalSeconds;
+const pFoldersOff = (id, d) => id === 'recorder' && pLines(d.folders).join('\n') !== LOGF;
+const pPick = (id, d) => !PNL[id].pre ? d.pick : d.pinned || pEveryOff(id, d) || pFoldersOff(id, d) ? 'custom' : pMatch(id, d.ticks) || 'custom';
+const pChanges = (id, d) => PNL[id].keys.filter((k) => !!d.ticks[k] !== !!PNL[id].pre[d.basedOn][k]).length + (pEveryOff(id, d) ? 1 : 0) + (pFoldersOff(id, d) ? 1 : 0);
+/* M6: a row counts only when it is ticked and, for the counters row, when at least one line is typed. */
+const rowLive = (r, d) => (!r.key || !!d.ticks[r.key]) && !(r.extra === 'counters' && !pLines(d.counters).length);
+const pFigs = (d) => RROWS.reduce((n, r) => n + (rowLive(r, d) ? r.f.length : 0), 0);
+const pReset = (id, d) => { d.pinned = false; d.ticks = { ...PNL[id].pre[d.basedOn] }; if (id === 'recorder') { d.every = SNAP.intervalSeconds; d.folders = LOGF; } };
+const pSig = (id, d) => JSON.stringify([pPick(id, d), PNL[id].keys.map((k) => d.ticks[k] ? 1 : 0), d.every || 0, String(d.folders || '').trim(), String(d.counters || '').trim(), !!d.text, d.size || 0]);
+const pDirty = (id) => pSig(id, pDraft(id)) !== pSig(id, pSaved(id));
+const pShort = (id, d) => id === 'recorder' ? PNAME[pPick(id, d)] + ', every ' + d.every + ' s' : PNAME[pPick(id, d)];
+const TICKI = I('<path d="m5 12.5 4.5 4.5L19 7.5"/>'), DASHI = I('<path d="M7 12h10"/>');
+const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
+function figList(f, key, on) { return '<ul class="figs">' + f.map((n) => '<li class="fig' + (on ? '' : ' off') + '"><span class="m">' + (on ? TICKI : DASHI) + '</span><span>' + esc(n) + '</span><span class="fm">' + (!key ? 'recorded on its own' : on ? '' : 'not recorded') + '</span></li>').join('') + '</ul>'; }
+function pRow(id, r, d) {
+  const on = r.key ? !!d.ticks[r.key] : true, lock = !r.key, live = rowLive(r, d);
+  /* M12: the first-argument option cannot be ticked while Slow commands is off. */
+  const gated = id === 'redis' && r.key === 'slowArgs' && !d.ticks.slow;
+  const tag = gated ? '<span class="tag">Needs slow commands.</span>' : (lock && r.tag !== 'always on' ? '<span class="tag on">always on</span>' : '') + (r.tag ? '<span class="tag' + (lock && r.tag === 'always on' ? ' on' : '') + '">' + esc(r.tag) + '</span>' : '');
+  const body = '<span class="wz-t"><span class="wz-name"><b>' + esc(r.t) + '</b>' + tag + '</span><span class="wz-d">' + esc(r.d) + '</span></span>';
+  const cnt = r.f ? '<span class="cnt">' + (live ? r.f.length : 0) + ' of ' + r.f.length + '</span>' : '<span></span>';
+  let h = '<div class="wz-row">' + (lock ? '<div class="wz-h lock"><span class="lockok" role="img" aria-label="Recorded on its own. It cannot be changed.">' + TICKI + '</span>' + body + cnt + '</div>' : '<label class="wz-h"><input type="checkbox" data-tick="' + r.key + '"' + (on ? ' checked' : '') + (gated ? ' disabled' : '') + '>' + body + cnt + '</label>');
+  if (r.extra === 'folders' && on) h += '<div class="wz-extra"><label for="p-folders">Log folders</label><textarea id="p-folders" rows="3" spellcheck="false" autocomplete="off" aria-describedby="h-p-folders e-p-folders">' + esc(d.folders) + '</textarea><span class="hint" id="h-p-folders">One full path per line, up to 20 folders. The default is ' + esc(LOGF) + '.</span><span class="f-err" id="e-p-folders" hidden></span></div>';
+  if (r.extra === 'counters' && on) h += '<div class="wz-extra"><label for="p-counters">Counters</label><textarea id="p-counters" rows="3" spellcheck="false" autocomplete="off" aria-describedby="h-p-counters e-p-counters">' + esc(d.counters) + '</textarea><span class="hint" id="h-p-counters">Use the English counter name, such as \\Process(w3wp)\\Page Faults/sec.</span><span class="f-err" id="e-p-counters" hidden></span></div>';
+  if (r.f) h += '<details class="wz-figs" data-k="' + r.id + '"' + (ui.capFold[id + ':' + r.id] ? ' open' : '') + '><summary>What is recorded</summary>' + figList(r.f, !!r.key, live) + '</details>';
+  return h + '</div>';
+}
+/* M5: the cost line follows the choice and uses arithmetic only. */
+const SQLSAY = { standard: 'Reads the 13 figures below.', everything: 'Adds more safe figures. The app does not list them yet.', deep: 'Adds heavier checks and uses more of the server.' };
+function pSay(id, d, pk) {
+  if (id === 'sql') return '<span>' + SQLSAY[pk] + '</span>';
+  const fig = id === 'recorder' ? ' ' + pFigs(d) + ' of ' + FIGS_ALL + ' figures.' : '';
+  if (pk !== 'custom') return '<span>' + PNAME[pk] + ' set.' + fig + ' Change any setting and this becomes Custom.</span>';
+  const n = pChanges(id, d), b = PNAME[d.basedOn];
+  return '<span>Custom, based on ' + b + ': ' + plural(n, 'change') + '.' + fig + '</span><button type="button" class="linkbtn" data-act="p-reset" data-id="' + id + '" data-key="p-reset">Reset to ' + b + '</button>';
+}
+/* M2: the sticky Save and Discard bar exists only for the What to record panels, and only while something changed. */
+const pIsDirty = (id) => !!ui.capd[id] && pDirty(id);
+function pBar(id) {
+  const msg = ui.capMsg[id] || '';
+  if (!pIsDirty(id)) return '<div class="cap-clean" id="cap-bar" data-dirty="0"><span class="cap-status' + (msg ? ' good' : '') + '" id="cap-status" role="status" tabindex="-1">' + esc(msg) + '</span></div>';
+  return '<div class="pbar" id="cap-bar" data-dirty="1"><span class="cue" id="cap-cue">Not saved yet</span><button type="button" class="btn primary" data-act="cap-save" data-id="' + id + '" data-key="cap-save">Save</button><button type="button" class="btn" data-act="cap-discard" data-id="' + id + '" data-key="cap-discard">Discard</button><span class="cap-status" id="cap-status" role="status"></span></div>';
+}
+function pBarSync(id) {
+  const bar = document.getElementById('cap-bar'); if (!bar) return;
+  if (bar.dataset.dirty === (pIsDirty(id) ? '1' : '0')) { const st = document.getElementById('cap-status'); if (st) { st.textContent = ''; st.className = 'cap-status'; } return; }
+  bar.outerHTML = pBar(id);
+}
+function recBody(id) {
+  const P = PNL[id], d = pDraft(id), pk = pPick(id, d);
+  let h = '<fieldset class="wz-pre"><legend>Starting point</legend>' + P.opts.map((o) => '<label class="pre"><span class="pre-top"><input type="radio" name="cp" value="' + o[0] + '"' + (pk === o[0] ? ' checked' : '') + '> ' + o[1] + '</span><small>' + esc(o[2]) + '</small></label>').join('') + '</fieldset>';
+  h += '<p class="based" id="cap-based">' + pSay(id, d, pk) + '</p>';
+  if (id === 'recorder') {
+    h += '<h4 class="wz-h2">Choose what to record</h4><div class="wz-list">' + RROWS.map((r) => pRow(id, r, d)).join('') + '</div>';
+    h += '<div class="fld"><label for="p-every">How often</label><select id="p-every">' + [5, 15, 30, 60].map((n) => '<option value="' + n + '"' + (d.every === n ? ' selected' : '') + '>' + n + ' s</option>').join('') + '</select><span class="hint">Every 5 s keeps 3 times as much as every 15 s. Every 60 s keeps a quarter.</span></div>';
+  } else if (id === 'sql') {
+    h += '<details class="fold wz-fold" data-k="sqlfigs"' + (ui.capFold[id + ':sqlfigs'] ? ' open' : '') + '><summary>Show the 13 figures that are read</summary><p class="hint">These 13 figures are read with every choice. You cannot pick them one by one.</p>' + figList(SQL13, false, true) + '</details>';
+    if (pk === 'deep') {
+      h += '<div class="wz-list"><div class="wz-row"><label class="wz-h"><input type="checkbox" id="p-text"' + (d.text ? ' checked' : '') + ' aria-describedby="h-p-text"><span class="wz-t"><span class="wz-name"><b>Also keep the text of the heaviest queries</b></span><span class="wz-d" id="h-p-text">Query text can show what people searched for or typed. Unravis removes values, comments and anything that looks like a password. Table and column names still show. Off unless you tick it.</span></span><span></span></label>';
+      if (d.text) h += '<div class="wz-extra"><div class="fld"><label for="p-size">Longest text kept per query</label><select id="p-size">' + [500, 1000, 2000, 4000].map((n) => '<option value="' + n + '"' + (d.size === n ? ' selected' : '') + '>' + n + ' characters</option>').join('') + '</select></div></div>';
+      h += '</div></div>';
+    } else h += '<p class="hint">Query text is part of the Deep choice only.</p>';
+  } else {
+    h += '<h4 class="wz-h2">Choose what to record</h4><div class="wz-list">' + XROWS[id].map((r) => pRow(id, r, d)).join('') + '</div>';
+    if (id === 'mongo') h += '<p class="hint">The server figures are always recorded.</p>';
+  }
+  return h + pBar(id);
+}
+const recHtml = (id) => '<details class="cap" id="cap" data-cap="' + id + '"' + (ui.capOpen[id] ? ' open' : '') + '><summary>What to record <span class="chip">Now: ' + esc(pShort(id, pSaved(id))) + '</span></summary><div class="cap-body" id="cap-body">' + recBody(id) + '</div></details>';
+function pRepaint(id, focusSel) {
+  const el = document.getElementById('cap-body'); if (!el) return;
+  delete ui.capMsg[id]; el.innerHTML = recBody(id);
+  const f = focusSel && el.querySelector(focusSel); if (f) f.focus({ preventScroll: true });
+}
+function pEdited(id) {
+  const d = pDraft(id), pk = pPick(id, d), b = document.getElementById('cap-based');
+  if (b) b.innerHTML = pSay(id, d, pk);
+  document.querySelectorAll('input[name="cp"]').forEach((r) => { r.checked = r.value === pk; });
+  delete ui.capMsg[id]; pBarSync(id);
+}
+/* Returns true when it handled the event, so the Disk and Files cards keep their own widget. */
+function pChange(t, id) {
+  if (!PNL[id]) return false;
+  const d = pDraft(id), P = PNL[id];
+  if (t.name === 'cp') { if (!P.pre) d.pick = t.value; else if (t.value === 'custom') d.pinned = true; else { d.basedOn = t.value; pReset(id, d); } pRepaint(id, 'input[name="cp"]:checked'); }
+  else if (t.dataset.tick) { d.ticks[t.dataset.tick] = t.checked ? 1 : 0; if (t.dataset.tick === 'slow' && !t.checked) d.ticks.slowArgs = 0; const m = pMatch(id, d.ticks); if (m) d.basedOn = m; pRepaint(id, '[data-tick="' + t.dataset.tick + '"]'); }
+  else if (t.id === 'p-every') { d.every = Number(t.value); pEdited(id); }
+  else if (t.id === 'p-size') { d.size = Number(t.value); pEdited(id); }
+  else if (t.id === 'p-text') { d.text = t.checked; pRepaint(id, '#p-text'); }
+  else return false;
+  return true;
+}
+function pInput(t, id) {
+  if (!PNL[id] || (t.id !== 'p-folders' && t.id !== 'p-counters')) return false;
+  pDraft(id)[t.id === 'p-folders' ? 'folders' : 'counters'] = t.value; pEdited(id); return true;
+}
+/* pList returns the checks, pBad shows a failed one, pCommit saves. The save-your-changes confirm reuses all three. */
+function pList(id) {
+  const d = pDraft(id), lines = pLines, l = [];
+  if (id === 'recorder' && d.ticks.logsCatalogue) { const f = lines(d.folders); l.push(['p-folders', !f.length || f.length > 20 || f.some((x) => !/^([A-Za-z]:\\|\\\\)/.test(x)), !f.length ? 'Type at least one folder, one full path per line.' : f.length > 20 ? 'Up to 20 folders, one full path per line.' : 'Each line needs a full path, such as ' + LOGF + '.']); }
+  if (id === 'recorder' && d.ticks.counters) { const c = lines(d.counters); l.push(['p-counters', !c.length || c.some((x) => x[0] !== '\\'), !c.length ? 'Type at least one counter, one per line.' : 'Each counter starts with a backslash, such as \\Process(w3wp)\\Page Faults/sec.']); }
+  return l;
+}
+function pBad(id, l) {
+  ui.capOpen[id] = true; const dt = document.getElementById('cap'); if (dt) dt.open = true;
+  checkFields(l);
+  const st = document.getElementById('cap-status'); if (st) { st.textContent = 'Not saved. Check the message under the box.'; st.className = 'cap-status bad'; }
+}
+function pCommit(id) {
+  const d = pDraft(id);
+  if (id === 'recorder') { d.folders = pLines(d.folders).join('\n'); d.counters = pLines(d.counters).join('\n'); }
+  d.pick = pPick(id, d); run.cap[id] = pCopy(d); delete ui.capd[id]; ui.capOpen[id] = true; ui.msg = null;
+  return (ui.capMsg[id] = 'Saved. Now: ' + pShort(id, run.cap[id]) + '.');
+}
+function pSave(id) {
+  const l = pList(id);
+  if (l.some((x) => x[1])) { pBad(id, l); return; }
+  pCommit(id); renderPop('#cap-status');
+}
+function pDiscard(id) { delete ui.capd[id]; ui.capOpen[id] = true; ui.capMsg[id] = 'Changes dropped.'; renderPop('#cap-status'); }
+/* M3: leaving a What to record panel with unsaved changes asks first. Keep editing puts focus back on what was pressed. */
+const dirtyPanel = () => { const c = cur(); return ui.who === 'pc' && c && c.to === 'detail' && PNL[c.id] && pIsDirty(c.id) ? c.id : null; };
+const selOf = (el) => !el ? '' : el.id ? '#' + el.id : el.dataset && el.dataset.key ? '[data-key="' + el.dataset.key + '"]' : el.dataset && el.dataset.tick ? '[data-tick="' + el.dataset.tick + '"]' : el.name === 'cp' ? 'input[name="cp"]:checked' : el.dataset && el.dataset.act ? '[data-act="' + el.dataset.act + '"]' : '';
+function askSave(then, src) {
+  const id = dirtyPanel(); if (!id) return false;
+  ui.saveAsk = { then, from: selOf(src) || '[data-key="cap-save"]', id }; ui.msg = null;
+  renderPop('[data-key="ask-save"]'); return true;
+}
+function askKeep() { const a = ui.saveAsk; ui.saveAsk = null; renderPop(a ? a.from : null); }
+function askGo(a, msg) {
+  ui.saveAsk = null; const t = a.then;
+  if (t.k === 'close') closePop();
+  else if (t.k === 'goto') gotoScreen(t.to, t.id, t.key);
+  else { goBack(); if (msg && !cur()) setConfirm(msg); }
+}
+function askSaveNow() {
+  const a = ui.saveAsk; if (!a) return;
+  const l = pList(a.id);
+  if (l.some((x) => x[1])) { ui.saveAsk = null; ui.capOpen[a.id] = true; renderPop(null); pBad(a.id, l); return; }
+  askGo(a, pCommit(a.id));
+}
+function askDiscard() { const a = ui.saveAsk; if (!a) return; delete ui.capd[a.id]; askGo(a); }
+const askBtn = (label, act, cls) => '<button type="button" class="btn' + (cls ? ' ' + cls : '') + '" data-act="' + act + '" data-key="' + act + '" aria-describedby="ask-q">' + label + '</button>';
+
+/* One object per area, always in this order: Recorder, SQL Server, Redis, MongoDB, Disk space, Gaps, Files, Time zone.
+   tone: good | warn | bad | idle. attn = counts as "needs you". */
+const gkind = (id) => (run.gd[id] || {}).kind || GINIT[id];
+const sqlGrant = () => (!run.sql || run.sql.noaccess) && (ui.data === 'many' || ui.prob === 'sqlperm') && ui.who === 'pc';
+const sqlRunning = () => run.sql ? !run.sql.untested && !run.sql.noaccess : ui.data === 'fine' && ui.prob !== 'sqlperm';
 function dbArea(id, name, port) {
-  const d = ui.data, ok = d === 'fine' || run.fixed[id], sv = !!run.saved[id] && !ok;
-  const base = { id, icon: ICON.db, name, port, help: name + ' is a database. ' + (id === 'redis' ? 'Apps use it as a fast store.' : 'Apps use it to keep documents.') };
-  if (ok) return { ...base, tone: 'good', word: 'Recording', big: 'On', sub: 'Port ' + port, attn: false, line: '', mode: 'ok' };
-  let a;
-  if (d === 'many' && id === 'redis') a = { ...base, tone: 'bad', word: 'Refused', big: 'Not recording', sub: 'Password refused', attn: true, line: 'Redis refused the saved password.', mode: 'fix', kind: 'signin', to: 'db-change', fixLabel: 'Change the sign-in', admin: 'The saved password is refused. Please set the right read-only password.' };
-  else if (d === 'many') a = { ...base, tone: 'bad', word: 'No answer', big: 'Not recording', sub: 'Port ' + port + ' silent', attn: true, line: 'Nothing answered at that address and port.', mode: 'fix', kind: 'address', to: 'db-change', fixLabel: 'Change the address', admin: 'Nothing answers on port ' + port + '. Please check the address and port.' };
-  else a = { ...base, tone: 'idle', word: 'Not set up', quiet: true, big: 'Not set up', sub: 'Nothing found here', attn: false, line: '', mode: 'setup', kind: 'full', to: 'db-change', fixLabel: 'Set up ' + name, help: base.help + ' Nothing to do if you do not use it.' };
-  if (sv) { a.tone = a.attn ? 'warn' : 'idle'; a.word = 'Saved, not tested yet'; a.quiet = false; a.big = 'Saved'; a.sub = 'Not tested yet'; a.line = 'Saved. Not tested yet.'; if (a.mode === 'setup') a.mode = 'saved'; }
-  return a;
+  const d = ui.data, st = run.saved[id], lv = cfg(id).detail;
+  const base = { id, name, port, help: name + ' is a database. ' + (id === 'redis' ? 'Apps use it as a fast store.' : 'Apps use it to keep documents.'), admin: '' };
+  if (st === 'ok' || (d === 'fine' && ui.prob !== id)) return { ...base, tone: 'good', word: 'Recording', line: detailLine(lv), attn: false, mode: 'ok', kind: 'full' };
+  if (st === 'untested') return { ...base, tone: 'idle', word: 'Not tested', line: 'Saved. Not checked yet.', attn: false, mode: 'saved', kind: 'full', untested: true };
+  if (ui.prob === id || (d === 'many' && id === 'redis')) {
+    const rights = gkind(id) === 'rights';
+    return { ...base, tone: 'bad', word: rights ? 'No access' : 'Refused', line: rights ? 'Signed in, but may not read the figures.' : id === 'redis' ? 'Redis refused the saved password.' : 'MongoDB refused the saved login.', attn: true, mode: 'fix', kind: 'signin', fixLabel: 'Change the sign-in',
+      admin: rights ? (id === 'redis' ? 'Redis signs in, but may not read the figures. Please run this in redis-cli (safe to run twice):\n' + REDIS_CMD : 'MongoDB signs in, but may not read the figures. Please run this in mongosh (safe to run twice):\n' + MONGO_SCRIPT) : id === 'redis' ? 'The saved password is refused. Please set the right read-only password.' : 'The saved login is refused. Please set the right read-only login.' };
+  }
+  if (d === 'many') return { ...base, tone: 'bad', word: 'No answer', line: 'Nothing answered at ' + dbWhere(id) + '.', attn: true, mode: 'fix', kind: 'address', fixLabel: 'Change the address', say: 'Nothing answered at ' + dbWhere(id) + '. ' + name + ' may be switched off, or it uses a different port.', admin: 'Nothing answers at ' + dbWhere(id) + '. Please check the address and port.' };
+  return { ...base, tone: 'idle', word: 'Not set up', line: 'Not found on ' + here() + '.' + (ui.who === 'pc' ? ' Set it up only if you use it.' : ''), attn: false, mode: 'setup', kind: 'full', fixLabel: 'Set up ' + name + ' recording', help: base.help + ' Nothing to do if you do not use it.' };
 }
 function areas() {
   const s = SNAP, d = ui.data, many = d === 'many', A = [];
   const tz = run.tz || { name: s.tzName, short: s.tzShort };
-  const rs = many ? 'disk' : run.rec === 'stopped' ? 'user' : 'on';
-  const on = rs === 'on';
-  A.push({ id: 'recorder', icon: ICON.rec, name: 'Recorder', rs, tone: on ? 'good' : rs === 'disk' ? 'bad' : 'warn', word: on ? 'Recording' : 'Stopped',
-    big: on ? 'Every ' + s.intervalSeconds + ' s' : 'Not recording', sub: on ? 'Last reading ' + ago : rs === 'disk' ? 'Drive nearly full' : 'Stopped by you', attn: !on,
-    line: rs === 'disk' ? 'Stopped. The drive is nearly full.' : rs === 'user' ? 'Stopped by you.' : '', to: 'detail', fixLabel: 'Open Recorder', admin: 'Recording is stopped. Please start it again once there is room.',
-    help: 'The recorder is a small program that writes down how this server is doing, again and again. It only reads.',
-    facts: [['State', on ? 'Recording' : rs === 'disk' ? 'Stopped, drive below its limit' : 'Stopped'], ['Saves a reading', 'every ' + s.intervalSeconds + ' seconds'], ['Last reading', s.lastSaved + (on ? ' (' + ago + ')' : '')], ['Program version', s.version], ['Computer', s.host], ['Also watching', s.targets]] });
-  const sr = run.sql || (d === 'fine' ? { method: 'windows' } : null);
-  const sqlHelp = 'SQL Server is a database. This part reads its health numbers, never your data.';
-  if (many) A.push({ id: 'sql', icon: ICON.db, name: 'SQL Server', tone: 'warn', word: 'Not allowed to read health data', big: 'Not recording', sub: 'Login cannot read', attn: true, line: 'The login connects but may not read health data.', help: sqlHelp, mode: 'grant', method: 'login', to: 'sql-grant', fixLabel: 'Give the login access', admin: 'Please run once: ' + GRANT_LINE });
-  else if (sr) A.push({ id: 'sql', icon: ICON.db, name: 'SQL Server', tone: 'good', word: 'Recording', big: 'On', sub: 'Now: ' + methodName(sr.method), attn: false, line: '', help: sqlHelp, mode: 'ok', method: sr.method });
-  else A.push({ id: 'sql', icon: ICON.db, name: 'SQL Server', tone: 'warn', word: 'Stopped', big: 'Not recording', sub: 'Switched off', attn: true, line: 'SQL Server recording is switched off.', help: sqlHelp, mode: 'start', to: 'sql-setup', fixLabel: 'Set up SQL', admin: 'SQL recording is switched off. Please switch it on and set the sign-in.' });
+  const rc = cfg('recorder'), dc = cfg('disk'), fc = cfg('files'), sc = cfg('sql');
+  const svc = ui.prob === 'service' && !run.svcOk;
+  const rs = svc ? 'service' : many && !run.freed ? 'disk' : run.rec === 'room' ? 'room' : run.rec === 'stopped' ? 'user' : 'on', on = rs === 'on';
+  A.push({ id: 'recorder', name: 'Recorder', rs, tone: on ? 'good' : 'bad', word: on ? 'Recording' : svc ? 'Not running' : rs === 'user' ? 'Paused by you' : 'Stopped', attn: !on,
+    line: on ? 'Every ' + rc.every + ' s. Last read ' + lastRead() + '.' : svc ? 'The service is not running.' : rs === 'disk' ? 'Stopped. The drive is nearly full. Free space on drive D first.' : rs === 'room' ? 'Stopped. There is room again. Press Start recording.' : 'Paused by you. Nothing was deleted.',
+    admin: svc ? 'The Blackbox service is not running. Please start it in PowerShell as administrator (safe to run twice):\n' + SVC_CMD : 'Recording is stopped. Please start it again once there is room.',
+    help: 'Blackbox records this server’s health numbers so you can look back at a slow time. web is the server’s name. The recorder is a small program that does the writing. It only reads.',
+    facts: [['State', on ? 'Recording' : svc ? 'Service not running' : rs === 'disk' ? 'Stopped, drive below its limit' : rs === 'user' ? 'Paused by you' : 'Stopped'], ['Reads', 'every ' + rc.every + ' seconds when running'], ['Last reading', lastRead()], ['Program version', s.version], ['Computer', s.host], ['Also watching', /^Tailscale/.test(s.targets) ? 'a network service' : s.targets]] });
+  const sqlHelp = 'SQL Server is a database. This part reads its health numbers, never your data. A login is the name and password the recorder uses to sign in to SQL Server.';
+  const sr = run.sql;
+  if (sr && sr.untested) A.push({ id: 'sql', name: 'SQL Server', tone: 'idle', word: 'Not tested', line: 'Sign-in saved. Recording is off.', attn: false, untested: true, help: sqlHelp, mode: 'untested', method: sr.method, admin: '' });
+  else if ((sr && !sr.noaccess) || (!sr && d === 'fine' && ui.prob !== 'sqlperm')) { const m = sr ? sr.method : 'windows'; A.push({ id: 'sql', name: 'SQL Server', tone: 'good', word: 'Recording', line: (m === 'windows' ? 'Windows login. ' : 'Saved SQL login. ') + detailLine(sc.detail), attn: false, help: sqlHelp, mode: 'ok', method: m, admin: '' }); }
+  else if (many || ui.prob === 'sqlperm') { const k = gkind('sql'), nl = k === 'nologin'; A.push({ id: 'sql', name: 'SQL Server', tone: 'bad', word: nl ? 'No login' : 'No access', line: nl ? 'SQL Server does not know this login.' : 'The login cannot read the numbers the recorder reads.', attn: true, help: sqlHelp, mode: 'grant', method: 'login', fixLabel: nl ? 'Create the login' : 'Give the login access', admin: 'Please run this in SSMS (safe to run twice). On SQL Server 2019 or older, change VIEW SERVER PERFORMANCE STATE to VIEW SERVER STATE.\n' + SQL_SCRIPTS[k] }); }
+  else A.push({ id: 'sql', name: 'SQL Server', tone: 'bad', word: 'Not recording', line: 'Found on ' + here() + ', not recorded yet.', say: 'Found on ' + here() + ', not recorded yet.' + (ui.who === 'pc' ? ' Set up SQL recording to start.' : ''), attn: true, help: sqlHelp, mode: 'start', fixLabel: 'Set up SQL recording', admin: 'SQL Server is not being recorded yet. Please help set up SQL recording and its sign-in.' });
   A.push(dbArea('redis', 'Redis', '6379'), dbArea('mongo', 'MongoDB', '27017'));
-  A.push({ id: 'disk', icon: ICON.disk, name: 'Disk space', tone: many ? 'bad' : 'good', word: many ? 'Below the limit' : 'Enough room', big: many ? '8% free on D:' : s.freePct + '% free on D:', sub: many ? '41 GB left' : s.freeGB + ' GB left', attn: many,
-    line: many ? 'Recording stopped: less than ' + s.minFree + '% free on D:.' : 'Recording stops when D: has less than ' + s.minFree + '% free.', to: 'detail', fixLabel: 'See what to do', admin: 'Less than ' + s.minFree + '% is free on D:. Please free space or move the recording folder.',
+  const free = many && !run.freed ? 8 : s.freePct, dTone = free < dc.floor ? 'bad' : free < 20 ? 'warn' : 'good';
+  A.push({ id: 'disk', name: 'Disk space', tone: dTone, word: dTone === 'bad' ? 'Too full' : dTone === 'warn' ? 'Getting full' : 'All fine', attn: dTone !== 'good',
+    line: dTone === 'bad' ? free + '% free. Recording stopped.' : free + '% free. Recording stops below ' + dc.floor + '% free.',
+    say: dTone === 'bad' ? 'Recording stopped: less than ' + dc.floor + '% free on drive D.' : dTone === 'warn' ? 'Less than 20% is free. Recording stops below ' + dc.floor + '%.' : '',
+    admin: 'Less than ' + dc.floor + '% is free on drive D. Please free space or move the recording folder.',
     help: 'The recorder keeps its files on one drive and stops writing before that drive fills up.',
-    facts: [['Drive', 'D:'], ['Free', many ? '8% (41 GB)' : s.freePct + '% (' + s.freeGB + ' GB)'], ['Recordings use', s.used + ' of ' + s.capGB + ' GB allowed'], ['Stops writing below', s.minFree + '% free'], ['Kept for', s.keepDays + ' days']] });
-  const longGap = d !== 'fine';
-  A.push({ id: 'gaps', icon: ICON.gap, name: 'Gaps', tone: 'idle', word: 'Past gap', quiet: !longGap, big: d === 'fine' ? '2 gaps' : s.gaps + ' gaps', sub: 'Longest ' + (d === 'fine' ? '3 minutes' : s.longest) + ' with no readings', attn: false,
+    facts: [['Drive', 'D:'], ['Free', many && !run.freed ? '8% (41 GB)' : s.freePct + '% (' + s.freeGB + ' GB)'], ['Recordings use', s.used + ' of ' + dc.gb + ' GB allowed'], ['Stops writing below', dc.floor + '% free'], ['Kept for', fc.days + ' days']] });
+  A.push({ id: 'gaps', name: 'Gaps', tone: 'idle', word: 'Old gaps', attn: false, line: (d === 'fine' ? '2 gaps, longest 3 min.' : s.gaps + ' gaps, longest 21.6 h.'),
     help: 'A gap is a stretch where nothing was written. A case never counts missing minutes as zero.',
-    facts: [['Gaps over 1 minute', d === 'fine' ? '2' : String(s.gaps)], ['Longest', d === 'fine' ? '3 minutes' : s.longest], ['Counted over', s.window]] });
-  A.push({ id: 'tz', icon: ICON.tz, name: 'Time zone', tone: 'idle', word: 'Info', quiet: true, big: tz.short, sub: ui.who === 'pc' ? tz.name : 'Read-only: only the admin changes it', attn: false,
+    facts: [['Gaps over ' + 3 * s.intervalSeconds + ' seconds', d === 'fine' ? '2' : String(s.gaps)], ['Longest', d === 'fine' ? '3 minutes' : s.longest], ['Counted over', s.window]] });
+  A.push({ id: 'files', name: 'Files', tone: 'good', word: 'All fine', attn: false, line: s.files + ' files, kept ' + fc.days + ' days.',
+    help: 'The recorder saves one file per hour and deletes files older than the keep time itself.',
+    facts: [['Files', String(s.files)], ['Readings', s.samples], ['First reading', s.first], ['Folder', s.folder], ['Size', s.used + ' of ' + dc.gb + ' GB allowed'], ['Kept for', fc.days + ' days']] });
+  A.push({ id: 'tz', name: 'Time zone', tone: 'good', word: 'All fine', attn: false, line: tz.name,
     help: 'Times in Unravis show in this zone. The files themselves keep universal time (UTC).',
     facts: [['Shown in', tz.name + ' (' + tz.short + ')'], ['Files are saved in', 'UTC']] });
-  A.push({ id: 'files', icon: ICON.files, name: 'Files', tone: 'idle', word: 'Info', quiet: true, big: s.files + ' files', sub: s.used + ' of ' + s.capGB + ' GB, kept ' + s.keepDays + ' days. First reading ' + s.firstShort + '.', attn: false,
-    help: 'The recorder saves one file per hour and deletes files older than the keep time itself.',
-    facts: [['Files', String(s.files)], ['Readings', s.samples], ['First reading', s.first], ['Folder', s.folder], ['Size', s.used + ' of ' + s.capGB + ' GB allowed'], ['Kept for', s.keepDays + ' days']] });
+  /* K19: after Stop recorder the tile keeps the other problems. */
+  if (A[0].rs === 'user') { const o = A.filter((a) => a.attn && a.id !== 'recorder').map((a) => a.name); if (o.length) A[0].line += ' Also needs you: ' + (o.length > 2 ? o.length + ' other things' : o.join(', ')) + '.'; }
+  for (const a of A) if (a.say === undefined) a.say = (a.tone === 'bad' || a.tone === 'warn' || a.mode === 'saved' || a.mode === 'untested') ? a.line : '';
   return A;
 }
 const weight = (a) => (a.id === 'recorder' ? 3 : a.id === 'disk' && a.tone === 'bad' ? 2 : a.tone === 'bad' ? 1 : 0);
 const sortNeed = (l) => l.slice().sort((a, b) => weight(b) - weight(a));
-const stateEl = (a) => a.quiet ? '' : '<span class="state ' + a.tone + '">' + ICON[a.tone] + esc(a.word) + '</span>';
+const chipEl = (a) => '<span class="chip ' + a.tone + '">' + ICON[a.tone] + esc(a.word) + '</span>';
+const stateEl = (a) => '<span class="state ' + a.tone + '">' + ICON[a.tone] + esc(a.word) + '</span>';
 const helpQ = (a) => '<button type="button" class="q" data-act="help" data-id="' + a.id + '" aria-expanded="false" aria-controls="help-' + a.id + '" aria-label="What is ' + esc(a.name) + '?">?</button>';
 const helpBox = (a) => '<div class="helpbox" id="help-' + a.id + '" hidden>' + esc(a.help) + '</div>';
-const btn = (label, o) => '<button type="button" class="btn' + (o.cls ? ' ' + o.cls : '') + '" data-act="' + o.act + '"' + (o.to ? ' data-to="' + o.to + '"' : '') + (o.id ? ' data-id="' + o.id + '"' : '') + ' data-key="' + o.key + '"' + (o.primary ? ' data-primary' : '') + '>' + label + '</button>';
+const btn = (label, o) => '<button type="button" class="btn' + (o.cls ? ' ' + o.cls : '') + '" data-act="' + o.act + '"' + (o.to ? ' data-to="' + o.to + '"' : '') + (o.id ? ' data-id="' + o.id + '"' : '') + (o.path ? ' data-path="' + esc(o.path) + '"' : '') + ' data-key="' + o.key + '"' + (o.primary ? ' data-primary' : '') + '>' + label + '</button>';
 const NOTEBTN = (key) => btn('Copy a note for the server admin', { act: 'admin', key: key || 'admin', cls: 'primary', primary: true });
 
-function headline(A, need) {
-  const rec = A.find((a) => a.id === 'recorder'), n = need.length;
-  const nTxt = n === 1 ? '1 thing needs you.' : n + ' things need you.';
-  let t, h, sub;
-  if (rec.rs !== 'on') { t = rec.tone; h = rec.rs === 'disk' ? 'Recording has stopped' : 'Recording is stopped'; sub = rec.rs === 'disk' ? 'Start with Disk space.' : 'Start it again below.'; }
-  else if (n) { t = need[0].tone; h = nTxt.replace(/\.$/, ''); sub = 'Start with ' + need[0].name + '.'; }
-  else { t = 'good'; h = 'Everything works'; sub = 'Last reading ' + ago + '.'; }
-  return '<div class="headline ' + t + '"><span class="big-ico">' + ICON[t] + '</span><div><h3 id="hl" tabindex="-1">' + h + '</h3><p>' + esc(sub) + '</p></div></div>';
+/* The headline names the cards in one line. The sub line is reserved so the cards never move. */
+function headlineInfo(A) {
+  const rec = A[0], need = A.filter((a) => a.attn), others = need.filter((a) => a.id !== 'recorder'), un = A.filter((a) => a.untested);
+  let t, h, sub = '';
+  if (rec.rs !== 'on') { t = 'bad'; h = rec.rs === 'disk' ? 'Recording has stopped' : rec.rs === 'user' ? 'Recording is paused' : 'Recording is stopped'; if (others.length) sub = 'Also needs you: ' + others.map((a) => a.name).join(', ') + '.'; }
+  else if (need.length) { t = need.some((a) => a.tone === 'bad') ? 'bad' : 'warn'; const n = need.length; h = n === 1 ? '1 thing needs you: ' + need[0].name : n === 2 ? '2 things need you: ' + need[0].name + ' and ' + need[1].name : n + ' things need you'; }
+  else if (un.length) { t = 'idle'; const nm = un.map((a) => a.id === 'sql' ? 'SQL' : a.name); h = (nm.length > 1 ? nm.slice(0, -1).join(', ') + ' and ' + nm[nm.length - 1] : nm[0]) + ' saved, not tested'; sub = 'Open it and press Check connection.'; }
+  else { t = 'good'; h = 'Nothing needs you now'; sub = 'Last reading ' + lastRead() + '.'; }
+  return { t, h, sub };
 }
+function subHtml(H) { return ui.confirm ? '<p id="hsub" class="ok-line" role="status">' + ICON.good + '<span>' + esc(ui.confirm) + '</span></p>' : '<p id="hsub" role="status">' + esc(ui.notice || H.sub) + '</p>'; }
+function paintSub() {
+  const el = document.getElementById('hsub'); if (!el) return;
+  const H = headlineInfo(areas());
+  el.className = ui.confirm ? 'ok-line' : '';
+  el.innerHTML = ui.confirm ? ICON.good + '<span>' + esc(ui.confirm) + '</span>' : esc(ui.notice || H.sub);
+}
+/* M16: the success line stays until the person does something else (opening a card, closing, switching). */
+function setConfirm(text) { clearTimeout(ui.cTimer); ui.confirm = text; paintSub(); }
+const card = (a) => '<li><button type="button" class="card' + (a.tone === 'bad' || a.tone === 'warn' ? ' ' + a.tone : '') + '" data-act="goto" data-to="detail" data-id="' + a.id + '" data-key="card:' + a.id + '"><span class="card-top"><span>' + esc(a.name) + '</span><span class="chev">' + ICON.chev + '</span></span>' + chipEl(a) + '<span class="card-line">' + esc(a.line) + '</span></button></li>';
 function renderOverview() {
-  const A = areas(), need = sortNeed(A.filter((a) => a.attn)), rest = A.filter((a) => !a.attn), pc = ui.who === 'pc';
-  let h = headline(A, need);
-  if (need.length) {
-    h += '<section class="sec" aria-labelledby="n1"><h3 class="sec-title" id="n1">Needs you <span class="chip">' + need.length + '</span></h3>';
-    for (const a of need) {
-      const b = pc ? btn(a.fixLabel, { act: 'goto', to: a.to, id: a.id, key: 'card:' + a.id, cls: 'primary' }) : btn('Details', { act: 'goto', to: 'detail', id: a.id, key: 'card:' + a.id });
-      h += '<article class="need ' + a.tone + '"><div class="need-head"><strong>' + esc(a.name) + '</strong>' + stateEl(a) + helpQ(a) + '</div><p>' + esc(a.line) + '</p>' + helpBox(a) + '<div class="need-actions">' + b + '</div></article>';
-    }
-    h += '</section>';
-  }
-  h += '<section class="sec" aria-labelledby="n2"><h3 class="sec-title" id="n2">' + (need.length ? 'The rest' : 'All areas') + '</h3><ul class="grid">';
-  for (const a of rest) h += '<li><button type="button" class="tile" data-act="goto" data-to="detail" data-id="' + a.id + '" data-key="tile:' + a.id + '"><span class="tile-top">' + a.icon + '<span>' + esc(a.name) + '</span><span class="chev">' + ICON.chev + '</span></span><span class="tile-num">' + esc(a.big) + '</span><span class="tile-sub">' + stateEl(a) + (a.quiet ? '' : '<br>') + esc(a.sub) + '</span></button></li>';
-  h += '</ul></section>';
+  const A = areas(), need = A.filter((a) => a.attn), pc = ui.who === 'pc', H = headlineInfo(A);
+  const h = '<div class="headline ' + H.t + '"><span class="big-ico">' + ICON[H.t] + '</span><div><h3 id="hl" tabindex="-1">' + esc(H.h) + '</h3>' + subHtml(H) + '</div></div><ul class="grid" aria-label="Areas">' + A.map(card).join('') + '</ul>';
   return { body: h, left: btn('Close', { act: 'close', key: 'close' }), right: !pc && need.length ? NOTEBTN('admin') : '' };
 }
 const factsHtml = (a) => '<dl class="facts">' + a.facts.map((f) => '<div><dt>' + esc(f[0]) + '</dt><dd>' + esc(f[1]) + '</dd></div>').join('') + '</dl>';
-const now = (txt) => '<p class="now"><strong>Now:</strong> ' + esc(txt) + '</p>';
-const fld = (id, label, val, o) => '<div class="fld"><label for="' + id + '">' + label + '</label><input type="' + ((o && o.type) || 'text') + '" id="' + id + '" value="' + esc(val || '') + '"' + ((o && o.ph) ? ' placeholder="' + esc(o.ph) + '"' : '') + ' autocomplete="' + ((o && o.type) === 'password' ? 'new-password' : 'off') + '" aria-describedby="e-' + id + ((o && o.hint) ? ' h-' + id : '') + '">' + ((o && o.hint) ? '<span class="hint" id="h-' + id + '">' + esc(o.hint) + '</span>' : '') + '<span class="f-err" id="e-' + id + '" hidden></span></div>';
-const lead = (a, extra) => '<div class="d-title"><h3 id="dt" tabindex="-1">' + esc(a.name) + '</h3>' + stateEl(a) + helpQ(a) + '</div>' + helpBox(a) + (extra || '');
+const fld = (id, label, val, o) => '<div class="fld"><label for="' + id + '">' + label + '</label><input type="' + ((o && o.type) || 'text') + '" id="' + id + '" value="' + esc(val === undefined || val === null ? '' : val) + '"' + ((o && o.ph) ? ' placeholder="' + esc(o.ph) + '"' : '') + ' autocomplete="' + ((o && o.type) === 'password' ? 'new-password' : 'off') + '"' + ((o && o.ro) ? ' readonly' : '') + ' aria-describedby="e-' + id + ((o && o.hint) ? ' h-' + id : '') + '">' + ((o && o.hint) ? '<span class="hint" id="h-' + id + '">' + esc(o.hint) + '</span>' : '') + '<span class="f-err" id="e-' + id + '" hidden></span>' + ((o && o.type) === 'password' ? '<label class="showpw"><input type="checkbox" data-show="' + id + '"> Show password</label>' : '') + '</div>';
+const sayP = (a) => a.say ? '<p>' + esc(a.say) + '</p>' : '';
+const checkedHtml = (a) => { const c = cur(); return c && c.to === 'detail' && ui.checked[a.id] ? '<p class="checked" role="status">Checked ' + esc(ui.checked[a.id].at) + ': ' + esc(ui.checked[a.id].res) + '</p>' : ''; };
+const lead = (a, extra) => '<div class="d-title"><h3 id="dt" tabindex="-1">' + esc(a.name) + '</h3>' + chipEl(a) + helpQ(a) + '</div>' + helpBox(a) + checkedHtml(a) + (extra || '');
 const OTHER_NOTE = '<p class="hint">This Blackbox is on another server. Unravis only reads it, so only the server admin can change it.</p>';
 
+function capHtml(id) {
+  const C = CAPS[id], d = capState(id);
+  let h = '<details class="cap" id="cap" data-cap="' + id + '"' + (ui.capOpen[id] ? ' open' : '') + '><summary>' + esc(C.title || 'How much to record') + ' <span class="chip">Now: ' + esc(C.short(cfg(id))) + '</span></summary><div class="cap-body">';
+  const names = Object.keys(C.presets);
+  h += '<fieldset class="presets' + (names.length === 2 ? ' p2' : '') + '"><legend>' + esc(C.title || 'How much to record') + '</legend>';
+  for (const n of names) h += '<label class="pre"><span class="pre-top"><input type="radio" name="cp" value="' + n + '"' + (d.preset === n ? ' checked' : '') + '> ' + esc((C.labels && C.labels[n]) || cap1(n)) + '</span><small>' + esc((C.pshort || C.short)(C.presets[n]) + (C.note && C.note[n] ? ', ' + C.note[n] : '')) + '</small></label>';
+  h += '</fieldset><p class="hint" id="cap-say">' + esc(capSay(id, d)) + '</p>';
+  h += '<details class="cap-custom" id="cap-custom"' + (ui.capCustom[id] ? ' open' : '') + '><summary>Custom</summary><div class="cap-fields">';
+  for (const k of KNOBS[id]) h += k.sel ? '<div class="fld"><label for="c-' + k.k + '">' + k.label + '</label><select id="c-' + k.k + '">' + k.sel.map((o) => '<option value="' + o + '"' + (String(d.vals[k.k]) === String(o) ? ' selected' : '') + '>' + esc(k.fmt(o)) + '</option>').join('') + '</select></div>' : fld('c-' + k.k, k.label, d.vals[k.k]);
+  h += '</div></details><p class="hint">More detail uses more disk and a little more CPU. The recorder slows itself if the PC is busy.</p>';
+  h += '<div class="cap-actions"><button type="button" class="btn primary" data-act="cap-save" data-id="' + id + '" data-key="cap-save">Save</button><span class="cap-status' + (ui.capMsg[id] ? ' good' : '') + '" id="cap-status" role="status">' + esc(ui.capMsg[id] || '') + '</span></div></div></details>';
+  return h;
+}
+function capPaint(id) {
+  const d = capDraft(id), p = matchPreset(id, d); d.preset = p; delete ui.capMsg[id];
+  document.querySelectorAll('input[name="cp"]').forEach((r) => { r.checked = r.value === p; });
+  const s = document.getElementById('cap-say'); if (s) s.textContent = capSay(id, d);
+  const st = document.getElementById('cap-status'); if (st) { st.textContent = ''; st.className = 'cap-status'; }
+  for (const k of KNOBS[id]) { const el = document.getElementById('c-' + k.k); if (el && document.activeElement !== el) el.value = d.vals[k.k]; }
+}
+function capSave(id) {
+  const d = capDraft(id), K = KNOBS[id].filter((k) => k.num);
+  const l = K.map((k) => { const v = String(d.vals[k.k]).trim(), n = Number(v); return ['c-' + k.k, v === '' || !isFinite(n) || n < k.num.min || n > k.num.max || (k.num.int && !Number.isInteger(n)), k.num.msg]; });
+  if (l.some((x) => x[1])) { const cc = document.getElementById('cap-custom'); if (cc) cc.open = true; checkFields(l); return; }
+  checkFields(l);
+  const vals = {}; for (const k of KNOBS[id]) vals[k.k] = k.num ? Number(d.vals[k.k]) : d.vals[k.k];
+  run.cap[id] = { preset: matchPreset(id, { preset: d.preset, vals }), vals };
+  if (id === 'disk') { run.cap.files = { preset: matchPreset('files', { preset: null, vals: { days: vals.days } }), vals: { days: vals.days } }; delete ui.capd.files; }
+  delete ui.capd[id]; ui.capOpen[id] = true; ui.msg = null;
+  ui.capMsg[id] = 'Saved. Now: ' + CAPS[id].short(vals) + '.';
+  renderPop('[data-key="cap-save"]');
+}
+
+/* ===== Guided help (CHANGE 5). One "fix steps" family, two skins: a step page inside the pop-up (SQL) and an inline card (Redis, MongoDB, service).
+   It shows only while a check fails: all green costs 0 words. One step at a time. The next step comes only after "I did it, check again".
+   run.gd keeps the step for the session. Scripts are the real texts of PR 664 (access.go, redisstatus_words.go, mongostatus_words.go). Placeholders only. ===== */
+const SQL_SCRIPTS = {
+  perm: [
+    '-- Run in SSMS as an admin. Safe to run again. Unravis never runs this for you.',
+    'GRANT VIEW SERVER PERFORMANCE STATE TO [' + SQLLOGIN + '];',
+    '-- SQL Server 2019 or older: change VIEW SERVER PERFORMANCE STATE to VIEW SERVER STATE.',
+    'GRANT VIEW ANY DATABASE TO [' + SQLLOGIN + '];'
+  ].join('\n'),
+  nologin: [
+    '-- Run in SSMS as an admin. Unravis never runs this for you.',
+    '-- Choose a long password, then type the same one into Unravis.',
+    '-- Safe to run again: the login is only created when it is missing (an existing login keeps its own password).',
+    "IF NOT EXISTS (SELECT 1 FROM sys.server_principals WHERE name = N'" + SQLLOGIN + "')",
+    '    CREATE LOGIN [' + SQLLOGIN + "] WITH PASSWORD = N'<choose a long password>', CHECK_POLICY = ON;",
+    'GRANT VIEW SERVER PERFORMANCE STATE TO [' + SQLLOGIN + '];',
+    '-- SQL Server 2019 or older: change VIEW SERVER PERFORMANCE STATE to VIEW SERVER STATE.',
+    'GRANT VIEW ANY DATABASE TO [' + SQLLOGIN + '];'
+  ].join('\n')
+};
+/* L31: the person picks their version. The 2019 script swaps the one permission name; the old 'change it yourself' comment line goes, because the choice replaces it. */
+const sqlScript = (k, ver) => { let t = SQL_SCRIPTS[k].split('\n').filter((l) => !/^-- SQL Server 2019 or older/.test(l)).join('\n'); if (ver === '2019') t = t.split('VIEW SERVER PERFORMANCE STATE').join('VIEW SERVER STATE'); return t; };
+const REDIS_CMD = 'ACL SETUSER unravis-bb reset on >PASTE_A_PASSWORD -@all +ping +info +slowlog|get +latency|latest +client|list';
+const MONGO_SCRIPT = [
+  'use admin',
+  'var privs = [{resource: {cluster: true}, actions: ["serverStatus", "replSetGetStatus", "inprog"]}, {resource: {db: "", collection: "system.profile"}, actions: ["find"]}]',
+  'if (db.getRole("unravisBlackbox")) { db.updateRole("unravisBlackbox", {privileges: privs, roles: []}) } else { db.createRole({role: "unravisBlackbox", privileges: privs, roles: []}) }',
+  'if (db.getUser("unravis-bb")) { db.updateUser("unravis-bb", {roles: ["unravisBlackbox"]}) } else { db.createUser({user: "unravis-bb", pwd: passwordPrompt(), roles: ["unravisBlackbox"]}) }'
+].join('\n');
+const SVC_CMD = "Start-Service -Name 'UnravisBlackbox'";
+/* Each family has two failures. "Another problem" on the check switches to the other one and shows its step. */
+const GINIT = { sql: 'perm', redis: 'auth', mongo: 'auth', service: 'stopped' };
+const GNAME = { sql: 'SQL Server', redis: 'Redis', mongo: 'MongoDB', service: 'The service' };
+const GOTHER = { perm: 'nologin', nologin: 'perm', auth: 'rights', rights: 'auth', stopped: 'denied', denied: 'stopped' };
+const GSTEP = { perm: 1, nologin: 1, auth: 1, rights: 2, stopped: 1, denied: 1 };
+const GFIXED = { sql: 'Fixed. SQL Server is recording.', redis: 'Fixed. Redis is recording.', mongo: 'Fixed. MongoDB is recording.', service: 'Fixed. The service is running and recording.' };
+const MASK = '••••••••';
+const gs = (id) => run.gd[id] || (run.gd[id] = { kind: GINIT[id], step: 1, still: '', usr: '' });
+const guideId = (a) => ui.who !== 'pc' ? '' : a.id === 'sql' && a.mode === 'grant' ? 'sql' : (a.id === 'redis' || a.id === 'mongo') && a.mode === 'fix' && a.kind === 'signin' ? a.id : a.id === 'recorder' && a.rs === 'service' ? 'service' : '';
+const stillText = (id, k, n) => k === 'perm' ? 'Still not allowed to read the numbers the recorder reads.' : k === 'nologin' ? 'Still no login with this name.' : k === 'stopped' ? (n > 1 ? 'Still not running. Check that PowerShell was opened as administrator.' : 'The service is still not running.') : k === 'denied' ? 'Windows still says access is denied.' : k === 'auth' ? (id === 'redis' && n > 1 ? STILL_REDIS : GNAME[id] + ' still refuses the sign-in.') : GNAME[id] + ' still says this user may not read figures.';
+const newText = (id, k) => k === 'perm' ? 'New problem: the login cannot read the numbers the recorder reads.' : k === 'nologin' ? 'New problem: SQL Server has no login with this name.' : k === 'auth' ? 'New problem: ' + GNAME[id] + ' refused the sign-in.' : k === 'stopped' ? 'New problem: the service is not running.' : k === 'denied' ? 'New problem: Windows said access is denied.' : '';
+/* What one step shows. Budget per step, code excluded: title 6 words, one reason, one instruction, 45 words in all. */
+function gInfo(id, g) {
+  const n = g.step, k = g.kind;
+  const S = { n, done: [], label: '', title: '', reason: '', instr: '', help: '', helpLabel: '', fields: '', script: '', fold: false, copy: '', copyKey: 'g-copy', next: false, note: false, check: true, safe: false, hint: '', small: '', copyPrimary: false };
+  if (id === 'sql') {
+    S.label = n === 1 ? 'Step 1 of 2' : ''; if (n === 2) { if (g.copied === false) S.undone = 'Step 1 of 2 not done: the script was not copied. Open Show the script and copy it by hand.'; else S.done = ['Step 1 of 2 done: you copied the script.']; }
+    const ver = g.ver || '2022', scr = sqlScript(k, ver);
+    if (n === 1) {
+      S.title = k === 'nologin' ? 'Create the login first' : 'Give the login access'; S.reason = k === 'nologin' ? 'SQL Server has no login with this name.' : 'This login cannot read the numbers the recorder reads.'; S.instr = 'Copy the script. Run it in SSMS (SQL Server Management Studio), in a new query window.';
+      S.fields = '<fieldset class="wz-pre g-ver"><legend>Your SQL Server version</legend>' + [['2022', 'SQL Server 2022 or newer'], ['2019', 'SQL Server 2019 or older']].map((o) => '<label class="pre"><span class="pre-top"><input type="radio" name="gv" value="' + o[0] + '"' + (ver === o[0] ? ' checked' : '') + '> ' + o[1] + '</span></label>').join('') + '</fieldset><p class="g-small">Not sure? Run SELECT @@VERSION in SSMS.</p>';
+      S.script = scr; S.fold = k === 'nologin'; S.copy = 'Copy script'; S.copyKey = 'copy-grant'; S.copyPrimary = g.copied === undefined || g.copied === null; S.next = g.copied !== undefined && g.copied !== null; S.check = false; S.hint = 'Run it in SSMS, or send it to a SQL Server admin.';
+    } else { S.title = 'Ask a SQL Server admin'; S.instr = 'A SQL Server admin runs the script in SSMS.'; S.help = 'SSMS is a free Microsoft tool for SQL Server. The admin opens it, pastes the script and presses Execute.'; S.helpLabel = 'What is SSMS?'; S.script = scr; S.fold = true; S.open = g.copied === false; S.note = true; }
+  } else if (id === 'redis') {
+    S.label = n === 1 ? 'Step 1' : 'Step 2 of 2'; if (n === 2) S.done = ['Step 1 done: password accepted and kept (' + MASK + ').'];
+    if (n === 1) { S.title = 'Enter the Redis password'; S.reason = 'Redis refused the saved password.'; S.instr = 'Type the recorder’s password. Ask whoever runs Redis if you do not have one.'; S.fields = '<div class="fields">' + fld('g-pw', 'Password', g.pw || '', { type: 'password' }) + '</div>'; S.checkLabel = 'Save and check'; S.note = g.n > 1; }
+    else { S.title = 'Give the user read rights'; S.reason = 'This user may not read Redis figures.'; S.instr = 'Give this to whoever runs Redis. It makes a read-only user named unravis-bb.'; S.small = 'The admin replaces PASTE_A_PASSWORD with the password you typed.'; S.help = 'redis-cli is the command line tool that comes with Redis. The admin opens it and pastes the command.'; S.helpLabel = 'What is redis-cli?'; S.script = REDIS_CMD; S.copy = 'Copy command'; S.hint = 'Paste it into redis-cli.'; }
+  } else if (id === 'mongo') {
+    S.label = n === 1 ? 'Step 1' : 'Step 2 of 2'; if (n === 2) S.done = ['Step 1 done: sign-in accepted and kept (' + (g.usr ? 'user ' + g.usr + ', ' : '') + 'password ' + MASK + ').'];
+    if (n === 1) { S.title = 'Enter the MongoDB sign-in'; S.reason = 'MongoDB refused the saved login.'; S.instr = 'Type the user name and password MongoDB expects.'; S.fields = '<div class="fields">' + fld('g-usr', 'User name', g.usr || '') + fld('g-pw', 'Password', g.pw || '', { type: 'password', hint: 'Ask whoever runs MongoDB for the recorder’s password.' }) + '</div>'; S.checkLabel = 'Save and check'; S.note = g.n > 1; }
+    else { S.title = 'Give the user read rights'; S.reason = 'This user may not read MongoDB figures.'; S.instr = 'A MongoDB admin runs this in mongosh.'; S.help = 'mongosh is the command line tool that comes with MongoDB. It asks for the new password, so none is in the script.'; S.helpLabel = 'What is mongosh?'; S.script = MONGO_SCRIPT; S.fold = true; S.copy = 'Copy script'; S.hint = 'Paste it into mongosh.'; }
+  } else {
+    S.title = 'Start the Blackbox service'; S.reason = 'Starting it needs admin rights, so Unravis cannot do it for you.';
+    S.instr = 'Open PowerShell as administrator, paste this, then press Enter.';
+    if (g.kind === 'denied') { S.title = 'Run it as administrator'; S.reason = 'Windows said access is denied, so PowerShell was not running as admin.'; S.instr = 'Close PowerShell, open it as administrator, then paste this again.'; }
+    S.help = 'Search for PowerShell in the Start menu, right-click it and choose Run as administrator. Windows asks for your OK.'; S.helpLabel = 'How do I open PowerShell as administrator?';
+    S.script = SVC_CMD; S.copy = 'Copy command'; S.hint = 'Paste it into PowerShell.';
+  }
+  return S;
+}
+const gTick = (id) => ui.gfix && ui.gfix.id === id ? '<p class="g-fixed" id="g-fixed" tabindex="-1">' + ICON.good + '<span>' + esc(ui.gfix.text) + '</span></p>' : '';
+/* The step as html. Skin "page" keeps its buttons for the pop-up foot, skin "card" keeps them inside the card. */
+function guideParts(id) {
+  const g = gs(id), S = gInfo(id, g), page = id === 'sql';
+  let h = '<section class="gd ' + (page ? 'gd-page' : 'gd-card') + '" id="guide" data-guide="' + id + '" data-step="' + S.n + '" data-kind="' + g.kind + '" aria-labelledby="g-h">';
+  for (const t of S.done) h += '<p class="g-done">' + ICON.good + '<span>' + esc(t) + '</span></p>';
+  if (S.undone) h += '<p class="g-still">' + ICON.bad + '<span>' + esc(S.undone) + '</span></p>';
+  if (S.label) h += '<p class="g-count">' + S.label + '</p>';
+  h += '<h4 class="g-title" id="g-h" tabindex="-1">' + esc(S.title) + '</h4>';
+  if (g.still) h += '<p class="g-still">' + ICON.bad + '<span>' + esc(g.still) + '</span></p>';
+  else if (S.reason) h += '<p class="g-why">' + esc(S.reason) + '</p>';
+  h += '<p class="g-do">' + esc(S.instr) + '</p>';
+  if (S.help) h += '<p class="g-do"><button type="button" class="linkbtn" data-act="help" data-id="g" aria-expanded="false" aria-controls="help-g">' + esc(S.helpLabel) + '</button></p><div class="helpbox" id="help-g" hidden>' + esc(S.help) + '</div>';
+  h += S.fields;
+  if (S.script) h += S.fold ? '<details class="fold btnfold"' + (S.open ? ' open' : '') + '><summary>Show the script</summary><pre class="code" id="g-code">' + esc(S.script) + '</pre></details>' : '<pre class="code" id="g-code">' + esc(S.script) + '</pre>';
+  if (S.small) h += '<p class="g-small">' + esc(S.small) + '</p>';
+  let b = '';
+  if (S.copy) b += '<button type="button" class="btn' + (S.copyPrimary ? ' primary' : '') + '" data-act="g-copy" data-id="' + id + '" data-key="' + S.copyKey + '"' + (S.copyPrimary ? ' data-primary' : '') + '>' + S.copy + '</button>';
+  if (S.note) b += '<button type="button" class="btn" data-act="g-note" data-id="' + id + '" data-key="g-note">Copy a note for the server admin</button>';
+  if (S.next) b += '<button type="button" class="btn primary" data-act="g-next" data-id="' + id + '" data-key="g-next" data-primary>Next</button>';
+  if (S.check) b += '<button type="button" class="btn primary" data-act="g-check" data-id="' + id + '" data-key="g-check" data-primary>' + (S.checkLabel || 'I did it, check again') + '</button>';
+  if (page) return { html: h + '</section>', btns: b };
+  return { html: h + '<div class="g-actions">' + b + '</div></section>', btns: '' };
+}
+const guideCopyText = (id) => gInfo(id, gs(id)).script;
+function guideNote(id) { const a = areas().find((x) => x.id === (id === 'service' ? 'recorder' : id)); return ['Hello,', '', 'Unravis Blackbox on the server "web" needs help with:', '- ' + a.name + ': ' + a.admin, '', 'Thank you.'].join('\n'); }
+/* The polite live region lives outside the part that is rebuilt, so it speaks every time. */
+function announce(t) { const el = document.getElementById('g-live'); if (!el) return; el.textContent = ''; clearTimeout(ui.annT); ui.annT = setTimeout(() => { el.textContent = t; }, 60); }
+/* Show the current step: focus its heading and say "Step N of M". */
+function guideShow(id) {
+  const g = gs(id), S = gInfo(id, g);
+  ui.msg = null; ui.copied = null; renderPop('#g-h', true);
+  const hd = document.getElementById('g-h'); if (hd) hd.scrollIntoView({ block: 'nearest' });
+  announce((S.label ? S.label + '. ' : id === 'sql' ? 'Step ' + S.n + ' of 2. ' : '') + S.title + '.' + (g.still ? ' ' + g.still : ''));
+}
+/* A pass closes the help and leaves one tick line where it was. */
+function refreshAll() { if (popOpen()) { const c = cur(), k = (document.activeElement && document.activeElement.dataset || {}).key; if (!c || c.to === 'detail') renderPop(k ? '[data-key="' + k + '"]' : null); else renderList(); } else renderList(); }
+/* K20: a check that finished after the person left its screen. The state is already updated; this keeps the result in view without moving anything. */
+function lateResult(id, res) {
+  const aid = id === 'service' ? 'recorder' : id, a = areas().find((x) => x.id === aid), nm = a ? a.name : id;
+  ui.checked[aid] = { at: clock(), res }; ui.notice = 'Check finished: ' + nm + '. ' + res;
+}
+function guideFixed(id, quiet) {
+  const g0 = run.gd[id]; delete run.gd[id]; run.lastAt = clock();
+  if (id === 'sql') { run.sql = { method: 'login', srv: 'sql01', usr: SQLLOGIN, untested: false }; if (cur() && cur().to === 'sql-grant') ui.nav.pop(); }
+  else if (id === 'service') run.svcOk = true;
+  else { run.saved[id] = 'ok'; if (g0 && g0.pw) { const f = ui.fm[id]; f.usr = g0.usr || f.usr; f.pw = ''; f.spw = true; run.cred[id] = { spw: true, vals: id === 'redis' ? [['r-port', 'port', f.port], ['r-usr', 'usr', f.usr], ['r-pw', 'pw', '•']] : [['m-uri', 'srv', f.uri], ['m-usr', 'usr', f.usr], ['m-pw', 'pw', '•']] }; } }
+  ui.msg = null; ui.note = ''; ui.gfix = { id, text: GFIXED[id] };
+  if (quiet) refreshAll(); else renderPop('#g-fixed', false);
+  announce(GFIXED[id]);
+  if (quiet) setConfirm(id === 'sql' ? 'SQL recording started. Connection works.' : id === 'service' ? 'Service started. Recording again.' : GNAME[id] + ' fixed. Connection works.');
+}
+/* The stand-in for the real check. "Check again gives" in the prototype bar decides the result. A Redis or MongoDB value with wrong or bad is always refused. */
+function guideCheck(id) {
+  if (ui.busy) return;
+  const g = gs(id);
+  if (g.step === 1 && id === 'redis' && !checkFields([['g-pw', blank('g-pw'), 'Type the password.']])) return;
+  if (g.step === 1 && id === 'mongo') { const both = blank('g-usr') && blank('g-pw'); if (!checkFields([['g-usr', blank('g-usr'), both ? 'Type the user name and password.' : 'Type the user name.'], ['g-pw', blank('g-pw'), both ? '' : 'Type the password.']])) return; }
+  let o = ui.outcome;
+  if (g.step === 1 && (id === 'redis' || id === 'mongo')) { g.usr = val('g-usr'); g.pw = val('g-pw'); if (/wrong|bad/i.test(val('g-pw') + ' ' + val('g-usr'))) o = 'same'; }
+  const my = ++job, ep = epoch, bt = document.querySelector('[data-act="g-check"]');
+  ui.notice = ''; delete ui.checked[id === 'service' ? 'recorder' : id];
+  ui.busy = 'guide'; ui.msg = null; paintMsg(); if (bt) { bt.setAttribute('aria-disabled', 'true'); bt.textContent = 'Checking...'; }
+  /* The answer always lands in the shared state. If the person left the screen meanwhile, only the lists are repainted (H7). */
+  setTimeout(() => {
+    if (ep !== epoch) return;
+    const stale = my !== job, g = gs(id);
+    if (!stale) ui.busy = false;
+    if (o === 'pass') { if (stale) lateResult(id, GFIXED[id]); return guideFixed(id, stale); }
+    if (o === 'same') { g.n = (g.n || 0) + 1; g.still = stillText(id, g.kind, g.n); }
+    else { const was = g.kind; g.kind = GOTHER[was]; g.step = GSTEP[g.kind]; g.n = 0; g.still = (was === 'auth' && g.kind === 'rights') ? '' : newText(id, g.kind); if (ui.note) ui.note = guideNote(id); }
+    if (stale) { lateResult(id, g.still || 'The check found a different problem. Open it to see the next step.'); return refreshAll(); }
+    guideShow(id);
+    if (o === 'same' && g.step === 1 && (id === 'redis' || id === 'mongo')) { const pw = document.getElementById('g-pw'); if (pw) { pw.focus(); pw.select(); } }
+  }, 450);
+}
+
+/* Saved connections. These are SAMPLES with the real field shapes of /api/sql-connections and /api/connections/recent. There is no saved Redis store. */
+const SQL_SAVED = [
+  { id: 's1', label: 'Orders reporting', server: 'sql01', host: 'sql01', port: 1433, auth: 'sql', username: 'blackbox_reader', database: 'master', encrypt: 'mandatory', trustServerCertificate: false, hasPassword: true },
+  { id: 's2', label: 'Billing server', server: '192.168.4.2,1655', host: '192.168.4.2', port: 1655, auth: 'sql', username: 'report_user', database: '', encrypt: 'optional', trustServerCertificate: true, hasPassword: true },
+  { id: 's3', label: 'This PC (SQL Express)', server: '.\\SQLEXPRESS', host: '.\\SQLEXPRESS', port: 1433, auth: 'windows', username: '', database: '', encrypt: 'optional', trustServerCertificate: true, hasPassword: false }
+];
+const MONGO_SAVED = [
+  { id: 'm1', label: 'Local MongoDB', uri: 'mongodb://localhost:27017', username: '', authSource: '', tlsMode: 'system', hasCredentials: false },
+  { id: 'm2', label: 'Orders database', uri: 'mongodb://mongo01:27017', username: 'unravis-bb', authSource: 'admin', tlsMode: 'system', hasCredentials: true },
+  { id: 'm3', label: 'Staging cluster', uri: 'mongodb://stage-mongo:27018', username: 'reader', authSource: 'admin', tlsMode: 'uri', hasCredentials: true }
+];
+const ENC = [['mandatory', 'Mandatory'], ['optional', 'Optional'], ['strict', 'Strict']];
+const TLS = [['system', 'On: verify the certificate'], ['custom', 'On: use a certificate file'], ['insecure', 'On: skip verification (advanced)'], ['uri', 'As set in the address'], ['off', 'Off']];
+const AUTHS = [['sql', 'SQL Server Authentication'], ['windows', 'Windows Authentication']];
+const fmDef = () => ({
+  sql: { pick: '', srv: '', auth: 'sql', enc: 'mandatory', trust: false, usr: '', pw: '', rem: false, db: '', name: '', spw: false, fresh: false },
+  mongo: { pick: '', uri: 'mongodb://localhost:27017', tls: 'system', usr: '', pw: '', authSource: '', spw: false, fresh: false },
+  redis: { port: '6379', usr: '', pw: '', spw: false }
+});
+ui.fm = fmDef();
+/* One table for every form field: the id, which form it belongs to, and the key in ui.fm. */
+const FMID = { 'f-srv': ['sql', 'srv'], 'f-auth': ['sql', 'auth'], 'f-enc': ['sql', 'enc'], 'f-trust': ['sql', 'trust'], 'f-usr': ['sql', 'usr'], 'f-pw': ['sql', 'pw'], 'f-rem': ['sql', 'rem'], 'f-db': ['sql', 'db'], 'f-name': ['sql', 'name'],
+  'm-uri': ['mongo', 'uri'], 'm-tls': ['mongo', 'tls'], 'm-usr': ['mongo', 'usr'], 'm-pw': ['mongo', 'pw'], 'm-auth': ['mongo', 'authSource'],
+  'r-port': ['redis', 'port'], 'r-usr': ['redis', 'usr'], 'r-pw': ['redis', 'pw'] };
+const CLRPICK = ['f-srv', 'f-usr', 'm-uri', 'm-usr', 'm-auth', 'r-usr'];
+const PWID = { sql: 'f-pw', mongo: 'm-pw', redis: 'r-pw' };
+const PICKID = { sql: 'f-pick', mongo: 'm-pick' };
+const hostOf = (u) => String(u).replace(/^[a-z+]+:\/\//i, '').replace(/^[^@/]*@/, '').split(/[/?]/)[0];
+const dbWhere = (id) => id === 'redis' ? '127.0.0.1:' + (ui.fm.redis.port.trim() || '6379') : (hostOf(ui.fm.mongo.uri.trim()) || 'localhost:27017');
+const sqlBlocked = () => ui.who === 'pc' && (ui.data === 'many' || ui.prob === 'sqlperm') && !(run.sql && !run.sql.noaccess);
+const sel = (id, label, opts, cur, hint) => '<div class="fld"><label for="' + id + '">' + label + '</label><select id="' + id + '"' + (hint ? ' aria-describedby="h-' + id + '"' : '') + '>' + opts.map((o) => '<option value="' + esc(o[0]) + '"' + (String(o[0]) === String(cur) ? ' selected' : '') + '>' + esc(o[1]) + '</option>').join('') + '</select>' + (hint ? '<span class="hint" id="h-' + id + '">' + esc(hint) + '</span>' : '') + '</div>';
+const chk = (id, label, on, hint) => '<div class="fld"><label class="showpw" for="' + id + '"><input type="checkbox" id="' + id + '"' + (on ? ' checked' : '') + (hint ? ' aria-describedby="h-' + id + '"' : '') + '> ' + esc(label) + '</label>' + (hint ? '<span class="hint" id="h-' + id + '">' + esc(hint) + '</span>' : '') + '</div>';
+const FRESH = 'This is now a new connection.';
+const pickSel = (k) => {
+  const L = k === 'sql' ? SQL_SAVED : MONGO_SAVED, f = ui.fm[k], id = PICKID[k];
+  return '<div class="fld"><label for="' + id + '">Use a saved connection</label><select id="' + id + '" aria-describedby="h-' + id + '"><option value="">Type a new connection</option>' + L.map((s) => '<option value="' + s.id + '"' + (f.pick === s.id ? ' selected' : '') + '>' + esc(s.label + (s.hasPassword || s.hasCredentials ? ' (password saved)' : '')) + '</option>').join('') + '</select><span class="hint" id="h-' + id + '" role="status">' + (f.fresh ? FRESH : '') + '</span></div>';
+};
+const pwFld = (id, label, f, dh) => fld(id, label, f.pw, { type: 'password', ph: f.spw ? 'Saved password in use' : '', hint: f.spw ? 'The saved password is used. It is never shown.' : (dh || '') });
+function sqlForm() {
+  const f = ui.fm.sql, win = f.auth === 'windows';
+  let h = '<div class="fields">' + pickSel('sql') + fld('f-srv', 'Server name', f.srv, { hint: 'For example 192.168.4.2,1655 (the port after a comma), or db1 if it uses the usual port.' });
+  h += sel('f-auth', 'Authentication', AUTHS, f.auth, win ? 'The recorder signs in with its own Windows login. There is no password to keep.' : '') + sel('f-enc', 'Encrypt', ENC, f.enc) + chk('f-trust', 'Trust server certificate', f.trust);
+  if (!win) h += fld('f-usr', 'User name', f.usr) + pwFld('f-pw', 'Password', f) + chk('f-rem', 'Remember password', f.rem, 'Off: the password is not kept at all. On: it is kept on this computer, sealed to your Windows account, and never shown again.');
+  return h + fld('f-db', 'Database (optional)', f.db, { hint: 'The login’s default database' }) + fld('f-name', 'Connection name (optional)', f.name, { hint: 'A short name to find it by. Without one the server name is used.' }) + '</div>';
+}
+function dbForm(a) {
+  const id = a.id, kind = a.kind || 'full', f = ui.fm[id];
+  let h = '<div class="fields">';
+  if (id === 'mongo') {
+    if (kind === 'full') h += pickSel('mongo');
+    if (kind !== 'signin') h += fld('m-uri', 'Connection address', f.uri, { hint: 'For example: mongodb://host:27017. If you type the user name and password below, leave them out of the address.' }) + sel('m-tls', 'Encryption and server trust', TLS, f.tls, 'Choose On unless your MongoDB uses its own certificate. Ask whoever runs it.');
+    if (kind !== 'address') h += fld('m-usr', 'User name (optional)', f.usr) + pwFld('m-pw', 'Password (optional)', f) + fld('m-auth', 'Login database (optional)', f.authSource);
+  } else {
+    if (kind !== 'signin') h += fld('r-host', 'Server', '127.0.0.1', { ro: true, hint: 'The recorder reads Redis on this PC, so the server name cannot change here.' }) + fld('r-port', 'Port', f.port, { hint: 'Redis usually listens on port 6379.' });
+    if (kind !== 'address') h += fld('r-usr', 'User name (optional)', f.usr, { ph: 'unravis-bb', hint: 'Leave it empty to use the default user. Needs Redis 6 or newer.' }) + pwFld('r-pw', 'Password (optional)', f, 'Leave it empty if Redis has no password. Ask whoever runs Redis if you are not sure.');
+  }
+  return h + '</div>';
+}
+/* Choosing a saved connection fills the fields. The password is never shown. */
+function fmPick(k, v) {
+  const f = ui.fm[k];
+  if (k === 'sql') {
+    const s = SQL_SAVED.find((x) => x.id === v);
+    f.pick = s ? s.id : ''; f.spw = !!(s && s.hasPassword); f.pw = ''; f.fresh = false;
+    if (s) Object.assign(f, { srv: s.server, auth: s.auth, enc: s.encrypt, trust: s.trustServerCertificate, usr: s.username, db: s.database, name: s.label, rem: s.hasPassword });
+  } else {
+    const s = MONGO_SAVED.find((x) => x.id === v);
+    f.pick = s ? s.id : ''; f.spw = !!(s && s.hasCredentials); f.pw = ''; f.fresh = false;
+    if (s) Object.assign(f, { uri: s.uri, tls: s.tlsMode, usr: s.username, authSource: s.authSource });
+  }
+  if (k === 'sql') ui.sqlDraft = true; formEdited(); ui.msg = null; renderPop('#' + PICKID[k]);
+}
+/* A typed change to the server or the login means it is no longer that saved connection. */
+function fmSet(id, el) {
+  const m = FMID[id], f = ui.fm[m[0]];
+  f[m[1]] = el.type === 'checkbox' ? el.checked : el.value;
+  if (m[0] === 'sql') ui.sqlDraft = true;
+  if ((f.pick || f.spw) && CLRPICK.includes(id)) {
+    f.pick = ''; f.spw = false; f.fresh = true;
+    /* M9: the name and Remember password belonged to the saved connection. Edited in place so the caret stays put. */
+    if (m[0] === 'sql') { f.name = ''; f.rem = false; const nm = document.getElementById('f-name'); if (nm) nm.value = ''; const rm = document.getElementById('f-rem'); if (rm) rm.checked = false; }
+    const fh = document.getElementById('h-' + (PICKID[m[0]] || '-')); if (fh) fh.textContent = FRESH;
+    const p = document.getElementById(PICKID[m[0]] || '-'); if (p) p.value = '';
+    const pw = document.getElementById(PWID[m[0]]); if (pw) pw.placeholder = '';
+    const h = document.getElementById('h-' + PWID[m[0]]); if (h) h.hidden = true;
+  }
+}
+
 function renderDetail(c) {
-  const a = areas().find((x) => x.id === c.id), pc = ui.who === 'pc', id = a.id;
+  const a = areas().find((x) => x.id === c.id), pc = ui.who === 'pc', id = a.id, sub = c.to;
   const back = btn('Back', { act: 'back', key: 'back' });
-  const sub = c.to;
-  let body = '', right = '', foot = '';
-  const noteBtn = !pc && a.attn ? NOTEBTN('admin') : '';
+  let body = '', right = '', foot = '', res = false;
+  const noteBtn = !pc ? NOTEBTN('admin') : '';
+  const capOn = id === 'sql' ? (a.mode === 'ok' || a.mode === 'untested') : (id === 'redis' || id === 'mongo') ? (a.mode === 'ok' || a.mode === 'saved') : true;
+  const capSec = pc && capOn ? (PNL[id] ? recHtml(id) : CAPS[id] ? capHtml(id) : '') : '';
   if (sub === 'sql-setup') {
-    const m = ui.signin, running = !!run.sql || (ui.data === 'fine');
-    body = lead(a) + now(run.sql ? methodName(run.sql.method) : running ? methodName('windows') : 'switched off');
-    body += '<fieldset class="choice"><legend class="sec-title">How the recorder signs in</legend>';
-    body += '<label class="opt"><span class="opt-top"><input type="radio" name="si" value="windows"' + (m === 'windows' ? ' checked' : '') + '> The recorder’s Windows login</span><small>No password to keep. Best when SQL Server is on this PC.</small></label>';
-    body += '<label class="opt"><span class="opt-top"><input type="radio" name="si" value="login"' + (m === 'login' ? ' checked' : '') + '> A saved SQL login</span><small>For another server, or a SQL user name.</small></label></fieldset>';
-    if (m === 'login') body += '<div class="fields">' + fld('f-srv', 'Server', ui.f.srv, { ph: 'sql01 or sql01\\SQLEXPRESS' }) + fld('f-usr', 'Login name', ui.f.usr) + fld('f-pw', 'Password', ui.f.pw, { type: 'password' }) + '</div>';
-    right = sqlFoot();
+    const on = sqlRunning();
+    body = lead(a) + sqlForm();
+    right = formFoot('sql', on || sqlGrant() ? 'Save' : 'Start recording'); res = true;
   } else if (sub === 'sql-grant') {
-    body = lead(a, '<p>' + esc(a.line) + '</p>') + now('saved SQL login ' + SQLLOGIN);
-    body += '<p>This lets the login read the server’s status numbers. It cannot change data.</p><pre class="code" id="grant">' + esc(GRANT_LINE) + '</pre>';
-    right = btn('Check connection', { act: 'check', id: 'sql', key: 'check' }) + btn('Copy the line', { act: 'copy-grant', key: 'copy-grant', cls: 'primary', primary: true });
+    const G = guideParts('sql');
+    body = lead(a) + G.html; right = G.btns; res = true;
   } else if (sub === 'db-change') {
-    const dd = ui.dbf[id] || (ui.dbf[id] = { host: id === 'mongo' ? 'localhost' : '', port: a.port, usr: '', pw: '' });
-    const kind = a.kind || 'full';
-    body = lead(a, a.line ? '<p>' + esc(a.line) + '</p>' : '') + '<div class="fields">';
-    if (id === 'mongo' && kind !== 'signin') body += fld('d-host', 'Address', dd.host, { ph: 'localhost or a server name' });
-    if (kind !== 'signin' || id === 'redis') { if (!(id === 'redis' && kind === 'signin')) body += fld('d-port', 'Port', dd.port); }
-    if (id === 'mongo' && kind === 'full') body += fld('d-usr', 'Login name', dd.usr);
-    if (kind !== 'address') body += fld('d-pw', 'Password', dd.pw, { type: 'password', hint: id === 'redis' ? 'Leave empty if Redis has no password.' : '' });
-    body += '</div>';
-    right = btn('Check connection', { act: 'check', id, key: 'check' }) + btn('Save', { act: 'db-save', id, key: 'db-save', cls: 'primary', primary: true });
+    body = lead(a, sayP(a)) + dbForm(a);
+    right = formFoot(id, a.mode === 'setup' ? 'Start recording' : 'Save'); res = true;
   } else if (sub === 'tz') {
     body = lead(a) + '<div class="fld"><label for="z-sel">Show times in</label><select id="z-sel">' + ZONES.map((z, i) => '<option value="' + i + '"' + (i === ui.tzSel ? ' selected' : '') + '>' + esc(z[0] + ' (' + z[1] + ')') + '</option>').join('') + '</select></div>';
     right = btn('Save', { act: 'tz-save', key: 'tz-save', cls: 'primary', primary: true });
   } else if (id === 'recorder') {
-    body = lead(a, a.rs === 'disk' ? '<p>' + esc(a.line) + '</p>' : '') + factsHtml(a) + (pc ? '' : OTHER_NOTE);
+    const G = pc && guideId(a) ? guideParts('service') : null;
+    body = lead(a, G ? '' : sayP(a)) + (a.rs === 'disk' ? '<p>' + btn('Open Disk space', { act: 'goto', to: 'detail', id: 'disk', key: 'goto-disk', cls: 'quiet' }) + '</p>' : '') + (G ? G.html : pc ? gTick('service') : '') + factsHtml(a) + (pc ? capSec : '<p class="hint">View only here. Open it on that server to change what is recorded.</p>');
     if (pc) {
-      right = btn('Take a snapshot', { act: 'snap', key: 'snap' }); foot = '<p class="foot-hint" id="snap-hint">Saves the current state to a file.</p>';
-      if (a.rs !== 'on') right += btn('Start recording', { act: 'rec-start', key: 'start-rec', cls: 'primary', primary: true });
+      right = '<span class="bcap">' + btn('Take a snapshot', { act: 'snap', key: 'snap', cls: 'quiet' }) + '<span class="foot-hint" id="snap-hint">Saves the current state to a file.</span></span>';
+      if (a.rs === 'service') { /* the guide card holds the fix; Unravis never starts the service */ }
+      else if (a.rs !== 'on') right += btn('Start recording', { act: 'rec-start', key: 'start-rec', cls: 'primary', primary: true });
       else if (ui.stopAsk) foot = '', right = '<span class="ask">Stop recording on this PC? Nothing is deleted.</span>' + btn('Keep recording', { act: 'stop-no', key: 'stop-no' }) + btn('Yes, stop', { act: 'stop-yes', key: 'stop-yes', cls: 'danger' });
-      else right += btn('Stop recorder', { act: 'stop', key: 'stop' });
+      else right += btn('Stop recorder', { act: 'stop', key: 'stop', cls: 'danger' });
     }
   } else if (id === 'sql') {
-    body = lead(a, a.line ? '<p>' + esc(a.line) + '</p>' : '');
-    if (a.mode === 'ok') body += now(methodName(a.method)) + '<dl class="facts"><div><dt>Reads</dt><dd>Health numbers only</dd></div><div><dt>Last read</dt><dd>2 min ago</dd></div></dl>';
-    else if (a.mode === 'grant') body += now('saved SQL login ' + SQLLOGIN);
-    else body += now('switched off');
-    if (!pc) body += OTHER_NOTE;
-    else if (a.mode === 'ok') right = btn('Change', { act: 'goto', to: 'sql-setup', id, key: 'sub:sql-setup', cls: 'quiet' }) + btn('Check connection', { act: 'check', id, key: 'check', cls: 'primary', primary: true });
-    else if (a.mode === 'grant') right = btn('Check connection', { act: 'check', id, key: 'check' }) + btn('Give the login access', { act: 'goto', to: 'sql-grant', id, key: 'sub:sql-grant', cls: 'primary', primary: true });
-    else right = btn('Set up SQL', { act: 'goto', to: 'sql-setup', id, key: 'sub:sql-setup', cls: 'primary', primary: true });
+    body = lead(a, sayP(a)) + (pc ? gTick('sql') : '');
+    if (a.mode === 'ok') body += '<dl class="facts"><div><dt>Signs in with</dt><dd>' + esc(methodName(a.method)) + '</dd></div><div><dt>Reads</dt><dd>' + esc(readsFact(cfg('sql').detail)) + '</dd></div><div><dt>Last read</dt><dd>' + esc(lastRead()) + '</dd></div></dl>';
+    body += pc ? capSec : OTHER_NOTE;
+    if (pc) {
+      if (a.mode === 'ok') right = btn('Check connection', { act: 'check', id, key: 'check', cls: 'quiet' }) + btn('Change', { act: 'goto', to: 'sql-setup', id, key: 'sub:sql-setup' });
+      else if (a.mode === 'untested') right = btn('Change', { act: 'goto', to: 'sql-setup', id, key: 'sub:sql-setup', cls: 'quiet' }) + btn('Check connection', { act: 'check', id, key: 'check', cls: 'primary', primary: true });
+      else if (a.mode === 'grant') right = btn('Check connection', { act: 'check', id, key: 'check', cls: 'quiet' }) + btn('Change sign-in', { act: 'goto', to: 'sql-setup', id, key: 'sub:sql-setup', cls: 'quiet' }) + btn(a.fixLabel, { act: 'goto', to: 'sql-grant', id, key: 'sub:sql-grant', cls: 'primary', primary: true });
+      else right = btn('Set up SQL recording', { act: 'goto', to: 'sql-setup', id, key: 'sub:sql-setup', cls: 'primary', primary: true });
+    }
   } else if (id === 'redis' || id === 'mongo') {
-    body = lead(a, a.line ? '<p>' + esc(a.line) + '</p>' : '');
-    if (a.mode === 'ok') body += '<dl class="facts"><div><dt>Port</dt><dd>' + a.port + '</dd></div><div><dt>Sign-in</dt><dd>Saved on this PC</dd></div></dl>';
-    if (a.mode === 'setup') body += '<p>' + esc(a.name) + ' is not set up. Nothing is broken. Set it up only if you use ' + esc(a.name) + '.</p>';
-    if (!pc) body += OTHER_NOTE;
-    else if (a.mode === 'setup') right = btn(a.fixLabel, { act: 'goto', to: 'db-change', id, key: 'sub:db-change', cls: 'primary', primary: true });
-    else if (a.mode === 'ok' || a.mode === 'saved') right = btn('Change', { act: 'goto', to: 'db-change', id, key: 'sub:db-change', cls: 'quiet' }) + btn('Check connection', { act: 'check', id, key: 'check', cls: 'primary', primary: true });
-    else right = btn('Check connection', { act: 'check', id, key: 'check' }) + btn(a.fixLabel, { act: 'goto', to: 'db-change', id, key: 'sub:db-change', cls: 'primary', primary: true });
+    const G = pc && guideId(a) ? guideParts(id) : null;
+    body = lead(a, G ? '' : sayP(a)) + (G ? G.html : pc ? gTick(id) : '');
+    if (a.mode === 'ok') body += '<dl class="facts"><div><dt>Port</dt><dd>' + a.port + '</dd></div><div><dt>Sign-in</dt><dd>' + (run.cred[id] && !run.cred[id].spw ? 'No password' : 'Saved on this PC') + '</dd></div></dl>';
+    if (a.mode === 'setup') body += '<p>Not found on ' + here() + '. Nothing is broken.' + (pc ? ' Set it up only if you use it.' : '') + '</p>';
+    body += pc ? capSec : OTHER_NOTE;
+    if (pc) {
+      if (a.mode === 'setup') right = btn(a.fixLabel, { act: 'goto', to: 'db-change', id, key: 'sub:db-change', cls: 'primary', primary: true });
+      else if (a.mode === 'ok') right = btn('Check connection', { act: 'check', id, key: 'check', cls: 'quiet' }) + btn('Change', { act: 'goto', to: 'db-change', id, key: 'sub:db-change' });
+      else if (a.mode === 'saved') right = btn('Change', { act: 'goto', to: 'db-change', id, key: 'sub:db-change', cls: 'quiet' }) + btn('Check connection', { act: 'check', id, key: 'check', cls: 'primary', primary: true });
+      else if (G) right = '';
+      else right = btn('Check connection', { act: 'check', id, key: 'check', cls: 'quiet' }) + btn(a.fixLabel, { act: 'goto', to: 'db-change', id, key: 'sub:db-change', cls: 'primary', primary: true });
+    }
   } else {
-    body = lead(a, a.line ? '<p>' + esc(a.line) + '</p>' : '');
-    if (id === 'disk' && ui.data === 'many') body += '<section class="sec"><h4 class="sec-title">What to do</h4><ol class="steps"><li>Free space on D: until more than ' + SNAP.minFree + '% is free.</li><li>Or move the recordings to a bigger drive.</li><li>Or lower Size limit or Keep days in Apply settings.</li><li>Then open Recorder and press Start recording.</li></ol></section>';
+    body = lead(a, sayP(a));
+    if (id === 'disk' && ui.data === 'many' && !run.freed) body += '<section class="sec"><h4 class="sec-title">What to do</h4><ol class="steps"><li>Free space on drive D until more than ' + cfg('disk').floor + '% is free.</li><li>Or move the recordings to a bigger drive.</li><li>' + (areas()[0].rs === 'service' ? 'Then open Recorder and start the service.' : 'Then open Recorder and press Start recording.') + '</li></ol></section>';
     body += factsHtml(a);
+    if (id === 'disk') body += '<p class="hint">Recordings use ' + SNAP.used + ', and may use up to ' + cfg('disk').gb + ' GB. The drive has ' + (ui.data === 'many' && !run.freed ? '41' : SNAP.freeGB) + ' GB free.</p>';
+    if (!pc && (id === 'disk' || id === 'files')) body += '<p class="hint">View only. Open it on that server.</p>';
     if (id === 'tz' && !pc) body += '<p class="hint">Only the server admin can change the time zone here.</p>';
-    if (id === 'gaps') body += '<p class="hint">Usually the recorder was off or the PC was asleep. Nothing to do unless you need that time.</p>';
-    if (pc && id === 'tz') right = btn('Change the time zone', { act: 'goto', to: 'tz', id, key: 'sub:tz' });
-    if (pc && (id === 'files' || id === 'disk')) right = btn('Copy the path', { act: 'copy-path', key: 'copy-path' }) + btn('Open the folder', { act: 'open-folder', key: 'open-folder', cls: 'primary', primary: true });
+    if (id === 'gaps') body += '<p class="hint">A gap is more than ' + 3 * SNAP.intervalSeconds + ' seconds with no reading.</p><p class="hint">Usually the recorder was off or the PC was asleep. Nothing to do unless you need that time.</p>';
+    if (pc && (id === 'disk' || id === 'files')) body += capSec;
+    if (pc && id === 'tz') right = btn('Change the time zone', { act: 'goto', to: 'tz', id, key: 'sub:tz', cls: 'primary', primary: true });
+    if (pc && (id === 'files' || id === 'disk')) right = (id === 'disk' && a.attn ? btn('Check again', { act: 'disk-check', key: 'disk-check', cls: 'quiet' }) : '') + btn('Copy the path', { act: 'copy-path', key: 'copy-path', cls: 'quiet' }) + btn('Open the folder', { act: 'open-folder', key: 'open-folder', cls: 'primary', primary: true });
   }
   if (!pc && !right && noteBtn) right = noteBtn;
-  else if (!pc && noteBtn && sub !== 'detail' && false) right = noteBtn;
-  return { body, left: back, right, foot };
+  if (ui.saveAsk && pc && PNL[id] && c.to === 'detail') { foot = ''; right = '<span class="ask" id="ask-q">Save your changes?</span>' + askBtn('Save', 'ask-save', 'primary') + askBtn('Discard', 'ask-discard') + askBtn('Keep editing', 'ask-keep'); }
+  return { body: '<div class="detail-wrap">' + body + '</div>', left: back, right, foot, res };
+}
+/* Forms: Test only (outlined), then the one main button. After an unreachable check the main button reads Save (still no access) with one hint line. */
+const ANY_LABEL = 'Save (still no access)', ANY_HINT = 'Saves it as not tested. Recording stays off until a check passes.';
+function setAnyway(on) {
+  const m = document.querySelector('[data-key="save"]'); if (!m) return;
+  m.dataset.label = on ? ANY_LABEL : m.dataset.base; m.textContent = m.dataset.label;
+  const h = document.getElementById('save-hint'); if (h) h.hidden = !on;
+}
+function formFoot(kind, label) {
+  const lab = ui.anyway ? ANY_LABEL : label;
+  return '<button type="button" class="btn" data-act="test" data-id="' + kind + '" data-key="test">Test only</button>'
+    + (kind === 'redis' ? '<button type="button" class="btn quiet" data-act="admin" data-key="admin"' + (run.rc >= 2 ? '' : ' hidden') + '>Copy a note for the server admin</button>' : '')
+    + '<span class="bcap"><button type="button" class="btn primary" data-act="save" data-id="' + kind + '" data-key="save" data-primary data-base="' + esc(label) + '" data-label="' + esc(lab) + '" aria-describedby="save-hint">' + esc(lab) + '</button><span class="foot-hint" id="save-hint"' + (ui.anyway ? '' : ' hidden') + '>' + ANY_HINT + '</span></span>';
 }
 function noteHtml() { return ui.note ? '<section class="sec"><h4 class="sec-title">Note for the server admin</h4><pre class="notebox" id="note" tabindex="0">' + esc(ui.note) + '</pre></section>' : ''; }
-const sqlRunning = () => !!run.sql || ui.data === 'fine';
-function sqlChanged() {
-  if (!sqlRunning()) return false;
-  const b = run.sql || { method: 'windows' };
-  if (ui.signin !== b.method) return true;
-  if (ui.signin === 'login') return ui.f.srv.trim() !== (b.srv || '') || ui.f.usr.trim() !== (b.usr || '') || ui.f.pw !== '';
-  return false;
-}
-function sqlFoot() {
-  const chk = btn('Check connection', { act: 'check', id: 'sql', key: 'check' });
-  if (!sqlRunning()) return chk + btn('Start SQL recording', { act: 'sql-start', key: 'sql-start', cls: 'primary', primary: true });
-  return chk + (sqlChanged() ? btn('Save sign-in', { act: 'sql-save', key: 'sql-save', cls: 'primary', primary: true }) : btn('Done', { act: 'done', key: 'sql-done', cls: 'primary', primary: true }));
-}
-function syncSqlFoot() {
-  const c = cur(); if (!c || c.to !== 'sql-setup' || !sqlRunning()) return;
-  const ch = sqlChanged(); if (ch === ui.footChanged) return;
-  ui.footChanged = ch; const r = document.querySelector('.foot-r'); if (r) r.innerHTML = sqlFoot();
-}
 function renderPop(focusSel, keepScroll) {
   const c = cur(), pc = ui.who === 'pc';
   const old = document.querySelector('.pop-body');
   const keep = keepScroll === false ? 0 : (old ? old.scrollTop : 0);
   const scr = c ? renderDetail(c) : renderOverview();
   ui.t = performance.now();
-  document.getElementById('pop').innerHTML = '<div class="pop-head"><button type="button" class="x" data-act="close" aria-label="Close this Blackbox">&times;</button><h2 id="pt">web <span class="pill">' + (pc ? 'This PC' : 'Another server') + '</span>' + (pc ? '' : '<span class="chip">View only</span>') + '</h2></div><div class="pop-body">' + scr.body + '</div><div class="pop-foot"><div id="res" role="status" aria-live="polite" tabindex="-1"></div><div class="foot-row"><div class="foot-l">' + scr.left + '</div><div class="foot-r">' + scr.right + '</div></div>' + (scr.foot || '') + noteHtml() + '</div>';
-  ui.footChanged = c && c.to === 'sql-setup' && sqlRunning() ? sqlChanged() : null;
+  const popEl = document.getElementById('pop'); let live = document.getElementById('g-live'); if (live) live.remove();
+  ui.redraw = true;
+  popEl.innerHTML = '<div class="pop-head"><button type="button" class="x" data-act="close" aria-label="Close">&times;</button><h2 id="pt">web <span class="pill">' + (pc ? 'This PC' : 'Another server') + '</span>' + (pc ? '' : '<span class="chip">View only</span>') + '</h2></div><div class="pop-body">' + scr.body + '</div><div class="pop-foot"><div class="foot-row"><div class="foot-l">' + scr.left + '</div><div class="foot-r">' + scr.right + '</div></div><div id="res" role="status" aria-live="polite" tabindex="-1"' + (scr.res ? ' class="reserve"' : '') + '></div>' + (scr.foot || '') + noteHtml() + '</div>';
+  ui.redraw = false;
+  if (!live) { live = document.createElement('div'); live.id = 'g-live'; live.className = 'sr'; live.setAttribute('role', 'status'); live.setAttribute('aria-live', 'polite'); }
+  popEl.appendChild(live);
   const sb = document.querySelector('[data-act="snap"]'); if (sb && document.getElementById('snap-hint')) sb.setAttribute('aria-describedby', 'snap-hint');
   paintMsg();
   document.querySelector('.pop-body').scrollTop = keep;
+  paintCopied();
   renderList();
   if (focusSel) { const t = document.querySelector(focusSel); if (t) t.focus({ preventScroll: true }); }
 }
 function renderList() {
-  const A = areas(), rec = A[0], need = A.filter((a) => a.attn).length, on = rec.rs === 'on', pc = ui.who === 'pc';
-  const tone = !on ? 'bad' : need ? 'warn' : 'good', word = !on ? 'Stopped' : need ? need + ' to fix' : 'All fine';
-  document.getElementById('listrow').innerHTML = '<div class="row-top"><strong>web</strong><span class="pill">' + (pc ? 'this PC' : 'another server') + '</span>' + (pc ? '' : '<span class="chip">View only</span>') + '<span class="chip ' + tone + '">' + ICON[tone] + word + '</span>' + (on ? '<span class="state good">' + ICON.rec + 'Recording</span>' : '') + '</div><p>' + (on ? 'Last reading ' + ago + ' (' + esc(SNAP.lastSaved) + ').' : esc(rec.sub) + '.') + ' ' + esc(SNAP.used) + ' of ' + SNAP.capGB + ' GB used.</p><div><button type="button" class="btn" data-act="open-status" aria-label="Open status: web">Open status</button></div>';
+  const sn = (a) => a.name.replace(' Server', ''); /* short name in the list row, one word fewer */
+  const A = areas(), rec = A[0], nl = A.filter((a) => a.attn && a.id !== 'recorder'), need = nl.length, on = rec.rs === 'on', pc = ui.who === 'pc';
+  const tone = !on ? 'bad' : need ? (A.some((a) => a.attn && a.tone === 'bad') ? 'bad' : 'warn') : 'good';
+  const word = !on ? (rec.rs === 'user' ? 'Recorder paused' : 'Recorder stopped') : need === 1 ? sn(nl[0]) + ' needs you' : need === 2 ? sn(nl[0]) + ' and ' + sn(nl[1]) + ' need you' : need ? sn(nl[0]) + ' and ' + (need - 1) + ' more need you' : 'Nothing needs you';
+  const hadFocus = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.act === 'open-status';
+  document.getElementById('listrow').innerHTML = '<div class="row-top"><strong>web</strong><span class="pill">' + (pc ? 'this PC' : 'another server') + '</span>' + (pc ? '' : '<span class="chip">View only</span>') + '<span class="chip ' + tone + '">' + ICON[tone] + word + '</span>' + (on ? '<span class="state good">' + ICON.rec + 'Recording</span>' : '') + '</div><p>' + (on ? 'Last reading ' + esc(lastRead()) + '.' : esc(rec.line)) + ' ' + esc(SNAP.used) + ' of ' + cfg('disk').gb + ' GB used.</p><div><button type="button" class="btn" data-act="open-status" aria-label="Open status: web">Open status</button></div>';
+  if (hadFocus && !popOpen()) { const o = document.querySelector('[data-act="open-status"]'); ui.opener = o; if (o) o.focus(); }
 }
-function setMsg(tone, leadTxt, text, kind) { ui.msg = { tone, lead: leadTxt, text, kind: kind || '' }; paintMsg(); }
+/* M15: one date format everywhere, "3 Dec, 16:14". The day is the stand-in day of the snapshot, so shots stay the same on any date. */
+const clock = () => '3 Dec, ' + new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+function setMsg(tone, leadTxt, text, kind, keepFocus, acts) { ui.msg = { tone, lead: leadTxt, text, kind: kind || '', at: kind === 'check' ? clock() : '', acts: acts || null }; paintMsg(); scrollRes(); if (!keepFocus) focusRes(); }
 function paintMsg() {
   const r = document.getElementById('res'); if (!r) return; const m = ui.msg;
-  r.innerHTML = m ? '<div class="result ' + m.tone + '"><span class="r-ico">' + ICON[m.tone] + '</span><span>' + (m.lead ? '<strong>' + esc(m.lead) + '</strong> ' : '') + esc(m.text) + '</span></div>' : '';
+  r.innerHTML = m ? '<div class="result ' + m.tone + '"><span class="r-ico">' + ICON[m.tone] + '</span><span>' + (m.lead ? '<strong>' + esc(m.lead) + '</strong> ' : '') + esc(m.text) + (m.at ? ' <span class="at">Checked ' + esc(m.at) + '</span>' : '') + (m.acts ? '<span class="r-acts">' + m.acts.map((x) => btn(x[0], x[1])).join('') + '</span>' : '') + '</span></div>' : '';
+}
+/* "Copied." sits right next to the button that copied (H5). */
+function paintCopied() {
+  document.querySelectorAll('.copied').forEach((e) => e.remove());
+  if (!ui.copied) return;
+  const b = document.querySelector('[data-key="' + ui.copied + '"]'); if (!b) return;
+  const s = document.createElement('span'); s.className = 'copied'; s.setAttribute('aria-hidden', 'true'); s.textContent = 'Copied.'; b.insertAdjacentElement('afterend', s);
 }
 function focusRes() { const r = document.getElementById('res'); if (r) r.focus({ preventScroll: true }); }
-function openPop(opener) { ui.opener = opener; ui.nav = []; ui.msg = null; ui.note = ''; ui.stopAsk = false; document.getElementById('scrim').hidden = false; renderPop(null, false); document.getElementById('hl').focus(); }
-function closePop() { document.getElementById('scrim').hidden = true; ui.nav = []; ui.stopAsk = false; ui.msg = null; if (ui.opener) ui.opener.focus(); }
+/* Leaving a screen cancels a running check and clears the one-shot flags. */
+function leave() { job++; ui.busy = false; ui.anyway = false; ui.msg = null; ui.note = ''; ui.stopAsk = false; ui.saveAsk = null; ui.gfix = null; ui.copied = null; }
+function openPop(opener) { leave(); clearTimeout(ui.cTimer); ui.confirm = null; ui.opener = opener; ui.nav = []; document.getElementById('scrim').hidden = false; renderPop(null, false); document.getElementById('hl').focus(); }
+/* K21: a draft of How much to record is dropped when its card is left. K25: server, login and address stay for the session, a typed password does not. */
+function dropDrafts() { ui.capd = {}; ui.capMsg = {}; }
+function clearPw() { for (const k of Object.keys(ui.fm)) ui.fm[k].pw = ''; }
+function closePop() {
+  leave(); clearTimeout(ui.cTimer); clearTimeout(ui.annT); ui.confirm = null; dropDrafts(); clearPw();
+  const lv = document.getElementById('g-live'); if (lv) lv.textContent = '';
+  document.getElementById('scrim').hidden = true; ui.nav = [];
+  const o = document.querySelector('[data-act="open-status"]'); (o || ui.opener || document.body).focus();
+}
 function gotoScreen(to, id, key) {
-  ui.nav.push({ to, id, key }); ui.msg = null; ui.note = ''; ui.stopAsk = false;
-  /* The sign-in form keeps what was typed until Start or Save works (G3). */
-  if (to === 'sql-setup' && !ui.sqlDraft) { const r = run.sql; ui.signin = r ? r.method : 'windows'; ui.f = { srv: r ? r.srv || '' : '', usr: r ? r.usr || '' : '', pw: '' }; }
+  leave(); clearTimeout(ui.cTimer); ui.confirm = null; ui.notice = ''; ui.nav.push({ to, id, key });
+  /* The sign-in form keeps what was typed until a save works (G3). */
+  if (to === 'sql-setup' && !ui.sqlDraft) { const r = run.sql, g = sqlGrant(); ui.fm.sql = { ...fmDef().sql, srv: r ? r.srv || '' : g ? 'sql01' : '', usr: r ? r.usr || '' : g ? SQLLOGIN : '', name: r ? r.name || '' : '', auth: r && r.method === 'windows' ? 'windows' : 'sql', spw: !!(r && r.method === 'login') }; }
   if (to === 'tz') ui.tzSel = Math.max(0, ZONES.findIndex((z) => z[0] === (run.tz ? run.tz.name : SNAP.tzName)));
-  renderPop('#dt', false);
+  renderPop(to === 'sql-grant' ? '#g-h' : '#dt', false);
 }
 function goBack() {
-  const e = ui.nav.pop(); ui.msg = null; ui.note = ''; ui.stopAsk = false;
+  const c0 = cur();
+  if (c0 && c0.to === 'sql-grant' && gs('sql').step === 2) { gs('sql').step = 1; leave(); ui.note = ''; renderPop('#g-h', false); announce('Step 1 of 2. ' + gInfo('sql', gs('sql')).title + '.'); return; }
+  const e = ui.nav.pop(); leave(); clearPw(); const lv = document.getElementById('g-live'); if (lv) lv.textContent = ''; if (e && e.to === 'detail') dropDrafts();
   renderPop(null, false);
   let t = e && document.querySelector('[data-key="' + e.key + '"]');
   if (!t && e) t = document.querySelector('[data-key$=":' + e.id + '"]');
   (t || document.getElementById(cur() ? 'dt' : 'hl')).focus();
 }
-function goDone() {
-  const e = ui.nav[0]; ui.nav = []; ui.msg = null; ui.note = ''; ui.stopAsk = false;
-  renderPop(null, false);
-  (e && document.querySelector('[data-key$=":' + e.id + '"]') || document.getElementById('hl')).focus();
-}
 
-/* Checks and fields. */
+/* Fields and checks. */
 function checkFields(list) {
   let first = null;
   for (const [id, bad, text] of list) {
     const el = document.getElementById(id), er = document.getElementById('e-' + id); if (!el || !er) continue;
-    er.hidden = !bad; er.textContent = bad ? text : ''; el.setAttribute('aria-invalid', String(bad));
+    er.hidden = !bad || !text; er.textContent = bad ? text : ''; el.setAttribute('aria-invalid', String(bad));
     if (bad && !first) first = el;
   }
   if (first) { ui.msg = null; paintMsg(); first.focus(); }
   return !first;
 }
 const val = (id) => (document.getElementById(id) || { value: '' }).value;
+const has = (id) => !!document.getElementById(id);
 const blank = (id) => !val(id).trim();
-function validSql() { return ui.signin !== 'login' || checkFields([['f-srv', blank('f-srv'), 'Type the server name.'], ['f-usr', blank('f-usr'), 'Type the login name.'], ['f-pw', blank('f-pw'), 'Type the password.']]); }
-function validDb(a) {
-  const k = a.kind || 'full', p = val('d-port').trim(), pn = Number(p);
-  const l = [];
-  if (a.id === 'mongo' && k !== 'signin') l.push(['d-host', blank('d-host'), 'Type the address.']);
-  if (document.getElementById('d-port')) l.push(['d-port', !(p && Number.isInteger(pn) && pn >= 1 && pn <= 65535), 'Type a port number, 1 to 65535.']);
-  if (document.getElementById('d-usr')) l.push(['d-usr', blank('d-usr'), 'Type the login name.']);
-  if (document.getElementById('d-pw')) l.push(['d-pw', a.id === 'redis' ? false : blank('d-pw'), 'Type the password.']);
-  return checkFields(l);
-}
-/* The stand-in check: nothing is sent anywhere. It fails for obviously bad values so a pass can be told from a fail (G2). */
-function standIn(list) {
-  if (list.some(([, v]) => v.length > 120)) return 'A value is longer than 120 characters.';
-  for (const [r, v] of list) {
-    if (r === 'srv' && /\s/.test(v.trim())) return 'The server name has a space in it.';
-    if (/wrong|bad|nosuch/i.test(v)) return r === 'srv' ? 'No server with that name answered.' : 'The server refused this login.';
-  }
-  return null;
-}
-const short = (v) => v.length > 30 ? v.slice(0, 30) + '…' : v;
-function doCheck(id, key) {
-  const c = cur(), a = areas().find((x) => x.id === id), onForm = c.to === 'sql-setup' || c.to === 'db-change';
-  if (c.to === 'sql-setup' && !validSql()) return;
-  if (c.to === 'db-change' && !validDb(a)) return;
-  const fail = (why) => setMsg('bad', 'Failed.', why, 'check');
+const SCRIPTY = 'That looks like a script, not a server name.';
+const looksScript = (v) => /[\r\n;]/.test(v) || /^\s*(--|grant |create |if |select )/i.test(v);
+function syncForm() { for (const fid of Object.keys(FMID)) { const el = document.getElementById(fid), m = FMID[fid]; if (el) ui.fm[m[0]][m[1]] = el.type === 'checkbox' ? el.checked : el.value; } }
+const PERM_TEXT = 'Signed in, but this login still cannot read the health numbers. Run the access script first.';
+const STILL_REDIS = 'Still refused. The password may have changed. Ask whoever runs Redis, or copy the admin note.';
+function validForm() {
+  const c = cur(), id = c.to === 'sql-setup' ? 'sql' : c.id, f = ui.fm[id];
   if (id === 'sql') {
-    if (a.mode === 'grant') return fail('Still not allowed to read health data.');
-    const m = c.to === 'sql-setup' ? ui.signin : run.sql ? run.sql.method : 'windows';
-    if (m !== 'login') return setMsg('good', 'Passed.', 'Signed in as the recorder’s Windows login and read the server version only. Nothing was changed.', 'check');
-    const srv = (c.to === 'sql-setup' ? val('f-srv') : run.sql.srv).trim(), usr = (c.to === 'sql-setup' ? val('f-usr') : run.sql.usr).trim();
-    const why = standIn([['srv', srv], ['usr', usr], ['pw', c.to === 'sql-setup' ? val('f-pw') : '']]);
-    if (why) return fail(why);
-    return setMsg('good', 'Passed.', 'Signed in as ' + short(usr) + ' on ' + short(srv) + ' and read the server version only. Nothing was changed.', 'check');
+    const win = f.auth === 'windows', s = f.srv.trim(), l = [['f-srv', !s || looksScript(f.srv), !s ? 'Type the server name first.' : SCRIPTY]];
+    if (!win) l.push(['f-usr', !f.usr.trim(), 'Type the user name, or choose Windows Authentication.'], ['f-pw', !f.pw && !f.spw, 'Type the password first, or choose Windows Authentication.']);
+    return checkFields(l);
   }
-  const dd = ui.dbf[id], src = onForm ? { host: val('d-host'), usr: val('d-usr'), pw: val('d-pw') } : (run.saved[id] && dd ? dd : null);
-  if (src) { const why = standIn([['srv', (src.host || '').trim()], ['usr', src.usr || ''], ['pw', src.pw || '']]); if (why) return fail(why); }
-  if (run.saved[id] && !run.fixed[id]) { run.fixed[id] = true; renderPop('[data-key="' + key + '"]'); setMsg('good', 'Passed.', 'Connected. Nothing was read or changed. The card now shows Recording.', 'check'); return; }
-  if (a.mode === 'fix') fail(a.line);
-  else setMsg('good', 'Passed.', 'Connected. Nothing was read or changed.', 'check');
+  if (id === 'mongo') { const u = f.uri.trim(); return checkFields([['m-uri', !u || looksScript(f.uri), !u ? 'Type the connection address first.' : 'That looks like a script, not an address.']]); }
+  const p = f.port.trim(), n = Number(p);
+  return checkFields([['r-port', !(p && Number.isInteger(n) && n >= 1 && n <= 65535), 'The port is a number from 1 to 65535.']]);
+}
+/* The stand-in connection check. Nothing is sent anywhere.
+   Unreachable: a server or address with nosuch, down or a space, or a Redis port of 1 to 1023. Refused: a value with wrong or bad. Rejected: over 120 characters. */
+const WIN_REFUSED = 'This Windows login cannot read the numbers the recorder reads. The server admin must give it access.';
+function fmX(id) {
+  const f = ui.fm[id], one = (s) => String(s).replace(/[\r\n]+/g, ' ').trim();
+  if (id === 'sql') { const win = f.auth === 'windows'; return { id, win, spw: !win && f.spw, vals: win ? [['f-srv', 'srv', one(f.srv)]] : [['f-srv', 'srv', one(f.srv)], ['f-usr', 'usr', one(f.usr)], ['f-pw', 'pw', f.pw]] }; }
+  if (id === 'mongo') return { id, spw: f.spw, vals: [['m-uri', 'srv', f.uri.trim()], ['m-usr', 'usr', one(f.usr)], ['m-pw', 'pw', f.pw]] };
+  return { id, spw: f.spw, vals: [['r-port', 'port', f.port.trim()], ['r-usr', 'usr', one(f.usr)], ['r-pw', 'pw', f.pw]] };
+}
+const readForm = () => fmX(cur().to === 'sql-setup' ? 'sql' : cur().id);
+function classify(x) {
+  for (const [f, , v] of x.vals) if (v.length > 120) return { r: 'rejected', field: f, why: 'A value is longer than 120 characters.' };
+  const h = x.vals.find((v) => v[1] === 'srv'), pt = x.vals.find((v) => v[1] === 'port');
+  if (h && (/\s/.test(h[2]) || /nosuch|down/i.test(h[2]))) return { r: 'unreachable', srv: h[2] };
+  if (pt && Number(pt[2]) >= 1 && Number(pt[2]) <= 1023) return { r: 'unreachable', srv: '127.0.0.1:' + pt[2] };
+  const refusal = { pw: x.id === 'redis' ? 'Redis refused the password.' : x.id === 'mongo' ? 'MongoDB refused the login.' : 'SQL Server refused this login.', usr: x.id === 'redis' ? 'Redis refused the user name.' : x.id === 'mongo' ? 'MongoDB refused the login.' : 'SQL Server refused this login.', srv: x.id === 'mongo' ? 'That address is not valid.' : 'That server name is not valid.' };
+  for (const [f, k, v] of x.vals) if (/wrong|bad/i.test(v) && refusal[k]) return { r: 'rejected', field: f, why: refusal[k] };
+  if (x.id !== 'sql') { const u = x.vals.find((v) => v[1] === 'usr'), w = x.vals.find((v) => v[1] === 'pw'); if (u && u[2] && w && !w[2] && !x.spw) return { r: 'rejected', field: w[0], why: 'You gave a user name but no password. Add the password or clear the user name.', blank: true }; }
+  if (x.id === 'sql' && sqlBlocked()) return x.win ? { r: 'rejected', field: null, why: WIN_REFUSED } : { r: 'noaccess', why: PERM_TEXT };
+  return { r: 'ok' };
+}
+const reachMsg = (srv, id) => id === 'redis' ? 'Could not reach Redis at ' + short(srv) + '. It may be switched off, or it uses a different port.' : 'Could not reach ' + short(id === 'mongo' ? hostOf(srv) : srv) + '. It may be switched off or the address is wrong.';
+function okText(x) {
+  const g = (k) => (x.vals.find((v) => v[1] === k) || [0, 0, ''])[2];
+  if (x.id === 'sql') return x.win ? 'Connected as the recorder’s Windows login. Read the server version only. Nothing was changed.' : 'Connected and signed in as ' + short(g('usr')) + '. Read the server version only. Nothing was changed.';
+  const u = g('usr');
+  return u ? 'Connected and signed in as ' + short(u) + '.' : (g('pw') || x.spw) ? 'Connected and signed in with the password.' : 'Connected without a password.';
+}
+function setBusy(on, mode) {
+  const m = document.querySelector('[data-key="save"]'), t = document.querySelector('[data-key="test"]');
+  for (const b of [m, t]) if (b) { if (on) b.setAttribute('aria-disabled', 'true'); else b.removeAttribute('aria-disabled'); }
+  if (m) m.textContent = on && mode === 'save' ? 'Checking...' : m.dataset.label;
+  if (t) t.textContent = on && mode === 'test' ? 'Checking...' : 'Test only';
+}
+function submitForm(mode) {
+  if (ui.busy) return;
+  const c = cur(); if (!c) return;
+  syncForm(); if (!validForm()) return;
+  const x = readForm(), r = classify(x), my = ++job, ep = epoch;
+  ui.notice = ''; delete ui.checked[x.id];
+  ui.busy = mode; ui.msg = null; paintMsg(); setBusy(true, mode);
+  setTimeout(() => {
+    if (ep !== epoch) return;
+    if (my !== job) { /* K20: the person left. The check still finishes, the state updates, and the result is kept in view. */
+      const ok = r.r === 'ok', na = r.r === 'noaccess' && mode === 'save'; let res;
+      if ((ok || na) && mode === 'save') res = applySave(x, false, na);
+      else res = ok ? 'Passed. ' + okText(x) : (mode === 'save' ? 'Not saved. ' : 'Failed. ') + (r.r === 'unreachable' ? reachMsg(r.srv, x.id) : r.why);
+      lateResult(x.id, res); refreshAll(); if ((ok || na) && mode === 'save') setConfirm(res); return;
+    }
+    ui.busy = false; setBusy(false, mode); finish(mode, x, r);
+  }, 450);
+}
+function finish(mode, x, r) {
+  if (r.r === 'ok') {
+    if (x.id === 'redis') run.rc = 0;
+    if (mode === 'save') return commit(x, false);
+    setMsg('good', 'Passed.', okText(x), 'check'); focusRes(); scrollRes();
+    return;
+  }
+  if (r.r === 'noaccess') {
+    if (mode === 'save') return commit(x, false, true);
+    setMsg('bad', 'Failed.', r.why, 'check', true);
+    const t = document.querySelector('[data-key="test"]'); if (t) t.focus({ preventScroll: true });
+    scrollRes(); return;
+  }
+  const un = r.r === 'unreachable';
+  ui.anyway = un; setAnyway(un);
+  let why = un ? reachMsg(r.srv, x.id) : r.why;
+  if (r.r === 'rejected' && x.id === 'redis' && r.field === 'r-pw' && !r.blank) { run.rc++; if (run.rc >= 2) { why = STILL_REDIS; const nb = document.querySelector('[data-key="admin"]'); if (nb) nb.hidden = false; } }
+  setMsg('bad', mode === 'save' ? 'Not saved.' : 'Failed.', why, 'check', true);
+  let f = null;
+  if (!un && r.field) { f = document.getElementById(r.field); if (f) { f.setAttribute('aria-invalid', 'true'); const er = document.getElementById('e-' + r.field); if (er) { er.hidden = false; er.textContent = r.why; } } }
+  if (!f) f = document.querySelector(mode === 'save' ? '[data-key="save"]' : '[data-key="test"]');
+  if (f) { f.focus({ preventScroll: true }); if (f.tagName === 'INPUT' && !f.readOnly) f.select(); }
+  scrollRes();
+}
+function scrollRes() { const r = document.getElementById('res'); if (r) r.scrollIntoView({ block: 'nearest' }); }
+/* Save: back to the status list with one confirmation line. untested = the Save (still no access) button. noaccess = signed in but cannot read the numbers. */
+function applySave(x, untested, noaccess) {
+  const id = x.id, g = (k) => (x.vals.find((v) => v[1] === k) || [0, 0, ''])[2];
+  let conf; delete ui.checked[id]; if (!untested && !noaccess) run.lastAt = clock();
+  if (id === 'sql') {
+    const was = sqlRunning(), l = !x.win;
+    run.sql = { method: l ? 'login' : 'windows', srv: g('srv'), usr: l ? g('usr') : '', name: ui.fm.sql.name.trim(), untested: !!untested, noaccess: !!noaccess };
+    ui.sqlDraft = false; ui.fm.sql.pw = '';
+    conf = noaccess ? 'Sign-in saved. It still cannot read the numbers the recorder reads.' : untested ? 'Saved, not tested. SQL is not recording.' : was ? 'SQL sign-in saved. Connection works.' : 'SQL recording started. Connection works.';
+  } else {
+    run.saved[id] = untested ? 'untested' : 'ok';
+    const had = x.vals.some((v) => v[1] === 'pw' && v[2]);
+    run.cred[id] = { spw: !!(x.spw || had), vals: x.vals.map((v) => v[1] === 'pw' && v[2] ? [v[0], v[1], '•'] : v) };
+    ui.fm[id].pw = ''; ui.fm[id].spw = run.cred[id].spw;
+    const nm = id === 'redis' ? 'Redis' : 'MongoDB';
+    conf = untested ? nm + ' saved, not tested.' : nm + ' saved. Connection works.';
+  }
+  return conf;
+}
+function commit(x, untested, noaccess) {
+  const id = x.id, conf = applySave(x, untested, noaccess);
+  leave(); ui.nav = [];
+  ui.confirm = null; renderPop('[data-key="card:' + id + '"]', false);
+  setConfirm(conf);
+}
+/* What a saved Redis or MongoDB sign-in checks against. A password is shown as a dot, never kept. */
+const credX = (id) => run.cred[id] ? { id, spw: run.cred[id].spw, vals: run.cred[id].vals } : id === 'redis' ? { id, spw: true, vals: [['', 'port', '6379'], ['', 'usr', ''], ['', 'pw', '•']] } : { id, spw: true, vals: [['', 'srv', 'mongodb://localhost:27017'], ['', 'usr', ''], ['', 'pw', '•']] };
+/* Detail screens: Check connection on something already saved. */
+function doCheck(id) {
+  const a = areas().find((x) => x.id === id), fail = (why) => setMsg('bad', 'Failed.', why, 'check');
+  ui.notice = ''; delete ui.checked[id];
+  if (id === 'sql') {
+    if (a.mode === 'grant') {
+      if (ui.outcome === 'pass') return guideFixed('sql');
+      const g = gs('sql'), was = g.kind;
+      if (ui.outcome === 'other') { g.kind = GOTHER[was]; g.step = 1; g.still = ''; if (ui.note) ui.note = guideNote('sql'); renderPop('[data-key="check"]'); return fail(newText('sql', g.kind)); }
+      return fail(stillText('sql', was));
+    }
+    const r = run.sql || { method: 'windows' }, win = r.method === 'windows';
+    const x = { id: 'sql', win, spw: !win, vals: win ? [['', 'srv', r.srv || '']] : [['', 'srv', r.srv || ''], ['', 'usr', r.usr || '']] }, k = classify(x);
+    if (k.r === 'unreachable') return fail(reachMsg(k.srv, 'sql'));
+    if (k.r !== 'ok') return fail(k.why);
+    if (a.mode === 'untested') { r.untested = false; run.lastAt = clock(); renderPop('[data-key="check"]'); return setMsg('good', 'Passed.', 'Connection works. SQL recording started.', 'check'); }
+    return setMsg('good', 'Passed.', okText(x), 'check');
+  }
+  if (a.mode === 'fix') return fail(a.line);
+  const x = credX(id), k = classify(x);
+  if (k.r === 'unreachable') return fail(reachMsg(k.srv, id));
+  if (k.r !== 'ok') return fail(k.why);
+  if (a.mode === 'saved') { run.saved[id] = 'ok'; run.lastAt = clock(); renderPop('[data-key="check"]'); return setMsg('good', 'Passed.', okText(x) + ' The card now shows Recording.', 'check'); }
+  setMsg('good', 'Passed.', okText(x), 'check');
+}
+const formNote = (id) => ['Hello,', '', 'Unravis Blackbox on the server "web" cannot sign in to ' + (id === 'redis' ? 'Redis' : 'MongoDB') + '. Please give it a read-only user (safe to run twice):', id === 'redis' ? REDIS_CMD : MONGO_SCRIPT, '', 'Thank you.'].join('\n');
+function cardNote(id) {
+  const a = areas().find((x) => x.id === id);
+  if (!a) return noteText();
+  if (a.attn) return ['Hello,', '', 'Unravis Blackbox on the server "web" needs help with:', '- ' + a.name + ': ' + a.admin, '', 'Thank you.'].join('\n');
+  return ['Hello,', '', 'I looked at ' + a.name + ' in Unravis Blackbox on the server "web". It says: ' + a.line, 'Is that expected?', '', 'Thank you.'].join('\n');
 }
 function noteText() {
   const l = ['Hello,', '', 'Unravis Blackbox on the server "web" needs help with:'];
@@ -521,26 +1313,38 @@ async function copyText(t) {
   try { await navigator.clipboard.writeText(t); return true; } catch (e) { /* fall back */ }
   try { const ta = document.createElement('textarea'); ta.value = t; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select(); const ok = document.execCommand('copy'); ta.remove(); return ok; } catch (e) { return false; }
 }
-function sqlSaved() { const l = ui.signin === 'login'; run.sql = { method: ui.signin, srv: l ? ui.f.srv.trim() : '', usr: l ? ui.f.usr.trim() : '' }; ui.sqlDraft = false; ui.f.pw = ''; }
+const snapActs = () => [['Copy the path', { act: 'copy-path', key: 'r-copy', cls: 'quiet', path: SNAP.folder + '\\snapshots\\status-2026-12-03-1616.json' }], ['Open the folder', { act: 'open-folder', key: 'r-open', cls: 'quiet' }]];
 async function act(name, b) {
   const id = b.dataset.id, key = b.dataset.key, fsel = '[data-key="' + key + '"]';
-  if (name === 'check') doCheck(id, key);
-  else if (name === 'sql-start') { if (!validSql()) return; sqlSaved(); renderPop('[data-key="sql-done"]'); setMsg('good', 'Started.', 'SQL recording is on. Now: ' + methodName(ui.signin) + '.'); }
-  else if (name === 'sql-save') { if (!validSql()) return; sqlSaved(); renderPop('[data-key="sql-done"]'); setMsg('good', 'Saved.', 'Now: ' + methodName(ui.signin) + '.'); }
-  else if (name === 'done') goDone();
-  else if (name === 'db-save') { const a = areas().find((x) => x.id === id); if (!validDb(a)) return; run.saved[id] = true; renderPop(null); setMsg('good', 'Saved.', 'Press Check connection to test it.'); focusRes(); }
+  if (name === 'check') doCheck(id);
+  else if (name === 'save') { if (!ui.anyway) submitForm('save'); else if (!ui.busy) { syncForm(); if (validForm()) commit(readForm(), true); } }
+  else if (name === 'test') submitForm('test');
+  else if (name === 'cap-save') { if (PNL[id]) pSave(id); else capSave(id); }
+  else if (name === 'cap-discard') pDiscard(id);
+  else if (name === 'ask-save') askSaveNow();
+  else if (name === 'ask-discard') askDiscard();
+  else if (name === 'ask-keep') askKeep();
+  else if (name === 'p-reset') { pReset(id, pDraft(id)); pRepaint(id, 'input[name="cp"]:checked'); }
   else if (name === 'tz-save') { const z = ZONES[ui.tzSel]; run.tz = { name: z[0], short: z[1] }; ui.nav.pop(); renderPop(null, false); setMsg('good', 'Saved.', 'Times now show in ' + z[0] + '.'); focusRes(); }
-  else if (name === 'rec-start') { if (ui.data === 'many') setMsg('bad', 'Not started.', 'D: has less than ' + SNAP.minFree + '% free. Open Disk space to see what to do.'); else { run.rec = 'on'; renderPop(null); setMsg('good', 'Started.', 'The recorder is recording again.'); } focusRes(); }
+  else if (name === 'disk-check') {
+    if (ui.data === 'many' && !run.freed && ui.outcome === 'pass') { run.freed = true; run.rec = 'room'; renderPop(null); setMsg('good', 'Checked.', 'More than ' + cfg('disk').floor + '% is free now. Open Recorder and press Start recording.', 'check', false, [['Open Recorder', { act: 'goto', to: 'detail', id: 'recorder', key: 'r-rec', cls: 'quiet' }]]); }
+    else if (ui.data === 'many' && !run.freed) setMsg('bad', 'Still too full.', 'Less than ' + cfg('disk').floor + '% is free. Recording stays stopped.', 'check');
+    else setMsg('good', 'Checked.', SNAP.freePct + '% free. Recording is allowed.', 'check');
+  }
+  else if (name === 'rec-start') { if (ui.data === 'many' && !run.freed) setMsg('bad', 'Not started.', 'D: has less than ' + cfg('disk').floor + '% free.', '', false, [['Open Disk space', { act: 'goto', to: 'detail', id: 'disk', key: 'r-disk', cls: 'quiet' }]]); else { run.rec = 'on'; renderPop(null); setMsg('good', 'Started.', 'The recorder is recording again.'); } focusRes(); }
   else if (name === 'stop') { ui.stopAsk = true; ui.msg = null; renderPop('[data-key="stop-no"]'); }
   else if (name === 'stop-no') { ui.stopAsk = false; renderPop('[data-key="stop"]'); }
-  else if (name === 'stop-yes') { ui.stopAsk = false; run.rec = 'stopped'; ui.msg = { tone: 'good', lead: 'Stopped.', text: 'Nothing was deleted.', kind: '' }; renderPop('[data-key="start-rec"]'); }
-  else if (name === 'snap') setMsg('good', 'Snapshot saved to', SNAP.folder + '\\snapshots\\status-2026-12-03-1616.json');
-  else if (name === 'open-folder') setMsg('good', 'Opened.', SNAP.folder + ' is open in File Explorer.');
-  else if (name === 'copy-path') { const ok = await copyText(SNAP.folder); setMsg(ok ? 'good' : 'bad', ok ? 'Copied.' : 'Not copied.', ok ? SNAP.folder : 'Select the folder name and copy it.'); }
-  else if (name === 'copy-grant') { const ok = await copyText(GRANT_LINE); setMsg(ok ? 'good' : 'bad', ok ? 'Copied.' : 'Not copied.', ok ? 'Send the line to the server admin.' : 'Select the line above and copy it.'); }
+  else if (name === 'stop-yes') { ui.stopAsk = false; run.rec = 'stopped'; ui.msg = { tone: 'idle', lead: 'Paused.', text: 'Nothing was deleted.', kind: '' }; renderPop('[data-key="start-rec"]'); scrollRes(); }
+  else if (name === 'snap') setMsg('good', 'Snapshot saved to', SNAP.folder + '\\snapshots\\status-2026-12-03-1616.json', '', false, snapActs());
+  else if (name === 'open-folder') setMsg('idle', 'Prototype only.', 'In the real app this opens ' + SNAP.folder + ' in File Explorer.', '', false, key === 'r-open' ? snapActs() : null);
+  else if (name === 'copy-path') { const pth = b.dataset.path || SNAP.folder, ok = await copyText(pth); ui.copied = ok ? key : null; setMsg(ok ? 'good' : 'bad', ok ? 'Copied.' : 'Could not copy.', ok ? pth : 'Select the path and copy it by hand.', '', false, key === 'r-copy' ? snapActs() : null); paintCopied(); }
+  else if (name === 'g-copy') { const g = gs(id), S = gInfo(id, g), ok = await copyText(S.script); ui.copied = ok ? key : null; if (id === 'sql' && g.step === 1) { g.copied = ok; renderPop('[data-key="' + key + '"]', true); } paintCopied(); setMsg(ok ? 'good' : 'bad', ok ? 'Copied.' : 'Could not copy.', ok ? S.hint : 'Select the script and copy it by hand.'); if (id === 'sql' && g.step === 1) announce(ok ? 'Copied. Next is now available.' : 'Could not copy. Select the script and copy it by hand. Next is now available.'); }
+  else if (name === 'g-note') { ui.note = guideNote(id); const ok = await copyText(ui.note); ui.copied = ok ? key : null; renderPop(fsel, true); setMsg(ok ? 'good' : 'bad', ok ? 'Copied.' : 'Could not copy.', ok ? 'Send the note below to the admin.' : 'Select the note below and copy it by hand.'); const nb = document.getElementById('note'); if (nb) nb.scrollIntoView({ block: 'nearest' }); }
+  else if (name === 'g-next') { const g = gs(id); if (id === 'sql' && (g.copied === undefined || g.copied === null)) return; g.step = 2; guideShow(id); }
+  else if (name === 'g-check') guideCheck(id);
   else if (name === 'admin') {
-    ui.note = noteText(); const ok = await copyText(ui.note);
-    renderPop(fsel, true); setMsg(ok ? 'good' : 'bad', ok ? 'Copied.' : 'Not copied.', ok ? 'Send the note below to the server admin.' : 'Select the note below and copy it.');
+    ui.note = cur() && cur().to === 'db-change' ? formNote(cur().id) : cur() && cur().to === 'detail' ? cardNote(cur().id) : noteText(); const ok = await copyText(ui.note); ui.copied = ok ? key : null;
+    renderPop(fsel, true); setMsg(ok ? 'good' : 'bad', ok ? 'Copied.' : 'Could not copy.', ok ? 'Send the note below to the server admin.' : 'Select the note below and copy it by hand.');
     const n = document.getElementById('note'); if (n) n.scrollIntoView({ block: 'nearest' });
   }
 }
@@ -548,36 +1352,72 @@ scrim.addEventListener('mousedown', (e) => { ui.down = e.target === scrim; });
 document.addEventListener('click', (e) => {
   /* G12: a second click of a double-click lands on the next screen; ignore clicks right after a screen change. */
   if (popOpen() && e.target.closest('#pop') && performance.now() - ui.t < 400) { e.preventDefault(); return; }
-  if (e.target === scrim) { if (ui.down) closePop(); ui.down = false; return; }
+  if (e.target === scrim) { if (ui.down && !askSave({ k: 'close' }, null)) closePop(); ui.down = false; return; }
   const p = e.target.closest('[data-p]');
   if (p) {
+    if (p.dataset.p === 'bar') { const pr = document.querySelector('.proto'), o = pr.classList.toggle('open'); p.setAttribute('aria-expanded', String(o)); return; }
     if (p.dataset.p === 'note') { const n = document.getElementById('pnote'); n.hidden = !n.hidden; p.setAttribute('aria-expanded', String(!n.hidden)); return; }
     ui[p.dataset.p] = p.dataset.v;
     document.querySelectorAll('[data-p="' + p.dataset.p + '"]').forEach((b) => b.setAttribute('aria-pressed', String(b === p)));
     if (p.dataset.p === 'theme') { document.documentElement.dataset.theme = p.dataset.v; return; }
+    if (p.dataset.p === 'outcome') return;
     resetRun(); ui.nav = []; renderList(); if (popOpen()) renderPop(null, false);
     return;
   }
   const b = e.target.closest('[data-act]'); if (!b) return;
   const name = b.dataset.act, id = b.dataset.id;
   if (name === 'open-status') openPop(b);
-  else if (name === 'close') closePop();
-  else if (name === 'goto') gotoScreen(b.dataset.to, id, b.dataset.key);
-  else if (name === 'back') goBack();
+  else if (name === 'close') { if (!askSave({ k: 'close' }, b)) closePop(); }
+  else if (name === 'goto') { if (!askSave({ k: 'goto', to: b.dataset.to, id, key: b.dataset.key }, b)) gotoScreen(b.dataset.to, id, b.dataset.key); }
+  else if (name === 'back') { if (!askSave({ k: 'back' }, b)) goBack(); }
   else if (name === 'help') { const t = document.getElementById('help-' + id); t.hidden = !t.hidden; b.setAttribute('aria-expanded', String(!t.hidden)); }
   else act(name, b);
 });
+/* A closed card behind a section keeps its open state; toggle does not bubble, so listen while capturing. */
+document.addEventListener('toggle', (e) => {
+  const t = e.target, c = cur(); if (!c || !t.classList) return;
+  if (t.id === 'cap') ui.capOpen[c.id] = t.open;
+  else if (t.id === 'cap-custom') ui.capCustom[c.id] = t.open;
+  else if (t.dataset && t.dataset.k) ui.capFold[c.id + ':' + t.dataset.k] = t.open;
+}, true);
+/* Any edit to a form clears the result line, resets the main button and cancels a running check. */
+function formEdited() {
+  if (ui.busy) { job++; ui.busy = false; setBusy(false, ''); }
+  if (ui.anyway) { ui.anyway = false; setAnyway(false); }
+  if (ui.msg && ui.msg.kind === 'check') { ui.msg = null; paintMsg(); }
+}
 document.addEventListener('change', (e) => {
-  if (e.target.name === 'si') { ui.signin = e.target.value; ui.sqlDraft = true; ui.msg = null; renderPop('input[name="si"]:checked'); }
-  else if (e.target.id === 'z-sel') ui.tzSel = Number(e.target.value);
+  const t = e.target, c = cur();
+  if (ui.redraw) return; /* a field removed by a redraw sends a late change; it must not bring a cleared password back */
+  if (t.dataset && t.dataset.show) { const f = document.getElementById(t.dataset.show); if (f) f.type = t.checked ? 'text' : 'password'; return; }
+  if (t.name === 'gv') { const g = gs('sql'); g.ver = t.value; g.copied = undefined; ui.msg = null; ui.copied = null; renderPop('input[name="gv"]:checked', true); }
+  else if (t.id === 'f-pick') fmPick('sql', t.value);
+  else if (t.id === 'm-pick') fmPick('mongo', t.value);
+  else if (t.id === 'f-auth') { fmSet(t.id, t); formEdited(); ui.msg = null; renderPop('#f-auth'); }
+  else if (FMID[t.id]) { fmSet(t.id, t); formEdited(); }
+  else if (t.id === 'z-sel') ui.tzSel = Number(t.value);
+  else if (c && pChange(t, c.id)) { /* What to record panel */ }
+  else if (t.name === 'cp' && c) { const d = capDraft(c.id); d.preset = t.value; d.vals = { ...CAPS[c.id].presets[t.value] }; capPaint(c.id); }
+  else if (t.id && t.id.startsWith('c-') && c && t.tagName === 'SELECT') { const d = capDraft(c.id); d.vals[t.id.slice(2)] = t.value; capPaint(c.id); }
 });
 document.addEventListener('input', (e) => {
   const t = e.target, id = t.id || ''; if (!id) return;
-  const m = { 'f-srv': 'srv', 'f-usr': 'usr', 'f-pw': 'pw' };
-  if (m[id]) { ui.f[m[id]] = t.value; ui.sqlDraft = true; syncSqlFoot(); }
-  else if (id.startsWith('d-') && cur()) { const dd = ui.dbf[cur().id]; if (dd) dd[{ 'd-host': 'host', 'd-port': 'port', 'd-usr': 'usr', 'd-pw': 'pw' }[id]] = t.value; }
-  if (ui.msg && ui.msg.kind === 'check') { ui.msg = null; paintMsg(); }
+  const c = cur();
+  if (FMID[id]) { fmSet(id, t); formEdited(); }
+  else if (c && pInput(t, c.id)) { /* What to record textarea */ }
+  else if (id.startsWith('c-') && c && t.tagName === 'INPUT') { const d = capDraft(c.id); d.vals[id.slice(2)] = t.value; capPaint(c.id); }
   const er = document.getElementById('e-' + id); if (er && !er.hidden) { er.hidden = true; t.setAttribute('aria-invalid', 'false'); }
+  if (t.getAttribute('aria-invalid') === 'true') t.setAttribute('aria-invalid', 'false');
+});
+/* K22: a pasted script is refused in a server or address field; the field keeps what it had. */
+document.addEventListener('paste', (e) => {
+  const t = e.target; if (!t || !t.id) return;
+  const txt = (e.clipboardData || window.clipboardData).getData('text') || '';
+  if (!/[\r\n]/.test(txt)) return;
+  if (['f-usr', 'm-usr', 'r-usr', 'g-usr'].includes(t.id)) { e.preventDefault(); t.setRangeText(txt.replace(/[\r\n]+/g, ' ').trim(), t.selectionStart, t.selectionEnd, 'end'); t.dispatchEvent(new Event('input', { bubbles: true })); return; }
+  if (t.id !== 'f-srv' && t.id !== 'm-uri') return;
+  e.preventDefault();
+  const er = document.getElementById('e-' + t.id); if (er) { er.hidden = false; er.textContent = t.id === 'f-srv' ? SCRIPTY : 'That looks like a script, not an address.'; } t.setAttribute('aria-invalid', 'true');
 });
 document.addEventListener('keydown', (e) => {
   if (!popOpen()) return;
@@ -586,13 +1426,15 @@ document.addEventListener('keydown', (e) => {
     e.preventDefault();
     const hb = pop.querySelector('.helpbox:not([hidden])');
     if (hb) { hb.hidden = true; const q = pop.querySelector('[aria-controls="' + hb.id + '"]'); if (q) { q.setAttribute('aria-expanded', 'false'); q.focus(); } }
+    else if (ui.saveAsk) askKeep();
     else if (ui.stopAsk) { ui.stopAsk = false; renderPop('[data-key="stop"]'); }
-    else if (ui.nav.length) goBack();
+    else if (ui.nav.length) { if (!askSave({ k: 'back' }, document.activeElement)) goBack(); }
     else closePop();
   } else if (e.key === 'Enter' && e.target.matches('input[type="text"], input[type="password"]')) {
-    const p = pop.querySelector('[data-primary]'); if (p) { e.preventDefault(); p.click(); }
+    const inCap = e.target.closest('.cap'), p = inCap ? pop.querySelector('[data-act="cap-save"]') : pop.querySelector('[data-primary]');
+    if (p) { e.preventDefault(); p.click(); }
   } else if (e.key === 'Tab') {
-    const f = [...pop.querySelectorAll('button, input, select, pre[tabindex]')].filter((x) => !x.disabled && x.offsetParent !== null);
+    const f = [...pop.querySelectorAll('button, input, select, textarea, summary, pre[tabindex]')].filter((x) => !x.disabled && x.offsetParent !== null);
     if (!f.length) return;
     const a = document.activeElement;
     if (!pop.contains(a)) { e.preventDefault(); f[0].focus(); }
