@@ -146,6 +146,12 @@ func narrowing(tool string, b *schemaBuilder) map[string]any {
 			"state": of(BlackboxState{}), "read": of(BlackboxRead{})}
 	case "blackbox_get_coverage":
 		return map[string]any{"items": array(of(BlackboxCoverageItem{}))}
+	case "servers_list":
+		return map[string]any{"items": array(of(ServerItem{}))}
+	case "servers_browse":
+		return map[string]any{"files": array(of(ServerFile{}))}
+	case "servers_plan":
+		return map[string]any{"files": array(of(ServerFile{})), "skipped": array(of(ServerSkipped{})), "limits": of(ServerLimits{})}
 	case "blackbox_get_events":
 		return map[string]any{"eventIds": array(of(BlackboxEventID{})), "dumps": array(of(BlackboxDump{})), "gaps": array(of(BlackboxGap{})),
 			"markers": array(of(BlackboxMarker{})), "hostBreaks": array(of(BlackboxGap{})), "state": of(BlackboxState{}), "read": of(BlackboxRead{})}

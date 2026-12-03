@@ -47,14 +47,14 @@ func listedNames(t *testing.T, w *wire) []string {
 	return names
 }
 
-// Without the flag the list is the thirteen tools (ten audit, three Blackbox) and the instructions are the bridge's; with it the two code
+// Without the flag the list is the seventeen tools (ten audit, four Blackbox, three Servers) and the instructions are the bridge's; with it the two code
 // tools come after them.
 func TestToolsListWithAndWithoutCode(t *testing.T) {
 	var ten []string
 	for _, d := range allTools() {
 		ten = append(ten, d["name"].(string))
 	}
-	if len(ten) != 14 {
+	if len(ten) != 17 {
 		t.Fatalf("the catalog has %d tools", len(ten))
 	}
 	off := dialCaller(t, &fakeCaller{}, false)

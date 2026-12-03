@@ -138,6 +138,24 @@ var toolShapes = map[string]shape{
 		stable:    []string{"now", "staleAfterSeconds", "timeZone", "items", "note"},
 		hint:      "ask for one Blackbox with id or host",
 	},
+	"servers_list": {
+		rows:      "items",
+		untrusted: []string{"items[].name", "items[].host", "items[].minionIds[]", "items[].folders[].dirs[]"},
+		stable:    []string{"items", "note"},
+		hint:      "fewer servers fit; remove the ones that are no longer used in the Servers screen",
+	},
+	"servers_browse": {
+		rows:      "files",
+		untrusted: []string{"dir", "files[].name"},
+		stable:    []string{"id", "machine", "dir", "files", "total", "truncated", "note"},
+		hint:      "browse a narrower folder",
+	},
+	"servers_plan": {
+		rows:      "files",
+		untrusted: []string{"dir", "problem", "files[].name", "skipped[].name", "skipped[].reason"},
+		stable:    []string{"id", "machine", "kind", "dir", "fits", "problem", "bytes", "fileCount", "files", "skippedCount", "skipped", "limits", "truncated", "note"},
+		hint:      "plan a narrower time range or a more exact pattern",
+	},
 	"blackbox_get_events": {
 		rows:      "markers",
 		untrusted: []string{"hostName", "dumps[].name", "dumps[].target", "gaps[].cause", "markers[].kind"},

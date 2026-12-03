@@ -66,6 +66,18 @@ type fakeHosted struct {
 	next      int
 	closed    int
 	prefix    string
+	discarded []string
+}
+
+// DiscardSource closes a source without remembering its name, like the real store's. It records what was discarded.
+func (f *fakeHosted) DiscardSource(ctx context.Context, id string) error {
+	if err := f.DeleteSource(ctx, id); err != nil {
+		return err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.discarded = append(f.discarded, id)
+	return nil
 }
 
 var rollupAt = time.Date(2026, 10, 1, 9, 30, 0, 0, time.UTC)
@@ -105,7 +117,20 @@ func (f *fakeHosted) AddSource(_ context.Context, in audit.SourceInput) (audit.S
 	if prefix == "" {
 		prefix = "kept"
 	}
-	src := audit.Source{ID: fmt.Sprintf("%s-%d", prefix, f.next), Label: in.Label, Database: in.Database, Collection: in.Collection, SelectionKey: in.Database + "/" + in.Collection}
+	id := fmt.Sprintf("%s-%d", prefix, f.next)
+	if in.ID != "" {
+		// Like the real store: a chosen name must be valid and not held by another source here.
+		if err := audit.ValidateSourceID(in.ID); err != nil {
+			return audit.Source{}, err
+		}
+		for _, s := range f.sources {
+			if s.ID == in.ID {
+				return audit.Source{}, audit.NewSourceIDTakenError()
+			}
+		}
+		id = in.ID
+	}
+	src := audit.Source{ID: id, Label: in.Label, Database: in.Database, Collection: in.Collection, SelectionKey: in.Database + "/" + in.Collection}
 	if leak == "answer" {
 		src.Label = "opened with " + in.Password
 	}
@@ -272,6 +297,29 @@ func TestAuditSourceFromASavedLinkIsOpenedByTheKeeper(t *testing.T) {
 		t.Fatalf("after close: seats %d, keeper repo closed %d, local closed %d", h.backend.Audit.Seats(), repos[0].closed, local.closed)
 	}
 	h.noSecrets()
+}
+
+// BL-892: a chosen source name is checked here too, because the keeper cannot see the sources this Unravis opened itself.
+func TestChosenSourceNameIsCheckedBeforeTheKeeperOpensASource(t *testing.T) {
+	h := newHarness(t, nil)
+	in := h.rememberMongo(mongoSecret)
+	local := &fakeHosted{prefix: "local", sources: []audit.Source{{ID: "norfolk-live", Label: "Norfolk"}}}
+	r := NewAuditRouter(local, h.client)
+	ctx := context.Background()
+
+	taken := in
+	taken.ID = "norfolk-live"
+	if _, err := r.AddHeldSource(ctx, taken); !errors.Is(err, audit.ErrSourceIDTaken) {
+		t.Fatalf("a name held by a local source: %v", err)
+	}
+	bad := in
+	bad.ID = "Not A Name"
+	if _, err := r.AddHeldSource(ctx, bad); !errors.Is(err, audit.ErrSourceIDInvalid) {
+		t.Fatalf("an invalid name: %v", err)
+	}
+	if n := len(h.hosted.repos()); n != 0 {
+		t.Fatalf("the keeper opened %d repositories for a refused name", n)
+	}
 }
 
 func TestAuditAnswersLargerThanOneFrameAreStreamed(t *testing.T) {

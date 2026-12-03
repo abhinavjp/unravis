@@ -91,6 +91,13 @@ var matrix = []Row{
 	{Op: "blackbox.series", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "blackbox.events", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "blackbox.coverage", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny}, // blackbox_get_coverage (RC R7): the same
+	// BL-952: the three read-only Servers tools (servers_list, servers_browse, servers_plan), the same way. The person's own command line
+	// ('unravis servers list | browse | plan') runs that tool code on the owner's bridge; a host grant and an automation profile never
+	// reach them. They read a folder listing and plan a pull: nothing is pulled, downloaded or written. Every Servers write, secret, host
+	// key and pull route stays a window-only route (internal/server/testdata/parity-routes.txt).
+	{Op: "servers.list", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "servers.browse", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "servers.plan", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	// Every Blackbox write, secret and wizard route of the web app, each its own row, closed to everything but the app window.
 	{Op: "blackbox.add", Gui: Allow, Human: Deny, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "blackbox.test", Gui: Allow, Human: Deny, Auto: Deny, MCP: Deny, Sandbox: Deny},

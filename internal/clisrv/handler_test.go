@@ -128,6 +128,68 @@ func TestBlackboxReadsRunTheMCPTools(t *testing.T) {
 	}
 }
 
+// BL-952: the three Servers reads run the tools servers_list, servers_browse and servers_plan, with the arguments as given, and a failure
+// of the tool is the failure of the operation, with its code.
+func TestServersReadsRunTheMCPTools(t *testing.T) {
+	var tools, seen []string
+	h := newHandler(fakeBackend{func(_ context.Context, tool string, args json.RawMessage) (any, *clicore.Error) {
+		tools, seen = append(tools, tool), append(seen, string(args))
+		return map[string]any{"items": []any{}}, nil
+	}})
+	for _, tc := range []struct{ op, tool, args string }{
+		{"servers.list", "servers_list", ``},
+		{"servers.browse", "servers_browse", `{"id":"srv-0123456789abcdef01234567","dir":"/var/log"}`},                          // winok: opaque text for a fake route
+		{"servers.plan", "servers_plan", `{"id":"srv-0123456789abcdef01234567","kind":"iis","dir":"D:\\Logs","sinceHours":24}`}, // winok: opaque text for a fake route
+	} {
+		if r := op(t, h, tc.op, tc.args); !r.OK {
+			t.Fatalf("%s: %+v", tc.op, r)
+		}
+	}
+	if got := strings.Join(tools, ","); got != "servers_list,servers_browse,servers_plan" {
+		t.Errorf("tools %s", got)
+	}
+	if seen[2] != `{"id":"srv-0123456789abcdef01234567","kind":"iis","dir":"D:\\Logs","sinceHours":24}` { // winok: opaque text for a fake route
+		t.Errorf("args were changed: %s", seen[2])
+	}
+	for _, code := range []clicore.Code{clicore.CodeOwnerBusy, clicore.CodeUpstreamUnavailable, clicore.CodeNotFound} {
+		h = newHandler(fakeBackend{func(context.Context, string, json.RawMessage) (any, *clicore.Error) {
+			return nil, clicore.NewError(code, "a fixed text", "")
+		}})
+		if r := op(t, h, "servers.browse", `{"id":"srv-0123456789abcdef01234567","dir":"/x"}`); r.OK || r.Error.Code != string(code) {
+			t.Errorf("%s: %+v", code, r)
+		}
+	}
+}
+
+// BL-952: a request that names no deadline gets 90 seconds for servers.browse and servers.plan (they ask a server itself, and the
+// dashboard route allows that long), and the usual 30 for servers.list. A deadline the request names is kept as it is.
+func TestServersLiveReadsGetNinetySecondsWhenNoDeadlineIsNamed(t *testing.T) {
+	left := map[string]time.Duration{}
+	var tool2op = map[string]string{"servers_list": "servers.list", "servers_browse": "servers.browse", "servers_plan": "servers.plan"}
+	h := newHandler(fakeBackend{func(ctx context.Context, tool string, _ json.RawMessage) (any, *clicore.Error) {
+		dl, ok := ctx.Deadline()
+		if !ok {
+			t.Errorf("%s: no deadline", tool)
+		}
+		left[tool2op[tool]] = time.Until(dl)
+		return map[string]any{}, nil
+	}})
+	for _, name := range []string{"servers.list", "servers.browse", "servers.plan"} {
+		if r := op(t, h, name, `{"id":"srv-0123456789abcdef01234567","dir":"/x","kind":"iis"}`); !r.OK {
+			t.Fatalf("%s: %+v", name, r)
+		}
+	}
+	for name, want := range map[string]time.Duration{"servers.list": 30 * time.Second, "servers.browse": 90 * time.Second, "servers.plan": 90 * time.Second} {
+		if got := left[name]; got > want || got < want-20*time.Second {
+			t.Errorf("%s: %v left, want about %v", name, got, want)
+		}
+	}
+	r := post(t, h, "/cli/v1/op", `{"op":"servers.browse","args":{"id":"srv-0123456789abcdef01234567","dir":"/x"},"requestId":"`+rid+`","deadlineMs":45000}`)
+	if !r.OK || left["servers.browse"] > 45*time.Second || left["servers.browse"] < 25*time.Second {
+		t.Errorf("a named deadline: %+v, %v left", r, left["servers.browse"])
+	}
+}
+
 // Deny by default: every row of the matrix that the human command line may not run is refused with PERMISSION_DENIED before any
 // handler runs, and an operation with no row does not exist.
 func TestGateIsTheMatrix(t *testing.T) {
@@ -155,7 +217,7 @@ func TestGateIsTheMatrix(t *testing.T) {
 			if r.OK || called {
 				t.Errorf("%s: %+v", row.Op, r)
 			}
-		case blackboxTools[row.Op] != "":
+		case blackboxTools[row.Op] != "" || serversTools[row.Op] != "":
 			// the three Blackbox reads run the tool the table names (TestBlackboxReadsRunTheMCPTools checks which)
 			if !r.OK || !called {
 				t.Errorf("%s: %+v called=%v", row.Op, r, called)

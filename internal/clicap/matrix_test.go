@@ -117,6 +117,35 @@ func TestMCPAndSandboxNeverRunAdminOps(t *testing.T) {
 	}
 }
 
+// BL-952: the three Servers read rows are open to the app window and the person's own command line, and to no host grant, automation
+// profile or sandbox; they have no tool row (the ten-tool catalog does not hold them) and nothing else is named servers.*.
+func TestServersReadRowsAreForThePersonOnly(t *testing.T) {
+	var found int
+	for _, r := range Rows() {
+		if !strings.HasPrefix(r.Op, "servers.") {
+			continue
+		}
+		found++
+		if !map[string]bool{"servers.list": true, "servers.browse": true, "servers.plan": true}[r.Op] {
+			t.Errorf("%s: only the three reads may be open to the command line", r.Op)
+		}
+		if ok, grant := Gate(r.Op, CLIHuman); !ok || grant {
+			t.Errorf("%s: a person at the command line must be let through with no grant: %v %v", r.Op, ok, grant)
+		}
+		for _, s := range []Surface{CLIAuto, MCP, Sandbox} {
+			if ok, _ := Gate(r.Op, s); ok {
+				t.Errorf("%s: Gate lets %s through", r.Op, s)
+			}
+		}
+		if r.Tool != "" {
+			t.Errorf("%s names the tool %s: the Servers tools are not in the ten-tool catalog", r.Op, r.Tool)
+		}
+	}
+	if found != 3 {
+		t.Errorf("%d Servers rows, want 3", found)
+	}
+}
+
 // blackboxWriteOps are the write, secret and wizard routes of the web app's Blackbox pages (internal/server/blackbox.go), one row each.
 var blackboxWriteOps = []string{
 	"blackbox.add", "blackbox.test", "blackbox.pack", "blackbox.remove", "blackbox.key.set", "blackbox.key.reveal",
@@ -272,7 +301,7 @@ func TestMatrixIsTheSpecTable(t *testing.T) {
 	}
 	// BBM-1: the Blackbox rows. The three reads are for the app window and the person's own command line (parity rows 33 to 35); every
 	// write, secret and wizard route is closed to everything but the app window.
-	for _, op := range []string{"blackbox.status", "blackbox.series", "blackbox.events", "blackbox.coverage"} {
+	for _, op := range []string{"blackbox.status", "blackbox.series", "blackbox.events", "blackbox.coverage", "servers.list", "servers.browse", "servers.plan"} {
 		golden[op] = [5]Access{a, a, d, d, d}
 	}
 	for _, op := range blackboxWriteOps {

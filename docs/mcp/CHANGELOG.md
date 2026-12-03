@@ -6,7 +6,7 @@ What changed in the tools the Unravis MCP server offers, one section per contrac
 
 Format of a section, read by the test: a `## Contract N` heading, a `Tools:` line (the tools, in the order `tools/list` returns them) and a `Code mode adds:` line (the two tools a code-mode server adds after them), each name in backticks, then free text.
 
-## Contract 2
+## Contract 3
 
 RC wish list R2 and R7: Blackbox reads by host name and UTC window, with citable ids and explicit gaps, and a coverage tool.
 
@@ -15,7 +15,15 @@ RC wish list R2 and R7: Blackbox reads by host name and UTC window, with citable
 - `start` and `end` are RFC3339 times with a zone; a time without a zone is refused, never read as UTC. Every time in an answer is RFC3339 UTC.
 - Series and events answers: `id`, `hostName` and `timeZone` fields; a `recordId` on each line, gap, dump, marker and event id count; series lines list their missing stretches in `gaps`, and the series answer lists the recorder's own `gaps`. A missing stretch is a gap, never zero.
 
-Tools: `audit_get_activity`, `audit_get_guide`, `audit_list_sources`, `audit_compare`, `audit_get_groups`, `audit_get_timeline`, `audit_compare_timelines`, `audit_get_requests`, `audit_get_slowest`, `audit_get_breakdown`, `blackbox_get_status`, `blackbox_get_series`, `blackbox_get_events`, `blackbox_get_coverage`
+Tools: `audit_get_activity`, `audit_get_guide`, `audit_list_sources`, `audit_compare`, `audit_get_groups`, `audit_get_timeline`, `audit_compare_timelines`, `audit_get_requests`, `audit_get_slowest`, `audit_get_breakdown`, `blackbox_get_status`, `blackbox_get_series`, `blackbox_get_events`, `blackbox_get_coverage`, `servers_list`, `servers_browse`, `servers_plan`
+
+Code mode adds: `unravis_types`, `unravis_execute`
+
+## Contract 2
+
+Adds three read-only Servers tools (BL-952): `servers_list`, `servers_browse` and `servers_plan`. They read the saved remote servers, a server's folders and the plan for a pull (what would be pulled and the size limits) without the screen. They never pull, download or write to a server, and they are refused on a scoped bridge. Existing tools are unchanged.
+
+Tools: `audit_get_activity`, `audit_get_guide`, `audit_list_sources`, `audit_compare`, `audit_get_groups`, `audit_get_timeline`, `audit_compare_timelines`, `audit_get_requests`, `audit_get_slowest`, `audit_get_breakdown`, `blackbox_get_status`, `blackbox_get_series`, `blackbox_get_events`, `servers_list`, `servers_browse`, `servers_plan`
 
 Code mode adds: `unravis_types`, `unravis_execute`
 
