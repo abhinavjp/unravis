@@ -90,6 +90,7 @@ var matrix = []Row{
 	{Op: "blackbox.status", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "blackbox.series", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "blackbox.events", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "blackbox.coverage", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny}, // blackbox_get_coverage (RC R7): the same
 	// Every Blackbox write, secret and wizard route of the web app, each its own row, closed to everything but the app window.
 	{Op: "blackbox.add", Gui: Allow, Human: Deny, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "blackbox.test", Gui: Allow, Human: Deny, Auto: Deny, MCP: Deny, Sandbox: Deny},

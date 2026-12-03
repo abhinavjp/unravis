@@ -31,6 +31,8 @@ var blackboxTools = map[string]string{
 	"blackbox.status": "blackbox_get_status",
 	"blackbox.series": "blackbox_get_series",
 	"blackbox.events": "blackbox_get_events",
+	// blackbox.coverage: what each Blackbox has recorded, by data type, with stale flags (RC R7).
+	"blackbox.coverage": "blackbox_get_coverage",
 }
 
 // Limits of the wire (spec 3.5).

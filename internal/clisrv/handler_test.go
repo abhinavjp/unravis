@@ -95,7 +95,7 @@ func TestHello(t *testing.T) {
 	}
 }
 
-// The three Blackbox reads run the tools of the MCP bridge, with the arguments as they came and no others.
+// The four Blackbox reads run the tools of the MCP bridge, with the arguments as they came and no others.
 func TestBlackboxReadsRunTheMCPTools(t *testing.T) {
 	var tools []string
 	var seen []string
@@ -107,12 +107,13 @@ func TestBlackboxReadsRunTheMCPTools(t *testing.T) {
 		{"blackbox.status", "blackbox_get_status", `{"id":"bb-0123456789abcdef01234567"}`},
 		{"blackbox.series", "blackbox_get_series", `{"id":"bb-0123456789abcdef01234567","groups":["host"]}`},
 		{"blackbox.events", "blackbox_get_events", `{"id":"bb-0123456789abcdef01234567"}`},
+		{"blackbox.coverage", "blackbox_get_coverage", `{"host":"UK-WEB-01"}`},
 	} {
 		if r := op(t, h, tc.op, tc.args); !r.OK {
 			t.Fatalf("%s: %+v", tc.op, r)
 		}
 	}
-	if got := strings.Join(tools, ","); got != "blackbox_get_status,blackbox_get_series,blackbox_get_events" {
+	if got := strings.Join(tools, ","); got != "blackbox_get_status,blackbox_get_series,blackbox_get_events,blackbox_get_coverage" {
 		t.Errorf("tools %s", got)
 	}
 	if seen[1] != `{"id":"bb-0123456789abcdef01234567","groups":["host"]}` {
