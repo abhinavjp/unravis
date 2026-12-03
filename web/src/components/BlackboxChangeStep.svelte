@@ -12,11 +12,13 @@
   // "Change" on a database card of a Blackbox on this PC (BBFLOW-13): the same SQL or Redis step the Place a Blackbox wizard uses, with what the
   // recorder runs today filled in. Save applies the whole settings with only this step's answer changed. The recorder restarts to use it.
   // The port and the address are shown, locked, with the one line that says why.
-  let { db, found, name, open, onClose, onSaved }: {
+  let { db, found, name, open, fixNote = '', onClose, onSaved }: {
     db: 'sql' | 'redis';
     found: Settings;
     name: string;
     open: boolean;
+    /** Opened from a failed Check connection: one plain line that says what this window changes. */
+    fixNote?: string;
     onClose: () => void;
     onSaved: (answer: { restarted: boolean; sqlWarning?: string }) => void;
   } = $props();
@@ -51,6 +53,7 @@
   bind:this={dialog}
   {open}
   {titleId}
+  fixEditor={db}
   {busy}
   finished={!changed}
   enterNeedsButton
@@ -65,6 +68,7 @@
     <h2 id={titleId} class="title" tabindex="-1">{db === 'sql' ? Y.changeTitleSql : Y.changeTitleRedis}</h2>
     <p class="sub">{Y.changeSub(name)}</p>
     <p class="sub">{Y.changeIntro}</p>
+    {#if fixNote}<p class="sub" data-fix-note>{fixNote}</p>{/if}
   {/snippet}
 
   {#snippet body()}

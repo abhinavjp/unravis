@@ -206,3 +206,29 @@ rc.78 shipped the Blackbox "Check connection" endpoint and a prototype. Nobody c
 4. **Map the entry point** in `docs/ui/entrypoints.json` (a route, MCP tool, capability or collector with no entry fails `go test ./internal/server`). A backend slice whose UI is not built is `backend-only` there, with its BACKLOG id, and is listed in `docs/ui/BACKEND-ONLY.md`.
 5. **Split features:** every part carries the same `Group:` in the BACKLOG. The backend and the UI reach an rc together, or the backend waits behind an off-by-default flag with no What's new note (`tools/release/check-feature-groups.mjs`, run by `Promote-Develop.ps1`).
 6. **Before the owner is told to test an rc:** run the real-build journeys (`docs/prototypes/REAL-BUILD-JOURNEYS.md`, `docs/ci/RC-CADENCE.md`).
+
+## Every button is clicked (final gate, 2026-12-03)
+
+The owner found Blackbox "Fix" and "Set it up" buttons that led to the wrong place (a Servers screen, a drawer hidden behind a modal). The screen rendered, so every older gate was green. A button nobody clicked in a test can be wrong and nobody finds out. This gate makes that impossible to ship.
+
+**The rule:** every button, link and clickable element in the watched screens needs (1) a stable `data-*` hook and (2) a Playwright spec that clicks it and then checks what happened.
+
+**What is watched.** `WATCHED` at the top of `tools/ci/check-button-coverage.mjs`: `Blackbox*.svelte`, `blackboxCheck/`, `ConnectionsDrawer.svelte`, `sources/` and `wizard/`. To watch more screens, add a folder, a file or a file-name prefix there, run `node tools/ci/check-button-coverage.mjs`, and put what it lists on the allow list in the same change.
+
+**The hook convention.** Give the control one of: `data-testid="bb-place-open"`, `data-check-fix`, `data-card-action="fix"`, `data-fix-kind`, `data-act="open"` (any `data-*` that names the control; `data-tone`, `data-state`, `data-tour` and the other state attributes do not count, the full list is `NON_HOOK_ATTRS`). A control with no hook is "unaddressable": the gate fails it by name (`file::tag text`).
+
+**What counts as "clicked".** A file in `tools/e2e/specs/` that names the hook next to a `.click(`, with an `expect(` within 12 lines after it. Or a manifest line the click-matrix spec carries: `// covers: data-check-fix, data-testid=bb-place-open` (use it only where a loop clicks controls the text search cannot see; the line is checked, a name that no control has fails). Looking at a control (`toBeVisible`) is not clicking it.
+
+**The allow list** is `tools/ci/button-coverage-allow.json`: `{hook, reason, backlogId}` for every gap known when the gate landed (backlog item BBMX-1). It may only shrink. CI compares it with the develop tip (`--check-allow --base HEAD^1`); an added entry fails unless the pull request has the label `gate-change`. The way to make a red control green is a hook and a click test, never a new entry. When a control gets covered its entry is stale and the gate prints a note; remove it with `node tools/ci/check-button-coverage.mjs --prune-allow`.
+Note: the entry for a control with no hook is named after its text (`file::button Cancel`). Changing that text looks like a new entry, which counts as growth. Give the control a hook instead; that is the fix the gate wants anyway.
+
+**How to add a control.**
+1. Put a `data-testid` (or a `data-*` from the list above) on it.
+2. In a spec, click it and `expect` what the person sees next: `await page.getByTestId('bb-place-open').click(); await expect(page.getByTestId('bb-place-panel')).toBeVisible();`. The check must be about where the button leads, not that the button exists.
+3. Run `node tools/ci/check-button-coverage.mjs`. `--list` prints every control with its hook; `--json` prints the full result.
+
+**Run-time half.** `tools/e2e/support/enumerateControls.ts` lists the visible controls on a real page and keeps score (`ClickTally`), so the click-matrix spec `tools/e2e/specs/bb-click-matrix.spec.ts` fails when it saw a control in some state and never clicked it.
+
+**Release gate.** The click matrix is backlog item BBMX-1, run by the completeness R4 mechanism (the spec must contain the id `BBMX-1` in its test titles and pass). `Promote-Develop.ps1` and the `Release.ps1` preflight run it (`Get-ClickMatrixVerdict`) and refuse when the spec is missing, has no `BBMX-1` test, cannot run, or is red (exit 7 from promote). `-CheckOnly` and a dry run report it and go on.
+
+CI: `test-button-coverage.mjs` (self-test) and the "Every button is clicked" step of the Fast gate's `ci-tools` job; `prepush.sh` step 13 runs both checks.

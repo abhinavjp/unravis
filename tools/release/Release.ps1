@@ -615,6 +615,11 @@ try {
         if ($cv.Ok) { Write-Host $cv.Message }
         elseif ($CheckOnly) { Write-Host "$($cv.Message)`n(-CheckOnly: a real release would stop here.)" -ForegroundColor Yellow }
         else { Fail $cv.Message }
+        # Click matrix (BBMX-1): bb-click-matrix.spec.ts must exist and pass. Nothing skips it. -CheckOnly reports it and goes on.
+        $cm = Get-ClickMatrixVerdict $repoRoot
+        if ($cm.Ok) { Write-Host $cm.Message }
+        elseif ($CheckOnly) { Write-Host "$($cm.Message)`n(-CheckOnly: a real release would stop here.)" -ForegroundColor Yellow }
+        else { Fail $cm.Message }
         Wait-CiGreen $head $CiWaitMinutes
         Write-Host "CI green on $($head.Substring(0,7))."
         $risks = Get-PassphraseLoggingRisks

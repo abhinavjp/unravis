@@ -163,6 +163,8 @@ export interface Resolved {
   host: string;
   port: number;
   askAddress: boolean;
+  /** Redis: the address the Blackbox itself knows (this PC's recorder, or the saved server). Empty when none. */
+  knownHost?: string;
 }
 
 export interface ResolveInput {
@@ -208,10 +210,13 @@ export function resolveSources(inp: ResolveInput): Record<CheckKind, Resolved> {
   const known = inp.thisPc
     ? (inp.pc?.redisState && inp.pc.redisState !== 'not-installed' ? { host: '127.0.0.1', port: inp.pc.redisPort || REDIS_DEFAULT_PORT } : null)
     : (inp.serverHost ? { host: inp.serverHost, port: REDIS_DEFAULT_PORT } : null);
-  const host = known ? known.host : inp.typed.host.trim();
-  const port = known ? known.port : parsePort(inp.typed.port);
+  // A server that has a saved address can still be told another one: what is typed in the row wins over the saved address (the fix button of Redis types into it).
+  const typedHost = inp.typed.host.trim();
+  const override = !inp.thisPc && typedHost !== '';
+  const host = override ? typedHost : known ? known.host : typedHost;
+  const port = override ? parsePort(inp.typed.port) : known ? known.port : parsePort(inp.typed.port);
   const redis: Resolved = {
-    kind: 'redis', set: !!host && port > 0, addr: host && port > 0 ? SERVER_WORD + host + ', port ' + port : '', thisPc: false, savedId: '', candidates: [], autoPicked: false, host, port, askAddress: !known
+    kind: 'redis', set: !!host && port > 0, addr: host && port > 0 ? SERVER_WORD + host + ', port ' + port : '', thisPc: false, savedId: '', candidates: [], autoPicked: false, host, port, askAddress: !known, knownHost: known ? known.host : ''
   };
   return { sql, redis, mongo };
 }
