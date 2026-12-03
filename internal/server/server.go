@@ -489,7 +489,7 @@ func writeRememberError(w http.ResponseWriter, err error) {
 		return
 	}
 	if errors.Is(err, history.ErrFull) {
-		writeError(w, http.StatusConflict, "You already have 20 saved MongoDB connections. Remove one first, then save this one. Nothing was removed for you.")
+		writeError(w, http.StatusConflict, "You already have 40 saved MongoDB connections. Remove one first, then save this one. Nothing was removed for you.")
 		return
 	}
 	if errors.Is(err, audit.ErrInvalidInput) || errors.Is(err, history.ErrNotFound) {

@@ -18,8 +18,8 @@ const STATES: readonly LaneState[] = ['Ready', 'Partly ready', 'Cannot test yet'
 /** A connection test says only one of these three (decision A5). They are not the readiness words. */
 export type ConnectionWord = 'Works' | 'Failed' | 'Not tested';
 
-/** Up to 20 saved connections of each kind (A28). The server refuses the 21st with 409. */
-export const CONNECTION_LIMIT = 20;
+/** Up to 40 saved connections of each kind (A28, raised from 20 for R6). The server refuses the 41st with 409. */
+export const CONNECTION_LIMIT = 40;
 
 export interface LaneWindow { start: string; end: string }
 export interface GrantFix { permission: string; script: string }

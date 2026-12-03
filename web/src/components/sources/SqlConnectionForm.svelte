@@ -12,7 +12,7 @@
 
   // Screen 54: one SQL Server connection, filled in the way SQL Server Management Studio asks for it. "Save connection" keeps the details on
   // this PC. A password is kept only when "Remember password" is ticked, sealed to the Windows account, and is never shown again: on edit the
-  // password field starts empty and an empty field keeps the saved one. The 21st connection is refused by the server (409), and its sentence is shown.
+  // password field starts empty and an empty field keeps the saved one. The 41st connection is refused by the server (409), and its sentence is shown.
   let { initial = null, primary = false, prefillServer = '', onSaved, onCancel }: { initial?: SavedSqlConnection | null; primary?: boolean; prefillServer?: string; onSaved?: (saved: SavedSqlConnection) => void; onCancel?: () => void } = $props();
 
   const uid = $props.id();
