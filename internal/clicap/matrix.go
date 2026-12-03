@@ -83,11 +83,20 @@ var matrix = []Row{
 	{Op: "grant.revoke", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "blackbox.inspect", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
 	// BBM-1: the three read-only Blackbox tools (blackbox_get_status, blackbox_get_series, blackbox_get_events) run on the unscoped MCP
-	// bridge only: the stdio server of the person's own AI tool, and Code Mode on that bridge. They are in no tier, so a host grant (the
-	// MCP column here) never reaches them, and they have no command line verb and no tool row (they are not in the ten-tool catalog).
-	{Op: "blackbox.status", Gui: Allow, Human: NA, Auto: Deny, MCP: Deny, Sandbox: Deny},
-	{Op: "blackbox.series", Gui: Allow, Human: NA, Auto: Deny, MCP: Deny, Sandbox: Deny},
-	{Op: "blackbox.events", Gui: Allow, Human: NA, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	// bridge: the stdio server of the person's own AI tool, Code Mode on that bridge, and (parity gap rows 33 to 35) the person's own
+	// command line ('unravis blackbox status | series | events'), which calls that same tool code on the owner's bridge. They are in no
+	// tier, so a host grant (the MCP column here) and an automation profile never reach them, and they have no tool row (they are not in
+	// the ten-tool catalog), so the owner runs them as native operations.
+	{Op: "blackbox.status", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "blackbox.series", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "blackbox.events", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	// BL-952: the three read-only Servers tools (servers_list, servers_browse, servers_plan), the same way. The person's own command line
+	// ('unravis servers list | browse | plan') runs that tool code on the owner's bridge; a host grant and an automation profile never
+	// reach them. They read a folder listing and plan a pull: nothing is pulled, downloaded or written. Every Servers write, secret, host
+	// key and pull route stays a window-only route (internal/server/testdata/parity-routes.txt).
+	{Op: "servers.list", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "servers.browse", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "servers.plan", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	// Every Blackbox write, secret and wizard route of the web app, each its own row, closed to everything but the app window.
 	{Op: "blackbox.add", Gui: Allow, Human: Deny, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "blackbox.test", Gui: Allow, Human: Deny, Auto: Deny, MCP: Deny, Sandbox: Deny},

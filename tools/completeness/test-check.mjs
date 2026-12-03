@@ -197,6 +197,10 @@ try {
   contents = 'changed';
   assert.deepEqual(testVerdicts(plans, fakeRepository, { ...options, execute: false, useCache: true }), new Map());
   assert.equal(calls, 1);
+  const verdictsToGive = ['failed', 'passed'];
+  const flaky = { ...options, file: join(root, 'failed-cache.json'), runner: () => verdictsToGive.shift() };
+  assert.equal(testVerdicts(plans, fakeRepository, flaky).get('BL-2'), 'failed');
+  assert.equal(testVerdicts(plans, fakeRepository, flaky).get('BL-2'), 'passed');
   testVerdicts(plans, fakeRepository, options);
   assert.equal(calls, 2);
 

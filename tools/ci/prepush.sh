@@ -246,6 +246,21 @@ else
   elif [ "$rc" = 1 ]; then
     while IFS= read -r line; do [ -z "$line" ] || fail "completeness baseline: $line"; done <"$tmp/c.out"
   else fail "completeness baseline check could not run (exit $rc)"; head -10 "$tmp/c.out"; fi
+  # Every button is clicked (docs/ci/THREAD-GATE.md): no control without a hook and a click test, and the allow list may only shrink.
+  node tools/ci/check-button-coverage.mjs >"$tmp/c.out" 2>&1; rc=$?
+  if [ "$rc" = 0 ]; then echo "ok: every watched button is clicked or on the allow list"
+  elif [ "$rc" = 1 ]; then
+    while IFS= read -r line; do [ -z "$line" ] || fail "button coverage: $line"; done <"$tmp/c.out"
+  else fail "button coverage check could not run (exit $rc)"; head -10 "$tmp/c.out"; fi
+  node tools/ci/check-button-coverage.mjs --check-allow --base "$base" >"$tmp/c.out" 2>&1; rc=$?
+  if [ "$rc" = 0 ]; then echo "ok: button allow list did not grow"
+  elif [ "$rc" = 1 ]; then
+    while IFS= read -r line; do [ -z "$line" ] || fail "button allow list: $line"; done <"$tmp/c.out"
+  else fail "button allow list check could not run (exit $rc)"; head -10 "$tmp/c.out"; fi
+  # Parity (docs/ci/COMPLETENESS-GATES.md): a web UI change needs a "## Parity" answer in the pull request body. CI checks the body.
+  node tools/ci/check-parity-answer.mjs --base "$base" >"$tmp/c.out" 2>&1; rc=$?
+  if [ "$rc" = 0 ]; then cat "$tmp/c.out"; echo "ok: parity note"
+  else fail "parity check could not run (exit $rc)"; head -10 "$tmp/c.out"; fi
 fi
 pp_end
 

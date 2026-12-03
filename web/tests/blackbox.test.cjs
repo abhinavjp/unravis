@@ -277,6 +277,8 @@ test('TSK-18: the panel opens the Place pop-up over the drawer from both Place b
   assert.equal((panel.match(/onclick=\{\(\) => \{ placeOpen = true; \}\}/g) ?? []).length, 2, 'the status and list Place buttons');
   assert.match(panel, /\{#if placeOpen\}\s*<PlaceWizard \{thisPc\} canPack=\{list\?\.canPack \?\? false\} open=\{placeOpen\}/);
   assert.match(panel, /onLeave=\{\(\) => \{ placeOpen = false; \}\}/);
-  assert.match(panel, /onPlaced=\{async \(\) => \{ await load\(\); placeOpen = false; await show\(\{ kind: 'list' \}\); \}\}/);
+  // BBFLOW-12: placing still ends on the list, unless the owner pressed "Open the MongoDB card" in the result.
+  assert.match(panel, /onPlaced=\{async \(entry, opts\) => \{\s*await load\(\); placeOpen = false;/);
+  assert.match(panel, /else await show\(\{ kind: 'list' \}\);/);
   assert.equal(fs.existsSync(path.join(root, 'src/components/BlackboxWizard.svelte')), false, 'the drawer wizard file is deleted');
 });

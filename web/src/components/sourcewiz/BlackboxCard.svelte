@@ -15,7 +15,7 @@
   import OpenFolderButton from './OpenFolderButton.svelte';
 
   // Blackbox recorder card. Recorder ON: the folder comes from the service. OFF: folders on the drives, newest log first, the newest one preselected.
-  // "Check it works" tests the folder; "Add this recorder" saves it and puts it in the list of sources.
+  // "Check connection" tests the folder; "Add this recorder" saves it and puts it in the list of sources.
   let { onDone }: { onDone: () => void } = $props();
 
   const ANOTHER = '__another__';

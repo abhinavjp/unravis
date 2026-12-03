@@ -46,8 +46,8 @@ var mongoReasonSentences = map[string]string{
 	reasonMongoInvalid:     "The Mongo user name or password is not valid. Use 1 to 128 characters for the user and 1 to 256 for the password, with no line break.",
 	reasonMongoUserInvalid: "The Mongo user name is not valid. Use 1 to 128 characters with no space or line break.",
 	reasonMongoAddress:     "The Mongo address is not valid. Use host:port, without a user name or password.",
-	reasonMongoNotLocal:    "The Mongo address is not on this PC. The Blackbox only logs in to Mongo on this PC. Use localhost or 127.0.0.1 and the port, for example localhost:27017. Nothing was saved.",
-	reasonMongoUnreachable: "Mongo did not answer on this PC. Check the address and that Mongo is running. Nothing was saved.",
+	reasonMongoNotLocal:    "The Mongo address is not on this machine. The Blackbox only logs in to Mongo on this machine. Use localhost or 127.0.0.1 and the port, for example localhost:27017. Nothing was saved.",
+	reasonMongoUnreachable: "Mongo did not answer on this machine. Check the address and that Mongo is running. Nothing was saved.",
 	reasonMongoRefused:     "Mongo did not accept that user name and password. Nothing was saved.",
 	reasonMongoTooWide:     "That Mongo user may do more than read server figures. Use a monitoring-only user, or accept the wider rights on purpose. Nothing was saved.",
 	reasonMongoCannotRead:  "That Mongo user may not run the commands the recorder needs (serverStatus). Nothing was saved.",
@@ -218,7 +218,7 @@ func (d deps) setMongoCredentials(dir string, ans answer, src mongoSource) int {
 	if n >= 0 {
 		fields["databases"] = min(n, maxDatabasesAnswer)
 	}
-	return ans.ok("The Mongo login was saved, sealed for this PC. The Blackbox uses it at its next sample.", fields)
+	return ans.ok("The Mongo login was saved, sealed for this machine. The Blackbox uses it at its next sample.", fields)
 }
 
 // mongoAddrText is host:port with brackets around an IPv6 host, the form ParseAddress reads back.

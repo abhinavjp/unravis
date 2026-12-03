@@ -346,3 +346,26 @@ export interface EvidenceExport {
 export interface ExportPreviewInput { sourceIds: string[]; start: string; end: string; includePseudonyms: boolean; includeLedger: boolean }
 export interface ExportPreview { previewId: string; export: EvidenceExport }
 export interface ExportFile { filename: string; content: string; sha256: string; /** Case export only: the events as a spreadsheet-safe CSV, with its own hash. */ eventsCsvFilename?: string; eventsCsv?: string; eventsCsvSha256?: string }
+/** What POST /api/blackbox/check-connection takes. Everything is typed for the one call; no password is kept. */
+export interface CheckConnectionRequest {
+  kind: 'sql' | 'redis' | 'mongo';
+  /** A saved SQL or MongoDB connection (its id). Empty for Redis and for the recorder's own Windows login. */
+  savedId?: string;
+  /** SQL Server and MongoDB: true asks about the recorder installed on this PC (SQL: its own Windows login; MongoDB: its own saved read-only user). */
+  thisPc?: boolean;
+  /** Redis only. */
+  host?: string;
+  port?: number;
+  username?: string;
+  password?: string;
+}
+/** The answer of the check: a closed list of reason codes with fixed sentences (internal/dbcheck/result.go). */
+export interface CheckConnectionAnswer {
+  ok: boolean;
+  kind: 'sql' | 'redis' | 'mongo';
+  reasonCode: string;
+  plain: string;
+  nextStep: { label: string; action: string };
+  version?: string;
+  tookMs: number;
+}

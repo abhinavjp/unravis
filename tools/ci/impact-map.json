@@ -20,6 +20,16 @@
  "reads": [
   {
    "paths": [
+    "docs/mcp/CHANGELOG.md"
+   ],
+   "dirs": [
+    "internal/mcp"
+   ],
+   "web": false,
+   "why": "internal/mcp/contract_test.go reads docs/mcp/CHANGELOG.md (a tool change needs a changelog section and a ContractVersion bump)"
+  },
+  {
+   "paths": [
     "cmd/unravis-setup/main.go",
     "internal/setup/*.go"
    ],
@@ -932,13 +942,34 @@
     "charts-core",
     "resource"
    ],
+   "bb-click-matrix.spec.ts": [
+    "blackbox"
+   ],
+   "bb-fix-editors.spec.ts": [
+    "blackbox"
+   ],
+   "bb-check-connection-real.spec.ts": [
+    "blackbox"
+   ],
+   "bb-check-connection.spec.ts": [
+    "blackbox"
+   ],
+   "bb-check-fidelity.spec.ts": [
+    "blackbox"
+   ],
    "bb-sqlstep-layout.spec.ts": [
+    "blackbox"
+   ],
+   "bb-fidelity.spec.ts": [
     "blackbox"
    ],
    "bb-flow-consistency.spec.ts": [
     "blackbox",
     "case-wizard",
     "sources"
+   ],
+   "bb-wave2.spec.ts": [
+    "blackbox"
    ],
    "blackbox.spec.ts": [
     "blackbox",

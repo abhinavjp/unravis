@@ -1973,6 +1973,28 @@ function Save-ReleaseRunLogs([string]$Repo, [string]$Dir, [string]$AuditPath, [s
     } catch {}
 }
 
+# The Playwright specs the completeness check runs start a demo app (tools/e2e/support/launcher.ts reads UNRAVIS_EXE, else a fixed path
+# on one PC that a release work tree never has), so every spec failed with "The demo exe is missing" and the rc.80 release stopped at Preflight.
+# Build the demo from the tree being released (go build ./cmd/audit-explorer, the same build the CI e2e job makes). A person's own
+# UNRAVIS_EXE that exists wins. $null when it cannot be built; the checker then reports what it finds, so this never makes a release pass.
+function Get-CompletenessDemoExe([string]$Root) {
+    if ($env:UNRAVIS_EXE -and (Test-Path -LiteralPath $env:UNRAVIS_EXE -PathType Leaf)) { return [string]$env:UNRAVIS_EXE }
+    if (-not (Test-Path -LiteralPath (Join-Path $Root 'cmd/audit-explorer') -PathType Container)) { return $null }
+    $go = Get-Command go -CommandType Application -ErrorAction SilentlyContinue
+    if (-not $go) { return $null }
+    $dir = Join-Path $Root '.dev/completeness'
+    $exe = Join-Path $dir 'unravis-demo.exe'
+    $prevPref = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    $code = 1
+    try {
+        New-Item -ItemType Directory -Force -Path $dir | Out-Null
+        Push-Location -LiteralPath $Root
+        try { $null = & $go.Source build -o $exe ./cmd/audit-explorer 2>&1; $code = $LASTEXITCODE } finally { Pop-Location }
+    } catch { $code = 1 } finally { $ErrorActionPreference = $prevPref }
+    if ($code -eq 0 -and (Test-Path -LiteralPath $exe -PathType Leaf)) { return $exe }
+    return $null
+}
+
 # Completeness gate for the release stage (docs/ci/COMPLETENESS-GATES.md): tools/completeness/check.mjs in release mode, tests run.
 # Fail closed: node missing, a checker that cannot run (exit 2) or output that cannot be read is NOT ok, and says why.
 # -Yes, -SkipVerify and -NoUserVisibleChange never skip it. $NodeCommand exists so a test can point at a missing node.
@@ -1983,7 +2005,10 @@ function Get-CompletenessVerdict([string]$Root, [string]$NodeCommand = 'node') {
     $script = Join-Path $Root 'tools/completeness/check.mjs'
     if (-not (Test-Path -LiteralPath $script -PathType Leaf)) { return (& $result $false "Completeness check could not run: $script is missing. A release is refused when the check cannot run (fail closed)." @()) }
     $prevPref = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
-    try { $raw = @(& $node.Source $script --mode release --json --run-tests --root $Root 2>&1); $code = $LASTEXITCODE } catch { $raw = @("$_"); $code = 2 } finally { $ErrorActionPreference = $prevPref }
+    $savedExe = $env:UNRAVIS_EXE
+    $demoExe = Get-CompletenessDemoExe $Root
+    if ($demoExe) { $env:UNRAVIS_EXE = $demoExe }
+    try { $raw = @(& $node.Source $script --mode release --json --run-tests --root $Root 2>&1); $code = $LASTEXITCODE } catch { $raw = @("$_"); $code = 2 } finally { $ErrorActionPreference = $prevPref; if ($null -eq $savedExe) { Remove-Item Env:UNRAVIS_EXE -ErrorAction SilentlyContinue } else { $env:UNRAVIS_EXE = $savedExe } }
     $stdout = ($raw | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_" }) -join "`n"
     $stderr = ($raw | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_" }) -join ' '
     if ($code -eq 0) { return (& $result $true 'Completeness check: every feature a person can reach (release mode, tests run).' @()) }
@@ -1999,4 +2024,26 @@ function Get-CompletenessVerdict([string]$Root, [string]$NodeCommand = 'node') {
     if (-not $questions.Count) { return (& $result $false 'Completeness check failed (exit 1) but named no question. A release is refused (fail closed).' @()) }
     $lines = for ($i = 0; $i -lt $questions.Count; $i++) { '  ' + ($i + 1) + '. ' + $questions[$i] }
     return (& $result $false ("Completeness check: $($questions.Count) open question(s). A feature is done only when a person reaches it. Answer each one or fix it, then run this again:`n" + ($lines -join "`n")) $questions)
+}
+
+# Click-matrix gate for the release (docs/ci/THREAD-GATE.md, "Every button is clicked"; backlog item BBMX-1): tools/e2e/specs/bb-click-matrix.spec.ts must
+# exist, carry a test titled with BBMX-1 and pass. It runs through the completeness R4 runner (tools/completeness/check-click-matrix.mjs), not a new one.
+# Fail closed: node missing, the script missing, a runner that cannot start (Playwright not installed), a missing or red spec are all NOT ok, and say why.
+# Nothing skips it (-Yes, -SkipVerify, -NoUserVisibleChange). $NodeCommand exists so a test can point at a missing node.
+function Get-ClickMatrixVerdict([string]$Root, [string]$NodeCommand = 'node') {
+    $result = { param($ok, $msg) [pscustomobject]@{ Ok = $ok; Message = $msg } }
+    $node = Get-Command $NodeCommand -ErrorAction SilentlyContinue
+    if (-not $node) { return (& $result $false 'Click matrix could not run: node is not installed or not on PATH. A release is refused when the click matrix cannot run (fail closed).') }
+    $script = Join-Path $Root 'tools/completeness/check-click-matrix.mjs'
+    if (-not (Test-Path -LiteralPath $script -PathType Leaf)) { return (& $result $false "Click matrix could not run: $script is missing. A release is refused when the click matrix cannot run (fail closed).") }
+    $prevPref = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    try { $raw = @(& $node.Source $script --root $Root --json 2>&1); $code = $LASTEXITCODE } catch { $raw = @("$_"); $code = 2 } finally { $ErrorActionPreference = $prevPref }
+    $stdout = ($raw | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_" }) -join "$([char]10)"
+    $stderr = ($raw | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_" }) -join ' '
+    if ($code -eq 0) { return (& $result $true 'Click matrix: every Blackbox control the matrix sees is clicked (tools/e2e/specs/bb-click-matrix.spec.ts passed).') }
+    $why = ''
+    if ($code -eq 1) { try { $why = [string]($stdout | ConvertFrom-Json -ErrorAction Stop).message } catch { $why = '' } }
+    if (-not $why) { $why = (($stderr + ' ' + $stdout).Trim() -replace '\s+', ' '); if ($why.Length -gt 300) { $why = $why.Substring(0, 300) } }
+    if ($code -ne 1) { return (& $result $false "Click matrix could not run (exit $code): $why A release is refused when the click matrix cannot run (fail closed).") }
+    return (& $result $false ("Click matrix is not green. Make bb-click-matrix.spec.ts pass (every control clicked, each lead to the right place), then run this again:$([char]10)  1. $why"))
 }

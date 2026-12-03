@@ -48,6 +48,7 @@
   Completeness check (docs/ci/COMPLETENESS-GATES.md): node tools/completeness/check.mjs --mode release --run-tests runs before anything is
   created; it fails closed (no node, or the checker cannot run, refuses). -NoUserVisibleChange does not skip it; -DryRun reports it and goes
   on. Exit 7 = refused ONLY by the completeness check (the questions are printed); the rc slot records that as a stop, not a skip.
+  Click matrix (BBMX-1, docs/ci/THREAD-GATE.md): tools/e2e/specs/bb-click-matrix.spec.ts must exist and pass (the completeness R4 runner); also exit 7.
 #>
 [CmdletBinding()]
 param(
@@ -208,6 +209,13 @@ if (-not $completeness.Ok) {
     if ($DryRun) { Write-Host "$($completeness.Message)`n(Dry run: this would stop a real promotion with exit 7.)" -ForegroundColor Yellow }
     else { Stop-Here $completeness.Message 7 }
 } else { Write-Host $completeness.Message -ForegroundColor Gray }
+# Click matrix (BBMX-1, docs/ci/THREAD-GATE.md "Every button is clicked"): tools/e2e/specs/bb-click-matrix.spec.ts must exist and pass, through the
+# same R4 runner. Same exit 7 and same dry-run rule as the completeness check, so the rc slot stops on it too. Nothing skips it.
+$clickMatrix = Get-ClickMatrixVerdict (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
+if (-not $clickMatrix.Ok) {
+    if ($DryRun) { Write-Host "$($clickMatrix.Message)`n(Dry run: this would stop a real promotion with exit 7.)" -ForegroundColor Yellow }
+    else { Stop-Here $clickMatrix.Message 7 }
+} else { Write-Host $clickMatrix.Message -ForegroundColor Gray }
 
 # Split features (BL "Group:" fields): a feature built in parts reaches master whole, or its backend waits behind an off-by-default flag with no
 # What's new note. tools/release/check-feature-groups.mjs judges docs/BACKLOG.md as it is at $sha, with the waiting What's new notes and the

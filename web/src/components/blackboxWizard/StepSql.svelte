@@ -1,5 +1,6 @@
 <script lang="ts">
   import FigureRow from './FigureRow.svelte';
+  import SetupCheck from '../blackboxCheck/SetupCheck.svelte';
   import SegmentedControl from './SegmentedControl.svelte';
   import { RECORD_GROUPS } from '../../lib/blackboxCatalogue';
   import { SQL_PROFILES, type SqlProfile } from '../../lib/blackboxSql';
@@ -28,13 +29,17 @@
   <!-- The header already says these figures are recorded on their own, and that they come from Windows. -->
   <!-- The wireframe's bordered counter list. Every counter is read on its own, so each tick is shown ticked and locked. -->
   <p class="all">{hasChoice ? BBW_TEXT['sql.allRecordedChoose'](total) : BBW_TEXT['sql.allRecorded'](total)}</p>
-  <div class="stats">
-    {#each sqlGroups as group (group.id)}
-      {#each group.figures as figure (figure.id)}
-        <FigureRow {figure} checked />
+  <!-- The thirteen figures are one fold: the starting point is the only thing to choose, so it is on screen first. -->
+  <details class="fold" data-sql-figures>
+    <summary>{BBW_TEXT['sql.showFigures'](total)}</summary>
+    <div class="stats">
+      {#each sqlGroups as group (group.id)}
+        {#each group.figures as figure (figure.id)}
+          <FigureRow {figure} checked />
+        {/each}
       {/each}
-    {/each}
-  </div>
+    </div>
+  </details>
 
   {#if hasChoice}
     <SegmentedControl legend={BBW_TEXT['sql.startHeading']} {options} bind:value={() => wizard.sqlChoice.profile, pick} />
@@ -54,6 +59,8 @@
     <p>{BBW_TEXT['sql.singleCounters']}</p>
     <p>{BBW_TEXT['sql.deeperChecks']}</p>
   </div>
+
+  <SetupCheck kind="sql" scope="wizard" thisPc={wizard.where !== 'pack'} />
 </div>
 
 <style>
@@ -61,6 +68,9 @@
   p { margin: 0; color: var(--text-2); }
   p.all { color: var(--text); font-weight: 500; }
   .hint { font-size: var(--fs-3); }
+  .fold > summary { cursor: pointer; color: var(--accent); font-size: var(--fs-3); min-height: 36px; display: flex; align-items: center; }
+  .fold > summary:focus-visible { outline: 2px solid var(--focus, var(--accent)); outline-offset: 2px; }
+  .fold[open] > summary { margin-bottom: var(--space-2); }
   .stats { border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); }
   .notes { display: grid; gap: var(--space-1); }
   .tick { display: grid; grid-template-columns: 20px 1fr; gap: var(--space-3); align-items: start; }

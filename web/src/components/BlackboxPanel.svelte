@@ -7,6 +7,9 @@
     type BlackboxItem, type BlackboxList, type Settings, type SettingsProblem, type SnapshotAnswer, type ThisPc, shownBytes
   } from '../lib/blackbox';
   import { BB_REFUSAL, BB_TEXT as T, ageWords, applyChangePart, intervalWords } from '../lib/copy/blackboxCopy';
+  import { checkSources } from '../lib/blackboxCheck.svelte';
+  import { FIX_TEXT } from '../lib/blackboxFix';
+  import type { CheckKind } from '../lib/copy/blackboxCheckCopy';
   import Drawer from './Drawer.svelte';
   import Sticker from './BlackboxSticker.svelte';
   import PlaceWizard from './BlackboxPlaceWizard.svelte';
@@ -20,8 +23,13 @@
   import BlackboxCharts from './BlackboxCharts.svelte';
   import SqlCollect from './BlackboxSqlCollect.svelte';
   import StatusCards from './BlackboxStatusCards.svelte';
+  import ConnectionsSection from './blackboxCheck/ConnectionsSection.svelte';
+  import ConnectionChips from './blackboxCheck/ConnectionChips.svelte';
+  import ConnectionLegend from './blackboxCheck/ConnectionLegend.svelte';
   import RedisConnect from './BlackboxRedisConnect.svelte';
   import MongoConnect from './BlackboxMongoConnect.svelte';
+  import ChangeStep from './BlackboxChangeStep.svelte';
+  import WhyLine from './BlackboxWhyLine.svelte';
   import { BBC_TEXT } from '../lib/copy/blackboxChartsCopy';
   import Tour from './Tour.svelte';
   import { connectStepFromCards, fullStepsFor, markConnectSeen, markTourSeen, shouldOpenConnect, tourIsOpen, withConnectStep, type TourStep } from '../lib/blackboxTour';
@@ -53,9 +61,16 @@
   // The charts pop-up, for one Blackbox. It opens over the drawer and closing it leaves the drawer as it was.
   let chartsFor = $state<BlackboxItem | null>(null);
   let redisOpen = $state(false);
+  // Opened by a fix button of the Check box (not by the status card): the pop-up then opens straight on its form.
+  let redisFix = $state(false);
+  let mongoFix = $state(false);
+  let changeFix = $state(false);
   let redisOpener: HTMLElement | undefined;
   let mongoOpen = $state(false);
   let mongoOpener: HTMLElement | undefined;
+  // "Change" on a database card of a Blackbox on this PC: the SQL or Redis step of the wizard, with today's values (BBFLOW-13).
+  let changeDb = $state<'sql' | 'redis' | null>(null);
+  let changeOpener: HTMLElement | undefined;
 
   // ---- The full tour (8 steps). The launcher buttons ask through blackboxTourRun; this panel owns the layers, so it opens what each step needs and runs the shared Tour. ----
   const RUNNING_STATES = ['running', 'running-late', 'disk-low', 'clock-differs'];
@@ -193,6 +208,7 @@
   $effect(() => { if (!(current?.thisPc && thisPc.installed)) redisOpen = false; });
   // The same for the Mongo popup.
   $effect(() => { if (!(current?.thisPc && thisPc.installed)) mongoOpen = false; });
+  $effect(() => { if (!(current?.thisPc && thisPc.installed && thisPc.settings)) changeDb = null; });
 
   onMount(() => { void load(); });
 
@@ -229,6 +245,7 @@
     view = next;
     redisOpen = false;
     mongoOpen = false;
+    changeDb = null;
     pathNote = '';
     actionNote = '';
     actionError = '';
@@ -307,6 +324,12 @@
       working = '';
     }
     await load();
+  }
+  /** A fix button or "Set it up" of the Check box, this PC with its recorder: that database's own form opens on top of the status pop-up. */
+  function editThisPc(kind: CheckKind, opener: HTMLElement): void {
+    if (kind === 'sql') { changeOpener = opener; changeFix = true; changeDb = 'sql'; }
+    else if (kind === 'redis') { redisOpener = opener; redisFix = true; redisOpen = true; }
+    else { mongoOpener = opener; mongoFix = true; mongoOpen = true; }
   }
   const check = (item: BlackboxItem) => act(T.checking, async () => { replaceItem(await blackboxApi.check(item.id)); return ''; });
   const start = () => act(T.workingStart, async () => { await blackboxApi.start(); return T.started; });
@@ -467,6 +490,7 @@
           <p>{T.emptyText}</p>
         </section>
       {:else}
+        <ConnectionLegend />
         <ul class="bb-list" aria-label={T.title}>
           {#each items as item (item.id)}
             <li class="bb-row" data-tour={item.id === tourPick.item?.id ? 'server-card' : undefined}>
@@ -482,6 +506,7 @@
               {:else}
                 <p class="bb-note">{T.noRecordingYet}</p>
               {/if}
+              <ConnectionChips {item} {thisPc} onOpen={() => show({ kind: 'status', id: item.id })} />
               <div class="bb-actions"><button type="button" class="secondary-button" data-open-for={item.id} onclick={() => show({ kind: 'status', id: item.id })} aria-label={T.openStatus + ': ' + item.name}>{T.openStatus}</button></div>
             </li>
           {/each}
@@ -529,6 +554,7 @@
           <section class="bb-block" aria-label={T.applyTitle}>
             <h3 tabindex="-1">{T.applyTitle}</h3>
             <p class="bb-note">{T.applyIntro}</p>
+            <WhyLine thisPc={current.thisPc} surface="apply" />
             {#if thisPc.settings}
               <SettingsFields bind:settings={applySettings} bind:logPathsText={applyLogs} idPrefix="bb-apply" problem={applyFieldShown} lockReached />
             {/if}
@@ -556,6 +582,9 @@
             <p>{item.state.detail}</p>
             <p class="bb-next">{nextLineFor(item.state, item.thisPc, item.kind, techCards(item, thisPc, (iso) => shownTime(iso, timeZone.zone)))}</p>
             {#if footnote(item)}<p class="bb-note bb-foot">{footnote(item)}</p>{/if}
+            <!-- Why you see this: right under the headline, before the sections it explains (as in the approved prototype). -->
+            <WhyLine thisPc={item.thisPc} surface="status" />
+            <ConnectionsSection {item} {thisPc} onEditThisPc={editThisPc} />
             <dl class="bb-facts">
               <div><dt>{T.rowReachedBy}</dt><dd>{kindWord(item)}: {item.location}</dd></div>
               {#if item.facts}
@@ -574,7 +603,7 @@
             {#if item.facts && (item.facts.unread ?? 0) > 0}<p class="bb-note" data-unread-help>{T.unreadHelp}</p>{/if}
             {#if item.facts && item.facts.effectiveIntervalSeconds && item.facts.effectiveIntervalSeconds !== item.facts.intervalSeconds}<p class="bb-note">{T.intervalHelp}</p>{/if}
             <p class="bb-note">{keyLine(item)}</p>
-            <StatusCards {item} {thisPc} onRedis={(el) => { redisOpener = el; redisOpen = true; }} onMongo={(el) => { mongoOpener = el; mongoOpen = true; }} />
+            <StatusCards {item} {thisPc} onRedis={(el) => { redisOpener = el; redisFix = false; redisOpen = true; }} onMongo={(el) => { mongoOpener = el; mongoFix = false; mongoOpen = true; }} onChange={(db, el) => { changeOpener = el; changeFix = false; changeDb = db; }} helpScripts={list?.helpScripts} />
 
             <div>
               {#if working}<p class="bb-note" role="status">{working}</p>{/if}
@@ -669,17 +698,27 @@
     {#if placeOpen}
       <PlaceWizard {thisPc} canPack={list?.canPack ?? false} open={placeOpen}
         onLeave={() => { placeOpen = false; }}
-        onPlaced={async () => { await load(); placeOpen = false; await show({ kind: 'list' }); }} />
+        onPlaced={async (entry, opts) => {
+          await load(); placeOpen = false;
+          if (opts?.openMongo && entry) { await show({ kind: 'status', id: entry.id }); await tick(); document.querySelector<HTMLElement>('[data-card="mongo"]')?.scrollIntoView({ block: 'center' }); document.querySelector<HTMLElement>('[data-card="mongo"] button')?.focus(); }
+          else await show({ kind: 'list' });
+        }} />
     {/if}
     {#if current?.thisPc && thisPc.installed}
-      <RedisConnect {thisPc} open={redisOpen} serverLabel={current.name + ' (' + T.rowThisPc + ')'}
+      {#if changeDb && thisPc.settings}
+        <ChangeStep db={changeDb} found={thisPc.settings} name={current.name} open={true} fixNote={changeFix ? FIX_TEXT.changeNote : ''}
+          onClose={() => { changeDb = null; changeOpener?.focus(); }}
+          onSaved={async (answer) => { const db = changeDb; changeDb = null; await load(); actionNote = (answer.restarted ? T.applied : T.appliedNoRestart) + (answer.sqlWarning ? ' ' + answer.sqlWarning : ''); changeOpener?.focus(); if (changeFix && db) checkSources.announceFixed(db); }} />
+      {/if}
+      <RedisConnect {thisPc} open={redisOpen} fixEdit={redisFix} serverLabel={current.name + ' (' + T.rowThisPc + ')'}
         onClose={() => { redisOpen = false; redisOpener?.focus(); }}
-        onChecked={(found) => { if (list) list = { ...list, thisPc: { ...found, updateAvailable: list.thisPc.updateAvailable, recorderVersion: list.thisPc.recorderVersion, programVersion: list.thisPc.programVersion } }; }}
+        onApplied={() => { void load().then(() => checkSources.announceFixed('redis')); }}
+        onChecked={(found) => { if (list) list = { ...list, thisPc: { ...found, updateAvailable: list.thisPc.updateAvailable, recorderVersion: list.thisPc.recorderVersion, programVersion: list.thisPc.programVersion } }; if (redisFix) checkSources.announceFixed('redis'); }}
         onOpenCharts={() => { redisOpen = false; if (current) chartsFor = current; }}
         onTutorial={() => { redisOpen = false; startFullTour(redisOpener ?? null); }} />
-      <MongoConnect {thisPc} open={mongoOpen} serverLabel={current.name + ' (' + T.rowThisPc + ')'}
+      <MongoConnect {thisPc} open={mongoOpen} fixEdit={mongoFix} serverLabel={current.name + ' (' + T.rowThisPc + ')'}
         onClose={() => { mongoOpen = false; mongoOpener?.focus(); }}
-        onChecked={(found) => { if (list) list = { ...list, thisPc: { ...found, updateAvailable: list.thisPc.updateAvailable, recorderVersion: list.thisPc.recorderVersion, programVersion: list.thisPc.programVersion } }; }}
+        onChecked={(found) => { if (list) list = { ...list, thisPc: { ...found, updateAvailable: list.thisPc.updateAvailable, recorderVersion: list.thisPc.recorderVersion, programVersion: list.thisPc.programVersion } }; if (mongoFix) checkSources.announceFixed('mongo'); }}
         onOpenCharts={() => { mongoOpen = false; if (current) chartsFor = current; }}
         onTutorial={() => { mongoOpen = false; startFullTour(mongoOpener ?? null); }} />
     {/if}

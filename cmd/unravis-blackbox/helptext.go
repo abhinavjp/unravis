@@ -17,8 +17,8 @@ type helpGroup struct {
 // `help <verb>` and `<verb> --help` print the same words usageText shows.
 var helpGroups = []helpGroup{
 	{"Commands that change the service (run as administrator):", []string{"install", "start", "stop", "apply", "update", "remove", "install-sql", "enable-sql", "sql-status", "sql-fetch-cert", "set-sql-login", "setup-sql", "clear-sql-login", "remove-sql"}},
-	{"Redis password (only when Redis on this PC asks for one):", []string{"set-redis-password", "clear-redis-password", "redis-status"}},
-	{"Mongo login (Mongo on this PC):", []string{"set-mongo-credentials", "clear-mongo-credentials", "mongo-status"}},
+	{"Redis password (only when Redis on this machine asks for one):", []string{"set-redis-password", "clear-redis-password", "redis-status"}},
+	{"Mongo login (Mongo on this machine):", []string{"set-mongo-credentials", "clear-mongo-credentials", "mongo-status"}},
 	{"Other commands:", []string{"config", "status", "sql-revoke-script", "update-status", "bundle", "snapshot", "run", "vm-probe", "diag-probe", "version"}},
 }
 
@@ -70,7 +70,7 @@ var verbHelp = map[string]string{ //nolint:gosec // help prose about the read ke
               connects to nothing. Example: unravis-blackbox sql-revoke-script --json`,
 
 	"set-redis-password": `  set-redis-password    Read the password from standard input, test it against
-              Redis on this PC, and save it sealed for this PC. Never printed.
+              Redis on this machine, and save it sealed for this machine. Never printed.
               Administrator only. Or one of:
               --credential-stdin  standard input is JSON {"user","password"}
               --secret-handover <id> --keeper-pipe <name>  fetch both from the
@@ -83,9 +83,9 @@ var verbHelp = map[string]string{ //nolint:gosec // help prose about the read ke
 
 	"set-mongo-credentials": `  set-mongo-credentials  Read the user and password (--credential-stdin JSON
               {"user","password"}, or --secret-handover <id> --keeper-pipe
-              <name>), test them against Mongo on this PC, and save them sealed
+              <name>), test them against Mongo on this machine, and save them sealed
               for this PC. Never printed. Administrator only.
-              --mongo-address <host:port>  required, on this PC, no user or password
+              --mongo-address <host:port>  required, on this machine, no user or password
               --auth-db <name>  authentication database (admin when empty)
               --accept-wide  accept a user with more than read-only rights`,
 	"clear-mongo-credentials": `  clear-mongo-credentials  Remove the saved login.`,
