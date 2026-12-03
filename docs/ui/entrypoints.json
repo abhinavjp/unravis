@@ -225,7 +225,10 @@
     "audit_list_sources": {"cli":"sources list"},
     "blackbox_get_events": {"mcp":"Home > More > AI access"},
     "blackbox_get_series": {"mcp":"Home > More > AI access"},
-    "blackbox_get_status": {"mcp":"Home > More > AI access"}
+    "blackbox_get_status": {"mcp":"Home > More > AI access"},
+    "servers_browse": {"cli":"servers browse"},
+    "servers_list": {"cli":"servers list"},
+    "servers_plan": {"cli":"servers plan"}
   },
   "cliCommands": {
     "app start": {"cli":"app start"},
@@ -252,6 +255,9 @@
     "completion": {"cli":"completion"},
     "doctor": {"cli":"doctor"},
     "schema": {"cli":"schema"},
+    "servers browse": {"cli":"servers browse"},
+    "servers list": {"cli":"servers list"},
+    "servers plan": {"cli":"servers plan"},
     "sources list": {"cli":"sources list"},
     "version": {"cli":"version"}
   },
@@ -268,7 +274,10 @@
     "unravis.audit_list_sources": {"cli":"code run"},
     "unravis.blackbox_get_events": {"cli":"code run"},
     "unravis.blackbox_get_series": {"cli":"code run"},
-    "unravis.blackbox_get_status": {"cli":"code run"}
+    "unravis.blackbox_get_status": {"cli":"code run"},
+    "unravis.servers_browse": {"cli":"code run"},
+    "unravis.servers_list": {"cli":"code run"},
+    "unravis.servers_plan": {"cli":"code run"}
   },
   "collectors": {
     "counters.extra": {"ui":"Home > More > Blackbox > Place a Blackbox > Record > Extra Windows counters"},

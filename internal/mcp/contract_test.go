@@ -97,11 +97,11 @@ func TestBL893ChangelogMatchesContract(t *testing.T) {
 	}
 	const hint = "A tool changed: add a '## Contract N' section to docs/mcp/CHANGELOG.md (newest first) and raise ContractVersion in internal/mcp/contract.go."
 	all := ToolNames(true)
-	if got := namesOf("Tools:"); !reflect.DeepEqual(got, all[:13]) {
-		t.Errorf("changelog Tools: %v\nserver tools:    %v\n%s", got, all[:13], hint)
+	if got := namesOf("Tools:"); !reflect.DeepEqual(got, all[:16]) {
+		t.Errorf("changelog Tools: %v\nserver tools:    %v\n%s", got, all[:16], hint)
 	}
-	if got := namesOf("Code mode adds:"); !reflect.DeepEqual(got, all[13:]) {
-		t.Errorf("changelog Code mode adds: %v\nserver tools:            %v\n%s", got, all[13:], hint)
+	if got := namesOf("Code mode adds:"); !reflect.DeepEqual(got, all[16:]) {
+		t.Errorf("changelog Code mode adds: %v\nserver tools:            %v\n%s", got, all[16:], hint)
 	}
 }
 
