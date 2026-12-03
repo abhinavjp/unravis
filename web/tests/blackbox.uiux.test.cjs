@@ -40,7 +40,7 @@ test('UX-16: Apply shows the diff and the folder warning before the button, and 
   assert.match(panel, /lockReached/);
   assert.match(src.Settings, /disabled=\{lockReached\}/);
   assert.match(T.applyFolderWarn, /Old recordings stay in the old folder/);
-  assert.match(T.applyLocked, /cannot be changed here/);
+  assert.match(T.applyLocked, /address and port are fixed/);
   const ports = src.Settings.match(/<input id="\{idPrefix\}-f-(port|bind)"[^>]*>/g);
   assert.equal(ports.length, 2);
   for (const tag of ports) assert.match(tag, /disabled=\{lockReached\}/);

@@ -93,16 +93,22 @@ func mongoQuoted(names []string) string {
 }
 
 // MongoAclScript is the text the owner runs in mongosh as an administrator: make the read-only role and user, and the
-// lines that remove them again. It is built from the role action lists above and holds no password.
+// lines that remove them again. It is built from the role action lists above and holds no password. It is safe to run
+// twice (BBSC-1): each create is behind a getRole / getUser look, an existing role or user is updated instead (an
+// existing user keeps its password), and each removal looks first. var, not const, so a second paste in the same
+// mongosh session does not fail on a redeclared name.
 func MongoAclScript() string {
-	role := `db.createRole({role: "` + MongoRoleName + `", privileges: [` +
+	privs := "var privs = [" +
 		`{resource: {cluster: true}, actions: [` + mongoQuoted(MongoRoleClusterActions) + `]}, ` +
-		`{resource: {db: "", collection: "` + mongoProfileCollection + `"}, actions: [` + mongoQuoted(MongoRoleProfileActions) + `]}` +
-		`], roles: []})`
-	user := `db.createUser({user: "` + MongoUserName + `", pwd: passwordPrompt(), roles: ["` + MongoRoleName + `"]})`
-	return "Run this in mongosh as an administrator (the recorder never runs it). mongosh asks you for the password of the new user.\n\n" +
-		"use admin\n" + role + "\n" + user + "\n\n" +
+		`{resource: {db: "", collection: "` + mongoProfileCollection + `"}, actions: [` + mongoQuoted(MongoRoleProfileActions) + `]}` + "]"
+	role := `if (db.getRole("` + MongoRoleName + `")) { db.updateRole("` + MongoRoleName + `", {privileges: privs, roles: []}) } ` +
+		`else { db.createRole({role: "` + MongoRoleName + `", privileges: privs, roles: []}) }`
+	user := `if (db.getUser("` + MongoUserName + `")) { db.updateUser("` + MongoUserName + `", {roles: ["` + MongoRoleName + `"]}) } ` +
+		`else { db.createUser({user: "` + MongoUserName + `", pwd: passwordPrompt(), roles: ["` + MongoRoleName + `"]}) }`
+	return "Run this in mongosh as an administrator (the recorder never runs it). mongosh asks you for the password of the new user.\n" +
+		"It is safe to run twice: a role or user that already exists is updated, not created again (an existing user keeps its password), and taking them away does nothing when they are already gone.\n\n" +
+		"use admin\n" + privs + "\n" + role + "\n" + user + "\n\n" +
 		"To take them away again:\n" +
-		`db.dropUser("` + MongoUserName + `")` + "\n" +
-		`db.dropRole("` + MongoRoleName + `")`
+		`if (db.getUser("` + MongoUserName + `")) db.dropUser("` + MongoUserName + `")` + "\n" +
+		`if (db.getRole("` + MongoRoleName + `")) db.dropRole("` + MongoRoleName + `")`
 }

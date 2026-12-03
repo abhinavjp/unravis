@@ -125,8 +125,12 @@ var blackboxWriteOps = []string{
 	"blackbox.redis.credential.clear", "blackbox.mongo.check", "blackbox.mongo.credential", "blackbox.mongo.credential.clear",
 }
 
+// blackboxReads are the three read-only Blackbox rows, which the person's own command line may run.
+var blackboxReads = map[string]bool{"blackbox.status": true, "blackbox.series": true, "blackbox.events": true}
+
 // BBM-1: no Blackbox write is open to the command line, an automation profile, an MCP host or the sandbox; the Blackbox reads are open to
-// none of them either (the unscoped stdio bridge that serves them is not a column of this matrix, and a host grant never reaches them).
+// the person's own command line only (the unscoped stdio bridge that also serves them is not a column of this matrix, and neither a host
+// grant nor an automation profile ever reaches them).
 func TestBlackboxRowsOpenNothingButTheAppWindow(t *testing.T) {
 	var found int
 	for _, r := range Rows() {
@@ -134,7 +138,15 @@ func TestBlackboxRowsOpenNothingButTheAppWindow(t *testing.T) {
 			continue
 		}
 		found++
-		for _, s := range []Surface{CLIHuman, CLIAuto, MCP, Sandbox} {
+		surfaces := []Surface{CLIHuman, CLIAuto, MCP, Sandbox}
+		if blackboxReads[r.Op] {
+			// The three reads are open to the person's own command line too (parity rows 33 to 35), and to nothing else.
+			surfaces = []Surface{CLIAuto, MCP, Sandbox}
+			if ok, grant := Gate(r.Op, CLIHuman); !ok || grant {
+				t.Errorf("%s: a person at the command line must be let through with no grant: %v %v", r.Op, ok, grant)
+			}
+		}
+		for _, s := range surfaces {
 			if c := r.Cell(s); c == Allow || c == Scoped {
 				t.Errorf("%s on %s is %s", r.Op, s, c)
 			}
@@ -258,10 +270,10 @@ func TestMatrixIsTheSpecTable(t *testing.T) {
 		"code.types":              {d, a, d, d, d},
 		"code.replay":             {d, d, d, d, d},
 	}
-	// BBM-1: the Blackbox rows. The three reads are for the app window only here; every write, secret and wizard route is closed to
-	// everything but the app window.
+	// BBM-1: the Blackbox rows. The three reads are for the app window and the person's own command line (parity rows 33 to 35); every
+	// write, secret and wizard route is closed to everything but the app window.
 	for _, op := range []string{"blackbox.status", "blackbox.series", "blackbox.events"} {
-		golden[op] = [5]Access{a, n, d, d, d}
+		golden[op] = [5]Access{a, a, d, d, d}
 	}
 	for _, op := range blackboxWriteOps {
 		golden[op] = [5]Access{a, d, d, d, d}

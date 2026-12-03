@@ -95,6 +95,38 @@ func TestHello(t *testing.T) {
 	}
 }
 
+// The three Blackbox reads run the tools of the MCP bridge, with the arguments as they came and no others.
+func TestBlackboxReadsRunTheMCPTools(t *testing.T) {
+	var tools []string
+	var seen []string
+	h := newHandler(fakeBackend{func(_ context.Context, tool string, args json.RawMessage) (any, *clicore.Error) {
+		tools, seen = append(tools, tool), append(seen, string(args))
+		return map[string]any{"items": []any{}}, nil
+	}})
+	for _, tc := range []struct{ op, tool, args string }{
+		{"blackbox.status", "blackbox_get_status", `{"id":"bb-0123456789abcdef01234567"}`},
+		{"blackbox.series", "blackbox_get_series", `{"id":"bb-0123456789abcdef01234567","groups":["host"]}`},
+		{"blackbox.events", "blackbox_get_events", `{"id":"bb-0123456789abcdef01234567"}`},
+	} {
+		if r := op(t, h, tc.op, tc.args); !r.OK {
+			t.Fatalf("%s: %+v", tc.op, r)
+		}
+	}
+	if got := strings.Join(tools, ","); got != "blackbox_get_status,blackbox_get_series,blackbox_get_events" {
+		t.Errorf("tools %s", got)
+	}
+	if seen[1] != `{"id":"bb-0123456789abcdef01234567","groups":["host"]}` {
+		t.Errorf("args were changed: %s", seen[1])
+	}
+	// a failure of the tool is the failure of the op, with its code
+	h = newHandler(fakeBackend{func(context.Context, string, json.RawMessage) (any, *clicore.Error) {
+		return nil, clicore.NewError(clicore.CodeOwnerBusy, "too many Blackbox calls this minute", "")
+	}})
+	if r := op(t, h, "blackbox.status", ""); r.OK || r.Error.Code != "OWNER_BUSY" {
+		t.Errorf("%+v", r)
+	}
+}
+
 // Deny by default: every row of the matrix that the human command line may not run is refused with PERMISSION_DENIED before any
 // handler runs, and an operation with no row does not exist.
 func TestGateIsTheMatrix(t *testing.T) {
@@ -121,6 +153,11 @@ func TestGateIsTheMatrix(t *testing.T) {
 			// an offline operation: refused too
 			if r.OK || called {
 				t.Errorf("%s: %+v", row.Op, r)
+			}
+		case blackboxTools[row.Op] != "":
+			// the three Blackbox reads run the tool the table names (TestBlackboxReadsRunTheMCPTools checks which)
+			if !r.OK || !called {
+				t.Errorf("%s: %+v called=%v", row.Op, r, called)
 			}
 		case row.Tool != "" || row.Op == "app.status":
 			if !r.OK {
