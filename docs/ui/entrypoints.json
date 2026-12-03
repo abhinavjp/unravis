@@ -223,6 +223,7 @@
     "audit_get_slowest": {"cli":"audit slowest"},
     "audit_get_timeline": {"cli":"audit timeline"},
     "audit_list_sources": {"cli":"sources list"},
+    "blackbox_get_coverage": {"mcp":"Home > More > AI access"},
     "blackbox_get_events": {"mcp":"Home > More > AI access"},
     "blackbox_get_series": {"mcp":"Home > More > AI access"},
     "blackbox_get_status": {"mcp":"Home > More > AI access"}
@@ -240,6 +241,7 @@
     "audit slowest": {"cli":"audit slowest"},
     "audit timeline": {"cli":"audit timeline"},
     "audit timelines compare": {"cli":"audit timelines compare"},
+    "blackbox coverage": {"cli":"blackbox coverage"},
     "blackbox events": {"cli":"blackbox events"},
     "blackbox inspect": {"cli":"blackbox inspect"},
     "blackbox series": {"cli":"blackbox series"},
@@ -266,6 +268,7 @@
     "unravis.audit_get_slowest": {"cli":"code run"},
     "unravis.audit_get_timeline": {"cli":"code run"},
     "unravis.audit_list_sources": {"cli":"code run"},
+    "unravis.blackbox_get_coverage": {"cli":"code run"},
     "unravis.blackbox_get_events": {"cli":"code run"},
     "unravis.blackbox_get_series": {"cli":"code run"},
     "unravis.blackbox_get_status": {"cli":"code run"}
