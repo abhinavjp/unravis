@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "headline": "The Blackbox screens now match the approved design more closely.",
+  "highlights": [
+    {
+      "label": "Blackbox",
+      "text": "The \"Why you see this\" line now sits right under the Blackbox status headline, before the database connections."
+    }
+  ],
+  "changes": [
+    "In the Blackbox setup, the list of SQL figures that are read is tucked behind a \"Show the figures that are read\" fold, so the step starts short."
+  ]
+}
