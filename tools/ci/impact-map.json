@@ -20,6 +20,16 @@
  "reads": [
   {
    "paths": [
+    "docs/mcp/CHANGELOG.md"
+   ],
+   "dirs": [
+    "internal/mcp"
+   ],
+   "web": false,
+   "why": "internal/mcp/contract_test.go reads docs/mcp/CHANGELOG.md (a tool change needs a changelog section and a ContractVersion bump)"
+  },
+  {
+   "paths": [
     "cmd/unravis-setup/main.go",
     "internal/setup/*.go"
    ],

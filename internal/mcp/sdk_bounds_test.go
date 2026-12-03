@@ -262,11 +262,18 @@ func TestSDKDuplicateJSONKeys(t *testing.T) {
 
 func TestSDKCapabilitiesOnlyTools(t *testing.T) {
 	srv := demoDashboard(t)
-	only := `{"tools":{}}`
+	// The legacy loop (a test fixture) offers tools only. The server adds capabilities.experimental.unravis: the contract version and the
+	// tool names (contract.go), nothing else.
+	legacyOnly := `{"tools":{}}`
+	only := string(mustJSON(t, map[string]any{"tools": map[string]any{}, "experimental": map[string]any{"unravis": map[string]any{"contractVersion": ContractVersion, "tools": ToolNames(false)}}}))
 	for _, im := range bothImpls {
+		want := only
+		if im.name == "legacy" {
+			want = legacyOnly
+		}
 		w := dial(t, im, bridgeFor(t, srv))
 		caps := resultOf(t, w.handshake())["capabilities"]
-		if got := string(mustJSON(t, caps)); got != only {
+		if got := string(mustJSON(t, caps)); got != want {
 			t.Errorf("%s initialize capabilities %s", im.name, got)
 		}
 		if !w.silent(300 * time.Millisecond) {
