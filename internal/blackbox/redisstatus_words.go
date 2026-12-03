@@ -107,10 +107,13 @@ func redisAclRules() []string {
 }
 
 // RedisAclScript is the text the owner runs in redis-cli as an administrator: make the read-only user, and the line that
-// removes it again. It holds a placeholder, never a password.
+// removes it again. It holds a placeholder, never a password. It is safe to run twice (BBSC-1): ACL SETUSER makes the user
+// when it is missing and updates it when it is there, "reset" first clears whatever an earlier run left (so a repeat with a
+// new password replaces the old one instead of adding a second), and ACL DELUSER of a missing user answers 0, not an error.
 func RedisAclScript() string {
-	return "Run this in redis-cli as an administrator (the recorder never runs it). First replace PASTE_A_PASSWORD with a password of your own.\n\n" +
-		"ACL SETUSER " + RedisAclUser + " on >PASTE_A_PASSWORD -@all " + strings.Join(redisAclRules(), " ") + "\n\n" +
+	return "Run this in redis-cli as an administrator (the recorder never runs it). First replace PASTE_A_PASSWORD with a password of your own.\n" +
+		"It is safe to run twice: the user is made when it is missing and set to exactly this when it is there, and taking it away does nothing when it is already gone.\n\n" +
+		"ACL SETUSER " + RedisAclUser + " reset on >PASTE_A_PASSWORD -@all " + strings.Join(redisAclRules(), " ") + "\n\n" +
 		"To take the user away again:\n" +
 		"ACL DELUSER " + RedisAclUser
 }
