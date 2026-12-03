@@ -869,6 +869,7 @@
       "app": "releases",
       "steps": [
         { "goto": "#/overview" },
+        { "click": "css=#overview-local > summary" },
         { "waitFor": "text=Pull requests in a row that agree with GitHub" }
       ]
     },
