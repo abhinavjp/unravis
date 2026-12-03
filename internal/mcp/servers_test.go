@@ -306,7 +306,7 @@ func TestServersBrowseTable(t *testing.T) {
 // the transport decide), and a path with ".." is refused by the route, which the bridge reports with the fixed not-allowed text. The
 // rule the route applies is the real grammar.PathAllowed, so the test checks that too.
 func TestServersBrowseOfASubfolderIsPassedThroughAndDotDotIsRefusedBL952(t *testing.T) {
-	const saved, inside, escape = "/var/log/iis", "/var/log/iis/W3SVC1/2026", "/var/log/iis/../../etc"
+	const saved, inside, escape = "/var/log/iis", "/var/log/iis/W3SVC1/2026", "/var/log/iis/../../etc" // winok: opaque text for a fake route, never a path on this machine
 	allowed := []string{saved}
 	if why := grammar.PathAllowed(saved, allowed); why != "" {
 		t.Fatalf("the saved folder: %s", why)

@@ -52,7 +52,7 @@ func TestAHostBridgeRefusesTheServersToolsAndSendsNothingBL952(t *testing.T) {
 	}))
 	defer dash.Close()
 	id := "srv-0123456789abcdef01234567"
-	args := json.RawMessage(`{"id":"` + id + `","kind":"iis","dir":"/var/log/x","machine":"m1"}`)
+	args := json.RawMessage(`{"id":"` + id + `","kind":"iis","dir":"/var/log/x","machine":"m1"}`) // winok: opaque text for a bridge that must refuse before sending
 	for _, tier := range []string{TierAggregate, TierEvidence} {
 		for _, identifiers := range []bool{false, true} {
 			b := mcp.NewLocal(dash.Config.Handler, "token", BridgeOptions(identifiers, []string{"s1"}, tier)...)
