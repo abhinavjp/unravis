@@ -121,10 +121,10 @@ var toolDocs = map[string]toolDoc{
 		Refuses: []string{"sign-in secrets, user names, host keys and recorder addresses"},
 	},
 	"servers_browse": {
-		Summary: "List the files (name, size, write time) of one folder saved for a server. Read-only: nothing is copied or pulled.",
+		Summary: "List the files (name, size, write time) of a folder saved for a server, or of a folder inside one. Read-only: nothing is copied or pulled.",
 		Needs:   []string{"app", "servers"},
 		Example: `{"id":"srv-000000000000000000000000","dir":"/var/log/blackbox"}`,
-		Limits:  []string{"only a folder saved for that server", "at most 200 files listed (total is the real count)", "at most 6 Servers calls a minute, one at a time"},
+		Limits:  []string{"a folder saved for that server or a folder inside one (never a path with ..)", "at most 200 files listed (total is the real count)", "at most 6 Servers calls a minute, one at a time"},
 		Refuses: []string{"sign-in secrets, user names, host keys and recorder addresses"},
 	},
 	"servers_plan": {
@@ -251,7 +251,7 @@ var cmdDocs = map[string]cmdDoc{
 	"servers browse": {
 		Needs:   []string{"servers"},
 		Example: "unravis servers browse --id <server-id> --dir <saved-folder> -o json",
-		Limits:  []string{"only a folder saved for that server", "at most 200 files listed (total is the real count)", "at most 6 Servers calls a minute, one at a time"},
+		Limits:  []string{"a folder saved for that server or a folder inside one (never a path with ..)", "at most 200 files listed (total is the real count)", "at most 6 Servers calls a minute, one at a time"},
 		Refuses: []string{"sign-in secrets, user names, host keys and recorder addresses"},
 	},
 	"servers list": {

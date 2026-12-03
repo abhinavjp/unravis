@@ -160,6 +160,35 @@ func TestServersReadsRunTheMCPTools(t *testing.T) {
 	}
 }
 
+// BL-952: a request that names no deadline gets 90 seconds for servers.browse and servers.plan (they ask a server itself, and the
+// dashboard route allows that long), and the usual 30 for servers.list. A deadline the request names is kept as it is.
+func TestServersLiveReadsGetNinetySecondsWhenNoDeadlineIsNamed(t *testing.T) {
+	left := map[string]time.Duration{}
+	var tool2op = map[string]string{"servers_list": "servers.list", "servers_browse": "servers.browse", "servers_plan": "servers.plan"}
+	h := newHandler(fakeBackend{func(ctx context.Context, tool string, _ json.RawMessage) (any, *clicore.Error) {
+		dl, ok := ctx.Deadline()
+		if !ok {
+			t.Errorf("%s: no deadline", tool)
+		}
+		left[tool2op[tool]] = time.Until(dl)
+		return map[string]any{}, nil
+	}})
+	for _, name := range []string{"servers.list", "servers.browse", "servers.plan"} {
+		if r := op(t, h, name, `{"id":"srv-0123456789abcdef01234567","dir":"/x","kind":"iis"}`); !r.OK {
+			t.Fatalf("%s: %+v", name, r)
+		}
+	}
+	for name, want := range map[string]time.Duration{"servers.list": 30 * time.Second, "servers.browse": 90 * time.Second, "servers.plan": 90 * time.Second} {
+		if got := left[name]; got > want || got < want-20*time.Second {
+			t.Errorf("%s: %v left, want about %v", name, got, want)
+		}
+	}
+	r := post(t, h, "/cli/v1/op", `{"op":"servers.browse","args":{"id":"srv-0123456789abcdef01234567","dir":"/x"},"requestId":"`+rid+`","deadlineMs":45000}`)
+	if !r.OK || left["servers.browse"] > 45*time.Second || left["servers.browse"] < 25*time.Second {
+		t.Errorf("a named deadline: %+v, %v left", r, left["servers.browse"])
+	}
+}
+
 // Deny by default: every row of the matrix that the human command line may not run is refused with PERMISSION_DENIED before any
 // handler runs, and an operation with no row does not exist.
 func TestGateIsTheMatrix(t *testing.T) {

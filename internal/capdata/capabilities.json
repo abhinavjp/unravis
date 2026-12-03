@@ -749,7 +749,7 @@
       },
       {
         "name": "servers_browse",
-        "summary": "List the files (name, size, write time) of one folder saved for a server. Read-only: nothing is copied or pulled.",
+        "summary": "List the files (name, size, write time) of a folder saved for a server, or of a folder inside one. Read-only: nothing is copied or pulled.",
         "data": "live",
         "readOnly": true,
         "needs": [
@@ -761,7 +761,7 @@
             "name": "dir",
             "type": "string",
             "required": true,
-            "description": "A folder saved for this server, exactly as servers_list shows it"
+            "description": "A folder saved for this server (as servers_list shows it) or a folder inside one; never a path with .."
           },
           {
             "name": "id",
@@ -781,7 +781,7 @@
           "dir": "/var/log/blackbox"
         },
         "limits": [
-          "only a folder saved for that server",
+          "a folder saved for that server or a folder inside one (never a path with ..)",
           "at most 200 files listed (total is the real count)",
           "at most 6 Servers calls a minute, one at a time"
         ],
@@ -804,7 +804,7 @@
             "name": "dir",
             "type": "string",
             "required": true,
-            "description": "A folder saved for this server for that kind"
+            "description": "Exactly a folder saved for this server for that kind (a folder inside one is not accepted for a plan)"
           },
           {
             "name": "id",
@@ -1807,7 +1807,7 @@
       {
         "path": "servers browse",
         "usage": "unravis servers browse --id ID --dir PATH [--machine NAME]",
-        "summary": "The files of one saved folder on a server (a live read)",
+        "summary": "The files of a saved folder, or a folder inside one, on a server (a live read)",
         "readOnly": true,
         "needs": [
           "app",
@@ -1818,7 +1818,7 @@
             "name": "--dir",
             "type": "string",
             "required": true,
-            "description": "a folder saved for this server, exactly as 'unravis servers list' shows it under FOLDER"
+            "description": "a folder saved for this server, as 'unravis servers list' shows it under FOLDER, or a folder inside one (a path with .. is refused)"
           },
           {
             "name": "--id",
@@ -1835,7 +1835,7 @@
         ],
         "example": "unravis servers browse --id <server-id> --dir <saved-folder> -o json",
         "limits": [
-          "only a folder saved for that server",
+          "a folder saved for that server or a folder inside one (never a path with ..)",
           "at most 200 files listed (total is the real count)",
           "at most 6 Servers calls a minute, one at a time"
         ],
@@ -1874,7 +1874,7 @@
             "name": "--dir",
             "type": "string",
             "required": true,
-            "description": "a folder saved for this server, exactly as 'unravis servers list' shows it under FOLDER"
+            "description": "exactly a folder saved for this server under that kind, as 'unravis servers list' shows it under FOLDER (a folder inside one is not accepted for a plan)"
           },
           {
             "name": "--id",

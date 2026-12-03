@@ -14,6 +14,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"api-audit-explorer/internal/remote/grammar"
 	"api-audit-explorer/internal/remote/pull"
 )
 
@@ -298,6 +299,46 @@ func TestServersBrowseTable(t *testing.T) {
 				t.Errorf("browse body: %v", sent)
 			}
 		})
+	}
+}
+
+// BL-952: browse takes a saved folder or a folder inside one. The bridge passes the folder on exactly as given (the dashboard route and
+// the transport decide), and a path with ".." is refused by the route, which the bridge reports with the fixed not-allowed text. The
+// rule the route applies is the real grammar.PathAllowed, so the test checks that too.
+func TestServersBrowseOfASubfolderIsPassedThroughAndDotDotIsRefusedBL952(t *testing.T) {
+	const saved, inside, escape = "/var/log/iis", "/var/log/iis/W3SVC1/2026", "/var/log/iis/../../etc"
+	allowed := []string{saved}
+	if why := grammar.PathAllowed(saved, allowed); why != "" {
+		t.Fatalf("the saved folder: %s", why)
+	}
+	if why := grammar.PathAllowed(inside, allowed); why != "" {
+		t.Fatalf("a folder inside the saved one: %s", why)
+	}
+	if why := grammar.PathAllowed(escape, allowed); why == "" {
+		t.Fatal("a path with .. must be refused by the rule")
+	}
+	f := newSrvFake(t)
+	for _, dir := range []string{saved, inside} {
+		args := srvArgsOf(map[string]any{"id": srvTestID, "dir": dir})
+		if m := srvRoundTrip(t, mustCall(t, f.bridge(), "servers_browse", string(args))); m["files"] == nil {
+			t.Errorf("%s: %v", dir, m)
+		}
+		var sent map[string]any
+		if err := json.Unmarshal([]byte(f.bodies["POST /api/servers/"+srvTestID+"/browse"]), &sent); err != nil {
+			t.Fatal(err)
+		}
+		if sent["dir"] != dir {
+			t.Errorf("sent %v, want %s", sent["dir"], dir)
+		}
+	}
+	f.status, f.reason = 403, "not-allowed"
+	_, err := f.bridge().call(context.Background(), "servers_browse", srvArgsOf(map[string]any{"id": srvTestID, "dir": escape}))
+	want := srvReasons["not-allowed"]
+	if err == nil || Code(err) != want.code || !strings.Contains(err.Error(), "inside one") || !strings.Contains(err.Error(), "..") {
+		t.Fatalf("a path with ..: %v", err)
+	}
+	if strings.Contains(err.Error(), escape) {
+		t.Errorf("the refusal reflects the path: %v", err)
 	}
 }
 

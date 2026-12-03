@@ -4,7 +4,7 @@
   "input": {"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object", "additionalProperties": false, "required": ["id", "kind", "dir"], "properties": {
     "id": {"type": "string", "pattern": "^srv-[0-9a-f]{24}$", "description": "A server id from 'unravis servers list'"},
     "kind": {"enum": ["blackbox", "iis", "redis", "sqlserver", "applog"], "description": "What the pull is for; the folder must be saved under the matching kind (sqlserver is saved as sql, applog as other)"},
-    "dir": {"type": "string", "maxLength": 1024, "description": "A folder saved for this server for that kind"},
+    "dir": {"type": "string", "maxLength": 1024, "description": "Exactly a folder saved for this server for that kind (a folder inside one is not accepted for a plan)"},
     "machine": {"type": "string", "maxLength": 1024, "description": "The Salt machine (minion id) to read; needed only for a server that lists more than one"},
     "pattern": {"type": "string", "description": "File name patterns separated by |, for example u_ex*.log|*.txt; empty takes every file"},
     "sinceHours": {"type": "integer", "minimum": 0, "maximum": 8784, "description": "Only files written in the last so many hours; 0 or left out means no limit"}}},

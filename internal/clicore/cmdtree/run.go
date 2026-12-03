@@ -42,6 +42,9 @@ type IO struct {
 const (
 	DefaultTimeout = 30 * time.Second
 	MaxTimeout     = time.Hour
+	// DefaultServersTimeout is the default of "servers browse" and "servers plan", which ask a server over SSH or Salt (BL-952): the
+	// dashboard route allows such a read 90 seconds, so the command line does not give up sooner unless --timeout or UNRAVIS_TIMEOUT says so.
+	DefaultServersTimeout = 90 * time.Second
 )
 
 // state is what the commands of one run share.
@@ -285,6 +288,8 @@ func (st *state) root() *cobra.Command {
 					return usage("UNRAVIS_TIMEOUT is not a duration like 30s.")
 				}
 				st.opts.timeout = d
+			} else if serversLiveOp(c.Annotations[opAnnotation]) {
+				st.opts.timeout = DefaultServersTimeout
 			}
 		}
 		if st.opts.timeout <= 0 || st.opts.timeout > MaxTimeout {

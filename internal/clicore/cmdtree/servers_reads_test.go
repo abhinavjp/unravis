@@ -383,3 +383,33 @@ func TestServersReadsAreRateLimited(t *testing.T) {
 		t.Errorf("after the minute: %+v", r)
 	}
 }
+
+// BL-952: browse and plan ask a server itself, and the dashboard route lets such a read run 90 seconds, so their default --timeout is
+// 90 seconds (written out, so the test cannot follow a changed constant); servers list reads the app's own list and keeps the usual 30.
+// A --timeout or UNRAVIS_TIMEOUT that the person gave always wins.
+func TestServersLiveReadsDefaultToNinetySeconds(t *testing.T) {
+	o := newSrvOwner(t, newSrvDash())
+	deadline := func() float64 { s := o.opsSeen(); return s[len(s)-1]["deadlineMs"].(float64) }
+	browse := []string{"servers", "browse", "--id", srvCLIID, "--dir", srvUnixDir}
+	plan := []string{"servers", "plan", "--id", srvCLIID, "--kind", "blackbox", "--dir", srvUnixDir}
+	o.run(browse...)
+	if deadline() != 90000 {
+		t.Errorf("browse: %v", deadline())
+	}
+	o.run(plan...)
+	if deadline() != 90000 {
+		t.Errorf("plan: %v", deadline())
+	}
+	o.run("servers", "list")
+	if deadline() != 30000 {
+		t.Errorf("list: %v", deadline())
+	}
+	o.run(append(browse, "--timeout", "45s")...)
+	if deadline() != 45000 {
+		t.Errorf("flag: %v", deadline())
+	}
+	runOn(t, o.attacher(), "", map[string]string{"UNRAVIS_TIMEOUT": "20s"}, plan...)
+	if deadline() != 20000 {
+		t.Errorf("variable: %v", deadline())
+	}
+}
