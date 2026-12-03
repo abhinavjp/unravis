@@ -61,7 +61,7 @@ Four states for each database card (SQL, Redis, Mongo):
 | Status pop-up | Blackbox panel row; Servers; case Blackbox use | Name + state sticker + "This PC" chip + next step line | one component |
 | Database chips | pop-up cards, side row, review step | SQL Server, Redis, MongoDB (full names) with the same state words | casing and "Mongo" differ (BBFLOW-5, -7) |
 | Setup steps | wizard, edit, add later | Same order: Name, Where, Record, SQL, Redis, Mongo, Watch, Keep, Folder, Review | wizard lacks Mongo (BBFLOW-12) |
-| Check box ("Check connection") | status pop-up Connections section and each setup step | One sentence, one result word, one button | not built yet (BBCHK-3, deferred); three different button words today (BBFLOW-6) |
+| Check box ("Check connection") | status pop-up Connections section and each setup step | One sentence, one result word, one button | built and checked on the demo app only (BBCHK-3, BBFLOW-6 stay unticked until a live check, BBFLOW-22) |
 | "Set it up" entry | any card whose state is Not set up | One button, opens the same step you would see in the wizard | prototype shows it; the real app has three different entries |
 | Edit entry | any set-up database | "Change" opens the same step with values filled in | prototype shows it; real is Apply settings + Connect pop-ups |
 
@@ -74,11 +74,48 @@ Four states for each database card (SQL, Redis, Mongo):
 
 ## Prototype versus real
 
-| Shown in the prototype | Real? |
+Fidelity pass (2026-12-03, BACKLOG items BBFLOW-0 to -18, BBCHK-3 and BBWHY-1). The driver is `tools/prototypes/fidelity-blackbox-flow.mjs`: it opens each prototype state and the same state in the demo app, at 1440 px and 390 px wide (desktop wins when they conflict), and writes text dumps and screenshots. The prototype is `web/prototype/blackbox-flow-real.html`.
+
+| Shown in the prototype | Real? | Verdict |
+|---|---|---|
+| Pop-up cards and buttons, setup steps, case source step | Real Svelte components | Match |
+| Rule table and "Why you see this" lines | Real; the status line now sits under the headline and above Connections, as in the prototype (BBWHY-1) | Fixed |
+| SQL step: stacked starting points, figures behind a fold | Real; the figures fold ("Show the N figures that are read") was missing and is now built (BBFLOW-17, BBFLOW-0) | Fixed |
+| Check connection box: Passed, Failed (wrong password, cannot reach, timed out, secure connection, no access, wrong database, not set up), What was checked, Check all, How to set it up, Copy the fix | Built (BBCHK-3); the words match `internal/dbcheck/result.go` | Match |
+| Redis and MongoDB Check box in the wizard steps and the Connect pop-ups | Built; the password is sent once and never kept | Match |
+| Name rule message and dashed offer in the Place wizard and the Add form | Built (BBFLOW-1) | Match |
+| Zip file built: four numbered steps | Built (BBFLOW-16) | Match |
+| Change on a card opens the step with today's values | Built (BBFLOW-13) | Match |
+| Section heading "Databases" and an extra "Use bad-name?" test button | Real app says "Connections" (the "Check all three" button reads the same on both); the test button is a prototype aid | Deliberate difference |
+| Connections rows carry the recorder's report and the Set it up button | Real rows only check; the recorder's report and Change/Manage sit on the three cards | Deliberate difference, logged as BBFLOW-19 |
+| Server and Port Check box for SQL Server on another server (wizard) | Real wizard picks a saved connection | Logged as BBFLOW-20 |
+| Redis and MongoDB Set it up for another server | Not built; saved sign-ins for another server do not exist | Logged as BBFLOW-21 |
+| Prototype "What is not built yet" fold and the prototype-only notes | Prototype only | Deliberate difference |
+| Prototype's fake web PC already has a Blackbox, so it cannot show the PC Redis step | Real app shows the Redis step on this PC when a Redis service is found | Prototype limit, no change |
+| Every state checked against a real SQL Server, Redis, MongoDB | Not done: the demo app and stubbed answers only | Logged as BBFLOW-22 |
+
+Counts of the rows above: match 6, fixed 2 (SQL figures fold, status Why line placement), deliberate difference 3 (one of them also logged), prototype limit 1, logged 4 (BBFLOW-19 to -22).
+
+## Playwright coverage
+
+Every flow and state has a spec in `tools/e2e/specs`. Titles begin with the BACKLOG id and a colon. Specs run against the demo app (`--demo`), never a live SQL Server, Redis or MongoDB. `bb-fidelity.spec.ts` runs at 1440 px and 390 px wide.
+
+| Flow / state | Spec file |
 |---|---|
-| Pop-up cards and buttons, setup steps, case source step (real Svelte components) | Real code, fixture data |
-| Rule table and "Why you see this" lines | Derived from the real rules above, new copy |
-| Check connection buttons, the eight scenarios | New (BBCHK-3 deferred); answers use the text of `internal/dbcheck/result.go` |
-| One "Connections" list that treats this PC and another server the same | Proposed, not built |
-| Setting up Redis or Mongo for another server | Planned only; saved sign-ins for another server do not exist yet |
-| SQL step layout (stacked options, figures behind a toggle) | Proposed CSS; the real component is fixed separately |
+| P1 Place on this PC, nine steps, record, SQL, Redis, review (BB-04 to BB-20) | `bb-add.spec.ts` |
+| P2 Place on another server, build the zip, the four numbered steps (BBFLOW-16) | `bb-add.spec.ts`, `bb-flow-consistency.spec.ts`, `bb-fidelity.spec.ts` |
+| P3 Add one that exists, name rule, footer (BBFLOW-1, -3, -5, -10) | `bb-flow-consistency.spec.ts`, `bb-fidelity.spec.ts` |
+| P5 Edit later, Apply settings, Change on a card (BBFLOW-13) | `bb-change.spec.ts`, `bb-wave2.spec.ts`, `bb-fidelity.spec.ts` |
+| P6 Add a database later, MongoDB later (BBFLOW-12) | `bb-wave2.spec.ts` |
+| Status pop-up this PC and another server, three cards, How to set it up (BBFLOW-8) | `bb-wave2.spec.ts`, `bb-fidelity.spec.ts` |
+| Why line on every surface (BBWHY-1) | `bb-wave2.spec.ts`, `bb-fidelity.spec.ts` |
+| Status chips and headline (BBFLOW-7, -18) | `bb-flow-consistency.spec.ts` |
+| SQL step layout and the figures fold (BBFLOW-0, -17) | `bb-sqlstep-layout.spec.ts`, `bb-flow-consistency.spec.ts`, `bb-fidelity.spec.ts` |
+| Check box states: Passed, refused, cannot reach, timed out, secure connection, no access, wrong database, not set up, Check all (BBCHK-3) | `bb-check-connection.spec.ts`, `bb-check-fidelity.spec.ts` |
+| Check box in the Redis wizard step, typed password kept out of the page | `bb-fidelity.spec.ts`, `bb-check-connection.spec.ts` |
+| Failed SQL Server check on this PC: Fix line and What was checked | `bb-fidelity.spec.ts` |
+| Check box with the real checker (stubbed server answers) | `bb-check-connection-real.spec.ts` |
+| P7, P8 Cases: tiles, one Blackbox per case (BBFLOW-2, -4, -9) | `bb-flow-consistency.spec.ts` |
+| Charts and What happened | `bb-charts.spec.ts` |
+
+Not covered by any spec: P4 (the Servers screen has its own specs, outside this set) and every state on a live SQL Server, Redis or MongoDB (BBFLOW-22).
