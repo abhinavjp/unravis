@@ -41,7 +41,8 @@ func ValidateSourceID(id string) error {
 	}
 	for i := 0; i < len(id); i++ {
 		c := id[i]
-		if !((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-') {
+		letter, digit := c >= 'a' && c <= 'z', c >= '0' && c <= '9'
+		if !letter && !digit && c != '-' {
 			return errSourceIDInvalid()
 		}
 	}
@@ -66,7 +67,8 @@ func isGeneratedSourceID(id string) bool {
 	}
 	for i := 0; i < len(id); i++ {
 		c := id[i]
-		if !((c >= 'a' && c <= 'f') || (c >= '0' && c <= '9')) {
+		hexLetter, digit := c >= 'a' && c <= 'f', c >= '0' && c <= '9'
+		if !hexLetter && !digit {
 			return false
 		}
 	}

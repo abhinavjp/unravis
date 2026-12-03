@@ -8,6 +8,7 @@ import (
 	"testing"
 )
 
+// BL-892: the chosen name of a source is saved in its link, so it comes back after a restart.
 func TestChosenSourceNamePersistsAcrossReopen(t *testing.T) {
 	s, path := newStore(t)
 	l := link("saved-1", "norfolk")

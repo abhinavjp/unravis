@@ -116,7 +116,10 @@ func (r *reconnRepo) open(in audit.SourceInput) (audit.Source, error) {
 	n := len(r.adds) + len(r.held)
 	id := fmt.Sprintf("rand-%d", n)
 	if in.ID != "" {
-		for _, s := range r.auditFake.sources {
+		if err := audit.ValidateSourceID(in.ID); err != nil {
+			return audit.Source{}, err
+		}
+		for _, s := range r.sources {
 			if s.ID == in.ID {
 				return audit.Source{}, audit.NewSourceIDTakenError()
 			}
@@ -711,6 +714,74 @@ func TestSourceTypedByHandIsLinkedOnceItsConnectionIsSaved(t *testing.T) {
 	}
 	if raw, _ := json.Marshal(got); strings.Contains(string(raw), "typed-secret") {
 		t.Errorf("a link carries the typed password: %s", raw)
+	}
+}
+
+// BL-892: a source created with a chosen name keeps that name after a restart, because its link stores the name. A source with no
+// chosen name gets a generated id again, as before.
+func TestChosenSourceNameSurvivesARestartThroughItsLink(t *testing.T) {
+	saved := &reconnHistory{items: []history.Recent{savedRecent("saved-1", true)}, passwords: map[string]string{"saved-1": "stored-secret"}}
+	links := &reconnLinks{}
+	h := reconnectHandler(t, newReconnRepo(), saved, links)
+
+	named := audit.SourceInput{ID: "norfolk-live", Label: "Norfolk", ConnectionLabel: "Sandbox", URI: reconnAddress, Username: "reader", AuthSource: "admin", TLSMode: "system", SavedConnectionID: "saved-1", Database: "norfolk", Collection: "audit"}
+	if res := request(h, http.MethodPost, "/api/sources", addSourceBody(t, named), true); res.Code != http.StatusCreated {
+		t.Fatalf("add named = %d %s", res.Code, res.Body)
+	}
+	legacy := audit.SourceInput{Label: "Payroll", ConnectionLabel: "Sandbox", URI: reconnAddress, Username: "reader", AuthSource: "admin", TLSMode: "system", SavedConnectionID: "saved-1", Database: "payroll", Collection: "audit"}
+	if res := request(h, http.MethodPost, "/api/sources", addSourceBody(t, legacy), true); res.Code != http.StatusCreated {
+		t.Fatalf("add legacy = %d %s", res.Code, res.Body)
+	}
+	got, _ := links.List()
+	names := map[string]string{}
+	for _, l := range got {
+		names[l.Database] = l.SourceID
+	}
+	if len(got) != 2 || names["norfolk"] != "norfolk-live" || names["payroll"] != "" {
+		t.Fatalf("links = %+v", got)
+	}
+
+	// Restart: a new repository with nothing open, the same links file.
+	repo := newReconnRepo()
+	h2 := reconnectHandler(t, repo, saved, links)
+	if failed := h2.reconnectSaved(context.Background(), time.Second, nil); len(failed) != 0 {
+		t.Fatalf("reconnect failed: %+v", failed)
+	}
+	ids := map[string]string{}
+	asked := map[string]string{}
+	items, _ := repo.Sources(context.Background())
+	for _, s := range items {
+		ids[s.Database] = s.ID
+	}
+	for _, in := range repo.adds {
+		asked[in.Database] = in.ID
+	}
+	if ids["norfolk"] != "norfolk-live" || asked["norfolk"] != "norfolk-live" {
+		t.Errorf("the chosen name did not come back: ids %v, asked %v", ids, asked)
+	}
+	if ids["payroll"] == "" || ids["payroll"] == "norfolk-live" || asked["payroll"] != "" {
+		t.Errorf("the legacy source should get a generated id and ask for none: ids %v, asked %v", ids, asked)
+	}
+}
+
+// BL-892: a taken or invalid chosen name is answered in plain words with its own code.
+func TestTakenAndInvalidSourceNamesAnswerInPlainWords(t *testing.T) {
+	repo := newReconnRepo(audit.Source{ID: "norfolk-live", Database: "norfolk", Collection: "audit", SelectionKey: "key-norfolk-audit"})
+	h := reconnectHandler(t, repo, &reconnHistory{}, &reconnLinks{})
+	typed := audit.SourceInput{Label: "Payroll", URI: reconnAddress, Username: "reader", Password: "typed-secret", AuthSource: "admin", TLSMode: "system", Database: "payroll", Collection: "audit"}
+
+	typed.ID = "norfolk-live"
+	res := request(h, http.MethodPost, "/api/sources", addSourceBody(t, typed), true)
+	if res.Code != http.StatusConflict || !strings.Contains(res.Body.String(), `"code":"source-name-taken"`) || !strings.Contains(res.Body.String(), "Name already used by another source") {
+		t.Errorf("taken name = %d %s", res.Code, res.Body)
+	}
+	typed.ID = "Bad Name"
+	res = request(h, http.MethodPost, "/api/sources", addSourceBody(t, typed), true)
+	if res.Code != http.StatusBadRequest || !strings.Contains(res.Body.String(), `"code":"source-name-invalid"`) {
+		t.Errorf("invalid name = %d %s", res.Code, res.Body)
+	}
+	if strings.Contains(res.Body.String(), "typed-secret") {
+		t.Errorf("the answer carries the password: %s", res.Body)
 	}
 }
 
