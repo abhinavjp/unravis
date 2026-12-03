@@ -755,7 +755,9 @@ function Invoke-RemoteSsh($Config, [string]$RemoteCommand, [int]$TimeoutSec) {
             $gText = [regex]::Match((Get-Content -LiteralPath $plainGo -Raw), '(?s)const SQLGrantScript = `(.*?)`').Groups[1].Value + $gText
         }
         $rText = [regex]::Match($go, '(?s)const revokeScript = `(.*?)`').Groups[1].Value
-        $stmts = { param($t) @($t -split "`r?`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' -and -not $_.StartsWith('--') }) }
+        $stmts = { param($t) @($t -split "`r?`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' -and -not $_.StartsWith('--') -and $_ -notmatch '^(IF (NOT )?EXISTS \(SELECT 1 FROM sys\.server_principals|BEGIN$|END;$)' }) }
+        # The recorder's text is guarded so a second run is safe (BBSC-1: IF [NOT] EXISTS on sys.server_principals, BEGIN and END); the recipe does the same look in
+        # PowerShell ($have), so the guard lines are skipped here and the statements they wrap are what is compared.
         Check 'snapshot: grant statements equal what the recorder prints (2022 form)' (((& $stmts $gText) -join '|') -eq ($script:SqlGrant2022 -join '|') -and $gText.Length -gt 100)
         Check 'snapshot: revoke statements equal what the recorder prints (2022 form)' (((& $stmts $rText) -join '|') -eq ($script:SqlRevoke2022 -join '|') -and $rText.Length -gt 100)
         Check 'snapshot: the recorder names the 2019-and-older right' ($gText.Contains('SQL Server 2019 and older: use VIEW SERVER STATE') -and $rText.Contains('-- REVOKE VIEW SERVER STATE FROM [NT SERVICE\UnravisBlackboxSql];') -and $script:SqlRevoke2019[1] -eq 'REVOKE VIEW SERVER STATE FROM [NT SERVICE\UnravisBlackboxSql];' -and $script:SqlGrant2019[1] -eq 'GRANT VIEW SERVER STATE TO [NT SERVICE\UnravisBlackboxSql];')
