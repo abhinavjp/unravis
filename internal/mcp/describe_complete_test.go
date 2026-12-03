@@ -37,7 +37,7 @@ func describeGaps() []string {
 func TestEveryToolIsSelfDocumenting(t *testing.T) {
 	debt := map[string]bool{}
 	if f, err := os.Open("testdata/describe-debt.txt"); err == nil {
-		defer f.Close()
+		defer func() { _ = f.Close() }()
 		sc := bufio.NewScanner(f)
 		for sc.Scan() {
 			if l := strings.TrimSpace(sc.Text()); l != "" && !strings.HasPrefix(l, "#") {
@@ -63,9 +63,9 @@ func TestWriteDescribeDebt(t *testing.T) {
 	if os.Getenv("UNRAVIS_WRITE_HELP_DEBT") == "" {
 		t.Skip("set UNRAVIS_WRITE_HELP_DEBT=1 to regenerate testdata/describe-debt.txt (it must only shrink)")
 	}
-	os.MkdirAll("testdata", 0o755)
+	_ = os.MkdirAll("testdata", 0o750)
 	body := "# Tool description gaps that existed when the self-documenting rule began. This list may only shrink.\n" + strings.Join(describeGaps(), "\n") + "\n"
-	if err := os.WriteFile("testdata/describe-debt.txt", []byte(body), 0o644); err != nil {
+	if err := os.WriteFile("testdata/describe-debt.txt", []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
 }
