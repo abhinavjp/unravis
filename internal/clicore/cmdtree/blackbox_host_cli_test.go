@@ -7,7 +7,7 @@ import (
 )
 
 // The host name, record ids, UTC and coverage of RC R2 and R7, through the real command line, handler and MCP bridge code over the fake
-// dashboard of blackbox_reads_test.go. These tests are built on a fake dashboard, not live-verified: no real recorder was read.
+// dashboard of blackbox_reads_test.go. These tests are the proof of BL-963 (built on a fake dashboard, not live-verified: no real recorder was read).
 
 // bbLiveSerie is a series answer whose points are close to the time of the clock a test sets, so a coverage read finds a fresh record.
 func bbLiveSerie(newest time.Time) map[string]any {

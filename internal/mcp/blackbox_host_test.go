@@ -196,9 +196,10 @@ func TestBBHostLookupUsesTheSharedRateCounter(t *testing.T) {
 	}
 	for _, tool := range []string{"blackbox_get_events", "blackbox_get_coverage", "blackbox_get_series"} {
 		args := bbHostEventsArgs("Recorder A")
-		if tool == "blackbox_get_coverage" {
+		switch tool {
+		case "blackbox_get_coverage":
 			args = bbArgsOf(map[string]any{"id": bbTestID})
-		} else if tool == "blackbox_get_series" {
+		case "blackbox_get_series":
 			args = bbHostSeriesArgs("Recorder A", nil)
 		}
 		if _, err := b.call(context.Background(), tool, args); Code(err) != CodeBusy {
