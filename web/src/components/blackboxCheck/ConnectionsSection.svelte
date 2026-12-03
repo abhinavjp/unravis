@@ -216,7 +216,7 @@
 {#if noteKind}
   <Drawer title={FIX_TITLE[noteKind]} titleId={uid + '-note-title'} closeLabel={FIX_TEXT.closeLabel(noteKind)} class="blackbox-fix" stacked fixEditor={noteKind} focusOnOpen onClose={noteClosed}>
     <p class="note-body" data-fix-note>{FIX_TEXT.noteThisPc(noteKind)}</p>
-    <button type="button" class="secondary-button" onclick={noteClosed}>{FIX_TEXT.close}</button>
+    <button type="button" class="secondary-button" data-fix-note-close onclick={noteClosed}>{FIX_TEXT.close}</button>
   </Drawer>
 {/if}
 

@@ -110,3 +110,52 @@ test('FIX-2: saving the SQL Server editor of another server asks that one check 
   // focus stays inside the row (its Check button, or the row itself while a refused sign-in keeps that button off for a moment)
   await expect.poll(() => r.evaluate((el) => el.contains(document.activeElement))).toBe(true);
 });
+
+test('FIX-3: this PC without the recorder - the fix button shows a plain note, and its Close button closes only the note', async ({ page }) => {
+  await stub(page, () => 'unreachable');
+  await page.route(/\/api\/blackbox(\/this-pc)?(\?.*)?$/, async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    const res = await route.fetch();
+    const j = await res.json();
+    if (j.thisPc) j.thisPc.installed = false;
+    else if ('installed' in j) j.installed = false;
+    await route.fulfill({ response: res, json: j });
+  });
+  const pop = await openStatus(page, 'web-a');
+  const r = row(pop, 'redis');
+  await r.getByRole('button', { name: new RegExp('^Check connection: Redis') }).click();
+  const btn = r.locator('[data-check-edit="redis"]');
+  await expect(btn).toBeVisible();
+  await btn.click();
+  const note = page.locator('[data-fix-note]');
+  await expect(note).toBeVisible();
+  await page.locator('[data-fix-note-close]').click();
+  await expect(page.locator('[data-fix-note]')).toHaveCount(0);
+  await expect(pop).toBeVisible();
+});
+
+test('FIX-4: this PC Redis - the fix button opens the address box, Save the port sends the new port and says it was saved', async ({ page }) => {
+  await stub(page, () => 'unreachable');
+  const applied: any[] = [];
+  await page.route('**/api/blackbox/this-pc/apply', async (route) => {
+    applied.push(route.request().postDataJSON());
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, restarted: true }) });
+  });
+  const pop = await openStatus(page, 'web-a');
+  const r = row(pop, 'redis');
+  await r.getByRole('button', { name: new RegExp('^Check connection: Redis') }).click();
+  const btn = r.locator('[data-check-edit="redis"]');
+  await expect(btn).toBeVisible();
+  await btn.click();
+  const ed = page.locator('[data-fix-editor="redis"]').first();
+  await expect(ed).toBeVisible();
+  const port = ed.locator('input[name="redis-port"]');
+  await expect(port).toBeVisible();
+  await port.fill('6390');
+  await ed.locator('[data-fix-save-port]').click();
+  await expect(ed.locator('[data-fix-port-note]')).toContainText('6390');
+  expect(applied.length).toBe(1);
+  expect(applied[0]?.redis?.port).toBe(6390);
+});
+
+test.afterEach(async ({ page }) => { await page.unrouteAll({ behavior: 'ignoreErrors' }); });

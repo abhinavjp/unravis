@@ -174,7 +174,7 @@
       {#if fix}<p class="fix" data-check-fix><b>Fix:</b><span>{fix}</span></p>{/if}
       {#if code === 'login_refused'}<p class="note" id={'lock-' + key} data-check-lock>{CHK_TEXT.lock}</p>{/if}
       <div class="actions">
-        {#if onEdit}<button type="button" class="secondary-button" data-check-step="edit" data-check-edit={kind} onclick={edit}>{FIX_LABEL[kind]}</button>{/if}
+        {#if onEdit}<button type="button" class="secondary-button" data-check-edit={kind} onclick={edit}>{FIX_LABEL[kind]}</button>{/if}
         {#if step}<button type="button" class="secondary-button" data-check-step={step.action} onclick={() => doStep(step)}>{step.label}</button>{/if}
         <button type="button" class="quiet-button" aria-expanded={help} onclick={() => (help = !help)}>{CHK_TEXT.help}</button>
       </div>

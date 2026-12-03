@@ -733,16 +733,6 @@
       "backlogId": "BBMX-1"
     },
     {
-      "hook": "data-check-btn",
-      "reason": "Has a hook but no click-and-expect test yet (listed when the gate landed; click it in a spec, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "data-set-it",
-      "reason": "Has a hook but no click-and-expect test yet (listed when the gate landed; click it in a spec, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
       "hook": "components/blackboxCheck/CheckConnection.svelte::button {CHK_TEXT.help}",
       "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
       "backlogId": "BBMX-1"
@@ -750,16 +740,6 @@
     {
       "hook": "components/blackboxCheck/CheckConnection.svelte::button {CHK_TEXT.redisPasswordGo}",
       "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "data-chip",
-      "reason": "Has a hook but no click-and-expect test yet (listed when the gate landed; click it in a spec, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "data-check-all",
-      "reason": "Has a hook but no click-and-expect test yet (listed when the gate landed; click it in a spec, then delete this entry)",
       "backlogId": "BBMX-1"
     },
     {
