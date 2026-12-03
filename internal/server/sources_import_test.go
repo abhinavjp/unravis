@@ -234,7 +234,7 @@ func TestImportListRefusesAnAddressInDatabaseOrLabelWithoutEchoingIt(t *testing.
 	address := "mongodb://u:" + importSentinel + "@h"
 	bad := ent(1, "norfolk-live", "saved-1", address, "audit")
 	badLabel := ent(2, "suffolk-live", "saved-1", "suffolk", "audit")
-	badLabel.Entry.Label = "x://u:" + importSentinel + "@h"
+	badLabel.Label = "x://u:" + importSentinel + "@h"
 	code, a, body := e.post(t, true, bad, badLabel)
 	if code != http.StatusOK || !equalStrings(statuses(a), []string{"invalid", "invalid"}) {
 		t.Fatalf("%d %v %s", code, statuses(a), body)
