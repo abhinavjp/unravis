@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "product": "unravis",
+  "channel": "rc",
+  "seq": 1796285533,
+  "published": "2026-12-03T08:12:13Z",
+  "expires": "2027-03-03T08:12:13Z",
+  "pause": false,
+  "blocked": [
+    "0.1.0-rc.80"
+  ],
+  "rolloutVersion": "",
+  "rolloutPercent": 0,
+  "note": "Withdrawn: rc.80 cancelled by the owner before testing. Fix ships in the next rc."
+}
