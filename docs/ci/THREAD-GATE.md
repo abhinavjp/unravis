@@ -76,11 +76,13 @@ Check these first; they are where the 277 failures came from. Read the pull requ
 - [ ] The pull request targets `develop`, and the pull request body has the gate evidence.
 - [ ] **Reachable** (docs/BACKLOG.md, "Definition of done: reachable"): what this PR builds can be reached from the home screen by clicks, the PR body gives the click path (or the CLI or MCP call), and a Playwright test that starts at the home screen follows it. A backend-only slice is labelled `backend only`, is not ticked, and no What's new note or release note lists it as a feature. A new route, MCP tool, capability or collector has its entry in `docs/ui/entrypoints.json`.
 - [ ] **Grouped feature:** a PR for one part of a split feature (backend, prototype, UI) has the same `Group:` in the BACKLOG as the others, and stays on a feature branch or behind an off-by-default flag (`Flag:`) until every part is ready. It is not merged to develop as a lone backend with a What's new note.
+- [ ] **Parity** (owner rule 2026-12-03): a new or changed UI feature, screen, control or flow has its CLI, MCP and Code mode equivalent in this PR, or the "## Parity" section of the pull request body gives a written reason (`no: ...`) or a backlog item (`later: BL-...`) that the reviewer accepts. A reason like "not needed" is not accepted: the RC Agent and other tools can only do what the CLI, MCP and Code mode can do. A new `/api` route has its line in `internal/server/testdata/parity-routes.txt`. CI checks the section exists (`tools/ci/check-parity-answer.mjs`); the reviewer checks it is true: the named command, tool or binding exists and does what the screen does.
 
 Findings are labelled MUST (red on CI or breaks Windows) or SHOULD. A reviewer does not re-run the whole gate; one `windows-risk.mjs` run and the evidence lines are enough.
 
 ## 4a. Completeness: does a person reach this?
 A ticked backlog item needs an entry point, a click path, a named test and a verified tag; a new route, MCP tool, CLI command or collector needs a caller or entry; backend-only work is never "done". `bash tools/ci/prepush.sh` step 13 and the `ci-tools` job run `tools/completeness/check.mjs`; only new gaps block, and the baseline may grow only with the PR label `gate-change`. Details: docs/ci/COMPLETENESS-GATES.md.
+A web UI change also needs its parity answer (CLI, MCP, Code mode): `tools/ci/check-parity-answer.mjs`, "Parity" in docs/ci/COMPLETENESS-GATES.md.
 ## 4b. Every button is clicked
 
 The owner found Blackbox "Fix" and "Set it up" buttons that led to the wrong place (a Servers screen, a drawer hidden behind a modal). The screen rendered, so every older gate was green. A button nobody clicked in a test can be wrong and nobody finds out. This gate makes that impossible to ship.

@@ -232,3 +232,12 @@ Note: the entry for a control with no hook is named after its text (`file::butto
 **Release gate.** The click matrix is backlog item BBMX-1, run by the completeness R4 mechanism (the spec must contain the id `BBMX-1` in its test titles and pass). `Promote-Develop.ps1` and the `Release.ps1` preflight run it (`Get-ClickMatrixVerdict`) and refuse when the spec is missing, has no `BBMX-1` test, cannot run, or is red (exit 7 from promote). `-CheckOnly` and a dry run report it and go on.
 
 CI: `test-button-coverage.mjs` (self-test) and the "Every button is clicked" step of the Fast gate's `ci-tools` job; `prepush.sh` step 13 runs both checks.
+
+## Step 12: parity (standing rule, owner 2026-12-03)
+
+Every new UI feature has its CLI, MCP and Code mode equivalent, or a written reason. The RC Agent and other tools drive Unravis through those three.
+
+1. **Prototype:** the prototype notes carry a "Parity" line: the CLI command, MCP tool and Code mode binding that do what this screen does (names are enough; real ones come in step 9). A screen with no equivalent says why. The goldfish reviewer is not asked about this; the owner decides it.
+2. **Build brief:** the brief to the builder lists the same three, so the CLI, MCP and Code mode parts are built with the screen, in the same pull request or in one named in the backlog (`Group:` items; the UI part stays off by default until all parts are ready).
+3. **Pull request:** the body has the "## Parity" section. CI fails a web UI change without it (`tools/ci/check-parity-answer.mjs`). A new `/api` route has its line in `internal/server/testdata/parity-routes.txt`.
+4. **Review:** the fresh reviewer checks the answer is true (THREAD-GATE section 4, "Parity"). A reason such as "not needed" is rejected.
