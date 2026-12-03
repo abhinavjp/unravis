@@ -131,7 +131,23 @@ func sqlShowText(cfg blackbox.Config) string {
 	if on, _ := cfg.SQLQueryText(); on {
 		text = "on"
 	}
-	return fmt.Sprintf("  sql.profile %s, sql.extras %s, sql.queryText %s\n", cfg.SQLProfileName(), extras, text)
+	port, instance := "default", "default"
+	if cfg.Probe.Port > 0 {
+		port = strconv.Itoa(cfg.Probe.Port)
+	}
+	if cfg.Probe.Instance != "" {
+		instance = cfg.Probe.Instance
+	}
+	return fmt.Sprintf("  sql.profile %s, sql.extras %s, sql.queryText %s\n", cfg.SQLProfileName(), extras, text) +
+		fmt.Sprintf("  sql.connect port %s, instance %s, server certificate pin %s, CA certificate %s\n",
+			port, instance, yesNoWord(cfg.Probe.ServerCertificate != ""), yesNoWord(cfg.Probe.Certificate != ""))
+}
+
+func yesNoWord(b bool) string {
+	if b {
+		return "yes"
+	}
+	return "no"
 }
 
 func parseSQLSetArgs(words []string, every string) (blackbox.ChangeOp, error) {
