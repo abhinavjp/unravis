@@ -512,11 +512,11 @@ func serversTools() []map[string]any {
 		name, description string
 		schema            map[string]any
 	}{
-		{"servers_list", "Local read. Every server saved in the Unravis Servers screen: name, host, how it is reached (route, transports, Salt machine ids), the folders saved for each kind of log, whether a sign-in is saved and the host key is pinned, and whether a pull is running now. " + common,
+		{"servers_list", "Cached, no query. Asks no server. Every server saved in the Unravis Servers screen: name, host, how it is reached (route, transports, Salt machine ids), the folders saved for each kind of log, whether a sign-in is saved and the host key is pinned, and whether a pull is running now. " + common,
 			object(map[string]any{})},
-		{"servers_browse", "Live query of the server. Lists the files of one saved folder: name, size in bytes and write time. dir must be a folder saved for the server (see folders in servers_list). At most 200 files are returned (total is the real count). " + common,
+		{"servers_browse", "Live query. Asks the server itself. Lists the files of one saved folder: name, size in bytes and write time. dir must be a folder saved for the server (see folders in servers_list). At most 200 files are returned (total is the real count). " + common,
 			object(map[string]any{"id": idSchema, "machine": machine, "dir": map[string]any{"type": "string", "maxLength": srvMaxArgText, "description": "A folder saved for this server, exactly as servers_list shows it"}}, "id", "dir")},
-		{"servers_plan", "Live query of the server. Plans a pull without doing it: which files of one saved folder would be copied, which would be skipped and why, the total size, and whether it fits the limits (512 MiB a file, 4 GiB and 2000 files a job). fits false with a problem means it is too large and would not run. " + common,
+		{"servers_plan", "Live query. Asks the server itself. Plans a pull without doing it: which files of one saved folder would be copied, which would be skipped and why, the total size, and whether it fits the limits (512 MiB a file, 4 GiB and 2000 files a job). fits false with a problem means it is too large and would not run. " + common,
 			object(map[string]any{"id": idSchema, "machine": machine,
 				"kind":       map[string]any{"type": "string", "enum": kinds, "description": "What the pull is for; the folder must be saved under the matching kind: blackbox, iis, redis, sqlserver (saved as sql) or applog (saved as other)"},
 				"dir":        map[string]any{"type": "string", "maxLength": srvMaxArgText, "description": "A folder saved for this server for that kind"},
