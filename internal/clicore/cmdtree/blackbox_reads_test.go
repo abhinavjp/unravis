@@ -15,7 +15,7 @@ import (
 
 // The three Blackbox read verbs run the MCP tools of the owner. These tests use the real command line, the real handler and the real MCP
 // bridge code, over a small fake dashboard: no network and no recorder. The limit state of the bridge is shared by the whole process, so
-// the tests give it a clock that only moves forward. These tests are the proof of BL-892 (built, not live-verified: no real recorder was read).
+// the tests give it a clock that only moves forward. These tests are the proof of BL-961 (built, not live-verified: no real recorder was read).
 
 const bbCLIID = "bb-0123456789abcdef01234567"
 
