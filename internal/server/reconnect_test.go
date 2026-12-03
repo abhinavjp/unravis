@@ -114,7 +114,16 @@ func (r *reconnRepo) open(in audit.SourceInput) (audit.Source, error) {
 		return audit.Source{}, audit.ErrLimit
 	}
 	n := len(r.adds) + len(r.held)
-	src := audit.Source{ID: fmt.Sprintf("rand-%d", n), SelectionKey: "key-" + in.Database + "-" + in.Collection, Label: in.Label, ConnectionLabel: in.ConnectionLabel, Database: in.Database, Collection: in.Collection}
+	id := fmt.Sprintf("rand-%d", n)
+	if in.ID != "" {
+		for _, s := range r.auditFake.sources {
+			if s.ID == in.ID {
+				return audit.Source{}, audit.NewSourceIDTakenError()
+			}
+		}
+		id = in.ID
+	}
+	src := audit.Source{ID: id, SelectionKey: "key-" + in.Database + "-" + in.Collection, Label: in.Label, ConnectionLabel: in.ConnectionLabel, Database: in.Database, Collection: in.Collection}
 	r.auditFake.sources = append(r.auditFake.sources, src)
 	return src, nil
 }

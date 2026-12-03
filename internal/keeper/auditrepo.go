@@ -191,9 +191,20 @@ func (r *AuditRouter) AddHeldSource(ctx context.Context, in audit.SourceInput) (
 	if full {
 		return audit.Source{}, errHeldLimit
 	}
+	if in.ID != "" {
+		// The keeper cannot see the sources opened here, so a name this Unravis already holds is refused before asking it.
+		if err := audit.ValidateSourceID(in.ID); err != nil {
+			return audit.Source{}, err
+		}
+		for _, s := range localItems {
+			if s.ID == in.ID {
+				return audit.Source{}, audit.NewSourceIDTakenError()
+			}
+		}
+	}
 	var src audit.Source
 	args := AuditAddArgs{
-		Instance: r.instance, ConnectionLabel: in.ConnectionLabel, Label: in.Label, Database: in.Database, Collection: in.Collection,
+		ID: in.ID, Instance: r.instance, ConnectionLabel: in.ConnectionLabel, Label: in.Label, Database: in.Database, Collection: in.Collection,
 		Connection: audit.ConnectionInput{URI: in.URI, Username: in.Username, AuthSource: in.AuthSource, TLSMode: in.TLSMode, CACertificate: in.CACertificate, SavedConnectionID: in.SavedConnectionID},
 	}
 	if err := r.client.Call(ctx, OpAuditAdd, args, &src); err != nil {
@@ -227,6 +238,15 @@ func (r *AuditRouter) AddSource(ctx context.Context, in audit.SourceInput) (audi
 	r.mu.Unlock()
 	if full {
 		return audit.Source{}, errHeldLimit
+	}
+	if in.ID != "" {
+		// The local store cannot see the sources the keeper holds, so a name one of them has is refused here.
+		r.mu.Lock()
+		_, heldName := r.held[in.ID]
+		r.mu.Unlock()
+		if heldName {
+			return audit.Source{}, audit.NewSourceIDTakenError()
+		}
 	}
 	src, err := r.local.AddSource(ctx, in)
 	if err != nil {

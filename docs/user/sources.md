@@ -78,6 +78,16 @@ When the keeper is not running, those sources stay in the menu, their sticker sa
 
 The demo shows these two states only for the pictures (`#keeper=saved` and `#keeper=stopped`). It never runs a keeper.
 
+#### Giving an audit source a stable name
+
+An audit source normally gets a random id. A caller of the sources API can instead choose one, such as `norfolk-live`, by sending it as `id` when it adds the source. There is no screen or command-line flag for this yet, so the name is set through the API only.
+
+- A name is lowercase letters, digits and hyphens, 3 to 48 characters. It cannot start or end with a hyphen or hold two hyphens in a row. Words Unravis uses itself (`schema`, `fields`, `coverage`, `stats`, `sources`, `all`, `none`, `new`, `default`, `local`, `demo` and a few more, and anything starting `demo-`) are refused, and so is a name that looks like a random id (32 letters and digits from 0-9 and a-f). A bad name answers 400 `source-name-invalid` with these rules.
+- A name must be unique. One already used by another source answers 409 `source-name-taken`: "Name already used by another source. Choose a different name."
+- After you remove a source, its name cannot be given to a different database or collection while Unravis keeps running. Adding the same source again may use it. This memory is not kept across a restart.
+- A named source that came from a saved link keeps its name across a restart: the saved link stores it and Unravis reopens the source under it. A source with no chosen name gets a new random id each start, as before. If the name is taken at that point, the source fails to reconnect and does not fall back to a random id.
+- The name is a label you choose. It is never made from a password, a server address or a file path. Everywhere a source id is shown (MCP, command line, the API) it is this name.
+
 This is the form for one SQL Server connection. Save, Test and Cancel are all outlined while the form sits on case home, because case home already has its main button. Leave the password box empty on an edit to keep the saved password.
 
 ![The SQL Server connection form, dark](screenshots/P7/p7-sql-form-dark.png)

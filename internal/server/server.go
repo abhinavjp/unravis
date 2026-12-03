@@ -515,6 +515,9 @@ func writeConnectionError(w http.ResponseWriter, err error) bool {
 // sourceExistsText answers adding a source that is already there. The wizard treats it as done, not as a failure.
 const sourceExistsText = "This database and collection are already added as a source."
 
+// sourceNameTakenText answers adding a source under a chosen name another source holds (or held and was removed for a different source).
+const sourceNameTakenText = "Name already used by another source. Choose a different name."
+
 // writeSourceAddError answers a failed add of a source. A source that already exists is 409 "source-exists" (it is a conflict, not bad
 // input); a failed check of the new source is 400 with its fixed code (collection_missing, permission_denied, credentials_rejected,
 // unsupported_version, ...). Everything else is the generic repository answer.
@@ -525,6 +528,16 @@ func writeSourceAddError(w http.ResponseWriter, err error) {
 			Error string `json:"error"`
 			Code  string `json:"code"`
 		}{sourceExistsText, "source-exists"}, 4096)
+	case errors.Is(err, audit.ErrSourceIDTaken):
+		writeJSON(w, http.StatusConflict, struct {
+			Error string `json:"error"`
+			Code  string `json:"code"`
+		}{sourceNameTakenText, "source-name-taken"}, 4096)
+	case errors.Is(err, audit.ErrSourceIDInvalid):
+		writeJSON(w, http.StatusBadRequest, struct {
+			Error string `json:"error"`
+			Code  string `json:"code"`
+		}{audit.SourceIDRules, "source-name-invalid"}, 4096)
 	case writeConnectionError(w, err):
 	default:
 		writeRepoError(w, err)
@@ -772,7 +785,7 @@ func (h *handler) addSource(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.rollups.clear()
-	h.noteOpenedSource(item, conn.SavedConnectionID, conn)
+	h.noteOpenedNamedSource(item, input.ID, conn.SavedConnectionID, conn)
 	h.event(r, "source_added", "source_id", item.ID)
 	writeJSON(w, http.StatusCreated, item, maxResponseBytes)
 }

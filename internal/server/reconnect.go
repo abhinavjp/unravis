@@ -219,10 +219,19 @@ func sameAddress(rec history.Recent, c audit.ConnectionInput) bool {
 // noteOpenedSource remembers a source that was just added. savedID is the saved connection the request named, if any; conn is the
 // address the source was opened with (its password is not kept).
 func (h *handler) noteOpenedSource(item audit.Source, savedID string, conn audit.ConnectionInput) {
+	h.noteOpenedNamedSource(item, "", savedID, conn)
+}
+
+// noteOpenedNamedSource is noteOpenedSource for a request that may have asked for a name (audit.SourceInput.ID, "" when none). The name
+// is kept on the link only when the source really carries it, so a source with a random id is never pinned to that id (BL-892).
+func (h *handler) noteOpenedNamedSource(item audit.Source, chosenID, savedID string, conn audit.ConnectionInput) {
 	if h.links == nil || h.demo || item.Database == "" || item.Collection == "" {
 		return
 	}
 	link := sourcelinks.Link{SavedConnectionID: savedID, Database: item.Database, Collection: item.Collection, Label: item.Label, ConnectionLabel: item.ConnectionLabel, SelectionKey: item.SelectionKey}
+	if chosenID != "" && item.ID == chosenID {
+		link.SourceID = chosenID
+	}
 	if savedID != "" {
 		_ = h.links.Add(link)
 		return
@@ -526,6 +535,7 @@ func linkIsOpen(l sourcelinks.Link, items []audit.Source) bool {
 // key keeper holds is used in the keeper, any other is read from the saved connections here.
 func (h *handler) openSavedLink(ctx context.Context, l sourcelinks.Link, rec history.Recent) error {
 	in := audit.SourceInput{
+		ID:              l.SourceID,
 		ConnectionLabel: l.ConnectionLabel, Label: l.Label, URI: rec.URI, Username: rec.Username, AuthSource: rec.AuthSource,
 		TLSMode: rec.TLSMode, CACertificate: rec.CACertificate, SavedConnectionID: rec.ID, Database: l.Database, Collection: l.Collection,
 	}

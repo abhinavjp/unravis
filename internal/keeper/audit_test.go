@@ -274,6 +274,29 @@ func TestAuditSourceFromASavedLinkIsOpenedByTheKeeper(t *testing.T) {
 	h.noSecrets()
 }
 
+// BL-892: a chosen source name is checked here too, because the keeper cannot see the sources this Unravis opened itself.
+func TestChosenSourceNameIsCheckedBeforeTheKeeperOpensASource(t *testing.T) {
+	h := newHarness(t, nil)
+	in := h.rememberMongo(mongoSecret)
+	local := &fakeHosted{prefix: "local", sources: []audit.Source{{ID: "norfolk-live", Label: "Norfolk"}}}
+	r := NewAuditRouter(local, h.client)
+	ctx := context.Background()
+
+	taken := in
+	taken.ID = "norfolk-live"
+	if _, err := r.AddHeldSource(ctx, taken); !errors.Is(err, audit.ErrSourceIDTaken) {
+		t.Fatalf("a name held by a local source: %v", err)
+	}
+	bad := in
+	bad.ID = "Not A Name"
+	if _, err := r.AddHeldSource(ctx, bad); !errors.Is(err, audit.ErrSourceIDInvalid) {
+		t.Fatalf("an invalid name: %v", err)
+	}
+	if n := len(h.hosted.repos()); n != 0 {
+		t.Fatalf("the keeper opened %d repositories for a refused name", n)
+	}
+}
+
 func TestAuditAnswersLargerThanOneFrameAreStreamed(t *testing.T) {
 	h := newHarness(t, nil)
 	r := NewAuditRouter(&fakeHosted{prefix: "local"}, h.client)

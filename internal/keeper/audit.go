@@ -293,6 +293,8 @@ type AuditAddArgs struct {
 	Label           string                `json:"label"`
 	Database        string                `json:"database"`
 	Collection      string                `json:"collection"`
+	// ID is the optional stable source name (audit.SourceInput.ID). The keeper's own store enforces the rules.
+	ID string `json:"id,omitempty"`
 }
 
 // AuditIDArgs is audit.delete.
@@ -604,7 +606,7 @@ func (b *Backend) auditAdd(ctx context.Context, c *Call) (any, error) {
 	defer release()
 	secrets := b.Audit.secretsOf(s, in.Password)
 	src, err := s.repo.AddSource(ctx, audit.SourceInput{
-		ConnectionLabel: strings.TrimSpace(a.ConnectionLabel), Label: a.Label, Database: a.Database, Collection: a.Collection,
+		ID: a.ID, ConnectionLabel: strings.TrimSpace(a.ConnectionLabel), Label: a.Label, Database: a.Database, Collection: a.Collection,
 		URI: in.URI, Username: in.Username, Password: in.Password, AuthSource: in.AuthSource, TLSMode: in.TLSMode, CACertificate: in.CACertificate,
 	})
 	if err != nil {
