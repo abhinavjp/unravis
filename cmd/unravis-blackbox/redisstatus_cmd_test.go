@@ -56,7 +56,7 @@ func TestRedisStatusVerbJSONShape(t *testing.T) {
 		!got.Redis.AclPossible || got.Redis.HasCredential || got.Redis.LastOK == "" {
 		t.Fatalf("answer: %s", out)
 	}
-	if !strings.Contains(got.AclScript, "ACL SETUSER unravis-bb on >PASTE_A_PASSWORD -@all +ping +info +slowlog|get +latency|latest +client|list") ||
+	if !strings.Contains(got.AclScript, "ACL SETUSER unravis-bb reset on >PASTE_A_PASSWORD -@all +ping +info +slowlog|get +latency|latest +client|list") ||
 		!strings.Contains(got.AclScript, "ACL DELUSER unravis-bb") {
 		t.Fatalf("script: %q", got.AclScript)
 	}

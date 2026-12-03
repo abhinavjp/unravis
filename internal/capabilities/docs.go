@@ -16,6 +16,7 @@ var needDocs = []Need{
 	{ID: "code_mode_on", Text: "Code mode is switched on in the app (the Code mode badge at the top, or its settings)."},
 	{ID: "cli_window", Text: "For the command line only: the app's Code mode settings have allowed the command line for a while. The window is kept in memory and shuts by itself."},
 	{ID: "blackbox", Text: "A Blackbox is saved in the app. Only an AI tool you run yourself on this PC can read it; an AI host with limited access cannot."},
+	{ID: "servers", Text: "A server is saved in the app (Servers), reached over SSH or through the Salt master. Only an AI tool you run yourself on this PC can read it; an AI host with limited access cannot. The tools only read: they never pull, copy or write on a server."},
 }
 
 type toolDoc struct {
@@ -112,6 +113,27 @@ var toolDocs = map[string]toolDoc{
 		Limits:  []string{"window of at most 24 hours", "at most 6 Blackbox calls a minute, one at a time"},
 		Refuses: []string{"dump contents, read keys, folders and network addresses"},
 	},
+	"servers_list": {
+		Summary: "List the servers saved in the Servers screen: host, how each is reached, its Salt machines, the folders saved for each kind of log, and whether sign-in and host key are saved. Asks no server.",
+		Needs:   []string{"app", "servers"},
+		Example: `{}`,
+		Limits:  []string{"at most 6 Servers calls a minute, one at a time"},
+		Refuses: []string{"sign-in secrets, user names, host keys and recorder addresses"},
+	},
+	"servers_browse": {
+		Summary: "List the files (name, size, write time) of a folder saved for a server, or of a folder inside one. Read-only: nothing is copied or pulled.",
+		Needs:   []string{"app", "servers"},
+		Example: `{"id":"srv-000000000000000000000000","dir":"/var/log/blackbox"}`,
+		Limits:  []string{"a folder saved for that server or a folder inside one (never a path with ..)", "at most 200 files listed (total is the real count)", "at most 6 Servers calls a minute, one at a time"},
+		Refuses: []string{"sign-in secrets, user names, host keys and recorder addresses"},
+	},
+	"servers_plan": {
+		Summary: "Say what a pull of one saved folder would copy and skip, how big it is, and whether it fits the limits of one pull. Nothing is copied.",
+		Needs:   []string{"app", "servers"},
+		Example: `{"id":"srv-000000000000000000000000","kind":"blackbox","dir":"/var/log/blackbox","sinceHours":24}`,
+		Limits:  []string{"one pull may take 512 MiB a file, 4 GiB and 2000 files in all; a plan over a limit is answered with fits false, not an error", "at most 200 files and 100 skipped listed", "at most 6 Servers calls a minute, one at a time"},
+		Refuses: []string{"sign-in secrets, user names, host keys and recorder addresses"},
+	},
 }
 
 type cmdDoc struct {
@@ -182,6 +204,24 @@ var cmdDocs = map[string]cmdDoc{
 		Example: "unravis audit timelines compare --result-id <resultId> --api-key <apiKey> -o json",
 		Limits:  []string{"1 to 8 groups"},
 	},
+	"blackbox status": {
+		Needs:   []string{"blackbox"},
+		Example: "unravis blackbox status -o json",
+		Limits:  []string{"at most 6 Blackbox calls a minute, one at a time", "the list is cached for 30 seconds"},
+		Refuses: []string{"read keys, folders, network addresses and recorder log lines"},
+	},
+	"blackbox series": {
+		Needs:   []string{"blackbox"},
+		Example: "unravis blackbox series --id <blackbox-id> --start 2026-12-01T09:00:00Z --end 2026-12-01T10:00:00Z --group host -o json",
+		Limits:  []string{"window of at most 24 hours", "1 to 120 points (60 by default) and 1 to 4 groups", "at most 40 lines", "at most 6 Blackbox calls a minute, one at a time"},
+		Refuses: []string{"read keys, folders, network addresses and recorder log lines"},
+	},
+	"blackbox events": {
+		Needs:   []string{"blackbox"},
+		Example: "unravis blackbox events --id <blackbox-id> --start 2026-12-01T09:00:00Z --end 2026-12-01T10:00:00Z -o json",
+		Limits:  []string{"window of at most 24 hours", "at most 6 Blackbox calls a minute, one at a time"},
+		Refuses: []string{"dump contents, read keys, folders and network addresses"},
+	},
 	"blackbox inspect": {
 		Example: "unravis blackbox inspect --offline --input <recording-file> --summary -o json",
 		Limits:  []string{"reads one recording file from disk; no app and no network", "the file may be at most 256 MiB by default (--max-bytes)"},
@@ -208,6 +248,24 @@ var cmdDocs = map[string]cmdDoc{
 	"completion": {Example: "unravis completion powershell"},
 	"doctor":     {Example: "unravis doctor"},
 	"schema":     {Example: "unravis schema audit.compare -o json"},
+	"servers browse": {
+		Needs:   []string{"servers"},
+		Example: "unravis servers browse --id <server-id> --dir <saved-folder> -o json",
+		Limits:  []string{"a folder saved for that server or a folder inside one (never a path with ..)", "at most 200 files listed (total is the real count)", "at most 6 Servers calls a minute, one at a time"},
+		Refuses: []string{"sign-in secrets, user names, host keys and recorder addresses"},
+	},
+	"servers list": {
+		Needs:   []string{"servers"},
+		Example: "unravis servers list -o json",
+		Limits:  []string{"at most 6 Servers calls a minute, one at a time"},
+		Refuses: []string{"sign-in secrets, user names, host keys and recorder addresses"},
+	},
+	"servers plan": {
+		Needs:   []string{"servers"},
+		Example: "unravis servers plan --id <server-id> --kind iis --dir <saved-folder> --since-hours 24 -o json",
+		Limits:  []string{"nothing is copied: it only says what a pull would take", "one pull may take 512 MiB a file, 4 GiB and 2000 files in all; a plan over a limit is answered with fits false, not an error", "at most 200 files and 100 skipped listed", "at most 6 Servers calls a minute, one at a time"},
+		Refuses: []string{"sign-in secrets, user names, host keys and recorder addresses"},
+	},
 	"sources list": {
 		Example: "unravis sources list -o json",
 		Refuses: []string{"credentials and connection details: only labels and ids come back"},

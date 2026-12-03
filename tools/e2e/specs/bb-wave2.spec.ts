@@ -129,7 +129,7 @@ test('BBFLOW-13: Change opens the SQL Server step with today\'s values, and says
   // Port and address are shown, locked, with the reason in one plain line.
   await expect(step.locator('[data-locked="port"]')).toHaveText('7788');
   await expect(step.locator('[data-locked="bind"]')).toHaveText('127.0.0.1');
-  await expect(step.locator('[data-locked-why]')).toHaveText('Unravis finds the Blackbox by its port and address, so they cannot be changed here. To use others, remove it and place it again.');
+  await expect(step.locator('[data-locked-why]')).toHaveText('The address and port are fixed. Unravis finds the Blackbox by them.');
   // The same Why line as the status screen, for this PC.
   await expect(dialog.locator('[data-why="this-pc"][data-why-surface="change"]')).toBeVisible();
 

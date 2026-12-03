@@ -24,10 +24,14 @@ const grantScript = blackbox.SQLGrantScript + `
 -- checks it.`
 
 const revokeScript = `-- Stop the service first, then run in SSMS:
-REVOKE VIEW ANY DATABASE FROM [NT SERVICE\UnravisBlackboxSql];
-REVOKE VIEW SERVER PERFORMANCE STATE FROM [NT SERVICE\UnravisBlackboxSql];
--- SQL Server 2019 and older have no VIEW SERVER PERFORMANCE STATE: the grant
--- used VIEW SERVER STATE there. Revoke whichever right was granted (uncomment
--- the matching line and remove the other):
--- REVOKE VIEW SERVER STATE FROM [NT SERVICE\UnravisBlackboxSql];
-DROP LOGIN [NT SERVICE\UnravisBlackboxSql];`
+-- Safe to run again: when the login is already gone there is nothing to do and no error.
+IF EXISTS (SELECT 1 FROM sys.server_principals WHERE name = N'NT SERVICE\UnravisBlackboxSql')
+BEGIN
+    REVOKE VIEW ANY DATABASE FROM [NT SERVICE\UnravisBlackboxSql];
+    REVOKE VIEW SERVER PERFORMANCE STATE FROM [NT SERVICE\UnravisBlackboxSql];
+    -- SQL Server 2019 and older have no VIEW SERVER PERFORMANCE STATE: the grant
+    -- used VIEW SERVER STATE there. Revoke whichever right was granted (uncomment
+    -- the matching line and remove the other):
+    -- REVOKE VIEW SERVER STATE FROM [NT SERVICE\UnravisBlackboxSql];
+    DROP LOGIN [NT SERVICE\UnravisBlackboxSql];
+END;`
