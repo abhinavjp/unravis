@@ -331,7 +331,7 @@ func TestServersPlanTable(t *testing.T) {
 			if v, ok := tc.extra["sinceHours"]; ok {
 				wantSince = float64(v.(int))
 			}
-			if len(sent) != 5 || sent["kind"] != "iis" || sent["sinceHours"] != wantSince || sent["pattern"] != tc.extra["pattern"] && !(sent["pattern"] == "" && tc.extra["pattern"] == nil) {
+			if len(sent) != 5 || sent["kind"] != "iis" || sent["sinceHours"] != wantSince || sent["pattern"] != tc.extra["pattern"] && (sent["pattern"] != "" || tc.extra["pattern"] != nil) {
 				t.Errorf("plan body: %v", sent)
 			}
 		})

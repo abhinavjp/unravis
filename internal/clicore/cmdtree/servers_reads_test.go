@@ -103,7 +103,7 @@ func srvNoSecrets(t *testing.T, where, text string) {
 	}
 }
 
-func TestServersListTable(t *testing.T) {
+func TestBL952ServersListTable(t *testing.T) {
 	d := newSrvDash()
 	o := newSrvOwner(t, d)
 	r := o.run("servers", "list")
@@ -160,7 +160,7 @@ func TestServersListNoneSaved(t *testing.T) {
 	}
 }
 
-func TestServersBrowseTable(t *testing.T) {
+func TestBL952ServersBrowseTable(t *testing.T) {
 	d := newSrvDash()
 	o := newSrvOwner(t, d)
 	r := o.run("servers", "browse", "--id", srvCLIID, "--machine", "web1", "--dir", srvWinDir)
@@ -205,7 +205,7 @@ func TestServersBrowseCutAt200(t *testing.T) {
 	}
 }
 
-func TestServersPlanFits(t *testing.T) {
+func TestBL952ServersPlanFits(t *testing.T) {
 	d := newSrvDash()
 	o := newSrvOwner(t, d)
 	r := o.run("servers", "plan", "--id", srvCLIID, "--kind", "iis", "--dir", srvWinDir, "--pattern", "u_ex*.log", "--since-hours", "24")
@@ -346,7 +346,7 @@ func TestServersReadsNeedTheirFlags(t *testing.T) {
 }
 
 // The three verbs are read-only: the dashboard sees only GET /api/servers and the browse and plan POSTs, never a pull, a pin or a write.
-func TestServersReadsTouchOnlyTheReadRoutes(t *testing.T) {
+func TestBL952ServersReadsTouchOnlyTheReadRoutes(t *testing.T) {
 	d := newSrvDash()
 	o := newSrvOwner(t, d)
 	o.run("servers", "list")

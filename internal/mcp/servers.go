@@ -199,7 +199,7 @@ func srvFailure(_ int, body []byte) error {
 		Reason string `json:"reason"`
 	}
 	if json.Unmarshal(body, &f) != nil {
-		return nil
+		return nil //nolint:nilerr // a body that is not the failure shape is left to the bridge's own status handling
 	}
 	r, ok := srvReasons[f.Reason]
 	if !ok {
