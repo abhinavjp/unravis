@@ -137,8 +137,8 @@ func TestServersReadsRunTheMCPTools(t *testing.T) {
 	}})
 	for _, tc := range []struct{ op, tool, args string }{
 		{"servers.list", "servers_list", ``},
-		{"servers.browse", "servers_browse", `{"id":"srv-0123456789abcdef01234567","dir":"/var/log"}`},
-		{"servers.plan", "servers_plan", `{"id":"srv-0123456789abcdef01234567","kind":"iis","dir":"D:\\Logs","sinceHours":24}`},
+		{"servers.browse", "servers_browse", `{"id":"srv-0123456789abcdef01234567","dir":"/var/log"}`},                          // winok: opaque text for a fake route
+		{"servers.plan", "servers_plan", `{"id":"srv-0123456789abcdef01234567","kind":"iis","dir":"D:\\Logs","sinceHours":24}`}, // winok: opaque text for a fake route
 	} {
 		if r := op(t, h, tc.op, tc.args); !r.OK {
 			t.Fatalf("%s: %+v", tc.op, r)
@@ -147,7 +147,7 @@ func TestServersReadsRunTheMCPTools(t *testing.T) {
 	if got := strings.Join(tools, ","); got != "servers_list,servers_browse,servers_plan" {
 		t.Errorf("tools %s", got)
 	}
-	if seen[2] != `{"id":"srv-0123456789abcdef01234567","kind":"iis","dir":"D:\\Logs","sinceHours":24}` {
+	if seen[2] != `{"id":"srv-0123456789abcdef01234567","kind":"iis","dir":"D:\\Logs","sinceHours":24}` { // winok: opaque text for a fake route
 		t.Errorf("args were changed: %s", seen[2])
 	}
 	for _, code := range []clicore.Code{clicore.CodeOwnerBusy, clicore.CodeUpstreamUnavailable, clicore.CodeNotFound} {

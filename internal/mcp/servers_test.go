@@ -79,7 +79,7 @@ func (f *srvFake) entry() map[string]any {
 		"id": srvTestID, "name": f.text + "UK-01", "host": f.text + "uk01.example.test", "port": 22, "os": "linux",
 		"user": "PLANTED-USER", "auth": "key", "hasSecret": true, "secret": "sealed:v1:PLANTED", "hostKey": "SHA256:PLANTEDFINGERPRINT",
 		"hostKeyPinnedAt": "2026-11-20T09:00:00Z", "transports": []string{"ssh", "salt"}, "minionIds": []string{f.text + "web1", "web2"}, "saltSudo": true,
-		"folders":      map[string][]string{"iis": {f.text + `C:\inetpub\logs`}, "blackbox": {"/var/blackbox"}},
+		"folders":      map[string][]string{"iis": {f.text + `C:\inetpub\logs`}, "blackbox": {"/var/blackbox"}}, // winok: opaque text for a fake route, never a path on this machine
 		"blackboxAddr": "10.9.8.7:7788", "blackboxId": "PLANTED-BBKEY", "addedAt": "2026-11-01T08:00:00Z", "running": "PLANTED-RUNNING",
 	}
 }
@@ -109,10 +109,10 @@ func (f *srvFake) serve(w http.ResponseWriter, r *http.Request) {
 			close(enter)
 			<-block
 		}
-		out = map[string]any{"dir": f.text + `C:\inetpub\logs`, "files": f.files()}
+		out = map[string]any{"dir": f.text + `C:\inetpub\logs`, "files": f.files()} // winok: opaque text for a fake route
 	case "POST /api/servers/" + srvTestID + "/plan":
 		files := f.files()
-		out = map[string]any{"kind": "iis", "dir": f.text + `C:\inetpub\logs`, "files": files, "skipped": []any{map[string]any{"name": f.text + "old.log", "reason": f.text + "older than the time range"}}, "bytes": 303, "problem": f.problm}
+		out = map[string]any{"kind": "iis", "dir": f.text + `C:\inetpub\logs`, "files": files, "skipped": []any{map[string]any{"name": f.text + "old.log", "reason": f.text + "older than the time range"}}, "bytes": 303, "problem": f.problm} // winok: opaque text for a fake route
 	default:
 		w.WriteHeader(404)
 		return
@@ -126,11 +126,11 @@ func srvArgsOf(m map[string]any) json.RawMessage {
 }
 
 func srvBrowseArgs() json.RawMessage {
-	return srvArgsOf(map[string]any{"id": srvTestID, "dir": `C:\inetpub\logs`})
+	return srvArgsOf(map[string]any{"id": srvTestID, "dir": `C:\inetpub\logs`}) // winok: opaque text for a fake route
 }
 
 func srvPlanArgs(extra map[string]any) json.RawMessage {
-	m := map[string]any{"id": srvTestID, "kind": "iis", "dir": `C:\inetpub\logs`}
+	m := map[string]any{"id": srvTestID, "kind": "iis", "dir": `C:\inetpub\logs`} // winok: opaque text for a fake route
 	for k, v := range extra {
 		m[k] = v
 	}
@@ -282,7 +282,7 @@ func TestServersBrowseTable(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newSrvFake(t)
 			f.nFiles = tc.nFiles
-			args := map[string]any{"id": srvTestID, "dir": `C:\inetpub\logs`}
+			args := map[string]any{"id": srvTestID, "dir": `C:\inetpub\logs`} // winok: opaque text for a fake route
 			if tc.machine != "" {
 				args["machine"] = tc.machine
 			}
@@ -294,7 +294,7 @@ func TestServersBrowseTable(t *testing.T) {
 			if err := json.Unmarshal([]byte(f.bodies["POST /api/servers/"+srvTestID+"/browse"]), &sent); err != nil {
 				t.Fatal(err)
 			}
-			if len(sent) != 2 || sent["dir"] != `C:\inetpub\logs` || sent["machine"] != tc.machine {
+			if len(sent) != 2 || sent["dir"] != `C:\inetpub\logs` || sent["machine"] != tc.machine { // winok: opaque text for a fake route
 				t.Errorf("browse body: %v", sent)
 			}
 		})
