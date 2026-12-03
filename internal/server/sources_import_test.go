@@ -206,6 +206,27 @@ func TestImportListStopsAtTheLinkLimitWithoutEvicting(t *testing.T) {
 	}
 }
 
+// A single add that lands between the import's count and its write must not make the import evict an older link: the write itself
+// refuses when the list is full, and the entry is reported as capacity.
+func TestImportListNeverEvictsWhenAnotherAddFillsTheListFirst(t *testing.T) {
+	e := newImportEnv(t)
+	for i := 0; i < sourcelinks.MaxLinks-1; i++ {
+		e.links.links = append(e.links.links, namedLink("saved-1", "db"+strconv.Itoa(i), "kept-"+strconv.Itoa(1000+i)))
+	}
+	oldest := e.links.links[0]
+	e.links.beforeNoEvict = func() {
+		e.links.links = append(e.links.links, namedLink("saved-1", "racer", "racer-source"))
+	}
+	code, a, body := e.post(t, true, ent(1, "new-one", "saved-1", "fresh", "audit"))
+	if code != http.StatusOK || !equalStrings(statuses(a), []string{"capacity"}) {
+		t.Fatalf("%d %v %s", code, statuses(a), body)
+	}
+	got, _ := e.links.List()
+	if len(got) != sourcelinks.MaxLinks || got[0] != oldest {
+		t.Fatalf("%d links, oldest kept = %v", len(got), got[0] == oldest)
+	}
+}
+
 func TestImportListRefusesAPasswordFieldAndNeverEchoesOrLogsASecret(t *testing.T) {
 	e := newImportEnv(t)
 	for _, field := range []string{"password", "uri", "connectionString", "token", "secret"} {

@@ -192,7 +192,10 @@ func (h *handler) planImport(res *importListResult, e sourcelist.Entry, saved []
 	if !apply {
 		return importValid, "Would be saved.", withLink(links, prior, link)
 	}
-	if err := h.links.Add(link); err != nil {
+	if err := h.links.AddNoEvict(link); err != nil {
+		if errors.Is(err, sourcelinks.ErrFull) {
+			return importCapacity, "The saved source list is full (" + strconv.Itoa(sourcelinks.MaxLinks) + "). Remove sources in the app, then import again.", links
+		}
 		return importFailed, "The source could not be saved. The saved list was left unchanged.", links
 	}
 	return importSaved, "Saved. It opens the next time Unravis starts or tracing starts.", withLink(links, prior, link)
