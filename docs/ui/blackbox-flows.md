@@ -86,7 +86,7 @@ Fidelity pass (2026-12-03, BACKLOG items BBFLOW-0 to -18, BBCHK-3 and BBWHY-1). 
 | Name rule message and dashed offer in the Place wizard and the Add form | Built (BBFLOW-1) | Match |
 | Zip file built: four numbered steps | Built (BBFLOW-16) | Match |
 | Change on a card opens the step with today's values | Built (BBFLOW-13) | Match |
-| Section heading "Databases", "Check all three" label, extra "Use bad-name?" test button | Real app says "Connections" and "Check all three sources" or similar; the test button is a prototype aid | Deliberate difference |
+| Section heading "Databases" and an extra "Use bad-name?" test button | Real app says "Connections" (the "Check all three" button reads the same on both); the test button is a prototype aid | Deliberate difference |
 | Connections rows carry the recorder's report and the Set it up button | Real rows only check; the recorder's report and Change/Manage sit on the three cards | Deliberate difference, logged as BBFLOW-19 |
 | Server and Port Check box for SQL Server on another server (wizard) | Real wizard picks a saved connection | Logged as BBFLOW-20 |
 | Redis and MongoDB Set it up for another server | Not built; saved sign-ins for another server do not exist | Logged as BBFLOW-21 |
