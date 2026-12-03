@@ -455,3 +455,48 @@ func TestAppStartOtherSessionSaysWhatToDo(t *testing.T) {
 		t.Errorf("14: %+v", r)
 	}
 }
+
+// A starting owner can be seen while its locator is unreadable for a moment: the wait goes on and the owner is the answer when it comes;
+// an owner that never becomes readable is reported as that, not as a timeout.
+func TestAppStartWaitsThroughAnUnreadableLocator(t *testing.T) {
+	fastApp(t)
+	o := newOwner(t, nil)
+	o.down()
+	real := o.attacher()
+	looks := 0
+	flaky := clicore.Attacher{RunDir: real.RunDir, Prober: real.Prober, Dial: real.Dial}
+	var out, errb strings.Builder
+	s := &starter{pid: 9999, exit: make(chan int, 1)}
+	s.do = o.up
+	attach := func(ctx context.Context) (*clicore.Session, *clicore.Error) {
+		looks++
+		if looks >= 2 && looks < 5 {
+			return nil, clicore.NewError(clicore.CodeEndpointUnavailable, "The file that says where Unravis runs could not be read.", "Restart Unravis.")
+		}
+		return flaky.Attach(ctx)
+	}
+	code := Run(context.Background(), []string{"app", "start", "--headless", "--json"}, IO{In: strings.NewReader(""), Out: &out, Err: &errb, Getenv: func(string) string { return "" },
+		Exe: func() (string, error) { return testExe, nil }, Attach: attach, StartHeadless: s.start})
+	if code != 0 || !strings.Contains(out.String(), `"pid":4242`) {
+		t.Errorf("transient unreadable locator ended the wait: code %d out %q err %q", code, out.String(), errb.String())
+	}
+	if looks < 5 {
+		t.Errorf("looked %d times, want at least 5", looks)
+	}
+
+	// never readable: the last answer is the error
+	o = newOwner(t, nil)
+	o.down()
+	var out2, err2 strings.Builder
+	code = Run(context.Background(), []string{"app", "start", "--headless", "--json"}, IO{In: strings.NewReader(""), Out: &out2, Err: &err2, Getenv: func(string) string { return "" },
+		Exe: func() (string, error) { return testExe, nil }, StartHeadless: (&starter{pid: 1}).start,
+		Attach: func(context.Context) (*clicore.Session, *clicore.Error) {
+			if looks++; looks%2 == 0 {
+				return nil, clicore.NewError(clicore.CodeEndpointUnavailable, "The file that says where Unravis runs could not be read.", "Restart Unravis.")
+			}
+			return nil, clicore.NewError(clicore.CodeAppNotRunning, "Unravis is not running.", "")
+		}})
+	if code == 0 || !strings.Contains(err2.String(), "ENDPOINT_UNAVAILABLE") {
+		t.Errorf("never readable: code %d err %q", code, err2.String())
+	}
+}

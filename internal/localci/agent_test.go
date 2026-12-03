@@ -525,7 +525,8 @@ func childMain(mode string) int {
 		}
 		return 0
 	case "stdin":
-		// wait for the parent to close stdin, then end the way run-item does
+		// say that the child is up and reading, then wait for the parent to close stdin and end the way run-item does
+		_ = os.WriteFile(filepath.Join(state, "child-ready"), nil, 0o600) //nolint:gosec // a test helper writing into the test's own temp dir
 		buf := make([]byte, 16)
 		for {
 			if _, err := os.Stdin.Read(buf); err != nil {
@@ -574,8 +575,18 @@ func TestExecRunnerReadsTheChildsOutcome(t *testing.T) {
 func TestExecRunnerClosesStdinToStopAChildGracefully(t *testing.T) {
 	state := t.TempDir()
 	er := childRunner(t, state, "stdin")
+	er.Grace = 30 * time.Second // the child is given time to start and answer even on a loaded runner; it must not be killed
 	ctx, cancel := context.WithCancel(context.Background())
-	go func() { time.Sleep(300 * time.Millisecond); cancel() }()
+	go func() {
+		// stop it only once the child is reading stdin: a cold start of the test binary can take longer than any fixed pause
+		for deadline := time.Now().Add(time.Minute); time.Now().Before(deadline); {
+			if _, err := os.Stat(filepath.Join(state, "child-ready")); err == nil {
+				break
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+		cancel()
+	}()
 	out, err := er.Run(ctx, Request{ID: "q-test-1"})
 	if err != nil || out.Conclusion != "cancelled" || out.Reason != "stdin closed" {
 		t.Fatalf("%+v %v", out, err)

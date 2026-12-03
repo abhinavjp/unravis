@@ -576,6 +576,8 @@
             <p>{item.state.detail}</p>
             <p class="bb-next">{nextLineFor(item.state, item.thisPc, item.kind, techCards(item, thisPc, (iso) => shownTime(iso, timeZone.zone)))}</p>
             {#if footnote(item)}<p class="bb-note bb-foot">{footnote(item)}</p>{/if}
+            <!-- Why you see this: right under the headline, before the sections it explains (as in the approved prototype). -->
+            <WhyLine thisPc={item.thisPc} surface="status" />
             <ConnectionsSection {item} {thisPc} onSetUp={setUpConnection} />
             <dl class="bb-facts">
               <div><dt>{T.rowReachedBy}</dt><dd>{kindWord(item)}: {item.location}</dd></div>

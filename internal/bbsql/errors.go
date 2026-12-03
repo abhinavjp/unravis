@@ -111,11 +111,18 @@ const (
 	ReasonLogin   = "login"   // the Windows login was denied
 	ReasonTimeout = "timeout" // a connect or dial guard ran out
 	ReasonQuery   = "query"   // connected, but a statement failed or its budget ran out
+	ReasonRights  = "rights"  // the login lacks a permission, or has more rights than the recorder allows
 	ReasonOther   = "other"
 )
 
 // FailReasons lists the closed set, in the order documents show it.
-var FailReasons = []string{ReasonConnect, ReasonTLS, ReasonLogin, ReasonTimeout, ReasonQuery, ReasonOther}
+var FailReasons = []string{ReasonConnect, ReasonTLS, ReasonLogin, ReasonTimeout, ReasonQuery, ReasonRights, ReasonOther}
+
+// ValidCode reports whether s is one of the package's fixed public codes.
+func ValidCode(s string) bool {
+	_, ok := reasonByCode[s]
+	return ok
+}
 
 // ValidReason reports whether s is one of the closed reason words.
 func ValidReason(s string) bool {
@@ -139,11 +146,11 @@ var reasonByCode = map[string]string{
 	CodeQuery:           ReasonQuery,
 	CodeLoginFailed:     ReasonLogin,
 	CodeDatabase:        ReasonLogin,
-	CodePermission:      ReasonOther,
+	CodePermission:      ReasonRights,
 	CodeConnectTimeout:  ReasonTimeout,
 	CodeNetwork:         ReasonConnect,
 	CodeTLS:             ReasonTLS,
-	CodeTooManyRights:   ReasonOther,
+	CodeTooManyRights:   ReasonRights,
 	CodeDiskLow:         ReasonOther,
 	CodeFailed:          ReasonOther,
 	CodeFolder:          ReasonOther,
@@ -163,9 +170,15 @@ func ReasonOf(err error, connectPhase bool) string {
 	if err == nil {
 		return ""
 	}
-	r, ok := reasonByCode[Classify(err).Code]
+	code := Classify(err).Code
+	r, ok := reasonByCode[code]
 	if !ok {
 		r = ReasonOther
+	}
+	// A failed rights proof is "rights" unless its public code already says the
+	// login was refused or the server did not answer.
+	if IsCeilingFailure(err) && code != CodeLoginFailed && code != CodeTimeout && r != ReasonTimeout && r != ReasonConnect && r != ReasonLogin {
+		r = ReasonRights
 	}
 	if !connectPhase && (r == ReasonConnect || r == ReasonTimeout) {
 		return ReasonQuery

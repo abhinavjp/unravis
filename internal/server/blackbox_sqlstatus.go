@@ -24,7 +24,7 @@ type bbSQLStatusDoc struct {
 
 var (
 	bbSQLStates  = map[string]bool{"ok": true, "needs-grant": true, "waiting": true, "turned-off": true, "starting": true, "unknown": true}
-	bbSQLReasons = map[string]bool{"connect": true, "tls": true, "login": true, "timeout": true, "query": true, "other": true}
+	bbSQLReasons = map[string]bool{"connect": true, "tls": true, "login": true, "timeout": true, "query": true, "rights": true, "other": true}
 )
 
 const (

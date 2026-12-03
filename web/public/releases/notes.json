@@ -2,6 +2,25 @@
   "schema": 1,
   "releases": [
     {
+      "version": "0.1.0-rc.80",
+      "date": "2026-12-03",
+      "headline": "The Blackbox screens now match the approved design more closely.",
+      "highlights": [
+        {
+          "label": "Blackbox",
+          "text": "The \"Why you see this\" line now sits right under the Blackbox status headline, before the database connections."
+        }
+      ],
+      "changes": [
+        "In the Blackbox setup, the list of SQL figures that are read is tucked behind a \"Show the figures that are read\" fold, so the step starts short.",
+        "Blackbox flows: fidelity pass against the approved prototype",
+        "What's new: Blackbox fidelity fixes",
+        "Fix two Go test flakes that kept develop push CI red (app start wait, localci stdin test)",
+        "blackbox test: stop the recorder only after samples were really taken",
+        "secretscrub test: allow the hostile-input speed check more time under the race detector"
+      ]
+    },
+    {
       "version": "0.1.0-rc.79",
       "date": "2026-12-03",
       "headline": "The Blackbox screens now speak with one voice and check your databases in one place.",

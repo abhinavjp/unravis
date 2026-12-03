@@ -62,10 +62,11 @@ test('every Blackbox pop-up mounts the one Why line, and the cards mount help an
     assert.match(read('src', 'components', f + '.svelte'), /<WhyLine thisPc=\{true\} surface="connect" \/>/, f);
   }
   const cards = read('src', 'components', 'BlackboxStatusCards.svelte');
-  assert.match(cards, /<WhyLine thisPc=\{item\.thisPc\} surface="status" \/>/);
   assert.match(cards, /\{#if c\.help\}<CardHelp db=\{c\.help\} scripts=\{helpScripts\} \/>\{\/if\}/);
   assert.match(cards, /data-card-change=\{c\.change\}/);
   const panel = read('src', 'components', 'BlackboxPanel.svelte');
+  // The status line sits under the headline, before the Connections section it explains (fidelity pass against the approved prototype).
+  assert.match(panel, /<WhyLine thisPc=\{item\.thisPc\} surface="status" \/>\s*<ConnectionsSection/);
   assert.match(panel, /<WhyLine thisPc=\{current\.thisPc\} surface="apply" \/>/);
   assert.match(panel, /helpScripts=\{list\?\.helpScripts\}/);
   assert.match(panel, /<ChangeStep db=\{changeDb\} found=\{thisPc\.settings\}/);

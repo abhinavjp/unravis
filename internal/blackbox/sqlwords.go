@@ -38,6 +38,9 @@ type SQLWords struct {
 	LastOK    *time.Time `json:"lastOK,omitempty"`
 	// Reason is the closed-set word of the last failed connect (connect, tls, login, timeout, query, other), empty when there is none (BL-811).
 	Reason string `json:"reason,omitempty"`
+	// Code is the fixed public code of the last failure (for example login-failed, permission, too-many-rights) and FailedAt its UTC time; both are omitted when empty.
+	Code     string     `json:"code,omitempty"`
+	FailedAt *time.Time `json:"failedAt,omitempty"`
 }
 
 // ReadSQLStatus reads the SQL runner's public status for the Blackbox at folder (see readSQLStatus for the rules).
@@ -46,7 +49,7 @@ func ReadSQLStatus(folder string, now time.Time) SQLStatus { return readSQLStatu
 // DescribeSQL turns the service state and the runner's public status into plain words. svcErr is a failure to read the
 // service state. It is a pure function so the whole table is testable on any platform.
 func DescribeSQL(svc SvcState, svcErr error, run SQLStatus) SQLWords {
-	w := SQLWords{Service: svc.String(), Runner: run, LastOK: run.LastOK, Reason: run.Reason}
+	w := SQLWords{Service: svc.String(), Runner: run, LastOK: run.LastOK, Reason: run.Reason, Code: run.Code, FailedAt: run.FailedAt}
 	if svcErr != nil {
 		w.Service = "unknown"
 		w.State, w.Say = SQLWordUnknown, "The SQL service could not be read. Run this as an administrator."
@@ -68,8 +71,22 @@ func DescribeSQL(svc SvcState, svcErr error, run SQLStatus) SQLWords {
 		switch {
 		case run.State == "denied":
 			w.State = SQLWordNeedsGrant
-			w.Say = "SQL refused the login. Run the grant in SSMS, then enable-sql."
-			w.Next, w.ShowGrant = "enable-sql", true
+			w.Next = "enable-sql"
+			reason := run.Reason
+			if reason != "" && !bbsql.ValidReason(reason) {
+				reason = bbsql.ReasonOther
+			}
+			switch reason {
+			case "":
+				w.Say = "The SQL reader is latched off as denied, with no reason saved (an older version or a restart). Run enable-sql once; if it stops again the reason shows here."
+				w.ShowGrant = true
+			case bbsql.ReasonLogin:
+				w.Say = "SQL refused the login. Run the grant in SSMS, then enable-sql."
+				w.ShowGrant = true
+			default:
+				w.Say = "The SQL reader latched itself off (reason " + reason + "). " + SQLReasonSay(reason) + " Then enable-sql."
+				w.ShowGrant = reason == bbsql.ReasonRights // a missing permission or too many rights is fixed by the grant
+			}
 		case run.State == "auto-off":
 			w.State = SQLWordTurnedOff
 			w.Say = "The SQL reader turned itself off after repeated failures. Fix the cause, then enable-sql."
@@ -108,6 +125,8 @@ func SQLReasonSay(reason string) string {
 		return "The server did not answer the connection in time."
 	case bbsql.ReasonQuery:
 		return "Connected, but a check could not finish."
+	case bbsql.ReasonRights:
+		return "The SQL login is missing a permission the recorder needs, or has more rights than it allows. Check the grant."
 	case bbsql.ReasonOther:
 		return "The reader stopped for another reason."
 	}
