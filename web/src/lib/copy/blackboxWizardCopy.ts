@@ -190,6 +190,8 @@ export const BBW_TEXT = {
   // Two sentences, one per case (BBFLOW-17): the "nothing to choose" one is used only when the screen offers no choice.
   'sql.allRecorded': (n: number): string => 'All ' + n + ' figures are recorded. There is nothing to choose here.',
   'sql.allRecordedChoose': (n: number): string => 'All ' + n + ' figures are recorded on their own. The only thing to choose is how far to look beyond them.',
+  // The figures themselves sit behind one fold so the one choice on this step (the starting point) is on screen first (BBFLOW-19 fidelity pass).
+  'sql.showFigures': (n: number): string => 'Show the ' + n + ' figures that are read',
   'sql.automaticPc': 'Recorded on its own if SQL Server runs on this PC.',
   'sql.automaticPack': 'Recorded on its own if SQL Server runs on the server.',
   'sql.hostOnly': 'Windows supplies these figures for each SQL Server instance it finds. No SQL login is used.',
@@ -358,6 +360,7 @@ export function blackboxWizardCopyEntries(): LintEntry[] {
     'review.fixAt': BBW_TEXT['review.fixAt']('Folder'),
     'sql.allRecorded': BBW_TEXT['sql.allRecorded'](12),
     'sql.allRecordedChoose': BBW_TEXT['sql.allRecordedChoose'](12),
+    'sql.showFigures': BBW_TEXT['sql.showFigures'](12),
     'review.watchText': BBW_TEXT['review.watchText'](['PoolA', 'PoolB'], ['SvcOne']),
     'review.setText': BBW_TEXT['review.setText']('Recommended', 29, 30),
     'review.keepText': BBW_TEXT['review.keepText'](7, 2, 10),

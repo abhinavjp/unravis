@@ -4,7 +4,6 @@
   import { BBS_TEXT as T } from '../lib/copy/blackboxStatusCopy';
   import { BBY_TEXT as Y } from '../lib/copy/blackboxWhyCopy';
   import CardHelp from './BlackboxCardHelp.svelte';
-  import WhyLine from './BlackboxWhyLine.svelte';
   import { timeZone } from '../lib/timeZone.svelte';
   import { TOUR_TEXT as TT } from '../lib/copy/blackboxTourCopy';
   import { startFullTour } from '../lib/blackboxTourRun.svelte';
@@ -26,7 +25,6 @@
 {#if parts.length}
   <p class="bbs-strip" data-tour="recording-status" role="group" aria-label={T.stripLabel}>{#each parts as p, i (i)}{#if i > 0}<span class="bbs-dot" aria-hidden="true">·</span>{/if}<span>{p}</span>{/each}</p>
 {/if}
-<WhyLine thisPc={item.thisPc} surface="status" />
 {#if cards.length}
   <section class="bbs-cards" data-tour="recording-status" aria-labelledby="bbs-cards-title">
     <h3 id="bbs-cards-title">{T.cardsTitle}</h3>
