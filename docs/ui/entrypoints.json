@@ -253,7 +253,7 @@
     "completion": {"cli":"completion"},
     "doctor": {"cli":"doctor"},
     "schema": {"cli":"schema"},
-    "sources import-list": {"cli":"sources import-list", "internal":"The command is sources import-list; its operation is named sources.import, which the completeness check reads as the verb `sources import`."},
+    "sources import-list": {"cli":"sources import-list", "internal":"CLI command sources import-list (op sources.import); listed so the completeness check finds the verb `sources import`."},
     "sources list": {"cli":"sources list"},
     "version": {"cli":"version"}
   },

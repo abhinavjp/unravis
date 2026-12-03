@@ -2,7 +2,9 @@ package clisrv
 
 import (
 	"context"
+	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -136,6 +138,65 @@ func TestSourcesImportFixedErrors(t *testing.T) {
 	h := Handler(Deps{Backend: echo(), Info: func() Info { return Info{} }, Logf: func(string, ...any) {}})
 	if r := op(t, h, "sources.import", `{"entries":[{"pos":1,"name":"norfolk-live","connection":"a","database":"d","collection":"c"}]}`); r.OK || r.Error.Code != "ENDPOINT_UNAVAILABLE" {
 		t.Errorf("no write path: %s", r.Raw)
+	}
+}
+
+// Nothing a list file carries reaches a log line: the handler's own log, the standard logger the dashboard writes to, or an error.
+func TestSourcesImportNeverLogsASecret(t *testing.T) {
+	var logged strings.Builder
+	logf := func(format string, args ...any) { logged.WriteString(fmt.Sprintf(format, args...) + "\n") }
+	var std strings.Builder
+	prevWriter, prevFlags := log.Writer(), log.Flags()
+	log.SetOutput(&std)
+	t.Cleanup(func() { log.SetOutput(prevWriter); log.SetFlags(prevFlags) })
+
+	dir := t.TempDir()
+	store, err := hist.New(filepath.Join(dir, "connections.dat"), storetest.RandomProtector())
+	if err != nil {
+		t.Fatal(err)
+	}
+	links, err := sourcelinks.New(filepath.Join(dir, "sourcelinks.dat"), storetest.RandomProtector())
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved, err := store.Remember("Norfolk prod", audit.ConnectionInput{URI: "mongodb://db.example:27017", Username: "reader", Password: importSecret, AuthSource: "admin", TLSMode: "system"}, "audit", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dash := dashboard.New(audit.NewDemo(time.Now().UTC()), nil, caseToken, false, dashboard.WithHistory(store), dashboard.WithSourceLinks(links))
+	h := Handler(Deps{Backend: echo(), InternalPost: NewInternalPOST(dash, caseToken), Info: func() Info { return Info{PID: 42, Gen: "133", AppVersion: "1.2.3", Owner: "app"} }, Logf: logf})
+	failing := Handler(Deps{Backend: echo(), InternalPost: func(context.Context, string, []byte) (int, []byte, error) {
+		return 500, []byte(`{"error":"` + importSecret + `"}`), fmt.Errorf("%s", importSecret)
+	}, Info: func() Info { return Info{} }, Logf: logf})
+
+	entry := func(conn, extra string) string {
+		return `{"apply":true,"entries":[{"pos":1,"name":"norfolk-live","connection":"` + conn + `","database":"payroll","collection":"audit"` + extra + `}]}`
+	}
+	for _, c := range []struct {
+		h    http.Handler
+		args string
+	}{
+		{h, entry(saved.Label, "")},
+		{h, entry(saved.Label, "")}, // already saved
+		{h, entry("mongodb://u:"+importSecret+"@h:1/x", "")},
+		{h, entry(saved.Label, `,"password":"`+importSecret+`"`)},
+		{h, `{"apply":true,"password":"` + importSecret + `","entries":[]}`},
+		{h, entry("no such connection "+importSecret, "")},
+		{failing, entry("a", "")},
+	} {
+		r := op(t, c.h, "sources.import", c.args)
+		if strings.Contains(r.Raw, importSecret) {
+			t.Errorf("the secret is in an answer: %s", r.Raw)
+		}
+	}
+	if logged.Len() == 0 {
+		t.Log("the handler logged nothing")
+	}
+	if strings.Contains(logged.String(), importSecret) {
+		t.Errorf("the secret is in the handler log: %s", logged.String())
+	}
+	if strings.Contains(std.String(), importSecret) {
+		t.Errorf("the secret is in the standard log: %s", std.String())
 	}
 }
 
