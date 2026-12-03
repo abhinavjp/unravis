@@ -19,6 +19,12 @@ import (
 
 const srvCLIID = "srv-0123456789abcdef01234567"
 
+// Folders of the monitored server are opaque text sent to a fake dashboard: nothing here opens them on this PC's disk.
+const (
+	srvWinDir  = `C:\inetpub\logs` // winok: opaque text for a fake route, never a path on this machine
+	srvUnixDir = "/var/blackbox"   // winok: opaque text for a fake route, never a path on this machine
+)
+
 // srvDash is the dashboard side: it answers the three Servers routes the tools may reach, and records what it was asked.
 type srvDash struct {
 	mu      sync.Mutex
@@ -37,7 +43,7 @@ func newSrvDash() *srvDash {
 		"id": srvCLIID, "name": "UK-01", "host": "uk01.example.test", "port": 22, "os": "linux",
 		"user": "PLANTED-USER", "auth": "key", "hasSecret": true, "secret": "sealed:v1:PLANTED", "hostKey": "SHA256:PLANTEDFINGERPRINT",
 		"hostKeyPinnedAt": "2026-11-20T09:00:00Z", "transports": []string{"ssh", "salt"}, "minionIds": []string{"web1", "web2"}, "saltSudo": true,
-		"folders":      map[string][]string{"iis": {`C:\inetpub\logs`}, "blackbox": {"/var/blackbox"}},
+		"folders":      map[string][]string{"iis": {srvWinDir}, "blackbox": {srvUnixDir}},
 		"blackboxAddr": "10.9.8.7:7788", "blackboxId": "PLANTED-BBKEY", "addedAt": "2026-11-01T08:00:00Z", "running": "",
 	}}
 	return d
@@ -71,9 +77,9 @@ func (d *srvDash) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "GET /api/servers":
 		out = map[string]any{"items": items}
 	case "POST /api/servers/" + srvCLIID + "/browse":
-		out = map[string]any{"dir": `C:\inetpub\logs`, "files": d.files()}
+		out = map[string]any{"dir": srvWinDir, "files": d.files()}
 	case "POST /api/servers/" + srvCLIID + "/plan":
-		out = map[string]any{"kind": "iis", "dir": `C:\inetpub\logs`, "files": d.files(), "bytes": 4608, "problem": problem,
+		out = map[string]any{"kind": "iis", "dir": srvWinDir, "files": d.files(), "bytes": 4608, "problem": problem,
 			"skipped": []any{map[string]any{"name": "old.log", "reason": "older than the time range"}}}
 	default:
 		w.WriteHeader(http.StatusNotFound)
@@ -105,7 +111,7 @@ func TestServersListTable(t *testing.T) {
 		t.Fatalf("%+v", r)
 	}
 	for _, want := range []string{"ID", "NAME", "HOST", "ROUTE", "MACHINES", "SIGN-IN", "HOST KEY", srvCLIID, "UK-01", "uk01.example.test", "web1, web2", "saved", "pinned",
-		"Direct SSH, or through the Salt master", "Saved folders", "SERVER", "KIND", "FOLDER", "iis", `C:\inetpub\logs`, "blackbox", "/var/blackbox"} {
+		"Direct SSH, or through the Salt master", "Saved folders", "SERVER", "KIND", "FOLDER", "iis", srvWinDir, "blackbox", srvUnixDir} {
 		if !strings.Contains(r.out, want) {
 			t.Errorf("table lacks %q:\n%s", want, r.out)
 		}
@@ -157,20 +163,21 @@ func TestServersListNoneSaved(t *testing.T) {
 func TestServersBrowseTable(t *testing.T) {
 	d := newSrvDash()
 	o := newSrvOwner(t, d)
-	r := o.run("servers", "browse", "--id", srvCLIID, "--machine", "web1", "--dir", `C:\inetpub\logs`)
+	r := o.run("servers", "browse", "--id", srvCLIID, "--machine", "web1", "--dir", srvWinDir)
 	if r.code != 0 {
 		t.Fatalf("%+v", r)
 	}
-	for _, want := range []string{`Folder C:\inetpub\logs on machine web1: 2 files.`, "NAME", "SIZE", "MODIFIED", "u_exa.log", "1.5 KiB", "u_exb.log", "3 KiB", "2026-12-01T10:00:00Z"} {
+	for _, want := range []string{"Folder " + srvWinDir + " on machine web1: 2 files.", "NAME", "SIZE", "MODIFIED", "u_exa.log", "1.5 KiB", "u_exb.log", "3 KiB", "2026-12-01T10:00:00Z"} {
 		if !strings.Contains(r.out, want) {
 			t.Errorf("table lacks %q:\n%s", want, r.out)
 		}
 	}
 	got := d.body["POST /api/servers/"+srvCLIID+"/browse"]
-	if !strings.Contains(got, `"machine":"web1"`) || !strings.Contains(got, `"dir":"C:\\inetpub\\logs"`) {
+	wantDir, _ := json.Marshal(srvWinDir)
+	if !strings.Contains(got, `"machine":"web1"`) || !strings.Contains(got, `"dir":`+string(wantDir)) {
 		t.Errorf("the dashboard was asked %q", got)
 	}
-	j := data(t, o.run("servers", "browse", "--id", srvCLIID, "--machine", "web1", "--dir", `C:\inetpub\logs`, "-o", "json"))
+	j := data(t, o.run("servers", "browse", "--id", srvCLIID, "--machine", "web1", "--dir", srvWinDir, "-o", "json"))
 	files, _ := j["files"].([]any)
 	if len(files) != 2 || files[0].(map[string]any)["size"] != float64(1536) || j["total"] != float64(2) || j["truncated"] != false {
 		t.Errorf("json: %v", j)
@@ -182,7 +189,7 @@ func TestServersBrowseEmptyFolder(t *testing.T) {
 	d := newSrvDash()
 	d.nFiles = 0
 	o := newSrvOwner(t, d)
-	r := o.run("servers", "browse", "--id", srvCLIID, "--dir", `C:\inetpub\logs`)
+	r := o.run("servers", "browse", "--id", srvCLIID, "--dir", srvWinDir)
 	if r.code != 0 || !strings.Contains(r.out, "The folder is empty.") {
 		t.Fatalf("%+v", r)
 	}
@@ -192,7 +199,7 @@ func TestServersBrowseCutAt200(t *testing.T) {
 	d := newSrvDash()
 	d.nFiles = 205
 	o := newSrvOwner(t, d)
-	r := o.run("servers", "browse", "--id", srvCLIID, "--dir", `C:\inetpub\logs`)
+	r := o.run("servers", "browse", "--id", srvCLIID, "--dir", srvWinDir)
 	if r.code != 0 || !strings.Contains(r.out, "205 files") || !strings.Contains(r.out, "cut at its limit (200 files)") {
 		t.Fatalf("%+v", r)
 	}
@@ -201,11 +208,11 @@ func TestServersBrowseCutAt200(t *testing.T) {
 func TestServersPlanFits(t *testing.T) {
 	d := newSrvDash()
 	o := newSrvOwner(t, d)
-	r := o.run("servers", "plan", "--id", srvCLIID, "--kind", "iis", "--dir", `C:\inetpub\logs`, "--pattern", "u_ex*.log", "--since-hours", "24")
+	r := o.run("servers", "plan", "--id", srvCLIID, "--kind", "iis", "--dir", srvWinDir, "--pattern", "u_ex*.log", "--since-hours", "24")
 	if r.code != 0 {
 		t.Fatalf("%+v", r)
 	}
-	for _, want := range []string{`Plan for iis folder C:\inetpub\logs: 2 files to copy, 4.5 KiB in all, 1 skipped.`, "It fits the limits", "Files a pull would copy:", "u_exa.log",
+	for _, want := range []string{"Plan for iis folder " + srvWinDir + ": 2 files to copy, 4.5 KiB in all, 1 skipped.", "It fits the limits", "Files a pull would copy:", "u_exa.log",
 		"Files a pull would skip:", "SKIPPED", "REASON", "old.log", "older than the time range", "Limits of one pull: 512 MiB for a file, 4 GiB for a job, 2000 files."} {
 		if !strings.Contains(r.out, want) {
 			t.Errorf("table lacks %q:\n%s", want, r.out)
@@ -217,7 +224,7 @@ func TestServersPlanFits(t *testing.T) {
 			t.Errorf("the dashboard was asked %q, lacks %s", got, want)
 		}
 	}
-	j := data(t, o.run("servers", "plan", "--id", srvCLIID, "--kind", "iis", "--dir", `C:\inetpub\logs`, "-o", "json"))
+	j := data(t, o.run("servers", "plan", "--id", srvCLIID, "--kind", "iis", "--dir", srvWinDir, "-o", "json"))
 	if j["fits"] != true || j["bytes"] != float64(4608) || j["fileCount"] != float64(2) || j["skippedCount"] != float64(1) {
 		t.Errorf("json: %v", j)
 	}
@@ -233,11 +240,11 @@ func TestServersPlanTooLargeIsData(t *testing.T) {
 	d := newSrvDash()
 	d.problem = "That is more than one pull may take (4 GiB). Narrow the time range."
 	o := newSrvOwner(t, d)
-	r := o.run("servers", "plan", "--id", srvCLIID, "--kind", "iis", "--dir", `C:\inetpub\logs`)
+	r := o.run("servers", "plan", "--id", srvCLIID, "--kind", "iis", "--dir", srvWinDir)
 	if r.code != 0 || !strings.Contains(r.out, "It does not fit: a pull would not run. That is more than one pull may take") {
 		t.Fatalf("%+v", r)
 	}
-	j := data(t, o.run("servers", "plan", "--id", srvCLIID, "--kind", "iis", "--dir", `C:\inetpub\logs`, "-o", "json"))
+	j := data(t, o.run("servers", "plan", "--id", srvCLIID, "--kind", "iis", "--dir", srvWinDir, "-o", "json"))
 	if j["fits"] != false || !strings.Contains(j["problem"].(string), "Narrow the time range") {
 		t.Errorf("json: %v", j)
 	}
@@ -246,7 +253,8 @@ func TestServersPlanTooLargeIsData(t *testing.T) {
 // The same arguments as one JSON object, from the input, give the same answer as the flags.
 func TestServersPlanFromARequest(t *testing.T) {
 	o := newSrvOwner(t, newSrvDash())
-	body := `{"id":"` + srvCLIID + `","kind":"iis","dir":"C:\\inetpub\\logs","sinceHours":12}`
+	dir, _ := json.Marshal(srvWinDir)
+	body := `{"id":"` + srvCLIID + `","kind":"iis","dir":` + string(dir) + `,"sinceHours":12}`
 	r := runOn(t, o.attacher(), body, nil, "servers", "plan", "--request", "-", "--json")
 	if j := data(t, r); j["fits"] != true {
 		t.Errorf("json: %v", j)
@@ -342,8 +350,8 @@ func TestServersReadsTouchOnlyTheReadRoutes(t *testing.T) {
 	d := newSrvDash()
 	o := newSrvOwner(t, d)
 	o.run("servers", "list")
-	o.run("servers", "browse", "--id", srvCLIID, "--dir", `C:\inetpub\logs`)
-	o.run("servers", "plan", "--id", srvCLIID, "--kind", "iis", "--dir", `C:\inetpub\logs`)
+	o.run("servers", "browse", "--id", srvCLIID, "--dir", srvWinDir)
+	o.run("servers", "plan", "--id", srvCLIID, "--kind", "iis", "--dir", srvWinDir)
 	want := "GET /api/servers,POST /api/servers/" + srvCLIID + "/browse,POST /api/servers/" + srvCLIID + "/plan"
 	if got := strings.Join(d.hits, ","); got != want {
 		t.Errorf("hits %s, want %s", got, want)
@@ -369,7 +377,7 @@ func TestServersReadsAreRateLimited(t *testing.T) {
 	}
 	// a minute later the window has moved on
 	bbClock.mu.Lock()
-	bbClock.t = bbClock.t.Add(2 * time.Minute)
+	bbClock.t = bbClock.t.Add(2 * time.Minute) // winok: a fake clock the test owns, not the wall clock
 	bbClock.mu.Unlock()
 	if r := o.run("servers", "list", "--json"); r.code != 0 {
 		t.Errorf("after the minute: %+v", r)

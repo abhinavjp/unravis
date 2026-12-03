@@ -731,7 +731,7 @@
       {
         "name": "servers_list",
         "summary": "List the servers saved in the Servers screen: host, how each is reached, its Salt machines, the folders saved for each kind of log, and whether sign-in and host key are saved. Asks no server.",
-        "data": "cached",
+        "data": "live",
         "readOnly": true,
         "needs": [
           "app",

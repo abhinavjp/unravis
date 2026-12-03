@@ -76,7 +76,7 @@ Names ending in * are required. Start with audit_get_guide, then audit_list_sour
   Read the event counts, crash dump names, gaps in the recording and markers of one Blackbox for a window.
   example: {"id":"bb-000000000000000000000000","start":"2026-12-01T09:00:00Z","end":"2026-12-01T10:00:00Z"}
   limits: window of at most 24 hours; at most 6 Blackbox calls a minute, one at a time. refuses: dump contents, read keys, folders and network addresses
-- servers_list() - cached - needs: app, servers
+- servers_list() - live - needs: app, servers
   List the servers saved in the Servers screen: host, how each is reached, its Salt machines, the folders saved for each kind of log, and whether sign-in and host key are saved. Asks no server.
   example: {}
   limits: at most 6 Servers calls a minute, one at a time. refuses: sign-in secrets, user names, host keys and recorder addresses
