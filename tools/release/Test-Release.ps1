@@ -369,6 +369,19 @@ try {
     Assert-That 'completeness: node missing is not ok and says why' ($v.Ok -eq $false -and $v.Message -match 'node is not installed') $v.Message
     $v = Get-CompletenessVerdict (Join-Path $cvRoot 'nowhere')
     Assert-That 'completeness: a missing checker is not ok' ($v.Ok -eq $false -and $v.Message -match 'is missing') $v.Message
+    $savedUe = $env:UNRAVIS_EXE
+    try {
+        Remove-Item Env:UNRAVIS_EXE -ErrorAction SilentlyContinue
+        Assert-That 'completeness: a tree with no cmd/audit-explorer builds no demo exe' ($null -eq (Get-CompletenessDemoExe $cvRoot))
+        $own = Join-Path $cvRoot 'own-demo.exe'; Set-Content -LiteralPath $own -Value 'x'
+        $env:UNRAVIS_EXE = $own
+        Assert-That 'completeness: a UNRAVIS_EXE that exists is used as it is' ((Get-CompletenessDemoExe $cvRoot) -eq $own)
+        Remove-Item Env:UNRAVIS_EXE -ErrorAction SilentlyContinue
+        & $setFake 0 '{questions:[]}' ''
+        $null = Get-CompletenessVerdict $cvRoot
+        Assert-That 'completeness: the verdict leaves UNRAVIS_EXE as it found it' (-not $env:UNRAVIS_EXE)
+    }
+    finally { if ($null -eq $savedUe) { Remove-Item Env:UNRAVIS_EXE -ErrorAction SilentlyContinue } else { $env:UNRAVIS_EXE = $savedUe } }
     foreach ($f in 'Promote-Develop.ps1', 'Release.ps1', 'Prepare-WhatsNew.ps1', 'Invoke-RcSlot.ps1') {
         $text = Get-Content -LiteralPath (Join-Path $PSScriptRoot $f) -Raw
         $hit = if ($f -eq 'Invoke-RcSlot.ps1') { $text -match 'PromoteCompletenessExit' } else { $text -match 'Get-CompletenessVerdict' }
