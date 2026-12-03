@@ -2,7 +2,7 @@ GET /	ui-only	window or tray only
 HEAD /	ui-only	window or tray only
 POST /api/activity	cli	audit.activity
 POST /api/analyze	ui-only	undecided, no plan item yet
-GET /api/blackbox	planned	OPS-14
+GET /api/blackbox	cli	blackbox.status
 POST /api/blackbox	ui-only	holds a secret
 POST /api/blackbox/check-connection	ui-only	holds a secret
 POST /api/blackbox/pack	planned	OPS-05
@@ -28,12 +28,12 @@ GET /api/blackbox/this-pc/targets	ui-only	window only, wizard pickers
 POST /api/blackbox/this-pc/update	planned	OPS-08
 POST /api/blackbox/validate	planned	OPS-14
 DELETE /api/blackbox/{id}	planned	OPS-14
-POST /api/blackbox/{id}/check	planned	OPS-14
+POST /api/blackbox/{id}/check	cli	blackbox.status
 GET /api/blackbox/{id}/diagnostics	planned	OPS-14
 POST /api/blackbox/{id}/host-reading	planned	OPS-14
 PUT /api/blackbox/{id}/key	ui-only	holds a secret
 POST /api/blackbox/{id}/reveal-key	ui-only	holds a secret
-POST /api/blackbox/{id}/series	planned	OPS-14
+POST /api/blackbox/{id}/series	cli	blackbox.series
 POST /api/breakdown	cli	audit.breakdown
 POST /api/call-trace	planned	OPS-13
 GET /api/cases	cli	cases.list

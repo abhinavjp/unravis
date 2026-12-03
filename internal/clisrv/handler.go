@@ -25,6 +25,14 @@ import (
 	"api-audit-explorer/internal/clicore"
 )
 
+// blackboxTools maps the three Blackbox read operations to the MCP tool each one runs on the owner's bridge. They have no tool column in
+// the capability matrix (the ten-tool catalog does not hold them), so the handler dispatches them by name.
+var blackboxTools = map[string]string{
+	"blackbox.status": "blackbox_get_status",
+	"blackbox.series": "blackbox_get_series",
+	"blackbox.events": "blackbox_get_events",
+}
+
 // Limits of the wire (spec 3.5).
 const (
 	MaxRequestBytes  = 1 << 20
@@ -233,6 +241,11 @@ func (s *server) run(parent context.Context, req request) (answer, int) {
 	switch {
 	case row.Tool != "":
 		data, cerr = s.d.Backend.Call(ctx, row.Tool, args)
+	case blackboxTools[req.Op] != "":
+		// The three read-only Blackbox verbs run the very tool code of the MCP bridge (blackbox_get_*), with its limits (a 24 hour window,
+		// 1 to 120 points, 1 to 4 groups, 6 calls a minute, one at a time) and its allow-list of fields: the bridge is shared, so the
+		// rate limit is shared with the person's own AI tool.
+		data, cerr = s.d.Backend.Call(ctx, blackboxTools[req.Op], args)
 	case req.Op == "app.status":
 		data, cerr = s.appStatus(args)
 	case req.Op == "app.stop":

@@ -20,11 +20,11 @@ import (
 // (an operation name that exists in internal/clicap) or "gap N: ..." where N is the gap number of the parity analysis. A "gap"
 // is work left, not a claim that something is mapped.
 var blackboxRouteMap = map[string]string{
-	"GET /api/blackbox":                    "gap 2: list the Blackboxes the app knows; read-only tool not built",
+	"GET /api/blackbox":                    "blackbox.status", // 'unravis blackbox status': the list, the same tool as blackbox_get_status
 	"POST /api/blackbox/validate":          "gap 11: settings-file validation is only in unravis-blackbox 'config validate'; no read-only unravis command",
-	"POST /api/blackbox/{id}/check":        "gap 1: a recorder status check; there is no 'blackbox status' command or tool yet",
+	"POST /api/blackbox/{id}/check":        "blackbox.status", // 'unravis blackbox status --id ID': the one check blackbox_get_status makes
 	"GET /api/blackbox/{id}/diagnostics":   "gap 1: recorder diagnostics; no status verb or tool yet",
-	"POST /api/blackbox/{id}/series":       "gap 3: downsampled series and the dump list; no series or dumps command or tool yet",
+	"POST /api/blackbox/{id}/series":       "blackbox.series", // 'unravis blackbox series' and 'blackbox events' read this route (blackbox_get_series, blackbox_get_events)
 	"POST /api/blackbox/{id}/host-reading": "gap 3: what happened at a time; no command or tool yet",
 	"GET /api/blackbox/this-pc":            "gap 1: find the recorder on this PC and its state; no status verb yet",
 }
