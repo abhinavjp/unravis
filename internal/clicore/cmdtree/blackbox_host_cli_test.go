@@ -22,7 +22,7 @@ func bbLiveSerie(newest time.Time) map[string]any {
 	}
 }
 
-func TestBlackboxHostFlagReadsByName(t *testing.T) {
+func TestBL963BlackboxHostFlagReadsByName(t *testing.T) {
 	d := newBBDash()
 	o := newBBOwner(t, d)
 	r := o.run("blackbox", "series", "--host", "Recorder A", "--start", bbStart, "--end", bbEnd, "--group", "host")
