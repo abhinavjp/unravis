@@ -8,6 +8,16 @@ import (
 
 // winok: pure functions, no files, no sleeps.
 
+// A name that fails the source-name rule is blanked by the entry check, so no caller can echo it: only a validated name is ever shown.
+func TestInvalidNameIsBlankedAndNeverEchoed(t *testing.T) {
+	for _, name := range []string{"mongodb://reader:" + sentinel + "@h", "Bad Name " + sentinel, strings.Repeat("a", 60) + sentinel, "ab\x01" + sentinel} {
+		got, problem := ValidateEntry(Entry{Name: name, Connection: "c", Database: "d", Collection: "x"})
+		if problem == "" || got.Name != "" || strings.Contains(problem, sentinel) {
+			t.Errorf("name %.12q: kept %q, problem %q", name, got.Name, problem)
+		}
+	}
+}
+
 const sentinel = "S3NTINEL-pa55w0rd-value"
 
 func mustParse(t *testing.T, doc string) []Row {

@@ -247,6 +247,19 @@ func TestImportListRefusesAnAddressInDatabaseOrLabelWithoutEchoingIt(t *testing.
 	}
 }
 
+// A name that fails the source-name rule is blanked in the answer (a direct post skips the command line's checks) and never logged.
+func TestImportListNeverEchoesAnInvalidName(t *testing.T) {
+	e := newImportEnv(t)
+	bad := "mongodb://reader:" + importSentinel + "@h"
+	code, a, body := e.post(t, true, ent(1, bad, "saved-1", "norfolk", "audit"), ent(2, "norfolk-live", "saved-1", "norfolk", "audit"))
+	if code != http.StatusOK || !equalStrings(statuses(a), []string{"invalid", "saved"}) {
+		t.Fatalf("%d %v %s", code, statuses(a), body)
+	}
+	if a.Results[0].Name != "" || strings.Contains(body, importSentinel) || strings.Contains(e.log.String(), importSentinel) {
+		t.Fatalf("the invalid name was echoed or logged: %q %s", a.Results[0].Name, body)
+	}
+}
+
 func TestImportListRefusesAPasswordFieldAndNeverEchoesOrLogsASecret(t *testing.T) {
 	e := newImportEnv(t)
 	for _, field := range []string{"password", "uri", "connectionString", "token", "secret"} {

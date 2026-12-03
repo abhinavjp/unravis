@@ -207,6 +207,32 @@ func TestSourcesImportListRefusesSecretsAndNeverEchoes(t *testing.T) {
 	}
 }
 
+// A name that fails the source-name rule is blanked everywhere: the table shows "-", the JSON result has an empty name, and the value is
+// not printed, whether the refusal happened here or on the app's side.
+func TestSourcesImportListNeverEchoesAnInvalidName(t *testing.T) {
+	r := newImportRig(t)
+	bad := "mongodb://reader:" + importSecret + "@h"
+	list := r.file(t, `[`+r.entry("norfolk-live", "audit")+`,`+r.entry(bad, "audit2")+`,`+
+		`{"name":"`+bad+`","connection":"`+r.label+`","database":"mongodb://u:x@h","collection":"z"}]`)
+	for _, args := range [][]string{{"-o", "json"}, {}, {"--yes", "-o", "json"}} {
+		res := r.o.run(append([]string{"sources", "import-list", "--file", list}, args...)...)
+		if res.code != 7 {
+			t.Errorf("%v: %+v", args, res)
+		}
+		noSecret(t, strings.Join(args, " "), res)
+		if strings.Contains(res.out, "mongodb://") || strings.Contains(res.err, "mongodb://") {
+			t.Errorf("%v: an address was printed: %q", args, res.out)
+		}
+	}
+	res := r.o.run("sources", "import-list", "--file", list, "-o", "json")
+	for _, x := range decode(t, res.out)["data"].(map[string]any)["results"].([]any) {
+		line := x.(map[string]any)
+		if line["status"] == "invalid" && line["name"] != "" {
+			t.Errorf("an invalid entry kept its name: %v", line)
+		}
+	}
+}
+
 func TestSourcesImportListUsageErrors(t *testing.T) {
 	r := newImportRig(t)
 	list := r.file(t, `[`+r.entry("norfolk-live", "audit")+`]`)
