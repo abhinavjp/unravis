@@ -21,8 +21,10 @@ import (
 
 const (
 	// MaxLinks is the most links kept. An investigation holds at most audit.MaxSources sources; the rest is room for sources opened
-	// and removed over time. When it is full the oldest link is dropped.
-	MaxLinks    = 32
+	// and removed over time. When it is full the oldest link is dropped. It was 32; R6 (bulk source onboarding, up to 40 saved
+	// connections) raised it to 64 so a list of about 30 sources does not push the person's own links out. A bulk import never relies
+	// on that eviction: it counts the links first and stops at MaxLinks.
+	MaxLinks    = 64
 	maxFileSize = 256 << 10
 	maxName     = 200
 )
