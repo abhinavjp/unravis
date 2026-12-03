@@ -24,7 +24,7 @@ func named(id, uri, db, collection string) audit.SourceInput {
 var generatedID = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
 // BL-892: a source can be created with a stable name (slug) instead of a random id.
-func TestAddSourceWithChosenNameKeepsItAsTheID(t *testing.T) {
+func TestBL892AddSourceWithChosenNameKeepsItAsTheID(t *testing.T) {
 	s := newNamedTestStore()
 	src, err := s.AddSource(context.Background(), named("norfolk-live", "mongodb://host", "norfolk", "audit"))
 	if err != nil {
