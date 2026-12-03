@@ -185,9 +185,7 @@ func (st *state) runImport(rows []sourcelist.Row, apply bool) error {
 		}
 		meta = res.Meta
 		out.Links, out.MaxLinks, out.MaxOpen = got.Links, got.MaxLinks, got.MaxOpen
-		for _, l := range got.Results {
-			out.Results = append(out.Results, l)
-		}
+		out.Results = append(out.Results, got.Results...)
 	}
 	for _, l := range own {
 		out.Results = append(out.Results, l)
