@@ -31,7 +31,7 @@ export function fixSurface(kind: CheckKind, ctx: FixContext): FixSurface {
 
 /** What the fix button says. The words name the thing that is changed, not the screen it lives on. */
 export const FIX_LABEL: Record<CheckKind, string> = {
-  sql: 'Change the SQL Server details',
+  sql: 'Change how SQL Server is read',
   redis: 'Change the Redis address',
   mongo: 'Change the MongoDB connection'
 };
@@ -48,12 +48,12 @@ export const FIX_TEXT = {
   closeLabel: (kind: CheckKind): string => 'Close ' + FIX_TITLE[kind] + ' and go back to the Blackbox',
   /** The plain note for this PC without the recorder: what to do, in a first-time investigator's words. */
   noteThisPc: (kind: CheckKind): string => kind === 'sql'
-    ? 'SQL Server on this PC is read with the recorder\'s own Windows login. The recorder is not installed here yet, so there is nothing to change. Place a Blackbox on this PC first, then check again.'
-    : (kind === 'redis' ? 'Redis' : 'MongoDB') + ' on this PC is read by the recorder. The recorder is not installed here yet, so there is nothing to change. Place a Blackbox on this PC first, then check again.',
-  sqlIntro: (server: string): string => 'Type the SQL Server details of ' + (server || 'this server') + '. Save connection keeps them on this PC and the check runs again.',
-  mongoIntro: 'Type the MongoDB connection of this server. Save connection keeps it on this PC. Then close this window and the check runs again.',
+    ? 'The recorder reads SQL Server with its own Windows login. It is not installed here yet. Place a Blackbox on this PC, then check again.'
+    : 'The recorder reads ' + (kind === 'redis' ? 'Redis' : 'MongoDB') + ' on this PC. It is not installed here yet. Place a Blackbox on this PC, then check again.',
+  sqlIntro: (server: string): string => 'Type the SQL Server details of ' + (server || 'this server') + '. Save connection keeps them on this PC and checks again.',
+  mongoIntro: 'Type the MongoDB connection of this server. Save connection keeps it on this PC. Close this window to check again.',
   redisIntro: 'Type where Redis is and its password. They are used for this one check and then forgotten.',
-  changeNote: 'You came here from Check connection. Save applies the change and restarts the recorder, then the check runs again.',
+  changeNote: 'You came here from Check connection. Saving restarts the recorder, then the check runs again.',
   portChangeRestarts: 'Saving restarts the recorder so it reads Redis on the new port.'
 };
 

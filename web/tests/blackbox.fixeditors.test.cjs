@@ -52,7 +52,7 @@ test('every failed reason code x kind x backend action gets the edit button, and
 
 test('the button words name the thing that is changed, in plain words', () => {
   assert.equal(F.FIX_LABEL.redis, 'Change the Redis address');
-  assert.equal(F.FIX_LABEL.sql, 'Change the SQL Server details');
+  assert.equal(F.FIX_LABEL.sql, 'Change how SQL Server is read');
   assert.equal(F.FIX_LABEL.mongo, 'Change the MongoDB connection');
   for (const kind of KINDS) {
     assert.ok(F.FIX_TEXT.noteThisPc(kind).length > 40);
