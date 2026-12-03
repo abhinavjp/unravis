@@ -526,7 +526,7 @@ func childMain(mode string) int {
 		return 0
 	case "stdin":
 		// say that the child is up and reading, then wait for the parent to close stdin and end the way run-item does
-		_ = os.WriteFile(filepath.Join(state, "child-ready"), nil, 0o600)
+		_ = os.WriteFile(filepath.Join(state, "child-ready"), nil, 0o600) //nolint:gosec // a test helper writing into the test's own temp dir
 		buf := make([]byte, 16)
 		for {
 			if _, err := os.Stdin.Read(buf); err != nil {
