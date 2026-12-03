@@ -66,6 +66,13 @@ var stableTypes = map[string]map[string]any{
 		"start": jsonType("string"), "end": jsonType("string"), "eventIds": jsonType("array"), "dumps": jsonType("array"), "gaps": jsonType("array"), "markers": jsonType("array"),
 		"hostBreaks": jsonType("array"), "state": jsonType("object"), "read": jsonType("object"), "note": jsonType("string"),
 	},
+	"servers_list":   {"items": jsonType("array"), "note": jsonType("string")},
+	"servers_browse": {"id": jsonType("string"), "machine": jsonType("string"), "dir": jsonType("string"), "files": jsonType("array"), "total": jsonType("integer"), "truncated": jsonType("boolean"), "note": jsonType("string")},
+	"servers_plan": {
+		"id": jsonType("string"), "machine": jsonType("string"), "kind": jsonType("string"), "dir": jsonType("string"), "fits": jsonType("boolean"), "problem": jsonType("string"),
+		"bytes": jsonType("integer"), "fileCount": jsonType("integer"), "files": jsonType("array"), "skippedCount": jsonType("integer"), "skipped": jsonType("array"),
+		"limits": jsonType("object"), "truncated": jsonType("boolean"), "note": jsonType("string"),
+	},
 }
 
 // outputSchema is the JSON Schema (2020-12) of the structuredContent of one tool.
