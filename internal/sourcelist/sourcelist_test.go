@@ -53,9 +53,33 @@ func TestPasswordLikeKeyRejectsTheWholeFileAndNeverEchoesTheValue(t *testing.T) 
 }
 
 func TestOrdinaryKeysAreNotSecretLike(t *testing.T) {
-	for _, key := range []string{"name", "kind", "connection", "database", "collection", "label", "sources", "security", "curious", "turing"} {
+	for _, key := range []string{"name", "kind", "connection", "database", "collection", "label", "sources", "pos", "apply", "entries", "tags", "notes"} {
 		if w := SecretWord(key); w != "" {
 			t.Fatalf("%q matched %q", key, w)
+		}
+	}
+}
+
+// F2: look-alike letters, full-width letters and the wider word list all refuse the whole file, with a fixed word and no key text or value.
+func TestLookAlikeAndWiderSecretKeysRejectTheWholeFile(t *testing.T) {
+	keys := []string{"pаssword", "ｐａｓｓｗｏｒｄ", "mongoUri", "connectionUri", "dbPwd", "sslKey", "tlsCertificateKeyFile",
+		"username", "host", "jwt", "cookie", "hostname", "user", "accessToken", "n\u200bame", "аpi", "caCert"}
+	for _, key := range keys {
+		doc := `[{"name":"norfolk-live","connection":"c","database":"d","collection":"x","` + key + `":"` + sentinel + `"}]`
+		rows, ferr := Parse([]byte(doc))
+		if ferr == nil || ferr.Code != CodeSecretField || rows != nil {
+			t.Fatalf("key %q: file was not rejected: %v %v", key, rows, ferr)
+		}
+		if strings.Contains(ferr.Message, sentinel) {
+			t.Fatalf("key %q: the value reached the error", key)
+		}
+		if SecretWord(key) == "" {
+			t.Fatalf("key %q: no word", key)
+		}
+	}
+	for _, key := range []string{"pаssword", "\u200b"} {
+		if SecretWord(key) != WordNonASCII {
+			t.Fatalf("%q: %q", key, SecretWord(key))
 		}
 	}
 }
@@ -73,13 +97,38 @@ func TestAddressInTheConnectionFieldIsRefusedAndBlanked(t *testing.T) {
 }
 
 func TestUnknownFieldMakesOnlyThatEntryInvalidAndDropsTheValue(t *testing.T) {
-	rows := mustParse(t, fmt.Sprintf(`[{"name":"one-one","connection":"c","database":"d","collection":"x","host":%q,"port":27017},
+	rows := mustParse(t, fmt.Sprintf(`[{"name":"one-one","connection":"c","database":"d","collection":"x","note":%q,"port":27017},
 		{"name":"two-two","connection":"c","database":"d","collection":"y"}]`, sentinel))
-	if rows[0].Problem == "" || strings.Contains(rows[0].Problem, sentinel) || rows[0].Problem != "" && strings.Contains(rows[0].Problem, "host") {
+	if rows[0].Problem == "" || strings.Contains(rows[0].Problem, sentinel) || rows[0].Problem != "" && strings.Contains(rows[0].Problem, "note") {
 		t.Fatalf("row 1: %+v", rows[0])
 	}
 	if rows[1].Problem != "" {
 		t.Fatalf("one bad entry must not stop the next: %+v", rows[1])
+	}
+}
+
+// F3: the database and the label are text that is saved and shown, so an address, a user@host pair or a forbidden character is an
+// entry problem, and the value is blanked and never in the problem text.
+func TestDatabaseAndLabelRefuseAddressesAndForbiddenCharacters(t *testing.T) {
+	good := Entry{Name: "norfolk-live", Connection: "c", Database: "payroll_audit-2", Collection: "x", Label: "Norfolk (live) 2026"}
+	if _, p := ValidateEntry(good); p != "" {
+		t.Fatalf("a good entry was refused: %s", p)
+	}
+	for _, db := range []string{"mongodb://u:" + sentinel + "@h/x", "u:" + sentinel + "@h", "a.b", "a/b", `a\b`, `a"b`, "a$b", "a*b", "a<b", "a>b", "a:b", "a|b", "a?b", "a@b", "a b"} {
+		e := good
+		e.Database = db
+		out, p := ValidateEntry(e)
+		if p != ProblemDatabase || out.Database != "" || strings.Contains(p, sentinel) {
+			t.Fatalf("database %q: %q %+v", db, p, out)
+		}
+	}
+	for _, label := range []string{"mongodb://u:" + sentinel + "@h/x", "u:" + sentinel + "@h", "https://example.test/x"} {
+		e := good
+		e.Label = label
+		out, p := ValidateEntry(e)
+		if p != ProblemLabel || out.Label != "" || strings.Contains(p, sentinel) {
+			t.Fatalf("label %q: %q %+v", label, p, out)
+		}
 	}
 }
 

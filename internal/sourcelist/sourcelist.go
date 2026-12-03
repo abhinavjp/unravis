@@ -231,14 +231,18 @@ func readValue(dec *json.Decoder, depth int) (any, error) {
 	return nil, errBadJSON
 }
 
+// databaseForbidden are the characters a database name never holds (MongoDB refuses them too); a space is among them. This also keeps a
+// pasted address or "user@host" out of the field.
+const databaseForbidden = "/\\.\"$*<>:|?@ "
+
 // Problems of one entry. Fixed text: nothing from the file is copied into them.
 const (
 	ProblemName       = "The name is not a valid source name. " + audit.SourceIDRules
 	ProblemKind       = "The kind must be mongodb (the only kind of audit source)."
 	ProblemConnection = "The connection must be the name or id of a saved connection, not an address, and at most 120 characters."
-	ProblemDatabase   = "The database is missing or longer than 120 characters."
+	ProblemDatabase   = "The database is missing, longer than 120 characters, looks like an address, or contains a space or one of / \\ . \" $ * < > : | ? @."
 	ProblemCollection = "The collection is missing, longer than 120 characters, or contains / or \\."
-	ProblemLabel      = "The label is longer than 100 characters."
+	ProblemLabel      = "The label is longer than 100 characters or looks like an address."
 	ProblemText       = "A field contains a control character."
 	ProblemDupName    = "The name is used twice in this file."
 	ProblemDupTarget  = "The same connection, database and collection are listed twice in this file."
@@ -276,13 +280,13 @@ func ValidateEntry(e Entry) (Entry, string) {
 	if e.Connection == "" || utf8.RuneCountInString(e.Connection) > maxName || LooksLikeAddress(e.Connection) {
 		fail(&e.Connection, ProblemConnection)
 	}
-	if e.Database == "" || utf8.RuneCountInString(e.Database) > maxName {
+	if e.Database == "" || utf8.RuneCountInString(e.Database) > maxName || LooksLikeAddress(e.Database) || strings.ContainsAny(e.Database, databaseForbidden) {
 		fail(&e.Database, ProblemDatabase)
 	}
 	if e.Collection == "" || utf8.RuneCountInString(e.Collection) > maxName || strings.ContainsAny(e.Collection, `/\`) {
 		fail(&e.Collection, ProblemCollection)
 	}
-	if utf8.RuneCountInString(e.Label) > maxLabel {
+	if utf8.RuneCountInString(e.Label) > maxLabel || LooksLikeAddress(e.Label) {
 		fail(&e.Label, ProblemLabel)
 	}
 	return e, problem

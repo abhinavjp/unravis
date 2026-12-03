@@ -1,6 +1,10 @@
 package sourcelist
 
-import "strings"
+import (
+	"strings"
+
+	"golang.org/x/text/unicode/norm"
+)
 
 // This file is the whole credential rule of the bulk list, kept small so it can be read in one go.
 //
@@ -17,21 +21,29 @@ import "strings"
 //
 // No function here returns, logs or formats a value from the file.
 
-// secretSubstrings reject a key that contains them (after the key is lowered and "_", "-" and spaces are dropped).
-var secretSubstrings = []string{"password", "passwd", "passphrase", "secret", "token", "apikey", "privatekey", "credential", "authorization", "bearer", "connectionstring"}
+// secretSubstrings reject a key that contains them (after the key is folded, lowered and "_", "-", "." and spaces are dropped).
+// The list is broad on purpose: no accepted field name (name, kind, connection, database, collection, label, sources) contains any of them.
+var secretSubstrings = []string{"password", "passwd", "passphrase", "secret", "token", "apikey", "privatekey", "credential", "authorization", "bearer", "connectionstring",
+	"uri", "pwd", "key", "user", "host", "jwt", "cookie", "cert"}
 
 // secretExact reject a key that is exactly one of them. They are short, so a substring test would hit ordinary words.
-var secretExact = []string{"pwd", "pass", "uri", "url", "dsn", "key"}
+var secretExact = []string{"pass", "url", "dsn"}
 
-// SecretWord returns the fixed word that makes key look like a secret or an address, or "" when it does not.
+// WordNonASCII is the fixed word for a key with a character outside ASCII (after NFKC folding): a look-alike letter must not slip past the words.
+const WordNonASCII = "non-ascii"
+
+// SecretWord returns the fixed word that makes key look like a secret or an address, or "" when it does not. The key is folded with
+// NFKC first (so a full-width "password" is read as "password"), and a key that still has a character outside ASCII (a Cyrillic look-alike,
+// a zero-width mark) is refused with WordNonASCII: the allowed fields are plain ASCII, so nothing legitimate is lost.
 func SecretWord(key string) string {
+	folded := norm.NFKC.String(key)
 	k := strings.Map(func(r rune) rune {
 		switch r {
 		case '_', '-', ' ', '.':
 			return -1
 		}
 		return r
-	}, strings.ToLower(key))
+	}, strings.ToLower(folded))
 	for _, w := range secretSubstrings {
 		if strings.Contains(k, w) {
 			return w
@@ -40,6 +52,11 @@ func SecretWord(key string) string {
 	for _, w := range secretExact {
 		if k == w {
 			return w
+		}
+	}
+	for _, r := range k {
+		if r > 0x7e {
+			return WordNonASCII
 		}
 	}
 	return ""
