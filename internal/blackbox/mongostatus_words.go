@@ -106,9 +106,9 @@ func MongoAclScript() string {
 	user := `if (db.getUser("` + MongoUserName + `")) { db.updateUser("` + MongoUserName + `", {roles: ["` + MongoRoleName + `"]}) } ` +
 		`else { db.createUser({user: "` + MongoUserName + `", pwd: passwordPrompt(), roles: ["` + MongoRoleName + `"]}) }`
 	return "Run this in mongosh as an administrator (the recorder never runs it). mongosh asks you for the password of the new user.\n" +
-		"It is safe to run twice: a role or user that already exists is updated, not created again (an existing user keeps its password).\n\n" +
+		"It is safe to run twice: a role or user that already exists is updated, not created again (an existing user keeps its password), and taking them away does nothing when they are already gone.\n\n" +
 		"use admin\n" + privs + "\n" + role + "\n" + user + "\n\n" +
-		"To take them away again (each line does nothing when the user or role is already gone):\n" +
+		"To take them away again:\n" +
 		`if (db.getUser("` + MongoUserName + `")) db.dropUser("` + MongoUserName + `")` + "\n" +
 		`if (db.getRole("` + MongoRoleName + `")) db.dropRole("` + MongoRoleName + `")`
 }

@@ -318,3 +318,14 @@ func TestMongoProfilerScriptsRunTwice(t *testing.T) {
 		t.Fatalf("on, off, off, on: failed=%q profile=%+v log=%v", r.Failed, r.Profile, r.Log)
 	}
 }
+
+// The web flow (blackboxRedisFlow.ts) splits the Redis script on this exact line, and the Mongo undo part is cut on its
+// line too, so the idempotency wording must never change these markers.
+func TestUndoMarkersStayExact(t *testing.T) {
+	if !strings.Contains(blackbox.RedisAclScript(), "\nTo take the user away again:\n") {
+		t.Error("Redis undo marker changed: the web flow splits on it")
+	}
+	if !strings.Contains(blackbox.MongoAclScript(), "\nTo take them away again:\n") {
+		t.Error("Mongo undo marker changed")
+	}
+}

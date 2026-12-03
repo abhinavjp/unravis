@@ -112,8 +112,8 @@ func redisAclRules() []string {
 // new password replaces the old one instead of adding a second), and ACL DELUSER of a missing user answers 0, not an error.
 func RedisAclScript() string {
 	return "Run this in redis-cli as an administrator (the recorder never runs it). First replace PASTE_A_PASSWORD with a password of your own.\n" +
-		"It is safe to run twice: the user is made when it is missing and set to exactly this when it is there.\n\n" +
+		"It is safe to run twice: the user is made when it is missing and set to exactly this when it is there, and taking it away does nothing when it is already gone.\n\n" +
 		"ACL SETUSER " + RedisAclUser + " reset on >PASTE_A_PASSWORD -@all " + strings.Join(redisAclRules(), " ") + "\n\n" +
-		"To take the user away again (nothing happens if it is already gone):\n" +
+		"To take the user away again:\n" +
 		"ACL DELUSER " + RedisAclUser
 }
