@@ -21,6 +21,9 @@ operation code.run | Run one script in the app's code mode, in its sandbox, over
 operation code.types | Print what a code-mode script can use: the TypeScript typings of its tools, the hash of the tool list they ...
 operation doctor | Check this command line and its link to the running app: its version and place, the app program, and whethe...
 operation schema | List the operations, or describe one: its input, output and errors.
+operation servers.browse | The files of one saved folder of a server: name, size in bytes and write time.
+operation servers.list | Every server saved in the Servers screen: name, host, how it is reached (route, transports, Salt machine id...
+operation servers.plan | Plans a pull of one saved folder without doing it: which files a pull would copy, which it would skip and w...
 operation sources.list | Cached, no query.
 operation version | Print the version of the command line and the protocol it speaks.
 native app.start | 2ac119ddc20a6b87c9be11b9ecad9aef4e3185053ce54df2e130ee13fa105dea
@@ -37,6 +40,9 @@ native code.run | 7d30f6762d809e27f7d526f91edac9005863c5b763a2487024edc7c302abf7
 native code.types | 80fc3f0b9d8d36feb82285edb7b5da96b0e1ea6e297ff3578e087f33bef2ddb8
 native doctor | 8656b12a8c6223df0aeee3634e7537113baa89cfabf12104d1eda673e7b04fa8
 native schema | 293b9d1c1e880399a7b7d6be6038a271a26c5a8fe865312135405588c879aeb1
+native servers.browse | 3a583aac4212de8cc6ecdd6b5d4352890fd72ae4ccc40b4612187d7f52cea1a0
+native servers.list | e8aa536ab5ca9dcda9ab3ab940dd7983ce2a5cfe8647a03f1ae110aaa2ddfe31
+native servers.plan | 17befb445680f3159bce0363a5a8213361b4321c76d066136b2a6b17d8568860
 native version | 38f856f71972336f9a80e624ded97689b21891623d5ecb86f6540ae44964399f
 schema app.start | 2ac119ddc20a6b87c9be11b9ecad9aef4e3185053ce54df2e130ee13fa105dea
 schema app.status | 67451fc7f76937155e78229609b52ce46bd56552731deb598d1ff6c763853a25
@@ -61,6 +67,9 @@ schema code.run | 7d30f6762d809e27f7d526f91edac9005863c5b763a2487024edc7c302abf7
 schema code.types | 80fc3f0b9d8d36feb82285edb7b5da96b0e1ea6e297ff3578e087f33bef2ddb8
 schema doctor | 8656b12a8c6223df0aeee3634e7537113baa89cfabf12104d1eda673e7b04fa8
 schema schema | 293b9d1c1e880399a7b7d6be6038a271a26c5a8fe865312135405588c879aeb1
+schema servers.browse | 3a583aac4212de8cc6ecdd6b5d4352890fd72ae4ccc40b4612187d7f52cea1a0
+schema servers.list | e8aa536ab5ca9dcda9ab3ab940dd7983ce2a5cfe8647a03f1ae110aaa2ddfe31
+schema servers.plan | 17befb445680f3159bce0363a5a8213361b4321c76d066136b2a6b17d8568860
 schema sources.list | e5bbabbdb5308b8c92efae70ec5b2a77d8c8c3acebde9fc293d038ce96a787b1
 schema version | 38f856f71972336f9a80e624ded97689b21891623d5ecb86f6540ae44964399f
 mcp audit_get_activity | d8c54cc4007b466d1a0aa059698372a997f352f860f5135dd212d6c7f52c0949
@@ -99,6 +108,9 @@ matrix blackbox.inspect | gui=n/a human=allow auto=n/a mcp=n/a sandbox=n/a tool=
 matrix blackbox.status | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix blackbox.series | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix blackbox.events | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix servers.list | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix servers.browse | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix servers.plan | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix blackbox.add | gui=allow human=deny auto=deny mcp=deny sandbox=deny tool=
 matrix blackbox.test | gui=allow human=deny auto=deny mcp=deny sandbox=deny tool=
 matrix blackbox.pack | gui=allow human=deny auto=deny mcp=deny sandbox=deny tool=
@@ -146,5 +158,8 @@ command code.run | unravis code run
 command code.types | unravis code types
 command doctor | unravis doctor
 command schema | unravis schema
+command servers.browse | unravis servers browse
+command servers.list | unravis servers list
+command servers.plan | unravis servers plan
 command sources.list | unravis sources list
 command version | unravis version

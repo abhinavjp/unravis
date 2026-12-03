@@ -127,6 +127,39 @@ func TestBlackboxReadsRunTheMCPTools(t *testing.T) {
 	}
 }
 
+// BL-952: the three Servers reads run the tools servers_list, servers_browse and servers_plan, with the arguments as given, and a failure
+// of the tool is the failure of the operation, with its code.
+func TestServersReadsRunTheMCPTools(t *testing.T) {
+	var tools, seen []string
+	h := newHandler(fakeBackend{func(_ context.Context, tool string, args json.RawMessage) (any, *clicore.Error) {
+		tools, seen = append(tools, tool), append(seen, string(args))
+		return map[string]any{"items": []any{}}, nil
+	}})
+	for _, tc := range []struct{ op, tool, args string }{
+		{"servers.list", "servers_list", ``},
+		{"servers.browse", "servers_browse", `{"id":"srv-0123456789abcdef01234567","dir":"/var/log"}`},
+		{"servers.plan", "servers_plan", `{"id":"srv-0123456789abcdef01234567","kind":"iis","dir":"D:\\Logs","sinceHours":24}`},
+	} {
+		if r := op(t, h, tc.op, tc.args); !r.OK {
+			t.Fatalf("%s: %+v", tc.op, r)
+		}
+	}
+	if got := strings.Join(tools, ","); got != "servers_list,servers_browse,servers_plan" {
+		t.Errorf("tools %s", got)
+	}
+	if seen[2] != `{"id":"srv-0123456789abcdef01234567","kind":"iis","dir":"D:\\Logs","sinceHours":24}` {
+		t.Errorf("args were changed: %s", seen[2])
+	}
+	for _, code := range []clicore.Code{clicore.CodeOwnerBusy, clicore.CodeUpstreamUnavailable, clicore.CodeNotFound} {
+		h = newHandler(fakeBackend{func(context.Context, string, json.RawMessage) (any, *clicore.Error) {
+			return nil, clicore.NewError(code, "a fixed text", "")
+		}})
+		if r := op(t, h, "servers.browse", `{"id":"srv-0123456789abcdef01234567","dir":"/x"}`); r.OK || r.Error.Code != string(code) {
+			t.Errorf("%s: %+v", code, r)
+		}
+	}
+}
+
 // Deny by default: every row of the matrix that the human command line may not run is refused with PERMISSION_DENIED before any
 // handler runs, and an operation with no row does not exist.
 func TestGateIsTheMatrix(t *testing.T) {
@@ -154,7 +187,7 @@ func TestGateIsTheMatrix(t *testing.T) {
 			if r.OK || called {
 				t.Errorf("%s: %+v", row.Op, r)
 			}
-		case blackboxTools[row.Op] != "":
+		case blackboxTools[row.Op] != "" || serversTools[row.Op] != "":
 			// the three Blackbox reads run the tool the table names (TestBlackboxReadsRunTheMCPTools checks which)
 			if !r.OK || !called {
 				t.Errorf("%s: %+v called=%v", row.Op, r, called)

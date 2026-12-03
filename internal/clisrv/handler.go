@@ -33,6 +33,15 @@ var blackboxTools = map[string]string{
 	"blackbox.events": "blackbox_get_events",
 }
 
+// serversTools maps the three read-only Servers operations (BL-952) to the MCP tool each one runs on the owner's bridge, the same way.
+// The tool asks the dashboard's own /api/servers routes, so the saved-folder and host-key checks and the audit record are the Servers
+// screen's. Nothing is pulled, downloaded or written.
+var serversTools = map[string]string{
+	"servers.list":   "servers_list",
+	"servers.browse": "servers_browse",
+	"servers.plan":   "servers_plan",
+}
+
 // Limits of the wire (spec 3.5).
 const (
 	MaxRequestBytes  = 1 << 20
@@ -246,6 +255,10 @@ func (s *server) run(parent context.Context, req request) (answer, int) {
 		// 1 to 120 points, 1 to 4 groups, 6 calls a minute, one at a time) and its allow-list of fields: the count is
 		// shared among the command line and Code Mode in this process, and counted separately from an AI tool's own stdio server.
 		data, cerr = s.d.Backend.Call(ctx, blackboxTools[req.Op], args)
+	case serversTools[req.Op] != "":
+		// The three read-only Servers verbs run the tool code of the MCP bridge (servers_*), with its limits (6 calls a minute, one at a
+		// time, the saved folders only) and its allow-list of fields; the count is separate from an AI tool's own stdio server.
+		data, cerr = s.d.Backend.Call(ctx, serversTools[req.Op], args)
 	case req.Op == "app.status":
 		data, cerr = s.appStatus(args)
 	case req.Op == "app.stop":
