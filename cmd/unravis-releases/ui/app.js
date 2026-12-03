@@ -311,7 +311,19 @@ function viewOverview() {
     .map((s) => [s, pulls.filter((r) => norm(r.status) === s).length]).filter(([, n]) => n)
     .map(([s, n]) => `${n} ${s === 'unknown' ? 'not recorded' : s}`).join(', ');
   const sh = o.shadow || {};
-  const shadowSummary = sh.available ? `${sh.agree || 0} agree, ${sh.disagree || 0} disagree` : 'Comparison unavailable';
+  const shadowSummary = sh.available ? `${Math.min(sh.streak || 0, sh.gate || 20)} of ${sh.gate || 20} in a row agree · ${sh.agree || 0} agree, ${sh.disagree || 0} disagree in all` : 'Comparison unavailable';
+  const streakRows = (s) => {
+    const gate = s.gate || 20;
+    const row = (label, n, note) => {
+      const on = Math.min(n || 0, gate);
+      return `<div class="streak-row"><span class="streak-label">${esc(label)}</span><div class="streak" role="img" aria-label="${on} of ${gate} in a row agree">${Array.from({ length: gate }, (_, i) => `<i class="${i < on ? 'on' : ''}"></i>`).join('')}</div><span class="streak-n">${on} of ${gate}</span>${note ? `<span class="streak-note muted">${esc(note)}</span>` : ''}</div>`;
+    };
+    const bases = Object.keys(s.streakByBase || {}).sort((x, y) => (x === 'develop' ? -1 : y === 'develop' ? 1 : x.localeCompare(y)));
+    return `<h4 class="streak-h">Pull requests in a row that agree with GitHub</h4>
+      ${row('All branches', s.streak, s.gateMet ? 'Gate met' : (s.streak ? '' : 'None in a row yet.'))}
+      ${bases.map((b) => row('Into ' + b, s.streakByBase[b], s.streakByBase[b] ? '' : 'None in a row yet.')).join('')}
+      <p class="muted streak-help">Counted newest first, stopping at the first disagreement. Lower than the totals.</p>`;
+  };
   const q = D.ops?.queue;
   const running = q?.counts?.running ?? (o.running || []).length;
   const waiting = q?.counts?.queued ?? (o.waiting || []).length;
@@ -344,9 +356,9 @@ function viewOverview() {
         `<p><a href="#/releases">All releases</a></p><p class="muted">Verified means the release's own smoke test passed. It says nothing about code checks on that commit.${stable?.status === 'ok' ? '' : ' The stable feed could not be reached from this PC, so its version is not known here.'}</p><div class="lanes">${lane(rc, 'rc')}<div class="arrow" aria-hidden="true">→</div>${lane(stable, 'stable')}</div>${!snap ? `<p>${esc(D.snapshotErr || 'Release data is still loading.')}</p>` : ''}`)}
       ${fold('overview-local', 'Local checks', shadowSummary, sh.available
         ? `${sh.disagree ? `<p><a href="#/runs?dis=1">See ${sh.disagree} ${sh.disagree === 1 ? 'disagreement' : 'disagreements'}</a></p>` : ''}
-          <div class="streak">${Array.from({ length: sh.gate || 20 }, (_, i) => `<i class="${i < (sh.streak || 0) ? 'on' : ''}"></i>`).join('')}</div>
+          ${streakRows(sh)}
           <dl class="kv"><dt>Only on GitHub</dt><dd>${sh.githubOnly || 0}</dd><dt>Only on this PC</dt><dd>${sh.localOnly || 0}</dd></dl>
-          <p>These checks are advisory. GitHub decides merges until ${sh.gate || 20} pull requests in a row agree.</p>`
+          <p>${sh.gateMet ? `The last ${sh.gate || 20} pull requests all agree, so this PC’s checks may now decide merges.` : `GitHub decides merges until ${sh.gate || 20} pull requests in a row agree. Until then these checks only advise.`}</p>`
         : '<p>The comparison with GitHub has not been generated yet.</p>')}
       ${fold('overview-machines', 'Machines', `${machineSummary}, ${capacity}`, `<p><a href="#/machines">All machines</a></p>
         ${machines.length ? machines.map((m) => `<div class="mrow">${ico('pc')}${machineLink(m.name)}${machineChips(m)}</div>

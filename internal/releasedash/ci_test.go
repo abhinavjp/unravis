@@ -447,9 +447,12 @@ func TestCIOverview(t *testing.T) {
 	if o.Shadow.Available || o.Shadow.Gate != 20 {
 		t.Fatalf("no saved comparison yet: %+v", o.Shadow)
 	}
-	must(t, localci.SaveCompare(f.dir, &localci.CompareReport{Repo: "o/r", Generated: f.now, Agree: 7, Disagree: 1, Streak: 5, Gate: 20,
+	must(t, localci.SaveCompare(f.dir, &localci.CompareReport{Repo: "o/r", Generated: f.now, Agree: 7, Disagree: 1, Streak: 5, Gate: 20, StreakByBase: map[string]int{"develop": 5, "master": 0},
 		Disagreeing: []string{"pr 9 abc build: local pass, github fail " + fxTokenSecret}, Warnings: []string{"w"}}))
 	o = decode[CIOverview](t, f.get(t, "/api/overview"))
+	if o.Shadow.StreakByBase["develop"] != 5 || len(o.Shadow.StreakByBase) != 2 { // BL-891: the overview carries the per-branch counts
+		t.Fatalf("streakByBase %+v", o.Shadow.StreakByBase)
+	}
 	if !o.Shadow.Available || o.Shadow.Streak != 5 || o.Shadow.Disagree != 1 || len(o.Shadow.Disagreeing) != 1 || strings.Contains(o.Shadow.Disagreeing[0], fxTokenSecret) {
 		t.Fatalf("%+v", o.Shadow)
 	}
