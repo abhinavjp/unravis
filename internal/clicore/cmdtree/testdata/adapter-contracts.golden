@@ -10,7 +10,10 @@ operation audit.requests | Live query.
 operation audit.slowest | Live query.
 operation audit.timeline | Cached, no query.
 operation audit.timelines.compare | Cached, no query.
+operation blackbox.events | Event id counts, crash dumps (names only), gaps in the recording and markers of one Blackbox for a window o...
 operation blackbox.inspect | Read a Blackbox recording folder or hourly file from disk, with no running app, and say what it holds.
+operation blackbox.series | Downsampled host measurements of one Blackbox for a window of at most 24 hours: 1 to 120 points (default 60...
+operation blackbox.status | Status and recorder facts of every saved Blackbox, or of one when id is given (one check of that Blackbox).
 operation capabilities | Print what an AI tool can use: the MCP tools, the command line commands and the code mode functions, each w...
 operation cases.list | List the cases of the running app, as its window lists them: id, title, dates, size and flags, plus erase n...
 operation cases.show | Show one case: the fields of the list plus the counts of environments and sources and the history (kind and...
@@ -23,7 +26,10 @@ operation version | Print the version of the command line and the protocol it sp
 native app.start | 2ac119ddc20a6b87c9be11b9ecad9aef4e3185053ce54df2e130ee13fa105dea
 native app.status | 67451fc7f76937155e78229609b52ce46bd56552731deb598d1ff6c763853a25
 native app.stop | 7d0d4f6bf6901fb5352bd55e152614c559ce90edc6423d7e23f7971db8e9cf8e
+native blackbox.events | c593ba9cc9d9dfe79c020cbd940a8820361f4b3347b95a7718ebac52d92b76fe
 native blackbox.inspect | ea31b9625a1e2607faa95a64437c416b9f50a1400e2c1fc76e35312d25189507
+native blackbox.series | c2344104d55bfff2e13edaa9aaa02707390f19c315a7fa35692d7088eb158ea8
+native blackbox.status | 4356c91083c5d48893f8f4518654bcbaee2f8740a849fdb5d2d7d4677d45ef5e
 native capabilities | 3c3f11c1cbdd47a8f1d989112e9a80fc15e903559394acc2c38e27000a0a9b28
 native cases.list | db1dce8c4cf001414c49390bf3ec816f668a8436bfbc3f01fe28c80b249a7996
 native cases.show | 0ebcb65e02768c212dff900bd0ca16d2d498cd91035e8fa46cb930fcac7bdfa4
@@ -44,7 +50,10 @@ schema audit.requests | 6124577e893fd8eb664ba92ae0b8eb1e6c829f3eb4e330734109b735
 schema audit.slowest | 8015bb4598661661098fba55e42204f7cc6ec2335f5da6a7f562028c60d3c0c0
 schema audit.timeline | 0e2e4c3e44786e946a23dfb8b768e9548e0ada4340708e3a0a33100c8358ba9d
 schema audit.timelines.compare | 000ceae4540b529184eda3299b85903a4abeaab590001596395ff8e605ffea2c
+schema blackbox.events | c593ba9cc9d9dfe79c020cbd940a8820361f4b3347b95a7718ebac52d92b76fe
 schema blackbox.inspect | ea31b9625a1e2607faa95a64437c416b9f50a1400e2c1fc76e35312d25189507
+schema blackbox.series | c2344104d55bfff2e13edaa9aaa02707390f19c315a7fa35692d7088eb158ea8
+schema blackbox.status | 4356c91083c5d48893f8f4518654bcbaee2f8740a849fdb5d2d7d4677d45ef5e
 schema capabilities | 3c3f11c1cbdd47a8f1d989112e9a80fc15e903559394acc2c38e27000a0a9b28
 schema cases.list | db1dce8c4cf001414c49390bf3ec816f668a8436bfbc3f01fe28c80b249a7996
 schema cases.show | 0ebcb65e02768c212dff900bd0ca16d2d498cd91035e8fa46cb930fcac7bdfa4
@@ -87,9 +96,9 @@ matrix grant.list | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix grant.approve | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix grant.revoke | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix blackbox.inspect | gui=n/a human=allow auto=n/a mcp=n/a sandbox=n/a tool=
-matrix blackbox.status | gui=allow human=n/a auto=deny mcp=deny sandbox=deny tool=
-matrix blackbox.series | gui=allow human=n/a auto=deny mcp=deny sandbox=deny tool=
-matrix blackbox.events | gui=allow human=n/a auto=deny mcp=deny sandbox=deny tool=
+matrix blackbox.status | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix blackbox.series | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix blackbox.events | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix blackbox.add | gui=allow human=deny auto=deny mcp=deny sandbox=deny tool=
 matrix blackbox.test | gui=allow human=deny auto=deny mcp=deny sandbox=deny tool=
 matrix blackbox.pack | gui=allow human=deny auto=deny mcp=deny sandbox=deny tool=
@@ -126,7 +135,10 @@ command audit.requests | unravis audit requests
 command audit.slowest | unravis audit slowest
 command audit.timeline | unravis audit timeline
 command audit.timelines.compare | unravis audit timelines compare
+command blackbox.events | unravis blackbox events
 command blackbox.inspect | unravis blackbox inspect
+command blackbox.series | unravis blackbox series
+command blackbox.status | unravis blackbox status
 command capabilities | unravis capabilities
 command cases.list | unravis cases list
 command cases.show | unravis cases show
