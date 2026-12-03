@@ -355,6 +355,7 @@ jobs:
           node tools/ci/test-backlog-ids.mjs
           node tools/ci/test-backlog-reach.mjs
           node tools/ci/test-button-coverage.mjs
+          node tools/ci/test-check-parity-answer.mjs
           node tools/ci/test-check-feature-groups.mjs
           node tools/ci/test-uiaudit-reach.mjs
           node tools/ci/test-whatsnew.mjs
@@ -388,6 +389,18 @@ jobs:
             export COMPLETENESS_GATE_CHANGE=1
           fi
           node tools/completeness/check.mjs --check-baseline --base HEAD^1
+
+      - name: Parity (UI change needs CLI, MCP and Code mode)
+        # docs/ci/COMPLETENESS-GATES.md, "Parity". A pull request that changes web/src needs a "## Parity" section in its body.
+        # The body comes through env, never into the script text.
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            printf '%s' "$PR_BODY" > "$RUNNER_TEMP/parity-body.md"
+            node tools/ci/check-parity-answer.mjs --base HEAD^1 --head HEAD --pr-body-file "$RUNNER_TEMP/parity-body.md"
+          fi
 
       - name: Every button is clicked
         # docs/ci/THREAD-GATE.md, "Every button is clicked". The coverage check runs on every event; the allow list may only shrink
