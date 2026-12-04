@@ -110,7 +110,7 @@
   {:else if loadError}
     <div class="gate" role="alert" data-record-load-error>
       <p>{T.panelLoadFailed} {loadError}</p>
-      <button type="button" class="secondary-button" onclick={() => (tries += 1)}>{T.tryAgain}</button>
+      <button type="button" class="secondary-button" data-record-retry onclick={() => (tries += 1)}>{T.tryAgain}</button>
     </div>
   {:else}
     <p class="gate" role="status" data-record-loading>{T.loading}</p>

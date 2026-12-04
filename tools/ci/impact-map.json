@@ -905,6 +905,18 @@
    "blackbox-status-other-server.spec.ts": [
     "blackbox"
    ],
+   "blackbox-status-picker-mongo.spec.ts": [
+    "blackbox"
+   ],
+   "blackbox-status-picker-recorder.spec.ts": [
+    "blackbox"
+   ],
+   "blackbox-status-picker-redis.spec.ts": [
+    "blackbox"
+   ],
+   "blackbox-status-picker-sql.spec.ts": [
+    "blackbox"
+   ],
    "blackbox-status-redis.spec.ts": [
     "blackbox"
    ],

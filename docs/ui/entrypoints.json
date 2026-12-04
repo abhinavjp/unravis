@@ -103,7 +103,7 @@
     "POST /api/blackbox/this-pc/mongo/check": {"ui":"Home > More > Blackbox > Place a Blackbox > Redis or MongoDB"},
     "POST /api/blackbox/this-pc/mongo/credential": {"ui":"Home > More > Blackbox > Place a Blackbox > Redis or MongoDB"},
     "POST /api/blackbox/this-pc/mongo/credential/clear": {"ui":"Home > More > Blackbox > Place a Blackbox > Redis or MongoDB"},
-    "POST /api/blackbox/this-pc/record": {"backendOnly":{"id":"BBCK-1","missing":"the What to record picker is not built: the route saves what an area records and answers, but only a script can call it; the command line, the AI tools and Code Mode only plan the change (BBM-1)","clickPath":"Home > More > Blackbox > This computer > What to record"}},
+    "POST /api/blackbox/this-pc/record": {"ui":"Home > More > Blackbox > This computer > What to record"},
     "POST /api/blackbox/this-pc/record/plan": {"cli":"blackbox record set"},
     "POST /api/blackbox/this-pc/redis/check": {"ui":"Home > More > Blackbox > Place a Blackbox > Redis or MongoDB"},
     "POST /api/blackbox/this-pc/redis/credential": {"ui":"Home > More > Blackbox > Place a Blackbox > Redis or MongoDB"},
