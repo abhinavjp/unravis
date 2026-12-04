@@ -277,15 +277,10 @@ test('BBCK-1 Redis: what the model saves reads back as the same choice in the wi
       let sel = m.selectionFor(catalog, 'redis', profile);
       rows.forEach((row, bit) => { sel = tick('redis', sel, row, !!(mask & (1 << bit)) && (row !== 'slowArgs' || !!(mask & 1))).selection; });
       const saved = m.toRecorderSettings(catalog, 'redis', sel);
-      let w = { ...wizard.initialState(), where: 'pc', redisSeen: true };
-      w = wizard.setRedisProfile(w, profile);
-      for (const row of rows) if (sel.ticks[row] !== wizard.redisRowDefault(profile, row)) w = wizard.setRedisRow(w, row, sel.ticks[row]);
+      const w = wizard.wizardFromSettings({ ...wizard.initialState().settings, redis: saved });
+      const back = wizard.wizardSelection(catalog, w, 'redis');
+      for (const row of rows) assert.equal(!!back.ticks[row], !!sel.ticks[row], profile + ' mask ' + mask + ' ' + row);
       const own = wizard.buildSettings(w).redis ?? {};
-      for (const row of rows) {
-        const wanted = wizard.redisRowOn(w.redisChoice, row);
-        const effective = saved[row] !== undefined ? saved[row] : row === 'slowArgs' ? false : saved.profile === 'everything' || row === 'slowlog';
-        assert.equal(effective, wanted, profile + ' mask ' + mask + ' ' + row);
-      }
       assert.equal(!!own.slowArgs, !!saved.slowArgs);
     }
   }
@@ -378,7 +373,9 @@ test('BBCK-1 Redis: the wizard reads back what the model wrote for a Custom choi
   const sel = tick('redis', tick('redis', m.selectionFor(catalog, 'redis', 'standard'), 'slowArgs', true).selection, 'latency', true).selection;
   const saved = m.toRecorderSettings(catalog, 'redis', sel);
   const w = wizard.wizardFromSettings({ ...wizard.initialState().settings, redis: saved });
-  for (const row of ['slowlog', 'latency', 'clients', 'slowArgs']) assert.equal(wizard.redisRowOn(w.redisChoice, row), sel.ticks[row], row);
+  const back = wizard.wizardSelection(catalog, w, 'redis');
+  for (const row of ['slowlog', 'latency', 'clients', 'slowArgs']) assert.equal(back.ticks[row], sel.ticks[row], row);
+  assert.deepEqual(wizard.redisRowsOn(w), ['slowlog', 'latency', 'clients', 'slowArgs'].filter((r) => sel.ticks[r]));
 });
 
 test('BBCK-1 the pages for the loader: a catalog is recognised, a broken answer is not', () => {

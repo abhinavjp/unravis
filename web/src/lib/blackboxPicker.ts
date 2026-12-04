@@ -120,17 +120,24 @@ export type BlockArea = keyof typeof PICK_KEYS;
 /** The selection a wizard's settings add up to. */
 export const settingsSelection = (catalog: Catalog, area: BlockArea, settings: Settings): Selection => fromRecorderSettings(catalog, area, settings as SavedSettings);
 
+/** Only the keys of an area's saved block that its picker owns: what a new install or a Change writes, and nothing else (no port). */
+export function pickKeysOf(area: BlockArea, block: object | undefined): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(block ?? {}).filter(([key]) => PICK_KEYS[area].includes(key)));
+}
+
 /**
  * The settings with one area's picks written in, everything else left alone. A plain Standard writes no block, so a plain install stays
  * plain. The result shares nothing with the settings that came in.
  */
-export function settingsWithSelection(catalog: Catalog, area: BlockArea, settings: Settings, selection: Selection): Settings {
+export function settingsWithPicks(settings: Settings, area: BlockArea, picks: Record<string, unknown>): Settings {
   const out = JSON.parse(JSON.stringify(settings)) as Settings & Record<BlockArea, Record<string, unknown> | undefined>;
   const kept = Object.fromEntries(Object.entries(out[area] ?? {}).filter(([key]) => !PICK_KEYS[area].includes(key)));
-  let picks = toRecorderSettings(catalog, area, selection);
-  if (Object.keys(picks).length === 1 && picks.profile === 'standard') picks = {};
-  const block = { ...kept, ...picks };
+  const own = Object.keys(picks).length === 1 && picks.profile === 'standard' ? {} : picks;
+  const block = { ...kept, ...own };
   if (Object.keys(block).length > 0) out[area] = block;
   else delete out[area];
   return out;
 }
+
+export const settingsWithSelection = (catalog: Catalog, area: BlockArea, settings: Settings, selection: Selection): Settings =>
+  settingsWithPicks(settings, area, toRecorderSettings(catalog, area, selection));

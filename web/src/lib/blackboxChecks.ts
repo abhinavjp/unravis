@@ -99,7 +99,7 @@ export function currentPick(catalog: Catalog, area: Area, selection: Selection):
 }
 
 /** New ticks: a set they equal becomes the starting point they are measured against. */
-function withTicks(catalog: Catalog, area: Area, selection: Selection, ticks: Record<string, boolean>): Selection {
+export function withTicks(catalog: Catalog, area: Area, selection: Selection, ticks: Record<string, boolean>): Selection {
   const hit = matchingSet(catalog, area, ticks);
   return { ...selection, ticks, basedOn: hit ?? selection.basedOn };
 }
