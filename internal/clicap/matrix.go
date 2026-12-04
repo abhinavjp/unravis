@@ -97,6 +97,17 @@ var matrix = []Row{
 	{Op: "blackbox.items", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "blackbox.record.get", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "blackbox.record.plan", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	// BBCK-8: the Open status cards (blackbox_get_status with the headline and the eight cards), the fix script of a card
+	// (blackbox_get_fix_script, text only, placeholders only), the read-only check of a SAVED connection (blackbox_check_connection, which
+	// sends no password: the app's own store supplies the saved one) and the saved connections by name (connections_list, host, port and
+	// user only). Forgetting a saved connection is only planned from here (connections_forget): the window keeps the delete. Saving one
+	// takes a password, so connections.save is a documented refusal that points to the window (BBRS-3). The same way as the rows above:
+	// the person's own command line runs the tool code on the owner's bridge, and a host grant and an automation profile never reach them.
+	{Op: "blackbox.fixscript", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "blackbox.check.saved", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "connections.list", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "connections.forget.plan", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "connections.save", Gui: Allow, Human: Deny, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	// BL-952: the three read-only Servers tools (servers_list, servers_browse, servers_plan), the same way. The person's own command line
 	// ('unravis servers list | browse | plan') runs that tool code on the owner's bridge; a host grant and an automation profile never
 	// reach them. They read a folder listing and plan a pull: nothing is pulled, downloaded or written. Every Servers write, secret, host
