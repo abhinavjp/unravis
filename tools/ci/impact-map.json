@@ -654,6 +654,8 @@
      "web/src/lib/copy/removeConnectionCopy.ts",
      "web/src/lib/copy/startCopy.ts",
      "internal/server/sqlconn*",
+     "internal/server/redisconn*",
+     "internal/server/demo_redis*",
      "internal/server/sql_access*",
      "internal/server/source_stats*",
      "internal/server/coverage*",
@@ -667,6 +669,7 @@
      "internal/server/source_add_errors*",
      "internal/history/**",
      "internal/sqlconn/**",
+     "internal/redisconn/**",
      "internal/sqlaccess/**",
      "internal/sourcelinks/**",
      "internal/dbhealth/**"

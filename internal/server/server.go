@@ -47,6 +47,7 @@ type handler struct {
 	captureCases bool
 	history      savedHistory
 	sqlConns     savedSQL
+	redisConns   savedRedis
 	ledger       ledger.Store
 	tests        connectionTestLimiter
 	adds         connectionTestLimiter
@@ -129,6 +130,8 @@ func WithHistory(value savedHistory) Option { return func(h *handler) { h.histor
 
 func WithSQLConnections(value savedSQL) Option { return func(h *handler) { h.sqlConns = value } }
 
+func WithRedisConnections(value savedRedis) Option { return func(h *handler) { h.redisConns = value } }
+
 // mcpUserAgent is what unravis --mcp sends (internal/mcp), so the dashboard can tell an assistant is at work.
 const mcpUserAgent = "unravis-mcp"
 
@@ -158,6 +161,9 @@ func New(repo audit.Repository, assets fs.FS, token string, demo bool, options .
 		}
 		if h.sqlConns == nil {
 			h.sqlConns = newDemoSQLStore(now)
+		}
+		if h.redisConns == nil {
+			h.redisConns = newDemoRedisStore(now)
 		}
 		if h.history == nil {
 			h.history = newDemoHistory(now)
