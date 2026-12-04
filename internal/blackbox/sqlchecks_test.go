@@ -74,8 +74,7 @@ func TestBBCK3ConfigRoundTrip(t *testing.T) {
 		"none":       {Checks: ptrList(), HostCounters: ptrList()},
 		"only check": {Checks: ptrList("waiting")},
 	} {
-		cfg := Default()
-		cfg.Name, cfg.Folder = "box", t.TempDir()
+		cfg := testConfig(t)
 		cfg.SQL = &s
 		data, err := cfg.Marshal()
 		if err != nil {
@@ -111,8 +110,7 @@ func TestBBCK3OlderRecorderGate(t *testing.T) {
 		t.Fatal("this build reads the new keys and must say so")
 	}
 	// The /status document is where the capability travels.
-	cfg := Default()
-	cfg.Name, cfg.Folder = "box", t.TempDir()
+	cfg := testConfig(t)
 	doc := BuildStatusDoc(time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC), cfg, Manifest{}, RecorderStatus{State: StateRunning}, true)
 	raw, _ := json.Marshal(doc)
 	var asServerReadsIt struct {
@@ -341,8 +339,7 @@ func TestBBCK4HostAllowListBuildsExactlyTheChosenPaths(t *testing.T) {
 
 // The change operations that exist today must not drop or rewrite the per-item lists, and a roll-back restores them.
 func TestBBCK3ChangeOpsKeepThePerItemLists(t *testing.T) {
-	cfg := Default()
-	cfg.Name, cfg.Folder = "box", t.TempDir()
+	cfg := testConfig(t)
 	cfg.SQL = &SQLSettings{Checks: ptrList("locks"), HostCounters: ptrList()}
 	cfg.setSQLChangeFields("", false)
 	cfg.setSQLExtras(nil)
@@ -355,8 +352,8 @@ func TestBBCK3ChangeOpsKeepThePerItemLists(t *testing.T) {
 		t.Fatalf("got %v", err)
 	}
 	// The roll-back snapshot puts the lists back, and an old snapshot without them clears them.
-	cur := Default()
-	cur.Name, cur.Folder = "box", cfg.Folder
+	cur := testConfig(t)
+	cur.Folder = cfg.Folder
 	snap := cur
 	snap.SQL = &SQLSettings{Checks: ptrList("waiting"), HostCounters: ptrList("userConnections")}
 	back, err := tunables(cur, snap)
@@ -364,8 +361,8 @@ func TestBBCK3ChangeOpsKeepThePerItemLists(t *testing.T) {
 		t.Fatalf("restore: %v %+v", err, back.SQL)
 	}
 	cur.SQL = &SQLSettings{Checks: ptrList("locks")}
-	old := Default()
-	old.Name, old.Folder = "box", cfg.Folder
+	old := testConfig(t)
+	old.Folder = cfg.Folder
 	back, err = tunables(cur, old)
 	if err != nil || back.SQL != nil {
 		t.Fatalf("an old snapshot must clear the lists: %v %+v", err, back.SQL)
