@@ -88,7 +88,7 @@ func checkParity(routeKeys []string, fileText string) []string {
 }
 
 // BBRS-3: the saved Redis routes are listed as ui-only until the CLI and MCP twin (deferred) exists.
-func TestRoutesHaveParityEntry(t *testing.T) {
+func TestBBRS3RoutesHaveParityEntry(t *testing.T) {
 	data, err := os.ReadFile(parityFile) //nolint:gosec // a fixed testdata file
 	if err != nil {
 		t.Fatalf("read parity table: %v", err)

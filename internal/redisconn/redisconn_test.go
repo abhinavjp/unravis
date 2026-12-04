@@ -48,7 +48,7 @@ func cache() Input {
 }
 
 // BBRS-1: a saved Redis entry round-trips in its own store, never in the SQL or Mongo ones.
-func TestSaveListResolveDeleteRoundTrip(t *testing.T) {
+func TestBBRS1SaveListResolveDeleteRoundTrip(t *testing.T) {
 	s, path := service(t)
 	if got, err := s.List(); err != nil || len(got) != 0 {
 		t.Fatalf("empty list = %+v %v", got, err)
@@ -90,7 +90,7 @@ func TestSaveListResolveDeleteRoundTrip(t *testing.T) {
 
 // A Redis server may have no password (and no user): a save without one is accepted, and it is not claimed to be remembered.
 // BBRS-2: the Redis password is optional in the saved store.
-func TestPasswordIsOptional(t *testing.T) {
+func TestBBRS2PasswordIsOptional(t *testing.T) {
 	s, _ := service(t)
 	rec, err := s.Save(Input{Host: "redis-open.example.test"})
 	if err != nil || rec.HasPassword || rec.Port != DefaultPort || rec.Username != "" || rec.Label != "redis-open.example.test:6379" {
