@@ -110,7 +110,7 @@ func (b *Bridge) bbrRequest(ctx context.Context, op bbrOp, area string, input, o
 			return coded(CodeInternal, "invalid Blackbox request")
 		}
 	}
-	release, err := b.bbAcquire()
+	release, err := b.bbAcquire(true)
 	if err != nil {
 		return err
 	}

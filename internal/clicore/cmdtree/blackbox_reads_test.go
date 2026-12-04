@@ -162,7 +162,8 @@ func TestBlackboxStatusOne(t *testing.T) {
 	if r.code != 0 || !strings.Contains(r.out, bbCLIID) {
 		t.Fatalf("%+v", r)
 	}
-	if d.hits[len(d.hits)-1] != "POST /api/blackbox/"+bbCLIID+"/check" {
+	// One check, then (for the recorder on this PC) one read of the list for the this-PC block its cards are built from.
+	if len(d.hits) == 0 || d.hits[0] != "POST /api/blackbox/"+bbCLIID+"/check" {
 		t.Errorf("hits %v", d.hits)
 	}
 }
@@ -344,8 +345,9 @@ func TestBlackboxReadsAreRateLimited(t *testing.T) {
 	if r.code != 3 || errCode(t, r) != "OWNER_BUSY" {
 		t.Fatalf("the 7th call: %+v", r)
 	}
-	if d.hitCount() != 6 {
-		t.Errorf("the dashboard saw %d calls, want 6", d.hitCount())
+	// The first call also read the list once (the this-PC block of its cards); that read is part of the call and is cached for the rest.
+	if d.hitCount() != 7 {
+		t.Errorf("the dashboard saw %d calls, want 7", d.hitCount())
 	}
 	if e := decode(t, r.err+r.out)["error"].(map[string]any); e["retryable"] != false {
 		t.Errorf("error: %v", e)

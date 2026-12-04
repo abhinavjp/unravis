@@ -5,6 +5,7 @@ POST /api/analyze	ui-only	undecided, no plan item yet
 GET /api/blackbox	cli	blackbox.status
 POST /api/blackbox	ui-only	holds a secret
 POST /api/blackbox/check-connection	ui-only	holds a secret
+POST /api/blackbox/check-saved	cli	blackbox.check.saved
 GET /api/blackbox/items	cli	blackbox.items
 POST /api/blackbox/pack	planned	OPS-05
 POST /api/blackbox/test	ui-only	holds a secret
@@ -119,8 +120,8 @@ POST /api/code/runs/{id}/cancel	planned	OPS-15
 GET /api/code/settings	planned	OPS-15
 PUT /api/code/settings	planned	OPS-15
 GET /api/code/types	cli	code.types
-GET /api/connections/recent	ui-only	connection credential
-DELETE /api/connections/recent/{id}	ui-only	connection credential
+GET /api/connections/recent	cli	connections.list
+DELETE /api/connections/recent/{id}	ui-only	connection credential, forgetting is window only (the command line only plans it)
 POST /api/connections/recent/set-aside	ui-only	connection credential
 POST /api/connections/remember	ui-only	connection credential
 POST /api/connections/test	ui-only	connection credential
@@ -174,14 +175,14 @@ GET /api/sources/{id}/coverage	ui-only	undecided, no plan item yet
 GET /api/sources/{id}/fields	ui-only	undecided, no plan item yet
 GET /api/sources/{id}/schema	ui-only	undecided, no plan item yet
 GET /api/sources/{id}/stats	ui-only	undecided, no plan item yet
-GET /api/sql-connections	ui-only	connection credential
+GET /api/sql-connections	cli	connections.list
 POST /api/sql-connections	ui-only	connection credential
 POST /api/sql-connections/access	ui-only	connection credential
 POST /api/sql-connections/test	ui-only	connection credential
-DELETE /api/sql-connections/{id}	ui-only	connection credential
-GET /api/redis-connections	ui-only	connection credential
+DELETE /api/sql-connections/{id}	ui-only	connection credential, forgetting is window only (the command line only plans it)
+GET /api/redis-connections	cli	connections.list
 POST /api/redis-connections	ui-only	connection credential
-DELETE /api/redis-connections/{id}	ui-only	connection credential
+DELETE /api/redis-connections/{id}	ui-only	connection credential, forgetting is window only (the command line only plans it)
 POST /api/ui/presence	ui-only	ui presence
 POST /api/update-check	planned	OPS-04
 POST /api/update/download	planned	OPS-07

@@ -27,6 +27,7 @@ var blackboxRouteMap = map[string]string{
 	"POST /api/blackbox/{id}/series":         "blackbox.series", // 'unravis blackbox series' and 'blackbox events' read this route (blackbox_get_series, blackbox_get_events)
 	"POST /api/blackbox/{id}/host-reading":   "gap 3: what happened at a time; no command or tool yet",
 	"GET /api/blackbox/this-pc":              "gap 1: find the recorder on this PC and its state; no status verb yet",
+	"POST /api/blackbox/check-saved":         "blackbox.check.saved", // 'unravis blackbox check KIND --connection NAME' (blackbox_check_connection): a SAVED connection, no typed password
 	"GET /api/blackbox/items":                "blackbox.items",       // 'unravis blackbox items' (blackbox_list_items): BBCK-7
 	"GET /api/blackbox/this-pc/record":       "blackbox.record.get",  // 'unravis blackbox record get' (blackbox_get_record): BBCK-7
 	"POST /api/blackbox/this-pc/record/plan": "blackbox.record.plan", // 'unravis blackbox record set' (blackbox_set_record): says what a change would do, writes nothing
@@ -52,7 +53,7 @@ var blackboxUIOnly = map[string]string{
 	"POST /api/blackbox/this-pc/sql/login/clear":        "secret: removes the stored SQL login",
 	"POST /api/blackbox/this-pc/redis/check":            "wizard step: probes Redis with a password the person just typed",
 	"POST /api/blackbox/this-pc/mongo/check":            "wizard step: probes MongoDB with a password the person just typed",
-	"POST /api/blackbox/check-connection":               "read-only connection check for a saved SQL or MongoDB source, or Redis with a password typed for that call. BACKEND ONLY today: the Check connection button is BBCHK-3 (docs/ui/BACKEND-ONLY.md); it stays out of the CLI and MCP on purpose because it takes a typed password",
+	"POST /api/blackbox/check-connection":               "read-only connection check for a saved SQL or MongoDB source, or Redis with a password typed for that call. BACKEND ONLY today: the Check connection button is BBCHK-3 (docs/ui/BACKEND-ONLY.md); it stays out of the CLI and MCP on purpose because it takes a typed password; they use POST /api/blackbox/check-saved, which names a saved connection instead",
 	"POST /api/blackbox/this-pc/redis/credential":       "secret: stores the Redis password",
 	"POST /api/blackbox/this-pc/redis/credential/clear": "secret: removes the Redis password",
 	"POST /api/blackbox/this-pc/mongo/credential":       "secret: stores the MongoDB password",
