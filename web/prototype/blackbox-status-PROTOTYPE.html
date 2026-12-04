@@ -726,7 +726,7 @@ function dbArea(id, name, port) {
     return { ...base, tone: 'bad', word: rights ? 'No access' : 'Refused', line: rights ? 'Signed in, but may not read the figures.' : id === 'redis' ? 'Redis refused the saved password.' : 'MongoDB refused the saved login.', attn: true, mode: 'fix', kind: 'signin', fixLabel: 'Change the sign-in',
       admin: rights ? (id === 'redis' ? 'Redis signs in, but may not read the figures. Please run this in redis-cli (safe to run twice):\n' + REDIS_CMD : 'MongoDB signs in, but may not read the figures. Please run this in mongosh (safe to run twice):\n' + MONGO_SCRIPT) : id === 'redis' ? 'The saved password is refused. Please set the right read-only password.' : 'The saved login is refused. Please set the right read-only login.' };
   }
-  if (d === 'many') return { ...base, tone: 'bad', word: 'No answer', line: 'Nothing answered at ' + dbWhere(id) + '.', attn: true, mode: 'fix', kind: 'address', fixLabel: 'Change the address', say: 'Nothing answered at ' + dbWhere(id) + '. ' + name + ' may be switched off, or it uses a different port.', admin: 'Nothing answers at ' + dbWhere(id) + '. Please check the address and port.' };
+  if (d === 'many') return { ...base, tone: 'bad', word: 'No answer', line: 'Nothing answered at ' + dbWhere(id) + '.', attn: true, mode: 'fix', kind: 'address', fixLabel: 'Change the address', say: 'Nothing answered at ' + dbWhere(id) + '. ' + name + ' may be switched off. Ask whoever runs it to start it. ' + WRONGADDR, admin: 'Nothing answers at ' + dbWhere(id) + '. Please check the address and port.' };
   return { ...base, tone: 'idle', word: 'Not set up', line: 'Not found on ' + here() + '.' + (ui.who === 'pc' ? ' Set it up only if you use it.' : ''), attn: false, mode: 'setup', kind: 'full', fixLabel: 'Set up ' + name + ' recording', help: base.help + ' Nothing to do if you do not use it.' };
 }
 function areas() {
@@ -744,7 +744,7 @@ function areas() {
   const sr = run.sql;
   if (sr && sr.untested) A.push({ id: 'sql', name: 'SQL Server', tone: 'idle', word: 'Not tested', line: 'Sign-in saved. Recording is off.', attn: false, untested: true, help: sqlHelp, mode: 'untested', method: sr.method, admin: '' });
   else if ((sr && !sr.noaccess) || (!sr && d === 'fine' && ui.prob !== 'sqlperm')) { const m = sr ? sr.method : 'windows'; A.push({ id: 'sql', name: 'SQL Server', tone: 'good', word: 'Recording', line: (m === 'windows' ? 'Windows login. ' : 'Saved SQL login. ') + detailLine(sc.detail), attn: false, help: sqlHelp, mode: 'ok', method: m, admin: '' }); }
-  else if (many || ui.prob === 'sqlperm') { const k = gkind('sql'), nl = k === 'nologin'; A.push({ id: 'sql', name: 'SQL Server', tone: 'bad', word: nl ? 'No login' : 'No access', line: nl ? 'SQL Server does not know this login.' : 'The login cannot read the numbers the recorder reads.', attn: true, help: sqlHelp, mode: 'grant', method: 'login', fixLabel: nl ? 'Create the login' : 'Give the login access', admin: 'Please run this in SSMS (safe to run twice). On SQL Server 2019 or older, change VIEW SERVER PERFORMANCE STATE to VIEW SERVER STATE.\n' + SQL_SCRIPTS[k] }); }
+  else if (many || ui.prob === 'sqlperm') { const k = gkind('sql'), nl = k === 'nologin'; A.push({ id: 'sql', name: 'SQL Server', tone: 'bad', word: nl ? 'No login' : 'No access', line: nl ? 'SQL Server does not know this login.' : 'The login ' + SQLLOGIN + ' can sign in but cannot read the health numbers. Give it access, or change the whole connection if the server or login is wrong.', attn: true, help: sqlHelp, mode: 'grant', method: 'login', fixLabel: nl ? 'Create the login' : 'Give the login access', admin: 'Please run this in SSMS (safe to run twice). On SQL Server 2019 or older, change VIEW SERVER PERFORMANCE STATE to VIEW SERVER STATE.\n' + SQL_SCRIPTS[k] }); }
   else A.push({ id: 'sql', name: 'SQL Server', tone: 'bad', word: 'Not recording', line: 'Found on ' + here() + ', not recorded yet.', say: 'Found on ' + here() + ', not recorded yet.' + (ui.who === 'pc' ? ' Set up SQL recording to start.' : ''), attn: true, help: sqlHelp, mode: 'start', fixLabel: 'Set up SQL recording', admin: 'SQL Server is not being recorded yet. Please help set up SQL recording and its sign-in.' });
   A.push(dbArea('redis', 'Redis', '6379'), dbArea('mongo', 'MongoDB', '27017'));
   const free = many && !run.freed ? 8 : s.freePct, dTone = free < dc.floor ? 'bad' : free < 20 ? 'warn' : 'good';
@@ -775,6 +775,14 @@ const stateEl = (a) => '<span class="state ' + a.tone + '">' + ICON[a.tone] + es
 const helpQ = (a) => '<button type="button" class="q" data-act="help" data-id="' + a.id + '" aria-expanded="false" aria-controls="help-' + a.id + '" aria-label="What is ' + esc(a.name) + '?">?</button>';
 const helpBox = (a) => '<div class="helpbox" id="help-' + a.id + '" hidden>' + esc(a.help) + '</div>';
 const btn = (label, o) => '<button type="button" class="btn' + (o.cls ? ' ' + o.cls : '') + '" data-act="' + o.act + '"' + (o.to ? ' data-to="' + o.to + '"' : '') + (o.id ? ' data-id="' + o.id + '"' : '') + (o.path ? ' data-path="' + esc(o.path) + '"' : '') + ' data-key="' + o.key + '"' + (o.primary ? ' data-primary' : '') + '>' + label + '</button>';
+/* One pattern for every failed card (nachi, 4 Dec): the targeted fix AND Change the whole connection, same words, same place. */
+const WHOLE = 'Change the whole connection', WRONGADDR = 'This could also be the wrong address or port.';
+const wholeTo = (id) => id === 'sql' ? 'sql-setup' : 'db-change';
+const wholeBtn = (id, cls) => btn(WHOLE, { act: 'goto', to: wholeTo(id), id, key: 'whole', cls: cls || '' });
+/* The hint names the cause and the way out in one line. Redis is read on this PC only, so there only the port can be wrong. Not shown for rights or permission steps: the address cannot cause those. */
+const wrongText = (id) => id === 'redis' ? 'This could also be the wrong port. Redis is read on this PC, so only the port can change.' : WRONGADDR + ' ' + WHOLE + ' to fix it.';
+const wholeHint = (id) => '<p class="hint whole-hint">' + esc(wrongText(id || 'sql')) + '</p>';
+const hintHere = (id, k, n) => (id === 'redis' || id === 'mongo') ? k === 'auth' && n === 1 : id === 'sql' ? k === 'nologin' && n === 1 : false;
 const NOTEBTN = (key) => btn('Copy a note for the server admin', { act: 'admin', key: key || 'admin', cls: 'primary', primary: true });
 
 /* The headline names the cards in one line. The sub line is reserved so the cards never move. */
@@ -808,6 +816,8 @@ const sayP = (a) => a.say ? '<p>' + esc(a.say) + '</p>' : '';
 const checkedHtml = (a) => { const c = cur(); return c && c.to === 'detail' && ui.checked[a.id] ? '<p class="checked" role="status">Checked ' + esc(ui.checked[a.id].at) + ': ' + esc(ui.checked[a.id].res) + '</p>' : ''; };
 const lead = (a, extra) => '<div class="d-title"><h3 id="dt" tabindex="-1">' + esc(a.name) + '</h3>' + chipEl(a) + helpQ(a) + '</div>' + helpBox(a) + checkedHtml(a) + (extra || '');
 const OTHER_NOTE = '<p class="hint">This Blackbox is on another server. Unravis only reads it, so only the server admin can change it.</p>';
+/* On another server the way forward is the admin note. The hint says it also lists the address and port, because a wrong address is possible there too. */
+const otherNote = (a) => OTHER_NOTE + (a.attn && (a.id === 'redis' || a.id === 'mongo' || a.id === 'sql') ? '<p class="hint">The note says what is wrong. ' + (gkind(a.id) === 'rights' || a.id === 'sql' && gkind('sql') === 'perm' ? '' : 'It also asks the admin to check the address and port, because ' + (a.id === 'sql' ? 'the server name' : 'the address') + ' may be wrong. ') + 'Press Copy a note for the server admin and send it to them.</p>' : '');
 
 function capHtml(id) {
   const C = CAPS[id], d = capState(id);
@@ -898,7 +908,7 @@ function gInfo(id, g) {
     } else { S.title = 'Ask a SQL Server admin'; S.instr = 'A SQL Server admin runs the script in SSMS.'; S.help = 'SSMS is a free Microsoft tool for SQL Server. The admin opens it, pastes the script and presses Execute.'; S.helpLabel = 'What is SSMS?'; S.script = scr; S.fold = true; S.open = g.copied === false; S.note = true; }
   } else if (id === 'redis') {
     S.label = n === 1 ? 'Step 1' : 'Step 2 of 2'; if (n === 2) S.done = ['Step 1 done: password accepted and kept (' + MASK + ').'];
-    if (n === 1) { S.title = 'Enter the Redis password'; S.reason = 'Redis refused the saved password.'; S.instr = 'Type the recorder’s password. Ask whoever runs Redis if you do not have one.'; S.fields = '<div class="fields">' + fld('g-pw', 'Password', g.pw || '', { type: 'password' }) + '</div>'; S.checkLabel = 'Save and check'; S.note = g.n > 1; }
+    if (n === 1) { S.title = 'Enter the Redis password'; S.reason = 'Redis refused the saved password.'; S.instr = 'Type the password Redis expects for Unravis. Ask whoever runs Redis if you do not have one.'; S.fields = '<div class="fields">' + fld('g-pw', 'Password', g.pw || '', { type: 'password' }) + '</div>'; S.checkLabel = 'Save and check'; S.note = g.n > 1; }
     else { S.title = 'Give the user read rights'; S.reason = 'This user may not read Redis figures.'; S.instr = 'Give this to whoever runs Redis. It makes a read-only user named unravis-bb.'; S.small = 'The admin replaces PASTE_A_PASSWORD with the password you typed.'; S.help = 'redis-cli is the command line tool that comes with Redis. The admin opens it and pastes the command.'; S.helpLabel = 'What is redis-cli?'; S.script = REDIS_CMD; S.copy = 'Copy command'; S.hint = 'Paste it into redis-cli.'; }
   } else if (id === 'mongo') {
     S.label = n === 1 ? 'Step 1' : 'Step 2 of 2'; if (n === 2) S.done = ['Step 1 done: sign-in accepted and kept (' + (g.usr ? 'user ' + g.usr + ', ' : '') + 'password ' + MASK + ').'];
@@ -925,15 +935,18 @@ function guideParts(id) {
   if (g.still) h += '<p class="g-still">' + ICON.bad + '<span>' + esc(g.still) + '</span></p>';
   else if (S.reason) h += '<p class="g-why">' + esc(S.reason) + '</p>';
   h += '<p class="g-do">' + esc(S.instr) + '</p>';
+  const conn = id === 'sql' || id === 'redis' || id === 'mongo';
   if (S.help) h += '<p class="g-do"><button type="button" class="linkbtn" data-act="help" data-id="g" aria-expanded="false" aria-controls="help-g">' + esc(S.helpLabel) + '</button></p><div class="helpbox" id="help-g" hidden>' + esc(S.help) + '</div>';
   h += S.fields;
   if (S.script) h += S.fold ? '<details class="fold btnfold"' + (S.open ? ' open' : '') + '><summary>Show the script</summary><pre class="code" id="g-code">' + esc(S.script) + '</pre></details>' : '<pre class="code" id="g-code">' + esc(S.script) + '</pre>';
   if (S.small) h += '<p class="g-small">' + esc(S.small) + '</p>';
+  if (conn && hintHere(id, g.kind, S.n)) h += '<p class="g-small whole-hint">' + esc(wrongText(id)) + '</p>';
   let b = '';
   if (S.copy) b += '<button type="button" class="btn' + (S.copyPrimary ? ' primary' : '') + '" data-act="g-copy" data-id="' + id + '" data-key="' + S.copyKey + '"' + (S.copyPrimary ? ' data-primary' : '') + '>' + S.copy + '</button>';
   if (S.note) b += '<button type="button" class="btn" data-act="g-note" data-id="' + id + '" data-key="g-note">Copy a note for the server admin</button>';
   if (S.next) b += '<button type="button" class="btn primary" data-act="g-next" data-id="' + id + '" data-key="g-next" data-primary>Next</button>';
   if (S.check) b += '<button type="button" class="btn primary" data-act="g-check" data-id="' + id + '" data-key="g-check" data-primary>' + (S.checkLabel || 'I did it, check again') + '</button>';
+  if (conn) b += wholeBtn(id);
   if (page) return { html: h + '</section>', btns: b };
   return { html: h + '<div class="g-actions">' + b + '</div></section>', btns: '' };
 }
@@ -960,8 +973,11 @@ function guideFixed(id, quiet) {
   if (id === 'sql') { run.sql = { method: 'login', srv: 'sql01', usr: SQLLOGIN, untested: false }; if (cur() && cur().to === 'sql-grant') ui.nav.pop(); }
   else if (id === 'service') run.svcOk = true;
   else { run.saved[id] = 'ok'; if (g0 && g0.pw) { const f = ui.fm[id]; f.usr = g0.usr || f.usr; f.pw = ''; f.spw = true; run.cred[id] = { spw: true, vals: id === 'redis' ? [['r-port', 'port', f.port], ['r-usr', 'usr', f.usr], ['r-pw', 'pw', '•']] : [['m-uri', 'srv', f.uri], ['m-usr', 'usr', f.usr], ['m-pw', 'pw', '•']] }; } }
-  ui.msg = null; ui.note = ''; ui.gfix = { id, text: GFIXED[id] };
-  if (quiet) refreshAll(); else renderPop('#g-fixed', false);
+  ui.msg = null; ui.note = '';
+  /* Flow continuity: a fixed sign-in lands on the same what-is-recorded step as a save, with Done. */
+  if (!quiet && PNL[id]) { ui.next = { id, conf: GFIXED[id].replace(/^Fixed. /, ''), first: false, bad: false, fixed: true }; ui.capOpen[id] = true; ui.gfix = null; }
+  else ui.gfix = { id, text: GFIXED[id] };
+  if (quiet) refreshAll(); else renderPop(ui.next ? '[data-key="done"]' : '#g-fixed', false);
   announce(GFIXED[id]);
   if (quiet) setConfirm(id === 'sql' ? 'SQL recording started. Connection works.' : id === 'service' ? 'Service started. Recording again.' : GNAME[id] + ' fixed. Connection works.');
 }
@@ -1029,7 +1045,7 @@ const clearsPick = (id, f) => CLRPICK.includes(id) || (id === 'r-port' && !!f.pi
 const PWID = { sql: 'f-pw', mongo: 'm-pw', redis: 'r-pw' };
 const PICKID = { sql: 'f-pick', mongo: 'm-pick', redis: 'r-pick' };
 const hostOf = (u) => String(u).replace(/^[a-z+]+:\/\//i, '').replace(/^[^@/]*@/, '').split(/[/?]/)[0];
-const dbWhere = (id) => id === 'redis' ? ui.fm.redis.host + ':' + (ui.fm.redis.port.trim() || '6379') : (hostOf(ui.fm.mongo.uri.trim()) || 'localhost:27017');
+const dbWhere = (id) => ui.who !== 'pc' ? 'this server, port ' + (id === 'redis' ? (ui.fm.redis.port.trim() || '6379') : '27017') : id === 'redis' ? ui.fm.redis.host + ':' + (ui.fm.redis.port.trim() || '6379') : (hostOf(ui.fm.mongo.uri.trim()) || 'localhost:27017');
 const sqlBlocked = () => ui.who === 'pc' && (ui.data === 'many' || ui.prob === 'sqlperm') && !(run.sql && !run.sql.noaccess);
 const sel = (id, label, opts, cur, hint) => '<div class="fld"><label for="' + id + '">' + label + '</label><select id="' + id + '"' + (hint ? ' aria-describedby="h-' + id + '"' : '') + '>' + opts.map((o) => '<option value="' + esc(o[0]) + '"' + (String(o[0]) === String(cur) ? ' selected' : '') + '>' + esc(o[1]) + '</option>').join('') + '</select>' + (hint ? '<span class="hint" id="h-' + id + '">' + esc(hint) + '</span>' : '') + '</div>';
 const chk = (id, label, on, hint) => '<div class="fld"><label class="showpw" for="' + id + '"><input type="checkbox" id="' + id + '"' + (on ? ' checked' : '') + (hint ? ' aria-describedby="h-' + id + '"' : '') + '> ' + esc(label) + '</label>' + (hint ? '<span class="hint" id="h-' + id + '">' + esc(hint) + '</span>' : '') + '</div>';
@@ -1038,6 +1054,7 @@ const pickSel = (k) => {
   const L = savedList(k), f = ui.fm[k], id = PICKID[k];
   return '<div class="fld"><label for="' + id + '">Use a saved connection</label><select id="' + id + '" aria-describedby="h-' + id + '"><option value="">Type a new connection</option>' + L.map((s) => { const far = k === 'redis' && !LOCAL_HOST.test(s.host); return '<option value="' + s.id + '"' + (f.pick === s.id ? ' selected' : '') + (far ? ' disabled' : '') + '>' + esc(s.label + (far ? ' (not this PC)' : '') + (s.hasPassword || s.hasCredentials ? ' (password saved)' : '')) + '</option>'; }).join('') + '</select><span class="hint" id="h-' + id + '" role="status">' + (f.fresh ? FRESH : f.repl ? 'Replaced what you typed with ' + esc(f.repl) + '.' : L.length ? '' : 'No saved ' + SAVED_NAME[k] + ' connections yet.') + '</span></div>';
 };
+const pwRefused = (id) => { const ar = areas().find((q) => q.id === id); return !!(ar && ar.mode === 'fix' && ar.kind === 'signin' && !ui.fm[id].pick); };
 const pwFld = (id, label, f, dh) => fld(id, label, f.pw, { type: 'password', ph: f.spw ? 'Saved password kept' : '', hint: f.spw ? 'The saved password is used. It is never shown.' : (dh || '') });
 function sqlForm() {
   const f = ui.fm.sql, win = f.auth === 'windows';
@@ -1052,11 +1069,11 @@ function dbForm(a) {
   if (id === 'mongo') {
     if (kind === 'full') h += pickSel('mongo');
     if (kind !== 'signin') h += fld('m-uri', 'Connection address', f.uri, { hint: 'For example: mongodb://host:27017. If you type the user name and password below, leave them out of the address.' }) + sel('m-tls', 'Encryption and server trust', TLS, f.tls, 'Choose On unless your MongoDB uses its own certificate. Ask whoever runs it.');
-    if (kind !== 'address') h += fld('m-usr', 'User name (optional)', f.usr) + pwFld('m-pw', 'Password (optional)', f) + fld('m-auth', 'Login database (optional)', f.authSource);
+    if (kind !== 'address') h += fld('m-usr', 'User name (optional)', f.usr) + pwFld('m-pw', pwRefused('mongo') ? 'Password' : 'Password (optional)', f, pwRefused('mongo') ? 'MongoDB refused the saved login. Type the new password.' : '') + fld('m-auth', 'Login database (optional)', f.authSource);
   } else {
     if (kind === 'full') h += pickSel('redis');
-    if (kind !== 'signin') h += fld('r-host', 'Server', f.host, { ro: true, hint: 'The recorder reads Redis on this PC, so the server name cannot change here.' }) + fld('r-port', 'Port', f.port, { hint: 'Redis usually listens on port 6379.' });
-    if (kind !== 'address') h += fld('r-usr', 'User name (optional)', f.usr, { ph: 'unravis-bb', hint: 'Leave it empty to use the default user. Needs Redis 6 or newer.' }) + pwFld('r-pw', 'Password (optional)', f, 'Leave it empty if Redis has no password. Ask whoever runs Redis if you are not sure.');
+    if (kind !== 'signin') h += fld('r-host', 'Server (locked: this PC only)', f.host, { ro: true, hint: 'Redis is read on this PC, so the server name cannot change. To read Redis on another server, install Unravis on that server.' }) + fld('r-port', 'Port', f.port, { hint: 'Redis usually listens on port 6379.' });
+    if (kind !== 'address') h += fld('r-usr', 'User name (optional)', f.usr, { ph: 'unravis-bb', hint: 'Leave it empty to use the default user. Needs Redis 6 or newer.' }) + pwFld('r-pw', pwRefused('redis') ? 'Password' : 'Password (optional)', f, pwRefused('redis') ? 'Redis refused the saved password. Type the new password. Ask whoever runs Redis if you are not sure.' : 'Leave it empty if Redis has no password. Ask whoever runs Redis if you are not sure.');
   }
   return h + '</div>';
 }
@@ -1107,13 +1124,14 @@ function renderDetail(c) {
   if (sub === 'sql-setup') {
     const on = sqlRunning();
     body = lead(a) + sqlForm() + (on ? '' : '<p class="hint">Recording starts with the Standard set. Once it runs, change it under What to record.</p>');
-    right = formFoot('sql', on || sqlGrant() ? 'Save' : 'Start recording'); res = true;
+    right = formFoot('sql', on || sqlGrant() ? 'Save and check' : 'Start recording'); res = true;
   } else if (sub === 'sql-grant') {
     const G = guideParts('sql');
     body = lead(a) + G.html; right = G.btns; res = true;
   } else if (sub === 'db-change') {
-    body = lead(a, sayP(a)) + dbForm(a);
-    right = formFoot(id, a.mode === 'setup' ? 'Start recording' : 'Save'); res = true;
+    const full = c.key === 'whole' || a.kind === 'full';
+    body = lead(a, sayP(a)) + dbForm(full ? { ...a, kind: 'full' } : a) + (full ? '' : '<p class="hint">Not only the ' + (a.kind === 'signin' ? 'sign-in' : 'address') + '? <button type="button" class="linkbtn" data-act="whole-swap" data-id="' + id + '" data-key="whole-swap">' + WHOLE + '</button></p>');
+    right = formFoot(id, a.mode === 'setup' ? 'Start recording' : 'Save and check'); res = true;
   } else if (sub === 'tz') {
     body = lead(a) + '<div class="fld"><label for="z-sel">Show times in</label><select id="z-sel">' + ZONES.map((z, i) => '<option value="' + i + '"' + (i === ui.tzSel ? ' selected' : '') + '>' + esc(z[0] + ' (' + z[1] + ')') + '</option>').join('') + '</select></div>';
     right = btn('Save', { act: 'tz-save', key: 'tz-save', cls: 'primary', primary: true });
@@ -1128,13 +1146,13 @@ function renderDetail(c) {
       else right += btn('Stop recorder', { act: 'stop', key: 'stop', cls: 'danger' });
     }
   } else if (id === 'sql') {
-    body = lead(a, sayP(a)) + (pc ? gTick('sql') : '');
+    body = lead(a, sayP(a)) + (pc ? gTick('sql') : '') + (pc && a.mode === 'grant' && gkind('sql') === 'nologin' ? wholeHint('sql') : '');
     if (a.mode === 'ok') body += '<dl class="facts"><div><dt>Signs in with</dt><dd>' + esc(methodName(a.method)) + '</dd></div><div><dt>Reads</dt><dd>' + esc(readsFact(cfg('sql').detail)) + '</dd></div><div><dt>Last read</dt><dd>' + esc(lastRead()) + '</dd></div></dl>';
-    body += pc ? capSec : OTHER_NOTE;
+    body += pc ? capSec : otherNote(a);
     if (pc) {
       if (a.mode === 'ok') right = btn('Check connection', { act: 'check', id, key: 'check', cls: 'quiet' }) + btn('Change connection', { act: 'goto', to: 'sql-setup', id, key: 'sub:sql-setup' });
       else if (a.mode === 'untested') right = btn('Change connection', { act: 'goto', to: 'sql-setup', id, key: 'sub:sql-setup', cls: 'quiet' }) + btn('Check connection', { act: 'check', id, key: 'check', cls: 'primary', primary: true });
-      else if (a.mode === 'grant') right = btn('Check connection', { act: 'check', id, key: 'check', cls: 'quiet' }) + btn('Change sign-in', { act: 'goto', to: 'sql-setup', id, key: 'sub:sql-setup', cls: 'quiet' }) + btn(a.fixLabel, { act: 'goto', to: 'sql-grant', id, key: 'sub:sql-grant', cls: 'primary', primary: true });
+      else if (a.mode === 'grant') right = btn('Check connection', { act: 'check', id, key: 'check', cls: 'quiet' }) + wholeBtn(id) + btn(a.fixLabel, { act: 'goto', to: 'sql-grant', id, key: 'sub:sql-grant', cls: 'primary', primary: true });
       else right = btn('Set up SQL recording', { act: 'goto', to: 'sql-setup', id, key: 'sub:sql-setup', cls: 'primary', primary: true });
     }
   } else if (id === 'redis' || id === 'mongo') {
@@ -1142,13 +1160,13 @@ function renderDetail(c) {
     body = lead(a, G ? '' : sayP(a)) + (G ? G.html : pc ? gTick(id) : '');
     if (a.mode === 'ok') body += '<dl class="facts"><div><dt>Port</dt><dd>' + a.port + '</dd></div><div><dt>Sign-in</dt><dd>' + (run.cred[id] && !run.cred[id].spw ? 'No password' : 'Saved on this PC') + '</dd></div></dl>';
     if (a.mode === 'setup') body += '<p>Not found on ' + here() + '. Nothing is broken.' + (pc ? ' Set it up only if you use it.' : '') + '</p>';
-    body += pc ? capSec : OTHER_NOTE;
+    body += pc ? capSec : otherNote(a);
     if (pc) {
       if (a.mode === 'setup') right = btn(a.fixLabel, { act: 'goto', to: 'db-change', id, key: 'sub:db-change', cls: 'primary', primary: true });
       else if (a.mode === 'ok') right = btn('Check connection', { act: 'check', id, key: 'check', cls: 'quiet' }) + btn('Change connection', { act: 'goto', to: 'db-change', id, key: 'sub:db-change' });
       else if (a.mode === 'saved') right = btn('Change connection', { act: 'goto', to: 'db-change', id, key: 'sub:db-change', cls: 'quiet' }) + btn('Check connection', { act: 'check', id, key: 'check', cls: 'primary', primary: true });
       else if (G) right = '';
-      else right = btn('Check connection', { act: 'check', id, key: 'check', cls: 'quiet' }) + btn(a.fixLabel, { act: 'goto', to: 'db-change', id, key: 'sub:db-change', cls: 'primary', primary: true });
+      else right = btn('Check connection', { act: 'check', id, key: 'check', cls: 'quiet' }) + wholeBtn(id) + btn(a.fixLabel, { act: 'goto', to: 'db-change', id, key: 'sub:db-change', cls: 'primary', primary: true });
     }
   } else {
     body = lead(a, sayP(a));
@@ -1163,7 +1181,7 @@ function renderDetail(c) {
     if (pc && (id === 'files' || id === 'disk')) right = (id === 'disk' && a.attn ? btn('Check again', { act: 'disk-check', key: 'disk-check', cls: 'quiet' }) : '') + btn('Copy the path', { act: 'copy-path', key: 'copy-path', cls: 'quiet' }) + btn('Open the folder', { act: 'open-folder', key: 'open-folder', cls: 'primary', primary: true });
   }
   if (!pc && !right && noteBtn) right = noteBtn;
-  if (ui.next && ui.next.id === id && pc && PNL[id] && sub === 'detail') { body = nextBanner(id) + body; right = noPrimary(right) + btn('Done', { act: 'done', key: 'done', cls: 'primary', primary: true }); }
+  if (ui.next && ui.next.id === id && pc && PNL[id] && sub === 'detail') { body = nextBanner(id) + body; if (!ui.next.bad) right = wholeBtn(id) + btn('Done', { act: 'done', key: 'done', cls: 'primary', primary: true }); }
   if (ui.saveAsk && pc && PNL[id] && c.to === 'detail') { foot = ''; right = '<span class="ask" id="ask-q">Save your changes?</span>' + askBtn('Save', 'ask-save', 'primary') + askBtn('Discard', 'ask-discard') + askBtn('Keep editing', 'ask-keep'); }
   return { body: '<div class="detail-wrap">' + body + '</div>', left: back, right, foot, res };
 }
@@ -1236,6 +1254,12 @@ function closePop() {
   document.getElementById('scrim').hidden = true; ui.nav = [];
   const o = document.querySelector('[data-act="open-status"]'); (o || ui.opener || document.body).focus();
 }
+/* Typed guided-fix values come with you into the whole form, so nothing is typed twice. */
+function carryTyped(id) {
+  const f = ui.fm[id]; if (!f) return;
+  const p = document.getElementById('g-pw'), u = document.getElementById('g-usr');
+  if (p && p.value) f.pw = p.value; if (u && u.value) f.usr = u.value;
+}
 function gotoScreen(to, id, key) {
   leave(); clearTimeout(ui.cTimer); ui.confirm = null; ui.notice = ''; ui.nav.push({ to, id, key });
   /* The sign-in form keeps what was typed until a save works (G3). */
@@ -1275,11 +1299,11 @@ const STILL_REDIS = 'Still refused. The password may have changed. Ask whoever r
 function validForm() {
   const c = cur(), id = c.to === 'sql-setup' ? 'sql' : c.id, f = ui.fm[id];
   if (id === 'sql') {
-    const win = f.auth === 'windows', s = f.srv.trim(), l = [['f-srv', !s || looksScript(f.srv), !s ? 'Type the server name first.' : SCRIPTY]];
+    const win = f.auth === 'windows', s = f.srv.trim(), l = [['f-srv', !s || looksScript(f.srv) || !/^[\w.\-()\\$, :]+$/.test(s), !s ? 'Type the server name first.' : looksScript(f.srv) ? SCRIPTY : s.includes('://') ? 'Use the server name, not a link.' : 'That does not look like a server name. Use a name like sql01 or sql01\\SQLEXPRESS.']];
     if (!win) l.push(['f-usr', !f.usr.trim(), 'Type the user name, or choose Windows Authentication.'], ['f-pw', !f.pw && !f.spw, 'Type the password first, or choose Windows Authentication.']);
     return checkFields(l);
   }
-  if (id === 'mongo') { const u = f.uri.trim(); return checkFields([['m-uri', !u || looksScript(f.uri), !u ? 'Type the connection address first.' : 'That looks like a script, not an address.']]); }
+  if (id === 'mongo') { const u = f.uri.trim(); return checkFields([['m-uri', !u || looksScript(f.uri) || !/^(mongodb(\+srv)?:\/\/)?[\w.\-,:@%]+(\/[^\s]*)?(\?[^\s]*)?$/i.test(u), !u ? 'Type the connection address first.' : looksScript(f.uri) ? 'That looks like a script, not an address.' : 'The address looks like mongodb://host:27017.']]); }
   const p = f.port.trim(), n = Number(p);
   return checkFields([['r-port', !(p && Number.isInteger(n) && n >= 1 && n <= 65535), 'The port is a number from 1 to 65535.']]);
 }
@@ -1301,7 +1325,9 @@ function classify(x) {
   const refusal = { pw: x.id === 'redis' ? 'Redis refused the password.' : x.id === 'mongo' ? 'MongoDB refused the login.' : 'SQL Server refused this login.', usr: x.id === 'redis' ? 'Redis refused the user name.' : x.id === 'mongo' ? 'MongoDB refused the login.' : 'SQL Server refused this login.', srv: x.id === 'mongo' ? 'That address is not valid.' : 'That server name is not valid.' };
   for (const [f, k, v] of x.vals) if (/wrong|bad/i.test(v) && refusal[k]) return { r: 'rejected', field: f, why: refusal[k] };
   if (x.id !== 'sql') { const u = x.vals.find((v) => v[1] === 'usr'), w = x.vals.find((v) => v[1] === 'pw'); if (u && u[2] && w && !w[2] && !x.spw) return { r: 'rejected', field: w[0], why: 'You gave a user name but no password. Add the password or clear the user name.', blank: true }; }
-  if (x.id === 'sql' && sqlBlocked()) return x.win ? { r: 'rejected', field: null, why: WIN_REFUSED } : { r: 'noaccess', why: PERM_TEXT };
+  if (x.id !== 'sql') { const ar = areas().find((q) => q.id === x.id), w = x.vals.find((v) => v[1] === 'pw'); if (ar && ar.mode === 'fix' && ar.kind === 'signin' && w && !w[2] && (!ui.fm[x.id].pick || ui.fm[x.id].pick === (x.id === 'redis' ? 'r1' : 'm2'))) return { r: 'rejected', field: w[0], why: (x.id === 'redis' ? 'Redis' : 'MongoDB') + ' still refuses the saved password. Type the new password.', blank: true }; }
+  /* The stand-in: the same server and login as the failed one is still refused. A different server (a wrong name fixed) or a different login passes. */
+  if (x.id === 'sql' && sqlBlocked() && (x.win || (x.vals.find((v) => v[1] === 'srv') || [0, 0, ''])[2] === 'sql01' && (x.vals.find((v) => v[1] === 'usr') || [0, 0, ''])[2] === SQLLOGIN)) return x.win ? { r: 'rejected', field: null, why: WIN_REFUSED } : { r: 'noaccess', why: PERM_TEXT };
   return { r: 'ok' };
 }
 const reachMsg = (srv, id) => id === 'redis' ? 'Could not reach Redis at ' + short(srv) + '. It may be switched off, or it uses a different port.' : 'Could not reach ' + short(id === 'mongo' ? hostOf(srv) : srv) + '. It may be switched off or the address is wrong.';
@@ -1335,6 +1361,10 @@ function submitForm(mode) {
     ui.busy = false; setBusy(false, mode); finish(mode, x, r);
   }, 450);
 }
+function triedText(x) {
+  const v = (k) => (x.vals.find((a) => a[1] === k) || [0, 0, ''])[2], at = x.id === 'redis' ? ui.fm.redis.host + ':' + v('port') : v('srv');
+  return 'Tried ' + at + ' with ' + (v('usr') ? 'user ' + v('usr') : 'no user name') + ' and ' + (v('pw') ? 'the password you typed' : x.spw ? 'the saved password' : 'no password') + '.';
+}
 function finish(mode, x, r) {
   if (r.r === 'ok') {
     if (x.id === 'redis') run.rc = 0;
@@ -1352,6 +1382,7 @@ function finish(mode, x, r) {
   ui.anyway = un; setAnyway(un);
   let why = un ? reachMsg(r.srv, x.id) : r.why;
   if (r.r === 'rejected' && x.id === 'redis' && r.field === 'r-pw' && !r.blank) { run.rc++; if (run.rc >= 2) { why = STILL_REDIS; const nb = document.querySelector('[data-key="admin"]'); if (nb) nb.hidden = false; } }
+  if (r.r === 'rejected' && x.id !== 'sql' && r.field && !r.blank && /pw|usr/.test(r.field)) why = triedText(x) + ' ' + why;
   setMsg('bad', mode === 'save' ? 'Not saved.' : 'Failed.', why, 'check', true);
   let f = null;
   if (!un && r.field) { f = document.getElementById(r.field); if (f) { f.setAttribute('aria-invalid', 'true'); const er = document.getElementById('e-' + r.field); if (er) { er.hidden = false; er.textContent = r.why; } } }
@@ -1364,11 +1395,12 @@ function scrollRes() { const r = document.getElementById('res'); if (r) r.scroll
 function applySave(x, untested, noaccess) {
   const id = x.id, g = (k) => (x.vals.find((v) => v[1] === k) || [0, 0, ''])[2];
   let conf; delete ui.checked[id]; if (!untested && !noaccess) run.lastAt = clock();
+  if (!noaccess) delete run.gd[id]; /* a saved whole connection ends any guided fix */
   if (id === 'sql') {
     const was = sqlRunning(), l = !x.win;
     run.sql = { method: l ? 'login' : 'windows', srv: g('srv'), usr: l ? g('usr') : '', name: ui.fm.sql.name.trim(), untested: !!untested, noaccess: !!noaccess };
     ui.sqlDraft = false; ui.fm.sql.pw = '';
-    conf = noaccess ? 'Sign-in saved. It still cannot read the numbers the recorder reads.' : untested ? 'Saved, not tested. SQL is not recording.' : was ? 'SQL sign-in saved. Connection works.' : 'SQL recording started. Connection works.';
+    conf = noaccess ? 'Sign-in saved. It still cannot read the numbers the recorder reads, so recording is off.' : untested ? 'Saved, not tested. SQL is not recording.' : was ? 'SQL sign-in saved. Connection works.' : 'SQL recording started. Connection works.';
   } else {
     run.saved[id] = untested ? 'untested' : 'ok';
     const had = x.vals.some((v) => v[1] === 'pw' && v[2]);
@@ -1383,11 +1415,17 @@ function applySave(x, untested, noaccess) {
 function commit(x, untested, noaccess) {
   const id = x.id, first = id === 'sql' ? !sqlRunning() : areas().find((a) => a.id === id).mode === 'setup', conf = applySave(x, untested, noaccess);
   leave(); ui.nav = [{ to: 'detail', id, key: 'card:' + id }];
-  ui.confirm = null; ui.next = { id, conf, first, bad: !!(untested || noaccess) }; ui.capOpen[id] = true;
+  ui.confirm = null; ui.next = { id, conf, first, bad: !!(untested || noaccess), noaccess: !!noaccess }; ui.capOpen[id] = true;
   renderPop('[data-key="done"]', false);
   announce(conf + ' Next: choose what to record.');
 }
-const nextBanner = (id) => { const n = ui.next; return '<div class="result ' + (n.bad ? 'idle' : 'good') + '" id="next-step"><span class="r-ico">' + ICON[n.bad ? 'warn' : 'good'] + '</span><span><strong>Saved.</strong> ' + esc(n.conf) + '</span></div><p class="next-line"><strong>Next: choose what to record.</strong> ' + (n.first ? 'The Recommended set is ticked. Press Done to keep it, or change it below.' : 'This is what is recorded now. Press Done to keep it, or change it below.') + '</p>'; };
+const nextBanner = (id) => {
+  const n = ui.next, head = n.fixed ? 'Fixed.' : 'Saved.';
+  const nxt = n.noaccess ? '<strong>Next: give the login access.</strong> Recording stays off until the login can read the numbers. Use the button below.'
+    : n.bad ? '<strong>Next: press Check connection.</strong> Recording starts only after the check passes. You can look at what will be recorded below.'
+    : '<strong>Next: choose what to record.</strong> ' + (n.first ? 'The Recommended set is ticked. Press Done to keep it, or change it below.' : 'This is what is recorded now. Press Done to keep it, or change it below.');
+  return '<div class="result ' + (n.bad ? 'idle' : 'good') + '" id="next-step"><span class="r-ico">' + ICON[n.bad ? 'warn' : 'good'] + '</span><span><strong>' + head + '</strong> ' + esc(n.conf.replace(/^(Redis|MongoDB|SQL sign-in|Sign-in) saved. /, '').replace(/^(Redis|MongoDB) saved, not tested./, 'Not tested yet.')) + '</span></div><p class="next-line">' + nxt + '</p>';
+};
 const noPrimary = (h) => h.replace(/class="btn primary"/g, 'class="btn"').replace(/ data-primary/g, '');
 function doneBtn() { const n = ui.next; if (!n) return; if (askSave({ k: 'back' }, document.querySelector('[data-key="done"]'))) return; const conf = n.conf; goBack(); setConfirm(conf); }
 /* What a saved Redis or MongoDB sign-in checks against. A password is shown as a dot, never kept. */
@@ -1537,7 +1575,8 @@ document.addEventListener('click', (e) => {
   const name = b.dataset.act, id = b.dataset.id;
   if (name === 'open-status') openPop(b);
   else if (name === 'close') { if (!askSave({ k: 'close' }, b)) closePop(); }
-  else if (name === 'goto') { if (!askSave({ k: 'goto', to: b.dataset.to, id, key: b.dataset.key }, b)) gotoScreen(b.dataset.to, id, b.dataset.key); }
+  else if (name === 'whole-swap') { syncForm(); cur().key = 'whole'; renderPop('#dt', false); announce('Showing the whole connection.'); }
+  else if (name === 'goto') { if (b.dataset.key === 'whole') carryTyped(id); if (!askSave({ k: 'goto', to: b.dataset.to, id, key: b.dataset.key }, b)) gotoScreen(b.dataset.to, id, b.dataset.key); }
   else if (name === 'back') { if (!askSave({ k: 'back' }, b)) goBack(); }
   else if (name === 'help') { const t = document.getElementById('help-' + id); t.hidden = !t.hidden; b.setAttribute('aria-expanded', String(!t.hidden)); }
   else if (name === 'done') doneBtn();
