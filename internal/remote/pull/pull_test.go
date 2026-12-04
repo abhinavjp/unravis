@@ -566,3 +566,22 @@ func TestProgressCountsFailedFilesSeparately(t *testing.T) {
 		t.Errorf("progress: %+v", done)
 	}
 }
+
+// BBCK-13: the recorder's SQL statement files are never planned, even when the pattern or the folder would take them.
+func TestPlanNeverTakesSQLStatementFiles(t *testing.T) {
+	f := newFake(map[string]string{"bb-sqlq-2026120412.ndjson": "x", "BB-SQLQ-2026120413.ndjson": "x", "bb-2026120412.ndjson": "y"})
+	for _, pat := range []string{"", "*", "bb-*.ndjson"} {
+		p, err := BuildPlan(context.Background(), f, Request{Kind: "sqlserver", Dir: "/d", Pattern: pat}, Limits{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, x := range p.Files {
+			if strings.Contains(strings.ToLower(x.Name), "sqlq") {
+				t.Errorf("pattern %q planned %s", pat, x.Name)
+			}
+		}
+		if len(p.Files) != 1 || len(p.Skipped) != 2 {
+			t.Errorf("pattern %q: %+v", pat, p)
+		}
+	}
+}
