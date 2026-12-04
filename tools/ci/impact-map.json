@@ -52,6 +52,16 @@
   },
   {
    "paths": [
+    "web/src/lib/**"
+   ],
+   "dirs": [
+    "internal/blackbox/statuscards"
+   ],
+   "web": false,
+   "why": "internal/blackbox/statuscards/words_drift_test.go reads the window copy files in web/src/lib (the status cards must say what the window says)"
+  },
+  {
+   "paths": [
     "contracts/**"
    ],
    "dirs": [
