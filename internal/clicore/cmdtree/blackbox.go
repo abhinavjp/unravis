@@ -75,6 +75,7 @@ func (st *state) blackboxCmd() *cobra.Command {
 	f.BoolVar(&summary, "summary", false, "instead of raw samples, give count, min, max and average per numeric figure of the window")
 	group.AddCommand(inspect)
 	st.addBlackboxReads(group)
+	st.addBlackboxRecord(group)
 	return group
 }
 

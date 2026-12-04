@@ -243,6 +243,24 @@ var cmdDocs = map[string]cmdDoc{
 		Limits:  []string{"window of at most 24 hours", "at most 6 Blackbox calls a minute, one at a time"},
 		Refuses: []string{"dump contents, read keys, folders and network addresses"},
 	},
+	"blackbox items": {
+		Needs:   []string{"blackbox"},
+		Example: "unravis blackbox items --area sql -o json",
+		Limits:  []string{"at most 6 Blackbox calls a minute, one at a time"},
+		Refuses: []string{"anything about one recorder: it lists what can be recorded, not what a recorder holds"},
+	},
+	"blackbox record get": {
+		Needs:   []string{"blackbox"},
+		Example: "unravis blackbox record get --area sql -o json",
+		Limits:  []string{"reads the Blackbox installed on this PC only", "at most 6 Blackbox calls a minute, one at a time"},
+		Refuses: []string{"settings of a recorder on another PC, read keys, folders, network addresses and passwords"},
+	},
+	"blackbox record set": {
+		Needs:   []string{"blackbox"},
+		Example: "unravis blackbox record set --area sql --starting-point standard --tick tempdb --yes -o json",
+		Limits:  []string{"a plan only: nothing is written, with or without --yes (without it the exit code is 6)", "at most 60 ticks and 60 unticks", "at most 6 Blackbox calls a minute, one at a time"},
+		Refuses: []string{"writing the settings: that is made in the Blackbox page of the app", "the query-text switch (qtext) and the SQL password"},
+	},
 	"blackbox inspect": {
 		Example: "unravis blackbox inspect --offline --input <recording-file> --summary -o json",
 		Limits:  []string{"reads one recording file from disk; no app and no network", "the file may be at most 256 MiB by default (--max-bytes)"},

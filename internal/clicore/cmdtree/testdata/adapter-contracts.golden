@@ -12,6 +12,9 @@ operation audit.timeline | Cached, no query.
 operation audit.timelines.compare | Cached, no query.
 operation blackbox.events | Event id counts, crash dumps (names only), gaps in the recording and markers of one Blackbox for a window o...
 operation blackbox.inspect | Read a Blackbox recording folder or hourly file from disk, with no running app, and say what it holds.
+operation blackbox.items | Everything the Blackbox recorder can record, in plain words: for each area (sql, redis, mongo, recorder) it...
+operation blackbox.record.get | What the Blackbox on this PC records now for one area, read from its saved settings: the starting point the...
+operation blackbox.record.plan | Plans a change to what the Blackbox on this PC records for one area, and says what it would do.
 operation blackbox.series | Downsampled host measurements of one Blackbox for a window of at most 24 hours: 1 to 120 points (default 60...
 operation blackbox.status | Status and recorder facts of every saved Blackbox, or of one when id is given (one check of that Blackbox).
 operation capabilities | Print what an AI tool can use: the MCP tools, the command line commands and the code mode functions, each w...
@@ -31,6 +34,9 @@ native app.status | 67451fc7f76937155e78229609b52ce46bd56552731deb598d1ff6c76385
 native app.stop | 7d0d4f6bf6901fb5352bd55e152614c559ce90edc6423d7e23f7971db8e9cf8e
 native blackbox.events | c593ba9cc9d9dfe79c020cbd940a8820361f4b3347b95a7718ebac52d92b76fe
 native blackbox.inspect | ea31b9625a1e2607faa95a64437c416b9f50a1400e2c1fc76e35312d25189507
+native blackbox.items | ba8fcdafaf0feef2617da31dc3f4d6121c325ab98d7d2b4953b952df5a0df782
+native blackbox.record.get | 3ef0597b2af136743dedb4855c772a7d620240706d974bcb8e1148806eb86b6d
+native blackbox.record.plan | 75cd28e063885bb7595f6d5c5d05bbff8609b9658ac6f71ae1744d716fe6cb61
 native blackbox.series | c2344104d55bfff2e13edaa9aaa02707390f19c315a7fa35692d7088eb158ea8
 native blackbox.status | 4356c91083c5d48893f8f4518654bcbaee2f8740a849fdb5d2d7d4677d45ef5e
 native capabilities | 3c3f11c1cbdd47a8f1d989112e9a80fc15e903559394acc2c38e27000a0a9b28
@@ -58,6 +64,9 @@ schema audit.timeline | 0e2e4c3e44786e946a23dfb8b768e9548e0ada4340708e3a0a33100c
 schema audit.timelines.compare | 000ceae4540b529184eda3299b85903a4abeaab590001596395ff8e605ffea2c
 schema blackbox.events | c593ba9cc9d9dfe79c020cbd940a8820361f4b3347b95a7718ebac52d92b76fe
 schema blackbox.inspect | ea31b9625a1e2607faa95a64437c416b9f50a1400e2c1fc76e35312d25189507
+schema blackbox.items | ba8fcdafaf0feef2617da31dc3f4d6121c325ab98d7d2b4953b952df5a0df782
+schema blackbox.record.get | 3ef0597b2af136743dedb4855c772a7d620240706d974bcb8e1148806eb86b6d
+schema blackbox.record.plan | 75cd28e063885bb7595f6d5c5d05bbff8609b9658ac6f71ae1744d716fe6cb61
 schema blackbox.series | c2344104d55bfff2e13edaa9aaa02707390f19c315a7fa35692d7088eb158ea8
 schema blackbox.status | 4356c91083c5d48893f8f4518654bcbaee2f8740a849fdb5d2d7d4677d45ef5e
 schema capabilities | 3c3f11c1cbdd47a8f1d989112e9a80fc15e903559394acc2c38e27000a0a9b28
@@ -108,6 +117,9 @@ matrix blackbox.inspect | gui=n/a human=allow auto=n/a mcp=n/a sandbox=n/a tool=
 matrix blackbox.status | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix blackbox.series | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix blackbox.events | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix blackbox.items | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix blackbox.record.get | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix blackbox.record.plan | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix servers.list | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix servers.browse | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix servers.plan | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
@@ -132,6 +144,7 @@ matrix blackbox.redis.credential.clear | gui=allow human=deny auto=deny mcp=deny
 matrix blackbox.mongo.check | gui=allow human=deny auto=deny mcp=deny sandbox=deny tool=
 matrix blackbox.mongo.credential | gui=allow human=deny auto=deny mcp=deny sandbox=deny tool=
 matrix blackbox.mongo.credential.clear | gui=allow human=deny auto=deny mcp=deny sandbox=deny tool=
+matrix blackbox.record.set | gui=allow human=deny auto=deny mcp=deny sandbox=deny tool=
 matrix code.run | gui=deny human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix code.types | gui=deny human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix code.replay | gui=deny human=deny auto=deny mcp=deny sandbox=deny tool=
@@ -149,6 +162,9 @@ command audit.timeline | unravis audit timeline
 command audit.timelines.compare | unravis audit timelines compare
 command blackbox.events | unravis blackbox events
 command blackbox.inspect | unravis blackbox inspect
+command blackbox.items | unravis blackbox items
+command blackbox.record.get | unravis blackbox record get
+command blackbox.record.plan | unravis blackbox record set
 command blackbox.series | unravis blackbox series
 command blackbox.status | unravis blackbox status
 command capabilities | unravis capabilities

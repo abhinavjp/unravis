@@ -1,0 +1,18 @@
+{
+  "operation": "blackbox.items",
+  "description": "Everything the Blackbox recorder can record, in plain words: for each area (sql, redis, mongo, recorder) its starting points (Standard, Everything, Deep, ...), its groups and every item with its kind, cost (Light, Medium, Heavier), how often it runs, what it needs and the figures it gives. Read-only; it runs the tool blackbox_list_items of the MCP bridge, with the same limits: at most 6 Blackbox calls a minute, one at a time. It is the one catalog the Unravis app, the command line, the AI tools and Code Mode read.",
+  "input": {"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object", "additionalProperties": false, "properties": {
+    "area": {"enum": ["sql", "redis", "mongo", "recorder"], "description": "sql (SQL Server), redis, mongo (MongoDB) or recorder (the recorder's own switches)"}}},
+  "output": {"type": "object", "required": ["areas", "note"], "properties": {
+    "areas": {"type": "array", "items": {"type": "object", "required": ["area", "startingPoints", "groups", "items"], "properties": {
+      "area": {"type": "string"},
+      "startingPoints": {"type": "array", "items": {"type": "object", "required": ["id", "label", "plain", "itemIds"], "properties": {"id": {"type": "string"}, "label": {"type": "string"}, "plain": {"type": "string"}, "itemIds": {"type": "array", "items": {"type": "string"}}}}},
+      "groups": {"type": "array", "items": {"type": "object", "required": ["id", "label"], "properties": {"id": {"type": "string"}, "label": {"type": "string"}}}},
+      "items": {"type": "array", "items": {"type": "object", "required": ["id", "kind", "group", "label", "plain", "cost", "cadence", "figures", "needs"], "properties": {
+        "id": {"type": "string"}, "kind": {"enum": ["always", "counter", "check", "flag"]}, "group": {"type": "string"}, "label": {"type": "string"}, "plain": {"type": "string"},
+        "cost": {"enum": ["Light", "Medium", "Heavier"]}, "cadence": {"type": "string"}, "figures": {"type": "array", "items": {"type": "string"}}, "needs": {"type": "array", "items": {"type": "string"}},
+        "needsRight": {"type": "string"}, "mergedNote": {"type": "string"}, "tag": {"type": "string"}, "recorderIds": {"type": "array", "items": {"type": "string"}}}}}}}},
+    "note": {"type": "string"}}},
+  "errors": ["INVALID_ARGUMENT", "OWNER_BUSY", "UPSTREAM_UNAVAILABLE", "CASE_LOCKED", "ENDPOINT_UNAVAILABLE", "APP_NOT_RUNNING", "UPDATE_IN_PROGRESS", "ENDPOINT_UNTRUSTED", "VERSION_INCOMPATIBLE", "RESULT_TOO_LARGE", "CANCELED", "TIMEOUT"],
+  "examples": [{"command": "unravis blackbox items -o json"}, {"command": "unravis blackbox items --area sql -o json"}]
+}
