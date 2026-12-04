@@ -68,8 +68,8 @@ export async function runRedis(f: RedisWhole, settings: Settings | undefined, ha
 }
 
 /**
- * MongoDB on this PC. A typed MongoDB login cannot be tested without sealing it (the check route takes only a saved login), so the
- * login is sealed, the recorder checks it, and a refused sign-in is taken back out again so a wrong password is never left saved.
+ * MongoDB on this PC. The credential route tests a typed login before it seals it, so a wrong password is refused there and the earlier saved
+ * login stays. The recorder then checks the sealed login, and a sign-in that did not pass is taken back out again so it is never left saved.
  */
 export async function runMongo(f: MongoWhole, deps: Deps, anyway = false): Promise<RunResult> {
   try {

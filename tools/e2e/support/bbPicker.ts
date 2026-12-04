@@ -7,11 +7,13 @@ import type { Page } from '@playwright/test';
 // same rules, so no spec writes a real recorder setting. No password, query text or connection detail is ever sent or asserted here.
 
 export type Area = 'sql' | 'redis' | 'mongo' | 'recorder';
+export const PICK_AREAS: readonly Area[] = ['sql', 'redis', 'mongo', 'recorder'];
 interface Item { id: string; kind: string }
 interface Catalog { areas: Record<Area, { startingPoints: { id: string; itemIds: string[] }[]; items: Item[] }> }
 
 const catalog = JSON.parse(readFileSync(join(__dirname, '..', '..', '..', 'internal', 'blackbox', 'items', 'catalog.json'), 'utf8')) as Catalog;
 const FIRST: Record<Area, string> = { sql: 'standard', redis: 'standard', mongo: 'standard', recorder: 'recommended' };
+export const OTHER_POINT: Record<Area, string> = { sql: 'everything', redis: 'everything', mongo: 'everything', recorder: 'light' };
 
 export interface RecordWorld {
   /** Every save the page sent: the body as sent. */
@@ -20,18 +22,21 @@ export interface RecordWorld {
   saved: Record<Area, string[]>;
   /** When set, the next save is refused with this reason (409) until cleared. */
   refuse: string;
+  /** Refuse the initial read until the test makes the recorder reachable again. */
+  unreadable: boolean;
 }
 
 const setOf = (area: Area, id: string): string[] => catalog.areas[area].startingPoints.find((s) => s.id === id)?.itemIds ?? [];
 
 export async function stubRecord(page: Page): Promise<RecordWorld> {
   const world: RecordWorld = {
-    saves: [], refuse: '',
+    saves: [], refuse: '', unreadable: false,
     saved: { sql: setOf('sql', 'standard'), redis: setOf('redis', 'standard'), mongo: setOf('mongo', 'standard'), recorder: setOf('recorder', 'recommended') }
   };
   await page.route(/\/api\/blackbox\/this-pc\/record(\?.*)?$/, async (route) => {
     const req = route.request();
     if (req.method() === 'GET') {
+      if (world.unreadable) return route.fulfill({ status: 503, json: { error: 'The recorder is unavailable.' } });
       const area = new URL(req.url()).searchParams.get('area') as Area;
       const selected = world.saved[area];
       const base = setOf(area, FIRST[area]);
@@ -41,7 +46,7 @@ export async function stubRecord(page: Page): Promise<RecordWorld> {
     }
     const body = req.postDataJSON() as { area: Area; startingPoint: string; tick: string[]; untick: string[] };
     world.saves.push(body);
-    if (world.refuse) {
+    if (world.refuse && !('saveAnyway' in body)) {
       await route.fulfill({ status: 409, json: { reason: world.refuse, error: 'The recorder could not check this.' } });
       return;
     }
@@ -49,7 +54,7 @@ export async function stubRecord(page: Page): Promise<RecordWorld> {
     for (const id of body.tick) next.add(id);
     for (const id of body.untick) next.delete(id);
     world.saved[body.area] = [...next];
-    await route.fulfill({ json: { ok: true, changed: true, wrote: true, added: body.tick, removed: body.untick, customTicks: body.tick.length + body.untick.length > 0 } });
+    await route.fulfill({ json: { ok: true, changed: true, wrote: true, savedUntested: 'saveAnyway' in body, added: body.tick, removed: body.untick, customTicks: body.tick.length + body.untick.length > 0 } });
   });
   return world;
 }
