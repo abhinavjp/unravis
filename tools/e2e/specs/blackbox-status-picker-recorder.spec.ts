@@ -61,7 +61,7 @@ for (const size of SIZES) {
       world.failed = false;
       await stubRecord(page);
       let failed = false;
-      await page.route(//api/blackbox/this-pc/record(?.*)?$/, async (route) => {
+      await page.route(/[/]api[/]blackbox[/]this-pc[/]record([?].*)?$/, async (route) => {
         if (failed) return route.fallback();
         failed = true;
         await route.fulfill({ status: 500, json: { error: 'The recorder settings could not be read.' } });
