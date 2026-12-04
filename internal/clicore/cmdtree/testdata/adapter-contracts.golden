@@ -10,7 +10,9 @@ operation audit.requests | Live query.
 operation audit.slowest | Live query.
 operation audit.timeline | Cached, no query.
 operation audit.timelines.compare | Cached, no query.
+operation blackbox.check.saved | One read-only check of a database for the Blackbox: can Unravis sign in and read it, and if not, the plain ...
 operation blackbox.events | Event id counts, crash dumps (names only), gaps in the recording and markers of one Blackbox for a window o...
+operation blackbox.fixscript | The step list and the script that fix a database card of the Blackbox Open status.
 operation blackbox.inspect | Read a Blackbox recording folder or hourly file from disk, with no running app, and say what it holds.
 operation blackbox.items | Everything the Blackbox recorder can record, in plain words: for each area (sql, redis, mongo, recorder) it...
 operation blackbox.record.get | What the Blackbox on this PC records now for one area, read from its saved settings: the starting point the...
@@ -22,6 +24,8 @@ operation cases.list | List the cases of the running app, as its window lists th
 operation cases.show | Show one case: the fields of the list plus the counts of environments and sources and the history (kind and...
 operation code.run | Run one script in the app's code mode, in its sandbox, over the same read tools as the app's window, and re...
 operation code.types | Print what a code-mode script can use: the TypeScript typings of its tools, the hash of the tool list they ...
+operation connections.forget.plan | Says whether a saved connection of that kind has that name, and removes nothing (applied is always false).
+operation connections.list | The connections the Unravis app has saved, by kind, name, host, port and user.
 operation doctor | Check this command line and its link to the running app: its version and place, the app program, and whethe...
 operation schema | List the operations, or describe one: its input, output and errors.
 operation servers.browse | The files of one folder of a server: name, size in bytes and write time.
@@ -32,18 +36,22 @@ operation version | Print the version of the command line and the protocol it sp
 native app.start | 2ac119ddc20a6b87c9be11b9ecad9aef4e3185053ce54df2e130ee13fa105dea
 native app.status | 67451fc7f76937155e78229609b52ce46bd56552731deb598d1ff6c763853a25
 native app.stop | 7d0d4f6bf6901fb5352bd55e152614c559ce90edc6423d7e23f7971db8e9cf8e
+native blackbox.check.saved | d3e4431c65dbfd174d5d114e349c0d70b8ed79d3eafa3da356e75a20bbf466c1
 native blackbox.events | c593ba9cc9d9dfe79c020cbd940a8820361f4b3347b95a7718ebac52d92b76fe
+native blackbox.fixscript | 2a60a584982514c25a52638e8ddbab6ee766a687e55b2260d91a507ac1d13b0c
 native blackbox.inspect | ea31b9625a1e2607faa95a64437c416b9f50a1400e2c1fc76e35312d25189507
 native blackbox.items | ba8fcdafaf0feef2617da31dc3f4d6121c325ab98d7d2b4953b952df5a0df782
 native blackbox.record.get | 3ef0597b2af136743dedb4855c772a7d620240706d974bcb8e1148806eb86b6d
 native blackbox.record.plan | 75cd28e063885bb7595f6d5c5d05bbff8609b9658ac6f71ae1744d716fe6cb61
 native blackbox.series | c2344104d55bfff2e13edaa9aaa02707390f19c315a7fa35692d7088eb158ea8
-native blackbox.status | 4356c91083c5d48893f8f4518654bcbaee2f8740a849fdb5d2d7d4677d45ef5e
+native blackbox.status | 53700802a99c0e16578ecfc1b43c99025ccd4550b3a4124797a6ac65114b37fd
 native capabilities | 3c3f11c1cbdd47a8f1d989112e9a80fc15e903559394acc2c38e27000a0a9b28
 native cases.list | db1dce8c4cf001414c49390bf3ec816f668a8436bfbc3f01fe28c80b249a7996
 native cases.show | 0ebcb65e02768c212dff900bd0ca16d2d498cd91035e8fa46cb930fcac7bdfa4
 native code.run | 7d30f6762d809e27f7d526f91edac9005863c5b763a2487024edc7c302abf794
 native code.types | 80fc3f0b9d8d36feb82285edb7b5da96b0e1ea6e297ff3578e087f33bef2ddb8
+native connections.forget.plan | 01ab1a0fb71d514762842128f59c412c8d9a0112bb334096c6a4053c58019024
+native connections.list | c04c816eaebe3c914b01ed2626868c18573c8ae8850fb84bede8c130d64fdbe5
 native doctor | 8656b12a8c6223df0aeee3634e7537113baa89cfabf12104d1eda673e7b04fa8
 native schema | 293b9d1c1e880399a7b7d6be6038a271a26c5a8fe865312135405588c879aeb1
 native servers.browse | 8cce1796c095cc9b49753afa07b2d47e6674d5e0e1f8604126fc2b37200c964c
@@ -62,18 +70,22 @@ schema audit.requests | 6124577e893fd8eb664ba92ae0b8eb1e6c829f3eb4e330734109b735
 schema audit.slowest | 8015bb4598661661098fba55e42204f7cc6ec2335f5da6a7f562028c60d3c0c0
 schema audit.timeline | 0e2e4c3e44786e946a23dfb8b768e9548e0ada4340708e3a0a33100c8358ba9d
 schema audit.timelines.compare | 000ceae4540b529184eda3299b85903a4abeaab590001596395ff8e605ffea2c
+schema blackbox.check.saved | d3e4431c65dbfd174d5d114e349c0d70b8ed79d3eafa3da356e75a20bbf466c1
 schema blackbox.events | c593ba9cc9d9dfe79c020cbd940a8820361f4b3347b95a7718ebac52d92b76fe
+schema blackbox.fixscript | 2a60a584982514c25a52638e8ddbab6ee766a687e55b2260d91a507ac1d13b0c
 schema blackbox.inspect | ea31b9625a1e2607faa95a64437c416b9f50a1400e2c1fc76e35312d25189507
 schema blackbox.items | ba8fcdafaf0feef2617da31dc3f4d6121c325ab98d7d2b4953b952df5a0df782
 schema blackbox.record.get | 3ef0597b2af136743dedb4855c772a7d620240706d974bcb8e1148806eb86b6d
 schema blackbox.record.plan | 75cd28e063885bb7595f6d5c5d05bbff8609b9658ac6f71ae1744d716fe6cb61
 schema blackbox.series | c2344104d55bfff2e13edaa9aaa02707390f19c315a7fa35692d7088eb158ea8
-schema blackbox.status | 4356c91083c5d48893f8f4518654bcbaee2f8740a849fdb5d2d7d4677d45ef5e
+schema blackbox.status | 53700802a99c0e16578ecfc1b43c99025ccd4550b3a4124797a6ac65114b37fd
 schema capabilities | 3c3f11c1cbdd47a8f1d989112e9a80fc15e903559394acc2c38e27000a0a9b28
 schema cases.list | db1dce8c4cf001414c49390bf3ec816f668a8436bfbc3f01fe28c80b249a7996
 schema cases.show | 0ebcb65e02768c212dff900bd0ca16d2d498cd91035e8fa46cb930fcac7bdfa4
 schema code.run | 7d30f6762d809e27f7d526f91edac9005863c5b763a2487024edc7c302abf794
 schema code.types | 80fc3f0b9d8d36feb82285edb7b5da96b0e1ea6e297ff3578e087f33bef2ddb8
+schema connections.forget.plan | 01ab1a0fb71d514762842128f59c412c8d9a0112bb334096c6a4053c58019024
+schema connections.list | c04c816eaebe3c914b01ed2626868c18573c8ae8850fb84bede8c130d64fdbe5
 schema doctor | 8656b12a8c6223df0aeee3634e7537113baa89cfabf12104d1eda673e7b04fa8
 schema schema | 293b9d1c1e880399a7b7d6be6038a271a26c5a8fe865312135405588c879aeb1
 schema servers.browse | 8cce1796c095cc9b49753afa07b2d47e6674d5e0e1f8604126fc2b37200c964c
@@ -120,6 +132,11 @@ matrix blackbox.events | gui=allow human=allow auto=deny mcp=deny sandbox=deny t
 matrix blackbox.items | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix blackbox.record.get | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix blackbox.record.plan | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix blackbox.fixscript | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix blackbox.check.saved | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix connections.list | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix connections.forget.plan | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix connections.save | gui=allow human=deny auto=deny mcp=deny sandbox=deny tool=
 matrix servers.list | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix servers.browse | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix servers.plan | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
@@ -160,7 +177,9 @@ command audit.requests | unravis audit requests
 command audit.slowest | unravis audit slowest
 command audit.timeline | unravis audit timeline
 command audit.timelines.compare | unravis audit timelines compare
+command blackbox.check.saved | unravis blackbox check
 command blackbox.events | unravis blackbox events
+command blackbox.fixscript | unravis blackbox fix-script
 command blackbox.inspect | unravis blackbox inspect
 command blackbox.items | unravis blackbox items
 command blackbox.record.get | unravis blackbox record get
@@ -172,6 +191,8 @@ command cases.list | unravis cases list
 command cases.show | unravis cases show
 command code.run | unravis code run
 command code.types | unravis code types
+command connections.forget.plan | unravis connections forget
+command connections.list | unravis connections list
 command doctor | unravis doctor
 command schema | unravis schema
 command servers.browse | unravis servers browse
