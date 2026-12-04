@@ -165,7 +165,7 @@ var blackboxReads = map[string]bool{"blackbox.status": true, "blackbox.series": 
 func TestBlackboxRowsOpenNothingButTheAppWindow(t *testing.T) {
 	var found int
 	for _, r := range Rows() {
-		if !(strings.HasPrefix(r.Op, "blackbox.") || strings.HasPrefix(r.Op, "connections.")) || r.Op == "blackbox.inspect" {
+		if (!strings.HasPrefix(r.Op, "blackbox.") && !strings.HasPrefix(r.Op, "connections.")) || r.Op == "blackbox.inspect" {
 			continue
 		}
 		found++

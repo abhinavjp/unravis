@@ -13,7 +13,7 @@ import (
 
 func webCopy(t *testing.T, name string) string {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join("..", "..", "..", "web", "src", "lib", name))
+	b, err := os.ReadFile(filepath.Join("..", "..", "..", "web", "src", "lib", name)) //nolint:gosec // a test reading fixed copy files in the repo
 	if err != nil {
 		t.Fatalf("the window's copy file %s cannot be read: %v", name, err)
 	}

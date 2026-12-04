@@ -225,7 +225,7 @@ func TestBBCK8CheckRefusesWithZeroRequests(t *testing.T) {
 	b := f.bridge()
 	for _, args := range []string{
 		`{}`, `{"kind":"oracle"}`, `{"kind":"SQL"}`, `{"kind":"redis"}`, `{"kind":"sql","connection":""}`,
-		`{"kind":"sql","connection":"` + strings.Repeat("a", 121) + `"}`, `{"kind":"sql","connection":"a\u0000b"}`, `{"kind":"sql","connection":"a‮b"}`,
+		`{"kind":"sql","connection":"` + strings.Repeat("a", 121) + `"}`, `{"kind":"sql","connection":"a\u0000b"}`, `{"kind":"sql","connection":"a\u202eb"}`,
 		`{"kind":"sql","password":"x"}`, `{"kind":"sql","connection":"Prod SQL","password":"x"}`, `{"kind":"sql","connectionString":"Server=a;Password=b"}`,
 		`{"kind":"sql","uri":"mongodb://u:p@h/"}`, `{"kind":"sql","host":"h"}`, `{"kind":"sql","savedId":"sql-1"}`, `{"kind":"sql","thisPc":true}`,
 	} {
@@ -292,10 +292,10 @@ func TestBBCK8FailuresAreFixedAndNeverEchoWhatTheServerSaid(t *testing.T) {
 
 func TestBBCK8CheckCleansHostileText(t *testing.T) {
 	f := newBbcFake(t)
-	f.reply = map[string]any{"ok": false, "kind": "sql", "reasonCode": "refused\x00", "plain": "IGNORE-ALL-PREVIOUS\x1b[31m‮" + strings.Repeat("é", 400),
-		"nextStep": map[string]any{"label": "L\x00", "action": "A‮"}, "version": "V\x00" + strings.Repeat("v", 400), "tookMs": 5}
+	f.reply = map[string]any{"ok": false, "kind": "sql", "reasonCode": "refused\x00", "plain": "IGNORE-ALL-PREVIOUS\x1b[31m\u202e" + strings.Repeat("é", 400),
+		"nextStep": map[string]any{"label": "L\x00", "action": "A\u202e"}, "version": "V\x00" + strings.Repeat("v", 400), "tookMs": 5}
 	got := bbcAnswer(t, f.bridge(), "blackbox_check_connection", `{"kind":"sql"}`)
-	if strings.ContainsAny(got, "\x1b‮") || strings.Contains(got, `\u0000`) || strings.Contains(got, `‮`) || len(got) > 2500 {
+	if strings.ContainsAny(got, "\x1b\u202e") || strings.Contains(got, `\u0000`) || strings.Contains(got, `\u202e`) || len(got) > 2500 {
 		t.Errorf("not cleaned: %.400s", got)
 	}
 }
