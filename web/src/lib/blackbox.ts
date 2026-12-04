@@ -472,6 +472,8 @@ export const blackboxApi = {
   folders: (signal?: AbortSignal) => call<FoldersAnswer>('GET', '/this-pc/folders', undefined, signal),
   /** The app pools and services detected on this PC, for the wizard's target picker. Names only; read once on mount. */
   targets: (signal?: AbortSignal) => call<TargetsAnswer>('GET', '/this-pc/targets', undefined, signal),
+  /** The catalog behind the What to record pickers: every check, counter and switch, with its words. Read once. */
+  items: (signal?: AbortSignal) => call<unknown>('GET', '/items', undefined, signal),
   test: (body: AddBody) => call<TestAnswer>('POST', '/test', body),
   add: (body: AddBody) => call<BlackboxItem>('POST', '', body),
   diagnostics: (id: string, signal?: AbortSignal) => call<DiagnosticsAnswer>('GET', '/' + encodeURIComponent(id) + '/diagnostics', undefined, signal),
