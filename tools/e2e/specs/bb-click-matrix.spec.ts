@@ -90,7 +90,7 @@ function answer(code: string, kind: Kind) {
 }
 
 // ---- what each button is: the table the matrix judges against. Anything not here fails as "unclassified button". ----
-type Cls = 'editor' | 'editor-or-password' | 'check' | 'note' | 'toggle' | 'copy-note' | 'focus-pw';
+type Cls = 'editor' | 'editor-or-password' | 'check' | 'note' | 'toggle' | 'copy-note' | 'focus-pw' | 'whole' | 'card-note';
 function classify(key: string): Cls | null {
   if (key === 'set-it') return 'editor';
   if (key === 'step:open-wizard-login') return 'editor-or-password';
@@ -100,6 +100,8 @@ function classify(key: string): Cls | null {
   if (key === 'step:focus-pw') return 'focus-pw';
   if (key === 'step:copy-fix-script' || key === 'step:ask-server-admin') return 'note';
   if (key === 'help-copy') return 'copy-note';
+  if (key.startsWith('card-whole:')) return 'whole';
+  if (key.startsWith('card-note:')) return 'card-note';
   if (key.startsWith('toggle:') || key === 'help-how') return 'toggle';
   return null;
 }
@@ -182,6 +184,8 @@ async function tagKeys(scope: Locator): Promise<string[]> {
         : d.helpCopy ? 'help-copy'
         : d.cardAction ? 'card-action:' + d.cardAction
         : d.cardChange ? 'card-change:' + d.cardChange
+        : d.cardWhole ? 'card-whole:' + d.cardWhole
+        : d.cardNote ? 'card-note:' + d.cardNote
         : b.closest('form.pwd') ? 'pw-submit'
         : b.getAttribute('aria-expanded') !== null ? 'toggle:' + text
         : 'text:' + text;
@@ -320,6 +324,28 @@ async function pressAndJudge(page: Page, scope: Locator, row: Locator, key: stri
     return problems;
   }
 
+  // Change the whole connection (BBCK-11): opens its own form over the pop-up; Back and Escape both return to the card with the check state kept.
+  if (cls === 'whole') {
+    const form = page.locator('[data-whole-form="' + c.kind + '"]:visible');
+    const problems: string[] = [];
+    if (!(await form.first().waitFor({ state: 'visible', timeout: EDITOR_WAIT }).then(() => true, () => false))) return ['the whole-connection form [data-whole-form="' + c.kind + '"] did not open'];
+    if (!(await page.locator('[data-whole-back]:visible').count())) problems.push('the whole-connection form has no visible Back button');
+    await page.locator('[data-whole-back]:visible').first().click().catch(() => undefined);
+    let s = await snapshot(page, c.kind);
+    if (await form.count()) problems.push('Back did not close the whole-connection form');
+    else if (!s.popUp) problems.push('after Back the status pop-up is not showing');
+    else if (stateWord && ((await sticker(row).textContent().catch(() => '')) || '').trim() !== stateWord) problems.push('after Back the check state changed from "' + stateWord + '"');
+    if (!(await form.count()) && s.popUp) {
+      await scope.locator('[data-bbmx="' + idx + '"]').click({ timeout: 3000 }).catch(() => undefined);
+      await form.first().waitFor({ state: 'visible', timeout: EDITOR_WAIT }).catch(() => undefined);
+      await page.keyboard.press('Escape');
+      s = await snapshot(page, c.kind);
+      if (await form.count()) problems.push('Escape did not close the whole-connection form');
+      else if (!s.popUp) problems.push('after Escape the status pop-up is not showing (Escape closed more than the form)');
+    }
+    return problems;
+  }
+
   // In-place buttons.
   await page.waitForTimeout(250);
   const s = await snapshot(page, c.kind);
@@ -337,6 +363,10 @@ async function pressAndJudge(page: Page, scope: Locator, row: Locator, key: stri
   } else if (cls === 'toggle') {
     const el = scope.locator('[data-bbmx="' + idx + '"]');
     if ((await el.getAttribute('aria-expanded')) !== 'true') problems.push('the toggle did not open (aria-expanded is not true)');
+  } else if (cls === 'card-note') {
+    // Copy a note for the server admin: a status line says it was copied, or says plainly that the copy failed.
+    const said = page.locator('dialog.pop[open] [role="status"]').filter({ hasText: /^(Copied.|Could not copy)/ });
+    if (!(await said.first().waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false))) problems.push('no "Copied" or "Could not copy" line after Copy a note for the server admin');
   } else if (cls === 'copy-note') {
     const note = scope.locator('[data-help-note]').first();
     await expect.poll(async () => ((await note.textContent().catch(() => '')) || '').trim(), { timeout: 3000 }).not.toBe('').catch(() => problems.push('no note after Copy the fix'));
