@@ -896,6 +896,21 @@
    "ai-access.spec.ts": [
     "mcp"
    ],
+   "blackbox-status-fixhelp.spec.ts": [
+    "blackbox"
+   ],
+   "blackbox-status-mongo.spec.ts": [
+    "blackbox"
+   ],
+   "blackbox-status-other-server.spec.ts": [
+    "blackbox"
+   ],
+   "blackbox-status-redis.spec.ts": [
+    "blackbox"
+   ],
+   "blackbox-status-sql.spec.ts": [
+    "blackbox"
+   ],
    "computer-flows.spec.ts": [
     "case-wizard",
     "sources",

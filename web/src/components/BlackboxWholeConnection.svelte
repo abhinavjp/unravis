@@ -132,7 +132,7 @@
     try {
       result = kind === 'sql' ? await runSql({ server, windows, user, password, hasSavedPassword: savedPassword }, connName, picked, deps, anyway)
         : kind === 'redis' ? await runRedis({ port, user, password, hasSavedPassword: false }, found.settings, hadCredential, deps, anyway)
-        : await runMongo({ address, user, password, authDb }, deps);
+        : await runMongo({ address, user, password, authDb }, deps, anyway);
     } catch { result = { outcome: { r: 'rejected', why: T.checkFailed } }; }
     if (mine !== token) return;
     busy = false;
@@ -140,7 +140,7 @@
     outcome = o;
     const at = kind === 'redis' ? '127.0.0.1:' + port : kind === 'mongo' ? address.trim() : windows ? 'this PC' : server.trim();
     tried = triedText(at, windows ? '' : user, password !== '');
-    if (o.r === 'rejected') { password = ''; message = o.why + ' ' + T.notSaved; return; }
+    if (o.r === 'rejected') { password = ''; message = result.kept ? o.why : o.why + ' ' + T.notSaved; return; }
     if (o.r === 'unreachable' && !anyway) { message = o.why + ' ' + T.unreachableOffer; return; }
     untested = o.r === 'unreachable';
     password = '';

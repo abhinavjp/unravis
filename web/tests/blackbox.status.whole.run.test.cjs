@@ -71,6 +71,37 @@ test('BBCK-11 MongoDB: a refused sign-in is taken back out, a pass is kept, an u
   assert.deepEqual(blank.calls, ['mongoClear', 'mongoCheck']);
 });
 
+test('BBCK-11 MongoDB: an unreachable server takes the typed login back out; Save anyway keeps it; a failed take-back says it is still saved', async () => {
+  const form = { address: 'host:27017', user: 'u', password: 'p' };
+  const down = fakes();
+  down.deps.mongoCheck = async () => { down.calls.push('mongoCheck'); return { mongoState: 'down' }; };
+  assert.equal((await R.runMongo(form, down.deps)).outcome.r, 'unreachable');
+  assert.deepEqual(down.calls, ['mongoCredential', 'mongoCheck', 'mongoClear']);
+  const threw = fakes();
+  threw.deps.mongoCheck = async () => { threw.calls.push('mongoCheck'); throw err('timed out'); };
+  assert.equal((await R.runMongo(form, threw.deps)).outcome.r, 'unreachable');
+  assert.deepEqual(threw.calls, ['mongoCredential', 'mongoCheck', 'mongoClear']);
+  const anyway = fakes();
+  anyway.deps.mongoCheck = async () => { anyway.calls.push('mongoCheck'); return { mongoState: 'down' }; };
+  assert.equal((await R.runMongo(form, anyway.deps, true)).outcome.r, 'unreachable');
+  assert.deepEqual(anyway.calls, ['mongoCredential', 'mongoCheck']);
+  const stuck = fakes();
+  stuck.deps.mongoCheck = async () => { stuck.calls.push('mongoCheck'); return { mongoState: 'auth-refused' }; };
+  stuck.deps.mongoClearCredential = async () => { throw err('disk'); };
+  const r = await R.runMongo(form, stuck.deps);
+  assert.equal(r.outcome.r, 'rejected');
+  assert.equal(r.kept, true);
+  assert.match(r.outcome.why, /still saved/);
+});
+
+test('BBST-4 Redis: a port saved before the password failed is said so, not "nothing changed"', async () => {
+  const { deps } = fakes({ redisCredential: async () => { throw err('disk'); } });
+  const r = await R.runRedis(redisForm({ port: '6380', password: 'pw' }), { redis: { port: 6379 } }, false, deps);
+  assert.equal(r.outcome.r, 'rejected');
+  assert.equal(r.kept, true);
+  assert.match(r.outcome.why, /port was saved/);
+});
+
 test('BBST-4 SQL login: test first, save after a pass, then set up; a rejected sign-in saves nothing, a short login is "no access"', async () => {
   const f = { server: 'db1', windows: false, user: 'u', password: 'P4ss-word', hasSavedPassword: false };
   const ok = fakes();

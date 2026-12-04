@@ -80,6 +80,8 @@ export const BBW_TEXT = {
   reached: (name: string): string => 'Could not reach ' + name + '. It may be switched off, or the address is wrong.',
   reachedRedis: (at: string): string => 'Could not reach Redis at ' + at + '. It may be switched off, or it uses a different port.',
   notSaved: 'Not saved.',
+  mongoStillSaved: 'The login could not be taken back out, so it is still saved. Check it again, or clear the user name and save.',
+  redisPortOnly: 'The port was saved, but the password could not be saved. Try again.',
   passed: 'Passed.',
   unreachableOffer: 'Nothing was saved yet. Save anyway keeps these details without a test, and recording does not start until a check passes.',
   checkFailed: 'The check could not be run. Nothing was saved. Try again.',

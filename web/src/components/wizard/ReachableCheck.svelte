@@ -8,7 +8,7 @@
 
   // SQL Server or Redis on another computer, by its address. The address is checked for a reply on that port; it is added either way, and one
   // that did not answer stays on the list, marked, so the person decides. For Redis, a user name, password or name typed here is also saved to
-  // the Redis list (BBST-8); the password goes to that one call and is cleared at once.
+  // the Redis list (BBST-8); the password goes to that one call and is cleared once the address was accepted (it stays in the field for a retry when the address was not).
   let { kind, onDone }: { kind: AddressKind; onDone?: () => void } = $props();
 
   const uid = $props.id();

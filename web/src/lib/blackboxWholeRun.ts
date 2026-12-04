@@ -6,8 +6,8 @@ import { mongoCredentialBody, mongoSectionOf } from './blackboxMongo';
 import { BBW_TEXT as T } from './copy/blackboxWholeCopy';
 
 // What "Save and check" does on the real routes (BBST-4): check first, save only after a pass, and never keep a typed password.
-// The calls come in through `Deps`, so the order of the steps can be tested without a server. A password is passed to exactly the
-// one call that needs it. It is never put in a message, a return value or a log line.
+// The calls come in through `Deps`, so the order of the steps can be tested without a server. A password is passed only to the check
+// and the save call of the app's own local API. It is never put in a message, a return value or a log line.
 
 export interface Deps {
   checkConnection(body: CheckConnectionRequest): Promise<CheckConnectionAnswer>;
@@ -29,8 +29,8 @@ export interface Deps {
   reportOf(e: unknown): SqlAccessReport | undefined;
 }
 
-/** A finished run: the outcome and, when the recorder was asked again, what it now says about this PC. */
-export interface RunResult { outcome: Outcome; found?: ThisPc; /** SQL only: the id of the saved connection that is now in use. */ savedId?: string }
+/** A finished run: the outcome and, when the recorder was asked again, what it now says about this PC. `kept` is set when a login is still saved although the run did not pass. */
+export interface RunResult { outcome: Outcome; kept?: boolean; found?: ThisPc; /** SQL only: the id of the saved connection that is now in use. */ savedId?: string }
 
 const LOCAL = '127.0.0.1';
 
@@ -56,11 +56,12 @@ export async function runRedis(f: RedisWhole, settings: Settings | undefined, ha
     const o = outcomeOfAnswer(answer);
     if (o.r !== 'ok') return { outcome: o };
   }
+  let portSaved = false;
   try {
-    if (settings && (settings.redis?.port ?? 6379) !== port) await deps.apply(settingsWithRedisPort(settings, port));
+    if (settings && (settings.redis?.port ?? 6379) !== port) { await deps.apply(settingsWithRedisPort(settings, port)); portSaved = true; }
     if (f.password) await deps.redisCredential(redisCredentialBody(f.user, f.password));
     else if (hadCredential) await deps.redisClearCredential();
-  } catch (e) { return { outcome: { r: 'rejected', why: deps.say(e) || T.saveFailed } }; }
+  } catch (e) { return portSaved ? { outcome: { r: 'rejected', why: T.redisPortOnly }, kept: true } : { outcome: { r: 'rejected', why: deps.say(e) || T.saveFailed } }; }
   if (anyway) return { outcome: { r: 'unreachable', why: T.reachedRedis(LOCAL + ':' + port) } };
   try { const found = await deps.redisCheck(); return { outcome: outcomeOfRedisState(found), found }; }
   catch { return { outcome: { r: 'ok' } }; }
@@ -70,19 +71,32 @@ export async function runRedis(f: RedisWhole, settings: Settings | undefined, ha
  * MongoDB on this PC. A typed MongoDB login cannot be tested without sealing it (the check route takes only a saved login), so the
  * login is sealed, the recorder checks it, and a refused sign-in is taken back out again so a wrong password is never left saved.
  */
-export async function runMongo(f: MongoWhole, deps: Deps): Promise<RunResult> {
+export async function runMongo(f: MongoWhole, deps: Deps, anyway = false): Promise<RunResult> {
   try {
     if (f.user.trim() === '') await deps.mongoClearCredential();
     else await deps.mongoCredential(mongoCredentialBody(f.address, f.user, f.password, f.authDb ?? ''));
   } catch (e) { return { outcome: { r: 'rejected', why: deps.say(e) || T.saveFailed } }; }
+  // A login that did not pass is taken back out, so the screen's "Nothing was saved" is true. Save anyway (`anyway`) keeps it on purpose.
+  const takeBack = async (): Promise<boolean> => {
+    if (f.user.trim() === '') return true;
+    try { await deps.mongoClearCredential(); return true; } catch { return false; }
+  };
   let found: ThisPc;
-  try { found = await deps.mongoCheck(); } catch (e) { return { outcome: { r: 'unreachable', why: deps.say(e) || T.checkFailed } }; }
+  try { found = await deps.mongoCheck(); }
+  catch (e) {
+    if (anyway) return { outcome: { r: 'unreachable', why: deps.say(e) || T.checkFailed } };
+    if (!(await takeBack())) return { outcome: { r: 'rejected', why: T.mongoStillSaved }, kept: true };
+    return { outcome: { r: 'unreachable', why: deps.say(e) || T.checkFailed } };
+  }
   const kind = mongoSectionOf(found).kind;
   if (kind === 'refused') {
-    try { await deps.mongoClearCredential(); } catch { /* the login stays sealed; the message below still says it was refused */ }
+    if (!(await takeBack())) return { outcome: { r: 'rejected', why: T.mongoStillSaved }, found, kept: true };
     return { outcome: { r: 'rejected', why: mongoSectionOf(found).line }, found };
   }
-  if (kind === 'down') return { outcome: { r: 'unreachable', why: mongoSectionOf(found).line }, found };
+  if (kind === 'down') {
+    if (!anyway && !(await takeBack())) return { outcome: { r: 'rejected', why: T.mongoStillSaved }, found, kept: true };
+    return { outcome: { r: 'unreachable', why: mongoSectionOf(found).line }, found };
+  }
   return { outcome: outcomeOfMongoState(found), found };
 }
 
