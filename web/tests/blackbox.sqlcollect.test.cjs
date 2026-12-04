@@ -4,7 +4,7 @@ const path = require('node:path');
 const test = require('node:test');
 const { loadTypeScript } = require('./helpers/loadTs.cjs');
 
-// "Collect SQL data" on the Blackbox page: which connections can run unattended, how the profile is written, and what the screen never does.
+// "Collect SQL data" on the Blackbox page: which connections can run unattended, and what the screen never does.
 const m = loadTypeScript('src/lib/blackboxSql.ts');
 const { SQLC_TEXT } = loadTypeScript('src/lib/copy/blackboxSqlCopy.ts');
 const { lintCopy } = loadTypeScript('src/lib/copy/copylint.ts');
@@ -13,20 +13,6 @@ const conn = (extra) => ({ id: 'a', label: 'x', server: 's', host: 's', port: 14
 
 test('no saved SQL login is offered: the recorder signs in with its own Windows login', () => {
   assert.equal(m.loginChoices, undefined);
-});
-
-test('an unknown or missing profile reads as standard', () => {
-  assert.equal(m.profileOf(undefined), 'standard');
-  assert.equal(m.profileOf({ sql: { profile: 'weird' } }), 'standard');
-  assert.equal(m.profileOf({ sql: { profile: 'deep' } }), 'deep');
-});
-
-test('choosing a profile keeps the other settings and standard leaves no block', () => {
-  const base = { name: 'n', port: 1, sql: { profile: 'deep' } };
-  assert.equal(m.withProfile(base, 'standard').sql, undefined);
-  assert.equal(m.withProfile(base, 'standard').name, 'n');
-  assert.deepEqual(m.withProfile({ name: 'n' }, 'everything').sql, { profile: 'everything' });
-  assert.deepEqual(m.withProfile({ sql: { extras: ['waits'] } }, 'standard').sql, { profile: 'standard', extras: ['waits'] });
 });
 
 test('the words pass the copy checks', () => {
@@ -52,20 +38,6 @@ test('the Blackbox page shows it only for the recorder on this PC', () => {
   assert.ok(!api.includes('sqlClearLogin'), 'the saved SQL login is no longer managed from the panel');
 });
 
-test('query text exists only for the deep profile with the flag, and any other choice drops it', () => {
-  const deepText = { sql: { profile: 'deep', queryText: true, queryTextMaxChars: 2000 } };
-  assert.equal(m.keepsQueryText(deepText), true);
-  assert.equal(m.keepsQueryText({ sql: { profile: 'everything', queryText: true } }), false);
-  assert.equal(m.keepsQueryText({ sql: { profile: 'deep' } }), false);
-  assert.equal(m.queryTextSizeOf(deepText), 2000);
-  assert.equal(m.queryTextSizeOf({ sql: { queryTextMaxChars: 7 } }), 1000, 'an unknown size reads as the default');
-  assert.deepEqual(m.withProfile({ name: 'n' }, 'deep', { on: true, size: 500 }).sql, { profile: 'deep', queryText: true, queryTextMaxChars: 500 });
-  assert.deepEqual(m.withProfile({ name: 'n' }, 'deep').sql, { profile: 'deep' }, 'text is off unless asked for');
-  assert.equal(m.withProfile(deepText, 'standard').sql, undefined, 'leaving deep drops the flag and the size');
-  assert.deepEqual(m.withProfile(deepText, 'everything').sql, { profile: 'everything' });
-  assert.deepEqual(m.withProfile({ sql: { profile: 'deep', extras: ['waits'], queryText: true } }, 'everything', { on: true, size: 500 }).sql, { profile: 'everything', extras: ['waits'] }, 'text never rides along outside deep');
-});
-
 test('the service manager decides first, then the recorder\'s own state', () => {
   assert.equal(m.sqlSectionOf({ installed: false }).line, '');
   assert.equal(m.sqlSectionOf({ installed: true }).line, SQLC_TEXT.statusNotInstalled);
@@ -73,9 +45,9 @@ test('the service manager decides first, then the recorder\'s own state', () => 
   assert.equal(m.sqlSectionOf({ installed: true, sqlInstalled: true, sqlRunning: true }).line, SQLC_TEXT.statusRunning);
 });
 
-test('the query text switch carries a warning and shows only for deep', () => {
+test('BBCK-1 what is collected is the shared What to record picker, shown only while SQL is recording, and the old profile menu is gone', () => {
   const src = read('src/components/BlackboxSqlCollect.svelte');
-  assert.match(src, /\{#if profile === 'deep'\}\s*(?:<p class="note">[^\n]*<\/p>\s*)?<label class="opt"><input type="checkbox" bind:checked=\{textOn\}/);
-  assert.match(src, /aria-describedby="\{uid\}-text-warn"/);
-  assert.match(SQLC_TEXT.queryTextWarn, /password/);
+  assert.ok(src.includes("{#if section.kind === 'recording' || section.kind === 'running'}<RecordPick area=\"sql\" {onSaved} />{/if}"));
+  assert.ok(!/<select/.test(src) && !/blackboxApi.apply/.test(src), 'no profile menu and no settings write from this screen');
+  assert.match(SQLC_TEXT.startsStandard, /Standard/);
 });

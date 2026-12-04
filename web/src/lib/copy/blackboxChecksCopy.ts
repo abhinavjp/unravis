@@ -52,12 +52,10 @@ export const CK_TEXT = {
   failed: 'It could not be saved. Nothing was changed. Try again.',
   savedUntested: ' It was saved without a test.',
   short: (label: string, changes: number): string => (changes === 0 ? label : label + ', ' + changes + (changes === 1 ? ' change' : ' changes')),
-  /** Banner on the list after the connection is made. */
-  nextFirst: 'Next: choose what to record. The Recommended set is ticked. Press Done to keep it, or change it below.',
-  nextNow: 'This is what is recorded now. Press Done to keep it, or change it below.',
   doneAsk: 'You have changes that are not saved. Save them before you close?',
   doneSave: 'Save and close',
   doneLeave: 'Close without saving',
+  leaveUnsaved: 'Your changes to what is recorded are not saved yet.',
   panelTitle: 'What to record',
   panelNow: (short: string): string => 'Now: ' + short,
   panelLoadFailed: 'What is recorded now could not be read. Try again.'

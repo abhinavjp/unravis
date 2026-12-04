@@ -13,10 +13,12 @@
   import { BBW_TEXT as W } from '../lib/copy/blackboxWholeCopy';
   import { fixHelpFor } from '../lib/blackboxFixHelp';
   import FixHelp from './BlackboxFixHelp.svelte';
+  import RecordPick from './BlackboxRecordPick.svelte';
+  import { statusPickArea } from '../lib/blackboxPicker';
 
   // The summary line and the cards of the Blackbox status screen: how much is recorded and, for each part it looks at, what Unravis could read.
   // Every figure comes from the recorder's own files and status page or from its settings. A part with nothing read has no card.
-  let { item, thisPc, onRedis, onMongo, onChange, onWhole, onChecked, helpScripts }: { item: BlackboxItem; thisPc: ThisPc; onRedis?: (opener: HTMLElement) => void; onMongo?: (opener: HTMLElement) => void; onChange?: (db: 'sql' | 'redis', opener: HTMLElement) => void; onWhole?: (kind: WholeKind, opener: HTMLElement) => void; onChecked?: () => void; helpScripts?: HelpScripts } = $props();
+  let { item, thisPc, onRedis, onMongo, onChange, onWhole, onChecked, onSaved, helpScripts }: { item: BlackboxItem; thisPc: ThisPc; onRedis?: (opener: HTMLElement) => void; onMongo?: (opener: HTMLElement) => void; onChange?: (db: 'sql' | 'redis', opener: HTMLElement) => void; onWhole?: (kind: WholeKind, opener: HTMLElement) => void; onChecked?: () => void; onSaved?: () => void; helpScripts?: HelpScripts } = $props();
 
   const when = (iso: string) => shownTime(iso, timeZone.zone);
   const parts = $derived(stripParts(item, item.facts?.firstSample ? when(item.facts.firstSample) : ''));
@@ -27,6 +29,7 @@
   const connectStep = $derived(connectStepFromCards(cards));
   // A Blackbox on another server cannot be changed from here: its cards are view-only and offer a note for whoever runs that server.
   const viewOnly = (c: { id: string; tone: string }) => !item.thisPc && (c.id === 'sql' || c.id === 'redis' || c.id === 'mongo') && c.tone !== 'good';
+  const pickOf = (c: { id: string; tone: string; word: string }) => statusPickArea(c, item.thisPc && thisPc.installed, { redis: T.redisSet, mongo: T.mongoSet });
   let noteSaid = $state('');
   async function copyNote(c: { title: string; note: string }): Promise<void> {
     try { await navigator.clipboard.writeText(adminNote(item.name, [{ title: c.title, note: c.note }])); noteSaid = W.copiedNote; } catch { noteSaid = W.copyNoteFailed; }
@@ -65,6 +68,7 @@
             <p class="bbs-sub" data-view-only>{W.viewOnly}</p>
             <div class="bbs-action"><button type="button" class="secondary-button" data-card-note={c.id} onclick={() => void copyNote(c)}>{W.copyNote}</button></div>
           {/if}
+          {#if pickOf(c)}<RecordPick area={pickOf(c)!} {onSaved} />{/if}
           {#if c.help}<CardHelp db={c.help} scripts={helpScripts} />{/if}
         </li>
       {/each}

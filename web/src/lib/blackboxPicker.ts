@@ -141,3 +141,14 @@ export function settingsWithPicks(settings: Settings, area: BlockArea, picks: Re
 
 export const settingsWithSelection = (catalog: Catalog, area: BlockArea, settings: Settings, selection: Selection): Settings =>
   settingsWithPicks(settings, area, toRecorderSettings(catalog, area, selection));
+
+/**
+ * Which "What to record" panel a status card carries (BBCK-6). Only a Blackbox on this PC with the recorder placed has one. Redis and MongoDB
+ * show it once the recorder reads them or the choice is saved; the recorder card always shows it. SQL has its own section.
+ */
+export function statusPickArea(card: { id: string; tone: string; word: string }, here: boolean, savedWords: { redis: string; mongo: string }): 'redis' | 'mongo' | 'recorder' | null {
+  if (!here) return null;
+  if (card.id === 'recorder') return 'recorder';
+  if (card.id === 'redis' || card.id === 'mongo') return card.tone === 'good' || card.word === savedWords[card.id] ? card.id : null;
+  return null;
+}
