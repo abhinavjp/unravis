@@ -48,9 +48,10 @@ export function portProblem(port: string): string {
 }
 
 export function validateSql(f: SqlWhole): WholeProblem | null {
+  // Windows sign-in is the recorder's own login to the SQL Server on this PC, so there is no server name to type.
+  if (f.windows) return null;
   const msg = sqlServerProblem(f.server);
   if (msg) return { field: 'server', message: msg };
-  if (f.windows) return null;
   return ok(f.user.trim() !== '', 'user', T.typeUser) ?? ok(f.password !== '' || f.hasSavedPassword, 'password', T.typePassword);
 }
 
