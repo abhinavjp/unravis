@@ -113,6 +113,27 @@ var toolDocs = map[string]toolDoc{
 		Limits:  []string{"window of at most 24 hours", "at most 6 Blackbox calls a minute, one at a time"},
 		Refuses: []string{"dump contents, read keys, folders and network addresses"},
 	},
+	"blackbox_list_items": {
+		Summary: "List everything the Blackbox recorder can record, in plain words: per area (SQL Server, Redis, MongoDB, the recorder) the starting points, the groups, and each item with its cost, how often it runs, what it needs and the figures it gives. Leave area out for all four.",
+		Needs:   []string{"app"},
+		Example: `{"area":"sql"}`,
+		Limits:  []string{"at most 6 Blackbox calls a minute, one at a time"},
+		Refuses: []string{"read keys, folders, network addresses and recorder log lines"},
+	},
+	"blackbox_get_record": {
+		Summary: "Read what the Blackbox on this PC records now for one area: the starting point the ticks add up to (or custom), how many ticks differ from it and the ticked item ids.",
+		Needs:   []string{"app", "blackbox"},
+		Example: `{"area":"sql"}`,
+		Limits:  []string{"at most 6 Blackbox calls a minute, one at a time"},
+		Refuses: []string{"read keys, folders, network addresses and recorder log lines"},
+	},
+	"blackbox_set_record": {
+		Summary: "Plan a change to what the Blackbox on this PC records for one area: a starting point and/or items to tick or untick. It says what would change and writes nothing; the change is made in the Blackbox page of the app.",
+		Needs:   []string{"app", "blackbox"},
+		Example: `{"area":"sql","startingPoint":"standard","tick":["waits"]}`,
+		Limits:  []string{"plan only: nothing is saved", "a custom set of SQL checks needs a recorder that can read it; an older one is refused with a plain message", "at most 6 Blackbox calls a minute, one at a time"},
+		Refuses: []string{"keeping query text: that is decided elsewhere"},
+	},
 	"servers_list": {
 		Summary: "List the servers saved in the Servers screen: host, how each is reached, its Salt machines, the folders saved for each kind of log, and whether sign-in and host key are saved. Asks no server.",
 		Needs:   []string{"app", "servers"},
@@ -221,6 +242,24 @@ var cmdDocs = map[string]cmdDoc{
 		Example: "unravis blackbox events --id <blackbox-id> --start 2026-12-01T09:00:00Z --end 2026-12-01T10:00:00Z -o json",
 		Limits:  []string{"window of at most 24 hours", "at most 6 Blackbox calls a minute, one at a time"},
 		Refuses: []string{"dump contents, read keys, folders and network addresses"},
+	},
+	"blackbox items": {
+		Needs:   []string{"blackbox"},
+		Example: "unravis blackbox items --area sql -o json",
+		Limits:  []string{"at most 6 Blackbox calls a minute, one at a time"},
+		Refuses: []string{"anything about one recorder: it lists what can be recorded, not what a recorder holds"},
+	},
+	"blackbox record get": {
+		Needs:   []string{"blackbox"},
+		Example: "unravis blackbox record get --area sql -o json",
+		Limits:  []string{"reads the Blackbox installed on this PC only", "at most 6 Blackbox calls a minute, one at a time"},
+		Refuses: []string{"settings of a recorder on another PC, read keys, folders, network addresses and passwords"},
+	},
+	"blackbox record set": {
+		Needs:   []string{"blackbox"},
+		Example: "unravis blackbox record set --area sql --starting-point standard --tick tempdb --yes -o json",
+		Limits:  []string{"a plan only: nothing is written, with or without --yes (without it the exit code is 6)", "at most 60 ticks and 60 unticks", "at most 6 Blackbox calls a minute, one at a time"},
+		Refuses: []string{"writing the settings: that is made in the Blackbox page of the app", "the query-text switch (qtext) and the SQL password"},
 	},
 	"blackbox inspect": {
 		Example: "unravis blackbox inspect --offline --input <recording-file> --summary -o json",

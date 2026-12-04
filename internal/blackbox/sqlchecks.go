@@ -49,3 +49,12 @@ func (c Config) SQLHostCounterFields() (fields []string, restricted bool) {
 	}
 	return c.SQL.HostCounters, true
 }
+
+// SQLHostCounterNames is every sqlHost field name sql.hostCounters may list, in the order the recorder reads them (the thirteen counters).
+func SQLHostCounterNames() []string {
+	names := make([]string, 0, len(sqlHostCounters))
+	for _, c := range sqlHostCounters {
+		names = append(names, c.field)
+	}
+	return names
+}

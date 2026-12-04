@@ -16,6 +16,10 @@ unravis audit timelines |
 unravis audit | 
 unravis blackbox events | --end string, --id string, --start string
 unravis blackbox inspect | --from string, --group string, --input string, --max-bytes int64, --offline bool, --samples int, --summary bool, --to string
+unravis blackbox items | --area string
+unravis blackbox record get | --area string
+unravis blackbox record set | --area string, --starting-point string, --tick stringArray, --untick stringArray, --yes bool
+unravis blackbox record | 
 unravis blackbox series | --end string, --group stringArray, --id string, --points int, --start string
 unravis blackbox status | --id string
 unravis blackbox | 

@@ -5,6 +5,7 @@ POST /api/analyze	ui-only	undecided, no plan item yet
 GET /api/blackbox	cli	blackbox.status
 POST /api/blackbox	ui-only	holds a secret
 POST /api/blackbox/check-connection	ui-only	holds a secret
+GET /api/blackbox/items	cli	blackbox.items
 POST /api/blackbox/pack	planned	OPS-05
 POST /api/blackbox/test	ui-only	holds a secret
 GET /api/blackbox/this-pc	planned	OPS-05
@@ -18,6 +19,9 @@ POST /api/blackbox/this-pc/mongo/credential	ui-only	holds a secret
 POST /api/blackbox/this-pc/mongo/credential/clear	ui-only	needs the key keeper, window only
 POST /api/blackbox/this-pc/redis/credential	ui-only	holds a secret
 POST /api/blackbox/this-pc/redis/credential/clear	ui-only	needs the key keeper, window only
+GET /api/blackbox/this-pc/record	cli	blackbox.record.get
+POST /api/blackbox/this-pc/record	planned	OPS-09
+POST /api/blackbox/this-pc/record/plan	cli	blackbox.record.plan
 POST /api/blackbox/this-pc/remove	planned	OPS-05
 POST /api/blackbox/this-pc/snapshot	planned	OPS-05
 POST /api/blackbox/this-pc/sql/login/clear	ui-only	holds a secret
