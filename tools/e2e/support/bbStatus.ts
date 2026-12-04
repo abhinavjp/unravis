@@ -7,6 +7,8 @@ export const TYPED = 'e2e-typed-secret';
 export type Kind = 'sql' | 'redis' | 'mongo';
 export const WORDS: Record<Kind, string> = { sql: 'SQL Server', redis: 'Redis', mongo: 'MongoDB' };
 export const SIZES = [{ name: '1440', width: 1440, height: 900 }, { name: '390', width: 390, height: 844 }] as const;
+export const STATUS_CARDS = ['recorder', 'sql', 'redis', 'mongo', 'disk', 'gaps', 'tz', 'files'] as const;
+export const STATUS_DATA = ['ok', 'failed', 'many problems'] as const;
 
 /** What the stubbed recorder says now. A save moves it from failed to fine. */
 export interface World { failed: boolean; sent: string[]; checkAnswer: Record<string, unknown>;
@@ -75,15 +77,45 @@ export async function thisPcOf(route: Route): Promise<Record<string, unknown>> {
   return (await route.fetch({ url: new URL('/api/blackbox/this-pc', route.request().url()).href, method: 'GET', postData: undefined })).json();
 }
 
+/** Fill in all eight area facts for the sweep. A remote recorder reports SQL, but has no Redis/Mongo status in the API response. */
+export async function stubCardStates(page: Page, name: string, data: typeof STATUS_DATA[number]): Promise<World> {
+  const world = await stubWorld(page, 'sql', { ok: false, reasonCode: 'permission_missing', plain: 'Still needs read access.' });
+  const many = data === 'many problems';
+  world.failed = data !== 'ok';
+  world.patch = { ...FINE.redis, ...FINE.mongo, ...(many ? { redisState: 'down', mongoState: 'denied' } : {}) };
+  await page.route(/\/api\/blackbox(\?.*)?$/, async (route) => {
+    const response = await route.fetch().catch(() => null);
+    if (!response) return;
+    const list = await response.json().catch(() => null);
+    if (!list) return;
+    if (list.thisPc) Object.assign(list.thisPc, { sqlInstalled: true, sqlRunning: true, ...(world.failed ? FAILED.sql : FINE.sql), ...world.patch });
+    for (const item of list.items ?? []) {
+      if (item.name !== name) continue;
+      item.state = { ...item.state, state: many ? 'disk-low' : 'running', tone: many ? 'bad' : 'good' };
+      item.facts = {
+        ...item.facts, freePercent: many ? 8 : 50, gaps: many ? 3 : 0, unread: many ? 1 : 0,
+        sql: { enabled: true, state: world.failed ? 'denied' : 'on', lastOK: '2026-11-27T09:00:00Z' }
+      };
+    }
+    await route.fulfill({ response, json: list });
+  });
+  return world;
+}
+
 export async function openStatus(page: Page, name: string): Promise<Locator> {
   // On a narrow header the Blackbox button lives in the More menu.
+  const drawer = page.getByRole('dialog', { name: 'Blackbox', exact: true });
   const direct = page.getByRole('button', { name: 'Blackbox', exact: true });
-  if (await direct.isVisible()) await direct.click();
-  else {
-    await page.getByRole('button', { name: 'More', exact: true }).click();
-    await page.getByRole('menuitem', { name: 'Blackbox' }).click();
+  const more = page.getByRole('button', { name: 'More', exact: true });
+  if (!(await drawer.isVisible())) {
+    await expect.poll(async () => (await direct.isVisible()) || (await more.isVisible())).toBe(true);
+    if (await direct.isVisible()) await direct.click();
+    else {
+      await more.click();
+      await page.getByRole('menuitem', { name: 'Blackbox' }).click();
+    }
   }
-  await page.getByRole('dialog', { name: 'Blackbox' }).getByRole('button', { name: 'Open status: ' + name }).click();
+  await drawer.getByRole('button', { name: 'Open status: ' + name }).click();
   const tour = page.locator('section.tour-pop[role="dialog"]');
   if (await tour.waitFor({ state: 'visible', timeout: 1500 }).then(() => true, () => false)) await tour.getByRole('button', { name: 'Skip tour' }).click();
   const pop = page.locator('dialog.pop[open]').getByRole('region', { name: new RegExp('^' + name + '\\b') });
@@ -91,7 +123,10 @@ export async function openStatus(page: Page, name: string): Promise<Locator> {
   return pop;
 }
 
-export const card = (pop: Locator, kind: Kind) => pop.locator('[data-card="' + kind + '"]');
+export const statusClose = (page: Page) => page.locator('dialog.pop[open]').filter({ has: page.locator('[data-area-headline]') })
+  .locator('.shell-foot').getByRole('button', { name: 'Close', exact: true });
+
+export const card = (pop: Locator, kind: string) => pop.locator('[data-card="' + kind + '"]');
 export const wholeDialog = (page: Page, kind: Kind) => page.locator('[data-fix-editor="whole-' + kind + '"]');
 
 /** No dead end: the pop-up that is open always has a control that leaves it (a button, not only Esc). */
