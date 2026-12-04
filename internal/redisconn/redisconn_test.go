@@ -31,7 +31,7 @@ func (xorProtector) Unprotect(v []byte) ([]byte, error) {
 	return out, nil
 }
 
-const secret = "hunter2-redis-secret" //nolint:gosec // test value
+const secret = "hunter2-redis-secret"
 
 func service(t *testing.T) (*Service, string) {
 	t.Helper()
@@ -70,7 +70,7 @@ func TestBBRS1SaveListResolveDeleteRoundTrip(t *testing.T) {
 	if err != nil || in.Password != secret || in.Host != rec.Host || in.Port != 6380 || in.Username != "auditor" {
 		t.Fatalf("resolve = %+v %v", in, err)
 	}
-	disk, _ := os.ReadFile(path)
+	disk, _ := os.ReadFile(path) //nolint:gosec // G304: path comes from t.TempDir()
 	if bytes.Contains(disk, []byte(secret)) || bytes.Contains(disk, []byte("redis01")) {
 		t.Fatal("the file holds readable details")
 	}
@@ -213,7 +213,7 @@ func TestDamagedFileIsReportedAndLeftAlone(t *testing.T) {
 	if _, err := s.Save(Input{Host: "redis01.example.test"}); !errors.Is(err, ErrCorrupt) {
 		t.Fatalf("save = %v", err)
 	}
-	if got, _ := os.ReadFile(path); string(got) != "not sealed" {
+	if got, _ := os.ReadFile(path); string(got) != "not sealed" { //nolint:gosec // G304: path comes from t.TempDir()
 		t.Fatal("the damaged file was changed")
 	}
 	// A record whose "has a password" flag disagrees with the stored password is damage, not data.

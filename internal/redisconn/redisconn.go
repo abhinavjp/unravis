@@ -40,7 +40,7 @@ var (
 	ErrUnavailable = errors.New("saved Redis connections are unavailable")
 	ErrCorrupt     = errors.New("saved Redis connections could not be read")
 	ErrNotFound    = errors.New("saved Redis connection was not found")
-	ErrInvalid     = errors.New("Redis connection details are invalid")
+	ErrInvalid     = errors.New("saved Redis connection details are invalid")
 	// ErrFull means MaxRecords connections are already saved and this one is new. Nothing is removed to make room: a saved password is the
 	// owner's to delete, never quietly dropped.
 	ErrFull = errors.New("the list of saved Redis connections is full")
@@ -288,7 +288,7 @@ func (s *Service) readLocked() (vault, error) {
 	if err != nil {
 		return vault{}, ErrUnavailable
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 	data, err := io.ReadAll(io.LimitReader(file, maxFileSize+1))
 	if err != nil {
 		return vault{}, ErrUnavailable
