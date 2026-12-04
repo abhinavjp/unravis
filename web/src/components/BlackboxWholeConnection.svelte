@@ -230,14 +230,14 @@
           {#if !windows}
             <div class="field">
               <label for="{uid}-server">{T.sqlServer}</label>
-              <input id="{uid}-server" type="text" bind:value={server} autocomplete="off" spellcheck={false} oninput={() => { picked = ''; problem = null; }} />
+              <input id="{uid}-server" type="text" bind:value={server} autocomplete="off" spellcheck={false} oninput={() => { picked = ''; problem = null; savedPassword = false; }} />
               <p class="hint">{T.sqlServerHint}</p>
               {#if problem?.field === 'server'}<p class="hint bad" role="alert">{problem.message}</p>{/if}
               <p class="hint">{T.wrongAddress}</p>
             </div>
             <div class="field">
               <label for="{uid}-user">{T.sqlUser}</label>
-              <input id="{uid}-user" type="text" bind:value={user} autocomplete="off" spellcheck={false} oninput={() => { picked = ''; problem = null; }} />
+              <input id="{uid}-user" type="text" bind:value={user} autocomplete="off" spellcheck={false} oninput={() => { picked = ''; problem = null; savedPassword = false; }} />
               {#if problem?.field === 'user'}<p class="hint bad" role="alert">{problem.message}</p>{/if}
             </div>
             {@render pwField(`${uid}-password`, T.sqlPassword, savedPassword ? T.savedPassword : '')}
@@ -269,7 +269,7 @@
         {:else}
           <div class="field">
             <label for="{uid}-address">{T.mongoAddress}</label>
-            <input id="{uid}-address" type="text" bind:value={address} autocomplete="off" spellcheck={false} oninput={() => { picked = ''; problem = null; }} />
+            <input id="{uid}-address" type="text" bind:value={address} autocomplete="off" spellcheck={false} oninput={() => { picked = ''; problem = null; savedPassword = false; }} />
             <p class="hint">{T.mongoAddressHint}</p>
             {#if problem?.field === 'address'}<p class="hint bad" role="alert">{problem.message}</p>{/if}
             <p class="hint">{T.wrongAddress}</p>
