@@ -1,6 +1,4 @@
-import type { Settings } from './blackbox';
 import type { CheckConnectionAnswer } from './types';
-import { profileOf } from './blackboxSql';
 import { mongoAddressOk } from './blackboxMongo';
 import { BBW_TEXT as T } from './copy/blackboxWholeCopy';
 import { BBS_TEXT as S } from './copy/blackboxStatusCopy';
@@ -121,15 +119,6 @@ export function nextLine(k: BannerKind, untested: boolean, first: boolean): stri
 /** "Tried 127.0.0.1:6379 with no user name and no password." Never the password itself. */
 export function triedText(at: string, user: string, typedPassword: boolean): string {
   return T.tried(at, user.trim() ? T.triedUser(user.trim()) : T.triedNoUser, typedPassword ? T.triedTyped : T.triedNone);
-}
-
-const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
-
-/** The what-is-recorded line for the next step, from what the recorder reports about its own settings. The picker of packet C2 replaces this. */
-export function selectionLine(kind: WholeKind, s: Settings | undefined): string {
-  if (kind === 'sql') return T.selectionSql(cap(profileOf(s)));
-  if (kind === 'redis') return T.selectionRedis(cap(s?.redis?.profile || 'standard'), s?.redis?.port ?? 6379);
-  return T.selectionMongo(s?.mongo?.port ?? 27017);
 }
 
 /** Which cards offer "Change the whole connection": a database card that failed, was refused, got no answer or has no access. */

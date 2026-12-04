@@ -234,13 +234,13 @@ test('BBFLOW-5: MongoDB is written MongoDB, never a bare Mongo, on the Place wiz
   expect(await drawer.innerText(), 'the Add form has a bare "Mongo"').not.toMatch(bare);
 });
 
-test('BBFLOW-17: the SQL figures step says all figures are recorded and one thing is left to choose, never "nothing to choose"', async ({ page }) => {
+test('BBFLOW-17: the SQL figures step offers the starting points, never "nothing to choose"', async ({ page }) => {
   await openPlace(page);
   await toAnotherServer(page, 'bb-sql-words');
   await nextUntil(page, 'SQL Server figures');
-  // The three starting points are offered, so the line must not say there is nothing to choose.
-  await expect(pop(page).getByRole('group', { name: 'Starting point' }).getByRole('radio')).toHaveCount(3);
-  await expect(pop(page).getByText(/^All \d+ figures are recorded on their own\. The only thing to choose is how far to look beyond them\.$/)).toBeVisible();
+  // The starting points are offered (Standard, Everything, Deep and Custom), so the line must not say there is nothing to choose.
+  await expect(pop(page).getByRole('group', { name: 'Starting point' }).getByRole('radio')).toHaveCount(4);
+  await expect(pop(page).locator('[data-picker-line]')).toContainText('Standard');
   expect(await pop(page).innerText()).not.toContain('There is nothing to choose here');
 });
 

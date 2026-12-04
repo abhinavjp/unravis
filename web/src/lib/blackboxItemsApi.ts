@@ -27,3 +27,13 @@ export async function loadItems(signal?: AbortSignal): Promise<ItemsResult> {
     return { ok: false, error: error instanceof BlackboxError ? error.message : UNREADABLE };
   }
 }
+
+let cached: Catalog | null = null;
+
+/** The catalog, read once per page: it does not change while the page is open. A failed read is not kept, so the next screen tries again. */
+export async function loadItemsOnce(signal?: AbortSignal): Promise<ItemsResult> {
+  if (cached) return { ok: true, catalog: cached };
+  const result = await loadItems(signal);
+  if (result.ok) cached = result.catalog;
+  return result;
+}

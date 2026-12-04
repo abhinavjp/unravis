@@ -98,9 +98,6 @@ export const BBW_TEXT = {
   selectionTitle: 'What is recorded',
   selectionFirst: 'Recommended',
   selectionSaved: 'Saved choice',
-  selectionSql: (profile: string): string => 'SQL Server: ' + profile + ' set of readings.',
-  selectionRedis: (profile: string, port: number): string => 'Redis: ' + profile + ' set of readings, port ' + port + '.',
-  selectionMongo: (port: number): string => 'MongoDB: the usual readings, port ' + port + '.',
   selectionChange: 'Change',
   selectionDone: 'Done',
   // Another server: view only.
@@ -123,8 +120,6 @@ export function blackboxWholeCopyEntries(): LintEntry[] {
     else {
       const fn = value as (...a: never[]) => string;
       text = id === 'tried' ? T.tried('127.0.0.1:6379', 'no user name', 'no password')
-        : id === 'selectionRedis' ? T.selectionRedis('Standard', 6379)
-        : id === 'selectionMongo' ? T.selectionMongo(27017)
         : id === 'noteLine' ? T.noteLine('Redis', 'The saved password is refused.')
         : (fn as (a: string) => string)('Redis');
     }

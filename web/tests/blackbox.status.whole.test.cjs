@@ -77,11 +77,7 @@ test('BBCK-11 the banner is Fixed, Saved or "Saved, but still no access"', () =>
   assert.ok(W.nextLine('saved', false, false).includes(T.nextChange));
 });
 
-test('BBCK-10 the what-is-recorded line comes from the saved settings, and a password is never in the tried line', () => {
-  assert.ok(W.selectionLine('redis', { redis: { profile: 'deep', port: 6380 } }).includes('Deep'));
-  assert.ok(W.selectionLine('redis', undefined).includes('6379'));
-  assert.ok(W.selectionLine('mongo', { mongo: { port: 27018 } }).includes('27018'));
-  assert.ok(W.selectionLine('sql', undefined).length > 0);
+test('BBCK-10 a password is never in the tried line', () => {
   const t = W.triedText('127.0.0.1:6379', 'app', true);
   assert.ok(t.includes('app') && t.includes(T.triedTyped));
   assert.ok(W.triedText('x:1', '', false).includes(T.triedNone));

@@ -98,12 +98,10 @@ test('the pack steps are plain and tell the owner to run as administrator', () =
   assert.match(BBW_TEXT['result.packTitle'], /zip file/i);
 });
 
-test('the SQL step does not say there is nothing to choose while it offers a choice', () => {
-  assert.doesNotMatch(BBW_TEXT['sql.allRecordedChoose'](12), /nothing to choose/i);
-  assert.match(BBW_TEXT['sql.allRecorded'](12), /nothing to choose/i);
+test('the SQL step always offers a choice, so it never says there is nothing to choose', () => {
   const step = read('src/components/blackboxWizard/StepSql.svelte');
-  assert.match(step, /hasChoice/);
-  assert.match(step, /allRecordedChoose/);
+  assert.match(step, /<WizardPick bind:wizard area="sql"/);
+  assert.doesNotMatch(step, /nothing to choose/i);
 });
 
 test('the case panel says a case reads one Blackbox', () => {

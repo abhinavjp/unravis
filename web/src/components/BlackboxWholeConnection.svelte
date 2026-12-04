@@ -4,6 +4,7 @@
   import { BlackboxError, blackboxApi, refusalText, type ThisPc } from '../lib/blackbox';
   import { BB_REFUSAL } from '../lib/copy/blackboxCopy';
   import { BBW_TEXT as T } from '../lib/copy/blackboxWholeCopy';
+  import { CK_TEXT as CK } from '../lib/copy/blackboxChecksCopy';
   import {
     bannerKindOf, bannerText, nextLine, triedText, validateMongo, validateRedis, validateSql, type Outcome, type WholeKind, type WholeProblem
   } from '../lib/blackboxWhole';
@@ -48,6 +49,10 @@
   let tried = $state('');
   let showPw = $state(false);
   let token = 0;
+  // The what-is-recorded picker on the next step: whether it holds ticks that are not saved, and the ask Done shows when it does.
+  let seam = $state<ReturnType<typeof CollectSeam> | null>(null);
+  let seamDirty = $state(false);
+  let askDone = $state(false);
 
   // The three forms. Redis' server is not a field: Redis is read on this PC.
   let server = $state('');
@@ -112,6 +117,18 @@
     else { const r = recent[id]; address = r.uri; user = r.username; authDb = r.authSource; }
   }
 
+  // Done lands on the list. Ticks that were changed and not saved are never dropped without asking.
+  function done(): void {
+    if (seamDirty) { askDone = true; return; }
+    password = ''; onClose();
+  }
+
+  async function saveAndClose(): Promise<void> {
+    askDone = false;
+    if (!(await seam?.save())) return;
+    password = ''; onClose();
+  }
+
   function fail(p: WholeProblem | null): boolean {
     problem = p;
     if (p) void tick().then(() => document.getElementById(`${uid}-${p.field}`)?.focus());
@@ -173,10 +190,10 @@
   {titleId}
   fixEditor={'whole-' + kind}
   {busy}
-  finished={true}
+  finished={!(step === 'next' && seamDirty)}
   enterNeedsButton
   flat
-  labels={{ close: T.closeLabel, leaveTitle: T.leaveTitle, leaveBody: T.leaveBody, keepGoing: T.keepGoing, leave: T.leave, busyNote: T.busyNote }}
+  labels={{ close: T.closeLabel, leaveTitle: T.leaveTitle, leaveBody: step === 'next' && seamDirty ? CK.leaveUnsaved : T.leaveBody, keepGoing: T.keepGoing, leave: T.leave, busyNote: T.busyNote }}
   onLeave={() => { password = ''; onClose(); }}
   onPrimary={() => {}}
 >
@@ -277,7 +294,7 @@
       <p id="{uid}-banner" class="banner {banner}" tabindex="-1" role="status" data-whole-banner={banner}>{bannerText(banner)}</p>
       {#if outcome && outcome.r !== 'ok' && outcome.why}<p class="hint">{outcome.why}</p>{/if}
       <p class="note">{nextLine(banner, untested, first)}</p>
-      {#if banner !== 'noaccess' && !untested}<CollectSeam {kind} settings={found.settings} {first} />{/if}
+      {#if banner !== 'noaccess' && !untested}<CollectSeam bind:this={seam} bind:dirty={seamDirty} {kind} {first} />{/if}
     {/if}
   {/snippet}
 
@@ -288,7 +305,14 @@
       <button type="button" class="primary-button" disabled={busy} data-whole-save onclick={() => void run(false)}>{primaryLabel}</button>
     {:else}
       {#if banner !== 'noaccess' && !untested}<button type="button" class="secondary-button" data-whole-change onclick={() => onChange(kind)}>{T.selectionChange}</button>{/if}
-      <button type="button" class="primary-button" data-whole-done onclick={() => { password = ''; onClose(); }}>{T.selectionDone}</button>
+      {#if askDone}
+        <span class="ask" role="status" data-whole-ask>{CK.doneAsk}</span>
+        <button type="button" class="secondary-button" data-whole-keep onclick={() => { askDone = false; }}>{CK.keepEditing}</button>
+        <button type="button" class="secondary-button" data-whole-leave onclick={() => { password = ''; onClose(); }}>{CK.doneLeave}</button>
+        <button type="button" class="primary-button" data-whole-save-close onclick={() => void saveAndClose()}>{CK.doneSave}</button>
+      {:else}
+        <button type="button" class="primary-button" data-whole-done onclick={done}>{T.selectionDone}</button>
+      {/if}
     {/if}
   {/snippet}
 </WizardDialog>
@@ -315,6 +339,7 @@
   .banner.fixed, .banner.saved { color: color-mix(in srgb, var(--tone-ok) 76%, var(--text)); background: color-mix(in srgb, var(--tone-ok) 10%, var(--surface)); }
   .banner.noaccess { color: var(--warn); background: color-mix(in srgb, var(--warn) 10%, var(--surface)); }
   .primary-button { margin-left: auto; }
+  .ask { flex: 1 1 100%; font-size: 13px; font-weight: 600; }
   .secondary-button, .primary-button, .quiet-button { min-height: 40px; }
   @media (max-width: 600px) { .secondary-button, .primary-button, .quiet-button { min-height: 44px; } }
 </style>
