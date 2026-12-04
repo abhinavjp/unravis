@@ -124,8 +124,6 @@ export const BBW_TEXT = {
   'review.redisPassword': 'Password',
   'review.redisPasswordText': 'Typed once on the PC that runs Redis, if Redis asks for one.',
   'review.sqlSet': 'Starting point',
-  // Two sentences, one per case (BBFLOW-17): the "nothing to choose" one is used only when the screen offers no choice.
-  // The figures themselves sit behind one fold so the one choice on this step (the starting point) is on screen first (fidelity pass against the approved prototype).
   'sql.deeperChecks': 'This step reads only the figures Windows keeps. Waits, running requests and blocking are added later, on the Blackbox page, with a login you choose. It only reads and never changes data.',
 
   'watch.legend': 'Watch closely',
