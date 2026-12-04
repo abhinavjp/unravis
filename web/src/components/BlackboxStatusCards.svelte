@@ -1,6 +1,7 @@
 <script lang="ts">
   import { shownTime, type BlackboxItem, type HelpScripts, type ThisPc } from '../lib/blackbox';
-  import { stripParts, techCards } from '../lib/blackboxStatus';
+  import { stripParts } from '../lib/blackboxStatus';
+  import { areaCards, headlineOf } from '../lib/blackboxAreas';
   import { BBS_TEXT as T } from '../lib/copy/blackboxStatusCopy';
   import { BBY_TEXT as Y } from '../lib/copy/blackboxWhyCopy';
   import CardHelp from './BlackboxCardHelp.svelte';
@@ -15,7 +16,8 @@
 
   const when = (iso: string) => shownTime(iso, timeZone.zone);
   const parts = $derived(stripParts(item, item.facts?.firstSample ? when(item.facts.firstSample) : ''));
-  const cards = $derived(techCards(item, thisPc, when));
+  const cards = $derived(areaCards(item, thisPc, when, timeZone.named()));
+  const headline = $derived(headlineOf(cards, item));
   // The first part that needs access carries the tour's target; the tutorial button then runs only that step.
   const connectCard = $derived(firstAccessCard(cards)?.id ?? null);
   const connectStep = $derived(connectStepFromCards(cards));
@@ -28,6 +30,7 @@
 {#if cards.length}
   <section class="bbs-cards" data-tour="recording-status" aria-labelledby="bbs-cards-title">
     <h3 id="bbs-cards-title">{T.cardsTitle}</h3>
+    <p class="bbs-headline {headline.tone}" data-area-headline role="status"><strong>{headline.text}</strong>{#if headline.sub}<span> {headline.sub}</span>{/if}</p>
     <p class="bbs-intro">{T.cardsIntro}</p>
     <ul>
       {#each cards as c (c.id)}
@@ -58,6 +61,10 @@
   .bbs-dot { color: var(--text-2); }
   .bbs-cards { display: grid; gap: var(--space-2); }
   .bbs-cards h3 { margin: 0; font-size: var(--fs-5); font-weight: 600; }
+  .bbs-headline { margin: 0; font-size: 14px; }
+  .bbs-headline.bad strong { color: var(--bad); }
+  .bbs-headline.warn strong { color: var(--warn); }
+  .bbs-headline.good strong { color: var(--tone-ok); }
   .bbs-intro { margin: 0; font-size: 12px; color: var(--text-2); }
   ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
   li { display: grid; align-content: start; gap: 4px; padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); min-width: 0; }
