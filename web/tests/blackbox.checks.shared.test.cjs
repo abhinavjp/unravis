@@ -10,7 +10,7 @@ const { loadTypeScript } = require('./helpers/loadTs.cjs');
 
 const dir = path.resolve(__dirname, '..', '..', 'internal', 'blackbox', 'items');
 const catalog = JSON.parse(fs.readFileSync(path.join(dir, 'catalog.json'), 'utf8'));
-const cases = JSON.parse(fs.readFileSync(path.join(dir, 'testdata', 'selection-cases.json'), 'utf8'));
+const cases = JSON.parse(fs.readFileSync(path.join(__dirname, '../../internal/blackbox/items/testdata/selection-cases.json'), 'utf8'));
 const m = loadTypeScript('src/lib/blackboxChecks.ts');
 const ticked = (sel) => Object.keys(sel.ticks).filter((k) => sel.ticks[k]).sort();
 

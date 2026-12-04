@@ -129,9 +129,10 @@ func (s Selection) CounterState(a AreaCatalog) (Counters, bool) {
 		return Counters{}, false
 	}
 	state := "some"
-	if on == 0 {
+	switch on {
+	case 0:
 		state = "none"
-	} else if on == total {
+	case total:
 		state = "all"
 	}
 	return Counters{State: state, On: on, Total: total, Label: fmt.Sprintf("%d of %d", on, total)}, true
