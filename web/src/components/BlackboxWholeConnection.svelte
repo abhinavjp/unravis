@@ -160,7 +160,7 @@
     <label for={id}>{labelText}</label>
     <div class="pwrow">
       <input {id} type={showPw ? 'text' : 'password'} bind:value={password} autocomplete="new-password" spellcheck={false} oninput={() => { problem = null; }} />
-      <button type="button" class="secondary-button" aria-pressed={showPw} onclick={() => { showPw = !showPw; }}>{showPw ? T.hidePassword : T.showPassword}</button>
+      <button type="button" class="secondary-button" data-whole-show aria-pressed={showPw} onclick={() => { showPw = !showPw; }}>{showPw ? T.hidePassword : T.showPassword}</button>
     </div>
     {#if hint}<p class="hint">{hint}</p>{/if}
     {#if problem?.field === 'password'}<p class="hint bad" role="alert">{problem.message}</p>{/if}
@@ -282,7 +282,7 @@
 
   {#snippet footer()}
     {#if step === 'form'}
-      <button type="button" class="quiet-button" disabled={busy} onclick={() => dialog?.requestLeave()}>{T.back}</button>
+      <button type="button" class="quiet-button" data-whole-back disabled={busy} onclick={() => dialog?.requestLeave()}>{T.back}</button>
       {#if outcome?.r === 'unreachable' && !busy && message}<button type="button" class="secondary-button" data-whole-anyway onclick={() => void run(true)}>{T.saveAnyway}</button>{/if}
       <button type="button" class="primary-button" disabled={busy} data-whole-save onclick={() => void run(false)}>{primaryLabel}</button>
     {:else}

@@ -17,9 +17,9 @@ for (const size of SIZES) {
         await expect(c).toBeVisible();
         await expect(c.locator('[data-card-whole]')).toHaveCount(0);
         await expect(c.locator('[data-view-only]')).toContainText('runs on another server');
-        await expect(c.getByRole('button', { name: 'Copy a note for the server admin' })).toBeVisible();
+        await expect(c.locator('[data-card-note]')).toBeVisible();
       }
-      await pop.locator('[data-card="sql"]').getByRole('button', { name: 'Copy a note for the server admin' }).click();
+      await pop.locator('[data-card="sql"]').locator('[data-card-note]').click();
       await expect(pop.getByText('Copied. Paste it into a message')).toBeVisible();
       const note = await page.evaluate(() => navigator.clipboard.readText()).catch(() => '');
       if (note) {

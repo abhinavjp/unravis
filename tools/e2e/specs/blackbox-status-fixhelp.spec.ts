@@ -24,7 +24,7 @@ for (const size of SIZES) {
         expect(await script.inputValue()).not.toMatch(/e2e-typed-secret/);
         await help.locator('[data-fix-help-next]').click();
         await expect(help.locator('[data-fix-help-check]')).toBeVisible();
-        await help.getByRole('button', { name: 'Previous' }).click();
+        await help.locator('[data-fix-help-previous]').click();
         await expect(help.locator('[data-fix-help-step="1"]')).toBeVisible();
         await help.locator('[data-fix-help-next]').click();
         await help.locator('[data-fix-help-check]').click();

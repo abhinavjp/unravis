@@ -20,13 +20,13 @@ for (const size of SIZES) {
       await dlg.getByLabel('Server name').fill('db1');
       await dlg.getByLabel('User name').fill('reader');
       await dlg.getByLabel('Password', { exact: true }).fill(TYPED);
-      await dlg.getByRole('button', { name: 'Save and check' }).click();
+      await dlg.locator('[data-whole-save]').click();
       await expect(dlg.locator('[data-whole-banner]')).toBeVisible();
       await expect(dlg.locator('[data-collect-seam="sql"]')).toBeVisible();
-      await expect(dlg.getByRole('button', { name: 'Change', exact: true })).toBeVisible();
+      await expect(dlg.locator('[data-whole-change]')).toBeVisible();
       expect(world.sent.indexOf('testSql')).toBeLessThan(world.sent.indexOf('saveSql'));
       expect(world.sent.indexOf('saveSql')).toBeLessThan(world.sent.indexOf('sqlSetup'));
-      await dlg.getByRole('button', { name: 'Done' }).click();
+      await dlg.locator('[data-whole-done]').click();
       await expect(dlg).toHaveCount(0);
       await expect(pop).toBeVisible();
       await expect(c.getByRole('button', { name: /^Change the whole connection/ })).toHaveCount(0);
@@ -41,12 +41,12 @@ for (const size of SIZES) {
       await dlg.getByLabel('Server name').fill('db1');
       await dlg.getByLabel('User name').fill('reader');
       await dlg.getByLabel('Password', { exact: true }).fill(TYPED);
-      await dlg.getByRole('button', { name: 'Save and check' }).click();
+      await dlg.locator('[data-whole-save]').click();
       await expect(dlg.locator('[data-whole-result="rejected"]')).toContainText('Not saved');
       expect(world.sent).not.toContain('saveSql');
-      await expect(dlg.getByRole('button', { name: 'Save anyway' })).toHaveCount(0);
+      await expect(dlg.locator('[data-whole-anyway]')).toHaveCount(0);
       await expectNoDeadEnd(dlg);
-      await dlg.getByRole('button', { name: 'Back' }).click();
+      await dlg.locator('[data-whole-back]').click();
       await expect(dlg).toHaveCount(0);
       await expect(card(pop, 'sql')).toBeVisible();
     });
@@ -60,13 +60,32 @@ for (const size of SIZES) {
       await dlg.getByLabel('Server name').fill('db1');
       await dlg.getByLabel('User name').fill('reader');
       await dlg.getByLabel('Password', { exact: true }).fill(TYPED);
-      await dlg.getByRole('button', { name: 'Save and check' }).click();
-      await expect(dlg.getByRole('button', { name: 'Save anyway' })).toBeVisible();
+      await dlg.locator('[data-whole-save]').click();
+      await expect(dlg.locator('[data-whole-anyway]')).toBeVisible();
       expect(world.sent).not.toContain('saveSql');
-      await dlg.getByRole('button', { name: 'Save anyway' }).click();
+      await dlg.locator('[data-whole-anyway]').click();
       await expect(dlg.locator('[data-whole-banner]')).toBeVisible();
       expect(world.sent).toContain('saveSql');
       expect(world.sent).not.toContain('sqlSetup');
+    });
+
+    test(`BBCK-10 BBCK-11 SQL: Show reveals only what was typed, and Change on the next step opens the SQL step (${size.name})`, async ({ page }) => {
+      await stubWorld(page, 'sql', { ok: true, reasonCode: 'ok', plain: 'It works.' });
+      const pop = await openStatus(page, 'web-a');
+      await card(pop, 'sql').getByRole('button', { name: /^Change the whole connection/ }).click();
+      const dlg = wholeDialog(page, 'sql');
+      await dlg.getByLabel('Server name').fill('db1');
+      await dlg.getByLabel('User name').fill('reader');
+      const pw = dlg.getByLabel('Password', { exact: true });
+      await pw.fill(TYPED);
+      await expect(pw).toHaveAttribute('type', 'password');
+      await dlg.locator('[data-whole-show]').click();
+      await expect(pw).toHaveAttribute('type', 'text');
+      await dlg.locator('[data-whole-save]').click();
+      await expect(dlg.locator('[data-collect-seam="sql"]')).toBeVisible();
+      await expect(dlg.locator('[data-whole-banner]')).not.toContainText(TYPED);
+      await dlg.locator('[data-whole-change]').click();
+      await expect(page.locator('[data-fix-editor="sql"]').first()).toBeVisible();
     });
 
     test(`BBCK-11 SQL: the shape checks and the saved-connection list (BBST-8) (${size.name})`, async ({ page }) => {
@@ -75,7 +94,7 @@ for (const size of SIZES) {
       await card(pop, 'sql').getByRole('button', { name: /^Change the whole connection/ }).click();
       const dlg = wholeDialog(page, 'sql');
       await dlg.getByLabel('Server name').fill('https://db1');
-      await dlg.getByRole('button', { name: 'Save and check' }).click();
+      await dlg.locator('[data-whole-save]').click();
       await expect(dlg.getByText('Use the server name, not a link.')).toBeVisible();
       await dlg.getByLabel('Use a saved connection').selectOption({ label: 'Saved db (saved-db:1433, saved_ro)' });
       await expect(dlg.getByLabel('Server name')).toHaveValue('saved-db');

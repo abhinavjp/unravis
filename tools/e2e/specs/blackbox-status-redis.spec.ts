@@ -20,14 +20,14 @@ for (const size of SIZES) {
       await expect(dlg.getByText('Redis refused the saved login. Type the new password.')).toBeVisible();
       await dlg.getByLabel('User name (optional)').fill('reader');
       await dlg.getByLabel(/^Password/).fill(TYPED);
-      await dlg.getByRole('button', { name: 'Save and check' }).click();
+      await dlg.locator('[data-whole-save]').click();
       await expect(dlg.locator('[data-whole-banner="fixed"]')).toContainText('Fixed.');
       await expect(dlg.locator('[data-collect-seam="redis"]')).toBeVisible();
-      await expect(dlg.getByRole('button', { name: 'Change', exact: true })).toBeVisible();
+      await expect(dlg.locator('[data-whole-change]')).toBeVisible();
       // The check runs first; the login is sealed only after it passed.
       expect(world.sent.indexOf('check:redis')).toBeLessThan(world.sent.indexOf('redisCredential'));
       expect(world.sent.indexOf('redisCredential')).toBeLessThan(world.sent.indexOf('redisCheck'));
-      await dlg.getByRole('button', { name: 'Done' }).click();
+      await dlg.locator('[data-whole-done]').click();
       await expect(dlg).toHaveCount(0);
       await expect(pop).toBeVisible();
     });
@@ -38,12 +38,12 @@ for (const size of SIZES) {
       await card(pop, 'redis').getByRole('button', { name: /^Change the whole connection/ }).click();
       const dlg = wholeDialog(page, 'redis');
       await dlg.getByLabel(/^Password/).fill(TYPED);
-      await dlg.getByRole('button', { name: 'Save and check' }).click();
+      await dlg.locator('[data-whole-save]').click();
       await expect(dlg.locator('[data-whole-result]')).toContainText('Not saved');
       expect(world.sent).not.toContain('redisCredential');
       expect(world.sent).not.toContain('apply');
       await expectNoDeadEnd(dlg);
-      await dlg.getByRole('button', { name: 'Back' }).click();
+      await dlg.locator('[data-whole-back]').click();
       await expect(dlg).toHaveCount(0);
       await expect(card(pop, 'redis')).toBeVisible();
     });
@@ -54,7 +54,7 @@ for (const size of SIZES) {
       await card(pop, 'redis').getByRole('button', { name: /^Change the whole connection/ }).click();
       const dlg = wholeDialog(page, 'redis');
       await dlg.getByLabel('Port').fill('70000');
-      await dlg.getByRole('button', { name: 'Save and check' }).click();
+      await dlg.locator('[data-whole-save]').click();
       await expect(dlg.getByText('The port is a number from 1 to 65535.')).toBeVisible();
       expect(world.sent).toEqual([]);
       await dlg.getByLabel('Use a saved connection').selectOption({ label: 'Saved Redis (127.0.0.1:6380, saved_ro)' });
