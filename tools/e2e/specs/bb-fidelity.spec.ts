@@ -1,6 +1,6 @@
 // BBCHK-3, BBFLOW-1, BBFLOW-8, BBFLOW-13, BBFLOW-16, BBFLOW-17 and BBWHY-1: the fidelity pass against the approved prototype
 // (web/prototype/blackbox-flow-real.html, tools/prototypes/fidelity-blackbox-flow.mjs). The screens the prototype shows that no spec looked at yet:
-//   BBFLOW-17  The SQL Server figures step keeps the thirteen figures behind one fold, so the starting point is on screen first.
+//   BBFLOW-17  The SQL Server figures step shows the starting points first, with the thirteen counters as one tick of the shared picker.
 //   BBWHY-1    The status "Why you see this" line sits under the headline, before the Connections section it explains.
 //   BBCHK-3    The Check box of the Redis step of the Place wizard, and a failed check read at phone width.
 //   BBFLOW-8 / BBFLOW-13 / BBFLOW-1 / BBFLOW-16  The cards, Change, the name rule and the Zip screen again at 390 px, where the layout is narrower.
@@ -83,26 +83,19 @@ async function nextUntil(page: Page, title: string) {
 }
 
 for (const w of WIDTHS) {
-  test(`BBFLOW-17: the SQL figures sit behind one fold, closed at first, and the starting points stay on screen at ${w} px wide`, async ({ page }) => {
+  test(`BBFLOW-17: the SQL figures step shows the starting points on screen first and the thirteen counters as one tick, at ${w} px wide`, async ({ page }) => {
     await atWidth(page, w);
     await openPlace(page);
     await toAnotherServer(page, 'bb-fid-figures');
     await nextUntil(page, 'SQL Server figures');
-    const fold = pop(page).locator('[data-sql-figures]');
-    await expect(fold).toBeVisible();
-    await expect(fold.locator(':scope > summary')).toHaveText(/^Show the \d+ figures that are read$/);
-    await expect(fold).not.toHaveAttribute('open', '');
-    await expect(fold.locator('.stats')).toBeHidden();
     // The one choice is already in view; nothing had to be opened to reach it.
-    await expect(pop(page).getByRole('group', { name: 'Starting point' }).getByRole('radio')).toHaveCount(3);
+    await expect(pop(page).getByRole('group', { name: 'Starting point' }).getByRole('radio')).toHaveCount(4);
     await expect(pop(page).getByRole('radio', { name: /^Standard/ })).toBeVisible();
-    // Opening the fold lists the figures; closing it puts them away again.
-    await fold.locator(':scope > summary').click();
-    await expect(fold).toHaveAttribute('open', '');
-    await expect(fold.locator('.stats')).toBeVisible();
+    // The thirteen counters are one parent tick (the shared What to record picker), not a fold of thirteen rows.
+    const master = pop(page).locator('[data-master="counters"]');
+    await expect(master).toBeVisible();
+    await expect(pop(page).locator('[data-counter-count]')).toContainText('13');
     await noSideScroll(page, pop(page));
-    await fold.locator(':scope > summary').click();
-    await expect(fold.locator('.stats')).toBeHidden();
   });
 
   test(`BBWHY-1: the status Why line sits under the headline and above Connections, on this PC and on another server, at ${w} px wide`, async ({ page }) => {
