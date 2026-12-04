@@ -5,9 +5,9 @@ const test = require('node:test');
 const { loadTypeScript } = require('./helpers/loadTs.cjs');
 
 // BBCK-1 and BBCK-2, model part: the What to record picker model, run on the catalog fixture the server serves
-// (internal/server/testdata/blackbox-items.json). Stand-in data only: nothing here has been run against a real recorder.
+// (internal/blackbox/items/catalog.json). Stand-in data only: nothing here has been run against a real recorder.
 
-const catalog = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', '..', 'internal', 'server', 'testdata', 'blackbox-items.json'), 'utf8'));
+const catalog = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', '..', 'internal', 'blackbox', 'items', 'catalog.json'), 'utf8'));
 const m = loadTypeScript('src/lib/blackboxChecks.ts');
 const wizard = loadTypeScript('src/lib/blackboxWizard.ts');
 const items = (area) => catalog.areas[area].items;
