@@ -278,11 +278,11 @@ export interface Settings {
   logPaths: string[];
   probe: { enabled: boolean };
   /** Which SQL checks the SQL service runs. Missing means the standard set. Settings only: no server, login or password lives here. */
-  sql?: { profile?: string; extras?: string[]; queryText?: boolean; queryTextMaxChars?: number };
+  sql?: { profile?: string; extras?: string[]; checks?: string[]; hostCounters?: string[]; queryText?: boolean; queryTextMaxChars?: number };
   /** What the Redis collector reads on this PC. Settings only: the password is never here (it is typed on the PC that runs Redis). */
   redis?: { profile?: string; port?: number; slowlog?: boolean; latency?: boolean; clients?: boolean; slowArgs?: boolean };
   /** What the MongoDB collector reads on this PC. Settings only: no user or password lives here. */
-  mongo?: { port?: number; ops?: boolean; slow?: boolean };
+  mongo?: { profile?: string; port?: number; ops?: boolean; slow?: boolean };
   /** Collectors the owner switched off, by catalogue id (host.facts, paths.files). A missing id is on. Never carries everySec. */
   collectors?: Record<string, { on?: boolean }>;
   /** Windows counters recorded on top of the built-in ones. A missing block means nothing extra. */
@@ -414,6 +414,22 @@ export interface HostAnswer {
   state: StateInfo;
 }
 
+/** What one area records now: the answer of GET /api/blackbox/this-pc/record. `selected` is every choosable item that is on. */
+export interface RecordView {
+  area: string;
+  startingPoint: string;
+  basedOn: string;
+  custom: boolean;
+  changes: number;
+  selected: string[];
+  counters?: { state: string; on: number; total: number; label: string };
+  textSize?: number;
+}
+/** What to change, as the record route reads it: reset to a starting point, then tick and untick. Settings only: no password is ever in it. */
+export interface RecordRequest { area: string; startingPoint: string; tick: string[]; untick: string[]; saveAnyway?: boolean }
+/** The answer of a save. `wrote` is false when nothing differed. `savedUntested` is true when the server could not be reached and it was saved anyway. */
+export interface RecordSaved { ok: boolean; changed: boolean; wrote: boolean; savedUntested?: boolean; added: string[]; removed: string[]; customTicks: boolean }
+
 export interface AddBody { name: string; location: string; key: string }
 export interface InstallAnswer { installed: boolean; name: string; folder: string; port: number; entry: BlackboxItem }
 export interface DiagFinding { code: string; cause: boolean; title: string; detail: string }
@@ -474,6 +490,10 @@ export const blackboxApi = {
   targets: (signal?: AbortSignal) => call<TargetsAnswer>('GET', '/this-pc/targets', undefined, signal),
   /** The catalog behind the What to record pickers: every check, counter and switch, with its words. Read once. */
   items: (signal?: AbortSignal) => call<unknown>('GET', '/items', undefined, signal),
+  /** What one area records now (area: sql, redis, mongo or recorder). */
+  recordGet: (area: string, signal?: AbortSignal) => call<RecordView>('GET', '/this-pc/record?area=' + encodeURIComponent(area), undefined, signal),
+  /** Saves a change of what one area records. It checks the connection first and refuses a sign-in that does not work. It writes no password. */
+  recordSet: (body: RecordRequest) => call<RecordSaved>('POST', '/this-pc/record', body),
   test: (body: AddBody) => call<TestAnswer>('POST', '/test', body),
   add: (body: AddBody) => call<BlackboxItem>('POST', '', body),
   diagnostics: (id: string, signal?: AbortSignal) => call<DiagnosticsAnswer>('GET', '/' + encodeURIComponent(id) + '/diagnostics', undefined, signal),
