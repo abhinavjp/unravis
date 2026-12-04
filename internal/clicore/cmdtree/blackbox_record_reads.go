@@ -50,6 +50,7 @@ var blackboxRecordGetSpec = readSpec{op: "blackbox.record.get", use: "get --area
 	table: blackboxRecordGetTable}
 
 // blackboxRecordSetSpec is the plan: the operation is blackbox.record.plan, the command is 'record set'.
+// completeness: api-only the command is "blackbox record set" (docs/ui/entrypoints.json names it); blackbox.record.plan is the read-only operation it runs
 var blackboxRecordSetSpec = readSpec{op: "blackbox.record.plan", use: "set --area AREA [--starting-point P] [--tick ID] [--untick ID] [--yes]", short: "Say what a change to what the Blackbox records would do (a plan: nothing is written)",
 	long: "Works out what a change to what the Blackbox on this PC records would do, against the settings saved now: give a starting point (a name 'unravis blackbox items' lists, for example standard, everything or deep), " +
 		"and/or items to tick or untick (repeat --tick and --untick), on top of that starting point or on top of what is saved. " +
