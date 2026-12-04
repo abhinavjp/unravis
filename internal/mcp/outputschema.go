@@ -66,6 +66,15 @@ var stableTypes = map[string]map[string]any{
 		"start": jsonType("string"), "end": jsonType("string"), "eventIds": jsonType("array"), "dumps": jsonType("array"), "gaps": jsonType("array"), "markers": jsonType("array"),
 		"hostBreaks": jsonType("array"), "state": jsonType("object"), "read": jsonType("object"), "note": jsonType("string"),
 	},
+	"blackbox_list_items": {"areas": jsonType("array"), "note": jsonType("string")},
+	"blackbox_get_record": {
+		"area": jsonType("string"), "startingPoint": jsonType("string"), "basedOn": jsonType("string"), "custom": jsonType("boolean"), "changes": jsonType("integer"),
+		"selected": jsonType("array"), "counters": jsonType("object", "null"), "textSize": jsonType("integer", "null"), "note": jsonType("string"),
+	},
+	"blackbox_set_record": {
+		"area": jsonType("string"), "applied": jsonType("boolean"), "changed": jsonType("boolean"), "before": jsonType("object"), "after": jsonType("object"),
+		"added": jsonType("array"), "removed": jsonType("array"), "settings": jsonType("object"), "customTicks": jsonType("boolean"), "note": jsonType("string"),
+	},
 	"servers_list":   {"items": jsonType("array"), "note": jsonType("string")},
 	"servers_browse": {"id": jsonType("string"), "machine": jsonType("string"), "dir": jsonType("string"), "files": jsonType("array"), "total": jsonType("integer"), "truncated": jsonType("boolean"), "note": jsonType("string")},
 	"servers_plan": {

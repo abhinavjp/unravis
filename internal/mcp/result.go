@@ -132,6 +132,17 @@ var toolShapes = map[string]shape{
 		stable:    []string{"start", "end", "bucketSeconds", "intervalSeconds", "samples", "lines", "groups", "processes", "state", "truncated", "read", "note"},
 		hint:      "ask for fewer groups or fewer points",
 	},
+	"blackbox_list_items": {
+		rows:   "areas",
+		stable: []string{"areas", "note"},
+		hint:   "ask for one area with area",
+	},
+	"blackbox_get_record": {
+		stable: []string{"area", "startingPoint", "basedOn", "custom", "changes", "selected", "counters", "textSize", "note"},
+	},
+	"blackbox_set_record": {
+		stable: []string{"area", "applied", "changed", "before", "after", "added", "removed", "settings", "customTicks", "note"},
+	},
 	"servers_list": {
 		rows:      "items",
 		untrusted: []string{"items[].name", "items[].host", "items[].minionIds[]", "items[].folders[].dirs[]"},

@@ -144,6 +144,12 @@ func narrowing(tool string, b *schemaBuilder) map[string]any {
 	case "blackbox_get_series":
 		return map[string]any{"lines": array(of(BlackboxLine{})), "groups": array(of(BlackboxCover{})), "processes": array(of(BlackboxProcess{})),
 			"state": of(BlackboxState{}), "read": of(BlackboxRead{})}
+	case "blackbox_list_items":
+		return map[string]any{"areas": array(of(BlackboxItemArea{}))}
+	case "blackbox_get_record":
+		return map[string]any{"counters": of(BlackboxCounters{})}
+	case "blackbox_set_record":
+		return map[string]any{"before": of(BlackboxRecordSelection{}), "after": of(BlackboxRecordSelection{})}
 	case "servers_list":
 		return map[string]any{"items": array(of(ServerItem{}))}
 	case "servers_browse":
