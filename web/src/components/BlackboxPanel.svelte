@@ -611,7 +611,7 @@
             {#if item.facts && (item.facts.unread ?? 0) > 0}<p class="bb-note" data-unread-help>{T.unreadHelp}</p>{/if}
             {#if item.facts && item.facts.effectiveIntervalSeconds && item.facts.effectiveIntervalSeconds !== item.facts.intervalSeconds}<p class="bb-note">{T.intervalHelp}</p>{/if}
             <p class="bb-note">{keyLine(item)}</p>
-            <StatusCards {item} {thisPc} onRedis={(el) => { redisOpener = el; redisFix = false; redisOpen = true; }} onMongo={(el) => { mongoOpener = el; mongoFix = false; mongoOpen = true; }} onChange={(db, el) => { changeOpener = el; changeFix = false; changeDb = db; }} onWhole={(k, el) => { wholeOpener = el; wholeFailed = true; wholeKind = k; }} helpScripts={list?.helpScripts} />
+            <StatusCards {item} {thisPc} onRedis={(el) => { redisOpener = el; redisFix = false; redisOpen = true; }} onMongo={(el) => { mongoOpener = el; mongoFix = false; mongoOpen = true; }} onChange={(db, el) => { changeOpener = el; changeFix = false; changeDb = db; }} onWhole={(k, el) => { wholeOpener = el; wholeFailed = true; wholeKind = k; }} onChecked={() => void load()} helpScripts={list?.helpScripts} />
 
             <div>
               {#if working}<p class="bb-note" role="status">{working}</p>{/if}

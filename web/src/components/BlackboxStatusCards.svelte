@@ -11,10 +11,12 @@
   import { connectStepFromCards, firstAccessCard } from '../lib/blackboxTour';
   import { adminNote, offersWhole, type WholeKind } from '../lib/blackboxWhole';
   import { BBW_TEXT as W } from '../lib/copy/blackboxWholeCopy';
+  import { fixHelpFor } from '../lib/blackboxFixHelp';
+  import FixHelp from './BlackboxFixHelp.svelte';
 
   // The summary line and the cards of the Blackbox status screen: how much is recorded and, for each part it looks at, what Unravis could read.
   // Every figure comes from the recorder's own files and status page or from its settings. A part with nothing read has no card.
-  let { item, thisPc, onRedis, onMongo, onChange, onWhole, helpScripts }: { item: BlackboxItem; thisPc: ThisPc; onRedis?: (opener: HTMLElement) => void; onMongo?: (opener: HTMLElement) => void; onChange?: (db: 'sql' | 'redis', opener: HTMLElement) => void; onWhole?: (kind: WholeKind, opener: HTMLElement) => void; helpScripts?: HelpScripts } = $props();
+  let { item, thisPc, onRedis, onMongo, onChange, onWhole, onChecked, helpScripts }: { item: BlackboxItem; thisPc: ThisPc; onRedis?: (opener: HTMLElement) => void; onMongo?: (opener: HTMLElement) => void; onChange?: (db: 'sql' | 'redis', opener: HTMLElement) => void; onWhole?: (kind: WholeKind, opener: HTMLElement) => void; onChecked?: () => void; helpScripts?: HelpScripts } = $props();
 
   const when = (iso: string) => shownTime(iso, timeZone.zone);
   const parts = $derived(stripParts(item, item.facts?.firstSample ? when(item.facts.firstSample) : ''));
@@ -58,6 +60,7 @@
           {#if onWhole && item.thisPc && thisPc.installed && offersWhole(c)}
             <div class="bbs-action"><button type="button" class="secondary-button" data-card-whole={c.id} aria-label={W.buttonAria(c.title)} onclick={(e) => onWhole(c.id, e.currentTarget)}>{W.button}</button></div>
           {/if}
+          {#if item.thisPc && thisPc.installed}{@const guide = fixHelpFor(c, thisPc)}{#if guide}<FixHelp help={guide} {onChecked} />{/if}{/if}
           {#if viewOnly(c)}
             <p class="bbs-sub" data-view-only>{W.viewOnly}</p>
             <div class="bbs-action"><button type="button" class="secondary-button" data-card-note={c.id} onclick={() => void copyNote(c)}>{W.copyNote}</button></div>
