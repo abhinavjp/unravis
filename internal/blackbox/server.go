@@ -63,6 +63,8 @@ type StatusDoc struct {
 	WriteOK         bool       `json:"writeOK"`
 	Probe           Probe      `json:"probe"`
 	SQL             SQLStatus  `json:"sql"`
+	// Capabilities names what this recorder can do beyond the base set (RecorderCapabilities). An older recorder has none.
+	Capabilities []string `json:"capabilities,omitempty"`
 	// Update is the self-update state; absent from a Blackbox that does not report it.
 	Update *UpdateStatus `json:"update,omitempty"`
 }
@@ -424,7 +426,7 @@ func BuildStatusDoc(now time.Time, cfg Config, m Manifest, st RecorderStatus, ma
 		Samples: m.SampleCount(), Files: len(m.Files), Bytes: m.TotalBytes(), Gaps: len(m.Gaps),
 		MinFreePercent: cfg.MinFreePercent, KeepDays: cfg.KeepDays, MaxGB: cfg.MaxGB,
 		ManifestOK: manifestOK, WriteOK: st.WriteOK, Probe: Probe{Enabled: false},
-		SQL: readSQLStatus(cfg.Folder, now),
+		SQL: readSQLStatus(cfg.Folder, now), Capabilities: RecorderCapabilities(),
 	}
 	if st.FreeKnown {
 		p := st.FreePercent
