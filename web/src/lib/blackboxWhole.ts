@@ -14,7 +14,7 @@ export type WholeKind = 'sql' | 'redis' | 'mongo';
 
 export interface SqlWhole { server: string; windows: boolean; user: string; password: string; hasSavedPassword: boolean }
 export interface RedisWhole { port: string; user: string; password: string; hasSavedPassword: boolean }
-export interface MongoWhole { address: string; user: string; password: string }
+export interface MongoWhole { address: string; user: string; password: string; authDb?: string }
 /** Where the form stands: a failed card that was refused (sign-in rejected) needs a typed password; a saved connection may keep its own. */
 export interface WholeContext { refused: boolean; picked: boolean }
 export interface WholeProblem { field: string; message: string }

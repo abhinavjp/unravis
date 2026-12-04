@@ -73,7 +73,7 @@ export async function runRedis(f: RedisWhole, settings: Settings | undefined, ha
 export async function runMongo(f: MongoWhole, deps: Deps): Promise<RunResult> {
   try {
     if (f.user.trim() === '') await deps.mongoClearCredential();
-    else await deps.mongoCredential(mongoCredentialBody(f.address, f.user, f.password));
+    else await deps.mongoCredential(mongoCredentialBody(f.address, f.user, f.password, f.authDb ?? ''));
   } catch (e) { return { outcome: { r: 'rejected', why: deps.say(e) || T.saveFailed } }; }
   let found: ThisPc;
   try { found = await deps.mongoCheck(); } catch (e) { return { outcome: { r: 'unreachable', why: deps.say(e) || T.checkFailed } }; }
