@@ -3,6 +3,7 @@ package items
 import (
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"reflect"
 	"sort"
 	"testing"
@@ -124,6 +125,9 @@ func TestBBCK7PatchReadsBackAsTheSameTicks(t *testing.T) {
 			p, _ := ConfigPatchFromSelection(c.Area, Selection{BasedOn: c.BasedOn, Ticks: ticks})
 			cfg := blackbox.Default()
 			cfg.Name = "test-server"
+			// A folder and log folder that are real absolute paths on any OS (Default() holds Windows-only paths).
+			cfg.Folder = filepath.Join(t.TempDir(), "UnravisBlackbox")
+			cfg.LogPaths = []string{t.TempDir()}
 			p.Apply(&cfg)
 			if err := cfg.Validate(); err != nil {
 				t.Fatalf("what the patch writes is refused by the settings check: %v", err)

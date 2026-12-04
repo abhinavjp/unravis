@@ -1,8 +1,10 @@
 package server
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -24,7 +26,12 @@ const (
 func recordEnv(t *testing.T, newer bool, mod func(*BlackboxDeps)) *bbEnv {
 	t.Helper()
 	b := newBBEnv(t, mod)
-	if res := b.post("/api/blackbox/this-pc/install", `{"name":"web-a"}`); res.Code != http.StatusCreated {
+	// The default folder is a Windows path, so the folder and the log folder are named here: the test then runs on any OS.
+	body, err := json.Marshal(map[string]any{"name": "web-a", "folder": filepath.Join(t.TempDir(), "UnravisBlackbox"), "logPaths": []string{t.TempDir()}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res := b.post("/api/blackbox/this-pc/install", string(body)); res.Code != http.StatusCreated {
 		t.Fatalf("install = %d %s", res.Code, res.Body)
 	}
 	if newer {
