@@ -85,7 +85,7 @@ test('BBCK-1 every starting point selects exactly its items and is named by its 
       assert.equal(d.pick, sp.id);
       assert.equal(d.label, sp.label);
       assert.equal(d.changes, 0);
-      assert.equal(d.line, sp.label + ' set. Change any setting and this becomes Custom.');
+      assert.equal(d.line, [sp.label + ' set.', m.liveLine(catalog, area, sel), 'Change any setting and this becomes Custom.'].filter(Boolean).join(' '));
     }
   }
 });
@@ -100,15 +100,15 @@ test('BBCK-1 changing one tick names Custom with the starting point and the chan
   sel = tick('sql', sel, 'locks', false).selection;
   let d = m.describeSelection(catalog, 'sql', sel);
   assert.equal(d.pick, 'custom');
-  assert.equal(d.line, 'Custom, based on Everything: 1 change.');
+  assert.equal(d.line, 'Custom, based on Everything: 1 change. 13 of 13 Windows counters. 7 always-on checks. 13 extra checks. Load: Light.');
   assert.equal(d.resetLabel, 'Start over from Everything');
   sel = tick('sql', sel, 'latches', false).selection;
-  assert.equal(m.describeSelection(catalog, 'sql', sel).line, 'Custom, based on Everything: 2 changes.');
+  assert.equal(m.describeSelection(catalog, 'sql', sel).line, 'Custom, based on Everything: 2 changes. 13 of 13 Windows counters. 7 always-on checks. 12 extra checks. Load: Light.');
   sel = tick('sql', sel, 'locks', true).selection;
   sel = tick('sql', sel, 'latches', true).selection;
   d = m.describeSelection(catalog, 'sql', sel);
   assert.equal(d.pick, 'everything');
-  assert.equal(d.line, 'Everything set. Change any setting and this becomes Custom.');
+  assert.equal(d.line, 'Everything set. 13 of 13 Windows counters. 7 always-on checks. 14 extra checks. Load: Medium. Change any setting and this becomes Custom.');
 });
 
 test('BBCK-1 ticks that equal a different set are measured against that set', () => {
@@ -121,7 +121,7 @@ test('BBCK-1 ticks that equal a different set are measured against that set', ()
 
 test('BBCK-1 choosing Custom on purpose keeps the label Custom even when the ticks equal a set; the ticks stay', () => {
   const sel = m.pinCustom(sql('standard'));
-  assert.equal(m.describeSelection(catalog, 'sql', sel).line, 'Custom, based on Standard: 0 changes.');
+  assert.equal(m.describeSelection(catalog, 'sql', sel).line, 'Custom, based on Standard: 0 changes. 13 of 13 Windows counters. 7 always-on checks. 0 extra checks. Load: Light.');
   assert.deepEqual(m.selectionFor(catalog, 'sql', 'standard').ticks, sel.ticks);
 });
 
@@ -350,7 +350,7 @@ test('BBCK-1 an older recorder\'s sql.extras counts as ticked, and so does the u
   const sel = m.fromRecorderSettings(catalog, 'sql', { sql: { profile: 'standard', extras: ['locks', 'facts'] } });
   assert.equal(sel.ticks.locks, true);
   assert.equal(sel.ticks.facts, true, 'any one of the three facts queries ticks Server facts');
-  assert.equal(m.describeSelection(catalog, 'sql', sel).line, 'Custom, based on Standard: 2 changes.');
+  assert.equal(m.describeSelection(catalog, 'sql', sel).line, 'Custom, based on Standard: 2 changes. 13 of 13 Windows counters. 7 always-on checks. 2 extra checks. Load: Medium.');
 });
 
 test('BBCK-1 Query text counts only while Heaviest queries is on, and only an offered size is kept', () => {

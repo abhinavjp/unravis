@@ -160,7 +160,7 @@ export interface SelectionLabel {
   label: string;
   /** How many items differ from the starting point it is measured against. */
   changes: number;
-  /** "Everything set. Change any setting and this becomes Custom." or "Custom, based on Everything: 1 change." */
+  /** The status sentence, with the live line (see liveLine) in the place the prototype puts it: "Everything set. 13 of 13 Windows counters. ... Change any setting and this becomes Custom." or "Custom, based on Everything: 1 change. 13 of 13 Windows counters. ..." */
   line: string;
   /** "Start over from Everything" */
   resetLabel: string;
@@ -173,11 +173,13 @@ export function describeSelection(catalog: Catalog, area: Area, selection: Selec
   const changes = choosable(a).filter((i) => !!selection.ticks[i.id] !== base.has(i.id)).length;
   const pick = currentPick(catalog, area, selection);
   const resetLabel = 'Start over from ' + baseLabel;
+  const live = liveLine(catalog, area, selection);
+  const withLive = (head: string, tail = ''): string => [head, live, tail].filter(Boolean).join(' ');
   if (pick !== CUSTOM) {
     const label = a.startingPoints.find((s) => s.id === pick)?.label ?? pick;
-    return { pick, label, changes, line: label + ' set. Change any setting and this becomes Custom.', resetLabel };
+    return { pick, label, changes, line: withLive(label + ' set.', 'Change any setting and this becomes Custom.'), resetLabel };
   }
-  return { pick, label: 'Custom', changes, line: 'Custom, based on ' + baseLabel + ': ' + plural(changes, 'change') + '.', resetLabel };
+  return { pick, label: 'Custom', changes, line: withLive('Custom, based on ' + baseLabel + ': ' + plural(changes, 'change') + '.'), resetLabel };
 }
 
 /**
