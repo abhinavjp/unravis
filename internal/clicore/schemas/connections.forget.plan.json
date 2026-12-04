@@ -1,0 +1,75 @@
+{
+  "operation": "connections.forget.plan",
+  "description": "Says whether a saved connection of that kind has that name, and removes nothing (applied is always false). The command line verb is 'unravis connections forget', which also needs --yes: without it the exit code is 6. Forgetting a saved connection is done in the Unravis app, because it removes a stored sign-in. It runs the tool connections_forget of the MCP bridge, with the same limits: at most 6 Blackbox calls a minute, one at a time.",
+  "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "kind",
+      "connection"
+    ],
+    "properties": {
+      "kind": {
+        "enum": [
+          "sql",
+          "redis",
+          "mongo"
+        ],
+        "description": "sql (SQL Server), redis or mongo (MongoDB)"
+      },
+      "connection": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 120,
+        "description": "the name of a saved connection of that kind, as 'unravis connections list' shows it"
+      }
+    }
+  },
+  "output": {
+    "type": "object",
+    "required": [
+      "kind",
+      "found",
+      "applied",
+      "note"
+    ],
+    "properties": {
+      "kind": {
+        "type": "string"
+      },
+      "found": {
+        "type": "boolean"
+      },
+      "applied": {
+        "const": false
+      },
+      "note": {
+        "type": "string"
+      }
+    }
+  },
+  "examples": [
+    {
+      "command": "unravis connections forget redis \"cache one\""
+    },
+    {
+      "command": "unravis connections forget redis \"cache one\" --yes -o json"
+    }
+  ],
+  "errors": [
+    "INVALID_ARGUMENT",
+    "NOT_FOUND",
+    "OWNER_BUSY",
+    "UPSTREAM_UNAVAILABLE",
+    "CASE_LOCKED",
+    "ENDPOINT_UNAVAILABLE",
+    "APP_NOT_RUNNING",
+    "UPDATE_IN_PROGRESS",
+    "ENDPOINT_UNTRUSTED",
+    "VERSION_INCOMPATIBLE",
+    "RESULT_TOO_LARGE",
+    "CANCELED",
+    "TIMEOUT"
+  ]
+}
