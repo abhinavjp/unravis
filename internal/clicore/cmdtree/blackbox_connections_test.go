@@ -268,7 +268,7 @@ func TestBBCK8CLIFixScript(t *testing.T) {
 
 // BBRS-3: connections save is a documented refusal. Whatever is typed after it, the answer is the same fixed text, nothing is echoed and
 // nothing reaches the app.
-func TestBBCK8CLIConnectionsSaveIsARefusal(t *testing.T) {
+func TestBBRS3CLIConnectionsSaveIsARefusal(t *testing.T) {
 	o, d := newBBC8Owner(t)
 	for _, args := range [][]string{
 		{"connections", "save"},
@@ -292,7 +292,7 @@ func TestBBCK8CLIConnectionsSaveIsARefusal(t *testing.T) {
 }
 
 // BBCK-8: connections forget is a plan gated by --yes: 5 when no such name, 6 without --yes, 0 with it; it never removes anything.
-func TestBBCK8CLIConnectionsForgetIsAGatedPlan(t *testing.T) {
+func TestBBRS3CLIConnectionsForgetIsAGatedPlan(t *testing.T) {
 	o, d := newBBC8Owner(t)
 	if r := o.run("connections", "forget", "redis", "nobody"); r.code != 5 {
 		t.Errorf("not found: %+v", r)
@@ -329,7 +329,7 @@ func TestBBCK8CLIConnectionsForgetIsAGatedPlan(t *testing.T) {
 
 // BBCK-8 and BBRS-3: no output of any of the commands, in the table or in JSON, holds a planted password, a typed value or a password-shaped
 // field (password, secret, token, connection string, uri).
-func TestBBCK8CLIOutputsHoldNoPassword(t *testing.T) {
+func TestBBRS3CLIOutputsHoldNoPassword(t *testing.T) {
 	o, _ := newBBC8Owner(t)
 	shaped := regexp.MustCompile(`(?i)"(password|pwd|passwd|secret|token|apikey|connectionString|uri|savedId|id)"\s*:`)
 	runs := [][]string{
