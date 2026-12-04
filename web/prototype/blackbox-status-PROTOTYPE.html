@@ -163,6 +163,8 @@ svg.t { width: 16px; height: 16px; flex: none; }
 .fld input[aria-invalid="true"] { border-color: var(--bad); }
 .f-err { color: var(--bad); font-size: 12px; font-weight: 600; }
 .hint { font-size: 13px; color: var(--text-2); }
+.next-line { margin: var(--space-2) 0 var(--space-3); font-size: 15px; }
+.tie-note { scroll-margin-bottom: 150px; margin: var(--space-1) 0 0; padding: 6px 10px; border-left: 3px solid var(--accent); font-size: 13px; color: var(--text); }
 .now { font-size: 13px; color: var(--text); padding: var(--space-2) var(--space-3); background: var(--surface-2); border-radius: var(--radius-sm); }
 .code, .notebox { margin: 0; padding: var(--space-3); background: var(--bg); border: 1px solid var(--control-line); border-radius: var(--radius-sm); font-family: var(--mono); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }
 .steps { margin: 0; padding-left: 20px; display: grid; gap: var(--space-1); font-size: 13px; }
@@ -258,6 +260,14 @@ svg.t { width: 16px; height: 16px; flex: none; }
 .tag { padding: 0 8px; border: 1px solid var(--line); border-radius: var(--radius-sm); color: var(--text-2); font-size: 11px; line-height: 16px; white-space: nowrap; }
 .tag.warn { border-color: var(--warn); color: var(--warn); }
 .cnt { color: var(--text-2); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.wz-groups { display: grid; gap: var(--space-3); min-width: 0; }
+.wz-h3 { margin: 0; padding: 6px var(--space-3); font-size: 12px; font-weight: 600; color: var(--text-2); background: var(--surface-2); border-bottom: 1px solid var(--line); border-radius: var(--radius-sm) var(--radius-sm) 0 0; }
+.tag.cost-m { border-color: var(--warn); color: var(--text); }
+.tag.cost-h { border-color: var(--warn); background: var(--surface-2); color: var(--text); font-weight: 600; }
+.pk-bar { display: flex; gap: var(--space-3); margin-bottom: var(--space-2); }
+.figs.pk .fig { grid-template-columns: minmax(0, 1fr); padding: 0; }
+.fig.pkf { display: flex; align-items: center; gap: 8px; min-height: 32px; cursor: pointer; font-size: 13px; }
+.fig.pkf input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
 .wz-extra { display: grid; gap: 6px; margin: 0 var(--space-3) var(--space-3) calc(var(--space-3) + 36px); }
 .wz-extra > label { font-weight: 600; font-size: 13px; }
 .wz-figs { margin: 0; padding: 0 var(--space-3) var(--space-3) calc(var(--space-3) + 36px); }
@@ -333,6 +343,7 @@ svg.t { width: 16px; height: 16px; flex: none; }
 .casew .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-2); }
 .casew .tile { padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); display: grid; gap: 2px; font-size: 13px; }
 .casew .tile strong { color: var(--text); }
+.casew .tile.off { opacity: .6; border-style: dashed; }
 .casew .tile.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .casew .cw-card { padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius); display: grid; gap: var(--space-3); }
 .casew .cw-card h3 { font-size: 15px; color: var(--text); }
@@ -448,7 +459,7 @@ const RROWS = [
   { id: 'logsCatalogue', key: 'logsCatalogue', t: 'IIS log catalogue', d: 'A list of log files, not what is in them.', f: ['Log file names, sizes and times'], extra: 'folders' },
   { id: 'copyLogsOnSnapshot', key: 'copyLogsOnSnapshot', t: 'Log copies in a snapshot', d: 'Copies the log files only when you take a snapshot.', f: ['Log files from the snapshot window'] },
   { id: 'crash', t: 'Crash dump list', d: 'A note when a program leaves a crash file.', tag: 'when present', f: ['Crash dump files found'] },
-  { id: 'sqlhost', t: 'SQL Server host counters', d: 'Counters SQL Server keeps in Windows. No SQL login needed.', tag: 'extra step', f: SQL13 },
+  { id: 'sqlhost', t: 'SQL Server host counters', d: 'Counters SQL Server keeps in Windows. No SQL login needed. Choose single counters in the SQL step.', tag: 'extra step', f: SQL13 },
   { id: 'facts', key: 'facts', t: 'Server facts', d: 'Versions, services, certificate expiry dates, time sync and pending reboot. Once an hour.', tag: 'new', f: ['Versions and install paths', 'Services and their state', 'Certificate expiry dates', 'Time sync and pending reboot'] },
   { id: 'counters', key: 'counters', t: 'Extra Windows counters', d: 'Any counter you name, read the same way Performance Monitor reads it.', tag: 'new', f: ['Counters you add'], extra: 'counters' },
   { id: 'paths', key: 'paths', t: 'Log and config file paths', d: 'Where the logs and settings files are. Path, size and time only, never what is in them.', tag: 'new', f: ['IIS, HTTP.sys and failed request tracing folders', 'SQL Server and Redis logs and settings', 'Salt minion log', 'Unravis and Blackbox own logs'] }
@@ -466,6 +477,46 @@ const XROWS = {
     { key: 'slow', t: 'Slow operations MongoDB’s profiler saw', d: 'How many slow operations MongoDB’s own profiler saw. Needs profiling already on.' }
   ]
 };
+/* SQL: one tick per counter and one per check, as the recorder reads them. A check is one query, so its figures stay together. Names and cadences come from the recorder's own checks. */
+const SQLH = SQL13.map((t, i) => ({ key: 'h' + i, t }));
+const ONEQ = 'These come from one query, so they are ticked together.';
+const SQLCK = [
+  { theme: 'Waiting and blocking', rows: [
+    { key: 'locks', t: 'Locks held and requested', cost: 'Medium', d: 'How many locks exist, by database, kind and state. Counts only, never what is locked. Every minute.', f: ['Locks by database', 'Locks by kind and mode', 'Locks waiting to be granted'] },
+    { key: 'waiting', t: 'Tasks waiting right now', cost: 'Light', d: 'Which waits are queued and who is blocked. No session numbers. Every 15 s.', f: ['Tasks waiting, by wait type', 'Longest wait per type', 'Blocked tasks and distinct blockers', 'Longest blocked wait'] },
+    { key: 'latches', t: 'Latch waits', cost: 'Light', d: 'Short internal locks that made work wait. Every minute.', f: ['Waits per latch class', 'Wait time per latch class'] },
+    { key: 'trans', t: 'Open transactions', cost: 'Light', d: 'Writing transactions that are still open. Every minute.', f: ['Open transactions', 'Age of the oldest one', 'Transactions rolling back'] },
+    { key: 'grants', t: 'Memory grants in detail', cost: 'Light', d: 'Sizes and waits behind the always-on grant queue. Every 15 s.', f: ['Queries waiting for a grant', 'Memory requested, granted and used', 'Longest wait for a grant'] }
+  ] },
+  { theme: 'Memory', rows: [
+    { key: 'mem', t: 'SQL Server and Windows memory', cost: 'Light', d: 'How much memory SQL Server uses and how much Windows has left. Every minute.', f: ['Memory used by SQL Server', 'Memory use percentage', 'Locked and large pages', 'Page file total and available', 'System memory total and available', 'Cache, paged and non-paged memory', 'Low memory signals', 'Page faults'] },
+    { key: 'memclerks', t: 'Biggest memory users inside SQL Server', cost: 'Light', d: 'The 10 biggest memory clerks, by name. Every minute.', f: ['Pages and committed memory per clerk'] }
+  ] },
+  { theme: 'Sessions and work', rows: [
+    { key: 'conns', t: 'Sessions', cost: 'Light', d: 'How many sessions are connected, running or in a transaction. No names. Every minute.', f: ['Sessions in total and by user', 'Running and sleeping sessions', 'Sessions in a transaction', 'Longest idle transaction'] },
+    { key: 'workers', t: 'Worker threads', cost: 'Light', d: 'How many of SQL Server’s worker threads are busy or stuck. Every 15 s.', f: ['Workers in total', 'Running, runnable and suspended', 'Sick and preemptive workers'] },
+    { key: 'rg', t: 'Resource Governor pools', cost: 'Light', d: 'Only if you use Resource Governor. Pools show as numbers, never names. Every minute.', f: ['Memory used and target per pool', 'Waiters and active grants', 'Processor time, grant timeouts and out-of-memory counts'] },
+    { key: 'perfctr', t: 'SQL Server counters read from SQL', cost: 'Light', d: 'Batches, compiles, page life and log flushes, per database. Some also appear in the Windows counters. Every 30 s.', f: ['Batches and compiles', 'Page life and buffer figures', 'Log flushes and log growths', 'Transactions, locks and latches per database'] }
+  ] },
+  { theme: 'Disk and availability', rows: [
+    { key: 'pendingio', t: 'Disk requests still waiting', cost: 'Light', d: 'Requests SQL Server sent to disk that have not finished. Every 15 s.', f: ['Pending requests in total', 'Pending on disk', 'Pending in Windows or in SQL Server'] },
+    { key: 'agdetail', t: 'Availability group queues', cost: 'Light', d: 'Only if you use availability groups. Send and redo queues and rates. Every minute.', f: ['Health and suspended state', 'Log send queue and rate', 'Redo queue and rate'] }
+  ] },
+  { theme: 'Server facts', rows: [
+    { key: 'facts', t: 'Server facts', cost: 'Light', d: 'Version, edition, size of the server, database options and settings. Once a day.', f: ['Version, edition and uptime', 'Processors, schedulers and memory size', 'Database options such as recovery and Query Store', 'Server settings'], note: 'These come from three queries read together once a day, so they are ticked together.' }
+  ] },
+  { theme: 'Heaviest queries', rows: [
+    { key: 'qhash', t: 'Heaviest queries', cost: 'Heavier', d: 'Which query shapes use the most processor time. A fingerprint, never the text. Every 5 minutes.', f: ['Runs, processor time, elapsed time and reads per fingerprint'] },
+    { key: 'qtext', t: 'Text of the heaviest queries', cost: 'Heavier', d: 'Query text can show what people searched for or typed. Unravis removes values, comments and anything that looks like a password. Table and column names still show.', tag: 'off unless ticked', f: ['Cleaned query text for each heavy fingerprint'], extra: 'qsize' }
+  ] }
+];
+SQLCK.forEach((g) => g.rows.forEach((r) => { if (!r.note && r.f.length > 1) r.note = ONEQ; }));
+const SQLROWS = SQLCK.flatMap((g) => g.rows), SQLXK = SQLROWS.map((r) => r.key);
+const SQLEV = SQLXK.filter((k) => k !== 'qhash' && k !== 'qtext');
+const sqlTicks = (on) => ({ ...Object.fromEntries(SQLH.map((h) => [h.key, 1])), ...Object.fromEntries(SQLXK.map((k) => [k, on.includes(k) ? 1 : 0])) });
+const SQLALWAYS = { id: 'sqlalways', t: 'Seven standard checks', d: 'The usual health checks. Read with a SQL login.', tag: 'always on', f: ['Running requests', 'Wait types', 'Processor queues', 'Memory grant queues', 'Tempdb use', 'Database file reads and writes', 'Availability group health'] };
+/* A check that needs another is tied to it: ticking one ticks the other, unticking the parent unticks the child. */
+const DEPS = { sql: { qtext: 'qhash' }, redis: { slowArgs: 'slow' } };
 const T6 = ['processes', 'logsCatalogue', 'copyLogsOnSnapshot', 'facts', 'counters', 'paths'];
 const ON6 = (on) => Object.fromEntries(T6.map((k) => [k, on.includes(k) ? 1 : 0]));
 const PNL = {
@@ -475,11 +526,14 @@ const PNL = {
     opts: [['standard', 'Standard', 'Server figures and slow commands.'], ['everything', 'Everything', 'Adds latency spikes and client counts.'], ['custom', 'Custom', 'Tick the groups you want.']] },
   mongo: { keys: ['ops', 'slow'], def: 'standard', pre: { standard: { ops: 0, slow: 0 }, everything: { ops: 1, slow: 1 } },
     opts: [['standard', 'Standard', 'Server figures only.'], ['everything', 'Everything', 'Adds running operations and slow counts.'], ['custom', 'Custom', 'Tick the groups you want.']] },
-  sql: { keys: ['host'], def: 'standard', opts: [['standard', 'Standard', 'Usual health figures'], ['everything', 'Everything', 'All the safe figures'], ['deep', 'Deep', 'Everything, plus heavier checks']] }
+  sql: { keys: [...SQLH.map((h) => h.key), ...SQLXK], def: 'standard', pre: { standard: sqlTicks([]), everything: sqlTicks(SQLEV), deep: sqlTicks([...SQLEV, 'qhash']) },
+    opts: [['standard', 'Standard', 'The 13 Windows counters and the 7 always-on checks.'], ['everything', 'Everything', 'Adds 14 extra checks, all read only.'], ['deep', 'Deep', 'Everything, plus the heaviest queries.'], ['custom', 'Custom', 'Tick the counters and checks you want.']] }
 };
+const ALLR = { sql: SQLROWS, redis: XROWS.redis, mongo: XROWS.mongo };
+const rowTitle = (id, k) => ((ALLR[id] || []).find((r) => r.key === k) || {}).t || k;
 const PNAME = { recommended: 'Recommended', light: 'Light', standard: 'Standard', everything: 'Everything', deep: 'Deep', custom: 'Custom' };
 const FIGS_ALL = RROWS.reduce((n, r) => n + r.f.length, 0);
-const pBase = (id) => { const P = PNL[id], d = { pick: P.def, basedOn: P.def, pinned: false, ticks: P.pre ? { ...P.pre[P.def] } : {} }; if (id === 'recorder') Object.assign(d, { every: SNAP.intervalSeconds, folders: LOGF, counters: '' }); if (id === 'sql') Object.assign(d, { text: false, size: 1000, ticks: { host: 1 } }); return d; };
+const pBase = (id) => { const P = PNL[id], d = { pick: P.def, basedOn: P.def, pinned: false, ticks: P.pre ? { ...P.pre[P.def] } : {} }; if (id === 'recorder') Object.assign(d, { every: SNAP.intervalSeconds, folders: LOGF, counters: '' }); if (id === 'sql') d.size = 1000; return d; };
 const pCopy = (d) => JSON.parse(JSON.stringify(d));
 const pSaved = (id) => run.cap[id] || pBase(id);
 const pDraft = (id) => ui.capd[id] || (ui.capd[id] = pCopy(pSaved(id)));
@@ -492,43 +546,58 @@ const pPick = (id, d) => !PNL[id].pre ? d.pick : d.pinned || pEveryOff(id, d) ||
 const pChanges = (id, d) => PNL[id].keys.filter((k) => !!d.ticks[k] !== !!PNL[id].pre[d.basedOn][k]).length + (pEveryOff(id, d) ? 1 : 0) + (pFoldersOff(id, d) ? 1 : 0);
 /* M6: a row counts only when it is ticked and, for the counters row, when at least one line is typed. */
 const rowLive = (r, d) => (!r.key || !!d.ticks[r.key]) && !(r.extra === 'counters' && !pLines(d.counters).length);
-const pFigs = (d) => RROWS.reduce((n, r) => n + (rowLive(r, d) ? r.f.length : 0), 0);
+const sqlHostN = () => SQLH.filter((h) => pSaved('sql').ticks[h.key]).length;
+const pFigs = (d) => RROWS.reduce((n, r) => n + (r.id === 'sqlhost' ? sqlHostN() : rowLive(r, d) ? r.f.length : 0), 0);
 const pReset = (id, d) => { d.pinned = false; d.ticks = { ...PNL[id].pre[d.basedOn] }; if (id === 'recorder') { d.every = SNAP.intervalSeconds; d.folders = LOGF; } };
-const pSig = (id, d) => JSON.stringify([pPick(id, d), PNL[id].keys.map((k) => d.ticks[k] ? 1 : 0), d.every || 0, String(d.folders || '').trim(), String(d.counters || '').trim(), !!d.text, d.size || 0]);
+const pSig = (id, d) => JSON.stringify([pPick(id, d), PNL[id].keys.map((k) => d.ticks[k] ? 1 : 0), d.every || 0, String(d.folders || '').trim(), String(d.counters || '').trim(), d.size || 0]);
 const pDirty = (id) => pSig(id, pDraft(id)) !== pSig(id, pSaved(id));
-const pShort = (id, d) => id === 'recorder' ? PNAME[pPick(id, d)] + ', every ' + d.every + ' s' : id === 'sql' && !d.ticks.host ? PNAME[pPick(id, d)] + ', counters off' : PNAME[pPick(id, d)];
+const pShort = (id, d) => { const pk = pPick(id, d); if (id === 'recorder') return PNAME[pk] + ', every ' + d.every + ' s'; if (id === 'sql' && pk === 'custom') { const s = sqlStat(d); return 'Custom, ' + s.hn + ' of 13 counters, ' + plural(s.n, 'extra check'); } return PNAME[pk]; };
 const TICKI = I('<path d="m5 12.5 4.5 4.5L19 7.5"/>'), DASHI = I('<path d="M7 12h10"/>');
 const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
-function figList(f, key, on) { return '<ul class="figs">' + f.map((n) => '<li class="fig' + (on ? '' : ' off') + '"><span class="m">' + (on ? TICKI : DASHI) + '</span><span>' + esc(n) + '</span><span class="fm">' + (!key ? 'recorded on its own' : on ? '' : 'not recorded') + '</span></li>').join('') + '</ul>'; }
+function figList(f, key, on, onf) { return '<ul class="figs">' + f.map((n, i) => { const o = onf ? onf(i) : on; return '<li class="fig' + (o ? '' : ' off') + '"><span class="m">' + (o ? TICKI : DASHI) + '</span><span>' + esc(n) + '</span><span class="fm">' + (onf ? (o ? '' : 'not recorded') : !key ? 'recorded on its own' : o ? '' : 'not recorded') + '</span></li>'; }).join('') + '</ul>'; }
 function pRow(id, r, d) {
   const on = r.key ? !!d.ticks[r.key] : true, lock = !r.key, live = rowLive(r, d);
-  /* M12: the first-argument option cannot be ticked while Slow commands is off. */
-  const gated = id === 'redis' && r.key === 'slowArgs' && !d.ticks.slow;
-  const tag = gated ? '<span class="tag">Needs slow commands.</span>' : (lock && r.tag !== 'always on' ? '<span class="tag on">always on</span>' : '') + (r.tag ? '<span class="tag' + (lock && r.tag === 'always on' ? ' on' : '') + '">' + esc(r.tag) + '</span>' : '');
-  const body = '<span class="wz-t"><span class="wz-name"><b>' + esc(r.t) + '</b>' + tag + '</span><span class="wz-d">' + esc(r.d) + '</span></span>';
-  const cnt = r.f ? '<span class="cnt">' + (live ? r.f.length : 0) + ' of ' + r.f.length + '</span>' : '<span></span>';
-  let h = '<div class="wz-row">' + (lock ? '<div class="wz-h lock"><span class="lockok" role="img" aria-label="Recorded on its own. It cannot be changed.">' + TICKI + '</span>' + body + cnt + '</div>' : '<label class="wz-h"><input type="checkbox" data-tick="' + r.key + '"' + (on ? ' checked' : '') + (gated ? ' disabled' : '') + '>' + body + cnt + '</label>');
+  /* A check that needs another is tied to it: the tag says so and the tick follows it. */
+  const need = (DEPS[id] || {})[r.key], sh = r.id === 'sqlhost', hn = sh ? sqlHostN() : 0;
+  const tag = (lock && r.tag !== 'always on' ? '<span class="tag on">always on</span>' : '') + (r.tag && !(r.tag === 'off unless ticked' && on) ? '<span class="tag' + (lock && r.tag === 'always on' ? ' on' : '') + '">' + esc(r.tag) + '</span>' : '') + (r.cost ? '<span class="tag cost-' + r.cost[0].toLowerCase() + '">' + esc(r.cost) + '</span>' : '') + (need ? '<span class="tag">Needs ' + esc(rowTitle(id, need)) + '</span>' : '');
+  const dm = id === 'sql' && r.f && r.key !== 'qtext' ? /^(.*?[.?!])\s+(.+)$/.exec(r.d) : null, d1 = dm ? dm[1] : r.d, dRest = dm ? dm[2] : '';
+  const body = '<span class="wz-t"><span class="wz-name"><b>' + esc(r.t) + '</b>' + tag + '</span><span class="wz-d">' + esc(d1) + '</span></span>';
+  const cnt = r.f ? '<span class="cnt">' + (sh ? hn : live ? r.f.length : 0) + ' of ' + r.f.length + '</span>' : '<span></span>';
+  let h = '<div class="wz-row">' + (lock ? '<div class="wz-h lock"><span class="lockok" role="img" aria-label="Recorded on its own. It cannot be changed.">' + TICKI + '</span>' + body + cnt + '</div>' : '<label class="wz-h"><input type="checkbox" data-tick="' + r.key + '"' + (on ? ' checked' : '') + '>' + body + cnt + '</label>');
   if (r.extra === 'folders' && on) h += '<div class="wz-extra"><label for="p-folders">Log folders</label><textarea id="p-folders" rows="3" spellcheck="false" autocomplete="off" aria-describedby="h-p-folders e-p-folders">' + esc(d.folders) + '</textarea><span class="hint" id="h-p-folders">One full path per line, up to 20 folders. The default is ' + esc(LOGF) + '.</span><span class="f-err" id="e-p-folders" hidden></span></div>';
   if (r.extra === 'counters' && on) h += '<div class="wz-extra"><label for="p-counters">Counters</label><textarea id="p-counters" rows="3" spellcheck="false" autocomplete="off" aria-describedby="h-p-counters e-p-counters">' + esc(d.counters) + '</textarea><span class="hint" id="h-p-counters">Use the English counter name, such as \\Process(w3wp)\\Page Faults/sec.</span><span class="f-err" id="e-p-counters" hidden></span></div>';
-  if (r.f) h += '<details class="wz-figs" data-k="' + r.id + '"' + (ui.capFold[id + ':' + r.id] ? ' open' : '') + '><summary>What is recorded</summary>' + (r.note ? '<p class="hint">' + esc(r.note) + '</p>' : '') + figList(r.f, !!r.key, live) + '</details>';
+  if (r.extra === 'qsize' && on) h += '<div class="wz-extra"><div class="fld"><label for="p-size">Longest text kept per query</label><select id="p-size">' + [500, 1000, 2000, 4000].map((n) => '<option value="' + n + '"' + (d.size === n ? ' selected' : '') + '>' + n + ' characters</option>').join('') + '</select></div></div>';
+  if (r.f) h += '<details class="wz-figs" data-k="' + r.id + '"' + (ui.capFold[id + ':' + r.id] ? ' open' : '') + '><summary>What is recorded</summary>' + (dRest ? '<p class="hint">' + esc(dRest) + '</p>' : '') + (r.note ? '<p class="hint">' + esc(r.note) + '</p>' : '') + figList(r.f, !!r.key, live, sh ? (i) => !!pSaved('sql').ticks[SQLH[i].key] : null) + '</details>';
+  if (ui.tie && ui.tie.id === id && ui.tie.key === r.key) h += '<p class="tie-note" aria-hidden="true">' + esc(ui.tie.text) + '</p>';
   return h + '</div>';
 }
-/* M5: the cost line follows the choice and uses arithmetic only. */
-const SQLSAY = { standard: 'Reads the 13 figures.', everything: 'Adds more safe figures. The app does not list them yet.', deep: 'Adds heavier checks and uses more of the server.' };
-/* The SQL host counters row is the one real switch (collectors sql.host in the recorder config). The say line and the Now chip follow it. */
-const sqlSay = (d, pk) => d.ticks.host ? SQLSAY[pk] : pk === 'standard' ? 'Reads none of the 13 figures.' : SQLSAY[pk] + ' The 13 counters are off.';
-const SQLROW = { id: 'sqlhost', key: 'host', t: 'SQL Server counters in Windows', d: 'Counters SQL Server keeps in Windows. No SQL login needed.', f: SQL13, note: 'These 13 are read together. The recorder has no switch for a single figure.' };
+/* M5: the cost line follows the ticks and uses arithmetic only. Load is the heaviest ticked check. */
+const COSTN = { Light: 0, Medium: 1, Heavier: 2 };
+function sqlStat(d) {
+  const on = SQLROWS.filter((r) => d.ticks[r.key]);
+  return { hn: SQLH.filter((h) => d.ticks[h.key]).length, n: on.length, load: on.reduce((m, r) => (COSTN[r.cost] > COSTN[m] ? r.cost : m), 'Light') };
+}
+const sqlSay = (d) => { const s = sqlStat(d); return s.hn + ' of 13 Windows counters. 7 always-on checks. ' + plural(s.n, 'extra check') + '. Load: ' + s.load + '.'; };
+/* The Windows counters are read one at a time, so each has its own tick. The top box ticks or unticks all 13. */
+function sqlHostRow(d) {
+  const n = SQLH.filter((h) => d.ticks[h.key]).length, all = n === SQLH.length;
+  return '<div class="wz-row"><label class="wz-h"><input type="checkbox" data-master="host"' + (all ? ' checked' : '') + (n && !all ? ' data-mixed="1"' : '') + '><span class="wz-t"><span class="wz-name"><b>SQL Server counters in Windows</b><span class="tag cost-l">Light</span></span><span class="wz-d">Read one at a time from Windows. No SQL login needed. Every 15 s.</span></span><span class="cnt">' + n + ' of ' + SQLH.length + '</span></label>'
+    + '<details class="wz-figs" data-k="host"' + (ui.capFold['sql:host'] ? ' open' : '') + '><summary>Choose counters</summary><div class="pk-bar"><button type="button" class="linkbtn" data-act="p-all" data-id="sql" data-key="p-all">Tick all</button><button type="button" class="linkbtn" data-act="p-none" data-id="sql" data-key="p-none">Untick all</button></div><ul class="figs pk">'
+    + SQLH.map((h) => '<li><label class="fig pkf"><input type="checkbox" data-tick="' + h.key + '"' + (d.ticks[h.key] ? ' checked' : '') + '><span>' + esc(h.t) + '</span></label></li>').join('') + '</ul></details></div>';
+}
+const pMixed = () => document.querySelectorAll('input[data-mixed]').forEach((i) => { i.indeterminate = true; });
+const pLive = (m) => { const l = document.getElementById('cap-live'); if (l) l.textContent = m || ''; };
 function pSay(id, d, pk) {
-  if (id === 'sql') return '<span>' + sqlSay(d, pk) + '</span>';
-  const fig = id === 'recorder' ? ' ' + pFigs(d) + ' of ' + FIGS_ALL + ' figures.' : '';
+  const fig = id === 'recorder' ? ' ' + pFigs(d) + ' of ' + FIGS_ALL + ' figures.' : id === 'sql' ? ' ' + sqlSay(d) : '';
   if (pk !== 'custom') return '<span>' + PNAME[pk] + ' set.' + fig + ' Change any setting and this becomes Custom.</span>';
   const n = pChanges(id, d), b = PNAME[d.basedOn];
-  return '<span>Custom, based on ' + b + ': ' + plural(n, 'change') + '.' + fig + '</span><button type="button" class="linkbtn" data-act="p-reset" data-id="' + id + '" data-key="p-reset">Reset to ' + b + '</button>';
+  return '<span>Custom, based on ' + b + ': ' + plural(n, 'change') + '.' + fig + '</span><button type="button" class="linkbtn" data-act="p-reset" data-id="' + id + '" data-key="p-reset">Start over from ' + b + '</button>';
 }
 /* M2: the sticky Save and Discard bar exists only for the What to record panels, and only while something changed. */
 const pIsDirty = (id) => !!ui.capd[id] && pDirty(id);
 function pBar(id) {
   const msg = ui.capMsg[id] || '';
+  if (pIsDirty(id) && ui.saveAsk) return '<div class="pbar" id="cap-bar" data-dirty="1"><span class="cue" id="cap-cue">Not saved yet. Answer the question at the bottom.</span></div>';
   if (!pIsDirty(id)) return '<div class="cap-clean" id="cap-bar" data-dirty="0"><span class="cap-status' + (msg ? ' good' : '') + '" id="cap-status" role="status" tabindex="-1">' + esc(msg) + '</span></div>';
   return '<div class="pbar" id="cap-bar" data-dirty="1"><span class="cue" id="cap-cue">Not saved yet</span><button type="button" class="btn primary" data-act="cap-save" data-id="' + id + '" data-key="cap-save">Save</button><button type="button" class="btn" data-act="cap-discard" data-id="' + id + '" data-key="cap-discard">Discard</button><span class="cap-status" id="cap-status" role="status"></span></div>';
 }
@@ -539,17 +608,17 @@ function pBarSync(id) {
 }
 function recBody(id) {
   const P = PNL[id], d = pDraft(id), pk = pPick(id, d);
-  let h = '<fieldset class="wz-pre"><legend>Starting point</legend>' + P.opts.map((o) => '<label class="pre"><span class="pre-top"><input type="radio" name="cp" value="' + o[0] + '"' + (pk === o[0] ? ' checked' : '') + '> ' + o[1] + '</span><small>' + esc(o[2]) + '</small></label>').join('') + '</fieldset>';
+  let h = '<fieldset class="wz-pre' + (P.opts.length === 4 ? ' p4' : '') + '"><legend>Starting point</legend>' + P.opts.map((o) => '<label class="pre"><span class="pre-top"><input type="radio" name="cp" value="' + o[0] + '"' + (pk === o[0] ? ' checked' : '') + '> ' + o[1] + '</span><small>' + esc(o[2]) + '</small></label>').join('') + '</fieldset>';
   h += '<p class="based" id="cap-based">' + pSay(id, d, pk) + '</p>';
+  if (ui.tie && ui.tie.id === id && ui.tie.key === 'preset') h += '<p class="tie-note" aria-hidden="true">' + esc(ui.tie.text) + '</p>' + (ui.undo && ui.undo.id === id ? '<button type="button" class="linkbtn" data-act="p-undo" data-id="' + id + '" data-key="p-undo">Undo</button>' : '');
+  if (id === 'sql') h += '<p class="hint" id="cap-gloss">Counters are numbers Windows keeps about SQL Server. Checks are questions the recorder asks it. Load is the extra work it puts on the server: Light is hardly noticed, Heavier can be felt on a busy server.</p>';
   if (id === 'recorder') {
     h += '<h4 class="wz-h2">Choose what to record</h4><div class="wz-list">' + RROWS.map((r) => pRow(id, r, d)).join('') + '</div>';
     h += '<div class="fld"><label for="p-every">How often</label><select id="p-every">' + [5, 15, 30, 60].map((n) => '<option value="' + n + '"' + (d.every === n ? ' selected' : '') + '>' + n + ' s</option>').join('') + '</select><span class="hint">Every 5 s keeps 3 times as much as every 15 s. Every 60 s keeps a quarter.</span></div>';
   } else if (id === 'sql') {
-    const gated = pk !== 'deep', tx = !gated && !!d.text;
-    h += '<h4 class="wz-h2">Choose what to record</h4><div class="wz-list">' + pRow(id, SQLROW, d);
-    h += '<div class="wz-row"><label class="wz-h"><input type="checkbox" id="p-text"' + (tx ? ' checked' : '') + (gated ? ' disabled' : '') + ' aria-describedby="h-p-text"><span class="wz-t"><span class="wz-name"><b>Also keep the text of the heaviest queries</b><span class="tag">' + (gated ? 'Part of the Deep choice only.' : (tx ? 'on' : 'off unless ticked')) + '</span></span><span class="wz-d" id="h-p-text">Query text can show what people searched for or typed. Unravis removes values, comments and anything that looks like a password. Table and column names still show. Off unless you tick it.</span></span><span></span></label>';
-    if (tx) h += '<div class="wz-extra"><div class="fld"><label for="p-size">Longest text kept per query</label><select id="p-size">' + [500, 1000, 2000, 4000].map((n) => '<option value="' + n + '"' + (d.size === n ? ' selected' : '') + '>' + n + ' characters</option>').join('') + '</select></div></div>';
-    h += '</div></div>';
+    h += '<h4 class="wz-h2">Choose what to record</h4><div class="wz-groups"><div class="wz-list">' + pRow(id, SQLALWAYS, d) + '</div><div class="wz-list"><h5 class="wz-h3">Windows counters</h5>' + sqlHostRow(d) + '</div>';
+    h += '<p class="hint">The checks below need View server state. A check the login cannot read is skipped. The others keep recording.</p>';
+    h += SQLCK.map((g) => '<div class="wz-list"><h5 class="wz-h3">' + esc(g.theme) + '</h5>' + g.rows.map((r) => pRow(id, r, d)).join('') + '</div>').join('') + '</div>';
   } else {
     h += '<h4 class="wz-h2">Choose what to record</h4><div class="wz-list">' + XROWS[id].map((r) => pRow(id, r, d)).join('') + '</div>';
     if (id === 'mongo') h += '<p class="hint">The server figures are always recorded.</p>';
@@ -557,11 +626,14 @@ function recBody(id) {
   }
   return h + pBar(id);
 }
-const recHtml = (id) => '<details class="cap" id="cap" data-cap="' + id + '"' + (ui.capOpen[id] ? ' open' : '') + '><summary>What to record <span class="chip">Now: ' + esc(pShort(id, pSaved(id))) + '</span></summary><div class="cap-body" id="cap-body">' + recBody(id) + '</div></details>';
-function pRepaint(id, focusSel) {
+const recHtml = (id) => { ui.tie = null; return recHtml0(id); };
+const recHtml0 = (id) => '<details class="cap" id="cap" data-cap="' + id + '"' + (ui.capOpen[id] ? ' open' : '') + '><summary>What to record <span class="chip">Now: ' + esc(pShort(id, pSaved(id))) + '</span></summary><div class="cap-body" id="cap-body">' + recBody(id) + '</div><p class="sr" id="cap-live" role="status"></p></details>';
+function pRepaint(id, focusSel, tie) {
   const el = document.getElementById('cap-body'); if (!el) return;
-  delete ui.capMsg[id]; el.innerHTML = recBody(id);
+  ui.tie = tie ? { id, key: tie.key, text: tie.text } : null;
+  delete ui.capMsg[id]; el.innerHTML = recBody(id); pMixed();
   const f = focusSel && el.querySelector(focusSel); if (f) f.focus({ preventScroll: true });
+  const tn = tie && el.querySelector('.tie-note'); if (tn) tn.scrollIntoView({ block: 'nearest' });
 }
 function pEdited(id) {
   const d = pDraft(id), pk = pPick(id, d), b = document.getElementById('cap-based');
@@ -573,11 +645,17 @@ function pEdited(id) {
 function pChange(t, id) {
   if (!PNL[id]) return false;
   const d = pDraft(id), P = PNL[id];
-  if (t.name === 'cp') { if (!P.pre) { d.pick = t.value; if (id === 'sql' && t.value !== 'deep') d.text = false; } else if (t.value === 'custom') d.pinned = true; else { d.basedOn = t.value; pReset(id, d); } pRepaint(id, 'input[name="cp"]:checked'); }
-  else if (t.dataset.tick) { d.ticks[t.dataset.tick] = t.checked ? 1 : 0; if (t.dataset.tick === 'slow' && !t.checked) d.ticks.slowArgs = 0; const m = pMatch(id, d.ticks); if (m) d.basedOn = m; pRepaint(id, '[data-tick="' + t.dataset.tick + '"]'); }
+  if (t.name !== 'cp') ui.undo = null;
+  if (t.name === 'cp') { const lost = t.value !== 'custom' && pChanges(id, d) > 0; ui.undo = lost ? { id, snap: pCopy(d) } : null; if (t.value === 'custom') d.pinned = true; else { d.basedOn = t.value; pReset(id, d); } pLive(lost ? 'Your own ticks were replaced. Undo is below.' : ''); const pt = t.value === 'custom' ? null : { key: 'preset', text: id === 'sql' ? PNAME[t.value] + ': ' + plural(sqlStat(d).n, 'extra check') + ' now ticked below.' : 'The ticks below now match ' + PNAME[t.value] + '.' }; if (pt && lost) pt.text += ' Your own ticks were replaced.'; pRepaint(id, 'input[name="cp"]:checked', pt); }
+  else if (t.dataset.master) { SQLH.forEach((h) => { d.ticks[h.key] = t.checked ? 1 : 0; }); const m = pMatch(id, d.ticks); if (m) d.basedOn = m; pRepaint(id, '[data-master]'); pLive(''); }
+  else if (t.dataset.tick) {
+    const k = t.dataset.tick, dep = DEPS[id] || {}; let say = ''; d.ticks[k] = t.checked ? 1 : 0;
+    if (t.checked && dep[k] && !d.ticks[dep[k]]) { d.ticks[dep[k]] = 1; say = 'Also ticked ' + rowTitle(id, dep[k]) + ', which it needs.'; }
+    if (!t.checked) { const kids = Object.keys(dep).filter((x) => dep[x] === k && d.ticks[x]); kids.forEach((x) => { d.ticks[x] = 0; }); if (kids.length) say = 'Also unticked ' + kids.map((x) => rowTitle(id, x)).join(' and ') + ', which needs it.'; }
+    const m = pMatch(id, d.ticks); if (m) d.basedOn = m; pRepaint(id, '[data-tick="' + k + '"]', say ? { key: k, text: say } : null); pLive(say);
+  }
   else if (t.id === 'p-every') { d.every = Number(t.value); pEdited(id); }
   else if (t.id === 'p-size') { d.size = Number(t.value); pEdited(id); }
-  else if (t.id === 'p-text') { d.text = t.checked; pRepaint(id, '#p-text'); }
   else return false;
   return true;
 }
@@ -601,7 +679,7 @@ function pCommit(id) {
   const d = pDraft(id);
   if (id === 'recorder') { d.folders = pLines(d.folders).join('\n'); d.counters = pLines(d.counters).join('\n'); }
   d.pick = pPick(id, d); run.cap[id] = pCopy(d); delete ui.capd[id]; ui.capOpen[id] = true; ui.msg = null;
-  return (ui.capMsg[id] = 'Saved. Now: ' + pShort(id, run.cap[id]) + '.');
+  return (ui.capMsg[id] = 'Saved. Now: ' + pShort(id, run.cap[id]) + '.' + (id === 'sql' && run.cap[id].ticks && run.cap[id].ticks.qtext ? ' Query text is now recorded.' : ''));
 }
 function pSave(id) {
   const l = pList(id);
@@ -958,7 +1036,7 @@ const chk = (id, label, on, hint) => '<div class="fld"><label class="showpw" for
 const FRESH = 'This is now a new connection.';
 const pickSel = (k) => {
   const L = savedList(k), f = ui.fm[k], id = PICKID[k];
-  return '<div class="fld"><label for="' + id + '">Use a saved connection</label><select id="' + id + '" aria-describedby="h-' + id + '"><option value="">Type a new connection</option>' + L.map((s) => { const far = k === 'redis' && !LOCAL_HOST.test(s.host); return '<option value="' + s.id + '"' + (f.pick === s.id ? ' selected' : '') + (far ? ' disabled' : '') + '>' + esc(s.label + (far ? ' (not this PC)' : '') + (s.hasPassword || s.hasCredentials ? ' (password saved)' : '')) + '</option>'; }).join('') + '</select><span class="hint" id="h-' + id + '" role="status">' + (f.fresh ? FRESH : L.length ? '' : 'No saved ' + SAVED_NAME[k] + ' connections yet.') + '</span></div>';
+  return '<div class="fld"><label for="' + id + '">Use a saved connection</label><select id="' + id + '" aria-describedby="h-' + id + '"><option value="">Type a new connection</option>' + L.map((s) => { const far = k === 'redis' && !LOCAL_HOST.test(s.host); return '<option value="' + s.id + '"' + (f.pick === s.id ? ' selected' : '') + (far ? ' disabled' : '') + '>' + esc(s.label + (far ? ' (not this PC)' : '') + (s.hasPassword || s.hasCredentials ? ' (password saved)' : '')) + '</option>'; }).join('') + '</select><span class="hint" id="h-' + id + '" role="status">' + (f.fresh ? FRESH : f.repl ? 'Replaced what you typed with ' + esc(f.repl) + '.' : L.length ? '' : 'No saved ' + SAVED_NAME[k] + ' connections yet.') + '</span></div>';
 };
 const pwFld = (id, label, f, dh) => fld(id, label, f.pw, { type: 'password', ph: f.spw ? 'Saved password kept' : '', hint: f.spw ? 'The saved password is used. It is never shown.' : (dh || '') });
 function sqlForm() {
@@ -984,18 +1062,21 @@ function dbForm(a) {
 }
 /* Choosing a saved connection fills the fields. The password is never shown. */
 function fmPick(k, v) {
-  const f = ui.fm[k];
+  const f = ui.fm[k]; f.repl = '';
   if (k === 'sql') {
     const s = SQL_SAVED.find((x) => x.id === v);
     f.pick = s ? s.id : ''; f.spw = !!(s && s.hasPassword); f.pw = ''; f.fresh = false;
+    if (s) f.repl = ((f.srv && f.srv !== s.server) || (f.usr && f.usr !== s.username)) ? s.label : '';
     if (s) Object.assign(f, { srv: s.server, auth: s.auth, enc: s.encrypt, trust: s.trustServerCertificate, usr: s.username, db: s.database, name: s.label, rem: s.hasPassword });
   } else if (k === 'redis') {
     const s = savedList('redis').find((x) => x.id === v);
     f.pick = s ? s.id : ''; f.spw = !!(s && s.hasPassword); f.pw = ''; f.fresh = false;
+    if (s) f.repl = ((f.host !== '127.0.0.1' && f.host !== s.host) || (f.port !== '6379' && f.port !== String(s.port)) || (f.usr && f.usr !== s.username)) ? s.label : '';
     if (s) Object.assign(f, { host: s.host, port: String(s.port), usr: s.username });
   } else {
     const s = MONGO_SAVED.find((x) => x.id === v);
     f.pick = s ? s.id : ''; f.spw = !!(s && s.hasCredentials); f.pw = ''; f.fresh = false;
+    if (s) f.repl = ((f.uri !== 'mongodb://localhost:27017' && f.uri !== s.uri) || (f.usr && f.usr !== s.username)) ? s.label : '';
     if (s) Object.assign(f, { uri: s.uri, tls: s.tlsMode, usr: s.username, authSource: s.authSource });
   }
   if (k === 'sql') ui.sqlDraft = true; formEdited(); ui.msg = null; renderPop('#' + PICKID[k]);
@@ -1003,7 +1084,7 @@ function fmPick(k, v) {
 /* A typed change to the server or the login means it is no longer that saved connection. */
 function fmSet(id, el) {
   const m = FMID[id], f = ui.fm[m[0]];
-  f[m[1]] = el.type === 'checkbox' ? el.checked : el.value;
+  f[m[1]] = el.type === 'checkbox' ? el.checked : el.value; if (f.repl) { f.repl = ''; const rh = document.getElementById('h-' + (PICKID[m[0]] || '-')); if (rh && !f.fresh) rh.textContent = ''; }
   if (m[0] === 'sql') ui.sqlDraft = true;
   if ((f.pick || f.spw) && clearsPick(id, f)) {
     f.pick = ''; f.spw = false; f.fresh = true;
@@ -1012,7 +1093,7 @@ function fmSet(id, el) {
     const fh = document.getElementById('h-' + (PICKID[m[0]] || '-')); if (fh) fh.textContent = FRESH;
     const p = document.getElementById(PICKID[m[0]] || '-'); if (p) p.value = '';
     const pw = document.getElementById(PWID[m[0]]); if (pw) pw.placeholder = '';
-    const h = document.getElementById('h-' + PWID[m[0]]); if (h) h.hidden = true;
+    const h = document.getElementById('h-' + PWID[m[0]]); if (h) { h.hidden = false; h.textContent = 'The saved password is not used. Type one if it is needed.'; }
   }
 }
 
@@ -1021,11 +1102,11 @@ function renderDetail(c) {
   const back = btn('Back', { act: 'back', key: 'back' });
   let body = '', right = '', foot = '', res = false;
   const noteBtn = !pc ? NOTEBTN('admin') : '';
-  const capOn = id === 'sql' ? (a.mode === 'ok' || a.mode === 'untested') : (id === 'redis' || id === 'mongo') ? (a.mode === 'ok' || a.mode === 'saved') : true;
+  const capOn = (ui.next && ui.next.id === id) ? true : id === 'sql' ? (a.mode === 'ok' || a.mode === 'untested') : (id === 'redis' || id === 'mongo') ? (a.mode === 'ok' || a.mode === 'saved') : true;
   const capSec = pc && capOn ? (PNL[id] ? recHtml(id) : CAPS[id] ? capHtml(id) : '') : '';
   if (sub === 'sql-setup') {
     const on = sqlRunning();
-    body = lead(a) + sqlForm();
+    body = lead(a) + sqlForm() + (on ? '' : '<p class="hint">Recording starts with the Standard set. Once it runs, change it under What to record.</p>');
     right = formFoot('sql', on || sqlGrant() ? 'Save' : 'Start recording'); res = true;
   } else if (sub === 'sql-grant') {
     const G = guideParts('sql');
@@ -1051,8 +1132,8 @@ function renderDetail(c) {
     if (a.mode === 'ok') body += '<dl class="facts"><div><dt>Signs in with</dt><dd>' + esc(methodName(a.method)) + '</dd></div><div><dt>Reads</dt><dd>' + esc(readsFact(cfg('sql').detail)) + '</dd></div><div><dt>Last read</dt><dd>' + esc(lastRead()) + '</dd></div></dl>';
     body += pc ? capSec : OTHER_NOTE;
     if (pc) {
-      if (a.mode === 'ok') right = btn('Check connection', { act: 'check', id, key: 'check', cls: 'quiet' }) + btn('Change', { act: 'goto', to: 'sql-setup', id, key: 'sub:sql-setup' });
-      else if (a.mode === 'untested') right = btn('Change', { act: 'goto', to: 'sql-setup', id, key: 'sub:sql-setup', cls: 'quiet' }) + btn('Check connection', { act: 'check', id, key: 'check', cls: 'primary', primary: true });
+      if (a.mode === 'ok') right = btn('Check connection', { act: 'check', id, key: 'check', cls: 'quiet' }) + btn('Change connection', { act: 'goto', to: 'sql-setup', id, key: 'sub:sql-setup' });
+      else if (a.mode === 'untested') right = btn('Change connection', { act: 'goto', to: 'sql-setup', id, key: 'sub:sql-setup', cls: 'quiet' }) + btn('Check connection', { act: 'check', id, key: 'check', cls: 'primary', primary: true });
       else if (a.mode === 'grant') right = btn('Check connection', { act: 'check', id, key: 'check', cls: 'quiet' }) + btn('Change sign-in', { act: 'goto', to: 'sql-setup', id, key: 'sub:sql-setup', cls: 'quiet' }) + btn(a.fixLabel, { act: 'goto', to: 'sql-grant', id, key: 'sub:sql-grant', cls: 'primary', primary: true });
       else right = btn('Set up SQL recording', { act: 'goto', to: 'sql-setup', id, key: 'sub:sql-setup', cls: 'primary', primary: true });
     }
@@ -1064,8 +1145,8 @@ function renderDetail(c) {
     body += pc ? capSec : OTHER_NOTE;
     if (pc) {
       if (a.mode === 'setup') right = btn(a.fixLabel, { act: 'goto', to: 'db-change', id, key: 'sub:db-change', cls: 'primary', primary: true });
-      else if (a.mode === 'ok') right = btn('Check connection', { act: 'check', id, key: 'check', cls: 'quiet' }) + btn('Change', { act: 'goto', to: 'db-change', id, key: 'sub:db-change' });
-      else if (a.mode === 'saved') right = btn('Change', { act: 'goto', to: 'db-change', id, key: 'sub:db-change', cls: 'quiet' }) + btn('Check connection', { act: 'check', id, key: 'check', cls: 'primary', primary: true });
+      else if (a.mode === 'ok') right = btn('Check connection', { act: 'check', id, key: 'check', cls: 'quiet' }) + btn('Change connection', { act: 'goto', to: 'db-change', id, key: 'sub:db-change' });
+      else if (a.mode === 'saved') right = btn('Change connection', { act: 'goto', to: 'db-change', id, key: 'sub:db-change', cls: 'quiet' }) + btn('Check connection', { act: 'check', id, key: 'check', cls: 'primary', primary: true });
       else if (G) right = '';
       else right = btn('Check connection', { act: 'check', id, key: 'check', cls: 'quiet' }) + btn(a.fixLabel, { act: 'goto', to: 'db-change', id, key: 'sub:db-change', cls: 'primary', primary: true });
     }
@@ -1082,6 +1163,7 @@ function renderDetail(c) {
     if (pc && (id === 'files' || id === 'disk')) right = (id === 'disk' && a.attn ? btn('Check again', { act: 'disk-check', key: 'disk-check', cls: 'quiet' }) : '') + btn('Copy the path', { act: 'copy-path', key: 'copy-path', cls: 'quiet' }) + btn('Open the folder', { act: 'open-folder', key: 'open-folder', cls: 'primary', primary: true });
   }
   if (!pc && !right && noteBtn) right = noteBtn;
+  if (ui.next && ui.next.id === id && pc && PNL[id] && sub === 'detail') { body = nextBanner(id) + body; right = noPrimary(right) + btn('Done', { act: 'done', key: 'done', cls: 'primary', primary: true }); }
   if (ui.saveAsk && pc && PNL[id] && c.to === 'detail') { foot = ''; right = '<span class="ask" id="ask-q">Save your changes?</span>' + askBtn('Save', 'ask-save', 'primary') + askBtn('Discard', 'ask-discard') + askBtn('Keep editing', 'ask-keep'); }
   return { body: '<div class="detail-wrap">' + body + '</div>', left: back, right, foot, res };
 }
@@ -1110,7 +1192,7 @@ function renderPop(focusSel, keepScroll) {
   popEl.innerHTML = '<div class="pop-head"><button type="button" class="x" data-act="close" aria-label="Close">&times;</button><h2 id="pt">web <span class="pill">' + (pc ? 'This PC' : 'Another server') + '</span>' + (pc ? '' : '<span class="chip">View only</span>') + '</h2></div><div class="pop-body">' + scr.body + '</div><div class="pop-foot"><div class="foot-row"><div class="foot-l">' + scr.left + '</div><div class="foot-r">' + scr.right + '</div></div><div id="res" role="status" aria-live="polite" tabindex="-1"' + (scr.res ? ' class="reserve"' : '') + '></div>' + (scr.foot || '') + noteHtml() + '</div>';
   ui.redraw = false;
   if (!live) { live = document.createElement('div'); live.id = 'g-live'; live.className = 'sr'; live.setAttribute('role', 'status'); live.setAttribute('aria-live', 'polite'); }
-  popEl.appendChild(live);
+  popEl.appendChild(live); pMixed();
   const sb = document.querySelector('[data-act="snap"]'); if (sb && document.getElementById('snap-hint')) sb.setAttribute('aria-describedby', 'snap-hint');
   paintMsg();
   document.querySelector('.pop-body').scrollTop = keep;
@@ -1143,7 +1225,7 @@ function paintCopied() {
 }
 function focusRes() { const r = document.getElementById('res'); if (r) r.focus({ preventScroll: true }); }
 /* Leaving a screen cancels a running check and clears the one-shot flags. */
-function leave() { job++; ui.busy = false; ui.anyway = false; ui.msg = null; ui.note = ''; ui.stopAsk = false; ui.saveAsk = null; ui.gfix = null; ui.copied = null; }
+function leave() { job++; ui.busy = false; ui.anyway = false; ui.msg = null; ui.note = ''; ui.stopAsk = false; ui.saveAsk = null; ui.gfix = null; ui.copied = null; ui.next = null; }
 function openPop(opener) { leave(); clearTimeout(ui.cTimer); ui.confirm = null; ui.opener = opener; ui.nav = []; document.getElementById('scrim').hidden = false; renderPop(null, false); document.getElementById('hl').focus(); }
 /* K21: a draft of How much to record is dropped when its card is left. K25: server, login and address stay for the session, a typed password does not. */
 function dropDrafts() { ui.capd = {}; ui.capMsg = {}; }
@@ -1297,12 +1379,17 @@ function applySave(x, untested, noaccess) {
   }
   return conf;
 }
+/* Flow continuity (nachi, 4 Dec): after a save the next step is shown here, never the card list. The collector choice follows, Recommended or what is saved is already ticked, and Done finishes. */
 function commit(x, untested, noaccess) {
-  const id = x.id, conf = applySave(x, untested, noaccess);
-  leave(); ui.nav = [];
-  ui.confirm = null; renderPop('[data-key="card:' + id + '"]', false);
-  setConfirm(conf);
+  const id = x.id, first = id === 'sql' ? !sqlRunning() : areas().find((a) => a.id === id).mode === 'setup', conf = applySave(x, untested, noaccess);
+  leave(); ui.nav = [{ to: 'detail', id, key: 'card:' + id }];
+  ui.confirm = null; ui.next = { id, conf, first, bad: !!(untested || noaccess) }; ui.capOpen[id] = true;
+  renderPop('[data-key="done"]', false);
+  announce(conf + ' Next: choose what to record.');
 }
+const nextBanner = (id) => { const n = ui.next; return '<div class="result ' + (n.bad ? 'idle' : 'good') + '" id="next-step"><span class="r-ico">' + ICON[n.bad ? 'warn' : 'good'] + '</span><span><strong>Saved.</strong> ' + esc(n.conf) + '</span></div><p class="next-line"><strong>Next: choose what to record.</strong> ' + (n.first ? 'The Recommended set is ticked. Press Done to keep it, or change it below.' : 'This is what is recorded now. Press Done to keep it, or change it below.') + '</p>'; };
+const noPrimary = (h) => h.replace(/class="btn primary"/g, 'class="btn"').replace(/ data-primary/g, '');
+function doneBtn() { const n = ui.next; if (!n) return; if (askSave({ k: 'back' }, document.querySelector('[data-key="done"]'))) return; const conf = n.conf; goBack(); setConfirm(conf); }
 /* What a saved Redis or MongoDB sign-in checks against. A password is shown as a dot, never kept. */
 const credX = (id) => run.cred[id] ? { id, spw: run.cred[id].spw, vals: run.cred[id].vals } : id === 'redis' ? { id, spw: true, vals: [['', 'port', '6379'], ['', 'usr', ''], ['', 'pw', '•']] } : { id, spw: true, vals: [['', 'srv', 'mongodb://localhost:27017'], ['', 'usr', ''], ['', 'pw', '•']] };
 /* Detail screens: Check connection on something already saved. */
@@ -1358,7 +1445,9 @@ async function act(name, b) {
   else if (name === 'ask-save') askSaveNow();
   else if (name === 'ask-discard') askDiscard();
   else if (name === 'ask-keep') askKeep();
-  else if (name === 'p-reset') { pReset(id, pDraft(id)); pRepaint(id, 'input[name="cp"]:checked'); }
+  else if (name === 'p-all' || name === 'p-none') { const d = pDraft(id); SQLH.forEach((h) => { d.ticks[h.key] = name === 'p-all' ? 1 : 0; }); const m = pMatch(id, d.ticks); if (m) d.basedOn = m; pRepaint(id, '[data-act="' + name + '"]'); pLive(''); }
+  else if (name === 'p-reset') { const d = pDraft(id), lost = pChanges(id, d) > 0; ui.undo = lost ? { id, snap: pCopy(d) } : null; pReset(id, d); pLive(lost ? 'Your own ticks were replaced. Undo is below.' : ''); pRepaint(id, 'input[name="cp"]:checked', lost ? { key: 'preset', text: 'Started over from ' + PNAME[d.basedOn] + '. Your own ticks were replaced.' } : null); }
+  else if (name === 'p-undo') { if (ui.undo && ui.undo.id === id) { ui.capd[id] = ui.undo.snap; ui.undo = null; pLive('Your ticks are back.'); pRepaint(id, 'input[name="cp"]:checked'); } }
   else if (name === 'tz-save') { const z = ZONES[ui.tzSel]; run.tz = { name: z[0], short: z[1] }; ui.nav.pop(); renderPop(null, false); setMsg('good', 'Saved.', 'Times now show in ' + z[0] + '.'); focusRes(); }
   else if (name === 'disk-check') {
     if (ui.data === 'many' && !run.freed && ui.outcome === 'pass') { run.freed = true; run.rec = 'room'; renderPop(null); setMsg('good', 'Checked.', 'More than ' + cfg('disk').floor + '% is free now. Open Recorder and press Start recording.', 'check', false, [['Open Recorder', { act: 'goto', to: 'detail', id: 'recorder', key: 'r-rec', cls: 'quiet' }]]); }
@@ -1389,7 +1478,7 @@ function renderCase() {
   const el = document.getElementById('casew'), n = run.rsaved.length;
   el.innerHTML = '<span class="chip warn" id="cw-prop">' + ICON.warn + 'Proposal, not in the app yet</span>'
     + '<h2 id="cwh">What do you want to add?</h2>'
-    + '<div class="tiles"><div class="tile"><strong>MongoDB</strong><span>API audit logs</span></div><div class="tile"><strong>SQL Server</strong><span>Slow calls</span></div><div class="tile on" aria-current="true"><strong>Redis</strong><span>Cache health</span></div></div>'
+    + '<div class="tiles"><div class="tile off"><strong>MongoDB</strong><span>API audit logs. Not in this proposal.</span></div><div class="tile off"><strong>SQL Server</strong><span>Slow calls. Not in this proposal.</span></div><div class="tile on" aria-current="true"><strong>Redis</strong><span>Cache health</span></div></div>'
     + '<div class="cw-card"><h3>Redis connection</h3><div class="fields">'
     + fld('cw-host', 'Server', '', { ph: '127.0.0.1', hint: 'The name or address of the computer that runs Redis.' })
     + fld('cw-port', 'Port', '6379', { hint: 'Redis usually listens on port 6379.' })
@@ -1397,7 +1486,7 @@ function renderCase() {
     + fld('cw-pw', 'Password (optional)', '', { type: 'password', hint: 'Leave it empty if Redis has no password. Ask whoever runs Redis if you are not sure.' })
     + fld('cw-name', 'Name (optional)', '', { ph: 'Orders cache', hint: 'Shown in the list of saved connections.' })
     + '</div><div class="cw-foot"><button type="button" class="btn primary" data-act="cw-save" data-key="cw-save">Save connection</button></div>'
-    + '<div id="cw-res" role="status" aria-live="polite">' + (n ? '<div class="result good"><span class="r-ico">' + ICON.good + '</span><span>' + esc(run.cwMsg || '') + '</span></div>' : '') + '</div></div>';
+    + '<div id="cw-res" role="status" aria-live="polite">' + (n ? '<div class="result good"><span class="r-ico">' + ICON.good + '</span><span>' + esc(run.cwMsg || '') + '</span></div>' + cwNext(run.rsaved[n - 1].id) : '') + '</div></div>';
 }
 function cwSave() {
   const v = (id) => document.getElementById(id).value.trim(), host = v('cw-host'), port = v('cw-port'), usr = v('cw-usr'), pw = document.getElementById('cw-pw').value, name = v('cw-name');
@@ -1410,8 +1499,17 @@ function cwSave() {
   const label = name || 'Redis on ' + host + ':' + pn;
   const ent = { id: 'rn' + (run.rsaved.length + 1), label, host, port: pn, username: usr, hasPassword: !!pw }, same = run.rsaved.findIndex((x) => x.host === host && x.port === pn && x.username === usr);
   if (same >= 0) { ent.id = run.rsaved[same].id; run.rsaved[same] = ent; } else run.rsaved.push(ent);
-  run.cwMsg = 'Saved ' + label + '. It now shows under Use a saved connection.';
-  document.getElementById('cw-res').innerHTML = '<div class="result good"><span class="r-ico">' + ICON.good + '</span><span>' + esc(run.cwMsg) + '</span></div>';
+  run.cwMsg = 'Saved ' + label + '. Not tested yet. Next you can use it for recording.';
+  document.getElementById('cw-res').innerHTML = '<div class="result good"><span class="r-ico">' + ICON.good + '</span><span>' + esc(run.cwMsg) + '</span></div>' + cwNext(ent.id);
+  const u = document.querySelector('[data-key="cw-use"]'); if (u) u.focus({ preventScroll: true });
+}
+/* Flow continuity: after the save, one click goes on to using it for recording, with the collector choice after that. */
+const cwNext = (rid) => '<p class="next-line"><strong>Next: use it for recording.</strong> You will pick it, check it, then choose what to record.</p><button type="button" class="btn primary" data-act="cw-use" data-id="' + esc(rid) + '" data-key="cw-use">Use it for recording</button>';
+function cwUse(rid) {
+  const s = document.querySelector('[data-p="screen"][data-v="status"]'); if (s) s.click();
+  ui.who = 'pc'; document.querySelectorAll('[data-p="who"]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === 'pc')));
+  openPop(document.querySelector('[data-act="open-status"]'));
+  ui.nav = [{ to: 'detail', id: 'redis', key: 'card:redis' }]; gotoScreen('db-change', 'redis', 'sub:db-change'); fmPick('redis', rid);
 }
 document.addEventListener('click', (e) => {
   /* G12: a second click of a double-click lands on the next screen; ignore clicks right after a screen change. */
@@ -1442,7 +1540,9 @@ document.addEventListener('click', (e) => {
   else if (name === 'goto') { if (!askSave({ k: 'goto', to: b.dataset.to, id, key: b.dataset.key }, b)) gotoScreen(b.dataset.to, id, b.dataset.key); }
   else if (name === 'back') { if (!askSave({ k: 'back' }, b)) goBack(); }
   else if (name === 'help') { const t = document.getElementById('help-' + id); t.hidden = !t.hidden; b.setAttribute('aria-expanded', String(!t.hidden)); }
+  else if (name === 'done') doneBtn();
   else if (name === 'cw-save') cwSave();
+  else if (name === 'cw-use') cwUse(b.dataset.id);
   else act(name, b);
 });
 /* A closed card behind a section keeps its open state; toggle does not bubble, so listen while capturing. */

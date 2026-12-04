@@ -9,6 +9,7 @@ Test it by looking at the screen with the explanations hidden: cover the title, 
 - [ ] In a failed or blocked state the next action is about the failure (see the error, retry, fix), not generic.
 - [ ] In a finished, all-green state the screen says it is finished and what comes after (or that nothing is needed).
 - [ ] [auto] Nothing that looks clickable does nothing. [ ] Nothing important is reachable only by guessing.
+- [ ] **Flow continuity** (owner finding 2026-12-04): after any save, connect or change, the very next screen shows what happens next and lets the person finish right there, without going back to a list or card screen. Count the clicks: from "Saved" to the next choice is 0 extra clicks, to finished is 1. First-time setup of any area includes its next choice (for Blackbox: what to record) as the step after connect, with the recommended answer already picked and one click to accept.
 
 ## State shown in place
 - [ ] The state (passed, failed, running, waiting) is shown where I am looking, with words and an icon shape, not color alone.

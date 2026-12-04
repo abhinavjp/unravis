@@ -114,6 +114,8 @@ Every finding names an exact element. "The page is cluttered" is not a finding; 
 
 ## Notes for the author (not part of the prompt)
 
+Flow continuity (owner finding 2026-12-04): when the screen has a save, connect or setup step, give the reviewer the journey task "set up <area> for the first time and choose what to collect" (and "change the connection and see what is collected"), in the person's words only. Ask it to count the screens and clicks it needed and to list every place it had to go back to a list to continue. Going back to a list after a save is a major finding.
+
 - If the reviewer returns no findings, be suspicious: re-check that it opened the file and visited every state. A clean review of a non-trivial screen is rare.
 - Task answers of "No" or "Partly" with no matching finding mean the reviewer was vague. Ask it (SendMessage) to name the element; do not spawn a new agent for that.
 - Save the reply unchanged as `docs/prototypes/reviews/<slug>-r<round>.md`.
