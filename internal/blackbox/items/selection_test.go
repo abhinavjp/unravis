@@ -117,7 +117,7 @@ func TestBBCK7PatchReadsBackAsTheSameTicks(t *testing.T) {
 				ticks[i.ID] = false
 			}
 			for _, id := range c.Ticked {
-				if id != queryTextID {
+				if id != QueryTextID {
 					ticks[id] = true
 				}
 			}

@@ -20,7 +20,8 @@ var QueryTextSizes = []int{500, 1000, 2000, 4000}
 // DefaultTextSize is the query text size used when none is saved or the saved one is not offered.
 const DefaultTextSize = 1000
 
-const queryTextID = "qtext"
+// QueryTextID is the id of the "keep query text" tick. It is a flag, not a check: whether text is kept is saved as sql.queryText.
+const QueryTextID = "qtext"
 
 // Selection is what is ticked in one area. Ticks has one entry for every choosable item.
 type Selection struct {
@@ -258,7 +259,7 @@ func sqlSelection(a AreaCatalog, cfg blackbox.Config) Selection {
 			ticks[i.ID] = false
 		}
 	}
-	ticks[queryTextID] = block.QueryText && ticks["qhash"]
+	ticks[QueryTextID] = block.QueryText && ticks["qhash"]
 	return start.withTicks(a, ticks)
 }
 

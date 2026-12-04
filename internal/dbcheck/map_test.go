@@ -134,3 +134,16 @@ func TestFromRecorderMongo(t *testing.T) {
 		}
 	}
 }
+
+func TestFromRecorderRedis(t *testing.T) {
+	for state, want := range map[string]string{
+		"ok": ReasonOK, "no-password-needed": ReasonOK,
+		"password-needed": ReasonLoginRefused, "password-refused": ReasonLoginRefused,
+		"denied": ReasonPermissionMissing, "down": ReasonCannotReach, "not-trusted": ReasonFailed,
+		"not-installed": ReasonNotSetUp, "too-old-for-user": ReasonNotSetUp, "": ReasonNotSetUp, "something new": ReasonNotSetUp,
+	} {
+		if got := FromRecorderRedis(state); got != want {
+			t.Fatalf("FromRecorderRedis(%q) = %q, want %q", state, got, want)
+		}
+	}
+}

@@ -73,7 +73,7 @@ func ConfigPatchFromSelection(area string, sel Selection) (Patch, error) {
 
 func sqlPatch(a AreaCatalog, sel Selection) Patch {
 	ticks := cloneTicks(sel.Ticks)
-	ticks[queryTextID] = false
+	ticks[QueryTextID] = false
 	if exact := MatchingSet(a, ticks); exact != "" {
 		return Patch{Area: AreaSQL, Profile: exact}
 	}
