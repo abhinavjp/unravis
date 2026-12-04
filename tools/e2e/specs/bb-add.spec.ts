@@ -171,7 +171,7 @@ test('BB-08: web-e is Unreachable, says why in plain words, offers the steps for
   await dialog.getByRole('button', { name: 'Open status: web-e' }).click();
   const region = statusOf(page, 'web-e');
   await expect(popSticker(page)).toHaveText('Unreachable');
-  await expect(region.getByText('Nothing answered at http://web-e:7788. The server may be off, or the port is blocked.')).toBeVisible();
+  await expect(region.getByText('Nothing answered at http://web-e:7788. The server may be off, or the port is blocked.').first()).toBeVisible();
   await expect(region.getByText('Unravis only reads here. Nothing was changed on that server.')).toBeVisible();
   await region.getByRole('button', { name: 'Check again' }).click();
   await expect(popSticker(page)).toHaveText('Unreachable');
