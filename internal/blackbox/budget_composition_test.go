@@ -472,7 +472,7 @@ func newCompRig(t *testing.T, opts compOpts) *compRig {
 
 	// sqlHost seams: fake discovery + source (no PDH object enumeration).
 	sqlSrc := newCompCounterSource(clk.now)
-	sqlPaths, _, _ := buildSQLHostTargets([]string{"SQLServer:"})
+	sqlPaths, _, _ := buildSQLHostTargets([]string{"SQLServer:"}, sqlHostCounters)
 	for _, p := range sqlPaths {
 		sqlSrc.add(p, 5)
 	}
