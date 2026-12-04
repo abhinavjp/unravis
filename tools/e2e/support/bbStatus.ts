@@ -12,9 +12,9 @@ export const SIZES = [{ name: '1440', width: 1440, height: 900 }, { name: '390',
 export interface World { failed: boolean; sent: string[]; checkAnswer: Record<string, unknown> }
 
 const FAILED: Record<Kind, Record<string, unknown>> = {
-  sql: {},
-  redis: { redisState: 'password-refused', redisHasCredential: true },
-  mongo: { mongoState: 'auth-refused', mongoHasCredential: true }
+  sql: { sqlState: 'needs-grant', sqlShowGrant: true, sqlGrantScript: '-- stand-in grant script, safe to run twice' },
+  redis: { redisState: 'password-refused', redisHasCredential: true, redisShowScript: true, redisAclScript: 'ACL SETUSER stand_in reset on >PASTE_A_PASSWORD' },
+  mongo: { mongoState: 'auth-refused', mongoHasCredential: true, mongoShowScript: true, mongoAclScript: 'use admin // stand-in script' }
 };
 const FINE: Record<Kind, Record<string, unknown>> = {
   sql: {},
