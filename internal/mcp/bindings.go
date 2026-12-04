@@ -141,6 +141,10 @@ func narrowing(tool string, b *schemaBuilder) map[string]any {
 			"rows": array(b.projected([]string{"sourceId", "controller", "action", "kind", "outcome", "initiatedAt", "completedAt", "durationMs", "apiTimeMs", "auditCreateTimeMs", "payloadRecordTimeMs"}))}
 	case "blackbox_get_status":
 		return map[string]any{"items": array(of(BlackboxItem{}))}
+	case "blackbox_check_connection":
+		return map[string]any{"nextStep": of(bbcNextStep{})}
+	case "connections_list":
+		return map[string]any{"connections": array(of(BlackboxConnection{})), "unreadable": array(stringSchema())}
 	case "blackbox_get_series":
 		return map[string]any{"lines": array(of(BlackboxLine{})), "groups": array(of(BlackboxCover{})), "processes": array(of(BlackboxProcess{})),
 			"state": of(BlackboxState{}), "read": of(BlackboxRead{})}

@@ -122,7 +122,7 @@ var toolShapes = map[string]shape{
 	},
 	"blackbox_get_status": {
 		rows:      "items",
-		untrusted: []string{"items[].name", "items[].facts.name", "items[].facts.version", "items[].facts.state", "items[].facts.sql.state"},
+		untrusted: []string{"items[].name", "items[].facts.name", "items[].facts.version", "items[].facts.state", "items[].facts.sql.state", "items[].cards[].sub", "items[].cards[].note", "items[].headline.sub"},
 		stable:    []string{"items", "note"},
 		hint:      "ask for one Blackbox with id",
 	},
@@ -139,6 +139,22 @@ var toolShapes = map[string]shape{
 	},
 	"blackbox_get_record": {
 		stable: []string{"area", "startingPoint", "basedOn", "custom", "changes", "selected", "counters", "textSize", "note"},
+	},
+	"blackbox_check_connection": {
+		untrusted: []string{"version"},
+		stable:    []string{"kind", "target", "ok", "reasonCode", "plain", "nextStep", "version", "tookMs", "note"},
+	},
+	"connections_list": {
+		rows:      "connections",
+		untrusted: []string{"connections[].name", "connections[].host", "connections[].user"},
+		stable:    []string{"connections", "unreadable", "note"},
+		hint:      "ask for one kind with kind",
+	},
+	"connections_forget": {
+		stable: []string{"kind", "found", "applied", "note"},
+	},
+	"blackbox_get_fix_script": {
+		stable: []string{"kind", "why", "steps", "script", "note"},
 	},
 	"blackbox_set_record": {
 		stable: []string{"area", "applied", "changed", "before", "after", "added", "removed", "settings", "customTicks", "note"},
