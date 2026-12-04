@@ -21,6 +21,8 @@ const (
 	bbIDUsage    = "the id of a saved Blackbox, as 'unravis blackbox status' lists it (bb- and 24 hexadecimal characters)"
 	bbStartUsage = "start of the window (RFC 3339)"
 	bbEndUsage   = "end of the window (RFC 3339); the window is at most 24 hours"
+	// bbStatusAreaUsage is the usage line of --area of the status verb (the words are statuscards.Areas).
+	bbStatusAreaUsage = "keep the card of one area only: recorder, sql, redis, mongo, disk, gaps, time or files; leave it out for every card"
 )
 
 // bbExits says what the exit code is, for the --help of every one of the three verbs, so the help is enough on its own.
@@ -28,15 +30,19 @@ const bbExits = "\n\nExit codes: 0 done; 2 a flag or value is wrong (a missing f
 	"or the call limit was hit (OWNER_BUSY: wait a minute and run it again); 4 not allowed (for example the case is locked); 5 the thing asked for is gone or not found (NOT_FOUND: no Blackbox has that id; also an answer too large or a version that does not fit); " +
 	"6 stopped or timed out; 1 an internal error. With -o json a failure prints an envelope whose error.code is the name (INVALID_ARGUMENT, NOT_FOUND, OWNER_BUSY and so on), and the exit code is the number above."
 
-var blackboxStatusSpec = readSpec{op: "blackbox.status", use: "status [--id ID]", short: "Status and recorder facts of the saved Blackboxes (a live read)",
+var blackboxStatusSpec = readSpec{op: "blackbox.status", use: "status [--id ID] [--area AREA]", short: "Status of the saved Blackboxes: recorder facts and the eight Open status cards (a live read)",
 	long: "Lists every saved Blackbox with its state, how many samples it holds and when it last recorded, or with --id one Blackbox, which is checked once. " +
+		"Each Blackbox also gets its Open status, the same cards as the Unravis app window, in plain words: a headline, then eight cards (Recorder, SQL Server, Redis, MongoDB, Disk space, Gaps, Time zone, Files), each with its state, what it means and, when a script fixes it, the steps and the command that prints it ('unravis blackbox fix-script'). --area keeps the card of one area (the headline still counts all of them). " +
 		"Read only. At most 6 Blackbox calls a minute are allowed, one at a time, and the list is cached for 30 seconds. These are the limits of the AI tool of the same name, but they are counted separately from an AI tool's own server. " +
 		"Give the same arguments as one JSON object with --request FILE (or - for the input).\n\n" +
 		"Output: one row per Blackbox. ID is what the other two verbs take as --id; NAME is the name of the Blackbox (from its recorder, or typed when it was added); KIND is how the recording is reached (folder, share or url); STATE says if it is recording, and why not if it is not; " +
 		"SAMPLES is how many measurements it holds; LAST SAMPLE is the time of the newest one (UTC); GAPS is how many breaks the recording has; FREE % is the free space left for the recording. " +
-		"A column with nothing to show is left out. With no Blackbox saved it says so and exits 0. With -o json it prints the same data as the MCP tool blackbox_get_status (items[] with id, name, kind, state, stateReason, facts)." +
-		bbExits + "\n\nExamples:\n  unravis blackbox status\n  unravis blackbox status --id bb-0123456789abcdef01234567 -o json",
-	flags: []fieldFlag{{"id", "id", bbIDUsage, kString, false}},
+		"A column with nothing to show is left out. With no Blackbox saved it says so and exits 0. " +
+		"Under the rows, for each Blackbox: its headline (the one line over the cards), then one row per card: CARD is its name, STATE the word the window shows on it, NEEDS YOU says yes when it waits for you, and WHAT IT MEANS says what is wrong and what to do. " +
+		"Then, for a card that a script fixes, its steps and the command to run. A card the recorder cannot tell says so. " +
+		"With -o json it prints the same data as the MCP tool blackbox_get_status (items[] with id, name, kind, state, stateReason, facts, headline and cards)." +
+		bbExits + "\n\nExamples:\n  unravis blackbox status\n  unravis blackbox status --area sql\n  unravis blackbox status --id bb-0123456789abcdef01234567 -o json",
+	flags: []fieldFlag{{"id", "id", bbIDUsage, kString, false}, {"area", "area", bbStatusAreaUsage, kString, false}},
 	table: blackboxStatusTable}
 
 var blackboxSeriesSpec = readSpec{op: "blackbox.series", use: "series --id ID --start T --end T --group NAME", short: "Host measurements of one Blackbox over a window, downsampled (a live read)",
@@ -68,6 +74,7 @@ var blackboxEventsSpec = readSpec{op: "blackbox.events", use: "events --id ID --
 // The column names of the tables. The --help of each verb explains every one of them, and a test checks that it does.
 var (
 	bbStatusHeader   = []string{"ID", "NAME", "KIND", "STATE", "SAMPLES", "LAST SAMPLE", "GAPS", "FREE %"}
+	bbCardHeader     = []string{"CARD", "STATE", "NEEDS YOU", "WHAT IT MEANS"}
 	bbLineHeader     = []string{"LINE", "GROUP", "LABEL", "UNIT", "POINTS", "MIN", "AVG", "MAX", "LAST"}
 	bbCoverageHeader = []string{"GROUP", "READ", "MISSING", "SLOW", "BUSY", "PARTIAL"}
 	bbProcessHeader  = []string{"PROCESS", "PEAK CPU %"}
@@ -128,6 +135,8 @@ func blackboxStatusTable(w io.Writer, data json.RawMessage) error {
 				Gaps            int      `json:"gaps"`
 				FreePercent     *float64 `json:"freePercent"`
 			} `json:"facts"`
+			Headline *bbHeadline `json:"headline"`
+			Cards    []bbCard    `json:"cards"`
 		} `json:"items"`
 	}
 	if err := json.Unmarshal(data, &d); err != nil || d.Items == nil {
@@ -156,7 +165,90 @@ func blackboxStatusTable(w io.Writer, data json.RawMessage) error {
 		rows[i] = row
 	}
 	h, rows := dropEmpty(bbStatusHeader, rows)
-	return clicore.WriteTable(w, h, rows)
+	if err := clicore.WriteTable(w, h, rows); err != nil {
+		return err
+	}
+	for _, it := range d.Items {
+		if it.Headline == nil && len(it.Cards) == 0 {
+			continue
+		}
+		if err := bbOpenStatus(w, it.Name, it.Headline, it.Cards); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// bbHeadline and bbCard are the Open status of one Blackbox as the tool answers it (BBCK-8).
+type bbHeadline struct {
+	Text string `json:"text"`
+	Sub  string `json:"sub"`
+}
+
+type bbCard struct {
+	Title    string   `json:"title"`
+	State    string   `json:"state"`
+	Sub      string   `json:"sub"`
+	Note     string   `json:"note"`
+	NeedsYou bool     `json:"needsYou"`
+	Steps    []string `json:"steps"`
+	Command  string   `json:"command"`
+}
+
+// bbOpenStatus prints the headline of one Blackbox, a row per card, and the fix of each card that has one.
+func bbOpenStatus(w io.Writer, name string, head *bbHeadline, cards []bbCard) error {
+	if err := writeLine(w, ""); err != nil {
+		return err
+	}
+	title := "Open status of " + name
+	if head != nil && head.Text != "" {
+		title += ": " + head.Text
+	}
+	if err := writeLine(w, title); err != nil {
+		return err
+	}
+	if head != nil && head.Sub != "" {
+		if err := writeLine(w, head.Sub); err != nil {
+			return err
+		}
+	}
+	if len(cards) == 0 {
+		return nil
+	}
+	rows := make([][]string, len(cards))
+	for i, c := range cards {
+		needs := ""
+		if c.NeedsYou {
+			needs = "yes"
+		}
+		rows[i] = []string{c.Title, c.State, needs, strings.TrimSpace(c.Note + " " + c.Sub)}
+	}
+	h, rows := dropEmpty(bbCardHeader, rows)
+	if err := clicore.WriteTable(w, h, rows); err != nil {
+		return err
+	}
+	for _, c := range cards {
+		if len(c.Steps) == 0 && c.Command == "" {
+			continue
+		}
+		if err := writeLine(w, ""); err != nil {
+			return err
+		}
+		if err := writeLine(w, "To fix "+c.Title+":"); err != nil {
+			return err
+		}
+		for i, step := range c.Steps {
+			if err := writeLine(w, "  "+itoa(i+1)+". "+step); err != nil {
+				return err
+			}
+		}
+		if c.Command != "" {
+			if err := writeLine(w, "  Run: "+c.Command); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // pointStats reads the points of a line: each is [time in ms, average, lowest, highest]. A point with fewer numbers still counts for what it has.
