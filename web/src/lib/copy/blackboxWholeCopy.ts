@@ -43,6 +43,7 @@ export const BBW_TEXT = {
   mongoUser: 'User name (optional)',
   mongoPassword: 'Password (optional)',
   mongoAuthDb: 'Login database (optional)',
+  mongoSavedLoginWarning: 'If this check fails, the MongoDB login saved now is removed.',
   refusedPasswordHint: (name: string): string => name + ' refused the saved login. Type the new password.',
   save: 'Save and check',
   checking: 'Checking...',

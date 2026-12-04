@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page } from '@playwright/test';
+import { expect, type Locator, type Page, type Route } from '@playwright/test';
 
 // Shared by the blackbox-status-*.spec.ts flow specs (BBCK-12). Everything the recorder would say is stubbed on top of the demo
 // lane (web-a is This PC, web-b is another server). No spec reaches a real server, and no real password is ever typed: the
@@ -9,7 +9,9 @@ export const WORDS: Record<Kind, string> = { sql: 'SQL Server', redis: 'Redis', 
 export const SIZES = [{ name: '1440', width: 1440, height: 900 }, { name: '390', width: 390, height: 844 }] as const;
 
 /** What the stubbed recorder says now. A save moves it from failed to fine. */
-export interface World { failed: boolean; sent: string[]; checkAnswer: Record<string, unknown> }
+export interface World { failed: boolean; sent: string[]; checkAnswer: Record<string, unknown>;
+  /** Facts laid over what the recorder says, for a spec that needs a different start (for example no saved login). */
+  patch: Record<string, unknown> }
 
 const FAILED: Record<Kind, Record<string, unknown>> = {
   sql: { sqlState: 'needs-grant', sqlShowGrant: true, sqlGrantScript: '-- stand-in grant script, safe to run twice' },
@@ -23,13 +25,15 @@ const FINE: Record<Kind, Record<string, unknown>> = {
 };
 
 export async function stubWorld(page: Page, kind: Kind, answer: Record<string, unknown>): Promise<World> {
-  const world: World = { failed: true, sent: [], checkAnswer: answer };
+  const world: World = { failed: true, sent: [], checkAnswer: answer, patch: {} };
   const state = () => (world.failed ? FAILED[kind] : FINE[kind]);
   await page.route(/\/api\/blackbox(\/this-pc)?(\?.*)?$/, async (route) => {
     if (route.request().method() !== 'GET') return route.fallback();
-    const res = await route.fetch();
-    const j = await res.json();
-    if (j.thisPc) { j.thisPc.sqlInstalled = true; j.thisPc.sqlRunning = true; Object.assign(j.thisPc, state()); }
+    // A refresh still in flight when the test ends is cut off by the closing page; that is not a failure of the flow.
+    const res = await route.fetch().catch(() => null);
+    const j = await res?.json().catch(() => null);
+    if (!res || !j) return;
+    if (j.thisPc) { j.thisPc.sqlInstalled = true; j.thisPc.sqlRunning = true; Object.assign(j.thisPc, state(), world.patch); }
     if (kind === 'sql' && Array.isArray(j.items)) {
       for (const it of j.items) if (it.thisPc) it.facts = { ...(it.facts ?? {}), sql: world.failed ? { enabled: true, state: 'denied' } : { enabled: true, state: 'on', lastOK: '2026-11-27T09:00:00Z' } };
     }
@@ -51,8 +55,7 @@ export async function stubWorld(page: Page, kind: Kind, answer: Record<string, u
   for (const [path, tag, field] of [['this-pc/redis/check', 'redisCheck', 'redis'], ['this-pc/mongo/check', 'mongoCheck', 'mongo']] as const) {
     await page.route('**/api/blackbox/' + path, async (route) => {
       world.sent.push(tag);
-      const res = await page.request.get('/api/blackbox/this-pc');
-      const pc = await res.json();
+      const pc = await thisPcOf(route);
       await route.fulfill(ok({ ...pc, sqlInstalled: true, ...(field === 'redis' ? FINE.redis : FINE.mongo) }));
     });
   }
@@ -67,8 +70,19 @@ export async function stubWorld(page: Page, kind: Kind, answer: Record<string, u
   return world;
 }
 
+/** What the recorder says about this PC right now, fetched with the page's own headers so the app's sign-in header is kept. */
+export async function thisPcOf(route: Route): Promise<Record<string, unknown>> {
+  return (await route.fetch({ url: new URL('/api/blackbox/this-pc', route.request().url()).href, method: 'GET', postData: undefined })).json();
+}
+
 export async function openStatus(page: Page, name: string): Promise<Locator> {
-  await page.getByRole('button', { name: 'Blackbox', exact: true }).click();
+  // On a narrow header the Blackbox button lives in the More menu.
+  const direct = page.getByRole('button', { name: 'Blackbox', exact: true });
+  if (await direct.isVisible()) await direct.click();
+  else {
+    await page.getByRole('button', { name: 'More', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Blackbox' }).click();
+  }
   await page.getByRole('dialog', { name: 'Blackbox' }).getByRole('button', { name: 'Open status: ' + name }).click();
   const tour = page.locator('section.tour-pop[role="dialog"]');
   if (await tour.waitFor({ state: 'visible', timeout: 1500 }).then(() => true, () => false)) await tour.getByRole('button', { name: 'Skip tour' }).click();

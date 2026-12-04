@@ -262,6 +262,7 @@
             <input id="{uid}-user" type="text" bind:value={user} autocomplete="off" spellcheck={false} oninput={() => { problem = null; }} />
           </div>
           {@render pwField(`${uid}-password`, T.mongoPassword, '')}
+          {#if hadCredential}<p class="hint" data-whole-saved-warning>{T.mongoSavedLoginWarning}</p>{/if}
           <div class="field">
             <label for="{uid}-authdb">{T.mongoAuthDb}</label>
             <input id="{uid}-authdb" type="text" bind:value={authDb} autocomplete="off" spellcheck={false} />

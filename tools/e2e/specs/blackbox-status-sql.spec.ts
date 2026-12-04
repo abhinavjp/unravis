@@ -32,7 +32,8 @@ for (const size of SIZES) {
       await expect(c.getByRole('button', { name: /^Change the whole connection/ })).toHaveCount(0);
     });
 
-    test(`BBCK-11 BBST-4 SQL: a rejected sign-in blocks the save, and Back lands on the card (${size.name})`, async ({ page }) => {
+    test(`BBCK-11 BBST-4 SQL: a rejected sign-in blocks the save, and Back lands on the card (${size.name})`, async ({ page, allow }) => {
+      allow(/status of 400.*sql-connections[/]test/, 'the stubbed refusal the flow is meant to handle');
       const world = await stubWorld(page, 'sql', {});
       await page.route('**/api/sql-connections/test', (route) => route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ error: 'The sign-in was refused.', code: 'login' }) }));
       const pop = await openStatus(page, 'web-a');
@@ -51,7 +52,8 @@ for (const size of SIZES) {
       await expect(card(pop, 'sql')).toBeVisible();
     });
 
-    test(`BBCK-11 BBST-4 SQL: an unreachable server offers Save anyway, saved but not tested (${size.name})`, async ({ page }) => {
+    test(`BBCK-11 BBST-4 SQL: an unreachable server offers Save anyway, saved but not tested (${size.name})`, async ({ page, allow }) => {
+      allow(/status of 502.*sql-connections[/]test/, 'the stubbed unreachable answer the flow is meant to handle');
       const world = await stubWorld(page, 'sql', {});
       await page.route('**/api/sql-connections/test', (route) => route.fulfill({ status: 502, contentType: 'application/json', body: JSON.stringify({ error: 'Nothing answered.', code: 'network' }) }));
       const pop = await openStatus(page, 'web-a');

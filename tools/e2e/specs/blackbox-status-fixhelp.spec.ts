@@ -34,12 +34,8 @@ for (const size of SIZES) {
     }
 
     test(`BBST-7 a card that works shows no fix help (${size.name})`, async ({ page }) => {
-      await stubWorld(page, 'redis', { ok: true });
-      await page.route(/\/api\/blackbox\/this-pc(\?.*)?$/, async (route) => {
-        const res = await route.fetch();
-        const j = await res.json();
-        await route.fulfill({ response: res, json: { ...j, redisState: 'ok', redisShowScript: false, redisHasCredential: true } });
-      });
+      const world = await stubWorld(page, 'redis', { ok: true });
+      world.failed = false;
       const pop = await openStatus(page, 'web-a');
       await expect(card(pop, 'redis').locator('[data-fix-help]')).toHaveCount(0);
     });

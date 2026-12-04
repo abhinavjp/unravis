@@ -1,5 +1,5 @@
 import { test, expect } from '../support/fixtures';
-import { SIZES, TYPED, card, expectNoDeadEnd, openStatus, stubWorld, wholeDialog } from '../support/bbStatus';
+import { SIZES, TYPED, card, expectNoDeadEnd, openStatus, stubWorld, thisPcOf, wholeDialog } from '../support/bbStatus';
 
 // BBCK-11, BBCK-10, BBST-4, BBST-8, BBCK-12: MongoDB on this PC. A refused card -> Change the whole connection -> Save and check ->
 // what is recorded -> Done. Answers are stubbed on the demo lane; nothing reaches a real server and the typed value is a stand-in.
@@ -33,7 +33,7 @@ for (const size of SIZES) {
       // The recorder still says the sign-in is refused after the typed login was sealed.
       await page.route('**/api/blackbox/this-pc/mongo/check', async (route) => {
         world.sent.push('mongoCheck');
-        const pc = await (await page.request.get('/api/blackbox/this-pc')).json();
+        const pc = await thisPcOf(route);
         await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...pc, mongoState: 'auth-refused', mongoHasCredential: true }) });
       });
       const pop = await openStatus(page, 'web-a');
@@ -51,12 +51,25 @@ for (const size of SIZES) {
       await expect(card(pop, 'mongo')).toBeVisible();
     });
 
+    test(`BBST-4 Mongo: the form warns that a failed check removes the saved login, only when one is saved (${size.name})`, async ({ page }) => {
+      const world = await stubWorld(page, 'mongo', { ok: true });
+      let pop = await openStatus(page, 'web-a');
+      await card(pop, 'mongo').getByRole('button', { name: /^Change the whole connection/ }).click();
+      await expect(wholeDialog(page, 'mongo').getByText('If this check fails, the MongoDB login saved now is removed.')).toBeVisible();
+      await page.reload();
+      world.patch = { mongoHasCredential: false };
+      pop = await openStatus(page, 'web-a');
+      await card(pop, 'mongo').getByRole('button', { name: /^Change the whole connection/ }).click();
+      await expect(wholeDialog(page, 'mongo').getByLabel('Connection address')).toBeVisible();
+      await expect(wholeDialog(page, 'mongo').locator('[data-whole-saved-warning]')).toHaveCount(0);
+    });
+
     test(`BBCK-11 Mongo: the address shape check and the user-without-password rule (${size.name})`, async ({ page }) => {
       const world = await stubWorld(page, 'mongo', { ok: true });
       const pop = await openStatus(page, 'web-a');
       await card(pop, 'mongo').getByRole('button', { name: /^Change the whole connection/ }).click();
       const dlg = wholeDialog(page, 'mongo');
-      await dlg.getByLabel('Connection address').fill('db1');
+      await dlg.getByLabel('Connection address').fill('db 1 !');
       await dlg.locator('[data-whole-save]').click();
       await expect(dlg.getByText('The address looks like mongodb://host:27017.')).toBeVisible();
       await dlg.getByLabel('Connection address').fill(ADDRESS);
