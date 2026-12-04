@@ -104,8 +104,6 @@ export const BBW_TEXT = {
   'record.countersHelp': 'Use the English counter name, such as \\Process(w3wp)\\Page Faults/sec.',
   'record.countersError': 'Write one counter per line, such as \\Process(w3wp)\\Page Faults/sec. Enter at least one and no more than 50. A counter can be 200 characters long at most and can be listed once. Leave out computer names and the * sign.',
 
-  'figure.recorded': 'recorded on its own',
-  'figure.notRecorded': 'not recorded',
   'sql.profileStandard': 'Standard: usual health figures',
   'sql.profileEverything': 'Everything: all the safe figures',
   'sql.profileDeep': 'Deep: everything, plus heavier checks',
