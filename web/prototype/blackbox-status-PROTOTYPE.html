@@ -547,7 +547,7 @@ function recBody(id) {
   } else if (id === 'sql') {
     const gated = pk !== 'deep', tx = !gated && !!d.text;
     h += '<h4 class="wz-h2">Choose what to record</h4><div class="wz-list">' + pRow(id, SQLROW, d);
-    h += '<div class="wz-row"><label class="wz-h"><input type="checkbox" id="p-text"' + (tx ? ' checked' : '') + (gated ? ' disabled' : '') + ' aria-describedby="h-p-text"><span class="wz-t"><span class="wz-name"><b>Also keep the text of the heaviest queries</b><span class="tag">' + (gated ? 'Part of the Deep choice only.' : 'off unless ticked') + '</span></span><span class="wz-d" id="h-p-text">Query text can show what people searched for or typed. Unravis removes values, comments and anything that looks like a password. Table and column names still show. Off unless you tick it.</span></span><span></span></label>';
+    h += '<div class="wz-row"><label class="wz-h"><input type="checkbox" id="p-text"' + (tx ? ' checked' : '') + (gated ? ' disabled' : '') + ' aria-describedby="h-p-text"><span class="wz-t"><span class="wz-name"><b>Also keep the text of the heaviest queries</b><span class="tag">' + (gated ? 'Part of the Deep choice only.' : (tx ? 'on' : 'off unless ticked')) + '</span></span><span class="wz-d" id="h-p-text">Query text can show what people searched for or typed. Unravis removes values, comments and anything that looks like a password. Table and column names still show. Off unless you tick it.</span></span><span></span></label>';
     if (tx) h += '<div class="wz-extra"><div class="fld"><label for="p-size">Longest text kept per query</label><select id="p-size">' + [500, 1000, 2000, 4000].map((n) => '<option value="' + n + '"' + (d.size === n ? ' selected' : '') + '>' + n + ' characters</option>').join('') + '</select></div></div>';
     h += '</div></div>';
   } else {
@@ -1387,7 +1387,7 @@ scrim.addEventListener('mousedown', (e) => { ui.down = e.target === scrim; });
 const cwErr = (id, msg) => { const el = document.getElementById('e-' + id), inp = document.getElementById(id); if (el) { el.textContent = msg; el.hidden = false; } if (inp) inp.setAttribute('aria-invalid', 'true'); };
 function renderCase() {
   const el = document.getElementById('casew'), n = run.rsaved.length;
-  el.innerHTML = '<span class="chip warn" id="cw-prop">' + ICON.warn + 'Proposal for nachi, not in the app yet</span>'
+  el.innerHTML = '<span class="chip warn" id="cw-prop">' + ICON.warn + 'Proposal, not in the app yet</span>'
     + '<h2 id="cwh">What do you want to add?</h2>'
     + '<div class="tiles"><div class="tile"><strong>MongoDB</strong><span>API audit logs</span></div><div class="tile"><strong>SQL Server</strong><span>Slow calls</span></div><div class="tile on" aria-current="true"><strong>Redis</strong><span>Cache health</span></div></div>'
     + '<div class="cw-card"><h3>Redis connection</h3><div class="fields">'
@@ -1408,7 +1408,8 @@ function cwSave() {
   else if (usr && !pw) bad = ['cw-pw', 'A user name needs a password. Type the password, or clear the user name.'];
   if (bad) { cwErr(bad[0], bad[1]); document.getElementById(bad[0]).focus(); document.getElementById('cw-res').innerHTML = ''; return; }
   const label = name || 'Redis on ' + host + ':' + pn;
-  run.rsaved.push({ id: 'rn' + (run.rsaved.length + 1), label, host, port: pn, username: usr, hasPassword: !!pw });
+  const ent = { id: 'rn' + (run.rsaved.length + 1), label, host, port: pn, username: usr, hasPassword: !!pw }, same = run.rsaved.findIndex((x) => x.host === host && x.port === pn && x.username === usr);
+  if (same >= 0) { ent.id = run.rsaved[same].id; run.rsaved[same] = ent; } else run.rsaved.push(ent);
   run.cwMsg = 'Saved ' + label + '. It now shows under Use a saved connection.';
   document.getElementById('cw-res').innerHTML = '<div class="result good"><span class="r-ico">' + ICON.good + '</span><span>' + esc(run.cwMsg) + '</span></div>';
 }
