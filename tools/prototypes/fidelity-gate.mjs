@@ -17,7 +17,7 @@ export function options(args) {
   const opt = { widths: Object.keys(viewports).reverse(), themes, fixtures: [] };
   const values = { '--gate': 'gate', '--out': 'out', '--built': 'built', '--built-exe': 'exe', '--only': 'only',
     '--viewports': 'widths', '--themes': 'themes', '--fixture': 'fixtures', '--accept-sheet': 'sheet', '--note': 'note' };
-  const flags = { '--enumerate-only': 'enumerate', '--check-verdicts': 'check', '--accept-deviations': 'deviations' };
+  const flags = { '--enumerate-only': 'enumerate', '--check-verdicts': 'check', '--accept-deviations': 'deviations', '--accept-structural': 'structural' };
   const seen = new Set();
   for (let index = 0; index < args.length; index++) {
     const key = args[index];
@@ -38,11 +38,11 @@ export function options(args) {
     }
   }
   if (!opt.gate || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(opt.gate) || !opt.out) throw new Error('A registered --gate and --out are required');
-  if ([opt.built, opt.exe, opt.enumerate, opt.check, opt.sheet, opt.deviations].filter(Boolean).length !== 1) {
-    throw new Error('Choose one of --built, --built-exe, --enumerate-only, --check-verdicts, --accept-sheet or --accept-deviations');
+  if ([opt.built, opt.exe, opt.enumerate, opt.check, opt.sheet, opt.deviations, opt.structural].filter(Boolean).length !== 1) {
+    throw new Error('Choose one of --built, --built-exe, --enumerate-only, --check-verdicts, --accept-sheet, --accept-deviations or --accept-structural');
   }
-  if (opt.deviations ? !opt.note?.trim() : opt.sheet ? !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(opt.sheet) || !opt.note?.trim() : opt.note !== undefined) {
-    throw new Error('--accept-sheet requires a screen id and a nonempty --note; --accept-deviations requires a nonempty --note');
+  if (opt.deviations || opt.structural ? !opt.note?.trim() : opt.sheet ? !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(opt.sheet) || !opt.note?.trim() : opt.note !== undefined) {
+    throw new Error('--accept-sheet requires a screen id and a nonempty --note; --accept-deviations and --accept-structural require a nonempty --note');
   }
   if (opt.built && !['http:', 'https:', 'file:'].includes(new URL(opt.built).protocol)) throw new Error('Unsupported built URL scheme');
   if (!opt.widths.every((width) => Object.hasOwn(viewports, width)) || new Set(opt.widths).size !== opt.widths.length) {
@@ -51,7 +51,7 @@ export function options(args) {
   if (!opt.themes.every((theme) => themes.includes(theme)) || new Set(opt.themes).size !== opt.themes.length) {
     throw new Error('--themes must list unique supported themes (dark,light)');
   }
-  if ((opt.check || opt.sheet || opt.deviations) && ['--fixture', '--viewports', '--themes', '--only'].some((key) => seen.has(key))) {
+  if ((opt.check || opt.sheet || opt.deviations || opt.structural) && ['--fixture', '--viewports', '--themes', '--only'].some((key) => seen.has(key))) {
     throw new Error('Report review does not take capture filters');
   }
   return opt;
@@ -66,7 +66,7 @@ export async function run(opt, suppliedGate) {
   const reportFile = path.join(directory, 'report.json');
   const verdictFile = path.join(directory, 'verdicts.json');
   const protoSha256 = sha256(await readFile(path.resolve(root, gate.protoPath)));
-  if (opt.check || opt.sheet || opt.deviations) {
+  if (opt.check || opt.sheet || opt.deviations || opt.structural) {
     const report = await readJson(reportFile).catch((error) => {
       if (error.code === 'ENOENT') return null;
       throw error;
@@ -92,6 +92,29 @@ export async function run(opt, suppliedGate) {
         await writeReports(directory, report, verdicts);
       }
       console.log('Accepted ' + accepted + ' deviation state verdicts');
+      return accepted ? 0 : 1;
+    }
+    if (opt.structural) {
+      // Honest scope: a state that was not personally opened gets the verdict 'structural', never 'matches'. The structural diff, the deviation match and the covering
+      // sheet pair passed for it, but nobody looked at this exact pair. Readiness lists the count and waits for the owner to approve that scope.
+      if (report.gate !== gate.slug || report.mode !== 'compare' || report.protoSha256 !== protoSha256) {
+        console.log('Structural acceptance requires a comparison of the current prototype');
+        return 1;
+      }
+      let accepted = 0;
+      for (const state of report.states) {
+        const current = verdicts[verdictKey(state)];
+        if (state.status !== 'PASS' || !state.pairHash || !state.builtHash || !Array.isArray(state.diffs) || state.diffs.some(({ severity }) => severity === 'FAIL')) continue;
+        if (current?.verdict === 'matches' && current.pairHash === state.pairHash && current.builtHash === state.builtHash) continue;
+        if (await verifyImages({ states: [state] }, directory)) continue;
+        verdicts[verdictKey(state)] = { verdict: 'structural', note: opt.note, builtHash: state.builtHash, pairHash: state.pairHash };
+        accepted++;
+      }
+      if (accepted) {
+        await writeJson(verdictFile, verdicts);
+        await writeReports(directory, report, verdicts);
+      }
+      console.log('Recorded ' + accepted + ' structural-only verdicts');
       return accepted ? 0 : 1;
     }
     if (opt.sheet) {

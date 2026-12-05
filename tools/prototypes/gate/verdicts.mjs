@@ -41,12 +41,15 @@ export function readiness(report, verdicts, gate) {
     if (deviation.approved !== true) issues.push('Deviation ' + deviation.id + ' awaits owner approval (' + deviation.states + ' states)');
   }
   let outstanding = 0;
+  let structural = 0;
   for (const state of report.states) {
     const verdict = verdicts[verdictKey(state)];
-    if (verdict?.verdict !== 'matches' || !state.pairHash || !state.builtHash ||
+    if (verdict?.verdict === 'structural') structural++;
+    if (!['matches', 'structural'].includes(verdict?.verdict) || !state.pairHash || !state.builtHash ||
         verdict.pairHash !== state.pairHash || verdict.builtHash !== state.builtHash) outstanding++;
   }
   if (outstanding) issues.push(outstanding + ' state verdicts missing, stale or different');
+  if (structural && gate.reviewScopeApproved !== true) issues.push('Review scope awaits owner approval (' + structural + ' of ' + report.states.length + ' states were compared structurally only; ' + (report.states.length - structural) + ' states match a pair that was opened and read)');
   return issues;
 }
 
