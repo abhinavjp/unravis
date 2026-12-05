@@ -22,3 +22,13 @@ func (p *PDHSource) Collect() ([]CounterReading, error) { return nil, errPDHWind
 func (p *PDHSource) RefreshInstances() error            { return errPDHWindowsOnly }
 func (p *PDHSource) Close() error                       { return errPDHWindowsOnly }
 func (p *PDHSource) Paths() []string                    { return nil }
+
+func NewPDHSourceScoped(paths []string, identity []string) (*PDHSource, error) {
+	return nil, errPDHWindowsOnly
+}
+
+func (p *PDHSource) Scoped() bool      { return false }
+func (p *PDHSource) SetScoped(on bool) {}
+func (p *PDHSource) SetMetricInstances(set map[string]bool) (bool, error) {
+	return false, errPDHWindowsOnly
+}
