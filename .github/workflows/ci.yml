@@ -14,8 +14,8 @@ name: CI
 #   go-tests    `go test ./...` split in 4 shards that run side by side (tools/ci/shard-go-packages.mjs).
 #               Every package is in exactly one shard; the split is computed from `go list ./...`.
 #   go-race     `go test -race` on Linux in 4 shards (tools/ci/go-race-shard-weights.json), with its own race build cache.
-#   package     go vet, gofmt of changed files, go mod tidy, release script self-test, the exe build,
-#               the UPX guard, the screenshots and the docs check.
+#   package     the single exe build, root tagged test, UPX guard and screenshot compare/regeneration.
+#   package-checks  vet, formatting, tidy, release checksum self-test and screenshot-tool tests.
 #   build       the gate.
 # The Go build cache and the exe build's own cache (.dev/toolchains/cache) are restored on every run
 # and saved by pushes to master, once a week, so a pull request starts warm.
@@ -292,8 +292,7 @@ jobs:
           key: go-build-${{ runner.os }}-shard${{ matrix.shard }}-${{ hashFiles('go.sum') }}-${{ steps.cachekey.outputs.week }}
 
   package:
-    # Everything that is about the Go sources as a whole and about the exe: vet, formatting, tidy modules,
-    # release script self-test, the exe build, the UPX guard, the screenshots and the docs check.
+    # The single exe build and the screenshot compare/regeneration that consumes it.
     needs: changes
     if: ${{ needs.changes.outputs.code == 'true' }}
     runs-on: windows-2022
@@ -346,64 +345,9 @@ jobs:
             go-exe-${{ runner.os }}-${{ hashFiles('go.sum') }}-
             go-exe-${{ runner.os }}-
 
-      - name: Go build cache (vet) - restore
-        id: vetcache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ steps.cachekey.outputs.dir }}
-          key: go-vet-${{ runner.os }}-${{ hashFiles('go.sum') }}-${{ steps.cachekey.outputs.week }}
-          restore-keys: |
-            go-vet-${{ runner.os }}-${{ hashFiles('go.sum') }}-
-            go-vet-${{ runner.os }}-
-
-      - name: Go - vet
-        run: go vet ./...
-
       # BL-422: the sidecar tag (no embedded dashboard) must keep compiling; only the root package has a tagged test.
       - name: Go - build and root test with the tauri_sidecar tag
         run: go build -tags tauri_sidecar ./... && go test -tags tauri_sidecar .
-
-      # Only the Go files this pull request changes are checked, judged on the committed
-      # text (not the working copy, whose line endings may differ). Older files on master
-      # that are not gofmt-clean are a separate pass (BL-032). gofmt -l exits 0 when it lists
-      # files, so the step tests its output; a gofmt failure (syntax error) or any stderr
-      # also fails the step. Renamed files count (R) and names are NUL-separated.
-      - name: Go - formatting of changed files
-        if: ${{ github.event_name == 'pull_request' }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          git fetch --no-tags --prune origin "${GITHUB_BASE_REF}"
-          merge="$(git merge-base "origin/${GITHUB_BASE_REF}" HEAD)"
-          files=()
-          while IFS= read -r -d '' f; do files+=("$f"); done < <(git diff -z --name-only --diff-filter=ACMR "$merge" HEAD -- '*.go')
-          unformatted=()
-          errfile="$(mktemp)"
-          for f in "${files[@]}"; do
-            if ! out="$(git show "HEAD:$f" | gofmt -l 2>"$errfile")" || [ -s "$errfile" ]; then
-              echo "::error::gofmt could not check $f: $(cat "$errfile")"
-              exit 1
-            fi
-            if [ -n "$out" ]; then
-              unformatted+=("$f")
-            fi
-          done
-          if [ "${#unformatted[@]}" -gt 0 ]; then
-            echo "::error::These Go files changed by this pull request are not gofmt-clean (judged on committed text):"
-            printf '  %s\n' "${unformatted[@]}"
-            echo "Run gofmt -w on them and commit. Older files on master are a separate pass."
-            exit 1
-          fi
-          echo "All ${#files[@]} changed Go files are gofmt-clean."
-
-      - name: Go - modules are tidy
-        run: |
-          go mod tidy
-          git diff --exit-code go.mod go.sum
-
-      - name: Release scripts - checksum self-test
-        shell: pwsh
-        run: ./tools/release/Test-Release.ps1
 
       - name: Build dist\unravis.exe
         # The web files are the committed ones, so the web build is skipped. On master and on promotion the `web` job proves they
@@ -425,10 +369,6 @@ jobs:
         run: |
           npm ci
           npx playwright install chromium
-
-      - name: Screenshots - tests of the tools themselves
-        working-directory: tools/screens
-        run: npm test
 
       - name: Screenshots - are the saved pictures from this runner?
         id: reference
@@ -489,6 +429,103 @@ jobs:
             .dev/toolchains/cache/mod
           key: go-exe-${{ runner.os }}-${{ hashFiles('go.sum') }}-${{ steps.cachekey.outputs.week }}
 
+  package-checks:
+    # Independent source checks and screenshot-tool tests; no exe build is needed.
+    needs: changes
+    if: ${{ needs.changes.outputs.code == 'true' }}
+    runs-on: windows-2022
+    timeout-minutes: 40
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Full history, so the formatting step can find where the pull request branched off.
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22.23.5'
+          cache: npm
+          cache-dependency-path: tools/screens/package-lock.json
+
+      - name: Caches - which week
+        id: cachekey
+        shell: bash
+        run: |
+          echo "week=$(date -u +%G-W%V)-$(go env GOVERSION)" >> "$GITHUB_OUTPUT"
+          echo "dir=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+
+      - name: Go build cache (vet) - restore
+        id: vetcache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.cachekey.outputs.dir }}
+          key: go-vet-${{ runner.os }}-${{ hashFiles('go.sum') }}-${{ steps.cachekey.outputs.week }}
+          restore-keys: |
+            go-vet-${{ runner.os }}-${{ hashFiles('go.sum') }}-
+            go-vet-${{ runner.os }}-
+
+      - name: Go - vet
+        run: go vet ./...
+
+      # Only the Go files this pull request changes are checked, judged on the committed
+      # text (not the working copy, whose line endings may differ). Older files on master
+      # that are not gofmt-clean are a separate pass (BL-032). gofmt -l exits 0 when it lists
+      # files, so the step tests its output; a gofmt failure (syntax error) or any stderr
+      # also fails the step. Renamed files count (R) and names are NUL-separated.
+      - name: Go - formatting of changed files
+        if: ${{ github.event_name == 'pull_request' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --prune origin "${GITHUB_BASE_REF}"
+          merge="$(git merge-base "origin/${GITHUB_BASE_REF}" HEAD)"
+          files=()
+          while IFS= read -r -d '' f; do files+=("$f"); done < <(git diff -z --name-only --diff-filter=ACMR "$merge" HEAD -- '*.go')
+          unformatted=()
+          errfile="$(mktemp)"
+          for f in "${files[@]}"; do
+            if ! out="$(git show "HEAD:$f" | gofmt -l 2>"$errfile")" || [ -s "$errfile" ]; then
+              echo "::error::gofmt could not check $f: $(cat "$errfile")"
+              exit 1
+            fi
+            if [ -n "$out" ]; then
+              unformatted+=("$f")
+            fi
+          done
+          if [ "${#unformatted[@]}" -gt 0 ]; then
+            echo "::error::These Go files changed by this pull request are not gofmt-clean (judged on committed text):"
+            printf '  %s\n' "${unformatted[@]}"
+            echo "Run gofmt -w on them and commit. Older files on master are a separate pass."
+            exit 1
+          fi
+          echo "All ${#files[@]} changed Go files are gofmt-clean."
+
+      - name: Go - modules are tidy
+        run: |
+          go mod tidy
+          git diff --exit-code go.mod go.sum
+
+      - name: Release scripts - checksum self-test
+        shell: pwsh
+        run: ./tools/release/Test-Release.ps1
+
+      - name: Screenshots - install
+        working-directory: tools/screens
+        run: |
+          npm ci
+          npx playwright install chromium
+
+      - name: Screenshots - tests of the tools themselves
+        working-directory: tools/screens
+        run: npm test
+
       - name: Go build cache (vet) - save (master and develop pushes, once a week)
         if: ${{ success() && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop') && steps.vetcache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -500,7 +537,7 @@ jobs:
     # THE REQUIRED CHECK. Branch protection asks for a check named `build`; keep this job id and no `name:`.
     # It passes when every heavy job passed, or when the changes job found only notes and the heavy jobs were skipped.
     # It never skips itself, so a failed, cancelled or missing heavy job always fails it.
-    needs: [changes, web, go-tests, go-race, package]
+    needs: [changes, web, go-tests, go-race, package, package-checks]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -514,12 +551,13 @@ jobs:
       GO_TESTS: ${{ needs.go-tests.result }}
       GO_RACE: ${{ needs.go-race.result }}
       PACKAGE: ${{ needs.package.result }}
+      PACKAGE_CHECKS: ${{ needs.package-checks.result }}
       RUN_GO: ${{ needs.changes.outputs.run_go }}
     steps:
       - name: Every gate passed
         shell: bash
         run: |
-          echo "changes=$CHANGES code=$CODE run_go=$RUN_GO web=$WEB go-tests=$GO_TESTS go-race=$GO_RACE package=$PACKAGE"
+          echo "changes=$CHANGES code=$CODE run_go=$RUN_GO web=$WEB go-tests=$GO_TESTS go-race=$GO_RACE package=$PACKAGE package-checks=$PACKAGE_CHECKS"
           if [ "$CHANGES" != "success" ]; then echo "::error::The changes job did not succeed ($CHANGES)."; exit 1; fi
           if [ "$CODE" = "true" ]; then want=success; elif [ "$CODE" = "false" ]; then want=skipped; else echo "::error::The changes job gave no answer (code='$CODE')."; exit 1; fi
           # The Go test jobs are skipped on a selected push to develop when no package is impacted (run_go=false); then "skipped" is the right answer for them.
@@ -528,7 +566,7 @@ jobs:
             if [ "$RUN_GO" = "true" ]; then wantgo=success; elif [ "$RUN_GO" = "false" ]; then wantgo=skipped; else echo "::error::The changes job gave no run_go answer ('$RUN_GO')."; exit 1; fi
           fi
           bad=0
-          for pair in "web=$WEB:$want" "go-tests=$GO_TESTS:$wantgo" "go-race=$GO_RACE:$wantgo" "package=$PACKAGE:$want"; do
+          for pair in "web=$WEB:$want" "go-tests=$GO_TESTS:$wantgo" "go-race=$GO_RACE:$wantgo" "package=$PACKAGE:$want" "package-checks=$PACKAGE_CHECKS:$want"; do
             w="${pair##*:}"; pair="${pair%:*}"
             if [ "${pair#*=}" != "$w" ]; then echo "::error::${pair%%=*} is ${pair#*=}, expected $w."; bad=1; fi
           done
@@ -538,14 +576,14 @@ jobs:
       # the last green develop run have included each failing package or spec? If not, the map is missing a path and this step says which. It only explains
       # a red run; it cannot make a green gate red.
       - name: Scope audit - check out the code
-        if: ${{ always() && needs.changes.outputs.selected != 'true' && (needs.go-tests.result == 'failure' || needs.go-race.result == 'failure' || needs.package.result == 'failure') }}
+        if: ${{ always() && needs.changes.outputs.selected != 'true' && (needs.go-tests.result == 'failure' || needs.go-race.result == 'failure' || needs.package.result == 'failure' || needs.package-checks.result == 'failure') }}
         continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
       - name: Scope audit (full runs with failures)
-        if: ${{ always() && needs.changes.outputs.selected != 'true' && (needs.go-tests.result == 'failure' || needs.go-race.result == 'failure' || needs.package.result == 'failure') }}
+        if: ${{ always() && needs.changes.outputs.selected != 'true' && (needs.go-tests.result == 'failure' || needs.go-race.result == 'failure' || needs.package.result == 'failure' || needs.package-checks.result == 'failure') }}
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
@@ -817,6 +855,20 @@ jobs:
           if [ "$code" -gt 1 ]; then exit "$code"; fi
           exit 0
 
+      - name: Go - per-package seconds (artifact, for refreshing the shard weights)
+        if: ${{ always() && hashFiles('go-test.json') != '' }}
+        continue-on-error: true
+        run: node tools/ci/go-test-timings.mjs go-test.json > go-timings.json
+
+      - name: Go - keep the per-package seconds
+        if: ${{ always() && hashFiles('go-timings.json') != '' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: go-timings-linux-shard${{ matrix.shard }}
+          path: go-timings.json
+          retention-days: 14
+
       - name: Go - keep the coverage profile
         if: ${{ always() && hashFiles('go-linux.cover') != '' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -940,6 +992,20 @@ jobs:
           exit $bad
 
       # The JSON holds the output of every test, so a new failure can be read (the log shows only its name).
+      - name: Go - per-package seconds (artifact, for refreshing the shard weights)
+        if: ${{ always() && hashFiles('go-race.json') != '' }}
+        continue-on-error: true
+        run: node tools/ci/go-test-timings.mjs go-race.json > go-timings.json
+
+      - name: Go - keep the per-package seconds
+        if: ${{ always() && hashFiles('go-timings.json') != '' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: go-timings-race-shard${{ matrix.shard }}
+          path: go-timings.json
+          retention-days: 14
+
       - name: Keep the race run output when it fails
         if: ${{ failure() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

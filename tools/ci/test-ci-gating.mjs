@@ -9,6 +9,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { spawnSync } from 'node:child_process'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 
@@ -101,6 +102,53 @@ for (const n of ['linux-lint', 'linux-tests']) assert.ok(real['linux-gates'].nee
 // BL-719: only pull requests cancel a running run; pushes to develop and master queue.
 const ciText = fs.readFileSync(path.join(here, '..', '..', '.github', 'workflows', 'ci.yml'), 'utf8')
 assert.match(ciText, /^ {2}cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}\r?$/m, 'ci.yml: only pull request runs cancel')
+
+// Every parallel package job is required, with package's notes-only result rule.
+const splitJobs = { package: 'PACKAGE', 'package-checks': 'PACKAGE_CHECKS' }
+function splitProblems(text) {
+  const jobs = readJobs(text), bad = []
+  const gate = text.match(/^  build:\r?\n([\s\S]*?)(?=^  [\w-]+:)/m)?.[1] ?? ''
+  for (const [job, env] of Object.entries(splitJobs)) {
+    if (!jobs[job] || !jobs.build?.needs.includes(job)) bad.push(`build must need ${job}`)
+    if (!gate.includes(`${env}: \${{ needs.${job}.result }}`)) bad.push(`build must read ${job}`)
+    if (!gate.includes(`"${job}=$${env}:$want"`)) bad.push(`build must judge ${job}`)
+    if (!gate.includes(`${job}=$${env} `) && !gate.includes(`${job}=$${env}"`)) bad.push(`build must summarize ${job}`)
+    if (jobs[job]?.ifExpr !== GATED || jobs[job]?.needs.join(',') !== 'changes') bad.push(`${job} must run independently with the package condition`)
+  }
+  return bad
+}
+assert.deepEqual(splitProblems(ciText), [])
+for (const [job, env] of Object.entries(splitJobs)) {
+  for (const [edit, message] of [
+    [t => t.replace(`, ${job}]`, ']').replace(`, ${job},`, ','), `need ${job}`],
+    [t => t.replace(`${env}: \${{ needs.${job}.result }}`, `${env}: missing`), `read ${job}`],
+    [t => t.replace(`"${job}=$${env}:$want"`, ''), `judge ${job}`],
+    [t => t.replace(`${job}=$${env} `, '').replace(`${job}=$${env}"`, '"'), `summarize ${job}`],
+  ]) {
+    const mutant = edit(ciText)
+    assert.notEqual(mutant, ciText, `${job} mutant must change the workflow`)
+    assert.ok(splitProblems(mutant).some(p => p.includes(message)), `reject missing ${job} wiring: ${message}`)
+  }
+}
+
+// Execute the real Bash verdict: every new result rejects failure, cancellation and unexpected skipping.
+const gateScript = ciText.match(/      - name: Every gate passed\r?\n        shell: bash\r?\n        run: \|\r?\n([\s\S]*?)(?=\n      # SAFETY NET)/)[1]
+  .split(/\r?\n/).map(l => l.replace(/^ {10}/, '')).join('\n')
+const baseEnv = { CHANGES: 'success', CODE: 'true', RUN_GO: 'true', WEB: 'success', GO_TESTS: 'success', GO_RACE: 'success', ...Object.fromEntries(Object.values(splitJobs).map(e => [e, 'success'])) }
+const cases = [[{}, true], [{ CODE: 'false', WEB: 'skipped', GO_TESTS: 'skipped', GO_RACE: 'skipped', ...Object.fromEntries(Object.values(splitJobs).map(e => [e, 'skipped'])) }, true], [{ RUN_GO: 'false', GO_TESTS: 'skipped', GO_RACE: 'skipped' }, true]]
+for (const env of Object.values(splitJobs)) for (const state of ['failure', 'cancelled', 'skipped', '']) cases.push([{ [env]: state }, false])
+for (const state of ['failure', 'cancelled', 'skipped', '']) cases.push([{ CHANGES: state }, false])
+const bash = process.platform === 'win32' ? path.join(process.env.ProgramFiles ?? 'C:/Program Files', 'Git/bin/bash.exe') : 'bash'
+const script = cases.map(([overrides, pass], i) => {
+  const env = { ...baseEnv, ...overrides }
+  return `if (\n${Object.entries(env).map(([k, v]) => `${k}='${v}'`).join('\n')}\n${gateScript}\n); then actual=0; else actual=1; fi\n[ "$actual" = "${pass ? 0 : 1}" ] || { echo 'verdict case ${i} failed'; exit 1; }`
+}).join('\n')
+const verdict = spawnSync(bash, ['-s'], { input: script, encoding: 'utf8' })
+assert.equal(verdict.status, 0, `real gate result rules: ${verdict.error ?? ''}\n${verdict.stdout}\n${verdict.stderr}`)
+
+// Also run the split-step and refresh guards wherever this existing CI wiring self-test runs.
+await import('./test-ci-package.mjs')
+await import('./test-refresh-go-weights.mjs')
 
 // The checker itself: it must catch what it is for.
 const sample = (extra) => `name: CI
