@@ -20,7 +20,7 @@ import (
 )
 
 const (
-	MaxRecords     = 20
+	MaxRecords     = 40
 	maxFileSize    = 1 << 20
 	maxLabelLength = 120
 )

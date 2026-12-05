@@ -73,6 +73,7 @@ var routeCases = []routeCase{
 	{"/api/update/download", "/api/update/download", "POST"},
 	{"/api/update/install", "/api/update/install", "POST"},
 	{"/api/sources", "/api/sources", "GET, POST"},
+	{"/api/sources/import-list", "/api/sources/import-list", "POST"},
 	{"/api/sources/{id}/schema", "/api/sources/s/schema", "GET"},
 	{"/api/sources/{id}/fields", "/api/sources/s/fields", "GET"},
 	{"/api/sources/{id}/coverage", "/api/sources/s/coverage", "GET"},

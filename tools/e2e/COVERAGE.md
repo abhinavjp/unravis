@@ -53,7 +53,7 @@ The archive suite runs before a release and on a schedule, not in the default ru
 4. Assert the EXPECTED behaviour from the scenario, not what the app does today.
 5. If the app does not do it: reproduce the failure by hand, then add `"<ID>": "<defect id>"` to `known-defects.json`.
 6. An error you provoke on purpose is allowed for that test with `allow(/pattern/, 'defect id')`. The general list is `support/allow-list.ts`.
-7. A demo is shared by all tests in one file, so a test that fills a limit (such as 20 connections) goes in its own file.
+7. A demo is shared by all tests in one file, so a test that fills a limit (such as 40 connections) goes in its own file.
 
 ## Table
 

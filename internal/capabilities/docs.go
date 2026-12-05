@@ -15,6 +15,7 @@ var needDocs = []Need{
 	{ID: "case", Text: "A case is open in the app, so a script run can be recorded in it."},
 	{ID: "code_mode_on", Text: "Code mode is switched on in the app (the Code mode badge at the top, or its settings)."},
 	{ID: "cli_window", Text: "For the command line only: the app's Code mode settings have allowed the command line for a while. The window is kept in memory and shuts by itself."},
+	{ID: "saved_connection", Text: "Each source in the list names a connection that is already saved in the app, with its password (Sources, Connect, Remember). The list file carries names only."},
 	{ID: "blackbox", Text: "A Blackbox is saved in the app. Only an AI tool you run yourself on this PC can read it; an AI host with limited access cannot."},
 	{ID: "servers", Text: "A server is saved in the app (Servers), reached over SSH or through the Salt master. Only an AI tool you run yourself on this PC can read it; an AI host with limited access cannot. The tools only read: they never pull, copy or write on a server."},
 }
@@ -364,6 +365,13 @@ var cmdDocs = map[string]cmdDoc{
 	"sources list": {
 		Example: "unravis sources list -o json",
 		Refuses: []string{"credentials and connection details: only labels and ids come back"},
+	},
+	"sources import-list": {
+		Needs:   []string{"app", "saved_connection"},
+		Example: "unravis sources import-list --file sources.json --yes -o json",
+		Changes: "saves each valid entry as a source link to a connection that is already saved in the app; opens nothing (saved links open at the next start or on Start tracing)",
+		Limits:  []string{"a dry run is the default and exits 6 when it would save: add --yes to save", "at most 100 entries and 256 KiB a file, JSON only", "at most 64 saved source links and 40 saved connections; 8 sources open at once", "one bad entry never stops the others (exit 7)", "the same name and collection again says already-saved"},
+		Refuses: []string{"a password, secret, token, key or address anywhere in the file: the whole file is refused and the value is never printed", "a connection that is not saved in the app"},
 	},
 	"version": {Example: "unravis version"},
 }

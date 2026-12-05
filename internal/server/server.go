@@ -81,6 +81,8 @@ type handler struct {
 	redisKeeper secretHandover
 	// links remembers which saved audit sources were open so they are reopened after a restart (nil when not wired, see WithSourceLinks).
 	links sourceLinkStore
+	// importMu serialises "sources import-list", so two lists cannot count the same free room (see sources_import.go).
+	importMu sync.Mutex
 	// reconn is the state of the reopening pass (see reconnect.go).
 	reconn reconnectState
 	// updateState is this server's update checker and its settings (see update_check.go).
@@ -495,7 +497,7 @@ func writeRememberError(w http.ResponseWriter, err error) {
 		return
 	}
 	if errors.Is(err, history.ErrFull) {
-		writeError(w, http.StatusConflict, "You already have 20 saved MongoDB connections. Remove one first, then save this one. Nothing was removed for you.")
+		writeError(w, http.StatusConflict, "You already have 40 saved MongoDB connections. Remove one first, then save this one. Nothing was removed for you.")
 		return
 	}
 	if errors.Is(err, audit.ErrInvalidInput) || errors.Is(err, history.ErrNotFound) {
