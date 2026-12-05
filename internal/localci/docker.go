@@ -122,7 +122,7 @@ func gitMountArgs(workdir string) []string {
 		gitdir = filepath.Join(workdir, gitdir)
 	}
 	common := filepath.Clean(filepath.Join(gitdir, "..", ".."))
-	if _, err := os.Stat(filepath.Join(common, "objects")); err != nil {
+	if _, err := os.Stat(filepath.Join(common, "objects")); err != nil { //nolint:gosec // the path comes from the checkout's own .git file
 		return nil
 	}
 	return []string{
