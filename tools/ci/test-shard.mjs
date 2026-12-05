@@ -104,11 +104,12 @@ for (const n of [1, 2, 3, 4, 5, 6]) {
   for (const result of results) assert.equal(result.status, 0, result.stderr)
   const files = results.map((result) => result.stdout.trim().split(/\r?\n/))
   assert.deepEqual(files.flat().sort(), e2eSpecs, `every e2e spec exactly once for ${n} shards`)
-  if (n === 4) {
+  if (n === 4 || n === 6) {
     const loads = files.map((shard) => shard.reduce((sum, file) => sum + e2eWeight(file), 0))
     const mean = loads.reduce((sum, load) => sum + load, 0) / n
     const biggest = Math.max(...e2eSpecs.map(e2eWeight))
     assert.ok(loads.every((load) => Math.abs(load - mean) <= biggest), `balanced e2e shards, loads ${loads}`)
+    if (n === 6) assert.ok(Math.max(...loads) - Math.min(...loads) <= 1, `six shards within one second: ${loads}`)
     const again = runE2eShard('--shard', 2, '--of', n)
     assert.equal(again.status, 0, again.stderr)
     assert.equal(again.stdout, results[1].stdout, 'the e2e shard files are deterministic')

@@ -40,10 +40,10 @@ test('every real screen is in exactly one shard, for 1 to 8 shards', () => {
 
 test('the shards are about the same size, and the split does not depend on the order of the list', () => {
   const ids = allIds();
-  const sizes = [1, 2, 3].map((index) => shardIds(ids, { index, total: 3 }).length);
+  const sizes = [1, 2, 3, 4, 5, 6].map((index) => shardIds(ids, { index, total: 6 }).length);
   assert.ok(Math.max(...sizes) - Math.min(...sizes) <= 1, 'sizes ' + sizes);
   const reversed = [...ids].reverse();
-  for (const index of [1, 2, 3]) assert.deepEqual(shardIds(reversed, { index, total: 3 }), shardIds(ids, { index, total: 3 }));
+  for (const index of [1, 2, 3, 4, 5, 6]) assert.deepEqual(shardIds(reversed, { index, total: 6 }), shardIds(ids, { index, total: 6 }));
 });
 
 test('neighbours of one screen group are dealt to different shards', () => {
@@ -75,9 +75,9 @@ test('mergeShardDirs: all shards present gives no problem and one folder with ev
   const root = mkdtempSync(join(tmpdir(), 'uishard-'));
   try {
     const ids = allIds();
-    const dirs = [1, 2, 3].map((index) => shardDir(root, 's' + index, shardIds(ids, { index, total: 3 })));
+    const dirs = [1, 2, 3, 4, 5, 6].map((index) => shardDir(root, 's' + index, shardIds(ids, { index, total: 6 })));
     const out = join(root, 'merged');
-    assert.deepEqual(mergeShardDirs(dirs, out, 3), []);
+    assert.deepEqual(mergeShardDirs(dirs, out, 6), []);
     assert.equal(readdirSync(join(out, 'data')).length, ids.length * 4);
     assert.equal(readdirSync(join(out, 'shots')).length, ids.length * 4);
   } finally { rmSync(root, { recursive: true, force: true }); }
@@ -95,6 +95,12 @@ test('mergeShardDirs: a missing shard, an empty shard, a failed shard job and ov
     assert.match(merge([a, shardDir(root, 'd', ['p1-d'], 'failure')]).join('\n'), /ended as "failure"/, 'a shard whose job failed');
     assert.match(merge([a, shardDir(root, 'e', ['p1-e'], null)]).join('\n'), /no shard-status\.json/, 'a shard that never reached its last step');
     assert.match(merge([a, shardDir(root, 'f', ['p1-a'])]).join('\n'), /the shards overlap/, 'the same screen in two shards');
+    assert.match(merge([a, a]).join('\n'), /the shards overlap/, 'same report directory twice');
+    const garbled = shardDir(root, 'garbled', ['p1-g']);
+    writeFileSync(join(garbled, 'shard-status.json'), '{');
+    assert.match(merge([a, garbled]).join('\n'), /shard-status.json is unreadable/, 'garbled shard report');
+    for (const status of ['cancelled', 'skipped']) assert.match(merge([a, shardDir(root, status, ['p1-h'], status)]).join('\n'), /ended as/, status);
+
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
@@ -103,19 +109,19 @@ test('merge-shards.mjs: a missing shard fails the merged run, all shards present
   const root = mkdtempSync(join(tmpdir(), 'uishard-'));
   try {
     const ids = allIds();
-    const dirs = [1, 2, 3].map((index) => shardDir(root, 's' + index, shardIds(ids, { index, total: 3 })));
+    const dirs = [1, 2, 3, 4, 5, 6].map((index) => shardDir(root, 's' + index, shardIds(ids, { index, total: 6 })));
     const tool = join(here, '..', 'merge-shards.mjs');
-    const run = (list, out) => spawnSync(process.execPath, [tool, '--out', join(root, out), '--expect', '3', ...list], { encoding: 'utf8' });
+    const run = (list, out) => spawnSync(process.execPath, [tool, '--out', join(root, out), '--expect', '6', ...list], { encoding: 'utf8' });
     let r = run(dirs, 'ok');
     assert.equal(r.status, 0, r.stdout + r.stderr);
     assert.match(readFileSync(join(root, 'ok', 'summary.json'), 'utf8'), /"verdict": "PASS"/);
     assert.match(readFileSync(join(root, 'ok', 'summary.json'), 'utf8'), new RegExp('"screens": ' + ids.length + ','));
-    // Mutant: shard 3 is missing. Its screens come back "not reached" and the run fails.
-    r = run([dirs[0], dirs[1], join(root, 'no-shard-3')], 'missing');
+    // Mutant: shard 6 is missing. Its screens come back "not reached" and the run fails.
+    r = run(dirs.map((d, i) => i === 5 ? join(root, 'no-shard-6') : d), 'missing');
     assert.equal(r.status, 1, r.stdout + r.stderr);
     assert.match(r.stdout, /SHARD PROBLEM .*no report folder/);
     assert.match(readFileSync(join(root, 'missing', 'summary.json'), 'utf8'), /"verdict": "FAIL"/);
-    // Mutant: a shard job that failed (the CSP run, say) fails the merged run although its screens are clean.
+    // Mutant: a shard job that failed (the checker tests, say) fails the merged run although its screens are clean.
     writeFileSync(join(dirs[1], 'shard-status.json'), JSON.stringify({ job_status: 'failure' }));
     r = run(dirs, 'failed');
     assert.equal(r.status, 1, r.stdout + r.stderr);
