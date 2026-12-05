@@ -50,19 +50,19 @@ func TestAreaWordsAreTheWindowsWords(t *testing.T) {
 		"recorderTitle: '"+titleRecorder+"'", "diskTitle: '"+titleDisk+"'", "gapsTitle: '"+titleGaps+"'", "tzTitle: '"+titleTime+"'", "filesTitle: '"+titleFiles+"'",
 		chipOf(wordRecording), chipOf(wordRunningLate), chipOf(wordStopped), chipOf(wordStoppedDisk), chipOf(wordNotRead), chipOf(wordAllFine),
 		chipOf(wordGettingFull), chipOf(wordTooFull), chipOf(wordGapsNone), chipOf(wordGapsSome), chipOf(wordFilesUnread),
-		noteRecorderLate, noteRecorderStop, noteRecorderDisk, noteRecorderNone, noteGapsNone,
+		noteRecorderLate, noteRecorderStop, "Stopped. The drive is nearly full. Free space on ", "that drive", noteRecorderNone, noteGapsNone,
 		headStopped, headLate, headFine)
 	wantIn(t, "blackboxAreas.ts", "const DISK_WARN_PERCENT = 20")
 	wantIn(t, "copy/blackboxAreasCopy.ts", around(noteRecorderOn(777), "777")...)
 	wantIn(t, "copy/blackboxAreasCopy.ts", around(noteDisk(777), "777")...)
-	wantIn(t, "copy/blackboxAreasCopy.ts", "' stretches') + ' with nothing written. A case never counts missing minutes as zero.'")
-	wantIn(t, "copy/blackboxAreasCopy.ts", "Times here show in ", noteTimeUTCSuffix)
+	wantIn(t, "copy/blackboxAreasCopy.ts", "${n === 1 ? 'gap' : 'gaps'}")
+	wantIn(t, "copy/blackboxAreasCopy.ts", "tzNote: (zone: string): string => zone")
 	wantIn(t, "copy/blackboxAreasCopy.ts", "' not read to the end.'", "' files were'", "'1 file was'")
 	wantIn(t, "copy/blackboxAreasCopy.ts", "'1 thing needs you: '", "' things need you'", "' and '", "'Also needs you: '")
 	if headOne("A") != "1 thing needs you: A" || headTwo("A", "B") != "2 things need you: A and B" || headMany(3) != "3 things need you" || headAlso([]string{"A", "B"}) != "Also needs you: A, B." {
 		t.Error("the headline sentences changed shape")
 	}
-	if noteFiles(1, 1) != "1 file, kept 1 day." || noteFiles(12, 14) != "12 files, kept 14 days." || noteGaps(1) != "1 stretch with nothing written. A case never counts missing minutes as zero." {
+	if noteFiles(1, 1) != "1 file, kept 1 day." || noteFiles(12, 14) != "12 files, kept 14 days." || noteGaps(1) != "1 gap." || noteGaps(3) != "3 gaps." {
 		t.Error("the file and gap sentences changed shape")
 	}
 }

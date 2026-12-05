@@ -10,6 +10,9 @@ export type AreaCard = TechCard & { id: StatusArea };
 
 const DISK_WARN_PERCENT = 20;
 
+/** The drive letter of a Windows folder ("D:\Blackbox" gives "D"); undefined for a share or a web address. */
+export const driveLetter = (location: string): string | undefined => /^([A-Za-z]):[\\/]/.exec(location)?.[1]?.toUpperCase();
+
 function recorderCard(item: BlackboxItem, when: (iso: string) => string): AreaCard {
   const f = item.facts;
   const base = { id: 'recorder' as const, title: T.recorderTitle, sub: '' };
@@ -18,7 +21,7 @@ function recorderCard(item: BlackboxItem, when: (iso: string) => string): AreaCa
     case 'running':
     case 'clock-differs': return recording;
     case 'running-late': return { ...base, tone: 'warn', word: T.recorderLate, note: T.recorderNoteLate };
-    case 'disk-low': return item.state.tone === 'bad' ? { ...base, tone: 'bad', word: T.recorderDisk, note: T.recorderNoteDisk } : recording;
+    case 'disk-low': return item.state.tone === 'bad' ? { ...base, tone: 'bad', word: T.recorderStopped, note: T.recorderNoteDisk(driveLetter(item.location)) } : recording;
     case 'stopped': return { ...base, tone: 'bad', word: T.recorderStopped, note: T.recorderNoteStopped };
     default: return { ...base, tone: item.state.tone, word: item.state.label || T.recorderNoFacts, note: item.state.detail || T.recorderNoteNone };
   }
@@ -71,7 +74,11 @@ function databaseCard(id: 'sql' | 'redis' | 'mongo', title: string, card: TechCa
   if (card.tone === 'good') return { ...card, id, word: T.recorderOn, note: T.readBasic };
   if (card.access === 'refused') return { ...card, id, tone: 'bad', word: T.refused, note: id === 'redis' ? T.redisRefused : T.mongoRefused };
   if (card.access === 'denied' || (id === 'sql' && card.word === BBS_TEXT.sqlGrant)) return { ...card, id, tone: 'bad', word: T.noAccess, note: id === 'sql' ? T.sqlNeedsAccess : card.note };
-  if (card.access === 'down') return { ...card, id, tone: 'bad', word: T.noAnswer };
+  if (card.access === 'down') {
+    // The recorder on this PC looks for it on this PC, at the port in its settings.
+    const port = (id === 'redis' ? pc.settings?.redis?.port : pc.settings?.mongo?.port) ?? (id === 'redis' ? 6379 : 27017);
+    return { ...card, id, tone: 'bad', word: T.noAnswer, note: item.thisPc ? T.nothingAnswered('localhost:' + port) : card.note };
+  }
   return { ...card, id };
 }
 

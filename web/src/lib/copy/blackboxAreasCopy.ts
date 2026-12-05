@@ -7,12 +7,11 @@ export const BBA_TEXT = {
   recorderOn: chip('recording'),
   recorderLate: chip('running late'),
   recorderStopped: chip('stopped'),
-  recorderDisk: chip('stopped, drive full'),
   recorderNoFacts: chip('not read'),
   recorderNoteOn: (every: number, last: string): string => `Every ${every} s. ${last ? `Last read ${last}.` : ''}`.trim(),
   recorderNoteLate: 'It is running, but its last reading is late.',
   recorderNoteStopped: 'Recording is stopped. Nothing was deleted.',
-  recorderNoteDisk: 'The drive is nearly full, so recording stopped. Free space on that drive first.',
+  recorderNoteDisk: (letter?: string): string => `Stopped. The drive is nearly full. Free space on ${letter ? 'drive ' + letter : 'that drive'} first.`,
   recorderNoteNone: 'Nothing was read from the recorder yet.',
   diskTitle: 'Disk space',
   diskOk: chip('all fine'),
@@ -76,6 +75,7 @@ export const BBA_TEXT = {
   refused: 'Refused',
   noAccess: 'No access',
   noAnswer: 'No answer',
+  nothingAnswered: (where: string): string => `Nothing answered at ${where}.`,
   redisRefused: 'Redis refused the saved password.',
   mongoRefused: 'MongoDB refused the saved login.',
   readBasic: 'Reads the basic health numbers.'
@@ -87,6 +87,8 @@ export function blackboxAreasCopyEntries(): LintEntry[] {
   return Object.entries(T).map(([id, value]) => {
     const text = typeof value === 'string' ? value
       : id === 'recorderNoteOn' ? T.recorderNoteOn(10, '3 Dec, 16:14')
+      : id === 'nothingAnswered' ? T.nothingAnswered('localhost:27017')
+      : id === 'recorderNoteDisk' ? T.recorderNoteDisk('D')
       : id === 'diskNote' ? T.diskNote(42, 10)
       : id === 'diskNoteStopped' ? T.diskNoteStopped(8)
       : id === 'gapsNote' ? T.gapsNote(2, '3 min')

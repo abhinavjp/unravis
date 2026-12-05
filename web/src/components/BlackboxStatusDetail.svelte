@@ -143,6 +143,8 @@
 :global(.bb-status-pop .next-line) { margin: var(--space-2) 0 var(--space-3); font-size: 15px; }
 :global(.bb-status-pop .code), :global(.bb-status-pop .notebox) { margin: 0; padding: var(--space-3); background: var(--bg); border: 1px solid var(--control-line); border-radius: var(--radius-sm); font-family: var(--mono); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }
 :global(.bb-status-pop .steps) { margin: 0; padding-left: 20px; display: grid; gap: var(--space-1); font-size: 13px; }
+:global(.bb-status-pop .sec) { display: grid; gap: var(--space-3); }
+:global(.bb-status-pop .sec-title) { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-2); display: flex; align-items: center; gap: var(--space-2); }
 :global(.bb-status-pop .sec h4) { margin: 0; }
 :global(.bb-status-pop .result) { display: flex; align-items: flex-start; gap: var(--space-2); padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-left-width: 4px; border-radius: var(--radius-sm); font-size: 13px; }
 :global(.bb-status-pop .result.good) { border-left-color: var(--tone-ok); }
@@ -152,7 +154,7 @@
 :global(.bb-status-pop .result.good .r-ico) { color: var(--tone-ok); }
 :global(.bb-status-pop .result.bad .r-ico) { color: var(--bad); }
 :global(.bb-status-pop .cap) { border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); }
-:global(dialog.bb-status-pop.pop .cap > summary), :global(dialog.bb-status-pop.pop .cap-custom > summary) { list-style: none; cursor: pointer; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-height: 40px; padding: 6px var(--space-3); font-weight: 600; }
+:global(dialog.bb-status-pop.pop .cap > summary), :global(dialog.bb-status-pop.pop .cap-custom > summary) { list-style: none; cursor: pointer; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-height: 40px; padding: 6px var(--space-3); font-size: 14px; font-weight: 600; }
 :global(dialog.bb-status-pop.pop .cap > summary::-webkit-details-marker), :global(dialog.bb-status-pop.pop .cap-custom > summary::-webkit-details-marker) { display: none; }
 :global(dialog.bb-status-pop.pop .cap > summary::before), :global(dialog.bb-status-pop.pop .cap-custom > summary::before) { content: ""; width: 7px; height: 7px; border-right: 2px solid var(--text-2); border-bottom: 2px solid var(--text-2); transform: rotate(-45deg); flex: none; margin-right: 4px; }
 :global(dialog.bb-status-pop.pop .cap[open] > summary::before), :global(dialog.bb-status-pop.pop .cap-custom[open] > summary::before) { transform: rotate(45deg); }
@@ -172,6 +174,7 @@
 :global(.bb-status-pop .cap-status.bad) { color: var(--bad); font-weight: 600; }
 :global(.bb-status-pop .cap-status:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 :global(.bb-status-pop .cap-clean:has(.cap-status:empty)) { display: none; }
+:global(.bb-status-pop .pbar .cap-status:empty) { display: none; }
 :global(.bb-status-pop .pbar) { position: sticky; bottom: calc(-1 * var(--space-5)); z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin: 0 calc(-1 * var(--space-3)) calc(-1 * var(--space-3)); padding: var(--space-3); background: var(--surface); border-top: 1px solid var(--line); }
 :global(.bb-status-pop .foot-r .any) { display: inline-flex; }
 :global(.bb-status-pop .presets.p2) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -231,9 +234,22 @@
 :global(.bb-status-pop .fld input[type="text"]), :global(.bb-status-pop .fld input[type="password"]), :global(.bb-status-pop .fld select) { box-sizing: border-box; width: 100%; color: var(--text); font: inherit; }
 :global(.bb-status-pop .foot-hint) { overflow-wrap: anywhere; }
 :global(.bb-status-pop .helpbox), :global(.bb-status-pop .result) { overflow-wrap: anywhere; }
-:global(.bb-status-pop .g-ver) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 859px) {
+  :global(.bb-status-pop .presets), :global(.bb-status-pop .presets.p2), :global(.bb-status-pop .wz-pre), :global(.bb-status-pop .wz-pre.p2) { grid-template-columns: 1fr; }
+  :global(.bb-status-pop .wz-pre.p4) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @media (max-width: 600px) {
+  :global(.bb-status-pop .cap textarea), :global(.bb-status-pop .fields textarea) { font-size: 16px; }
+  :global(.bb-status-pop .opt), :global(.bb-status-pop .pre) { min-height: 44px; }
+  :global(.bb-status-pop .wz-h) { min-height: 48px; }
+  :global(.bb-status-pop .wz-figs > summary) { min-height: 44px; }
+  :global(.bb-status-pop .linkbtn), :global(.bb-status-pop .showpw), :global(.bb-status-pop .fld .showpw) { min-height: 44px; }
+  :global(.bb-status-pop .showpw input) { width: 22px; height: 22px; }
+  :global(.bb-status-pop .res-acts .btn) { min-height: 44px; }
+  :global(.bb-status-pop .pbar) { bottom: calc(-1 * var(--space-8)); }
   :global(.bb-status-pop) { width: 100%; height: 100dvh; max-height: 100dvh; border: 0; }
+  :global(dialog.bb-status-pop.pop.pop) { border: 0; max-width: 100%; }
+  :global(dialog.bb-status-pop.pop .cap > summary), :global(dialog.bb-status-pop.pop .cap-custom > summary) { min-height: 44px; }
   :global(.bb-status-pop .pop-body) { padding: var(--space-4) var(--space-4) var(--space-8); }
   :global(.bb-status-pop .pop-foot) { padding: var(--space-3) var(--space-4); }
   :global(.bb-status-pop .foot-row) { flex-direction: column-reverse; align-items: stretch; }

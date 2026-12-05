@@ -56,13 +56,13 @@ func TestAllEightCardsInTheWindowsOrder(t *testing.T) {
 	if c := find(t, cards, "sql"); c.State != "Collecting" || c.Sub != "Last good read 2026-12-03 18:55 UTC" {
 		t.Errorf("sql card %+v", c)
 	}
-	if c := find(t, cards, "recorder"); c.Note != "It reads every 10 seconds." {
+	if c := find(t, cards, "recorder"); c.Note != "Every 10 s." {
 		t.Errorf("recorder card %+v", c)
 	}
 	if c := find(t, cards, "files"); c.Note != "12 files, kept 14 days." {
 		t.Errorf("files card %+v", c)
 	}
-	if c := find(t, cards, "disk"); c.Note != "63% free on the recording drive." || c.State != "All fine" {
+	if c := find(t, cards, "disk"); c.Note != "63% free." || c.State != "All fine" {
 		t.Errorf("disk card %+v", c)
 	}
 }
@@ -109,7 +109,7 @@ func TestHeadlineNamesWhatNeedsThePerson(t *testing.T) {
 func TestRecorderStates(t *testing.T) {
 	it, pc := runningPC()
 	for state, want := range map[string][2]string{
-		"running-late": {"Running late", ToneWarn}, "disk-low": {"Stopped, drive full", ToneBad}, "stopped": {"Stopped", ToneBad},
+		"running-late": {"Running late", ToneWarn}, "disk-low": {"Stopped", ToneBad}, "stopped": {"Stopped", ToneBad},
 	} {
 		it.State = State{State: state}
 		if c := find(t, Build(it, pc), "recorder"); c.State != want[0] || c.Tone != want[1] || !c.NeedsYou {

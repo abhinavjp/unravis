@@ -1,7 +1,7 @@
 import { blackboxApi, type BlackboxItem, type HelpScripts, type ThisPc } from './blackbox';
 import { openFolder } from './sourceWizardApi';
 import { timeZone, TIME_ZONE_OPTIONS, type TimeZoneChoice } from './timeZone.svelte';
-import { needsYou, type AreaCard } from './blackboxAreas';
+import { driveLetter, needsYou, type AreaCard } from './blackboxAreas';
 import { BBA_TEXT as A } from './copy/blackboxAreasCopy';
 import { DETAIL as T } from './copy/blackboxDetailCopy';
 import { FORM } from './copy/blackboxConnectionCopy';
@@ -203,6 +203,10 @@ export function statusRun(host: StatusHost, session: SessionState) {
           answer = { tone: 'idle', lead: T.stopped, text: T.stoppedText };
           break;
         case 'start-rec':
+          // The recorder would start and stop again at once on a drive this full, so say so before it is asked.
+          if (item.state.state === 'disk-low' && item.state.tone === 'bad') {
+            throw new Error(T.startDiskLow(driveLetter(item.location) ?? '', pc.settings?.minFreePercent ?? item.facts?.minFreePercent ?? 10));
+          }
           await blackboxApi.start();
           session.paused = false; session.room = false;
           await host.refresh();

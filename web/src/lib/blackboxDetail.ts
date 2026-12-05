@@ -118,6 +118,7 @@ export function detailSay(card: AreaCard, item: BlackboxItem, pc: ThisPc, mode: 
   }
   if (mode === 'saved') return card.id === 'sql' ? T.uncheckedSql : T.uncheckedDb;
   if ((card.id === 'redis' || card.id === 'mongo') && mode === 'setup') return T.notFound(item.thisPc);
+  if ((card.id === 'redis' || card.id === 'mongo') && card.word === A.noAnswer && item.thisPc) return card.note + ' ' + T.noAnswerMore(card.title);
   if (card.id === 'sql' && card.note === A.sqlSetupUnknown) return card.note + (item.thisPc ? ' ' + T.sqlStart : '');
   if (card.id === 'sql' && mode === 'setup' && card.word === S.sqlStopped) return card.note;
   return card.tone === 'warn' || card.tone === 'bad' || card.help ? card.note : '';

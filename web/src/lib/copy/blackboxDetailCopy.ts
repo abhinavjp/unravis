@@ -126,6 +126,8 @@ export const DETAIL = {
   diskRoom: (n: number) => `More than ${n}% is free now. Open Recorder and press Start recording.`,
   started: 'Started.',
   startFail: 'Not started.',
+  noAnswerMore: (name: string) => `${name} may be switched off. Ask whoever runs it to start it. This could also be the wrong address or port.`,
+  startDiskLow: (drive: string, floor: number) => `${drive ? drive + ':' : 'The drive'} has less than ${floor}% free.`,
   startedText: 'The recorder is recording again.',
   room: 'Stopped. There is room again. Press Start recording.',
   stopped: 'Paused.',
