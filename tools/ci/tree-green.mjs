@@ -91,6 +91,14 @@ function validateSource(proof, run, commit, now, api) {
     if (!api.repo || run.head_repository?.full_name !== api.repo) {
       throw new ProofError(`run ${id} has a different or missing PR head repository`)
     }
+    const repoId = run.repository?.id
+    const requests = run.pull_requests
+    if (run.head_branch !== 'develop' || run.repository?.full_name !== api.repo ||
+        !Number.isSafeInteger(repoId) || repoId < 1 || !Array.isArray(requests) || requests.length === 0 ||
+        !requests.every(pr => pr?.base?.ref === 'master' && pr.base.sha === proof.base && pr.base.repo?.id === repoId &&
+          pr.head?.ref === 'develop' && pr.head.sha === run.head_sha && pr.head.repo?.id === repoId)) {
+      throw new ProofError(`run ${id} does not identify a same-repository develop-to-master promotion PR`)
+    }
     if (api.mergeTree(proof.base, run.head_sha) !== proof.tree) {
       throw new ProofError(`run ${id} has a different recomputed PR merge tree`)
     }
@@ -98,16 +106,18 @@ function validateSource(proof, run, commit, now, api) {
 }
 
 export function mergePullRequest(base, head, cwd = process.cwd()) {
-  const git = (...args) => execFileSync('git', ['--no-replace-objects', ...args], {
+  const git = (args, timeout = 8000) => execFileSync('git', ['--no-replace-objects', ...args], {
     cwd, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
-    encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 8000,
+    encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout,
   }).trim()
   try {
-    const shallow = git('rev-parse', '--is-shallow-repository') === 'true'
+    const shallowCheck = ['rev-parse', '--is-shallow-repository']
+    const shallow = git(shallowCheck) === 'true'
     const history = shallow ? ['--unshallow'] : []
-    git('fetch', '--no-tags', '--no-write-fetch-head', ...history, 'origin', base, head)
-    if (shallow && git('rev-parse', '--is-shallow-repository') !== 'false') throw new Error('incomplete history')
-    return git('merge-tree', '--write-tree', base, head)
+    git(['fetch', '--no-tags', '--no-write-fetch-head', ...history, 'origin', base, head], shallow ? 120_000 : 8000)
+    if (shallow && git(shallowCheck) !== 'false') throw new Error('incomplete history')
+    return git(['-c', 'merge.renames=true', '-c', 'diff.renames=true', '-c', 'diff.renameLimit=0', '-c', 'merge.renameLimit=0',
+      'merge-tree', '--write-tree', base, head])
   } catch {
     throw new ProofError('could not fetch or recompute the PR merge tree')
   }

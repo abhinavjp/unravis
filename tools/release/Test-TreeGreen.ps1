@@ -31,11 +31,12 @@ try {
     Invoke-FixtureGit $origin add initial.txt
     Invoke-FixtureGit $origin commit -qm 'ancestor'
     $ancestor = Invoke-FixtureGit $origin rev-parse HEAD
-    Set-Content (Join-Path $origin 'base.txt') 'master edit'
-    Invoke-FixtureGit $origin add base.txt
+    Set-Content (Join-Path $origin 'initial.txt') 'master edit'
+    Invoke-FixtureGit $origin add initial.txt
     Invoke-FixtureGit $origin commit -qm 'base'
     $base = Invoke-FixtureGit $origin rev-parse HEAD
-    Invoke-FixtureGit $origin switch -qc feature $ancestor
+    Invoke-FixtureGit $origin switch -qc develop $ancestor
+    Invoke-FixtureGit $origin mv initial.txt renamed.txt
     Set-Content (Join-Path $origin 'pr.txt') 'one byte: x'
     Invoke-FixtureGit $origin add pr.txt
     Invoke-FixtureGit $origin commit -qm 'genuine head'
@@ -53,7 +54,9 @@ try {
     Invoke-FixtureGit $origin reset -q --hard $commit
     $originUri = [uri]::new($origin).AbsoluteUri
     Invoke-FixtureGit $scratch clone -q --depth 2 $originUri checkout
+    Invoke-FixtureGit $root config merge.renames false
     $Repo = 'fixture/unravis'
+    $repository = @{ id = 123; full_name = $Repo }
     $proofBase = @{
         schema = 1; tree = $tree; base = $base; run_attempt = 1
         workflow_sha256 = ('a' * 64); local_ci_sha256 = ('b' * 64)
@@ -62,7 +65,10 @@ try {
     $full = $proofBase + @{ commit = $merge; run_id = '41'; event = 'pull_request'; ref = 'refs/pull/123/merge'; full = $true }
     $runBase = @{ status = 'completed'; conclusion = 'success'; run_attempt = 1; path = '.github/workflows/ci.yml' }
     $receiptRun = $runBase + @{ id = 42; event = 'push'; head_branch = 'master'; head_sha = $commit }
-    $sourceRun = $runBase + @{ id = 41; event = 'pull_request'; head_sha = $head; head_repository = @{ full_name = $Repo } }
+    $sourceRun = $runBase + @{
+        id = 41; event = 'pull_request'; head_branch = 'develop'; head_sha = $head
+        repository = $repository; head_repository = $repository
+    }
     $sourceCommit = @{ sha = $merge; tree = @{ sha = $tree }; parents = @(@{ sha = $base }, @{ sha = $head }) }
     $artifact = @{ name = 'tree-proof'; expired = $false; size_in_bytes = 700 }
     $one = @{ total_count = 1; artifacts = @($artifact) }
@@ -104,6 +110,13 @@ try {
         return ''
     }
 
+    function New-PromotionPr([string]$HeadSha) {
+        return @{
+            base = @{ ref = 'master'; sha = $base; repo = @{ id = $repository.id } }
+            head = @{ ref = 'develop'; sha = $HeadSha; repo = @{ id = $repository.id } }
+        }
+    }
+
     function Reset-Fixtures {
         $script:proofs = @{ '42' = $receipt.Clone(); '41' = $full.Clone() }
         $script:ciRuns = @(@{ databaseId = 42; status = 'completed'; conclusion = 'success' })
@@ -114,6 +127,7 @@ try {
             "repos/$Repo/actions/runs/41" = $sourceRun.Clone()
             "repos/$Repo/git/commits/$($full.commit)" = $sourceCommit
         }
+        $script:api[$sourcePath].pull_requests = @((New-PromotionPr $head))
     }
 
     function Assert-Refuses([string]$case, [string]$message) {
@@ -129,11 +143,48 @@ try {
     Reset-Fixtures
     $evidence = Wait-CiGreen $commit 0 $root
     if ($evidence.ciRun -ne '42' -or $evidence.ciReusedFrom -ne '41') { throw 'Release did not return the matching proof run ID.' }
-    Write-Host 'ok   release fetches the genuine PR head and returns the verified source run'
+    Write-Host 'ok   release verifies a genuine promotion from shallow history with local rename detection disabled'
+
+    Reset-Fixtures
+    $script:api[$sourcePath].pull_requests[0].base.ref = 'other-base'
+    Assert-Refuses 'release rejects a non-master base with the same commit and tree' 'promotion PR'
+    Reset-Fixtures
+    $otherBase = New-PromotionPr $head
+    $otherBase.base.ref = 'other-base'
+    $script:api[$sourcePath].pull_requests += $otherBase
+    Assert-Refuses 'release rejects conflicting PR entries' 'promotion PR'
+    Reset-Fixtures
+    $script:api[$sourcePath].head_branch = 'Develop'
+    Assert-Refuses 'release rejects a run head branch other than develop' 'promotion PR'
+    Reset-Fixtures
+    $script:api[$sourcePath].pull_requests[0].head.ref = 'feature'
+    Assert-Refuses 'release rejects a PR head ref other than develop' 'promotion PR'
+    Reset-Fixtures
+    $script:api[$sourcePath].pull_requests = @()
+    Assert-Refuses 'release rejects an empty pull request list' 'promotion PR'
+    Reset-Fixtures
+    $script:api[$sourcePath].Remove('pull_requests')
+    Assert-Refuses 'release rejects a missing pull request list' 'promotion PR'
+    Reset-Fixtures
+    $script:api[$sourcePath].pull_requests[0].base.sha = $ancestor
+    Assert-Refuses 'release rejects a mismatched PR base SHA' 'promotion PR'
+    Reset-Fixtures
+    $script:api[$sourcePath].head_sha = $merge
+    Assert-Refuses 'release rejects a run SHA that differs from the PR head SHA' 'promotion PR'
+    Reset-Fixtures
+    $script:api[$sourcePath].pull_requests[0].base.repo.id = 999
+    Assert-Refuses 'release rejects a mismatched PR base repository ID' 'promotion PR'
+    Reset-Fixtures
+    $script:api[$sourcePath].pull_requests[0].head.repo.id = 999
+    Assert-Refuses 'release rejects a mismatched PR head repository ID' 'promotion PR'
+    Reset-Fixtures
+    $script:api[$sourcePath].repository = @{ id = 999; full_name = $Repo }
+    Assert-Refuses 'release requires both PR repository IDs to match the run repository' 'promotion PR'
 
     Reset-Fixtures
     $script:proofs['41'].commit = $forged
     $script:api[$sourcePath].head_sha = $otherHead
+    $script:api[$sourcePath].pull_requests = @((New-PromotionPr $otherHead))
     $script:api["repos/$Repo/git/commits/$forged"] = @{ sha = $forged; tree = @{ sha = $tree }; parents = @(@{ sha = $base }, @{ sha = $otherHead }) }
     Assert-Refuses 'release rejects a forged PR merge with API-consistent metadata' 'different recomputed PR merge tree'
     Reset-Fixtures
@@ -142,8 +193,25 @@ try {
     Reset-Fixtures
     $missingHead = 'd' * 40
     $script:api[$sourcePath].head_sha = $missingHead
+    $script:api[$sourcePath].pull_requests = @((New-PromotionPr $missingHead))
     $script:api["repos/$Repo/git/commits/$merge"] = @{ sha = $merge; tree = @{ sha = $tree }; parents = @(@{ sha = $base }, @{ sha = $missingHead }) }
     Assert-Refuses 'release rejects missing PR history' 'could not be fetched or recomputed'
+
+    Reset-Fixtures
+    $script:proofs['41'].event = 'push'
+    $script:proofs['41'].ref = 'refs/heads/master'
+    $script:proofs['41'].commit = $commit
+    $script:api[$sourcePath] = $runBase + @{ id = 41; event = 'push'; head_branch = 'master'; head_sha = $commit }
+    $script:api["repos/$Repo/git/commits/$commit"] = @{ sha = $commit; tree = @{ sha = $tree }; parents = @(@{ sha = $base }) }
+    $evidence = Wait-CiGreen $commit 0 $root
+    if ($evidence.ciReusedFrom -ne '41') { throw 'Release should accept a master push source without PR metadata.' }
+    Write-Host 'ok   release accepts a full master push source without PR metadata'
+    $script:api[$sourcePath].run_attempt = 2
+    Assert-Refuses 'release rejects a master push source from a later attempt' 'no successful full CI proof'
+    $script:api[$sourcePath].run_attempt = 1
+    $script:api[$sourcePath].head_branch = 'develop'
+    $script:proofs['41'].ref = 'refs/heads/develop'
+    Assert-Refuses 'release rejects a develop push source' 'does not identify the checked-out commit and tree'
 
     Reset-Fixtures
     $script:api[$artifactPath] = @{ total_count = 0; artifacts = @() }

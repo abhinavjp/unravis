@@ -30,14 +30,19 @@ assert.equal(full.full, true)
 assert.deepEqual(Object.keys(full.jobs).sort(), [...heavyJobs, 'changes', 'linux-gates'].sort())
 
 const head = 'a'.repeat(40)
+const repo = { id: 123, full_name: 'fixture/unravis' }
+const promotion = (headSha, baseSha) => ({
+  base: { ref: 'master', sha: baseSha, repo: { id: repo.id } },
+  head: { ref: 'develop', sha: headSha, repo: { id: repo.id } },
+})
 const run = {
   id: 42, run_attempt: 1, path: '.github/workflows/ci.yml', event: 'pull_request',
   status: 'completed', conclusion: 'success', head_sha: head, created_at: new Date(now - 2 * hour).toISOString(),
-  head_repository: { full_name: 'fixture/unravis' },
+  head_branch: 'develop', repository: repo, head_repository: repo, pull_requests: [promotion(head, base)],
 }
 const commit = { sha: source.commit, tree: { sha: tree }, parents: [{ sha: base }, { sha: head }] }
 const api = {
-  repo: 'fixture/unravis',
+  repo: repo.full_name,
   runs: async () => [run],
   proof: async () => full,
   run: async () => run,
@@ -54,10 +59,13 @@ const no = async (name, context, adapter, verifyId, reason) => {
 }
 assert.deepEqual(await lookup(), { reuse: true, proof_run: '42', tree })
 assert.equal((await lookup({}, {}, '42')).proof_run, '42', 'verify accepts the named run')
-assert.equal((await lookup({}, { run: async () => ({ ...run, head_sha: source.commit }) })).reuse, true, 'API can identify the PR merge SHA')
+await no('run head must match the PR head even when it is the merge SHA', {}, { run: async () => ({ ...run, head_sha: source.commit }) }, '42', /promotion PR/)
 const masterSource = { ...full, event: 'push', ref: 'refs/heads/master' }
-const pushRun = { ...run, event: 'push', head_branch: 'master', head_sha: source.commit }
-assert.equal((await lookup({}, { runs: async () => [pushRun], run: async () => pushRun, proof: async () => masterSource })).reuse, true)
+const pushRun = { ...run, event: 'push', head_branch: 'master', head_sha: source.commit, pull_requests: [] }
+const pushApi = { runs: async () => [pushRun], run: async () => pushRun, proof: async () => masterSource }
+assert.equal((await lookup({}, pushApi)).reuse, true, 'master push lookup does not need PR metadata')
+assert.equal((await lookup({}, pushApi, '42')).reuse, true, 'master push verification does not need PR metadata')
+await no('a master push rerun cannot attest attempt one', {}, { ...pushApi, run: async () => ({ ...pushRun, run_attempt: 2 }) }, '42')
 
 await no('one byte of the checked-out tree differs', { tree: byteDifferent }, {}, undefined, /different checked-out tree/)
 await no('workflow hash differs', {}, withProof({ workflow_sha256: 'f'.repeat(64) }))
@@ -77,7 +85,10 @@ await no('named proof points to current run', {}, {}, '90')
 await no('a rerun cannot attest its earlier attempt', {}, { run: async () => ({ ...run, run_attempt: 2 }) })
 await no('proof tree differs from source commit in GitHub', {}, { commit: async () => ({ ...commit, tree: { sha: byteDifferent } }) }, '42')
 await no('PR commit does not belong to the source run', {}, { run: async () => ({ ...run, head_sha: base }) })
-await no('develop push is never a source', {}, { runs: async () => [{ ...pushRun, head_branch: 'develop' }] })
+const developRun = { ...pushRun, head_branch: 'develop' }
+const developApi = { runs: async () => [developRun], run: async () => developRun, proof: async () => ({ ...masterSource, ref: 'refs/heads/develop' }) }
+await no('develop push is never a lookup source', {}, developApi)
+await no('develop push is never a named source', {}, developApi, '42')
 
 for (const [event, ref] of [
   ['schedule', 'refs/heads/master'], ['workflow_dispatch', 'refs/heads/master'],
@@ -138,8 +149,9 @@ assert.equal((await lookup({}, two({ workflow_sha256: 'f'.repeat(64), commit: '0
       return git('rev-parse', 'HEAD')
     }
     const ancestor = add('initial.txt', 'ancestor')
-    const lintBase = add('base.txt', 'master edit')
-    git('switch', '-qc', 'feature', ancestor)
+    const lintBase = add('initial.txt', 'master edit')
+    git('switch', '-qc', 'develop', ancestor)
+    git('mv', 'initial.txt', 'renamed.txt')
     const genuineHead = add('pr.txt', 'one byte: x')
     const changedHead = add('pr.txt', 'one byte: y')
     git('switch', '-q', 'master')
@@ -148,28 +160,52 @@ assert.equal((await lookup({}, two({ workflow_sha256: 'f'.repeat(64), commit: '0
     const checkedTree = git('rev-parse', 'HEAD^{tree}')
     const forgedCommit = git('commit-tree', checkedTree, '-p', lintBase, '-p', changedHead, '-m', 'other test merge')
     gitAt(scratch, 'clone', '-q', '--depth', '1', pathToFileURL(origin).href, checkout)
-    const check = async (head, commit, headRepo = api.repo) => lookup({ base: lintBase, tree: checkedTree }, {
+    const check = async (head, commit, overrides = {}, verifyId = '42') => lookup({ base: lintBase, tree: checkedTree }, {
       proof: async () => ({ ...full, base: lintBase, tree: checkedTree, commit }),
-      run: async () => ({ ...run, head_sha: head, head_repository: { full_name: headRepo } }),
+      run: async () => ({ ...run, head_sha: head, pull_requests: [promotion(head, lintBase)], ...overrides }),
       commit: async sha => ({
         sha, tree: { sha: git('rev-parse', `${sha}^{tree}`) },
         parents: git('show', '-s', '--format=%P', sha).split(' ').map(sha => ({ sha })),
       }),
       mergeTree: (base, head) => mergePullRequest(base, head, checkout),
-    }, '42')
-    assert.equal((await check(genuineHead, genuineCommit)).reuse, true, 'a genuine PR merge is accepted from a shallow checkout')
+    }, verifyId || undefined)
+    gitAt(checkout, 'config', 'merge.renames', 'false')
+    assert.equal((await check(genuineHead, genuineCommit)).reuse, true, 'a genuine promotion is verified from a shallow checkout with local rename detection disabled')
+    assert.equal((await check(genuineHead, genuineCommit, {}, null)).reuse, true, 'lookup accepts a genuine promotion')
     const forged = await check(changedHead, forgedCommit)
     assert.equal(forged.reuse, false)
     assert.match(forged.reason, /different recomputed PR merge tree/)
-    const fork = await check(genuineHead, genuineCommit, 'fork/unravis')
+    const fork = await check(genuineHead, genuineCommit, { head_repository: { full_name: 'fork/unravis' } })
     assert.equal(fork.reuse, false)
     assert.match(fork.reason, /head repository/)
+    const pr = promotion(genuineHead, lintBase)
+    const otherBase = { ...pr, base: { ...pr.base, ref: 'other-base' } }
+    for (const [name, fields] of [
+      ['PR targets a different base branch with the same commit and tree', { pull_requests: [otherBase] }],
+      ['conflicting PR entries', { pull_requests: [pr, otherBase] }],
+      ['run head branch is not develop', { head_branch: 'Develop' }],
+      ['PR head ref is not develop', { pull_requests: [{ ...pr, head: { ...pr.head, ref: 'feature' } }] }],
+      ['PR entries are empty', { pull_requests: [] }],
+      ['PR entries are missing', { pull_requests: undefined }],
+      ['PR base SHA differs', { pull_requests: [{ ...pr, base: { ...pr.base, sha: ancestor } }] }],
+      ['PR base repository differs', { pull_requests: [{ ...pr, base: { ...pr.base, repo: { id: 999 } } }] }],
+      ['PR head repository differs', { pull_requests: [{ ...pr, head: { ...pr.head, repo: { id: 999 } } }] }],
+      ['PR repositories agree with each other but differ from the run repository', { repository: { ...repo, id: 999 } }],
+    ]) {
+      for (const verifyId of ['42', null]) {
+        const result = await check(genuineHead, genuineCommit, fields, verifyId)
+        assert.equal(result.reuse, false, name)
+        assert.match(result.reason, /promotion PR/, name)
+      }
+    }
     rmSync(checkout, { recursive: true, force: true })
     gitAt(scratch, 'clone', '-q', '--depth', '1', pathToFileURL(origin).href, checkout)
     gitAt(checkout, 'remote', 'set-url', 'origin', pathToFileURL(join(scratch, 'missing')).href)
-    const unavailable = await check(genuineHead, genuineCommit)
-    assert.equal(unavailable.reuse, false)
-    assert.match(unavailable.reason, /could not fetch or recompute/)
+    for (const verifyId of ['42', null]) {
+      const unavailable = await check(genuineHead, genuineCommit, {}, verifyId)
+      assert.equal(unavailable.reuse, false)
+      assert.match(unavailable.reason, /could not fetch or recompute/)
+    }
   } finally {
     rmSync(scratch, { recursive: true, force: true })
   }

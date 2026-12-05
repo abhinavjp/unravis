@@ -1177,8 +1177,22 @@ function Get-CiReuseEvidence([string]$Root, [string]$Repo, [string]$Run, [string
         throw "Full CI run $source does not identify the checked-out commit and tree."
     }
     if ($sourcePr) {
-        if ($runInfo.head_repository.full_name -cne $Repo -or [string]$runInfo.head_sha -cnotmatch '^[0-9a-f]{40}\z') {
+        if (-not [object]::Equals($runInfo.head_repository.full_name, $Repo) -or [string]$runInfo.head_sha -cnotmatch '^[0-9a-f]{40}\z') {
             throw "Full CI run $source has a different or missing PR head repository or an invalid head SHA."
+        }
+        $repoId = $runInfo.repository.id
+        $requests = $runInfo.pull_requests
+        $promotionError = "Full CI run $source does not identify a same-repository develop-to-master promotion PR."
+        if (-not [object]::Equals($runInfo.head_branch, 'develop') -or -not [object]::Equals($runInfo.repository.full_name, $Repo) -or
+            ($repoId -isnot [int] -and $repoId -isnot [long]) -or $repoId -lt 1 -or $requests -isnot [array] -or $requests.Count -eq 0) {
+            throw $promotionError
+        }
+        foreach ($pr in $requests) {
+            if (-not [object]::Equals($pr.base.ref, 'master') -or -not [object]::Equals($pr.base.sha, $original.base) -or
+                -not [object]::Equals($pr.base.repo.id, $repoId) -or -not [object]::Equals($pr.head.ref, 'develop') -or
+                -not [object]::Equals($pr.head.sha, $runInfo.head_sha) -or -not [object]::Equals($pr.head.repo.id, $repoId)) {
+                throw $promotionError
+            }
         }
         try {
             $shallow = & git -C $Root rev-parse --is-shallow-repository 2>$null
@@ -1191,7 +1205,8 @@ function Get-CiReuseEvidence([string]$Root, [string]$Repo, [string]$Run, [string
                 $stillShallow = & git -C $Root rev-parse --is-shallow-repository 2>$null
                 if ($LASTEXITCODE -ne 0 -or $stillShallow -cne 'false') { throw 'PR history is incomplete.' }
             }
-            $mergeTree = & git -C $Root --no-replace-objects merge-tree --write-tree $base $runInfo.head_sha 2>$null
+            $mergeTree = & git -C $Root --no-replace-objects -c merge.renames=true -c diff.renames=true -c diff.renameLimit=0 -c merge.renameLimit=0 `
+                merge-tree --write-tree $base $runInfo.head_sha 2>$null
             if ($LASTEXITCODE -ne 0) { throw 'Could not merge PR history.' }
         } catch { throw "Full CI run $source PR merge tree could not be fetched or recomputed." }
         if ($mergeTree -isnot [string] -or $mergeTree -cne $original.tree -or $mergeTree -cne $tree) {
