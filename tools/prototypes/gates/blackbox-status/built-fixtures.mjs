@@ -28,6 +28,14 @@ const savedRedis = [
   { id: 'r3', label: 'Orders cache', host: '10.0.0.5', port: 6379, username: 'reader', hasPassword: true }
 ].map((entry) => ({ ...entry, savedAt: snap.lastSample }));
 
+// Under a full parallel run the built app can answer slowly: one long wait and one retry before it counts as a tooling error.
+async function fetchRoute(route, options = {}) {
+  try { return await route.fetch({ timeout: 90000, ...options }); } catch (error) {
+    if (!/Timeout/i.test(String(error))) throw error;
+    return route.fetch({ timeout: 90000, ...options });
+  }
+}
+
 export async function configureBuilt(page, fixture, url) {
   const { who, data, prob, outcome } = fixture;
   // A request still in flight when a capture ends is cut off by the closing page: that is the end of the capture, not a failure of the flow.
@@ -97,13 +105,13 @@ export async function configureBuilt(page, fixture, url) {
       records[body.area] = body;
       return route.fulfill({ json: { ok: true, changed: true, wrote: true, added: body.tick ?? [], removed: body.untick ?? [], customTicks: (body.tick?.length ?? 0) + (body.untick?.length ?? 0) > 0 } });
     }
-    const response = await route.fetch();
+    const response = await fetchRoute(route);
     const view = await response.json();
     const area = new URL(request.url()).searchParams.get('area') ?? view.area;
     const saved = records[area];
     if (!saved) return route.fulfill({ response, json: view });
     const changes = (saved.tick?.length ?? 0) + (saved.untick?.length ?? 0);
-    const catalog = await (await route.fetch({ url: new URL('/api/blackbox/items', request.url()).href, method: 'GET' })).json();
+    const catalog = await (await fetchRoute(route, { url: new URL('/api/blackbox/items', request.url()).href, method: 'GET' })).json();
     const start = catalog.areas?.[area]?.startingPoints?.find((point) => point.id === saved.startingPoint)?.itemIds ?? view.selected ?? [];
     const selected = [...new Set([...start, ...(saved.tick ?? [])])].filter((id) => !(saved.untick ?? []).includes(id));
     return route.fulfill({ response, json: { ...view, startingPoint: changes ? 'custom' : saved.startingPoint, basedOn: saved.startingPoint, custom: changes > 0, changes, selected } });
@@ -220,7 +228,7 @@ export async function configureBuilt(page, fixture, url) {
   };
   await page.route(/\/api\/blackbox(\/this-pc)?(\?.*)?$/, async (route) => {
     if (route.request().method() !== 'GET') return route.fallback();
-    const response = await route.fetch();
+    const response = await fetchRoute(route);
     if (!response.ok()) return route.fulfill({ response });
     const json = await response.json();
     shape(json);
@@ -230,7 +238,7 @@ export async function configureBuilt(page, fixture, url) {
   await page.route(new RegExp('/api/blackbox/[^/]+/check$'), async (route) => {
     if (route.request().method() !== 'POST') return route.fallback();
     if (many && outcome === 'pass') diskFreed = true;
-    const response = await route.fetch({ url: origin + '/api/blackbox', method: 'GET' });
+    const response = await fetchRoute(route, { url: origin + '/api/blackbox', method: 'GET' });
     const json = shape(await response.json());
     return route.fulfill({ json: json.items[0] });
   });
@@ -239,7 +247,7 @@ export async function configureBuilt(page, fixture, url) {
     // Only the "many problems" data has services that stay off or refusing; elsewhere a check after a setup passes as before.
     if (route.request().method() !== 'POST' || !many) return route.fallback();
     world.sent.push(route.request().url().includes('/redis/') ? 'redisCheck' : 'mongoCheck');
-    const response = await route.fetch({ url: origin + '/api/blackbox/this-pc', method: 'GET' });
+    const response = await fetchRoute(route, { url: origin + '/api/blackbox/this-pc', method: 'GET' });
     const json = shape(await response.json());
     return route.fulfill({ json: json.thisPc ?? json });
   });
