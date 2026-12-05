@@ -78,10 +78,16 @@ export async function configureBuilt(page, fixture, url) {
       return route.fulfill({ json: body });
     });
   }
+  // The whole-connection form's test (MongoDB) is answered the way the prototype's own check is: it passes, unless the typed words say "wrong" or "bad".
   await page.route('**/api/connections/test', async (route) => {
     if (route.request().method() !== 'POST') return route.fallback();
-    return worksFor('mongo') ? route.fulfill({ json: { databases: [] } }) : route.fulfill({ status: 401, headers: { 'x-fidelity-expected': '1' }, json: { error: plainOf('mongo', reasonOf('mongo')), code: reasonOf('mongo') } });
+    const body = route.request().postDataJSON() ?? {};
+    if (/wrong|bad/i.test((body.password ?? '') + ' ' + (body.username ?? ''))) {
+      return route.fulfill({ status: 401, headers: { 'x-fidelity-expected': '1' }, json: { error: plainOf('mongo', 'login_refused'), code: 'login_refused' } });
+    }
+    return route.fulfill({ json: { databases: [] } });
   });
+
   // What to record: the saved choice lives in the fixture, so a save is read back the way the recorder would answer.
   const records = {};
   await page.route(/\/api\/blackbox\/this-pc\/record(\?.*)?$/, async (route) => {
@@ -116,13 +122,18 @@ export async function configureBuilt(page, fixture, url) {
     });
   }
   // The outcome ("Fixed", "Same problem", "Another problem") answers only the fix of the area that has the problem. Setting up or saving
-  // any other area works as in the "Fixed" case, so a flow on a healthy area does not depend on it.
-  const problem = { sql: many || prob === 'sqlperm', redis: many || prob === 'redis', mongo: many || prob === 'mongo' };
+  // any other area works as in the "Fixed" case (MongoDB being switched off, as in the many-problems data, is fixed by its address, not by a sign-in), so a flow on a healthy area does not depend on it.
+  const problem = { sql: many || prob === 'sqlperm', redis: many || prob === 'redis', mongo: prob === 'mongo' };
   const worksFor = (area) => !problem[area] || outcome === 'pass';
   await page.route('**/api/blackbox/check-connection', async (route) => {
     if (route.request().method() !== 'POST') return route.fallback();
     const body = route.request().postDataJSON() ?? {};
-    if (problem[body.kind]) {
+    // A Redis test typed into the whole-connection form (it names a host) is answered like the prototype's: it passes unless the typed words say "wrong" or "bad".
+    const wholeForm = body.kind === 'redis' && body.host;
+    if (wholeForm && /wrong|bad/i.test((body.password ?? '') + ' ' + (body.username ?? ''))) {
+      return route.fulfill({ json: { kind: body.kind, tookMs: 5, nextStep: { label: '', action: '' }, ok: false, reasonCode: 'login_refused', plain: plainOf('redis', 'login_refused') } });
+    }
+    if (problem[body.kind] && !wholeForm) {
       world.sent.push('check:' + body.kind);
       const code = reasonOf(body.kind);
       return route.fulfill({ json: { kind: body.kind, tookMs: 5, nextStep: { label: '', action: '' }, ok: outcome === 'pass', reasonCode: code, plain: plainOf(body.kind, code) } });

@@ -3,7 +3,8 @@ import { urlFor } from './runtime.mjs';
 import { aliasStep } from './deviations.mjs';
 
 const inputRoles = new Set(['textbox', 'searchbox', 'spinbutton']);
-const timeout = 1500;
+// A built control may need a moment on a busy test PC (the capture lanes run side by side), so it is waited for longer than a person would notice.
+const timeout = 4000;
 const pageLost = (error) => /target crashed|(?:page|context|browser|target|session)(?: has been| is)? closed/i.test(error.message);
 
 // Windows can run out of socket buffers while many pages load at once: that is the test PC, so such a load is tried again after a pause.

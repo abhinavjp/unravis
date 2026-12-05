@@ -67,9 +67,16 @@ export const deviations = [
   {
     id: 'DEV-13', approved: false,
     note: 'Knock-on of the wording deviations DEV-2, DEV-5, DEV-6 and DEV-7: when a line is longer or shorter than the prototype’s, it can wrap onto another row at 390 px, so the boxes around it are taller or shorter. This covers only box sizes, and only in a state where one of those deviations already applies. Colours, fonts and order are never covered by it.',
-    after: ['DEV-2', 'DEV-5', 'DEV-6', 'DEV-7', 'DEV-16'],
+    after: ['DEV-2', 'DEV-5', 'DEV-6', 'DEV-7', 'DEV-15', 'DEV-16'],
     kinds: ['element styles'],
     pattern: /^"[^"]+ size: \d+x\d+"$/
+  },
+  {
+    id: 'DEV-17', approved: false,
+    note: 'SQL Server guide, "I did it, check again" when the check finds a different problem (no login with that name): the prototype goes back to step 1 but keeps the earlier "Copy script" tick, so it shows a "Next" button although the new script was not copied yet. The built guide starts that step fresh: only "Copy script" (primary) and "Change the whole connection" are shown until the new script is copied. This covers only the "Next" button and its text line, only in that state.',
+    scope: (state) => state.fixture?.prob === 'sqlperm' && state.fixture?.outcome === 'other' && state.title === 'SQL Server' && (state.path ?? []).some((s) => s.name === 'I did it, check again'),
+    kinds: ['controls in order', 'visible text lines'],
+    pattern: /^\{"role":"button","name":"Next","disabled":false,"expanded":null,"checked":null,"selected":null\}$|^"Next"$|^"New problem: [^"]*"$/
   },
   {
     id: 'DEV-16', approved: false,
@@ -81,6 +88,13 @@ export const deviations = [
     scope: (state) => ['redis', 'mongo'].includes(state.fixture?.prob) && (state.path ?? []).some((s) => s.group?.name === 'Use a saved connection') && (state.path ?? []).some((s) => s.action === 'fill'),
     kinds: ['controls in order', 'form fields', 'visible text lines'],
     pattern: /^\{"role":"textbox","name":"Password( \(optional\))?","disabled":false,"expanded":null,"checked":(null|false),"selected":null\}$|^\{"label":"Password( \(optional\))?","type":"password","required":false,"readonly":false,"placeholder":"","invalid":null\}$|^"Password( \(optional\))?"$|^"(Redis|MongoDB) refused the saved login\. Type the new password\."$/
+  },
+  {
+    id: 'DEV-15', approved: false,
+    note: 'Why a check failed: the app says it with the sentence the server sends for that reason (for example "The sign-in works, but this login is missing a right the Blackbox needs to read. A server admin has to grant it."). The prototype uses its own short sentences ("Still not allowed to read the numbers the recorder reads.", "New problem: SQL Server has no login with this name."). The server’s sentence is the true one for the real answer, and it carries details a canned line cannot (the time-out, the VPN hint). Only the wording of that one line differs.',
+    scope: (state) => /^(SQL Server|MongoDB|Redis)$/.test(state.title ?? ''),
+    kinds: ['visible text lines'],
+    pattern: /^"Failed\. [^"]* Checked [^"]*"$|^"(Still |New problem: )[^"]*"$|^"(The sign-in works, but this login[^"]*|[A-Za-z ]+ was reached, but it refused the sign-in\.[^"]*)"$/
   },
   {
     id: 'DEV-14', approved: false,
