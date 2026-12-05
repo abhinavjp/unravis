@@ -7,6 +7,7 @@ import { pathToFileURL } from 'node:url';
 import path from 'node:path';
 import { captureBatch } from './gate/capture.mjs';
 import { crawlKey, enumerate } from './gate/enumerate.mjs';
+import { summarizeDeviations } from './gate/deviations.mjs';
 import { planCaptures } from './gate/coverage.mjs';
 import { printSummary, writeReports, writeSheets } from './gate/report.mjs';
 import { baseline, chromium, forEachConcurrent, parallelism, readJson, root, sha256, themes, verdictKey, viewports, writeJson } from './gate/runtime.mjs';
@@ -16,7 +17,7 @@ export function options(args) {
   const opt = { widths: Object.keys(viewports).reverse(), themes, fixtures: [] };
   const values = { '--gate': 'gate', '--out': 'out', '--built': 'built', '--built-exe': 'exe', '--only': 'only',
     '--viewports': 'widths', '--themes': 'themes', '--fixture': 'fixtures', '--accept-sheet': 'sheet', '--note': 'note' };
-  const flags = { '--enumerate-only': 'enumerate', '--check-verdicts': 'check' };
+  const flags = { '--enumerate-only': 'enumerate', '--check-verdicts': 'check', '--accept-deviations': 'deviations' };
   const seen = new Set();
   for (let index = 0; index < args.length; index++) {
     const key = args[index];
@@ -37,11 +38,11 @@ export function options(args) {
     }
   }
   if (!opt.gate || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(opt.gate) || !opt.out) throw new Error('A registered --gate and --out are required');
-  if ([opt.built, opt.exe, opt.enumerate, opt.check, opt.sheet].filter(Boolean).length !== 1) {
-    throw new Error('Choose one of --built, --built-exe, --enumerate-only, --check-verdicts or --accept-sheet');
+  if ([opt.built, opt.exe, opt.enumerate, opt.check, opt.sheet, opt.deviations].filter(Boolean).length !== 1) {
+    throw new Error('Choose one of --built, --built-exe, --enumerate-only, --check-verdicts, --accept-sheet or --accept-deviations');
   }
-  if (opt.sheet ? !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(opt.sheet) || !opt.note?.trim() : opt.note !== undefined) {
-    throw new Error('--accept-sheet requires a screen id and a nonempty --note');
+  if (opt.deviations ? !opt.note?.trim() : opt.sheet ? !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(opt.sheet) || !opt.note?.trim() : opt.note !== undefined) {
+    throw new Error('--accept-sheet requires a screen id and a nonempty --note; --accept-deviations requires a nonempty --note');
   }
   if (opt.built && !['http:', 'https:', 'file:'].includes(new URL(opt.built).protocol)) throw new Error('Unsupported built URL scheme');
   if (!opt.widths.every((width) => Object.hasOwn(viewports, width)) || new Set(opt.widths).size !== opt.widths.length) {
@@ -50,7 +51,7 @@ export function options(args) {
   if (!opt.themes.every((theme) => themes.includes(theme)) || new Set(opt.themes).size !== opt.themes.length) {
     throw new Error('--themes must list unique supported themes (dark,light)');
   }
-  if ((opt.check || opt.sheet) && ['--fixture', '--viewports', '--themes', '--only'].some((key) => seen.has(key))) {
+  if ((opt.check || opt.sheet || opt.deviations) && ['--fixture', '--viewports', '--themes', '--only'].some((key) => seen.has(key))) {
     throw new Error('Report review does not take capture filters');
   }
   return opt;
@@ -65,13 +66,34 @@ export async function run(opt, suppliedGate) {
   const reportFile = path.join(directory, 'report.json');
   const verdictFile = path.join(directory, 'verdicts.json');
   const protoSha256 = sha256(await readFile(path.resolve(root, gate.protoPath)));
-  if (opt.check || opt.sheet) {
+  if (opt.check || opt.sheet || opt.deviations) {
     const report = await readJson(reportFile).catch((error) => {
       if (error.code === 'ENOENT') return null;
       throw error;
     });
     if (!report) { console.log('Not ready: report.json is missing'); return 1; }
     const verdicts = await loadVerdicts(verdictFile);
+    if (opt.deviations) {
+      // Run only after every deviation state has been opened and read: each one gets a verdict that names the deviation it rests on.
+      if (report.gate !== gate.slug || report.mode !== 'compare' || report.protoSha256 !== protoSha256) {
+        console.log('Deviation approval requires a comparison of the current prototype');
+        return 1;
+      }
+      let accepted = 0;
+      for (const state of report.states) {
+        const ids = [...new Set([...(state.deviations ?? []), ...state.diffs.filter(({ severity }) => severity === 'DEVIATION').flatMap(({ deviation, deviations }) => deviations ?? [deviation])])];
+        if (!ids.length || state.status !== 'PASS' || !state.pairHash || !state.builtHash ||
+            state.diffs.some(({ severity }) => severity === 'FAIL') || await verifyImages({ states: [state] }, directory)) continue;
+        verdicts[verdictKey(state)] = { verdict: 'matches', note: opt.note + ' (' + ids.join(', ') + ')', builtHash: state.builtHash, pairHash: state.pairHash };
+        accepted++;
+      }
+      if (accepted) {
+        await writeJson(verdictFile, verdicts);
+        await writeReports(directory, report, verdicts);
+      }
+      console.log('Accepted ' + accepted + ' deviation state verdicts');
+      return accepted ? 0 : 1;
+    }
     if (opt.sheet) {
       if (report.gate !== gate.slug || report.mode !== 'compare' || report.protoSha256 !== protoSha256) {
         console.log('Sheet approval requires a comparison of the current prototype');
@@ -186,6 +208,7 @@ export async function run(opt, suppliedGate) {
     console.log('Capture plan: ' + baseStates.length + ' baseline + ' + captures.length + ' additional comparisons');
     report.states = [...baseStates, ...await compare(captures.map(({ id, ...dimensions }) => ({ state: byId.get(id), ...dimensions })))];
     report.summary.states = report.states.length;
+    report.deviations = summarizeDeviations(gate, report.states);
     for (const state of report.states) report.summary[state.status.toLowerCase()]++;
     report.summary.pairs = report.states.filter(({ shots }) => shots.pair).length;
     report.sheets = await writeSheets(directory, report);

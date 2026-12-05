@@ -37,6 +37,9 @@ export function readiness(report, verdicts, gate) {
       exceptions.some(({ name, reason }) => !reason?.trim() || !Object.hasOwn(skips, name) || skips[name] !== reason)) {
     issues.push('Unexplained controls excluded from the crawl');
   }
+  for (const deviation of report.deviations ?? []) {
+    if (deviation.approved !== true) issues.push('Deviation ' + deviation.id + ' awaits owner approval (' + deviation.states + ' states)');
+  }
   let outstanding = 0;
   for (const state of report.states) {
     const verdict = verdicts[verdictKey(state)];
