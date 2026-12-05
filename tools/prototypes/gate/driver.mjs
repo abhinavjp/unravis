@@ -1,0 +1,161 @@
+import { inspect } from './diff.mjs';
+import { urlFor } from './runtime.mjs';
+import { aliasStep } from './deviations.mjs';
+
+const inputRoles = new Set(['textbox', 'searchbox', 'spinbutton']);
+// A built control may need a moment on a busy test PC (the capture lanes run side by side), so it is waited for longer than a person would notice.
+const timeout = 4000;
+const pageLost = (error) => /target crashed|(?:page|context|browser|target|session)(?: has been| is)? closed/i.test(error.message);
+
+// Windows can run out of socket buffers while many pages load at once: that is the test PC, so such a load is tried again after a pause.
+const transient = (error) => /ERR_NO_BUFFER_SPACE|ERR_ADDRESS_IN_USE|ERR_INSUFFICIENT_RESOURCES|ERR_NETWORK_CHANGED|ERR_CONNECTION_RESET/.test(error.message);
+
+// Replay the whole path on a freshly prepared page before reading it again.
+export async function withPageRetry(getPage, reopen, read) {
+  let lost = 0, busy = 0;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return { value: await read(await (attempt ? reopen() : getPage())) };
+    } catch (error) {
+      if (transient(error) && busy < 5) { busy += 1; await new Promise((resolve) => setTimeout(resolve, 2000 * busy)); continue; }
+      if (!pageLost(error)) throw error;
+      if (lost) return { toolingError: error.message.split(/\r?\n/)[0] };
+      lost += 1;
+    }
+  }
+}
+
+export function controlStep(control) {
+  const { role, name, occurrence, group, type, disabled, readonly } = control;
+  return {
+    role, name, ...(occurrence ? { occurrence } : {}), ...(group ? { group } : {}),
+    ...(type === 'password' ? { password: true } : {}),
+    action: disabled || readonly ? 'observe' : group ? 'select' : 'click'
+  };
+}
+
+function byName(scope, step) {
+  const exact = { name: step.name, exact: true };
+  if (step.password) return scope.getByLabel(step.name, { exact: true });
+  if (step.role === 'summary') {
+    // Playwright has no "summary" role selector. Chromium exposes the
+    // native disclosure as DisclosureTriangle.
+    const escaped = step.name.replace(/[.*+?^$\{\}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+');
+    return scope.locator('summary').and(scope.getByText(new RegExp('^\\s*' + escaped + '\\s*$')));
+  }
+  return scope.getByRole(step.role, exact);
+}
+
+function containerScope(page, config) {
+  const matches = page.locator(config.selector).filter({ visible: true });
+  return config.last ? matches.last() : matches.first();
+}
+
+async function selectContainer(page, gate, side) {
+  const configs = gate.hooks.containers[side];
+  const index = await page.evaluate((selectors) => selectors.findIndex((selector) =>
+    [...document.querySelectorAll(selector)].some((node) => {
+      const rect = node.getBoundingClientRect();
+      return rect.width && rect.height && getComputedStyle(node).visibility !== 'hidden';
+    })), configs.map(({ selector }) => selector));
+  if (index < 0) return null;
+  const config = configs[index];
+  return { config, scope: containerScope(page, config) };
+}
+
+export async function readScreen(page, gate, side, { crawl = false } = {}) {
+  const current = await selectContainer(page, gate, side);
+  return current && inspect(page, { ...current.config, crawl });
+}
+
+export async function runPath(page, side, fixture, steps, { gate, builtUrl, containerHints }) {
+  const hooks = gate.hooks;
+  if (side === 'proto') {
+    await page.goto(urlFor(gate.protoPath), { waitUntil: 'domcontentloaded' });
+    await hooks.setupPrototype?.(page, fixture);
+  } else {
+    const unavailable = await hooks.unreproducible?.(fixture, steps);
+    if (unavailable && hooks.canLoadUnreproducible?.(fixture) === false) return { unreproducible: unavailable };
+    await hooks.setupBuilt?.(page, fixture, builtUrl);
+    const response = await page.goto(builtUrl, { waitUntil: 'load' });
+    if (response && !response.ok()) throw new Error('Built app navigation returned HTTP ' + response.status());
+    try { await hooks.openBuilt?.(page, fixture); } catch (error) {
+      if (pageLost(error)) throw error;
+      return { entryFailure: error.message.split('\n')[0], unreproducible: await hooks.unreproducible?.(fixture, steps) };
+    }
+  }
+  const unreproducible = side === 'built' ? await hooks.unreproducible?.(fixture, steps) : undefined;
+  const aliases = [];
+  for (const [index, original] of steps.entries()) {
+    const aliased = side === 'built' ? aliasStep(gate, fixture, original, steps, index) : undefined;
+    const step = aliased?.step ?? original;
+    if (aliased) for (const id of aliased.ids) if (!aliases.includes(id)) aliases.push(id);
+    const hint = containerHints?.get(JSON.stringify(steps.slice(0, index)));
+    const config = hint && hooks.containers[side].find(({ key }) => key === hint);
+    const scope = config ? containerScope(page, config) : (await selectContainer(page, gate, side))?.scope ?? page.locator('body');
+    const group = step.group && byName(scope, step.group).nth(step.group.occurrence ?? 0);
+    const item = byName(group || scope, step).nth(step.occurrence ?? 0);
+    try {
+      if (side === 'proto' && step.action === 'observe') {
+        if (!await item.count()) throw new Error('Prototype role and name did not match');
+      } else if (side === 'built' && !group) {
+        await item.waitFor({ state: 'visible', timeout });
+      }
+      if (step.action === 'observe') {
+        if (await item.isEnabled() && await item.isEditable().catch((error) => {
+          if (pageLost(error)) throw error;
+          return true;
+        })) throw new Error('Control is actionable');
+      } else if (step.action === 'fill') {
+        await item.fill(step.value, { timeout });
+        // A person leaves the box after typing, so the change is committed (fill alone only fires input).
+        await item.dispatchEvent('change', undefined, { timeout });
+      } else if (step.action === 'select') {
+        await item.waitFor({ state: 'attached', timeout });
+        const optionIndex = await item.evaluate((option) => option.index, undefined, { timeout });
+        await group.selectOption({ index: optionIndex }, { timeout });
+      } else if (!await hooks.click?.(page, side, fixture, step, item)) {
+        if (side === 'proto') {
+          const clicked = await item.evaluateAll(([node]) => {
+            if (!node?.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) || node.matches(':disabled')) return false;
+            node.click();
+            return true;
+          });
+          if (!clicked) throw new Error('Prototype role and name did not match a clickable control');
+        } else await item.click({ timeout });
+      }
+      await hooks.settle?.(page, side, step);
+    } catch (error) {
+      if (pageLost(error)) throw error;
+      return {
+        unreproducible, aliases,
+        missing: index + 1,
+        message: 'MISSING at step ' + (index + 1) + ': ' + step.role + ' "' + step.name + '"',
+        reason: error.message.split('\n')[0]
+      };
+    }
+  }
+  return { unreproducible, aliases };
+}
+
+export function editable(control) {
+  return inputRoles.has(control.role) && !control.disabled && !control.readonly;
+}
+
+export function watchBuilt(page) {
+  const errors = [];
+  const requests = [];
+  const requestInfo = (request) => {
+    const url = new URL(request.url());
+    return { method: request.method(), url: url.origin + url.pathname };
+  };
+  page.on('pageerror', (error) => errors.push(error.message));
+  // A failed resource is reported with its URL by the request list below; the console line has no URL. The silent telemetry POST is not the screen.
+  page.on('console', (message) => { if (message.type() === 'error' && !/^Failed to load resource/.test(message.text())) errors.push(message.text()); });
+  page.on('requestfailed', (request) => requests.push({ ...requestInfo(request), error: request.failure()?.errorText }));
+  page.on('response', (response) => {
+    // A refusal the fixture itself stages (a wrong password) carries x-fidelity-expected: the app is meant to answer it, so it is not a failed request.
+    if (response.status() >= 400 && !response.headers()['x-fidelity-expected'] && new URL(response.url()).pathname !== '/api/client-log') requests.push({ ...requestInfo(response.request()), status: response.status() });
+  });
+  return { errors, requests };
+}

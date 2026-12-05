@@ -72,3 +72,5 @@ Test it by looking at the screen with the explanations hidden: cover the title, 
 ## After the real UI is built
 
 - [ ] Prototype and build compared in the same state (see PIPELINE.md step 9); every difference has a reason; the build was fixed, not the prototype.
+
+- [ ] **BUILD-FIDELITY GATE (PIPELINE.md step 13).** Every flow, hidden area and expandable area of the approved prototype was enumerated (`fidelity-gate.mjs --enumerate-only`, no uncovered control), run on the built app with a screenshot and a pass/fail per state, and the builder opened every screenshot pair, wrote a verdict, fixed and re-ran to zero unexplained differences BEFORE the owner was shown the build. A "Deviations" line that explains a missing or extra block is not a pass.

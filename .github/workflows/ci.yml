@@ -935,6 +935,20 @@ jobs:
           if [ "$code" -gt 1 ]; then exit "$code"; fi
           exit 0
 
+      - name: Go - per-package seconds (artifact, for refreshing the shard weights)
+        if: ${{ always() && hashFiles('go-test.json') != '' }}
+        continue-on-error: true
+        run: node tools/ci/go-test-timings.mjs go-test.json > go-timings.json
+
+      - name: Go - keep the per-package seconds
+        if: ${{ always() && hashFiles('go-timings.json') != '' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: go-timings-linux-shard${{ matrix.shard }}
+          path: go-timings.json
+          retention-days: 14
+
       - name: Go - keep the coverage profile
         if: ${{ always() && hashFiles('go-linux.cover') != '' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -1060,6 +1074,20 @@ jobs:
           exit $bad
 
       # The JSON holds the output of every test, so a new failure can be read (the log shows only its name).
+      - name: Go - per-package seconds (artifact, for refreshing the shard weights)
+        if: ${{ always() && hashFiles('go-race.json') != '' }}
+        continue-on-error: true
+        run: node tools/ci/go-test-timings.mjs go-race.json > go-timings.json
+
+      - name: Go - keep the per-package seconds
+        if: ${{ always() && hashFiles('go-timings.json') != '' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: go-timings-race-shard${{ matrix.shard }}
+          path: go-timings.json
+          retention-days: 14
+
       - name: Keep the race run output when it fails
         if: ${{ failure() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

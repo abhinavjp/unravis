@@ -80,3 +80,7 @@ One message per rc, plain words:
 ## Owner changes
 
 Change the cadence by editing the scheduled task "Unravis rc slot" (`Invoke-RcSlot.ps1 -Install`, every 2 hours); pause it with `-Uninstall` or by disabling it in Task Scheduler. The older model-driven task "Unravis rc every 2 hours" (cron `0 */2 * * *`, UTC) must stay disabled while the script task is installed.
+
+## Prototype drift gate
+
+Before an rc slot, run `node tools/release/drift-gate.mjs` and stop if it fails. The scheduled script's release-only path also needs this check before it calls Release.ps1.
