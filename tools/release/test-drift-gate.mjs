@@ -17,3 +17,4 @@ test('drift checks open, closed, historical, and recurring causes', () => {
  } finally { rmSync(root,{recursive:true,force:true}); }
 });
 test('promotion invokes drift gate', () => assert.match(readFileSync('tools/release/Promote-Develop.ps1','utf8'), /node tools\/release\/drift-gate\.mjs/));
+test('rc slot release-only path invokes drift gate', () => assert.match(readFileSync('tools/release/Invoke-RcSlot.ps1','utf8'), /tools\/release\/drift-gate\.mjs/));
