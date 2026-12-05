@@ -14,7 +14,7 @@ export const deviations = [
     note: 'The host row keeps its existing "More about this recorder" fold (Apply, Snapshot, Remove, Charts, Diagnostics and the other recorder tools). The prototype draws one row with only "Open status". Removing the fold would take those tools out of the app. Approved by nachi on 5 Dec 2026 22:00 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM8FzYR3D5dqB7ZuoSQxZmw2): keep the fold, update the prototype.',
     scope: (state) => state.screenId === 'list-row',
     kinds: ['controls in order', 'details and summaries', 'visible text lines', 'element styles'],
-    pattern: /More about this recorder|row-top\[0\] size/
+    pattern: /More about this recorder|row-top\[0\] size|details\.bb-more\[0\] size/
   },
   {
     id: 'DEV-2', approved: false,

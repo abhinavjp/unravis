@@ -225,7 +225,8 @@ svg.t { width: 16px; height: 16px; flex: none; }
 .g-still svg, .g-done svg, .g-fixed svg { flex: none; width: 16px; height: 16px; margin-top: 2px; }
 .g-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
 .fold > summary { cursor: pointer; min-height: 36px; display: flex; align-items: center; font-size: 13px; color: var(--text-2); }
-.bb-more > summary { cursor: pointer; min-height: 36px; display: flex; align-items: center; width: fit-content; font-size: 13px; color: var(--text-2); }
+.bb-more { border-top: 1px solid var(--line); padding-top: var(--space-2); font-size: 13px; line-height: 1.45; color: var(--text); }
+.bb-more > summary { cursor: pointer; min-height: 24px; display: flex; align-items: center; width: fit-content; font-size: 13px; color: var(--text-2); }
 .bb-more > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .bb-more-acts { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
 .fold > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
@@ -891,8 +892,9 @@ const gs = (id) => run.gd[id] || (run.gd[id] = { kind: GINIT[id], step: 1, still
 const guideId = (a) => ui.who !== 'pc' ? '' : a.id === 'sql' && a.mode === 'grant' ? 'sql' : (a.id === 'redis' || a.id === 'mongo') && a.mode === 'fix' && a.kind === 'signin' ? a.id : a.id === 'recorder' && a.rs === 'service' ? 'service' : '';
 const SRV_PERM = 'The sign-in works, but this login is missing a right the Blackbox needs to read. A server admin has to grant it.';
 const srvAuth = (id) => GNAME[id] + ' was reached, but it refused the sign-in.';
-const stillText = (id, k, n) => k === 'perm' ? 'Still not fixed. ' + SRV_PERM : k === 'nologin' ? 'Still no login with this name.' : k === 'stopped' ? (n > 1 ? 'Still not running. Check that PowerShell was opened as administrator.' : 'The service is still not running.') : k === 'denied' ? 'Windows still says access is denied.' : k === 'auth' ? (id === 'redis' && n > 1 ? STILL_REDIS : 'Still not fixed. ' + srvAuth(id)) : GNAME[id] + ' still says this user may not read figures.';
-const newText = (id, k) => k === 'perm' ? 'New problem: ' + SRV_PERM : k === 'nologin' ? 'New problem: SQL Server has no login with this name.' : k === 'auth' ? 'New problem: ' + srvAuth(id) : k === 'stopped' ? 'New problem: the service is not running.' : k === 'denied' ? 'New problem: Windows said access is denied.' : '';
+const SRV_NOLOGIN = 'Windows sign-in did not work. This PC or account may not be allowed on that server.';
+const stillText = (id, k, n) => k === 'perm' ? 'Still not fixed. ' + SRV_PERM : k === 'nologin' ? 'Still not fixed. ' + SRV_NOLOGIN : k === 'stopped' ? (n > 1 ? 'Still not running. Check that PowerShell was opened as administrator.' : 'The service is still not running.') : k === 'denied' ? 'Windows still says access is denied.' : k === 'auth' ? (id === 'redis' && n > 1 ? STILL_REDIS : 'Still not fixed. ' + srvAuth(id)) : GNAME[id] + ' still says this user may not read figures.';
+const newText = (id, k) => k === 'perm' ? 'New problem: ' + SRV_PERM : k === 'nologin' ? 'New problem: ' + SRV_NOLOGIN : k === 'auth' ? 'New problem: ' + srvAuth(id) : k === 'stopped' ? 'New problem: the service is not running.' : k === 'denied' ? 'New problem: Windows said access is denied.' : '';
 /* What one step shows. Budget per step, code excluded: title 6 words, one reason, one instruction, 45 words in all. */
 function gInfo(id, g) {
   const n = g.step, k = g.kind;

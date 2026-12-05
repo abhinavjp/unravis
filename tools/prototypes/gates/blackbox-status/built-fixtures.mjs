@@ -53,15 +53,17 @@ export async function configureBuilt(page, fixture, url) {
   const mongoState = prob === 'mongo' ? 'auth-refused' : many ? 'down' : fine ? 'ok' : 'not-installed';
   const kind = ['redis', 'mongo'].includes(prob) ? prob : 'sql';
   const reasonCode = outcome === 'pass' ? 'ok' : outcome === 'other'
-    ? (kind === 'sql' ? 'login_refused' : 'permission_missing')
+    ? (kind === 'sql' ? 'windows_auth' : 'permission_missing')
     : (kind === 'sql' ? 'permission_missing' : 'login_refused');
   // The sentences the server really sends for these reasons (internal/dbcheck/result.go), worded for the area they are about.
   const plainOf = (area, code) => ({
     ok: 'Connection works.',
     login_refused: { sql: 'SQL Server', redis: 'Redis', mongo: 'MongoDB' }[area] + ' was reached, but it refused the sign-in. The user name or password is wrong, or the password has expired.',
+    // The recorder reporting that SQL Server has no such login maps to this reason (internal/dbcheck/map.go FromRecorderSQL, reason 'login').
+    windows_auth: 'Windows sign-in did not work. This PC or account may not be allowed on that server.',
     permission_missing: 'The sign-in works, but this login is missing a right the Blackbox needs to read. A server admin has to grant it.'
   })[code];
-  const reasonOf = (area) => outcome === 'pass' ? 'ok' : outcome === 'other' ? (area === 'sql' ? 'login_refused' : 'permission_missing') : (area === 'sql' ? 'permission_missing' : 'login_refused');
+  const reasonOf = (area) => outcome === 'pass' ? 'ok' : outcome === 'other' ? (area === 'sql' ? 'windows_auth' : 'permission_missing') : (area === 'sql' ? 'permission_missing' : 'login_refused');
   const plain = plainOf(kind, reasonCode);
 
   // Blackbox mutations must be handled by fixture routes. Keep background

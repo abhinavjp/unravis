@@ -1,5 +1,6 @@
 import { configureBuilt, hostName } from './built-fixtures.mjs';
 import { deviations } from './deviations.mjs';
+import { waitQuiet } from '../../gate/driver.mjs';
 
 export { deviations } from './deviations.mjs';
 export const slug = 'blackbox-status';
@@ -84,6 +85,8 @@ export const hooks = {
   fixtureFilterDefaults: { screen: 'status', outcome: 'pass' },
   captureContext: (side) => side === 'built' ? { timezoneId: 'Asia/Dubai' } : {},
   skipControls: Object.fromEntries(toolbar.map((name) => [name, 'Prototype toolbar sets the fixture or explains the demo.'])),
+  // The recorder tools in the host row's fold (DEV-1) each open a screen of their own (Apply settings, Snapshot, Charts and so on) that this status prototype does not draw; the prototype buttons are inert. Only on the host row: the same names elsewhere are still crawled.
+  skipControlsOnScreen: { 'list-row': Object.fromEntries(['Apply settings', 'Snapshot', 'Remove', 'Charts', 'Diagnostics', 'Use in a case', 'Check connection'].map((name) => [name, 'Opens a screen of its own that the status prototype does not draw (the fold itself is DEV-1).'])) },
   async preparePrototype(page) {
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
     await page.clock.install({ time: new Date('2026-12-03T16:16:00Z') });
@@ -110,7 +113,7 @@ export const hooks = {
       .waitFor({ state: 'hidden', timeout: 2500 }).catch(() => {});
     if (side === 'built') {
       // The picker asks the recorder what it can record a moment after its card opens, so give that request time to start.
-      if (/recording|Redis|MongoDB|Recorder|Done|Save|What to record|Check connection/.test(step.name)) await page.waitForTimeout(150);
+      if (/recording|Redis|MongoDB|Recorder|Done|Save|What to record|Check connection/.test(step.name)) { await page.waitForTimeout(150); await waitQuiet(page); }
       await page.getByText(/^Reading what the recorder can record/).first().waitFor({ state: 'hidden', timeout: 5000 }).catch(() => {});
     }
   },

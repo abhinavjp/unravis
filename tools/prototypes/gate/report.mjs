@@ -147,7 +147,7 @@ const deviationHtml = (report) => report.deviations?.length
 
 export async function writeReports(directory, report, verdicts) {
   const sorted = [...report.states].sort((left, right) => (order[left.status] ?? 9) - (order[right.status] ?? 9));
-  const skips = (report.summary.controlExclusions ?? []).map(({ name, reason }) => 'not exercised: ' + name + ', because ' + reason);
+  const skips = (report.summary.controlExclusions ?? []).map(({ name, screen, reason }) => 'not exercised: ' + name + (screen ? ' on ' + screen : '') + ', because ' + reason);
   const coverage = {
     notExercised: report.summary.notExercised.map(({ skipped, ...row }) => row),
     controlExclusions: skips,
