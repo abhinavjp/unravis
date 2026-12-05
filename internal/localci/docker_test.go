@@ -98,3 +98,34 @@ func TestLinuxImageGoVersionMatchesGoMod(t *testing.T) {
 		}
 	}
 }
+
+// BL-889: a git worktree's .git file names a folder on this PC; the container gets the worktree folder and the shared repository mounted,
+// and git is pointed at them, so git commands on the repository work there.
+func TestGitMountArgsMapAWorktreeIntoTheContainer(t *testing.T) {
+	root := t.TempDir()
+	common := filepath.Join(root, "repo.git")
+	wt := filepath.Join(common, "worktrees", "j1")
+	for _, d := range []string{filepath.Join(common, "objects"), wt, filepath.Join(root, "work")} {
+		if err := os.MkdirAll(d, 0o750); err != nil {
+			t.Fatal(err)
+		}
+	}
+	work := filepath.Join(root, "work")
+	if err := os.WriteFile(filepath.Join(work, ".git"), []byte("gitdir: "+filepath.ToSlash(wt)+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	line := strings.Join(gitMountArgs(work), " ")
+	for _, want := range []string{"-v " + wt + ":/gitdir/wt", "-v " + common + ":/gitdir/common:ro", "GIT_DIR=/gitdir/wt", "GIT_COMMON_DIR=/gitdir/common", "GIT_WORK_TREE=/work"} {
+		if !strings.Contains(line, want) {
+			t.Errorf("git mount args lack %q:\n%s", want, line)
+		}
+	}
+	// a checkout with a real .git folder, or none, needs nothing
+	plain := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(plain, ".git"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if got := gitMountArgs(plain); got != nil {
+		t.Errorf("a plain checkout needs no git mounts, got %v", got)
+	}
+}

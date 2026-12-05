@@ -85,6 +85,7 @@ func containerEnv(items []string, workdir, tmpDir string) []string {
 
 // dockerArgs builds the `docker run` command line for one step.
 func dockerArgs(ds DockerStep, name, workdir, tmpDir, relDir, scriptName string, env []string) []string {
+	gitArgs := gitMountArgs(workdir)
 	args := []string{
 		"run", "--rm", "--name", name, "--init", "--user", dockerUser,
 		"-v", workdir + ":" + dockerWork,
@@ -96,10 +97,39 @@ func dockerArgs(ds DockerStep, name, workdir, tmpDir, relDir, scriptName string,
 		"-e", "GOCACHE=" + dockerHome + "/.cache/go-build",
 		"-e", "GOMODCACHE=/go/pkg/mod",
 	}
+	args = append(args, gitArgs...)
 	for _, kv := range env {
 		args = append(args, "-e", kv)
 	}
 	return append(args, ds.Image, "bash", "--noprofile", "--norc", "-eo", "pipefail", dockerTmp+"/"+scriptName)
+}
+
+// gitMountArgs makes git work inside the container when the checkout is a git worktree. A worktree's .git is a file that names a folder on
+// this PC (C:/.../repo.git/worktrees/name), which does not exist there, so a test that runs git on the repository would fail on Linux here
+// and pass on GitHub. The worktree's own folder is mounted writable (HEAD and the index live there) and the shared repository read-only,
+// and GIT_DIR, GIT_COMMON_DIR and GIT_WORK_TREE point at them. A checkout that is not a worktree needs nothing.
+func gitMountArgs(workdir string) []string {
+	data, err := os.ReadFile(filepath.Join(workdir, ".git")) //nolint:gosec // the checkout's own .git file
+	if err != nil {
+		return nil
+	}
+	gitdir, ok := strings.CutPrefix(strings.TrimSpace(string(data)), "gitdir:")
+	if !ok {
+		return nil
+	}
+	gitdir = filepath.FromSlash(strings.TrimSpace(gitdir))
+	if !filepath.IsAbs(gitdir) {
+		gitdir = filepath.Join(workdir, gitdir)
+	}
+	common := filepath.Clean(filepath.Join(gitdir, "..", ".."))
+	if _, err := os.Stat(filepath.Join(common, "objects")); err != nil {
+		return nil
+	}
+	return []string{
+		"-v", gitdir + ":/gitdir/wt",
+		"-v", common + ":/gitdir/common:ro",
+		"-e", "GIT_DIR=/gitdir/wt", "-e", "GIT_COMMON_DIR=/gitdir/common", "-e", "GIT_WORK_TREE=" + dockerWork,
+	}
 }
 
 // ensureImage builds the step's image when it is not there yet.
