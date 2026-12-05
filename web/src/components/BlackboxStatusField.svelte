@@ -1,8 +1,8 @@
 <script lang="ts">
   import { FORM } from '../lib/copy/blackboxConnectionCopy';
-  let { id, label, value = '', onchange, type = 'text', hint = '', placeholder = '', readonly = false, error = '', options, onpaste }: {
+  let { id, label, value = '', onchange, type = 'text', hint = '', placeholder = '', readonly = false, error = '', invalid = false, options, onpaste }: {
     id: string; label: string; value?: string | boolean; onchange?: (value: string) => void;
-    type?: 'text' | 'password' | 'checkbox'; hint?: string; placeholder?: string; readonly?: boolean; error?: string;
+    type?: 'text' | 'password' | 'checkbox'; hint?: string; placeholder?: string; readonly?: boolean; error?: string; invalid?: boolean;
     options?: readonly (readonly [string, string])[]; onpaste?: (e: ClipboardEvent) => void;
   } = $props();
   let show = $state(false);
@@ -20,7 +20,7 @@
       </select>
     {:else}
       <input {id} type={show ? 'text' : type} value={String(value)} {readonly} {placeholder} {onpaste}
-        aria-invalid={error ? 'true' : undefined} aria-describedby={desc} autocomplete={type === 'password' ? 'new-password' : 'off'}
+        aria-invalid={error || invalid ? 'true' : undefined} aria-describedby={desc} autocomplete={type === 'password' ? 'new-password' : 'off'}
         spellcheck={false} oninput={(e) => onchange?.(e.currentTarget.value)} />
     {/if}
   {/if}

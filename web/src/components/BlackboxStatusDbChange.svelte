@@ -12,8 +12,10 @@
     onPick: (value: ConnectionDraft) => void; onProblem: (p: WholeProblem) => void; onWhole: () => void;
   } = $props();
 
-  const password = $derived(refused && !draft.pick ? T.password : T.passwordOptional);
-  const pwHint = $derived(draft.savedPassword ? kind === 'redis' ? T.keptPassword : T.retypePassword : kind === 'redis' ? refused ? T.redisRefused : T.redisPasswordHint : refused ? T.mongoRefused : '');
+  // Once a saved connection is picked the refusal is no longer about what is typed, so neither the label nor the hint speaks of it.
+  const refusedHere = $derived(refused && !draft.pick);
+  const password = $derived(refusedHere ? T.password : T.passwordOptional);
+  const pwHint = $derived(draft.savedPassword ? kind === 'redis' ? T.keptPassword : T.retypePassword : kind === 'redis' ? refusedHere ? T.redisRefused : T.redisPasswordHint : refusedHere ? T.mongoRefused : '');
   function paste(e: ClipboardEvent) {
     if (!/[\r\n]/.test(e.clipboardData?.getData('text') || '')) return;
     e.preventDefault();

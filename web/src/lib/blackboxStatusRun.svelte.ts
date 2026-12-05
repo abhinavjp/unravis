@@ -82,7 +82,12 @@ export function statusRun(host: StatusHost, session: SessionState) {
     if (state.busy) return;
     const draft = $state.snapshot(drafts[kind]);
     const problem = validateConnection(kind, draft, partial, refused);
-    if (problem) { setProblem(problem); return; }
+    if (problem) {
+      setProblem(problem);
+      // As in the prototype, a refusal of what was typed is also said in the result line (SQL Server keeps its per-field messages).
+      if (kind !== 'sql') result({ tone: 'bad', lead: save ? FORM.notSaved : T.failed, text: problem.message, at: host.when() }, false);
+      return;
+    }
     const mine = ++epoch;
     const startUntested = state.anyway;
     mutation = save;
@@ -134,7 +139,7 @@ export function statusRun(host: StatusHost, session: SessionState) {
     const auth = guided?.kind === 'auth';
     const draft = $state.snapshot(drafts[kind]);
     if (auth && kind === 'mongo' && !draft.user.trim()) {
-      setProblem({ field: 'g-usr', message: draft.password ? FORM.typedUser : FORM.typedBoth });
+      setProblem({ field: 'g-usr', message: draft.password ? FORM.typedUser : FORM.typedBoth, ...(draft.password ? {} : { all: { 'g-pw': '' } }) });
       return;
     }
     if (auth && !draft.password.trim()) { setProblem({ field: 'g-pw', message: FORM.typedPassword }); return; }
@@ -246,7 +251,7 @@ export function statusRun(host: StatusHost, session: SessionState) {
           if (mine !== epoch) break;
           state.note = note;
           state.copied = ok ? b.key : '';
-          answer = { tone: ok ? 'good' : 'bad', lead: ok ? A.copied : A.copyFailed, text: ok ? A.sendNote : A.selectNote };
+          answer = { tone: ok ? 'good' : 'bad', lead: ok ? A.copied : A.copyFailed, text: ok ? (b.key === 'g-note' ? A.sendGuideNote : A.sendNote) : A.selectNote };
           break;
         }
         case 'g-next':

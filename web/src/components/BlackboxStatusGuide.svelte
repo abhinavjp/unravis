@@ -40,7 +40,7 @@
   {#if words.password}
     <div class="fields">
       {#if words.user}<Field id="g-usr" label={FORM.user} value={user} error={problem?.field === 'g-usr' ? problem.message : ''} onchange={onUser} />{/if}
-      <Field id="g-pw" label={FORM.password} type="password" value={password} hint={id === 'mongo' ? G.mongoPassword : ''} error={problem?.field === 'g-pw' ? problem.message : ''} onchange={onPassword} />
+      <Field id="g-pw" label={FORM.password} type="password" value={password} hint={id === 'mongo' ? G.mongoPassword : ''} error={problem?.field === 'g-pw' ? problem.message : ''} invalid={problem?.all?.['g-pw'] !== undefined} onchange={onPassword} />
     </div>
   {/if}
   {#if words.script}

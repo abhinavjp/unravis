@@ -6,6 +6,8 @@ import { mongoAddressProblem, outcomeOfAnswer, outcomeOfSqlFailure, portProblem,
 import { runMongo, runRedis, runSql, type Deps, type RunResult } from './blackboxWholeRun';
 import { BB_REFUSAL } from './copy/blackboxCopy';
 import { FORM as T } from './copy/blackboxConnectionCopy';
+import { BBA_TEXT } from './copy/blackboxAreasCopy';
+import { BBW_TEXT } from './copy/blackboxWholeCopy';
 import { DETAIL } from './copy/blackboxDetailCopy';
 import type { SqlAuth, SqlConnectionInput, SqlEncrypt, TLSMode } from './types';
 
@@ -75,7 +77,7 @@ export function validateConnection(kind: WholeKind, draft: ConnectionDraft, part
   }
   const address = kind === 'redis' ? portProblem(draft.port) : mongoAddressProblem(draft.address);
   if (partial !== 'signin' && address) return { field: kind === 'redis' ? 'r-port' : 'm-uri', message: address };
-  if (partial !== 'address' && (refused || draft.user.trim() || draft.savedPassword) && !draft.password && !(kind === 'redis' && draft.pick && draft.savedPassword)) return { field: kind === 'redis' ? 'r-pw' : 'm-pw', message: draft.user.trim() && !draft.savedPassword ? T.typedWithoutPassword : T.typedPassword };
+  if (partial !== 'address' && (refused || draft.user.trim() || draft.savedPassword) && !draft.password && !(kind === 'redis' && draft.pick && draft.savedPassword)) return { field: kind === 'redis' ? 'r-pw' : 'm-pw', message: draft.user.trim() && !draft.savedPassword ? T.typedWithoutPassword : refused && !draft.pick ? BBW_TEXT.stillRefused(kind === 'redis' ? 'Redis' : 'MongoDB') : T.typedPassword };
   return null;
 }
 
@@ -141,7 +143,12 @@ export async function checkSaved(kind: WholeKind, savedId?: string): Promise<Run
   const found = kind === 'redis' ? await blackboxApi.redisCheck() : await blackboxApi.mongoCheck();
   const section = kind === 'redis' ? redisSectionOf(found) : mongoSectionOf(found);
   if (section.kind === 'recording') return { outcome: { r: 'ok' }, found };
-  if (section.kind === 'down' || section.kind === 'unknown' || section.kind === 'not-installed') return { outcome: { r: 'unreachable', why: section.line }, found };
+  // A recorder that looked on this PC and got no answer says where it looked, as the card does.
+  if (section.kind === 'down') {
+    const port = (kind === 'redis' ? found.settings?.redis?.port : found.settings?.mongo?.port) ?? (kind === 'redis' ? 6379 : 27017);
+    return { outcome: { r: 'unreachable', why: BBA_TEXT.nothingAnswered('localhost:' + port) }, found };
+  }
+  if (section.kind === 'unknown' || section.kind === 'not-installed') return { outcome: { r: 'unreachable', why: section.line }, found };
   if (section.kind === 'denied' || section.kind === 'wide') return { outcome: { r: 'noaccess', why: section.line }, found };
   return { outcome: { r: 'rejected', why: section.line }, found };
 }

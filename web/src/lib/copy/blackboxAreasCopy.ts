@@ -60,6 +60,8 @@ export const BBA_TEXT = {
   copied: 'Copied.',
   copyFailed: 'Could not copy.',
   sendNote: 'Send the note below to the server admin.',
+  /** The same note copied from the step-by-step guide: the prototype words it shorter there. */
+  sendGuideNote: 'Send the note below to the admin.',
   selectNote: 'Select the note below and copy it by hand.',
   snapshot: 'Take a snapshot',
   start: 'Start recording',
