@@ -401,7 +401,7 @@ try {
     & $setFakeCm 0 '{ok:true,message:"passed"}' ''
     $v = Get-ClickMatrixVerdict $cmRoot
     Assert-That 'click matrix: exit 0 is ok' ($v.Ok -eq $true) $v.Message
-    & $setFakeCm 1 '{ok:false,message:"Click matrix (BBMX-1): tools/e2e/specs/bb-click-matrix.spec.ts failed."}' ''
+    & $setFakeCm 1 '{ok:false,message:"Click matrix (BBMX-1): tools/e2e/specs/bb-click-matrix-status.spec.ts failed."}' ''
     $v = Get-ClickMatrixVerdict $cmRoot
     Assert-That 'click matrix: a red spec is not ok and the reason is listed' ($v.Ok -eq $false -and $v.Message -match 'not green' -and $v.Message -match 'BBMX-1' -and $v.Message -match '(?m)^  1\. ') $v.Message
     & $setFakeCm 1 '{ok:false,message:"Click matrix (BBMX-1): name an existing Playwright spec or Go test file."}' ''
