@@ -356,6 +356,7 @@ jobs:
           node tools/ci/test-backlog-reach.mjs
           node tools/ci/test-button-coverage.mjs
           node tools/ci/test-check-parity-answer.mjs
+          node --test tools/prototypes/test-attest.mjs tools/ci/test-check-fidelity-attest.mjs tools/release/test-drift-gate.mjs
           node tools/ci/test-check-feature-groups.mjs
           node tools/ci/test-uiaudit-reach.mjs
           node tools/ci/test-whatsnew.mjs
@@ -400,6 +401,7 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
             printf '%s' "$PR_BODY" > "$RUNNER_TEMP/parity-body.md"
             node tools/ci/check-parity-answer.mjs --base HEAD^1 --head HEAD --pr-body-file "$RUNNER_TEMP/parity-body.md"
+            node tools/ci/check-fidelity-attest.mjs --base HEAD^1 --head HEAD --pr-body-file "$RUNNER_TEMP/parity-body.md"
           fi
 
       - name: Every button is clicked
