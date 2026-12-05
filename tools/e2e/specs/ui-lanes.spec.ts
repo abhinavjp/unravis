@@ -1,10 +1,10 @@
 // UI packet C: the Blackbox lanes of the Investigation timeline and the Choose lanes picker, at 1440x900 and 390x844, dark and light.
 //
-// The data is REAL: a Blackbox recording (bb-20261020-08.ndjson: host, SQL, Redis and Mongo figures, a ten-minute stretch where the
-// recorder was off, a Redis outage and a Mongo refusal) is imported into the demo case through the real import route
+// The data is REAL: a Blackbox recording (bb-20261020-08.ndjson: host, SQL, Redis and MongoDB figures, a ten-minute stretch where the
+// recorder was off, a Redis outage and a MongoDB refusal) is imported into the demo case through the real import route
 // (importer blackbox-source), so /series and /events answer from the case's own files. Mocks are only where the demo cannot give the
 // answer, and each says so at the top of its test.
-//   UIT-LANE-01  lanes of a recorder with Redis, Mongo and SQL
+//   UIT-LANE-01  lanes of a recorder with Redis, MongoDB and SQL
 //   UIT-LANE-02  the picker opens and closes (Done, Esc, the search)
 //   UIT-LANE-03  add a lane, remove a lane (picker and x button, undo), fill to the 10 limit, remove them all, reset; kept after a reload
 //   UIT-LANE-04  a gap (no data, hatched, line broken) versus a real zero (a line at zero)
@@ -31,7 +31,7 @@ const STORE = 'unravis.bbLanes.v1';
 
 /* ---------------------------------------------------------------- the recording */
 
-/** One hour, a sample every 30 s. Minutes 20-30: the recorder was off. Redis down 35-45, Mongo refused 40-50. */
+/** One hour, a sample every 30 s. Minutes 20-30: the recorder was off. Redis down 35-45, MongoDB refused 40-50. */
 function recording(): string {
   const t0 = Date.parse('2026-10-20T08:00:00Z');
   const out: string[] = [];
@@ -151,14 +151,14 @@ async function hoverAt(page: Page, f: number): Promise<void> {
 
 /* ---------------------------------------------------------------- the scenarios */
 
-test('UIT-LANE-01: lanes of a recorder with Redis, Mongo and SQL are drawn on one clock, with the key, the clue and the events (LIVE-DEMO)', async ({ page, demo, api }) => {
+test('UIT-LANE-01: lanes of a recorder with Redis, MongoDB and SQL are drawn on one clock, with the key, the clue and the events (LIVE-DEMO)', async ({ page, demo, api }) => {
   await setup(page, demo, api);
   await atWidths(page, 'UIT-LANE-01', async () => {
     await expect(bbl(page).getByRole('heading', { name: 'Blackbox lanes', level: 3 })).toBeVisible();
     await expect(bbl(page)).toContainText('8 lanes shown, 10 at most');
     await expect(bbl(page).locator('.ticks span').first()).toHaveText('08:00');
     await expect(bbl(page).locator('.ticks span').last()).toHaveText('09:00');
-    // SQL and Redis lanes of the starting set, and the Mongo lane added through the picker below.
+    // SQL and Redis lanes of the starting set, and the MongoDB lane added through the picker below.
     for (const name of ['Host CPU busy', 'SQL queries held up', 'Redis memory used']) {
       await expect(laneOf(page, name), name).toHaveCount(1);
       await expect(laneOf(page, name).locator('svg path'), name + ' is drawn').toHaveCount(1);
@@ -169,14 +169,14 @@ test('UIT-LANE-01: lanes of a recorder with Redis, Mongo and SQL are drawn on on
     await expect(bbl(page).getByRole('heading', { name: 'Which lane moved first?' })).toBeVisible();
     await expect(bbl(page).getByRole('heading', { name: 'Events in this window' })).toBeVisible();
   });
-  // Mongo is not in the starting set: add it, and it draws from the recording.
+  // MongoDB is not in the starting set: add it, and it draws from the recording.
   await chooseButton(page).click();
-  await picker(page).getByRole('searchbox', { name: 'Search lanes' }).fill('mongo connections');
-  await picker(page).getByRole('checkbox', { name: /^Mongo connections used/ }).check();
+  await picker(page).getByRole('searchbox', { name: 'Search lanes' }).fill('mongodb connections');
+  await picker(page).getByRole('checkbox', { name: /^MongoDB connections used/ }).check();
   await picker(page).getByRole('button', { name: 'Done' }).click();
   await expect(picker(page)).toBeHidden();
-  await expect(laneOf(page, 'Mongo connections used').locator('svg path')).toHaveCount(1);
-  await expect(laneOf(page, 'Mongo connections used')).toContainText(/scale 0 to 2\d/);
+  await expect(laneOf(page, 'MongoDB connections used').locator('svg path')).toHaveCount(1);
+  await expect(laneOf(page, 'MongoDB connections used')).toContainText(/scale 0 to 2\d/);
   await atWidths(page, 'UIT-LANE-01b', async () => {
     await expect(lanes(page)).toHaveCount(9);
   });
@@ -544,16 +544,16 @@ test('UIT-LANE-10: the keyboard reaches Reset, Choose lanes and each Hide button
     for (let i = 0; i < 3; i++) await page.keyboard.press('Shift+Tab');
     expect(await inside()).toBe(true);
     // Space ticks a lane: search for it, move to its box and press Space; it appears, and Space again removes it.
-    await picker(page).getByRole('searchbox', { name: 'Search lanes' }).fill('replica lag');
-    const box = picker(page).getByRole('checkbox', { name: /^Mongo replica lag/ });
+    await picker(page).getByRole('searchbox', { name: 'Search lanes' }).fill('mongodb replica lag');
+    const box = picker(page).getByRole('checkbox', { name: /^MongoDB replica lag/ });
     await tabTo(page, box);
     expect(await hasFocusRing(box), 'the box shows its focus').toBe(true);
     await page.keyboard.press('Space');
     await expect(box).toBeChecked();
-    await expect(laneOf(page, 'Mongo replica lag')).toHaveCount(1);
+    await expect(laneOf(page, 'MongoDB replica lag')).toHaveCount(1);
     await page.keyboard.press('Space');
     await expect(box).not.toBeChecked();
-    await expect(laneOf(page, 'Mongo replica lag')).toHaveCount(0);
+    await expect(laneOf(page, 'MongoDB replica lag')).toHaveCount(0);
     // Esc closes it and focus goes back to the button that opened it.
     await page.keyboard.press('Escape');
     await expect(picker(page)).toBeHidden();

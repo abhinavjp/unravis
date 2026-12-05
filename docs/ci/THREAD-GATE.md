@@ -106,7 +106,7 @@ Note: the entry for a control with no hook is named after its text (`file::butto
 2. In a spec, click it and `expect` what the person sees next: `await page.getByTestId('bb-place-open').click(); await expect(page.getByTestId('bb-place-panel')).toBeVisible();`. The check must be about where the button leads, not that the button exists.
 3. Run `node tools/ci/check-button-coverage.mjs`. `--list` prints every control with its hook; `--json` prints the full result.
 
-**Run-time half.** `tools/e2e/support/enumerateControls.ts` lists the visible controls on a real page and keeps score (`ClickTally`), so the click-matrix spec `tools/e2e/specs/bb-click-matrix.spec.ts` fails when it saw a control in some state and never clicked it.
+**Run-time half.** `tools/e2e/support/enumerateControls.ts` lists the visible controls on a real page and keeps score (`ClickTally`), so the click-matrix specs (`tools/e2e/specs/bb-click-matrix-this-pc.spec.ts`, `tools/e2e/specs/bb-click-matrix-status.spec.ts` and `tools/e2e/specs/bb-click-matrix-flows.spec.ts`) fail when they see a control in some state and never click it.
 
 **Release gate.** The click matrix is backlog item BBMX-1, run by the completeness R4 mechanism (the spec must contain the id `BBMX-1` in its test titles and pass). `Promote-Develop.ps1` and the `Release.ps1` preflight run it (`Get-ClickMatrixVerdict`) and refuse when the spec is missing, has no `BBMX-1` test, cannot run, or is red (exit 7 from promote). `-CheckOnly` and a dry run report it and go on.
 
