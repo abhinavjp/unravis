@@ -3,7 +3,7 @@ id: D-2026-12-05-1
 date: 2026-12-05
 screen: blackbox-status
 cause: stub-had-value-live-did-not
-status: open
+status: closed
 check-added: tools/prototypes/gate/consistency.mjs
 ---
 
@@ -30,7 +30,7 @@ When this PC's recorder status has no free-space reading, the app fills it from 
 - `tools/e2e/specs/blackbox-status-consistency.spec.ts` (FID-5): a status without a free-space reading beside a drive list that has one; opens every card; no contradiction and no "Not read" on the disk card. It fails on the build before the fix ("Disk space Not read Nothing was read yet.").
 
 ## Closing
-Closed when the gate has run the consistency rules over every state of the final build with zero failures, and the installed build has been compared with the real status of this PC.
+Closed 6 Dec 2026: the gate (run 35, build 7785bc36) ran the consistency rules over every state of the final build with zero failures (7270 of 7270 states pass, 0 consistency failures), and the installed build was compared with the real status of this PC (every card matches the real values).
 
 ## Also found on the real status of this PC (5 Dec, 21:10 UTC)
 Every card was compared with the real recorder status and the real drive list. Disk space, Gaps (32 gaps, longest 1.7 min), Files (169 files, 7 days), Recordings use (135 MB of 2 GB) and the recorder line all match the real values. One more mismatch: the recorder (rc.79) says it "has not reported on Redis yet" (state `unknown`), the Redis and MongoDB cards say "Not read, Nothing was read yet", but their detail screens said "Not found on this PC". Fixed: the detail now says "The recorder has not reported on Redis yet. Nothing is broken. Set it up only if you use it." unless the recorder really found the service absent (`web/src/lib/blackboxDetail.ts`, `detailSay`; test FID-5 in `web/tests/blackbox.drivefacts.test.cjs`).
