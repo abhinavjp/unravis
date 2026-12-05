@@ -13,6 +13,7 @@ import { initialComparison, kindLabel, queryFingerprint, resultNotes, rankCompar
 import { clearInvestigationSnapshot, createInvestigationSnapshot, forgetInvestigationSource, hasUnresolvedKnownSources, readInvestigationSnapshot, restoreInvestigation, serializeRecordFilters, shouldSelectAddedSource, writeInvestigationSnapshot, type InvestigationSnapshot } from './investigation';
 import { buildWorkspace, classifyRestoreFailure, createWorkspaceSaver, parseWorkspace, planRestore, pruneWorkspace, queueWorkspace, RESTORE_TIMEOUT_MS, sourceMatches, workspaceFailureNote, workspaceNoteAfter, workspaceSaveAllowed, type Workspace, type WorkspaceDatabase } from './caseWorkspace';
 import { forgetSavedRecord, forgetSourceSaved, registerSourceSaved, resolveSavedRecent, savedIdFor, suggestedConnectionLabel } from './sourceSaved';
+import { CONNECTION_LIMIT } from './lanes';
 import type { Analysis, BreakdownDim, BreakdownFilter, BreakdownRow, Comparison, ConnectionInput, ConnectionTestResult, Info, Page, Query, RecentConnection, RecordDetail, RecordFilters, RequestRecord, Rollup, Source, SourceInput, TLSMode } from './types';
 import { applyDrill, hasRecordFilter, mergeRecordFilter, recordFilterChips } from './breakdown';
 import type { RunningImport } from './cases';
@@ -544,7 +545,7 @@ export async function initialize() {
     tabInvestigationHeld = false;
     try {
       const recents = await api.recentConnections();
-      recentConnections = Array.isArray(recents) ? recents.filter(isRecentConnection).slice(0, 20) : [];
+      recentConnections = Array.isArray(recents) ? recents.filter(isRecentConnection).slice(0, CONNECTION_LIMIT) : [];
     } catch (cause) {
       noteRecentsFailure(cause);
     }
@@ -900,7 +901,7 @@ async function restoreCaseWorkspace(id: string) {
   if (!mongo) { finishRestore(id, workspace, keepTab); return; }
   try {
     const fresh = await api.recentConnections();
-    if (Array.isArray(fresh)) recentConnections = fresh.filter(isRecentConnection).slice(0, 20);
+    if (Array.isArray(fresh)) recentConnections = fresh.filter(isRecentConnection).slice(0, CONNECTION_LIMIT);
   } catch { /* silent on purpose: this only refreshes the recent-connections list, and the list already on the page is used for the plan below */ }
   if (!alive()) return;
   const plan = planRestore({ workspace, sources, recents: recentConnections, sessionIds: sessionCredentialIds });
@@ -1160,7 +1161,7 @@ export async function finishRecentSetAside(name: string, folder = '') {
   recentSetAsideNote = keptNote(name, folder);
   try {
     const fresh = await api.recentConnections();
-    recentConnections = Array.isArray(fresh) ? fresh.filter(isRecentConnection).slice(0, 20) : [];
+    recentConnections = Array.isArray(fresh) ? fresh.filter(isRecentConnection).slice(0, CONNECTION_LIMIT) : [];
   } catch (cause) { noteRecentsFailure(cause); }
 }
 /**
@@ -1170,7 +1171,7 @@ export async function finishRecentSetAside(name: string, folder = '') {
 export async function recheckRecents() {
   try {
     const fresh = await api.recentConnections();
-    recentConnections = Array.isArray(fresh) ? fresh.filter(isRecentConnection).slice(0, 20) : [];
+    recentConnections = Array.isArray(fresh) ? fresh.filter(isRecentConnection).slice(0, CONNECTION_LIMIT) : [];
     recentFileDamaged = false; recentHistoryError = '';
     recentSetAsideNote = keptNote('');
   } catch (cause) { noteRecentsFailure(cause); }
@@ -1210,7 +1211,7 @@ async function rememberConnection(connection: ConnectionInput, label: string, co
       collection, rememberPassword: keepPassword
     });
     if (!isRecentConnection(saved)) throw new Error('The server returned an invalid recent connection record.');
-    recentConnections = [saved, ...recentConnections.filter(item => item.id !== saved.id)].slice(0, 20);
+    recentConnections = [saved, ...recentConnections.filter(item => item.id !== saved.id)].slice(0, CONNECTION_LIMIT);
     recentSetAsideNote = '';
     if (connection.savedConnectionId) {
       if (keepPassword) {
@@ -1385,13 +1386,13 @@ async function noteSavedConnection(added: Source[], connection: ConnectionInput,
     details: { uri: connection.uri, username: connection.username, collection, authSource: connection.authSource, tlsMode: connection.tlsMode, caCertificate: connection.caCertificate },
     savedId: connection.savedConnectionId,
     recents: recentConnections,
-    refresh: async () => { const fresh = await api.recentConnections(); return Array.isArray(fresh) ? fresh.filter(isRecentConnection).slice(0, 20) : null; },
+    refresh: async () => { const fresh = await api.recentConnections(); return Array.isArray(fresh) ? fresh.filter(isRecentConnection).slice(0, CONNECTION_LIMIT) : null; },
     create: async () => {
       const made = await api.rememberConnection({ label: label.trim() || suggestedConnectionLabel(connection.uri), connection: { ...connection, savedConnectionId: undefined }, collection, rememberPassword: false });
       return isRecentConnection(made) ? made : null;
     }
   });
-  recentConnections = found.recents.slice(0, 20);
+  recentConnections = found.recents.slice(0, CONNECTION_LIMIT);
   const saved = found.recent;
   if (!saved) return; // the case just cannot reopen this connection by itself
   for (const source of added) registerSourceSaved(source, saved.id);

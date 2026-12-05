@@ -292,6 +292,7 @@ func TestMatrixIsTheSpecTable(t *testing.T) {
 		"audit.slowest":           {a, a, s, s, d},
 		"audit.breakdown":         {a, a, s, s, d},
 		"audit.activity":          {a, a, s, s, d},
+		"sources.import":          {d, a, d, d, d},
 		"cases.list":              {a, a, d, d, d},
 		"cases.show":              {a, a, d, d, d},
 		"doctor":                  {n, a, d, d, d},
