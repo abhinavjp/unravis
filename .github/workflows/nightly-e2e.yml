@@ -158,7 +158,11 @@ jobs:
           done
           # A by-hand run with a title filter can leave a shard with nothing to run; a full run never can.
           if [ -n "$GREP" ]; then args+=(--allow-empty-inputs); fi
-          node tools/ci/compare-e2e-failures.mjs "${args[@]}" --baseline tools/ci/e2e-linux-known-failures.txt --out e2e-shards/summary.md --max-skipped 25
+          # The full Linux run expects 28 permanent skips: 10 Windows-only, 9 LIVE-only,
+          # 5 opt-in, and 4 BBMX-1d cells where the stubbed state shows no card.
+          # HOSTFLOW-07c adds 1 fixme for the wizard's missing Redis computer and zone prompt.
+          # Allow 2 extra skips above the expected total of 29.
+          node tools/ci/compare-e2e-failures.mjs "${args[@]}" --baseline tools/ci/e2e-linux-known-failures.txt --out e2e-shards/summary.md --max-skipped 31
 
       # A shard job that ended in anything but success (a build step failed, the runner died, the job timed out) fails the verdict, even if
       # the reports that did arrive look clean.
