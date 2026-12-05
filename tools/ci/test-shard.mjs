@@ -69,8 +69,7 @@ const jobText = (name) => {
   assert.ok(m, `${name} is a job of ci.yml`)
   return m[1]
 }
-for (const job of ['go-tests', 'go-race']) {
-  const t = jobText(job)
+function checkMatrix(job, t) {
   const mat = /shard: \[([^\]]*)\]/.exec(t)
   assert.ok(mat, `${job}: has a shard matrix`)
   const n = mat[1].split(',').length
@@ -80,7 +79,20 @@ for (const job of ['go-tests', 'go-race']) {
   assert.ok(ofs.every((x) => x === n), `${job}: every --of is ${n} (found ${ofs})`)
   assert.ok(t.includes('name: ' + job + ' (${{ matrix.shard }}/' + n + ')'), `${job}: job name shows /${n}`)
 }
+for (const job of ['go-tests', 'go-race', 'linux-tests']) checkMatrix(job, jobText(job))
+for (const job of ['go-tests', 'go-race', 'linux-tests']) {
+  const text = jobText(job)
+  const badCount = text.replace('--of 4', '--of 3')
+  assert.notEqual(text, badCount, `${job}: shard-count mutant changes the file`)
+  assert.throws(() => checkMatrix(job, badCount), `${job}: reject planner/matrix mismatch`)
+  assert.throws(() => checkMatrix(job, text.replace('shard: [1, 2, 3, 4]', 'shard: [1, 2, 4]')), `${job}: reject missing matrix leg`)
+}
 assert.match(jobText('go-race'), /--weights tools\/ci\/go-race-shard-weights\.json/, 'go-race uses its own weights')
+assert.match(jobText('linux-tests'), /--weights tools\/ci\/go-race-shard-weights\.json/, 'linux-tests shares calibrated Linux weights')
+// A partial refresh must never limit the planner to packages present in the weights.
+const unknownPlan = split(['m/known', 'm/new'], { 'm/known': 100 }, 2, 2)
+assert.deepEqual(unknownPlan.flatMap(s => s.packages).sort(), ['m/known', 'm/new'])
+assert.deepEqual(unknownPlan.map(s => s.load), [100, 2])
 // The local pipeline keys step settings on the step name, so a renamed shard step must be renamed there too.
 const local = fs.readFileSync(path.join(here, '..', '..', '.github', 'local-ci.yml'), 'utf8')
 const goTestsN = /--of (\d+)/.exec(jobText('go-tests'))[1]

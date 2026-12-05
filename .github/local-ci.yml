@@ -33,6 +33,7 @@ jobs:
         "Pipe server tests (BL-301)": powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/ci/watch-test-windows.ps1 -Log "{log}" -StopFile "{stop}"
         "Locator tests (BL-302)": powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/ci/watch-test-windows.ps1 -Log "{log}" -StopFile "{stop}"
         "Shutdown RPC tests (BL-303)": powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/ci/watch-test-windows.ps1 -Log "{log}" -StopFile "{stop}"
+    # Compare/regeneration stays with the sole exe build; package-checks needs no overrides.
     package:
       step-watch:
         "Go - build and root test with the tauri_sidecar tag": powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/ci/watch-test-windows.ps1 -Log "{log}" -StopFile "{stop}"
