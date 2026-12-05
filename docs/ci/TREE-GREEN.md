@@ -1,0 +1,17 @@
+# Reusing a full CI result on master
+
+A promotion PR runs `ci.yml` on GitHub's test merge of the promotion branch into master. The real merge usually has a different commit SHA and the same Git tree. On a push to `refs/heads/master`, CI can reuse the PR's full result and finish in about a minute instead of 6–9 minutes, subject to runner queues and GitHub API latency. [GitHub pull request event reference](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request)
+
+PRs, develop pushes, scheduled runs, manual runs and the local runner keep their existing job selection. A source proof comes from a successful first attempt of a PR into master or a full push to master. A develop push omits the committed-web comparison, and a partial rerun can inherit results from a previous attempt.
+
+The lookup checks the most recent 40 successful PR and push runs of `ci.yml` in the seven-day window. It matches the complete checked-out Git tree, SHA-256 of the committed bytes of `.github/workflows/ci.yml` and `.github/local-ci.yml`, and the base used by the Linux lint diff. The PR uses the test merge's first parent as its lint base. A master push qualifies when its previous head is the first parent of the pushed commit, so the old result covers the same diff. Missing, stale, unreadable or contradictory evidence, missing credentials and GitHub API errors fall back to the normal run. If verification fails after lookup has skipped the heavy jobs, `build` fails.
+
+## Read the proof
+
+Open the Actions run summary for the source link, or download `tree-proof` with `gh run download <run-id> --name tree-proof`. GitHub retains the artifact for 14 days. Its `tree-proof.json` includes the schema, tree and lint base, checked-out commit, run ID and attempt, event and ref, both file hashes, each upstream job result, and the creation time. A full proof has `full: true` and every upstream job succeeded. A reuse receipt has `full: false` and `reused_from`, the ID of the full proof's run. Only a full proof can supply reuse.
+
+The release manager checks the receipt against the release commit's Git tree and confirms that the referenced run is still successful and has a matching full proof. Its audit record names the green `ciRun` and, for reuse, `ciReusedFrom`. A normal green run may have no artifact. A receipt with invalid evidence stops the release. If a full rerun leaves an earlier receipt in place, the release manager checks the current attempt's own successful `build` before accepting it. [GitHub workflow attempt jobs API](https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run-attempt)
+
+## Disable reuse
+
+Set the GitHub Actions repository variable `CI_DISABLE_TREE_REUSE` to `true` before the next master push or rerun. Remove the variable or set it to `false` to enable reuse again. A run that has already skipped its heavy jobs must finish verification or be rerun with reuse disabled.

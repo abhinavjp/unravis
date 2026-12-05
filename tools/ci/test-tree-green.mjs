@@ -1,0 +1,189 @@
+import assert from 'node:assert/strict'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmdirSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { findProof, heavyJobs, makeProof } from './tree-green.mjs'
+
+const now = Date.parse('2026-12-06T12:00:00Z')
+const hour = 3600_000
+const root = fileURLToPath(new URL('../../', import.meta.url))
+const hash = (type, input) => execFileSync('git', ['hash-object', '-t', type, '--stdin'], { cwd: root, input, encoding: 'utf8' }).trim()
+const treeFor = content => hash('tree', Buffer.concat([
+  Buffer.from('100644 file.txt\0'),
+  Buffer.from(hash('blob', content), 'hex'),
+]))
+const tree = treeFor('one byte: x\n')
+const byteDifferent = treeFor('one byte: y\n')
+assert.notEqual(tree, byteDifferent)
+const base = 'b'.repeat(40)
+const source = {
+  event: 'pull_request', ref: 'refs/pull/12/merge', run_id: '42', run_attempt: 1,
+  base, tree, commit: 'c'.repeat(40), workflow_sha256: 'd'.repeat(64), local_ci_sha256: 'e'.repeat(64),
+}
+const current = { ...source, event: 'push', ref: 'refs/heads/master', run_id: '90', commit: '9'.repeat(40) }
+const needs = Object.fromEntries([...heavyJobs, 'changes', 'linux-gates'].map(job => [job, { result: 'success' }]))
+needs.changes.outputs = { code: 'true', run_go: 'true', selected: 'false' }
+const full = makeProof(source, needs, undefined, now - hour)
+assert.equal(full.full, true)
+assert.deepEqual(Object.keys(full.jobs).sort(), [...heavyJobs, 'changes', 'linux-gates'].sort())
+
+const head = 'a'.repeat(40)
+const run = {
+  id: 42, run_attempt: 1, path: '.github/workflows/ci.yml', event: 'pull_request',
+  status: 'completed', conclusion: 'success', head_sha: head, created_at: new Date(now - 2 * hour).toISOString(),
+}
+const commit = { sha: source.commit, tree: { sha: tree }, parents: [{ sha: base }, { sha: head }] }
+const api = {
+  runs: async () => [run],
+  proof: async () => full,
+  run: async () => run,
+  commit: async () => commit,
+}
+const lookup = (context = {}, adapter = {}, verifyId) => findProof({ ...current, ...context }, { ...api, ...adapter }, now, verifyId)
+const withProof = (fields) => ({ proof: async () => ({ ...full, ...fields }) })
+const no = async (name, context, adapter, verifyId) => {
+  const result = await lookup(context, adapter, verifyId)
+  assert.equal(result.reuse, false, name)
+  assert.ok(result.reason, name)
+}
+assert.deepEqual(await lookup(), { reuse: true, proof_run: '42', tree })
+assert.equal((await lookup({}, {}, '42')).proof_run, '42', 'verify accepts the named run')
+assert.equal((await lookup({}, { run: async () => ({ ...run, head_sha: source.commit }) })).reuse, true, 'API can identify the PR merge SHA')
+const masterSource = { ...full, event: 'push', ref: 'refs/heads/master' }
+const pushRun = { ...run, event: 'push', head_branch: 'master', head_sha: source.commit }
+assert.equal((await lookup({}, { runs: async () => [pushRun], run: async () => pushRun, proof: async () => masterSource })).reuse, true)
+
+await no('one byte of the checked-out tree differs', { tree: byteDifferent })
+await no('workflow hash differs', {}, withProof({ workflow_sha256: 'f'.repeat(64) }))
+await no('local CI hash differs', {}, withProof({ local_ci_sha256: 'f'.repeat(64) }))
+await no('lint base differs', { base: 'f'.repeat(40) })
+await no('stale proof', {}, withProof({ created: new Date(now - 169 * hour).toISOString() }))
+await no('future proof', {}, withProof({ created: new Date(now + hour).toISOString() }))
+await no('stale run', {}, { run: async () => ({ ...run, created_at: new Date(now - 169 * hour).toISOString() }) })
+await no('non-full proof', {}, withProof({ full: false, reused_from: '5' }))
+await no('a claimed full proof must have every job', {}, withProof({ jobs: { ...full.jobs, 'linux-tests': 'skipped' } }))
+await no('no artifact', {}, { proof: async () => null })
+await no('API failure', {}, { runs: async () => { throw new Error('HTTP 503') } })
+await no('unparseable proof', {}, { proof: async () => JSON.parse('{') })
+await no('run no longer green', {}, { run: async () => ({ ...run, conclusion: 'failure' }) }, '42')
+await no('named run vanished', {}, { run: async () => { throw new Error('HTTP 404') } }, '42')
+await no('named proof points to current run', {}, {}, '90')
+await no('a rerun cannot attest its earlier attempt', {}, { run: async () => ({ ...run, run_attempt: 2 }) })
+await no('proof tree differs from source commit in GitHub', {}, { commit: async () => ({ ...commit, tree: { sha: byteDifferent } }) }, '42')
+await no('PR commit does not belong to the source run', {}, { run: async () => ({ ...run, head_sha: base }) })
+await no('develop push is never a source', {}, { runs: async () => [{ ...pushRun, head_branch: 'develop' }] })
+
+for (const [event, ref] of [
+  ['schedule', 'refs/heads/master'], ['workflow_dispatch', 'refs/heads/master'],
+  ['pull_request', 'refs/pull/12/merge'], ['push', 'refs/heads/develop'],
+]) {
+  let called = false
+  await no(`${event} ${ref}`, { event, ref }, { runs: async () => { called = true; return [run] } })
+  assert.equal(called, false, 'an ineligible event must not query GitHub')
+}
+await no('repository switch disables reuse', { disabled: true })
+await no('local runner executes its own checks', { local: true })
+
+const other = { ...run, id: 41 }
+const two = (previous) => ({
+  runs: async () => [run, other],
+  run: async id => Number(id) === 42 ? run : other,
+  proof: async id => Number(id) === 42 ? full : { ...full, run_id: '41', ...previous },
+})
+assert.equal((await lookup({}, two({}))).proof_run, '42', 'agreeing candidates choose the newest')
+assert.equal((await lookup({}, two({ tree: byteDifferent }))).proof_run, '42', 'other trees do not conflict')
+await no('two candidates for the same tree disagree about its workflow', {}, two({ workflow_sha256: 'f'.repeat(64) }))
+await no('two candidates for the same tree disagree about a full result', {}, two({ jobs: { ...full.jobs, web: 'failure' } }))
+
+for (const outputs of [{ code: 'false' }, { run_go: 'false' }, { selected: 'true' }, { selected: '' }]) {
+  assert.equal(makeProof(source, { ...needs, changes: { result: 'success', outputs: { ...needs.changes.outputs, ...outputs } } }, undefined, now), null)
+}
+for (const job of heavyJobs) {
+  assert.equal(makeProof(source, { ...needs, [job]: { result: 'skipped' } }, undefined, now), null, job)
+}
+assert.equal(makeProof({ ...source, run_attempt: 2 }, needs, undefined, now), null, 'partial rerun cannot create a source proof')
+const reuseNeeds = { ...needs, ...Object.fromEntries(heavyJobs.map(job => [job, { result: 'skipped' }])) }
+const receipt = makeProof(current, reuseNeeds, '42', now)
+assert.equal(receipt.full, false)
+assert.equal(receipt.reused_from, '42')
+assert.throws(() => makeProof(current, needs, '42', now), /expected job results/)
+
+const cli = fileURLToPath(new URL('tree-green.mjs', import.meta.url))
+assert.match(JSON.parse(execFileSync(process.execPath, [cli, 'lookup'], {
+  cwd: root, encoding: 'utf8',
+  env: { ...process.env, GH_TOKEN: '', CI_DISABLE_TREE_REUSE: '', LOCAL_CI_RUNNER: '', GITHUB_EVENT_NAME: 'push', GITHUB_REF: 'refs/heads/master' },
+})).reason, /token is missing/)
+
+const scratch = mkdtempSync(join(tmpdir(), 'test-tree-green-'))
+const output = join(scratch, 'output')
+const artifact = join(scratch, 'tree-proof.json')
+const rev = name => execFileSync('git', ['rev-parse', name], { cwd: root, encoding: 'utf8' }).trim()
+try {
+  const env = {
+    ...process.env, GH_TOKEN: '', CI_DISABLE_TREE_REUSE: '', LOCAL_CI_RUNNER: '',
+    GITHUB_EVENT_NAME: 'pull_request', GITHUB_REF: 'refs/pull/12/merge', GITHUB_BASE_REF: 'master',
+    GITHUB_SHA: rev('HEAD'), GITHUB_RUN_ID: '42', GITHUB_RUN_ATTEMPT: '1',
+    GITHUB_OUTPUT: output, RUNNER_TEMP: scratch, CI_REUSE: '', CI_NEEDS: JSON.stringify(needs),
+  }
+  execFileSync(process.execPath, [cli, 'verify-and-write'], { cwd: root, env })
+  assert.equal(readFileSync(output, 'utf8'), 'written=true\n')
+  const written = JSON.parse(readFileSync(artifact, 'utf8'))
+  assert.equal(written.full, true)
+  assert.equal(written.tree, rev('HEAD^{tree}'))
+  const rejected = spawnSync(process.execPath, [cli, 'verify-and-write'], {
+    cwd: root, encoding: 'utf8',
+    env: { ...env, GITHUB_EVENT_NAME: 'push', GITHUB_REF: 'refs/heads/master', CI_REUSE: 'true', CI_PROOF_RUN: '41' },
+  })
+  assert.equal(rejected.status, 1, 'build verification fails without credentials')
+  assert.match(rejected.stderr, /read token/)
+} finally {
+  rmSync(output, { force: true })
+  rmSync(artifact, { force: true })
+  rmdirSync(scratch)
+}
+
+// Match the workflow's actual jobs and proof steps so adding or bypassing a job requires updating the protocol.
+const ci = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8').replaceAll('\r\n', '\n')
+const block = (text, name) => text.split(new RegExp(`^  ${name}:\n`, 'm'))[1]?.split(/^  [\w-]+:/m)[0] ?? ''
+function wiring(text) {
+  const build = block(text, 'build')
+  const changes = block(text, 'changes')
+  const gated = [...text.split(/^jobs:\n/m)[1].matchAll(/^  ([\w-]+):\n/gm)]
+    .map(match => match[1]).filter(job => !['changes', 'build', 'linux-gates'].includes(job))
+  assert.deepEqual(gated.sort(), [...heavyJobs].sort())
+  const needsLine = build.match(/^    needs: \[(.+)\]$/m)?.[1].split(', ').sort()
+  assert.deepEqual(needsLine, [...heavyJobs, 'changes', 'linux-gates'].sort(), 'build needs all proof jobs')
+  for (const job of heavyJobs) {
+    assert.match(block(text, job), /^    if: .* && needs\.changes\.outputs\.reuse != 'true' \}\}$/m, job)
+    const env = job.toUpperCase().replaceAll('-', '_')
+    assert.ok(build.includes(`${env}: \${{ needs.${job}.result }}`), job)
+    assert.match(build, new RegExp(`"${job}=\\$${env}:\\$want(?:go)?"`), job)
+  }
+  assert.match(changes, /id: tree_green\n        if: \$\{\{ github\.event_name == 'push' && github\.ref == 'refs\/heads\/master' \}\}/)
+  assert.match(changes, /if answer="\$\(node tools\/ci\/tree-green\.mjs lookup\)"/)
+  for (const output of ['reuse', 'proof_run']) assert.ok(changes.includes(`${output}: \${{ steps.tree_green.outputs.${output} }}`))
+  assert.match(build, /name: Verify reused CI or write full CI tree proof\n        if: \$\{\{ steps\.tree_checkout\.outcome == 'success' \}\}/)
+  assert.match(build, /id: tree_proof\n        continue-on-error: \$\{\{ needs\.changes\.outputs\.reuse != 'true' \}\}/)
+  assert.match(build, /run: node tools\/ci\/tree-green\.mjs verify-and-write/)
+  assert.match(build, /CI_PROOF_RUN: \$\{\{ needs\.changes\.outputs\.proof_run \}\}/)
+  assert.match(build, /Upload the CI tree proof\n        if: \$\{\{ steps\.tree_proof\.outputs\.written == 'true' \}\}\n        id: tree_upload\n        continue-on-error: \$\{\{ needs\.changes\.outputs\.reuse != 'true' \}\}/)
+  assert.match(build, /Require a receipt for reused CI\n        if: \$\{\{ needs\.changes\.outputs\.reuse == 'true' && steps\.tree_upload\.outcome != 'success' \}\}/)
+  assert.match(build, /name: tree-proof\n.*\n          if-no-files-found: error\n          retention-days: 14/)
+  assert.match(block(text, 'linux-lint'), /base="\$\(git rev-parse --verify HEAD\^1\)" \|\| exit 1\n            golangci-lint run --new-from-rev="\$base"/)
+}
+wiring(ci)
+for (const [before, after] of [
+  [" && needs.changes.outputs.reuse != 'true'", ''],
+  [" && github.ref == 'refs/heads/master' }}\n        shell: bash\n        env:\n          GH_TOKEN:", ' }}\n        shell: bash\n        env:\n          GH_TOKEN:'],
+  ['node tools/ci/tree-green.mjs verify-and-write', 'echo bypassed'],
+  ["id: tree_proof\n        continue-on-error: ${{ needs.changes.outputs.reuse != 'true' }}", 'id: tree_proof\n        continue-on-error: true'],
+  [', desktop-sidecar, linux-lint', ', linux-lint'],
+  ['git rev-parse --verify HEAD^1', 'git rev-parse --verify origin/master'],
+]) {
+  const mutant = ci.replace(before, after)
+  assert.notEqual(mutant, ci)
+  assert.throws(() => wiring(mutant), before)
+}
+console.log('CI tree proof: ok')

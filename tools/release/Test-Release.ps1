@@ -428,6 +428,8 @@ try {
 }
 finally { if (Test-Path -LiteralPath $cmRoot) { Remove-Item -LiteralPath $cmRoot -Recurse -Force -ErrorAction SilentlyContinue } }
 
+& (Join-Path $PSScriptRoot 'Test-TreeGreen.ps1')
+
 if ($script:failures.Count -gt 0) {
     Write-Host ''
     Write-Host "Release self-test FAILED: $($script:failures.Count) of $($script:checks) check(s)."

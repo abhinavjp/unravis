@@ -94,4 +94,6 @@ Notes, stated plainly:
 
 ### Promote, release and verify
 
-From a promotion pull request to a verified release took 38 to 56 min. Ideas, not done: re-run only failed jobs, run the first verify check at once instead of after a wait, reuse the package artifact in `release.yml`, poll faster. Pinning tree equality between develop and master needs a decision from nachi.
+From a promotion pull request to a verified release took 38 to 56 min. Ideas, not done: re-run only failed jobs, run the first verify check at once instead of after a wait, reuse the package artifact in `release.yml`, poll faster.
+
+Master pushes can reuse the same full CI workflow's green result for an identical Git tree, matching lint base and both CI file hashes. The proof must be at most seven days old, and `build` and the release manager re-verify it. See [CI tree proof](TREE-GREEN.md) for the proof format and disable switch.

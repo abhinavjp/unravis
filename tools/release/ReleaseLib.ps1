@@ -1036,6 +1036,109 @@ function Select-PinnedCommit([string[]]$Commits, $Runs, [switch]$LastGreen) {
     return [pscustomobject]@{ Status = 'waiting'; Commit = $null; Why = "CI on master head is $head" }
 }
 
+function Get-CiEvidenceJson([string]$Repo, [string]$Path) {
+    $result = Invoke-GhApi @("repos/$Repo/$Path")
+    if (-not $result.Ok -or $null -eq $result.Json) { throw "Could not read CI evidence from GitHub ($Path)." }
+    return $result.Json
+}
+
+function Get-CiTreeProof([string]$Repo, [string]$Run) {
+    $list = Get-CiEvidenceJson $Repo "actions/runs/$Run/artifacts?name=tree-proof&per_page=100"
+    if ($list.artifacts -isnot [array] -or $list.total_count -ne $list.artifacts.Count) { throw "CI run $Run returned an invalid artifact list." }
+    $proof = @($list.artifacts | Where-Object { $_.name -ceq 'tree-proof' })
+    if ($proof.Count -eq 0) { return $null }
+    if ($proof.Count -ne 1 -or $proof[0].expired -isnot [bool] -or $proof[0].expired -or
+        [string]$proof[0].size_in_bytes -notmatch '^\d{1,5}$' -or $proof[0].size_in_bytes -lt 1 -or $proof[0].size_in_bytes -gt 32768) {
+        throw "CI run $Run has an ambiguous, expired or invalid tree-proof artifact."
+    }
+    $temp = [IO.Path]::GetFullPath([IO.Path]::GetTempPath())
+    $dir = [IO.Path]::GetFullPath((Join-Path $temp ('unravis-tree-proof-' + [guid]::NewGuid().ToString('N'))))
+    if ((Split-Path -Parent $dir).TrimEnd('\', '/') -ne $temp.TrimEnd('\', '/')) { throw 'Invalid CI proof download directory.' }
+    New-Item -ItemType Directory -Path $dir | Out-Null
+    try {
+        $download = Invoke-GhCapture @('run', 'download', $Run, '--repo', $Repo, '--name', 'tree-proof', '--dir', $dir)
+        if ($null -eq $download) { throw "Could not download tree-proof for CI run $Run." }
+        try {
+            $file = Get-Item -LiteralPath (Join-Path $dir 'tree-proof.json') -ErrorAction Stop
+            if ($file.Length -gt 32768) { throw 'CI proof is too large.' }
+            $text = Get-Content -LiteralPath $file.FullName -Raw -ErrorAction Stop
+            if ($text -notmatch '^\s*\{') { throw 'CI proof must be a JSON object.' }
+            $json = ConvertFrom-Json -InputObject $text -ErrorAction Stop
+        } catch { throw "CI run $Run has an unreadable tree-proof.json." }
+        if ($json.schema -ne 1 -or $json.full -isnot [bool]) {
+            throw "CI run $Run has an invalid tree-proof.json."
+        }
+        return $json
+    } finally {
+        Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
+# Returns the full source run ID when a green master run reused CI. A run with no artifact predates the proof or ran full CI.
+function Get-CiReuseEvidence([string]$Root, [string]$Repo, [string]$Run, [string]$Commit) {
+    if ($Run -cnotmatch '^[1-9][0-9]{0,19}\z' -or $Commit -cnotmatch '^[0-9a-f]{40}\z') { throw 'Invalid CI run ID or release commit.' }
+    $proof = Get-CiTreeProof $Repo $Run
+    if ($null -eq $proof -or ($proof.full -eq $true -and -not $proof.PSObject.Properties['reused_from'])) { return $null }
+    $source = [string]$proof.reused_from
+    if ($proof.full -ne $false -or $source -cnotmatch '^[1-9][0-9]{0,19}\z' -or $source -eq $Run) {
+        throw "CI run $Run has an invalid reused_from value."
+    }
+    $tree = & git -C $Root rev-parse "${Commit}^{tree}"
+    if ($LASTEXITCODE -ne 0 -or "$tree" -cnotmatch '^[0-9a-f]{40}$' -or $proof.tree -cne "$tree" -or $proof.commit -cne $Commit) {
+        throw "CI run $Run tree proof does not match the release commit $Commit."
+    }
+    $base = & git -C $Root rev-parse "${Commit}^1"
+    if ($LASTEXITCODE -ne 0 -or "$base" -cnotmatch '^[0-9a-f]{40}$' -or $proof.base -cne "$base") {
+        throw "CI run $Run tree proof does not match the release commit's lint base."
+    }
+    $current = Get-CiEvidenceJson $Repo "actions/runs/$Run"
+    if ([string]$current.id -cne $Run -or [string]$proof.run_id -cne $Run -or $proof.run_attempt -lt 1 -or
+        $current.status -cne 'completed' -or $current.conclusion -cne 'success' -or $current.path -cnotmatch '^\.github/workflows/ci\.yml(?:@.+)?$' -or
+        $current.head_sha -cne $Commit -or $current.event -cne 'push' -or $current.head_branch -cne 'master' -or
+        $proof.event -cne 'push' -or $proof.ref -cne 'refs/heads/master') {
+        throw "CI run $Run tree proof does not identify the successful master push and attempt."
+    }
+    if ($current.run_attempt -gt $proof.run_attempt) {
+        # An all-jobs rerun with reuse disabled can leave the earlier receipt behind. The current attempt
+        # must itself have passed build with the reuse step skipped. An inherited build proves nothing here.
+        $attempt = Get-CiEvidenceJson $Repo "actions/runs/$Run/attempts/$($current.run_attempt)/jobs?per_page=100"
+        $build = @($attempt.jobs | Where-Object {
+            $_.name -ceq 'build' -and $_.status -ceq 'completed' -and $_.conclusion -ceq 'success' -and
+            [string]$_.run_id -ceq $Run -and $_.head_sha -ceq $Commit
+        })
+        $verify = @($build | ForEach-Object { $_.steps } | Where-Object { $_.name -ceq 'Verify reused CI or write full CI tree proof' })
+        if ($attempt.jobs -is [array] -and $attempt.total_count -eq $attempt.jobs.Count -and
+            $build.Count -eq 1 -and $verify.Count -eq 1 -and $verify[0].conclusion -ceq 'skipped') { return $null }
+    }
+    if ($current.run_attempt -ne $proof.run_attempt) { throw "CI run $Run tree proof is from a different attempt." }
+    $original = Get-CiTreeProof $Repo $source
+    $runInfo = Get-CiEvidenceJson $Repo "actions/runs/$source"
+    if (-not $original -or $original.full -ne $true -or $original.PSObject.Properties['reused_from'] -or
+        [string]$original.run_id -cne $source -or [string]$runInfo.id -cne $source -or $original.run_attempt -ne 1 -or $runInfo.run_attempt -ne 1 -or
+        $runInfo.status -cne 'completed' -or $runInfo.conclusion -cne 'success' -or $runInfo.path -cnotmatch '^\.github/workflows/ci\.yml(?:@.+)?$') {
+        throw "CI run $Run reused run $source, which has no successful full CI proof."
+    }
+    if ($original.tree -cne "$tree" -or $original.base -cne "$base" -or
+        $proof.workflow_sha256 -cnotmatch '^[0-9a-f]{64}$' -or $proof.local_ci_sha256 -cnotmatch '^[0-9a-f]{64}$' -or
+        $original.workflow_sha256 -cne $proof.workflow_sha256 -or $original.local_ci_sha256 -cne $proof.local_ci_sha256) {
+        throw "CI run $Run and full CI run $source disagree on the tree, workflow hashes or lint base."
+    }
+    if ($original.commit -cnotmatch '^[0-9a-f]{40}\z' -or $original.event -cne $runInfo.event) {
+        throw "Full CI run $source has an invalid proof commit or event."
+    }
+    $sourceCommit = Get-CiEvidenceJson $Repo "git/commits/$($original.commit)"
+    $parents = @($sourceCommit.parents)
+    $sourcePush = $original.event -ceq 'push' -and $original.ref -ceq 'refs/heads/master' -and
+        $runInfo.head_branch -ceq 'master' -and $runInfo.head_sha -ceq $original.commit
+    $sourcePr = $original.event -ceq 'pull_request' -and $original.ref -cmatch '^refs/pull/\d+/merge$' -and
+        $parents.Count -eq 2 -and $runInfo.head_sha -cin @($original.commit, $parents[1].sha)
+    if ($sourceCommit.sha -cne $original.commit -or $sourceCommit.tree.sha -cne "$tree" -or
+        $parents.Count -eq 0 -or $parents[0].sha -cne "$base" -or (-not $sourcePush -and -not $sourcePr)) {
+        throw "Full CI run $source does not identify the checked-out commit and tree."
+    }
+    return $source
+}
+
 # Pure. Is the unfinished release in state.json the one to continue? Same rule Release.ps1 always used, kept here so the bootstrap
 # (which pins a commit) and the run (which chooses the version) cannot disagree.
 function Get-ResumePlan($State, [string]$AskedChannel, [string]$Version, [string[]]$Tags, [bool]$CheckOnly) {
@@ -1915,15 +2018,17 @@ function Save-CiRunLog([string]$Repo, [string]$RunId, [string]$Tag, [string]$Kin
 }
 
 # The GitHub Actions run ids this release's audit entries name (release.yml = built, verify-release.yml = verified or verify-failed),
-# newest of each, for entries written since $Since. Returns @{ release; verify } with '' for a missing one.
-function Get-ReleaseAuditRuns([string]$AuditPath, [string]$Version, [datetime]$Since) {
-    $r = @{ release = ''; verify = '' }
+# newest of each, for entries written since $Since. CI evidence must be for the released commit.
+function Get-ReleaseAuditRuns([string]$AuditPath, [string]$Version, [datetime]$Since, [string]$Commit = '') {
+    $r = @{ ci = ''; release = ''; verify = '' }
     if (-not $Version -or -not (Test-Path -LiteralPath $AuditPath)) { return $r }
     foreach ($l in (Get-Content -LiteralPath $AuditPath -Tail 600)) {
         if (-not $l) { continue }
         try { $e = $l | ConvertFrom-Json } catch { continue }
-        if ($e.version -ne $Version -or "$($e.run)" -notmatch '^\d{1,20}$') { continue }
+        if ($e.version -ne $Version) { continue }
         try { if (([datetime]$e.ts).ToUniversalTime() -lt $Since.ToUniversalTime()) { continue } } catch { continue }
+        if ($e.event -eq 'ci-green' -and $Commit -and $e.commit -eq $Commit -and "$($e.ciRun)" -match '^\d{1,20}$') { $r.ci = "$($e.ciRun)" }
+        if ("$($e.run)" -notmatch '^\d{1,20}$') { continue }
         if ($e.event -eq 'built') { $r.release = "$($e.run)" }
         elseif ($e.event -eq 'verified' -or $e.event -eq 'verify-failed') { $r.verify = "$($e.run)" }
     }
@@ -1954,9 +2059,10 @@ function Save-ReleaseRunLogs([string]$Repo, [string]$Dir, [string]$AuditPath, [s
     try {
         if ($Version -notmatch '^\d[0-9A-Za-z.+-]{0,40}$') { return }
         $tag = "v$Version"; $logDir = Get-ReleaseLogDir $Dir; $end = [DateTime]::UtcNow.AddSeconds($BudgetSec)
-        $ids = Get-ReleaseAuditRuns $AuditPath $Version $Since
+        $ids = Get-ReleaseAuditRuns $AuditPath $Version $Since $Commit
         $todo = [System.Collections.Generic.List[object]]::new()
-        if ($Commit -match '^[0-9a-f]{7,40}$') {
+        if ($ids.ci) { $todo.Add(@{ kind = 'ci'; id = $ids.ci }) }
+        elseif ($Commit -match '^[0-9a-f]{7,40}$') {
             $runs = @(); try { $js = Invoke-GhCapture @('run', 'list', '--repo', $Repo, '--workflow', 'ci.yml', '--commit', $Commit, '--limit', '10', '--json', 'databaseId,conclusion') 30; if ($js) { $runs = @($js | ConvertFrom-Json) } } catch {}
             $pick = $runs | Where-Object { $_.conclusion -eq 'success' } | Select-Object -First 1
             if (-not $pick) { $pick = $runs | Select-Object -First 1 }
