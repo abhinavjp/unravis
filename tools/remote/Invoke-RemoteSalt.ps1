@@ -407,12 +407,13 @@ switch ($Action) {
     'LogPull' {
         Assert-Target
         $e = Test-PullPath $Path $script:Cfg; if ($e) { Deny $e }
+        # No -Retcode on the pull: this master refuses --retcode-passthrough (28 Nov, BG-SRV-UK-01). Every piece is checked by its own length, offset and SHA-256 instead.
         $chunk = $ChunkKB * 1024
         $dir = Join-Path (Get-RemoteHome) 'bundles'
         $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
         if ($DryRun) {
             $c0 = New-PullChunkCommand $Path 0 $chunk $true
-            $remote = New-SaltRemoteCommand 'salt' @($Target, 'cmd.run', $c0, 'shell=powershell') $script:Cfg (Get-SaltWait) -Retcode
+            $remote = New-SaltRemoteCommand 'salt' @($Target, 'cmd.run', $c0, 'shell=powershell') $script:Cfg (Get-SaltWait)
             Write-Host "[LogPull] READ-ONLY. Would copy $Path from $Target in $ChunkKB KB pieces (at most $MaxMB MB) to $dir and check its SHA-256$(if ($Path -match '(?i)\.zip\z') { ', then fetch its manifest and compare' })."
             Write-Host ("  ssh " + ((New-SshArgs $script:Cfg $remote) -join ' ')); Write-Host '  (dry run: nothing was sent)'; return
         }
@@ -429,7 +430,7 @@ switch ($Action) {
                 $offset = [long]0; $size = [long]-1; $want = ''; $pieces = 0
                 while ($size -lt 0 -or $offset -lt $size) {
                     $cmd = New-PullChunkCommand $RemotePath $offset $chunk ($pieces -eq 0)
-                    $remote = New-SaltRemoteCommand 'salt' @($Target, 'cmd.run', $cmd, 'shell=powershell') $script:Cfg (Get-SaltWait) -Retcode
+                    $remote = New-SaltRemoteCommand 'salt' @($Target, 'cmd.run', $cmd, 'shell=powershell') $script:Cfg (Get-SaltWait)
                     $r = Invoke-Planned "pull piece $($pieces + 1) of $leaf from $Target (offset $offset)" $remote '' -NoAudit
                     $val = ''
                     try { $obj = $r.Out | ConvertFrom-Json; $val = [string]($obj.PSObject.Properties | Select-Object -First 1).Value } catch { $val = '' }

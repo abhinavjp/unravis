@@ -557,6 +557,11 @@ if ($FailInstall) {
     Check 'an old request without args still approves' ($r.Code -eq 0 -and $r.Out.Contains('CHANGING THE SERVER'))
     $r = Run @('-Action', 'LogPull', '-Target', 'web01', '-Path', 'C:\ProgramData\Unravis\snapshots\case-1.zip')
     Check 'dry run pull' ($r.Code -eq 0 -and $r.Out.Contains('Would copy') -and $r.Out.Contains('nothing was sent'))
+    Check 'dry run pull has no retcode flag (this master refuses it)' (-not $r.Out.Contains('retcode-passthrough'))
+    foreach ($verb in 'BlackboxShow', 'BlackboxHistory', 'BlackboxStatus') {
+        $r = Run @('-Action', $verb, '-Target', 'web01')
+        Check "dry run $verb has no retcode flag (this master refuses it)" ($r.Code -eq 0 -and $r.Out.Contains('nothing was sent') -and -not $r.Out.Contains('retcode-passthrough'))
+    }
     $r = Run @('-Action', 'LogPull', '-Target', 'web01', '-Path', 'C:\ProgramData\Unravis\bb-20261126-11.ndjson')
     Check 'pull refuses a recording' ($r.Code -ne 0 -and $r.Out.Contains('REFUSED'))
 

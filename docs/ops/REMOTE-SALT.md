@@ -109,7 +109,7 @@ Needs `unravis-blackbox.exe` (with `config` and `bundle`, B5 and B8) installed o
   A stopped SQL service loads them at its next start. The write outcome reports whether the SQL service restarted.
 - A change fails loudly: Salt runs with `--retcode-passthrough` and the command ends with the recorder's exit code, so a refused
   change or a rollback exits non-zero. The hint then says to check `BlackboxShow` and `BlackboxHistory`.
-- This master refuses `--retcode-passthrough` for the SQL verbs. Success comes from the
+- This master refuses `--retcode-passthrough` for the SQL verbs, the read verbs (`BlackboxShow`, `BlackboxHistory`, `BlackboxStatus`, `BlackboxSqlStatus`) and `LogPull` (each pull piece is checked by length, offset and SHA-256 instead). Success comes from the
   output text (`GRANT-OK` for grant, `REVOKE-OK` for revoke, and the recorder's `--json` line for the other SQL verbs) and
   anything unrecognised fails. `grantsql` prints `GRANT-OK` only if the login holds exactly `CONNECT SQL`, `VIEW ANY DATABASE` and
   `VIEW SERVER [PERFORMANCE] STATE` (state `G`) and no server role (direct server rights only; database-level mappings are not checked). The request stores the recipe SHA-256, the hash covers it, and
