@@ -52,6 +52,8 @@ type handler struct {
 	tests        connectionTestLimiter
 	adds         connectionTestLimiter
 	proofs       connectionTestLimiter
+	// returns limits POST /api/ui/returned (the page that pressed Update asking whether the app is back).
+	returns connectionTestLimiter
 	// launchTries is the one-time /launch link's own limiter, apart from proofs,
 	// so a flood on one route cannot lock out the other.
 	launchTries connectionTestLimiter
@@ -90,6 +92,8 @@ type handler struct {
 	// code is where internal/codeapi hangs the code-mode handler (nil: the code routes answer 503, see code_mount.go).
 	code  *CodeMount
 	power *power.Policy
+	// pageReturned is told when a page that was open before an update restart reaches this copy (POST /api/ui/returned); nil when nobody listens.
+	pageReturned func()
 	// trim limits the forced memory return after a slow request (see power_trim.go).
 	trim memoryTrimmer
 
@@ -112,6 +116,10 @@ type Option func(*handler)
 // Home and Case home as it does in live mode. Only the capture-only demo cases
 // set it; plain --demo never does.
 func WithCaptureCases() Option { return func(h *handler) { h.captureCases = true } }
+
+// WithPageReturned sets what runs when a page that was open before an update restart reaches this copy again, so the app does not open a
+// second page for it (docs/ui/update-restart-flow.md). It runs on the request's goroutine and must not block.
+func WithPageReturned(fn func()) Option { return func(h *handler) { h.pageReturned = fn } }
 
 func WithPower(p *power.Policy) Option {
 	return func(h *handler) {
@@ -140,6 +148,7 @@ func New(repo audit.Repository, assets fs.FS, token string, demo bool, options .
 	h.tests.limit = connectionTestsPerWindow
 	h.adds.limit = sourceAddsPerWindow
 	h.proofs.limit = sessionProofsPerWindow
+	h.returns.limit = returnProofsPerWindow
 	h.launchTries.limit = launchTriesPerWindow
 	h.clientLogs.limit = clientLogPerMinute
 	for _, option := range options {
@@ -197,6 +206,7 @@ const (
 	connectionTestsPerWindow = 10
 	sourceAddsPerWindow      = 20
 	sessionProofsPerWindow   = 600
+	returnProofsPerWindow    = 120
 	launchTriesPerWindow     = 600
 	connectionTestWindow     = time.Minute
 )

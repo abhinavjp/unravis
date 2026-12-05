@@ -1,0 +1,259 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+const { loadTypeScript } = require('./helpers/loadTs.cjs');
+
+// After "Update now" the page that pressed it must not stay stuck on "Installing" next to "Unravis has stopped" (owner screenshot, rc.78).
+// It waits for the app to come back at its own address and reloads onto the new version; when the app came back somewhere else it says
+// "opened in a new window". docs/ui/update-restart-flow.md has the whole flow.
+
+const root = path.join(__dirname, '..');
+const flush = () => new Promise((resolve) => setImmediate(resolve));
+const netError = () => new TypeError('Failed to fetch');
+const launched = { status: 'available', latest: '1.3.0', current: '1.2.0', url: '', install: { state: 'launched', version: '1.3.0' } };
+
+function setup(t, api) {
+  const doc = { visibilityState: 'visible', hasFocus: () => true, addEventListener() {}, removeEventListener() {} };
+  const reloads = { count: 0 };
+  globalThis.document = doc;
+  globalThis.window = { addEventListener() {}, removeEventListener() {}, location: { reload() { reloads.count += 1; } } };
+  globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 5_000_000 });
+  const core = loadTypeScript('src/lib/livenessCore.ts');
+  core.resetLiveness();
+  const mod = loadTypeScript('src/lib/updateState.svelte.ts', { './api': { api }, './updateCheck': { updatePreviewNow: () => '' } });
+  const tick = async (ms) => { let left = ms; do { const step = Math.min(left, 250); t.mock.timers.tick(step); await flush(); left -= step; } while (left > 0); };
+  return { mod, core, reloads, tick, done() { core.resetLiveness(); t.mock.timers.reset(); delete globalThis.document; delete globalThis.window; delete globalThis.localStorage; } };
+}
+
+/** An app that has quit: the status read fails. `probe` is what the "is it back" call answers. */
+function quitApp(probe) {
+  const state = { alive: true, probes: 0, probe };
+  return {
+    state,
+    api: {
+      updateInstall: async () => launched,
+      updateStatus: async () => { if (!state.alive) throw netError(); return launched; },
+      probeReturn: async () => { state.probes += 1; return state.probe(); },
+    },
+  };
+}
+
+async function launchAndLose(h, app) {
+  await h.mod.startUpdateInstall();
+  app.state.alive = false;
+  await h.tick(6000); // two missed looks: the page knows the app is gone
+}
+
+test('stuck Installing: the app quit and came back at the same address, so the page reloads itself once', async (t) => {
+  const app = quitApp(async () => 'down');
+  const h = setup(t, app.api);
+  try {
+    await launchAndLose(h, app);
+    assert.equal(h.mod.appLink.gone, true);
+    assert.equal(h.mod.restart.phase, 'restarting', 'while it waits, the page says restarting, not stopped');
+    app.state.probe = async () => 'back';
+    await h.tick(2000);
+    assert.equal(h.reloads.count, 1);
+    await h.tick(10_000);
+    assert.equal(h.reloads.count, 1, 'reloads once, not in a loop');
+  } finally { h.done(); }
+});
+
+test('Installing and "Unravis has stopped" at once: no stopped or earlier-run banner while the update restart is expected', async (t) => {
+  const app = quitApp(async () => 'down');
+  const h = setup(t, app.api);
+  try {
+    await launchAndLose(h, app);
+    h.core.noteCheckUnreachable(); // the 20-second light check failing
+    h.core.noteUnreachable(); h.core.noteUnreachable(); h.core.noteUnreachable();
+    h.core.noteRefused(); // the new run answers with another session
+    const live = h.core.livenessSnapshot();
+    assert.equal(live.stopped, false);
+    assert.equal(live.earlier, false);
+  } finally { h.done(); }
+});
+
+test('token safety: the page stops sending its session from the first lost read, and only a proved copy lifts that', async (t) => {
+  const app = quitApp(async () => 'down');
+  const h = setup(t, app.api);
+  try {
+    await h.mod.startUpdateInstall();
+    assert.equal(h.core.sessionHeld(), false, 'while the app is alive the page talks to it as usual');
+    app.state.alive = false;
+    await h.tick(3000); // one lost read
+    assert.equal(h.core.sessionHeld(), true, 'the old address may be taken by another program: nothing goes there with the token');
+    await h.tick(6000);
+    assert.equal(h.mod.restart.phase, 'restarting');
+    assert.equal(h.core.sessionHeld(), true);
+    app.state.probe = async () => 'back';
+    await h.tick(2000);
+    assert.equal(h.reloads.count, 1);
+    assert.equal(h.core.sessionHeld(), false, 'lifted only after the app proved it holds the session');
+  } finally { h.done(); }
+});
+
+test('token safety: an answer at the old address that cannot prove itself is never reloaded onto, and the page stays on hold', async (t) => {
+  const app = quitApp(async () => 'down');
+  const h = setup(t, app.api);
+  try {
+    await launchAndLose(h, app);
+    app.state.probe = async () => 'refused';
+    await h.tick(2000);
+    assert.equal(h.reloads.count, 0);
+    assert.equal(h.mod.restart.phase, 'newWindow');
+    assert.equal(h.core.sessionHeld(), true, 'still nothing is sent to whatever is there');
+  } finally { h.done(); }
+});
+
+test('token safety: a changed version seen at the address does not reload the page unless the app proves itself', async (t) => {
+  for (const answer of ['down', 'refused']) {
+    const h = setup(t, { probeReturn: async () => answer });
+    try {
+      h.mod.noteAppVersion('1.2.0', 'aaa');
+      h.mod.noteAppVersion('1.3.0', 'bbb');
+      await flush(); await flush();
+      assert.equal(h.reloads.count, 0, answer + ' is not a proof');
+    } finally { h.done(); }
+  }
+});
+
+test('the app came back on another address: the page says a new window opened and does not reload', async (t) => {
+  const app = quitApp(async () => 'down');
+  const h = setup(t, app.api);
+  try {
+    await launchAndLose(h, app);
+    app.state.probe = async () => 'refused'; // another run answers here
+    await h.tick(2000);
+    assert.equal(h.mod.restart.phase, 'newWindow');
+    assert.equal(h.reloads.count, 0);
+    const before = app.state.probes;
+    await h.tick(20_000);
+    assert.equal(app.state.probes, before, 'it stops asking once it knows');
+  } finally { h.done(); }
+});
+
+test('nothing answers for 90 seconds: the page stops waiting and says a new window opened', async (t) => {
+  const app = quitApp(async () => 'down');
+  const h = setup(t, app.api);
+  try {
+    await launchAndLose(h, app);
+    await h.tick(60_000);
+    assert.equal(h.mod.restart.phase, 'restarting', 'still within the wait');
+    await h.tick(40_000);
+    assert.equal(h.mod.restart.phase, 'newWindow', 'the modal never stays stuck');
+    assert.equal(h.reloads.count, 0);
+  } finally { h.done(); }
+});
+
+test('Check again after "opened in a new window" looks for the app at this address once more', async (t) => {
+  const app = quitApp(async () => 'down');
+  const h = setup(t, app.api);
+  try {
+    await launchAndLose(h, app);
+    await h.tick(100_000);
+    assert.equal(h.mod.restart.phase, 'newWindow');
+    app.state.probe = async () => 'back';
+    await h.mod.checkAppAgain();
+    assert.equal(h.mod.restart.phase, 'restarting');
+    await h.tick(2000);
+    assert.equal(h.reloads.count, 1);
+  } finally { h.done(); }
+});
+
+test('a background tab still follows the restart: it uses plain timers, not the visible-only poll', async (t) => {
+  const app = quitApp(async () => 'down');
+  const h = setup(t, app.api);
+  try {
+    globalThis.document.visibilityState = 'hidden';
+    await launchAndLose(h, app);
+    assert.equal(h.mod.restart.phase, 'restarting');
+    app.state.probe = async () => 'back';
+    await h.tick(2000);
+    assert.equal(h.reloads.count, 1);
+  } finally { h.done(); }
+});
+
+test('the app was back before the page looked: a newer version on the same address reloads the page', async (t) => {
+  let reply = launched;
+  const calls = [];
+  const h = setup(t, {
+    updateInstall: async () => launched,
+    updateStatus: async () => reply,
+    probeReturn: async () => { calls.push('probe'); return 'back'; },
+  });
+  try {
+    await h.mod.startUpdateInstall();
+    reply = { status: 'latest', latest: '1.3.0', current: '1.3.0', url: '', install: { state: 'idle', version: '' } };
+    await h.tick(3000);
+    await flush();
+    assert.equal(h.reloads.count, 1);
+    assert.deepEqual(calls, ['probe'], 'it tells the app a page is here first, so no second page opens');
+  } finally { h.done(); }
+});
+
+test('the update did not happen (same version, not launched): the page goes back to normal and never reloads', async (t) => {
+  let reply = launched;
+  const h = setup(t, { updateInstall: async () => launched, updateStatus: async () => reply, probeReturn: async () => 'back' });
+  try {
+    await h.mod.startUpdateInstall();
+    reply = { ...launched, install: { state: 'failed', version: '1.3.0', error: 'x' } };
+    await h.tick(3000);
+    assert.equal(h.reloads.count, 0);
+    assert.equal(h.mod.restart.phase, 'none');
+    h.core.noteCheckUnreachable();
+    assert.equal(h.core.livenessSnapshot().stopped, true, 'a real stop is reported again once the restart is no longer expected');
+  } finally { h.done(); }
+});
+
+test('an update applied while nobody watched: a changed version on the light check reloads this old page', async (t) => {
+  const h = setup(t, { probeReturn: async () => 'back' });
+  try {
+    h.mod.noteAppVersion('1.2.0', 'aaa');
+    h.mod.noteAppVersion('1.2.0', 'aaa');
+    await flush();
+    assert.equal(h.reloads.count, 0, 'the same version is no reason to reload');
+    h.mod.noteAppVersion('1.3.0', 'bbb');
+    await flush(); await flush();
+    assert.equal(h.reloads.count, 1);
+    h.mod.noteAppVersion('1.4.0', 'ccc');
+    await flush(); await flush();
+    assert.equal(h.reloads.count, 1, 'once per page');
+  } finally { h.done(); }
+});
+
+test('readReturnStatus: a 2xx is the app, a 401 is another run, anything else is not yet', () => {
+  const { readReturnStatus } = loadTypeScript('src/lib/updateLink.ts');
+  assert.equal(readReturnStatus(200), 'back');
+  assert.equal(readReturnStatus(204), 'back');
+  assert.equal(readReturnStatus(401), 'refused');
+  assert.equal(readReturnStatus(404), 'down');
+  assert.equal(readReturnStatus(502), 'down');
+});
+
+test('the restarting words are one sentence shared by the bar and the window', () => {
+  const link = loadTypeScript('src/lib/updateLink.ts');
+  const { UPD_TEXT } = loadTypeScript('src/lib/copy/updatesCopy.ts');
+  assert.equal(link.RESTARTING_NOTE, UPD_TEXT.restartingSub);
+});
+
+test('updatePhase: a page left behind by the restart says restarted, whatever the last reply said', () => {
+  const { updatePhase, chipState } = loadTypeScript('src/lib/updatesPage.ts');
+  assert.equal(updatePhase(launched, false), 'installing');
+  assert.equal(updatePhase(launched, false, true), 'restarted');
+  assert.notEqual(chipState(launched, true).pip, 'busy', 'the top bar chip stops saying Updating');
+});
+
+test('wiring: the update window, the bar and the header read the restart state, and the page reports itself to the app', () => {
+  const panel = fs.readFileSync(path.join(root, 'src/components/UpdatesPanel.svelte'), 'utf8');
+  assert.match(panel, /restart\.phase === 'newWindow'/);
+  assert.match(panel, /data-view=\{view\}/);
+  assert.match(panel, /view === 'moved'/);
+  const bar = fs.readFileSync(path.join(root, 'src/components/UpdateBanner.svelte'), 'utf8');
+  assert.match(bar, /restart\.phase === 'restarting'/);
+  const header = fs.readFileSync(path.join(root, 'src/components/AppHeader.svelte'), 'utf8');
+  assert.match(header, /chipState\(updates\.reply, restart\.phase === 'newWindow'\)/);
+  const api = fs.readFileSync(path.join(root, 'src/lib/api.ts'), 'utf8');
+  assert.match(api, /'\/ui\/returned'/);
+});
