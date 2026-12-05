@@ -96,6 +96,8 @@ export async function runPath(page, side, fixture, steps, { gate, builtUrl, cont
         })) throw new Error('Control is actionable');
       } else if (step.action === 'fill') {
         await item.fill(step.value, { timeout });
+        // A person leaves the box after typing, so the change is committed (fill alone only fires input).
+        await item.dispatchEvent('change', undefined, { timeout });
       } else if (step.action === 'select') {
         await item.waitFor({ state: 'attached', timeout });
         const optionIndex = await item.evaluate((option) => option.index, undefined, { timeout });
@@ -136,10 +138,11 @@ export function watchBuilt(page) {
     return { method: request.method(), url: url.origin + url.pathname };
   };
   page.on('pageerror', (error) => errors.push(error.message));
-  page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
+  // A failed resource is reported with its URL by the request list below; the console line has no URL. The silent telemetry POST is not the screen.
+  page.on('console', (message) => { if (message.type() === 'error' && !/^Failed to load resource/.test(message.text())) errors.push(message.text()); });
   page.on('requestfailed', (request) => requests.push({ ...requestInfo(request), error: request.failure()?.errorText }));
   page.on('response', (response) => {
-    if (response.status() >= 400) requests.push({ ...requestInfo(response.request()), status: response.status() });
+    if (response.status() >= 400 && new URL(response.url()).pathname !== '/api/client-log') requests.push({ ...requestInfo(response.request()), status: response.status() });
   });
   return { errors, requests };
 }

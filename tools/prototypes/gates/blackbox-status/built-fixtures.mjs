@@ -67,6 +67,39 @@ export async function configureBuilt(page, fixture, url) {
     }
     return route.fulfill({ status: 501, json: { error: 'No fidelity fixture for ' + request.method() + ' ' + address.pathname } });
   });
+  let stopped = false;
+  for (const [path, body, flag] of [['this-pc/snapshot', { dir: snap.folder + '\\snapshots\\status-2026-12-03-1616.json', bytes: 2048, recordings: 1, logs: 0 }], ['this-pc/stop', { ok: true, started: false }, true], ['this-pc/start', { ok: true, started: true }, false]]) {
+    await page.route('**/api/blackbox/' + path, async (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      if (flag !== undefined) stopped = flag;
+      return route.fulfill({ json: body });
+    });
+  }
+  await page.route('**/api/connections/test', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    return outcome === 'pass' ? route.fulfill({ json: { databases: [] } }) : route.fulfill({ status: 401, json: { error: plain, code: reasonCode } });
+  });
+  // What to record: the saved choice lives in the fixture, so a save is read back the way the recorder would answer.
+  const records = {};
+  await page.route(/\/api\/blackbox\/this-pc\/record(\?.*)?$/, async (route) => {
+    const request = route.request();
+    if (request.method() === 'POST') {
+      const body = request.postDataJSON();
+      records[body.area] = body;
+      return route.fulfill({ json: { ok: true, changed: true, wrote: true, added: body.tick ?? [], removed: body.untick ?? [], customTicks: (body.tick?.length ?? 0) + (body.untick?.length ?? 0) > 0 } });
+    }
+    const response = await route.fetch();
+    const view = await response.json();
+    const area = new URL(request.url()).searchParams.get('area') ?? view.area;
+    const saved = records[area];
+    if (!saved) return route.fulfill({ response, json: view });
+    const changes = (saved.tick?.length ?? 0) + (saved.untick?.length ?? 0);
+    const catalog = await (await route.fetch({ url: new URL('/api/blackbox/items', request.url()).href, method: 'GET' })).json();
+    const start = catalog.areas?.[area]?.startingPoints?.find((point) => point.id === saved.startingPoint)?.itemIds ?? view.selected ?? [];
+    const selected = [...new Set([...start, ...(saved.tick ?? [])])].filter((id) => !(saved.untick ?? []).includes(id));
+    return route.fulfill({ response, json: { ...view, startingPoint: changes ? 'custom' : saved.startingPoint, basedOn: saved.startingPoint, custom: changes > 0, changes, selected } });
+  });
+  await page.route('**/api/local/open-folder', async (route) => route.fulfill({ json: { opened: true } }));
   const { stubWorld } = await import('../../../e2e/support/bbStatus.ts');
   const world = await stubWorld(page, kind, { ok: outcome === 'pass', reasonCode, plain });
   for (const [endpoint, json] of [
@@ -85,7 +118,7 @@ export async function configureBuilt(page, fixture, url) {
     if (!response.ok()) return route.fulfill({ response });
     const json = await response.json();
     const pc = json.thisPc ?? json;
-    const running = prob !== 'service' && !many;
+    const running = prob !== 'service' && !many && !stopped;
     const sqlChanged = !world.failed && world.sent.includes('sqlSetup');
     const sqlOn = sqlChanged || fine && !sqlDenied;
     const currentRedis = !world.failed && world.sent.includes('redisCredential') ? 'ok' : redisState;
@@ -93,7 +126,7 @@ export async function configureBuilt(page, fixture, url) {
     Object.assign(pc, {
       name: who === 'pc' ? hostName : pc.name, folder: snap.folder,
       recorderVersion: snap.version, programVersion: snap.version, running,
-      sqlInstalled: true, sqlRunning: sqlOn, sqlShowGrant: sqlDenied && !sqlChanged,
+      sqlInstalled: sqlOn || sqlDenied, sqlRunning: sqlOn, sqlShowGrant: sqlDenied && !sqlChanged,
       sqlState: sqlOn ? 'ok' : sqlDenied && !sqlChanged ? 'needs-grant' : 'waiting',
       sqlLastOK: sqlOn ? snap.lastSample : undefined,
       redisState: currentRedis, redisHasCredential: currentRedis === 'ok' || currentRedis === 'password-refused',
@@ -103,7 +136,8 @@ export async function configureBuilt(page, fixture, url) {
     });
     if (pc.settings) {
       Object.assign(pc.settings, { name: pc.name, intervalSeconds: snap.intervalSeconds, keepDays: snap.keepDays,
-        maxGB: snap.maxGB, minFreePercent: snap.minFreePercent, timeZone: snap.timeZone });
+        maxGB: snap.maxGB, minFreePercent: snap.minFreePercent, timeZone: snap.timeZone,
+        targets: [{ kind: 'service', name: 'Tailscale' }], logPaths: ['C:\\inetpub\\logs\\LogFiles'] });
       if (currentRedis === 'not-installed') delete pc.settings.redis;
       else pc.settings.redis = { ...pc.settings.redis, port: 6379, profile: 'standard' };
       if (currentMongo === 'not-installed') delete pc.settings.mongo;
@@ -121,11 +155,13 @@ export async function configureBuilt(page, fixture, url) {
       item.recorderHost = snap.host;
       item.recorderName = hostName;
       if (item.thisPc) item.location = snap.folder;
-      const state = prob === 'service' ? 'stopped' : many ? 'disk-low' : 'running';
+      const state = prob === 'service' || stopped ? 'stopped' : many ? 'disk-low' : 'running';
       item.state = { ...item.state, state, tone: running ? 'good' : 'bad',
         label: running ? 'Recording' : prob === 'service' ? 'Not running' : 'Stopped' };
       const { folder, timeZone, minFreePercent, freeGB, ...facts } = snap;
-      item.facts = { ...facts, name: hostName, state,
+      // After a setup the recorder has just read again, so its last reading is the moment of the prototype's clock.
+      const reread = outcome === 'pass' && ['sqlSetup', 'redisCredential', 'mongoCredential', 'redisCheck', 'mongoCheck'].some((key) => world.sent.includes(key));
+      item.facts = { ...facts, ...(reread ? { lastSample: '2026-12-03T12:16:00Z' } : {}), name: hostName, state,
         freePercent: many ? 8 : snap.freePercent, freeGB: many ? 41 : freeGB,
         gaps: fine ? 2 : snap.gaps, longestGapSeconds: fine ? 180 : snap.longestGapSeconds,
         sql: { enabled: sqlOn || sqlDenied, state: sqlOn ? 'on' : sqlDenied ? 'denied' : 'off',

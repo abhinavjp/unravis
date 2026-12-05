@@ -37,6 +37,8 @@ function measure(scope, config) {
   };
   function visit(node) {
     if (node.nodeType === Node.TEXT_NODE) {
+      // A textarea keeps its text as a child in one page and as a value in the other. Its value is compared as a field instead.
+      if (node.parentElement?.tagName === 'TEXTAREA') return;
       const value = mask(node.nodeValue, node.parentElement);
       const editableText = node.parentElement.isContentEditable;
       if (getComputedStyle(node.parentElement).whiteSpace.startsWith('pre')) {
@@ -134,7 +136,30 @@ function measure(scope, config) {
   const type = scope.closest('[popover],[role=tooltip]') ? 'popover' :
     modal ? (modal.matches(config.drawer || ':not(*)') ? 'drawer' : 'dialog') :
       scope.closest(config.drawer || ':not(*)') ? 'drawer' : 'page';
+  // Computed style and size of every classed element, keyed by tag, id, classes and occurrence, so the same element can be compared on both sides.
+  const styles = [];
+  if (!config.crawl) {
+    const props = ['display', 'flexDirection', 'flexWrap', 'justifyContent', 'alignItems', 'gap', 'paddingTop', 'paddingRight', 'paddingBottom',
+      'paddingLeft', 'marginTop', 'marginBottom', 'fontSize', 'fontWeight', 'lineHeight', 'color', 'backgroundColor', 'borderTopWidth',
+      'borderTopColor', 'borderRadius', 'textAlign', 'textTransform', 'letterSpacing', 'maxWidth', 'overflowY'];
+    const counts = new Map();
+    for (const node of scope.querySelectorAll('*')) {
+      if (node.closest('svg') || node.matches('option,script,style') || !visible(node)) continue;
+      const ignored = new Set(config.ignoreClasses ?? []);
+      const classes = [...node.classList].filter((name) => !/^svelte-/u.test(name) && !ignored.has(name)).sort().join('.');
+      if (!classes && !node.id) continue;
+      const base = node.tagName.toLowerCase() + (node.id && !classes ? '#' + node.id : '') + (classes ? '.' + classes : '');
+      const n = counts.get(base) ?? 0;
+      counts.set(base, n + 1);
+      const css = getComputedStyle(node);
+      const rect = node.getBoundingClientRect();
+      const entry = { key: base + '[' + n + ']', size: [Math.round(rect.width), Math.round(rect.height)] };
+      for (const prop of props) entry[prop] = css[prop];
+      styles.push(entry);
+    }
+  }
   return {
+    styles,
     title: clean(screen?.innerText) || headings[0]?.text || config.title || document.title,
     screen: config.key, headings, lines, rawLines, crawlLines, type, scrollAreas: scrolls.length,
     actionVisible,
@@ -174,6 +199,8 @@ export async function inspect(page, config) {
   const matches = page.locator(config.selector).filter({ visible: true });
   const container = config.last ? matches.last() : matches.first();
   if (!await container.count()) return null;
+  // A one-shot flash or fade must not decide a measured colour: both sides are read with motion off.
+  await page.evaluate(() => { if (document.adoptedStyleSheets.some((sheet) => sheet.__gateNoMotion)) return; const sheet = new CSSStyleSheet(); sheet.__gateNoMotion = true; sheet.replaceSync('*, *::before, *::after { animation: none !important; transition: none !important; }'); document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]; });
   let session = sessions.get(page);
   if (!session) {
     session = await page.context().newCDPSession(page);
@@ -211,7 +238,8 @@ export async function inspect(page, config) {
   }
   const fields = controls.filter((control) => control.field).map((control) => ({
     label: control.name, type: control.type, required: control.required, readonly: control.readonly,
-    placeholder: control.placeholder, invalid: control.invalid,
+    placeholder: control.placeholder, invalid: control.invalid === 'true' ? 'true' : null,
+    ...(control.tag === 'TEXTAREA' ? { value: control.value } : {}),
     options: control.tag === 'SELECT'
       ? controls.filter((option) => option.select === control.index && option.role === 'option')
         .map(({ name, disabled, selected }) => ({ name, disabled, selected })) : undefined
@@ -263,8 +291,34 @@ export function structuralDiff(proto, built) {
   compare('visible text lines', proto.lines, built.lines);
   compare('nested scroll areas', proto.scrollAreas, built.scrollAreas);
   compare('action row visible at 390', proto.actionVisible, built.actionVisible);
+  differences.push(...styleDiffs(proto.styles ?? [], built.styles ?? []));
   for (const region of new Set([...Object.keys(proto.regions), ...Object.keys(built.regions)])) {
     compare(region + ' bounding box', proto.regions[region], built.regions[region], 'INFO');
   }
   return differences;
+}
+
+// Same element (tag, id, classes, occurrence) on both sides: its computed style and size must match. Elements only one side has are information.
+function styleDiffs(protoStyles, builtStyles) {
+  const builtByKey = new Map(builtStyles.map((entry) => [entry.key, entry]));
+  const found = [];
+  const onlyProto = [];
+  for (const a of protoStyles) {
+    const b = builtByKey.get(a.key);
+    if (!b) { onlyProto.push(a.key); continue; }
+    builtByKey.delete(a.key);
+    for (const prop of Object.keys(a)) {
+      if (prop === 'key' || prop === 'size') continue;
+      if (a[prop] !== b[prop]) found.push({ element: a.key, property: prop, proto: a[prop], built: b[prop] });
+    }
+    if (Math.abs(a.size[0] - b.size[0]) > 3 || Math.abs(a.size[1] - b.size[1]) > 3) {
+      found.push({ element: a.key, property: 'size', proto: a.size.join('x'), built: b.size.join('x') });
+    }
+  }
+  const out = [];
+  if (found.length) out.push({ kind: 'element styles (' + found.length + ')', proto: found.slice(0, 60).map(({ element, property, proto }) => element + ' ' + property + ': ' + proto),
+    built: found.slice(0, 60).map(({ element, property, built }) => element + ' ' + property + ': ' + built), severity: 'FAIL' });
+  if (onlyProto.length) out.push({ kind: 'classed elements only in the prototype', proto: onlyProto.slice(0, 40), built: null, severity: 'INFO' });
+  if (builtByKey.size) out.push({ kind: 'classed elements only in the built screen', proto: null, built: [...builtByKey.keys()].slice(0, 40), severity: 'INFO' });
+  return out;
 }

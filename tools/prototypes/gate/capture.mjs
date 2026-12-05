@@ -69,6 +69,7 @@ async function captureSide(browser, side, gate, state, viewport, builtUrl, share
       const diagnostics = side === 'built' ? watchBuilt(active) : null;
       const result = await runPath(active, side, state.fixture, state.path, { gate, builtUrl });
       await active.evaluate(() => document.fonts.ready);
+      await active.mouse.move(0, 0); // no hover state in either screenshot
       const snapshot = await readScreen(active, gate, side);
       const image = await active.screenshot({ animations: 'disabled' });
       return { result, snapshot, image, diagnostics: structuredClone(diagnostics) };

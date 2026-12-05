@@ -66,10 +66,10 @@ const containers = {
       actionRow: 'div:has(> button)', regions: { header: '.row-top', body: 'p', footer: 'div:has(> button)' } }
   ],
   built: [
-    { key: 'status', selector: builtDialog, last: true, screenTitle: '[data-area-headline]', dataSelectors: '.bb-facts dd,.bbs-line',
+    { key: 'status', selector: builtDialog, last: true, ignoreClasses: ['in-card'], screenTitle: '[data-area-headline]', dataSelectors: '.facts dd,.card-line,.checked,#hsub,summary .chip,#cap-say,#cap-based,.cap-status',
       actionRow: '.shell-foot', regions: { header: '.shell-head', body: '.shell-body', footer: '.shell-foot' } },
-    { key: 'list-row', selector: builtRow, drawer: '[role=dialog][aria-label=Blackbox],aside',
-      dataSelectors: '.bb-note:nth-of-type(2),.bb-note:nth-of-type(3)', actionRow: '.bb-actions',
+    { key: 'list-row', selector: builtRow, drawer: '.blackbox-drawer',
+      dataSelectors: '.bb-row > p', actionRow: '.bb-actions',
       regions: { header: '.bb-row-head', body: '.bb-note', footer: '.bb-actions' } }
   ]
 };
@@ -97,9 +97,18 @@ export const hooks = {
     }, fixture);
   },
   async settle(page, side, step) {
-    if (side === 'proto' && step.action !== 'observe') await page.clock.fastForward(500);
+    if (side === 'proto' && step.action !== 'observe') {
+      await page.clock.fastForward(500);
+      // The prototype swallows a click made under 400 ms after its last render (a double-click guard). A person waits longer than the faked clock does.
+      await page.evaluate('typeof ui !== "undefined" && (ui.t = -1e9)');
+    }
     if (side === 'built') await page.locator('[aria-busy=true]:visible').first()
       .waitFor({ state: 'hidden', timeout: 2500 }).catch(() => {});
+    if (side === 'built') {
+      // The picker asks the recorder what it can record a moment after its card opens, so give that request time to start.
+      if (/recording|Redis|MongoDB|Recorder|Done|Save|What to record|Check connection/.test(step.name)) await page.waitForTimeout(150);
+      await page.getByText(/^Reading what the recorder can record/).first().waitFor({ state: 'hidden', timeout: 5000 }).catch(() => {});
+    }
   },
   stepKind(control) {
     if (['help', 'g-help'].includes(control.action)) return 'help';
@@ -148,10 +157,15 @@ export const hooks = {
     }
     await drawer.getByRole('button', { name: 'Open status: ' + hostName, exact: true }).waitFor({ timeout: 10000 });
   },
-  async click(page, side, fixture, step) {
+  async click(page, side, fixture, step, item) {
     if (side !== 'built' || step.role !== 'button' || step.name !== 'Open status: ' + hostName) return false;
-    const { openStatus } = await import('../../../e2e/support/bbStatus.ts');
-    await openStatus(page, hostName);
+    // Plain clicks only: the gate must not depend on a helper that tracks the app's own markup.
+    await item.click();
+    const tour = page.locator('section.tour-pop[role="dialog"]');
+    if (await tour.waitFor({ state: 'visible', timeout: 1500 }).then(() => true, () => false)) {
+      await tour.getByRole('button', { name: 'Skip tour' }).click();
+    }
+    await page.locator(builtDialog).last().waitFor({ state: 'visible', timeout: 10000 });
     return true;
   },
   unreproducible: builtLimit
