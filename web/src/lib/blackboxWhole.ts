@@ -78,11 +78,11 @@ export function validateMongo(f: MongoWhole, ctx: WholeContext): WholeProblem | 
 
 export type Outcome =
   | { r: 'ok' }
-  | { r: 'rejected'; why: string; field?: string }
+  | { r: 'rejected'; why: string; field?: string; code?: string }
   /** The server did not answer: the details may still be saved, untested. */
-  | { r: 'unreachable'; why: string }
+  | { r: 'unreachable'; why: string; code?: string }
   /** Signed in, but the login cannot read what the recorder reads. */
-  | { r: 'noaccess'; why: string };
+  | { r: 'noaccess'; why: string; code?: string };
 
 const UNREACHABLE_CODES = ['cannot_reach', 'host_not_found', 'timeout', 'blocked_address', 'network'];
 const NOACCESS_CODES = ['permission_missing', 'too_many_rights'];
@@ -90,9 +90,9 @@ const NOACCESS_CODES = ['permission_missing', 'too_many_rights'];
 /** An answer of the app's own check (Redis, or a saved SQL or MongoDB connection) as one of the four outcomes. */
 export function outcomeOfAnswer(a: CheckConnectionAnswer): Outcome {
   if (a.ok) return { r: 'ok' };
-  if (UNREACHABLE_CODES.includes(a.reasonCode)) return { r: 'unreachable', why: a.plain };
-  if (NOACCESS_CODES.includes(a.reasonCode)) return { r: 'noaccess', why: a.plain };
-  return { r: 'rejected', why: a.plain };
+  if (UNREACHABLE_CODES.includes(a.reasonCode)) return { r: 'unreachable', why: a.plain, code: a.reasonCode };
+  if (NOACCESS_CODES.includes(a.reasonCode)) return { r: 'noaccess', why: a.plain, code: a.reasonCode };
+  return { r: 'rejected', why: a.plain, code: a.reasonCode };
 }
 
 /** The code the SQL test route puts on a failed typed test (network and timeout are unreachable; everything else blocks the save). */

@@ -5,11 +5,12 @@ import { driveLetter, needsYou, type AreaCard } from './blackboxAreas';
 import { BBA_TEXT as A } from './copy/blackboxAreasCopy';
 import { DETAIL as T } from './copy/blackboxDetailCopy';
 import { FORM } from './copy/blackboxConnectionCopy';
+import { folderOfFile } from './blackboxFolderPath';
 import { GUIDE } from './copy/blackboxGuideCopy';
 import { button, screenFor, type Button, type Checked, type Mode, type Next, type Result, type Screen, type SessionState } from './blackboxDetail';
 import { copyStatusText, diskResult, folderOf, nextOf, noteFor, snapshotResult } from './blackboxStatusActions';
 import { checkSaved, connectionDraft, connectionFailure, connectionTestWords, saveConnection, testConnection, validateConnection, type PartialConnection } from './blackboxStatusConnection';
-import { guideKind, guideWords, type GuideId, type GuideKind, type GuideState } from './blackboxStatusGuide';
+import { guideKind, guideWords, startCode, stillLead, type GuideId, type GuideKind, type GuideState } from './blackboxStatusGuide';
 import type { WholeKind, WholeProblem } from './blackboxWhole';
 
 interface StatusHost {
@@ -174,7 +175,10 @@ export function statusRun(host: StatusHost, session: SessionState) {
           drafts[kind].password = '';
           editGuide(guided.id, { accepted: true, still: '' });
         } else {
-          editGuide(guided.id, { still: o.why, noteOffer: true });
+          // The card's reason before the first check is the baseline; later it is the reason of the check before.
+          const code = 'code' in o ? o.code : undefined;
+          const before = guide(guided.id).reason ?? startCode(guided.kind);
+          editGuide(guided.id, { still: o.why, noteOffer: true, lead: stillLead(before, code), reason: code });
           // The check can show the problem is a different one (the login is missing, not short of a right): read the recorder again and start the new step from its beginning.
           if (kind === 'sql') {
             await host.refresh();
@@ -246,7 +250,7 @@ export function statusRun(host: StatusHost, session: SessionState) {
         }
         case 'open-folder': case 'r-open': {
           const r = await openFolder({ path });
-          answer = r.opened ? { tone: 'good', lead: T.folderOpened, text: path } : { tone: 'bad', lead: T.failed, text: r.line };
+          answer = r.opened ? { tone: 'good', lead: T.folderOpened, text: b.key === 'r-open' ? folderOfFile(path) : path } : { tone: 'bad', lead: T.failed, text: r.line };
           if (b.key === 'r-open') answer.actions = snapshotResult(path).actions;
           break;
         }

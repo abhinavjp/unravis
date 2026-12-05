@@ -21,7 +21,7 @@
   {#if words.undone}<p class="g-still"><Icon kind="bad" /><span>{words.undone}</span></p>{/if}
   {#if words.count}<p class="g-count">{words.count}</p>{/if}
   <h4 class="g-title" id="g-h" tabindex="-1">{words.title}</h4>
-  {#if progress.still}<p class="g-still"><Icon kind="bad" /><span>{progress.still}</span></p>
+  {#if progress.still}<p class="g-still"><Icon kind="bad" /><span>{#if progress.lead}<strong>{progress.lead}</strong> {/if}{progress.still}</span></p>
   {:else if words.why}<p class="g-why">{words.why}</p>{/if}
   <p class="g-do">{words.instruction}</p>
   {#if words.help}

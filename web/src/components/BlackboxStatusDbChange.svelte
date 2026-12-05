@@ -3,6 +3,7 @@
   import type { WholeProblem } from '../lib/blackboxWhole';
   import { FORM as T } from '../lib/copy/blackboxConnectionCopy';
   import { DETAIL } from '../lib/copy/blackboxDetailCopy';
+  import { passwordWords } from '../lib/blackboxDbChangeWords';
   import Field from './BlackboxStatusField.svelte';
   import Saved from './BlackboxStatusSavedConnection.svelte';
 
@@ -12,10 +13,10 @@
     onPick: (value: ConnectionDraft) => void; onProblem: (p: WholeProblem) => void; onWhole: () => void;
   } = $props();
 
-  // Once a saved connection is picked the refusal is no longer about what is typed, so neither the label nor the hint speaks of it.
-  const refusedHere = $derived(refused && !draft.pick);
-  const password = $derived(refusedHere ? T.password : T.passwordOptional);
-  const pwHint = $derived(draft.savedPassword ? kind === 'redis' ? T.keptPassword : T.retypePassword : kind === 'redis' ? refusedHere ? T.redisRefused : T.redisPasswordHint : refusedHere ? T.mongoRefused : '');
+  // A saved connection that is picked or typed over is not about the refusal any more, so neither the label nor the hint speaks of it.
+  const words = $derived(passwordWords(kind, refused, draft));
+  const password = $derived(words.label);
+  const pwHint = $derived(words.hint);
   function paste(e: ClipboardEvent) {
     if (!/[\r\n]/.test(e.clipboardData?.getData('text') || '')) return;
     e.preventDefault();

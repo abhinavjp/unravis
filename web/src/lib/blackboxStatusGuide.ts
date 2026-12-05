@@ -8,7 +8,7 @@ import { BBA_TEXT } from './copy/blackboxAreasCopy';
 
 export type GuideId = 'sql' | 'redis' | 'mongo' | 'service';
 export type GuideKind = 'perm' | 'nologin' | 'auth' | 'rights' | 'stopped';
-export interface GuideState { step: 1 | 2; version: string; copied?: boolean; noteOffer?: boolean; still?: string; accepted?: boolean }
+export interface GuideState { step: 1 | 2; version: string; copied?: boolean; noteOffer?: boolean; still?: string; lead?: string; reason?: string; accepted?: boolean }
 
 export function guideId(card: AreaCard, mode: Mode, rec: RecorderMode, pc: ThisPc): GuideId | undefined {
   if (card.id === 'recorder' && rec === 'service') return 'service';
@@ -21,13 +21,22 @@ export function guideKind(id: GuideId, card: AreaCard): GuideKind {
   return id === 'service' ? 'stopped' : id === 'sql' ? card.word === T.noLogin ? 'nologin' : 'perm' : card.access === 'denied' ? 'rights' : 'auth';
 }
 
+/** The answer code each guide starts from: what the card said before the first "check again". */
+export const startCode = (k: GuideKind): string => ({ perm: 'permission_missing', nologin: 'windows_auth', rights: 'permission_missing', auth: 'login_refused', stopped: 'not_set_up' })[k];
+
+/** The lead before the server's sentence once "check again" still fails: the same reason as before, or a new one. */
+export function stillLead(before: string | undefined, now: string | undefined): string {
+  if (!now) return '';
+  return before === now ? G.stillNotFixed : G.newProblem;
+}
+
 export function guideWords(id: GuideId, k: GuideKind, g: GuideState, pc: ThisPc, scripts?: HelpScripts, user = '') {
   if (id === 'sql') {
     const source = pc.sqlGrantScript || scripts?.sql || '';
-    const script = source.split(/\r?\n/).filter((line) => !/^-- SQL Server 2019 or older/.test(line)).join('\n');
+    const script = source.split(/\r?\n/).filter((line) => !/^-- SQL Server 2019 (or|and) older/.test(line)).join('\n');
     const code = g.version === '2019' ? script.replaceAll('VIEW SERVER PERFORMANCE STATE', 'VIEW SERVER STATE') : script;
-    if (g.step === 2) return { done: g.copied ? G.copied : '', undone: g.copied === false ? G.notCopied : '', title: G.admin, instruction: G.adminRuns, help: G.ssms, helpText: G.ssmsHelp, script: code, fold: true, open: g.copied === false };
-    return { count: G.stepOne, title: k === 'nologin' ? G.sqlCreate : T.grant, why: k === 'nologin' ? G.sqlNoLogin : G.sqlNoRead, instruction: G.sqlCopy, script: code, fold: k === 'nologin', copyHint: G.sqlCopyHint, wrong: k === 'nologin' ? T.wholeHint.sql : undefined };
+    if (g.step === 2) return { done: g.copied ? G.copied : '', undone: g.copied === false ? G.notCopied : '', title: G.admin, instruction: G.adminRuns, help: G.ssms, helpText: G.ssmsHelp, script: code, small: code ? G.sqlOtherLogin : undefined, fold: true, open: g.copied === false };
+    return { count: G.stepOne, title: k === 'nologin' ? G.sqlCreate : T.grant, why: k === 'nologin' ? G.sqlNoLogin : G.sqlNoRead, instruction: G.sqlCopy, script: code, small: code ? G.sqlOtherLogin : undefined, fold: k === 'nologin', copyHint: G.sqlCopyHint, wrong: k === 'nologin' ? T.wholeHint.sql : undefined };
   }
   if (id === 'service') return { title: G.serviceTitle, why: G.serviceWhy, instruction: G.serviceHow, help: G.serviceHelp, helpText: G.serviceHelpText, script: G.serviceScript, copyHint: G.servicePaste };
   if (id === 'redis') return k === 'rights'

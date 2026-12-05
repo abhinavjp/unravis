@@ -48,5 +48,8 @@ export const GUIDE = {
   copyCommand: 'Copy command',
   selectScript: 'Select the script and copy it by hand.',
   next: 'Next',
-  check: 'I did it, check again'
+  check: 'I did it, check again',
+  sqlOtherLogin: 'If the recorder signs in with a SQL login, give these same rights to that login instead.',
+  stillNotFixed: 'Still not fixed.',
+  newProblem: 'New problem:'
 };

@@ -157,8 +157,8 @@ svg.t { width: 16px; height: 16px; flex: none; }
 .opt:has(input:checked) { border-color: var(--accent); background: var(--surface-2); }
 .opt-top { display: flex; align-items: center; gap: var(--space-2); font-weight: 600; }
 .opt small { color: var(--text-2); font-size: 12px; margin-left: 26px; }
-.fields { display: grid; gap: var(--space-3); }
-.fld { display: grid; gap: 4px; font-size: 13px; }
+.fields { display: grid; gap: var(--space-3); grid-template-columns: minmax(0, 1fr); }
+.fld { display: grid; gap: 4px; font-size: 13px; min-width: 0; }
 .fld input[type="text"], .fld input[type="password"], .fld select { min-height: 36px; padding: 4px 10px; background: var(--bg); border: 1px solid var(--control-line); border-radius: var(--radius-sm); }
 .fld input[aria-invalid="true"] { border-color: var(--bad); }
 .f-err { color: var(--bad); font-size: 12px; font-weight: 600; }
@@ -225,6 +225,9 @@ svg.t { width: 16px; height: 16px; flex: none; }
 .g-still svg, .g-done svg, .g-fixed svg { flex: none; width: 16px; height: 16px; margin-top: 2px; }
 .g-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
 .fold > summary { cursor: pointer; min-height: 36px; display: flex; align-items: center; font-size: 13px; color: var(--text-2); }
+.bb-more > summary { cursor: pointer; min-height: 36px; display: flex; align-items: center; width: fit-content; font-size: 13px; color: var(--text-2); }
+.bb-more > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.bb-more-acts { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
 .fold > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .gd .code { max-height: 200px; overflow: auto; }
 .fold.btnfold > summary { width: fit-content; min-height: 40px; padding: 4px 14px; border: 1px solid var(--control-line); border-radius: var(--radius-sm); color: var(--text); font-weight: 600; gap: 8px; }
@@ -661,7 +664,9 @@ function pChange(t, id) {
 }
 function pInput(t, id) {
   if (!PNL[id] || (t.id !== 'p-folders' && t.id !== 'p-counters')) return false;
-  pDraft(id)[t.id === 'p-folders' ? 'folders' : 'counters'] = t.value; pEdited(id); return true;
+  pDraft(id)[t.id === 'p-folders' ? 'folders' : 'counters'] = t.value; pEdited(id);
+  if (t.id === 'p-counters') { const row = t.closest('.wz-row'), c = row && row.querySelector('.cnt'); if (c) c.textContent = (pLines(pDraft(id).counters).length ? 1 : 0) + ' of 1'; }
+  return true;
 }
 /* pList returns the checks, pBad shows a failed one, pCommit saves. The save-your-changes confirm reuses all three. */
 function pList(id) {
@@ -855,26 +860,18 @@ function capSave(id) {
 /* ===== Guided help (CHANGE 5). One "fix steps" family, two skins: a step page inside the pop-up (SQL) and an inline card (Redis, MongoDB, service).
    It shows only while a check fails: all green costs 0 words. One step at a time. The next step comes only after "I did it, check again".
    run.gd keeps the step for the session. Scripts are the real texts of PR 664 (access.go, redisstatus_words.go, mongostatus_words.go). Placeholders only. ===== */
-const SQL_SCRIPTS = {
-  perm: [
-    '-- Run in SSMS as an admin. Safe to run again. Unravis never runs this for you.',
-    'GRANT VIEW SERVER PERFORMANCE STATE TO [' + SQLLOGIN + '];',
-    '-- SQL Server 2019 or older: change VIEW SERVER PERFORMANCE STATE to VIEW SERVER STATE.',
-    'GRANT VIEW ANY DATABASE TO [' + SQLLOGIN + '];'
-  ].join('\n'),
-  nologin: [
-    '-- Run in SSMS as an admin. Unravis never runs this for you.',
-    '-- Choose a long password, then type the same one into Unravis.',
-    '-- Safe to run again: the login is only created when it is missing (an existing login keeps its own password).',
-    "IF NOT EXISTS (SELECT 1 FROM sys.server_principals WHERE name = N'" + SQLLOGIN + "')",
-    '    CREATE LOGIN [' + SQLLOGIN + "] WITH PASSWORD = N'<choose a long password>', CHECK_POLICY = ON;",
-    'GRANT VIEW SERVER PERFORMANCE STATE TO [' + SQLLOGIN + '];',
-    '-- SQL Server 2019 or older: change VIEW SERVER PERFORMANCE STATE to VIEW SERVER STATE.',
-    'GRANT VIEW ANY DATABASE TO [' + SQLLOGIN + '];'
-  ].join('\n')
-};
+const SQL_SCRIPT_REAL = [
+  '-- Run in SSMS as an admin. The Blackbox never runs this for you.',
+  '-- Safe to run again: the login is only created when it is missing, and a repeat GRANT changes nothing.',
+  "IF NOT EXISTS (SELECT 1 FROM sys.server_principals WHERE name = N'NT SERVICE\\UnravisBlackboxSql')",
+  '    CREATE LOGIN [NT SERVICE\\UnravisBlackboxSql] FROM WINDOWS WITH DEFAULT_DATABASE=master;',
+  'GRANT VIEW SERVER PERFORMANCE STATE TO [NT SERVICE\\UnravisBlackboxSql];',
+  '-- SQL Server 2019 and older: use VIEW SERVER STATE instead.',
+  'GRANT VIEW ANY DATABASE TO [NT SERVICE\\UnravisBlackboxSql];'
+].join('\n');
+const SQL_SCRIPTS = { perm: SQL_SCRIPT_REAL, nologin: SQL_SCRIPT_REAL };
 /* L31: the person picks their version. The 2019 script swaps the one permission name; the old 'change it yourself' comment line goes, because the choice replaces it. */
-const sqlScript = (k, ver) => { let t = SQL_SCRIPTS[k].split('\n').filter((l) => !/^-- SQL Server 2019 or older/.test(l)).join('\n'); if (ver === '2019') t = t.split('VIEW SERVER PERFORMANCE STATE').join('VIEW SERVER STATE'); return t; };
+const sqlScript = (k, ver) => { let t = SQL_SCRIPTS[k].split('\n').filter((l) => !/^-- SQL Server 2019 and older/.test(l)).join('\n'); if (ver === '2019') t = t.split('VIEW SERVER PERFORMANCE STATE').join('VIEW SERVER STATE'); return t; };
 const REDIS_CMD = 'ACL SETUSER unravis-bb reset on >PASTE_A_PASSWORD -@all +ping +info +slowlog|get +latency|latest +client|list';
 const MONGO_SCRIPT = [
   'use admin',
@@ -892,8 +889,10 @@ const GFIXED = { sql: 'Fixed. SQL Server is recording.', redis: 'Fixed. Redis is
 const MASK = '••••••••';
 const gs = (id) => run.gd[id] || (run.gd[id] = { kind: GINIT[id], step: 1, still: '', usr: '' });
 const guideId = (a) => ui.who !== 'pc' ? '' : a.id === 'sql' && a.mode === 'grant' ? 'sql' : (a.id === 'redis' || a.id === 'mongo') && a.mode === 'fix' && a.kind === 'signin' ? a.id : a.id === 'recorder' && a.rs === 'service' ? 'service' : '';
-const stillText = (id, k, n) => k === 'perm' ? 'Still not allowed to read the numbers the recorder reads.' : k === 'nologin' ? 'Still no login with this name.' : k === 'stopped' ? (n > 1 ? 'Still not running. Check that PowerShell was opened as administrator.' : 'The service is still not running.') : k === 'denied' ? 'Windows still says access is denied.' : k === 'auth' ? (id === 'redis' && n > 1 ? STILL_REDIS : GNAME[id] + ' still refuses the sign-in.') : GNAME[id] + ' still says this user may not read figures.';
-const newText = (id, k) => k === 'perm' ? 'New problem: the login cannot read the numbers the recorder reads.' : k === 'nologin' ? 'New problem: SQL Server has no login with this name.' : k === 'auth' ? 'New problem: ' + GNAME[id] + ' refused the sign-in.' : k === 'stopped' ? 'New problem: the service is not running.' : k === 'denied' ? 'New problem: Windows said access is denied.' : '';
+const SRV_PERM = 'The sign-in works, but this login is missing a right the Blackbox needs to read. A server admin has to grant it.';
+const srvAuth = (id) => GNAME[id] + ' was reached, but it refused the sign-in.';
+const stillText = (id, k, n) => k === 'perm' ? 'Still not fixed. ' + SRV_PERM : k === 'nologin' ? 'Still no login with this name.' : k === 'stopped' ? (n > 1 ? 'Still not running. Check that PowerShell was opened as administrator.' : 'The service is still not running.') : k === 'denied' ? 'Windows still says access is denied.' : k === 'auth' ? (id === 'redis' && n > 1 ? STILL_REDIS : 'Still not fixed. ' + srvAuth(id)) : GNAME[id] + ' still says this user may not read figures.';
+const newText = (id, k) => k === 'perm' ? 'New problem: ' + SRV_PERM : k === 'nologin' ? 'New problem: SQL Server has no login with this name.' : k === 'auth' ? 'New problem: ' + srvAuth(id) : k === 'stopped' ? 'New problem: the service is not running.' : k === 'denied' ? 'New problem: Windows said access is denied.' : '';
 /* What one step shows. Budget per step, code excluded: title 6 words, one reason, one instruction, 45 words in all. */
 function gInfo(id, g) {
   const n = g.step, k = g.kind;
@@ -939,6 +938,7 @@ function guideParts(id) {
   if (S.help) h += '<p class="g-do"><button type="button" class="linkbtn" data-act="help" data-id="g" aria-expanded="false" aria-controls="help-g">' + esc(S.helpLabel) + '</button></p><div class="helpbox" id="help-g" hidden>' + esc(S.help) + '</div>';
   h += S.fields;
   if (S.script) h += S.fold ? '<details class="fold btnfold"' + (S.open ? ' open' : '') + '><summary>Show the script</summary><pre class="code" id="g-code">' + esc(S.script) + '</pre></details>' : '<pre class="code" id="g-code">' + esc(S.script) + '</pre>';
+  if (id === 'sql' && S.script) h += '<p class="g-small">If the recorder signs in with a SQL login, give these same rights to that login instead.</p>';
   if (S.small) h += '<p class="g-small">' + esc(S.small) + '</p>';
   if (conn && hintHere(id, g.kind, S.n)) h += '<p class="g-small whole-hint">' + esc(wrongText(id)) + '</p>';
   let b = '';
@@ -999,7 +999,7 @@ function guideCheck(id) {
     if (!stale) ui.busy = false;
     if (o === 'pass') { if (stale) lateResult(id, GFIXED[id]); return guideFixed(id, stale); }
     if (o === 'same') { g.n = (g.n || 0) + 1; g.still = stillText(id, g.kind, g.n); }
-    else { const was = g.kind; g.kind = GOTHER[was]; g.step = GSTEP[g.kind]; g.n = 0; g.still = (was === 'auth' && g.kind === 'rights') ? '' : newText(id, g.kind); if (ui.note) ui.note = guideNote(id); }
+    else { const was = g.kind; g.kind = GOTHER[was]; g.step = GSTEP[g.kind]; g.n = 0; if (id === 'sql') g.copied = undefined; g.still = (was === 'auth' && g.kind === 'rights') ? '' : newText(id, g.kind); if (ui.note) ui.note = guideNote(id); }
     if (stale) { lateResult(id, g.still || 'The check found a different problem. Open it to see the next step.'); return refreshAll(); }
     guideShow(id);
     if (o === 'same' && g.step === 1 && (id === 'redis' || id === 'mongo')) { const pw = document.getElementById('g-pw'); if (pw) { pw.focus(); pw.select(); } }
@@ -1045,7 +1045,8 @@ const clearsPick = (id, f) => CLRPICK.includes(id) || (id === 'r-port' && !!f.pi
 const PWID = { sql: 'f-pw', mongo: 'm-pw', redis: 'r-pw' };
 const PICKID = { sql: 'f-pick', mongo: 'm-pick', redis: 'r-pick' };
 const hostOf = (u) => String(u).replace(/^[a-z+]+:\/\//i, '').replace(/^[^@/]*@/, '').split(/[/?]/)[0];
-const dbWhere = (id) => ui.who !== 'pc' ? 'this server, port ' + (id === 'redis' ? (ui.fm.redis.port.trim() || '6379') : '27017') : id === 'redis' ? ui.fm.redis.host + ':' + (ui.fm.redis.port.trim() || '6379') : (hostOf(ui.fm.mongo.uri.trim()) || 'localhost:27017');
+const savedMongo = () => { const c = run.cred.mongo, v = c && c.vals.find((x) => x[1] === 'srv'); return v ? v[2] : 'mongodb://localhost:27017'; };
+const dbWhere = (id) => ui.who !== 'pc' ? 'this server, port ' + (id === 'redis' ? (ui.fm.redis.port.trim() || '6379') : '27017') : id === 'redis' ? ui.fm.redis.host + ':' + (ui.fm.redis.port.trim() || '6379') : (hostOf(savedMongo()) || 'localhost:27017');
 const sqlBlocked = () => ui.who === 'pc' && (ui.data === 'many' || ui.prob === 'sqlperm') && !(run.sql && !run.sql.noaccess);
 const sel = (id, label, opts, cur, hint) => '<div class="fld"><label for="' + id + '">' + label + '</label><select id="' + id + '"' + (hint ? ' aria-describedby="h-' + id + '"' : '') + '>' + opts.map((o) => '<option value="' + esc(o[0]) + '"' + (String(o[0]) === String(cur) ? ' selected' : '') + '>' + esc(o[1]) + '</option>').join('') + '</select>' + (hint ? '<span class="hint" id="h-' + id + '">' + esc(hint) + '</span>' : '') + '</div>';
 const chk = (id, label, on, hint) => '<div class="fld"><label class="showpw" for="' + id + '"><input type="checkbox" id="' + id + '"' + (on ? ' checked' : '') + (hint ? ' aria-describedby="h-' + id + '"' : '') + '> ' + esc(label) + '</label>' + (hint ? '<span class="hint" id="h-' + id + '">' + esc(hint) + '</span>' : '') + '</div>';
@@ -1054,8 +1055,8 @@ const pickSel = (k) => {
   const L = savedList(k), f = ui.fm[k], id = PICKID[k];
   return '<div class="fld"><label for="' + id + '">Use a saved connection</label><select id="' + id + '" aria-describedby="h-' + id + '"><option value="">Type a new connection</option>' + L.map((s) => { const far = k === 'redis' && !LOCAL_HOST.test(s.host); return '<option value="' + s.id + '"' + (f.pick === s.id ? ' selected' : '') + (far ? ' disabled' : '') + '>' + esc(s.label + (far ? ' (not this PC)' : '') + (s.hasPassword || s.hasCredentials ? ' (password saved)' : '')) + '</option>'; }).join('') + '</select><span class="hint" id="h-' + id + '" role="status">' + (f.fresh ? FRESH : f.repl ? 'Replaced what you typed with ' + esc(f.repl) + '.' : L.length ? '' : 'No saved ' + SAVED_NAME[k] + ' connections yet.') + '</span></div>';
 };
-const pwRefused = (id) => { const ar = areas().find((q) => q.id === id); return !!(ar && ar.mode === 'fix' && ar.kind === 'signin' && !ui.fm[id].pick); };
-const pwFld = (id, label, f, dh) => fld(id, label, f.pw, { type: 'password', ph: f.spw ? 'Saved password kept' : '', hint: f.spw ? 'The saved password is used. It is never shown.' : (dh || '') });
+const pwRefused = (id) => { const ar = areas().find((q) => q.id === id); return !!(ar && ar.mode === 'fix' && ar.kind === 'signin' && !ui.fm[id].pick && !ui.fm[id].fresh); };
+const pwFld = (id, label, f, dh) => fld(id, label, f.pw, { type: 'password', ph: f.spw ? 'Saved password kept' : '', hint: f.spw ? 'The saved password is used. It is never shown.' : f.fresh ? 'The saved password is not used. Type one if it is needed.' : (dh || '') });
 function sqlForm() {
   const f = ui.fm.sql, win = f.auth === 'windows';
   let h = '<div class="fields">' + pickSel('sql') + fld('f-srv', 'Server name', f.srv, { hint: 'For example 192.168.4.2,1655 (the port after a comma), or db1 if it uses the usual port.' });
@@ -1224,7 +1225,8 @@ function renderList() {
   const tone = !on ? 'bad' : need ? (A.some((a) => a.attn && a.tone === 'bad') ? 'bad' : 'warn') : 'good';
   const word = !on ? (rec.rs === 'user' ? 'Recorder paused' : 'Recorder stopped') : need === 1 ? sn(nl[0]) + ' needs you' : need === 2 ? sn(nl[0]) + ' and ' + sn(nl[1]) + ' need you' : need ? sn(nl[0]) + ' and ' + (need - 1) + ' more need you' : 'Nothing needs you';
   const hadFocus = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.act === 'open-status';
-  document.getElementById('listrow').innerHTML = '<div class="row-top"><strong>web</strong><span class="pill">' + (pc ? 'this PC' : 'another server') + '</span>' + (pc ? '' : '<span class="chip">View only</span>') + '<span class="chip ' + tone + '">' + ICON[tone] + word + '</span>' + (on ? '<span class="state good">' + ICON.rec + 'Recording</span>' : '') + '</div><p>' + (on ? 'Last reading ' + esc(lastRead()) + '.' : esc(rec.line)) + ' ' + esc(SNAP.used) + ' of ' + cfg('disk').gb + ' GB used.</p><div><button type="button" class="btn" data-act="open-status" aria-label="Open status: web">Open status</button></div>';
+  const moreOpen = !!document.querySelector('#listrow .bb-more[open]');
+  document.getElementById('listrow').innerHTML = '<div class="row-top"><strong>web</strong><span class="pill">' + (pc ? 'this PC' : 'another server') + '</span>' + (pc ? '' : '<span class="chip">View only</span>') + '<span class="chip ' + tone + '">' + ICON[tone] + word + '</span>' + (on ? '<span class="state good">' + ICON.rec + 'Recording</span>' : '') + '</div><p>' + (on ? 'Last reading ' + esc(lastRead()) + '.' : esc(rec.line)) + ' ' + esc(SNAP.used) + ' of ' + cfg('disk').gb + ' GB used.</p><div><button type="button" class="btn" data-act="open-status" aria-label="Open status: web">Open status</button></div><details class="bb-more"' + (moreOpen ? ' open' : '') + '><summary>More about this recorder</summary><div class="bb-more-acts">' + ['Apply settings', 'Snapshot', 'Remove', 'Charts', 'Diagnostics', 'Use in a case', 'Check connection'].map((t) => '<button type="button" class="btn" data-act="more-inert">' + t + '</button>').join('') + '</div><p class="hint" id="more-note" role="status" hidden></p></details>';
   if (hadFocus && !popOpen()) { const o = document.querySelector('[data-act="open-status"]'); ui.opener = o; if (o) o.focus(); }
 }
 /* M15: one date format everywhere, "3 Dec, 16:14". The day is the stand-in day of the snapshot, so shots stay the same on any date. */
@@ -1438,7 +1440,7 @@ function doCheck(id) {
     if (a.mode === 'grant') {
       if (ui.outcome === 'pass') return guideFixed('sql');
       const g = gs('sql'), was = g.kind;
-      if (ui.outcome === 'other') { g.kind = GOTHER[was]; g.step = 1; g.still = ''; if (ui.note) ui.note = guideNote('sql'); renderPop('[data-key="check"]'); return fail(newText('sql', g.kind)); }
+      if (ui.outcome === 'other') { g.kind = GOTHER[was]; g.step = 1; g.copied = undefined; g.still = ''; if (ui.note) ui.note = guideNote('sql'); renderPop('[data-key="check"]'); return fail(newText('sql', g.kind)); }
       return fail(stillText('sql', was));
     }
     const r = run.sql || { method: 'windows' }, win = r.method === 'windows';
@@ -1497,7 +1499,7 @@ async function act(name, b) {
   else if (name === 'stop-no') { ui.stopAsk = false; renderPop('[data-key="stop"]'); }
   else if (name === 'stop-yes') { ui.stopAsk = false; run.rec = 'stopped'; ui.msg = { tone: 'idle', lead: 'Paused.', text: 'Nothing was deleted.', kind: '' }; renderPop('[data-key="start-rec"]'); scrollRes(); }
   else if (name === 'snap') setMsg('good', 'Snapshot saved to', SNAP.folder + '\\snapshots\\status-2026-12-03-1616.json', '', false, snapActs());
-  else if (name === 'open-folder') setMsg('idle', 'Prototype only.', 'In the real app this opens ' + SNAP.folder + ' in File Explorer.', '', false, key === 'r-open' ? snapActs() : null);
+  else if (name === 'open-folder') setMsg('good', 'Opened.', SNAP.folder + '\\snapshots', '', false, key === 'r-open' ? snapActs() : null);
   else if (name === 'copy-path') { const pth = b.dataset.path || SNAP.folder, ok = await copyText(pth); ui.copied = ok ? key : null; setMsg(ok ? 'good' : 'bad', ok ? 'Copied.' : 'Could not copy.', ok ? pth : 'Select the path and copy it by hand.', '', false, key === 'r-copy' ? snapActs() : null); paintCopied(); }
   else if (name === 'g-copy') { const g = gs(id), S = gInfo(id, g), ok = await copyText(S.script); ui.copied = ok ? key : null; if (id === 'sql' && g.step === 1) { g.copied = ok; renderPop('[data-key="' + key + '"]', true); } paintCopied(); setMsg(ok ? 'good' : 'bad', ok ? 'Copied.' : 'Could not copy.', ok ? S.hint : 'Select the script and copy it by hand.'); if (id === 'sql' && g.step === 1) announce(ok ? 'Copied. Next is now available.' : 'Could not copy. Select the script and copy it by hand. Next is now available.'); }
   else if (name === 'g-note') { ui.note = guideNote(id); const ok = await copyText(ui.note); ui.copied = ok ? key : null; renderPop(fsel, true); setMsg(ok ? 'good' : 'bad', ok ? 'Copied.' : 'Could not copy.', ok ? 'Send the note below to the admin.' : 'Select the note below and copy it by hand.'); const nb = document.getElementById('note'); if (nb) nb.scrollIntoView({ block: 'nearest' }); }
@@ -1574,6 +1576,7 @@ document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const name = b.dataset.act, id = b.dataset.id;
   if (name === 'open-status') openPop(b);
+  else if (name === 'more-inert') { const n = document.getElementById('more-note'); if (n) { n.textContent = 'Prototype only. ' + b.textContent + ' does nothing here.'; n.hidden = false; } }
   else if (name === 'close') { if (!askSave({ k: 'close' }, b)) closePop(); }
   else if (name === 'whole-swap') { syncForm(); cur().key = 'whole'; renderPop('#dt', false); announce('Showing the whole connection.'); }
   else if (name === 'goto') { if (b.dataset.key === 'whole') carryTyped(id); if (!askSave({ k: 'goto', to: b.dataset.to, id, key: b.dataset.key }, b)) gotoScreen(b.dataset.to, id, b.dataset.key); }
