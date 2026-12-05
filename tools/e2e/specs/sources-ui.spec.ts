@@ -123,7 +123,7 @@ test('SRC-08: Forget asks first, Keep it changes nothing, Forget it removes the 
   const rows = rowsOf(block);
   const before = await rows.count();
   const counter = block.getByText(/\d+ of 40 SQL Server connections saved\./);
-  const countBefore = Number(((await counter.innerText()).match(/(\d+) of 20/) as RegExpMatchArray)[1]);
+  const countBefore = Number(((await counter.innerText()).match(/(\d+) of 40/) as RegExpMatchArray)[1]);
   const target = rows.filter({ hasText: 'qa-sql2.example.invalid' });
   await expect(target).toHaveCount(1);
   const name = (await target.getByRole('button', { name: /^Forget/ }).getAttribute('aria-label')) as string;
