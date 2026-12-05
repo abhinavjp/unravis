@@ -260,3 +260,44 @@ func TestProcScopeFallbackToAllInstances(t *testing.T) {
 		})
 	}
 }
+
+// The documented price of the target-only read (docs/blackbox/FOOTPRINT-PASS-2-PROC.md, "Lag"): a target's
+// metric figures come exactly one round after the all-instance read gave them, once, at first sight. A watched
+// program is never more than one round late, and every identity field is on time. If this test breaks, the doc
+// line and the owner's decision on the trade-off are out of date.
+func TestProcScopeFiguresLagExactlyOneRoundAtFirstSight(t *testing.T) {
+	for _, kind := range []string{"proc10", "procIO"} {
+		t.Run(kind, func(t *testing.T) {
+			oldRows := scopeRun(t, kind, &scopeFake{})
+			newRows := scopeRun(t, kind, &scopeFake{capable: true, on: true, inScope: map[string]bool{}})
+			first := func(rows []map[string]map[string]any, key, field string) int {
+				for r := range rows {
+					if _, ok := rows[r][key][field]; ok {
+						return r
+					}
+				}
+				return -1
+			}
+			late := 0
+			for key, orow := range oldRows[3] {
+				for field := range orow {
+					of, nf := first(oldRows, key, field), first(newRows, key, field)
+					if of < 0 || nf < 0 {
+						t.Errorf("%s %s: field never appears (old round %d, new round %d)", key, field, of, nf)
+						continue
+					}
+					switch nf - of {
+					case 0:
+					case 1:
+						late++
+					default:
+						t.Errorf("%s %s: first figure in round %d, the all-instance read had it in round %d (more than one round late)", key, field, nf, of)
+					}
+				}
+			}
+			if late == 0 {
+				t.Error("no figure was one round late: the documented lag is gone, update the doc and the footprint note")
+			}
+		})
+	}
+}

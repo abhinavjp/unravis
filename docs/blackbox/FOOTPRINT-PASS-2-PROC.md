@@ -15,7 +15,7 @@ When the process set changes, `ProcessSetChanged()` is true: the wildcards are e
 
 ## Lag, stated plainly
 
-A metric handle added in round k is valid from round k+1 (PDH needs two samples for a rate and one primed collect for a gauge). So the first time a target joins (or after its `#N` name moves) its figures come **one round later than the all-instance read gave them** (gauges in round 3 instead of 2, CPU/IO rates in round 4 instead of 3, counting from the first round of the group). Every value that is emitted is the value the all-instance read gives for the same raw readings. At 15 s that is one round once, not a lasting loss.
+A metric handle added in round k is valid from round k+1 (PDH needs two samples for a rate and one primed collect for a gauge). So the first time a target joins (or after its `#N` name moves) its figures come **one round later than the all-instance read gave them** (gauges in round 3 instead of 2, CPU/IO rates in round 4 instead of 3, counting from the first round of the group). Every value that is emitted is the value the all-instance read gives for the same raw readings. At 15 s that is one round once, not a lasting loss. Pinned by `TestProcScopeFiguresLagExactlyOneRoundAtFirstSight`: no figure is ever more than one round late, and at least one is exactly one round late; if that changes, this line is out of date.
 
 ## Failure falls back to the old read
 
