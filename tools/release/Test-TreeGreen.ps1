@@ -45,10 +45,15 @@ try {
     Invoke-FixtureGit $origin add pr.txt
     Invoke-FixtureGit $origin commit -qm 'different head'
     $otherHead = Invoke-FixtureGit $origin rev-parse HEAD
+    $promoteBranch = 'promote/abc1234'
+    Invoke-FixtureGit $origin switch -qc $promoteBranch $head
+    Invoke-FixtureGit $origin merge -q --no-ff -m 'merge master into promotion branch' $base
+    $promoteHead = Invoke-FixtureGit $origin rev-parse HEAD
     Invoke-FixtureGit $origin switch -q master
     Invoke-FixtureGit $origin merge -q --no-ff -m 'genuine merge' $head
     $merge = Invoke-FixtureGit $origin rev-parse HEAD
     $tree = Invoke-FixtureGit $origin rev-parse 'HEAD^{tree}'
+    $promoteMerge = Invoke-FixtureGit $origin commit-tree $tree -p $base -p $promoteHead -m 'promotion PR test merge'
     $forged = Invoke-FixtureGit $origin commit-tree $tree -p $base -p $otherHead -m 'other test merge'
     $commit = Invoke-FixtureGit $origin commit-tree $tree -p $base -m 'master push'
     Invoke-FixtureGit $origin reset -q --hard $commit
@@ -56,7 +61,7 @@ try {
     Invoke-FixtureGit $scratch clone -q --depth 2 $originUri checkout
     Invoke-FixtureGit $root config merge.renames false
     $Repo = 'fixture/unravis'
-    $repository = @{ id = 123; full_name = $Repo }
+    $repository = @{ id = 123; full_name = $Repo; owner = @{ login = 'fixture' } }
     $proofBase = @{
         schema = 1; tree = $tree; base = $base; run_attempt = 1
         workflow_sha256 = ('a' * 64); local_ci_sha256 = ('b' * 64)
@@ -68,6 +73,7 @@ try {
     $sourceRun = $runBase + @{
         id = 41; event = 'pull_request'; head_branch = 'develop'; head_sha = $head
         repository = $repository; head_repository = $repository
+        actor = @{ login = 'Fixture' }; triggering_actor = @{ login = 'FIXTURE' }
     }
     $sourceCommit = @{ sha = $merge; tree = @{ sha = $tree }; parents = @(@{ sha = $base }, @{ sha = $head }) }
     $artifact = @{ name = 'tree-proof'; expired = $false; size_in_bytes = 700 }
@@ -110,14 +116,14 @@ try {
         return ''
     }
 
-    function New-PromotionPr([string]$HeadSha) {
+    function New-PromotionPr([string]$HeadSha, [string]$HeadRef = 'develop') {
         return @{
             base = @{ ref = 'master'; sha = $base; repo = @{ id = $repository.id } }
-            head = @{ ref = 'develop'; sha = $HeadSha; repo = @{ id = $repository.id } }
+            head = @{ ref = $HeadRef; sha = $HeadSha; repo = @{ id = $repository.id } }
         }
     }
 
-    function Reset-Fixtures {
+    function Reset-Fixtures([switch]$Promote) {
         $script:proofs = @{ '42' = $receipt.Clone(); '41' = $full.Clone() }
         $script:ciRuns = @(@{ databaseId = 42; status = 'completed'; conclusion = 'success' })
         $script:api = @{
@@ -128,6 +134,15 @@ try {
             "repos/$Repo/git/commits/$($full.commit)" = $sourceCommit
         }
         $script:api[$sourcePath].pull_requests = @((New-PromotionPr $head))
+        if ($Promote) {
+            $script:proofs['41'].commit = $promoteMerge
+            $script:api[$sourcePath].head_branch = $promoteBranch
+            $script:api[$sourcePath].head_sha = $promoteHead
+            $script:api[$sourcePath].pull_requests = @((New-PromotionPr $promoteHead $promoteBranch))
+            $script:api["repos/$Repo/git/commits/$promoteMerge"] = @{
+                sha = $promoteMerge; tree = @{ sha = $tree }; parents = @(@{ sha = $base }, @{ sha = $promoteHead })
+            }
+        }
     }
 
     function Assert-Refuses([string]$case, [string]$message) {
@@ -142,8 +157,55 @@ try {
 
     Reset-Fixtures
     $evidence = Wait-CiGreen $commit 0 $root
-    if ($evidence.ciRun -ne '42' -or $evidence.ciReusedFrom -ne '41') { throw 'Release did not return the matching proof run ID.' }
-    Write-Host 'ok   release verifies a genuine promotion from shallow history with local rename detection disabled'
+    if ($evidence.ciRun -ne '42' -or $evidence.ciReusedFrom -ne '41') { throw 'Release did not return the matching develop proof run ID.' }
+    Write-Host 'ok   release verifies a develop promotion from shallow history with local rename detection disabled'
+
+    Reset-Fixtures -Promote
+    $evidence = Wait-CiGreen $commit 0 $root
+    if ($evidence.ciRun -ne '42' -or $evidence.ciReusedFrom -ne '41') { throw 'Release did not accept promote/abc1234 by the owner.' }
+    Write-Host 'ok   release verifies promote/abc1234 by the owner, ignoring login case'
+    $script:api[$sourcePath].Remove('triggering_actor')
+    $evidence = Wait-CiGreen $commit 0 $root
+    if ($evidence.ciReusedFrom -ne '41') { throw 'Release should accept an omitted triggering_actor.' }
+    Write-Host 'ok   release accepts an omitted triggering_actor'
+    $script:api[$sourcePath].head_branch = "promote/$head"
+    $script:api[$sourcePath].pull_requests[0].head.ref = "promote/$head"
+    $evidence = Wait-CiGreen $commit 0 $root
+    if ($evidence.ciReusedFrom -ne '41') { throw 'Release should accept a full SHA suffix.' }
+    Write-Host 'ok   release accepts a full SHA suffix'
+
+    Reset-Fixtures -Promote
+    $script:api[$sourcePath].actor = @{ login = 'collaborator' }
+    $script:api[$sourcePath].triggering_actor = @{ login = 'collaborator' }
+    Assert-Refuses 'release rejects promotion by a collaborator' "owner's login"
+    Reset-Fixtures -Promote
+    $script:api[$sourcePath].triggering_actor = @{ login = 'collaborator' }
+    Assert-Refuses 'release rejects an owner actor with a collaborator triggering actor' "owner's login"
+    Reset-Fixtures -Promote
+    $script:api[$sourcePath].actor = @{ login = 'collaborator' }
+    Assert-Refuses 'release rejects a collaborator actor with an owner triggering actor' "owner's login"
+    Reset-Fixtures -Promote
+    $script:api[$sourcePath].repository = @{ id = $repository.id; full_name = $Repo; owner = @{} }
+    Assert-Refuses 'release rejects a missing owner login' "owner's login"
+    Reset-Fixtures -Promote
+    $script:api[$sourcePath].actor = @{}
+    Assert-Refuses 'release rejects a missing actor login' "owner's login"
+    Reset-Fixtures -Promote
+    $script:api[$sourcePath].triggering_actor = @{}
+    Assert-Refuses 'release rejects a missing triggering actor login' "owner's login"
+    Reset-Fixtures -Promote
+    $script:api[$sourcePath].triggering_actor = @(@{ login = 'fixture' })
+    Assert-Refuses 'release rejects a malformed triggering actor' "owner's login"
+
+    foreach ($branch in 'feature/x', 'promote/abc123g', 'promote/ABC1234', 'promote/abc123', ('promote/' + ('a' * 41)), 'Develop') {
+        Reset-Fixtures -Promote
+        $script:api[$sourcePath].head_branch = $branch
+        $script:api[$sourcePath].pull_requests[0].head.ref = $branch
+        Assert-Refuses "release rejects ineligible head branch $branch" 'promotion PR'
+    }
+    Reset-Fixtures -Promote
+    $script:api[$sourcePath].pull_requests[0].base.sha = $ancestor
+    Assert-Refuses 'release rejects a promote branch with a mismatched PR base SHA' 'promotion PR'
 
     Reset-Fixtures
     $script:api[$sourcePath].pull_requests[0].base.ref = 'other-base'
@@ -154,11 +216,8 @@ try {
     $script:api[$sourcePath].pull_requests += $otherBase
     Assert-Refuses 'release rejects conflicting PR entries' 'promotion PR'
     Reset-Fixtures
-    $script:api[$sourcePath].head_branch = 'Develop'
-    Assert-Refuses 'release rejects a run head branch other than develop' 'promotion PR'
-    Reset-Fixtures
     $script:api[$sourcePath].pull_requests[0].head.ref = 'feature'
-    Assert-Refuses 'release rejects a PR head ref other than develop' 'promotion PR'
+    Assert-Refuses 'release rejects a PR head ref that differs from the run head branch' 'promotion PR'
     Reset-Fixtures
     $script:api[$sourcePath].pull_requests = @()
     Assert-Refuses 'release rejects an empty pull request list' 'promotion PR'

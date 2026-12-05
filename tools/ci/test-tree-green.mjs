@@ -30,15 +30,16 @@ assert.equal(full.full, true)
 assert.deepEqual(Object.keys(full.jobs).sort(), [...heavyJobs, 'changes', 'linux-gates'].sort())
 
 const head = 'a'.repeat(40)
-const repo = { id: 123, full_name: 'fixture/unravis' }
-const promotion = (headSha, baseSha) => ({
+const repo = { id: 123, full_name: 'fixture/unravis', owner: { login: 'fixture' } }
+const promotion = (headSha, baseSha, branch = 'develop') => ({
   base: { ref: 'master', sha: baseSha, repo: { id: repo.id } },
-  head: { ref: 'develop', sha: headSha, repo: { id: repo.id } },
+  head: { ref: branch, sha: headSha, repo: { id: repo.id } },
 })
 const run = {
   id: 42, run_attempt: 1, path: '.github/workflows/ci.yml', event: 'pull_request',
   status: 'completed', conclusion: 'success', head_sha: head, created_at: new Date(now - 2 * hour).toISOString(),
   head_branch: 'develop', repository: repo, head_repository: repo, pull_requests: [promotion(head, base)],
+  actor: { login: 'Fixture' },
 }
 const commit = { sha: source.commit, tree: { sha: tree }, parents: [{ sha: base }, { sha: head }] }
 const api = {
@@ -154,10 +155,15 @@ assert.equal((await lookup({}, two({ workflow_sha256: 'f'.repeat(64), commit: '0
     git('mv', 'initial.txt', 'renamed.txt')
     const genuineHead = add('pr.txt', 'one byte: x')
     const changedHead = add('pr.txt', 'one byte: y')
+    const promoteBranch = 'promote/abc1234'
+    git('switch', '-qc', promoteBranch, genuineHead)
+    git('merge', '-q', '--no-ff', '-m', 'merge master into promotion branch', lintBase)
+    const promoteHead = git('rev-parse', 'HEAD')
     git('switch', '-q', 'master')
     git('merge', '-q', '--no-ff', '-m', 'test merge', genuineHead)
     const genuineCommit = git('rev-parse', 'HEAD')
     const checkedTree = git('rev-parse', 'HEAD^{tree}')
+    const promoteCommit = git('commit-tree', checkedTree, '-p', lintBase, '-p', promoteHead, '-m', 'promotion PR test merge')
     const forgedCommit = git('commit-tree', checkedTree, '-p', lintBase, '-p', changedHead, '-m', 'other test merge')
     gitAt(scratch, 'clone', '-q', '--depth', '1', pathToFileURL(origin).href, checkout)
     const check = async (head, commit, overrides = {}, verifyId = '42') => lookup({ base: lintBase, tree: checkedTree }, {
@@ -170,8 +176,34 @@ assert.equal((await lookup({}, two({ workflow_sha256: 'f'.repeat(64), commit: '0
       mergeTree: (base, head) => mergePullRequest(base, head, checkout),
     }, verifyId || undefined)
     gitAt(checkout, 'config', 'merge.renames', 'false')
-    assert.equal((await check(genuineHead, genuineCommit)).reuse, true, 'a genuine promotion is verified from a shallow checkout with local rename detection disabled')
-    assert.equal((await check(genuineHead, genuineCommit, {}, null)).reuse, true, 'lookup accepts a genuine promotion')
+    assert.equal((await check(genuineHead, genuineCommit)).reuse, true, 'a develop promotion is verified from a shallow checkout with local rename detection disabled')
+    const withBranch = branch => ({ head_branch: branch, pull_requests: [promotion(promoteHead, lintBase, branch)] })
+    const ownerPromotion = { ...withBranch(promoteBranch), triggering_actor: { login: 'FIXTURE' } }
+    const promotePR = ownerPromotion.pull_requests[0]
+    for (const verifyId of ['42', null]) {
+      assert.equal((await check(promoteHead, promoteCommit, ownerPromotion, verifyId)).reuse, true, 'the owner can promote from promote/abc1234')
+      assert.equal((await check(promoteHead, promoteCommit, withBranch(promoteBranch), verifyId)).reuse, true, 'triggering_actor may be omitted')
+      assert.equal((await check(promoteHead, promoteCommit, withBranch(`promote/${genuineHead}`), verifyId)).reuse, true, 'a full SHA suffix is allowed')
+      for (const [name, fields, reason] of [
+        ['collaborator', { actor: { login: 'collaborator' }, triggering_actor: { login: 'collaborator' } }, /owner's login/],
+        ['owner actor with collaborator triggering actor', { triggering_actor: { login: 'collaborator' } }, /owner's login/],
+        ['collaborator actor with owner triggering actor', { actor: { login: 'collaborator' } }, /owner's login/],
+        ['missing owner login', { repository: { ...repo, owner: {} } }, /owner's login/],
+        ['missing actor login', { actor: {} }, /owner's login/],
+        ['missing triggering actor login', { triggering_actor: {} }, /owner's login/],
+        ['malformed triggering actor', { triggering_actor: [{ login: 'fixture' }] }, /owner's login/],
+        ['feature branch', withBranch('feature/x'), /promotion PR/],
+        ['non-hex promotion branch', withBranch('promote/abc123g'), /promotion PR/],
+        ['uppercase promotion suffix', withBranch('promote/ABC1234'), /promotion PR/],
+        ['too-short promotion suffix', withBranch('promote/abc123'), /promotion PR/],
+        ['too-long promotion suffix', withBranch(`promote/${'a'.repeat(41)}`), /promotion PR/],
+        ['promotion PR base SHA differs', { pull_requests: [{ ...promotePR, base: { ...promotePR.base, sha: ancestor } }] }, /promotion PR/],
+      ]) {
+        const result = await check(promoteHead, promoteCommit, { ...ownerPromotion, ...fields }, verifyId)
+        assert.equal(result.reuse, false, name)
+        assert.match(result.reason, reason, name)
+      }
+    }
     const forged = await check(changedHead, forgedCommit)
     assert.equal(forged.reuse, false)
     assert.match(forged.reason, /different recomputed PR merge tree/)
@@ -183,8 +215,8 @@ assert.equal((await lookup({}, two({ workflow_sha256: 'f'.repeat(64), commit: '0
     for (const [name, fields] of [
       ['PR targets a different base branch with the same commit and tree', { pull_requests: [otherBase] }],
       ['conflicting PR entries', { pull_requests: [pr, otherBase] }],
-      ['run head branch is not develop', { head_branch: 'Develop' }],
-      ['PR head ref is not develop', { pull_requests: [{ ...pr, head: { ...pr.head, ref: 'feature' } }] }],
+      ['uppercase develop branch', { head_branch: 'Develop', pull_requests: [promotion(genuineHead, lintBase, 'Develop')] }],
+      ['PR head ref differs from run head branch', { pull_requests: [{ ...pr, head: { ...pr.head, ref: 'feature' } }] }],
       ['PR entries are empty', { pull_requests: [] }],
       ['PR entries are missing', { pull_requests: undefined }],
       ['PR base SHA differs', { pull_requests: [{ ...pr, base: { ...pr.base, sha: ancestor } }] }],

@@ -1182,17 +1182,29 @@ function Get-CiReuseEvidence([string]$Root, [string]$Repo, [string]$Run, [string
         }
         $repoId = $runInfo.repository.id
         $requests = $runInfo.pull_requests
-        $promotionError = "Full CI run $source does not identify a same-repository develop-to-master promotion PR."
-        if (-not [object]::Equals($runInfo.head_branch, 'develop') -or -not [object]::Equals($runInfo.repository.full_name, $Repo) -or
+        $branch = $runInfo.head_branch
+        $promotionError = "Full CI run $source does not identify a same-repository promotion PR into master."
+        if ($branch -isnot [string] -or ($branch -cne 'develop' -and $branch -cnotmatch '^promote/[0-9a-f]{7,40}\z') -or
+            -not [object]::Equals($runInfo.repository.full_name, $Repo) -or
             ($repoId -isnot [int] -and $repoId -isnot [long]) -or $repoId -lt 1 -or $requests -isnot [array] -or $requests.Count -eq 0) {
             throw $promotionError
         }
         foreach ($pr in $requests) {
             if (-not [object]::Equals($pr.base.ref, 'master') -or -not [object]::Equals($pr.base.sha, $original.base) -or
-                -not [object]::Equals($pr.base.repo.id, $repoId) -or -not [object]::Equals($pr.head.ref, 'develop') -or
+                -not [object]::Equals($pr.base.repo.id, $repoId) -or -not [object]::Equals($pr.head.ref, $branch) -or
                 -not [object]::Equals($pr.head.sha, $runInfo.head_sha) -or -not [object]::Equals($pr.head.repo.id, $repoId)) {
                 throw $promotionError
             }
+        }
+        $ownerLogin = $runInfo.repository.owner.login
+        $actorLogin = $runInfo.actor.login
+        $triggeringActorLogin = $runInfo.triggering_actor.login
+        $ignoreCase = [StringComparison]::OrdinalIgnoreCase
+        if ($runInfo.repository.owner -isnot [pscustomobject] -or $ownerLogin -isnot [string] -or [string]::IsNullOrWhiteSpace($ownerLogin) -or
+            $runInfo.actor -isnot [pscustomobject] -or $actorLogin -isnot [string] -or -not [string]::Equals($actorLogin, $ownerLogin, $ignoreCase) -or
+            ($runInfo.PSObject.Properties['triggering_actor'] -and ($runInfo.triggering_actor -isnot [pscustomobject] -or
+                $triggeringActorLogin -isnot [string] -or -not [string]::Equals($triggeringActorLogin, $ownerLogin, $ignoreCase)))) {
+            throw "Full CI run $source requires the repository owner's login for PR evidence."
         }
         try {
             $shallow = & git -C $Root rev-parse --is-shallow-repository 2>$null

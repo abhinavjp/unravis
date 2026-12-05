@@ -93,11 +93,19 @@ function validateSource(proof, run, commit, now, api) {
     }
     const repoId = run.repository?.id
     const requests = run.pull_requests
-    if (run.head_branch !== 'develop' || run.repository?.full_name !== api.repo ||
+    const branch = run.head_branch
+    if (typeof branch !== 'string' || (branch !== 'develop' && !/^promote\/[0-9a-f]{7,40}$/.test(branch)) ||
+        run.repository?.full_name !== api.repo ||
         !Number.isSafeInteger(repoId) || repoId < 1 || !Array.isArray(requests) || requests.length === 0 ||
         !requests.every(pr => pr?.base?.ref === 'master' && pr.base.sha === proof.base && pr.base.repo?.id === repoId &&
-          pr.head?.ref === 'develop' && pr.head.sha === run.head_sha && pr.head.repo?.id === repoId)) {
-      throw new ProofError(`run ${id} does not identify a same-repository develop-to-master promotion PR`)
+          pr.head?.ref === branch && pr.head.sha === run.head_sha && pr.head.repo?.id === repoId)) {
+      throw new ProofError(`run ${id} does not identify a same-repository promotion PR into master`)
+    }
+    const ownerLogin = run.repository.owner?.login
+    const matchesOwner = login => typeof login === 'string' && login.toLowerCase() === ownerLogin.toLowerCase()
+    if (typeof ownerLogin !== 'string' || !ownerLogin.trim() || !matchesOwner(run.actor?.login) ||
+        (Object.hasOwn(run, 'triggering_actor') && !matchesOwner(run.triggering_actor?.login))) {
+      throw new ProofError(`run ${id} requires the repository owner's login for PR evidence`)
     }
     if (api.mergeTree(proof.base, run.head_sha) !== proof.tree) {
       throw new ProofError(`run ${id} has a different recomputed PR merge tree`)
