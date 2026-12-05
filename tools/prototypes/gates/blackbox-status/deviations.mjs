@@ -18,10 +18,10 @@ export const deviations = [
   },
   {
     id: 'DEV-2', approved: false,
-    note: 'Saved MongoDB password: the prototype says "The saved password is used" and shows a "Saved password kept" placeholder. The recorder cannot reuse a saved MongoDB password yet (only Redis can), so the built screen says "Type it again to check the connection". Changing the words to match would say something untrue.',
-    scope: (state) => state.title === 'MongoDB',
+    note: 'Saved MongoDB password: the prototype says "The saved password is used" and shows a "Saved password kept" placeholder. The recorder cannot reuse a saved MongoDB password yet (only Redis can), so the built screen says "Type it again to check the connection". Changing the words to match would say something untrue. The same holds for the SQL Server whole-connection form after a login was recorded: the recorder keeps that password in a locked file the app cannot read, so the form does not claim one is saved.',
+    scope: (state) => state.title === 'MongoDB' || state.title === 'SQL Server',
     kinds: ['form fields', 'visible text lines'],
-    pattern: /Password \(optional\)|Saved password kept|The saved password is/
+    pattern: /Password \(optional\)|Saved password kept|The saved password is|"label":"Password","type":"password","required":false,"readonly":false,"placeholder":"[^"]*","invalid":null/
   },
   {
     id: 'DEV-3', approved: false,
@@ -54,7 +54,7 @@ export const deviations = [
   },
   {
     id: 'DEV-7', approved: false,
-    note: 'Another server: a Blackbox on another server reports its SQL state and disk, but not Redis or MongoDB. The prototype says "Not found on this server", "Refused" or "No answer" for them. The built card says "Not known from here", because saying more would be untrue. SQL "off" is shown as "Off" with "This Blackbox reports SQL as off." A Blackbox on another server also does not report its "stop below N% free" floor, so the disk note says only "63% free."',
+    note: 'Another server: a Blackbox on another server reports its SQL state and disk, but not Redis or MongoDB. The prototype says "Not found on this server", "Refused" or "No answer" for them. The built card says "Not known from here", because saying more would be untrue. SQL "off" is shown as "Off" with "This Blackbox reports SQL as off." A Blackbox on another server also does not report its "stop below N% free" floor, so the disk note says only "63% free." The same holds for the account the recorder runs as, the drive letter and the free percentage on the disk screen ("Not read"), and the folder, which the built screen shows as the shared path this PC reaches it by.',
     alias: [
       { when: (f) => f.who === 'other', from: /^SQL Server Not recording Found on this server, not recorded yet\.$/, to: () => 'SQL Server Off This Blackbox reports SQL as off.' },
       { when: (f) => f.who === 'other', from: /^(Redis|MongoDB) (?:Not set up Not found on this server\.|Refused .*|No answer .*)$/, to: (m) => m[1] + ' Not known from here A Blackbox on another server does not report ' + m[1] + '. Unravis cannot tell if it is set up.' },
@@ -62,7 +62,46 @@ export const deviations = [
     ],
     scope: (state) => state.fixture?.who === 'other',
     kinds: ['headings in order', 'controls in order', 'visible text lines', 'element styles'],
-    pattern: /Not known from here|does not report|reports SQL as off|Not found on this server|Found on this server, not recorded yet|Nothing answered at this server|1 thing needs you|2 things need you|Nothing needs you now|Refused|No answer|Off|Not recording|Not set up|Redis refused|MongoDB refused|Last reading/
+    pattern: /Not known from here|does not report|reports SQL as off|Not found on this server|Found on this server, not recorded yet|Nothing answered at this server|1 thing needs you|2 things need you|Nothing needs you now|Refused|No answer|Off|Not recording|Not set up|Redis refused|MongoDB refused|Last reading|^"(a network service|Not read|D:|#% free)"$|^"D:\\\\UnravisBlackbox"$|^"\\\\\\\\[^"]*UnravisBlackbox"$|Press Copy a note for the server admin|(Redis is a database\. Apps use it as a fast store|MongoDB is a database\. Apps use it to keep documents)\.( Nothing to do if you do not use it\.)?"|^"span\.chip\.idle\[0\] size: \d+x\d+"$/
+  },
+  {
+    id: 'DEV-13', approved: false,
+    note: 'Knock-on of the wording deviations DEV-2, DEV-5, DEV-6 and DEV-7: when a line is longer or shorter than the prototype’s, it can wrap onto another row at 390 px, so the boxes around it are taller or shorter. This covers only box sizes, and only in a state where one of those deviations already applies. Colours, fonts and order are never covered by it.',
+    after: ['DEV-2', 'DEV-5', 'DEV-6', 'DEV-7', 'DEV-15', 'DEV-16'],
+    kinds: ['element styles'],
+    pattern: /^"[^"]+ size: \d+x\d+"$/
+  },
+  {
+    id: 'DEV-17', approved: false,
+    note: 'SQL Server guide, "I did it, check again" when the check finds a different problem (no login with that name): the prototype goes back to step 1 but keeps the earlier "Copy script" tick, so it shows a "Next" button although the new script was not copied yet. The built guide starts that step fresh: only "Copy script" (primary) and "Change the whole connection" are shown until the new script is copied. This covers only the "Next" button and its text line, only in that state.',
+    scope: (state) => state.fixture?.prob === 'sqlperm' && state.fixture?.outcome === 'other' && state.title === 'SQL Server' && (state.path ?? []).some((s) => s.name === 'I did it, check again'),
+    kinds: ['controls in order', 'visible text lines'],
+    pattern: /^\{"role":"button","name":"Next","disabled":false,"expanded":null,"checked":null,"selected":null\}$|^"Next"$|^"New problem: [^"]*"$/
+  },
+  {
+    id: 'DEV-16', approved: false,
+    note: 'Saved connection, then typing: in the prototype the Redis or MongoDB password label ("Password (optional)") and its hint are painted when a saved connection is picked and are not painted again when typing over that connection ends it ("This is now a new connection."). The built form repaints at once, so the label reads "Password" and the hint "Redis/MongoDB refused the saved login. Type the new password." again, as it does before any saved connection is picked. The built screen is consistent; the prototype is stale until its next repaint.',
+    alias: [{
+      when: (fixture, steps, index) => ['redis', 'mongo'].includes(fixture.prob) && steps.slice(0, index).some((s) => s.group?.name === 'Use a saved connection') && steps.slice(0, index).some((s) => s.action === 'fill'),
+      from: /^Password \(optional\)$/, to: () => 'Password'
+    }],
+    scope: (state) => ['redis', 'mongo'].includes(state.fixture?.prob) && (state.path ?? []).some((s) => s.group?.name === 'Use a saved connection') && (state.path ?? []).some((s) => s.action === 'fill'),
+    kinds: ['controls in order', 'form fields', 'visible text lines'],
+    pattern: /^\{"role":"textbox","name":"Password( \(optional\))?","disabled":false,"expanded":null,"checked":(null|false),"selected":null\}$|^\{"label":"Password( \(optional\))?","type":"password","required":false,"readonly":false,"placeholder":"","invalid":null\}$|^"Password( \(optional\))?"$|^"(Redis|MongoDB) refused the saved login\. Type the new password\."$/
+  },
+  {
+    id: 'DEV-15', approved: false,
+    note: 'Why a check failed: the app says it with the sentence the server sends for that reason (for example "The sign-in works, but this login is missing a right the Blackbox needs to read. A server admin has to grant it."). The prototype uses its own short sentences ("Still not allowed to read the numbers the recorder reads.", "New problem: SQL Server has no login with this name."). The server’s sentence is the true one for the real answer, and it carries details a canned line cannot (the time-out, the VPN hint). Only the wording of that one line differs.',
+    scope: (state) => /^(SQL Server|MongoDB|Redis)$/.test(state.title ?? ''),
+    kinds: ['visible text lines'],
+    pattern: /^"Failed\. [^"]* Checked [^"]*"$|^"(Still |New problem: )[^"]*"$|^"(The sign-in works, but this login[^"]*|[A-Za-z ]+ was reached, but it refused the sign-in\.[^"]*)"$/
+  },
+  {
+    id: 'DEV-14', approved: false,
+    note: 'Prototype width at 390 px: the prototype’s Redis and MongoDB forms are 359 px wide (a box inside them cannot shrink below its own content), one pixel more than the page column of 358 px. Built keeps the column at 358 px. One hint line therefore wraps one word earlier in the built screen. Matching it would mean copying a layout slip that the prototype itself has.',
+    scope: (state) => String(state.viewport) === '390' && /^(Redis|MongoDB)$/.test(state.title),
+    kinds: ['element styles'],
+    pattern: /^"(div\.detail-wrap|div\.fields|div\.fld|span\.hint)\[\d+\] size: 35[89]x\d+"$/
   },
   {
     id: 'DEV-12', approved: false,
@@ -82,9 +121,9 @@ export const deviations = [
   {
     id: 'DEV-9', approved: false,
     note: 'The SQL access script ("Give the login access" and its two version screens): the prototype shows a short made-up script for the login "blackbox_reader". The built screen shows the real script the app gives for the recorder\'s own service login (it creates the login when missing, then grants it), which is longer, so the script box also scrolls.',
-    scope: (state) => /Give the login access|Create the login/.test(JSON.stringify(state.path ?? [])),
+    scope: (state) => /Give the login access|Create the login|Copy a note for the server admin/.test(JSON.stringify(state.path ?? [])),
     kinds: ['visible text lines', 'nested scroll areas', 'element styles'],
-    pattern: /^"(-- |GRANT |IF NOT EXISTS|CREATE LOGIN|    CREATE LOGIN)|^\[\d+,\d+\]$|^"[^"]+\[\d+\] size: \d+x\d+"$/
+    pattern: /^"(-- |GRANT |IF NOT EXISTS|CREATE LOGIN|    CREATE LOGIN|- SQL Server: )|^\[\d+,\d+\]$|^"[^"]+\[\d+\] size: \d+x\d+"$/
   },
   {
     id: 'DEV-10', approved: false,
@@ -124,7 +163,7 @@ export const deviations = [
   },
   {
     id: 'LIM-3', approved: false, limit: true,
-    note: 'NOT EXERCISED: "service not running" followed by a changed answer. The test stub cannot make the recorder start between two readings; only the "same problem" answer is compared.',
+    note: 'NOT EXERCISED: "service not running" followed by a changed answer. (1) "Fixed": the test stub cannot make the recorder start between two readings. (2) "Another problem": the prototype then shows a "Run it as administrator" step with "Windows said access is denied." Unravis only re-reads the recorder after "I did it, check again"; it cannot see what PowerShell printed, so the built guide stays on "Start the Blackbox service" and says the service is still not running. Only the "same problem" answer is compared.',
     applies: (fixture) => fixture.prob === 'service' && fixture.outcome !== 'same'
   },
   {

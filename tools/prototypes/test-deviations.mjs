@@ -7,10 +7,11 @@ const gate = { deviations: [
 ] };
 const state = { screenId: 'row' };
 
-test('differing compares position by position when the lists are as long as each other', () => {
+test('differing finds the entries the lists do not share, however a line shifts the rest', () => {
   assert.deepEqual(differing(['a', 'b'], ['a', 'c']), ['"b"', '"c"']);
   assert.deepEqual(differing(['a'], ['a', 'More about']), ['"More about"']);
-  assert.deepEqual(differing(['a', 'b'], ['b', 'a']), ['"a"', '"b"', '"b"', '"a"']);
+  assert.deepEqual(differing(['a', 'b'], ['b', 'a']), ['#moved#', '#moved#']);
+  assert.deepEqual(differing(['x', 'a', 'b'], ['y', 'z', 'a', 'b']), ['"x"', '"y"', '"z"']);
 });
 
 test('a listed difference becomes a DEVIATION and is counted; anything else stays a FAIL', () => {
@@ -47,4 +48,21 @@ test('a "not exercised" entry never covers a difference', () => {
   const diffs = [{ kind: 'visible text lines', proto: ['a'], built: ['b'], severity: 'FAIL' }];
   assert.deepEqual(coverDeviations(limited, {}, diffs), []);
   assert.equal(diffs[0].severity, 'FAIL');
+});
+
+test('a knock-on deviation (after) covers box sizes only in a state where its parent already applies', () => {
+  const g = { deviations: [
+    { id: 'DEV-P', approved: false, note: 'wording', kinds: ['visible text lines'], pattern: /Longer wording/ },
+    { id: 'DEV-K', approved: false, note: 'knock-on sizes', after: ['DEV-P'], kinds: ['element styles'], pattern: /^"[^"]+ size: \d+x\d+"$/ }
+  ] };
+  const sizes = () => ({ kind: 'element styles (1)', proto: ['p size: 10x10'], built: ['p size: 10x20'], severity: 'FAIL' });
+  const withParent = [{ kind: 'visible text lines', proto: ['a'], built: ['a', 'Longer wording'], severity: 'FAIL' }, sizes()];
+  assert.deepEqual(coverDeviations(g, {}, withParent).sort(), ['DEV-K', 'DEV-P']);
+  assert.deepEqual(withParent.map((diff) => diff.severity), ['DEVIATION', 'DEVIATION']);
+  const alone = [sizes()];
+  assert.deepEqual(coverDeviations(g, {}, alone), []);
+  assert.equal(alone[0].severity, 'FAIL');
+  const colour = [{ kind: 'visible text lines', proto: ['a'], built: ['a', 'Longer wording'], severity: 'FAIL' }, { kind: 'element styles (1)', proto: ['p color: red'], built: ['p color: blue'], severity: 'FAIL' }];
+  coverDeviations(g, {}, colour);
+  assert.equal(colour[1].severity, 'FAIL');
 });

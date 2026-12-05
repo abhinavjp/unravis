@@ -30,6 +30,14 @@ const savedRedis = [
 
 export async function configureBuilt(page, fixture, url) {
   const { who, data, prob, outcome } = fixture;
+  // A request still in flight when a capture ends is cut off by the closing page: that is the end of the capture, not a failure of the flow.
+  const addRoute = page.route.bind(page);
+  page.route = (matcher, handler, options) => addRoute(matcher, async (route, request) => {
+    try { return await handler(route, request); } catch (error) {
+      if (/Request context disposed|has been closed|Target closed/i.test(String(error))) return undefined;
+      throw error;
+    }
+  }, options);
   const many = data === 'many';
   const fine = data === 'fine';
   const sqlDenied = many || prob === 'sqlperm';
@@ -39,10 +47,14 @@ export async function configureBuilt(page, fixture, url) {
   const reasonCode = outcome === 'pass' ? 'ok' : outcome === 'other'
     ? (kind === 'sql' ? 'login_refused' : 'permission_missing')
     : (kind === 'sql' ? 'permission_missing' : 'login_refused');
-  const plain = {
-    ok: 'Connection works.', login_refused: 'The saved sign-in was refused.',
-    permission_missing: 'Signed in, but this login still cannot read the health numbers. Run the access script first.'
-  }[reasonCode];
+  // The sentences the server really sends for these reasons (internal/dbcheck/result.go), worded for the area they are about.
+  const plainOf = (area, code) => ({
+    ok: 'Connection works.',
+    login_refused: { sql: 'SQL Server', redis: 'Redis', mongo: 'MongoDB' }[area] + ' was reached, but it refused the sign-in. The user name or password is wrong, or the password has expired.',
+    permission_missing: 'The sign-in works, but this login is missing a right the Blackbox needs to read. A server admin has to grant it.'
+  })[code];
+  const reasonOf = (area) => outcome === 'pass' ? 'ok' : outcome === 'other' ? (area === 'sql' ? 'login_refused' : 'permission_missing') : (area === 'sql' ? 'permission_missing' : 'login_refused');
+  const plain = plainOf(kind, reasonCode);
 
   // Blackbox mutations must be handled by fixture routes. Keep background
   // analysis available and stub UI presence so neither produces a false failure.
@@ -66,10 +78,16 @@ export async function configureBuilt(page, fixture, url) {
       return route.fulfill({ json: body });
     });
   }
+  // The whole-connection form's test (MongoDB) is answered the way the prototype's own check is: it passes, unless the typed words say "wrong" or "bad".
   await page.route('**/api/connections/test', async (route) => {
     if (route.request().method() !== 'POST') return route.fallback();
-    return outcome === 'pass' ? route.fulfill({ json: { databases: [] } }) : route.fulfill({ status: 401, json: { error: plain, code: reasonCode } });
+    const body = route.request().postDataJSON() ?? {};
+    if (/wrong|bad/i.test((body.password ?? '') + ' ' + (body.username ?? ''))) {
+      return route.fulfill({ status: 401, headers: { 'x-fidelity-expected': '1' }, json: { error: plainOf('mongo', 'login_refused'), code: 'login_refused' } });
+    }
+    return route.fulfill({ json: { databases: [] } });
   });
+
   // What to record: the saved choice lives in the fixture, so a save is read back the way the recorder would answer.
   const records = {};
   await page.route(/\/api\/blackbox\/this-pc\/record(\?.*)?$/, async (route) => {
@@ -104,13 +122,22 @@ export async function configureBuilt(page, fixture, url) {
     });
   }
   // The outcome ("Fixed", "Same problem", "Another problem") answers only the fix of the area that has the problem. Setting up or saving
-  // any other area works as in the "Fixed" case, so a flow on a healthy area does not depend on it.
-  const problem = { sql: many || prob === 'sqlperm', redis: many || prob === 'redis', mongo: many || prob === 'mongo' };
+  // any other area works as in the "Fixed" case (MongoDB being switched off, as in the many-problems data, is fixed by its address, not by a sign-in), so a flow on a healthy area does not depend on it.
+  const problem = { sql: many || prob === 'sqlperm', redis: many || prob === 'redis', mongo: prob === 'mongo' };
   const worksFor = (area) => !problem[area] || outcome === 'pass';
   await page.route('**/api/blackbox/check-connection', async (route) => {
     if (route.request().method() !== 'POST') return route.fallback();
     const body = route.request().postDataJSON() ?? {};
-    if (problem[body.kind]) return route.fallback();
+    // A Redis test typed into the whole-connection form (it names a host) is answered like the prototype's: it passes unless the typed words say "wrong" or "bad".
+    const wholeForm = body.kind === 'redis' && body.host;
+    if (wholeForm && /wrong|bad/i.test((body.password ?? '') + ' ' + (body.username ?? ''))) {
+      return route.fulfill({ json: { kind: body.kind, tookMs: 5, nextStep: { label: '', action: '' }, ok: false, reasonCode: 'login_refused', plain: plainOf('redis', 'login_refused') } });
+    }
+    if (problem[body.kind] && !wholeForm) {
+      world.sent.push('check:' + body.kind);
+      const code = reasonOf(body.kind);
+      return route.fulfill({ json: { kind: body.kind, tookMs: 5, nextStep: { label: '', action: '' }, ok: outcome === 'pass', reasonCode: code, plain: plainOf(body.kind, code) } });
+    }
     world.sent.push('check:' + body.kind);
     return route.fulfill({ json: { kind: body.kind, tookMs: 5, nextStep: { label: '', action: '' }, ok: true, reasonCode: 'ok', plain: 'Connection works.' } });
   });
@@ -133,14 +160,19 @@ export async function configureBuilt(page, fixture, url) {
     // A passing "Check connection" means the recorder can now read, so its next reading is fine (it reads again every few seconds).
     const sqlChanged = world.sent.includes('check:sql') && outcome === 'pass' || worksFor('sql') && world.sent.includes('sqlSetup');
     const sqlOn = sqlChanged || fine && !sqlDenied;
+    // "Another problem" after a check of the SQL login: the recorder now says there is no such login (the prototype's "No login").
+    const sqlNoLogin = sqlDenied && !sqlChanged && outcome === 'other' && world.sent.includes('check:sql');
     const currentRedis = savedAreas.has('redis') && worksFor('redis') ? 'ok' : redisState;
     const currentMongo = savedAreas.has('mongo') && worksFor('mongo') ? 'ok' : mongoState;
     Object.assign(pc, {
       name: who === 'pc' ? hostName : pc.name, folder: snap.folder,
       recorderVersion: snap.version, programVersion: snap.version, running,
-      sqlInstalled: sqlOn || sqlDenied, sqlRunning: sqlOn, sqlShowGrant: sqlDenied && !sqlChanged,
+      sqlInstalled: sqlOn || sqlDenied, sqlRunning: sqlOn, sqlShowGrant: sqlDenied && !sqlChanged && !sqlNoLogin,
+      ...(sqlNoLogin ? { sqlReason: 'login' } : {}),
       sqlState: sqlOn ? 'ok' : sqlDenied && !sqlChanged ? 'needs-grant' : 'waiting',
       sqlLastOK: sqlOn ? snap.lastSample : undefined,
+      // The demo recorder's own sentences would say "is being recorded" for every state: the app words each state itself.
+      redisSay: '', mongoSay: '',
       redisState: currentRedis, redisHasCredential: (currentRedis === 'ok' || currentRedis === 'password-refused') && passwords.redis !== false,
       redisShowScript: currentRedis === 'password-refused', redisLastOK: currentRedis === 'ok' ? snap.lastSample : undefined,
       mongoState: currentMongo, mongoHasCredential: (currentMongo === 'ok' || currentMongo === 'auth-refused') && passwords.mongo !== false,

@@ -4,6 +4,8 @@ import { deviations } from './deviations.mjs';
 export { deviations } from './deviations.mjs';
 export const slug = 'blackbox-status';
 export const protoPath = 'web/prototype/blackbox-status-PROTOTYPE.html';
+// Owner approval of the review scope: pairs opened and read versus states compared structurally only (set true only when nachi approves it).
+export const reviewScopeApproved = false;
 
 export function fixtures() {
   const base = [

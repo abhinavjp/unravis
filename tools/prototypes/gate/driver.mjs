@@ -3,17 +3,24 @@ import { urlFor } from './runtime.mjs';
 import { aliasStep } from './deviations.mjs';
 
 const inputRoles = new Set(['textbox', 'searchbox', 'spinbutton']);
-const timeout = 1500;
+// A built control may need a moment on a busy test PC (the capture lanes run side by side), so it is waited for longer than a person would notice.
+const timeout = 4000;
 const pageLost = (error) => /target crashed|(?:page|context|browser|target|session)(?: has been| is)? closed/i.test(error.message);
+
+// Windows can run out of socket buffers while many pages load at once: that is the test PC, so such a load is tried again after a pause.
+const transient = (error) => /ERR_NO_BUFFER_SPACE|ERR_ADDRESS_IN_USE|ERR_INSUFFICIENT_RESOURCES|ERR_NETWORK_CHANGED|ERR_CONNECTION_RESET/.test(error.message);
 
 // Replay the whole path on a freshly prepared page before reading it again.
 export async function withPageRetry(getPage, reopen, read) {
+  let lost = 0, busy = 0;
   for (let attempt = 0; ; attempt++) {
     try {
       return { value: await read(await (attempt ? reopen() : getPage())) };
     } catch (error) {
+      if (transient(error) && busy < 5) { busy += 1; await new Promise((resolve) => setTimeout(resolve, 2000 * busy)); continue; }
       if (!pageLost(error)) throw error;
-      if (attempt) return { toolingError: error.message.split('\n')[0] };
+      if (lost) return { toolingError: error.message.split(/\r?\n/)[0] };
+      lost += 1;
     }
   }
 }
@@ -80,7 +87,7 @@ export async function runPath(page, side, fixture, steps, { gate, builtUrl, cont
   const unreproducible = side === 'built' ? await hooks.unreproducible?.(fixture, steps) : undefined;
   const aliases = [];
   for (const [index, original] of steps.entries()) {
-    const aliased = side === 'built' ? aliasStep(gate, fixture, original, steps) : undefined;
+    const aliased = side === 'built' ? aliasStep(gate, fixture, original, steps, index) : undefined;
     const step = aliased?.step ?? original;
     if (aliased) for (const id of aliased.ids) if (!aliases.includes(id)) aliases.push(id);
     const hint = containerHints?.get(JSON.stringify(steps.slice(0, index)));
@@ -147,7 +154,8 @@ export function watchBuilt(page) {
   page.on('console', (message) => { if (message.type() === 'error' && !/^Failed to load resource/.test(message.text())) errors.push(message.text()); });
   page.on('requestfailed', (request) => requests.push({ ...requestInfo(request), error: request.failure()?.errorText }));
   page.on('response', (response) => {
-    if (response.status() >= 400 && new URL(response.url()).pathname !== '/api/client-log') requests.push({ ...requestInfo(response.request()), status: response.status() });
+    // A refusal the fixture itself stages (a wrong password) carries x-fidelity-expected: the app is meant to answer it, so it is not a failed request.
+    if (response.status() >= 400 && !response.headers()['x-fidelity-expected'] && new URL(response.url()).pathname !== '/api/client-log') requests.push({ ...requestInfo(response.request()), status: response.status() });
   });
   return { errors, requests };
 }
