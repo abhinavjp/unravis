@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Fidelity fixture</title>
+<dialog open aria-labelledby="fixture-title">
+  <h1 id="fixture-title">Storage status</h1>
+  <details><summary>File history</summary><p>Two files saved.</p></details>
+  <button aria-label="Storage help" aria-expanded="false" aria-controls="help">?</button>
+  <p id="help" hidden>Files are kept for one week.</p>
+</dialog>
+<script>
+  document.querySelector('button').onclick = (event) => {
+    const help = document.querySelector('#help');
+    help.hidden = !help.hidden;
+    event.currentTarget.setAttribute('aria-expanded', String(!help.hidden));
+  };
+</script></html>

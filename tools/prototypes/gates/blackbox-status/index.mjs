@@ -1,0 +1,176 @@
+import { configureBuilt, hostName } from './built-fixtures.mjs';
+import { deviations } from './deviations.mjs';
+
+export { deviations } from './deviations.mjs';
+export const slug = 'blackbox-status';
+export const protoPath = 'web/prototype/blackbox-status-PROTOTYPE.html';
+// Owner approval of the review scope: pairs opened and read versus states compared structurally only (set true only when nachi approves it).
+export const reviewScopeApproved = false;
+
+export function fixtures() {
+  const base = [
+    ['pc', 'real', 'none'],              // Baseline with SQL and database setup.
+    ['pc', 'real', 'sqlperm', true],     // SQL grant and check use the outcome.
+    ['pc', 'real', 'redis', true],       // Redis sign-in guide uses the outcome.
+    ['pc', 'real', 'mongo', true],       // MongoDB sign-in guide uses the outcome.
+    ['pc', 'real', 'service', true],     // Recorder service guide uses the outcome.
+    ['pc', 'fine', 'none'],              // Healthy local connections and recording settings.
+    ['pc', 'many', 'none', true],        // Disk recovery and SQL/Redis guides use the outcome.
+    ['other', 'real', 'none'],           // View-only host and admin handoff.
+    ['other', 'real', 'redis'],          // View-only Redis refusal and admin instructions.
+    ['other', 'real', 'mongo'],          // View-only MongoDB refusal and admin instructions.
+    ['other', 'many', 'none']            // View-only stopped recorder and disk warnings.
+  ];
+  const status = base.flatMap(([who, data, prob, checks]) =>
+    (checks ? ['pass', 'same', 'other'] : ['pass']).map((outcome) => ({ who, data, prob, outcome, screen: 'status' })));
+  // The proposal and its continuation start from the same fixture settings.
+  return [...status, { who: 'pc', data: 'real', prob: 'none', outcome: 'pass', screen: 'case' }];
+}
+
+const toolbar = (
+  'Prototype controls|This PC|Another server|Real|All fine (made up)|Many problems (made up)|None|' +
+  'SQL permission missing|Redis password refused|MongoDB sign-in refused|Service not running|' +
+  'Fixed|Same problem|Another problem|Dark|Light|Blackbox status|Case: add Redis (proposal)|About this prototype'
+).split('|');
+
+const script = (name, valid, invalid) => ({
+  name, cases: { valid, invalid: { ...valid, ...invalid }, empty: Object.fromEntries(Object.keys(valid).map((key) => [key, ''])) }
+});
+const formScripts = [
+  script('SQL setup / whole connection',
+    { 'f-srv': 'db1', 'f-usr': 'blackbox_reader', 'f-pw': 'test-password' },
+    { 'f-srv': 'nosuch', 'f-pw': 'wrong' }),
+  script('SQL optional fields', { 'f-db': 'master', 'f-name': 'Orders reporting' }, {}),
+  { name: 'SQL guided grant', choices: ['SQL Server 2022 or newer', 'SQL Server 2019 or older'], cases: {} },
+  script('Guided Redis / MongoDB sign-in', { 'g-usr': 'unravis-bb', 'g-pw': 'test-password' }, { 'g-pw': 'wrong' }),
+  script('Redis change / whole connection', { 'r-port': '6379', 'r-usr': 'unravis-bb', 'r-pw': 'test-password' },
+    { 'r-port': '0', 'r-pw': 'wrong' }),
+  script('MongoDB change / whole connection',
+    { 'm-uri': 'mongodb://localhost:27017', 'm-usr': 'unravis-bb', 'm-pw': 'test-password' },
+    { 'm-uri': 'mongodb://nosuch:27017', 'm-pw': 'wrong' }),
+  script('MongoDB login database', { 'm-auth': 'admin' }, {}),
+  { name: 'Time zone', choices: ['Arabian Standard Time (UTC+4)', 'UTC (UTC)'], cases: {} },
+  script('Case Redis connection', { 'cw-host': '127.0.0.1', 'cw-port': '6379', 'cw-usr': 'unravis-bb',
+    'cw-pw': 'test-password', 'cw-name': 'Orders cache' }, { 'cw-host': 'bad host', 'cw-port': '0' }),
+  script('Disk / Files retention', { 'c-floor': '10', 'c-gb': '2', 'c-days': '7' }, { 'c-floor': '0', 'c-gb': '0', 'c-days': '0' }),
+  script('Recorder lists', { 'p-folders': 'C:\\inetpub\\logs\\LogFiles', 'p-counters': '\\Process(w3wp)\\Page Faults/sec' },
+    { 'p-folders': 'relative', 'p-counters': 'invalid' })
+];
+const dataSelectors = '.facts dd,.card-line,.checked,#hsub,#listrow > p,summary .chip,#cap-say,#cap-based,.cap-status';
+const builtDialog = 'dialog.pop[open]';
+const builtRow = '.bb-row:has(button[aria-label="Open status: web"])';
+
+const containers = {
+  proto: [
+    { key: 'status', selector: '#scrim:not([hidden]) #pop', screenTitle: '#dt,#hl', dataSelectors,
+      actionRow: '.foot-row', regions: { header: '.pop-head', body: '.pop-body', footer: '.pop-foot' } },
+    { key: 'case', selector: '#casew:not([hidden])', screenTitle: '#cwh', dataSelectors,
+      actionRow: '.cw-foot', regions: { header: 'h2', body: '.cw-card', footer: '.cw-foot' } },
+    { key: 'list-row', title: 'Blackbox host row', selector: '#listrow', drawer: '.drawer', dataSelectors,
+      actionRow: 'div:has(> button)', regions: { header: '.row-top', body: 'p', footer: 'div:has(> button)' } }
+  ],
+  built: [
+    { key: 'status', selector: builtDialog, last: true, ignoreClasses: ['in-card'], screenTitle: '[data-area-headline]', dataSelectors: '.facts dd,.card-line,.checked,#hsub,summary .chip,#cap-say,#cap-based,.cap-status',
+      actionRow: '.foot-row', regions: { header: '.pop-head', body: '.pop-body', footer: '.pop-foot' } },
+    { key: 'list-row', selector: builtRow, drawer: '.blackbox-drawer',
+      dataSelectors: '.bb-row > p', actionRow: 'div:has(> button[data-act="open-status"])',
+      regions: { header: '.row-top', body: 'p', footer: 'div:has(> button[data-act="open-status"])' } }
+  ]
+};
+
+export const hooks = {
+  containers, formScripts, cacheMissingBuilt: true, reusePrototypePage: true,
+  // A diagnostic base fixture selects its normal status and pass outcome.
+  fixtureFilterDefaults: { screen: 'status', outcome: 'pass' },
+  captureContext: (side) => side === 'built' ? { timezoneId: 'Asia/Dubai' } : {},
+  skipControls: Object.fromEntries(toolbar.map((name) => [name, 'Prototype toolbar sets the fixture or explains the demo.'])),
+  async preparePrototype(page) {
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.clock.install({ time: new Date('2026-12-03T16:16:00Z') });
+    await page.clock.setFixedTime(new Date('2026-12-03T16:16:00Z'));
+  },
+  async setupPrototype(page, fixture) {
+    await page.evaluate((settings) => {
+      for (const key of ['who', 'data', 'prob', 'outcome', 'theme', 'screen']) {
+        const button = document.querySelector('[data-p="' + key + '"][data-v="' + settings[key] + '"]');
+        if (!button) throw new Error('Missing prototype fixture choice: ' + key + '=' + settings[key]);
+        if (button.getAttribute('aria-pressed') !== 'true') button.click();
+      }
+      document.querySelector('.proto').hidden = true;
+      document.querySelector('.proto').style.display = 'none';
+    }, fixture);
+  },
+  async settle(page, side, step) {
+    if (side === 'proto' && step.action !== 'observe') {
+      await page.clock.fastForward(500);
+      // The prototype swallows a click made under 400 ms after its last render (a double-click guard). A person waits longer than the faked clock does.
+      await page.evaluate('typeof ui !== "undefined" && (ui.t = -1e9)');
+    }
+    if (side === 'built') await page.locator('[aria-busy=true]:visible').first()
+      .waitFor({ state: 'hidden', timeout: 2500 }).catch(() => {});
+    if (side === 'built') {
+      // The picker asks the recorder what it can record a moment after its card opens, so give that request time to start.
+      if (/recording|Redis|MongoDB|Recorder|Done|Save|What to record|Check connection/.test(step.name)) await page.waitForTimeout(150);
+      await page.getByText(/^Reading what the recorder can record/).first().waitFor({ state: 'hidden', timeout: 5000 }).catch(() => {});
+    }
+  },
+  stepKind(control) {
+    if (['help', 'g-help'].includes(control.action)) return 'help';
+    if (['test', 'save', 'g-check', 'check', 'cw-save', 'tz-save'].includes(control.action)) return 'form-state';
+    return undefined;
+  },
+  formAction(control) {
+    return ['test', 'save', 'g-check', 'cw-save', 'cap-save', 'tz-save'].includes(control.action);
+  },
+  stateKind(screen, kind) {
+    if (screen.lines.some((line) => /Save your changes\?|Stop recording on this PC\?/.test(line))) return 'confirm';
+    return kind;
+  },
+  screenId(screen) {
+    if (screen.screen !== 'status') return screen.screen;
+    if (!screen.headings.some(({ level }) => level === 3) || !screen.controls.some(({ name }) => name === 'Back')) return 'overview';
+    const title = screen.title;
+    const guide = screen.headings.find(({ level }) => level === 4)?.text;
+    const form = screen.fields.find(({ type }) => ['text', 'password', 'select'].includes(type));
+    if (screen.controls.some(({ action }) => action === 'test')) {
+      return title + ' form ' + screen.fields.map(({ label }) => label).join(' ');
+    }
+    if (guide && screen.controls.some(({ action }) => action?.startsWith('g-'))) return title + ' guide ' + guide;
+    if (form) return title + ' form ' + screen.fields.map(({ label }) => label).join(' ');
+    return title;
+  },
+  async setupBuilt(page, fixture, url) {
+    await page.clock.setFixedTime(new Date('2026-12-03T12:16:00Z'));
+    await page.addInitScript((theme) => {
+      localStorage.setItem('unravis.theme', theme);
+      localStorage.setItem('unravis.timeZone', 'local');
+    }, fixture.theme);
+    await configureBuilt(page, fixture, url);
+  },
+  async openBuilt(page) {
+    const drawer = page.getByRole('dialog', { name: 'Blackbox', exact: true });
+    const direct = page.getByRole('button', { name: 'Blackbox', exact: true });
+    if (!await drawer.isVisible()) {
+      const more = page.getByRole('button', { name: 'More', exact: true });
+      await direct.or(more).filter({ visible: true }).first().waitFor({ timeout: 10000 });
+      if (await direct.isVisible()) await direct.click();
+      else {
+        await more.click();
+        await page.getByRole('menuitem', { name: 'Blackbox', exact: true }).click();
+      }
+    }
+    await drawer.getByRole('button', { name: 'Open status: ' + hostName, exact: true }).waitFor({ timeout: 10000 });
+  },
+  async click(page, side, fixture, step, item) {
+    if (side !== 'built' || step.role !== 'button' || step.name !== 'Open status: ' + hostName) return false;
+    // Plain clicks only: the gate must not depend on a helper that tracks the app's own markup.
+    await item.click();
+    const tour = page.locator('section.tour-pop[role="dialog"]');
+    if (await tour.waitFor({ state: 'visible', timeout: 1500 }).then(() => true, () => false)) {
+      await tour.getByRole('button', { name: 'Skip tour' }).click();
+    }
+    await page.locator(builtDialog).last().waitFor({ state: 'visible', timeout: 10000 });
+    return true;
+  },
+  unreproducible: (fixture, steps) => deviations.find((deviation) => deviation.limit && deviation.applies(fixture, steps))?.id
+};
