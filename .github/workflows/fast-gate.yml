@@ -384,6 +384,9 @@ jobs:
           node tools/ci/test-ci-gating.mjs
           node tools/ci/test-fast-gate-jobs.mjs
           node tools/ci/test-shard.mjs
+          node tools/ci/test-ci-package.mjs
+          node tools/ci/test-refresh-go-weights.mjs
+          node tools/ci/test-go-test-timings.mjs
           node tools/ci/no-real-dialogs.mjs
           node tools/security/check-action-pins.mjs
           node tools/completeness/test-check.mjs
