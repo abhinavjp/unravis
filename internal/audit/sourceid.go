@@ -30,7 +30,7 @@ const SourceIDRules = "A source name uses lowercase letters, digits and single h
 
 var reservedSourceIDs = map[string]bool{
 	// Words that are path segments after /api/sources/{id}, or that read as "no value" in a client.
-	"schema": true, "fields": true, "coverage": true, "stats": true, "sources": true, "source": true, "api": true,
+	"schema": true, "fields": true, "coverage": true, "stats": true, "sources": true, "source": true, "api": true, "import-list": true,
 	"all": true, "none": true, "null": true, "undefined": true, "new": true, "default": true, "admin": true, "system": true,
 	"local": true, "demo": true,
 	// Ids the tracing screen already uses for lanes that are not audit sources (the SQL Query Store lane and the black box).

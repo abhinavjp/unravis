@@ -28,8 +28,8 @@ export const CONN_TEXT = {
   pwSaved: 'password saved',
   pwNone: 'no password saved',
   pwNotNeeded: 'no password needed',
-  origin: 'Passwords are sealed on this PC with Windows data protection, only when you tick Remember password, and are never sent back to this screen. Up to 20 SQL connections. Forget removes the saved connection and its password. It does not touch any server.',
-  full: 'You have 20 of 20 saved SQL Server connections. Forget one before you save another.',
+  origin: 'Passwords are sealed on this PC with Windows data protection, only when you tick Remember password, and are never sent back to this screen. Up to 40 SQL connections. Forget removes the saved connection and its password. It does not touch any server.',
+  full: 'You have 40 of 40 saved SQL Server connections. Forget one before you save another.',
   demo: 'Saved connections are not available here. Real ones are saved on your own computer.',
   loadFailed: 'The saved connections could not be read. Try again.',
   retry: 'Try again',
@@ -56,7 +56,7 @@ export const KEEPER_TEXT = {
   held: 'Password held by the key keeper',
   heldDown: 'Password held by the key keeper, which cannot be used until it runs again',
   sourcesStopped: 'Held sources are unticked until the key keeper runs again. Sources whose password you typed still work.',
-  origin: 'On this PC, saved passwords and Blackbox read keys are kept by the Unravis Key Keeper service. Unravis asks it to run a check by name and never gets a password back. Up to 20 SQL connections. Forget removes the saved connection and its password. It does not touch any server.',
+  origin: 'On this PC, saved passwords and Blackbox read keys are kept by the Unravis Key Keeper service. Unravis asks it to run a check by name and never gets a password back. Up to 40 SQL connections. Forget removes the saved connection and its password. It does not touch any server.',
   stoppedHeading: 'The key keeper is not running',
   stoppedBody: 'Saved passwords and read keys cannot be used until the Unravis Key Keeper service runs again. Start the service, or ask the person who looks after this PC. Connections that need no password still work.',
   impostorHeading: 'The key keeper could not be trusted',
@@ -290,7 +290,7 @@ export const AUDIT_ADD_TEXT = {
   profilerOpen: 'Open Read MongoDB'
 } as const;
 
-/** "1 of 20 SQL Server connections saved. 1 MongoDB connection saved." The MongoDB list has no limit, so it shows only a count. */
+/** "1 of 40 SQL Server connections saved. 1 MongoDB connection saved." The MongoDB list has no limit, so it shows only a count. */
 export const connectionCountText = (sql: number, limit: number, mongo: number): string =>
   sql + ' of ' + limit + ' SQL Server connections saved. ' + mongo + ' MongoDB ' + (mongo === 1 ? 'connection' : 'connections') + ' saved.';
 

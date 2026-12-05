@@ -22,7 +22,7 @@
 
   // Screens 52 and 53: every saved connection in one list, SQL Server and MongoDB. Test says only Works, Failed or Not tested, and the last
   // test is kept in memory only (it is not a saved fact). A saved password is never shown or sent back: a row only says whether one is saved.
-  // Forget asks once. At 20 SQL connections the server refuses the 21st (409); this page says so first and disables the add button.
+  // Forget asks once. At 40 SQL connections the server refuses the 41st (409); this page says so first and disables the add button.
   // primary: the one button this page may offer as the main action. It is outlined by default, so a case home that already has its own main
   // button keeps a single one; the guided shell passes primary where this page is the whole screen.
   let { onMongoAdd, primary: promoted = false, readOnly = false }: { onMongoAdd?: () => void; primary?: boolean; readOnly?: boolean } = $props();
