@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "changes": [
+    "A computer's time zone can be typed as a Windows zone name such as Arabian Standard Time in the places that ask for one.",
+    "When Try again reopens the Add files check on a saved unlisted computer, the keyboard focus lands on that computer's fix card."
+  ]
+}
