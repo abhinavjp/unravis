@@ -50,5 +50,6 @@ const specs = ['pulse.spec.ts', 'blackbox.spec.ts'];
   assert.equal(pickBase([run('d'.repeat(40), 'success', '2026-12-02T11:00:00Z', 'master')], now).base, '', 'only develop runs count');
   assert.equal(pickBase([run('d'.repeat(40), null, '2026-12-02T11:00:00Z', 'develop', 'in_progress')], now).base, '', 'a run that is still going is not green');
   assert.equal(pickBase([], now).base, '', 'no runs: run everything');
+  assert.equal(pickBase([{ ...run('e'.repeat(40), 'success', '2026-12-02T11:00:00Z'), event: 'workflow_dispatch' }], now).base, '', 'a manual run is never a base');
 }
 console.log('scope-audit and impact-base tests ok');

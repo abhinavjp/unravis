@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -135,7 +136,7 @@ func TestDemoSavedSQLStoreForgetsPasswordsAndHonoursTheLimit(t *testing.T) {
 		t.Fatal("an empty server was saved")
 	}
 	for i := 0; i < sqlconn.MaxRecords+2; i++ {
-		_, err = s.Save(sqlconn.Input{Server: "h" + string(rune('a'+i)) + ".example", Auth: sqlconn.AuthWindows, Database: "D"})
+		_, err = s.Save(sqlconn.Input{Server: "h" + strconv.Itoa(i) + ".example", Auth: sqlconn.AuthWindows, Database: "D"})
 	}
 	if err != sqlconn.ErrFull {
 		t.Fatalf("past the limit: err = %v, want ErrFull", err)

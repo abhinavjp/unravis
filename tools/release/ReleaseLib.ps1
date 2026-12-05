@@ -2026,8 +2026,8 @@ function Get-CompletenessVerdict([string]$Root, [string]$NodeCommand = 'node') {
     return (& $result $false ("Completeness check: $($questions.Count) open question(s). A feature is done only when a person reaches it. Answer each one or fix it, then run this again:`n" + ($lines -join "`n")) $questions)
 }
 
-# Click-matrix gate for the release (docs/ci/THREAD-GATE.md, "Every button is clicked"; backlog item BBMX-1): tools/e2e/specs/bb-click-matrix.spec.ts must
-# exist, carry a test titled with BBMX-1 and pass. It runs through the completeness R4 runner (tools/completeness/check-click-matrix.mjs), not a new one.
+# Click-matrix gate for the release (docs/ci/THREAD-GATE.md, "Every button is clicked"; backlog item BBMX-1): all three matrix specs must
+# exist, carry a test with a BBMX-1 group id and pass through tools/completeness/check-click-matrix.mjs.
 # Fail closed: node missing, the script missing, a runner that cannot start (Playwright not installed), a missing or red spec are all NOT ok, and say why.
 # Nothing skips it (-Yes, -SkipVerify, -NoUserVisibleChange). $NodeCommand exists so a test can point at a missing node.
 function Get-ClickMatrixVerdict([string]$Root, [string]$NodeCommand = 'node') {
@@ -2040,10 +2040,10 @@ function Get-ClickMatrixVerdict([string]$Root, [string]$NodeCommand = 'node') {
     try { $raw = @(& $node.Source $script --root $Root --json 2>&1); $code = $LASTEXITCODE } catch { $raw = @("$_"); $code = 2 } finally { $ErrorActionPreference = $prevPref }
     $stdout = ($raw | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_" }) -join "$([char]10)"
     $stderr = ($raw | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_" }) -join ' '
-    if ($code -eq 0) { return (& $result $true 'Click matrix: every Blackbox control the matrix sees is clicked (tools/e2e/specs/bb-click-matrix.spec.ts passed).') }
+    if ($code -eq 0) { return (& $result $true 'Click matrix: every Blackbox control the matrix sees is clicked (all three specs passed).') }
     $why = ''
     if ($code -eq 1) { try { $why = [string]($stdout | ConvertFrom-Json -ErrorAction Stop).message } catch { $why = '' } }
     if (-not $why) { $why = (($stderr + ' ' + $stdout).Trim() -replace '\s+', ' '); if ($why.Length -gt 300) { $why = $why.Substring(0, 300) } }
     if ($code -ne 1) { return (& $result $false "Click matrix could not run (exit $code): $why A release is refused when the click matrix cannot run (fail closed).") }
-    return (& $result $false ("Click matrix is not green. Make bb-click-matrix.spec.ts pass (every control clicked, each lead to the right place), then run this again:$([char]10)  1. $why"))
+    return (& $result $false ("Click matrix is not green. Make the Blackbox click-matrix specs pass (every control clicked, each lead to the right place), then run this again:$([char]10)  1. $why"))
 }

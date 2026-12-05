@@ -2,7 +2,7 @@
 //   IP-06  A named unknown server: "Add {name} as a computer and accept {n} files" adds the computer and unlocks Import.
 //   IP-07  "Add all N servers" resolves every open fix card.
 //   IP-08  "Leave these N files out", then "Bring them back".
-//   IP-09  A log with no computer suggests a name from its folder, and "Use {name} and accept {n} files" works.
+//   IP-09  A log with no computer suggests a name from its folder, and adding the computer with its time zone accepts the files.
 //   IP-10  The time zone field appears only for SQL error log and Windows event log, never for IIS.
 // IIS files go to the real server. The server has no reader for SQL error log or Windows event log files in every build, so the
 // checks of IP-09 and IP-10 are played back here: what the card does with a verdict is what these two cases pin down.
@@ -157,7 +157,7 @@ test('IP-08: "Leave these N files out" drops the files from the count, and "Brin
   expect((await hostsOf(api)).map((h) => h.label)).not.toContain('iis_gamma');
 });
 
-test('IP-09: a log with no computer suggests a name from its folder, and "Use {name} and accept {n} files" works', async ({ page, api }) => {
+test('IP-09: a log with no computer suggests a name from its folder, and adding it with its time zone accepts the files', async ({ page, api }) => {
   const dialog = await openPopup(page, api, 'QA Popup Fix Folder');
   await mockCheck(page, () => ({ verdict: 'no-computer', importer: 'sql-errorlog' }));
   const folder = mkdtempSync(join(tmpdir(), 'unravis-ip09-'));
@@ -177,15 +177,15 @@ test('IP-09: a log with no computer suggests a name from its folder, and "Use {n
   await expect(name).toHaveValue('sql-prod-2');
   await expect(dialog.getByText('Suggested from the folder name. Change it if wrong.')).toBeVisible();
   await expect(dialog.getByLabel('Time zone of its clock')).toBeVisible();
-  await expect(dialog.getByText('SQL error logs use the computer’s own clock, so the time zone changes where events land on the timeline.')).toBeVisible();
+  await expect(dialog.getByText('This log uses the computer’s own clock, so the time zone changes where events land on the timeline.')).toBeVisible();
   await expect(fixesHint(dialog, 1)).toBeVisible();
 
-  // The button follows the name typed.
-  await name.fill('sql-prod-9');
-  await expect(dialog.getByRole('button', { name: 'Use sql-prod-9 and accept 3 files' })).toBeVisible();
-  await name.fill('sql-prod-2');
+  // The button shows the chosen zone and follows the name typed.
   await dialog.getByLabel('Time zone of its clock').selectOption('Europe/London');
-  await dialog.getByRole('button', { name: 'Use sql-prod-2 and accept 3 files' }).click();
+  await name.fill('sql-prod-9');
+  await expect(dialog.getByRole('button', { name: 'Add sql-prod-9 with zone Europe/London and accept 3 files', exact: true })).toBeVisible();
+  await name.fill('sql-prod-2');
+  await dialog.getByRole('button', { name: 'Add sql-prod-2 with zone Europe/London and accept 3 files', exact: true }).click();
 
   await expect(dialog.getByText('Added sql-prod-2, 3 files accepted')).toBeVisible();
   await expect(fixesHint(dialog, 1)).toHaveCount(0);
@@ -215,7 +215,8 @@ test('IP-10: the time zone field appears only for SQL error log and Windows even
   await expect(sqlCard.getByLabel('Time zone of its clock')).toBeVisible();
   await expect(sqlCard.getByLabel('Name of the computer')).toBeVisible();
   await sqlCard.getByLabel('Name of the computer').fill('sql-ip10');
-  await expect(sqlCard.getByRole('button', { name: 'Use sql-ip10 and accept 1 file', exact: true })).toBeVisible();
+  await sqlCard.getByLabel('Time zone of its clock').selectOption('Europe/London');
+  await expect(sqlCard.getByRole('button', { name: 'Add sql-ip10 with zone Europe/London and accept 1 file', exact: true })).toBeVisible();
   const winCard = cards.filter({ hasText: '1 Windows event log file does not say which computer wrote it.' });
   await expect(winCard).toHaveCount(1);
   await expect(winCard.getByLabel('Time zone of its clock')).toBeVisible();

@@ -32,11 +32,15 @@ export function labelProblem(label: string, entries: readonly Pick<HostRef, 'lab
 
 export type ZoneProblem = '' | 'empty' | 'unknown';
 
-/** Why a time zone name cannot be used, or ''. A zone is a name such as Asia/Dubai or UTC; the browser knows the list. */
+const WINDOWS_ZONE_ID = /^(?:[a-z][a-z. ]* standard time(?: \([a-z]+\))?|russia time zone \d{1,2}|utc[+-]\d{2})$/i;
+
+/** The browser checks IANA names. Windows IDs go to the server, which checks them against its Windows zone table. */
 export function zoneNameProblem(tz: string): ZoneProblem {
   const text = tz.trim();
   if (text === '') return 'empty';
-  if (text.length > MAX_ZONE_NAME || /[\s\\]/.test(text) || text.toLowerCase() === 'local') return 'unknown';
+  if (text.length > MAX_ZONE_NAME || text.toLowerCase() === 'local') return 'unknown';
+  if (WINDOWS_ZONE_ID.test(text)) return '';
+  if (/[\s\\]/.test(text)) return 'unknown';
   try {
     new Intl.DateTimeFormat('en', { timeZone: text });
     return '';

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -264,11 +265,11 @@ func TestHistoryIsBoundedAndSupportsDelete(t *testing.T) {
 	service, path := testService(t)
 	var latest Recent
 	for i := 0; i < MaxRecords+3; i++ {
-		input := testConnection("mongodb://db" + string(rune('a'+i)) + ".example")
+		input := testConnection("mongodb://db" + strconv.Itoa(i) + ".example")
 		input.Password = "session-secret"
 		saved, err := service.Remember("database", input, "audit", false)
 		if i >= MaxRecords {
-			// Review F2: the 21st new connection is refused; nothing is dropped to make room.
+			// Review F2: the 41st new connection is refused; nothing is dropped to make room.
 			if !errors.Is(err, ErrFull) {
 				t.Fatalf("connection %d: err=%v, want ErrFull", i+1, err)
 			}
@@ -283,11 +284,11 @@ func TestHistoryIsBoundedAndSupportsDelete(t *testing.T) {
 	if err != nil || len(items) != MaxRecords {
 		t.Fatalf("records=%d err=%v", len(items), err)
 	}
-	if items[MaxRecords-1].URI != "mongodb://dba.example" {
+	if items[MaxRecords-1].URI != "mongodb://db0.example" {
 		t.Fatalf("the oldest connection was dropped: %s", items[MaxRecords-1].URI)
 	}
 	// A connection that is already saved can still be saved again while the list is full.
-	again := testConnection("mongodb://dba.example")
+	again := testConnection("mongodb://db0.example")
 	again.Password = "session-secret"
 	if _, err := service.Remember("database", again, "audit", false); err != nil {
 		t.Fatalf("re-saving an existing connection when full: %v", err)

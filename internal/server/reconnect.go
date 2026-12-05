@@ -44,6 +44,8 @@ const (
 type sourceLinkStore interface {
 	List() ([]sourcelinks.Link, error)
 	Add(sourcelinks.Link) error
+	// AddNoEvict is Add that refuses with sourcelinks.ErrFull instead of dropping the oldest link (the bulk import).
+	AddNoEvict(sourcelinks.Link) error
 	// RemoveScoped drops one saved connection's link without touching another's that names the same database and collection (SEC-09).
 	RemoveScoped(savedConnectionID, selectionKey, database, collection string) error
 	Forget(savedConnectionID string) error

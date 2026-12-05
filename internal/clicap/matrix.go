@@ -72,6 +72,9 @@ var matrix = []Row{
 	{Op: "audit.slowest", Tool: "audit_get_slowest", Gui: Allow, Human: Allow, Auto: Scoped, MCP: Scoped, Sandbox: Deny},
 	{Op: "audit.breakdown", Tool: "audit_get_breakdown", Gui: Allow, Human: Allow, Auto: Scoped, MCP: Scoped, Sandbox: Deny},
 	{Op: "audit.activity", Tool: "audit_get_activity", Gui: Allow, Human: Allow, Auto: Scoped, MCP: Scoped, Sandbox: Deny},
+	// R6 (bulk source onboarding): saves audit sources as links to already-saved connections and opens nothing. A write, so it is the
+	// person at the command line only (dry run by default, --yes applies); an automation profile, the MCP and the sandbox never reach it.
+	{Op: "sources.import", Gui: Deny, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "cases.list", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "cases.show", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "doctor", Gui: NA, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},

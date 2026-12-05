@@ -1151,3 +1151,48 @@ jobs:
 		t.Fatal(err)
 	}
 }
+
+// BL-889: a job the workflow's own gate does not wait for is advisory: its failure is reported, the run still passes (as GitHub's required
+// status does), and a job that needs it still sees needs.<id>.result == failure.
+func TestAdvisoryJobFailureDoesNotFailTheRun(t *testing.T) {
+	needBash(t)
+	cfg, err := ParseLocalConfig([]byte("jobs:\n  wf.yml:\n    lint:\n      advisory: the gate job does not wait for lint\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := newHarness(t, `
+name: n
+on: push
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: exit 1
+  tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo ok
+  watcher:
+    runs-on: ubuntu-24.04
+    needs: lint
+    if: always()
+    steps:
+      - run: echo "r=${{ needs.lint.result }}"
+`)
+	h.opts.Config = cfg
+	res := h.run()
+	if got := job(t, res, "lint").Status; got != "failure" {
+		t.Fatalf("lint must still report its failure, got %s", got)
+	}
+	if got := stepLog(t, job(t, res, "watcher").Steps[0]); !strings.Contains(got, "r=failure") {
+		t.Fatalf("a job after the advisory one must see failure, got %q", got)
+	}
+	if res.Conclusion != "success" {
+		t.Fatalf("an advisory failure must not fail the run, got %s", res.Conclusion)
+	}
+	// without the override the same failure fails the run
+	h2 := newHarness(t, "name: n\non: push\njobs:\n  lint:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: exit 1\n")
+	if got := h2.run().Conclusion; got != "failure" {
+		t.Fatalf("a failing job that is not advisory fails the run, got %s", got)
+	}
+}
