@@ -42,8 +42,8 @@ test('the client posts to the update route and the this-pc answer carries the up
 
 test('the update row shows only for an installed recorder that is older, and is disabled while another action runs', () => {
   assert.match(panel, /\{#if thisPc\.installed && thisPc\.updateAvailable\}/);
-  assert.match(panel, /disabled=\{!!working\} onclick=\{update\}>\{T\.updateButton\}/);
-  const block = panel.slice(panel.indexOf('thisPc.updateAvailable'), panel.indexOf('const controls = pcControls'));
+  assert.match(panel, /disabled=\{!!working \|\| !thisPc\.updateAvailable\} onclick=\{update\}>\{T\.updateButton\}/);
+  const block = panel.slice(panel.indexOf("view.tool === 'update'"), panel.indexOf("view.tool === 'check'"));
   assert.match(block, /T\.updateText/);
   assert.doesNotMatch(block, /\bupdate\(/, 'the row only wires the handler');
 });

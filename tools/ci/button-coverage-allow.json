@@ -373,47 +373,7 @@
       "backlogId": "BBMX-1"
     },
     {
-      "hook": "components/BlackboxPanel.svelte::button {T.place} #2",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/BlackboxPanel.svelte::button {T.removeForget}",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
       "hook": "components/BlackboxPanel.svelte::button {T.updateButton}",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/BlackboxPanel.svelte::button {T.start}",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/BlackboxPanel.svelte::button {T.stop}",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/BlackboxPanel.svelte::button {T.changeKey}",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/BlackboxPanel.svelte::button {T.apply} #2",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/BlackboxPanel.svelte::button {T.snapshot}",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/BlackboxPanel.svelte::button {T.remove}",
       "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
       "backlogId": "BBMX-1"
     },
@@ -423,37 +383,7 @@
       "backlogId": "BBMX-1"
     },
     {
-      "hook": "components/BlackboxPanel.svelte::button {T.stopYes}",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/BlackboxPanel.svelte::button {T.stopKeep}",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/BlackboxPanel.svelte::button {T.check} #2",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/BlackboxPanel.svelte::button {T.changeKey} #2",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/BlackboxPanel.svelte::button {T.removeForget} #2",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
       "hook": "components/BlackboxPanel.svelte::button {T.saveKey}",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/BlackboxPanel.svelte::button {BBC_TEXT.open}",
       "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
       "backlogId": "BBMX-1"
     },
@@ -639,11 +569,6 @@
     },
     {
       "hook": "components/BlackboxSqlCollect.svelte::button {T.windowsRan}",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/BlackboxStatusCards.svelte::button {TT.start}",
       "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
       "backlogId": "BBMX-1"
     },

@@ -933,6 +933,9 @@
    "blackbox-status-redis.spec.ts": [
     "blackbox"
    ],
+   "blackbox-status-shell.spec.ts": [
+    "blackbox"
+   ],
    "blackbox-status-sql.spec.ts": [
     "blackbox"
    ],

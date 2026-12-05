@@ -32,7 +32,8 @@ test('the screen never asks for a password and never shows the script as HTML', 
 
 test('the Blackbox page shows it only for the recorder on this PC', () => {
   const src = read('src/components/BlackboxPanel.svelte');
-  assert.match(src, /\{#if item\.thisPc && thisPc\.installed\}\{#key item\.id\}<SqlCollect \{thisPc\}/);
+  assert.match(src, /\{:else if item\.thisPc\}[\s\S]*?\{#if thisPc\.installed\}<button[^\n]+openTool\(item, 'sql'\)/);
+  assert.match(src, /\{:else if view\.tool === 'sql'\}\s*<SqlCollect \{thisPc\}/);
   const api = read('src/lib/blackbox.ts');
   assert.match(api, /sqlSetup:[^\n]*'\/this-pc\/sql\/setup'/);
   assert.ok(!api.includes('sqlClearLogin'), 'the saved SQL login is no longer managed from the panel');

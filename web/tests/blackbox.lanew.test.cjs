@@ -18,9 +18,9 @@ test('UX-01: one helper words the interval, with the effective value when it dif
   assert.equal(copy.intervalWords(15, undefined), 'Recording every 15 seconds');
   assert.equal(copy.intervalWords(15, 60), 'Recording every 60 seconds (set to 15; slowed to stay light)');
   assert.match(copy.intervalWords(30, 15), /Recording every 15 seconds \(set to 30;/);
-  const panel = read('src/components/BlackboxPanel.svelte');
-  assert.match(panel, /intervalWords\(f\.intervalSeconds, f\.effectiveIntervalSeconds\)/);
-  assert.doesNotMatch(panel, /intervalSeconds\} \{T\.seconds\}/);
+  const facts = read('src/components/BlackboxRecorderFacts.svelte');
+  assert.match(facts, /intervalWords\(facts\.intervalSeconds, facts\.effectiveIntervalSeconds\)/);
+  assert.doesNotMatch(facts, /intervalSeconds\} \{T\.seconds\}/);
   assert.match(read('src/components/BlackboxAdd.svelte'), /intervalWords\(outcome\.answer\.facts\.intervalSeconds, outcome\.answer\.facts\.effectiveIntervalSeconds\)/);
 });
 
@@ -78,16 +78,16 @@ test('UX-03: Start and Stop follow the service, never both', () => {
 test('UX-04: Stop asks first, with Keep recording focused', () => {
   const panel = read('src/components/BlackboxPanel.svelte');
   assert.match(panel, /onclick=\{askStop\}/);
-  assert.doesNotMatch(panel, /onclick=\{stop\}>\{T\.stop\}/);
+  assert.doesNotMatch(panel, /onclick=\{stop\}>\{A\.stop\}/);
   assert.match(panel, /keepBtn\?\.focus\(\)/);
-  assert.match(panel, /\{T\.stopYes\}/);
+  assert.match(panel, /data-act="stop-yes"[^\n]+onclick=\{stop\}>\{A\.stopYes\}/);
   assert.match(T.stopTitle, /Stop recording\?/);
 });
 
 test('UX-09: a link without a saved key says so, and can be repaired', () => {
   assert.match(T.readKeyMissing, /No read key is saved/);
   const panel = read('src/components/BlackboxPanel.svelte');
-  assert.match(panel, /T\.readKeyMissing/);
+  assert.match(read('src/components/BlackboxRecorderFacts.svelte'), /T\.readKeyMissing/);
   assert.match(panel, /canChangeKey/);
 });
 

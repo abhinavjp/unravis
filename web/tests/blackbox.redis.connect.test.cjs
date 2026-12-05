@@ -125,8 +125,8 @@ test('removing the saved password clears the confirm first and says so when the 
 
 test('the panel closes the Redis popup when its mount condition goes false or the view changes', () => {
   const panel = read('src/components/BlackboxPanel.svelte');
-  assert.match(panel, /\$effect\(\(\) => \{ if \(!\(current\?\.thisPc && thisPc\.installed\)\) redisOpen = false; \}\);/);
-  assert.match(panel, /view = next;\s*redisOpen = false;/);
+  assert.match(panel, /\$effect\(\(\) => \{ if \(!\(editItem\?\.thisPc && thisPc\.installed\)\) redisOpen = false; \}\);/);
+  assert.match(panel, /view = next;[\s\S]*?redisOpen = false;/);
 });
 
 test('the connect popup has a Start the tutorial button that closes it and starts the full tour', () => {

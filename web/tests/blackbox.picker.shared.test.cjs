@@ -51,7 +51,7 @@ test('BBCK-1 the status panel saves only on Save, through the record route, and 
 });
 
 test('BBCK-6 the Redis, MongoDB and Recorder cards carry the panel, and Collect shows it for SQL', () => {
-  assert.match(src('components', 'BlackboxStatusCards.svelte'), /<RecordPick area=\{pickOf\(c\)!\} \{onSaved\} \/>/);
+  assert.match(src('components', 'BlackboxStatusDetail.svelte'), /<RecordPick area=\{pick\} \{onSaved\} \/>/);
   assert.match(src('components', 'BlackboxCollectSeam.svelte'), /<RecordPick bind:this=\{pick\} area=\{kind\} bare bind:dirty \/>/);
   assert.match(src('components', 'BlackboxPanel.svelte'), /<SqlCollect \{thisPc\} onSaved=\{\(\) => void load\(\)\}/);
   const saved = { redis: 'set to record', mongo: 'set to record' };

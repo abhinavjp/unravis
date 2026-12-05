@@ -9,7 +9,7 @@ export const BBA_TEXT = {
   recorderStopped: chip('stopped'),
   recorderDisk: chip('stopped, drive full'),
   recorderNoFacts: chip('not read'),
-  recorderNoteOn: (every: number): string => 'It reads every ' + every + ' seconds.',
+  recorderNoteOn: (every: number, last: string): string => `Every ${every} s. ${last ? `Last read ${last}.` : ''}`.trim(),
   recorderNoteLate: 'It is running, but its last reading is late.',
   recorderNoteStopped: 'Recording is stopped. Nothing was deleted.',
   recorderNoteDisk: 'The drive is nearly full, so recording stopped. Free space on that drive first.',
@@ -18,15 +18,16 @@ export const BBA_TEXT = {
   diskOk: chip('all fine'),
   diskLow: chip('getting full'),
   diskFull: chip('too full'),
-  diskNote: (free: number): string => free + '% free on the recording drive.',
+  diskNote: (free: number, floor?: number): string => `${free}% free.${floor == null ? '' : ` Recording stops below ${floor}% free.`}`,
+  diskNoteStopped: (free: number): string => `${free}% free. Recording stopped.`,
   gapsTitle: 'Gaps',
   gapsNone: chip('none'),
   gapsSome: chip('old gaps'),
   gapsNoteNone: 'No stretch of missing readings.',
-  gapsNote: (n: number): string => (n === 1 ? '1 stretch' : n + ' stretches') + ' with nothing written. A case never counts missing minutes as zero.',
+  gapsNote: (n: number, longest: string): string => `${n} ${n === 1 ? 'gap' : 'gaps'}${longest ? `, longest ${longest}` : ''}.`,
   tzTitle: 'Time zone',
   tzOk: chip('all fine'),
-  tzNote: (zone: string): string => 'Times here show in ' + zone + '. The files keep universal time (UTC).',
+  tzNote: (zone: string): string => zone,
   filesTitle: 'Files',
   filesOk: chip('all fine'),
   filesUnread: chip('some unreadable'),
@@ -34,12 +35,50 @@ export const BBA_TEXT = {
   filesNoteUnread: (n: number): string => (n === 1 ? '1 file was' : n + ' files were') + ' not read to the end.',
   // The headline over the cards: it names what needs the person, in one line.
   headStopped: 'Recording is stopped',
+  headDisk: 'Recording has stopped',
   headLate: 'Recording is late',
   headOne: (name: string): string => '1 thing needs you: ' + name,
   headTwo: (a: string, b: string): string => '2 things need you: ' + a + ' and ' + b,
   headMany: (n: number): string => n + ' things need you',
   headAlso: (names: readonly string[]): string => 'Also needs you: ' + names.join(', ') + '.',
-  headFine: 'Nothing needs you now'
+  headFine: 'Nothing needs you now',
+  lastRead: (when: string): string => `Last reading ${when}.`,
+  storage: (used: string, cap: string): string => `${used} of ${cap} used.`,
+  rowStopped: 'Recorder stopped',
+  rowFine: 'Nothing needs you',
+  rowOne: (name: string): string => `${name} needs you`,
+  rowTwo: (a: string, b: string): string => `${a} and ${b} need you`,
+  rowMany: (name: string, more: number): string => `${name} and ${more} more need you`,
+  rowThisPc: 'this PC',
+  rowAnother: 'another server',
+  thisPc: 'This PC',
+  another: 'Another server',
+  viewOnly: 'View only',
+  areas: 'Areas',
+  more: 'More about this recorder',
+  copyAdmin: 'Copy a note for the server admin',
+  adminTitle: 'Note for the server admin',
+  copied: 'Copied.',
+  copyFailed: 'Could not copy.',
+  sendNote: 'Send the note below to the server admin.',
+  selectNote: 'Select the note below and copy it by hand.',
+  snapshot: 'Take a snapshot',
+  start: 'Start recording',
+  stop: 'Stop recorder',
+  stopQuestion: 'Stop recording on this PC? Nothing is deleted.',
+  stopYes: 'Yes, stop',
+  unavailable: 'Nothing was read yet.',
+  sqlNotRecording: 'Not recording',
+  sqlSetupUnknown: 'SQL recording is off.',
+  sqlNeedsAccess: 'The login cannot read the health numbers.',
+  notSetUp: 'Not set up',
+  notFoundHere: (local: boolean): string => local ? 'Not found on this PC. Set it up only if you use it.' : 'Not found on this server.',
+  refused: 'Refused',
+  noAccess: 'No access',
+  noAnswer: 'No answer',
+  redisRefused: 'Redis refused the saved password.',
+  mongoRefused: 'MongoDB refused the saved login.',
+  readBasic: 'Reads the basic health numbers.'
 };
 
 /** One sample of every string, for the copy lint. */
@@ -47,15 +86,22 @@ export function blackboxAreasCopyEntries(): LintEntry[] {
   const T = BBA_TEXT;
   return Object.entries(T).map(([id, value]) => {
     const text = typeof value === 'string' ? value
-      : id === 'recorderNoteOn' ? T.recorderNoteOn(10)
-      : id === 'diskNote' ? T.diskNote(42)
-      : id === 'gapsNote' ? T.gapsNote(2)
+      : id === 'recorderNoteOn' ? T.recorderNoteOn(10, '3 Dec, 16:14')
+      : id === 'diskNote' ? T.diskNote(42, 10)
+      : id === 'diskNoteStopped' ? T.diskNoteStopped(8)
+      : id === 'gapsNote' ? T.gapsNote(2, '3 min')
       : id === 'tzNote' ? T.tzNote('London')
       : id === 'filesNote' ? T.filesNote(12, 14)
       : id === 'filesNoteUnread' ? T.filesNoteUnread(2)
       : id === 'headOne' ? T.headOne('Redis')
       : id === 'headTwo' ? T.headTwo('Redis', 'MongoDB')
       : id === 'headMany' ? T.headMany(3)
+      : id === 'lastRead' ? T.lastRead('3 Dec, 16:14')
+      : id === 'storage' ? T.storage('100 MB', '2 GB')
+      : id === 'rowOne' ? T.rowOne('SQL')
+      : id === 'rowTwo' ? T.rowTwo('SQL', 'Redis')
+      : id === 'rowMany' ? T.rowMany('SQL', 2)
+      : id === 'notFoundHere' ? T.notFoundHere(true)
       : T.headAlso(['Redis', 'MongoDB']);
     return { id: 'areas.' + id, text };
   });

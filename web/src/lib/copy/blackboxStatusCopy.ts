@@ -3,7 +3,6 @@ import { chip } from './chipWords';
 
 /** Words for the summary line and the "What it records" cards on a Blackbox status screen. Plain words, only what Unravis has read. */
 export const BBS_TEXT = {
-  stripLabel: 'Recording summary',
   // The same verdict and scope line as What happened in the charts. Only to be shown when the recording state says it is running.
   verdictOk: 'The recorder is working normally. Nothing to do about the recorder.',
   verdictScope: 'This is about the recorder only. For the server itself, read the charts and the Windows events.',
@@ -12,8 +11,6 @@ export const BBS_TEXT = {
   usedOnly: (used: string): string => used + ' recorded',
   since: (when: string): string => 'Recording since ' + when,
   kept: (days: number): string => days === 1 ? 'Kept for 1 day' : 'Kept for ' + days + ' days',
-  cardsTitle: 'What it records',
-  cardsIntro: 'What the recorder collects: what this Blackbox is set up to look at, and what Unravis could read about each part.',
   // The headline of the status pop-up while the recorder runs but a database it reads is failed or needs access (BBFLOW-18).
   headFix: (fix: number, total: number, names: readonly string[]): string => 'Recording. ' + fix + ' of ' + total + (total === 1 ? ' database needs' : ' databases ' + (fix === 1 ? 'needs' : 'need')) + ' a fix: ' + names.join(', ') + '.',
   sqlTitle: 'SQL Server',
