@@ -26,7 +26,7 @@ func TestSQLRevokeScriptEqualsWhatRemoveSQLPrints(t *testing.T) {
 		t.Fatalf("code %d out %q err %q", code, out, errs)
 	}
 	// remove-sql builds its text from the same constant.
-	if !strings.HasSuffix(strings.TrimSpace(out), "DROP LOGIN [NT SERVICE\\UnravisBlackboxSql];") {
+	if !strings.Contains(out, "DROP LOGIN [NT SERVICE\\UnravisBlackboxSql];") || !strings.HasSuffix(strings.TrimSpace(out), "END;") {
 		t.Fatalf("script = %q", out)
 	}
 	code, out, _ = r.do("sql-revoke-script", "--json")

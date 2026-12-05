@@ -122,7 +122,7 @@ var toolShapes = map[string]shape{
 	},
 	"blackbox_get_status": {
 		rows:      "items",
-		untrusted: []string{"items[].name", "items[].facts.name", "items[].facts.version", "items[].facts.state", "items[].facts.sql.state"},
+		untrusted: []string{"items[].name", "items[].facts.name", "items[].facts.version", "items[].facts.state", "items[].facts.sql.state", "items[].cards[].sub", "items[].cards[].note", "items[].headline.sub"},
 		stable:    []string{"items", "note"},
 		hint:      "ask for one Blackbox with id",
 	},
@@ -131,6 +131,51 @@ var toolShapes = map[string]shape{
 		untrusted: []string{"lines[].key", "lines[].label", "processes[].name"},
 		stable:    []string{"start", "end", "bucketSeconds", "intervalSeconds", "samples", "lines", "groups", "processes", "state", "truncated", "read", "note"},
 		hint:      "ask for fewer groups or fewer points",
+	},
+	"blackbox_list_items": {
+		rows:   "areas",
+		stable: []string{"areas", "note"},
+		hint:   "ask for one area with area",
+	},
+	"blackbox_get_record": {
+		stable: []string{"area", "startingPoint", "basedOn", "custom", "changes", "selected", "counters", "textSize", "note"},
+	},
+	"blackbox_check_connection": {
+		untrusted: []string{"version"},
+		stable:    []string{"kind", "target", "ok", "reasonCode", "plain", "nextStep", "version", "tookMs", "note"},
+	},
+	"connections_list": {
+		rows:      "connections",
+		untrusted: []string{"connections[].name", "connections[].host", "connections[].user"},
+		stable:    []string{"connections", "unreadable", "note"},
+		hint:      "ask for one kind with kind",
+	},
+	"connections_forget": {
+		stable: []string{"kind", "found", "applied", "note"},
+	},
+	"blackbox_get_fix_script": {
+		stable: []string{"kind", "why", "steps", "script", "note"},
+	},
+	"blackbox_set_record": {
+		stable: []string{"area", "applied", "changed", "before", "after", "added", "removed", "settings", "customTicks", "note"},
+	},
+	"servers_list": {
+		rows:      "items",
+		untrusted: []string{"items[].name", "items[].host", "items[].minionIds[]", "items[].folders[].dirs[]"},
+		stable:    []string{"items", "note"},
+		hint:      "fewer servers fit; remove the ones that are no longer used in the Servers screen",
+	},
+	"servers_browse": {
+		rows:      "files",
+		untrusted: []string{"dir", "files[].name"},
+		stable:    []string{"id", "machine", "dir", "files", "total", "truncated", "note"},
+		hint:      "browse a narrower folder",
+	},
+	"servers_plan": {
+		rows:      "files",
+		untrusted: []string{"dir", "problem", "files[].name", "skipped[].name", "skipped[].reason"},
+		stable:    []string{"id", "machine", "kind", "dir", "fits", "problem", "bytes", "fileCount", "files", "skippedCount", "skipped", "limits", "truncated", "note"},
+		hint:      "plan a narrower time range or a more exact pattern",
 	},
 	"blackbox_get_events": {
 		rows:      "markers",

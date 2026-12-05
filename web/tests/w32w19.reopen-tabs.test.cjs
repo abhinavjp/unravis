@@ -41,7 +41,7 @@ test('W-19: the Connections drawer tabs carry tab roles, a selected state and on
   }
   // Each panel names its tab. One plain wrapper holds the form (or the demo note), so the form keeps its own role and no style changes.
   assert.match(src, /class="saved-connections-panel" role="tabpanel" id="connections-panel-saved" aria-labelledby="connections-tab-saved"/);
-  assert.match(src, /\{:else\}\s*<div role="tabpanel" id="connections-panel-new" aria-labelledby="connections-tab-new">\s*\{#if !app\.info\?\.demo\}\s*<form class="source-form" onsubmit=\{addSource\}>/);
+  assert.match(src, /\{:else\}\s*<div role="tabpanel" id="connections-panel-new" aria-labelledby="connections-tab-new">\s*\{#if !app\.info\?\.demo \|\| panels\.connectionStacked\}\s*<form class="source-form" onsubmit=\{addSource\}>/);
   assert.equal((src.match(/role="tabpanel"/g) ?? []).length, 2, 'one panel per tab');
   // Nothing visual moved: the classes and the click handlers are the ones the page had.
   assert.match(src, /class:active=\{panels\.connectionTab === 'saved'\}[^>]*onclick=\{\(\) => panels\.connectionTab = 'saved'\}>Saved connections<\/button>/);

@@ -57,7 +57,8 @@ param(
 $script:RcTask = 'Unravis rc slot'
 $script:NodeVersion = 'v22.23.5'
 $script:LogKeep = 500
-$script:PromoteNoNotesExit = 6   # Promote-Develop.ps1's exit code for "no What's new notes for the next release" (see its .NOTES)
+$script:PromoteCompletenessExit = 7   # Promote-Develop.ps1's exit code for "the completeness check refused" (see its .NOTES)
+$script:PromoteNoNotesExit = 6  # Promote-Develop.ps1's exit code for "no What's new notes for the next release" (see its .NOTES)
 $script:Cfg = @{}
 
 # ---- Small pure helpers -------------------------------------------------------------------------------------------------------
@@ -485,6 +486,12 @@ function Invoke-SlotAct {
             # see changed since the last release. That is not a failure of the slot: record a skip, raise no failure. This script never passes
             # -NoUserVisibleChange (that declaration is a person's), and every other refusal, including waiting note files, stays "failed".
             if ($run.Code -eq $script:PromoteNoNotesExit) { return (New-SlotResult 'skipped' (Get-NoVisibleChangeReason $prev) '' $prev $g) }
+            # Exit 7 = the completeness check (docs/ci/COMPLETENESS-GATES.md) refused: a feature a person cannot reach. A stop, not a skip: the
+            # questions are the reason, so the next person sees them in the log and status.json. The slot never overrides it.
+            if ($run.Code -eq $script:PromoteCompletenessExit) {
+                $qs = @($run.Tail | Where-Object { $_ -match '^\s+\d+\. ' } | ForEach-Object { $_.Trim() })
+                return (& $fail ('completeness check refused the promotion: ' + $(if ($qs.Count) { $qs -join ' | ' } else { Get-RunFailure 'promote' $run })))
+            }
             if ($run.Code -ne 0) { return (& $fail (Get-RunFailure 'promote' $run)) }
         }
 

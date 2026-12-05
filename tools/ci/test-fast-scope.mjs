@@ -91,7 +91,7 @@ assert.deepEqual(keys(o), { notes: false, all: false, web: false, dirs: [] });
 assert.equal(c(['tools/release/x.go']).gofiles.length, 1);
 assert.deepEqual(keys(c(['contracts/v1/schema/info.schema.json'])), { notes: false, all: false, web: false, dirs: ['internal/server'] });
 // Tests that read other directories (found in the review of PR 126): web/src also tests the Go packages that read it; setup code also tests the gate test.
-assert.deepEqual(keys(c(['web/src/lib/copy/wordings.ts'])), { notes: false, all: false, web: true, dirs: ['internal/evidence', 'internal/server'] });
+assert.deepEqual(keys(c(['web/src/lib/copy/wordings.ts'])), { notes: false, all: false, web: true, dirs: ['internal/blackbox/statuscards', 'internal/evidence', 'internal/server'] });
 assert.deepEqual(keys(c(['internal/setup/plan.go'])).dirs, ['cmd/audit-explorer', 'internal/setup']);
 assert.deepEqual(keys(c(['cmd/unravis-setup/main.go'])).dirs, ['cmd/audit-explorer', 'cmd/unravis-setup']);
 assert.equal(c(['internal/server/routes.go']).web, true);   // web/tests/guidedKept reads it
