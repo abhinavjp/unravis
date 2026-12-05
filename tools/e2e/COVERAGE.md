@@ -32,6 +32,13 @@ The exe is `UNRAVIS_EXE` if set, else the prebuilt demo named in `support/launch
 on port 0 with a new empty data folder and a fixed clock, and stops it at the end. The JSON report is `report/results.json`
 (git-ignored). Retries are off, so a flaky test shows as a failure.
 
+## Blackbox click matrix and connection popups
+
+- `specs/bb-click-matrix-this-pc.spec.ts` covers groups 1a and 1c, the This PC rows and the Set it up buttons.
+- `specs/bb-click-matrix-status.spec.ts` covers groups 1b, 1d and 1e, the other Blackbox rows, status cards and list chips.
+- `specs/bb-click-matrix-flows.spec.ts` covers groups 1f through 1i, the Place wizard, case screen, live checks and recording picker.
+- `specs/ui-connect-redis.spec.ts` covers UIT-CONN-01 through UIT-CONN-12. `specs/ui-connect-mongo.spec.ts` covers UIT-CONN-21 through UIT-CONN-32. Both write screenshots to `report/ui-shots`.
+
 ## Archived guided specs
 
 The specs for the unlisted Guided analysis live in `archive/guided/` (owner decision D-2); rows served by them read `covered (archive)`.
