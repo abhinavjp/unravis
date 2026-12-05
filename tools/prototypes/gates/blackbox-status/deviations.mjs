@@ -11,10 +11,10 @@ const size = (...names) => '^"(' + names.join('|') + ')\\[\\d+\\] size: \\d+x\\d
 export const deviations = [
   {
     id: 'DEV-1', approved: true,
-    note: 'The host row keeps its existing "More about this recorder" fold (Apply, Snapshot, Remove, Charts, Diagnostics and the other recorder tools). The prototype draws one row with only "Open status". Removing the fold would take those tools out of the app. Approved by nachi on 5 Dec 2026 22:00 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM8FzYR3D5dqB7ZuoSQxZmw2): keep the fold, update the prototype.',
+    note: 'The host row keeps its existing "More about this recorder" fold (Apply, Snapshot, Remove, Charts, Diagnostics and the other recorder tools). Removing the fold would take those tools out of the app. Approved by nachi on 5 Dec 2026 22:00 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM8FzYR3D5dqB7ZuoSQxZmw2): keep the fold, update the prototype. The prototype now draws the fold with the recorder tools as inert buttons; opened in the app, the fold shows the existing recorder panel (status facts, the connections list and the saved-connection pickers), which the status prototype does not redraw.',
     scope: (state) => state.screenId === 'list-row',
-    kinds: ['controls in order', 'details and summaries', 'visible text lines', 'element styles'],
-    pattern: /More about this recorder|row-top\[0\] size|details\.bb-more\[0\] size/
+    kinds: ['controls in order', 'details and summaries', 'visible text lines', 'element styles', 'headings in order', 'form fields'],
+    pattern: /More about this recorder|row-top\[0\] size|details\.bb-more\[0\] size|"Connections"|Saved connection to check/
   },
   {
     id: 'DEV-2', approved: false,
@@ -81,10 +81,6 @@ export const deviations = [
   {
     id: 'DEV-16', approved: false,
     note: 'Saved connection, then typing: in the prototype the Redis or MongoDB password label ("Password (optional)") and its hint are painted when a saved connection is picked and are not painted again when typing over that connection ends it ("This is now a new connection."). The built form repaints at once, so the label reads "Password" and the hint "Redis/MongoDB refused the saved login. Type the new password." again, as it does before any saved connection is picked. The built screen is consistent; the prototype is stale until its next repaint.',
-    alias: [{
-      when: (fixture, steps, index) => ['redis', 'mongo'].includes(fixture.prob) && steps.slice(0, index).some((s) => s.group?.name === 'Use a saved connection') && steps.slice(0, index).some((s) => s.action === 'fill'),
-      from: /^Password \(optional\)$/, to: () => 'Password'
-    }],
     scope: (state) => ['redis', 'mongo'].includes(state.fixture?.prob) && (state.path ?? []).some((s) => s.group?.name === 'Use a saved connection') && (state.path ?? []).some((s) => s.action === 'fill'),
     kinds: ['controls in order', 'form fields', 'visible text lines'],
     pattern: /^\{"role":"textbox","name":"Password( \(optional\))?","disabled":false,"expanded":null,"checked":(null|false),"selected":null\}$|^\{"label":"Password( \(optional\))?","type":"password","required":false,"readonly":false,"placeholder":"","invalid":null\}$|^"Password( \(optional\))?"$|^"(Redis|MongoDB) refused the saved login\. Type the new password\."$/
