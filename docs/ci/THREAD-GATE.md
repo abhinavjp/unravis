@@ -23,6 +23,8 @@ It works in Git Bash on the PC and in a Linux container. It repeats what GitHub 
 9. `golangci-lint --new-from-rev` (the pull request's lint job).
 10. Web type check and tests when `web/` or a file the web tests read changed (needs `cd web && npm ci` once). It never runs `npm run build`: that rewrites the generated folders.
 
+`tools/ci/check-fidelity-attest.mjs`
+
 Options: `--skip-tests` (the slow step; only when the change is docs or tooling and the scope says Go is not affected anyway), `--skip-web`, `--no-fetch`, `--base <ref>`. Exit 0 means "ready to push".
 
 **Reading the output (BL-753).** Every step prints a start line (`== step 5/12 <name>`) and a result line (`step 5/12 <name> ... ok`, `FAILED` or `SKIPPED (<reason>)`), and the run ends with a `Steps:` list of all twelve, then the WARN and FAIL lines and the verdict. A step with no result in that list (`NOT RUN`, or `NOT FINISHED` for the one that was running) means the run ended early: a kill, a timeout or a crash. Such a run is not a pass, and the script says so when it can (Ctrl-C and a terminate signal print the list too). Steps 5 and 6 (gofmt, Windows-risk) say how many Go files they looked at, or that no Go file changed.

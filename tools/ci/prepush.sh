@@ -137,6 +137,7 @@ pp_end
 pp_begin 4
 bad_t=0
 for t in tools/ci/test-*.mjs; do node "$t" >"$tmp/t.out" 2>&1 || { bad_t=1; fail "$t"; tail -5 "$tmp/t.out"; }; done
+for t in tools/prototypes/test-attest.mjs tools/release/test-drift-gate.mjs; do node --test "$t" >"$tmp/t.out" 2>&1 || { bad_t=1; fail "$t"; tail -5 "$tmp/t.out"; }; done
 node tools/ci/no-real-dialogs.mjs >"$tmp/t.out" 2>&1 || { bad_t=1; fail "a test shows a real window (tools/ci/no-real-dialogs.mjs)"; cat "$tmp/t.out" | head -20; }
 node tools/security/check-action-pins.mjs >"$tmp/t.out" 2>&1 || { bad_t=1; fail "check-action-pins (a workflow action is not pinned)"; tail -5 "$tmp/t.out"; }
 [ "$bad_t" = 0 ] && echo ok
@@ -257,6 +258,8 @@ else
   elif [ "$rc" = 1 ]; then
     while IFS= read -r line; do [ -z "$line" ] || fail "button allow list: $line"; done <"$tmp/c.out"
   else fail "button allow list check could not run (exit $rc)"; head -10 "$tmp/c.out"; fi
+  node tools/ci/check-fidelity-attest.mjs --base "$base" --head HEAD >"$tmp/c.out" 2>&1; rc=$?
+  if [ "$rc" = 0 ]; then cat "$tmp/c.out"; else while IFS= read -r line; do [ -z "$line" ] || fail "fidelity: $line"; done <"$tmp/c.out"; fi
   # Parity (docs/ci/COMPLETENESS-GATES.md): a web UI change needs a "## Parity" answer in the pull request body. CI checks the body.
   node tools/ci/check-parity-answer.mjs --base "$base" >"$tmp/c.out" 2>&1; rc=$?
   if [ "$rc" = 0 ]; then cat "$tmp/c.out"; echo "ok: parity note"
