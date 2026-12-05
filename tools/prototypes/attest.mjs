@@ -5,11 +5,13 @@ import { treeHash, sha256 } from './treehash.mjs';
 export function buildAttestation(screen, report, verdicts, reportDir) {
   const g = report.gate ?? report.summary ?? report;
   const states = Array.isArray(report.states) ? report.states.length : g.states;
-  const list = Array.isArray(verdicts) ? verdicts : Array.isArray(verdicts.verdicts) ? verdicts.verdicts : null;
+  const list = Array.isArray(verdicts) ? verdicts : Array.isArray(verdicts.verdicts) ? verdicts.verdicts : verdicts && typeof verdicts === 'object' ? Object.values(verdicts) : null;
   if (!list || !Number.isInteger(states) || states <= 0 || list.length !== states) throw new Error('state and verdict counts must agree and be positive');
   const values = list.map(v => typeof v === 'string' ? v : v.verdict);
-  const gate = { states, pass: g.pass, fail: g.fail, missing: g.missing, unreproducible: g.unreproducible, uncoveredControls: g.uncoveredControls, capsHit: g.capsHit, verdictsMatches: values.filter(v => v === 'matches').length, verdictsTotal: values.length };
-  if (!Number.isInteger(gate.pass) || gate.pass < 0 || ['fail','missing','unreproducible','uncoveredControls','capsHit'].some(k => gate[k] !== 0) || gate.verdictsMatches !== gate.verdictsTotal) throw new Error('report is not clean or some verdicts are not matches');
+  const gate = { states, pass: g.pass, fail: g.fail, missing: g.missing, unreproducible: g.unreproducible, uncoveredControls: g.uncoveredControls, capsHit: g.capsHit, verdictsMatches: values.filter(v => v === 'matches').length, verdictsStructural: values.filter(v => v === 'structural').length, verdictsTotal: values.length };
+  if (!Number.isInteger(gate.pass) || gate.pass < 0 || ['fail','missing','unreproducible','uncoveredControls','capsHit'].some(k => gate[k] !== 0) || gate.verdictsMatches + gate.verdictsStructural !== gate.verdictsTotal) throw new Error('report is not clean or some verdicts are neither matches nor structural');
+  const pending = (report.deviations ?? []).filter(d => d.approved !== true).map(d => d.id);
+  if (pending.length) throw new Error('deviations awaiting owner approval: ' + pending.join(', '));
   return { slug: screen.slug, prototypeSha256: sha256(readFileSync(screen.prototype)), builtTreeHash: treeHash(screen.builtGlobs), generatedAt: new Date().toISOString(), gate, deviations: report.deviations ?? [], reportDir };
 }
 export function main(args) {

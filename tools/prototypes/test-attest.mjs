@@ -15,3 +15,10 @@ test('clean report produces attestation and all dirty reports refuse', () => {
   assert.throws(() => buildAttestation(screen, report, ['matches','different'], 'x'));
   assert.throws(() => buildAttestation(screen, report, ['matches'], 'x'));
 });
+test('object-map verdicts, structural counts, and unapproved deviations', () => {
+  const map = { a: { verdict: 'matches' }, b: { verdict: 'structural' } };
+  const ok = buildAttestation(screen, { ...report, deviations: [{ id: 'DEV-1', approved: true }] }, map, 'x');
+  assert.equal(ok.gate.verdictsMatches, 1); assert.equal(ok.gate.verdictsStructural, 1);
+  assert.throws(() => buildAttestation(screen, { ...report, deviations: [{ id: 'DEV-1', approved: false }] }, map, 'x'), /DEV-1/);
+  assert.throws(() => buildAttestation(screen, report, { a: { verdict: 'matches' }, b: { verdict: '' } }, 'x'));
+});
