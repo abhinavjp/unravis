@@ -1,0 +1,81 @@
+<script lang="ts">
+  import type { Snippet } from 'svelte';
+  import { describeSelection, type Area, type Catalog, type CatalogItem, type Selection } from '../lib/blackboxChecks';
+  import { PRESET_TIE, pickReduce, REPLACED, TICKS_BACK, type PickAction, type Tie } from '../lib/blackboxPicker';
+  import { CK_TEXT as T } from '../lib/copy/blackboxChecksCopy';
+  import { CAPTURE } from '../lib/copy/blackboxCaptureCopy';
+  import Rows from './BlackboxStatusRecordRows.svelte';
+
+  let { catalog, area, selection, held, onChange, extra, extras, counters, counterLines, onReset, onUndo }: {
+    catalog: Catalog; area: Area; selection: Selection; held: readonly string[];
+    onChange: (value: Selection) => void; extra?: Snippet<[CatalogItem]>; extras: number;
+    counters?: readonly string[]; counterLines: boolean; onReset: () => void; onUndo: () => void;
+  } = $props();
+  let tie = $state<Tie | null>(null);
+  let message = $state('');
+  let undo = $state<Selection | null>(null);
+  const view = $derived(describeSelection(catalog, area, extras ? { ...selection, pinned: true } : selection));
+  const points = $derived([...catalog.areas[area].startingPoints, { id: 'custom', label: T.custom, plain: T.customPlain[area] }]);
+  const stats = $derived.by(() => {
+    if (area !== 'recorder') return '';
+    const items = catalog.areas.recorder.items;
+    const total = items.reduce((n, i) => n + i.figures.length, 0);
+    const seen = items.reduce((n, i) => n + (i.id === 'sqlHost' ? counters?.length ?? i.figures.length
+      : i.kind === 'always' || selection.ticks[i.id] && (i.id !== 'counters' || counterLines) ? i.figures.length : 0), 0);
+    return CAPTURE.figures(seen, total);
+  });
+  const caption = $derived(area !== 'recorder' ? view.line : view.pick === 'custom'
+    ? CAPTURE.customLine(catalog.areas[area].startingPoints.find((p) => p.id === selection.basedOn)?.label ?? '', view.changes + extras, stats)
+    : CAPTURE.namedLine(view.label, stats));
+
+  function act(action: PickAction) {
+    const before = selection;
+    const result = pickReduce(catalog, area, selection, action);
+    const resetting = action.type === 'reset' || action.type === 'start' && action.id !== 'custom';
+    const replaced = result.lost || resetting && extras > 0;
+    tie = result.tie;
+    if (replaced && !result.lost && tie) tie = { ...tie, text: tie.text + ' ' + CAPTURE.replaced };
+    else if (action.type === 'reset' && replaced && !tie) tie = { key: PRESET_TIE, text: CAPTURE.startedOver(points.find((p) => p.id === result.selection.basedOn)?.label ?? '') + ' ' + CAPTURE.replaced };
+    message = replaced ? REPLACED : result.message;
+    undo = replaced ? before : null;
+    if (resetting) onReset();
+    onChange(result.selection);
+  }
+  function restore() {
+    if (!undo) return;
+    onChange(undo);
+    onUndo();
+    undo = null;
+    tie = null;
+    message = TICKS_BACK;
+  }
+</script>
+
+<!-- The display hook wraps the picker without adding any landmarks or controls. -->
+<div class="record-options" data-record-picker={area}>
+  <fieldset class="wz-pre" class:p4={points.length === 4}>
+    <legend>{T.startingPoint}</legend>
+    {#each points as point (point.id)}
+      <label class="pre"><span class="pre-top"><input type="radio" name="cp" value={point.id} checked={view.pick === point.id}
+        onchange={() => act({ type: 'start', id: point.id })} /> {point.label}</span><small>{point.plain}</small></label>
+    {/each}
+  </fieldset>
+  <p class="based" id="cap-based" data-picker-line>
+    <span>{caption}</span>
+    {#if view.pick === 'custom'}
+      <button type="button" class="linkbtn" data-act="p-reset" data-key="p-reset" data-picker-reset onclick={() => act({ type: 'reset' })}>{view.resetLabel}</button>
+    {/if}
+  </p>
+  {#if tie?.key === PRESET_TIE}<p class="tie-note" data-picker-tie aria-hidden="true">{tie.text}</p>{/if}
+  {#if undo}<button type="button" class="linkbtn" data-act="p-undo" data-key="p-undo" data-picker-undo onclick={restore}>{T.undo}</button>{/if}
+  {#if area === 'sql'}<p class="hint" id="cap-gloss">{T.sqlGloss}</p>{/if}
+  <Rows {catalog} {area} {selection} {held} {extra} {counters} {counterLines} tie={tie?.key === PRESET_TIE ? null : tie} onAction={act} />
+  <p class="sr" role="status" aria-live="polite" aria-atomic="true" id="cap-live" data-picker-announce>{message}</p>
+</div>
+
+<style>
+  .record-options { display: contents; }
+  :global(.bb-status-pop .based) { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); min-height: 32px; font-size: 13px; color: var(--text-2); }
+  :global(.bb-status-pop .tie-note) { margin: var(--space-1) 0 0; padding: 6px 10px; border-left: 3px solid var(--accent); font-size: 13px; color: var(--text); }
+  @media (max-width: 859px) { :global(.bb-status-pop .record-options .wz-pre) { grid-template-columns: 1fr; } :global(.bb-status-pop .record-options .wz-pre.p4) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+</style>

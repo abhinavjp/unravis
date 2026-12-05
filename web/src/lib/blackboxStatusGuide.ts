@@ -1,0 +1,53 @@
+import type { AreaCard } from './blackboxAreas';
+import type { HelpScripts, ThisPc } from './blackbox';
+import { adminButton, button, wholeButton, type Mode, type RecorderMode } from './blackboxDetail';
+import { DETAIL as T } from './copy/blackboxDetailCopy';
+import { FORM } from './copy/blackboxConnectionCopy';
+import { GUIDE as G } from './copy/blackboxGuideCopy';
+import { BBA_TEXT } from './copy/blackboxAreasCopy';
+
+export type GuideId = 'sql' | 'redis' | 'mongo' | 'service';
+export type GuideKind = 'perm' | 'nologin' | 'auth' | 'rights' | 'stopped';
+export interface GuideState { step: 1 | 2; version: string; copied?: boolean; noteOffer?: boolean; still?: string; accepted?: boolean }
+
+export function guideId(card: AreaCard, mode: Mode, rec: RecorderMode, pc: ThisPc): GuideId | undefined {
+  if (card.id === 'recorder' && rec === 'service') return 'service';
+  if (card.id === 'sql' && mode === 'grant') return 'sql';
+  if (card.id === 'redis' && mode === 'signin' && pc.redisAclPossible !== false) return 'redis';
+  if (card.id === 'mongo' && mode === 'signin') return 'mongo';
+}
+
+export function guideKind(id: GuideId, card: AreaCard): GuideKind {
+  return id === 'service' ? 'stopped' : id === 'sql' ? card.word === T.noLogin ? 'nologin' : 'perm' : card.access === 'denied' ? 'rights' : 'auth';
+}
+
+export function guideWords(id: GuideId, k: GuideKind, g: GuideState, pc: ThisPc, scripts?: HelpScripts, user = '') {
+  if (id === 'sql') {
+    const source = pc.sqlGrantScript || scripts?.sql || '';
+    const script = source.split(/\r?\n/).filter((line) => !/^-- SQL Server 2019 or older/.test(line)).join('\n');
+    const code = g.version === '2019' ? script.replaceAll('VIEW SERVER PERFORMANCE STATE', 'VIEW SERVER STATE') : script;
+    if (g.step === 2) return { done: g.copied ? G.copied : '', undone: g.copied === false ? G.notCopied : '', title: G.admin, instruction: G.adminRuns, help: G.ssms, helpText: G.ssmsHelp, script: code, fold: true, open: g.copied === false };
+    return { count: G.stepOne, title: k === 'nologin' ? G.sqlCreate : T.grant, why: k === 'nologin' ? G.sqlNoLogin : G.sqlNoRead, instruction: G.sqlCopy, script: code, fold: k === 'nologin', copyHint: G.sqlCopyHint, wrong: k === 'nologin' ? T.wholeHint.sql : undefined };
+  }
+  if (id === 'service') return { title: G.serviceTitle, why: G.serviceWhy, instruction: G.serviceHow, help: G.serviceHelp, helpText: G.serviceHelpText, script: G.serviceScript, copyHint: G.servicePaste };
+  if (id === 'redis') return k === 'rights'
+    ? { count: G.stepTwo, done: g.accepted ? G.passwordAccepted : '', title: G.readRights, why: G.redisRights, instruction: G.redisAdmin, help: G.redisCli, helpText: G.redisCliHelp, script: pc.redisAclScript || scripts?.redis, small: G.redisSmall, copyHint: G.redisPaste }
+    : { count: G.step, title: G.redisPassword, why: BBA_TEXT.redisRefused, instruction: G.redisInstruction, password: true, wrong: T.wholeHint.redis };
+  return k === 'rights'
+    ? { count: G.stepTwo, done: g.accepted ? G.loginAccepted(user) : '', title: G.readRights, why: G.mongoRights, instruction: G.mongoAdmin, help: G.mongosh, helpText: G.mongoshHelp, script: pc.mongoAclScript || scripts?.mongo, fold: true, copyHint: G.mongoPaste }
+    : { count: G.step, title: G.mongoLogin, why: BBA_TEXT.mongoRefused, instruction: G.mongoInstruction, user: true, password: true, wrong: T.wholeHint.mongo };
+}
+
+export function guideButtons(id: GuideId, kind: GuideKind, g: GuideState, script?: string) {
+  const actions = [];
+  if (id === 'sql' && g.step === 1) {
+    if (script) actions.push(button('copy-grant', G.copy, g.copied === undefined ? 'primary' : undefined));
+    if (g.copied !== undefined || !script) actions.push(button('g-next', G.next, 'primary'));
+  } else {
+    if (id === 'sql' || g.noteOffer) actions.push({ ...adminButton, key: 'g-note', style: undefined });
+    if (id !== 'sql' && script) actions.push(button('g-copy', id === 'mongo' ? G.copy : G.copyCommand));
+    actions.push(button('g-check', kind === 'auth' ? FORM.save : G.check, 'primary'));
+  }
+  if (id !== 'service') actions.push(wholeButton(id));
+  return actions;
+}

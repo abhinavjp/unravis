@@ -489,6 +489,7 @@
    "blackbox": {
     "paths": [
      "web/src/components/Blackbox*.svelte",
+      "web/src/components/wizard/ReachableCheck.svelte",
      "web/src/components/blackboxWizard/**",
      "web/src/components/SqlLaneStatus.svelte",
      "web/src/components/Tour.svelte",
@@ -931,6 +932,12 @@
     "blackbox"
    ],
    "blackbox-status-redis.spec.ts": [
+    "blackbox"
+   ],
+   "blackbox-status-consistency.spec.ts": [
+    "blackbox"
+   ],
+   "blackbox-status-shell.spec.ts": [
     "blackbox"
    ],
    "blackbox-status-sql.spec.ts": [

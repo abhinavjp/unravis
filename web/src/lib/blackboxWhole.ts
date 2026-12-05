@@ -15,7 +15,8 @@ export interface RedisWhole { port: string; user: string; password: string; hasS
 export interface MongoWhole { address: string; user: string; password: string; authDb?: string }
 /** Where the form stands: a failed card that was refused (sign-in rejected) needs a typed password; a saved connection may keep its own. */
 export interface WholeContext { refused: boolean; picked: boolean }
-export interface WholeProblem { field: string; message: string }
+/** The first problem decides where the focus goes. `all` lists every field that is wrong, so the form can mark them together. */
+export interface WholeProblem { field: string; message: string; all?: Record<string, string> }
 
 const MAX_VALUE = 120;
 const SCRIPTY = /(\b(drop|delete|insert|select|exec|grant)\b\s)|[;`<>]|\$\(|--/i;

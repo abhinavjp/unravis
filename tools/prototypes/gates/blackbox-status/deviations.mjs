@@ -10,8 +10,8 @@ const size = (...names) => '^"(' + names.join('|') + ')\\[\\d+\\] size: \\d+x\\d
 
 export const deviations = [
   {
-    id: 'DEV-1', approved: false,
-    note: 'The host row keeps its existing "More about this recorder" fold (Apply, Snapshot, Remove, Charts, Diagnostics and the other recorder tools). The prototype draws one row with only "Open status". Removing the fold would take those tools out of the app.',
+    id: 'DEV-1', approved: true,
+    note: 'The host row keeps its existing "More about this recorder" fold (Apply, Snapshot, Remove, Charts, Diagnostics and the other recorder tools). The prototype draws one row with only "Open status". Removing the fold would take those tools out of the app. Approved by nachi on 5 Dec 2026 22:00 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM8FzYR3D5dqB7ZuoSQxZmw2): keep the fold, update the prototype.',
     scope: (state) => state.screenId === 'list-row',
     kinds: ['controls in order', 'details and summaries', 'visible text lines', 'element styles'],
     pattern: /More about this recorder|row-top\[0\] size/
@@ -53,8 +53,8 @@ export const deviations = [
     pattern: /SQL Server Recording (Windows login\. |Saved SQL login\. )?Reads the basic health numbers\.|^"((Windows login\. |Saved SQL login\. )?Reads the basic health numbers\.)"$|^"(the recorder’s Windows login|saved SQL login|Not read|The usual health checks\.( Read with a SQL login\.)?)"$|^"Read with a SQL login\."$|^"Passed\. (Connected as the recorder’s Windows login\. Read the server version only\. Nothing was changed\.|Connection works\.) Checked [^"]*"$|^"(span\.card-line|details\.wz-figs|p\.hint)\[\d+\] size: \d+x\d+"$/
   },
   {
-    id: 'DEV-7', approved: false,
-    note: 'Another server: a Blackbox on another server reports its SQL state and disk, but not Redis or MongoDB. The prototype says "Not found on this server", "Refused" or "No answer" for them. The built card says "Not known from here", because saying more would be untrue. SQL "off" is shown as "Off" with "This Blackbox reports SQL as off." A Blackbox on another server also does not report its "stop below N% free" floor, so the disk note says only "63% free." The same holds for the account the recorder runs as, the drive letter and the free percentage on the disk screen ("Not read"), and the folder, which the built screen shows as the shared path this PC reaches it by.',
+    id: 'DEV-7', approved: true,
+    note: 'Another server: a Blackbox on another server reports its SQL state and disk, but not Redis or MongoDB. The prototype says "Not found on this server", "Refused" or "No answer" for them. The built card says "Not known from here", because saying more would be untrue. SQL "off" is shown as "Off" with "This Blackbox reports SQL as off." A Blackbox on another server also does not report its "stop below N% free" floor, so the disk note says only "63% free." The same holds for the account the recorder runs as, the drive letter on the disk screen (it says "Not named by the recorder", because the recorder does not send it) and the free percentage ("Not read"), and the folder, which the built screen shows as the shared path this PC reaches it by. Approved by nachi on 5 Dec 2026 22:00 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM8FzYR3D5dqB7ZuoSQxZmw2): approved.',
     alias: [
       { when: (f) => f.who === 'other', from: /^SQL Server Not recording Found on this server, not recorded yet\.$/, to: () => 'SQL Server Off This Blackbox reports SQL as off.' },
       { when: (f) => f.who === 'other', from: /^(Redis|MongoDB) (?:Not set up Not found on this server\.|Refused .*|No answer .*)$/, to: (m) => m[1] + ' Not known from here A Blackbox on another server does not report ' + m[1] + '. Unravis cannot tell if it is set up.' },
@@ -62,7 +62,7 @@ export const deviations = [
     ],
     scope: (state) => state.fixture?.who === 'other',
     kinds: ['headings in order', 'controls in order', 'visible text lines', 'element styles'],
-    pattern: /Not known from here|does not report|reports SQL as off|Not found on this server|Found on this server, not recorded yet|Nothing answered at this server|1 thing needs you|2 things need you|Nothing needs you now|Refused|No answer|Off|Not recording|Not set up|Redis refused|MongoDB refused|Last reading|^"(a network service|Not read|D:|#% free)"$|^"D:\\\\UnravisBlackbox"$|^"\\\\\\\\[^"]*UnravisBlackbox"$|Press Copy a note for the server admin|(Redis is a database\. Apps use it as a fast store|MongoDB is a database\. Apps use it to keep documents)\.( Nothing to do if you do not use it\.)?"|^"span\.chip\.idle\[0\] size: \d+x\d+"$/
+    pattern: /Not known from here|does not report|reports SQL as off|Not found on this server|Found on this server, not recorded yet|Nothing answered at this server|1 thing needs you|2 things need you|Nothing needs you now|Refused|No answer|Off|Not recording|Not set up|Redis refused|MongoDB refused|Last reading|^"(a network service|Not read|Not named by the recorder|D:|#% free)"$|^"D:\\\\UnravisBlackbox"$|^"\\\\\\\\[^"]*UnravisBlackbox"$|Press Copy a note for the server admin|(Redis is a database\. Apps use it as a fast store|MongoDB is a database\. Apps use it to keep documents)\.( Nothing to do if you do not use it\.)?"|^"span\.chip\.idle\[0\] size: \d+x\d+"$/
   },
   {
     id: 'DEV-13', approved: false,
@@ -162,8 +162,8 @@ export const deviations = [
     applies: (fixture) => fixture.who === 'other' && (fixture.data !== 'real' || ['redis', 'mongo'].includes(fixture.prob))
   },
   {
-    id: 'LIM-3', approved: false, limit: true,
-    note: 'NOT EXERCISED: "service not running" followed by a changed answer. (1) "Fixed": the test stub cannot make the recorder start between two readings. (2) "Another problem": the prototype then shows a "Run it as administrator" step with "Windows said access is denied." Unravis only re-reads the recorder after "I did it, check again"; it cannot see what PowerShell printed, so the built guide stays on "Start the Blackbox service" and says the service is still not running. Only the "same problem" answer is compared.',
+    id: 'LIM-3', approved: true, limit: true,
+    note: 'NOT EXERCISED: "service not running" followed by a changed answer. (1) "Fixed": the test stub cannot make the recorder start between two readings. (2) "Another problem": the prototype then shows a "Run it as administrator" step with "Windows said access is denied." Unravis only re-reads the recorder after "I did it, check again"; it cannot see what PowerShell printed, so the built guide stays on "Start the Blackbox service" and says the service is still not running. Only the "same problem" answer is compared. Approved by nachi on 5 Dec 2026 22:00 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM8FzYR3D5dqB7ZuoSQxZmw2): approved, plus a backlog item: an access-denied hint on the start step.',
     applies: (fixture) => fixture.prob === 'service' && fixture.outcome !== 'same'
   },
   {

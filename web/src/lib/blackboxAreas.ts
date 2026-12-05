@@ -1,57 +1,115 @@
-import type { BlackboxItem, ThisPc, Tone } from './blackbox';
+import { shownBytes, type BlackboxItem, type ThisPc, type Tone } from './blackbox';
 import { BBA_TEXT as T } from './copy/blackboxAreasCopy';
+import { DETAIL } from './copy/blackboxDetailCopy';
+import type { SessionState } from './blackboxDetail';
+import { BBS_TEXT } from './copy/blackboxStatusCopy';
 import { techCards, type TechCard } from './blackboxStatus';
 
-// The headline and the five small area cards of the Blackbox status screen (BBST-1/5). Every line comes from what the recorder reported;
-// a part that was not read gets no card. The SQL, Redis and MongoDB cards come from techCards.
+export type StatusArea = Exclude<TechCard['id'], 'sites'>;
+export type AreaCard = TechCard & { id: StatusArea };
 
 const DISK_WARN_PERCENT = 20;
 
-function recorderCard(item: BlackboxItem): TechCard {
+/** The drive letter of a Windows folder ("D:\Blackbox" gives "D"); undefined for a share or a web address. */
+export const driveLetter = (location: string): string | undefined => /^([A-Za-z]):[\\/]/.exec(location)?.[1]?.toUpperCase();
+
+function recorderCard(item: BlackboxItem, when: (iso: string) => string): AreaCard {
   const f = item.facts;
   const base = { id: 'recorder' as const, title: T.recorderTitle, sub: '' };
+  const recording = { ...base, tone: 'good' as const, word: T.recorderOn, note: f?.intervalSeconds ? T.recorderNoteOn(f.effectiveIntervalSeconds ?? f.intervalSeconds, f.lastSample ? when(f.lastSample) : '') : T.recorderNoteNone };
   switch (item.state.state) {
-    case 'running': return { ...base, tone: 'good', word: T.recorderOn, note: f ? T.recorderNoteOn(f.effectiveIntervalSeconds ?? f.intervalSeconds) : T.recorderNoteNone };
+    case 'running':
+    case 'clock-differs': return recording;
     case 'running-late': return { ...base, tone: 'warn', word: T.recorderLate, note: T.recorderNoteLate };
-    case 'disk-low': return { ...base, tone: 'bad', word: T.recorderDisk, note: T.recorderNoteDisk };
+    case 'disk-low': return item.state.tone === 'bad' ? { ...base, tone: 'bad', word: T.recorderStopped, note: T.recorderNoteDisk(driveLetter(item.location)) } : recording;
     case 'stopped': return { ...base, tone: 'bad', word: T.recorderStopped, note: T.recorderNoteStopped };
     default: return { ...base, tone: item.state.tone, word: item.state.label || T.recorderNoFacts, note: item.state.detail || T.recorderNoteNone };
   }
 }
 
-function diskCard(item: BlackboxItem): TechCard | null {
-  const free = item.facts?.freePercent;
-  if (free == null) return null;
-  const tone: Tone = item.state.state === 'disk-low' ? 'bad' : free < DISK_WARN_PERCENT ? 'warn' : 'good';
-  const word = tone === 'bad' ? T.diskFull : tone === 'warn' ? T.diskLow : T.diskOk;
-  return { id: 'disk', title: T.diskTitle, tone, word, sub: '', note: T.diskNote(Math.round(free)) };
+function unreadCard(id: StatusArea, title: string): AreaCard {
+  return { id, title, tone: 'idle', word: T.recorderNoFacts, sub: '', note: T.unavailable };
 }
 
-function gapsCard(item: BlackboxItem): TechCard | null {
+function diskCard(item: BlackboxItem, pc: ThisPc): AreaCard {
+  const free = item.facts?.freePercent;
+  if (free == null) return unreadCard('disk', T.diskTitle);
+  const tone: Tone = item.state.state === 'disk-low' && item.state.tone === 'bad' ? 'bad' : free < DISK_WARN_PERCENT ? 'warn' : 'good';
+  const word = tone === 'bad' ? T.diskFull : tone === 'warn' ? T.diskLow : T.diskOk;
+  const floor = (item.thisPc ? pc.settings?.minFreePercent : undefined) ?? item.facts?.minFreePercent;
+  return { id: 'disk', title: T.diskTitle, tone, word, sub: '', note: tone === 'bad' ? T.diskNoteStopped(Math.round(free)) : T.diskNote(Math.round(free), floor) };
+}
+
+function gapsCard(item: BlackboxItem): AreaCard {
   const f = item.facts;
-  if (!f) return null;
+  if (!f) return unreadCard('gaps', T.gapsTitle);
+  const seconds = f.longestGapSeconds ?? 0;
+  const longest = seconds >= 3600 ? `${Number((seconds / 3600).toFixed(1))} h`
+    : seconds >= 60 ? `${Number((seconds / 60).toFixed(1))} min`
+    : seconds > 0 ? `${seconds} s` : '';
   return f.gaps > 0
-    ? { id: 'gaps', title: T.gapsTitle, tone: 'idle', word: T.gapsSome, sub: '', note: T.gapsNote(f.gaps) }
+    ? { id: 'gaps', title: T.gapsTitle, tone: 'idle', word: T.gapsSome, sub: '', note: T.gapsNote(f.gaps, longest) }
     : { id: 'gaps', title: T.gapsTitle, tone: 'good', word: T.gapsNone, sub: '', note: T.gapsNoteNone };
 }
 
-function filesCard(item: BlackboxItem): TechCard | null {
+function filesCard(item: BlackboxItem): AreaCard {
   const f = item.facts;
-  if (!f) return null;
+  if (!f) return unreadCard('files', T.filesTitle);
   const unread = f.unread ?? 0;
   return unread > 0
     ? { id: 'files', title: T.filesTitle, tone: 'warn', word: T.filesUnread, sub: '', note: T.filesNoteUnread(unread) }
     : { id: 'files', title: T.filesTitle, tone: 'good', word: T.filesOk, sub: '', note: T.filesNote(f.files, f.keepDays ?? 0) };
 }
 
-const tzCard = (zoneName: string): TechCard => ({ id: 'tz', title: T.tzTitle, tone: 'good', word: T.tzOk, sub: '', note: T.tzNote(zoneName) });
+const tzCard = (zoneName: string): AreaCard => ({ id: 'tz', title: T.tzTitle, tone: 'good', word: T.tzOk, sub: '', note: T.tzNote(zoneName) });
 
-/** Every card of one Blackbox, in the order of the approved screen: Recorder, SQL, Redis, MongoDB, Disk space, Gaps, Time zone, Files, then the sites card. */
-export function areaCards(item: BlackboxItem, pc: ThisPc, when: (iso: string) => string, zoneName: string): TechCard[] {
+function databaseCard(id: 'sql' | 'redis' | 'mongo', title: string, card: TechCard | undefined, item: BlackboxItem, pc: ThisPc): AreaCard {
+  if (id === 'sql' && item.thisPc && pc.installed && !pc.sqlInstalled) {
+    // A stopped/uninstalled collector does not tell us if SQL Server itself was found.
+    return { ...unreadCard(id, title), tone: 'bad', word: T.sqlNotRecording, note: T.sqlSetupUnknown };
+  }
+  const absent = item.thisPc && (id === 'redis' ? pc.redisState === 'not-installed' : id === 'mongo' && pc.mongoState === 'not-installed');
+  if (absent) return { ...unreadCard(id, title), word: T.notSetUp, note: T.notFoundHere(true) };
+  if (!card) return unreadCard(id, title);
+  if (card.tone === 'good') return { ...card, id, word: T.recorderOn, note: T.readBasic };
+  if (card.access === 'refused') return { ...card, id, tone: 'bad', word: T.refused, note: id === 'redis' ? T.redisRefused : T.mongoRefused };
+  if (card.access === 'denied' || (id === 'sql' && card.word === BBS_TEXT.sqlGrant)) return { ...card, id, tone: 'bad', word: T.noAccess, note: id === 'sql' ? T.sqlNeedsAccess : card.note };
+  if (card.access === 'down') {
+    // The recorder on this PC looks for it on this PC, at the port in its settings.
+    const port = (id === 'redis' ? pc.settings?.redis?.port : pc.settings?.mongo?.port) ?? (id === 'redis' ? 6379 : 27017);
+    return { ...card, id, tone: 'bad', word: T.noAnswer, note: item.thisPc ? T.nothingAnswered('localhost:' + port) : card.note };
+  }
+  return { ...card, id };
+}
+
+/** The eight overview cards stay in place when a reading is missing. */
+export function areaCards(item: BlackboxItem, pc: ThisPc, when: (iso: string) => string, zoneName: string, session?: SessionState): AreaCard[] {
   const db = techCards(item, pc, when);
-  const pick = (id: TechCard['id']): TechCard[] => db.filter((c) => c.id === id);
-  const rest = [diskCard(item), gapsCard(item), tzCard(zoneName), filesCard(item)].filter((c): c is TechCard => c !== null);
-  return [recorderCard(item), ...pick('sql'), ...pick('redis'), ...pick('mongo'), ...rest, ...pick('sites')];
+  const pick = (id: 'sql' | 'redis' | 'mongo', title: string): AreaCard => {
+    const base = databaseCard(id, title, db.find((c) => c.id === id), item, pc);
+    const state = session?.db?.[id];
+    if (state === 'untested') return { ...base, tone: 'idle', word: DETAIL.unchecked, note: id === 'sql' ? DETAIL.uncheckedSql : DETAIL.uncheckedDb };
+    if (state === 'noaccess' || id === 'sql' && pc.sqlState === 'needs-grant') {
+      const notFound = pc.sqlReason === 'login' && !pc.sqlShowGrant;
+      return { ...base, tone: 'bad', word: notFound ? DETAIL.noLogin : T.noAccess, note: notFound ? DETAIL.noLoginLine : session?.sqlUser ? DETAIL.sqlDenied(session.sqlUser) : T.sqlNeedsAccess };
+    }
+    if (state !== 'ok' && base.tone !== 'good') return base;
+    const profile = item.thisPc ? pc.settings?.[id]?.profile : undefined;
+    const text = profile === 'everything' ? DETAIL.extraRead : profile === 'deep' ? DETAIL.queryRead : profile === 'custom' ? DETAIL.customRead : T.readBasic;
+    const login = id === 'sql' && session?.windows !== undefined ? (session.windows ? DETAIL.sqlWindows : DETAIL.sqlLogin) + ' ' : '';
+    return { ...base, tone: 'good', word: T.recorderOn, note: login + text };
+  };
+  let recorder = recorderCard(item, when);
+  if (item.thisPc && session?.paused) recorder = { ...recorder, tone: 'bad', word: DETAIL.pausedWord, note: DETAIL.paused };
+  else if (item.thisPc && session?.room) recorder = { ...recorder, tone: 'bad', word: T.recorderStopped, note: DETAIL.room };
+  else if (item.thisPc && pc.installed && pc.scanned && !pc.running && item.state.state === 'stopped') recorder = { ...recorder, tone: 'bad', word: DETAIL.serviceWord, note: DETAIL.service };
+  const cards = [recorder, pick('sql', BBS_TEXT.sqlTitle), pick('redis', BBS_TEXT.redisTitle), pick('mongo', BBS_TEXT.mongoTitle), diskCard(item, pc), gapsCard(item), filesCard(item), tzCard(zoneName)];
+  // After Stop the recorder card keeps the other problems (prototype K19).
+  if (item.thisPc && session?.paused) {
+    const others = cards.filter((c) => c.id !== 'recorder' && needsYou(c)).map((c) => c.title);
+    if (others.length) cards[0] = { ...cards[0], note: cards[0].note + ' ' + T.headAlso(others.length > 2 ? [others.length + ' other things'] : others) };
+  }
+  return cards;
 }
 
 /** True when a card asks for the person: the recorder not recording, a database that failed, or a drive that is full. */
@@ -60,12 +118,12 @@ export const needsYou = (c: TechCard): boolean => (c.tone === 'bad' || c.tone ==
 export interface Headline { tone: Tone; text: string; sub: string }
 
 /** The one-line headline over the cards. The sub line is always present (maybe empty) so the cards never move. */
-export function headlineOf(cards: readonly TechCard[], item: BlackboxItem): Headline {
+export function headlineOf(cards: readonly TechCard[], item: BlackboxItem, last = ''): Headline {
   const rec = cards.find((c) => c.id === 'recorder');
   const need = cards.filter(needsYou);
   const others = need.filter((c) => c.id !== 'recorder').map((c) => c.title);
   if (rec && rec.tone !== 'good') {
-    const text = item.state.state === 'running-late' ? T.headLate : T.headStopped;
+    const text = rec.word === DETAIL.pausedWord ? DETAIL.pausedHeadline : item.state.state === 'disk-low' ? T.headDisk : item.state.state === 'running-late' ? T.headLate : T.headStopped;
     return { tone: rec.tone, text, sub: others.length ? T.headAlso(others) : '' };
   }
   if (need.length) {
@@ -73,5 +131,22 @@ export function headlineOf(cards: readonly TechCard[], item: BlackboxItem): Head
     const names = need.map((c) => c.title);
     return { tone, sub: '', text: names.length === 1 ? T.headOne(names[0]) : names.length === 2 ? T.headTwo(names[0], names[1]) : T.headMany(names.length) };
   }
-  return { tone: 'good', text: T.headFine, sub: '' };
+  const untested = cards.filter((c) => c.word === DETAIL.unchecked).map((c) => c.id === 'sql' ? 'SQL' : c.title);
+  if (untested.length) return { tone: 'idle', text: DETAIL.uncheckedHeadline(untested.length > 1 ? untested.slice(0, -1).join(', ') + ' and ' + untested.at(-1) : untested[0]), sub: DETAIL.uncheckedHint };
+  return { tone: 'good', text: T.headFine, sub: last ? T.lastRead(last) : '' };
+}
+
+export function statusRow(cards: readonly AreaCard[], item: BlackboxItem, last: string) {
+  const rec = cards[0];
+  const on = rec.word === T.recorderOn || rec.word === T.recorderLate;
+  const needs = cards.filter((c) => c.id !== 'recorder' && needsYou(c));
+  const names = needs.map((c) => c.title.replace(' Server', ''));
+  const word = !on ? rec.word === DETAIL.pausedWord ? DETAIL.pausedRow : T.rowStopped
+    : names.length === 1 ? T.rowOne(names[0]) : names.length === 2 ? T.rowTwo(names[0], names[1])
+    : names.length > 2 ? T.rowMany(names[0], names.length - 1) : T.rowFine;
+  const tone: Tone = !on || needs.some((c) => c.tone === 'bad') ? 'bad' : needs.length ? 'warn' : 'good';
+  const reading = on && last ? T.lastRead(last) : rec.note;
+  const f = item.facts;
+  const storage = f?.bytes != null && f.maxGB ? T.storage(shownBytes(f.bytes).replace(/\.0+(?= )/, ''), `${f.maxGB} GB`) : '';
+  return { word, tone, on, line: [reading, storage].filter(Boolean).join(' ') };
 }

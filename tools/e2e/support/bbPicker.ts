@@ -70,3 +70,24 @@ export const countBeyond = (area: Area, point: string, other: string): number =>
 
 /** The sentence the recorder panel's status bar and the request body must never carry. */
 export const SECRET_WORDS = /password|secret|token|qtext|queryText/i;
+
+/** Keeps the three retention fields in sync across the list and this-PC routes after Apply. */
+export async function stubKeepSettings(page: Page) {
+  let patch = { keepDays: 7, maxGB: 2, minFreePercent: 10 };
+  const saves: typeof patch[] = [];
+  await page.route(/\/api\/blackbox(\/this-pc)?$/, async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    const pc = data.thisPc ?? data;
+    if (pc.settings) Object.assign(pc.settings, patch);
+    for (const row of data.items ?? []) if (row.thisPc && row.facts) Object.assign(row.facts, patch);
+    await route.fulfill({ response, json: data });
+  });
+  await page.route('**/api/blackbox/this-pc/apply', async (route) => {
+    const { keepDays, maxGB, minFreePercent } = route.request().postDataJSON();
+    patch = { keepDays, maxGB, minFreePercent };
+    saves.push(patch);
+    await route.fulfill({ json: { ok: true, restarted: true } });
+  });
+  return saves;
+}

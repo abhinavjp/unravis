@@ -1,5 +1,11 @@
 <script lang="ts">
   import { addByAddress, sourcesView } from '../../lib/wizardSources.svelte';
+  import { tick } from 'svelte';
+  import { openSidePanel } from '../../lib/appState.svelte';
+  import { blackboxApi } from '../../lib/blackbox';
+  import { localRedis } from '../../lib/blackboxStatusConnection';
+  import { recorderHandoff } from '../../lib/blackboxStatusHandoff.svelte';
+  import { FORM } from '../../lib/copy/blackboxConnectionCopy';
   import { api } from '../../lib/api';
   import { redisSaveInput } from '../../lib/wizardRedisSave';
   import { ADDRESS_KINDS } from '../../lib/wizardSources';
@@ -20,6 +26,14 @@
   let user = $state('');
   let password = $state('');
   let connName = $state('');
+  let recordingChoice = $state('');
+  let recordingButton = $state<HTMLButtonElement>();
+
+  function useForRecording() {
+    recorderHandoff.savedRedis = recordingChoice;
+    onDone?.();
+    openSidePanel('blackbox');
+  }
 
   // "Redis address", not "Redis by address: address" (CASES-14).
   const label = $derived(kindLabel(kind) + ' ' + SOURCES_TEXT.addrLabel.toLocaleLowerCase());
@@ -27,6 +41,7 @@
   async function add() {
     if (busy || !ADDRESS_KINDS.includes(kind)) return;
     busy = true; failed = false; line = SOURCES_TEXT.addrChecking;
+    recordingChoice = '';
     const typed = text;
     const save = kind === 'redis' ? redisSaveInput(typed, user, password, connName) : null;
     const result = await addByAddress(kind, text);
@@ -41,14 +56,22 @@
     text = '';
     let saved = '';
     if (save) {
-      try { await api.saveRedisConnection(save); saved = ' ' + SOURCES_TEXT.redisSaved; } catch { saved = ' ' + SOURCES_TEXT.redisSaveFailed; }
+      try {
+        const row = await api.saveRedisConnection(save);
+        saved = ' ' + SOURCES_TEXT.redisSaved;
+        if (localRedis.test(row.host)) {
+          const blackbox = await blackboxApi.list().catch(() => null);
+          if (blackbox?.thisPc.installed && blackbox.items.some((item) => item.thisPc)) recordingChoice = row.id;
+        }
+      } catch { saved = ' ' + SOURCES_TEXT.redisSaveFailed; }
     }
     user = ''; password = ''; connName = '';
     failed = result.reached !== true;
     const answer = sourcesView.reach[result.key];
     line = result.reached === true ? reachedText(shown) : unreachedText(shown, answer?.state === 'failed' ? answer.reason : 'unknown') + ' ' + SOURCES_TEXT.addrFlagNote;
     line += saved;
-    onDone?.();
+    if (recordingChoice) { await tick(); recordingButton?.focus(); }
+    else onDone?.();
   }
 
   function onKey(event: KeyboardEvent) {
@@ -73,6 +96,10 @@
   {/if}
   <div class="actions"><button type="button" class="secondary-button" disabled={busy} aria-label="{SOURCES_TEXT.addrCheck}: {kindLabel(kind)}" onclick={() => void add()}>{busy ? SOURCES_TEXT.addrChecking : SOURCES_TEXT.addrCheck}</button></div>
   <p class="line" class:bad={failed} id="{uid}-line" role="status" hidden={line === ''}>{line}</p>
+  {#if recordingChoice}
+    <p class="hint"><strong>{FORM.caseNext}</strong> {FORM.caseHint}</p>
+    <button type="button" class="primary-button" data-act="cw-use" bind:this={recordingButton} onclick={useForRecording}>{FORM.caseUse}</button>
+  {/if}
 </div>
 
 <style>

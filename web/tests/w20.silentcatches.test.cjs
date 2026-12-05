@@ -111,9 +111,9 @@ test('Apply reasons are whole sentences with a full stop', () => {
 
 test('After an Apply the status screen shows a failed look at the list too, with Try again', () => {
   const panel = read('src/components/BlackboxPanel.svelte');
-  assert.match(panel, /\{#if loadError\}<div class="inline-error" role="alert" data-status-load-error>\{T\.loadFailed\} \{loadError\}<\/div>[\s\S]*?\{T\.retry\}/);
+  assert.match(panel, /\{#if loadError && view\.kind !== 'list'\}\s*<div class="inline-error" role="alert" data-status-load-error>\{T\.loadFailed\} \{loadError\}<\/div>[\s\S]*?\{T\.retry\}/);
   // It sits in the status view (after its action messages), not only in the list view.
-  assert.ok(panel.indexOf('data-status-load-error') > panel.indexOf("view.kind === 'status' && current"));
+  assert.match(panel, /\{#if loadError && view\.kind !== 'list'\}/);
 });
 
 test('Browser Back closing the Connections drawer is left unguarded on purpose, and says why', () => {
@@ -125,12 +125,10 @@ test('Apply reason: the words are the approved ones and the panel shows them bes
   assert.equal(BB_TEXT.applyWaitBusy, 'Another change is being applied.');
   const panel = read('src/components/BlackboxPanel.svelte');
   assert.match(panel, /disabled=\{applyBlocked !== null\} aria-describedby=\{applyWhy \? 'bb-apply-why' : undefined\}/);
-  assert.match(panel, /disabled=\{applyBlocked !== null\} aria-describedby=\{applyWhy \? 'bb-status-apply-why' : undefined\}/);
   assert.match(panel, /id="bb-apply-why">\{applyWhy\}/);
-  assert.match(panel, /id="bb-status-apply-why">\{applyWhy\}/);
   assert.match(panel, /applyBlocked === 'busy' \? T\.applyWaitBusy : applyBlocked === 'loading' \? T\.applyWaitLoading/);
   // The reason line is drawn only when there are words (a not-installed PC shows none).
-  assert.match(panel, /\{#if applyWhy\}<p class="bb-note bb-reason" id="bb-status-apply-why">/);
+  assert.match(panel, /\{#if item\.thisPc && applyWhy && item\.state\.state !== 'not-placed'\}<p class="bb-note bb-reason" id="bb-row-apply-why">/);
 });
 
 // ---- RV-UI-12: Blackbox list keeps the last good list ----

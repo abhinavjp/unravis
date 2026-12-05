@@ -1,0 +1,125 @@
+import { shownBytes, type BlackboxItem, type ThisPc, type Tone } from './blackbox';
+import type { AreaCard, StatusArea } from './blackboxAreas';
+import { DETAIL as T } from './copy/blackboxDetailCopy';
+import { BBA_TEXT as A } from './copy/blackboxAreasCopy';
+import { BBS_TEXT as S } from './copy/blackboxStatusCopy';
+import type { WholeKind } from './blackboxWhole';
+
+export type View = 'detail' | 'sql-setup' | 'sql-grant' | 'db-change' | 'tz';
+export interface Screen { view: View; id: StatusArea; key: string }
+export type Mode = 'ok' | 'saved' | 'setup' | 'grant' | 'signin' | 'address' | 'unknown';
+export type RecorderMode = 'on' | 'paused' | 'disk' | 'room' | 'service' | 'stopped' | 'unknown';
+export interface Button { key: string; label: string; style?: 'quiet' | 'primary' | 'danger'; screen?: Screen; path?: string }
+export interface Result { tone: Tone; lead: string; text: string; at?: string; actions?: Button[] }
+export interface Next { id: WholeKind; state: 'ok' | 'untested' | 'noaccess'; confirmation: string; text: string; first?: boolean; fixed?: boolean }
+export interface Checked { at: string; text: string }
+export interface SessionState { paused?: boolean; room?: boolean; db?: Partial<Record<WholeKind, Next['state']>>; windows?: boolean; sqlUser?: string }
+
+export const isDatabase = (id?: StatusArea): id is WholeKind => id === 'sql' || id === 'redis' || id === 'mongo';
+export const connectionView = (id: WholeKind): View => id === 'sql' ? 'sql-setup' : 'db-change';
+export const screenFor = (id: StatusArea, key = `card:${id}`, view: View = 'detail'): Screen => ({ id, key, view });
+export const button = (key: string, label: string, style?: Button['style'], screen?: Screen): Button => ({ key, label, style, screen });
+export const wholeButton = (id: WholeKind): Button => button('whole', T.whole, undefined, screenFor(id, 'whole', connectionView(id)));
+export const adminButton = button('admin', A.copyAdmin, 'primary');
+export const dbMode = (card: AreaCard, session?: SessionState): Mode => {
+  if (!isDatabase(card.id)) return 'unknown';
+  if (session?.db?.[card.id] === 'untested') return 'saved';
+  if (session?.db?.[card.id] === 'ok' || card.tone === 'good') return 'ok';
+  if (card.id === 'sql') {
+    if (session?.db?.sql === 'noaccess' || card.word === A.noAccess || card.word === T.noLogin) return 'grant';
+    return card.tone === 'idle' && card.help ? 'unknown' : 'setup';
+  }
+  if (card.access === 'down') return 'address';
+  if (card.access === 'refused' || card.access === 'none' || card.access === 'denied') return 'signin';
+  return card.help ? 'unknown' : 'setup';
+};
+
+export function recorderMode(item: BlackboxItem, pc: ThisPc, session?: SessionState): RecorderMode {
+  if (session?.paused && item.thisPc) return 'paused';
+  if (item.state.state === 'disk-low' && item.state.tone === 'bad') return 'disk';
+  if (session?.room && item.thisPc) return 'room';
+  if (item.state.state === 'running' || item.state.state === 'clock-differs' || item.state.state === 'running-late') return 'on';
+  if (item.thisPc && pc.installed && pc.scanned && !pc.running) return 'service';
+  if (item.state.state === 'stopped') return 'stopped';
+  return 'unknown';
+}
+
+export function statusFacts(card: AreaCard, item: BlackboxItem, pc: ThisPc, mode: Mode, rec: RecorderMode, zone: string, when: (value?: string) => string, session: SessionState, driveFree?: number): [string, string][] {
+  const f = item.facts;
+  const s = item.thisPc ? pc.settings : undefined;
+  const L = T.facts;
+  const interval = s?.intervalSeconds ?? f?.intervalSeconds;
+  const max = s?.maxGB ?? f?.maxGB;
+  const keep = s?.keepDays ?? f?.keepDays;
+  const floor = s?.minFreePercent ?? f?.minFreePercent;
+  const used = f?.bytes === undefined ? '' : shownBytes(f.bytes).replace(/\.0+(?=\s)/, '');
+  const size = max === undefined || !used ? used : T.size(used, max);
+  const folder = s?.folder ?? (item.kind !== 'url' ? item.location : '');
+  const drive = /^[a-z]:/i.exec(folder)?.[0];
+  const n = (value?: number) => value?.toLocaleString('en-US');
+  const longest = f?.longestGapSeconds;
+  const duration = longest === undefined ? undefined : longest >= 3600 ? `${Number((longest / 3600).toFixed(1))} hours` : longest >= 60 ? `${Number((longest / 60).toFixed(1))} minutes` : `${longest} seconds`;
+  const state = rec === 'on' ? A.recorderOn : rec === 'paused' ? T.pausedWord : rec === 'disk' ? T.stoppedDisk : rec === 'service' ? T.stoppedService : card.word;
+  let pairs: [string, string | undefined][];
+  switch (card.id) {
+    case 'recorder': pairs = [[L.state, state], [L.reads, interval && T.every(interval) || undefined], [L.lastReading, when(f?.lastSample)], [L.program, f?.version ?? (item.thisPc ? pc.recorderVersion : undefined)], [L.computer, f?.host ?? item.recorderHost], [L.targets, s?.targets?.map((t) => /^Tailscale/i.test(t.name) ? T.network : t.name).join(', ')]]; break;
+    case 'disk': pairs = [[L.disk, drive ?? (item.thisPc ? undefined : T.driveUnnamed)], [L.free, f?.freePercent === undefined ? undefined : T.free(Math.round(f.freePercent), f.freeGB ?? driveFree)], [L.used, size], [L.floor, floor ? T.floor(floor) : undefined], [L.kept, keep ? T.days(keep) : undefined]]; break;
+    case 'gaps': pairs = [[interval ? T.gaps(3 * interval) : card.title, n(f?.gaps)], [L.longest, duration], [L.window, keep ? T.gapWindow(keep) : undefined]]; break;
+    case 'files': pairs = [[L.files, n(f?.files)], [L.readings, n(f?.samples)], [L.first, when(f?.firstSample)], [L.folder, folder], [L.size, size], [L.kept, keep ? T.days(keep) : undefined]]; break;
+    case 'tz': pairs = [[L.shown, zone], [L.utc, 'UTC']]; break;
+    case 'sql': {
+      const profile = s?.sql?.profile;
+      const reads = s?.sql?.queryText || profile === 'deep' ? T.queryNumbers : profile === 'everything' ? T.extraNumbers : profile === 'custom' ? T.customNumbers : T.numbers;
+      pairs = mode === 'ok' ? [[L.signsIn, session.windows === undefined ? undefined : session.windows ? T.windowsMethod : T.sqlMethod], [L.reads, reads], [L.lastRead, when(item.thisPc ? pc.sqlLastOK || f?.sql?.lastOK : f?.sql?.lastOK)]] : [];
+      break;
+    }
+    default: {
+      const credential = card.id === 'redis' ? pc.redisHasCredential : pc.mongoHasCredential;
+      const port = card.id === 'redis' ? s?.redis?.port ?? 6379 : s?.mongo?.port ?? 27017;
+      pairs = mode === 'ok' ? [[L.port, item.thisPc ? String(port) : undefined], [L.signIn, item.thisPc && credential !== undefined ? credential ? T.savedHere : T.noPassword : undefined]] : [];
+    }
+  }
+  return pairs.map(([label, value]) => [label, value || T.unknown]);
+}
+
+export function detailButtons(card: AreaCard, item: BlackboxItem, pc: ThisPc, mode: Mode, recorder: RecorderMode, guided: boolean, next?: Next): Button[] {
+  const { id } = card;
+  if (!item.thisPc) return [adminButton];
+  if (next?.state === 'ok' && isDatabase(id)) return [wholeButton(id), button('done', T.done, 'primary')];
+  if (id === 'tz') return [button('sub:tz', T.changeZone, 'primary', screenFor(id, 'sub:tz', 'tz'))];
+  if (id === 'files' || id === 'disk') {
+    const actions = [button('copy-path', T.copyPath, 'quiet'), button('open-folder', T.openFolder, 'primary')];
+    if (id === 'disk' && (card.tone === 'bad' || card.tone === 'warn')) actions.unshift(button('disk-check', T.checkAgain, 'quiet'));
+    return actions;
+  }
+  if (id === 'recorder' && pc.installed) {
+    const actions = [button('snap', A.snapshot, 'quiet')];
+    if (recorder === 'on') actions.push(button('stop', A.stop, 'danger'));
+    else if (recorder !== 'service' && recorder !== 'unknown') actions.push(button('start-rec', A.start, 'primary'));
+    return actions;
+  }
+  if (!isDatabase(id) || !pc.installed || guided) return [];
+  const view = connectionView(id);
+  const setup = (label: string, style?: Button['style']) => button(`sub:${view}`, label, style, screenFor(id, `sub:${view}`, view));
+  const check = (style: Button['style']) => button('check', T.check, style);
+  if (mode === 'ok') return [check('quiet'), setup(T.change)];
+  if (mode === 'saved') return [setup(T.change, 'quiet'), check('primary')];
+  if (mode === 'grant') return [check('quiet'), wholeButton(id), button('sub:sql-grant', card.word === T.noLogin ? T.login : T.grant, 'primary', screenFor(id, 'sub:sql-grant', 'sql-grant'))];
+  if (mode === 'address' || mode === 'signin') return [check('quiet'), wholeButton(id), setup(mode === 'address' ? T.changeAddress : T.changeSignIn, 'primary')];
+  return [setup(id === 'sql' ? T.sqlSetup : T.dbSetup(card.title), 'primary')];
+}
+
+export function detailSay(card: AreaCard, item: BlackboxItem, pc: ThisPc, mode: Mode, rec: RecorderMode): string {
+  if (card.id === 'recorder') return rec === 'paused' ? card.note : rec === 'room' ? T.room : rec === 'service' ? T.service : card.tone === 'good' ? '' : card.note;
+  const floor = (item.thisPc ? pc.settings?.minFreePercent : undefined) ?? item.facts?.minFreePercent;
+  if (card.id === 'disk' && floor !== undefined) {
+    if (card.tone === 'bad') return T.diskStopped(floor, /^([a-z]):/i.exec(pc.settings?.folder ?? (item.kind === 'url' ? '' : item.location))?.[1] ?? '');
+    if (card.tone === 'warn') return T.diskWarn(floor);
+  }
+  if (mode === 'saved') return card.id === 'sql' ? T.uncheckedSql : T.uncheckedDb;
+  if ((card.id === 'redis' || card.id === 'mongo') && mode === 'setup') return item.thisPc && card.word !== A.notSetUp ? T.notReported(card.title) : T.notFound(item.thisPc);
+  if ((card.id === 'redis' || card.id === 'mongo') && card.word === A.noAnswer && item.thisPc) return card.note + ' ' + T.noAnswerMore(card.title);
+  if (card.id === 'sql' && card.note === A.sqlSetupUnknown) return card.note + (item.thisPc ? ' ' + T.sqlStart : '');
+  if (card.id === 'sql' && mode === 'setup' && card.word === S.sqlStopped) return card.note;
+  return card.tone === 'warn' || card.tone === 'bad' || card.help ? card.note : '';
+}
