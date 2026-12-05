@@ -15,3 +15,12 @@ test('clean report produces attestation and all dirty reports refuse', () => {
   assert.throws(() => buildAttestation(screen, report, ['matches','different'], 'x'));
   assert.throws(() => buildAttestation(screen, report, ['matches'], 'x'));
 });
+test('a real gate report needs one matching verdict per state, and approved deviations', () => {
+  const states = [{ id: 'a', theme: 'dark', viewport: '1440', status: 'PASS', pairHash: 'p1', builtHash: 'b1' }, { id: 'b', theme: 'dark', viewport: '1440', status: 'PASS', pairHash: 'p2', builtHash: 'b2' }];
+  const real = { mode: 'compare', incomplete: false, states, uncoveredControls: [], capsHit: [], summary: { states: 2, pass: 2, fail: 0, missing: 0, unreproducible: 0 }, deviations: [{ id: 'DEV-1', approved: true }] };
+  const verdicts = { 'a|dark|1440': { verdict: 'matches', pairHash: 'p1', builtHash: 'b1' }, 'b|dark|1440': { verdict: 'matches', pairHash: 'p2', builtHash: 'b2' } };
+  assert.equal(buildAttestation(screen, real, verdicts, 'r').gate.verdictsMatches, 2);
+  assert.throws(() => buildAttestation(screen, { ...real, deviations: [{ id: 'DEV-1', approved: false }] }, verdicts, 'r'), /awaiting approval/);
+  assert.throws(() => buildAttestation(screen, real, { ...verdicts, 'b|dark|1440': { verdict: 'matches', pairHash: 'old', builtHash: 'b2' } }, 'r'));
+  assert.throws(() => buildAttestation(screen, { ...real, incomplete: true }, verdicts, 'r'));
+});
