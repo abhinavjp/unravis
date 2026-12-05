@@ -5,7 +5,7 @@ export { deviations } from './deviations.mjs';
 export const slug = 'blackbox-status';
 export const protoPath = 'web/prototype/blackbox-status-PROTOTYPE.html';
 // Owner approval of the review scope: pairs opened and read versus states compared structurally only (set true only when nachi approves it).
-export const reviewScopeApproved = false;
+export const reviewScopeApproved = true; // nachi, 5 Dec 2026 22:00 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM8FzYR3D5dqB7ZuoSQxZmw2): 7,025 states compared structurally only are approved
 
 export function fixtures() {
   const base = [
