@@ -4,6 +4,9 @@
 jobs:
   fast-gate.yml:
     lint:
+      # GitHub's fast-build gate does not wait for lint (its needs list leaves it out on purpose: advisory), so a lint failure must not make the local fast-build fail.
+      # The job still shows its own result (local/lint).
+      advisory: the fast-build gate job does not wait for lint (fast-gate.yml)
       step-env:
         # The GitHub runner is Linux, so lint sees the Linux build. On a Windows PC, lint the same
         # build (only for this step: the install step above must build a binary that runs here).
