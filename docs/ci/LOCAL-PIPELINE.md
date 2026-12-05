@@ -113,7 +113,7 @@ The runner runs `ubuntu-*` jobs on the Windows host through Git Bash, so a test 
 - Only variables the workflow or `local-ci.yml` set go in. The host's own (PATH, profile folders, Go cache paths) are dropped, and paths are mapped to the mount points.
 - Steps wired today: the `linux-tests` Go step and its baseline comparison, and the `go-race` step. They no longer take the `desktop-first-instance` lock, because nothing in the container touches this PC's desktop app. Lint stays on the host with `GOOS=linux`.
 - Needs Docker Desktop running. When it is not, the step fails with a message that says so; it is never skipped to green. Docker also holds the Runner Hub, so the leg never prunes or removes images or volumes it did not make.
-- A per-job checkout is a git worktree, whose `.git` file points at a path on this PC, so git commands inside the container do not see the repository. A test that needs git on the repository would fail here and pass on GitHub: a false red, the safe direction.
+- A per-job checkout is a git worktree, whose `.git` file names a folder on this PC. The container gets that folder (writable) and the shared repository (read-only) mounted, with `GIT_DIR`, `GIT_COMMON_DIR` and `GIT_WORK_TREE` pointing at them, so git commands on the repository work. A test that writes to the shared repository fails here, a false red and the safe direction.
 
 ## Modules, config and extraction (owner direction 2026-11-25: modular, reusable for other projects)
 
