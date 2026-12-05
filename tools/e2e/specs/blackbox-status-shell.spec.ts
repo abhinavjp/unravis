@@ -18,7 +18,7 @@ const status = (page: Page) => page.locator('dialog[aria-labelledby="pt"][open]'
 const tool = (host: Locator, name: string) => host.locator(`[data-recorder-tool="${name}"]`);
 
 for (const size of SIZES) {
-  test(`BBST-1 overview, drawer row and card navigation at ${size.name}px`, async ({ page }) => {
+  test(`BBST-1 FID-4 overview, drawer row and card navigation at ${size.name}px`, async ({ page }) => {
     await page.setViewportSize(size);
     await stubCardStates(page, 'web-a', 'ok');
     const drawer = await drawerFor(page);

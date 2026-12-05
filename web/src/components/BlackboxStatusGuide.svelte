@@ -9,7 +9,7 @@
 
   let { id, kind, progress, words, user, password, problem, onUser, onPassword, onVersion, buttons, control }: {
     id: GuideId; kind: GuideKind; progress: GuideState; words: ReturnType<typeof guideWords>;
-    user: string; password: string; problem?: { field: string; message: string };
+    user: string; password: string; problem?: { field: string; message: string; all?: Record<string, string> };
     onUser: (value: string) => void; onPassword: (value: string) => void; onVersion: (value: string) => void;
     buttons: Button[]; control: Snippet<[Button]>;
   } = $props();

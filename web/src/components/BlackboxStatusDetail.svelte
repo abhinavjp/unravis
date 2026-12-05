@@ -201,7 +201,7 @@
 :global(.bb-status-pop .fold > summary::before) { content: none; display: none; }
 /* The approved prototype leaves radios, the "Show password" style checkboxes and placeholder text at the browser's own colours; the app-wide accent and placeholder colours are not used in this pop-up. */
 :global(dialog.bb-status-pop.pop input[type="radio"]), :global(dialog.bb-status-pop.pop .showpw input[type="checkbox"]) { accent-color: auto; }
-:global(dialog.bb-status-pop.pop input::placeholder), :global(dialog.bb-status-pop.pop textarea::placeholder) { color: #757575; opacity: 1; }
+:global(dialog.bb-status-pop.pop input::placeholder), :global(dialog.bb-status-pop.pop textarea::placeholder) { color: var(--placeholder-native); opacity: 1; }
 :global(.bb-status-pop .fold > summary:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
 :global(.bb-status-pop .gd .code) { max-height: 200px; overflow: auto; }
 :global(.bb-status-pop .fold.btnfold > summary) { width: fit-content; min-height: 40px; padding: 4px 14px; border: 1px solid var(--control-line); border-radius: var(--radius-sm); color: var(--text); font-weight: 600; gap: 8px; }
