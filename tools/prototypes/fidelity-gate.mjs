@@ -1,0 +1,281 @@
+#!/usr/bin/env node
+// Run with Node 22: node tools/prototypes/fidelity-gate.mjs --gate <slug> --built <url> --out <dir>
+// Capture filters cannot produce a ready verdict. Every comparison includes dark at 1440 px.
+// Review a contact sheet with --accept-sheet <screenId> --note <text> before --check-verdicts.
+import { mkdir, readFile } from 'node:fs/promises';
+import { pathToFileURL } from 'node:url';
+import path from 'node:path';
+import { captureBatch } from './gate/capture.mjs';
+import { crawlKey, enumerate } from './gate/enumerate.mjs';
+import { summarizeDeviations } from './gate/deviations.mjs';
+import { planCaptures } from './gate/coverage.mjs';
+import { printSummary, writeReports, writeSheets } from './gate/report.mjs';
+import { baseline, chromium, forEachConcurrent, parallelism, readJson, root, sha256, themes, verdictKey, viewports, writeJson } from './gate/runtime.mjs';
+import { loadVerdicts, mergeVerdicts, readiness, sheetCandidates, verifyImages } from './gate/verdicts.mjs';
+
+export function options(args) {
+  const opt = { widths: Object.keys(viewports).reverse(), themes, fixtures: [] };
+  const values = { '--gate': 'gate', '--out': 'out', '--built': 'built', '--built-exe': 'exe', '--only': 'only',
+    '--viewports': 'widths', '--themes': 'themes', '--fixture': 'fixtures', '--accept-sheet': 'sheet', '--note': 'note' };
+  const flags = { '--enumerate-only': 'enumerate', '--check-verdicts': 'check', '--accept-deviations': 'deviations', '--accept-structural': 'structural' };
+  const seen = new Set();
+  for (let index = 0; index < args.length; index++) {
+    const key = args[index];
+    if (!Object.hasOwn(values, key) && !Object.hasOwn(flags, key)) throw new Error('Unknown option ' + key);
+    if (seen.has(key) && key !== '--fixture') throw new Error('Repeated option ' + key);
+    seen.add(key);
+    if (Object.hasOwn(flags, key)) { opt[flags[key]] = true; continue; }
+    const value = args[++index];
+    if (!value || value.startsWith('--')) throw new Error('Missing value for ' + key);
+    if (key === '--fixture') {
+      const terms = value.split(',').map((term) => /^([a-zA-Z]\w*)=([^=]+)$/.exec(term));
+      if (terms.some((term) => !term)) throw new Error('--fixture needs comma-separated key=value terms');
+      const filter = Object.fromEntries(terms.map(([, name, choice]) => [name, choice]));
+      if (terms.length !== Object.keys(filter).length) throw new Error('Duplicate term in --fixture');
+      opt.fixtures.push(filter);
+    } else {
+      opt[values[key]] = ['--viewports', '--themes'].includes(key) ? value.split(',') : value;
+    }
+  }
+  if (!opt.gate || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(opt.gate) || !opt.out) throw new Error('A registered --gate and --out are required');
+  if ([opt.built, opt.exe, opt.enumerate, opt.check, opt.sheet, opt.deviations, opt.structural].filter(Boolean).length !== 1) {
+    throw new Error('Choose one of --built, --built-exe, --enumerate-only, --check-verdicts, --accept-sheet, --accept-deviations or --accept-structural');
+  }
+  if (opt.deviations || opt.structural ? !opt.note?.trim() : opt.sheet ? !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(opt.sheet) || !opt.note?.trim() : opt.note !== undefined) {
+    throw new Error('--accept-sheet requires a screen id and a nonempty --note; --accept-deviations and --accept-structural require a nonempty --note');
+  }
+  if (opt.built && !['http:', 'https:', 'file:'].includes(new URL(opt.built).protocol)) throw new Error('Unsupported built URL scheme');
+  if (!opt.widths.every((width) => Object.hasOwn(viewports, width)) || new Set(opt.widths).size !== opt.widths.length) {
+    throw new Error('--viewports must list unique supported widths (1440,390)');
+  }
+  if (!opt.themes.every((theme) => themes.includes(theme)) || new Set(opt.themes).size !== opt.themes.length) {
+    throw new Error('--themes must list unique supported themes (dark,light)');
+  }
+  if ((opt.check || opt.sheet || opt.deviations || opt.structural) && ['--fixture', '--viewports', '--themes', '--only'].some((key) => seen.has(key))) {
+    throw new Error('Report review does not take capture filters');
+  }
+  return opt;
+}
+
+export async function run(opt, suppliedGate) {
+  const moduleUrl = suppliedGate ? undefined : new URL('./gates/' + opt.gate + '/index.mjs', import.meta.url).href;
+  const gate = suppliedGate ?? await import(moduleUrl);
+  if (gate.slug !== opt.gate || !gate.protoPath || typeof gate.fixtures !== 'function' || !gate.hooks?.containers?.proto?.length ||
+      !gate.hooks.containers.built?.length) throw new Error('Invalid gate module ' + opt.gate);
+  const directory = path.resolve(opt.out);
+  const reportFile = path.join(directory, 'report.json');
+  const verdictFile = path.join(directory, 'verdicts.json');
+  const protoSha256 = sha256(await readFile(path.resolve(root, gate.protoPath)));
+  if (opt.check || opt.sheet || opt.deviations || opt.structural) {
+    const report = await readJson(reportFile).catch((error) => {
+      if (error.code === 'ENOENT') return null;
+      throw error;
+    });
+    if (!report) { console.log('Not ready: report.json is missing'); return 1; }
+    const verdicts = await loadVerdicts(verdictFile);
+    if (opt.deviations) {
+      // Run only after every deviation state has been opened and read: each one gets a verdict that names the deviation it rests on.
+      if (report.gate !== gate.slug || report.mode !== 'compare' || report.protoSha256 !== protoSha256) {
+        console.log('Deviation approval requires a comparison of the current prototype');
+        return 1;
+      }
+      let accepted = 0;
+      for (const state of report.states) {
+        const ids = [...new Set([...(state.deviations ?? []), ...state.diffs.filter(({ severity }) => severity === 'DEVIATION').flatMap(({ deviation, deviations }) => deviations ?? [deviation])])];
+        if (!ids.length || state.status !== 'PASS' || !state.pairHash || !state.builtHash ||
+            state.diffs.some(({ severity }) => severity === 'FAIL') || await verifyImages({ states: [state] }, directory)) continue;
+        verdicts[verdictKey(state)] = { verdict: 'matches', note: opt.note + ' (' + ids.join(', ') + ')', builtHash: state.builtHash, pairHash: state.pairHash };
+        accepted++;
+      }
+      if (accepted) {
+        await writeJson(verdictFile, verdicts);
+        await writeReports(directory, report, verdicts);
+      }
+      console.log('Accepted ' + accepted + ' deviation state verdicts');
+      return accepted ? 0 : 1;
+    }
+    if (opt.structural) {
+      // Honest scope: a state that was not personally opened gets the verdict 'structural', never 'matches'. The structural diff, the deviation match and the covering
+      // sheet pair passed for it, but nobody looked at this exact pair. Readiness lists the count and waits for the owner to approve that scope.
+      if (report.gate !== gate.slug || report.mode !== 'compare' || report.protoSha256 !== protoSha256) {
+        console.log('Structural acceptance requires a comparison of the current prototype');
+        return 1;
+      }
+      let accepted = 0;
+      for (const state of report.states) {
+        const current = verdicts[verdictKey(state)];
+        if (state.status !== 'PASS' || !state.pairHash || !state.builtHash || !Array.isArray(state.diffs) || state.diffs.some(({ severity }) => severity === 'FAIL')) continue;
+        if (current?.verdict === 'matches' && current.pairHash === state.pairHash && current.builtHash === state.builtHash) continue;
+        if (await verifyImages({ states: [state] }, directory)) continue;
+        verdicts[verdictKey(state)] = { verdict: 'structural', note: opt.note, builtHash: state.builtHash, pairHash: state.pairHash };
+        accepted++;
+      }
+      if (accepted) {
+        await writeJson(verdictFile, verdicts);
+        await writeReports(directory, report, verdicts);
+      }
+      console.log('Recorded ' + accepted + ' structural-only verdicts');
+      return accepted ? 0 : 1;
+    }
+    if (opt.sheet) {
+      if (report.gate !== gate.slug || report.mode !== 'compare' || report.protoSha256 !== protoSha256) {
+        console.log('Sheet approval requires a comparison of the current prototype');
+        return 1;
+      }
+      const candidates = sheetCandidates(report, opt.sheet);
+      let accepted = 0;
+      const verified = new Map();
+      const currentImages = (state) => {
+        const key = verdictKey(state);
+        if (!verified.has(key)) verified.set(key, verifyImages({ states: [state] }, directory));
+        return verified.get(key);
+      };
+      await forEachConcurrent(candidates, parallelism, async ({ state, representative }) => {
+        if (await currentImages(representative) || await currentImages(state)) return;
+        verdicts[verdictKey(state)] = { verdict: 'matches', note: opt.note, builtHash: state.builtHash, pairHash: state.pairHash };
+        accepted++;
+      });
+      if (accepted) {
+        await writeJson(verdictFile, verdicts);
+        await writeReports(directory, report, verdicts);
+      }
+      console.log('Accepted ' + accepted + ' state verdicts from sheet ' + opt.sheet);
+      return accepted ? 0 : 1;
+    }
+    const issues = readiness(report, verdicts, gate);
+    if (report.protoSha256 !== protoSha256) issues.push('Prototype changed since the comparison');
+    if (!issues.length) {
+      const invalid = await verifyImages(report, directory);
+      if (invalid) issues.push(invalid + ' screenshots missing or changed');
+    }
+    await writeReports(directory, report, verdicts);
+    printSummary(report, directory, issues);
+    return issues.length ? 1 : 0;
+  }
+
+  const all = await gate.fixtures();
+  if (!all.length || all.some((fixture) => Object.hasOwn(fixture, 'theme')) || new Set(all.map((fixture) => crawlKey(fixture))).size !== all.length) {
+    throw new Error('Gate fixtures must be unique and theme-free');
+  }
+  const filters = opt.fixtures.map((filter) => ({ ...gate.hooks.fixtureFilterDefaults, ...filter }));
+  const matches = (fixture, filter) => Object.entries(filter).every(([key, choice]) => fixture[key] === choice);
+  for (const filter of filters) {
+    if (!all.some((fixture) => matches(fixture, filter))) throw new Error('No fixture matches ' + JSON.stringify(filter));
+  }
+  const fixtures = all.filter((fixture) => !filters.length || filters.some((filter) => matches(fixture, filter)));
+  const narrowed = !!opt.only || fixtures.length !== all.length || opt.widths.length !== Object.keys(viewports).length ||
+    opt.themes.length !== themes.length;
+  await mkdir(directory, { recursive: true });
+  const report = {
+    gate: gate.slug, mode: opt.enumerate ? 'enumerate' : 'compare', protoSha256, generatedAt: new Date().toISOString(),
+    incomplete: true, expectedCaptures: 0, enumeratedCount: 0, states: [], uncoveredControls: [], capsHit: [], toolingErrors: [],
+    summary: { states: 0, pass: 0, fail: 0, missing: 0, unreproducible: 0, 'tooling-error': 0,
+      pairs: 0, controlExclusions: [], notExercised: [] }
+  };
+  await writeJson(reportFile, report);
+  const browser = await chromium();
+  let demo;
+  try {
+    const result = await enumerate(browser, gate, fixtures, {
+      moduleUrl,
+      log: (row) => console.log('Fixture ' + JSON.stringify(row)),
+      progress: (row) => console.log('Crawling ' + JSON.stringify(row))
+    });
+    const { states, ...coverage } = result;
+    Object.assign(report, { uncoveredControls: coverage.uncoveredControls, capsHit: coverage.capsHit,
+      fixtureCounts: coverage.fixtureCounts, toolingErrors: coverage.toolingErrors,
+      enumeratedCount: states.length, incomplete: opt.enumerate || narrowed });
+    report.summary.controlExclusions = coverage.notExercised;
+    await Promise.all([
+      writeJson(path.join(directory, 'enumerated.json'), states),
+      writeJson(path.join(directory, 'enumeration-coverage.json'), coverage)
+    ]);
+    const screens = new Map();
+    for (const state of states) {
+      const id = state.signature.screenId;
+      if (!screens.has(id)) screens.set(id, new Set());
+      screens.get(id).add(state.signature.title);
+    }
+    console.log('Screens ' + JSON.stringify(Object.fromEntries([...screens].map(([id, titles]) => [id, [...titles]]))));
+    if (opt.enumerate) {
+      report.summary.states = states.length;
+      report.summary['tooling-error'] = coverage.toolingErrors.length;
+      const verdicts = await loadVerdicts(verdictFile);
+      await writeReports(directory, report, verdicts);
+      printSummary(report, directory, ['Prototype enumeration only', ...(report.capsHit.length ? ['Enumeration caps hit'] : [])]);
+      return 1;
+    }
+
+    let builtUrl = opt.built;
+    if (opt.exe) {
+      const { startDemo } = await import(new URL('../e2e/support/launcher.ts', import.meta.url));
+      const previous = process.env.UNRAVIS_EXE;
+      process.env.UNRAVIS_EXE = path.resolve(opt.exe);
+      try { demo = await startDemo(); } finally {
+        if (previous === undefined) delete process.env.UNRAVIS_EXE;
+        else process.env.UNRAVIS_EXE = previous;
+      }
+      builtUrl = demo.base + '/#t=' + encodeURIComponent(demo.token);
+    }
+    await mkdir(path.join(directory, 'shots'), { recursive: true });
+    const byId = new Map(states.map((state) => [state.id, state]));
+    const list = states.filter((state) => !opt.only || state.id.includes(opt.only));
+    const compare = (jobs) => captureBatch(browser, gate, jobs, {
+      moduleUrl, directory, builtUrl,
+      progress: (completed, total) => console.log('Captured ' + completed + ' of ' + total + ' in this phase')
+    });
+    const baseStates = await compare(list.map((state) => ({ state, ...baseline })));
+    const { captures, notExercised } = planCaptures(baseStates, opt.themes, opt.widths);
+    report.summary.notExercised = notExercised;
+    report.expectedCaptures = list.length + captures.length;
+    console.log('Capture plan: ' + baseStates.length + ' baseline + ' + captures.length + ' additional comparisons');
+    report.states = [...baseStates, ...await compare(captures.map(({ id, ...dimensions }) => ({ state: byId.get(id), ...dimensions })))];
+    report.summary.states = report.states.length;
+    report.deviations = summarizeDeviations(gate, report.states);
+    for (const state of report.states) report.summary[state.status.toLowerCase()]++;
+    report.summary.pairs = report.states.filter(({ shots }) => shots.pair).length;
+    report.sheets = await writeSheets(directory, report);
+    const verdicts = mergeVerdicts(await loadVerdicts(verdictFile), report.states);
+    await writeJson(verdictFile, verdicts);
+    await writeReports(directory, report, verdicts);
+    if (opt.sheet) {
+      if (report.gate !== gate.slug || report.mode !== 'compare' || report.protoSha256 !== protoSha256) {
+        console.log('Sheet approval requires a comparison of the current prototype');
+        return 1;
+      }
+      const candidates = sheetCandidates(report, opt.sheet);
+      let accepted = 0;
+      const verified = new Map();
+      const currentImages = (state) => {
+        const key = verdictKey(state);
+        if (!verified.has(key)) verified.set(key, verifyImages({ states: [state] }, directory));
+        return verified.get(key);
+      };
+      await forEachConcurrent(candidates, parallelism, async ({ state, representative }) => {
+        if (await currentImages(representative) || await currentImages(state)) return;
+        verdicts[verdictKey(state)] = { verdict: 'matches', note: opt.note, builtHash: state.builtHash, pairHash: state.pairHash };
+        accepted++;
+      });
+      if (accepted) {
+        await writeJson(verdictFile, verdicts);
+        await writeReports(directory, report, verdicts);
+      }
+      console.log('Accepted ' + accepted + ' state verdicts from sheet ' + opt.sheet);
+      return accepted ? 0 : 1;
+    }
+    const issues = readiness(report, verdicts, gate);
+    printSummary(report, directory, issues);
+    return issues.length ? 1 : 0;
+  } finally {
+    await Promise.allSettled([browser.close(), demo?.stop()]);
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  try {
+    process.exitCode = await run(options(process.argv.slice(2)));
+  } catch (error) {
+    console.error('Fidelity tooling error: ' + (error.stack ?? error));
+    process.exitCode = 2;
+  }
+}

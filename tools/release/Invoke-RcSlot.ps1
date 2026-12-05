@@ -495,6 +495,12 @@ function Invoke-SlotAct {
             if ($run.Code -ne 0) { return (& $fail (Get-RunFailure 'promote' $run)) }
         }
 
+        # Drift gate (owner rule 2026-12-05, docs/prototypes/drift/README.md): an open strike, or a closed one with no check, blocks the release.
+        # The promote path runs it inside Promote-Develop.ps1; the release-only path (a promotion already done) must run it here.
+        if ($Ctx.ReleaseOnly) {
+            $drift = Invoke-RcNative -Exe 'node' -CmdArgs @('tools/release/drift-gate.mjs') -Dir $script:Cfg.RepoFolder
+            if ($drift.Code -ne 0) { return (& $fail ('prototype drift gate refused the release: ' + (($drift.Lines | Select-Object -Last 3 | ForEach-Object { Protect-Text $_ }) -join ' | '))) }
+        }
         if ((Invoke-RcGit $script:Cfg.RepoFolder @('fetch', 'origin', 'master')).Code -ne 0) { return (& $fail 'git fetch origin master failed') }
         if ((Test-GitAncestor $g 'origin/master') -ne $true) { return (& $fail "promote finished but master does not contain $(Get-ShortSha $g)") }
         $master = Get-RefSha 'origin/master'
