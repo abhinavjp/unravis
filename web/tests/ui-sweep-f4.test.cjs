@@ -131,7 +131,7 @@ test('SWEEP-F4-09: the status line is the biggest, the advice reads as advice, o
   const p = read('src/components/BlackboxPanel.svelte');
   const overview = read('src/components/BlackboxStatusOverview.svelte');
   assert.match(overview, /h3 \{[^}]*font-size: 20px;/);
-  assert.match(p, /\{#snippet more\(item: BlackboxItem\)\}[\s\S]*?<p class="bb-note">\{nextLineFor/);
+  assert.match(p, /\{#snippet more\(item: BlackboxItem\)\}[\s\S]*?<p class="bb-note bb-next">\{nextLineFor/);
   assert.match(read('src/components/BlackboxRecorderFacts.svelte'), /\{#if foot\}<p class="bb-note">\{foot\}<\/p>\{\/if\}/);
   // The advice for a low disk says what to do, not what the sentence above it already said.
   const warn = copy.stateNextFor({ state: 'disk-low', tone: 'warn' }, true);

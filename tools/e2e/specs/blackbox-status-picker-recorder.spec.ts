@@ -1,9 +1,8 @@
 import { test, expect } from '../support/fixtures';
-import { SIZES, openStatus, stubWorld } from '../support/bbStatus';
+import { SIZES, openStatus, stubWorld, openArea } from '../support/bbStatus';
 import { SECRET_WORDS, stubRecord } from '../support/bbPicker';
 
-// BBCK-1, BBCK-2, BBCK-6: the What to record panel on the Recorder card. The counters list is held (read-only) here, because it is typed text and not a
-// tick; the record route is a stand-in, so no real recorder setting is written.
+// BBCK-1, BBCK-2, BBCK-6: the What to record panel on the Recorder card. The record route is a stand-in, so no real recorder setting is written.
 for (const size of SIZES) {
   test.describe(`${size.name} px`, () => {
     test.use({ viewport: { width: size.width, height: size.height } });
@@ -13,7 +12,8 @@ for (const size of SIZES) {
       world.failed = false;
       const rec = await stubRecord(page);
       const pop = await openStatus(page, 'web-a');
-      const panel = pop.locator('[data-card="recorder"] [data-record-pick="recorder"]');
+      await openArea(pop, 'recorder');
+      const panel = pop.locator('[data-record-pick="recorder"]');
       await expect(panel).toBeVisible();
       await panel.locator(':scope > summary').click();
       const picker = panel.locator('[data-record-picker="recorder"]');
@@ -45,9 +45,10 @@ for (const size of SIZES) {
       expect(rec.saves).toHaveLength(0);
     });
 
-    test(`BBCK-2 Recorder: the counters list is held here and never goes in a save (${size.name})`, async ({ page }) => {
+    test(`BBCK-2 Recorder: unticked counters never go in a save for the other groups (${size.name})`, async ({ page }) => {
       const { rec, panel, picker } = await openRecorder(page);
-      await expect(picker.locator('[data-held="counters"]')).toBeVisible();
+      await expect(picker.locator('[data-tick="counters"]')).not.toBeChecked();
+      await expect(picker.getByLabel('Counters', { exact: true })).toHaveCount(0);
       await picker.locator('[data-tick="facts"]').uncheck();
       await panel.locator('[data-record-save]').click();
       await expect(panel.locator('[data-record-message]')).toContainText('Saved.');
@@ -67,7 +68,8 @@ for (const size of SIZES) {
         await route.fulfill({ status: 500, json: { error: 'The recorder settings could not be read.' } });
       });
       const pop = await openStatus(page, 'web-a');
-      const panel = pop.locator('[data-card="recorder"] [data-record-pick="recorder"]');
+      await openArea(pop, 'recorder');
+      const panel = pop.locator('[data-record-pick="recorder"]');
       await panel.locator(':scope > summary').click();
       await expect(panel.locator('[data-record-load-error]')).toBeVisible();
       await panel.locator('[data-record-retry]').click();

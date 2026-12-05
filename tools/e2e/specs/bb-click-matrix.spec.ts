@@ -40,7 +40,7 @@
 // it against his installed app and the fix is on live data.
 import { test, expect, type Page, type Locator } from '../support/fixtures';
 import { goHome, openCase } from '../support/ui';
-import { openStatus as openStatusAtWidth, SIZES, statusClose } from '../support/bbStatus';
+import { openStatus as openStatusAtWidth, SIZES, statusClose, recorderMore, openArea } from '../support/bbStatus';
 import { OTHER_POINT, PICK_AREAS, stubRecord, type RecordWorld } from '../support/bbPicker';
 
 // covers: data-record-save, data-record-discard, data-record-anyway, data-record-keep, data-record-retry
@@ -173,13 +173,8 @@ async function freshStart(page: Page, startUrl: string) {
   await expect(page.getByRole('button', { name: 'Blackbox', exact: true })).toBeVisible();
 }
 
-async function openStatus(page: Page, name: string): Promise<Locator> {
-  await page.getByRole('button', { name: 'Blackbox', exact: true }).click();
-  const drawer = page.getByRole('dialog', { name: 'Blackbox' });
-  await drawer.getByRole('button', { name: 'Open status: ' + name }).click();
-  const pop = page.locator('dialog.pop[open]').getByRole('region', { name: new RegExp('^' + name + '\\b') });
-  await expect(pop.getByRole('heading', { name: 'Connections' })).toBeVisible();
-  return pop;
+async function openConnections(page: Page, name: string): Promise<Locator> {
+  return recorderMore(page, name);
 }
 
 const sticker = (scope: Locator) => scope.locator('[data-check-state]').first();
@@ -452,7 +447,7 @@ for (const box of BOXES) {
         await arrange(page, box, { reason: reason === 'unchecked' ? 'ok' : reason, set: true, asked });
         const startUrl = page.url();
         await runCell(page, box.label + '/' + kind + '/' + reason, kind, asked, async () => {
-          const pop = await openStatus(page, box.name);
+          const pop = await openConnections(page, box.name);
           const row = pop.locator('[data-check="' + kind + '"]');
           await completeRow(row, box, kind);
           await pressedState(row, reason !== 'unchecked', kind);
@@ -515,6 +510,7 @@ for (const size of SIZES) {
             world.unreadable = state === 'load refused';
             world.refuse = state === 'save refused' ? 'check-unreachable' : '';
             const pop = await openStatusAtWidth(page, BOXES[0].name);
+            await openArea(pop, area);
             const panel = pop.locator(`details[data-record-pick="${area}"]`);
             await panel.locator(':scope > summary').click();
             if (world.unreadable) {
@@ -578,7 +574,7 @@ for (const size of SIZES) {
               expect(page.url() === url, 'the picker must stay on the same page').toBe(true);
               await expect(dialogs).toHaveCount(count);
               await expect(pop).toBeVisible();
-              await expect(pop.locator('[data-area-headline]')).toBeVisible();
+              await expect(pop.locator('#dt')).toBeVisible();
             });
           }
         });
@@ -597,7 +593,7 @@ for (const box of BOXES) {
       await arrange(page, box, { set: false, asked });
       await page.route('**/api/blackbox/check-connection', async (route) => { asked.push(route.request().postDataJSON()); await route.fulfill({ status: 200, json: answer('not_set_up', kind) }); });
       await runCell(page, box.label + '/' + kind + '/not-set-up', kind, asked, async () => {
-        const pop = await openStatus(page, box.name);
+        const pop = await openConnections(page, box.name);
         const row = pop.locator('[data-check="' + kind + '"]');
         // Redis of another server always asks for an address inline and never shows "Set it up"; the cell then has only its own buttons.
         return { scope: row, row };
@@ -628,12 +624,12 @@ for (const cell of cardCells) {
       for (const item of j.items ?? []) if (item.name === web) item.facts = { ...(item.facts ?? {}), sql: cell.kind === 'sql' && cell.state !== 'off' ? { enabled: true, state: cell.state, failures: 3 } : { enabled: true, state: 'on', lastOK: new Date().toISOString() } };
     });
     // Not every state shows a card (the page shows none when there is nothing to say); that is "not producible" here, reported as skipped, never as a pass.
-    const probe = await openStatus(page, web);
+    const probe = await openStatusAtWidth(page, web);
     await page.waitForTimeout(500);
     test.skip((await probe.locator('li[data-card="' + cell.kind + '"]').count()) === 0, 'not producible: the status pop-up shows no ' + WORD[cell.kind] + ' card in state "' + cell.state + '" with the stubbed facts');
     await freshStart(page, page.url());
     await runCell(page, 'card/' + cell.kind + '/' + cell.state, cell.kind, asked, async () => {
-      const pop = await openStatus(page, web);
+      const pop = await openStatusAtWidth(page, web);
       const card = pop.locator('li[data-card="' + cell.kind + '"]');
       await expect(card).toBeVisible();
       return { scope: card, row: card };
@@ -645,7 +641,7 @@ for (const box of BOXES.slice(1)) {
     mtest('BBMX-1d: ' + box.label + ' (' + box.name + '), the SQL Server card in state "' + state + '": every button of the card (How to set it up)', async ({ page }) => {
       await patchBlackbox(page, (j) => { for (const item of j.items ?? []) if (item.name === box.name) item.facts = { ...(item.facts ?? {}), sql: { enabled: true, state, failures: 3 } }; });
       await runCell(page, 'card/' + box.name + '/sql/' + state, 'sql', [], async () => {
-        const pop = await openStatus(page, box.name);
+        const pop = await openStatusAtWidth(page, box.name);
         const card = pop.locator('li[data-card="sql"]');
         await expect(card).toBeVisible();
         return { scope: card, row: card };
@@ -761,7 +757,7 @@ for (const box of BOXES) {
       const asked: any[] = [];
       page.on('request', (r) => { if (r.url().endsWith('/api/blackbox/check-connection') && r.method() === 'POST') asked.push(r.postDataJSON()); });
       await runCell(page, 'live/' + box.name + '/' + kind, kind, asked, async () => {
-        const pop = await openStatus(page, box.name);
+        const pop = await openConnections(page, box.name);
         const row = pop.locator('[data-check="' + kind + '"]');
         const btn = row.getByRole('button', { name: /^Check (connection|again): / }).first();
         if (await btn.count()) {

@@ -1,3 +1,4 @@
+import { recorderMore } from '../support/bbStatus';
 // BBCHK-3 / BBFLOW-6: "Check connection" in the Blackbox status pop-up (Home > Blackbox > a row > Connections).
 // The app's answer is stubbed here (page.route) so that every plain word, sticker and Fix line can be shown. The same box against the
 // real endpoint of the demo server is in bb-check-connection-real.spec.ts.
@@ -53,12 +54,9 @@ async function stub(page: Page, pick: (body: any) => Answer | Promise<Answer>) {
 }
 
 async function openStatus(page: Page, name: string): Promise<Locator> {
-  await page.getByRole('button', { name: 'Blackbox', exact: true }).click();
-  const drawer = page.getByRole('dialog', { name: 'Blackbox' });
-  await drawer.getByRole('button', { name: 'Open status: ' + name }).click();
-  const pop = page.locator('dialog.pop[open]').getByRole('region', { name: new RegExp('^' + name + '\\b') });
-  await expect(pop.getByRole('heading', { name: 'Connections' })).toBeVisible();
-  return pop;
+  const more = await recorderMore(page, name);
+  await expect(more.getByRole('heading', { name: 'Connections' })).toBeVisible();
+  return more;
 }
 
 const row = (pop: Locator, kind: 'sql' | 'redis' | 'mongo') => pop.locator('[data-check="' + kind + '"]');

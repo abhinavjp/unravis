@@ -1,15 +1,13 @@
+import { recorderMore } from '../support/bbStatus';
 // BBCHK-3 fidelity: the pieces of the "Check connection" box that the approved prototype shows and that a first-time investigator needs.
 // 1. "Words used here" fold in the status pop-up under Connections. 2. "Check all three" with nothing set up is never a dead end.
 // 3. SQL Server on this PC is checked by the recorder's own Windows login, so there are no login fields to fill.
 import { test, expect, type Page, type Locator } from '../support/fixtures';
 
 async function openStatus(page: Page, name: string): Promise<Locator> {
-  await page.getByRole('button', { name: 'Blackbox', exact: true }).click();
-  const drawer = page.getByRole('dialog', { name: 'Blackbox' });
-  await drawer.getByRole('button', { name: 'Open status: ' + name }).click();
-  const pop = page.locator('dialog.pop[open]').getByRole('region', { name: new RegExp('^' + name + '\\b') });
-  await expect(pop.getByRole('heading', { name: 'Connections' })).toBeVisible();
-  return pop;
+  const more = await recorderMore(page, name);
+  await expect(more.getByRole('heading', { name: 'Connections' })).toBeVisible();
+  return more;
 }
 
 const row = (pop: Locator, kind: 'sql' | 'redis' | 'mongo') => pop.locator('[data-check="' + kind + '"]');

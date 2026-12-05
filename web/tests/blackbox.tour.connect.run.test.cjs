@@ -127,9 +127,8 @@ test('the connect strings are fixed words that pass the copy lint', () => {
 });
 
 test('the drawer launches the Connect tutorial and it opens the corresponding detail', () => {
-  const cards = read('src/components/BlackboxStatusDetail.svelte');
-  assert.match(cards, /data-card-action="redis" data-tour=\{connectCard === 'redis' \? 'connect-access' : undefined\}/);
-  assert.match(cards, /data-card-action="mongo" data-tour=\{connectCard === 'mongo' \? 'connect-access' : undefined\}/);
+  const dialog = read('src/components/BlackboxStatusDialog.svelte');
+  assert.match(dialog, /data-tour=\{initial\?\.id === screen\?\.id.*connect-access/);
   const run = read('src/lib/blackboxTourRun.svelte.ts');
   assert.match(run, /startFullTour\(launcher: HTMLElement \| null, connectOnly = false\)/);
   const panel = read('src/components/BlackboxPanel.svelte');

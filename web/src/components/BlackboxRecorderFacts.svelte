@@ -12,7 +12,7 @@
   const key = $derived(item.kind !== 'url' ? T.readKeyNone : `${item.hasKey ? T.readKeySaved : T.readKeyMissing} ${item.thisPc ? T.readKeyNoteThisPc : T.readKeyNote}`);
 </script>
 
-<p><strong>{item.state.readiness}</strong> {item.state.detail}</p>
+<p class="bb-ready"><span class="bb-fact-state">{item.state.label}</span> <strong>{item.state.readiness}</strong> {item.state.detail}</p>
 {#if foot}<p class="bb-note">{foot}</p>{/if}
 <dl>
   <div><dt>{T.rowReachedBy}</dt><dd>{kind}: {item.location}</dd></div>

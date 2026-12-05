@@ -69,7 +69,7 @@ export const BBA_TEXT = {
   stopYes: 'Yes, stop',
   unavailable: 'Nothing was read yet.',
   sqlNotRecording: 'Not recording',
-  sqlSetupUnknown: 'SQL recording is off.',
+  sqlSetupUnknown: 'Found on this PC, not recorded yet.',
   sqlNeedsAccess: 'The login cannot read the health numbers.',
   notSetUp: 'Not set up',
   notFoundHere: (local: boolean): string => local ? 'Not found on this PC. Set it up only if you use it.' : 'Not found on this server.',

@@ -1,3 +1,4 @@
+import { recorderMore } from '../support/bbStatus';
 // UI packet B: the "Connect Redis to the recorder" and "Connect Mongo to the recorder" popups, opened from the Blackbox status cards.
 // Every scenario runs at 1440x900 and 390x844, takes a full-page screenshot in the dark and the light theme per width into
 // report/ui-shots/<id>-<width>-<theme>.png, and checks: no sideways scroll, focus visible and reachable by Tab, the password never in the page.
@@ -135,28 +136,14 @@ class Mock {
 const NAME = 'web-a';
 
 async function openStatus(page: Page, name = NAME): Promise<Locator> {
-  const direct = page.getByRole('button', { name: 'Blackbox', exact: true });
-  if (await direct.isVisible()) await direct.click();
-  else {
-    await page.getByRole('button', { name: 'More', exact: true }).click();
-    await page.getByRole('menuitem', { name: 'Blackbox', exact: true }).click();
-  }
-  const dialog = page.getByRole('dialog', { name: 'Blackbox' });
-  await dialog.getByRole('button', { name: 'Open status: ' + name }).click();
-  const region = dialog.getByRole('region', { name });
-  await expect(region).toBeVisible();
-  // The one-step Connect tour starts by itself on the first visit when a part needs access. These flows test the pop-ups, so it is skipped here (the tour has its own spec).
-  const tour = page.locator('section.tour-pop[role="dialog"]');
-  if (await tour.waitFor({ state: 'visible', timeout: 1500 }).then(() => true, () => false)) await tour.getByRole('button', { name: 'Skip tour' }).click();
-  await expect(tour).toHaveCount(0);
-  return region;
+  return recorderMore(page, name);
 }
 
 const TITLE: Record<Kind, { flow: string; manage: string }> = {
   redis: { flow: 'Connect Redis to the recorder', manage: 'Redis and the recorder' },
   mongo: { flow: 'Connect MongoDB to the recorder', manage: 'MongoDB and the recorder' }
 };
-const cardOf = (region: Locator, kind: Kind) => region.locator(`[data-card="${kind}"]`);
+const cardOf = (region: Locator, kind: Kind) => region.locator(`[data-legacy-card="${kind}"]`);
 const popupOf = (page: Page, kind: Kind, mode: 'flow' | 'manage') => page.getByRole('dialog', { name: TITLE[kind][mode], exact: true });
 
 /** Opens the status of this PC and presses the card's button. Returns the card button (focus must come back to it) and the popup. */

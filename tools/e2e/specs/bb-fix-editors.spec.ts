@@ -1,3 +1,4 @@
+import { recorderMore } from '../support/bbStatus';
 import { test, expect, type Page, type Locator } from '../support/fixtures';
 
 // The fix buttons of the Check box: every failed state of SQL Server, Redis and MongoDB opens the real editor on top of the pop-up,
@@ -26,13 +27,9 @@ async function stub(page: Page, answer: () => string) {
   return asked;
 }
 async function openStatus(page: Page, name: string): Promise<Locator> {
-  await page.getByRole('button', { name: 'Blackbox', exact: true }).click();
-  await page.getByRole('dialog', { name: 'Blackbox' }).getByRole('button', { name: 'Open status: ' + name }).click();
-  const tour = page.locator('section.tour-pop[role="dialog"]');
-  if (await tour.waitFor({ state: 'visible', timeout: 1500 }).then(() => true, () => false)) await tour.getByRole('button', { name: 'Skip tour' }).click();
-  const pop = page.locator('dialog.pop[open]').getByRole('region', { name: new RegExp('^' + name + '\\b') });
-  await expect(pop.getByRole('heading', { name: 'Connections' })).toBeVisible();
-  return pop;
+  const more = await recorderMore(page, name);
+  await expect(more.getByRole('heading', { name: 'Connections' })).toBeVisible();
+  return more;
 }
 const row = (pop: Locator, kind: string) => pop.locator('[data-check="' + kind + '"]');
 

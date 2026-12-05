@@ -1,0 +1,16 @@
+<script lang="ts">
+  import type { Snippet } from 'svelte';
+  import type { Button, Result } from '../lib/blackboxDetail';
+  import { DETAIL } from '../lib/copy/blackboxDetailCopy';
+  import Icon from './BlackboxStatusIcon.svelte';
+  let { result, control }: { result: Result; control: Snippet<[Button]> } = $props();
+</script>
+
+<div class="result {result.tone}">
+  <span class="r-ico"><Icon kind={result.tone} /></span>
+  <span>
+    {#if result.lead}<strong>{result.lead}</strong>{' '}{/if}{result.text}
+    {#if result.at}{' '}<span class="at">{DETAIL.checked(result.at)}</span>{/if}
+    {#if result.actions}<span class="r-acts">{#each result.actions as b (b.key)}{@render control(b)}{/each}</span>{/if}
+  </span>
+</div>

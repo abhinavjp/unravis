@@ -38,6 +38,7 @@
   --setup-neutral: #93a39b;
   --focus: #7ff0d0;
   --scrim: rgb(2 5 9 / 62%);
+  --shadow-pop: 0 18px 60px rgb(0 0 0 / 40%);
   --chart-empty: #0a0f0d;
   --heat-1: #1d3a52;
   --heat-2: #2f7f86;

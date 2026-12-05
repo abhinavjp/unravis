@@ -4,14 +4,14 @@
   import Chip from './BlackboxStatusChip.svelte';
   import Icon from './BlackboxStatusIcon.svelte';
 
-  let { cards, headline, onOpen }: { cards: readonly AreaCard[]; headline: Headline; onOpen: (id: StatusArea) => void } = $props();
+  let { cards, headline, confirmation = '', onOpen }: { cards: readonly AreaCard[]; headline: Headline; confirmation?: string; onOpen: (id: StatusArea) => void } = $props();
 </script>
 
 <div class="headline {headline.tone}" data-area-headline data-tour="recording-status">
   <span class="big-ico"><Icon kind={headline.tone} size={32} /></span>
   <div>
     <h3 id="hl" tabindex="-1">{headline.text}</h3>
-    <p id="hsub" role="status">{headline.sub}</p>
+    <p id="hsub" role="status" class:ok-line={!!confirmation}>{#if confirmation}<Icon kind="good" size={14} /><span>{confirmation}</span>{:else}{headline.sub}{/if}</p>
   </div>
 </div>
 <ul class="grid" aria-label={T.areas}>
@@ -35,7 +35,8 @@
   .big-ico { flex: none; width: 32px; height: 32px; color: var(--text-2); }
   .good .big-ico { color: var(--tone-ok); } .warn .big-ico { color: var(--warn); } .bad .big-ico { color: var(--bad); }
   h3 { margin: 0; font-size: 20px; line-height: 1.25; letter-spacing: normal; color: var(--text); }
-  p { margin: 2px 0 0; min-height: 20px; color: var(--text-2); font-size: 13px; }
+  .headline p { margin: 2px 0 0; min-height: 20px; color: var(--text-2); font-size: 13px; }
+  .headline p.ok-line { color: var(--tone-ok); font-weight: 600; display: flex; align-items: center; gap: 6px; }
   .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
   .card { width: 100%; height: 136px; text-align: left; display: grid; grid-template-rows: auto auto 1fr; gap: 6px; align-content: start; padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); overflow: hidden; }
   .card:hover { border-color: var(--control-line); }

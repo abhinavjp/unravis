@@ -489,6 +489,7 @@
    "blackbox": {
     "paths": [
      "web/src/components/Blackbox*.svelte",
+      "web/src/components/wizard/ReachableCheck.svelte",
      "web/src/components/blackboxWizard/**",
      "web/src/components/SqlLaneStatus.svelte",
      "web/src/components/Tour.svelte",

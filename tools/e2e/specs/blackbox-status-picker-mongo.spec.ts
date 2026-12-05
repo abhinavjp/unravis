@@ -1,5 +1,5 @@
 import { test, expect } from '../support/fixtures';
-import { SIZES, card, openStatus, stubWorld } from '../support/bbStatus';
+import { SIZES, openStatus, stubWorld, openArea } from '../support/bbStatus';
 import { SECRET_WORDS, countBeyond, stubRecord } from '../support/bbPicker';
 
 // BBCK-1, BBCK-2, BBCK-6: the What to record panel on the MongoDB card. The record route is a stand-in; no real recorder setting is written.
@@ -12,7 +12,7 @@ for (const size of SIZES) {
       world.failed = false;
       const rec = await stubRecord(page);
       const pop = await openStatus(page, 'web-a');
-      const panel = card(pop, 'mongo').locator('[data-record-pick="mongo"]');
+      const panel = (await openArea(pop, 'mongo')).locator('[data-record-pick="mongo"]');
       await expect(panel).toBeVisible();
       await panel.locator(':scope > summary').click();
       const picker = panel.locator('[data-record-picker="mongo"]');

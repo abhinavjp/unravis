@@ -62,6 +62,8 @@ export interface Facts {
   /** Recording files that were not read to the end (dropped or missing). Absent when none. */
   unread?: number;
   freePercent?: number;
+  minFreePercent?: number;
+  freeGB?: number;
   /** The recorder's own update state, from its status page. Absent from a recorder that does not report it. */
   update?: { mode?: string; state: string; latest?: string; checked?: string; result?: string };
   /** Size of the recording files, the recorder's size cap (GB) and keep window (days). Each is absent when it was not read. */
@@ -160,7 +162,7 @@ export interface ThisPc {
 }
 
 /** What "Save for the recorder" sends. The user is left out when empty. The body goes up once and is never kept. */
-export interface RedisCredentialRequest { user?: string; password: string }
+export type RedisCredentialRequest = { user?: string; password: string } | { savedId: string }
 
 /** What the MongoDB "Save for the recorder" sends. The address is host and port only. The body goes up once and is never kept. */
 export interface MongoCredentialRequest { address: string; user: string; password: string; authDb?: string; acceptWide?: boolean }
@@ -292,7 +294,7 @@ export interface Settings {
 }
 
 /** What "turn SQL collection on" sends: how the SQL service signs in, the saved connection (login mode), and whether to start the service now. */
-export interface SqlSetupRequest { mode: 'login' | 'windows'; savedId?: string; enable: boolean }
+export interface SqlSetupRequest extends Partial<import('./types').SqlConnectionInput> { mode: 'login' | 'windows'; savedId?: string; enable: boolean }
 /** What a finished setup says. `grantScript` is set only for Windows sign-in. */
 export interface SqlSetupAnswer { ok: boolean; installed: boolean; loginSaved: boolean; started: boolean; grantScript?: string }
 

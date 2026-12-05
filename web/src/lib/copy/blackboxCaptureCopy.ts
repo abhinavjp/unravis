@@ -1,0 +1,20 @@
+export const CAPTURE = {
+  notRecorded: 'not recorded',
+  recordedOnItsOwn: 'recorded on its own',
+  figures: (seen: number, total: number) => `${seen} of ${total} figures.`,
+  namedLine: (label: string, stats: string) => `${label} set. ${stats} Change any setting and this becomes Custom.`,
+  customLine: (label: string, n: number, stats: string) => `Custom, based on ${label}: ${n} change${n === 1 ? '' : 's'}. ${stats}`,
+  replaced: 'Your own ticks were replaced.',
+  startedOver: (label: string) => 'Started over from ' + label + '.',
+  every: 'How often',
+  everyValue: (n: number) => `${n} s`,
+  everyHint: 'Every 5 s keeps 3 times as much as every 15 s. Every 60 s keeps a quarter.',
+  folders: 'Log folders',
+  foldersHint: (path: string) => `One full path per line, up to 20 folders. The default is ${path}.`,
+  foldersError: 'Type at least one folder, one full path per line.',
+  counters: 'Counters',
+  countersHint: 'Use the English counter name, such as \\Process(w3wp)\\Page Faults/sec.',
+  countersError: 'Each counter starts with a backslash, such as \\Process(w3wp)\\Page Faults/sec.',
+  recorderShort: (label: string, interval: number) => `${label}, every ${interval} s`,
+  sqlShort: (count: number, checks: number) => `Custom, ${count} of 13 counters, ${checks} extra check${checks === 1 ? '' : 's'}`
+};

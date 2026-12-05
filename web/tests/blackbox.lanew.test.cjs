@@ -76,11 +76,11 @@ test('UX-03: Start and Stop follow the service, never both', () => {
 });
 
 test('UX-04: Stop asks first, with Keep recording focused', () => {
-  const panel = read('src/components/BlackboxPanel.svelte');
-  assert.match(panel, /onclick=\{askStop\}/);
-  assert.doesNotMatch(panel, /onclick=\{stop\}>\{A\.stop\}/);
-  assert.match(panel, /keepBtn\?\.focus\(\)/);
-  assert.match(panel, /data-act="stop-yes"[^\n]+onclick=\{stop\}>\{A\.stopYes\}/);
+  const run = read('src/lib/blackboxStatusRun.svelte.ts');
+  const dialog = read('src/components/BlackboxStatusDialog.svelte');
+  assert.match(run, /case 'stop':\s+state.stop = true;[^\n]+stop-no/);
+  assert.match(run, /case 'stop-yes':\s+await blackboxApi.stop\(\)/);
+  assert.match(dialog, /A.stopQuestion[\s\S]*?button\('stop-no', BB_TEXT.stopKeep\)[\s\S]*?button\('stop-yes', A.stopYes/);
   assert.match(T.stopTitle, /Stop recording\?/);
 });
 

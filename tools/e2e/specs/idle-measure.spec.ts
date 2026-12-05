@@ -1,3 +1,4 @@
+import { recorderMore } from '../support/bbStatus';
 // BL-429: numbers for the pull request. Skipped unless IDLE_MEASURE=1 (it takes about four minutes and prints, it does not judge).
 //   IDLE-M1  Blackbox charts open (ECharts on screen), 60 s visible then 60 s hidden, real time: timers that fired, requests, CPU.
 //   IDLE-M2  Ten virtual minutes on the page clock, update bar in "downloading" so the one-second poll is on: requests visible vs hidden.
@@ -9,10 +10,8 @@ test.use({ demoOptions: { cases: false } });
 test.setTimeout(400_000);
 
 async function openCharts(page: Page) {
-  await page.getByRole('button', { name: 'Blackbox', exact: true }).click();
-  const drawer = page.getByRole('dialog', { name: 'Blackbox' });
-  await drawer.getByRole('button', { name: /^Open status: web-a/ }).first().click();
-  await page.getByRole('button', { name: 'Open charts' }).first().click();
+  const more = await recorderMore(page, 'web-a');
+  await more.locator('[data-recorder-tool="charts"]').click();
   await expect(page.locator('dialog.bbc[open] canvas').first()).toBeVisible();
 }
 

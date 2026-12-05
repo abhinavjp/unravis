@@ -1,5 +1,5 @@
 import { test, expect } from '../support/fixtures';
-import { SIZES, card, openStatus, stubWorld } from '../support/bbStatus';
+import { SIZES, openStatus, stubWorld, openArea } from '../support/bbStatus';
 import { SECRET_WORDS, countBeyond, stubRecord } from '../support/bbPicker';
 
 // BBCK-1, BBCK-6: the What to record panel on the Redis card. The slow-command argument is a tick linked to Slow commands (it is never a
@@ -13,7 +13,7 @@ for (const size of SIZES) {
       world.failed = false;
       const rec = await stubRecord(page);
       const pop = await openStatus(page, 'web-a');
-      const panel = card(pop, 'redis').locator('[data-record-pick="redis"]');
+      const panel = (await openArea(pop, 'redis')).locator('[data-record-pick="redis"]');
       await expect(panel).toBeVisible();
       await panel.locator(':scope > summary').click();
       const picker = panel.locator('[data-record-picker="redis"]');

@@ -1,72 +1,170 @@
 <script lang="ts">
-  import { onMount, tick, type Snippet } from 'svelte';
-  import type { BlackboxItem } from '../lib/blackbox';
-  import { needsYou, type AreaCard, type Headline, type StatusArea } from '../lib/blackboxAreas';
-  import { adminNote } from '../lib/blackboxWhole';
-  import { BBA_TEXT as T } from '../lib/copy/blackboxAreasCopy';
+  import { onMount, tick, untrack } from 'svelte';
+  import type { BlackboxItem, HelpScripts, ThisPc } from '../lib/blackbox';
+  import { needsYou, type AreaCard, type Headline } from '../lib/blackboxAreas';
+  import { adminButton, button, dbMode, detailButtons, detailSay, isDatabase, recorderMode, screenFor, type Button, type Next, type Screen, type SessionState } from '../lib/blackboxDetail';
+  import { editConnection, type ConnectionDraft, type PartialConnection } from '../lib/blackboxStatusConnection';
+  import { guideButtons, guideId, guideKind, guideWords } from '../lib/blackboxStatusGuide';
+  import { statusRun } from '../lib/blackboxStatusRun.svelte';
+  import { timeZone } from '../lib/timeZone.svelte';
+  import { BBA_TEXT as A } from '../lib/copy/blackboxAreasCopy';
   import { BB_TEXT } from '../lib/copy/blackboxCopy';
+  import { DETAIL as T } from '../lib/copy/blackboxDetailCopy';
+  import { FORM } from '../lib/copy/blackboxConnectionCopy';
   import { BBW_TEXT } from '../lib/copy/blackboxWholeCopy';
   import Chip from './BlackboxStatusChip.svelte';
-  import Icon from './BlackboxStatusIcon.svelte';
   import Overview from './BlackboxStatusOverview.svelte';
-
-  let { item, cards, headline, area, onOpen, onClose, detail, actions, busy }: {
-    item: BlackboxItem; cards: AreaCard[]; headline: Headline; area: StatusArea | null;
-    onOpen: (id: StatusArea | null) => void; onClose: () => void;
-    detail: Snippet<[StatusArea]>; actions: Snippet<[StatusArea]>; busy: boolean;
+  import Detail from './BlackboxStatusDetail.svelte';
+  import Lead from './BlackboxStatusLead.svelte';
+  import Guide from './BlackboxStatusGuide.svelte';
+  import SqlSetup from './BlackboxStatusSqlSetup.svelte';
+  import DbChange from './BlackboxStatusDbChange.svelte';
+  import TimeZone from './BlackboxStatusTimeZone.svelte';
+  import StatusResult from './BlackboxStatusResult.svelte';
+  import type RecordPick from './BlackboxRecordPick.svelte';
+  let { item, cards, headline, initial, savedRedis = '', pc, helpScripts, zone, when, onClose, onRefresh, onItem, onPc, session }: {
+    item: BlackboxItem; cards: AreaCard[]; headline: Headline; initial?: Screen; savedRedis?: string; pc: ThisPc;
+    helpScripts?: HelpScripts; zone: string; when: (iso?: string) => string;
+    onClose: () => void; onRefresh: () => Promise<void>; onItem: (next: BlackboxItem) => void; onPc: (next: ThisPc) => void;
+    session: SessionState;
   } = $props();
+  const initialNav = (): Screen[] => initial ? initial.view === 'detail' ? [initial] : [screenFor(initial.id), initial] : [];
+  let nav = $state(untrack(initialNav));
   let dialog: HTMLDialogElement;
   let body: HTMLElement;
-  let result: HTMLElement | undefined = $state();
-  let returningTo: StatusArea | null = null;
   let pressedBackdrop = false;
-  let note = $state('');
-  let copied = $state(false);
-  let noteRequest = 0;
-  const weight = (card: AreaCard) => card.id === 'recorder' ? 3 : card.id === 'disk' && card.tone === 'bad' ? 2 : card.tone === 'bad' ? 1 : 0;
-  const needs = $derived(cards.filter(needsYou).sort((a, b) => weight(b) - weight(a)));
-
+  let dirty = $state(false);
+  let picker = $state<ReturnType<typeof RecordPick>>();
+  let next = $state<Next>();
+  let confirmation = $state('');
+  let pending = $state<{ proceed: () => void; from: HTMLElement | null; key?: string }>();
+  let left = false;
+  let previousInitial = untrack(() => initial?.id);
+  $effect(() => {
+    const target = initial?.id;
+    if (target === previousInitial) return;
+    previousInitial = target;
+    nav = initialNav();
+    resetScroll();
+    focus(target ? '#dt' : '#hl');
+  });
+  const runner = untrack(() => statusRun({
+    item: () => item, pc: () => pc, cards: () => cards, scripts: () => helpScripts,
+    when: () => when(new Date().toISOString()), refresh: () => onRefresh(), updateItem: (x) => onItem(x), updatePc: (x) => onPc(x),
+    focus, onNext: showNext, onZone: () => back()
+  }, session));
+  const status = runner.state;
+  const screen = $derived(nav.at(-1));
+  const card = $derived(cards.find((c) => c.id === screen?.id));
+  const mode = $derived(card ? dbMode(card, session) : 'unknown');
+  const rec = $derived(recorderMode(item, pc, session));
+  const db = $derived(isDatabase(screen?.id) ? screen.id : undefined);
+  const form = $derived(screen?.view === 'sql-setup' || screen?.view === 'db-change');
+  const partial = $derived<PartialConnection>(screen?.view === 'db-change' && screen.key !== 'whole' && (mode === 'signin' || mode === 'address') ? mode : 'full');
+  const guided = $derived(item.thisPc && card ? guideId(card, mode, rec, pc) : undefined);
+  const showGuide = $derived(guided && (guided === 'sql' ? screen?.view === 'sql-grant' : screen?.view === 'detail') ? guided : undefined);
+  const kind = $derived(showGuide && card ? guideKind(showGuide, card) : undefined);
+  const guide = $derived(showGuide ? runner.guide(showGuide) : undefined);
+  const words = $derived(showGuide && kind && guide ? guideWords(showGuide, kind, guide, pc, helpScripts, db ? runner.drafts[db].user : '') : undefined);
+  const guideActions = $derived(showGuide && kind && guide && words ? guideButtons(showGuide, kind, guide, words.script) : []);
+  const draft = $derived(db ? runner.drafts[db] : undefined);
+  const refused = $derived(mode === 'signin' && card?.access !== 'denied');
+  function focus(selector: string) {
+    void tick().then(() => { if (!left) dialog?.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true }); });
+  }
+  function resetScroll() { if (body) body.scrollTop = 0; }
   onMount(() => {
     const opener = document.activeElement;
     dialog.showModal();
+    focus(screen ? '#dt' : '#hl');
     return () => {
-      noteRequest++;
+      left = true;
+      runner.clear({ password: true });
       dialog.close();
       if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
     };
   });
-
-  $effect(() => {
-    const current = area;
-    void tick().then(() => {
-      if (!dialog.open || area !== current) return;
-      body.scrollTop = 0;
-      const target = current ? '#dt' : returningTo ? `[data-key="card:${returningTo}"]` : '#hl';
-      dialog.querySelector<HTMLElement>(target)?.focus({ preventScroll: true });
-    });
-  });
-
-  function navigate(id: StatusArea | null) {
-    if (busy) return;
-    returningTo = area;
-    note = '';
-    noteRequest++;
-    onOpen(id);
+  function maybeLeave(proceed: () => void) {
+    if (runner.mutation) return;
+    if (!dirty) { proceed(); return; }
+    const from = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    pending = { proceed, from, key: from?.dataset.key };
+    status.message = undefined;
+    focus('[data-key="ask-save"]');
   }
-
-  function close() { if (!busy) onClose(); }
-
-  function onCancel(event: Event) {
+  async function answerAsk(choice: 'save' | 'discard' | 'keep') {
+    const request = pending;
+    if (!request) return;
+    pending = undefined;
+    if (choice === 'keep') {
+      await tick();
+      if (request.from?.isConnected) request.from.focus();
+      else if (request.key) focus('[data-key="' + request.key + '"]');
+      return;
+    }
+    if (choice === 'save' && !(await picker?.save())) return;
+    if (choice === 'discard') picker?.discard();
+    request.proceed();
+  }
+  function navigate(to: Screen) {
+    maybeLeave(() => {
+      runner.clear();
+      next = undefined;
+      confirmation = '';
+      if (to.view === 'tz') status.zone = timeZone.choice;
+      nav = [...nav, to];
+      resetScroll();
+      focus(to.view === 'sql-grant' ? '#g-h' : '#dt');
+    });
+  }
+  function back() {
+    const from = screen;
+    if (!from) return;
+    if (from.view === 'sql-grant' && runner.guide('sql').step === 2) {
+      runner.clear();
+      runner.editGuide('sql', { step: 1, still: '' });
+      focus('#g-h');
+      return;
+    }
+    runner.clear({ password: true });
+    const key = from.view === 'detail' ? 'card:' + from.id : from.key;
+    nav = nav.slice(0, -1);
+    next = undefined;
+    resetScroll();
+    const target = nav.length ? '#dt' : '#hl';
+    void tick().then(() => {
+      if (!left) (dialog.querySelector<HTMLElement>(`[data-key="${key}"]`) ?? dialog.querySelector<HTMLElement>(target))?.focus({ preventScroll: true });
+    });
+  }
+  function showNext(value: Next) {
+    runner.clear({ password: true });
+    nav = [screenFor(value.id)];
+    next = value;
+    resetScroll();
+    focus(value.state === 'ok' ? '[data-key="done"]' : '#dt');
+  }
+  function done() {
+    const text = next?.confirmation;
+    maybeLeave(() => { back(); confirmation = text ?? ''; });
+  }
+  function cancel(event: Event) {
     event.preventDefault();
     event.stopPropagation();
-    if (area) navigate(null);
-    else close();
+    const openHelp = dialog.querySelector<HTMLElement>('[aria-expanded="true"][data-act="help"]');
+    if (openHelp) { openHelp.click(); openHelp.focus(); }
+    else if (pending) void answerAsk('keep');
+    else if (status.stop) void runner.perform(button('stop-no', BB_TEXT.stopKeep), screen);
+    else if (screen) maybeLeave(back);
+    else maybeLeave(onClose);
   }
-
   function onKey(event: KeyboardEvent) {
-    // The surrounding drawer has its own Escape and Tab handling.
-    if (event.key === 'Tab' || event.key === 'Escape') event.stopPropagation();
+    if (event.key === 'Escape') { cancel(event); return; }
+    if (event.key === 'Enter' && event.target instanceof HTMLInputElement && ['text', 'password'].includes(event.target.type)) {
+      const target = event.target.closest('.cap') ? dialog.querySelector('[data-act="cap-save"]') : dialog.querySelector('[data-primary]');
+      if (target instanceof HTMLButtonElement) { event.preventDefault(); target.click(); }
+    }
     if (event.key !== 'Tab') return;
+    event.stopPropagation();
     const controls = [...dialog.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, [tabindex="0"]')].filter((control) => control.getClientRects().length);
     const first = controls[0], last = controls.at(-1);
     if (event.shiftKey ? document.activeElement === first : document.activeElement === last) {
@@ -74,89 +172,120 @@
       (event.shiftKey ? last : first)?.focus();
     }
   }
-
-  async function copyAdminNote() {
-    const request = ++noteRequest;
-    const text = adminNote(item.name, area ? cards.filter((card) => card.id === area) : needs);
-    let ok = false;
-    try { await navigator.clipboard.writeText(text); ok = true; } catch { /* The visible note can be copied by hand. */ }
-    if (request !== noteRequest) return;
-    copied = ok;
-    note = text;
-    await tick();
-    result?.focus();
+  function pick(value: ConnectionDraft) {
+    if (db && !runner.mutation) { runner.drafts[db] = value; runner.edited(); }
   }
+  function edit<K extends keyof ConnectionDraft>(key: K, value: ConnectionDraft[K]) {
+    if (db && draft) pick(editConnection(db, draft, key, value));
+  }
+  function expandWhole() {
+    if (!screen || runner.mutation) return;
+    runner.edited();
+    screen.key = 'whole';
+    focus('#dt');
+  }
+  function act(b: Button) {
+    if (b.screen) { navigate(b.screen); return; }
+    if (b.key === 'done') { done(); return; }
+    if (db && (b.key === 'save' || b.key === 'test')) { void runner.submit(db, mode, partial, b.key === 'save', card?.title ?? db, refused); return; }
+    if (db && (b.key === 'check' || b.key === 'g-check' && showGuide && kind)) {
+      void runner.check(db, mode, b.key === 'g-check' && showGuide && kind ? { id: showGuide, kind } : undefined); return;
+    }
+    void runner.perform(b, screen, showGuide, kind);
+  }
+  const footer = $derived(!card || !screen ? !item.thisPc && cards.some(needsYou) ? [adminButton] : []
+    : form ? [button('test', FORM.test), ...(db === 'redis' && status.redisRefusals >= 2 ? [adminButton] : []), button('save', status.anyway ? FORM.anyway : mode === 'setup' ? A.start : FORM.save, 'primary')]
+    : screen.view === 'tz' ? [button('tz-save', T.save, 'primary')]
+    : screen.view === 'sql-grant' ? guideActions
+    : detailButtons(card, item, pc, mode, rec, !!showGuide, next));
 </script>
-
+{#snippet control(b: Button)}
+  {@const hint = b.key === 'snap' ? 'snap-hint' : b.key === 'save' ? 'save-hint' : undefined}
+  {#snippet press()}
+    <button type="button" class="btn {b.style ?? ''}" data-act={b.screen ? 'goto' : b.key === 'start-rec' ? 'rec-start' : b.key}
+      data-tour={initial?.id === screen?.id && (b.key === 'g-check' || b.key === 'sub:db-change') ? 'connect-access' : undefined} data-to={b.screen?.view} data-id={b.screen?.id ?? screen?.id} data-key={b.key} data-primary={b.style === 'primary' ? '' : undefined}
+      aria-describedby={hint} disabled={!!status.busy && (!b.screen || runner.mutation)} onclick={() => act(b)}>
+      {status.busy === b.key && ['check', 'g-check', 'save', 'test'].includes(b.key) ? T.checking : b.label}
+    </button>
+  {/snippet}
+  {#if hint}<span class="bcap">{@render press()}<span class="foot-hint" id={hint} hidden={b.key === 'save' && !status.anyway}>{b.key === 'save' ? FORM.anywayHint : T.snapshotHint}</span></span>
+  {:else}{@render press()}{/if}
+  {#if status.copied === b.key}<span class="copied" aria-hidden="true">{A.copied}</span>{/if}
+{/snippet}
+{#snippet guideContent()}
+  {#if showGuide && kind && guide && words}
+    {#key showGuide + ':' + kind + ':' + guide.step}
+      <Guide id={showGuide} {kind} progress={guide} {words} user={draft?.user ?? ''} password={draft?.password ?? ''} problem={status.problem}
+        onUser={(v) => edit('user', v)} onPassword={(v) => edit('password', v)}
+        onVersion={(version) => { runner.edited(); runner.editGuide('sql', { version, copied: undefined }); status.copied = ''; }}
+        buttons={guideActions} {control} />
+    {/key}
+  {/if}
+{/snippet}
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<dialog class="pop" bind:this={dialog} aria-labelledby="pt" oncancel={onCancel} onkeydown={onKey}
+<dialog class="pop bb-status-pop" id="pop" bind:this={dialog} aria-labelledby="pt" oncancel={cancel} onkeydown={onKey}
   onpointerdown={(e) => { pressedBackdrop = e.target === dialog; }}
-  onpointerup={(e) => { if (pressedBackdrop && e.target === dialog) close(); pressedBackdrop = false; }}>
+  onpointerup={(e) => { if (pressedBackdrop && e.target === dialog) maybeLeave(onClose); pressedBackdrop = false; }}>
   <div class="pop-head">
-    <button type="button" class="x" data-act="close" aria-label={BB_TEXT.popClose} disabled={busy} onclick={close}>&times;</button>
-    <h2 id="pt">{item.name} <span class="pill">{item.thisPc ? T.thisPc : T.another}</span>{#if !item.thisPc}<Chip word={T.viewOnly} />{/if}</h2>
+    <button type="button" class="x" data-act="close" aria-label={BB_TEXT.popClose} onclick={() => maybeLeave(onClose)}>&times;</button>
+    <h2 id="pt">{item.name} <span class="pill">{item.thisPc ? A.thisPc : A.another}</span>{#if !item.thisPc}<Chip word={A.viewOnly} />{/if}</h2>
   </div>
   <div class="pop-body" bind:this={body}>
-    {#if area}{@render detail(area)}{:else}<Overview {cards} {headline} onOpen={navigate} />{/if}
+    {#if screen && card}
+      {#key screen.id + ':' + screen.view}
+        {#if screen.view === 'detail'}
+          <Detail {card} {item} {pc} {mode} {rec} {zone} {when} {session} checked={status.checked[card.id]} {next} guide={showGuide ? guideContent : undefined}
+            fixed={status.fixed} ask={!!pending} bind:dirty bind:picker onSaved={onRefresh} openDisk={() => navigate(screenFor('disk', 'goto-disk'))} />
+        {:else}
+          <div class="detail-wrap">
+            <Lead {card} host={item.name} {mode} />
+            {#if screen.view === 'sql-setup' && draft}
+              <SqlSetup {draft} problem={status.problem} running={mode === 'ok'} onEdit={edit} onPick={pick} onProblem={runner.setProblem} />
+            {:else if screen.view === 'sql-grant'}
+              {@render guideContent()}
+            {:else if screen.view === 'db-change' && db && db !== 'sql' && draft}
+              {@const say = mode === 'setup' ? '' : detailSay(card, item, pc, mode, rec)}
+              {#if say}<p>{say}</p>{/if}
+              <DbChange kind={db} {partial} {draft} problem={status.problem} {refused} initial={db === 'redis' ? savedRedis : ''}
+                onEdit={edit} onPick={pick} onProblem={runner.setProblem} onWhole={expandWhole} />
+            {:else if screen.view === 'tz'}
+              <TimeZone bind:value={status.zone} />
+            {/if}
+          </div>
+        {/if}
+      {/key}
+    {:else}
+      <Overview {cards} headline={status.notice ? { ...headline, sub: status.notice } : headline} {confirmation} onOpen={(id) => navigate(screenFor(id))} />
+    {/if}
   </div>
   <div class="pop-foot">
     <div class="foot-row">
-      <div class="foot-l">
-        <button type="button" class="btn" data-act={area ? 'back' : 'close'} disabled={busy} onclick={() => area ? navigate(null) : close()}>{area ? BBW_TEXT.back : BB_TEXT.popClose}</button>
-      </div>
+      <div class="foot-l"><button type="button" class="btn" data-act={screen ? 'back' : 'close'} data-key={screen ? 'back' : 'close'} onclick={() => maybeLeave(screen ? back : onClose)}>{screen ? BBW_TEXT.back : BB_TEXT.popClose}</button></div>
       <div class="foot-r">
-        {#if area}{@render actions(area)}{/if}
-        {#if !item.thisPc && (area || needs.length)}
-          <button type="button" class="btn primary" data-act="admin" onclick={copyAdminNote}>{T.copyAdmin}</button>
+        {#if pending}
+          <span class="ask" id="ask-q">{T.ask}</span>
+          <button type="button" class="btn primary" data-act="ask-save" data-key="ask-save" aria-describedby="ask-q" onclick={() => void answerAsk('save')}>{T.save}</button>
+          <button type="button" class="btn" data-act="ask-discard" data-key="ask-discard" aria-describedby="ask-q" onclick={() => void answerAsk('discard')}>{T.discard}</button>
+          <button type="button" class="btn" data-act="ask-keep" data-key="ask-keep" aria-describedby="ask-q" onclick={() => void answerAsk('keep')}>{T.keep}</button>
+        {:else if status.stop}
+          <span class="ask">{A.stopQuestion}</span>
+          {@render control(button('stop-no', BB_TEXT.stopKeep))}
+          {@render control(button('stop-yes', A.stopYes, 'danger'))}
+        {:else}
+          {#each footer as b (b.key)}{@render control(b)}{/each}
         {/if}
       </div>
     </div>
-    {#if note}
-      <div id="res" role="status" aria-live="polite" tabindex="-1" bind:this={result}>
-        <div class="result" class:good={copied}>
-          <Icon kind={copied ? 'good' : 'bad'} />
-          <span><strong>{copied ? T.copied : T.copyFailed}</strong> {copied ? T.sendNote : T.selectNote}</span>
-        </div>
-      </div>
-      <section class="note">
-        <h4>{T.adminTitle}</h4>
+    <div id="res" class:reserve={form || screen?.view === 'sql-grant'} role="status" aria-live="polite" tabindex="-1">
+      {#if status.message}<StatusResult result={status.message} {control} />{/if}
+    </div>
+    {#if status.note}
+      <section class="sec">
+        <h4 class="sec-title">{A.adminTitle}</h4>
         <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-        <pre tabindex="0" class="notebox">{note}</pre>
+        <pre tabindex="0" id="note" class="notebox">{status.note}</pre>
       </section>
     {/if}
   </div>
+  <div id="g-live" class="sr" role="status" aria-live="polite">{words?.title}</div>
 </dialog>
-
-<style>
-  .pop { width: min(980px, calc(100vw - 32px)); max-width: none; min-height: min(616px, calc(100dvh - 32px)); max-height: calc(100dvh - 32px); padding: 0; overflow: hidden; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); box-shadow: 0 18px 60px rgb(0 0 0 / 40%); font-size: 14px; line-height: 1.5; }
-  .pop[open] { display: flex; flex-direction: column; }
-  .pop::backdrop { background: var(--scrim); }
-  .pop-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-5); border-bottom: 1px solid var(--line); }
-  h2 { margin: 0; font-size: 18px; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); letter-spacing: normal; overflow-wrap: anywhere; min-width: 0; }
-  .pill { font-size: 12px; font-weight: 500; color: var(--text-2); }
-  .x { order: 2; min-width: 40px; min-height: 40px; border: 0; background: transparent; font-size: 24px; line-height: 1; color: var(--text-2); }
-  .pop-body { flex: 1; min-height: 0; overflow: auto; padding: var(--space-5); display: grid; gap: var(--space-5); align-content: start; }
-  .pop-foot { flex: none; display: grid; gap: var(--space-2); padding: var(--space-3) var(--space-5); border-top: 1px solid var(--line); background: var(--surface); }
-  .foot-row, .foot-r { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
-  .foot-row { justify-content: space-between; }
-  .foot-r { justify-content: flex-end; }
-  .foot-l { display: flex; gap: var(--space-2); }
-  .btn { user-select: none; min-height: 40px; padding: 4px 14px; border: 1px solid var(--control-line); border-radius: var(--radius-sm); background: transparent; display: inline-flex; align-items: center; gap: 6px; }
-  .btn:hover { border-color: var(--accent); }
-  .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
-  .result { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-left: 4px solid var(--bad); border-radius: var(--radius-sm); font-size: 13px; }
-  .result.good { border-left-color: var(--tone-ok); }
-  .note { display: grid; gap: var(--space-1); }
-  .note h4 { margin: 0; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-2); }
-  .notebox { margin: 0; padding: var(--space-3); background: var(--bg); border: 1px solid var(--control-line); border-radius: var(--radius-sm); font-family: var(--mono); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 112px; overflow: auto; user-select: all; }
-  @media (prefers-reduced-motion: no-preference) { .pop[open] { animation: up .18s var(--ease); } @keyframes up { from { transform: translateY(8px); opacity: 0; } } }
-  @media (max-width: 600px) {
-    .pop { width: 100%; height: 100dvh; max-height: 100dvh; border: 0; }
-    .pop-body { padding: var(--space-4) var(--space-4) var(--space-8); }
-    .pop-foot { padding: var(--space-3) var(--space-4); }
-    .foot-row { flex-direction: column-reverse; align-items: stretch; }
-    .foot-l, .foot-r { width: 100%; }
-    .btn { flex: 1 1 auto; justify-content: center; min-height: 44px; }
-    .x { min-width: 44px; min-height: 44px; }
-  }
-</style>

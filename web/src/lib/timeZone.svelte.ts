@@ -1,12 +1,12 @@
 /**
  * The one time-zone choice for every timestamp, chart axis and time picker. London is the default (owner call, 2026-11-21); Dublin, UTC,
- * India, Australia (Sydney) and this computer's own zone can be picked instead. Logs and the data source still speak UTC: only what is
+ * India, Australia (Sydney), Dubai, New York and this computer's own zone can be picked instead. Logs and the data source still speak UTC: only what is
  * shown and typed follows the choice. The choice is remembered in this browser (localStorage, guarded: it can be blocked or full).
  * `zone` is always a valid IANA name, so it can be handed straight to formatTime, the charts and the pickers.
  */
 import { zoneLabel } from './time';
 
-export type TimeZoneChoice = 'london' | 'dublin' | 'utc' | 'india' | 'australia' | 'local';
+export type TimeZoneChoice = 'london' | 'dublin' | 'utc' | 'india' | 'australia' | 'dubai' | 'newyork' | 'local';
 const KEY = 'unravis.timeZone';
 export const DEFAULT_TIME_ZONE: TimeZoneChoice = 'london';
 
@@ -21,6 +21,8 @@ export const TIME_ZONE_OPTIONS: readonly { id: TimeZoneChoice; label: string; zo
   { id: 'utc', label: 'UTC', zone: 'UTC', short: 'UTC' },
   { id: 'india', label: 'India', zone: 'Asia/Kolkata', short: 'India time' },
   { id: 'australia', label: 'Australia (Sydney)', zone: 'Australia/Sydney', short: 'Sydney time' },
+  { id: 'dubai', label: 'Dubai', zone: 'Asia/Dubai', short: 'Dubai time' },
+  { id: 'newyork', label: 'New York', zone: 'America/New_York', short: 'New York time' },
   { id: 'local', label: 'This computer', zone: browserZone, short: browserZone }
 ];
 

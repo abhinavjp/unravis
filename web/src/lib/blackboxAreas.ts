@@ -1,5 +1,7 @@
 import { shownBytes, type BlackboxItem, type ThisPc, type Tone } from './blackbox';
 import { BBA_TEXT as T } from './copy/blackboxAreasCopy';
+import { DETAIL } from './copy/blackboxDetailCopy';
+import type { SessionState } from './blackboxDetail';
 import { BBS_TEXT } from './copy/blackboxStatusCopy';
 import { techCards, type TechCard } from './blackboxStatus';
 
@@ -31,7 +33,7 @@ function diskCard(item: BlackboxItem, pc: ThisPc): AreaCard {
   if (free == null) return unreadCard('disk', T.diskTitle);
   const tone: Tone = item.state.state === 'disk-low' && item.state.tone === 'bad' ? 'bad' : free < DISK_WARN_PERCENT ? 'warn' : 'good';
   const word = tone === 'bad' ? T.diskFull : tone === 'warn' ? T.diskLow : T.diskOk;
-  const floor = item.thisPc ? pc.settings?.minFreePercent : undefined;
+  const floor = (item.thisPc ? pc.settings?.minFreePercent : undefined) ?? item.facts?.minFreePercent;
   return { id: 'disk', title: T.diskTitle, tone, word, sub: '', note: tone === 'bad' ? T.diskNoteStopped(Math.round(free)) : T.diskNote(Math.round(free), floor) };
 }
 
@@ -74,10 +76,33 @@ function databaseCard(id: 'sql' | 'redis' | 'mongo', title: string, card: TechCa
 }
 
 /** The eight overview cards stay in place when a reading is missing. */
-export function areaCards(item: BlackboxItem, pc: ThisPc, when: (iso: string) => string, zoneName: string): AreaCard[] {
+export function areaCards(item: BlackboxItem, pc: ThisPc, when: (iso: string) => string, zoneName: string, session?: SessionState): AreaCard[] {
   const db = techCards(item, pc, when);
-  const pick = (id: 'sql' | 'redis' | 'mongo', title: string) => databaseCard(id, title, db.find((c) => c.id === id), item, pc);
-  return [recorderCard(item, when), pick('sql', BBS_TEXT.sqlTitle), pick('redis', BBS_TEXT.redisTitle), pick('mongo', BBS_TEXT.mongoTitle), diskCard(item, pc), gapsCard(item), filesCard(item), tzCard(zoneName)];
+  const pick = (id: 'sql' | 'redis' | 'mongo', title: string): AreaCard => {
+    const base = databaseCard(id, title, db.find((c) => c.id === id), item, pc);
+    const state = session?.db?.[id];
+    if (state === 'untested') return { ...base, tone: 'idle', word: DETAIL.unchecked, note: id === 'sql' ? DETAIL.uncheckedSql : DETAIL.uncheckedDb };
+    if (state === 'noaccess' || id === 'sql' && pc.sqlState === 'needs-grant') {
+      const notFound = pc.sqlReason === 'login' && !pc.sqlShowGrant;
+      return { ...base, tone: 'bad', word: notFound ? DETAIL.noLogin : T.noAccess, note: notFound ? DETAIL.noLoginLine : session?.sqlUser ? DETAIL.sqlDenied(session.sqlUser) : T.sqlNeedsAccess };
+    }
+    if (state !== 'ok' && base.tone !== 'good') return base;
+    const profile = item.thisPc ? pc.settings?.[id]?.profile : undefined;
+    const text = profile === 'everything' ? DETAIL.extraRead : profile === 'deep' ? DETAIL.queryRead : profile === 'custom' ? DETAIL.customRead : T.readBasic;
+    const login = id === 'sql' && session?.windows !== undefined ? (session.windows ? DETAIL.sqlWindows : DETAIL.sqlLogin) + ' ' : '';
+    return { ...base, tone: 'good', word: T.recorderOn, note: login + text };
+  };
+  let recorder = recorderCard(item, when);
+  if (item.thisPc && session?.paused) recorder = { ...recorder, tone: 'bad', word: DETAIL.pausedWord, note: DETAIL.paused };
+  else if (item.thisPc && session?.room) recorder = { ...recorder, tone: 'bad', word: T.recorderStopped, note: DETAIL.room };
+  else if (item.thisPc && pc.installed && pc.scanned && !pc.running && item.state.state === 'stopped') recorder = { ...recorder, tone: 'bad', word: DETAIL.serviceWord, note: DETAIL.service };
+  const cards = [recorder, pick('sql', BBS_TEXT.sqlTitle), pick('redis', BBS_TEXT.redisTitle), pick('mongo', BBS_TEXT.mongoTitle), diskCard(item, pc), gapsCard(item), filesCard(item), tzCard(zoneName)];
+  // After Stop the recorder card keeps the other problems (prototype K19).
+  if (item.thisPc && session?.paused) {
+    const others = cards.filter((c) => c.id !== 'recorder' && needsYou(c)).map((c) => c.title);
+    if (others.length) cards[0] = { ...cards[0], note: cards[0].note + ' ' + T.headAlso(others.length > 2 ? [others.length + ' other things'] : others) };
+  }
+  return cards;
 }
 
 /** True when a card asks for the person: the recorder not recording, a database that failed, or a drive that is full. */
@@ -91,7 +116,7 @@ export function headlineOf(cards: readonly TechCard[], item: BlackboxItem, last 
   const need = cards.filter(needsYou);
   const others = need.filter((c) => c.id !== 'recorder').map((c) => c.title);
   if (rec && rec.tone !== 'good') {
-    const text = item.state.state === 'disk-low' ? T.headDisk : item.state.state === 'running-late' ? T.headLate : T.headStopped;
+    const text = rec.word === DETAIL.pausedWord ? DETAIL.pausedHeadline : item.state.state === 'disk-low' ? T.headDisk : item.state.state === 'running-late' ? T.headLate : T.headStopped;
     return { tone: rec.tone, text, sub: others.length ? T.headAlso(others) : '' };
   }
   if (need.length) {
@@ -99,15 +124,17 @@ export function headlineOf(cards: readonly TechCard[], item: BlackboxItem, last 
     const names = need.map((c) => c.title);
     return { tone, sub: '', text: names.length === 1 ? T.headOne(names[0]) : names.length === 2 ? T.headTwo(names[0], names[1]) : T.headMany(names.length) };
   }
+  const untested = cards.filter((c) => c.word === DETAIL.unchecked).map((c) => c.id === 'sql' ? 'SQL' : c.title);
+  if (untested.length) return { tone: 'idle', text: DETAIL.uncheckedHeadline(untested.length > 1 ? untested.slice(0, -1).join(', ') + ' and ' + untested.at(-1) : untested[0]), sub: DETAIL.uncheckedHint };
   return { tone: 'good', text: T.headFine, sub: last ? T.lastRead(last) : '' };
 }
 
 export function statusRow(cards: readonly AreaCard[], item: BlackboxItem, last: string) {
   const rec = cards[0];
-  const on = rec.word === T.recorderOn || item.state.state === 'running-late';
+  const on = rec.word === T.recorderOn || rec.word === T.recorderLate;
   const needs = cards.filter((c) => c.id !== 'recorder' && needsYou(c));
   const names = needs.map((c) => c.title.replace(' Server', ''));
-  const word = !on ? T.rowStopped
+  const word = !on ? rec.word === DETAIL.pausedWord ? DETAIL.pausedRow : T.rowStopped
     : names.length === 1 ? T.rowOne(names[0]) : names.length === 2 ? T.rowTwo(names[0], names[1])
     : names.length > 2 ? T.rowMany(names[0], names.length - 1) : T.rowFine;
   const tone: Tone = !on || needs.some((c) => c.tone === 'bad') ? 'bad' : needs.length ? 'warn' : 'good';

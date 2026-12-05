@@ -136,7 +136,6 @@ test('BBST-1 drawer tools open their own screens and recorder actions stay reach
   await host.getByRole('button', { name: 'Open status: web-a', exact: true }).click();
   const pop = status(page);
   await pop.locator('li[data-card="recorder"] button').click();
-  // covers: data-act=stop, data-act=stop-no, data-act=stop-yes, data-act=rec-start, data-act=snap
   await pop.locator('[data-act="stop"]').click();
   await expect(pop.locator('.foot-r')).toContainText('Stop recording on this PC? Nothing is deleted.');
   await pop.locator('[data-act="stop-no"]').click();
@@ -147,8 +146,8 @@ test('BBST-1 drawer tools open their own screens and recorder actions stay reach
   await pop.locator('[data-act="rec-start"]').click();
   await expect(pop.locator('[data-act="stop"]')).toBeEnabled();
   await pop.locator('[data-act="snap"]').click();
-  await expect(popup.getByRole('heading', { name: 'Snapshot taken: web-a' })).toBeVisible();
-  await popup.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(pop.locator('#res')).toContainText('Snapshot saved to');
+  await expect(pop.locator('#res').getByRole('button', { name: 'Copy the path' })).toBeVisible();
   await expect(status(page).locator('#dt')).toHaveText('Recorder');
 });
 

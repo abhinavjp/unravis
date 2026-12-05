@@ -254,8 +254,9 @@ type bbFacts struct {
 	// LongestGapSeconds is the length of the longest gap in the manifest, so the status can say how long it was (D-B-51).
 	LongestGapSeconds int `json:"longestGapSeconds,omitempty"`
 	// Unread is the number of recording files that could not be read to the end. It is what makes a Blackbox Incomplete.
-	Unread      int      `json:"unread,omitempty"`
-	FreePercent *float64 `json:"freePercent,omitempty"`
+	Unread         int      `json:"unread,omitempty"`
+	FreePercent    *float64 `json:"freePercent,omitempty"`
+	MinFreePercent int      `json:"minFreePercent,omitempty"`
 	// Bytes is the size of the recording files in the manifest. Absent when there are none.
 	Bytes int64 `json:"bytes,omitempty"`
 	// MaxGB and KeepDays are the recorder's own size cap and keep window, from its status page. Absent from a recorder that does not report them.
@@ -428,6 +429,7 @@ func (b *blackboxHub) facts(rd *blackbox.Reading, rep *blackbox.ReadReport) *bbF
 	}
 	if rd.Status != nil {
 		f.FreePercent = rd.Status.FreePercent
+		f.MinFreePercent = rd.Status.MinFreePercent
 		f.MaxGB, f.KeepDays = rd.Status.MaxGB, rd.Status.KeepDays
 		if q := rd.Status.SQL; q.State != "" {
 			f.SQL = &bbSQL{Enabled: q.Enabled, State: capRunes(q.State, 40), LastOK: q.LastOK, Failures: q.Failures}

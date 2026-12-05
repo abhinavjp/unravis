@@ -1,9 +1,10 @@
 <script lang="ts">
   import { timeZone } from '../lib/timeZone.svelte';
+  import { DETAIL } from '../lib/copy/blackboxDetailCopy';
   import { formatTime } from '../lib/time';
   import { onMount, tick, untrack } from 'svelte';
   import {
-    applyWait, blackboxApi, defaultSettings, fieldProblemNow, needsReload, pcControls, refusalText, settingsChanges, settingsProblem, shownTime,
+    applyWait, blackboxApi, defaultSettings, fieldProblemNow, needsReload, refusalText, settingsChanges, settingsProblem, shownTime,
     type BlackboxItem, type BlackboxList, type Settings, type SettingsProblem, type SnapshotAnswer, type ThisPc, shownBytes
   } from '../lib/blackbox';
   import { BB_REFUSAL, BB_TEXT as T, applyChangePart } from '../lib/copy/blackboxCopy';
@@ -23,23 +24,24 @@
   import BlackboxCharts from './BlackboxCharts.svelte';
   import SqlCollect from './BlackboxSqlCollect.svelte';
   import StatusDialog from './BlackboxStatusDialog.svelte';
-  import StatusDetail from './BlackboxStatusDetail.svelte';
   import StatusRow from './BlackboxStatusRow.svelte';
   import RecorderFacts from './BlackboxRecorderFacts.svelte';
+  import CardHelp from './BlackboxCardHelp.svelte';
+  import { BBY_TEXT } from '../lib/copy/blackboxWhyCopy';
   import ConnectionsSection from './blackboxCheck/ConnectionsSection.svelte';
   import ConnectionChips from './blackboxCheck/ConnectionChips.svelte';
   import ConnectionLegend from './blackboxCheck/ConnectionLegend.svelte';
   import RedisConnect from './BlackboxRedisConnect.svelte';
   import MongoConnect from './BlackboxMongoConnect.svelte';
   import ChangeStep from './BlackboxChangeStep.svelte';
-  import WholeConnection from './BlackboxWholeConnection.svelte';
-  import type { WholeKind } from '../lib/blackboxWhole';
   import WhyLine from './BlackboxWhyLine.svelte';
   import { BBC_TEXT } from '../lib/copy/blackboxChartsCopy';
   import Tour from './Tour.svelte';
   import { connectStepFromCards, firstAccessCard, fullStepsFor, markConnectSeen, markTourSeen, withConnectStep, type TourStep } from '../lib/blackboxTour';
   import { stripParts, techCards } from '../lib/blackboxStatus';
   import { areaCards, headlineOf, type StatusArea } from '../lib/blackboxAreas';
+  import { recorderHandoff } from '../lib/blackboxStatusHandoff.svelte';
+  import { screenFor, type SessionState } from '../lib/blackboxDetail';
   import { BBA_TEXT as A } from '../lib/copy/blackboxAreasCopy';
   import { SQLC_TEXT } from '../lib/copy/blackboxSqlCopy';
   import { nextLineFor } from '../lib/blackboxHeadline';
@@ -67,13 +69,18 @@
   let loadError = $state('');
   let view = $state<View>({ kind: 'list' });
   let statusArea = $state<StatusArea | null>(null);
+  let localStatus = $state<SessionState>({});
+  let savedRedis = $state('');
   let expandedRecorder = $state<string | null>(null);
   let editFor = $state<string | null>(null);
   let feedbackFor = $state<string | null>(null);
   let popupOpener: HTMLElement | null = null;
   const when = (iso: string) => shownTime(iso, timeZone.zone);
   const shortReading = (iso?: string) => formatTime(iso, { zone: timeZone.zone, precision: 'minute', suffix: false, fallback: '' }).replace(/ (?=\d{2}:\d{2}$)/, ', ');
-  const cardsFor = (item: BlackboxItem) => areaCards(item, thisPc, shortReading, timeZone.short);
+  // The Time zone card names the zone the way the approved screen does (Windows style name) when the zone is one of its choices.
+  const zoneName = (): string => DETAIL.zones.find(([zone]) => zone === timeZone.zone)?.[1].replace(/ \(.*\)$/, '') ?? timeZone.short;
+  const zoneLabel = (): string => DETAIL.zones.find(([zone]) => zone === timeZone.zone)?.[1] ?? timeZone.named();
+  const cardsFor = (item: BlackboxItem) => areaCards(item, thisPc, shortReading, zoneName(), item.thisPc ? localStatus : undefined);
   // The Place pop-up opens over whatever the drawer shows, so closing it leaves the drawer where it was (OD-9: the drawer wizard is gone).
   let placeOpen = $state(false);
   // The charts pop-up, for one Blackbox. It opens over the drawer and closing it leaves the drawer as it was.
@@ -89,9 +96,6 @@
   // "Change" on a database card of a Blackbox on this PC: the SQL or Redis step of the wizard, with today's values (BBFLOW-13).
   let changeDb = $state<'sql' | 'redis' | null>(null);
   // "Change the whole connection" (BBCK-11): which database's full form is open, and the button to give focus back to.
-  let wholeKind = $state<WholeKind | null>(null);
-  let wholeFailed = $state(false);
-  let wholeOpener: HTMLElement | undefined;
   let changeOpener: HTMLElement | undefined;
 
   // ---- The full tour (8 steps). The launcher buttons ask through blackboxTourRun; this panel owns the layers, so it opens what each step needs and runs the shared Tour. ----
@@ -177,11 +181,9 @@
   let working = $state('');
   let actionNote = $state('');
   let actionError = $state('');
-  let stopAsk = $state(false);
   // True when the last failure means this page lost Unravis (it restarted or the tab is stale): a reload is the next step.
   let reloadHint = $state(false);
   let checkedAt = $state('');
-  let keepBtn = $state<HTMLButtonElement>();
   let keyInput = $state<HTMLInputElement>();
   let showNewKey = $state(false);
   let newKey = $state('');
@@ -223,17 +225,24 @@
   });
   const editItem = $derived(current ?? items.find((i) => i.id === editFor));
   const activeCards = $derived(current && view.kind === 'status' ? cardsFor(current) : []);
-  const activeTech = $derived(current && view.kind === 'status' ? techCards(current, thisPc, when) : []);
-  const connectCard = $derived(firstAccessCard(activeTech)?.id);
 
   // The Redis popup never reopens by itself: it closes whenever its mount condition is false.
-  $effect(() => { if (!(editItem?.thisPc && thisPc.installed)) redisOpen = false; });
   // The same for the Mongo popup.
-  $effect(() => { if (!(editItem?.thisPc && thisPc.installed)) mongoOpen = false; });
-  $effect(() => { if (!(editItem?.thisPc && thisPc.installed && thisPc.settings)) changeDb = null; });
-  $effect(() => { if (!(editItem?.thisPc && thisPc.installed)) wholeKind = null; });
 
-  onMount(() => { void load(); });
+  $effect(() => { if (!(editItem?.thisPc && thisPc.installed)) redisOpen = false; });
+  $effect(() => { if (!(editItem?.thisPc && thisPc.installed)) mongoOpen = false; });
+
+  onMount(() => {
+    void load().then(() => {
+      const request = recorderHandoff.savedRedis;
+      recorderHandoff.savedRedis = '';
+      const local = items.find((item) => item.thisPc);
+      if (request && local && thisPc.installed) {
+        void show({ kind: 'status', id: local.id });
+        savedRedis = request;
+      }
+    });
+  });
 
   /** The words for a failure. It also notes whether the cure is to reload the page. */
   function failed(error: unknown): string {
@@ -270,15 +279,14 @@
     }
     view = next;
     statusArea = null;
+    savedRedis = '';
     editFor = null;
     redisOpen = false;
     mongoOpen = false;
     changeDb = null;
-    wholeKind = null;
     pathNote = '';
     actionNote = '';
     actionError = '';
-    stopAsk = false;
     reloadHint = false;
     showNewKey = false;
     newKey = '';
@@ -369,25 +377,29 @@
     else if (kind === 'redis') { redisOpener = opener; redisFix = true; redisOpen = true; }
     else { mongoOpener = opener; mongoFix = true; mongoOpen = true; }
   }
+  function openRecorderEditor(item: BlackboxItem, kind: CheckKind, opener: HTMLElement, change: boolean) {
+    editFor = item.id;
+    feedbackFor = item.id;
+    if (kind === 'sql' || change && kind === 'redis') {
+      changeOpener = opener; changeFix = false; changeDb = kind;
+    } else if (kind === 'redis') {
+      redisOpener = opener; redisFix = false; redisOpen = true;
+    } else {
+      mongoOpener = opener; mongoFix = false; mongoOpen = true;
+    }
+  }
   const check = (item: BlackboxItem) => {
     feedbackFor = item.id;
     return act(T.checking, async () => { replaceItem(await blackboxApi.check(item.id)); return ''; });
   };
-  const start = () => act(T.workingStart, async () => { await blackboxApi.start(); return T.started; });
   const update = () => act(T.workingUpdate, async () => {
     const done = await blackboxApi.updateThisPc();
     return !done.updated ? T.updateCurrent : done.restarted ? T.updatedRestarted : T.updatedStopped;
   });
-  const stop = () => { stopAsk = false; return act(T.workingStop, async () => { await blackboxApi.stop(); return T.stopped; }); };
   async function openTool(item: BlackboxItem, tool: RecorderTool) {
     await show({ kind: 'tool', id: item.id, tool });
     if (tool === 'key') keyInput?.focus();
     if (tool === 'check') void check(item);
-  }
-  async function askStop() {
-    stopAsk = true;
-    await tick();
-    keepBtn?.focus();
   }
   async function snapshot(item: BlackboxItem, opener: HTMLElement) {
     if (working) return;
@@ -486,11 +498,30 @@
   {@const recording = stripParts(item, item.facts?.firstSample ? when(item.facts.firstSample) : '')}
   <div class="bb-block bb-more-body">
     <RecorderFacts {item} {checkedAt} />
-    <p class="bb-note">{nextLineFor(item.state, item.thisPc, item.kind, legacyCards)}</p>
+    <p class="bb-note bb-next">{nextLineFor(item.state, item.thisPc, item.kind, legacyCards)}</p>
     <WhyLine thisPc={item.thisPc} surface="status" />
     <ConnectionLegend />
     <ConnectionChips {item} {thisPc} onOpen={() => focusConnections(item)} />
     <ConnectionsSection {item} {thisPc} onEditThisPc={(kind, opener) => editThisPc(item, kind, opener)} />
+    {#each legacyCards as card (card.id)}
+      {#if card.id === 'sql' || card.id === 'redis' || card.id === 'mongo'}
+        {@const kind = card.id}
+        <div class="bb-block" data-legacy-card={kind}>
+          <p><strong>{card.title}</strong> <span class="bbs-word">{card.word}</span></p>
+          {#if card.sub}<p class="bb-note">{card.sub}</p>{/if}
+          <p class="bb-note">{card.note}</p>
+          {#if card.action && item.thisPc}
+            <button type="button" class="secondary-button" data-card-action={kind}
+              onclick={(event) => openRecorderEditor(item, kind, event.currentTarget, false)}>{card.action.label}</button>
+          {/if}
+          {#if card.change && item.thisPc}
+            <button type="button" class="quiet-button" data-card-change={kind} aria-label={BBY_TEXT.change + ' ' + card.title}
+              onclick={(event) => openRecorderEditor(item, kind, event.currentTarget, true)}>{BBY_TEXT.change}</button>
+          {/if}
+          {#if card.help}<CardHelp db={card.help} scripts={list?.helpScripts} />{/if}
+        </div>
+      {/if}
+    {/each}
     {#if recording.length}<p class="bb-note">{recording.join(' · ')}</p>{/if}
     {#if sites}<p class="bb-note"><strong>{sites.title}</strong> {sites.note}</p>{/if}
     {#if item.thisPc && item.state.state !== 'not-placed'}<p class="bb-note">{T.adminNote}</p>
@@ -597,36 +628,9 @@
     {#if view.kind === 'status' && current}
       {#key current.id}
         <StatusDialog item={current} cards={activeCards} headline={headlineOf(activeCards, current, shortReading(current.facts?.lastSample))}
-          area={statusArea} onOpen={(area) => { statusArea = area; stopAsk = false; }} onClose={closePop} busy={!!working}>
-          {#snippet detail(area)}
-            {@const card = activeCards.find((c) => c.id === area)}
-            {#if card}
-              {#key area}
-                <StatusDetail {card} c={activeTech.find((c) => c.id === area) ?? card} local={current.thisPc} {thisPc} {connectCard}
-                  onRedis={(el) => { redisOpener = el; redisFix = false; redisOpen = true; }}
-                  onMongo={(el) => { mongoOpener = el; mongoFix = false; mongoOpen = true; }}
-                  onChange={(db, el) => { changeOpener = el; changeFix = false; changeDb = db; }}
-                  onWhole={(kind, el) => { wholeOpener = el; wholeFailed = true; wholeKind = kind; }}
-                  onChecked={() => void load()} onSaved={() => void load()} helpScripts={list?.helpScripts} />
-              {/key}
-              {@render feedback()}
-            {/if}
-          {/snippet}
-          {#snippet actions(area)}
-            {#if area === 'recorder' && current.thisPc && current.state.state !== 'not-placed'}
-              {@const controls = pcControls(current.state.state, thisPc)}
-              {#if stopAsk && controls.stop}
-                <span>{A.stopQuestion}</span>
-                <button type="button" class="secondary-button" data-act="stop-no" bind:this={keepBtn} onclick={() => { stopAsk = false; }}>{T.stopKeep}</button>
-                <button type="button" class="secondary-button" data-act="stop-yes" disabled={!!working} onclick={stop}>{A.stopYes}</button>
-              {:else}
-                <button type="button" class="quiet-button" data-act="snap" disabled={!!working} onclick={(e) => snapshot(current, e.currentTarget)}>{A.snapshot}</button>
-                {#if controls.start}<button type="button" class="primary-button" data-act="rec-start" disabled={!!working} onclick={start}>{A.start}</button>{/if}
-                {#if controls.stop}<button type="button" class="secondary-button" data-act="stop" disabled={!!working} onclick={askStop}>{A.stop}</button>{/if}
-              {/if}
-            {/if}
-          {/snippet}
-        </StatusDialog>
+          initial={savedRedis ? screenFor('redis', 'whole', 'db-change') : statusArea ? screenFor(statusArea) : undefined} {savedRedis} pc={thisPc} helpScripts={list?.helpScripts}
+          zone={zoneLabel()} when={shortReading} onClose={closePop} onRefresh={load} onItem={replaceItem} onPc={updateScan}
+          session={current.thisPc ? localStatus : {}} />
       {/key}
     {/if}
 
@@ -757,14 +761,6 @@
         <ChangeStep db={changeDb} found={thisPc.settings} name={editItem.name} open={true} fixNote={changeFix ? FIX_TEXT.changeNote : ''}
           onClose={() => { changeDb = null; changeOpener?.focus(); }}
           onSaved={async (answer) => { const db = changeDb; changeDb = null; await load(); actionNote = (answer.restarted ? T.applied : T.appliedNoRestart) + (answer.sqlWarning ? ' ' + answer.sqlWarning : ''); changeOpener?.focus(); if (changeFix && db) checkSources.announceFixed(db); }} />
-      {/if}
-      {#if wholeKind}
-        {#key wholeKind}
-          <WholeConnection kind={wholeKind} {thisPc} name={editItem.name + ' (' + T.rowThisPc + ')'} open={true} startedFailed={wholeFailed}
-            onClose={() => { wholeKind = null; wholeOpener?.focus(); }}
-            onSaved={() => load()}
-            onChange={(k) => { wholeKind = null; if (k === 'mongo') { mongoOpener = wholeOpener; mongoFix = false; mongoOpen = true; } else { changeOpener = wholeOpener; changeFix = false; changeDb = k; } }} />
-        {/key}
       {/if}
       <RedisConnect {thisPc} open={redisOpen} fixEdit={redisFix} serverLabel={editItem.name + ' (' + T.rowThisPc + ')'}
         onClose={() => { redisOpen = false; redisOpener?.focus(); }}
