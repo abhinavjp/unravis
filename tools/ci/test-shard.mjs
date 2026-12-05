@@ -32,13 +32,15 @@ assert.throws(() => split(pkgs, weights, 2, 0))
 // --solo-up-to: a short list stays whole in shard 1, a longer one is split as usual; either way every package appears exactly once.
 import { splitSolo } from './shard-go-packages.mjs'
 const few = pkgs.slice(0, 12)
-const solo = splitSolo(few, weights, 2, 2, 12)
-assert.deepEqual(solo[0].packages, [...few].sort(), 'up to the limit: shard 1 takes all')
-assert.deepEqual(solo[1].packages, [], 'up to the limit: shard 2 is empty')
-const many = splitSolo(pkgs.slice(0, 13), weights, 2, 2, 12)
-assert.ok(many[0].packages.length > 0 && many[1].packages.length > 0, 'over the limit: both shards work')
-assert.deepEqual(many.flatMap((x) => x.packages).sort(), pkgs.slice(0, 13).sort(), 'over the limit: every package once')
-assert.deepEqual(splitSolo(few, weights, 2, 2, 0), split(few, weights, 2, 2), 'no limit: the plain split')
+for (const n of [2, 4]) {
+  const solo = splitSolo(few, weights, 2, n, 12)
+  assert.deepEqual(solo[0].packages, [...few].sort(), 'up to the limit: shard 1 takes all')
+  for (const shard of solo.slice(1)) assert.deepEqual(shard.packages, [], 'other shards are empty')
+  const many = splitSolo(pkgs.slice(0, 13), weights, 2, n, 12)
+  assert.ok(many.every((s) => s.packages.length > 0), 'over the limit: every shard works')
+  assert.deepEqual(many.flatMap((x) => x.packages).sort(), pkgs.slice(0, 13).sort(), 'every package once')
+  assert.deepEqual(splitSolo(few, weights, 2, n, 0), split(few, weights, 2, n), 'no limit: the plain split')
+}
 console.log('shard-go-packages: ok')
 
 // The two weights files are well formed, and every package they name lands in exactly one of 4 shards with a balanced load.
@@ -133,3 +135,15 @@ const badShard = runE2eShard('--shard', 5, '--of', 4)
 assert.equal(badShard.status, 1, 'an out-of-range e2e shard fails')
 assert.match(badShard.stderr, /--shard must be 1\.\.4/)
 console.log('shard-e2e-specs: ok')
+
+// Fast-gate uses a stable step name for every matrix leg's local lock and window watcher.
+const fast = fs.readFileSync(path.join(here, '..', '..', '.github', 'workflows', 'fast-gate.yml'), 'utf8')
+const fastLocal = local.split('  ci.yml:')[0]
+const stepName = 'Go - tests of the affected packages (Linux, compared with the baseline)'
+assert.ok(fast.includes('- name: ' + stepName))
+for (const key of ['step-exclusive', 'step-watch']) {
+  const mapping = key + ':\n        "' + stepName + '":'
+  const matches = (text) => text.replaceAll('\r\n', '\n').includes(mapping)
+  assert.ok(matches(fastLocal), key + ' names the fast test step')
+  assert.ok(!matches(fastLocal.replace(mapping, key + ':\n        "renamed":')), key + ': a stale step name is caught')
+}

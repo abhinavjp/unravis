@@ -13,6 +13,7 @@ jobs:
         "Go - lint (only code changed since develop)":
           GOOS: linux
     go-tests:
+      # All four matrix legs keep this step name for the lock and window watcher.
       # The Go tests start the desktop app (cmd/audit-explorer: ten concurrent starts, a killed owner, the shutdown rpc). It owns a
       # per-user first-instance name, so the same tests in two jobs at once (two runs, or two jobs of one run) make the second
       # one fail. Only the step that runs them takes turns; the job's other steps run side by side.
