@@ -464,9 +464,9 @@ func TestDumpsUnchangedFoldersSkipRescan(t *testing.T) {
 	}
 	// A recent (possibly growing) dump forces a real scan every round.
 	writeDump(t, filepath.Join(root, "d.exe.4.dmp"), []byte("w"), now.Add(5*dumpsEvery))
-	g.Collect(now.Add(5*dumpsEvery), 1)
+	_, _ = g.Collect(now.Add(5*dumpsEvery), 1)
 	before := scans
-	g.Collect(now.Add(6*dumpsEvery), 1)
+	_, _ = g.Collect(now.Add(6*dumpsEvery), 1)
 	if scans != before+1 {
 		t.Fatal("a recent dump must not be skipped")
 	}

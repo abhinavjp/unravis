@@ -364,12 +364,12 @@ func dumpsFingerprint(roots, dirs []string) uint64 {
 	h := fnv.New64a()
 	var b [8]byte
 	add := func(p string) {
-		h.Write([]byte(p))
+		_, _ = h.Write([]byte(p))
 		if fi, err := os.Lstat(p); err == nil {
 			binary.LittleEndian.PutUint64(b[:], uint64(fi.ModTime().UnixNano()))
-			h.Write(b[:])
+			_, _ = h.Write(b[:])
 		} else {
-			h.Write([]byte{0xff})
+			_, _ = h.Write([]byte{0xff})
 		}
 	}
 	for _, r := range roots {
