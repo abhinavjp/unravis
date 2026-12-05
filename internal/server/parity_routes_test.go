@@ -13,7 +13,7 @@ import (
 )
 
 // parityFile classifies every UI route as covered by a CLI op, planned, or UI-only (docs/ops/CLI-PARITY-PLAN.md, OPS-01).
-// A new route with no line here fails TestRoutesHaveParityEntry, so a UI feature cannot ship without a CLI decision.
+// A new route with no line here fails TestBBRS3RoutesHaveParityEntry, so a UI feature cannot ship without a CLI decision.
 var parityFile = filepath.Join("testdata", "parity-routes.txt")
 
 // planIDPattern matches a plan item id of the plan: OPS-11, OPS-F1, OPS-S1.
@@ -87,7 +87,8 @@ func checkParity(routeKeys []string, fileText string) []string {
 	return problems
 }
 
-func TestRoutesHaveParityEntry(t *testing.T) {
+// BBRS-3: the saved Redis routes are listed as ui-only until the CLI and MCP twin (deferred) exists.
+func TestBBRS3RoutesHaveParityEntry(t *testing.T) {
 	data, err := os.ReadFile(parityFile) //nolint:gosec // a fixed testdata file
 	if err != nil {
 		t.Fatalf("read parity table: %v", err)

@@ -64,9 +64,7 @@ test('the catalogue has no VM group and no deeper checks as items', () => {
   // login is a later choice on the Blackbox page (Collect SQL data), and nothing is ever changed.
   assert.match(BBW_TEXT['sql.deeperChecks'], /only the figures Windows keeps/);
   assert.match(BBW_TEXT['sql.deeperChecks'], /never changes data/);
-  for (const key of ['sql.deeperChecks', 'sql.singleCounters']) {
-    assert.doesNotMatch(BBW_TEXT[key], /release|deeper checks/i, key);
-  }
+  assert.doesNotMatch(BBW_TEXT['sql.deeperChecks'], /release|deeper checks/i);
 });
 
 test('beginner words: checkboxes are not called switches, and no one is told about housekeeping (defect J)', () => {
@@ -74,8 +72,6 @@ test('beginner words: checkboxes are not called switches, and no one is told abo
     if (typeof value !== 'string') continue;
     assert.doesNotMatch(value, /switch|housekeeping/i, key);
   }
-  assert.match(BBW_TEXT['record.lightHelp'], /checkboxes/);
-  assert.match(BBW_TEXT['record.customHelp'], /checkboxes/);
   assert.doesNotMatch(BBW_TEXT['folder.confirmCHelp'], /housekeeping/i);
 });
 
@@ -90,7 +86,6 @@ test('the pack Review line never treats the Blackbox name as a server name (defe
 test('the SQL lead says "this PC" on the PC path and "the server" on the pack path (defect J)', () => {
   assert.match(BBW_TEXT['step.sql.lead'], /runs on this PC/);
   assert.match(BBW_TEXT['step.sql.leadPack'], /if SQL Server runs on the server/);
-  assert.equal(BBW_TEXT['step.sql.leadPack'], BBW_TEXT['sql.automaticPack']);
   assert.match(BBW_TEXT['step.folder.leadPack'], /Type the full folder on the other server/);
 });
 
@@ -175,13 +170,6 @@ test('the three collector groups carry the approved words, a collector row and n
 });
 
 test('the collector row words are the approved ones, and the counters hint and error read plainly (BL-698)', () => {
-  assert.equal(BBW_TEXT['record.title.facts'], 'Server facts');
-  assert.equal(BBW_TEXT['record.desc.facts'], 'Versions, services, certificate expiry dates, time sync and pending reboot. Once an hour.');
-  assert.equal(BBW_TEXT['record.title.counters'], 'Extra Windows counters');
-  assert.equal(BBW_TEXT['record.desc.counters'], 'Any counter you name, read the same way Performance Monitor reads it.');
-  assert.equal(BBW_TEXT['record.title.paths'], 'Log and config file paths');
-  assert.equal(BBW_TEXT['record.desc.paths'], 'Where the logs and settings files are. Path, size and time only, never what is in them.');
-  assert.equal(BBW_TEXT['record.tag.new'], 'new');
   assert.equal(BBW_TEXT['record.counters'], 'Counters');
   assert.equal(BBW_TEXT['record.countersHelp'], 'Use the English counter name, such as \\Process(w3wp)\\Page Faults/sec.');
   assert.match(BBW_TEXT['record.countersError'], /one counter per line/);

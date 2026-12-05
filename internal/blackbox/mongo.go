@@ -156,17 +156,19 @@ type mongoGroup struct {
 	holdMod   time.Time // the sealed file's time when the hold began
 
 	// The public status file (mongostatus.go).
-	wide   bool      // the saved credential is an accepted wide one
-	major  int       // major version from serverStatus, 0 until seen
-	lastOK time.Time // the last round whose state was ok
-	pub    mongoPublished
-	pubAt  time.Time
-	cred   bool
-	credAt time.Time
+	wide      bool      // the saved credential is an accepted wide one
+	major     int       // major version from serverStatus, 0 until seen
+	lastOK    time.Time // the last round whose state was ok
+	pub       mongoPublished
+	diag      *DiagLog // one line per state change; nil writes nothing
+	diagState string   // the state last written to diag
+	pubAt     time.Time
+	cred      bool
+	credAt    time.Time
 }
 
 func newMongoGroup(d GroupDeps) (Group, error) {
-	g := &mongoGroup{cfg: d.Config, dir: MongoDataDir(d.Config.Folder), denied: map[string]bool{}, sh: mongoSharedFor(d.Config.Folder)}
+	g := &mongoGroup{diag: d.Diag, cfg: d.Config, dir: MongoDataDir(d.Config.Folder), denied: map[string]bool{}, sh: mongoSharedFor(d.Config.Folder)}
 	// Is there a Mongo to look at? A saved credential means the owner wants one; otherwise only a listener on the port.
 	if !bbmongo.HasCredential(g.dir) && !mongoListening(g.cfg.MongoPort()) {
 		return nil, errNotApplicable

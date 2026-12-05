@@ -154,7 +154,7 @@ async function openStatus(page: Page, name = NAME): Promise<Locator> {
 
 const TITLE: Record<Kind, { flow: string; manage: string }> = {
   redis: { flow: 'Connect Redis to the recorder', manage: 'Redis and the recorder' },
-  mongo: { flow: 'Connect Mongo to the recorder', manage: 'Mongo and the recorder' }
+  mongo: { flow: 'Connect MongoDB to the recorder', manage: 'MongoDB and the recorder' }
 };
 const cardOf = (region: Locator, kind: Kind) => region.locator(`[data-card="${kind}"]`);
 const popupOf = (page: Page, kind: Kind, mode: 'flow' | 'manage') => page.getByRole('dialog', { name: TITLE[kind][mode], exact: true });
@@ -292,8 +292,8 @@ test('UIT-CONN-01: Redis popup opens from the status card, shows the saved conne
     await expect(popup.getByText('Redis and the recorder', { exact: true })).toBeVisible();
     await expect(popup.getByText('A password is saved for the recorder.')).toBeVisible();
     await expect(popup.getByText('web-a (this PC)', { exact: true })).toBeVisible();
-    // saved connection: no field at all, so no value and no secret
-    await expect(popup.locator('input')).toHaveCount(0);
+    // saved connection: the pop-up has no field of its own, so no value and no secret (the Check box below has its own typed-for-one-call fields)
+    await expect(popup.locator('input:not(.chk input)')).toHaveCount(0);
     await expect(popup.getByRole('button', { name: 'Replace password' })).toBeVisible();
     await expect(popup.getByRole('button', { name: 'Remove saved password' })).toBeVisible();
     await expect(popup.getByRole('button', { name: 'Check again' })).toBeEnabled();
@@ -356,11 +356,11 @@ test('UIT-CONN-03: Redis with nothing typed: Test it asks for a password and sen
   for (const vp of VPS) {
     await m.reset(page, vp, REDIS_STATE.needsAccess);
     const { popup } = await openPopup(page, 'redis', 'flow');
-    await popup.getByRole('button', { name: 'Check' }).click(); // step 1, nothing typed: a plain read, no credential
+    await popup.getByRole('button', { name: 'Check', exact: true }).click(); // step 1, nothing typed: a plain read, no credential
     await expect(result(popup)).toContainText(TESTED);
     await popup.getByLabel('User name (optional)').fill('has space');
     await pw(popup, 'redis').fill(SECRET);
-    await popup.getByRole('button', { name: 'Check' }).click();
+    await popup.getByRole('button', { name: 'Check', exact: true }).click();
     await expect(result(popup)).toContainText('That user name or password cannot be used.');
     await expect(pw(popup, 'redis'), 'the password box is emptied after a refusal').toHaveValue('');
     await popup.getByRole('button', { name: 'Make the read-only user' }).click();
@@ -385,7 +385,7 @@ test('UIT-CONN-04: Redis wrong password: the recorder\'s refusal is shown in its
     const box = pw(popup, 'redis');
     await box.fill(SECRET);
     await expectMasked(page, box);
-    await popup.getByRole('button', { name: 'Check' }).click();
+    await popup.getByRole('button', { name: 'Check', exact: true }).click();
     await expect(result(popup)).toContainText('Redis did not accept that password. Nothing was saved. Check the Redis details, then try again.');
     await expect(result(popup)).toHaveClass(BAD);
     await expect(result(popup)).toBeFocused();
@@ -407,7 +407,7 @@ test('UIT-CONN-05: Redis no access: the recorder signs in but Redis will not let
     await m.reset(page, vp, REDIS_STATE.needsAccess);
     m.checks.redis = [{ ...REDIS_STATE.denied, redisSay: 'The recorder signed in, but Redis would not let it read. Make the read-only user below, then press Check again.' }];
     const { card, popup } = await openPopup(page, 'redis', 'flow');
-    await popup.getByRole('button', { name: 'Check' }).click();
+    await popup.getByRole('button', { name: 'Check', exact: true }).click();
     await expect(result(popup)).toContainText('Redis would not let it read.');
     await expect(result(popup)).toContainText(TESTED);
     await expect(result(popup)).toHaveClass(BAD);
@@ -439,15 +439,15 @@ test('UIT-CONN-06: Redis server unreachable: the refusal names the port and Redi
     m.checks.redis = [{ ...REDIS_STATE.down, redisSay: 'Cannot reach Redis at that address. Start it on the server (Windows: Services; Linux: its service) or fix the address, then test again.' }];
     const { popup } = await openPopup(page, 'redis', 'flow');
     await pw(popup, 'redis').fill(SECRET);
-    await popup.getByRole('button', { name: 'Check' }).click();
+    await popup.getByRole('button', { name: 'Check', exact: true }).click();
     await expect(result(popup)).toContainText('Redis did not answer on this PC. Check the port in the Blackbox settings and that Redis is running.');
     await expect(result(popup)).toHaveClass(BAD);
     await expect(pw(popup, 'redis')).toHaveValue('');
     await shot(page, 'UIT-CONN-06a-redis-unreachable');
-    await popup.getByRole('button', { name: 'Check' }).click(); // no password typed now: a plain read of the state
+    await popup.getByRole('button', { name: 'Check', exact: true }).click(); // no password typed now: a plain read of the state
     await expect(result(popup)).toContainText('Cannot reach Redis at that address.');
     await expect(result(popup)).toHaveClass(BAD);
-    await expect(popup.getByRole('button', { name: 'Check' })).toBeEnabled();
+    await expect(popup.getByRole('button', { name: 'Check', exact: true })).toBeEnabled();
     await noSideways(page, popup);
     await shot(page, 'UIT-CONN-06b-redis-down');
   }
@@ -504,7 +504,7 @@ test('UIT-CONN-08: Redis success path: type the password, Check, Next, Done, and
     const box = pw(popup, 'redis');
     await box.fill(SECRET);
     await expectMasked(page, box);
-    await popup.getByRole('button', { name: 'Check' }).click();
+    await popup.getByRole('button', { name: 'Check', exact: true }).click();
     await expect(result(popup)).toContainText('Connected to Redis on this PC.');
     await expect(result(popup)).toContainText(TESTED);
     await expect(result(popup)).toContainText('Last read 2026-10-20 08:59 UTC'); // the page's zone with its name, like the status cards, not a bare HH:MM
@@ -550,7 +550,7 @@ test('UIT-CONN-09: Redis Escape, Close and busy: Escape and Close leave at once,
     let release!: () => void;
     m.hold = new Promise<void>((r) => { release = r; });
     await pw(first.popup, 'redis').fill(SECRET);
-    await first.popup.getByRole('button', { name: 'Check' }).click();
+    await first.popup.getByRole('button', { name: 'Check', exact: true }).click();
     await expect(first.popup.getByRole('button', { name: 'Saving…' })).toBeDisabled();
     await page.keyboard.press('Escape');
     await expect(first.popup, 'Escape does not leave while the recorder is answering').toBeVisible();
@@ -624,7 +624,7 @@ test('UIT-CONN-12: Redis long text: a very long computer name and a very long re
     await noSideways(page, popup);
     await shot(page, 'UIT-CONN-12a-redis-long-name');
     await pw(popup, 'redis').fill(SECRET);
-    await popup.getByRole('button', { name: 'Check' }).click();
+    await popup.getByRole('button', { name: 'Check', exact: true }).click();
     await expect(result(popup)).toContainText(LONG_TOKEN);
     await expect(result(popup)).toBeFocused();
     // FINDING (recorded, not failed): the Redis popup focuses the result with preventScroll, so on a phone the answer can sit below the fold.
@@ -686,8 +686,8 @@ test('UIT-CONN-22: Mongo steps 1 to 4 are each reached (needs access, script, Te
     await expectMasked(page, box);
     await popup.getByRole('button', { name: 'I ran the script. Test it' }).click();
     await expect(popup.getByText('Step 4 of 4: Recording')).toBeVisible();
-    await expect(popup.getByText('Mongo: recording')).toBeVisible();
-    await expect(popup.getByText('The recorder reads Mongo every 15 seconds. It only reads.')).toBeVisible();
+    await expect(popup.getByText('MongoDB: recording')).toBeVisible();
+    await expect(popup.getByText('The recorder reads MongoDB every 15 seconds. It only reads.')).toBeVisible();
     expect(m.sent).toEqual([{ kind: 'mongo', path: 'credential', body: { address: 'localhost:27017', user: 'unravis-bb', password: SECRET } }]);
     await noSecretAnywhere(page);
     await shot(page, 'UIT-CONN-22c-mongo-step4');
@@ -768,7 +768,7 @@ test('UIT-CONN-25: Mongo no access: a user that cannot read is refused in the re
     m.checks.mongo = [MONGO_STATE.denied];
     await fillMongo(popup, { user: MONGO_USER, password: SECRET });
     await popup.getByRole('button', { name: 'Test and list databases' }).click();
-    await expect(result(popup)).toContainText('Mongo would not let it read.');
+    await expect(result(popup)).toContainText('MongoDB would not let it read.');
     await expect(result(popup)).toContainText(TESTED);
     await expect(result(popup)).toHaveClass(BAD);
     await noSecretAnywhere(page);
@@ -923,7 +923,7 @@ test('UIT-CONN-31: Mongo keyboard: Tab reaches every control in order with a vis
   for (const vp of VPS) {
     await m.reset(page, vp, MONGO_STATE.needsAccess);
     let o = await openPopup(page, 'mongo', 'flow');
-    await expect(o.popup.getByRole('heading', { name: 'Connect Mongo to the recorder' })).toBeFocused();
+    await expect(o.popup.getByRole('heading', { name: 'Connect MongoDB to the recorder' })).toBeFocused();
     await tabOrder(page, o.popup, ['Start the tutorial', 'Address', 'User name', 'Password', /^Show password$/, 'Test and list databases', 'Close', 'Make the read-only user']);
     await page.keyboard.press('Escape');
     await expect(o.opener).toBeFocused();

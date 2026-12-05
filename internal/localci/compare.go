@@ -90,18 +90,21 @@ type CompareRow struct {
 // CompareReport is the answer of Compare. It is what the compare command prints with --json and what a
 // dashboard can read.
 type CompareReport struct {
-	Repo        string       `json:"repo"`
-	Generated   time.Time    `json:"generated"`
-	Rows        []CompareRow `json:"rows"` // newest first
-	Agree       int          `json:"agree"`
-	Disagree    int          `json:"disagree"`
-	LocalOnly   int          `json:"localOnly"`
-	GitHubOnly  int          `json:"githubOnly"`
-	Streak      int          `json:"streak"` // pull request heads in a row, newest first, that agree
-	Gate        int          `json:"gate"`
-	GateMet     bool         `json:"gateMet"`
-	Disagreeing []string     `json:"disagreeing,omitempty"` // "pr 12 abc1234 build: local pass, github fail" for each
-	Warnings    []string     `json:"warnings,omitempty"`
+	Repo       string       `json:"repo"`
+	Generated  time.Time    `json:"generated"`
+	Rows       []CompareRow `json:"rows"` // newest first
+	Agree      int          `json:"agree"`
+	Disagree   int          `json:"disagree"`
+	LocalOnly  int          `json:"localOnly"`
+	GitHubOnly int          `json:"githubOnly"`
+	Streak     int          `json:"streak"` // pull request heads in a row, newest first, that agree
+	// StreakByBase is the same count kept apart for each base branch the pull requests target (develop is
+	// phase 1 of the move, master phase 2), so one base's disagreements do not hide how close the other is.
+	StreakByBase map[string]int `json:"streakByBase,omitempty"`
+	Gate         int            `json:"gate"`
+	GateMet      bool           `json:"gateMet"`
+	Disagreeing  []string       `json:"disagreeing,omitempty"` // "pr 12 abc1234 build: local pass, github fail" for each
+	Warnings     []string       `json:"warnings,omitempty"`
 }
 
 // CompareOptions configures Compare.
@@ -353,6 +356,8 @@ func Compare(ctx context.Context, o CompareOptions) (*CompareReport, error) {
 	sort.SliceStable(out, func(i, j int) bool { return rowTime(out[i]).After(rowTime(out[j])) })
 	rep.Rows = out
 	streakOpen := true
+	closedBase := map[string]bool{}
+	rep.StreakByBase = map[string]int{}
 	for _, r := range out {
 		switch r.Verdict {
 		case VerdictAgree:
@@ -360,10 +365,14 @@ func Compare(ctx context.Context, o CompareOptions) (*CompareReport, error) {
 			if r.Kind == KindPR && streakOpen {
 				rep.Streak++
 			}
+			if r.Kind == KindPR && !closedBase[r.Branch] {
+				rep.StreakByBase[r.Branch]++
+			}
 		case VerdictDisagree:
 			rep.Disagree++
 			if r.Kind == KindPR {
 				streakOpen = false
+				closedBase[r.Branch] = true
 			}
 			rep.Disagreeing = append(rep.Disagreeing, fmt.Sprintf("%s %s %s: %s", rowLabel(r), shortSHA(r.SHA), r.Context, r.Note))
 		case VerdictLocalOnly:
@@ -413,6 +422,14 @@ func (r *CompareReport) WriteTable(w io.Writer) {
 		_, _ = fmt.Fprint(w, " (enough; every disagreement above still needs an explanation)")
 	}
 	_, _ = fmt.Fprintln(w)
+	bases := make([]string, 0, len(r.StreakByBase))
+	for b := range r.StreakByBase {
+		bases = append(bases, b)
+	}
+	sort.Strings(bases)
+	for _, b := range bases {
+		_, _ = fmt.Fprintf(w, "  into %s: %d in a row\n", b, r.StreakByBase[b])
+	}
 	for _, wn := range r.Warnings {
 		_, _ = fmt.Fprintln(w, "warning:", wn)
 	}

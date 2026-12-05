@@ -16,6 +16,19 @@ A scheduled task fires every 2 hours. At each slot, in this order. The first "no
 
 Stop only for: the signing passphrase (Proton Pass), Windows UAC, secrets, deleting user data.
 
+## Before the owner is told to test (real-build journeys)
+
+Owner rule, 2026-12-02: do not tell nachi to test an rc until the journeys in `docs/prototypes/REAL-BUILD-JOURNEYS.md` have been tried on that rc's installed build. rc.78 was announced with a Check connection endpoint and no button; a person trying the task for two minutes would have found that.
+
+After step 5 ("published"), before any "please test" message:
+
+1. **Where:** a separate test install of the published rc (a separate Windows user, a Windows Sandbox or a spare machine; or the same machine with `UNRAVIS_DATA_DIR` and `AUDIT_CONFIG_DIR` pointing at empty folders (`cmd/audit-explorer/storage.go`)), never nachi's PC and never the dev server. If no test install is possible this slot, say so in the report and send no "please test"; do not skip the step silently.
+2. **Who:** a fresh reviewer (a new subagent, no history of the change) using "Real installed build mode" in `docs/prototypes/GOLDFISH-REVIEW-PROMPT.md`, given only the Task column of the journeys. Run the journeys that the rc's changes touch plus journeys 1, 2 and 4 (the ones that have gone missing before). All of them once a week.
+3. **Result:** one row per journey, saved as `docs/prototypes/reviews/real-build-<rc>.md`. A `not reached` journey is listed in the report with its BACKLOG id. If it is a journey the rc's What's new notes promise, the rc is a bad rc: follow "Bad rc" below (pause it, fix forward).
+4. **Backend-only list:** read `docs/ui/BACKEND-ONLY.md` and `node tools/release/check-feature-groups.mjs` output. Name every backend-only item the rc carries in the report so nobody looks for a button that is not there.
+
+The slot script does not run this (it needs a person or an agent with a screen). The step is part of what a thread does when it reports an rc.
+
 ## Run by script
 
 `tools/release/Invoke-RcSlot.ps1` does the slot above with no model: a Windows scheduled task, "Unravis rc slot", runs it every 2 hours on the PC. Tests: `pwsh -File tools/release/Test-RcSlot.ps1`.
@@ -60,6 +73,8 @@ One message per rc, plain words:
 
 - `rc.N published` (or `slot skipped: <reason>` only when the skip needs nachi)
 - what it carries, 3 to 8 lines from the merged pull request titles
+- real-build journeys: how many reached out of how many tried, and every `not reached` with its BACKLOG id (or "not run: <why>")
+- backend-only items this rc carries (`docs/ui/BACKEND-ONLY.md`), so no one looks for a button that is not there
 - owed live checks (Windows, UAC, real hosts) that this rc does not prove
 
 ## Owner changes

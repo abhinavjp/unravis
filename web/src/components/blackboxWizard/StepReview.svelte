@@ -6,7 +6,7 @@
   import { listensOnAll, packFileName, targetNamesByKind } from '../../lib/blackbox';
   import { RECORD_GROUPS } from '../../lib/blackboxCatalogue';
   import { BBW_TEXT as W } from '../../lib/copy/blackboxWizardCopy';
-  import { buildSettings, changeStep, driveOfPath, presetOf, redisPresetNow, redisRowOn, steps } from '../../lib/blackboxWizard';
+  import { buildSettings, changeStep, driveOfPath, pickSummary, presetOf, redisRowsOn, steps } from '../../lib/blackboxWizard';
   import type { StepId, WizardState } from '../../lib/blackboxWizard';
 
   let {
@@ -26,14 +26,16 @@
   const pc = $derived(wizard.where === 'pc');
   const showSql = $derived(steps(wizard).includes('sql'));
   const showRedis = $derived(steps(wizard).includes('redis'));
-  const sqlProfileWords = $derived(W[('sql.profile' + wizard.sqlChoice.profile[0].toUpperCase() + wizard.sqlChoice.profile.slice(1)) as 'sql.profileStandard'] + (wizard.sqlChoice.text ? ', with query text' : ''));
-  const redisSetWords = $derived.by((): string => {
-    const now = redisPresetNow(wizard.redisChoice);
-    return now === 'standard' ? W['redis.standard'] : now === 'everything' ? W['redis.everything'] : W['redis.custom'] + ', based on ' + (wizard.redisChoice.profile === 'everything' ? W['redis.everything'] : W['redis.standard']);
-  });
-  const redisIncludes = $derived(
-    [W['redis.serverTitle'], ...(['slowlog', 'latency', 'clients', 'slowArgs'] as const).filter((r) => redisRowOn(wizard.redisChoice, r)).map((r) => W[('redis.' + r + 'Title') as 'redis.slowlogTitle'])].join(', ')
+  const sqlPick = $derived(pickSummary(wizard, 'sql'));
+  const redisPick = $derived(pickSummary(wizard, 'redis'));
+  const profileWords = (profile: string): string => (profile === 'deep' ? W['sql.profileDeep'] : profile === 'everything' ? W['sql.profileEverything'] : W['sql.profileStandard']);
+  const sqlProfileWords = $derived(
+    sqlPick.custom
+      ? W['redis.custom'] + ', based on ' + profileWords(sqlPick.profile) + (sqlPick.text ? ', with query text' : '')
+      : profileWords(sqlPick.profile) + (sqlPick.text ? ', with query text' : '')
   );
+  const redisSetWords = $derived(redisPick.custom ? W['redis.custom'] + ', based on ' + (redisPick.profile === 'everything' ? W['redis.everything'] : W['redis.standard']) : redisPick.profile === 'everything' ? W['redis.everything'] : W['redis.standard']);
+  const redisIncludes = $derived([W['redis.serverTitle'], ...redisRowsOn(wizard).map((r) => W[('redis.' + r + 'Title') as 'redis.slowlogTitle'])].join(', '));
   const preset = $derived(presetOf(payload.record, wizard.collectorRows));
   const presetWords = $derived(preset === 'recommended' ? W['record.recommended'] : preset === 'light' ? W['record.light'] : W['record.custom']);
   const allFigures = RECORD_GROUPS.reduce((count, group) => count + group.figures.length, 0);
