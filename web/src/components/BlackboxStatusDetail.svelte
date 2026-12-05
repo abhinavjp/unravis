@@ -198,10 +198,11 @@
 :global(.bb-status-pop .g-still svg), :global(.bb-status-pop .g-done svg), :global(.bb-status-pop .g-fixed svg) { flex: none; width: 16px; height: 16px; margin-top: 2px; }
 :global(.bb-status-pop .g-actions) { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
 :global(.bb-status-pop .fold > summary) { cursor: pointer; min-height: 36px; display: flex; align-items: center; font-size: 13px; color: var(--text-2); }
+:global(.bb-status-pop .fold > summary::before) { content: none; display: none; }
 :global(.bb-status-pop .fold > summary:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
 :global(.bb-status-pop .gd .code) { max-height: 200px; overflow: auto; }
 :global(.bb-status-pop .fold.btnfold > summary) { width: fit-content; min-height: 40px; padding: 4px 14px; border: 1px solid var(--control-line); border-radius: var(--radius-sm); color: var(--text); font-weight: 600; gap: 8px; }
-:global(.bb-status-pop .fold.btnfold > summary::after) { content: ""; width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); margin-top: -3px; }
+:global(.bb-status-pop .fold.btnfold > summary::after) { content: ""; display: block; flex: none; width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); margin-top: -3px; }
 :global(.bb-status-pop .fold.btnfold[open] > summary::after) { transform: rotate(-135deg); margin-top: 3px; }
 :global(.bb-status-pop .fold.btnfold > summary:hover) { border-color: var(--accent); }
 :global(.bb-status-pop .fold.btnfold > .code) { margin-top: var(--space-2); }

@@ -27,7 +27,7 @@ export function guideWords(id: GuideId, k: GuideKind, g: GuideState, pc: ThisPc,
     const script = source.split(/\r?\n/).filter((line) => !/^-- SQL Server 2019 or older/.test(line)).join('\n');
     const code = g.version === '2019' ? script.replaceAll('VIEW SERVER PERFORMANCE STATE', 'VIEW SERVER STATE') : script;
     if (g.step === 2) return { done: g.copied ? G.copied : '', undone: g.copied === false ? G.notCopied : '', title: G.admin, instruction: G.adminRuns, help: G.ssms, helpText: G.ssmsHelp, script: code, fold: true, open: g.copied === false };
-    return { count: G.stepOne, title: k === 'nologin' ? G.sqlCreate : T.grant, why: k === 'nologin' ? G.sqlNoLogin : G.sqlNoRead, instruction: G.sqlCopy, script: code, fold: k === 'nologin', copyHint: G.sqlCopyHint };
+    return { count: G.stepOne, title: k === 'nologin' ? G.sqlCreate : T.grant, why: k === 'nologin' ? G.sqlNoLogin : G.sqlNoRead, instruction: G.sqlCopy, script: code, fold: k === 'nologin', copyHint: G.sqlCopyHint, wrong: k === 'nologin' ? T.wholeHint.sql : undefined };
   }
   if (id === 'service') return { title: G.serviceTitle, why: G.serviceWhy, instruction: G.serviceHow, help: G.serviceHelp, helpText: G.serviceHelpText, script: G.serviceScript, copyHint: G.servicePaste };
   if (id === 'redis') return k === 'rights'

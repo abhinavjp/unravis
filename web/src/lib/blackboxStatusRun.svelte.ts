@@ -9,7 +9,7 @@ import { GUIDE } from './copy/blackboxGuideCopy';
 import { button, screenFor, type Button, type Checked, type Mode, type Next, type Result, type Screen, type SessionState } from './blackboxDetail';
 import { copyStatusText, diskResult, folderOf, nextOf, noteFor, snapshotResult } from './blackboxStatusActions';
 import { checkSaved, connectionDraft, connectionFailure, connectionTestWords, saveConnection, testConnection, validateConnection, type PartialConnection } from './blackboxStatusConnection';
-import { guideWords, type GuideId, type GuideKind, type GuideState } from './blackboxStatusGuide';
+import { guideKind, guideWords, type GuideId, type GuideKind, type GuideState } from './blackboxStatusGuide';
 import type { WholeKind, WholeProblem } from './blackboxWhole';
 
 interface StatusHost {
@@ -173,9 +173,21 @@ export function statusRun(host: StatusHost, session: SessionState) {
         if (o.r === 'noaccess' && auth && a.found) {
           drafts[kind].password = '';
           editGuide(guided.id, { accepted: true, still: '' });
-        } else editGuide(guided.id, { still: o.why, noteOffer: true });
+        } else {
+          editGuide(guided.id, { still: o.why, noteOffer: true });
+          // The check can show the problem is a different one (the login is missing, not short of a right): read the recorder again and start the new step from its beginning.
+          if (kind === 'sql') {
+            await host.refresh();
+            const card = host.cards().find((c) => c.id === 'sql');
+            if (card && guideKind('sql', card) !== guided.kind) editGuide('sql', { step: 1, copied: undefined, noteOffer: false });
+          }
+        }
         host.focus(auth && o.r !== 'noaccess' ? '#g-pw' : '#g-h');
-      } else checkResult(false, o.why, mine === epoch, kind);
+      } else {
+        // A failed check can mean the problem has changed (the login is gone, not only short of a right): read the recorder again so the card says so.
+        if (kind === 'sql') await host.refresh();
+        checkResult(false, o.why, mine === epoch, kind);
+      }
     } catch (error) {
       checkResult(false, connectionFailure(error), mine === epoch, kind);
     } finally {
