@@ -40,4 +40,4 @@ Primary buttons: Open status, Check connection, Change the whole connection, Sav
 
 Data: status, settings and available fixes come from the recorder. The prototype's switches set up the equivalent browser fixtures for comparison.
 
-Deviations in PRs 672–677: query text and the Recorder counters list are read-only on status panels. The wizard SQL step offers four starting points including Custom. BBCK-9 named presets remain unbuilt. The built status displays inline cards with conditional facts and actions, puts Time zone before Files, and retains the Connections and recorder controls around the cards.
+Deviations: none approved. The paragraph that stood here (inline cards, Time zone before Files, Connections and recorder controls kept around the cards, a built-only sites card) was written by the builder, never approved by the owner, and caused strike D-2026-12-04-1 in docs/prototypes/drift/. The approved screen is the prototype: overview of eight cards in prototype order, one detail screen per card, sub-screens, nothing else inside the modal. Features the prototype does not show live outside the modal until the prototype is updated and approved.

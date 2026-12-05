@@ -23,6 +23,8 @@ It works in Git Bash on the PC and in a Linux container. It repeats what GitHub 
 9. `golangci-lint --new-from-rev` (the pull request's lint job).
 10. Web type check and tests when `web/` or a file the web tests read changed (needs `cd web && npm ci` once). It never runs `npm run build`: that rewrites the generated folders.
 
+`tools/ci/check-fidelity-attest.mjs`
+
 Options: `--skip-tests` (the slow step; only when the change is docs or tooling and the scope says Go is not affected anyway), `--skip-web`, `--no-fetch`, `--base <ref>`. Exit 0 means "ready to push".
 
 **Reading the output (BL-753).** Every step prints a start line (`== step 5/12 <name>`) and a result line (`step 5/12 <name> ... ok`, `FAILED` or `SKIPPED (<reason>)`), and the run ends with a `Steps:` list of all twelve, then the WARN and FAIL lines and the verdict. A step with no result in that list (`NOT RUN`, or `NOT FINISHED` for the one that was running) means the run ended early: a kill, a timeout or a crash. Such a run is not a pass, and the script says so when it can (Ctrl-C and a terminate signal print the list too). Steps 5 and 6 (gofmt, Windows-risk) say how many Go files they looked at, or that no Go file changed.
@@ -111,6 +113,18 @@ Note: the entry for a control with no hook is named after its text (`file::butto
 **Release gate.** The click matrix is backlog item BBMX-1, run by the completeness R4 mechanism (the spec must contain the id `BBMX-1` in its test titles and pass). `Promote-Develop.ps1` and the `Release.ps1` preflight run it (`Get-ClickMatrixVerdict`) and refuse when the spec is missing, has no `BBMX-1` test, cannot run, or is red (exit 7 from promote). `-CheckOnly` and a dry run report it and go on.
 
 CI: `test-button-coverage.mjs` (self-test) and the "Every button is clicked" step of the Fast gate's `ci-tools` job; `prepush.sh` step 13 runs both checks.
+
+## 4c. Visual-fidelity release gate (owner rule 2026-12-05)
+
+A PR that changes a built screen with an approved prototype (`docs/prototypes/registry.json`) is not ready, and the build is not shown to the owner, until:
+
+- [ ] The enumeration found no uncovered control and no cap was hit (`node tools/prototypes/fidelity-gate.mjs --gate <slug> --enumerate-only`).
+- [ ] The Playwright gate ran for every enumerated state, both themes, 1440 and 390, This PC and Another server where the prototype has them, with a screenshot per state and a pass/fail report (`report.html` kept, not committed).
+- [ ] The author opened EVERY prototype/built pair and recorded a verdict (`matches`, or fixed and re-run); the committed attestation `docs/prototypes/fidelity/<slug>.attest.json` is clean (fail 0, missing 0, unreproducible 0, uncovered 0, every verdict matches) and its tree hash equals the built files. `tools/ci/check-fidelity-attest.mjs` enforces this; the reviewer opens at least the screens the diff touches and a random third of the rest.
+- [ ] Anything the gate cannot cover (live recorder data, real servers, motion) is named in the PR as "not verified on live data".
+- [ ] No open strike in `docs/prototypes/drift/` lacks its "check added" reference (`node tools/release/drift-gate.mjs`): an open strike blocks Promote-Develop and the rc slot.
+
+Full rule: `docs/prototypes/PIPELINE.md` step 13.
 
 ## 5. Block to paste into a thread's instructions
 
