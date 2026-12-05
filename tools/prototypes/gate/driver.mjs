@@ -8,7 +8,7 @@ const timeout = 4000;
 const pageLost = (error) => /target crashed|(?:page|context|browser|target|session)(?: has been| is)? closed/i.test(error.message);
 
 // Windows can run out of socket buffers while many pages load at once: that is the test PC, so such a load is tried again after a pause.
-const transient = (error) => /ERR_NO_BUFFER_SPACE|ERR_INSUFFICIENT_RESOURCES|ERR_NETWORK_CHANGED|ERR_CONNECTION_RESET/.test(error.message);
+const transient = (error) => /ERR_NO_BUFFER_SPACE|ERR_ADDRESS_IN_USE|ERR_INSUFFICIENT_RESOURCES|ERR_NETWORK_CHANGED|ERR_CONNECTION_RESET/.test(error.message);
 
 // Replay the whole path on a freshly prepared page before reading it again.
 export async function withPageRetry(getPage, reopen, read) {

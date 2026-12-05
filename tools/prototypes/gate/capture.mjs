@@ -103,7 +103,7 @@ export async function captureState(browser, gate, state, { theme, viewport }, di
   const prototype = await captureSide(browser, 'proto', gate, themed, viewport, builtUrl, prototypePage);
   let implementation = await captureBuilt(browser, gate, themed, viewport, builtUrl, missingBuilt);
   // Windows can run out of socket buffers while many pages load at once (net::ERR_NO_BUFFER_SPACE): that is the test PC, not the app, so such a capture is taken again.
-  for (let again = 0; again < 2 && implementation.value?.diagnostics?.requests?.some((request) => /ERR_NO_BUFFER_SPACE|ERR_INSUFFICIENT_RESOURCES/.test(request.error ?? '')); again += 1)
+  for (let again = 0; again < 2 && implementation.value?.diagnostics?.requests?.some((request) => /ERR_NO_BUFFER_SPACE|ERR_INSUFFICIENT_RESOURCES|ERR_ADDRESS_IN_USE/.test(request.error ?? '')); again += 1)
     implementation = await captureBuilt(browser, gate, themed, viewport, builtUrl, missingBuilt);
   const common = { id: state.id, title: state.signature.title, screenId: state.signature.screenId, kind: state.kind,
     fixture: state.fixture, path: state.path, viewport, theme };
