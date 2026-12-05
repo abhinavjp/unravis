@@ -16,6 +16,10 @@ const runId = /^[1-9][0-9]{0,19}$/
 const workflowPath = /^\.github\/workflows\/ci\.yml(?:@.+)?$/
 const no = reason => ({ reuse: false, reason })
 const validId = id => (typeof id === 'string' || Number.isSafeInteger(id)) && runId.test(String(id))
+const isGitHash = value => typeof value === 'string' && gitHash.test(value)
+class ProofError extends Error {}
+const logText = message => message.replace(/[\r\n\u0085\u2028\u2029]+/g, ' ').replace(/:{2,}/g, ' ')
+const reasonFor = (error, fallback) => error instanceof ProofError ? logText(error.message) : fallback
 
 export const heavyJobs = [
   'web', 'go-tests', 'go-race', 'package', 'package-checks',
@@ -48,7 +52,7 @@ export function makeProof(current, needs, reusedFrom, now) {
   const jobs = Object.fromEntries(Object.entries(needs).map(([name, value]) => [name, value.result]))
   const { outputs } = needs.changes
   if (outputs.code !== 'true' || outputs.run_go !== 'true' || outputs.selected !== 'false' || !validJobs(jobs, reusedFrom ? 'skipped' : 'success')) {
-    if (reusedFrom) throw new Error('the reuse run did not have the expected job results')
+    if (reusedFrom) throw new ProofError('the reuse run did not have the expected job results')
     return null
   }
   if (!reusedFrom && (!sourceEvent(current) || current.run_attempt !== 1)) return null
@@ -66,65 +70,110 @@ function fresh(timestamp, now) {
 }
 
 // GitHub may identify a PR run by its head SHA while checkout uses the synthetic merge.
-export function validateSource(current, proof, run, commit, now) {
+function validateSource(proof, run, commit, now, api) {
   const id = String(run.id)
   if (proof.schema !== 1 || proof.full !== true || 'reused_from' in proof || !validJobs(proof.jobs, 'success')) {
-    throw new Error(`run ${id} has no full job proof`)
+    throw new ProofError(`run ${id} has no full job proof`)
   }
   if (!validId(proof.run_id) || String(proof.run_id) !== id || proof.run_attempt !== 1 || proof.run_attempt !== run.run_attempt ||
       run.status !== 'completed' || run.conclusion !== 'success' || !workflowPath.test(run.path) ||
       !candidateRun(run) || proof.event !== run.event || !sourceEvent(proof) ||
       !fresh(proof.created, now) || !fresh(run.created_at, now) || Date.parse(proof.created) < Date.parse(run.created_at)) {
-    throw new Error(`run ${id} does not match its successful CI run and attempt`)
-  }
-  if (proof.tree !== current.tree || !sameFiles(proof, current) || proof.base !== current.base) {
-    throw new Error(`run ${id} has different tree, workflow files or lint base`)
+    throw new ProofError(`run ${id} does not match its successful CI run and attempt`)
   }
   const parents = commit.parents?.map(parent => parent.sha)
-  if (commit.sha !== proof.commit || commit.tree?.sha !== proof.tree || parents?.[0] !== proof.base ||
+  if (!isGitHash(run.head_sha) || commit.sha !== proof.commit || commit.tree?.sha !== proof.tree || parents?.[0] !== proof.base ||
       (proof.event === 'push' ? run.head_sha !== proof.commit :
         parents.length !== 2 || ![proof.commit, parents[1]].includes(run.head_sha))) {
-    throw new Error(`run ${id} does not identify the checked-out commit and tree`)
+    throw new ProofError(`run ${id} does not identify the checked-out commit and tree`)
+  }
+  if (proof.event === 'pull_request') {
+    if (!api.repo || run.head_repository?.full_name !== api.repo) {
+      throw new ProofError(`run ${id} has a different or missing PR head repository`)
+    }
+    if (api.mergeTree(proof.base, run.head_sha) !== proof.tree) {
+      throw new ProofError(`run ${id} has a different recomputed PR merge tree`)
+    }
+  }
+}
+
+export function mergePullRequest(base, head, cwd = process.cwd()) {
+  const git = (...args) => execFileSync('git', ['--no-replace-objects', ...args], {
+    cwd, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
+    encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 8000,
+  }).trim()
+  try {
+    const shallow = git('rev-parse', '--is-shallow-repository') === 'true'
+    const history = shallow ? ['--unshallow'] : []
+    git('fetch', '--no-tags', '--no-write-fetch-head', ...history, 'origin', base, head)
+    if (shallow && git('rev-parse', '--is-shallow-repository') !== 'false') throw new Error('incomplete history')
+    return git('merge-tree', '--write-tree', base, head)
+  } catch {
+    throw new ProofError('could not fetch or recompute the PR merge tree')
   }
 }
 
 export async function findProof(current, api, now, verifyId) {
   try {
     if (!canReuse(current)) return no('reuse is disabled or this is outside a master push')
-    if (!gitHash.test(current.base) || !gitHash.test(current.tree) ||
+    if (!isGitHash(current.base) || !isGitHash(current.tree) ||
         !sha256.test(current.workflow_sha256) || !sha256.test(current.local_ci_sha256)) {
       return no('could not identify the checkout and lint base')
     }
     if (verifyId !== undefined && (!validId(verifyId) || String(verifyId) === current.run_id)) return no('invalid proof run ID')
 
     const runs = verifyId ? [{ id: verifyId }] : (await api.runs(now)).slice(0, 40).filter(run => {
-      if (!validId(run.id) || typeof run.event !== 'string') throw new Error('invalid CI run list')
+      if (!validId(run.id) || typeof run.event !== 'string') throw new ProofError('invalid CI run list')
       return String(run.id) !== current.run_id && candidateRun(run)
     })
     let match
+    let conflicting = false
+    let reason = 'no recent matching full CI proof'
     // Read every candidate in the window so conflicting evidence cannot be hidden by an earlier hit.
     for (let i = 0; i < runs.length; i += 8) {
       const results = await Promise.all(runs.slice(i, i + 8).map(async ({ id }) => {
-        const proof = await api.proof(id)
-        if (proof === null) return null
-        if (!proof || !gitHash.test(proof.tree) || ![true, false].includes(proof.full)) {
-          throw new Error(`invalid tree-proof in run ${id}`)
+        try {
+          const proof = await api.proof(id)
+          if (proof === null) return {}
+          if (!proof || !isGitHash(proof.tree) || typeof proof.full !== 'boolean') {
+            throw new ProofError('invalid tree-proof')
+          }
+          if (!proof.full) return {}
+          if (proof.tree !== current.tree) return { reason: 'proof has a different checked-out tree' }
+          if (!isGitHash(proof.base) || typeof proof.created !== 'string' || !Number.isFinite(Date.parse(proof.created))) {
+            throw new ProofError('invalid proof lint base or timestamp')
+          }
+          if (proof.base !== current.base) return { reason: 'proof has a different lint base' }
+          if (!fresh(proof.created, now)) return { reason: 'proof is outside the seven-day window' }
+          if (!isGitHash(proof.commit) || typeof proof.workflow_sha256 !== 'string' || !sha256.test(proof.workflow_sha256) ||
+              typeof proof.local_ci_sha256 !== 'string' || !sha256.test(proof.local_ci_sha256)) {
+            throw new ProofError('invalid proof commit or workflow hashes')
+          }
+          const [run, commit] = await Promise.all([api.run(id), api.commit(proof.commit)])
+          if (!validId(run.id) || String(run.id) !== String(id)) throw new ProofError('GitHub returned a different run')
+          validateSource(proof, run, commit, now, api)
+          if (!sameFiles(proof, current)) {
+            const reason = 'proof conflicts with the checked-out workflow hashes'
+            console.error(logText(`Skipping CI proof from run ${id}: ${reason}`))
+            return { reason, conflicting: true }
+          }
+          return { id: String(id) }
+        } catch (error) {
+          const reason = reasonFor(error, 'could not read or validate tree-proof data')
+          console.error(logText(`Skipping CI proof from run ${id}: ${reason}`))
+          return { reason }
         }
-        if (proof.tree !== current.tree || proof.full === false) return null
-        if (!sameFiles(proof, current)) throw new Error(`run ${id} conflicts with the checked-out workflow hashes`)
-        if (proof.base !== current.base) return null
-        if (!fresh(proof.created, now)) return null
-        if (!gitHash.test(proof.commit)) throw new Error(`run ${id} has an invalid proof commit`)
-        const [run, commit] = await Promise.all([api.run(id), api.commit(proof.commit)])
-        if (!validId(run.id) || String(run.id) !== String(id)) throw new Error(`GitHub returned a different run for ${id}`)
-        validateSource(current, proof, run, commit, now)
-        return String(id)
       }))
-      match ??= results.find(Boolean)
+      for (const result of results) {
+        match ??= result.id
+        if (result.reason) reason = result.reason
+        conflicting ||= result.conflicting === true
+      }
     }
-    return match ? { reuse: true, proof_run: match, tree: current.tree } : no('no recent matching full CI proof')
+    if (conflicting) return no('proof conflicts with the checked-out workflow hashes')
+    return match ? { reuse: true, proof_run: match, tree: current.tree } : no(reason)
   } catch (error) {
-    return no(error.message)
+    return no(reasonFor(error, 'could not read CI proof candidates'))
   }
 }
 
@@ -132,7 +181,7 @@ function checkout(env) {
   const git = (...args) => execFileSync('git', args, { stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000 })
   const commit = git('rev-parse', 'HEAD').toString().trim()
   if (commit !== env.GITHUB_SHA || !gitHash.test(commit) || !validId(env.GITHUB_RUN_ID)) {
-    throw new Error('checkout does not match the GitHub run')
+    throw new ProofError('checkout does not match the GitHub run')
   }
   // Read the raw parent header because a depth-one checkout hides it from revision walks.
   const headers = git('cat-file', 'commit', 'HEAD').toString().split('\n\n', 1)[0]
@@ -149,24 +198,26 @@ function checkout(env) {
 }
 
 function github(repo) {
-  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new Error('missing or invalid GitHub repository')
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new ProofError('missing or invalid GitHub repository')
   const signal = AbortSignal.timeout(30_000)
   const run = async (tool, args) => {
     try {
       return (await exec(tool, args, { encoding: 'buffer', signal, timeout: 8000, maxBuffer: 2 << 20 })).stdout
     } catch {
-      throw new Error(`${tool} could not read GitHub CI proof data`)
+      throw new ProofError(`${tool} could not read GitHub CI proof data`)
     }
   }
   const request = path => run('gh', ['api', `repos/${repo}/${path}`])
   const json = async path => JSON.parse(await request(path))
   return {
+    repo,
+    mergeTree: mergePullRequest,
     runs: async now => {
       const since = new Date(now - week).toISOString()
       const runs = await Promise.all(['pull_request', 'push'].map(async event => {
         const response = await json(`actions/workflows/ci.yml/runs?status=success&event=${event}&per_page=40&created=%3E%3D${since}`)
         if (!Array.isArray(response.workflow_runs) || response.workflow_runs.some(run => !fresh(run.created_at, now))) {
-          throw new Error('invalid CI run list')
+          throw new ProofError('invalid CI run list')
         }
         return response.workflow_runs
       }))
@@ -176,15 +227,15 @@ function github(repo) {
     commit: sha => json(`git/commits/${sha}`),
     proof: async id => {
       const list = await json(`actions/runs/${id}/artifacts?name=tree-proof&per_page=100`)
-      if (!Array.isArray(list.artifacts) || list.total_count !== list.artifacts.length) throw new Error('invalid CI artifact list')
+      if (!Array.isArray(list.artifacts) || list.total_count !== list.artifacts.length) throw new ProofError('invalid CI artifact list')
       const artifacts = list.artifacts.filter(artifact => artifact.name === 'tree-proof')
       if (artifacts.length === 0) return null
-      if (artifacts.length !== 1) throw new Error(`run ${id} has ambiguous tree-proof artifacts`)
+      if (artifacts.length !== 1) throw new ProofError('ambiguous tree-proof artifacts')
       const artifact = artifacts[0]
       if (artifact.expired === true) return null
       if (artifact.expired !== false || !validId(artifact.id) ||
           !Number.isSafeInteger(artifact.size_in_bytes) || artifact.size_in_bytes < 1 || artifact.size_in_bytes > 32768) {
-        throw new Error(`run ${id} has invalid tree-proof artifact metadata`)
+        throw new ProofError('invalid tree-proof artifact metadata')
       }
       const zip = await request(`actions/artifacts/${artifact.id}/zip`)
       const dir = await mkdtemp(join(tmpdir(), 'tree-green-'))
@@ -212,12 +263,12 @@ async function main([command], env) {
       else if (!env.GH_TOKEN?.trim()) result = no('GitHub Actions read token is missing')
       else result = await findProof({ ...checkout(env), ...context }, github(env.GITHUB_REPOSITORY), Date.now())
     } catch (error) {
-      result = no(error.message)
+      result = no(reasonFor(error, 'could not read the CI checkout'))
     }
     console.log(JSON.stringify(result))
     return
   }
-  if (command !== 'verify-and-write') throw new Error('expected lookup or verify-and-write')
+  if (command !== 'verify-and-write') throw new ProofError('expected lookup or verify-and-write')
   if (context.local) return
   const reuse = env.CI_REUSE === 'true'
   if (!reuse && (!sourceEvent(context) || env.GITHUB_RUN_ATTEMPT !== '1')) return
@@ -226,9 +277,9 @@ async function main([command], env) {
   const now = Date.now()
   let verified
   if (reuse) {
-    if (!env.CI_PROOF_RUN || !env.GH_TOKEN?.trim()) throw new Error('missing proof run ID or GitHub Actions read token')
+    if (!validId(env.CI_PROOF_RUN) || !env.GH_TOKEN?.trim()) throw new ProofError('missing or invalid proof run ID or GitHub Actions read token')
     verified = await findProof(current, github(env.GITHUB_REPOSITORY), now, env.CI_PROOF_RUN)
-    if (!verified.reuse) throw new Error(`could not re-verify CI proof ${env.CI_PROOF_RUN}: ${verified.reason}`)
+    if (!verified.reuse) throw new ProofError(`could not re-verify CI proof ${env.CI_PROOF_RUN}: ${verified.reason}`)
   }
   const proof = makeProof(current, JSON.parse(env.CI_NEEDS), verified?.proof_run, Date.now())
   if (!proof) return
@@ -245,7 +296,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   try {
     await main(process.argv.slice(2), process.env)
   } catch (error) {
-    console.error(error.message)
+    console.error(reasonFor(error, 'could not verify or write CI tree proof'))
     process.exitCode = 1
   }
 }

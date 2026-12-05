@@ -10,109 +10,204 @@ if (-not $wait) { throw 'Wait-CiGreen is missing from Release.ps1.' }
 . ([scriptblock]::Create($wait.Extent.Text))
 function Fail([string]$message) { throw $message }
 
-$root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
-$Repo = 'fixture/unravis'
-$commit = & git -C $root rev-parse HEAD
-$tree = & git -C $root rev-parse 'HEAD^{tree}'
-$base = & git -C $root rev-parse 'HEAD^1'
-if ($LASTEXITCODE -ne 0) { throw 'The CI proof fixture needs the repository history.' }
-$proofBase = @{
-    schema = 1; tree = $tree; base = $base; run_attempt = 1
-    workflow_sha256 = ('a' * 64); local_ci_sha256 = ('b' * 64)
+function Invoke-FixtureGit([string]$Directory) {
+    $ErrorActionPreference = 'Continue'
+    $output = & git -C $Directory @args 2>$null
+    if ($LASTEXITCODE -ne 0) { throw "Git fixture failed: $args" }
+    return $output
 }
-$receipt = $proofBase + @{ commit = $commit; run_id = '42'; event = 'push'; ref = 'refs/heads/master'; full = $false; reused_from = '41' }
-$full = $proofBase + @{ commit = ('c' * 40); run_id = '41'; event = 'pull_request'; ref = 'refs/pull/123/merge'; full = $true }
-$runBase = @{ status = 'completed'; conclusion = 'success'; run_attempt = 1; path = '.github/workflows/ci.yml' }
-$receiptRun = $runBase + @{ id = 42; event = 'push'; head_branch = 'master'; head_sha = $commit }
-$sourceRun = $runBase + @{ id = 41; event = 'pull_request'; head_sha = ('d' * 40) }
-$sourceCommit = @{ sha = $full.commit; tree = @{ sha = $tree }; parents = @(@{ sha = $base }, @{ sha = $sourceRun.head_sha }) }
-$artifact = @{ name = 'tree-proof'; expired = $false; size_in_bytes = 700 }
-$one = @{ total_count = 1; artifacts = @($artifact) }
 
-function gh {
-    $global:LASTEXITCODE = 0
-    if ($args[0] -eq 'run') {
-        if ($args[1] -ne 'list' -or $args[7] -ne $commit) { throw "Unexpected fake gh run invocation: $args" }
-        return (ConvertTo-Json -InputObject @($script:ciRuns))
+$temp = [IO.Path]::GetFullPath([IO.Path]::GetTempPath())
+$scratch = Join-Path $temp ('test-release-tree-green-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $scratch | Out-Null
+try {
+    $origin = Join-Path $scratch 'origin'
+    $root = Join-Path $scratch 'checkout'
+    Invoke-FixtureGit $scratch init -q -b master origin
+    Invoke-FixtureGit $origin config user.email fixture@example.invalid
+    Invoke-FixtureGit $origin config user.name 'CI fixture'
+    Invoke-FixtureGit $origin config commit.gpgsign false
+    Set-Content (Join-Path $origin 'initial.txt') 'ancestor'
+    Invoke-FixtureGit $origin add initial.txt
+    Invoke-FixtureGit $origin commit -qm 'ancestor'
+    $ancestor = Invoke-FixtureGit $origin rev-parse HEAD
+    Set-Content (Join-Path $origin 'base.txt') 'master edit'
+    Invoke-FixtureGit $origin add base.txt
+    Invoke-FixtureGit $origin commit -qm 'base'
+    $base = Invoke-FixtureGit $origin rev-parse HEAD
+    Invoke-FixtureGit $origin switch -qc feature $ancestor
+    Set-Content (Join-Path $origin 'pr.txt') 'one byte: x'
+    Invoke-FixtureGit $origin add pr.txt
+    Invoke-FixtureGit $origin commit -qm 'genuine head'
+    $head = Invoke-FixtureGit $origin rev-parse HEAD
+    Set-Content (Join-Path $origin 'pr.txt') 'one byte: y'
+    Invoke-FixtureGit $origin add pr.txt
+    Invoke-FixtureGit $origin commit -qm 'different head'
+    $otherHead = Invoke-FixtureGit $origin rev-parse HEAD
+    Invoke-FixtureGit $origin switch -q master
+    Invoke-FixtureGit $origin merge -q --no-ff -m 'genuine merge' $head
+    $merge = Invoke-FixtureGit $origin rev-parse HEAD
+    $tree = Invoke-FixtureGit $origin rev-parse 'HEAD^{tree}'
+    $forged = Invoke-FixtureGit $origin commit-tree $tree -p $base -p $otherHead -m 'other test merge'
+    $commit = Invoke-FixtureGit $origin commit-tree $tree -p $base -m 'master push'
+    Invoke-FixtureGit $origin reset -q --hard $commit
+    $originUri = [uri]::new($origin).AbsoluteUri
+    Invoke-FixtureGit $scratch clone -q --depth 2 $originUri checkout
+    $Repo = 'fixture/unravis'
+    $proofBase = @{
+        schema = 1; tree = $tree; base = $base; run_attempt = 1
+        workflow_sha256 = ('a' * 64); local_ci_sha256 = ('b' * 64)
     }
-    $key = [string]$args[1]
-    if ($args[0] -ne 'api' -or -not $script:api.ContainsKey($key)) { throw "Unexpected fake gh API invocation: $args" }
-    if ($null -eq $script:api[$key]) { $global:LASTEXITCODE = 1; return 'HTTP 503' }
-    ConvertTo-Json -InputObject $script:api[$key] -Depth 6 -Compress
-}
-
-function Invoke-GhCapture([string[]]$GhArgs, [int]$TimeoutSec = 30) {
-    if (($GhArgs[0..1] -join ' ') -ne 'run download' -or $GhArgs[4] -ne $Repo -or $GhArgs[6] -ne 'tree-proof') {
-        throw "Unexpected fake artifact download: $GhArgs"
+    $receipt = $proofBase + @{ commit = $commit; run_id = '42'; event = 'push'; ref = 'refs/heads/master'; full = $false; reused_from = '41' }
+    $full = $proofBase + @{ commit = $merge; run_id = '41'; event = 'pull_request'; ref = 'refs/pull/123/merge'; full = $true }
+    $runBase = @{ status = 'completed'; conclusion = 'success'; run_attempt = 1; path = '.github/workflows/ci.yml' }
+    $receiptRun = $runBase + @{ id = 42; event = 'push'; head_branch = 'master'; head_sha = $commit }
+    $sourceRun = $runBase + @{ id = 41; event = 'pull_request'; head_sha = $head; head_repository = @{ full_name = $Repo } }
+    $sourceCommit = @{ sha = $merge; tree = @{ sha = $tree }; parents = @(@{ sha = $base }, @{ sha = $head }) }
+    $artifact = @{ name = 'tree-proof'; expired = $false; size_in_bytes = 700 }
+    $one = @{ total_count = 1; artifacts = @($artifact) }
+    $artifactPath = "repos/$Repo/actions/runs/42/artifacts?name=tree-proof&per_page=100"
+    $jobsPath = "repos/$Repo/actions/runs/42/attempts/1/jobs?per_page=100"
+    $sourcePath = "repos/$Repo/actions/runs/41"
+    $heavy = @('package', 'package-checks', 'web', 'linux-lint', 'powershell-syntax', 'desktop-sidecar (windows-2022)', 'desktop-sidecar (windows-2025)')
+    foreach ($job in 'go-tests', 'go-race', 'linux-tests') {
+        $heavy += @(1..4 | ForEach-Object { "$job ($_/4)" })
     }
-    if ($null -eq $script:proofs[$GhArgs[2]]) { return $null }
-    ConvertTo-Json -InputObject $script:proofs[$GhArgs[2]] -Depth 6 |
-        Set-Content -LiteralPath (Join-Path $GhArgs[8] 'tree-proof.json')
-    return ''
-}
 
-function Reset-Fixtures {
-    $script:proofs = @{ '42' = $receipt.Clone(); '41' = $full.Clone() }
-    $script:ciRuns = @(@{ databaseId = 42; status = 'completed'; conclusion = 'success' })
-    $script:api = @{
-        "repos/$Repo/actions/runs/42/artifacts?name=tree-proof&per_page=100" = $one
-        "repos/$Repo/actions/runs/41/artifacts?name=tree-proof&per_page=100" = $one
-        "repos/$Repo/actions/runs/42" = $receiptRun.Clone()
-        "repos/$Repo/actions/runs/41" = $sourceRun.Clone()
-        "repos/$Repo/git/commits/$($full.commit)" = $sourceCommit
+    function New-Job([string]$Name, [string]$Conclusion = 'success') {
+        return @{ name = $Name; status = 'completed'; conclusion = $Conclusion; run_id = 42; head_sha = $commit }
     }
-}
 
-function Assert-Refuses([string]$case, [string]$message) {
-    try { $null = Wait-CiGreen $commit 0 $root }
-    catch {
-        if ($_.Exception.Message -notmatch $message) { throw "${case}: $($_.Exception.Message)" }
-        Write-Host "ok   $case"
-        return
+    function Set-JobList([string]$Path, [array]$Jobs) {
+        $script:api[$Path] = @{ total_count = $Jobs.Count; jobs = $Jobs }
     }
-    throw "${case}: release accepted invalid CI evidence."
+
+    function gh {
+        $global:LASTEXITCODE = 0
+        if ($args[0] -eq 'run') {
+            if ($args[1] -ne 'list' -or $args[7] -ne $commit) { throw "Unexpected fake gh run invocation: $args" }
+            return (ConvertTo-Json -InputObject @($script:ciRuns))
+        }
+        $key = [string]$args[1]
+        if ($args[0] -ne 'api' -or -not $script:api.ContainsKey($key)) { throw "Unexpected fake gh API invocation: $args" }
+        if ($null -eq $script:api[$key]) { $global:LASTEXITCODE = 1; return 'HTTP 503' }
+        ConvertTo-Json -InputObject $script:api[$key] -Depth 6 -Compress
+    }
+
+    function Invoke-GhCapture([string[]]$GhArgs, [int]$TimeoutSec = 30) {
+        if (($GhArgs[0..1] -join ' ') -ne 'run download' -or $GhArgs[4] -ne $Repo -or $GhArgs[6] -ne 'tree-proof') {
+            throw "Unexpected fake artifact download: $GhArgs"
+        }
+        if ($null -eq $script:proofs[$GhArgs[2]]) { return $null }
+        ConvertTo-Json -InputObject $script:proofs[$GhArgs[2]] -Depth 6 |
+            Set-Content -LiteralPath (Join-Path $GhArgs[8] 'tree-proof.json')
+        return ''
+    }
+
+    function Reset-Fixtures {
+        $script:proofs = @{ '42' = $receipt.Clone(); '41' = $full.Clone() }
+        $script:ciRuns = @(@{ databaseId = 42; status = 'completed'; conclusion = 'success' })
+        $script:api = @{
+            "repos/$Repo/actions/runs/42/artifacts?name=tree-proof&per_page=100" = $one
+            "repos/$Repo/actions/runs/41/artifacts?name=tree-proof&per_page=100" = $one
+            "repos/$Repo/actions/runs/42" = $receiptRun.Clone()
+            "repos/$Repo/actions/runs/41" = $sourceRun.Clone()
+            "repos/$Repo/git/commits/$($full.commit)" = $sourceCommit
+        }
+    }
+
+    function Assert-Refuses([string]$case, [string]$message) {
+        try { $null = Wait-CiGreen $commit 0 $root }
+        catch {
+            if ($_.Exception.Message -notmatch $message) { throw "${case}: $($_.Exception.Message)" }
+            Write-Host "ok   $case"
+            return
+        }
+        throw "${case}: release accepted invalid CI evidence."
+    }
+
+    Reset-Fixtures
+    $evidence = Wait-CiGreen $commit 0 $root
+    if ($evidence.ciRun -ne '42' -or $evidence.ciReusedFrom -ne '41') { throw 'Release did not return the matching proof run ID.' }
+    Write-Host 'ok   release fetches the genuine PR head and returns the verified source run'
+
+    Reset-Fixtures
+    $script:proofs['41'].commit = $forged
+    $script:api[$sourcePath].head_sha = $otherHead
+    $script:api["repos/$Repo/git/commits/$forged"] = @{ sha = $forged; tree = @{ sha = $tree }; parents = @(@{ sha = $base }, @{ sha = $otherHead }) }
+    Assert-Refuses 'release rejects a forged PR merge with API-consistent metadata' 'different recomputed PR merge tree'
+    Reset-Fixtures
+    $script:api[$sourcePath].head_repository = @{ full_name = 'fork/unravis' }
+    Assert-Refuses 'release rejects a fork head repository' 'PR head repository'
+    Reset-Fixtures
+    $missingHead = 'd' * 40
+    $script:api[$sourcePath].head_sha = $missingHead
+    $script:api["repos/$Repo/git/commits/$merge"] = @{ sha = $merge; tree = @{ sha = $tree }; parents = @(@{ sha = $base }, @{ sha = $missingHead }) }
+    Assert-Refuses 'release rejects missing PR history' 'could not be fetched or recomputed'
+
+    Reset-Fixtures
+    $script:api[$artifactPath] = @{ total_count = 0; artifacts = @() }
+    Set-JobList $jobsPath @($heavy | ForEach-Object { New-Job $_ 'skipped' })
+    Assert-Refuses 'release rejects reused CI with a deleted receipt' 'needs successful .* without a reuse receipt'
+    foreach ($name in $heavy) {
+        Set-JobList $jobsPath @($heavy | ForEach-Object { if ($_ -ceq $name) { New-Job $_ 'failure' } else { New-Job $_ } })
+        Assert-Refuses "release rejects a failed $name without a receipt" 'needs successful .* without a reuse receipt'
+    }
+    Set-JobList $jobsPath @($heavy | Where-Object { $_ -cne 'go-tests (4/4)' } | ForEach-Object { New-Job $_ })
+    Assert-Refuses 'release rejects a missing matrix shard without a receipt' 'needs successful go-tests'
+    Set-JobList $jobsPath @($heavy | ForEach-Object { New-Job $_ })
+    $script:api[$jobsPath].total_count++
+    Assert-Refuses 'release rejects a truncated job list' 'incomplete or invalid job list'
+    Set-JobList $jobsPath @($heavy | ForEach-Object { New-Job $_ })
+    $evidence = Wait-CiGreen $commit 0 $root
+    if ($evidence.ciRun -ne '42' -or $evidence.ciReusedFrom) { throw 'Release should accept a normal green run with no artifact.' }
+    Write-Host 'ok   release accepts a green run with successful heavy jobs and no artifact'
+    $expired = $artifact.Clone()
+    $expired.expired = $true
+    $script:api[$artifactPath] = @{ total_count = 1; artifacts = @($expired) }
+    $output = @(Wait-CiGreen $commit 0 $root 6>&1)
+    if (($output -join ' ') -notmatch 'retains tree proofs for 14 days' -or $output[-1].ciRun -ne '42' -or $output[-1].ciReusedFrom) {
+        throw 'Release should report expiry and accept a full run with an expired proof.'
+    }
+    Write-Host 'ok   release accepts a full run after its proof expires at 14 days'
+    Set-JobList $jobsPath @($heavy | ForEach-Object { New-Job $_ 'skipped' })
+    Assert-Refuses 'release rejects reused CI with an expired receipt' 'needs successful .* without a reuse receipt'
+
+    Reset-Fixtures
+    $script:proofs['42'].tree = '0' * 40
+    Assert-Refuses 'release rejects a different checked-out tree' 'does not match the release commit'
+    Reset-Fixtures
+    $script:proofs['41'].tree = '0' * 40
+    Assert-Refuses 'release rejects a different source tree' 'disagree on the tree'
+    Reset-Fixtures
+    $script:proofs['41'].full = $false
+    Assert-Refuses 'release rejects a reused source' 'no successful full CI proof'
+    Reset-Fixtures
+    $script:api["repos/$Repo/actions/runs/41"].conclusion = 'failure'
+    Assert-Refuses 'release rejects a source that is no longer green' 'no successful full CI proof'
+    Reset-Fixtures
+    $script:api[$artifactPath] = $null
+    Assert-Refuses 'release rejects API failure' 'Could not read CI evidence'
+    Reset-Fixtures
+    $script:proofs['42'] = $null
+    Assert-Refuses 'release rejects a failed download of a listed artifact' 'Could not download tree-proof'
+    Reset-Fixtures
+    $script:api["repos/$Repo/actions/runs/42"].run_attempt = 2
+    $attemptPath = "repos/$Repo/actions/runs/42/attempts/2/jobs?per_page=100"
+    $script:api[$attemptPath] = @{ total_count = 0; jobs = @() }
+    Assert-Refuses 'release rejects a stale receipt without a completed build in the new attempt' 'different attempt'
+    $step = @{ name = 'Verify reused CI or write full CI tree proof'; conclusion = 'skipped' }
+    $build = @{ name = 'build'; status = 'completed'; conclusion = 'success'; run_id = 42; head_sha = $commit; steps = @($step) }
+    Set-JobList $attemptPath @($build)
+    Assert-Refuses 'a successful build alone cannot override an earlier reuse receipt' 'needs successful .* without a reuse receipt'
+    Set-JobList $attemptPath (@($build) + @($heavy | ForEach-Object { New-Job $_ }))
+    $evidence = Wait-CiGreen $commit 0 $root
+    if ($evidence.ciRun -ne '42' -or $evidence.ciReusedFrom) { throw 'Release should accept the completed full rerun.' }
+    Write-Host 'ok   release accepts a completed full rerun with an earlier reuse receipt'
+    Reset-Fixtures
+    $script:ciRuns += @{ databaseId = 43; status = 'completed'; conclusion = 'failure' }
+    Assert-Refuses 'release still refuses a newer red CI run' 'CI \(ci\.yml\) is failure'
+} finally {
+    if ((Split-Path -Parent $scratch).TrimEnd('\', '/') -ne $temp.TrimEnd('\', '/')) { throw 'Invalid fixture directory.' }
+    Remove-Item -LiteralPath $scratch -Recurse -Force
 }
-
-Reset-Fixtures
-$evidence = Wait-CiGreen $commit 0 $root
-if ($evidence.ciRun -ne '42' -or $evidence.ciReusedFrom -ne '41') { throw 'Release did not return the matching proof run ID.' }
-Write-Host 'ok   release returns the verified source run'
-
-$artifactPath = "repos/$Repo/actions/runs/42/artifacts?name=tree-proof&per_page=100"
-$script:api[$artifactPath] = @{ total_count = 0; artifacts = @() }
-$evidence = Wait-CiGreen $commit 0 $root
-if ($evidence.ciRun -ne '42' -or $evidence.ciReusedFrom) { throw 'Release should accept a normal green run with no artifact.' }
-Write-Host 'ok   release accepts a green run with no artifact'
-
-Reset-Fixtures
-$script:proofs['42'].tree = '0' * 40
-Assert-Refuses 'release rejects a different checked-out tree' 'does not match the release commit'
-Reset-Fixtures
-$script:proofs['41'].tree = '0' * 40
-Assert-Refuses 'release rejects a different source tree' 'disagree on the tree'
-Reset-Fixtures
-$script:proofs['41'].full = $false
-Assert-Refuses 'release rejects a reused source' 'no successful full CI proof'
-Reset-Fixtures
-$script:api["repos/$Repo/actions/runs/41"].conclusion = 'failure'
-Assert-Refuses 'release rejects a source that is no longer green' 'no successful full CI proof'
-Reset-Fixtures
-$script:api[$artifactPath] = $null
-Assert-Refuses 'release rejects API failure' 'Could not read CI evidence'
-Reset-Fixtures
-$script:proofs['42'] = $null
-Assert-Refuses 'release rejects a failed download of a listed artifact' 'Could not download tree-proof'
-Reset-Fixtures
-$script:api["repos/$Repo/actions/runs/42"].run_attempt = 2
-$attemptPath = "repos/$Repo/actions/runs/42/attempts/2/jobs?per_page=100"
-$script:api[$attemptPath] = @{ total_count = 0; jobs = @() }
-Assert-Refuses 'release rejects a stale receipt without a completed build in the new attempt' 'different attempt'
-$step = @{ name = 'Verify reused CI or write full CI tree proof'; conclusion = 'skipped' }
-$build = @{ name = 'build'; status = 'completed'; conclusion = 'success'; run_id = 42; head_sha = $commit; steps = @($step) }
-$script:api[$attemptPath] = @{ total_count = 1; jobs = @($build) }
-$evidence = Wait-CiGreen $commit 0 $root
-if ($evidence.ciRun -ne '42' -or $evidence.ciReusedFrom) { throw 'Release should accept the completed full rerun.' }
-Write-Host 'ok   release accepts a completed full rerun with an earlier reuse receipt'
-Reset-Fixtures
-$script:ciRuns += @{ databaseId = 43; status = 'completed'; conclusion = 'failure' }
-Assert-Refuses 'release still refuses a newer red CI run' 'CI \(ci\.yml\) is failure'

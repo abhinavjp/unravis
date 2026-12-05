@@ -1037,7 +1037,8 @@ function Select-PinnedCommit([string[]]$Commits, $Runs, [switch]$LastGreen) {
 }
 
 function Get-CiEvidenceJson([string]$Repo, [string]$Path) {
-    $result = Invoke-GhApi @("repos/$Repo/$Path")
+    try { $result = Invoke-GhApi @("repos/$Repo/$Path") }
+    catch { throw "Could not read CI evidence from GitHub ($Path)." }
     if (-not $result.Ok -or $null -eq $result.Json) { throw "Could not read CI evidence from GitHub ($Path)." }
     return $result.Json
 }
@@ -1047,9 +1048,15 @@ function Get-CiTreeProof([string]$Repo, [string]$Run) {
     if ($list.artifacts -isnot [array] -or $list.total_count -ne $list.artifacts.Count) { throw "CI run $Run returned an invalid artifact list." }
     $proof = @($list.artifacts | Where-Object { $_.name -ceq 'tree-proof' })
     if ($proof.Count -eq 0) { return $null }
-    if ($proof.Count -ne 1 -or $proof[0].expired -isnot [bool] -or $proof[0].expired -or
-        [string]$proof[0].size_in_bytes -notmatch '^\d{1,5}$' -or $proof[0].size_in_bytes -lt 1 -or $proof[0].size_in_bytes -gt 32768) {
-        throw "CI run $Run has an ambiguous, expired or invalid tree-proof artifact."
+    if ($proof.Count -ne 1 -or $proof[0].expired -isnot [bool]) {
+        throw "CI run $Run has an ambiguous or invalid tree-proof artifact."
+    }
+    if ($proof[0].expired) {
+        Write-Host "CI run $Run tree-proof artifact expired. GitHub retains tree proofs for 14 days."
+        return $null
+    }
+    if ([string]$proof[0].size_in_bytes -notmatch '^\d{1,5}$' -or $proof[0].size_in_bytes -lt 1 -or $proof[0].size_in_bytes -gt 32768) {
+        throw "CI run $Run has invalid tree-proof artifact size metadata."
     }
     $temp = [IO.Path]::GetFullPath([IO.Path]::GetTempPath())
     $dir = [IO.Path]::GetFullPath((Join-Path $temp ('unravis-tree-proof-' + [guid]::NewGuid().ToString('N'))))
@@ -1074,41 +1081,74 @@ function Get-CiTreeProof([string]$Repo, [string]$Run) {
     }
 }
 
-# Returns the full source run ID when a green master run reused CI. A run with no artifact predates the proof or ran full CI.
+function Assert-CiFullJobs($Attempt, [string]$Run, [string]$Commit) {
+    if ($Attempt.jobs -isnot [array] -or $Attempt.total_count -ne $Attempt.jobs.Count) {
+        throw "CI run $Run returned an incomplete or invalid job list."
+    }
+    $heavyJobs = @('go-tests', 'go-race', 'package', 'package-checks', 'web', 'linux-tests', 'linux-lint', 'desktop-sidecar', 'powershell-syntax')
+    $matrix = @{ 'go-tests' = 4; 'go-race' = 4; 'linux-tests' = 4; 'desktop-sidecar' = 2 }
+    foreach ($name in $heavyJobs) {
+        $expected = 1
+        if ($matrix.ContainsKey($name)) { $expected = $matrix[$name] }
+        $jobs = @($Attempt.jobs | Where-Object { $_.name -ceq $name -or $_.name -clike "$name (*)" })
+        $names = @($jobs | Select-Object -ExpandProperty name -Unique)
+        $bad = @($jobs | Where-Object {
+            $_.status -cne 'completed' -or $_.conclusion -cne 'success' -or [string]$_.run_id -cne $Run -or $_.head_sha -cne $Commit
+        })
+        if ($jobs.Count -ne $expected -or $names.Count -ne $expected -or $bad.Count -ne 0) {
+            throw "CI run $Run needs successful $name jobs from this attempt without a reuse receipt. Tree proofs are retained for 14 days."
+        }
+    }
+}
+
+# Returns the full source run ID when a green master run reused CI.
 function Get-CiReuseEvidence([string]$Root, [string]$Repo, [string]$Run, [string]$Commit) {
     if ($Run -cnotmatch '^[1-9][0-9]{0,19}\z' -or $Commit -cnotmatch '^[0-9a-f]{40}\z') { throw 'Invalid CI run ID or release commit.' }
+    $current = Get-CiEvidenceJson $Repo "actions/runs/$Run"
+    if ([string]$current.id -cne $Run -or [string]$current.run_attempt -cnotmatch '^[1-9][0-9]*\z' -or
+        $current.status -cne 'completed' -or $current.conclusion -cne 'success' -or $current.path -cnotmatch '^\.github/workflows/ci\.yml(?:@.+)?$' -or
+        $current.head_sha -cne $Commit -or $current.event -cne 'push' -or $current.head_branch -cne 'master') {
+        throw "CI run $Run does not identify the successful master push and attempt."
+    }
+    $attemptPath = "actions/runs/$Run/attempts/$($current.run_attempt)/jobs?per_page=100"
     $proof = Get-CiTreeProof $Repo $Run
-    if ($null -eq $proof -or ($proof.full -eq $true -and -not $proof.PSObject.Properties['reused_from'])) { return $null }
+    if ($null -eq $proof) {
+        Assert-CiFullJobs (Get-CiEvidenceJson $Repo $attemptPath) $Run $Commit
+        return $null
+    }
+    if ($proof.full -eq $true -and -not $proof.PSObject.Properties['reused_from']) { return $null }
     $source = [string]$proof.reused_from
     if ($proof.full -ne $false -or $source -cnotmatch '^[1-9][0-9]{0,19}\z' -or $source -eq $Run) {
         throw "CI run $Run has an invalid reused_from value."
     }
-    $tree = & git -C $Root rev-parse "${Commit}^{tree}"
-    if ($LASTEXITCODE -ne 0 -or "$tree" -cnotmatch '^[0-9a-f]{40}$' -or $proof.tree -cne "$tree" -or $proof.commit -cne $Commit) {
+    try { $tree = & git -C $Root rev-parse "${Commit}^{tree}" 2>$null }
+    catch { throw 'Could not read the release commit tree from Git.' }
+    if ($LASTEXITCODE -ne 0 -or $tree -isnot [string] -or $tree -cnotmatch '^[0-9a-f]{40}\z' -or $proof.tree -cne $tree -or $proof.commit -cne $Commit) {
         throw "CI run $Run tree proof does not match the release commit $Commit."
     }
-    $base = & git -C $Root rev-parse "${Commit}^1"
-    if ($LASTEXITCODE -ne 0 -or "$base" -cnotmatch '^[0-9a-f]{40}$' -or $proof.base -cne "$base") {
+    try { $base = & git -C $Root rev-parse "${Commit}^1" 2>$null }
+    catch { throw 'Could not read the release commit first parent from Git.' }
+    if ($LASTEXITCODE -ne 0 -or $base -isnot [string] -or $base -cnotmatch '^[0-9a-f]{40}\z' -or $proof.base -cne $base) {
         throw "CI run $Run tree proof does not match the release commit's lint base."
     }
-    $current = Get-CiEvidenceJson $Repo "actions/runs/$Run"
-    if ([string]$current.id -cne $Run -or [string]$proof.run_id -cne $Run -or $proof.run_attempt -lt 1 -or
-        $current.status -cne 'completed' -or $current.conclusion -cne 'success' -or $current.path -cnotmatch '^\.github/workflows/ci\.yml(?:@.+)?$' -or
-        $current.head_sha -cne $Commit -or $current.event -cne 'push' -or $current.head_branch -cne 'master' -or
+    if ([string]$proof.run_id -cne $Run -or [string]$proof.run_attempt -cnotmatch '^[1-9][0-9]*\z' -or
         $proof.event -cne 'push' -or $proof.ref -cne 'refs/heads/master') {
         throw "CI run $Run tree proof does not identify the successful master push and attempt."
     }
     if ($current.run_attempt -gt $proof.run_attempt) {
         # An all-jobs rerun with reuse disabled can leave the earlier receipt behind. The current attempt
         # must itself have passed build with the reuse step skipped. An inherited build proves nothing here.
-        $attempt = Get-CiEvidenceJson $Repo "actions/runs/$Run/attempts/$($current.run_attempt)/jobs?per_page=100"
+        $attempt = Get-CiEvidenceJson $Repo $attemptPath
         $build = @($attempt.jobs | Where-Object {
             $_.name -ceq 'build' -and $_.status -ceq 'completed' -and $_.conclusion -ceq 'success' -and
             [string]$_.run_id -ceq $Run -and $_.head_sha -ceq $Commit
         })
         $verify = @($build | ForEach-Object { $_.steps } | Where-Object { $_.name -ceq 'Verify reused CI or write full CI tree proof' })
         if ($attempt.jobs -is [array] -and $attempt.total_count -eq $attempt.jobs.Count -and
-            $build.Count -eq 1 -and $verify.Count -eq 1 -and $verify[0].conclusion -ceq 'skipped') { return $null }
+            $build.Count -eq 1 -and $verify.Count -eq 1 -and $verify[0].conclusion -ceq 'skipped') {
+            Assert-CiFullJobs $attempt $Run $Commit
+            return $null
+        }
     }
     if ($current.run_attempt -ne $proof.run_attempt) { throw "CI run $Run tree proof is from a different attempt." }
     $original = Get-CiTreeProof $Repo $source
@@ -1135,6 +1175,28 @@ function Get-CiReuseEvidence([string]$Root, [string]$Repo, [string]$Run, [string
     if ($sourceCommit.sha -cne $original.commit -or $sourceCommit.tree.sha -cne "$tree" -or
         $parents.Count -eq 0 -or $parents[0].sha -cne "$base" -or (-not $sourcePush -and -not $sourcePr)) {
         throw "Full CI run $source does not identify the checked-out commit and tree."
+    }
+    if ($sourcePr) {
+        if ($runInfo.head_repository.full_name -cne $Repo -or [string]$runInfo.head_sha -cnotmatch '^[0-9a-f]{40}\z') {
+            throw "Full CI run $source has a different or missing PR head repository or an invalid head SHA."
+        }
+        try {
+            $shallow = & git -C $Root rev-parse --is-shallow-repository 2>$null
+            if ($LASTEXITCODE -ne 0) { throw 'Could not read repository history.' }
+            $history = @()
+            if ($shallow -ceq 'true') { $history = @('--unshallow') }
+            & git -C $Root --no-replace-objects fetch --quiet --no-tags --no-write-fetch-head @history origin $base $runInfo.head_sha 2>$null | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw 'Could not fetch PR history.' }
+            if ($history.Count) {
+                $stillShallow = & git -C $Root rev-parse --is-shallow-repository 2>$null
+                if ($LASTEXITCODE -ne 0 -or $stillShallow -cne 'false') { throw 'PR history is incomplete.' }
+            }
+            $mergeTree = & git -C $Root --no-replace-objects merge-tree --write-tree $base $runInfo.head_sha 2>$null
+            if ($LASTEXITCODE -ne 0) { throw 'Could not merge PR history.' }
+        } catch { throw "Full CI run $source PR merge tree could not be fetched or recomputed." }
+        if ($mergeTree -isnot [string] -or $mergeTree -cne $original.tree -or $mergeTree -cne $tree) {
+            throw "Full CI run $source has a different recomputed PR merge tree."
+        }
     }
     return $source
 }

@@ -131,37 +131,61 @@ for (const [job, env] of Object.entries(splitJobs)) {
   }
 }
 
-// Execute the real Bash verdict: every new result rejects failure, cancellation and unexpected skipping.
+// Execute the real Bash verdicts, including the extra job results used only for reuse.
 const bash = process.platform === 'win32' ? path.join(process.env.ProgramFiles ?? 'C:/Program Files', 'Git/bin/bash.exe') : 'bash'
-function testVerdict(step, normalJobs, goJobs, alwaysJobs) {
-  const lines = ciText.replaceAll('\r\n', '\n').split('\n')
+function testVerdict(text, step, normalJobs, goJobs, reuseSkippedJobs = [], reuseSuccessJobs = []) {
+  const lines = text.replaceAll('\r\n', '\n').split('\n')
   const start = lines.indexOf(`      - name: ${step}`) + 3
   const end = lines.findIndex((line, i) => i > start && line && !line.startsWith('          '))
   const gateScript = lines.slice(start, end).map(l => l.replace(/^ {10}/, '')).join('\n')
   const results = (jobs, value) => Object.fromEntries(jobs.map(job => [job, value]))
-  const passed = results([...normalJobs, ...goJobs, ...alwaysJobs], 'success')
+  const passed = results([...normalJobs, ...goJobs], 'success')
   const skipped = results([...normalJobs, ...goJobs], 'skipped')
-  const baseEnv = { CHANGES: 'success', CODE: 'true', RUN_GO: 'true', REUSE: '', ...passed }
+  const reuseSkipped = results([...normalJobs, ...goJobs, ...reuseSkippedJobs], 'skipped')
+  const reuse = { REUSE: 'true', ...reuseSkipped, ...results(reuseSuccessJobs, 'success') }
+  const baseEnv = { CHANGES: 'success', CODE: 'true', RUN_GO: 'true', REUSE: '',
+    ...passed, ...results([...reuseSkippedJobs, ...reuseSuccessJobs], 'success') }
   const cases = [
     [{}, true], [{ CODE: 'false', ...skipped }, true],
-    [{ RUN_GO: 'false', ...results(goJobs, 'skipped') }, true], [{ REUSE: 'true', ...skipped }, true],
+    [{ RUN_GO: 'false', ...results(goJobs, 'skipped') }, true], [reuse, true],
   ]
   for (const job of ['CHANGES', ...Object.keys(passed)]) {
     for (const state of ['failure', 'cancelled', 'skipped', '']) cases.push([{ [job]: state }, false])
   }
-  for (const job of Object.keys(skipped)) {
-    for (const state of ['failure', 'cancelled', 'success', '']) cases.push([{ REUSE: 'true', ...skipped, [job]: state }, false])
+  for (const job of Object.keys(reuseSkipped)) {
+    for (const state of ['failure', 'cancelled', 'success', '']) cases.push([{ ...reuse, [job]: state }, false])
+  }
+  for (const job of [...reuseSkippedJobs, ...reuseSuccessJobs]) {
+    for (const state of ['failure', 'cancelled', 'skipped', '']) cases.push([{ [job]: state }, true])
+  }
+  for (const job of reuseSuccessJobs) {
+    for (const state of ['failure', 'cancelled', 'skipped', '']) cases.push([{ ...reuse, [job]: state }, false])
   }
   const script = cases.map(([overrides, pass], i) => {
     const env = { ...baseEnv, ...overrides }
     return `if (\n${Object.entries(env).map(([k, v]) => `${k}='${v}'`).join('\n')}\n${gateScript}\n); then actual=0; else actual=1; fi\n[ "$actual" = "${pass ? 0 : 1}" ] || { echo 'verdict case ${i} failed'; exit 1; }`
   }).join('\n')
-  const verdict = spawnSync(bash, ['-s'], { input: script, encoding: 'utf8' })
-  assert.equal(verdict.status, 0, `${step}: ${verdict.error ?? ''}\n${verdict.stdout}\n${verdict.stderr}`)
+  return spawnSync(bash, ['-s'], { input: script, encoding: 'utf8' })
 }
 const envName = job => job.toUpperCase().replaceAll('-', '_')
-testVerdict('Every gate passed', heavyJobs.filter(job => !GO_JOBS.includes(job)).map(envName), GO_JOBS.map(envName), ['LINUX_GATES'])
-testVerdict('Every Linux gate passed', ['LINT'], ['TESTS'], [])
+const advisory = ['desktop-sidecar', 'linux-lint', 'linux-tests', 'powershell-syntax']
+const buildGo = GO_JOBS.filter(job => !advisory.includes(job))
+const buildVerdict = text => testVerdict(text, 'Every gate passed',
+  heavyJobs.filter(job => !advisory.includes(job) && !buildGo.includes(job)).map(envName),
+  buildGo.map(envName), advisory.map(envName), ['LINUX_GATES'])
+for (const verdict of [buildVerdict(ciText), testVerdict(ciText, 'Every Linux gate passed', ['LINT'], ['TESTS'])]) {
+  assert.equal(verdict.status, 0, `${verdict.error ?? ''}\n${verdict.stdout}\n${verdict.stderr}`)
+}
+for (const [from, to] of [
+  ['"desktop-sidecar=$DESKTOP_SIDECAR:skipped" ', ''],
+  ['"${extra[@]}"; do', '"${extra[@]}" "powershell-syntax=$POWERSHELL_SYNTAX:$want"; do'],
+]) {
+  const mutant = ciText.replace(from, to)
+  assert.notEqual(mutant, ciText)
+  const verdict = buildVerdict(mutant)
+  assert.equal(verdict.status, 1, from)
+  assert.match(verdict.stdout, /verdict case \d+ failed/, from)
+}
 
 // Also run the split-step and refresh guards wherever this existing CI wiring self-test runs.
 await import('./test-ci-package.mjs')

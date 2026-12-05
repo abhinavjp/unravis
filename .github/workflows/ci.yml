@@ -556,7 +556,7 @@ jobs:
 
   build:
     # THE REQUIRED CHECK. Branch protection asks for a check named `build`; keep this job id and no `name:`.
-    # It checks every heavy job, with the expected skips for notes, Go selection or verified reuse.
+    # The usual gate covers web, Go and package jobs. Reuse also requires the other heavy jobs to have skipped.
     needs: [changes, web, go-tests, go-race, package, package-checks, desktop-sidecar, linux-lint, linux-tests, linux-gates, powershell-syntax]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
@@ -591,9 +591,13 @@ jobs:
           if [ "$CODE" = "true" ]; then
             if [ "$RUN_GO" = "true" ]; then wantgo=success; elif [ "$RUN_GO" = "false" ]; then wantgo=skipped; else echo "::error::The changes job gave no run_go answer ('$RUN_GO')."; exit 1; fi
           fi
-          if [ "$REUSE" = "true" ]; then want=skipped; wantgo=skipped; fi
+          extra=()
+          if [ "$REUSE" = "true" ]; then
+            want=skipped; wantgo=skipped
+            extra=("desktop-sidecar=$DESKTOP_SIDECAR:skipped" "linux-lint=$LINUX_LINT:skipped" "linux-tests=$LINUX_TESTS:skipped" "linux-gates=$LINUX_GATES:success" "powershell-syntax=$POWERSHELL_SYNTAX:skipped")
+          fi
           bad=0
-          for pair in "web=$WEB:$want" "go-tests=$GO_TESTS:$wantgo" "go-race=$GO_RACE:$wantgo" "package=$PACKAGE:$want" "package-checks=$PACKAGE_CHECKS:$want" "desktop-sidecar=$DESKTOP_SIDECAR:$want" "linux-lint=$LINUX_LINT:$want" "linux-tests=$LINUX_TESTS:$wantgo" "linux-gates=$LINUX_GATES:success" "powershell-syntax=$POWERSHELL_SYNTAX:$want"; do
+          for pair in "web=$WEB:$want" "go-tests=$GO_TESTS:$wantgo" "go-race=$GO_RACE:$wantgo" "package=$PACKAGE:$want" "package-checks=$PACKAGE_CHECKS:$want" "${extra[@]}"; do
             w="${pair##*:}"; pair="${pair%:*}"
             if [ "${pair#*=}" != "$w" ]; then echo "::error::${pair%%=*} is ${pair#*=}, expected $w."; bad=1; fi
           done
@@ -633,7 +637,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 1
-          persist-credentials: false
+          # Re-verification fetches the PR head and its history from origin.
+          persist-credentials: ${{ needs.changes.outputs.reuse == 'true' }}
 
       - name: Verify reused CI or write full CI tree proof
         if: ${{ steps.tree_checkout.outcome == 'success' }}
