@@ -14,9 +14,10 @@ export function timings(text) {
     try { e = JSON.parse(line) } catch { continue }
     if (!e || e.Test || !e.Package || typeof e.Elapsed !== 'number') continue
     if (e.Action !== 'pass' && e.Action !== 'fail') continue
-    out[e.Package] = Math.round(e.Elapsed * 10) / 10
+    // Multiple part runs in this shard add; refresh-go-weights adds the shard artifacts.
+    out[e.Package] = (out[e.Package] ?? 0) + e.Elapsed
   }
-  return out
+  return Object.fromEntries(Object.entries(out).map(([p, seconds]) => [p, Math.round(seconds * 10) / 10]))
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
