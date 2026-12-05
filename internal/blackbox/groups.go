@@ -51,6 +51,8 @@ type GroupDeps struct {
 	// PIDs and creation times). Optional; the sqlHost group re-reads the PDH object
 	// list only when it changes, not on every process change.
 	SQLProcessSig func() uint64
+	// Diag is the diagnostics log. Optional: nil writes nothing. The Redis and Mongo groups use it for one line per state change.
+	Diag *DiagLog
 }
 
 // Group is one counter group with at most one read in flight.

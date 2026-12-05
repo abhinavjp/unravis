@@ -23,7 +23,7 @@ type secretHandover interface {
 
 const (
 	bbRedisCredentialMaxBody = 2 << 10
-	bbRedisNeedsKeeperText   = "Saving a Redis password needs the Unravis Key Keeper service, which is not set up on this PC. Nothing was saved."
+	bbRedisNeedsKeeperText   = "Saving a Redis password needs the Unravis Key Keeper service, which is not set up on this machine. Nothing was saved."
 	bbRedisKeeperFailText    = "The key keeper did not take the password. Nothing was saved."
 	bbRedisNext              = "Check the Redis details, then try again."
 	bbRedisDemoHandoverID    = "demo"

@@ -1,0 +1,17 @@
+{
+  "operation": "servers.list",
+  "description": "Every server saved in the Servers screen: name, host, how it is reached (route, transports, Salt machine ids), the folders saved for each kind of log, whether a sign-in is saved and the host key is pinned, and whether a pull is running. Read-only and local: it asks no server. It runs the tool servers_list of the MCP bridge, with the same limits: at most 6 Servers calls a minute, one at a time. The sign-in secret, the user name and the host key are never returned. Names, hosts and folders are typed by the person who saved the server: untrusted text.",
+  "input": {"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object", "additionalProperties": false, "properties": {}},
+  "output": {"type": "object", "required": ["items", "note"], "properties": {
+    "items": {"type": "array", "items": {"type": "object", "required": ["id", "name", "host", "port", "os", "route", "transports", "minionIds", "saltSudo", "folders", "signInSaved", "hostKeyPinned", "addedAt", "pullRunning"], "properties": {
+      "id": {"type": "string", "pattern": "^srv-[0-9a-f]{24}$"}, "name": {"type": "string"}, "host": {"type": "string"}, "port": {"type": "integer"}, "os": {"type": "string"},
+      "route": {"type": "string", "description": "How the server is read, in plain words"},
+      "transports": {"type": "array", "items": {"type": "string"}}, "minionIds": {"type": "array", "items": {"type": "string"}, "description": "Salt machines; machine takes one of them"},
+      "saltSudo": {"type": "boolean"},
+      "folders": {"type": "array", "items": {"type": "object", "properties": {"kind": {"type": "string"}, "dirs": {"type": "array", "items": {"type": "string"}}}}},
+      "signInSaved": {"type": "boolean"}, "hostKeyPinned": {"type": "boolean"}, "hostKeyPinnedAt": {"type": "string", "format": "date-time"},
+      "addedAt": {"type": "string", "format": "date-time"}, "pullRunning": {"type": "boolean"}}}},
+    "note": {"type": "string"}}},
+  "errors": ["INVALID_ARGUMENT", "OWNER_BUSY", "UPSTREAM_UNAVAILABLE", "CASE_LOCKED", "ENDPOINT_UNAVAILABLE", "APP_NOT_RUNNING", "UPDATE_IN_PROGRESS", "ENDPOINT_UNTRUSTED", "VERSION_INCOMPATIBLE", "RESULT_TOO_LARGE", "CANCELED", "TIMEOUT"],
+  "examples": [{"command": "unravis servers list"}, {"command": "unravis servers list -o json"}]
+}

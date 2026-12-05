@@ -67,7 +67,7 @@ test('SRC-04: saved connections show two rows, no password text, the counters an
   await expect(rows.nth(1)).toContainText('Demo MongoDB');
   await expect(block.getByText('password saved')).toHaveCount(2);
   await expect(rows.getByText('Not tested')).toHaveCount(2);
-  await expect(block).toContainText('1 of 20 SQL Server connections saved.');
+  await expect(block).toContainText('1 of 40 SQL Server connections saved.');
   await expect(block).toContainText('1 MongoDB connection saved.');
   for (const b of ['+ SQL Server', '+ MongoDB']) await expect(block.getByRole('button', { name: b, exact: true }), b).toBeVisible();
   for (const name of ['Demo SQL Server', 'Demo MongoDB']) {

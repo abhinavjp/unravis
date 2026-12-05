@@ -79,3 +79,53 @@ func TestSQLReasonSayHasOneSentencePerClosedWord(t *testing.T) {
 		}
 	}
 }
+
+// The denied latch says what it knows: login keeps the grant sentence, no reason says so, every other closed word names itself,
+// and free text never reaches the sentence.
+func TestDescribeSQLDeniedSaysTheReason(t *testing.T) {
+	denied := func(reason string) SQLWords {
+		return DescribeSQL(SvcRunning, nil, SQLStatus{State: "denied", Failures: 1, Reason: reason})
+	}
+	w := denied("login")
+	if w.Say != "SQL refused the login. Run the grant in SSMS, then enable-sql." || !w.ShowGrant || w.Next != "enable-sql" {
+		t.Errorf("login: %+v", w)
+	}
+	w = denied("")
+	if !strings.Contains(w.Say, "no reason saved") || !w.ShowGrant || w.Next != "enable-sql" || w.State != SQLWordNeedsGrant {
+		t.Errorf("empty: %+v", w)
+	}
+	for _, r := range bbsql.FailReasons {
+		if r == bbsql.ReasonLogin {
+			continue
+		}
+		w = denied(r)
+		if !strings.Contains(w.Say, "(reason "+r+")") || !strings.Contains(w.Say, SQLReasonSay(r)) || w.ShowGrant != (r == bbsql.ReasonRights) || w.Next != "enable-sql" {
+			t.Errorf("%s: %+v", r, w)
+		}
+	}
+	w = denied("C:/secret/path")
+	if strings.Contains(w.Say, "secret") || !strings.Contains(w.Say, "(reason other)") {
+		t.Errorf("free text: %q", w.Say)
+	}
+	if !strings.Contains(SQLReasonSay("rights"), "more rights than it allows") {
+		t.Errorf("rights say: %q", SQLReasonSay("rights"))
+	}
+	for _, r := range append([]string{"", "secret"}, bbsql.FailReasons...) {
+		if n := len([]rune(denied(r).Say)); n >= 300 {
+			t.Errorf("say for %q is %d runes", r, n)
+		}
+	}
+}
+
+func TestDescribeSQLCarriesCodeAndTime(t *testing.T) {
+	at := time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC)
+	w := DescribeSQL(SvcRunning, nil, SQLStatus{State: "denied", Reason: "rights", Code: "too-many-rights", FailedAt: &at})
+	b, _ := json.Marshal(w)
+	if !strings.Contains(string(b), `"code":"too-many-rights"`) || !strings.Contains(string(b), `"failedAt":"2026-12-02T09:00:00Z"`) {
+		t.Errorf("%s", b)
+	}
+	b, _ = json.Marshal(DescribeSQL(SvcRunning, nil, SQLStatus{State: "off"}))
+	if strings.Contains(string(b), "code") || strings.Contains(string(b), "failedAt") {
+		t.Errorf("empty code/time must be omitted: %s", b)
+	}
+}

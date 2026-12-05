@@ -119,6 +119,9 @@ func TestCompareStreakCountsPullRequestsInARowNewestFirst(t *testing.T) {
 	if rep.Streak != 15 || rep.GateMet || rep.Disagree != 1 {
 		t.Fatalf("streak %d met %v disagree %d", rep.Streak, rep.GateMet, rep.Disagree)
 	}
+	if rep.StreakByBase["develop"] != 15 {
+		t.Fatalf("per base streak %v", rep.StreakByBase)
+	}
 	// a local-only pull request neither counts nor breaks it
 	idx = append(idx, localPR(26, shaN(26), "success", 26))
 	rep = compareOnly(t, idx, &FakeCompareSource{Results: results}, 100)
@@ -464,5 +467,31 @@ func TestCompareTrustRefusalIsNotADisagreement(t *testing.T) {
 	src := &FakeCompareSource{Results: map[string]GHChecks{shaN(2): {Runs: []GHCheck{run("quick-gate", "completed", "success")}}}}
 	if r := rowFor(t, compareOnly(t, []IndexEntry{e}, src, 30), 2); r.Verdict != VerdictDisagree {
 		t.Fatalf("an ordinary failure must still disagree, got %q", r.Verdict)
+	}
+}
+
+func TestCompareStreakIsAlsoKeptPerBaseBranch(t *testing.T) {
+	var idx []IndexEntry
+	results := map[string]GHChecks{}
+	for i := 1; i <= 6; i++ {
+		e := localPR(i, shaN(i), "success", i)
+		if i%2 == 0 {
+			e.BaseRef = "master"
+		}
+		idx = append(idx, e)
+		results[shaN(i)] = GHChecks{Runs: []GHCheck{run("quick-gate", "completed", "success")}}
+	}
+	// the newest master pull request (6) disagrees; master closes, develop does not
+	results[shaN(6)] = GHChecks{Runs: []GHCheck{run("quick-gate", "completed", "failure")}}
+	n := StatusNaming{Gates: []GateRule{
+		{Kind: KindPR, Branch: "develop", Workflow: "quick.yml", Context: "quick-gate"},
+		{Kind: KindPR, Branch: "master", Workflow: "quick.yml", Context: "quick-gate"},
+	}}
+	rep, err := Compare(context.Background(), CompareOptions{Repo: "o/r", Index: idx, Source: &FakeCompareSource{Results: results}, Naming: n, Limit: 100, Now: func() time.Time { return cmpT0 }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.StreakByBase["develop"] != 3 || rep.StreakByBase["master"] != 0 || rep.Streak != 0 {
+		t.Fatalf("by base %v overall %d", rep.StreakByBase, rep.Streak)
 	}
 }

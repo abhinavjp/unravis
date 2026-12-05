@@ -322,7 +322,7 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 	keeperPipe := fs.String("keeper-pipe", "", "the key keeper's pipe the login is fetched from (setup-sql, with --login-handover)")
 	credStdin := fs.Bool("credential-stdin", false, "read the Redis user and password as JSON from standard input (set-redis-password)")
 	secretHandover := fs.String("secret-handover", "", "one-time id of a typed Redis secret the key keeper holds (set-redis-password)")
-	mongoAddress := fs.String("mongo-address", "", "the Mongo address on this PC, host:port, without user or password (set-mongo-credentials)")
+	mongoAddress := fs.String("mongo-address", "", "the Mongo address on this machine, host:port, without user or password (set-mongo-credentials)")
 	authDB := fs.String("auth-db", "", "the Mongo authentication database, admin when empty (set-mongo-credentials)")
 	acceptWide := fs.Bool("accept-wide", false, "accept a Mongo user with more rights than read-only (set-mongo-credentials)")
 	windowsSignin := fs.Bool("windows-signin", false, "use Windows sign-in, not a saved SQL login (setup-sql)")
@@ -615,6 +615,9 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		text := w.Say
 		if line := blackbox.SQLReasonSay(w.Reason); line != "" {
 			text += "\nLast failed connect: " + w.Reason + ". " + line
+		}
+		if w.Code != "" || w.FailedAt != nil {
+			text += "\n" + sqlLastFailureLine(w)
 		}
 		if w.Next != "" {
 			text += "\nNext: unravis-blackbox " + w.Next
@@ -927,4 +930,19 @@ func configShowText(cfg blackbox.Config, states []blackbox.CollectorState) strin
 		fmt.Fprintf(&b, "  %-18s %-8s %-12s every %3d s  %s\n", s.ID, s.Kind, state, s.EverySec, s.Title)
 	}
 	return strings.TrimRight(b.String(), "\n")
+}
+
+// sqlLastFailureLine prints the last SQL failure from fixed words only: the public code, the reason word and the UTC time.
+func sqlLastFailureLine(w blackbox.SQLWords) string {
+	var parts []string
+	if w.Code != "" {
+		parts = append(parts, w.Code)
+	}
+	if w.Reason != "" {
+		parts = append(parts, "reason "+w.Reason)
+	}
+	if w.FailedAt != nil {
+		parts = append(parts, w.FailedAt.UTC().Format(time.RFC3339))
+	}
+	return "last failure: " + strings.Join(parts, ", ")
 }

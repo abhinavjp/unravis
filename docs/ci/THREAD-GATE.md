@@ -74,8 +74,43 @@ Check these first; they are where the 277 failures came from. Read the pull requ
 - [ ] No timing test: no `time.Sleep` to order events, no `time.Since` budget under about 1 s.
 - [ ] `go.mod` and `go.sum` changed together, and tidy.
 - [ ] The pull request targets `develop`, and the pull request body has the gate evidence.
+- [ ] **Reachable** (docs/BACKLOG.md, "Definition of done: reachable"): what this PR builds can be reached from the home screen by clicks, the PR body gives the click path (or the CLI or MCP call), and a Playwright test that starts at the home screen follows it. A backend-only slice is labelled `backend only`, is not ticked, and no What's new note or release note lists it as a feature. A new route, MCP tool, capability or collector has its entry in `docs/ui/entrypoints.json`.
+- [ ] **Grouped feature:** a PR for one part of a split feature (backend, prototype, UI) has the same `Group:` in the BACKLOG as the others, and stays on a feature branch or behind an off-by-default flag (`Flag:`) until every part is ready. It is not merged to develop as a lone backend with a What's new note.
+- [ ] **Parity** (owner rule 2026-12-03): a new or changed UI feature, screen, control or flow has its CLI, MCP and Code mode equivalent in this PR, or the "## Parity" section of the pull request body gives a written reason (`no: ...`) or a backlog item (`later: BL-...`) that the reviewer accepts. A reason like "not needed" is not accepted: the RC Agent and other tools can only do what the CLI, MCP and Code mode can do. A new `/api` route has its line in `internal/server/testdata/parity-routes.txt`. CI checks the section exists (`tools/ci/check-parity-answer.mjs`); the reviewer checks it is true: the named command, tool or binding exists and does what the screen does.
+- [ ] **Flow continuity** (owner rule 2026-12-04): after any save or connect, the next step must show what happens next and let the user finish without going back. A UI PR that adds or changes a save, connect or setup flow has a Playwright check that counts clicks per area (next choice reachable with 0 extra clicks after Save, finished in 1) and fails if the user has to return to the card list. The final report after the Playwright run lists those click counts.
+- [ ] **No dead ends** (owner rule 2026-12-04): a UI PR that adds or changes a connection, sign-in or failure state has a Playwright check that every failed state offers the targeted fix and "Change the whole connection", that the full form opens in place, that a good save lands on the next choice with Done, and a sweep over every card in every state (This PC and another server) that finds no screen without a way forward. The final report after the Playwright run lists the sweep totals.
+- [ ] **Self-documenting** (owner rule 2026-12-03): every new CLI command has a Short line, an example and a usage line on each flag; every new MCP tool and input has a description; the Code mode typings come from those descriptions. The tests `TestEveryCommandIsSelfDocumenting` and `TestEveryToolIsSelfDocumenting` fail a new gap. The reviewer reads the help as a stranger would: could an AI use the command from `--help` alone? Never add a line to a `*-debt.txt` file to make the test pass.
 
 Findings are labelled MUST (red on CI or breaks Windows) or SHOULD. A reviewer does not re-run the whole gate; one `windows-risk.mjs` run and the evidence lines are enough.
+
+## 4a. Completeness: does a person reach this?
+A ticked backlog item needs an entry point, a click path, a named test and a verified tag; a new route, MCP tool, CLI command or collector needs a caller or entry; backend-only work is never "done". `bash tools/ci/prepush.sh` step 13 and the `ci-tools` job run `tools/completeness/check.mjs`; only new gaps block, and the baseline may grow only with the PR label `gate-change`. Details: docs/ci/COMPLETENESS-GATES.md.
+A web UI change also needs its parity answer (CLI, MCP, Code mode): `tools/ci/check-parity-answer.mjs`, "Parity" in docs/ci/COMPLETENESS-GATES.md.
+## 4b. Every button is clicked
+
+The owner found Blackbox "Fix" and "Set it up" buttons that led to the wrong place (a Servers screen, a drawer hidden behind a modal). The screen rendered, so every older gate was green. A button nobody clicked in a test can be wrong and nobody finds out. This gate makes that impossible to ship.
+
+**The rule:** every button, link and clickable element in the watched screens needs (1) a stable `data-*` hook and (2) a Playwright spec that clicks it and then checks what happened.
+
+**What is watched.** `WATCHED` at the top of `tools/ci/check-button-coverage.mjs`: `Blackbox*.svelte`, `blackboxCheck/`, `ConnectionsDrawer.svelte`, `sources/` and `wizard/`. To watch more screens, add a folder, a file or a file-name prefix there, run `node tools/ci/check-button-coverage.mjs`, and put what it lists on the allow list in the same change.
+
+**The hook convention.** Give the control one of: `data-testid="bb-place-open"`, `data-check-fix`, `data-card-action="fix"`, `data-fix-kind`, `data-act="open"` (any `data-*` that names the control; `data-tone`, `data-state`, `data-tour` and the other state attributes do not count, the full list is `NON_HOOK_ATTRS`). A control with no hook is "unaddressable": the gate fails it by name (`file::tag text`).
+
+**What counts as "clicked".** A file in `tools/e2e/specs/` that names the hook next to a `.click(`, with an `expect(` within 12 lines after it. Or a manifest line the click-matrix spec carries: `// covers: data-check-fix, data-testid=bb-place-open` (use it only where a loop clicks controls the text search cannot see; the line is checked, a name that no control has fails). Looking at a control (`toBeVisible`) is not clicking it.
+
+**The allow list** is `tools/ci/button-coverage-allow.json`: `{hook, reason, backlogId}` for every gap known when the gate landed (backlog item BBMX-1). It may only shrink. CI compares it with the develop tip (`--check-allow --base HEAD^1`); an added entry fails unless the pull request has the label `gate-change`. The way to make a red control green is a hook and a click test, never a new entry. When a control gets covered its entry is stale and the gate prints a note; remove it with `node tools/ci/check-button-coverage.mjs --prune-allow`.
+Note: the entry for a control with no hook is named after its text (`file::button Cancel`). Changing that text looks like a new entry, which counts as growth. Give the control a hook instead; that is the fix the gate wants anyway.
+
+**How to add a control.**
+1. Put a `data-testid` (or a `data-*` from the list above) on it.
+2. In a spec, click it and `expect` what the person sees next: `await page.getByTestId('bb-place-open').click(); await expect(page.getByTestId('bb-place-panel')).toBeVisible();`. The check must be about where the button leads, not that the button exists.
+3. Run `node tools/ci/check-button-coverage.mjs`. `--list` prints every control with its hook; `--json` prints the full result.
+
+**Run-time half.** `tools/e2e/support/enumerateControls.ts` lists the visible controls on a real page and keeps score (`ClickTally`), so the click-matrix spec `tools/e2e/specs/bb-click-matrix.spec.ts` fails when it saw a control in some state and never clicked it.
+
+**Release gate.** The click matrix is backlog item BBMX-1, run by the completeness R4 mechanism (the spec must contain the id `BBMX-1` in its test titles and pass). `Promote-Develop.ps1` and the `Release.ps1` preflight run it (`Get-ClickMatrixVerdict`) and refuse when the spec is missing, has no `BBMX-1` test, cannot run, or is red (exit 7 from promote). `-CheckOnly` and a dry run report it and go on.
+
+CI: `test-button-coverage.mjs` (self-test) and the "Every button is clicked" step of the Fast gate's `ci-tools` job; `prepush.sh` step 13 runs both checks.
 
 ## 5. Block to paste into a thread's instructions
 

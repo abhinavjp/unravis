@@ -22,6 +22,7 @@ import (
 	"api-audit-explorer/internal/blackbox"
 	"api-audit-explorer/internal/dbhealth"
 	"api-audit-explorer/internal/history"
+	"api-audit-explorer/internal/redisconn"
 	"api-audit-explorer/internal/sealedfile"
 	"api-audit-explorer/internal/sqlaccess"
 	"api-audit-explorer/internal/sqlconn"
@@ -229,8 +230,12 @@ func newHarness(t *testing.T, limits map[string]int) *harness {
 	if err != nil {
 		t.Fatal(err)
 	}
+	redis, err := redisconn.New(filepath.Join(dir, "redisconnections.dat"), xorProtector{})
+	if err != nil {
+		t.Fatal(err)
+	}
 	h := &harness{t: t, runner: &fakeRunner{}, log: &syncBuffer{}, wire: &syncBuffer{}, hosted: &hostedFactory{}, l: NewMemoryListener(), done: make(chan struct{})}
-	h.backend = &Backend{SQL: sql, Mongo: mongo, BB: bb, Runner: h.runner, Audit: NewAuditHost(h.hosted.make)}
+	h.backend = &Backend{SQL: sql, Redis: redis, Mongo: mongo, BB: bb, Runner: h.runner, Audit: NewAuditHost(h.hosted.make)}
 	if limits == nil {
 		limits = map[string]int{classRead: 10000, classWrite: 10000, classReach: 10000, classBlob: 10000, classAudit: 10000}
 	}
@@ -255,7 +260,7 @@ func (h *harness) stop() {
 // noSecrets fails when a secret appears in what the keeper sent back or in its audit log.
 func (h *harness) noSecrets() {
 	h.t.Helper()
-	for _, s := range []string{sqlSecret, mongoSecret, bbSecret} {
+	for _, s := range []string{sqlSecret, mongoSecret, bbSecret, redisSecret} {
 		if strings.Contains(h.wire.String(), s) {
 			h.t.Fatalf("a keeper answer carried the secret %q", s)
 		}

@@ -621,3 +621,50 @@ func TestRunPRUnchangedBaseStillRuns(t *testing.T) {
 		t.Fatalf("%v %+v\n%s", err, res, console.String())
 	}
 }
+
+// TestRunPRPromotionFromATrustedBaseRunsItsOwnDefinition: a promotion (the owner's pull request whose head is
+// itself a trusted base branch) runs the pull request's own definition even when the branch holds other
+// accounts' commits and pushes, because this PC has already run that exact commit on its push to the branch (a head with no push run here keeps the checks). A branch that is
+// not a trusted base, a fork and a collaborator's pull request keep the base definition.
+func TestRunPRPromotionFromATrustedBaseRunsItsOwnDefinition(t *testing.T) {
+	needBash(t)
+	o := newOrigin(t)
+	others := []PRCommit{{SHA: strings.Repeat("a", 40), AuthorLogin: "dependabot[bot]", CommitterLogin: "web-flow"}}
+	for name, tc := range map[string]struct {
+		head, author string
+		fork         bool
+		unpushed     bool
+		wantPR       bool
+	}{
+		"owner, head is a trusted base":                   {head: "develop", author: "acme", wantPR: true},
+		"owner, head is a trusted base never pushed here": {head: "develop", author: "acme", unpushed: true},
+		"owner, head is an ordinary branch":               {head: "feature", author: "acme", wantPR: false},
+		"owner, head is a trusted base but a fork":        {head: "develop", author: "acme", fork: true},
+		"collaborator, head is a trusted base":            {head: "develop", author: "alice"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			pr := okPR(o, 3, o.evil, tc.author)
+			pr.HeadRef, pr.IsFork = tc.head, tc.fork
+			h := &fakeHost{pr: pr, commits: others, pusher: "dependabot[bot]", collabs: []string{"alice"}}
+			opts, console := prOptions(t, o, h)
+			opts.TrustedBases = []string{"develop", "master"}
+			if !tc.unpushed {
+				_ = opts.Store.AppendIndex(IndexEntry{RunID: "push-1", Event: "push", Repo: opts.Repo, HeadRef: pr.HeadRef, HeadSHA: pr.HeadSHA}, nil)
+			}
+			res, err := RunPR(context.Background(), opts)
+			if err != nil {
+				t.Fatalf("%v\n%s", err, console.String())
+			}
+			if tc.fork {
+				if res.Run != nil && res.Run.Conclusion == "success" {
+					t.Fatalf("a fork must not run:\n%s", console.String())
+				}
+				return
+			}
+			log := logOf(t, opts.Store, res.RunID, "go")
+			if got := strings.Contains(log, "workflow=PR"); got != tc.wantPR {
+				t.Fatalf("own definition = %v, want %v:\n%s", got, tc.wantPR, log)
+			}
+		})
+	}
+}

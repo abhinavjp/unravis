@@ -1837,3 +1837,25 @@ func TestBBTargetsByteCap(t *testing.T) {
 		t.Fatalf("oversized targets = %d, want 413 (body %d bytes)", res.Code, res.Body.Len())
 	}
 }
+
+// BBFLOW-8: the list carries the three read-access scripts for an administrator on another server, built from the recorder's own
+// text, so the screen keeps no copy of them. None holds a password.
+func TestBlackboxListCarriesTheHelpScripts(t *testing.T) {
+	b := newBBEnv(t, nil)
+	var got struct {
+		HelpScripts struct{ SQL, Redis, Mongo string } `json:"helpScripts"`
+	}
+	decodeBody(t, b.e.get("/api/blackbox"), &got)
+	h := got.HelpScripts
+	if h.SQL != blackbox.SQLGrantScript || h.Redis != blackbox.RedisAclScript() || h.Mongo != blackbox.MongoAclScript() {
+		t.Fatalf("scripts differ from the recorder's text: %+v", h)
+	}
+	if !strings.Contains(h.SQL, "CREATE LOGIN [NT SERVICE") || !strings.Contains(h.Redis, "ACL SETUSER") || !strings.Contains(h.Mongo, "db.createRole") {
+		t.Fatalf("a script is missing its core line: %+v", h)
+	}
+	for name, s := range map[string]string{"sql": h.SQL, "redis": h.Redis, "mongo": h.Mongo} {
+		if strings.Contains(strings.ToLower(s), "password=") {
+			t.Fatalf("%s script holds a password: %q", name, s)
+		}
+	}
+}

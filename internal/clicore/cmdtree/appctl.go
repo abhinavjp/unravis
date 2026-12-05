@@ -115,7 +115,8 @@ func (st *state) startHeadless() (startData, *clicore.Error) {
 		return startData{}, e
 	}
 	deadline := time.Now().Add(startWait)
-	busy := false // the child found another owner (exit 12): that owner is waited for, and is the answer when it comes
+	busy := false                 // the child found another owner (exit 12): that owner is waited for, and is the answer when it comes
+	var unreadable *clicore.Error // the file that says where the owner runs was there but unreadable on the last look: a starting owner is still writing it
 	for {
 		// the code of a child that ended comes first: 11 and 13 end the wait; 12 means another owner exists, so that one is attached to
 		select {
@@ -136,10 +137,17 @@ func (st *state) startHeadless() (startData, *clicore.Error) {
 			return startData{Started: sess.Hello.PID == child.PID, AlreadyRunning: sess.Hello.PID != child.PID, PID: sess.Hello.PID, Owner: sess.Hello.Owner}, nil
 		case st.ctx.Err() != nil:
 			return startData{}, st.stopped()
+		case e.Code == clicore.CodeEndpointUnavailable:
+			unreadable = e // keep waiting: it is the answer only if the owner never becomes readable
 		case !absent(e) && e.Code != clicore.CodeOwnerBusy:
 			return startData{}, e
+		default:
+			unreadable = nil
 		}
 		if time.Now().After(deadline) {
+			if unreadable != nil {
+				return startData{}, unreadable
+			}
 			if busy {
 				return startData{}, clicore.NewError(clicore.CodeOwnerBusy, sidecarText(clicore.CodeOwnerBusy), "Try again in a moment.")
 			}
