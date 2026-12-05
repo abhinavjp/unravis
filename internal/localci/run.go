@@ -1157,6 +1157,12 @@ func (in *instance) runScript(ctx context.Context, st *Step, ec *ExprContext, n 
 	if st, err := os.Stat(dir); err != nil || !st.IsDir() {
 		return fmt.Errorf("working-directory %s does not exist", dir)
 	}
+	if ds, ok := r.o.Config.Override(r.file, in.job.ID).StepDocker[st.Name]; ok {
+		if shell != "bash" && shell != "sh" {
+			return fmt.Errorf("step-docker: a %s step cannot run in a Linux container", shell)
+		}
+		return in.runScriptInDocker(ctx, ds, script, dir, env, n, lw)
+	}
 	sc, err := writeScript(shell, script, in.tmpDir, fmt.Sprintf("step-%02d", n))
 	if err != nil {
 		return err

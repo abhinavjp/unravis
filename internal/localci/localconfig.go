@@ -31,6 +31,9 @@ type JobOverride struct {
 	// StepWatch starts a watcher command beside a step: step name -> command line (see stepwatch.go). The step fails when the
 	// watcher logged anything.
 	StepWatch map[string]string
+	// StepDocker runs a step's script inside a Linux container: step name -> image (see docker.go). This is the Linux leg, because the
+	// host runs ubuntu-* jobs on Windows and cannot see a failure that only happens on Linux.
+	StepDocker map[string]DockerStep
 }
 
 type rawLocalConfig struct {
@@ -45,6 +48,7 @@ type rawJobOver struct {
 	Exclusive     string                       `yaml:"exclusive"`
 	StepExclusive map[string]string            `yaml:"step-exclusive"`
 	StepWatch     map[string]string            `yaml:"step-watch"`
+	StepDocker    map[string]DockerStep        `yaml:"step-docker"`
 }
 
 // ParseLocalConfig parses the overrides file strictly: unknown keys are an error, and runs-on
