@@ -155,7 +155,7 @@ func (b *Bridge) bbCoverageDetail(ctx context.Context, now time.Time, t bbTarget
 	out.WindowStart, out.WindowEnd = &ws, &we
 	var sqlOn bool
 	if t.Item == nil {
-		if items, ok := b.bbCachedList(); ok {
+		if items, _, ok := b.bbCachedList(); ok {
 			for i := range items {
 				if items[i].ID == t.ID {
 					t.Item = &items[i]

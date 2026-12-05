@@ -24,6 +24,7 @@
 //   1f  Place wizard (SQL Server figures step, Redis step), 6 reason codes                                     = 12 cells
 //   1g  the case screen: there is no Check box (asserted, so that adding one fails this spec until it is covered)
 //   1h  LIVE mode only (see below)
+//   1i  What to record: 4 areas x 4 states (custom, preset, save refused, load refused) x 2 widths = 32 cells
 // "Every button" means: the keys are read from the DOM of the row (button, a[href], [role=button]) and each is pressed on a fresh page, so one press never
 // pollutes the next. A cell is one test; the buttons of a cell are soft assertions, so one run names every broken button.
 //
@@ -39,6 +40,10 @@
 // it against his installed app and the fix is on live data.
 import { test, expect, type Page, type Locator } from '../support/fixtures';
 import { goHome, openCase } from '../support/ui';
+import { openStatus as openStatusAtWidth, SIZES, statusClose } from '../support/bbStatus';
+import { OTHER_POINT, PICK_AREAS, stubRecord, type RecordWorld } from '../support/bbPicker';
+
+// covers: data-record-save, data-record-discard, data-record-anyway, data-record-keep, data-record-retry
 
 type Kind = 'sql' | 'redis' | 'mongo';
 const KINDS: Kind[] = ['sql', 'redis', 'mongo'];
@@ -90,7 +95,19 @@ function answer(code: string, kind: Kind) {
 }
 
 // ---- what each button is: the table the matrix judges against. Anything not here fails as "unclassified button". ----
-type Cls = 'editor' | 'editor-or-password' | 'check' | 'note' | 'toggle' | 'copy-note' | 'focus-pw';
+type Cls = 'editor' | 'editor-or-password' | 'check' | 'note' | 'toggle' | 'copy-note' | 'focus-pw' | 'whole' | 'card-note';
+const PICK_BUTTONS = {
+  'data-picker-all': 'all',
+  'data-picker-none': 'none',
+  'data-picker-reset': 'reset',
+  'data-picker-undo': 'undo',
+  'data-record-save': 'save',
+  'data-record-discard': 'discard',
+  'data-record-anyway': 'anyway',
+  'data-record-keep': 'keep',
+  'data-record-retry': 'retry'
+} as const;
+
 function classify(key: string): Cls | null {
   if (key === 'set-it') return 'editor';
   if (key === 'step:open-wizard-login') return 'editor-or-password';
@@ -100,6 +117,8 @@ function classify(key: string): Cls | null {
   if (key === 'step:focus-pw') return 'focus-pw';
   if (key === 'step:copy-fix-script' || key === 'step:ask-server-admin') return 'note';
   if (key === 'help-copy') return 'copy-note';
+  if (key.startsWith('card-whole:')) return 'whole';
+  if (key.startsWith('card-note:')) return 'card-note';
   if (key.startsWith('toggle:') || key === 'help-how') return 'toggle';
   return null;
 }
@@ -166,15 +185,21 @@ async function openStatus(page: Page, name: string): Promise<Locator> {
 const sticker = (scope: Locator) => scope.locator('[data-check-state]').first();
 
 /** Tags every button, link and role=button inside `scope` with data-bbmx and returns its key. Keys come from stable attributes. */
-async function tagKeys(scope: Locator): Promise<string[]> {
-  return scope.evaluate((el) => {
+async function tagKeys(scope: Locator, picker = false): Promise<string[]> {
+  return scope.evaluate((el, { picker, pickButtons }) => {
+    const selector = 'button, a[href], [role="button"]' + (picker ? ', summary' : '');
     const keys: string[] = [];
     let i = 0;
-    for (const b of Array.from(el.querySelectorAll<HTMLElement>('button, a[href], [role="button"]'))) {
-      if (b.getClientRects().length === 0 || getComputedStyle(b).visibility === 'hidden') continue;
+    for (const b of Array.from(el.querySelectorAll<HTMLElement>(selector))) {
+      if (!b.checkVisibility({ checkVisibilityCSS: true }) || b.getClientRects().length === 0) continue;
       const d = b.dataset;
       const text = (b.textContent || '').trim().replace(/\s+/g, ' ');
-      const key = d.checkBtn !== undefined ? 'check'
+      const hook = picker ? Object.keys(pickButtons).find((attr) => b.hasAttribute(attr)) : undefined;
+      const fold = picker && b.matches('summary') ? b.parentElement : null;
+      const key = hook ? pickButtons[hook as keyof typeof pickButtons]
+        : fold === el ? 'record-fold'
+        : fold?.matches('details[data-figures]') ? 'figures'
+        : d.checkBtn !== undefined ? 'check'
         : d.checkEdit ? 'step:edit'
         : d.checkStep ? 'step:' + d.checkStep
         : d.setIt !== undefined ? 'set-it'
@@ -182,6 +207,8 @@ async function tagKeys(scope: Locator): Promise<string[]> {
         : d.helpCopy ? 'help-copy'
         : d.cardAction ? 'card-action:' + d.cardAction
         : d.cardChange ? 'card-change:' + d.cardChange
+        : d.cardWhole ? 'card-whole:' + d.cardWhole
+        : d.cardNote ? 'card-note:' + d.cardNote
         : b.closest('form.pwd') ? 'pw-submit'
         : b.getAttribute('aria-expanded') !== null ? 'toggle:' + text
         : 'text:' + text;
@@ -189,7 +216,7 @@ async function tagKeys(scope: Locator): Promise<string[]> {
       keys.push(key);
     }
     return keys;
-  });
+  }, { picker, pickButtons: PICK_BUTTONS });
 }
 
 interface Snap { editor: boolean; top: boolean; covered: string[]; inputs: string[]; closeBtn: boolean; popUp: boolean; drawers: number; servers: boolean; hash: string; others: string[]; passwordBox: boolean }
@@ -320,6 +347,28 @@ async function pressAndJudge(page: Page, scope: Locator, row: Locator, key: stri
     return problems;
   }
 
+  // Change the whole connection (BBCK-11): opens its own form over the pop-up; Back and Escape both return to the card with the check state kept.
+  if (cls === 'whole') {
+    const form = page.locator('[data-whole-form="' + c.kind + '"]:visible');
+    const problems: string[] = [];
+    if (!(await form.first().waitFor({ state: 'visible', timeout: EDITOR_WAIT }).then(() => true, () => false))) return ['the whole-connection form [data-whole-form="' + c.kind + '"] did not open'];
+    if (!(await page.locator('[data-whole-back]:visible').count())) problems.push('the whole-connection form has no visible Back button');
+    await page.locator('[data-whole-back]:visible').first().click().catch(() => undefined);
+    let s = await snapshot(page, c.kind);
+    if (await form.count()) problems.push('Back did not close the whole-connection form');
+    else if (!s.popUp) problems.push('after Back the status pop-up is not showing');
+    else if (stateWord && ((await sticker(row).textContent().catch(() => '')) || '').trim() !== stateWord) problems.push('after Back the check state changed from "' + stateWord + '"');
+    if (!(await form.count()) && s.popUp) {
+      await scope.locator('[data-bbmx="' + idx + '"]').click({ timeout: 3000 }).catch(() => undefined);
+      await form.first().waitFor({ state: 'visible', timeout: EDITOR_WAIT }).catch(() => undefined);
+      await page.keyboard.press('Escape');
+      s = await snapshot(page, c.kind);
+      if (await form.count()) problems.push('Escape did not close the whole-connection form');
+      else if (!s.popUp) problems.push('after Escape the status pop-up is not showing (Escape closed more than the form)');
+    }
+    return problems;
+  }
+
   // In-place buttons.
   await page.waitForTimeout(250);
   const s = await snapshot(page, c.kind);
@@ -337,6 +386,10 @@ async function pressAndJudge(page: Page, scope: Locator, row: Locator, key: stri
   } else if (cls === 'toggle') {
     const el = scope.locator('[data-bbmx="' + idx + '"]');
     if ((await el.getAttribute('aria-expanded')) !== 'true') problems.push('the toggle did not open (aria-expanded is not true)');
+  } else if (cls === 'card-note') {
+    // Copy a note for the server admin: a status line says it was copied, or says plainly that the copy failed.
+    const said = page.locator('dialog.pop[open] [role="status"]').filter({ hasText: /^(Copied.|Could not copy)/ });
+    if (!(await said.first().waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false))) problems.push('no "Copied" or "Could not copy" line after Copy a note for the server admin');
   } else if (cls === 'copy-note') {
     const note = scope.locator('[data-help-note]').first();
     await expect.poll(async () => ((await note.textContent().catch(() => '')) || '').trim(), { timeout: 3000 }).not.toBe('').catch(() => problems.push('no note after Copy the fix'));
@@ -409,6 +462,129 @@ for (const box of BOXES) {
       });
     }
   }
+}
+
+// 1i: the Open status picker. Each button starts from the same draft and the same recorder answer.
+type PickButton = typeof PICK_BUTTONS[keyof typeof PICK_BUTTONS];
+const pickDestinations: Record<PickButton, (panel: Locator, world: RecordWorld) => Promise<void>> = {
+  all: async (p) => { await expect(p.locator('[data-counter-count]')).toHaveText('13 of 13'); },
+  none: async (p) => { await expect(p.locator('[data-counter-count]')).toHaveText('0 of 13'); },
+  reset: async (p) => { await expect(p.locator('[data-picker-reset]')).toHaveCount(0); },
+  undo: async (p) => { await expect(p.locator('input[value="custom"]')).toBeChecked(); },
+  save: async (p, w) => {
+    await expect(p.locator('[data-record-message]')).toContainText('Saved.');
+    expect(w.saves).toHaveLength(1);
+  },
+  discard: async (p, w) => {
+    await expect(p.locator('[data-record-message]')).toHaveText('Changes dropped.');
+    expect(w.saves).toHaveLength(0);
+  },
+  anyway: async (p, w) => {
+    await expect(p.locator('[data-record-message]')).toContainText('It was saved without a test.');
+    expect(w.saves).toHaveLength(2);
+    expect(w.saves[1]).toMatchObject({ saveAnyway: true });
+  },
+  keep: async (p, w) => {
+    await expect(p.locator('[data-record-save]')).toBeVisible();
+    await expect(p.locator('[data-record-cue]')).toHaveText('Not saved yet');
+    expect(w.saves).toHaveLength(1);
+  },
+  retry: async (p) => { await expect(p.locator('[data-record-picker]')).toBeVisible(); }
+};
+
+for (const size of SIZES) {
+  test.describe(`What to record at ${size.name} px`, () => {
+    test.use({ viewport: { width: size.width, height: size.height } });
+    for (const area of PICK_AREAS) {
+      for (const state of ['custom', 'preset', 'save refused', 'load refused'] as const) {
+        const title = `BBMX-1i: What to record, ${area}, ${state} (${size.name})`;
+        if (!keep(title) || LIVE) continue;
+        test(title, async ({ page, allow }) => {
+          const kind = area === 'recorder' ? 'sql' : area;
+          await patchBlackbox(page, (j) => {
+            if (j.thisPc) Object.assign(j.thisPc, { installed: true, sqlInstalled: true, sqlRunning: true, redisState: 'ok', redisHasCredential: true, mongoState: 'ok', mongoHasCredential: true });
+            for (const item of j.items ?? []) if (item.name === BOXES[0].name) item.facts = { ...item.facts, sql: { enabled: true, state: 'on', lastOK: '2026-11-27T09:00:00Z' } };
+          });
+          if (state === 'save refused' || state === 'load refused') {
+            allow(/status of (409|503).*\/api\/blackbox\/this-pc\/record/, 'the recorder refuses once to expose the recovery controls');
+          }
+
+          async function setup() {
+            await page.unroute(/\/api\/blackbox\/this-pc\/record(\?.*)?$/);
+            const world = await stubRecord(page);
+            world.unreadable = state === 'load refused';
+            world.refuse = state === 'save refused' ? 'check-unreachable' : '';
+            const pop = await openStatusAtWidth(page, BOXES[0].name);
+            const panel = pop.locator(`details[data-record-pick="${area}"]`);
+            await panel.locator(':scope > summary').click();
+            if (world.unreadable) {
+              await expect(panel.locator('[data-record-retry]')).toBeVisible();
+            } else {
+              const picker = panel.locator('[data-record-picker]');
+              await expect(picker).toBeVisible();
+              if (area === 'sql') await picker.locator('[data-figures="counters"] summary').click();
+              const tick = picker.locator(area === 'sql' ? '[data-tick="deadlocksPerSec"]' : '[data-tick]:enabled').first();
+              await tick.setChecked(!(await tick.isChecked()));
+              await expect(picker.locator('input[value="custom"]')).toBeChecked();
+              if (state === 'preset') {
+                await picker.locator(`input[value="${OTHER_POINT[area]}"]`).check();
+                await expect(picker.locator('[data-picker-undo]')).toBeVisible();
+              }
+              if (state === 'save refused') {
+                await panel.locator('[data-record-save]').click();
+                await expect(panel.locator('[data-record-anyway]')).toBeVisible();
+              }
+            }
+            return { panel, pop, world };
+          }
+
+          let { panel, pop, world } = await setup();
+          const keys = await tagKeys(panel, true);
+          expect(keys).toContain('record-fold');
+          let reset = false;
+          for (const [idx, key] of keys.entries()) {
+            await test.step(key, async () => {
+              if (reset) {
+                await statusClose(page).click();
+                ({ panel, pop, world } = await setup());
+                expect(await tagKeys(panel, true)).toEqual(keys);
+                reset = false;
+              }
+              const target = panel.locator(`[data-bbmx="${idx}"]`);
+              const url = page.url();
+              const base = await snapshot(page, kind);
+              const dialogs = page.locator('dialog[open]');
+              const count = await dialogs.count();
+              if (key === 'retry') world.unreadable = false;
+              if (key === 'record-fold' || key === 'figures') {
+                const disclosure = target.locator('..');
+                const wasOpen = await disclosure.evaluate((el: HTMLDetailsElement) => el.open);
+                await target.click();
+                await expect(disclosure).toHaveJSProperty('open', !wasOpen);
+                await target.click();
+                await expect(disclosure).toHaveJSProperty('open', wasOpen);
+              } else {
+                const judge = pickDestinations[key as PickButton];
+                expect(Object.hasOwn(pickDestinations, key), `unclassified button "${key}"`).toBe(true);
+                await target.click();
+                await judge(panel, world);
+                reset = true;
+              }
+              const after = await snapshot(page, kind);
+              expect(after.drawers).toBe(base.drawers);
+              expect(after.editor).toBe(base.editor);
+              expect(after.others).toEqual(base.others);
+              expect(after.servers).toBe(false);
+              expect(page.url() === url, 'the picker must stay on the same page').toBe(true);
+              await expect(dialogs).toHaveCount(count);
+              await expect(pop).toBeVisible();
+              await expect(pop.locator('[data-area-headline]')).toBeVisible();
+            });
+          }
+        });
+      }
+    }
+  });
 }
 
 // =====================================================================================================================================================

@@ -123,9 +123,23 @@ func changesSQLService(verb string) bool {
 
 // sqlShowText is the SQL lines of `config show`: the profile, the extra checks and whether query text is kept.
 func sqlShowText(cfg blackbox.Config) string {
-	extras := "none"
+	extras, extrasKey := "none", "sql.extras"
 	if cfg.SQL != nil && len(cfg.SQL.Extras) > 0 {
 		extras = strings.Join(cfg.SQL.Extras, ", ")
+	}
+	if cfg.SQL != nil && cfg.SQL.Checks != nil { // an explicit list replaces the profile's extras
+		extrasKey, extras = "sql.checks", "none"
+		if len(cfg.SQL.Checks) > 0 {
+			extras = strings.Join(cfg.SQL.Checks, ", ")
+		}
+	}
+	counters := ""
+	if fields, restricted := cfg.SQLHostCounterFields(); restricted {
+		list := "none"
+		if len(fields) > 0 {
+			list = strings.Join(fields, ", ")
+		}
+		counters = "  sql.hostCounters " + list + "\n"
 	}
 	text := "off"
 	if on, _ := cfg.SQLQueryText(); on {
@@ -138,7 +152,7 @@ func sqlShowText(cfg blackbox.Config) string {
 	if cfg.Probe.Instance != "" {
 		instance = cfg.Probe.Instance
 	}
-	return fmt.Sprintf("  sql.profile %s, sql.extras %s, sql.queryText %s\n", cfg.SQLProfileName(), extras, text) +
+	return fmt.Sprintf("  sql.profile %s, %s %s, sql.queryText %s\n", cfg.SQLProfileName(), extrasKey, extras, text) + counters +
 		fmt.Sprintf("  sql.connect port %s, instance %s, server certificate pin %s, CA certificate %s\n",
 			port, instance, yesNoWord(cfg.Probe.ServerCertificate != ""), yesNoWord(cfg.Probe.Certificate != ""))
 }
@@ -308,6 +322,9 @@ func probeReachDiffers(a, b blackbox.Probe) bool {
 	return a.Port != b.Port || a.Instance != b.Instance || a.ServerCertificate != b.ServerCertificate
 }
 
+// listDiffers compares two optional lists: absent (nil) and empty are different settings, because none ticked is not the same as not chosen.
+func listDiffers(a, b []string) bool { return (a == nil) != (b == nil) || !slices.Equal(a, b) }
+
 // sqlSettingsDiffer compares SQL blocks using the effective profile and zero defaults for an absent block.
 func sqlSettingsDiffer(a, b *blackbox.SQLSettings) bool {
 	var zero blackbox.SQLSettings
@@ -318,5 +335,6 @@ func sqlSettingsDiffer(a, b *blackbox.SQLSettings) bool {
 		b = &zero
 	}
 	return (blackbox.Config{SQL: a}).SQLProfileName() != (blackbox.Config{SQL: b}).SQLProfileName() || a.QueryText != b.QueryText ||
-		a.QueryTextMaxChars != b.QueryTextMaxChars || !slices.Equal(a.Extras, b.Extras)
+		a.QueryTextMaxChars != b.QueryTextMaxChars || !slices.Equal(a.Extras, b.Extras) ||
+		listDiffers(a.Checks, b.Checks) || listDiffers(a.HostCounters, b.HostCounters)
 }

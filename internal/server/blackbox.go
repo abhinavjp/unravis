@@ -1576,10 +1576,19 @@ func (h *handler) bbApply(w http.ResponseWriter, r *http.Request) {
 	defer h.bb.pcMu.Unlock()
 	ctx, cancel := context.WithTimeout(r.Context(), bbActionTimeout)
 	defer cancel()
+	out, ok := bbApplyHeld(ctx, w, pc, found, cfg)
+	if ok {
+		writeJSON(w, http.StatusOK, out, 4096)
+	}
+}
+
+// bbApplyHeld writes cfg through the apply-and-restart path. The caller holds the this-PC lock. A failure is already answered and ok is
+// false; otherwise the answer is returned for the caller to send (or to build on).
+func bbApplyHeld(ctx context.Context, w http.ResponseWriter, pc BlackboxPC, found *blackbox.LocalFound, cfg blackbox.Config) (bbApplyAnswer, bool) {
 	applied, err := pc.Apply(ctx, cfg)
 	if err != nil {
 		bbPCFailure(w, err)
-		return
+		return bbApplyAnswer{}, false
 	}
 	out := bbApplyAnswer{OK: true, Restarted: applied.Restarted, BindWarning: blackbox.BindWarning(cfg.Bind)}
 	if applied.SQLSettingsUnlocked {
@@ -1589,7 +1598,7 @@ func (h *handler) bbApply(w http.ResponseWriter, r *http.Request) {
 		out.OldFolder = found.Folder
 		out.Note = "The recorder now writes to " + cfg.Folder + ". The recordings already made stay in " + found.Folder + ": they are not moved, and removing the Blackbox with its recordings deletes only the new folder. Move or delete the old ones by hand."
 	}
-	writeJSON(w, http.StatusOK, out, 4096)
+	return out, true
 }
 
 // bbApplyAnswer is what a finished Apply says. OldFolder and Note are set only

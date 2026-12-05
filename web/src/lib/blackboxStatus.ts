@@ -7,7 +7,7 @@ import { BBY_TEXT as Y, type HelpDb } from './copy/blackboxWhyCopy';
 import { notKnownReason } from './blackboxWhy';
 
 /** One part of the machine the Blackbox looks at, with what Unravis has read about it. Nothing here is guessed. */
-export interface TechCard { id: 'sql' | 'redis' | 'mongo' | 'sites'; title: string; tone: Tone; word: string; sub: string; note: string; action?: { label: string };
+export interface TechCard { id: 'recorder' | 'sql' | 'redis' | 'mongo' | 'disk' | 'gaps' | 'tz' | 'files' | 'sites'; title: string; tone: Tone; word: string; sub: string; note: string; action?: { label: string };
   /** The state kind when this part needs the person to act (Redis and MongoDB only). */
   access?: string;
   /** Set on a card of a Blackbox on another server where Unravis cannot act: the card shows "How to set it up" for this database. */

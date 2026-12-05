@@ -29,6 +29,8 @@
   import RedisConnect from './BlackboxRedisConnect.svelte';
   import MongoConnect from './BlackboxMongoConnect.svelte';
   import ChangeStep from './BlackboxChangeStep.svelte';
+  import WholeConnection from './BlackboxWholeConnection.svelte';
+  import type { WholeKind } from '../lib/blackboxWhole';
   import WhyLine from './BlackboxWhyLine.svelte';
   import { BBC_TEXT } from '../lib/copy/blackboxChartsCopy';
   import Tour from './Tour.svelte';
@@ -70,6 +72,10 @@
   let mongoOpener: HTMLElement | undefined;
   // "Change" on a database card of a Blackbox on this PC: the SQL or Redis step of the wizard, with today's values (BBFLOW-13).
   let changeDb = $state<'sql' | 'redis' | null>(null);
+  // "Change the whole connection" (BBCK-11): which database's full form is open, and the button to give focus back to.
+  let wholeKind = $state<WholeKind | null>(null);
+  let wholeFailed = $state(false);
+  let wholeOpener: HTMLElement | undefined;
   let changeOpener: HTMLElement | undefined;
 
   // ---- The full tour (8 steps). The launcher buttons ask through blackboxTourRun; this panel owns the layers, so it opens what each step needs and runs the shared Tour. ----
@@ -209,6 +215,7 @@
   // The same for the Mongo popup.
   $effect(() => { if (!(current?.thisPc && thisPc.installed)) mongoOpen = false; });
   $effect(() => { if (!(current?.thisPc && thisPc.installed && thisPc.settings)) changeDb = null; });
+  $effect(() => { if (!(current?.thisPc && thisPc.installed)) wholeKind = null; });
 
   onMount(() => { void load(); });
 
@@ -246,6 +253,7 @@
     redisOpen = false;
     mongoOpen = false;
     changeDb = null;
+    wholeKind = null;
     pathNote = '';
     actionNote = '';
     actionError = '';
@@ -603,7 +611,7 @@
             {#if item.facts && (item.facts.unread ?? 0) > 0}<p class="bb-note" data-unread-help>{T.unreadHelp}</p>{/if}
             {#if item.facts && item.facts.effectiveIntervalSeconds && item.facts.effectiveIntervalSeconds !== item.facts.intervalSeconds}<p class="bb-note">{T.intervalHelp}</p>{/if}
             <p class="bb-note">{keyLine(item)}</p>
-            <StatusCards {item} {thisPc} onRedis={(el) => { redisOpener = el; redisFix = false; redisOpen = true; }} onMongo={(el) => { mongoOpener = el; mongoFix = false; mongoOpen = true; }} onChange={(db, el) => { changeOpener = el; changeFix = false; changeDb = db; }} helpScripts={list?.helpScripts} />
+            <StatusCards {item} {thisPc} onRedis={(el) => { redisOpener = el; redisFix = false; redisOpen = true; }} onMongo={(el) => { mongoOpener = el; mongoFix = false; mongoOpen = true; }} onChange={(db, el) => { changeOpener = el; changeFix = false; changeDb = db; }} onWhole={(k, el) => { wholeOpener = el; wholeFailed = true; wholeKind = k; }} onChecked={() => void load()} onSaved={() => void load()} helpScripts={list?.helpScripts} />
 
             <div>
               {#if working}<p class="bb-note" role="status">{working}</p>{/if}
@@ -685,7 +693,7 @@
               <HostCard {item} />
             {/if}
             {#if item.state.state !== 'not-found' && item.state.state !== 'not-placed' && item.state.state !== 'unreachable'}{#key item.id}<Diagnostics {item} />{/key}{/if}
-            {#if item.thisPc && thisPc.installed}{#key item.id}<SqlCollect {thisPc} onChecked={(found) => { if (list) list = { ...list, thisPc: { ...found, updateAvailable: list.thisPc.updateAvailable, recorderVersion: list.thisPc.recorderVersion, programVersion: list.thisPc.programVersion } }; }} />{/key}{/if}
+            {#if item.thisPc && thisPc.installed}{#key item.id}<SqlCollect {thisPc} onSaved={() => void load()} onChecked={(found) => { if (list) list = { ...list, thisPc: { ...found, updateAvailable: list.thisPc.updateAvailable, recorderVersion: list.thisPc.recorderVersion, programVersion: list.thisPc.programVersion } }; }} />{/key}{/if}
           </section>
             {/if}
       {/snippet}
@@ -709,6 +717,14 @@
         <ChangeStep db={changeDb} found={thisPc.settings} name={current.name} open={true} fixNote={changeFix ? FIX_TEXT.changeNote : ''}
           onClose={() => { changeDb = null; changeOpener?.focus(); }}
           onSaved={async (answer) => { const db = changeDb; changeDb = null; await load(); actionNote = (answer.restarted ? T.applied : T.appliedNoRestart) + (answer.sqlWarning ? ' ' + answer.sqlWarning : ''); changeOpener?.focus(); if (changeFix && db) checkSources.announceFixed(db); }} />
+      {/if}
+      {#if wholeKind}
+        {#key wholeKind}
+          <WholeConnection kind={wholeKind} {thisPc} name={current.name + ' (' + T.rowThisPc + ')'} open={true} startedFailed={wholeFailed}
+            onClose={() => { wholeKind = null; wholeOpener?.focus(); }}
+            onSaved={() => load()}
+            onChange={(k) => { wholeKind = null; if (k === 'mongo') { mongoOpener = wholeOpener; mongoFix = false; mongoOpen = true; } else { changeOpener = wholeOpener; changeFix = false; changeDb = k; } }} />
+        {/key}
       {/if}
       <RedisConnect {thisPc} open={redisOpen} fixEdit={redisFix} serverLabel={current.name + ' (' + T.rowThisPc + ')'}
         onClose={() => { redisOpen = false; redisOpener?.focus(); }}

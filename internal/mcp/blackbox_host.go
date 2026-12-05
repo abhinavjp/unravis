@@ -56,27 +56,8 @@ func bbParseWindow(start, end string) (time.Time, time.Time, error) {
 // bbItems returns the list of saved Blackboxes: the 30 second cache when it is fresh, else one list call (which counts against the
 // rate limit like any other).
 func (b *Bridge) bbItems(ctx context.Context) ([]BlackboxItem, bool, error) {
-	if items, ok := b.bbCachedList(); ok {
-		return items, true, nil
-	}
-	var list bbListIn
-	if err := b.bbRequest(ctx, opList, "", nil, &list); err != nil {
-		return nil, false, err
-	}
-	for i := range list.Items {
-		cleanItem(&list.Items[i])
-		bbUTCItem(&list.Items[i])
-	}
-	if list.Items == nil {
-		list.Items = []BlackboxItem{}
-	}
-	b.mu.Lock()
-	token := b.token
-	b.mu.Unlock()
-	b.bb.mu.Lock()
-	b.bb.list, b.bb.listAt, b.bb.listToken = list.Items, b.now(), token
-	b.bb.mu.Unlock()
-	return list.Items, false, nil
+	items, _, cached, err := b.bbStatusList(ctx, true)
+	return items, cached, err
 }
 
 // bbTarget is the Blackbox a call is about: its id, and its list entry when the list was read to find it.
@@ -157,7 +138,7 @@ func (b *Bridge) bbNameOf(t bbTarget) string {
 	if t.Item != nil {
 		return cleanText(t.Item.Name)
 	}
-	if items, ok := b.bbCachedList(); ok {
+	if items, _, ok := b.bbCachedList(); ok {
 		for _, it := range items {
 			if it.ID == t.ID {
 				return cleanText(it.Name)

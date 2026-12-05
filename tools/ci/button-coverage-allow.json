@@ -23,16 +23,6 @@
       "backlogId": "BBMX-1"
     },
     {
-      "hook": "data-help-toggle",
-      "reason": "Has a hook but no click-and-expect test yet (listed when the gate landed; click it in a spec, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "data-help-copy",
-      "reason": "Has a hook but no click-and-expect test yet (listed when the gate landed; click it in a spec, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
       "hook": "components/BlackboxCaseUse.svelte::button {T.caseUseRetry}",
       "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
       "backlogId": "BBMX-1"
@@ -639,11 +629,6 @@
     },
     {
       "hook": "components/BlackboxSqlCollect.svelte::button {busy === 'on' ? T.turningOn : T.turnOnWindows}",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/BlackboxSqlCollect.svelte::button {busy === 'apply' ? T.applying : T.applyChoice}",
       "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
       "backlogId": "BBMX-1"
     },

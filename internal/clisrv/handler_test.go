@@ -128,6 +128,76 @@ func TestBlackboxReadsRunTheMCPTools(t *testing.T) {
 	}
 }
 
+// BBCK-7: the catalog, the record read and the plan run the tools blackbox_list_items, blackbox_get_record and blackbox_set_record, with the
+// arguments as given. The plan operation runs the tool that only plans.
+func TestBBCK7RecordOpsRunTheMCPTools(t *testing.T) {
+	var tools, seen []string
+	h := newHandler(fakeBackend{func(_ context.Context, tool string, args json.RawMessage) (any, *clicore.Error) {
+		tools, seen = append(tools, tool), append(seen, string(args))
+		return map[string]any{"areas": []any{}}, nil
+	}})
+	plan := `{"area":"sql","startingPoint":"standard","tick":["tempdb"],"untick":["locks"]}`
+	for _, tc := range []struct{ op, args string }{
+		{"blackbox.items", `{"area":"sql"}`},
+		{"blackbox.record.get", `{"area":"sql"}`},
+		{"blackbox.record.plan", plan},
+	} {
+		if r := op(t, h, tc.op, tc.args); !r.OK {
+			t.Fatalf("%s: %+v", tc.op, r)
+		}
+	}
+	if got := strings.Join(tools, ","); got != "blackbox_list_items,blackbox_get_record,blackbox_set_record" {
+		t.Errorf("tools %s", got)
+	}
+	if seen[2] != plan {
+		t.Errorf("args were changed: %s", seen[2])
+	}
+	// the saving of a change is window-only: its operation is refused, whatever the tool says
+	called := false
+	h = newHandler(fakeBackend{func(context.Context, string, json.RawMessage) (any, *clicore.Error) {
+		called = true
+		return map[string]any{}, nil
+	}})
+	if r := op(t, h, "blackbox.record.set", `{"area":"sql"}`); r.OK || r.Error.Code != "PERMISSION_DENIED" || called {
+		t.Errorf("%+v called=%v", r, called)
+	}
+}
+
+// BBCK-8: the fix script, the check of a saved connection, the saved connections and the plan of forgetting one run the tools
+// blackbox_get_fix_script, blackbox_check_connection, connections_list and connections_forget, with the arguments as given. Saving a
+// connection takes a password, so its operation is refused whatever a tool says (BBRS-3).
+func TestBBCK8ConnectionOpsRunTheMCPTools(t *testing.T) {
+	var tools, seen []string
+	h := newHandler(fakeBackend{func(_ context.Context, tool string, args json.RawMessage) (any, *clicore.Error) {
+		tools, seen = append(tools, tool), append(seen, string(args))
+		return map[string]any{"connections": []any{}}, nil
+	}})
+	for _, tc := range []struct{ op, args string }{
+		{"blackbox.fixscript", `{"kind":"sql","why":"grant"}`},
+		{"blackbox.check.saved", `{"kind":"redis","connection":"cache one"}`},
+		{"connections.list", `{"kind":"mongo"}`},
+		{"connections.forget.plan", `{"kind":"sql","connection":"old"}`},
+	} {
+		if r := op(t, h, tc.op, tc.args); !r.OK {
+			t.Fatalf("%s: %+v", tc.op, r)
+		}
+	}
+	if got := strings.Join(tools, ","); got != "blackbox_get_fix_script,blackbox_check_connection,connections_list,connections_forget" {
+		t.Errorf("tools %s", got)
+	}
+	if seen[1] != `{"kind":"redis","connection":"cache one"}` {
+		t.Errorf("args were changed: %s", seen[1])
+	}
+	called := false
+	h = newHandler(fakeBackend{func(context.Context, string, json.RawMessage) (any, *clicore.Error) {
+		called = true
+		return map[string]any{}, nil
+	}})
+	if r := op(t, h, "connections.save", `{"kind":"sql"}`); r.OK || r.Error.Code != "PERMISSION_DENIED" || called {
+		t.Errorf("%+v called=%v", r, called)
+	}
+}
+
 // BL-952: the three Servers reads run the tools servers_list, servers_browse and servers_plan, with the arguments as given, and a failure
 // of the tool is the failure of the operation, with its code.
 func TestServersReadsRunTheMCPTools(t *testing.T) {

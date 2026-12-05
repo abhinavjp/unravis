@@ -6,7 +6,7 @@ What changed in the tools the Unravis MCP server offers, one section per contrac
 
 Format of a section, read by the test: a `## Contract N` heading, a `Tools:` line (the tools, in the order `tools/list` returns them) and a `Code mode adds:` line (the two tools a code-mode server adds after them), each name in backticks, then free text.
 
-## Contract 3
+## Contract 5
 
 RC wish list R2 and R7: Blackbox reads by host name and UTC window, with citable ids and explicit gaps, and a coverage tool.
 
@@ -15,7 +15,23 @@ RC wish list R2 and R7: Blackbox reads by host name and UTC window, with citable
 - `start` and `end` are RFC3339 times with a zone; a time without a zone is refused, never read as UTC. Every time in an answer is RFC3339 UTC.
 - Series and events answers: `id`, `hostName` and `timeZone` fields; a `recordId` on each line, gap, dump, marker and event id count; series lines list their missing stretches in `gaps`, and the series answer lists the recorder's own `gaps`. A missing stretch is a gap, never zero.
 
-Tools: `audit_get_activity`, `audit_get_guide`, `audit_list_sources`, `audit_compare`, `audit_get_groups`, `audit_get_timeline`, `audit_compare_timelines`, `audit_get_requests`, `audit_get_slowest`, `audit_get_breakdown`, `blackbox_get_status`, `blackbox_get_series`, `blackbox_get_events`, `blackbox_get_coverage`, `servers_list`, `servers_browse`, `servers_plan`
+Tools: `audit_get_activity`, `audit_get_guide`, `audit_list_sources`, `audit_compare`, `audit_get_groups`, `audit_get_timeline`, `audit_compare_timelines`, `audit_get_requests`, `audit_get_slowest`, `audit_get_breakdown`, `blackbox_get_status`, `blackbox_get_series`, `blackbox_get_events`, `blackbox_get_coverage`, `blackbox_list_items`, `blackbox_get_record`, `blackbox_set_record`, `blackbox_check_connection`, `blackbox_get_fix_script`, `connections_list`, `connections_forget`, `servers_list`, `servers_browse`, `servers_plan`
+
+Code mode adds: `unravis_types`, `unravis_execute`
+
+## Contract 4
+
+Adds four read-only tools for the Blackbox Open status and the connections the Unravis app has saved (BBCK-8, BBRS-3): `blackbox_check_connection` (one read-only check of SQL Server, Redis or MongoDB, for a saved connection named by the caller, or for the recorder on this PC), `blackbox_get_fix_script` (the step list and the safe-to-run-twice script of a database card), `connections_list` (saved connections by kind, name, host, port and user) and `connections_forget` (a plan only: it answers whether a saved connection has that name and removes nothing). None takes or returns a password, a connection string or an id; saving a connection stays in the app window. `blackbox_get_status` gains an optional `area` argument and its items gain `headline` and `cards` (the eight cards of the window in plain words); the existing fields are unchanged. The four new tools share the other Blackbox tools' rate limit (6 counted calls a minute, one at a time) and are refused on a scoped bridge. A `blackbox_get_status` call with `area` makes a second read inside the same call to build the cards; that second read is not counted against the limit.
+
+Tools: `audit_get_activity`, `audit_get_guide`, `audit_list_sources`, `audit_compare`, `audit_get_groups`, `audit_get_timeline`, `audit_compare_timelines`, `audit_get_requests`, `audit_get_slowest`, `audit_get_breakdown`, `blackbox_get_status`, `blackbox_get_series`, `blackbox_get_events`, `blackbox_list_items`, `blackbox_get_record`, `blackbox_set_record`, `blackbox_check_connection`, `blackbox_get_fix_script`, `connections_list`, `connections_forget`, `servers_list`, `servers_browse`, `servers_plan`
+
+Code mode adds: `unravis_types`, `unravis_execute`
+
+## Contract 3
+
+Adds three read-only Blackbox tools (BBCK-7): `blackbox_list_items`, `blackbox_get_record` and `blackbox_set_record`. They read what each area can record, what an area records now, and what a change to it would do. `blackbox_set_record` only plans: it answers what would change and never writes (changes are applied in the Blackbox page of the app). They share the other Blackbox tools' rate limit and are refused on a scoped bridge. Existing tools are unchanged.
+
+Tools: `audit_get_activity`, `audit_get_guide`, `audit_list_sources`, `audit_compare`, `audit_get_groups`, `audit_get_timeline`, `audit_compare_timelines`, `audit_get_requests`, `audit_get_slowest`, `audit_get_breakdown`, `blackbox_get_status`, `blackbox_get_series`, `blackbox_get_events`, `blackbox_list_items`, `blackbox_get_record`, `blackbox_set_record`, `servers_list`, `servers_browse`, `servers_plan`
 
 Code mode adds: `unravis_types`, `unravis_execute`
 
