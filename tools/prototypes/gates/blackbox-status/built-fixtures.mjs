@@ -54,13 +54,17 @@ export async function configureBuilt(page, fixture, url) {
     permission_missing: 'Signed in, but this login still cannot read the health numbers. Run the access script first.'
   }[reasonCode];
 
-  // All mutations must be handled by fixture routes. Unexpected calls are
-  // visible HTTP failures instead of changing a recorder or a saved connection.
+  // Blackbox mutations must be handled by fixture routes. Keep background
+  // analysis available and stub UI presence so neither produces a false failure.
   const origin = new URL(url).origin;
   await page.route('**/*', async (route) => {
     const request = route.request();
     const address = new URL(request.url());
-    if (address.origin === origin && ['GET', 'HEAD', 'OPTIONS'].includes(request.method())) return route.fallback();
+    if (address.origin === origin) {
+      if (['GET', 'HEAD', 'OPTIONS'].includes(request.method())) return route.fallback();
+      if (request.method() === 'POST' && address.pathname === '/api/ui/presence') return route.fulfill({ json: { ok: true } });
+      if (request.method() === 'POST' && ['/api/analyze', '/api/breakdown'].includes(address.pathname)) return route.fallback();
+    }
     return route.fulfill({ status: 501, json: { error: 'No fidelity fixture for ' + request.method() + ' ' + address.pathname } });
   });
   const { stubWorld } = await import('../../../e2e/support/bbStatus.ts');
@@ -105,9 +109,14 @@ export async function configureBuilt(page, fixture, url) {
       if (currentMongo === 'not-installed') delete pc.settings.mongo;
       else pc.settings.mongo = { ...pc.settings.mongo, port: 27017 };
     }
-    for (const item of json.items ?? []) {
-      if (!!item.thisPc !== (who === 'pc')) continue;
-      if (item.name !== (who === 'pc' ? 'web-a' : 'web-b') && item.id !== pc.listId) continue;
+    const host = who === 'pc' ? 'web-a' : 'web-b';
+    const matches = (json.items ?? []).filter((item) => !!item.thisPc === (who === 'pc'));
+    const item = matches.find((row) => row.name === host) ??
+      (who === 'pc' && pc.listId != null ? matches.find((row) => row.id === pc.listId) : undefined);
+    if (item) {
+      // The prototype has one host row. Serving one row also makes the shared
+      // Open status helper unambiguous among demo hosts named web-*.
+      json.items = [item];
       item.name = hostName;
       item.recorderHost = snap.host;
       item.recorderName = hostName;

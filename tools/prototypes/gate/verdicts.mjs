@@ -1,8 +1,9 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { readJson, sha256 } from './runtime.mjs';
+import { forEachConcurrent, parallelism, readJson, sha256, verdictKey } from './runtime.mjs';
+import { validCoverage } from './coverage.mjs';
 
-export const verdictKey = (state) => [state.id, state.theme, state.viewport].join('|');
+export { verdictKey };
 
 export function mergeVerdicts(existing, states) {
   const merged = { ...existing };
@@ -26,10 +27,12 @@ export function readiness(report, verdicts, gate) {
       report.states.some((state) => state.status !== 'PASS' || !Array.isArray(state.diffs) || state.diffs.some((diff) => diff.severity === 'FAIL'))) {
     issues.push('Structural failures, missing paths or unreproducible fixtures');
   }
+  if (report.toolingErrors?.length || summary['tooling-error']) issues.push('State tooling errors');
   if (report.uncoveredControls?.length !== 0) issues.push('Uncovered controls');
   if (report.capsHit?.length !== 0) issues.push('Enumeration caps hit');
   const skips = gate.hooks.skipControls ?? {};
-  const exceptions = summary.notExercised;
+  if (!validCoverage(report)) issues.push('Missing captures without an identical dark/1440 covering state');
+  const exceptions = summary.controlExclusions;
   if (!Array.isArray(exceptions) || Object.keys(skips).length !== new Set(exceptions.map(({ name }) => name)).size ||
       exceptions.some(({ name, reason }) => !reason?.trim() || !Object.hasOwn(skips, name) || skips[name] !== reason)) {
     issues.push('Unexplained controls excluded from the crawl');
@@ -44,6 +47,23 @@ export function readiness(report, verdicts, gate) {
   return issues;
 }
 
+export function sheetCandidates(report, screenId) {
+  if (!Object.hasOwn(report.sheets ?? {}, screenId)) return [];
+  const sheet = report.sheets[screenId];
+  const captured = new Map(report.states.map((state) => [verdictKey(state), state]));
+  const entries = new Map(sheet.entries.flatMap((entry) => {
+    const state = captured.get(verdictKey(entry));
+    return state?.screenId === screenId && state.pairHash && state.pairHash === entry.pairHash && state.shots?.pair === entry.shot
+      ? [[entry.theme + '|' + entry.viewport, state]] : [];
+  }));
+  return report.states.filter((state) => {
+    const representative = entries.get(state.theme + '|' + state.viewport);
+    return state.screenId === screenId && state.status === 'PASS' && Array.isArray(state.diffs) &&
+      state.diffs.every(({ severity }) => severity === 'INFO') &&
+      state.pairHash && state.builtHash && representative?.pairHash === state.pairHash;
+  }).map((state) => ({ state, representative: entries.get(state.theme + '|' + state.viewport) }));
+}
+
 export async function loadVerdicts(file) {
   let verdicts;
   try { verdicts = await readJson(file); } catch (error) {
@@ -56,7 +76,7 @@ export async function loadVerdicts(file) {
 
 export async function verifyImages(report, directory) {
   let invalid = 0;
-  for (const state of report.states) {
+  await forEachConcurrent(report.states, parallelism, async (state) => {
     for (const side of ['proto', 'built', 'pair']) {
       const shot = state.shots?.[side];
       const expectedHash = state[side + 'Hash'];
@@ -72,6 +92,6 @@ export async function verifyImages(report, directory) {
         invalid++;
       }
     }
-  }
+  });
   return invalid;
 }

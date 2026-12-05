@@ -23,27 +23,34 @@ function measure(scope, config) {
     scope.contains(node.closest(config.dataSelectors)) ? value.replace(/\d+/gu, '#') : value;
   const lines = [];
   const rawLines = [];
+  const crawlLines = [];
   let line = '';
   let raw = '';
+  let crawlLine = '';
   const flush = () => {
     if (clean(line)) lines.push(clean(line));
     if (clean(raw)) rawLines.push(clean(raw));
+    if (clean(crawlLine)) crawlLines.push(clean(crawlLine));
     line = '';
     raw = '';
+    crawlLine = '';
   };
   function visit(node) {
     if (node.nodeType === Node.TEXT_NODE) {
       const value = mask(node.nodeValue, node.parentElement);
+      const editableText = node.parentElement.isContentEditable;
       if (getComputedStyle(node.parentElement).whiteSpace.startsWith('pre')) {
         const original = node.nodeValue.split('\n');
         value.split('\n').forEach((part, index) => {
           if (index) flush();
           line += part;
           raw += original[index];
+          if (!editableText) crawlLine += part;
         });
       } else {
         line += value;
         raw += node.nodeValue;
+        if (!editableText) crawlLine += value;
       }
       return;
     }
@@ -65,6 +72,7 @@ function measure(scope, config) {
     if (node.tagName !== 'OPTION') return visible(node);
     return !node.hidden && !node.closest('[hidden]') && !!node.closest('select') && visible(node.closest('select'));
   });
+  scope.setAttribute(config.marker, 'scope');
   const indexes = new Map(elements.map((node, index) => [node, index]));
   const controls = elements.map((node, index) => {
     node.setAttribute(config.marker, String(index));
@@ -78,6 +86,8 @@ function measure(scope, config) {
         Array.from(node.labels ?? [], (label) => label.innerText).join(' ') ||
         (field ? node.getAttribute('title') ?? node.getAttribute('placeholder') : node.innerText)),
       explicitRole: node.getAttribute('role'),
+      dataText: (config.dataSelectors && node.matches(config.dataSelectors) ? [node] : config.dataSelectors ? [...node.querySelectorAll(config.dataSelectors)].filter(visible) : [])
+        .map((data) => clean(data.innerText)).filter((text) => /\d/u.test(text)),
       action: node.getAttribute('data-act'),
       scriptKey: node.id || null,
       select: indexes.get(node.closest('select')),
@@ -92,14 +102,14 @@ function measure(scope, config) {
       value: field && !['checkbox', 'radio'].includes(type) ? node.value ?? node.innerText : undefined
     };
   });
-  const scrolls = shown('*').filter((node) => {
+  const scrolls = (config.crawl ? [] : shown('*')).filter((node) => {
     const css = getComputedStyle(node);
     return /auto|scroll/.test(css.overflowY) && node.scrollHeight > node.clientHeight + 1 ||
       /auto|scroll/.test(css.overflowX) && node.scrollWidth > node.clientWidth + 1;
   });
-  const action = shown(config.actionRow)[0];
+  const action = !config.crawl && shown(config.actionRow)[0];
   let actionVisible;
-  if (innerWidth === 390) {
+  if (!config.crawl && innerWidth === 390) {
     const positions = [...new Set([document.scrollingElement, scope, ...scrolls])].filter(Boolean)
       .map((node) => ({ node, top: node.scrollTop, left: node.scrollLeft }));
     try {
@@ -126,22 +136,36 @@ function measure(scope, config) {
       scope.closest(config.drawer || ':not(*)') ? 'drawer' : 'page';
   return {
     title: clean(screen?.innerText) || headings[0]?.text || config.title || document.title,
-    screen: config.key, headings, lines, rawLines, type, scrollAreas: scrolls.length,
+    screen: config.key, headings, lines, rawLines, crawlLines, type, scrollAreas: scrolls.length,
     actionVisible,
-    controls, regions: Object.fromEntries(Object.entries(config.regions ?? {}).map(([key, selector]) => [key, box(shown(selector)[0])]))
+    controls, regions: config.crawl ? {} : Object.fromEntries(Object.entries(config.regions ?? {}).map(([key, selector]) => [key, box(shown(selector)[0])]))
   };
 }
 
-function accessibleNodes(tree, snapshot) {
+async function controlTree(session) {
+  // Inspect just this subtree so Chromium does not copy the prototype's
+  // embedded fonts and scripts with every path.
+  const { result: { objectId } } = await session.send('Runtime.evaluate', {
+    expression: 'document.querySelector(' + JSON.stringify('[' + marker + '="scope"]') + ')'
+  });
+  if (!objectId) return null;
+  try {
+    const { node } = await session.send('DOM.describeNode', { objectId, depth: -1 });
+    return node;
+  } finally {
+    await session.send('Runtime.releaseObject', { objectId });
+  }
+}
+
+function accessibleNodes(tree, scope) {
   const nodes = new Map(tree.nodes.filter((node) => !node.ignored).map((node) => [node.backendDOMNodeId, node]));
-  const { strings } = snapshot;
   const result = new Map();
-  for (const { nodes: { attributes, backendNodeId } } of snapshot.documents) {
-    attributes.forEach((pairs, index) => {
-      for (let offset = 0; offset < pairs.length; offset += 2) {
-        if (strings[pairs[offset]] === marker) result.set(Number(strings[pairs[offset + 1]]), nodes.get(backendNodeId[index]));
-      }
-    });
+  const queue = scope?.children ? [...scope.children] : [];
+  for (const { attributes, backendNodeId, children } of queue) {
+    if (children) queue.push(...children);
+    for (let index = 0; index < (attributes?.length ?? 0); index += 2) {
+      if (attributes[index] === marker) result.set(Number(attributes[index + 1]), nodes.get(backendNodeId));
+    }
   }
   return result;
 }
@@ -158,11 +182,12 @@ export async function inspect(page, config) {
   const measured = await container.evaluate(measure, { ...config, candidates, marker });
   let accessibility;
   try {
-    const [tree, snapshot] = await Promise.all([
+    const [tree, scope] = await Promise.all([
       session.send('Accessibility.getFullAXTree'),
-      session.send('DOMSnapshot.captureSnapshot', { computedStyles: [] })
+      controlTree(session)
     ]);
-    accessibility = accessibleNodes(tree, snapshot);
+    if (!scope) return null;
+    accessibility = accessibleNodes(tree, scope);
   } finally {
     await page.evaluate((name) => document.querySelectorAll('[' + name + ']').forEach((node) => node.removeAttribute(name)), marker);
   }
@@ -171,7 +196,8 @@ export async function inspect(page, config) {
     const role = control.tag === 'SUMMARY' ? 'summary' : control.tag === 'OPTION' ? 'option' :
       node?.role?.value ?? control.explicitRole ?? (control.type === 'password' ? 'textbox' : null);
     const name = (node?.name?.value || control.fallback).replace(/\s+/gu, ' ').trim();
-    return roles.has(role) ? [{ ...control, role, name }] : [];
+    const structuralName = control.dataText.reduce((label, data) => label.replaceAll(data, data.replace(/\d+/gu, '#')), name);
+    return roles.has(role) ? [{ ...control, role, name, structuralName }] : [];
   });
   const byIndex = new Map(controls.map((control) => [control.index, control]));
   const seen = new Map();
@@ -195,16 +221,31 @@ export async function inspect(page, config) {
 
 const structure = ({ role, name, disabled, expanded, checked, selected }) => ({ role, name, disabled, expanded, checked, selected });
 export function signature(screen) {
-  const controls = screen.controls.map((control) => [
-    structure(control), control.value, control.group
-  ]);
-  const textHash = digest(screen.rawLines);
-  const stateHash = digest([screen.screen, screen.title, screen.headings, controls, screen.fields, textHash]);
+  const textHash = digest(screen.rawLines ?? screen.lines);
+  const stateHash = structuralSignature(screen, { crawl: true });
   return {
     screen: screen.screen, title: screen.title, headings: screen.headings, textHash, stateHash,
     controls: screen.controls.map(({ role, name }) => role + ': ' + name).sort(),
     fields: screen.fields.map(({ label }) => label)
   };
+}
+
+export function structuralSignature(screen, { crawl = false } = {}) {
+  if (!screen) return null;
+  const controls = screen.controls.map((control) => {
+    const entry = structure(control);
+    if (!crawl) return entry;
+    // A field value alone does not change the set of transitions on a screen.
+    const { checked, selected, ...shape } = entry;
+    return { ...shape, name: control.structuralName ?? control.name };
+  });
+  if (!crawl) return digest([screen.screen, screen.type, screen.headings, controls, screen.fields,
+    screen.lines, screen.scrollAreas, screen.actionVisible]);
+  const fields = screen.fields.map((field) => {
+    const options = field.options?.map(({ selected, ...option }) => option);
+    return { ...field, options };
+  });
+  return digest([screen.screen, screen.type, screen.headings, controls, fields, screen.crawlLines ?? screen.lines]);
 }
 
 export function structuralDiff(proto, built) {

@@ -3,6 +3,19 @@ import { urlFor } from './runtime.mjs';
 
 const inputRoles = new Set(['textbox', 'searchbox', 'spinbutton']);
 const timeout = 1500;
+const pageLost = (error) => /target crashed|(?:page|context|browser|target|session)(?: has been| is)? closed/i.test(error.message);
+
+// Replay the whole path on a freshly prepared page before reading it again.
+export async function withPageRetry(getPage, reopen, read) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return { value: await read(await (attempt ? reopen() : getPage())) };
+    } catch (error) {
+      if (!pageLost(error)) throw error;
+      if (attempt) return { toolingError: error.message.split('\n')[0] };
+    }
+  }
+}
 
 export function controlStep(control) {
   const { role, name, occurrence, group, type, disabled, readonly } = control;
@@ -25,6 +38,11 @@ function byName(scope, step) {
   return scope.getByRole(step.role, exact);
 }
 
+function containerScope(page, config) {
+  const matches = page.locator(config.selector).filter({ visible: true });
+  return config.last ? matches.last() : matches.first();
+}
+
 async function selectContainer(page, gate, side) {
   const configs = gate.hooks.containers[side];
   const index = await page.evaluate((selectors) => selectors.findIndex((selector) =>
@@ -34,19 +52,18 @@ async function selectContainer(page, gate, side) {
     })), configs.map(({ selector }) => selector));
   if (index < 0) return null;
   const config = configs[index];
-  const matches = page.locator(config.selector).filter({ visible: true });
-  return { config, scope: config.last ? matches.last() : matches.first() };
+  return { config, scope: containerScope(page, config) };
 }
 
-export async function readScreen(page, gate, side) {
+export async function readScreen(page, gate, side, { crawl = false } = {}) {
   const current = await selectContainer(page, gate, side);
-  return current && inspect(page, current.config);
+  return current && inspect(page, { ...current.config, crawl });
 }
 
-export async function runPath(page, side, fixture, steps, { gate, builtUrl }) {
+export async function runPath(page, side, fixture, steps, { gate, builtUrl, containerHints }) {
   const hooks = gate.hooks;
   if (side === 'proto') {
-    await page.goto(urlFor(gate.protoPath), { waitUntil: 'load' });
+    await page.goto(urlFor(gate.protoPath), { waitUntil: 'domcontentloaded' });
     await hooks.setupPrototype?.(page, fixture);
   } else {
     const unavailable = await hooks.unreproducible?.(fixture);
@@ -55,23 +72,28 @@ export async function runPath(page, side, fixture, steps, { gate, builtUrl }) {
     const response = await page.goto(builtUrl, { waitUntil: 'load' });
     if (response && !response.ok()) throw new Error('Built app navigation returned HTTP ' + response.status());
     try { await hooks.openBuilt?.(page, fixture); } catch (error) {
+      if (pageLost(error)) throw error;
       return { entryFailure: error.message.split('\n')[0], unreproducible: await hooks.unreproducible?.(fixture) };
     }
   }
   const unreproducible = side === 'built' ? await hooks.unreproducible?.(fixture) : undefined;
   for (const [index, step] of steps.entries()) {
-    const located = await selectContainer(page, gate, side);
-    const scope = located?.scope ?? page.locator('body');
+    const hint = containerHints?.get(JSON.stringify(steps.slice(0, index)));
+    const config = hint && hooks.containers[side].find(({ key }) => key === hint);
+    const scope = config ? containerScope(page, config) : (await selectContainer(page, gate, side))?.scope ?? page.locator('body');
     const group = step.group && byName(scope, step.group).nth(step.group.occurrence ?? 0);
     const item = byName(group || scope, step).nth(step.occurrence ?? 0);
     try {
-      if (side === 'proto' && step.action !== 'click') {
+      if (side === 'proto' && step.action === 'observe') {
         if (!await item.count()) throw new Error('Prototype role and name did not match');
       } else if (side === 'built' && !group) {
         await item.waitFor({ state: 'visible', timeout });
       }
       if (step.action === 'observe') {
-        if (await item.isEnabled() && await item.isEditable().catch(() => true)) throw new Error('Control is actionable');
+        if (await item.isEnabled() && await item.isEditable().catch((error) => {
+          if (pageLost(error)) throw error;
+          return true;
+        })) throw new Error('Control is actionable');
       } else if (step.action === 'fill') {
         await item.fill(step.value, { timeout });
       } else if (step.action === 'select') {
@@ -90,6 +112,7 @@ export async function runPath(page, side, fixture, steps, { gate, builtUrl }) {
       }
       await hooks.settle?.(page, side, step);
     } catch (error) {
+      if (pageLost(error)) throw error;
       return {
         unreproducible,
         missing: index + 1,

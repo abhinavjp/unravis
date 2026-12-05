@@ -1,8 +1,9 @@
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { readScreen, runPath, watchBuilt } from './driver.mjs';
-import { structuralDiff } from './diff.mjs';
-import { contextOptions, sha256, viewports } from './runtime.mjs';
+import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
+import { readScreen, runPath, watchBuilt, withPageRetry } from './driver.mjs';
+import { structuralDiff, structuralSignature } from './diff.mjs';
+import { chromium, contextOptions, digest, forEachConcurrent, imageDependencies, parallelism, prototypePageLimit, sha256, viewports } from './runtime.mjs';
 
 const failure = (kind, built, proto = null) => ({ kind, proto, built, severity: 'FAIL' });
 
@@ -32,35 +33,82 @@ function makePair(proto, built, header, { PNG, countPixels }) {
   PNG.bitblt(header, pair, 0, 0, header.width, header.height, 0, 0);
   PNG.bitblt(a, pair, 0, 0, a.width, a.height, 0, header.height);
   PNG.bitblt(b, pair, 0, 0, b.width, b.height, a.width, header.height);
-  return { pair: PNG.sync.write(pair), pixel: { different: matched, total: a.width * a.height, percent: 100 * matched / (a.width * a.height) } };
+  return { pair: PNG.sync.write(pair, { deflateLevel: 1, filterType: 1 }), pixel: { different: matched, total: a.width * a.height, percent: 100 * matched / (a.width * a.height) } };
 }
 
-async function captureSide(browser, side, gate, state, viewport, builtUrl) {
-  const context = await browser.newContext({
-    ...contextOptions(viewports[viewport], state.fixture.theme),
-    ...gate.hooks.captureContext?.(side, state.fixture)
-  });
+export function capturePage(browser, gate, side) {
+  let context;
+  let page;
+  let settings;
+  let uses = 0;
+  const close = () => context?.close().catch(() => {});
+  const open = async (fixture, viewport) => {
+    await close();
+    page = undefined;
+    context = await browser.newContext({
+      ...contextOptions(viewports[viewport], fixture.theme),
+      ...gate.hooks.captureContext?.(side, fixture)
+    });
+    const active = await context.newPage();
+    if (side === 'proto') await gate.hooks.preparePrototype?.(active, fixture);
+    settings = digest([fixture, viewport]);
+    uses = 0;
+    page = active;
+    return page;
+  };
+  const current = (fixture, viewport) =>
+    page && settings === digest([fixture, viewport]) && uses++ < prototypePageLimit ? page : open(fixture, viewport);
+  return { current, open, close };
+}
+
+async function captureSide(browser, side, gate, state, viewport, builtUrl, shared) {
+  const session = shared ?? capturePage(browser, gate, side);
+  const open = () => session.open(state.fixture, viewport);
   try {
-    const page = await context.newPage();
-    const diagnostics = side === 'built' ? watchBuilt(page) : null;
-    if (side === 'proto') await gate.hooks.preparePrototype?.(page, state.fixture);
-    const result = await runPath(page, side, state.fixture, state.path, { gate, builtUrl });
-    const snapshot = await readScreen(page, gate, side);
-    await page.evaluate(() => document.fonts.ready);
-    const image = await page.screenshot({ animations: 'disabled' });
-    return { result, snapshot, image, diagnostics: structuredClone(diagnostics) };
+    return await withPageRetry(() => session.current(state.fixture, viewport), open, async (active) => {
+      const diagnostics = side === 'built' ? watchBuilt(active) : null;
+      const result = await runPath(active, side, state.fixture, state.path, { gate, builtUrl });
+      await active.evaluate(() => document.fonts.ready);
+      const snapshot = await readScreen(active, gate, side);
+      const image = await active.screenshot({ animations: 'disabled' });
+      return { result, snapshot, image, diagnostics: structuredClone(diagnostics) };
+    });
   } finally {
-    await context.close();
+    if (!shared) await session.close();
   }
 }
 
-export async function captureState(browser, gate, state, viewport, directory, builtUrl, images, header) {
-  const sides = await Promise.allSettled(['proto', 'built'].map((side) =>
-    captureSide(browser, side, gate, state, viewport, builtUrl)));
-  const failureResult = sides.find(({ status }) => status === 'rejected');
-  if (failureResult) throw failureResult.reason;
-  const [proto, built] = sides.map(({ value }) => value);
-  const diffs = structuralDiff(proto.snapshot, built.snapshot);
+async function captureBuilt(browser, gate, state, viewport, builtUrl, cache) {
+  if (!cache) return captureSide(browser, 'built', gate, state, viewport, builtUrl);
+  for (let length = 1; length <= state.path.length; length++) {
+    const key = digest([state.fixture, viewport, state.path.slice(0, length)]);
+    if (cache.has(key)) return cache.get(key);
+  }
+  const built = await captureSide(browser, 'built', gate, state, viewport, builtUrl);
+  // A failed prefix always ends at this same screenshot for these deterministic fixture stubs.
+  if (built.value?.result.missing) {
+    const key = digest([state.fixture, viewport, state.path.slice(0, built.value.result.missing)]);
+    cache.set(key, { ...built, replayFrom: state.id });
+  }
+  return built;
+}
+
+export async function captureState(browser, gate, state, { theme, viewport }, directory, builtUrl, images, header,
+  { missingBuilt, pairs, prototypePage } = {}) {
+  const themed = { ...state, fixture: { ...state.fixture, theme } };
+  // Each capture lane drives one page at a time. A cached built prefix then
+  // leaves the whole lane available for the next prototype replay.
+  const prototype = await captureSide(browser, 'proto', gate, themed, viewport, builtUrl, prototypePage);
+  const implementation = await captureBuilt(browser, gate, themed, viewport, builtUrl, missingBuilt);
+  const common = { id: state.id, title: state.signature.title, screenId: state.signature.screenId, kind: state.kind,
+    fixture: state.fixture, path: state.path, viewport, theme };
+  const diffs = [];
+  if (prototype.toolingError) diffs.push(failure('prototype tooling error', null, prototype.toolingError));
+  if (implementation.toolingError) diffs.push(failure('built tooling error', implementation.toolingError));
+  if (diffs.length) return { ...common, status: 'TOOLING-ERROR', diffs, shots: {} };
+  const proto = prototype.value;
+  const built = implementation.value;
+  diffs.push(...structuralDiff(proto.snapshot, built.snapshot));
   if (proto.result.missing) diffs.push(failure('prototype path', null, proto.result.message + ' · ' + proto.result.reason));
   if (built.result.entryFailure) diffs.push(failure('built entry', built.result.entryFailure));
   if (built.result.missing) diffs.push(failure('built path', built.result.message + ' · ' + built.result.reason));
@@ -68,15 +116,93 @@ export async function captureState(browser, gate, state, viewport, directory, bu
   if (built.diagnostics.errors.length) diffs.push(failure('console and page errors', built.diagnostics.errors));
   if (built.diagnostics.requests.length) diffs.push(failure('failed requests', built.diagnostics.requests));
 
-  const { pair, pixel } = makePair(proto.image, built.image, header, images);
-  const theme = state.fixture.theme;
+  const protoHash = sha256(proto.image);
+  const builtHash = sha256(built.image);
+  const imageKey = protoHash + builtHash;
+  let comparison = pairs?.get(imageKey);
+  if (!comparison) {
+    comparison = makePair(proto.image, built.image, header, images);
+    comparison.pairHash = sha256(comparison.pair);
+    if (pairs?.size >= 64) pairs.delete(pairs.keys().next().value);
+    pairs?.set(imageKey, comparison);
+  }
+  const { pair, pixel, pairHash } = comparison;
   const prefix = 'shots/' + state.id + '-' + theme + '-' + viewport;
   const shots = { proto: prefix + '-proto.png', built: prefix + '-built.png', pair: prefix + '-pair.png' };
   await Promise.all(Object.entries({ proto: proto.image, built: built.image, pair }).map(([side, buffer]) =>
     writeFile(path.join(directory, shots[side]), buffer)));
-  const status = built.result.unreproducible ? 'UNREPRODUCIBLE' : built.result.missing ? 'MISSING' :
+  const status = proto.result.missing || built.result.missing ? 'MISSING' : built.result.unreproducible ? 'UNREPRODUCIBLE' :
     diffs.some(({ severity }) => severity === 'FAIL') ? 'FAIL' : 'PASS';
-  return { id: state.id, title: state.signature.title, fixture: state.fixture, path: state.path, viewport, theme, status,
-    diffs, pixel, shots, diagnostics: built.diagnostics, protoHash: sha256(proto.image),
-    builtHash: sha256(built.image), pairHash: sha256(pair) };
+  return { ...common, status, structure: { proto: structuralSignature(proto.snapshot), built: structuralSignature(built.snapshot) },
+    diffs, pixel, shots, diagnostics: built.diagnostics, builtReplayFrom: implementation.replayFrom, protoHash, builtHash, pairHash };
+}
+
+async function captureJobs(browser, gate, jobs, { lanes, directory, builtUrl }, accept) {
+  const images = await imageDependencies();
+  const headers = await pairHeaders(browser, images.PNG, [...new Set(jobs.map(({ viewport }) => viewport))]);
+  const missingBuilt = gate.hooks.cacheMissingBuilt ? new Map() : undefined;
+  const pairs = new Map();
+  const prototypePages = gate.hooks.reusePrototypePage ?
+    Array.from({ length: lanes }, () => capturePage(browser, gate, 'proto')) : [];
+  try {
+    await forEachConcurrent(jobs, lanes, async ({ index, state, theme, viewport }, _, lane) => {
+      const result = await captureState(browser, gate, state, { theme, viewport }, directory, builtUrl, images,
+        headers.get(viewport), { missingBuilt, pairs, prototypePage: prototypePages[lane] });
+      accept(index, result);
+    });
+  } finally {
+    await Promise.allSettled(prototypePages.map((session) => session.close()));
+  }
+}
+
+export async function captureBatch(browser, gate, jobs, { moduleUrl, directory, builtUrl, progress = () => {} }) {
+  if (!jobs.length) return [];
+  const indexed = jobs.map((job, index) => ({ ...job, index }));
+  const groups = Map.groupBy(indexed, ({ state, theme, viewport }) => digest([state.fixture, theme, viewport]));
+  const lanes = parallelism;
+  const count = moduleUrl ? Math.min(4, lanes, groups.size) : 1;
+  const results = [];
+  let completed = 0;
+  const accept = (index, result) => {
+    results[index] = result;
+    if (++completed % 250 === 0) progress(completed, jobs.length);
+  };
+  if (count === 1) {
+    await captureJobs(browser, gate, indexed, { directory, builtUrl, lanes }, accept);
+    return results;
+  }
+  // Keep a fixture and capture dimension together so a worker can reuse its
+  // prototype pages and the built evidence for any missing path prefixes.
+  const assignments = Array.from({ length: count }, () => []);
+  for (const group of [...groups.values()].sort((a, b) => b.length - a.length)) {
+    const lightest = assignments.reduce((a, b) => a.length <= b.length ? a : b);
+    lightest.push(...group);
+  }
+  const active = [];
+  try {
+    await Promise.all(assignments.map((batch, index) => new Promise((resolve, reject) => {
+      const workerLanes = Math.floor(lanes / count) + Number(index < lanes % count);
+      const worker = new Worker(new URL(import.meta.url), {
+        workerData: { captureAssignment: batch, moduleUrl, directory, builtUrl, lanes: workerLanes }
+      });
+      active.push(worker);
+      worker.on('message', ({ index, result }) => accept(index, result));
+      worker.once('error', reject);
+      worker.once('exit', (code) => code === 0 ? resolve() : reject(new Error('Capture worker exited ' + code)));
+    })));
+  } finally {
+    await Promise.allSettled(active.map((worker) => worker.terminate()));
+  }
+  return results;
+}
+
+if (!isMainThread && workerData?.captureAssignment) {
+  const { captureAssignment, moduleUrl, ...options } = workerData;
+  const gate = await import(moduleUrl);
+  const browser = await chromium();
+  try {
+    await captureJobs(browser, gate, captureAssignment, options, (index, result) => parentPort.postMessage({ index, result }));
+  } finally {
+    await browser.close();
+  }
 }

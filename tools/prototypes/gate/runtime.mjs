@@ -1,12 +1,19 @@
 import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
+import { availableParallelism } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const root = fileURLToPath(new URL('../../../', import.meta.url));
 export const viewports = { 1440: { width: 1440, height: 900 }, 390: { width: 390, height: 844 } };
 export const themes = ['dark', 'light'];
+export const baseline = { theme: 'dark', viewport: '1440' };
+export const verdictKey = (state) => [state.id, state.theme, state.viewport].join('|');
+export const parallelism = Math.max(1, Math.floor(availableParallelism() / 3));
+// Playwright adds a context init script on every virtual clock advance.
+// Bound how much clock history a fresh navigation has to execute.
+export const prototypePageLimit = 40;
 export const sha256 = (value) => createHash('sha256').update(value).digest('hex');
 export const digest = (value) => sha256(JSON.stringify(value));
 export const readJson = async (file) => JSON.parse(await readFile(file, 'utf8'));
@@ -86,10 +93,10 @@ export function contextOptions(viewport, theme) {
 export async function forEachConcurrent(items, limit, run) {
   let next = 0;
   let failure;
-  const workers = items.slice(0, limit).map(async () => {
+  const workers = items.slice(0, limit).map(async (_, lane) => {
     while (!failure && next < items.length) {
       const index = next++;
-      try { await run(items[index], index); } catch (error) { failure = error; }
+      try { await run(items[index], index, lane); } catch (error) { failure = error; }
     }
   });
   await Promise.all(workers);

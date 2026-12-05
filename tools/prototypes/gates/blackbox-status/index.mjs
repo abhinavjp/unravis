@@ -4,27 +4,23 @@ export const slug = 'blackbox-status';
 export const protoPath = 'web/prototype/blackbox-status-PROTOTYPE.html';
 
 export function fixtures() {
-  const combinations = [];
-  for (const theme of ['dark', 'light']) {
-    for (const who of ['pc', 'other']) {
-      for (const data of ['real', 'fine', 'many']) {
-        for (const prob of ['none', 'sqlperm', 'redis', 'mongo', 'service']) {
-          // Many already causes the same SQL and Redis refusals, on both hosts.
-          if (data === 'many' && ['sqlperm', 'redis'].includes(prob)) continue;
-          // View-only screens never check. Plain Real/Fine only test typed
-          // connections, whose results depend on the inputs, not this switch.
-          const outcomeMatters = who === 'pc' && (data === 'many' || prob !== 'none');
-          for (const outcome of outcomeMatters ? ['pass', 'same', 'other'] : ['pass']) {
-            combinations.push({ who, data, prob, outcome, theme, screen: 'status' });
-          }
-        }
-      }
-    }
-    // renderCase has one form independent of the fixture switches. Its "Use it
-    // for recording" continuation switches to This PC, with the Real defaults.
-    combinations.push({ who: 'pc', data: 'real', prob: 'none', outcome: 'pass', theme, screen: 'case' });
-  }
-  return combinations;
+  const base = [
+    ['pc', 'real', 'none'],              // Baseline with SQL and database setup.
+    ['pc', 'real', 'sqlperm', true],     // SQL grant and check use the outcome.
+    ['pc', 'real', 'redis', true],       // Redis sign-in guide uses the outcome.
+    ['pc', 'real', 'mongo', true],       // MongoDB sign-in guide uses the outcome.
+    ['pc', 'real', 'service', true],     // Recorder service guide uses the outcome.
+    ['pc', 'fine', 'none'],              // Healthy local connections and recording settings.
+    ['pc', 'many', 'none', true],        // Disk recovery and SQL/Redis guides use the outcome.
+    ['other', 'real', 'none'],           // View-only host and admin handoff.
+    ['other', 'real', 'redis'],          // View-only Redis refusal and admin instructions.
+    ['other', 'real', 'mongo'],          // View-only MongoDB refusal and admin instructions.
+    ['other', 'many', 'none']            // View-only stopped recorder and disk warnings.
+  ];
+  const status = base.flatMap(([who, data, prob, checks]) =>
+    (checks ? ['pass', 'same', 'other'] : ['pass']).map((outcome) => ({ who, data, prob, outcome, screen: 'status' })));
+  // The proposal and its continuation start from the same fixture settings.
+  return [...status, { who: 'pc', data: 'real', prob: 'none', outcome: 'pass', screen: 'case' }];
 }
 
 const toolbar = (
@@ -56,7 +52,7 @@ const formScripts = [
   script('Recorder lists', { 'p-folders': 'C:\\inetpub\\logs\\LogFiles', 'p-counters': '\\Process(w3wp)\\Page Faults/sec' },
     { 'p-folders': 'relative', 'p-counters': 'invalid' })
 ];
-const dataSelectors = '.facts dd,.card-line,.checked,#hsub,#listrow > p';
+const dataSelectors = '.facts dd,.card-line,.checked,#hsub,#listrow > p,summary .chip,#cap-say,#cap-based,.cap-status';
 const builtDialog = 'dialog.pop[open]';
 const builtRow = '.bb-row:has(button[aria-label="Open status: web"])';
 
@@ -79,7 +75,9 @@ const containers = {
 };
 
 export const hooks = {
-  containers, formScripts,
+  containers, formScripts, cacheMissingBuilt: true, reusePrototypePage: true,
+  // A diagnostic base fixture selects its normal status and pass outcome.
+  fixtureFilterDefaults: { screen: 'status', outcome: 'pass' },
   captureContext: (side) => side === 'built' ? { timezoneId: 'Asia/Dubai' } : {},
   skipControls: Object.fromEntries(toolbar.map((name) => [name, 'Prototype toolbar sets the fixture or explains the demo.'])),
   async preparePrototype(page) {
@@ -92,7 +90,7 @@ export const hooks = {
       for (const key of ['who', 'data', 'prob', 'outcome', 'theme', 'screen']) {
         const button = document.querySelector('[data-p="' + key + '"][data-v="' + settings[key] + '"]');
         if (!button) throw new Error('Missing prototype fixture choice: ' + key + '=' + settings[key]);
-        button.click();
+        if (button.getAttribute('aria-pressed') !== 'true') button.click();
       }
       document.querySelector('.proto').hidden = true;
       document.querySelector('.proto').style.display = 'none';
@@ -108,6 +106,9 @@ export const hooks = {
     if (['test', 'save', 'g-check', 'check', 'cw-save', 'tz-save'].includes(control.action)) return 'form-state';
     return undefined;
   },
+  formAction(control) {
+    return ['test', 'save', 'g-check', 'cw-save', 'cap-save', 'tz-save'].includes(control.action);
+  },
   stateKind(screen, kind) {
     if (screen.lines.some((line) => /Save your changes\?|Stop recording on this PC\?/.test(line))) return 'confirm';
     return kind;
@@ -118,8 +119,12 @@ export const hooks = {
     const title = screen.title;
     const guide = screen.headings.find(({ level }) => level === 4)?.text;
     const form = screen.fields.find(({ type }) => ['text', 'password', 'select'].includes(type));
+    if (screen.controls.some(({ action }) => action === 'test')) {
+      return title + ' form ' + screen.fields.map(({ label }) => label).join(' ');
+    }
     if (guide && screen.controls.some(({ action }) => action?.startsWith('g-'))) return title + ' guide ' + guide;
-    return form && screen.controls.some(({ action }) => ['test', 'tz-save'].includes(action)) ? title + ' form' : title;
+    if (form) return title + ' form ' + screen.fields.map(({ label }) => label).join(' ');
+    return title;
   },
   async setupBuilt(page, fixture, url) {
     await page.clock.setFixedTime(new Date('2026-12-03T12:16:00Z'));
