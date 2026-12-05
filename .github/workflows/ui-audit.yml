@@ -33,8 +33,6 @@ jobs:
     name: audit shard ${{ matrix.shard }}/6 (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
-    env:
-      PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/playwright-browsers
     strategy:
       fail-fast: false
       matrix:
@@ -70,6 +68,10 @@ jobs:
           npm ci
           npm run build
 
+      - name: Where Playwright keeps its browsers
+        shell: bash
+        run: echo "PLAYWRIGHT_BROWSERS_PATH=$RUNNER_TEMP/playwright-browsers" >> "$GITHUB_ENV"
+
       - name: Read the Playwright version
         id: playwright
         shell: bash
@@ -82,7 +84,7 @@ jobs:
         with:
           path: |
             tools/uiaudit/node_modules
-            ${{ env.PLAYWRIGHT_BROWSERS_PATH }}
+            ${{ runner.temp }}/playwright-browsers
           key: playwright-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}-${{ hashFiles('tools/uiaudit/package-lock.json') }}
 
       - name: Install the audit tools and Chromium
@@ -98,7 +100,7 @@ jobs:
         with:
           path: |
             tools/uiaudit/node_modules
-            ${{ env.PLAYWRIGHT_BROWSERS_PATH }}
+            ${{ runner.temp }}/playwright-browsers
           key: ${{ steps.playwright-cache.outputs.cache-primary-key }}
 
       - name: Checker tests
@@ -151,8 +153,6 @@ jobs:
     name: csp (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
-    env:
-      PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/playwright-browsers
     strategy:
       fail-fast: false
       matrix:
@@ -187,6 +187,10 @@ jobs:
           npm ci
           npm run build
 
+      - name: Where Playwright keeps its browsers
+        shell: bash
+        run: echo "PLAYWRIGHT_BROWSERS_PATH=$RUNNER_TEMP/playwright-browsers" >> "$GITHUB_ENV"
+
       - name: Read the Playwright version
         id: playwright
         shell: bash
@@ -199,7 +203,7 @@ jobs:
         with:
           path: |
             tools/uiaudit/node_modules
-            ${{ env.PLAYWRIGHT_BROWSERS_PATH }}
+            ${{ runner.temp }}/playwright-browsers
           key: playwright-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}-${{ hashFiles('tools/uiaudit/package-lock.json') }}
 
       - name: Install the audit tools and Chromium
@@ -215,7 +219,7 @@ jobs:
         with:
           path: |
             tools/uiaudit/node_modules
-            ${{ env.PLAYWRIGHT_BROWSERS_PATH }}
+            ${{ runner.temp }}/playwright-browsers
           key: ${{ steps.playwright-cache.outputs.cache-primary-key }}
 
       - name: Strict-CSP run (BL-323)

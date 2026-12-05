@@ -170,3 +170,18 @@ assert.match(problems(readJobs(sample('').replace('[changes, web]', '[changes, w
 // CRLF text reads the same.
 assert.deepEqual(readJobs(sample('').replace(/\n/g, '\r\n')), readJobs(sample('')))
 console.log('ci gating: ok')
+
+// GitHub rejects a workflow whose job-level `env:` reads the `runner` context (it exists only inside steps), and the run then fails at once
+// with no log: this is how the first push of the e2e and UI audit sharding broke both workflows. Every workflow is checked, LF and CRLF.
+{
+  const dir = path.join(here, '..', '..', '.github', 'workflows')
+  const jobEnvRunner = (text) => [...text.replaceAll('\r\n', '\n').matchAll(/^ {4}env:\n((?: {6}.*\n)+)/gm)].filter((m) => /\$\{\{[^}]*\brunner\./.test(m[1]))
+  for (const f of fs.readdirSync(dir).filter((n) => n.endsWith('.yml'))) {
+    assert.equal(jobEnvRunner(fs.readFileSync(path.join(dir, f), 'utf8')).length, 0, `${f}: a job-level env reads the runner context`)
+  }
+  const bad = '  job:\n    env:\n      X: ${{ runner.temp }}/x\n    steps:\n'
+  assert.equal(jobEnvRunner(bad).length, 1, 'the guard catches a job-level env that reads runner')
+  assert.equal(jobEnvRunner(bad.replaceAll('\n', '\r\n')).length, 1, 'and on CRLF text')
+  assert.equal(jobEnvRunner('  job:\n    steps:\n      - run: x\n        env:\n          X: ${{ runner.temp }}\n').length, 0, 'a step-level env is fine')
+  console.log('ci gating: no job-level env reads the runner context')
+}

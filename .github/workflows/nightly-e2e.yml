@@ -43,8 +43,6 @@ jobs:
     name: e2e (ubuntu-24.04, shard ${{ matrix.shard }}/6)
     runs-on: ubuntu-24.04
     timeout-minutes: 45
-    env:
-      PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/playwright-browsers
     strategy:
       # One shard failing must not hide the others: the verdict job needs every report.
       fail-fast: false
@@ -85,6 +83,10 @@ jobs:
         run: go build -o "$RUNNER_TEMP/unravis-demo" ./cmd/audit-explorer
 
       # tools/e2e has no package.json dependencies of its own: it runs on the Playwright that tools/uiaudit installs (same lock file as the UI audit).
+      - name: Where Playwright keeps its browsers
+        shell: bash
+        run: echo "PLAYWRIGHT_BROWSERS_PATH=$RUNNER_TEMP/playwright-browsers" >> "$GITHUB_ENV"
+
       - name: Read the Playwright version
         id: playwright
         shell: bash
@@ -97,7 +99,7 @@ jobs:
         with:
           path: |
             tools/uiaudit/node_modules
-            ${{ env.PLAYWRIGHT_BROWSERS_PATH }}
+            ${{ runner.temp }}/playwright-browsers
           key: playwright-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}-${{ hashFiles('tools/uiaudit/package-lock.json') }}
 
       - name: Install Playwright and Chromium
@@ -114,7 +116,7 @@ jobs:
         with:
           path: |
             tools/uiaudit/node_modules
-            ${{ env.PLAYWRIGHT_BROWSERS_PATH }}
+            ${{ runner.temp }}/playwright-browsers
           key: ${{ steps.playwright-cache.outputs.cache-primary-key }}
 
       - name: Run the e2e suite
