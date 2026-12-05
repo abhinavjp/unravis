@@ -138,7 +138,7 @@ console.log('shard-e2e-specs: ok')
 
 // Fast-gate uses a stable step name for every matrix leg's local lock and window watcher.
 const fast = fs.readFileSync(path.join(here, '..', '..', '.github', 'workflows', 'fast-gate.yml'), 'utf8')
-const fastLocal = local.split('  ci.yml:')[0]
+const fastLocal = local.split('  ci.yml:')[0].replaceAll('\r\n', '\n') // a Windows checkout has CRLF; replace() below must see the same newlines as `mapping`
 const stepName = 'Go - tests of the affected packages (Linux, compared with the baseline)'
 assert.ok(fast.includes('- name: ' + stepName))
 for (const key of ['step-exclusive', 'step-watch']) {
