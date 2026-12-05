@@ -19,6 +19,7 @@ Docs and process only. This file changes no app UI. UI rule from the project sti
 | 8 | Final auto gate (step 3 once more, so late edits cannot break the budget or add dead buttons), then deliver (see "Step 8: delivery") | author | final prototype shown to nachi |
 | 9 | Build fidelity, after nachi approves (see "Step 9: build fidelity"): contract, builder rules, fidelity check, one comparison reviewer | author, builder, Sonnet | `docs/prototypes/contracts/<slug>.md`, fidelity report, "Deviations" in the PR |
 | 11 | Reachable: final gate. The built feature is reached by clicks from the home screen, proven by a Playwright test that starts there (see "Step 11: reachable"). Without it the feature is not done, not ticked and not announced | builder | the click path and the test, in the PR and in the BACKLOG item |
+| 13 | BUILD-FIDELITY GATE (hard gate, 2026-12-05): enumerate every flow, hidden and expandable area of the approved prototype; Playwright run with a screenshot and pass/fail per state; the builder opens EVERY pair and writes a verdict; fix and re-run to zero differences; only then show the owner (see "Step 13") | builder, on the PC | `docs/prototypes/fidelity/<slug>.attest.json`, report with screenshots |
 
 Stop rule: no third review round without asking. After round 2 fix what is left. If a blocker or major finding cannot be fixed, say so in the delivery message.
 
@@ -126,6 +127,8 @@ A model is not a real newbie. It knows what CI and release managers are, even wh
 6. Keep the research note and review files in the repo under `docs/prototypes/`.
 
 ## Step 9: build fidelity (prototype to built screen)
+
+> Superseded for registered screens by the hard gate in Step 13 (2026-12-05). Step 9 below still describes the contract and the Deviations rules; its sampled check is no longer enough.
 
 Why: the Servers prototype was approved as a full page with a two-button toggle and route cards, and was built as a modal right-side drawer with radio buttons (23 differences, none reported). The builder reused existing app parts and nobody compared the two. See [drift/servers-and-blackbox-wizard.md](drift/servers-and-blackbox-wizard.md). Approval of a prototype is approval of its container, widgets and layout, not only of its words.
 
@@ -243,3 +246,21 @@ Every new UI feature has its CLI, MCP and Code mode equivalent, or a written rea
 3. **Pull request:** the body has the "## Parity" section. CI fails a web UI change without it (`tools/ci/check-parity-answer.mjs`). A new `/api` route has its line in `internal/server/testdata/parity-routes.txt`.
 4. **Help:** each CLI command, MCP tool and Code mode function named in the Parity answer is self-documenting (help text, example, tool and input descriptions); the tests in `docs/ci/COMPLETENESS-GATES.md` ("Help an AI can read") enforce it.
 5. **Review:** the fresh reviewer checks the answer is true (THREAD-GATE section 4, "Parity"). A reason such as "not needed" is rejected.
+
+## Step 13: BUILD-FIDELITY GATE (hard gate, owner rule 2026-12-05)
+
+Why: the owner found, again, a built screen that did not match its approved prototype. The 4 Dec 2026 Open-status build kept the old Ready, Connections, Why-you-see and Collect-SQL-data blocks around the eight cards, where the prototype is a drill-down with an overview, one detail screen per card and sub-screens. The fidelity run had reported 43 FAIL and 60 WARN and was filed as "deviations" instead of fixed. Step 9 was advisory, sampled 13 states, never entered a hidden or expandable area, and nobody opened the screenshots.
+
+**Consequence rule.** Each screen shown to the owner that differs from its approved prototype is a logged defect with a cause: a strike in `docs/prototypes/drift/` (format and rules in [drift/README.md](drift/README.md)). The next rc is BLOCKED until the matching check exists: `tools/release/drift-gate.mjs` reads the drift log, `Promote-Develop.ps1` and the rc slot run it first, and an open strike without a "check added" reference stops the promote. Two strikes on one cause need a process-fix PR (a check that would have caught it), not another patch.
+
+**Before showing ANY build of an approved-prototype screen to the owner (all four, in order):**
+1. **Enumerate** every flow, hidden area and expandable area of the approved prototype: every screen, card, fold (`details`), help box, form step, validation error, confirm, banner, This PC and Another server, dark and light, 1440 and 390, every fixture the prototype's toolbar offers. `node tools/prototypes/fidelity-gate.mjs --gate <slug> --enumerate-only --out <dir>` crawls the prototype and writes `enumerated.json` and `uncoveredControls`; a control that no state reaches is a gate failure. A new screen type adds its module under `tools/prototypes/gates/<slug>/` and registers in `docs/prototypes/registry.json`.
+2. **Run** the Playwright gate on the built app: the same role-and-name click path on both sides, one screenshot per state and viewport and theme, a structural diff (headings, controls in order, folds, form fields, normalized visible text, container type) and a pixel score. Output: `report.json`, `report.html` and `report.md` with the prototype, built and pair image for every state.
+3. **Look.** The builder opens EVERY pair, compares it with the prototype and writes a verdict per state in `verdicts.json`: `matches`, or `differs: <what>`. Reading the diff list is not looking. A state the builder did not open has no verdict and the gate is not ready.
+4. **Fix and re-run** until zero unexplained differences: fail 0, missing 0, unreproducible 0, uncovered controls 0, caps hit 0, every verdict `matches`. Only then `node tools/prototypes/attest.mjs --slug <slug> --report-dir <dir>` writes the committed attestation `docs/prototypes/fidelity/<slug>.attest.json`, and the owner is shown the build with the report.
+
+**Release gate (CI).** A PR that changes a registered built file or the prototype fails `tools/ci/check-fidelity-attest.mjs` unless the attestation is committed with it, is clean, and its tree hash equals the built files at the PR head. A waiver is a `Fidelity-Waiver: <slug> <reason>` line in the PR body and is printed in the check.
+
+**An allowed difference** is a numbered Deviation (DEV-n) in the PR with a reason from step 9 and the owner's approval written down; "the prototype never showed it" is not a reason. If the screen has features the prototype does not show, ask for a prototype update first; until it is approved, the feature lives outside the screen and is listed as a Deviation.
+
+**Not covered by the gate, so say so every time:** data from the live recorder (the gate uses stubbed API answers shaped like the prototype's snapshot); behaviours that need a real server, real database or a real second machine; motion and timing; screen readers beyond the accessible names the paths click. Report these as "not verified on live data" next to the gate result.
