@@ -13,6 +13,7 @@ test('BL-851: a copy shows which files were reused and Get again requests a fres
   const files = Array.from({ length: 5 }, (_, index) => ({ name: 'recording-' + (index + 1) + '.ndjson', size: 100, mtime: time }));
   const bytes = files.reduce((total, file) => total + file.size, 0);
   const requests: { fresh?: boolean; resume?: string }[] = [];
+  const jobs = new Map<string, unknown>();
 
   await page.route('**/api/servers', (route) => route.fulfill({ json: { items: [server] } }));
   await page.route('**/api/servers/copy-server', (route) => route.fulfill({ json: server }));
@@ -29,9 +30,7 @@ test('BL-851: a copy shows which files were reused and Get again requests a fres
     requests.push(route.request().postDataJSON());
     const first = requests.length === 1;
     const id = 'job-' + requests.length;
-    return route.fulfill({
-      status: 202,
-      json: {
+    const job = {
         id, server: server.id, machine, kind, dir, state: 'done', started: time, finished: time,
         result: {
           jobId: id, server: server.id, kind, serverFolder: dir, started: time, finished: time,
@@ -42,13 +41,18 @@ test('BL-851: a copy shows which files were reused and Get again requests a fres
             ...(first && index < 3 && { reused: true, reusedFrom: 'job-earlier' })
           }))
         }
-      }
-    });
+    };
+    jobs.set(id, job);
+    return route.fulfill({ status: 202, json: job });
+  });
+  await page.route(/\/api\/servers\/copy-server\/pulls\/job-\d+$/, (route) => {
+    const job = jobs.get(route.request().url().split('/').pop() ?? '');
+    return job ? route.fulfill({ json: job }) : route.fulfill({ status: 404, json: { error: 'unknown job' } });
   });
 
   await page.getByRole('button', { name: 'Servers', exact: true }).click();
   const servers = page.getByRole('dialog', { name: 'Get data from a server' });
-  for (const name of ['Use this connection', 'Reach these machines', 'See what they have', 'Copy']) {
+  for (const name of ['Use this connection', 'Connect to 1 machine', 'See what they have', 'Copy']) {
     await servers.getByRole('button', { name, exact: true }).click();
   }
 
