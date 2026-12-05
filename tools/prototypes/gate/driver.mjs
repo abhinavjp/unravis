@@ -1,0 +1,122 @@
+import { inspect } from './diff.mjs';
+import { urlFor } from './runtime.mjs';
+
+const inputRoles = new Set(['textbox', 'searchbox', 'spinbutton']);
+const timeout = 1500;
+
+export function controlStep(control) {
+  const { role, name, occurrence, group, type, disabled, readonly } = control;
+  return {
+    role, name, ...(occurrence ? { occurrence } : {}), ...(group ? { group } : {}),
+    ...(type === 'password' ? { password: true } : {}),
+    action: disabled || readonly ? 'observe' : group ? 'select' : 'click'
+  };
+}
+
+function byName(scope, step) {
+  const exact = { name: step.name, exact: true };
+  if (step.password) return scope.getByLabel(step.name, { exact: true });
+  if (step.role === 'summary') {
+    // Playwright has no "summary" role selector. Chromium exposes the
+    // native disclosure as DisclosureTriangle.
+    const escaped = step.name.replace(/[.*+?^$\{\}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+');
+    return scope.locator('summary').and(scope.getByText(new RegExp('^\\s*' + escaped + '\\s*$')));
+  }
+  return scope.getByRole(step.role, exact);
+}
+
+async function selectContainer(page, gate, side) {
+  const configs = gate.hooks.containers[side];
+  const index = await page.evaluate((selectors) => selectors.findIndex((selector) =>
+    [...document.querySelectorAll(selector)].some((node) => {
+      const rect = node.getBoundingClientRect();
+      return rect.width && rect.height && getComputedStyle(node).visibility !== 'hidden';
+    })), configs.map(({ selector }) => selector));
+  if (index < 0) return null;
+  const config = configs[index];
+  const matches = page.locator(config.selector).filter({ visible: true });
+  return { config, scope: config.last ? matches.last() : matches.first() };
+}
+
+export async function readScreen(page, gate, side) {
+  const current = await selectContainer(page, gate, side);
+  return current && inspect(page, current.config);
+}
+
+export async function runPath(page, side, fixture, steps, { gate, builtUrl }) {
+  const hooks = gate.hooks;
+  if (side === 'proto') {
+    await page.goto(urlFor(gate.protoPath), { waitUntil: 'load' });
+    await hooks.setupPrototype?.(page, fixture);
+  } else {
+    const unavailable = await hooks.unreproducible?.(fixture);
+    if (unavailable && hooks.canLoadUnreproducible?.(fixture) === false) return { unreproducible: unavailable };
+    await hooks.setupBuilt?.(page, fixture, builtUrl);
+    const response = await page.goto(builtUrl, { waitUntil: 'load' });
+    if (response && !response.ok()) throw new Error('Built app navigation returned HTTP ' + response.status());
+    try { await hooks.openBuilt?.(page, fixture); } catch (error) {
+      return { entryFailure: error.message.split('\n')[0], unreproducible: await hooks.unreproducible?.(fixture) };
+    }
+  }
+  const unreproducible = side === 'built' ? await hooks.unreproducible?.(fixture) : undefined;
+  for (const [index, step] of steps.entries()) {
+    const located = await selectContainer(page, gate, side);
+    const scope = located?.scope ?? page.locator('body');
+    const group = step.group && byName(scope, step.group).nth(step.group.occurrence ?? 0);
+    const item = byName(group || scope, step).nth(step.occurrence ?? 0);
+    try {
+      if (side === 'proto' && step.action !== 'click') {
+        if (!await item.count()) throw new Error('Prototype role and name did not match');
+      } else if (side === 'built' && !group) {
+        await item.waitFor({ state: 'visible', timeout });
+      }
+      if (step.action === 'observe') {
+        if (await item.isEnabled() && await item.isEditable().catch(() => true)) throw new Error('Control is actionable');
+      } else if (step.action === 'fill') {
+        await item.fill(step.value, { timeout });
+      } else if (step.action === 'select') {
+        await item.waitFor({ state: 'attached', timeout });
+        const optionIndex = await item.evaluate((option) => option.index, undefined, { timeout });
+        await group.selectOption({ index: optionIndex }, { timeout });
+      } else if (!await hooks.click?.(page, side, fixture, step, item)) {
+        if (side === 'proto') {
+          const clicked = await item.evaluateAll(([node]) => {
+            if (!node?.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) || node.matches(':disabled')) return false;
+            node.click();
+            return true;
+          });
+          if (!clicked) throw new Error('Prototype role and name did not match a clickable control');
+        } else await item.click({ timeout });
+      }
+      await hooks.settle?.(page, side, step);
+    } catch (error) {
+      return {
+        unreproducible,
+        missing: index + 1,
+        message: 'MISSING at step ' + (index + 1) + ': ' + step.role + ' "' + step.name + '"',
+        reason: error.message.split('\n')[0]
+      };
+    }
+  }
+  return { unreproducible };
+}
+
+export function editable(control) {
+  return inputRoles.has(control.role) && !control.disabled && !control.readonly;
+}
+
+export function watchBuilt(page) {
+  const errors = [];
+  const requests = [];
+  const requestInfo = (request) => {
+    const url = new URL(request.url());
+    return { method: request.method(), url: url.origin + url.pathname };
+  };
+  page.on('pageerror', (error) => errors.push(error.message));
+  page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
+  page.on('requestfailed', (request) => requests.push({ ...requestInfo(request), error: request.failure()?.errorText }));
+  page.on('response', (response) => {
+    if (response.status() >= 400) requests.push({ ...requestInfo(response.request()), status: response.status() });
+  });
+  return { errors, requests };
+}

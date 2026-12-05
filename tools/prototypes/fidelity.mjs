@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// Deprecated for registered prototypes. Use fidelity-gate.mjs.
 // Prototype-vs-build fidelity check: same states on both pages, side-by-side shots, component inventory diff, pixel diff.
 // Usage: node tools/prototypes/fidelity.mjs --proto <file.html> --built <url-or-html-path> [--state "<name>=<css-selector>" ...] --out <dir>
 // Each state reloads both pages, clicks the selector on both, waits 300ms. The state "initial" (no click) always runs first.
