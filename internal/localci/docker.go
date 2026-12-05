@@ -119,7 +119,7 @@ func ensureImage(ctx context.Context, ds DockerStep, workdir string, lw *lineWri
 		return nil
 	}
 	dir := filepath.Join(workdir, filepath.FromSlash(ds.Build))
-	fmt.Fprintf(lw, "[ci] building the Linux image %s from %s (first use, a few minutes)\n", ds.Image, ds.Build)
+	_, _ = fmt.Fprintf(lw, "[ci] building the Linux image %s from %s (first use, a few minutes)\n", ds.Image, ds.Build)
 	cmd := exec.CommandContext(ctx, "docker", "build", "-t", ds.Image, dir) //nolint:gosec // as above
 	cmd.Stdout, cmd.Stderr = lw, lw
 	cmd.WaitDelay = 3 * time.Second
@@ -134,7 +134,7 @@ func (in *instance) runScriptInDocker(ctx context.Context, ds DockerStep, script
 	if _, err := exec.LookPath("docker"); err != nil {
 		return errors.New("this step runs in Docker (local-ci.yml step-docker) and docker is not on this PC's PATH")
 	}
-	if err := exec.CommandContext(ctx, "docker", "info", "--format", "{{.ServerVersion}}").Run(); err != nil { //nolint:gosec // fixed arguments
+	if err := exec.CommandContext(ctx, "docker", "info", "--format", "{{.ServerVersion}}").Run(); err != nil {
 		return errors.New("this step runs in Docker (local-ci.yml step-docker) and Docker is not running")
 	}
 	if err := ensureImage(ctx, ds, in.workdir, lw); err != nil {

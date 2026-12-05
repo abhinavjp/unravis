@@ -72,7 +72,7 @@ func TestParseLocalConfigReadsStepDocker(t *testing.T) {
 // The image tag in local-ci.yml, the Dockerfile and go.mod name the same Go version, so the Linux leg tests with the toolchain the build uses.
 func TestLinuxImageGoVersionMatchesGoMod(t *testing.T) {
 	root := filepath.Join("..", "..")
-	gomod, err := os.ReadFile(filepath.Join(root, "go.mod"))
+	gomod, err := os.ReadFile(filepath.Join(root, "go.mod")) //nolint:gosec // the repository's own file
 	if err != nil {
 		t.Skip("go.mod not found")
 	}
@@ -81,14 +81,14 @@ func TestLinuxImageGoVersionMatchesGoMod(t *testing.T) {
 		t.Fatal("no go directive in go.mod")
 	}
 	want := string(m[1])
-	docker, err := os.ReadFile(filepath.Join(root, "tools", "ci", "linux-leg", "Dockerfile"))
+	docker, err := os.ReadFile(filepath.Join(root, "tools", "ci", "linux-leg", "Dockerfile")) //nolint:gosec // the repository's own file
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(string(docker), "ARG GO_VERSION="+want) {
 		t.Errorf("tools/ci/linux-leg/Dockerfile must pin ARG GO_VERSION=%s (the go.mod version)", want)
 	}
-	cfg, err := os.ReadFile(filepath.Join(root, ".github", "local-ci.yml"))
+	cfg, err := os.ReadFile(filepath.Join(root, ".github", "local-ci.yml")) //nolint:gosec // the repository's own file
 	if err != nil {
 		t.Fatal(err)
 	}
