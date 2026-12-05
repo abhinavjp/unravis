@@ -23,9 +23,11 @@ const wfs = gh(`repos/${repo}/actions/workflows`).flatMap((p) => p.workflows).fi
 const out = {};
 for (const w of wfs) {
   if (only.length && !only.includes(w.name)) continue;
-  const runs = gh(`repos/${repo}/actions/workflows/${w.id}/runs?per_page=${N}&status=completed`)
+  const allRuns = gh(`repos/${repo}/actions/workflows/${w.id}/runs?per_page=${N}&status=completed`)
     .flatMap((p) => p.workflow_runs).slice(0, N).filter((r) => ['success', 'failure'].includes(r.conclusion));
-  if (!runs.length) continue;
+  // One block per event kind: a pull request, a push and a schedule do different amounts of work, so mixing them hides changes.
+  for (const ev of [...new Set(allRuns.map((r) => r.event))]) {
+  const runs = allRuns.filter((r) => r.event === ev);
   const wall = [];
   const jobs = {};
   for (const r of runs) {
@@ -38,8 +40,9 @@ for (const w of wfs) {
       if (withSteps) for (const s of j.steps || []) (e.steps[s.name] ||= []).push(secs(s.started_at, s.completed_at));
     }
   }
-  out[w.name] = { runs: runs.length, events: [...new Set(runs.map((r) => r.event))], wall: stat(wall.filter((x) => x != null)),
+  out[`${w.name} [${ev}]`] = { runs: runs.length, events: [ev], wall: stat(wall.filter((x) => x != null)),
     jobs: Object.fromEntries(Object.entries(jobs).map(([k, v]) => [k, { ...stat(v.t.filter((x) => x != null)), steps: Object.fromEntries(Object.entries(v.steps).map(([s, t]) => [s, stat(t.filter((x) => x != null))])) }])) };
+  }
 }
 for (const [name, w] of Object.entries(out)) {
   console.log(`\n### ${name} (${w.runs} runs, events: ${w.events.join('/')}) wall-clock med ${f(w.wall.med)}s, p90 ${f(w.wall.p90)}s, max ${f(w.wall.max)}s\n`);
