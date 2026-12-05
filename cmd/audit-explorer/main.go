@@ -80,6 +80,7 @@ type runFlags struct {
 	version             bool
 	quit                bool
 	checkUpdate         bool
+	prunePulledDryRun   bool
 	background          bool
 	pipeServer          bool
 	pipeOnly            bool
@@ -105,6 +106,7 @@ func parseFlags(args []string) (runFlags, error) {
 	flags.BoolVar(&f.version, "version", false, "print the version and exit")
 	flags.BoolVar(&f.quit, "quit", false, "ask the running Unravis to quit")
 	flags.BoolVar(&f.checkUpdate, "check-update", false, "check the signed update feed once, print the answer as one line of JSON and exit (0 = latest or newer available, 2 = could not check); keeps no state")
+	flags.BoolVar(&f.prunePulledDryRun, "prune-pulled-dry-run", false, "list the pulled server files the cleanup would remove (older than 14 days and not used by a saved Blackbox) and why each is kept or removed; deletes nothing and exits")
 	flags.BoolVar(&f.background, "background", false, "start in the tray without opening a browser; used by start at sign-in")
 	flags.BoolVar(&f.pipeServer, "pipe-server", false, "serve the dashboard over two secured named pipes (ui and ag) and open no TCP port unless --loopback is also given (Windows)")
 	flags.BoolVar(&f.pipeOnly, "pipe-only", false, "like --pipe-server, and never opens a TCP port or writes a session file; used by the desktop shell (Windows)")
@@ -126,6 +128,9 @@ func parseFlags(args []string) (runFlags, error) {
 	}
 	if f.quit && flags.NFlag() > 1 {
 		return runFlags{}, fmt.Errorf("--quit cannot be combined with other options")
+	}
+	if f.prunePulledDryRun && flags.NFlag() > 1 {
+		return runFlags{}, fmt.Errorf("--prune-pulled-dry-run cannot be combined with other options")
 	}
 	if f.checkUpdate && flags.NFlag() > 1 {
 		return runFlags{}, fmt.Errorf("--check-update cannot be combined with other options")
@@ -186,6 +191,12 @@ func run(args []string, getenv func(string) string) error {
 	}
 	if f.checkUpdate {
 		if code := runCheckUpdate(stdout, os.Stderr, checkUpdateTimeout); code != 0 {
+			exitProcess(code)
+		}
+		return nil
+	}
+	if f.prunePulledDryRun {
+		if code := runPrunePulledDryRun(stdout, os.Stderr, getenv, time.Now()); code != 0 {
 			exitProcess(code)
 		}
 		return nil

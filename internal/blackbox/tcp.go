@@ -424,6 +424,8 @@ func tcpStateCountsFromTable(buf []byte) ([]TCPStateCount, bool) {
 // tcpOwnersFromTable counts rows per dwOwningPid over the same buffer and the
 // same row bounds as tcpStateCountsFromTable, and keeps the tcpTopOwners
 // busiest, ordered by count then pid. Only the pid and the state are read.
+// Rows owned by pid 0 are skipped: Windows reports pid 0 for TIME_WAIT rows,
+// and pid 0 is not a process, so it must not take a busiest-owner slot.
 // It allocates one map entry and one slice element per distinct owner (bounded
 // by the row cap) plus the small top slice; a buffer with no rows allocates
 // nothing.
@@ -440,6 +442,9 @@ func tcpOwnersFromTable(buf []byte) []TCPOwner {
 	for i := 0; i < n; i++ {
 		row := buf[4+i*tcpRowStride:]
 		pid := binary.LittleEndian.Uint32(row[tcpPIDOffset:])
+		if pid == 0 {
+			continue
+		}
 		at, ok := index[pid]
 		if !ok {
 			at = len(all)

@@ -72,6 +72,10 @@ func redisMajorOf(v string) int {
 // saved-credential flag changed, or the last write is over an hour old. The unchanged path compares a few values and
 // allocates nothing. A failed write is silent and is tried again on the next sample.
 func (g *redisGroup) publish(now time.Time, out *RedisGroup) {
+	if out.State != g.diagState {
+		g.diagState = out.State
+		g.diag.Line("redis", "state", out.State)
+	}
 	if out.State == RedisOK {
 		g.lastOK = now
 		if m := redisMajorOf(out.Words["redis_version"]); m > 0 {

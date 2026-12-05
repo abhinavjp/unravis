@@ -129,8 +129,10 @@ func (g *mongoOpsGroup) readSlow(ctx context.Context, s mongoSession, now time.T
 }
 
 // slowFailed turns a refused command into a Denied name and any other failure (a count cut by maxTimeMS looks like
-// an unreachable server to the client) into a skip marker.
+// an unreachable server to the client) into a skip marker. It also drops the counts of the databases read so far:
+// the window does not move on a failure, so the next round counts them again.
 func (g *mongoOpsGroup) slowFailed(err error, out *MongoOpsGroup) {
+	out.SlowCount, out.SlowMaxMs, out.ProfileLevel = 0, 0, 0
 	if errors.Is(err, bbmongo.ErrNoAccess) {
 		out.Denied = append(out.Denied, "profile")
 		return

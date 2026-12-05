@@ -366,7 +366,7 @@ func (h *handler) checkOne(ctx context.Context, c casestore.Case, id casestore.C
 	case reason == importer.ReasonUnknownHost:
 		var observed []string
 		if imp != nil {
-			observed = h.observedHosts(ctx, id, imp, it)
+			observed, v.NeedsZone = h.probeRefused(ctx, id, imp, it)
 		}
 		if len(observed) > 0 {
 			v.Verdict, v.ServerName = verdictNeedsComputer, observed[0]
@@ -436,23 +436,30 @@ func (h *handler) detectImporter(it *checkItem) importer.Importer {
 	return best
 }
 
-// observedHosts re-reads a file the host list refused and returns the computer
-// names it met before the refusal. importFileWith keeps no report for a refused
-// file, and the names are what the page needs to offer adding the computer.
-func (h *handler) observedHosts(ctx context.Context, id casestore.CaseID, imp importer.Importer, it *checkItem) []string {
+// probeRefused re-reads a file the host list refused and returns the computer
+// names it met before the refusal, and whether the importer had already said
+// the file's times are in the writing computer's own clock (so the computer to
+// be added needs a time zone too). importFileWith keeps no report for a refused
+// file, and these are what the page needs to offer adding the computer.
+func (h *handler) probeRefused(ctx context.Context, id casestore.CaseID, imp importer.Importer, it *checkItem) (hosts []string, hostLocal bool) {
 	body, err := it.spool.reader()
 	if err != nil {
-		return nil
+		return nil, false
 	}
 	nonce, err := randomNonce()
 	if err != nil {
-		return nil
+		return nil, false
 	}
 	opts := importer.Options{CaseID: string(id), ImportNonce: nonce, FileName: it.name, Hosts: h.hostsNow().Lookup}
 	prepared, opts, err := importer.Prepare(imp, body, opts)
 	if err != nil {
-		return nil
+		return nil, false
 	}
 	rep, _ := imp.Parse(ctx, prepared, opts, func(evidence.Event) error { return nil })
-	return rep.ObservedHosts
+	for _, rule := range rep.FieldRules {
+		if rule == clock.RuleHostLocal {
+			hostLocal = true
+		}
+	}
+	return rep.ObservedHosts, hostLocal
 }

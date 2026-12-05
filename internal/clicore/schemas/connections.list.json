@@ -1,0 +1,88 @@
+{
+  "operation": "connections.list",
+  "description": "The connections the Unravis app has saved, by kind, name, host, port and user. Passwords, connection strings and ids are never returned. It runs the tool connections_list of the MCP bridge, with the same limits: at most 6 Blackbox calls a minute, one at a time.",
+  "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "kind": {
+        "enum": [
+          "sql",
+          "redis",
+          "mongo"
+        ],
+        "description": "sql (SQL Server), redis or mongo (MongoDB)"
+      }
+    }
+  },
+  "output": {
+    "type": "object",
+    "required": [
+      "connections",
+      "unreadable",
+      "note"
+    ],
+    "properties": {
+      "connections": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": [
+            "kind",
+            "name"
+          ],
+          "properties": {
+            "kind": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "host": {
+              "type": "string"
+            },
+            "port": {
+              "type": "integer"
+            },
+            "user": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "unreadable": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "note": {
+        "type": "string"
+      }
+    }
+  },
+  "examples": [
+    {
+      "command": "unravis connections list"
+    },
+    {
+      "command": "unravis connections list --kind redis -o json"
+    }
+  ],
+  "errors": [
+    "INVALID_ARGUMENT",
+    "NOT_FOUND",
+    "OWNER_BUSY",
+    "UPSTREAM_UNAVAILABLE",
+    "CASE_LOCKED",
+    "ENDPOINT_UNAVAILABLE",
+    "APP_NOT_RUNNING",
+    "UPDATE_IN_PROGRESS",
+    "ENDPOINT_UNTRUSTED",
+    "VERSION_INCOMPATIBLE",
+    "RESULT_TOO_LARGE",
+    "CANCELED",
+    "TIMEOUT"
+  ]
+}

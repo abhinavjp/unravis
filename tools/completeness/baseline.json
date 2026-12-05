@@ -1,0 +1,1065 @@
+{
+  "schema": 1,
+  "gaps": {
+    "R1:BBUI-1": {
+      "rule": "R1",
+      "subject": "BBUI-1",
+      "note": "Missing entry point, click path or CLI command, named test, verified tag."
+    },
+    "R1:BBUI-2": {
+      "rule": "R1",
+      "subject": "BBUI-2",
+      "note": "Missing entry point, click path or CLI command, named test, verified tag."
+    },
+    "R1:BBUI-3": {
+      "rule": "R1",
+      "subject": "BBUI-3",
+      "note": "Missing entry point, click path or CLI command, named test, verified tag."
+    },
+    "R1:BBUI-4": {
+      "rule": "R1",
+      "subject": "BBUI-4",
+      "note": "Missing entry point, click path or CLI command, named test, verified tag."
+    },
+    "R1:BBUI-5": {
+      "rule": "R1",
+      "subject": "BBUI-5",
+      "note": "Missing entry point, click path or CLI command, named test, verified tag."
+    },
+    "R1:BL-013": {
+      "rule": "R1",
+      "subject": "BL-013",
+      "note": "Missing entry point, click path or CLI command, named test."
+    },
+    "R1:BL-018": {
+      "rule": "R1",
+      "subject": "BL-018",
+      "note": "Missing entry point, click path or CLI command, named test."
+    },
+    "R1:BL-049": {
+      "rule": "R1",
+      "subject": "BL-049",
+      "note": "Missing entry point, click path or CLI command, named test."
+    },
+    "R1:BL-050": {
+      "rule": "R1",
+      "subject": "BL-050",
+      "note": "Missing entry point, click path or CLI command, named test."
+    },
+    "R1:BL-051": {
+      "rule": "R1",
+      "subject": "BL-051",
+      "note": "Missing entry point, click path or CLI command, named test."
+    },
+    "R1:BL-052": {
+      "rule": "R1",
+      "subject": "BL-052",
+      "note": "Missing entry point, click path or CLI command, named test."
+    },
+    "R1:BL-053": {
+      "rule": "R1",
+      "subject": "BL-053",
+      "note": "Missing entry point, click path or CLI command, named test."
+    },
+    "R1:BL-054": {
+      "rule": "R1",
+      "subject": "BL-054",
+      "note": "Missing entry point, click path or CLI command, named test, verified tag."
+    },
+    "R1:BL-055": {
+      "rule": "R1",
+      "subject": "BL-055",
+      "note": "Missing entry point, click path or CLI command, named test, verified tag."
+    },
+    "R1:BL-157": {
+      "rule": "R1",
+      "subject": "BL-157",
+      "note": "Missing entry point, click path or CLI command, named test."
+    },
+    "R1:BL-158": {
+      "rule": "R1",
+      "subject": "BL-158",
+      "note": "Missing entry point, click path or CLI command, named test."
+    },
+    "R1:BL-161": {
+      "rule": "R1",
+      "subject": "BL-161",
+      "note": "Missing entry point, click path or CLI command, named test."
+    },
+    "R1:BL-162": {
+      "rule": "R1",
+      "subject": "BL-162",
+      "note": "Missing entry point, click path or CLI command, named test."
+    },
+    "R1:BL-163": {
+      "rule": "R1",
+      "subject": "BL-163",
+      "note": "Missing entry point, click path or CLI command, named test."
+    },
+    "R1:BL-172": {
+      "rule": "R1",
+      "subject": "BL-172",
+      "note": "Missing entry point, click path or CLI command, named test."
+    },
+    "R1:BL-173": {
+      "rule": "R1",
+      "subject": "BL-173",
+      "note": "Missing entry point, click path or CLI command, named test."
+    },
+    "R1:BL-174": {
+      "rule": "R1",
+      "subject": "BL-174",
+      "note": "Missing entry point, click path or CLI command, named test."
+    },
+    "R1:BL-175": {
+      "rule": "R1",
+      "subject": "BL-175",
+      "note": "Missing entry point, click path or CLI command, named test."
+    },
+    "R1:BL-176": {
+      "rule": "R1",
+      "subject": "BL-176",
+      "note": "Missing entry point, click path or CLI command, named test."
+    },
+    "R1:BL-177": {
+      "rule": "R1",
+      "subject": "BL-177",
+      "note": "Missing entry point, click path or CLI command, named test."
+    },
+    "R1:BL-179": {
+      "rule": "R1",
+      "subject": "BL-179",
+      "note": "Missing entry point, click path or CLI command, named test."
+    },
+    "R1:BL-180": {
+      "rule": "R1",
+      "subject": "BL-180",
+      "note": "Missing entry point, click path or CLI command, named test."
+    },
+    "R1:BL-181": {
+      "rule": "R1",
+      "subject": "BL-181",
+      "note": "Missing entry point, click path or CLI command, named test."
+    },
+    "R1:BL-182": {
+      "rule": "R1",
+      "subject": "BL-182",
+      "note": "Missing entry point, click path or CLI command, named test, verified tag."
+    },
+    "R1:BL-190": {
+      "rule": "R1",
+      "subject": "BL-190",
+      "note": "Missing entry point, click path or CLI command, named test, verified tag."
+    },
+    "R1:BL-191": {
+      "rule": "R1",
+      "subject": "BL-191",
+      "note": "Missing entry point, click path or CLI command, named test."
+    },
+    "R1:BL-192": {
+      "rule": "R1",
+      "subject": "BL-192",
+      "note": "Missing entry point, click path or CLI command, named test."
+    },
+    "R1:BL-194": {
+      "rule": "R1",
+      "subject": "BL-194",
+      "note": "Missing entry point, click path or CLI command, named test, verified tag."
+    },
+    "R1:BL-199": {
+      "rule": "R1",
+      "subject": "BL-199",
+      "note": "Missing entry point, click path or CLI command, named test, verified tag."
+    },
+    "R1:BL-200": {
+      "rule": "R1",
+      "subject": "BL-200",
+      "note": "Missing entry point, click path or CLI command, named test, verified tag."
+    },
+    "R1:BL-462": {
+      "rule": "R1",
+      "subject": "BL-462",
+      "note": "Missing entry point, click path or CLI command, named test, verified tag."
+    },
+    "R1:BL-470": {
+      "rule": "R1",
+      "subject": "BL-470",
+      "note": "Missing entry point, click path or CLI command, named test."
+    },
+    "R1:BL-471": {
+      "rule": "R1",
+      "subject": "BL-471",
+      "note": "Missing entry point, click path or CLI command, named test, verified tag."
+    },
+    "R1:BL-472": {
+      "rule": "R1",
+      "subject": "BL-472",
+      "note": "Missing entry point, click path or CLI command, named test, verified tag."
+    },
+    "R1:BL-473": {
+      "rule": "R1",
+      "subject": "BL-473",
+      "note": "Missing entry point, click path or CLI command, named test, verified tag."
+    },
+    "R1:BL-474": {
+      "rule": "R1",
+      "subject": "BL-474",
+      "note": "Missing entry point, click path or CLI command, named test, verified tag."
+    },
+    "R1:BL-476": {
+      "rule": "R1",
+      "subject": "BL-476",
+      "note": "Missing entry point, click path or CLI command, named test, verified tag."
+    },
+    "R1:BL-477": {
+      "rule": "R1",
+      "subject": "BL-477",
+      "note": "Missing entry point, click path or CLI command, named test, verified tag."
+    },
+    "R1:BL-478": {
+      "rule": "R1",
+      "subject": "BL-478",
+      "note": "Missing entry point, click path or CLI command, named test, verified tag."
+    },
+    "R1:BL-479": {
+      "rule": "R1",
+      "subject": "BL-479",
+      "note": "Missing entry point, click path or CLI command, named test, verified tag."
+    },
+    "R1:BL-480": {
+      "rule": "R1",
+      "subject": "BL-480",
+      "note": "Missing entry point, click path or CLI command, named test, verified tag."
+    },
+    "R1:BL-482": {
+      "rule": "R1",
+      "subject": "BL-482",
+      "note": "Missing entry point, click path or CLI command, named test, verified tag."
+    },
+    "R1:BL-483": {
+      "rule": "R1",
+      "subject": "BL-483",
+      "note": "Missing entry point, click path or CLI command, named test, verified tag."
+    },
+    "R1:BL-490": {
+      "rule": "R1",
+      "subject": "BL-490",
+      "note": "Missing entry point, click path or CLI command, named test."
+    },
+    "R1:BL-493": {
+      "rule": "R1",
+      "subject": "BL-493",
+      "note": "Missing entry point, click path or CLI command, named test, verified tag."
+    },
+    "R1:BL-497": {
+      "rule": "R1",
+      "subject": "BL-497",
+      "note": "Missing entry point, click path or CLI command, named test, verified tag."
+    },
+    "R1:BL-500": {
+      "rule": "R1",
+      "subject": "BL-500",
+      "note": "Missing entry point, click path or CLI command, named test."
+    },
+    "R1:BL-502": {
+      "rule": "R1",
+      "subject": "BL-502",
+      "note": "Missing entry point, click path or CLI command, named test."
+    },
+    "R1:BL-504": {
+      "rule": "R1",
+      "subject": "BL-504",
+      "note": "Missing entry point, click path or CLI command, named test."
+    },
+    "R1:BL-573": {
+      "rule": "R1",
+      "subject": "BL-573",
+      "note": "Missing entry point, click path or CLI command, named test, verified tag."
+    },
+    "R1:BL-584b": {
+      "rule": "R1",
+      "subject": "BL-584b",
+      "note": "Missing entry point, click path or CLI command, named test."
+    },
+    "R1:BL-584d": {
+      "rule": "R1",
+      "subject": "BL-584d",
+      "note": "Missing entry point, click path or CLI command, named test."
+    },
+    "R1:BL-585b": {
+      "rule": "R1",
+      "subject": "BL-585b",
+      "note": "Missing entry point, click path or CLI command, named test."
+    },
+    "R1:BL-585c": {
+      "rule": "R1",
+      "subject": "BL-585c",
+      "note": "Missing entry point, click path or CLI command, named test, verified tag."
+    },
+    "R1:BL-586d": {
+      "rule": "R1",
+      "subject": "BL-586d",
+      "note": "Missing entry point, click path or CLI command, named test, verified tag."
+    },
+    "R1:BL-586i": {
+      "rule": "R1",
+      "subject": "BL-586i",
+      "note": "Missing entry point, click path or CLI command, named test, verified tag."
+    },
+    "R1:BL-602": {
+      "rule": "R1",
+      "subject": "BL-602",
+      "note": "Missing entry point, click path or CLI command, named test, verified tag."
+    },
+    "R1:BL-642": {
+      "rule": "R1",
+      "subject": "BL-642",
+      "note": "Missing entry point, click path or CLI command, named test."
+    },
+    "R1:BL-663": {
+      "rule": "R1",
+      "subject": "BL-663",
+      "note": "Missing entry point, click path or CLI command, named test, verified tag."
+    },
+    "R1:BL-666": {
+      "rule": "R1",
+      "subject": "BL-666",
+      "note": "Missing entry point, click path or CLI command, named test, verified tag."
+    },
+    "R1:BL-701": {
+      "rule": "R1",
+      "subject": "BL-701",
+      "note": "Missing entry point, click path or CLI command, named test, verified tag."
+    },
+    "R1:BL-702": {
+      "rule": "R1",
+      "subject": "BL-702",
+      "note": "Missing entry point, click path or CLI command, named test, verified tag."
+    },
+    "R1:BL-703": {
+      "rule": "R1",
+      "subject": "BL-703",
+      "note": "Missing entry point, click path or CLI command, named test, verified tag."
+    },
+    "R1:BL-704": {
+      "rule": "R1",
+      "subject": "BL-704",
+      "note": "Missing entry point, click path or CLI command, named test, verified tag."
+    },
+    "R1:BL-705": {
+      "rule": "R1",
+      "subject": "BL-705",
+      "note": "Missing entry point, click path or CLI command, named test, verified tag."
+    },
+    "R1:BL-706": {
+      "rule": "R1",
+      "subject": "BL-706",
+      "note": "Missing entry point, click path or CLI command, named test, verified tag."
+    },
+    "R1:BL-707": {
+      "rule": "R1",
+      "subject": "BL-707",
+      "note": "Missing entry point, click path or CLI command, named test, verified tag."
+    },
+    "R1:BL-708": {
+      "rule": "R1",
+      "subject": "BL-708",
+      "note": "Missing entry point, click path or CLI command, named test, verified tag."
+    },
+    "R1:BL-720": {
+      "rule": "R1",
+      "subject": "BL-720",
+      "note": "Missing entry point, click path or CLI command, named test, verified tag."
+    },
+    "R1:BL-733": {
+      "rule": "R1",
+      "subject": "BL-733",
+      "note": "Missing entry point, click path or CLI command, named test."
+    },
+    "R1:BL-734": {
+      "rule": "R1",
+      "subject": "BL-734",
+      "note": "Missing entry point, click path or CLI command, named test, verified tag."
+    },
+    "R1:BL-742": {
+      "rule": "R1",
+      "subject": "BL-742",
+      "note": "Missing entry point, click path or CLI command, named test, verified tag."
+    },
+    "R1:BL-743": {
+      "rule": "R1",
+      "subject": "BL-743",
+      "note": "Missing entry point, click path or CLI command, named test, verified tag."
+    },
+    "R1:BL-761": {
+      "rule": "R1",
+      "subject": "BL-761",
+      "note": "Missing entry point, click path or CLI command, named test, verified tag."
+    },
+    "R1:BL-762": {
+      "rule": "R1",
+      "subject": "BL-762",
+      "note": "Missing entry point, click path or CLI command, named test, verified tag."
+    },
+    "R1:BL-764": {
+      "rule": "R1",
+      "subject": "BL-764",
+      "note": "Missing entry point, click path or CLI command, named test, verified tag."
+    },
+    "R1:BL-833": {
+      "rule": "R1",
+      "subject": "BL-833",
+      "note": "Missing entry point, click path or CLI command, named test."
+    },
+    "R1:BL-838": {
+      "rule": "R1",
+      "subject": "BL-838",
+      "note": "Missing entry point, click path or CLI command, named test, verified tag."
+    },
+    "R1:HS-20": {
+      "rule": "R1",
+      "subject": "HS-20",
+      "note": "Missing entry point, click path or CLI command, named test, verified tag."
+    },
+    "R1:HS-22": {
+      "rule": "R1",
+      "subject": "HS-22",
+      "note": "Missing entry point, click path or CLI command, named test."
+    },
+    "R1:HS-24": {
+      "rule": "R1",
+      "subject": "HS-24",
+      "note": "Missing entry point, click path or CLI command, named test, verified tag."
+    },
+    "R1:HS-26": {
+      "rule": "R1",
+      "subject": "HS-26",
+      "note": "Missing entry point, click path or CLI command, named test, verified tag."
+    },
+    "R1:HS-27": {
+      "rule": "R1",
+      "subject": "HS-27",
+      "note": "Missing entry point, click path or CLI command, named test, verified tag."
+    },
+    "R1:IMPZ-4": {
+      "rule": "R1",
+      "subject": "IMPZ-4",
+      "note": "Missing entry point, click path or CLI command, named test, verified tag."
+    },
+    "R1:RV-LITE-1": {
+      "rule": "R1",
+      "subject": "RV-LITE-1",
+      "note": "Missing entry point, click path or CLI command, named test, verified tag."
+    },
+    "R1:RV-SUP-4": {
+      "rule": "R1",
+      "subject": "RV-SUP-4",
+      "note": "Missing entry point, click path or CLI command, named test, verified tag."
+    },
+    "R2:BL-706": {
+      "rule": "R2",
+      "subject": "BL-706",
+      "note": "Item names a registration and has no Path."
+    },
+    "R3:CLI verb help": {
+      "rule": "R3",
+      "subject": "CLI verb help",
+      "note": "Registered in internal/clicore/cmdtree/run.go."
+    },
+    "R3:MCP tool unravis_execute": {
+      "rule": "R3",
+      "subject": "MCP tool unravis_execute",
+      "note": "Registered in internal/mcp/codetools.go."
+    },
+    "R3:MCP tool unravis_types": {
+      "rule": "R3",
+      "subject": "MCP tool unravis_types",
+      "note": "Registered in internal/mcp/codetools.go."
+    },
+    "R3:collector ag": {
+      "rule": "R3",
+      "subject": "collector ag",
+      "note": "Registered in internal/bbsql/filestats.go."
+    },
+    "R3:collector agdetail": {
+      "rule": "R3",
+      "subject": "collector agdetail",
+      "note": "Registered in internal/bbsql/extras_agdetail.go."
+    },
+    "R3:collector conns": {
+      "rule": "R3",
+      "subject": "collector conns",
+      "note": "Registered in internal/bbsql/extras_conns.go."
+    },
+    "R3:collector factscfg": {
+      "rule": "R3",
+      "subject": "collector factscfg",
+      "note": "Registered in internal/bbsql/extras_facts.go."
+    },
+    "R3:collector factsdb": {
+      "rule": "R3",
+      "subject": "collector factsdb",
+      "note": "Registered in internal/bbsql/extras_facts.go."
+    },
+    "R3:collector filestats": {
+      "rule": "R3",
+      "subject": "collector filestats",
+      "note": "Registered in internal/bbsql/filestats.go."
+    },
+    "R3:collector grants": {
+      "rule": "R3",
+      "subject": "collector grants",
+      "note": "Registered in internal/bbsql/extras_grants.go."
+    },
+    "R3:collector latches": {
+      "rule": "R3",
+      "subject": "collector latches",
+      "note": "Registered in internal/bbsql/extras_latches.go."
+    },
+    "R3:collector locks": {
+      "rule": "R3",
+      "subject": "collector locks",
+      "note": "Registered in internal/bbsql/extras_locks.go."
+    },
+    "R3:collector mem": {
+      "rule": "R3",
+      "subject": "collector mem",
+      "note": "Registered in internal/bbsql/extras_mem.go."
+    },
+    "R3:collector memclerks": {
+      "rule": "R3",
+      "subject": "collector memclerks",
+      "note": "Registered in internal/bbsql/extras_mem.go."
+    },
+    "R3:collector pendingio": {
+      "rule": "R3",
+      "subject": "collector pendingio",
+      "note": "Registered in internal/bbsql/extras_pendingio.go."
+    },
+    "R3:collector perfctr": {
+      "rule": "R3",
+      "subject": "collector perfctr",
+      "note": "Registered in internal/bbsql/extras_perfctr.go."
+    },
+    "R3:collector qhash": {
+      "rule": "R3",
+      "subject": "collector qhash",
+      "note": "Registered in internal/bbsql/extras_qhash.go."
+    },
+    "R3:collector qtext": {
+      "rule": "R3",
+      "subject": "collector qtext",
+      "note": "Registered in internal/bbsql/extras_qtext.go."
+    },
+    "R3:collector rg": {
+      "rule": "R3",
+      "subject": "collector rg",
+      "note": "Registered in internal/bbsql/extras_rg.go."
+    },
+    "R3:collector schedulers": {
+      "rule": "R3",
+      "subject": "collector schedulers",
+      "note": "Registered in internal/bbsql/schedulers.go."
+    },
+    "R3:collector semaphores": {
+      "rule": "R3",
+      "subject": "collector semaphores",
+      "note": "Registered in internal/bbsql/schedulers.go."
+    },
+    "R3:collector tempdb": {
+      "rule": "R3",
+      "subject": "collector tempdb",
+      "note": "Registered in internal/bbsql/schedulers.go."
+    },
+    "R3:collector trans": {
+      "rule": "R3",
+      "subject": "collector trans",
+      "note": "Registered in internal/bbsql/extras_trans.go."
+    },
+    "R3:collector waiting": {
+      "rule": "R3",
+      "subject": "collector waiting",
+      "note": "Registered in internal/bbsql/extras_waiting.go."
+    },
+    "R3:collector waits": {
+      "rule": "R3",
+      "subject": "collector waits",
+      "note": "Registered in internal/bbsql/waits.go."
+    },
+    "R3:collector workers": {
+      "rule": "R3",
+      "subject": "collector workers",
+      "note": "Registered in internal/bbsql/extras_workers.go."
+    },
+    "R4:BBUI-1": {
+      "rule": "R4",
+      "subject": "BBUI-1",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BBUI-2": {
+      "rule": "R4",
+      "subject": "BBUI-2",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BBUI-3": {
+      "rule": "R4",
+      "subject": "BBUI-3",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BBUI-4": {
+      "rule": "R4",
+      "subject": "BBUI-4",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BBUI-5": {
+      "rule": "R4",
+      "subject": "BBUI-5",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-013": {
+      "rule": "R4",
+      "subject": "BL-013",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-018": {
+      "rule": "R4",
+      "subject": "BL-018",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-046": {
+      "rule": "R4",
+      "subject": "BL-046",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-049": {
+      "rule": "R4",
+      "subject": "BL-049",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-050": {
+      "rule": "R4",
+      "subject": "BL-050",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-051": {
+      "rule": "R4",
+      "subject": "BL-051",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-052": {
+      "rule": "R4",
+      "subject": "BL-052",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-053": {
+      "rule": "R4",
+      "subject": "BL-053",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-054": {
+      "rule": "R4",
+      "subject": "BL-054",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-055": {
+      "rule": "R4",
+      "subject": "BL-055",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-157": {
+      "rule": "R4",
+      "subject": "BL-157",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-158": {
+      "rule": "R4",
+      "subject": "BL-158",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-161": {
+      "rule": "R4",
+      "subject": "BL-161",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-162": {
+      "rule": "R4",
+      "subject": "BL-162",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-163": {
+      "rule": "R4",
+      "subject": "BL-163",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-172": {
+      "rule": "R4",
+      "subject": "BL-172",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-173": {
+      "rule": "R4",
+      "subject": "BL-173",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-174": {
+      "rule": "R4",
+      "subject": "BL-174",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-175": {
+      "rule": "R4",
+      "subject": "BL-175",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-176": {
+      "rule": "R4",
+      "subject": "BL-176",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-177": {
+      "rule": "R4",
+      "subject": "BL-177",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-179": {
+      "rule": "R4",
+      "subject": "BL-179",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-180": {
+      "rule": "R4",
+      "subject": "BL-180",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-181": {
+      "rule": "R4",
+      "subject": "BL-181",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-182": {
+      "rule": "R4",
+      "subject": "BL-182",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-190": {
+      "rule": "R4",
+      "subject": "BL-190",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-191": {
+      "rule": "R4",
+      "subject": "BL-191",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-192": {
+      "rule": "R4",
+      "subject": "BL-192",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-194": {
+      "rule": "R4",
+      "subject": "BL-194",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-199": {
+      "rule": "R4",
+      "subject": "BL-199",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-200": {
+      "rule": "R4",
+      "subject": "BL-200",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-462": {
+      "rule": "R4",
+      "subject": "BL-462",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-470": {
+      "rule": "R4",
+      "subject": "BL-470",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-471": {
+      "rule": "R4",
+      "subject": "BL-471",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-472": {
+      "rule": "R4",
+      "subject": "BL-472",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-473": {
+      "rule": "R4",
+      "subject": "BL-473",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-474": {
+      "rule": "R4",
+      "subject": "BL-474",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-476": {
+      "rule": "R4",
+      "subject": "BL-476",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-477": {
+      "rule": "R4",
+      "subject": "BL-477",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-478": {
+      "rule": "R4",
+      "subject": "BL-478",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-479": {
+      "rule": "R4",
+      "subject": "BL-479",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-480": {
+      "rule": "R4",
+      "subject": "BL-480",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-482": {
+      "rule": "R4",
+      "subject": "BL-482",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-483": {
+      "rule": "R4",
+      "subject": "BL-483",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-490": {
+      "rule": "R4",
+      "subject": "BL-490",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-493": {
+      "rule": "R4",
+      "subject": "BL-493",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-497": {
+      "rule": "R4",
+      "subject": "BL-497",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-500": {
+      "rule": "R4",
+      "subject": "BL-500",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-502": {
+      "rule": "R4",
+      "subject": "BL-502",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-504": {
+      "rule": "R4",
+      "subject": "BL-504",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-573": {
+      "rule": "R4",
+      "subject": "BL-573",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-584b": {
+      "rule": "R4",
+      "subject": "BL-584b",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-584d": {
+      "rule": "R4",
+      "subject": "BL-584d",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-585b": {
+      "rule": "R4",
+      "subject": "BL-585b",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-585c": {
+      "rule": "R4",
+      "subject": "BL-585c",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-586d": {
+      "rule": "R4",
+      "subject": "BL-586d",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-586i": {
+      "rule": "R4",
+      "subject": "BL-586i",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-602": {
+      "rule": "R4",
+      "subject": "BL-602",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-642": {
+      "rule": "R4",
+      "subject": "BL-642",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-663": {
+      "rule": "R4",
+      "subject": "BL-663",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-666": {
+      "rule": "R4",
+      "subject": "BL-666",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-701": {
+      "rule": "R4",
+      "subject": "BL-701",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-702": {
+      "rule": "R4",
+      "subject": "BL-702",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-703": {
+      "rule": "R4",
+      "subject": "BL-703",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-704": {
+      "rule": "R4",
+      "subject": "BL-704",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-705": {
+      "rule": "R4",
+      "subject": "BL-705",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-706": {
+      "rule": "R4",
+      "subject": "BL-706",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-707": {
+      "rule": "R4",
+      "subject": "BL-707",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-708": {
+      "rule": "R4",
+      "subject": "BL-708",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-720": {
+      "rule": "R4",
+      "subject": "BL-720",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-733": {
+      "rule": "R4",
+      "subject": "BL-733",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-734": {
+      "rule": "R4",
+      "subject": "BL-734",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-742": {
+      "rule": "R4",
+      "subject": "BL-742",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-743": {
+      "rule": "R4",
+      "subject": "BL-743",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-761": {
+      "rule": "R4",
+      "subject": "BL-761",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-762": {
+      "rule": "R4",
+      "subject": "BL-762",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-764": {
+      "rule": "R4",
+      "subject": "BL-764",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-833": {
+      "rule": "R4",
+      "subject": "BL-833",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:BL-838": {
+      "rule": "R4",
+      "subject": "BL-838",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:HS-20": {
+      "rule": "R4",
+      "subject": "HS-20",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:HS-22": {
+      "rule": "R4",
+      "subject": "HS-22",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:HS-24": {
+      "rule": "R4",
+      "subject": "HS-24",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:HS-26": {
+      "rule": "R4",
+      "subject": "HS-26",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:HS-27": {
+      "rule": "R4",
+      "subject": "HS-27",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:IMPZ-4": {
+      "rule": "R4",
+      "subject": "IMPZ-4",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:RV-LITE-1": {
+      "rule": "R4",
+      "subject": "RV-LITE-1",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:RV-SUP-4": {
+      "rule": "R4",
+      "subject": "RV-SUP-4",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:SWP-1126-2": {
+      "rule": "R4",
+      "subject": "SWP-1126-2",
+      "note": "name an existing Playwright spec or Go test file"
+    },
+    "R4:SWP-1126-3": {
+      "rule": "R4",
+      "subject": "SWP-1126-3",
+      "note": "name an existing Playwright spec or Go test file"
+    }
+  }
+}

@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { compare, readReport } from './compare-e2e-failures.mjs';
+import { compare, mergeReports, readReport } from './compare-e2e-failures.mjs';
 
 // Like Playwright's report: every test that was started has one result (a test that skips itself has a "skipped" one).
 const test = (file, title, status) => ({ file, title, tests: [{ status, results: [{ status: status === 'expected' ? 'passed' : status === 'unexpected' ? 'failed' : status }] }] });
@@ -64,5 +64,99 @@ res = spawnSync(process.execPath, [tool, '--json', skipping, '--baseline', empty
 assert.equal(res.status, 1); assert.match(res.stdout, /TOO MANY SKIPPED/);
 res = spawnSync(process.execPath, [tool, '--json', skipping, '--baseline', empty, '--max-skipped', '1'], { encoding: 'utf8' });
 assert.equal(res.status, 0, res.stdout);
+
+// Sharded run (nightly-e2e.yml): one report per shard, merged into ONE verdict. The tool is given every shard's file, so a report that is not there is exit 2.
+const shardFile = (n, title, status = 'expected') => write(`results-shard${n}.json`, JSON.stringify({ suites: [{ file: `s${n}.spec.ts`, title: `s${n}.spec.ts`, specs: [test(`s${n}.spec.ts`, title, status), test(`s${n}.spec.ts`, `${title} two`, 'expected')] }] }));
+const shards = (over = {}) => [1, 2, 3, 4].map((n) => over[n] ?? shardFile(n, `S${n}-01: ok`));
+const runShards = (files, extra = []) => spawnSync(process.execPath, [tool, ...files.flatMap((f) => ['--json', f]), '--baseline', empty, '--max-skipped', '25', ...extra], { encoding: 'utf8' });
+assert.equal(mergeReports([report, ok]).suites.length, 3, 'merging joins the suites of the reports');
+assert.equal(readReport(mergeReports([report, ok])).length, readReport(report).length + readReport(ok).length);
+res = runShards(shards());
+assert.equal(res.status, 0, 'four clean shards pass: ' + res.stdout + res.stderr);
+assert.match(res.stdout, /8 tests, 0 failing/, 'the tests of all shards are counted together');
+// Mutant: a failing test in shard 3 must fail the verdict, named in full.
+res = runShards(shards({ 3: shardFile(3, 'S3-01: broken', 'unexpected') }));
+assert.equal(res.status, 1, 'a failing test in shard 3 fails the merged verdict');
+assert.match(res.stdout, /NEW FAILURE s3\.spec\.ts > S3-01: broken/);
+// ...and a failure the baseline lists is known, whichever shard it is in.
+res = spawnSync(process.execPath, [tool, ...shards({ 3: shardFile(3, 'S3-01: broken', 'unexpected') }).flatMap((f) => ['--json', f]), '--baseline', write('b3.txt', 's3.spec.ts > S3-01: broken\n')], { encoding: 'utf8' });
+assert.equal(res.status, 0, 'a listed failure in a shard is known: ' + res.stdout);
+// Mutant: a shard report that is missing is exit 2, never a pass (the other three are clean).
+for (const missing of [1, 2, 3, 4]) {
+  const files = shards();
+  files[missing - 1] = path.join(dir, `no-such-shard${missing}.json`);
+  res = runShards(files);
+  assert.equal(res.status, 2, `shard ${missing} report missing must fail`);
+  assert.match(res.stderr, /cannot read .*no-such-shard/);
+}
+res = runShards(shards({ 2: write('garbled.json', '{"suites": [') }));
+assert.equal(res.status, 2, 'an unreadable shard report fails');
+res = runShards(shards({ 4: write('hollow.json', JSON.stringify({ suites: [] })) }));
+assert.equal(res.status, 2, 'a shard report with no tests means that shard did not run');
+assert.match(res.stderr, /hollow\.json has no tests/);
+res = runShards(shards({ 4: write('hollow.json', JSON.stringify({ suites: [] })) }), ['--allow-empty-inputs']);
+assert.equal(res.status, 0, 'by-hand title filter: a shard with nothing to run is allowed: ' + res.stdout + res.stderr);
+res = runShards([write('h1.json', '{"suites":[]}'), write('h2.json', '{"suites":[]}')], ['--allow-empty-inputs']);
+assert.equal(res.status, 2, 'all shards empty is still "the run did not happen"');
+// A run error in one shard fails the merged run; the skips of the shards are added before the limit.
+res = runShards(shards({ 1: write('err1.json', JSON.stringify({ suites: ok.suites, errors: [{ message: 'Error: demo did not stop' }] })) }));
+assert.equal(res.status, 1); assert.match(res.stdout, /RUN ERROR Error: demo did not stop/);
+const skipper = (n, count) => write(`skip${n}.json`, JSON.stringify({ suites: [{ file: `k${n}.spec.ts`, title: `k${n}.spec.ts`, specs: [test(`k${n}.spec.ts`, 'K: ok', 'expected'), ...Array.from({ length: count }, (_, i) => test(`k${n}.spec.ts`, `K-${i}: skips`, 'skipped'))] }] }));
+res = runShards([skipper(1, 7), skipper(2, 7), skipper(3, 7), skipper(4, 7)]);
+assert.equal(res.status, 1, '4 x 7 = 28 skips is over the limit of 25 although no shard is');
+assert.match(res.stdout, /TOO MANY SKIPPED 28 tests skipped, the limit is 25/);
+res = runShards([skipper(1, 6), skipper(2, 6), skipper(3, 6), skipper(4, 6)]);
+assert.equal(res.status, 0, '24 skips in all pass: ' + res.stdout);
+res = runShards([shardFile(1, 'S1-01: ok'), shardFile(1, 'S1-01: ok')]);
+assert.equal(res.status, 2, 'the same report twice (a shard counted double, another missing) fails');
+res = spawnSync(process.execPath, [tool, '--json', '--baseline', empty], { encoding: 'utf8' });
+assert.equal(res.status, 2, '--json with no file is a usage error');
+
+// The wiring of .github/workflows/nightly-e2e.yml: the matrix, the --shard argument and the verdict must name the same number of shards.
+const wf = fs.readFileSync(path.join(here, '..', '..', '.github', 'workflows', 'nightly-e2e.yml'), 'utf8').replace(/\r\n/g, '\n');
+const matrix = /matrix:\n\s+shard: \[([0-9, ]+)\]/.exec(wf);
+assert.ok(matrix, 'nightly-e2e.yml has a shard matrix');
+const count = matrix[1].split(',').length;
+assert.deepEqual(matrix[1].split(',').map((x) => Number(x)), Array.from({ length: count }, (_, i) => i + 1), 'the shards are numbered 1..N');
+const shardArgs = [...wf.matchAll(/--shard=\$\{\{ matrix\.shard \}\}\/(\d+)/g)].map((m) => Number(m[1]));
+assert.ok(shardArgs.length >= 2 && shardArgs.every((n) => n === count), `every playwright run says --shard=\${{ matrix.shard }}/${count}`);
+assert.ok(wf.includes(`seq 1 ${count})`), `the verdict reads the reports of shards 1 to ${count}`);
+assert.match(wf, /E2E_REPORT: .*results-shard\$\{\{ matrix\.shard \}\}\.json/, 'each shard writes its own report file');
+assert.match(wf, /name: e2e-report-shard\$\{\{ matrix\.shard \}\}/, 'each shard uploads its own artifact');
+assert.match(wf, /fail-fast: false/, 'one failed shard does not cancel the others');
+const verdictJob = wf.slice(wf.indexOf('\n  verdict:'));
+assert.match(verdictJob, /name: e2e \(ubuntu-24\.04\)\n/, 'the verdict job keeps the old job name');
+assert.match(verdictJob, /needs: e2e\n/);
+assert.match(verdictJob, /if: \$\{\{ !cancelled\(\) \}\}/, 'the verdict runs after a failed shard');
+assert.match(verdictJob, /--baseline tools\/ci\/e2e-linux-known-failures\.txt .*--max-skipped 25/, 'same baseline and skip limit as the single job');
+assert.match(verdictJob, /needs\.e2e\.result/, 'a shard job that did not succeed fails the verdict');
+assert.ok(!/compare-e2e-failures[^\n]*results\.json/.test(wf), 'no compare of a single unsharded report is left');
+
+// The wiring of .github/workflows/ui-audit.yml: the matrix, `--shard N/M` and `--expect` must name the same number of shards, and the merge must not be skippable.
+const ua = fs.readFileSync(path.join(here, '..', '..', '.github', 'workflows', 'ui-audit.yml'), 'utf8').replace(/\r\n/g, '\n');
+const uaMatrix = /\n  shard:\n[\s\S]*?matrix:\n\s+os: \[[^\]]+\]\n\s+shard: \[([0-9, ]+)\]/.exec(ua);
+assert.ok(uaMatrix, 'ui-audit.yml has a shard matrix on the shard job');
+const uaCount = uaMatrix[1].split(',').length;
+assert.deepEqual(uaMatrix[1].split(',').map((x) => Number(x)), Array.from({ length: uaCount }, (_, i) => i + 1), 'the audit shards are numbered 1..N');
+assert.ok(uaCount >= 2, 'the audit is really split');
+assert.ok(ua.includes(`node run-audit.mjs --shard \${{ matrix.shard }}/${uaCount}\n`), `the audit run says --shard \${{ matrix.shard }}/${uaCount}`);
+assert.ok(ua.includes(`--expect ${uaCount} `), `the merge expects ${uaCount} shard reports`);
+assert.ok(ua.includes(`for n in ${Array.from({ length: uaCount }, (_, i) => i + 1).join(' ')}; do`), `the merge reads the reports of shards 1 to ${uaCount}`);
+assert.match(ua, /name: ui-audit-shard-\$\{\{ matrix\.os \}\}-\$\{\{ matrix\.shard \}\}/, 'each shard uploads its own artifact');
+assert.match(ua, /pattern: ui-audit-shard-\$\{\{ matrix\.os \}\}-\*/, 'the merge downloads the shard artifacts of its own system');
+assert.equal((ua.match(/fail-fast: false/g) || []).length, 2, 'one failed shard or system does not cancel the others');
+assert.match(ua, /\n    name: audit \(\$\{\{ matrix\.os \}\}\)\n/, 'the merge job keeps the old job name "audit (<os>)"');
+const uaMerge = ua.slice(ua.indexOf('\n  merge:'));
+assert.match(uaMerge, /needs: shard\n/);
+assert.match(uaMerge, /if: \$\{\{ !cancelled\(\) \}\}/, 'the merge runs after a failed shard');
+assert.match(uaMerge, /needs\.shard\.result/, 'a shard job that did not succeed fails the merge');
+assert.match(uaMerge, /merge-shards\.mjs --out report /);
+assert.match(uaMerge, /name: ui-audit-report-\$\{\{ matrix\.os \}\}/, 'the merged report keeps its old artifact name');
+// Checker tests once (shard 1), strict-CSP run once (shard 2), as in the single job; the audit step runs in every shard.
+assert.match(ua, /name: Checker tests\n\s+[^\n]*\n\s+if: \$\{\{ matrix\.shard == 1 \}\}/);
+assert.match(ua, /name: Strict-CSP run \(BL-323\)\n\s+[^\n]*\n[^\n]*\n\s+if: \$\{\{ matrix\.shard == 2 \}\}/);
+assert.equal((ua.match(/npm run csp/g) || []).length, 1, 'the strict-CSP run is in one shard only');
+assert.equal((ua.match(/npm run selftest/g) || []).length, 1, 'the self-test is in one shard only');
+
 fs.rmSync(dir, { recursive: true, force: true });
 console.log('compare-e2e-failures: all checks passed');

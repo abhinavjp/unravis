@@ -2,6 +2,7 @@
 //   node run-audit.mjs                       everything
 //   node run-audit.mjs --only p1-home,p9-wizard-1
 //   node run-audit.mjs --report-only         rebuild REPORT.md from the last run's data files
+//   node run-audit.mjs --shard 2/3           only the 2nd of 3 shards of the screen list (or UIAUDIT_SHARD=2/3); merge-shards.mjs joins the shards' reports
 // Environment: UNRAVIS_EXE (demo exe; built with Go when unset), UNRAVIS_SETUP_EXE (capture build of the setup window; built when Go is there),
 // UNRAVIS_RELEASES_EXE (Releases dashboard), UNRAVIS_LITE_FIXTURE_EXE (tools/uiaudit/litefixture), both built when Go is there,
 // PW_CHROMIUM (a Chromium to use instead of the Playwright one).
@@ -9,6 +10,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseShard, shardIds } from './lib/shard.mjs';
 import { VARIANTS, classify, listNew, loadResults, renderReport, tally, verdict } from './lib/report.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -22,6 +24,25 @@ const dataDir = join(reportDir, 'data');
 const exeSuffix = process.platform === 'win32' ? '.exe' : '';
 // Only npx needs a shell on Windows (it is a .cmd file). go is called without one, so paths with spaces stay whole.
 const sh = (cmd, a, opt = {}) => spawnSync(cmd, a, { stdio: 'inherit', shell: cmd === 'npx' && process.platform === 'win32', ...opt });
+
+// The screens this run is about: every screen of both lists, narrowed by --only, then by --shard (the name-sorted list dealt out round-robin,
+// lib/shard.mjs). A shard with no screen is an error, not a pass.
+const shardText = value('--shard') ?? process.env.UIAUDIT_SHARD;
+if (flag('--shard') && (!value('--shard') || value('--shard').startsWith('--'))) { console.error('--shard needs a value like 2/3.'); process.exit(2); }
+let shard = null;
+if (shardText) { try { shard = parseShard(shardText); } catch (e) { console.error(e.message); process.exit(2); } }
+const only = value('--only') ? value('--only').split(',').map((t) => t.trim()) : null;
+let screensWanted = [
+  ...JSON.parse(readFileSync(join(repo, 'tools', 'screens', 'screens.json'), 'utf8')).screens,
+  ...JSON.parse(readFileSync(join(here, 'extra-screens.json'), 'utf8')).screens
+].filter((x) => !only || only.includes(x.id));
+if (shard) {
+  let mine;
+  try { mine = new Set(shardIds(screensWanted.map((x) => x.id), shard)); } catch (e) { console.error(e.message); process.exit(2); }
+  screensWanted = screensWanted.filter((x) => mine.has(x.id));
+  console.log('Shard ' + shard.index + ' of ' + shard.total + ': ' + screensWanted.length + ' screens.');
+}
+if (!screensWanted.length) { console.error('No screens to check (is --only or --shard right?).'); process.exit(2); }
 
 let playwrightFailed = false;
 if (!flag('--report-only')) {
@@ -60,7 +81,7 @@ if (!flag('--report-only')) {
   }
   process.env.UNRAVIS_LITE_UI ??= join(repo, 'cmd', 'unravis-lite', 'ui');
   process.env.UIAUDIT_REPORT_DIR = reportDir;
-  if (value('--only')) process.env.UIAUDIT_ONLY = value('--only');
+  if (only || shard) process.env.UIAUDIT_ONLY = screensWanted.map((x) => x.id).join(',');
   const pw = sh('npx', ['playwright', 'test', '--trace', 'off'], { cwd: here });
   playwrightFailed = pw.status !== 0;
 }
@@ -70,10 +91,6 @@ const loaded = loadResults(dataDir);
 
 // Every screen must have a result in all four looks. A look with no data file (a timeout, a crash, a setup that never started)
 // is a gap and is reported as not reached, never left out of the count.
-const screensWanted = [
-  ...JSON.parse(readFileSync(join(repo, 'tools', 'screens', 'screens.json'), 'utf8')).screens,
-  ...JSON.parse(readFileSync(join(here, 'extra-screens.json'), 'utf8')).screens
-].filter((x) => !value('--only') || value('--only').split(',').map((t) => t.trim()).includes(x.id));
 const have = new Set(loaded.map((r) => r.id + '|' + r.variant));
 for (const sc of screensWanted) {
   for (const v of VARIANTS) {
@@ -82,7 +99,7 @@ for (const sc of screensWanted) {
     loaded.push({ id: sc.id, phase: sc.phase, note: sc.note ?? '', variant: v, size, scheme, status: 'unreachable', reason: 'no result was written for this look (a timeout or a crash)' });
   }
 }
-if (!screensWanted.length || !loaded.length) { console.error('No screens to check (is --only right?).'); process.exit(2); }
+if (!loaded.length) { console.error('No screen results were written.'); process.exit(2); }
 const results = classify(loaded, baseline);
 const t = tally(results);
 const now = new Date();
@@ -90,7 +107,7 @@ const pkg = JSON.parse(readFileSync(join(here, 'node_modules', '@playwright', 't
 const md = renderReport({
   results,
   baseline,
-  run: { when: now.toISOString().slice(0, 16).replace('T', ' ') + ' UTC', build: 'demo build of this checkout', demoNow: '2026-10-20 09:00 UTC', browser: 'Chromium via Playwright ' + pkg.version }
+  run: { when: now.toISOString().slice(0, 16).replace('T', ' ') + ' UTC', build: 'demo build of this checkout' + (shard ? ' (shard ' + shard.index + ' of ' + shard.total + ')' : ''), demoNow: '2026-10-20 09:00 UTC', browser: 'Chromium via Playwright ' + pkg.version }
 });
 writeFileSync(join(reportDir, 'REPORT.md'), md);
 writeFileSync(join(reportDir, 'summary.json'), JSON.stringify({ verdict: verdict(t), ...t }, null, 1));

@@ -23,7 +23,7 @@ type keeperAccess interface {
 // changes nothing on the server and prints a script only when a right is missing. The password never leaves the keeper when
 // the keeper holds it; a typed one is used for this call and dropped.
 func (h *handler) accessSQLConnection(w http.ResponseWriter, r *http.Request) {
-	if !h.tests.allow() {
+	if !h.testsAllow(r) {
 		writeError(w, http.StatusTooManyRequests, "Too many connection tests in the last minute. Wait a minute, then test again.")
 		return
 	}

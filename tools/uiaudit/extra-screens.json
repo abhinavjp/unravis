@@ -843,6 +843,37 @@
       ]
     },
     {
+      "id": "r10-branch-runs",
+      "phase": "R",
+      "note": "Runs screen filtered to one branch (#/runs?branch=...): heading, branch switch, verdict line, the branch's own runs only, counts from the server own=1 filter.",
+      "app": "releases",
+      "steps": [
+        { "goto": "#/runs?branch=audit-failed" },
+        { "waitFor": "css=table.branch-runs" }
+      ]
+    },
+    {
+      "id": "r11-branch-runs-none",
+      "phase": "R",
+      "note": "Runs screen filtered to a branch that has no runs of its own.",
+      "app": "releases",
+      "steps": [
+        { "goto": "#/runs?branch=develop" },
+        { "waitFor": "text=Runs on" }
+      ]
+    },
+    {
+      "id": "r12-overview-streak",
+      "phase": "R",
+      "note": "Overview: how many pull requests in a row agree with GitHub, for all branches and for each base branch (develop, master), with the help line.",
+      "app": "releases",
+      "steps": [
+        { "goto": "#/overview" },
+        { "click": "css=#overview-local > summary" },
+        { "waitFor": "text=Pull requests in a row that agree with GitHub" }
+      ]
+    },
+    {
       "id": "l1-lite-home",
       "phase": "L",
       "note": "Unravis Lite: one Blackbox that is recording, with its facts.",

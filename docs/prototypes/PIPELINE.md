@@ -18,6 +18,7 @@ Docs and process only. This file changes no app UI. UI rule from the project sti
 | 7 | Goldfish round 2, ONLY IF round 1 had at least one blocker or 3 or more majors, or the fixes changed more than about a third of the screen. Otherwise skip it and say so in the delivery note. | a NEW fresh agent, medium effort | `docs/prototypes/reviews/<slug>-r2.md` |
 | 8 | Final auto gate (step 3 once more, so late edits cannot break the budget or add dead buttons), then deliver (see "Step 8: delivery") | author | final prototype shown to nachi |
 | 9 | Build fidelity, after nachi approves (see "Step 9: build fidelity"): contract, builder rules, fidelity check, one comparison reviewer | author, builder, Sonnet | `docs/prototypes/contracts/<slug>.md`, fidelity report, "Deviations" in the PR |
+| 11 | Reachable: final gate. The built feature is reached by clicks from the home screen, proven by a Playwright test that starts there (see "Step 11: reachable"). Without it the feature is not done, not ticked and not announced | builder | the click path and the test, in the PR and in the BACKLOG item |
 
 Stop rule: no third review round without asking. After round 2 fix what is left. If a blocker or major finding cannot be fixed, say so in the delivery message.
 
@@ -143,6 +144,7 @@ Why: the Servers prototype was approved as a full page with a two-button toggle 
 
 ## Definition of done
 
+- Reachable (step 11): the built feature is reached by clicks from the home screen and a Playwright test that starts at the home screen follows that path. A prototype, an endpoint or a component nobody can open is not done.
 - The precheck is clean.
 - Impeccable and AI Slop Detector have no open findings.
 - The last review's findings are all triaged.
@@ -191,5 +193,53 @@ No pull request that changes what people see in the app merges without all four 
 2. **Screenshot report.** The flows save full-page screenshots to `tools/e2e/report/ui-shots/`. Run `node tile-shots.cjs` from `tools/e2e` to cut the tall 390 wide ones into readable tiles in `report/ui-tiles/` (a reviewer cannot read a 6000 px tall image). Where a screen can be added to `tools/uiaudit/extra-screens.json`, do that too, so `node run-audit.mjs --only <ids>` adds its layout checks.
 3. **Fresh reviewer reads the report AND the screenshots** (a new Sonnet `claude -p` or Agent, read-only, medium effort; give it the shot folder and the audit REPORT.md, nothing else). It looks for collisions, misalignment, congestion, clipped text, contrast, jargon and anything a first-time investigator would not understand. Save its answer unchanged as `docs/prototypes/reviews/<slug>-ui-r1.md`.
 4. **Findings fixed or rejected with a reason, then the flows and the audit run again.** At most two rounds without asking.
+5. **Flow continuity** (owner finding 2026-12-04, missed by an earlier Playwright pass): the flow specs count clicks. After every save, connect or change, the next step must show what happens next and let the person finish without going back to the card list. For each area the spec asserts: after Save the card list is not shown, the next choice is visible with 0 extra clicks, and Done finishes in 1 click. For first-time setup the spec asserts the same after the first connect. A spec that has to return to the list to continue fails. The final report after the Playwright run states these click counts per area.
 
 The PR body says plainly which data is mock (routes answered by the test) and which is live (the demo app's own data, or a real recorder), and what was NOT run on a real server. The checkbox is in `.github/PULL_REQUEST_TEMPLATE.md`; a UI PR without it ticked, or without the review file, is not merged.
+
+## Step 11: reachable (final gate, owner rule 2026-12-02)
+
+rc.78 shipped the Blackbox "Check connection" endpoint and a prototype. Nobody could find the button, and the notes read as a feature. Every other gate in this file runs on a prototype or on a screen that exists; none asks whether the feature can be reached. This one does.
+
+1. **Write the click path** from the home screen, for example `Home > More > Blackbox > Check connection`. A feature with no screen (a CLI command, an MCP tool) names the command or tool instead.
+2. **Prove it with a Playwright test that starts at the home screen** (`tools/e2e/specs/`, `page.goto('/')`, then clicks; no deep link to the screen under test). A CLI or MCP item: the test that makes that call.
+3. **Record both in the BACKLOG item** as `Path:` and `Test:`, and in the PR ("Click path from the home screen" in `.github/PULL_REQUEST_TEMPLATE.md`). `tools/ci/check-backlog-reach.mjs` refuses a newly ticked UI or backend item without them.
+4. **Map the entry point** in `docs/ui/entrypoints.json` (a route, MCP tool, capability or collector with no entry fails `go test ./internal/server`). A backend slice whose UI is not built is `backend-only` there, with its BACKLOG id, and is listed in `docs/ui/BACKEND-ONLY.md`.
+5. **Split features:** every part carries the same `Group:` in the BACKLOG. The backend and the UI reach an rc together, or the backend waits behind an off-by-default flag with no What's new note (`tools/release/check-feature-groups.mjs`, run by `Promote-Develop.ps1`).
+6. **Before the owner is told to test an rc:** run the real-build journeys (`docs/prototypes/REAL-BUILD-JOURNEYS.md`, `docs/ci/RC-CADENCE.md`).
+
+## Every button is clicked (final gate, 2026-12-03)
+
+The owner found Blackbox "Fix" and "Set it up" buttons that led to the wrong place (a Servers screen, a drawer hidden behind a modal). The screen rendered, so every older gate was green. A button nobody clicked in a test can be wrong and nobody finds out. This gate makes that impossible to ship.
+
+**The rule:** every button, link and clickable element in the watched screens needs (1) a stable `data-*` hook and (2) a Playwright spec that clicks it and then checks what happened.
+
+**What is watched.** `WATCHED` at the top of `tools/ci/check-button-coverage.mjs`: `Blackbox*.svelte`, `blackboxCheck/`, `ConnectionsDrawer.svelte`, `sources/` and `wizard/`. To watch more screens, add a folder, a file or a file-name prefix there, run `node tools/ci/check-button-coverage.mjs`, and put what it lists on the allow list in the same change.
+
+**The hook convention.** Give the control one of: `data-testid="bb-place-open"`, `data-check-fix`, `data-card-action="fix"`, `data-fix-kind`, `data-act="open"` (any `data-*` that names the control; `data-tone`, `data-state`, `data-tour` and the other state attributes do not count, the full list is `NON_HOOK_ATTRS`). A control with no hook is "unaddressable": the gate fails it by name (`file::tag text`).
+
+**What counts as "clicked".** A file in `tools/e2e/specs/` that names the hook next to a `.click(`, with an `expect(` within 12 lines after it. Or a manifest line the click-matrix spec carries: `// covers: data-check-fix, data-testid=bb-place-open` (use it only where a loop clicks controls the text search cannot see; the line is checked, a name that no control has fails). Looking at a control (`toBeVisible`) is not clicking it.
+
+**The allow list** is `tools/ci/button-coverage-allow.json`: `{hook, reason, backlogId}` for every gap known when the gate landed (backlog item BBMX-1). It may only shrink. CI compares it with the develop tip (`--check-allow --base HEAD^1`); an added entry fails unless the pull request has the label `gate-change`. The way to make a red control green is a hook and a click test, never a new entry. When a control gets covered its entry is stale and the gate prints a note; remove it with `node tools/ci/check-button-coverage.mjs --prune-allow`.
+Note: the entry for a control with no hook is named after its text (`file::button Cancel`). Changing that text looks like a new entry, which counts as growth. Give the control a hook instead; that is the fix the gate wants anyway.
+
+**How to add a control.**
+1. Put a `data-testid` (or a `data-*` from the list above) on it.
+2. In a spec, click it and `expect` what the person sees next: `await page.getByTestId('bb-place-open').click(); await expect(page.getByTestId('bb-place-panel')).toBeVisible();`. The check must be about where the button leads, not that the button exists.
+3. Run `node tools/ci/check-button-coverage.mjs`. `--list` prints every control with its hook; `--json` prints the full result.
+
+**Run-time half.** `tools/e2e/support/enumerateControls.ts` lists the visible controls on a real page and keeps score (`ClickTally`), so the click-matrix spec `tools/e2e/specs/bb-click-matrix.spec.ts` fails when it saw a control in some state and never clicked it.
+
+**Release gate.** The click matrix is backlog item BBMX-1, run by the completeness R4 mechanism (the spec must contain the id `BBMX-1` in its test titles and pass). `Promote-Develop.ps1` and the `Release.ps1` preflight run it (`Get-ClickMatrixVerdict`) and refuse when the spec is missing, has no `BBMX-1` test, cannot run, or is red (exit 7 from promote). `-CheckOnly` and a dry run report it and go on.
+
+CI: `test-button-coverage.mjs` (self-test) and the "Every button is clicked" step of the Fast gate's `ci-tools` job; `prepush.sh` step 13 runs both checks.
+
+## Step 12: parity (standing rule, owner 2026-12-03)
+
+Every new UI feature has its CLI, MCP and Code mode equivalent, or a written reason. The RC Agent and other tools drive Unravis through those three.
+
+1. **Prototype:** the prototype notes carry a "Parity" line: the CLI command, MCP tool and Code mode binding that do what this screen does (names are enough; real ones come in step 9). A screen with no equivalent says why. The goldfish reviewer is not asked about this; the owner decides it.
+2. **Build brief:** the brief to the builder lists the same three, so the CLI, MCP and Code mode parts are built with the screen, in the same pull request or in one named in the backlog (`Group:` items; the UI part stays off by default until all parts are ready).
+3. **Pull request:** the body has the "## Parity" section. CI fails a web UI change without it (`tools/ci/check-parity-answer.mjs`). A new `/api` route has its line in `internal/server/testdata/parity-routes.txt`.
+4. **Help:** each CLI command, MCP tool and Code mode function named in the Parity answer is self-documenting (help text, example, tool and input descriptions); the tests in `docs/ci/COMPLETENESS-GATES.md` ("Help an AI can read") enforce it.
+5. **Review:** the fresh reviewer checks the answer is true (THREAD-GATE section 4, "Parity"). A reason such as "not needed" is rejected.

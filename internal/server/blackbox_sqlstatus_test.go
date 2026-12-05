@@ -58,6 +58,12 @@ func TestBlackboxFillSQLRules(t *testing.T) {
 		t.Fatalf("reason = %q", query.SQLReason)
 	}
 
+	rights := ready()
+	hub(fakeSQLStatus(strings.Replace(bbRefusedDoc, `"reason":"login"`, `"reason":"rights"`, 1), nil)).fillSQL(context.Background(), rights)
+	if rights.SQLReason != "rights" {
+		t.Fatalf("rights reason = %q", rights.SQLReason)
+	}
+
 	for name, h := range map[string]*blackboxHub{
 		"error":         hub(fakeSQLStatus("", errors.New("exec failed"))),
 		"not json":      hub(fakeSQLStatus("nope", nil)),

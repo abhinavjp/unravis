@@ -173,9 +173,10 @@ test('D-B-49: the pop-up takes Esc on its own dialog, so the drawer behind it ne
   // The drawer wizard listened for Esc on the window in the capture phase and stepped back. The pop-up is a native modal
   // dialog: its keys reach only its own handler, which stops them there (this replaces the capture-phase assertions).
   const dialog = read('src/components/blackboxWizard/WizardDialog.svelte');
-  assert.match(dialog, /<dialog class="pop" class:fixed=\{fixedHeight\} class:flat bind:this=\{dialog\} aria-labelledby=\{titleId\} oncancel=\{onCancel\} onclose=\{onClose\} onkeydown=\{onKey\}>/);
+  assert.match(dialog, /<dialog class="pop" class:fixed=\{fixedHeight\} class:flat data-fix-editor=\{fixEditor\} bind:this=\{dialog\} aria-labelledby=\{titleId\} oncancel=\{onCancel\} onclose=\{onClose\} onkeydown=\{onKey\}>/);
   assert.match(dialog, /dialog\.showModal\(\)/);
-  assert.match(dialog, /if \(event\.key === 'Escape'\) \{\s*event\.preventDefault\(\);\s*event\.stopPropagation\(\);/);
+  // (a drawer stacked inside the pop-up by a fix button takes the key first; otherwise the pop-up stops it here)
+  assert.match(dialog, /if \(event\.key === 'Escape'\) \{\s*event\.preventDefault\(\);\s*if \(stackedOpen\(\)\) \{[^\n]*\}\s*event\.stopPropagation\(\);/);
   assert.match(dialog, /function onCancel\(event: Event\): void \{\s*event\.preventDefault\(\);/);
   assert.match(dialog, /const action = escapeAction\(busy, finished, leaving\);/);
   const wizard = read('src/components/BlackboxPlaceWizard.svelte');

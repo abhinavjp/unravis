@@ -16,7 +16,9 @@ npm ci
 npx playwright install chromium          # once
 node run-audit.mjs                       # all screens, about 20 minutes
 node run-audit.mjs --only p1-home,x-where-is-it
+node run-audit.mjs --shard 2/3           # every 3rd screen of the name-sorted list, starting at the 2nd (also UIAUDIT_SHARD=2/3)
 node run-audit.mjs --report-only         # rebuild REPORT.md from the last run's data
+node merge-shards.mjs --out report --expect 3 <shard report dir> ...   # one report and verdict from the reports of all shards
 ```
 
 `run-audit.mjs` builds the demo exe with Go when `UNRAVIS_EXE` is not set, and the setup window's capture build
@@ -49,6 +51,11 @@ Sideways scroll, elements past the window edge, cut-off or spilling text, overla
 stack that are a few pixels off line, broken pictures, code words on screen (`undefined`, `NaN`), buttons and fields with no name,
 duplicate ids, heading jumps, big surfaces of the wrong brightness for the theme, console errors, failed requests and server errors.
 A tap target smaller than 24 px may be grown by an absolutely positioned `::before` or `::after` of the control, but only when the browser confirms it (`elementFromPoint` at the centre and the four corners of that rectangle, all inside the window, must answer with the control) and the rectangle touches the control's box: a far-off, clipped, covered or shrunk pseudo-element does not count.
+Three more, from `lib/reach-checks.js` (injected before `page-checks.js`; BACKLOG REACH-6, all three are warnings until a full run on a real build shows they are quiet enough to fail on):
+`contradictory-status` (one row, card or list entry says opposite things about one state, such as Imported and Not imported; the pair table `PAIRS` in that file lists the words, and a negative phrase is cut out first so "Not imported" alone is fine),
+`mixed-time-zones` (one screen shows UTC and the person's local time, or UTC and a named zone such as GST or Europe/London), and
+`unexplained-number` (a duration over 120 minutes written in minutes, or a count badge or chip with no title, label or words that say what it counts).
+The three are pure functions over words, so they are tested on `fixtures/reach-bad.html` and `reach-good.html` with `node --test` and a tiny DOM (`tests/fake-dom.mjs`), no browser (`tools/ci/test-uiaudit-reach.mjs` runs them in the fast gate).
 `lib/page-checks.js` does the looking inside the page. Closed `<details>` and hidden things are skipped.
 The window is stretched to the height of the content before the checks, because the app is a fixed-height shell with inner scrollers.
 
@@ -81,15 +88,18 @@ or file the backlog item first.
 ## Tests of the checker
 
 ```
-npm test                                   # report logic (node --test)
+npm test                                   # report logic and the reach checks (node --test)
 npx playwright test -c playwright.selftest.config.ts   # lib/page-checks.js finds the faults planted in fixtures/bad.html and nothing in good.html
 ```
 
 ## CI
 
 `.github/workflows/ui-audit.yml` runs the audit on Linux (ubuntu-24.04) and on Windows (windows-2022): by hand, weekly, and on
-pull requests that change `tools/uiaudit` or the workflow itself. It uploads `report/` as an artifact per system and prints the
-verdict in the job summary. It is not a check on every pull request (about 20 minutes). On Linux the Windows-only screens are
+pull requests that change `tools/uiaudit` or the workflow itself. It is not a check on every pull request (about 20 minutes on one runner).
+Each system runs in 3 shards (`--shard N/3`; every screen is in exactly one shard, an empty shard fails). The job `audit (<os>)` merges the 3
+shard reports with `merge-shards.mjs` into one REPORT.md and one verdict, uploads it as the artifact `ui-audit-report-<os>` and prints the verdict
+in the job summary. The merge fails when a shard did not run, did not upload, or ended in anything but success, so a split can never let a screen
+through unchecked. The checker tests and the self-test run in shard 1, the strict-CSP run in shard 2. On Linux the Windows-only screens are
 reported as not reached (see BL-441 for the Linux test baseline).
 
 ## Width survey (not part of the gate)

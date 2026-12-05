@@ -1,0 +1,311 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { analyze } from './check.mjs';
+import { itemContext } from './lib/analyze.mjs';
+import { BACKLOG, NOTES, parseBacklog } from './lib/backlog.mjs';
+import { parseArgs, scan } from './lib/cli.mjs';
+import { ALLOW, ENTRYPOINTS, GROUP_CHECK, REACH, prepareFactory } from './lib/factory.mjs';
+import { git } from './lib/repository.mjs';
+import { specEvidence, testVerdicts } from './lib/specs.mjs';
+
+const check = fileURLToPath(new URL('./check.mjs', import.meta.url));
+const spec = 'tools/e2e/specs/flow.spec.ts';
+const goSpec = 'internal/server/flow_test.go';
+const fragment = 'docs/whatsnew/fragments/flow.json';
+const routeFile = 'internal/server/server.go';
+const baselineFile = 'tools/completeness/baseline.json';
+const rulesFile = 'tools/completeness/rules.json';
+const route = 'POST /api/flow/go';
+const routeCode = 'bbRoute("/api/flow/go", bbExact("/api/flow/go"), bbM(http.MethodPost, run))';
+const valid = '- [x] **BL-2** Demo-only-verified; Group: flow-group; Path: home > Open; Test: ' + spec + '; Merged: PR #12, rc.78';
+const backend = '- [x] **BL-1** [Must, backend only] Implements `' + route + '`; Group: flow-group';
+const withTitle = (text) => '# Backlog\r\n## Release scope\r\n' + text;
+const note = (text) => JSON.stringify({ schema: 1, highlights: [{ text }] });
+const matchRule = (result, rule) => result.findings.filter((finding) => finding.rule === rule);
+
+async function evaluate(files, { mode = 'release', changed = new Map(), baseline, verdicts, prBody } = {}) {
+  const read = (file) => files[file];
+  const paths = Object.keys(files).sort();
+  const input = {
+    mode, read, files: paths, changed, today: '2026-12-02', baseline, verdicts, prBody,
+    previousFiles: [], previousRead: () => undefined, fragments: paths.filter((file) => file === fragment),
+  };
+  const { items, scope } = itemContext(input);
+  input.factory = await prepareFactory({ read, has: (file) => Object.hasOwn(files, file) },
+    { items, scope, release: mode === 'release', today: input.today, fragments: input.fragments });
+  return analyze(input);
+}
+
+const files = {
+  [BACKLOG]: withTitle(backend + '\r\n' + valid + '\r\n'),
+  [routeFile]: routeCode,
+  [spec]: 'test("BL-2: opens from home", () => {});',
+  [fragment]: note(route + '.'),
+  [NOTES]: JSON.stringify({ releases: [{ headline: 'BL-1' }, { headline: 'Some old release' }] }),
+};
+const failed = await evaluate(files);
+assert.deepEqual([...new Set(failed.findings.map((finding) => finding.rule))], ['R1', 'R2', 'R3', 'R4', 'R5', 'R6']);
+assert.equal(failed.items[0].section, 'Release scope');
+assert.match(matchRule(failed, 'R3')[0].question, /Where is the button\? POST \/api\/flow\/go/);
+assert(matchRule(failed, 'R5').some((finding) => finding.subject === fragment + '#BL-1'));
+assert(matchRule(failed, 'R5').some((finding) => finding.subject === NOTES + '#BL-1'));
+assert(failed.findings.every((finding) => finding.factory.includes('factory: stub, module not landed')));
+const baselined = Object.fromEntries(failed.findings.map(({ id, rule, subject, note }) => [id, { rule, subject, note }]));
+assert.deepEqual((await evaluate(files, { baseline: baselined })).questions, []);
+assert.equal((await evaluate(files, { baseline: baselined })).findings.length, failed.findings.length);
+
+const clean = {
+  ...files, [BACKLOG]: withTitle(backend.replace('[x]', '[ ]') + '; Merged: PR #11, rc.78\r\n' + valid),
+  'web/src/Button.ts': 'fetch("/api/flow/go")', [fragment]: note('BL-2 and flow-group'),
+  [NOTES]: JSON.stringify({ releases: [{ headline: 'BL-2' }, { headline: 'BL-1' }] }),
+};
+assert.deepEqual((await evaluate(clean)).findings, []);
+assert.deepEqual((await evaluate({ ...clean, [fragment]: note('BL-20, flow-group-other, /api/flow/go/extra') })).findings, []);
+assert.deepEqual((await evaluate(files, { mode: 'pr', changed: new Map([[BACKLOG, [[4, 4]]]]) })).findings
+  .filter((finding) => finding.rule !== 'R5'), []);
+const implied = await evaluate({
+  [BACKLOG]: '- [x] **BL-1** Change the app.',
+  [routeFile]: routeCode,
+}, { mode: 'agent', changed: new Map([[BACKLOG, [[1, 1]]], [routeFile, null]]), prBody: 'BL-1 implements ' + route });
+assert.equal(matchRule(implied, 'R2').length, 1);
+
+const incomplete = { ...clean, [BACKLOG]: clean[BACKLOG].replace(/; Merged: PR #12, rc\.78/, '') };
+assert.equal(matchRule(await evaluate(incomplete), 'R6').length, 1);
+assert.equal(matchRule(await evaluate(incomplete), 'R5').length, 1);
+const allow = { ...incomplete, [ALLOW]: 'flow-group | scheduled for next PR | expiry 2026-12-02\r\n' };
+assert.deepEqual((await evaluate(allow)).findings, []);
+assert.equal(matchRule(await evaluate({ ...allow, [ALLOW]: allow[ALLOW].replace('-02', '-01') }), 'R6').length, 1);
+const flagged = { ...incomplete, [BACKLOG]: incomplete[BACKLOG] + '; Flag: off-by-default hidden-flow' };
+assert.equal(matchRule(await evaluate(flagged), 'R5').length, 0);
+assert.equal(matchRule(await evaluate(flagged), 'R6').length, 1, 'the R6 stub uses the factory allowance policy');
+assert.equal(matchRule(await evaluate({
+  ...clean, [BACKLOG]: clean[BACKLOG].replace('Demo-only-verified', 'NOT live-verified'),
+}), 'R1').length, 1);
+assert.equal(matchRule(await evaluate({ ...clean, [spec]: 'test("BL-20", () => {});' }), 'R4').length, 1);
+assert.equal(matchRule(await evaluate(clean, { verdicts: new Map([['BL-2', 'timed out after 90 seconds']]) }), 'R4').length, 1);
+
+const registrationCases = {
+  [routeFile]: [
+    'mux.HandleFunc("POST /api/mux-create", create)',
+    'mux.Handle("/api/mux-index", index)',
+    'const nestedPath = "/api/nested"',
+    'var routes = []route{',
+    '  {pattern: nestedPath, methods: map[string]routeFunc{',
+    '    http.MethodGet: show,',
+    '    http.MethodPost: create,',
+    '  }},',
+    '  srvRoute("/api/my-server", exactPath("/api/my-server"), bbM(http.MethodDelete, drop)),',
+    '}',
+    'func unrelated() {}',
+    '// completeness: api-only for a process on this machine',
+    'func use() {}',
+    'mux.HandleFunc("GET /api/intentional", local)',
+    '// mux.Handle("/api/no-comment", no)',
+    'const example = `mux.Handle("/api/no-example", no)`',
+  ].join('\n'),
+  'internal/server/server_test.go': 'mux.Handle("/api/no-test", no)',
+  'internal/mcp/schema.go': 'var defs = []toolDef{\n  {"audit_plan_new", "A tool", spec},\n}\n',
+  'internal/mcp/sdkserver.go': 'server.AddTool(&sdk.Tool{ Name: "audit_sdk_new" }, handler)',
+  'internal/mcp/codetools.go': 'const ToolRead = "audit_code_new"\nvar defs = []map[string]any{\n {"name": ToolRead},\n}',
+  'internal/clicore/cmdtree/tree.go': 'cmd := &cobra.Command{Use: "flow-details FILE", Annotations: online("flows.details", "")}',
+  'internal/blackbox/mycol.go': 'func init() { RegisterGroup("my-collector", true, factory) }',
+  'internal/bbsql/mycol.go': 'const kind = "someExtra"\nfunc (s extra) Kind() string { return kind }\nRegisterExtraFactory(tier, func() Sampler { return &extra{} })',
+  'internal/capdata/capabilities.json': JSON.stringify({ codeMode: { bindings: [{ name: 'unravis.new_binding' }] } }),
+  'web/prototype/route.html': '/api/mux-create',
+  'web/dist/route.js': '/api/mux-create',
+  'web/src/route.spec.ts': '/api/mux-create',
+  'internal/mcp/docs/route.js': '/api/mux-create',
+};
+const wanted = ['POST /api/mux-create', '/api/mux-index', 'GET /api/nested', 'POST /api/nested', 'DELETE /api/my-server',
+  'MCP tool audit_plan_new', 'MCP tool audit_sdk_new', 'MCP tool audit_code_new', 'CLI verb flows details',
+  'collector my-collector', 'collector someExtra', 'capability unravis.new_binding'].sort();
+const subjects = (result) => matchRule(result, 'R3').map((finding) => finding.subject);
+assert.deepEqual(subjects(await evaluate(registrationCases)), wanted);
+assert.deepEqual(subjects(await evaluate({
+  ...registrationCases, [ENTRYPOINTS]: JSON.stringify({ group: { routes: wanted } }),
+})), []);
+assert.deepEqual(subjects(await evaluate({
+  ...registrationCases, 'web/src/consumer.ts': 'fetch("/api/mux-create");',
+})), wanted.filter((subject) => subject !== 'POST /api/mux-create'));
+assert.deepEqual(subjects(await evaluate({
+  ...registrationCases, [ENTRYPOINTS]: '{}', 'web/src/consumer.ts': 'fetch("/api/mux-create");',
+})), wanted, 'the factory map is authoritative once it exists');
+assert.deepEqual(subjects(await evaluate({
+  [routeFile]: 'mux.HandleFunc("POST /api/flow/{id}/go", goHandler)',
+  'web/src/flow.ts': 'fetch(`/api/flow/${id}/go`)',
+})), []);
+
+const goItem = parseBacklog('- [x] **BL-2** Test: ' + goSpec)[0];
+const goPlan = specEvidence(goItem, () => [
+  '// BL-2', 'func TestBL2Flow(t *testing.T) {}', 'func TestBL20Flow(t *testing.T) {}',
+].join('\r\n'));
+assert.deepEqual(goPlan.args, ['test', '-json', '-count=1', './internal/server', '-run', '^(TestBL2Flow)$', '-timeout', '90s']);
+const pwPlan = specEvidence(parseBacklog(valid)[0], (file) => files[file]);
+assert.deepEqual(pwPlan.args.slice(0, 3), ['test', '--config', 'playwright.config.ts']);
+assert(new RegExp(pwPlan.args[3]).test('D:\\folder\\tools\\e2e\\specs\\flow.spec.ts'));
+assert(new RegExp(pwPlan.args[3]).test('/home/runner/specs/flow.spec.ts'));
+assert(!new RegExp(pwPlan.args[3]).test('/home/runner/specs/sibling.spec.ts'));
+assert(!new RegExp(pwPlan.args[5]).test('BL-20: another test'));
+
+const root = mkdtempSync(join(tmpdir(), 'unravis-completeness-test-'));
+const put = (path, data) => {
+  const file = join(root, path);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, data);
+};
+const json = (path, value) => put(path, JSON.stringify(value));
+const stage = (...paths) => git(root, ['add', '--', ...paths]);
+const commit = (message) => git(root, ['-c', 'core.hooksPath=nonexistent-hooks', 'commit', '--quiet', '-m', message]);
+function cli(args, overrides = {}) {
+  const result = spawnSync(process.execPath, [check, '--root', root, ...args], {
+    encoding: 'utf8', windowsHide: true,
+    env: { ...process.env, COMPLETENESS_GATE_CHANGE: '0', COMPLETENESS_ALLOW_BASELINE_GROWTH: '0', ...overrides },
+  });
+  assert.ifError(result.error);
+  assert.equal(result.stderr, '', result.stderr);
+  return result;
+}
+const args = (mode, ...extra) => ['--mode', mode, '--base', 'base', '--json', ...extra];
+const checkBaseline = ['--check-baseline', '--base', 'base'];
+const id = 'R1:BL-99';
+const before = { [id]: { rule: 'R1', subject: 'BL-99', note: 'existing gap' } };
+const baseline = (gaps) => json(baselineFile, { schema: 1, gaps });
+const rules = (rules) => json(rulesFile, { version: '1', rules });
+try {
+  let calls = 0;
+  let contents = 'a';
+  const fakeRepository = {
+    changedFiles: () => ['web/src/Change.ts'],
+    bytes: (file) => Buffer.from(file === spec ? files[spec] : contents),
+    diskRoot: () => root,
+  };
+  const options = { execute: true, file: join(root, 'cache.json'), runner: (plan, cwd) => {
+    assert.equal(cwd, root);
+    assert.deepEqual(plan, pwPlan);
+    calls++;
+    return 'passed';
+  } };
+  const plans = [['BL-2', pwPlan]];
+  assert.equal(testVerdicts(plans, fakeRepository, options).get('BL-2'), 'passed');
+  assert.equal(testVerdicts(plans, fakeRepository, options).get('BL-2'), 'passed');
+  assert.equal(testVerdicts(plans, fakeRepository, { ...options, execute: false, useCache: true }).get('BL-2'), 'passed');
+  assert.equal(calls, 1);
+  contents = 'changed';
+  assert.deepEqual(testVerdicts(plans, fakeRepository, { ...options, execute: false, useCache: true }), new Map());
+  assert.equal(calls, 1);
+  const verdictsToGive = ['failed', 'passed'];
+  const flaky = { ...options, file: join(root, 'failed-cache.json'), runner: () => verdictsToGive.shift() };
+  assert.equal(testVerdicts(plans, fakeRepository, flaky).get('BL-2'), 'failed');
+  assert.equal(testVerdicts(plans, fakeRepository, flaky).get('BL-2'), 'passed');
+  testVerdicts(plans, fakeRepository, options);
+  assert.equal(calls, 2);
+
+  git(root, ['init', '--quiet']);
+  git(root, ['config', 'user.name', 'Completeness test']);
+  git(root, ['config', 'user.email', 'completeness@example.invalid']);
+  git(root, ['config', 'commit.gpgSign', 'false']);
+  git(root, ['config', 'core.autocrlf', 'false']);
+  put('.gitignore', 'cache.json\n*-cache.json\nuntracked.note\n');
+  put(BACKLOG, withTitle('- [x] **BL-99** Legacy\r\n- [ ] **BL-2** Demo\r\n'));
+  baseline(before);
+  rules(['R1', 'R2', 'R3', 'R4', 'R5', 'R6']);
+  stage('.');
+  commit('base');
+  git(root, ['tag', 'base']);
+  put('untracked.note', 'irrelevant');
+  assert.equal(cli(['--mode', 'agent', '--base', 'base']).stdout, '');
+
+  put(BACKLOG, withTitle('- [x] **BL-99** Legacy\r\n- [x] **BL-2** Missing proof\r\n'));
+  stage(BACKLOG);
+  put(routeFile, routeCode);
+  let result = cli(args('agent'));
+  assert.equal(result.status, 1);
+  let findings = JSON.parse(result.stdout).questions;
+  assert.deepEqual(findings.map((finding) => finding.id), ['R1:BL-2', 'R3:' + route, 'R4:BL-2']);
+  stage(routeFile);
+  commit('add route and tick item');
+  const firstHead = git(root, ['rev-parse', 'HEAD']).toString().trim();
+  put('web/src/consumer.ts', 'fetch("/api/flow/go")');
+  put(BACKLOG, withTitle('- [x] **BL-99** Legacy\r\n' + valid));
+  put(spec, files[spec]);
+  assert.equal(cli(args('agent', '--run-tests')).status, 0, 'agent checks unstaged and untracked content without running tests');
+  assert.equal(cli(args('pr', '--head', 'WORKTREE')).status, 0);
+  result = cli(args('agent', '--head', 'HEAD'));
+  assert.equal(result.status, 1);
+  assert(JSON.parse(result.stdout).questions.some((finding) => finding.id === 'R3:' + route));
+  assert.equal(cli(args('pr')).status, 1, 'PR mode defaults to HEAD');
+
+  put(REACH, [
+    'export function checkBacklogReach(_text, { baselineIds, fileExists }) {',
+    '  if (!baselineIds.has("BL-99") || !fileExists("' + spec + '")) throw new Error("adapter arguments");',
+    '  return { ok: false, errors: [{ id: "BL-2", message: "fake factory reach finding" }] };',
+    '}',
+  ].join('\n'));
+  result = cli(args('pr', '--head', 'WORKTREE'));
+  assert.equal(result.status, 1);
+  findings = JSON.parse(result.stdout).questions;
+  assert.equal(findings[0].note, 'fake factory reach finding');
+  assert.equal(findings[0].factory, 'factory: module ' + REACH);
+  put(REACH, 'export const checkBacklogReach = () => ({ok: true, errors: []});');
+  put(GROUP_CHECK, [
+    'import { readFileSync } from "node:fs";',
+    'export function checkFeatureGroups({ backlog, whatsnew, today }) {',
+    '  if (!readFileSync(backlog, "utf8").includes("flow-group") || whatsnew.length || today !== "2026-12-02") throw new Error("group adapter arguments");',
+    '  return {ok: false, errors: ["flow-group fake factory group finding"], notes: []};',
+    '}',
+  ].join('\n'));
+  const releaseArgs = parseArgs(['--root', root, ...args('release', '--head', 'WORKTREE', '--today', '2026-12-02')]);
+  let releaseRuns = 0;
+  const runner = () => { releaseRuns++; return 'passed'; };
+  const dependencies = { file: join(root, 'release-cache.json'), runner };
+  findings = (await scan(releaseArgs, dependencies)).questions;
+  assert.equal(releaseRuns, 1, 'release executes the named spec by default');
+  assert(findings.some((finding) => finding.id === 'R6:flow-group' && finding.factory === 'factory: module ' + GROUP_CHECK));
+
+  assert.equal(cli(checkBaseline).status, 0);
+  baseline({});
+  assert.equal(cli(checkBaseline).status, 0);
+  baseline({ 'R3:/api/new': { rule: 'R3', subject: '/api/new', note: 'addition' } });
+  assert.equal(cli(checkBaseline).status, 1, 'a new ID fails even when the count is unchanged');
+  assert.equal(cli(checkBaseline, { COMPLETENESS_GATE_CHANGE: '1' }).status, 0);
+  baseline(before);
+  rules(['R1', 'R2', 'R4', 'R5', 'R6']);
+  assert.match(cli(checkBaseline).stdout, /Why was R3 removed/);
+  assert.equal(cli(checkBaseline).status, 1);
+  assert.equal(cli(checkBaseline, { COMPLETENESS_GATE_CHANGE: '1' }).status, 0);
+  assert.equal(cli(['--update-baseline', '--today', '2026-12-02']).status, 1);
+  assert.deepEqual(JSON.parse(readFileSync(join(root, baselineFile), 'utf8')).gaps, before);
+  assert.equal(cli(['--update-baseline', '--today', '2026-12-02'], { COMPLETENESS_ALLOW_BASELINE_GROWTH: '1' }).status, 0);
+  assert.equal(cli(['--update-baseline', '--today', '2026-12-02']).status, 0);
+
+  // An explicit head uses both the data and the factory code from the committed tree.
+  stage('.');
+  commit('add proof and factory modules');
+  put(GROUP_CHECK, 'throw new Error("the working-tree module must not load")');
+  const historicalArgs = { ...releaseArgs, head: 'HEAD' };
+  const historical = await scan(historicalArgs, dependencies);
+  assert(historical.findings.some((finding) => finding.id === 'R6:flow-group' && finding.factory === 'factory: module ' + GROUP_CHECK));
+  const prArgs = { ...historicalArgs, mode: 'pr' };
+  const beforePr = releaseRuns;
+  await scan(prArgs, dependencies);
+  assert.equal(releaseRuns, beforePr, 'PR does not execute without --run-tests');
+  await scan({ ...prArgs, runTests: true }, { ...dependencies, file: join(root, 'pr-cache.json') });
+  assert.equal(releaseRuns, beforePr + 1, 'PR executes only the named spec with --run-tests');
+
+  git(root, ['checkout', '--quiet', '--', GROUP_CHECK]);
+  git(root, ['-c', 'core.hooksPath=nonexistent-hooks', 'checkout', '--quiet', '--detach', 'base']);
+  put(BACKLOG, withTitle('- [x] **BL-99** Legacy\r\n- [x] **BL-2** Missing proof\r\n'));
+  put(routeFile, routeCode);
+  stage(BACKLOG, routeFile);
+  commit('separately reproduce the first head tree');
+  assert.equal(cli(args('pr', '--base', 'HEAD', '--head', firstHead)).status, 0);
+  assert.equal(cli(args('agent', '--base', 'HEAD', '--head', firstHead)).status, 1);
+} finally {
+  assert.equal(resolve(root, '..'), resolve(tmpdir()));
+  rmSync(root, { recursive: true, force: true });
+}
+console.log('test-completeness-check ok');

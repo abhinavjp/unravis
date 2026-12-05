@@ -9,16 +9,20 @@
   import { mongoAsksAccept, mongoBodyOk, mongoCredentialBody, mongoSectionOf, type MongoSection } from '../lib/blackboxMongo';
   import { clock, databasesText, mongoScript, mongoStep1Plan, resultText, splitTicks, stepDots, undoPart, type Mode, type MongoFlowSection } from '../lib/blackboxMongoFlow';
   import { READ_ONLY_USER, aclPart, type Skip2 } from '../lib/blackboxRedisFlow';
+  import SetupCheck from './blackboxCheck/SetupCheck.svelte';
   import { TOUR_TEXT as TT } from '../lib/copy/blackboxTourCopy';
   import WizardDialog from './blackboxWizard/WizardDialog.svelte';
+  import WhyLine from './BlackboxWhyLine.svelte';
   import MongoConnectFields from './wizard/MongoConnectFields.svelte';
 
   // The "Connect Mongo to the recorder" popup for Mongo on this PC. Every state comes from the recorder's own answer.
   // The server tests the typed login and only then seals it, so a failed test saves nothing. The user name and password live only in
   // this component, are cleared after every call that sends them (even a failed one) and are never kept anywhere else.
-  let { thisPc, open, onClose, onChecked, onOpenCharts, onTutorial, serverLabel = T.thisPc }: {
+  let { thisPc, open, fixEdit = false, onClose, onChecked, onOpenCharts, onTutorial, serverLabel = T.thisPc }: {
     thisPc: ThisPc;
     open: boolean;
+    /** Opened by the fix button of a failed Check connection: it lands on the form that types the connection and the login. */
+    fixEdit?: boolean;
     onClose: () => void;
     onChecked?: (found: ThisPc) => void;
     onOpenCharts?: () => void;
@@ -91,7 +95,7 @@
 
   function begin() {
     token++;
-    mode = modeFor(mongoSectionOf(thisPc, when));
+    mode = fixEdit ? 'flow' : modeFor(mongoSectionOf(thisPc, when));
     step = 1; skip2 = 'none'; busy = ''; databases = undefined; everChecked = false; accepted = false; wideAsked = false;
     wipe(); result = ''; bad = false; confirming = false; replacing = false; scriptShown = false; copyNote = ''; undoNote = '';
   }
@@ -259,6 +263,7 @@
   bind:this={dialog}
   {open}
   {titleId}
+  fixEditor="mongo"
   busy={busy !== ''}
   finished={true}
   enterNeedsButton
@@ -289,6 +294,7 @@
   {/snippet}
 
   {#snippet body()}
+    <WhyLine thisPc={true} surface="connect" />
     {#if mode === 'manage'}
       <div class="row">
         <span class="pill" class:ok={section.kind === 'recording'} class:warn={section.needsAction}>{section.kind === 'recording' ? T.manageChip : section.chip}</span>
@@ -310,6 +316,7 @@
         </div>
       {/if}
       {@render resultPanel(shown)}
+      <SetupCheck kind="mongo" scope="popup" thisPc server={serverLabel} />
 
     {:else if step === 1}
       {#if replacing}<p class="note">{T.replacingNote}</p>{/if}
@@ -322,6 +329,7 @@
       {#if plan.note && !(plan.note === T.nextLocked && (result !== '' || wideAsked))}<p class="note">{plan.note}</p>{/if}
       {@render resultPanel(shown, result === '' && section.kind === 'wide')}
       {@render wideTick()}
+      <SetupCheck kind="mongo" scope="popup" thisPc server={serverLabel} />
 
     {:else if step === 2}
       <p>{@render ticks(T.leadLocal + T.tool)}</p>

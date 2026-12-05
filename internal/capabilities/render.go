@@ -1,0 +1,132 @@
+package capabilities
+
+import (
+	"fmt"
+	"strings"
+)
+
+// MaxLLMSLines is the longest llms.txt may be: it is read by an AI client, so it must stay short.
+const MaxLLMSLines = 150
+
+// LLMS renders the short text for an AI client (the llms.txt convention: a title, a one-line quote, then plain sections). It is made
+// from the manifest and nothing else, always with LF line ends.
+func LLMS(m Manifest) string {
+	var b strings.Builder
+	line := func(format string, a ...any) { fmt.Fprintf(&b, format+"\n", a...) }
+	line("# %s", m.Name)
+	line("")
+	line("> %s", m.Summary)
+	line("")
+	line("Generated from the real tool list, command tree and code mode declarations (schema version %d). Full detail: unravis capabilities -o json.", m.SchemaVersion)
+	line("")
+	line("## Needs")
+	line("Each entry below names what it needs, by these ids.")
+	for _, n := range m.Needs {
+		line("- %s: %s", n.ID, n.Text)
+	}
+	line("")
+	line("## Safety")
+	for _, s := range m.Safety {
+		line("- %s", s)
+	}
+	line("")
+	line("## MCP tools (%d)", len(m.MCP.Tools))
+	line("Server: %s %s (%s). %s", m.MCP.Command, strings.Join(m.MCP.Args, " "), m.MCP.Transport, m.MCP.Note)
+	line("Names ending in * are required. Start with audit_get_guide, then audit_list_sources.")
+	for _, t := range m.MCP.Tools {
+		line("- %s(%s) - %s - needs: %s", t.Name, argList(t.Args), t.Data, needList(t.Needs))
+		// The example shares the summary line: with 23 tools, a line each for the two kept the text within MaxLLMSLines.
+		line("  %s example: %s", t.Summary, string(t.Example))
+		if extra := limitsAndRefuses(t.Limits, t.Refuses); extra != "" {
+			line("  %s", extra)
+		}
+	}
+	line("")
+	line("## Command line (%d commands)", countCommands(m.CLI.Commands))
+	line("%s", m.CLI.Note)
+	for _, c := range m.CLI.Commands {
+		if c.Group {
+			continue
+		}
+		s := fmt.Sprintf("- %s - %s", c.Usage, c.Summary)
+		if len(c.Needs) > 0 {
+			s += " [needs: " + needList(c.Needs) + "]"
+		}
+		if c.Changes != "" {
+			s += " [changes: " + c.Changes + "]"
+		}
+		if c.Tool != "" {
+			s += " [same as " + c.Tool + "]"
+		}
+		line("%s", s)
+	}
+	line("")
+	line("## Code mode (%d functions)", len(m.CodeMode.Bindings))
+	line("%s", m.CodeMode.Summary)
+	line("- Declarations: %s. Run: %s", m.CodeMode.Types, m.CodeMode.Run)
+	var names []string
+	for _, f := range m.CodeMode.Bindings {
+		names = append(names, f.Name)
+	}
+	line("- Functions: %s", strings.Join(names, ", "))
+	line("- Example: %s", m.CodeMode.Example)
+	line("- Needs: %s", needList(m.CodeMode.Needs))
+	line("- Limits: %s", strings.Join(m.CodeMode.Limits, "; "))
+	line("- %s", m.CodeMode.Note)
+	return b.String()
+}
+
+func needList(n []string) string {
+	if len(n) == 0 {
+		return "nothing"
+	}
+	return strings.Join(n, ", ")
+}
+
+func limitsAndRefuses(limits, refuses []string) string {
+	var parts []string
+	if len(limits) > 0 {
+		parts = append(parts, "limits: "+strings.Join(limits, "; "))
+	}
+	if len(refuses) > 0 {
+		parts = append(parts, "refuses: "+strings.Join(refuses, "; "))
+	}
+	return strings.Join(parts, ". ")
+}
+
+func countCommands(cs []Command) int {
+	n := 0
+	for _, c := range cs {
+		if !c.Group {
+			n++
+		}
+	}
+	return n
+}
+
+// argList writes the top-level arguments, required ones with a star; an object argument also lists its required members in braces.
+func argList(args []Arg) string {
+	var out []string
+	for _, a := range args {
+		if strings.Contains(a.Name, ".") {
+			continue
+		}
+		s := a.Name
+		if a.Required {
+			s += "*"
+		}
+		if a.Type == "object" {
+			var inner []string
+			for _, b := range args {
+				if rest, ok := strings.CutPrefix(b.Name, a.Name+"."); ok && b.Required {
+					inner = append(inner, rest+"*")
+				}
+			}
+			if len(inner) > 0 {
+				s += "{" + strings.Join(inner, ",") + "}"
+			}
+		}
+		out = append(out, s)
+	}
+	return strings.Join(out, ", ")
+}

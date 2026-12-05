@@ -34,7 +34,7 @@ func (st *state) blackboxCmd() *cobra.Command {
 		Short:       "Read a Blackbox recording from disk, with no running app, and say what it holds",
 		Long:        "Reads a recordings folder, or one hourly file (bb-YYYYMMDD-HH.ndjson), read-only. It never starts a service, never writes, and refuses a folder that holds case data. Copy a recording to a folder of its own first if it sits next to cases.\n\nWith --group NAME each sample keeps only that group's figures (cpu, memory, disk, network, sqlHost, tcp and so on; a wrong name lists the valid ones). With --summary the answer is, for every numeric figure, how many samples had it and its lowest, highest and average value over the window set by --from and --to (the whole recording when they are not given). A figure a sample does not have is left out of that sample, never counted as 0, and text is skipped.\n\nExamples:\n  unravis blackbox inspect --offline --input D:\\copy\\bb --group memory --samples 5\n  unravis blackbox inspect --offline --input D:\\copy\\bb --summary --group cpu",
 		Args:        cobra.NoArgs,
-		Annotations: emitting("blackbox.inspect"),
+		Annotations: withRequired(emitting("blackbox.inspect"), "offline", "input"),
 		RunE: func(c *cobra.Command, args []string) error {
 			if !offline {
 				return usage("blackbox inspect needs --offline: it reads files and does not ask the running app.")
@@ -74,6 +74,9 @@ func (st *state) blackboxCmd() *cobra.Command {
 	f.StringVar(&grp, "group", "", "keep only this group's figures of each sample, for example memory or sqlHost")
 	f.BoolVar(&summary, "summary", false, "instead of raw samples, give count, min, max and average per numeric figure of the window")
 	group.AddCommand(inspect)
+	st.addBlackboxReads(group)
+	st.addBlackboxRecord(group)
+	st.addBlackboxConnections(group)
 	return group
 }
 

@@ -1,10 +1,16 @@
 name: UI audit
 
 # Opens every screen of the demo app in dark and light, at desktop and phone width, checks the layout and
-# writes tools/uiaudit/report/REPORT.md with screenshots. About 20 minutes, so it is NOT a check on every pull request:
+# writes tools/uiaudit/report/REPORT.md with screenshots. About 20 minutes on one runner, so it is NOT a check on every pull request:
 # it runs on pull requests that change the audit itself (tools/uiaudit, this file), by hand (Actions, UI audit, Run workflow)
 # and weekly. The verdict is in the job summary; the whole report is the artifact "ui-audit-report-<os>".
 # Runs on Linux and on Windows (the reference renderer of the screenshots, and where Windows-only screens can be reached).
+#
+# Each system runs in 3 shards (job "shard"): `run-audit.mjs --shard N/3` checks every 3rd screen of the name-sorted list, so every screen is in
+# exactly one shard. A second job per system ("audit (<os>)", the old check name) puts the 3 shard reports together with merge-shards.mjs and gives
+# the one verdict. It FAILS when a shard failed, did not run or did not upload (its screens come back as "not reached"), so sharding can never
+# let a screen through unchecked. The checker tests and the self-test run in shard 1, the strict-CSP run in shard 2 (once per system, as before).
+# The shard count (3) is in the matrix, in `--shard N/3` and in `--expect 3`; tools/ci/test-compare-e2e.mjs checks that they agree.
 # See tools/uiaudit/README.md.
 on:
   workflow_dispatch:
@@ -23,14 +29,15 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  audit:
-    name: audit (${{ matrix.os }})
+  shard:
+    name: audit shard ${{ matrix.shard }}/3 (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 75
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, windows-2022]
+        shard: [1, 2, 3]
     defaults:
       run:
         shell: bash
@@ -68,24 +75,104 @@ jobs:
           npx playwright install --with-deps chromium
 
       - name: Checker tests
+        # Once per system (shard 1): they do not depend on the shard.
+        if: ${{ matrix.shard == 1 }}
         working-directory: tools/uiaudit
         run: |
           npm test
           npm run selftest
 
       - name: Strict-CSP run (BL-323)
-        # The demo app's pages under the desktop window's policy: any securitypolicyviolation fails. See tools/uiaudit/README.md.
+        # Once per system (shard 2): the demo app's pages under the desktop window's policy, any securitypolicyviolation fails.
+        # See tools/uiaudit/README.md. A failure here fails its shard, and so the merged verdict of that system.
+        if: ${{ matrix.shard == 2 }}
         working-directory: tools/uiaudit
         run: |
           go build -o ../../.csp-demo.exe ../../cmd/audit-explorer
           UNRAVIS_EXE="$(cd ../.. && pwd)/.csp-demo.exe" npm run csp
 
-      - name: Run the audit
+      - name: Run the audit (this shard)
         id: audit
-        # A failed CSP step must not hide the audit report of the same run.
+        # A failed checker or CSP step must not hide the audit report of the same shard.
         if: ${{ !cancelled() }}
         working-directory: tools/uiaudit
-        run: node run-audit.mjs
+        run: node run-audit.mjs --shard ${{ matrix.shard }}/3
+
+      - name: Verdict of this shard in the job summary
+        if: ${{ always() }}
+        working-directory: tools/uiaudit
+        run: |
+          if [ -f report/REPORT.md ]; then
+            sed -n '1,/^## Problems by kind/p' report/REPORT.md | head -n -1 >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "The audit of shard ${{ matrix.shard }}/3 did not produce a report." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Stage the report of this shard
+        # One folder with a fixed layout (data/, shots/, shard-status.json), so the artifact looks the same whatever was produced.
+        # shard-status.json carries how this job went, so the merge fails when a step after the audit (or the audit) failed.
+        if: ${{ always() }}
+        working-directory: tools/uiaudit
+        run: |
+          rm -rf shard-out
+          mkdir -p shard-out
+          if [ -d report/data ]; then cp -r report/data shard-out/data; fi
+          if [ -d report/shots ]; then cp -r report/shots shard-out/shots; fi
+          printf '{ "shard": "%s/3", "os": "%s", "job_status": "%s" }\n' "${{ matrix.shard }}" "${{ matrix.os }}" "${{ job.status }}" > shard-out/shard-status.json
+
+      - name: Upload the report of this shard
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ui-audit-shard-${{ matrix.os }}-${{ matrix.shard }}
+          path: tools/uiaudit/shard-out
+          if-no-files-found: error
+          retention-days: 7
+
+  merge:
+    # Keeps the old check name "audit (<os>)": this is the verdict of the system, from all 3 shards.
+    name: audit (${{ matrix.os }})
+    needs: shard
+    if: ${{ !cancelled() }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22.23.5'
+          cache: npm
+          cache-dependency-path: tools/uiaudit/package-lock.json
+
+      - name: Install the audit tools (no browser needed, the merge only builds the report)
+        working-directory: tools/uiaudit
+        run: npm ci
+
+      - name: Download the shard reports
+        # No error when one is missing: the merge below fails on it, and says which shard.
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: ui-audit-shard-${{ matrix.os }}-*
+          path: tools/uiaudit/shards
+
+      - name: Merge the shard reports into one verdict
+        # Exit 1 when a screen has a new error, a screen was not reached, or a shard is missing, did not upload or ended as anything but success.
+        id: merge
+        working-directory: tools/uiaudit
+        run: |
+          dirs=()
+          for n in 1 2 3; do dirs+=("shards/ui-audit-shard-${{ matrix.os }}-$n"); done
+          node merge-shards.mjs --out report --expect 3 "${dirs[@]}"
 
       - name: Verdict in the job summary
         if: ${{ always() }}
@@ -94,7 +181,7 @@ jobs:
           if [ -f report/REPORT.md ]; then
             sed -n '1,/^## Problems by kind/p' report/REPORT.md | head -n -1 >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "The audit did not produce a report." >> "$GITHUB_STEP_SUMMARY"
+            echo "The shard reports could not be merged." >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: Upload the report
@@ -108,3 +195,12 @@ jobs:
             tools/uiaudit/report/shots
             tools/uiaudit/report/data
           retention-days: 30
+
+      - name: Fail when the shards did not all succeed
+        # Belt and braces next to shard-status.json: a shard job that was skipped or lost can never leave this verdict green.
+        if: ${{ !cancelled() }}
+        run: |
+          if [ "${{ needs.shard.result }}" != "success" ]; then
+            echo "::error::The shard jobs ended as '${{ needs.shard.result }}', not success."
+            exit 1
+          fi

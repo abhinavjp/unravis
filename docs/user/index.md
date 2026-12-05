@@ -8,6 +8,7 @@ Unravis helps you find out what went wrong in production. It reads your audit lo
 | [Cases](cases.md) | Keep one investigation together: files, theories, health checks |
 | [Sources](sources.md) | Connect SQL Server and MongoDB, and add log files |
 | [Blackbox](blackbox.md) | Always-on recording of what the servers were doing |
+| [Connect an AI tool](connect-ai.md) | Let an AI tool read your audit data: MCP, the command line and code mode |
 | [Install](install.md) | The one-file installer |
 | [Upgrade and uninstall](upgrade-and-uninstall.md) | Move to a new version, or remove Unravis |
 | [Troubleshooting](troubleshooting.md) | Common problems and what to do |

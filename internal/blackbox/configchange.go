@@ -329,9 +329,22 @@ func (c *Config) setSQLExtras(extras []string) {
 	if len(extras) == 0 {
 		c.SQL.Extras = nil
 	}
-	if c.SQL.Profile == "" && !c.SQL.QueryText && len(extras) == 0 && c.SQL.QueryTextMaxChars == 0 {
-		c.SQL = nil
+	c.dropEmptySQL()
+}
+
+// setSQLPerItem sets sql.checks and sql.hostCounters to the snapshot's (nil when it had none), dropping the block when nothing is left.
+func (c *Config) setSQLPerItem(src *SQLSettings) {
+	if src == nil || (src.Checks == nil && src.HostCounters == nil) {
+		if c.SQL != nil {
+			c.SQL.Checks, c.SQL.HostCounters = nil, nil
+			c.dropEmptySQL()
+		}
+		return
 	}
+	if c.SQL == nil {
+		c.SQL = &SQLSettings{}
+	}
+	c.SQL.Checks, c.SQL.HostCounters = slices.Clone(src.Checks), slices.Clone(src.HostCounters)
 }
 
 // setSQLChangeFields leaves extras and the query text size cap as they are.
@@ -343,7 +356,13 @@ func (c *Config) setSQLChangeFields(profile string, queryText bool) {
 		c.SQL = &SQLSettings{}
 	}
 	c.SQL.Profile, c.SQL.QueryText = profile, queryText
-	if profile == "" && !queryText && len(c.SQL.Extras) == 0 && c.SQL.QueryTextMaxChars == 0 {
+	c.dropEmptySQL()
+}
+
+// dropEmptySQL removes the sql block when nothing is set in it. A present sql.checks or sql.hostCounters, even an empty one, is a setting.
+func (c *Config) dropEmptySQL() {
+	s := c.SQL
+	if s != nil && s.Profile == "" && !s.QueryText && len(s.Extras) == 0 && s.QueryTextMaxChars == 0 && s.Checks == nil && s.HostCounters == nil {
 		c.SQL = nil
 	}
 }
@@ -977,6 +996,7 @@ func tunables(cur, from Config) (Config, error) {
 		extras = src.SQL.Extras
 	}
 	out.setSQLExtras(extras)
+	out.setSQLPerItem(src.SQL)
 	return out, out.Validate()
 }
 

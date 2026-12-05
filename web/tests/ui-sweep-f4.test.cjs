@@ -165,16 +165,10 @@ test('SWEEP-F4-11: the Place wizard keeps one height, and leaves at once when no
 });
 
 test('SWEEP-F4-12: always-recorded figures show a mark and say so, not a greyed checkbox', () => {
-  const f = read('src/components/blackboxWizard/FigureRow.svelte');
-  assert.doesNotMatch(f, /type="checkbox"/);
-  assert.match(f, /class="mark"/);
-  assert.match(f, /W\['figure\.recorded'\]/);
-  assert.doesNotMatch(f, /opacity: \.75/);
-  const r = read('src/components/blackboxWizard/StepRecord.svelte');
-  assert.doesNotMatch(r, /checked disabled/);
-  assert.match(r, /class="locked"/);
-  assert.equal(wiz.BBW_TEXT['sql.allRecorded'](12), 'All 12 figures are recorded. There is nothing to choose here.');
-  assert.match(read('src/components/blackboxWizard/StepSql.svelte'), /BBW_TEXT\['sql\.allRecorded'\]\(total\)/);
+  const p = read('src/components/blackboxChecks/CheckPicker.svelte');
+  assert.match(p, /class="lockok" role="img" aria-label=\{T\.lockedLabel\}/);
+  assert.equal(require('./helpers/loadTs.cjs').loadTypeScript('src/lib/copy/blackboxChecksCopy.ts').CK_TEXT.lockedLabel, 'Recorded on its own. It cannot be changed.');
+  assert.doesNotMatch(read('src/components/blackboxWizard/StepRecord.svelte'), /checked disabled/);
 });
 
 test('SWEEP-F4-13: a scan that finds only what is listed says so', () => {
@@ -376,7 +370,7 @@ test('SWEEP-F4-31: a click or a Tab away from a parked button is never undone wh
 test('SWEEP-F4-32: the wizard body is the containing block of its visually hidden text, so the pop-up reports no hidden overflow', () => {
   const src = read('src/components/blackboxWizard/WizardDialog.svelte');
   assert.match(src, /\.shell-body \{ position: relative;[^}]*overflow: auto/);
-  assert.match(read('src/components/blackboxWizard/FigureRow.svelte'), /\.visually-hidden \{ position: absolute;/);
+  assert.match(read('src/components/blackboxChecks/CheckPicker.svelte'), /\.sr \{[^}]*position: absolute/);
 });
 
 test('SWEEP-F4-33: the checkbox in a counter row does not shrink beside a long name, so every name starts at the same place', () => {

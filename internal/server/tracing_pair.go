@@ -23,9 +23,33 @@ func sameFileName(label, fileName string) bool {
 	if l == f {
 		return true
 	}
+	// A label that names the file in brackets ("Redis (server_log.txt)"), or the file
+	// without its extension ("Application" for Application.csv), names that file.
+	if open := strings.LastIndex(l, "("); open >= 0 && strings.HasSuffix(l, ")") {
+		if strings.TrimSpace(l[open+1:len(l)-1]) == f {
+			return true
+		}
+	}
+	if dot := strings.LastIndex(f, "."); dot > 0 && l == f[:dot] {
+		return true
+	}
 	return utf8.RuneCountInString(l) >= tagLabelCut &&
 		utf8.RuneCountInString(l) < utf8.RuneCountInString(f) &&
 		strings.HasPrefix(f, l)
+}
+
+// catalogImporters are the importer names the Import panel lists by name. Any other
+// importer the server detects in a file is one of the many app-log formats.
+var catalogImporters = map[string]bool{
+	"iis-w3c": true, "iis-httperr": true, "iis-freb": true, "sql-xe": true,
+	"sql-errorlog": true, "sql-querystore": true, "win-events": true, "app-log": true,
+}
+
+// tagKindFits reports whether a tag kind fits an import's importer: the same name, or
+// an app-log tag against any importer that is not itself a catalog name (such as
+// serilog-clef). It is the same rule as kindMatches in web/src/lib/sourcesList.ts.
+func tagKindFits(tagKind, importerName string) bool {
+	return tagKind == importerName || (tagKind == "app-log" && !catalogImporters[importerName])
 }
 
 // pairFileTags links source tags that were saved before their file was imported.
@@ -105,7 +129,7 @@ func pairFileTags(tags []casestore.SourceTag, imports []casestore.ImportRecord) 
 		}
 		var match []casestore.ImportRecord
 		for _, im := range imports {
-			if usable(im) && im.Importer == t.Kind {
+			if usable(im) && tagKindFits(t.Kind, im.Importer) {
 				match = append(match, im)
 			}
 		}

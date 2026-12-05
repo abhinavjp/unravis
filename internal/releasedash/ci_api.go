@@ -51,6 +51,7 @@ func (d *Dash) registerCI(mux *http.ServeMux) {
 		}
 		q := r.URL.Query()
 		var f CIFilter
+		f.Own = q.Get("own") == "1"
 		if s := q.Get("status"); s != "" {
 			if _, known := statusWords[s]; !known {
 				fail(w, http.StatusBadRequest, "That is not a run status.")

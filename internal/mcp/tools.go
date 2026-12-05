@@ -114,7 +114,7 @@ func (b *Bridge) call(ctx context.Context, name string, raw json.RawMessage) (an
 		if err := strictArgs(raw, &struct{}{}); err != nil {
 			return nil, err
 		}
-		return map[string]any{"guide": investigationGuide}, nil
+		return map[string]any{"guide": guideAnswer()}, nil
 	case "audit_list_sources":
 		if err := strictArgs(raw, &struct{}{}); err != nil {
 			return nil, err
@@ -330,6 +330,26 @@ func (b *Bridge) call(ctx context.Context, name string, raw json.RawMessage) (an
 		return b.blackboxSeries(ctx, raw)
 	case "blackbox_get_events":
 		return b.blackboxEvents(ctx, raw)
+	case "blackbox_list_items":
+		return b.blackboxListItems(ctx, raw)
+	case "blackbox_get_record":
+		return b.blackboxGetRecord(ctx, raw)
+	case "blackbox_set_record":
+		return b.blackboxSetRecord(ctx, raw)
+	case "blackbox_check_connection":
+		return b.blackboxCheckConnection(ctx, raw)
+	case "connections_list":
+		return b.connectionsList(ctx, raw)
+	case "connections_forget":
+		return b.connectionsForget(ctx, raw)
+	case "blackbox_get_fix_script":
+		return b.blackboxGetFixScript(ctx, raw)
+	case "servers_list":
+		return b.serversList(ctx, raw)
+	case "servers_browse":
+		return b.serversBrowse(ctx, raw)
+	case "servers_plan":
+		return b.serversPlan(ctx, raw)
 	default:
 		return nil, coded(CodeInternal, "unknown tool; only the advertised read-only audit tools are available")
 	}

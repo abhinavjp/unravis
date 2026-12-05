@@ -293,12 +293,17 @@ type AuditAddArgs struct {
 	Label           string                `json:"label"`
 	Database        string                `json:"database"`
 	Collection      string                `json:"collection"`
+	// ID is the optional stable source name (audit.SourceInput.ID). The keeper's own store enforces the rules.
+	ID string `json:"id,omitempty"`
 }
 
 // AuditIDArgs is audit.delete.
 type AuditIDArgs struct {
 	Instance string `json:"instance"`
 	ID       string `json:"id"`
+	// Discard asks the keeper to close a source it opened a moment ago without reserving its name (audit.SourceDiscarder), because the
+	// router refused it. A keeper that does not know the field refuses the call; the router then falls back to a plain delete.
+	Discard bool `json:"discard,omitempty"`
 }
 
 // AuditArgs is every audit read: the seat and the typed input of the audit package's own call.
@@ -355,6 +360,9 @@ var auditKinds = []struct {
 	{"limit", audit.ErrLimit},
 	{"not-found", audit.ErrNotFound},
 	{"source-exists", audit.ErrDuplicate},
+	// A chosen source name that is taken or breaks the rules. Both also carry ErrInvalidInput, so "invalid" travels with them.
+	{"source-name-taken", audit.ErrSourceIDTaken},
+	{"source-name-invalid", audit.ErrSourceIDInvalid},
 	{"invalid", audit.ErrInvalidInput},
 	{"timeout", context.DeadlineExceeded},
 	{"canceled", context.Canceled},
@@ -604,7 +612,7 @@ func (b *Backend) auditAdd(ctx context.Context, c *Call) (any, error) {
 	defer release()
 	secrets := b.Audit.secretsOf(s, in.Password)
 	src, err := s.repo.AddSource(ctx, audit.SourceInput{
-		ConnectionLabel: strings.TrimSpace(a.ConnectionLabel), Label: a.Label, Database: a.Database, Collection: a.Collection,
+		ID: a.ID, ConnectionLabel: strings.TrimSpace(a.ConnectionLabel), Label: a.Label, Database: a.Database, Collection: a.Collection,
 		URI: in.URI, Username: in.Username, Password: in.Password, AuthSource: in.AuthSource, TLSMode: in.TLSMode, CACertificate: in.CACertificate,
 	})
 	if err != nil {
@@ -666,7 +674,11 @@ func (b *Backend) auditDelete(ctx context.Context, c *Call) (any, error) {
 		return nil, errNoAuditSource
 	}
 	defer release()
-	return struct{}{}, scrubbed(s.repo.DeleteSource(ctx, a.ID), b.Audit.secretsOf(s, ""))
+	remove := s.repo.DeleteSource
+	if d, ok := s.repo.(audit.SourceDiscarder); ok && a.Discard {
+		remove = d.DiscardSource
+	}
+	return struct{}{}, scrubbed(remove(ctx, a.ID), b.Audit.secretsOf(s, ""))
 }
 
 func (b *Backend) auditClose(_ context.Context, c *Call) (any, error) {

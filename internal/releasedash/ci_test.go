@@ -233,11 +233,28 @@ func TestCIRunsListFiltersAndPages(t *testing.T) {
 			t.Fatalf("no release for the failed push: %+v", r)
 		}
 	}
-	for q, want := range map[string]int{"status=passed": 1, "status=failed": 1, "status=waiting": 1, "pr=12": 1, "branch=develop": 3, "sha=aaaaaaa1": 1, "release=1.2.3-rc.1": 1, "release=9.9.9": 0} {
+	for q, want := range map[string]int{"status=passed": 1, "status=failed": 1, "status=waiting": 1, "pr=12": 1, "branch=develop": 3, "branch=develop&own=1": 1, "own=1": 4, "branch=develop&own=0": 3, "sha=aaaaaaa1": 1, "release=1.2.3-rc.1": 1, "release=9.9.9": 0} {
 		got := decode[CIPage](t, f.get(t, "/api/runs?"+q))
 		if got.Total != want || len(got.Runs) != want {
 			t.Errorf("%s: total %d rows %d, want %d", q, got.Total, len(got.Runs), want)
 		}
+	}
+	// Own must reject PRs even when their head, rather than their base, is the branch.
+	for _, tc := range []struct {
+		run  CIRun
+		want bool
+	}{
+		{CIRun{Branch: "develop", Event: "push"}, true},
+		{CIRun{Branch: "develop", Event: "pull_request"}, false},
+		{CIRun{Branch: "feature", Base: "develop", Event: "pull_request"}, false},
+	} {
+		if got := (CIFilter{Branch: "develop", Own: true}).match(&ciView{}, tc.run, nil); got != tc.want {
+			t.Errorf("own match %+v = %v, want %v", tc.run, got, tc.want)
+		}
+	}
+	page := decode[CIPage](t, f.get(t, "/api/runs?branch=develop&limit=1"))
+	if page.Total != 3 || len(page.Runs) != 1 {
+		t.Errorf("filtered total must include all pages: %+v", page)
 	}
 	// paging by cursor walks every row once, in order
 	var ids []string
@@ -430,9 +447,12 @@ func TestCIOverview(t *testing.T) {
 	if o.Shadow.Available || o.Shadow.Gate != 20 {
 		t.Fatalf("no saved comparison yet: %+v", o.Shadow)
 	}
-	must(t, localci.SaveCompare(f.dir, &localci.CompareReport{Repo: "o/r", Generated: f.now, Agree: 7, Disagree: 1, Streak: 5, Gate: 20,
+	must(t, localci.SaveCompare(f.dir, &localci.CompareReport{Repo: "o/r", Generated: f.now, Agree: 7, Disagree: 1, Streak: 5, Gate: 20, StreakByBase: map[string]int{"develop": 5, "master": 0},
 		Disagreeing: []string{"pr 9 abc build: local pass, github fail " + fxTokenSecret}, Warnings: []string{"w"}}))
 	o = decode[CIOverview](t, f.get(t, "/api/overview"))
+	if o.Shadow.StreakByBase["develop"] != 5 || len(o.Shadow.StreakByBase) != 2 { // BL-891: the overview carries the per-branch counts
+		t.Fatalf("streakByBase %+v", o.Shadow.StreakByBase)
+	}
 	if !o.Shadow.Available || o.Shadow.Streak != 5 || o.Shadow.Disagree != 1 || len(o.Shadow.Disagreeing) != 1 || strings.Contains(o.Shadow.Disagreeing[0], fxTokenSecret) {
 		t.Fatalf("%+v", o.Shadow)
 	}

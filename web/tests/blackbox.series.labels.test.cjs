@@ -23,7 +23,7 @@ test('the Redis and MongoDB groups have plain titles', () => {
   assert.equal(GROUP_TITLES.mongo, 'MongoDB');
   assert.equal(GROUP_TITLES.mongoOps, 'MongoDB: slow work');
   for (const g of ['redis', 'mongo', 'mongoOps']) assert.ok(GROUP_ORDER.includes(g), g);
-  assert.equal(seriesTitle('mongo.cache.cacheUsedPct'), 'Mongo cache full: cache');
+  assert.equal(seriesTitle('mongo.cache.cacheUsedPct'), 'MongoDB cache full: cache');
 });
 
 test('every Mongo figure the recorder writes has a plain name, not its raw field', () => {
@@ -54,8 +54,8 @@ test('every Redis figure has a plain name', () => {
 
 test('the named Mongo labels read as the plan says', () => {
   const name = (k) => seriesName(k).name;
-  assert.equal(name('mongo.status.connCurrent'), 'Mongo connections used');
-  assert.equal(name('mongo.cache.cacheUsedPct'), 'Mongo cache full');
+  assert.equal(name('mongo.status.connCurrent'), 'MongoDB connections used');
+  assert.equal(name('mongo.cache.cacheUsedPct'), 'MongoDB cache full');
   assert.equal(name('mongo.repl.members.lagSec'), 'Replica lag');
   assert.equal(name('mongo.cache.ticketsReadAvail'), 'Read slots free');
   assert.equal(name('mongo.status.queueReaders'), 'Reads waiting');

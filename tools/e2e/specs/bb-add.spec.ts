@@ -66,12 +66,12 @@ test('BB-04a: an empty place, and a folder that does not exist, are refused in p
 test('BB-04b: Cancel leaves the add form, and the next time it opens it is empty', async ({ page }) => {
   const dialog = await openAdd(page);
   await dialog.getByLabel(PLACE).fill(String.raw`D:\Boxes\web-old`);
-  await dialog.getByLabel('Name (optional)').fill('half-way');
+  await dialog.getByLabel('Name', { exact: true }).fill('half-way');
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(dialog.getByRole('button', { name: /^Open status: / })).toHaveCount(9);
   await dialog.getByRole('button', { name: 'Add one by folder, share or address' }).click();
   await expect(dialog.getByLabel(PLACE)).toHaveValue('');
-  await expect(dialog.getByLabel('Name (optional)')).toHaveValue('');
+  await expect(dialog.getByLabel('Name', { exact: true })).toHaveValue('');
   await expect(dialog.getByRole('alert')).toHaveCount(0);
 });
 
@@ -171,7 +171,7 @@ test('BB-08: web-e is Unreachable, says why in plain words, offers the steps for
   await dialog.getByRole('button', { name: 'Open status: web-e' }).click();
   const region = statusOf(page, 'web-e');
   await expect(popSticker(page)).toHaveText('Unreachable');
-  await expect(region.getByText('Nothing answered at http://web-e:7788. The server may be off, or the port is blocked.')).toBeVisible();
+  await expect(region.getByText('Nothing answered at http://web-e:7788. The server may be off, or the port is blocked.').first()).toBeVisible();
   await expect(region.getByText('Unravis only reads here. Nothing was changed on that server.')).toBeVisible();
   await region.getByRole('button', { name: 'Check again' }).click();
   await expect(popSticker(page)).toHaveText('Unreachable');
@@ -413,7 +413,7 @@ test('BB-17: Build the pack gives unravis-blackbox-<name>.zip with the recorder 
   expect(config.bind).toBe('127.0.0.1');
   for (const f of files) expect(readFileSync(join(out, f)).toString('latin1'), f + ' holds no read key').not.toContain('ubk-');
   expect(page.url()).not.toContain('ubk-');
-  await expect(pop(page).getByText('Pack built')).toBeVisible();
+  await expect(pop(page).getByText('Zip file built')).toBeVisible();
 });
 
 test('BB-17a: the pack README has the exact install command, the screen says to run install as an administrator, and neither adds a flag', async ({ page }, testInfo) => {
@@ -425,10 +425,13 @@ test('BB-17a: the pack README has the exact install command, the screen says to 
   mkdirSync(out, { recursive: true });
   execFileSync(TAR, ['-xf', zip, '-C', out], { windowsHide: true });
   const readme = readFileSync(join(out, 'README.txt'), 'utf8');
-  await expect(pop(page).getByText('Pack built')).toBeVisible();
+  await expect(pop(page).getByText('Zip file built')).toBeVisible();
   const screen = await pop(page).innerText();
-  // The screen keeps to plain words (no command line); the README holds the exact command. Neither adds a flag the other never mentions.
-  expect(screen).toContain('Unzip it and run install as an administrator.');
+  // BBFLOW-16: the screen gives plain steps, says to run as administrator and shows the one command the README holds. Neither adds a flag the other never mentions.
+  expect(screen).toContain('Copy the zip file to the other server and unzip it there.');
+  expect(screen).toContain('Run as administrator');
+  expect(screen).toContain('unravis-blackbox.exe install');
+  expect(screen).toContain('prints the read key once');
   expect(screen).not.toContain('install --');
   expect(readme).toContain('unravis-blackbox.exe install');
   expect(readme, 'the README does not add a flag the screen never mentions').not.toContain('install --name');

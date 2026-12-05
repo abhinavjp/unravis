@@ -15,6 +15,28 @@ export const TOUR_STEP_COPY: Record<string, { title: string; body: string }> = {
   'end-no-charts': { title: 'That is it', body: 'That is it. No server has a recording to chart yet, so the chart steps are left out. Press Start the tutorial again later.' }
 };
 
+const CONNECT_NAME = { redis: 'Redis', mongo: 'MongoDB' } as const;
+/** The Connect step, by state. Each sentence names the real button label of the card (blackboxRedisCopy, blackboxMongoCopy). The name is fixed. */
+const CONNECT_BODY: Record<string, (n: string) => string> = {
+  none: (n) => n + ' was found on this server and the recorder cannot read it yet. Press Connect.',
+  refused: (n) => n + ' refused the recorder’s password. Press Fix sign-in.',
+  denied: (n) => n + ' let the recorder sign in, but would not let it read. Press Fix sign-in.',
+  down: (n) => 'The recorder cannot reach ' + n + ' on this server. Press Check again.',
+  old: (n) => n + ' is older than version 6, so it has no read-only user. Press Review.',
+  wide: (n) => 'The recorder reads ' + n + ' with an account that can write. Press Fix sign-in.',
+  'not-trusted': (n) => 'Another program answers where ' + n + ' should be, so the recorder did not sign in. Press Check again.'
+};
+const CONNECT_KINDS: Record<'redis' | 'mongo', string[]> = {
+  redis: ['none', 'refused', 'denied', 'old', 'down', 'not-trusted'],
+  mongo: ['none', 'refused', 'denied', 'wide', 'down', 'not-trusted']
+};
+/** Title and text of the Connect step for one part in one state, or null when that state has no step. */
+export function connectTourCopy(part: 'redis' | 'mongo', kind: string): { title: string; body: string } | null {
+  if (!CONNECT_KINDS[part].includes(kind)) return null;
+  const n = CONNECT_NAME[part];
+  return { title: kind === 'none' ? 'Connect ' + n : n + ' needs a look', body: CONNECT_BODY[kind](n) };
+}
+
 export const TOUR_TEXT = {
   start: 'Start the tutorial',
   startHint: 'Walk through Blackbox step by step.',
@@ -49,5 +71,11 @@ export function blackboxTourCopyEntries(): Array<{ id: string; text: string }> {
     if (!id.startsWith('command')) out.push({ id: 'tour.remote.' + id, text });
   }
   for (const [id, c] of Object.entries(TOUR_STEP_COPY)) out.push({ id: 'tour.step.' + id + '.title', text: c.title }, { id: 'tour.step.' + id + '.body', text: c.body });
+  for (const part of ['redis', 'mongo'] as const) {
+    for (const kind of CONNECT_KINDS[part]) {
+      const c = connectTourCopy(part, kind);
+      if (c) out.push({ id: 'tour.connect.' + part + '.' + kind + '.title', text: c.title }, { id: 'tour.connect.' + part + '.' + kind + '.body', text: c.body });
+    }
+  }
   return out;
 }
