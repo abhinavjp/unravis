@@ -33,6 +33,13 @@ func procIOPaths() []string {
 
 const procIOPrefix = `\Process(`
 
+// procIOIdentityCounters are read for every process; procIOMetricCounters only
+// for the processes that joined a selected target (see procscope.go).
+var (
+	procIOIdentityCounters = []string{"ID Process", "Elapsed Time"}
+	procIOMetricCounters   = []string{"IO Read Bytes/sec", "IO Write Bytes/sec", "Page File Bytes", "Virtual Bytes"}
+)
+
 // filetimeUnixEpochDiff is the FILETIME tick count of the unix epoch
 // (1970-01-01) relative to the FILETIME epoch (1601-01-01). Shared by every
 // per-process group's creation-time join.
@@ -110,6 +117,7 @@ type procIOGroup struct {
 	changed  func() bool
 	cores    int
 	owned    bool // factory created the source: Close owns it
+	scope    *procScope
 }
 
 func newProcIOGroup(d GroupDeps) (Group, error) {
@@ -121,13 +129,13 @@ func newProcIOGroup(d GroupDeps) (Group, error) {
 			// primed every Process instance before filtering the output.
 			return nil, errNoTargets
 		}
-		p, err := NewPDHSource(procIOPaths())
+		p, err := NewPDHSourceScoped(procIOPaths(), procIOIdentityCounters)
 		if err != nil {
 			return nil, err // no PDH (non-Windows): group skipped
 		}
 		src, owned = p, true
 	}
-	g := &procIOGroup{src: src, targets: d.Targets, changed: d.ProcessSetChanged, cores: d.Cores, owned: owned}
+	g := &procIOGroup{src: src, targets: d.Targets, changed: d.ProcessSetChanged, cores: d.Cores, owned: owned, scope: newProcScope(src)}
 	g.rebuild(procIOPathsOf(src))
 	return g, nil
 }
@@ -182,6 +190,7 @@ func parseProcIOPath(path string) (inst, counter string, ok bool) {
 // enter engine history (W5-03). New instances start their two-baseline gate
 // again.
 func (g *procIOGroup) rebuild(paths []string) {
+	paths = g.scope.specPaths(paths, procIOMetricCounters)
 	counters := make([]procIOCounter, 0, len(paths))
 	specs := make([]CounterSpec, 0, len(paths))
 	for _, path := range paths {
@@ -203,6 +212,14 @@ func (g *procIOGroup) rebuild(paths []string) {
 	}
 	g.counters = counters
 	g.engine = reconcileEngine(g.engine, specs, g.cores)
+}
+
+// refreshSource re-expands the wildcards without rebuilding the engine.
+func (g *procIOGroup) refreshSource() error {
+	if r, ok := g.src.(interface{ RefreshInstances() error }); ok {
+		return r.RefreshInstances()
+	}
+	return nil
 }
 
 // refresh re-expands the wildcards on the same query handle — only when the
@@ -228,7 +245,8 @@ func (g *procIOGroup) Collect(now time.Time, _ float64) (any, error) {
 	if len(targets) == 0 {
 		return nil, nil // nothing selected: nothing sampled, never machine-wide (BL-122)
 	}
-	if g.changed != nil && g.changed() {
+	setChanged := g.changed != nil && g.changed()
+	if setChanged {
 		if err := g.refresh(); err != nil {
 			return nil, err
 		}
@@ -267,6 +285,13 @@ func (g *procIOGroup) Collect(now time.Time, _ float64) (any, error) {
 			instOfTarget[t.Key] = inst
 			selected[inst] = true
 			break
+		}
+	}
+	// Metric handles follow the joined instances. A failed change goes back to the
+	// all-instance read; this round keeps what it read.
+	if err := g.scope.apply(selected, setChanged); err != nil {
+		if ferr := g.scope.fallback(g.refreshSource); ferr != nil {
+			return nil, ferr
 		}
 	}
 	if len(selected) == 0 {

@@ -1010,26 +1010,43 @@ func (m *SQLManager) EnableSQL(cfg Config, configPath string) error {
 	// action alone. If the clear cannot be persisted, the service is NOT started.
 	statePath := bbsql.StatePath(cfg.Folder)
 	state, _ := bbsql.Load(statePath)
+	latched := state.AutoOff
 	if state.AutoOff {
 		bbsql.OwnerEnable(&state)
 		if serr := bbsql.Save(statePath, state); serr != nil {
 			return &InstallError{Reason: ReasonOther, Message: "The SQL service latch could not be cleared on disk, so the service was not started.", Cause: serr}
 		}
 	}
-	if st != SvcRunning {
-		// SEC-1: prove the settings lock again immediately before the start, so
-		// a config swapped after the entry check cannot ride into a running
-		// service. This is the last moment the installer controls the file the
-		// SCM will hand to the service process.
-		if verr := verifySQLConfigFile(m.Env, configPath); verr != nil {
-			return &InstallError{Reason: ReasonOther, Message: "The settings file for the SQL service is no longer locked to administrators, so it was not started. Re-run install-sql with the installed settings file.", Cause: verr}
+	if st == SvcRunning {
+		// The runner reads its state file only when the process starts, so a
+		// running service keeps its latch in memory (and may write it back to
+		// disk). Restart it when a latch was involved: either the one just
+		// cleared, or one its public status still shows from an earlier enable.
+		if rs := ReadSQLStatus(cfg.Folder, time.Now().UTC()).State; rs == bbsql.StateDenied || rs == bbsql.StateAutoOff {
+			latched = true
 		}
-		if serr := m.Svc.Start(SQLServiceName); serr != nil {
-			return &InstallError{Reason: ReasonOther, Message: "The SQL service did not start.", Cause: serr}
+		if !latched {
+			return nil
 		}
-		if werr := m.waitSQL(SvcRunning, 15*time.Second); werr != nil {
-			return &InstallError{Reason: ReasonOther, Message: "The SQL service did not start.", Cause: werr}
+		if serr := m.Svc.Stop(SQLServiceName); serr != nil {
+			return &InstallError{Reason: ReasonOther, Message: "The SQL service could not be restarted: it did not stop.", Cause: serr}
 		}
+		if werr := m.waitSQL(SvcStopped, 30*time.Second); werr != nil {
+			return &InstallError{Reason: ReasonOther, Message: "The SQL service could not be restarted: it did not stop.", Cause: werr}
+		}
+	}
+	// SEC-1: prove the settings lock again immediately before the start, so
+	// a config swapped after the entry check cannot ride into a running
+	// service. This is the last moment the installer controls the file the
+	// SCM will hand to the service process.
+	if verr := verifySQLConfigFile(m.Env, configPath); verr != nil {
+		return &InstallError{Reason: ReasonOther, Message: "The settings file for the SQL service is no longer locked to administrators, so it was not started. Re-run install-sql with the installed settings file.", Cause: verr}
+	}
+	if serr := m.Svc.Start(SQLServiceName); serr != nil {
+		return &InstallError{Reason: ReasonOther, Message: "The SQL service did not start.", Cause: serr}
+	}
+	if werr := m.waitSQL(SvcRunning, 15*time.Second); werr != nil {
+		return &InstallError{Reason: ReasonOther, Message: "The SQL service did not start.", Cause: werr}
 	}
 	return nil
 }

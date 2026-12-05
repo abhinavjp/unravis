@@ -33,6 +33,13 @@ var proc10Paths = []string{
 
 const proc10Prefix = `\Process(`
 
+// proc10IdentityCounters are read for every process; proc10MetricCounters only
+// for the processes that joined a selected target (see procscope.go).
+var (
+	proc10IdentityCounters = []string{"ID Process", "Elapsed Time"}
+	proc10MetricCounters   = []string{"% Processor Time", "Working Set", "Private Bytes"}
+)
+
 func init() { RegisterGroup("proc10", true, newProc10Group) }
 
 type proc10Group struct {
@@ -42,6 +49,7 @@ type proc10Group struct {
 	changed func() bool
 	cores   int
 	owned   bool // factory created the source: Close owns it
+	scope   *procScope
 	// reason is why the last Collect returned nothing ("" when it returned rows).
 	// The collector reads it after the read, from another goroutine.
 	reason atomic.Pointer[string]
@@ -66,13 +74,13 @@ func newProc10Group(d GroupDeps) (Group, error) {
 			// primed every Process instance before filtering the output.
 			return nil, errNoTargets
 		}
-		p, err := NewPDHSource(proc10Paths)
+		p, err := NewPDHSourceScoped(proc10Paths, proc10IdentityCounters)
 		if err != nil {
 			return nil, err // no PDH (non-Windows): BuildGroups skips the group
 		}
 		src, owned = p, true
 	}
-	g := &proc10Group{src: src, targets: d.Targets, changed: d.ProcessSetChanged, cores: d.Cores, owned: owned}
+	g := &proc10Group{src: src, targets: d.Targets, changed: d.ProcessSetChanged, cores: d.Cores, owned: owned, scope: newProcScope(src)}
 	g.rebuild(proc10PathsOf(src))
 	return g, nil
 }
@@ -124,6 +132,7 @@ func proc10Mapping(counter string) bool {
 // (W5-03). New instances start their two-baseline gate again. NUL cannot occur
 // in a PDH instance name.
 func (g *proc10Group) rebuild(paths []string) {
+	paths = g.scope.specPaths(paths, proc10MetricCounters)
 	specs := make([]CounterSpec, 0, len(paths))
 	for _, p := range paths {
 		inst, counter, kind, ok := parseProc10Path(p)
@@ -138,6 +147,14 @@ func (g *proc10Group) rebuild(paths []string) {
 		specs = append(specs, CounterSpec{Path: p, Field: inst + "\x00" + counter, Kind: kind, Volatile: true})
 	}
 	g.engine = reconcileEngine(g.engine, specs, g.cores)
+}
+
+// refreshSource re-expands the wildcards without rebuilding the engine.
+func (g *proc10Group) refreshSource() error {
+	if r, ok := g.src.(interface{ RefreshInstances() error }); ok {
+		return r.RefreshInstances()
+	}
+	return nil
 }
 
 // refresh re-expands the wildcards on the same query handle — only when the
@@ -178,7 +195,8 @@ func (g *proc10Group) Collect(now time.Time, _ float64) (any, error) {
 		g.setReason(proc10ReasonNoStart)
 		return nil, nil
 	}
-	if g.changed != nil && g.changed() {
+	setChanged := g.changed != nil && g.changed()
+	if setChanged {
 		if err := g.refresh(); err != nil {
 			return nil, err
 		}
@@ -211,6 +229,14 @@ func (g *proc10Group) Collect(now time.Time, _ float64) (any, error) {
 			instOfTarget[t.Key] = inst
 			selected[inst] = true
 			break
+		}
+	}
+	// Metric handles follow the joined instances. A failed change goes back to the
+	// all-instance read (the next round has every instance's figures); this round
+	// keeps what it read, and an empty result says no-valid-figures below.
+	if err := g.scope.apply(selected, setChanged); err != nil {
+		if ferr := g.scope.fallback(g.refreshSource); ferr != nil {
+			return nil, ferr
 		}
 	}
 	if len(selected) == 0 {

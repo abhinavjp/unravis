@@ -1,5 +1,6 @@
-// Self-test for shard-go-packages.mjs. Run: node tools/ci/test-shard.mjs
+// Self-test for the Go and e2e shard planners. Run: node tools/ci/test-shard.mjs
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import { split } from './shard-go-packages.mjs'
 
 const pkgs = Array.from({ length: 40 }, (_, i) => `m/p${String(i).padStart(2, '0')}`)
@@ -85,3 +86,38 @@ const local = fs.readFileSync(path.join(here, '..', '..', '.github', 'local-ci.y
 const goTestsN = /--of (\d+)/.exec(jobText('go-tests'))[1]
 assert.ok(local.includes(`Go - tests (shard \${{ matrix.shard }} of ${goTestsN})`), `local-ci.yml names the go-tests step "of ${goTestsN}"`)
 console.log('ci shard matrices: ok')
+
+const e2eTool = path.join(here, 'shard-e2e-specs.mjs')
+const e2eDir = path.join(here, '..', 'e2e')
+const e2eSpecs = fs.readdirSync(path.join(e2eDir, 'specs'), { recursive: true, withFileTypes: true })
+  .filter((file) => file.isFile() && file.name.endsWith('.spec.ts'))
+  .map((file) => path.relative(e2eDir, path.join(file.parentPath, file.name)).split(path.sep).join('/'))
+  .sort()
+const e2eWeights = JSON.parse(fs.readFileSync(path.join(here, 'e2e-shard-weights.json'), 'utf8'))
+for (const [file, seconds] of Object.entries(e2eWeights)) {
+  assert.ok(Number.isInteger(seconds) && seconds >= 0, `${file}: weight is in whole seconds`)
+}
+const runE2eShard = (...args) => spawnSync(process.execPath, [e2eTool, ...args], { encoding: 'utf8' })
+const e2eWeight = (file) => e2eWeights[file.slice('specs/'.length)] ?? 5
+for (const n of [1, 2, 3, 4, 5, 6]) {
+  const results = Array.from({ length: n }, (_, i) => runE2eShard('--shard', i + 1, '--of', n))
+  for (const result of results) assert.equal(result.status, 0, result.stderr)
+  const files = results.map((result) => result.stdout.trim().split(/\r?\n/))
+  assert.deepEqual(files.flat().sort(), e2eSpecs, `every e2e spec exactly once for ${n} shards`)
+  if (n === 4) {
+    const loads = files.map((shard) => shard.reduce((sum, file) => sum + e2eWeight(file), 0))
+    const mean = loads.reduce((sum, load) => sum + load, 0) / n
+    const biggest = Math.max(...e2eSpecs.map(e2eWeight))
+    assert.ok(loads.every((load) => Math.abs(load - mean) <= biggest), `balanced e2e shards, loads ${loads}`)
+    const again = runE2eShard('--shard', 2, '--of', n)
+    assert.equal(again.status, 0, again.stderr)
+    assert.equal(again.stdout, results[1].stdout, 'the e2e shard files are deterministic')
+  }
+}
+const emptyShard = runE2eShard('--check', '--of', e2eSpecs.length + 1)
+assert.equal(emptyShard.status, 1, 'an empty e2e shard fails the check')
+assert.match(emptyShard.stderr, /empty shards:/)
+const badShard = runE2eShard('--shard', 5, '--of', 4)
+assert.equal(badShard.status, 1, 'an out-of-range e2e shard fails')
+assert.match(badShard.stderr, /--shard must be 1\.\.4/)
+console.log('shard-e2e-specs: ok')

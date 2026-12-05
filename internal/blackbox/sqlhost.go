@@ -339,8 +339,10 @@ func (g *sqlHostGroup) Collect(now time.Time, dt float64) (any, error) {
 
 // sqlRediscoverEvery is the slowest a SQL instance set is re-read when a process
 // changed but no SQL Server engine process did (a safety net for an engine whose
-// counter object registers late).
-const sqlRediscoverEvery = 5 * time.Minute
+// counter object registers late). PdhEnumObjectsW with bRefresh refreshes every
+// performance library on the machine (hundreds of ms on a server), so the net is
+// slow; an engine process change re-discovers at once through sqlSig.
+const sqlRediscoverEvery = 30 * time.Minute
 
 // sqlRecheckTicks is how many further ticks re-discover after an engine process
 // appeared or went away: its PDH object registers a few seconds after the process.

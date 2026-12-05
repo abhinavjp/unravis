@@ -30,7 +30,7 @@ The connections list shows every saved connection, SQL Server and MongoDB, in on
 - The last test result is kept only while the page is open. It is not saved in the case.
 - A saved password is never shown and never sent back to the screen. A row only says that one is saved. Passwords are sealed on this computer with Windows data protection, and only when you tick Remember password.
 - Forget asks once. It removes the saved connection and its password. It does not touch the server.
-- You can save up to 20 SQL Server connections. At 20 the add button is disabled and the page says so. If a 21st is sent anyway, the server refuses it (409) and nothing is removed.
+- You can save up to 40 SQL Server connections. At 40 the add button is disabled and the page says so. If a 41st is sent anyway, the server refuses it (409) and nothing is removed.
 - A wrong password shows Failed with the server's own message. It never shows the password.
 - The demo has a sample SQL Server and a sample MongoDB already saved, and it keeps what you add only while it runs. It never opens a real connection and never keeps a password. Type the database name AuditDb to read a day that works, NoGrantDb to see the grant script, EmptyDb to see Nothing read, and for MongoDB ProfilerOffDb to see the profiler guide.
 

@@ -12,6 +12,7 @@ import { pathToFileURL } from 'node:url';
 export function pickBase(runs, nowMs, { maxAgeHours = 24, branch = 'develop', isAncestor = () => true, exclude = '' } = {}) {
   for (const r of runs) {
     if (r.head_branch !== branch || r.head_sha === exclude) continue;
+    if (r.event === 'workflow_dispatch') continue; // a manual run may run only part of the jobs (regenerate baselines), so it proves nothing
     if (r.status !== 'completed' || r.conclusion !== 'success') continue;
     const age = nowMs - Date.parse(r.created_at);
     if (!(age >= 0)) return { base: '', reason: `run ${r.head_sha.slice(0, 9)} has no usable time` };

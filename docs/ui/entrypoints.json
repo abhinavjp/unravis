@@ -199,6 +199,7 @@
     "POST /api/slowest": {"ui":"Home > Run analysis"},
     "POST /api/redis-connections": {"backendOnly":{"id":"BBRS-1","missing":"no screen reads or saves Redis connections yet: the Redis dropdown in the Blackbox wizard still has no saved list","clickPath":"Home > More > Blackbox > Place a Blackbox > Redis"}},
     "POST /api/sources": {"ui":"Home > Run analysis"},
+    "POST /api/sources/import-list": {"cli":"sources import-list"},
     "POST /api/sql-connections": {"ui":"Home > Case home > Connections"},
     "POST /api/sql-connections/access": {"ui":"Home > Case home > Connections"},
     "POST /api/sql-connections/test": {"ui":"Home > Case home > Connections"},
@@ -281,6 +282,7 @@
     "servers browse": {"cli":"servers browse"},
     "servers list": {"cli":"servers list"},
     "servers plan": {"cli":"servers plan"},
+    "sources import-list": {"cli":"sources import-list", "internal":"CLI command sources import-list (op sources.import); listed so the completeness check finds the verb `sources import`."},
     "sources list": {"cli":"sources list"},
     "version": {"cli":"version"}
   },

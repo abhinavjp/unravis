@@ -304,6 +304,11 @@ func TestGateIsTheMatrix(t *testing.T) {
 			if r.OK || r.Error.Code != want {
 				t.Errorf("%s: %+v", row.Op, r)
 			}
+		case row.Op == "sources.import":
+			// built (R6): an empty list is a usage error before any write path is looked at
+			if r.OK || r.Error.Code != "INVALID_ARGUMENT" {
+				t.Errorf("%s: %+v", row.Op, r)
+			}
 		case row.Op == "code.types" || row.Op == "code.run":
 			// built (BL-371): this handler has no broker behind it, so types answer ENDPOINT_UNAVAILABLE, and a run with no script is a usage error
 			want := "ENDPOINT_UNAVAILABLE"

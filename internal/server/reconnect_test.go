@@ -22,8 +22,9 @@ import (
 
 // reconnLinks is the links file in memory.
 type reconnLinks struct {
-	mu    sync.Mutex
-	links []sourcelinks.Link
+	mu            sync.Mutex
+	links         []sourcelinks.Link
+	beforeNoEvict func()
 }
 
 func (s *reconnLinks) List() ([]sourcelinks.Link, error) {
@@ -37,9 +38,30 @@ func (s *reconnLinks) Add(l sourcelinks.Link) error {
 	defer s.mu.Unlock()
 	kept := s.links[:0:0]
 	for _, p := range s.links {
-		if !(p.SavedConnectionID == l.SavedConnectionID && p.Database == l.Database && p.Collection == l.Collection) {
+		if p.SavedConnectionID != l.SavedConnectionID || p.Database != l.Database || p.Collection != l.Collection {
 			kept = append(kept, p)
 		}
+	}
+	s.links = append(kept, l)
+	return nil
+}
+
+// AddNoEvict is the bulk import's add: a new source at the cap is refused, an old one is replaced. beforeNoEvict, when set, runs first
+// (a concurrent add landing between the import's count and its write).
+func (s *reconnLinks) AddNoEvict(l sourcelinks.Link) error {
+	if s.beforeNoEvict != nil {
+		s.beforeNoEvict()
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	kept := s.links[:0:0]
+	for _, p := range s.links {
+		if p.SavedConnectionID != l.SavedConnectionID || p.Database != l.Database || p.Collection != l.Collection {
+			kept = append(kept, p)
+		}
+	}
+	if len(kept) >= sourcelinks.MaxLinks {
+		return sourcelinks.ErrFull
 	}
 	s.links = append(kept, l)
 	return nil

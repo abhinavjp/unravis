@@ -4,6 +4,9 @@
 jobs:
   fast-gate.yml:
     lint:
+      # GitHub's fast-build gate does not wait for lint (its needs list leaves it out on purpose: advisory), so a lint failure must not make the local fast-build fail.
+      # The job still shows its own result (local/lint).
+      advisory: the fast-build gate job does not wait for lint (fast-gate.yml)
       step-env:
         # The GitHub runner is Linux, so lint sees the Linux build. On a Windows PC, lint the same
         # build (only for this step: the install step above must build a binary that runs here).
@@ -45,7 +48,18 @@ jobs:
         "Go - lint (only code changed since the base branch or the previous head)":
           GOOS: linux
     linux-tests:
-      step-exclusive:
-        "Go - tests (shard ${{ matrix.shard }} of 4, compared with the baseline)": desktop-first-instance
-      step-watch:
-        "Go - tests (shard ${{ matrix.shard }} of 4, compared with the baseline)": powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/ci/watch-test-windows.ps1 -Log "{log}" -StopFile "{stop}"
+      # The real Linux leg (BL-889): this step runs in an Ubuntu container, so a test that only fails on Linux fails here too. It does not
+      # start the desktop app on this PC, so it needs neither the first-instance lock nor the window watcher.
+      step-docker:
+        "Go - tests (shard ${{ matrix.shard }} of 4, compared with the baseline)":
+          image: localci-linux:go1.27.4
+          build: tools/ci/linux-leg
+        # The comparison reads the platform it runs on to pick its baseline (Windows or Linux known failures), so it runs in the container too.
+        "Go - compare failures with the baseline":
+          image: localci-linux:go1.27.4
+    go-race:
+      # The race run is Linux CI too (CGO and the race detector need a Linux toolchain; the host run failed here and passed on GitHub).
+      step-docker:
+        "Go - race detector (shard ${{ matrix.shard }} of 4, compared with the baselines)":
+          image: localci-linux:go1.27.4
+          build: tools/ci/linux-leg

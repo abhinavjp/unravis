@@ -9,7 +9,7 @@
 //   TSRC-06  A saved audit database that is not connected is listed as "saved, not connected", on its lane too, and Connect opens the connect flow.
 //   TSRC-07  A SQL or IIS lane with no file says to add a file, and Add files opens the Import files popup.
 //   TSRC-09  Files listed for a lane but never imported: the lane says they were not imported, and Add files still opens the Import files popup.
-//   TSRC-11  A source that was never imported says so on its chip (flag and tooltip).
+//   TSRC-11  A source that was never imported says so on its chip and in the source notes.
 //   TSRC-12  A lane whose imported files sit outside the window says what they cover.
 //   TSRC-08  Screenshots for the review: light, dark and 375 px wide, with the chunked read, the saved database and the empty SQL / IIS lanes.
 import { test, expect, type Page, type Request } from '../support/fixtures';
@@ -153,9 +153,11 @@ test('TSRC-03: the row lists the live audit sources and the files; switching one
   await openTimeline(page);
   await expect(row(page)).toBeVisible();
   await expect(row(page).getByRole('heading', { name: 'Sources traced' })).toBeVisible();
-  expect(await row(page).locator('.chip').allInnerTexts()).toEqual(
-    expect.arrayContaining(['API audit · Demo West', 'API audit · Demo East', 'SQL · sql-xe', 'IIS · iis-w3c', 'IIS · iis-httperr'])
-  );
+  await expect(chip(page, 'demo-west')).toHaveAccessibleName('API audit · Demo West');
+  await expect(chip(page, 'demo-east')).toHaveAccessibleName('API audit · Demo East');
+  await expect(chip(page, 'imp_1')).toHaveAccessibleName('SQL · sql-xe no time range');
+  await expect(chip(page, 'imp_2')).toHaveAccessibleName('IIS · iis-w3c no time range');
+  await expect(chip(page, 'imp_3')).toHaveAccessibleName('IIS · iis-httperr no time range');
   for (const id of DEMO_IDS) await expect(chip(page, id)).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('[data-testid=sources-summary]')).toHaveText('Tracing all 5 sources.');
   // Each audit lane says which sources it read.
@@ -310,18 +312,21 @@ test('TSRC-09: files listed for a SQL or IIS lane but never imported are called 
   await expect(page.getByRole('dialog', { name: 'Add files' })).toBeVisible();
 });
 
+const MISSING_SOURCE = { sourceId: 'cs_999', label: 'Missing Redis log' };
+
+function addNeverImportedSource(body: Body): void {
+  body.sources.push({ ...MISSING_SOURCE, noFile: true });
+  body.sourceStates.push({ sourceId: MISSING_SOURCE.sourceId, state: 'not-imported' });
+}
+
+const neverImportedNote = (page: Page) => row(page).getByTestId('source-states').locator('[data-state="not-imported"]');
+
 test('TSRC-11: a source that was never imported says so on its chip', async ({ page }) => {
-  let sourceId = '';
-  await answerWith(page, (body) => {
-    body.sources[0].noFile = true;
-    sourceId = body.sources[0].sourceId;
-  });
+  await answerWith(page, addNeverImportedSource);
   await openTimeline(page);
-  await expect(row(page)).toBeVisible();
-  await expect.poll(() => sourceId, { message: 'the answer carried a file source' }).not.toBe('');
-  const flagged = chip(page, sourceId);
+  const flagged = chip(page, MISSING_SOURCE.sourceId);
   await expect(flagged.getByTestId('chip-not-imported')).toHaveText(/not imported/);
-  await expect(flagged).toHaveAttribute('title', /never imported/);
+  await expect(neverImportedNote(page)).toContainText('Missing Redis log: no file for this source has been added to this case');
 });
 
 test('TSRC-12: a lane whose files sit outside the window says what they cover', async ({ page }) => {
@@ -348,16 +353,12 @@ test('TSRC-13: a lane whose files cover only part of the window says what they c
 });
 
 test('TSRC-14: a source that was never imported cannot be switched on, and the chip says why', async ({ page }) => {
-  let sourceId = '';
-  await answerWith(page, (body) => {
-    body.sources[0].noFile = true;
-    sourceId = body.sources[0].sourceId;
-  });
+  await answerWith(page, addNeverImportedSource);
   await openTimeline(page);
-  await expect(row(page)).toBeVisible();
-  await expect.poll(() => sourceId, { message: 'the answer carried a file source' }).not.toBe('');
-  await expect(chip(page, sourceId)).toBeDisabled();
-  await expect(page.getByTestId('chip-not-imported-reason')).toBeVisible();
+  await expect(chip(page, MISSING_SOURCE.sourceId)).toBeDisabled();
+  await expect(neverImportedNote(page)).toContainText('Missing Redis log: no file for this source has been added to this case');
+  await neverImportedNote(page).getByRole('button', { name: 'Import now' }).click();
+  await expect(page.getByRole('dialog', { name: 'Add files' })).toBeVisible();
 });
 
 // ---- TSQL: the Timeline reading the saved database for its window (P5). Every answer is mocked; the page and the requests it sends are the code under test.

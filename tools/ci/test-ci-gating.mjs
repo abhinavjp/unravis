@@ -91,6 +91,13 @@ for (const n of ['linux-lint', 'linux-tests']) assert.ok(real['linux-gates'].nee
   assert.ok(txt.includes("&& '0' || '2' }}"), 'changes job fetches full history on a develop push');
 }
 
+// The nightly (schedule) run fetches the full history and runs the impact safety net.
+{
+  const txt = fs.readFileSync(path.join(here, '..', '..', '.github', 'workflows', 'ci.yml'), 'utf8');
+  assert.ok(txt.includes("|| github.event_name == 'schedule') && '0' || '2' }}"), 'the nightly fetches full history');
+  assert.ok(txt.includes('run: node tools/ci/test-impact.mjs'), 'the nightly runs test-impact');
+}
+
 // BL-719: only pull requests cancel a running run; pushes to develop and master queue.
 const ciText = fs.readFileSync(path.join(here, '..', '..', '.github', 'workflows', 'ci.yml'), 'utf8')
 assert.match(ciText, /^ {2}cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}\r?$/m, 'ci.yml: only pull request runs cancel')

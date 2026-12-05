@@ -204,6 +204,8 @@ var routes = []route{
 		http.MethodGet:  func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.sources(w, r) },
 		http.MethodPost: func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.addSource(w, r) },
 	}},
+	// Before the {id} routes below: "import-list" is a reserved source name, so it is never a source id (audit.ValidateSourceID).
+	{pattern: "/api/sources/import-list", match: exactPath("/api/sources/import-list"), methods: post((*handler).importSourceList)},
 	{pattern: "/api/sources/{id}/schema", match: sourceSubpath("/schema"), methods: map[string]routeFunc{
 		http.MethodGet: func(h *handler, w http.ResponseWriter, r *http.Request, id string) { h.schema(w, r, id) },
 	}},

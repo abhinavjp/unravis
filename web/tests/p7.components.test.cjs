@@ -62,8 +62,8 @@ test('runProblem: each status gets its own sentence, and nothing else is passed 
   assert.equal(lanes.runProblem(new CaseApiError('Another read is running.', 409)).text, T.busy);
   const overlap = 'A day for this database already overlaps those times. Nothing was read.';
   assert.equal(lanes.runProblem(new CaseApiError(overlap, 409)).text, overlap, 'overlap (409) says so');
-  const full = 'You already saved 20 connections. Forget one first.';
-  assert.equal(lanes.runProblem(new ApiError(full, undefined, undefined, 409)).text, full, '21st connection (409) says so');
+  const full = 'You already saved 40 connections. Forget one first.';
+  assert.equal(lanes.runProblem(new ApiError(full, undefined, undefined, 409)).text, full, '41st connection (409) says so');
   assert.equal(lanes.runProblem(new CaseApiError('Request validation failed.', 400)).text, T.failed);
   assert.equal(lanes.runProblem(new CaseApiError('The database name is missing.', 400)).text, 'The database name is missing.');
   const gone = lanes.runProblem(new CaseApiError('gone', 404, 'case-not-found'));
@@ -97,14 +97,14 @@ test('saved passwords are never shown, bound back or put in a URL', () => {
   }
 });
 
-test('the 21st connection: the add button is disabled at 20 and says why', () => {
+test('the 41st connection: the add button is disabled at 40 and says why', () => {
   const page = comp('ConnectionsPage');
   assert.match(page, /disabled=\{full \|\| readOnly\}/);
   assert.match(page, /CONN_TEXT\.full/);
   assert.match(page, /CONNECTION_LIMIT/);
   assert.equal(lanes.canSaveAnother(19), true);
-  assert.equal(lanes.canSaveAnother(20), false);
-  assert.match(copy.CONN_TEXT.full, /20/);
+  assert.equal(lanes.canSaveAnother(40), false);
+  assert.match(copy.CONN_TEXT.full, /40/);
 });
 
 test('Forget asks once before it removes anything', () => {

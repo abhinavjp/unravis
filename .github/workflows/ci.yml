@@ -92,7 +92,7 @@ jobs:
         with:
           # The checked-out commit of a pull request is the merge with the base branch; its first parent is the base tip.
           # A push to develop reads the whole history: the impact selection diffs against the last green run's commit.
-          fetch-depth: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/develop') && '0' || '2' }}
+          fetch-depth: ${{ ((github.event_name == 'push' && github.ref == 'refs/heads/develop') || github.event_name == 'schedule') && '0' || '2' }}
 
       - name: Do the changed files need the heavy jobs?
         id: filter
@@ -151,6 +151,12 @@ jobs:
           { echo "selected=true"; cat "$out"; } >> "$GITHUB_OUTPUT"
           echo "Base: $reason" >> "$GITHUB_STEP_SUMMARY"
           echo "Selection ON: base $base ($reason)"
+
+      # The nightly safety net: with the full history, check the selection rules against real commits and the tests' reads outside their folder.
+      - name: Impact safety net (nightly only)
+        if: ${{ github.event_name == 'schedule' }}
+        shell: bash
+        run: node tools/ci/test-impact.mjs
 
       - name: Impact report
         if: ${{ always() && hashFiles('impact-report.json') != '' }}

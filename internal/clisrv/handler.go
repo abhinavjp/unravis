@@ -82,6 +82,8 @@ type Deps struct {
 	State   func() string // "ready", "locked" or "updating"
 	// Internal runs the allow-listed reads of the case routes (NewInternalGET). nil: the case operations answer ENDPOINT_UNAVAILABLE.
 	Internal InternalGET
+	// InternalPost runs the one allow-listed write of sources.import (NewInternalPOST). nil: sources.import answers ENDPOINT_UNAVAILABLE.
+	InternalPost InternalPOST
 	// Code is the code-mode broker (BL-371). nil: code.types and code.run answer ENDPOINT_UNAVAILABLE.
 	Code Code
 	// Stop starts the normal quit of the owner (the one --quit and Ctrl+C run). nil: app.stop answers ENDPOINT_UNAVAILABLE. Only an owner
@@ -281,6 +283,8 @@ func (s *server) run(parent context.Context, req request) (answer, int) {
 		data, cerr = s.casesList(ctx, args)
 	case req.Op == "cases.show":
 		data, cerr = s.casesShow(ctx, args)
+	case req.Op == "sources.import":
+		data, cerr = s.sourcesImport(ctx, args)
 	case req.Op == "code.types":
 		data, cerr = s.codeTypes(ctx, args)
 	case req.Op == "code.run":

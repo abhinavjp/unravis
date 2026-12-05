@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, onMount } from 'svelte';
+  import { onDestroy, onMount, tick } from 'svelte';
   import { POPUP_TEXT } from '../../copy/importPopupCopy';
   import type { Query } from '../../types';
   import CheckStep from './CheckStep.svelte';
@@ -61,15 +61,19 @@
     if (seeded.length > 0) void popup.addFiles(seeded);
   });
 
-  // The element may not be drawn yet (a card appears once the check is back), so the request stays until it is found.
+  // Let the step render its focus target before looking for it, including when a saved retry opens directly on Check.
   $effect(() => {
     const target = popup.focus;
+    const element = popupEl;
     void popup.report; void popup.checking; void popup.step; void popup.discard; void popup.importDone;
-    if (target === null || !popupEl) return;
-    const found = [...popupEl.querySelectorAll<HTMLElement>('[data-focus]')].find((element) => element.dataset.focus === target);
-    if (!found) return;
-    popup.focus = null;
-    found.focus({ preventScroll: true });
+    if (target === null || !element) return;
+    void tick().then(() => {
+      if (!element.isConnected || popup.focus !== target) return;
+      const found = [...element.querySelectorAll<HTMLElement>('[data-focus]')].find((node) => node.dataset.focus === target);
+      if (!found) return;
+      popup.focus = null;
+      found.focus({ preventScroll: true });
+    });
   });
 
   let told = false;

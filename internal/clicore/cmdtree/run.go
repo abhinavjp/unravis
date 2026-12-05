@@ -126,6 +126,9 @@ func Run(ctx context.Context, args []string, io IO) int {
 	if errors.Is(err, errOutputClosed) {
 		return clicore.ExitCode(clicore.CodeCanceled) // nobody reads stdout any more: no text anywhere
 	}
+	if code, ok := asExitStatus(err); ok {
+		return code // the result was written already (a dry run that would change something, or entries that were refused)
+	}
 	op := "unknown"
 	if executed != nil {
 		if v, ok := executed.Annotations[opAnnotation]; ok {

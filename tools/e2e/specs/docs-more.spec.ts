@@ -1,5 +1,5 @@
 // The user documents against the code they describe: the docs check, the page list, the install, upgrade and security pages,
-// the "probe is not in release 1" sentences and the copy lint. These read files in the repository; the demo only gives the page for DOC-07a.
+// the SQL connection settings and retired probe status and the copy lint. These read files in the repository; the demo only gives the page for DOC-07a.
 import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -80,9 +80,9 @@ test('DOC-01a: in a scratch copy a renamed picture, a dropped screen and a wrong
 
 test('DOC-04: the page list of the in-app guide and the files in docs/user agree', async () => {
   const order = pageOrder();
-  expect(order).toHaveLength(10);
+  expect(order).toHaveLength(11);
   const files = mdFiles();
-  expect(files).toHaveLength(13);
+  expect(files).toHaveLength(14);
   for (const slug of order) expect(files, `${slug}.md exists`).toContain(slug + '.md');
   // Three files are not in the guide: the retired pages kept on disk (BL-180) and the screenshots list.
   expect(files.filter((f) => !order.includes(f.replace(/\.md$/, ''))).sort(), 'only the unlisted pages are outside the guide').toEqual(['guided-analysis.md', 'manual-tools.md', 'screenshots.md']);
@@ -266,7 +266,8 @@ test('DOC-08: every number and name on the security page equals a constant in th
   // Names.
   expect(read('internal', 'datadir', 'datadir.go')).toContain('DefaultPipe = `\\\\.\\pipe\\UnravisKeeper`');
   expect(sec).toContain('`\\\\.\\pipe\\UnravisKeeper`');
-  expect(k('owner.go')).toContain('ServiceName = "UnravisKeeper"');
+  expect(k('owner.go')).toContain('ServiceName = keeperwire.ServiceName');
+  expect(read('internal', 'keeperwire', 'owner.go')).toContain('ServiceName = "UnravisKeeper"');
   expect(read('internal', 'datadir', 'trust_windows.go')).toContain('AnchorKey = `SOFTWARE\\Unravis`');
   expect(sec).toContain('`HKEY_LOCAL_MACHINE\\SOFTWARE\\Unravis`');
   // The master key wait.
@@ -289,20 +290,25 @@ test('DOC-08a: the one-time link life and the refused Show and Copy on the secur
   expect(sec).toContain('The one time it contacts the internet is when you press Check for updates');
 });
 
-test('DOC-09: the SQL probe is said to be outside release 1 wherever it is mentioned, and nothing promises it', async () => {
-  const hits: string[] = [];
-  for (const f of mdFiles()) {
-    doc(f.replace(/\.md$/, '')).split(/\r?\n/).forEach((line, i) => { if (/probe/i.test(line)) hits.push(`${f}:${i + 1}: ${line}`); });
+test('DOC-09: SQL connection settings and the retired probe status match the code', async () => {
+  const page = doc('blackbox');
+  const config = read('internal', 'blackbox', 'config.go');
+  // These settings configure the SQL service even though the old probe switch remains off.
+  for (const name of ['port', 'instance', 'serverCertificate', 'certificate', 'hostNameInCertificate']) {
+    expect(config, 'probe.' + name + ' is a config field').toContain('json:"' + name + ',omitempty"');
+    expect(page, 'the settings table names ' + name).toContain('`' + name + '`');
   }
-  // The pages mention it only inside the sample manifest, with the switch off.
-  for (const h of hits) expect(h, 'a docs mention of the probe').toMatch(/"probe":\{"enabled":false\}/);
-  // A page may say it is not in release 1, but none may offer it.
-  for (const f of mdFiles()) expect(prose(doc(f.replace(/\.md$/, ''))), `${f} does not offer a probe`).not.toMatch(/\bprobe\b.*\b(can|will|lets you|turn on|enable)\b/i);
+  expect(page).toContain('set `probe.instance` or `probe.port` (not both; the SQL Server must be on this PC)');
+  expect(page).toContain('| `probe` | empty |');
+  expect(config).toContain('"probe.port" and "probe.instance" cannot both be set');
+  expect(config).toContain('whatever probe.enabled says');
+  expect(page).toContain('"probe":{"enabled":false}');
+  expect(read('internal', 'blackbox', 'server.go')).toContain('Probe: Probe{Enabled: false}');
+  expect(read('internal', 'blackbox', 'store.go')).toContain('s.m.Probe = Probe{Enabled: false}');
   const copy = read('web', 'src', 'lib', 'copy', 'blackboxCopy.ts');
   expect(copy).toContain("probeNote: 'The SQL Server probe is not part of this release.'");
   expect(copy).toContain("reviewProbeOff: 'Off (not in this release)'");
-  // The in-app glossary and help copy never mention it.
-  for (const f of ['helpCopy.ts', 'wordings.ts']) expect(read('web', 'src', 'lib', 'copy', f), `${f} has no probe`).not.toMatch(/probe/i);
+  for (const f of ['helpCopy.ts', 'wordings.ts']) expect(read('web', 'src', 'lib', 'copy', f), f + ' has no probe').not.toMatch(/probe/i);
 });
 
 test('DOC-09a: the wizard never mentions a SQL Server probe; the SQL step is plain', async ({ page, allow }) => {

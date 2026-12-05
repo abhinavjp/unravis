@@ -818,6 +818,118 @@ func TestEnableSQLActivatesAfterTheOwnerGrant(t *testing.T) {
 	}
 }
 
+// stopFailSvc is fakeSvc with a Stop that fails.
+type stopFailSvc struct {
+	*fakeSvc
+	err error
+}
+
+func (f *stopFailSvc) Stop(string) error {
+	f.calls = append(f.calls, "stop")
+	return f.err
+}
+
+// installedRunning installs the SQL service and leaves it running, as after an
+// earlier enable-sql.
+func (g *sqlRig) installedRunning(t *testing.T) {
+	t.Helper()
+	if err := g.m.InstallSQL(g.cfg, g.configPath()); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(g.sqlDir(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	g.svc.state = SvcRunning
+	g.svc.calls = nil
+}
+
+const (
+	latchedStateJSON  = `{"interval":30000000000,"failures":1,"autoOff":true,"slowStrikes":0,"state":"denied"}`
+	deniedStatusJSON  = `{"enabled":false,"state":"denied","failures":1}`
+	cleanStateJSON    = `{"interval":30000000000,"failures":0,"autoOff":false,"slowStrikes":0,"state":"on"}`
+	runningStatusJSON = `{"enabled":true,"state":"on","failures":0}`
+)
+
+// The runner reads state.json only at process start, so clearing the latch on
+// disk is a silent no-op for a running service unless it is restarted.
+func TestEnableSQLRestartsARunningLatchedService(t *testing.T) {
+	t.Run("latched on disk", func(t *testing.T) {
+		g := newSQLRig(t)
+		g.installedRunning(t)
+		statePath := filepath.Join(g.sqlDir(), "state.json")
+		if err := os.WriteFile(statePath, []byte(latchedStateJSON), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := g.m.EnableSQL(g.cfg, g.configPath()); err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Join(g.svc.calls, ","); got != "stop,start" {
+			t.Fatalf("calls = %s, want stop,start", got)
+		}
+		if g.svc.state != SvcRunning {
+			t.Fatalf("service is %s", g.svc.state)
+		}
+		cleared, err := os.ReadFile(statePath) //nolint:gosec // G304: a test temp file
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(cleared), `"autoOff":true`) {
+			t.Fatalf("the latch was not cleared: %s", cleared)
+		}
+	})
+	t.Run("clean on disk but status says denied", func(t *testing.T) {
+		g := newSQLRig(t)
+		g.installedRunning(t)
+		if err := os.WriteFile(filepath.Join(g.sqlDir(), "state.json"), []byte(cleanStateJSON), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(g.sqlDir(), "status.json"), []byte(deniedStatusJSON), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := g.m.EnableSQL(g.cfg, g.configPath()); err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Join(g.svc.calls, ","); got != "stop,start" {
+			t.Fatalf("calls = %s, want stop,start", got)
+		}
+	})
+	t.Run("healthy is untouched", func(t *testing.T) {
+		g := newSQLRig(t)
+		g.installedRunning(t)
+		if err := os.WriteFile(filepath.Join(g.sqlDir(), "state.json"), []byte(cleanStateJSON), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(g.sqlDir(), "status.json"), []byte(runningStatusJSON), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := g.m.EnableSQL(g.cfg, g.configPath()); err != nil {
+			t.Fatal(err)
+		}
+		if len(g.svc.calls) != 0 {
+			t.Fatalf("a healthy running service was disturbed: %v", g.svc.calls)
+		}
+	})
+	t.Run("stop fails", func(t *testing.T) {
+		g := newSQLRig(t)
+		g.installedRunning(t)
+		if err := os.WriteFile(filepath.Join(g.sqlDir(), "state.json"), []byte(latchedStateJSON), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		g.m.Svc = &stopFailSvc{fakeSvc: g.svc, err: errors.New("raw stop failure")}
+		err := g.m.EnableSQL(g.cfg, g.configPath())
+		var ie *InstallError
+		if !errors.As(err, &ie) {
+			t.Fatalf("want InstallError, got %v", err)
+		}
+		if strings.Contains(ie.Message, "raw stop failure") || !strings.Contains(ie.Message, "could not be restarted") {
+			t.Fatalf("message = %q", ie.Message)
+		}
+		if g.svc.did("start") != 0 {
+			t.Fatalf("started after a failed stop: %v", g.svc.calls)
+		}
+	})
+}
+
 // enable-sql refuses without admin, without an installed service, and when the
 // settings no longer match the installed folder — and it never starts the
 // service when the latch cannot be cleared durably.

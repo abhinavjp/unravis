@@ -989,7 +989,13 @@
     "charts-core",
     "resource"
    ],
-   "bb-click-matrix.spec.ts": [
+   "bb-click-matrix-this-pc.spec.ts": [
+    "blackbox"
+   ],
+   "bb-click-matrix-status.spec.ts": [
+    "blackbox"
+   ],
+   "bb-click-matrix-flows.spec.ts": [
     "blackbox"
    ],
    "bb-fix-editors.spec.ts": [
@@ -1443,7 +1449,15 @@
     "analysis",
     "servers"
    ],
-   "ui-connect.spec.ts": [
+   "ui-connect-redis.spec.ts": [
+    "blackbox",
+    "blackbox-charts",
+    "case-wizard",
+    "sources",
+    "timeline",
+    "case-home"
+   ],
+   "ui-connect-mongo.spec.ts": [
     "blackbox",
     "blackbox-charts",
     "case-wizard",

@@ -48,7 +48,7 @@
   Completeness check (docs/ci/COMPLETENESS-GATES.md): node tools/completeness/check.mjs --mode release --run-tests runs before anything is
   created; it fails closed (no node, or the checker cannot run, refuses). -NoUserVisibleChange does not skip it; -DryRun reports it and goes
   on. Exit 7 = refused ONLY by the completeness check (the questions are printed); the rc slot records that as a stop, not a skip.
-  Click matrix (BBMX-1, docs/ci/THREAD-GATE.md): tools/e2e/specs/bb-click-matrix.spec.ts must exist and pass (the completeness R4 runner); also exit 7.
+  Click matrix (BBMX-1, docs/ci/THREAD-GATE.md): all three Blackbox click-matrix specs must exist and pass (tools/completeness/check-click-matrix.mjs). A failed check exits 7.
 #>
 [CmdletBinding()]
 param(
@@ -209,8 +209,8 @@ if (-not $completeness.Ok) {
     if ($DryRun) { Write-Host "$($completeness.Message)`n(Dry run: this would stop a real promotion with exit 7.)" -ForegroundColor Yellow }
     else { Stop-Here $completeness.Message 7 }
 } else { Write-Host $completeness.Message -ForegroundColor Gray }
-# Click matrix (BBMX-1, docs/ci/THREAD-GATE.md "Every button is clicked"): tools/e2e/specs/bb-click-matrix.spec.ts must exist and pass, through the
-# same R4 runner. Same exit 7 and same dry-run rule as the completeness check, so the rc slot stops on it too. Nothing skips it.
+# Click matrix (BBMX-1, docs/ci/THREAD-GATE.md "Every button is clicked"): all three Blackbox click-matrix specs must exist and pass.
+# Same exit 7 and dry-run rule as the completeness check, so the rc slot stops on it too. Nothing skips it.
 $clickMatrix = Get-ClickMatrixVerdict (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
 if (-not $clickMatrix.Ok) {
     if ($DryRun) { Write-Host "$($clickMatrix.Message)`n(Dry run: this would stop a real promotion with exit 7.)" -ForegroundColor Yellow }

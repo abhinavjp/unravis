@@ -170,6 +170,7 @@ POST /api/requests	cli	audit.requests
 POST /api/slowest	cli	audit.slowest
 GET /api/sources	cli	sources.list
 POST /api/sources	ui-only	undecided, no plan item yet
+POST /api/sources/import-list	cli	sources.import
 DELETE /api/sources/{id}	ui-only	undecided, no plan item yet
 GET /api/sources/{id}/coverage	ui-only	undecided, no plan item yet
 GET /api/sources/{id}/fields	ui-only	undecided, no plan item yet

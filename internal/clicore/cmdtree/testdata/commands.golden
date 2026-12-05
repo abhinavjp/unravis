@@ -43,6 +43,7 @@ unravis servers browse | --dir string, --id string, --machine string
 unravis servers list | 
 unravis servers plan | --dir string, --id string, --kind string, --machine string, --pattern string, --since-hours int
 unravis servers | 
+unravis sources import-list | --file string, --yes bool
 unravis sources list | 
 unravis sources | 
 unravis version | 

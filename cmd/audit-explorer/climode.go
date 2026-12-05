@@ -22,10 +22,11 @@ func newCLIHandler(dashboard http.Handler, token, owner string, stop func(), cod
 	}
 	bridge := mcp.NewLocal(dashboard, token, mcp.WithIdentifiers(true))
 	return clisrv.Handler(clisrv.Deps{
-		Backend:  clisrv.MCPBackend(bridge),
-		Internal: clisrv.NewInternalGET(dashboard, token),
-		Stop:     stop,
-		Code:     code,
+		Backend:      clisrv.MCPBackend(bridge),
+		Internal:     clisrv.NewInternalGET(dashboard, token),
+		InternalPost: clisrv.NewInternalPOST(dashboard, token),
+		Stop:         stop,
+		Code:         code,
 		Info: func() clisrv.Info {
 			return clisrv.Info{PID: os.Getpid(), Gen: gen, AppVersion: version.Version, Owner: owner}
 		},
