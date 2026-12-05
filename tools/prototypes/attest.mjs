@@ -20,8 +20,8 @@ export function buildAttestation(screen, report, verdicts, reportDir) {
     values = list.map((v) => typeof v === 'string' ? v : v.verdict);
   }
   if (!Number.isInteger(states) || states <= 0 || values.length !== states) throw new Error('state and verdict counts must agree and be positive');
-  const gate = { states, pass: g.pass, fail: g.fail, missing: g.missing, unreproducible: g.unreproducible, uncoveredControls: g.uncoveredControls, capsHit: g.capsHit, verdictsMatches: values.filter((v) => v === 'matches').length, verdictsTotal: values.length };
-  if (!Number.isInteger(gate.pass) || gate.pass < 0 || ['fail', 'missing', 'unreproducible', 'uncoveredControls', 'capsHit'].some((k) => gate[k] !== 0) || gate.verdictsMatches !== gate.verdictsTotal) throw new Error('report is not clean or some verdicts are not matches');
+  const gate = { states, pass: g.pass, fail: g.fail, missing: g.missing, unreproducible: g.unreproducible, uncoveredControls: g.uncoveredControls, capsHit: g.capsHit, verdictsMatches: values.filter((v) => v === 'matches').length, verdictsStructural: values.filter((v) => v === 'structural').length, verdictsTotal: values.length };
+  if (!Number.isInteger(gate.pass) || gate.pass < 0 || ['fail', 'missing', 'unreproducible', 'uncoveredControls', 'capsHit'].some((k) => gate[k] !== 0) || gate.verdictsMatches + gate.verdictsStructural !== gate.verdictsTotal) throw new Error('report is not clean or some verdicts are neither matches nor structural');
   const deviations = report.deviations ?? [];
   if (deviations.some((d) => d.approved !== true)) throw new Error('a deviation is still awaiting approval: ' + deviations.filter((d) => d.approved !== true).map((d) => d.id).join(', '));
   return { slug: screen.slug, prototypeSha256: sha256(readFileSync(screen.prototype)), builtTreeHash: treeHash(screen.builtGlobs), generatedAt: new Date().toISOString(), gate, deviations, reportDir };

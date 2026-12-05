@@ -24,3 +24,10 @@ test('a real gate report needs one matching verdict per state, and approved devi
   assert.throws(() => buildAttestation(screen, real, { ...verdicts, 'b|dark|1440': { verdict: 'matches', pairHash: 'old', builtHash: 'b2' } }, 'r'));
   assert.throws(() => buildAttestation(screen, { ...real, incomplete: true }, verdicts, 'r'));
 });
+test('structural-only verdicts count separately and still need every deviation approved', () => {
+  const flat = { states: 2, pass: 2, fail: 0, missing: 0, unreproducible: 0, uncoveredControls: 0, capsHit: 0 };
+  const ok = buildAttestation(screen, flat, ['matches', 'structural'], 'x');
+  assert.equal(ok.gate.verdictsMatches, 1); assert.equal(ok.gate.verdictsStructural, 1);
+  assert.throws(() => buildAttestation(screen, { ...flat, deviations: [{ id: 'DEV-1', approved: false }] }, ['matches', 'structural'], 'x'), /DEV-1/);
+  assert.throws(() => buildAttestation(screen, flat, ['matches', ''], 'x'));
+});
