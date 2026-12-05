@@ -30,6 +30,14 @@ const savedRedis = [
 
 export async function configureBuilt(page, fixture, url) {
   const { who, data, prob, outcome } = fixture;
+  // A request still in flight when a capture ends is cut off by the closing page: that is the end of the capture, not a failure of the flow.
+  const addRoute = page.route.bind(page);
+  page.route = (matcher, handler, options) => addRoute(matcher, async (route, request) => {
+    try { return await handler(route, request); } catch (error) {
+      if (/Request context disposed|has been closed|Target closed/i.test(String(error))) return undefined;
+      throw error;
+    }
+  }, options);
   const many = data === 'many';
   const fine = data === 'fine';
   const sqlDenied = many || prob === 'sqlperm';
@@ -68,7 +76,7 @@ export async function configureBuilt(page, fixture, url) {
   }
   await page.route('**/api/connections/test', async (route) => {
     if (route.request().method() !== 'POST') return route.fallback();
-    return outcome === 'pass' ? route.fulfill({ json: { databases: [] } }) : route.fulfill({ status: 401, json: { error: plain, code: reasonCode } });
+    return worksFor('mongo') ? route.fulfill({ json: { databases: [] } }) : route.fulfill({ status: 401, json: { error: plain, code: reasonCode } });
   });
   // What to record: the saved choice lives in the fixture, so a save is read back the way the recorder would answer.
   const records = {};

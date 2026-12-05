@@ -6,14 +6,20 @@ const inputRoles = new Set(['textbox', 'searchbox', 'spinbutton']);
 const timeout = 1500;
 const pageLost = (error) => /target crashed|(?:page|context|browser|target|session)(?: has been| is)? closed/i.test(error.message);
 
+// Windows can run out of socket buffers while many pages load at once: that is the test PC, so such a load is tried again after a pause.
+const transient = (error) => /ERR_NO_BUFFER_SPACE|ERR_INSUFFICIENT_RESOURCES|ERR_NETWORK_CHANGED|ERR_CONNECTION_RESET/.test(error.message);
+
 // Replay the whole path on a freshly prepared page before reading it again.
 export async function withPageRetry(getPage, reopen, read) {
+  let lost = 0, busy = 0;
   for (let attempt = 0; ; attempt++) {
     try {
       return { value: await read(await (attempt ? reopen() : getPage())) };
     } catch (error) {
+      if (transient(error) && busy < 5) { busy += 1; await new Promise((resolve) => setTimeout(resolve, 2000 * busy)); continue; }
       if (!pageLost(error)) throw error;
-      if (attempt) return { toolingError: error.message.split('\n')[0] };
+      if (lost) return { toolingError: error.message.split(/\r?\n/)[0] };
+      lost += 1;
     }
   }
 }
