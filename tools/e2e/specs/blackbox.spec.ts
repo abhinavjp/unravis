@@ -66,7 +66,7 @@ test('BB-02: all nine rows show a sticker, one of the three readiness words and 
 test('BB-02a: the demo texts for web-e, web-c and web-d name the cause', async ({ page }) => {
   const dialog = await openDrawer(page);
   await dialog.getByRole('button', { name: 'Open status: web-e' }).click();
-  await expect(statusOf(page, 'web-e').getByText('Nothing answered at http://web-e:7788. The server may be off, or the port is blocked.')).toBeVisible();
+  await expect(statusOf(page, 'web-e').getByText('Nothing answered at http://web-e:7788. The server may be off, or the port is blocked.').first()).toBeVisible();
   await closePop(page, dialog);
   await dialog.getByRole('button', { name: 'Open status: web-c' }).click();
   await expect(statusOf(page, 'web-c')).toContainText('6%');

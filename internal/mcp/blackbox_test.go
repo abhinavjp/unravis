@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -546,7 +547,14 @@ func TestBlackboxAnswersHoldNoSecretOrIdentifier(t *testing.T) {
 			}
 		}
 		// Dropped fields are not just masked: they are gone.
-		for _, key := range []string{`"detail"`, `"dropped"`, `"missing":[`, `"tone"`, `"readiness"`, `"latest"`, `"mode"`, `"result"`, `"host":`, `"folder"`, `"bind"`, `"canPack"`} {
+		// The Open status cards (BBCK-8) have a tone of their own; the recorder state of the item and of the host never does.
+		if name != "blackbox_get_status" && name != "blackbox_get_status#id" && strings.Contains(string(body), `"tone"`) {
+			t.Errorf("%s: the answer holds the field \"tone\"", name)
+		}
+		if regexp.MustCompile(`"state":{[^{}]*"tone"`).MatchString(string(body)) {
+			t.Errorf("%s: the answer holds the field \"tone\" in a recorder state", name)
+		}
+		for _, key := range []string{`"detail"`, `"dropped"`, `"missing":[`, `"readiness"`, `"latest"`, `"mode"`, `"result"`, `"host":`, `"folder"`, `"bind"`, `"canPack"`} {
 			if strings.Contains(string(body), key) {
 				t.Errorf("%s: the answer holds the field %s", name, key)
 			}

@@ -25,12 +25,22 @@ import (
 	"api-audit-explorer/internal/clicore"
 )
 
-// blackboxTools maps the three Blackbox read operations to the MCP tool each one runs on the owner's bridge. They have no tool column in
-// the capability matrix (the ten-tool catalog does not hold them), so the handler dispatches them by name.
+// blackboxTools maps the Blackbox operations to the MCP tool each one runs on the owner's bridge: the three reads, and (BBCK-7) the catalog, what an
+// area records and the plan of a change. They have no tool column in the capability matrix, so the handler dispatches them by name.
 var blackboxTools = map[string]string{
 	"blackbox.status": "blackbox_get_status",
 	"blackbox.series": "blackbox_get_series",
 	"blackbox.events": "blackbox_get_events",
+	// BBCK-7: the catalog, what an area records, and the plan of a change (blackbox_set_record writes nothing: BBM-1).
+	"blackbox.items":       "blackbox_list_items",
+	"blackbox.record.get":  "blackbox_get_record",
+	"blackbox.record.plan": "blackbox_set_record",
+	// BBCK-8: the fix script of a card (text only), the read-only check of a saved connection (no password is sent: the app holds it), the
+	// saved connections by name, and the plan of forgetting one (the window keeps the delete). connections.save has no tool: it is a refusal.
+	"blackbox.fixscript":      "blackbox_get_fix_script",
+	"blackbox.check.saved":    "blackbox_check_connection",
+	"connections.list":        "connections_list",
+	"connections.forget.plan": "connections_forget",
 }
 
 // serversTools maps the three read-only Servers operations (BL-952) to the MCP tool each one runs on the owner's bridge, the same way.

@@ -10,7 +10,7 @@ export type CheckKind = 'sql' | 'redis' | 'mongo';
 export type CheckState = 'idle' | 'run' | 'ok' | 'fail' | 'notset';
 
 export const CHK_KIND: Record<CheckKind, string> = { sql: 'SQL Server', redis: 'Redis', mongo: 'MongoDB' };
-export const CHK_SHORT: Record<CheckKind, string> = { sql: 'SQL', redis: 'Redis', mongo: 'Mongo' };
+export const CHK_SHORT: Record<CheckKind, string> = { sql: 'SQL', redis: 'Redis', mongo: 'MongoDB' };
 
 export const CHK_TEXT = {
   /** The one pair of button words. The three older words (Check it works, Check again, Works / Failed) are gone. */

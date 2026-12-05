@@ -112,6 +112,8 @@ func BuildPlan(ctx context.Context, t transport.Transport, req Request, lim Limi
 		switch {
 		case !match(pats, fi.Name):
 			continue
+		case isStatementFile(fi.Name):
+			p.Skipped = append(p.Skipped, Skipped{fi.Name, "statement text stays on the machine it was recorded on"})
 		case !req.Since.IsZero() && fi.MTime.Before(req.Since):
 			p.Skipped = append(p.Skipped, Skipped{fi.Name, "older than the time range"})
 		case fi.Size > lim.PerFile:
@@ -128,6 +130,11 @@ func BuildPlan(ctx context.Context, t transport.Transport, req Request, lim Limi
 		p.Problem = fmt.Sprintf("That is %s, more than the %s allowed in one job. Narrow the time range or the pattern.", human(p.Bytes), human(lim.PerJob))
 	}
 	return p, nil
+}
+
+// isStatementFile is the recorder's SQL statement text file (bb-sqlq-<hour>.ndjson). It never leaves the machine, whatever pattern or folder a pull names.
+func isStatementFile(name string) bool {
+	return strings.HasPrefix(strings.ToLower(name), "bb-sqlq-")
 }
 
 // match reports whether name fits any of the patterns (already lower case).

@@ -73,6 +73,24 @@ func FromRecorderMongo(state string) string {
 	return ReasonNotSetUp
 }
 
+// FromRecorderRedis turns the recorder's own Redis state (its redis-status: the saved password it signs in with, if any) into a
+// reason. A state this build does not know, an empty one and "not-installed" mean nothing is set up to check.
+func FromRecorderRedis(state string) string {
+	switch state {
+	case "ok", "no-password-needed":
+		return ReasonOK
+	case "password-needed", "password-refused":
+		return ReasonLoginRefused
+	case "denied":
+		return ReasonPermissionMissing
+	case "down":
+		return ReasonCannotReach
+	case "not-trusted":
+		return ReasonFailed
+	}
+	return ReasonNotSetUp
+}
+
 // FromMongoCode turns a code of the wizard's MongoDB connection test (audit.ConnectionError) into a reason.
 func FromMongoCode(code string) string {
 	switch code {
