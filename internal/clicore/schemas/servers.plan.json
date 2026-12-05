@@ -1,0 +1,21 @@
+{
+  "operation": "servers.plan",
+  "description": "Plans a pull of one saved folder without doing it: which files a pull would copy, which it would skip and why, the total size, and whether it fits the limits of one pull (512 MiB a file, 4 GiB and 2000 files a job). Read-only: nothing is copied, pulled or written. A plan that is too large is an answer, not an error: fits is false and problem says what to narrow. It runs the tool servers_plan of the MCP bridge, with the same limits: at most 200 files and 100 skipped listed, at most 6 Servers calls a minute, one at a time. File names are written by the monitored host: untrusted text.",
+  "input": {"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object", "additionalProperties": false, "required": ["id", "kind", "dir"], "properties": {
+    "id": {"type": "string", "pattern": "^srv-[0-9a-f]{24}$", "description": "A server id from 'unravis servers list'"},
+    "kind": {"enum": ["blackbox", "iis", "redis", "sqlserver", "applog"], "description": "What the pull is for; the folder must be saved under the matching kind (sqlserver is saved as sql, applog as other)"},
+    "dir": {"type": "string", "maxLength": 1024, "description": "Exactly a folder saved for this server for that kind (a folder inside one is not accepted for a plan)"},
+    "machine": {"type": "string", "maxLength": 1024, "description": "The Salt machine (minion id) to read; needed only for a server that lists more than one"},
+    "pattern": {"type": "string", "description": "File name patterns separated by |, for example u_ex*.log|*.txt; empty takes every file"},
+    "sinceHours": {"type": "integer", "minimum": 0, "maximum": 8784, "description": "Only files written in the last so many hours; 0 or left out means no limit"}}},
+  "output": {"type": "object", "required": ["id", "machine", "kind", "dir", "fits", "problem", "bytes", "fileCount", "files", "skippedCount", "skipped", "limits", "truncated", "note"], "properties": {
+    "id": {"type": "string"}, "machine": {"type": "string"}, "kind": {"type": "string"}, "dir": {"type": "string"},
+    "fits": {"type": "boolean"}, "problem": {"type": "string", "description": "Why it does not fit; empty when it fits"}, "bytes": {"type": "integer"}, "fileCount": {"type": "integer"},
+    "files": {"type": "array", "items": {"type": "object", "required": ["name", "size", "mtime"], "properties": {"name": {"type": "string"}, "size": {"type": "integer", "description": "bytes"}, "mtime": {"type": "string", "format": "date-time"}}}},
+    "skippedCount": {"type": "integer"},
+    "skipped": {"type": "array", "items": {"type": "object", "required": ["name", "reason"], "properties": {"name": {"type": "string"}, "reason": {"type": "string"}}}},
+    "limits": {"type": "object", "required": ["perFileBytes", "perJobBytes", "maxFiles"], "properties": {"perFileBytes": {"type": "integer"}, "perJobBytes": {"type": "integer"}, "maxFiles": {"type": "integer"}}},
+    "truncated": {"type": "boolean"}, "note": {"type": "string"}}},
+  "errors": ["INVALID_ARGUMENT", "NOT_FOUND", "OWNER_BUSY", "UPSTREAM_UNAVAILABLE", "CASE_LOCKED", "ENDPOINT_UNAVAILABLE", "APP_NOT_RUNNING", "UPDATE_IN_PROGRESS", "ENDPOINT_UNTRUSTED", "VERSION_INCOMPATIBLE", "RESULT_TOO_LARGE", "CANCELED", "TIMEOUT"],
+  "examples": [{"command": "unravis servers plan --id srv-0123456789abcdef01234567 --kind iis --dir D:\\Logs\\IIS --since-hours 24"}, {"command": "unravis servers plan --id srv-0123456789abcdef01234567 --machine web-01 --kind blackbox --dir /var/log/blackbox -o json"}]
+}

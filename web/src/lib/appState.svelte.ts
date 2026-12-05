@@ -13,6 +13,7 @@ import { initialComparison, kindLabel, queryFingerprint, resultNotes, rankCompar
 import { clearInvestigationSnapshot, createInvestigationSnapshot, forgetInvestigationSource, hasUnresolvedKnownSources, readInvestigationSnapshot, restoreInvestigation, serializeRecordFilters, shouldSelectAddedSource, writeInvestigationSnapshot, type InvestigationSnapshot } from './investigation';
 import { buildWorkspace, classifyRestoreFailure, createWorkspaceSaver, parseWorkspace, planRestore, pruneWorkspace, queueWorkspace, RESTORE_TIMEOUT_MS, sourceMatches, workspaceFailureNote, workspaceNoteAfter, workspaceSaveAllowed, type Workspace, type WorkspaceDatabase } from './caseWorkspace';
 import { forgetSavedRecord, forgetSourceSaved, registerSourceSaved, resolveSavedRecent, savedIdFor, suggestedConnectionLabel } from './sourceSaved';
+import { CONNECTION_LIMIT } from './lanes';
 import type { Analysis, BreakdownDim, BreakdownFilter, BreakdownRow, Comparison, ConnectionInput, ConnectionTestResult, Info, Page, Query, RecentConnection, RecordDetail, RecordFilters, RequestRecord, Rollup, Source, SourceInput, TLSMode } from './types';
 import { applyDrill, hasRecordFilter, mergeRecordFilter, recordFilterChips } from './breakdown';
 import type { RunningImport } from './cases';
@@ -237,6 +238,8 @@ let requestSequence = 0;
 let recordSequence = 0;
 let querySnapshot = '';
 let connectionsOpen = $state(false);
+// True when the connections drawer was opened from inside another drawer (the Blackbox status pop-up's fix button): it then stacks on top with its own scrim.
+let connectionStacked = $state(false);
 let glossaryOpen = $state(false);
 // P2-lite drawers: incident patterns and the hypothesis ledger.
 let sidePanel = $state<'patterns' | 'ledger' | 'export' | 'blackbox' | 'servers' | 'mcp' | 'updates' | null>(null);
@@ -542,7 +545,7 @@ export async function initialize() {
     tabInvestigationHeld = false;
     try {
       const recents = await api.recentConnections();
-      recentConnections = Array.isArray(recents) ? recents.filter(isRecentConnection).slice(0, 20) : [];
+      recentConnections = Array.isArray(recents) ? recents.filter(isRecentConnection).slice(0, CONNECTION_LIMIT) : [];
     } catch (cause) {
       noteRecentsFailure(cause);
     }
@@ -898,7 +901,7 @@ async function restoreCaseWorkspace(id: string) {
   if (!mongo) { finishRestore(id, workspace, keepTab); return; }
   try {
     const fresh = await api.recentConnections();
-    if (Array.isArray(fresh)) recentConnections = fresh.filter(isRecentConnection).slice(0, 20);
+    if (Array.isArray(fresh)) recentConnections = fresh.filter(isRecentConnection).slice(0, CONNECTION_LIMIT);
   } catch { /* silent on purpose: this only refreshes the recent-connections list, and the list already on the page is used for the plan below */ }
   if (!alive()) return;
   const plan = planRestore({ workspace, sources, recents: recentConnections, sessionIds: sessionCredentialIds });
@@ -1158,7 +1161,7 @@ export async function finishRecentSetAside(name: string, folder = '') {
   recentSetAsideNote = keptNote(name, folder);
   try {
     const fresh = await api.recentConnections();
-    recentConnections = Array.isArray(fresh) ? fresh.filter(isRecentConnection).slice(0, 20) : [];
+    recentConnections = Array.isArray(fresh) ? fresh.filter(isRecentConnection).slice(0, CONNECTION_LIMIT) : [];
   } catch (cause) { noteRecentsFailure(cause); }
 }
 /**
@@ -1168,7 +1171,7 @@ export async function finishRecentSetAside(name: string, folder = '') {
 export async function recheckRecents() {
   try {
     const fresh = await api.recentConnections();
-    recentConnections = Array.isArray(fresh) ? fresh.filter(isRecentConnection).slice(0, 20) : [];
+    recentConnections = Array.isArray(fresh) ? fresh.filter(isRecentConnection).slice(0, CONNECTION_LIMIT) : [];
     recentFileDamaged = false; recentHistoryError = '';
     recentSetAsideNote = keptNote('');
   } catch (cause) { noteRecentsFailure(cause); }
@@ -1208,7 +1211,7 @@ async function rememberConnection(connection: ConnectionInput, label: string, co
       collection, rememberPassword: keepPassword
     });
     if (!isRecentConnection(saved)) throw new Error('The server returned an invalid recent connection record.');
-    recentConnections = [saved, ...recentConnections.filter(item => item.id !== saved.id)].slice(0, 20);
+    recentConnections = [saved, ...recentConnections.filter(item => item.id !== saved.id)].slice(0, CONNECTION_LIMIT);
     recentSetAsideNote = '';
     if (connection.savedConnectionId) {
       if (keepPassword) {
@@ -1383,13 +1386,13 @@ async function noteSavedConnection(added: Source[], connection: ConnectionInput,
     details: { uri: connection.uri, username: connection.username, collection, authSource: connection.authSource, tlsMode: connection.tlsMode, caCertificate: connection.caCertificate },
     savedId: connection.savedConnectionId,
     recents: recentConnections,
-    refresh: async () => { const fresh = await api.recentConnections(); return Array.isArray(fresh) ? fresh.filter(isRecentConnection).slice(0, 20) : null; },
+    refresh: async () => { const fresh = await api.recentConnections(); return Array.isArray(fresh) ? fresh.filter(isRecentConnection).slice(0, CONNECTION_LIMIT) : null; },
     create: async () => {
       const made = await api.rememberConnection({ label: label.trim() || suggestedConnectionLabel(connection.uri), connection: { ...connection, savedConnectionId: undefined }, collection, rememberPassword: false });
       return isRecentConnection(made) ? made : null;
     }
   });
-  recentConnections = found.recents.slice(0, 20);
+  recentConnections = found.recents.slice(0, CONNECTION_LIMIT);
   const saved = found.recent;
   if (!saved) return; // the case just cannot reopen this connection by itself
   for (const source of added) registerSourceSaved(source, saved.id);
@@ -1547,6 +1550,7 @@ export async function runAnalysis(auto = false) {
 export function cancelAnalysis() { analysisSequence++; analysisController?.abort(); inflightSignature = ''; loading = false; }
 export async function closeConnections() {
   connectionsOpen = false;
+  connectionStacked = false;
   await tick();
   drawerReturnFocus?.focus();
   drawerReturnFocus = null;
@@ -1606,6 +1610,23 @@ export async function openConnections(tab: 'saved' | 'new' = 'saved') {
   connectionsOpen = true;
   await tick();
   drawerElement?.querySelector<HTMLElement>('button, input, select, [tabindex="0"]')?.focus();
+}
+/**
+ * The fix button of a failed MongoDB check: the same connection form, on its New connection tab with the server filled in, stacked on top of the
+ * Blackbox status pop-up. The Saved connections tab stays one click away. Closing it hands the keyboard back to the button that opened it.
+ */
+export async function openConnectionsStacked(prefill: { uri: string; label?: string }) {
+  if (sourceBusy || connectionTesting || historyMutationBusy) return;
+  if (!connectionsOpen) drawerReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  clearConnectionDetails();
+  addLabel = prefill.label ?? '';
+  addUri = prefill.uri;
+  addCollection = 'ApiAuditLog';
+  connectionTab = 'new';
+  connectionStacked = true;
+  connectionsOpen = true;
+  await tick();
+  drawerElement?.querySelector<HTMLElement>('#source-uri')?.focus();
 }
 export async function startNewConnection() {
   if (sourceBusy || connectionTesting || historyMutationBusy) return;
@@ -1771,6 +1792,8 @@ export function onWindowKey(event: KeyboardEvent) {
   // The import popup handles its own Esc (it asks before it closes), so the page behind it must not step up.
   if (importPopup) return;
   // A drawer closes on Esc even when focus is on the page itself (after a click on the page behind it); one with focus inside handles its own Esc.
+  // A connections drawer stacked on top of another drawer is the top one: Esc closes it first and leaves the drawer below open.
+  if (connectionsOpen && connectionStacked) { closeUnlessBusy(sourceBusy, () => void closeConnections()); return; }
   if (glossaryOpen) { void closeGlossary(); return; }
   if (coverageSource) { void closeCoverage(); return; }
   if (sidePanel) { void closeSidePanel(); return; }
@@ -2060,6 +2083,7 @@ export const importWork = {
 // The modal drawers: connections, glossary and the side panels (patterns, ledger, export).
 export const panels = {
   get connectionsOpen() { return connectionsOpen; }, set connectionsOpen(value) { connectionsOpen = value; },
+  get connectionStacked() { return connectionStacked; },
   get glossaryOpen() { return glossaryOpen; }, set glossaryOpen(value) { glossaryOpen = value; },
   get sidePanel() { return sidePanel ?? (importPopup ? 'import' as const : null); }, set sidePanel(value) { sidePanel = value === 'import' ? null : value; },
   get importPopup() { return importPopup; }, set importPopup(value) { if (value) importPopup = value; else void closeImportPopup(); },

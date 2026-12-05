@@ -187,7 +187,7 @@ Exe size delta over a minimal Go program (default build / `-s -w`):
 
 | Item | Cap | On breach |
 |---|---|---|
-| `connections.dat` | 20 records, 1 MiB (existing) | refuse write |
+| `connections.dat` | 40 records, 1 MiB (raised from 20 by R6) | refuse write |
 | `ledger.dat` | 200 hypotheses, 8 MiB (existing) | refuse write |
 | `prefs.dat` | 64 KiB | refuse write |
 | Single import file | per-importer limit (§6.7); start at 2 GiB source / 10 M rows | refuse whole file, move to quarantine |

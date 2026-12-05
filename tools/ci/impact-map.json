@@ -20,6 +20,16 @@
  "reads": [
   {
    "paths": [
+    "docs/mcp/CHANGELOG.md"
+   ],
+   "dirs": [
+    "internal/mcp"
+   ],
+   "web": false,
+   "why": "internal/mcp/contract_test.go reads docs/mcp/CHANGELOG.md (a tool change needs a changelog section and a ContractVersion bump)"
+  },
+  {
+   "paths": [
     "cmd/unravis-setup/main.go",
     "internal/setup/*.go"
    ],
@@ -39,6 +49,16 @@
    ],
    "web": false,
    "why": "internal/evidence/wording_test.go:11,72,139,280 reads web/src/lib/copy/wordings.ts; internal/server/secfix_ack_test.go:101 reads web/src/lib/copy/importCopy.ts (already in fast-scope)"
+  },
+  {
+   "paths": [
+    "web/src/lib/**"
+   ],
+   "dirs": [
+    "internal/blackbox/statuscards"
+   ],
+   "web": false,
+   "why": "internal/blackbox/statuscards/words_drift_test.go reads the window copy files in web/src/lib (the status cards must say what the window says)"
   },
   {
    "paths": [
@@ -150,6 +170,18 @@
    ],
    "web": false,
    "why": "internal/hscli/shim_test.go:101-205 scans root *.ps1/*.cmd/*.sh and tools/** scripts, checks tools/ci/prepush.sh, tools/release/Promote-Develop.ps1, build.ps1, the Start *.cmd launchers, and that cmd/homestretch, cmd/unravis-ci, cmd/unravis-releases main.go exist; scripts.go:233 resolves tools/release/<name> at runtime. build.ps1 is already WIDE; tools/ci, tools/release are OUTSIDE_GO today (gap)"
+  },
+  {
+   "paths": [
+    "docs/ui/entrypoints.json",
+    "docs/ui/BACKEND-ONLY.md",
+    "docs/BACKLOG.md"
+   ],
+   "dirs": [
+    "internal/server"
+   ],
+   "web": false,
+   "why": "internal/server/entrypoints_test.go reads docs/ui/entrypoints.json (every route, MCP tool, CLI command and collector needs a click path), docs/ui/BACKEND-ONLY.md and docs/BACKLOG.md (a backend-only id must be open and listed)"
   },
   {
    "paths": [
@@ -632,6 +664,8 @@
      "web/src/lib/copy/removeConnectionCopy.ts",
      "web/src/lib/copy/startCopy.ts",
      "internal/server/sqlconn*",
+     "internal/server/redisconn*",
+     "internal/server/demo_redis*",
      "internal/server/sql_access*",
      "internal/server/source_stats*",
      "internal/server/coverage*",
@@ -645,6 +679,7 @@
      "internal/server/source_add_errors*",
      "internal/history/**",
      "internal/sqlconn/**",
+     "internal/redisconn/**",
      "internal/sqlaccess/**",
      "internal/sourcelinks/**",
      "internal/dbhealth/**"
@@ -871,6 +906,36 @@
    "ai-access.spec.ts": [
     "mcp"
    ],
+   "blackbox-status-fixhelp.spec.ts": [
+    "blackbox"
+   ],
+   "blackbox-status-flows.spec.ts": [
+    "blackbox"
+   ],
+   "blackbox-status-mongo.spec.ts": [
+    "blackbox"
+   ],
+   "blackbox-status-other-server.spec.ts": [
+    "blackbox"
+   ],
+   "blackbox-status-picker-mongo.spec.ts": [
+    "blackbox"
+   ],
+   "blackbox-status-picker-recorder.spec.ts": [
+    "blackbox"
+   ],
+   "blackbox-status-picker-redis.spec.ts": [
+    "blackbox"
+   ],
+   "blackbox-status-picker-sql.spec.ts": [
+    "blackbox"
+   ],
+   "blackbox-status-redis.spec.ts": [
+    "blackbox"
+   ],
+   "blackbox-status-sql.spec.ts": [
+    "blackbox"
+   ],
    "computer-flows.spec.ts": [
     "case-wizard",
     "sources",
@@ -919,6 +984,35 @@
     "case-home",
     "charts-core",
     "resource"
+   ],
+   "bb-click-matrix.spec.ts": [
+    "blackbox"
+   ],
+   "bb-fix-editors.spec.ts": [
+    "blackbox"
+   ],
+   "bb-check-connection-real.spec.ts": [
+    "blackbox"
+   ],
+   "bb-check-connection.spec.ts": [
+    "blackbox"
+   ],
+   "bb-check-fidelity.spec.ts": [
+    "blackbox"
+   ],
+   "bb-sqlstep-layout.spec.ts": [
+    "blackbox"
+   ],
+   "bb-fidelity.spec.ts": [
+    "blackbox"
+   ],
+   "bb-flow-consistency.spec.ts": [
+    "blackbox",
+    "case-wizard",
+    "sources"
+   ],
+   "bb-wave2.spec.ts": [
+    "blackbox"
    ],
    "blackbox.spec.ts": [
     "blackbox",

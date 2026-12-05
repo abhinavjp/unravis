@@ -77,6 +77,10 @@ func mongoMajorOf(v string) int {
 // The unchanged path compares a few values and allocates nothing. A failed write is silent and is tried again on the
 // next sample.
 func (g *mongoGroup) publish(now time.Time, out *MongoGroup) {
+	if out.State != g.diagState {
+		g.diagState = out.State
+		g.diag.Line("mongo", "state", out.State)
+	}
 	if out.State == MongoOK {
 		g.lastOK = now
 	}

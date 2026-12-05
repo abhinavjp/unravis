@@ -7,6 +7,11 @@
             "type": "command",
             "command": "command -v pwsh >/dev/null 2>&1 && pwsh -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"$CLAUDE_PROJECT_DIR/tools/maint/Housekeeping.ps1\" -Event stop >/dev/null 2>&1; exit 0",
             "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "command -v node >/dev/null || exit 0; node \"$CLAUDE_PROJECT_DIR/tools/completeness/hooks/stop.mjs\"",
+            "timeout": 10
           }
         ]
       }
@@ -17,6 +22,45 @@
           {
             "type": "command",
             "command": "command -v pwsh >/dev/null 2>&1 && pwsh -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"$CLAUDE_PROJECT_DIR/tools/maint/Housekeeping.ps1\" -Event sessionend >/dev/null 2>&1; exit 0",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v node >/dev/null || exit 0; node \"$CLAUDE_PROJECT_DIR/tools/completeness/hooks/protect.mjs\"",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "command -v node >/dev/null || exit 0; node \"$CLAUDE_PROJECT_DIR/tools/completeness/hooks/pre-bash.mjs\"",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v node >/dev/null || exit 0; node \"$CLAUDE_PROJECT_DIR/tools/completeness/hooks/protect.mjs\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v node >/dev/null || exit 0; node \"$CLAUDE_PROJECT_DIR/tools/completeness/hooks/post-edit.mjs\"",
             "timeout": 10
           }
         ]

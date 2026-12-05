@@ -143,6 +143,16 @@ func TestConfigShowListsTheSQLSettings(t *testing.T) {
 	if !strings.Contains(got, "sql.profile deep, sql.extras agdetail, locks, sql.queryText on") {
 		t.Errorf("configured: %q", got)
 	}
+	if !strings.Contains(sqlShowText(blackbox.Default()), "sql.connect port default, instance default, server certificate pin no, CA certificate no\n") {
+		t.Errorf("default connect line: %q", sqlShowText(blackbox.Default()))
+	}
+	pinned := blackbox.Default()
+	pinned.Probe.Port, pinned.Probe.Instance = 1655, "SQL2022"
+	pinned.Probe.ServerCertificate, pinned.Probe.Certificate = `C:\secret\path\server.pem`, `C:\secret\path\ca.pem` // winok: strings only checked for absence in the output, never opened
+	got = sqlShowText(pinned)
+	if !strings.Contains(got, "sql.connect port 1655, instance SQL2022, server certificate pin yes, CA certificate yes\n") || strings.Contains(got, "secret") {
+		t.Errorf("pinned connect line: %q", got)
+	}
 	cfg.SQL = &blackbox.SQLSettings{Profile: blackbox.SQLProfileEverything, QueryText: true} // text is ignored unless deep
 	if got := sqlShowText(cfg); !strings.Contains(got, "sql.queryText off") {
 		t.Errorf("text under everything: %q", got)

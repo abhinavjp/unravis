@@ -14,7 +14,16 @@ unravis audit timeline | --api-key string, --result-id string
 unravis audit timelines compare | --api-key stringArray, --result-id string
 unravis audit timelines | 
 unravis audit | 
+unravis blackbox check | --connection string
+unravis blackbox events | --end string, --id string, --start string
+unravis blackbox fix-script | --why string
 unravis blackbox inspect | --from string, --group string, --input string, --max-bytes int64, --offline bool, --samples int, --summary bool, --to string
+unravis blackbox items | --area string
+unravis blackbox record get | --area string
+unravis blackbox record set | --area string, --starting-point string, --tick stringArray, --untick stringArray, --yes bool
+unravis blackbox record | 
+unravis blackbox series | --end string, --group stringArray, --id string, --points int, --start string
+unravis blackbox status | --area string, --id string
 unravis blackbox | 
 unravis capabilities | 
 unravis cases list | --archived bool, --offset int
@@ -24,8 +33,17 @@ unravis code run | --allow-identifiers bool, --case string, --code string, --rea
 unravis code types | 
 unravis code | 
 unravis completion | 
+unravis connections forget | --yes bool
+unravis connections list | --kind string
+unravis connections save | 
+unravis connections | 
 unravis doctor | 
 unravis schema | 
+unravis servers browse | --dir string, --id string, --machine string
+unravis servers list | 
+unravis servers plan | --dir string, --id string, --kind string, --machine string, --pattern string, --since-hours int
+unravis servers | 
+unravis sources import-list | --file string, --yes bool
 unravis sources list | 
 unravis sources | 
 unravis version | 

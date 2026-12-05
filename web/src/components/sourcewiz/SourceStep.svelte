@@ -1,5 +1,8 @@
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { onMount, tick } from 'svelte';
+  import { openSidePanel } from '../../lib/appState.svelte';
+  import { blackboxApi, type BlackboxItem, type ThisPc } from '../../lib/blackbox';
+  import { recordedBy, type DatabaseKind } from '../../lib/blackboxCaseCard';
   import { addGuard } from '../../lib/wizardGuards.svelte';
   import { holdsUnsavedInput, snapshotFields } from '../../lib/wizardGuards';
   import ConfirmAsk from './ConfirmAsk.svelte';
@@ -48,8 +51,19 @@
   function clearEntry() { touched = new WeakSet(); addGuard.entryDirty = false; askLeave = false; }
   $effect(() => () => { addGuard.entryDirty = false; });
 
-  const tiles: Array<{ id: Exclude<Card, ''>; name: string; sub: string; badge?: string }> = $derived([
-    { id: 'pc', ...WIZ.tiles.pc }, { id: 'mongo', ...WIZ.tiles.mongo }, { id: 'sql', ...WIZ.tiles.sql }, { id: 'redis', ...WIZ.tiles.redis },
+  // Which Blackbox, if any, records the same kind of database the tile adds to the case (BBFLOW-4). A failed look just shows no line.
+  let recorders = $state<BlackboxItem[]>([]);
+  let recorderPc = $state<ThisPc | null>(null);
+  onMount(() => {
+    void (async () => {
+      try { recorders = (await blackboxApi.list()).items; } catch { /* the tile line is optional */ }
+      try { recorderPc = await blackboxApi.thisPc(); } catch { /* the tile line is optional */ }
+    })();
+  });
+  const alsoBy = (kind: DatabaseKind): string | null => recordedBy(kind, recorders, recorderPc);
+
+  const tiles: Array<{ id: Exclude<Card, ''>; name: string; sub: string; line?: string; also?: string | null; badge?: string }> = $derived([
+    { id: 'pc', ...WIZ.tiles.pc }, { id: 'mongo', ...WIZ.tiles.mongo, also: alsoBy('mongo') }, { id: 'sql', ...WIZ.tiles.sql, also: alsoBy('sql') }, { id: 'redis', ...WIZ.tiles.redis, also: alsoBy('redis') },
     { id: 'files', ...WIZ.tiles.files }, { id: 'blackbox', ...WIZ.tiles.blackbox },
     ...(adding ? [{ id: 'another' as const, ...WIZ.tiles.another }] : [])
   ]);
@@ -133,7 +147,7 @@
         </ul>
       {/each}
       <p class="tray" role="status">{WIZ.tray(wizard.sources.length)}</p>
-      <p class="added-note" role="status" data-added-note>{addedNote}</p>
+      <p class="added-note" role="status" data-added-note>{addedNote}{#if addedNote.includes(WIZ.added.recorder)} <button type="button" class="quiet-button" data-testid="open-bb-list" onclick={() => openSidePanel('blackbox')}>{WIZ.blackbox.openList}</button>{/if}</p>
     </section>
 
     <section class="main">
@@ -142,7 +156,7 @@
         <ul class="tiles">
           {#each tiles as t (t.id)}
             <li><button type="button" class="tile" class:start={t.id === 'pc'} disabled={closed} onclick={() => void open(t.id)}>
-              <span class="tname">{t.name}{#if t.badge}<span class="badge">{t.badge}</span>{/if}{#if addedOf(t.id) > 0}<span class="added">{WIZ.addedBadge(addedOf(t.id))}</span>{/if}</span><span class="tsub">{t.sub}</span></button></li>
+              <span class="tname">{t.name}{#if t.badge}<span class="badge">{t.badge}</span>{/if}{#if addedOf(t.id) > 0}<span class="added">{WIZ.addedBadge(addedOf(t.id))}</span>{/if}</span><span class="tsub">{t.sub}</span>{#if t.line}<span class="tline" data-testid="tile-line">{t.line}</span>{/if}{#if t.also}<span class="tline" data-testid="tile-also">{WIZ.blackbox.alsoRecorded(t.also)}</span>{/if}</button></li>
           {/each}
         </ul>
         <p class="hint">{WIZ.hint}</p>
@@ -214,6 +228,7 @@
   .badge { padding: 0 var(--space-2); font-size: var(--fs-2); border: var(--hairline-width) solid var(--accent); border-radius: var(--radius-sm); }
   .added { padding: 0 var(--space-2); font-size: var(--fs-2); color: var(--accent-ink); background: var(--accent); border-radius: var(--radius-sm); }
   .tsub { color: var(--text-2); font-size: var(--fs-3); }
+  .tline { color: var(--text-2); font-size: var(--fs-2); }
   .hint { margin: 0; color: var(--text-2); font-size: var(--fs-3); }
   .dropzone { padding: var(--space-4); text-align: center; color: var(--text-2); border: 2px dashed var(--control-line); border-radius: var(--radius-sm); cursor: pointer; }
   .dropzone:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }

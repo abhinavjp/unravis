@@ -45,6 +45,10 @@
   Exit codes: 0 done or nothing to promote, 1 refused (any reason not listed), 5 a hold (freeze window) covers the project, 6 refused ONLY
   because there are no What's new notes for the next release and no -NoUserVisibleChange (state 'missing': nothing a person can see changed
   since the last release; the rc slot records that as skipped). Waiting note files and unreadable notes stay exit 1.
+  Completeness check (docs/ci/COMPLETENESS-GATES.md): node tools/completeness/check.mjs --mode release --run-tests runs before anything is
+  created; it fails closed (no node, or the checker cannot run, refuses). -NoUserVisibleChange does not skip it; -DryRun reports it and goes
+  on. Exit 7 = refused ONLY by the completeness check (the questions are printed); the rc slot records that as a stop, not a skip.
+  Click matrix (BBMX-1, docs/ci/THREAD-GATE.md): tools/e2e/specs/bb-click-matrix.spec.ts must exist and pass (the completeness R4 runner); also exit 7.
 #>
 [CmdletBinding()]
 param(
@@ -198,6 +202,61 @@ $notesVerdict = Get-WhatsNewPromoteVerdict $waitingNotes $notesJson $releaseTags
 if (-not $notesVerdict.Ok) { Stop-Here $notesVerdict.Message $(if ($notesVerdict.State -eq 'missing') { 6 } else { 1 }) }
 Write-Host $notesVerdict.Message -ForegroundColor $(if ($notesVerdict.State -eq 'declared') { 'Yellow' } else { 'Gray' })
 $notesLine = if ($notesVerdict.State -eq 'declared') { "What's new: none for this promotion. Declared as no user-visible change: $(Get-NoUserVisibleChangeReason $NoUserVisibleChange)" } else { '' }
+# Completeness gate (tools/completeness/check.mjs --mode release, includes the feature-group check R6): before anything is created.
+# Nothing skips it (not -NoUserVisibleChange, not a dry run's silence): a dry run reports it and goes on. Exit 7.
+$completeness = Get-CompletenessVerdict (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
+if (-not $completeness.Ok) {
+    if ($DryRun) { Write-Host "$($completeness.Message)`n(Dry run: this would stop a real promotion with exit 7.)" -ForegroundColor Yellow }
+    else { Stop-Here $completeness.Message 7 }
+} else { Write-Host $completeness.Message -ForegroundColor Gray }
+# Click matrix (BBMX-1, docs/ci/THREAD-GATE.md "Every button is clicked"): tools/e2e/specs/bb-click-matrix.spec.ts must exist and pass, through the
+# same R4 runner. Same exit 7 and same dry-run rule as the completeness check, so the rc slot stops on it too. Nothing skips it.
+$clickMatrix = Get-ClickMatrixVerdict (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
+if (-not $clickMatrix.Ok) {
+    if ($DryRun) { Write-Host "$($clickMatrix.Message)`n(Dry run: this would stop a real promotion with exit 7.)" -ForegroundColor Yellow }
+    else { Stop-Here $clickMatrix.Message 7 }
+} else { Write-Host $clickMatrix.Message -ForegroundColor Gray }
+
+# Split features (BL "Group:" fields): a feature built in parts reaches master whole, or its backend waits behind an off-by-default flag with no
+# What's new note. tools/release/check-feature-groups.mjs judges docs/BACKLOG.md as it is at $sha, with the waiting What's new notes and the
+# release notes file; it needs only node (checked above). Read only; runs before any branch or pull request is made, so also in -DryRun and
+# in the rc slot (Invoke-RcSlot.ps1 runs this script). Fails closed: a refusal or an error stops the promotion.
+$groupDir = Join-Path ([System.IO.Path]::GetTempPath()) ("unravis-groups-" + [guid]::NewGuid().ToString('N'))
+$null = New-Item -ItemType Directory -Force -Path $groupDir
+try {
+    $backlogRaw = ''
+    try { $backlogRaw = Invoke-Gh api "repos/$Repo/contents/docs/BACKLOG.md?ref=$sha" -H 'Accept: application/vnd.github.raw' } catch {
+        if ($_.Exception.Message -match 'HTTP 404|Not Found') { $backlogRaw = '' } else { Stop-Here "Could not read docs/BACKLOG.md to check the feature groups: $($_.Exception.Message)" }
+    }
+    if (-not $backlogRaw) { Write-Host 'Feature groups: docs/BACKLOG.md is not on this commit; group check skipped.' -ForegroundColor Yellow }
+    else {
+        $groupArgs = @((Join-Path $PSScriptRoot 'check-feature-groups.mjs'), '--ref', $sha)
+        Set-Content -LiteralPath (Join-Path $groupDir 'BACKLOG.md') -Value $backlogRaw -Encoding utf8; $groupArgs += @('--backlog', (Join-Path $groupDir 'BACKLOG.md'))
+        $allowRaw = ''
+        try { $allowRaw = Invoke-Gh api "repos/$Repo/contents/tools/release/partial-groups.txt?ref=$sha" -H 'Accept: application/vnd.github.raw' } catch {
+            if ($_.Exception.Message -notmatch 'HTTP 404|Not Found') { Stop-Here "Could not read tools/release/partial-groups.txt to check the feature groups: $($_.Exception.Message)" }
+        }
+        Set-Content -LiteralPath (Join-Path $groupDir 'partial-groups.txt') -Value $allowRaw -Encoding utf8; $groupArgs += @('--allow', (Join-Path $groupDir 'partial-groups.txt'))
+        # Everything a person would read about this promotion: the waiting note files, and the release notes entries NEWER than the newest release tag
+        # (older entries are history that says nothing about this promotion; the check reads only the newer ones).
+        if ($notesJson) {
+            Set-Content -LiteralPath (Join-Path $groupDir 'notes.json') -Value $notesJson -Encoding utf8; $groupArgs += @('--notes', (Join-Path $groupDir 'notes.json'))
+            $releasedVersion = Get-NewestVersion @($releaseTags)
+            if ($releasedVersion) { $groupArgs += @('--released', $releasedVersion) }
+        }
+        foreach ($wn in $waitingNotes) {
+            $wnRaw = Invoke-Gh api "repos/$Repo/contents/docs/whatsnew/fragments/${wn}?ref=$sha" -H 'Accept: application/vnd.github.raw'
+            Set-Content -LiteralPath (Join-Path $groupDir "frag-$wn") -Value $wnRaw -Encoding utf8; $groupArgs += @('--whatsnew', (Join-Path $groupDir "frag-$wn"))
+        }
+        $ErrorActionPreference = 'Continue'
+        $groupOut = (& node @groupArgs 2>&1 | Out-String).Trim(); $groupExit = $LASTEXITCODE
+        $ErrorActionPreference = 'Stop'
+        # Exit 1 = a group is only partly merged. Any other failure (exit 2 = the check could not judge, for example the commit could not be read) is its own message.
+        if ($groupExit -eq 1) { Stop-Here "Promote refused: a feature is only partly merged.`n$groupOut`nThe backend and the UI of one feature reach an rc together (docs/BACKLOG.md, 'Split features')." }
+        if ($groupExit -ne 0) { Stop-Here "Promote stopped: the feature-group check could not judge (it failed, which is not the same as a feature being partly merged).`n$groupOut" }
+        Write-Host $groupOut -ForegroundColor Gray
+    }
+} finally { Remove-Item -LiteralPath $groupDir -Recurse -Force -ErrorAction SilentlyContinue }
 if ($DryRun) { Write-Host 'Dry run: nothing created.'; exit 0 }
 
 # --- 4. branch, bring master in, pull request ------------------------------------------------------------------------

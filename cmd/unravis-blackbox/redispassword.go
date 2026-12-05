@@ -43,7 +43,7 @@ const (
 
 var redisReasonSentences = map[string]string{
 	reasonRedisInvalid:     "The Redis password is not valid. Use 1 to 256 characters with no line break, on standard input.",
-	reasonRedisUnreachable: "Redis did not answer on this PC. Check the port in the Blackbox settings and that Redis is running. Nothing was saved.",
+	reasonRedisUnreachable: "Redis did not answer on this machine. Check the port in the Blackbox settings and that Redis is running. Nothing was saved.",
 	reasonRedisRefused:     "Redis did not accept that password. Nothing was saved.",
 	reasonRedisSave:        "The Redis password could not be saved or removed.",
 	reasonRedisNoPassword:  "This Redis does not ask for a password. Nothing was saved and nothing was sent.",
@@ -243,7 +243,7 @@ func runRedisPassword(cmd, configPath string, d deps, ans answer, src redisSourc
 	if err := bbredis.SaveCredential(dir, user, pw, prot); err != nil {
 		return ans.failRedis(reasonRedisSave)
 	}
-	return ans.ok("The Redis password was saved, sealed for this PC. The Blackbox uses it at its next sample.", map[string]any{"saved": true})
+	return ans.ok("The Redis password was saved, sealed for this machine. The Blackbox uses it at its next sample.", map[string]any{"saved": true})
 }
 
 func redisCheckReason(err error) string {

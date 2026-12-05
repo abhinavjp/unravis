@@ -13,6 +13,7 @@ import (
 	"api-audit-explorer/internal/history"
 	"api-audit-explorer/internal/keeper"
 	"api-audit-explorer/internal/mcp"
+	"api-audit-explorer/internal/redisconn"
 	"api-audit-explorer/internal/sealedfile"
 	"api-audit-explorer/internal/server"
 	"api-audit-explorer/internal/sourcelinks"
@@ -118,7 +119,7 @@ func openSourceLinks(getenv func(string) string) *sourcelinks.Store {
 	return links
 }
 
-// wireSaved attaches the saved SQL and MongoDB connections. Per user, they are the sealed per-user files as before. Shared, every saved
+// wireSaved attaches the saved SQL, MongoDB and Redis connections. Per user, they are the sealed per-user files as before. Shared, every saved
 // secret is the key keeper's: Unravis gets stores that ask the keeper by name, and the person's old per-user files are offered for the move
 // (they stay on disk until the person confirms the move worked).
 func wireSaved(getenv func(string) string, s storage) savedWiring {
@@ -130,6 +131,9 @@ func wireSaved(getenv func(string) string, s storage) savedWiring {
 		if saved, err := sqlconn.NewDefault(getenv); err == nil {
 			opts = append(opts, server.WithSQLConnections(saved))
 		}
+		if saved, err := redisconn.NewDefault(getenv); err == nil {
+			opts = append(opts, server.WithRedisConnections(saved))
+		}
 		return savedWiring{options: opts}
 	}
 	c := keeper.NewClient(keeper.NewPipeDialer(s.layout.Pipe))
@@ -139,6 +143,7 @@ func wireSaved(getenv func(string) string, s storage) savedWiring {
 		keeper: c,
 		options: []server.Option{
 			server.WithSQLConnections(keeper.NewSQLStore(c)),
+			server.WithRedisConnections(keeper.NewRedisStore(c)),
 			server.WithHistory(mongo),
 			server.WithKeeper(&server.KeeperHub{Client: c, Migration: &keeper.Migration{Legacy: legacy, Client: c}, OldCases: oldCaseCounter(getenv)}),
 		},

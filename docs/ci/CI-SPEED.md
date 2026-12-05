@@ -59,8 +59,32 @@ Two workflows that ran as one long job on one runner are now split. Nothing was 
 
 ### Expected time
 
-To be measured on the first real runs; no number here is measured. The e2e job should drop from the length of one serial run towards that of its biggest shard, and the UI audit from about 20 minutes towards a third of the screen time plus the fixed set-up (checkout, `npm ci`, web build, Go build, Chromium) that every shard now pays. The set-up cost is why the gain is less than 3x. Runner minutes used go up a little for the same reason. Fill this in after the first scheduled run, and rebalance if one shard is far behind.
+Planned figures (the measured ones are under "After"). The e2e job should drop from the length of one serial run towards that of its biggest shard, and the UI audit from about 20 minutes towards a third of the screen time plus the fixed set-up (checkout, `npm ci`, web build, Go build, Chromium) that every shard now pays. The set-up cost is why the gain is less than 3x. Runner minutes used go up a little for the same reason. Fill this in after the first scheduled run, and rebalance if one shard is far behind.
 
 ## After
 
-(filled in after the changes ran on develop)
+Measured on GitHub on 2 Dec 2026 (develop push runs 46920489629 and 46929213792, pull request runs 46923794876, 46928153514 and 46931594919).
+
+| Measure | Before | After |
+|---|---|---|
+| `ci.yml` wall-clock, push to develop (green) | 11 to 16 min | 7 m 55 s and 7 m 58 s |
+| `go-race` | one job, avg 12.6 min, max 15.8 | 4 shards, 3.7 to 5.1 min (221, 274, 280, 304 s) |
+| `go-tests` | 3 shards, avg 5.7 / 8.1 / 7.4 min | 4 shards, 5.0 to 7.2 min (300, 316, 317, 432 s) |
+| `linux-gates` (one job) | 9.4 min | `linux-lint` plus 4 `linux-tests` shards, 1.6 to 5.3 min each (95, 102, 113, 317 s) |
+| `package` | 5.0 min | 5.0 min (299 s, now off the critical path) |
+| `web` | 3.8 min | 3.2 min (190 s) |
+| fast gate on a pull request | `go` 215 to 393 s, serial | 5 m 41 s to 5 m 57 s end to end, jobs in parallel |
+
+Notes, stated plainly:
+
+- One earlier run (15:21 to 15:33 UTC, 12 min) was red and slower. A `linux-tests` shard failed on a flaky test (`TestExecRunner` stdin) and the longest `go-tests` shard took 6 m 30 s. The flakes found on the way (and fixed) were the stdin test, a cover-mode time bound (PR 624), a data race under `-race` (PR 621) and the clock-offset check of `TestWindowsScriptsAgainstARealPowerShell` (PR 626). Both green runs above came after those fixes.
+- **Narrow selection, live (4 Dec, develop pushes).** Run 47383132108 selected nothing for Go (`run_go=false`, a change with no Go impact): `go-race`, `go-tests` and `linux-tests` were `skipped`, `build` and `linux-gates` ended `success`, and the run took 6 m 03 s (the `package` job, 329 s, was the longest). Runs 47384366976 and 47375364976 selected 87 and 85 of 149 packages and took 7 m 59 s and 8 m 31 s: every shard still starts, the long pole is still `package` plus the slowest shard, so a partial selection saves little wall-clock and mostly saves runner minutes. The dry run on the PR 626 change selects 84 of 145 packages and 26 of 86 e2e specs.
+- Develop pushes on 4 Dec, seven runs, all green: 6 m 03 s, 6 m 44 s, 7 m 08 s, 7 m 17 s, 7 m 59 s, 8 m 31 s and 10 m 09 s (the slowest, a full run).
+- **Nightly CI (develop, `schedule`), first run 5 Dec 09:07 UTC: green in 7 m 01 s**, full selection, `go-race` shards 207 to 385 s, `go-tests` shards 327 to 399 s, `linux-tests` shards 105 to 316 s. It started before the nightly safety net (PR 628) was merged, so the net has not yet run on GitHub.
+- **Master push, 3 Dec (run 47057464904): green in 9 m 11 s**, the same full CI that a promotion runs, under the 15 minute target and with no job above 10 minutes. A promotion pull request run was not measured in this window.
+- The race build cache effect is not isolated: it saves only on develop and master pushes, and no run was compared cold against warm.
+- **e2e (nightly, 4 shards).** Shard times were 931, 673, 1295 and 342 s on 5 Dec (610, 566, 1164 and 354 s on 4 Dec). The shard split is Playwright's own file-level split, so it cannot go below the biggest spec file: `bb-click-matrix.spec.ts` is 699 s (shard 1) and `ui-connect.spec.ts` is 431 s (shard 3, with `ui-lanes` 160 s and `ui-layout` 140 s). Balancing further needs those files split or run with parallel workers in the spec code, not a weights file; that is open work. The nightly e2e verdict has been red every night since at least 27 Nov, before the sharding: 14 failing tests that are not in `tools/ci/e2e-linux-known-failures.txt` (docs-more, help, import-popup, sources-ui, timeline-sources, ui-lanes, ui-layout specs) and 35 skipped tests against the limit of 25. This is a known-failure list that is out of date, not a sharding fault (the merge job runs and reads all four reports).
+
+### Promote, release and verify
+
+From a promotion pull request to a verified release took 38 to 56 min. Ideas, not done: re-run only failed jobs, run the first verify check at once instead of after a wait, reuse the package artifact in `release.yml`, poll faster. Pinning tree equality between develop and master needs a decision from nachi.

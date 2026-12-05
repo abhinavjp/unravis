@@ -141,9 +141,25 @@ func narrowing(tool string, b *schemaBuilder) map[string]any {
 			"rows": array(b.projected([]string{"sourceId", "controller", "action", "kind", "outcome", "initiatedAt", "completedAt", "durationMs", "apiTimeMs", "auditCreateTimeMs", "payloadRecordTimeMs"}))}
 	case "blackbox_get_status":
 		return map[string]any{"items": array(of(BlackboxItem{}))}
+	case "blackbox_check_connection":
+		return map[string]any{"nextStep": of(bbcNextStep{})}
+	case "connections_list":
+		return map[string]any{"connections": array(of(BlackboxConnection{})), "unreadable": array(stringSchema())}
 	case "blackbox_get_series":
 		return map[string]any{"lines": array(of(BlackboxLine{})), "groups": array(of(BlackboxCover{})), "processes": array(of(BlackboxProcess{})),
 			"state": of(BlackboxState{}), "read": of(BlackboxRead{})}
+	case "blackbox_list_items":
+		return map[string]any{"areas": array(of(BlackboxItemArea{}))}
+	case "blackbox_get_record":
+		return map[string]any{"counters": of(BlackboxCounters{})}
+	case "blackbox_set_record":
+		return map[string]any{"before": of(BlackboxRecordSelection{}), "after": of(BlackboxRecordSelection{})}
+	case "servers_list":
+		return map[string]any{"items": array(of(ServerItem{}))}
+	case "servers_browse":
+		return map[string]any{"files": array(of(ServerFile{}))}
+	case "servers_plan":
+		return map[string]any{"files": array(of(ServerFile{})), "skipped": array(of(ServerSkipped{})), "limits": of(ServerLimits{})}
 	case "blackbox_get_events":
 		return map[string]any{"eventIds": array(of(BlackboxEventID{})), "dumps": array(of(BlackboxDump{})), "gaps": array(of(BlackboxGap{})),
 			"markers": array(of(BlackboxMarker{})), "hostBreaks": array(of(BlackboxGap{})), "state": of(BlackboxState{}), "read": of(BlackboxRead{})}

@@ -72,7 +72,7 @@ func TestMaskFlagsHostileInputIsFast(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			start := time.Now()
 			_ = Mask(in, rm)
-			if d := time.Since(start); d > 3*time.Second {
+			if d := time.Since(start); d > hostileInputLimit {
 				t.Fatalf("%s: %s for %d bytes", name, d, len(in))
 			}
 		})

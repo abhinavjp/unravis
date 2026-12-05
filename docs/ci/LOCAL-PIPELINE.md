@@ -104,6 +104,21 @@ Rollback at any phase: revert the trigger PR (the workflows are intact); phase 2
 
 **The weakness that comes with "Any source".** Any token with `repo:status` on the repository can post `fast-build`. Today only the owner and one collaborator have push access; the status token is fine-grained and kept out of steps. If outside collaborators are added, switch the source to a GitHub App that only the agent holds.
 
+## The Linux leg (BL-889)
+
+The runner runs `ubuntu-*` jobs on the Windows host through Git Bash, so a test that only fails on Linux (a Windows path, a file mode, a case-sensitive name) passed here and failed on GitHub: a false green. `.github/local-ci.yml` can now run one step in a Linux container instead (`step-docker: step name -> {image, build}`):
+
+- The image is Ubuntu 24.04 with the Go and Node versions the workflows pin (`tools/ci/linux-leg/Dockerfile`). It is built the first time it is missing, and a test checks the Go version agrees with `go.mod` and `local-ci.yml`.
+- The step runs as an ordinary user (uid 1001, like the GitHub runner), never root, which hides permission errors. The checkout is mounted at `/work`, the job temp folder at `/ci-tmp`. The Go build and module caches are named volumes (`localci-gocache`, `localci-gomod`).
+- Only variables the workflow or `local-ci.yml` set go in. The host's own (PATH, profile folders, Go cache paths) are dropped, and paths are mapped to the mount points.
+- Steps wired today: the `linux-tests` Go step and its baseline comparison, and the `go-race` step. They no longer take the `desktop-first-instance` lock, because nothing in the container touches this PC's desktop app. Lint stays on the host with `GOOS=linux`.
+- Needs Docker Desktop running. When it is not, the step fails with a message that says so; it is never skipped to green. Docker also holds the Runner Hub, so the leg never prunes or removes images or volumes it did not make.
+- A per-job checkout is a git worktree, whose `.git` file names a folder on this PC. The container gets that folder (writable) and the shared repository (read-only) mounted, with `GIT_DIR`, `GIT_COMMON_DIR` and `GIT_WORK_TREE` pointing at them, so git commands on the repository work. A test that writes to the shared repository fails here, a false red and the safe direction.
+
+### Advisory jobs (BL-889)
+
+A job the workflow's own gate does not wait for (the lint job of `fast-gate.yml`: its `fast-build` job lists the jobs it needs and leaves lint out) is advisory on GitHub: it can fail and the required status still passes. `.github/local-ci.yml` marks such a job `advisory: <why>`: its failure is reported (and posted as its own `local/<job>` status), `needs.<id>.result` is still `failure` for jobs after it, but it does not fail the run. Without this the local `fast-build` was stricter than GitHub's and every lint-only failure counted as a disagreement in the streak.
+
 ## Modules, config and extraction (owner direction 2026-11-25: modular, reusable for other projects)
 
 Research behind this: [research-ci-structure.md](research-ci-structure.md) (TeamCity, Buildkite, Jenkins, the GitHub runner, act, Woodpecker/Drone, Dagger, Gitea; sources listed there, gaps marked "unverified"). What we take and what we leave out on purpose is the table in its section 10; in short: take pull-based agents with outbound-only traffic, label routing, repo-side workflow files, quiet period plus branch filter, commit statuses, host execution, own-repos-only; leave out plugin systems, containers per step, a database server, pools, templates, priorities, dynamic pipelines. One deliberate difference: our "server" is GitHub itself (claims by ref, statuses by API), so one PC needs no daemon besides the agent and a second PC needs no new server.
