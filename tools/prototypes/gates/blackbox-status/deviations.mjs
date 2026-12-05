@@ -163,7 +163,7 @@ export const deviations = [
   },
   {
     id: 'LIM-3', approved: false, limit: true,
-    note: 'NOT EXERCISED: "service not running" followed by a changed answer. The test stub cannot make the recorder start between two readings; only the "same problem" answer is compared.',
+    note: 'NOT EXERCISED: "service not running" followed by a changed answer. (1) "Fixed": the test stub cannot make the recorder start between two readings. (2) "Another problem": the prototype then shows a "Run it as administrator" step with "Windows said access is denied." Unravis only re-reads the recorder after "I did it, check again"; it cannot see what PowerShell printed, so the built guide stays on "Start the Blackbox service" and says the service is still not running. Only the "same problem" answer is compared.',
     applies: (fixture) => fixture.prob === 'service' && fixture.outcome !== 'same'
   },
   {
