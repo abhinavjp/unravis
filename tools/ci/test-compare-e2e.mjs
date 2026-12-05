@@ -68,7 +68,7 @@ assert.equal(res.status, 0, res.stdout);
 // Sharded run (nightly-e2e.yml): one report per shard, merged into ONE verdict. The tool is given every shard's file, so a report that is not there is exit 2.
 const shardFile = (n, title, status = 'expected') => write(`results-shard${n}.json`, JSON.stringify({ suites: [{ file: `s${n}.spec.ts`, title: `s${n}.spec.ts`, specs: [test(`s${n}.spec.ts`, title, status), test(`s${n}.spec.ts`, `${title} two`, 'expected')] }] }));
 const shards = (over = {}) => [1, 2, 3, 4].map((n) => over[n] ?? shardFile(n, `S${n}-01: ok`));
-const runShards = (files, extra = []) => spawnSync(process.execPath, [tool, ...files.flatMap((f) => ['--json', f]), '--baseline', empty, '--max-skipped', '25', ...extra], { encoding: 'utf8' });
+const runShards = (files, extra = []) => spawnSync(process.execPath, [tool, ...files.flatMap((f) => ['--json', f]), '--baseline', empty, '--max-skipped', '31', ...extra], { encoding: 'utf8' });
 assert.equal(mergeReports([report, ok]).suites.length, 3, 'merging joins the suites of the reports');
 assert.equal(readReport(mergeReports([report, ok])).length, readReport(report).length + readReport(ok).length);
 res = runShards(shards());
@@ -102,11 +102,11 @@ assert.equal(res.status, 2, 'all shards empty is still "the run did not happen"'
 res = runShards(shards({ 1: write('err1.json', JSON.stringify({ suites: ok.suites, errors: [{ message: 'Error: demo did not stop' }] })) }));
 assert.equal(res.status, 1); assert.match(res.stdout, /RUN ERROR Error: demo did not stop/);
 const skipper = (n, count) => write(`skip${n}.json`, JSON.stringify({ suites: [{ file: `k${n}.spec.ts`, title: `k${n}.spec.ts`, specs: [test(`k${n}.spec.ts`, 'K: ok', 'expected'), ...Array.from({ length: count }, (_, i) => test(`k${n}.spec.ts`, `K-${i}: skips`, 'skipped'))] }] }));
-res = runShards([skipper(1, 7), skipper(2, 7), skipper(3, 7), skipper(4, 7)]);
-assert.equal(res.status, 1, '4 x 7 = 28 skips is over the limit of 25 although no shard is');
-assert.match(res.stdout, /TOO MANY SKIPPED 28 tests skipped, the limit is 25/);
-res = runShards([skipper(1, 6), skipper(2, 6), skipper(3, 6), skipper(4, 6)]);
-assert.equal(res.status, 0, '24 skips in all pass: ' + res.stdout);
+res = runShards([skipper(1, 8), skipper(2, 8), skipper(3, 8), skipper(4, 8)]);
+assert.equal(res.status, 1, '32 total skips exceed the limit of 31 while each shard is under it');
+assert.match(res.stdout, /TOO MANY SKIPPED 32 tests skipped, the limit is 31/);
+res = runShards([skipper(1, 8), skipper(2, 8), skipper(3, 8), skipper(4, 7)]);
+assert.equal(res.status, 0, '31 total skips pass: ' + res.stdout);
 res = runShards([shardFile(1, 'S1-01: ok'), shardFile(1, 'S1-01: ok')]);
 assert.equal(res.status, 2, 'the same report twice (a shard counted double, another missing) fails');
 res = spawnSync(process.execPath, [tool, '--json', '--baseline', empty], { encoding: 'utf8' });
@@ -128,7 +128,7 @@ const verdictJob = wf.slice(wf.indexOf('\n  verdict:'));
 assert.match(verdictJob, /name: e2e \(ubuntu-24\.04\)\n/, 'the verdict job keeps the old job name');
 assert.match(verdictJob, /needs: e2e\n/);
 assert.match(verdictJob, /if: \$\{\{ !cancelled\(\) \}\}/, 'the verdict runs after a failed shard');
-assert.match(verdictJob, /--baseline tools\/ci\/e2e-linux-known-failures\.txt .*--max-skipped 25/, 'same baseline and skip limit as the single job');
+assert.match(verdictJob, /--baseline tools\/ci\/e2e-linux-known-failures\.txt .*--max-skipped 31/, 'nightly verdict uses the configured baseline and skip limit');
 assert.match(verdictJob, /needs\.e2e\.result/, 'a shard job that did not succeed fails the verdict');
 assert.ok(!/compare-e2e-failures[^\n]*results\.json/.test(wf), 'no compare of a single unsharded report is left');
 

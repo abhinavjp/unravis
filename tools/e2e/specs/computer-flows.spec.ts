@@ -8,9 +8,9 @@
 //   HOSTFLOW-04  New-case wizard, result table: "Add {name} and try again" adds the computer the file names, the file is then read.
 //   HOSTFLOW-05  Add files popup, Check step: the fix card adds a computer with each kind of name.
 //   HOSTFLOW-06  Add files popup: "Add all N servers", and a computer added from a card is then known to the next file.
-//   HOSTFLOW-07  Add files popup: a Redis server log (written in the computer's own clock) asks for a computer. It asks for no time zone yet (fixme).
+//   HOSTFLOW-07  Add files popup: a Redis server log asks for a computer and its time zone. The wizard path is still a fixme.
 //   HOSTFLOW-08  Sources list: the time zone of a computer is changed later, twice, and a bad zone is refused in words.
-//   HOSTFLOW-09  A failed save says why in each place (fixme until packet A shows the reason; see the comments).
+//   HOSTFLOW-09  A failed save explains why in the popup and in the wizard.
 import { test, expect, type Locator, type Page } from '../support/fixtures';
 import { goHome, openCase, filesTile } from '../support/ui';
 import { createCase, ensureHost, importFile, HOST, type ApiFn } from '../support/api';
@@ -58,7 +58,7 @@ test('HOSTFLOW-01: the server takes names with a hyphen, a dot, a digit first an
   expect(saved.status, saved.text).toBe(200);
   expect(await labelsOf(api)).toEqual(good.map((h) => h.label));
 
-  // A Windows zone id is a zone to the server (the page's own check refuses it: see HOSTFLOW-08).
+  // The server accepts Windows zone IDs too (the page is covered by HOSTFLOW-08b).
   expect((await putHosts(api, [{ label: 'WEB-W', tz: 'Arabian Standard Time' }])).status).toBe(200);
 
   // Refused: the answer names the field and the rule, never the value.
@@ -246,16 +246,14 @@ test('HOSTFLOW-07a: a Redis server log is not taken without a computer: the Chec
   await expect(importButton(dialog, 1)).toBeDisabled();
 });
 
-test.fixme('HOSTFLOW-07b: a Redis server log asks for the computer AND its time zone (it writes that computer\'s own clock), and the file is then read', async ({ page, api }) => {
-  // Expected after packet A (branch claude/sbx-a-import-zone-host) lands. Today the card for this file asks for a name only: with no zone
-  // the server refuses the file as "tz-unlabelled" and the person cannot give one. When packet A is merged, drop the fixme and run.
+test('HOSTFLOW-07b: a Redis server log asks for the computer AND its time zone (it writes that computer\'s own clock), and the file is then read', async ({ page, api }) => {
   const dialog = await openPopup(page, api, 'QA Flow Redis Zone');
   await picker(dialog).setInputFiles([redisFile]);
   await runCheck(dialog);
   await expect(dialog.getByLabel('Time zone of its clock')).toBeVisible();
   await dialog.getByLabel('Name of the computer').fill(NAMES.upper);
   await dialog.getByLabel('Time zone of its clock').selectOption('Europe/London');
-  await dialog.getByRole('button', { name: 'Use ' + NAMES.upper + ' and accept 1 file' }).click();
+  await dialog.getByRole('button', { name: 'Add ' + NAMES.upper + ' with zone Europe/London and accept 1 file' }).click();
   await expect(dialog.getByText('Added ' + NAMES.upper + ', 1 file accepted')).toBeVisible();
   expect((await hostsOf(api)).find((h) => h.label === NAMES.upper)?.tz).toBe('Europe/London');
   await ack(dialog).check();
@@ -264,8 +262,7 @@ test.fixme('HOSTFLOW-07b: a Redis server log asks for the computer AND its time 
 });
 
 test.fixme('HOSTFLOW-07c: a Redis server log in the New case wizard asks for the computer and its time zone before the case is made', async ({ page }) => {
-  // The wizard's own list has no kind for a Redis server log (web/src/lib/fileKinds.ts hostNeed gives none for it), so nothing is asked and the
-  // server then refuses the file as needing a time zone. Expected: the same question as in the popup. Needs the fix after packet A.
+  // The wizard's file catalog has no Redis server-log type, so it cannot ask for the computer and its time zone for this file.
   await openWizardFiles(page, 'QA Flow Redis Wizard', [redisFile]);
   await expect(page.getByLabel('Which computer wrote redis-server.log')).toBeVisible();
 });
@@ -318,9 +315,7 @@ test('HOSTFLOW-08: the Sources list changes the zone of a computer later, twice,
   expect((await hostsOf(api)).find((h) => h.label === HOST)?.tz).toBe('Europe/London');
 });
 
-test.fixme('HOSTFLOW-08b: a Windows zone name (the kind a server reports) is judged the same by the page and by the server', async ({ page, api }) => {
-  // The server's list takes "Arabian Standard Time" (HOSTFLOW-01); the page refuses it as "not a time zone name" in every place that asks for a
-  // zone. Expected: one rule. Whichever way it is settled, the two must agree; written for the page accepting it. After packet A lands.
+test('HOSTFLOW-08b: a Windows zone name (the kind a server reports) is judged the same by the page and by the server', async ({ page, api }) => {
   const row = await openZoneEditor(page, api, 'QA Flow Zone Windows');
   await row.locator('[data-edit-zone]').fill('Arabian Standard Time');
   await row.locator('[data-edit-zone-save]').click();
@@ -330,24 +325,22 @@ test.fixme('HOSTFLOW-08b: a Windows zone name (the kind a server reports) is jud
 // ---------------------------------------------------------------- a failed save says why
 
 const REFUSALS = [
-  ['400 with the rule', 400, { error: 'invalid-hosts', message: 'The host map is not valid: host 1: tz is not a time zone.' }, /tz is not a time zone/],
-  ['500 with the cause', 500, { error: 'hosts-not-saved', message: 'The host map could not be saved. The previous map is unchanged.' }, /previous map is unchanged/]
+  ['400 with the rule', 400, { reason: 'invalid-hosts', error: 'invalid hosts file: host 2: tz is not a known IANA name or Windows zone ID' }, /tz is not a known IANA name or Windows zone ID/],
+  ['500 with the cause', 500, { reason: 'hosts-not-saved', error: 'The host map could not be saved. The previous map is unchanged.' }, /could not be written to disk\. Your list is unchanged\./]
 ] as const;
 
 for (const [what, status, body, reason] of REFUSALS) {
-  test.fixme(`HOSTFLOW-09a (${what}): the popup's fix card shows the reason the server gave, not only "could not be saved"`, async ({ page, api, allow }) => {
-    // Expected after packet A: the reason of the server's answer reaches the card. Today every failure reads "The computer could not be saved. Try again."
+  test(`HOSTFLOW-09a (${what}): the popup's fix card shows the reason the server gave, not only "could not be saved"`, async ({ page, api, allow }) => {
     allow(/400|500/, 'a host list that is refused on purpose');
     await page.route('**/api/hosts', (route) => (route.request().method() === 'PUT' ? route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) }) : route.continue()));
-    const dialog = await openPopup(page, api, 'QA Flow Reason Popup');
+    const dialog = await openPopup(page, api, 'QA Flow Reason Popup ' + status);
     await picker(dialog).setInputFiles([iisFile('u_ex261071.log', NAMES.upper)]);
     await runCheck(dialog);
     await dialog.getByRole('button', { name: 'Add ' + NAMES.upper + ' as a computer and accept 1 file' }).click();
     await expect(dialog.getByText(reason)).toBeVisible();
   });
 
-  test.fixme(`HOSTFLOW-09b (${what}): the wizard's "Add a computer..." shows the reason the server gave`, async ({ page, api, allow }) => {
-    // Same expectation for the wizard. Today: "The computer could not be saved. Try again." for every failure but a locked key and a taken name.
+  test(`HOSTFLOW-09b (${what}): the wizard's "Add a computer..." shows the reason the server gave`, async ({ page, api, allow }) => {
     allow(/400|500/, 'a host list that is refused on purpose');
     await page.route('**/api/hosts', (route) => (route.request().method() === 'PUT' ? route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) }) : route.continue()));
     await openWizardFiles(page, 'QA Flow Reason Wizard', [HTTPERR]);
