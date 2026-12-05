@@ -2,6 +2,8 @@ package blackbox
 
 import (
 	"container/heap"
+	"encoding/binary"
+	"hash/fnv"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -41,6 +43,12 @@ const (
 	// folder bigger than this is read in part and the status says so.
 	dumpMaxEnumerated = 5000
 	dumpsEvery        = 5 * time.Minute
+	// dumpsFullEvery is the longest a complete scan is skipped on an unchanged
+	// folder fingerprint; dumpsSettle is how recent a listed dump may be before
+	// it might still be growing (a folder's modified time does not move when a
+	// file in it grows), which forces a real scan.
+	dumpsFullEvery = time.Hour
+	dumpsSettle    = 2 * dumpsEvery
 	// dumpReadBatch is how many directory entries one ReadDir call takes: the
 	// enumeration cost of a huge directory is bounded per batch, and the visit
 	// budget stops the scan between batches instead of after the whole listing.
@@ -92,7 +100,15 @@ var dumpReadDir = func(f *os.File, n int) ([]fs.DirEntry, error) { return f.Read
 // is not enough; IsLinkAt still lets cloud-placeholder, dedup and volume-mount
 // entries through); newest first, capped at 200, with the scan status alongside.
 func catalogueDumps(roots []string) ([]DumpEntry, DumpScanStatus) {
+	all, st, _ := scanDumps(roots)
+	return all, st
+}
+
+// scanDumps is catalogueDumps plus the folders the scan opened, which the
+// group re-stats next round to tell cheaply whether anything changed.
+func scanDumps(roots []string) ([]DumpEntry, DumpScanStatus, []string) {
 	var st DumpScanStatus
+	var dirs []string
 	h := &dumpHeap{}
 	heap.Init(h)
 	// visit counts one entry against the shared budget; false means the budget
@@ -167,6 +183,7 @@ func catalogueDumps(roots []string) ([]DumpEntry, DumpScanStatus) {
 	}
 	var scanDir func(dir string, depth int)
 	scanDir = func(dir string, depth int) {
+		dirs = append(dirs, dir)
 		for _, c := range readCandidates(dir, depth) {
 			if !visit() {
 				return
@@ -231,7 +248,7 @@ func catalogueDumps(roots []string) ([]DumpEntry, DumpScanStatus) {
 		}
 		return all[i].Name < all[j].Name
 	})
-	return all, st
+	return all, st, dirs
 }
 
 // dumpCand is one dump file or sub-folder of a folder being scanned, with the
@@ -292,13 +309,20 @@ type dumpsGroup struct {
 	roots      []string
 	scan       func(roots []string) []DumpEntry
 	scanStatus func(roots []string) ([]DumpEntry, DumpScanStatus)
-	lastScan   time.Time
-	cached     []DumpEntry
-	status     DumpScanStatus
+	// scanDirs is the real scanner seam: like scanStatus it also returns the
+	// folders it opened, so an unchanged-folder round can skip the scan. Used
+	// only when scan and scanStatus are nil.
+	scanDirs func(roots []string) ([]DumpEntry, DumpScanStatus, []string)
+	dirs     []string
+	sig      uint64 // folder fingerprint at the last full scan; 0 = none
+	lastFull time.Time
+	lastScan time.Time
+	cached   []DumpEntry
+	status   DumpScanStatus
 }
 
 func newDumpsGroup(GroupDeps) (Group, error) {
-	return &dumpsGroup{roots: dumpRoots(), scanStatus: catalogueDumps}, nil
+	return &dumpsGroup{roots: dumpRoots(), scanDirs: scanDumps}, nil
 }
 
 func (g *dumpsGroup) Name() string   { return "dumps" }
@@ -313,6 +337,8 @@ func (g *dumpsGroup) ScanStatus() DumpScanStatus { return g.status }
 func (g *dumpsGroup) Collect(now time.Time, dt float64) (any, error) {
 	if g.lastScan.IsZero() || now.Sub(g.lastScan) >= dumpsEvery || now.Before(g.lastScan) {
 		switch {
+		case g.scan == nil && g.scanStatus == nil && g.scanDirs != nil:
+			g.collectDirs(now)
 		case g.scan != nil:
 			g.cached, g.status = g.scan(g.roots), DumpScanStatus{}
 		case g.scanStatus != nil:
@@ -328,4 +354,55 @@ func (g *dumpsGroup) Collect(now time.Time, dt float64) (any, error) {
 	// An incomplete scan with nothing found must not read as "no dumps": the
 	// coverage flags travel with the result so the consumer knows it is partial.
 	return &DumpsGroup{Dumps: g.cached, Truncated: g.status.Truncated, Unreadable: g.status.Unreadable}, nil
+}
+
+// dumpsFingerprint hashes the modified time of every root and of every folder
+// the last scan opened (one stat each, no listing). A new, removed or renamed
+// dump or sub-folder moves its parent folder's time, so any such change moves
+// the fingerprint. A missing path hashes as such. 0 is never returned.
+func dumpsFingerprint(roots, dirs []string) uint64 {
+	h := fnv.New64a()
+	var b [8]byte
+	add := func(p string) {
+		_, _ = h.Write([]byte(p))
+		if fi, err := os.Lstat(p); err == nil {
+			binary.LittleEndian.PutUint64(b[:], uint64(fi.ModTime().UnixNano()))
+			_, _ = h.Write(b[:])
+		} else {
+			_, _ = h.Write([]byte{0xff})
+		}
+	}
+	for _, r := range roots {
+		add(filepath.Clean(r))
+	}
+	for _, d := range dirs {
+		add(d)
+	}
+	if v := h.Sum64(); v != 0 {
+		return v
+	}
+	return 1
+}
+
+// collectDirs runs the real scan, or keeps the cached result when the folder
+// fingerprint is unchanged. It never skips an incomplete scan, a scan whose
+// newest dump is recent enough to be still growing, or one older than an hour.
+func (g *dumpsGroup) collectDirs(now time.Time) {
+	if g.sig != 0 && !g.status.Truncated && g.status.Unreadable == 0 &&
+		now.Sub(g.lastFull) < dumpsFullEvery && !g.recentDump(now) &&
+		dumpsFingerprint(g.roots, g.dirs) == g.sig {
+		return // same folders, same times: the scan would return the same entries
+	}
+	g.cached, g.status, g.dirs = g.scanDirs(g.roots)
+	g.sig = dumpsFingerprint(g.roots, g.dirs)
+	g.lastFull = now
+}
+
+func (g *dumpsGroup) recentDump(now time.Time) bool {
+	for _, d := range g.cached {
+		if now.Sub(d.MTime) < dumpsSettle {
+			return true
+		}
+	}
+	return false
 }

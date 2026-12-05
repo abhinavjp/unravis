@@ -150,12 +150,15 @@ func TestSQLDiscoveryWantedOnlyOnEngineChange(t *testing.T) {
 	if !g.discoveryWanted(now, false, false) {
 		t.Fatal("an engine change must discover")
 	}
-	// The slow safety net: a process change after 5 minutes discovers once.
+	// The slow safety net: a process change after 30 minutes discovers once.
 	g.lastDiscover = t0
 	g.recheck = 0
 	g.seenSig = sig
 	if g.discoveryWanted(t0.Add(sqlRediscoverEvery-time.Second), true, false) {
 		t.Fatal("inside the safety-net window nothing is re-read")
+	}
+	if g.discoveryWanted(t0.Add(5*time.Minute), true, false) {
+		t.Fatal("the old 5-minute net must no longer fire")
 	}
 	if !g.discoveryWanted(t0.Add(sqlRediscoverEvery), true, false) {
 		t.Fatal("past the safety net a process change re-reads")

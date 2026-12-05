@@ -413,3 +413,61 @@ func TestDumpsSkipsLinkDirectories(t *testing.T) {
 		t.Fatalf("alias root followed or not reported: %+v %+v", got2, st2)
 	}
 }
+
+// An unchanged-folder round must not re-scan; a changed folder must, and the
+// emitted data is identical to a forced full scan.
+func TestDumpsUnchangedFoldersSkipRescan(t *testing.T) {
+	root := t.TempDir()
+	sub := filepath.Join(root, "Report1")
+	old := time.Now().Add(-48 * time.Hour)
+	writeDump(t, filepath.Join(root, "a.exe.1.dmp"), []byte("x"), old)
+	writeDump(t, filepath.Join(sub, "b.exe.2.dmp"), []byte("yy"), old)
+	for _, p := range []string{root, sub} { // settle the folder times in the past
+		if err := os.Chtimes(p, old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	scans := 0
+	g := &dumpsGroup{roots: []string{root}, scanDirs: func(r []string) ([]DumpEntry, DumpScanStatus, []string) {
+		scans++
+		return scanDumps(r)
+	}}
+	now := time.Now()
+	first, _ := g.Collect(now, 1)
+	if scans != 1 {
+		t.Fatalf("scans = %d, want 1", scans)
+	}
+	for i := 1; i <= 3; i++ {
+		got, _ := g.Collect(now.Add(time.Duration(i)*dumpsEvery), 1)
+		if !reflect.DeepEqual(got, first) {
+			t.Fatal("skipped round must emit identical data")
+		}
+	}
+	if scans != 1 {
+		t.Fatalf("unchanged folders re-scanned: %d scans", scans)
+	}
+	// A new dump in the sub-folder moves that folder's time: next round scans.
+	writeDump(t, filepath.Join(sub, "c.exe.3.dmp"), []byte("z"), old.Add(time.Hour))
+	if err := os.Chtimes(sub, time.Now(), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := g.Collect(now.Add(4*dumpsEvery), 1)
+	if scans != 2 {
+		t.Fatalf("changed folder not re-scanned: %d scans", scans)
+	}
+	if n := len(got.(*DumpsGroup).Dumps); n != 3 {
+		t.Fatalf("dumps = %d, want 3", n)
+	}
+	want, _ := catalogueDumps([]string{root})
+	if !reflect.DeepEqual(got.(*DumpsGroup).Dumps, want) {
+		t.Fatal("data differs from a full scan")
+	}
+	// A recent (possibly growing) dump forces a real scan every round.
+	writeDump(t, filepath.Join(root, "d.exe.4.dmp"), []byte("w"), now.Add(5*dumpsEvery))
+	_, _ = g.Collect(now.Add(5*dumpsEvery), 1)
+	before := scans
+	_, _ = g.Collect(now.Add(6*dumpsEvery), 1)
+	if scans != before+1 {
+		t.Fatal("a recent dump must not be skipped")
+	}
+}
