@@ -63,7 +63,7 @@ export function statusFacts(card: AreaCard, item: BlackboxItem, pc: ThisPc, mode
   let pairs: [string, string | undefined][];
   switch (card.id) {
     case 'recorder': pairs = [[L.state, state], [L.reads, interval && T.every(interval) || undefined], [L.lastReading, when(f?.lastSample)], [L.program, f?.version ?? (item.thisPc ? pc.recorderVersion : undefined)], [L.computer, f?.host ?? item.recorderHost], [L.targets, s?.targets?.map((t) => /^Tailscale/i.test(t.name) ? T.network : t.name).join(', ')]]; break;
-    case 'disk': pairs = [[L.disk, drive], [L.free, f?.freePercent === undefined ? undefined : T.free(Math.round(f.freePercent), f.freeGB ?? driveFree)], [L.used, size], [L.floor, floor ? T.floor(floor) : undefined], [L.kept, keep ? T.days(keep) : undefined]]; break;
+    case 'disk': pairs = [[L.disk, drive ?? (item.thisPc ? undefined : T.driveUnnamed)], [L.free, f?.freePercent === undefined ? undefined : T.free(Math.round(f.freePercent), f.freeGB ?? driveFree)], [L.used, size], [L.floor, floor ? T.floor(floor) : undefined], [L.kept, keep ? T.days(keep) : undefined]]; break;
     case 'gaps': pairs = [[interval ? T.gaps(3 * interval) : card.title, n(f?.gaps)], [L.longest, duration], [L.window, keep ? T.gapWindow(keep) : undefined]]; break;
     case 'files': pairs = [[L.files, n(f?.files)], [L.readings, n(f?.samples)], [L.first, when(f?.firstSample)], [L.folder, folder], [L.size, size], [L.kept, keep ? T.days(keep) : undefined]]; break;
     case 'tz': pairs = [[L.shown, zone], [L.utc, 'UTC']]; break;

@@ -122,7 +122,8 @@ export async function captureState(browser, gate, state, { theme, viewport }, di
   const limit = built.result.unreproducible && (gate.deviations ?? []).find(({ id, limit: isLimit }) => isLimit && id === built.result.unreproducible);
   if (limit) {
     // The built screen could not be driven to the same place, so its differences say nothing: they stay listed as information.
-    for (const diff of diffs) if (diff.severity === 'FAIL') diff.severity = 'INFO';
+    // A screen that contradicts itself is wrong wherever it was reached, so consistency failures are never downgraded.
+    for (const diff of diffs) if (diff.severity === 'FAIL' && diff.kind !== 'consistency') diff.severity = 'INFO';
     if (!deviations.includes(limit.id)) deviations.push(limit.id);
     diffs.push({ kind: 'not exercised', proto: null, built: null, detail: limit.note, severity: 'DEVIATION', deviation: limit.id });
   }

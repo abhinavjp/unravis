@@ -66,3 +66,13 @@ test('FID-5 a service the recorder found absent still says "Not found on this PC
   assert.equal(absent.word, 'Not set up');
   assert.match(detailSay(absent, item({ freePercent: 57 }), pc, 'setup', 'on'), /^Not found on this PC\./);
 });
+
+const { statusFacts } = loadTypeScript('src/lib/blackboxDetail.ts');
+
+test('FID-5 another server that reports free space but no drive letter does not show "Drive: Not read"', () => {
+  const remote = { ...item({ freePercent: 63, freeGB: 349.6 }), thisPc: false, kind: 'url', location: 'http://10.0.0.5:7788' };
+  const card = areaCards(remote, pc, when, 'UTC').find((c) => c.id === 'disk');
+  const row = statusFacts(card, remote, pc, 'setup', 'on', 'UTC', when, {}).find(([name]) => name === 'Drive');
+  assert.ok(row, 'the Drive row is still there, as in the prototype');
+  assert.equal(row[1], 'Not named by the recorder');
+});
