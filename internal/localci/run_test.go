@@ -1191,7 +1191,7 @@ jobs:
 		t.Fatalf("an advisory failure must not fail the run, got %s", res.Conclusion)
 	}
 	// without the override the same failure fails the run
-	h2 := newHarness(t, strings.Replace("name: n\non: push\njobs:\n  lint:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: exit 1\n", "\t", "  ", -1))
+	h2 := newHarness(t, "name: n\non: push\njobs:\n  lint:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: exit 1\n")
 	if got := h2.run().Conclusion; got != "failure" {
 		t.Fatalf("a failing job that is not advisory fails the run, got %s", got)
 	}
