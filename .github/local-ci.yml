@@ -3,6 +3,9 @@
 # See docs/ci/LOCAL-PIPELINE.md.
 jobs:
   fast-gate.yml:
+    go-cover:
+      # A report only (BL-451): the fast-build gate does not wait for it, so a failure here must not fail the local fast-build either.
+      advisory: the fast-build gate job does not wait for go-cover (fast-gate.yml)
     lint:
       # GitHub's fast-build gate does not wait for lint (its needs list leaves it out on purpose: advisory), so a lint failure must not make the local fast-build fail.
       # The job still shows its own result (local/lint).
