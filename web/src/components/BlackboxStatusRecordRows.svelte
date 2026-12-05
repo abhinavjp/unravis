@@ -174,6 +174,7 @@
 :global(.bb-status-pop .wz-extra > label) { font-weight: 600; font-size: 13px; }
 :global(.bb-status-pop .wz-figs) { margin: 0; padding: 0 var(--space-3) var(--space-3) calc(var(--space-3) + 36px); }
 :global(dialog.bb-status-pop.pop .wz-figs > summary) { cursor: pointer; display: flex; align-items: center; width: fit-content; min-height: 32px; font-size: 13px; color: var(--text-2); text-decoration: underline; text-underline-offset: 3px; }
+:global(dialog.bb-status-pop.pop .wz-figs > summary::before) { content: none; display: none; }
 :global(dialog.bb-status-pop.pop .wz-figs > summary:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
 :global(.bb-status-pop .figs) { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
 :global(.bb-status-pop .fig) { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: 8px; padding: 4px 0; font-size: 12px; border-top: 1px solid var(--line); }
