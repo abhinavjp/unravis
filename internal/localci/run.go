@@ -118,6 +118,7 @@ func WriteRunRecord(stateDir string, r *RunResult) error {
 type jobAgg struct {
 	result   string // success|failure|cancelled|skipped|not_run_locally
 	accepted bool
+	advisory bool // a failure is reported (needs.<id>.result is still failure) but does not fail the run
 	outputs  map[string]string
 }
 
@@ -342,7 +343,7 @@ func Run(ctx context.Context, o RunOptions) (*RunResult, error) {
 	r.maskResult(res)
 	res.Conclusion = "success"
 	for _, a := range r.table {
-		if a.result == "failure" || (a.result == "not_run_locally" && !a.accepted) {
+		if (a.result == "failure" && !a.advisory) || (a.result == "not_run_locally" && !a.accepted) {
 			res.Conclusion = "failure"
 		}
 	}
@@ -484,6 +485,7 @@ func aggregate(jrs []*JobResult, override JobOverride) *jobAgg {
 			}
 		}
 	}
+	a.advisory = override.Advisory != ""
 	switch {
 	case failed > 0:
 		a.result = "failure"

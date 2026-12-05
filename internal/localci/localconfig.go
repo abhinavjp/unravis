@@ -21,6 +21,9 @@ type LocalConfig struct {
 type JobOverride struct {
 	Skip     string                       // reason; non-empty means the job is skipped locally
 	Accepted bool                         // a skipped job counts as passed for the gate
+	// Advisory is why a failure of this job is reported but does not fail the run: the workflow's own gate job does not wait for it, so GitHub's
+	// required status passes when it fails, and the local one must say the same. needs.<id>.result is still failure for the jobs after it.
+	Advisory string
 	StepEnv  map[string]map[string]string // step name -> local-only environment for that step (wins over the workflow's)
 	// Exclusive names a resource of this PC that only one job instance may use at a time, across the jobs of every run
 	// this program has going (for example a per-user named object that two parallel copies would fight over).
@@ -44,6 +47,7 @@ type rawLocalConfig struct {
 type rawJobOver struct {
 	Skip          string                       `yaml:"skip"`
 	Accepted      bool                         `yaml:"accepted"`
+	Advisory      string                       `yaml:"advisory"`
 	StepEnv       map[string]map[string]string `yaml:"step-env"`
 	Exclusive     string                       `yaml:"exclusive"`
 	StepExclusive map[string]string            `yaml:"step-exclusive"`
