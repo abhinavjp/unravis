@@ -10,7 +10,16 @@ export const viewports = { 1440: { width: 1440, height: 900 }, 390: { width: 390
 export const themes = ['dark', 'light'];
 export const baseline = { theme: 'dark', viewport: '1440' };
 export const verdictKey = (state) => [state.id, state.theme, state.viewport].join('|');
-export const parallelism = Math.max(1, Math.floor(availableParallelism() / 3));
+// Capture is mostly browser time, so 60 percent of the cores keeps the machine responsive and is roughly twice the old third.
+// GATE_WORKERS overrides it; a bad value stops the run instead of silently falling back.
+export function workerCount(env = process.env, cores = availableParallelism()) {
+  const set = env.GATE_WORKERS;
+  if (set === undefined || set === '') return Math.max(1, Math.floor(cores * 0.6));
+  const value = Number(set);
+  if (!/^\d+$/.test(set) || value < 1 || value > 64) throw new Error('GATE_WORKERS must be an integer from 1 to 64, got ' + JSON.stringify(set));
+  return value;
+}
+export const parallelism = workerCount();
 // Playwright adds a context init script on every virtual clock advance.
 // Bound how much clock history a fresh navigation has to execute.
 export const prototypePageLimit = 40;
