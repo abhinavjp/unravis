@@ -30,6 +30,10 @@ Selection starts from a base commit: the head of the newest successful `ci.yml` 
 3. **Property test**: for a sample of real commits, the selection contains every package that depends on a changed one per `go list -deps`.
 4. **Scope audit** (`tools/ci/scope-audit.mjs`, step in `build`, advisory until it has run clean on real failures): when a full run fails, it checks whether the selection of the commits since the last green develop run would have included each failing package or spec. If not, it prints `wrongly skipped: <test>, add path X to the map` and writes recall to the history.
 
+5. **Nightly net**: the scheduled run fetches the full history and runs `node tools/ci/test-impact.mjs` (read scan, property test over real commits, packages that no OS can build).
+
+A manual run (`workflow_dispatch`) is never used as the base of a later selection, since it may run only part of the jobs.
+
 ## Metrics
 
 Every `changes` run on a push to `develop` writes the `impact-report` artifact (changed files, packages selected N of M, why, seconds saved estimate) and a table in the job summary.

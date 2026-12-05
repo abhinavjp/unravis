@@ -59,8 +59,31 @@ Two workflows that ran as one long job on one runner are now split. Nothing was 
 
 ### Expected time
 
-To be measured on the first real runs; no number here is measured. The e2e job should drop from the length of one serial run towards that of its biggest shard, and the UI audit from about 20 minutes towards a third of the screen time plus the fixed set-up (checkout, `npm ci`, web build, Go build, Chromium) that every shard now pays. The set-up cost is why the gain is less than 3x. Runner minutes used go up a little for the same reason. Fill this in after the first scheduled run, and rebalance if one shard is far behind.
+Planned figures (the measured ones are under "After"). The e2e job should drop from the length of one serial run towards that of its biggest shard, and the UI audit from about 20 minutes towards a third of the screen time plus the fixed set-up (checkout, `npm ci`, web build, Go build, Chromium) that every shard now pays. The set-up cost is why the gain is less than 3x. Runner minutes used go up a little for the same reason. Fill this in after the first scheduled run, and rebalance if one shard is far behind.
 
 ## After
 
-(filled in after the changes ran on develop)
+Measured on GitHub on 2 Dec 2026 (develop push runs 46920489629 and 46929213792, pull request runs 46923794876, 46928153514 and 46931594919).
+
+| Measure | Before | After |
+|---|---|---|
+| `ci.yml` wall-clock, push to develop (green) | 11 to 16 min | 7 m 55 s and 7 m 58 s |
+| `go-race` | one job, avg 12.6 min, max 15.8 | 4 shards, 3.7 to 5.1 min (221, 274, 280, 304 s) |
+| `go-tests` | 3 shards, avg 5.7 / 8.1 / 7.4 min | 4 shards, 5.0 to 7.2 min (300, 316, 317, 432 s) |
+| `linux-gates` (one job) | 9.4 min | `linux-lint` plus 4 `linux-tests` shards, 1.6 to 5.3 min each (95, 102, 113, 317 s) |
+| `package` | 5.0 min | 5.0 min (299 s, now off the critical path) |
+| `web` | 3.8 min | 3.2 min (190 s) |
+| fast gate on a pull request | `go` 215 to 393 s, serial | 5 m 41 s to 5 m 57 s end to end, jobs in parallel |
+
+Notes, stated plainly:
+
+- One earlier run (15:21 to 15:33 UTC, 12 min) was red and slower. A `linux-tests` shard failed on a flaky test (`TestExecRunner` stdin) and the longest `go-tests` shard took 6 m 30 s. The flakes found on the way (and fixed) were the stdin test, a cover-mode time bound (PR 624), a data race under `-race` (PR 621) and the clock-offset check of `TestWindowsScriptsAgainstARealPowerShell` (PR 626). Both green runs above came after those fixes.
+- The two develop runs above ran the full package list (145 of 145), because `ci.yml` itself had changed since the base, which is the rule that widens the selection. A narrow selection (fewer packages, or `run_go=false`) has not yet happened on GitHub. The dry run on the PR 626 change selects 84 of 145 packages and 26 of 86 e2e specs. It is not live-verified.
+- The race build cache effect is not isolated yet: both green runs started from a cold cache.
+- e2e and UI audit in 3 or 4 shards (PR 619): the shards ran at 4 m 15 s, 9 m 00 s, 15 m 42 s and 5 m 43 s (e2e) and 6 m 47 s to 14 m 15 s (UI audit). The longest e2e shard is still above the 10 minute target; rebalancing it is open work. The verdicts of those first runs were red and not yet separated from failures that exist on develop without sharding.
+- The promotion pull request full CI (develop to master) has not been measured in this window, so the 15 minute target for it is not confirmed.
+- The nightly schedule (01:17 UTC) has not fired yet.
+
+### Promote, release and verify
+
+From a promotion pull request to a verified release took 38 to 56 min. Ideas, not done: re-run only failed jobs, run the first verify check at once instead of after a wait, reuse the package artifact in `release.yml`, poll faster. Pinning tree equality between develop and master needs a decision from nachi.
