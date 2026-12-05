@@ -45,3 +45,9 @@ What remains is the part this change does not touch: the `\Process` object read 
 - The server's process count is unknown. The saving scales with it: about 3 ms per formatted counter per 724 instances, so a server with more processes saves more and one with fewer saves less. The 24-core server's figures were not measured.
 - The merged `proc10` + `procIO` query was not built (the cap of 8,192 counters per source is untouched; the scoped sources need fewer handles, about 2 per instance plus the metrics of the targets).
 - The allocation budgets in `budget_pergroup_test.go` (`pgBudgets`) were not tightened: that test reads these groups through a fake counter source, which does not run the scoped PDH path, so a tighter row would test nothing real (see note 3 in `LOAD-NOT-DURATION.md`).
+
+## Review notes (5 Dec, fresh reviewer)
+
+- A fallback whose own refresh fails is retried the next round (`retryNext`), not only on a process-set change.
+- After a fallback, an empty choice still removes the handles of every instance (`force`).
+- Known and not changed: `SetMetricInstances` primes with one extra whole-object collect on each scope change, so a target whose join flaps pays it each round; `PDHSource` scope add/remove is covered only by the opt-in live parity test (`UNRAVIS_PROC_PARITY=1`), not by CI.

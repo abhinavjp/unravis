@@ -301,3 +301,51 @@ func TestProcScopeFiguresLagExactlyOneRoundAtFirstSight(t *testing.T) {
 		})
 	}
 }
+
+// scoperStub records what the group asked of the source.
+type scoperStub struct {
+	CounterSource // never called: only the scope methods are used
+	scoped        bool
+	sets          []map[string]bool
+}
+
+func (s *scoperStub) Scoped() bool      { return s.scoped }
+func (s *scoperStub) SetScoped(on bool) { s.scoped = on }
+func (s *scoperStub) SetMetricInstances(set map[string]bool) (bool, error) {
+	s.sets = append(s.sets, set)
+	return true, nil
+}
+
+// A fallback whose own refresh fails is retried on the next round, even on a quiet host where the process set
+// does not change (review finding: it used to wait for a process-set change that may never come).
+func TestProcScopeRetriesAFailedFallbackNextRound(t *testing.T) {
+	src := &scoperStub{scoped: true}
+	s := newProcScope(src)
+	if err := s.fallback(func() error { return errors.New("expand failed") }); err == nil {
+		t.Fatal("the refresh error must be returned")
+	}
+	if err := s.apply(map[string]bool{"svc": true}, false); err != nil {
+		t.Fatal(err)
+	}
+	if !src.scoped || len(src.sets) != 1 {
+		t.Fatalf("the next round did not go back to the target-only read: scoped=%v sets=%v", src.scoped, src.sets)
+	}
+}
+
+// After a fallback every instance holds metric handles, so choosing nobody must still remove them.
+func TestProcScopeEmptyChoiceAfterFallbackStillRemovesHandles(t *testing.T) {
+	src := &scoperStub{scoped: true}
+	s := newProcScope(src)
+	if err := s.fallback(func() error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.apply(map[string]bool{}, true); err != nil {
+		t.Fatal(err)
+	}
+	if len(src.sets) != 1 || len(src.sets[0]) != 0 {
+		t.Fatalf("the empty choice was not applied: %v", src.sets)
+	}
+	if err := s.apply(map[string]bool{}, false); err != nil || len(src.sets) != 1 {
+		t.Fatalf("an unchanged choice must touch nothing: %v %v", err, src.sets)
+	}
+}

@@ -23,6 +23,12 @@ type procScope struct {
 	src     procScoper // nil: the source cannot scope
 	on      bool
 	current map[string]bool
+	// force makes the next apply set the handles even when the chosen set looks unchanged: after a
+	// fallback every instance still holds metric handles, so an empty choice must still remove them.
+	force bool
+	// retryNext is set when the fallback's own refresh failed: the next round tries the target-only
+	// read again without waiting for a process-set change (which on a quiet host may be far away).
+	retryNext bool
 }
 
 func newProcScope(src CounterSource) *procScope {
@@ -67,10 +73,11 @@ func (s *procScope) specPaths(paths, metrics []string) []string {
 // After a fallback it tries the target-only read again when the process set
 // changed (retry); that round has already been read with every instance.
 func (s *procScope) apply(selected map[string]bool, retry bool) error {
-	if retry {
+	if retry || s.retryNext {
+		s.retryNext = false
 		s.rescope()
 	}
-	if s.src == nil || !s.on || sameSet(s.current, selected) {
+	if s.src == nil || !s.on || (!s.force && sameSet(s.current, selected)) {
 		return nil
 	}
 	if _, err := s.src.SetMetricInstances(selected); err != nil {
@@ -80,6 +87,7 @@ func (s *procScope) apply(selected map[string]bool, retry bool) error {
 	for k := range selected {
 		s.current[k] = true
 	}
+	s.force = false
 	return nil
 }
 
@@ -88,7 +96,9 @@ func (s *procScope) apply(selected map[string]bool, retry bool) error {
 func (s *procScope) fallback(refresh func() error) error {
 	s.on = false
 	s.src.SetScoped(false)
-	return refresh()
+	err := refresh()
+	s.retryNext = err != nil
+	return err
 }
 
 // rescope turns the target-only read on again after a fallback.
@@ -97,6 +107,7 @@ func (s *procScope) rescope() {
 		s.src.SetScoped(true)
 		s.on = true
 		s.current = map[string]bool{}
+		s.force = true
 	}
 }
 
