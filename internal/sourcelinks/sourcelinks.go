@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 
+	"api-audit-explorer/internal/audit"
 	"api-audit-explorer/internal/sealedfile"
 )
 
@@ -41,6 +42,9 @@ type Link struct {
 	ConnectionLabel   string `json:"connectionLabel,omitempty"`
 	// SelectionKey is the stable key of the source (audit.Source.SelectionKey); empty when the repository gave none.
 	SelectionKey string `json:"selectionKey,omitempty"`
+	// SourceID is the stable name the person chose for the source (audit.SourceInput.ID), so it reopens under the same id after a
+	// restart. Empty for a source that never had one (it gets a new random id each time, as before). It is a label, not a secret.
+	SourceID string `json:"sourceId,omitempty"`
 }
 
 type document struct {
@@ -67,7 +71,7 @@ func (l Link) valid() bool {
 	if l.SavedConnectionID == "" || l.Database == "" || l.Collection == "" {
 		return false
 	}
-	for _, v := range []string{l.SavedConnectionID, l.Database, l.Collection, l.Label, l.ConnectionLabel, l.SelectionKey} {
+	for _, v := range []string{l.SavedConnectionID, l.Database, l.Collection, l.Label, l.ConnectionLabel, l.SelectionKey, l.SourceID} {
 		if len(v) > maxName {
 			return false
 		}
@@ -99,6 +103,10 @@ func (s *Store) List() ([]Link, error) {
 func (s *Store) Add(link Link) error {
 	link.Database, link.Collection = strings.TrimSpace(link.Database), strings.TrimSpace(link.Collection)
 	if !link.valid() {
+		return ErrInvalid
+	}
+	// Checked on the way in only: a rule that tightens later must not make a saved file unreadable.
+	if link.SourceID != "" && audit.ValidateSourceID(link.SourceID) != nil {
 		return ErrInvalid
 	}
 	return s.mutate(func(d *document) bool {

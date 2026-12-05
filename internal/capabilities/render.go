@@ -35,8 +35,8 @@ func LLMS(m Manifest) string {
 	line("Names ending in * are required. Start with audit_get_guide, then audit_list_sources.")
 	for _, t := range m.MCP.Tools {
 		line("- %s(%s) - %s - needs: %s", t.Name, argList(t.Args), t.Data, needList(t.Needs))
-		line("  %s", t.Summary)
-		line("  example: %s", string(t.Example))
+		// The example shares the summary line: with 23 tools, a line each for the two kept the text within MaxLLMSLines.
+		line("  %s example: %s", t.Summary, string(t.Example))
 		if extra := limitsAndRefuses(t.Limits, t.Refuses); extra != "" {
 			line("  %s", extra)
 		}

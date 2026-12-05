@@ -247,8 +247,11 @@ func (h *handler) addHeldSource(w http.ResponseWriter, r *http.Request, ka keepe
 		writeHeldSourceError(w, err)
 		return
 	}
+	if !h.keptChosenName(w, input.ID, item) {
+		return
+	}
 	h.rollups.clear()
-	h.noteOpenedSource(item, input.SavedConnectionID, audit.ConnectionInput{})
+	h.noteOpenedNamedSource(item, input.ID, input.SavedConnectionID, audit.ConnectionInput{})
 	writeJSON(w, http.StatusCreated, heldSourceDTO{Source: item, Keeper: keeper.HeldByKeeper}, maxResponseBytes)
 }
 

@@ -22,7 +22,7 @@
   }
 </script>
 
-<Drawer title="Connections" titleId="connections-title" intro="Saved settings and database sources" closeLabel="Close connections" focusOnOpen busy={conn.sourceBusy} busyText="Adding the databases. Please wait." focusable={'button:not(:disabled), input:not(:disabled), select:not(:disabled), [href], [tabindex]:not([tabindex="-1"])'} stopEscape={false} bind:element={panels.drawerElement} onClose={closeConnections}>
+<Drawer title="Connections" titleId="connections-title" intro="Saved settings and database sources" closeLabel="Close connections" focusOnOpen stacked={panels.connectionStacked} fixEditor={panels.connectionStacked ? 'mongo' : undefined} busy={conn.sourceBusy} busyText="Adding the databases. Please wait." focusable={'button:not(:disabled), input:not(:disabled), select:not(:disabled), [href], [tabindex]:not([tabindex="-1"])'} stopEscape={panels.connectionStacked} bind:element={panels.drawerElement} onClose={closeConnections}>
   <div class="connection-tabs" role="tablist" aria-label="Connections" tabindex="-1" onkeydown={onTabKeys}><button type="button" role="tab" id="connections-tab-saved" aria-selected={panels.connectionTab === 'saved'} aria-controls="connections-panel-saved" tabindex={panels.connectionTab === 'saved' ? 0 : -1} class:active={panels.connectionTab === 'saved'} disabled={conn.sourceBusy || conn.connectionTesting || conn.historyMutationBusy} onclick={() => panels.connectionTab = 'saved'}>Saved connections</button><button type="button" role="tab" id="connections-tab-new" aria-selected={panels.connectionTab === 'new'} aria-controls="connections-panel-new" tabindex={panels.connectionTab === 'new' ? 0 : -1} class:active={panels.connectionTab === 'new'} disabled={conn.sourceBusy || conn.connectionTesting || conn.historyMutationBusy} onclick={startNewConnection}>New connection</button></div>
   {#if panels.connectionTab === 'saved'}
     <div class="saved-connections-panel" role="tabpanel" id="connections-panel-saved" aria-labelledby="connections-tab-saved">
@@ -35,9 +35,10 @@
       {#if conn.recentSaveError}<p class="connection-status warning" role="status">{#if conn.recentSaveErrorStage}<span class="error-stage">{conn.recentSaveErrorStage}</span>{/if}{conn.recentSaveError}</p>{/if}
       {#if conn.recentSaveSuccess}<p class="connection-status" role="status">{conn.recentSaveSuccess}</p>{/if}
     </div>
+  <!-- Opened by a fix button of the Blackbox pop-up, the new-connection form is shown in the demo too, so the fix button always leads to real boxes. -->
   {:else}
   <div role="tabpanel" id="connections-panel-new" aria-labelledby="connections-tab-new">
-  {#if !app.info?.demo}
+  {#if !app.info?.demo || panels.connectionStacked}
   <form class="source-form" onsubmit={addSource}>
     {#if conn.sourceError}<div class="inline-error" role="alert">{conn.sourceError}</div>{/if}
     {#if conn.sourceSuccess}<p class="connection-status" role="status">{conn.sourceSuccess}</p>{/if}

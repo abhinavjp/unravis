@@ -97,6 +97,8 @@ type Source struct {
 }
 
 type SourceInput struct {
+	// ID is an optional stable name for the source (see ValidateSourceID). Empty means a random id is generated, as before.
+	ID                string `json:"id,omitempty"`
 	ConnectionLabel   string `json:"connectionLabel"`
 	Label             string `json:"label"`
 	URI               string `json:"uri"`

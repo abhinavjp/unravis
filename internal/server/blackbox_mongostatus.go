@@ -30,7 +30,7 @@ const (
 	bbMongoStatusTimeout = 5 * time.Second
 	bbMongoStatusMaxIn   = 8 << 10
 	bbMongoScriptMax     = 2 << 10
-	bbMongoNotReported   = "The recorder has not reported on MongoDB yet. If MongoDB is not on this PC, nothing is needed."
+	bbMongoNotReported   = "The recorder has not reported on MongoDB yet. If MongoDB is not on this machine, nothing is needed."
 )
 
 // bbMongoSource rebuilds, for each state word the program may print, the public status that DescribeMongo turns back into that word,

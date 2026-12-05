@@ -346,6 +346,88 @@ finally {
     if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue }
 }
 
+# Get-CompletenessVerdict (ReleaseLib.ps1): a fake tools/completeness/check.mjs in a temp root stands in for the real checker.
+$cvRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('unravis-completeness-selftest-' + [guid]::NewGuid().ToString('N'))
+try {
+    . (Join-Path $PSScriptRoot 'ReleaseLib.ps1')
+    New-Item -ItemType Directory -Force -Path (Join-Path $cvRoot 'tools/completeness') | Out-Null
+    $fake = Join-Path $cvRoot 'tools/completeness/check.mjs'
+    $setFake = { param($code, $stdout, $stderr) Set-Content -LiteralPath $fake -Encoding utf8 -Value "process.stdout.write(JSON.stringify($stdout));process.stderr.write('$stderr');process.exit($code);" }
+    & $setFake 0 '{questions:[]}' ''
+    $v = Get-CompletenessVerdict $cvRoot
+    Assert-That 'completeness: exit 0 is ok' ($v.Ok -eq $true -and $v.Questions.Count -eq 0) $v.Message
+    & $setFake 1 '{questions:[{id:"R1:BL-9",question:"Where is the button?",close:"add a path"}]}' ''
+    $v = Get-CompletenessVerdict $cvRoot
+    Assert-That 'completeness: questions are not ok and are listed' ($v.Ok -eq $false -and $v.Questions.Count -eq 1 -and $v.Message -match 'Where is the button\? \[R1:BL-9\]' -and $v.Message -match 'To close: add a path') $v.Message
+    & $setFake 1 '{questions:[]}' ''
+    $v = Get-CompletenessVerdict $cvRoot
+    Assert-That 'completeness: exit 1 with no question still fails closed' ($v.Ok -eq $false) $v.Message
+    & $setFake 2 '{}' 'bad base ref'
+    $v = Get-CompletenessVerdict $cvRoot
+    Assert-That 'completeness: exit 2 is not ok and says why' ($v.Ok -eq $false -and $v.Message -match 'exit 2' -and $v.Message -match 'bad base ref' -and $v.Message -match 'fail closed') $v.Message
+    $v = Get-CompletenessVerdict $cvRoot 'no-such-node-command-for-selftest'
+    Assert-That 'completeness: node missing is not ok and says why' ($v.Ok -eq $false -and $v.Message -match 'node is not installed') $v.Message
+    $v = Get-CompletenessVerdict (Join-Path $cvRoot 'nowhere')
+    Assert-That 'completeness: a missing checker is not ok' ($v.Ok -eq $false -and $v.Message -match 'is missing') $v.Message
+    $savedUe = $env:UNRAVIS_EXE
+    try {
+        Remove-Item Env:UNRAVIS_EXE -ErrorAction SilentlyContinue
+        Assert-That 'completeness: a tree with no cmd/audit-explorer builds no demo exe' ($null -eq (Get-CompletenessDemoExe $cvRoot))
+        $own = Join-Path $cvRoot 'own-demo.exe'; Set-Content -LiteralPath $own -Value 'x'
+        $env:UNRAVIS_EXE = $own
+        Assert-That 'completeness: a UNRAVIS_EXE that exists is used as it is' ((Get-CompletenessDemoExe $cvRoot) -eq $own)
+        Remove-Item Env:UNRAVIS_EXE -ErrorAction SilentlyContinue
+        & $setFake 0 '{questions:[]}' ''
+        $null = Get-CompletenessVerdict $cvRoot
+        Assert-That 'completeness: the verdict leaves UNRAVIS_EXE as it found it' (-not $env:UNRAVIS_EXE)
+    }
+    finally { if ($null -eq $savedUe) { Remove-Item Env:UNRAVIS_EXE -ErrorAction SilentlyContinue } else { $env:UNRAVIS_EXE = $savedUe } }
+    foreach ($f in 'Promote-Develop.ps1', 'Release.ps1', 'Prepare-WhatsNew.ps1', 'Invoke-RcSlot.ps1') {
+        $text = Get-Content -LiteralPath (Join-Path $PSScriptRoot $f) -Raw
+        $hit = if ($f -eq 'Invoke-RcSlot.ps1') { $text -match 'PromoteCompletenessExit' } else { $text -match 'Get-CompletenessVerdict' }
+        Assert-That "completeness: $f is wired" $hit
+    }
+}
+finally { if (Test-Path -LiteralPath $cvRoot) { Remove-Item -LiteralPath $cvRoot -Recurse -Force -ErrorAction SilentlyContinue } }
+
+# Get-ClickMatrixVerdict (ReleaseLib.ps1): a fake tools/completeness/check-click-matrix.mjs in a temp root stands in for the real one
+# (tools/completeness/test-click-matrix.mjs tests the real one). BBMX-1: a release is refused while the click matrix is missing or red.
+$cmRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('unravis-clickmatrix-selftest-' + [guid]::NewGuid().ToString('N'))
+try {
+    . (Join-Path $PSScriptRoot 'ReleaseLib.ps1')
+    New-Item -ItemType Directory -Force -Path (Join-Path $cmRoot 'tools/completeness') | Out-Null
+    $fakeCm = Join-Path $cmRoot 'tools/completeness/check-click-matrix.mjs'
+    $setFakeCm = { param($code, $stdout, $stderr) Set-Content -LiteralPath $fakeCm -Encoding utf8 -Value "process.stdout.write(JSON.stringify($stdout));process.stderr.write('$stderr');process.exit($code);" }
+    & $setFakeCm 0 '{ok:true,message:"passed"}' ''
+    $v = Get-ClickMatrixVerdict $cmRoot
+    Assert-That 'click matrix: exit 0 is ok' ($v.Ok -eq $true) $v.Message
+    & $setFakeCm 1 '{ok:false,message:"Click matrix (BBMX-1): tools/e2e/specs/bb-click-matrix.spec.ts failed."}' ''
+    $v = Get-ClickMatrixVerdict $cmRoot
+    Assert-That 'click matrix: a red spec is not ok and the reason is listed' ($v.Ok -eq $false -and $v.Message -match 'not green' -and $v.Message -match 'BBMX-1' -and $v.Message -match '(?m)^  1\. ') $v.Message
+    & $setFakeCm 1 '{ok:false,message:"Click matrix (BBMX-1): name an existing Playwright spec or Go test file."}' ''
+    $v = Get-ClickMatrixVerdict $cmRoot
+    Assert-That 'click matrix: a missing spec is not ok' ($v.Ok -eq $false -and $v.Message -match 'existing Playwright spec') $v.Message
+    & $setFakeCm 1 '"not an object"' ''
+    $v = Get-ClickMatrixVerdict $cmRoot
+    Assert-That 'click matrix: an answer with no message still fails closed' ($v.Ok -eq $false) $v.Message
+    & $setFakeCm 2 '{}' 'boom'
+    $v = Get-ClickMatrixVerdict $cmRoot
+    Assert-That 'click matrix: exit 2 is not ok and says why' ($v.Ok -eq $false -and $v.Message -match 'exit 2' -and $v.Message -match 'boom' -and $v.Message -match 'fail closed') $v.Message
+    $v = Get-ClickMatrixVerdict $cmRoot 'no-such-node-command-for-selftest'
+    Assert-That 'click matrix: node missing is not ok and says why' ($v.Ok -eq $false -and $v.Message -match 'node is not installed') $v.Message
+    $v = Get-ClickMatrixVerdict (Join-Path $cmRoot 'nowhere')
+    Assert-That 'click matrix: a missing checker is not ok' ($v.Ok -eq $false -and $v.Message -match 'is missing') $v.Message
+    foreach ($f in 'Promote-Develop.ps1', 'Release.ps1') {
+        $text = Get-Content -LiteralPath (Join-Path $PSScriptRoot $f) -Raw
+        Assert-That "click matrix: $f is wired" ($text -match 'Get-ClickMatrixVerdict')
+    }
+    $promote = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'Promote-Develop.ps1') -Raw
+    Assert-That 'click matrix: a refused promotion exits 7 (the rc slot stops on it)' ($promote -match 'Stop-Here \$clickMatrix\.Message 7')
+    $realCheck = Join-Path $PSScriptRoot '../completeness/check-click-matrix.mjs'
+    Assert-That 'click matrix: the real checker is in the repo' (Test-Path -LiteralPath $realCheck -PathType Leaf)
+}
+finally { if (Test-Path -LiteralPath $cmRoot) { Remove-Item -LiteralPath $cmRoot -Recurse -Force -ErrorAction SilentlyContinue } }
+
 if ($script:failures.Count -gt 0) {
     Write-Host ''
     Write-Host "Release self-test FAILED: $($script:failures.Count) of $($script:checks) check(s)."

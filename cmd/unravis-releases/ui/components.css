@@ -173,7 +173,13 @@ main{padding:24px 28px 110px;max-width:1680px;margin:0 auto}
 .lane .v{font-family:var(--font-mono);font-size:var(--fs-sm);margin:3px 0 4px;font-weight:500}
 .lane .s{font-size:var(--fs-xs)}
 .arrow{align-self:center;color:var(--text-2);text-align:center}
-.streak{display:flex;gap:2px;margin:10px 0 6px}
+.streak{display:flex;gap:2px;margin:0;min-width:0}
+.streak-h{margin:12px 0 6px;font-size:var(--fs-sm);font-weight:600}
+.streak-row{display:grid;grid-template-columns:7.5rem minmax(0,1fr) auto;gap:4px 10px;align-items:center;margin:0 0 7px;font-size:var(--fs-sm)}
+.streak-label{color:var(--text-2)}
+.streak-n{font-variant-numeric:tabular-nums;white-space:nowrap}
+.streak-note{grid-column:2/-1;font-size:var(--fs-xs)}
+.streak-help{font-size:var(--fs-xs);margin:2px 0 10px}
 .streak i{flex:1;height:8px;background:var(--surface-2);border-radius:1px}
 .streak i.on{background:var(--ok)}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:10px 0 0;font-size:var(--fs-sm)}
