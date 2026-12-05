@@ -5,6 +5,7 @@ import { readScreen, runPath, watchBuilt, withPageRetry } from './driver.mjs';
 import { structuralDiff, structuralSignature } from './diff.mjs';
 import { coverDeviations } from './deviations.mjs';
 import { consistencyDiffs } from './consistency.mjs';
+import { loadProto, saveProto } from './cache.mjs';
 import { chromium, contextOptions, digest, forEachConcurrent, imageDependencies, parallelism, prototypePageLimit, sha256, viewports } from './runtime.mjs';
 
 const failure = (kind, built, proto = null) => ({ kind, proto, built, severity: 'FAIL' });
@@ -97,21 +98,33 @@ async function captureBuilt(browser, gate, state, viewport, builtUrl, cache) {
 }
 
 export async function captureState(browser, gate, state, { theme, viewport }, directory, builtUrl, images, header,
-  { missingBuilt, pairs, prototypePage } = {}) {
+  { missingBuilt, pairs, prototypePage, protoCache } = {}) {
+  const clock = performance.now();
   const themed = { ...state, fixture: { ...state.fixture, theme } };
   // Each capture lane drives one page at a time. A cached built prefix then
   // leaves the whole lane available for the next prototype replay.
-  const prototype = await captureSide(browser, 'proto', gate, themed, viewport, builtUrl, prototypePage);
+  // A cached prototype side is a pure function of the prototype bytes and the prototype-side code (see cache.mjs), so a hit replays no page at all.
+  let prototype = protoCache ? await loadProto(protoCache, state, { theme, viewport }).then((value) => value && { value }) : null;
+  const cache = !protoCache ? 'off' : prototype ? 'hit' : 'miss';
+  prototype ??= await captureSide(browser, 'proto', gate, themed, viewport, builtUrl, prototypePage);
+  // Only a clean capture is worth keeping: a tooling error or missing step may be the test PC, not the prototype.
+  if (cache === 'miss' && !prototype.toolingError && !prototype.value.result.missing) {
+    prototype = { value: await saveProto(protoCache, state, { theme, viewport }, prototype.value) };
+  }
+  const protoMs = performance.now() - clock;
   let implementation = await captureBuilt(browser, gate, themed, viewport, builtUrl, missingBuilt);
   // Windows can run out of socket buffers while many pages load at once (net::ERR_NO_BUFFER_SPACE): that is the test PC, not the app, so such a capture is taken again.
   for (let again = 0; again < 2 && implementation.value?.diagnostics?.requests?.some((request) => /ERR_NO_BUFFER_SPACE|ERR_INSUFFICIENT_RESOURCES|ERR_ADDRESS_IN_USE/.test(request.error ?? '')); again += 1)
     implementation = await captureBuilt(browser, gate, themed, viewport, builtUrl, missingBuilt);
+  const builtMs = performance.now() - clock - protoMs;
+  // Lane time in milliseconds; captureBatch sums it into the report and strips it from the state.
+  const timing = () => ({ protoMs, builtMs, diffMs: performance.now() - clock - protoMs - builtMs, cache });
   const common = { id: state.id, title: state.signature.title, screenId: state.signature.screenId, kind: state.kind,
     fixture: state.fixture, path: state.path, viewport, theme };
   const diffs = [];
   if (prototype.toolingError) diffs.push(failure('prototype tooling error', null, prototype.toolingError));
   if (implementation.toolingError) diffs.push(failure('built tooling error', implementation.toolingError));
-  if (diffs.length) return { ...common, status: 'TOOLING-ERROR', diffs, shots: {} };
+  if (diffs.length) return { ...common, status: 'TOOLING-ERROR', diffs, shots: {}, timing: timing() };
   const proto = prototype.value;
   const built = implementation.value;
   diffs.push(...structuralDiff(proto.snapshot, built.snapshot));
@@ -153,10 +166,10 @@ export async function captureState(browser, gate, state, { theme, viewport }, di
   const status = proto.result.missing || built.result.missing && !limit ? 'MISSING' : built.result.unreproducible && !limit ? 'UNREPRODUCIBLE' :
     diffs.some(({ severity }) => severity === 'FAIL') ? 'FAIL' : 'PASS';
   return { ...common, status, structure: { proto: structuralSignature(proto.snapshot), built: structuralSignature(built.snapshot) },
-    diffs, pixel, shots, diagnostics: built.diagnostics, builtReplayFrom: implementation.replayFrom, protoHash, builtHash, pairHash };
+    diffs, pixel, shots, diagnostics: built.diagnostics, builtReplayFrom: implementation.replayFrom, protoHash, builtHash, pairHash, timing: timing() };
 }
 
-async function captureJobs(browser, gate, jobs, { lanes, directory, builtUrl }, accept) {
+async function captureJobs(browser, gate, jobs, { lanes, directory, builtUrl, protoCache }, accept) {
   const images = await imageDependencies();
   const headers = await pairHeaders(browser, images.PNG, [...new Set(jobs.map(({ viewport }) => viewport))]);
   const missingBuilt = gate.hooks.cacheMissingBuilt ? new Map() : undefined;
@@ -166,7 +179,7 @@ async function captureJobs(browser, gate, jobs, { lanes, directory, builtUrl }, 
   try {
     await forEachConcurrent(jobs, lanes, async ({ index, state, theme, viewport }, _, lane) => {
       const result = await captureState(browser, gate, state, { theme, viewport }, directory, builtUrl, images,
-        headers.get(viewport), { missingBuilt, pairs, prototypePage: prototypePages[lane] });
+        headers.get(viewport), { missingBuilt, pairs, prototypePage: prototypePages[lane], protoCache });
       accept(index, result);
     });
   } finally {
@@ -174,7 +187,7 @@ async function captureJobs(browser, gate, jobs, { lanes, directory, builtUrl }, 
   }
 }
 
-export async function captureBatch(browser, gate, jobs, { moduleUrl, directory, builtUrl, progress = () => {} }) {
+export async function captureBatch(browser, gate, jobs, { moduleUrl, directory, builtUrl, protoCache, stats, progress = () => {} }) {
   if (!jobs.length) return [];
   const indexed = jobs.map((job, index) => ({ ...job, index }));
   const groups = Map.groupBy(indexed, ({ state, theme, viewport }) => digest([state.fixture, theme, viewport]));
@@ -182,12 +195,18 @@ export async function captureBatch(browser, gate, jobs, { moduleUrl, directory, 
   const count = moduleUrl ? Math.min(4, lanes, groups.size) : 1;
   const results = [];
   let completed = 0;
-  const accept = (index, result) => {
+  const accept = (index, { timing, ...result }) => {
+    if (stats && timing) {
+      stats.protoMs += timing.protoMs;
+      stats.builtMs += timing.builtMs;
+      stats.diffMs += timing.diffMs;
+      stats.cache[timing.cache]++;
+    }
     results[index] = result;
     if (++completed % 250 === 0) progress(completed, jobs.length);
   };
   if (count === 1) {
-    await captureJobs(browser, gate, indexed, { directory, builtUrl, lanes }, accept);
+    await captureJobs(browser, gate, indexed, { directory, builtUrl, lanes, protoCache }, accept);
     return results;
   }
   // Keep a fixture and capture dimension together so a worker can reuse its
@@ -202,7 +221,7 @@ export async function captureBatch(browser, gate, jobs, { moduleUrl, directory, 
     await Promise.all(assignments.map((batch, index) => new Promise((resolve, reject) => {
       const workerLanes = Math.floor(lanes / count) + Number(index < lanes % count);
       const worker = new Worker(new URL(import.meta.url), {
-        workerData: { captureAssignment: batch, moduleUrl, directory, builtUrl, lanes: workerLanes }
+        workerData: { captureAssignment: batch, moduleUrl, directory, builtUrl, protoCache, lanes: workerLanes }
       });
       active.push(worker);
       worker.on('message', ({ index, result }) => accept(index, result));

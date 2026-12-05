@@ -65,3 +65,6 @@ Thumbs.db
 /tools/remote/*.env
 /tools/remote/.env
 /.unravis-remote/
+
+# Build-fidelity gate prototype-side cache (content-addressed, safe to delete)
+/.fidelity-cache/

@@ -1,6 +1,7 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { verdictKey } from './verdicts.mjs';
+import { changedMask, copyInto, deltaStates } from './incremental.mjs';
 import { forEachConcurrent, parallelism, writeJson } from './runtime.mjs';
 
 const escape = (value) => String(value ?? '').replace(/[&<>"']/g, (character) => ({
@@ -21,16 +22,23 @@ function metadata(report) {
     ' | caps ' + report.capsHit.length + ' | TOOLING-ERROR ' + (counts['tooling-error'] ?? 0) +
     ' | pairs ' + (counts.pairs ?? 0) + ' | sheets ' + Object.keys(report.sheets ?? {}).length +
     ' | not exercised ' + counts.notExercised.reduce((sum, row) => sum + row.count, 0) +
+    (counts.reused !== undefined ? ' | reused ' + counts.reused + ' | recaptured ' + counts.recaptured : '') +
     (report.incomplete ? ' | INCOMPLETE' : '');
 }
 
+// Stage times are lane seconds for capture and diff (summed over parallel lanes, so they can exceed the wall clock); totalS is wall clock.
+export const timingLine = (report) => report.timing ? 'Timing: enumerate ' + report.timing.enumerateS + ' s | prototype capture ' +
+  report.timing.captureProtoS + ' s | built capture ' + report.timing.captureBuiltS + ' s | diff ' + report.timing.diffS +
+  ' s | report ' + report.timing.reportS + ' s | total ' + report.timing.totalS + ' s (capture and diff are summed over lanes)' : '';
+
 export function printSummary(report, directory, issues = []) {
   console.log(metadata(report));
+  if (report.timing) console.log(timingLine(report));
   for (const reason of issues) console.log('Not ready: ' + reason);
   console.log('Report: ' + path.join(directory, 'report.html'));
 }
 
-export async function writeSheets(directory, report) {
+export async function writeSheets(directory, report, delta) {
   await mkdir(path.join(directory, 'sheets'), { recursive: true });
   const groups = Map.groupBy(report.states, (state) => state.screenId);
   const coveredCounts = new Map();
@@ -64,7 +72,70 @@ export async function writeSheets(directory, report) {
         '<p>No comparison images captured.</p>') + '</html>';
     await writeFile(path.join(directory, file), html);
   });
+  report.delta = await writeDelta(directory, report, delta);
   return sheets;
+}
+
+// What a reviewer reads instead of every pair: states with no verdict after carry-over, and carried ones whose pair visibly moved.
+async function writeDelta(directory, report, delta) {
+  const head = '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+    '<title>Delta review</title><style>body{max-width:100rem;margin:auto;padding:1rem;font:1rem system-ui}' +
+    'article{border:1px solid #a8b2c1;border-radius:.5rem;padding:1rem;margin:1rem 0}.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem}' +
+    'figure{margin:0}img{max-width:100%;height:auto;display:block}@media(max-width:900px){.three{grid-template-columns:minmax(0,1fr)}}</style>' +
+    '<p><a href="report.html">Fidelity report</a></p><h1>Delta review</h1>';
+  const page = (body) => writeFile(path.join(directory, 'delta.html'), head + body + '</html>');
+  if (!delta?.baseline) {
+    await page('<p>No baseline run was used, so there is no delta. Review the sheets and pairs in the full report.</p>');
+    return { file: 'delta.html', states: null };
+  }
+  const { verdicts, baseline, images } = delta;
+  const states = deltaStates(report, verdicts, baseline.report.states);
+  if (!states.length) {
+    await page('<p>No state changed visibly.</p>');
+    return { file: 'delta.html', states: 0 };
+  }
+  const prior = new Map(baseline.report.states.map((state) => [verdictKey(state), state]));
+  await mkdir(path.join(directory, 'delta'), { recursive: true });
+  const cards = [];
+  await forEachConcurrent(states, parallelism, async (state, index) => {
+    const old = prior.get(verdictKey(state));
+    const name = 'delta/' + state.id + '-' + state.theme + '-' + state.viewport;
+    const figures = [];
+    let note = old ? '' : 'New state: it has no baseline pair. ';
+    if (old?.shots?.pair && !state.reused) {
+      await copyInto(path.join(baseline.directory, old.shots.pair), path.join(directory, name + '-baseline.png')).catch((error) => {
+        if (error.code !== 'ENOENT') throw error;
+      });
+      figures.push(fig('Baseline pair', name + '-baseline.png'));
+    } else if (old?.shots?.pair) {
+      figures.push(fig('Baseline pair (reused, same file)', state.shots.pair));
+    }
+    figures.push(fig('New pair', state.shots.pair));
+    if (old?.shots?.pair && images) {
+      try {
+        const [before, after] = await Promise.all([readFile(path.join(baseline.directory, old.shots.pair)), readFile(path.join(directory, state.shots.pair))]);
+        const left = images.PNG.sync.read(before);
+        const right = images.PNG.sync.read(after);
+        if (left.width !== right.width || left.height !== right.height) note += 'Pair size changed, so there is no mask. ';
+        else {
+          const mask = changedMask(left, right);
+          const png = new images.PNG({ width: mask.width, height: mask.height });
+          mask.data.copy(png.data);
+          await writeFile(path.join(directory, name + '-mask.png'), images.PNG.sync.write(png, { deflateLevel: 1, filterType: 1 }));
+          figures.push(fig('Changed pixels (' + mask.changed + ')', name + '-mask.png'));
+        }
+      } catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+        note += 'A pair file is missing, so there is no mask. ';
+      }
+    }
+    const verdict = verdicts[verdictKey(state)];
+    cards[index] = '<article><h2>' + escape(state.title || state.id) + '</h2><p>' + escape(wordPath(state.path)) + '</p><p>' +
+      escape([state.id, state.theme, state.viewport + ' px', JSON.stringify(state.fixture)].join(' · ')) + '</p>' +
+      '<p>' + escape(note + (verdict?.carried ? 'Verdict carried as ' + verdict.carried + '.' : 'No verdict yet.')) + '</p><div class="three">' + figures.join('') + '</div></article>';
+  });
+  await page('<p>' + states.length + ' states to read.</p>' + cards.join('\n'));
+  return { file: 'delta.html', states: states.length };
 }
 
 const deviationLines = (report) => (report.deviations ?? []).map(({ id, note, approved, states }) =>
@@ -117,11 +188,13 @@ export async function writeReports(directory, report, verdicts) {
     'details{padding:.4rem 0}summary{cursor:pointer}.verdict{border:1px solid #a8b2c1;padding:.6rem;margin-top:.6rem}' +
     '@media(max-width:600px){.shots,.evidence{grid-template-columns:minmax(0,1fr)}}' +
     '</style><h1>' + escape(title) + '</h1><p>' + escape(metadata(report)) + '</p>' +
+    (report.timing ? '<p>' + escape(timingLine(report)) + '</p>' : '') +
+    (report.delta ? '<p><a href="' + escape(report.delta.file) + '">Delta review</a></p>' : '') +
     (sheetLinks ? '<details open><summary>Review sheets</summary><ul>' + sheetLinks + '</ul></details>' : '') +
     deviationHtml(report) + '<h2>Capture coverage</h2><ul>' + coverageLines.map((line) => '<li>' + escape(line) + '</li>').join('') + '</ul>' +
     '<details><summary>Coverage details</summary><pre>' + escape(stringify(coverage)) + '</pre>' +
     '<p><a href="report.json">Full paths, uncovered controls, and covering state IDs</a></p></details>' + cards + '</html>';
-  const md = ['# ' + title, metadata(report), ...deviationLines(report), ...skips, '## Capture coverage', ...coverageLines,
+  const md = ['# ' + title, metadata(report), ...(report.timing ? [timingLine(report)] : []), ...deviationLines(report), ...skips, '## Capture coverage', ...coverageLines,
     JSON.stringify(coverage, null, 2), '[Full paths, uncovered controls, and covering state IDs](report.json)'];
   for (const state of sorted) {
     const verdict = verdicts[verdictKey(state)];
