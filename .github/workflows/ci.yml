@@ -9,7 +9,7 @@ name: CI
 # still has to pass before a merge. What changed is only how the work is laid out:
 #   changes     decides whether the pull request touches only notes (docs outside docs/user, .forge, root *.md).
 #               Notes-only pull requests skip the heavy jobs and the gate still passes. Anything else, a
-#               push to master and a manual run always run everything.
+#               push to master runs everything unless a full CI run already proved the same tree (docs/ci/TREE-GREEN.md).
 #   web         web install, type check, tests, build, and the committed-build check (BL-031).
 #   go-tests    `go test ./...` split in 4 shards that run side by side (tools/ci/shard-go-packages.mjs).
 #               Every package is in exactly one shard; the split is computed from `go list ./...`.
@@ -80,12 +80,14 @@ jobs:
     timeout-minutes: 8
     permissions:
       contents: read
-      actions: read # impact-base.mjs lists the runs of this workflow to find the last green develop run
+      actions: read # impact-base.mjs and tree-green.mjs read previous runs
     outputs:
       code: ${{ steps.filter.outputs.code }}
       selected: ${{ steps.impact.outputs.selected }}
       run_go: ${{ steps.impact.outputs.run_go }}
       packages: ${{ steps.impact.outputs.packages }}
+      reuse: ${{ steps.tree_green.outputs.reuse }}
+      proof_run: ${{ steps.tree_green.outputs.proof_run }}
     steps:
       - name: Check out the code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -141,7 +143,7 @@ jobs:
             echo "### Full run (no impact selection)" >> "$GITHUB_STEP_SUMMARY"; echo "$1" >> "$GITHUB_STEP_SUMMARY"
             echo "Full run: $1"
           }
-          if [ "$GITHUB_EVENT_NAME" != "push" ] || [ "$GITHUB_REF" != "refs/heads/develop" ]; then full "not a push to develop (master, promotion, nightly and manual runs are always full)"; exit 0; fi
+          if [ "$GITHUB_EVENT_NAME" != "push" ] || [ "$GITHUB_REF" != "refs/heads/develop" ]; then full "not a push to develop"; exit 0; fi
           base_out="${RUNNER_TEMP}/base.out"; GITHUB_OUTPUT="$base_out" node tools/ci/impact-base.mjs || true
           base="$(sed -n 's/^base=//p' "$base_out" 2>/dev/null | head -n1)"
           reason="$(sed -n 's/^base_reason=//p' "$base_out" 2>/dev/null | head -n1)"
@@ -151,6 +153,25 @@ jobs:
           { echo "selected=true"; cat "$out"; } >> "$GITHUB_OUTPUT"
           echo "Base: $reason" >> "$GITHUB_STEP_SUMMARY"
           echo "Selection ON: base $base ($reason)"
+
+      - name: Look for a green CI tree proof
+        id: tree_green
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CI_PUSH_BEFORE: ${{ github.event.before }}
+          CI_DISABLE_TREE_REUSE: ${{ vars.CI_DISABLE_TREE_REUSE }}
+        run: |
+          reuse=false
+          if answer="$(node tools/ci/tree-green.mjs lookup)" &&
+             proof="$(jq -er 'select(.reuse == true) | .proof_run | strings' <<< "$answer")" &&
+             [[ "$proof" =~ ^[1-9][0-9]{0,19}$ ]]; then
+            echo "proof_run=$proof" >> "$GITHUB_OUTPUT"
+            reuse=true
+          fi
+          echo "reuse=$reuse" >> "$GITHUB_OUTPUT"
+          printf 'CI tree proof: %s\n' "${answer:-lookup unavailable}"
 
       # The nightly safety net: with the full history, check the selection rules against real commits and the tests' reads outside their folder.
       - name: Impact safety net (nightly only)
@@ -168,7 +189,7 @@ jobs:
 
   web:
     needs: changes
-    if: ${{ needs.changes.outputs.code == 'true' }}
+    if: ${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.reuse != 'true' }}
     runs-on: windows-2022
     timeout-minutes: 30
     steps:
@@ -228,7 +249,7 @@ jobs:
     # On a push to develop the shard count and the package list come from the impact selection (docs/ci/IMPACT-SELECTION.md); every other run is 4 shards of everything.
     name: go-tests (${{ matrix.shard }}/4)
     needs: changes
-    if: ${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.run_go == 'true' }}
+    if: ${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.run_go == 'true' && needs.changes.outputs.reuse != 'true' }}
     runs-on: windows-2022
     timeout-minutes: 40
     strategy:
@@ -294,7 +315,7 @@ jobs:
   package:
     # The single exe build and the screenshot compare/regeneration that consumes it.
     needs: changes
-    if: ${{ needs.changes.outputs.code == 'true' }}
+    if: ${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.reuse != 'true' }}
     runs-on: windows-2022
     timeout-minutes: 40
     steps:
@@ -432,7 +453,7 @@ jobs:
   package-checks:
     # Independent source checks and screenshot-tool tests; no exe build is needed.
     needs: changes
-    if: ${{ needs.changes.outputs.code == 'true' }}
+    if: ${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.reuse != 'true' }}
     runs-on: windows-2022
     timeout-minutes: 40
     steps:
@@ -535,15 +556,14 @@ jobs:
 
   build:
     # THE REQUIRED CHECK. Branch protection asks for a check named `build`; keep this job id and no `name:`.
-    # It passes when every heavy job passed, or when the changes job found only notes and the heavy jobs were skipped.
-    # It never skips itself, so a failed, cancelled or missing heavy job always fails it.
-    needs: [changes, web, go-tests, go-race, package, package-checks]
+    # The usual gate covers web, Go and package jobs. Reuse also requires the other heavy jobs to have skipped.
+    needs: [changes, web, go-tests, go-race, package, package-checks, desktop-sidecar, linux-lint, linux-tests, linux-gates, powershell-syntax]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: read
-      actions: read # the scope-audit step reads the logs of this run's failed jobs
+      actions: read # re-verify the source proof and read failed job logs for the scope audit
     env:
       CHANGES: ${{ needs.changes.result }}
       CODE: ${{ needs.changes.outputs.code }}
@@ -552,12 +572,18 @@ jobs:
       GO_RACE: ${{ needs.go-race.result }}
       PACKAGE: ${{ needs.package.result }}
       PACKAGE_CHECKS: ${{ needs.package-checks.result }}
+      DESKTOP_SIDECAR: ${{ needs.desktop-sidecar.result }}
+      LINUX_LINT: ${{ needs.linux-lint.result }}
+      LINUX_TESTS: ${{ needs.linux-tests.result }}
+      LINUX_GATES: ${{ needs.linux-gates.result }}
+      POWERSHELL_SYNTAX: ${{ needs.powershell-syntax.result }}
       RUN_GO: ${{ needs.changes.outputs.run_go }}
+      REUSE: ${{ needs.changes.outputs.reuse }}
     steps:
       - name: Every gate passed
         shell: bash
         run: |
-          echo "changes=$CHANGES code=$CODE run_go=$RUN_GO web=$WEB go-tests=$GO_TESTS go-race=$GO_RACE package=$PACKAGE package-checks=$PACKAGE_CHECKS"
+          echo "changes=$CHANGES code=$CODE run_go=$RUN_GO reuse=$REUSE web=$WEB go-tests=$GO_TESTS go-race=$GO_RACE package=$PACKAGE package-checks=$PACKAGE_CHECKS desktop-sidecar=$DESKTOP_SIDECAR linux-lint=$LINUX_LINT linux-tests=$LINUX_TESTS linux-gates=$LINUX_GATES powershell-syntax=$POWERSHELL_SYNTAX"
           if [ "$CHANGES" != "success" ]; then echo "::error::The changes job did not succeed ($CHANGES)."; exit 1; fi
           if [ "$CODE" = "true" ]; then want=success; elif [ "$CODE" = "false" ]; then want=skipped; else echo "::error::The changes job gave no answer (code='$CODE')."; exit 1; fi
           # The Go test jobs are skipped on a selected push to develop when no package is impacted (run_go=false); then "skipped" is the right answer for them.
@@ -565,8 +591,13 @@ jobs:
           if [ "$CODE" = "true" ]; then
             if [ "$RUN_GO" = "true" ]; then wantgo=success; elif [ "$RUN_GO" = "false" ]; then wantgo=skipped; else echo "::error::The changes job gave no run_go answer ('$RUN_GO')."; exit 1; fi
           fi
+          extra=()
+          if [ "$REUSE" = "true" ]; then
+            want=skipped; wantgo=skipped
+            extra=("desktop-sidecar=$DESKTOP_SIDECAR:skipped" "linux-lint=$LINUX_LINT:skipped" "linux-tests=$LINUX_TESTS:skipped" "linux-gates=$LINUX_GATES:success" "powershell-syntax=$POWERSHELL_SYNTAX:skipped")
+          fi
           bad=0
-          for pair in "web=$WEB:$want" "go-tests=$GO_TESTS:$wantgo" "go-race=$GO_RACE:$wantgo" "package=$PACKAGE:$want" "package-checks=$PACKAGE_CHECKS:$want"; do
+          for pair in "web=$WEB:$want" "go-tests=$GO_TESTS:$wantgo" "go-race=$GO_RACE:$wantgo" "package=$PACKAGE:$want" "package-checks=$PACKAGE_CHECKS:$want" "${extra[@]}"; do
             w="${pair##*:}"; pair="${pair%:*}"
             if [ "${pair#*=}" != "$w" ]; then echo "::error::${pair%%=*} is ${pair#*=}, expected $w."; bad=1; fi
           done
@@ -599,14 +630,56 @@ jobs:
           base="$(sed -n 's/^base=//p' "$base_out" 2>/dev/null | head -n1)"
           node tools/ci/scope-audit.mjs --base "$base" --head HEAD --logs failed.log --report scope-audit.json
 
+      - name: Check out the CI proof tree
+        if: ${{ needs.changes.outputs.reuse == 'true' || (github.run_attempt == '1' && (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && needs.changes.outputs.code == 'true' && needs.changes.outputs.run_go == 'true' && needs.changes.outputs.selected == 'false') }}
+        id: tree_checkout
+        continue-on-error: ${{ needs.changes.outputs.reuse != 'true' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          # Re-verification fetches the PR head and its history from origin.
+          persist-credentials: ${{ needs.changes.outputs.reuse == 'true' }}
+
+      - name: Verify reused CI or write full CI tree proof
+        if: ${{ steps.tree_checkout.outcome == 'success' }}
+        id: tree_proof
+        continue-on-error: ${{ needs.changes.outputs.reuse != 'true' }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CI_PUSH_BEFORE: ${{ github.event.before }}
+          CI_DISABLE_TREE_REUSE: ${{ vars.CI_DISABLE_TREE_REUSE }}
+          CI_REUSE: ${{ needs.changes.outputs.reuse }}
+          CI_PROOF_RUN: ${{ needs.changes.outputs.proof_run }}
+          CI_NEEDS: ${{ toJSON(needs) }}
+        run: node tools/ci/tree-green.mjs verify-and-write
+
+      - name: Upload the CI tree proof
+        if: ${{ steps.tree_proof.outputs.written == 'true' }}
+        id: tree_upload
+        continue-on-error: ${{ needs.changes.outputs.reuse != 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tree-proof
+          path: ${{ runner.temp }}/tree-proof.json
+          if-no-files-found: error
+          retention-days: 14
+          overwrite: true
+
+      - name: Require a receipt for reused CI
+        if: ${{ needs.changes.outputs.reuse == 'true' && steps.tree_upload.outcome != 'success' }}
+        run: |
+          echo "::error::Reused CI requires a verified tree proof artifact."
+          exit 1
+
   desktop-sidecar:
     # BL-330. The Windows-only tests of the desktop sidecar's pipe code (internal/pipesec: first instance, full instance pool,
     # logon-SID DACL, remote reject, peer and server checks). Later sidecar items (BL-301 and on) add their packages here.
     # Also builds with the `e2e` tag, which only tests use, so that variant cannot rot.
     # Matrix windows-2022 and windows-2025 for the pipe tests, as spec 08 D2 says. The go-tests shards of the `build` gate also run these tests (go test ./...).
-    # RV-CI-1: skipped for a notes-only pull request, like the jobs above. Not part of `build`'s needs and not a required check, so a skip blocks nothing.
+    # RV-CI-1: build expects this job to be skipped on a notes-only pull request.
     needs: changes
-    if: ${{ needs.changes.outputs.code == 'true' }}
+    if: ${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.reuse != 'true' }}
     strategy:
       fail-fast: false
       matrix:
@@ -700,7 +773,7 @@ jobs:
     # The web checks are not repeated here: the `web` job above runs the same four commands (install, type check, tests, build).
     # RV-CI-1: skipped for a notes-only pull request (the `changes` job).
     needs: changes
-    if: ${{ needs.changes.outputs.code == 'true' }}
+    if: ${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.reuse != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -800,6 +873,10 @@ jobs:
               echo "No usable previous head ($before); linting against the merge base with origin/master."
               golangci-lint run
             fi
+          elif [ "${{ github.event_name }}" = "pull_request" ] && [ "${LOCAL_CI_RUNNER:-}" != "true" ]; then
+            # Use the tested merge's base even if origin/master advances while this run is queued.
+            base="$(git rev-parse --verify HEAD^1)" || exit 1
+            golangci-lint run --new-from-rev="$base"
           else
             golangci-lint run
           fi
@@ -807,12 +884,15 @@ jobs:
       - name: Go - tests of the failure comparer
         run: node tools/ci/test-compare.mjs
 
+      - name: CI tree proof self-test
+        run: node tools/ci/test-tree-green.mjs
+
   # The Linux Go tests (CGO off, coverage profile), in 4 shards that run side by side. The shards use the same package split and weights file as
   # go-race (a Linux run of the same tests), so each shard takes about a quarter of what the single linux-gates run took.
   linux-tests:
     name: linux-tests (${{ matrix.shard }}/4)
     needs: changes
-    if: ${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.run_go == 'true' }}
+    if: ${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.run_go == 'true' && needs.changes.outputs.reuse != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -883,7 +963,7 @@ jobs:
 
   linux-gates:
     # REQUIRED CHECK on master (BL-745), next to `build`: keep this job id and no `name:`. Like `build` it never skips itself: it passes when
-    # lint and every Linux test shard passed, or when the changes job found only notes and they were skipped.
+    # lint and every Linux test shard passed, or the skips are accounted for by changes. Build verifies any reuse.
     needs: [changes, linux-lint, linux-tests]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
@@ -894,6 +974,7 @@ jobs:
       LINT: ${{ needs.linux-lint.result }}
       TESTS: ${{ needs.linux-tests.result }}
       RUN_GO: ${{ needs.changes.outputs.run_go }}
+      REUSE: ${{ needs.changes.outputs.reuse }}
     steps:
       - name: Every Linux gate passed
         shell: bash
@@ -906,6 +987,7 @@ jobs:
           if [ "$CODE" = "true" ]; then
             if [ "$RUN_GO" = "true" ]; then wanttests=success; elif [ "$RUN_GO" = "false" ]; then wanttests=skipped; else echo "::error::The changes job gave no run_go answer ('$RUN_GO')."; exit 1; fi
           fi
+          if [ "$REUSE" = "true" ]; then want=skipped; wanttests=skipped; fi
           bad=0
           for pair in "linux-lint=$LINT:$want" "linux-tests=$TESTS:$wanttests"; do
             w="${pair##*:}"; pair="${pair%:*}"
@@ -926,7 +1008,7 @@ jobs:
     # The weights only balance the load; a missing or stale number makes a shard slower, it never drops a package.
     name: go-race (${{ matrix.shard }}/4)
     needs: changes
-    if: ${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.run_go == 'true' }}
+    if: ${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.run_go == 'true' && needs.changes.outputs.reuse != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -1026,9 +1108,9 @@ jobs:
     # The release and install scripts are PowerShell nobody can run on every push. This at least proves each one parses:
     # in PowerShell 7 (release scripts) and in Windows PowerShell 5.1 (tools/dev, which must run on a stock PC).
     # RV-CI-1: skipped for a notes-only pull request. A changed .ps1 file is never notes (the `changes` job counts every path outside
-    # .forge/, docs/, root *.md, LICENSE and NOTICE as code), so a script change still runs this job. Not a required check.
+    # .forge/, docs/, root *.md, LICENSE and NOTICE as code), so a script change still runs this job. Build checks its result.
     needs: changes
-    if: ${{ needs.changes.outputs.code == 'true' }}
+    if: ${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.reuse != 'true' }}
     runs-on: windows-2022
     timeout-minutes: 10
     steps:
