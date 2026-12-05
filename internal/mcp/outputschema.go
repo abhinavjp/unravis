@@ -68,10 +68,15 @@ var stableTypes = map[string]map[string]any{
 		"start": jsonType("string"), "end": jsonType("string"), "bucketSeconds": jsonType("integer"), "intervalSeconds": jsonType("integer"), "samples": jsonType("integer"),
 		"first": jsonType("string", "null"), "last": jsonType("string", "null"), "lines": jsonType("array"), "groups": jsonType("array"), "processes": jsonType("array"),
 		"state": jsonType("object"), "truncated": jsonType("boolean"), "read": jsonType("object"), "note": jsonType("string"),
+		"id": jsonType("string"), "hostName": jsonType("string"), "gaps": jsonType("array"), "timeZone": jsonType("string"),
+	},
+	"blackbox_get_coverage": {
+		"now": jsonType("string"), "staleAfterSeconds": jsonType("integer"), "timeZone": jsonType("string"), "items": jsonType("array"), "note": jsonType("string"),
 	},
 	"blackbox_get_events": {
 		"start": jsonType("string"), "end": jsonType("string"), "eventIds": jsonType("array"), "dumps": jsonType("array"), "gaps": jsonType("array"), "markers": jsonType("array"),
 		"hostBreaks": jsonType("array"), "state": jsonType("object"), "read": jsonType("object"), "note": jsonType("string"),
+		"id": jsonType("string"), "hostName": jsonType("string"), "timeZone": jsonType("string"),
 	},
 	"blackbox_list_items": {"areas": jsonType("array"), "note": jsonType("string")},
 	"blackbox_get_record": {

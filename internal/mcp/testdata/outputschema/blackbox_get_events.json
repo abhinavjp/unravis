@@ -2,8 +2,10 @@
   "additionalProperties": true,
   "else": {
     "required": [
+      "id",
       "start",
       "end",
+      "timeZone",
       "eventIds",
       "dumps",
       "gaps",
@@ -71,6 +73,12 @@
     "hostBreaks": {
       "type": "array"
     },
+    "hostName": {
+      "type": "string"
+    },
+    "id": {
+      "type": "string"
+    },
     "markers": {
       "type": "array"
     },
@@ -94,6 +102,9 @@
     },
     "state": {
       "type": "object"
+    },
+    "timeZone": {
+      "type": "string"
     },
     "tool": {
       "const": "blackbox_get_events",

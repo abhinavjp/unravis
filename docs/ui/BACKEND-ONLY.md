@@ -20,7 +20,7 @@ The endpoint is not switched off. There is no general off-by-default flag mechan
 
 ## Not backend-only, but unreached from the command line and MCP
 
-Seven Blackbox routes have a UI but no command or MCP tool yet; they are tracked as "gap N" in `internal/clicore/cmdtree/blackbox_routes_parity_test.go` (`blackboxRouteMap`). Three MCP tools (`blackbox_get_status`, `blackbox_get_series`, `blackbox_get_events`) have no command-line twin. These are parity gaps, not missing UI, so they stay out of this list.
+Seven Blackbox routes have a UI but no command or MCP tool yet; they are tracked as "gap N" in `internal/clicore/cmdtree/blackbox_routes_parity_test.go` (`blackboxRouteMap`). The four MCP tools (`blackbox_get_status`, `blackbox_get_series`, `blackbox_get_events`, `blackbox_get_coverage`) have the command-line twins `unravis blackbox status`, `series`, `events` and `coverage` (BL-961, BL-963). These are parity gaps, not missing UI, so they stay out of this list.
 
 ## Split features waiting on a part
 
