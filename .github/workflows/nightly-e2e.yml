@@ -1,7 +1,8 @@
 name: Nightly e2e
 
-# BL-030. The Playwright e2e suite in tools/e2e (about 850 tests) against the demo app, on Linux, in 4 shards (`playwright test --shard=N/4`,
-# one runner each, every spec file in exactly one shard). It used to be one 19 to 31 minute job; it is NOT a check on
+# BL-030. The Playwright e2e suite in tools/e2e (about 1,250 tests) against the demo app, on Linux, in 4 shards.
+# tools/ci/shard-e2e-specs.mjs balances the shards by spec-file time (one runner each, every spec file in exactly one shard).
+# It used to be one 19 to 31 minute job; it is NOT a check on
 # every pull request: it runs each night, by hand (Actions, Nightly e2e, Run workflow; "grep" runs only the tests whose title matches),
 # and on pull requests that change this file or the compare tool. The job fails on any test that fails and is not listed in
 # tools/ci/e2e-linux-known-failures.txt (see tools/ci/compare-e2e-failures.mjs). The list is empty today: keep it that way.
@@ -65,6 +66,9 @@ jobs:
             tools/uiaudit/package-lock.json
             web/package-lock.json
 
+      - name: Check the e2e shard plan
+        run: node tools/ci/shard-e2e-specs.mjs --check --of 4
+
       - name: Build the web files from the current source
         # Pull requests into develop do not commit web/dist (docs/pipeline/dist-on-promotion.md), and the demo exe embeds it when it is built.
         # Without this step the suite would test the last promoted UI. The files are built in the working copy only and never committed.
@@ -97,10 +101,12 @@ jobs:
         continue-on-error: true
         run: |
           mkdir -p report
+          files="$(node ../ci/shard-e2e-specs.mjs --shard "${{ matrix.shard }}" --of 4)"
+          mapfile -t specs <<< "$files"
           if [ -n "$GREP" ]; then
-            npx playwright test --trace off --shard=${{ matrix.shard }}/4 --grep "$GREP"
+            npx playwright test --trace off --grep "$GREP" --pass-with-no-tests "${specs[@]}"
           else
-            npx playwright test --trace off --shard=${{ matrix.shard }}/4
+            npx playwright test --trace off "${specs[@]}"
           fi
 
       - name: Upload the report

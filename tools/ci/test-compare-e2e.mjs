@@ -112,14 +112,20 @@ assert.equal(res.status, 2, 'the same report twice (a shard counted double, anot
 res = spawnSync(process.execPath, [tool, '--json', '--baseline', empty], { encoding: 'utf8' });
 assert.equal(res.status, 2, '--json with no file is a usage error');
 
-// The wiring of .github/workflows/nightly-e2e.yml: the matrix, the --shard argument and the verdict must name the same number of shards.
+// The nightly matrix, the spec shard planner and the verdict must use the same shard count.
 const wf = fs.readFileSync(path.join(here, '..', '..', '.github', 'workflows', 'nightly-e2e.yml'), 'utf8').replace(/\r\n/g, '\n');
 const matrix = /matrix:\n\s+shard: \[([0-9, ]+)\]/.exec(wf);
 assert.ok(matrix, 'nightly-e2e.yml has a shard matrix');
 const count = matrix[1].split(',').length;
 assert.deepEqual(matrix[1].split(',').map((x) => Number(x)), Array.from({ length: count }, (_, i) => i + 1), 'the shards are numbered 1..N');
-const shardArgs = [...wf.matchAll(/--shard=\$\{\{ matrix\.shard \}\}\/(\d+)/g)].map((m) => Number(m[1]));
-assert.ok(shardArgs.length >= 2 && shardArgs.every((n) => n === count), `every playwright run says --shard=\${{ matrix.shard }}/${count}`);
+const checkPlan = `node tools/ci/shard-e2e-specs.mjs --check --of ${count}\n`;
+assert.ok(wf.includes(checkPlan) && wf.indexOf(checkPlan) < wf.indexOf('- name: Run the e2e suite'), 'check the whole shard plan before running e2e');
+assert.ok(wf.includes(`node ../ci/shard-e2e-specs.mjs --shard "\${{ matrix.shard }}" --of ${count})`), 'select the matrix shard from the same plan');
+const playwrightRuns = wf.match(/^\s+npx playwright test .+$/gm) ?? [];
+assert.deepEqual(playwrightRuns.map((cmd) => cmd.trim()), [
+  'npx playwright test --trace off --grep "$GREP" --pass-with-no-tests "${specs[@]}"',
+  'npx playwright test --trace off "${specs[@]}"',
+], 'both Playwright runs use the planned files and a title filter may match nothing in one shard');
 assert.ok(wf.includes(`seq 1 ${count})`), `the verdict reads the reports of shards 1 to ${count}`);
 assert.match(wf, /E2E_REPORT: .*results-shard\$\{\{ matrix\.shard \}\}\.json/, 'each shard writes its own report file');
 assert.match(wf, /name: e2e-report-shard\$\{\{ matrix\.shard \}\}/, 'each shard uploads its own artifact');
