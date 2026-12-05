@@ -40,6 +40,8 @@
   import { connectStepFromCards, firstAccessCard, fullStepsFor, markConnectSeen, markTourSeen, withConnectStep, type TourStep } from '../lib/blackboxTour';
   import { stripParts, techCards } from '../lib/blackboxStatus';
   import { areaCards, headlineOf, type StatusArea } from '../lib/blackboxAreas';
+  import { fetchDrives } from '../lib/blackboxDrives';
+  import { driveLetterOf, readDrive, withDriveFacts, type DriveRead } from '../lib/blackboxDriveFacts';
   import { recorderHandoff } from '../lib/blackboxStatusHandoff.svelte';
   import { screenFor, type SessionState } from '../lib/blackboxDetail';
   import { BBA_TEXT as A } from '../lib/copy/blackboxAreasCopy';
@@ -213,8 +215,19 @@
     busyNote: T.popBusy
   };
 
-  const items = $derived(list?.items ?? []);
   const thisPc = $derived<ThisPc>(list?.thisPc ?? { available: false, scanned: false, installed: false, running: false, listed: false });
+  // The recorder's status can come without its free-space reading; this app reads the recordings drive itself and fills the gap (see blackboxDriveFacts).
+  let driveRead = $state<DriveRead>();
+  const folderOf = (item: BlackboxItem) => thisPc.settings?.folder ?? (item.kind === 'url' ? '' : item.location);
+  const missingFree = $derived((list?.items ?? []).find((item) => item.thisPc && item.facts && item.facts.freePercent == null));
+  $effect(() => {
+    const letter = missingFree ? driveLetterOf(folderOf(missingFree)) : '';
+    if (!letter) return;
+    const abort = new AbortController();
+    void fetchDrives(abort.signal).then((answer) => { if (!abort.signal.aborted) driveRead = readDrive(answer.drives, letter); }).catch(() => {});
+    return () => abort.abort();
+  });
+  const items = $derived(withDriveFacts(list?.items ?? [], driveRead, folderOf));
   // Why Apply is off, in words beside the button (RV-UI-11). Null when it is on.
   const applyBlocked = $derived(applyWait({ working: !!working, hasSettings: !!thisPc.settings, readingSettings: loading || scanning, installed: thisPc.installed }));
   const applyWhy = $derived(applyBlocked === 'busy' ? T.applyWaitBusy : applyBlocked === 'loading' ? T.applyWaitLoading : applyBlocked === 'unreadable' ? T.applyUnreadable : applyBlocked === 'unavailable' ? T.applyWaitNotInstalled : '');

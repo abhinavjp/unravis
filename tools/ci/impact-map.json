@@ -934,6 +934,9 @@
    "blackbox-status-redis.spec.ts": [
     "blackbox"
    ],
+   "blackbox-status-consistency.spec.ts": [
+    "blackbox"
+   ],
    "blackbox-status-shell.spec.ts": [
     "blackbox"
    ],

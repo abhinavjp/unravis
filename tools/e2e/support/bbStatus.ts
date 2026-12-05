@@ -79,7 +79,8 @@ export async function thisPcOf(route: Route): Promise<Record<string, unknown>> {
 }
 
 /** Fill in all eight area facts for the sweep. A remote recorder reports SQL, but has no Redis/Mongo status in the API response. */
-export async function stubCardStates(page: Page, name: string, data: typeof STATUS_DATA[number]): Promise<World> {
+/** `noFree`: the recorder's status arrives without its free-space reading, as just after it starts (strike D-2026-12-05-1). */
+export async function stubCardStates(page: Page, name: string, data: typeof STATUS_DATA[number], options: { noFree?: boolean } = {}): Promise<World> {
   const world = await stubWorld(page, 'sql', { ok: false, reasonCode: 'permission_missing', plain: 'Still needs read access.' });
   const many = data === 'many problems';
   world.failed = data !== 'ok';
@@ -97,6 +98,7 @@ export async function stubCardStates(page: Page, name: string, data: typeof STAT
         ...item.facts, freePercent: many ? 8 : 50, gaps: many ? 3 : 0, unread: many ? 1 : 0,
         sql: { enabled: true, state: world.failed ? 'denied' : 'on', lastOK: '2026-11-27T09:00:00Z' }
       };
+      if (options.noFree) delete item.facts.freePercent;
     }
     await route.fulfill({ response, json: list });
   });

@@ -4,6 +4,7 @@ import { isMainThread, parentPort, Worker, workerData } from 'node:worker_thread
 import { readScreen, runPath, watchBuilt, withPageRetry } from './driver.mjs';
 import { structuralDiff, structuralSignature } from './diff.mjs';
 import { coverDeviations } from './deviations.mjs';
+import { consistencyDiffs } from './consistency.mjs';
 import { chromium, contextOptions, digest, forEachConcurrent, imageDependencies, parallelism, prototypePageLimit, sha256, viewports } from './runtime.mjs';
 
 const failure = (kind, built, proto = null) => ({ kind, proto, built, severity: 'FAIL' });
@@ -114,6 +115,8 @@ export async function captureState(browser, gate, state, { theme, viewport }, di
   const proto = prototype.value;
   const built = implementation.value;
   diffs.push(...structuralDiff(proto.snapshot, built.snapshot));
+  // The build must not contradict itself, whatever the prototype says (D-2026-12-05-1).
+  diffs.push(...consistencyDiffs(built.snapshot?.rawLines));
   const deviations = coverDeviations(gate, common, diffs);
   for (const id of built.result.aliases ?? []) if (!deviations.includes(id)) deviations.push(id);
   const limit = built.result.unreproducible && (gate.deviations ?? []).find(({ id, limit: isLimit }) => isLimit && id === built.result.unreproducible);

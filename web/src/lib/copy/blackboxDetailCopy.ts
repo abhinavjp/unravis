@@ -12,6 +12,8 @@ export const DETAIL = {
   helpLabel: (name: string) => `What is ${name}?`,
   unused: 'Nothing to do if you do not use it.',
   notFound: (local: boolean) => `Not found on ${local ? 'this PC' : 'this server'}. Nothing is broken.${local ? ' Set it up only if you use it.' : ''}`,
+  /** This PC's recorder has not said whether the service exists: the card says nothing was read, so the detail must not claim it was not found. */
+  notReported: (name: string) => `The recorder has not reported on ${name} yet. Nothing is broken. Set it up only if you use it.`,
   sqlStart: 'Set up SQL recording to start.',
   service: 'The service is not running.',
   serviceWord: 'Not running',
