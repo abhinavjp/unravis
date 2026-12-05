@@ -3,6 +3,7 @@ import path from 'node:path';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
 import { readScreen, runPath, watchBuilt, withPageRetry } from './driver.mjs';
 import { structuralDiff, structuralSignature } from './diff.mjs';
+import { coverDeviations } from './deviations.mjs';
 import { chromium, contextOptions, digest, forEachConcurrent, imageDependencies, parallelism, prototypePageLimit, sha256, viewports } from './runtime.mjs';
 
 const failure = (kind, built, proto = null) => ({ kind, proto, built, severity: 'FAIL' });
@@ -100,7 +101,10 @@ export async function captureState(browser, gate, state, { theme, viewport }, di
   // Each capture lane drives one page at a time. A cached built prefix then
   // leaves the whole lane available for the next prototype replay.
   const prototype = await captureSide(browser, 'proto', gate, themed, viewport, builtUrl, prototypePage);
-  const implementation = await captureBuilt(browser, gate, themed, viewport, builtUrl, missingBuilt);
+  let implementation = await captureBuilt(browser, gate, themed, viewport, builtUrl, missingBuilt);
+  // Windows can run out of socket buffers while many pages load at once (net::ERR_NO_BUFFER_SPACE): that is the test PC, not the app, so such a capture is taken again.
+  for (let again = 0; again < 2 && implementation.value?.diagnostics?.requests?.some((request) => /ERR_NO_BUFFER_SPACE|ERR_INSUFFICIENT_RESOURCES/.test(request.error ?? '')); again += 1)
+    implementation = await captureBuilt(browser, gate, themed, viewport, builtUrl, missingBuilt);
   const common = { id: state.id, title: state.signature.title, screenId: state.signature.screenId, kind: state.kind,
     fixture: state.fixture, path: state.path, viewport, theme };
   const diffs = [];
@@ -110,10 +114,20 @@ export async function captureState(browser, gate, state, { theme, viewport }, di
   const proto = prototype.value;
   const built = implementation.value;
   diffs.push(...structuralDiff(proto.snapshot, built.snapshot));
+  const deviations = coverDeviations(gate, common, diffs);
+  for (const id of built.result.aliases ?? []) if (!deviations.includes(id)) deviations.push(id);
+  const limit = built.result.unreproducible && (gate.deviations ?? []).find(({ id, limit: isLimit }) => isLimit && id === built.result.unreproducible);
+  if (limit) {
+    // The built screen could not be driven to the same place, so its differences say nothing: they stay listed as information.
+    for (const diff of diffs) if (diff.severity === 'FAIL') diff.severity = 'INFO';
+    if (!deviations.includes(limit.id)) deviations.push(limit.id);
+    diffs.push({ kind: 'not exercised', proto: null, built: null, detail: limit.note, severity: 'DEVIATION', deviation: limit.id });
+  }
+  if (deviations.length) common.deviations = deviations;
   if (proto.result.missing) diffs.push(failure('prototype path', null, proto.result.message + ' · ' + proto.result.reason));
   if (built.result.entryFailure) diffs.push(failure('built entry', built.result.entryFailure));
-  if (built.result.missing) diffs.push(failure('built path', built.result.message + ' · ' + built.result.reason));
-  if (built.result.unreproducible) diffs.push(failure('fixture', 'UNREPRODUCIBLE: ' + built.result.unreproducible));
+  if (built.result.missing && !limit) diffs.push(failure('built path', built.result.message + ' · ' + built.result.reason));
+  if (built.result.unreproducible && !limit) diffs.push(failure('fixture', 'UNREPRODUCIBLE: ' + built.result.unreproducible));
   if (built.diagnostics.errors.length) diffs.push(failure('console and page errors', built.diagnostics.errors));
   if (built.diagnostics.requests.length) diffs.push(failure('failed requests', built.diagnostics.requests));
 
@@ -132,7 +146,7 @@ export async function captureState(browser, gate, state, { theme, viewport }, di
   const shots = { proto: prefix + '-proto.png', built: prefix + '-built.png', pair: prefix + '-pair.png' };
   await Promise.all(Object.entries({ proto: proto.image, built: built.image, pair }).map(([side, buffer]) =>
     writeFile(path.join(directory, shots[side]), buffer)));
-  const status = proto.result.missing || built.result.missing ? 'MISSING' : built.result.unreproducible ? 'UNREPRODUCIBLE' :
+  const status = proto.result.missing || built.result.missing && !limit ? 'MISSING' : built.result.unreproducible && !limit ? 'UNREPRODUCIBLE' :
     diffs.some(({ severity }) => severity === 'FAIL') ? 'FAIL' : 'PASS';
   return { ...common, status, structure: { proto: structuralSignature(proto.snapshot), built: structuralSignature(built.snapshot) },
     diffs, pixel, shots, diagnostics: built.diagnostics, builtReplayFrom: implementation.replayFrom, protoHash, builtHash, pairHash };

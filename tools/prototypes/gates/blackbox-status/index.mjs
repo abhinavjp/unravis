@@ -1,5 +1,7 @@
-import { configureBuilt, builtLimit, hostName } from './built-fixtures.mjs';
+import { configureBuilt, hostName } from './built-fixtures.mjs';
+import { deviations } from './deviations.mjs';
 
+export { deviations } from './deviations.mjs';
 export const slug = 'blackbox-status';
 export const protoPath = 'web/prototype/blackbox-status-PROTOTYPE.html';
 
@@ -67,10 +69,10 @@ const containers = {
   ],
   built: [
     { key: 'status', selector: builtDialog, last: true, ignoreClasses: ['in-card'], screenTitle: '[data-area-headline]', dataSelectors: '.facts dd,.card-line,.checked,#hsub,summary .chip,#cap-say,#cap-based,.cap-status',
-      actionRow: '.shell-foot', regions: { header: '.shell-head', body: '.shell-body', footer: '.shell-foot' } },
+      actionRow: '.foot-row', regions: { header: '.pop-head', body: '.pop-body', footer: '.pop-foot' } },
     { key: 'list-row', selector: builtRow, drawer: '.blackbox-drawer',
-      dataSelectors: '.bb-row > p', actionRow: '.bb-actions',
-      regions: { header: '.bb-row-head', body: '.bb-note', footer: '.bb-actions' } }
+      dataSelectors: '.bb-row > p', actionRow: 'div:has(> button[data-act="open-status"])',
+      regions: { header: '.row-top', body: 'p', footer: 'div:has(> button[data-act="open-status"])' } }
   ]
 };
 
@@ -168,5 +170,5 @@ export const hooks = {
     await page.locator(builtDialog).last().waitFor({ state: 'visible', timeout: 10000 });
     return true;
   },
-  unreproducible: builtLimit
+  unreproducible: (fixture, steps) => deviations.find((deviation) => deviation.limit && deviation.applies(fixture, steps))?.id
 };

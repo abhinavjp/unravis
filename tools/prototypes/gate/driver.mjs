@@ -1,5 +1,6 @@
 import { inspect } from './diff.mjs';
 import { urlFor } from './runtime.mjs';
+import { aliasStep } from './deviations.mjs';
 
 const inputRoles = new Set(['textbox', 'searchbox', 'spinbutton']);
 const timeout = 1500;
@@ -66,18 +67,22 @@ export async function runPath(page, side, fixture, steps, { gate, builtUrl, cont
     await page.goto(urlFor(gate.protoPath), { waitUntil: 'domcontentloaded' });
     await hooks.setupPrototype?.(page, fixture);
   } else {
-    const unavailable = await hooks.unreproducible?.(fixture);
+    const unavailable = await hooks.unreproducible?.(fixture, steps);
     if (unavailable && hooks.canLoadUnreproducible?.(fixture) === false) return { unreproducible: unavailable };
     await hooks.setupBuilt?.(page, fixture, builtUrl);
     const response = await page.goto(builtUrl, { waitUntil: 'load' });
     if (response && !response.ok()) throw new Error('Built app navigation returned HTTP ' + response.status());
     try { await hooks.openBuilt?.(page, fixture); } catch (error) {
       if (pageLost(error)) throw error;
-      return { entryFailure: error.message.split('\n')[0], unreproducible: await hooks.unreproducible?.(fixture) };
+      return { entryFailure: error.message.split('\n')[0], unreproducible: await hooks.unreproducible?.(fixture, steps) };
     }
   }
-  const unreproducible = side === 'built' ? await hooks.unreproducible?.(fixture) : undefined;
-  for (const [index, step] of steps.entries()) {
+  const unreproducible = side === 'built' ? await hooks.unreproducible?.(fixture, steps) : undefined;
+  const aliases = [];
+  for (const [index, original] of steps.entries()) {
+    const aliased = side === 'built' ? aliasStep(gate, fixture, original, steps) : undefined;
+    const step = aliased?.step ?? original;
+    if (aliased) for (const id of aliased.ids) if (!aliases.includes(id)) aliases.push(id);
     const hint = containerHints?.get(JSON.stringify(steps.slice(0, index)));
     const config = hint && hooks.containers[side].find(({ key }) => key === hint);
     const scope = config ? containerScope(page, config) : (await selectContainer(page, gate, side))?.scope ?? page.locator('body');
@@ -116,14 +121,14 @@ export async function runPath(page, side, fixture, steps, { gate, builtUrl, cont
     } catch (error) {
       if (pageLost(error)) throw error;
       return {
-        unreproducible,
+        unreproducible, aliases,
         missing: index + 1,
         message: 'MISSING at step ' + (index + 1) + ': ' + step.role + ' "' + step.name + '"',
         reason: error.message.split('\n')[0]
       };
     }
   }
-  return { unreproducible };
+  return { unreproducible, aliases };
 }
 
 export function editable(control) {

@@ -67,6 +67,13 @@ export async function writeSheets(directory, report) {
   return sheets;
 }
 
+const deviationLines = (report) => (report.deviations ?? []).map(({ id, note, approved, states }) =>
+  'Deviation ' + id + ' · ' + (approved ? 'approved by nachi' : 'awaiting nachi') + ' · ' + states + ' states · ' + note);
+const deviationHtml = (report) => report.deviations?.length
+  ? '<h2>Deviations from the prototype</h2><ul>' + report.deviations.map(({ id, note, approved, states }) =>
+    '<li><strong>' + escape(id) + '</strong> · ' + (approved ? 'approved by nachi' : 'awaiting nachi') + ' · ' + states + ' states<br>' + escape(note) + '</li>').join('') + '</ul>'
+  : '';
+
 export async function writeReports(directory, report, verdicts) {
   const sorted = [...report.states].sort((left, right) => (order[left.status] ?? 9) - (order[right.status] ?? 9));
   const skips = (report.summary.controlExclusions ?? []).map(({ name, reason }) => 'not exercised: ' + name + ', because ' + reason);
@@ -105,16 +112,16 @@ export async function writeReports(directory, report, verdicts) {
     'body{font:1rem system-ui;margin:auto;padding:1rem;max-width:90rem;color:#162131;background:#f3f6fa}' +
     'article{background:white;border:1px solid #a8b2c1;border-radius:.5rem;overflow-wrap:anywhere;padding:1rem;margin:1rem 0}' +
     'h2 span{font-size:.8rem;padding:.2rem .4rem;border-radius:.25rem;background:#e9ebf3}.FAIL,.MISSING,.UNREPRODUCIBLE{color:#930f22}' +
-    '.PASS{color:#135b31}.shots,.evidence{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}' +
+    '.PASS{color:#135b31}.DEVIATION{color:#8a5a00}.shots,.evidence{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}' +
     'figure{margin:0}figure:last-child{grid-column:1/-1}img{max-width:100%;height:auto}pre{white-space:pre-wrap;overflow-wrap:anywhere}' +
     'details{padding:.4rem 0}summary{cursor:pointer}.verdict{border:1px solid #a8b2c1;padding:.6rem;margin-top:.6rem}' +
     '@media(max-width:600px){.shots,.evidence{grid-template-columns:minmax(0,1fr)}}' +
     '</style><h1>' + escape(title) + '</h1><p>' + escape(metadata(report)) + '</p>' +
     (sheetLinks ? '<details open><summary>Review sheets</summary><ul>' + sheetLinks + '</ul></details>' : '') +
-    '<h2>Capture coverage</h2><ul>' + coverageLines.map((line) => '<li>' + escape(line) + '</li>').join('') + '</ul>' +
+    deviationHtml(report) + '<h2>Capture coverage</h2><ul>' + coverageLines.map((line) => '<li>' + escape(line) + '</li>').join('') + '</ul>' +
     '<details><summary>Coverage details</summary><pre>' + escape(stringify(coverage)) + '</pre>' +
     '<p><a href="report.json">Full paths, uncovered controls, and covering state IDs</a></p></details>' + cards + '</html>';
-  const md = ['# ' + title, metadata(report), ...skips, '## Capture coverage', ...coverageLines,
+  const md = ['# ' + title, metadata(report), ...deviationLines(report), ...skips, '## Capture coverage', ...coverageLines,
     JSON.stringify(coverage, null, 2), '[Full paths, uncovered controls, and covering state IDs](report.json)'];
   for (const state of sorted) {
     const verdict = verdicts[verdictKey(state)];

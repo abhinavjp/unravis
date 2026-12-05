@@ -28,16 +28,6 @@ const savedRedis = [
   { id: 'r3', label: 'Orders cache', host: '10.0.0.5', port: 6379, username: 'reader', hasPassword: true }
 ].map((entry) => ({ ...entry, savedAt: snap.lastSample }));
 
-export function builtLimit({ who, data, prob, screen, outcome }) {
-  if (screen === 'case') return 'Case add-Redis is a proposal with no built route.';
-  if (who === 'other' && (data !== 'real' || ['redis', 'mongo'].includes(prob))) {
-    return 'The remote status API has no Redis or MongoDB facts.';
-  }
-  if (prob === 'service' && outcome !== 'same') return 'The recorder API has no simulated start-service check result.';
-  if (data === 'many' && outcome === 'other') return 'The recorder API cannot supply the proposal’s alternate disk check result.';
-  return undefined;
-}
-
 export async function configureBuilt(page, fixture, url) {
   const { who, data, prob, outcome } = fixture;
   const many = data === 'many';
@@ -67,11 +57,12 @@ export async function configureBuilt(page, fixture, url) {
     }
     return route.fulfill({ status: 501, json: { error: 'No fidelity fixture for ' + request.method() + ' ' + address.pathname } });
   });
-  let stopped = false;
+  let stopped = false, started = false, diskFreed = false;
   for (const [path, body, flag] of [['this-pc/snapshot', { dir: snap.folder + '\\snapshots\\status-2026-12-03-1616.json', bytes: 2048, recordings: 1, logs: 0 }], ['this-pc/stop', { ok: true, started: false }, true], ['this-pc/start', { ok: true, started: true }, false]]) {
     await page.route('**/api/blackbox/' + path, async (route) => {
       if (route.request().method() !== 'POST') return route.fallback();
       if (flag !== undefined) stopped = flag;
+      if (path === 'this-pc/start') started = true;
       return route.fulfill({ json: body });
     });
   }
@@ -112,32 +103,56 @@ export async function configureBuilt(page, fixture, url) {
       return route.fulfill({ json });
     });
   }
-  await page.route(/\/api\/blackbox(\/this-pc)?(\?.*)?$/, async (route) => {
-    if (route.request().method() !== 'GET') return route.fallback();
-    const response = await route.fetch();
-    if (!response.ok()) return route.fulfill({ response });
-    const json = await response.json();
+  // The outcome ("Fixed", "Same problem", "Another problem") answers only the fix of the area that has the problem. Setting up or saving
+  // any other area works as in the "Fixed" case, so a flow on a healthy area does not depend on it.
+  const problem = { sql: many || prob === 'sqlperm', redis: many || prob === 'redis', mongo: many || prob === 'mongo' };
+  const worksFor = (area) => !problem[area] || outcome === 'pass';
+  await page.route('**/api/blackbox/check-connection', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    const body = route.request().postDataJSON() ?? {};
+    if (problem[body.kind]) return route.fallback();
+    world.sent.push('check:' + body.kind);
+    return route.fulfill({ json: { kind: body.kind, tookMs: 5, nextStep: { label: '', action: '' }, ok: true, reasonCode: 'ok', plain: 'Connection works.' } });
+  });
+  const savedAreas = new Set();
+  // Whether the last saved Redis or MongoDB connection kept a password (typed now, or the saved one kept): the card's "Sign-in" line follows it.
+  const passwords = {};
+  for (const kind of ['redis', 'mongo']) {
+    await page.route(new RegExp('/api/blackbox/this-pc/' + kind + '/credential/clear$'), async (route) => {
+      if (route.request().method() === 'POST') { passwords[kind] = false; savedAreas.add(kind); }
+      return route.fallback();
+    });
+    await page.route(new RegExp('/api/blackbox/this-pc/' + kind + '/credential$'), async (route) => {
+      if (route.request().method() === 'POST') { const body = route.request().postDataJSON() ?? {}; passwords[kind] = !!(body.password || body.savedId); savedAreas.add(kind); }
+      return route.fallback();
+    });
+  }
+  const shape = (json) => {
     const pc = json.thisPc ?? json;
-    const running = prob !== 'service' && !many && !stopped;
-    const sqlChanged = !world.failed && world.sent.includes('sqlSetup');
+    const running = prob !== 'service' && (!many || diskFreed && started) && !stopped;
+    // A passing "Check connection" means the recorder can now read, so its next reading is fine (it reads again every few seconds).
+    const sqlChanged = world.sent.includes('check:sql') && outcome === 'pass' || worksFor('sql') && world.sent.includes('sqlSetup');
     const sqlOn = sqlChanged || fine && !sqlDenied;
-    const currentRedis = !world.failed && world.sent.includes('redisCredential') ? 'ok' : redisState;
-    const currentMongo = !world.failed && world.sent.includes('mongoCredential') ? 'ok' : mongoState;
+    const currentRedis = savedAreas.has('redis') && worksFor('redis') ? 'ok' : redisState;
+    const currentMongo = savedAreas.has('mongo') && worksFor('mongo') ? 'ok' : mongoState;
     Object.assign(pc, {
       name: who === 'pc' ? hostName : pc.name, folder: snap.folder,
       recorderVersion: snap.version, programVersion: snap.version, running,
       sqlInstalled: sqlOn || sqlDenied, sqlRunning: sqlOn, sqlShowGrant: sqlDenied && !sqlChanged,
       sqlState: sqlOn ? 'ok' : sqlDenied && !sqlChanged ? 'needs-grant' : 'waiting',
       sqlLastOK: sqlOn ? snap.lastSample : undefined,
-      redisState: currentRedis, redisHasCredential: currentRedis === 'ok' || currentRedis === 'password-refused',
+      redisState: currentRedis, redisHasCredential: (currentRedis === 'ok' || currentRedis === 'password-refused') && passwords.redis !== false,
       redisShowScript: currentRedis === 'password-refused', redisLastOK: currentRedis === 'ok' ? snap.lastSample : undefined,
-      mongoState: currentMongo, mongoHasCredential: currentMongo === 'ok' || currentMongo === 'auth-refused',
+      mongoState: currentMongo, mongoHasCredential: (currentMongo === 'ok' || currentMongo === 'auth-refused') && passwords.mongo !== false,
       mongoShowScript: currentMongo === 'auth-refused', mongoLastOK: currentMongo === 'ok' ? snap.lastSample : undefined
     });
     if (pc.settings) {
       Object.assign(pc.settings, { name: pc.name, intervalSeconds: snap.intervalSeconds, keepDays: snap.keepDays,
         maxGB: snap.maxGB, minFreePercent: snap.minFreePercent, timeZone: snap.timeZone,
         targets: [{ kind: 'service', name: 'Tailscale' }], logPaths: ['C:\\inetpub\\logs\\LogFiles'] });
+      // A saved "What to record" choice is the recorder's own setting afterwards, so the card reads it back.
+      const recordedSql = records.sql;
+      if (recordedSql) pc.settings.sql = { ...pc.settings.sql, profile: (recordedSql.tick?.length ?? 0) + (recordedSql.untick?.length ?? 0) > 0 ? 'custom' : recordedSql.startingPoint };
       if (currentRedis === 'not-installed') delete pc.settings.redis;
       else pc.settings.redis = { ...pc.settings.redis, port: 6379, profile: 'standard' };
       if (currentMongo === 'not-installed') delete pc.settings.mongo;
@@ -155,19 +170,45 @@ export async function configureBuilt(page, fixture, url) {
       item.recorderHost = snap.host;
       item.recorderName = hostName;
       if (item.thisPc) item.location = snap.folder;
-      const state = prob === 'service' || stopped ? 'stopped' : many ? 'disk-low' : 'running';
+      const state = prob === 'service' || stopped ? 'stopped' : many && !diskFreed ? 'disk-low' : many && !started ? 'stopped' : 'running';
       item.state = { ...item.state, state, tone: running ? 'good' : 'bad',
         label: running ? 'Recording' : prob === 'service' ? 'Not running' : 'Stopped' };
       const { folder, timeZone, minFreePercent, freeGB, ...facts } = snap;
       // After a setup the recorder has just read again, so its last reading is the moment of the prototype's clock.
-      const reread = outcome === 'pass' && ['sqlSetup', 'redisCredential', 'mongoCredential', 'redisCheck', 'mongoCheck'].some((key) => world.sent.includes(key));
+      const reread = [['sqlSetup', 'sql'], ['check:sql', 'sql'], ['redisCredential', 'redis'], ['redisClear', 'redis'], ['redisCheck', 'redis'], ['mongoCredential', 'mongo'], ['mongoClear', 'mongo'], ['mongoCheck', 'mongo']]
+        .some(([key, area]) => world.sent.includes(key) && worksFor(area));
       item.facts = { ...facts, ...(reread ? { lastSample: '2026-12-03T12:16:00Z' } : {}), name: hostName, state,
-        freePercent: many ? 8 : snap.freePercent, freeGB: many ? 41 : freeGB,
+        freePercent: many && !diskFreed ? 8 : snap.freePercent, freeGB: many && !diskFreed ? 41 : freeGB,
         gaps: fine ? 2 : snap.gaps, longestGapSeconds: fine ? 180 : snap.longestGapSeconds,
         sql: { enabled: sqlOn || sqlDenied, state: sqlOn ? 'on' : sqlDenied ? 'denied' : 'off',
           ...(sqlOn ? { lastOK: snap.lastSample } : {}) }
       };
     }
+    return json;
+  };
+  await page.route(/\/api\/blackbox(\/this-pc)?(\?.*)?$/, async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    const response = await route.fetch();
+    if (!response.ok()) return route.fulfill({ response });
+    const json = await response.json();
+    shape(json);
     await route.fulfill({ response, json });
+  });
+  // "Check again" on the disk card: the person has freed space, so the recorder now reads a roomy drive (the "same problem" answer reads it still full).
+  await page.route(new RegExp('/api/blackbox/[^/]+/check$'), async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    if (many && outcome === 'pass') diskFreed = true;
+    const response = await route.fetch({ url: origin + '/api/blackbox', method: 'GET' });
+    const json = shape(await response.json());
+    return route.fulfill({ json: json.items[0] });
+  });
+  // "Check connection" on a Redis or MongoDB card asks the recorder again: it answers what it holds now, so a service that is still off or still refusing stays that way.
+  await page.route(/\/api\/blackbox\/this-pc\/(redis|mongo)\/check$/, async (route) => {
+    // Only the "many problems" data has services that stay off or refusing; elsewhere a check after a setup passes as before.
+    if (route.request().method() !== 'POST' || !many) return route.fallback();
+    world.sent.push(route.request().url().includes('/redis/') ? 'redisCheck' : 'mongoCheck');
+    const response = await route.fetch({ url: origin + '/api/blackbox/this-pc', method: 'GET' });
+    const json = shape(await response.json());
+    return route.fulfill({ json: json.thisPc ?? json });
   });
 }
