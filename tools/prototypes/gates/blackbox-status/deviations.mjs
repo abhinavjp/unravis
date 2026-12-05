@@ -14,7 +14,9 @@ export const deviations = [
     note: 'The host row keeps its existing "More about this recorder" fold (Apply, Snapshot, Remove, Charts, Diagnostics and the other recorder tools). Removing the fold would take those tools out of the app. Approved by nachi on 5 Dec 2026 22:00 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM8FzYR3D5dqB7ZuoSQxZmw2): keep the fold, update the prototype. The prototype now draws the fold with the recorder tools as inert buttons; opened in the app, the fold shows the existing recorder panel (status facts, the connections list and the saved-connection pickers), which the status prototype does not redraw.',
     scope: (state) => state.screenId === 'list-row',
     kinds: ['controls in order', 'details and summaries', 'visible text lines', 'element styles', 'headings in order', 'form fields'],
-    pattern: /More about this recorder|row-top\[0\] size|details\.bb-more\[0\] size|"Connections"|Saved connection to check/
+    // Once the fold is open (the last step is its summary) the app shows its existing recorder panel, which the status prototype does not redraw.
+    everything: (state) => lastStep(state) === 'More about this recorder',
+    pattern: /More about this recorder|row-top\[0\] size|details\.bb-more\[0\] size/
   },
   {
     id: 'DEV-2', approved: false,
