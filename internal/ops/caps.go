@@ -140,6 +140,16 @@ func (b *Budget) AddRows(n int) bool {
 	return true
 }
 
+// RowsLeft is how many more rows the row cap allows (never below zero).
+func (b *Budget) RowsLeft() int {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if left := b.maxRows - b.rows; left > 0 {
+		return left
+	}
+	return 0
+}
+
 // AddRead asks to read n more bytes from disk. False means the cap would be passed (see AddRows).
 func (b *Budget) AddRead(n int64) bool {
 	if n < 0 {

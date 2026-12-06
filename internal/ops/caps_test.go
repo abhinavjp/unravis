@@ -176,3 +176,25 @@ func TestBudgetContextMarksWall(t *testing.T) {
 		t.Errorf("hit %v", b.Hit())
 	}
 }
+
+func TestBudgetRowsLeftAndInUse(t *testing.T) {
+	b := NewBudget(nil, Lowered{Rows: 10})
+	if b.RowsLeft() != 10 {
+		t.Fatalf("RowsLeft = %d, want 10", b.RowsLeft())
+	}
+	b.AddRows(4)
+	if b.RowsLeft() != 6 {
+		t.Fatalf("RowsLeft = %d, want 6", b.RowsLeft())
+	}
+	if b.Partial() {
+		t.Fatal("partial before anything was hit")
+	}
+	b.MarkInUse()
+	if !b.Partial() || len(b.Hit()) != 1 || b.Hit()[0] != CapInUse || b.First() != CapInUse {
+		t.Fatalf("after MarkInUse: hit %v first %q", b.Hit(), b.First())
+	}
+	b.AddRows(100) // over the cap: rows is hit too, listed before case-in-use
+	if h := b.Hit(); len(h) != 2 || h[0] != CapRows || h[1] != CapInUse {
+		t.Fatalf("hit order = %v, want [rows case-in-use]", h)
+	}
+}
