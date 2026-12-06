@@ -239,6 +239,7 @@ func TestExtraSourcesArePinned(t *testing.T) {
 		"sys.dm_tran_active_transactions":                          true,
 		"sys.dm_tran_locks":                                        true,
 		"sys.dm_exec_query_stats":                                  true,
+		"sys.fn_xe_file_target_read_file(N'system_health*.xel', NULL, NULL, NULL)":            true,
 		"sys.dm_exec_query_stats AS qs CROSS APPLY sys.dm_exec_sql_text(qs.sql_handle) AS st": true,
 	}
 	// BL-790: the system_health ring buffer source (the one reviewed derived table,

@@ -667,9 +667,9 @@
           },
           {
             "name": "groups",
-            "type": "enum host|http|iis|diskCpu|sqlHost|sqlDmv|clr|proc10|procIO|events|tcp|aspnet|memPressure|vm|dumps|processes[] 1-4 items",
+            "type": "enum host|http|iis|diskCpu|sqlHost|sqlDmv|clr|proc10|procIO|events|tcp|aspnet|memPressure|vm|dumps|processes|sqlDmv.health|sqlDmv.qhash[] 1-4 items",
             "required": true,
-            "description": "Groups to return; processes adds the per-process lists"
+            "description": "Groups to return. Use sqlDmv.health for deadlocks by event time or sqlDmv.qhash for the five busiest query and plan pairs by CPU. The query fingerprint precedes the optional plan fingerprint in each series key. processes adds the per-process lists."
           },
           {
             "name": "start",
@@ -2181,7 +2181,7 @@
             "name": "--group",
             "type": "string (repeat the option for more)",
             "required": true,
-            "description": "a group to read (repeat for up to 4): host, http, iis, diskCpu, sqlHost, sqlDmv, clr, proc10, procIO, events, tcp, aspnet, memPressure, vm, dumps or processes"
+            "description": "a group to read (repeat for up to 4): host, http, iis, diskCpu, sqlHost, sqlDmv, sqlDmv.health, sqlDmv.qhash, clr, proc10, procIO, events, tcp, aspnet, memPressure, vm, dumps or processes"
           },
           {
             "name": "--start",

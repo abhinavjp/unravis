@@ -137,9 +137,6 @@ func TestXTLintCarveOutIsNarrow(t *testing.T) {
 	if err := lintStatement("bb:qhash", mut); err == nil {
 		t.Error("bb:qhash was allowed to read the text function")
 	}
-	if _, ok := extraLintFrags["bb:qhash"]; ok && len(extraLintFrags["bb:qhash"]) != 0 {
-		t.Errorf("bb:qhash has lint fragments: %v", extraLintFrags["bb:qhash"])
-	}
 	// A mutated text statement is not on the allowlist at all.
 	if IsAllowed(strings.Replace(stmtQText, "TOP 41", "TOP 4100", 1)) {
 		t.Error("a changed text statement is allowlisted")

@@ -87,6 +87,7 @@
             "perfctr",
             "pendingio",
             "agdetail",
+            "deadlocks",
             "facts",
             "qhash"
           ]
@@ -683,6 +684,20 @@
           "tag": ""
         },
         {
+          "id": "deadlocks",
+          "kind": "check",
+          "group": "sessions",
+          "label": "Deadlock event times",
+          "plain": "Reads the SQL Server system_health event files once an hour and keeps only the time of each deadlock, never the queries or names in them. Needs SQL Server 2017 or later; on an older version it records nothing. The event files can be large, and the server reads all of them each time, so measure the cost on your server before you turn this on.",
+          "cost": "Heavier",
+          "cadence": "Once an hour",
+          "figures": ["UTC time of each deadlock"],
+          "needs": [],
+          "needsRight": "View server state",
+          "mergedNote": "",
+          "tag": ""
+        },
+        {
           "id": "facts",
           "kind": "check",
           "group": "facts",
@@ -715,7 +730,8 @@
           "cost": "Heavier",
           "cadence": "Every 5 minutes",
           "figures": [
-            "Runs, processor time, elapsed time and reads per fingerprint"
+            "Query and plan fingerprints",
+            "Runs, processor time, elapsed time and reads per query and plan pair"
           ],
           "needs": [],
           "needsRight": "View server state",
