@@ -751,11 +751,13 @@ function areas() {
   if (sr && sr.untested) A.push({ id: 'sql', name: 'SQL Server', tone: 'idle', word: 'Not tested', line: 'Sign-in saved. Recording is off.', attn: false, untested: true, help: sqlHelp, mode: 'untested', method: sr.method, admin: '' });
   else if ((sr && !sr.noaccess) || (!sr && d === 'fine' && ui.prob !== 'sqlperm')) { const m = sr ? sr.method : 'windows'; A.push({ id: 'sql', name: 'SQL Server', tone: 'good', word: 'Recording', line: (m === 'windows' ? 'Windows login. ' : 'Saved SQL login. ') + detailLine(sc.detail), attn: false, help: sqlHelp, mode: 'ok', method: m, admin: '' }); }
   else if (many || ui.prob === 'sqlperm') { const k = gkind('sql'), nl = k === 'nologin'; A.push({ id: 'sql', name: 'SQL Server', tone: 'bad', word: nl ? 'No login' : 'No access', line: nl ? 'SQL Server does not know this login.' : 'The login ' + SQLLOGIN + ' can sign in but cannot read the health numbers. Give it access, or change the whole connection if the server or login is wrong.', attn: true, help: sqlHelp, mode: 'grant', method: 'login', fixLabel: nl ? 'Create the login' : 'Give the login access', admin: 'Please run this in SSMS (safe to run twice). On SQL Server 2019 or older, change VIEW SERVER PERFORMANCE STATE to VIEW SERVER STATE.\n' + SQL_SCRIPTS[k] }); }
+  /* Off by choice is not a problem (DEV-12): grey, the word Off, nothing to fix. A Blackbox on another server reports it as a setting. */
+  else if (ui.who === 'other') A.push({ id: 'sql', name: 'SQL Server', tone: 'idle', word: 'Off', line: 'This Blackbox reports SQL as off.', say: 'This Blackbox reports SQL as off.', attn: false, help: sqlHelp, mode: 'off', admin: '' });
   else A.push({ id: 'sql', name: 'SQL Server', tone: 'bad', word: 'Not recording', line: 'Found on ' + here() + ', not recorded yet.', say: 'Found on ' + here() + ', not recorded yet.' + (ui.who === 'pc' ? ' Set up SQL recording to start.' : ''), attn: true, help: sqlHelp, mode: 'start', fixLabel: 'Set up SQL recording', admin: 'SQL Server is not being recorded yet. Please help set up SQL recording and its sign-in.' });
   A.push(dbArea('redis', 'Redis', '6379'), dbArea('mongo', 'MongoDB', '27017'));
   const free = many && !run.freed ? 8 : s.freePct, dTone = free < dc.floor ? 'bad' : free < 20 ? 'warn' : 'good';
   A.push({ id: 'disk', name: 'Disk space', tone: dTone, word: dTone === 'bad' ? 'Too full' : dTone === 'warn' ? 'Getting full' : 'All fine', attn: dTone !== 'good',
-    line: dTone === 'bad' ? free + '% free. Recording stopped.' : free + '% free. Recording stops below ' + dc.floor + '% free.',
+    line: dTone === 'bad' ? free + '% free. Recording stopped.' : free + '% free.' + (ui.who === 'other' ? '' : ' Recording stops below ' + dc.floor + '% free.'),
     say: dTone === 'bad' ? 'Recording stopped: less than ' + dc.floor + '% free on drive D.' : dTone === 'warn' ? 'Less than 20% is free. Recording stops below ' + dc.floor + '%.' : '',
     admin: 'Less than ' + dc.floor + '% is free on drive D. Please free space or move the recording folder.',
     help: 'The recorder keeps its files on one drive and stops writing before that drive fills up.',
@@ -1464,7 +1466,7 @@ function cardNote(id) {
   const a = areas().find((x) => x.id === id);
   if (!a) return noteText();
   if (a.attn) return ['Hello,', '', 'Unravis Blackbox on the server "web" needs help with:', '- ' + a.name + ': ' + a.admin, '', 'Thank you.'].join('\n');
-  return ['Hello,', '', 'I looked at ' + a.name + ' in Unravis Blackbox on the server "web". It says: ' + a.line, 'Is that expected?', '', 'Thank you.'].join('\n');
+  return ['Hello,', '', 'Unravis Blackbox on the server "web" needs help with:', '- ' + a.name + ': ' + a.line, '', 'Thank you.'].join('\n');
 }
 function noteText() {
   const l = ['Hello,', '', 'Unravis Blackbox on the server "web" needs help with:'];

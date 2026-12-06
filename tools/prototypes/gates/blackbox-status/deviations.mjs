@@ -88,13 +88,6 @@ export const deviations = [
     pattern: /^"(div\.detail-wrap|div\.fields|div\.fld|span\.hint)\[\d+\] size: 35[89]x\d+"$/
   },
   {
-    id: 'DEV-12', approved: false,
-    note: 'Another server, real data: because DEV-7 shows SQL "off" as a setting the other Blackbox reported (not a problem to fix), nothing needs the person: the headline reads "Nothing needs you now", no card is red, the cards keep their normal order, and the "Copy a note for the server admin" button is not offered. The prototype shows SQL as a problem and puts it first. Every difference on these overview screens (order, sizes, colours, the missing note button) follows from that one change.',
-    scope: (state) => state.fixture?.who === 'other' && state.fixture?.data === 'real' && state.fixture?.prob === 'none' && (state.title === 'Blackbox host row' || /needs you/.test(state.title ?? '')),
-    kinds: ['headings in order', 'controls in order', 'visible text lines', 'element styles', 'nested scroll areas', 'container type', 'details and summaries'],
-    pattern: /./
-  },
-  {
     id: 'DEV-8', approved: false,
     note: 'Text of the heaviest queries: the prototype lets you tick it. The built panel shows it switched off and unchangeable, with a note that it is changed elsewhere, because the server refuses to change it here until a security review has cleared it (query text can show what people typed).',
     scope: (state) => state.title === 'SQL Server',
@@ -112,16 +105,9 @@ export const deviations = [
   {
     id: 'DEV-10', approved: false,
     note: 'Typing over a saved Redis connection, or testing it with no password typed (the prototype tests the refused saved password again and says it still refuses it; the built form asks for the password first): the prototype repaints only the hint, so its label still says "Password (optional)" with "The saved password is not used". The built form repaints at once: the label becomes "Password" and the hint says Redis refused the saved password.',
-    alias: [{ when: (fixture, steps) => fixture.data === 'many' && (steps ?? []).some((step) => /^Redis Refused/.test(step.name ?? '')) && (steps ?? []).some((step) => step.name === 'Port'),
-      from: /^Password \(optional\)$/, to: () => 'Password' }],
     scope: (state) => state.title === 'Redis',
     kinds: ['controls in order', 'form fields', 'visible text lines'],
     pattern: /Password( \(optional\))?"|The saved password is not used\. Type one if it is needed\.|Redis refused the saved password\. Type the new password\.( Ask whoever runs Redis if you are not sure\.)?|Leave it empty if Redis has no password\. Ask whoever runs Redis if you are not sure\.|Redis still refuses the saved password\. Type the new password\.|Failed\. Redis still refuses the saved password\. Type the new password\. Checked [^"]*|Type the password\./
-  },
-  {
-    id: 'LIM-7', approved: false, limit: true,
-    note: 'NOT EXERCISED: "Copy a note for the server admin" for SQL on another server. The built app does not call SQL "off" on another server a problem (DEV-7, DEV-12), so it offers no note button there to follow. The note itself is exercised on the "many problems" fixtures.',
-    applies: (fixture, steps) => fixture.who === 'other' && fixture.data === 'real' && fixture.prob === 'none' && (steps ?? []).some((step) => step.name === 'Copy a note for the server admin')
   },
   {
     id: 'LIM-6', approved: false, limit: true,
@@ -142,11 +128,6 @@ export const deviations = [
     id: 'LIM-3', approved: true, limit: true,
     note: 'NOT EXERCISED: "service not running" followed by a changed answer. (1) "Fixed": the test stub cannot make the recorder start between two readings. (2) "Another problem": the prototype then shows a "Run it as administrator" step with "Windows said access is denied." Unravis only re-reads the recorder after "I did it, check again"; it cannot see what PowerShell printed, so the built guide stays on "Start the Blackbox service" and says the service is still not running. Only the "same problem" answer is compared. Approved by nachi on 5 Dec 2026 22:00 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM8FzYR3D5dqB7ZuoSQxZmw2): approved, plus a backlog item: an access-denied hint on the start step.',
     applies: (fixture) => fixture.prob === 'service' && fixture.outcome !== 'same'
-  },
-  {
-    id: 'LIM-4', approved: false, limit: true,
-    note: 'NOT EXERCISED: "many problems" with a different disk answer after the check. The test stub cannot give the recorder a second, different disk reading.',
-    applies: (fixture) => fixture.data === 'many' && fixture.outcome === 'other'
   },
   {
     id: 'LIM-5', approved: false, limit: true,
