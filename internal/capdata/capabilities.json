@@ -669,7 +669,7 @@
             "name": "groups",
             "type": "enum host|http|iis|diskCpu|sqlHost|sqlDmv|clr|proc10|procIO|events|tcp|aspnet|memPressure|vm|dumps|processes[] 1-4 items",
             "required": true,
-            "description": "Groups to return; processes adds the per-process lists"
+            "description": "Groups to return. http includes HTTP.sys queues, total ASP.NET application queue depth and IIS requests blocked by bandwidth limits (current count and per-second rate), where recorded. processes adds the per-process lists."
           },
           {
             "name": "start",
