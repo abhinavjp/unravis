@@ -253,7 +253,7 @@ export function statusRun(host: StatusHost, session: SessionState) {
           // More than one drive or path watched: read them again and say the card line, not only the recording drive.
           if (current?.disks && !disk.room) {
             await host.refresh();
-            const again = disksCheckResult(host.cards().find((c) => c.id === 'disk') ?? current, host.when());
+            const again = disksCheckResult(host.cards().find((c) => c.id === 'disk') ?? current, host.when(), current);
             if (again) answer = again;
           }
           break;

@@ -133,7 +133,7 @@ test('FID-22 the rows of the picker: saved paths read from the recorder, new one
   const row = L.pathRow('\\\\fileserver\\backups', waiting, undefined, saved, ctx);
   assert.equal(row.tone, 'idle');
   assert.equal(row.tag, 'Still waiting');
-  assert.equal(row.line, 'Still waiting for this share. Last read 43% free (1.6 TB of 3.6 TB), 4 min ago.');
+  assert.equal(row.line, 'Still waiting for this share. Last read 43% free, 4 min ago.');
   assert.equal(row.act, 'Nothing to do. Recording is not affected. This row updates by itself when the share answers.');
   assert.equal(row.isNew, false);
   const fresh = L.pathRow('\\\\new\\share', undefined, undefined, saved, ctx);

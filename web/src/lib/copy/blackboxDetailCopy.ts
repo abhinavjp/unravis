@@ -139,6 +139,7 @@ export const DETAIL = {
   diskAllowed: (n: number) => `${n}% free. Recording is allowed.`,
   diskUnknown: 'Free space was not read.',
   checkedWord: 'Checked.',
+  answersNow: ' answers now.',
   stillNeedsLook: 'Still needs a look.',
   diskRoom: (n: number) => `More than ${n}% is free now. Open Recorder and press Start recording.`,
   started: 'Started.',

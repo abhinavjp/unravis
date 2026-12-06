@@ -35,8 +35,11 @@ export async function diskResult(item: BlackboxItem, pc: ThisPc, at: () => strin
 }
 
 /** What Check again says when more than one place is watched: the same line the card shows, red only when the recording drive needs the person. */
-export function disksCheckResult(card: AreaCard, at: string): Result | undefined {
+export function disksCheckResult(card: AreaCard, at: string, before?: AreaCard): Result | undefined {
   if (!card.disks) return undefined;
+  // A place that could not be read before and answers now is named, as the prototype does.
+  const answers = (before?.disks?.places ?? []).filter((p) => p.unreadable && card.disks?.places.some((q) => q.name === p.name && !q.unreadable && !q.waiting)).map((p) => p.name);
+  if (answers.length && !card.disks.places.some((p) => p.unreadable)) return { tone: 'good', lead: T.checkedWord, text: answers.join(', ') + T.answersNow, at };
   return { tone: card.disks.attn ? 'bad' : 'good', lead: card.disks.attn ? T.stillNeedsLook : T.checkedWord, text: card.disks.line, at };
 }
 

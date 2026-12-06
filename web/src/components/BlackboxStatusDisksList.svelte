@@ -48,7 +48,7 @@
   :global(.bb-status-pop .dk-top) { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; }
   :global(.bb-status-pop .dk-top b) { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
   :global(.bb-status-pop .dk-top .chip) { margin-left: auto; }
-  :global(.bb-status-pop .dk-chg) { margin-left: auto; min-height: 32px; text-transform: none; letter-spacing: 0; font-size: 13px; font-weight: 400; }
+  :global(.bb-status-pop .btn.dk-chg) { margin-left: auto; min-height: 32px; text-transform: none; letter-spacing: 0; font-size: 13px; font-weight: 400; }
   :global(.bb-status-pop .dk-lab) { color: var(--text-2); font-size: 13px; }
   :global(.bb-status-pop .dk-meter) { position: relative; height: 8px; border-radius: 4px; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); }
   :global(.bb-status-pop .dk-meter > i) { display: block; height: 100%; border-radius: 4px; background: var(--tone-ok); }
@@ -58,5 +58,5 @@
   :global(.bb-status-pop .dk-meter > u) { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--text); text-decoration: none; }
   :global(.bb-status-pop .dk-meter.un) { background: repeating-linear-gradient(90deg, var(--line) 0 6px, transparent 6px 12px); }
   :global(.bb-status-pop .dk-nums) { margin: 0; font-size: 13px; color: var(--text-2); font-variant-numeric: tabular-nums; }
-  @media (max-width: 600px) { :global(.bb-status-pop .dk-chg) { min-height: 44px; } }
+  @media (max-width: 600px) { :global(.bb-status-pop .btn.dk-chg) { min-height: 44px; } }
 </style>

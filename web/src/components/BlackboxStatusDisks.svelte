@@ -224,7 +224,7 @@
     } finally { busy = false; }
   }
 
-  const footing = $derived(draft ? T.footLocal(countPlaces(draft, drives, rec), draft.shares.length > 0) + (draft.shares.length ? T.footShare + T.footPrivacy : '') : '');
+  const footing = $derived(draft ? T.footLocal(countPlaces(draft, drives, rec), draft.shares.length > 0) + (draft.shares.length ? T.footShare : '') : '');
 </script>
 
 <details class="cap" id="dk" data-disks-picker bind:open={opened} bind:this={box}>
@@ -238,95 +238,93 @@
           <span class="cap-status msg" class:bad role={bad ? 'alert' : 'status'}>{message}</span>
         </div>
       {/if}
-      <div class="dk-set">
-        <p class="dk-note">{rec ? T.note(rec, floor) : T.noteNoLetter}</p>
-        <h4 class="wz-h2">{T.chooseHeading}</h4>
-        <div class="wz-groups">
-          <div class="wz-list">
-            <h5 class="wz-h3">{T.drivesGroup}</h5>
-            <div class="wz-row">
-              <label class="wz-h">
-                <input type="checkbox" data-dk-master disabled={!takes} bind:this={masterBox} checked={master.state === 'all'}
-                  onchange={(e) => tickEvery(e.currentTarget.checked)} />
-                <span class="wz-t"><span class="wz-name"><b>{T.masterName}</b></span><span class="wz-d">{T.masterPlain}</span></span>
-                <span class="cnt">{T.countOf(master.on, master.total)}</span>
+      <p class="dk-note">{rec ? T.note(rec, floor) : T.noteNoLetter}</p>
+      <h4 class="wz-h2">{T.chooseHeading}</h4>
+      <div class="wz-groups">
+        <div class="wz-list">
+          <h5 class="wz-h3">{T.drivesGroup}</h5>
+          <div class="wz-row">
+            <label class="wz-h">
+              <input type="checkbox" data-dk-master disabled={!takes} bind:this={masterBox} checked={master.state === 'all'}
+                onchange={(e) => tickEvery(e.currentTarget.checked)} />
+              <span class="wz-t"><span class="wz-name"><b>{T.masterName}</b></span><span class="wz-d">{T.masterPlain}</span></span>
+              <span class="cnt">{T.countOf(master.on, master.total)}</span>
+            </label>
+          </div>
+          {#each fixed as drive (drive.letter)}
+            {@const recording = drive.letter === rec}
+            {@const free = pct(drive.freeBytes, drive.totalBytes)}
+            {@const low = free !== undefined && free < DISK_WARN_PERCENT}
+            {@const hardFull = recording && free !== undefined && floor !== undefined && free < floor}
+            <div class="wz-row dk-sub">
+              {#snippet words()}
+                <span class="wz-t">
+                  <span class="wz-name">
+                    <b>{drive.letter}:</b>{#if drive.label}<span class="dk-lab">{drive.label}</span>{/if}
+                    {#if recording}<span class="tag on">{T.holdsRecordings}</span>{/if}
+                    {#if low}<span class="tag" class:bad={hardFull} class:warn={!hardFull}>{hardFull ? T.tooFull : recording ? T.gettingFull : T.lowOnSpace}</span>{/if}
+                  </span>
+                  <span class="wz-d">{free === undefined || drive.freeBytes == null ? '' : T.freeNow(fmtBytes(drive.freeBytes), free)}{#if recording}{free === undefined ? T.alwaysOn : '. ' + T.alwaysOn}{:else if low}{'. ' + T.onlyCanStopShort(rec).trim()}{/if}</span>
+                </span>
+                <span class="cnt">{drive.totalBytes ? fmtBytes(drive.totalBytes) : ''}</span>
+              {/snippet}
+              {#if recording}
+                <div class="wz-h lock"><span class="lockok" role="img" aria-label={T.alwaysOn} title={T.alwaysOn}><Icon kind="good" size={18} /></span>{@render words()}</div>
+              {:else}
+                <label class="wz-h"><input type="checkbox" data-dk={drive.letter} disabled={!takes} checked={isOn(draft, rec, drive.letter)} onchange={(e) => tickOne(drive.letter, e.currentTarget.checked)} />{@render words()}</label>
+              {/if}
+            </div>
+          {/each}
+          {#each apart as drive (drive.letter)}
+            <div class="wz-row dk-sub">
+              <label class="wz-h dis"><input type="checkbox" disabled data-dk-apart={drive.letter} />
+                <span class="wz-t">
+                  <span class="wz-name"><b>{drive.letter}:</b>{#if drive.label}<span class="dk-lab">{drive.label}</span>{/if}<span class="tag">{drive.type === 'removable' ? T.removable : drive.type === 'network' ? T.network : drive.type === 'optical' ? T.optical : drive.type}</span></span>
+                  <span class="wz-d">{drive.note || T.notOffered}</span>
+                </span>
+                <span class="cnt">{drive.totalBytes ? fmtBytes(drive.totalBytes) : ''}</span>
               </label>
             </div>
-            {#each fixed as drive (drive.letter)}
-              {@const recording = drive.letter === rec}
-              {@const free = pct(drive.freeBytes, drive.totalBytes)}
-              {@const low = free !== undefined && free < DISK_WARN_PERCENT}
-              {@const hardFull = recording && free !== undefined && floor !== undefined && free < floor}
-              <div class="wz-row dk-sub">
-                {#snippet words()}
+          {/each}
+        </div>
+        <div class="wz-list">
+          <h5 class="wz-h3">{T.sharesGroup}</h5>
+          {#if draft.shares.length}
+            {#each draft.shares as path, i (path)}
+              {@const live = liveRow(path)}
+              {@const row = pathRow(path, live ? placeOf(live, { floor, now }) : undefined, tests[path.toLowerCase()], saved, { recording: rec, now })}
+              <div class="wz-row" data-path-row={path}>
+                <div class="wz-h lock">
+                  <span class="lockok {row.tone}" role="img" aria-label={row.word}><Icon kind={row.tone} size={18} /></span>
                   <span class="wz-t">
-                    <span class="wz-name">
-                      <b>{drive.letter}:</b>{#if drive.label}<span class="dk-lab">{drive.label}</span>{/if}
-                      {#if recording}<span class="tag on">{T.holdsRecordings}</span>{/if}
-                      {#if low}<span class="tag" class:bad={hardFull} class:warn={!hardFull}>{hardFull ? T.tooFull : recording ? T.gettingFull : T.lowOnSpace}</span>{/if}
-                    </span>
-                    <span class="wz-d">{free === undefined || drive.freeBytes == null ? '' : T.freeNow(fmtBytes(drive.freeBytes), free)}{#if recording}{free === undefined ? T.alwaysOn : '. ' + T.alwaysOn}{:else if low}{'. ' + T.onlyCanStopShort(rec).trim()}{/if}</span>
+                    <span class="wz-name"><b class="dk-pn">{path}</b>{#if row.isNew}<span class="tag warn">{T.notSavedYet}</span>{/if}{#if row.tag}<span class="tag" class:warn={row.tone === 'warn'}>{row.tag}</span>{/if}</span>
+                    <span class="wz-d">{row.line}</span>
+                    {#if rowProblems[i]}<span class="f-err" role="alert">{rowProblems[i]}</span>{:else if row.act}<span class="wz-d">{row.act}</span>{/if}
                   </span>
-                  <span class="cnt">{drive.totalBytes ? fmtBytes(drive.totalBytes) : ''}</span>
-                {/snippet}
-                {#if recording}
-                  <div class="wz-h lock"><span class="lockok" role="img" aria-label={T.alwaysOn} title={T.alwaysOn}><Icon kind="good" size={18} /></span>{@render words()}</div>
-                {:else}
-                  <label class="wz-h"><input type="checkbox" data-dk={drive.letter} disabled={!takes} checked={isOn(draft, rec, drive.letter)} onchange={(e) => tickOne(drive.letter, e.currentTarget.checked)} />{@render words()}</label>
-                {/if}
-              </div>
-            {/each}
-            {#each apart as drive (drive.letter)}
-              <div class="wz-row dk-sub">
-                <label class="wz-h dis"><input type="checkbox" disabled data-dk-apart={drive.letter} />
-                  <span class="wz-t">
-                    <span class="wz-name"><b>{drive.letter}:</b>{#if drive.label}<span class="dk-lab">{drive.label}</span>{/if}<span class="tag">{drive.type === 'removable' ? T.removable : drive.type === 'network' ? T.network : drive.type === 'optical' ? T.optical : drive.type}</span></span>
-                    <span class="wz-d">{drive.note || T.notOffered}</span>
-                  </span>
-                  <span class="cnt">{drive.totalBytes ? fmtBytes(drive.totalBytes) : ''}</span>
-                </label>
-              </div>
-            {/each}
-          </div>
-          <div class="wz-list">
-            <h5 class="wz-h3">{T.sharesGroup}</h5>
-            {#if draft.shares.length}
-              {#each draft.shares as path, i (path)}
-                {@const live = liveRow(path)}
-                {@const row = pathRow(path, live ? placeOf(live, { floor, now }) : undefined, tests[path.toLowerCase()], saved, { recording: rec, now })}
-                <div class="wz-row" data-path-row={path}>
-                  <div class="wz-h lock">
-                    <span class="lockok {row.tone}" role="img" aria-label={row.word}><Icon kind={row.tone} size={18} /></span>
-                    <span class="wz-t">
-                      <span class="wz-name"><b class="dk-pn">{path}</b>{#if row.isNew}<span class="tag warn">{T.notSavedYet}</span>{/if}{#if row.tag}<span class="tag" class:warn={row.tone === 'warn'}>{row.tag}</span>{/if}</span>
-                      <span class="wz-d">{row.line}</span>
-                      {#if rowProblems[i]}<span class="f-err" role="alert">{rowProblems[i]}</span>{:else if row.act}<span class="wz-d">{row.act}</span>{/if}
-                    </span>
-                    <button type="button" class="linkbtn" disabled={!takes} data-act="dk-remove" data-key="dk-remove-{i}" aria-label={T.removeLabel(path)} onclick={() => drop(i)}>{T.remove}</button>
-                  </div>
+                  <button type="button" class="linkbtn" disabled={!takes} data-act="dk-remove" data-key="dk-remove-{i}" aria-label={T.removeLabel(path)} onclick={() => drop(i)}>{T.remove}</button>
                 </div>
-              {/each}
-            {:else}
-              <p class="hint dk-none">{T.noneAdded}</p>
-            {/if}
-            <div class="dk-add">
-              <label for="dk-path">{T.addLabel}</label>
-              <div class="dk-addrow">
-                <input type="text" id="dk-path" disabled={!takes} bind:this={pathEl} bind:value={typed} placeholder={T.placeholder} autocomplete="off" spellcheck={false}
-                  aria-invalid={fieldError ? 'true' : 'false'} aria-describedby="h-dk-path e-dk-path" onkeydown={onPathKey} oninput={() => { fieldError = ''; }} />
-                <button type="button" class="btn" data-act="dk-test" data-key="dk-test" disabled={!takes} aria-describedby="h-dk-test" aria-busy={testing} onclick={() => void test()}>{T.testButton}</button>
-                <button type="button" class="btn" data-act="dk-add" data-key="dk-add" disabled={!takes} aria-describedby="h-dk-add" onclick={add}>{T.addButton}</button>
               </div>
-              <span class="hint" id="h-dk-path">{T.addHint}</span>
-              <span class="hint" id="h-dk-test"><b>{T.testBold}</b> {T.testHint}</span>
-              <span class="hint" id="h-dk-add"><b>{T.addBold}</b> {T.addHintText}</span>
-              <span class="f-err" id="e-dk-path" hidden={!fieldError} role="alert">{fieldError}</span>
-              <p class="dk-res {result?.tone ?? ''}" id="dk-res" role="status" data-disks-result>{result?.text ?? ''}</p>
+            {/each}
+          {:else}
+            <p class="hint dk-none">{T.noneAdded}</p>
+          {/if}
+          <div class="dk-add">
+            <label for="dk-path">{T.addLabel}</label>
+            <div class="dk-addrow">
+              <input type="text" id="dk-path" disabled={!takes} bind:this={pathEl} bind:value={typed} placeholder={T.placeholder} autocomplete="off" spellcheck={false}
+                aria-invalid={fieldError ? 'true' : 'false'} aria-describedby="h-dk-path e-dk-path" onkeydown={onPathKey} oninput={() => { fieldError = ''; }} />
+              <button type="button" class="btn" data-act="dk-test" data-key="dk-test" disabled={!takes} aria-describedby="h-dk-test" aria-busy={testing} onclick={() => void test()}>{T.testButton}</button>
+              <button type="button" class="btn" data-act="dk-add" data-key="dk-add" disabled={!takes} aria-describedby="h-dk-add" onclick={add}>{T.addButton}</button>
             </div>
+            <span class="hint" id="h-dk-path">{T.addHint}</span>
+            <span class="hint" id="h-dk-test"><b>{T.testBold}</b> {T.testHint}</span>
+            <span class="hint" id="h-dk-add"><b>{T.addBold}</b> {T.addHintText}</span>
+            <span class="f-err" id="e-dk-path" hidden={!fieldError} role="alert">{fieldError}</span>
+            <p class="dk-res {result?.tone ?? ''}" id="dk-res" role="status" data-disks-result>{result?.text ?? ''}</p>
           </div>
         </div>
-        <p class="hint" id="dk-foot">{footing}</p>
       </div>
+      <p class="hint" id="dk-foot">{footing}</p>
       {#if changed}
         <div class="pbar" id="dk-bar" data-disks-bar data-dirty="1">
           <span class="cue">{leaveAsk ? DETAIL.answerAsk : T.notSavedYet}</span>
@@ -350,10 +348,11 @@
 
 <style>
   :global(.bb-status-pop .dk-note) { margin: 0; padding: 6px 10px; border-left: 3px solid var(--accent); font-size: 13px; color: var(--text); }
-  :global(.bb-status-pop .dk-set) { display: grid; gap: var(--space-3); min-width: 0; margin: 0; padding: 0; border: 0; }
   :global(.bb-status-pop .dk-old) { display: grid; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--warn); border-radius: var(--radius-sm); }
   :global(.bb-status-pop .wz-row.dk-sub .wz-h) { padding-left: calc(var(--space-3) + 20px); }
   :global(.bb-status-pop .wz-h.dis) { cursor: default; opacity: .85; }
+  :global(.bb-status-pop .wz-h:has(input:disabled)) { cursor: default; color: var(--text-2); }
+  :global(.bb-status-pop .wz-h:has(input:disabled):hover) { background: none; }
   :global(.bb-status-pop .lockok.warn) { color: var(--warn); }
   :global(.bb-status-pop .lockok.bad) { color: var(--bad); }
   :global(.bb-status-pop .lockok.idle) { color: var(--text-2); }

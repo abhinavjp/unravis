@@ -464,6 +464,8 @@ export async function configureBuilt(page, fixture, url) {
   await page.route(new RegExp('/api/blackbox/[^/]+/check$'), async (route) => {
     if (route.request().method() !== 'POST') return route.fallback();
     if (many && outcome === 'pass') diskFreed = true;
+    // Check again tries a watched path that did not answer once more: it answers now when the outcome is pass, and stays dead otherwise.
+    if (outcome === 'pass') deadPaths.clear();
     const response = await fetchRoute(route, { url: origin + '/api/blackbox', method: 'GET' });
     const json = shape(await response.json());
     return route.fulfill({ json: json.items[0] });

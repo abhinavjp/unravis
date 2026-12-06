@@ -61,6 +61,7 @@ export const DISKS = {
   onlyWatched: (letter: string): string => 'Only ' + letter + ': is watched.',
   windowsSays: (why: string): string => 'Windows says: ' + why + '. It is tried again every minute.',
   waitingNums: (pct: number | undefined, free: string, total: string, age: string): string => 'Still waiting for this share.' + (pct === undefined ? '' : ' Last read ' + pct + '% free (' + free + ' of ' + total + '), ' + age + '.'),
+  pickerWaiting: (pct: number | undefined, age: string): string => 'Still waiting for this share.' + (pct === undefined ? '' : ' Last read ' + pct + '% free, ' + age + '.'),
   freeOf: (free: string, total: string, pct: number): string => free + ' free of ' + total + ' (' + pct + '%)',
   waitingAct: 'Nothing to do. Recording is not affected. This row updates by itself when the share answers.',
   cantReadAct: 'Recording is not affected. Check the path with whoever runs that server.',
@@ -119,7 +120,6 @@ export const DISKS = {
   // The footing.
   footLocal: (n: number, paths: boolean): string => 'Reading the free space of ' + n + (paths ? ' drives and paths' : n === 1 ? ' drive' : ' drives') + ' is a few small operating-system calls and writes nothing to disk.',
   footShare: ' A network share is read on its own, in the background, at low priority (its own thread), so it never holds up recording. A slow share is simply waited for, and its last good reading stays on screen.',
-  footPrivacy: ' The recorder reads a share with its own Windows login. The share name shows in its status.',
 
   // The Save and Discard bar and the leave prompt.
   save: 'Save',
@@ -191,6 +191,7 @@ export function blackboxDisksCopyEntries(): LintEntry[] {
         onlyWatched: () => T.onlyWatched('D'),
         windowsSays: () => T.windowsSays('not found'),
         waitingNums: () => T.waitingNums(43, '1.6 TB', '3.6 TB', '4 min ago'),
+        pickerWaiting: () => T.pickerWaiting(43, '4 min ago'),
         freeOf: () => T.freeOf('349.6 GB', '550.5 GB', 63),
         lowAct: () => T.lowAct('D'),
         onlyCanStopShort: () => T.onlyCanStopShort('D'),

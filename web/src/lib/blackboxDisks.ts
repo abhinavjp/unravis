@@ -424,12 +424,11 @@ export function pathRow(path: string, live: Place | undefined, tested: PathTest 
   const place = live ?? fromTest;
   const rec = upper(ctx.recording);
   // A saved share the recorder has not read yet (rows come after its first sample) is waiting, never an error.
-  if (!place && !isNew) return { ...base, tone: 'idle', word: T.stillWaiting, tag: T.stillWaiting, line: T.waitingNums(undefined, '', '', ''), act: T.waitingAct };
+  if (!place && !isNew) return { ...base, tone: 'idle', word: T.stillWaiting, tag: T.stillWaiting, line: T.pickerWaiting(undefined, ''), act: T.waitingAct };
   if (!place) return { ...base, tone: 'idle', word: T.notCheckedYet, tag: T.notCheckedYet, line: T.notCheckedLine, act: '' };
   if (place.unreadable) return { ...base, tone: 'warn', word: T.cantRead, tag: T.cantRead, line: T.keptLine(place.why), act: T.cantReadAct };
   if (place.waiting) {
-    const total = place.totalBytes ? fmtBytes(place.totalBytes) : '', free = place.freeBytes !== undefined ? fmtBytes(place.freeBytes) : '';
-    return { ...base, tone: 'idle', word: T.stillWaiting, tag: T.stillWaiting, line: T.waitingNums(place.pct, free, total, place.age), act: T.waitingAct };
+    return { ...base, tone: 'idle', word: T.stillWaiting, tag: T.stillWaiting, line: T.pickerWaiting(place.pct, place.age), act: T.waitingAct };
   }
   if (place.skipped) return { ...base, tone: 'idle', word: T.notRead, tag: T.notRead, line: T.skippedNums, act: '' };
   const letter = /^([A-Za-z]):\\/.test(path) ? path[0].toUpperCase() : '';
