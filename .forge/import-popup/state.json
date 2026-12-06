@@ -1,0 +1,150 @@
+{
+  "schema": 1,
+  "item": "import-popup",
+  "title": "Import pop-up",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "passed",
+      "gates": [
+        {
+          "name": "goal-recorded",
+          "result": "pass",
+          "evidence": [
+            ".forge/import-popup/plan.md"
+          ],
+          "rev": null,
+          "at": "2026-12-06T12:06:15.043Z",
+          "note": "backfill 2026-12-06 from prose; not re-verified"
+        }
+      ],
+      "updatedAt": "2026-12-06T12:06:15.124Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-06T12:06:15.207Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-06T12:06:15.286Z"
+    },
+    "spec": {
+      "status": "passed",
+      "gates": [
+        {
+          "name": "spec-complete",
+          "result": "pass",
+          "evidence": [
+            ".forge/import-popup/plan.md"
+          ],
+          "rev": null,
+          "at": "2026-12-06T12:06:15.368Z",
+          "note": "backfill: requirements live in plan.md, no separate spec.md"
+        }
+      ],
+      "updatedAt": "2026-12-06T12:06:15.441Z"
+    },
+    "plan": {
+      "status": "passed",
+      "gates": [
+        {
+          "name": "plan-complete",
+          "result": "pass",
+          "evidence": [
+            ".forge/import-popup/plan.md"
+          ],
+          "rev": null,
+          "at": "2026-12-06T12:06:15.515Z",
+          "note": "backfill 2026-12-06"
+        }
+      ],
+      "updatedAt": "2026-12-06T12:06:15.596Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [],
+      "updatedAt": "2026-12-06T12:06:15.596Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-06T12:06:14.956Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-06T12:06:14.956Z"
+    }
+  },
+  "handoff": {
+    "summary": "Plan only (2026-11-05); wave 1 shows in git.",
+    "next": "Confirm what shipped from docs/BACKLOG.md before continuing",
+    "updatedAt": "2026-12-06T12:06:15.987Z"
+  },
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-06T12:06:14.956Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Import pop-up"
+    },
+    {
+      "at": "2026-12-06T12:06:15.043Z",
+      "event": "gate",
+      "stage": "discover",
+      "detail": "goal-recorded: pass"
+    },
+    {
+      "at": "2026-12-06T12:06:15.124Z",
+      "event": "advanced",
+      "stage": "discover",
+      "detail": "Advanced to prototype"
+    },
+    {
+      "at": "2026-12-06T12:06:15.207Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "backfill: prototype step not tracked for this item"
+    },
+    {
+      "at": "2026-12-06T12:06:15.286Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "backfill: decisions were recorded in prose"
+    },
+    {
+      "at": "2026-12-06T12:06:15.368Z",
+      "event": "gate",
+      "stage": "spec",
+      "detail": "spec-complete: pass"
+    },
+    {
+      "at": "2026-12-06T12:06:15.441Z",
+      "event": "advanced",
+      "stage": "spec",
+      "detail": "Advanced to plan"
+    },
+    {
+      "at": "2026-12-06T12:06:15.515Z",
+      "event": "gate",
+      "stage": "plan",
+      "detail": "plan-complete: pass"
+    },
+    {
+      "at": "2026-12-06T12:06:15.596Z",
+      "event": "advanced",
+      "stage": "plan",
+      "detail": "Advanced to implement"
+    },
+    {
+      "at": "2026-12-06T12:06:15.987Z",
+      "event": "handoff",
+      "stage": "implement",
+      "detail": "Plan only (2026-11-05); wave 1 shows in git."
+    }
+  ]
+}

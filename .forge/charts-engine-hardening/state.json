@@ -1,0 +1,150 @@
+{
+  "schema": 1,
+  "item": "charts-engine-hardening",
+  "title": "Charts engine hardening",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "passed",
+      "gates": [
+        {
+          "name": "goal-recorded",
+          "result": "pass",
+          "evidence": [
+            ".forge/charts-engine-hardening/plan.md"
+          ],
+          "rev": null,
+          "at": "2026-12-06T12:06:14.301Z",
+          "note": "backfill 2026-12-06 from prose; not re-verified"
+        }
+      ],
+      "updatedAt": "2026-12-06T12:06:14.397Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-06T12:06:14.481Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-06T12:06:14.570Z"
+    },
+    "spec": {
+      "status": "passed",
+      "gates": [
+        {
+          "name": "spec-complete",
+          "result": "pass",
+          "evidence": [
+            ".forge/charts-engine-hardening/plan.md"
+          ],
+          "rev": null,
+          "at": "2026-12-06T12:06:14.646Z",
+          "note": "backfill: requirements live in plan.md, no separate spec.md"
+        }
+      ],
+      "updatedAt": "2026-12-06T12:06:14.720Z"
+    },
+    "plan": {
+      "status": "passed",
+      "gates": [
+        {
+          "name": "plan-complete",
+          "result": "pass",
+          "evidence": [
+            ".forge/charts-engine-hardening/plan.md"
+          ],
+          "rev": null,
+          "at": "2026-12-06T12:06:14.799Z",
+          "note": "backfill 2026-12-06"
+        }
+      ],
+      "updatedAt": "2026-12-06T12:06:14.875Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [],
+      "updatedAt": "2026-12-06T12:06:14.875Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-06T12:06:14.219Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-06T12:06:14.219Z"
+    }
+  },
+  "handoff": {
+    "summary": "Phases 01-05 done; plan extended with phase 06 (TSK-29..42) and 07 (TSK-43..60), plan-only with no phase folders.",
+    "next": "Decide whether phases 06/07 are still wanted, then implement or close",
+    "updatedAt": "2026-12-06T12:06:15.903Z"
+  },
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-06T12:06:14.219Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Charts engine hardening"
+    },
+    {
+      "at": "2026-12-06T12:06:14.301Z",
+      "event": "gate",
+      "stage": "discover",
+      "detail": "goal-recorded: pass"
+    },
+    {
+      "at": "2026-12-06T12:06:14.397Z",
+      "event": "advanced",
+      "stage": "discover",
+      "detail": "Advanced to prototype"
+    },
+    {
+      "at": "2026-12-06T12:06:14.481Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "backfill: prototype step not tracked for this item"
+    },
+    {
+      "at": "2026-12-06T12:06:14.570Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "backfill: decisions were recorded in prose"
+    },
+    {
+      "at": "2026-12-06T12:06:14.646Z",
+      "event": "gate",
+      "stage": "spec",
+      "detail": "spec-complete: pass"
+    },
+    {
+      "at": "2026-12-06T12:06:14.720Z",
+      "event": "advanced",
+      "stage": "spec",
+      "detail": "Advanced to plan"
+    },
+    {
+      "at": "2026-12-06T12:06:14.799Z",
+      "event": "gate",
+      "stage": "plan",
+      "detail": "plan-complete: pass"
+    },
+    {
+      "at": "2026-12-06T12:06:14.875Z",
+      "event": "advanced",
+      "stage": "plan",
+      "detail": "Advanced to implement"
+    },
+    {
+      "at": "2026-12-06T12:06:15.903Z",
+      "event": "handoff",
+      "stage": "implement",
+      "detail": "Phases 01-05 done; plan extended with phase 06 (TSK-29..42) and 07 (TSK-43..60), plan-only with no phase folders."
+    }
+  ]
+}
