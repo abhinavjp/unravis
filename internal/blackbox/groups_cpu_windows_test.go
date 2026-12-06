@@ -47,7 +47,7 @@ func TestGroupCPUProfile(t *testing.T) {
 	if outDir == "" {
 		outDir = `D:\Scratch\fp-out`
 	}
-	if err := os.MkdirAll(outDir, 0o755); err != nil {
+	if err := os.MkdirAll(outDir, 0o750); err != nil { //nolint:gosec // G703: opt-in live test; output folder comes from the tester's own environment variable
 		t.Fatal(err)
 	}
 
@@ -251,9 +251,9 @@ func cpuMeasure(t *testing.T, outDir string, s cpuSubject, calls, warm int, coll
 		if err := windows.GetProcessTimes(h, &c, &e, &k, &u); err != nil {
 			t.Fatal(err)
 		}
-		ticks := uint64(k.HighDateTime)<<32 | uint64(k.LowDateTime) //nolint:gosec // FILETIME halves are plain bit fields
-		ticks += uint64(u.HighDateTime)<<32 | uint64(u.LowDateTime) //nolint:gosec // FILETIME halves are plain bit fields
-		return float64(ticks) / 1e4                                 // 100 ns ticks to ms
+		ticks := uint64(k.HighDateTime)<<32 | uint64(k.LowDateTime)
+		ticks += uint64(u.HighDateTime)<<32 | uint64(u.LowDateTime)
+		return float64(ticks) / 1e4 // 100 ns ticks to ms
 	}
 
 	var cpu, cyc, wall []float64

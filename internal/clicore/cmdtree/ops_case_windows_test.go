@@ -132,7 +132,7 @@ func snapshotTree(t *testing.T, root string) []string {
 			}
 			line += "|sddl=" + sd.String()
 		} else {
-			b, err := os.ReadFile(p)
+			b, err := os.ReadFile(p) //nolint:gosec // G304: test-only path under a temp directory
 			if err != nil {
 				return err
 			}

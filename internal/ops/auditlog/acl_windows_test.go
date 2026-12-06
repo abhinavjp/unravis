@@ -114,7 +114,7 @@ func TestJunctionAtTheFolderOrAboveItIsRefusedAndTheTargetIsUntouched(t *testing
 		t.Fatal(err)
 	}
 	link := filepath.Join(root, "link")
-	if out, err := exec.Command("cmd", "/c", "mklink", "/J", link, target).CombinedOutput(); err != nil {
+	if out, err := exec.Command("cmd", "/c", "mklink", "/J", link, target).CombinedOutput(); err != nil { //nolint:gosec // G204: test-only helper runs a fixed command or a binary the test built itself
 		t.Skipf("cannot make a junction here: %v %s", err, out)
 	}
 	t.Cleanup(func() { _ = os.Remove(link) }) // removes the junction, not the target

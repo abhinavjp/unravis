@@ -69,7 +69,7 @@ func verify(f *os.File) (signature, error) {
 		UIChoice:                        windows.WTD_UI_NONE,
 		RevocationChecks:                windows.WTD_REVOKE_NONE,
 		UnionChoice:                     windows.WTD_CHOICE_FILE,
-		FileOrCatalogOrBlobOrSgnrOrCert: unsafe.Pointer(&file),
+		FileOrCatalogOrBlobOrSgnrOrCert: unsafe.Pointer(&file), //nolint:gosec // G103: Win32 WinVerifyTrust union field needs unsafe.Pointer
 		StateAction:                     windows.WTD_STATEACTION_VERIFY,
 		ProvFlags:                       windows.WTD_CACHE_ONLY_URL_RETRIEVAL | windows.WTD_REVOCATION_CHECK_NONE,
 	}
@@ -81,7 +81,7 @@ func verify(f *os.File) (signature, error) {
 	}()
 	if err := windows.WinVerifyTrustEx(windows.InvalidHWND, &action, &data); err != nil {
 		if code, ok := err.(windows.Errno); ok {
-			return signature{status: uint32(code)}, nil
+			return signature{status: uint32(code)}, nil //nolint:gosec // G115: Win32 error codes are 32-bit values
 		}
 		return signature{}, err
 	}
@@ -100,11 +100,11 @@ func verify(f *os.File) (signature, error) {
 	}
 	// Call returns a native pointer as a machine word. It remains owned by
 	// WinVerifyTrust and valid until WTD_STATEACTION_CLOSE.
-	header := *(**providerCertHeader)(unsafe.Pointer(&leaf))
+	header := *(**providerCertHeader)(unsafe.Pointer(&leaf)) //nolint:gosec // G103: reads the Win32 certificate provider structure, which needs unsafe
 	if header.cert == nil || header.cert.EncodedCert == nil || header.cert.Length == 0 {
 		return signature{}, fmt.Errorf("invalid leaf certificate context")
 	}
-	der := unsafe.Slice(header.cert.EncodedCert, header.cert.Length)
+	der := unsafe.Slice(header.cert.EncodedCert, header.cert.Length) //nolint:gosec // G103: reads the Win32 certificate provider structure, which needs unsafe
 	cert, err := x509.ParseCertificate(der)
 	if err != nil {
 		return signature{}, err
@@ -132,7 +132,7 @@ type manifest struct {
 }
 
 func matchesManifest(f *os.File, path string) (bool, error) {
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) //nolint:gosec // G304: test-only path under a temp directory
 	if err != nil {
 		return false, err
 	}
@@ -260,7 +260,7 @@ func embeddedTextOffset(f *os.File) (int64, bool) {
 	if err != nil {
 		return 0, false
 	}
-	defer image.Close()
+	defer func() { _ = image.Close() }()
 	var security pe.DataDirectory
 	switch hdr := image.OptionalHeader.(type) {
 	case *pe.OptionalHeader32:
@@ -277,11 +277,11 @@ func embeddedTextOffset(f *os.File) (int64, bool) {
 
 func flipCopy(t *testing.T, src *os.File, path string, offset int64) {
 	t.Helper()
-	dst, err := os.Create(path)
+	dst, err := os.Create(path) //nolint:gosec // G304: test-only path under a temp directory
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer dst.Close()
+	defer func() { _ = dst.Close() }()
 	if _, err := src.Seek(0, io.SeekStart); err != nil {
 		t.Fatal(err)
 	}

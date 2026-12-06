@@ -161,7 +161,7 @@ func ensureDir(dir string) error {
 	if err := walkNoReparse(parent); err != nil { // before MkdirAll, which would follow a link and make folders in its target
 		return err
 	}
-	if err := os.MkdirAll(parent, 0o700); err != nil {
+	if err := os.MkdirAll(parent, 0o700); err != nil { //nolint:gosec // G703: operator-chosen audit log folder; reparse points are rejected by walkNoReparse before and after
 		return err
 	}
 	if err := walkNoReparse(parent); err != nil {

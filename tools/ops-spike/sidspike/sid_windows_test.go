@@ -37,7 +37,7 @@ func checkCaller(t *testing.T, exe, sid string, system bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer listener.Close()
+	defer func() { _ = listener.Close() }()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 18*time.Second)
 	defer cancel()
@@ -45,7 +45,7 @@ func checkCaller(t *testing.T, exe, sid string, system bool) {
 	if system {
 		spiketest.StartTask(t, "SYSTEM", false, exe, "pipe", name)
 	} else {
-		child = exec.CommandContext(ctx, exe, "pipe", name)
+		child = exec.CommandContext(ctx, exe, "pipe", name) //nolint:gosec // G204: test-only helper runs a fixed command or a binary the test built itself
 		if err := child.Start(); err != nil {
 			t.Fatal(err)
 		}
@@ -64,7 +64,7 @@ func checkCaller(t *testing.T, exe, sid string, system bool) {
 	if err != nil {
 		t.Fatalf("accept spike connection: %v", err)
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 	if err := conn.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +79,7 @@ func checkCaller(t *testing.T, exe, sid string, system bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer windows.CloseHandle(proc)
+	defer func() { _ = windows.CloseHandle(proc) }()
 	var image [windows.MAX_LONG_PATH]uint16
 	n := uint32(len(image))
 	if err := windows.QueryFullProcessImageName(proc, 0, &image[0], &n); err != nil {
