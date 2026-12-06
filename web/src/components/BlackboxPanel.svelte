@@ -829,7 +829,8 @@
   .bb-row { display: grid; gap: var(--space-3); padding: var(--space-4); border: 1px solid var(--line); background: var(--surface); border-radius: var(--radius-sm); min-width: 0; }
   .bb-chip { padding: 1px 8px; color: var(--text-2); background: var(--surface-2); border-radius: 999px; font-size: 12px; font-weight: 500; }
   .bb-more { border-top: 1px solid var(--line); padding-top: var(--space-2); }
-  .bb-more > summary { width: fit-content; }
+  .bb-more > summary { width: fit-content; display: flex; align-items: center; font-size: 13px; color: var(--text-2); }
+  .bb-more > summary::before { content: none; }
   .bb-more-body { padding-top: var(--space-3); }
   .bb-confirm { display: grid; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-2); }
   .bb-check { display: flex; align-items: center; gap: 8px; font-size: 13px; }

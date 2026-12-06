@@ -269,7 +269,7 @@
                 <span class="cnt">{drive.totalBytes ? fmtBytes(drive.totalBytes) : ''}</span>
               {/snippet}
               {#if recording}
-                <div class="wz-h lock"><span class="lockok" role="img" aria-label={T.alwaysOn} title={T.alwaysOn}><Icon kind="good" size={18} /></span>{@render words()}</div>
+                <div class="wz-h lock"><span class="lockok" role="img" aria-label={T.alwaysOn} title={T.alwaysOn}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg></span>{@render words()}</div>
               {:else}
                 <label class="wz-h"><input type="checkbox" data-dk={drive.letter} disabled={!takes} checked={isOn(draft, rec, drive.letter)} onchange={(e) => tickOne(drive.letter, e.currentTarget.checked)} />{@render words()}</label>
               {/if}
