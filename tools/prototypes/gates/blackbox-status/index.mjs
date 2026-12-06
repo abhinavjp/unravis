@@ -119,6 +119,8 @@ async function openBuiltCase(page) {
 }
 
 /** The built's Check again runs several requests one after another, with gaps that waitQuiet can mistake for quiet under load. Its footer buttons stay disabled while it is pending, so wait for that (capped at 4 s: a stuck button is still captured as it is, and fails the gate). Only for that step, so a button disabled by design costs nothing elsewhere. */
+// The built actions that disable the footer while their request is pending (Check again, the Stop recorder confirm "Yes, stop", Start recording, Take a snapshot). Not every step: a button disabled by design would cost 4 s on every state.
+const PENDING_STEPS = /check again|yes, stop|start recording|take a snapshot/i;
 const waitFootEnabled = (page) => page.waitForFunction(() => document.querySelectorAll('.bb-status-pop .foot-r button:disabled').length === 0, null, { timeout: 4000 }).catch(() => {});
 
 export const hooks = {
@@ -156,7 +158,7 @@ export const hooks = {
       .waitFor({ state: 'hidden', timeout: 2500 }).catch(() => {});
     if (side === 'built') {
       // The picker asks the recorder what it can record a moment after its card opens, so give that request time to start.
-      if (/recording|Redis|MongoDB|Recorder|Done|Save|What to record|Check connection|check again/i.test(step.name)) { await page.waitForTimeout(150); await waitQuiet(page); if (/check again/i.test(step.name)) await waitFootEnabled(page); }
+      if (/recording|Redis|MongoDB|Recorder|Done|Save|What to record|Check connection|check again|yes, stop/i.test(step.name)) { await page.waitForTimeout(150); await waitQuiet(page); if (PENDING_STEPS.test(step.name)) await waitFootEnabled(page); }
       await page.getByText(/^Reading what the recorder can record/).first().waitFor({ state: 'hidden', timeout: 5000 }).catch(() => {});
     }
   },
