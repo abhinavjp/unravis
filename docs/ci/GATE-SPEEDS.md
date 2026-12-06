@@ -112,6 +112,10 @@ Supply chain (2 min), compat-upgrade (1 min), mutants (1.5 min), fuzz (3.5 min, 
 | Full CI Windows `go-tests` shards | 300 to 362 s | 307 to 436 s: noise about 25 %, no proven change | #695 |
 | Nightly e2e (wall, PR run) | 22 min median (5 shards) | 12 min 06 s: 6 shards of 466 to 694 s plus a 26 s verdict job | #698, run 47580629749 |
 | UI audit (wall) | 17 min median, p90 29 min (3 shards) | about 12 min 17 s: 6 shards of 247 to 471 s, CSP in its own job (423 s). **The audit is red on develop too (section 5), so this is the time to a failed verdict, not a green one.** | #698, run 47580629793 |
+| Linux test shards (full CI, longest of 4) | 364 s (loads 364 / 276 / 148 / 138) | 240 s (229 / 240 / 152 / 125): `internal/blackbox` in two parts, weights from measured seconds | #701, develop run 47586880877 |
+| Fast gate, PR with a big selection (wall) | about 350 s | 4 min 38 s (shards 235 / 251 / 152 / 159 s) | #701 |
+| Full CI push (wall) | 479 s median | 466 s: Windows `go-tests` 320 to 410 s and `package` 318 s are now the floor | develop run 47586880877 |
+| UI audit (wall, both systems, green) | 17 min median, red since 26 Nov | 10 min 21 s, green | #702, run 47587120172 |
 | Tree-green reuse (promotion, master push) | 38 to 56 min promote-to-verified | not measured: #699 is an unmerged draft | #699 |
 
 ## 5. Progress and findings (6 Dec 2026)
