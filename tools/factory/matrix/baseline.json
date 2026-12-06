@@ -17,6 +17,7 @@
     "specNoBacklog:blackbox-status-other-server.spec.ts": "initial baseline 2026-12-06",
     "specNoBacklog:blackbox-status-picker-mongo.spec.ts": "initial baseline 2026-12-06",
     "specNoBacklog:blackbox-status-picker-recorder.spec.ts": "initial baseline 2026-12-06",
+    "specNoBacklog:blackbox-status-redis.spec.ts": "initial baseline 2026-12-06",
     "specNoBacklog:blackbox.spec.ts": "initial baseline 2026-12-06",
     "specNoBacklog:case-api.spec.ts": "initial baseline 2026-12-06",
     "specNoBacklog:case-drawers.spec.ts": "initial baseline 2026-12-06",
