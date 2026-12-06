@@ -1,4 +1,4 @@
-// schema_sha256: 99a94ffff7954918b9ea518c7503e2f544dad2308745a1f0c471dbf9be12eaab
+// schema_sha256: f07247926d42c4b4aec159be86ee868cce5c57e3083b7f075f13ca68da8057b8
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -1521,10 +1521,14 @@ declare namespace unravis {
      */
     end: string;
     /**
-     * Groups to return; processes adds the per-process lists
+     * Groups to return. iisLog is the IIS request log read as numbers per site (W3SVC<id> folder):
+     * requests, 4xx and 5xx counts, requests slower than 1, 5 and 30 seconds, 95th and 99th percentile and
+     * slowest time taken in ms, log lines not readable and log bytes not read yet, where the recorder has
+     * it; counts cover one sample window (see the iisLog.coverSec line), never a single request. processes
+     * adds the per-process lists.
      * [minItems 1, maxItems 4, unique items]
      */
-    groups: ("host" | "http" | "iis" | "diskCpu" | "sqlHost" | "sqlDmv" | "clr" | "proc10" | "procIO" | "events" | "tcp" | "aspnet" | "memPressure" | "vm" | "dumps" | "processes")[];
+    groups: ("host" | "http" | "iis" | "iisLog" | "diskCpu" | "sqlHost" | "sqlDmv" | "clr" | "proc10" | "procIO" | "events" | "tcp" | "aspnet" | "memPressure" | "vm" | "dumps" | "processes")[];
     /**
      * Host name of the Blackbox as blackbox_get_status shows it in name (the same as the Salt minion id),
      * matched ignoring case. Give exactly one of id or host. An unknown or ambiguous name is an error that
