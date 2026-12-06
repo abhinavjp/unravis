@@ -27,8 +27,11 @@ unravis ops coverage  --json          # what is recorded, per type, with gaps (f
 
 Rules for every verb:
 
-- `--from` and `--to` are **required**, UTC, RFC 3339 with `Z` or an offset. No zone: refused (exit 2). Answers are always UTC.
-- `--json` is the only output the agent should use; a table is for humans. Envelope and exit codes are the existing ones (`internal/clicore/envelope.go`, codes 0 to 7). New code use: 4 = denied (policy, not SYSTEM, not signed), 3 = not found, 7 = partial (a cap cut the answer).
+- `--from` and `--to` are **required on the verbs that read rows over time**: `ops blackbox`, `ops audit`, `ops case series`, `ops case events`. UTC, RFC 3339 with `Z` or an offset. No zone: refused (exit 2). Answers are always UTC.
+- They are **not taken** (and refused as unknown flags) on `ops version`, `ops coverage`, `ops case list` and `ops case show`: those read no time-bound rows (coverage reports first and last record times itself). This is how the merged skeleton works (`NeedsWindow` per verb, PR 725).
+- `--json` is the only output the agent should use; a table is for humans. Envelope and exit codes are the existing fixed table (`internal/clicore/codes.go`); the reader adds none. Used as: 0 ok; 2 `INVALID_ARGUMENT` (bad flag or time); 4 `PERMISSION_DENIED` (policy, not SYSTEM, not signed, not marked) and `CASE_LOCKED` (sealed case); 5 `NOT_FOUND` (source, case or group; **not 3**, 3 is "dependency unavailable"); 7 `INCOMPLETE` for both a **partial** answer and **busy**; 1 `INTERNAL` (including: the audit line could not be written, so nothing is returned).
+- **Telling partial from busy (both exit 7, same code `INCOMPLETE`):** a *partial* answer prints data: `ok` is true, `meta.coverage` is `"partial"`, and the data lists the caps hit (`truncated`, `caps`). A *busy* answer prints an error envelope: `ok` is false, no data, and the message says another read is running (or that the reader slots are not accessible). Callers should read `ok` first. A retry is right for busy and wrong for partial (narrow the window or lower the groups instead).
+- `ops version` exists (merged in PR 725): `unravis ops version --json` returns the reader version, schema version (`opsSchema`), fixed caps, guard limits and the list of verbs. It takes no window, no slot and writes no audit line. The Salt module can call it to learn the verbs and caps.
 - `--no-input` is always on. The reader never prompts.
 - Structured flags only. No free text that reaches a shell, a path, or a query. Source and case ids are matched against what exists; they are never used as paths.
 - Each answer lists `gaps` (never zero for missing), `truncated`, `caps` that were hit, and a stable `recordId` per row (same as BL-963).
