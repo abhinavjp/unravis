@@ -15,9 +15,10 @@
 ## Verified here
 - 2026-12-06: droid 0.212.0 runs in Git Bash at `C:\Users\Abhinav\bin\droid`; not found in PowerShell PATH.
 - 2026-12-06: local Runner Hub: 5 droid lanes fail auth (see runner-hub-local).
+- 2026-12-06: a droid run on this PC failed with "Authentication failed": not logged in. nachi must log in; Claude never does.
 
 ## Unknown
-- Local droid login and available models. Probe: `droid --help` and a trivial `droid exec` in Git Bash.
+- Available models: none reachable until login works.
 - Whether the `droid exec` flags above still hold on 0.212.0. Probe: `droid exec --help`.
 - Whether `-r` is honoured for any model here. Probe: same trivial prompt at two `-r` values, compare tokens.
 - Whether `~/.factory/settings.json` exists with trustedFolders. Probe: read the file.
@@ -25,7 +26,7 @@
 
 ## Effort guidance
 - Documented: default autonomy read-only; `-r` ignored for custom models.
-- Inference: until login is verified, treat droid as unavailable for the factory.
+- Verified: droid is unavailable until nachi logs in. Do not route work to it.
 
 ## Sources
 - C:\Users\Abhinav\.claude\skills\delegate\HARNESSES.md (2026-11-25)

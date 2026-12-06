@@ -15,12 +15,12 @@
 ## Verified here
 - 2026-12-06: `lanes` listed 53 ok probes, many are other people's personal lanes (claude@<person>, droid@jayeshk).
 - 2026-12-06: scratch job 104842 on pi-explabs-deepseek-v4-1-flash, prompt "Reply with exactly: OK": status done, text OK, exit_code 0 (n=1, trivial).
-- 2026-12-06: afterwards `GET /api/jobs/<id>`, `/api/analytics/jobs`, `/api/usage` returned HTTP 502 (HTML error page).
-- 2026-12-06: lane claude-sonnet showed `fail`.
+- 2026-12-06: `GET /api/jobs/<id>`, `/api/analytics/jobs`, `/api/usage` returned 502 for a while, then 200. Job record has tokens and no cost field.
+- 2026-12-06: `/api/usage` gives per-runner five_hour and seven_day % for claude, droid, agy, codex (supported flag). Lane `ok` does not mean quota: a queued job sat in `rate_limit` until a release time ~3.5 h away; commandcode failed after 1 h queued (reset ~5 days). Check `/api/usage` and use a lane with headroom.
+- 2026-12-06: claude-sonnet showed `fail`; personal lanes claude-chhaya-sonnet, claude-it-sonnet accepted jobs.
 
 ## Unknown
-- Full job record (tokens, cost, elapsed): 502 blocked it. Probe: retry `GET /api/jobs/104842` later.
-- Whether the 502 and the claude-sonnet fail are transient. Probe: re-run `lanes` and the same GET.
+- Whether 502s on GET are transient: seen once, recovered; the waiter dies on one. Probe: retry.
 - Whether other skill picks (commandcode, cursor, pi-nvidia-mistral) were ok today. Probe: `lanes`, filter by name.
 - Patch quality of any lane: no real patch job run here. Probe: one small real packet with tests, reviewed locally.
 - Upload size limit for 413. Probe: not cheap; read /delegate-job.md.
