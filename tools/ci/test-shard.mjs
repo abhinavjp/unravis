@@ -142,7 +142,8 @@ const fast = fs.readFileSync(path.join(here, '..', '..', '.github', 'workflows',
 const fastLocal = local.split('  ci.yml:')[0].replaceAll('\r\n', '\n') // a Windows checkout has CRLF; replace() below must see the same newlines as `mapping`
 const stepName = 'Go - tests of the affected packages (Linux, compared with the baseline)'
 assert.ok(fast.includes('- name: ' + stepName))
-for (const key of ['step-exclusive', 'step-watch']) {
+assert.ok(!fastLocal.includes('step-exclusive:'), 'Go test step no longer holds the whole-step lock')
+for (const key of ['step-watch']) {
   const mapping = key + ':\n        "' + stepName + '":'
   const matches = (text) => text.replaceAll('\r\n', '\n').includes(mapping)
   assert.ok(matches(fastLocal), key + ' names the fast test step')
@@ -168,14 +169,14 @@ try {
     "shards.forEach(s => { s.packages = s.packages.filter(p => p !== 'm/a@1/2') })",
     "shards[0].packages.push('m/a')",
   ]) {
-    fs.writeFileSync(planner,source.replace('if (check) {',`if (check) { ${mutation};`))
+    fs.writeFileSync(planner,source.replace('./desktop-packages.mjs', new URL('./desktop-packages.mjs', import.meta.url).href).replace('if (check) {',`if (check) { ${mutation};`))
     const result=spawnSync(process.execPath,[planner,'--check','--of','4','--packages',list,'--weights',cfg],{encoding:'utf8'})
     assert.equal(result.status,1); assert.match(result.stderr,/complete parts/)
   }
 } finally { fs.rmSync(mutantDir,{recursive:true,force:true}) }
 
 function checkRunner(text, weights) {
-  assert.match(text, /node tools\/ci\/go-test-run\.mjs --packages-file "\$RUNNER_TEMP\/test-packages.txt" -- /)
+  assert.match(text, /node tools\/ci\/go-test-run\.mjs --packages-file "\$RUNNER_TEMP\/test-packages.txt" (?:--desktop-packages tools\/ci\/desktop-packages\.json )?-- /)
   assert.ok(text.includes('printf \'%s\\n\' "$packages" > "$RUNNER_TEMP/test-packages.txt"'))
   if (weights) assert.equal((text.match(new RegExp(`--weights tools/ci/${weights.replaceAll('.', '\\.')}`, 'g')) ?? []).length, 2)
 }
@@ -191,3 +192,48 @@ for (const [text, weights] of [
   if(weights) assert.throws(()=>checkRunner(text.replace(`--weights tools/ci/${weights}`,''),weights))
 }
 for(const test of ['test-go-test-parts.mjs','test-go-test-run.mjs']) assert.ok(fast.includes(`node tools/ci/${test}`))
+
+// Desktop packages remain whole, even if a future weights refresh supplies parts.
+import { readDesktopPackages, filterDesktop, checkDesktopPartition } from './desktop-packages.mjs'
+const desktopSet = readDesktopPackages()
+const desktopPkg = [...desktopSet][0]
+const desktopPlan = split([desktopPkg,'m/a','m/b'], {[desktopPkg]:100}, 2, 4, {[desktopPkg]:4})
+assert.equal(desktopPlan.flatMap(s=>s.packages).filter(p=>p===desktopPkg).length,1)
+assert.ok(!desktopPlan.flatMap(s=>s.packages).some(p=>p.startsWith(desktopPkg+'@')))
+for (const shard of desktopPlan) {
+  const ordinary = filterDesktop(shard.packages,desktopSet,false)
+  const locked = filterDesktop(shard.packages,desktopSet,true)
+  checkDesktopPartition(shard.packages,ordinary,locked)
+  if(shard.packages.length) assert.throws(()=>checkDesktopPartition(shard.packages,ordinary.filter(p=>p!==shard.packages[0]),locked.filter(p=>p!==shard.packages[0])),/partition/)
+}
+const desktopDir=fs.mkdtempSync(path.join(here,'.desktop-shards-'))
+try {
+  const list=path.join(desktopDir,'packages.txt'), weights=path.join(desktopDir,'weights.json'), desktop=path.join(desktopDir,'desktop.json')
+  fs.writeFileSync(list,'m/a\nm/b\nm/c\nm/d\n')
+  fs.writeFileSync(weights,JSON.stringify({weights:{'m/a':100},parts:{'m/a':4,'m/b':2}}))
+  fs.writeFileSync(desktop,JSON.stringify({packages:[{package:'m/a',why:'fixture'}]}))
+  const tool=path.join(here,'shard-go-packages.mjs')
+  const run=(...args)=>spawnSync(process.execPath,[tool,'--of','4','--packages',list,'--weights',weights,'--desktop-packages',desktop,...args],{encoding:'utf8'})
+  const lines=r=>{assert.equal(r.status,0,r.stderr); return r.stdout.trim().split(/\s+/).filter(Boolean)}
+  for(let i=1;i<=4;i++) {
+    const all=lines(run('--shard',String(i)))
+    const ordinary=lines(run('--shard',String(i),'--skip-desktop'))
+    const locked=lines(run('--shard',String(i),'--only-desktop'))
+    checkDesktopPartition(all,ordinary,locked)
+    assert.ok(locked.every(p=>p==='m/a')); assert.ok(!ordinary.includes('m/a'))
+  }
+  assert.equal(run('--check','--only-desktop').status,0,'--check validates the unfiltered plan')
+  assert.notEqual(run('--only-desktop','--skip-desktop').status,0)
+  // CLI mutant: lose a package between the two filters, before --check.
+  const source=fs.readFileSync(tool,'utf8').replace('./desktop-packages.mjs',new URL('./desktop-packages.mjs',import.meta.url).href)
+  const mutant=path.join(desktopDir,'planner.mjs')
+  fs.writeFileSync(mutant,source.replace('const locked = filterDesktop(s.packages, desktop, true)','const locked = filterDesktop(s.packages, desktop, true).filter(p => false)'))
+  const result=spawnSync(process.execPath,[mutant,'--check','--of','4','--packages',list,'--weights',weights,'--desktop-packages',desktop],{encoding:'utf8'})
+  assert.equal(result.status,1); assert.match(result.stderr,/partition/)
+} finally {fs.rmSync(desktopDir,{recursive:true,force:true})}
+for (const text of [jobText('go-tests'),fast.split('  go-tests:')[1].split('  go-cover:')[0]]) {
+  const required=/go-test-run\.mjs[^\n]*--desktop-packages tools\/ci\/desktop-packages\.json -- /
+  assert.match(text,required)
+  assert.doesNotMatch(text.replace('--desktop-packages tools/ci/desktop-packages.json ',''),required)
+}
+console.log('desktop shard partitions: ok')

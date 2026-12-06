@@ -283,7 +283,7 @@ jobs:
           echo "$packages"
           # shellcheck disable=SC2086
           printf '%s\n' "$packages" > "$RUNNER_TEMP/test-packages.txt"
-          node tools/ci/go-test-run.mjs --packages-file "$RUNNER_TEMP/test-packages.txt" -- -p 2 -timeout 25m
+          node tools/ci/go-test-run.mjs --packages-file "$RUNNER_TEMP/test-packages.txt" --desktop-packages tools/ci/desktop-packages.json -- -p 2 -timeout 25m
 
       - name: Go build cache - save (master and develop pushes, once a week)
         if: ${{ success() && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop') && steps.gocache.outputs.cache-hit != 'true' }}

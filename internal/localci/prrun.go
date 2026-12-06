@@ -15,10 +15,13 @@ import (
 // PROptions configures RunPR. Nothing here is project specific: the repository, the workflow of each base
 // branch and the extra protected paths are the caller's.
 type PROptions struct {
-	Store  *Store
-	Host   Host
-	Repo   string // "owner/name"
-	Number int
+	// EngineCommand is the executable plus any engine subcommand prefix, e.g. homestretch ci.
+	EngineCommand       []string
+	ExclusiveCommandEnv string // environment key consumed by a package test runner; empty disables injection
+	Store               *Store
+	Host                Host
+	Repo                string // "owner/name"
+	Number              int
 	// ExpectHead, when set, is the head commit the run was asked for. A pull request whose head has moved on is
 	// not run: RunPR returns ErrHeadMoved, because a request for the newer head is (or soon will be) queued.
 	ExpectHead string
@@ -374,7 +377,7 @@ func RunPR(ctx context.Context, o PROptions) (res *PRResult, err error) {
 	// 4. run
 	o.logf("running %s on the merge of %s into %s (%s)", file, shortSHA(wt.HeadSHA), pr.BaseRef, shortSHA(wt.Commit))
 	run, err := Run(ctx, RunOptions{
-		Workflow: wf, Config: cfg, Workdir: wt.Path, StateDir: runDir, LockDir: filepath.Join(o.Store.Dir, "locks"), GitHub: prGitHubContext(o.Repo, pr, wt, wf.Name, start),
+		EngineCommand: o.EngineCommand, ExclusiveCommandEnv: o.ExclusiveCommandEnv, Workflow: wf, Config: cfg, Workdir: wt.Path, StateDir: runDir, LockDir: filepath.Join(o.Store.Dir, "locks"), GitHub: prGitHubContext(o.Repo, pr, wt, wf.Name, start),
 		Vars: o.Vars, Env: env, Slots: o.Slots, Log: o.Log, Redact: o.Redact, Now: o.Now, Progress: o.Progress, HoldFile: o.HoldFile, HeldMarker: o.HeldMarker, HoldPoll: o.HoldPoll,
 		JobTree: func(c context.Context, name string) (string, func(), error) {
 			jt, err := co.JobTree(c, wt, name, trust.FromBase, o.Protect)

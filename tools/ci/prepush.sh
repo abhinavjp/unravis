@@ -7,8 +7,8 @@
 # commit first and keep it clean. It writes to a temp dir, except `go mod tidy` (step 10), which rewrites go.mod/go.sum when they
 # are untidy. It never runs `npm run build` (that rewrites the generated web folders, which must not be in a pull request).
 # Every step prints a start line and a result line (ok, FAILED or SKIPPED with the reason) and the run ends with a summary of all of
-# them, so a run that stopped early cannot look like one that passed (helpers in tools/ci/prepush-lib.sh). Step 8 and 9 take the
-# machine-wide desktop-first-instance lock: while it waits it says who holds it every 30 s, and it fails after 10 minutes
+# them, so a run that stopped early cannot look like one that passed (helpers in tools/ci/prepush-lib.sh). Step 8 and the desktop
+# packages in step 9 take the machine-wide desktop-first-instance lock: it reports the holder every 30 s and fails after 10 minutes
 # (PREPUSH_LOCK_WAIT_SECS, PREPUSH_LOCK_PROGRESS_SECS; docs/ci/THREAD-GATE.md).
 set -uo pipefail
 
@@ -94,6 +94,20 @@ lock_failed() {
     fail "$2 did not run: the desktop-first-instance lock was not free in time (see the lines above for who holds it)"
     pp_lock_hint
   else fail "$2"; fi
+}
+
+# Give the package runner the same lock command and wait limits as desk_lock.
+# printf %q encodes literal shell words; go-test-run parses them without executing a shell.
+desktop_test_command() {
+  UNRAVIS_CI_EXCLUSIVE_CMD=""
+  case "$(uname -s 2>/dev/null)" in MINGW*|MSYS*|CYGWIN*) ;; *) return 0 ;; esac
+  if [ ! -x "$tmp/homestretch.exe" ]; then
+    CGO_ENABLED=0 go build -o "$tmp/homestretch.exe" ./cmd/homestretch >/dev/null 2>&1 || return 2
+  fi
+  pp_lock_args
+  local helper="$tmp/homestretch.exe"
+  command -v cygpath >/dev/null 2>&1 && helper="$(cygpath -m "$helper")"
+  printf -v UNRAVIS_CI_EXCLUSIVE_CMD '%q ' "$helper" ci exclusive desktop-first-instance "${PP_LOCK_ARGS[@]}" --
 }
 
 pp_begin 1
@@ -186,8 +200,11 @@ if [ "$go_on" = "true" ]; then
     # compare-go-failures.mjs picks docs/desktop/baseline-go-tests.windows.txt on a Windows host by itself.
     # shellcheck disable=SC2086
     [ -n "$watch_pid" ] || watch_start
-    CGO_ENABLED=0 desk_lock go test -count=1 -timeout 10m -skip '^TestRunHost(KeepsRecordingWhenThePortIsBusyAndTakesItLater|StopWhileWaitingForAPortReturns)$' -json $packages >"$tmp/go-test.json"
-    code=$?
+    if desktop_test_command; then
+      printf '%s\n' $packages >"$tmp/test-packages.txt"
+      CGO_ENABLED=0 UNRAVIS_CI_EXCLUSIVE_CMD="$UNRAVIS_CI_EXCLUSIVE_CMD" node tools/ci/go-test-run.mjs --packages-file "$tmp/test-packages.txt" --desktop-packages tools/ci/desktop-packages.json -- -count=1 -timeout 10m -skip '^TestRunHost(KeepsRecordingWhenThePortIsBusyAndTakesItLater|StopWhileWaitingForAPortReturns)$' -json >"$tmp/go-test.json"
+      code=$?
+    else code=2; fi
     watch_stop_and_judge
     if [ "$code" = "$PP_LOCK_BUSY" ]; then lock_failed "$code" "go test of the affected packages"
     elif [ ! -s "$tmp/go-test.json" ] || [ "$code" -gt 1 ]; then fail "go test did not run cleanly (exit $code)"

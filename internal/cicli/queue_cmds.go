@@ -94,6 +94,7 @@ func cmdRunItem(ctx context.Context, args []string, stdout, stderr io.Writer, en
 		}()
 	}
 	ir := &localci.ItemRunner{
+		EngineCommand: engineCommand(), ExclusiveCommandEnv: "UNRAVIS_CI_EXCLUSIVE_CMD",
 		Store: store, Host: newHost(environ), OriginURL: *origin, Protect: append(append([]string{}, defaultProtect...), protect...),
 		HoldFile: *holdFile, TrustedBases: trustedBase, Env: scrubEnv(environ, allowEnv), Vars: varMap, Slots: *jobSlots, Keep: *keep, Redact: redact, Log: stdout,
 	}

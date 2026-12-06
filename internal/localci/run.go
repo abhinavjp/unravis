@@ -20,12 +20,15 @@ import (
 
 // RunOptions configures Run.
 type RunOptions struct {
-	HoldFile   string
-	HeldMarker string
-	HoldPoll   time.Duration
-	Workflow   *Workflow
-	Config     *LocalConfig // may be nil => defaults
-	Workdir    string       // the checkout (already exists); every job runs here unless JobTree gives it a tree of its own
+	// EngineCommand is the executable plus any engine subcommand prefix, e.g. homestretch ci.
+	EngineCommand       []string
+	ExclusiveCommandEnv string // environment key consumed by a package test runner; empty disables injection
+	HoldFile            string
+	HeldMarker          string
+	HoldPoll            time.Duration
+	Workflow            *Workflow
+	Config              *LocalConfig // may be nil => defaults
+	Workdir             string       // the checkout (already exists); every job runs here unless JobTree gives it a tree of its own
 	// JobTree, when set and the workflow has more than one job, gives each job instance a checkout of its
 	// own (as on GitHub, where every job has a fresh machine), so one job's npm ci or build cannot pull
 	// files from under another job's tests. name is a short tag unique within the run. cleanup always runs.
@@ -1159,6 +1162,7 @@ func (in *instance) runScript(ctx context.Context, st *Step, ec *ExprContext, n 
 	if st, err := os.Stat(dir); err != nil || !st.IsDir() {
 		return fmt.Errorf("working-directory %s does not exist", dir)
 	}
+	in.addDesktopExclusiveEnv(st, shell, env)
 	if ds, ok := r.o.Config.Override(r.file, in.job.ID).StepDocker[st.Name]; ok {
 		if shell != "bash" && shell != "sh" {
 			return fmt.Errorf("step-docker: a %s step cannot run in a Linux container", shell)
@@ -1189,6 +1193,45 @@ func (in *instance) runScript(ctx context.Context, st *Step, ec *ExprContext, n 
 		return werr
 	}
 	return nil
+}
+
+func (in *instance) addDesktopExclusiveEnv(st *Step, shell string, env *envList) {
+	key := in.r.o.ExclusiveCommandEnv
+	if key == "" {
+		return
+	}
+	if _, docker := in.r.o.Config.Override(in.r.file, in.job.ID).StepDocker[st.Name]; docker {
+		items := env.items[:0]
+		for _, kv := range env.items {
+			k, _, _ := splitKV(kv)
+			if !sameKey(k, key) {
+				items = append(items, kv)
+			}
+		}
+		env.items = items
+		return
+	}
+	if len(in.r.o.EngineCommand) > 0 {
+		env.set(key, desktopExclusiveCommand(in.r.o.EngineCommand, in.r.o.LockDir, shell))
+	}
+}
+
+// The consumer reads shell words without expansion. Single quotes preserve Windows paths,
+// spaces and dollar signs in Git Bash; PowerShell's literal quote escape is different.
+func desktopExclusiveCommand(engine []string, lockDir, shell string) string {
+	args := append(append([]string{}, engine...), "exclusive", "desktop-first-instance")
+	if lockDir != "" {
+		args = append(args, "--state", filepath.Dir(lockDir))
+	}
+	args = append(args, "--")
+	for i, arg := range args {
+		if shell == "pwsh" || shell == "powershell" {
+			args[i] = "'" + strings.ReplaceAll(arg, "'", "''") + "'"
+		} else {
+			args[i] = "'" + strings.ReplaceAll(arg, "'", "'\"'\"'") + "'"
+		}
+	}
+	return strings.Join(args, " ")
 }
 
 func firstNonEmpty(ss ...string) string {

@@ -14,11 +14,14 @@ import (
 
 // RefOptions configures RunRef: the run of one workflow on one commit of a branch, for a push or a schedule.
 type RefOptions struct {
-	Store *Store
-	Host  Host
-	Repo  string // "owner/name"
-	Ref   string // the branch
-	SHA   string // the commit to run
+	// EngineCommand is the executable plus any engine subcommand prefix, e.g. homestretch ci.
+	EngineCommand       []string
+	ExclusiveCommandEnv string // environment key consumed by a package test runner; empty disables injection
+	Store               *Store
+	Host                Host
+	Repo                string // "owner/name"
+	Ref                 string // the branch
+	SHA                 string // the commit to run
 	// Workflow is a file name inside .github/workflows.
 	Workflow string
 	// Event is push or schedule.
@@ -199,7 +202,7 @@ func RunRef(ctx context.Context, o RefOptions) (res *PRResult, err error) {
 	}
 	o.logf("running %s (%s) on %s at %s", file, o.Event, o.Ref, shortSHA(wt.Commit))
 	run, err := Run(ctx, RunOptions{
-		Workflow: wf, Config: cfg, Workdir: wt.Path, StateDir: runDir, LockDir: filepath.Join(o.Store.Dir, "locks"), GitHub: refGitHubContext(o, wf.Name, wt, start),
+		EngineCommand: o.EngineCommand, ExclusiveCommandEnv: o.ExclusiveCommandEnv, Workflow: wf, Config: cfg, Workdir: wt.Path, StateDir: runDir, LockDir: filepath.Join(o.Store.Dir, "locks"), GitHub: refGitHubContext(o, wf.Name, wt, start),
 		Vars: o.Vars, Env: env, Slots: o.Slots, Log: o.Log, Redact: o.Redact, Now: o.Now, Progress: o.Progress, HoldFile: o.HoldFile, HeldMarker: o.HeldMarker, HoldPoll: o.HoldPoll,
 		JobTree: func(c context.Context, name string) (string, func(), error) {
 			jt, err := co.JobTree(c, wt, name, false, nil)
