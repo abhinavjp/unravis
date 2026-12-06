@@ -381,6 +381,10 @@ jobs:
           node tools/factory/evidence/test-evidence.mjs
           node tools/factory/test-routing.mjs
           node tools/factory/test-ledger-hub.mjs
+          node tools/factory/test-auto-start.mjs
+          node tools/factory/test-sync.mjs
+          node tools/factory/test-queue.mjs
+          node tools/factory/sweep/test-sweep.mjs
           node tools/factory/factory.mjs validate
           node tools/factory/factory.mjs ledger validate
           node tools/ci/test-backlog-reach.mjs
