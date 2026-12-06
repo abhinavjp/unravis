@@ -28,7 +28,7 @@ func TestOpsReaderOpenFileLetsTheRecorderAppendRenameAndDelete(t *testing.T) {
 
 	name := "bb-20261201-11.ndjson"
 	path := filepath.Join(fx.dir, name)
-	before, err := os.ReadFile(path)
+	before, err := os.ReadFile(path) //nolint:gosec // G304: test-only path under a temp directory
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,9 +36,9 @@ func TestOpsReaderOpenFileLetsTheRecorderAppendRenameAndDelete(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer rc.Close()
+	defer func() { _ = rc.Close() }()
 
-	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0) //nolint:gosec // G304: test-only path under a temp directory
 	if err != nil {
 		t.Fatalf("the recorder cannot append while the reader has the file open: %v", err)
 	}
@@ -77,7 +77,7 @@ func TestOpsReaderOpenFileLetsTheRecorderAppendRenameAndDelete(t *testing.T) {
 func TestOpsBlackboxRefusesAJunctionAsTheFolderAndOnTheWay(t *testing.T) {
 	fx := opsRecord3h(t)
 	link := filepath.Join(t.TempDir(), "junction")
-	if out, err := exec.Command("cmd", "/c", "mklink", "/J", link, fx.dir).CombinedOutput(); err != nil {
+	if out, err := exec.Command("cmd", "/c", "mklink", "/J", link, fx.dir).CombinedOutput(); err != nil { //nolint:gosec // G204: test-only helper runs a fixed command or a binary the test built itself
 		t.Skipf("no junction here: %v: %s", err, out)
 	}
 	t.Cleanup(func() { _ = os.Remove(link) }) // removes the junction only, never what it points at
@@ -97,7 +97,7 @@ func TestOpsBlackboxRefusesAJunctionAsTheFolderAndOnTheWay(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(inner, "manifest.json"), b, 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(inner, "manifest.json"), b, 0o600); err != nil { //nolint:gosec // G703: test-only temp directory built from fixture paths
 		t.Fatal(err)
 	}
 	e = newOpsEnv(t)
