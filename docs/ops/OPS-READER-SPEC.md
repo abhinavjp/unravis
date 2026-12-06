@@ -23,6 +23,7 @@ unravis ops blackbox  --from T --to T [--group NAME ...] [--events] [--summary] 
 unravis ops audit     --from T --to T [--source NAME] [--kind K] [--include-text] --json   # recorded audit: events of the readable cases; --live is OPS-R4, not built
 unravis ops case      list | show ID | series ID --from T --to T [--bucket 1m|5m|15m|1h] | events ID --from T --to T [--include-text] --json   # list and show take no window
 unravis ops coverage  --json          # what is recorded, per type, with gaps (from BL-963 logic)
+unravis ops live      --source ID --op OP --from T --to T [--kind K] [--outcome O] [--controller C] [--action A] [--metric M] [--bucket-seconds N] [--limit N] [--dim D] [--top N] [--zone TZ] [--slow-ms N] --json   # OPS-R4b-5: one typed read of a MongoDB source marked AI-readable, via the Keeper
 ```
 
 `ops case list` and `ops case show ID` take **no window**: they return metadata only (id, kind, state, locked, and for a readable case its title, times and counts), read from the case files with no database opened, and are bounded by a row cap of 200 (a cut is partial, exit 7). They still write an audit line. `case series`, `case events` and recorded `audit` need the case database (opening it writes) and are not built.
@@ -123,13 +124,18 @@ The module lives in `tools/salt/_modules/unravis.py` (coordinate with the Salt m
 | Door | Equivalent |
 |---|---|
 | CLI | `unravis ops ...` is the door |
-| MCP | read tools only: `ops_blackbox`, `ops_audit`, `ops_case`, `ops_coverage`; same caps; refused on scoped bridges |
+| MCP | read tools only: `ops_blackbox`, `ops_audit`, `ops_case`, `ops_coverage`, `ops_live`; same caps; refused on scoped bridges |
+| ops live (R4b-5) | CLI `unravis ops live --source ID --op OP --from T --to T [filters] --json`; MCP `ops_live`; Code mode `unravis.ops_live`. One typed read of one MongoDB source marked AI-readable, asked of the Keeper (`ops.read`). The answer is marked untrusted and scrubbed (it carries controller and action names and URL paths), unlike the four other tools, which refuse text. Unverified: needs the elevated SYSTEM spike and a real source |
 | Code mode | `unravis.ops_*` with the same typings and descriptions |
 | UI | only the mark: "AI-readable" toggle on a source (Sources screen), with the CLI twin. Prototype pipeline first (Impeccable and AI Slop Detector, goldfish review, nachi approves) before any `web/src` change |
 
 Write operations: none. A test fails if any `ops` verb gains Allow in a write column of the capability matrix.
 
 Self-documenting: every command has Short, example and flag usage; every MCP tool and input has a description.
+
+### ops live (OPS-R4b-5)
+
+`unravis ops live` is the reader side of section 6. It checks every flag (the source id, one of the eight operations, the filters, limits and the zone) and refuses a bad one before the guard and before any Keeper call. It builds the typed `ops.read` input (the baseline of analyze, requests, slowest and breakdown is the window of the same length right before `--from`; kind, outcome and metric default to all, all and total; the bucket defaults to the smallest round size that keeps both windows in 120 buckets), makes a request id (`ops-` and 16 hex characters), writes it in the ops audit line (`reqId=...`) and sends it to the Keeper, which writes it in its own log. It dials the fixed Keeper pipe (never an environment variable) and reads the streamed answer (2 MiB and a small margin), decodes it, scrubs every string and member name with the shared chain, and prints `{"op": OP, "answer": ...}` with `meta.untrustedText` true. The Keeper's `refused` is the one sentence "That source is not available to the AI reader." (PERMISSION_DENIED, exit 4, logged as refused); `busy` is INCOMPLETE (exit 7); `unavailable` or a Keeper that is not running is UPSTREAM_UNAVAILABLE (exit 3, retryable); nothing the Keeper says is printed. The MCP tool `ops_live` runs the same command; an answer over its 96 KiB frame comes back partial with no data. There is no cursor option, so paging past the Keeper's first page is not possible. Unverified: tested against a fake Keeper server over an in-memory pipe, never against a real Keeper service account or a real MongoDB source.
 
 ## 11. Unknowns to test first (slice 0)
 

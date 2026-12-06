@@ -368,6 +368,8 @@ func (b *Bridge) call(ctx context.Context, name string, raw json.RawMessage) (an
 		return b.opsCase(ctx, raw)
 	case "ops_audit":
 		return b.opsAudit(ctx, raw)
+	case "ops_live":
+		return b.opsLive(ctx, raw)
 	default:
 		return nil, coded(CodeInternal, "unknown tool; only the advertised read-only audit tools are available")
 	}
