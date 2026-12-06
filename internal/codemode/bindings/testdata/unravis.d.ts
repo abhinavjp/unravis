@@ -1,4 +1,4 @@
-// schema_sha256: 99a94ffff7954918b9ea518c7503e2f544dad2308745a1f0c471dbf9be12eaab
+// schema_sha256: 5c2a43b5c96b49deb8fabd6dcd49a8b8cf37bccf6cecb246c60d5366baa0c9c8
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -1521,7 +1521,9 @@ declare namespace unravis {
      */
     end: string;
     /**
-     * Groups to return; processes adds the per-process lists
+     * Groups to return. http includes HTTP.sys queues, total ASP.NET application queue depth and IIS
+     * requests blocked by bandwidth limits (current count and per-second rate), where recorded. processes
+     * adds the per-process lists.
      * [minItems 1, maxItems 4, unique items]
      */
     groups: ("host" | "http" | "iis" | "diskCpu" | "sqlHost" | "sqlDmv" | "clr" | "proc10" | "procIO" | "events" | "tcp" | "aspnet" | "memPressure" | "vm" | "dumps" | "processes")[];

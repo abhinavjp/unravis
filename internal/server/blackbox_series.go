@@ -32,6 +32,12 @@ const (
 // bbSeriesGroups are the groups a sample can carry, in the order they are shown.
 var bbSeriesGroups = []string{"http", "iis", "diskCpu", "sqlHost", "clr", "proc10", "procIO", "events", "tcp", "aspnet", "memPressure", "vm", "dumps"}
 
+var bbSeriesLabels = map[string]string{
+	"http.applicationQueueRequests":     "Requests waiting in ASP.NET application queues; 0 is normal in Integrated pipeline mode (Requests In Application Queue)",
+	"http.blockedAsyncIORequests":       "IIS requests currently blocked by bandwidth limits (Current Blocked Async I/O Requests)",
+	"http.blockedAsyncIORequestsPerSec": "IIS requests blocked by bandwidth limits per second (Total Blocked Async I/O Requests)",
+}
+
 type bbSeriesBody struct {
 	Start  time.Time `json:"start"`
 	End    time.Time `json:"end"`
@@ -598,10 +604,26 @@ func buildBBSeriesWith(m blackbox.Manifest, samples []blackbox.Sample, rep black
 	for k := range bk.byKey {
 		keys = append(keys, k)
 	}
-	sort.Strings(keys)
+	sort.Slice(keys, func(i, j int) bool {
+		a, b := keys[i], keys[j]
+		if strings.HasPrefix(a, "http.") && strings.HasPrefix(b, "http.") {
+			// Keep machine totals reachable even when per-pool lines fill the
+			// CLI and MCP response limit.
+			_, aTotal := bbSeriesLabels[a]
+			_, bTotal := bbSeriesLabels[b]
+			if aTotal != bTotal {
+				return aTotal
+			}
+		}
+		return a < b
+	})
 	lines := make([]bbSeriesLine, 0, len(keys))
 	for _, k := range keys {
-		line := bbSeriesLine{Key: k, Group: bbSeriesGroupOf(k), Label: k, Unit: bbSeriesUnit(k)}
+		label, ok := bbSeriesLabels[k]
+		if !ok {
+			label = k
+		}
+		line := bbSeriesLine{Key: k, Group: bbSeriesGroupOf(k), Label: label, Unit: bbSeriesUnit(k)}
 		if m4 {
 			line.M4 = bk.pointsM4(k)
 		} else {
