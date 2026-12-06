@@ -10,6 +10,6 @@ export function passwordWords(kind: 'redis' | 'mongo', refused: boolean, draft: 
   const refusedHere = refused && !draft.pick && !draft.fresh;
   const label = refusedHere ? T.password : T.passwordOptional;
   if (draft.fresh) return { label, hint: T.notUsed };
-  const hint = draft.savedPassword ? kind === 'redis' ? T.keptPassword : T.retypePassword : kind === 'redis' ? refusedHere ? T.redisRefused : T.redisPasswordHint : refusedHere ? T.mongoRefused : '';
+  const hint = draft.savedPassword ? T.keptPassword : kind === 'redis' ? refusedHere ? T.redisRefused : T.redisPasswordHint : refusedHere ? T.mongoRefused : '';
   return { label, hint };
 }

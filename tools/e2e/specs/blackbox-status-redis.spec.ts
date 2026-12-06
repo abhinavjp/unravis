@@ -62,5 +62,18 @@ for (const size of SIZES) {
       await expect(dlg.getByLabel(/^Password/)).toHaveValue('');
       await expect(dlg.getByText('The saved password is used. It is never shown.')).toBeVisible();
     });
+
+    test(`Mongo twin: a saved connection with a saved password says so and sends no password (${size.name})`, async ({ page }) => {
+      const world = await stubWorld(page, 'mongo', OK);
+      const pop = await openStatus(page, 'web-a');
+      await (await openArea(pop, 'mongo')).getByRole('button', { name: /^Change the whole connection/ }).click();
+      const dlg = wholeDialog(page, 'mongo');
+      await dlg.getByLabel('Use a saved connection').selectOption({ index: 1 });
+      await expect(dlg.getByLabel(/^Password/)).toHaveValue('');
+      await expect(dlg.getByText('The saved password is used. It is never shown.')).toBeVisible();
+      await dlg.locator('[data-key="save"]').click();
+      expect(world.sent).toContain('mongoCredential');
+      expect(JSON.stringify(world.sent)).not.toContain(TYPED);
+    });
   });
 }

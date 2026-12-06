@@ -20,8 +20,9 @@ export type PartialConnection = 'signin' | 'address' | 'full';
 interface SavedChoice { id: string; name: string; disabled?: boolean; values: Partial<ConnectionDraft> }
 export const localRedis = /^(localhost|127\.0\.0\.1|::1|\[::1\])$/i;
 
-export const connectionDraft = (pc: ThisPc): ConnectionDraft => ({
-  pick: '', user: '', password: '', savedPassword: false, fresh: false, replaced: '',
+// Opening the MongoDB form while the recorder already holds a Mongo login starts it as "Saved password kept" (pass kind 'mongo').
+export const connectionDraft = (pc: ThisPc, kind?: WholeKind): ConnectionDraft => ({
+  pick: '', user: '', password: '', savedPassword: kind === 'mongo' && !!pc.mongoHasCredential, fresh: false, replaced: '',
   server: '', auth: 'sql', encrypt: 'mandatory', trust: false, remember: false, database: '', name: '',
   port: String(pc.settings?.redis?.port ?? 6379), address: 'mongodb://localhost:' + (pc.settings?.mongo?.port ?? 27017), tls: 'system', authDb: ''
 });
@@ -59,6 +60,8 @@ export function chooseConnection(kind: WholeKind, draft: ConnectionDraft, row?: 
 
 export function editConnection<K extends keyof ConnectionDraft>(kind: WholeKind, draft: ConnectionDraft, key: K, value: ConnectionDraft[K]): ConnectionDraft {
   const next = { ...draft, [key]: value, replaced: '' };
+  // The recorder's own Mongo login is sealed with its address, user, login database and TLS: changing any of them drops it.
+  if (kind === 'mongo' && !draft.pick && draft.savedPassword && ['address', 'user', 'authDb', 'tls'].includes(key)) return { ...next, savedPassword: false, fresh: true };
   if (!draft.pick || !['server', 'user', 'address', 'authDb', 'port', 'auth', 'tls'].includes(key)) return next;
   return { ...next, pick: '', savedPassword: false, fresh: true, ...(kind === 'sql' ? { remember: false, name: '' } : {}) };
 }
@@ -77,7 +80,7 @@ export function validateConnection(kind: WholeKind, draft: ConnectionDraft, part
   }
   const address = kind === 'redis' ? portProblem(draft.port) : mongoAddressProblem(draft.address);
   if (partial !== 'signin' && address) return { field: kind === 'redis' ? 'r-port' : 'm-uri', message: address };
-  if (partial !== 'address' && (refused || draft.user.trim() || draft.savedPassword) && !draft.password && !(kind === 'redis' && draft.pick && draft.savedPassword)) return { field: kind === 'redis' ? 'r-pw' : 'm-pw', message: draft.user.trim() && !draft.savedPassword ? T.typedWithoutPassword : refused && !draft.pick ? BBW_TEXT.stillRefused(kind === 'redis' ? 'Redis' : 'MongoDB') : T.typedPassword };
+  if (partial !== 'address' && (refused || draft.user.trim() || draft.savedPassword) && !draft.password && !(draft.savedPassword && (kind === 'mongo' || draft.pick))) return { field: kind === 'redis' ? 'r-pw' : 'm-pw', message: draft.user.trim() && !draft.savedPassword ? T.typedWithoutPassword : refused && !draft.pick ? BBW_TEXT.stillRefused(kind === 'redis' ? 'Redis' : 'MongoDB') : T.typedPassword };
   return null;
 }
 
@@ -86,7 +89,13 @@ const sqlInput = (f: ConnectionDraft): SqlConnectionInput => ({
   label: f.name.trim() || f.server.trim(), encrypt: f.encrypt, trustServerCertificate: f.trust, database: f.database.trim()
 });
 
+// A saved Mongo connection picked with no typed password is sent by its id, with its public fields as they were picked.
+const mongoSavedPick = (f: ConnectionDraft) => !!f.pick && !f.password && f.savedPassword;
+// The recorder's own login, shown as kept and not changed since the form opened: nothing is typed, nothing is picked.
+const mongoKept = (f: ConnectionDraft) => !f.pick && !f.password && f.savedPassword && !f.fresh;
+
 const mongoInput = (f: ConnectionDraft) => ({
+  ...(mongoSavedPick(f) ? { savedConnectionId: f.pick } : {}),
   uri: /^mongodb(\+srv)?:\/\//i.test(f.address) ? f.address.trim() : 'mongodb://' + f.address.trim(),
   username: f.user.trim(), password: f.password, authSource: f.authDb.trim(), tlsMode: f.tls, caCertificate: ''
 });
@@ -108,6 +117,7 @@ export async function testConnection(kind: WholeKind, f: ConnectionDraft, partia
     if (kind === 'redis' && f.pick && !f.password) return outcomeOfAnswer(await api.checkConnection({ kind, savedId: f.pick }));
     if (kind === 'redis' && partial !== 'address') return outcomeOfAnswer(await api.checkConnection({ kind, host: '127.0.0.1', port: Number(f.port), username: f.user.trim() || undefined, password: f.password || undefined }));
     if (kind === 'redis') return outcomeOfAnswer(await api.checkConnection({ kind, host: '127.0.0.1', port: Number(f.port) }));
+    if (mongoKept(f)) return (await checkSaved('mongo')).outcome;
     await api.testConnection(mongoInput(f));
     return { r: 'ok' };
   } catch (e) {
@@ -130,10 +140,16 @@ export async function saveConnection(kind: WholeKind, f: ConnectionDraft, pc: Th
     }
     return runRedis({ port: f.port, user: f.user, password: f.password, hasSavedPassword: f.savedPassword }, pc.settings, !!pc.redisHasCredential, deps, anyway, f.pick);
   }
+  if (mongoKept(f)) return checkSaved(kind);
   if (partial === 'address' && pc.mongoHasCredential) return { outcome: { r: 'rejected', why: T.retypePassword } };
   if (partial !== 'signin' && !anyway) {
     const result = await testConnection(kind, f, partial);
     if (result.r !== 'ok') return { outcome: result };
+  }
+  if (mongoSavedPick(f)) {
+    // The password stays in the key keeper; only the id of the saved connection goes to the app.
+    await blackboxApi.mongoCredential({ savedId: f.pick });
+    return checkSaved(kind);
   }
   return runMongo({ address: f.address, user: f.user, password: f.password, authDb: f.authDb }, deps, anyway);
 }

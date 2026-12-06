@@ -33,7 +33,7 @@
     {/if}
     {#if partial !== 'address'}
       <Field id="m-usr" label={T.userOptional} value={draft.user} onchange={(v) => onEdit('user', v)} />
-      <Field id="m-pw" label={password} type="password" value={draft.password} hint={pwHint} error={problem?.field === 'm-pw' ? problem.message : ''} onchange={(v) => onEdit('password', v)} />
+      <Field id="m-pw" label={password} type="password" value={draft.password} placeholder={draft.savedPassword ? T.keepPassword : ''} hint={pwHint} error={problem?.field === 'm-pw' ? problem.message : ''} onchange={(v) => onEdit('password', v)} />
       <Field id="m-auth" label={T.loginDb} value={draft.authDb} onchange={(v) => onEdit('authDb', v)} />
     {/if}
   {:else}
