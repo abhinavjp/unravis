@@ -107,6 +107,10 @@ var verbHelp = map[string]string{ //nolint:gosec // help prose about the read ke
               Examples: config set sql.profile everything
                         config set sql.extras add locks
                         config set sql.queryText on
+              History size: keep.days <1-365> (days kept; 30 on a Live host)
+              and keep.maxGB <0.1-10000> (size cap in GB). The size cap wins
+              if it fills first. Examples: config set keep.days 30
+                                           config set keep.maxGB 3
   config validate <file>  Check a settings file. Changes nothing.
   config history          The last 20 changes. Says if the chain does not verify.
   config rollback         Put the settings from before the last change back.

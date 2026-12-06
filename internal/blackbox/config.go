@@ -37,6 +37,10 @@ const (
 	DefaultBind           = "127.0.0.1" // decision A53: loopback until the owner opts in
 )
 
+// LiveKeepDays is what an owner sets on a host marked Live (decision D8); the default for every other host stays
+// DefaultKeepDays (7). The recorder has no Live flag: Live means `config set keep.days 30` and a keep.maxGB that holds it.
+const LiveKeepDays = 30
+
 // Limits on what blackbox.json may say. They bound the values from below too:
 // the limits can be lowered but never switched off.
 const (

@@ -356,6 +356,23 @@ if ($FailInstall) {
         Check "bb counter refused: $bad" ($null -ne (Test-BlackboxWrite 'blackbox.counter.add' $bad @() $wcfg))
     }
     Check 'bb counter takes no args' ($null -ne (Test-BlackboxWrite 'blackbox.counter.add' '\Memory\Available MBytes' @('x') $wcfg))
+    Check 'bb keep days ok' ($null -eq (Test-BlackboxWrite 'blackbox.keep' 'days' @('30') $wcfg))
+    Check 'bb keep days bounds ok' (($null -eq (Test-BlackboxWrite 'blackbox.keep' 'days' @('1') $wcfg)) -and ($null -eq (Test-BlackboxWrite 'blackbox.keep' 'days' @('365') $wcfg)))
+    Check 'bb keep maxGB ok' (($null -eq (Test-BlackboxWrite 'blackbox.keep' 'maxGB' @('3') $wcfg)) -and ($null -eq (Test-BlackboxWrite 'blackbox.keep' 'maxGB' @('3.5') $wcfg)))
+    Check 'bb keep maxGB bounds ok' (($null -eq (Test-BlackboxWrite 'blackbox.keep' 'maxGB' @('0.1') $wcfg)) -and ($null -eq (Test-BlackboxWrite 'blackbox.keep' 'maxGB' @('10000') $wcfg)))
+    Check 'bb keep refused in readonly' ($null -ne (Test-BlackboxWrite 'blackbox.keep' 'days' @('30') $cfg))
+    foreach ($bad in @(@('days', @('0')), @('days', @('366')), @('days', @('-1')), @('days', @('abc')), @('days', @('3.5')), @('days', @('030')), @('days', @('30; calc')), @('days', @()), @('days', @('30', '31')), @('days', @('')), @('days', @('1e2')),
+            @('maxGB', @('0')), @('maxGB', @('0.0')), @('maxGB', @('0.05')), @('maxGB', @('-1')), @('maxGB', @('NaN')), @('maxGB', @('Infinity')), @('maxGB', @('1e9')), @('maxGB', @('10001')), @('maxGB', @('3.')), @('maxGB', @('.5')), @('maxGB', @('1.2.3')), @('maxGB', @('3,5')), @('maxGB', @('3 GB')), @('maxGB', @("3'; calc; '")), @('maxGB', @()), @('maxGB', @('3', '4')),
+            @('Days', @('30')), @('MAXGB', @('3')), @('maxgb', @('3')), @('keepDays', @('30')), @('', @('30')), @('days; calc', @('30')), @('collector', @('3')))) {
+        Check ('bb keep refused: ' + $bad[0] + ' ' + ($bad[1] -join ' ')) ($null -ne (Test-BlackboxWrite 'blackbox.keep' $bad[0] $bad[1] $wcfg))
+    }
+    $c = New-BlackboxCommand -Fn 'blackbox.keep' -Name 'days' -WriteArgs @('30')
+    Check 'bb keep days command' ($c.Cmd -eq "`$pf=`$env:ProgramW6432;if(!`$pf){`$pf=`$env:ProgramFiles};`$x=Join-Path `$pf 'Unravis Blackbox\unravis-blackbox.exe'; & `$x config set keep.days '30' --json; exit `$LASTEXITCODE" -and $c.Kwargs -contains 'shell=powershell' -and $c.Cmd.StartsWith('$'))
+    $c = New-BlackboxCommand -Fn 'blackbox.keep' -Name 'maxGB' -WriteArgs @('3.5')
+    Check 'bb keep maxGB command' ($c.Cmd.EndsWith("config set keep.maxGB '3.5' --json; exit `$LASTEXITCODE") -and (Test-YamlSafe $c.Cmd))
+    Check 'bb keep unknown name throws' (Throws { New-BlackboxCommand -Fn 'blackbox.keep' -Name 'x' -WriteArgs @('3') })
+    Check 'bb keep hash covers the args' ((Get-WriteHash 'web01' 'blackbox.keep' 'days' '30' 'c') -ne (Get-WriteHash 'web01' 'blackbox.keep' 'days' '31' 'c'))
+    Check 'bb keep hash covers the name' ((Get-WriteHash 'web01' 'blackbox.keep' 'days' '3' 'c') -ne (Get-WriteHash 'web01' 'blackbox.keep' 'maxGB' '3' 'c'))
     Check 'bb rollback ok' ($null -eq (Test-BlackboxWrite 'blackbox.rollback' 'last' @() $wcfg))
     Check 'bb rollback only lowercase last' ($null -ne (Test-BlackboxWrite 'blackbox.rollback' 'LAST' @() $wcfg))
     Check 'bb null args are no args' ($null -eq (Test-BlackboxWrite 'blackbox.rollback' 'last' $null $wcfg))
@@ -541,6 +558,10 @@ if ($FailInstall) {
     Check 'blackbox approve refuses edited args' ($r.Code -ne 0 -and $r.Out.Contains('does not match'))
     $r = Run @('-Action', 'WriteRequest', '-Target', 'web01', '-Fn', 'blackbox.collector', '-Name', 'redis.info; calc', '-FnArgs', 'on')
     Check 'blackbox write refuses a bad id' ($r.Code -ne 0 -and $r.Out.Contains('REFUSED'))
+    $r = Run @('-Action', 'WriteRequest', '-Target', 'web01', '-Fn', 'blackbox.keep', '-Name', 'days', '-FnArgs', '366')
+    Check 'blackbox keep refuses days over 365' ($r.Code -ne 0 -and $r.Out.Contains('REFUSED'))
+    $r = Run @('-Action', 'WriteRequest', '-Target', 'web01', '-Fn', 'blackbox.keep', '-Name', 'other', '-FnArgs', '3')
+    Check 'blackbox keep refuses any other name' ($r.Code -ne 0 -and $r.Out.Contains('REFUSED'))
     foreach ($case in @(@('blackbox.counter.add', '\Memory\Available MBytes', 'config set counters.extra add'), @('blackbox.counter.remove', '\Memory\Available MBytes', 'config set counters.extra remove'), @('blackbox.rollback', 'last', 'config rollback'))) {
         $r = RunLive @('-Action', 'WriteRequest', '-Target', 'web01', '-Fn', $case[0], '-Name', $case[1])
         Check ("blackbox request " + $case[0]) ($r.Code -eq 0 -and $r.Out.Contains('NOT RUN') -and $r.Out.Contains($case[2]))
