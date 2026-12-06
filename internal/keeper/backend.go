@@ -51,6 +51,8 @@ type Backend struct {
 	Policy *OpsPolicy
 	// OpsCaller decides whether a caller may use ops.read (OPS-R4b-3 installs the real check). nil refuses everyone.
 	OpsCaller func(*Call) error
+	// OpsLogin checks that the saved login only reads (OpsLoginReadOnly on the server's own answer). nil refuses every ops.read.
+	OpsLogin func(context.Context, audit.ConnectionInput) error
 
 	// hand holds the logins waiting for the Blackbox set-up helper (handover.go). nil makes the real one on first use; tests set their own.
 	handoverOnce sync.Once

@@ -144,7 +144,7 @@ func serve(ctx context.Context, d deps, dir, pipe string, logf func(string, ...a
 	// The audit sources opened from saved MongoDB links (P14b) run on the same repository Unravis uses, with its default limits.
 	hosted := keeper.NewAuditHost(func() keeper.HostedRepo { return store.New() })
 	defer hosted.Close()
-	(&keeper.Backend{SQL: sql, Redis: redis, Mongo: mongo, BB: bb, Runner: d.runner(), Audit: hosted, Policy: keeper.NewOpsPolicy(f.Policy, p), OpsCaller: keeper.NewOpsCaller(keeper.NewWindowsOpsOS())}).Register(s)
+	(&keeper.Backend{SQL: sql, Redis: redis, Mongo: mongo, BB: bb, Runner: d.runner(), Audit: hosted, Policy: keeper.NewOpsPolicy(f.Policy, p), OpsCaller: keeper.NewOpsCaller(keeper.NewWindowsOpsOS()), OpsLogin: opsLoginCheck}).Register(s)
 	if logf != nil {
 		logf("Unravis Key Keeper %s is answering on %s", version, pipe)
 	}
