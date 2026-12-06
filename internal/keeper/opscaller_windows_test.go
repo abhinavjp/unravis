@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 // The real probe, on this test process and on files made here. It cannot show SYSTEM or a service account; that is the elevated spike.
@@ -27,7 +28,7 @@ func TestWindowsOpsProbeOnOwnProcess(t *testing.T) {
 		t.Fatalf("image = %q %v", image, err)
 	}
 	// A person's process is refused at step 2 whatever else is true of it.
-	if err := CheckOpsCaller(NewWindowsOpsOS(), Caller{SID: systemSIDString, PID: uint32(os.Getpid())}); err == nil {
+	if err := CheckOpsCaller(NewWindowsOpsOS(), Caller{SID: systemSIDString, PID: uint32(os.Getpid())}, time.Time{}); err == nil {
 		t.Fatal("a non-SYSTEM process passed the check")
 	} else if d, ok := IsOpsDenied(err); !ok || d.Step != 2 {
 		t.Fatalf("want step 2, got %v", err)

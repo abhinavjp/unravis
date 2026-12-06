@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"api-audit-explorer/internal/datadir"
 )
@@ -51,6 +52,9 @@ type OpsProc interface {
 	Image() (string, error)
 	// Inspect opens the program file for reading with writers locked out, and reports its SHA-256 and signer from that one handle.
 	Inspect(path string) (OpsImage, error)
+	// StartedAt is when the process was created. A process created after the pipe was connected is not the one that connected (its id was
+	// reused), so it is refused.
+	StartedAt() (time.Time, error)
 	// Running reports whether the process has not ended.
 	Running() bool
 	Close()
@@ -66,11 +70,11 @@ type OpsOS interface {
 
 // NewOpsCaller is the check as the Backend.OpsCaller hook.
 func NewOpsCaller(osys OpsOS) func(*Call) error {
-	return func(c *Call) error { return CheckOpsCaller(osys, c.Caller) }
+	return func(c *Call) error { return CheckOpsCaller(osys, c.Caller, c.at) }
 }
 
-// CheckOpsCaller runs the check for one caller. It returns nil, or an *OpsDenied.
-func CheckOpsCaller(osys OpsOS, caller Caller) error {
+// CheckOpsCaller runs the check for one caller; connectedAt is when its pipe connection was taken up (zero: not checked, tests). It returns nil, or an *OpsDenied.
+func CheckOpsCaller(osys OpsOS, caller Caller, connectedAt time.Time) error {
 	if osys == nil {
 		return &OpsDenied{0, "no operating system probe"}
 	}
@@ -89,6 +93,15 @@ func CheckOpsCaller(osys OpsOS, caller Caller) error {
 	if sid != systemSIDString {
 		return &OpsDenied{2, "the process SID is not SYSTEM"}
 	}
+	if !connectedAt.IsZero() {
+		started, err := proc.StartedAt()
+		if err != nil {
+			return &OpsDenied{2, "the caller's process start time cannot be read: " + err.Error()}
+		}
+		if started.After(connectedAt) {
+			return &OpsDenied{2, "the process was created after the pipe connected (its id was reused)"}
+		}
+	}
 	pin, err := osys.Pin()
 	if err != nil {
 		return &OpsDenied{3, "no valid installer record of the reader: " + err.Error()}
@@ -97,7 +110,7 @@ func CheckOpsCaller(osys OpsOS, caller Caller) error {
 	if err != nil {
 		return &OpsDenied{3, "the caller's program path cannot be read: " + err.Error()}
 	}
-	if !strings.EqualFold(filepath.Clean(image), filepath.Clean(pin.Path)) {
+	if !samePathOrdinal(image, pin.Path) {
 		return &OpsDenied{3, "the caller's program is " + image + ", not the installed reader"}
 	}
 	info, err := proc.Inspect(image)
@@ -114,6 +127,24 @@ func CheckOpsCaller(osys OpsOS, caller Caller) error {
 		return &OpsDenied{4, "the caller's process ended during the check"}
 	}
 	return nil
+}
+
+// samePathOrdinal compares two Windows paths: letters of the ASCII range ignore case, every other character must match exactly. Go's Unicode
+// folding would treat the long s as s and the Kelvin sign as k, which the file system does not, so a look-alike folder could pass.
+func samePathOrdinal(a, b string) bool {
+	a, b = filepath.Clean(a), filepath.Clean(b)
+	ascii := func(s string) bool {
+		for i := 0; i < len(s); i++ {
+			if s[i] >= 0x80 {
+				return false
+			}
+		}
+		return true
+	}
+	if ascii(a) && ascii(b) {
+		return strings.EqualFold(a, b)
+	}
+	return a == b
 }
 
 // IsOpsDenied tells a refused caller from a check that could not run.

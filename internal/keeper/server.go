@@ -29,6 +29,8 @@ type Call struct {
 	// happened. Neither reaches the caller.
 	ReqID  string
 	Reason string
+	// at is when the connection was taken up, before its request was read (R4b-3: a process must have started before it).
+	at time.Time
 	// begin writes the "start" line of an ops read and reports whether it was written. Set by the server for ops.read.
 	begin  func(reason string) error
 	stream StreamFunc
@@ -306,7 +308,8 @@ func (s *Server) refuseBusy(c Conn) {
 
 func (s *Server) serveConn(ctx context.Context, c Conn) {
 	defer c.Close()
-	_ = c.SetDeadline(s.now().Add(s.readTO))
+	connectedAt := s.now()
+	_ = c.SetDeadline(connectedAt.Add(s.readTO))
 	frame, err := ReadFrame(c)
 	if err != nil {
 		return
@@ -351,11 +354,17 @@ func (s *Server) serveConn(ctx context.Context, c Conn) {
 		bad(req.Op, &WireError{Code: CodeRefused, Message: "The key keeper does not serve that caller."})
 		return
 	}
+	if op.class == classOpsRead && !strings.EqualFold(caller.SID, sidSystem) {
+		// Only SYSTEM can ever pass the caller check of ops.read, so anyone else is refused before they can take a place in its queue
+		// (session 0 service accounts are let through systemMayCall for ops.read, but they are not SYSTEM).
+		bad(req.Op, &WireError{Code: CodeRefused, Message: "The key keeper does not serve that caller."})
+		return
+	}
 	if !s.limit.Allow(caller.SID, op.class) {
 		s.finish(c, caller, req.Op, "", nil, &WireError{Code: CodeRateLimited, Message: "Too many requests to the key keeper in the last minute. Wait a minute, then try again."})
 		return
 	}
-	call := &Call{Caller: caller, Op: req.Op, Args: req.Args}
+	call := &Call{Caller: caller, Op: req.Op, Args: req.Args, at: connectedAt}
 	if op.class == classOpsRead {
 		call.begin = func(reason string) error {
 			return s.log.Try(AuditEntry{SID: caller.SID, Name: caller.Name, PID: caller.PID, Session: caller.Session, Op: call.Op, Record: call.Record, Outcome: "start", ReqID: call.ReqID, Reason: reason})
@@ -374,11 +383,13 @@ func (s *Server) serveConn(ctx context.Context, c Conn) {
 			return
 		}
 	}
+	opsHeld := func() {}
 	if op.class == classOpsRead {
-		// One ops read at a time and one waiting; a third is answered "busy" at once. The slot is held until the answer is written.
+		// One ops read at a time and one waiting; a third is answered "busy" at once. Both places are given back before the answer is
+		// written, so a client that keeps its pipe open cannot hold them.
+		_ = c.SetDeadline(s.now().Add(opsReadWait + op.timeout + 10*time.Second))
 		select {
 		case s.opsAdmit <- struct{}{}:
-			defer func() { <-s.opsAdmit }()
 		default:
 			s.finish(c, caller, req.Op, "", nil, errOpsBusy)
 			return
@@ -387,11 +398,15 @@ func (s *Server) serveConn(ctx context.Context, c Conn) {
 		defer wait.Stop()
 		select {
 		case s.opsRun <- struct{}{}:
-			defer func() { <-s.opsRun }()
+			var once sync.Once
+			opsHeld = func() { once.Do(func() { <-s.opsRun; <-s.opsAdmit }) }
+			defer opsHeld()
 		case <-wait.C:
+			<-s.opsAdmit
 			s.finish(c, caller, req.Op, "", nil, errOpsBusy)
 			return
 		case <-ctx.Done():
+			<-s.opsAdmit
 			return
 		}
 	}
@@ -420,6 +435,7 @@ func (s *Server) serveConn(ctx context.Context, c Conn) {
 		// The read is over: its slot goes back before the answer is written, so a slow client cannot keep others waiting.
 		<-s.auditRuns
 	}
+	opsHeld()
 	s.finishCall(opCtx, c, caller, call, result, herr)
 }
 

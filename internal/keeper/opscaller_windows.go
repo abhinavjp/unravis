@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -43,6 +44,14 @@ func (winOpsOS) Hold(pid uint32) (OpsProc, error) {
 type winProc struct{ h windows.Handle }
 
 func (p *winProc) Close() { _ = windows.CloseHandle(p.h) }
+
+func (p *winProc) StartedAt() (time.Time, error) {
+	var created, exited, kernel, user windows.Filetime
+	if err := windows.GetProcessTimes(p.h, &created, &exited, &kernel, &user); err != nil {
+		return time.Time{}, err
+	}
+	return time.Unix(0, created.Nanoseconds()), nil
+}
 
 func (p *winProc) Running() bool {
 	ev, err := windows.WaitForSingleObject(p.h, 0)

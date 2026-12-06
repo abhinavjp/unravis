@@ -64,7 +64,7 @@ func TestOpsReadServesOnlyAMarkedSourceAndOp(t *testing.T) {
 	ctx := context.Background()
 	rec := markLink(t, h, "analyze")
 
-	raw, err := opsRead(ctx, h.client, rec.ID, "analyze", OpsReadInput{})
+	raw, err := opsRead(ctx, h.sys(), rec.ID, "analyze", OpsReadInput{})
 	if err != nil {
 		t.Fatalf("a marked op must be served: %v", err)
 	}
@@ -93,7 +93,7 @@ func TestOpsReadServesOnlyAMarkedSourceAndOp(t *testing.T) {
 		"link not marked": {other.ID, "analyze"},
 		"unknown link":    {"nope", "analyze"},
 	} {
-		if _, err := opsRead(ctx, h.client, c[0], c[1], OpsReadInput{}); wireCode(err) != CodeRefused {
+		if _, err := opsRead(ctx, h.sys(), c[0], c[1], OpsReadInput{}); wireCode(err) != CodeRefused {
 			t.Errorf("%s: want refused, got %v", name, err)
 		}
 	}
@@ -111,7 +111,7 @@ func TestOpsReadRefusesAStaleMarkAndAnUnreadablePolicy(t *testing.T) {
 	if err := NewMongoStore(h.client).Delete(rec.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := opsRead(ctx, h.client, rec.ID, "analyze", OpsReadInput{}); wireCode(err) != CodeRefused {
+	if _, err := opsRead(ctx, h.sys(), rec.ID, "analyze", OpsReadInput{}); wireCode(err) != CodeRefused {
 		t.Fatalf("a deleted link: %v", err)
 	}
 	// The policy file is damaged: nothing is served, and the answer says the policy is unavailable.
@@ -122,13 +122,13 @@ func TestOpsReadRefusesAStaleMarkAndAnUnreadablePolicy(t *testing.T) {
 	if _, err := h.backend.Policy.Mark(OpsMark{LinkID: rec2.ID, Fingerprint: LinkFingerprint(rec2), Database: "d", Collection: "c", Ops: []string{"analyze"}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := opsRead(ctx, h.client, rec2.ID, "analyze", OpsReadInput{}); err != nil {
+	if _, err := opsRead(ctx, h.sys(), rec2.ID, "analyze", OpsReadInput{}); err != nil {
 		t.Fatalf("marked again: %v", err)
 	}
 	if err := os.WriteFile(h.backend.Policy.path, []byte("not sealed at all"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := opsRead(ctx, h.client, rec2.ID, "analyze", OpsReadInput{}); wireCode(err) != CodeUnavailable {
+	if _, err := opsRead(ctx, h.sys(), rec2.ID, "analyze", OpsReadInput{}); wireCode(err) != CodeUnavailable {
 		t.Fatalf("a damaged policy must serve nothing: %v", err)
 	}
 }
@@ -136,7 +136,7 @@ func TestOpsReadRefusesAStaleMarkAndAnUnreadablePolicy(t *testing.T) {
 func TestOpsReadWithoutACallerCheckServesNobody(t *testing.T) {
 	h := opsHarness(t, false)
 	rec := markLink(t, h, "analyze")
-	if _, err := opsRead(context.Background(), h.client, rec.ID, "analyze", OpsReadInput{}); wireCode(err) != CodeRefused {
+	if _, err := opsRead(context.Background(), h.sys(), rec.ID, "analyze", OpsReadInput{}); wireCode(err) != CodeRefused {
 		t.Fatalf("no caller check installed: %v", err)
 	}
 	if n := len(h.hosted.repos()); n != 0 {
@@ -149,15 +149,15 @@ func TestOpsReadRefusesBreakdownsThatListPeopleAndBadInput(t *testing.T) {
 	ctx := context.Background()
 	rec := markLink(t, h, "breakdown", "requests")
 	for _, dim := range []string{audit.BreakdownUserID, audit.BreakdownUserIP, audit.BreakdownUserAgent, audit.BreakdownUIVersion, "", "nonsense"} {
-		if _, err := opsRead(ctx, h.client, rec.ID, "breakdown", OpsReadInput{Dim: dim}); wireCode(err) != CodeInvalid {
+		if _, err := opsRead(ctx, h.sys(), rec.ID, "breakdown", OpsReadInput{Dim: dim}); wireCode(err) != CodeInvalid {
 			t.Errorf("dim %q: want invalid, got %v", dim, err)
 		}
 	}
-	if _, err := opsRead(ctx, h.client, rec.ID, "requests", OpsReadInput{Limit: opsReadMaxLimit + 1}); wireCode(err) != CodeInvalid {
+	if _, err := opsRead(ctx, h.sys(), rec.ID, "requests", OpsReadInput{Limit: opsReadMaxLimit + 1}); wireCode(err) != CodeInvalid {
 		t.Errorf("a limit past the cap: %v", err)
 	}
 	// A field the keeper does not know is refused by the strict decoder, so a caller cannot slip in a source id or a query.
-	rc, err := h.client.Open(ctx, OpOpsRead, map[string]any{"id": rec.ID, "op": "requests", "input": map[string]any{"sourceIds": []string{"x"}}}, nil)
+	rc, err := h.sys().Open(ctx, OpOpsRead, map[string]any{"id": rec.ID, "op": "requests", "input": map[string]any{"sourceIds": []string{"x"}}}, nil)
 	if err == nil {
 		_ = rc.Close()
 		t.Fatal("an unknown input field was accepted")
@@ -168,7 +168,7 @@ func TestOpsReadErrorsNeverCarryTheStoredPassword(t *testing.T) {
 	h := opsHarness(t, true)
 	rec := markLink(t, h, "analyze")
 	h.hosted.set("error", 0)
-	_, err := opsRead(context.Background(), h.client, rec.ID, "analyze", OpsReadInput{})
+	_, err := opsRead(context.Background(), h.sys(), rec.ID, "analyze", OpsReadInput{})
 	if err == nil || strings.Contains(err.Error(), mongoSecret) {
 		t.Fatalf("error = %v", err)
 	}
@@ -183,10 +183,51 @@ func TestOpsReadIsTheOnlyKeeperOpSystemMayCallBesidesPingAndStatus(t *testing.T)
 	if _, err := opsRead(ctx, sys, rec.ID, "analyze", OpsReadInput{}); err != nil {
 		t.Fatalf("SYSTEM must be able to use ops.read: %v", err)
 	}
-	for _, op := range []string{OpOpsMarks, OpOpsMark, OpMongoList, OpAuditSources} {
+	// Every registered operation except ping, status and ops.read is refused for SYSTEM (the rate limit is lifted so the loop reaches each one).
+	big := map[string]int{}
+	for class := range DefaultLimits {
+		big[class] = 100000
+	}
+	h.server.limit = NewRateLimiter(big, time.Minute)
+	if len(h.server.ops) < 5 {
+		t.Fatalf("only %d ops registered", len(h.server.ops))
+	}
+	for op := range h.server.ops {
+		if op == OpPing || op == OpStatus || op == OpOpsRead {
+			continue
+		}
 		if err := sys.Call(ctx, op, struct{}{}, nil); wireCode(err) != CodeRefused {
 			t.Errorf("%s as SYSTEM: want refused, got %v", op, err)
 		}
+	}
+}
+
+// A caller that is not SYSTEM is refused before it can take a place in the ops queue, so it cannot keep the reader out by holding its pipe.
+func TestOpsReadRefusedCallerDoesNotBlockTheReader(t *testing.T) {
+	h := opsHarness(t, true)
+	rec := markLink(t, h, "analyze")
+	ctx := context.Background()
+	person := NewClient(h.server.slotDialer(h.l, Caller{SID: "S-1-5-21-1-2-3-1001", Name: `PC\bob`, PID: 4321, Session: 1}))
+	var held []io.ReadCloser
+	for i := 0; i < 4; i++ {
+		rc, err := person.Open(ctx, OpOpsRead, OpsReadArgs{ID: rec.ID, Op: "analyze"}, nil)
+		if err == nil {
+			held = append(held, rc) // never read: its pipe stays open
+		} else if wireCode(err) != CodeRefused && wireCode(err) != CodeRateLimited {
+			t.Fatalf("a person's ops.read: want refused, got %v", err)
+		}
+	}
+	defer func() {
+		for _, rc := range held {
+			_ = rc.Close()
+		}
+	}()
+	start := time.Now()
+	if _, err := opsRead(ctx, h.sys(), rec.ID, "analyze", OpsReadInput{}); err != nil {
+		t.Fatalf("the reader was blocked: %v", err)
+	}
+	if time.Since(start) > 3*time.Second {
+		t.Fatalf("the reader waited %v behind a refused caller", time.Since(start))
 	}
 }
 
@@ -199,7 +240,7 @@ func TestOpsReadHasItsOwnQueue(t *testing.T) {
 	results := make(chan error, 3)
 	call := func() {
 		defer wg.Done()
-		_, err := opsRead(ctx, h.client, rec.ID, "analyze", OpsReadInput{})
+		_, err := opsRead(ctx, h.sys(), rec.ID, "analyze", OpsReadInput{})
 		results <- err
 	}
 	wg.Add(1)
@@ -209,7 +250,7 @@ func TestOpsReadHasItsOwnQueue(t *testing.T) {
 	go call() // waits for the run slot
 	time.Sleep(200 * time.Millisecond)
 	// A third is refused at once as busy; audit reads are not held up by it.
-	if _, err := opsRead(ctx, h.client, rec.ID, "analyze", OpsReadInput{}); wireCode(err) != CodeBusy {
+	if _, err := opsRead(ctx, h.sys(), rec.ID, "analyze", OpsReadInput{}); wireCode(err) != CodeBusy {
 		t.Fatalf("third read: want busy, got %v", err)
 	}
 	close(h.hosted.gate)
@@ -222,7 +263,7 @@ func TestOpsReadHasItsOwnQueue(t *testing.T) {
 	}
 }
 
-func TestOpsProjectDropsPeopleAndQueryStrings(t *testing.T) {
+func TestOpsProjectDropsPeopleIDsAndURLs(t *testing.T) {
 	uid := 42
 	in := audit.Page{Rows: []audit.RequestRecord{{
 		ID: "a1", Controller: "Pay", Action: "Run", URL: "/api/pay/run?token=SECRET&x=1#frag", UserID: &uid, UserIP: "10.1.2.3",
@@ -233,12 +274,12 @@ func TestOpsProjectDropsPeopleAndQueryStrings(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := string(raw)
-	for _, bad := range []string{"SECRET", "10.1.2.3", "Mozilla", "9.9", `"userId"`, "frag", "x=1"} {
+	for _, bad := range []string{"SECRET", "10.1.2.3", "Mozilla", "9.9", `"userId"`, "frag", "x=1", "/api/pay", `"a1"`, `"url"`, `"id"`} {
 		if strings.Contains(s, bad) {
 			t.Errorf("projection kept %q: %s", bad, s)
 		}
 	}
-	if !strings.Contains(s, `"/api/pay/run"`) || !strings.Contains(s, `"Pay"`) {
+	if !strings.Contains(s, `"Run"`) || !strings.Contains(s, `"Pay"`) {
 		t.Errorf("projection lost the fields it should keep: %s", s)
 	}
 	// A source's own error text and a provider's warnings never leave either.
@@ -248,13 +289,25 @@ func TestOpsProjectDropsPeopleAndQueryStrings(t *testing.T) {
 	}
 }
 
+// A field that is not on the row allow-list never leaves, whatever it is called.
+func TestOpsRowsKeepOnlyListedFields(t *testing.T) {
+	rows := opsRows([]any{map[string]any{"controller": "Pay", "newSecretField": "x", "recordId": "r1", "durationMs": 5.0}, "not a row"})
+	if len(rows) != 1 {
+		t.Fatalf("rows = %v", rows)
+	}
+	m := rows[0].(map[string]any)
+	if len(m) != 2 || m["controller"] != "Pay" || m["durationMs"] != 5.0 {
+		t.Fatalf("row = %v", m)
+	}
+}
+
 func TestOpsReadAnswerCapIsEnforced(t *testing.T) {
 	h := opsHarness(t, true)
 	rec := markLink(t, h, "analyze")
 	old := opsReadAnswerCap
 	opsReadAnswerCap = 64
 	t.Cleanup(func() { opsReadAnswerCap = old })
-	_, err := opsRead(context.Background(), h.client, rec.ID, "analyze", OpsReadInput{})
+	_, err := opsRead(context.Background(), h.sys(), rec.ID, "analyze", OpsReadInput{})
 	if !errors.Is(auditErr(err), audit.ErrLimit) {
 		t.Fatalf("an answer past the cap must be refused as a limit: %v", err)
 	}
@@ -269,7 +322,7 @@ func TestOpsReadRefusesALoginThatCanWriteOrCannotBeChecked(t *testing.T) {
 		seen = in.Password
 		return errors.New("the saved login can do more than read")
 	}
-	if _, err := opsRead(ctx, h.client, rec.ID, "analyze", OpsReadInput{}); wireCode(err) != CodeRefused {
+	if _, err := opsRead(ctx, h.sys(), rec.ID, "analyze", OpsReadInput{}); wireCode(err) != CodeRefused {
 		t.Fatalf("a login that can write: %v", err)
 	}
 	if seen != mongoSecret {
@@ -279,7 +332,7 @@ func TestOpsReadRefusesALoginThatCanWriteOrCannotBeChecked(t *testing.T) {
 		t.Fatalf("a refused login opened %d repositories", n)
 	}
 	h.backend.OpsLogin = nil
-	if _, err := opsRead(ctx, h.client, rec.ID, "analyze", OpsReadInput{}); wireCode(err) != CodeRefused {
+	if _, err := opsRead(ctx, h.sys(), rec.ID, "analyze", OpsReadInput{}); wireCode(err) != CodeRefused {
 		t.Fatalf("no login check installed: %v", err)
 	}
 }
@@ -295,7 +348,7 @@ func TestOpsReadLogsStartBeforeTheReadAndSharesTheRequestID(t *testing.T) {
 	h.hosted.gate = make(chan struct{})
 	done := make(chan error, 1)
 	go func() {
-		rc, err := h.client.Open(ctx, OpOpsRead, OpsReadArgs{ID: rec.ID, Op: "analyze", ReqID: "req-abcdef12"}, nil)
+		rc, err := h.sys().Open(ctx, OpOpsRead, OpsReadArgs{ID: rec.ID, Op: "analyze", ReqID: "req-abcdef12"}, nil)
 		if err == nil {
 			_, _ = io.ReadAll(rc)
 			_ = rc.Close()
@@ -315,7 +368,7 @@ func TestOpsReadLogsStartBeforeTheReadAndSharesTheRequestID(t *testing.T) {
 	if strings.Count(h.log.String(), `"reqId":"req-abcdef12"`) != 2 {
 		t.Fatalf("both lines must carry the request id: %s", h.log.String())
 	}
-	if _, err := opsReadWithID(ctx, h.client, rec.ID, "Bad Id!"); wireCode(err) != CodeInvalid {
+	if _, err := opsReadWithID(ctx, h.sys(), rec.ID, "Bad Id!"); wireCode(err) != CodeInvalid {
 		t.Fatalf("a bad request id: %v", err)
 	}
 }
@@ -333,7 +386,7 @@ func TestOpsReadDoesNotReadWhenItCannotWriteItsLog(t *testing.T) {
 	h := opsHarness(t, true)
 	rec := markLink(t, h, "analyze")
 	h.server.log = NewAuditWriter(failingWriter{})
-	if _, err := opsRead(context.Background(), h.client, rec.ID, "analyze", OpsReadInput{}); wireCode(err) != CodeUnavailable {
+	if _, err := opsRead(context.Background(), h.sys(), rec.ID, "analyze", OpsReadInput{}); wireCode(err) != CodeUnavailable {
 		t.Fatalf("a log that cannot be written: %v", err)
 	}
 	if n := len(h.hosted.repos()); n != 0 {
@@ -350,7 +403,7 @@ func TestOpsReadRefusalReasonIsInTheLogOnly(t *testing.T) {
 	rec := markLink(t, h, "analyze")
 	ctx := context.Background()
 	for i := 0; i < 5; i++ {
-		if _, err := opsRead(ctx, h.client, rec.ID, "requests", OpsReadInput{}); wireCode(err) != CodeRefused {
+		if _, err := opsRead(ctx, h.sys(), rec.ID, "requests", OpsReadInput{}); wireCode(err) != CodeRefused {
 			t.Fatal(err)
 		}
 	}
@@ -375,4 +428,35 @@ func opsLogLines(log, outcome string) int {
 		}
 	}
 	return n
+}
+
+// sys is a client whose pipe peer is SYSTEM: ops.read answers no one else.
+func (h *harness) sys() *Client {
+	return NewClient(h.server.slotDialer(h.l, Caller{SID: systemSID, Name: `NT AUTHORITY\SYSTEM`, PID: 4, Session: 0, Elevated: true}))
+}
+
+func TestOpsScrubbedDropsCollectionNamesFromAConnectionError(t *testing.T) {
+	err := opsScrubbed(&audit.ConnectionError{Stage: "collection", Code: "missing", Message: "no such collection", Collections: []string{"payroll_secret"}}, nil)
+	var ce *audit.ConnectionError
+	if !errors.As(err, &ce) || len(ce.Collections) != 0 || ce.Stage != "collection" {
+		t.Fatalf("err = %#v", err)
+	}
+}
+
+func TestAuditLogKeepsALongRequestIDAndStripsInvisibleCharacters(t *testing.T) {
+	var buf strings.Builder
+	l := NewAuditWriter(&buf)
+	id := "req-" + strings.Repeat("a", 50)
+	if err := l.Try(AuditEntry{Op: OpOpsRead, Outcome: "start", ReqID: id, Reason: "bad‮​name\u0085end"}); err != nil {
+		t.Fatal(err)
+	}
+	out := buf.String()
+	if !strings.Contains(out, `"reqId":"`+id+`"`) {
+		t.Errorf("a valid 54-character request id was cut: %s", out)
+	}
+	for _, bad := range []string{`‮`, `​`, `\u0085`, "‮"} {
+		if strings.Contains(out, bad) {
+			t.Errorf("invisible character %q reached the log: %s", bad, out)
+		}
+	}
 }
