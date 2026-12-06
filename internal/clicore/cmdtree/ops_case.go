@@ -20,8 +20,8 @@ import (
 // `unravis ops case list` and `unravis ops case show ID` (OPS-R3): which cases exist in the shared install of this PC, and whether each is
 // locked, read from the case FILES. Nothing is written and no case database is opened: the reader goes through sqlite.ReadOnly, which has no
 // MkdirAll, no ACL call, no folder lock and no healing (its own test proves it). The caller never gives a path or a key. A case sealed
-// with the master key or with its own key answers "locked" and nothing else. `case series`, `case events` and the recorded `audit` verb are
-// NOT built: they need the database, and opening it writes.
+// with the master key or with its own key answers "locked" and nothing else. `case series` and `case events` (ops_case_data.go) read the events table through the read-only
+// path of sqlite.ReadOnly.
 
 const (
 	opsNoCasesWords          = "No cases were found in the shared install of this PC."
@@ -51,6 +51,7 @@ type opsCaseSource interface {
 	List(ctx context.Context) ([]casestore.CaseInfo, error)
 	Entry(ctx context.Context, id casestore.CaseID) (casestore.CaseInfo, error)
 	Kinds(id casestore.CaseID) (key, manifest string)
+	ReadEvents(ctx context.Context, id casestore.CaseID, q sqlite.EventsRead) (sqlite.EventsResult, error)
 }
 
 // The allow-list. A row holds ONLY these members: no key ending, no archive file or folder, no request id, no history detail and no ledger
@@ -207,10 +208,9 @@ func (st *state) opsCaseCmd() *cobra.Command {
 	group := &cobra.Command{
 		Use:   "case",
 		Short: "Say which cases exist in the shared install of this PC and whether each is locked (read from the case files, nothing written)",
-		Long: `Reads the case FILES of the shared install of Unravis on this PC. It never opens a case database and writes nothing: no file is made, no folder or permission is changed and no lock is taken. It never asks for a key, never unlocks anything and never touches the master key file or the key ring. You never give a path.
+		Long: `Reads the case FILES of the shared install of Unravis on this PC. It writes nothing: no file is made and no folder or permission is changed. list and show never open a case database; series and events open it read only, and hold the case's own folder lock for the short time of the read (so no import can start meanwhile). It never asks for a key, never unlocks anything and never touches the master key file or the key ring. You never give a path.
 
-Built: list (the cases and their state) and show ID (one case with its history).
-NOT built yet: case series, case events and the recorded audit verb. They need the case DATABASE, and opening it writes (a folder lock, the repair of a half-finished key change, helper index builds), which a read-only reader must not do.
+Built: list (the cases and their state), show ID (one case with its history), series ID (event counts per time bucket and source) and events ID (the events of one case). list and show read the case files only and never open a database. series and events (and the recorded ops audit verb) read the events table of a case that is at rest and sealed with the machine key, through a read-only path that writes nothing: a case that is in use answers case-in-use (partial, exit 7), and event text is untrusted and only given with --include-text.
 
 What locked means: a case sealed with the master key or with its own key cannot be read without that key, and the reader never has one. It answers its id, its kind and locked true, and nothing else. A case sealed with the machine key (kind dpapi) is readable by any account on this PC, SYSTEM included, so its title, times and counts are given.
 
@@ -220,7 +220,7 @@ Titles are typed by a person: scrubbed of secrets, masked of paths and addresses
 		Args: cobra.NoArgs,
 		RunE: func(c *cobra.Command, args []string) error { return st.groupHelp(c) },
 	}
-	group.AddCommand(st.opsCaseListCmd(), st.opsCaseShowCmd())
+	group.AddCommand(st.opsCaseListCmd(), st.opsCaseShowCmd(), st.opsCaseSeriesCmd(), st.opsCaseEventsCmd())
 	return group
 }
 

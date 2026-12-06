@@ -154,6 +154,7 @@ type recordingCases struct {
 	inner   opsCaseSource
 	entries []casestore.CaseID
 	kinds   []casestore.CaseID
+	reads   []casestore.CaseID
 	lists   int
 }
 
@@ -168,6 +169,11 @@ func (r *recordingCases) Entry(ctx context.Context, id casestore.CaseID) (casest
 func (r *recordingCases) Kinds(id casestore.CaseID) (string, string) {
 	r.kinds = append(r.kinds, id)
 	return r.inner.Kinds(id)
+}
+
+func (r *recordingCases) ReadEvents(ctx context.Context, id casestore.CaseID, q sqlite.EventsRead) (sqlite.EventsResult, error) {
+	r.reads = append(r.reads, id)
+	return r.inner.ReadEvents(ctx, id, q)
 }
 
 func useRealCases(t *testing.T, rc realCases) (*recordingCases, *[]string) {
@@ -287,5 +293,88 @@ func TestOpsCaseOnAMissingCasesFolderMakesNothing(t *testing.T) {
 	}
 	if strings.Contains(r.err, "profile") {
 		t.Errorf("a path was echoed: %s", r.err)
+	}
+}
+
+// The whole product path for the DATABASE verbs on a real folder (a dpapi case with one event, a master-key case and a case with its own
+// key): `case series`, `case events` and `audit` read the one event, the locked cases answer locked, the tree (files, sizes, mtimes,
+// hashes, folder ACLs) is identical afterwards and nothing new appears (no lock, wal, shm or journal file).
+func TestOpsCaseDatabaseVerbsReadARealCasesFolderAndWriteNothing(t *testing.T) {
+	rc := buildRealCases(t)
+	newOpsEnv(t).seed()
+	rec, _ := useRealCases(t, rc)
+	before := snapshotTree(t, rc.root)
+	win := []string{"--from", "2001-02-03T04:00:00Z", "--to", "2001-02-03T05:00:00Z", "--json"}
+
+	ev := run(t, nil, append([]string{"ops", "case", "events", string(rc.dpapi)}, win...)...)
+	if ev.code != 0 {
+		t.Fatalf("events: %+v", ev)
+	}
+	rows := caseData(t, ev.out)["events"].([]any)
+	if len(rows) != 1 {
+		t.Fatalf("events = %v", rows)
+	}
+	row := rows[0].(map[string]any)
+	if row["kind"] != "cpu" || row["source"] != "ops-case.csv" || row["start"] != "2001-02-03T04:05:06.000Z" {
+		t.Errorf("event row = %v", row)
+	}
+	if _, has := row["host"]; has {
+		t.Errorf("the host is printed without --include-text: %v", row)
+	}
+	withText := run(t, nil, append([]string{"ops", "case", "events", string(rc.dpapi), "--include-text"}, win...)...)
+	if h, _ := caseData(t, withText.out)["events"].([]any)[0].(map[string]any)["host"].(map[string]any); h == nil || h["untrusted"] != true {
+		t.Errorf("--include-text host = %v", withText.out)
+	}
+
+	se := run(t, nil, append([]string{"ops", "case", "series", string(rc.dpapi)}, win...)...)
+	if se.code != 0 {
+		t.Fatalf("series: %+v", se)
+	}
+	if d := caseData(t, se.out); d["total"] != float64(1) || len(d["cells"].([]any)) != 1 {
+		t.Errorf("series = %v", d)
+	}
+
+	for _, id := range []casestore.CaseID{rc.master, rc.own} {
+		l := run(t, nil, append([]string{"ops", "case", "events", string(id)}, win...)...)
+		if l.code != 4 {
+			t.Errorf("events of a locked case: exit %d, want 4: %+v", l.code, l)
+		}
+		if d := caseData(t, l.out); keysOf(d) != "id,kind,locked" {
+			t.Errorf("locked answer = %v", d)
+		}
+		if strings.Contains(l.out, rc.masterT) || strings.Contains(l.out, rc.ownT) {
+			t.Errorf("a locked title is in the answer: %s", l.out)
+		}
+	}
+
+	au := run(t, nil, append([]string{"ops", "audit"}, win...)...)
+	if au.code != 0 {
+		t.Fatalf("audit: %+v", au)
+	}
+	d := caseData(t, au.out)
+	outcomes := map[string]string{}
+	for _, c := range d["cases"].([]any) {
+		m := c.(map[string]any)
+		outcomes[m["id"].(string)] = m["outcome"].(string)
+	}
+	if outcomes[string(rc.dpapi)] != "read" || outcomes[string(rc.master)] != "locked" || outcomes[string(rc.own)] != "locked" || len(d["events"].([]any)) != 1 {
+		t.Errorf("audit outcomes = %v, events = %v", outcomes, d["events"])
+	}
+
+	after := snapshotTree(t, rc.root)
+	if strings.Join(before, "\n") != strings.Join(after, "\n") {
+		t.Fatalf("the cases folder changed:\nbefore:\n%s\nafter:\n%s", strings.Join(before, "\n"), strings.Join(after, "\n"))
+	}
+	for _, l := range after {
+		for _, bad := range []string{".lock", "-wal", "-shm", "-journal", ".tmp"} {
+			if strings.Contains(strings.SplitN(l, "|", 2)[0], bad) {
+				t.Errorf("a read made %s", l)
+			}
+		}
+	}
+	for _, id := range rec.reads {
+		if id != rc.dpapi && id != rc.master && id != rc.own {
+			t.Errorf("read an event of %q", id)
+		}
 	}
 }

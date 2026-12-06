@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"api-audit-explorer/internal/casestore"
+	"api-audit-explorer/internal/casestore/sqlite"
 	"api-audit-explorer/internal/mcp"
 	"api-audit-explorer/internal/ops/auditlog"
 )
@@ -22,6 +23,11 @@ type fakeCases struct {
 	entries  map[casestore.CaseID]casestore.CaseInfo
 	entryErr map[casestore.CaseID]error
 	listErr  error
+
+	eventsRes   map[casestore.CaseID]sqlite.EventsResult
+	eventsErr   map[casestore.CaseID]error
+	eventsCalls []sqlite.EventsRead
+	eventsIDs   []casestore.CaseID
 
 	roots     []string // every root the reader opened
 	listCalls int
@@ -51,6 +57,15 @@ func (f *fakeCases) Kinds(id casestore.CaseID) (string, string) {
 	f.kindIDs = append(f.kindIDs, id)
 	k := f.kinds[id]
 	return k[0], k[1]
+}
+
+func (f *fakeCases) ReadEvents(ctx context.Context, id casestore.CaseID, q sqlite.EventsRead) (sqlite.EventsResult, error) {
+	f.eventsCalls = append(f.eventsCalls, q)
+	f.eventsIDs = append(f.eventsIDs, id)
+	if err := f.eventsErr[id]; err != nil {
+		return sqlite.EventsResult{}, err
+	}
+	return f.eventsRes[id], nil
 }
 
 // useFakeCases points the verbs at f and restores the seams after the test. openErr, when set, is what opening the folder says.
@@ -560,11 +575,11 @@ func TestOpsCaseHelpIsSelfDocumenting(t *testing.T) {
 		}
 	}
 	// The group help says what it reads, that it writes nothing, what locked means, the account limit and what is not built, and why.
-	mustSay([]string{"ops", "case", "--help"}, "writes nothing", "never opens a case database", "What locked means", "shared install", "NOT built yet", "case series", "case events", "audit", "opening it writes")
+	mustSay([]string{"ops", "case", "--help"}, "writes nothing", "never open a case database", "What locked means", "shared install", "series ID", "events ID", "case-in-use", "--include-text")
 	mustSay([]string{"ops", "case", "list", "--help"}, "Examples:", "unravis ops case list --json", "--include-archived", "--max-rows", "--max-bytes-out", "--max-wall", "lowers the cap; cannot raise it",
 		"nothing is written", "locked", "shared install", "at most 200", "NOT_FOUND")
 	mustSay([]string{"ops", "case", "show", "--help"}, "Examples:", "unravis ops case show", "ID", "never used as a path", "CASE_LOCKED", "exit code 4", "nothing is written", "newest 100")
-	mustSay([]string{"ops", "--help"}, "case (list and show", "Not built yet: case series, case events")
+	mustSay([]string{"ops", "--help"}, "case (list and show", "audit (the recorded audit")
 	if h := run(t, nil, "ops", "case", "list", "--help").out; strings.Contains(h, "--from") || strings.Contains(h, "--to ") {
 		t.Error("list --help lists a window")
 	}
