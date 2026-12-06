@@ -107,6 +107,9 @@ export interface ThisPc {
   sqlState?: 'ok' | 'needs-grant' | 'waiting' | string;
   /** Why SQL Server turned the recorder down: "connect", "tls", "login", "timeout", "query", "rights" or "other". */
   sqlReason?: string;
+  /** The last SQL failure's fixed public code and its UTC time, when the recorder reports them. Not shown in any screen on purpose (frozen status look). */
+  sqlCode?: string;
+  sqlFailedAt?: string;
   /** How the recorder signs in to SQL Server: "windows", "sql" or "none". Only meaningful when sqlSignInFacts is true. */
   sqlSignIn?: 'windows' | 'sql' | 'none';
   /** The saved SQL login name and the server, known only from this app's own record (sqlSignInFrom "app"). Never a password. */

@@ -338,8 +338,12 @@ type bbThisPC struct {
 	// The recorder's own SQL state, from its sql-status: "ok", "needs-grant" or "waiting", why a refusal happened (reason), whether
 	// the grant script is to be shown, the script, the recorder's own sentence and the time of its last good read. Absent when the
 	// recorder was not asked or its answer was not understood.
-	SQLState       string     `json:"sqlState,omitempty"`
-	SQLReason      string     `json:"sqlReason,omitempty"`
+	SQLState  string `json:"sqlState,omitempty"`
+	SQLReason string `json:"sqlReason,omitempty"`
+	// SQLCode is the last failure's fixed public code (from bbsql's closed list) and SQLFailedAt its UTC time, both only when the recorder
+	// reports them and they pass the checks in fillSQLFailure. No screen shows them (frozen status look).
+	SQLCode        string     `json:"sqlCode,omitempty"`
+	SQLFailedAt    *time.Time `json:"sqlFailedAt,omitempty"`
 	SQLShowGrant   bool       `json:"sqlShowGrant,omitempty"`
 	SQLGrantScript string     `json:"sqlGrantScript,omitempty"`
 	SQLSay         string     `json:"sqlSay,omitempty"`

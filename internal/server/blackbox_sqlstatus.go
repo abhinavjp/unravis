@@ -6,6 +6,7 @@ import (
 	"slices"
 	"time"
 
+	"api-audit-explorer/internal/bbsql"
 	"api-audit-explorer/internal/blackbox"
 )
 
@@ -21,6 +22,10 @@ type bbSQLStatusDoc struct {
 		Service   string `json:"service"`
 		LastOK    string `json:"lastOK"`
 		Reason    string `json:"reason"`
+		// Code and FailedAt are the last failure's fixed public code and its UTC time (recorder 637 and later). The code is checked
+		// against bbsql's closed list and the time as a time inside a sane window; nothing else from the recorder is copied.
+		Code     string `json:"code"`
+		FailedAt string `json:"failedAt"`
 		// SignIn and LoginSavedAt come from a recorder that reports the capability blackbox.CapSQLSignInFacts. Both are checked
 		// below: the method against a fixed list, the time as a time. Neither ever holds a name.
 		SignIn       string `json:"signIn"`
@@ -36,9 +41,12 @@ var (
 )
 
 const (
-	bbSQLStatusTimeout = 5 * time.Second
-	bbSQLStatusMaxIn   = 64 << 10
-	bbSQLScriptMax     = 8 << 10
+	// bbSQLFailedAtMaxAge is how old a failure time may be and still be passed on; bbSQLFailedAtSkew how far ahead of this PC's clock.
+	bbSQLFailedAtMaxAge = 30 * 24 * time.Hour
+	bbSQLFailedAtSkew   = time.Minute
+	bbSQLStatusTimeout  = 5 * time.Second
+	bbSQLStatusMaxIn    = 64 << 10
+	bbSQLScriptMax      = 8 << 10
 )
 
 // fillSQL adds the recorder's SQL state to the this-PC block. It only reads. A recorder that cannot be asked, prints something that is not
@@ -61,6 +69,9 @@ func (b *blackboxHub) fillSQL(ctx context.Context, t *bbThisPC) {
 	if bbSQLReasons[doc.SQL.Reason] {
 		t.SQLReason = doc.SQL.Reason
 	}
+	if doc.SQL.State != "ok" {
+		fillSQLFailure(t, doc.SQL.Code, doc.SQL.FailedAt, time.Now())
+	}
 	t.SQLSay = capRunes(doc.SQL.Say, 300)
 	if doc.SQL.LastOK != "" {
 		if ts, err := time.Parse(time.RFC3339, doc.SQL.LastOK); err == nil {
@@ -73,6 +84,23 @@ func (b *blackboxHub) fillSQL(ctx context.Context, t *bbThisPC) {
 		t.SQLShowGrant = true
 		t.SQLGrantScript = capRunes(doc.GrantScript, bbSQLScriptMax)
 	}
+}
+
+// fillSQLFailure adds the last failure's fixed public code and its time. An unknown code is dropped, never echoed; a time that is not a
+// time, is empty, is more than a minute ahead of now or is older than 30 days is dropped. Nothing is shown from these fields yet.
+func fillSQLFailure(t *bbThisPC, code, failedAt string, now time.Time) {
+	if bbsql.ValidCode(code) {
+		t.SQLCode = code
+	}
+	if failedAt == "" {
+		return
+	}
+	ts, err := time.Parse(time.RFC3339, failedAt)
+	if err != nil || ts.IsZero() || ts.After(now.Add(bbSQLFailedAtSkew)) || ts.Before(now.Add(-bbSQLFailedAtMaxAge)) {
+		return
+	}
+	ts = ts.UTC()
+	t.SQLFailedAt = &ts
 }
 
 // fillSignIn adds how the SQL service signs in. The method always comes from the recorder, and only from one that reports the capability:
