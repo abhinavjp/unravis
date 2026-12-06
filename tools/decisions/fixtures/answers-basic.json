@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "item": "demo-item",
+  "roundId": "R1",
+  "revision": 1,
+  "submittedAt": "2026-01-02T03:04:05.000Z",
+  "buildId": "fixture build 1",
+  "answers": [
+    {
+      "questionId": "q-color",
+      "ids": [
+        "OUT-COLOR"
+      ],
+      "status": "answered",
+      "selected": [
+        "blue"
+      ],
+      "perItem": {},
+      "exceptions": {},
+      "custom": "",
+      "note": "",
+      "out": {
+        "OUT-COLOR": "BLUE"
+      }
+    },
+    {
+      "questionId": "q-extras",
+      "ids": [
+        "OUT-EXTRA-1",
+        "OUT-EXTRA-2"
+      ],
+      "status": "answered",
+      "selected": [
+        "tip",
+        "anim"
+      ],
+      "perItem": {},
+      "exceptions": {},
+      "custom": "",
+      "note": "tooltip first",
+      "out": {
+        "OUT-EXTRA-1": "TOOLTIP, ANIMATION (note: tooltip first)",
+        "OUT-EXTRA-2": "TOOLTIP, ANIMATION"
+      }
+    },
+    {
+      "questionId": "q-sizes",
+      "ids": [
+        "OUT-SIZE-A",
+        "OUT-SIZE-B"
+      ],
+      "status": "answered",
+      "selected": [],
+      "perItem": {
+        "OUT-SIZE-A": "m",
+        "OUT-SIZE-B": "l"
+      },
+      "exceptions": {},
+      "custom": "",
+      "note": "",
+      "out": {
+        "OUT-SIZE-A": "MEDIUM",
+        "OUT-SIZE-B": "LARGE"
+      }
+    }
+  ],
+  "block": "FIXTURE ANSWERS\nOUT-COLOR: BLUE\nOUT-EXTRA-1: TOOLTIP, ANIMATION (note: tooltip first)\nOUT-EXTRA-2: TOOLTIP, ANIMATION\nOUT-SIZE-A: MEDIUM\nOUT-SIZE-B: LARGE\n\nEnd of fixture answers."
+}
