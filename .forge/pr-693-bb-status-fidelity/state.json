@@ -31,8 +31,29 @@
     },
     "implement": {
       "status": "active",
-      "gates": [],
-      "updatedAt": "2026-12-06T19:26:41.096Z"
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:294f8df"
+          ],
+          "rev": "294f8dfadf50e4a71d604dd824eb503760b8bf4b",
+          "at": "2026-12-06T22:57:23.371Z",
+          "note": "recorded by tools/ci/prepush.sh"
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:294f8df"
+          ],
+          "rev": "294f8dfadf50e4a71d604dd824eb503760b8bf4b",
+          "at": "2026-12-06T22:57:31.262Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs"
+        }
+      ],
+      "updatedAt": "2026-12-06T22:57:31.262Z"
     },
     "review": {
       "status": "pending",
@@ -100,6 +121,18 @@
       "event": "handoff",
       "stage": "implement",
       "detail": "Registered 2026-12-06 from the open pull request; no gate has been recorded, nothing here is verified."
+    },
+    {
+      "at": "2026-12-06T22:57:23.371Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-06T22:57:31.262Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
     }
   ],
   "links": {
