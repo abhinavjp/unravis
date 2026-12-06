@@ -93,6 +93,8 @@ This differs in form from the words of the wizard ("unseal"), same intent. **Nee
 
 Every `ops` run writes one line to a local, append-only, hash-chained log (OPS-09): time (UTC), caller SID, parent process, verb, arguments (scrubbed), window, rows, bytes, caps hit, outcome, duration. The log folder is owner/Administrators/SYSTEM only. **A failed audit write fails the command** (nothing is returned without a line). Refusals are logged too. Retention: 90 days, size-capped.
 
+Not logged: `ops version` (it reads no data and takes no slot), and a usage error made before a verb is known (an unknown verb, a bad option on the `ops` group itself). Every refusal of a data verb is logged on a best-effort basis and only when the audit folder already exists (a refused call never creates it): a bad `--timeout`, `--output-file`, `--request` or format, an option that does not parse, a bad window or limit, busy.
+
 ## 9. Salt module and requirement for the other team (SALT-LIMIT A)
 
 Two deliverables, neither deployed to a server without nachi's own word:
@@ -146,3 +148,10 @@ All implementation runs on nachi's PC (DESKTOP-QQDVSD1) through the delegate and
 - It does not read a locked case.
 - It does not read a source nobody marked, even if the agent asks nicely.
 - It does not write, update, restart or grant anything.
+
+## 13a. Residual risks (R1 review)
+
+- **Global-namespace pre-creation of the slot names.** The reader slots are `Global\` named mutexes with a protected DACL (SYSTEM, Administrators and the account that runs the tool; no `AU`). A hostile local user can still create those names first, with a DACL that denies the reader (a plain mutex needs no special privilege). The effect is that every call is refused (`guard: reader slots are not accessible`, exit 7), never a wrong answer. The full fix is a private namespace or an object that the installer creates; follow-up.
+- **Deletion at the end of the log is not detected.** The hash chain proves that what remains is intact. A one-shot reader cannot know that later lines or the newest file were deleted. A second copy of the newest (seq, hash) outside the folder is a follow-up.
+- **A folder pre-created by another account causes a refusal (a denial of service).** The audit folder is never taken over: a folder that is a link or junction, belongs to another account, or has a DACL that lets another account write, is refused with an action for an administrator (delete the folder). Until then every data call fails closed, because nothing is returned without an audit line.
+- **The installer should create the folder** (`%ProgramData%\Unravis\ops-audit`, protected DACL: SYSTEM, Administrators, the service account, inheritable), so that no low-privilege user can be first.

@@ -16,6 +16,7 @@
 ## Verified here
 - 2026-12-06: codex-cli 0.166.0, logged in with ChatGPT (same version as 2026-11-25).
 - 2026-12-06: full flag set (`-s read-only --ignore-user-config -c windows.sandbox=elevated --ephemeral --color never -o file -`, brief on stdin) works. `-m gpt-6.2-sol` with effort low and xhigh both exit 0 and answered OK (13,068 tokens each, 6 s). `gpt-6.1-terra` low exit 0 (6,720 tokens, 5 s). Accepted values do not prove behaviour changes.
+- 2026-12-06 (later): runs failed with "workspace out of credits" and left half-edited trees. Check credits before write runs; verify the tree after any failure.
 - 2026-12-06: gpt-6.2-sol medium built a 1,267-line dependency-free Node tool from a 4 KB brief in 436 s, 40,316 tokens. First-pass accepted after Claude read the code and ran its tests. No scope violations. n=1 task.
 
 ## Unknown

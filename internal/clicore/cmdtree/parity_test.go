@@ -883,6 +883,7 @@ func TestSnapshotSchemasHoldOnRealAnswers(t *testing.T) {
 		"cases.show":       data(t, o.run("cases", "show", id, "--json")),
 		"doctor":           data(t, o.run("doctor", "--json")),
 		"version":          data(t, o.run("version", "--json")),
+		"ops.version":      data(t, o.run("ops", "version", "--json")),
 		"app.start":        data(t, runStart(t, o, &starter{pid: 1}, "app", "start", "--headless", "--json")),
 	}
 	// cases.show has no required list in its schema: these fields are the ones a reader of the answer depends on.

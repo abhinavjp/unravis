@@ -1,0 +1,18 @@
+{
+  "operation": "ops.version",
+  "description": "Say which version of the ops reader this is, its fixed caps and load limits, and the verbs it has. It reads no data, takes no window and no reader slot, and writes no audit line.",
+  "input": {"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object", "additionalProperties": false, "properties": {}},
+  "output": {"type": "object", "required": ["tool", "opsSchema", "version", "caps", "guard", "verbs", "untrustedText"], "properties": {
+    "tool": {"type": "string"},
+    "opsSchema": {"type": "integer"},
+    "version": {"type": "object", "required": ["version", "commit", "date"], "properties": {"version": {"type": "string"}, "commit": {"type": "string"}, "date": {"type": "string"}}},
+    "caps": {"type": "object", "required": ["windowHours", "summaryWindowDays", "rows", "groups", "bytesRead", "bytesOut", "wallSeconds"], "properties": {
+      "windowHours": {"type": "integer"}, "summaryWindowDays": {"type": "integer"}, "rows": {"type": "integer"}, "groups": {"type": "integer"},
+      "bytesRead": {"type": "integer"}, "bytesOut": {"type": "integer"}, "wallSeconds": {"type": "integer"}}},
+    "guard": {"type": "object", "required": ["memoryBytes", "gcSoftBytes", "maxReaders", "busyWaitSeconds"], "properties": {
+      "memoryBytes": {"type": "integer"}, "gcSoftBytes": {"type": "integer"}, "maxReaders": {"type": "integer"}, "busyWaitSeconds": {"type": "integer"}}},
+    "verbs": {"type": "array", "items": {"type": "string"}},
+    "untrustedText": {"type": "boolean"}}},
+  "errors": ["INVALID_ARGUMENT", "TIMEOUT", "CANCELED"],
+  "examples": [{"command": "unravis ops version --json"}]
+}
