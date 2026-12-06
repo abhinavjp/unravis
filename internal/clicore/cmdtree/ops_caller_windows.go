@@ -29,7 +29,7 @@ func tokenUserSID() string {
 	if err := windows.OpenProcessToken(windows.CurrentProcess(), windows.TOKEN_QUERY, &tok); err != nil {
 		return "unknown"
 	}
-	defer tok.Close()
+	defer func() { _ = tok.Close() }()
 	u, err := tok.GetTokenUser()
 	if err != nil || u == nil || u.User.Sid == nil {
 		return "unknown"
@@ -40,7 +40,7 @@ func tokenUserSID() string {
 // parentImagePath finds the parent process id in a Toolhelp snapshot, opens that process with the least right that allows the image
 // name, and checks that it is older than this process (a parent id that has been reused by a newer process is not the parent).
 func parentImagePath() string {
-	ppid := parentOf(uint32(os.Getpid()))
+	ppid := parentOf(uint32(os.Getpid())) //nolint:gosec // G115: process ids are positive and fit in 32 bits
 	if ppid == 0 {
 		return "unknown"
 	}
@@ -48,7 +48,7 @@ func parentImagePath() string {
 	if err != nil {
 		return "unknown"
 	}
-	defer windows.CloseHandle(h)
+	defer func() { _ = windows.CloseHandle(h) }()
 	var pc, pe, px, pk, mc, me, mx, mk windows.Filetime
 	if windows.GetProcessTimes(h, &pc, &pe, &px, &pk) != nil || windows.GetProcessTimes(windows.CurrentProcess(), &mc, &me, &mx, &mk) != nil {
 		return "unknown"
@@ -57,7 +57,7 @@ func parentImagePath() string {
 		return "unknown"
 	}
 	buf := make([]uint16, 32768) // the longest path Windows has
-	n := uint32(len(buf))
+	n := uint32(len(buf))        //nolint:gosec // G115: buffer length is the fixed 32768 elements
 	if err := windows.QueryFullProcessImageName(h, 0, &buf[0], &n); err != nil || n == 0 || int(n) > len(buf) {
 		return "unknown"
 	}
@@ -69,7 +69,7 @@ func parentOf(pid uint32) uint32 {
 	if err != nil {
 		return 0
 	}
-	defer windows.CloseHandle(snap)
+	defer func() { _ = windows.CloseHandle(snap) }()
 	var e windows.ProcessEntry32
 	e.Size = uint32(unsafe.Sizeof(e))
 	for err := windows.Process32First(snap, &e); err == nil; err = windows.Process32Next(snap, &e) {

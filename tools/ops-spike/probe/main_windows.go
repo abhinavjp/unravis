@@ -74,7 +74,7 @@ func pipeClient(name string) error {
 	if err != nil {
 		return err
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 	if err := conn.SetDeadline(time.Now().Add(10 * time.Second)); err != nil {
 		return err
 	}
@@ -93,7 +93,7 @@ func scheduledPriority() error {
 	report := filepath.Join(filepath.Dir(exe), "priority.txt")
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, exe, "priority")
+	cmd := exec.CommandContext(ctx, exe, "priority") //nolint:gosec // G204: spike re-executes its own binary with a fixed argument
 	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: winprobe.DetachedFlags}
 	cmd.Stdin = strings.NewReader("probe\n")
 	out, runErr := cmd.CombinedOutput()
