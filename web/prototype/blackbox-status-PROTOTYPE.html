@@ -128,6 +128,7 @@ ul { padding: 0; list-style: none; }
 .card:hover { border-color: var(--control-line); }
 .card:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 .card.bad { border-color: var(--bad); box-shadow: inset 4px 0 0 var(--bad); background: var(--surface-2); background: color-mix(in srgb, var(--bad) 9%, var(--surface)); padding-left: calc(var(--space-3) + 4px); }
+.card.off { border-style: dashed; background: transparent; }
 .card.warn { border-color: var(--warn); box-shadow: inset 4px 0 0 var(--warn); background: var(--surface-2); background: color-mix(in srgb, var(--warn) 9%, var(--surface)); padding-left: calc(var(--space-3) + 4px); }
 .card-top { display: flex; align-items: center; gap: var(--space-2); color: var(--text); font-size: 14px; font-weight: 600; }
 .card-line { font-size: 12px; line-height: 1.4; color: var(--text-2); display: -webkit-box; -webkit-line-clamp: 4; line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; align-self: start; }
@@ -341,6 +342,45 @@ svg.t { width: 16px; height: 16px; flex: none; }
   .proto-controls > #pbtn { display: inline-flex; align-items: center; min-height: 44px; }
   .proto:not(.open) .proto-controls > :not(strong):not(#pbtn), .proto:not(.open) .proto-note { display: none; }
 }
+/* Which drives to watch (FID-22): the What to record rows, plus the per-drive list on the Disk space screen. */
+.dk-note { margin: 0; padding: 6px 10px; border-left: 3px solid var(--accent); font-size: 13px; color: var(--text); }
+.dk-list { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.dk-row { display: grid; gap: 6px; padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); }
+.dk-row.bad { border-color: var(--bad); }
+.dk-row.warn { border-color: var(--warn); }
+.dk-top { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; }
+.dk-top b { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.dk-top .chip { margin-left: auto; }
+.dk-chg { margin-left: auto; min-height: 32px; text-transform: none; letter-spacing: 0; font-size: 13px; font-weight: 400; }
+.dk-lab { color: var(--text-2); font-size: 13px; }
+.dk-meter { position: relative; height: 8px; border-radius: 4px; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); }
+.dk-meter > i { display: block; height: 100%; border-radius: 4px; background: var(--tone-ok); }
+.dk-meter.warn > i { background: var(--warn); }
+.dk-meter.bad > i { background: var(--bad); }
+.dk-meter > u { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--text); text-decoration: none; }
+.dk-meter.un { background: repeating-linear-gradient(90deg, var(--line) 0 6px, transparent 6px 12px); }
+.dk-nums { margin: 0; font-size: 13px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.wz-row.dk-sub .wz-h { padding-left: calc(var(--space-3) + 20px); }
+.wz-h.dis { cursor: default; opacity: .85; }
+.lockok.warn { color: var(--warn); } .lockok.bad { color: var(--bad); } .lockok.idle { color: var(--text-2); }
+.tag.bad { border-color: var(--bad); color: var(--bad); }
+.dk-meter.idle > i { background: var(--text-2); opacity: .55; }
+.dk-pn { overflow-wrap: anywhere; }
+.dk-none { margin: 0; padding: var(--space-3); }
+.dk-add { display: grid; gap: 6px; padding: var(--space-3); border-top: 1px solid var(--line); }
+.dk-add > label { font-weight: 600; font-size: 13px; }
+.dk-addrow { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.dk-addrow input[type="text"] { flex: 1 1 200px; min-width: 0; min-height: 36px; padding: 4px 10px; background: var(--bg); border: 1px solid var(--control-line); border-radius: var(--radius-sm); font-family: var(--mono); font-size: 13px; }
+.dk-addrow input[aria-invalid="true"] { border-color: var(--bad); }
+.dk-res { margin: 0; min-height: 0; font-size: 13px; color: var(--text-2); }
+.dk-res:empty { display: none; }
+.dk-res.good { color: var(--tone-ok); font-weight: 600; }
+.dk-res.warn { color: var(--warn); font-weight: 600; }
+.dk-res.bad { color: var(--bad); font-weight: 600; }
+.result.warn { border-left-color: var(--warn); } .result.warn .r-ico { color: var(--warn); }
+.dk-watch { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.dk-watch .btn { color: var(--text); border-color: var(--text-2); }
+@media (max-width: 600px) { .dk-addrow input[type="text"] { min-height: 44px; font-size: 16px; } .dk-addrow .btn { flex: 1 1 auto; justify-content: center; } .wz-row.dk-sub .wz-h { padding-left: var(--space-3); } }
 .drawer[hidden], .casew[hidden] { display: none; }
 /* Case screen: the Sources step of the New case guide, drawn as the app draws it (SourceStep, RedisCaseCard, SourceTagRow): same tokens, class names and sizes. */
 .casew { --fs-1: 11px; --fs-2: 12px; --fs-3: 13px; --fs-4: 14px; --fs-5: 16px; --fs-6: 20px; --hairline-width: 1px; color: var(--text); font-size: 16px; line-height: 1.45; }
@@ -460,6 +500,12 @@ svg.t { width: 16px; height: 16px; flex: none; }
       <button type="button" data-p="prob" data-v="redis" aria-pressed="false">Redis password refused</button>
       <button type="button" data-p="prob" data-v="mongo" aria-pressed="false">MongoDB sign-in refused</button>
       <button type="button" data-p="prob" data-v="service" aria-pressed="false">Service not running</button></div>
+    <div class="proto-group" role="group" aria-label="Drives"><b>Drives</b>
+      <button type="button" data-p="drives" data-v="real" aria-pressed="true">This PC: C: and D:</button>
+      <button type="button" data-p="drives" data-v="three" aria-pressed="false">Three drives (made up)</button>
+      <button type="button" data-p="drives" data-v="full" aria-pressed="false">E: nearly full (made up)</button>
+      <button type="button" data-p="drives" data-v="share" aria-pressed="false">Share not reachable (made up)</button>
+      <button type="button" data-p="drives" data-v="slow" aria-pressed="false">Share slow (made up)</button></div>
     <div class="proto-group" role="group" aria-label="Check again gives"><b>Check again gives</b>
       <button type="button" data-p="outcome" data-v="pass" aria-pressed="true">Fixed</button>
       <button type="button" data-p="outcome" data-v="same" aria-pressed="false">Same problem</button>
@@ -472,7 +518,7 @@ svg.t { width: 16px; height: 16px; flex: none; }
       <button type="button" data-p="screen" data-v="case" aria-pressed="false">Case: add Redis</button></div>
     <button type="button" data-p="note" aria-expanded="false" aria-controls="pnote" aria-label="About this prototype">?</button>
   </div>
-  <div class="proto-note" id="pnote" hidden><p>Open the Blackbox side panel, then press Open status. Only Real is live data, read from this PC on 3 Dec. All fine, Many problems and Another server are stand-ins. Another server is view only.</p><p>Connection checks are simulated and send nothing. A server or address with nosuch, down or a space cannot be reached. A Redis port from 1 to 1023 cannot be reached either. A value with wrong or bad is refused. Any other password, even an empty one, passes. The real check is the real sign-in.</p><p>Saved connections in the lists are samples with the real field shapes. The Redis saved list is a proposal, and is empty in Real. MongoDB has no row in the Place Blackbox wizard, so it shows only the starting point and two ticks. The SQL size choice comes from the brief.</p><p>A SQL login that lacks permission can be saved, then the card asks for the grant script. A Windows login that lacks permission is refused. Made-up problem adds a failure so you can try the fix steps. Check again gives decides the answer to every check, including Disk space.</p><p>The scripts are the real texts, with placeholders. What to record is a proposal, waiting for the owner’s OK.</p></div>
+  <div class="proto-note" id="pnote" hidden><p>Open the Blackbox side panel, then press Open status. Only Real is live data, read from this PC on 3 Dec. All fine, Many problems and Another server are stand-ins. Another server is view only.</p><p>Connection checks are simulated and send nothing. A server or address with nosuch, down or a space cannot be reached. A Redis port from 1 to 1023 cannot be reached either. A value with wrong or bad is refused. Any other password, even an empty one, passes. The real check is the real sign-in.</p><p>Saved connections in the lists are samples with the real field shapes. The Redis saved list is a proposal, and is empty in Real. MongoDB has no row in the Place Blackbox wizard, so it shows only the starting point and two ticks. The SQL size choice comes from the brief.</p><p>A SQL login that lacks permission can be saved, then the card asks for the grant script. A Windows login that lacks permission is refused. Made-up problem adds a failure so you can try the fix steps. Check again gives decides the answer to every check, including Disk space.</p><p>The scripts are the real texts, with placeholders. What to record is a proposal, waiting for the owner’s OK.</p><p>Which drives to watch (FID-22) is a proposal, on the Disk space screen. In Drives, This PC shows C: and D: as read on 6 Dec; the other three are made up (E:, a USB stick F: and the share \\fileserver\backups). A path with nosuch, down or offline cannot be reached. Reading a share is new: until now the recorder skipped network drives. A share is now read on its own low-priority thread and is never cut off for being slow: Share slow shows Still waiting with the last good value, and Share not reachable shows Windows saying not found or access denied. That needs the owner’s OK.</p><p>Parity: CLI unravis blackbox disks list, get and set; MCP blackbox_list_drives, blackbox_get_disks and blackbox_set_disks (plan only); Code mode blackbox.drives.list(), blackbox.disks.get() and blackbox.disks.plan().</p></div>
 </div>
 <div class="win" id="win">
   <div class="shell-bar"><strong>Unravis</strong><span class="pill">Blackbox</span></div>
@@ -501,14 +547,15 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const cap1 = (s) => String(s).charAt(0).toUpperCase() + String(s).slice(1);
 const short = (v) => v.length > 30 ? v.slice(0, 30) + '…' : v;
 /* ui = what the person is looking at. run = what the buttons changed (reset when the prototype switches change). */
-const ui = { who: 'pc', data: 'real', nav: [], opener: null, sqlDraft: false, tzSel: 0, msg: null, note: '', stopAsk: false, saveAsk: null, down: false, t: 0, anyway: false, busy: false, confirm: null, cTimer: 0, capd: {}, capOpen: {}, capCustom: {}, capFold: {}, capMsg: {}, prob: 'none', outcome: 'pass', gfix: null, copied: null, notice: '', checked: {}, annT: 0 };
-const run = { sql: null, rec: 'on', saved: {}, tz: null, cap: {}, gd: {}, svcOk: false, cred: {}, rc: 0, lastAt: null, freed: false, rsaved: [], cwSrc: [], cwView: 'tiles', cwNote: '', cwLine: '', cwHint: '', cwUse: '', cwFailed: false, cwAsk: false };
+const ui = { who: 'pc', data: 'real', nav: [], opener: null, sqlDraft: false, tzSel: 0, msg: null, note: '', stopAsk: false, saveAsk: null, down: false, t: 0, anyway: false, busy: false, confirm: null, cTimer: 0, capd: {}, capOpen: {}, capCustom: {}, capFold: {}, capMsg: {}, prob: 'none', outcome: 'pass', gfix: null, copied: null, notice: '', checked: {}, annT: 0, drives: 'real', dkd: null, dkTxt: '', dkRes: null };
+const run = { dk: null, sql: null, rec: 'on', saved: {}, tz: null, cap: {}, gd: {}, svcOk: false, cred: {}, rc: 0, lastAt: null, freed: false, rsaved: [], cwSrc: [], cwView: 'tiles', cwNote: '', cwLine: '', cwHint: '', cwUse: '', cwFailed: false, cwAsk: false };
 const cwTouched = new Set();
 const lastRead = () => run.lastAt || SNAP.lastSaved;
 const here = () => ui.who === 'pc' ? 'this PC' : 'this server';
 let job = 0, epoch = 0;
 function resetRun() {
   job++; epoch++; clearTimeout(ui.cTimer);
+  run.dk = null; ui.dkd = null; ui.dkTxt = ''; ui.dkRes = null; ui.dkMsg = '';
   run.sql = null; run.rec = 'on'; run.saved = {}; run.tz = null; run.cap = {}; run.gd = {}; run.svcOk = false; run.cred = {}; run.rc = 0; run.lastAt = null; run.freed = false; run.rsaved = []; run.cwSrc = []; run.cwView = 'tiles'; run.cwNote = ''; run.cwLine = ''; run.cwHint = ''; run.cwUse = ''; run.cwFailed = false; run.cwAsk = false; cwTouched.clear(); ui.gfix = null;
   Object.assign(ui, { msg: null, note: '', stopAsk: false, saveAsk: null, fm: fmDef(), sqlDraft: false, anyway: false, busy: false, confirm: null, capd: {}, capOpen: {}, capCustom: {}, capFold: {}, capMsg: {}, notice: '', checked: {} });
 }
@@ -536,7 +583,10 @@ const capState = (id) => { if (ui.capd[id]) return ui.capd[id]; const v = { ...c
 const capDraft = (id) => ui.capd[id] || (ui.capd[id] = capState(id));
 const eqv = (a, b) => Object.keys(a).every((k) => String(a[k]) === String(b[k]));
 function matchPreset(id, d) { const P = CAPS[id].presets; if (d.preset && P[d.preset] && eqv(P[d.preset], d.vals)) return d.preset; return ['normal', 'light', 'detailed'].find((n) => P[n] && eqv(P[n], d.vals)) || null; }
-const capSay = (id, d) => (d.preset ? '' : 'Custom. ') + CAPS[id].say(d.vals);
+/* The summary line shows the last saved number for any knob whose typed value is not valid yet. */
+const capNumOk = (k, v) => { const t = String(v).trim(), n = Number(t); return !(t === '' || !isFinite(n) || n < k.num.min || n > k.num.max || (k.num.int && !Number.isInteger(n))); };
+const capVals = (id, d) => { const sv = cfg(id), v = { ...d.vals }; for (const k of KNOBS[id]) if (k.num && !capNumOk(k, v[k.k])) v[k.k] = sv[k.k]; return v; };
+const capSay = (id, d) => { const v = capVals(id, d); return (matchPreset(id, { preset: d.preset, vals: v }) ? '' : 'Custom. ') + CAPS[id].say(v); };
 
 /* What to record: the Place Blackbox wizard's Record, SQL and Redis steps, reused word for word. MongoDB has no wizard step today. */
 const LOGF = 'C:\\inetpub\\logs\\LogFiles';
@@ -785,7 +835,7 @@ function pSave(id) {
 }
 function pDiscard(id) { delete ui.capd[id]; ui.capOpen[id] = true; ui.capMsg[id] = 'Changes dropped.'; renderPop('#cap-status'); }
 /* M3: leaving a What to record panel with unsaved changes asks first. Keep editing puts focus back on what was pressed. */
-const dirtyPanel = () => { const c = cur(); return ui.who === 'pc' && c && c.to === 'detail' && PNL[c.id] && pIsDirty(c.id) ? c.id : null; };
+const dirtyPanel = () => { const c = cur(); return ui.who === 'pc' && c && c.to === 'detail' && ((PNL[c.id] && pIsDirty(c.id)) || (c.id === 'disk' && dkDirty())) ? c.id : null; };
 const selOf = (el) => !el ? '' : el.id ? '#' + el.id : el.dataset && el.dataset.key ? '[data-key="' + el.dataset.key + '"]' : el.dataset && el.dataset.tick ? '[data-tick="' + el.dataset.tick + '"]' : el.name === 'cp' ? 'input[name="cp"]:checked' : el.dataset && el.dataset.act ? '[data-act="' + el.dataset.act + '"]' : '';
 function askSave(then, src) {
   const id = dirtyPanel(); if (!id) return false;
@@ -801,12 +851,252 @@ function askGo(a, msg) {
 }
 function askSaveNow() {
   const a = ui.saveAsk; if (!a) return;
+  if (a.id === 'disk') { const m = dkProblem(); if (m) { ui.saveAsk = null; ui.capOpen.drives = true; renderPop(null); dkBad(m); return; } askGo(a, dkCommit()); return; }
   const l = pList(a.id);
   if (l.some((x) => x[1])) { ui.saveAsk = null; ui.capOpen[a.id] = true; renderPop(null); pBad(a.id, l); return; }
   askGo(a, pCommit(a.id));
 }
-function askDiscard() { const a = ui.saveAsk; if (!a) return; delete ui.capd[a.id]; askGo(a); }
+function askDiscard() { const a = ui.saveAsk; if (!a) return; if (a.id === 'disk') { ui.dkd = null; ui.dkTxt = ''; ui.dkRes = null; } else delete ui.capd[a.id]; askGo(a); }
 const askBtn = (label, act, cls) => '<button type="button" class="btn' + (cls ? ' ' + cls : '') + '" data-act="' + act + '" data-key="' + act + '" aria-describedby="ask-q">' + label + '</button>';
+
+/* Which drives to watch (FID-22). A PROPOSAL, waiting for the owner's OK.
+   Rule: the recordings drive is always watched and is the only one whose floor stops the recording. Other drives are only watched and reported.
+   This PC is the real read of 6 Dec (C: and D:, D: as in the 3 Dec snapshot). The made-up drives add E:, a USB stick F: and the share. */
+const RECL = 'D', DK_MAX = 16;
+const fmtGB = (g) => g >= 1000 ? (g / 1000).toFixed(1) + ' TB' : g.toFixed(1) + ' GB';
+const dkPct = (x) => Math.floor(x.free / x.total * 100);
+function dkWorld() {
+  const many = ui.data === 'many' && !run.freed, real = ui.drives === 'real';
+  const W = [
+    { key: 'C', label: 'Windows', kind: 'fixed', total: 448.6, free: ui.data === 'real' && real ? 23.0 : 319.2 },
+    { key: 'D', label: 'NonWindows', kind: 'fixed', total: 550.5, free: many ? 44.5 : 349.6 }
+  ];
+  if (!real) W.push({ key: 'E', label: 'Backup', kind: 'fixed', total: 931.5, free: ui.drives === 'full' ? 38.2 : 730.0 }, { key: 'F', label: 'USB stick', kind: 'removable', total: 59.5, free: 30.1 });
+  return W;
+}
+const dkFixed = () => dkWorld().filter((x) => x.kind === 'fixed');
+const dkOn = (S, x) => S.all || x.key === RECL || S.sel.includes(x.key);
+const dkCount = (S) => dkFixed().filter((x) => dkOn(S, x)).length + S.paths.length;
+/* Simulated: a path with nosuch, down, offline, denied or private does not answer. A path on a drive of this PC answers with that drive's own numbers. The share \\fileserver\backups answers with 3.6 TB; any other share gets a steady made-up size from its name. */
+const dkHash = (s) => { let h = 0; for (const c of s.toLowerCase()) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
+const dkDrive = (p) => /^[A-Za-z]:/.test(p) ? dkWorld().find((x) => x.key === p[0].toUpperCase()) || null : null;
+function dkReach(p) {
+  if (/nosuch|down|offline|denied|private/i.test(p)) return { ok: false };
+  if (/^[A-Za-z]:/.test(p)) { const d = dkDrive(p); return d ? { ok: true, total: d.total, free: d.free, drv: d.key } : { ok: false }; }
+  if (/^\\\\fileserver\\backups/i.test(p)) return { ok: true, total: 3600, free: 1580 };
+  const h = dkHash(p), total = [500, 1000, 2000, 4000][h % 4];
+  return { ok: true, total, free: Math.round(total * (30 + h % 50) / 10) / 10 };
+}
+/* Why Windows said no. Used only when Windows itself answers that the path is unavailable, not found or access is denied. */
+const dkWhy = (p) => /offline/i.test(p) ? 'unavailable' : /denied|private/i.test(p) ? 'access denied' : 'not found';
+const DK_AGE = '4 min ago';
+/* One spelling of a path: drive letter in capitals, no trailing backslash, no repeated backslashes, . and .. resolved. Compared without case. */
+const dkKey = (p) => p.toLowerCase();
+function dkNormX(raw) {
+  const t = raw.trim(), unc = t.startsWith('\\\\'); let rest = unc ? t.slice(2) : t, drive = '';
+  if (!unc && /^[A-Za-z]:/.test(rest)) { drive = rest[0].toUpperCase() + ':'; rest = rest.slice(2); }
+  const keep = unc ? 2 : 0, out = []; let above = false;
+  for (const s of rest.split('\\')) { if (s === '' || s === '.') continue; if (s === '..') { if (out.length > keep) out.pop(); else if (unc) above = true; } else out.push(s); }
+  return { p: unc ? '\\\\' + out.join('\\') : drive + '\\' + out.join('\\'), above };
+}
+const dkNorm = (raw) => dkNormX(raw).p;
+const dkBase = () => ({ all: ui.drives !== 'real', sel: [RECL], paths: ui.drives === 'share' ? [{ p: '\\\\fileserver\\backups', ok: false, chk: true }] : ui.drives === 'slow' ? [{ p: '\\\\fileserver\\backups', ok: true, slow: true, chk: true }] : [] });
+const dkSaved = () => run.dk || (run.dk = dkBase());
+const dkDraft = () => ui.dkd || (ui.dkd = JSON.parse(JSON.stringify(dkSaved())));
+const dkSig = (S) => JSON.stringify([S.all ? 1 : S.sel.filter((k) => k !== RECL).sort(), S.paths.map((x) => x.p)]);
+/* The list itself changed: this drives the Not saved yet bar and chip. Typed-but-not-added text also counts for the leave prompt and for Save. */
+const dkListDirty = () => !!ui.dkd && dkSig(ui.dkd) !== dkSig(dkSaved());
+const dkDirty = () => dkListDirty() || !!ui.dkTxt.trim();
+function dkEntries(S) {
+  const rows = dkFixed().filter((x) => dkOn(S, x)).map((x) => ({ name: x.key + ':', label: x.label, total: x.total, free: x.free, ok: true, rec: x.key === RECL }));
+  S.paths.forEach((p) => { const r = dkReach(p.p), ok = p.ok && r.ok; rows.push({ name: p.p, label: r.drv ? 'on drive ' + r.drv + ':' : '', total: r.total, free: r.free, ok, path: true, slow: ok && !!p.slow, age: DK_AGE, why: dkWhy(p.p) }); });
+  return rows;
+}
+/* Only the recordings drive can stop the recording, so only it can be red (Too full). Every other drive that is low on space is amber, and a path that cannot be read is amber too. A slow share is grey: it is never an error. */
+const dkState = (e, floor) => {
+  if (!e.ok) return { tone: 'warn', word: "Can't read", un: true, why: e.why };
+  if (e.slow) return { tone: 'idle', word: 'Still waiting', wait: true, pct: dkPct(e) };
+  const p = dkPct(e);
+  if (e.rec) { const t = p < floor ? 'bad' : p < 20 ? 'warn' : 'good'; return { tone: t, pct: p, word: t === 'bad' ? 'Too full' : t === 'warn' ? 'Getting full' : 'All fine' }; }
+  return p < 20 ? { tone: 'warn', pct: p, word: 'Low on space', low: true } : { tone: 'good', pct: p, word: 'All fine' };
+};
+const dkShort = (S) => {
+  const on = dkFixed().filter((x) => dkOn(S, x)), np = S.paths.length;
+  if (!np) return S.all ? 'All drives (' + on.length + ')' : on.length === 1 ? RECL + ': only' : on.length <= 3 ? on.map((x) => x.key + ':').join(', ') : on.length + ' drives';
+  return (on.length + np) + ' drives and paths watched (' + (S.all ? 'all ' + on.length + ' drives' : on.length === 1 ? RECL + ': only' : on.length + ' drives') + ' + ' + (np === 1 ? '1 path' : np + ' paths') + ')';
+};
+/* The Disk space card and detail when more than one place is watched. null means today's one-drive card. */
+function dkSummary(floor) {
+  const E = dkEntries(dkSaved()); if (E.length < 2) return null;
+  const st = E.map((e) => ({ e, s: dkState(e, floor) })), D = st.find((x) => x.e.rec);
+  const low = st.filter((x) => x.s.low), un = st.filter((x) => x.s.un), wait = st.filter((x) => x.s.wait);
+  /* The card header, the headline and the strip follow the recordings drive only. The rest is a quiet extra in the line. */
+  const tone = D.s.tone, word = D.s.word, attn = tone === 'bad' || tone === 'warn', recBad = tone === 'bad';
+  const names = (l) => l.map((x) => x.e.name).join(l.length > 2 ? ', ' : ' and ');
+  const lowTxt = low.length ? names(low) + (low.length === 1 ? ' is' : ' are') + ' low on space.' : '';
+  const line = E.length + ' drives and paths watched. ' + RECL + ': ' + D.s.pct + '% free.' + (recBad ? ' Recording stopped.' : '') + (lowTxt ? ' ' + lowTxt : '') + (un.length ? ' ' + un.length + " can't be read." : '') + (wait.length ? ' ' + wait.length + ' still waiting (last read ' + wait[0].s.pct + '% free, ' + wait[0].e.age + ').' : '');
+  const dSay = recBad ? 'Recording stopped: less than ' + floor + '% free on drive ' + RECL + '.' : tone === 'warn' ? RECL + ': is getting full, ' + D.s.pct + '% free. Recording stops below ' + floor + '% free.' : '';
+  const oth = [lowTxt, un.map((x) => x.e.name + " can't be read (Windows says: " + x.s.why + ').').join(' '), wait.length ? names(wait) + (wait.length === 1 ? ' is' : ' are') + ' slow to answer. Blackbox keeps waiting and shows the last reading.' : ''].filter(Boolean).join(' ');
+  const say = [dSay, oth && oth + (recBad ? ' Only ' + RECL + ': can stop the recording.' : ' Recording is not affected.')].filter(Boolean).join(' ');
+  const rows = st.map((x) => '  ' + x.e.name + ' ' + (x.s.un ? "can't be read (Windows says: " + x.s.why + ')' : x.s.wait ? 'still waiting for this share, last read ' + x.s.pct + '% free, ' + x.e.age : x.s.pct + '% free of ' + fmtGB(x.e.total) + ' (' + x.s.word.toLowerCase() + (x.e.rec ? ', recordings drive' : '') + ')')).join('\n');
+  const note = 'Drives and paths watched (' + E.length + '):\n' + rows + '\nRecording stops only if ' + RECL + ': is below ' + floor + '% free.';
+  const parts = [];
+  if (recBad) parts.push('Less than ' + floor + '% is free on drive ' + RECL + ', so recording stopped. Please free space or move the recording folder.');
+  else if (tone === 'warn') parts.push(RECL + ': is getting full (' + D.s.pct + '% free).');
+  if (low.length) parts.push(low.map((x) => x.e.name + ' is low on space (' + x.s.pct + '% free).').join(' ') + ' Recording is not affected. Please free space.');
+  if (un.length) parts.push(un.map((x) => x.e.name + ' (Windows says: ' + x.s.why + ')').join(' and ') + ' cannot be read from the recorder PC. Please check the share name, that the server is on, and that the recorder’s Windows login may read it. Recording is not affected.');
+  return { tone, word, attn, quiet: !!(low.length || un.length || wait.length), line, say, floor, entries: st, note, admin: (parts.length ? parts.join(' ') + '\n' : '') + note };
+}
+function dkRow(e, s, fl) {
+  const bar = s.un ? '<div class="dk-meter un" aria-hidden="true"></div>' : '<div class="dk-meter ' + s.tone + '" aria-hidden="true"><i style="width:' + s.pct + '%"></i>' + (e.rec ? '<u style="left:' + fl + '%"></u>' : '') + '</div>';
+  const nums = s.un ? 'Windows says: ' + s.why + '. It is tried again every minute.' : s.wait ? 'Still waiting for this share. Last read ' + s.pct + '% free (' + fmtGB(e.free) + ' of ' + fmtGB(e.total) + '), ' + e.age + '.' : fmtGB(e.free) + ' free of ' + fmtGB(e.total) + ' (' + s.pct + '%)';
+  const act = s.wait ? 'Nothing to do. Recording is not affected. This row updates by itself when the share answers.' : s.un ? 'Recording is not affected. Check the path with whoever runs that server.' : s.low ? 'Recording is not affected. Only ' + RECL + ': can stop the recording.' : '';
+  return '<li class="dk-row ' + s.tone + '"><div class="dk-top"><b>' + esc(e.name) + '</b>' + (e.label ? '<span class="dk-lab">' + esc(e.label) + '</span>' : '') + (e.rec ? '<span class="tag on">holds the recordings</span>' : '') + '<span class="chip ' + s.tone + '">' + ICON[s.tone] + esc(s.word) + '</span></div>' + bar + '<p class="dk-nums">' + esc(nums) + '</p>' + (act ? '<p class="dk-nums">' + esc(act) + '</p>' : '') + (e.rec ? '<p class="dk-nums">Recording stops below this line (' + fl + '% free).</p>' : '') + '</li>';
+}
+const dkTable = (a, pc) => '<section class="sec"><h4 class="sec-title">Drives and paths watched <span class="chip">' + a.dk.entries.length + '</span>' + (pc ? '<button type="button" class="btn dk-chg" data-act="dk-open" data-key="dk-open">Change what is watched</button>' : '') + '</h4><ul class="dk-list">' + a.dk.entries.map((x) => dkRow(x.e, x.s, a.dk.floor)).join('') + '</ul></section>';
+/* The picker: the same grouped ticks as What to record, with a master tick, a locked row for the recordings drive and the sticky Save bar. */
+const dkHtml = () => '<details class="cap" id="dk"' + (ui.capOpen.drives ? ' open' : '') + '><summary>Which drives to watch <span class="chip' + (dkListDirty() ? ' warn' : '') + '" id="dk-chip">' + esc(dkListDirty() ? 'Not saved yet' : 'Now: ' + dkShort(dkSaved())) + '</span></summary><div class="cap-body" id="dk-body">' + dkBody() + '</div><p class="sr" id="dk-live" role="status"></p></details>';
+function dkBody() {
+  const S = dkDraft(), fl = cfg('disk').floor, W = dkWorld(), F = W.filter((x) => x.kind === 'fixed'), n = F.filter((x) => dkOn(S, x)).length, all = n === F.length;
+  const master = '<div class="wz-row"><label class="wz-h"><input type="checkbox" data-dk-master' + (all ? ' checked' : ' data-mixed="1"') + '><span class="wz-t"><span class="wz-name"><b>All drives</b></span><span class="wz-d">Every drive in this PC, including ones you add later.</span></span><span class="cnt">' + n + ' of ' + F.length + '</span></label></div>';
+  const fixedRow = (x) => {
+    const rec = x.key === RECL, on = dkOn(S, x), pc = dkPct(x), lowSp = pc < 20;
+    const tag = !lowSp ? '' : rec ? (pc < fl ? '<span class="tag bad">Too full</span>' : '<span class="tag warn">Getting full</span>') : '<span class="tag warn">Low on space</span>';
+    const why = rec ? ' Always on: this drive holds the recordings.' : lowSp ? ' Only ' + RECL + ': can stop the recording.' : '';
+    const lab = '<span class="wz-t"><span class="wz-name"><b>' + x.key + ':</b><span class="dk-lab">' + esc(x.label) + '</span>' + (rec ? '<span class="tag on">holds the recordings</span>' : '') + tag + '</span><span class="wz-d">' + fmtGB(x.free) + ' free (' + pc + '%)' + (why ? '.' + why : '') + '</span></span><span class="cnt">' + fmtGB(x.total) + '</span>';
+    return '<div class="wz-row dk-sub">' + (rec ? '<div class="wz-h lock"><span class="lockok" role="img" aria-label="Always on: this drive holds the recordings." title="Always on: this drive holds the recordings.">' + TICKI + '</span>' + lab + '</div>' : '<label class="wz-h"><input type="checkbox" data-dk="' + x.key + '"' + (on ? ' checked' : '') + '>' + lab + '</label>') + '</div>';
+  };
+  const remRow = (x) => '<div class="wz-row dk-sub"><label class="wz-h dis"><input type="checkbox" disabled><span class="wz-t"><span class="wz-name"><b>' + x.key + ':</b><span class="dk-lab">' + esc(x.label) + '</span><span class="tag">removable</span></span><span class="wz-d">Not offered: it can be unplugged. To watch it anyway, add its path below.</span></span><span class="cnt">' + fmtGB(x.total) + '</span></label></div>';
+  const saved = dkSaved(), pathRows = S.paths.map((x, i) => {
+    const r = dkReach(x.p), chk = x.chk !== false, isNew = !saved.paths.some((s) => dkKey(s.p) === dkKey(x.p));
+    const ok = chk && x.ok && r.ok, sl = ok && !!x.slow;
+    let cls = '', ico = TICKI, aria = 'Reached', tag = '', d = '', act = '';
+    if (!chk) { cls = ' idle'; ico = ICON.idle; aria = 'Not checked yet'; tag = '<span class="tag">Not checked yet</span>'; d = 'Not checked yet. Press Test this path, or Save, to read it.'; }
+    else if (!ok) { cls = ' warn'; ico = ICON.warn; aria = "Can't read"; tag = '<span class="tag warn">' + "Can't read" + '</span>'; d = 'Windows says: ' + dkWhy(x.p) + '. It is kept and tried again every minute.'; act = 'Recording is not affected. Check the path with whoever runs that server.'; }
+    else if (sl) { cls = ' idle'; ico = ICON.idle; aria = 'Still waiting'; tag = '<span class="tag">Still waiting</span>'; d = 'Still waiting for this share. Last read ' + dkPct(r) + '% free, ' + DK_AGE + '.'; act = 'Nothing to do. Recording is not affected. This row updates by itself when the share answers.'; }
+    else { d = fmtGB(r.free) + ' free of ' + fmtGB(r.total) + ' (' + dkPct(r) + '%)' + (r.drv ? '. Same space as drive ' + r.drv + ':' : ''); if (dkPct(r) < 20) { cls = ' warn'; ico = ICON.warn; aria = 'Low on space'; tag = '<span class="tag warn">Low on space</span>'; act = 'Only ' + RECL + ': can stop the recording.'; } }
+    return '<div class="wz-row"><div class="wz-h lock"><span class="lockok' + cls + '" role="img" aria-label="' + esc(aria) + '">' + ico + '</span><span class="wz-t"><span class="wz-name"><b class="dk-pn">' + esc(x.p) + '</b>' + (isNew ? '<span class="tag warn">Not saved yet</span>' : '') + tag + '</span><span class="wz-d">' + esc(d) + '</span>' + (act ? '<span class="wz-d">' + esc(act) + '</span>' : '') + '</span><button type="button" class="linkbtn" data-act="dk-remove" data-id="' + i + '" data-key="dk-remove-' + i + '" aria-label="Remove ' + esc(x.p) + '">Remove</button></div></div>';
+  }).join('');
+  const add = '<div class="dk-add"><label for="dk-path">Add a path</label><div class="dk-addrow"><input type="text" id="dk-path" value="' + esc(ui.dkTxt) + '" placeholder="\\\\fileserver\\backups" autocomplete="off" spellcheck="false" aria-describedby="h-dk-path e-dk-path"><button type="button" class="btn" data-act="dk-test" data-key="dk-test" aria-describedby="h-dk-test">Test this path</button><button type="button" class="btn" data-act="dk-add" data-key="dk-add" aria-describedby="h-dk-add">Add to list</button></div><span class="hint" id="h-dk-path">A network share, such as \\\\fileserver\\backups, or a folder, such as E:\\Archive.</span><span class="hint" id="h-dk-test"><b>Test this path.</b> Checks that this path can be read. Nothing is saved.</span><span class="hint" id="h-dk-add"><b>Add to list.</b> Puts it in the list. It is not watched until you press Save.</span><span class="f-err" id="e-dk-path" hidden></span><p class="dk-res' + (ui.dkRes ? ' ' + ui.dkRes.tone : '') + '" id="dk-res" role="status">' + (ui.dkRes ? esc(ui.dkRes.text) : '') + '</p></div>';
+  const cn = dkCount(S), hp = S.paths.length > 0;
+  const foot = '<p class="hint" id="dk-foot">Reading the free space of ' + cn + (hp ? ' drives and paths' : cn === 1 ? ' drive' : ' drives') + ' is a few small operating-system calls and writes nothing to disk.' + (hp ? ' A network share is read on its own, in the background, at low priority (its own thread), so it never holds up recording. A slow share is simply waited for, and its last good reading stays on screen.' : '') + '</p>';
+  return '<p class="dk-note">Only ' + RECL + ': can stop the recording, when it is below ' + fl + '% free. The other drives are only watched and shown here.</p><h4 class="wz-h2">Choose what to watch</h4><div class="wz-groups"><div class="wz-list"><h5 class="wz-h3">Drives in this PC</h5>' + master + F.map(fixedRow).join('') + W.filter((x) => x.kind === 'removable').map(remRow).join('') + '</div><div class="wz-list"><h5 class="wz-h3">Network shares and folders</h5>' + (hp ? pathRows : '<p class="hint dk-none">None added yet.</p>') + add + '</div></div>' + foot + dkBar();
+}
+function dkBar() {
+  const msg = ui.dkMsg || '';
+  if (dkDirty() && ui.saveAsk) return '<div class="pbar" id="dk-bar" data-dirty="1"><span class="cue">Not saved yet. Answer the question at the bottom.</span></div>';
+  if (!dkListDirty()) return '<div class="cap-clean" id="dk-bar" data-dirty="0"><span class="cap-status' + (msg ? ' good' : '') + '" id="dk-status" role="status" tabindex="-1">' + esc(msg) + '</span></div>';
+  return '<div class="pbar" id="dk-bar" data-dirty="1"><span class="cue">Not saved yet</span><button type="button" class="btn primary" data-act="dk-save" data-key="dk-save">Save</button><button type="button" class="btn" data-act="dk-discard" data-key="dk-discard">Discard</button><span class="cap-status" id="dk-status" role="status"></span></div>';
+}
+function dkBarSync() {
+  const bar = document.getElementById('dk-bar'); if (!bar) return;
+  dkChipSync();
+  if (bar.dataset.dirty === (dkListDirty() ? '1' : '0')) { const st = document.getElementById('dk-status'); if (st && st.classList.contains('bad')) { st.textContent = ''; st.className = 'cap-status'; } return; }
+  bar.outerHTML = dkBar();
+}
+function dkChipSync() { const c = document.getElementById('dk-chip'); if (!c) return; const d = dkListDirty(); c.textContent = d ? 'Not saved yet' : 'Now: ' + dkShort(dkSaved()); c.className = 'chip' + (d ? ' warn' : ''); }
+const dkLive = (m) => { const l = document.getElementById('dk-live'); if (l) l.textContent = m || ''; };
+function dkRepaint(focusSel) {
+  const el = document.getElementById('dk-body'); if (!el) return;
+  el.innerHTML = dkBody(); pMixed(); dkChipSync();
+  const f = focusSel && el.querySelector(focusSel); if (f) f.focus({ preventScroll: true });
+}
+function dkChange(t) {
+  const S = dkDraft(), F = dkFixed();
+  if (t.hasAttribute('data-dk-master')) { if (t.checked) S.all = true; else { S.all = false; S.sel = [RECL]; } }
+  else if (t.dataset.dk) {
+    const k = t.dataset.dk; let sel = S.all ? F.map((x) => x.key) : S.sel.slice();
+    if (t.checked) { if (!sel.includes(k)) sel.push(k); } else sel = sel.filter((x) => x !== k);
+    if (!sel.includes(RECL)) sel.push(RECL);
+    S.all = F.every((x) => sel.includes(x.key)); S.sel = sel;
+  } else return false;
+  ui.dkMsg = ''; ui.dkRes = null;
+  dkRepaint(t.hasAttribute('data-dk-master') ? '[data-dk-master]' : '[data-dk="' + t.dataset.dk + '"]');
+  dkLive(F.filter((x) => dkOn(S, x)).length + ' of ' + F.length + ' drives ticked.');
+  return true;
+}
+/* Checks for the Add a path line. Returns the message, or '' when the path is fine. The message says which part is wrong. With test set, a path that is already in the list is allowed (it gets checked), and so is a full list. */
+const DKFULL = 'Use a full path such as \\\\fileserver\\backups or D:\\Archive. ';
+function dkCheckPath(raw, S, test) {
+  const t = raw.trim();
+  if (!t) return 'Type a path, such as \\\\fileserver\\backups.';
+  if (/[\r\n;`]|&&|\$\(|^(rm|del|cmd|powershell|curl|wget)\s/i.test(t)) return 'That looks like a script, not a path.';
+  if (t.length > 260) return 'A path can have up to 260 characters.';
+  if (t.includes('/')) return 'Use backslashes (\\), not slashes (/). For example \\\\fileserver\\backups.';
+  const unc = t.startsWith('\\\\'), loc = /^[A-Za-z]:/.test(t);
+  if (!unc && !loc) {
+    if (t[0] === '\\') return DKFULL + 'Yours starts with one backslash. A server name starts with two.';
+    if (/^\.\.?(\\|$)/.test(t)) return DKFULL + 'Yours is a relative path, so it does not say which drive or server it is on.';
+    return DKFULL + 'Yours has no drive letter or server name.';
+  }
+  const body = t.slice(2);
+  if (loc && body && body[0] !== '\\') return DKFULL + 'Yours needs a backslash right after the drive letter.';
+  if (unc) {
+    const parts = body.split('\\');
+    if (!parts[0]) return DKFULL + 'Yours has no server name after the two backslashes.';
+    if (/\s/.test(parts[0])) return DKFULL + 'A server name cannot have spaces.';
+    if (!parts[1]) return DKFULL + 'Yours has a server name but no share name. Add one, such as \\\\fileserver\\backups.';
+  }
+  if (/[*?"<>|:]/.test(body)) return 'A path cannot contain any of these characters: * ? " < > | : Remove them and try again.';
+  const n = dkNormX(t); if (n.above) return 'That path goes above its share. Check the .. parts.';
+  const p = n.p, m = /^([A-Z]):\\$/.exec(p), fx = m && dkFixed().find((x) => x.key === m[1]);
+  if (fx) return 'That drive is already in the list.' + (dkOn(S, fx) ? '' : ' Tick it above.');
+  if (!test && S.paths.some((x) => dkKey(x.p) === dkKey(p))) return 'That path is already in the list.';
+  if (!test && dkCount(S) >= DK_MAX) return 'You can watch up to ' + DK_MAX + ' drives and paths.';
+  return '';
+}
+function dkErr(msg, show) {
+  const e = document.getElementById('e-dk-path'), i = document.getElementById('dk-path');
+  if (e) { e.textContent = msg; e.hidden = false; } if (i) { i.setAttribute('aria-invalid', 'true'); i.focus({ preventScroll: true }); }
+  if (show && e) e.scrollIntoView({ block: 'center' });
+  const r = document.getElementById('dk-res'); if (r) { r.textContent = ''; r.className = 'dk-res'; } ui.dkRes = null;
+}
+function dkShowRes() { const r = document.getElementById('dk-res'); if (r) { r.textContent = ui.dkRes ? ui.dkRes.text : ''; r.className = 'dk-res' + (ui.dkRes ? ' ' + ui.dkRes.tone : ''); } const e = document.getElementById('e-dk-path'); if (e) e.hidden = true; const i = document.getElementById('dk-path'); if (i) i.setAttribute('aria-invalid', 'false'); }
+function dkTest() {
+  const S = dkDraft(), msg = dkCheckPath(ui.dkTxt, S, true); if (msg) { dkErr(msg); return; }
+  const p = dkNorm(ui.dkTxt), x = S.paths.find((y) => dkKey(y.p) === dkKey(p)), r = dkReach(p);
+  if (x && x.chk === false) { x.ok = r.ok; x.chk = true; }
+  const ok = x ? x.ok && r.ok : r.ok;
+  ui.dkRes = !ok ? { tone: 'warn', text: "Can't read " + p + '. Windows says: ' + dkWhy(p) + '. Check the name, that the server is on, and that this PC may read it. Recording is not affected.' }
+    : x && x.slow ? { tone: 'idle', text: 'Still waiting for ' + p + '. Last read ' + dkPct(r) + '% free, ' + DK_AGE + '. Nothing to do. Recording is not affected.' }
+    : { tone: dkPct(r) < 20 ? 'warn' : 'good', text: 'Reached. ' + fmtGB(r.free) + ' free of ' + fmtGB(r.total) + ' (' + dkPct(r) + '%).' + (r.drv ? ' This is on drive ' + r.drv + ':.' : '') + (dkPct(r) < 20 ? ' Low on space. Only ' + RECL + ': can stop the recording.' : '') };
+  if (x) { dkRepaint('[data-key="dk-test"]'); dkLive(ui.dkRes.text); } else dkShowRes();
+}
+function dkAdd() {
+  const S = dkDraft(), msg = dkCheckPath(ui.dkTxt, S); if (msg) { dkErr(msg); return; }
+  S.paths.push({ p: dkNorm(ui.dkTxt), chk: false }); ui.dkTxt = ''; ui.dkMsg = '';
+  ui.dkRes = { tone: 'good', text: 'Added to the list. It is not watched until you press Save.' };
+  dkRepaint('#dk-path'); dkLive(ui.dkRes.text);
+}
+function dkRemove(i) {
+  const S = dkDraft(), x = S.paths[i]; if (!x) return;
+  S.paths.splice(i, 1); ui.dkMsg = ''; ui.dkRes = { tone: 'good', text: 'Removed ' + x.p + '. Press Save to stop watching it.' };
+  dkRepaint('#dk-path'); dkLive(ui.dkRes.text);
+}
+const dkProblem = () => ui.dkTxt.trim() ? 'You typed a path but did not add it. Press Add to list, or clear the box.' : '';
+function dkBad(msg) {
+  ui.capOpen.drives = true; const dt = document.getElementById('dk'); if (dt) dt.open = true;
+  dkErr(msg, true); const st = document.getElementById('dk-status'); if (st) { st.textContent = 'Not saved. Check the message under the box.'; st.className = 'cap-status bad'; }
+}
+function dkCommit() {
+  const D = JSON.parse(JSON.stringify(dkDraft()));
+  D.paths.forEach((x) => { if (x.chk === false) { x.ok = dkReach(x.p).ok; x.chk = true; } });
+  run.dk = D; ui.dkd = null; ui.dkRes = null; ui.capOpen.drives = true;
+  return (ui.dkMsg = 'Saved. Now: ' + dkShort(run.dk) + '.' + (run.dk.paths.some((p) => !p.ok || !dkReach(p.p).ok) ? " A path can't be read now. Recording is not affected." : ''));
+}
+function dkSave() { const m = dkProblem(); if (m) { dkBad(m); return; } dkCommit(); renderPop('#dk-status'); const s = document.getElementById('dk-status'); if (s) s.scrollIntoView({ block: 'nearest' }); }
+function dkDiscard() { ui.dkd = null; ui.dkTxt = ''; ui.dkRes = null; ui.dkMsg = 'Changes dropped.'; ui.capOpen.drives = true; renderPop('#dk-status'); }
+function dkOpen() { ui.capOpen.drives = true; const d = document.getElementById('dk'); if (!d) return; d.open = true; d.scrollIntoView({ block: 'start' }); const f = d.querySelector('[data-dk-master]'); if (f) f.focus({ preventScroll: true }); }
+/* Check again on the Disk screen: a watched path that did not answer is tried once more. */
+function dkRecheck() {
+  const S = dkSaved(), bad = S.paths.filter((x) => !x.ok || !dkReach(x.p).ok);
+  if (!bad.length) return false;
+  if (ui.outcome === 'pass') bad.forEach((x) => { x.ok = dkReach(x.p).ok; });
+  const still = S.paths.filter((x) => !x.ok || !dkReach(x.p).ok);
+  if (still.length) setMsg('warn', "Still can't be read.", still.map((x) => x.p + ' (Windows says: ' + dkWhy(x.p) + ')').join(', ') + ". Recording is not affected. Check the path with whoever runs that server.", 'check');
+  else { renderPop(null); setMsg('good', 'Checked.', bad.map((x) => x.p).join(', ') + ' answers now.', 'check'); }
+  return true;
+}
 
 /* One object per area, always in this order: Recorder, SQL Server, Redis, MongoDB, Disk space, Gaps, Files, Time zone.
    tone: good | warn | bad | idle. attn = counts as "needs you". */
@@ -824,7 +1114,7 @@ function dbArea(id, name, port) {
       admin: rights ? (id === 'redis' ? 'Redis signs in, but may not read the figures. Please run this in redis-cli (safe to run twice):\n' + REDIS_CMD : 'MongoDB signs in, but may not read the figures. Please run this in mongosh (safe to run twice):\n' + MONGO_SCRIPT) : id === 'redis' ? 'The saved password is refused. Please set the right read-only password.' : 'The saved login is refused. Please set the right read-only login.' };
   }
   if (d === 'many') return { ...base, tone: 'bad', word: 'No answer', line: 'Nothing answered at ' + dbWhere(id) + '.', attn: true, mode: 'fix', kind: 'address', fixLabel: 'Change the address', say: 'Nothing answered at ' + dbWhere(id) + '. ' + name + ' may be switched off. Ask whoever runs it to start it. ' + WRONGADDR, admin: 'Nothing answers at ' + dbWhere(id) + '. Please check the address and port.' };
-  return { ...base, tone: 'idle', word: 'Not set up', line: 'Not found on ' + here() + '.' + (ui.who === 'pc' ? ' Set it up only if you use it.' : ''), attn: false, mode: 'setup', kind: 'full', fixLabel: 'Set up ' + name + ' recording', help: base.help + ' Nothing to do if you do not use it.' };
+  return { ...base, tone: 'idle', word: 'Not set up', line: 'Not found on ' + here() + '.' + (ui.who === 'pc' ? ' Set it up only if you use it.' : ''), attn: false, mode: 'setup', kind: 'full', offFact: 'Not set up', offAsk: name, fixLabel: 'Set up ' + name + ' recording', help: base.help + ' Nothing to do if you do not use it.' };
 }
 function areas() {
   const s = SNAP, d = ui.data, many = d === 'many', A = [];
@@ -832,8 +1122,8 @@ function areas() {
   const rc = cfg('recorder'), dc = cfg('disk'), fc = cfg('files'), sc = cfg('sql');
   const svc = ui.prob === 'service' && !run.svcOk;
   const rs = svc ? 'service' : many && !run.freed ? 'disk' : run.rec === 'room' ? 'room' : run.rec === 'stopped' ? 'user' : 'on', on = rs === 'on';
-  A.push({ id: 'recorder', name: 'Recorder', rs, tone: on ? 'good' : 'bad', word: on ? 'Recording' : svc ? 'Not running' : rs === 'user' ? 'Paused by you' : 'Stopped', attn: !on,
-    line: on ? 'Every ' + rc.every + ' s. Last read ' + lastRead() + '.' : svc ? 'The service is not running.' : rs === 'disk' ? 'Stopped. The drive is nearly full. Free space on drive D first.' : rs === 'room' ? 'Stopped. There is room again. Press Start recording.' : 'Paused by you. Nothing was deleted.',
+  A.push({ id: 'recorder', name: 'Recorder', rs, tone: on ? 'good' : rs === 'user' ? 'idle' : 'bad', word: on ? 'Recording' : svc ? 'Not running' : rs === 'user' ? 'Paused by you' : 'Stopped', attn: !on && rs !== 'user', mode: rs === 'user' ? 'off' : '', say: rs === 'user' ? 'You paused recording. Nothing is broken and nothing was deleted.' : undefined,
+    line: on ? 'Every ' + rc.every + ' s. Last read ' + lastRead() + '.' : svc ? 'The service is not running.' : rs === 'disk' ? 'Stopped. The drive is nearly full. Free space on drive D first.' : rs === 'room' ? 'Stopped. There is room again. Press Start recording.' : 'You paused it. Nothing was deleted.',
     admin: svc ? 'The Blackbox service is not running. Please start it in PowerShell as administrator (safe to run twice):\n' + SVC_CMD : 'Recording is stopped. Please start it again once there is room.',
     help: 'Blackbox records this server’s health numbers so you can look back at a slow time. web is the server’s name. The recorder is a small program that does the writing. It only reads.',
     facts: [['State', on ? 'Recording' : svc ? 'Service not running' : rs === 'disk' ? 'Stopped, drive below its limit' : rs === 'user' ? 'Paused by you' : 'Stopped'], ['Reads', 'every ' + rc.every + ' seconds when running'], ['Last reading', lastRead()], ['Program version', s.version], ['Computer', s.host], ['Also watching', /^Tailscale/.test(s.targets) ? 'a network service' : s.targets]] });
@@ -843,16 +1133,21 @@ function areas() {
   else if ((sr && !sr.noaccess) || (!sr && d === 'fine' && ui.prob !== 'sqlperm')) { const m = sr ? sr.method : 'windows'; A.push({ id: 'sql', name: 'SQL Server', tone: 'good', word: 'Recording', line: (m === 'windows' ? 'Windows login. ' : 'Saved SQL login. ') + detailLine(sc.detail), attn: false, help: sqlHelp, mode: 'ok', method: m, admin: '' }); }
   else if (many || ui.prob === 'sqlperm') { const k = gkind('sql'), nl = k === 'nologin'; A.push({ id: 'sql', name: 'SQL Server', tone: 'bad', word: nl ? 'No login' : 'No access', line: nl ? 'SQL Server does not know this login.' : 'The login ' + SQLLOGIN + ' can sign in but cannot read the health numbers. Give it access, or change the whole connection if the server or login is wrong.', attn: true, help: sqlHelp, mode: 'grant', method: 'login', fixLabel: nl ? 'Create the login' : 'Give the login access', admin: 'Please run this in SSMS (safe to run twice). On SQL Server 2019 or older, change VIEW SERVER PERFORMANCE STATE to VIEW SERVER STATE.\n' + SQL_SCRIPTS[k] }); }
   /* Off by choice is not a problem (DEV-12): grey, the word Off, nothing to fix. A Blackbox on another server reports it as a setting. */
-  else if (ui.who === 'other') A.push({ id: 'sql', name: 'SQL Server', tone: 'idle', word: 'Off', line: 'This Blackbox reports SQL as off.', say: 'This Blackbox reports SQL as off.', attn: false, help: sqlHelp, mode: 'off', admin: '' });
-  else A.push({ id: 'sql', name: 'SQL Server', tone: 'bad', word: 'Not recording', line: 'Found on ' + here() + ', not recorded yet.', say: 'Found on ' + here() + ', not recorded yet.' + (ui.who === 'pc' ? ' Set up SQL recording to start.' : ''), attn: true, help: sqlHelp, mode: 'start', fixLabel: 'Set up SQL recording', admin: 'SQL Server is not being recorded yet. Please help set up SQL recording and its sign-in.' });
+  else if (ui.who === 'other') A.push({ id: 'sql', name: 'SQL Server', tone: 'idle', word: 'Off', line: 'Optional. Not turned on at this server.', say: 'This Blackbox is not recording SQL Server. Recording it is optional. Nothing is broken.', attn: false, help: sqlHelp, mode: 'off', admin: '', offFact: 'Off', offAsk: 'SQL Server' });
+  else A.push({ id: 'sql', name: 'SQL Server', tone: 'idle', word: 'Off', line: 'Optional. You have not turned this on.', say: 'SQL Server is on this PC. Recording it is optional and you have not turned it on. Nothing is broken.', attn: false, help: sqlHelp, mode: 'off', fixLabel: 'Set up SQL recording', admin: '', offFact: 'Off', offAsk: 'SQL Server' });
   A.push(dbArea('redis', 'Redis', '6379'), dbArea('mongo', 'MongoDB', '27017'));
   const free = many && !run.freed ? 8 : s.freePct, dTone = free < dc.floor ? 'bad' : free < 20 ? 'warn' : 'good';
-  A.push({ id: 'disk', name: 'Disk space', tone: dTone, word: dTone === 'bad' ? 'Too full' : dTone === 'warn' ? 'Getting full' : 'All fine', attn: dTone !== 'good',
+  const DK = dkSummary(dc.floor);
+  const dFree = many && !run.freed ? '8% (44.5 GB)' : s.freePct + '% (' + s.freeGB + ' GB)';
+  A.push(DK ? { id: 'disk', name: 'Disk space', tone: DK.tone, word: DK.word, attn: DK.attn, dk: DK, line: DK.line, say: DK.say, admin: DK.admin, note: DK.note,
+    help: 'The recorder keeps its files on one drive and stops writing before that drive fills up. It can also watch other drives.',
+    facts: [['Recordings use', s.used + ' of ' + dc.gb + ' GB allowed'], ['Stops writing below', dc.floor + '% free on ' + RECL + ':'], ['Kept for', fc.days + ' days']] }
+  : { id: 'disk', name: 'Disk space', tone: dTone, word: dTone === 'bad' ? 'Too full' : dTone === 'warn' ? 'Getting full' : 'All fine', attn: dTone !== 'good',
     line: dTone === 'bad' ? free + '% free. Recording stopped.' : free + '% free.' + (ui.who === 'other' ? '' : ' Recording stops below ' + dc.floor + '% free.'),
     say: dTone === 'bad' ? 'Recording stopped: less than ' + dc.floor + '% free on drive D.' : dTone === 'warn' ? 'Less than 20% is free. Recording stops below ' + dc.floor + '%.' : '',
     admin: 'Less than ' + dc.floor + '% is free on drive D. Please free space or move the recording folder.',
-    help: 'The recorder keeps its files on one drive and stops writing before that drive fills up.',
-    facts: [['Drive', 'D:'], ['Free', many && !run.freed ? '8% (41 GB)' : s.freePct + '% (' + s.freeGB + ' GB)'], ['Recordings use', s.used + ' of ' + dc.gb + ' GB allowed'], ['Stops writing below', dc.floor + '% free'], ['Kept for', fc.days + ' days']] });
+    help: 'The recorder keeps its files on one drive and stops writing before that drive fills up. It can also watch other drives.',
+    facts: [['Drive', 'D:'], ['Free', dFree], ['Recordings use', s.used + ' of ' + dc.gb + ' GB allowed'], ['Stops writing below', dc.floor + '% free'], ['Kept for', fc.days + ' days']] });
   A.push({ id: 'gaps', name: 'Gaps', tone: 'idle', word: 'Old gaps', attn: false, line: (d === 'fine' ? '2 gaps, longest 3 min.' : s.gaps + ' gaps, longest 21.6 h.'),
     help: 'A gap is a stretch where nothing was written. A case never counts missing minutes as zero.',
     facts: [['Gaps over ' + 3 * s.intervalSeconds + ' seconds', d === 'fine' ? '2' : String(s.gaps)], ['Longest', d === 'fine' ? '3 minutes' : s.longest], ['Counted over', s.window]] });
@@ -867,7 +1162,9 @@ function areas() {
   for (const a of A) if (a.say === undefined) a.say = (a.tone === 'bad' || a.tone === 'warn' || a.mode === 'saved' || a.mode === 'untested') ? a.line : '';
   return A;
 }
-const weight = (a) => (a.id === 'recorder' ? 3 : a.id === 'disk' && a.tone === 'bad' ? 2 : a.tone === 'bad' ? 1 : 0);
+const weight = (a) => (a.tone === 'idle' ? -1 : a.id === 'recorder' ? 3 : a.id === 'disk' && a.tone === 'bad' ? 2 : a.tone === 'bad' ? 1 : 0);
+/* Off by choice (DEV-12): found and not turned on, or not there at all. Never a problem, never counted. */
+const isOff = (a) => a.mode === 'off' || a.mode === 'setup';
 const sortNeed = (l) => l.slice().sort((a, b) => weight(b) - weight(a));
 const chipEl = (a) => '<span class="chip ' + a.tone + '">' + ICON[a.tone] + esc(a.word) + '</span>';
 const stateEl = (a) => '<span class="state ' + a.tone + '">' + ICON[a.tone] + esc(a.word) + '</span>';
@@ -888,10 +1185,11 @@ const NOTEBTN = (key) => btn('Copy a note for the server admin', { act: 'admin',
 function headlineInfo(A) {
   const rec = A[0], need = A.filter((a) => a.attn), others = need.filter((a) => a.id !== 'recorder'), un = A.filter((a) => a.untested);
   let t, h, sub = '';
-  if (rec.rs !== 'on') { t = 'bad'; h = rec.rs === 'disk' ? 'Recording has stopped' : rec.rs === 'user' ? 'Recording is paused' : 'Recording is stopped'; if (others.length) sub = 'Also needs you: ' + others.map((a) => a.name).join(', ') + '.'; }
+  if (rec.rs === 'user' && !others.length) { t = 'idle'; h = 'Recording is paused'; sub = 'You paused it. Open Recorder and press Start recording.'; }
+  else if (rec.rs !== 'on') { t = rec.rs === 'user' ? (others.some((a) => a.tone === 'bad') ? 'bad' : 'warn') : 'bad'; h = rec.rs === 'disk' ? 'Recording has stopped' : rec.rs === 'user' ? 'Recording is paused' : 'Recording is stopped'; if (others.length) sub = (rec.rs === 'user' ? 'You paused it. ' : '') + 'Also needs you: ' + others.map((a) => a.name).join(', ') + '.'; }
   else if (need.length) { t = need.some((a) => a.tone === 'bad') ? 'bad' : 'warn'; const n = need.length; h = n === 1 ? '1 thing needs you: ' + need[0].name : n === 2 ? '2 things need you: ' + need[0].name + ' and ' + need[1].name : n + ' things need you'; }
   else if (un.length) { t = 'idle'; const nm = un.map((a) => a.id === 'sql' ? 'SQL' : a.name); h = (nm.length > 1 ? nm.slice(0, -1).join(', ') + ' and ' + nm[nm.length - 1] : nm[0]) + ' saved, not tested'; sub = 'Open it and press Check connection.'; }
-  else { t = 'good'; h = 'Nothing needs you now'; sub = 'Last reading ' + lastRead() + '.'; }
+  else { t = 'good'; h = 'Nothing needs you now'; const offs = A.filter((a) => a.id !== 'recorder' && isOff(a)).map((a) => a.id === 'sql' ? 'SQL Server' : a.name); sub = 'Last reading ' + lastRead() + '.' + (offs.length ? ' Not in use (optional): ' + offs.join(', ') + '.' : ''); }
   return { t, h, sub };
 }
 function subHtml(H) { return ui.confirm ? '<p id="hsub" class="ok-line" role="status">' + ICON.good + '<span>' + esc(ui.confirm) + '</span></p>' : '<p id="hsub" role="status">' + esc(ui.notice || H.sub) + '</p>'; }
@@ -903,7 +1201,7 @@ function paintSub() {
 }
 /* M16: the success line stays until the person does something else (opening a card, closing, switching). */
 function setConfirm(text) { clearTimeout(ui.cTimer); ui.confirm = text; paintSub(); }
-const card = (a) => '<li><button type="button" class="card' + (a.tone === 'bad' || a.tone === 'warn' ? ' ' + a.tone : '') + '" data-act="goto" data-to="detail" data-id="' + a.id + '" data-key="card:' + a.id + '"><span class="card-top"><span>' + esc(a.name) + '</span><span class="chev">' + ICON.chev + '</span></span>' + chipEl(a) + '<span class="card-line">' + esc(a.line) + '</span></button></li>';
+const card = (a) => '<li><button type="button" class="card' + (a.tone === 'bad' || a.tone === 'warn' ? ' ' + a.tone : isOff(a) ? ' off' : '') + '" data-act="goto" data-to="detail" data-id="' + a.id + '" data-key="card:' + a.id + '"><span class="card-top"><span>' + esc(a.name) + '</span><span class="chev">' + ICON.chev + '</span></span>' + chipEl(a) + '<span class="card-line">' + esc(a.line) + '</span></button></li>';
 function renderOverview() {
   const A = areas(), need = A.filter((a) => a.attn), pc = ui.who === 'pc', H = headlineInfo(A);
   const h = '<div class="headline ' + H.t + '"><span class="big-ico">' + ICON[H.t] + '</span><div><h3 id="hl" tabindex="-1">' + esc(H.h) + '</h3>' + subHtml(H) + '</div></div><ul class="grid" aria-label="Areas">' + A.map(card).join('') + '</ul>';
@@ -911,6 +1209,7 @@ function renderOverview() {
 }
 const factsHtml = (a) => '<dl class="facts">' + a.facts.map((f) => '<div><dt>' + esc(f[0]) + '</dt><dd>' + esc(f[1]) + '</dd></div>').join('') + '</dl>';
 const fld = (id, label, val, o) => '<div class="fld"><label for="' + id + '">' + label + '</label><input type="' + ((o && o.type) || 'text') + '" id="' + id + '" value="' + esc(val === undefined || val === null ? '' : val) + '"' + ((o && o.ph) ? ' placeholder="' + esc(o.ph) + '"' : '') + ' autocomplete="' + ((o && o.type) === 'password' ? 'new-password' : 'off') + '"' + ((o && o.ro) ? ' readonly' : '') + ' aria-describedby="e-' + id + ((o && o.hint) ? ' h-' + id : '') + '">' + ((o && o.hint) ? '<span class="hint" id="h-' + id + '">' + esc(o.hint) + '</span>' : '') + '<span class="f-err" id="e-' + id + '" hidden></span>' + ((o && o.type) === 'password' ? '<label class="showpw"><input type="checkbox" data-show="' + id + '"> Show password</label>' : '') + '</div>';
+const offFacts = (a) => '<dl class="facts"><div><dt>State</dt><dd>' + esc(a.offFact) + '</dd></div></dl>';
 const sayP = (a) => a.say ? '<p>' + esc(a.say) + '</p>' : '';
 const checkedHtml = (a) => { const c = cur(); return c && c.to === 'detail' && ui.checked[a.id] ? '<p class="checked" role="status">Checked ' + esc(ui.checked[a.id].at) + ': ' + esc(ui.checked[a.id].res) + '</p>' : ''; };
 const lead = (a, extra) => '<div class="d-title"><h3 id="dt" tabindex="-1">' + esc(a.name) + '</h3>' + chipEl(a) + helpQ(a) + '</div>' + helpBox(a) + checkedHtml(a) + (extra || '');
@@ -1218,7 +1517,7 @@ function renderDetail(c) {
   let body = '', right = '', foot = '', res = false;
   const noteBtn = !pc ? NOTEBTN('admin') : '';
   const capOn = (ui.next && ui.next.id === id) ? true : id === 'sql' ? (a.mode === 'ok' || a.mode === 'untested') : (id === 'redis' || id === 'mongo') ? (a.mode === 'ok' || a.mode === 'saved') : true;
-  const capSec = pc && capOn ? (PNL[id] ? recHtml(id) : CAPS[id] ? capHtml(id) : '') : '';
+  const capSec = pc && capOn ? (PNL[id] ? recHtml(id) : CAPS[id] ? (id === 'disk' ? dkHtml() : '') + capHtml(id) : '') : '';
   if (sub === 'sql-setup') {
     const on = sqlRunning();
     body = lead(a) + sqlForm() + (on ? '' : '<p class="hint">Recording starts with the Standard set. Once it runs, change it under What to record.</p>');
@@ -1239,6 +1538,7 @@ function renderDetail(c) {
     if (pc) {
       right = '<span class="bcap">' + btn('Take a snapshot', { act: 'snap', key: 'snap', cls: 'quiet' }) + '<span class="foot-hint" id="snap-hint">Saves the current state to a file.</span></span>';
       if (a.rs === 'service') { /* the guide card holds the fix; Unravis never starts the service */ }
+      else if (a.rs === 'user') right += btn('Start recording', { act: 'rec-start', key: 'start-rec' });
       else if (a.rs !== 'on') right += btn('Start recording', { act: 'rec-start', key: 'start-rec', cls: 'primary', primary: true });
       else if (ui.stopAsk) foot = '', right = '<span class="ask">Stop recording on this PC? Nothing is deleted.</span>' + btn('Keep recording', { act: 'stop-no', key: 'stop-no' }) + btn('Yes, stop', { act: 'stop-yes', key: 'stop-yes', cls: 'danger' });
       else right += btn('Stop recorder', { act: 'stop', key: 'stop', cls: 'danger' });
@@ -1246,21 +1546,22 @@ function renderDetail(c) {
   } else if (id === 'sql') {
     body = lead(a, sayP(a)) + (pc ? gTick('sql') : '') + (pc && a.mode === 'grant' && gkind('sql') === 'nologin' ? wholeHint('sql') : '');
     if (a.mode === 'ok') body += '<dl class="facts"><div><dt>Signs in with</dt><dd>' + esc(methodName(a.method)) + '</dd></div><div><dt>Reads</dt><dd>' + esc(readsFact(cfg('sql').detail)) + '</dd></div><div><dt>Last read</dt><dd>' + esc(lastRead()) + '</dd></div></dl>';
+    if (isOff(a)) body += offFacts(a);
     body += pc ? capSec : otherNote(a);
     if (pc) {
       if (a.mode === 'ok') right = btn('Check connection', { act: 'check', id, key: 'check', cls: 'quiet' }) + btn('Change connection', { act: 'goto', to: 'sql-setup', id, key: 'sub:sql-setup' });
       else if (a.mode === 'untested') right = btn('Change connection', { act: 'goto', to: 'sql-setup', id, key: 'sub:sql-setup', cls: 'quiet' }) + btn('Check connection', { act: 'check', id, key: 'check', cls: 'primary', primary: true });
       else if (a.mode === 'grant') right = btn('Check connection', { act: 'check', id, key: 'check', cls: 'quiet' }) + wholeBtn(id) + btn(a.fixLabel, { act: 'goto', to: 'sql-grant', id, key: 'sub:sql-grant', cls: 'primary', primary: true });
-      else right = btn('Set up SQL recording', { act: 'goto', to: 'sql-setup', id, key: 'sub:sql-setup', cls: 'primary', primary: true });
+      else right = btn('Set up SQL recording', { act: 'goto', to: 'sql-setup', id, key: 'sub:sql-setup' });
     }
   } else if (id === 'redis' || id === 'mongo') {
     const G = pc && guideId(a) ? guideParts(id) : null;
     body = lead(a, G ? '' : sayP(a)) + (G ? G.html : pc ? gTick(id) : '');
     if (a.mode === 'ok') body += '<dl class="facts"><div><dt>Port</dt><dd>' + a.port + '</dd></div><div><dt>Sign-in</dt><dd>' + (run.cred[id] && !run.cred[id].spw ? 'No password' : 'Saved on this PC') + '</dd></div></dl>';
-    if (a.mode === 'setup') body += '<p>Not found on ' + here() + '. Nothing is broken.' + (pc ? ' Set it up only if you use it.' : '') + '</p>';
+    if (a.mode === 'setup') body += '<p>Not found on ' + here() + '. Nothing is broken.' + (pc ? ' Set it up only if you use it.' : '') + '</p>' + offFacts(a);
     body += pc ? capSec : otherNote(a);
     if (pc) {
-      if (a.mode === 'setup') right = btn(a.fixLabel, { act: 'goto', to: 'db-change', id, key: 'sub:db-change', cls: 'primary', primary: true });
+      if (a.mode === 'setup') right = btn(a.fixLabel, { act: 'goto', to: 'db-change', id, key: 'sub:db-change' });
       else if (a.mode === 'ok') right = btn('Check connection', { act: 'check', id, key: 'check', cls: 'quiet' }) + btn('Change connection', { act: 'goto', to: 'db-change', id, key: 'sub:db-change' });
       else if (a.mode === 'saved') right = btn('Change connection', { act: 'goto', to: 'db-change', id, key: 'sub:db-change', cls: 'quiet' }) + btn('Check connection', { act: 'check', id, key: 'check', cls: 'primary', primary: true });
       else if (G) right = '';
@@ -1269,18 +1570,19 @@ function renderDetail(c) {
   } else {
     body = lead(a, sayP(a));
     if (id === 'disk' && ui.data === 'many' && !run.freed) body += '<section class="sec"><h4 class="sec-title">What to do</h4><ol class="steps"><li>Free space on drive D until more than ' + cfg('disk').floor + '% is free.</li><li>Or move the recordings to a bigger drive.</li><li>' + (areas()[0].rs === 'service' ? 'Then open Recorder and start the service.' : 'Then open Recorder and press Start recording.') + '</li></ol></section>';
+    if (a.dk) body += dkTable(a, pc);
     body += factsHtml(a);
-    if (id === 'disk') body += '<p class="hint">Recordings use ' + SNAP.used + ', and may use up to ' + cfg('disk').gb + ' GB. The drive has ' + (ui.data === 'many' && !run.freed ? '41' : SNAP.freeGB) + ' GB free.</p>';
+    if (id === 'disk') body += '<p class="hint">Recordings use ' + SNAP.used + ', and may use up to ' + cfg('disk').gb + ' GB.' + (a.dk ? '' : ' The drive has ' + (ui.data === 'many' && !run.freed ? '44.5' : SNAP.freeGB) + ' GB free.') + '</p>' + (!a.dk && pc ? '<div class="dk-watch"><span class="hint">Only D: is watched.</span><button type="button" class="btn" data-act="dk-open" data-key="dk-open">Watch other drives too</button></div>' : '');
     if (!pc && (id === 'disk' || id === 'files')) body += '<p class="hint">View only. Open it on that server.</p>';
     if (id === 'tz' && !pc) body += '<p class="hint">Only the server admin can change the time zone here.</p>';
     if (id === 'gaps') body += '<p class="hint">A gap is more than ' + 3 * SNAP.intervalSeconds + ' seconds with no reading.</p><p class="hint">Usually the recorder was off or the PC was asleep. Nothing to do unless you need that time.</p>';
     if (pc && (id === 'disk' || id === 'files')) body += capSec;
     if (pc && id === 'tz') right = btn('Change the time zone', { act: 'goto', to: 'tz', id, key: 'sub:tz', cls: 'primary', primary: true });
-    if (pc && (id === 'files' || id === 'disk')) right = (id === 'disk' && a.attn ? btn('Check again', { act: 'disk-check', key: 'disk-check', cls: 'quiet' }) : '') + btn('Copy the path', { act: 'copy-path', key: 'copy-path', cls: 'quiet' }) + btn('Open the folder', { act: 'open-folder', key: 'open-folder', cls: 'primary', primary: true });
+    if (pc && (id === 'files' || id === 'disk')) right = (id === 'disk' && (a.attn || (a.dk && a.dk.quiet)) ? btn('Check again', { act: 'disk-check', key: 'disk-check', cls: 'quiet' }) : '') + btn('Copy the folder path', { act: 'copy-path', key: 'copy-path', cls: 'quiet' }) + btn(id === 'disk' && a.dk ? 'Open the recordings folder' : 'Open the folder', { act: 'open-folder', key: 'open-folder', cls: 'primary', primary: true });
   }
-  if (!pc && !right && noteBtn) right = noteBtn;
+  if (!pc && !right && noteBtn) right = a.mode === 'setup' ? '' : a.mode === 'off' && a.offAsk ? btn('Copy a request for the server admin', { act: 'admin', key: 'admin' }) : noteBtn;
   if (ui.next && ui.next.id === id && pc && PNL[id] && sub === 'detail') { body = nextBanner(id) + body; if (!ui.next.bad) right = wholeBtn(id) + btn('Done', { act: 'done', key: 'done', cls: 'primary', primary: true }); }
-  if (ui.saveAsk && pc && PNL[id] && c.to === 'detail') { foot = ''; right = '<span class="ask" id="ask-q">Save your changes?</span>' + askBtn('Save', 'ask-save', 'primary') + askBtn('Discard', 'ask-discard') + askBtn('Keep editing', 'ask-keep'); }
+  if (ui.saveAsk && pc && (PNL[id] || id === 'disk') && c.to === 'detail') { foot = ''; right = '<span class="ask" id="ask-q">Save your changes?</span>' + askBtn('Save', 'ask-save', 'primary') + askBtn('Discard', 'ask-discard') + askBtn('Keep editing', 'ask-keep'); }
   return { body: '<div class="detail-wrap">' + body + '</div>', left: back, right, foot, res };
 }
 /* Forms: Test only (outlined), then the one main button. After an unreachable check the main button reads Save (still no access) with one hint line. */
@@ -1319,8 +1621,9 @@ function renderPop(focusSel, keepScroll) {
 function renderList() {
   const sn = (a) => a.name.replace(' Server', ''); /* short name in the list row, one word fewer */
   const A = areas(), rec = A[0], nl = A.filter((a) => a.attn && a.id !== 'recorder'), need = nl.length, on = rec.rs === 'on', pc = ui.who === 'pc';
-  const tone = !on ? 'bad' : need ? (A.some((a) => a.attn && a.tone === 'bad') ? 'bad' : 'warn') : 'good';
-  const word = !on ? (rec.rs === 'user' ? 'Recorder paused' : 'Recorder stopped') : need === 1 ? sn(nl[0]) + ' needs you' : need === 2 ? sn(nl[0]) + ' and ' + sn(nl[1]) + ' need you' : need ? sn(nl[0]) + ' and ' + (need - 1) + ' more need you' : 'Nothing needs you';
+  const paused = rec.rs === 'user', tone = !on && !paused ? 'bad' : need ? (A.some((a) => a.attn && a.tone === 'bad') ? 'bad' : 'warn') : paused ? 'idle' : 'good';
+  const needWord = need === 1 ? sn(nl[0]) + ' needs you' : need === 2 ? sn(nl[0]) + ' and ' + sn(nl[1]) + ' need you' : need ? sn(nl[0]) + ' and ' + (need - 1) + ' more need you' : 'Nothing needs you';
+  const word = !on && !paused ? 'Recorder stopped' : paused ? 'Recorder paused' + (need ? '. ' + needWord : '') : needWord;
   const hadFocus = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.act === 'open-status';
   const moreOpen = !!document.querySelector('#listrow .bb-more[open]');
   document.getElementById('listrow').innerHTML = '<div class="row-top"><strong>web</strong><span class="pill">' + (pc ? 'this PC' : 'another server') + '</span>' + (pc ? '' : '<span class="chip">View only</span>') + '<span class="chip ' + tone + '">' + ICON[tone] + word + '</span>' + (on ? '<span class="state good">' + ICON.rec + 'Recording</span>' : '') + '</div><p>' + (on ? 'Last reading ' + esc(lastRead()) + '.' : esc(rec.line)) + ' ' + esc(SNAP.used) + ' of ' + cfg('disk').gb + ' GB used.</p><div><button type="button" class="btn" data-act="open-status" aria-label="Open status: web">Open status</button></div><details class="bb-more"' + (moreOpen ? ' open' : '') + '><summary>More about this recorder</summary><div class="bb-more-acts">' + ['Apply settings', 'Snapshot', 'Remove', 'Charts', 'Diagnostics', 'Use in a case', 'Check connection'].map((t) => '<button type="button" class="btn" data-act="more-inert">' + t + '</button>').join('') + '</div><p class="hint" id="more-note" role="status" hidden></p></details>';
@@ -1345,7 +1648,7 @@ function focusRes() { const r = document.getElementById('res'); if (r) r.focus({
 function leave() { job++; ui.busy = false; ui.anyway = false; ui.msg = null; ui.note = ''; ui.stopAsk = false; ui.saveAsk = null; ui.gfix = null; ui.copied = null; ui.next = null; }
 function openPop(opener) { leave(); clearTimeout(ui.cTimer); ui.confirm = null; ui.opener = opener; ui.nav = []; document.getElementById('scrim').hidden = false; renderPop(null, false); document.getElementById('hl').focus(); }
 /* K21: a draft of How much to record is dropped when its card is left. K25: server, login and address stay for the session, a typed password does not. */
-function dropDrafts() { ui.capd = {}; ui.capMsg = {}; }
+function dropDrafts() { ui.capd = {}; ui.capMsg = {}; ui.dkd = null; ui.dkTxt = ''; ui.dkRes = null; ui.dkMsg = ''; }
 function clearPw() { for (const k of Object.keys(ui.fm)) ui.fm[k].pw = ''; }
 function closePop() {
   leave(); clearTimeout(ui.cTimer); clearTimeout(ui.annT); ui.confirm = null; dropDrafts(); clearPw();
@@ -1562,8 +1865,9 @@ const formNote = (id) => ['Hello,', '', 'Unravis Blackbox on the server "web" ca
 function cardNote(id) {
   const a = areas().find((x) => x.id === id);
   if (!a) return noteText();
+  if (isOff(a) && a.offAsk) return ['Hello,', '', 'Unravis Blackbox on the server "web" is not recording ' + a.offAsk + '. It is turned off. Nothing is broken.', 'If you want it recorded, please turn it on. If you do not use it, ignore this note.', '', 'Thank you.'].join(String.fromCharCode(10));
   if (a.attn) return ['Hello,', '', 'Unravis Blackbox on the server "web" needs help with:', '- ' + a.name + ': ' + a.admin, '', 'Thank you.'].join('\n');
-  return ['Hello,', '', 'Unravis Blackbox on the server "web" needs help with:', '- ' + a.name + ': ' + a.line, '', 'Thank you.'].join('\n');
+  return ['Hello,', '', 'Unravis Blackbox on the server "web" needs help with:', '- ' + a.name + ': ' + a.line + (a.note ? '\n' + a.note : ''), '', 'Thank you.'].join('\n');
 }
 function noteText() {
   const l = ['Hello,', '', 'Unravis Blackbox on the server "web" needs help with:'];
@@ -1583,6 +1887,12 @@ async function act(name, b) {
   else if (name === 'test') submitForm('test');
   else if (name === 'cap-save') { if (PNL[id]) pSave(id); else capSave(id); }
   else if (name === 'cap-discard') pDiscard(id);
+  else if (name === 'dk-save') dkSave();
+  else if (name === 'dk-discard') dkDiscard();
+  else if (name === 'dk-add') dkAdd();
+  else if (name === 'dk-test') dkTest();
+  else if (name === 'dk-remove') dkRemove(Number(id));
+  else if (name === 'dk-open') dkOpen();
   else if (name === 'text-keep' || name === 'text-cancel') { const d = pDraft(id); if (name === 'text-keep') d.textOk = 1; else { d.ticks.qtext = 0; d.textOk = 0; } pRepaint(id, name === 'text-keep' ? '#p-size' : '[data-tick="qtext"]', name === 'text-keep' && ui.tie && ui.tie.id === id ? { key: ui.tie.key, text: ui.tie.text } : null); }
   else if (name === 'ask-save') askSaveNow();
   else if (name === 'ask-discard') askDiscard();
@@ -1594,7 +1904,8 @@ async function act(name, b) {
   else if (name === 'disk-check') {
     if (ui.data === 'many' && !run.freed && ui.outcome === 'pass') { run.freed = true; run.rec = 'room'; renderPop(null); setMsg('good', 'Checked.', 'More than ' + cfg('disk').floor + '% is free now. Open Recorder and press Start recording.', 'check', false, [['Open Recorder', { act: 'goto', to: 'detail', id: 'recorder', key: 'r-rec', cls: 'quiet' }]]); }
     else if (ui.data === 'many' && !run.freed) setMsg('bad', 'Still too full.', 'Less than ' + cfg('disk').floor + '% is free. Recording stays stopped.', 'check');
-    else setMsg('good', 'Checked.', SNAP.freePct + '% free. Recording is allowed.', 'check');
+    else if (dkRecheck()) { /* a watched path was tried again */ }
+    else { const dk = areas().find((x) => x.id === 'disk').dk; if (dk) setMsg(dk.attn ? 'bad' : 'good', dk.attn ? 'Still needs a look.' : 'Checked.', dk.line, 'check'); else setMsg('good', 'Checked.', SNAP.freePct + '% free. Recording is allowed.', 'check'); }
   }
   else if (name === 'rec-start') { if (ui.data === 'many' && !run.freed) setMsg('bad', 'Not started.', 'D: has less than ' + cfg('disk').floor + '% free.', '', false, [['Open Disk space', { act: 'goto', to: 'detail', id: 'disk', key: 'r-disk', cls: 'quiet' }]]); else { run.rec = 'on'; renderPop(null); setMsg('good', 'Started.', 'The recorder is recording again.'); } focusRes(); }
   else if (name === 'stop') { ui.stopAsk = true; ui.msg = null; renderPop('[data-key="stop-no"]'); }
@@ -1747,6 +2058,7 @@ document.addEventListener('click', (e) => {
 document.addEventListener('toggle', (e) => {
   const t = e.target, c = cur(); if (!c || !t.classList) return;
   if (t.id === 'cap') ui.capOpen[c.id] = t.open;
+  else if (t.id === 'dk') ui.capOpen.drives = t.open;
   else if (t.id === 'cap-custom') ui.capCustom[c.id] = t.open;
   else if (t.dataset && t.dataset.k) ui.capFold[c.id + ':' + t.dataset.k] = t.open;
 }, true);
@@ -1767,6 +2079,7 @@ document.addEventListener('change', (e) => {
   else if (t.id === 'f-auth') { fmSet(t.id, t); formEdited(); ui.msg = null; renderPop('#f-auth'); }
   else if (FMID[t.id]) { fmSet(t.id, t); formEdited(); }
   else if (t.id === 'z-sel') ui.tzSel = Number(t.value);
+  else if (c && c.id === 'disk' && (t.dataset.dk || t.hasAttribute('data-dk-master')) && dkChange(t)) { /* Which drives to watch */ }
   else if (c && pChange(t, c.id)) { /* What to record panel */ }
   else if (t.name === 'cp' && c) { const d = capDraft(c.id); d.preset = t.value; d.vals = { ...CAPS[c.id].presets[t.value] }; capPaint(c.id); }
   else if (t.id && t.id.startsWith('c-') && c && t.tagName === 'SELECT') { const d = capDraft(c.id); d.vals[t.id.slice(2)] = t.value; capPaint(c.id); }
@@ -1775,6 +2088,7 @@ document.addEventListener('input', (e) => {
   const t = e.target, id = t.id || ''; if (!id) return;
   const c = cur();
   if (FMID[id]) { fmSet(id, t); formEdited(); }
+  else if (id === 'dk-path') { ui.dkTxt = t.value; ui.dkRes = null; dkShowRes(); dkBarSync(); }
   else if (c && pInput(t, c.id)) { /* What to record textarea */ }
   else if (id.startsWith('c-') && c && t.tagName === 'INPUT') { const d = capDraft(c.id); d.vals[id.slice(2)] = t.value; capPaint(c.id); }
   const er = document.getElementById('e-' + id); if (er && !er.hidden) { er.hidden = true; t.setAttribute('aria-invalid', 'false'); }
@@ -1786,9 +2100,9 @@ document.addEventListener('paste', (e) => {
   const txt = (e.clipboardData || window.clipboardData).getData('text') || '';
   if (!/[\r\n]/.test(txt)) return;
   if (['f-usr', 'm-usr', 'r-usr', 'g-usr'].includes(t.id)) { e.preventDefault(); t.setRangeText(txt.replace(/[\r\n]+/g, ' ').trim(), t.selectionStart, t.selectionEnd, 'end'); t.dispatchEvent(new Event('input', { bubbles: true })); return; }
-  if (t.id !== 'f-srv' && t.id !== 'm-uri') return;
+  if (t.id !== 'f-srv' && t.id !== 'm-uri' && t.id !== 'dk-path') return;
   e.preventDefault();
-  const er = document.getElementById('e-' + t.id); if (er) { er.hidden = false; er.textContent = t.id === 'f-srv' ? SCRIPTY : 'That looks like a script, not an address.'; } t.setAttribute('aria-invalid', 'true');
+  const er = document.getElementById('e-' + t.id); if (er) { er.hidden = false; er.textContent = t.id === 'f-srv' ? SCRIPTY : t.id === 'dk-path' ? 'That looks like a script, not a path.' : 'That looks like a script, not an address.'; } t.setAttribute('aria-invalid', 'true');
 });
 document.addEventListener('keydown', (e) => {
   if (!popOpen()) return;
@@ -1801,6 +2115,7 @@ document.addEventListener('keydown', (e) => {
     else if (ui.stopAsk) { ui.stopAsk = false; renderPop('[data-key="stop"]'); }
     else if (ui.nav.length) { if (!askSave({ k: 'back' }, document.activeElement)) goBack(); }
     else closePop();
+  } else if (e.key === 'Enter' && e.target.id === 'dk-path') { e.preventDefault(); dkAdd();
   } else if (e.key === 'Enter' && e.target.matches('input[type="text"], input[type="password"]')) {
     const inCap = e.target.closest('.cap'), p = inCap ? pop.querySelector('[data-act="cap-save"]') : pop.querySelector('[data-primary]');
     if (p) { e.preventDefault(); p.click(); }
