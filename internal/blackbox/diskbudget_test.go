@@ -11,6 +11,7 @@ import (
 
 // Drives and paths together never pass 16: the settings refuse more, and the rows never show more.
 func TestDiskBudgetCapsDrivesAndSharesAt16(t *testing.T) {
+	needWindows(t)
 	if n, v := MaxDiskEntries, MaxVolumes; n != 16 || v != 16 {
 		t.Fatalf("the cap is one number of 16 shared with BL-802, got %d and %d", n, v)
 	}
@@ -124,6 +125,7 @@ func TestDiskBudgetStuckSharesUseOneGoroutineEach(t *testing.T) {
 // With "recording" or "selected" the lister is told to leave every other letter alone, so the read costs one classification and
 // one space call per watched drive. Absent and "all" classify every letter, as BL-802 did.
 func TestDiskBudgetSkipLeavesUnwatchedLettersAlone(t *testing.T) {
+	needWindows(t)
 	skip := diskCfg(&DiskDrivesSettings{Mode: "selected", Letters: []string{"E"}}).DiskLetterSkip()
 	if skip == nil || skip("D") || skip("E") || !skip("C") || !skip("Z") {
 		t.Fatal("selected E with recording drive D: only D and E are read")

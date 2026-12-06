@@ -2,6 +2,7 @@ package blackbox
 
 import (
 	"errors"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -16,6 +17,7 @@ func diskCfg(d *DiskDrivesSettings) Config {
 }
 
 func TestDiskDrivesValidate(t *testing.T) {
+	needWindows(t)
 	var many []string
 	for i := 0; i < 17; i++ {
 		many = append(many, `\\srv\s`+string(rune('a'+i)))
@@ -65,6 +67,7 @@ func TestDiskDrivesValidate(t *testing.T) {
 
 // The recording drive counts toward the 16: 16 other letters plus the recording drive is 17.
 func TestDiskDrivesRecordingDriveCountsToward16(t *testing.T) {
+	needWindows(t)
 	var l []string
 	for i := 0; i < 16; i++ {
 		l = append(l, string(rune('A'+i)+0)) // A..P: D is the recording drive and is in the list
@@ -106,6 +109,7 @@ func TestDiskDrivesAbsentChangesNothing(t *testing.T) {
 }
 
 func TestDiskDrivesRoundTripAndUnknownField(t *testing.T) {
+	needWindows(t)
 	c := diskCfg(&DiskDrivesSettings{Mode: "selected", Letters: []string{"C", "E"}, Shares: []string{`\\fileserver\backups`}})
 	b, err := c.Marshal()
 	if err != nil {
@@ -211,5 +215,14 @@ func TestDiskDrivesDoNotTouchTheFloor(t *testing.T) {
 		if got := stateAt(d); got != want {
 			t.Fatalf("mode %s: state %q, want %q", d.Mode, got, want)
 		}
+	}
+}
+
+// needWindows skips a test that writes the recording folder as a Windows path:
+// on any other system that path is not a full path, so the config is refused.
+func needWindows(t *testing.T) {
+	t.Helper()
+	if runtime.GOOS != "windows" {
+		t.Skip("Windows paths")
 	}
 }

@@ -23,6 +23,7 @@ func waitShareGuardClear() {
 
 // Fix 1: mode all counts the recording drive, so 16 shares are refused, and 15 are fine.
 func TestDiskDrivesAllCountsRecordingDrive(t *testing.T) {
+	needWindows(t)
 	var shares []string
 	for i := 0; i < 16; i++ {
 		shares = append(shares, `\\srv\s`+string(rune('a'+i)))
@@ -161,6 +162,7 @@ func TestShareReaderPanicIsSoft(t *testing.T) {
 
 // Fix 5: a path with credentials is never echoed.
 func TestDiskDrivesDoesNotEchoCredentials(t *testing.T) {
+	needWindows(t)
 	for _, p := range []string{`\\user:pw@host\share`, `\\host\share@x\`} {
 		err := diskCfg(&DiskDrivesSettings{Mode: "selected", Shares: []string{p}}).Validate()
 		if err == nil {
