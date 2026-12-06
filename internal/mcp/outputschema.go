@@ -87,6 +87,16 @@ var stableTypes = map[string]map[string]any{
 		"area": jsonType("string"), "applied": jsonType("boolean"), "changed": jsonType("boolean"), "before": jsonType("object"), "after": jsonType("object"),
 		"added": jsonType("array"), "removed": jsonType("array"), "settings": jsonType("object"), "customTicks": jsonType("boolean"), "note": jsonType("string"),
 	},
+	"cases_list": {
+		"cases": jsonType("array"), "total": jsonType("integer"), "truncated": jsonType("boolean"), "archivedTotal": jsonType("integer"), "offset": jsonType("integer"),
+		"pageSize": jsonType("integer"), "erased": jsonType("array"), "oldCases": jsonType("integer"), "note": jsonType("string"),
+	},
+	"cases_show": {
+		"recordId": jsonType("string"), "id": jsonType("string"), "title": jsonType("string"), "created": jsonType("string", "null"), "closed": jsonType("string", "null"),
+		"bytes": jsonType("integer"), "imports": jsonType("integer"), "ownKey": jsonType("boolean"), "keyLocked": jsonType("boolean"), "archived": jsonType("boolean"),
+		"missing": jsonType("boolean"), "untrustedFolder": jsonType("boolean"), "envs": jsonType("integer"), "sources": jsonType("integer"), "history": jsonType("array"),
+		"truncated": jsonType("boolean"), "note": jsonType("string"),
+	},
 	"servers_list":   {"items": jsonType("array"), "note": jsonType("string")},
 	"servers_browse": {"id": jsonType("string"), "machine": jsonType("string"), "dir": jsonType("string"), "files": jsonType("array"), "total": jsonType("integer"), "truncated": jsonType("boolean"), "note": jsonType("string")},
 	"servers_plan": {

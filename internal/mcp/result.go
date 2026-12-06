@@ -165,6 +165,18 @@ var toolShapes = map[string]shape{
 	"blackbox_set_record": {
 		stable: []string{"area", "applied", "changed", "before", "after", "added", "removed", "settings", "customTicks", "note"},
 	},
+	"cases_list": {
+		rows:      "cases",
+		untrusted: []string{"cases[].title"},
+		stable:    []string{"cases", "total", "truncated", "archivedTotal", "offset", "pageSize", "erased", "oldCases", "note"},
+		hint:      "list fewer cases: archived cases are paged 50 at a time, so use archived with offset",
+	},
+	"cases_show": {
+		rows:      "history",
+		untrusted: []string{"title", "history[].kind"},
+		stable:    []string{"recordId", "id", "title", "created", "closed", "bytes", "imports", "ownKey", "keyLocked", "archived", "missing", "untrustedFolder", "envs", "sources", "history", "truncated", "note"},
+		hint:      "the oldest history lines are left out (the newest 100 are kept); the case fields themselves are complete",
+	},
 	"servers_list": {
 		rows:      "items",
 		untrusted: []string{"items[].name", "items[].host", "items[].minionIds[]", "items[].folders[].dirs[]"},

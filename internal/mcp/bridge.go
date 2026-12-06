@@ -61,6 +61,8 @@ type Bridge struct {
 	bb *bbState
 	// srv is the Servers tools' limit state (servers.go), shared per process for NewLocal bridges like bb.
 	srv *srvLimit
+	// cs is the Cases tools' limit state (cases.go), shared per process for NewLocal bridges like bb and srv.
+	cs *csLimit
 	// proven is set by New: the client's transport runs the session proof on
 	// each connection, with the token passed through the request context.
 	proven bool
@@ -258,7 +260,7 @@ func checkSessionProcess(path string, record sessionRecord) error {
 }
 
 func newBridge(locate locator, client *http.Client, opts ...Option) *Bridge {
-	b := &Bridge{locate: locate, client: client, now: time.Now, bb: &bbState{}, srv: &srvLimit{}}
+	b := &Bridge{locate: locate, client: client, now: time.Now, bb: &bbState{}, srv: &srvLimit{}, cs: &csLimit{}}
 	for _, opt := range opts {
 		opt(b)
 	}
