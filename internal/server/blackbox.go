@@ -334,6 +334,11 @@ type bbThisPC struct {
 	SQLGrantScript string     `json:"sqlGrantScript,omitempty"`
 	SQLSay         string     `json:"sqlSay,omitempty"`
 	SQLLastOK      *time.Time `json:"sqlLastOK,omitempty"`
+	// SQLCode is the fixed public code of the recorder's last SQL failure (a bbsql Code*, for example too-many-rights) and SQLFailedAt its
+	// UTC time, both from sql-status (SQLWords.Code, SQLWords.FailedAt). fillSQL sets them only when the code is a fixed one; the
+	// MCP coverage tool reads them for the verdict. Never a host, login, path or driver text.
+	SQLCode     string     `json:"sqlCode,omitempty"`
+	SQLFailedAt *time.Time `json:"sqlFailedAt,omitempty"`
 	// The recorder's own Redis state, from its redis-status: a state word from a fixed list, our own sentence for it, whether the
 	// read-only user script is to be shown (and the script), the Redis major version, and what the recorder knows about its sign-in.
 	RedisState         string     `json:"redisState"`
