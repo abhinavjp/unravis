@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -182,9 +183,10 @@ func TestReadEventsSQLIsFixed(t *testing.T) {
 			t.Errorf("readonly_db.go contains %q", bad)
 		}
 	}
-	for _, call := range []string{"QueryContext(ctx, "} {
-		for _, line := range strings.Split(src, "\n") {
-			if strings.Contains(line, call) && !strings.Contains(line, call+"readEventsSQL") && !strings.Contains(line, call+"readSeriesSQL") {
+	fixed := regexp.MustCompile(`Context\(ctx, (readEventsSQL|readSeriesSQL|"[^"+%]*")[,)]`)
+	for _, line := range strings.Split(src, "\n") {
+		if strings.Contains(line, "QueryContext(") || strings.Contains(line, "QueryRowContext(") {
+			if !fixed.MatchString(line) {
 				t.Errorf("a query that is not a fixed statement: %s", strings.TrimSpace(line))
 			}
 		}
@@ -443,5 +445,54 @@ func TestReadEventsCancelledContext(t *testing.T) {
 	cancel()
 	if _, err := r.ReadEvents(ctx, f.dpapi, EventsRead{From: testBase, To: testBase.Add(time.Minute), Limit: 10}); !errors.Is(err, context.Canceled) {
 		t.Fatalf("a cancelled context: err = %v", err)
+	}
+}
+
+// A database whose events is not the plain table the store makes is refused: a view would run SQL a stranger wrote, a missing table has
+// nothing to read, and a table with other columns is not this store's.
+func TestReadEventsRefusesAnEventsThatIsNotThePlainTable(t *testing.T) {
+	ctx := context.Background()
+	for name, ddl := range map[string][]string{
+		"a view":        {"ALTER TABLE events RENAME TO events_real", "CREATE VIEW events AS SELECT * FROM events_real"},
+		"no table":      {"DROP TABLE events"},
+		"other columns": {"ALTER TABLE events ADD COLUMN extra TEXT"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := buildDBFixture(t)
+			s := newStoreAt(t, f.root, f.prot)
+			c := mustOpen(t, s, f.dpapi)
+			for _, stmt := range ddl {
+				if _, err := c.db.ExecContext(ctx, stmt); err != nil {
+					t.Skipf("the store's own connection cannot make this shape (%s): %v", stmt, err)
+				}
+			}
+			_ = c.Close()
+			_ = s.Close()
+			r := newRO(t, f.roFixture)
+			_, err := r.ReadEvents(ctx, f.dpapi, EventsRead{From: testBase, To: testBase.Add(time.Minute), Limit: 10})
+			if !errors.Is(err, ErrDamaged) {
+				t.Fatalf("%s: err = %v, want ErrDamaged", name, err)
+			}
+		})
+	}
+}
+
+// The premise of the rest check: a pooled connection of the case store leaves case.db-shm behind (the store keeps the WAL), so an app that
+// has the case open is seen. A store that used exclusive locking would leave no -shm and this test would fail: it pins the premise.
+func TestReadEventsPremiseAnOpenConnectionLeavesAShm(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "cases")
+	s := newStoreAt(t, root, storetest.RandomProtector())
+	info := mustCreate(t, s, "premise")
+	c := mustOpen(t, s, info.ID)
+	var mode string
+	if err := c.db.QueryRowContext(context.Background(), "PRAGMA journal_mode").Scan(&mode); err != nil || mode != "wal" {
+		t.Fatalf("journal_mode = %q, %v; the rest check assumes wal", mode, err)
+	}
+	if _, err := os.Stat(filepath.Join(root, string(info.ID), dbName+"-shm")); err != nil {
+		t.Fatalf("an open connection left no case.db-shm: %v", err)
+	}
+	var excl string
+	if err := c.db.QueryRowContext(context.Background(), "PRAGMA locking_mode").Scan(&excl); err != nil || excl != "normal" {
+		t.Fatalf("locking_mode = %q, %v; the rest check assumes normal", excl, err)
 	}
 }

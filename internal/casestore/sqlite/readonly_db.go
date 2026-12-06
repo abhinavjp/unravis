@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"time"
 
 	sqlite3 "github.com/ncruces/go-sqlite3"
@@ -209,7 +211,7 @@ type fingerprint struct {
 // bytes. A missing case.db is ErrNotFound (a case with no database is not readable here).
 func restFingerprint(dir string) (fingerprint, error) {
 	var f fingerprint
-	fi, err := os.Stat(filepath.Join(dir, dbName))
+	fi, err := statFresh(filepath.Join(dir, dbName))
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return f, casestore.ErrNotFound
@@ -217,7 +219,7 @@ func restFingerprint(dir string) (fingerprint, error) {
 		return f, err
 	}
 	f.size, f.mtime = fi.Size(), fi.ModTime().UnixNano()
-	if wi, err := os.Stat(filepath.Join(dir, dbName+"-wal")); err == nil {
+	if wi, err := statFresh(filepath.Join(dir, dbName+"-wal")); err == nil {
 		f.walExists, f.wal, f.walTime = true, wi.Size(), wi.ModTime().UnixNano()
 		if wi.Size() > 0 {
 			return f, ErrCaseInUse
@@ -225,13 +227,24 @@ func restFingerprint(dir string) (fingerprint, error) {
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return f, err
 	}
-	if _, err := os.Stat(filepath.Join(dir, dbName+"-shm")); err == nil {
+	if _, err := statFresh(filepath.Join(dir, dbName+"-shm")); err == nil {
 		f.shmExists = true
 		return f, ErrCaseInUse
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return f, err
 	}
 	return f, nil
+}
+
+// statFresh is os.Stat by a handle: the size and time come from the open file, not from a directory entry that another process's open
+// handle may not have updated yet. The file is opened for reading only (and shared for read and write, as Go does).
+func statFresh(path string) (os.FileInfo, error) {
+	f, err := os.Open(path) //nolint:gosec // G304: path is joined from the case folder the store listed, never from the caller
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return f.Stat()
 }
 
 // readEventsOpen opens case.db read-only and immutable and runs the one fixed statement of the mode. The key travels only through the
@@ -248,6 +261,9 @@ func readEventsOpen(ctx context.Context, dir string, dbKey []byte, q EventsRead)
 	db.SetMaxOpenConns(1)
 	if err := db.PingContext(ctx); err != nil {
 		return EventsResult{}, mapOpenErr(err)
+	}
+	if err := checkEventsTable(ctx, db); err != nil {
+		return EventsResult{}, err
 	}
 	if q.BucketMs > 0 {
 		return readSeries(ctx, db, q)
@@ -274,6 +290,61 @@ func initReadOnlyConn(c *sqlite3.Conn, hexKey string) error {
 		if err := c.Exec(stmt); err != nil {
 			return err
 		}
+	}
+	// The file is read by another account than the one that wrote it: lower what a hostile file or statement could cost. The fixed
+	// statements need none of this room (a row is a few hundred bytes, attrs_json at most 16 values of 256 bytes).
+	for cat, v := range map[sqlite3.LimitCategory]int{
+		sqlite3.LIMIT_LENGTH: 1 << 20, sqlite3.LIMIT_SQL_LENGTH: 1 << 16, sqlite3.LIMIT_COLUMN: 64, sqlite3.LIMIT_EXPR_DEPTH: 50,
+		sqlite3.LIMIT_COMPOUND_SELECT: 4, sqlite3.LIMIT_VDBE_OP: 50000, sqlite3.LIMIT_FUNCTION_ARG: 8, sqlite3.LIMIT_ATTACHED: 0,
+		sqlite3.LIMIT_LIKE_PATTERN_LENGTH: 64, sqlite3.LIMIT_VARIABLE_NUMBER: 16, sqlite3.LIMIT_TRIGGER_DEPTH: 1,
+	} {
+		c.Limit(cat, v)
+	}
+	return nil
+}
+
+// eventsColumns are the columns of the events table, in order (schema.go). The reader reads nothing from a table that is not exactly this.
+var eventsColumns = []string{"evidence_id", "import_id", "source", "kind", "host", "ts_ms", "te_ms", "duration_ms", "value", "unit",
+	"severity", "line", "tz_rule", "attrs_json"}
+
+// checkEventsTable refuses a database whose events is not the plain table the store makes: a view (it would run SQL a stranger wrote), a
+// virtual table, a table with generated or hidden columns, or a different set of columns. The answer is ErrDamaged. It runs fixed
+// statements and reads only the schema.
+func checkEventsTable(ctx context.Context, db *sql.DB) error {
+	var typ, ddl sql.NullString
+	err := db.QueryRowContext(ctx, "SELECT type, sql FROM sqlite_schema WHERE name = 'events'").Scan(&typ, &ddl)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrDamaged
+	}
+	if err != nil {
+		return mapReadErr(err)
+	}
+	head := strings.ToUpper(strings.TrimSpace(ddl.String))
+	if typ.String != "table" || !strings.HasPrefix(head, "CREATE TABLE") || strings.Contains(head, "VIRTUAL") {
+		return ErrDamaged
+	}
+	rows, err := db.QueryContext(ctx, "SELECT name, hidden FROM pragma_table_xinfo('events') ORDER BY cid")
+	if err != nil {
+		return mapReadErr(err)
+	}
+	defer rows.Close()
+	var got []string
+	for rows.Next() {
+		var name string
+		var hidden int
+		if err := rows.Scan(&name, &hidden); err != nil {
+			return mapReadErr(err)
+		}
+		if hidden != 0 {
+			return ErrDamaged
+		}
+		got = append(got, name)
+	}
+	if err := rows.Err(); err != nil {
+		return mapReadErr(err)
+	}
+	if !slices.Equal(got, eventsColumns) {
+		return ErrDamaged
 	}
 	return nil
 }
