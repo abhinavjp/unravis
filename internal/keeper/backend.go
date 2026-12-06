@@ -49,6 +49,8 @@ type Backend struct {
 	Audit *AuditHost
 	// Policy is the AI-readable policy (OPS-R4b). nil leaves the ops.* operations out.
 	Policy *OpsPolicy
+	// OpsCaller decides whether a caller may use ops.read (OPS-R4b-3 installs the real check). nil refuses everyone.
+	OpsCaller func(*Call) error
 
 	// hand holds the logins waiting for the Blackbox set-up helper (handover.go). nil makes the real one on first use; tests set their own.
 	handoverOnce sync.Once
@@ -126,6 +128,7 @@ func (b *Backend) Register(s *Server) {
 	s.Handle(OpBBHTTP, classBlob, bbFileTimeout, b.bbHTTP)
 
 	b.registerOpsPolicy(s)
+	b.registerOpsRead(s)
 
 	if b.Audit != nil {
 		b.registerAudit(s)

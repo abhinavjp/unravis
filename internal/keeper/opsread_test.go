@@ -1,0 +1,260 @@
+package keeper
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"api-audit-explorer/internal/audit"
+	"api-audit-explorer/internal/history"
+)
+
+// OPS-R4b-2: ops.read.
+
+const systemSID = "S-1-5-18"
+
+func opsHarness(t *testing.T, allow bool) *harness {
+	t.Helper()
+	pol := NewOpsPolicy(filepath.Join(t.TempDir(), "opspolicy.dat"), xorProtector{})
+	return newHarnessWith(t, nil, func(b *Backend) {
+		b.Policy = pol
+		if allow {
+			b.OpsCaller = func(*Call) error { return nil }
+		}
+	})
+}
+
+// markLink saves a MongoDB link and marks it for ops, returning the saved record.
+func markLink(t *testing.T, h *harness, ops ...string) history.Recent {
+	t.Helper()
+	rec, err := NewMongoStore(h.client).Remember("Audit prod", withPassword(mongoLink, mongoSecret), "events", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.backend.Policy.Mark(OpsMark{LinkID: rec.ID, Fingerprint: LinkFingerprint(rec), Database: "markeddb", Collection: "markedcoll", Ops: ops}); err != nil {
+		t.Fatal(err)
+	}
+	return rec
+}
+
+func withPassword(in audit.ConnectionInput, pw string) audit.ConnectionInput {
+	in.Password = pw
+	return in
+}
+
+func opsRead(ctx context.Context, c *Client, id, op string, in OpsReadInput) ([]byte, error) {
+	rc, err := c.Open(ctx, OpOpsRead, OpsReadArgs{ID: id, Op: op, Input: in}, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer rc.Close()
+	return io.ReadAll(rc)
+}
+
+func TestOpsReadServesOnlyAMarkedSourceAndOp(t *testing.T) {
+	h := opsHarness(t, true)
+	ctx := context.Background()
+	rec := markLink(t, h, "analyze")
+
+	raw, err := opsRead(ctx, h.client, rec.ID, "analyze", OpsReadInput{})
+	if err != nil {
+		t.Fatalf("a marked op must be served: %v", err)
+	}
+	if !json.Valid(raw) {
+		t.Fatalf("answer is not JSON: %q", raw)
+	}
+	repos := h.hosted.repos()
+	if len(repos) != 1 || repos[0].password() != mongoSecret {
+		t.Fatalf("the keeper must open the marked source with the stored password (%d repos)", len(repos))
+	}
+	if src := repos[0].sources; len(src) != 1 || src[0].Database != "markeddb" || src[0].Collection != "markedcoll" || src[0].ID != opsReadSourceID {
+		t.Fatalf("the source must be the mark's database and collection under the keeper's own id: %+v", src)
+	}
+	if repos[0].closed != 1 {
+		t.Fatalf("the repository must be closed after the call (closed %d)", repos[0].closed)
+	}
+
+	// An op the mark does not allow, an unknown op, an unknown link, and a link that is not marked: the same bare refusal.
+	other, err := NewMongoStore(h.client).Remember("Other", withPassword(audit.ConnectionInput{URI: "mongodb://other.example.test:27017", Username: "reader", AuthSource: "admin", TLSMode: "system"}, mongoSecret), "events", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range map[string][2]string{
+		"op not marked":   {rec.ID, "requests"},
+		"unknown op":      {rec.ID, "find"},
+		"link not marked": {other.ID, "analyze"},
+		"unknown link":    {"nope", "analyze"},
+	} {
+		if _, err := opsRead(ctx, h.client, c[0], c[1], OpsReadInput{}); wireCode(err) != CodeRefused {
+			t.Errorf("%s: want refused, got %v", name, err)
+		}
+	}
+	if n := len(h.hosted.repos()); n != 1 {
+		t.Fatalf("a refused read opened a repository (%d)", n)
+	}
+	h.noSecrets()
+}
+
+func TestOpsReadRefusesAStaleMarkAndAnUnreadablePolicy(t *testing.T) {
+	h := opsHarness(t, true)
+	ctx := context.Background()
+	rec := markLink(t, h, "analyze")
+	// The saved link is deleted and saved again with another address: it has a new id, and the old id has no link.
+	if err := NewMongoStore(h.client).Delete(rec.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := opsRead(ctx, h.client, rec.ID, "analyze", OpsReadInput{}); wireCode(err) != CodeRefused {
+		t.Fatalf("a deleted link: %v", err)
+	}
+	// The policy file is damaged: nothing is served, and the answer says the policy is unavailable.
+	rec2, err := NewMongoStore(h.client).Remember("Again", withPassword(mongoLink, mongoSecret), "events", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.backend.Policy.Mark(OpsMark{LinkID: rec2.ID, Fingerprint: LinkFingerprint(rec2), Database: "d", Collection: "c", Ops: []string{"analyze"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := opsRead(ctx, h.client, rec2.ID, "analyze", OpsReadInput{}); err != nil {
+		t.Fatalf("marked again: %v", err)
+	}
+	if err := os.WriteFile(h.backend.Policy.path, []byte("not sealed at all"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := opsRead(ctx, h.client, rec2.ID, "analyze", OpsReadInput{}); wireCode(err) != CodeUnavailable {
+		t.Fatalf("a damaged policy must serve nothing: %v", err)
+	}
+}
+
+func TestOpsReadWithoutACallerCheckServesNobody(t *testing.T) {
+	h := opsHarness(t, false)
+	rec := markLink(t, h, "analyze")
+	if _, err := opsRead(context.Background(), h.client, rec.ID, "analyze", OpsReadInput{}); wireCode(err) != CodeRefused {
+		t.Fatalf("no caller check installed: %v", err)
+	}
+	if n := len(h.hosted.repos()); n != 0 {
+		t.Fatalf("opened %d repositories", n)
+	}
+}
+
+func TestOpsReadRefusesBreakdownsThatListPeopleAndBadInput(t *testing.T) {
+	h := opsHarness(t, true)
+	ctx := context.Background()
+	rec := markLink(t, h, "breakdown", "requests")
+	for _, dim := range []string{audit.BreakdownUserID, audit.BreakdownUserIP, audit.BreakdownUserAgent, audit.BreakdownUIVersion, "", "nonsense"} {
+		if _, err := opsRead(ctx, h.client, rec.ID, "breakdown", OpsReadInput{Dim: dim}); wireCode(err) != CodeInvalid {
+			t.Errorf("dim %q: want invalid, got %v", dim, err)
+		}
+	}
+	if _, err := opsRead(ctx, h.client, rec.ID, "requests", OpsReadInput{Limit: opsReadMaxLimit + 1}); wireCode(err) != CodeInvalid {
+		t.Errorf("a limit past the cap: %v", err)
+	}
+	// A field the keeper does not know is refused by the strict decoder, so a caller cannot slip in a source id or a query.
+	rc, err := h.client.Open(ctx, OpOpsRead, map[string]any{"id": rec.ID, "op": "requests", "input": map[string]any{"sourceIds": []string{"x"}}}, nil)
+	if err == nil {
+		_ = rc.Close()
+		t.Fatal("an unknown input field was accepted")
+	}
+}
+
+func TestOpsReadErrorsNeverCarryTheStoredPassword(t *testing.T) {
+	h := opsHarness(t, true)
+	rec := markLink(t, h, "analyze")
+	h.hosted.set("error", 0)
+	_, err := opsRead(context.Background(), h.client, rec.ID, "analyze", OpsReadInput{})
+	if err == nil || strings.Contains(err.Error(), mongoSecret) {
+		t.Fatalf("error = %v", err)
+	}
+	h.noSecrets()
+}
+
+func TestOpsReadIsTheOnlyKeeperOpSystemMayCallBesidesPingAndStatus(t *testing.T) {
+	h := opsHarness(t, true)
+	ctx := context.Background()
+	rec := markLink(t, h, "analyze")
+	sys := NewClient(h.server.slotDialer(h.l, Caller{SID: systemSID, Name: `NT AUTHORITY\SYSTEM`, PID: 4, Session: 0, Elevated: true}))
+	if _, err := opsRead(ctx, sys, rec.ID, "analyze", OpsReadInput{}); err != nil {
+		t.Fatalf("SYSTEM must be able to use ops.read: %v", err)
+	}
+	for _, op := range []string{OpOpsMarks, OpOpsMark, OpMongoList, OpAuditSources} {
+		if err := sys.Call(ctx, op, struct{}{}, nil); wireCode(err) != CodeRefused {
+			t.Errorf("%s as SYSTEM: want refused, got %v", op, err)
+		}
+	}
+}
+
+func TestOpsReadHasItsOwnQueue(t *testing.T) {
+	h := opsHarness(t, true)
+	rec := markLink(t, h, "analyze")
+	h.hosted.gate = make(chan struct{})
+	ctx := context.Background()
+	var wg sync.WaitGroup
+	results := make(chan error, 3)
+	call := func() {
+		defer wg.Done()
+		_, err := opsRead(ctx, h.client, rec.ID, "analyze", OpsReadInput{})
+		results <- err
+	}
+	wg.Add(1)
+	go call() // runs and waits on the gate
+	waitFor(t, "the first read to start", func() bool { return h.hosted.started.Load() == 1 })
+	wg.Add(1)
+	go call() // waits for the run slot
+	time.Sleep(200 * time.Millisecond)
+	// A third is refused at once as busy; audit reads are not held up by it.
+	if _, err := opsRead(ctx, h.client, rec.ID, "analyze", OpsReadInput{}); wireCode(err) != CodeBusy {
+		t.Fatalf("third read: want busy, got %v", err)
+	}
+	close(h.hosted.gate)
+	wg.Wait()
+	close(results)
+	for err := range results {
+		if err != nil {
+			t.Errorf("a queued read failed: %v", err)
+		}
+	}
+}
+
+func TestOpsProjectDropsPeopleAndQueryStrings(t *testing.T) {
+	uid := 42
+	in := audit.Page{Rows: []audit.RequestRecord{{
+		ID: "a1", Controller: "Pay", Action: "Run", URL: "/api/pay/run?token=SECRET&x=1#frag", UserID: &uid, UserIP: "10.1.2.3",
+		UserAgent: "Mozilla", UIVersion: "9.9", Status: "200",
+	}}}
+	raw, err := opsProject(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(raw)
+	for _, bad := range []string{"SECRET", "10.1.2.3", "Mozilla", "9.9", `"userId"`, "frag", "x=1"} {
+		if strings.Contains(s, bad) {
+			t.Errorf("projection kept %q: %s", bad, s)
+		}
+	}
+	if !strings.Contains(s, `"/api/pay/run"`) || !strings.Contains(s, `"Pay"`) {
+		t.Errorf("projection lost the fields it should keep: %s", s)
+	}
+	// A source's own error text and a provider's warnings never leave either.
+	a, _ := opsProject(audit.Analysis{Warnings: []string{"driver said password=hunter2"}, Sources: []audit.SourceResult{{SourceID: "s", Error: "connect mongo01:27017 failed"}}})
+	if strings.Contains(string(a), "hunter2") || strings.Contains(string(a), "mongo01") {
+		t.Errorf("free text from the source or driver got through: %s", a)
+	}
+}
+
+func TestOpsReadAnswerCapIsEnforced(t *testing.T) {
+	h := opsHarness(t, true)
+	rec := markLink(t, h, "analyze")
+	old := opsReadAnswerCap
+	opsReadAnswerCap = 64
+	t.Cleanup(func() { opsReadAnswerCap = old })
+	_, err := opsRead(context.Background(), h.client, rec.ID, "analyze", OpsReadInput{})
+	if !errors.Is(auditErr(err), audit.ErrLimit) {
+		t.Fatalf("an answer past the cap must be refused as a limit: %v", err)
+	}
+}
