@@ -21,6 +21,10 @@
       "why": "Conservative: probes real ui/ag pipes and owner process identity in desktop-sidecar."
     },
     {
+      "package": "api-audit-explorer/internal/ops/guard",
+      "why": "Tests create real Global named mutexes (the two reader slots) and start a helper process; keep with desktop-sidecar so they run one at a time."
+    },
+    {
       "package": "api-audit-explorer/internal/setup",
       "why": "Conservative: imports instance and exercises activation/quit events; currently uses private test names."
     },

@@ -98,7 +98,7 @@ func newOpsEnv(t *testing.T) *opsEnv {
 		}
 		return guard.Report{Slot: 0, Job: true, BelowNormalCPU: true}, func() { e.left++ }, nil
 	}
-	opsCaller = func() (string, string) { return "S-1-5-18", `C:\salt\salt-minion.exe` }
+	opsCaller = func() (string, string) { return "S-1-5-18", `C:\salt\salt-minion.exe` } // winok: a fake caller string compared as text, never opened as a path
 	opsExtraVerbs = []func(*state) *cobra.Command{e.verb("probe", false), e.verb("probesummary", true)}
 	return e
 }
@@ -619,7 +619,7 @@ func TestOpsAuditLineHasVerbWindowCallerAndVerifies(t *testing.T) {
 	}
 	got := recs[0]
 	if got.Verb != "probe" || got.From != "2026-12-01T10:00:00Z" || got.To != "2026-12-01T11:00:00Z" ||
-		got.CallerSID != "S-1-5-18" || got.ParentImage != `C:\salt\salt-minion.exe` ||
+		got.CallerSID != "S-1-5-18" || got.ParentImage != `C:\salt\salt-minion.exe` || // winok: a fake caller string compared as text, never opened as a path
 		got.Rows != 2 || got.BytesRead != 4096 || got.BytesOut != int64(len(r.out)) || got.Outcome != auditlog.OK || got.Seq != 1 || got.DurationMs < 0 {
 		t.Errorf("record %+v", got)
 	}

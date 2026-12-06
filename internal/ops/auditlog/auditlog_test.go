@@ -35,7 +35,7 @@ func auditDir(t *testing.T) string {
 
 func rec(i int) Record {
 	return Record{Verb: "blackbox", Args: fmt.Sprintf("--group g%02d", i), From: "2026-12-06T10:00:00Z", To: "2026-12-06T11:00:00Z",
-		CallerSID: "S-1-5-18", ParentImage: `C:\salt\minion.exe`, Rows: i % 10, Outcome: OK}
+		CallerSID: "S-1-5-18", ParentImage: `C:\salt\minion.exe`, Rows: i % 10, Outcome: OK} // winok: a fake image path kept as text in the record, never opened
 }
 
 func dayName(t time.Time) string { return filePrefix + t.UTC().Format("20060102") + fileSuffix }
@@ -335,13 +335,13 @@ func TestFileThatCannotBeWrittenFailsTheAppend(t *testing.T) {
 	}
 	dir, path := chain(t, 2)
 	l, _ := Open(dir)
-	if err := os.Chmod(path, 0o400); err != nil {
+	if err := os.Chmod(path, 0o400); err != nil { // winok: on Windows 0o400 sets the read-only attribute, which also fails the write (passes on Windows)
 		t.Fatal(err)
 	}
 	if err := l.Append(rec(3)); err == nil {
 		t.Error("an append to a read-only file succeeded")
 	}
-	if err := os.Chmod(path, 0o600); err != nil {
+	if err := os.Chmod(path, 0o600); err != nil { // winok: on Windows 0o400 sets the read-only attribute, which also fails the write (passes on Windows)
 		t.Fatal(err)
 	}
 	if n, err := Verify(dir); n != 2 || err != nil {
