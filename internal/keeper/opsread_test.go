@@ -27,6 +27,7 @@ func opsHarness(t *testing.T, allow bool) *harness {
 		b.Policy = pol
 		if allow {
 			b.OpsCaller = func(*Call) error { return nil }
+			b.OpsLogin = func(context.Context, audit.ConnectionInput) error { return nil }
 		}
 	})
 }
@@ -256,5 +257,29 @@ func TestOpsReadAnswerCapIsEnforced(t *testing.T) {
 	_, err := opsRead(context.Background(), h.client, rec.ID, "analyze", OpsReadInput{})
 	if !errors.Is(auditErr(err), audit.ErrLimit) {
 		t.Fatalf("an answer past the cap must be refused as a limit: %v", err)
+	}
+}
+
+func TestOpsReadRefusesALoginThatCanWriteOrCannotBeChecked(t *testing.T) {
+	h := opsHarness(t, true)
+	rec := markLink(t, h, "analyze")
+	ctx := context.Background()
+	seen := ""
+	h.backend.OpsLogin = func(_ context.Context, in audit.ConnectionInput) error {
+		seen = in.Password
+		return errors.New("the saved login can do more than read")
+	}
+	if _, err := opsRead(ctx, h.client, rec.ID, "analyze", OpsReadInput{}); wireCode(err) != CodeRefused {
+		t.Fatalf("a login that can write: %v", err)
+	}
+	if seen != mongoSecret {
+		t.Fatal("the check must run on the stored login")
+	}
+	if n := len(h.hosted.repos()); n != 0 {
+		t.Fatalf("a refused login opened %d repositories", n)
+	}
+	h.backend.OpsLogin = nil
+	if _, err := opsRead(ctx, h.client, rec.ID, "analyze", OpsReadInput{}); wireCode(err) != CodeRefused {
+		t.Fatalf("no login check installed: %v", err)
 	}
 }

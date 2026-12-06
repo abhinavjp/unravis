@@ -117,6 +117,13 @@ func (b *Backend) opsRead(ctx context.Context, c *Call) (any, error) {
 
 	ctx, cancel := context.WithTimeout(ctx, opsReadTimeout)
 	defer cancel()
+	// The login must only read. Without a check (or when it fails to run) nothing is served.
+	if b.OpsLogin == nil {
+		return nil, errOpsRefused
+	}
+	if err := b.OpsLogin(ctx, in); err != nil {
+		return nil, errOpsRefused
+	}
 	repo := b.Audit.newRepo()
 	defer closeRepos([]HostedRepo{repo})
 	secrets := []string{in.Password}
