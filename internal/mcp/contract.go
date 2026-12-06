@@ -9,9 +9,9 @@ package mcp
 // a bump. Every bump needs a new "## Contract N" section in docs/mcp/CHANGELOG.md listing the tool names after the change; the test
 // TestBL893ChangelogMatchesContract fails when the tool list changes without that, or when the section for this number is missing. The test
 // sees names only, so a change to a schema with the same names is the author's to bump (reviewers: check this).
-const ContractVersion = 4
+const ContractVersion = 5
 
-// serverCatalog is the one list the stdio server registers its tools from and reports its tool names from: the twenty-three tools, then the
+// serverCatalog is the one list the stdio server registers its tools from and reports its tool names from: the twenty-four tools, then the
 // two code-mode tools (in this order) when withCode.
 func serverCatalog(withCode bool) []map[string]any {
 	catalog := allTools()
@@ -21,7 +21,7 @@ func serverCatalog(withCode bool) []map[string]any {
 	return catalog
 }
 
-// ToolNames lists the names of the tools the server advertises, in the order tools/list returns them: the twenty-three audit, Blackbox, Connections and Servers
+// ToolNames lists the names of the tools the server advertises, in the order tools/list returns them: the twenty-four audit, Blackbox, Connections and Servers
 // tools, then the two code-mode tools when withCode. It reads the same catalog the server registers its tools from, so it cannot drift
 // from tools/list. Names only: no descriptions, arguments, identifiers, paths or user data.
 func ToolNames(withCode bool) []string {

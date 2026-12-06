@@ -1,0 +1,145 @@
+package mcp
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+	"time"
+)
+
+// Review fixes on the Blackbox record ids and the coverage times (BL-963). They use the fake recorder and helpers of blackbox_test.go and
+// blackbox_host_test.go.
+
+func bbProcType(t *testing.T, out map[string]any) map[string]any {
+	t.Helper()
+	for _, d := range out["items"].([]any)[0].(map[string]any)["dataTypes"].([]any) {
+		if d.(map[string]any)["type"] == "processes" {
+			return d.(map[string]any)
+		}
+	}
+	t.Fatalf("no processes type: %v", out)
+	return nil
+}
+
+// bbEmptied blanks every list of a series answer, so a test adds only the data it is about.
+func bbEmptied(s map[string]any) map[string]any {
+	s["first"], s["last"] = nil, nil
+	s["gaps"], s["eventIds"], s["dumps"], s["markers"], s["hostBreaks"], s["processes"] = []any{}, []any{}, []any{}, []any{}, []any{}, []any{}
+	return s
+}
+
+// The same event id at two levels is two different counts, so it must be two different ids; and the id of a count never depends on the
+// window that was asked for, so a citation still points at the same count on a second read.
+func TestBBEventRecordIDHasLevelAndIgnoresTheWindow(t *testing.T) {
+	f := newBBFake(t)
+	f.seriesFn = func(map[string]any) map[string]any {
+		s := f.series()
+		s["eventIds"] = []any{
+			map[string]any{"channel": 1, "eventId": 1000, "level": 2, "count": 4},
+			map[string]any{"channel": 1, "eventId": 1000, "level": 3, "count": 9},
+		}
+		return s
+	}
+	ids := func(b *Bridge, args json.RawMessage) []string {
+		var out []string
+		for _, e := range bbCallMap(t, b, "blackbox_get_events", args)["eventIds"].([]any) {
+			out = append(out, e.(map[string]any)["recordId"].(string))
+		}
+		return out
+	}
+	a := ids(f.bridge(), bbEventsArgs())
+	if len(a) != 2 || a[0] == a[1] {
+		t.Fatalf("one event id at two levels shares an id: %v", a)
+	}
+	for _, id := range a {
+		if !bbRecIDShape.MatchString(id) || !strings.HasPrefix(id, bbTestID+":event") {
+			t.Errorf("event id %q", id)
+		}
+	}
+	other := ids(f.bridge(), bbArgsOf(map[string]any{"id": bbTestID, "start": "2026-12-01T06:00:00Z", "end": "2026-12-01T11:30:00Z"}))
+	if len(other) != 2 || other[0] != a[0] || other[1] != a[1] {
+		t.Errorf("the ids changed with the window: %v then %v", a, other)
+	}
+}
+
+// The recorder keeps data from retainedFrom on. A bucket that reaches back before it is not data from before it, and a stretch before it is
+// not a gap.
+func TestBBCoverageNeverReachesBeforeRetainedFromAndCountsNoGapThere(t *testing.T) {
+	f := newBBFake(t)
+	f.facts = map[string]any{"firstSample": "2026-11-30T20:00:00Z"}
+	f.seriesFn = func(req map[string]any) map[string]any {
+		s := bbEmptied(f.series())
+		start, _ := time.Parse(time.RFC3339, req["start"].(string))
+		end, _ := time.Parse(time.RFC3339, req["end"].(string))
+		s["bucketSeconds"] = 720
+		pts := [][]float64{}
+		if end.Sub(start) > time.Hour { // the first bucket starts 5 minutes before the recording did; the second holds the newest process record
+			pts = [][]float64{{bbMs(time.Date(2026, 11, 30, 19, 55, 0, 0, time.UTC)), 1, 0, 2}, {bbMs(time.Date(2026, 12, 1, 11, 48, 0, 0, time.UTC)), 1, 0, 2}}
+		} else {
+			s["bucketSeconds"] = 5
+		}
+		s["lines"] = []any{map[string]any{"key": "p.cpu", "group": "proc10", "label": "p", "unit": "pct", "points": pts}}
+		return s
+	}
+	proc := bbProcType(t, bbCallMap(t, bbCoverageBridge(f), "blackbox_get_coverage", bbArgsOf(map[string]any{"host": "Recorder A"})))
+	if proc["first"] != "2026-11-30T20:00:00Z" {
+		t.Errorf("first is before the recording began: %v", proc["first"])
+	}
+	// One hole, between the two buckets. Counted from the start of the 24 hours it would be two (the 8 hours before the recording).
+	if proc["gaps"].(float64) != 1 {
+		t.Errorf("gaps: %v", proc["gaps"])
+	}
+}
+
+// A time read from a bucket is the end of the bucket, not its start, so a record that is still being written into a 5 second bucket is
+// not called stale just because the bucket began a little over 5 minutes ago.
+func TestBBCoverageStaleUsesTheBucketEndForBucketAccurateTypes(t *testing.T) {
+	for _, tc := range []struct {
+		startAge time.Duration
+		stale    bool
+		lag      int
+	}{{290 * time.Second, false, 285}, {303 * time.Second, false, 298}, {306 * time.Second, true, 301}} {
+		f := newBBFake(t)
+		f.seriesFn = func(req map[string]any) map[string]any {
+			s := bbEmptied(f.series())
+			start, _ := time.Parse(time.RFC3339, req["start"].(string))
+			end, _ := time.Parse(time.RFC3339, req["end"].(string))
+			pts := [][]float64{}
+			s["bucketSeconds"] = 720
+			if end.Sub(start) <= time.Hour {
+				s["bucketSeconds"] = 5
+				pts = [][]float64{{bbMs(bbClock.Add(-tc.startAge)), 1, 0, 2}}
+			}
+			s["lines"] = []any{map[string]any{"key": "p.cpu", "group": "proc10", "label": "p", "unit": "pct", "points": pts}}
+			return s
+		}
+		proc := bbProcType(t, bbCallMap(t, bbCoverageBridge(f), "blackbox_get_coverage", bbArgsOf(map[string]any{"id": bbTestID})))
+		if proc["stale"] != tc.stale || int(proc["lagSeconds"].(float64)) != tc.lag {
+			t.Errorf("bucket started %v ago: %v", tc.startAge, proc)
+		}
+	}
+}
+
+// A long read that the recorder cut short may hide a data type, so the answer says it was cut short; and a coverage read of an id that was
+// never listed has no name to give, so the name is left out and not an empty string.
+func TestBBCoverageSaysWhenCutShortAndLeavesAnUnknownNameOut(t *testing.T) {
+	f := newBBFake(t)
+	f.seriesFn = func(req map[string]any) map[string]any {
+		s := bbSeriesAt(f, []time.Duration{5 * time.Hour}, []time.Duration{time.Minute})(req)
+		start, _ := time.Parse(time.RFC3339, req["start"].(string))
+		end, _ := time.Parse(time.RFC3339, req["end"].(string))
+		s["truncated"] = end.Sub(start) > time.Hour
+		return s
+	}
+	out := bbCallMap(t, bbCoverageBridge(f), "blackbox_get_coverage", bbArgsOf(map[string]any{"id": bbTestID}))
+	it := out["items"].([]any)[0].(map[string]any)
+	if it["truncated"] != true {
+		t.Errorf("truncated: %v", it["truncated"])
+	}
+	if name, has := it["name"]; has {
+		t.Errorf("a cold cache gave the name %q; it should be left out", name)
+	}
+	if !strings.Contains(out["note"].(string), "truncated") {
+		t.Errorf("the note does not explain truncated: %v", out["note"])
+	}
+}

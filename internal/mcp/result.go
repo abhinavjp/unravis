@@ -128,9 +128,15 @@ var toolShapes = map[string]shape{
 	},
 	"blackbox_get_series": {
 		rows:      "lines",
-		untrusted: []string{"lines[].key", "lines[].label", "processes[].name"},
-		stable:    []string{"start", "end", "bucketSeconds", "intervalSeconds", "samples", "lines", "groups", "processes", "state", "truncated", "read", "note"},
+		untrusted: []string{"hostName", "lines[].key", "lines[].label", "lines[].recordId", "processes[].name", "gaps[].cause"},
+		stable:    []string{"id", "start", "end", "timeZone", "bucketSeconds", "intervalSeconds", "samples", "lines", "groups", "processes", "gaps", "state", "truncated", "read", "note"},
 		hint:      "ask for fewer groups or fewer points",
+	},
+	"blackbox_get_coverage": {
+		rows:      "items",
+		untrusted: []string{"items[].name", "items[].state.label"},
+		stable:    []string{"now", "staleAfterSeconds", "timeZone", "items", "note"},
+		hint:      "ask for one Blackbox with id or host",
 	},
 	"blackbox_list_items": {
 		rows:   "areas",
@@ -179,8 +185,8 @@ var toolShapes = map[string]shape{
 	},
 	"blackbox_get_events": {
 		rows:      "markers",
-		untrusted: []string{"dumps[].name", "dumps[].target", "gaps[].cause", "markers[].kind"},
-		stable:    []string{"start", "end", "eventIds", "dumps", "gaps", "markers", "hostBreaks", "state", "read", "note"},
+		untrusted: []string{"hostName", "dumps[].name", "dumps[].target", "gaps[].cause", "markers[].kind"},
+		stable:    []string{"id", "start", "end", "timeZone", "eventIds", "dumps", "gaps", "markers", "hostBreaks", "state", "read", "note"},
 		hint:      "ask for a shorter window",
 	},
 }
