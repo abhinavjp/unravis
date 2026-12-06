@@ -131,3 +131,11 @@ What the numbers say, stated plainly:
 - **Event split.** `gate-times.mjs` now reports one block per event kind; the combined medians in section 1 mix pull requests (fast gate 350 s) and pushes (197 s), CI pushes (479 s) and nightly (550 s).
 
 Not done yet and why: tree-green (waits for the owner), the fidelity cache and the completeness cache (second wave, with the factory thread), `internal/blackbox` split, narrowing the local lock, Linux weights from measured artifacts (needs a few green runs).
+
+### Round 2 (6 Dec 2026): what landed and what is left
+
+Landed: #701 (`internal/blackbox` split into two `-run` halves, Linux weights from measured seconds), #702 (UI audit green again on both OSes after four independent causes were fixed, none baselined), #703 (e2e on 8 shards with weights from measured seconds: 12 min 06 s to 8 min 36 s wall, shards 6 to 8.5 min), #704 (local lock narrowed: only the 8 packages in `tools/ci/desktop-packages.json` take `desktop-first-instance`; estimated lock time per full Windows shard 0 / 182 / 91 / 2 s against about 450 s of whole-step exclusion each; the list is guarded by `test-desktop-packages.mjs`, which scans every `_test.go`).
+
+Findings: two e2e tests failed once on the first 8-shard run and passed on retry (`bb-charts.spec.ts` "visible width uses binary M4": a Chromium `Network.getResponseBody` "No data found" error; `ui-layout.spec.ts` UIFIX-13a, a pixel-equality check). A re-run of only the failed shard jobs cannot make the verdict job green, because the verdict merges the artifacts of the run it reads; a fresh run (empty commit) was green, so they are flakes, not an effect of shard order. They are not quarantined.
+
+Full CI wall after #701: 466 s on develop. The floor is now Windows `go-tests` (320 to 410 s) and `package` (318 s). Left: refresh the Windows and race weights from `go-timings-*` artifacts, the fidelity and completeness caches (factory thread, #692 owns the fidelity gate), release and verify, tree-green (#699, draft, waits for nachi). A real local measurement of #704 needs a few runs of the local agent.
