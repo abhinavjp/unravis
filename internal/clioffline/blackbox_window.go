@@ -46,7 +46,7 @@ func CutGroups(in []blackbox.Sample, groups []string) []blackbox.Sample {
 		out[i] = blackbox.Sample{V: in[i].V, Run: in[i].Run, Seq: in[i].Seq, T: in[i].T, Missing: in[i].Missing}
 		for _, g := range groups {
 			if cp := groupCopiers[g]; cp != nil {
-				cp(&in[i], &out[i])
+				cp(&in[i], &out[i]) //nolint:gosec // G602: out has the same length as in
 			}
 		}
 	}

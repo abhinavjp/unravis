@@ -73,7 +73,7 @@ func defaultRecordingsFolder() (string, error) {
 	if err != nil {
 		return "", errors.New("no settings copy")
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	b, err := io.ReadAll(io.LimitReader(f, opsMaxConfigBytes))
 	if err != nil {
 		return "", errors.New("no settings copy")

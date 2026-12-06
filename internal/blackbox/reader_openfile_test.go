@@ -30,7 +30,7 @@ func TestDirAccessOpenFileIsUsedForEveryOpenOfTheFolder(t *testing.T) {
 		mu.Lock()
 		opened = append(opened, filepath.Base(path))
 		mu.Unlock()
-		return os.Open(path)
+		return os.Open(path) //nolint:gosec // G304: test opens its own temp file
 	}}
 	b, err := acc.ReadFile(name)
 	if err != nil || string(b) != "{\"v\":1}\n" {
@@ -68,7 +68,7 @@ func TestDirAccessOpenFileErrorIsReturnedAndKeepsContainment(t *testing.T) {
 	}
 	// A name with a separator is refused before the opener is ever asked.
 	called := false
-	acc = DirAccess{Dir: dir, OpenFile: func(p string) (*os.File, error) { called = true; return os.Open(p) }}
+	acc = DirAccess{Dir: dir, OpenFile: func(p string) (*os.File, error) { called = true; return os.Open(p) }} //nolint:gosec // G304: test opens its own temp file
 	if _, err := acc.Open(`..\x.ndjson`); !errors.Is(err, errLinkRefused) || called {
 		t.Errorf("a traversal name reached the opener: err %v, called %v", err, called)
 	}

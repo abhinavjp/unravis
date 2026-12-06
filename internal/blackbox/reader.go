@@ -233,7 +233,7 @@ func (d DirAccess) open(path string) (*os.File, error) {
 	if d.OpenFile != nil {
 		return d.OpenFile(path)
 	}
-	return os.Open(path)
+	return os.Open(path) //nolint:gosec // G304: the recording folder is chosen by the reader, not by a caller
 }
 
 // errLinkRefused is the internal sentinel of a refused link/reparse/non-regular

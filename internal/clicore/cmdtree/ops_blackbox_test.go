@@ -665,11 +665,11 @@ func TestOpsBlackboxRefusesAFolderThatIsALink(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, f := range []string{"manifest.json"} {
-		b, err := os.ReadFile(filepath.Join(fx.dir, f))
+		b, err := os.ReadFile(filepath.Join(fx.dir, f)) //nolint:gosec // G304: test temp folder
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(fx.dir, "inner", f), b, 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(fx.dir, "inner", f), b, 0o600); err != nil { //nolint:gosec // G703: test temp folder
 			t.Fatal(err)
 		}
 	}
