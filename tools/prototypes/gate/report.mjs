@@ -15,11 +15,20 @@ const order = { FAIL: 0, MISSING: 1, UNREPRODUCIBLE: 2, 'TOOLING-ERROR': 3, PASS
 const fig = (label, source) => '<figure><figcaption>' + label + '</figcaption><a href="' + escape(source) + '">' +
   '<img loading="lazy" src="' + escape(source) + '" alt="' + label + ' screenshot"></a></figure>';
 
+const pictureLine = ({ fraction, total }) => 'Picture difference ' + (100 * fraction).toFixed(3) + '% of ' + total + ' pixels';
+
+export function pictureCounts(states) {
+  const checked = states.filter((state) => state.picture?.checked).length;
+  return { checked, failed: states.filter((state) => state.diffs?.some(({ kind }) => kind === 'picture')).length, skipped: states.length - checked };
+}
+
 function metadata(report) {
   const counts = report.summary;
+  const picture = pictureCounts(report.states);
   return counts.states + ' states | PASS ' + counts.pass + ' | FAIL ' + counts.fail + ' | MISSING ' + counts.missing +
     ' | UNREPRODUCIBLE ' + counts.unreproducible + ' | uncovered ' + report.uncoveredControls.length +
     ' | caps ' + report.capsHit.length + ' | TOOLING-ERROR ' + (counts['tooling-error'] ?? 0) +
+    ' | picture ' + picture.checked + ' checked / ' + picture.failed + ' fail / ' + picture.skipped + ' skipped' +
     ' | pairs ' + (counts.pairs ?? 0) + ' | sheets ' + Object.keys(report.sheets ?? {}).length +
     ' | not exercised ' + counts.notExercised.reduce((sum, row) => sum + row.count, 0) +
     (counts.reused !== undefined ? ' | reused ' + counts.reused + ' | recaptured ' + counts.recaptured : '') +
@@ -146,6 +155,7 @@ const deviationHtml = (report) => report.deviations?.length
   : '';
 
 export async function writeReports(directory, report, verdicts) {
+  report.summary.picture = pictureCounts(report.states);
   const sorted = [...report.states].sort((left, right) => (order[left.status] ?? 9) - (order[right.status] ?? 9));
   const skips = (report.summary.controlExclusions ?? []).map(({ name, screen, reason }) => 'not exercised: ' + name + (screen ? ' on ' + screen : '') + ', because ' + reason);
   const coverage = {
@@ -174,7 +184,8 @@ export async function writeReports(directory, report, verdicts) {
       (state.builtReplayFrom ? '<p>Built replay stopped at the same missing step as ' + escape(state.builtReplayFrom) + '.</p>' : '') +
       '<div class="shots">' + Object.entries(state.shots).map(([key, source]) =>
         fig({ proto: 'Prototype', built: 'Built', pair: 'Pair' }[key], source)).join('') + '</div>' +
-      (state.pixel ? '<p>Pixel difference ' + escape(state.pixel.percent.toFixed(2)) + '%</p>' : '') + diffs +
+      (state.pixel ? '<p>Pixel difference ' + escape(state.pixel.percent.toFixed(2)) + '%</p>' : '') +
+      (state.picture?.checked ? '<p>' + escape(pictureLine(state.picture)) + '</p>' : '') + diffs +
       '<div class="verdict"><strong>Verdict</strong> ' + escape(verdict?.verdict || 'Pending') +
       (verdict?.note ? '<p>' + escape(verdict.note) + '</p>' : '') + '</div></article>';
   }).join('\n');
@@ -206,6 +217,7 @@ export async function writeReports(directory, report, verdicts) {
       ...Object.entries(state.shots).map(([key, source]) => '- ' + key + ' ' + source),
       ...state.diffs.map(({ kind, proto, built, severity }) => '- ' + severity + ' · ' + kind +
         '\n  - Prototype ' + JSON.stringify(proto) + '\n  - Built ' + JSON.stringify(built)));
+    if (state.picture?.checked) md.push(pictureLine(state.picture));
     if (state.pixel) md.push('Pixel difference ' + state.pixel.percent.toFixed(2) + '%');
   }
   await Promise.all([

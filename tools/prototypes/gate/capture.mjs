@@ -5,6 +5,7 @@ import { readScreen, runPath, watchBuilt, withPageRetry } from './driver.mjs';
 import { structuralDiff, structuralSignature } from './diff.mjs';
 import { coverDeviations } from './deviations.mjs';
 import { consistencyDiffs } from './consistency.mjs';
+import { pictureDifference, pictureFailure, pictureLimit } from './region.mjs';
 import { loadProto, saveProto } from './cache.mjs';
 import { chromium, contextOptions, digest, forEachConcurrent, imageDependencies, parallelism, prototypePageLimit, sha256, viewports } from './runtime.mjs';
 
@@ -148,6 +149,18 @@ export async function captureState(browser, gate, state, { theme, viewport }, di
   if (built.diagnostics.errors.length) diffs.push(failure('console and page errors', built.diagnostics.errors));
   if (built.diagnostics.requests.length) diffs.push(failure('failed requests', built.diagnostics.requests));
 
+  // The picture check judges only a clean pair: a missing step, a documented limit or an approved deviation already explains any difference.
+  const judge = !proto.result.missing && !built.result.missing && !built.result.unreproducible && !limit && deviations.length === 0;
+  let picture = { checked: false, reason: deviations.length ? 'deviation' : 'not compared' };
+  if (judge) {
+    const { PNG } = images;
+    const limits = gate.pictureLimit ?? pictureLimit;
+    picture = pictureDifference({ PNG, protoImage: PNG.sync.read(proto.image), builtImage: PNG.sync.read(built.image),
+      protoRegions: proto.snapshot.regions, builtRegions: built.snapshot.regions, limit: limits });
+    const failed = pictureFailure(picture, limits);
+    if (failed) diffs.push(failed);
+  }
+
   const protoHash = sha256(proto.image);
   const builtHash = sha256(built.image);
   const imageKey = protoHash + builtHash;
@@ -166,7 +179,7 @@ export async function captureState(browser, gate, state, { theme, viewport }, di
   const status = proto.result.missing || built.result.missing && !limit ? 'MISSING' : built.result.unreproducible && !limit ? 'UNREPRODUCIBLE' :
     diffs.some(({ severity }) => severity === 'FAIL') ? 'FAIL' : 'PASS';
   return { ...common, status, structure: { proto: structuralSignature(proto.snapshot), built: structuralSignature(built.snapshot) },
-    diffs, pixel, shots, diagnostics: built.diagnostics, builtReplayFrom: implementation.replayFrom, protoHash, builtHash, pairHash, timing: timing() };
+    diffs, pixel, picture, shots, diagnostics: built.diagnostics, builtReplayFrom: implementation.replayFrom, protoHash, builtHash, pairHash, timing: timing() };
 }
 
 async function captureJobs(browser, gate, jobs, { lanes, directory, builtUrl, protoCache }, accept) {
