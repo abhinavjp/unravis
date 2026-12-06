@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -38,6 +37,8 @@ const (
 	opCallsPerMin = 12
 	// opMaxOut is the most bytes read from the child. The reader prints at most 2 MiB; the tools lower it (opMaxBytesOut) far below that.
 	opMaxOut = 4 << 20
+	// opMaxErrOut is the most of the error envelope read from stderr.
+	opMaxErrOut = 64 << 10
 	// opMaxBytesOut is passed as --max-bytes-out: an answer must fit the frame budget (FrameBudget counts the structured and the text copy).
 	opMaxBytesOut = 96 << 10
 	// opCallTimeout is the longest a call waits for the child: the reader's own wall cap (60 s) and the longest slot wait, with a margin.
@@ -133,19 +134,27 @@ func runOpReader(ctx context.Context, exe string, args []string) ([]byte, int, e
 	cmd.Stdin = nil
 	out := &limitedBuffer{max: opMaxOut}
 	cmd.Stdout = out
-	cmd.Stderr = io.Discard
+	// The reader prints an answer on stdout and an error envelope (same shape, with "error") on stderr, so both are kept, each capped.
+	errOut := &limitedBuffer{max: opMaxErrOut}
+	cmd.Stderr = errOut
 	cmd.WaitDelay = 2 * time.Second
 	opHide(cmd)
 	err := cmd.Run()
 	if out.cut {
 		return nil, 0, coded(CodeResultTooLarge, "The ops reader printed more than this tool accepts. Narrow the window.")
 	}
+	answer := out.buf
+	if len(bytes.TrimSpace(answer)) == 0 && !errOut.cut {
+		if e := bytes.TrimSpace(errOut.buf); len(e) > 0 && e[0] == '{' {
+			answer = e
+		}
+	}
 	var exit *exec.ExitError
 	switch {
 	case err == nil:
-		return out.buf, 0, nil
+		return answer, 0, nil
 	case errors.As(err, &exit):
-		return out.buf, exit.ExitCode(), nil
+		return answer, exit.ExitCode(), nil
 	case cctx.Err() != nil && ctx.Err() == nil:
 		return nil, 0, coded(CodeDeadlineExceeded, "The ops reader took too long. Narrow the window.")
 	case ctx.Err() != nil:

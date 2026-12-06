@@ -411,10 +411,29 @@ func TestOpRunnerChildHasNothingFromTheCaller(t *testing.T) {
 	}
 }
 
+// The real reader prints an error envelope on stderr and nothing on stdout; the runner must still hand it on, so a refusal is not read as "no answer".
+func TestOpRunnerReadsTheErrorEnvelopeFromStderr(t *testing.T) {
+	self, err := os.Executable()
+	if err != nil {
+		t.Skip(err)
+	}
+	out, exit, err := runOpReader(context.Background(), self, []string{"-test.run=TestOpHelperProcess", "stderr", "ops-helper"})
+	if err != nil || exit != 4 {
+		t.Fatalf("exit %d, %v", exit, err)
+	}
+	if !strings.Contains(string(out), "PERMISSION_DENIED") {
+		t.Errorf("the error envelope was lost: %q", out)
+	}
+}
+
 // TestOpHelperProcess is the child of the test above, not a test of its own.
 func TestOpHelperProcess(t *testing.T) {
 	if len(os.Args) == 0 || os.Args[len(os.Args)-1] != "ops-helper" {
 		t.Skip("child of another test")
+	}
+	if len(os.Args) > 1 && os.Args[len(os.Args)-2] == "stderr" {
+		fmt.Fprint(os.Stderr, `{"operation":"ops.case.list","error":{"code":"PERMISSION_DENIED","message":"x"}}`)
+		os.Exit(4)
 	}
 	var b [1]byte
 	n, err := os.Stdin.Read(b[:])
