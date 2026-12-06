@@ -179,6 +179,13 @@ func csFailure(status int, body []byte) error {
 		return coded(CodeBackendUnavailable, csReasons["cases-unavailable"].text)
 	case http.StatusConflict:
 		return coded(csBusy.code, "This case cannot be read now. It may need attention in the Unravis app.")
+	case http.StatusBadRequest:
+		return coded(CodeInvalidArguments, csReasons["bad-request"].text)
+	case http.StatusGatewayTimeout:
+		return coded(CodeDeadlineExceeded, csReasons["timeout"].text)
+	}
+	if status >= 500 {
+		return coded(CodeInternal, "The case store could not answer. Nothing was changed; open the Unravis app to see why.")
 	}
 	return nil
 }
