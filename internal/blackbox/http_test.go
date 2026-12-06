@@ -2,8 +2,10 @@ package blackbox
 
 import (
 	"encoding/json"
+	"errors"
 	"math"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -346,4 +348,154 @@ func TestHTTPPathPoolWithParentheses(t *testing.T) {
 	if _, _, _, ok := parseHTTPPath(httpQueuePrefix + "NoTerminator"); ok {
 		t.Error("a path without the instance terminator was accepted")
 	}
+}
+
+// The versioned per-application object ("ASP.NET Apps v4.0.30319", Microsoft names versioned categories
+// "ASP.NET Apps vx.xxxxx") reports the same counter on a host where an older ASP.NET owns the generic
+// "ASP.NET Applications" object. Only one value is ever recorded, the generic one first, never a sum.
+// The exact object name is from the Microsoft pattern and a published counter list, not a live host.
+func TestHTTPApplicationQueueVersionedObject(t *testing.T) {
+	const generic = `\ASP.NET Applications(__Total__)\Requests In Application Queue`
+	const versioned = `\ASP.NET Apps v4.0.30319(__Total__)\Requests In Application Queue`
+	if !slices.Contains(httpPaths, versioned) {
+		t.Fatalf("PDH query omits %s", versioned)
+	}
+	nan := math.NaN()
+	for _, tc := range []struct {
+		name     string
+		readings []CounterReading
+		want     string
+	}{
+		{"both objects: generic wins, no sum", []CounterReading{aspnetReading(generic, 3), aspnetReading(versioned, 4)}, `{"applicationQueueRequests":3}`},
+		{"both objects, generic is a real zero: zero wins", []CounterReading{aspnetReading(generic, 0), aspnetReading(versioned, 9)}, `{"applicationQueueRequests":0}`},
+		{"only versioned", []CounterReading{aspnetReading(versioned, 4)}, `{"applicationQueueRequests":4}`},
+		{"only generic", []CounterReading{aspnetReading(generic, 2)}, `{"applicationQueueRequests":2}`},
+		{"generic invalid, versioned valid", []CounterReading{aspnetReading(generic, nan), aspnetReading(versioned, 6)}, `{"applicationQueueRequests":6}`},
+		{"generic status bad, versioned valid", []CounterReading{{Path: generic, Value: 5, OK: true, Status: 2}, aspnetReading(versioned, 7)}, `{"applicationQueueRequests":7}`},
+		{"both invalid", []CounterReading{aspnetReading(generic, nan), aspnetReading(versioned, math.Inf(1))}, `null`},
+		{"versioned genuine zero", []CounterReading{aspnetReading(versioned, 0)}, `{"applicationQueueRequests":0}`},
+		{"other versions and instances are not read", []CounterReading{
+			aspnetReading(`\ASP.NET Apps v2.0.50727(__Total__)\Requests In Application Queue`, 8),
+			aspnetReading(`\ASP.NET Apps v4.0.30319(_LM_W3SVC_1_ROOT_app)\Requests In Application Queue`, 8)}, `null`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			src := &httpFakeSource{paths: nil, readings: tc.readings}
+			g := newHTTPTestGroup(t, src, nil)
+			out, err := g.Collect(time.Unix(1000, 0), 15)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := json.Marshal(out)
+			if err != nil || string(got) != tc.want {
+				t.Errorf("got %s (%v), want %s", got, err, tc.want)
+			}
+			if strings.Contains(string(got), "V4") || strings.Contains(string(got), "x00") {
+				t.Errorf("the internal key leaked into the sample: %s", got)
+			}
+		})
+	}
+}
+
+// A host that lacks part of the http counters still collects and refreshes on what it has (the open itself is
+// TestOpenHTTPWithMissingCounters). The opened source is driven for several rounds, with a process-set change
+// each round, and an HTTP.sys queue that appears later is picked up.
+func TestHTTPOpenedWithMissingCountersCollectsAndRefreshes(t *testing.T) {
+	const app = `\ASP.NET Applications(__Total__)\Requests In Application Queue`
+	const blocked = `\Web Service(_Total)\Current Blocked Async I/O Requests`
+	const total = `\Web Service(_Total)\Total Blocked Async I/O Requests`
+	for _, tc := range []struct {
+		name         string
+		paths        []string
+		readings     []CounterReading
+		wantFirst    string
+		laterPaths   []string // after the first rounds, an HTTP.sys queue appears
+		laterReading []CounterReading
+		wantLater    string
+	}{
+		{"fixed counters only (no HTTP.sys queue yet)", []string{app, blocked, total},
+			[]CounterReading{aspnetReading(app, 1), aspnetReading(blocked, 0), aspnetReading(total, 5)},
+			`{"applicationQueueRequests":1,"blockedAsyncIORequests":0}`,
+			[]string{app, blocked, total, httpPath("pool-a", "CurrentQueueSize")},
+			[]CounterReading{aspnetReading(app, 1), aspnetReading(blocked, 0), aspnetReading(total, 5), httpReading("pool-a", "CurrentQueueSize", 4)},
+			`{"queues":[{"pool":"pool-a","currentQueueSize":4}],"applicationQueueRequests":1,"blockedAsyncIORequests":0,"blockedAsyncIORequestsPerSec":0}`},
+		{"Web Service only", []string{blocked},
+			[]CounterReading{aspnetReading(blocked, 2)},
+			`{"blockedAsyncIORequests":2}`,
+			[]string{blocked, httpPath("pool-a", "CurrentQueueSize")},
+			[]CounterReading{aspnetReading(blocked, 2), httpReading("pool-a", "CurrentQueueSize", 1)},
+			`{"queues":[{"pool":"pool-a","currentQueueSize":1}],"blockedAsyncIORequests":2}`},
+		{"HTTP.sys only", []string{httpPath("pool-a", "CurrentQueueSize")},
+			[]CounterReading{httpReading("pool-a", "CurrentQueueSize", 3)},
+			`{"queues":[{"pool":"pool-a","currentQueueSize":3}]}`,
+			[]string{httpPath("pool-a", "CurrentQueueSize"), httpPath("pool-b", "CurrentQueueSize")},
+			[]CounterReading{httpReading("pool-a", "CurrentQueueSize", 3), httpReading("pool-b", "CurrentQueueSize", 8)},
+			`{"queues":[{"pool":"pool-a","currentQueueSize":3},{"pool":"pool-b","currentQueueSize":8}]}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			src := &httpFakeSource{paths: tc.paths, readings: tc.readings}
+			swapTolerantOpen(t, neverCalled(t), func([]string) (pathCounterSource, error) { return src, nil })
+			created, err := newHTTPGroup(GroupDeps{Cores: 4, ProcessSetChanged: func() bool { return true }})
+			if err != nil {
+				t.Fatal(err)
+			}
+			g := created.(*httpGroup)
+			t.Cleanup(func() { _ = g.Close() })
+			now := time.Unix(1000, 0)
+			collect := func(i int) string {
+				out, err := g.Collect(now.Add(time.Duration(i)*15*time.Second), 15)
+				if err != nil {
+					t.Fatalf("round %d: %v", i, err)
+				}
+				b, _ := json.Marshal(out)
+				return string(b)
+			}
+			if got := collect(0); got != tc.wantFirst {
+				t.Errorf("first round: got %s, want %s", got, tc.wantFirst)
+			}
+			collect(1)
+			collect(2)
+			if src.refreshes != 3 {
+				t.Errorf("refreshes = %d, want one per changed round (3)", src.refreshes)
+			}
+			src.paths, src.readings = tc.laterPaths, tc.laterReading
+			if got := collect(3); got != tc.wantLater {
+				t.Errorf("after the queue appeared: got %s, want %s", got, tc.wantLater)
+			}
+		})
+	}
+}
+
+// A refresh that fails (a real PDH failure) is the group's error and is not swallowed, while a source with
+// no queue counters at all (nothing to refresh) collects on.
+func TestHTTPRefreshErrorIsReportedAndRecovers(t *testing.T) {
+	src := &httpErrRefreshSource{httpFakeSource: httpFakeSource{paths: []string{`\Web Service(_Total)\Current Blocked Async I/O Requests`}}}
+	src.readings = []CounterReading{aspnetReading(`\Web Service(_Total)\Current Blocked Async I/O Requests`, 1)}
+	g, err := newHTTPGroup(GroupDeps{Source: src, Cores: 4, ProcessSetChanged: func() bool { return true }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	src.fail = true
+	if _, err := g.Collect(time.Unix(1000, 0), 15); err == nil {
+		t.Fatal("a failed refresh must be reported")
+	}
+	src.fail = false
+	out, err := g.Collect(time.Unix(1015, 0), 15)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := json.Marshal(out); string(b) != `{"blockedAsyncIORequests":1}` {
+		t.Errorf("after recovery: %s", b)
+	}
+}
+
+type httpErrRefreshSource struct {
+	httpFakeSource
+	fail bool
+}
+
+func (f *httpErrRefreshSource) RefreshInstances() error {
+	if f.fail {
+		return errors.New("refresh failed")
+	}
+	return f.httpFakeSource.RefreshInstances()
 }

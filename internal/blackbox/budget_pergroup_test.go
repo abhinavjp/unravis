@@ -127,7 +127,8 @@ var pgBudgets = map[string]groupBudget{
 	"proc10": {maxBytesPerRound: 11000, maxAllocsPerRound: 33, fake: "fake counter source, fake process list"},
 	// measured 6288 B, 26 allocs
 	"procIO": {maxBytesPerRound: 13000, maxAllocsPerRound: 55, fake: "fake counter source, fake process list"},
-	// measured 3352 B, 21 allocs with the three fixed queue counters (was 2840 B, 15 allocs)
+	// measured 3352 B, 21 allocs with the four fixed queue counters (the three plus the versioned ASP.NET Apps one, read
+	// but folded into one field; was 2840 B, 15 allocs before them)
 	"http": {maxBytesPerRound: 5700, maxAllocsPerRound: 30, fake: "fake counter source"},
 	// measured 5728 B, 23 allocs
 	"iis": {maxBytesPerRound: 11500, maxAllocsPerRound: 46, core: true, fake: "fake counter source, fake process list"},

@@ -7,10 +7,22 @@ import (
 	"time"
 )
 
-// The three application and Web Service counters are machine totals. Keep
-// these paths fixed so they never expand to site or application names.
+// httpAppQueueV4Field is the internal engine key of the version-named
+// counterpart of the application queue counter. It is never an output field:
+// Collect folds it into applicationQueueRequests only when the generic
+// "ASP.NET Applications" counter gave no valid reading, so the two are never
+// summed. The leading NUL cannot start a pool key or a json field.
+const httpAppQueueV4Field = "\x00applicationQueueRequestsV4"
+
+// The application and Web Service counters are machine totals. Keep these paths
+// fixed so they never expand to site or application names. "ASP.NET Apps
+// v4.0.30319" is the versioned per-application object (Microsoft: versioned
+// categories are "ASP.NET Apps vx.xxxxx"); on a host where an older ASP.NET
+// owns the generic "ASP.NET Applications" object it is the one that reports the
+// 4.x applications. Both are optional and read from the same query.
 var httpTotalCounters = []CounterSpec{
 	{Path: `\ASP.NET Applications(__Total__)\Requests In Application Queue`, Field: "applicationQueueRequests", Kind: KindGauge},
+	{Path: `\ASP.NET Apps v4.0.30319(__Total__)\Requests In Application Queue`, Field: httpAppQueueV4Field, Kind: KindGauge},
 	{Path: `\Web Service(_Total)\Current Blocked Async I/O Requests`, Field: "blockedAsyncIORequests", Kind: KindGauge},
 	{Path: `\Web Service(_Total)\Total Blocked Async I/O Requests`, Field: "blockedAsyncIORequestsPerSec", Kind: KindRate},
 }
@@ -164,6 +176,8 @@ func (g *httpGroup) Collect(now time.Time, dt float64) (any, error) {
 	var grp HTTPGroup
 	if v, ok := out["applicationQueueRequests"]; ok {
 		grp.ApplicationQueueRequests = &v
+	} else if v, ok := out[httpAppQueueV4Field]; ok {
+		grp.ApplicationQueueRequests = &v // generic object gave nothing: the versioned one, never both
 	}
 	if v, ok := out["blockedAsyncIORequests"]; ok {
 		grp.BlockedAsyncIORequests = &v

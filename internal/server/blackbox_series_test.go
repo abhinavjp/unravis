@@ -47,6 +47,10 @@ func TestIISQueueCounterSeries(t *testing.T) {
 			t.Errorf("line %d is %s, want aggregate %s before pool rows", i, after.Lines[i].Key, tc.key)
 		}
 	}
+	// A zero here is normal in Integrated pipeline mode: the label must say so in plain words.
+	if line := lineOf(after, "http.applicationQueueRequests"); line == nil || !strings.Contains(line.Label, "0 is normal in Integrated pipeline mode") {
+		t.Errorf("application queue label does not explain zero: %+v", line)
+	}
 }
 
 // fullSample carries a reading in every group the recorder can write.
