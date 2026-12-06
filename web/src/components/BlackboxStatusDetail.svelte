@@ -128,7 +128,7 @@
 :global(.bb-status-pop .result.idle .r-ico) { color: var(--text-2); }
 :global(.bb-status-pop .pop-head) { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-5); border-bottom: 1px solid var(--line); }
 :global(.bb-status-pop .pop-head h2) { font-size: 18px; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
-:global(.bb-status-pop .pop-body) { flex: 1; min-height: 0; overflow: auto; padding: var(--space-5); display: grid; gap: var(--space-5); align-content: start; }
+:global(.bb-status-pop .pop-body) { flex: 1; min-height: 0; overflow: auto; position: relative; padding: var(--space-5); display: grid; gap: var(--space-5); align-content: start; }
 :global(.bb-status-pop .pop-foot) { flex: none; display: grid; gap: var(--space-2); padding: var(--space-3) var(--space-5); border-top: 1px solid var(--line); background: var(--surface); }
 :global(.bb-status-pop .foot-row) { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
 :global(.bb-status-pop .foot-r) { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); }

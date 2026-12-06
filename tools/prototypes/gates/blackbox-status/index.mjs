@@ -163,6 +163,8 @@ export const hooks = {
     }
     // The drive is by mouse: a focus ring that only the scripted (prototype) side shows is not a difference, so drop focus from both pictures.
     await page.evaluate(() => { const a = document.activeElement; if (a && a !== document.body && typeof a.blur === 'function') a.blur(); }).catch(() => {});
+    // The prototype lets focus scroll its whole pop-up (the hidden live-region paragraph lies outside the body's clip), which hides the header and leaves a blank band: a defect of the prototype, not a design. The built is fixed at the source (position: relative on the body). Put the pop-up back to its top in the prototype picture.
+    if (side === 'proto') await page.evaluate(() => { for (let n = document.getElementById('pop'); n; n = n.parentElement) n.scrollTop = 0; window.scrollTo(0, 0); }).catch(() => {});
   },
   // The case card: validation and the saved result depend on what was typed, so its Save is pressed again after each variant.
   repeatFormActions: (screen) => screen.screen === 'case',
