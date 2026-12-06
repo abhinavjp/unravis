@@ -54,11 +54,17 @@ func PurgeSQLQueryText(dir string) error {
 	}
 	failed := false
 	for _, e := range ents {
-		if !IsSQLQueryTextFile(e.Name()) || !e.Type().IsRegular() {
+		if !IsSQLQueryTextFile(e.Name()) {
+			continue
+		}
+		// A matching name that is a link, a junction or a folder is never followed and never deleted, but it is not "gone" either.
+		if !e.Type().IsRegular() {
+			failed = true
 			continue
 		}
 		p := filepath.Join(dir, e.Name())
 		if fi, lerr := os.Lstat(p); lerr != nil || !fi.Mode().IsRegular() {
+			failed = true
 			continue
 		}
 		if os.Remove(p) != nil {

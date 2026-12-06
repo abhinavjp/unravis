@@ -18,7 +18,7 @@ const (
 // saveMongo saves a link in the keeper with a stored password (withLogin) or with none.
 func (h *harness) saveMongo(withLogin bool) string {
 	h.t.Helper()
-	in := audit.ConnectionInput{URI: "mongodb://mongo01.example.test:27017", AuthSource: "admin", TLSMode: "system"}
+	in := audit.ConnectionInput{URI: "mongodb://127.0.0.1:27017", AuthSource: "admin", TLSMode: "system"}
 	if withLogin {
 		in.Username, in.Password = savedMongoUser, savedMongoSecret
 	}
@@ -120,5 +120,21 @@ func TestMongoHandoverSavedIsSeparateFromSQL(t *testing.T) {
 	}
 	if d, err := takeAs(helper, sqlHo.ID); err != nil || d.Password != sqlSecret {
 		t.Fatalf("the SQL ticket was spent by a wrong take: %v", err)
+	}
+}
+
+func TestMongoHandoverSavedRefusesAnotherServer(t *testing.T) {
+	h := newHarness(t, nil)
+	for _, uri := range []string{"mongodb://mongo01.example.test:27017", "mongodb://127.0.0.1:27017,db2.example.test:27017", "mongodb+srv://127.0.0.1"} {
+		rec, err := NewMongoStore(h.client).Remember("remote", audit.ConnectionInput{URI: uri, Username: savedMongoUser, Password: savedMongoSecret, AuthSource: "admin", TLSMode: "system"}, "events", true)
+		if err != nil {
+			continue // the store itself may refuse this form
+		}
+		if _, err := NewMongoStore(h.client).HandoverSaved(context.Background(), rec.ID); err == nil {
+			t.Fatalf("%s: a saved link naming another server was handed over", uri)
+		}
+	}
+	if got := h.backend.secretHandovers().held(); got != 0 {
+		t.Fatalf("a refusal kept %d", got)
 	}
 }

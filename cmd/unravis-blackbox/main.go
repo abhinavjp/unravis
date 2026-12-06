@@ -564,7 +564,7 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 			text += " The recorder is stopped; the change applies at its next start."
 		}
 		extra := map[string]any{"change": res.Line, "restarted": res.Restarted}
-		if changesSQLService(op.Verb) {
+		if changesSQLService(op) {
 			sqlRestarted, note := restartSQLAfterSettingChange(d, paths.ConfigPath)
 			extra["sqlRestarted"] = sqlRestarted
 			if note != "" {

@@ -584,8 +584,8 @@ func TestPurgeSQLQueryTextOnlyExactNames(t *testing.T) {
 	if err := os.Symlink(outside, filepath.Join(dir, "bb-sqlq-20261206-12.ndjson")); err == nil {
 		linked = true
 	}
-	if err := PurgeSQLQueryText(dir); err != nil {
-		t.Fatal(err)
+	if err := PurgeSQLQueryText(dir); err == nil {
+		t.Fatal("a matching folder (or link) was skipped, so the purge must say that text may remain")
 	}
 	for _, n := range gone {
 		if _, err := os.Lstat(filepath.Join(dir, n)); !errors.Is(err, os.ErrNotExist) {
@@ -619,5 +619,41 @@ func TestPurgeSQLQueryTextOnlyExactNames(t *testing.T) {
 		if _, err := os.Lstat(victim); err != nil {
 			t.Fatal("a linked folder was followed")
 		}
+	}
+}
+
+// Query text switched off while the SQL service runs: the kept text is deleted, the service is stopped and started so it stops
+// sampling, and nothing else in the folder is touched. With text still on, nothing happens.
+func TestDropKeptTextAfterOff(t *testing.T) {
+	g := newSQLRig(t)
+	if err := g.m.InstallSQL(g.cfg, g.configPath()); err != nil {
+		t.Fatal(err)
+	}
+	dir := g.sqlDir()
+	text := filepath.Join(dir, "bb-sqlq-20261206-10.ndjson")
+	sample := filepath.Join(dir, "bb-sql-20261206-10.ndjson")
+	for _, p := range []string{text, sample} {
+		if err := os.WriteFile(p, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	on := g.cfg
+	on.SQL = &SQLSettings{Profile: SQLProfileDeep, QueryText: true}
+	if err := g.m.DropKeptTextAfterOff(on, "", true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(text); err != nil {
+		t.Fatal("text was deleted while it is still on")
+	}
+	off := g.cfg
+	off.SQL = &SQLSettings{Profile: SQLProfileDeep}
+	if err := g.m.DropKeptTextAfterOff(off, "", true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(text); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("kept text was not deleted after it was switched off")
+	}
+	if _, err := os.Stat(sample); err != nil {
+		t.Fatal("a numbers file was deleted")
 	}
 }

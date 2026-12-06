@@ -1259,3 +1259,41 @@ func (m *SQLManager) waitSQL(want SvcState, within time.Duration) error {
 		m.Env.Sleep(step)
 	}
 }
+
+// DropKeptTextAfterOff is called after settings were saved with query text off. It deletes the kept text (also in the previous folder
+// when the folder moved) and, when the SQL service runs and text was on before, stops and starts it so it stops sampling statement
+// text at once. Best effort: the caller reports a failure in plain words and the settings stay saved. It never reads or names a file.
+func (m *SQLManager) DropKeptTextAfterOff(cfg Config, oldFolder string, wasOn bool) error {
+	if on, _ := cfg.SQLQueryText(); on {
+		return nil
+	}
+	var failed error
+	dirs := []string{SQLDataDir(cfg.Folder)}
+	if oldFolder != "" && !samePath(oldFolder, cfg.Folder) {
+		dirs = append(dirs, SQLDataDir(oldFolder))
+	}
+	if wasOn && m.Svc != nil {
+		if st, err := m.Svc.State(SQLServiceName); err == nil && (st == SvcRunning || st == SvcStartPending) {
+			if err := m.Svc.Stop(SQLServiceName); err != nil {
+				failed = err
+			} else if err := m.waitSQL(SvcStopped, 30*time.Second); err != nil {
+				failed = err
+			}
+			for _, d := range dirs {
+				if err := PurgeSQLQueryText(d); err != nil {
+					failed = err
+				}
+			}
+			if err := m.Svc.Start(SQLServiceName); err != nil && failed == nil {
+				failed = err
+			}
+			return failed
+		}
+	}
+	for _, d := range dirs {
+		if err := PurgeSQLQueryText(d); err != nil {
+			failed = err
+		}
+	}
+	return failed
+}

@@ -3,6 +3,7 @@ package keeper
 import (
 	"context"
 	"encoding/json"
+	"net/netip"
 	"strings"
 	"unicode/utf8"
 
@@ -135,6 +136,39 @@ func (b *Backend) secretHandoverRevoke(_ context.Context, c *Call) (any, error) 
 	return map[string]bool{"ok": true}, nil
 }
 
+var errMongoHandoverNotLocal = &WireError{Code: CodeInvalid, Message: "The Blackbox reads MongoDB on this PC only, and this saved link names another server."}
+
+// mongoHandoverLocal is true when uri names exactly one host:port, not mongodb+srv://, and that host is this PC (localhost or an IPv4
+// loopback address). The same rule the app applies before it asks for the hand-over.
+func mongoHandoverLocal(uri string) bool {
+	rest := strings.TrimSpace(uri)
+	lower := strings.ToLower(rest)
+	switch {
+	case strings.HasPrefix(lower, "mongodb+srv://"):
+		return false
+	case strings.HasPrefix(lower, "mongodb://"):
+		rest = rest[len("mongodb://"):]
+	}
+	if i := strings.IndexAny(rest, "/?#"); i >= 0 {
+		rest = rest[:i]
+	}
+	if i := strings.LastIndex(rest, "@"); i >= 0 {
+		rest = rest[i+1:]
+	}
+	if rest == "" || strings.Contains(rest, ",") {
+		return false
+	}
+	host := rest
+	if i := strings.LastIndex(rest, ":"); i > strings.LastIndex(rest, "]") {
+		host = rest[:i]
+	}
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	a, err := netip.ParseAddr(host)
+	return err == nil && a.Is4() && a.IsLoopback()
+}
+
 var errMongoHandoverNoLogin = &WireError{Code: CodeInvalid, Message: "This saved MongoDB link has no stored sign-in the Blackbox can use. Enter the sign-in details instead."}
 
 // mongoHandover keeps the stored sign-in of a saved MongoDB link for the Blackbox helper and answers with the one-time id only. The
@@ -144,7 +178,7 @@ func (b *Backend) mongoHandover(_ context.Context, c *Call) (any, error) {
 	if err := c.Decode(&a); err != nil {
 		return nil, err
 	}
-	c.Record = "mongo"
+	c.Record = "mongo:" + a.ID // the saved link's id only, never a name or a value
 	session, ok := handoverSession(c)
 	if !ok {
 		return nil, &WireError{Code: CodeRefused, Message: "The key keeper could not tell which Windows session is asking."}
@@ -155,6 +189,11 @@ func (b *Backend) mongoHandover(_ context.Context, c *Call) (any, error) {
 	}
 	if !rec.HasCredentials {
 		return nil, errMongoHandoverNoLogin
+	}
+	// The recorder reads MongoDB on this PC only, so the keeper checks the address itself, on the same record the password comes from:
+	// a link edited after the app looked at it cannot send its password to another host.
+	if !mongoHandoverLocal(rec.URI) {
+		return nil, errMongoHandoverNotLocal
 	}
 	in, err := b.mongoResolve(audit.ConnectionInput{
 		URI: rec.URI, Username: rec.Username, AuthSource: rec.AuthSource, TLSMode: rec.TLSMode, CACertificate: rec.CACertificate,
