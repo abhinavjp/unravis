@@ -1,7 +1,19 @@
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { FactoryError, findRoot, parseArgs, parseJson, requireValid } from './lib/cli-util.mjs';
 import * as state from './lib/state.mjs';
 import { addEntry, readLedger, reportLedger } from './lib/ledger.mjs';
+
+// Standalone scripts that own their arguments: `factory queue`, `factory sync`, `factory auto-start`, `factory sweep`.
+const scripts = { queue: 'queue.mjs', sync: 'sync.mjs', 'auto-start': 'auto-start.mjs', sweep: 'sweep/sweep.mjs' };
+
+function runScript(command, args) {
+  const file = fileURLToPath(new URL(scripts[command], import.meta.url));
+  const result = spawnSync(process.execPath, [file, ...args], { stdio: 'inherit' });
+  if (result.error) throw new FactoryError(`Cannot run ${scripts[command]}: ${result.error.message}`);
+  process.exitCode = result.status ?? 2;
+}
 
 const commands = {
   init: [[1], { title: 'value' }, ([item], values, root) => state.init(root, item, values.title)],
@@ -129,6 +141,7 @@ function main(args) {
   const leading = args[0] === '--root' ? args.splice(0, 2)
     : args[0]?.startsWith('--root=') ? args.splice(0, 1) : [];
   const command = args.shift();
+  if (Object.hasOwn(scripts, command)) return runScript(command, [...leading, ...args]);
   if (command === 'ledger') return ledger(args.shift(), [...leading, ...args]);
   args.unshift(...leading);
   if (command === 'status' || command === 'validate') return inspectStates(command, args);
