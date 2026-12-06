@@ -81,6 +81,7 @@ jobs:
     permissions:
       contents: read
       actions: read # impact-base.mjs and tree-green.mjs read previous runs
+      pull-requests: read # tree-green.mjs reads the merged PR of a PR proof's head commit
     outputs:
       code: ${{ steps.filter.outputs.code }}
       selected: ${{ steps.impact.outputs.selected }}
@@ -565,6 +566,7 @@ jobs:
     permissions:
       contents: read
       actions: read # re-verify the source proof and read failed job logs for the scope audit
+      pull-requests: read # re-verify the merged PR of a PR proof's head commit
     env:
       CHANGES: ${{ needs.changes.result }}
       CODE: ${{ needs.changes.outputs.code }}

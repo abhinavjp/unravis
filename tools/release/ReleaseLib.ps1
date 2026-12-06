@@ -1043,6 +1043,17 @@ function Get-CiEvidenceJson([string]$Repo, [string]$Path) {
     return $result.Json
 }
 
+# The PRs GitHub associates with a commit, kept as a list: an empty answer is a valid "none", not a read failure.
+# Returns $null when the answer cannot be read or is not a JSON list.
+function Get-CiCommitPulls([string]$Repo, [string]$Sha) {
+    if ($Sha -cnotmatch '^[0-9a-f]{40}\z') { return $null }
+    try { $result = Invoke-GhApi @("repos/$Repo/commits/$Sha/pulls?per_page=100") } catch { return $null }
+    if (-not $result.Ok -or [string]::IsNullOrWhiteSpace($result.Text)) { return $null }
+    try { $list = $result.Text | ConvertFrom-Json -NoEnumerate } catch { return $null }
+    if ($list -isnot [array]) { return $null }
+    return ,$list
+}
+
 function Get-CiTreeProof([string]$Repo, [string]$Run) {
     $list = Get-CiEvidenceJson $Repo "actions/runs/$Run/artifacts?name=tree-proof&per_page=100"
     if ($list.artifacts -isnot [array] -or $list.total_count -ne $list.artifacts.Count) { throw "CI run $Run returned an invalid artifact list." }
@@ -1181,18 +1192,28 @@ function Get-CiReuseEvidence([string]$Root, [string]$Repo, [string]$Run, [string
             throw "Full CI run $source has a different or missing PR head repository or an invalid head SHA."
         }
         $repoId = $runInfo.repository.id
-        $requests = $runInfo.pull_requests
         $branch = $runInfo.head_branch
         $promotionError = "Full CI run $source does not identify a same-repository promotion PR into master."
         if ($branch -isnot [string] -or ($branch -cne 'develop' -and $branch -cnotmatch '^promote/[0-9a-f]{7,40}\z') -or
             -not [object]::Equals($runInfo.repository.full_name, $Repo) -or
-            ($repoId -isnot [int] -and $repoId -isnot [long]) -or $repoId -lt 1 -or $requests -isnot [array] -or $requests.Count -eq 0) {
+            ($repoId -isnot [int] -and $repoId -isnot [long]) -or $repoId -lt 1) {
             throw $promotionError
         }
+        # GitHub empties the run's pull_requests once the PR merges, and reuse is checked after the merge, so read the
+        # PRs of the head commit instead. The base SHA is bound by the commit's first parent and the merge-tree recompute below.
+        $pulls = Get-CiCommitPulls $Repo ([string]$runInfo.head_sha)
+        if ($null -eq $pulls) { throw "Full CI run $source could not read the promotion PR for its head commit." }
+        if ($pulls.Count -ge 100) { throw $promotionError }
+        $requests = @($pulls | Where-Object { $null -ne $_ -and [object]::Equals($_.head.sha, $runInfo.head_sha) })
+        if ($requests.Count -eq 0) { throw $promotionError }
         foreach ($pr in $requests) {
-            if (-not [object]::Equals($pr.base.ref, 'master') -or -not [object]::Equals($pr.base.sha, $original.base) -or
+            $merged = $pr.merged_at
+            $parsed = [datetimeoffset]::MinValue
+            $mergedOk = $merged -is [datetime] -or $merged -is [datetimeoffset] -or
+                ($merged -is [string] -and [datetimeoffset]::TryParse($merged, [ref]$parsed))
+            if (-not $mergedOk -or -not [object]::Equals($pr.base.ref, 'master') -or
                 -not [object]::Equals($pr.base.repo.id, $repoId) -or -not [object]::Equals($pr.head.ref, $branch) -or
-                -not [object]::Equals($pr.head.sha, $runInfo.head_sha) -or -not [object]::Equals($pr.head.repo.id, $repoId)) {
+                -not [object]::Equals($pr.head.repo.id, $repoId)) {
                 throw $promotionError
             }
         }

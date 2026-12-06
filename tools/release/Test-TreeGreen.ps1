@@ -116,12 +116,16 @@ try {
         return ''
     }
 
+    # The shape of GET /repos/{repo}/commits/{sha}/pulls after the merge (live: PR 653, run 47056372326).
     function New-PromotionPr([string]$HeadSha, [string]$HeadRef = 'develop') {
         return @{
+            merged_at = '2026-12-06T10:00:00Z'
             base = @{ ref = 'master'; sha = $base; repo = @{ id = $repository.id } }
             head = @{ ref = $HeadRef; sha = $HeadSha; repo = @{ id = $repository.id } }
         }
     }
+
+    function Get-PullsPath([string]$Sha) { return "repos/$Repo/commits/$Sha/pulls?per_page=100" }
 
     function Reset-Fixtures([switch]$Promote) {
         $script:proofs = @{ '42' = $receipt.Clone(); '41' = $full.Clone() }
@@ -133,12 +137,17 @@ try {
             "repos/$Repo/actions/runs/41" = $sourceRun.Clone()
             "repos/$Repo/git/commits/$($full.commit)" = $sourceCommit
         }
-        $script:api[$sourcePath].pull_requests = @((New-PromotionPr $head))
+        # Live runs carry an empty pull_requests array once their PR has merged; the PR comes from the commit lookup.
+        $script:api[$sourcePath].pull_requests = @()
+        $script:pullsPath = Get-PullsPath $head
+        $script:api[$script:pullsPath] = @((New-PromotionPr $head))
         if ($Promote) {
             $script:proofs['41'].commit = $promoteMerge
             $script:api[$sourcePath].head_branch = $promoteBranch
             $script:api[$sourcePath].head_sha = $promoteHead
-            $script:api[$sourcePath].pull_requests = @((New-PromotionPr $promoteHead $promoteBranch))
+            $script:api.Remove($script:pullsPath)
+            $script:pullsPath = Get-PullsPath $promoteHead
+            $script:api[$script:pullsPath] = @((New-PromotionPr $promoteHead $promoteBranch))
             $script:api["repos/$Repo/git/commits/$promoteMerge"] = @{
                 sha = $promoteMerge; tree = @{ sha = $tree }; parents = @(@{ sha = $base }, @{ sha = $promoteHead })
             }
@@ -169,7 +178,7 @@ try {
     if ($evidence.ciReusedFrom -ne '41') { throw 'Release should accept an omitted triggering_actor.' }
     Write-Host 'ok   release accepts an omitted triggering_actor'
     $script:api[$sourcePath].head_branch = "promote/$head"
-    $script:api[$sourcePath].pull_requests[0].head.ref = "promote/$head"
+    $script:api[$script:pullsPath][0].head.ref = "promote/$head"
     $evidence = Wait-CiGreen $commit 0 $root
     if ($evidence.ciReusedFrom -ne '41') { throw 'Release should accept a full SHA suffix.' }
     Write-Host 'ok   release accepts a full SHA suffix'
@@ -197,53 +206,97 @@ try {
     $script:api[$sourcePath].triggering_actor = @(@{ login = 'fixture' })
     Assert-Refuses 'release rejects a malformed triggering actor' "owner's login"
 
+    $noPromotion = 'does not identify a same-repository promotion PR'
     foreach ($branch in 'feature/x', 'promote/abc123g', 'promote/ABC1234', 'promote/abc123', ('promote/' + ('a' * 41)), 'Develop') {
         Reset-Fixtures -Promote
         $script:api[$sourcePath].head_branch = $branch
-        $script:api[$sourcePath].pull_requests[0].head.ref = $branch
-        Assert-Refuses "release rejects ineligible head branch $branch" 'promotion PR'
+        $script:api[$script:pullsPath][0].head.ref = $branch
+        Assert-Refuses "release rejects ineligible head branch $branch" $noPromotion
     }
+    # After the merge GitHub's PR base SHA is not reliable; the first parent and the merge-tree recompute bind the base.
     Reset-Fixtures -Promote
-    $script:api[$sourcePath].pull_requests[0].base.sha = $ancestor
-    Assert-Refuses 'release rejects a promote branch with a mismatched PR base SHA' 'promotion PR'
+    $script:api[$script:pullsPath][0].base.sha = $ancestor
+    $evidence = Wait-CiGreen $commit 0 $root
+    if ($evidence.ciReusedFrom -ne '41') { throw 'Release should not compare the PR base SHA.' }
+    Write-Host 'ok   release does not compare the PR base SHA'
+    Reset-Fixtures
+    $otherSha = New-PromotionPr $ancestor
+    $otherSha.base.ref = 'other-base'
+    $script:api[$script:pullsPath] = @((New-PromotionPr $head), $otherSha)
+    $evidence = Wait-CiGreen $commit 0 $root
+    if ($evidence.ciReusedFrom -ne '41') { throw 'Release should ignore PRs for other head SHAs.' }
+    Write-Host 'ok   release ignores PRs for other head SHAs'
 
     Reset-Fixtures
-    $script:api[$sourcePath].pull_requests[0].base.ref = 'other-base'
-    Assert-Refuses 'release rejects a non-master base with the same commit and tree' 'promotion PR'
+    $script:api[$script:pullsPath][0].base.ref = 'other-base'
+    Assert-Refuses 'release rejects a non-master base with the same commit and tree' $noPromotion
     Reset-Fixtures
     $otherBase = New-PromotionPr $head
     $otherBase.base.ref = 'other-base'
-    $script:api[$sourcePath].pull_requests += $otherBase
-    Assert-Refuses 'release rejects conflicting PR entries' 'promotion PR'
+    $script:api[$script:pullsPath] = @((New-PromotionPr $head), $otherBase)
+    Assert-Refuses 'release rejects conflicting PR entries' $noPromotion
     Reset-Fixtures
-    $script:api[$sourcePath].pull_requests[0].head.ref = 'feature'
-    Assert-Refuses 'release rejects a PR head ref that differs from the run head branch' 'promotion PR'
+    $script:api[$script:pullsPath][0].head.ref = 'feature'
+    Assert-Refuses 'release rejects a PR head ref that differs from the run head branch' $noPromotion
     Reset-Fixtures
-    $script:api[$sourcePath].pull_requests = @()
-    Assert-Refuses 'release rejects an empty pull request list' 'promotion PR'
+    $script:api[$script:pullsPath] = @()
+    Assert-Refuses 'release rejects a head commit with no PR' $noPromotion
     Reset-Fixtures
-    $script:api[$sourcePath].Remove('pull_requests')
-    Assert-Refuses 'release rejects a missing pull request list' 'promotion PR'
+    $script:api[$sourcePath].pull_requests = @((New-PromotionPr $head))
+    $script:api[$script:pullsPath] = @()
+    Assert-Refuses 'release ignores a valid PR left in the run pull_requests when the lookup finds none' $noPromotion
     Reset-Fixtures
-    $script:api[$sourcePath].pull_requests[0].base.sha = $ancestor
-    Assert-Refuses 'release rejects a mismatched PR base SHA' 'promotion PR'
+    $script:api[$script:pullsPath][0].head.sha = $ancestor
+    Assert-Refuses 'release rejects a PR whose head SHA differs from the run' $noPromotion
+    Reset-Fixtures
+    $script:api[$script:pullsPath][0].merged_at = $null
+    Assert-Refuses 'release rejects a PR that is not merged' $noPromotion
+    Reset-Fixtures
+    $script:api[$script:pullsPath][0].merged_at = 'soon'
+    Assert-Refuses 'release rejects a PR merge time that is not a time' $noPromotion
+    Reset-Fixtures
+    $unmerged = New-PromotionPr $head
+    $unmerged.merged_at = $null
+    $script:api[$script:pullsPath] = @((New-PromotionPr $head), $unmerged)
+    Assert-Refuses 'release rejects a second matching PR that is not merged' $noPromotion
+    Reset-Fixtures
+    $script:api[$script:pullsPath] = @(1..100 | ForEach-Object { New-PromotionPr $head })
+    Assert-Refuses 'release rejects a PR list that may be truncated' $noPromotion
+    Reset-Fixtures
+    $script:api[$script:pullsPath] = @{ message = 'not a list' }
+    Assert-Refuses 'release rejects a PR lookup answer that is not a list' 'could not read the promotion PR'
+    Reset-Fixtures
+    $script:api[$script:pullsPath] = $null
+    Assert-Refuses 'release rejects a failed PR lookup' 'could not read the promotion PR'
+    Reset-Fixtures
+    $script:api[$sourcePath].pull_requests = @((New-PromotionPr $head))
+    $script:api[$script:pullsPath] = $null
+    Assert-Refuses 'release does not fall back to the run pull_requests when the PR lookup fails' 'could not read the promotion PR'
     Reset-Fixtures
     $script:api[$sourcePath].head_sha = $merge
-    Assert-Refuses 'release rejects a run SHA that differs from the PR head SHA' 'promotion PR'
+    $script:api[(Get-PullsPath $merge)] = @((New-PromotionPr $head))
+    Assert-Refuses 'release rejects a run SHA that differs from the PR head SHA' $noPromotion
     Reset-Fixtures
-    $script:api[$sourcePath].pull_requests[0].base.repo.id = 999
-    Assert-Refuses 'release rejects a mismatched PR base repository ID' 'promotion PR'
+    $script:api[$script:pullsPath][0].base.repo.id = 999
+    Assert-Refuses 'release rejects a mismatched PR base repository ID' $noPromotion
     Reset-Fixtures
-    $script:api[$sourcePath].pull_requests[0].head.repo.id = 999
-    Assert-Refuses 'release rejects a mismatched PR head repository ID' 'promotion PR'
+    $script:api[$script:pullsPath][0].head.repo.id = 999
+    Assert-Refuses 'release rejects a mismatched PR head repository ID' $noPromotion
+    Reset-Fixtures
+    $script:api[$script:pullsPath][0].head.repo = $null
+    Assert-Refuses 'release rejects a PR whose head repository is gone' $noPromotion
+    Reset-Fixtures
+    $script:api[$script:pullsPath][0].base.repo.id = 999
+    $script:api[$script:pullsPath][0].head.repo.id = 999
+    Assert-Refuses 'release rejects a PR into master from another repository' $noPromotion
     Reset-Fixtures
     $script:api[$sourcePath].repository = @{ id = 999; full_name = $Repo }
-    Assert-Refuses 'release requires both PR repository IDs to match the run repository' 'promotion PR'
+    Assert-Refuses 'release requires both PR repository IDs to match the run repository' $noPromotion
 
     Reset-Fixtures
     $script:proofs['41'].commit = $forged
     $script:api[$sourcePath].head_sha = $otherHead
-    $script:api[$sourcePath].pull_requests = @((New-PromotionPr $otherHead))
+    $script:api[(Get-PullsPath $otherHead)] = @((New-PromotionPr $otherHead))
     $script:api["repos/$Repo/git/commits/$forged"] = @{ sha = $forged; tree = @{ sha = $tree }; parents = @(@{ sha = $base }, @{ sha = $otherHead }) }
     Assert-Refuses 'release rejects a forged PR merge with API-consistent metadata' 'different recomputed PR merge tree'
     Reset-Fixtures
@@ -252,7 +305,7 @@ try {
     Reset-Fixtures
     $missingHead = 'd' * 40
     $script:api[$sourcePath].head_sha = $missingHead
-    $script:api[$sourcePath].pull_requests = @((New-PromotionPr $missingHead))
+    $script:api[(Get-PullsPath $missingHead)] = @((New-PromotionPr $missingHead))
     $script:api["repos/$Repo/git/commits/$merge"] = @{ sha = $merge; tree = @{ sha = $tree }; parents = @(@{ sha = $base }, @{ sha = $missingHead }) }
     Assert-Refuses 'release rejects missing PR history' 'could not be fetched or recomputed'
 

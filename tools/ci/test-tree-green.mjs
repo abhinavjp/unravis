@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmdirSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { findProof, heavyJobs, makeProof, mergePullRequest } from './tree-green.mjs'
+import { disabledSwitch, findProof, heavyJobs, makeProof, mergePullRequest } from './tree-green.mjs'
 
 const now = Date.parse('2026-12-06T12:00:00Z')
 const hour = 3600_000
@@ -31,14 +31,16 @@ assert.deepEqual(Object.keys(full.jobs).sort(), [...heavyJobs, 'changes', 'linux
 
 const head = 'a'.repeat(40)
 const repo = { id: 123, full_name: 'fixture/unravis', owner: { login: 'fixture' } }
+// The shape of GET /repos/{repo}/commits/{sha}/pulls after the merge (live: PR 653, run 47056372326).
 const promotion = (headSha, baseSha, branch = 'develop') => ({
+  merged_at: new Date(now - hour).toISOString(),
   base: { ref: 'master', sha: baseSha, repo: { id: repo.id } },
   head: { ref: branch, sha: headSha, repo: { id: repo.id } },
 })
 const run = {
   id: 42, run_attempt: 1, path: '.github/workflows/ci.yml', event: 'pull_request',
   status: 'completed', conclusion: 'success', head_sha: head, created_at: new Date(now - 2 * hour).toISOString(),
-  head_branch: 'develop', repository: repo, head_repository: repo, pull_requests: [promotion(head, base)],
+  head_branch: 'develop', repository: repo, head_repository: repo, pull_requests: [],
   actor: { login: 'Fixture' },
 }
 const commit = { sha: source.commit, tree: { sha: tree }, parents: [{ sha: base }, { sha: head }] }
@@ -48,6 +50,7 @@ const api = {
   proof: async () => full,
   run: async () => run,
   commit: async () => commit,
+  pullsForCommit: async sha => sha === head ? [promotion(head, base)] : [],
   mergeTree: () => tree,
 }
 const lookup = (context = {}, adapter = {}, verifyId) => findProof({ ...current, ...context }, { ...api, ...adapter }, now, verifyId)
@@ -59,11 +62,16 @@ const no = async (name, context, adapter, verifyId, reason) => {
   if (reason) assert.match(result.reason, reason, name)
 }
 assert.deepEqual(await lookup(), { reuse: true, proof_run: '42', tree })
+{
+  const asked = []
+  await lookup({}, { pullsForCommit: async sha => { asked.push(sha); return api.pullsForCommit(sha) } })
+  assert.deepEqual(asked, [head], 'a PR proof looks up the PRs of the run head SHA')
+}
 assert.equal((await lookup({}, {}, '42')).proof_run, '42', 'verify accepts the named run')
 await no('run head must match the PR head even when it is the merge SHA', {}, { run: async () => ({ ...run, head_sha: source.commit }) }, '42', /promotion PR/)
 const masterSource = { ...full, event: 'push', ref: 'refs/heads/master' }
 const pushRun = { ...run, event: 'push', head_branch: 'master', head_sha: source.commit, pull_requests: [] }
-const pushApi = { runs: async () => [pushRun], run: async () => pushRun, proof: async () => masterSource }
+const pushApi = { runs: async () => [pushRun], run: async () => pushRun, proof: async () => masterSource, pullsForCommit: async () => { throw new Error('master push must not look up PRs') } }
 assert.equal((await lookup({}, pushApi)).reuse, true, 'master push lookup does not need PR metadata')
 assert.equal((await lookup({}, pushApi, '42')).reuse, true, 'master push verification does not need PR metadata')
 await no('a master push rerun cannot attest attempt one', {}, { ...pushApi, run: async () => ({ ...pushRun, run_attempt: 2 }) }, '42')
@@ -166,24 +174,34 @@ assert.equal((await lookup({}, two({ workflow_sha256: 'f'.repeat(64), commit: '0
     const promoteCommit = git('commit-tree', checkedTree, '-p', lintBase, '-p', promoteHead, '-m', 'promotion PR test merge')
     const forgedCommit = git('commit-tree', checkedTree, '-p', lintBase, '-p', changedHead, '-m', 'other test merge')
     gitAt(scratch, 'clone', '-q', '--depth', '1', pathToFileURL(origin).href, checkout)
-    const check = async (head, commit, overrides = {}, verifyId = '42') => lookup({ base: lintBase, tree: checkedTree }, {
+    const check = async (head, commit, overrides = {}, verifyId = '42') => {
+      const { pulls = [promotion(head, lintBase)], ...fields } = overrides
+      return lookup({ base: lintBase, tree: checkedTree }, {
       proof: async () => ({ ...full, base: lintBase, tree: checkedTree, commit }),
-      run: async () => ({ ...run, head_sha: head, pull_requests: [promotion(head, lintBase)], ...overrides }),
+      run: async () => ({ ...run, head_sha: head, ...fields }),
+      pullsForCommit: async sha => {
+        if (typeof pulls === 'function') return pulls(sha)
+        return sha === head ? pulls : []
+      },
       commit: async sha => ({
         sha, tree: { sha: git('rev-parse', `${sha}^{tree}`) },
         parents: git('show', '-s', '--format=%P', sha).split(' ').map(sha => ({ sha })),
       }),
       mergeTree: (base, head) => mergePullRequest(base, head, checkout),
     }, verifyId || undefined)
+    }
     gitAt(checkout, 'config', 'merge.renames', 'false')
     assert.equal((await check(genuineHead, genuineCommit)).reuse, true, 'a develop promotion is verified from a shallow checkout with local rename detection disabled')
-    const withBranch = branch => ({ head_branch: branch, pull_requests: [promotion(promoteHead, lintBase, branch)] })
+    const withBranch = branch => ({ head_branch: branch, pulls: [promotion(promoteHead, lintBase, branch)] })
     const ownerPromotion = { ...withBranch(promoteBranch), triggering_actor: { login: 'FIXTURE' } }
-    const promotePR = ownerPromotion.pull_requests[0]
+    const promotePR = ownerPromotion.pulls[0]
     for (const verifyId of ['42', null]) {
       assert.equal((await check(promoteHead, promoteCommit, ownerPromotion, verifyId)).reuse, true, 'the owner can promote from promote/abc1234')
       assert.equal((await check(promoteHead, promoteCommit, withBranch(promoteBranch), verifyId)).reuse, true, 'triggering_actor may be omitted')
       assert.equal((await check(promoteHead, promoteCommit, withBranch(`promote/${genuineHead}`), verifyId)).reuse, true, 'a full SHA suffix is allowed')
+      // After the merge GitHub's PR base SHA is not reliable; parents[0] and the merge-tree recompute bind the base.
+      assert.equal((await check(promoteHead, promoteCommit, { ...ownerPromotion, pulls: [{ ...promotePR, base: { ...promotePR.base, sha: ancestor } }] }, verifyId)).reuse, true,
+        'the PR base SHA is not compared')
       for (const [name, fields, reason] of [
         ['collaborator', { actor: { login: 'collaborator' }, triggering_actor: { login: 'collaborator' } }, /owner's login/],
         ['owner actor with collaborator triggering actor', { triggering_actor: { login: 'collaborator' } }, /owner's login/],
@@ -197,7 +215,6 @@ assert.equal((await lookup({}, two({ workflow_sha256: 'f'.repeat(64), commit: '0
         ['uppercase promotion suffix', withBranch('promote/ABC1234'), /promotion PR/],
         ['too-short promotion suffix', withBranch('promote/abc123'), /promotion PR/],
         ['too-long promotion suffix', withBranch(`promote/${'a'.repeat(41)}`), /promotion PR/],
-        ['promotion PR base SHA differs', { pull_requests: [{ ...promotePR, base: { ...promotePR.base, sha: ancestor } }] }, /promotion PR/],
       ]) {
         const result = await check(promoteHead, promoteCommit, { ...ownerPromotion, ...fields }, verifyId)
         assert.equal(result.reuse, false, name)
@@ -212,16 +229,32 @@ assert.equal((await lookup({}, two({ workflow_sha256: 'f'.repeat(64), commit: '0
     assert.match(fork.reason, /head repository/)
     const pr = promotion(genuineHead, lintBase)
     const otherBase = { ...pr, base: { ...pr.base, ref: 'other-base' } }
+    const otherSha = { ...pr, head: { ...pr.head, sha: ancestor } }
+    for (const verifyId of ['42', null]) {
+      assert.equal((await check(genuineHead, genuineCommit, { pulls: [pr, { ...otherBase, ...otherSha }] }, verifyId)).reuse, true,
+        'PRs for other head SHAs are ignored')
+      assert.equal((await check(genuineHead, genuineCommit, { pulls: [{ ...pr, base: { ...pr.base, sha: ancestor } }] }, verifyId)).reuse, true,
+        'the PR base SHA is not compared')
+    }
     for (const [name, fields] of [
-      ['PR targets a different base branch with the same commit and tree', { pull_requests: [otherBase] }],
-      ['conflicting PR entries', { pull_requests: [pr, otherBase] }],
-      ['uppercase develop branch', { head_branch: 'Develop', pull_requests: [promotion(genuineHead, lintBase, 'Develop')] }],
-      ['PR head ref differs from run head branch', { pull_requests: [{ ...pr, head: { ...pr.head, ref: 'feature' } }] }],
-      ['PR entries are empty', { pull_requests: [] }],
-      ['PR entries are missing', { pull_requests: undefined }],
-      ['PR base SHA differs', { pull_requests: [{ ...pr, base: { ...pr.base, sha: ancestor } }] }],
-      ['PR base repository differs', { pull_requests: [{ ...pr, base: { ...pr.base, repo: { id: 999 } } }] }],
-      ['PR head repository differs', { pull_requests: [{ ...pr, head: { ...pr.head, repo: { id: 999 } } }] }],
+      ['PR targets a different base branch with the same commit and tree', { pulls: [otherBase] }],
+      ['conflicting PR entries', { pulls: [pr, otherBase] }],
+      ['uppercase develop branch', { head_branch: 'Develop', pulls: [promotion(genuineHead, lintBase, 'Develop')] }],
+      ['PR head ref differs from run head branch', { pulls: [{ ...pr, head: { ...pr.head, ref: 'feature' } }] }],
+      ['no PR found for the head commit', { pulls: [] }],
+      ['the run still lists a valid PR but the lookup finds none', { pull_requests: [pr], pulls: [] }],
+      ['PR head SHA differs from the run head SHA', { pulls: [otherSha] }],
+      ['PR is not merged', { pulls: [{ ...pr, merged_at: null }] }],
+      ['PR merge time is not a time', { pulls: [{ ...pr, merged_at: 'soon' }] }],
+      ['a second matching PR is not merged', { pulls: [pr, { ...pr, merged_at: null }] }],
+      ['PR lookup answer is not a list', { pulls: null }],
+      ['PR lookup answer may be truncated', { pulls: Array(100).fill(pr) }],
+      ['PR lookup fails', { pulls: () => { throw new Error('HTTP 502') } }],
+      ['PR lookup fails while the run still lists a valid PR', { pull_requests: [pr], pulls: () => { throw new Error('HTTP 502') } }],
+      ['PR base repository differs', { pulls: [{ ...pr, base: { ...pr.base, repo: { id: 999 } } }] }],
+      ['PR head repository differs', { pulls: [{ ...pr, head: { ...pr.head, repo: { id: 999 } } }] }],
+      ['PR head repository is gone', { pulls: [{ ...pr, head: { ...pr.head, repo: null } }] }],
+      ['PR into master from another repository', { pulls: [{ ...pr, base: { ...pr.base, repo: { id: 999 } }, head: { ...pr.head, repo: { id: 999 } } }] }],
       ['PR repositories agree with each other but differ from the run repository', { repository: { ...repo, id: 999 } }],
     ]) {
       for (const verifyId of ['42', null]) {
@@ -256,11 +289,15 @@ assert.equal(receipt.full, false)
 assert.equal(receipt.reused_from, '42')
 assert.throws(() => makeProof(current, needs, '42', now), /expected job results/)
 
+for (const value of [undefined, '', ' ', 'false', 'FALSE', ' False ']) assert.equal(disabledSwitch(value), false, JSON.stringify(value))
+for (const value of ['true', ' TRUE ', '1', 'yes', 'on', 'flase', 'true\n']) assert.equal(disabledSwitch(value), true, JSON.stringify(value))
 const cli = fileURLToPath(new URL('tree-green.mjs', import.meta.url))
-assert.match(JSON.parse(execFileSync(process.execPath, [cli, 'lookup'], {
+const cliLookup = disable => JSON.parse(execFileSync(process.execPath, [cli, 'lookup'], {
   cwd: root, encoding: 'utf8',
-  env: { ...process.env, GH_TOKEN: '', CI_DISABLE_TREE_REUSE: '', LOCAL_CI_RUNNER: '', GITHUB_EVENT_NAME: 'push', GITHUB_REF: 'refs/heads/master' },
-})).reason, /token is missing/)
+  env: { ...process.env, GH_TOKEN: '', CI_DISABLE_TREE_REUSE: disable, LOCAL_CI_RUNNER: '', GITHUB_EVENT_NAME: 'push', GITHUB_REF: 'refs/heads/master' },
+})).reason
+for (const disable of ['', 'false', ' False ']) assert.match(cliLookup(disable), /token is missing/, disable)
+for (const disable of [' TRUE ', '1', 'yes']) assert.match(cliLookup(disable), /reuse is disabled/, disable)
 
 const scratch = mkdtempSync(join(tmpdir(), 'test-tree-green-'))
 const output = join(scratch, 'output')

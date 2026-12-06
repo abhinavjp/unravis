@@ -70,7 +70,7 @@ function fresh(timestamp, now) {
 }
 
 // GitHub may identify a PR run by its head SHA while checkout uses the synthetic merge.
-function validateSource(proof, run, commit, now, api) {
+async function validateSource(proof, run, commit, now, api) {
   const id = String(run.id)
   if (proof.schema !== 1 || proof.full !== true || 'reused_from' in proof || !validJobs(proof.jobs, 'success')) {
     throw new ProofError(`run ${id} has no full job proof`)
@@ -92,14 +92,27 @@ function validateSource(proof, run, commit, now, api) {
       throw new ProofError(`run ${id} has a different or missing PR head repository`)
     }
     const repoId = run.repository?.id
-    const requests = run.pull_requests
     const branch = run.head_branch
+    const promotionError = () => new ProofError(`run ${id} does not identify a same-repository promotion PR into master`)
     if (typeof branch !== 'string' || (branch !== 'develop' && !/^promote\/[0-9a-f]{7,40}$/.test(branch)) ||
-        run.repository?.full_name !== api.repo ||
-        !Number.isSafeInteger(repoId) || repoId < 1 || !Array.isArray(requests) || requests.length === 0 ||
-        !requests.every(pr => pr?.base?.ref === 'master' && pr.base.sha === proof.base && pr.base.repo?.id === repoId &&
-          pr.head?.ref === branch && pr.head.sha === run.head_sha && pr.head.repo?.id === repoId)) {
-      throw new ProofError(`run ${id} does not identify a same-repository promotion PR into master`)
+        run.repository?.full_name !== api.repo || !Number.isSafeInteger(repoId) || repoId < 1) {
+      throw promotionError()
+    }
+    // GitHub empties run.pull_requests once the PR merges, and reuse happens on the push after the merge,
+    // so the PR binding comes from the commit's associated PRs instead. The base SHA is bound by parents[0] and merge-tree.
+    let pulls
+    try {
+      pulls = await api.pullsForCommit(run.head_sha)
+    } catch {
+      throw new ProofError(`run ${id} could not read the promotion PR for its head commit`)
+    }
+    if (!Array.isArray(pulls) || pulls.length >= 100) throw promotionError()
+    const requests = pulls.filter(pr => pr?.head?.sha === run.head_sha)
+    if (requests.length === 0 ||
+        !requests.every(pr => typeof pr.merged_at === 'string' && Number.isFinite(Date.parse(pr.merged_at)) &&
+          pr.base?.ref === 'master' && pr.base.repo?.id === repoId &&
+          pr.head.ref === branch && pr.head.repo?.id === repoId)) {
+      throw promotionError()
     }
     const ownerLogin = run.repository.owner?.login
     const matchesOwner = login => typeof login === 'string' && login.toLowerCase() === ownerLogin.toLowerCase()
@@ -169,7 +182,7 @@ export async function findProof(current, api, now, verifyId) {
           }
           const [run, commit] = await Promise.all([api.run(id), api.commit(proof.commit)])
           if (!validId(run.id) || String(run.id) !== String(id)) throw new ProofError('GitHub returned a different run')
-          validateSource(proof, run, commit, now, api)
+          await validateSource(proof, run, commit, now, api)
           if (!sameFiles(proof, current)) {
             const reason = 'proof conflicts with the checked-out workflow hashes'
             console.error(logText(`Skipping CI proof from run ${id}: ${reason}`))
@@ -243,6 +256,7 @@ function github(repo) {
     },
     run: id => json(`actions/runs/${id}`),
     commit: sha => json(`git/commits/${sha}`),
+    pullsForCommit: sha => json(`commits/${sha}/pulls?per_page=100`),
     proof: async id => {
       const list = await json(`actions/runs/${id}/artifacts?name=tree-proof&per_page=100`)
       if (!Array.isArray(list.artifacts) || list.total_count !== list.artifacts.length) throw new ProofError('invalid CI artifact list')
@@ -269,10 +283,16 @@ function github(repo) {
   }
 }
 
+// Any value other than empty or 'false' disables reuse, so a typo fails safe.
+export function disabledSwitch(value) {
+  const text = (value ?? '').trim().toLowerCase()
+  return text !== '' && text !== 'false'
+}
+
 async function main([command], env) {
   const context = {
     event: env.GITHUB_EVENT_NAME, ref: env.GITHUB_REF,
-    disabled: env.CI_DISABLE_TREE_REUSE?.toLowerCase() === 'true', local: env.LOCAL_CI_RUNNER === 'true',
+    disabled: disabledSwitch(env.CI_DISABLE_TREE_REUSE), local: env.LOCAL_CI_RUNNER === 'true',
   }
   if (command === 'lookup') {
     let result
