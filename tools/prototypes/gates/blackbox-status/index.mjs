@@ -141,7 +141,7 @@ export const hooks = {
       .waitFor({ state: 'hidden', timeout: 2500 }).catch(() => {});
     if (side === 'built') {
       // The picker asks the recorder what it can record a moment after its card opens, so give that request time to start.
-      if (/recording|Redis|MongoDB|Recorder|Done|Save|What to record|Check connection/.test(step.name)) { await page.waitForTimeout(150); await waitQuiet(page); }
+      if (/recording|Redis|MongoDB|Recorder|Done|Save|What to record|Check connection|check again/.test(step.name)) { await page.waitForTimeout(150); await waitQuiet(page); }
       await page.getByText(/^Reading what the recorder can record/).first().waitFor({ state: 'hidden', timeout: 5000 }).catch(() => {});
     }
   },
