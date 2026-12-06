@@ -55,7 +55,7 @@
   const drives = $derived(view?.drives ?? []);
   const fixed = $derived(fixedDrives(drives));
   const apart = $derived(drives.filter((d) => !fixedDrives([d]).length));
-  const takes = $derived(view?.recorderTakesIt ?? true);
+  const takes = $derived((view?.recorderTakesIt ?? true) && !tooOldText);
   const changed = $derived(!!draft && !!saved && listChanged(draft, saved));
   const master = $derived(draft ? masterState(draft, drives, rec) : { state: 'none' as const, on: 0, total: 0 });
   const rows = $derived(view?.disks?.rows ?? []);
@@ -233,7 +233,7 @@
     {#if view && draft && saved}
       {#if !takes}
         <div class="dk-old" role="alert" data-disks-too-old>
-          <p>{view.tooOld || T.tooOldFallback}</p>
+          <p>{tooOldText || view.tooOld || T.tooOldFallback}</p>
           <button type="button" class="btn" data-act="dk-update" data-key="dk-update" disabled={busy} onclick={() => void update()}>{T.tooOldUpdate}</button>
           <span class="cap-status msg" class:bad role={bad ? 'alert' : 'status'}>{message}</span>
         </div>
