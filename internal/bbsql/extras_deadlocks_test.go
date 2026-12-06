@@ -139,7 +139,10 @@ func TestDeadlocksUnsupportedStaysOnHourlyCadence(t *testing.T) {
 		want            string
 	}{
 		{"old version", stmtDeadlocks, missing, CodeNotSupported},
-		{"other column", stmtDeadlocks, mssql.Error{Number: 207, Message: "Invalid column name 'object_name'. private"}, CodeQuery},
+		// The pin makes 207 mean one thing; the localized text is never tested.
+		{"other column text", stmtDeadlocks, mssql.Error{Number: 207, Message: "Invalid column name 'object_name'. private"}, CodeNotSupported},
+		{"localized message", stmtDeadlocks, mssql.Error{Number: 207, Message: "Ungueltiger Spaltenname private"}, CodeNotSupported},
+		{"empty message", stmtDeadlocks, mssql.Error{Number: 207}, CodeNotSupported},
 		{"permissions", stmtDeadlocks, mssql.Error{Number: 229, Message: "private"}, CodePermission},
 		{"other statement", stmtQHash, missing, CodeQuery},
 	} {

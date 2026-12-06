@@ -516,3 +516,137 @@ func TestDeadlockFileSourceBelongsToOneStatement(t *testing.T) {
 		}
 	}
 }
+
+// TestEventFileFunctionsNeverReachAnotherStatement: a second extra could
+// register a source that differs from the pinned one by a byte (another
+// wildcard or path, an alias, a different case, extra whitespace) and select
+// event_data or file_name from it. The lint refuses the file, trace, audit and
+// log functions and the file tokens in every statement but the pinned
+// bb:deadlocks text, whatever the id, source or select list.
+func TestEventFileFunctionsNeverReachAnotherStatement(t *testing.T) {
+	sources := map[string]string{
+		"same source":    deadlockSource,
+		"wildcard":       "sys.fn_xe_file_target_read_file(N'*.xel', NULL, NULL, NULL)",
+		"other path":     "sys.fn_xe_file_target_read_file(N'C:/secret/x.xel', NULL, NULL, NULL)",
+		"upper case":     "SYS.FN_XE_FILE_TARGET_READ_FILE(N'system_health*.xel', NULL, NULL, NULL)",
+		"mixed case":     "sys.Fn_Xe_File_Target_Read_File(N'system_health*.xel', NULL, NULL, NULL)",
+		"alias":          deadlockSource + " AS f",
+		"alias keyword":  deadlockSource + " f",
+		"no schema":      "fn_xe_file_target_read_file(N'*.xel', NULL, NULL, NULL)",
+		"spaced":         "sys.fn_xe_file_target_read_file (N'system_health*.xel', NULL, NULL, NULL)",
+		"xem metadata":   "sys.fn_xe_file_target_read_file(N'system_health*.xel', N'system_health*.xem', NULL, NULL)",
+		"audit file":     "sys.fn_get_audit_file(N'*.sqlaudit', NULL, NULL)",
+		"trace":          "sys.fn_trace_gettable(N'x.trc', DEFAULT)",
+		"log":            "sys.fn_dblog(NULL, NULL)",
+		"dump log":       "sys.fn_dump_dblog(NULL, NULL, N'DISK', 1, N'x.bak')",
+		"other xe fn":    "sys.fn_xe_file_target_read_file_x(N'x', NULL, NULL, NULL)",
+		"other xe fn 2":  "sys.fn_xe_telemetry_blob_target_read_file(N'x', NULL, NULL, NULL)",
+		"other id again": deadlockSource,
+	}
+	lists := map[string]string{
+		"TOP star":        "TOP 5 *",
+		"star":            "*",
+		"timestamp only":  "TOP 5 timestamp_utc",
+		"file_name":       "TOP 5 file_name",
+		"upper file_name": "TOP 5 FILE_NAME",
+		"event_data":      "TOP 5 event_data",
+		"alias star":      "TOP 5 f.*",
+	}
+	for sname, src := range sources {
+		for lname, list := range lists {
+			for _, id := range []string{"bb:other", "bb:deadlocks2", "bb:qhash", ""} {
+				sql := setPrefix + "SELECT " + list + "\nFROM " + src + "\nORDER BY 1 /* unravis:" + id + " */"
+				if err := lintStatementFrags(id, sql, nil); err == nil {
+					t.Errorf("%s / %s / id %q passed the lint", sname, lname, id)
+				}
+			}
+			// The same text under bb:deadlocks is not the pinned statement.
+			sql := setPrefix + "SELECT " + list + "\nFROM " + src + "\nORDER BY 1 /* unravis:bb:deadlocks */"
+			if err := lintStatement("bb:deadlocks", sql); err == nil {
+				t.Errorf("%s / %s passed under bb:deadlocks", sname, lname)
+			}
+		}
+	}
+}
+
+// TestEventFileFunctionFailsEvenWithAnApprovedSource: registering the source in
+// the approved list, as an extra does, must not let another statement use it.
+func TestEventFileFunctionFailsEvenWithAnApprovedSource(t *testing.T) {
+	src := "sys.fn_xe_file_target_read_file(N'x', NULL, NULL, NULL)"
+	had := lintApprovedFrom[src]
+	lintApprovedFrom[src] = true
+	defer func() {
+		if !had {
+			delete(lintApprovedFrom, src)
+		}
+	}()
+	sql := setPrefix + "SELECT TOP 5 * FROM " + src + " /* unravis:bb:other */"
+	err := lintStatementFrags("bb:other", sql, nil)
+	if err == nil || !strings.Contains(err.Error(), "banned file or log function") {
+		t.Fatalf("approved wildcard source accepted or refused for the wrong reason: %v", err)
+	}
+}
+
+// TestFileTokensAndPinExemption: file_name and .xel are banned substrings; only
+// the pinned bb:deadlocks text may carry ".xel" and nothing carries file_name.
+func TestFileTokensAndPinExemption(t *testing.T) {
+	for _, tok := range []string{"file_name", ".xel"} {
+		if !slices.Contains(lintBannedColumns, tok) {
+			t.Errorf("%q is not a banned substring", tok)
+		}
+	}
+	for id, text := range statements {
+		low := strings.ToLower(text)
+		if strings.Contains(low, "file_name") {
+			t.Errorf("%s names file_name", id)
+		}
+		if id != lintDeadlocksID && (strings.Contains(low, ".xel") || strings.Contains(low, "fn_xe_")) {
+			t.Errorf("%s names an event file", id)
+		}
+	}
+	if err := lintStatement(lintDeadlocksID, stmtDeadlocks); err != nil {
+		t.Fatalf("pinned statement refused: %v", err)
+	}
+	// The exemption is the exact pinned text, not the id: any edit is refused.
+	for _, edit := range []struct{ old, repl string }{
+		{"timestamp_utc, CAST", "file_name, CAST"},
+		{"TOP 33 timestamp_utc", "TOP 33 file_name"},
+		{"ORDER BY timestamp_utc", "ORDER BY file_name"},
+	} {
+		sql := strings.Replace(stmtDeadlocks, edit.old, edit.repl, 1)
+		if sql == stmtDeadlocks || lintStatement(lintDeadlocksID, sql) == nil || IsAllowed(sql) {
+			t.Errorf("edited pinned statement %q passed", edit.repl)
+		}
+	}
+	// A harmless statement mentioning .xel as a literal is refused elsewhere.
+	other := setPrefix + "SELECT TOP 1 wait_type FROM sys.dm_os_wait_stats WHERE wait_type = N'a.xel' /* unravis:bb:other */"
+	if err := lintStatementFrags("bb:other", other, nil); err == nil || !strings.Contains(err.Error(), "banned column token") {
+		t.Errorf(".xel literal in another statement: %v", err)
+	}
+	fn := setPrefix + "SELECT TOP 1 wait_type FROM sys.dm_os_wait_stats WHERE wait_type = N'FN_DBLOG' /* unravis:bb:other */"
+	if err := lintStatementFrags("bb:other", fn, nil); err == nil {
+		t.Error("fn_dblog literal in another statement passed")
+	}
+}
+
+// TestBareStarSelectListIsRefused: SELECT * variants are refused, while
+// COUNT(*) and multiplication still pass the lexer-based check.
+func TestBareStarSelectListIsRefused(t *testing.T) {
+	mk := func(list string) string {
+		return setPrefix + "SELECT " + list + " FROM sys.dm_os_wait_stats /* unravis:bb:other */"
+	}
+	for _, list := range []string{
+		"*", "TOP 5 *", "top 5 *", "DISTINCT *", "TOP 5 PERCENT *", "wait_type, *", "w.*", "TOP 5 w.*",
+		"ALL *", "TOP 5 WITH TIES *",
+	} {
+		err := lintStatementFrags("bb:other", mk(list), nil)
+		if err == nil || !strings.Contains(err.Error(), "bare *") {
+			t.Errorf("%q: %v", list, err)
+		}
+	}
+	for _, list := range []string{"COUNT(*) AS n", "wait_type, COUNT(*) AS n", "waiting_tasks_count * 2 AS d", "(waiting_tasks_count + 1) * 2 AS d", "2 * waiting_tasks_count AS d"} {
+		if err := lintStatementFrags("bb:other", mk(list), nil); err != nil {
+			t.Errorf("%q refused: %v", list, err)
+		}
+	}
+}

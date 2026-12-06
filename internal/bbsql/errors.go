@@ -32,8 +32,10 @@ const (
 // the driver error is scrubbed. SQL Server 2016 and earlier lack timestamp_utc.
 func fixedStatementQueryError(ctx context.Context, text string, err error) error {
 	var se mssql.Error
-	if text == stmtDeadlocks && ctx.Err() == nil && errors.As(err, &se) && se.Number == 207 &&
-		strings.Contains(strings.ToLower(se.Message), "'timestamp_utc'") {
+	if text == stmtDeadlocks && ctx.Err() == nil && errors.As(err, &se) && se.Number == 207 {
+		// The text pin makes error 207 mean one thing: timestamp_utc is missing
+		// (SQL Server 2016 and earlier). The message text is localized, so it is
+		// not tested.
 		return &Error{CodeNotSupported, "Deadlock event timestamps are not supported on this SQL Server version."}
 	}
 	return fixedQueryError(ctx, err)

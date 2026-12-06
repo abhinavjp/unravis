@@ -320,6 +320,24 @@ var lintBannedColumns = []string{
 	// BL-810: the event file function returns whole event bodies (query text,
 	// logins, host names) in event_data. No statement may name it.
 	"event_data",
+	// The event file function also returns file_name (a full server path), and
+	// .xel names a file target. Only the pinned bb:deadlocks statement may carry
+	// ".xel" (its wildcard); nothing may name file_name (lintPinnedExempt).
+	"file_name", ".xel",
+}
+
+// lintPinnedExempt lists the lintBannedColumns tokens the exact-text pin of
+// bb:deadlocks may carry: its fixed wildcard names ".xel". file_name and
+// event_data stay refused even there (the pinned text carries neither).
+var lintPinnedExempt = map[string]bool{".xel": true}
+
+// lintBannedFunctions are server functions that read files, traces, audit
+// logs or the transaction log. They are refused in any text, whatever the
+// spelling of the source, except the pinned bb:deadlocks statement (which uses
+// sys.fn_xe_file_target_read_file with one fixed wildcard). Matching is a
+// lowercase substring so aliases, case and added whitespace cannot hide one.
+var lintBannedFunctions = []string{
+	"fn_xe_", "fn_get_audit_file", "fn_trace_gettable", "fn_dblog", "fn_dump_dblog",
 }
 
 // lintApprovedFrom are the ONLY sources a statement may read, rendered in the
@@ -411,6 +429,8 @@ func lintStatementFrags(id, text string, frags []string) error {
 	if id == lintDeadlocksID && text != stmtDeadlocks {
 		return fmt.Errorf("%s must equal the reviewed statement exactly", lintDeadlocksID)
 	}
+	// pinned is true only for the exact reviewed bb:deadlocks text (checked above).
+	pinned := id == lintDeadlocksID
 	scan := text
 	for _, f := range frags {
 		if !strings.Contains(scan, f) {
@@ -420,8 +440,19 @@ func lintStatementFrags(id, text string, frags []string) error {
 	}
 	lower := strings.ToLower(scan)
 	for _, tok := range lintBannedColumns {
+		if pinned && lintPinnedExempt[tok] {
+			continue
+		}
 		if strings.Contains(lower, tok) {
 			return fmt.Errorf("banned column token %q", tok)
+		}
+	}
+	if !pinned {
+		low := strings.ToLower(text) // the whole text, carve-outs included
+		for _, fn := range lintBannedFunctions {
+			if strings.Contains(low, fn) {
+				return fmt.Errorf("banned file or log function %q", fn)
+			}
 		}
 	}
 	toks, err := lexSQL(sql)
@@ -435,6 +466,9 @@ func lintStatementFrags(id, text string, frags []string) error {
 	for i, t := range toks {
 		if t.kind == "punct" && t.text == ";" {
 			return fmt.Errorf("semicolon: a trailing statement or extra SET")
+		}
+		if isBareStar(toks, i) {
+			return fmt.Errorf("a bare * select list is not allowed (name the columns)")
 		}
 		if t.kind != "word" {
 			continue
@@ -509,6 +543,29 @@ func lintStatementFrags(id, text string, frags []string) error {
 		return fmt.Errorf("bb:ag must filter to the local replica row (WHERE is_local = 1)")
 	}
 	return nil
+}
+
+// isBareStar reports whether toks[i] is a select-list wildcard (SELECT *,
+// SELECT TOP n *, SELECT DISTINCT *, a, * or t.*) rather than COUNT(*) or a
+// multiplication. A star right after "(" , a number (not a TOP bound), a
+// closing parenthesis or an ordinary word is left alone.
+func isBareStar(toks []sqlToken, i int) bool {
+	if toks[i].kind != "punct" || toks[i].text != "*" || i == 0 {
+		return false
+	}
+	prev := toks[i-1]
+	switch prev.kind {
+	case "punct":
+		return prev.text == "," || prev.text == "."
+	case "word":
+		switch strings.ToLower(prev.text) {
+		case "select", "distinct", "all", "percent", "ties":
+			return true
+		}
+	case "num":
+		return i >= 2 && toks[i-2].kind == "word" && strings.EqualFold(toks[i-2].text, "top")
+	}
+	return false
 }
 
 // hasLocalRowPredicate reports whether the token stream carries the fixed
