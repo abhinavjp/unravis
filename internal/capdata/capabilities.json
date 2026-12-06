@@ -2570,7 +2570,7 @@
       {
         "path": "ops case",
         "usage": "unravis ops case",
-        "summary": "Say which cases exist for the account this reader runs as and whether each is locked (read from the case files, nothing written)",
+        "summary": "Say which cases exist in the shared install of this PC and whether each is locked (read from the case files, nothing written)",
         "group": true,
         "readOnly": true
       },
@@ -2620,7 +2620,7 @@
         "example": "unravis ops case list --json",
         "limits": [
           "at most 200 cases, newest first; a cap cuts the answer to partial with exit 7",
-          "the cases of the account that runs the reader (for SYSTEM: the system profile, normally none)",
+          "only the cases of the shared install (found from the installer record; no record is NOT_FOUND, an untrusted folder is refused)",
           "no window: it returns metadata only"
         ],
         "refuses": [
@@ -2668,7 +2668,7 @@
         "example": "unravis ops case show 7q3x5l2m4n6o7p2q3r4s5t6u7v --json",
         "limits": [
           "the newest 100 history lines, event names only",
-          "the cases of the account that runs the reader (for SYSTEM: the system profile, normally none)"
+          "only the cases of the shared install (found from the installer record; no record is NOT_FOUND, an untrusted folder is refused)"
         ],
         "refuses": [
           "an id that is not 26 lowercase letters a to z and digits 2 to 7",

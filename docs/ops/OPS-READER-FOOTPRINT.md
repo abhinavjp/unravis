@@ -30,7 +30,7 @@ Not yet measured: any run as SYSTEM through Salt (OPS-R7), a busy server, and th
 
 ## ops case list and ops case show (OPS-R3)
 
-Measured on the owner PC, 2026-12-06, against the real case folder (10 cases, all `dpapi`), read-only.
+Measured on the owner PC, 2026-12-06, with an earlier build that read the real per-user case folder (10 cases, all `dpapi`), read-only. The final rule reads only the shared install, which this PC does not have, so the same reads are now refused here (exit 4); the file-reading cost below is what a reader pays on a folder of this size.
 
 | Run | CPU time | Wall time | Printed |
 |---|---|---|---|

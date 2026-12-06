@@ -315,7 +315,7 @@ func TestOpsCaseNoCasesIsNotFoundWithFixedWordsAndNoPath(t *testing.T) {
 		}
 		for _, args := range [][]string{{"ops", "case", "list", "--json"}, {"ops", "case", "show", string(fakeCaseID(1)), "--json"}} {
 			r := run(t, nil, args...)
-			if r.code != 5 || errCode(t, r) != "NOT_FOUND" || errMessage(t, r) != "No cases were found for the account this reader runs as." {
+			if r.code != 5 || errCode(t, r) != "NOT_FOUND" || errMessage(t, r) != "No cases were found in the shared install of this PC." {
 				t.Errorf("%s %v: %+v", name, args, r)
 			}
 			if strings.Contains(r.out+r.err, fakeRootMarker) || strings.Contains(r.err, "secret") {
@@ -560,9 +560,9 @@ func TestOpsCaseHelpIsSelfDocumenting(t *testing.T) {
 		}
 	}
 	// The group help says what it reads, that it writes nothing, what locked means, the account limit and what is not built, and why.
-	mustSay([]string{"ops", "case", "--help"}, "writes nothing", "never opens a case database", "What locked means", "system profile", "NOT built yet", "case series", "case events", "audit", "opening it writes")
+	mustSay([]string{"ops", "case", "--help"}, "writes nothing", "never opens a case database", "What locked means", "shared install", "NOT built yet", "case series", "case events", "audit", "opening it writes")
 	mustSay([]string{"ops", "case", "list", "--help"}, "Examples:", "unravis ops case list --json", "--include-archived", "--max-rows", "--max-bytes-out", "--max-wall", "lowers the cap; cannot raise it",
-		"nothing is written", "locked", "system profile", "at most 200", "NOT_FOUND")
+		"nothing is written", "locked", "shared install", "at most 200", "NOT_FOUND")
 	mustSay([]string{"ops", "case", "show", "--help"}, "Examples:", "unravis ops case show", "ID", "never used as a path", "CASE_LOCKED", "exit code 4", "nothing is written", "newest 100")
 	mustSay([]string{"ops", "--help"}, "case (list and show", "Not built yet: case series, case events")
 	if h := run(t, nil, "ops", "case", "list", "--help").out; strings.Contains(h, "--from") || strings.Contains(h, "--to ") {

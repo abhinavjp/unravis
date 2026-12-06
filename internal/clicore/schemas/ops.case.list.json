@@ -1,6 +1,6 @@
 {
   "operation": "ops.case.list",
-  "description": "List the cases found in the case files of the account the reader runs as: id, kind, state and locked, and for a readable case its title (untrusted), created, closed, imports and bytes. Newest first, at most 200. No window. Reads files only: no database is opened, nothing is written, no key is asked for.",
+  "description": "List the cases found in the case files of the shared install of this PC: id, kind, state and locked, and for a readable case its title (untrusted), created, closed, imports and bytes. Newest first, at most 200. No window. Reads files only: no database is opened, nothing is written, no key is asked for.",
   "input": {"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object", "additionalProperties": false, "properties": {
     "includeArchived": {"type": "boolean", "description": "Also list archived and freed cases. Left out by default; archivedHidden counts them."},
     "maxRows": {"type": "integer", "minimum": 1, "maximum": 200, "description": "Lowers the cap of 200 cases returned. Cannot raise it."},

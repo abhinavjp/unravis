@@ -276,7 +276,7 @@ func TestOpsCaseOnAMissingCasesFolderMakesNothing(t *testing.T) {
 	t.Cleanup(func() { casesRoot = oldRoot })
 	casesRoot = func() (string, error) { return root, nil }
 	r := run(t, nil, "ops", "case", "list", "--json")
-	if r.code != 5 || errMessage(t, r) != "No cases were found for the account this reader runs as." {
+	if r.code != 5 || errMessage(t, r) != "No cases were found in the shared install of this PC." {
 		t.Fatalf("%+v", r)
 	}
 	if _, err := os.Stat(filepath.Join(filepath.Dir(filepath.Dir(root)), "APIAuditExplorer")); !errors.Is(err, fs.ErrNotExist) {
