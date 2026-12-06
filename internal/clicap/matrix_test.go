@@ -306,6 +306,8 @@ func TestMatrixIsTheSpecTable(t *testing.T) {
 		"ops.version":             {n, a, n, n, n},
 		"ops.blackbox":            {n, a, n, n, n},
 		"ops.coverage":            {n, a, n, n, n},
+		"ops.case.list":           {n, a, n, n, n},
+		"ops.case.show":           {n, a, n, n, n},
 		"code.run":                {d, a, d, d, d},
 		"code.types":              {d, a, d, d, d},
 		"code.replay":             {d, d, d, d, d},
@@ -333,7 +335,7 @@ func TestMatrixIsTheSpecTable(t *testing.T) {
 // opsReadVerbs are the only operations an "ops." row may name: the one-shot reader of a server has read verbs and nothing else. The
 // matrix has no write column, so this is the guard that no ops verb becomes a write: a new ops row must be added here by a person who
 // has read what it does.
-var opsReadVerbs = map[string]bool{"ops.version": true, "ops.blackbox": true, "ops.coverage": true, "ops.case": true, "ops.audit": true}
+var opsReadVerbs = map[string]bool{"ops.version": true, "ops.blackbox": true, "ops.coverage": true, "ops.case.list": true, "ops.case.show": true, "ops.audit": true}
 
 func TestOpsRowsAreReadVerbsAndClosedToOtherSurfaces(t *testing.T) {
 	found := 0

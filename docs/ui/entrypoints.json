@@ -255,6 +255,8 @@
     "ops version": {"cli":"ops version"},
     "ops blackbox": {"cli":"ops blackbox"},
     "ops coverage": {"cli":"ops coverage"},
+    "ops case list": {"cli":"ops case list"},
+    "ops case show": {"cli":"ops case show"},
     "app stop": {"cli":"app stop"},
     "audit activity": {"cli":"audit activity"},
     "audit breakdown": {"cli":"audit breakdown"},
