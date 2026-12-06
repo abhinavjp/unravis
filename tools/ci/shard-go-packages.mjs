@@ -5,6 +5,7 @@
 //   --packages <file>   split the packages in this file (one per line) and not `go list ./...`
 //   --solo-up-to <n>    when n packages or fewer are listed, shard 1 takes them all and the other shards are empty
 //                       (a shard job costs about a minute to start; two of them for a handful of packages only add cost)
+//   weights.parts      optional { "package": N }; split() and splitSolo() accept this as their last argument
 //
 // Every shard job computes the split from the same `go list ./...` output and the same weights file,
 // so the shards are disjoint and together hold every package. Weights (tools/ci/go-shard-weights.json)
@@ -18,11 +19,19 @@ import { fileURLToPath } from 'node:url'
 const here = dirname(fileURLToPath(import.meta.url))
 
 /** Greedy balance: heaviest package first, onto the lightest shard. Ties break on shard index, then name. */
-export function split(packages, weights, defaultWeight, shards) {
+export function split(packages, weights, defaultWeight, shards, parts = {}) {
   if (!Number.isInteger(shards) || shards < 1) throw new Error(`shard count must be a positive integer, got ${shards}`)
   const unique = [...new Set(packages)]
-  const w = (p) => (Object.hasOwn(weights, p) ? weights[p] : defaultWeight)
-  const ordered = unique.sort((a, b) => w(b) - w(a) || (a < b ? -1 : a > b ? 1 : 0))
+  const units = unique.flatMap(p => {
+    const n = parts[p] ?? 1
+    if (!Number.isInteger(n) || n < 1) throw new Error(`invalid parts for ${p}`)
+    return Array.from({ length: n }, (_, i) => n === 1 ? p : `${p}@${i + 1}/${n}`)
+  })
+  const w = (unit) => {
+    const [p, part] = unit.split('@')
+    return (Object.hasOwn(weights, p) ? weights[p] : defaultWeight) / (part ? Number(part.split('/')[1]) : 1)
+  }
+  const ordered = units.sort((a, b) => w(b) - w(a) || (a < b ? -1 : a > b ? 1 : 0))
   const out = Array.from({ length: shards }, () => ({ load: 0, packages: [] }))
   for (const p of ordered) {
     let best = out[0]
@@ -30,12 +39,19 @@ export function split(packages, weights, defaultWeight, shards) {
     best.packages.push(p)
     best.load += w(p)
   }
-  for (const s of out) s.packages.sort()
+  for (const s of out) {
+    // Collapse only a complete set: collapsing a subset for N > 2 would repeat tests elsewhere.
+    for (const p of unique) if (parts[p] > 1 && Array.from({ length: parts[p] }, (_, i) => `${p}@${i + 1}/${parts[p]}`).every(u => s.packages.includes(u))) {
+      s.packages = s.packages.filter(u => !u.startsWith(`${p}@`))
+      s.packages.push(p)
+    }
+    s.packages.sort()
+  }
   return out
 }
 
 /** Like split, but a small list stays whole in shard 1 (see --solo-up-to). */
-export function splitSolo(packages, weights, defaultWeight, shards, soloUpTo) {
+export function splitSolo(packages, weights, defaultWeight, shards, soloUpTo, parts = {}) {
   const unique = [...new Set(packages)]
   if (soloUpTo > 0 && unique.length <= soloUpTo) {
     const out = split([], weights, defaultWeight, shards)
@@ -43,7 +59,18 @@ export function splitSolo(packages, weights, defaultWeight, shards, soloUpTo) {
     out[0].load = unique.reduce((t, p) => t + (Object.hasOwn(weights, p) ? weights[p] : defaultWeight), 0)
     return out
   }
-  return split(packages, weights, defaultWeight, shards)
+  return split(packages, weights, defaultWeight, shards, parts)
+}
+
+export function checkPlan(packages, shards, parts = {}) {
+  const units = shards.flatMap(s => s.packages)
+  const expected = new Set(packages)
+  for (const unit of units) if (!expected.has(unit.split('@')[0])) throw new Error(`unexpected unit: ${unit}`)
+  for (const p of expected) {
+    const actual = units.filter(u => u === p || u.startsWith(`${p}@`)).sort()
+    const allParts = Array.from({ length: parts[p] ?? 1 }, (_, i) => `${p}@${i + 1}/${parts[p]}`).sort()
+    if (!(actual.length === 1 && actual[0] === p) && !(parts[p] > 1 && JSON.stringify(actual) === JSON.stringify(allParts))) throw new Error(`not in exactly one shard or complete parts: ${p}`)
+  }
 }
 
 function arg(name, fallback) {
@@ -64,18 +91,12 @@ function main() {
   const packages = listing.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
   if (packages.length === 0) throw new Error('no Go packages found')
   const soloUpTo = Number(arg('solo-up-to', '0'))
-  const shards = splitSolo(packages, cfg.weights ?? {}, cfg.default ?? 2, of, soloUpTo)
+  const shards = splitSolo(packages, cfg.weights ?? {}, cfg.default ?? 2, of, soloUpTo, cfg.parts ?? {})
 
   if (check) {
-    const seen = new Map()
-    shards.forEach((s, i) => s.packages.forEach((p) => seen.set(p, [...(seen.get(p) ?? []), i + 1])))
-    const bad = packages.filter((p) => (seen.get(p) ?? []).length !== 1)
+    checkPlan(packages, shards, cfg.parts ?? {})
     shards.forEach((s, i) => console.log(`shard ${i + 1}: ${s.packages.length} packages, weight ${s.load}`))
-    if (bad.length) {
-      console.error(`not in exactly one shard: ${bad.join(', ')}`)
-      process.exit(1)
-    }
-    console.log(`ok: ${packages.length} packages, each in exactly one of ${of} shards`)
+    console.log(`ok: ${packages.length} packages, each whole once or all parts once across ${of} shards`)
     return
   }
   if (!Number.isInteger(shard) || shard < 1 || shard > of) throw new Error(`--shard must be 1..${of}`)

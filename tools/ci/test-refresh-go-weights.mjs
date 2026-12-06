@@ -14,6 +14,8 @@ assert.equal(result._note, config._note)
 assert.equal(config.weights['m/a'], 10, 'does not mutate input')
 assert.deepEqual(Object.keys(refresh(result, ['ok m/a 1s']).weights), Object.keys(result.weights), 'partial refresh never drops packages')
 assert.throws(() => refresh(config, ['ok m/a (cached)\nFAIL m/b [build failed]']), /no timed/)
+assert.deepEqual(refresh(config, ['{"m/a":12.3,"m/zero":0}', '{"m/a":7.4}']).weights, {'m/a':19.7,'m/old':42,'m/zero':0.001}, 'halves from all shards in one run add')
+assert.throws(()=>refresh(config,['{"m/a":-1}']),/invalid seconds/)
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'refresh-weights-'))
 try {
   const file = path.join(dir, 'weights.json'), log = path.join(dir, 'log.txt')

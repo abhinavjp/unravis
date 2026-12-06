@@ -1,7 +1,7 @@
 // Self-test for the Go and e2e shard planners. Run: node tools/ci/test-shard.mjs
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { split } from './shard-go-packages.mjs'
+import { split, checkPlan } from './shard-go-packages.mjs'
 
 const pkgs = Array.from({ length: 40 }, (_, i) => `m/p${String(i).padStart(2, '0')}`)
 const weights = { 'm/p00': 130, 'm/p01': 120, 'm/p02': 110, 'm/p03': 80, 'm/p04': 70 }
@@ -48,7 +48,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 const here = path.dirname(fileURLToPath(import.meta.url))
-for (const f of ['go-shard-weights.json', 'go-race-shard-weights.json']) {
+for (const f of ['go-shard-weights.json', 'go-race-shard-weights.json', 'go-linux-shard-weights.json']) {
   const cfg = JSON.parse(fs.readFileSync(path.join(here, f), 'utf8'))
   assert.ok(Number.isFinite(cfg.default) && cfg.default > 0, `${f}: default weight`)
   const names = Object.keys(cfg.weights)
@@ -57,8 +57,8 @@ for (const f of ['go-shard-weights.json', 'go-race-shard-weights.json']) {
     assert.match(p, /^api-audit-explorer(\/|$)/, `${f}: ${p} is a package of this module`)
     assert.ok(Number.isFinite(v) && v > 0, `${f}: ${p} has a positive weight`)
   }
-  const shards = split(names, cfg.weights, cfg.default, 4)
-  assert.deepEqual(shards.flatMap((s) => s.packages).sort(), [...names].sort(), `${f}: every package in exactly one of 4 shards`)
+  const shards = split(names, cfg.weights, cfg.default, 4, cfg.parts)
+  checkPlan(names, shards, cfg.parts)
   const heaviest = Math.max(...Object.values(cfg.weights))
   const ls = shards.map((s) => s.load)
   assert.ok(Math.max(...ls) - Math.min(...ls) <= heaviest, `${f}: balanced, loads ${ls}`)
@@ -90,7 +90,7 @@ for (const job of ['go-tests', 'go-race', 'linux-tests']) {
   assert.throws(() => checkMatrix(job, text.replace('shard: [1, 2, 3, 4]', 'shard: [1, 2, 4]')), `${job}: reject missing matrix leg`)
 }
 assert.match(jobText('go-race'), /--weights tools\/ci\/go-race-shard-weights\.json/, 'go-race uses its own weights')
-assert.match(jobText('linux-tests'), /--weights tools\/ci\/go-race-shard-weights\.json/, 'linux-tests shares calibrated Linux weights')
+assert.match(jobText('linux-tests'), /--weights tools\/ci\/go-linux-shard-weights\.json/, 'linux-tests uses measured Linux weights')
 // A partial refresh must never limit the planner to packages present in the weights.
 const unknownPlan = split(['m/known', 'm/new'], { 'm/known': 100 }, 2, 2)
 assert.deepEqual(unknownPlan.flatMap(s => s.packages).sort(), ['m/known', 'm/new'])
@@ -148,3 +148,46 @@ for (const key of ['step-exclusive', 'step-watch']) {
   assert.ok(matches(fastLocal), key + ' names the fast test step')
   assert.ok(!matches(fastLocal.replace(mapping, key + ':\n        "renamed":')), key + ': a stale step name is caught')
 }
+
+// Mutants exercise the same validator used by --check.
+const partConfig = {'m/a':2}
+const plan = split(['m/a','m/b'], {'m/a':100}, 2, 4, partConfig)
+checkPlan(['m/a','m/b'],plan,partConfig)
+assert.throws(()=>checkPlan(['m/a','m/b'],plan.map(s=>({...s,packages:s.packages.filter(p=>p!=='m/a@1/2')})),partConfig), /complete parts/)
+assert.throws(()=>checkPlan(['m/a','m/b'],[...plan,{packages:['m/a']}],partConfig), /complete parts/)
+assert.throws(()=>checkPlan(['m/a','m/b'],[...plan,{packages:['m/a@1/2']}],partConfig), /complete parts/)
+assert.deepEqual(split(['m/a'],{},2,1,partConfig)[0].packages,['m/a'])
+assert.deepEqual(splitSolo(['m/a'],{},2,4,12,partConfig)[0].packages,['m/a'])
+assert.deepEqual(split(['m/b'],{},2,4,partConfig), split(['m/b'],{},2,4))
+const mutantDir = fs.mkdtempSync(path.join(here, '.shard-mutants-'))
+try {
+  const source = fs.readFileSync(path.join(here,'shard-go-packages.mjs'),'utf8')
+  const planner = path.join(mutantDir,'planner.mjs'), list = path.join(mutantDir,'packages.txt'), cfg = path.join(mutantDir,'weights.json')
+  fs.writeFileSync(list,'m/a\nm/b\n'); fs.writeFileSync(cfg,JSON.stringify({default:2,weights:{'m/a':100},parts:partConfig}))
+  for (const mutation of [
+    "shards.forEach(s => { s.packages = s.packages.filter(p => p !== 'm/a@1/2') })",
+    "shards[0].packages.push('m/a')",
+  ]) {
+    fs.writeFileSync(planner,source.replace('if (check) {',`if (check) { ${mutation};`))
+    const result=spawnSync(process.execPath,[planner,'--check','--of','4','--packages',list,'--weights',cfg],{encoding:'utf8'})
+    assert.equal(result.status,1); assert.match(result.stderr,/complete parts/)
+  }
+} finally { fs.rmSync(mutantDir,{recursive:true,force:true}) }
+
+function checkRunner(text, weights) {
+  assert.match(text, /node tools\/ci\/go-test-run\.mjs --packages-file "\$RUNNER_TEMP\/test-packages.txt" -- /)
+  assert.ok(text.includes('printf \'%s\\n\' "$packages" > "$RUNNER_TEMP/test-packages.txt"'))
+  if (weights) assert.equal((text.match(new RegExp(`--weights tools/ci/${weights.replaceAll('.', '\\.')}`, 'g')) ?? []).length, 2)
+}
+for (const [text, weights] of [
+  [jobText('go-tests'), null],
+  [jobText('linux-tests'), 'go-linux-shard-weights.json'],
+  [jobText('go-race'), 'go-race-shard-weights.json'],
+  [fast.split('  go-tests:')[1].split('  go-cover:')[0], 'go-linux-shard-weights.json'],
+]) {
+  checkRunner(text, weights)
+  assert.throws(()=>checkRunner(text.replace('go-test-run.mjs','removed.mjs'),weights))
+  assert.throws(()=>checkRunner(text.replace('printf \'%s\\n\' "$packages"','printf \'%s\\n\' ""'),weights))
+  if(weights) assert.throws(()=>checkRunner(text.replace(`--weights tools/ci/${weights}`,''),weights))
+}
+for(const test of ['test-go-test-parts.mjs','test-go-test-run.mjs']) assert.ok(fast.includes(`node tools/ci/${test}`))
