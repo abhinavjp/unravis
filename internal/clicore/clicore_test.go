@@ -495,3 +495,38 @@ func TestCodeModeErrorHasWordsForEveryCode(t *testing.T) {
 		t.Errorf("many cases: %+v", e)
 	}
 }
+
+// TestUntrustedTextMetaIsBackwardCompatible: the new Meta field is left out when false, so a success envelope written before it
+// existed is byte for byte the same, and it shows up (last in meta) only when a command sets it.
+func TestUntrustedTextMetaIsBackwardCompatible(t *testing.T) {
+	metas := []Meta{
+		{Coverage: "complete", Identifiers: "hidden"},
+		{Coverage: "partial", Identifiers: "shown", Truncated: map[string]any{"rows": 5000}, Warnings: []string{"a", "b"}},
+		{Coverage: "complete", Identifiers: "hidden", UntrustedText: false},
+	}
+	wants := []string{
+		`{"schemaVersion":"1","operation":"op.a","requestId":"req_0123456789abcdef","data":{"k":1},"meta":{"coverage":"complete","identifiers":"hidden","truncated":null,"warnings":[]}}` + "\n",
+		`{"schemaVersion":"1","operation":"op.a","requestId":"req_0123456789abcdef","data":{"k":1},"meta":{"coverage":"partial","identifiers":"shown","truncated":{"rows":5000},"warnings":["a","b"]}}` + "\n",
+		`{"schemaVersion":"1","operation":"op.a","requestId":"req_0123456789abcdef","data":{"k":1},"meta":{"coverage":"complete","identifiers":"hidden","truncated":null,"warnings":[]}}` + "\n",
+	}
+	for i, m := range metas {
+		b, err := MarshalSuccess("op.a", "req_0123456789abcdef", map[string]any{"k": 1}, m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(b) != wants[i] {
+			t.Errorf("case %d changed:\n got %s\nwant %s", i, b, wants[i])
+		}
+		if strings.Contains(string(b), "untrustedText") {
+			t.Errorf("case %d: the field is not omitted when false", i)
+		}
+	}
+	b, err := MarshalSuccess("op.a", "req_0123456789abcdef", map[string]any{"k": 1}, Meta{Coverage: "complete", Identifiers: "hidden", UntrustedText: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{"schemaVersion":"1","operation":"op.a","requestId":"req_0123456789abcdef","data":{"k":1},"meta":{"coverage":"complete","identifiers":"hidden","truncated":null,"warnings":[],"untrustedText":true}}` + "\n"
+	if string(b) != want {
+		t.Errorf("got  %s\nwant %s", b, want)
+	}
+}

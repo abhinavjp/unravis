@@ -252,6 +252,9 @@
   "cliCommands": {
     "app start": {"cli":"app start"},
     "app status": {"cli":"app status"},
+    "ops version": {"cli":"ops version"},
+    "ops blackbox": {"cli":"ops blackbox"},
+    "ops coverage": {"cli":"ops coverage"},
     "app stop": {"cli":"app stop"},
     "audit activity": {"cli":"audit activity"},
     "audit breakdown": {"cli":"audit breakdown"},
@@ -339,6 +342,7 @@
     "web.aspnet": {"ui":"Home > More > Blackbox > (a Blackbox) > What happened"},
     "web.clr": {"ui":"Home > More > Blackbox > (a Blackbox) > What happened"},
     "web.http": {"ui":"Home > More > Blackbox > (a Blackbox) > What happened"},
-    "web.iis": {"ui":"Home > More > Blackbox > (a Blackbox) > What happened"}
+    "web.iis": {"ui":"Home > More > Blackbox > (a Blackbox) > What happened"},
+    "web.iislog": {"cli":"blackbox series"}
   }
 }

@@ -1,4 +1,4 @@
-// schema_sha256: 39cdc2d703d517fd936941e6cdd834b4885ae8e58062a67287df06ff8e4b557a
+// schema_sha256: dd430e3d2a3cdb0502df7ce1e59e5c41677c7662ad7f6f8974347145d50c809c
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -1521,12 +1521,16 @@ declare namespace unravis {
      */
     end: string;
     /**
-     * Groups to return. Use sqlDmv.health for deadlocks by event time or sqlDmv.qhash for the five busiest
-     * query and plan pairs by CPU. The query fingerprint precedes the optional plan fingerprint in each
-     * series key. processes adds the per-process lists.
+     * Groups to return. iisLog is the IIS request log read as numbers per site (W3SVC<id> folder):
+     * requests, 4xx and 5xx counts, requests slower than 1, 5 and 30 seconds, 95th and 99th percentile and
+     * slowest time taken in ms, log lines not readable and log bytes not read yet, where the recorder has
+     * it; counts cover one sample window (see the iisLog.coverSec line), never a single request. Use
+     * sqlDmv.health for deadlocks by event time or sqlDmv.qhash for the five busiest query and plan pairs
+     * by CPU. The query fingerprint precedes the optional plan fingerprint in each series key. processes
+     * adds the per-process lists.
      * [minItems 1, maxItems 4, unique items]
      */
-    groups: ("host" | "http" | "iis" | "diskCpu" | "sqlHost" | "sqlDmv" | "clr" | "proc10" | "procIO" | "events" | "tcp" | "aspnet" | "memPressure" | "vm" | "dumps" | "processes" | "sqlDmv.health" | "sqlDmv.qhash")[];
+    groups: ("host" | "http" | "iis" | "iisLog" | "diskCpu" | "sqlHost" | "sqlDmv" | "clr" | "proc10" | "procIO" | "events" | "tcp" | "aspnet" | "memPressure" | "vm" | "dumps" | "processes" | "sqlDmv.health" | "sqlDmv.qhash")[];
     /**
      * Host name of the Blackbox as blackbox_get_status shows it in name (the same as the Salt minion id),
      * matched ignoring case. Give exactly one of id or host. An unknown or ambiguous name is an error that

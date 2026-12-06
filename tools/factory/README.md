@@ -46,6 +46,9 @@ entry has a unique ID, UTC timestamp, task and harness details, outcome, and
 measurements. Every key is required. Use `null` for unobserved values and
 provide `costBasis` whenever `costUsd` is observed. Reports group entries by
 harness, model, effort, and task type, and include the observed row counts.
+Token fields are `tokensIn`, `tokensOut`, `tokensCached`, and `tokensTotal`;
+use `tokensTotal` when a harness reports only a total. Per-accepted-task tokens
+use `tokensTotal`, else `tokensIn + tokensOut`, plus `claudeVerifyTokens`.
 For an empty ledger, report prints `no entries` or `[]` in JSON mode.
 
 The two schema files document the state and ledger entry shapes.

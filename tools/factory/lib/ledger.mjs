@@ -5,9 +5,9 @@ import { exactKeys, FactoryError, localPath, parseJson, requireValid, utc, withL
 export const LEDGER_KEYS = [
   'id', 'at', 'item', 'task', 'taskType', 'harness', 'lane', 'model', 'effort', 'outcome',
   'firstPassAccepted', 'scopeViolations', 'retries', 'elapsedSeconds', 'tokensIn', 'tokensOut',
-  'tokensCached', 'costUsd', 'costBasis', 'claudeVerifyMinutes', 'claudeVerifyTokens', 'notes',
+  'tokensCached', 'tokensTotal', 'costUsd', 'costBasis', 'claudeVerifyMinutes', 'claudeVerifyTokens', 'notes',
 ];
-const INTEGERS = ['scopeViolations', 'retries', 'tokensIn', 'tokensOut', 'tokensCached', 'claudeVerifyTokens'];
+const INTEGERS = ['scopeViolations', 'retries', 'tokensIn', 'tokensOut', 'tokensCached', 'tokensTotal', 'claudeVerifyTokens'];
 const NUMBERS = ['elapsedSeconds', 'costUsd', 'claudeVerifyMinutes'];
 const METRICS = ['firstPassAccepted', ...INTEGERS, ...NUMBERS];
 const GROUP_KEYS = ['harness', 'model', 'effort', 'taskType'];
@@ -101,8 +101,15 @@ function sumObserved(rows, key) {
   return { sum: observed.length ? observed.reduce((sum, row) => sum + row[key], 0) : null, observed: observed.length };
 }
 
-function meanComplete(rows, keys, value, requireAll = false) {
-  const complete = rows.filter((row) => keys.every((key) => row[key] !== null));
+function taskTokens(row) {
+  if (row.claudeVerifyTokens === null) return null;
+  if (row.tokensTotal !== null) return row.tokensTotal + row.claudeVerifyTokens;
+  if (row.tokensIn !== null && row.tokensOut !== null) return row.tokensIn + row.tokensOut + row.claudeVerifyTokens;
+  return null;
+}
+
+function meanComplete(rows, keys, value, requireAll = false, usableRow = (row) => keys.every((key) => row[key] !== null)) {
+  const complete = rows.filter(usableRow);
   const usable = complete.length;
   const mean = usable && (!requireAll || usable === rows.length)
     ? complete.reduce((sum, row) => sum + value(row) / usable, 0) : null;
@@ -130,8 +137,7 @@ export function reportLedger(entries) {
       scopeViolations: sumObserved(rows, 'scopeViolations'),
       unobservable: Object.fromEntries(METRICS.map((key) => [key, rows.filter((row) => row[key] === null).length])),
       perAcceptedTask: {
-        tokens: meanComplete(accepted, ['tokensIn', 'tokensOut', 'claudeVerifyTokens'],
-          (row) => row.tokensIn + row.tokensOut + row.claudeVerifyTokens),
+        tokens: meanComplete(accepted, [], taskTokens, false, (row) => taskTokens(row) !== null),
         minutes: meanComplete(accepted, ['elapsedSeconds', 'claudeVerifyMinutes'],
           (row) => row.elapsedSeconds / 60 + row.claudeVerifyMinutes),
         costUsd: meanComplete(accepted, ['costUsd'], (row) => row.costUsd, true),

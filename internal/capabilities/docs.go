@@ -234,6 +234,22 @@ var cmdDocs = map[string]cmdDoc{
 		Changes: "stops a headless app",
 		Refuses: []string{"an app that has a window: close it yourself"},
 	},
+	"ops blackbox": {
+		NoApp:   true,
+		Example: "unravis ops blackbox --from 2026-12-06T09:00:00Z --to 2026-12-06T10:00:00Z --group cpu --group memory --json",
+		Limits:  []string{"window of at most 24 hours (7 days with --summary), ending no later than now", "at most 5000 rows, 4 groups, 256 MiB read, 2 MiB printed and 60 seconds; a cap cuts the answer to partial with exit 7", "at most 2 readers at once on a host"},
+		Refuses: []string{"any folder path (the reader chooses the recording folder itself)", "message and process text unless --include-text, and then scrubbed and marked untrusted"},
+	},
+	"ops coverage": {
+		NoApp:   true,
+		Example: "unravis ops coverage --from 2026-12-06T09:00:00Z --to 2026-12-06T10:00:00Z --json",
+		Limits:  []string{"window of at most 24 hours, ending no later than now", "256 MiB read, 2 MiB printed and 60 seconds; a cap cuts the answer to partial with exit 7"},
+		Refuses: []string{"any folder path (the reader chooses the recording folder itself)"},
+	},
+	"ops version": {
+		Example: "unravis ops version -o json",
+		NoApp:   true,
+	},
 	"audit activity": {
 		Needs:   []string{"sources"},
 		Example: "unravis audit activity --source <source-id> --start 2026-12-01T09:00:00Z --end 2026-12-01T10:00:00Z -o json",

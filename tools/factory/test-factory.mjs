@@ -121,11 +121,12 @@ try {
   const unknown = {
     id: 'job-1', at: '2026-01-01T00:00:00Z', item: null, task: 'Inspect a packet', taskType: 'review',
     harness: 'codex', lane: null, model: null, effort: null, outcome: 'accepted', firstPassAccepted: null,
-    scopeViolations: null, retries: null, elapsedSeconds: null, tokensIn: null, tokensOut: null, tokensCached: null,
+    scopeViolations: null, retries: null, elapsedSeconds: null, tokensIn: null, tokensOut: null, tokensCached: null, tokensTotal: null,
     costUsd: null, costBasis: null, claudeVerifyMinutes: null, claudeVerifyTokens: null, notes: null,
   };
   run(['ledger', 'report'], 0, /^no entries/);
   assert.throws(() => validateEntry({ ...unknown, tokensIn: NaN }), /tokensIn/);
+  for (const bad of [-1, 1.5, '3', NaN]) assert.throws(() => validateEntry({ ...unknown, tokensTotal: bad }), /tokensTotal/);
   assert.throws(() => validateEntry({ ...unknown, elapsedSeconds: Infinity }), /elapsedSeconds/);
   const { notes, ...missing } = unknown;
   add(missing, 2, /missing key: notes/);
@@ -156,6 +157,16 @@ try {
   assert.deepEqual(group.perAcceptedTask.costUsd, { mean: null, usable: 1, accepted: 2 });
   assert.equal(reportLedger([unknown])[0].perAcceptedTask.tokens.mean, null);
   assert.equal(reportLedger([measured])[0].perAcceptedTask.costUsd.mean, 0.5);
+  const tokenMean = (row) => reportLedger([{ ...unknown, claudeVerifyTokens: 3, ...row }])[0].perAcceptedTask.tokens;
+  assert.deepEqual(tokenMean({ tokensTotal: 100 }), { mean: 103, usable: 1, accepted: 1 });
+  assert.deepEqual(tokenMean({ tokensIn: 10, tokensOut: 5 }), { mean: 18, usable: 1, accepted: 1 });
+  assert.deepEqual(tokenMean({ tokensTotal: 100, tokensIn: 10, tokensOut: 5 }), { mean: 103, usable: 1, accepted: 1 });
+  assert.deepEqual(tokenMean({}), { mean: null, usable: 0, accepted: 1 });
+  assert.deepEqual(tokenMean({ tokensTotal: 100, claudeVerifyTokens: null }), { mean: null, usable: 0, accepted: 1 });
+  assert.equal(reportLedger([{ ...unknown, tokensTotal: 7 }])[0].unobservable.tokensTotal, 0);
+  assert.equal(reportLedger([unknown])[0].unobservable.tokensTotal, 1);
+  add({ ...unknown, id: 'job-neg', tokensTotal: -1 }, 2, /tokensTotal/);
+  add({ ...unknown, id: 'job-frac', tokensTotal: 1.5 }, 2, /tokensTotal/);
 
   fs.appendFileSync(ledgerPath, JSON.stringify(unknown) + '\n{\n');
   const invalidLedger = spawnSync(process.execPath, [cli, 'ledger', 'validate', '--root', root], { encoding: 'utf8' });
