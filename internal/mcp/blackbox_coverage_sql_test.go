@@ -138,7 +138,7 @@ func bbCovSQLOf(t *testing.T, out map[string]any, i int) map[string]any {
 	return sql
 }
 
-func TestBBCovSQLThroughTheBridge(t *testing.T) {
+func TestBL992CoverageSQLThroughTheBridge(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
 		pc      map[string]any
