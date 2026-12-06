@@ -32,7 +32,7 @@ Codex ran out of workspace credits mid-day and left half-edited trees; droid fai
 
 ## Watchdog footprint
 
-`Unravis-FactoryWatchdog` runs every 10 minutes: 3 to 8 s per run, one short Node process (about 65 MB), no network except the local hub on 127.0.0.1. First installed 2026-12-06.
+`Unravis-FactoryWatchdog` runs every 10 minutes: 3 to 8 s per run on an idle PC, 29 to 71 s while a full prepush and Go builds were running (the process and task lookups then timed out and were reported as `unknown`, never as dead), one short Node process (about 65 MB), no network except the local hub on 127.0.0.1. First installed 2026-12-06.
 
 ## Unobservable today
 
@@ -53,7 +53,7 @@ State files with gates (`tools/factory`), a delegation ledger, model and harness
 ## First end-to-end runs on real data (2026-12-06)
 
 - `factory status import-popup` and `factory validate` on the 4 real work item state files: ok (stage implement, 2 unmet gates named).
-- Watchdog: real dry run on live sessions (14 subjects, 0 false positives); real recovery test started and removed a real temp scheduled task; installed task ran with exit 0 in 7.9 s. One earlier first run hung about 50 s and was killed by hand; cause not found, so a 60 s self-stop was added.
+- Watchdog: real dry run on live sessions (14 subjects, 0 false positives); real recovery test started and removed a real temp scheduled task; installed task ran with exit 0 in 7.9 s. One earlier first run hung about 50 s and was killed by hand; cause not found, the cause was a loaded PC slowing the PowerShell lookups; a 150 s self-stop was added (the task limit is 5 min).
 - Decision app: the AI-helper round (5 questions, stars, visual) was published into a copy of a real work item, answered in headless Chromium with Q2 left blank, saved; the state file got "4 answered, 0 not-sure, 1 unanswered" and `status` listed Q2. The Blackbox, rc-agent and AI-helper wizards all validate and render.
 - Matrix: 23 areas, 109 specs, 154 screens, 55 backlog items; 0 hard failures; 99 specs cited by no backlog item are baselined.
 - Evidence report: real CI artifacts (2 of 8 shards), 306 tests, 0 failed, wall 344.7 s; no screenshots of passing tests exist because no run used `E2E_EVIDENCE=1` yet.

@@ -140,8 +140,8 @@ export async function main(args, { env, clock, print = console.log, table = cons
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
-  // A hung probe must not hold the lock: the run ends itself after 60 s (the task also has a 5 minute limit).
-  setTimeout(() => { console.error('Watchdog exceeded 60 s and stopped'); process.exit(1); }, 60_000).unref();
+  // A hung probe must not hold the lock: the run ends itself after 150 s (the task also has a 5 minute limit).
+  setTimeout(() => { console.error('Watchdog exceeded 150 s and stopped'); process.exit(1); }, 150_000).unref();
   try {
     const result = await main(process.argv.slice(2));
     if (result.error) process.exitCode = 1;
