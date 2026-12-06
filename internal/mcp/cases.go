@@ -365,7 +365,7 @@ func (b *Bridge) casesShow(ctx context.Context, raw json.RawMessage) (any, error
 		return nil, err
 	}
 	in.ID = args.ID // the route answered for the case that was asked for
-	item := in.csCaseIn.item()
+	item := in.item()
 	history := make([]CaseHistory, 0, min(len(in.History), csMaxHistory))
 	for _, h := range in.History {
 		if len(history) == csMaxHistory {
