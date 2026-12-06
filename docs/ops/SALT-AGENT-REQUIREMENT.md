@@ -4,7 +4,7 @@ Audience: the team that owns the Salt master.
 This document asks for a change on the master and the minions.
 The Unravis team supplies one file and does not deploy it.
 
-The module was built to the spec, and calls to `blackbox` and `coverage` (R2) or `case` and `audit` (R3) will give a reader error until those verbs merge, since the reader has only `ops version` (PR 725).
+The module was built to the spec. In the reader on develop, `ops version` (PR 725) and `ops blackbox` and `ops coverage` (R2) exist; `ops case` and `ops audit` (R3) are not merged yet, so calls to `case` and `audit` give a reader error until they land.
 
 Related docs: [REMOTE-SALT-SUDOERS](REMOTE-SALT-SUDOERS.md),
 [OPS-READER-SPEC](OPS-READER-SPEC.md), [REMOTE-SALT](REMOTE-SALT.md).

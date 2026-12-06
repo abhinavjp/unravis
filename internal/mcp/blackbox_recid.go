@@ -1,0 +1,27 @@
+package mcp
+
+import "time"
+
+// Thin exported doors onto the Blackbox record rules, for the one-shot ops reader (internal/clicore/cmdtree: `unravis ops blackbox`,
+// `unravis ops coverage`). They add no rule of their own: the id of a record, the data type of a group and the stale limit are the ones the
+// MCP tools use, so a record cited by the ops reader has the same id as the same record from blackbox_get_series.
+
+// The data types of a coverage answer.
+const (
+	BlackboxTypeHost      = bbTypeHost
+	BlackboxTypeProcesses = bbTypeProcesses
+	BlackboxTypeEvents    = bbTypeEvents
+	BlackboxTypeSQL       = bbTypeSQL
+)
+
+// BlackboxStaleAfter is how old the newest record of a data type may be before the type is stale.
+const BlackboxStaleAfter = bbStaleAfter
+
+// BlackboxRecordID is bbRecID: the Blackbox id, a kind and the record's UTC time, plus a short hash of text that tells two records of the
+// same kind and time apart.
+func BlackboxRecordID(id, kind string, t time.Time, disc string) string {
+	return bbRecID(id, kind, t, disc)
+}
+
+// BlackboxTypeOfGroup is bbTypeOfGroup: which data type a group of a sample belongs to.
+func BlackboxTypeOfGroup(group string) string { return bbTypeOfGroup(group) }

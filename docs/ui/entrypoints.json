@@ -253,6 +253,8 @@
     "app start": {"cli":"app start"},
     "app status": {"cli":"app status"},
     "ops version": {"cli":"ops version"},
+    "ops blackbox": {"cli":"ops blackbox"},
+    "ops coverage": {"cli":"ops coverage"},
     "app stop": {"cli":"app stop"},
     "audit activity": {"cli":"audit activity"},
     "audit breakdown": {"cli":"audit breakdown"},
