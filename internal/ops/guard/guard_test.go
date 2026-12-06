@@ -2,9 +2,11 @@ package guard
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 )
@@ -78,5 +80,34 @@ func TestEnterIsANoOpOffWindows(t *testing.T) {
 	leave()
 	if rep.Slot != -1 || rep.Job || rep.BackgroundIO || rep.BelowNormalCPU || rep.ParentWatched || rep.Abandoned || len(rep.Degraded) != 0 {
 		t.Fatalf("report = %+v, want Slot -1 and nothing applied", rep)
+	}
+}
+
+// F3: the slot DACL has SYSTEM, Administrators and the one user that runs the tool. Authenticated Users, Everyone and Users are out.
+func TestSlotSDDLNamesTheCurrentUserNotAuthenticatedUsers(t *testing.T) {
+	const me = "S-1-5-21-1111111111-2222222222-3333333333-1001"
+	got := slotSDDL(me)
+	for _, want := range []string{"D:P", "(A;;GA;;;SY)", "(A;;GA;;;BA)", "(A;;0x100001;;;" + me + ")"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("%q is missing from %q", want, got)
+		}
+	}
+	for _, bad := range []string{";;;AU)", ";;;WD)", ";;;BU)", ";;;IU)", ";;;S-1-1-0)"} {
+		if strings.Contains(got, bad) {
+			t.Errorf("%q is in %q", bad, got)
+		}
+	}
+	if n := strings.Count(got, "(A;"); n != 3 {
+		t.Errorf("%d entries in %q, want 3", n, got)
+	}
+	// When the tool runs as SYSTEM no third entry is added.
+	if n := strings.Count(slotSDDL("S-1-5-18"), "(A;"); n != 2 {
+		t.Errorf("SYSTEM: %d entries", n)
+	}
+}
+
+func TestSlotsDeniedErrorHasFixedWords(t *testing.T) {
+	if ErrSlotsDenied.Error() != "guard: reader slots are not accessible" || errors.Is(ErrSlotsDenied, ErrBusy) {
+		t.Errorf("%v", ErrSlotsDenied)
 	}
 }

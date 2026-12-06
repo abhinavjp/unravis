@@ -8,8 +8,7 @@ import (
 )
 
 // osLock takes an exclusive advisory lock on the folder itself (no file is created, so a read-only folder can still be verified). On
-// Windows the named mutex of internal/sealedfile does this work; off Windows that lock only covers one process, so this one covers
-// the others.
+// Windows lock_windows.go does this work with LockFileEx.
 func osLock(dir string) (func(), error) {
 	f, err := os.Open(dir) //nolint:gosec // the folder is fixed, not chosen by a request
 	if err != nil {

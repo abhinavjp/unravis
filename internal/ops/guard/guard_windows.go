@@ -18,10 +18,9 @@ import (
 
 const (
 	// Mutex rights: modify-state is bit 0x1 (a semaphore's is 0x2, do not mix
-	// them up); synchronize is 0x100000. SYSTEM and Administrators get all,
-	// Authenticated Users may wait and release, so session 0 and a user
-	// session share the same objects.
-	slotSDDL    = "D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;0x100001;;;AU)"
+	// them up); synchronize is 0x100000. SYSTEM and Administrators get all and
+	// so does the account that runs the tool for waiting and releasing (see
+	// slotSDDL); no other account has any right.
 	mutexAccess = windows.SYNCHRONIZE | 0x0001
 
 	slotPoll = 25 * time.Millisecond
@@ -171,8 +170,21 @@ func waitAny(ctx context.Context, handles []windows.Handle, wait time.Duration) 
 	}
 }
 
+// currentUserSID is the SID of the user of this process token.
+func currentUserSID() (string, error) {
+	u, err := windows.GetCurrentProcessToken().GetTokenUser()
+	if err != nil || u == nil || u.User.Sid == nil {
+		return "", fmt.Errorf("guard: current user: %w", err)
+	}
+	return u.User.Sid.String(), nil
+}
+
 func openSlotMutexes(prefix string, n int) ([]windows.Handle, error) {
-	sd, err := windows.SecurityDescriptorFromString(slotSDDL)
+	me, err := currentUserSID()
+	if err != nil {
+		return nil, err
+	}
+	sd, err := windows.SecurityDescriptorFromString(slotSDDL(me))
 	if err != nil {
 		return nil, fmt.Errorf("guard: slot security descriptor: %w", err)
 	}
@@ -186,6 +198,13 @@ func openSlotMutexes(prefix string, n int) ([]windows.Handle, error) {
 			if errors.Is(err, windows.ERROR_FILE_NOT_FOUND) {
 				h, err = windows.CreateMutexEx(sa, name, 0, mutexAccess)
 			}
+		}
+		if h == 0 && errors.Is(err, windows.ERROR_ACCESS_DENIED) {
+			// The object is there and this account has no right on it: fail closed, never treat it as a free slot.
+			for _, o := range handles {
+				windows.CloseHandle(o)
+			}
+			return nil, ErrSlotsDenied
 		}
 		if h != 0 { // a valid handle can also come with ERROR_ALREADY_EXISTS (lost a create race)
 			handles = append(handles, h)

@@ -19,6 +19,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
@@ -387,5 +388,72 @@ func TestJobCommitLimitStopsALargeAllocation(t *testing.T) {
 	case <-time.After(20 * time.Second):
 		h.cmd.Process.Kill()
 		t.Log("helper was still being torn down after 20 s (slow exit at background I/O priority); it never printed \"allocated\"")
+	}
+}
+
+// F3: a slot object that this account may not open fails CLOSED with ErrSlotsDenied. The object is made by this test with a DACL that
+// gives the right to SYSTEM only; the test account (not SYSTEM) is refused by OpenMutex.
+func TestSlotObjectWithoutRightsForThisAccountIsRefusedClosed(t *testing.T) {
+	me, err := currentUserSID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if me == "S-1-5-18" {
+		t.Skip("SYSTEM may open an object that SYSTEM owns")
+	}
+	prefix := uniquePrefix(t)
+	sd, err := windows.SecurityDescriptorFromString("D:P(A;;GA;;;SY)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sa := &windows.SecurityAttributes{Length: uint32(unsafe.Sizeof(windows.SecurityAttributes{})), SecurityDescriptor: sd}
+	name, _ := windows.UTF16PtrFromString(prefix + "-0")
+	h, err := windows.CreateMutexEx(sa, name, 0, 0x1F0001)
+	if h == 0 {
+		t.Fatal(err)
+	}
+	defer windows.CloseHandle(h)
+
+	handles, err := openSlotMutexes(prefix, 2)
+	if err == nil {
+		for _, o := range handles {
+			windows.CloseHandle(o)
+		}
+		t.Fatal("a slot this account has no right on was opened")
+	}
+	if !errors.Is(err, ErrSlotsDenied) {
+		t.Fatalf("err = %v, want ErrSlotsDenied", err)
+	}
+	if len(handles) != 0 {
+		t.Errorf("%d handles returned with the error", len(handles))
+	}
+	// Through the real entry point it is the same error and not ErrBusy: it is never read as "free" or as "wait".
+	_, leave, err := Enter(context.Background(), Limits{SlotPrefix: prefix, BusyWait: 100 * time.Millisecond}, nil)
+	if leave != nil {
+		leave()
+	}
+	if !errors.Is(err, ErrSlotsDenied) || errors.Is(err, ErrBusy) {
+		t.Errorf("Enter: err = %v, want ErrSlotsDenied", err)
+	}
+}
+
+// The slots a reader creates are usable by that reader, and a second open (as another reader would do) finds them.
+func TestSlotsMadeByThisAccountCanBeOpenedAgain(t *testing.T) {
+	prefix := uniquePrefix(t)
+	a, err := openSlotMutexes(prefix, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		for _, h := range a {
+			windows.CloseHandle(h)
+		}
+	}()
+	b, err := openSlotMutexes(prefix, 2)
+	if err != nil {
+		t.Fatalf("second open: %v", err)
+	}
+	for _, h := range b {
+		windows.CloseHandle(h)
 	}
 }

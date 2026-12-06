@@ -65,7 +65,7 @@ func holdSlots(t *testing.T, prefix string, n int) {
 // Two readers are running (their slots are held); the third is told busy: exit 7, INCOMPLETE, a `refused` line in the audit log, and
 // the verb never ran. This goes through the real guard (the slot is taken before the job, so the test process is not put into a job).
 func TestOpsThirdReaderIsBusyWithExit7AndALoggedRefusal(t *testing.T) {
-	e := newOpsEnv(t)
+	e := newOpsEnv(t).seed()
 	opsGuardEnter = guard.Enter // the real one
 	b := make([]byte, 6)
 	if _, err := rand.Read(b); err != nil {

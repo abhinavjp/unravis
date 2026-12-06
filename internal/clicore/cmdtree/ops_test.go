@@ -37,9 +37,14 @@ type opsEnv struct {
 	opens    int   // calls of opsAuditOpen
 	openErr  error // opsAuditOpen fails with this
 	openHook func(*auditlog.Log)
+	existing int   // calls of opsAuditOpenExisting (the best-effort line of a refusal)
+	exits    []int // codes the process would have ended with (opsExit)
 
-	entered, left int
-	guardErr      error // the guard fails with this
+	entered, left    int
+	guardErr         error         // the guard fails with this
+	guardDelay       time.Duration // the guard takes this long (a slot wait)
+	guardCtxDeadline time.Time     // the deadline of the context the guard got: the one of the PROCESS
+	onParentExit     func()        // what the guard was given to call when the parent ends
 
 	args    map[string]string // what the test verb's Args returns
 	argsErr *clicore.Error
@@ -47,6 +52,7 @@ type opsEnv struct {
 	calls    int // calls of the verb's Run
 	lastReq  opsReq
 	deadline time.Time
+	left0    time.Duration // time left to the deadline of the verb's context when the verb started
 	run      func(ctx context.Context, req opsReq) (opsResult, *clicore.Error)
 }
 
@@ -59,9 +65,16 @@ func newOpsEnv(t *testing.T) *opsEnv {
 		return opsResult{Data: map[string]any{"note": ops.Untrusted(plantedLine), "count": 2}, Rows: 2, BytesRead: 4096, UntrustedText: true}, nil
 	}
 	oldOpen, oldEnter, oldCaller, oldExtra, oldLimits := opsAuditOpen, opsGuardEnter, opsCaller, opsExtraVerbs, opsGuardLimits
+	oldExisting, oldExit := opsAuditOpenExisting, opsExit
 	t.Cleanup(func() {
 		opsAuditOpen, opsGuardEnter, opsCaller, opsExtraVerbs, opsGuardLimits = oldOpen, oldEnter, oldCaller, oldExtra, oldLimits
+		opsAuditOpenExisting, opsExit = oldExisting, oldExit
 	})
+	opsAuditOpenExisting = func() (*auditlog.Log, error) {
+		e.existing++
+		return auditlog.OpenExisting(e.dir)
+	}
+	opsExit = func(code int) { e.exits = append(e.exits, code) } // a test never ends its own process
 	opsAuditOpen = func() (*auditlog.Log, error) {
 		e.opens++
 		if e.openErr != nil {
@@ -75,6 +88,11 @@ func newOpsEnv(t *testing.T) *opsEnv {
 	}
 	opsGuardEnter = func(ctx context.Context, lim guard.Limits, onParentExit func()) (guard.Report, func(), error) {
 		e.entered++
+		e.guardCtxDeadline, _ = ctx.Deadline()
+		e.onParentExit = onParentExit
+		if e.guardDelay > 0 {
+			time.Sleep(e.guardDelay)
+		}
 		if e.guardErr != nil {
 			return guard.Report{Slot: -1}, nil, e.guardErr
 		}
@@ -93,6 +111,7 @@ func (e *opsEnv) verb(name string, summary bool) func(*state) *cobra.Command {
 				e.calls++
 				e.lastReq = req
 				e.deadline, _ = ctx.Deadline()
+				e.left0 = time.Until(e.deadline)
 				return e.run(ctx, req)
 			}}
 		c, _ := st.opsVerb(spec, name, "Test verb of the ops runner", "A verb that only exists in tests.", "  unravis ops "+name+" --from 2026-12-01T10:00:00Z --to 2026-12-01T11:00:00Z --json")
@@ -106,7 +125,30 @@ func (e *opsEnv) probe(extra ...string) result {
 	return run(e.t, nil, append([]string{"ops", "probe", "--from", opsFrom, "--to", opsTo, "--json"}, extra...)...)
 }
 
-func (e *opsEnv) records() []auditlog.Record { return readOpsAudit(e.t, e.dir) }
+// records are the lines of the audit log, without the seed line.
+func (e *opsEnv) records() []auditlog.Record {
+	var out []auditlog.Record
+	for _, r := range readOpsAudit(e.t, e.dir) {
+		if r.Verb != "seed" {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// seed gives the audit folder a first line, as an earlier call that ran data would have. A refused call only joins a log that exists
+// (it never makes the folder), so a test that wants to see the line of a refusal seeds the log first.
+func (e *opsEnv) seed() *opsEnv {
+	e.t.Helper()
+	l, err := auditlog.Open(e.dir)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	if err := l.Append(auditlog.Record{Verb: "seed", Outcome: auditlog.OK, Caps: []string{}}); err != nil {
+		e.t.Fatal(err)
+	}
+	return e
+}
 
 func readOpsAudit(t *testing.T, dir string) []auditlog.Record {
 	t.Helper()
@@ -243,7 +285,7 @@ func TestOpsWindowIsRequiredAndBounded(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			e := newOpsEnv(t)
+			e := newOpsEnv(t).seed()
 			r := run(t, nil, append(append([]string{"ops"}, c.args...), "--json")...)
 			if r.code != 2 || errCode(t, r) != "INVALID_ARGUMENT" { // errCode also checks that stdout is empty
 				t.Fatalf("%+v", r)
@@ -279,7 +321,7 @@ func TestOpsRefusesRequestFileAndLongTimeoutBeforeAnythingElse(t *testing.T) {
 	for name, extra := range map[string][]string{
 		"request":     {"--request", "{}"},
 		"output file": {"--output-file", out},
-		"timeout":     {"--timeout", "61s"},
+		"timeout":     {"--timeout", "86s"}, // above the wall cap, the slot wait and the margin (85s)
 	} {
 		e := newOpsEnv(t)
 		// The window is also wrong: the refusal of step a is the one that is told.
@@ -308,14 +350,29 @@ func (f failReader) Read([]byte) (int, error) {
 
 func TestOpsNeverReadsStdin(t *testing.T) {
 	newOpsEnv(t)
-	for _, args := range [][]string{
-		{"ops", "version", "--json"},
-		{"ops", "probe", "--from", opsFrom, "--to", opsTo, "--json"},
-		{"ops", "probe", "--json"},
+	for _, c := range []struct {
+		args []string
+		code int
+	}{
+		{[]string{"ops", "version", "--json"}, 0},
+		{[]string{"ops", "probe", "--from", opsFrom, "--to", opsTo, "--json"}, 0},
+		{[]string{"ops", "probe", "--json"}, 2}, // no window: refused, still without reading
 	} {
 		var out, errb bytes.Buffer
-		Run(context.Background(), args, IO{In: failReader{t}, Out: &out, Err: &errb, Getenv: func(string) string { return "" },
+		code := Run(context.Background(), c.args, IO{In: failReader{t}, Out: &out, Err: &errb, Getenv: func(string) string { return "" },
 			Exe: func() (string, error) { return testExe, nil }})
+		if code != c.code {
+			t.Errorf("%v: exit %d, want %d (stderr %q)", c.args, code, c.code, errb.String())
+		}
+		if c.code == 0 {
+			if !json.Valid(out.Bytes()) || errb.Len() != 0 {
+				t.Errorf("%v: the answer is not valid JSON or stderr is not empty: %q %q", c.args, out.String(), errb.String())
+			}
+			continue
+		}
+		if out.Len() != 0 || !json.Valid(errb.Bytes()) {
+			t.Errorf("%v: stdout %q, stderr %q", c.args, out.String(), errb.String())
+		}
 	}
 }
 
@@ -470,7 +527,7 @@ func TestOpsAnswerOverTheBytesOutCapIsReplacedByASmallPartialOne(t *testing.T) {
 }
 
 func TestOpsBusyIsARefusalWithExit7(t *testing.T) {
-	e := newOpsEnv(t)
+	e := newOpsEnv(t).seed()
 	e.guardErr = guard.ErrBusy
 	r := e.probe()
 	if r.code != 7 || errCode(t, r) != "INCOMPLETE" || !strings.Contains(errMessage(t, r), "Another read is running") {
@@ -493,7 +550,7 @@ func TestOpsBusyIsARefusalWithExit7(t *testing.T) {
 }
 
 func TestOpsOtherGuardErrorRunsNothing(t *testing.T) {
-	e := newOpsEnv(t)
+	e := newOpsEnv(t).seed()
 	e.guardErr = errors.New(`guard: C:\secret\path failed`)
 	r := e.probe()
 	if r.code != 1 || errCode(t, r) != "INTERNAL" || e.calls != 0 {
@@ -605,7 +662,7 @@ func TestOpsAuditArgsAreScrubbed(t *testing.T) {
 }
 
 func TestOpsVerbArgumentErrorIsARefusalBeforeTheGuard(t *testing.T) {
-	e := newOpsEnv(t)
+	e := newOpsEnv(t).seed()
 	e.argsErr = clicore.NewError(clicore.CodeInvalidArgument, "The group is not known.", "")
 	r := e.probe()
 	if r.code != 2 || errCode(t, r) != "INVALID_ARGUMENT" || e.entered != 0 || e.calls != 0 {
@@ -616,22 +673,108 @@ func TestOpsVerbArgumentErrorIsARefusalBeforeTheGuard(t *testing.T) {
 	}
 }
 
-func TestOpsBudgetWallStartsAt60SecondsAndCanBeLowered(t *testing.T) {
+// F4: the 60 seconds of the wall cap are counted from the start of the VERB (after the slot wait and the opening of the log), and the
+// process has its own, longer timeout that only guards against a hung process. The old test read the deadline of the verb's context
+// only, which was the process timeout (60s from the start) and so passed whichever of the two it was.
+func TestOpsBudgetWallStartsAtTheVerbAndTheProcessHasALongerMargin(t *testing.T) {
 	e := newOpsEnv(t)
+	e.guardDelay = 300 * time.Millisecond // a slot wait
+	started := time.Now()
 	if r := e.probe(); r.code != 0 {
 		t.Fatalf("%+v", r)
 	}
-	if left := time.Until(e.deadline); left > 60*time.Second || left < 50*time.Second {
-		t.Errorf("default wall: %v left", left)
+	// The process context (what the guard got) ends at the wall, the busy wait and the margin: 85 seconds.
+	if got := e.guardCtxDeadline.Sub(started); got < 80*time.Second || got > 86*time.Second {
+		t.Errorf("the process timeout is %v from the start, want about 85s (wall + slot wait + margin)", got)
 	}
+	if opsDefaultTimeout != ops.MaxWall+guard.DefaultBusyWait+15*time.Second {
+		t.Errorf("opsDefaultTimeout = %v", opsDefaultTimeout)
+	}
+	// The verb's context ends 60 seconds after the verb STARTED: the 300ms of the slot wait are not taken from it. (The old code gave the
+	// verb the deadline of the process, about 59.7s here.)
+	if e.left0 < 59900*time.Millisecond || e.left0 > 60*time.Second {
+		t.Errorf("the verb had %v left at its start, want the whole 60s", e.left0)
+	}
+	if e.lastReq.Budget.Wall() != ops.MaxWall {
+		t.Errorf("budget wall %v", e.lastReq.Budget.Wall())
+	}
+
+	// --max-wall lowers the wall; --timeout lowers the process timeout; neither can be raised.
 	if r := e.probe("--max-wall", "5s"); r.code != 0 {
 		t.Fatalf("%+v", r)
 	}
-	if left := time.Until(e.deadline); left > 5*time.Second || left <= 0 {
-		t.Errorf("lowered wall: %v left", left)
+	if e.left0 > 5*time.Second || e.left0 < 4900*time.Millisecond {
+		t.Errorf("lowered wall: the verb had %v left", e.left0)
 	}
 	if e.lastReq.Budget.Wall() != 5*time.Second || e.lastReq.Budget.MaxGroupsAllowed() != ops.MaxGroups {
 		t.Errorf("budget wall %v groups %d", e.lastReq.Budget.Wall(), e.lastReq.Budget.MaxGroupsAllowed())
+	}
+	started = time.Now()
+	if r := e.probe("--timeout", "20s"); r.code != 0 {
+		t.Fatalf("%+v", r)
+	}
+	if got := e.guardCtxDeadline.Sub(started); got < 19*time.Second || got > 21*time.Second {
+		t.Errorf("--timeout 20s gave a process timeout of %v", got)
+	}
+	if r := e.probe("--timeout", "86s"); r.code != 2 || errCode(t, r) != "INVALID_ARGUMENT" {
+		t.Errorf("--timeout above the limit: %+v", r)
+	}
+}
+
+// F4: a wall cap that ends the verb is a PARTIAL answer: exit 7, caps ["wall"], the rows the verb had are printed, audit `partial`.
+func TestOpsWallCapGivesAPartialAnswerExit7(t *testing.T) {
+	e := newOpsEnv(t)
+	e.run = func(ctx context.Context, req opsReq) (opsResult, *clicore.Error) {
+		for {
+			select {
+			case <-ctx.Done(): // the verb stops when its context ends and returns what it has
+				return opsResult{Data: map[string]any{"rows": []int{1, 2, 3}}, Rows: 3}, nil
+			case <-time.After(5 * time.Millisecond):
+			}
+		}
+	}
+	r := e.probe("--max-wall", "1s")
+	if r.code != 7 {
+		t.Fatalf("exit %d, want 7: %+v", r.code, r)
+	}
+	m := decode(t, r.out)
+	meta := m["meta"].(map[string]any)
+	if meta["coverage"] != "partial" || !reflect.DeepEqual(meta["truncated"], map[string]any{"caps": []any{"wall"}}) {
+		t.Errorf("meta %v", meta)
+	}
+	if rows, _ := m["data"].(map[string]any)["rows"].([]any); len(rows) != 3 {
+		t.Errorf("the rows were not printed: %s", r.out)
+	}
+	recs := e.records()
+	if len(recs) != 1 || recs[0].Outcome != auditlog.Partial || recs[0].Code != "INCOMPLETE" || !reflect.DeepEqual(recs[0].Caps, []string{"wall"}) || recs[0].Rows != 3 {
+		t.Errorf("audit %+v", recs)
+	}
+}
+
+// F4: a cancellation from OUTSIDE (Ctrl+C, the parent ending its context) is a failed call, not a wall cap: no answer, no `wall`.
+func TestOpsCancellationFromOutsideIsFailedNotAWallCap(t *testing.T) {
+	e := newOpsEnv(t)
+	started := make(chan struct{})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	e.run = func(vctx context.Context, req opsReq) (opsResult, *clicore.Error) {
+		close(started)
+		<-vctx.Done()
+		return opsResult{Data: map[string]any{"rows": []int{1}}, Rows: 1}, nil
+	}
+	go func() {
+		<-started
+		cancel()
+	}()
+	var out, errb bytes.Buffer
+	code := Run(ctx, []string{"ops", "probe", "--from", opsFrom, "--to", opsTo, "--json"}, IO{In: strings.NewReader(""), Out: &out, Err: &errb,
+		Getenv: func(string) string { return "" }, Exe: func() (string, error) { return testExe, nil }})
+	if code != clicore.ExitCode(clicore.CodeCanceled) || out.Len() != 0 {
+		t.Fatalf("exit %d, stdout %q, stderr %q", code, out.String(), errb.String())
+	}
+	recs := e.records()
+	if len(recs) != 1 || recs[0].Outcome != auditlog.Failed || len(recs[0].Caps) != 0 {
+		t.Errorf("audit %+v", recs)
 	}
 }
 
@@ -687,5 +830,254 @@ func TestOpsFlagsAreDocumentedAndTheWindowIsListedAsRequired(t *testing.T) {
 		if !names[n] {
 			t.Errorf("no --%s", n)
 		}
+	}
+}
+
+// ---- F5(a): the parent ends ----
+
+// The guard calls onParentExit when the process that started the reader ends. The runner cancels the verb, writes ONE audit line
+// (failed, PARENT_GONE) and ends the process with 6. Nothing is printed.
+func TestOpsParentExitCancelsTheVerbLogsAndExitsSix(t *testing.T) {
+	e := newOpsEnv(t)
+	sawCancel := false
+	e.run = func(ctx context.Context, req opsReq) (opsResult, *clicore.Error) {
+		go e.onParentExit() // the guard's watcher goroutine
+		<-ctx.Done()
+		sawCancel = true
+		return opsResult{Data: map[string]any{"rows": []int{1}}, Rows: 1}, nil
+	}
+	r := e.probe()
+	if !sawCancel {
+		t.Error("the verb context was not canceled when the parent ended")
+	}
+	if !reflect.DeepEqual(e.exits, []int{6}) {
+		t.Errorf("the process would have ended with %v, want [6]", e.exits)
+	}
+	if r.out != "" {
+		t.Errorf("something was printed: %q", r.out)
+	}
+	recs := e.records()
+	if len(recs) != 1 || recs[0].Outcome != auditlog.Failed || recs[0].Code != "PARENT_GONE" {
+		t.Errorf("audit %+v, want one failed line with the code PARENT_GONE", recs)
+	}
+	if e.left != 1 {
+		t.Errorf("the slot was given back %d times", e.left)
+	}
+}
+
+// A verb that does not return when it is canceled does not keep the process alive: after the grace time the line is written and the
+// process ends anyway.
+func TestOpsParentExitWithAVerbThatDoesNotReturnStillLogsAndExits(t *testing.T) {
+	e := newOpsEnv(t)
+	old := opsParentGrace
+	opsParentGrace = 50 * time.Millisecond
+	defer func() { opsParentGrace = old }()
+	release := make(chan struct{})
+	exited := make(chan struct{}, 1)
+	opsExit = func(code int) { e.exits = append(e.exits, code); exited <- struct{}{} }
+	e.run = func(ctx context.Context, req opsReq) (opsResult, *clicore.Error) {
+		go e.onParentExit()
+		<-release // ignores the cancellation
+		return opsResult{Data: map[string]any{}}, nil
+	}
+	go func() {
+		select {
+		case <-exited:
+		case <-time.After(10 * time.Second):
+		}
+		close(release)
+	}()
+	e.probe()
+	if !reflect.DeepEqual(e.exits, []int{6}) {
+		t.Fatalf("the process would have ended with %v, want [6]", e.exits)
+	}
+	recs := e.records()
+	if len(recs) != 1 || recs[0].Outcome != auditlog.Failed || recs[0].Code != "PARENT_GONE" {
+		t.Errorf("audit %+v", recs)
+	}
+}
+
+// ---- F5(c): a panic outside the verb ----
+
+type panicsWhenMarshaled struct{}
+
+func (panicsWhenMarshaled) MarshalJSON() ([]byte, error) { panic("password=hunter2 in the marshaler") }
+
+func TestOpsPanicWhileBuildingTheAnswerIsInternalLoggedAndPrintsNothing(t *testing.T) {
+	e := newOpsEnv(t)
+	e.run = func(ctx context.Context, req opsReq) (opsResult, *clicore.Error) {
+		return opsResult{Data: panicsWhenMarshaled{}, Rows: 1}, nil
+	}
+	for name, args := range map[string][]string{"json": {"--json"}, "table": {"-o", "table"}} {
+		r := run(t, nil, append([]string{"ops", "probe", "--from", opsFrom, "--to", opsTo}, args...)...)
+		if r.code != 1 || r.out != "" || (name == "json" && errCode(t, r) != "INTERNAL") {
+			t.Fatalf("%s: %+v", name, r)
+		}
+		if strings.Contains(r.err, "hunter2") {
+			t.Errorf("%s: the panic text reached the caller: %s", name, r.err)
+		}
+	}
+	recs := e.records()
+	if len(recs) != 2 || recs[0].Outcome != auditlog.Failed || recs[0].Code != "INTERNAL" {
+		t.Errorf("audit %+v", recs)
+	}
+	if e.left != 2 {
+		t.Errorf("the slot was given back %d times", e.left)
+	}
+	if n, err := auditlog.VerifyDir(e.dir); n != 2 || err != nil {
+		t.Errorf("VerifyDir = %d, %v", n, err)
+	}
+}
+
+// ---- F9: the untrusted mark does not depend on the verb ----
+
+func TestOpsUntrustedTextIsMarkedEvenWhenTheVerbForgotTheFlag(t *testing.T) {
+	e := newOpsEnv(t)
+	e.run = func(ctx context.Context, req opsReq) (opsResult, *clicore.Error) {
+		return opsResult{Data: map[string]any{"rows": []any{map[string]any{"message": ops.Untrusted(plantedLine)}}}, Rows: 1}, nil // UntrustedText left false
+	}
+	r := e.probe()
+	if r.code != 0 {
+		t.Fatalf("%+v", r)
+	}
+	if meta := decode(t, r.out)["meta"].(map[string]any); meta["untrustedText"] != true {
+		t.Errorf("meta %v: the answer carries ops.Text and must say so", meta)
+	}
+	if strings.Contains(r.out, "hunter2") {
+		t.Errorf("not scrubbed: %s", r.out)
+	}
+	// A control: a text that only LOOKS like the member is escaped inside a string and does not count; data without Text is not marked.
+	e.run = func(ctx context.Context, req opsReq) (opsResult, *clicore.Error) {
+		return opsResult{Data: map[string]any{"count": 2, "note": `"untrusted":true`}, Rows: 1}, nil
+	}
+	r = e.probe()
+	if r.code != 0 {
+		t.Fatalf("%+v", r)
+	}
+	if meta := decode(t, r.out)["meta"].(map[string]any); meta["untrustedText"] == true {
+		t.Errorf("meta %v: marked without a Text", meta)
+	}
+}
+
+// ---- F10: refusals before the runner ----
+
+func TestOpsRefusalsBeforeTheRunnerAreLoggedWhenTheLogExists(t *testing.T) {
+	out := filepath.Join(t.TempDir(), "x.json")
+	for name, args := range map[string][]string{
+		"timeout of zero":              {"--timeout", "0s"},
+		"output file, table":           {"--output-file", out},
+		"jsonl":                        {"-o", "jsonl"},
+		"unknown flag":                 {"--bogus"},
+		"a flag without its value":     {"--max-rows"},
+		"a value that is not a number": {"--max-rows", "many"},
+		"request":                      {"--request", "{}", "--json"},
+		"output file, json":            {"--output-file", out, "--json"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newOpsEnv(t).seed()
+			r := run(t, nil, append([]string{"ops", "probe", "--from", opsFrom, "--to", opsTo}, args...)...)
+			if r.code != 2 {
+				t.Fatalf("exit %d: %+v", r.code, r)
+			}
+			recs := e.records()
+			if len(recs) != 1 || recs[0].Outcome != auditlog.Refused || recs[0].Verb != "probe" || recs[0].Code == "" {
+				t.Errorf("audit %+v: want exactly one refused line", recs)
+			}
+			if e.calls != 0 || e.entered != 0 {
+				t.Errorf("verb %d guard %d", e.calls, e.entered)
+			}
+		})
+	}
+	if _, err := os.Stat(out); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("a file was written: %v", err)
+	}
+}
+
+// What is not logged (and the spec says so): `ops version`, and a usage error before a verb is known.
+func TestOpsVersionAndUnknownVerbWriteNoAuditLine(t *testing.T) {
+	e := newOpsEnv(t).seed()
+	for _, args := range [][]string{
+		{"ops", "version", "--json"},
+		{"ops", "version", "--timeout", "2m", "--json"},
+		{"ops", "bogus", "--json"},
+		{"ops", "--bogus"},
+	} {
+		run(t, nil, args...)
+	}
+	if recs := e.records(); len(recs) != 0 {
+		t.Errorf("audit %+v", recs)
+	}
+}
+
+// F2(e): a refused call makes no folder. Only a call that goes on to read does.
+func TestOpsRefusedCallDoesNotCreateTheAuditFolder(t *testing.T) {
+	e := newOpsEnv(t)
+	for _, args := range [][]string{
+		{"ops", "probe", "--json"}, // no window
+		{"ops", "probe", "--from", opsFrom, "--to", opsTo, "--max-rows", "0", "--json"}, // a limit that is not valid
+		{"ops", "probe", "--from", opsFrom, "--to", opsTo, "--bogus", "--json"},         // a flag that does not parse
+		{"ops", "probe", "--from", opsFrom, "--to", opsTo, "--timeout", "0s", "--json"}, // a timeout that is not valid
+	} {
+		if r := run(t, nil, args...); r.code != 2 {
+			t.Fatalf("%v: %+v", args, r)
+		}
+		if _, err := os.Stat(e.dir); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("%v: the audit folder was made: %v", args, err)
+		}
+	}
+	if e.opens != 0 || e.existing == 0 {
+		t.Errorf("opsAuditOpen %d times, opsAuditOpenExisting %d times: a refusal must use only the second", e.opens, e.existing)
+	}
+	// Busy: the same.
+	b := newOpsEnv(t)
+	b.guardErr = guard.ErrBusy
+	if r := b.probe(); r.code != 7 {
+		t.Fatalf("%+v", r)
+	}
+	if _, err := os.Stat(b.dir); !errors.Is(err, os.ErrNotExist) || b.opens != 0 {
+		t.Errorf("busy made the audit folder: %v (opens %d)", err, b.opens)
+	}
+	// A call that reads makes it.
+	c := newOpsEnv(t)
+	if r := c.probe(); r.code != 0 {
+		t.Fatalf("%+v", r)
+	}
+	if _, err := os.Stat(c.dir); err != nil {
+		t.Errorf("a call that read did not make the folder: %v", err)
+	}
+}
+
+// ---- F2 and F3 as the runner sees them ----
+
+func TestOpsUnsafeAuditFolderIsDeniedWithAnActionAndNothingRuns(t *testing.T) {
+	e := newOpsEnv(t)
+	e.openErr = &auditlog.UnsafeDirError{Reason: "the folder belongs to another account"}
+	r := e.probe()
+	if r.code != 4 || r.out != "" || errCode(t, r) != "PERMISSION_DENIED" {
+		t.Fatalf("%+v", r)
+	}
+	if e.calls != 0 {
+		t.Error("the verb ran with an audit folder that is not safe")
+	}
+	if !strings.Contains(r.err, "administrator") || !strings.Contains(r.err, "delete") {
+		t.Errorf("no action for an administrator: %s", r.err)
+	}
+	if e.left != 1 {
+		t.Errorf("the slot was given back %d times", e.left)
+	}
+}
+
+func TestOpsSlotsThatCannotBeUsedAreARefusalNeverASuccess(t *testing.T) {
+	e := newOpsEnv(t).seed()
+	e.guardErr = guard.ErrSlotsDenied
+	r := e.probe()
+	if r.code != 7 || errCode(t, r) != "INCOMPLETE" || !strings.Contains(errMessage(t, r), "not accessible") {
+		t.Fatalf("%+v", r)
+	}
+	if e.calls != 0 || r.out != "" {
+		t.Errorf("verb %d, stdout %q", e.calls, r.out)
+	}
+	if recs := e.records(); len(recs) != 1 || recs[0].Outcome != auditlog.Refused {
+		t.Errorf("audit %+v", recs)
 	}
 }

@@ -2,7 +2,34 @@
 
 package auditlog
 
-import "os"
+import (
+	"os"
+	"path/filepath"
+)
 
-// secureDir keeps the folder to its owner (mode 0700).
-func secureDir(dir string) error { return os.Chmod(dir, 0o700) }
+// ensureDir makes the folder (mode 0700) when it is not there, and refuses a leaf that is a link or not a folder. The product targets
+// Windows; this keeps the package whole elsewhere.
+func ensureDir(dir string) error {
+	if err := os.MkdirAll(filepath.Dir(dir), 0o700); err != nil {
+		return err
+	}
+	if err := os.Mkdir(dir, 0o700); err != nil && !os.IsExist(err) {
+		return err
+	}
+	if err := checkDir(dir); err != nil {
+		return err
+	}
+	return os.Chmod(dir, 0o700)
+}
+
+// checkDir says whether the folder exists and is a plain folder (not a link). A missing folder is an error that matches os.ErrNotExist.
+func checkDir(dir string) error {
+	info, err := os.Lstat(dir)
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() {
+		return &UnsafeDirError{Reason: "the path is not a folder, or it is a link"}
+	}
+	return nil
+}

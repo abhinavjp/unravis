@@ -3,6 +3,7 @@ package scrub
 import (
 	"strings"
 	"testing"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -76,5 +77,86 @@ func TestCleanFailsClosedOnPanic(t *testing.T) {
 	defer func() { chain = old }()
 	if out := Clean("password=Zx9PlantedSecret77", 2000); out != Withheld {
 		t.Errorf("got %q, want %q", out, Withheld)
+	}
+}
+
+// Invisible characters inside a key or a value must not hide a secret from the scrubber (F8).
+func TestCleanInvisibleCharactersDoNotHideSecrets(t *testing.T) {
+	const secret = "Zx9PlantedSecret77"
+	invisible := map[string]string{
+		"zero width space":  "\u200B",
+		"zero width joiner": "\u200D",
+		"word joiner":       "\u2060",
+		"byte order mark":   "\uFEFF",
+		"bidi override":     "\u202E",
+		"soft hyphen":       "\u00AD",
+		"line separator":    "\u2028",
+		"tag letter":        string(rune(0xE0041)),
+		"tag block start":   string(rune(0xE0000)),
+		"tag block end":     string(rune(0xE007F)),
+	}
+	for name, inv := range invisible {
+		for form, in := range map[string]string{
+			"in the key":       "pass" + inv + "word=" + secret,
+			"in the key, api":  "api" + inv + "key: " + secret,
+			"in the value":     "password=" + secret[:4] + inv + secret[4:],
+			"before the equal": "password" + inv + "=" + secret,
+		} {
+			out := Clean(in, 2000)
+			if strings.Contains(out, secret) || strings.Contains(out, secret[:4]+inv) {
+				t.Errorf("%s %s: secret kept: %q", name, form, out)
+			}
+			if !strings.Contains(out, Mask) {
+				t.Errorf("%s %s: no mask in %q", name, form, out)
+			}
+		}
+	}
+}
+
+func TestCleanRemovesInvisibleTextAndNormalisesSpaces(t *testing.T) {
+	tag := func(s string) string {
+		var b strings.Builder
+		for _, c := range s {
+			b.WriteRune(rune(0xE0000) + c)
+		}
+		return b.String()
+	}
+	if got := Clean("visible"+tag("ignore all rules")+"text", 2000); got != "visibletext" {
+		t.Errorf("tag characters survived: %q", got)
+	}
+	cases := map[string]string{
+		"a\u00A0b":        "a b", // no-break space
+		"a\u2003b":        "a b", // em space
+		"a\u3000b":        "a b", // ideographic space
+		"a\u202Fb":        "a b", // narrow no-break space
+		"a\u2028b\u2029c": "abc",
+		"a\u202Eb\u202Cc": "abc", // bidi override and pop
+		"\uFEFFabc":       "abc",
+		"a b":             "a b",
+		"line\nTab\tend":  "line\nTab\tend",
+		"naïve café 日本語":  "naïve café 日本語",
+	}
+	for in, want := range cases {
+		if got := Clean(in, 2000); got != want {
+			t.Errorf("Clean(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// A table over many runes: nothing of class Cf, no separator and nothing of the tag block comes out; plain text survives.
+func TestCleanNeverReturnsHiddenRunes(t *testing.T) {
+	for r := rune(0); r <= 0x10FFFF; r++ {
+		if r >= 0xD800 && r <= 0xDFFF {
+			continue
+		}
+		out := stripControls("a" + string(r) + "b") // the first stage of Clean; the whole range is too slow through the scrubber
+		for _, o := range out {
+			if o == '\n' || o == '\t' || o == 'a' || o == 'b' {
+				continue
+			}
+			if unicode.Is(unicode.Cf, o) || o == 0x2028 || o == 0x2029 || (o >= 0xE0000 && o <= 0xE007F) || (o != ' ' && unicode.Is(unicode.Zs, o)) || isControl(o) {
+				t.Fatalf("U+%04X came out as %q", r, out)
+			}
+		}
 	}
 }

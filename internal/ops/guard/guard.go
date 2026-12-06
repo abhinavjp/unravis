@@ -6,6 +6,16 @@
 // commit limit, a Go GC limit below that wall, low CPU and I/O priority, and a
 // watch on the parent process. OpenShared opens files without ever blocking
 // their writer. Nothing in this package writes anywhere.
+//
+// Who may use the reader slots. The slot mutexes are `Global\` named objects with a protected DACL: SYSTEM and Administrators have
+// full access, and so has the account that runs the tool (its own user SID, nothing else is granted). Any other account can neither wait
+// on nor own a slot, so a signed-in user cannot take the slots away from Salt. An open that is refused (ACCESS_DENIED) fails closed
+// with ErrSlotsDenied; it is never read as "free".
+//
+// Residual risk (said plainly, not fixed here): a hostile local user can still PRE-CREATE the `Global\` names, before the first reader
+// runs, with a DACL that denies the reader. Creating a `Global\` object needs no SeCreateGlobalPrivilege for a plain mutex, so this
+// needs no special right. The effect is a denial of service of the reader (every call is refused with ErrSlotsDenied), never a wrong
+// answer. The full fix is a private namespace or an object the installer creates with the right DACL; both are follow-ups.
 package guard
 
 import (
@@ -48,6 +58,20 @@ type Report struct {
 
 // ErrBusy means every reader slot stayed taken for the whole BusyWait.
 var ErrBusy = errors.New("guard: all reader slots are taken")
+
+// ErrSlotsDenied means a slot object exists and this account may not use it. The reader fails closed: no slot, no read.
+var ErrSlotsDenied = errors.New("guard: reader slots are not accessible")
+
+// slotSDDL is the DACL of a slot mutex: SYSTEM and Administrators full control, and the given user (the SID string of the account that
+// runs the tool, "" to leave it out) the right to wait on it and release it (SYNCHRONIZE 0x100000 plus MUTEX_MODIFY_STATE 0x1). Nobody
+// else, in particular not Authenticated Users.
+func slotSDDL(userSID string) string {
+	s := "D:P(A;;GA;;;SY)(A;;GA;;;BA)"
+	if userSID != "" && userSID != "S-1-5-18" && userSID != "S-1-5-32-544" {
+		s += "(A;;0x100001;;;" + userSID + ")"
+	}
+	return s
+}
 
 // WithDefaults returns l with every zero field replaced by its default. When
 // only MemoryBytes is given and is not above the default GC limit, the GC

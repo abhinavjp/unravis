@@ -5,6 +5,7 @@ package scrub
 
 import (
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"api-audit-explorer/internal/secretscrub"
@@ -30,11 +31,12 @@ func Chain(s string) string {
 	return secretscrub.Mask(s, Mask)
 }
 
-// Clean returns s ready to print or store: invalid UTF-8 replaced, C0 and C1 control characters removed (except newline and tab),
-// secrets masked by Chain, then cut to limit bytes at a rune boundary with CutMarker added when it was cut. A limit of zero or less
+// Clean returns s ready to print or store: invalid UTF-8 replaced, C0 and C1 control characters, format characters (Cf), U+2028,
+// U+2029 and the Unicode tag block removed (except newline and tab), other space separators made a plain space, secrets masked by Chain, then cut to limit bytes at a rune boundary with CutMarker added when it was cut. A limit of zero or less
 // means 2000.
 //
-// Controls are removed BEFORE the scrub, so a control character placed inside a key ("pass\x00word=x") cannot hide the key from it.
+// Controls and invisible characters are removed BEFORE the scrub, so one placed inside a key ("pass\x00word=x", "pass\u200Bword=x")
+// cannot hide the key from it.
 //
 // Clean fails closed: on a panic, or a text longer than MaxInput, it returns Withheld and never the unscrubbed text.
 func Clean(s string, limit int) (out string) {
@@ -58,10 +60,14 @@ func Clean(s string, limit int) (out string) {
 // chain is Chain; a test replaces it to prove Clean fails closed when the scrubber panics.
 var chain = Chain
 
+// stripControls is the clean-up of the characters that hide text from the scrubber or from a reader: it drops control characters,
+// every format character (Unicode class Cf: zero-width space and joiners, word joiner, byte order mark, bidi overrides, soft hyphen,
+// the tag characters of class Cf), the line and paragraph separators, and the whole tag block U+E0000 to U+E007F (invisible text an
+// LLM can still read). No-break and other Unicode space separators (Zs) become one plain space.
 func stripControls(s string) string {
 	clean := true
 	for _, r := range s {
-		if isControl(r) {
+		if dropRune(r) || oddSpace(r) {
 			clean = false
 			break
 		}
@@ -72,12 +78,24 @@ func stripControls(s string) string {
 	var b strings.Builder
 	b.Grow(len(s))
 	for _, r := range s {
-		if !isControl(r) {
+		switch {
+		case dropRune(r):
+		case oddSpace(r):
+			b.WriteByte(' ')
+		default:
 			b.WriteRune(r)
 		}
 	}
 	return b.String()
 }
+
+// dropRune is true for the runes that are removed.
+func dropRune(r rune) bool {
+	return isControl(r) || unicode.Is(unicode.Cf, r) || r == 0x2028 || r == 0x2029 || (r >= 0xE0000 && r <= 0xE007F)
+}
+
+// oddSpace is true for a space separator (Zs) that is not the plain space.
+func oddSpace(r rune) bool { return r != ' ' && unicode.Is(unicode.Zs, r) }
 
 // isControl is true for C0 (U+0000 to U+001F), DEL and C1 (U+0080 to U+009F), except newline and tab.
 func isControl(r rune) bool {
