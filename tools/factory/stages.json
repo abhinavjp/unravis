@@ -1,0 +1,14 @@
+{
+  "order": ["discover", "prototype", "clarify", "spec", "plan", "implement", "review", "merge"],
+  "optional": ["prototype", "clarify"],
+  "requiredGates": {
+    "discover": ["goal-recorded"],
+    "prototype": ["goldfish-review", "fidelity-gate", "owner-approved"],
+    "clarify": ["decisions-recorded"],
+    "spec": ["spec-complete"],
+    "plan": ["plan-complete"],
+    "implement": ["packets-verified", "prepush"],
+    "review": ["merge-sentinel"],
+    "merge": ["ci-green"]
+  }
+}

@@ -1,0 +1,237 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Factory work-item state",
+  "description": "The validator also checks stage order, optional skips, blocker IDs, and effective required gates.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "item", "title", "stage", "stages", "handoff", "blockers", "decisions", "history"],
+  "properties": {
+    "schema": {
+      "const": 1
+    },
+    "item": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*$"
+    },
+    "title": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "stage": {
+      "enum": ["discover", "prototype", "clarify", "spec", "plan", "implement", "review", "merge", "done"]
+    },
+    "stages": {
+      "$ref": "#/$defs/stages"
+    },
+    "handoff": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/handoff"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "blockers": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/blocker"
+      }
+    },
+    "decisions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/decision"
+      }
+    },
+    "history": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/historyEntry"
+      }
+    }
+  },
+  "$defs": {
+    "stages": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["discover", "prototype", "clarify", "spec", "plan", "implement", "review", "merge"],
+      "properties": {
+        "discover": {
+          "$ref": "#/$defs/stageEntry"
+        },
+        "prototype": {
+          "$ref": "#/$defs/stageEntry"
+        },
+        "clarify": {
+          "$ref": "#/$defs/stageEntry"
+        },
+        "spec": {
+          "$ref": "#/$defs/stageEntry"
+        },
+        "plan": {
+          "$ref": "#/$defs/stageEntry"
+        },
+        "implement": {
+          "$ref": "#/$defs/stageEntry"
+        },
+        "review": {
+          "$ref": "#/$defs/stageEntry"
+        },
+        "merge": {
+          "$ref": "#/$defs/stageEntry"
+        }
+      }
+    },
+    "stageEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "gates", "updatedAt"],
+      "properties": {
+        "status": {
+          "enum": ["pending", "active", "passed", "not-needed", "invalidated"]
+        },
+        "gates": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/gate"
+          }
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?Z$"
+        }
+      }
+    },
+    "gate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "result", "evidence", "rev", "at", "note"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "result": {
+          "enum": ["pass", "fail", "uncertain", "skipped", "error"]
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "rev": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{4,64}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?Z$"
+        },
+        "note": {
+          "type": ["string", "null"]
+        }
+      }
+    },
+    "handoff": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["summary", "next", "updatedAt"],
+      "properties": {
+        "summary": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "next": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?Z$"
+        }
+      }
+    },
+    "blocker": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "text", "since", "resolvedAt"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^B[1-9][0-9]*$"
+        },
+        "text": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "since": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?Z$"
+        },
+        "resolvedAt": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?Z$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "decision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ref", "summary"],
+      "properties": {
+        "ref": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "summary": {
+          "type": "string",
+          "pattern": "\\S"
+        }
+      }
+    },
+    "historyEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["at", "event", "stage", "detail"],
+      "properties": {
+        "at": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?Z$"
+        },
+        "event": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "stage": {
+          "enum": ["discover", "prototype", "clarify", "spec", "plan", "implement", "review", "merge", "done"]
+        },
+        "detail": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}
