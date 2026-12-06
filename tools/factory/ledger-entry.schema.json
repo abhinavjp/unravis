@@ -4,7 +4,7 @@
   "description": "IDs must be unique across the ledger. Unobserved metrics are null.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["id", "at", "item", "task", "taskType", "harness", "lane", "model", "effort", "outcome", "firstPassAccepted", "scopeViolations", "retries", "elapsedSeconds", "tokensIn", "tokensOut", "tokensCached", "costUsd", "costBasis", "claudeVerifyMinutes", "claudeVerifyTokens", "notes"],
+  "required": ["id", "at", "item", "task", "taskType", "harness", "lane", "model", "effort", "outcome", "firstPassAccepted", "scopeViolations", "retries", "elapsedSeconds", "tokensIn", "tokensOut", "tokensCached", "tokensTotal", "costUsd", "costBasis", "claudeVerifyMinutes", "claudeVerifyTokens", "notes"],
   "properties": {
     "id": {
       "type": "string"
@@ -62,6 +62,10 @@
       "minimum": 0
     },
     "tokensCached": {
+      "type": ["integer", "null"],
+      "minimum": 0
+    },
+    "tokensTotal": {
       "type": ["integer", "null"],
       "minimum": 0
     },
