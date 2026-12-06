@@ -440,7 +440,7 @@ func TestRateLimitPerCallerAndClass(t *testing.T) {
 	if _, err := s.List(); wireCode(err) != CodeRateLimited {
 		t.Fatalf("want rate-limited, got %v", err)
 	}
-	other := NewSQLStore(NewClient(h.server.slotDialer(h.l, Caller{SID: "S-1-5-21-other"})))
+	other := NewSQLStore(NewClient(h.server.slotDialer(h.l, Caller{SID: "S-1-5-21-other", Session: 1})))
 	if _, err := other.List(); err != nil {
 		t.Fatalf("another account has its own count: %v", err)
 	}
@@ -768,7 +768,7 @@ func TestProtocolRefusals(t *testing.T) {
 	h := newHarness(t, nil)
 	call := func(req any) Response {
 		t.Helper()
-		c, err := h.server.slotDialer(h.l, Caller{SID: testSID}).Dial(context.Background())
+		c, err := h.server.slotDialer(h.l, Caller{SID: testSID, Session: 1}).Dial(context.Background())
 		if err != nil {
 			t.Fatal(err)
 		}
