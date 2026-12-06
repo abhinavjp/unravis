@@ -1,6 +1,14 @@
 # Design: reading the case database without writing (for `ops case series`, `ops case events`, recorded `ops audit`)
 
-Status: DRAFT for the owner's go, 2026-12-06. Nothing here is built. Context: `docs/ops/OPS-READER-R3-NOTES.md` (R3 built `ops case list` and `ops case show` from manifests only). The reader is read-only: a read must not create, change or lock anything in the case folder (the spike below shows that an ordinary read-only SQLite open does).
+Status: DECIDED and BUILT as OPS-R3b (2026-12-06). The owner's answers (relayed by the coordinator) to the four questions in section 6: (1) yes, the quiescent read of option 1, and a case the app has open answers "case-in-use" as a partial answer with exit 7; (2) "recorded audit" means case events only, never the history store; (3) `masterkey` and `casekey` cases stay locked; (4) yes, the Opus review covers this path (`docs/ops/OPS-R4-REVIEW-RESULT.md`, second part).
+
+**Refinements made while building, after the review (these replace the text below where they differ):**
+- The reader HOLDS the case folder lock (the named mutex every writer takes; machine-wide `Global\` in the shared folder) for the whole read, waiting at most 300 ms to get it, and releases it at the end. So no import, heal or index build can start meanwhile. Cost: an import that wants the case waits up to 15 s (the longest hold, `MaxReadHold`).
+- "At rest" is: lock free, no `case.db-shm`, `case.db-wal` empty or absent. The premise is that the case store uses WAL with normal locking, so an open connection leaves `-shm` behind; a test pins it. The fingerprint (size and time of `case.db`, the two journal files) is taken by an open handle, not from a directory entry, before and after the read; any change throws the answer away. A crash that leaves a non-empty `-wal` reads as "in use" until the app opens the case again; the two cannot be told apart.
+- Before any query the reader checks that `events` is the plain table the store makes (not a view, not virtual, no generated or hidden columns, exactly the expected columns): a case file written by someone else is a file SYSTEM parses. `DEFENSIVE`, `trusted_schema=OFF`, `cell_size_check`, `query_only` and lowered SQLite limits are set on the connection. Not done: fuzzing the Adiantum VFS with corrupted pages.
+- Answers carry no `line`, no time-zone rule and no path; `host` and the attributes only with `--include-text`, scrubbed, masked and marked untrusted. Rows of a case are only as trustworthy as the permissions of the cases folder: anyone who can write a machine-key case can forge its rows.
+- The key bytes are zeroed after use; the hex text that goes through `PRAGMA hexkey` is a Go string and cannot be. The database path is escaped in the DSN (`escapeURIPath`).
+- `ops audit` (recorded) reads the newest 20 open or closed machine-key cases of the shared install and merges their events by time; other cases are listed as locked, a case in use as in-use.
 
 ## 1. What the three verbs need
 

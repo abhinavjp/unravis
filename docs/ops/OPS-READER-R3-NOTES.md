@@ -6,12 +6,9 @@ Date: 2026-12-06. Spec: `docs/ops/OPS-READER-SPEC.md`. R0 result U2: `docs/ops/O
 
 `unravis ops case list` and `unravis ops case show ID`. They read, per case folder, only the sealed `case.key` header, the sealed `manifest.dat` and the `.index` record, through `sqlite.NewReadOnly` (`internal/casestore/sqlite/readonly.go`). It reuses `Store.List` and `Store.Entry` (which only read) and leaves out `sqlite.New`, which makes the root and rewrites its ACL, and `Store.Open`, which opens the database. A test (`TestReadOnlyWritesNothing`) snapshots a real tree (path, size, time in ns, SHA-256, DACL) before and after and also runs the two commands. Kinds: `dpapi` is unsealed with the machine-scope key (any account on the PC can); `masterkey` and `casekey` always answer `locked`, with the id and kind and nothing more.
 
-## Not built, and why
+## Built in OPS-R3b (database verbs)
 
-`ops case series`, `ops case events` and recorded `ops audit` need the case database (SQLite on an encrypted file system layer). The case store opens it with `mode=rw`, and `Store.Open` also takes the folder lock, may heal a half re-wrap and may start index builds in the background. That is not "reads only". The design with a spike result and a recommendation is in `docs/ops/OPS-READER-CASE-DB-DESIGN.md`. Options for a later slice (needs the owner's go):
-
-1. a read-only open of the database (`mode=ro`, possibly `immutable=1` when no writer is active) behind a new `sqlite.OpenReadOnly`, with a test that the folder is byte-identical afterwards, including with a live writer in another process (WAL files);
-2. or ask the running app (it already serves these reads) when it is up, and answer `locked`/not available when it is not.
+`ops case series`, `ops case events` and recorded `ops audit` read the events table through `sqlite.ReadOnly.ReadEvents` (`internal/casestore/sqlite/readonly_db.go`). The owner decisions of 2026-12-06 on the design questions: (1) accept that a case the app has open is not read ("case-in-use", partial, exit 7); (2) recorded audit means case events only, never the history store; (3) `masterkey` and `casekey` cases stay locked for good; (4) the R4 Opus review also covers this read path (done: `docs/ops/OPS-R4-REVIEW-RESULT.md`). What it does and why it writes nothing: `docs/ops/OPS-READER-CASE-DB-DESIGN.md` (status and refinements at the top).
 
 ## Where the cases are (owner decision 2026-12-06)
 
