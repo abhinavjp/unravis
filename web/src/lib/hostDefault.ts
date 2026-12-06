@@ -1,4 +1,5 @@
-import { labelProblem } from './zoneChoice';
+import { findListedHost, labelProblem } from './zoneChoice';
+import type { ListedHost } from './zoneChoice';
 
 /**
  * Which computer a file goes under when the person has not said (gap: "This file needs a computer"). Pure: no DOM, no fetch.
@@ -45,10 +46,9 @@ export function cleanHostLabel(name: string): string {
   return labelProblem(text, null) === '' ? text : '';
 }
 
-/** The entry of the list that has this name, ignoring case, or ''. */
-export function listedLabel(name: string, entries: readonly { label: string }[] | null): string {
-  const wanted = name.toLowerCase();
-  return entries?.find((entry) => entry.label.toLowerCase() === wanted)?.label ?? '';
+/** The label of the entry that has this name as its label or one of its other names (aliases), ignoring case, or ''. */
+export function listedLabel(name: string, entries: readonly ListedHost[] | null): string {
+  return findListedHost(name, entries)?.label ?? '';
 }
 
 export interface HostChoice {

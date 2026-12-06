@@ -70,7 +70,11 @@ func TestPutHostsRefusalsSayWhy(t *testing.T) {
 		e := newCaseEnv(t, envConfig{})
 		res := e.json(http.MethodPut, "/api/hosts", c.body)
 		f := failureOf(t, res)
-		if res.Code != http.StatusBadRequest || f.Reason != "invalid-hosts" || !strings.Contains(f.Error, c.want) {
+		wantReason := "invalid-hosts"
+		if c.want == "already belongs to another host" {
+			wantReason = "host-name-taken" // its own code, so the app can say it plainly
+		}
+		if res.Code != http.StatusBadRequest || f.Reason != wantReason || !strings.Contains(f.Error, c.want) {
 			t.Errorf("%s: %d %s", name, res.Code, res.Body)
 		}
 	}
@@ -110,5 +114,46 @@ func TestPutHostsRealSealedFile(t *testing.T) {
 	}
 	if got := reopened.Map().Labels(); len(got) != 2 || !contains(got, "BG-SRV-UK-01") {
 		t.Fatalf("saved labels = %v", got)
+	}
+}
+
+// TestPutHostsMinionIdSavedAsAnAliasOfAnotherHost reproduces the error a person met when pulling a Salt machine
+// whose minion id is already listed as another computer's other name: the web app builds the list it would
+// send (the saved list plus a blank entry named after the minion id) and the server refuses it. The refusal
+// must say which two hosts clash and what to do, without echoing the name.
+func TestPutHostsMinionIdSavedAsAnAliasOfAnotherHost(t *testing.T) {
+	protector, err := sealedfile.CurrentUser()
+	if err != nil {
+		t.Skipf("no sealer on this platform: %v", err)
+	}
+	sealed, err := hosts.OpenSealed(filepath.Join(t.TempDir(), "hosts.dat"), protector)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := New(&fakeRepository{}, testAssets(), testToken, false,
+		WithCases(casestore.NewMemory(), sealed.Map(), importer.NewRegistry()),
+		WithHostsSaver(sealed.Save))
+	put := func(body string) (int, string) {
+		res := request(h, http.MethodPut, "/api/hosts", body, true)
+		return res.Code, res.Body.String()
+	}
+	if code, body := put(`{"version":1,"hosts":[{"label":"sandbox"},{"label":"UK-01","aliases":["BG-SRV-UK-01"],"tz":"Europe/London"}]}`); code != http.StatusOK {
+		t.Fatalf("seed put = %d %s", code, body)
+	}
+	// What the web app sends after reading the list: every saved entry, then one more named after the minion id.
+	code, body := put(`{"version":1,"hosts":[{"label":"sandbox"},{"label":"UK-01","aliases":["BG-SRV-UK-01"],"tz":"Europe/London"},{"label":"bg-srv-uk-01"}]}`)
+	if code != http.StatusBadRequest || !strings.Contains(body, "host-name-taken") {
+		t.Fatalf("clash = %d %s", code, body)
+	}
+	for _, want := range []string{"host 3", "host 2", "already belongs to another host", "remove host 3"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("message lacks %q: %s", want, body)
+		}
+	}
+	if strings.Contains(strings.ToLower(body), "bg-srv-uk-01") {
+		t.Errorf("message echoes the name: %s", body)
+	}
+	if got := sealed.Map().Labels(); len(got) != 2 {
+		t.Errorf("a refused save changed the list: %v", got)
 	}
 }

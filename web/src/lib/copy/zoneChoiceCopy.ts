@@ -60,12 +60,16 @@ export const hostProblemText = (problem: HostProblem, need: NeedKind): string =>
   }
 };
 
-export const labelProblemText = (problem: LabelProblem): string => {
+/** `owner` is the label of the listed computer that already goes by the name (when the name is not its own label): the list shows labels only. */
+export const labelProblemText = (problem: LabelProblem, owner = ''): string => {
   switch (problem) {
     case 'empty': return 'Give the computer a name.';
     case 'long': return 'That name is too long.';
     case 'chars': return 'Use letters, digits, dot, dash or underscore, and start with a letter or digit.';
-    case 'taken': return 'A computer with that name is already in the list. Pick it from the list instead.';
+    case 'taken':
+      return owner
+        ? 'That name is already used by ' + hostShown(owner) + ' in the list. If it is the same computer, pick ' + hostShown(owner) + ' from the list. If it is another computer, give it a different name.'
+        : 'A computer with that name is already in the list. Pick it from the list instead.';
     default: return '';
   }
 };
@@ -79,7 +83,7 @@ export const zoneProblemText = (problem: ZoneProblem): string => {
 };
 
 /** What the server answered when a save failed (see SaveFailure in wizardHosts.svelte.ts). */
-export interface SaveFailDetail { message?: string; status?: number }
+export interface SaveFailDetail { message?: string; status?: number; owner?: string }
 
 /** The small line under an unknown failure, so a person can read it out to support: the status the server answered with. Empty when there is none. */
 export const saveFailCode = (reason: string, detail: SaveFailDetail = {}): string =>
@@ -89,7 +93,9 @@ export const saveFailCode = (reason: string, detail: SaveFailDetail = {}): strin
 export const saveFailText = (reason: string, detail: SaveFailDetail = {}): string => {
   switch (reason) {
     case 'locked': return 'The master key is locked. Unlock it, then save again.';
-    case 'taken': return labelProblemText('taken');
+    case 'taken': return labelProblemText('taken', detail.owner);
+    // The server's own code (host-name-taken) for two entries claiming one name, so no wording of its message is read here.
+    case 'clash': return 'Another computer in the list already uses that name, so nothing was added. If it is the same computer, pick it from the list. If it is another computer, give it a different name.';
     case 'label': return labelProblemText('chars');
     case 'zone': return 'Give the time zone of its clock, such as Europe/London or UTC.';
     // The server names the field and the rule that was broken, never the value. It is shown as it came.
@@ -132,7 +138,10 @@ export const zoneChoiceCopyEntries = (): LintEntry[] => [
   { id: 'zone.sample.problem.zone', text: hostProblemText('pick', 'host-tz') },
   ...(['empty', 'long', 'chars', 'taken'] as const).map((id) => ({ id: 'zone.label.' + id, text: labelProblemText(id) })),
   ...(['empty', 'unknown'] as const).map((id) => ({ id: 'zone.zonename.' + id, text: zoneProblemText(id) })),
-  ...(['locked', 'taken', 'label', 'zone', 'invalid', 'readonly', 'not-saved', 'session', 'network', 'failed'] as const).map((id) => ({ id: 'zone.save.' + id, text: saveFailText(id, { message: 'host 2: label or alias already belongs to another host' }) })),
+  ...(['locked', 'taken', 'clash', 'label', 'zone', 'invalid', 'readonly', 'not-saved', 'session', 'network', 'failed'] as const).map((id) => ({ id: 'zone.save.' + id, text: saveFailText(id, { message: 'host 2: label or alias already belongs to another host' }) })),
+  { id: 'zone.save.taken.other-name', text: saveFailText('taken', { owner: 'UK-01' }) },
+  { id: 'zone.label.taken.other-name', text: labelProblemText('taken', 'UK-01') },
+  { id: 'zone.save.invalid.other', text: saveFailText('invalid', { message: 'host 2: tz is not a known IANA name or Windows zone ID' }) },
   { id: 'zone.sample.option', text: hostOptionText({ label: 'WEB01', tz: 'Asia/Dubai' }) },
   { id: 'zone.sample.pick', text: hostPickLabel('httperr1.log') },
   { id: 'zone.sample.summary', text: hostSummaryText('WEB01', 'Asia/Dubai') },
