@@ -9,7 +9,7 @@ import (
 
 func TestDesktopWorkflowYAML(t *testing.T) {
 	for _, file := range []string{"fast-gate.yml", "ci.yml"} {
-		data, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", file))
+		data, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", file)) //nolint:gosec // a test reading the repo's own workflow files
 		if err != nil {
 			t.Fatal(err)
 		}
