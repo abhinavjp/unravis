@@ -4,7 +4,7 @@ date: 2026-12-06
 screen: blackbox-status
 cause: plain-helpers-not-hub
 status: open
-check-added:
+check-added: tools/prototypes/attest.mjs (checkPackets), docs/prototypes/fidelity/PACKET-TEMPLATE.md; hub job 104771
 ---
 
 # Implementation done by plain in-session helpers instead of the delegate / hub-delegate skills

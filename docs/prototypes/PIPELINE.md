@@ -130,6 +130,9 @@ A model is not a real newbie. It knows what CI and release managers are, even wh
 
 > Superseded for registered screens by the hard gate in Step 13 (2026-12-05). Step 9 below still describes the contract and the Deviations rules; its sampled check is no longer enough.
 
+All implementation work is done by hub jobs. Brief each packet from `docs/prototypes/fidelity/PACKET-TEMPLATE.md` and record it in the screen's packets ledger (`docs/prototypes/fidelity/<slug>.packets.json`).
+`tools/prototypes/attest.mjs` runs `checkPackets` before writing the attestation: a row without `hubJob`, or without `lapse` (an existing drift strike) plus `hubReviewJob`, blocks it.
+
 Why: the Servers prototype was approved as a full page with a two-button toggle and route cards, and was built as a modal right-side drawer with radio buttons (23 differences, none reported). The builder reused existing app parts and nobody compared the two. See [drift/servers-and-blackbox-wizard.md](drift/servers-and-blackbox-wizard.md). Approval of a prototype is approval of its container, widgets and layout, not only of its words.
 
 1. **Build contract.** When nachi approves, the author writes `docs/prototypes/contracts/<slug>.md`, one page at most: the container type (page, modal, popover or drawer); the layout regions; each key component with its widget type (radio, segmented, select, chips, toggle ...); the key states to reproduce (list them); the exact prototype file path; one screenshot per state (saved next to the contract or in the review folder). The contract goes to the builder together with the prototype file, never a text summary alone.

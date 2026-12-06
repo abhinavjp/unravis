@@ -1,11 +1,11 @@
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { treeHash, sha256 } from './treehash.mjs';
 import { verdictKey } from './gate/runtime.mjs';
 // The gate writes report.json (states, summary, uncoveredControls, capsHit, deviations) and verdicts.json (one entry per state,
 // keyed by verdictKey). A flat report ({ states: N, pass, fail, ... } with a list of verdicts) is still read, for the unit test.
-export function buildAttestation(screen, report, verdicts, reportDir) {
+export function buildAttestation(screen, report, verdicts, reportDir, packets) {
   const real = Array.isArray(report.states);
   const g = real ? { ...report.summary, uncoveredControls: report.uncoveredControls?.length, capsHit: report.capsHit?.length } : report;
   const states = real ? report.states.length : g.states;
@@ -24,7 +24,32 @@ export function buildAttestation(screen, report, verdicts, reportDir) {
   if (!Number.isInteger(gate.pass) || gate.pass < 0 || ['fail', 'missing', 'unreproducible', 'uncoveredControls', 'capsHit'].some((k) => gate[k] !== 0) || gate.verdictsMatches + gate.verdictsStructural !== gate.verdictsTotal) throw new Error('report is not clean or some verdicts are neither matches nor structural');
   const deviations = report.deviations ?? [];
   if (deviations.some((d) => d.approved !== true)) throw new Error('a deviation is still awaiting approval: ' + deviations.filter((d) => d.approved !== true).map((d) => d.id).join(', '));
-  return { slug: screen.slug, prototypeSha256: sha256(readFileSync(screen.prototype)), builtTreeHash: treeHash(screen.builtGlobs), generatedAt: new Date().toISOString(), gate, deviations, reportDir };
+  return { slug: screen.slug, prototypeSha256: sha256(readFileSync(screen.prototype)), builtTreeHash: treeHash(screen.builtGlobs), generatedAt: new Date().toISOString(), gate, deviations, reportDir, ...(packets ? { packets } : {}) };
+}
+// Every work packet of a screen must be a hub job (hubJob), or a recorded lapse (strike file id) plus a hub review job (hubReviewJob).
+const isJobId = (n) => Number.isInteger(n) && n > 0;
+export function checkPackets(screen, driftDir = 'docs/prototypes/drift') {
+  const path = screen.packets ?? screen.attestation?.replace(/\.attest\.json$/, '.packets.json');
+  if (!path) throw new Error(`screen ${screen.slug}: no packets ledger path (set "packets" in the registry)`);
+  if (!existsSync(path)) throw new Error(`packets ledger missing: ${path}`);
+  const ledger = JSON.parse(readFileSync(path, 'utf8'));
+  const rows = ledger.packets;
+  if (!Array.isArray(rows) || rows.length === 0) throw new Error(`packets ledger has no packets: ${path}`);
+  const strikeIds = new Set();
+  if (existsSync(driftDir)) for (const f of readdirSync(driftDir).filter((f) => f.endsWith('.md'))) {
+    const id = /^id:\s*(\S+)\s*$/m.exec(/^---\r?\n([\s\S]*?)\r?\n---/.exec(readFileSync(join(driftDir, f), 'utf8'))?.[1] ?? '')?.[1];
+    if (id && f.startsWith(id)) strikeIds.add(id);
+  }
+  let withHubJob = 0, withLapse = 0;
+  for (const [i, row] of rows.entries()) {
+    const name = `packet ${row?.id ?? '#' + (i + 1)}`;
+    if (isJobId(row?.hubJob)) { withHubJob++; continue; }
+    if (row?.hubJob !== undefined) throw new Error(`${name}: hubJob must be a positive integer job id`);
+    if (typeof row?.lapse !== 'string' || !isJobId(row?.hubReviewJob)) throw new Error(`${name}: needs hubJob, or lapse (strike id) with hubReviewJob (positive integer)`);
+    if (!strikeIds.has(row.lapse)) throw new Error(`${name}: lapse ${row.lapse} has no strike file in ${driftDir}`);
+    withLapse++;
+  }
+  return { count: rows.length, withHubJob, withLapse };
 }
 export function main(args) {
   if (args.length !== 4 || args[0] !== '--slug' || args[2] !== '--report-dir') throw new Error('usage: attest.mjs --slug <slug> --report-dir <dir>');
@@ -32,7 +57,8 @@ export function main(args) {
   if (!screen) throw new Error(`unknown screen: ${args[1]}`);
   const report = JSON.parse(readFileSync(join(args[3], 'report.json')));
   const verdicts = JSON.parse(readFileSync(join(args[3], 'verdicts.json')));
-  const attestation = buildAttestation(screen, report, verdicts, args[3]);
+  const packets = checkPackets(screen);
+  const attestation = buildAttestation(screen, report, verdicts, args[3], packets);
   mkdirSync(dirname(screen.attestation), { recursive: true });
   writeFileSync(screen.attestation, JSON.stringify(attestation, null, 2) + '\n');
   console.log(`wrote ${screen.attestation}`);
