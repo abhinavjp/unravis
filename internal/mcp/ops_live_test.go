@@ -144,7 +144,7 @@ func TestOpLiveBadInputNeverReachesTheReaderAndIsNotEchoed(t *testing.T) {
 		"kind bad":        `{"source":"abc","op":"analyze","kind":"x&y",` + win + `}`,
 		"controller bad":  `{"source":"abc","op":"analyze","controller":"a b",` + win + `}`,
 		"zone bad":        `{"source":"abc","op":"rollup","zone":"../x",` + win + `}`,
-		"limit high":      `{"source":"abc","op":"requests","limit":501,` + win + `}`,
+		"limit high":      `{"source":"abc","op":"requests","limit":101,` + win + `}`,
 		"top zero":        `{"source":"abc","op":"breakdown","dim":"statusCode","top":0,` + win + `}`,
 		"slowMs nan":      `{"source":"abc","op":"rollup","slowMs":0,` + win + `}`,
 		"bucket low":      `{"source":"abc","op":"analyze","bucketSeconds":9,` + win + `}`,

@@ -1,4 +1,4 @@
-// schema_sha256: aac0b3cec0a8f22677c002f5fe2cbe8b739e1bef3729c85802d8c7964fb12973
+// schema_sha256: b145c62d75e2b91dd96f60689c6e9a95277c514588ea2b5aeb47b51c12530686
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -2947,9 +2947,9 @@ declare namespace unravis {
      */
     kind?: "all" | "synchronous" | "asynchronous" | "hangfire" | "http" | "http_unknown";
     /**
-     * Most rows of requests, slowest and activity. Default 100. A large limit may not fit the 96 KiB
-     * answer.
-     * [minimum 1, maximum 500]
+     * Most rows of requests, slowest and activity: up to 100, and up to 50 for slowest. Default: the most.
+     * A large limit may not fit the 96 KiB answer.
+     * [minimum 1, maximum 100]
      */
     limit?: number;
     /**

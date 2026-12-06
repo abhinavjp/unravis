@@ -1578,9 +1578,9 @@
           },
           {
             "name": "limit",
-            "type": "integer 1-500",
+            "type": "integer 1-100",
             "required": false,
-            "description": "Most rows of requests, slowest and activity. Default 100. A large limit may not fit the 96 KiB answer."
+            "description": "Most rows of requests, slowest and activity: up to 100, and up to 50 for slowest. Default: the most. A large limit may not fit the 96 KiB answer."
           },
           {
             "name": "metric",
@@ -3492,7 +3492,7 @@
             "name": "--limit",
             "type": "integer",
             "required": false,
-            "description": "most rows for requests, slowest and activity, 1 to 500 (default 100)"
+            "description": "most rows for requests, slowest and activity, 1 to 100 (1 to 50 for slowest; default the most)"
           },
           {
             "name": "--max-bytes-out",

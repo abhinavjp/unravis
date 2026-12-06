@@ -462,7 +462,7 @@ func (b *Bridge) opsLive(ctx context.Context, raw json.RawMessage) (any, error) 
 		args = append(args, "--"+name, strconv.Itoa(*v))
 		return nil
 	}
-	for _, e := range []error{num("bucket-seconds", in.BucketSeconds, 10, 86400), num("limit", in.Limit, 1, 500), num("top", in.Top, 1, 50)} {
+	for _, e := range []error{num("bucket-seconds", in.BucketSeconds, 10, 86400), num("limit", in.Limit, 1, 100), num("top", in.Top, 1, 50)} {
 		if e != nil {
 			return nil, e
 		}
@@ -710,7 +710,7 @@ func opsTools() []map[string]any {
 				"action":        map[string]any{"type": "string", "pattern": "^[A-Za-z0-9._-]{1,128}$", "description": "Keep only this action (same characters). Not for coverage, stats or rollup."},
 				"metric":        map[string]any{"type": "string", "enum": opLiveMetrics, "description": "total (the whole call, default) or api (the API part of the call). For analyze, requests, slowest and breakdown."},
 				"bucketSeconds": map[string]any{"type": "integer", "minimum": 10, "maximum": 86400, "description": "Seconds in one time bucket. Default: the smallest round size that keeps the window in at most 120 buckets. A size that does not fit the window is refused. For analyze, requests, slowest and breakdown."},
-				"limit":         map[string]any{"type": "integer", "minimum": 1, "maximum": 500, "description": "Most rows of requests, slowest and activity. Default 100. A large limit may not fit the 96 KiB answer."},
+				"limit":         map[string]any{"type": "integer", "minimum": 1, "maximum": 100, "description": "Most rows of requests, slowest and activity: up to 100, and up to 50 for slowest. Default: the most. A large limit may not fit the 96 KiB answer."},
 				"dim":           map[string]any{"type": "string", "enum": opLiveDims, "description": "What a breakdown counts: statusCode, pollingType, hourOfDay or requestSizeBucket. Required for op breakdown and allowed only there."},
 				"top":           map[string]any{"type": "integer", "minimum": 1, "maximum": 50, "description": "Most groups of a breakdown. Default 10. Only for breakdown."},
 				"zone":          map[string]any{"type": "string", "pattern": "^[A-Za-z0-9_/+-]{1,64}$", "description": "IANA time zone name such as Europe/Paris, for dim hourOfDay and for rollup. Default UTC."},

@@ -87,8 +87,8 @@
       "limit": {
         "type": "integer",
         "minimum": 1,
-        "maximum": 500,
-        "description": "Most rows (requests, slowest, activity). Default 100."
+        "maximum": 100,
+        "description": "Most rows (requests, slowest, activity): up to 100, and up to 50 for slowest. Default: the most."
       },
       "dim": {
         "enum": [

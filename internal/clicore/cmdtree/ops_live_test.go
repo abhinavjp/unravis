@@ -263,7 +263,9 @@ func TestOpsLiveHostileOptionsAreRefusedBeforeAnyKeeperCall(t *testing.T) {
 		"bucket low":        {"--op", "analyze", "--bucket-seconds", "9"},
 		"bucket high":       {"--op", "analyze", "--bucket-seconds", "86401"},
 		"limit zero":        {"--op", "requests", "--limit", "0"},
-		"limit high":        {"--op", "requests", "--limit", "501"},
+		"limit high":        {"--op", "requests", "--limit", "101"},
+		"limit 500":         {"--op", "requests", "--limit", "500"},
+		"slowest limit 51":  {"--op", "slowest", "--limit", "51"},
 		"limit negative":    {"--op", "requests", "--limit", "-1"},
 		"top high":          {"--op", "breakdown", "--dim", "statusCode", "--top", "51"},
 		"zone bad":          {"--op", "rollup", "--zone", "../etc"},
@@ -331,7 +333,7 @@ func TestOpsLiveEveryOperationBuildsAnInputTheAuditQueryAccepts(t *testing.T) {
 	useFakeLiveKeeper(t, f)
 	windows := [][2]string{{opsFrom, opsTo}, {"2026-12-01T00:00:00Z", "2026-12-02T00:00:00Z"}, {"2026-12-01T10:00:00Z", "2026-12-01T10:01:00Z"}}
 	argsOf := map[string][]string{
-		"analyze": {}, "requests": {"--limit", "500"}, "slowest": {"--outcome", "failure", "--metric", "api"}, "activity": {"--controller", "Employee", "--action", "Get"},
+		"analyze": {}, "requests": {"--limit", "100"}, "slowest": {"--outcome", "failure", "--metric", "api", "--limit", "50"}, "activity": {"--controller", "Employee", "--action", "Get"},
 		"breakdown": {"--dim", "hourOfDay", "--top", "50", "--zone", "Europe/Paris"}, "coverage": {}, "stats": {}, "rollup": {"--zone", "UTC", "--slow-ms", "250.5"},
 	}
 	for _, w := range windows {
@@ -347,7 +349,12 @@ func TestOpsLiveEveryOperationBuildsAnInputTheAuditQueryAccepts(t *testing.T) {
 			}
 			a := calls[len(calls)-1]
 			in := a.Input
-			if a.Op != op || a.ID != "abc" || in.Limit < 0 || in.Limit > 500 || in.Top < 0 || in.Top > 50 {
+			// The limits of the audit repository itself (the keeper's own cap of 500 is looser than what the repository serves).
+			maxPage := audit.MaxPageSize
+			if op == "slowest" {
+				maxPage = audit.MaxSlowestPageSize
+			}
+			if a.Op != op || a.ID != "abc" || in.Limit < 0 || in.Limit > maxPage || in.Top < 0 || in.Top > audit.MaxBreakdownTop {
 				t.Fatalf("%s: %+v", op, a)
 			}
 			switch op {
