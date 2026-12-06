@@ -32,6 +32,22 @@ activate the next stage. Invalidation reopens a stage whose predecessors are
 complete and archives removed gate records in the history detail string as
 JSON with `reason` and `stages` keys.
 
+## Starting work
+
+```text
+start <item> --title "<text>" [--pr N] [--branch name] [--thread id] [--bl BL-1,BL-2] [--stage implement]
+link <item> [--pr N] [--branch name] [--thread id] [--bl BL-1,BL-2]
+next <item> [--json]
+```
+
+`start` is `init` plus optional `links` (`pr`, `branch`, `thread`, sorted unique
+`backlog` ids such as `BL-123`); state without `links` stays valid. With
+`--stage implement` (light work) discover, spec and plan get status `skipped`,
+prototype and clarify `not-needed`, and implement is active. A skipped stage is
+not a pass: `status` lists it and history records it. `link` overwrites
+pr/branch/thread and adds backlog ids. `next` prints the active stage's unmet
+gates, the command to record each, and the `advance` command.
+
 ## Delegation ledger
 
 ```text

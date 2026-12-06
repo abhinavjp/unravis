@@ -379,6 +379,8 @@ jobs:
           node tools/factory/matrix/check-matrix.mjs
           node tools/decisions/test-decisions.mjs
           node tools/factory/evidence/test-evidence.mjs
+          node tools/factory/test-routing.mjs
+          node tools/factory/test-ledger-hub.mjs
           node tools/factory/factory.mjs validate
           node tools/factory/factory.mjs ledger validate
           node tools/ci/test-backlog-reach.mjs
@@ -436,6 +438,20 @@ jobs:
             printf '%s' "$PR_BODY" > "$RUNNER_TEMP/parity-body.md"
             node tools/ci/check-parity-answer.mjs --base HEAD^1 --head HEAD --pr-body-file "$RUNNER_TEMP/parity-body.md"
             node tools/ci/check-fidelity-attest.mjs --base HEAD^1 --head HEAD --pr-body-file "$RUNNER_TEMP/parity-body.md"
+          fi
+
+      - name: Factory routing (product code needs a work item)
+        # tools/factory/check-routing.mjs. Warns until the date in tools/factory/routing.json, then fails. A waiver is a line
+        # "no-factory: <reason>" in the pull request body. The text comes through env, never into the script text.
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          HEAD_REF: ${{ github.head_ref }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            printf '%s' "$PR_BODY" > "$RUNNER_TEMP/routing-body.md"
+            node tools/factory/check-routing.mjs --base HEAD^1 --head HEAD --branch "$HEAD_REF" --pr "$PR_NUMBER" --pr-body-file "$RUNNER_TEMP/routing-body.md"
           fi
 
       - name: Every button is clicked

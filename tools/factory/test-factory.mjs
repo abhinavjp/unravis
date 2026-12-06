@@ -23,6 +23,7 @@ function run(args, code = 0, expected, options = {}) {
 
 const gate = (name, result = 'pass', ...refs) =>
   run(['gate', 'alpha', name, result, ...refs.flatMap((ref) => ['--evidence', ref])]);
+const gate_for = (item, name, ref) => run(['gate', item, name, 'pass', '--evidence', ref]);
 const advance = (code, expected) => run(['advance', 'alpha'], code, expected);
 
 try {
@@ -108,6 +109,62 @@ try {
   const walked = spawnSync(process.execPath, [cli, 'status'], { cwd: forge, env, encoding: 'utf8' });
   assert.equal(walked.status, 0, walked.stderr);
   assert.equal(walked.stdout, status);
+
+  // start, link, next
+  const bin = 'node tools/factory/factory.mjs';
+  const started = run(['start', 'gamma', '--title', 'Gamma', '--pr', '7', '--branch', 'feat/g', '--bl', 'OPS-P4,BL-123,BL-123']);
+  assert.match(started, /^started gamma at discover\r?\ngamma discover \| required gates: goal-recorded\r?\n/);
+  assert.deepEqual(readState(root, 'gamma').links,
+    { pr: 7, branch: 'feat/g', thread: null, backlog: ['BL-123', 'OPS-P4'] });
+  run(['start', 'gamma', '--title', 'Again'], 1, /already exists/);
+  run(['start', 'delta', '--title', 'D', '--bl', 'bl-1'], 2, /Invalid --bl/);
+  run(['start', 'delta', '--title', 'D', '--bl', 'BL-1,'], 2, /Invalid --bl/);
+  for (const pr of ['0', '-1', '1.5', 'x']) run(['start', 'delta', '--title', 'D', '--pr', pr], 2, /Invalid --pr/);
+  assert.equal(fs.existsSync(path.join(forge, 'delta')), false);
+  const light = run(['start', 'light', '--title', 'Light', '--stage', 'implement', '--thread', 't-1']);
+  assert.match(light, /^started light at implement\r?\nlight implement \| required gates: packets-verified, prepush\r?\n/);
+  assert.match(light, new RegExp(`packets-verified: ${bin} gate light packets-verified pass --evidence <path>`));
+  assert.match(light, new RegExp(`then: ${bin} advance light\\s*$`));
+  const lightState = readState(root, 'light');
+  assert.deepEqual(Object.values(lightState.stages).map((entry) => entry.status),
+    ['skipped', 'not-needed', 'not-needed', 'skipped', 'skipped', 'active', 'pending', 'pending']);
+  assert.equal(lightState.history.filter((e) => e.event === 'skipped' && /started at implement \(light work item\)/.test(e.detail)).length, 5);
+  assert.match(run(['status', 'light']), /Skipped stages \(not passed\): discover, spec, plan/);
+  run(['start', 'bad-stage', '--title', 'X', '--stage', 'review'], 2, /Unsupported --stage/);
+
+  run(['link', 'gamma'], 2, /at least one/);
+  run(['link', 'gamma', '--pr', '9', '--thread', 'th', '--bl', 'BL-5,BL-123'], 0, /linked/);
+  assert.deepEqual(readState(root, 'gamma').links,
+    { pr: 9, branch: 'feat/g', thread: 'th', backlog: ['BL-123', 'BL-5', 'OPS-P4'] });
+  assert.equal(readState(root, 'gamma').history.at(-1).event, 'linked');
+  run(['link', 'beta', '--bl', 'REACH-2']);
+  assert.deepEqual(readState(root, 'beta').links, { pr: null, branch: null, thread: null, backlog: ['REACH-2'] });
+  run(['link', 'gamma', '--bl', 'nope'], 2, /Invalid --bl/);
+  run(['link', 'missing', '--pr', '1'], 2, /not found/);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(forge, 'alpha', 'state.json'), 'utf8')).links, undefined);
+
+  const nextOut = run(['next', 'light']);
+  assert.match(nextOut, /packets-verified: .*prepush: /s);
+  gate_for('light', 'prepush', 'proof.txt');
+  const nextAfter = run(['next', 'light']);
+  assert.doesNotMatch(nextAfter, /prepush pass/);
+  assert.match(nextAfter, /packets-verified pass --evidence <path>/);
+  const nextJson = JSON.parse(run(['next', 'light', '--json']));
+  assert.deepEqual(nextJson.gates.map((g) => g.gate), ['packets-verified']);
+  assert.equal(nextJson.then, `${bin} advance light`);
+  gate_for('light', 'packets-verified', 'proof.txt');
+  assert.match(run(['next', 'light']), /all required gates passed/);
+  run(['next', 'nope'], 2, /not found|ENOENT/);
+
+  // old state without links validates
+  const legacy = JSON.parse(fs.readFileSync(statePath, 'utf8'));
+  assert.equal(Object.hasOwn(legacy, 'links'), false);
+  validateState(legacy);
+  assert.throws(() => validateState({ ...legacy, links: { pr: 0, branch: null, thread: null, backlog: [] } }), /pr/);
+  assert.throws(() => validateState({ ...legacy, links: { pr: null, branch: null, thread: null, backlog: ['B', 'A-1'] } }), /backlog/);
+  assert.throws(() => validateState({ ...legacy, links: { pr: null, branch: null, thread: null, backlog: ['A-2', 'A-1'] } }), /sorted/);
+  assert.match(fs.readFileSync(new URL('work-item-state.schema.json', import.meta.url), 'utf8'), /"links"/);
+  run(['validate'], 0, /Validated 4/);
 
   for (const [file, keys] of [
     ['work-item-state.schema.json', STATE_KEYS], ['ledger-entry.schema.json', LEDGER_KEYS],
