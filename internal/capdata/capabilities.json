@@ -2477,6 +2477,20 @@
         "example": "unravis doctor"
       },
       {
+        "path": "ops",
+        "usage": "unravis ops",
+        "summary": "Read-only reader for one server: one JSON answer, then exit (for the RC Agent, run by Salt)",
+        "group": true,
+        "readOnly": true
+      },
+      {
+        "path": "ops version",
+        "usage": "unravis ops version",
+        "summary": "Say which ops reader this is: its version, fixed caps, load limits and verbs",
+        "readOnly": true,
+        "example": "unravis ops version -o json"
+      },
+      {
         "path": "schema",
         "usage": "unravis schema [operation]",
         "summary": "List the operations, or describe one (its input, output and errors)",

@@ -28,6 +28,7 @@ operation code.types | Print what a code-mode script can use: the TypeScript typ
 operation connections.forget.plan | Says whether a saved connection of that kind has that name, and removes nothing (applied is always false).
 operation connections.list | The connections the Unravis app has saved, by kind, name, host, port and user.
 operation doctor | Check this command line and its link to the running app: its version and place, the app program, and whethe...
+operation ops.version | Say which version of the ops reader this is, its fixed caps and load limits, and the verbs it has.
 operation schema | List the operations, or describe one: its input, output and errors.
 operation servers.browse | The files of one folder of a server: name, size in bytes and write time.
 operation servers.list | Every server saved in the Servers screen: name, host, how it is reached (route, transports, Salt machine id...
@@ -56,6 +57,7 @@ native code.types | 80fc3f0b9d8d36feb82285edb7b5da96b0e1ea6e297ff3578e087f33bef2
 native connections.forget.plan | 01ab1a0fb71d514762842128f59c412c8d9a0112bb334096c6a4053c58019024
 native connections.list | c04c816eaebe3c914b01ed2626868c18573c8ae8850fb84bede8c130d64fdbe5
 native doctor | 8656b12a8c6223df0aeee3634e7537113baa89cfabf12104d1eda673e7b04fa8
+native ops.version | b0e926dca8be9e24516ad73e684be836c37cc83446c896983cfdd169e536c6b0
 native schema | 293b9d1c1e880399a7b7d6be6038a271a26c5a8fe865312135405588c879aeb1
 native servers.browse | 8cce1796c095cc9b49753afa07b2d47e6674d5e0e1f8604126fc2b37200c964c
 native servers.list | e8aa536ab5ca9dcda9ab3ab940dd7983ce2a5cfe8647a03f1ae110aaa2ddfe31
@@ -92,6 +94,7 @@ schema code.types | 80fc3f0b9d8d36feb82285edb7b5da96b0e1ea6e297ff3578e087f33bef2
 schema connections.forget.plan | 01ab1a0fb71d514762842128f59c412c8d9a0112bb334096c6a4053c58019024
 schema connections.list | c04c816eaebe3c914b01ed2626868c18573c8ae8850fb84bede8c130d64fdbe5
 schema doctor | 8656b12a8c6223df0aeee3634e7537113baa89cfabf12104d1eda673e7b04fa8
+schema ops.version | b0e926dca8be9e24516ad73e684be836c37cc83446c896983cfdd169e536c6b0
 schema schema | 293b9d1c1e880399a7b7d6be6038a271a26c5a8fe865312135405588c879aeb1
 schema servers.browse | 8cce1796c095cc9b49753afa07b2d47e6674d5e0e1f8604126fc2b37200c964c
 schema servers.list | e8aa536ab5ca9dcda9ab3ab940dd7983ce2a5cfe8647a03f1ae110aaa2ddfe31
@@ -133,6 +136,7 @@ matrix grant.list | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix grant.approve | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix grant.revoke | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix blackbox.inspect | gui=n/a human=allow auto=n/a mcp=n/a sandbox=n/a tool=
+matrix ops.version | gui=n/a human=allow auto=n/a mcp=n/a sandbox=n/a tool=
 matrix blackbox.status | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix blackbox.series | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix blackbox.events | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
@@ -203,6 +207,7 @@ command code.types | unravis code types
 command connections.forget.plan | unravis connections forget
 command connections.list | unravis connections list
 command doctor | unravis doctor
+command ops.version | unravis ops version
 command schema | unravis schema
 command servers.browse | unravis servers browse
 command servers.list | unravis servers list

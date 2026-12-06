@@ -49,6 +49,10 @@ type Meta struct {
 	Identifiers string   `json:"identifiers"` // hidden or shown
 	Truncated   any      `json:"truncated"`   // null, or what was cut
 	Warnings    []string `json:"warnings"`    // never null
+
+	// UntrustedText says some strings in data come from outside Unravis (a log line, a title) and sit in objects marked
+	// "untrusted": true. It is left out when false, so every other success envelope is byte for byte what it was.
+	UntrustedText bool `json:"untrustedText,omitempty"`
 }
 
 type successEnvelope struct {
