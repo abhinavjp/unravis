@@ -51,12 +51,12 @@ Windows weights were merged from all four saved GitHub text logs dated 5 Dec (13
 
 Two workflows that ran as one long job on one runner are now split. Nothing was lowered: the same tests and screens run, the same gates judge them, nothing is skipped or quarantined, and the required checks `build` and `fast-build` are not touched. Both workflows are scheduled or path-limited, so this shortens the wait for their verdicts, not the pull-request path.
 
-### `nightly-e2e.yml`: 6 shards and a verdict job
+### `nightly-e2e.yml`: 8 shards and a verdict job
 
-- Job `e2e` is a matrix of 6 with `fail-fast: false`. Every shard checks the complete spec plan, builds the web files and demo, runs its assigned files and always uploads `e2e-report-shardN-of6` (14 days).
-- `verdict` keeps the check name `e2e (ubuntu-24.04)` and needs every shard. It merges reports 1 through 6 with the same known-failures file and unchanged `--max-skipped 31`. Expected Linux skips remain 29 across the entire suite: file-based assignment does not duplicate them. The comparer tests exercise 31 skips passing and 32 failing across six reports.
+- Job `e2e` is a matrix of 8 with `fail-fast: false`. Every shard checks the complete spec plan, builds the web files and demo, runs its assigned files and always uploads `e2e-report-shardN-of8` (14 days).
+- `verdict` keeps the check name `e2e (ubuntu-24.04)` and needs every shard. It merges reports 1 through 8 with the same known-failures file and unchanged `--max-skipped 31`. Expected Linux skips remain 29 across the entire suite: file-based assignment does not duplicate them. The comparer tests exercise 31 skips passing and 32 failing across six reports.
 - A missing, garbled or empty report, a run error, a shard result other than success, or a failure outside the known-failures file fails the verdict. Only a manual title filter permits individual empty reports; an entirely empty run still fails. The merged summary remains `e2e-summary`.
-- `node tools/ci/shard-e2e-specs.mjs --check --of 6` plans **477/477/477/476/476/476 s** over 108 spec files. The existing measured weights in `tools/ci/e2e-shard-weights.json` already balance to within one second, so they are retained. The heaviest file is 244 s, below the planned shard time; no spec was split. Refresh weights from per-spec elapsed times in a full green run, rather than adjusting measured weights to force a plan.
+- `node tools/ci/shard-e2e-specs.mjs --check --of 8` plans **362 s per shard** over 108 spec files (6 shards plan 482 s). The weights in `tools/ci/e2e-shard-weights.json` are the measured seconds of run 47580629749 (6 Dec 2026, the sum of every test's duration per spec file; one worker, so a shard's sum is its test time): the older estimates put shard 5 at 477 s when it ran 586 s of tests, and shard 6 at 477 s when it ran 376 s. The heaviest file (`bb-click-matrix-status.spec.ts`, 281 s) is below the planned shard time, so no spec was split. Refresh the weights from the `e2e-report-shardN-of8` artifacts (`report/results-shardN.json`) the same way after a few runs.
 
 ### `ui-audit.yml`: OS x 6 shards, parallel CSP and a merge per system
 
