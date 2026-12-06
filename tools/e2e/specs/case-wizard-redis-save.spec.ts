@@ -2,7 +2,7 @@ import { test, expect } from '../support/fixtures';
 import { stubWorld } from '../support/bbStatus';
 import { goHome } from '../support/ui';
 
-// The case wizard's Redis card ("Redis connection"): Save connection saves the named connection to the Redis list, adds the address to the case
+// BBST-8: the case wizard's Redis card ("Redis connection"): Save connection saves the named connection to the Redis list, adds the address to the case
 // and says whether the port answered. The save is held here so the "saving" state can be seen; the password is a stand-in and is never shown.
 const OK = { ok: true, reasonCode: 'ok', plain: 'It works.' };
 const FAKE = 'not-a-real-secret';
