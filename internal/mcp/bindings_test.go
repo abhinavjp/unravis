@@ -16,7 +16,7 @@ import (
 func TestBindingToolsAreTheCatalog(t *testing.T) {
 	got := BindingTools()
 	cat := allTools()
-	if len(got) != len(cat) || len(got) != 23 {
+	if len(got) != len(cat) || len(got) != 25 {
 		t.Fatalf("%d binding tools for %d catalog tools", len(got), len(cat))
 	}
 	for i, tool := range got {

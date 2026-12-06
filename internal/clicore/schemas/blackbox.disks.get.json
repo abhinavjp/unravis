@@ -1,0 +1,17 @@
+{
+  "operation": "blackbox.disks.get",
+  "description": "Which drives and shares the Disk space card of the Blackbox on this PC watches now: the saved choice, the local drives of this PC and the rows the recorder reports for each watched drive or path. Read-only; it runs the tool blackbox_get_disks of the MCP bridge, with the same limits: at most 6 Blackbox calls a minute, one at a time. It reads the Blackbox installed on this PC only.",
+  "input": {"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object", "additionalProperties": false, "properties": {}},
+  "output": {"type": "object", "required": ["saved", "selection", "recordingDrive", "recorderTakesIt", "tooOld", "drives", "disks", "note"], "properties": {
+    "saved": {"type": "boolean", "description": "false when the settings file has no choice yet: the card then shows the recording drive only"},
+    "selection": {"$ref": "#/$defs/selection"},
+    "recordingDrive": {"type": "string", "description": "the letter of the drive that holds the recordings; always watched; empty when the folder is not on a lettered drive"},
+    "recorderTakesIt": {"type": "boolean", "description": "false when the recorder on this PC is too old to take a choice of drives"},
+    "tooOld": {"type": ["string", "null"], "description": "the plain sentence for a recorder that is too old, otherwise null"},
+    "drives": {"type": "array", "items": {"type": "object", "properties": {"letter": {"type": "string"}, "label": {"type": "string"}, "type": {"type": "string"}, "system": {"type": "boolean"}, "freeBytes": {"type": ["integer", "null"]}, "totalBytes": {"type": ["integer", "null"]}, "pickable": {"type": "boolean", "description": "true for a fixed drive, the only kind the recorder reads"}, "recording": {"type": "boolean"}, "note": {"type": "string"}}}},
+    "disks": {"type": ["object", "null"], "description": "the rows the recorder reports; null until it reports them", "properties": {"mode": {"type": "string"}, "more": {"type": "integer"}, "rows": {"type": "array", "items": {"type": "object", "properties": {"letter": {"type": "string"}, "path": {"type": "string"}, "label": {"type": "string"}, "type": {"enum": ["fixed", "removable", "network", "optical", "other", "share", "folder"]}, "recording": {"type": "boolean"}, "state": {"enum": ["ok", "waiting", "unreachable", "skipped"]}, "reason": {"enum": ["notFound", "accessDenied", "unavailable", "notReady", "unreadable"]}, "freePercent": {"type": "number"}, "freeBytes": {"type": "integer"}, "totalBytes": {"type": "integer"}, "lastGoodAt": {"type": "string"}}}}}},
+    "note": {"type": "string"}},
+    "$defs": {"selection": {"type": "object", "properties": {"mode": {"enum": ["recording", "all", "selected"]}, "letters": {"type": "array", "items": {"type": "string"}}, "shares": {"type": "array", "items": {"type": "string"}}}}}},
+  "errors": ["INVALID_ARGUMENT", "OWNER_BUSY", "UPSTREAM_UNAVAILABLE", "CASE_LOCKED", "ENDPOINT_UNAVAILABLE", "APP_NOT_RUNNING", "UPDATE_IN_PROGRESS", "ENDPOINT_UNTRUSTED", "VERSION_INCOMPATIBLE", "RESULT_TOO_LARGE", "CANCELED", "TIMEOUT"],
+  "examples": [{"command": "unravis blackbox disks"}, {"command": "unravis blackbox disks -o json"}]
+}

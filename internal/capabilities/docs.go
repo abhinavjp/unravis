@@ -135,6 +135,20 @@ var toolDocs = map[string]toolDoc{
 		Limits:  []string{"plan only: nothing is saved", "a custom set of SQL checks needs a recorder that can read it; an older one is refused with a plain message", "at most 6 Blackbox calls a minute, one at a time"},
 		Refuses: []string{"keeping query text: it can only be switched on in the Unravis window or the command line, where a person confirms it"},
 	},
+	"blackbox_get_disks": {
+		Summary: "Read which drives and shares the Disk space card of the Blackbox on this PC watches: the saved choice, the local drives of this PC and the rows the recorder reports for each (ok, waiting, unreachable, skipped).",
+		Needs:   []string{"app", "blackbox"},
+		Example: `{}`,
+		Limits:  []string{"reads the Blackbox installed on this PC only", "at most 6 Blackbox calls a minute, one at a time"},
+		Refuses: []string{"read keys, folders and network addresses of a recorder"},
+	},
+	"blackbox_plan_disks": {
+		Summary: "Plan a choice of which drives and shares the Disk space card watches: a mode, drive letters and full paths. It says what would change and writes nothing; the choice is made in the Blackbox page of the app.",
+		Needs:   []string{"app", "blackbox"},
+		Example: `{"mode":"selected","letters":["E"],"shares":["\\\\fileserver\\backups"]}`,
+		Limits:  []string{"plan only: nothing is saved", "at most 16 drives and paths together, the recording drive counted", "a path is refused with the plain reason and the entry that is wrong", "check true reads each new share on the app's side and never waits: waiting means ask again, a slow share is not an error", "a recorder that is too old to take a choice is refused with a plain message", "at most 6 Blackbox calls a minute, one at a time"},
+		Refuses: []string{"saving the choice: that is made in the Blackbox page of the app"},
+	},
 	"blackbox_check_connection": {
 		Summary: "Check one database for the Blackbox with a read-only sign-in: a saved connection by name (from connections_list), or the recorder on this PC for SQL Server and MongoDB. Says in plain words if it worked and, if not, what to do next. A check that finds a problem is still an answer, not an error.",
 		Needs:   []string{"app", "blackbox"},
@@ -289,6 +303,18 @@ var cmdDocs = map[string]cmdDoc{
 		Example: "unravis blackbox record set --area sql --starting-point standard --tick tempdb --yes -o json",
 		Limits:  []string{"a plan only: nothing is written, with or without --yes (without it the exit code is 6)", "at most 60 ticks and 60 unticks", "at most 6 Blackbox calls a minute, one at a time"},
 		Refuses: []string{"writing the settings: that is made in the Blackbox page of the app", "switching on query text (qtext) without --confirm-query-text, and the SQL password"},
+	},
+	"blackbox disks": {
+		Needs:   []string{"blackbox"},
+		Example: "unravis blackbox disks -o json",
+		Limits:  []string{"reads the Blackbox installed on this PC only", "at most 6 Blackbox calls a minute, one at a time"},
+		Refuses: []string{"settings of a recorder on another PC, read keys, folders and network addresses"},
+	},
+	"blackbox disks plan": {
+		Needs:   []string{"blackbox"},
+		Example: "unravis blackbox disks plan --mode selected --letter E --share \\\\fileserver\\backups -o json",
+		Limits:  []string{"a plan only: nothing is written", "at most 16 drives and paths together, the recording drive counted", "--check never waits: a state of waiting means run it again", "at most 6 Blackbox calls a minute, one at a time"},
+		Refuses: []string{"writing the settings: that is made in the Blackbox page of the app"},
 	},
 	"blackbox check": {
 		Needs:   []string{"blackbox"},

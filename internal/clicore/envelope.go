@@ -41,7 +41,7 @@ func NewErrorAfterWork(c Code, message, action string) *Error {
 }
 
 // liveOps run a live query on the source: a repeat after the request was sent would run it again (spec D27).
-var liveOps = map[string]bool{"audit.compare": true, "audit.requests": true, "audit.slowest": true, "audit.breakdown": true, "audit.activity": true, "blackbox.status": true, "blackbox.series": true, "blackbox.events": true, "servers.list": true, "servers.browse": true, "servers.plan": true, "blackbox.items": true, "blackbox.record.get": true, "blackbox.record.plan": true, "blackbox.fixscript": true, "blackbox.check.saved": true, "connections.list": true, "connections.forget.plan": true, "sources.import": true}
+var liveOps = map[string]bool{"audit.compare": true, "audit.requests": true, "audit.slowest": true, "audit.breakdown": true, "audit.activity": true, "blackbox.status": true, "blackbox.series": true, "blackbox.events": true, "servers.list": true, "servers.browse": true, "servers.plan": true, "blackbox.items": true, "blackbox.record.get": true, "blackbox.record.plan": true, "blackbox.disks.get": true, "blackbox.disks.plan": true, "blackbox.fixscript": true, "blackbox.check.saved": true, "connections.list": true, "connections.forget.plan": true, "sources.import": true}
 
 // Meta is what travels next to the data of a success.
 type Meta struct {

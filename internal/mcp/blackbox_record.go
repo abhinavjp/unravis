@@ -67,6 +67,9 @@ const (
 	bbrOpItems bbrOp = iota + 1
 	bbrOpGet
 	bbrOpPlan
+	// FID-22: the Disk space picker's reads (blackbox_disks.go).
+	bbrOpDisksGet
+	bbrOpDisksPlan
 )
 
 // bbrAreaUse says how an operation takes the area: in the query, optional or required, or not at all (the plan carries it in its body).
@@ -83,9 +86,11 @@ var bbrOps = map[bbrOp]struct {
 	method, suffix string
 	area           bbrAreaUse
 }{
-	bbrOpItems: {http.MethodGet, "/items", bbrAreaOptional},
-	bbrOpGet:   {http.MethodGet, "/this-pc/record", bbrAreaRequired},
-	bbrOpPlan:  {http.MethodPost, "/this-pc/record/plan", bbrAreaNone},
+	bbrOpItems:     {http.MethodGet, "/items", bbrAreaOptional},
+	bbrOpGet:       {http.MethodGet, "/this-pc/record", bbrAreaRequired},
+	bbrOpPlan:      {http.MethodPost, "/this-pc/record/plan", bbrAreaNone},
+	bbrOpDisksGet:  {http.MethodGet, "/this-pc/disks", bbrAreaNone},
+	bbrOpDisksPlan: {http.MethodPost, "/this-pc/disks/plan", bbrAreaNone},
 }
 
 func bbrArea(area string) error {

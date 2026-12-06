@@ -151,13 +151,13 @@ var blackboxWriteOps = []string{
 	"blackbox.add", "blackbox.test", "blackbox.pack", "blackbox.remove", "blackbox.key.set", "blackbox.key.reveal",
 	"blackbox.thispc.install", "blackbox.thispc.start", "blackbox.thispc.stop", "blackbox.thispc.apply", "blackbox.thispc.remove", "blackbox.thispc.update",
 	"blackbox.thispc.snapshot", "blackbox.sql.setup", "blackbox.sql.login.clear", "blackbox.redis.check", "blackbox.redis.credential",
-	"blackbox.redis.credential.clear", "blackbox.mongo.check", "blackbox.mongo.credential", "blackbox.mongo.credential.clear", "blackbox.record.set",
+	"blackbox.redis.credential.clear", "blackbox.mongo.check", "blackbox.mongo.credential", "blackbox.mongo.credential.clear", "blackbox.record.set", "blackbox.disks.set",
 	// BBRS-3: saving a saved connection takes a password, so the command line refuses it and points to the window.
 	"connections.save",
 }
 
 // blackboxReads are the three read-only Blackbox rows, which the person's own command line may run.
-var blackboxReads = map[string]bool{"blackbox.status": true, "blackbox.series": true, "blackbox.events": true, "blackbox.items": true, "blackbox.record.get": true, "blackbox.record.plan": true, "blackbox.fixscript": true, "blackbox.check.saved": true, "connections.list": true, "connections.forget.plan": true}
+var blackboxReads = map[string]bool{"blackbox.status": true, "blackbox.series": true, "blackbox.events": true, "blackbox.items": true, "blackbox.record.get": true, "blackbox.record.plan": true, "blackbox.disks.get": true, "blackbox.disks.plan": true, "blackbox.fixscript": true, "blackbox.check.saved": true, "connections.list": true, "connections.forget.plan": true}
 
 // BBM-1: no Blackbox write is open to the command line, an automation profile, an MCP host or the sandbox; the Blackbox reads are open to
 // the person's own command line only (the unscoped stdio bridge that also serves them is not a column of this matrix, and neither a host
@@ -309,7 +309,7 @@ func TestMatrixIsTheSpecTable(t *testing.T) {
 	}
 	// BBM-1: the Blackbox rows. The three reads are for the app window and the person's own command line (parity rows 33 to 35); every
 	// write, secret and wizard route is closed to everything but the app window.
-	for _, op := range []string{"blackbox.status", "blackbox.series", "blackbox.events", "blackbox.items", "blackbox.record.get", "blackbox.record.plan", "blackbox.fixscript", "blackbox.check.saved", "connections.list", "connections.forget.plan", "servers.list", "servers.browse", "servers.plan"} {
+	for _, op := range []string{"blackbox.status", "blackbox.series", "blackbox.events", "blackbox.items", "blackbox.record.get", "blackbox.record.plan", "blackbox.disks.get", "blackbox.disks.plan", "blackbox.fixscript", "blackbox.check.saved", "connections.list", "connections.forget.plan", "servers.list", "servers.browse", "servers.plan"} {
 		golden[op] = [5]Access{a, a, d, d, d}
 	}
 	for _, op := range blackboxWriteOps {
