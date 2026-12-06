@@ -1043,15 +1043,15 @@ function Get-CiEvidenceJson([string]$Repo, [string]$Path) {
     return $result.Json
 }
 
-# The PRs GitHub associates with a commit, kept as a list: an empty answer is a valid "none", not a read failure.
-# Returns $null when the answer cannot be read or is not a JSON list.
-function Get-CiCommitPulls([string]$Repo, [string]$Sha) {
-    if ($Sha -cnotmatch '^[0-9a-f]{40}\z') { return $null }
-    try { $result = Invoke-GhApi @("repos/$Repo/commits/$Sha/pulls?per_page=100") } catch { return $null }
+# One pull request by number. Returns $null when it cannot be read or the answer is not a single JSON object.
+function Get-CiPull([string]$Repo, [long]$Number) {
+    if ($Number -lt 1) { return $null }
+    try { $result = Invoke-GhApi @("repos/$Repo/pulls/$Number") } catch { return $null }
     if (-not $result.Ok -or [string]::IsNullOrWhiteSpace($result.Text)) { return $null }
-    try { $list = $result.Text | ConvertFrom-Json -NoEnumerate } catch { return $null }
-    if ($list -isnot [array]) { return $null }
-    return ,$list
+    try { $pr = $result.Text | ConvertFrom-Json -NoEnumerate } catch { return $null }
+    # [pscustomobject] matches any wrapped value, a JSON list included, so test the concrete type.
+    if ($pr -isnot [System.Management.Automation.PSCustomObject]) { return $null }
+    return $pr
 }
 
 function Get-CiTreeProof([string]$Repo, [string]$Run) {
@@ -1199,29 +1199,23 @@ function Get-CiReuseEvidence([string]$Root, [string]$Repo, [string]$Run, [string
             ($repoId -isnot [int] -and $repoId -isnot [long]) -or $repoId -lt 1) {
             throw $promotionError
         }
-        # GitHub empties the run's pull_requests once the PR merges, and reuse is checked after the merge, so read the
-        # PRs of the head commit instead. The base SHA is bound by the commit's first parent and the merge-tree recompute below.
-        $pulls = Get-CiCommitPulls $Repo ([string]$runInfo.head_sha)
-        if ($null -eq $pulls) { throw "Full CI run $source could not read the promotion PR for its head commit." }
-        if ($pulls.Count -ge 100) { throw $promotionError }
-        # A malformed entry fails the candidate rather than being filtered away.
-        foreach ($pr in $pulls) {
-            if ($pr -isnot [pscustomobject] -or $pr.head -isnot [pscustomobject] -or [string]$pr.head.sha -cnotmatch '^[0-9a-f]{40}\z') {
-                throw $promotionError
-            }
-        }
-        $requests = @($pulls | Where-Object { [object]::Equals($_.head.sha, $runInfo.head_sha) })
-        if ($requests.Count -eq 0) { throw $promotionError }
-        foreach ($pr in $requests) {
-            $merged = $pr.merged_at
-            $parsed = [datetimeoffset]::MinValue
-            $mergedOk = $merged -is [datetime] -or $merged -is [datetimeoffset] -or
-                ($merged -is [string] -and [datetimeoffset]::TryParse($merged, [ref]$parsed))
-            if (-not $mergedOk -or -not [object]::Equals($pr.base.ref, 'master') -or
-                -not [object]::Equals($pr.base.repo.id, $repoId) -or -not [object]::Equals($pr.head.ref, $branch) -or
-                -not [object]::Equals($pr.head.repo.id, $repoId)) {
-                throw $promotionError
-            }
+        # GitHub empties the run's pull_requests once the PR merges, and reuse is checked after the merge, so read the PR
+        # named by the proof's refs/pull/N/merge directly. Other PRs at the same head SHA are never consulted, so nobody can
+        # block a release by opening one. The base SHA is bound by the commit's first parent and the merge-tree recompute below.
+        if ([string]$original.ref -cnotmatch '^refs/pull/([1-9][0-9]{0,15})/merge\z') { throw $promotionError }
+        $number = [long]$Matches[1]
+        if ($number -gt 9007199254740991) { throw $promotionError }
+        $pr = Get-CiPull $Repo $number
+        if ($null -eq $pr) { throw "Full CI run $source could not read its promotion PR." }
+        $merged = $pr.merged_at
+        $parsed = [datetimeoffset]::MinValue
+        $mergedOk = $merged -is [datetime] -or $merged -is [datetimeoffset] -or
+            ($merged -is [string] -and [datetimeoffset]::TryParse($merged, [ref]$parsed))
+        if ($pr -isnot [System.Management.Automation.PSCustomObject] -or ($pr.number -isnot [int] -and $pr.number -isnot [long]) -or [long]$pr.number -ne $number -or
+            -not [object]::Equals($pr.head.sha, $runInfo.head_sha) -or -not $mergedOk -or
+            -not [object]::Equals($pr.base.ref, 'master') -or -not [object]::Equals($pr.base.repo.id, $repoId) -or
+            -not [object]::Equals($pr.head.ref, $branch) -or -not [object]::Equals($pr.head.repo.id, $repoId)) {
+            throw $promotionError
         }
         $ownerLogin = $runInfo.repository.owner.login
         $actorLogin = $runInfo.actor.login

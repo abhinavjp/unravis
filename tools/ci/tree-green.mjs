@@ -98,22 +98,21 @@ async function validateSource(proof, run, commit, now, api) {
         run.repository?.full_name !== api.repo || !Number.isSafeInteger(repoId) || repoId < 1) {
       throw promotionError()
     }
-    // GitHub empties run.pull_requests once the PR merges, and reuse happens on the push after the merge,
-    // so the PR binding comes from the commit's associated PRs instead. The base SHA is bound by parents[0] and merge-tree.
-    let pulls
+    // GitHub empties run.pull_requests once the PR merges, and reuse happens on the push after the merge, so read the
+    // PR named by the proof's refs/pull/N/merge directly. Other PRs at the same head SHA are never consulted, so nobody
+    // can block reuse by opening one. The base SHA is bound by parents[0] and merge-tree.
+    const number = Number(/^refs\/pull\/([1-9][0-9]{0,15})\/merge$/.exec(proof.ref)?.[1])
+    if (!Number.isSafeInteger(number)) throw promotionError()
+    let pr
     try {
-      pulls = await api.pullsForCommit(run.head_sha)
+      pr = await api.pull(number)
     } catch {
-      throw new ProofError(`run ${id} could not read the promotion PR for its head commit`)
+      throw new ProofError(`run ${id} could not read its promotion PR`)
     }
-    if (!Array.isArray(pulls) || pulls.length >= 100) throw promotionError()
-    // A malformed entry fails the candidate rather than being filtered away.
-    if (!pulls.every(pr => pr && typeof pr === 'object' && isGitHash(pr.head?.sha))) throw promotionError()
-    const requests = pulls.filter(pr => pr.head.sha === run.head_sha)
-    if (requests.length === 0 ||
-        !requests.every(pr => typeof pr.merged_at === 'string' && Number.isFinite(Date.parse(pr.merged_at)) &&
-          pr.base?.ref === 'master' && pr.base.repo?.id === repoId &&
-          pr.head.ref === branch && pr.head.repo?.id === repoId)) {
+    if (!pr || typeof pr !== 'object' || pr.number !== number || pr.head?.sha !== run.head_sha ||
+        typeof pr.merged_at !== 'string' || !Number.isFinite(Date.parse(pr.merged_at)) ||
+        pr.base?.ref !== 'master' || pr.base.repo?.id !== repoId ||
+        pr.head.ref !== branch || pr.head.repo?.id !== repoId) {
       throw promotionError()
     }
     const ownerLogin = run.repository.owner?.login
@@ -258,7 +257,7 @@ function github(repo) {
     },
     run: id => json(`actions/runs/${id}`),
     commit: sha => json(`git/commits/${sha}`),
-    pullsForCommit: sha => json(`commits/${sha}/pulls?per_page=100`),
+    pull: number => json(`pulls/${number}`),
     proof: async id => {
       const list = await json(`actions/runs/${id}/artifacts?name=tree-proof&per_page=100`)
       if (!Array.isArray(list.artifacts) || list.total_count !== list.artifacts.length) throw new ProofError('invalid CI artifact list')

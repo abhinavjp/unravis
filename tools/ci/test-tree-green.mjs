@@ -31,8 +31,9 @@ assert.deepEqual(Object.keys(full.jobs).sort(), [...heavyJobs, 'changes', 'linux
 
 const head = 'a'.repeat(40)
 const repo = { id: 123, full_name: 'fixture/unravis', owner: { login: 'fixture' } }
-// The shape of GET /repos/{repo}/commits/{sha}/pulls after the merge (live: PR 653, run 47056372326).
-const promotion = (headSha, baseSha, branch = 'develop') => ({
+// The shape of GET /repos/{repo}/pulls/N after the merge (live: PR 653, run 47056372326). N comes from the proof ref.
+const promotion = (headSha, baseSha, branch = 'develop', number = 12) => ({
+  number,
   merged_at: new Date(now - hour).toISOString(),
   base: { ref: 'master', sha: baseSha, repo: { id: repo.id } },
   head: { ref: branch, sha: headSha, repo: { id: repo.id } },
@@ -50,7 +51,7 @@ const api = {
   proof: async () => full,
   run: async () => run,
   commit: async () => commit,
-  pullsForCommit: async sha => sha === head ? [promotion(head, base)] : [],
+  pull: async number => { if (number !== 12) throw new Error('HTTP 404'); return promotion(head, base) },
   mergeTree: () => tree,
 }
 const lookup = (context = {}, adapter = {}, verifyId) => findProof({ ...current, ...context }, { ...api, ...adapter }, now, verifyId)
@@ -64,14 +65,18 @@ const no = async (name, context, adapter, verifyId, reason) => {
 assert.deepEqual(await lookup(), { reuse: true, proof_run: '42', tree })
 {
   const asked = []
-  await lookup({}, { pullsForCommit: async sha => { asked.push(sha); return api.pullsForCommit(sha) } })
-  assert.deepEqual(asked, [head], 'a PR proof looks up the PRs of the run head SHA')
+  await lookup({}, { pull: async number => { asked.push(number); return api.pull(number) } })
+  assert.deepEqual(asked, [12], 'a PR proof reads the PR named by its refs/pull/N/merge')
+}
+for (const ref of ['refs/pull/abc/merge', 'refs/pull/012/merge', 'refs/pull/0/merge', 'refs/pull/99999999999999999/merge', 'refs/pull/9999999999999999/merge', 'refs/pull/12/head']) {
+  // GitHub echoes whatever number is asked for, so only the ref parse can reject these.
+  await no(`proof ref ${ref} does not name a PR number`, {}, { ...withProof({ ref }), pull: async number => ({ ...promotion(head, base), number }) }, '42')
 }
 assert.equal((await lookup({}, {}, '42')).proof_run, '42', 'verify accepts the named run')
 await no('run head must match the PR head even when it is the merge SHA', {}, { run: async () => ({ ...run, head_sha: source.commit }) }, '42', /promotion PR/)
 const masterSource = { ...full, event: 'push', ref: 'refs/heads/master' }
 const pushRun = { ...run, event: 'push', head_branch: 'master', head_sha: source.commit, pull_requests: [] }
-const pushApi = { runs: async () => [pushRun], run: async () => pushRun, proof: async () => masterSource, pullsForCommit: async () => { throw new Error('master push must not look up PRs') } }
+const pushApi = { runs: async () => [pushRun], run: async () => pushRun, proof: async () => masterSource, pull: async () => { throw new Error('master push must not look up PRs') } }
 assert.equal((await lookup({}, pushApi)).reuse, true, 'master push lookup does not need PR metadata')
 assert.equal((await lookup({}, pushApi, '42')).reuse, true, 'master push verification does not need PR metadata')
 await no('a master push rerun cannot attest attempt one', {}, { ...pushApi, run: async () => ({ ...pushRun, run_attempt: 2 }) }, '42')
@@ -179,9 +184,11 @@ assert.equal((await lookup({}, two({ workflow_sha256: 'f'.repeat(64), commit: '0
       return lookup({ base: lintBase, tree: checkedTree }, {
       proof: async () => ({ ...full, base: lintBase, tree: checkedTree, commit }),
       run: async () => ({ ...run, head_sha: head, ...fields }),
-      pullsForCommit: async sha => {
-        if (typeof pulls === 'function') return pulls(sha)
-        return sha === head ? pulls : []
+      pull: async number => {
+        if (typeof pulls === 'function') return pulls(number)
+        const found = pulls.find(pr => pr.number === number)
+        if (!found) throw new Error('HTTP 404')
+        return found
       },
       commit: async sha => ({
         sha, tree: { sha: git('rev-parse', `${sha}^{tree}`) },
@@ -230,27 +237,30 @@ assert.equal((await lookup({}, two({ workflow_sha256: 'f'.repeat(64), commit: '0
     const pr = promotion(genuineHead, lintBase)
     const otherBase = { ...pr, base: { ...pr.base, ref: 'other-base' } }
     const otherSha = { ...pr, head: { ...pr.head, sha: ancestor } }
+    // Anyone can open a PR at a public head SHA; only PR N counts, so these must not block reuse.
+    const forkPr = { ...pr, number: 13, base: { ...pr.base, repo: { id: 999 } }, head: { ...pr.head, ref: 'develop', repo: { id: 999 } }, merged_at: null }
+    const intoDevelop = { ...pr, number: 14, base: { ...pr.base, ref: 'develop' } }
     for (const verifyId of ['42', null]) {
-      assert.equal((await check(genuineHead, genuineCommit, { pulls: [pr, { ...otherBase, ...otherSha }] }, verifyId)).reuse, true,
-        'PRs for other head SHAs are ignored')
+      assert.equal((await check(genuineHead, genuineCommit, { pulls: [forkPr, pr, intoDevelop] }, verifyId)).reuse, true,
+        'PRs other than N at the same head are ignored')
       assert.equal((await check(genuineHead, genuineCommit, { pulls: [{ ...pr, base: { ...pr.base, sha: ancestor } }] }, verifyId)).reuse, true,
         'the PR base SHA is not compared')
     }
     for (const [name, fields] of [
       ['PR targets a different base branch with the same commit and tree', { pulls: [otherBase] }],
-      ['conflicting PR entries', { pulls: [pr, otherBase] }],
       ['uppercase develop branch', { head_branch: 'Develop', pulls: [promotion(genuineHead, lintBase, 'Develop')] }],
       ['PR head ref differs from run head branch', { pulls: [{ ...pr, head: { ...pr.head, ref: 'feature' } }] }],
-      ['no PR found for the head commit', { pulls: [] }],
+      ['PR N does not exist', { pulls: [] }],
+      ['PR N is absent but another merged PR at the head qualifies', { pulls: [{ ...pr, number: 13 }] }],
+      ['the answer for PR N names a different number', { pulls: () => ({ ...pr, number: 13 }) }],
+      ['the answer for PR N has the number as text', { pulls: () => ({ ...pr, number: '12' }) }],
       ['the run still lists a valid PR but the lookup finds none', { pull_requests: [pr], pulls: [] }],
       ['PR head SHA differs from the run head SHA', { pulls: [otherSha] }],
       ['PR is not merged', { pulls: [{ ...pr, merged_at: null }] }],
       ['PR merge time is not a time', { pulls: [{ ...pr, merged_at: 'soon' }] }],
-      ['a second matching PR is not merged', { pulls: [pr, { ...pr, merged_at: null }] }],
-      ['PR lookup answer is not a list', { pulls: null }],
-      ['PR lookup answer has a null entry', { pulls: [pr, null] }],
-      ['PR lookup answer has an entry without a head', { pulls: [pr, { number: 1 }] }],
-      ['PR lookup answer may be truncated', { pulls: Array(100).fill(pr) }],
+      ['PR answer is empty', { pulls: () => null }],
+      ['PR answer is a list', { pulls: () => [pr] }],
+      ['PR answer has no head', { pulls: () => ({ number: 12 }) }],
       ['PR lookup fails', { pulls: () => { throw new Error('HTTP 502') } }],
       ['PR lookup fails while the run still lists a valid PR', { pull_requests: [pr], pulls: () => { throw new Error('HTTP 502') } }],
       ['PR base repository differs', { pulls: [{ ...pr, base: { ...pr.base, repo: { id: 999 } } }] }],
