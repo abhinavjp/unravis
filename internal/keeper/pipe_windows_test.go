@@ -69,6 +69,16 @@ func TestRealPipe(t *testing.T) {
 	// Sixteen callers at once below all come from this one Windows session, which the default server (8 per session) would answer
 	// "busy" from the ninth on whenever they overlap. This test is about concurrency working, not about that cap, so give it room.
 	s := NewServer(ServerOptions{Log: NewAuditWriter(&syncBuffer{}), MaxConns: 64, MaxPerSession: 32})
+	// This process may itself be a service in session 0 (a CI runner): the keeper serves such a caller only ping and status (OPS-R4a), so let
+	// the test operation through the allow-list for that case. The assertions below do not depend on it.
+	var ownSession uint32
+	if err := windows.ProcessIdToSessionId(windows.GetCurrentProcessId(), &ownSession); err != nil {
+		t.Fatal(err)
+	}
+	if ownSession == 0 {
+		systemOps["test.whoami"] = true
+		t.Cleanup(func() { delete(systemOps, "test.whoami") })
+	}
 	s.Handle("test.whoami", classRead, 5*time.Second, func(_ context.Context, c *Call) (any, error) {
 		mu.Lock()
 		seen = c.Caller
@@ -93,6 +103,10 @@ func TestRealPipe(t *testing.T) {
 	mu.Lock()
 	if seen.PID != uint32(os.Getpid()) || seen.Name == "" {
 		t.Fatalf("caller: %+v", seen)
+	}
+	// The session comes from the pipe itself (GetNamedPipeClientSessionId), and it is this process's own.
+	if seen.Session != ownSession {
+		t.Fatalf("caller session %d, want %d", seen.Session, ownSession)
 	}
 	mu.Unlock()
 
