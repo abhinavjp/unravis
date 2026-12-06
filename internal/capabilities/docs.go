@@ -19,6 +19,7 @@ var needDocs = []Need{
 	{ID: "blackbox", Text: "A Blackbox is saved in the app. Only an AI tool you run yourself on this PC can read it; an AI host with limited access cannot."},
 	{ID: "servers", Text: "A server is saved in the app (Servers), reached over SSH or through the Salt master. Only an AI tool you run yourself on this PC can read it; an AI host with limited access cannot. The tools only read: they never pull, copy or write on a server."},
 	{ID: "cases", Text: "The app can open its cases: if a master key is set it is unlocked, and a case sealed with its own key is unlocked in the app before cases_show can read it. Only an AI tool you run yourself on this PC can read them; an AI host with limited access cannot. The tools only read: they never make, close, archive, free, export or erase a case."},
+	{ID: "ops", Text: "The tools start the command line `unravis ops` that sits in the bin folder of this Unravis install and read this PC's own recording and case files, as the command line does. Only an AI tool you run yourself on this PC can use them; an AI host with limited access cannot. They only read, and they never return the text of a case or a recording."},
 }
 
 type toolDoc struct {
@@ -205,6 +206,26 @@ var toolDocs = map[string]toolDoc{
 		Example: `{"id":"aaaaaaaaaaaaaaaaaaaaaaaaab"}`,
 		Limits:  []string{"the newest 100 history lines (truncated when older ones are left out)", "at most 30 Cases calls a minute, one at a time"},
 		Refuses: []string{"case keys, key endings, folder paths, archive files, ledger text, import content, retry lists and query text"},
+	},
+	"ops_blackbox": {
+		Summary: "Read this PC's Blackbox recording for a UTC window through the one-shot read-only reader (unravis ops blackbox): samples by group (cpu, memory, disk, network and more), gaps, a summary, or the event counts. Window at most 24 hours (7 with summary); coverage partial says a cap cut it; 12 calls a minute. No text of the recording.",
+		Needs:   []string{"app", "ops"},
+		Example: `{"from":"2026-12-06T09:00:00Z","to":"2026-12-06T10:00:00Z","groups":["cpu","memory"]}`,
+	},
+	"ops_coverage": {
+		Summary: "Say what this PC's Blackbox recorded in a UTC window, per data type: recorded or not, first and last record, lag, gaps and stale, through the one-shot read-only reader (unravis ops coverage). Window at most 24 hours; 12 calls a minute.",
+		Needs:   []string{"app", "ops"},
+		Example: `{"from":"2026-12-05T10:00:00Z","to":"2026-12-06T10:00:00Z"}`,
+	},
+	"ops_case": {
+		Summary: "Read the case files of this PC's shared install through the one-shot read-only reader (unravis ops case): list the cases, show one, count a case's events per bucket (series) or list them (events). Only a case sealed with the machine key can be read; others answer locked. A case the app has open answers case-in-use (partial); 12 calls a minute. No event text, keys or paths.",
+		Needs:   []string{"app", "ops"},
+		Example: `{"action":"list"}`,
+	},
+	"ops_audit": {
+		Summary: "Read the recorded audit through the one-shot read-only reader (unravis ops audit): the events of all readable cases of this PC's shared install in a UTC window, merged by time, with the outcome per case. Window at most 24 hours; the newest 20 cases; 12 calls a minute. No event text.",
+		Needs:   []string{"app", "ops"},
+		Example: `{"from":"2026-12-06T09:00:00Z","to":"2026-12-06T10:00:00Z"}`,
 	},
 }
 

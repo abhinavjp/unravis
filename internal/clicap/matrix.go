@@ -86,7 +86,10 @@ var matrix = []Row{
 	{Op: "grant.revoke", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "blackbox.inspect", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
 	// OPS-R1: the one-shot reader of one server ("unravis ops", run by Salt as SYSTEM). It reads and prints; it changes nothing. Every ops verb is a
-	// read verb and no other surface is open to it (see TestOpsRowsAreReadVerbsAndClosedToOtherSurfaces). OPS-R5 opens MCP and Sandbox on purpose.
+	// read verb and no other surface is open to it (see TestOpsRowsAreReadVerbsAndClosedToOtherSurfaces). OPS-R5 added the four MCP tools
+	// ops_blackbox, ops_coverage, ops_case and ops_audit (and their Code Mode functions). Like the Blackbox, Servers and Cases tools they run on
+	// the unscoped bridge of the person's own AI tool and are in no tier: the MCP and Sandbox cells stay closed because a host grant and a
+	// code grant never reach them. The tools start the same command line that these rows describe, so they have no row of their own.
 	{Op: "ops.version", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
 	// OPS-R2: the two Blackbox verbs of the reader read the recording files of this server and print them; they change nothing.
 	{Op: "ops.blackbox", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
