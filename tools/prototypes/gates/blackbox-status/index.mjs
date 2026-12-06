@@ -220,9 +220,13 @@ export const hooks = {
   },
   async click(page, side, fixture, step, item) {
     if (side === 'proto') {
-      // The driver clicks the prototype by script, which does not scroll; Playwright's click does on the built side. Scroll the way Playwright does, then let the driver click.
-      await item.evaluate((node) => { node.scrollIntoViewIfNeeded ? node.scrollIntoViewIfNeeded(true) : node.scrollIntoView({ block: 'center' }); }, undefined, { timeout: 2000 }).catch(() => {});
+      // Both sides scroll the control to the centre of its scroll container so the pictures share one scroll position; the driver then clicks.
+      await item.evaluate((node) => { node.scrollIntoView({ block: 'center', inline: 'nearest' }); }, undefined, { timeout: 2000 }).catch(() => {});
       return false;
+    }
+    if (side === 'built' && !(step.role === 'button' && step.name === 'Open status: ' + hostName)) {
+      // Same centring as the prototype side; the item may be hidden or absent, so ignore failures.
+      await item.evaluate((node) => { node.scrollIntoView({ block: 'center', inline: 'nearest' }); }, undefined, { timeout: 2000 }).catch(() => {});
     }
     if (side !== 'built' || step.role !== 'button' || step.name !== 'Open status: ' + hostName) return false;
     // Plain clicks only: the gate must not depend on a helper that tracks the app's own markup.
