@@ -33,18 +33,37 @@ export function labelProblem(label: string, entries: readonly ListedHost[] | nul
 /** The part of a host entry the name check reads: its label and the other names it answers to. */
 export interface ListedHost { label: string; aliases?: readonly string[] }
 
-/** How the server compares computer names: ignoring case and one trailing dot. */
-const hostKey = (name: string): string => name.trim().toLowerCase().replace(/\.$/, '');
+/** How the server compares computer names (importer.HostKey in Go): ignoring case, surrounding spaces and one trailing dot. */
+export const hostKey = (name: string): string => name.trim().toLowerCase().replace(/\.$/, '');
+
+function holders<T extends ListedHost>(key: string, entries: readonly T[]): T[] {
+  return entries.filter((entry) => hostKey(entry.label) === key || (entry.aliases ?? []).some((alias) => hostKey(alias) === key));
+}
 
 /**
- * The entry that already answers to this name, by its label or one of its other names (aliases), or undefined. The server keeps one entry
- * per computer and refuses a second entry with a name any entry already has, so a Salt minion id that is listed as another computer's
- * alias must reuse that computer, never add a copy.
+ * The entry that already answers to this name, or undefined. Same order as the server's lookup (host list, then the importers' fallback):
+ * the name as a label or one of its other names (aliases), else, for a fully qualified name such as web-b.corp.example.test, the short name
+ * before the first dot. The server keeps one entry per computer, so a Salt minion id that is already listed that way must reuse that entry,
+ * never add a copy. When more than one entry would answer, there is no match: the person is asked rather than a computer guessed.
+ * Shared test cases with the Go rule: internal/hosts/testdata/name-match.json.
  */
 export function findListedHost<T extends ListedHost>(name: string, entries: readonly T[] | null): T | undefined {
   if (!entries) return undefined;
-  const wanted = hostKey(name);
-  return entries.find((entry) => hostKey(entry.label) === wanted || (entry.aliases ?? []).some((alias) => hostKey(alias) === wanted));
+  const exact = holders(hostKey(name), entries);
+  if (exact.length > 0) return exact.length === 1 ? exact[0] : undefined;
+  const dot = name.indexOf('.');
+  if (dot <= 0) return undefined;
+  const short = holders(hostKey(name.slice(0, dot)), entries);
+  return short.length === 1 ? short[0] : undefined;
+}
+
+/**
+ * The label of the listed computer this name belongs to when the name is not that computer's own label (it is one of its other names, or
+ * the fully qualified form of it), else ''. The list shows labels only, so this is the name the person can actually pick.
+ */
+export function listedOwnerLabel(name: string, entries: readonly ListedHost[] | null): string {
+  const found = findListedHost(name, entries);
+  return found && hostKey(found.label) !== hostKey(name) ? found.label : '';
 }
 
 export type ZoneProblem = '' | 'empty' | 'unknown';

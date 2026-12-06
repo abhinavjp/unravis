@@ -43,6 +43,17 @@ var ErrUnknownHost = importer.ErrUnknownHost
 // names the field and the rule, never the offending value.
 var ErrInvalid = errors.New("invalid hosts file")
 
+// ErrNameTaken is wrapped, together with ErrInvalid, by the refusal of a name that two entries both claim as
+// their label or one of their other names. The server answers it with its own code so the app can say it plainly.
+var ErrNameTaken = errors.New("name already belongs to another host")
+
+type nameTakenError struct{ msg string }
+
+func (e nameTakenError) Error() string { return e.msg }
+
+// Is makes the refusal match both ErrInvalid and ErrNameTaken.
+func (e nameTakenError) Is(target error) bool { return target == ErrInvalid || target == ErrNameTaken }
+
 var (
 	nameRE    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 	runtimeRE = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,31}$`)
@@ -140,16 +151,18 @@ func build(in []Entry) (*Map, error) {
 		hints:   make(map[string]importer.HostHint, len(in)*2),
 		labels:  make([]string, 0, len(in)),
 	}
-	owner := make(map[string]int, len(in)*2) // key: lower-cased label or alias; value: the 1-based number of the host that has it
+	owner := make(map[string]int, len(in)*2) // key: label or alias under importer.HostKey; value: the 1-based number of the host that has it
 	for i, e := range in {
 		hint, err := validate(e)
 		if err != nil {
 			return nil, invalid("host %d: %v", i+1, err)
 		}
-		keys := []string{strings.ToLower(e.Label)}
+		// The key is the one Lookup and the importers compare under (importer.HostKey): case, surrounding spaces and one
+		// trailing dot do not make a different name.
+		keys := []string{importer.HostKey(e.Label)}
 		own := map[string]bool{keys[0]: true}
 		for _, a := range e.Aliases {
-			k := strings.ToLower(a)
+			k := importer.HostKey(a)
 			if k == keys[0] {
 				continue // an alias equal to its own label is redundant, not a duplicate
 			}
@@ -162,8 +175,8 @@ func build(in []Entry) (*Map, error) {
 		for _, k := range keys {
 			if first, taken := owner[k]; taken {
 				// Names the two hosts by number, never the value, and says what to do about it.
-				return nil, invalid("host %d: label or alias already belongs to another host (host %d has it as its name or one of its other names). "+
-					"Use host %d for this computer, or remove host %d, or give one of them a different name", i+1, first, first, i+1)
+				return nil, nameTakenError{fmt.Sprintf("%v: host %d: label or alias already belongs to another host (host %d has it as its name or one of its other names). "+
+					"Use host %d for this computer, or remove host %d, or give one of them a different name", ErrInvalid, i+1, first, first, i+1)}
 			}
 			owner[k] = i + 1
 			m.hints[k] = hint

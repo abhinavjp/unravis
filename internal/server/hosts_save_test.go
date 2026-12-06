@@ -70,7 +70,11 @@ func TestPutHostsRefusalsSayWhy(t *testing.T) {
 		e := newCaseEnv(t, envConfig{})
 		res := e.json(http.MethodPut, "/api/hosts", c.body)
 		f := failureOf(t, res)
-		if res.Code != http.StatusBadRequest || f.Reason != "invalid-hosts" || !strings.Contains(f.Error, c.want) {
+		wantReason := "invalid-hosts"
+		if c.want == "already belongs to another host" {
+			wantReason = "host-name-taken" // its own code, so the app can say it plainly
+		}
+		if res.Code != http.StatusBadRequest || f.Reason != wantReason || !strings.Contains(f.Error, c.want) {
 			t.Errorf("%s: %d %s", name, res.Code, res.Body)
 		}
 	}
@@ -138,7 +142,7 @@ func TestPutHostsMinionIdSavedAsAnAliasOfAnotherHost(t *testing.T) {
 	}
 	// What the web app sends after reading the list: every saved entry, then one more named after the minion id.
 	code, body := put(`{"version":1,"hosts":[{"label":"sandbox"},{"label":"UK-01","aliases":["BG-SRV-UK-01"],"tz":"Europe/London"},{"label":"bg-srv-uk-01"}]}`)
-	if code != http.StatusBadRequest || !strings.Contains(body, "invalid-hosts") {
+	if code != http.StatusBadRequest || !strings.Contains(body, "host-name-taken") {
 		t.Fatalf("clash = %d %s", code, body)
 	}
 	for _, want := range []string{"host 3", "host 2", "already belongs to another host", "remove host 3"} {

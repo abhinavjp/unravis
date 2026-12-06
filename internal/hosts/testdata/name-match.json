@@ -1,0 +1,20 @@
+{
+  "about": "Which entry a computer name belongs to. The Go test (internal/hosts) and the web test (web/tests/hostMinionAlias.test.cjs) both read this file, so the server rule and the web check cannot drift apart. want is the label of the entry the name resolves to, or empty for no match.",
+  "cases": [
+    { "why": "exact label", "hosts": [{ "label": "web-a" }], "name": "web-a", "want": "web-a" },
+    { "why": "letter case", "hosts": [{ "label": "UK-01" }], "name": "uk-01", "want": "UK-01" },
+    { "why": "one trailing dot on the name", "hosts": [{ "label": "web-a" }], "name": "web-a.", "want": "web-a" },
+    { "why": "surrounding spaces on the name", "hosts": [{ "label": "web-a" }], "name": "  web-a ", "want": "web-a" },
+    { "why": "another name (alias) of an entry", "hosts": [{ "label": "UK-01", "aliases": ["BG-SRV-UK-01"] }], "name": "bg-srv-uk-01", "want": "UK-01" },
+    { "why": "alias with a trailing dot in the name", "hosts": [{ "label": "UK-01", "aliases": ["BG-SRV-UK-01"] }], "name": "BG-SRV-UK-01.", "want": "UK-01" },
+    { "why": "fully qualified name of a short-name entry", "hosts": [{ "label": "web-b" }], "name": "web-b.corp.example.test", "want": "web-b" },
+    { "why": "fully qualified name with a trailing dot", "hosts": [{ "label": "web-b" }], "name": "web-b.corp.example.test.", "want": "web-b" },
+    { "why": "fully qualified name of a short alias", "hosts": [{ "label": "UK-01", "aliases": ["web-b"] }], "name": "WEB-B.corp.example.test", "want": "UK-01" },
+    { "why": "an exact fully qualified entry wins over the short name", "hosts": [{ "label": "web-b" }, { "label": "web-b.corp.example.test" }], "name": "web-b.corp.example.test", "want": "web-b.corp.example.test" },
+    { "why": "fully qualified name whose short name is not listed", "hosts": [{ "label": "web-a" }], "name": "web-b.corp.example.test", "want": "" },
+    { "why": "a short name does not match a fully qualified entry", "hosts": [{ "label": "web-b.corp.example.test" }], "name": "web-b", "want": "" },
+    { "why": "two fully qualified entries do not match their short name", "hosts": [{ "label": "web-b.corp1.example.test" }, { "label": "web-b.corp2.example.test" }], "name": "web-b", "want": "" },
+    { "why": "a name nobody has", "hosts": [{ "label": "web-a", "aliases": ["x.example.test"] }], "name": "web-z", "want": "" },
+    { "why": "no entries", "hosts": [], "name": "web-a", "want": "" }
+  ]
+}

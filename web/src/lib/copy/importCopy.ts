@@ -258,6 +258,7 @@ export const REASON_TEXT: Record<string, string> = {
   'hosts-error': 'The host list could not be read. Try again.',
   'hosts-not-saved': 'The host list could not be saved. The earlier list is unchanged.',
   'invalid-hosts': 'The host list was refused. Check for a repeated label or name, an unknown time zone, or a bad number.',
+  'host-name-taken': 'Two computers in the list use the same name. Give one of them a different name, or keep just one.',
   'bad-supplied': 'A setting you typed is not one this file type accepts, or its value is not valid.',
   'ack-mismatch': 'The notice you confirmed is not the one this version shows. Reload the page and try again.',
   'ack-too-long': 'The confirmation text is too long.',

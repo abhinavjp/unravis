@@ -40,6 +40,7 @@ test('each answer of the server becomes its own reason, with the server code and
   const cases = [
     [new CaseApiError('x', 503, 'hosts-readonly'), 'readonly'],
     [new CaseApiError('host 1: label has a bad character', 400, 'invalid-hosts'), 'invalid'],
+    [new CaseApiError('host 3: name taken', 400, 'host-name-taken'), 'clash'],
     [new CaseApiError('x', 500, 'hosts-not-saved'), 'not-saved'],
     [new CaseApiError('x', 423, 'locked'), 'locked'],
     [new CaseApiError('x', 401, 'no_session'), 'session'],
@@ -60,12 +61,6 @@ test('the invalid reason carries the server rule text into the sentence, and an 
   const invalid = copy.saveFailText('invalid', { message: 'host 2: tz is not a known IANA name or Windows zone ID' });
   assert.match(invalid, /tz is not a known IANA name/);
   assert.match(invalid, /Change it and try again/);
-  // Two entries claiming one name: said plainly, with what to do, not the server's rule text.
-  const clash = copy.saveFailText('invalid', { message: 'invalid hosts file: host 3: label or alias already belongs to another host (host 2 has it)' });
-  assert.match(clash, /already in the list/);
-  assert.match(clash, /another name of a computer/);
-  assert.match(clash, /same computer, keep one entry/);
-  assert.doesNotMatch(clash, /host 3|label or alias/);
   assert.equal(copy.saveFailCode('failed', { status: 500, message: 'boom' }), 'Status 500: boom');
   assert.equal(copy.saveFailCode('failed', { status: 418 }), 'Status 418');
   assert.equal(copy.saveFailCode('locked', { status: 423 }), '', 'a known reason needs no code line');
