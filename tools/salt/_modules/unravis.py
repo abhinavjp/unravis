@@ -78,11 +78,12 @@ _ERRORS = {
     "live_disabled": "Live reads are not enabled on this minion.",
     "reader_usage": "The reader rejected the request.",
     "reader_failed": "The reader failed.",
+    "reader_busy": "The reader is busy or could not finish; retry later.",
     "bad_output": "The reader did not return a UTF-8 JSON document.",
     "audit_unavailable": "The audit log could not be written.",
     "not_supported": "This minion is not enabled for Unravis.",
 }
-_EXIT_ERRORS = {2: "reader_usage", 3: "not_found", 4: "denied"}
+_EXIT_ERRORS = {2: "reader_usage", 4: "denied", 5: "not_found"}
 _WINDOWS = _os.name == "nt"
 _CHUNK = 16384
 _STDERR_CAP = 4096
@@ -822,20 +823,29 @@ def _finite(value):
 
 def _reader_result(response, stdout, stderr, include_reader_stderr):
     code = response["exit_code"]
-    if code not in (0, 7):
-        _fail(response, _EXIT_ERRORS.get(code, "reader_failed"))
-        if not include_reader_stderr:
-            return
+    error = _EXIT_ERRORS.get(code, "reader_failed") if code not in (0, 7) else None
+    if error and not include_reader_stderr:
+        _fail(response, error)
+        return
+    reader_ok = None
     try:
         data = _json.loads(stdout.decode("utf-8"), parse_float=_finite, parse_constant=_finite)
+        if isinstance(data, dict):
+            reader_ok = data.get("ok")
         data = _clean_payload(data)
         valid = True
     except (ValueError, RecursionError):
         valid = False
-    if code not in (0, 7):
-        response["untrusted_data"] = {"stderr_tail": _clean(stderr.decode("utf-8", errors="replace"))}
-        if valid:
-            response["untrusted_data"]["reader"] = data
+    if code == 7 and reader_ok is not True:
+        error = "reader_busy"
+    elif code == 0 and reader_ok is False:
+        error = "reader_failed"
+    if error:
+        _fail(response, error)
+        if include_reader_stderr:
+            response["untrusted_data"] = {"stderr_tail": _clean(stderr.decode("utf-8", errors="replace"))}
+            if valid:
+                response["untrusted_data"]["reader"] = data
     elif valid:
         response.update(ok=True, partial=code == 7, untrusted_data=data)
     else:
@@ -895,7 +905,12 @@ def _endpoint(function):
         try:
             bound = signature.bind_partial(*args, **kwargs)
             values = dict(bound.arguments)
-            unexpected = bool(values.pop("kwargs", {}))
+            extra = values.pop("kwargs", {})
+            if function.__name__ in _READERS:
+                for key in ("from_utc", "to_utc"):
+                    if key in extra:
+                        values[key] = extra.pop(key)
+            unexpected = bool(extra)
         except TypeError:
             values, unexpected = {}, True
         return _invoke(function.__name__, values, public, args, kwargs, unexpected)
