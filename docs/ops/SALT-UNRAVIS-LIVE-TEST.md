@@ -11,8 +11,7 @@ Related docs: [SALT-AGENT-REQUIREMENT](SALT-AGENT-REQUIREMENT.md),
 ## 1. Scope and target
 
 - Target server: `BG-SRV-UK-01` first.
-- Read-only only. There is no write step in this plan.
-- The module has no write function, so a write is not possible through it anyway.
+- The calls read Unravis data and write local audit records.
 
 ## 2. Pre-conditions
 
@@ -21,19 +20,25 @@ Before any step runs:
 - The module is deployed by the Salt admin (see [SALT-AGENT-REQUIREMENT](SALT-AGENT-REQUIREMENT.md)).
 - `sys.list_functions unravis` on the target shows exactly the six functions.
 - The minion config `unravis.conf` is in place with the real signer thumbprint, not the placeholder.
+- Keep development settings off the minion. Never set `allow_non_windows` or `require_signature: false` on a real server. Windows ignores the signature opt-out and requires real pins.
+- `allow_live` and `include_reader_stderr` both default to `false`. A live audit request returns `live_disabled` unless enabled. Reader errors omit diagnostic output unless enabled.
 - The ACL is in place, OR the owner says to test without it first. Note which.
-- Unravis is installed machine-wide under Program Files on the target.
+- Unravis is installed machine-wide under Program Files on the target. The module checks Authenticode against a pinned leaf-certificate thumbprint. It uses no revocation lookup or file hash, and a small gap remains between verification and launch.
 - The Unravis recorder is running on the target.
 
 ## 3. How commands are run
 
 The RC Agent today reaches Salt through `tools/remote/Invoke-RemoteSalt.ps1`. That tool's allow-list does NOT include `unravis.*` yet. So the agent cannot run these commands through that tool at this time.
 
-Follow-up item: add `unravis.*` (and only the needed functions) to the `tools/remote` allow-list after this plan passes and after the identity conflict in [SALT-AGENT-REQUIREMENT](SALT-AGENT-REQUIREMENT.md) is resolved.
+Follow-up item. Add only the needed Unravis functions to the `tools/remote` allow-list after this plan passes and the identity conflict is resolved. [SALT-AGENT-REQUIREMENT](SALT-AGENT-REQUIREMENT.md)
 
 Until then, the commands below are for the Salt admin or the owner to run on the master, as the `rc-agent` identity (PLACEHOLDER) or as the admin.
 
-All commands are read-only. They only read what Unravis knows. They do not change the server.
+Use `salt -t 300` for the commands below. A reader run can take up to the default of 120 seconds plus the signature check. The CLI uses `saltutil.find_job` to wait for slow minions. If needed, allow only `'saltutil\.find_job$'` for the approved minions and never `saltutil.*`. Use the same timeout budget for salt-api and its client, and verify whether that path also needs the exact job lookup permission.
+
+Use exact minion IDs. Salt checks resolved targets against the allowed minions. If the master has only listed minions, `'*'` could match them. Test and report the result on your Salt version. Use anchored patterns such as `'unravis\.version$'` in the ACL. Test both `unravis.versionx` and `unravis.cas` and confirm Salt refuses them. `publisher_acl` does not limit `--return` returners.
+
+The module creates `C:\ProgramData\UnravisSaltModule` with an ACL granting access only to SYSTEM and Administrators. It stores `audit.log`, `run.lock`, `audit.lock`, and `hmac.key` there by default. The log rotates at 4 MiB and keeps ten backups. `health` returns `audit_unavailable` and reports the reason if the folder fails its owner, DACL, or link checks. The audit user is `__pub_user` as provided by Salt. Record whether a caller can set that value when reporting results.
 
 ## 4. Expected output shape
 
@@ -42,13 +47,13 @@ When an Unravis function runs, it returns one envelope as a JSON object with the
 | Key | Meaning |
 | --- | --- |
 | ok | True if the call worked, false if not |
-| schema | Envelope schema name |
+| schema | The number `1` |
 | fn | The function that ran, e.g. unravis.blackbox |
 | table_rev | Revision of the table layout returned |
 | untrusted | True. Data from servers is never trusted |
 | notice | Fixed text that says the data is untrusted |
 | exit_code | Exit code of the Unravis program |
-| truncated | True if output was cut |
+| truncated | True if the run stopped at the output limit. No reader output is returned. |
 | partial | True if the result is partial |
 | duration_ms | Run time in ms |
 | window | The time window used, if any |
@@ -61,7 +66,7 @@ When an Unravis function runs, it returns one envelope as a JSON object with the
 | log_writable | `health` only. Whether the audit log was written |
 | reasons | `health` only. List of reasons for failure |
 
-If `ok` is false, read `error.code` and `error.message`. The codes are listed in section 7 of [SALT-AGENT-REQUIREMENT](SALT-AGENT-REQUIREMENT.md). Reader exit code 7 with valid JSON returns `ok=true` and `partial=true`.
+If `ok` is false, Salt returns a failing exit code. Read `error.code` and `error.message`. The `not_supported` code is for non-Windows minions. Reader exit code 7 with valid JSON returns `ok=true` and `partial=true`. The reader uses 7 for both a capped answer and a busy reader. Read `untrusted_data` to tell them apart. [SALT-AGENT-REQUIREMENT, sections 7 and 8](SALT-AGENT-REQUIREMENT.md#7-error-codes-the-agent-may-see)
 
 ## 5. Test steps and pass/fail table
 
@@ -71,15 +76,18 @@ Use real UTC times near now for the window tests. The times below are examples.
 
 | # | Command | Expected | Pass/Fail | Notes |
 | --- | --- | --- | --- | --- |
-| 1 | `salt BG-SRV-UK-01 unravis.health` | `ok=true`, `log_writable=true` | | |
-| 2 | `salt BG-SRV-UK-01 unravis.version` | ok=true, version in untrusted_data | | |
-| 3 | `salt BG-SRV-UK-01 unravis.coverage` | ok=true, table in untrusted_data | | |
-| 4 | `salt BG-SRV-UK-01 unravis.blackbox from_utc=2026-12-06T10:00:00Z to_utc=2026-12-06T11:00:00Z` | ok=true, 1 hour window | | |
-| 5 | `salt BG-SRV-UK-01 unravis.blackbox from_utc=2026-12-05T00:00:00Z to_utc=2026-12-06T01:00:00Z` | `ok=false`, `error.code=window_too_large` (25 hours) | | |
-| 6 | `salt BG-SRV-UK-01 unravis.blackbox from_utc=x to_utc=2026-12-06T11:00:00Z` | `ok=false`, `error.code=bad_window` | | |
-| 7 | `salt BG-SRV-UK-01 unravis.nonexistent` | Refused by Salt when the explicit ACL list applies, or "not available" from the minion | | |
-| 8 | `salt BG-SRV-UK-01 unravis.version foo=1` | `ok=false`, `error.code=unknown_argument` | | |
-| 9 | `salt BG-SRV-UK-01 unravis.blackbox from_utc=2026-12-06T10:00:00+01:00 to_utc=2026-12-06T11:00:00Z` | `ok=false`, `error.code=bad_window` | | |
+| 1 | `salt -t 300 BG-SRV-UK-01 unravis.health` | `ok=true`, `log_writable=true`, `schema=1` | | |
+| 2 | `salt -t 300 BG-SRV-UK-01 unravis.version` | `ok=true`, version in `untrusted_data` | | |
+| 3 | `salt -t 300 BG-SRV-UK-01 unravis.coverage` | `ok=true`, table in `untrusted_data` | | |
+| 4 | `salt -t 300 BG-SRV-UK-01 unravis.blackbox from_utc=2026-12-06T10:00:00Z to_utc=2026-12-06T11:00:00Z` | `ok=true`, 1-hour window | | |
+| 5 | `salt -t 300 BG-SRV-UK-01 unravis.blackbox from_utc=2026-12-05T00:00:00Z to_utc=2026-12-06T01:00:00Z` | `ok=false`, `error.code=window_too_large` (25 hours) | | |
+| 6 | `salt -t 300 BG-SRV-UK-01 unravis.blackbox from_utc=x to_utc=2026-12-06T11:00:00Z` | `ok=false`, `error.code=bad_window` | | |
+| 7 | `salt -t 300 BG-SRV-UK-01 unravis.nonexistent` | Refused by Salt when the explicit ACL list applies, or "not available" from the minion | | |
+| 8 | `salt -t 300 BG-SRV-UK-01 unravis.version foo=1` | `ok=false`, `error.code=unknown_argument` | | |
+| 9 | `salt -t 300 BG-SRV-UK-01 unravis.blackbox from_utc=2026-12-06T10:00:00+01:00 to_utc=2026-12-06T11:00:00Z` | `ok=false`, `error.code=bad_window` | | |
+| 10 | `salt -t 300 BG-SRV-UK-01 unravis.case action=show case_id=123` | `ok=false`, `error.code=bad_value` because Salt passes a number | | |
+
+For normal case reads, use an ID that starts with a letter or quote a numeric-looking ID according to your Salt version's CLI rules.
 
 ## 6. Footprint measurement
 
@@ -92,7 +100,8 @@ Steps:
 
 Concurrency test:
 - Start 5 calls to `unravis.blackbox` at the same time on the same minion.
-- The module refuses extra calls while a reader is running, with `ok=false` and `error.code=busy`.
+- While the first call holds `run.lock` during the binary trust check or reader run, competing reader calls return `ok=false` and `error.code=busy` before starting their own signature check.
+- Run `unravis.health` during a reader call to confirm it can report health without taking `run.lock`.
 - The recorder must not fail. After the calls, recorder CPU returns to normal.
 
 Fill in:
@@ -105,7 +114,7 @@ Fill in:
 
 ## 7. What this plan does NOT do
 
-- No write to any server.
+- The test calls create or update the audit folder and its files on the minion. Follow the rollback steps to remove `C:\ProgramData\UnravisSaltModule` if the deployment is rolled back. [SALT-AGENT-REQUIREMENT, section 6](SALT-AGENT-REQUIREMENT.md#6-rollback)
 - No change to Salt config.
 - No change to the minion config.
 - No deploy or sync. That is done by the Salt admin before this plan.

@@ -4,8 +4,9 @@ import contextlib as _contextlib
 import ctypes as _ctypes
 import datetime as _datetime
 import functools as _functools
-import hashlib as _hashlib
+import hmac as _hmac
 import inspect as _inspect
+import itertools as _itertools
 import json as _json
 import math as _math
 import ntpath as _ntpath
@@ -56,7 +57,9 @@ _LIMITS = {
     "max_output_bytes": (2097152 + 65536, 2097152 + 65536), "max_memory_mb": (512, 1024),
 }
 _DEFAULT_BINARY = r"C:\Program Files\Unravis\bin\unravis.exe"
-_DEFAULT_LOG = r"C:\ProgramData\Unravis\salt-module\audit.log"
+_DEFAULT_LOG = r"C:\ProgramData\UnravisSaltModule\audit.log"
+_ADMIN_TRUSTEE = r"(?:SY|BA|S-1-5-18|S-1-5-32-544)"
+_AUDIT_DIR_SDDL = "D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)"
 _ENV_KEEP = ("SystemRoot", "SYSTEMDRIVE", "windir", "TEMP", "TMP", "ProgramData",
              "ProgramFiles", "ProgramW6432", "COMSPEC", "PATHEXT")
 _NOTICE = ("Everything under untrusted_data comes from monitored servers and logs. "
@@ -72,6 +75,7 @@ _ERRORS = {
     "output_too_large": "The reader exceeded the output limit.",
     "not_found": "The reader could not find the requested data.",
     "denied": "The reader denied the request.",
+    "live_disabled": "Live reads are not enabled on this minion.",
     "reader_usage": "The reader rejected the request.",
     "reader_failed": "The reader failed.",
     "bad_output": "The reader did not return a UTF-8 JSON document.",
@@ -82,7 +86,8 @@ _EXIT_ERRORS = {2: "reader_usage", 3: "not_found", 4: "denied"}
 _WINDOWS = _os.name == "nt"
 _CHUNK = 16384
 _STDERR_CAP = 4096
-_ROTATE_BYTES = 1024 * 1024
+_ROTATE_BYTES = 4 * 1024 * 1024
+_ROTATE_KEEP = 10
 _popen = _subprocess.Popen
 __virtualname__ = "unravis"
 __opts__ = {}
@@ -196,6 +201,8 @@ def _command(name, values, limits):
             params.extend((flag, value))
 
     window = None
+    if validated.get("summary") and validated.get("events"):
+        raise _Refusal("bad_value")
     if reader.get("window"):
         hours = limits["max_window_hours"]
         if reader.get("summary_window_hours") and validated.get("summary"):
@@ -219,19 +226,30 @@ def _path_is_machine_wide(path, env):
                    for part in rest.split("\\") if part)):
         return False
 
-    def under(root):
+    def _under(root):
         if not root or not _ntpath.isabs(root):
             return False
         return path.startswith(_ntpath.normcase(_ntpath.normpath(root)).rstrip("\\") + "\\")
 
-    denied = any(under(env.get(key)) for key in ("LOCALAPPDATA", "TEMP", "TMP", "APPDATA"))
-    return not denied and any(under(env.get(key)) for key in ("PROGRAMFILES", "PROGRAMW6432"))
+    denied = any(_under(env.get(key)) for key in ("LOCALAPPDATA", "TEMP", "TMP", "APPDATA"))
+    return not denied and any(_under(env.get(key)) for key in ("PROGRAMFILES", "PROGRAMW6432"))
 
 
 def _reparse(path, info):
     return (_stat.S_ISLNK(info.st_mode) or _os.path.islink(path)
             or bool(getattr(info, "st_file_attributes", 0) & 0x400)
             or getattr(_os.path, "isjunction", lambda path: False)(path))
+
+
+def _no_reparse_chain(path, info=None):
+    if info is None:
+        info = _os.lstat(path)
+    while not _reparse(path, info):
+        parent = _os.path.dirname(path)
+        if parent == path:
+            return True
+        path, info = parent, _os.lstat(parent)
+    return False
 
 
 def _verify_signature(path, thumbprints):
@@ -311,14 +329,8 @@ def _binary(config):
     try:
         info = _os.lstat(path)
         checks["exists"] = True
-        entry, entry_info = path, info
-        while True:
-            if _reparse(entry, entry_info):
-                return None, checks, "The binary path contains a link or reparse point."
-            parent = _os.path.dirname(entry)
-            if parent == entry:
-                break
-            entry, entry_info = parent, _os.lstat(parent)
+        if not _no_reparse_chain(path, info):
+            return None, checks, "The binary path contains a link or reparse point."
         checks["no_reparse"] = True
         if _os.path.normcase(_os.path.realpath(path)) != _os.path.normcase(path):
             checks["path_ok"] = False
@@ -327,7 +339,8 @@ def _binary(config):
             return None, checks, "The binary is not a regular file."
     except (OSError, ValueError):
         return None, checks, "The binary path could not be inspected."
-    if config.get("require_signature") is False and config.get("allow_non_windows") is True:
+    if (not _WINDOWS and config.get("require_signature") is False
+            and config.get("allow_non_windows") is True):
         checks["signature_ok"] = None
         return path, checks, ""
     pins = config.get("signer_thumbprints")
@@ -386,28 +399,157 @@ def _file_lock(path, wait_seconds=0):
 def _log_path(config):
     path = config.get("log_path", _DEFAULT_LOG)
     if type(path) is not str or "\0" in path or not _os.path.isabs(path):
-        raise OSError("Invalid audit log path")
+        raise OSError("The audit log path must be absolute.")
     path = _os.path.normpath(path)
-    if _os.path.normcase(_os.path.basename(path)) == "run.lock":
-        raise OSError("Audit log path overlaps the reader lock")
+    name = _os.path.basename(path).lower()
+    if not name or name == "hmac.key" or name.endswith(".lock"):
+        raise OSError("The audit log filename is reserved.")
+    if _WINDOWS:
+        drive, rest = _ntpath.splitdrive(path)
+        if (not _re.fullmatch(r"[A-Za-z]:", drive) or not rest.startswith("\\")
+                or any(part.endswith((" ", ".")) or _re.search(r'[<>:"|?*\x00-\x1f]', part)
+                       for part in rest.split("\\") if part)):
+            raise OSError("The audit log path must use a local drive and ordinary filenames.")
     return path
 
 
-def _write_audit(path, record, result, response, bytes_out):
-    line = dict(record, ts=_now().isoformat().replace("+00:00", "Z"), result=result,
-                exit_code=response["exit_code"], duration_ms=response["duration_ms"],
-                bytes_out=bytes_out)
-    payload = (_json.dumps(line, separators=(",", ":"), allow_nan=False) + "\n").encode("utf-8")
-    # Provision this folder with write access for SYSTEM and Administrators only.
-    _os.makedirs(_os.path.dirname(path), exist_ok=True)
-    with _file_lock(path + ".lock", wait_seconds=1) as locked:
+def _owner_ok(sddl):
+    owners = _re.findall(r"O:([^:]*?)(?=[GDS]:|$)", sddl)
+    return len(owners) == 1 and bool(_re.fullmatch(_ADMIN_TRUSTEE, owners[0]))
+
+
+def _dacl_is_admin_only(sddl):
+    dacl = _re.search(r"D:([^:]*?)(?=[OGS]:|$)", sddl)
+    return bool(dacl and _re.fullmatch(
+        rf"(?:P|AR|AI)*(?:\([AD];[^();]*;[^();]*;;;{_ADMIN_TRUSTEE}\))+", dacl[1]))
+
+
+def _windows_mkdir(path):
+    import ctypes.wintypes as _w
+
+    class _SecurityAttributes(_ctypes.Structure):
+        _fields_ = [("length", _w.DWORD), ("descriptor", _ctypes.c_void_p), ("inherit", _w.BOOL)]
+
+    advapi = _ctypes.WinDLL("advapi32", winmode=0x800, use_last_error=True)
+    kernel = _ctypes.WinDLL("kernel32", winmode=0x800, use_last_error=True)
+    free = kernel.LocalFree
+    free.argtypes, free.restype = (_w.HLOCAL,), _w.HLOCAL
+    parse = advapi.ConvertStringSecurityDescriptorToSecurityDescriptorW
+    parse.argtypes = (_w.LPCWSTR, _w.DWORD, _ctypes.POINTER(_ctypes.c_void_p), _ctypes.POINTER(_w.ULONG))
+    parse.restype = _w.BOOL
+    mkdir = kernel.CreateDirectoryW
+    mkdir.argtypes, mkdir.restype = (_w.LPCWSTR, _ctypes.POINTER(_SecurityAttributes)), _w.BOOL
+    descriptor = _ctypes.c_void_p()
+    try:
+        if not parse(_AUDIT_DIR_SDDL, 1, _ctypes.byref(descriptor), None) or not descriptor:
+            raise OSError("Could not prepare the audit folder ACL.")
+        attributes = _SecurityAttributes(_ctypes.sizeof(_SecurityAttributes), descriptor, False)
+        if not mkdir(path, _ctypes.byref(attributes)) and _ctypes.get_last_error() != 183:
+            raise OSError("Could not create the audit folder with an admin-only ACL.")
+    finally:
+        if descriptor:
+            free(descriptor)
+
+
+def _windows_dir_sddl(path):
+    import ctypes.wintypes as _w
+
+    advapi = _ctypes.WinDLL("advapi32", winmode=0x800)
+    kernel = _ctypes.WinDLL("kernel32", winmode=0x800)
+    free = kernel.LocalFree
+    free.argtypes, free.restype = (_w.HLOCAL,), _w.HLOCAL
+    pointer = _ctypes.POINTER(_ctypes.c_void_p)
+    get_info = advapi.GetNamedSecurityInfoW
+    get_info.argtypes = (_w.LPCWSTR, _w.DWORD, _w.DWORD, pointer, pointer, pointer, pointer, pointer)
+    get_info.restype = _w.DWORD
+    convert = advapi.ConvertSecurityDescriptorToStringSecurityDescriptorW
+    convert.argtypes = (_ctypes.c_void_p, _w.DWORD, _w.DWORD, pointer, _ctypes.POINTER(_w.ULONG))
+    convert.restype = _w.BOOL
+    descriptor = _ctypes.c_void_p()
+    string = _ctypes.c_void_p()
+    dacl = _ctypes.c_void_p()
+    security_info = 0x1 | 0x4  # Owner and DACL.
+    try:
+        if (get_info(path, 1, security_info, None, None, _ctypes.byref(dacl), None,
+                     _ctypes.byref(descriptor)) or not descriptor or not dacl):
+            raise OSError("Could not read the audit folder owner and DACL.")
+        if not convert(descriptor, 1, security_info, _ctypes.byref(string), None) or not string:
+            raise OSError("Could not inspect the audit folder security descriptor.")
+        return _ctypes.wstring_at(string)
+    finally:
+        if string:
+            free(string)
+        if descriptor:
+            free(descriptor)
+
+
+def _secure_dir(path):
+    try:
+        try:
+            info = _os.lstat(path)
+        except FileNotFoundError:
+            if not _no_reparse_chain(_os.path.dirname(path)):
+                raise OSError("The audit folder path contains a link or reparse point.")
+            if _WINDOWS:
+                _windows_mkdir(path)
+            else:
+                with _contextlib.suppress(FileExistsError):
+                    _os.mkdir(path, mode=0o700)
+            info = _os.lstat(path)
+        if not _no_reparse_chain(path, info):
+            raise OSError("The audit folder path contains a link or reparse point.")
+        if not _stat.S_ISDIR(info.st_mode):
+            raise OSError("The audit folder path is not a directory.")
+        if _WINDOWS:
+            sddl = _windows_dir_sddl(path)
+            if not _owner_ok(sddl):
+                raise OSError("The audit folder owner must be SYSTEM or Administrators.")
+            if not _dacl_is_admin_only(sddl):
+                raise OSError("The audit folder DACL must allow only SYSTEM and Administrators.")
+        elif info.st_mode & 0o022:
+            raise OSError("The audit folder is group or world writable.")
+    except FileNotFoundError:
+        raise OSError("The audit folder or its parent is missing.") from None
+    except OSError:
+        raise
+    except Exception:
+        raise OSError("Could not verify the audit folder security.") from None
+
+
+def _hmac_key(directory):
+    path = _os.path.join(directory, "hmac.key")
+    try:
+        with open(path, "rb") as file:
+            key = file.read(33)
+    except FileNotFoundError:
+        key = _os.urandom(32)
+        with open(path, "xb") as file:
+            file.write(key)
+            file.flush()
+            _os.fsync(file.fileno())
+    if len(key) != 32:
+        raise OSError("The audit HMAC key is invalid.")
+    return key
+
+
+def _write_audit(path, record, canonical, result, response, bytes_out):
+    directory = _os.path.dirname(path)
+    with _file_lock(_os.path.join(directory, "audit.lock"), wait_seconds=1) as locked:
         if not locked:
-            raise OSError("Audit lock unavailable")
+            raise OSError("The audit lock is unavailable.")
+        digest = _hmac.digest(_hmac_key(directory), canonical, "sha256").hex()
+        line = dict(record, ts=_now().isoformat().replace("+00:00", "Z"), result=result,
+                    args_hmac=digest, exit_code=response["exit_code"],
+                    duration_ms=response["duration_ms"], bytes_out=bytes_out)
+        payload = _canonical_json(line) + b"\n"
         try:
             rotate = _os.path.getsize(path) + len(payload) > _ROTATE_BYTES
         except FileNotFoundError:
             rotate = False
         if rotate:
+            for index in range(_ROTATE_KEEP - 1, 0, -1):
+                with _contextlib.suppress(FileNotFoundError):
+                    _os.replace(f"{path}.{index}", f"{path}.{index + 1}")
             _os.replace(path, path + ".1")
         with open(path, "ab") as log:
             log.write(payload)
@@ -462,7 +604,7 @@ def _posix_spawn(args, options, memory_mb):
     try:
         _os.set_blocking(read_fd, False)
 
-        def setup():
+        def _setup():
             priority = memory = False
             try:
                 _os.nice(10)
@@ -480,7 +622,7 @@ def _posix_spawn(args, options, memory_mb):
             _os.write(write_fd, bytes((priority, memory)))
             _os.close(write_fd)
 
-        process = _popen(args, **options, preexec_fn=setup, start_new_session=True,
+        process = _popen(args, **options, preexec_fn=_setup, start_new_session=True,
                          pass_fds=(write_fd,))
         try:
             status = _os.read(read_fd, 2)
@@ -508,7 +650,7 @@ def _pipe_reader(file):
                      _ctypes.POINTER(_w.DWORD), _ctypes.c_void_p)
     peek.restype = _w.BOOL
 
-    def read():
+    def _read():
         available = _w.DWORD()
         if not peek(handle, None, 0, None, _ctypes.byref(available), None):
             error = _ctypes.get_last_error()
@@ -519,7 +661,7 @@ def _pipe_reader(file):
             raise BlockingIOError
         return _os.read(fd, min(_CHUNK, available.value))
 
-    return read
+    return _read
 
 
 class _Capture:
@@ -528,9 +670,9 @@ class _Capture:
         self.data = bytearray()
         self.size = 0
         self.failed = False
-        self.thread = _threading.Thread(target=self.drain, daemon=True)
+        self.thread = _threading.Thread(target=self._drain, daemon=True)
 
-    def drain(self):
+    def _drain(self):
         try:
             read = _pipe_reader(self.file)
             while not self.stop.is_set():
@@ -562,14 +704,10 @@ def _terminate(process):
         except OSError:
             pass
     if process.poll() is None:
-        with _contextlib.suppress(OSError, _subprocess.TimeoutExpired):
-            process.terminate()
-            process.wait(timeout=0.1)
-        if process.poll() is None:
-            process.kill()
+        process.kill()
 
 
-def _execute(path, args, limits, response):
+def _execute(path, args, limits, response, include_reader_stderr):
     env = {key: _os.environ[key] for key in _ENV_KEEP if key in _os.environ}
     env["PATH"] = _ntpath.join(env.get("SystemRoot", r"C:\Windows"), "System32") if _WINDOWS else ""
     options = dict(shell=False, stdin=_subprocess.DEVNULL, stdout=_subprocess.PIPE,
@@ -618,15 +756,21 @@ def _execute(path, args, limits, response):
         if process is not None:
             try:
                 if failure:
-                    _terminate(process)
-                response["exit_code"] = process.wait()
+                    with _contextlib.suppress(OSError):
+                        _terminate(process)
+                    try:
+                        response["exit_code"] = process.wait(timeout=10)
+                    except _subprocess.TimeoutExpired:
+                        failure = "reader_failed"
+                else:
+                    response["exit_code"] = process.poll()
             finally:
                 for capture in (stdout, stderr):
                     if capture is not None and capture.thread.ident is not None:
                         capture.thread.join()
                 process.stdout.close()
                 process.stderr.close()
-    if stdout is not None and stdout.size > stdout.cap:
+    if response["exit_code"] is not None and stdout is not None and stdout.size > stdout.cap:
         failure = "output_too_large"
     if not failure and (stdout.failed or stderr.failed):
         failure = "reader_failed"
@@ -634,13 +778,39 @@ def _execute(path, args, limits, response):
         response["truncated"] = failure == "output_too_large"
         _fail(response, failure)
     else:
-        _reader_result(response, stdout.data, stderr.data)
+        _reader_result(response, stdout.data, stderr.data, include_reader_stderr)
     return stdout.size if stdout is not None else 0
 
 
 def _clean(value):
     return "".join(char for char in value
-                   if char in "\n\t" or _unicodedata.category(char) not in ("Cc", "Cf", "Cs"))
+                   if char in "\n\t" or _unicodedata.category(char) not in (
+                       "Cc", "Cf", "Cs", "Co", "Zl", "Zp"))
+
+
+def _clean_payload(data):
+    remaining = 200000
+
+    def _walk(value, depth):
+        nonlocal remaining
+        remaining -= 1
+        if remaining < 0 or depth > 64:
+            raise ValueError("Reader JSON exceeds its structure limits")
+        if type(value) is str:
+            return _clean(value)
+        if type(value) is list:
+            return [_walk(item, depth + 1) for item in value]
+        if type(value) is dict:
+            cleaned = {}
+            for key, item in value.items():
+                key = _walk(key, depth + 1)
+                if key in cleaned:
+                    raise ValueError("Reader JSON keys collide after cleaning")
+                cleaned[key] = _walk(item, depth + 1)
+            return cleaned
+        return value
+
+    return _walk(data, 0)
 
 
 def _finite(value):
@@ -650,15 +820,19 @@ def _finite(value):
     return number
 
 
-def _reader_result(response, stdout, stderr):
+def _reader_result(response, stdout, stderr, include_reader_stderr):
     code = response["exit_code"]
+    if code not in (0, 7):
+        _fail(response, _EXIT_ERRORS.get(code, "reader_failed"))
+        if not include_reader_stderr:
+            return
     try:
         data = _json.loads(stdout.decode("utf-8"), parse_float=_finite, parse_constant=_finite)
+        data = _clean_payload(data)
         valid = True
     except (ValueError, RecursionError):
         valid = False
     if code not in (0, 7):
-        _fail(response, _EXIT_ERRORS.get(code, "reader_failed"))
         response["untrusted_data"] = {"stderr_tail": _clean(stderr.decode("utf-8", errors="replace"))}
         if valid:
             response["untrusted_data"]["reader"] = data
@@ -666,15 +840,40 @@ def _reader_result(response, stdout, stderr):
         response.update(ok=True, partial=code == 7, untrusted_data=data)
     else:
         _fail(response, "bad_output")
-        response["untrusted_data"] = {"raw_head": _clean(stdout[:800].decode("utf-8", errors="replace")[:200])}
+        if include_reader_stderr:
+            response["untrusted_data"] = {
+                "raw_head": _clean(stdout[:800].decode("utf-8", errors="replace")[:200])}
 
 
 def _fail(response, code):
     response.update(ok=False, error={"code": code, "message": _ERRORS[code]})
 
 
-def _digest(value):
-    return _hashlib.sha256(value.encode("utf-8", errors="backslashreplace")).hexdigest()
+def _canonical_json(value):
+    return _json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
+
+
+def _bounded_repr(value):
+    remaining = 256
+
+    def _copy(item, depth):
+        nonlocal remaining
+        remaining -= 1
+        if remaining < 0 or depth > 8:
+            return "<truncated>"
+        kind = type(item)
+        if kind in (str, bytes):
+            return item[:256]
+        if kind in (list, tuple):
+            return kind(_copy(value, depth + 1) for value in _itertools.islice(item, 32))
+        if kind is dict:
+            return {_copy(key, depth + 1): _copy(value, depth + 1)
+                    for key, value in _itertools.islice(item.items(), 32)}
+        if kind in (bool, float, type(None)) or (kind is int and item.bit_length() <= 850):
+            return item
+        return "<unsupported>"
+
+    return repr(_copy(value, 0))
 
 
 def _metadata(value, default):
@@ -686,7 +885,7 @@ def _endpoint(function):
     signature = _inspect.signature(function)
 
     @_functools.wraps(function)
-    def invoke(*args, **kwargs):
+    def _wrapped(*args, **kwargs):
         public = {}
         for key in tuple(kwargs):
             if key.startswith("__pub_"):
@@ -701,8 +900,19 @@ def _endpoint(function):
             values, unexpected = {}, True
         return _invoke(function.__name__, values, public, args, kwargs, unexpected)
 
-    invoke.__signature__ = signature
-    return invoke
+    _wrapped.__signature__ = signature
+    return _wrapped
+
+
+def _checked_binary(config, response):
+    path, checks, reason = _binary(config)
+    if "binary_checks" in response:
+        response["binary_checks"] = checks
+        if reason:
+            response["reasons"].append(reason)
+    if path is None:
+        raise _Refusal("binary_untrusted")
+    return path
 
 
 def _invoke(name, values, public, raw_args, raw_kwargs, unexpected):
@@ -715,60 +925,68 @@ def _invoke(name, values, public, raw_args, raw_kwargs, unexpected):
                     limits_applied=dict(priority=False, memory=False), untrusted_data=None)
     record = dict(fn=response["fn"], user=_metadata(public.get("__pub_user"), "unknown"),
                   jid=_metadata(public.get("__pub_jid"), None))
-    try:
-        record["args_sha256"] = _digest(repr((raw_args, raw_kwargs))[:512])
-    except Exception:
-        record["args_sha256"] = _digest("")
     bytes_out = 0
+    log_path = canonical = None
     if name == "health":
         response.update(module_rev=_MODULE_REV, binary_checks={}, log_writable=False, reasons=[])
     try:
-        if unexpected:
-            raise _Refusal("unknown_argument")
         if not _WINDOWS and config.get("allow_non_windows") is not True:
             raise _Refusal("not_supported")
+        try:
+            candidate = _log_path(config)
+            directory = _os.path.dirname(candidate)
+            _secure_dir(directory)
+            log_path = candidate
+        except OSError as error:
+            raise _Refusal("audit_unavailable", str(error)) from None
+        if unexpected:
+            raise _Refusal("unknown_argument")
         if name == "health":
-            validated = {}
-        else:
-            args, response["window"], validated = _command(name, values, limits)
-        record["args_sha256"] = _digest(_json.dumps(validated, sort_keys=True, separators=(",", ":")))
-        path, checks, reason = _binary(config)
-        if name == "health":
-            response["binary_checks"] = checks
-            if reason:
-                response["reasons"].append(reason)
-        if path is None:
-            raise _Refusal("binary_untrusted")
-        if name == "health":
+            canonical = _canonical_json({})
+            _checked_binary(config, response)
             response["ok"] = True
         else:
+            args, response["window"], validated = _command(name, values, limits)
+            canonical = _canonical_json(validated)
+            if validated.get("live") and config.get("allow_live") is not True:
+                raise _Refusal("live_disabled")
             try:
-                log_path = _log_path(config)
-                _os.makedirs(_os.path.dirname(log_path), exist_ok=True)
-                with _file_lock(_os.path.join(_os.path.dirname(log_path), "run.lock")) as locked:
+                with _file_lock(_os.path.join(directory, "run.lock")) as locked:
                     if not locked:
                         raise _Refusal("busy")
-                    _write_audit(log_path, record, "start", response, 0)
-                    bytes_out = _execute(path, args, limits, response)
+                    path = _checked_binary(config, response)
+                    _write_audit(log_path, record, canonical, "start", response, 0)
+                    bytes_out = _execute(path, args, limits, response,
+                                         config.get("include_reader_stderr") is True)
             except (OSError, ValueError):
                 raise _Refusal("audit_unavailable") from None
     except _Refusal as refusal:
         _fail(response, refusal.args[0])
+        if name == "health" and len(refusal.args) > 1:
+            response["reasons"].append(refusal.args[1])
     except Exception:
         _fail(response, "reader_failed")
 
     response["duration_ms"] = int((_time.monotonic() - started) * 1000)
-    try:
-        result = "ok" if response["ok"] else response["error"]["code"]
-        _write_audit(_log_path(config), record, result, response, bytes_out)
-        if name == "health":
-            response["log_writable"] = True
-    except (OSError, ValueError):
-        _fail(response, "audit_unavailable")
-        response["untrusted_data"] = None
-    if name == "health" and not response["ok"] and (
-            not response["reasons"] or response["error"]["code"] == "audit_unavailable"):
+    if log_path is not None:
+        try:
+            result = "ok" if response["ok"] else response["error"]["code"]
+            if canonical is None:
+                canonical = _canonical_json(_bounded_repr((raw_args, raw_kwargs)))
+            _write_audit(log_path, record, canonical, result, response, bytes_out)
+            if name == "health":
+                response["log_writable"] = True
+        except (OSError, ValueError):
+            _fail(response, "audit_unavailable")
+            response["untrusted_data"] = None
+            if name == "health":
+                response["reasons"].append(response["error"]["message"])
+    if name == "health" and not response["ok"] and not response["reasons"]:
         response["reasons"].append(response["error"]["message"])
+    if response["ok"]:
+        __context__.pop("retcode", None)
+    else:
+        __context__["retcode"] = 1
     return response
 
 
