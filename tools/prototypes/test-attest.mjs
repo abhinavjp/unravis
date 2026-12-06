@@ -13,7 +13,7 @@ test('globs distinguish directories and support recursive patterns', () => {
 });
 test('clean report produces attestation and all dirty reports refuse', () => {
   const result = buildAttestation(screen, report, ['matches','matches'], 'local-report');
-  assert.equal(result.gate.verdictsTotal, 2); assert.equal(result.builtTreeHash, treeHash(screen.builtGlobs));
+  assert.equal(result.gate.verdictsTotal, 2); assert.equal(result.builtTreeHash, treeHash(screen.builtGlobs, 'HEAD'));
   for (const k of ['fail','missing','unreproducible','uncoveredControls','capsHit']) assert.throws(() => buildAttestation(screen, {...report, [k]: 1}, ['matches','matches'], 'x'));
   assert.throws(() => buildAttestation(screen, report, ['matches','different'], 'x'));
   assert.throws(() => buildAttestation(screen, report, ['matches'], 'x'));
@@ -29,10 +29,17 @@ test('a real gate report needs one matching verdict per state, and approved devi
 });
 test('structural-only verdicts count separately and still need every deviation approved', () => {
   const flat = { states: 2, pass: 2, fail: 0, missing: 0, unreproducible: 0, uncoveredControls: 0, capsHit: 0 };
-  const ok = buildAttestation(screen, flat, ['matches', 'structural'], 'x');
+  const ok = buildAttestation(screen, flat, ['matches', 'structural'], 'x', undefined, true);
   assert.equal(ok.gate.verdictsMatches, 1); assert.equal(ok.gate.verdictsStructural, 1);
-  assert.throws(() => buildAttestation(screen, { ...flat, deviations: [{ id: 'DEV-1', approved: false }] }, ['matches', 'structural'], 'x'), /DEV-1/);
+  assert.throws(() => buildAttestation(screen, { ...flat, deviations: [{ id: 'DEV-1', approved: false }] }, ['matches', 'structural'], 'x', undefined, true), /DEV-1/);
   assert.throws(() => buildAttestation(screen, flat, ['matches', ''], 'x'));
+});
+test('structural verdicts need an approved review scope', () => {
+  const flat = { states: 2, pass: 2, fail: 0, missing: 0, unreproducible: 0, uncoveredControls: 0, capsHit: 0 };
+  assert.throws(() => buildAttestation(screen, flat, ['matches', 'structural'], 'x'), /review scope/);
+  assert.throws(() => buildAttestation(screen, flat, ['matches', 'structural'], 'x', undefined, false), /review scope/);
+  assert.equal(buildAttestation(screen, flat, ['matches', 'structural'], 'x', undefined, true).gate.reviewScopeApproved, true);
+  assert.ok(!('reviewScopeApproved' in buildAttestation(screen, flat, ['matches', 'matches'], 'x', undefined, true).gate));
 });
 function packetsFixture(rows, { strike = true } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'packets-'));

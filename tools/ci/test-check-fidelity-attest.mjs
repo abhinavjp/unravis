@@ -23,5 +23,10 @@ test('committed hashes, dirty attestations, and waivers are checked at HEAD', ()
   writeFileSync(s.attestation,JSON.stringify({slug:'test',prototypeSha256:sha256('prototype'),builtTreeHash:treeHash(s.builtGlobs),gate})); git('add',s.attestation); git('commit','--amend','--no-edit','-q');
   writeFileSync('screen/view.js','uncommitted'); assert.equal(run().status,0);
   gate.fail=3; writeFileSync(s.attestation,JSON.stringify({slug:'test',prototypeSha256:sha256('prototype'),builtTreeHash:treeHash(s.builtGlobs,'HEAD'),gate})); git('add',s.attestation); git('commit','--amend','--no-edit','-q'); assert.match(run().stderr,/3 fail/);
+  const put = (g) => { writeFileSync(s.attestation,JSON.stringify({slug:'test',prototypeSha256:sha256('prototype'),builtTreeHash:treeHash(s.builtGlobs,'HEAD'),gate:g})); git('add',s.attestation); git('commit','--amend','--no-edit','-q'); };
+  const clean = {fail:0,missing:0,unreproducible:0,uncoveredControls:0,capsHit:0};
+  put({...clean,verdictsMatches:1,verdictsStructural:1,verdictsTotal:2,reviewScopeApproved:true}); assert.equal(run().status,0);
+  put({...clean,verdictsMatches:1,verdictsStructural:1,verdictsTotal:2}); assert.match(run().stderr,/structural verdicts without an approved review scope/);
+  put({...clean,verdictsMatches:1,verdictsStructural:1,verdictsTotal:3,reviewScopeApproved:true}); assert.equal(run().status,1);
  } finally { process.chdir(old); rmSync(dir,{recursive:true,force:true}); }
 });

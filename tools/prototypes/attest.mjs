@@ -5,7 +5,7 @@ import { treeHash, sha256 } from './treehash.mjs';
 import { verdictKey } from './gate/runtime.mjs';
 // The gate writes report.json (states, summary, uncoveredControls, capsHit, deviations) and verdicts.json (one entry per state,
 // keyed by verdictKey). A flat report ({ states: N, pass, fail, ... } with a list of verdicts) is still read, for the unit test.
-export function buildAttestation(screen, report, verdicts, reportDir, packets) {
+export function buildAttestation(screen, report, verdicts, reportDir, packets, reviewScopeApproved = false) {
   const real = Array.isArray(report.states);
   const g = real ? { ...report.summary, uncoveredControls: report.uncoveredControls?.length, capsHit: report.capsHit?.length } : report;
   const states = real ? report.states.length : g.states;
@@ -22,9 +22,10 @@ export function buildAttestation(screen, report, verdicts, reportDir, packets) {
   if (!Number.isInteger(states) || states <= 0 || values.length !== states) throw new Error('state and verdict counts must agree and be positive');
   const gate = { states, pass: g.pass, fail: g.fail, missing: g.missing, unreproducible: g.unreproducible, uncoveredControls: g.uncoveredControls, capsHit: g.capsHit, verdictsMatches: values.filter((v) => v === 'matches').length, verdictsStructural: values.filter((v) => v === 'structural').length, verdictsTotal: values.length };
   if (!Number.isInteger(gate.pass) || gate.pass < 0 || ['fail', 'missing', 'unreproducible', 'uncoveredControls', 'capsHit'].some((k) => gate[k] !== 0) || gate.verdictsMatches + gate.verdictsStructural !== gate.verdictsTotal) throw new Error('report is not clean or some verdicts are neither matches nor structural');
+  if (gate.verdictsStructural > 0) { if (reviewScopeApproved !== true) throw new Error('structural verdicts need an approved review scope (reviewScopeApproved in the gate module)'); gate.reviewScopeApproved = true; }
   const deviations = report.deviations ?? [];
   if (deviations.some((d) => d.approved !== true)) throw new Error('a deviation is still awaiting approval: ' + deviations.filter((d) => d.approved !== true).map((d) => d.id).join(', '));
-  return { slug: screen.slug, prototypeSha256: sha256(readFileSync(screen.prototype)), builtTreeHash: treeHash(screen.builtGlobs), generatedAt: new Date().toISOString(), gate, deviations, reportDir, ...(packets ? { packets } : {}) };
+  return { slug: screen.slug, prototypeSha256: sha256(readFileSync(screen.prototype)), builtTreeHash: treeHash(screen.builtGlobs, 'HEAD'), generatedAt: new Date().toISOString(), gate, deviations, reportDir, ...(packets ? { packets } : {}) };
 }
 // Every work packet of a screen must be a hub job (hubJob), or a recorded lapse (strike file id) plus a hub review job (hubReviewJob).
 const isJobId = (n) => Number.isInteger(n) && n > 0;
@@ -51,16 +52,17 @@ export function checkPackets(screen, driftDir = 'docs/prototypes/drift') {
   }
   return { count: rows.length, withHubJob, withLapse };
 }
-export function main(args) {
+export async function main(args) {
   if (args.length !== 4 || args[0] !== '--slug' || args[2] !== '--report-dir') throw new Error('usage: attest.mjs --slug <slug> --report-dir <dir>');
   const screen = JSON.parse(readFileSync('docs/prototypes/registry.json')).screens.find(s => s.slug === args[1]);
   if (!screen) throw new Error(`unknown screen: ${args[1]}`);
   const report = JSON.parse(readFileSync(join(args[3], 'report.json')));
   const verdicts = JSON.parse(readFileSync(join(args[3], 'verdicts.json')));
   const packets = checkPackets(screen);
-  const attestation = buildAttestation(screen, report, verdicts, args[3], packets);
+  const reviewScopeApproved = (await import(new URL('./gates/' + screen.slug + '/index.mjs', import.meta.url).href).catch(() => ({}))).reviewScopeApproved === true;
+  const attestation = buildAttestation(screen, report, verdicts, args[3], packets, reviewScopeApproved);
   mkdirSync(dirname(screen.attestation), { recursive: true });
   writeFileSync(screen.attestation, JSON.stringify(attestation, null, 2) + '\n');
   console.log(`wrote ${screen.attestation}`);
 }
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) { try { main(process.argv.slice(2)); } catch (e) { console.error(e.message); process.exitCode = 1; } }
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) { try { await main(process.argv.slice(2)); } catch (e) { console.error(e.message); process.exitCode = 1; } }

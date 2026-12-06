@@ -1,8 +1,8 @@
 {
   "slug": "blackbox-status",
   "prototypeSha256": "f91fd4423ae4cf72724e198829483644219377efc7fc206607acb25321777381",
-  "builtTreeHash": "99bc9c35182b7a08e728e76a1fc4332b1264f2dbff6f716a7209d10441b262e1",
-  "generatedAt": "2026-12-06T22:44:45.079Z",
+  "builtTreeHash": "faef65103594bb83a2790f83025394c3dfd38c45bdd289d1ecf61de94a0edeef",
+  "generatedAt": "2026-12-06T22:59:51.003Z",
   "gate": {
     "states": 10056,
     "pass": 10056,
@@ -13,7 +13,8 @@
     "capsHit": 0,
     "verdictsMatches": 2172,
     "verdictsStructural": 7884,
-    "verdictsTotal": 10056
+    "verdictsTotal": 10056,
+    "reviewScopeApproved": true
   },
   "deviations": [
     {
