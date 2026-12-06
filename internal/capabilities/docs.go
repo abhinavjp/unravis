@@ -250,13 +250,31 @@ var cmdDocs = map[string]cmdDoc{
 		NoApp:   true,
 		Example: "unravis ops case list --json",
 		Limits:  []string{"at most 200 cases, newest first; a cap cuts the answer to partial with exit 7", "only the cases of the shared install (found from the installer record; no record is NOT_FOUND, an untrusted folder is refused)", "no window: it returns metadata only"},
-		Refuses: []string{"any folder path or key (the reader never asks for one)", "case series, case events and recorded audit: not built, they need the case database"},
+		Refuses: []string{"any folder path or key (the reader never asks for one)"},
 	},
 	"ops case show": {
 		NoApp:   true,
 		Example: "unravis ops case show 7q3x5l2m4n6o7p2q3r4s5t6u7v --json",
 		Limits:  []string{"the newest 100 history lines, event names only", "only the cases of the shared install (found from the installer record; no record is NOT_FOUND, an untrusted folder is refused)"},
 		Refuses: []string{"an id that is not 26 lowercase letters a to z and digits 2 to 7", "a locked case (master key or own key): it answers its id, kind and locked true with exit 4, and nothing else"},
+	},
+	"ops case series": {
+		NoApp:   true,
+		Example: "unravis ops case series 7q3x5l2m4n6o7p2q3r4s5t6u7v --from 2026-12-06T08:00:00Z --to 2026-12-06T10:00:00Z --bucket 15m --json",
+		Limits:  []string{"window of at most 24 hours, ending no later than now", "at most 5000 cells, 2 MiB printed and 60 seconds; the case folder lock is held for at most 15 seconds of the read", "a case that is in use is not read: partial answer, cap case-in-use, exit 7", "only a case sealed with the machine key (dpapi) is read"},
+		Refuses: []string{"any folder path or key (the reader never asks for one)", "a case sealed with the master key or its own key: it answers locked with exit 4", "free text: cells are counts and plain words"},
+	},
+	"ops case events": {
+		NoApp:   true,
+		Example: "unravis ops case events 7q3x5l2m4n6o7p2q3r4s5t6u7v --from 2026-12-06T09:00:00Z --to 2026-12-06T09:30:00Z --kind request --json",
+		Limits:  []string{"window of at most 24 hours, ending no later than now", "at most 5000 events, 2 MiB printed and 60 seconds; a cap gives partial and exit 7", "a case that is in use is not read: partial answer, cap case-in-use, exit 7", "only a case sealed with the machine key (dpapi) is read; its rows are only as trustworthy as the permissions of the cases folder"},
+		Refuses: []string{"any folder path or key (the reader never asks for one)", "a case sealed with the master key or its own key: it answers locked with exit 4", "host, attribute text, line numbers and paths unless --include-text, and then scrubbed and marked untrusted (line numbers never)"},
+	},
+	"ops audit": {
+		NoApp:   true,
+		Example: "unravis ops audit --from 2026-12-06T09:00:00Z --to 2026-12-06T10:00:00Z --json",
+		Limits:  []string{"window of at most 24 hours, ending no later than now", "the newest 20 readable cases of the shared install; at most 5000 events in all, 2 MiB printed and 60 seconds", "a case that is in use is listed in-use and not read: partial answer, exit 7", "recorded audit means the events of cases only"},
+		Refuses: []string{"any folder path or key (the reader never asks for one)", "the history store (it holds saved connections) and any live source: --live is not built", "cases sealed with the master key or their own key: listed as locked, never read"},
 	},
 	"ops version": {
 		Example: "unravis ops version -o json",

@@ -20,8 +20,8 @@ SYSTEM controls the box. No check inside Unravis can stop someone who already is
 
 ```
 unravis ops blackbox  --from T --to T [--group NAME ...] [--events] [--summary] --json
-unravis ops audit     --source ID --from T --to T [--live] --json
-unravis ops case      list | show ID | series ID --from T --to T | events ID --from T --to T --json   # list and show take no window; series and events are not built
+unravis ops audit     --from T --to T [--source NAME] [--kind K] [--include-text] --json   # recorded audit: events of the readable cases; --live is OPS-R4, not built
+unravis ops case      list | show ID | series ID --from T --to T [--bucket 1m|5m|15m|1h] | events ID --from T --to T [--include-text] --json   # list and show take no window
 unravis ops coverage  --json          # what is recorded, per type, with gaps (from BL-963 logic)
 ```
 
@@ -62,8 +62,8 @@ Footprint budget (owner rule, 28 Nov): measure on a busy server with 5 concurren
 |---|---|---|---|
 | `ops blackbox` | Blackbox recording files (`manifest.json`, samples, events, dumps): extends `internal/clioffline` (BL-391) with group, window and event reads | no | no (files are plain; read-key only guards Blackbox's own HTTP) |
 | `ops coverage` | the same files; logic of `blackbox_get_coverage` (BL-963) | no | no |
-| `ops case` | the case store files of the **shared install** (see below); `list` and `show` read only the sealed manifests, no database | no | sealed cases need the master key or the case key: a locked case answers `locked` and nothing else; the reader never asks for a key |
-| `ops audit` (recorded) | audit data already stored in cases and the history store | same as case | same as case |
+| `ops case` | the case store files of the **shared install** (see below); `list` and `show` read only the sealed manifests, no database; `series`, `events` and recorded `audit` read the events table of a case that is at rest, read only (`docs/ops/OPS-READER-CASE-DB-DESIGN.md`) | no | sealed cases need the master key or the case key: a locked case answers `locked` and nothing else; the reader never asks for a key |
+| `ops audit` (recorded) | the EVENTS of the readable cases of the shared install (never the history store: it holds saved connections; owner decision 2026-12-06) | no | same as case |
 | `ops audit --live` | a live source (MongoDB, SQL) | no | **yes: the saved login. Section 6** |
 
 **Which cases `ops case` reads (owner decision 2026-12-06).** Only the cases of the **shared install**: the cases folder the installer set up (`C:\ProgramData\Unravis\cases` by default), never a path, a user or an environment variable from the caller. The folder is found the way the app and the key keeper find it (`internal/datadir`, `Resolve` with an empty environment and the ProgramData folder from Windows, not from the caller's environment): it counts only when it is the very folder the installer recorded under `HKLM\SOFTWARE\Unravis` and its owner and access list pass the trust check (`TrustInstalled`). No shared folder at all: `NOT_FOUND` (exit 5). A shared folder that is present but has no installer record or is not trusted: `PERMISSION_DENIED` (exit 4). The reader never falls back to a person's own per-user cases folder. Cases in the shared install are sealed for this PC with the machine-scope key (kind `dpapi`: readable by SYSTEM) or with the master key or a case key (answered `locked`).
@@ -138,7 +138,8 @@ Self-documenting: every command has Short, example and flag usage; every MCP too
 | OPS-R0 | Spike for U1 to U4: test code and a short result note. No product change | none |
 | OPS-R1 | `ops` group skeleton: window parsing, caps, job object, share-flag file open, envelope, exit codes, local hash-chained audit (OPS-09), scrub plus untrusted marking, `ops version` | Opus (audit log, caps) |
 | OPS-R2 | `ops blackbox` and `ops coverage` from files | Sonnet |
-| OPS-R3 | `ops case` and recorded `ops audit` (answer `locked` when sealed) | Sonnet |
+| OPS-R3 | `ops case list` and `show` (files only; PR 729) | Sonnet |
+| OPS-R3b | `ops case series`, `ops case events`, recorded `ops audit` (read-only database path; Opus review of that path before merge) | Sonnet + Opus review |
 | OPS-R4 | Policy file, mark CLI, Keeper rule and live `ops audit --live` | **Opus security review before merge** |
 | OPS-R5 | MCP tools and Code mode bindings, parity rows, self-documenting tests | Sonnet |
 | OPS-R6 | Salt module `unravis.*`, hostile-input tests, `SALT-AGENT-REQUIREMENT.md` (not deployed) | Opus (argument building) |

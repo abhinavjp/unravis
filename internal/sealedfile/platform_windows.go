@@ -117,7 +117,13 @@ const lockSDDL = "D:(A;;0x1F0001;;;SY)(A;;0x1F0001;;;BA)(A;;0x100001;;;AU)(A;;0x
 // mutexName is the named mutex for a path: per session (Local) for a person's own files, machine-wide (Global) for the shared data
 // folder, so two people signed in at once serialise on the same shared file.
 func mutexName(canonical string) (name string, global bool) {
-	if underShared(canonical) {
+	return mutexNameFor(canonical, false)
+}
+
+// mutexNameFor is mutexName with the machine-wide name forced: forceGlobal gives the Global name even when this process never named a
+// shared root (a one-shot reader of the shared folder that the app locks under that same name).
+func mutexNameFor(canonical string, forceGlobal bool) (name string, global bool) {
+	if forceGlobal || underShared(canonical) {
 		digest := sha256.Sum256([]byte(strings.ToLower(filepath.Clean(canonical))))
 		return `Global\Unravis-` + fmtHex(digest[:16]), true
 	}
@@ -128,7 +134,7 @@ func mutexName(canonical string) (name string, global bool) {
 // Lock takes a named, per-path mutex that also serialises separate processes (and, inside the shared data folder, separate people).
 // The caller must call the returned function to release it.
 func Lock(path string) (func(), error) {
-	release, _, err := lockFor(path, 5000)
+	release, _, err := lockFor(path, 5000, false)
 	return release, err
 }
 
@@ -138,11 +144,22 @@ func Lock(path string) (func(), error) {
 // Lock, the release function must be called on the goroutine that took the lock
 // (the lock belongs to an OS thread, which this goroutine keeps until release). A wait slice that has started is not interrupted, so it can overrun ctx by up to 250 ms.
 func LockWait(ctx context.Context, path string) (func(), error) {
+	return lockWaitFor(ctx, path, false)
+}
+
+// LockWaitShared is LockWait for a path inside the shared data folder, taken under the machine-wide (Global) name even though this
+// process never named the shared root: the app names it (SetSharedRoot) and locks the same path under the same Global name, so the two
+// exclude each other. A one-shot reader that does not start the app's storage uses this one. Off Windows it is LockWait.
+func LockWaitShared(ctx context.Context, path string) (func(), error) {
+	return lockWaitFor(ctx, path, true)
+}
+
+func lockWaitFor(ctx context.Context, path string, forceGlobal bool) (func(), error) {
 	for {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		release, timedOut, err := lockFor(path, 250)
+		release, timedOut, err := lockFor(path, 250, forceGlobal)
 		if err == nil {
 			return release, nil
 		}
@@ -154,12 +171,12 @@ func LockWait(ctx context.Context, path string) (func(), error) {
 
 // lockFor is Lock with a wait of its own (in milliseconds); timedOut says the only thing wrong was
 // that another holder kept the lock for the whole wait.
-func lockFor(path string, waitMS uintptr) (release func(), timedOut bool, err error) {
+func lockFor(path string, waitMS uintptr, forceGlobal bool) (release func(), timedOut bool, err error) {
 	canonical, err := filepath.Abs(path)
 	if err != nil {
 		return nil, false, ErrUnavailable
 	}
-	mutex, global := mutexName(canonical)
+	mutex, global := mutexNameFor(canonical, forceGlobal)
 	name, err := syscall.UTF16PtrFromString(mutex)
 	if err != nil {
 		return nil, false, ErrUnavailable
