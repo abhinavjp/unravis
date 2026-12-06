@@ -11,6 +11,7 @@ operation audit.slowest | Live query.
 operation audit.timeline | Cached, no query.
 operation audit.timelines.compare | Cached, no query.
 operation blackbox.check.saved | One read-only check of a database for the Blackbox: can Unravis sign in and read it, and if not, the plain ...
+operation blackbox.coverage | What each saved Blackbox has recorded, by data type (host_metrics, processes, events, and sql when it is re...
 operation blackbox.events | Event id counts, crash dumps (names only), gaps in the recording and markers of one Blackbox for a window o...
 operation blackbox.fixscript | The step list and the script that fix a database card of the Blackbox Open status.
 operation blackbox.inspect | Read a Blackbox recording folder or hourly file from disk, with no running app, and say what it holds.
@@ -18,7 +19,7 @@ operation blackbox.items | Everything the Blackbox recorder can record, in plain
 operation blackbox.record.get | What the Blackbox on this PC records now for one area, read from its saved settings: the starting point the...
 operation blackbox.record.plan | Plans a change to what the Blackbox on this PC records for one area, and says what it would do.
 operation blackbox.series | Downsampled host measurements of one Blackbox for a window of at most 24 hours: 1 to 120 points (default 60...
-operation blackbox.status | Status and recorder facts of every saved Blackbox, or of one when id is given (one check of that Blackbox).
+operation blackbox.status | Status and recorder facts of every saved Blackbox, or of one when id or host is given (one check of that Bl...
 operation capabilities | Print what an AI tool can use: the MCP tools, the command line commands and the code mode functions, each w...
 operation cases.list | List the cases of the running app, as its window lists them: id, title, dates, size and flags, plus erase n...
 operation cases.show | Show one case: the fields of the list plus the counts of environments and sources and the history (kind and...
@@ -38,14 +39,15 @@ native app.start | 2ac119ddc20a6b87c9be11b9ecad9aef4e3185053ce54df2e130ee13fa105
 native app.status | 67451fc7f76937155e78229609b52ce46bd56552731deb598d1ff6c763853a25
 native app.stop | 7d0d4f6bf6901fb5352bd55e152614c559ce90edc6423d7e23f7971db8e9cf8e
 native blackbox.check.saved | d3e4431c65dbfd174d5d114e349c0d70b8ed79d3eafa3da356e75a20bbf466c1
-native blackbox.events | c593ba9cc9d9dfe79c020cbd940a8820361f4b3347b95a7718ebac52d92b76fe
+native blackbox.coverage | 1d974dc97c0c08ad5e595f71b8b2db5facafc96491ee06de5f6fbe52ddec1bf0
+native blackbox.events | c358e89b6932ae32572342f071629568af6c613c508a6f84f607c40ad5fcba54
 native blackbox.fixscript | 2a60a584982514c25a52638e8ddbab6ee766a687e55b2260d91a507ac1d13b0c
 native blackbox.inspect | ea31b9625a1e2607faa95a64437c416b9f50a1400e2c1fc76e35312d25189507
 native blackbox.items | ba8fcdafaf0feef2617da31dc3f4d6121c325ab98d7d2b4953b952df5a0df782
 native blackbox.record.get | 3ef0597b2af136743dedb4855c772a7d620240706d974bcb8e1148806eb86b6d
 native blackbox.record.plan | 75cd28e063885bb7595f6d5c5d05bbff8609b9658ac6f71ae1744d716fe6cb61
-native blackbox.series | c2344104d55bfff2e13edaa9aaa02707390f19c315a7fa35692d7088eb158ea8
-native blackbox.status | 53700802a99c0e16578ecfc1b43c99025ccd4550b3a4124797a6ac65114b37fd
+native blackbox.series | 725fd396bd96ae666ca4dc13c3e47d5d7e2b81e1573661d4aec3aa181f0d98b0
+native blackbox.status | e382f569e4fbe18063c9930462057212df4a99c792dc6a8326249a75c56b7066
 native capabilities | 3c3f11c1cbdd47a8f1d989112e9a80fc15e903559394acc2c38e27000a0a9b28
 native cases.list | db1dce8c4cf001414c49390bf3ec816f668a8436bfbc3f01fe28c80b249a7996
 native cases.show | 0ebcb65e02768c212dff900bd0ca16d2d498cd91035e8fa46cb930fcac7bdfa4
@@ -73,14 +75,15 @@ schema audit.slowest | 8015bb4598661661098fba55e42204f7cc6ec2335f5da6a7f562028c6
 schema audit.timeline | 0e2e4c3e44786e946a23dfb8b768e9548e0ada4340708e3a0a33100c8358ba9d
 schema audit.timelines.compare | 000ceae4540b529184eda3299b85903a4abeaab590001596395ff8e605ffea2c
 schema blackbox.check.saved | d3e4431c65dbfd174d5d114e349c0d70b8ed79d3eafa3da356e75a20bbf466c1
-schema blackbox.events | c593ba9cc9d9dfe79c020cbd940a8820361f4b3347b95a7718ebac52d92b76fe
+schema blackbox.coverage | 1d974dc97c0c08ad5e595f71b8b2db5facafc96491ee06de5f6fbe52ddec1bf0
+schema blackbox.events | c358e89b6932ae32572342f071629568af6c613c508a6f84f607c40ad5fcba54
 schema blackbox.fixscript | 2a60a584982514c25a52638e8ddbab6ee766a687e55b2260d91a507ac1d13b0c
 schema blackbox.inspect | ea31b9625a1e2607faa95a64437c416b9f50a1400e2c1fc76e35312d25189507
 schema blackbox.items | ba8fcdafaf0feef2617da31dc3f4d6121c325ab98d7d2b4953b952df5a0df782
 schema blackbox.record.get | 3ef0597b2af136743dedb4855c772a7d620240706d974bcb8e1148806eb86b6d
 schema blackbox.record.plan | 75cd28e063885bb7595f6d5c5d05bbff8609b9658ac6f71ae1744d716fe6cb61
-schema blackbox.series | c2344104d55bfff2e13edaa9aaa02707390f19c315a7fa35692d7088eb158ea8
-schema blackbox.status | 53700802a99c0e16578ecfc1b43c99025ccd4550b3a4124797a6ac65114b37fd
+schema blackbox.series | 725fd396bd96ae666ca4dc13c3e47d5d7e2b81e1573661d4aec3aa181f0d98b0
+schema blackbox.status | e382f569e4fbe18063c9930462057212df4a99c792dc6a8326249a75c56b7066
 schema capabilities | 3c3f11c1cbdd47a8f1d989112e9a80fc15e903559394acc2c38e27000a0a9b28
 schema cases.list | db1dce8c4cf001414c49390bf3ec816f668a8436bfbc3f01fe28c80b249a7996
 schema cases.show | 0ebcb65e02768c212dff900bd0ca16d2d498cd91035e8fa46cb930fcac7bdfa4
@@ -133,6 +136,7 @@ matrix blackbox.inspect | gui=n/a human=allow auto=n/a mcp=n/a sandbox=n/a tool=
 matrix blackbox.status | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix blackbox.series | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix blackbox.events | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix blackbox.coverage | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix blackbox.items | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix blackbox.record.get | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix blackbox.record.plan | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
@@ -182,6 +186,7 @@ command audit.slowest | unravis audit slowest
 command audit.timeline | unravis audit timeline
 command audit.timelines.compare | unravis audit timelines compare
 command blackbox.check.saved | unravis blackbox check
+command blackbox.coverage | unravis blackbox coverage
 command blackbox.events | unravis blackbox events
 command blackbox.fixscript | unravis blackbox fix-script
 command blackbox.inspect | unravis blackbox inspect

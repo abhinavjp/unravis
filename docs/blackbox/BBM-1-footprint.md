@@ -4,7 +4,7 @@ Packet: BBM-1 (from the Opus security review). Rule: `LOAD-NOT-DURATION.md`. Num
 
 ## What changed
 
-Three tools on the MCP bridge (`internal/mcp/blackbox.go`): `blackbox_get_status`, `blackbox_get_series`, `blackbox_get_events`. They add no timer, no background work and nothing to the recorder. Each call is one request from the AI tool to the dashboard the person already runs; the dashboard then does what its own Blackbox page does.
+Four tools on the MCP bridge (`internal/mcp/blackbox.go`, `blackbox_host.go`, `blackbox_coverage.go`): `blackbox_get_status`, `blackbox_get_series`, `blackbox_get_events`, `blackbox_get_coverage`. They add no timer, no background work and nothing to the recorder. Each call is one request from the AI tool to the dashboard the person already runs; the dashboard then does what its own Blackbox page does.
 
 ## Load of each call
 
@@ -14,6 +14,9 @@ Three tools on the MCP bridge (`internal/mcp/blackbox.go`): `blackbox_get_status
 | `blackbox_get_status` (id) | 1 `POST .../check` with no body | one probe of that Blackbox | the dashboard caps the answer at 16 KB |
 | `blackbox_get_series` | 1 `POST .../series` | one read of the recording for the window, plus the SQL samples | window at most 24 h; 1 to 120 points (default 60); 1 to 4 groups from a fixed list; width sent as 0, no shape; at most 40 lines kept; processes only if asked for |
 | `blackbox_get_events` | 1 `POST .../series` with 1 point | the same read as a series call | window at most 24 h; at most 20 event ids, 50 dumps, 100 gaps, 100 markers, 100 host breaks |
+| `blackbox_get_coverage` (no id, no host) | 1 `GET` of the Blackbox list (cached 30 seconds) | nothing beyond the list read: the answer is built from the recorders' own status | none new |
+| `blackbox_get_coverage` (id or host) | 1 cached list read, then 2 `POST .../series` (the last 24 hours, and the last 10 minutes so the newest record is exact to a few seconds) | the same reads as two series calls | at most 3 calls, all counted by the 6 a minute limit and run one after the other |
+| any tool with `host` instead of `id` | the cached list read (no extra request inside 30 seconds) | none | the host name is matched against the saved names only; no request carries it |
 
 Limits enforced by the bridge, before any request is made: at most 6 Blackbox calls a minute per bridge (a cached list read does not count), one in flight at a time (a second call is refused with `busy`, never queued). The dashboard's own limits are higher (7 days, 600 points, 400 keys); the bridge only asks for less.
 

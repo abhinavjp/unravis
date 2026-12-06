@@ -1,8 +1,9 @@
 {
   "operation": "blackbox.status",
-  "description": "Status and recorder facts of every saved Blackbox, or of one when id is given (one check of that Blackbox). Read-only; it runs the tool blackbox_get_status of the MCP bridge, with the same limits: at most 6 Blackbox calls a minute, one at a time, and the list is cached for 30 seconds. Host paths, addresses and keys are never returned. Each item also carries its Open status: a headline and the eight cards (Recorder, SQL Server, Redis, MongoDB, Disk space, Gaps, Time zone, Files) in plain words; area keeps the card of one area.",
+  "description": "Status and recorder facts of every saved Blackbox, or of one when id or host is given (one check of that Blackbox). Read-only; it runs the tool blackbox_get_status of the MCP bridge, with the same limits: at most 6 Blackbox calls a minute, one at a time, and the list is cached for 30 seconds. Host paths, addresses and keys are never returned. Each item also carries its Open status: a headline and the eight cards (Recorder, SQL Server, Redis, MongoDB, Disk space, Gaps, Time zone, Files) in plain words; area keeps the card of one area.",
   "input": {"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object", "additionalProperties": false, "properties": {
     "id": {"type": "string", "pattern": "^bb-[0-9a-f]{24}$", "description": "A Blackbox id from the list; leave it out to list every saved Blackbox"},
+    "host": {"type": "string", "minLength": 1, "maxLength": 100, "description": "The host label of a saved Blackbox (its name, equal to the Salt minion id), instead of id; give id or host, not both. An unknown or ambiguous host is an INVALID_ARGUMENT error that lists the names to choose from"},
     "area": {"enum": ["recorder", "sql", "redis", "mongo", "disk", "gaps", "time", "files"], "description": "keep the card of one area only; leave it out for every card (the headline still counts them all)"}}},
   "output": {"type": "object", "required": ["items", "note"], "properties": {
     "items": {"type": "array", "items": {"type": "object", "required": ["id", "name", "kind", "thisPc", "hasKey", "addedAt", "state"], "properties": {
@@ -17,5 +18,5 @@
         "update": {"type": "object", "properties": {"state": {"type": "string"}, "checked": {"type": "string", "format": "date-time"}}}}}}}},
     "note": {"type": "string"}}},
   "errors": ["INVALID_ARGUMENT", "NOT_FOUND", "OWNER_BUSY", "UPSTREAM_UNAVAILABLE", "CASE_LOCKED", "ENDPOINT_UNAVAILABLE", "APP_NOT_RUNNING", "UPDATE_IN_PROGRESS", "ENDPOINT_UNTRUSTED", "VERSION_INCOMPATIBLE", "RESULT_TOO_LARGE", "CANCELED", "TIMEOUT"],
-  "examples": [{"command": "unravis blackbox status -o json"}, {"command": "unravis blackbox status --id bb-0123456789abcdef01234567 -o json"}, {"command": "unravis blackbox status --area sql -o json"}]
+  "examples": [{"command": "unravis blackbox status -o json"}, {"command": "unravis blackbox status --id bb-0123456789abcdef01234567 -o json"}, {"command": "unravis blackbox status --host UK-WEB-01 -o json"}, {"command": "unravis blackbox status --area sql -o json"}]
 }

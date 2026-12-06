@@ -85,14 +85,15 @@ var matrix = []Row{
 	{Op: "grant.approve", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "grant.revoke", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "blackbox.inspect", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
-	// BBM-1: the three read-only Blackbox tools (blackbox_get_status, blackbox_get_series, blackbox_get_events) run on the unscoped MCP
+	// BBM-1: the four read-only Blackbox tools (blackbox_get_status, blackbox_get_series, blackbox_get_events, blackbox_get_coverage) run on the unscoped MCP
 	// bridge: the stdio server of the person's own AI tool, Code Mode on that bridge, and (parity gap rows 33 to 35) the person's own
-	// command line ('unravis blackbox status | series | events'), which calls that same tool code on the owner's bridge. They are in no
+	// command line ('unravis blackbox status | series | events | coverage'), which calls that same tool code on the owner's bridge. They are in no
 	// tier, so a host grant (the MCP column here) and an automation profile never reach them, and they have no tool row (they are not in
 	// the ten-tool catalog), so the owner runs them as native operations.
 	{Op: "blackbox.status", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "blackbox.series", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "blackbox.events", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "blackbox.coverage", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny}, // blackbox_get_coverage (RC R7): the same
 	// BBCK-7: what the recorder can record (blackbox_list_items), what the Blackbox on this PC records for one area (blackbox_get_record) and
 	// what a change would do (blackbox_set_record, which only plans). The same way: the person's own command line runs the tool code on the
 	// owner's bridge; a host grant and an automation profile never reach them. Saving the change is blackbox.record.set, a window-only write

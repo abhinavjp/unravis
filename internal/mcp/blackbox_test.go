@@ -17,7 +17,7 @@ import (
 	"unicode/utf8"
 )
 
-// BBM-1: the three Blackbox tools against a fake dashboard that counts every request it receives. Nothing here runs against a real
+// BBM-1: the four Blackbox tools against a fake dashboard that counts every request it receives. Nothing here runs against a real
 // recorder or a real dashboard.
 
 const bbTestID = "bb-0123456789abcdef01234567"
@@ -41,7 +41,10 @@ type bbFake struct {
 	dumpName   string
 	markerKind string
 	gapCause   string
-	itemText   string // when set, the host-written strings of a status item carry it
+	itemText   string                                  // when set, the host-written strings of a status item carry it
+	facts      map[string]any                          // merged into the facts of the first item
+	extra      []map[string]any                        // more saved Blackboxes in the list, after the first
+	seriesFn   func(req map[string]any) map[string]any // when set, builds the series answer from the request body
 }
 
 func newBBFake(t *testing.T) *bbFake {
@@ -69,6 +72,9 @@ func (f *bbFake) hitList() string {
 
 func (f *bbFake) item() map[string]any {
 	it := f.item0()
+	for k, v := range f.facts {
+		it["facts"].(map[string]any)[k] = v
+	}
 	if f.itemText != "" {
 		it["name"] = "N" + f.itemText
 		facts := it["facts"].(map[string]any)
@@ -136,7 +142,11 @@ func (f *bbFake) serve(w http.ResponseWriter, r *http.Request) {
 	var out any
 	switch key {
 	case "GET /api/blackbox":
-		out = map[string]any{"items": []any{f.item()}, "thisPc": map[string]any{"folder": `C:\ProgramData\Rec`, "port": 7788, "bind": "0.0.0.0", "sqlScript": "GRANT VIEW SERVER STATE TO [x]"}, "canPack": true} // winok: planted text compared as a string, never opened as a path
+		list := []any{f.item()}
+		for _, e := range f.extra {
+			list = append(list, e)
+		}
+		out = map[string]any{"items": list, "thisPc": map[string]any{"folder": `C:\ProgramData\Rec`, "port": 7788, "bind": "0.0.0.0", "sqlScript": "GRANT VIEW SERVER STATE TO [x]"}, "canPack": true} // winok: planted text compared as a string, never opened as a path
 	case "POST /api/blackbox/" + bbTestID + "/check":
 		out = f.item()
 	case "POST /api/blackbox/" + bbTestID + "/series":
@@ -145,6 +155,11 @@ func (f *bbFake) serve(w http.ResponseWriter, r *http.Request) {
 			<-block
 		}
 		out = f.series()
+		if f.seriesFn != nil {
+			var req map[string]any
+			_ = json.Unmarshal(body, &req)
+			out = f.seriesFn(req)
+		}
 	default:
 		w.WriteHeader(404)
 		return
@@ -294,7 +309,7 @@ func TestBBMethodsAndBodies(t *testing.T) {
 
 // ---- scope ----
 
-// A scoped bridge (a host's grant) refuses all three tools with a fixed message, whatever the arguments, and the dashboard sees nothing.
+// A scoped bridge (a host's grant) refuses all four tools with a fixed message, whatever the arguments, and the dashboard sees nothing.
 func TestScopedBridgeRefusesTheBlackboxTools(t *testing.T) {
 	f := newBBFake(t)
 	for name, b := range map[string]*Bridge{"granted sources": f.bridge(WithSources([]string{"s1"})), "empty grant": f.bridge(WithSources(nil))} {
@@ -533,6 +548,13 @@ func bbAllCalls(t *testing.T, b *Bridge) map[string][]byte {
 		t.Fatalf("status with id: %s", body)
 	}
 	out["blackbox_get_status#id"] = body
+	for name, args := range map[string]json.RawMessage{"blackbox_get_coverage": json.RawMessage(`{}`), "blackbox_get_coverage#id": bbArgsOf(map[string]any{"id": bbTestID})} {
+		body, isErr := b.CallEnvelope(context.Background(), "blackbox_get_coverage", args)
+		if isErr {
+			t.Fatalf("%s: %s", name, body)
+		}
+		out[name] = body
+	}
 	return out
 }
 
@@ -606,7 +628,7 @@ func TestBlackboxToolsAreReadOnlyAndStrict(t *testing.T) {
 			}
 		}
 	}
-	if len(names) != 3 || !names["blackbox_get_status"] || !names["blackbox_get_series"] || !names["blackbox_get_events"] {
+	if len(names) != 4 || !names["blackbox_get_status"] || !names["blackbox_get_series"] || !names["blackbox_get_events"] || !names["blackbox_get_coverage"] {
 		t.Errorf("tools: %v", names)
 	}
 	// Not in the ten-tool catalog the command line and the host tiers read.

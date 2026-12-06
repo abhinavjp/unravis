@@ -47,14 +47,14 @@ func listedNames(t *testing.T, w *wire) []string {
 	return names
 }
 
-// Without the flag the list is the twenty-three tools (ten audit, eight Blackbox, two Connections, three Servers) and the instructions are the bridge's; with it the two code
+// Without the flag the list is the twenty-four tools (ten audit, nine Blackbox, two Connections, three Servers) and the instructions are the bridge's; with it the two code
 // tools come after them.
 func TestToolsListWithAndWithoutCode(t *testing.T) {
 	var ten []string
 	for _, d := range allTools() {
 		ten = append(ten, d["name"].(string))
 	}
-	if len(ten) != 23 {
+	if len(ten) != 24 {
 		t.Fatalf("the catalog has %d tools", len(ten))
 	}
 	off := dialCaller(t, &fakeCaller{}, false)
@@ -65,7 +65,7 @@ func TestToolsListWithAndWithoutCode(t *testing.T) {
 	on := dialCaller(t, &fakeCaller{}, true)
 	initOn := on.handshake()
 	got := listedNames(t, on)
-	if len(got) != 25 || strings.Join(got[:23], ",") != strings.Join(ten, ",") || got[23] != ToolTypes || got[24] != ToolExecute {
+	if n := len(ten); len(got) != n+2 || strings.Join(got[:n], ",") != strings.Join(ten, ",") || got[n] != ToolTypes || got[n+1] != ToolExecute {
 		t.Errorf("with code: %v", got)
 	}
 	if a, b := resultOf(t, initOff)["instructions"], resultOf(t, initOn)["instructions"]; a == b || a != serverInstructions || b != serverInstructionsCode {
