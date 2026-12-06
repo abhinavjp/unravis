@@ -1343,6 +1343,10 @@ function okText(x) {
   const u = g('usr');
   return u ? 'Connected and signed in as ' + short(u) + '.' : (g('pw') || x.spw) ? 'Connected and signed in with the password.' : 'Connected without a password.';
 }
+function sqlCheckText(x) {
+  const u = (x.vals.find((v) => v[1] === 'usr') || [0, 0, ''])[2];
+  return x.win ? 'The recorder signs in with its Windows login, and its last read worked. Nothing was changed.' : 'The recorder signs in as ' + short(u) + ', and its last read worked. Nothing was changed.';
+}
 function setBusy(on, mode) {
   const m = document.querySelector('[data-key="save"]'), t = document.querySelector('[data-key="test"]');
   for (const b of [m, t]) if (b) { if (on) b.setAttribute('aria-disabled', 'true'); else b.removeAttribute('aria-disabled'); }
@@ -1452,7 +1456,7 @@ function doCheck(id) {
     if (k.r === 'unreachable') return fail(reachMsg(k.srv, 'sql'));
     if (k.r !== 'ok') return fail(k.why);
     if (a.mode === 'untested') { r.untested = false; run.lastAt = clock(); renderPop('[data-key="check"]'); return setMsg('good', 'Passed.', 'Connection works. SQL recording started.', 'check'); }
-    return setMsg('good', 'Passed.', okText(x), 'check');
+    return setMsg('good', 'Passed.', sqlCheckText(x), 'check');
   }
   if (a.mode === 'fix') return fail(a.line);
   const x = credX(id), k = classify(x);
