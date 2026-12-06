@@ -24,10 +24,13 @@ const (
 	CapBytesRead = "bytesRead"
 	CapBytesOut  = "bytesOut"
 	CapWall      = "wall"
+	// CapInUse is not a number cap: it says a case was not at rest (an import, the app or a writer has it open), so it was not read. The
+	// answer is partial (exit 7). It is listed after the number caps.
+	CapInUse = "case-in-use"
 )
 
 // capOrder is the order Hit lists caps in, so the output is stable whatever order they were hit in.
-var capOrder = []string{CapRows, CapBytesRead, CapBytesOut, CapWall}
+var capOrder = []string{CapRows, CapBytesRead, CapBytesOut, CapWall, CapInUse}
 
 // Lowered holds the optional lower limits a command line can give. Zero means "not given" (the cap stands). Anything below zero, or
 // above its cap, is refused by Validate.
@@ -215,6 +218,13 @@ func (b *Budget) First() string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.firstCap
+}
+
+// MarkInUse records that a case was not read because it is in use (CapInUse). The answer is then partial.
+func (b *Budget) MarkInUse() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.markLocked(CapInUse)
 }
 
 // Partial says a cap cut the answer: the command then ends with INCOMPLETE (exit 7) and still prints what it has.
