@@ -17,6 +17,6 @@ for (const kind of ['redis', 'mongo']) {
   test(`FID-12 DEV-10 ${kind}: a picked saved connection keeps its own hint`, () => {
     const w = passwordWords(kind, true, { pick: 'a', savedPassword: true });
     assert.equal(w.label, T.passwordOptional);
-    assert.equal(w.hint, kind === 'redis' ? T.keptPassword : T.retypePassword);
+    assert.equal(w.hint, T.keptPassword); // FID-9: a saved Mongo password is used now, like Redis
   });
 }
