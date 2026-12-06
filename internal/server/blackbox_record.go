@@ -10,6 +10,7 @@ import (
 	"api-audit-explorer/internal/blackbox"
 	"api-audit-explorer/internal/blackbox/items"
 	"api-audit-explorer/internal/dbcheck"
+	"api-audit-explorer/internal/querytext"
 )
 
 // "What does this area record" (BBCK-7): the catalog of everything the recorder can record, and what the Blackbox on this PC records now
@@ -20,6 +21,13 @@ import (
 // recordTooOld is the answer for custom ticks on a recorder that does not know them. The words are fixed: a screen, a command and a
 // tool all show them as they are.
 const recordTooOld = "This recorder is too old for custom ticks. Update it first, or pick Standard, Everything or Deep."
+
+// recordTextOld is the answer for keeping query text on a base other than Deep, on a recorder that cannot do that yet. Fixed words, like
+// recordTooOld.
+const recordTextOld = "Update the Blackbox on this PC first. Older recorders keep query text only on the Deep base."
+
+// recordTextConfirm is the answer to a request that ticks query text without the person's confirmation.
+const recordTextConfirm = "Keeping query text needs your confirmation: it can show what people searched for or typed. Unravis removes values, comments and anything that looks like a password. Table and column names still show."
 
 const (
 	bbReasonTooOld     = "recorder-too-old"
@@ -73,6 +81,10 @@ type bbRecordRequest struct {
 	Untick        []string `json:"untick"`
 	// SaveAnyway saves when the server could not be reached for the check. A refused sign-in is never saved over.
 	SaveAnyway bool `json:"saveAnyway"`
+	// ConfirmQueryText is the person's yes to keeping query text (SQL Server). Ticking qtext without it is refused.
+	ConfirmQueryText bool `json:"confirmQueryText,omitempty"`
+	// TextSize is the longest query text kept for one statement: 500, 1000, 2000 or 4000. 0 keeps the saved size, or the default.
+	TextSize int `json:"textSize,omitempty"`
 }
 
 // bbRecordChange says what a request would change, without changing anything.
@@ -210,6 +222,8 @@ type planned struct {
 	area  string
 	patch items.Patch
 	plan  bbRecordChange
+	// textAnyBase is true when the settings that would be saved keep query text on a base other than Deep, which only a newer recorder reads.
+	textAnyBase bool
 }
 
 // planRecord works out what a request changes. It reads the saved settings and writes nothing. A failure is answered and ok is false.
@@ -218,7 +232,7 @@ func (h *handler) planRecord(w http.ResponseWriter, req bbRecordRequest, found *
 	if !ok {
 		return planned{}, false
 	}
-	if req.StartingPoint == "" && len(req.Tick) == 0 && len(req.Untick) == 0 {
+	if req.StartingPoint == "" && len(req.Tick) == 0 && len(req.Untick) == 0 && req.TextSize == 0 {
 		recordBad(w, "Say what to record: a starting point, or items to tick or untick.")
 		return planned{}, false
 	}
@@ -239,9 +253,20 @@ func (h *handler) planRecord(w http.ResponseWriter, req bbRecordRequest, found *
 		}
 		sel = items.SelectionFor(a, req.StartingPoint, before.TextSize)
 	}
-	for _, id := range append(slices.Clone(req.Tick), req.Untick...) {
-		if id == items.QueryTextID && req.Area == items.AreaSQL {
-			recordBad(w, "Keeping the text of the heaviest queries is not changed here. Its own setting decides it, and it needs a security review first.")
+	sql := req.Area == items.AreaSQL
+	tickText := sql && slices.Contains(req.Tick, items.QueryTextID)
+	untickText := sql && slices.Contains(req.Untick, items.QueryTextID)
+	if tickText && !req.ConfirmQueryText {
+		recordBad(w, "%s", recordTextConfirm)
+		return planned{}, false
+	}
+	if req.TextSize != 0 {
+		if !sql {
+			recordBad(w, "A query text size applies to SQL Server only.")
+			return planned{}, false
+		}
+		if !slices.Contains(items.QueryTextSizes, req.TextSize) || req.TextSize < querytext.MinMaxChars || req.TextSize > querytext.MaxMaxChars {
+			recordBad(w, "The longest query text kept must be 500, 1000, 2000 or 4000 characters.")
 			return planned{}, false
 		}
 	}
@@ -259,9 +284,27 @@ func (h *handler) planRecord(w http.ResponseWriter, req bbRecordRequest, found *
 		recordBad(w, "%s. Ask for the items of %s to see what it can record.", withErr, req.Area)
 		return planned{}, false
 	}
-	if req.Area == items.AreaSQL {
-		// Keeping query text is saved on its own and needs the heaviest queries check. It follows that check here, as it does when saved.
-		sel.Ticks[items.QueryTextID] = before.Ticks[items.QueryTextID] && sel.Ticks["qhash"]
+	if sql {
+		// Keeping query text is saved on its own and needs the heaviest queries check. Text that was already kept follows that check, so it
+		// stops when the check is unticked. A tick asked for now is not dropped quietly: the check below says what it needs.
+		switch {
+		case tickText:
+			sel.Ticks[items.QueryTextID] = true
+		case untickText:
+			sel.Ticks[items.QueryTextID] = false
+		default:
+			sel.Ticks[items.QueryTextID] = before.Ticks[items.QueryTextID] && sel.Ticks["qhash"]
+		}
+		textOn := sel.Ticks[items.QueryTextID]
+		if req.TextSize != 0 {
+			if !textOn {
+				recordBad(w, "Choose a text size only when query text is kept.")
+				return planned{}, false
+			}
+			sel.TextSize = req.TextSize
+		}
+		// Written when the text switch moves, when it is unticked (so a flag that did nothing is cleared too) or when the size moves.
+		sel.WriteText = textOn != before.Ticks[items.QueryTextID] || untickText || (textOn && sel.TextSize != before.TextSize)
 	}
 	if item, needs, broken := sel.Needed(a); broken {
 		recordBad(w, "%s needs %s. Tick %s too, or untick %s.", item.Label, needs.Label, needs.Label, item.Label)
@@ -296,13 +339,31 @@ func (h *handler) planRecord(w http.ResponseWriter, req bbRecordRequest, found *
 		}
 	}
 	plan.Changed = len(plan.Added)+len(plan.Removed) > 0
-	return planned{area: req.Area, patch: patch, plan: plan}, true
+	// Text on a base other than Deep is read only by a newer recorder. A plan that leaves an old Deep-only setup as it was needs no gate.
+	textAnyBase := false
+	if sql {
+		on, _ := cfg.SQLQueryText()
+		wrote := patch.QueryText != nil && *patch.QueryText
+		textAnyBase = on && cfg.SQLProfileName() != blackbox.SQLProfileDeep && (wrote || found.Settings.SQLProfileName() != cfg.SQLProfileName())
+	}
+	return planned{area: req.Area, patch: patch, plan: plan, textAnyBase: textAnyBase}, true
 }
 
 // recorderTakesCustomTicks says whether the recorder installed on this PC reports that it reads the per-item SQL settings. One that is
 // stopped, cannot be reached, is read from a folder (which has no status) or reports nothing counts as too old: writing the keys to a
 // recorder that does not know them would stop it from starting.
 func (h *handler) recorderTakesCustomTicks(ctx context.Context) bool {
+	return h.recorderReports(ctx, blackbox.SupportsPerItemChecks)
+}
+
+// recorderTakesTextAnyBase says whether the installed recorder reports that it keeps query text on any base. The same rule as above:
+// anything that cannot be asked counts as too old.
+func (h *handler) recorderTakesTextAnyBase(ctx context.Context) bool {
+	return h.recorderReports(ctx, blackbox.SupportsTextAnyBase)
+}
+
+// recorderReports asks the recorder installed on this PC for its capability words and says whether has accepts them.
+func (h *handler) recorderReports(ctx context.Context, has func([]string) bool) bool {
 	if h.demo {
 		return true
 	}
@@ -317,16 +378,20 @@ func (h *handler) recorderTakesCustomTicks(ctx context.Context) bool {
 	ctx, cancel := context.WithTimeout(ctx, bbProbeTimeout)
 	defer cancel()
 	rd, err := blackbox.ProbeSource(ctx, src, h.bb.now)
-	return err == nil && rd.Status != nil && blackbox.SupportsPerItemChecks(rd.Status.Capabilities)
+	return err == nil && rd.Status != nil && has(rd.Status.Capabilities)
 }
 
 // recordGate stops a request that needs a newer recorder than the one installed. ok is false when it was answered.
 func (h *handler) recordGate(ctx context.Context, w http.ResponseWriter, p planned) bool {
-	if !p.patch.NeedsPerItemChecks() || h.recorderTakesCustomTicks(ctx) {
-		return true
+	if p.patch.NeedsPerItemChecks() && !h.recorderTakesCustomTicks(ctx) {
+		writeJSON(w, http.StatusConflict, bbFailure{Error: recordTooOld, Reason: bbReasonTooOld, What: recordTooOld, Next: "Update the Blackbox on this PC, then try again."}, 4096)
+		return false
 	}
-	writeJSON(w, http.StatusConflict, bbFailure{Error: recordTooOld, Reason: bbReasonTooOld, What: recordTooOld, Next: "Update the Blackbox on this PC, then try again."}, 4096)
-	return false
+	if p.textAnyBase && !h.recorderTakesTextAnyBase(ctx) {
+		writeJSON(w, http.StatusConflict, bbFailure{Error: recordTextOld, Reason: bbReasonTooOld, What: recordTextOld, Next: "Update the Blackbox on this PC, then try again."}, 4096)
+		return false
+	}
+	return true
 }
 
 func (h *handler) bbRecordPlanRoute(w http.ResponseWriter, r *http.Request) {
@@ -460,5 +525,13 @@ func (h *handler) bbRecordSet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.event(r, "blackbox_record_saved", "area", req.Area, "added", len(p.plan.Added), "removed", len(p.plan.Removed), "untested", untested)
+	if p.patch.QueryText != nil {
+		// Only the switch and the size are logged: never any statement text.
+		value, size := "off", 0
+		if *p.patch.QueryText {
+			value, size = "on", p.patch.TextSize
+		}
+		h.event(r, "blackbox_query_text", "value", value, "size", size)
+	}
 	writeJSON(w, http.StatusOK, bbRecordSaved{bbApplyAnswer: applied, bbRecordChange: p.plan, Wrote: true, SavedUntested: untested, Check: check}, 16384)
 }

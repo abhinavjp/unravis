@@ -215,6 +215,11 @@ func (h *handler) bbMongoCredential(w http.ResponseWriter, r *http.Request) {
 		address, authDB, user, password = saved.address, saved.authDB, saved.user, saved.password
 		saved.password = ""
 	}
+	// The user and login database are kept for this app's own record (never the password); the strings below are blanked before the helper runs.
+	recUser, recAuthDB := user, authDB
+	if recAuthDB == "" {
+		recAuthDB = "admin"
+	}
 	ho := keeper.SecretHandover{ID: bbMongoDemoHandoverID}
 	if !h.demo {
 		var err error
@@ -247,6 +252,10 @@ func (h *handler) bbMongoCredential(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		bbMongoPCFailure(w, err)
 		return
+	}
+	if !h.demo && h.bb.setup != nil {
+		// The recorder's own saved-at time is read back so the record can be matched to this very login later.
+		_ = h.bb.setup.saveMongo(recUser, recAuthDB, h.bb.mongoCredentialSavedAt(blackbox.FreshMongoStatus(r.Context())))
 	}
 	h.event(r, "blackbox_mongo_credential_saved", "hasUser", true, "acceptWide", wide)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "databases": n}, 1024)
@@ -353,6 +362,9 @@ func (h *handler) bbMongoClearCredential(w http.ResponseWriter, r *http.Request)
 	if err := pc.ClearMongoCredentials(ctx); err != nil {
 		bbMongoPCFailure(w, err)
 		return
+	}
+	if !h.demo {
+		_ = h.bb.setup.clearMongo()
 	}
 	h.event(r, "blackbox_mongo_credential_cleared")
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true}, 1024)

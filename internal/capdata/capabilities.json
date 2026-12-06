@@ -812,6 +812,18 @@
             "description": "The area to plan a change for"
           },
           {
+            "name": "confirmQueryText",
+            "type": "boolean",
+            "required": false,
+            "description": "Command line only: a person's yes to keeping query text. An AI tool is refused."
+          },
+          {
+            "name": "queryTextSize",
+            "type": "integer",
+            "required": false,
+            "description": "Command line only: the longest query text kept for one statement (500, 1000, 2000 or 4000). An AI tool is refused."
+          },
+          {
             "name": "startingPoint",
             "type": "string",
             "required": false,
@@ -843,7 +855,7 @@
           "at most 6 Blackbox calls a minute, one at a time"
         ],
         "refuses": [
-          "keeping query text: that is decided elsewhere"
+          "keeping query text: it can only be switched on in the Unravis window or the command line, where a person confirms it"
         ],
         "codeMode": "unravis.blackbox_set_record"
       },
@@ -1940,7 +1952,7 @@
       },
       {
         "path": "blackbox record set",
-        "usage": "unravis blackbox record set --area AREA [--starting-point P] [--tick ID] [--untick ID] [--yes]",
+        "usage": "unravis blackbox record set --area AREA [--starting-point P] [--tick ID] [--untick ID] [--query-text-size N] [--confirm-query-text] [--yes]",
         "summary": "Say what a change to what the Blackbox records would do (a plan: nothing is written)",
         "readOnly": true,
         "needs": [
@@ -1953,6 +1965,18 @@
             "type": "string",
             "required": true,
             "description": "the area: sql (SQL Server), redis, mongo (MongoDB) or recorder (the recorder's own switches)"
+          },
+          {
+            "name": "--confirm-query-text",
+            "type": "boolean",
+            "required": false,
+            "description": "your yes to keeping query text, which can show what people searched for or typed (needed to tick qtext)"
+          },
+          {
+            "name": "--query-text-size",
+            "type": "integer",
+            "required": false,
+            "description": "the longest query text kept for one statement: 500, 1000, 2000 or 4000 (needs --tick qtext, or query text already kept)"
           },
           {
             "name": "--starting-point",
@@ -1987,7 +2011,7 @@
         ],
         "refuses": [
           "writing the settings: that is made in the Blackbox page of the app",
-          "the query-text switch (qtext) and the SQL password"
+          "switching on query text (qtext) without --confirm-query-text, and the SQL password"
         ]
       },
       {

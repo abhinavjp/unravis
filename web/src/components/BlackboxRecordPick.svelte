@@ -7,7 +7,8 @@
   import { tick, untrack } from 'svelte';
   import { BlackboxError, blackboxApi, refusalText, type Settings } from '../lib/blackbox';
   import { loadItemsOnce } from '../lib/blackboxItemsApi';
-  import { counterState, describeSelection, type Area, type CatalogItem, type Catalog, type Selection } from '../lib/blackboxChecks';
+  import { queryTextLine } from '../lib/blackboxSql';
+  import { counterState, describeSelection, queryTextNeedsConsent, type Area, type CatalogItem, type Catalog, type Selection } from '../lib/blackboxChecks';
   import { heldIds, recordRequestOf, sameTicks, selectionFromRecord } from '../lib/blackboxPicker';
   import { BB_REFUSAL } from '../lib/copy/blackboxCopy';
   import { CK_TEXT as T } from '../lib/copy/blackboxChecksCopy';
@@ -63,7 +64,7 @@
     fields = { ...next };
   });
 
-  const isDirty = $derived(!!catalog && !!saved && !!draft && (!sameTicks(catalog, area, saved, draft) || saved.pinned !== draft.pinned || isRecorder && JSON.stringify(fields) !== JSON.stringify(savedFields)));
+  const isDirty = $derived(!!catalog && !!saved && !!draft && (!sameTicks(catalog, area, saved, draft) || area === 'sql' && !!draft.ticks.qtext && saved.textSize !== draft.textSize || saved.pinned !== draft.pinned || isRecorder && JSON.stringify(fields) !== JSON.stringify(savedFields)));
   $effect(() => { dirty = isDirty; });
 
   const shortOf = (c: Catalog, s: Selection): string => { const d = describeSelection(c, area, s); return area === 'recorder' && settings ? C.recorderShort(savedFields.every !== 15 || captureLines(savedFields.folders).join('\n') !== DEFAULT_LOG_FOLDER ? T.custom : d.label, savedFields.every) : area === 'sql' && d.pick === 'custom' ? C.sqlShort(counterState(c, area, s).on, c.areas.sql.items.filter((i) => i.kind === 'check' && s.ticks[i.id]).length) : d.label; };
@@ -109,8 +110,11 @@
         return false;
       }
     }
+    // Query text is kept only after the person pressed "Keep query text": the server refuses the tick without it, so the page does not ask it to.
+    if (queryTextNeedsConsent(area, draft)) { opened = true; bad = true; ask = false; message = T.textNeedsConsent; return false; }
     busy = true; bad = false; ask = false; message = '';
     try {
+      const wasText = area === 'sql' && !!saved?.ticks.qtext;
       const body = recordRequestOf(catalog, area, draft);
       const changedFields = JSON.stringify(fields) !== JSON.stringify(savedFields);
       const customCounters = area === 'recorder' && !!draft.ticks.counters !== !!saved?.ticks.counters;
@@ -126,7 +130,9 @@
       saved = view ? selectionFromRecord(catalog, area, view) : draft;
       draft = saved;
       fresh += 1;
-      message = T.saved(shortOf(catalog, saved)) + (answer.savedUntested ? T.savedUntested : '');
+      // What the recorder now says it can do decides the words about text that was already kept; a failed read just gives the older words.
+      const textLine = area === 'sql' ? queryTextLine(wasText, !!saved.ticks.qtext, await blackboxApi.thisPc().catch(() => undefined)) : '';
+      message = T.saved(shortOf(catalog, saved)) + (answer.savedUntested ? T.savedUntested : '') + (textLine ? ' ' + textLine : '');
       await onSaved?.();
       return true;
     } catch (e) {

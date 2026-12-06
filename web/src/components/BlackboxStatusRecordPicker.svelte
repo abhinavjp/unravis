@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import { describeSelection, type Area, type Catalog, type CatalogItem, type Selection } from '../lib/blackboxChecks';
+  import { describeSelection, withTextConsent, type Area, type Catalog, type CatalogItem, type Selection } from '../lib/blackboxChecks';
   import { PRESET_TIE, pickReduce, REPLACED, TICKS_BACK, type PickAction, type Tie } from '../lib/blackboxPicker';
   import { CK_TEXT as T } from '../lib/copy/blackboxChecksCopy';
   import { CAPTURE } from '../lib/copy/blackboxCaptureCopy';
@@ -69,7 +69,7 @@
   {#if tie?.key === PRESET_TIE}<p class="tie-note" data-picker-tie aria-hidden="true">{tie.text}</p>{/if}
   {#if undo}<button type="button" class="linkbtn" data-act="p-undo" data-key="p-undo" data-picker-undo onclick={restore}>{T.undo}</button>{/if}
   {#if area === 'sql'}<p class="hint" id="cap-gloss">{T.sqlGloss}</p>{/if}
-  <Rows {catalog} {area} {selection} {held} {extra} {counters} {counterLines} tie={tie?.key === PRESET_TIE ? null : tie} onAction={act} />
+  <Rows {catalog} {area} {selection} {held} {extra} {counters} {counterLines} tie={tie?.key === PRESET_TIE ? null : tie} onAction={act} onConsent={(given) => onChange(withTextConsent(selection, given))} />
   <p class="sr" role="status" aria-live="polite" aria-atomic="true" id="cap-live" data-picker-announce>{message}</p>
 </div>
 

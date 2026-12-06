@@ -105,8 +105,17 @@ export interface ThisPc {
   sqlRunning?: boolean;
   /** The recorder's own SQL state (its sql-status): "ok", "needs-grant" or "waiting". Absent when the recorder was not asked or not understood. */
   sqlState?: 'ok' | 'needs-grant' | 'waiting' | string;
-  /** Why SQL Server turned the recorder down: "connect", "tls", "login", "timeout", "query" or "other". */
+  /** Why SQL Server turned the recorder down: "connect", "tls", "login", "timeout", "query", "rights" or "other". */
   sqlReason?: string;
+  /** How the recorder signs in to SQL Server: "windows", "sql" or "none". Only meaningful when sqlSignInFacts is true. */
+  sqlSignIn?: 'windows' | 'sql' | 'none';
+  /** The saved SQL login name and the server, known only from this app's own record (sqlSignInFrom "app"). Never a password. */
+  sqlLogin?: string;
+  sqlServer?: string;
+  /** Where the sign-in facts come from: the recorder itself, or the record this app kept when it set the login up. */
+  sqlSignInFrom?: 'recorder' | 'app';
+  /** True when the recorder reports how it signs in. False for an older recorder: the page then shows the older words and offers the update. */
+  sqlSignInFacts?: boolean;
   /** True when the grant script is to be shown (a refusal that the script fixes). */
   sqlShowGrant?: boolean;
   sqlGrantScript?: string;
@@ -140,6 +149,8 @@ export interface ThisPc {
   mongoReplicaSet?: boolean;
   /** True when a login is sealed on this PC. The login itself never reaches the page. */
   mongoHasCredential?: boolean;
+  /** The saved MongoDB user name, when this app knows it. Never the password. */
+  mongoUser?: string;
   /** True when the owner accepted a user with more rights than read-only. */
   mongoWide?: boolean;
   /** Time of the last good MongoDB read. */
@@ -157,6 +168,11 @@ export interface ThisPc {
   programVersion?: string;
   /** True when the recorder installed on this PC is older than the one that ships with Unravis. Update replaces it. */
   updateAvailable?: boolean;
+  /**
+   * Words the installed recorder says it can do (for example "sql.textPurge"). Absent from an older server or recorder, which reads as "none".
+   * ASSUMPTION: the server's field name for this list was not in this copy of the repo; change it here if the server calls it something else.
+   */
+  recorderCapabilities?: string[];
   /** What the installed service runs with (blackbox.json holds no secret). Apply settings starts from it. */
   settings?: Settings;
 }
@@ -428,7 +444,13 @@ export interface RecordView {
   textSize?: number;
 }
 /** What to change, as the record route reads it: reset to a starting point, then tick and untick. Settings only: no password is ever in it. */
-export interface RecordRequest { area: string; startingPoint: string; tick: string[]; untick: string[]; saveAnyway?: boolean }
+export interface RecordRequest {
+  area: string; startingPoint: string; tick: string[]; untick: string[]; saveAnyway?: boolean;
+  /** Sent only with a ticked Text of the heaviest queries, after the person pressed "Keep query text". The server refuses that tick without it. */
+  confirmQueryText?: boolean;
+  /** The longest query text kept: 500, 1000, 2000 or 4000. Sent with confirmQueryText. */
+  textSize?: number;
+}
 /** The answer of a save. `wrote` is false when nothing differed. `savedUntested` is true when the server could not be reached and it was saved anyway. */
 export interface RecordSaved { ok: boolean; changed: boolean; wrote: boolean; savedUntested?: boolean; added: string[]; removed: string[]; customTicks: boolean }
 

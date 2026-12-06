@@ -1,4 +1,4 @@
-// schema_sha256: 88817a4296baa7db2f14b86785079680a144d8a177cf73f18c5100b29b49ded4
+// schema_sha256: f3c08d2948846a495e46e9bb57536bf4c85afcc987c42d71678f60f3c48de56b
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -1660,6 +1660,15 @@ declare namespace unravis {
      */
     area: "sql" | "redis" | "mongo" | "recorder";
     /**
+     * Command line only: a person's yes to keeping query text. An AI tool is refused.
+     */
+    confirmQueryText?: boolean;
+    /**
+     * Command line only: the longest query text kept for one statement (500, 1000, 2000 or 4000). An AI
+     * tool is refused.
+     */
+    queryTextSize?: number;
+    /**
      * A starting point id from blackbox_list_items for the same area, for example standard, everything or
      * deep (sql). The ticks and unticks are applied on top of it.
      * [pattern ^[A-Za-z][A-Za-z0-9]{0,39}$]
@@ -2571,10 +2580,12 @@ declare namespace unravis {
    * top of it (or on top of what is saved). It answers what would change: the ids that would turn on and
    * off, what the area would record, and the settings that would be saved. An id that needs another (see
    * needs) must have that one ticked too. The change itself is made by the person in the Blackbox page
-   * of the Unravis app. A custom SQL set needs a recorder that can read it; an older one is refused with
-   * a plain message. Read-only: it never changes the recorder's settings. Reads the Blackbox on this PC
-   * only. Works only for an AI tool run by the person on this PC, never for an AI host with a limited
-   * grant. It counts against the Blackbox tools' limit of 6 calls a minute, one at a time.
+   * of the Unravis app. Ticking qtext (keeping query text) is refused here: it can only be switched on
+   * in the Unravis window or the command line, where a person confirms it; unticking it is allowed. A
+   * custom SQL set needs a recorder that can read it; an older one is refused with a plain message.
+   * Read-only: it never changes the recorder's settings. Reads the Blackbox on this PC only. Works only
+   * for an AI tool run by the person on this PC, never for an AI host with a limited grant. It counts
+   * against the Blackbox tools' limit of 6 calls a minute, one at a time.
    */
   function blackbox_set_record(input: BlackboxSetRecordInput): Promise<BlackboxSetRecordOutput>;
   /**

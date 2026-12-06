@@ -3,7 +3,10 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"time"
+
+	"api-audit-explorer/internal/blackbox"
 )
 
 // The recorder's own SQL state, as `unravis-blackbox sql-status --json` prints it. The SQL service signs in with its own Windows login,
@@ -18,12 +21,17 @@ type bbSQLStatusDoc struct {
 		Service   string `json:"service"`
 		LastOK    string `json:"lastOK"`
 		Reason    string `json:"reason"`
+		// SignIn and LoginSavedAt come from a recorder that reports the capability blackbox.CapSQLSignInFacts. Both are checked
+		// below: the method against a fixed list, the time as a time. Neither ever holds a name.
+		SignIn       string `json:"signIn"`
+		LoginSavedAt string `json:"loginSavedAt"`
 	} `json:"sql"`
 	GrantScript string `json:"grantScript"`
 }
 
 var (
 	bbSQLStates  = map[string]bool{"ok": true, "needs-grant": true, "waiting": true, "turned-off": true, "starting": true, "unknown": true}
+	bbSQLSignIns = map[string]bool{"windows": true, "sql": true, "none": true}
 	bbSQLReasons = map[string]bool{"connect": true, "tls": true, "login": true, "timeout": true, "query": true, "rights": true, "other": true}
 )
 
@@ -59,9 +67,57 @@ func (b *blackboxHub) fillSQL(ctx context.Context, t *bbThisPC) {
 			t.SQLLastOK = &ts
 		}
 	}
+	b.fillSignIn(ctx, t, doc.SQL.SignIn, doc.SQL.LoginSavedAt)
 	// The script is only worth showing when the recorder says so, and only for a refusal.
 	if doc.SQL.State == "needs-grant" && doc.SQL.ShowGrant && doc.GrantScript != "" {
 		t.SQLShowGrant = true
 		t.SQLGrantScript = capRunes(doc.GrantScript, bbSQLScriptMax)
 	}
+}
+
+// fillSignIn adds how the SQL service signs in. The method always comes from the recorder, and only from one that reports the capability:
+// an older recorder prints no method, and its absence is not "none". A word outside the closed list is dropped. A name and a server are
+// shown only for a SQL login, and only when this app's own record was written for the very login the recorder holds now (the recorder's
+// loginSavedAt equals the record's, at whole seconds, in UTC); otherwise someone changed it outside this app and no name is claimed.
+func (b *blackboxHub) fillSignIn(ctx context.Context, t *bbThisPC, signIn, loginSavedAt string) {
+	caps := b.recorderCapabilityWords(ctx)
+	t.RecorderCapabilities = caps
+	t.SQLSignInFacts = blackbox.SupportsSignInFacts(caps)
+	if !bbSQLSignIns[signIn] || !t.SQLSignInFacts {
+		return
+	}
+	t.SQLSignIn = signIn
+	t.SQLSignInFrom = "recorder"
+	switch signIn {
+	case "windows":
+		t.SQLLogin = bbSQLWindowsLogin // the same for everyone; nothing is read from the record
+	case "sql":
+		rec := b.setup.read()
+		if rec.SQLSignIn == "sql" && rec.SQLLogin != "" && sameSecond(rec.SQLLoginSavedAt, loginSavedAt) {
+			t.SQLLogin, t.SQLServer, t.SQLSignInFrom = rec.SQLLogin, rec.SQLServer, "app"
+		}
+	}
+}
+
+// recorderCapabilityWords is what the recorder installed on this PC says it can do (its capability words). A recorder that is stopped,
+// cannot be reached, is read from a folder (which has no status) or reports nothing gives none, which the page reads as "an older recorder".
+func (b *blackboxHub) recorderCapabilityWords(ctx context.Context) []string {
+	if b.deps.Store == nil {
+		return nil
+	}
+	entry, listed := b.thisPCEntry()
+	if !listed {
+		return nil
+	}
+	src, err := b.source(entry)
+	if err != nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, bbProbeTimeout)
+	defer cancel()
+	rd, err := blackbox.ProbeSource(ctx, src, b.now)
+	if err != nil || rd.Status == nil || len(rd.Status.Capabilities) > 32 {
+		return nil
+	}
+	return slices.Clone(rd.Status.Capabilities)
 }

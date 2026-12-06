@@ -133,7 +133,7 @@ var toolDocs = map[string]toolDoc{
 		Needs:   []string{"app", "blackbox"},
 		Example: `{"area":"sql","startingPoint":"standard","tick":["waits"]}`,
 		Limits:  []string{"plan only: nothing is saved", "a custom set of SQL checks needs a recorder that can read it; an older one is refused with a plain message", "at most 6 Blackbox calls a minute, one at a time"},
-		Refuses: []string{"keeping query text: that is decided elsewhere"},
+		Refuses: []string{"keeping query text: it can only be switched on in the Unravis window or the command line, where a person confirms it"},
 	},
 	"blackbox_check_connection": {
 		Summary: "Check one database for the Blackbox with a read-only sign-in: a saved connection by name (from connections_list), or the recorder on this PC for SQL Server and MongoDB. Says in plain words if it worked and, if not, what to do next. A check that finds a problem is still an answer, not an error.",
@@ -288,7 +288,7 @@ var cmdDocs = map[string]cmdDoc{
 		Needs:   []string{"blackbox"},
 		Example: "unravis blackbox record set --area sql --starting-point standard --tick tempdb --yes -o json",
 		Limits:  []string{"a plan only: nothing is written, with or without --yes (without it the exit code is 6)", "at most 60 ticks and 60 unticks", "at most 6 Blackbox calls a minute, one at a time"},
-		Refuses: []string{"writing the settings: that is made in the Blackbox page of the app", "the query-text switch (qtext) and the SQL password"},
+		Refuses: []string{"writing the settings: that is made in the Blackbox page of the app", "switching on query text (qtext) without --confirm-query-text, and the SQL password"},
 	},
 	"blackbox check": {
 		Needs:   []string{"blackbox"},

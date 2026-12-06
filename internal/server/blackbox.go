@@ -23,6 +23,7 @@ import (
 	"api-audit-explorer/internal/discover/configparse"
 	"api-audit-explorer/internal/investigate"
 	"api-audit-explorer/internal/keeper"
+	"api-audit-explorer/internal/sealedfile"
 )
 
 // Blackbox in Unravis (P9). The saved list (sealed, with read keys), the add flow,
@@ -102,6 +103,11 @@ type BlackboxDeps struct {
 	// MongoStatus returns what `unravis-blackbox mongo-status --json` prints. It only reads. nil means the recorder's Mongo state is not
 	// asked for and the this-PC answer carries no mongoState.
 	MongoStatus func(ctx context.Context) ([]byte, error)
+	// SetupRecordPath is the sealed file where the app keeps what the person set up (the SQL server and login name, the Mongo user; never a
+	// password). Empty means no record is kept and no name is shown. SetupProtector seals it; nil means the current user's own sealing
+	// (Windows only). See DefaultBlackboxSetupPath.
+	SetupRecordPath string
+	SetupProtector  sealedfile.Protector
 }
 
 // WithBlackbox attaches the Blackbox pages.
@@ -123,12 +129,15 @@ type blackboxHub struct {
 	// so trying addresses cannot lock the owner out of the key, and it is tight:
 	// the key is a secret (SEC-FIX-13).
 	reveals connectionTestLimiter
+	// setup is the app's own record of the set-up it did (nil when none is kept).
+	setup *bbSetupRecord
 }
 
 func newBlackboxHub(d BlackboxDeps) *blackboxHub {
 	b := &blackboxHub{deps: d}
 	b.probes.limit = 30
 	b.reveals.limit = 5
+	b.setup = newBBSetupRecord(d.SetupRecordPath, d.SetupProtector)
 	return b
 }
 
@@ -335,6 +344,17 @@ type bbThisPC struct {
 	SQLGrantScript string     `json:"sqlGrantScript,omitempty"`
 	SQLSay         string     `json:"sqlSay,omitempty"`
 	SQLLastOK      *time.Time `json:"sqlLastOK,omitempty"`
+	// How the SQL service signs in, from the recorder: "windows", "sql" or "none". SQLSignInFacts says the installed recorder reports it at
+	// all (an older one does not, and then nothing below is set). SQLLogin is the constant Windows account for "windows"; for "sql" it and
+	// SQLServer come from this app's own record, only while the recorder's login time still matches the record's, and then SQLSignInFrom is
+	// "app". With the method alone it is "recorder". No password is ever here.
+	SQLSignIn      string `json:"sqlSignIn,omitempty"`
+	SQLLogin       string `json:"sqlLogin,omitempty"`
+	SQLServer      string `json:"sqlServer,omitempty"`
+	SQLSignInFrom  string `json:"sqlSignInFrom,omitempty"`
+	SQLSignInFacts bool   `json:"sqlSignInFacts"`
+	// RecorderCapabilities are the recorder's own capability words (closed list, at most 32), so the page can tell an older recorder from a newer one.
+	RecorderCapabilities []string `json:"recorderCapabilities,omitempty"`
 	// The recorder's own Redis state, from its redis-status: a state word from a fixed list, our own sentence for it, whether the
 	// read-only user script is to be shown (and the script), the Redis major version, and what the recorder knows about its sign-in.
 	RedisState         string     `json:"redisState"`
@@ -357,11 +377,14 @@ type bbThisPC struct {
 	MongoHasCredential bool       `json:"mongoHasCredential"`
 	MongoWide          bool       `json:"mongoWide"`
 	MongoLastOK        *time.Time `json:"mongoLastOK,omitempty"`
-	Name               string     `json:"name,omitempty"`
-	Folder             string     `json:"folder,omitempty"`
-	Port               int        `json:"port,omitempty"`
-	Bind               string     `json:"bind,omitempty"`
-	ConfigUnreadable   bool       `json:"configUnreadable,omitempty"`
+	// MongoUser is the user name this app saved with the recorder's Mongo login, shown only while the recorder's own saved-at time still
+	// matches the record's. Never a password.
+	MongoUser        string `json:"mongoUser,omitempty"`
+	Name             string `json:"name,omitempty"`
+	Folder           string `json:"folder,omitempty"`
+	Port             int    `json:"port,omitempty"`
+	Bind             string `json:"bind,omitempty"`
+	ConfigUnreadable bool   `json:"configUnreadable,omitempty"`
 	// Listed is true when the list holds an entry that stands for it.
 	Listed  bool   `json:"listed"`
 	ListID  string `json:"listId,omitempty"`

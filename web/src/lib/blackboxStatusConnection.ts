@@ -21,10 +21,21 @@ interface SavedChoice { id: string; name: string; disabled?: boolean; values: Pa
 export const localRedis = /^(localhost|127\.0\.0\.1|::1|\[::1\])$/i;
 
 // Opening the MongoDB form while the recorder already holds a Mongo login starts it as "Saved password kept" (pass kind 'mongo').
+// Opening the SQL form after this app set the login up starts it with that server, login and method (pass kind 'sql'). A SQL login starts as
+// "Saved password kept". Nothing is filled in when the recorder is older or the name is not known for certain (sqlSignInFrom is not "app").
+export const sqlPrefill = (pc: ThisPc): Partial<ConnectionDraft> => {
+  if (pc.sqlSignInFacts !== true || pc.sqlSignInFrom !== 'app') return {};
+  const server = pc.sqlServer?.trim() ?? '';
+  if (pc.sqlSignIn === 'windows') return { auth: 'windows', server };
+  if (pc.sqlSignIn === 'sql') return { auth: 'sql', server, user: pc.sqlLogin?.trim() ?? '', savedPassword: true };
+  return {};
+};
+
 export const connectionDraft = (pc: ThisPc, kind?: WholeKind): ConnectionDraft => ({
   pick: '', user: '', password: '', savedPassword: kind === 'mongo' && !!pc.mongoHasCredential, fresh: false, replaced: '',
   server: '', auth: 'sql', encrypt: 'mandatory', trust: false, remember: false, database: '', name: '',
-  port: String(pc.settings?.redis?.port ?? 6379), address: 'mongodb://localhost:' + (pc.settings?.mongo?.port ?? 27017), tls: 'system', authDb: ''
+  port: String(pc.settings?.redis?.port ?? 6379), address: 'mongodb://localhost:' + (pc.settings?.mongo?.port ?? 27017), tls: 'system', authDb: '',
+  ...(kind === 'sql' ? sqlPrefill(pc) : {})
 });
 
 export const connectionFailure = (e: unknown) => e instanceof BlackboxError ? refusalText(e, BB_REFUSAL) : e instanceof Error ? e.message : DETAIL.failed;
@@ -62,6 +73,8 @@ export function editConnection<K extends keyof ConnectionDraft>(kind: WholeKind,
   const next = { ...draft, [key]: value, replaced: '' };
   // The recorder's own Mongo login is sealed with its address, user, login database and TLS: changing any of them drops it.
   if (kind === 'mongo' && !draft.pick && draft.savedPassword && ['address', 'user', 'authDb', 'tls'].includes(key)) return { ...next, savedPassword: false, fresh: true };
+  // The recorder's own saved SQL login stays tied to the server and login it was saved with: changing either drops it, and the password is typed again.
+  if (kind === 'sql' && !draft.pick && draft.savedPassword && ['server', 'user'].includes(key) && value !== draft[key]) return { ...next, savedPassword: false, fresh: true };
   if (!draft.pick || !['server', 'user', 'address', 'authDb', 'port', 'auth', 'tls'].includes(key)) return next;
   return { ...next, pick: '', savedPassword: false, fresh: true, ...(kind === 'sql' ? { remember: false, name: '' } : {}) };
 }
@@ -92,6 +105,8 @@ const sqlInput = (f: ConnectionDraft): SqlConnectionInput => ({
 // A saved Mongo connection picked with no typed password is sent by its id, with its public fields as they were picked.
 const mongoSavedPick = (f: ConnectionDraft) => !!f.pick && !f.password && f.savedPassword;
 // The recorder's own login, shown as kept and not changed since the form opened: nothing is typed, nothing is picked.
+// The same for the recorder's saved SQL login: a SQL login kept as it was, nothing typed or picked.
+const sqlKept = (f: ConnectionDraft) => f.auth === 'sql' && !f.pick && !f.password && f.savedPassword && !f.fresh;
 const mongoKept = (f: ConnectionDraft) => !f.pick && !f.password && f.savedPassword && !f.fresh;
 
 const mongoInput = (f: ConnectionDraft) => ({
@@ -109,7 +124,7 @@ export function connectionTestWords(kind: WholeKind, f: ConnectionDraft): string
 
 export async function testConnection(kind: WholeKind, f: ConnectionDraft, partial: PartialConnection): Promise<Outcome> {
   try {
-    if (kind === 'sql' && f.auth === 'windows') return outcomeOfAnswer(await api.checkConnection({ kind, thisPc: true }));
+    if (kind === 'sql' && (f.auth === 'windows' || sqlKept(f))) return outcomeOfAnswer(await api.checkConnection({ kind, thisPc: true }));
     if (kind === 'sql') {
       await api.testSqlConnection(f.pick && !f.password ? { savedId: f.pick, database: f.database.trim(), encrypt: f.encrypt, trustServerCertificate: f.trust } : sqlInput(f));
       return { r: 'ok' };
@@ -127,6 +142,8 @@ export async function testConnection(kind: WholeKind, f: ConnectionDraft, partia
 
 export async function saveConnection(kind: WholeKind, f: ConnectionDraft, pc: ThisPc, partial: PartialConnection, anyway: boolean): Promise<RunResult> {
   if (kind === 'sql') {
+    // Nothing changed and the saved password is kept: the only honest save is a real check of what the recorder already holds.
+    if (sqlKept(f)) return checkSaved(kind);
     return runSql({ server: f.server, user: f.user, password: f.password, windows: f.auth === 'windows', hasSavedPassword: f.savedPassword }, f.name, f.pick, deps, anyway, sqlInput(f));
   }
   if (kind === 'redis') {

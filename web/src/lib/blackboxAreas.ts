@@ -4,6 +4,7 @@ import { DETAIL } from './copy/blackboxDetailCopy';
 import type { SessionState } from './blackboxDetail';
 import { BBS_TEXT } from './copy/blackboxStatusCopy';
 import { techCards, type TechCard } from './blackboxStatus';
+import { sqlMethodLead, sqlNoAccessLine, sqlSignInView } from './blackboxSql';
 
 export type StatusArea = Exclude<TechCard['id'], 'sites'>;
 export type AreaCard = TechCard & { id: StatusArea };
@@ -91,12 +92,12 @@ export function areaCards(item: BlackboxItem, pc: ThisPc, when: (iso: string) =>
     if (state === 'untested') return { ...base, tone: 'idle', word: DETAIL.unchecked, note: id === 'sql' ? DETAIL.uncheckedSql : DETAIL.uncheckedDb };
     if (state === 'noaccess' || id === 'sql' && pc.sqlState === 'needs-grant') {
       const notFound = pc.sqlReason === 'login' && !pc.sqlShowGrant;
-      return { ...base, tone: 'bad', word: notFound ? DETAIL.noLogin : T.noAccess, note: notFound ? DETAIL.noLoginLine : session?.sqlUser ? DETAIL.sqlDenied(session.sqlUser) : T.sqlNeedsAccess };
+      return { ...base, tone: 'bad', word: notFound ? DETAIL.noLogin : T.noAccess, note: notFound ? DETAIL.noLoginLine : sqlNoAccessLine(item.thisPc ? pc.sqlReason : undefined, sqlSignInView(pc, item.thisPc, session).login) };
     }
     if (state !== 'ok' && base.tone !== 'good') return base;
     const profile = item.thisPc ? pc.settings?.[id]?.profile : undefined;
     const text = profile === 'everything' ? DETAIL.extraRead : profile === 'deep' ? DETAIL.queryRead : profile === 'custom' ? DETAIL.customRead : T.readBasic;
-    const login = id === 'sql' && session?.windows !== undefined ? (session.windows ? DETAIL.sqlWindows : DETAIL.sqlLogin) + ' ' : '';
+    const login = id === 'sql' ? sqlMethodLead(sqlSignInView(pc, item.thisPc, session).windows) : '';
     return { ...base, tone: 'good', word: T.recorderOn, note: login + text };
   };
   let recorder = recorderCard(item, when);

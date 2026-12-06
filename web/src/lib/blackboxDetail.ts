@@ -4,6 +4,7 @@ import { DETAIL as T } from './copy/blackboxDetailCopy';
 import { BBA_TEXT as A } from './copy/blackboxAreasCopy';
 import { BBS_TEXT as S } from './copy/blackboxStatusCopy';
 import type { WholeKind } from './blackboxWhole';
+import { sqlSignInView } from './blackboxSql';
 
 export type View = 'detail' | 'sql-setup' | 'sql-grant' | 'db-change' | 'tz';
 export interface Screen { view: View; id: StatusArea; key: string }
@@ -69,8 +70,9 @@ export function statusFacts(card: AreaCard, item: BlackboxItem, pc: ThisPc, mode
     case 'tz': pairs = [[L.shown, zone], [L.utc, 'UTC']]; break;
     case 'sql': {
       const profile = s?.sql?.profile;
+      const signs = sqlSignInView(pc, item.thisPc, session);
       const reads = s?.sql?.queryText || profile === 'deep' ? T.queryNumbers : profile === 'everything' ? T.extraNumbers : profile === 'custom' ? T.customNumbers : T.numbers;
-      pairs = mode === 'ok' ? [[L.signsIn, session.windows === undefined ? undefined : session.windows ? T.windowsMethod : T.sqlMethod], [L.reads, reads], [L.lastRead, when(item.thisPc ? pc.sqlLastOK || f?.sql?.lastOK : f?.sql?.lastOK)]] : [];
+      pairs = mode === 'ok' ? [[L.signsIn, signs.windows === undefined ? undefined : signs.windows ? T.windowsMethod : T.sqlMethod], [L.reads, reads], [L.lastRead, when(item.thisPc ? pc.sqlLastOK || f?.sql?.lastOK : f?.sql?.lastOK)]] : [];
       break;
     }
     default: {
@@ -102,8 +104,10 @@ export function detailButtons(card: AreaCard, item: BlackboxItem, pc: ThisPc, mo
   const view = connectionView(id);
   const setup = (label: string, style?: Button['style']) => button(`sub:${view}`, label, style, screenFor(id, `sub:${view}`, view));
   const check = (style: Button['style']) => button('check', T.check, style);
-  if (mode === 'ok') return [check('quiet'), setup(T.change)];
-  if (mode === 'saved') return [setup(T.change, 'quiet'), check('primary')];
+  // An older recorder does not say how it signs in: the same Update the recorder as the panel's, offered next to the card's own buttons.
+  const update = id === 'sql' && sqlSignInView(pc, item.thisPc).oldRecorder ? [button('sql-update', T.sqlSignInUpdate, 'quiet')] : [];
+  if (mode === 'ok') return [check('quiet'), setup(T.change), ...update];
+  if (mode === 'saved') return [setup(T.change, 'quiet'), check('primary'), ...update];
   if (mode === 'grant') return [check('quiet'), wholeButton(id), button('sub:sql-grant', card.word === T.noLogin ? T.login : T.grant, 'primary', screenFor(id, 'sub:sql-grant', 'sql-grant'))];
   if (mode === 'address' || mode === 'signin') return [check('quiet'), wholeButton(id), setup(mode === 'address' ? T.changeAddress : T.changeSignIn, 'primary')];
   return [setup(id === 'sql' ? T.sqlSetup : T.dbSetup(card.title), 'primary')];

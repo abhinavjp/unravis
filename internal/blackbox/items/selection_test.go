@@ -207,3 +207,66 @@ func TestBBCK7SelectionHelpers(t *testing.T) {
 		t.Error("an unknown area was accepted")
 	}
 }
+
+// FID-10: a request that touches query text writes sql.queryText and the size, and keeps the person's own base.
+func TestFID10TextKeepsTheBaseAndWritesTheFlag(t *testing.T) {
+	a, _ := ForArea(AreaSQL)
+	sel := SelectionFor(a, "standard", DefaultTextSize)
+	sel, err := sel.With(a, []string{"qhash", QueryTextID}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sel.TextSize, sel.WriteText = 2000, true
+	p, err := ConfigPatchFromSelection(AreaSQL, sel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Profile != "standard" || !p.Custom || len(p.Checks) == 0 || p.QueryText == nil || !*p.QueryText || p.TextSize != 2000 {
+		t.Fatalf("patch = %+v", p)
+	}
+	if got := p.Settings(); got["profile"] != "standard" || got["queryText"] != true || got["queryTextMaxChars"] != 2000 || got["checks"] == nil {
+		t.Errorf("settings = %v", got)
+	}
+	cfg := blackbox.Default()
+	p.Apply(&cfg)
+	if on, n := cfg.SQLQueryText(); !on || n != 2000 {
+		t.Errorf("SQLQueryText = %v, %d", on, n)
+	}
+	if cfg.SQL.Profile != "standard" || cfg.SQL.Checks == nil {
+		t.Errorf("the base moved: %+v", *cfg.SQL)
+	}
+
+	// Unticking writes false and leaves the base and the size alone.
+	off := sel
+	off.Ticks = cloneTicks(sel.Ticks)
+	off.Ticks[QueryTextID] = false
+	p, _ = ConfigPatchFromSelection(AreaSQL, off)
+	if p.QueryText == nil || *p.QueryText || p.Settings()["queryText"] != false {
+		t.Fatalf("untick patch = %+v", p)
+	}
+	p.Apply(&cfg)
+	if cfg.SQL.QueryText || cfg.SQL.QueryTextMaxChars != 2000 || cfg.SQL.Profile != "standard" {
+		t.Errorf("after the untick: %+v", *cfg.SQL)
+	}
+	if on, _ := cfg.SQLQueryText(); on {
+		t.Error("text is still kept")
+	}
+}
+
+func TestFID10DeepAndUntouchedSelectionsBehaveAsBefore(t *testing.T) {
+	a, _ := ForArea(AreaSQL)
+	deep := SelectionFor(a, "deep", DefaultTextSize)
+	deep.Ticks[QueryTextID], deep.WriteText = true, true
+	p, _ := ConfigPatchFromSelection(AreaSQL, deep)
+	if p.Profile != "deep" || p.Custom || p.QueryText == nil || !*p.QueryText || p.TextSize != DefaultTextSize {
+		t.Fatalf("deep patch = %+v", p)
+	}
+	// Without WriteText the key is not in the patch, so the saved flag stays as it is.
+	p, _ = ConfigPatchFromSelection(AreaSQL, SelectionFor(a, "standard", DefaultTextSize))
+	if p.QueryText != nil || p.TextSize != 0 {
+		t.Errorf("an untouched selection wrote query text: %+v", p)
+	}
+	if _, has := p.Settings()["queryText"]; has {
+		t.Error("settings name queryText for an untouched selection")
+	}
+}

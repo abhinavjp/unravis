@@ -4,7 +4,7 @@
 
 import {
   CUSTOM, DEFAULT_TEXT_SIZE, describeSelection, fromRecorderSettings, matchingSet, pinCustom, resetTo, selectionFor, startingPointItems, tickAll, toRecorderSettings,
-  toggle, untickAll, withTextSize,
+  toggle, untickAll, withTextSize, queryTextRequest,
   type Area, type Catalog, type SavedSettings, type Selection
 } from './blackboxChecks';
 import type { RecordRequest, RecordView, Settings } from './blackbox';
@@ -69,10 +69,10 @@ export function pickReduce(catalog: Catalog, area: Area, selection: Selection, a
 /* ------------------------------------------------------------------------------------------- the record route (Open status) */
 
 /**
- * The ticks the Open status screen cannot change through the record route: query text (held by the server until it has had its own
- * security review) and the counters you name for the Recorder (a list of names, not a tick). The Place a Blackbox pop-up changes both.
+ * The ticks the Open status screen cannot change through the record route: the counters you name for the Recorder (a list of names, not a tick).
+ * Query text is no longer held: it is a tick, sent with the person's consent and a size (see queryTextRequest). The Place a Blackbox pop-up changes the counters.
  */
-export const heldIds = (area: Area): readonly string[] => (area === 'sql' ? ['qtext'] : area === 'recorder' ? ['counters'] : []);
+export const heldIds = (area: Area): readonly string[] => (area === 'recorder' ? ['counters'] : []);
 
 const choosableIds = (catalog: Catalog, area: Area): string[] => catalog.areas[area].items.filter((i) => i.kind !== 'always').map((i) => i.id);
 
@@ -93,7 +93,7 @@ export const sameTicks = (catalog: Catalog, area: Area, a: Selection, b: Selecti
 
 /**
  * What to send to save `selection`: reset to the set it is measured against, then the boxes that differ from that set. The held ticks
- * are never sent. The route holds query text as it is and drops it when its parent check is unticked.
+ * are never sent. Query text goes in `tick` like any box; the screen adds `confirmQueryText` and `textSize` (queryTextRequest). The route drops it when its parent check is unticked.
  */
 export function recordRequestOf(catalog: Catalog, area: Area, selection: Selection): RecordRequest {
   const base = new Set(startingPointItems(catalog, area, selection.basedOn));
@@ -102,7 +102,8 @@ export function recordRequestOf(catalog: Catalog, area: Area, selection: Selecti
     area,
     startingPoint: selection.basedOn,
     tick: ids.filter((id) => selection.ticks[id] && !base.has(id)),
-    untick: ids.filter((id) => !selection.ticks[id] && base.has(id))
+    untick: ids.filter((id) => !selection.ticks[id] && base.has(id)),
+    ...queryTextRequest(area, selection)
   };
 }
 

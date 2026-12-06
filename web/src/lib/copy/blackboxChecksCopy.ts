@@ -33,11 +33,12 @@ export const CK_TEXT = {
   recorderMore: 'More about this is below.',
   textConsent: 'Query text can show what people searched for or typed. Unravis removes values, comments and anything that looks like a password. Table and column names still show.',
   textConsentKeep: 'Keep query text',
-  textConsentCancel: 'Do not keep query text',
+  textConsentCancel: 'Do not keep it',
   textKept: 'Query text is now recorded.',
   textNeedsConsent: 'Press Keep query text under Text of the heaviest queries, or untick it, before you save.',
   textOldRecorder: 'Update the recorder first. This recorder can only keep query text with the Deep starting point.',
-  textUntick: (days: number | null): string => (days === null ? 'Query text stops being recorded. Text already kept is removed.' : 'Query text stops being recorded. Text already kept stays until it is older than ' + days + ' days.'),
+  /** After an untick is saved. The recorder that deletes old text at its next start says so; an older one keeps it until the files age out (N is keepDays). */
+  textUntick: (purge: boolean, days: number): string => (purge ? 'Text already kept is deleted the next time the recorder starts.' : 'Text already kept stays until it is older than ' + days + ' days.'),
   heldNote: {
     counters: 'The counters you name are changed in the Place a Blackbox pop-up. They cannot be changed here yet.'
   } as Record<string, string>,

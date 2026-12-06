@@ -7,6 +7,7 @@ import { DETAIL as T } from './copy/blackboxDetailCopy';
 import { FORM } from './copy/blackboxConnectionCopy';
 import { folderOfFile } from './blackboxFolderPath';
 import { GUIDE } from './copy/blackboxGuideCopy';
+import { BB_TEXT } from './copy/blackboxCopy';
 import { button, screenFor, type Button, type Checked, type Mode, type Next, type Result, type Screen, type SessionState } from './blackboxDetail';
 import { copyStatusText, diskResult, folderOf, nextOf, noteFor, snapshotResult } from './blackboxStatusActions';
 import { checkSaved, connectionDraft, connectionFailure, connectionTestWords, saveConnection, testConnection, validateConnection, type PartialConnection } from './blackboxStatusConnection';
@@ -39,7 +40,7 @@ export function statusRun(host: StatusHost, session: SessionState) {
     checked: {} as Partial<Record<AreaCard['id'], Checked>>, redisRefusals: 0, notice: '', fixed: '', stop: false,
     problem: undefined as WholeProblem | undefined, anyway: false, zone: timeZone.choice as TimeZoneChoice
   });
-  const initial = () => ({ sql: connectionDraft(host.pc()), redis: connectionDraft(host.pc()), mongo: connectionDraft(host.pc()) });
+  const initial = () => ({ sql: connectionDraft(host.pc(), 'sql'), redis: connectionDraft(host.pc()), mongo: connectionDraft(host.pc()) });
   const drafts = $state(initial());
   const points = $state<{ [key in GuideId]?: GuideState }>({});
   const ids: Partial<Record<WholeKind, string>> = {};
@@ -209,7 +210,7 @@ export function statusRun(host: StatusHost, session: SessionState) {
     if (!item.thisPc && !readOnly) return;
     const mine = ++epoch;
     state.busy = b.key;
-    mutation = ['stop-yes', 'start-rec', 'snap'].includes(b.key);
+    mutation = ['stop-yes', 'start-rec', 'snap', 'sql-update'].includes(b.key);
     let answer: Result | undefined;
     try {
       switch (b.key) {
@@ -233,6 +234,14 @@ export function statusRun(host: StatusHost, session: SessionState) {
           await host.refresh();
           answer = { tone: 'good', lead: T.started, text: T.startedText };
           break;
+        case 'sql-update': {
+          // The same one-approval update the panel offers. It keeps recordings and settings; the next read of this PC then carries the sign-in facts.
+          const done = await blackboxApi.updateThisPc();
+          host.updatePc(await blackboxApi.thisPc());
+          await host.refresh();
+          answer = { tone: 'good', lead: T.updatedLead, text: done.updated ? T.sqlSignInUpdated : BB_TEXT.updateCurrent };
+          break;
+        }
         case 'snap':
           answer = snapshotResult((await blackboxApi.snapshot()).dir); break;
         case 'disk-check': {
