@@ -40,6 +40,13 @@ export const deviations = [
   },
 
   {
+    id: 'DEV-18', approved: false,
+    note: 'Case screen on a phone (390 px): the built New case guide puts its own title, the three-step strip and the step heading above the Sources step, so the Save connection row starts below the first screen and has to be scrolled to. The prototype draws only the Sources step (the guide around it is not drawn), so its Save row is on the first screen. Only this one measurement differs; the Sources step itself (rail, tiles, Redis card, texts, sizes) matches.',
+    scope: (state) => state.screenId === 'case' && String(state.viewport) === '390',
+    kinds: ['action row visible at 390'],
+    pattern: /^\[true,false\]$/
+  },
+  {
     id: 'LIM-2', approved: true, limit: true,
     note: 'NOT EXERCISED: another server whose Blackbox reports a Redis/MongoDB problem, or a made-up data set. A remote Blackbox sends no Redis or MongoDB facts, so the test cannot make the built app show them. Covered instead by fast checks that run in seconds: the Go test TestStatusDocHasNoRedisOrMongo (fails the day a recorder starts sending those facts, which turns this limit into a normal comparison) and the web test in blackbox.status.areas.test.cjs (this PC’s SQL, Redis or MongoDB trouble never paints another server’s card, and Redis and MongoDB stay "Not known from here"). Decided by Opus under nachi’s "Opus decides" of 5 Dec 2026 22:00 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM8FzYR3D5dqB7ZuoSQxZmw2).',
     applies: (fixture) => fixture.who === 'other' && (fixture.data !== 'real' || ['redis', 'mongo'].includes(fixture.prob))

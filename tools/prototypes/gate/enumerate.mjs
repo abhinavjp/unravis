@@ -118,6 +118,8 @@ async function crawl(browser, gate, fixture, { maxDepth, maxNodes, progress }) {
         const kind = gate.hooks.stateKind?.(snapshot, pending.kind) ?? pending.kind;
         states.push({ id, fixture, path: pending.path, signature: { ...current, screenId }, kind });
 
+        // A hook can name a state that is compared but not walked further (a hand-off to a screen that has its own fixtures).
+        if (gate.hooks.leaf?.(snapshot, pending)) continue;
         const controls = snapshot.controls.filter(({ name }) => !gate.hooks.skipControls?.[name] && !gate.hooks.skipControlsOnScreen?.[screenId]?.[name]);
         // Same controls and headings (counts aside) as the screen it came from: a tick or a pick changed a value, not the screen. Keep the state, do not expand it.
         const shape = digest([snapshot.headings, controls.map(({ role, name }) => role + ':' + String(name).replace(/d+/g, '#')).sort()]);

@@ -81,8 +81,7 @@ const containers = {
       actionRow: '.foot-row', regions: { header: '.pop-head', body: '.pop-body', footer: '.pop-foot' } },
     { key: 'list-row', selector: builtRow, drawer: '.blackbox-drawer',
       dataSelectors: '.bb-row > p', actionRow: 'div:has(> button[data-act="open-status"])',
-      regions: { header: '.row-top', body: 'p', footer: 'div:has(> button[data-act="open-status"])' } }
-    ,
+      regions: { header: '.row-top', body: 'p', footer: 'div:has(> button[data-act="open-status"])' } },
     // The Sources step of the New case guide (the Redis connection card is one of its cards). Last, so an open Blackbox panel or status pop-up in front of it is read first.
     { key: 'case', selector: '.step-body .step', screenTitle: '.main h3', actionRow: '.cw-foot',
       regions: { header: '.main h3', body: '.tiles, .cw-card', footer: '.hint.foot' } }
@@ -93,8 +92,13 @@ const containers = {
 async function openBuiltCase(page) {
   const create = page.getByRole('button', { name: 'Create a new case', exact: true });
   const cases = page.getByRole('button', { name: 'All cases', exact: true });
-  await create.or(cases).filter({ visible: true }).first().waitFor({ timeout: 10000 });
-  if (!await create.isVisible()) await cases.click();
+  const more = page.getByRole('button', { name: 'More', exact: true });
+  await create.or(cases).or(more).filter({ visible: true }).first().waitFor({ timeout: 10000 });
+  if (!await create.isVisible()) {
+    // On a phone the page names live in the More menu.
+    if (await cases.isVisible()) await cases.click();
+    else { await more.click(); await page.getByRole('menuitem', { name: 'All cases', exact: true }).click(); }
+  }
   await create.click({ timeout: 10000 });
   await page.getByLabel('Case name').fill('Fidelity case');
   await page.getByRole('button', { name: /^Next/ }).last().click();
@@ -143,13 +147,15 @@ export const hooks = {
   },
   // The case card: validation and the saved result depend on what was typed, so its Save is pressed again after each variant.
   repeatFormActions: (screen) => screen.screen === 'case',
+  // "Use it for recording" hands over to the Blackbox status screens, which have their own fixtures: the screen it lands on is compared, and not walked again from here.
+  leaf: (screen, pending) => (pending.path ?? []).some((step) => step.name === 'Use it for recording'),
   stepKind(control) {
     if (['help', 'g-help'].includes(control.action)) return 'help';
     if (['test', 'save', 'g-check', 'check', 'cw-save', 'tz-save'].includes(control.action)) return 'form-state';
     return undefined;
   },
   formAction(control) {
-    return ['test', 'save', 'g-check', 'cw-save', 'cap-save', 'tz-save'].includes(control.action);
+    return ['test', 'save', 'g-check', 'cw-save', 'cw-back', 'cap-save', 'tz-save'].includes(control.action);
   },
   stateKind(screen, kind) {
     if (screen.lines.some((line) => /Save your changes\?|Stop recording on this PC\?/.test(line))) return 'confirm';

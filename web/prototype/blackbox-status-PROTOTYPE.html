@@ -433,6 +433,10 @@ svg.t { width: 16px; height: 16px; flex: none; }
 .casew dialog.ask strong { font-size: var(--fs-5); }
 .casew dialog.ask p { margin: 0; color: var(--text-2); font-size: var(--fs-3); }
 .casew dialog.ask .actions { justify-content: flex-end; }
+@media (max-width: 560px) {
+  .shell-body:has(> .casew:not([hidden])) { padding-inline: 14px; }
+  .casew .primary-button, .casew .secondary-button, .casew .quiet-button { min-height: 44px; }
+}
 .casew .row { display: list-item; gap: 0; padding: 0; border: 0; background: none; border-radius: 0; }
 .casew .state { display: block; gap: 0; align-items: normal; font-weight: 400; }
 @media (prefers-reduced-motion: no-preference) { .pop { animation: up .18s var(--ease); } @keyframes up { from { transform: translateY(8px); opacity: 0; } } }
