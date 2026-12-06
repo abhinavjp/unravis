@@ -603,7 +603,7 @@ func (p pinnedQueryer) Query(ctx context.Context, text string) ([]Row, error) {
 		stmt, err = p.conn.Prepare(text)
 	}
 	if err != nil {
-		return nil, fixedQueryError(ctx, err)
+		return nil, fixedStatementQueryError(ctx, text, err)
 	}
 	defer stmt.Close()
 	qc, ok := stmt.(driver.StmtQueryContext)
@@ -612,7 +612,7 @@ func (p pinnedQueryer) Query(ctx context.Context, text string) ([]Row, error) {
 	}
 	rows, err := qc.QueryContext(ctx, nil)
 	if err != nil {
-		return nil, fixedQueryError(ctx, err)
+		return nil, fixedStatementQueryError(ctx, text, err)
 	}
 	defer rows.Close()
 	cols := rows.Columns()
@@ -624,7 +624,7 @@ func (p pinnedQueryer) Query(ctx context.Context, text string) ([]Row, error) {
 			if errors.Is(err, io.EOF) {
 				break
 			}
-			return nil, fixedQueryError(ctx, err)
+			return nil, fixedStatementQueryError(ctx, text, err)
 		}
 		r := Row{}
 		for i, c := range cols {
@@ -754,12 +754,12 @@ func (d DBQueryer) Query(ctx context.Context, text string) ([]Row, error) {
 	}
 	rows, err := d.DB.QueryContext(ctx, text)
 	if err != nil {
-		return nil, fixedQueryError(ctx, err)
+		return nil, fixedStatementQueryError(ctx, text, err)
 	}
 	defer rows.Close()
 	cols, err := rows.Columns()
 	if err != nil {
-		return nil, fixedQueryError(ctx, err)
+		return nil, fixedStatementQueryError(ctx, text, err)
 	}
 	var out []Row
 	for rows.Next() {
@@ -785,7 +785,7 @@ func (d DBQueryer) Query(ctx context.Context, text string) ([]Row, error) {
 	}
 	rows.Close() // early close: the rest of the result set is not fetched
 	if err := rows.Err(); err != nil {
-		return nil, fixedQueryError(ctx, err)
+		return nil, fixedStatementQueryError(ctx, text, err)
 	}
 	return out, nil
 }
@@ -831,7 +831,7 @@ func Query(ctx context.Context, q Queryer, text string, timeout time.Duration) (
 		if errors.As(err, &e) {
 			return nil, e
 		}
-		return nil, fixedQueryError(qctx, err)
+		return nil, fixedStatementQueryError(qctx, text, err)
 	}
 	// C6 defense in depth: even a Queryer that over-returns is capped at
 	// cap+1 here; DBQueryer already stops at the boundary itself.

@@ -22,6 +22,7 @@ import (
 
 	"api-audit-explorer/internal/bbmongo"
 	"api-audit-explorer/internal/bbredis"
+	"api-audit-explorer/internal/bbsql"
 	"api-audit-explorer/internal/sealedfile"
 )
 
@@ -147,6 +148,70 @@ var pgBudgets = map[string]groupBudget{
 // It is empty: every group runs through a fake. A group may move here only with a
 // reason, and it must still appear in the catalogue.
 var pgUnmeasured = map[string]string{}
+
+// The SQL service's groups have a separate runner and are measured at their row
+// caps over fake replies. One round includes decoding and encoding its sample.
+func TestSQLExtraPerGroupFootprint(t *testing.T) {
+	if raceEnabled {
+		t.Skip("race instrumentation changes allocation counts")
+	}
+	start := time.Date(2026, 12, 6, 12, 0, 0, 123456700, time.UTC)
+	for _, b := range []struct {
+		kind             string
+		rows             int
+		maxBytes         uint64
+		maxAllocs        uint64
+		maxRecordedBytes int
+		row              func(int, int, time.Time) bbsql.Row
+	}{
+		{"deadlocks", bbsql.CapDeadlocks, 18000, 22, 2176, func(_ int, i int, now time.Time) bbsql.Row {
+			return bbsql.Row{"timestamp_utc": now.Add(-time.Duration(i) * time.Second), "deadlock_count": int64(1)}
+		}},
+		{"qhash", bbsql.CapQHash, 384000, 3500, 16 << 10, func(round, i int, _ time.Time) bbsql.Row {
+			cum := int64(1000000000000000) + int64(round)*100000
+			return bbsql.Row{"qhash": "0xFFFFFFFFFFFFFFFF", "qplanhash": fmt.Sprintf("0x%016X", i),
+				"q_execs": cum, "q_cpu_us": cum, "q_elapsed_us": cum, "q_reads": cum}
+		}},
+	} {
+		t.Run(b.kind, func(t *testing.T) {
+			s := bbsql.Extras([]string{b.kind})[0]
+			observe := s.(bbsql.ObservingSampler)
+			var bytes, allocs uint64
+			for i := range pgWarmup + pgRounds {
+				now := start.Add(time.Duration(i) * s.Interval())
+				reply := make([]bbsql.Row, b.rows+1)
+				for j := range reply {
+					reply[j] = b.row(i, j, now)
+				}
+				var before, after runtime.MemStats
+				runtime.ReadMemStats(&before)
+				observe.Observe(bbsql.Observation{Time: now})
+				payload, cut, err := s.Decode(reply)
+				if err != nil || !cut {
+					t.Fatalf("cap reply: cut=%v, err=%v", cut, err)
+				}
+				data, err := json.Marshal(bbsql.SampleDoc{V: 1, T: now, Kind: b.kind, Truncated: cut, Rows: payload})
+				runtime.ReadMemStats(&after)
+				if err != nil || len(data)+1 > b.maxRecordedBytes {
+					t.Fatalf("encoded %d bytes, limit %d: %v", len(data)+1, b.maxRecordedBytes, err)
+				}
+				if i >= pgWarmup {
+					if payload == nil {
+						t.Fatal("no payload measured")
+					}
+					bytes += after.TotalAlloc - before.TotalAlloc
+					allocs += after.Mallocs - before.Mallocs
+				}
+			}
+			bytes /= pgRounds
+			allocs /= pgRounds
+			t.Logf("%d B and %d allocations per capped reply", bytes, allocs)
+			if bytes > b.maxBytes || allocs > b.maxAllocs {
+				t.Errorf("budget per reply is %d B and %d allocations", b.maxBytes, b.maxAllocs)
+			}
+		})
+	}
+}
 
 // catalogueGroups lists the recorder group of every catalogue entry that has one.
 func catalogueGroups() []string {

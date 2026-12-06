@@ -13,9 +13,34 @@
 package bbsql
 
 import (
+	"slices"
 	"testing"
 	"time"
 )
+
+func TestReviewedExtraCadencesAndProfiles(t *testing.T) {
+	for _, tc := range []struct {
+		kind     string
+		id       string
+		interval time.Duration
+		all      bool
+	}{
+		{"deadlocks", "bb:deadlocks", time.Hour, false}, // Deep only: measure the file scan before enabling
+		{"qhash", "bb:qhash", 5 * time.Minute, false},
+	} {
+		t.Run(tc.kind, func(t *testing.T) {
+			ss := Extras([]string{tc.kind})
+			if len(ss) != 1 || ss[0].ID() != tc.id || ss[0].Interval() != tc.interval {
+				t.Fatalf("extra %s must build %s at %v", tc.kind, tc.id, tc.interval)
+			}
+			for profile, want := range map[string]bool{ProfileStandard: false, ProfileEverything: tc.all, ProfileDeep: true} {
+				if slices.Contains(ExtrasForProfile(profile), tc.kind) != want {
+					t.Errorf("profile %s, selected %s, want %v", profile, tc.kind, want)
+				}
+			}
+		})
+	}
+}
 
 // documentedCadence is the cadence the review and BACKLOG.md allowed per
 // sample, keyed by kind. Anything here that a reviewer disputes is a document
