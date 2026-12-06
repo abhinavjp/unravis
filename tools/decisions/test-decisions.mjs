@@ -58,6 +58,14 @@ assert.equal(problemsOf(basic), '');
 assert.equal(problemsOf(bulk), '');
 assert.equal(validateRound(basic).warnings.length, 0);
 
+// Older hand-built rounds: numeric round id, per-choice star ratings, a visual HTML field. They must stay valid.
+const legacy = clone(basic);
+legacy.rounds[0].id = 1;
+legacy.questions[0].visual = '<div class="vis3"><div class="vcol">A</div></div>';
+legacy.questions[0].choices[0].ratings = [['Security', 2], ['Simple', 4]];
+assert.equal(problemsOf(legacy), '');
+assert.match(renderRound(legacy), /window.WIZARD = /u);
+
 let bad = clone(basic); delete bad.questions[0].recommendation;
 assert.match(problemsOf(bad), /questions\[0\]\.recommendation/u);
 bad = clone(basic); bad.questions[1].id = 'q-color';

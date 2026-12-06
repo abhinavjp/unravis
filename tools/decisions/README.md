@@ -42,3 +42,7 @@ understood is printed to stderr and the question stays unanswered, never guessed
 ## Checks
 `node tools/decisions/test-decisions.mjs` (offline). `test-decisions-e2e.mjs` is manual and needs
 `PLAYWRIGHT_DIR`. Exit codes: 0 ok, 1 refused by a rule, 2 usage or invalid input.
+
+The older hand-built wizards (per-choice `ratings` stars, `visual` HTML, numeric round ids) are valid
+rounds and render with this template. `lib/render.mjs` `renderRound(round)` is the one place that turns
+round data into a page, so other generators should emit round JSON and call it, not copy the template.

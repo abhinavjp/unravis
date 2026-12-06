@@ -27,7 +27,7 @@
       "items": {
         "type": "object", "required": ["id", "title", "questionIds"],
         "properties": {
-          "id": { "type": "string" }, "title": { "type": "string" }, "intro": { "type": "string" },
+          "id": { "type": ["string", "integer"], "description": "String, or a whole number as the two hand-built rounds use." }, "title": { "type": "string" }, "intro": { "type": "string" },
           "questionIds": { "type": "array", "items": { "type": "string" }, "description": "3 to 5 per round (a warning, not an error)." }
         }
       }

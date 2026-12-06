@@ -143,7 +143,7 @@ export function validateRound(round) {
     else list(q.ids, `${path}.ids`, (id) => outputs.add(id));
   });
   list(round.rounds, '$.rounds', (r, path) => {
-    if (!fields(r, path, { id: nonempty, title: nonempty, questionIds: ids }, { intro: isString })) return;
+    if (!fields(r, path, { id: (v) => nonempty(v) || (Number.isSafeInteger(v) && v >= 0), title: nonempty, questionIds: ids }, { intro: isString })) return;
     if (Array.isArray(r.questionIds) && (r.questionIds.length < 3 || r.questionIds.length > 5)) {
       warnings.push({ path: `${path}.questionIds`, message: 'a round should have 3 to 5 questions' });
     }
