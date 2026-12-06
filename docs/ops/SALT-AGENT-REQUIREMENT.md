@@ -17,11 +17,11 @@ Two things go on the Salt side: the module file and the minion config.
 
 ### Module file
 
-The file is `tools/salt/_modules/unravis.py` in repo `abhinavjp/unravis`. On the master it must sit at the file_roots path `salt://_modules/unravis.py`.
+The file is `tools/salt/_modules/unravis.py` in repo `abhinavjp/unravis`. On the master it must sit at the file_roots path `salt://_modules/unravis.py`. It uses the minion's own Salt Python and only the Python standard library. It has no other Python dependency.
 
 How it is delivered:
 - The Unravis team supplies the file and its SHA-256 in the pull request or release note.
-- The Salt admin reviews the file and pins the file hash.
+- The Salt admin must review the file and pin its SHA-256 hash. A new module file needs a new review.
 - The Salt admin places it under `_modules` on the master.
 - The Salt admin runs `saltutil.sync_modules` for the allowed minions. This copies the module from the master to the minions.
 - After the sync, check that the minion sees exactly six functions:
@@ -37,7 +37,7 @@ The Unravis team does NOT run `saltutil.sync_modules` and does NOT deploy. The S
 ### Module behavior (read-only, safe by design)
 
 - Builds the argument list itself. The caller cannot pass a raw command.
-- Runs only `C:\Program Files\Unravis\bin\unravis.exe`. The path comes from the minion config, not the caller.
+- Runs the `unravis.exe` set in the minion config. The default is `C:\Program Files\Unravis\bin\unravis.exe`.
 - Never uses a shell or `cmd.run`.
 - Checks the file is the signed Unravis program (Authenticode plus a pinned signer thumbprint) and sits in machine-wide Program Files.
 - Refuses links in the path.
@@ -80,18 +80,22 @@ unravis:
   binary: 'C:\Program Files\Unravis\bin\unravis.exe'
   signer_thumbprints:
     - '0000000000000000000000000000000000000000'
-  log_path: 'C:\ProgramData\Unravis\salt-unravis.log'
+  log_path: 'C:\ProgramData\Unravis\salt-module\audit.log'
   max_window_hours: 24
-  timeout_seconds: 60
-  max_output_bytes: 1048576
-  max_memory_mb: 256
+  timeout_seconds: 120
+  max_output_bytes: 2162688
+  max_memory_mb: 512
 ```
+
+The example shows the defaults for `binary`, `log_path`, and the four limits. `max_window_hours` and `max_output_bytes` can only be lowered from their defaults. The ceiling is 300 seconds for `timeout_seconds` and 1024 MB for `max_memory_mb`. Values above a ceiling are cut down to it. The reader is designed to stop itself at 60 seconds. The module timeout only kills a runaway reader.
+
+The module reads `binary` for the program path and requires `signer_thumbprints`, a list of 40-digit hexadecimal SHA-1 thumbprints.
 
 The real signer thumbprint comes from the Unravis release certificate. Get it from the Unravis owner. Never take it from the RC Agent or the caller.
 
 ### Windows install requirement
 
-Unravis must be installed machine-wide under Program Files, not per-user. The Unravis folder must be writable only by Administrators and SYSTEM. The module checks for this.
+Install Unravis machine-wide under Program Files. The module checks that the path is under Program Files, has no links or reparse points, and points to `unravis.exe` signed by a pinned signer. The Salt or Windows admin must make the Unravis folder writable only by Administrators and SYSTEM. The module cannot prove those permissions are set. Only those permissions protect the file from replacement by other users in the short gap between the check and the run.
 
 ## 3. Limit the RC Agent identity
 
@@ -103,22 +107,34 @@ The existing `rcagent` identity already has `cmd.run` and `file.read` for the `t
 
 ### (a) publisher_acl
 
-Put this in `/etc/salt/master.d/unravis-agent.conf`:
+Test this example in `/etc/salt/master.d/unravis-agent.conf` on your Salt version before using it.
 
 ```yaml
 publisher_acl:
   rc-agent:
     - 'BG-SRV-UK-01':
-        - unravis.*
+        - unravis.version
+        - unravis.health
+        - unravis.coverage
+        - unravis.blackbox
+        - unravis.audit
+        - unravis.case
         - test.ping
     - 'MINION-ID-2':
-        - unravis.*
+        - unravis.version
+        - unravis.health
+        - unravis.coverage
+        - unravis.blackbox
+        - unravis.audit
+        - unravis.case
         - test.ping
 ```
 
 Use exact minion ids, not globs. `rc-agent`, `BG-SRV-UK-01`, and `MINION-ID-2` are PLACEHOLDERS. Replace them with your real values. Restart the master after the change.
 
 Note: `client_acl` is the old name of `publisher_acl`. Same setting. The examples here are for Salt 3006/3007 onedir. Check your version.
+
+The Salt docs list functions per user and show per-minion target keys for `publisher_acl`, but we have yet to verify those keys on your version or test the older example in `REMOTE-SALT-SUDOERS.md` live. `external_auth` accepts targets. The Salt team must test `publisher_acl` on their version and share the results (question 4). [Publisher ACL docs](https://docs.saltproject.io/en/latest/ref/publisheracl.html) and [external auth docs](https://docs.saltproject.io/en/latest/topics/eauth/)
 
 ### (b) external_auth (for salt-api or `salt -a`)
 
@@ -129,10 +145,20 @@ external_auth:
   pam:
     rc-agent:
       - 'BG-SRV-UK-01':
-          - unravis.*
+          - unravis.version
+          - unravis.health
+          - unravis.coverage
+          - unravis.blackbox
+          - unravis.audit
+          - unravis.case
           - test.ping
       - 'MINION-ID-2':
-          - unravis.*
+          - unravis.version
+          - unravis.health
+          - unravis.coverage
+          - unravis.blackbox
+          - unravis.audit
+          - unravis.case
           - test.ping
 ```
 
@@ -154,11 +180,11 @@ If you choose to reuse `rcagent` instead of a new identity, you must remove `cmd
 
 `cmd.*`, `state.*`, `file.*`, `cp.*`, `pkg.*`, `saltutil.*`, `sys.*`, `config.*`, `grains.*`, `pillar.*`, `service.*`, `salt.*`, `event.*`, `network.*`, `test.*` (except `test.ping`), `unravis.__*`, and any glob target `*`.
 
-Every public function of a module in `_modules` can be called remotely, so access is controlled only by the master ACL. That is why this list matters.
+List each allowed function by name so Salt refuses calls to missing or future functions.
 
 ## 4. Verify the limit
 
-Run these as the `rc-agent` identity. Each negative case must be refused by Salt on the master, before any minion is reached.
+Run these as the `rc-agent` identity. Each ACL test in the first table must be refused by Salt on the master, before any minion is reached.
 
 ### Negative tests (must be refused)
 
@@ -174,9 +200,19 @@ Run these as the `rc-agent` identity. Each negative case must be refused by Salt
 | `salt MINION sys.doc` | Refused by ACL |
 | `salt '*' test.ping` | Refused (glob target not allowed) |
 | `salt NOT-LISTED-MINION unravis.version` | Refused (minion not on the list) |
-| `salt MINION unravis.nonexistent` | Refused (no such function) |
-| `salt MINION unravis.__virtual__` | Refused (dunder not exposed) |
-| `salt MINION 'unravis.version;cmd.run'` | Refused (one string, no such function) |
+| `salt MINION unravis.nonexistent` | Refused by ACL |
+
+### Module checks (the ACL allows the call, the module refuses it)
+
+The `foo=1` case tests the module's argument check. When you update the example times, keep the window lengths and time formats shown.
+
+| Command as rc-agent | Expected result |
+| --- | --- |
+| `salt MINION unravis.blackbox from_utc=x to_utc=2026-12-06T11:00:00Z` | `ok=false`, `error.code=bad_window` |
+| `salt MINION unravis.blackbox from_utc=2026-12-05T10:00:00Z to_utc=2026-12-06T11:00:00Z` | `ok=false`, `error.code=window_too_large` |
+| `salt MINION unravis.version foo=1` | `ok=false`, `error.code=unknown_argument` |
+| `salt MINION unravis.blackbox from_utc=2026-12-06T10:00:00Z to_utc=2026-12-06T11:00:00Z group=unknown` | `ok=false`, `error.code=bad_value` |
+| `salt MINION unravis.blackbox from_utc=2026-12-06T10:00:00+01:00 to_utc=2026-12-06T11:00:00Z` | `ok=false`, `error.code=bad_window` |
 
 ### Positive tests (must work)
 
@@ -187,7 +223,7 @@ Run these as the `rc-agent` identity. Each negative case must be refused by Salt
 | `salt MINION unravis.version` | Envelope with version |
 | `salt MINION unravis.blackbox from_utc=2026-12-06T10:00:00Z to_utc=2026-12-06T11:00:00Z` | Envelope with table data, 1 hour window |
 
-### How to read refusals
+### How to read ACL refusals
 
 - `salt-run jobs.list_jobs` lists jobs that ran. A refused command does not reach a minion, so it may not show as a job, or it shows with no returns.
 - The master log (`/var/log/salt/master` by default) has lines about ACL and denied publish. Grep for the user name and words like `denied` or `publish`.
@@ -204,7 +240,9 @@ Run these as the `rc-agent` identity. Each negative case must be refused by Salt
 
 ### Minion side
 
-The module writes its own log at the path from `unravis.log_path` (see the config in section 2). One line per call. Fields:
+The module writes the audit log locally on each server as SYSTEM, at the path from `unravis.log_path` (see section 2). The admin should make `C:\ProgramData\Unravis\salt-module` writable only by SYSTEM and Administrators. By design, if the module cannot write the log, it refuses the call with `error.code=audit_unavailable`.
+
+Each audit record has these fields.
 
 | Field | Meaning |
 | --- | --- |
@@ -228,7 +266,7 @@ The Salt admin reads the master side. The Unravis owner reads the minion side on
 
 - Any ACL refusal for the `rc-agent` identity (someone tried something not allowed).
 - `binary_untrusted` (the program failed the signature or path check).
-- `audit_unavailable` (the audit path could not be read).
+- `audit_unavailable` (the audit log could not be written).
 - Repeated `busy` (many runs at once, possible misuse).
 
 ## 6. Rollback
@@ -246,7 +284,7 @@ Nothing else is changed by this module. It has no write function and touches no 
 
 ## 7. Error codes the agent may see
 
-These come back in the envelope `notice` field, and as `result` in the log.
+When `ok` is false, the envelope has `error.code` and `error.message`. The code is also logged as `result` when the log is writable. `notice` is fixed text that says the data is untrusted. Reader exit code 7 with valid JSON returns `ok=true` and `partial=true`.
 
 | Code | What it means |
 | --- | --- |
@@ -263,37 +301,40 @@ These come back in the envelope `notice` field, and as `result` in the log.
 | reader_usage | The Unravis reader reported a usage problem. |
 | reader_failed | The Unravis reader failed to run. |
 | bad_output | The reader output could not be parsed. |
-| audit_unavailable | The audit trail could not be read or written. |
+| audit_unavailable | The audit log could not be written. |
 | not_supported | The action or option is not supported here. |
 
 ## 8. Open questions for the Salt team
 
-1. Identity conflict (decide first). Today `rcagent` has `cmd.run` and `file.read` for `tools/remote` on `BG-SRV-UK-01`. "RC Agent can use `unravis.*` only" needs EITHER a new identity for the RC Agent OR `tools/remote` loses the log and Blackbox recipes on that identity. We recommend a new identity `rc-agent` (PLACEHOLDER) and keep `rcagent` unchanged. Which do you choose?
+1. Identity conflict (decide first). Today `rcagent` has `cmd.run` and `file.read` for `tools/remote` on `BG-SRV-UK-01`. Limiting the RC Agent to the functions in section 3 needs EITHER a new identity for the RC Agent OR `tools/remote` loses the log and Blackbox recipes on that identity. We recommend a new identity `rc-agent` (PLACEHOLDER) and keep `rcagent` unchanged. Which do you choose?
 2. Salt version. Which Salt version is on the master? Is the control `publisher_acl` or `external_auth`? The examples here are for 3006/3007 onedir. Check your version.
 3. How does the agent connect? CLI `salt` on the master as a non-root user, or salt-api with `external_auth`?
-4. Minion config path. Is `C:\ProgramData\Salt Project\Salt\conf\minion.d\unravis.conf` correct for your minions? Who may edit `minion.d`?
-5. Signer thumbprint. Who gets the real thumbprint from the Unravis owner, and how is it updated when the Unravis signing certificate rotates?
-6. Program Files path. Is `C:\Program Files\Unravis\bin\unravis.exe` the path on each server? Confirm per server.
-7. Audit logs. Where should the module audit log go? Keep local, or send somewhere?
-8. SIEM. Do you have a SIEM? Where should master logs and job data be sent?
-9. Scope. Which minions are in scope? Give the exact minion id list.
-10. Change window and approval. What is the change window, and what approval is needed for this change?
-11. File hash sign-off. Who signs off on the module file hash before deploy?
+4. Publisher ACL targets. Does `publisher_acl` enforce per-minion target keys on your Salt version? Test it and share the result.
+5. Minion config path. Is `C:\ProgramData\Salt Project\Salt\conf\minion.d\unravis.conf` correct for your minions? Who may edit `minion.d`?
+6. Signer thumbprint. Who gets the real thumbprint from the Unravis owner, and how is it updated when the Unravis signing certificate rotates?
+7. Program Files path. Is `C:\Program Files\Unravis\bin\unravis.exe` the path on each server? Confirm per server.
+8. Audit logs. Where should the local module audit log be stored? Should a copy be sent elsewhere?
+9. SIEM. Do you have a SIEM? Where should master logs and job data be sent?
+10. Scope. Which minions are in scope? Give the exact minion id list.
+11. Change window and approval. What is the change window, and what approval is needed for this change?
+12. File hash sign-off. Who signs off on the module file hash before deploy?
 
 ## 9. What we need back from you
 
 Checklist:
 
 - [ ] Salt version and connection method (questions 2, 3).
-- [ ] Exact minion id list in scope (question 9).
-- [ ] Confirm the minion config path (question 4).
-- [ ] Confirm the Program Files path per server (question 6).
+- [ ] Test per-minion targets in `publisher_acl` on your Salt version and share the result (question 4).
+- [ ] Exact minion id list in scope (question 10).
+- [ ] Confirm the minion config path (question 5).
+- [ ] Confirm the Program Files path per server (question 7).
 - [ ] Decision on the identity conflict (question 1).
-- [ ] The real signer thumbprint obtained from the Unravis owner (question 5).
-- [ ] Change window and approval (question 10).
-- [ ] Who signs off on the module file hash (question 11).
-- [ ] SIEM details if any (question 8).
-- [ ] Run the negative and positive tests in section 4 and share the results.
+- [ ] The real signer thumbprint obtained from the Unravis owner (question 6).
+- [ ] Local audit log path and any forwarding (question 8).
+- [ ] Change window and approval (question 11).
+- [ ] Who signs off on the module file hash (question 12).
+- [ ] SIEM details if any (question 9).
+- [ ] Run the ACL, module, and positive tests in section 4 and share the results.
 
 What the Unravis team will NOT do:
 

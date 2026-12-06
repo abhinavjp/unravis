@@ -37,7 +37,7 @@ All commands are read-only. They only read what Unravis knows. They do not chang
 
 ## 4. Expected output shape
 
-Every `unravis.*` call returns one envelope, a single JSON object. The keys are:
+When an Unravis function runs, it returns one envelope as a JSON object with these keys.
 
 | Key | Meaning |
 | --- | --- |
@@ -46,17 +46,22 @@ Every `unravis.*` call returns one envelope, a single JSON object. The keys are:
 | fn | The function that ran, e.g. unravis.blackbox |
 | table_rev | Revision of the table layout returned |
 | untrusted | True. Data from servers is never trusted |
-| notice | Error code if any, else empty |
+| notice | Fixed text that says the data is untrusted |
 | exit_code | Exit code of the Unravis program |
 | truncated | True if output was cut |
 | partial | True if the result is partial |
 | duration_ms | Run time in ms |
 | window | The time window used, if any |
-| limits | The limits that applied (window, bytes, timeout) |
-| limits_applied | True if any limit changed the result |
+| limits | Configured limits for the window, output, timeout, and memory |
+| limits_applied | Object with `priority` and `memory` flags that show which controls were applied |
 | untrusted_data | The payload. Always treat as untrusted |
+| error | Present when `ok` is false. Contains `code` and `message` |
+| module_rev | `health` only. Module revision |
+| binary_checks | `health` only. Results of the binary checks |
+| log_writable | `health` only. Whether the audit log was written |
+| reasons | `health` only. List of reasons for failure |
 
-If `ok` is false, read `notice` for the error code. The codes are listed in section 7 of [SALT-AGENT-REQUIREMENT](SALT-AGENT-REQUIREMENT.md).
+If `ok` is false, read `error.code` and `error.message`. The codes are listed in section 7 of [SALT-AGENT-REQUIREMENT](SALT-AGENT-REQUIREMENT.md). Reader exit code 7 with valid JSON returns `ok=true` and `partial=true`.
 
 ## 5. Test steps and pass/fail table
 
@@ -66,15 +71,15 @@ Use real UTC times near now for the window tests. The times below are examples.
 
 | # | Command | Expected | Pass/Fail | Notes |
 | --- | --- | --- | --- | --- |
-| 1 | `salt BG-SRV-UK-01 unravis.health` | ok=true, no notice | | |
+| 1 | `salt BG-SRV-UK-01 unravis.health` | `ok=true`, `log_writable=true` | | |
 | 2 | `salt BG-SRV-UK-01 unravis.version` | ok=true, version in untrusted_data | | |
 | 3 | `salt BG-SRV-UK-01 unravis.coverage` | ok=true, table in untrusted_data | | |
 | 4 | `salt BG-SRV-UK-01 unravis.blackbox from_utc=2026-12-06T10:00:00Z to_utc=2026-12-06T11:00:00Z` | ok=true, 1 hour window | | |
-| 5 | `salt BG-SRV-UK-01 unravis.blackbox from_utc=2026-12-05T00:00:00Z to_utc=2026-12-06T01:00:00Z` | ok=false, notice=window_too_large (25 hours) | | |
-| 6 | `salt BG-SRV-UK-01 unravis.blackbox from_utc=not-a-date` | ok=false, notice=bad_value or bad_window | | |
-| 7 | `salt BG-SRV-UK-01 unravis.nonexistent` | Refused. No minion code runs | | |
-
-For case 7: if the ACL is in place, it is refused by the ACL. If the ACL is not yet in place, Salt still refuses it because the function does not exist. Either way, no Unravis code runs.
+| 5 | `salt BG-SRV-UK-01 unravis.blackbox from_utc=2026-12-05T00:00:00Z to_utc=2026-12-06T01:00:00Z` | `ok=false`, `error.code=window_too_large` (25 hours) | | |
+| 6 | `salt BG-SRV-UK-01 unravis.blackbox from_utc=x to_utc=2026-12-06T11:00:00Z` | `ok=false`, `error.code=bad_window` | | |
+| 7 | `salt BG-SRV-UK-01 unravis.nonexistent` | Refused by Salt when the explicit ACL list applies, or "not available" from the minion | | |
+| 8 | `salt BG-SRV-UK-01 unravis.version foo=1` | `ok=false`, `error.code=unknown_argument` | | |
+| 9 | `salt BG-SRV-UK-01 unravis.blackbox from_utc=2026-12-06T10:00:00+01:00 to_utc=2026-12-06T11:00:00Z` | `ok=false`, `error.code=bad_window` | | |
 
 ## 6. Footprint measurement
 
@@ -87,7 +92,7 @@ Steps:
 
 Concurrency test:
 - Start 5 calls to `unravis.blackbox` at the same time on the same minion.
-- The module runs one at a time. The extra calls must come back with `notice=busy`.
+- The module refuses extra calls while a reader is running, with `ok=false` and `error.code=busy`.
 - The recorder must not fail. After the calls, recorder CPU returns to normal.
 
 Fill in:
