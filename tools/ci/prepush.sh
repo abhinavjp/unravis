@@ -150,8 +150,9 @@ pp_end
 
 pp_begin 4
 bad_t=0
-for t in tools/ci/test-*.mjs tools/factory/test-*.mjs; do node "$t" >"$tmp/t.out" 2>&1 || { bad_t=1; fail "$t"; tail -5 "$tmp/t.out"; }; done
+for t in tools/ci/test-*.mjs tools/factory/test-*.mjs tools/factory/watchdog/test-watchdog.mjs tools/factory/matrix/test-matrix.mjs tools/decisions/test-decisions.mjs; do node "$t" >"$tmp/t.out" 2>&1 || { bad_t=1; fail "$t"; tail -5 "$tmp/t.out"; }; done
 node tools/factory/factory.mjs validate >"$tmp/t.out" 2>&1 || { bad_t=1; fail "factory state files"; tail -5 "$tmp/t.out"; }
+node tools/factory/matrix/check-matrix.mjs >"$tmp/t.out" 2>&1 || { bad_t=1; fail "test impact matrix check"; tail -8 "$tmp/t.out"; }
 node tools/factory/factory.mjs ledger validate >"$tmp/t.out" 2>&1 || { bad_t=1; fail "factory ledger"; tail -5 "$tmp/t.out"; }
 for t in tools/prototypes/test-attest.mjs tools/release/test-drift-gate.mjs; do node --test "$t" >"$tmp/t.out" 2>&1 || { bad_t=1; fail "$t"; tail -5 "$tmp/t.out"; }; done
 node tools/ci/no-real-dialogs.mjs >"$tmp/t.out" 2>&1 || { bad_t=1; fail "a test shows a real window (tools/ci/no-real-dialogs.mjs)"; cat "$tmp/t.out" | head -20; }

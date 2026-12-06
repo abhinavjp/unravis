@@ -186,6 +186,14 @@ function mutate(root, item, event, change) {
   });
 }
 
+export function recordDecision(root, item, ref, summary) {
+  requireValid(nonempty(ref) && nonempty(summary), 'Decision ref and summary are required');
+  return mutate(root, item, 'decision recorded', (state) => {
+    state.decisions.push({ ref, summary });
+    return [state.stage, summary];
+  });
+}
+
 function setStage(state, name, status, at) {
   Object.assign(state.stages[name], { status, updatedAt: at });
 }
