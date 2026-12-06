@@ -85,6 +85,7 @@ func (s *deadlockSampler) Decode(rows []Row) (any, bool, error) {
 }
 
 func init() {
+	// completeness: api-only recorded for a SQL service on this machine; read back through blackbox series --group sqlDmv.health (CLI, MCP, Code mode)
 	registerExtraStatement(lintDeadlocksID, stmtDeadlocks, CapDeadlocks, deadlockSource)
 	RegisterExtraFactory(TierDeep, func() Sampler { return &deadlockSampler{} })
 }
