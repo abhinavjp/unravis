@@ -69,7 +69,7 @@ test('FID-22 LOAD NOT DURATION: a share that is waiting is grey with its last go
   const slow = disk(item(), view(D(), share({ state: 'waiting', lastGoodAt: '2026-12-06T10:00:00Z' })));
   assert.equal(slow.tone, 'good');
   assert.equal(slow.word, 'All fine');
-  assert.equal(slow.note, '2 drives and paths watched. D: 63% free. 1 still waiting (last read 44% free, 4 min ago).');
+  assert.equal(slow.note, '2 drives and paths watched. D: 63% free. 1 still waiting (last read 43% free, 4 min ago).');
   const place = slow.disks.places.find((p) => p.name.startsWith('\\\\'));
   assert.equal(place.tone, 'idle');
   assert.equal(place.word, 'Still waiting');

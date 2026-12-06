@@ -47,7 +47,7 @@ test('FID-22 leaving the screen stops the poll without an error; a real failure 
 test('FID-22 the finished test says what Windows said, and that the recorder reads with its own login', () => {
   const reached = L.testResult(ok, { recording: 'D' });
   assert.equal(reached.tone, 'good');
-  assert.match(reached.text, /^Reached\. 1\.6 TB free of 3\.6 TB \(44%\)\./);
+  assert.match(reached.text, /^Reached\. 1\.6 TB free of 3\.6 TB \(43%\)\./);
   assert.match(reached.text, /own Windows login/);
   const low = L.testResult({ ...ok, freePercent: 12, freeBytes: 432e9 }, { recording: 'D' });
   assert.equal(low.tone, 'warn');

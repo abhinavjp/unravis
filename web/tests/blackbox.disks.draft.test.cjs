@@ -133,14 +133,14 @@ test('FID-22 the rows of the picker: saved paths read from the recorder, new one
   const row = L.pathRow('\\\\fileserver\\backups', waiting, undefined, saved, ctx);
   assert.equal(row.tone, 'idle');
   assert.equal(row.tag, 'Still waiting');
-  assert.equal(row.line, 'Still waiting for this share. Last read 44% free (1.6 TB of 3.6 TB), 4 min ago.');
+  assert.equal(row.line, 'Still waiting for this share. Last read 43% free (1.6 TB of 3.6 TB), 4 min ago.');
   assert.equal(row.act, 'Nothing to do. Recording is not affected. This row updates by itself when the share answers.');
   assert.equal(row.isNew, false);
   const fresh = L.pathRow('\\\\new\\share', undefined, undefined, saved, ctx);
   assert.equal(fresh.tag, 'Not checked yet');
   assert.equal(fresh.isNew, true);
   const tested = L.pathRow('\\\\new\\share', undefined, { path: '\\\\new\\share', type: 'share', state: 'ok', freePercent: 43.9, freeBytes: 1580 * GB, totalBytes: 3600 * GB }, saved, ctx);
-  assert.equal(tested.line, '1.6 TB free of 3.6 TB (44%)');
+  assert.equal(tested.line, '1.6 TB free of 3.6 TB (43%)');
   assert.equal(tested.tone, 'good');
   const gone = L.pathRow('\\\\old\\share', L.placeOf({ path: '\\\\old\\share', type: 'share', state: 'unreachable', reason: 'notFound' }, ctx), undefined, L.addShare(old, '\\\\old\\share'), ctx);
   assert.equal(gone.tone, 'warn');

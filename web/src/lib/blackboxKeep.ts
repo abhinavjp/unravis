@@ -1,6 +1,6 @@
 // The "How much to keep" summary line: which numbers it shows, and whether it starts with "Custom. ".
 
-export interface KeepField { key: string; min: number; max: number; whole: boolean }
+export interface KeepField<K extends string = string> { key: K; min: number; max: number; whole: boolean }
 export type KeepPreset = readonly [id: string, label: string, gb: number, days: number];
 
 /** A typed box is usable when it is a number inside min..max (and whole where required). */
@@ -11,8 +11,8 @@ export function keepNumberOk(f: KeepField, text: string): boolean {
 }
 
 /** The numbers the sentence shows: the typed value, or the last saved one while the box is not valid yet. */
-export function keepShownValues(fields: readonly KeepField[], draft: Record<string, string>, saved: Record<string, number | string>): Record<string, string> {
-  const out: Record<string, string> = {};
+export function keepShownValues<K extends string>(fields: readonly KeepField<K>[], draft: Record<K, string>, saved: Record<K, number | string>): Record<K, string> {
+  const out = {} as Record<K, string>;
   for (const f of fields) out[f.key] = keepNumberOk(f, draft[f.key]) ? String(Number(draft[f.key])) : String(saved[f.key]);
   return out;
 }
