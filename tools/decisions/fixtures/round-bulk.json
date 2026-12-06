@@ -1,0 +1,46 @@
+{
+  "storageKey": "fixture-bulk",
+  "title": "Fixture round: bulk",
+  "build": "fixture build 2",
+  "purposeLine": "Approve a batch, with exceptions.",
+  "minutes": 2,
+  "coverLine": "Covers OUT-DOC-1, OUT-DOC-2, OUT-DOC-3, OUT-MODE, OUT-NOTE",
+  "blockHeader": "FIXTURE BULK ANSWERS",
+  "rounds": [
+    { "id": "r1", "title": "Round 1 of 1: Batch", "questionIds": ["q-docs", "q-mode", "q-note"] }
+  ],
+  "questions": [
+    {
+      "id": "q-docs", "kind": "bulk", "title": "Approve these three documents?",
+      "recommendation": "Approve all, flag any you want to discuss; they are all low risk.",
+      "choices": [
+        { "id": "all", "label": "Approve all", "bulk": "all", "recommended": true },
+        { "id": "except", "label": "Approve all except flagged", "bulk": "except" },
+        { "id": "none", "label": "Approve none", "bulk": "none" }
+      ],
+      "items": [
+        { "id": "OUT-DOC-1", "label": "Document one", "text": "First made-up document." },
+        { "id": "OUT-DOC-2", "label": "Document two", "text": "Second made-up document." },
+        { "id": "OUT-DOC-3", "label": "Document three", "text": "Third made-up document." }
+      ]
+    },
+    {
+      "id": "q-mode", "kind": "single", "ids": ["OUT-MODE"], "title": "Which mode?",
+      "recommendation": "Safe mode: it can be undone.",
+      "choices": [
+        { "id": "safe", "label": "Safe", "out": "SAFE", "recommended": true },
+        { "id": "fast", "label": "Fast", "out": "FAST" }
+      ],
+      "allowCustom": false
+    },
+    {
+      "id": "q-note", "kind": "single", "ids": ["OUT-NOTE"], "title": "Do you accept the wording?",
+      "recommendation": "Yes: the wording is short and neutral.",
+      "choices": [
+        { "id": "yes", "label": "Yes", "recommended": true },
+        { "id": "no", "label": "No", "out": "REJECT" }
+      ],
+      "allowNotSure": false
+    }
+  ]
+}
