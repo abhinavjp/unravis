@@ -2484,6 +2484,148 @@
         "readOnly": true
       },
       {
+        "path": "ops blackbox",
+        "usage": "unravis ops blackbox",
+        "summary": "Read this server's Blackbox recording for a UTC window: samples, gaps, events or a summary (one JSON answer, read only)",
+        "readOnly": true,
+        "args": [
+          {
+            "name": "--from",
+            "type": "string",
+            "required": true,
+            "description": "start of the window, UTC, RFC 3339 with Z or an offset, required"
+          },
+          {
+            "name": "--to",
+            "type": "string",
+            "required": true,
+            "description": "end of the window, UTC, RFC 3339 with Z or an offset, required"
+          },
+          {
+            "name": "--events",
+            "type": "boolean",
+            "required": false,
+            "description": "list the events recorded in the window: Windows event id counts and recorder notes; text only with --include-text"
+          },
+          {
+            "name": "--group",
+            "type": "string (repeat the option for more)",
+            "required": false,
+            "description": "a group of the sample to read, for example cpu, memory, disk, network, procs, sqlHost; repeat it, at most 4 (an unknown name lists the valid ones)"
+          },
+          {
+            "name": "--include-text",
+            "type": "boolean",
+            "required": false,
+            "description": "also print text fields (process names, event details), scrubbed and marked untrusted; off by default"
+          },
+          {
+            "name": "--max-bytes-out",
+            "type": "integer",
+            "required": false,
+            "description": "most bytes to print: lowers the cap; cannot raise it"
+          },
+          {
+            "name": "--max-bytes-read",
+            "type": "integer",
+            "required": false,
+            "description": "most bytes to read from disk: lowers the cap; cannot raise it"
+          },
+          {
+            "name": "--max-groups",
+            "type": "integer",
+            "required": false,
+            "description": "most groups to read: lowers the cap; cannot raise it"
+          },
+          {
+            "name": "--max-rows",
+            "type": "integer",
+            "required": false,
+            "description": "most rows to return: lowers the cap; cannot raise it"
+          },
+          {
+            "name": "--max-wall",
+            "type": "duration",
+            "required": false,
+            "description": "most time to spend, for example 20s: lowers the cap; cannot raise it"
+          },
+          {
+            "name": "--summary",
+            "type": "boolean",
+            "required": false,
+            "description": "count, min, max and average per numeric figure of each group over the window (up to 7 days), no rows"
+          }
+        ],
+        "example": "unravis ops blackbox --from 2026-12-06T09:00:00Z --to 2026-12-06T10:00:00Z --group cpu --group memory --json",
+        "limits": [
+          "window of at most 24 hours (7 days with --summary), ending no later than now",
+          "at most 5000 rows, 4 groups, 256 MiB read, 2 MiB printed and 60 seconds; a cap cuts the answer to partial with exit 7",
+          "at most 2 readers at once on a host"
+        ],
+        "refuses": [
+          "any folder path (the reader chooses the recording folder itself)",
+          "message and process text unless --include-text, and then scrubbed and marked untrusted"
+        ]
+      },
+      {
+        "path": "ops coverage",
+        "usage": "unravis ops coverage",
+        "summary": "Say what this server's Blackbox has recorded in a UTC window, per data type, with gaps and staleness (one JSON answer, read only)",
+        "readOnly": true,
+        "args": [
+          {
+            "name": "--from",
+            "type": "string",
+            "required": true,
+            "description": "start of the window, UTC, RFC 3339 with Z or an offset, required"
+          },
+          {
+            "name": "--to",
+            "type": "string",
+            "required": true,
+            "description": "end of the window, UTC, RFC 3339 with Z or an offset, required"
+          },
+          {
+            "name": "--max-bytes-out",
+            "type": "integer",
+            "required": false,
+            "description": "most bytes to print: lowers the cap; cannot raise it"
+          },
+          {
+            "name": "--max-bytes-read",
+            "type": "integer",
+            "required": false,
+            "description": "most bytes to read from disk: lowers the cap; cannot raise it"
+          },
+          {
+            "name": "--max-groups",
+            "type": "integer",
+            "required": false,
+            "description": "most groups to read: lowers the cap; cannot raise it"
+          },
+          {
+            "name": "--max-rows",
+            "type": "integer",
+            "required": false,
+            "description": "most rows to return: lowers the cap; cannot raise it"
+          },
+          {
+            "name": "--max-wall",
+            "type": "duration",
+            "required": false,
+            "description": "most time to spend, for example 20s: lowers the cap; cannot raise it"
+          }
+        ],
+        "example": "unravis ops coverage --from 2026-12-06T09:00:00Z --to 2026-12-06T10:00:00Z --json",
+        "limits": [
+          "window of at most 24 hours, ending no later than now",
+          "256 MiB read, 2 MiB printed and 60 seconds; a cap cuts the answer to partial with exit 7"
+        ],
+        "refuses": [
+          "any folder path (the reader chooses the recording folder itself)"
+        ]
+      },
+      {
         "path": "ops version",
         "usage": "unravis ops version",
         "summary": "Say which ops reader this is: its version, fixed caps, load limits and verbs",
