@@ -71,10 +71,12 @@ export interface PlanView { kind: string; dir: string; files: PlanFile[]; skippe
 export interface FileResult {
   name: string; outName: string; rawBytes: number; outBytes: number; sha256: string; serverDigest?: string; verified: boolean;
   changedWhileCopying?: boolean; linesScrubbed: number; linesDropped: number; status: string; note?: string; reason?: FileFailureReason;
+  reused?: boolean; reusedFrom?: string;
 }
 export interface PulledResult {
   jobId: string; server: string; kind: string; serverFolder: string; stagedAt: string; started: string; finished: string;
   files: FileResult[]; skipped: SkippedFile[]; interrupted: boolean; bytesCopied: number;
+  reusedFiles?: number; reusedBytes?: number;
 }
 export type FileFailureReason = 'not-plain-text' | 'too-big' | 'job-limit' | 'gone' | 'mismatch' | 'disk' | '';
 export type StopReason = 'time-limit' | 'user' | 'connection' | '';
@@ -544,17 +546,18 @@ export function buildPatchBody(parts: { minionIds?: readonly string[]; saltSudo?
   return out;
 }
 
-export interface PullBody { machine: string; kind: string; dir: string; pattern: string; sinceHours: number; resume?: string }
+export interface PullBody { machine: string; kind: string; dir: string; pattern: string; sinceHours: number; resume?: string; fresh?: boolean }
 
 const SAFE_PATTERN = /^[A-Za-z0-9_.*?|-]{1,200}$/;
 /** A file pattern the recorder named, or an empty string when it holds anything but name characters, `*`, `?` and `|`. */
 export const safePattern = (pattern: string | undefined): string => (pattern && SAFE_PATTERN.test(pattern) ? pattern : '');
 
 /** The body of a plan or a pull. `sinceHours` is a whole number of hours; zero means no limit. An empty pattern means the backend's default. */
-export function buildPullBody(target: Pick<PullTarget, 'machine' | 'pullKind' | 'dir'>, sinceHours: number, resume?: string, pattern?: string): PullBody {
+export function buildPullBody(target: Pick<PullTarget, 'machine' | 'pullKind' | 'dir'>, sinceHours: number, resume?: string, pattern?: string, fresh?: boolean): PullBody {
   const hours = Number.isFinite(sinceHours) ? Math.min(MAX_SINCE_HOURS, Math.max(0, Math.floor(sinceHours))) : 0;
   const body: PullBody = { machine: target.machine, kind: target.pullKind, dir: target.dir, pattern: safePattern(pattern), sinceHours: hours };
   if (resume) body.resume = resume;
+  if (fresh === true) body.fresh = true;
   return body;
 }
 
