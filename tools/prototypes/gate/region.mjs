@@ -113,7 +113,7 @@ function changedBlocks(a, b, widths, size, rows, blockDelta, hits) {
   return count;
 }
 
-export function pictureDifference({ PNG, protoImage, builtImage, protoRegions, builtRegions, protoText = [], builtText = [], limit = pictureLimit }) {
+export function pictureDifference({ PNG, protoImage, builtImage, protoRegions, builtRegions, protoText = [], builtText = [], protoCovers = [], builtCovers = [], limit = pictureLimit }) {
   const proto = unionBox(protoRegions, protoImage.width, protoImage.height);
   const built = unionBox(builtRegions, builtImage.width, builtImage.height);
   if (!proto || !built) return { checked: false, reason: 'no region' };
@@ -124,6 +124,9 @@ export function pictureDifference({ PNG, protoImage, builtImage, protoRegions, b
   const builtCrop = cropImage(PNG, builtImage, { ...built, width, height });
   const shift = scrollShift(rowLuminance(protoCrop), rowLuminance(builtCrop), limit.maxShift);
   const textMasked = maskText(protoCrop, protoText, proto, limit.pad) + maskText(builtCrop, builtText, built, limit.pad);
+  // A cover (sticky footer, open modal) hides a different part of each page when the pages scroll differently: hide the same crop-relative area on both sides, whichever side it came from.
+  const covered = [...protoCovers.map((c) => [c, proto]), ...builtCovers.map((c) => [c, built])].map(([c, origin]) => [Math.floor(c.x - origin.x), Math.floor(c.y - origin.y), Math.ceil(c.width) + 1, Math.ceil(c.height) + 1]);
+  for (const area of covered) { maskText(protoCrop, [area], { x: 0, y: 0 }, 0); maskText(builtCrop, [area], { x: 0, y: 0 }, 0); }
   const { band, block: size, blockDelta } = limit;
   const columns = Math.ceil(width / size);
   const widths = Array.from({ length: columns }, (_, i) => Math.min(size, width - i * size));

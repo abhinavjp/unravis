@@ -48,3 +48,27 @@ test('an unknown screen fails at 3 changed blocks, without the baseline note', (
   assert.match(failure.detail, /\(limit 2\)/);
   assert.doesNotMatch(failure.detail, /measured baseline/);
 });
+
+test('the screens with a measured anti-aliasing difference get their baseline, longer SQL guide prefixes first', () => {
+  assert.equal(pictureLimitFor('sql-server-guide-give-the-login-access').blocks, 5);
+  assert.equal(pictureLimitFor('sql-server-guide-create-the-login-first').blocks, 5);
+  assert.equal(pictureLimitFor('sql-server').blocks, 6);
+  assert.equal(pictureLimitFor('gaps').blocks, 4);
+  assert.equal(pictureLimitFor('time-zone').blocks, 4);
+  assert.equal(pictureLimitFor('case').blocks, 2);
+});
+
+test('a cover (sticky footer, open modal) is hidden on both sides, whichever side it sits on', () => {
+  const limit = pictureLimitFor('case');
+  const proto = image();
+  const built = image();
+  // The built page has a footer-like block that the prototype page lacks, and the prototype has a different block elsewhere.
+  for (let i = 0; i < 6; i++) paint(built, 16 + 24 * i, 250, 8, 8);
+  for (let i = 0; i < 6; i++) paint(proto, 16 + 24 * i, 100, 8, 8);
+  const without = pictureDifference({ PNG, protoImage: proto, builtImage: built, protoRegions: regions, builtRegions: regions, limit });
+  assert.ok(pictureFailure(without, limit));
+  const covered = pictureDifference({ PNG, protoImage: proto, builtImage: built, protoRegions: regions, builtRegions: regions, limit,
+    protoCovers: [{ x: 0, y: 96, width: 400, height: 16 }], builtCovers: [{ x: 0, y: 246, width: 400, height: 16 }] });
+  assert.equal(covered.changed, 0);
+  assert.equal(pictureFailure(covered, limit), null);
+});

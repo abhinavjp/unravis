@@ -637,7 +637,8 @@ const SQLCK = [
     { key: 'conns', t: 'Sessions', cost: 'Light', d: 'How many sessions are connected, running or in a transaction. No names. Every minute.', f: ['Sessions in total and by user', 'Running and sleeping sessions', 'Sessions in a transaction', 'Longest idle transaction'] },
     { key: 'workers', t: 'Worker threads', cost: 'Light', d: 'How many of SQL Server’s worker threads are busy or stuck. Every 15 s.', f: ['Workers in total', 'Running, runnable and suspended', 'Sick and preemptive workers'] },
     { key: 'rg', t: 'Resource Governor pools', cost: 'Light', d: 'Only if you use Resource Governor. Pools show as numbers, never names. Every minute.', f: ['Memory used and target per pool', 'Waiters and active grants', 'Processor time, grant timeouts and out-of-memory counts'] },
-    { key: 'perfctr', t: 'SQL Server counters read from SQL', cost: 'Light', d: 'Batches, compiles, page life and log flushes, per database. Some also appear in the Windows counters. Every 30 s.', f: ['Batches and compiles', 'Page life and buffer figures', 'Log flushes and log growths', 'Transactions, locks and latches per database'] }
+    { key: 'perfctr', t: 'SQL Server counters read from SQL', cost: 'Light', d: 'Batches, compiles, page life and log flushes, per database. Some also appear in the Windows counters. Every 30 s.', f: ['Batches and compiles', 'Page life and buffer figures', 'Log flushes and log growths', 'Transactions, locks and latches per database'] },
+    { key: 'deadlocks', t: 'Deadlock event times', cost: 'Heavier', d: 'Reads the SQL Server system_health event files once an hour and keeps only the time of each deadlock, never the queries or names in them. Needs SQL Server 2017 or later; on an older version it records nothing. The event files can be large, and the server reads all of them each time, so measure the cost on your server before you turn this on.', f: ['UTC time of each deadlock'] }
   ] },
   { theme: 'Disk and availability', rows: [
     { key: 'pendingio', t: 'Disk requests still waiting', cost: 'Light', d: 'Requests SQL Server sent to disk that have not finished. Every 15 s.', f: ['Pending requests in total', 'Pending on disk', 'Pending in Windows or in SQL Server'] },
@@ -647,13 +648,13 @@ const SQLCK = [
     { key: 'facts', t: 'Server facts', cost: 'Light', d: 'Version, edition, size of the server, database options and settings. Once a day.', f: ['Version, edition and uptime', 'Processors, schedulers and memory size', 'Database options such as recovery and Query Store', 'Server settings'], note: 'These come from three queries read together once a day, so they are ticked together.' }
   ] },
   { theme: 'Heaviest queries', rows: [
-    { key: 'qhash', t: 'Heaviest queries', cost: 'Heavier', d: 'Which query shapes use the most processor time. A fingerprint, never the text. Every 5 minutes.', f: ['Runs, processor time, elapsed time and reads per fingerprint'] },
+    { key: 'qhash', t: 'Heaviest queries', cost: 'Heavier', d: 'Which query shapes use the most processor time. A fingerprint, never the text. Every 5 minutes.', f: ['Query and plan fingerprints', 'Runs, processor time, elapsed time and reads per query and plan pair'], nonote: true },
     { key: 'qtext', t: 'Text of the heaviest queries', cost: 'Heavier', d: 'Query text can show what people searched for or typed. Unravis removes values, comments and anything that looks like a password. Table and column names still show.', tag: 'off unless ticked', f: ['Cleaned query text for each heavy fingerprint'], extra: 'qsize' }
   ] }
 ];
-SQLCK.forEach((g) => g.rows.forEach((r) => { if (!r.note && r.f.length > 1) r.note = ONEQ; }));
+SQLCK.forEach((g) => g.rows.forEach((r) => { if (!r.note && !r.nonote && r.f.length > 1) r.note = ONEQ; }));
 const SQLROWS = SQLCK.flatMap((g) => g.rows), SQLXK = SQLROWS.map((r) => r.key);
-const SQLEV = SQLXK.filter((k) => k !== 'qhash' && k !== 'qtext');
+const SQLEV = SQLXK.filter((k) => k !== 'qhash' && k !== 'qtext' && k !== 'deadlocks');
 const sqlTicks = (on) => ({ ...Object.fromEntries(SQLH.map((h) => [h.key, 1])), ...Object.fromEntries(SQLXK.map((k) => [k, on.includes(k) ? 1 : 0])) });
 const SQLALWAYS = { id: 'sqlalways', t: 'Seven standard checks', d: 'The usual health checks. Read with a SQL login.', tag: 'always on', f: ['Running requests', 'Wait types', 'Processor queues', 'Memory grant queues', 'Tempdb use', 'Database file reads and writes', 'Availability group health'] };
 /* A check that needs another is tied to it: ticking one ticks the other, unticking the parent unticks the child. */
@@ -667,7 +668,7 @@ const PNL = {
     opts: [['standard', 'Standard', 'Server figures and slow commands.'], ['everything', 'Everything', 'Adds latency spikes and client counts.'], ['custom', 'Custom', 'Tick the groups you want.']] },
   mongo: { keys: ['ops', 'slow'], def: 'standard', pre: { standard: { ops: 0, slow: 0 }, everything: { ops: 1, slow: 1 } },
     opts: [['standard', 'Standard', 'Server figures only.'], ['everything', 'Everything', 'Adds running operations and slow counts.'], ['custom', 'Custom', 'Tick the groups you want.']] },
-  sql: { keys: [...SQLH.map((h) => h.key), ...SQLXK], def: 'standard', pre: { standard: sqlTicks([]), everything: sqlTicks(SQLEV), deep: sqlTicks([...SQLEV, 'qhash']) },
+  sql: { keys: [...SQLH.map((h) => h.key), ...SQLXK], def: 'standard', pre: { standard: sqlTicks([]), everything: sqlTicks(SQLEV), deep: sqlTicks([...SQLEV, 'qhash', 'deadlocks']) },
     opts: [['standard', 'Standard', 'The 13 Windows counters and the 7 always-on checks.'], ['everything', 'Everything', 'Adds 14 extra checks, all read only.'], ['deep', 'Deep', 'Everything, plus the heaviest queries.'], ['custom', 'Custom', 'Tick the counters and checks you want.']] }
 };
 const ALLR = { sql: SQLROWS, redis: XROWS.redis, mongo: XROWS.mongo };

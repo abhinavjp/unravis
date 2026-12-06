@@ -172,6 +172,8 @@ function measure(scope, config) {
     title: clean(screen?.innerText) || headings[0]?.text || config.title || document.title,
     screen: config.key, headings, lines, rawLines, crawlLines, type, scrollAreas: scrolls.length,
     actionVisible, textBoxes,
+    // Things that sit over the screen, not in it (a sticky footer, an open modal): the picture check hides them on both sides.
+    covers: config.covers ? Array.from(document.querySelectorAll(config.covers)).filter(visible).map(box) : [],
     controls, regions: config.crawl ? {} : Object.fromEntries(Object.entries(config.regions ?? {}).map(([key, selector]) => [key, box(shown(selector)[0])]))
   };
 }

@@ -158,7 +158,8 @@ export async function captureState(browser, gate, state, { theme, viewport }, di
     const limits = gate.pictureLimitFor ? gate.pictureLimitFor(state.signature.screenId, base) : base;
     picture = pictureDifference({ PNG, protoImage: PNG.sync.read(proto.image), builtImage: PNG.sync.read(built.image),
       protoRegions: proto.snapshot.regions, builtRegions: built.snapshot.regions,
-      protoText: proto.snapshot.textBoxes ?? [], builtText: built.snapshot.textBoxes ?? [], limit: limits });
+      protoText: proto.snapshot.textBoxes ?? [], builtText: built.snapshot.textBoxes ?? [],
+      protoCovers: proto.snapshot.covers ?? [], builtCovers: built.snapshot.covers ?? [], limit: limits });
     const failed = pictureFailure(picture, limits);
     if (failed) diffs.push(failed);
   }

@@ -10,7 +10,13 @@ export const pictureBaselines = [
   // Measured on 2026-12-06 over 58 known-good states: max 3 changed blocks.
   ['mongodb', 3],
   // Measured on 2026-12-06 over 32 known-good states: always exactly 3 changed blocks (a steady known difference; a seeded tick/chevron drift gives 6-7).
-  ['disk-space-form-all-drives-every-drive-in-this-pc-including', 3]
+  ['disk-space-form-all-drives-every-drive-in-this-pc-including', 3],
+  // Measured on 2026-12-06 (gate run 5, 10001 states): LCD against grayscale anti-aliasing of small text in a code block or a tinted pill ("View only"), a steady difference in dark and light. The longer SQL guide prefixes come first so that 'sql-server' does not take them.
+  ['sql-server-guide-give-the-login-access', 5],
+  ['sql-server-guide-create-the-login-first', 5],
+  ['sql-server', 6],
+  ['gaps', 4],
+  ['time-zone', 4]
 ];
 
 /** The limit for one screen: the default, with `blocks` replaced by the baseline of the first matching prefix. `measured` marks a screen with a baseline. */

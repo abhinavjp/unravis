@@ -84,7 +84,7 @@ const containers = {
   proto: [
     { key: 'status', selector: '#scrim:not([hidden]) #pop', screenTitle: '#dt,#hl', dataSelectors,
       actionRow: '.foot-row', regions: { header: '.pop-head', body: '.pop-body', footer: '.pop-foot' } },
-    { key: 'case', selector: '#casew:not([hidden]) .step', screenTitle: '.main h3', actionRow: '.cw-foot',
+    { key: 'case', selector: '#casew:not([hidden]) .step', screenTitle: '.main h3', actionRow: '.cw-foot', covers: 'dialog[open], .cw-foot, footer.bar, .rail',
       regions: { header: '.main h3', body: '.tiles, .cw-card', footer: '.hint.foot' } },
     { key: 'list-row', title: 'Blackbox host row', selector: '#listrow', drawer: '.drawer', dataSelectors,
       actionRow: 'div:has(> button)', regions: { header: '.row-top', body: 'p', footer: 'div:has(> button)' } }
@@ -96,7 +96,7 @@ const containers = {
       dataSelectors: '.bb-row > p', actionRow: 'div:has(> button[data-act="open-status"])',
       regions: { header: '.row-top', body: 'p', footer: 'div:has(> button[data-act="open-status"])' } },
     // The Sources step of the New case guide (the Redis connection card is one of its cards). Last, so an open Blackbox panel or status pop-up in front of it is read first.
-    { key: 'case', selector: '.step-body .step', screenTitle: '.main h3', actionRow: '.cw-foot',
+    { key: 'case', selector: '.step-body .step', screenTitle: '.main h3', actionRow: '.cw-foot', covers: 'dialog[open], .cw-foot, footer.bar, .rail',
       regions: { header: '.main h3', body: '.tiles, .cw-card', footer: '.hint.foot' } }
   ]
 };
@@ -178,6 +178,14 @@ export const hooks = {
         return new Promise((resolve) => requestAnimationFrame(() => resolve()));
       }, side === 'built' ? builtDialog : '#pop').catch(() => {});
     }
+    // The New case Sources step: the click on Save connection (at the foot of the card) scrolls the built page further than the prototype's, so both pages start at their top, as a person who has just opened the step sees them.
+    await page.evaluate(() => {
+      const step = document.querySelector('#casew:not([hidden]) .step, .step-body .step');
+      if (!step) return;
+      for (let node = step.parentElement; node; node = node.parentElement) if (node.scrollTop > 0) node.scrollTop = 0;
+      window.scrollTo(0, 0);
+      return new Promise((resolve) => requestAnimationFrame(() => resolve()));
+    }).catch(() => {});
   },
   // The case card: validation and the saved result depend on what was typed, so its Save is pressed again after each variant.
   repeatFormActions: (screen) => screen.screen === 'case',
