@@ -293,6 +293,8 @@ func (st *state) root() *cobra.Command {
 				st.opts.timeout = d
 			} else if serversLiveOp(c.Annotations[opAnnotation]) {
 				st.opts.timeout = DefaultServersTimeout
+			} else if opsLiveOp(c.Annotations[opAnnotation]) {
+				st.opts.timeout = opsDefaultTimeout
 			}
 		}
 		if st.opts.timeout <= 0 || st.opts.timeout > MaxTimeout {
@@ -326,7 +328,7 @@ func (st *state) root() *cobra.Command {
 		st.ctx, st.cancel = context.WithTimeout(st.ctx, st.opts.timeout) // Run cancels it when the command ends
 		return nil
 	}
-	root.AddCommand(st.versionCmd(), st.schemaCmd(), st.blackboxCmd(), st.serversCmd(), st.completionCmd(), st.capabilitiesCmd(), st.auditCmd(), st.sourcesCmd(), st.casesCmd(), st.connectionsCmd(), st.codeCmd(), st.doctorCmd(), st.appCmd())
+	root.AddCommand(st.versionCmd(), st.schemaCmd(), st.blackboxCmd(), st.serversCmd(), st.completionCmd(), st.capabilitiesCmd(), st.auditCmd(), st.sourcesCmd(), st.casesCmd(), st.connectionsCmd(), st.codeCmd(), st.doctorCmd(), st.appCmd(), st.opsCmd())
 	return root
 }
 
