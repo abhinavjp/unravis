@@ -1,0 +1,191 @@
+package cmdtree
+
+import (
+	"context"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"api-audit-explorer/internal/blackbox"
+	"api-audit-explorer/internal/clicore"
+	"api-audit-explorer/internal/clioffline"
+	"api-audit-explorer/internal/mcp"
+)
+
+// `unravis ops coverage`: what the Blackbox on this server has recorded in a window, per data type, read from the recording files. The
+// field names and the stale rule are those of the MCP tool blackbox_get_coverage (internal/mcp/blackbox_coverage.go): a type is stale when
+// its newest record is more than 5 minutes old, or when there is none. A test pins that the keys are the same.
+
+// opsCoverageType is the coverage of one data type (host_metrics, processes, events, sql). The first seven fields are
+// mcp.BlackboxCoverageType; truncated is added: it says the read was cut, so a type with no record may only be hidden by the cut.
+type opsCoverageType struct {
+	Type       string     `json:"type"`
+	Recorded   bool       `json:"recorded"`
+	First      *time.Time `json:"first"`
+	Last       *time.Time `json:"last"`
+	LagSeconds *int       `json:"lagSeconds"`
+	Gaps       int        `json:"gaps"`
+	Stale      bool       `json:"stale"`
+	Truncated  bool       `json:"truncated"`
+}
+
+// opsCoverageData is the answer. recordId, state, truncated, retainedFrom, newest, lagSeconds, gaps, stale and dataTypes are the fields
+// of mcp.BlackboxCoverageItem with the same names and meaning (state is the recorder's own word here, not an object).
+type opsCoverageData struct {
+	RecordID          string            `json:"recordId"`
+	Host              string            `json:"host"`
+	State             string            `json:"state"`
+	Now               time.Time         `json:"now"`
+	Window            opsWindowOut      `json:"window"`
+	TimeZone          string            `json:"timeZone"`
+	IntervalSeconds   int               `json:"intervalSeconds"`
+	StaleAfterSeconds int               `json:"staleAfterSeconds"`
+	RetainedFrom      *time.Time        `json:"retainedFrom"`
+	Newest            *time.Time        `json:"newest"`
+	LagSeconds        *int              `json:"lagSeconds"`
+	Gaps              int               `json:"gaps"`
+	Stale             bool              `json:"stale"`
+	Truncated         bool              `json:"truncated"`
+	DataTypes         []opsCoverageType `json:"dataTypes"`
+	Warnings          []string          `json:"warnings"`
+	Caps              []string          `json:"caps"`
+}
+
+// opsCoverageTypes is the order of the data types in the answer. The first three are always listed; sql only when it was recorded.
+var opsCoverageTypes = []string{mcp.BlackboxTypeHost, mcp.BlackboxTypeProcesses, mcp.BlackboxTypeEvents, mcp.BlackboxTypeSQL}
+
+// opsTypeAcc is what one data type has shown so far in the window.
+type opsTypeAcc struct {
+	first, last time.Time
+	seen        bool
+	gaps        *opsGapTracker
+}
+
+func opsLag(now time.Time, last *time.Time) *int {
+	if last == nil {
+		return nil
+	}
+	s := int(now.Sub(*last) / time.Second)
+	if s < 0 {
+		s = 0 // a clock that runs ahead
+	}
+	return &s
+}
+
+func opsUTCPtr(t time.Time) *time.Time {
+	u := t.UTC()
+	return &u
+}
+
+// opsRecorderState is the recorder's own state word when it is one the recorder writes, else "unknown".
+func opsRecorderState(s string) string {
+	switch s {
+	case blackbox.ManifestRunning, blackbox.ManifestStopped:
+		return s
+	}
+	return "unknown"
+}
+
+func (st *state) opsCoverageCmd() *cobra.Command {
+	spec := opsSpec{Op: "ops.coverage", Verb: "coverage", NeedsWindow: true, Run: opsCoverageRun}
+	c, _ := st.opsVerb(spec, "coverage",
+		"Say what this server's Blackbox has recorded in a UTC window, per data type, with gaps and staleness (one JSON answer, read only)",
+		`Reads the Blackbox recording FILES on this server (you never give a path) for the window --from to --to, and says, for each data type, whether it was recorded, the first and last record in the window (UTC), how many seconds ago the last one was (lagSeconds, from now), how many gaps there were (a stretch with no sample longer than twice the recorder interval), whether it is stale and whether the read was cut (truncated). The data types are host_metrics, processes, events and, when it was recorded, sql.
+
+stale is true when the newest record of that type is more than 5 minutes old, or when there is none: nothing is not fresh. The answer also has retainedFrom (the oldest sample the recording still keeps), newest, the recorder state from its manifest, timeZone (UTC) and a recordId that names this one read (it holds the time of the read, so it differs on the next read). The field names are those of the MCP tool blackbox_get_coverage.
+
+The window is at most 24 hours and must end no later than now. It reads only: the live recorder is never blocked. Caps (256 MiB read, 2 MiB printed, 60 seconds) can only be lowered with --max-bytes-read, --max-bytes-out and --max-wall; a cap that cuts the read gives meta.coverage "partial", the cap names in meta.truncated and exit code 7. No recording on this server: NOT_FOUND (exit 5). A recordings folder that is a link, or that holds case data: PERMISSION_DENIED (exit 4).`,
+		"  unravis ops coverage --from 2026-12-06T09:00:00Z --to 2026-12-06T10:00:00Z --json")
+	return c
+}
+
+func opsCoverageRun(ctx context.Context, req opsReq) (opsResult, *clicore.Error) {
+	rec, e := openRecording(ctx)
+	if e != nil {
+		return opsResult{}, e
+	}
+	w, b := req.Window, req.Budget
+	now := opsNow().UTC()
+	interval := rec.m.CadenceSeconds()
+	start, end := opsGapBounds(rec.m, w, now)
+	accs := map[string]*opsTypeAcc{}
+	touch := func(kind string, t time.Time) {
+		a := accs[kind]
+		if a == nil {
+			a = &opsTypeAcc{gaps: newOpsGapTracker(rec.host, interval, start, false)}
+			accs[kind] = a
+		}
+		if !a.seen || t.Before(a.first) {
+			a.first = t
+		}
+		if !a.seen || t.After(a.last) {
+			a.last = t
+		}
+		a.seen = true
+		a.gaps.add(t)
+	}
+	opt := clioffline.WindowOptions{From: w.From, To: w.To, AddRead: b.AddRead}
+	opt.Each = func(samples []blackbox.Sample) bool {
+		for i := range samples {
+			s := &samples[i]
+			t := s.T.UTC()
+			touch(mcp.BlackboxTypeHost, t) // every sample is a host sample: the recorder's own tick
+			kinds := map[string]bool{}
+			for _, g := range clioffline.GroupsPresent(s) {
+				if k := mcp.BlackboxTypeOfGroup(g); k != mcp.BlackboxTypeHost {
+					kinds[k] = true
+				}
+			}
+			for _, k := range opsCoverageTypes {
+				if kinds[k] {
+					touch(k, t)
+				}
+			}
+		}
+		return true
+	}
+	wr, err := clioffline.ReadWindow(ctx, rec.src, rec.m, opt)
+	if err != nil {
+		return opsResult{}, err
+	}
+	b.Expired()
+	caps := b.Hit()
+	cutShort := len(caps) > 0 || wr.Stopped || wr.BytesCut || wr.Interrupted
+	truncated := cutShort || wr.Report.Capped || wr.Report.Limited || len(wr.Report.Dropped) > 0
+	data := opsCoverageData{
+		RecordID: mcp.BlackboxRecordID(rec.host, "coverage", now, ""), Host: rec.host, State: opsRecorderState(rec.m.State), Now: now,
+		Window: opsWindowText(w), TimeZone: "UTC", IntervalSeconds: interval, StaleAfterSeconds: int(mcp.BlackboxStaleAfter / time.Second),
+		DataTypes: []opsCoverageType{}, Warnings: opsReadWarnings(wr), Caps: caps, Truncated: truncated,
+	}
+	if rec.m.FirstSample != nil {
+		data.RetainedFrom = opsUTCPtr(*rec.m.FirstSample)
+	}
+	for _, kind := range opsCoverageTypes {
+		a := accs[kind]
+		if kind == mcp.BlackboxTypeSQL && a == nil {
+			continue // sql is listed only when it was recorded
+		}
+		ct := opsCoverageType{Type: kind, Truncated: truncated}
+		if a != nil && a.seen {
+			if !cutShort {
+				a.gaps.finish(end)
+			}
+			ct.Recorded, ct.First, ct.Last, ct.Gaps = true, opsUTCPtr(a.first), opsUTCPtr(a.last), a.gaps.count
+			ct.LagSeconds = opsLag(now, ct.Last)
+			if kind == mcp.BlackboxTypeHost {
+				data.Gaps = a.gaps.count
+			}
+			if data.Newest == nil || a.last.After(*data.Newest) {
+				data.Newest = opsUTCPtr(a.last)
+			}
+		}
+		ct.Stale = ct.Last == nil || now.Sub(*ct.Last) > mcp.BlackboxStaleAfter
+		data.DataTypes = append(data.DataTypes, ct)
+	}
+	data.LagSeconds = opsLag(now, data.Newest)
+	data.Stale = data.Newest == nil || now.Sub(*data.Newest) > mcp.BlackboxStaleAfter
+	if data.Warnings == nil {
+		data.Warnings = []string{}
+	}
+	return opsResult{Data: data, BytesRead: b.Read()}, nil
+}

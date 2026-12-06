@@ -222,11 +222,27 @@ type FileAccess interface {
 type DirAccess struct {
 	Dir     string
 	Trusted bool
+	// OpenFile opens one file by its full path. Nil means os.Open, so a zero value changes nothing for any caller. The one-shot
+	// ops reader sets it to an opener with FILE_SHARE_DELETE, so that it never blocks the recorder that rotates or deletes a file.
+	// It is used for the handle that is checked against the entry (the containment checks around it are not changed).
+	OpenFile func(path string) (*os.File, error)
+}
+
+// open opens one file with OpenFile, or os.Open when there is none.
+func (d DirAccess) open(path string) (*os.File, error) {
+	if d.OpenFile != nil {
+		return d.OpenFile(path)
+	}
+	return os.Open(path)
 }
 
 // errLinkRefused is the internal sentinel of a refused link/reparse/non-regular
 // object. It carries no path; the public message is fixed.
 var errLinkRefused = errors.New("the entry is not a plain file inside the recordings folder")
+
+// IsContainmentRefusal says that err is the refusal of a link, a junction or any entry that is not a plain file inside the recordings
+// folder (it also tells a refused ancestor of the folder). A reader that must answer "denied" rather than "damaged" asks this.
+func IsContainmentRefusal(err error) bool { return errors.Is(err, errLinkRefused) }
 
 // ReadFile reads one file of the folder, at most max bytes.
 func (d DirAccess) ReadFile(name string) ([]byte, error) {
@@ -257,7 +273,7 @@ func (d DirAccess) openContained(name string) (io.ReadCloser, error) {
 		return nil, errLinkRefused
 	}
 	if d.Trusted {
-		return os.Open(filepath.Join(d.Dir, name))
+		return d.open(filepath.Join(d.Dir, name))
 	}
 	dir := filepath.Clean(d.Dir)
 	// Validate every ancestor: a plain directory, no link or reparse alias.
@@ -273,7 +289,7 @@ func (d DirAccess) openContained(name string) (io.ReadCloser, error) {
 	if !IsPlainFileAt(li.Mode(), dir, name) {
 		return nil, errLinkRefused // a link, junction, pipe, device or directory
 	}
-	f, err := os.Open(path)
+	f, err := d.open(path)
 	if err != nil {
 		return nil, err
 	}

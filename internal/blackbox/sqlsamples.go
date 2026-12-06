@@ -440,7 +440,7 @@ func (s *FolderSource) OpenSQLFile(ctx context.Context, name string) (io.ReadClo
 		// A test access or another file system: it has no SQL folder to offer.
 		return nil, readErr(ReadNotFound, "No SQL samples are in that "+s.place()+".", fs.ErrNotExist)
 	}
-	sub := DirAccess{Dir: filepath.Join(da.Dir, SQLDataSubdir), Trusted: da.Trusted}
+	sub := DirAccess{Dir: filepath.Join(da.Dir, SQLDataSubdir), Trusted: da.Trusted, OpenFile: da.OpenFile}
 	f, err := openFileCtx(ctx, sub, name, s.sourceSlots())
 	if err != nil {
 		if errors.Is(err, fs.ErrPermission) {

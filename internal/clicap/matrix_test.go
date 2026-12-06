@@ -304,6 +304,8 @@ func TestMatrixIsTheSpecTable(t *testing.T) {
 		"grant.revoke":            {a, a, d, d, d},
 		"blackbox.inspect":        {n, a, n, n, n},
 		"ops.version":             {n, a, n, n, n},
+		"ops.blackbox":            {n, a, n, n, n},
+		"ops.coverage":            {n, a, n, n, n},
 		"code.run":                {d, a, d, d, d},
 		"code.types":              {d, a, d, d, d},
 		"code.replay":             {d, d, d, d, d},
