@@ -120,6 +120,11 @@ export async function configureBuilt(page, fixture, url) {
     const selected = [...new Set([...start, ...(saved.tick ?? [])])].filter((id) => !(saved.untick ?? []).includes(id));
     return route.fulfill({ response, json: { ...view, startingPoint: changes ? 'custom' : saved.startingPoint, basedOn: saved.startingPoint, custom: changes > 0, changes, selected } });
   });
+  // The saved-connection screen of the SQL Server form lists the servers it can use; none are saved in the fixtures.
+  await page.route('**/api/servers', async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    return route.fulfill({ json: { items: [] } });
+  });
   await page.route('**/api/local/open-folder', async (route) => route.fulfill({ json: { opened: true } }));
   const { stubWorld } = await import('../../../e2e/support/bbStatus.ts');
   const world = await stubWorld(page, kind, { ok: outcome === 'pass', reasonCode, plain });

@@ -23,6 +23,9 @@ export const screenFor = (id: StatusArea, key = `card:${id}`, view: View = 'deta
 export const button = (key: string, label: string, style?: Button['style'], screen?: Screen): Button => ({ key, label, style, screen });
 export const wholeButton = (id: WholeKind): Button => button('whole', T.whole, undefined, screenFor(id, 'whole', connectionView(id)));
 export const adminButton = button('admin', A.copyAdmin, 'primary');
+/** Redis or MongoDB on another server whose Blackbox does not report it: nothing is known and nothing is there to act on (DEV-12). */
+export const isNotKnown = (card: AreaCard, item: BlackboxItem, mode: Mode): boolean =>
+  !item.thisPc && (card.id === 'redis' || card.id === 'mongo') && mode === 'unknown' && !!card.help && !card.off;
 export const dbMode = (card: AreaCard, session?: SessionState): Mode => {
   if (!isDatabase(card.id)) return 'unknown';
   if (session?.db?.[card.id] === 'untested') return 'saved';
@@ -63,6 +66,7 @@ export function statusFacts(card: AreaCard, item: BlackboxItem, pc: ThisPc, mode
   const duration = longest === undefined ? undefined : longest >= 3600 ? `${Number((longest / 3600).toFixed(1))} hours` : longest >= 60 ? `${Number((longest / 60).toFixed(1))} minutes` : `${longest} seconds`;
   // Off by choice or never set up: one fact, the state, and nothing else to read (DEV-12).
   if (card.off && card.id !== 'recorder') return [[L.state, card.off === 'setup' ? A.stateNotSetUp : A.off]];
+  if (isNotKnown(card, item, mode)) return [[L.state, card.word]];
   const state = rec === 'on' ? A.recorderOn : rec === 'paused' ? T.pausedWord : rec === 'disk' ? T.stoppedDisk : rec === 'service' ? T.stoppedService : card.word;
   let pairs: [string, string | undefined][];
   switch (card.id) {
@@ -89,6 +93,7 @@ export function statusFacts(card: AreaCard, item: BlackboxItem, pc: ThisPc, mode
 
 export function detailButtons(card: AreaCard, item: BlackboxItem, pc: ThisPc, mode: Mode, recorder: RecorderMode, guided: boolean, next?: Next): Button[] {
   const { id } = card;
+  if (isNotKnown(card, item, mode)) return [];
   if (!item.thisPc) return [card.off === 'off' && id !== 'recorder' ? button('admin', A.copyRequest) : adminButton];
   if (next?.state === 'ok' && isDatabase(id)) return [wholeButton(id), button('done', T.done, 'primary')];
   if (id === 'tz') return [button('sub:tz', T.changeZone, 'primary', screenFor(id, 'sub:tz', 'tz'))];

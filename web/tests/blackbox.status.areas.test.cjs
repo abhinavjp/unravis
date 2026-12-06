@@ -197,7 +197,7 @@ test('DEV-12 another server: SQL off is grey with its optional reason, and the a
   for (const id of ['redis', 'mongo']) {
     assert.match(by(cards, id).word, /Not known from here/);
     assert.equal(by(cards, id).off, undefined);
-    assert.deepEqual(detailButtons(by(cards, id), it, pc(), dbMode(by(cards, id)), 'on', false).map((b) => [b.label, b.style]), [['Copy a note for the server admin', 'primary']]);
+    assert.deepEqual(detailButtons(by(cards, id), it, pc(), dbMode(by(cards, id)), 'on', false).map((b) => [b.label, b.style]), []); // nothing to act on, as in the prototype (DEV-12)
   }
   // A server whose recorder says nothing about SQL stays "Not known from here", and the headline names only what is off by choice.
   const silent = areaCards(item({ thisPc: false }, {}), pc(), when, 'UTC');
@@ -220,4 +220,38 @@ test('DEV-12 the admin note lists real problems only', () => {
 test('DEV-12 the new words pass the copy lint', () => {
   const { blackboxWholeCopyEntries } = loadTypeScript('src/lib/copy/blackboxWholeCopy.ts');
   assert.deepEqual(lintScreenStrings(blackboxWholeCopyEntries(), deck.terms), []);
+});
+
+// DEV-12: Redis or MongoDB on another server that is "not known from here" shows one State fact and no footer button.
+const detail = loadTypeScript('src/lib/blackboxDetail.ts');
+const detailOf = (id, it, p, session) => {
+  const card = areaCards(it, p, when, 'UTC', session).find((c) => c.id === id);
+  const mode = detail.dbMode(card, session);
+  return { card, buttons: detail.detailButtons(card, it, p, mode, 'on', false), facts: detail.statusFacts(card, it, p, mode, 'on', 'UTC', when, session ?? {}) };
+};
+
+test('DEV-12 another server: a not-known Redis or MongoDB card has one State fact and no buttons', () => {
+  for (const id of ['redis', 'mongo']) {
+    const { card, facts, buttons } = detailOf(id, item({ thisPc: false }), pc());
+    assert.ok(card.help);
+    assert.deepEqual(facts, [['State', card.word]]);
+    assert.match(card.word, /^Not known from here$/i);
+    assert.deepEqual(buttons, []);
+  }
+});
+
+test('DEV-12 another server: a refused Redis card still offers the admin button', () => {
+  const forced = { id: 'redis', title: 'Redis', tone: 'bad', word: 'Refused', sub: '', note: 'x', access: 'refused' };
+  assert.ok(detail.detailButtons(forced, item({ thisPc: false }), pc(), detail.dbMode(forced), 'on', false).some((b) => b.key === 'admin'));
+  assert.equal(detail.isNotKnown(forced, item({ thisPc: false }), detail.dbMode(forced)), false);
+});
+
+test('DEV-12 this PC cards are unchanged', () => {
+  const here = item({ thisPc: true });
+  for (const id of ['redis', 'mongo']) {
+    const { card, buttons } = detailOf(id, here, pc({ redisState: 'not-installed', mongoState: 'not-installed' }));
+    assert.equal(detail.isNotKnown(card, here, detail.dbMode(card)), false);
+    assert.ok(buttons.length > 0);
+    assert.ok(!buttons.some((b) => b.key === 'admin'));
+  }
 });
