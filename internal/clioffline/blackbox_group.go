@@ -35,6 +35,7 @@ var groupCopiers = map[string]func(src, dst *blackbox.Sample){
 	"logs":          func(s, d *blackbox.Sample) { d.Logs = s.Logs },
 	"http":          func(s, d *blackbox.Sample) { d.HTTP = s.HTTP },
 	"iis":           func(s, d *blackbox.Sample) { d.IIS = s.IIS },
+	"iisLog":        func(s, d *blackbox.Sample) { d.IISLog = s.IISLog },
 	"diskCpu":       func(s, d *blackbox.Sample) { d.DiskCPU = s.DiskCPU },
 	"sqlHost":       func(s, d *blackbox.Sample) { d.SQLHost = s.SQLHost },
 	"clr":           func(s, d *blackbox.Sample) { d.CLR = s.CLR },
@@ -92,11 +93,17 @@ type acc struct {
 	min, max, sum float64
 }
 
-// summarize gives count, min, max and mean per numeric figure. A figure that is absent from a sample, or is not a number (text,
-// true/false, a list), adds nothing for that sample: nothing is guessed or counted as 0.
-func summarize(samples []blackbox.Sample) ([]Figure, bool) {
-	figs := map[string]*acc{}
-	capped := false
+// summarizer adds up the numeric figures of samples that arrive in several batches (one hourly file at a time).
+type summarizer struct {
+	figs   map[string]*acc
+	capped bool
+}
+
+func newSummarizer() *summarizer { return &summarizer{figs: map[string]*acc{}} }
+
+// add takes the figures of a batch of samples. A figure that is absent from a sample, or is not a number (text, true/false, a list),
+// adds nothing for that sample: nothing is guessed or counted as 0.
+func (z *summarizer) add(samples []blackbox.Sample) {
 	for i := range samples {
 		raw, err := json.Marshal(samples[i])
 		if err != nil {
@@ -110,26 +117,37 @@ func summarize(samples []blackbox.Sample) ([]Figure, bool) {
 			delete(doc, k)
 		}
 		walkNumbers("", doc, func(name string, v float64) {
-			a := figs[name]
+			a := z.figs[name]
 			if a == nil {
-				if len(figs) >= maxFigures {
-					capped = true
+				if len(z.figs) >= maxFigures {
+					z.capped = true
 					return
 				}
 				a = &acc{min: math.Inf(1), max: math.Inf(-1)}
-				figs[name] = a
+				z.figs[name] = a
 			}
 			a.count++
 			a.sum += v
 			a.min, a.max = math.Min(a.min, v), math.Max(a.max, v)
 		})
 	}
-	out := make([]Figure, 0, len(figs))
-	for n, a := range figs {
+}
+
+// figures gives count, min, max and mean per numeric figure, sorted by name.
+func (z *summarizer) figures() []Figure {
+	out := make([]Figure, 0, len(z.figs))
+	for n, a := range z.figs {
 		out = append(out, Figure{Name: n, Count: a.count, Min: a.min, Max: a.max, Avg: a.sum / float64(a.count)})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
-	return out, capped
+	return out
+}
+
+// summarize gives count, min, max and mean per numeric figure of samples.
+func summarize(samples []blackbox.Sample) ([]Figure, bool) {
+	z := newSummarizer()
+	z.add(samples)
+	return z.figures(), z.capped
 }
 
 // walkNumbers visits every number in nested objects. Lists are skipped: their rows have no stable name.

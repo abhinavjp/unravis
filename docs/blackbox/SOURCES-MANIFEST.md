@@ -36,6 +36,7 @@ Blackbox finds where the logs of its server are and writes them to a small read-
 
 ## Rules for readers
 
+- The recorder's `iisLog` group (BL-798, BL-800) uses the same read of `applicationHost.config` (`iisLogLayoutOf` in `internal/blackbox/sources_discover.go`) to find the `W3SVC<id>` folders it reads, so the two cannot disagree. It skips sites with logging off and central log modes.
 - Use `dir` and `pattern` as they are. The pull lists one folder and does not go into sub-folders, so the IIS root `LogFiles` shows 0 files: the logs are in `W3SVC<id>` sub-folders, and each has its own entry.
 - Unknown fields and unknown kinds are ignored. A change a reader cannot ignore raises `schema`.
 - Treat the file as a hint: pull still checks the folder against its own allow list.

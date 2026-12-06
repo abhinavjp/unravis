@@ -177,6 +177,10 @@ var toolShapes = map[string]shape{
 		stable:    []string{"recordId", "id", "title", "created", "closed", "bytes", "imports", "ownKey", "keyLocked", "archived", "missing", "untrustedFolder", "envs", "sources", "history", "truncated", "note"},
 		hint:      "the oldest history lines are left out (the newest 100 are kept); the case fields themselves are complete",
 	},
+	"ops_blackbox": opsShape,
+	"ops_coverage": opsShape,
+	"ops_case":     opsShape,
+	"ops_audit":    opsShape,
 	"servers_list": {
 		rows:      "items",
 		untrusted: []string{"items[].name", "items[].host", "items[].minionIds[]", "items[].folders[].dirs[]"},

@@ -170,3 +170,41 @@ func TestUnprotectOfDamagedBytesIsBadData(t *testing.T) {
 		t.Fatalf("a good blob did not open: %v", err)
 	}
 }
+
+// A one-shot reader that never named the shared root takes the SAME machine-wide lock as the app that did: LockWaitShared forces the
+// Global name, and it excludes (and is excluded by) a Lock taken after SetSharedRoot.
+func TestLockWaitSharedUsesTheAppsGlobalName(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "cases", "abc")
+	if name, global := mutexNameFor(path, true); !global || !strings.HasPrefix(name, `Global\Unravis-`) {
+		t.Fatalf("forced lock = %s", name)
+	}
+	if forced, _ := mutexNameFor(path, true); func() bool { SetSharedRoot(root); defer SetSharedRoot(""); n, _ := mutexName(path); return n != forced }() {
+		t.Fatal("the forced name must equal the name the app computes with the shared root set")
+	}
+
+	// The reader (no shared root) holds it; the app (shared root set) must not get it.
+	release, err := LockWaitShared(context.Background(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	SetSharedRoot(root)
+	t.Cleanup(func() { SetSharedRoot("") })
+	done := make(chan error, 1)
+	go func() {
+		rel, _, err := lockFor(path, 150, false)
+		if err == nil {
+			rel()
+		}
+		done <- err
+	}()
+	if err := <-done; err == nil {
+		t.Fatal("the app's lock was granted while the reader held the machine-wide lock")
+	}
+	release()
+	rel, _, err := lockFor(path, 1000, false)
+	if err != nil {
+		t.Fatalf("after the release: %v", err)
+	}
+	rel()
+}

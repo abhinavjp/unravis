@@ -91,7 +91,7 @@ type SQLSample struct {
 	Tempdb     *bbsql.Tempdb
 	FileStats  []bbsql.FileStats
 	AG         []bbsql.AG
-	// Health is the bb:health payload (BL-790): deadlocks and long waits with their
+	// Health holds bb:deadlocks and legacy bb:health events with their
 	// own event times, oldest first. A sample's T is when they were read, not when
 	// they happened.
 	Health []bbsql.HealthEvent
@@ -100,6 +100,7 @@ type SQLSample struct {
 	// type, mode and status. Numbers and engine enums only.
 	Waiting []bbsql.Waiting
 	Locks   []bbsql.LockCount
+	QHashes []bbsql.QHash
 }
 
 // SQLReadReport is what one SQL read could and could not read.
@@ -396,6 +397,14 @@ var sqlKindDecoders = map[string]sqlKindDecoder{
 	"health": func(rows []byte, limit int, s *SQLSample) bool {
 		return decodeArrayRows(rows, limit, &s.Health, bbsql.ValidHealthEvent)
 	},
+	"deadlocks": func(rows []byte, limit int, s *SQLSample) bool {
+		return decodeArrayRows(rows, limit, &s.Health, func(e bbsql.HealthEvent) bool {
+			return e.Kind == bbsql.HealthDeadlock && bbsql.ValidHealthEvent(e)
+		})
+	},
+	"qhash": func(rows []byte, limit int, s *SQLSample) bool {
+		return decodeArrayRows(rows, limit, &s.QHashes, bbsql.ValidQHash)
+	},
 	"waiting": func(rows []byte, limit int, s *SQLSample) bool {
 		return everyRowHasExactly(rows, "waitType", "wtTasks", "wtMaxMs", "wtBlocked", "wtBlockers", "wtMaxBlockMs") &&
 			decodeArrayRows(rows, limit, &s.Waiting, bbsql.ValidWaiting)
@@ -440,7 +449,7 @@ func (s *FolderSource) OpenSQLFile(ctx context.Context, name string) (io.ReadClo
 		// A test access or another file system: it has no SQL folder to offer.
 		return nil, readErr(ReadNotFound, "No SQL samples are in that "+s.place()+".", fs.ErrNotExist)
 	}
-	sub := DirAccess{Dir: filepath.Join(da.Dir, SQLDataSubdir), Trusted: da.Trusted}
+	sub := DirAccess{Dir: filepath.Join(da.Dir, SQLDataSubdir), Trusted: da.Trusted, OpenFile: da.OpenFile}
 	f, err := openFileCtx(ctx, sub, name, s.sourceSlots())
 	if err != nil {
 		if errors.Is(err, fs.ErrPermission) {

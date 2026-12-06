@@ -81,7 +81,7 @@ ORDER BY health_time DESC /* unravis:bb:health */`
 const healthSource = "sys.dm_xe_session_targets AS t JOIN sys.dm_xe_sessions AS s ON s.address = t.event_session_address CROSS APPLY " +
 	lintHealthDerivedWord + " AS c CROSS APPLY c.d.nodes(N'/RingBufferTarget/event[@name=\"xml_deadlock_report\" or (@name=\"wait_info\" and data[@name=\"duration\"]/value>15000)]') AS x(n)"
 
-// HealthEvent is one bb:health payload entry: a fixed kind, the event's UTC time
+// HealthEvent is one bb:health or bb:deadlocks payload entry: a fixed kind, the event's UTC time
 // and a duration in ms (0 for a deadlock). Never event text.
 type HealthEvent struct {
 	Kind string    `json:"kind"`
@@ -106,7 +106,11 @@ var (
 // timestamps, so a reconnect cannot make a gap look like zero, and a repeat after
 // a restart is removed by the reader (it de-duplicates by kind and time).
 type healthSampler struct {
-	obs    Observation
+	obs Observation
+	healthCursor
+}
+
+type healthCursor struct {
 	cursor time.Time // zero until the first successful read
 }
 
@@ -122,19 +126,9 @@ func (s *healthSampler) Decode(rows []Row) (any, bool, error) {
 	if err != nil {
 		return nil, false, err
 	}
-	now := s.obs.Time
-	if now.IsZero() {
-		now = time.Now()
-	}
-	now = now.UTC()
-	since := s.cursor
-	if since.IsZero() {
-		since = now.Add(-healthFirstLookback)
-	}
-	var out []HealthEvent
-	latest := s.cursor
+	now := healthObservationTime(s.obs)
+	var events []HealthEvent
 	var oldest time.Time // time of the last (oldest) row kept, whatever its kind
-	seen := map[HealthEvent]bool{}
 	for _, r := range raw {
 		var kind string
 		switch r.Event {
@@ -159,36 +153,56 @@ func (s *healthSampler) Decode(rows []Row) (any, bool, error) {
 		} else if r.Ms <= healthLongWaitMs {
 			continue // not a long wait
 		}
-		if !t.After(since) || t.After(now.Add(healthFutureSlack)) {
+		events = append(events, HealthEvent{Kind: kind, T: t, Ms: r.Ms})
+	}
+	// The ring buffer reports truncation only when the oldest kept row is new.
+	truncated = truncated && oldest.After(s.since(now))
+	return s.filter(events, now), truncated, nil
+}
+
+func healthObservationTime(o Observation) time.Time {
+	if o.Time.IsZero() {
+		return time.Now().UTC()
+	}
+	return o.Time.UTC()
+}
+
+func (c healthCursor) since(now time.Time) time.Time {
+	if c.cursor.IsZero() {
+		return now.Add(-healthFirstLookback)
+	}
+	return c.cursor
+}
+
+// filter takes validated events in newest-first order and reuses their slice.
+// Time only advances after validation of the whole reply.
+func (c *healthCursor) filter(events []HealthEvent, now time.Time) any {
+	since, future := c.since(now), now.Add(healthFutureSlack)
+	latest := since
+	out := events[:0]
+	seen := make(map[HealthEvent]bool, len(events))
+	for _, e := range events {
+		if !e.T.After(since) || e.T.After(future) {
 			continue // already reported, too old for a first read, or dated in the future
 		}
-		e := HealthEvent{Kind: kind, T: t, Ms: r.Ms}
 		if seen[e] {
 			continue
 		}
 		seen[e] = true
 		out = append(out, e)
-		if t.After(latest) {
-			latest = t
+		if e.T.After(latest) {
+			latest = e.T
 		}
 	}
-	if latest.IsZero() {
-		// A first read that found nothing recent still sets the cursor to the
-		// lookback edge, so the next read does not look back again.
-		latest = since
-	}
-	s.cursor = latest
-	// The rows over the cap are the OLDEST ones. They matter only when the oldest
-	// row kept is itself still new: otherwise everything cut was already reported.
-	truncated = truncated && oldest.After(since)
+	c.cursor = latest
 	if len(out) == 0 {
-		return nil, truncated, nil // no new events is a real reading, not a sample
+		return nil
 	}
 	// Oldest first, the order the other series use.
 	for i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 {
 		out[i], out[j] = out[j], out[i]
 	}
-	return out, truncated, nil
+	return out
 }
 
 // healthEnabled switches the COLLECTION of bb:health. It is false: the statement

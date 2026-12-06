@@ -14,18 +14,20 @@ Out of scope (not chosen): grant file, always-on service, central pull.
 
 ## 2. Threat model, in one paragraph
 
-SYSTEM controls the box. No check inside Unravis can stop someone who already is SYSTEM from reading files or killing processes. So the real limit on the agent is **its Salt identity** (what Salt lets it run). Our controls do three things: (a) make the reader safe by construction (read-only, capped, scrubbed), (b) make sure the one thing SYSTEM cannot do by itself, unseal Unravis's saved logins, stays behind a rule, (c) give the other team a written requirement to limit the agent to `unravis.*` (section 9).
+SYSTEM controls the box. No check inside Unravis can stop someone who already is SYSTEM from reading files or killing processes. So the real limit on the agent is **its Salt identity** (what Salt lets it run). Our controls do three things: (a) make the reader safe by construction (read-only, capped, scrubbed), (b) put the one thing that touches Unravis's saved logins, a live read, behind one narrow Keeper operation with its own checks (section 6). SYSTEM can still call the Keeper, so section 6 and section 13 say plainly what that does and does not stop, (c) give the other team a written requirement to limit the agent to `unravis.*` (section 9).
 
 ## 3. Commands
 
 ```
 unravis ops blackbox  --from T --to T [--group NAME ...] [--events] [--summary] --json
-unravis ops audit     --source ID --from T --to T [--live] --json
-unravis ops case      list | show ID | series ID --from T --to T | events ID --from T --to T --json
+unravis ops audit     --from T --to T [--source NAME] [--kind K] [--include-text] --json   # recorded audit: events of the readable cases; --live is OPS-R4, not built
+unravis ops case      list | show ID | series ID --from T --to T [--bucket 1m|5m|15m|1h] | events ID --from T --to T [--include-text] --json   # list and show take no window
 unravis ops coverage  --json          # what is recorded, per type, with gaps (from BL-963 logic)
 ```
 
-Rules for every verb:
+`ops case list` and `ops case show ID` take **no window**: they return metadata only (id, kind, state, locked, and for a readable case its title, times and counts), read from the case files with no database opened, and are bounded by a row cap of 200 (a cut is partial, exit 7). They still write an audit line. `case series`, `case events` and recorded `audit` need the case database (opening it writes) and are not built.
+
+Rules for every verb that takes a window (every verb except `ops version`, `ops case list` and `ops case show`):
 
 - `--from` and `--to` are **required on the verbs that read rows over time**: `ops blackbox`, `ops audit`, `ops case series`, `ops case events`. UTC, RFC 3339 with `Z` or an offset. No zone: refused (exit 2). Answers are always UTC.
 - They are **not taken** (and refused as unknown flags) on `ops version`, `ops coverage`, `ops case list` and `ops case show`: those read no time-bound rows (coverage reports first and last record times itself). This is how the merged skeleton works (`NeedsWindow` per verb, PR 725).
@@ -60,31 +62,40 @@ Footprint budget (owner rule, 28 Nov): measure on a busy server with 5 concurren
 |---|---|---|---|
 | `ops blackbox` | Blackbox recording files (`manifest.json`, samples, events, dumps): extends `internal/clioffline` (BL-391) with group, window and event reads | no | no (files are plain; read-key only guards Blackbox's own HTTP) |
 | `ops coverage` | the same files; logic of `blackbox_get_coverage` (BL-963) | no | no |
-| `ops case` | the case store files | **unknown, test first (U2)** | sealed cases need the master key or the case key: a locked case answers `locked` and nothing else; the reader never asks for a key |
-| `ops audit` (recorded) | audit data already stored in cases and the history store | same as case | same as case |
-| `ops audit --live` | a live source (MongoDB, SQL) | no | **yes: the saved login. Section 6** |
+| `ops case` | the case store files of the **shared install** (see below); `list` and `show` read only the sealed manifests, no database; `series`, `events` and recorded `audit` read the events table of a case that is at rest, read only (`docs/ops/OPS-READER-CASE-DB-DESIGN.md`) | no | sealed cases need the master key or the case key: a locked case answers `locked` and nothing else; the reader never asks for a key |
+| `ops audit` (recorded) | the EVENTS of the readable cases of the shared install (never the history store: it holds saved connections; owner decision 2026-12-06) | no | same as case |
+| `ops audit --live` | a live source (MongoDB; SQL is not in R4) | no | **yes: the saved login. Section 6** |
+
+**Which cases `ops case` reads (owner decision 2026-12-06).** Only the cases of the **shared install**: the cases folder the installer set up (`C:\ProgramData\Unravis\cases` by default), never a path, a user or an environment variable from the caller. The folder is found the way the app and the key keeper find it (`internal/datadir`, `Resolve` with an empty environment and the ProgramData folder from Windows, not from the caller's environment): it counts only when it is the very folder the installer recorded under `HKLM\SOFTWARE\Unravis` and its owner and access list pass the trust check (`TrustInstalled`). No shared folder at all: `NOT_FOUND` (exit 5). A shared folder that is present but has no installer record or is not trusted: `PERMISSION_DENIED` (exit 4). The reader never falls back to a person's own per-user cases folder. Cases in the shared install are sealed for this PC with the machine-scope key (kind `dpapi`: readable by SYSTEM) or with the master key or a case key (answered `locked`).
 
 An answer never includes: host paths, addresses, keys, connection strings, case key text, ledger text, payloads that were not asked for. The field allow-list of the existing MCP tools is reused (`internal/mcp`), not re-invented.
 
-## 6. Live sources and the Keeper rule (LIVE-SOURCES A)
+## 6. Live sources and the Keeper rule (LIVE-SOURCES A, revised 2026-12-06 after the Opus review in `OPS-R4-REVIEW-RESULT.md`)
 
-Decision: the reader may use saved logins only for sources an admin marked **AI-readable**. Unmarked sources are denied. Read-only DB logins and API keys are required.
+Decision: the reader may use saved logins only for sources an admin marked **AI-readable**. Unmarked sources are denied. Read-only DB logins and API keys are required. The first draft of this section is replaced; the review found it false in places (see section 13).
 
-**The mark (policy).** A small policy file in the Keeper folder, ACL: Administrators and the Keeper account write; SYSTEM reads; nobody else. Content: a list of source ids that are AI-readable and, per source, the verbs allowed. Written only by an admin action (UI "Mark AI-readable" and the CLI twin `unravis sources mark-ai-readable`, both owner-only and audited). Unmarked is the default. The file is signed with the Keeper's own key so a copy from another machine is ignored.
+**Step 0, before anything else is built (OPS-R4a).** Today the Keeper's operations do not check who is calling: any SYSTEM process or interactive user can call `mongo.list`, `mongo.describe`, `audit.add`, `audit.payload` and `audit.record` and the write operations (`sql.save`, `sql.delete`, `bb.setKey`, `mongo.remember`). Fix, in `serveConn` before dispatch: a caller with SID `S-1-5-18` or in session 0 may use only an explicit allow-list: `ping`, `status` and the one R4 operation below. First confirm, by reading every client of the Keeper pipe, that none runs as SYSTEM today, and list what was checked. Tests that fail without the change.
 
-**The Keeper checks, in this order, and refuses on the first failure** (refusal is logged, never explained to the caller beyond the code):
+**One operation, not a verb list (OPS-R4b).** The Keeper gets ONE composite, **seatless** operation, `ops.read`: resolve the source, check, open, run one typed read, close. It has its own class (1 run and 1 waiter; it does not share the audit budget with people) and its own caps inside the Keeper: a limit of up to 5000 rows, an answer of up to 2 MiB and 60 s. The Keeper never takes query text. The caller names a **typed operation** from the fixed list the Keeper already builds its own pipelines for: analyze, requests, activity, breakdown, coverage, stats, slowest, rollup. Payload and record are never returned; schema and field names only when asked. Raw `find`, `aggregate` and `count` are **not** offered: a raw aggregate opens server-side JavaScript, reads of unmarked collections (`$lookup`, `$unionWith`), server introspection and cost. The MCP field allow-list is applied **inside the Keeper before streaming**, and the URL query string is dropped (a request record also carries user id, address and agent; the MCP shape has none of them).
 
-1. the caller's SID is `S-1-5-18` (SYSTEM), read from the pipe token (`Identify()`), not from an argument;
-2. the caller's process image is `unravis.exe` of the installed version, Authenticode-signed with the Unravis release key and hash-matching the install manifest;
-3. the source id is in the policy file;
-4. the requested verb is on the read-only list for that source type (MongoDB: `find`, `aggregate` without `$out`/`$merge`, `count`; SQL: only the fixed Blackbox/audit read queries, never free SQL);
-5. rate limit and concurrency of the existing `audit` class.
+**The mark (policy).** The mark is a Keeper operation, not an edited file. It refuses SYSTEM and session 0 and requires an elevated caller in an interactive session. The policy lives in the Keeper's sealed store with a generation number, and a read fails closed if it cannot be read whole. An entry binds a **fingerprint of the record**: the saved-link id, host, username and authSource, the database and the collection. Any mismatch reads as unmarked, so a saved link rewritten later is not read under an old mark. Unmarked is the default. UI "Mark AI-readable" and the CLI twin are owner-only and audited. An admin can roll the policy back; say so in the docs.
 
-**Where the secret goes.** Today the Keeper "never hands a secret back" except one narrow Blackbox hand-over. The safest way to meet LIVE-SOURCES A is to keep that rule: the reader asks the Keeper to **run the read** on the marked source (the Keeper already hosts audit reads, `AuditRouter`, `AddHeldSource`), and gets rows back, not a password. That means no unseal in the reader process at all, so a bug or a hostile SYSTEM process that is not the signed binary gets nothing.
+**The Keeper checks, in this order, and refuses on the first failure** (refusal is logged with a reason, and the caller gets only a bare `refused`):
 
-This differs in form from the words of the wizard ("unseal"), same intent. **Needs nachi's yes in the Opus review result** before building, because it adds Keeper operations (not a pipe ACL change, no new listener). If the review says the reader must unseal itself, the fallback is the in-memory one-time hand-over already used for SQL set-up (`sql.handover.*`), with the same SYSTEM + signed binary + marked source checks, plaintext only in the reader's memory, wiped on exit.
+0. the existing rate limit and audit budget (the code runs them first; this is the real order);
+1. the caller's **process SID = the pipe SID = `S-1-5-18`**, read from the tokens, never from an argument; the process handle is held through the whole check (no PID-reuse window);
+2. the image is the install path recorded in HKLM (a path pin), its hash matches the install manifest, and it is Authenticode-signed with the Unravis release key (signer pin); `WinVerifyTrust` runs only after the SID check, so the Keeper never parses a file from a non-SYSTEM caller;
+3. the source is marked and the record fingerprint matches;
+4. the operation is on the typed list for that source type;
+5. the login is read-only, checked with the existing privilege checks (`bbmongo/privileges.go`) on every read or with a short cache; a login that can write is refused.
 
-**What the policy cannot do** (state it plainly in the docs): a SYSTEM caller can copy `unravis.exe` to another place and run it, or read the Keeper process memory. Check 2 stops a casual unsigned caller, not a determined SYSTEM attacker. That is why read-only DB logins are required and why section 9 exists.
+**SQL is left out of R4.** The Keeper has no SQL audit or Blackbox read operation today (only fixed health checks), so "only fixed queries" describes code that does not exist. SQL comes back as its own slice once the statements are written into this spec, with bound parameters only.
+
+**Where the secret goes.** The Keeper runs the read and returns rows, never a password; no unseal happens in the reader. The hand-over fallback (`sql.handover.*`) is not used: it refuses session 0 and is minted from a person's session, so it cannot serve Salt, and it would put the plaintext login in a process the agent drives.
+
+**Auditing.** The R4 operation fails closed: no audit line, no read. The Keeper log gets a log-only `reason` field (check number, image path, hash, policy generation); refusals are folded so a stream of them cannot push older lines out; a request id appears in both logs (the ops-audit log and the Keeper log).
+
+**What the policy cannot do** (said plainly): the check stops an unsigned or casual caller. It does not stop a determined SYSTEM attacker: any local admin can become SYSTEM; debugger attach, injection into the signed process or rename-while-running defeat the image check; DLL search order is not verified; SYSTEM running as the Keeper's account can unseal its stores. That is why read-only DB logins are required and why section 9 exists. The identity check on a SYSTEM caller from a Salt-launched process is **unproven until the elevated spike has run** (`go test -count=1 -v -run SYSTEM ./tools/ops-spike/...`, needs nachi); R4b is built to that design and says "unverified" until then.
 
 ## 7. Scrubbing and untrusted text
 
@@ -134,8 +145,10 @@ Self-documenting: every command has Short, example and flag usage; every MCP too
 | OPS-R0 | Spike for U1 to U4: test code and a short result note. No product change | none |
 | OPS-R1 | `ops` group skeleton: window parsing, caps, job object, share-flag file open, envelope, exit codes, local hash-chained audit (OPS-09), scrub plus untrusted marking, `ops version` | Opus (audit log, caps) |
 | OPS-R2 | `ops blackbox` and `ops coverage` from files | Sonnet |
-| OPS-R3 | `ops case` and recorded `ops audit` (answer `locked` when sealed) | Sonnet |
-| OPS-R4 | Policy file, mark CLI, Keeper rule and live `ops audit --live` | **Opus security review before merge** |
+| OPS-R3 | `ops case list` and `show` (files only; PR 729) | Sonnet |
+| OPS-R3b | `ops case series`, `ops case events`, recorded `ops audit` (read-only database path; Opus review of that path before merge) | Sonnet + Opus review |
+| OPS-R4a | Keeper hole: in `serveConn`, SYSTEM and session 0 may call only ping, status and the R4 operation; list of clients checked; tests that fail without it | **Opus review before merge** |
+| OPS-R4b | The seatless composite operation `ops.read` with typed MongoDB reads, the fingerprint-bound mark (Keeper operation), the image check, log reason field, then `ops audit --live`. MongoDB first, SQL later | **Opus security review before merge** |
 | OPS-R5 | MCP tools and Code mode bindings, parity rows, self-documenting tests | Sonnet |
 | OPS-R6 | Salt module `unravis.*`, hostile-input tests, `SALT-AGENT-REQUIREMENT.md` (not deployed) | Opus (argument building) |
 | OPS-R7 | Footprint run on a busy server, 5 concurrent, largest window; live test through Salt on BG-SRV-UK-01 (read-only; any write step needs nachi's own message) | none |
@@ -147,7 +160,8 @@ All implementation runs on nachi's PC (DESKTOP-QQDVSD1) through the delegate and
 
 ## 13. Not done by this design (said plainly)
 
-- It does not stop a SYSTEM attacker who is not the agent. Only the Salt ACL does.
+- It does not stop a SYSTEM attacker who is not the agent. Only the Salt ACL does. Until R4a is merged, any SYSTEM process or interactive user can call the existing Keeper operations directly, writes included.
+- What SYSTEM can do even with R4: call the Keeper operations on its allow-list, run as the Keeper's account and unseal its stores, impersonate a signed-in user on the pipe, rewrite or roll back the policy, and delete both audit logs unless the Salt ACL stops it. Any local admin equals SYSTEM. Every interactive user can already read every saved source through the Keeper; the mark does not change that. "Salt `publisher_acl` is the only real limit" is correct.
 - It does not read a locked case.
 - It does not read a source nobody marked, even if the agent asks nicely.
 - It does not write, update, restart or grant anything.

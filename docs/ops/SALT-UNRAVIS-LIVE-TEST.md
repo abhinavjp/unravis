@@ -66,7 +66,7 @@ When an Unravis function runs, it returns one envelope as a JSON object with the
 | log_writable | `health` only. Whether the audit log was written |
 | reasons | `health` only. List of reasons for failure |
 
-If `ok` is false, Salt returns a failing exit code. Read `error.code` and `error.message`. The `not_supported` code is for non-Windows minions. Reader exit code 7 with valid JSON returns `ok=true` and `partial=true`. The reader uses 7 for both a capped answer and a busy reader. Read `untrusted_data` to tell them apart. [SALT-AGENT-REQUIREMENT, sections 7 and 8](SALT-AGENT-REQUIREMENT.md#7-error-codes-the-agent-may-see)
+If `ok` is false, Salt returns a failing exit code. Read `error.code` and `error.message`. The `not_supported` code is for non-Windows minions. With reader exit code 7, a JSON object with `ok=true` gives `ok=true` and `partial=true`. The reader puts details about caps in its own `meta` or `data`. If the JSON object lacks `ok=true`, or the output is invalid JSON or another JSON type, the module gives `ok=false`, `partial=false`, `exit_code=7`, and `error.code=reader_busy`. [SALT-AGENT-REQUIREMENT, section 7](SALT-AGENT-REQUIREMENT.md#7-error-codes-the-agent-may-see)
 
 ## 5. Test steps and pass/fail table
 
@@ -86,6 +86,7 @@ Use real UTC times near now for the window tests. The times below are examples.
 | 8 | `salt -t 300 BG-SRV-UK-01 unravis.version foo=1` | `ok=false`, `error.code=unknown_argument` | | |
 | 9 | `salt -t 300 BG-SRV-UK-01 unravis.blackbox from_utc=2026-12-06T10:00:00+01:00 to_utc=2026-12-06T11:00:00Z` | `ok=false`, `error.code=bad_window` | | |
 | 10 | `salt -t 300 BG-SRV-UK-01 unravis.case action=show case_id=123` | `ok=false`, `error.code=bad_value` because Salt passes a number | | |
+| 11 | Run `unravis.blackbox` as in step 4 while the reader is busy, or run `salt -t 300 BG-SRV-UK-01 unravis.case action=show case_id=MissingCase` with an unknown case ID | `ok=false`. Busy reader gives `error.code=reader_busy`. Unknown case ID gives `error.code=not_found`. | | |
 
 For normal case reads, use an ID that starts with a letter or quote a numeric-looking ID according to your Salt version's CLI rules.
 

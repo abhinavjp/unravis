@@ -50,9 +50,40 @@
       "items": {
         "$ref": "#/$defs/historyEntry"
       }
+    },
+    "links": {
+      "$ref": "#/$defs/links"
     }
   },
   "$defs": {
+    "links": {
+      "description": "Optional. Absent means no links. backlog ids are unique and sorted.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pr", "branch", "thread", "backlog"],
+      "properties": {
+        "pr": {
+          "type": ["integer", "null"],
+          "minimum": 1
+        },
+        "branch": {
+          "type": ["string", "null"],
+          "pattern": "\\S"
+        },
+        "thread": {
+          "type": ["string", "null"],
+          "pattern": "\\S"
+        },
+        "backlog": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9]*-[A-Z]*[0-9]+$"
+          }
+        }
+      }
+    },
     "stages": {
       "type": "object",
       "additionalProperties": false,
@@ -90,7 +121,7 @@
       "required": ["status", "gates", "updatedAt"],
       "properties": {
         "status": {
-          "enum": ["pending", "active", "passed", "not-needed", "invalidated"]
+          "enum": ["pending", "active", "passed", "not-needed", "skipped", "invalidated"]
         },
         "gates": {
           "type": "array",

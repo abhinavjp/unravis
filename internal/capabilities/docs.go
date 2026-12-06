@@ -19,6 +19,7 @@ var needDocs = []Need{
 	{ID: "blackbox", Text: "A Blackbox is saved in the app. Only an AI tool you run yourself on this PC can read it; an AI host with limited access cannot."},
 	{ID: "servers", Text: "A server is saved in the app (Servers), reached over SSH or through the Salt master. Only an AI tool you run yourself on this PC can read it; an AI host with limited access cannot. The tools only read: they never pull, copy or write on a server."},
 	{ID: "cases", Text: "The app can open its cases: if a master key is set it is unlocked, and a case sealed with its own key is unlocked in the app before cases_show can read it. Only an AI tool you run yourself on this PC can read them; an AI host with limited access cannot. The tools only read: they never make, close, archive, free, export or erase a case."},
+	{ID: "ops", Text: "The tools start the command line `unravis ops` that sits in the bin folder of this Unravis install and read this PC's own recording and case files, as the command line does. Only an AI tool you run yourself on this PC can use them; an AI host with limited access cannot. They only read, and they never return the text of a case or a recording."},
 }
 
 type toolDoc struct {
@@ -206,6 +207,26 @@ var toolDocs = map[string]toolDoc{
 		Limits:  []string{"the newest 100 history lines (truncated when older ones are left out)", "at most 30 Cases calls a minute, one at a time"},
 		Refuses: []string{"case keys, key endings, folder paths, archive files, ledger text, import content, retry lists and query text"},
 	},
+	"ops_blackbox": {
+		Summary: "Read this PC's Blackbox recording for a UTC window through the one-shot read-only reader (unravis ops blackbox): samples by group (cpu, memory, disk, network and more), gaps, a summary, or the event counts. Window at most 24 hours (7 with summary); coverage partial says a cap cut it; 12 calls a minute. No text of the recording.",
+		Needs:   []string{"app", "ops"},
+		Example: `{"from":"2026-12-06T09:00:00Z","to":"2026-12-06T10:00:00Z","groups":["cpu","memory"]}`,
+	},
+	"ops_coverage": {
+		Summary: "Say what this PC's Blackbox recorded in a UTC window, per data type: recorded or not, first and last record, lag, gaps and stale, through the one-shot read-only reader (unravis ops coverage). Window at most 24 hours; 12 calls a minute.",
+		Needs:   []string{"app", "ops"},
+		Example: `{"from":"2026-12-05T10:00:00Z","to":"2026-12-06T10:00:00Z"}`,
+	},
+	"ops_case": {
+		Summary: "Read the case files of this PC's shared install through the one-shot read-only reader (unravis ops case): list the cases, show one, count a case's events per bucket (series) or list them (events). Only a case sealed with the machine key can be read; others answer locked. A case the app has open answers case-in-use (partial); 12 calls a minute. No event text, keys or paths.",
+		Needs:   []string{"app", "ops"},
+		Example: `{"action":"list"}`,
+	},
+	"ops_audit": {
+		Summary: "Read the recorded audit through the one-shot read-only reader (unravis ops audit): the events of all readable cases of this PC's shared install in a UTC window, merged by time, with the outcome per case. Window at most 24 hours; the newest 20 cases; 12 calls a minute. No event text.",
+		Needs:   []string{"app", "ops"},
+		Example: `{"from":"2026-12-06T09:00:00Z","to":"2026-12-06T10:00:00Z"}`,
+	},
 }
 
 type cmdDoc struct {
@@ -233,6 +254,48 @@ var cmdDocs = map[string]cmdDoc{
 		Example: "unravis app stop",
 		Changes: "stops a headless app",
 		Refuses: []string{"an app that has a window: close it yourself"},
+	},
+	"ops blackbox": {
+		NoApp:   true,
+		Example: "unravis ops blackbox --from 2026-12-06T09:00:00Z --to 2026-12-06T10:00:00Z --group cpu --group memory --json",
+		Limits:  []string{"window of at most 24 hours (7 days with --summary), ending no later than now", "at most 5000 rows, 4 groups, 256 MiB read, 2 MiB printed and 60 seconds; a cap cuts the answer to partial with exit 7", "at most 2 readers at once on a host"},
+		Refuses: []string{"any folder path (the reader chooses the recording folder itself)", "message and process text unless --include-text, and then scrubbed and marked untrusted"},
+	},
+	"ops coverage": {
+		NoApp:   true,
+		Example: "unravis ops coverage --from 2026-12-06T09:00:00Z --to 2026-12-06T10:00:00Z --json",
+		Limits:  []string{"window of at most 24 hours, ending no later than now", "256 MiB read, 2 MiB printed and 60 seconds; a cap cuts the answer to partial with exit 7"},
+		Refuses: []string{"any folder path (the reader chooses the recording folder itself)"},
+	},
+	"ops case list": {
+		NoApp:   true,
+		Example: "unravis ops case list --json",
+		Limits:  []string{"at most 200 cases, newest first; a cap cuts the answer to partial with exit 7", "only the cases of the shared install (found from the installer record; no record is NOT_FOUND, an untrusted folder is refused)", "no window: it returns metadata only"},
+		Refuses: []string{"any folder path or key (the reader never asks for one)"},
+	},
+	"ops case show": {
+		NoApp:   true,
+		Example: "unravis ops case show 7q3x5l2m4n6o7p2q3r4s5t6u7v --json",
+		Limits:  []string{"the newest 100 history lines, event names only", "only the cases of the shared install (found from the installer record; no record is NOT_FOUND, an untrusted folder is refused)"},
+		Refuses: []string{"an id that is not 26 lowercase letters a to z and digits 2 to 7", "a locked case (master key or own key): it answers its id, kind and locked true with exit 4, and nothing else"},
+	},
+	"ops case series": {
+		NoApp:   true,
+		Example: "unravis ops case series 7q3x5l2m4n6o7p2q3r4s5t6u7v --from 2026-12-06T08:00:00Z --to 2026-12-06T10:00:00Z --bucket 15m --json",
+		Limits:  []string{"window of at most 24 hours, ending no later than now", "at most 5000 cells, 2 MiB printed and 60 seconds; the case folder lock is held for at most 15 seconds of the read", "a case that is in use is not read: partial answer, cap case-in-use, exit 7", "only a case sealed with the machine key (dpapi) is read"},
+		Refuses: []string{"any folder path or key (the reader never asks for one)", "a case sealed with the master key or its own key: it answers locked with exit 4", "free text: cells are counts and plain words"},
+	},
+	"ops case events": {
+		NoApp:   true,
+		Example: "unravis ops case events 7q3x5l2m4n6o7p2q3r4s5t6u7v --from 2026-12-06T09:00:00Z --to 2026-12-06T09:30:00Z --kind request --json",
+		Limits:  []string{"window of at most 24 hours, ending no later than now", "at most 5000 events, 2 MiB printed and 60 seconds; a cap gives partial and exit 7", "a case that is in use is not read: partial answer, cap case-in-use, exit 7", "only a case sealed with the machine key (dpapi) is read; its rows are only as trustworthy as the permissions of the cases folder"},
+		Refuses: []string{"any folder path or key (the reader never asks for one)", "a case sealed with the master key or its own key: it answers locked with exit 4", "host, attribute text, line numbers and paths unless --include-text, and then scrubbed and marked untrusted (line numbers never)"},
+	},
+	"ops audit": {
+		NoApp:   true,
+		Example: "unravis ops audit --from 2026-12-06T09:00:00Z --to 2026-12-06T10:00:00Z --json",
+		Limits:  []string{"window of at most 24 hours, ending no later than now", "the newest 20 readable cases of the shared install; at most 5000 events in all, 2 MiB printed and 60 seconds", "a case that is in use is listed in-use and not read: partial answer, exit 7", "recorded audit means the events of cases only"},
+		Refuses: []string{"any folder path or key (the reader never asks for one)", "the history store (it holds saved connections) and any live source: --live is not built", "cases sealed with the master key or their own key: listed as locked, never read"},
 	},
 	"ops version": {
 		Example: "unravis ops version -o json",
