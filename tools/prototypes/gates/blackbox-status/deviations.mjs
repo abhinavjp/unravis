@@ -40,8 +40,8 @@ export const deviations = [
   },
 
   {
-    id: 'DEV-18', approved: false,
-    note: 'Case screen on a phone (390 px): the built New case guide puts its own title, the three-step strip and the step heading above the Sources step, so the Save connection row starts below the first screen and has to be scrolled to. The prototype draws only the Sources step (the guide around it is not drawn), so its Save row is on the first screen. Only this one measurement differs; the Sources step itself (rail, tiles, Redis card, texts, sizes) matches.',
+    id: 'DEV-18', approved: true,
+    note: 'Case screen on a phone (390 px): the built New case guide puts its own title, the three-step strip and the step heading above the Sources step, so the Save connection row starts below the first screen and has to be scrolled to. The prototype draws only the Sources step (the guide around it is not drawn), so its Save row is on the first screen. Only this one measurement differs; the Sources step itself (rail, tiles, Redis card, texts, sizes) matches. Approved by nachi on 6 Dec 2026 08:16 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM5WrjxopvgLhaxZjACeVEY9): approved.',
     scope: (state) => state.screenId === 'case' && String(state.viewport) === '390',
     kinds: ['action row visible at 390'],
     pattern: /^\[true,false\]$/
