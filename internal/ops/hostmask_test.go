@@ -48,7 +48,7 @@ func TestUntrustedMaskedMasksThenMarksAndScrubs(t *testing.T) {
 	if !got.Untrusted {
 		t.Error("not marked")
 	}
-	for _, leak := range []string{"hunter2", `D:\secret`, "10.1.2.3"} {
+	for _, leak := range []string{"hunter2", `D:\secret`, "10.1.2.3"} { // winok: leak strings searched for in the answer text
 		if strings.Contains(got.Text, leak) {
 			t.Errorf("%q kept in %q", leak, got.Text)
 		}
