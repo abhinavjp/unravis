@@ -9,7 +9,7 @@
   import UpdateBanner from './components/UpdateBanner.svelte';
   import LivenessBanner from './components/LivenessBanner.svelte';
   import { liveness, startLivenessWatch } from './lib/liveness.svelte';
-  import { checkWhatsNewOnStart, openWhatsNew, refreshUpdateStatus, startUpdateWatch, updates, whatsNew } from './lib/updateState.svelte';
+  import { checkWhatsNewOnStart, noteAppVersion, openWhatsNew, refreshUpdateStatus, startUpdateWatch, updates, whatsNew } from './lib/updateState.svelte';
   import { loadNotes, normalizeVersion, parseableVersion } from './lib/updateNotes';
   import SubBar from './components/SubBar.svelte';
   import Landing from './components/Landing.svelte';
@@ -68,7 +68,8 @@
   });
   // Every 20 seconds while the page is visible, one light read of the app (its version), so a stopped or restarted app is noticed even
   // when nobody presses anything. Three lost requests in a row say the same sooner (liveness.svelte.ts).
-  $effect(() => { if (info) return startLivenessWatch(() => api.version()); });
+  // A changed version here means the app was updated under this page (an update applied while nobody watched): the page reloads onto it.
+  $effect(() => { if (info) return startLivenessWatch(async () => { const v = await api.version(); noteAppVersion(v.version, v.commit); return v; }); });
   // When the app answers again after a stop, the update bar's last answer is old: read it afresh instead of waiting up to ten minutes.
   let wasStopped = false;
   $effect(() => {
