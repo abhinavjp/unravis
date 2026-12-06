@@ -91,6 +91,9 @@ var matrix = []Row{
 	// OPS-R2: the two Blackbox verbs of the reader read the recording files of this server and print them; they change nothing.
 	{Op: "ops.blackbox", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
 	{Op: "ops.coverage", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
+	// OPS-R3: the two case verbs of the reader read the case FILES of the account that runs it (no database, no key, no write) and print them.
+	{Op: "ops.case.list", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
+	{Op: "ops.case.show", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
 	// BBM-1: the four read-only Blackbox tools (blackbox_get_status, blackbox_get_series, blackbox_get_events, blackbox_get_coverage) run on the unscoped MCP
 	// bridge: the stdio server of the person's own AI tool, Code Mode on that bridge, and (parity gap rows 33 to 35) the person's own
 	// command line ('unravis blackbox status | series | events | coverage'), which calls that same tool code on the owner's bridge. They are in no

@@ -29,6 +29,8 @@ operation connections.forget.plan | Says whether a saved connection of that kind
 operation connections.list | The connections the Unravis app has saved, by kind, name, host, port and user.
 operation doctor | Check this command line and its link to the running app: its version and place, the app program, and whethe...
 operation ops.blackbox | Read this server's Blackbox recording files for a UTC window of at most 24 hours (7 days with summary): one...
+operation ops.case.list | List the cases found in the case files of the account the reader runs as: id, kind, state and locked, and f...
+operation ops.case.show | Show one case by id: its state and whether it is locked, and for a readable case its title (untrusted), cre...
 operation ops.coverage | Say what this server's Blackbox has recorded in a UTC window of at most 24 hours, per data type (host_metri...
 operation ops.version | Say which version of the ops reader this is, its fixed caps and load limits, and the verbs it has.
 operation schema | List the operations, or describe one: its input, output and errors.
@@ -60,6 +62,8 @@ native connections.forget.plan | 01ab1a0fb71d514762842128f59c412c8d9a0112bb33409
 native connections.list | c04c816eaebe3c914b01ed2626868c18573c8ae8850fb84bede8c130d64fdbe5
 native doctor | 8656b12a8c6223df0aeee3634e7537113baa89cfabf12104d1eda673e7b04fa8
 native ops.blackbox | dee148ac7302f1251b5d78779db08d9f9259e91c795cfcbd99d2ce841792d9e6
+native ops.case.list | 93aeb878fce52fc0b33d0d091e99749451d4fb90eac17bf1d53332a6e7893b94
+native ops.case.show | 871a06eb1c2b413e1e61a13beecacf648c514593ca16bdc4b5fb767edc0860ea
 native ops.coverage | 4006c8c6b137c7d6b80d1650dd37f6cfe9e1cf26d2faeb60a08cbb76c12ba27d
 native ops.version | b0e926dca8be9e24516ad73e684be836c37cc83446c896983cfdd169e536c6b0
 native schema | 293b9d1c1e880399a7b7d6be6038a271a26c5a8fe865312135405588c879aeb1
@@ -99,6 +103,8 @@ schema connections.forget.plan | 01ab1a0fb71d514762842128f59c412c8d9a0112bb33409
 schema connections.list | c04c816eaebe3c914b01ed2626868c18573c8ae8850fb84bede8c130d64fdbe5
 schema doctor | 8656b12a8c6223df0aeee3634e7537113baa89cfabf12104d1eda673e7b04fa8
 schema ops.blackbox | dee148ac7302f1251b5d78779db08d9f9259e91c795cfcbd99d2ce841792d9e6
+schema ops.case.list | 93aeb878fce52fc0b33d0d091e99749451d4fb90eac17bf1d53332a6e7893b94
+schema ops.case.show | 871a06eb1c2b413e1e61a13beecacf648c514593ca16bdc4b5fb767edc0860ea
 schema ops.coverage | 4006c8c6b137c7d6b80d1650dd37f6cfe9e1cf26d2faeb60a08cbb76c12ba27d
 schema ops.version | b0e926dca8be9e24516ad73e684be836c37cc83446c896983cfdd169e536c6b0
 schema schema | 293b9d1c1e880399a7b7d6be6038a271a26c5a8fe865312135405588c879aeb1
@@ -145,6 +151,8 @@ matrix blackbox.inspect | gui=n/a human=allow auto=n/a mcp=n/a sandbox=n/a tool=
 matrix ops.version | gui=n/a human=allow auto=n/a mcp=n/a sandbox=n/a tool=
 matrix ops.blackbox | gui=n/a human=allow auto=n/a mcp=n/a sandbox=n/a tool=
 matrix ops.coverage | gui=n/a human=allow auto=n/a mcp=n/a sandbox=n/a tool=
+matrix ops.case.list | gui=n/a human=allow auto=n/a mcp=n/a sandbox=n/a tool=
+matrix ops.case.show | gui=n/a human=allow auto=n/a mcp=n/a sandbox=n/a tool=
 matrix blackbox.status | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix blackbox.series | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix blackbox.events | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
@@ -216,6 +224,8 @@ command connections.forget.plan | unravis connections forget
 command connections.list | unravis connections list
 command doctor | unravis doctor
 command ops.blackbox | unravis ops blackbox
+command ops.case.list | unravis ops case list
+command ops.case.show | unravis ops case show
 command ops.coverage | unravis ops coverage
 command ops.version | unravis ops version
 command schema | unravis schema

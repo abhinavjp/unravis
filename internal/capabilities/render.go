@@ -9,6 +9,9 @@ import (
 // tools (BL-951) took it to 157, so it is 160 now. The next tool should compact the list instead of raising this again.
 const MaxLLMSLines = 160
 
+// opsUsagePrefix starts the usage of every verb of the ops reader.
+const opsUsagePrefix = "unravis ops "
+
 // LLMS renders the short text for an AI client (the llms.txt convention: a title, a one-line quote, then plain sections). It is made
 // from the manifest and nothing else, always with LF line ends.
 func LLMS(m Manifest) string {
@@ -45,8 +48,23 @@ func LLMS(m Manifest) string {
 	line("")
 	line("## Command line (%d commands)", countCommands(m.CLI.Commands))
 	line("%s", m.CLI.Note)
+	// The ops reader has one line here, not one per verb: it is run by Salt on a server, and capabilities.json keeps every verb in full.
+	var opsVerbs []string
+	for _, c := range m.CLI.Commands {
+		if !c.Group && strings.HasPrefix(c.Usage, opsUsagePrefix) {
+			opsVerbs = append(opsVerbs, strings.TrimPrefix(c.Usage, opsUsagePrefix))
+		}
+	}
+	opsDone := false
 	for _, c := range m.CLI.Commands {
 		if c.Group {
+			continue
+		}
+		if strings.HasPrefix(c.Usage, opsUsagePrefix) {
+			if !opsDone {
+				opsDone = true
+				line("- unravis ops <verb> - the one-shot read-only reader that Salt runs on a server, one JSON answer each, a UTC --from and --to for the data verbs. Verbs: %s. Run unravis ops <verb> --help, or run unravis capabilities", strings.Join(opsVerbs, ", "))
+			}
 			continue
 		}
 		s := fmt.Sprintf("- %s - %s", c.Usage, c.Summary)

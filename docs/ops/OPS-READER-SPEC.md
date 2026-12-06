@@ -21,11 +21,13 @@ SYSTEM controls the box. No check inside Unravis can stop someone who already is
 ```
 unravis ops blackbox  --from T --to T [--group NAME ...] [--events] [--summary] --json
 unravis ops audit     --source ID --from T --to T [--live] --json
-unravis ops case      list | show ID | series ID --from T --to T | events ID --from T --to T --json
+unravis ops case      list | show ID | series ID --from T --to T | events ID --from T --to T --json   # list and show take no window; series and events are not built
 unravis ops coverage  --json          # what is recorded, per type, with gaps (from BL-963 logic)
 ```
 
-Rules for every verb:
+`ops case list` and `ops case show ID` take **no window**: they return metadata only (id, kind, state, locked, and for a readable case its title, times and counts), read from the case files with no database opened, and are bounded by a row cap of 200 (a cut is partial, exit 7). They still write an audit line. `case series`, `case events` and recorded `audit` need the case database (opening it writes) and are not built.
+
+Rules for every verb that takes a window (every verb except `ops version`, `ops case list` and `ops case show`):
 
 - `--from` and `--to` are **required on the verbs that read rows over time**: `ops blackbox`, `ops audit`, `ops case series`, `ops case events`. UTC, RFC 3339 with `Z` or an offset. No zone: refused (exit 2). Answers are always UTC.
 - They are **not taken** (and refused as unknown flags) on `ops version`, `ops coverage`, `ops case list` and `ops case show`: those read no time-bound rows (coverage reports first and last record times itself). This is how the merged skeleton works (`NeedsWindow` per verb, PR 725).
