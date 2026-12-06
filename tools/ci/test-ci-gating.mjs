@@ -1,15 +1,15 @@
 // Self-test for how .github/workflows/ci.yml skips jobs for a notes-only pull request (RV-CI-1, BL-461).
 // Run: node tools/ci/test-ci-gating.mjs
 //
-// The rule it holds in place: every job except `changes` (which decides) and the gates `build` and `linux-gates` (required checks, which
-// report a result on every run) needs `changes` and runs only when `needs.changes.outputs.code == 'true'`. A job added later without that line would run on a
-// docs-only pull request and cost Windows minutes for nothing. And the gate `build` must keep running when jobs are skipped
-// (`if: always()`) and must not be able to wait for a job that never starts. The file is read line by line (no YAML library in this repo's tools).
+// Every heavy job needs changes and respects both code and reuse. The required gates
+// always run and judge the results even if their upstream jobs were skipped.
+// The file is read line by line (no YAML library in this repo's tools).
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
+import { heavyJobs } from './tree-green.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 
@@ -39,9 +39,9 @@ export function readJobs(text) {
 }
 
 const GATES = ['build', 'linux-gates']
-const GATED = '${{ needs.changes.outputs.code == \'true\' }}'
+const GATED = "${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.reuse != 'true' }}"
 // The Go test jobs may also be skipped by the impact selection on a push to develop (run_go=false); the gates then expect "skipped" for them.
-const GATED_GO = '${{ needs.changes.outputs.code == \'true\' && needs.changes.outputs.run_go == \'true\' }}'
+const GATED_GO = GATED.replace(' &&', " && needs.changes.outputs.run_go == 'true' &&")
 const GO_JOBS = ['go-tests', 'go-race', 'linux-tests']
 
 // Names of the jobs that break the rule, with the reason.
@@ -131,20 +131,61 @@ for (const [job, env] of Object.entries(splitJobs)) {
   }
 }
 
-// Execute the real Bash verdict: every new result rejects failure, cancellation and unexpected skipping.
-const gateScript = ciText.match(/      - name: Every gate passed\r?\n        shell: bash\r?\n        run: \|\r?\n([\s\S]*?)(?=\n      # SAFETY NET)/)[1]
-  .split(/\r?\n/).map(l => l.replace(/^ {10}/, '')).join('\n')
-const baseEnv = { CHANGES: 'success', CODE: 'true', RUN_GO: 'true', WEB: 'success', GO_TESTS: 'success', GO_RACE: 'success', ...Object.fromEntries(Object.values(splitJobs).map(e => [e, 'success'])) }
-const cases = [[{}, true], [{ CODE: 'false', WEB: 'skipped', GO_TESTS: 'skipped', GO_RACE: 'skipped', ...Object.fromEntries(Object.values(splitJobs).map(e => [e, 'skipped'])) }, true], [{ RUN_GO: 'false', GO_TESTS: 'skipped', GO_RACE: 'skipped' }, true]]
-for (const env of Object.values(splitJobs)) for (const state of ['failure', 'cancelled', 'skipped', '']) cases.push([{ [env]: state }, false])
-for (const state of ['failure', 'cancelled', 'skipped', '']) cases.push([{ CHANGES: state }, false])
+// Execute the real Bash verdicts, including the extra job results used only for reuse.
 const bash = process.platform === 'win32' ? path.join(process.env.ProgramFiles ?? 'C:/Program Files', 'Git/bin/bash.exe') : 'bash'
-const script = cases.map(([overrides, pass], i) => {
-  const env = { ...baseEnv, ...overrides }
-  return `if (\n${Object.entries(env).map(([k, v]) => `${k}='${v}'`).join('\n')}\n${gateScript}\n); then actual=0; else actual=1; fi\n[ "$actual" = "${pass ? 0 : 1}" ] || { echo 'verdict case ${i} failed'; exit 1; }`
-}).join('\n')
-const verdict = spawnSync(bash, ['-s'], { input: script, encoding: 'utf8' })
-assert.equal(verdict.status, 0, `real gate result rules: ${verdict.error ?? ''}\n${verdict.stdout}\n${verdict.stderr}`)
+function testVerdict(text, step, normalJobs, goJobs, reuseSkippedJobs = [], reuseSuccessJobs = []) {
+  const lines = text.replaceAll('\r\n', '\n').split('\n')
+  const start = lines.indexOf(`      - name: ${step}`) + 3
+  const end = lines.findIndex((line, i) => i > start && line && !line.startsWith('          '))
+  const gateScript = lines.slice(start, end).map(l => l.replace(/^ {10}/, '')).join('\n')
+  const results = (jobs, value) => Object.fromEntries(jobs.map(job => [job, value]))
+  const passed = results([...normalJobs, ...goJobs], 'success')
+  const skipped = results([...normalJobs, ...goJobs], 'skipped')
+  const reuseSkipped = results([...normalJobs, ...goJobs, ...reuseSkippedJobs], 'skipped')
+  const reuse = { REUSE: 'true', ...reuseSkipped, ...results(reuseSuccessJobs, 'success') }
+  const baseEnv = { CHANGES: 'success', CODE: 'true', RUN_GO: 'true', REUSE: '',
+    ...passed, ...results([...reuseSkippedJobs, ...reuseSuccessJobs], 'success') }
+  const cases = [
+    [{}, true], [{ CODE: 'false', ...skipped }, true],
+    [{ RUN_GO: 'false', ...results(goJobs, 'skipped') }, true], [reuse, true],
+  ]
+  for (const job of ['CHANGES', ...Object.keys(passed)]) {
+    for (const state of ['failure', 'cancelled', 'skipped', '']) cases.push([{ [job]: state }, false])
+  }
+  for (const job of Object.keys(reuseSkipped)) {
+    for (const state of ['failure', 'cancelled', 'success', '']) cases.push([{ ...reuse, [job]: state }, false])
+  }
+  for (const job of [...reuseSkippedJobs, ...reuseSuccessJobs]) {
+    for (const state of ['failure', 'cancelled', 'skipped', '']) cases.push([{ [job]: state }, true])
+  }
+  for (const job of reuseSuccessJobs) {
+    for (const state of ['failure', 'cancelled', 'skipped', '']) cases.push([{ ...reuse, [job]: state }, false])
+  }
+  const script = cases.map(([overrides, pass], i) => {
+    const env = { ...baseEnv, ...overrides }
+    return `if (\n${Object.entries(env).map(([k, v]) => `${k}='${v}'`).join('\n')}\n${gateScript}\n); then actual=0; else actual=1; fi\n[ "$actual" = "${pass ? 0 : 1}" ] || { echo 'verdict case ${i} failed'; exit 1; }`
+  }).join('\n')
+  return spawnSync(bash, ['-s'], { input: script, encoding: 'utf8' })
+}
+const envName = job => job.toUpperCase().replaceAll('-', '_')
+const advisory = ['desktop-sidecar', 'linux-lint', 'linux-tests', 'powershell-syntax']
+const buildGo = GO_JOBS.filter(job => !advisory.includes(job))
+const buildVerdict = text => testVerdict(text, 'Every gate passed',
+  heavyJobs.filter(job => !advisory.includes(job) && !buildGo.includes(job)).map(envName),
+  buildGo.map(envName), advisory.map(envName), ['LINUX_GATES'])
+for (const verdict of [buildVerdict(ciText), testVerdict(ciText, 'Every Linux gate passed', ['LINT'], ['TESTS'])]) {
+  assert.equal(verdict.status, 0, `${verdict.error ?? ''}\n${verdict.stdout}\n${verdict.stderr}`)
+}
+for (const [from, to] of [
+  ['"desktop-sidecar=$DESKTOP_SIDECAR:skipped" ', ''],
+  ['"${extra[@]}"; do', '"${extra[@]}" "powershell-syntax=$POWERSHELL_SYNTAX:$want"; do'],
+]) {
+  const mutant = ciText.replace(from, to)
+  assert.notEqual(mutant, ciText)
+  const verdict = buildVerdict(mutant)
+  assert.equal(verdict.status, 1, from)
+  assert.match(verdict.stdout, /verdict case \d+ failed/, from)
+}
 
 // Also run the split-step and refresh guards wherever this existing CI wiring self-test runs.
 await import('./test-ci-package.mjs')
@@ -157,7 +198,7 @@ jobs:
     runs-on: x
   web:
     needs: changes
-    if: \${{ needs.changes.outputs.code == 'true' }}
+    if: ${GATED}
 ${extra}  build:
     needs: [changes, web]
     if: \${{ always() }}
