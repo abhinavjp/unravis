@@ -27,7 +27,7 @@ Test: `jobspike` with a helper exe built in the test. All below observed.
 
 | Check | Result |
 |---|---|
-| Job memory limit (256 MiB, a **commit** limit) | A child touching 400 MiB failed (exit 2). A Go stream with `debug.SetMemoryLimit` set below the limit stayed under it. R1 must set both: the job limit as the hard wall, the GC limit lower. |
+| Job memory limit (256 MiB, a **commit** limit) | A child touching 400 MiB failed ("out of memory"; exit 2, or 0xc00000fd when the Go crash handler hit the limit too). A Go stream with `debug.SetMemoryLimit` set below the limit stayed under it. R1 must set both: the job limit as the hard wall, the GC limit lower. |
 | Kill on close, job created by the reader for itself | **Does not kill the reader when the parent dies** (still running after the parent was killed). |
 | Parent watch (reader opens the parent PID with SYNCHRONIZE, waits, exits) | Reader exited within 34 ms of the parent's death. **R1 uses this.** |
 | Job created by the parent (Salt side) | Works (65 ms) but the reader cannot rely on its launcher doing it. |
