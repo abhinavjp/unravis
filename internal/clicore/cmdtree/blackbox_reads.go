@@ -88,8 +88,10 @@ var blackboxCoverageSpec = readSpec{op: "blackbox.coverage", use: "coverage [--i
 		"FIRST and LAST (the oldest and newest record, UTC), LAG (seconds since the newest record), GAPS (stretches with no record) and STALE (yes when the newest record is older than 5 minutes). " +
 		"In the overview a Blackbox has one row for its host metrics and one for SQL when it is recorded; its GAPS count the whole retained recording. FIRST and LAST of host metrics are exact; for the other types they are accurate to one bucket. " +
 		"A line under the table says what GAPS covers (the whole retained recording in the overview, the last 24 hours from the start of the recording in the detail), and another says when the read was cut short (truncated), because a type shown as not recorded may then be hidden by the cut. With -o json it prints the same data as the MCP tool blackbox_get_coverage " +
-		"(items[] with recordId, state, truncated, retainedFrom, newest, lagSeconds, gaps, gapsScope, stale and dataTypes[]; the coverage recordId names that one read)." +
-		bbExits + "\n\nExamples:\n  unravis blackbox coverage\n  unravis blackbox coverage --host UK-WEB-01\n  unravis blackbox coverage --id bb-0123456789abcdef01234567 -o json",
+		"(items[] with recordId, state, truncated, retainedFrom, newest, lagSeconds, gaps, gapsScope, stale, dataTypes[], sql and retention; the coverage recordId names that one read). " +
+		"Under each Blackbox the table prints two lines. SQL: the SQL rights verdict (sql in json: verdict ready, too-many-rights, needs-grant, denied, not-installed or not-reported, with state, code, failedAt, say and source) and a plain sentence; not-reported means a remote recorder's status page cannot tell, and the sentence names the read-only check to run on that host (unravis-blackbox sql-status --json). " +
+		"Keeps: how long the Blackbox keeps its recording (retention in json: keepDays, maxGB, bytes, earliest, targetFrom and limitedBy): the days and GB limits, the earliest record (UTC), and what limits it: age, size (the size cap cuts history short), recording-started or unknown; a limit the recorder did not report is left out." +
+		bbExits + "\n\nExamples:\n  unravis blackbox coverage\n  unravis blackbox coverage --host UK-WEB-01\n  unravis blackbox coverage --id bb-0123456789abcdef01234567 -o json\n  unravis blackbox coverage --host UK-WEB-01 -o json   (items[].sql is the SQL rights verdict, items[].retention the keep window)",
 	flags: []fieldFlag{{"id", "id", bbIDUsage, kString, false}, {"host", "host", bbHostUsage, kString, false}},
 	table: blackboxCoverageTable}
 
@@ -544,10 +546,12 @@ func blackboxCoverageTable(w io.Writer, data json.RawMessage) error {
 		Now               bbStamp `json:"now"`
 		StaleAfterSeconds int     `json:"staleAfterSeconds"`
 		Items             []struct {
-			ID        string `json:"id"`
-			Name      string `json:"name"`
-			GapsScope string `json:"gapsScope"`
-			Truncated bool   `json:"truncated"`
+			ID        string          `json:"id"`
+			Name      string          `json:"name"`
+			GapsScope string          `json:"gapsScope"`
+			Truncated bool            `json:"truncated"`
+			SQL       *bbCovSQL       `json:"sql"`
+			Retention *bbCovRetention `json:"retention"`
 			DataTypes []struct {
 				Type       string  `json:"type"`
 				Recorded   bool    `json:"recorded"`
@@ -570,10 +574,15 @@ func blackboxCoverageTable(w io.Writer, data json.RawMessage) error {
 	}
 	var rows [][]string
 	scopes, cut := map[string]bool{}, false
+	var verdicts []string // under the table: the SQL verdict and the retention window of each Blackbox
 	for _, it := range d.Items {
 		who := it.ID
 		if it.Name != "" {
 			who = it.Name + " (" + it.ID + ")"
+		}
+		if lines := bbCoverageLines(it.SQL, it.Retention); len(lines) > 0 {
+			verdicts = append(verdicts, "\n"+who+":")
+			verdicts = append(verdicts, lines...)
 		}
 		if it.GapsScope != "" {
 			scopes[it.GapsScope] = true
@@ -594,6 +603,11 @@ func blackboxCoverageTable(w io.Writer, data json.RawMessage) error {
 	if err := clicore.WriteTable(w, h, rows); err != nil {
 		return err
 	}
+	for _, l := range verdicts {
+		if err := writeLine(w, l); err != nil {
+			return err
+		}
+	}
 	// gapsScope: what the GAPS count covers. It is a note under the table, not a column, so the table stays narrow.
 	var scope []string
 	if scopes["retained"] {
@@ -611,6 +625,47 @@ func blackboxCoverageTable(w io.Writer, data json.RawMessage) error {
 		return writeLine(w, "The read was cut short (truncated): a data type shown as not recorded or stale may be hidden by the cut.")
 	}
 	return nil
+}
+
+// bbCovSQL and bbCovRetention are the parts of the coverage sql and retention objects the table prints.
+type bbCovSQL struct {
+	Verdict string `json:"verdict"`
+	Say     string `json:"say"`
+}
+
+type bbCovRetention struct {
+	KeepDays  *int     `json:"keepDays"`
+	MaxGB     *float64 `json:"maxGB"`
+	Earliest  bbStamp  `json:"earliest"`
+	LimitedBy string   `json:"limitedBy"`
+}
+
+// bbCoverageLines are the two lines printed under a Blackbox: "SQL: <verdict> - <say>" and "Keeps: <days> days, up to <GB> GB, earliest <UTC time>,
+// limited by <limitedBy>". A part the recorder did not report is left out of the Keeps line; a missing object prints no line.
+func bbCoverageLines(sql *bbCovSQL, ret *bbCovRetention) []string {
+	var out []string
+	if sql != nil && sql.Verdict != "" {
+		out = append(out, "SQL: "+sql.Verdict+" - "+sql.Say)
+	}
+	if ret != nil {
+		var parts []string
+		if ret.KeepDays != nil {
+			parts = append(parts, itoa(*ret.KeepDays)+" days")
+		}
+		if ret.MaxGB != nil {
+			parts = append(parts, "up to "+num2(*ret.MaxGB)+" GB")
+		}
+		if e := ret.Earliest.String(); e != "" {
+			parts = append(parts, "earliest "+e)
+		}
+		if ret.LimitedBy != "" {
+			parts = append(parts, "limited by "+ret.LimitedBy)
+		}
+		if len(parts) > 0 {
+			out = append(out, "Keeps: "+strings.Join(parts, ", "))
+		}
+	}
+	return out
 }
 
 func yesNo(b bool) string {
