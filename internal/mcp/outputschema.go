@@ -95,7 +95,7 @@ var stableTypes = map[string]map[string]any{
 		"recordId": jsonType("string"), "id": jsonType("string"), "title": jsonType("string"), "created": jsonType("string", "null"), "closed": jsonType("string", "null"),
 		"bytes": jsonType("integer"), "imports": jsonType("integer"), "ownKey": jsonType("boolean"), "keyLocked": jsonType("boolean"), "archived": jsonType("boolean"),
 		"missing": jsonType("boolean"), "untrustedFolder": jsonType("boolean"), "envs": jsonType("integer"), "sources": jsonType("integer"), "history": jsonType("array"),
-		"historyTruncated": jsonType("boolean"), "note": jsonType("string"),
+		"truncated": jsonType("boolean"), "note": jsonType("string"),
 	},
 	"servers_list":   {"items": jsonType("array"), "note": jsonType("string")},
 	"servers_browse": {"id": jsonType("string"), "machine": jsonType("string"), "dir": jsonType("string"), "files": jsonType("array"), "total": jsonType("integer"), "truncated": jsonType("boolean"), "note": jsonType("string")},

@@ -1194,7 +1194,7 @@
             "name": "offset",
             "type": "integer 0-999999999",
             "required": false,
-            "description": "First archived case to list; only with archived true; default 0"
+            "description": "How many cases to skip: of the archived list with archived true, of the other cases otherwise (at most 200 come back at a time, so use it when truncated is true); default 0"
           }
         ],
         "example": {
@@ -1202,7 +1202,7 @@
           "offset": 0
         },
         "limits": [
-          "at most 200 cases listed (total is the real count)",
+          "at most 200 cases at a time (total is the real count; offset pages on when truncated is true)",
           "archived cases come 50 to a page, from offset",
           "at most 30 Cases calls a minute, one at a time"
         ],
@@ -1232,7 +1232,7 @@
           "id": "aaaaaaaaaaaaaaaaaaaaaaaaab"
         },
         "limits": [
-          "at most 100 history lines",
+          "the newest 100 history lines (truncated when older ones are left out)",
           "at most 30 Cases calls a minute, one at a time"
         ],
         "refuses": [

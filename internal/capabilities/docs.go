@@ -196,14 +196,14 @@ var toolDocs = map[string]toolDoc{
 		Summary: "List the saved cases as the Cases home does: id, title, made and closed times in UTC, size, number of imports and flags (own key, key locked, archived, working copy missing, untrusted folder), with the erase notices. archived true lists the archived cases, 50 to a page.",
 		Needs:   []string{"app", "cases"},
 		Example: `{"archived":true,"offset":0}`,
-		Limits:  []string{"at most 200 cases listed (total is the real count)", "archived cases come 50 to a page, from offset", "at most 30 Cases calls a minute, one at a time"},
+		Limits:  []string{"at most 200 cases at a time (total is the real count; offset pages on when truncated is true)", "archived cases come 50 to a page, from offset", "at most 30 Cases calls a minute, one at a time"},
 		Refuses: []string{"case keys, key endings, folder paths, archive files, ledger text, import content and query text"},
 	},
 	"cases_show": {
 		Summary: "Show one case by id: made and closed times in UTC, size, imports, how many environments and source tags, and its history (made, closed, reopened and so on). A case whose own key is locked answers locked and no data.",
 		Needs:   []string{"app", "cases"},
 		Example: `{"id":"aaaaaaaaaaaaaaaaaaaaaaaaab"}`,
-		Limits:  []string{"at most 100 history lines", "at most 30 Cases calls a minute, one at a time"},
+		Limits:  []string{"the newest 100 history lines (truncated when older ones are left out)", "at most 30 Cases calls a minute, one at a time"},
 		Refuses: []string{"case keys, key endings, folder paths, archive files, ledger text, import content, retry lists and query text"},
 	},
 }

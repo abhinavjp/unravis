@@ -17,7 +17,7 @@
       "envs",
       "sources",
       "history",
-      "historyTruncated",
+      "truncated",
       "note"
     ]
   },
@@ -87,9 +87,6 @@
     "history": {
       "type": "array"
     },
-    "historyTruncated": {
-      "type": "boolean"
-    },
     "id": {
       "type": "string"
     },
@@ -129,6 +126,9 @@
     "tool": {
       "const": "cases_show",
       "type": "string"
+    },
+    "truncated": {
+      "type": "boolean"
     },
     "truncation": {
       "description": "null, or the account of rows dropped from the end of the list so the answer fits one response.",

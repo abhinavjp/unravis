@@ -87,7 +87,7 @@ func TestMCPCasesToolsOverTheRealDashboardHandler(t *testing.T) {
 	if s["id"] != string(a.ID) || s["title"] != "Payroll slowdown" || s["recordId"] != row["recordId"] {
 		t.Fatalf("show: %v", s)
 	}
-	for _, k := range []string{"envs", "sources", "imports", "bytes", "created", "ownKey", "history", "historyTruncated", "untrustedFolder"} {
+	for _, k := range []string{"envs", "sources", "imports", "bytes", "created", "ownKey", "history", "truncated", "untrustedFolder"} {
 		if _, has := s[k]; !has {
 			t.Errorf("show has no %s: %v", k, s)
 		}

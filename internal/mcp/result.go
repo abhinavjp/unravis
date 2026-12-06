@@ -174,8 +174,8 @@ var toolShapes = map[string]shape{
 	"cases_show": {
 		rows:      "history",
 		untrusted: []string{"title", "history[].kind"},
-		stable:    []string{"recordId", "id", "title", "created", "closed", "bytes", "imports", "ownKey", "keyLocked", "archived", "missing", "untrustedFolder", "envs", "sources", "history", "historyTruncated", "note"},
-		hint:      "the later history lines are left out; the case fields themselves are complete",
+		stable:    []string{"recordId", "id", "title", "created", "closed", "bytes", "imports", "ownKey", "keyLocked", "archived", "missing", "untrustedFolder", "envs", "sources", "history", "truncated", "note"},
+		hint:      "the oldest history lines are left out (the newest 100 are kept); the case fields themselves are complete",
 	},
 	"servers_list": {
 		rows:      "items",

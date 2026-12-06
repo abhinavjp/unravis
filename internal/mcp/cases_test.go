@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -196,7 +197,6 @@ func TestCsBadArgumentsAreRefusedBeforeAnyRequest(t *testing.T) {
 	f := newCsFake(t)
 	b := f.bridge()
 	for _, tc := range []struct{ tool, args string }{
-		{"cases_list", `{"offset":3}`},
 		{"cases_list", `{"archived":true,"offset":-1}`},
 		{"cases_list", `{"archived":true,"offset":1000000000}`},
 		{"cases_list", `{"archived":"yes"}`},
@@ -319,7 +319,7 @@ func TestCasesShowShowsCountsAndHistoryInUTC(t *testing.T) {
 	m := csRoundTrip(t, mustCall(t, f.bridge(), "cases_show", string(csShowArgs())))
 	for k, want := range map[string]any{
 		"id": csTestID, "recordId": "case:" + csTestID, "title": "Payroll slowdown", "created": "2026-12-01T06:30:00Z", "envs": float64(2), "sources": float64(5),
-		"imports": float64(3), "bytes": float64(4096), "ownKey": true, "historyTruncated": false,
+		"imports": float64(3), "bytes": float64(4096), "ownKey": true, "truncated": false,
 	} {
 		if m[k] != want {
 			t.Errorf("%s = %v, want %v", k, m[k], want)
@@ -356,10 +356,11 @@ func TestCaseRecordIDsAreStable(t *testing.T) {
 	}
 }
 
-func TestCasesShowHistoryIsCapped(t *testing.T) {
+func TestCasesShowHistoryKeepsTheNewestLinesAndSaysPartial(t *testing.T) {
+	const n = 150 // the store lists a history oldest first
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		hist := make([]any, 0, csMaxHistory+10)
-		for i := 0; i < csMaxHistory+10; i++ {
+		hist := make([]any, 0, n)
+		for i := 0; i < n; i++ {
 			hist = append(hist, map[string]any{"at": time.Date(2026, 12, 1, 0, 0, i, 0, time.UTC), "kind": "closed"})
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"id": csTestID, "title": "T", "created": "2026-12-01T00:00:00Z", "history": hist})
@@ -367,9 +368,58 @@ func TestCasesShowHistoryIsCapped(t *testing.T) {
 	defer srv.Close()
 	b := newBridge(fixed(srv.URL), srv.Client())
 	b.cs = &csLimit{}
-	m := csRoundTrip(t, mustCall(t, b, "cases_show", string(csShowArgs())))
-	if len(m["history"].([]any)) != csMaxHistory || m["historyTruncated"] != true {
-		t.Errorf("history %d truncated %v", len(m["history"].([]any)), m["historyTruncated"])
+	body, isErr := b.CallEnvelope(context.Background(), "cases_show", csShowArgs())
+	if isErr {
+		t.Fatalf("%s", body)
+	}
+	var m map[string]any
+	if err := json.Unmarshal(body, &m); err != nil {
+		t.Fatal(err)
+	}
+	h, _ := m["history"].([]any)
+	if len(h) != csMaxHistory || m["truncated"] != true || m["partial"] != true {
+		t.Fatalf("history %d truncated %v partial %v", len(h), m["truncated"], m["partial"])
+	}
+	// the newest 100 of 150 (seconds 50 to 149), still oldest first
+	if first, last := h[0].(map[string]any)["at"], h[len(h)-1].(map[string]any)["at"]; first != "2026-12-01T00:00:50Z" || last != "2026-12-01T00:02:29Z" {
+		t.Errorf("kept %v to %v, want the newest 100", first, last)
+	}
+	// a short history is complete
+	ok := csRoundTrip(t, mustCall(t, newCsFake(t).bridge(), "cases_show", string(csShowArgs())))
+	if ok["truncated"] != false {
+		t.Errorf("a short history says truncated: %v", ok["truncated"])
+	}
+}
+
+// The route answers every case that is not archived in one list; the tool pages it with offset, 200 at a time, and says when more follow.
+func TestCasesListPagesTheOpenCasesPastTwoHundred(t *testing.T) {
+	const total = csMaxCases + 60
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		cases := make([]any, 0, total)
+		for i := 0; i < total; i++ {
+			cases = append(cases, map[string]any{"id": csTestID, "title": "Case " + strconv.Itoa(i), "created": "2026-12-01T00:00:00Z"})
+		}
+		if r.URL.RawQuery != "" {
+			t.Errorf("an open list sends no query: %q", r.URL.RawQuery)
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"cases": cases, "archivedTotal": 0, "offset": 0, "pageSize": 50})
+	}))
+	defer srv.Close()
+	b := newBridge(fixed(srv.URL), srv.Client())
+	b.cs = &csLimit{}
+	first := csRoundTrip(t, mustCall(t, b, "cases_list", `{}`))
+	rows := first["cases"].([]any)
+	if len(rows) != csMaxCases || first["truncated"] != true || first["total"] != float64(total) || rows[0].(map[string]any)["title"] != "Case 0" {
+		t.Fatalf("first page: %d rows, truncated %v, total %v", len(rows), first["truncated"], first["total"])
+	}
+	second := csRoundTrip(t, mustCall(t, b, "cases_list", `{"offset":200}`))
+	rows = second["cases"].([]any)
+	if len(rows) != 60 || second["truncated"] != false || second["offset"] != float64(200) || rows[0].(map[string]any)["title"] != "Case 200" || rows[59].(map[string]any)["title"] != "Case 259" {
+		t.Fatalf("second page: %d rows, truncated %v, offset %v", len(rows), second["truncated"], second["offset"])
+	}
+	past := csRoundTrip(t, mustCall(t, b, "cases_list", `{"offset":999}`))
+	if len(past["cases"].([]any)) != 0 || past["truncated"] != false {
+		t.Errorf("past the end: %v", past)
 	}
 }
 

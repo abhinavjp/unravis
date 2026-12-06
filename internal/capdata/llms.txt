@@ -100,10 +100,10 @@ Names ending in * are required. Start with audit_get_guide, then audit_list_sour
   limits: one pull may take 512 MiB a file, 4 GiB and 2000 files in all; a plan over a limit is answered with fits false, not an error; at most 200 files and 100 skipped listed; at most 6 Servers calls a minute, one at a time. refuses: sign-in secrets, user names, host keys and recorder addresses
 - cases_list(archived, offset) - live - needs: app, cases
   List the saved cases as the Cases home does: id, title, made and closed times in UTC, size, number of imports and flags (own key, key locked, archived, working copy missing, untrusted folder), with the erase notices. archived true lists the archived cases, 50 to a page. example: {"archived":true,"offset":0}
-  limits: at most 200 cases listed (total is the real count); archived cases come 50 to a page, from offset; at most 30 Cases calls a minute, one at a time. refuses: case keys, key endings, folder paths, archive files, ledger text, import content and query text
+  limits: at most 200 cases at a time (total is the real count; offset pages on when truncated is true); archived cases come 50 to a page, from offset; at most 30 Cases calls a minute, one at a time. refuses: case keys, key endings, folder paths, archive files, ledger text, import content and query text
 - cases_show(id*) - live - needs: app, cases
   Show one case by id: made and closed times in UTC, size, imports, how many environments and source tags, and its history (made, closed, reopened and so on). A case whose own key is locked answers locked and no data. example: {"id":"aaaaaaaaaaaaaaaaaaaaaaaaab"}
-  limits: at most 100 history lines; at most 30 Cases calls a minute, one at a time. refuses: case keys, key endings, folder paths, archive files, ledger text, import content, retry lists and query text
+  limits: the newest 100 history lines (truncated when older ones are left out); at most 30 Cases calls a minute, one at a time. refuses: case keys, key endings, folder paths, archive files, ledger text, import content, retry lists and query text
 
 ## Command line (39 commands)
 unravis.exe in the bin folder of the install (it is on the PATH after setup) is the command line; the app itself is the unravis.exe one folder up. Add -o json for data, -o jsonl for long lists, --request FILE for a whole request as JSON. Most commands talk to the running app.
