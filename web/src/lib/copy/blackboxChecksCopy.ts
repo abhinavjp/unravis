@@ -31,8 +31,14 @@ export const CK_TEXT = {
   textSize: 'Longest text kept per query',
   textChars: (n: number): string => n + ' characters',
   recorderMore: 'More about this is below.',
+  textConsent: 'Query text can show what people searched for or typed. Unravis removes values, comments and anything that looks like a password. Table and column names still show.',
+  textConsentKeep: 'Keep query text',
+  textConsentCancel: 'Do not keep query text',
+  textKept: 'Query text is now recorded.',
+  textNeedsConsent: 'Press Keep query text under Text of the heaviest queries, or untick it, before you save.',
+  textOldRecorder: 'Update the recorder first. This recorder can only keep query text with the Deep starting point.',
+  textUntick: (days: number | null): string => (days === null ? 'Query text stops being recorded. Text already kept is removed.' : 'Query text stops being recorded. Text already kept stays until it is older than ' + days + ' days.'),
   heldNote: {
-    qtext: 'This one is changed in the Place a Blackbox pop-up. It cannot be changed here yet.',
     counters: 'The counters you name are changed in the Place a Blackbox pop-up. They cannot be changed here yet.'
   } as Record<string, string>,
   /** The status bar under the Open status panels. */

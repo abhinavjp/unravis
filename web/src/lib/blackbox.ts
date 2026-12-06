@@ -165,7 +165,7 @@ export interface ThisPc {
 export type RedisCredentialRequest = { user?: string; password: string } | { savedId: string }
 
 /** What the MongoDB "Save for the recorder" sends. The address is host and port only. The body goes up once and is never kept. */
-export interface MongoCredentialRequest { address: string; user: string; password: string; authDb?: string; acceptWide?: boolean }
+export interface MongoCredentialRequest { address?: string; user?: string; password?: string; authDb?: string; acceptWide?: boolean; /** A saved connection of the Mongo list: the server resolves it, so the password is never sent from the page. Not with a user, password or address. */ savedId?: string }
 
 /** The answer of Update the recorder. `updated` is false when the installed recorder already was the shipped one. */
 export interface UpdateAnswer {

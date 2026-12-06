@@ -55,6 +55,8 @@ export interface Selection {
   ticks: Record<string, boolean>;
   /** The longest query text kept, used only while Text of the heaviest queries is ticked. */
   textSize: number;
+  /** True once the person read the query text note and pressed "Keep query text". It is never read back from the recorder: every new session asks again. */
+  textConsent?: boolean;
 }
 
 export const CUSTOM = 'custom';
@@ -62,6 +64,14 @@ export const QUERY_TEXT_SIZES = [500, 1000, 2000, 4000] as const;
 export const DEFAULT_TEXT_SIZE = 1000;
 
 const QUERY_TEXT_ID = 'qtext';
+
+/**
+ * The request shape shared with the server work order (W7) for the record route and its twins:
+ *   confirmQueryText: true  sent only when Text of the heaviest queries is ticked and the person pressed "Keep query text";
+ *   textSize: 500 | 1000 | 2000 | 4000  sent with it (the server checks it against its own limits).
+ * Neither key is sent when the row is not ticked, so an older server sees today's request.
+ */
+export interface QueryTextRequest { confirmQueryText?: true; textSize?: number }
 const COST_RANK: Record<Cost, number> = { Light: 0, Medium: 1, Heavier: 2 };
 
 const choosable = (a: AreaCatalog): CatalogItem[] => a.items.filter((i) => i.kind !== 'always');
@@ -124,12 +134,31 @@ export function toggle(catalog: Catalog, area: Area, selection: Selection, id: s
   }
   const names = moved.map((m) => m.label).join(' and ');
   const message = moved.length === 0 ? '' : value ? 'Also ticked ' + names + ', which it needs.' : 'Also unticked ' + names + ', which needs it.';
-  return { selection: withTicks(catalog, area, selection, ticks), message };
+  // Ticking or unticking Text of the heaviest queries starts the consent over: the note is read again each time it is switched on.
+  const next = withTicks(catalog, area, selection, ticks);
+  return { selection: id === QUERY_TEXT_ID && area === 'sql' && selection.textConsent ? { ...next, textConsent: false } : next, message };
 }
 
 /** The query text size: one of the offered sizes, else the default. */
 export const withTextSize = (selection: Selection, size: number): Selection =>
   ({ ...selection, textSize: (QUERY_TEXT_SIZES as readonly number[]).includes(size) ? size : DEFAULT_TEXT_SIZE });
+
+/** The person read the query text note and pressed "Keep query text" (or took it back). */
+export const withTextConsent = (selection: Selection, given: boolean): Selection => ({ ...selection, textConsent: given });
+
+/** Text of the heaviest queries is ticked in the SQL picker. */
+export const queryTextTicked = (area: Area, selection: Selection): boolean => area === 'sql' && !!selection.ticks[QUERY_TEXT_ID];
+
+/** True while the row is ticked and the person has not yet pressed "Keep query text": Save must wait. */
+export const queryTextNeedsConsent = (area: Area, selection: Selection): boolean => queryTextTicked(area, selection) && !selection.textConsent;
+
+/** The two request keys to add to the record request: empty unless the row is ticked and consent was given. */
+export function queryTextRequest(area: Area, selection: Selection): QueryTextRequest {
+  return queryTextTicked(area, selection) && selection.textConsent ? { confirmQueryText: true, textSize: selection.textSize } : {};
+}
+
+/** The ids that stay shown-but-locked: Text of the heaviest queries is no longer one of them, whatever the screen passes in. */
+export const lockedIds = (held: readonly string[]): string[] => held.filter((id) => id !== QUERY_TEXT_ID);
 
 export interface CounterState { state: 'none' | 'some' | 'all'; on: number; total: number; /** "n of 13" */ label: string }
 
@@ -225,12 +254,20 @@ const recorderIdsOf = (item: CatalogItem): string[] => item.recorderIds ?? [item
  * What to save for this selection, as the area's own settings block (`sql`, `redis`, `mongo`) or, for the Recorder, `{ record, collectors }`.
  *
  * SQL: a selection equal to Standard, Everything or Deep is `{ profile }` only, so an older recorder keeps working. Deep with just Text of
- * the heaviest queries added keeps today's shape `{ profile: 'deep', queryText, queryTextMaxChars }`. Anything else is Custom:
+ * the heaviest queries added keeps today's shape `{ profile: 'deep', queryText, queryTextMaxChars }`. Text ticked on any other base keeps the
+ * person's own base (never relabelled as Deep): a set that adds only Text is `{ profile: <that set>, queryText, queryTextMaxChars }`. Anything else is Custom:
  * `{ profile, checks, hostCounters?, queryText?, queryTextMaxChars? }`, with `hostCounters` left out when all 13 are on and
  * query text kept out of `checks` (it is a flag, not a check). Redis and MongoDB write the profile and only the rows that differ from it,
  * the way the recorder reads them.
  */
-export function toRecorderSettings(catalog: Catalog, area: Area, selection: Selection): Record<string, unknown> {
+export function toRecorderSettings(catalog: Catalog, area: Area, selection: Selection, options: { textWasOn?: boolean } = {}): Record<string, unknown> {
+  const out = settingsFor(catalog, area, selection);
+  // Unticking text that was on writes `queryText: false`, so the recorder stops keeping it (and removes what it kept). Left out otherwise: an older recorder sees today's shape.
+  if (area === 'sql' && options.textWasOn && !selection.ticks[QUERY_TEXT_ID]) out.queryText = false;
+  return out;
+}
+
+function settingsFor(catalog: Catalog, area: Area, selection: Selection): Record<string, unknown> {
   const a = catalog.areas[area];
   const items = choosable(a);
   const on = (i: CatalogItem): boolean => !!selection.ticks[i.id];

@@ -1,13 +1,13 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import { counterState, QUERY_TEXT_SIZES, type Area, type Catalog, type CatalogItem, type Selection } from '../lib/blackboxChecks';
+  import { counterState, lockedIds, QUERY_TEXT_SIZES, type Area, type Catalog, type CatalogItem, type Selection } from '../lib/blackboxChecks';
   import type { PickAction, Tie } from '../lib/blackboxPicker';
   import { CK_TEXT as T } from '../lib/copy/blackboxChecksCopy';
   import { CAPTURE } from '../lib/copy/blackboxCaptureCopy';
 
-  let { catalog, area, selection, held, tie, onAction, extra, counters, counterLines }: {
+  let { catalog, area, selection, held, tie, onAction, onConsent, extra, counters, counterLines }: {
     catalog: Catalog; area: Area; selection: Selection; held: readonly string[]; tie?: Tie | null;
-    onAction: (action: PickAction) => void; extra?: Snippet<[CatalogItem]>; counters?: readonly string[];
+    onAction: (action: PickAction) => void; onConsent?: (given: boolean) => void; extra?: Snippet<[CatalogItem]>; counters?: readonly string[];
     counterLines: boolean;
   } = $props();
   const options = $derived(catalog.areas[area]);
@@ -64,7 +64,7 @@
   {@const live = on(item) && (item.id !== 'counters' || counterLines)}
   {@const sqlCounters = item.id === 'sqlHost' && counters ? catalog.areas.sql.items.filter((c) => c.kind === 'counter').map((c) => counters?.includes(c.id) ?? false) : undefined}
   {@const count = sqlCounters?.filter(Boolean).length ?? (live ? item.figures.length : 0)}
-  {@const isHeld = held.includes(item.id)}
+  {@const isHeld = lockedIds(held).includes(item.id)}
   <div class="wz-row" data-row={item.id}>
     {#if locked}
       <div class="wz-h lock">
@@ -89,6 +89,17 @@
           {#each QUERY_TEXT_SIZES as size (size)}<option value={size}>{T.textChars(size)}</option>{/each}
         </select>
       </div></div>
+      {#if selection.textConsent}
+        <p class="hint wz-extra" data-text-kept role="status">{T.textKept}</p>
+      {:else}
+        <div class="wz-extra" data-text-consent>
+          <p class="hint">{T.textConsent}</p>
+          <div class="pk-bar">
+            <button type="button" class="linkbtn" data-act="text-keep" data-key="text-keep" data-text-keep onclick={() => onConsent?.(true)}>{T.textConsentKeep}</button>
+            <button type="button" class="linkbtn" data-act="text-cancel" data-key="text-cancel" data-text-cancel onclick={() => onAction({ type: 'toggle', id: 'qtext', on: false })}>{T.textConsentCancel}</button>
+          </div>
+        </div>
+      {/if}
     {/if}
     {#if extra && !locked && on(item) && (item.id === 'logsCatalogue' || item.id === 'counters')}
       <div class="wz-extra">{@render extra(item)}</div>
