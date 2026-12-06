@@ -211,7 +211,7 @@ test('BBCK-1 Tick all and Untick all leave the checks alone', () => {
 test('BBCK-1 the live line counts what is ticked, with the heaviest ticked extra as the load', () => {
   assert.equal(m.liveLine(catalog, 'sql', sql('standard')), '13 of 13 Windows counters. 7 always-on checks. 0 extra checks. Load: Light.');
   assert.equal(m.liveLine(catalog, 'sql', sql('everything')), '13 of 13 Windows counters. 7 always-on checks. 14 extra checks. Load: Medium.');
-  assert.equal(m.liveLine(catalog, 'sql', sql('deep')), '13 of 13 Windows counters. 7 always-on checks. 15 extra checks. Load: Heavier.');
+  assert.equal(m.liveLine(catalog, 'sql', sql('deep')), '13 of 13 Windows counters. 7 always-on checks. 16 extra checks. Load: Heavier.');
   const one = tick('sql', m.untickAll(catalog, 'sql', sql('standard')), 'latches', true).selection;
   assert.equal(m.liveLine(catalog, 'sql', one), '0 of 13 Windows counters. 7 always-on checks. 1 extra check. Load: Light.');
   assert.equal(m.liveLine(catalog, 'redis', m.selectionFor(catalog, 'redis', 'standard')), '');
