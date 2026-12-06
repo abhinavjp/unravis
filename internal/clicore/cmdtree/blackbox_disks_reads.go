@@ -10,8 +10,8 @@ import (
 	"api-audit-explorer/internal/clicore"
 )
 
-// FID-22: which drives and shares the Disk space card of the Blackbox on this PC watches. 'blackbox disks' reads the saved choice, the drives
-// of this PC and the recorder's own rows, and 'blackbox disks plan' says what a choice would do. They run the tool code of the MCP bridge
+// FID-22: 'blackbox disks get' reads the saved Disk space choice, the local drives and the recorder's rows.
+// 'blackbox disks plan' says what a choice would do. They run the tool code of the MCP bridge
 // (blackbox_get_disks, blackbox_plan_disks), so the call limit (6 a minute, one at a time, shared with the other Blackbox verbs) and the
 // checks of the arguments are the ones of that code and are checked there, not here.
 //
@@ -24,7 +24,7 @@ const bbdExits = "\n\nExit codes: 0 done; 2 a flag or value is wrong (a missing 
 	"4 not allowed (for example the case is locked); 6 stopped or timed out; 1 an internal error. " +
 	"With -o json a failure prints an envelope whose error.code is the name (INVALID_ARGUMENT, UPSTREAM_UNAVAILABLE, OWNER_BUSY and so on), and the exit code is the number above."
 
-var blackboxDisksGetSpec = readSpec{op: "blackbox.disks.get", use: "disks", short: "Which drives and shares the Disk space card watches, and how each one reads (a live read)",
+var blackboxDisksGetSpec = readSpec{op: "blackbox.disks.get", use: "get", short: "Which drives and shares the Disk space card watches, and how each one reads (a live read)",
 	long: "Reads which drives and shares the Disk space card of the Blackbox on this PC watches: the saved choice, the local drives of this PC, and the rows the recorder reports for each watched drive or path. " +
 		"Read only. It reads the Blackbox installed on this PC only. At most 6 Blackbox calls a minute are allowed, one at a time. " +
 		"Give the same arguments as one JSON object with --request FILE (or - for the input); there are none.\n\n" +
@@ -33,7 +33,7 @@ var blackboxDisksGetSpec = readSpec{op: "blackbox.disks.get", use: "disks", shor
 		"Then one row per watched drive or path: WHERE is the drive letter or the path; KIND is fixed, removable, network, optical, other, share or folder; " +
 		"STATE is ok, waiting (a read is running or has not answered yet: never an error, the last good reading is kept), unreachable (Windows said no; the reason follows) or skipped (never read); FREE is the last good reading with its age. " +
 		"With -o json it prints the same data as the MCP tool blackbox_get_disks." +
-		bbdExits + "\n\nExamples:\n  unravis blackbox disks\n  unravis blackbox disks -o json",
+		bbdExits + "\n\nExamples:\n  unravis blackbox disks get\n  unravis blackbox disks get -o json",
 	table: blackboxDisksGetTable}
 
 var blackboxDisksPlanSpec = readSpec{op: "blackbox.disks.plan", use: "plan --mode MODE [--letter L] [--share PATH] [--check]", short: "Say what a choice of drives and shares would do (a plan: nothing is written)",
@@ -48,7 +48,7 @@ var blackboxDisksPlanSpec = readSpec{op: "blackbox.disks.plan", use: "plan --mod
 		bbdExits + "\n\nExamples:\n  unravis blackbox disks plan --mode recording\n  unravis blackbox disks plan --mode selected --letter E --share \\\\fileserver\\backups\n  unravis blackbox disks plan --mode all --share D:\\Archive --check -o json",
 	flags: []fieldFlag{{"mode", "mode", "recording (only the recording drive), all (every fixed drive) or selected (the recording drive plus --letter)", kString, true},
 		{"letter", "letters", "a drive letter to watch, only with --mode selected (repeat for more); the recording drive is always watched", kStrings, false},
-		{"share", "shares", `a full path to watch, in any mode, such as \\fileserver\backups or D:\Archive (repeat for more); at most 16 drives and paths together`, kStrings, false},
+		{"share", "shares", `a full path to a share or local folder, such as \\fileserver\backups, in any mode (repeat for more); at most 16 drives and paths together`, kStrings, false},
 		{"check", "check", "also read each new share, on the app's side; it never waits, so run the command again while STATE is waiting", kBool, false}},
 	table: blackboxDisksPlanTable}
 
@@ -260,9 +260,10 @@ func blackboxDisksPlanTable(w io.Writer, data json.RawMessage) error {
 	return writeLine(w, "Nothing was written. Make the change in the Blackbox page of the Unravis app.")
 }
 
-// addBlackboxDisks adds 'blackbox disks' (the read) and 'blackbox disks plan' to the blackbox group.
+// addBlackboxDisks adds the 'blackbox disks' group with its get and plan commands.
 func (st *state) addBlackboxDisks(group *cobra.Command) {
-	get := blackboxDisksGetSpec.command(st)
-	get.AddCommand(blackboxDisksPlanSpec.command(st))
-	group.AddCommand(get)
+	disks := &cobra.Command{Use: "disks", Short: "Which drives and shares the Disk space card watches", Args: cobra.NoArgs,
+		RunE: func(c *cobra.Command, _ []string) error { return st.groupHelp(c) }}
+	disks.AddCommand(blackboxDisksGetSpec.command(st), blackboxDisksPlanSpec.command(st))
+	group.AddCommand(disks)
 }

@@ -9,7 +9,7 @@ import (
 	"github.com/spf13/pflag"
 )
 
-// FID-22: 'blackbox disks' and 'blackbox disks plan' are self-documenting like every Blackbox read, and their tables say what they show.
+// FID-22: 'blackbox disks get' and 'blackbox disks plan' explain their output in their help.
 func TestFID22DisksHelpIsSelfDocumenting(t *testing.T) {
 	for _, sp := range blackboxDisksSpecs() {
 		cmd := sp.command(&state{})

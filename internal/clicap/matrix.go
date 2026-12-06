@@ -100,8 +100,8 @@ var matrix = []Row{
 	{Op: "blackbox.items", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "blackbox.record.get", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "blackbox.record.plan", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
-	// FID-22: which drives and shares the Disk space card watches (blackbox_get_disks, blackbox_plan_disks), the same way. The plan only
-	// plans; saving the choice is blackbox.disks.set, a window-only write.
+	// FID-22: 'unravis blackbox disks get' and 'unravis blackbox disks plan' run the corresponding MCP tools on the owner's bridge.
+	// Saving the choice is blackbox.disks.set, a window-only write.
 	{Op: "blackbox.disks.get", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "blackbox.disks.plan", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	// BBCK-8: the Open status cards (blackbox_get_status with the headline and the eight cards), the fix script of a card

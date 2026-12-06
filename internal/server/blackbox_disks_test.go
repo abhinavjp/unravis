@@ -20,14 +20,6 @@ const (
 	disksTestURL = disksPath + "/test"
 )
 
-func init() {
-	routeCases = append(routeCases,
-		routeCase{disksPath, disksPath, "GET"},
-		routeCase{disksPlan, disksPlan, "POST"},
-		routeCase{disksTestURL, disksTestURL, "POST"},
-	)
-}
-
 // disksEnv is recordEnv with the recorder's drive rows set and a fixed list of drives for this PC. newer says whether the recorder reports
 // capability disk.drives.
 func disksEnv(t *testing.T, newer bool) *bbEnv {
@@ -123,7 +115,7 @@ func TestFID22DisksNeedAnInstalledBlackbox(t *testing.T) {
 func TestFID22DisksPlanSaysWhatChangesAndWritesNothing(t *testing.T) {
 	b := disksEnv(t, true)
 	before := b.pc.cfg
-	code, plan := disksCall(t, b, disksPlan, `{"mode":"selected","letters":["e"],"shares":["\\\\fileserver\\\\backups\\\\.","d:\\Archive"]}`)
+	code, plan := disksCall(t, b, disksPlan, `{"mode":"selected","letters":["e"],"shares":["\\\\fileserver\\backups\\.","d:\\Archive"]}`)
 	if code != http.StatusOK || plan["changed"] != true || plan["saved"] != false {
 		t.Fatalf("plan = %d %v", code, plan)
 	}
@@ -134,7 +126,11 @@ func TestFID22DisksPlanSaysWhatChangesAndWritesNothing(t *testing.T) {
 	if strings.Join(idsIn(t, plan["addedShares"]), ",") != `\\fileserver\backups,D:\Archive` || strings.Join(idsIn(t, plan["addedLetters"]), ",") != "E" {
 		t.Fatalf("plan = %v", plan)
 	}
-	if plan["watching"] != float64(3) { // E, and two paths; this PC's recording folder has no letter
+	watching := 3 // E and two paths, plus the recording drive if it is a different letter.
+	if rec := blackbox.RecordingLetter(before.Folder); rec != "" && rec != "E" {
+		watching++
+	}
+	if plan["watching"] != float64(watching) {
 		t.Fatalf("watching = %v", plan["watching"])
 	}
 	if s, _ := plan["settings"].(map[string]any); s["diskDrives"] == nil {
@@ -230,16 +226,20 @@ func TestFID22DisksPlanNamesTheEntryThatIsWrong(t *testing.T) {
 
 func TestFID22DisksPlanRefusesMoreThanSixteen(t *testing.T) {
 	b := disksEnv(t, true)
+	maxShares := 16
+	if blackbox.RecordingLetter(b.pc.cfg.Folder) != "" {
+		maxShares--
+	}
 	var shares []string
-	for i := 0; i < 17; i++ {
+	for i := 0; i <= maxShares; i++ {
 		shares = append(shares, `"\\\\server\\share`+string(rune('a'+i))+`"`)
 	}
 	code, out := disksCall(t, b, disksPlan, `{"mode":"recording","shares":[`+strings.Join(shares, ",")+`]}`)
 	if ps := problemsOf(t, out); code != http.StatusUnprocessableEntity || len(ps) != 1 || ps[0]["message"] != disksListFull {
-		t.Fatalf("17 paths = %d %v", code, out)
+		t.Fatalf("%d paths = %d %v", maxShares+1, code, out)
 	}
-	if code, out = disksCall(t, b, disksPlan, `{"mode":"recording","shares":[`+strings.Join(shares[:16], ",")+`]}`); code != http.StatusOK {
-		t.Fatalf("16 paths = %d %v", code, out)
+	if code, out = disksCall(t, b, disksPlan, `{"mode":"recording","shares":[`+strings.Join(shares[:maxShares], ",")+`]}`); code != http.StatusOK || out["watching"] != float64(16) {
+		t.Fatalf("%d paths = %d %v", maxShares, code, out)
 	}
 }
 

@@ -67,9 +67,6 @@ const (
 	bbrOpItems bbrOp = iota + 1
 	bbrOpGet
 	bbrOpPlan
-	// FID-22: the Disk space picker's reads (blackbox_disks.go).
-	bbrOpDisksGet
-	bbrOpDisksPlan
 )
 
 // bbrAreaUse says how an operation takes the area: in the query, optional or required, or not at all (the plan carries it in its body).
@@ -81,16 +78,16 @@ const (
 	bbrAreaRequired
 )
 
-// bbrOps is the whole allow-list of these tools. A route not in this table cannot be reached.
-var bbrOps = map[bbrOp]struct {
+type bbrRouteSpec struct {
 	method, suffix string
 	area           bbrAreaUse
-}{
-	bbrOpItems:     {http.MethodGet, "/items", bbrAreaOptional},
-	bbrOpGet:       {http.MethodGet, "/this-pc/record", bbrAreaRequired},
-	bbrOpPlan:      {http.MethodPost, "/this-pc/record/plan", bbrAreaNone},
-	bbrOpDisksGet:  {http.MethodGet, "/this-pc/disks", bbrAreaNone},
-	bbrOpDisksPlan: {http.MethodPost, "/this-pc/disks/plan", bbrAreaNone},
+}
+
+// bbrOps is the route allow-list for the record tools.
+var bbrOps = map[bbrOp]bbrRouteSpec{
+	bbrOpItems: {http.MethodGet, "/items", bbrAreaOptional},
+	bbrOpGet:   {http.MethodGet, "/this-pc/record", bbrAreaRequired},
+	bbrOpPlan:  {http.MethodPost, "/this-pc/record/plan", bbrAreaNone},
 }
 
 func bbrArea(area string) error {
@@ -107,6 +104,10 @@ func bbrPath(op bbrOp, area string) (string, error) {
 	if !ok {
 		return "", coded(CodeInternal, "Blackbox operation is not allowed")
 	}
+	return blackboxLocalPath(spec, area)
+}
+
+func blackboxLocalPath(spec bbrRouteSpec, area string) (string, error) {
 	switch {
 	case spec.area == bbrAreaNone && area != "", spec.area == bbrAreaRequired && area == "":
 		return "", coded(CodeInternal, "Blackbox operation is not allowed")

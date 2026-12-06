@@ -31,7 +31,7 @@ var blackboxRouteMap = map[string]string{
 	"GET /api/blackbox/items":                "blackbox.items",       // 'unravis blackbox items' (blackbox_list_items): BBCK-7
 	"GET /api/blackbox/this-pc/record":       "blackbox.record.get",  // 'unravis blackbox record get' (blackbox_get_record): BBCK-7
 	"POST /api/blackbox/this-pc/record/plan": "blackbox.record.plan", // 'unravis blackbox record set' (blackbox_set_record): says what a change would do, writes nothing
-	"GET /api/blackbox/this-pc/disks":        "blackbox.disks.get",   // 'unravis blackbox disks' (blackbox_get_disks): FID-22, also carries the drives of this PC (GET .../drives)
+	"GET /api/blackbox/this-pc/disks":        "blackbox.disks.get",   // 'unravis blackbox disks get' (blackbox_get_disks): FID-22, also carries the drives of this PC (GET .../drives)
 	"POST /api/blackbox/this-pc/disks/plan":  "blackbox.disks.plan",  // 'unravis blackbox disks plan' (blackbox_plan_disks): says what a choice would do, writes nothing
 }
 

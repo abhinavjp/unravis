@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"regexp"
 	"strings"
 	"time"
@@ -201,11 +202,27 @@ func bbdFailure(_ int, body []byte) error {
 	return bbrFailure(0, body)
 }
 
-func (b *Bridge) bbdRequest(ctx context.Context, op bbrOp, input, out any) error {
+type bbdOp int
+
+const (
+	bbdOpGet bbdOp = iota + 1
+	bbdOpPlan
+)
+
+var bbdOps = map[bbdOp]bbrRouteSpec{
+	bbdOpGet:  {http.MethodGet, "/this-pc/disks", bbrAreaNone},
+	bbdOpPlan: {http.MethodPost, "/this-pc/disks/plan", bbrAreaNone},
+}
+
+func (b *Bridge) bbdRequest(ctx context.Context, op bbdOp, input, out any) error {
 	if err := b.bbScopeCheck(); err != nil {
 		return err
 	}
-	path, err := bbrPath(op, "")
+	spec, ok := bbdOps[op]
+	if !ok {
+		return coded(CodeInternal, "Blackbox operation is not allowed")
+	}
+	path, err := blackboxLocalPath(spec, "")
 	if err != nil {
 		return err
 	}
@@ -220,7 +237,7 @@ func (b *Bridge) bbdRequest(ctx context.Context, op bbrOp, input, out any) error
 		return err
 	}
 	defer release()
-	return b.sendWith(ctx, bbrOps[op].method, path, payload, out, bbdFailure)
+	return b.sendWith(ctx, spec.method, path, payload, out, bbdFailure)
 }
 
 // ---- the tools ----
@@ -231,7 +248,7 @@ func (b *Bridge) blackboxGetDisks(ctx context.Context, raw json.RawMessage) (any
 		return nil, err
 	}
 	var in bbdStateIn
-	if err := b.bbdRequest(ctx, bbrOpDisksGet, nil, &in); err != nil {
+	if err := b.bbdRequest(ctx, bbdOpGet, nil, &in); err != nil {
 		return nil, err
 	}
 	drives := []BlackboxDiskDrive{}
@@ -290,7 +307,7 @@ func (b *Bridge) blackboxPlanDisks(ctx context.Context, raw json.RawMessage) (an
 	}
 	body := bbdPlanBody{Mode: args.Mode, Letters: nonNilStrings(args.Letters), Shares: nonNilStrings(args.Shares), Check: args.Check}
 	var in bbdPlanIn
-	if err := b.bbdRequest(ctx, bbrOpDisksPlan, body, &in); err != nil {
+	if err := b.bbdRequest(ctx, bbdOpPlan, body, &in); err != nil {
 		return nil, err
 	}
 	after := cleanDisksSelection(in.After)
@@ -342,7 +359,7 @@ func blackboxDisksTools() []map[string]any {
 			object(map[string]any{
 				"mode":    map[string]any{"type": "string", "enum": modes, "description": "recording: only the recording drive. all: every fixed drive, including one added later. selected: the recording drive plus letters."},
 				"letters": map[string]any{"type": "array", "maxItems": bbdMaxDrives, "uniqueItems": true, "description": "Drive letters to watch, only with mode selected; the recording drive is always watched, listed or not.", "items": map[string]any{"type": "string", "pattern": bbdLetterPattern.String()}},
-				"shares":  map[string]any{"type": "array", "maxItems": bbdMaxPaths, "description": "Full paths of shares or folders to watch, in any mode: \\\\fileserver\\backups, or a folder on a drive such as E:\\Archive. At most 16 drives and paths together, the recording drive counted.", "items": map[string]any{"type": "string", "maxLength": bbdMaxPath * 2}},
+				"shares":  map[string]any{"type": "array", "maxItems": bbdMaxPaths, "description": "Full paths to shares or local folders in any mode, such as \\\\fileserver\\backups. At most 16 drives and paths together, counting the recording drive.", "items": map[string]any{"type": "string", "maxLength": bbdMaxPath * 2}},
 				"check":   map[string]any{"type": "boolean", "description": "Also start a read of each new share. It never waits: waiting means a read is still running, so call again. The read signs in to that server as the Unravis program's Windows account."},
 			}, "mode")},
 	}

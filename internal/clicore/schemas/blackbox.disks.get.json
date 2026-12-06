@@ -13,5 +13,5 @@
     "note": {"type": "string"}},
     "$defs": {"selection": {"type": "object", "properties": {"mode": {"enum": ["recording", "all", "selected"]}, "letters": {"type": "array", "items": {"type": "string"}}, "shares": {"type": "array", "items": {"type": "string"}}}}}},
   "errors": ["INVALID_ARGUMENT", "OWNER_BUSY", "UPSTREAM_UNAVAILABLE", "CASE_LOCKED", "ENDPOINT_UNAVAILABLE", "APP_NOT_RUNNING", "UPDATE_IN_PROGRESS", "ENDPOINT_UNTRUSTED", "VERSION_INCOMPATIBLE", "RESULT_TOO_LARGE", "CANCELED", "TIMEOUT"],
-  "examples": [{"command": "unravis blackbox disks"}, {"command": "unravis blackbox disks -o json"}]
+  "examples": [{"command": "unravis blackbox disks get"}, {"command": "unravis blackbox disks get -o json"}]
 }

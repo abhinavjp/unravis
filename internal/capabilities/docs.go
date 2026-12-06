@@ -304,9 +304,9 @@ var cmdDocs = map[string]cmdDoc{
 		Limits:  []string{"a plan only: nothing is written, with or without --yes (without it the exit code is 6)", "at most 60 ticks and 60 unticks", "at most 6 Blackbox calls a minute, one at a time"},
 		Refuses: []string{"writing the settings: that is made in the Blackbox page of the app", "switching on query text (qtext) without --confirm-query-text, and the SQL password"},
 	},
-	"blackbox disks": {
+	"blackbox disks get": {
 		Needs:   []string{"blackbox"},
-		Example: "unravis blackbox disks -o json",
+		Example: "unravis blackbox disks get -o json",
 		Limits:  []string{"reads the Blackbox installed on this PC only", "at most 6 Blackbox calls a minute, one at a time"},
 		Refuses: []string{"settings of a recorder on another PC, read keys, folders and network addresses"},
 	},

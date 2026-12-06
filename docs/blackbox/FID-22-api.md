@@ -168,12 +168,12 @@ The picker may keep its own copy of the path rules for typing as you go (the pro
 
 | UI | CLI | MCP | Code Mode |
 |---|---|---|---|
-| GET disks | `unravis blackbox disks` (op `blackbox.disks.get`) | `blackbox_get_disks` | `unravis.blackbox_get_disks()` |
+| GET disks | `unravis blackbox disks get` (op `blackbox.disks.get`) | `blackbox_get_disks` | `unravis.blackbox_get_disks()` |
 | POST disks/plan | `unravis blackbox disks plan --mode M [--letter L] [--share P] [--check]` (op `blackbox.disks.plan`) | `blackbox_plan_disks` | `unravis.blackbox_plan_disks({...})` |
 | POST disks/test | `... disks plan --check` | `blackbox_plan_disks` with `check: true` | the same |
 | POST disks (save) | none: window only (`blackbox.disks.set`, closed to every other surface) | none | none |
 
-There is no separate `blackbox_list_drives`: the get tool carries the drives of this PC. The generated Code Mode names follow the tool names (`unravis.<tool>`), not the `blackbox.disks.get()` spelling of the contract note.
+The get tool includes the local drives. Code Mode uses the generated `unravis.<tool>` names.
 
 ## 8. What the screen must not do
 

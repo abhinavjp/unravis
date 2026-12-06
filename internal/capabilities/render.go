@@ -34,10 +34,16 @@ func LLMS(m Manifest) string {
 	line("Server: %s %s (%s). %s", m.MCP.Command, strings.Join(m.MCP.Args, " "), m.MCP.Transport, m.MCP.Note)
 	line("Names ending in * are required. Start with audit_get_guide, then audit_list_sources.")
 	for _, t := range m.MCP.Tools {
-		line("- %s(%s) - %s - needs: %s", t.Name, argList(t.Args), t.Data, needList(t.Needs))
-		// The example shares the summary line: with 23 tools, a line each for the two kept the text within MaxLLMSLines.
+		heading := fmt.Sprintf("- %s(%s) - %s - needs: %s", t.Name, argList(t.Args), t.Data, needList(t.Needs))
+		extra := limitsAndRefuses(t.Limits, t.Refuses)
+		// Keep the two new Disk space entries within MaxLLMSLines without dropping their details.
+		if t.Name == "blackbox_get_disks" || t.Name == "blackbox_plan_disks" {
+			line("%s. %s example: %s %s", heading, t.Summary, string(t.Example), extra)
+			continue
+		}
+		line("%s", heading)
 		line("  %s example: %s", t.Summary, string(t.Example))
-		if extra := limitsAndRefuses(t.Limits, t.Refuses); extra != "" {
+		if extra != "" {
 			line("  %s", extra)
 		}
 	}
