@@ -27,3 +27,6 @@ Order of work: rejected items and DEV-12 first, then the Opus judgments, then th
 - DEV-12 prototype approved: FID-11 is built. Multi-drive Disk space prototype approved: FID-22 is built, as an extension of the existing volume read (not a new collector).
 - Both prototype copies are merged into the main prototype first, then built as UI + CLI + MCP + Code Mode.
 - No rc is cut or enabled. The attestation is regenerated from the final gate run on the new build and the prototype. PR 693 is merged only when that gate is clean.
+
+## 7 Dec 2026: final gate run on the merged tree
+Full run 8 (10056 states, two phases) on the merged tree (develop with PRs 723 and 730-733 merged in): PASS 10056, FAIL 0, MISSING 0, UNREPRODUCIBLE 0, uncovered 0, caps 0, tooling errors 0, picture 7884 checked / 0 fail / 2172 skipped (those are covered by approved deviations). Structural result and the approved deviations accepted (scope: cmsg_0154i2a1DFEjyop1DCimMhQMQqjf64ept8P6or6MrgwK7d). Attestation regenerated. Strikes D-2026-12-04-1 and D-2026-12-06-1 closed. Run 7 died on a Windows local-port shortage (EADDRINUSE); the gate now retries a request up to six times before it counts as a tooling error.

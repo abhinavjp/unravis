@@ -3,8 +3,8 @@ id: D-2026-12-06-1
 date: 2026-12-06
 screen: blackbox-status
 cause: plain-helpers-not-hub
-status: open
-check-added: tools/prototypes/attest.mjs (checkPackets), docs/prototypes/fidelity/PACKET-TEMPLATE.md; hub job 104771
+status: closed
+check-added: tools/prototypes/attest.mjs
 ---
 
 # Implementation done by plain in-session helpers instead of the delegate / hub-delegate skills
@@ -28,3 +28,6 @@ The routes packet is rerun as a hub job. The four finished packets are not rewri
 - `docs/prototypes/fidelity/PACKET-TEMPLATE.md` is the brief header every packet starts from and asks for the hub job id up front.
 
 Close this strike when the check is merged and referenced in `check-added`.
+
+## Closed (7 Dec 2026)
+The packets check (checkPackets in tools/prototypes/attest.mjs) and docs/prototypes/fidelity/PACKET-TEMPLATE.md are in this branch (hub job 104771). The attestation was written with every packet row passing that check (a hub job, or a lapse plus a hub review job).

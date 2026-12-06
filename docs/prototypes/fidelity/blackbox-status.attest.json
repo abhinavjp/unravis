@@ -1,0 +1,62 @@
+{
+  "slug": "blackbox-status",
+  "prototypeSha256": "f91fd4423ae4cf72724e198829483644219377efc7fc206607acb25321777381",
+  "builtTreeHash": "99bc9c35182b7a08e728e76a1fc4332b1264f2dbff6f716a7209d10441b262e1",
+  "generatedAt": "2026-12-06T22:44:45.079Z",
+  "gate": {
+    "states": 10056,
+    "pass": 10056,
+    "fail": 0,
+    "missing": 0,
+    "unreproducible": 0,
+    "uncoveredControls": 0,
+    "capsHit": 0,
+    "verdictsMatches": 2172,
+    "verdictsStructural": 7884,
+    "verdictsTotal": 10056
+  },
+  "deviations": [
+    {
+      "id": "DEV-1",
+      "note": "The host row keeps its existing \"More about this recorder\" fold (Apply, Snapshot, Remove, Charts, Diagnostics and the other recorder tools). Removing the fold would take those tools out of the app. Approved by nachi on 5 Dec 2026 22:00 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM8FzYR3D5dqB7ZuoSQxZmw2): keep the fold, update the prototype. The prototype now draws the fold with the recorder tools as inert buttons; opened in the app, the fold shows the existing recorder panel (status facts, the connections list and the saved-connection pickers), which the status prototype does not redraw.",
+      "approved": true,
+      "states": 1208
+    },
+    {
+      "id": "DEV-7",
+      "note": "Another server: a Blackbox on another server reports its SQL state and disk, but not Redis or MongoDB. The prototype says \"Not found on this server\", \"Refused\" or \"No answer\" for them. The built card says \"Not known from here\", because saying more would be untrue. SQL \"off\" is shown as \"Off\" with \"This Blackbox reports SQL as off.\" A Blackbox on another server also does not report its \"stop below N% free\" floor, so the disk note says only \"63% free.\" The same holds for the account the recorder runs as, the drive letter on the disk screen (it says \"Not named by the recorder\", because the recorder does not send it) and the free percentage (\"Not read\"), and the folder, which the built screen shows as the shared path this PC reaches it by. Approved by nachi on 5 Dec 2026 22:00 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM8FzYR3D5dqB7ZuoSQxZmw2): approved.",
+      "approved": true,
+      "states": 264
+    },
+    {
+      "id": "DEV-13",
+      "note": "Box sizes on another server that follow DEV-7’s shorter or longer words (\"Not known from here\" is wider than \"Not found on this server\", and the Redis and MongoDB lines wrap differently). It covers only the sizes of the chip, the card line, the card top, the headline, the detail box, the help box and the pop-up body, only on another server. Colours, fonts and order are never covered. Decided by Opus under nachi’s \"Opus decides\" of 5 Dec 2026 22:00 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM8FzYR3D5dqB7ZuoSQxZmw2); narrowed from the earlier catch-all now that DEV-2, 3, 5, 6, 9, 10, 14, 15 and 16 are fixed.",
+      "approved": true,
+      "states": 44
+    },
+    {
+      "id": "DEV-18",
+      "note": "Case screen on a phone (390 px): the built New case guide puts its own title, the three-step strip and the step heading above the Sources step, so the Save connection row starts below the first screen and has to be scrolled to. The prototype draws only the Sources step (the guide around it is not drawn), so its Save row is on the first screen. Only this one measurement differs; the Sources step itself (rail, tiles, Redis card, texts, sizes) matches. Approved by nachi on 6 Dec 2026 08:16 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM5WrjxopvgLhaxZjACeVEY9): approved.",
+      "approved": true,
+      "states": 0
+    },
+    {
+      "id": "LIM-2",
+      "note": "NOT EXERCISED: another server whose Blackbox reports a Redis/MongoDB problem, or a made-up data set. A remote Blackbox sends no Redis or MongoDB facts, so the test cannot make the built app show them. Covered instead by fast checks that run in seconds: the Go test TestStatusDocHasNoRedisOrMongo (fails the day a recorder starts sending those facts, which turns this limit into a normal comparison) and the web test in blackbox.status.areas.test.cjs (this PC’s SQL, Redis or MongoDB trouble never paints another server’s card, and Redis and MongoDB stay \"Not known from here\"). Decided by Opus under nachi’s \"Opus decides\" of 5 Dec 2026 22:00 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM8FzYR3D5dqB7ZuoSQxZmw2).",
+      "approved": true,
+      "states": 392
+    },
+    {
+      "id": "LIM-3",
+      "note": "NOT EXERCISED: \"service not running\" followed by a changed answer. (1) \"Fixed\": the test stub cannot make the recorder start between two readings. (2) \"Another problem\": the prototype then shows a \"Run it as administrator\" step with \"Windows said access is denied.\" Unravis only re-reads the recorder after \"I did it, check again\"; it cannot see what PowerShell printed, so the built guide stays on \"Start the Blackbox service\" and says the service is still not running. Only the \"same problem\" answer is compared. Approved by nachi on 5 Dec 2026 22:00 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM8FzYR3D5dqB7ZuoSQxZmw2): approved, plus a backlog item: an access-denied hint on the start step.",
+      "approved": true,
+      "states": 724
+    }
+  ],
+  "reportDir": "D:/Scratch/gate-out/run8",
+  "packets": {
+    "count": 7,
+    "withHubJob": 2,
+    "withLapse": 5
+  }
+}
