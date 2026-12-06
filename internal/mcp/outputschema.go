@@ -97,6 +97,10 @@ var stableTypes = map[string]map[string]any{
 		"missing": jsonType("boolean"), "untrustedFolder": jsonType("boolean"), "envs": jsonType("integer"), "sources": jsonType("integer"), "history": jsonType("array"),
 		"truncated": jsonType("boolean"), "note": jsonType("string"),
 	},
+	"ops_blackbox":   opsOutputTypes,
+	"ops_coverage":   opsOutputTypes,
+	"ops_case":       opsOutputTypes,
+	"ops_audit":      opsOutputTypes,
 	"servers_list":   {"items": jsonType("array"), "note": jsonType("string")},
 	"servers_browse": {"id": jsonType("string"), "machine": jsonType("string"), "dir": jsonType("string"), "files": jsonType("array"), "total": jsonType("integer"), "truncated": jsonType("boolean"), "note": jsonType("string")},
 	"servers_plan": {

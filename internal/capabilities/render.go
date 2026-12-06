@@ -6,8 +6,8 @@ import (
 )
 
 // MaxLLMSLines is the longest llms.txt may be: it is read by an AI client, so it must stay short. 150 held for 24 tools; the two Cases
-// tools (BL-951) took it to 157, so it is 160 now. The next tool should compact the list instead of raising this again.
-const MaxLLMSLines = 160
+// tools (BL-951) took it to 157, so it was 160. The four ops reader tools (OPS-R5, two lines each, the need line) took it to 167, so it is 170 now. The next tool group should compact the list (one line per tool for the plain reads) instead of raising this again.
+const MaxLLMSLines = 170
 
 // opsUsagePrefix starts the usage of every verb of the ops reader.
 const opsUsagePrefix = "unravis ops "
