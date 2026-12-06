@@ -261,7 +261,7 @@ func (g *iisLogGroup) apply(disc IISLogDiscovery) {
 	sites := disc.Sites
 	g.omitted = 0
 	if len(sites) > iisLogMaxSites {
-		g.omitted = uint32(len(sites) - iisLogMaxSites)
+		g.omitted = uint32(len(sites) - iisLogMaxSites) //nolint:gosec // a count of IIS sites on one machine, far below MaxUint32
 		sites = sites[:iisLogMaxSites]
 	}
 	folders := make([]*iisLogFolder, 0, len(sites))
@@ -381,7 +381,7 @@ func (g *iisLogGroup) Collect(now time.Time, dt float64) (any, error) {
 			}
 		}
 		for j, i := range capped {
-			extra := min(left/uint64(len(capped)-j), uint64(iislog.RoundByteCap)-min(g.stats[i].BytesRead, iislog.RoundByteCap))
+			extra := min(left/uint64(len(capped)-j), uint64(iislog.RoundByteCap)-min(g.stats[i].BytesRead, iislog.RoundByteCap)) //nolint:gosec // len(capped)-j is at least 1
 			if extra == 0 {
 				continue // nothing to give this folder: no second look at it
 			}

@@ -92,7 +92,7 @@ func benchIISLogGroup(b *testing.B, rps, sites int) {
 	for b.Loop() {
 		b.StopTimer()
 		for _, p := range paths {
-			f, err := os.OpenFile(p, os.O_APPEND|os.O_WRONLY, 0)
+			f, err := os.OpenFile(p, os.O_APPEND|os.O_WRONLY, 0) //nolint:gosec // a benchmark file under b.TempDir()
 			if err != nil {
 				b.Fatal(err)
 			}
@@ -116,11 +116,11 @@ func benchIISLogGroup(b *testing.B, rps, sites int) {
 			b.Fatalf("collect: %v %+v", err, out)
 		}
 		for _, s := range out.Sites {
-			if s.IISLogCounts == nil || s.Requests != uint64(rps*iisBenchSeconds) || s.Skipped != 0 || s.BehindBytes != 0 {
+			if s.IISLogCounts == nil || s.Requests != uint64(rps*iisBenchSeconds) || s.Skipped != 0 || s.BehindBytes != 0 { //nolint:gosec // small positive benchmark constants
 				b.Fatalf("row: %+v", s)
 			}
 		}
-		read += uint64(len(data)) * uint64(sites)
+		read += uint64(len(data)) * uint64(sites) //nolint:gosec // small positive benchmark sizes
 	}
 	b.ReportMetric(float64(read)/float64(b.N), "read-B/op")
 	b.ReportMetric(float64(read)/float64(b.N*iisBenchSeconds), "cadence-B/s")

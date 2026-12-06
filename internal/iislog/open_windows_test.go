@@ -22,7 +22,7 @@ func TestSharedOpenLetsAnotherHandleRenameAndDelete(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	moved := filepath.Join(folder, "moved.log")
 	if err := os.Rename(path, moved); err != nil {
 		t.Fatalf("rename while open: %v", err)
@@ -45,7 +45,7 @@ func TestSharedOpenLetsAnotherHandleRenameAndDelete(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer dir.Close()
+	defer func() { _ = dir.Close() }()
 	renamed := folder + "-renamed"
 	if err := os.Rename(folder, renamed); err != nil {
 		t.Fatalf("rename of a folder that is open for listing: %v", err)

@@ -30,7 +30,7 @@ func putLog(t testing.TB, folder, name, payload string) string {
 
 func appendLog(t testing.TB, path, data string) {
 	t.Helper()
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0)
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0) //nolint:gosec // a test file under t.TempDir()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -238,7 +238,7 @@ func TestGiantLinesAcrossRoundAndBufferBoundaries(t *testing.T) {
 					t.Fatal("reader is stuck behind a giant line")
 				}
 			}
-			if stats.LinesSkipped != 1 || stats.Requests != 1 || stats.BytesRead != uint64(tc.size+2+len(goodRow)) {
+			if stats.LinesSkipped != 1 || stats.Requests != 1 || stats.BytesRead != uint64(tc.size+2+len(goodRow)) { //nolint:gosec // a small test size
 				t.Fatalf("giant line: %+v", stats)
 			}
 		})
@@ -563,7 +563,7 @@ func TestRewriteInPlaceIsNoticedEvenWhenAsLargeAsBefore(t *testing.T) {
 				t.Fatal(err)
 			}
 			got := round(t, r)
-			if got.Markers&Reset == 0 || got.Requests != uint64(strings.Count(fresh, goodRow)) {
+			if got.Markers&Reset == 0 || got.Requests != uint64(strings.Count(fresh, goodRow)) { //nolint:gosec // a small test count
 				t.Fatalf("rewrite not noticed: %+v", got)
 			}
 			if got := round(t, r); got != (Stats{}) {

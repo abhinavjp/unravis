@@ -79,7 +79,7 @@ func TestIISLogSeriesKeysLabelsUnitsAndOrder(t *testing.T) {
 	for i, l := range ans.Lines {
 		order[l.Key] = i
 	}
-	if !(order["iisLog.W3SVC10.requests"] < order["iisLog.W3SVC1.p95Ms"] && order["iisLog.W3SVC1.p95Ms"] < order["iisLog.W3SVC1.p99Ms"]) {
+	if order["iisLog.W3SVC10.requests"] >= order["iisLog.W3SVC1.p95Ms"] || order["iisLog.W3SVC1.p95Ms"] >= order["iisLog.W3SVC1.p99Ms"] {
 		t.Errorf("line order: %v", keysOf(ans.Lines))
 	}
 	// The group's cover counts the samples that carried it.

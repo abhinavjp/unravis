@@ -70,7 +70,7 @@ func (r *Reader) discover() (pending bool, err error) {
 		r.resetScan()
 		return false, err
 	}
-	defer dir.Close()
+	defer func() { _ = dir.Close() }() // read-only: nothing to flush
 	if r.scanPos != 0 {
 		// Step over what an earlier round already looked at (names only, in
 		// batches, so the memory stays bounded).

@@ -187,7 +187,7 @@ func TestIISLogGroupAbsentOrNotLogging(t *testing.T) {
 	}
 
 	// Central logging: no per-site folders.
-	m.iis(iisXML(`centralLogFileMode="CentralW3C"`, defSite, `<log><centralW3CLogFile directory="F:\Central"/></log>`))
+	m.iis(iisXML(`centralLogFileMode="CentralW3C"`, defSite, `<log><centralW3CLogFile directory="F:\Central"/></log>`)) // winok: the drive-letter path is IIS config text the parser reads as a string, not a file the test opens
 	disc = DiscoverIISLogSites(m.env())
 	if len(disc.Sites) != 0 || !strings.Contains(disc.Why, "central") {
 		t.Fatalf("central: %+v", disc)
@@ -199,7 +199,7 @@ func TestIISLogGroupAbsentOrNotLogging(t *testing.T) {
 
 func TestDiscoverIISLogSitesUsesTheManifestsParser(t *testing.T) {
 	m := newMachine()
-	m.iis(iisXML(``, `<site name="Ten" id="10"/><site name="Two" id="2"><logFile directory="E:\Logs\B/"/></site><site name="Off" id="3"><logFile enabled="false"/></site><site name="Bad" id="x1"/><site name="Nine" id="09"/>`, ``))
+	m.iis(iisXML(``, `<site name="Ten" id="10"/><site name="Two" id="2"><logFile directory="E:\Logs\B/"/></site><site name="Off" id="3"><logFile enabled="false"/></site><site name="Bad" id="x1"/><site name="Nine" id="09"/>`, ``)) // winok: the drive-letter paths are IIS config text the parser reads as strings, not files the test opens
 	disc := DiscoverIISLogSites(m.env())
 	var got []string
 	for _, s := range disc.Sites {
@@ -426,7 +426,7 @@ func TestIISLogGroupCapsTheNumberOfSites(t *testing.T) {
 		fx.append(id, iisRow(200, 12), iisRow(502, 3400))
 	}
 	out := collectIISLog(t, g, iisT0.Add(15*time.Second))
-	if len(out.Sites) != iisLogMaxSites || out.Omitted != uint32(len(ids)-iisLogMaxSites) {
+	if len(out.Sites) != iisLogMaxSites || out.Omitted != uint32(len(ids)-iisLogMaxSites) { //nolint:gosec // a small test count
 		t.Fatalf("%d rows, omitted %d", len(out.Sites), out.Omitted)
 	}
 	if out.Sites[0].Name != "W3SVC1" || out.Sites[iisLogMaxSites-1].Name != fmt.Sprintf("W3SVC%d", iisLogMaxSites) {

@@ -183,7 +183,7 @@ func (r *Reader) ReadRoundCap(limit uint64) (stats Stats, err error) {
 	if err != nil {
 		return stats, err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }() // read-only: nothing to flush
 	if r.current.name != "" {
 		stats.Markers |= Rollover
 		if r.current.initialEOF == 0 && r.current.checkedTo > r.current.offset {
@@ -206,7 +206,7 @@ func (r *Reader) addNextBehind(stats *Stats) error {
 		return nil
 	}
 	if err == nil && info.Mode().IsRegular() {
-		stats.BehindBytes += uint64(info.Size())
+		stats.BehindBytes += uint64(info.Size()) //nolint:gosec // the size of a regular file is never negative
 	}
 	return err
 }
@@ -250,7 +250,7 @@ func (r *Reader) attach(stats *Stats) error {
 		r.scanned = false
 		return err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }() // read-only: nothing to flush
 	size := info.Size()
 	c := cursor{name: r.next, file: info, offset: size, checkedTo: size}
 	if size != 0 {
@@ -418,7 +418,7 @@ func (r *Reader) readCurrent(stats *Stats) (drained bool, err error) {
 	if err != nil {
 		return false, err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }() // read-only: nothing to flush
 	return r.readOpened(f, info, stats)
 }
 
@@ -488,7 +488,7 @@ func (r *Reader) tail(f *os.File, c *cursor, size int64, stats *Stats) error {
 	pos := max(c.offset, c.discardTo)
 	var carry int
 	for pos < size && stats.BytesRead < r.limit {
-		length := min(int64(len(r.buffer)-carry), size-pos, int64(r.limit-stats.BytesRead))
+		length := min(int64(len(r.buffer)-carry), size-pos, int64(r.limit-stats.BytesRead)) //nolint:gosec // limit is capped at RoundByteCap, far below MaxInt64
 		n, err := readAt(f, r.buffer[carry:int64(carry)+length], pos, stats)
 		pos += int64(n)
 		c.checkedTo = pos
@@ -564,7 +564,7 @@ func (c *cursor) invalidateOversized(line []byte, offset int64) {
 
 func readAt(f *os.File, dst []byte, offset int64, stats *Stats) (int, error) {
 	n, err := f.ReadAt(dst, offset)
-	stats.BytesRead += uint64(n)
+	stats.BytesRead += uint64(n) //nolint:gosec // n is a byte count, never negative
 	if err == io.EOF {
 		err = io.ErrUnexpectedEOF // The snapshot shrank while it was being read.
 	}

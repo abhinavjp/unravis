@@ -83,7 +83,7 @@ func benchmarkRound(b *testing.B, rps, sites int) {
 			appendLog(b, path, data)
 		}
 	}
-	wantRequests := uint64(rps * benchSeconds)
+	wantRequests := uint64(rps * benchSeconds) //nolint:gosec // small positive benchmark constants
 	wantBytes := uint64(len(data))
 	b.ReportAllocs()
 	var read uint64

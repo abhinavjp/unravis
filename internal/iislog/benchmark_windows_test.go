@@ -21,7 +21,7 @@ func init() {
 			t.Fatal(err)
 		}
 		ticks := func(ft syscall.Filetime) uint64 { return uint64(ft.HighDateTime)<<32 | uint64(ft.LowDateTime) }
-		return time.Duration(ticks(kernel)+ticks(user)) * 100 * time.Nanosecond
+		return time.Duration(ticks(kernel)+ticks(user)) * 100 * time.Nanosecond //nolint:gosec // 100ns ticks of CPU time: far below MaxInt64
 	}
 }
 
@@ -52,7 +52,7 @@ func BenchmarkColdRound(b *testing.B) {
 	}
 	b.Cleanup(func() { _ = syscall.CloseHandle(handle) })
 	scratch := make([]byte, blockBytes+alignment-1)
-	misaligned := uintptr(unsafe.Pointer(&scratch[0])) % alignment
+	misaligned := uintptr(unsafe.Pointer(&scratch[0])) % alignment //nolint:gosec // only the address is read, to align the buffer
 	start := (alignment - misaligned) % alignment
 	block := scratch[start : start+blockBytes]
 	oneRow := requestLine(0, 0)
