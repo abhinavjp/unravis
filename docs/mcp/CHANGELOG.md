@@ -6,6 +6,19 @@ What changed in the tools the Unravis MCP server offers, one section per contrac
 
 Format of a section, read by the test: a `## Contract N` heading, a `Tools:` line (the tools, in the order `tools/list` returns them) and a `Code mode adds:` line (the two tools a code-mode server adds after them), each name in backticks, then free text.
 
+## Contract 6
+
+BL-951 part 2: two read-only Cases tools, `cases_list` and `cases_show`, the Cases home's own list and one case, without the screen. They read the dashboard's `GET /api/cases` and `GET /api/cases/{id}` over the bridge, so they get the screen's checks (the master key lock, a case whose own key is locked, an unknown id, a busy case), because the stdio MCP process holds no case store.
+
+- `cases_list` takes optional `archived` (true lists the archived cases, 50 to a page) and `offset` (only with `archived`). It returns `cases` (at most 200), `total`, `truncated`, `archivedTotal`, `offset`, `pageSize`, `erased` (erase notices: id and UTC time) and `oldCases`. Each case has `id`, `title`, `created` and `closed` (RFC3339 UTC, or null), `bytes`, `imports`, `ownKey`, `keyLocked`, `archived`, `missing` and `untrustedFolder`.
+- `cases_show` takes the case `id` and returns the same fields plus `envs`, `sources` and `history` (at most 100 lines of kind and UTC time).
+- Every row carries a stable `recordId` (`case:<id>`, `history:<id>:<UTC time>:<short hash of the kind>`, `erased:<id>:<UTC time>`): the same case read again gives the same ids. Titles are typed by the person and sit at declared untrusted paths. Never returned: the key ending, folder paths, archive file names, request ids, retry lists, ledger text, import content and the detail of a history line.
+- Both are refused on a scoped bridge (a host with a limited grant), share one limit of 30 Cases calls a minute, one at a time, and change nothing. Existing tools are unchanged.
+
+Tools: `audit_get_activity`, `audit_get_guide`, `audit_list_sources`, `audit_compare`, `audit_get_groups`, `audit_get_timeline`, `audit_compare_timelines`, `audit_get_requests`, `audit_get_slowest`, `audit_get_breakdown`, `blackbox_get_status`, `blackbox_get_series`, `blackbox_get_events`, `blackbox_get_coverage`, `blackbox_list_items`, `blackbox_get_record`, `blackbox_set_record`, `blackbox_check_connection`, `blackbox_get_fix_script`, `connections_list`, `connections_forget`, `servers_list`, `servers_browse`, `servers_plan`, `cases_list`, `cases_show`
+
+Code mode adds: `unravis_types`, `unravis_execute`
+
 ## Contract 5
 
 RC wish list R2 and R7: Blackbox reads by host name and UTC window, with citable ids and explicit gaps, and a coverage tool.

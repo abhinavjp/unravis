@@ -6,8 +6,8 @@ Owner rule: whatever a person can do in the web UI must also be possible through
 ## Words used
 
 - **CLI** = the `unravis` command (`cmd/audit-explorer`, command list in `internal/clicore/cmdtree/testdata/commands.golden`). `unravis-blackbox` is a separate exe for the recorder.
-- **MCP** = the 24 tools (10 `audit_*`, 11 `blackbox_*` and `connections_*`, 3 `servers_*`; this line was written for 13 and updated for the Open status twins only) in `MCP.md` and `internal/mcp/tools.go`. The 3 Blackbox tools run only on the person's own stdio AI tool, not for a host grant (`internal/clicap/matrix.go`, BBM-1). Two more tools, `unravis_types` and `unravis_execute`, run Code mode for a host that holds a grant (`internal/mcpsrv/codetools.go`).
-- **Mod** = Code mode: a short script in a local sandbox that calls `await unravis.<tool>(input)` (`internal/codemode`, `cmd/audit-explorer/codemode.go`, `unravis code types|run`, `docs/user/connect-ai.md`). Its functions are the same 24 tools (`internal/codemode/bindings/testdata/unravis.d.ts`). There is no Claude Code plugin in this repo, only `.claude/settings.json`.
+- **MCP** = the 26 tools (10 `audit_*`, 11 `blackbox_*` and `connections_*`, 3 `servers_*`, 2 `cases_*`; this line was written for 13 and updated for the Open status twins only) in `MCP.md` and `internal/mcp/tools.go`. The 3 Blackbox tools run only on the person's own stdio AI tool, not for a host grant (`internal/clicap/matrix.go`, BBM-1). Two more tools, `unravis_types` and `unravis_execute`, run Code mode for a host that holds a grant (`internal/mcpsrv/codetools.go`).
+- **Mod** = Code mode: a short script in a local sandbox that calls `await unravis.<tool>(input)` (`internal/codemode`, `cmd/audit-explorer/codemode.go`, `unravis code types|run`, `docs/user/connect-ai.md`). Its functions are the same 26 tools (`internal/codemode/bindings/testdata/unravis.d.ts`). There is no Claude Code plugin in this repo, only `.claude/settings.json`.
 - **Built** = code is on `origin/master`. **Planned OPS-nn** = in `docs/ops/CLI-PARITY-PLAN.md` and the route ledger, not built. **GAP** = nothing exists.
 - Gap size: **S** one small read command on a handler that already exists. **M** a new command plus tests, or a write that needs `--yes`. **L** many routes, long jobs, or a security review is needed.
 - Safety note "secret" means the action holds a password, key or token. Those stay in the window on purpose: the right parity is a clear refusal message, not a command. They are marked **By design** and not counted as gaps.
@@ -38,8 +38,8 @@ Owner rule: whatever a person can do in the web UI must also be possible through
 | 12 | Import popup: importer list, check files, run import, progress, cancel | `GET /api/importers`, `/api/cases/{id}/imports*`, `/discover/imports` | none | none | none | L | writes into a case; long job; planned OPS-12 |
 | 13 | Retry a failed file | `PUT/DELETE /api/cases/{id}/retries*`, `.../retry` | none | none | none | M | planned OPS-12 |
 | **Cases** | | | | | | | |
-| 14 | List cases | `GET /api/cases` | `unravis cases list` (built) | none | none | S | matrix says MCP and Mod are Deny on purpose; needs an owner ruling |
-| 15 | Open one case | `GET /api/cases/{id}` | `unravis cases show` (built) | none | none | S | same ruling |
+| 14 | List cases | `GET /api/cases` | `unravis cases list` (built) | `cases_list` (built, BL-951, stdio only; fake dashboard and real handler tests, not live-verified) | `unravis.cases_list` (built) | none | read only; the matrix rows `cases.*` keep MCP Deny for a host grant on purpose (the two tools are for the person's own AI tool, like Servers), which still needs an owner ruling |
+| 15 | Open one case | `GET /api/cases/{id}` | `unravis cases show` (built) | `cases_show` (built, BL-951, stdio only; not live-verified) | `unravis.cases_show` (built) | none | same ruling for a host grant |
 | 16 | Create a case (Create wizard) | `POST /api/cases` | none | none | none | M | planned OPS-11; no key setting in the first cut |
 | 17 | Close, reopen a case | `POST /api/cases/{id}/close`, `/reopen` | none | none | none | S | planned OPS-11 |
 | 18 | Archive, restore, free space, erase a case; orphan files | `/api/cases/{id}/archive`, `/restore-*`, `/free`, `DELETE /api/cases/{id}`, `/api/cases/restore`, `/orphan-files`, `/erased/{id}` | none | none | none | L | deletes data; `--yes`, dry run first; never MCP or Mod |
@@ -97,7 +97,7 @@ Owner rule: whatever a person can do in the web UI must also be possible through
 
 ## Biggest gaps, suggested order
 
-1. Read-only first, one pass: Blackbox status, series, events for the CLI (rows 33 to 35) and cases list and show for MCP and Mod (rows 14, 15). The handlers and the Mod/MCP bindings already exist, so this is small.
+1. Read-only first, one pass: Blackbox status, series, events for the CLI (rows 33 to 35) and cases list and show for MCP and Mod (rows 14, 15; built as `cases_list`, `cases_show`, BL-951 part 2). The handlers and the Mod/MCP bindings already exist, so this is small.
 2. Source detail, coverage, patterns, daily and heat-map reads (rows 2, 29, 30) as CLI plus MCP plus Mod tools. Pure reads.
 3. Servers read steps: `servers list`, `browse`, `plan` (rows 42, 44, 45). They are what the owner uses on live servers and nothing in `unravis` reaches them today.
 4. Investigation timeline and lanes (rows 31, 32): the largest read feature with no CLI, MCP or Mod. Also unblocks BL-612.

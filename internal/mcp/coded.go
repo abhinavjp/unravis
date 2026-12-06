@@ -71,6 +71,7 @@ func NewLocal(handler http.Handler, token string, opts ...Option) *Bridge {
 	b := newBridge(func() (string, string, error) { return "http://127.0.0.1", token, nil }, client, opts...)
 	b.bb = bbShared
 	b.srv = srvShared
+	b.cs = csShared
 	return b
 }
 
