@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"regexp"
@@ -143,17 +144,17 @@ func (b *Backend) opsRead(ctx context.Context, c *Call) (any, error) {
 
 	ctx, cancel := context.WithTimeout(ctx, opsReadTimeout)
 	defer cancel()
+	// Fail closed: the "start" line must be on disk before anything is read.
+	if c.begin == nil || c.begin(fmt.Sprintf("op %s, policy generation %d, database %s", a.Op, gen, mark.Database)) != nil {
+		c.Reason = "the keeper log cannot be written"
+		return nil, errOpsLogUnavailable
+	}
 	// The login must only read. Without a check (or when it fails to run) nothing is served.
 	if b.OpsLogin == nil {
 		return refuse("no login check is installed")
 	}
 	if err := b.OpsLogin(ctx, in); err != nil {
 		return refuse("the saved login can do more than read, or cannot be checked")
-	}
-	// Fail closed: the "start" line must be on disk before anything is read.
-	if c.begin == nil || c.begin(fmt.Sprintf("op %s, policy generation %d, database %s", a.Op, gen, mark.Database)) != nil {
-		c.Reason = "the keeper log cannot be written"
-		return nil, errOpsLogUnavailable
 	}
 	repo := b.Audit.newRepo()
 	defer closeRepos([]HostedRepo{repo})
@@ -163,11 +164,11 @@ func (b *Backend) opsRead(ctx context.Context, c *Call) (any, error) {
 		URI: in.URI, Username: in.Username, Password: in.Password, AuthSource: in.AuthSource, TLSMode: in.TLSMode, CACertificate: in.CACertificate,
 	})
 	if err != nil {
-		return nil, scrubbed(err, secrets)
+		return nil, opsScrubbed(err, secrets)
 	}
 	out, err := req(ctx, repo, src.ID)
 	if err != nil {
-		return nil, scrubbed(err, secrets)
+		return nil, opsScrubbed(err, secrets)
 	}
 	raw, err := opsProject(out)
 	if err != nil {
@@ -184,6 +185,17 @@ func (b *Backend) opsRead(ctx context.Context, c *Call) (any, error) {
 		return err
 	})
 	return struct{}{}, nil
+}
+
+// opsScrubbed is scrubbed, and a connection error loses the collection names the server listed (they may belong to collections that are
+// not marked).
+func opsScrubbed(err error, secrets []string) error {
+	err = scrubbed(err, secrets)
+	var ce *audit.ConnectionError
+	if errors.As(err, &ce) {
+		return &audit.ConnectionError{Stage: ce.Stage, Code: ce.Code, Message: ce.Message}
+	}
+	return err
 }
 
 // errOpsLogUnavailable is the answer when the keeper cannot write its own log: it does not read what it cannot record.
@@ -307,10 +319,37 @@ func opsOperation(in OpsReadInput) string {
 var opsDropKeys = map[string]bool{
 	"userid": true, "userids": true, "userip": true, "userips": true, "ip": true, "useragent": true, "uiversion": true, "uiversions": true,
 	"email": true, "payload": true, "record": true, "error": true, "indexwarning": true, "version": true, "warnings": true,
-	"createdon": true, "updatedon": true, "pollingtyperaw": true, "message": true, "auditid": true,
+	"createdon": true, "updatedon": true, "pollingtyperaw": true, "message": true, "auditid": true, "url": true, "id": true, "collections": true,
 }
 
-// opsProject marshals an answer and removes what the reader may not see: the dropped keys at any depth, and the query string of a url.
+// opsRowKeys are the only fields of a request row that leave: names of the API, the outcome and the numbers, never an id, a URL, a person or
+// an address. A field added to the row type later does not leave until it is listed here.
+var opsRowKeys = map[string]bool{
+	"sourceid": true, "controller": true, "action": true, "kind": true, "outcome": true, "state": true, "status": true, "initiatedat": true,
+	"completedat": true, "durationms": true, "apitimems": true, "auditcreatetimems": true, "payloadrecordtimems": true, "requestkb": true,
+	"responsekb": true,
+}
+
+// opsRows keeps only the allowed fields of each row of a page.
+func opsRows(list []any) []any {
+	out := make([]any, 0, len(list))
+	for _, x := range list {
+		m, ok := x.(map[string]any)
+		if !ok {
+			continue
+		}
+		row := map[string]any{}
+		for k, v := range m {
+			if opsRowKeys[strings.ToLower(k)] {
+				row[k] = opsScrub(v)
+			}
+		}
+		out = append(out, row)
+	}
+	return out
+}
+
+// opsProject marshals an answer and removes what the reader may not see: the dropped keys at any depth, and every field of a request row that is not on opsRowKeys.
 func opsProject(v any) ([]byte, error) {
 	raw, err := json.Marshal(v)
 	if err != nil {
@@ -332,12 +371,9 @@ func opsScrub(v any) any {
 			if opsDropKeys[lk] {
 				continue
 			}
-			if lk == "url" {
-				if s, ok := x.(string); ok {
-					if i := strings.IndexAny(s, "?#"); i >= 0 {
-						s = s[:i]
-					}
-					out[k] = s
+			if lk == "rows" {
+				if list, ok := x.([]any); ok {
+					out[k] = opsRows(list)
 					continue
 				}
 			}

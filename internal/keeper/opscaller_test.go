@@ -4,6 +4,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"api-audit-explorer/internal/datadir"
 )
@@ -20,6 +21,7 @@ type fakeProc struct {
 	image   string
 	info    OpsImage
 	running bool
+	started time.Time
 	closed  *int
 }
 
@@ -29,8 +31,9 @@ func (p *fakeProc) Inspect(string) (OpsImage, error) {
 	*p.log = append(*p.log, "inspect")
 	return p.info, nil
 }
-func (p *fakeProc) Running() bool { return p.running }
-func (p *fakeProc) Close()        { *p.closed++ }
+func (p *fakeProc) StartedAt() (time.Time, error) { return p.started, nil }
+func (p *fakeProc) Running() bool                 { return p.running }
+func (p *fakeProc) Close()                        { *p.closed++ }
 
 type fakeOS struct {
 	log     []string
@@ -71,7 +74,7 @@ func denied(t *testing.T, err error, step int) {
 
 func TestOpsCallerAcceptsOnlyTheInstalledSignedReaderAsSystem(t *testing.T) {
 	f := newFakeOS()
-	if err := CheckOpsCaller(f, systemCallerForTest); err != nil {
+	if err := CheckOpsCaller(f, systemCallerForTest, time.Time{}); err != nil {
 		t.Fatalf("the installed, signed reader as SYSTEM: %v", err)
 	}
 	if f.closed != 1 {
@@ -96,10 +99,10 @@ func TestOpsCallerAcceptsOnlyTheInstalledSignedReaderAsSystem(t *testing.T) {
 	for name, c := range cases {
 		f := newFakeOS()
 		c.mut(f)
-		denied(t, CheckOpsCaller(f, c.call), c.step)
+		denied(t, CheckOpsCaller(f, c.call, time.Time{}), c.step)
 		t.Logf("%s: ok", name)
 	}
-	if err := CheckOpsCaller(nil, systemCallerForTest); err == nil {
+	if err := CheckOpsCaller(nil, systemCallerForTest, time.Time{}); err == nil {
 		t.Fatal("no probe must refuse")
 	}
 }
@@ -107,22 +110,44 @@ func TestOpsCallerAcceptsOnlyTheInstalledSignedReaderAsSystem(t *testing.T) {
 // The file is parsed (hash, WinVerifyTrust) only after the SID checks pass: a caller that fails them never makes the keeper open its file.
 func TestOpsCallerTouchesNoFileBeforeTheSIDChecks(t *testing.T) {
 	f := newFakeOS()
-	_ = CheckOpsCaller(f, Caller{SID: "S-1-5-21-1-2-3-1001", PID: 4})
+	_ = CheckOpsCaller(f, Caller{SID: "S-1-5-21-1-2-3-1001", PID: 4}, time.Time{})
 	if len(f.log) != 0 {
 		t.Fatalf("a person's caller made the keeper do %v", f.log)
 	}
 	f = newFakeOS()
 	f.proc.sid = "S-1-5-21-1-2-3-1001"
-	_ = CheckOpsCaller(f, systemCallerForTest)
+	_ = CheckOpsCaller(f, systemCallerForTest, time.Time{})
 	for _, step := range f.log {
 		if step == "inspect" || step == "image" || step == "pin" {
 			t.Fatalf("a caller whose process is not SYSTEM reached %q (%v)", step, f.log)
 		}
 	}
 	f = newFakeOS()
-	_ = CheckOpsCaller(f, systemCallerForTest)
+	_ = CheckOpsCaller(f, systemCallerForTest, time.Time{})
 	want := []string{"hold", "sid", "pin", "image", "inspect"}
 	if strings.Join(f.log, ",") != strings.Join(want, ",") {
 		t.Fatalf("order = %v, want %v", f.log, want)
+	}
+}
+
+func TestOpsCallerRefusesAProcessCreatedAfterThePipeConnected(t *testing.T) {
+	connected := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+	f := newFakeOS()
+	f.proc.started = connected.Add(-time.Minute)
+	if err := CheckOpsCaller(f, systemCallerForTest, connected); err != nil {
+		t.Fatalf("a process older than the connection: %v", err)
+	}
+	f = newFakeOS()
+	f.proc.started = connected.Add(time.Second) // its id was reused by a newer process
+	denied(t, CheckOpsCaller(f, systemCallerForTest, connected), 2)
+}
+
+func TestSamePathOrdinal(t *testing.T) {
+	if !samePathOrdinal(`C:\Program Files\Unravis\bin\unravis.exe`, `c:\PROGRAM FILES\unravis\BIN\Unravis.EXE`) {
+		t.Error("ASCII case must not matter")
+	}
+	// The long s and the Kelvin sign fold to s and k in Go, not in the file system.
+	if samePathOrdinal(`C:\Program Fileſ\x.exe`, `C:\Program Files\x.exe`) || samePathOrdinal("C:\\\u212Aelvin\\x.exe", `C:\kelvin\x.exe`) {
+		t.Error("a look-alike folder passed")
 	}
 }

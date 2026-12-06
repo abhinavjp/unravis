@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 )
 
 // AuditEntry is one line of the keeper's audit log: who asked for what, on which saved record, and how it went. Arguments are never
@@ -118,7 +119,7 @@ func (l *AuditLog) Write(e AuditEntry) {
 	defer l.mu.Unlock()
 	l.flushBursts(now, false)
 	if noisy(e) {
-		key := fmt.Sprintf("%s|%d|%d|%s|%s", e.SID, e.PID, e.Session, e.Op, e.Outcome)
+		key := fmt.Sprintf("%s|%d|%d|%s|%s|%s", e.SID, e.PID, e.Session, e.Op, e.Outcome, e.Record)
 		if len(l.bursts) >= maxBursts {
 			key = "*" // too many different callers at once: fold them together
 		}
@@ -137,7 +138,7 @@ func (l *AuditLog) clean(e *AuditEntry) {
 	if e.Record != "" {
 		e.Record = auditOp(e.Record)
 	}
-	if e.ReqID != "" {
+	if e.ReqID != "" && !okReqID(e.ReqID) {
 		e.ReqID = auditOp(e.ReqID)
 	}
 	e.Reason = auditReason(e.Reason)
@@ -151,8 +152,8 @@ func auditReason(s string) string {
 	b := make([]rune, 0, len(s))
 	n := 0
 	for _, r := range s {
-		if r < 0x20 || r == 0x7f {
-			r = ' '
+		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || r == 0x2028 || r == 0x2029 {
+			r = ' ' // control characters, and the invisible format characters (bidi marks, zero-width) that can hide or reorder text
 		}
 		if n+len(string(r)) > maxAuditReason {
 			break
