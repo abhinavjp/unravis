@@ -3,8 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const root = join(__dirname, '..');
-const checks = readFileSync(join(root, 'lib', 'reach-checks.js'), 'utf8') + '
-' + readFileSync(join(root, 'lib', 'page-checks.js'), 'utf8');
+const checks = readFileSync(join(root, 'lib', 'reach-checks.js'), 'utf8') + '\n' + readFileSync(join(root, 'lib', 'page-checks.js'), 'utf8');
 
 async function audit(page: Page, fixture: string) {
   await page.goto('file://' + join(root, 'fixtures', fixture));
