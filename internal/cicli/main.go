@@ -354,6 +354,8 @@ func cmdRun(ctx context.Context, args []string, stdout, stderr io.Writer, enviro
 	}
 	gh := githubContext(workdir, wf, *event, *ref, *sha, *baseRef, *headRef, inMap, now, environ)
 	opts := localci.RunOptions{
+		EngineCommand: engineCommand(), ExclusiveCommandEnv: "UNRAVIS_CI_EXCLUSIVE_CMD",
+		LockDir:  filepath.Join(stateDirOf("", environ), "locks"),
 		Workflow: wf, Config: cfg, Workdir: workdir, StateDir: stateDir, GitHub: gh, Inputs: inMap, Vars: varMap,
 		Env: scrubEnv(environ, allowEnv), Only: only, Slots: *slots, Log: stdout, DryRun: *dry,
 		Redact: newRedactor(secrets(environ)),

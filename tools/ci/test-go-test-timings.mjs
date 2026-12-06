@@ -12,4 +12,5 @@ const sample = [
 ].join('\n')
 assert.deepEqual(timings(sample), { 'a/b': 12.3, 'a/c': 0 })
 assert.deepEqual(timings(''), {})
+assert.deepEqual(timings(sample + '\n' + '{"Action":"fail","Package":"a/b","Elapsed":3.34}'), { 'a/b': 15.7, 'a/c': 0 }, 'part results sum before rounding, including failures')
 console.log('test-go-test-timings ok')

@@ -429,6 +429,7 @@ func runnerFor(inProcess bool, store *localci.Store, host localci.Host, origin s
 	}
 	if inProcess {
 		ir := &localci.ItemRunner{
+			EngineCommand: engineCommand(), ExclusiveCommandEnv: "UNRAVIS_CI_EXCLUSIVE_CMD",
 			Store: store, Host: host, OriginURL: origin, Protect: append(append([]string{}, defaultProtect...), trust.protect...), TrustedBases: trust.trusted, Env: scrubEnv(environ, trust.allowEnv), Vars: vars,
 			Slots: jobSlots, Keep: keep, Redact: redact, Log: log, HoldFile: holdFile,
 		}

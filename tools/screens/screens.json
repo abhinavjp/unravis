@@ -657,6 +657,9 @@
           "click": "role=button[name=\"Next\"s]"
         },
         {
+          "click": "role=button[name=\"Next\"s]"
+        },
+        {
           "waitFor": "role=button[name=\"Build the pack\"s]"
         }
       ]

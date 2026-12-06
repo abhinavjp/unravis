@@ -140,5 +140,8 @@
     "api-audit-explorer/tools/dev/checkdb": 0.169,
     "api-audit-explorer/tools/dev/qsoffprobe": 0.026,
     "api-audit-explorer/tools/release/sigtool": 3.791
+  },
+  "parts": {
+    "api-audit-explorer/internal/blackbox": 2
   }
 }

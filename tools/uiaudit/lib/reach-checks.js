@@ -137,6 +137,12 @@
 
     var body = d.body;
     var screenText = words(body);
+    // A zone chooser (<select>) lists every zone family on purpose: offering the choice is not showing mixed times. Its option words are not read.
+    vis.forEach(function (el) {
+      if (!el.matches || !el.matches('select')) return;
+      var chooser = words(el);
+      if (chooser) screenText = screenText.split(chooser).join(' ');
+    });
     var fam = timeZoneFamilies(screenText);
     if (fam.length > 1) out.push({ check: 'mixed-time-zones', severity: 'warn', message: 'This screen uses ' + fam.length + ' kinds of time zone (' + fam.join(' and ') + '). Show one family, and say which, next to the first time.', el: d.documentElement || body });
 

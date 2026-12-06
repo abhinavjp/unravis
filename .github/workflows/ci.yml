@@ -303,7 +303,8 @@ jobs:
           fi
           echo "$packages"
           # shellcheck disable=SC2086
-          go test -p 2 -timeout 25m $packages
+          printf '%s\n' "$packages" > "$RUNNER_TEMP/test-packages.txt"
+          node tools/ci/go-test-run.mjs --packages-file "$RUNNER_TEMP/test-packages.txt" --desktop-packages tools/ci/desktop-packages.json -- -p 2 -timeout 25m
 
       - name: Go build cache - save (master and develop pushes, once a week)
         if: ${{ success() && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop') && steps.gocache.outputs.cache-hit != 'true' }}
@@ -918,8 +919,8 @@ jobs:
           node tools/ci/test-shard.mjs || exit 1
           list=()
           if [ "$SELECTED_PACKAGES" != "all" ]; then printf '%s\n' $SELECTED_PACKAGES > "$RUNNER_TEMP/packages.txt"; list=(--packages "$RUNNER_TEMP/packages.txt"); fi
-          node tools/ci/shard-go-packages.mjs --check --of 4 --weights tools/ci/go-race-shard-weights.json "${list[@]}" || exit 1
-          packages="$(node tools/ci/shard-go-packages.mjs --shard "${{ matrix.shard }}" --of 4 --weights tools/ci/go-race-shard-weights.json "${list[@]}")"
+          node tools/ci/shard-go-packages.mjs --check --of 4 --weights tools/ci/go-linux-shard-weights.json "${list[@]}" || exit 1
+          packages="$(node tools/ci/shard-go-packages.mjs --shard "${{ matrix.shard }}" --of 4 --weights tools/ci/go-linux-shard-weights.json "${list[@]}")"
           if [ -z "$packages" ]; then
             # A selected push to develop can leave a shard without a package. It runs one small, stable package so the steps after it still have a result.
             # A full run never pads: an empty shard there means the split is broken.
@@ -928,7 +929,8 @@ jobs:
           fi
           echo "$packages"
           # shellcheck disable=SC2086
-          go test -count=1 -timeout 25m -coverprofile=go-linux.cover -skip '^TestRunHost(KeepsRecordingWhenThePortIsBusyAndTakesItLater|StopWhileWaitingForAPortReturns)$' -json $packages > go-test.json
+          printf '%s\n' "$packages" > "$RUNNER_TEMP/test-packages.txt"
+          node tools/ci/go-test-run.mjs --packages-file "$RUNNER_TEMP/test-packages.txt" -- -count=1 -timeout 25m -coverprofile=go-linux.cover -skip '^TestRunHost(KeepsRecordingWhenThePortIsBusyAndTakesItLater|StopWhileWaitingForAPortReturns)$' -json > go-test.json
           code=$?
           echo "go test exit code: $code"
           if [ ! -s go-test.json ]; then echo "go test produced no JSON"; exit 1; fi
@@ -1060,7 +1062,8 @@ jobs:
           fi
           echo "$packages"
           # shellcheck disable=SC2086
-          go test -race -count=1 -timeout 25m -skip '^TestRunHost(KeepsRecordingWhenThePortIsBusyAndTakesItLater|StopWhileWaitingForAPortReturns)$' -json $packages > go-race.json
+          printf '%s\n' "$packages" > "$RUNNER_TEMP/test-packages.txt"
+          node tools/ci/go-test-run.mjs --packages-file "$RUNNER_TEMP/test-packages.txt" -- -race -count=1 -timeout 25m -skip '^TestRunHost(KeepsRecordingWhenThePortIsBusyAndTakesItLater|StopWhileWaitingForAPortReturns)$' -json > go-race.json
           code=$?
           echo "go test -race exit code: $code"
           if [ ! -s go-race.json ]; then echo "::error::go test -race produced no JSON"; exit 1; fi

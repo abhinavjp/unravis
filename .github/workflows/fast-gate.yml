@@ -248,8 +248,8 @@ jobs:
           set -euo pipefail
           # shellcheck disable=SC2086
           go list $PACKAGES > "$RUNNER_TEMP/affected.txt"
-          node tools/ci/shard-go-packages.mjs --check --of 4 --packages "$RUNNER_TEMP/affected.txt" --solo-up-to 12
-          node tools/ci/shard-go-packages.mjs --shard ${{ matrix.shard }} --of 4 --packages "$RUNNER_TEMP/affected.txt" --solo-up-to 12 > "$RUNNER_TEMP/mine.txt"
+          node tools/ci/shard-go-packages.mjs --check --of 4 --packages "$RUNNER_TEMP/affected.txt" --solo-up-to 12 --weights tools/ci/go-linux-shard-weights.json
+          node tools/ci/shard-go-packages.mjs --shard ${{ matrix.shard }} --of 4 --packages "$RUNNER_TEMP/affected.txt" --solo-up-to 12 --weights tools/ci/go-linux-shard-weights.json > "$RUNNER_TEMP/mine.txt"
           echo "This shard: $(wc -l < "$RUNNER_TEMP/mine.txt" | tr -d ' ') of $(wc -l < "$RUNNER_TEMP/affected.txt" | tr -d ' ') affected packages."
           if [ -s "$RUNNER_TEMP/mine.txt" ]; then echo "any=true" >> "$GITHUB_OUTPUT"; fi
 
@@ -264,7 +264,8 @@ jobs:
           # The baseline compare is per shard: a baseline entry that belongs to the other shard just does not appear here (a notice, not a failure).
           packages="$(tr '\n' ' ' < "$RUNNER_TEMP/mine.txt")"
           # shellcheck disable=SC2086
-          go test -count=1 -timeout 10m -coverprofile=go.cover -skip '^TestRunHost(KeepsRecordingWhenThePortIsBusyAndTakesItLater|StopWhileWaitingForAPortReturns)$' -json $packages > go-test.json
+          printf '%s\n' "$packages" > "$RUNNER_TEMP/test-packages.txt"
+          node tools/ci/go-test-run.mjs --packages-file "$RUNNER_TEMP/test-packages.txt" --desktop-packages tools/ci/desktop-packages.json -- -count=1 -timeout 10m -coverprofile=go.cover -skip '^TestRunHost(KeepsRecordingWhenThePortIsBusyAndTakesItLater|StopWhileWaitingForAPortReturns)$' -json > go-test.json
           code=$?
           echo "go test exit code: $code"
           if [ ! -s go-test.json ]; then echo "go test produced no JSON"; exit 1; fi
@@ -384,6 +385,9 @@ jobs:
           node tools/ci/test-ci-gating.mjs
           node tools/ci/test-fast-gate-jobs.mjs
           node tools/ci/test-shard.mjs
+          node tools/ci/test-desktop-packages.mjs
+          node tools/ci/test-go-test-parts.mjs
+          node tools/ci/test-go-test-run.mjs
           node tools/ci/test-ci-package.mjs
           node tools/ci/test-refresh-go-weights.mjs
           node tools/ci/test-go-test-timings.mjs
