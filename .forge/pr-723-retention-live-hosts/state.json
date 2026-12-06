@@ -93,7 +93,7 @@
       "at": "2026-12-06T19:26:40.816Z",
       "event": "linked",
       "stage": "implement",
-      "detail": "{\"pr\":723,\"branch\":\"claude/mrbhs0-keep\",\"thread\":null,\"backlog\":[\"BL-991\"]}"
+      "detail": "{\"pr\":723,\"branch\":\"claude/mrbhs0-keep\",\"thread\":null,\"backlog\":[\"BL-993\"]}"
     },
     {
       "at": "2026-12-06T19:26:45.641Z",
@@ -107,7 +107,7 @@
     "branch": "claude/mrbhs0-keep",
     "thread": null,
     "backlog": [
-      "BL-991"
+      "BL-993"
     ]
   }
 }
