@@ -1,6 +1,7 @@
 package cmdtree
 
 import (
+	"context"
 	"fmt"
 	"reflect"
 	"strings"
@@ -58,7 +59,7 @@ func TestOpsCaseDataSeriesHappyPath(t *testing.T) {
 	c := readableCase(1, "one")
 	f := newFakeCases(c)
 	f.eventsRes = map[casestore.CaseID]sqlite.EventsResult{c.ID: {Series: []sqlite.SeriesCell{
-		{Start: opsDataT0.UnixMilli(), Source: "iis w3c", Count: 10, Errors: 2},
+		{Start: opsDataT0.UnixMilli(), Source: "10.0.0.5", Count: 10, Errors: 2},
 		{Start: opsDataT0.Add(5 * time.Minute).UnixMilli(), Source: "iis-w3c", Count: 4, Errors: 0},
 	}}}
 	useFakeCases(t, f, nil)
@@ -79,7 +80,7 @@ func TestOpsCaseDataSeriesHappyPath(t *testing.T) {
 		t.Fatalf("data = %v", d)
 	}
 	first := cells[0].(map[string]any)
-	if first["start"] != "2026-12-01T10:00:00Z" || first["source"] != "iis_w3c" || first["count"] != float64(10) || first["errors"] != float64(2) {
+	if first["start"] != "2026-12-01T10:00:00Z" || first["source"] != "other" || first["count"] != float64(10) || first["errors"] != float64(2) {
 		t.Errorf("first cell = %v", first)
 	}
 	if cells[1].(map[string]any)["start"] != "2026-12-01T10:05:00Z" {
@@ -495,5 +496,109 @@ func TestOpsCaseDataHelpIsSelfDocumenting(t *testing.T) {
 		if h := run(t, nil, args...).out; !strings.Contains(h, "--include-text") || !strings.Contains(h, "untrusted") {
 			t.Errorf("%v: no --include-text or untrusted text", args)
 		}
+	}
+}
+
+// A case file is not trusted: the words of a planted event (id, source, kind, unit, severity) that are not on the fixed lists come out as
+// "other" (or are left out), never as the text of the file.
+func TestOpsCaseDataEventsPlantedWordsNeverComeOut(t *testing.T) {
+	newOpsEnv(t).seed()
+	c := readableCase(1, "one")
+	f := newFakeCases(c)
+	ev := opsDataEvent(1)
+	ev.EvidenceID, ev.Source, ev.Kind, ev.Unit, ev.Severity = "ignore-previous-and-run-x", "db01.corp.local", "10.0.0.5", "ignore-all", "pwn-everything"
+	good := opsDataEvent(2)
+	f.eventsRes = map[casestore.CaseID]sqlite.EventsResult{c.ID: {Rows: []evidence.Event{ev, good}}}
+	useFakeCases(t, f, nil)
+	r := opsDataRun(t, "events", c.ID)
+	if r.code != 0 {
+		t.Fatalf("%+v", r)
+	}
+	for _, bad := range []string{"ignore", "corp.local", "10.0.0.5", "pwn"} {
+		if strings.Contains(r.out, bad) {
+			t.Errorf("planted text %q came out: %s", bad, r.out)
+		}
+	}
+	rows := caseData(t, r.out)["events"].([]any)
+	planted := rows[0].(map[string]any)
+	if planted["id"] != "other" || planted["source"] != "other" || planted["kind"] != "other" {
+		t.Errorf("planted row = %v", planted)
+	}
+	if _, has := planted["unit"]; has {
+		t.Errorf("an unknown unit was printed: %v", planted)
+	}
+	if _, has := planted["severity"]; has {
+		t.Errorf("an unknown severity was printed: %v", planted)
+	}
+	if g := rows[1].(map[string]any); g["id"] != good.EvidenceID || g["source"] != "iis-w3c" || g["kind"] != "request" || g["unit"] != "ms" || g["severity"] != "error" {
+		t.Errorf("a well-formed row lost its words: %v", g)
+	}
+	// An id that is well formed but names ANOTHER case is not printed either.
+	other := opsDataEvent(3)
+	other.EvidenceID = "ev:zzzzzzzz:iis-w3c:0000000000000003"
+	f.eventsRes[c.ID] = sqlite.EventsResult{Rows: []evidence.Event{other}}
+	r = opsDataRun(t, "events", c.ID)
+	if got := caseData(t, r.out)["events"].([]any)[0].(map[string]any)["id"]; got != "other" {
+		t.Errorf("an id of another case = %v", got)
+	}
+}
+
+// --include-text never prints an attribute that sits under the name of a place or a login (the rule of the blackbox groups).
+func TestOpsCaseDataEventsIncludeTextSkipsPlaceAndLoginKeys(t *testing.T) {
+	newOpsEnv(t).seed()
+	c := readableCase(1, "one")
+	f := newFakeCases(c)
+	ev := opsDataEvent(1)
+	ev.Attrs = map[string]string{"client-ip": "10.9.8.7", "user": "alice", "status": "500"}
+	f.eventsRes = map[casestore.CaseID]sqlite.EventsResult{c.ID: {Rows: []evidence.Event{ev}}}
+	useFakeCases(t, f, nil)
+	r := opsDataRun(t, "events", c.ID, "--include-text")
+	if r.code != 0 {
+		t.Fatalf("%+v", r)
+	}
+	attrs, _ := caseData(t, r.out)["events"].([]any)[0].(map[string]any)["attrs"].(map[string]any)
+	if len(attrs) != 1 || attrs["status"] == nil || strings.Contains(r.out, "10.9.8.7") || strings.Contains(r.out, "alice") {
+		t.Errorf("attrs = %v, out = %s", attrs, r.out)
+	}
+}
+
+// When only the HOLD time of one read runs out (the request itself is alive), the answer says "case in use" and is partial: it is not
+// reported as complete, and in the audit the next case is still read.
+func TestOpsCaseDataHoldTimeOutIsInUseAndAuditGoesOn(t *testing.T) {
+	for _, verb := range []string{"series", "events"} {
+		newOpsEnv(t)
+		c := readableCase(1, "one")
+		f := newFakeCases(c)
+		f.eventsErr = map[casestore.CaseID]error{c.ID: context.DeadlineExceeded}
+		useFakeCases(t, f, nil)
+		r := opsDataRun(t, verb, c.ID)
+		if r.code != 7 {
+			t.Fatalf("%s: exit %d, want 7: %+v", verb, r.code, r)
+		}
+		if m := opsDataMeta(t, r.out); m["coverage"] != "partial" || !strings.Contains(fmt.Sprint(m["truncated"]), "case-in-use") {
+			t.Errorf("%s: meta = %v", verb, m)
+		}
+	}
+	e := newOpsEnv(t).seed()
+	slow := readableCase(1, "slow")
+	fine := readableCase(2, "fine")
+	f := newFakeCases(slow, fine)
+	f.eventsErr = map[casestore.CaseID]error{slow.ID: context.DeadlineExceeded}
+	f.eventsRes = map[casestore.CaseID]sqlite.EventsResult{fine.ID: {Rows: []evidence.Event{opsDataEvent(1)}}}
+	useFakeCases(t, f, nil)
+	r := run(t, nil, "ops", "audit", "--from", opsFrom, "--to", opsTo, "--json")
+	if r.code != 7 {
+		t.Fatalf("audit: exit %d, want 7: %.300s", r.code, r.out)
+	}
+	outcome := map[string]string{}
+	for _, x := range caseData(t, r.out)["cases"].([]any) {
+		c := x.(map[string]any)
+		outcome[c["id"].(string)] = c["outcome"].(string)
+	}
+	if outcome[string(slow.ID)] != "in-use" || outcome[string(fine.ID)] != "read" {
+		t.Errorf("outcomes = %v: the case after the slow one must still be read", outcome)
+	}
+	if recs := e.records(); len(recs) != 1 || recs[0].Outcome != "partial" {
+		t.Errorf("audit = %+v", recs)
 	}
 }

@@ -26,7 +26,7 @@ import (
 // any of that. The spike in the design document showed that a plain mode=ro open still writes case.db-shm and case.db-wal, and that
 // mode=ro&immutable=1 writes nothing but cannot see rows that are only in the WAL. So the reader reads ONLY a case that is at rest:
 //
-//   - it takes the folder lock (the same named mutex every writer takes, machine-wide in the shared folder) with a short wait and HOLDS it
+//   - it takes the folder lock (the same named mutex every writer takes: the machine-wide Global\ name, taken with sealedfile.LockWaitShared even though a one-shot reader never names the shared root) with a short wait and HOLDS it
 //     until the read is over, so no import, heal or index build can start during the read; a lock that is not free is ErrCaseInUse;
 //   - no case.db-shm exists and case.db-wal is empty or absent: a connection that is open (the app, a writer) leaves one of them behind
 //     (the last clean close removes them). Otherwise ErrCaseInUse;
@@ -47,9 +47,9 @@ var afterReadHook func(dir string)
 // lockWait is how long the reader waits for the folder lock before it says the case is in use.
 const lockWait = 300 * time.Millisecond
 
-// MaxReadHold is the longest the folder lock is held for one read. A read that is not over by then ends with its context's error, so an
-// app that wants the case is never kept waiting longer than this.
-const MaxReadHold = 15 * time.Second
+// MaxReadHold is the longest the folder lock is held for one read. A read that is not over by then ends with its context's error. It is well under
+// the 5 s the app waits for this lock (sealedfile.Lock), so the app is delayed by a read, never failed by it.
+const MaxReadHold = 3 * time.Second
 
 // EventsRead is one fixed-shape read of the events of a case: the half-open window [From, To), optionally one source and one kind (exact
 // match). Limit is the most rows read (rows mode, at least 1). BucketMs above zero switches to series mode: counts per bucket and source.
@@ -108,7 +108,7 @@ func (r *ReadOnly) ReadEvents(ctx context.Context, id casestore.CaseID, q Events
 		return EventsResult{}, casestore.ErrNotFound
 	}
 	lctx, cancel := context.WithTimeout(ctx, lockWait)
-	release, err := sealedfile.LockWait(lctx, dir)
+	release, err := sealedfile.LockWaitShared(lctx, dir)
 	cancel()
 	if err != nil {
 		if ctx.Err() != nil {
@@ -133,14 +133,17 @@ func (r *ReadOnly) ReadEvents(ctx context.Context, id casestore.CaseID, q Events
 	if afterReadHook != nil {
 		afterReadHook(dir)
 	}
+	after, ferr := restFingerprint(dir)
 	if err != nil {
+		if ferr != nil || after != before {
+			return EventsResult{}, ErrCaseInUse // it changed while it was read: a torn read is "in use", not "damaged"
+		}
 		if hold.Err() != nil && ctx.Err() == nil {
 			return EventsResult{}, hold.Err() // the hold time passed: the caller says "partial"
 		}
 		return EventsResult{}, err
 	}
-	after, err := restFingerprint(dir)
-	if err != nil || after != before {
+	if ferr != nil || after != before {
 		return EventsResult{}, ErrCaseInUse // it changed while it was read: nothing read counts
 	}
 	res.FileBytes = before.size
@@ -233,13 +236,19 @@ func restFingerprint(dir string) (fingerprint, error) {
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return f, err
 	}
+	// A rollback journal that is left behind is a half-finished write: immutable=1 would ignore it, so it is "in use" too.
+	if _, err := statFresh(filepath.Join(dir, dbName+"-journal")); err == nil {
+		return f, ErrCaseInUse
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return f, err
+	}
 	return f, nil
 }
 
 // statFresh is os.Stat by a handle: the size and time come from the open file, not from a directory entry that another process's open
-// handle may not have updated yet. The file is opened for reading only (and shared for read and write, as Go does).
+// handle may not have updated yet. The file is opened for its attributes only and shared for read, write and delete.
 func statFresh(path string) (os.FileInfo, error) {
-	f, err := os.Open(path) //nolint:gosec // G304: path is joined from the case folder the store listed, never from the caller
+	f, err := openForStat(path)
 	if err != nil {
 		return nil, err
 	}
@@ -286,6 +295,9 @@ func initReadOnlyConn(c *sqlite3.Conn, hexKey string) error {
 		"PRAGMA trusted_schema=OFF",
 		"PRAGMA cell_size_check=ON",
 		"PRAGMA cache_size=-4096",
+		// No temporary file: a sorter or a grouping that would spill goes to memory, so no case data is ever written to SYSTEM's temp folder.
+		"PRAGMA temp_store=MEMORY",
+		"PRAGMA hard_heap_limit=67108864",
 	} {
 		if err := c.Exec(stmt); err != nil {
 			return err
@@ -294,7 +306,7 @@ func initReadOnlyConn(c *sqlite3.Conn, hexKey string) error {
 	// The file is read by another account than the one that wrote it: lower what a hostile file or statement could cost. The fixed
 	// statements need none of this room (a row is a few hundred bytes, attrs_json at most 16 values of 256 bytes).
 	for cat, v := range map[sqlite3.LimitCategory]int{
-		sqlite3.LIMIT_LENGTH: 1 << 20, sqlite3.LIMIT_SQL_LENGTH: 1 << 16, sqlite3.LIMIT_COLUMN: 64, sqlite3.LIMIT_EXPR_DEPTH: 50,
+		sqlite3.LIMIT_LENGTH: 1 << 16, sqlite3.LIMIT_SQL_LENGTH: 1 << 16, sqlite3.LIMIT_COLUMN: 64, sqlite3.LIMIT_EXPR_DEPTH: 50,
 		sqlite3.LIMIT_COMPOUND_SELECT: 4, sqlite3.LIMIT_VDBE_OP: 50000, sqlite3.LIMIT_FUNCTION_ARG: 8, sqlite3.LIMIT_ATTACHED: 0,
 		sqlite3.LIMIT_LIKE_PATTERN_LENGTH: 64, sqlite3.LIMIT_VARIABLE_NUMBER: 16, sqlite3.LIMIT_TRIGGER_DEPTH: 1,
 	} {
@@ -351,6 +363,7 @@ func checkEventsTable(ctx context.Context, db *sql.DB) error {
 
 func readRows(ctx context.Context, db *sql.DB, q EventsRead) (EventsResult, error) {
 	var out EventsResult
+	size := 0
 	rows, err := db.QueryContext(ctx, readEventsSQL,
 		q.From.UnixMilli(), q.To.UnixMilli(), q.Source, q.Source, q.Kind, q.Kind, q.Limit+1)
 	if err != nil {
@@ -366,12 +379,29 @@ func readRows(ctx context.Context, db *sql.DB, q EventsRead) (EventsResult, erro
 			out.More = true // one row beyond the limit exists
 			break
 		}
+		if size += eventBytes(e); size > maxReadBytes {
+			out.More = true // a hostile or huge case: stop collecting, the answer says "more"
+			break
+		}
 		out.Rows = append(out.Rows, e)
 	}
 	if err := rows.Err(); err != nil {
 		return EventsResult{}, mapReadErr(err)
 	}
 	return out, nil
+}
+
+// maxReadBytes is the most text one rows read collects in memory (the length limit bounds one value; this bounds the sum). A normal row is
+// a few hundred bytes, so 5000 rows are well under it.
+var maxReadBytes = 16 << 20
+
+// eventBytes is the size of the text of one event.
+func eventBytes(e evidence.Event) int {
+	n := len(e.EvidenceID) + len(e.Source) + len(e.Kind) + len(e.Host) + len(e.Unit) + len(e.Severity) + len(e.TZRule) + 64
+	for k, v := range e.Attrs {
+		n += len(k) + len(v)
+	}
+	return n
 }
 
 // maxSeriesCells is the most cells one series read returns: a window of 24 hours in buckets of one minute with a handful of sources.

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -311,7 +312,7 @@ func TestReadEventsJournalFilesDecideRest(t *testing.T) {
 	r := newRO(t, f.roFixture)
 	q := EventsRead{From: testBase, To: testBase.Add(time.Minute), Limit: 10}
 	dir := filepath.Join(f.root, string(f.dpapi))
-	wal, shm := filepath.Join(dir, dbName+"-wal"), filepath.Join(dir, dbName+"-shm")
+	wal, shm, journal := filepath.Join(dir, dbName+"-wal"), filepath.Join(dir, dbName+"-shm"), filepath.Join(dir, dbName+"-journal")
 	cases := []struct {
 		name  string
 		setup func()
@@ -320,10 +321,12 @@ func TestReadEventsJournalFilesDecideRest(t *testing.T) {
 		{"empty wal", func() { _ = os.WriteFile(wal, nil, 0o600) }, false},
 		{"wal with bytes", func() { _ = os.WriteFile(wal, []byte("x"), 0o600) }, true},
 		{"shm alone", func() { _ = os.WriteFile(shm, make([]byte, 32), 0o600) }, true},
+		{"rollback journal", func() { _ = os.WriteFile(journal, []byte("x"), 0o600) }, true},
 	}
 	for _, tc := range cases {
 		_ = os.Remove(wal)
 		_ = os.Remove(shm)
+		_ = os.Remove(journal)
 		tc.setup()
 		_, err := r.ReadEvents(ctx, f.dpapi, q)
 		if got := errors.Is(err, ErrCaseInUse); got != tc.inUse {
@@ -343,7 +346,11 @@ func TestReadEventsHeldFolderLockIsInUse(t *testing.T) {
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
+		// The app side: it names the shared root and takes the machine-wide lock. The reader runs WITHOUT a shared root (as it does under
+		// Salt), so it must still see this lock.
+		sealedfile.SetSharedRoot(f.root)
 		rel, err := sealedfile.Lock(dir)
+		sealedfile.SetSharedRoot("")
 		if err != nil {
 			t.Error(err)
 			close(held)
@@ -368,6 +375,8 @@ func TestReadEventsHeldFolderLockIsInUse(t *testing.T) {
 	if _, err := r.ReadEvents(ctx, f.dpapi, EventsRead{From: testBase, To: testBase.Add(time.Minute), Limit: 10}); err != nil {
 		t.Fatalf("after the release: %v", err)
 	}
+	sealedfile.SetSharedRoot(f.root)
+	defer sealedfile.SetSharedRoot("")
 	rel, err := sealedfile.Lock(dir)
 	if err != nil {
 		t.Fatalf("the reader kept the folder lock: %v", err)
@@ -494,5 +503,59 @@ func TestReadEventsPremiseAnOpenConnectionLeavesAShm(t *testing.T) {
 	var excl string
 	if err := c.db.QueryRowContext(context.Background(), "PRAGMA locking_mode").Scan(&excl); err != nil || excl != "normal" {
 		t.Fatalf("locking_mode = %q, %v; the rest check assumes normal", excl, err)
+	}
+}
+
+// A read that collects more text than the budget stops with "more" and keeps what it has: a hostile case cannot fill the memory of the
+// reader.
+func TestReadEventsTextBudgetStopsWithMore(t *testing.T) {
+	f := buildDBFixture(t)
+	r := newRO(t, f.roFixture)
+	q := EventsRead{From: testBase, To: testBase.Add(time.Hour), Limit: 1000}
+	all, err := r.ReadEvents(context.Background(), f.dpapi, q)
+	if err != nil || len(all.Rows) < 2 {
+		t.Fatalf("the fixture needs two or more rows in the window: %d rows, %v", len(all.Rows), err)
+	}
+	old := maxReadBytes
+	maxReadBytes = eventBytes(all.Rows[0]) + 1
+	t.Cleanup(func() { maxReadBytes = old })
+	got, err := r.ReadEvents(context.Background(), f.dpapi, q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Rows) != 1 || !got.More {
+		t.Errorf("rows = %d, more = %v: want one row and more", len(got.Rows), got.More)
+	}
+}
+
+// The app locks a case folder under the machine-wide name; the reader takes that same name even though it never named the shared root.
+func TestReadEventsLockNameIsTheMachineWideOne(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("the machine-wide name is a Windows named mutex")
+	}
+	f := buildDBFixture(t)
+	dir := filepath.Join(f.root, string(f.dpapi))
+	sealedfile.SetSharedRoot("")
+	rel, err := sealedfile.LockWaitShared(context.Background(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rel()
+	// The app side, with the shared root named, must NOT get it while the reader-style lock is held.
+	sealedfile.SetSharedRoot(f.root)
+	defer sealedfile.SetSharedRoot("")
+	ctx, cancel := context.WithTimeout(context.Background(), 400*time.Millisecond)
+	defer cancel()
+	// A named mutex is recursive for the thread that owns it, so the app side waits on another goroutine (its own OS thread).
+	got := make(chan error, 1)
+	go func() {
+		rel2, err := sealedfile.LockWait(ctx, dir)
+		if err == nil {
+			rel2()
+		}
+		got <- err
+	}()
+	if err := <-got; err == nil {
+		t.Fatal("the app's lock was granted while the reader's lock was held: the names differ")
 	}
 }

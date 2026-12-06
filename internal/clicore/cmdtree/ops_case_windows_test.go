@@ -315,7 +315,7 @@ func TestOpsCaseDatabaseVerbsReadARealCasesFolderAndWriteNothing(t *testing.T) {
 		t.Fatalf("events = %v", rows)
 	}
 	row := rows[0].(map[string]any)
-	if row["kind"] != "cpu" || row["source"] != "ops-case.csv" || row["start"] != "2001-02-03T04:05:06.000Z" {
+	if row["kind"] != "other" || row["source"] != "other" || row["start"] != "2001-02-03T04:05:06.000Z" {
 		t.Errorf("event row = %v", row)
 	}
 	if _, has := row["host"]; has {
