@@ -41,8 +41,6 @@ const (
 	opMaxErrOut = 64 << 10
 	// opMaxBytesOut is passed as --max-bytes-out: an answer must fit the frame budget (FrameBudget counts the structured and the text copy).
 	opMaxBytesOut = 96 << 10
-	// opCallTimeout is the longest a call waits for the child: the reader's own wall cap (60 s) and the longest slot wait, with a margin.
-	opCallTimeout = 90 * time.Second
 	opMaxText     = 40
 )
 
@@ -64,7 +62,10 @@ var (
 
 var opBuckets = map[string]bool{"1m": true, "5m": true, "15m": true, "1h": true}
 
-// The seams a test replaces. Neither is reachable from a tool argument or the environment.
+// opCallTimeout is the longest a call waits for the child: the reader's own wall cap (60 s) and the longest slot wait, with a margin.
+// A test shortens it. The seams below are replaced by tests too; none is reachable from a tool argument or the environment.
+var opCallTimeout = 90 * time.Second
+
 var (
 	// opReaderExe returns the path of the command line to run.
 	opReaderExe = defaultOpReaderExe
@@ -72,34 +73,37 @@ var (
 	opExec = runOpReader
 )
 
-// defaultOpReaderExe is <folder of this program>\bin\unravis.exe, and nothing else: it must be a plain file (not a link).
+// defaultOpReaderExe is <folder of this program>\bin\unravis.exe, and nothing else. Links and junctions are resolved first: the file must be a
+// plain file whose real folder is the real "bin" folder next to the real program, so a link on the way cannot lead somewhere else. It does not
+// check a signature; the person's install is trusted as far as its folder is (a per-user install can be rewritten by that user's own programs).
 func defaultOpReaderExe() (string, error) {
+	notFound := coded(CodeBackendUnavailable, "The ops reader (bin\\unravis.exe of this Unravis install) was not found. Install or repair Unravis.")
 	self, err := os.Executable()
 	if err != nil {
-		return "", coded(CodeBackendUnavailable, "The ops reader was not found next to this program.")
+		return "", notFound
+	}
+	self, err = opResolve(self)
+	if err != nil {
+		return "", notFound
 	}
 	dir := filepath.Dir(self)
 	candidate := filepath.Join(dir, "bin", "unravis.exe")
 	if strings.EqualFold(filepath.Base(dir), "bin") && strings.EqualFold(filepath.Base(self), "unravis.exe") {
 		candidate = self // this program is the command line itself
 	}
-	fi, err := os.Lstat(candidate)
-	if err != nil || !fi.Mode().IsRegular() {
-		return "", coded(CodeBackendUnavailable, "The ops reader (bin\\unravis.exe of this Unravis install) was not found. Install or repair Unravis.")
+	real, err := opResolve(candidate)
+	if err != nil || !strings.EqualFold(real, candidate) {
+		return "", notFound // a link or junction on the way
 	}
-	return candidate, nil
+	fi, err := os.Lstat(real)
+	if err != nil || !fi.Mode().IsRegular() {
+		return "", notFound
+	}
+	return real, nil
 }
 
-// opEnv is the whole environment of the child: the folders Windows needs and nothing the person or a parent put there.
-func opEnv() []string {
-	var env []string
-	for _, k := range []string{"SystemRoot", "SystemDrive", "windir", "ProgramData", "ALLUSERSPROFILE", "TEMP", "TMP"} {
-		if v := os.Getenv(k); v != "" && !strings.ContainsRune(v, 0) {
-			env = append(env, k+"="+v)
-		}
-	}
-	return env
-}
+// opEnv is the whole environment of the child: the folders Windows itself names and nothing the person or a parent put there.
+func opEnv() ([]string, string) { return opTrustedEnv() }
 
 // limitedBuffer keeps at most max bytes and says when it was cut.
 type limitedBuffer struct {
@@ -129,8 +133,7 @@ func runOpReader(ctx context.Context, exe string, args []string) ([]byte, int, e
 	cctx, cancel := context.WithTimeout(ctx, opCallTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(cctx, exe, args...) //nolint:gosec // G204: exe is the fixed file next to this program; args are built from validated input
-	cmd.Env = opEnv()
-	cmd.Dir = os.Getenv("SystemRoot")
+	cmd.Env, cmd.Dir = opEnv()
 	cmd.Stdin = nil
 	out := &limitedBuffer{max: opMaxOut}
 	cmd.Stdout = out
@@ -153,12 +156,12 @@ func runOpReader(ctx context.Context, exe string, args []string) ([]byte, int, e
 	switch {
 	case err == nil:
 		return answer, 0, nil
+	case ctx.Err() != nil: // the caller gave up; the child was killed, whatever Wait reports
+		return nil, 0, ctx.Err()
+	case cctx.Err() != nil:
+		return nil, 0, coded(CodeDeadlineExceeded, "The ops reader took too long. Narrow the window.")
 	case errors.As(err, &exit):
 		return answer, exit.ExitCode(), nil
-	case cctx.Err() != nil && ctx.Err() == nil:
-		return nil, 0, coded(CodeDeadlineExceeded, "The ops reader took too long. Narrow the window.")
-	case ctx.Err() != nil:
-		return nil, 0, ctx.Err()
 	}
 	return nil, 0, coded(CodeBackendUnavailable, "The ops reader could not be started.")
 }
@@ -283,7 +286,7 @@ func (b *Bridge) opsBlackbox(ctx context.Context, raw json.RawMessage) (any, err
 	if in.Summary {
 		args = append(args, "--summary")
 	}
-	return b.opRun(ctx, args)
+	return b.opRun(ctx, args, false)
 }
 
 func (b *Bridge) opsCoverage(ctx context.Context, raw json.RawMessage) (any, error) {
@@ -298,7 +301,7 @@ func (b *Bridge) opsCoverage(ctx context.Context, raw json.RawMessage) (any, err
 	if err != nil {
 		return nil, err
 	}
-	return b.opRun(ctx, append([]string{"ops", "coverage"}, win...))
+	return b.opRun(ctx, append([]string{"ops", "coverage"}, win...), false)
 }
 
 func (b *Bridge) opsAudit(ctx context.Context, raw json.RawMessage) (any, error) {
@@ -319,7 +322,7 @@ func (b *Bridge) opsAudit(ctx context.Context, raw json.RawMessage) (any, error)
 	if err != nil {
 		return nil, err
 	}
-	return b.opRun(ctx, append(append([]string{"ops", "audit"}, win...), flt...))
+	return b.opRun(ctx, append(append([]string{"ops", "audit"}, win...), flt...), false)
 }
 
 func (b *Bridge) opsCase(ctx context.Context, raw json.RawMessage) (any, error) {
@@ -377,7 +380,7 @@ func (b *Bridge) opsCase(ctx context.Context, raw json.RawMessage) (any, error) 
 		}
 		args = append(args, "--bucket", in.Bucket)
 	}
-	return b.opRun(ctx, args)
+	return b.opRun(ctx, args, in.Action == "list" || in.Action == "show")
 }
 
 func containsString(list []string, s string) bool {
@@ -431,6 +434,44 @@ func opFailure(e *struct {
 	return coded(code, strings.TrimSpace(words))
 }
 
+// opDropTitles removes every member called title, at any depth.
+func opDropTitles(v any) any {
+	switch x := v.(type) {
+	case map[string]any:
+		delete(x, "title")
+		for k, e := range x {
+			x[k] = opDropTitles(e)
+		}
+	case []any:
+		for i, e := range x {
+			x[i] = opDropTitles(e)
+		}
+	}
+	return v
+}
+
+// opHasUntrusted says whether any object still carries "untrusted": true.
+func opHasUntrusted(v any) bool {
+	switch x := v.(type) {
+	case map[string]any:
+		if t, ok := x["untrusted"].(bool); ok && t {
+			return true
+		}
+		for _, e := range x {
+			if opHasUntrusted(e) {
+				return true
+			}
+		}
+	case []any:
+		for _, e := range x {
+			if opHasUntrusted(e) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // opPlain keeps a short, plain sentence of the reader (letters, digits and ordinary punctuation, at most 200 bytes) and drops anything else.
 func opPlain(s string) string {
 	if len(s) > 200 {
@@ -445,7 +486,7 @@ func opPlain(s string) string {
 }
 
 // opRun adds the options every call carries, runs the reader and shapes the answer.
-func (b *Bridge) opRun(ctx context.Context, args []string) (any, error) {
+func (b *Bridge) opRun(ctx context.Context, args []string, dropTitles bool) (any, error) {
 	exe, err := opReaderExe()
 	if err != nil {
 		return nil, err
@@ -472,7 +513,7 @@ func (b *Bridge) opRun(ctx context.Context, args []string) (any, error) {
 	if exit != 0 && exit != 7 {
 		return nil, coded(CodeInternal, "The ops reader could not answer. Nothing was changed.")
 	}
-	if env.Meta == nil || env.Meta.UntrustedText {
+	if env.Meta == nil || (env.Meta.UntrustedText && !dropTitles) {
 		// These tools never ask for text, so an answer that carries untrusted text is not one they can pass on.
 		return nil, coded(CodeInternal, "The ops reader answered with text from a case or a recording, which these tools do not pass on.")
 	}
@@ -481,6 +522,14 @@ func (b *Bridge) opRun(ctx context.Context, args []string) (any, error) {
 	d2.UseNumber()
 	if len(env.Data) == 0 || d2.Decode(&data) != nil {
 		return nil, coded(CodeInternal, "The ops reader did not answer in the expected form. Nothing was changed.")
+	}
+	if env.Meta.UntrustedText {
+		// The reader marks every case list and show untrusted because of the case title, typed by a person. The title is dropped here; if any
+		// other text marked untrusted is left, the answer is not passed on.
+		data = opDropTitles(data)
+		if opHasUntrusted(data) {
+			return nil, coded(CodeInternal, "The ops reader answered with text from a case or a recording, which these tools do not pass on.")
+		}
 	}
 	var truncated any
 	if len(env.Meta.Truncated) > 0 && string(env.Meta.Truncated) != "null" {
@@ -521,7 +570,7 @@ func opsTools() []map[string]any {
 			}, "from", "to")},
 		{"ops_coverage", "Live query. What this PC's Blackbox recorded in a window, per data type: whether it is recorded, first and last record, lag, gaps and whether it is stale. Use it before ops_blackbox to know what exists." + common,
 			object(map[string]any{"from": from, "to": to}, "from", "to")},
-		{"ops_case", "Live query. The case files of this PC's shared install, by action. list: every case with its state and kind; locked cases are listed as locked. show: one case (title, times, counts; a sealed case answers locked and nothing else). series: the events of a case counted per time bucket and source over a window. events: the events of a case in a window, with fixed words and numbers only. Only a case sealed with the machine key can be read; a case that the app has open answers case-in-use as a partial answer." + common,
+		{"ops_case", "Live query. The case files of this PC's shared install, by action. list: every case with its state and kind; locked cases are listed as locked. show: one case (times, counts, history; titles typed by people are never sent; a sealed case answers locked and nothing else). series: the events of a case counted per time bucket and source over a window. events: the events of a case in a window, with fixed words and numbers only. Only a case sealed with the machine key can be read; a case that the app has open answers case-in-use as a partial answer." + common,
 			object(map[string]any{
 				"action": map[string]any{"type": "string", "enum": []string{"list", "show", "series", "events"}, "description": "What to read: list, show, series or events."},
 				"id":     map[string]any{"type": "string", "pattern": "^[a-z2-7]{26}$", "description": "Case id from action list (26 lowercase letters a to z and digits 2 to 7). Required for show, series and events; not allowed for list."},

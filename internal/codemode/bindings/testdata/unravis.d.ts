@@ -1,4 +1,4 @@
-// schema_sha256: 496da746670d93f3916a8e9f8c143a6aa2c7025b0ba03dab40333ab30081cca2
+// schema_sha256: ce13c1bec9965543ae0bb3d29fdffab249bd7d79a49e3e05f60d9a717eafd751
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -3490,16 +3490,16 @@ declare namespace unravis {
   function ops_coverage(input: OpsCoverageInput): Promise<OpsCoverageOutput>;
   /**
    * Live query. The case files of this PC's shared install, by action. list: every case with its state
-   * and kind; locked cases are listed as locked. show: one case (title, times, counts; a sealed case
-   * answers locked and nothing else). series: the events of a case counted per time bucket and source
-   * over a window. events: the events of a case in a window, with fixed words and numbers only. Only a
-   * case sealed with the machine key can be read; a case that the app has open answers case-in-use as a
-   * partial answer. Read-only: it reads the recording and case files of this PC and changes nothing. It
-   * starts the signed command line `unravis ops` and returns its answer, so the reader's caps, its audit
-   * line and its marking of text all apply. The answer holds numbers and fixed words only: no text of a
-   * case or a recording, no path, no address, no key. coverage partial means a cap cut the answer
-   * (narrow the window); busy means another read is running. At most one call at a time and twelve a
-   * minute.
+   * and kind; locked cases are listed as locked. show: one case (times, counts, history; titles typed by
+   * people are never sent; a sealed case answers locked and nothing else). series: the events of a case
+   * counted per time bucket and source over a window. events: the events of a case in a window, with
+   * fixed words and numbers only. Only a case sealed with the machine key can be read; a case that the
+   * app has open answers case-in-use as a partial answer. Read-only: it reads the recording and case
+   * files of this PC and changes nothing. It starts the signed command line `unravis ops` and returns
+   * its answer, so the reader's caps, its audit line and its marking of text all apply. The answer holds
+   * numbers and fixed words only: no text of a case or a recording, no path, no address, no key.
+   * coverage partial means a cap cut the answer (narrow the window); busy means another read is running.
+   * At most one call at a time and twelve a minute.
    */
   function ops_case(input: OpsCaseInput): Promise<OpsCaseOutput>;
   /**
