@@ -376,6 +376,9 @@ svg.t { width: 16px; height: 16px; flex: none; }
 .dk-res.good { color: var(--tone-ok); font-weight: 600; }
 .dk-res.warn { color: var(--warn); font-weight: 600; }
 .dk-res.bad { color: var(--bad); font-weight: 600; }
+.result.warn { border-left-color: var(--warn); } .result.warn .r-ico { color: var(--warn); }
+.dk-watch { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.dk-watch .btn { color: var(--text); border-color: var(--text-2); }
 @media (max-width: 600px) { .dk-addrow input[type="text"] { min-height: 44px; font-size: 16px; } .dk-addrow .btn { flex: 1 1 auto; justify-content: center; } .wz-row.dk-sub .wz-h { padding-left: var(--space-3); } }
 .drawer[hidden], .casew[hidden] { display: none; }
 /* Case screen: the Sources step of the New case guide, drawn as the app draws it (SourceStep, RedisCaseCard, SourceTagRow): same tokens, class names and sizes. */
@@ -579,7 +582,10 @@ const capState = (id) => { if (ui.capd[id]) return ui.capd[id]; const v = { ...c
 const capDraft = (id) => ui.capd[id] || (ui.capd[id] = capState(id));
 const eqv = (a, b) => Object.keys(a).every((k) => String(a[k]) === String(b[k]));
 function matchPreset(id, d) { const P = CAPS[id].presets; if (d.preset && P[d.preset] && eqv(P[d.preset], d.vals)) return d.preset; return ['normal', 'light', 'detailed'].find((n) => P[n] && eqv(P[n], d.vals)) || null; }
-const capSay = (id, d) => (d.preset ? '' : 'Custom. ') + CAPS[id].say(d.vals);
+/* The summary line shows the last saved number for any knob whose typed value is not valid yet. */
+const capNumOk = (k, v) => { const t = String(v).trim(), n = Number(t); return !(t === '' || !isFinite(n) || n < k.num.min || n > k.num.max || (k.num.int && !Number.isInteger(n))); };
+const capVals = (id, d) => { const sv = cfg(id), v = { ...d.vals }; for (const k of KNOBS[id]) if (k.num && !capNumOk(k, v[k.k])) v[k.k] = sv[k.k]; return v; };
+const capSay = (id, d) => { const v = capVals(id, d); return (matchPreset(id, { preset: d.preset, vals: v }) ? '' : 'Custom. ') + CAPS[id].say(v); };
 
 /* What to record: the Place Blackbox wizard's Record, SQL and Redis steps, reused word for word. MongoDB has no wizard step today. */
 const LOGF = 'C:\\inetpub\\logs\\LogFiles';
@@ -870,83 +876,124 @@ function dkWorld() {
 const dkFixed = () => dkWorld().filter((x) => x.kind === 'fixed');
 const dkOn = (S, x) => S.all || x.key === RECL || S.sel.includes(x.key);
 const dkCount = (S) => dkFixed().filter((x) => dkOn(S, x)).length + S.paths.length;
-/* Simulated: a path with nosuch, down or offline does not answer. The share \\fileserver\backups answers with 3.6 TB. */
-const dkReach = (p) => /nosuch|down|offline/i.test(p) || (/^[A-Za-z]:/.test(p) && !dkWorld().some((x) => x.key === p[0].toUpperCase())) ? { ok: false } : /^\\\\fileserver\\backups/i.test(p) ? { ok: true, total: 3600, free: 1580 } : { ok: true, total: 1000, free: 612.4 };
+/* Simulated: a path with nosuch, down, offline, denied or private does not answer. A path on a drive of this PC answers with that drive's own numbers. The share \\fileserver\backups answers with 3.6 TB; any other share gets a steady made-up size from its name. */
+const dkHash = (s) => { let h = 0; for (const c of s.toLowerCase()) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
+const dkDrive = (p) => /^[A-Za-z]:/.test(p) ? dkWorld().find((x) => x.key === p[0].toUpperCase()) || null : null;
+function dkReach(p) {
+  if (/nosuch|down|offline|denied|private/i.test(p)) return { ok: false };
+  if (/^[A-Za-z]:/.test(p)) { const d = dkDrive(p); return d ? { ok: true, total: d.total, free: d.free, drv: d.key } : { ok: false }; }
+  if (/^\\\\fileserver\\backups/i.test(p)) return { ok: true, total: 3600, free: 1580 };
+  const h = dkHash(p), total = [500, 1000, 2000, 4000][h % 4];
+  return { ok: true, total, free: Math.round(total * (30 + h % 50) / 10) / 10 };
+}
 /* Why Windows said no. Used only when Windows itself answers that the path is unavailable, not found or access is denied. */
 const dkWhy = (p) => /offline/i.test(p) ? 'unavailable' : /denied|private/i.test(p) ? 'access denied' : 'not found';
 const DK_AGE = '4 min ago';
-const dkNorm = (p) => p.trim().replace(/(?<!:)\\+$/, '');
-const dkBase = () => ({ all: ui.drives !== 'real', sel: [RECL], paths: ui.drives === 'share' ? [{ p: '\\\\fileserver\\backups', ok: false }] : ui.drives === 'slow' ? [{ p: '\\\\fileserver\\backups', ok: true, slow: true }] : [] });
+/* One spelling of a path: drive letter in capitals, no trailing backslash, no repeated backslashes, . and .. resolved. Compared without case. */
+const dkKey = (p) => p.toLowerCase();
+function dkNormX(raw) {
+  const t = raw.trim(), unc = t.startsWith('\\\\'); let rest = unc ? t.slice(2) : t, drive = '';
+  if (!unc && /^[A-Za-z]:/.test(rest)) { drive = rest[0].toUpperCase() + ':'; rest = rest.slice(2); }
+  const keep = unc ? 2 : 0, out = []; let above = false;
+  for (const s of rest.split('\\')) { if (s === '' || s === '.') continue; if (s === '..') { if (out.length > keep) out.pop(); else if (unc) above = true; } else out.push(s); }
+  return { p: unc ? '\\\\' + out.join('\\') : drive + '\\' + out.join('\\'), above };
+}
+const dkNorm = (raw) => dkNormX(raw).p;
+const dkBase = () => ({ all: ui.drives !== 'real', sel: [RECL], paths: ui.drives === 'share' ? [{ p: '\\\\fileserver\\backups', ok: false, chk: true }] : ui.drives === 'slow' ? [{ p: '\\\\fileserver\\backups', ok: true, slow: true, chk: true }] : [] });
 const dkSaved = () => run.dk || (run.dk = dkBase());
 const dkDraft = () => ui.dkd || (ui.dkd = JSON.parse(JSON.stringify(dkSaved())));
 const dkSig = (S) => JSON.stringify([S.all ? 1 : S.sel.filter((k) => k !== RECL).sort(), S.paths.map((x) => x.p)]);
-const dkDirty = () => !!ui.dkd && (dkSig(ui.dkd) !== dkSig(dkSaved()) || !!ui.dkTxt.trim());
+/* The list itself changed: this drives the Not saved yet bar and chip. Typed-but-not-added text also counts for the leave prompt and for Save. */
+const dkListDirty = () => !!ui.dkd && dkSig(ui.dkd) !== dkSig(dkSaved());
+const dkDirty = () => dkListDirty() || !!ui.dkTxt.trim();
 function dkEntries(S) {
   const rows = dkFixed().filter((x) => dkOn(S, x)).map((x) => ({ name: x.key + ':', label: x.label, total: x.total, free: x.free, ok: true, rec: x.key === RECL }));
-  S.paths.forEach((p) => { const r = dkReach(p.p), ok = p.ok && r.ok; rows.push({ name: p.p, label: '', total: r.total, free: r.free, ok, path: true, slow: ok && !!p.slow, age: DK_AGE, why: dkWhy(p.p) }); });
+  S.paths.forEach((p) => { const r = dkReach(p.p), ok = p.ok && r.ok; rows.push({ name: p.p, label: r.drv ? 'on drive ' + r.drv + ':' : '', total: r.total, free: r.free, ok, path: true, slow: ok && !!p.slow, age: DK_AGE, why: dkWhy(p.p) }); });
   return rows;
 }
-const dkState = (e, floor) => { if (!e.ok) return { tone: 'bad', word: 'Not reachable', un: true, why: e.why }; if (e.slow) return { tone: 'idle', word: 'Still waiting', wait: true, pct: dkPct(e) }; const p = dkPct(e), t = p < floor ? 'bad' : p < 20 ? 'warn' : 'good'; return { tone: t, pct: p, word: t === 'bad' ? 'Too full' : t === 'warn' ? 'Getting full' : 'All fine' }; };
-const dkShort = (S) => { const on = dkFixed().filter((x) => dkOn(S, x)), np = S.paths.length; return (S.all ? 'All drives (' + on.length + ')' : on.length === 1 ? RECL + ': only' : on.length <= 3 ? on.map((x) => x.key + ':').join(', ') : on.length + ' drives') + (np ? ' + ' + (np === 1 ? '1 path' : np + ' paths') : ''); };
+/* Only the recordings drive can stop the recording, so only it can be red (Too full). Every other drive that is low on space is amber, and a path that cannot be read is amber too. A slow share is grey: it is never an error. */
+const dkState = (e, floor) => {
+  if (!e.ok) return { tone: 'warn', word: "Can't read", un: true, why: e.why };
+  if (e.slow) return { tone: 'idle', word: 'Still waiting', wait: true, pct: dkPct(e) };
+  const p = dkPct(e);
+  if (e.rec) { const t = p < floor ? 'bad' : p < 20 ? 'warn' : 'good'; return { tone: t, pct: p, word: t === 'bad' ? 'Too full' : t === 'warn' ? 'Getting full' : 'All fine' }; }
+  return p < 20 ? { tone: 'warn', pct: p, word: 'Low on space', low: true } : { tone: 'good', pct: p, word: 'All fine' };
+};
+const dkShort = (S) => {
+  const on = dkFixed().filter((x) => dkOn(S, x)), np = S.paths.length;
+  if (!np) return S.all ? 'All drives (' + on.length + ')' : on.length === 1 ? RECL + ': only' : on.length <= 3 ? on.map((x) => x.key + ':').join(', ') : on.length + ' drives';
+  return (on.length + np) + ' drives and paths watched (' + (S.all ? 'all ' + on.length + ' drives' : on.length === 1 ? RECL + ': only' : on.length + ' drives') + ' + ' + (np === 1 ? '1 path' : np + ' paths') + ')';
+};
 /* The Disk space card and detail when more than one place is watched. null means today's one-drive card. */
 function dkSummary(floor) {
   const E = dkEntries(dkSaved()); if (E.length < 2) return null;
-  const st = E.map((e) => ({ e, s: dkState(e, floor) })), bad = st.filter((x) => x.s.tone === 'bad' && !x.s.un), warn = st.filter((x) => x.s.tone === 'warn'), un = st.filter((x) => x.s.un), wait = st.filter((x) => x.s.wait);
-  const low = st.filter((x) => !x.s.un && !x.s.wait).sort((a, b) => a.s.pct - b.s.pct || (b.e.rec ? 1 : 0) - (a.e.rec ? 1 : 0))[0];
-  const recBad = bad.some((x) => x.e.rec), noun = E.some((e) => e.path) ? 'places' : 'drives';
-  const tone = bad.length || un.length ? 'bad' : warn.length ? 'warn' : wait.length ? 'idle' : 'good', word = bad.length ? 'Too full' : un.length ? 'Not reachable' : warn.length ? 'Getting full' : wait.length ? 'Still waiting' : 'All fine';
-  const attn = tone === 'bad' || tone === 'warn';
-  const line = E.length + ' ' + noun + ' watched.' + (un.length ? ' ' + un.length + ' not reachable.' : '') + (wait.length ? ' ' + wait.length + ' still waiting (last read ' + wait[0].s.pct + '% free, ' + wait[0].e.age + ').' : '') + (low ? ' ' + low.e.name + ' ' + low.s.pct + '% free, lowest.' : '') + (recBad ? ' Recording stopped.' : bad.length ? ' Recording keeps going.' : '');
-  const w = bad.find((x) => x.e.rec) || bad[0] || un[0] || warn[0];
-  const say = !w ? (wait.length ? wait.map((x) => x.e.name).join(' and ') + ' is slow to answer. Blackbox keeps waiting for it and shows the last reading. Recording is not affected.' : '') : w.e.rec && w.s.tone === 'bad' ? 'Recording stopped: less than ' + floor + '% free on drive ' + RECL + '.' : w.s.un ? w.e.name + ' is not reachable (Windows says: ' + w.s.why + '). Recording is not affected.' : w.e.name + ' is ' + (w.s.tone === 'bad' ? 'nearly full' : 'getting full') + ', ' + w.s.pct + '% free. ' + (w.e.rec ? 'Recording stops below ' + floor + '% free.' : w.s.tone === 'bad' ? 'Recording keeps going, because it writes to ' + RECL + ':.' : 'Recording is not affected.');
-  const rows = st.map((x) => '  ' + x.e.name + ' ' + (x.s.un ? 'not reachable (Windows says: ' + x.s.why + ')' : x.s.wait ? 'still waiting for this share, last read ' + x.s.pct + '% free, ' + x.e.age : x.s.pct + '% free of ' + fmtGB(x.e.total) + ' (' + x.s.word.toLowerCase() + (x.e.rec ? ', recordings drive' : '') + ')')).join('\n');
-  const note = 'Drives watched (' + E.length + '):\n' + rows + '\nRecording stops only if ' + RECL + ': is below ' + floor + '% free.';
+  const st = E.map((e) => ({ e, s: dkState(e, floor) })), D = st.find((x) => x.e.rec);
+  const low = st.filter((x) => x.s.low), un = st.filter((x) => x.s.un), wait = st.filter((x) => x.s.wait);
+  /* The card header, the headline and the strip follow the recordings drive only. The rest is a quiet extra in the line. */
+  const tone = D.s.tone, word = D.s.word, attn = tone === 'bad' || tone === 'warn', recBad = tone === 'bad';
+  const names = (l) => l.map((x) => x.e.name).join(l.length > 2 ? ', ' : ' and ');
+  const lowTxt = low.length ? names(low) + (low.length === 1 ? ' is' : ' are') + ' low on space.' : '';
+  const line = E.length + ' drives and paths watched. ' + RECL + ': ' + D.s.pct + '% free.' + (recBad ? ' Recording stopped.' : '') + (lowTxt ? ' ' + lowTxt : '') + (un.length ? ' ' + un.length + " can't be read." : '') + (wait.length ? ' ' + wait.length + ' still waiting (last read ' + wait[0].s.pct + '% free, ' + wait[0].e.age + ').' : '');
+  const dSay = recBad ? 'Recording stopped: less than ' + floor + '% free on drive ' + RECL + '.' : tone === 'warn' ? RECL + ': is getting full, ' + D.s.pct + '% free. Recording stops below ' + floor + '% free.' : '';
+  const oth = [lowTxt, un.map((x) => x.e.name + " can't be read (Windows says: " + x.s.why + ').').join(' '), wait.length ? names(wait) + (wait.length === 1 ? ' is' : ' are') + ' slow to answer. Blackbox keeps waiting and shows the last reading.' : ''].filter(Boolean).join(' ');
+  const say = [dSay, oth && oth + (recBad ? ' Only ' + RECL + ': can stop the recording.' : ' Recording is not affected.')].filter(Boolean).join(' ');
+  const rows = st.map((x) => '  ' + x.e.name + ' ' + (x.s.un ? "can't be read (Windows says: " + x.s.why + ')' : x.s.wait ? 'still waiting for this share, last read ' + x.s.pct + '% free, ' + x.e.age : x.s.pct + '% free of ' + fmtGB(x.e.total) + ' (' + x.s.word.toLowerCase() + (x.e.rec ? ', recordings drive' : '') + ')')).join('\n');
+  const note = 'Drives and paths watched (' + E.length + '):\n' + rows + '\nRecording stops only if ' + RECL + ': is below ' + floor + '% free.';
   const parts = [];
   if (recBad) parts.push('Less than ' + floor + '% is free on drive ' + RECL + ', so recording stopped. Please free space or move the recording folder.');
-  const ob = bad.filter((x) => !x.e.rec); if (ob.length) parts.push(ob.map((x) => x.e.name + ' is nearly full (' + x.s.pct + '% free).').join(' ') + ' Recording is not affected. Please free space.');
-  if (warn.length) parts.push(warn.map((x) => x.e.name + ' is getting full (' + x.s.pct + '% free).').join(' '));
-  if (un.length) parts.push(un.map((x) => x.e.name + ' (Windows says: ' + x.s.why + ')').join(' and ') + ' cannot be reached from the recorder PC. Please check the share name, that the server is on, and that the recorder’s Windows login may read it.');
-  return { tone, word, attn, line, say, floor, entries: st, note, admin: (parts.length ? parts.join(' ') + '\n' : '') + note };
+  else if (tone === 'warn') parts.push(RECL + ': is getting full (' + D.s.pct + '% free).');
+  if (low.length) parts.push(low.map((x) => x.e.name + ' is low on space (' + x.s.pct + '% free).').join(' ') + ' Recording is not affected. Please free space.');
+  if (un.length) parts.push(un.map((x) => x.e.name + ' (Windows says: ' + x.s.why + ')').join(' and ') + ' cannot be read from the recorder PC. Please check the share name, that the server is on, and that the recorder’s Windows login may read it. Recording is not affected.');
+  return { tone, word, attn, quiet: !!(low.length || un.length || wait.length), line, say, floor, entries: st, note, admin: (parts.length ? parts.join(' ') + '\n' : '') + note };
 }
 function dkRow(e, s, fl) {
   const bar = s.un ? '<div class="dk-meter un" aria-hidden="true"></div>' : '<div class="dk-meter ' + s.tone + '" aria-hidden="true"><i style="width:' + s.pct + '%"></i>' + (e.rec ? '<u style="left:' + fl + '%"></u>' : '') + '</div>';
-  const nums = s.un ? 'Windows says: ' + s.why + '. It is tried again every minute.' : s.wait ? 'Still waiting for this share. Last read ' + s.pct + '% free (' + fmtGB(e.free) + ' of ' + fmtGB(e.total) + '), ' + e.age + '. Recording is not affected.' : fmtGB(e.free) + ' free of ' + fmtGB(e.total) + ' (' + s.pct + '%)';
-  return '<li class="dk-row ' + s.tone + '"><div class="dk-top"><b>' + esc(e.name) + '</b>' + (e.label ? '<span class="dk-lab">' + esc(e.label) + '</span>' : '') + (e.rec ? '<span class="tag on">holds the recordings</span>' : '') + '<span class="chip ' + s.tone + '">' + ICON[s.tone] + esc(s.word) + '</span></div>' + bar + '<p class="dk-nums">' + esc(nums) + '</p>' + (e.rec ? '<p class="dk-nums">The line marks where recording stops: ' + fl + '% free.</p>' : '') + '</li>';
+  const nums = s.un ? 'Windows says: ' + s.why + '. It is tried again every minute.' : s.wait ? 'Still waiting for this share. Last read ' + s.pct + '% free (' + fmtGB(e.free) + ' of ' + fmtGB(e.total) + '), ' + e.age + '.' : fmtGB(e.free) + ' free of ' + fmtGB(e.total) + ' (' + s.pct + '%)';
+  const act = s.wait ? 'Nothing to do. Recording is not affected. This row updates by itself when the share answers.' : s.un ? 'Recording is not affected. Check the path with whoever runs that server.' : s.low ? 'Recording is not affected. Only ' + RECL + ': can stop the recording.' : '';
+  return '<li class="dk-row ' + s.tone + '"><div class="dk-top"><b>' + esc(e.name) + '</b>' + (e.label ? '<span class="dk-lab">' + esc(e.label) + '</span>' : '') + (e.rec ? '<span class="tag on">holds the recordings</span>' : '') + '<span class="chip ' + s.tone + '">' + ICON[s.tone] + esc(s.word) + '</span></div>' + bar + '<p class="dk-nums">' + esc(nums) + '</p>' + (act ? '<p class="dk-nums">' + esc(act) + '</p>' : '') + (e.rec ? '<p class="dk-nums">Recording stops below this line (' + fl + '% free).</p>' : '') + '</li>';
 }
-const dkTable = (a, pc) => '<section class="sec"><h4 class="sec-title">' + (a.dk.entries.some((x) => x.e.path) ? 'Places' : 'Drives') + ' watched <span class="chip">' + a.dk.entries.length + '</span>' + (pc ? '<button type="button" class="btn dk-chg" data-act="dk-open" data-key="dk-open">Change what is watched</button>' : '') + '</h4><ul class="dk-list">' + a.dk.entries.map((x) => dkRow(x.e, x.s, a.dk.floor)).join('') + '</ul></section>';
+const dkTable = (a, pc) => '<section class="sec"><h4 class="sec-title">Drives and paths watched <span class="chip">' + a.dk.entries.length + '</span>' + (pc ? '<button type="button" class="btn dk-chg" data-act="dk-open" data-key="dk-open">Change what is watched</button>' : '') + '</h4><ul class="dk-list">' + a.dk.entries.map((x) => dkRow(x.e, x.s, a.dk.floor)).join('') + '</ul></section>';
 /* The picker: the same grouped ticks as What to record, with a master tick, a locked row for the recordings drive and the sticky Save bar. */
-const dkHtml = () => '<details class="cap" id="dk"' + (ui.capOpen.drives ? ' open' : '') + '><summary>Which drives to watch <span class="chip' + (dkDirty() ? ' warn' : '') + '" id="dk-chip">' + esc(dkDirty() ? 'Not saved yet' : 'Now: ' + dkShort(dkSaved())) + '</span></summary><div class="cap-body" id="dk-body">' + dkBody() + '</div><p class="sr" id="dk-live" role="status"></p></details>';
+const dkHtml = () => '<details class="cap" id="dk"' + (ui.capOpen.drives ? ' open' : '') + '><summary>Which drives to watch <span class="chip' + (dkListDirty() ? ' warn' : '') + '" id="dk-chip">' + esc(dkListDirty() ? 'Not saved yet' : 'Now: ' + dkShort(dkSaved())) + '</span></summary><div class="cap-body" id="dk-body">' + dkBody() + '</div><p class="sr" id="dk-live" role="status"></p></details>';
 function dkBody() {
   const S = dkDraft(), fl = cfg('disk').floor, W = dkWorld(), F = W.filter((x) => x.kind === 'fixed'), n = F.filter((x) => dkOn(S, x)).length, all = n === F.length;
   const master = '<div class="wz-row"><label class="wz-h"><input type="checkbox" data-dk-master' + (all ? ' checked' : ' data-mixed="1"') + '><span class="wz-t"><span class="wz-name"><b>All drives</b></span><span class="wz-d">Every drive in this PC, including ones you add later.</span></span><span class="cnt">' + n + ' of ' + F.length + '</span></label></div>';
   const fixedRow = (x) => {
-    const rec = x.key === RECL, on = dkOn(S, x);
-    const lab = '<span class="wz-t"><span class="wz-name"><b>' + x.key + ':</b><span class="dk-lab">' + esc(x.label) + '</span>' + (rec ? '<span class="tag on">holds the recordings</span>' : '') + (dkPct(x) < 20 ? '<span class="tag warn">' + (dkPct(x) < fl ? 'Too full' : 'Getting full') + '</span>' : '') + '</span><span class="wz-d">' + fmtGB(x.free) + ' free (' + dkPct(x) + '%)' + '</span></span><span class="cnt">' + fmtGB(x.total) + '</span>';
-    return '<div class="wz-row dk-sub">' + (rec ? '<div class="wz-h lock"><span class="lockok" role="img" aria-label="Always watched. It holds the recordings.">' + TICKI + '</span>' + lab + '</div>' : '<label class="wz-h"><input type="checkbox" data-dk="' + x.key + '"' + (on ? ' checked' : '') + '>' + lab + '</label>') + '</div>';
+    const rec = x.key === RECL, on = dkOn(S, x), pc = dkPct(x), lowSp = pc < 20;
+    const tag = !lowSp ? '' : rec ? (pc < fl ? '<span class="tag bad">Too full</span>' : '<span class="tag warn">Getting full</span>') : '<span class="tag warn">Low on space</span>';
+    const why = rec ? ' Always on: this drive holds the recordings.' : lowSp ? ' Only ' + RECL + ': can stop the recording.' : '';
+    const lab = '<span class="wz-t"><span class="wz-name"><b>' + x.key + ':</b><span class="dk-lab">' + esc(x.label) + '</span>' + (rec ? '<span class="tag on">holds the recordings</span>' : '') + tag + '</span><span class="wz-d">' + fmtGB(x.free) + ' free (' + pc + '%)' + (why ? '.' + why : '') + '</span></span><span class="cnt">' + fmtGB(x.total) + '</span>';
+    return '<div class="wz-row dk-sub">' + (rec ? '<div class="wz-h lock"><span class="lockok" role="img" aria-label="Always on: this drive holds the recordings." title="Always on: this drive holds the recordings.">' + TICKI + '</span>' + lab + '</div>' : '<label class="wz-h"><input type="checkbox" data-dk="' + x.key + '"' + (on ? ' checked' : '') + '>' + lab + '</label>') + '</div>';
   };
   const remRow = (x) => '<div class="wz-row dk-sub"><label class="wz-h dis"><input type="checkbox" disabled><span class="wz-t"><span class="wz-name"><b>' + x.key + ':</b><span class="dk-lab">' + esc(x.label) + '</span><span class="tag">removable</span></span><span class="wz-d">Not offered: it can be unplugged. To watch it anyway, add its path below.</span></span><span class="cnt">' + fmtGB(x.total) + '</span></label></div>';
-  const pathRows = S.paths.map((x, i) => {
-    const r = dkReach(x.p), ok = x.ok && r.ok, sl = ok && !!x.slow;
-    return '<div class="wz-row"><div class="wz-h lock"><span class="lockok' + (ok ? (sl ? ' idle' : '') : ' bad') + '" role="img" aria-label="' + (ok ? (sl ? 'Still waiting' : 'Reached') : 'Not reachable') + '">' + (ok ? (sl ? ICON.idle : TICKI) : ICON.warn) + '</span><span class="wz-t"><span class="wz-name"><b class="dk-pn">' + esc(x.p) + '</b>' + (ok ? (sl ? '<span class="tag">Still waiting</span>' : '') : '<span class="tag bad">Not reachable</span>') + '</span><span class="wz-d">' + (ok ? (sl ? 'Still waiting for this share. Last read ' + dkPct(r) + '% free, ' + DK_AGE + '.' : fmtGB(r.free) + ' free of ' + fmtGB(r.total) + ' (' + dkPct(r) + '%)') : 'Windows says: ' + dkWhy(x.p) + '. It is kept and tried again every minute.') + '</span></span><button type="button" class="linkbtn" data-act="dk-remove" data-id="' + i + '" data-key="dk-remove-' + i + '" aria-label="Remove ' + esc(x.p) + '">Remove</button></div></div>';
+  const saved = dkSaved(), pathRows = S.paths.map((x, i) => {
+    const r = dkReach(x.p), chk = x.chk !== false, isNew = !saved.paths.some((s) => dkKey(s.p) === dkKey(x.p));
+    const ok = chk && x.ok && r.ok, sl = ok && !!x.slow;
+    let cls = '', ico = TICKI, aria = 'Reached', tag = '', d = '', act = '';
+    if (!chk) { cls = ' idle'; ico = ICON.idle; aria = 'Not checked yet'; tag = '<span class="tag">Not checked yet</span>'; d = 'Not checked yet. Press Test this path, or Save, to read it.'; }
+    else if (!ok) { cls = ' warn'; ico = ICON.warn; aria = "Can't read"; tag = '<span class="tag warn">' + "Can't read" + '</span>'; d = 'Windows says: ' + dkWhy(x.p) + '. It is kept and tried again every minute.'; act = 'Recording is not affected. Check the path with whoever runs that server.'; }
+    else if (sl) { cls = ' idle'; ico = ICON.idle; aria = 'Still waiting'; tag = '<span class="tag">Still waiting</span>'; d = 'Still waiting for this share. Last read ' + dkPct(r) + '% free, ' + DK_AGE + '.'; act = 'Nothing to do. Recording is not affected. This row updates by itself when the share answers.'; }
+    else { d = fmtGB(r.free) + ' free of ' + fmtGB(r.total) + ' (' + dkPct(r) + '%)' + (r.drv ? '. Same space as drive ' + r.drv + ':' : ''); if (dkPct(r) < 20) { cls = ' warn'; ico = ICON.warn; aria = 'Low on space'; tag = '<span class="tag warn">Low on space</span>'; act = 'Only ' + RECL + ': can stop the recording.'; } }
+    return '<div class="wz-row"><div class="wz-h lock"><span class="lockok' + cls + '" role="img" aria-label="' + esc(aria) + '">' + ico + '</span><span class="wz-t"><span class="wz-name"><b class="dk-pn">' + esc(x.p) + '</b>' + (isNew ? '<span class="tag warn">Not saved yet</span>' : '') + tag + '</span><span class="wz-d">' + esc(d) + '</span>' + (act ? '<span class="wz-d">' + esc(act) + '</span>' : '') + '</span><button type="button" class="linkbtn" data-act="dk-remove" data-id="' + i + '" data-key="dk-remove-' + i + '" aria-label="Remove ' + esc(x.p) + '">Remove</button></div></div>';
   }).join('');
-  const add = '<div class="dk-add"><label for="dk-path">Add a path</label><div class="dk-addrow"><input type="text" id="dk-path" value="' + esc(ui.dkTxt) + '" placeholder="\\\\fileserver\\backups" autocomplete="off" spellcheck="false" aria-describedby="h-dk-path e-dk-path"><button type="button" class="btn" data-act="dk-test" data-key="dk-test">Test</button><button type="button" class="btn" data-act="dk-add" data-key="dk-add">Add</button></div><span class="hint" id="h-dk-path">A network share, such as \\\\fileserver\\backups, or a folder, such as E:\\Archive.</span><span class="f-err" id="e-dk-path" hidden></span><p class="dk-res' + (ui.dkRes ? ' ' + ui.dkRes.tone : '') + '" id="dk-res" role="status">' + (ui.dkRes ? esc(ui.dkRes.text) : '') + '</p></div>';
+  const add = '<div class="dk-add"><label for="dk-path">Add a path</label><div class="dk-addrow"><input type="text" id="dk-path" value="' + esc(ui.dkTxt) + '" placeholder="\\\\fileserver\\backups" autocomplete="off" spellcheck="false" aria-describedby="h-dk-path e-dk-path"><button type="button" class="btn" data-act="dk-test" data-key="dk-test" aria-describedby="h-dk-test">Test this path</button><button type="button" class="btn" data-act="dk-add" data-key="dk-add" aria-describedby="h-dk-add">Add to list</button></div><span class="hint" id="h-dk-path">A network share, such as \\\\fileserver\\backups, or a folder, such as E:\\Archive.</span><span class="hint" id="h-dk-test"><b>Test this path.</b> Checks that this path can be read. Nothing is saved.</span><span class="hint" id="h-dk-add"><b>Add to list.</b> Puts it in the list. It is not watched until you press Save.</span><span class="f-err" id="e-dk-path" hidden></span><p class="dk-res' + (ui.dkRes ? ' ' + ui.dkRes.tone : '') + '" id="dk-res" role="status">' + (ui.dkRes ? esc(ui.dkRes.text) : '') + '</p></div>';
   const cn = dkCount(S), hp = S.paths.length > 0;
-  const foot = '<p class="hint" id="dk-foot">Reading the free space of ' + cn + (hp ? ' places' : cn === 1 ? ' drive' : ' drives') + ' is a few small operating-system calls and writes nothing to disk.' + (hp ? ' A network share is read on its own, in the background, at low priority (its own thread), so it never holds up recording. A slow share is simply waited for, and its last good reading stays on screen.' : '') + '</p>';
+  const foot = '<p class="hint" id="dk-foot">Reading the free space of ' + cn + (hp ? ' drives and paths' : cn === 1 ? ' drive' : ' drives') + ' is a few small operating-system calls and writes nothing to disk.' + (hp ? ' A network share is read on its own, in the background, at low priority (its own thread), so it never holds up recording. A slow share is simply waited for, and its last good reading stays on screen.' : '') + '</p>';
   return '<p class="dk-note">Only ' + RECL + ': can stop the recording, when it is below ' + fl + '% free. The other drives are only watched and shown here.</p><h4 class="wz-h2">Choose what to watch</h4><div class="wz-groups"><div class="wz-list"><h5 class="wz-h3">Drives in this PC</h5>' + master + F.map(fixedRow).join('') + W.filter((x) => x.kind === 'removable').map(remRow).join('') + '</div><div class="wz-list"><h5 class="wz-h3">Network shares and folders</h5>' + (hp ? pathRows : '<p class="hint dk-none">None added yet.</p>') + add + '</div></div>' + foot + dkBar();
 }
 function dkBar() {
   const msg = ui.dkMsg || '';
   if (dkDirty() && ui.saveAsk) return '<div class="pbar" id="dk-bar" data-dirty="1"><span class="cue">Not saved yet. Answer the question at the bottom.</span></div>';
-  if (!dkDirty()) return '<div class="cap-clean" id="dk-bar" data-dirty="0"><span class="cap-status' + (msg ? ' good' : '') + '" id="dk-status" role="status" tabindex="-1">' + esc(msg) + '</span></div>';
+  if (!dkListDirty()) return '<div class="cap-clean" id="dk-bar" data-dirty="0"><span class="cap-status' + (msg ? ' good' : '') + '" id="dk-status" role="status" tabindex="-1">' + esc(msg) + '</span></div>';
   return '<div class="pbar" id="dk-bar" data-dirty="1"><span class="cue">Not saved yet</span><button type="button" class="btn primary" data-act="dk-save" data-key="dk-save">Save</button><button type="button" class="btn" data-act="dk-discard" data-key="dk-discard">Discard</button><span class="cap-status" id="dk-status" role="status"></span></div>';
 }
 function dkBarSync() {
   const bar = document.getElementById('dk-bar'); if (!bar) return;
   dkChipSync();
-  if (bar.dataset.dirty === (dkDirty() ? '1' : '0')) { const st = document.getElementById('dk-status'); if (st) { st.textContent = ''; st.className = 'cap-status'; } return; }
+  if (bar.dataset.dirty === (dkListDirty() ? '1' : '0')) { const st = document.getElementById('dk-status'); if (st && st.classList.contains('bad')) { st.textContent = ''; st.className = 'cap-status'; } return; }
   bar.outerHTML = dkBar();
 }
-function dkChipSync() { const c = document.getElementById('dk-chip'); if (!c) return; const d = dkDirty(); c.textContent = d ? 'Not saved yet' : 'Now: ' + dkShort(dkSaved()); c.className = 'chip' + (d ? ' warn' : ''); }
+function dkChipSync() { const c = document.getElementById('dk-chip'); if (!c) return; const d = dkListDirty(); c.textContent = d ? 'Not saved yet' : 'Now: ' + dkShort(dkSaved()); c.className = 'chip' + (d ? ' warn' : ''); }
 const dkLive = (m) => { const l = document.getElementById('dk-live'); if (l) l.textContent = m || ''; };
 function dkRepaint(focusSel) {
   const el = document.getElementById('dk-body'); if (!el) return;
@@ -967,38 +1014,57 @@ function dkChange(t) {
   dkLive(F.filter((x) => dkOn(S, x)).length + ' of ' + F.length + ' drives ticked.');
   return true;
 }
-/* Checks for the Add a path line. Returns the message, or '' when the path is fine. */
-const UNCRE = /^\\\\[^\\\/:*?"<>|\s]+\\[^\\\/:*?"<>|]+(\\[^\\\/:*?"<>|]+)*\\?$/, LOCRE = /^[A-Za-z]:\\([^\\\/:*?"<>|]+\\?)*$/;
-function dkCheckPath(raw, S) {
-  const p = dkNorm(raw);
-  if (!p) return 'Type a path, such as \\\\fileserver\\backups.';
-  if (/[\r\n;]/.test(raw)) return 'That looks like a script, not a path.';
-  if (p.length > 260) return 'A path can have up to 260 characters.';
-  if (p.includes('/') && !p.includes('\\')) return 'Use backslashes (\\), not slashes (/). For example \\\\fileserver\\backups.';
-  if (!UNCRE.test(p) && !LOCRE.test(p)) return 'Use a full path: a share such as \\\\fileserver\\backups, or a folder such as E:\\Archive.';
-  const m = /^([A-Za-z]):\\?$/.exec(p);
-  if (m && dkFixed().some((x) => x.key === m[1].toUpperCase())) return m[1].toUpperCase() + ': is already in the list above. Tick it there.';
-  if (S.paths.some((x) => x.p.toLowerCase() === p.toLowerCase())) return 'That path is already in the list.';
-  if (dkCount(S) >= DK_MAX) return 'You can watch up to ' + DK_MAX + ' places.';
+/* Checks for the Add a path line. Returns the message, or '' when the path is fine. The message says which part is wrong. With test set, a path that is already in the list is allowed (it gets checked), and so is a full list. */
+const DKFULL = 'Use a full path such as \\\\fileserver\\backups or D:\\Archive. ';
+function dkCheckPath(raw, S, test) {
+  const t = raw.trim();
+  if (!t) return 'Type a path, such as \\\\fileserver\\backups.';
+  if (/[\r\n;`]|&&|\$\(|^(rm|del|cmd|powershell|curl|wget)\s/i.test(t)) return 'That looks like a script, not a path.';
+  if (t.length > 260) return 'A path can have up to 260 characters.';
+  if (t.includes('/')) return 'Use backslashes (\\), not slashes (/). For example \\\\fileserver\\backups.';
+  const unc = t.startsWith('\\\\'), loc = /^[A-Za-z]:/.test(t);
+  if (!unc && !loc) {
+    if (t[0] === '\\') return DKFULL + 'Yours starts with one backslash. A server name starts with two.';
+    if (/^\.\.?(\\|$)/.test(t)) return DKFULL + 'Yours is a relative path, so it does not say which drive or server it is on.';
+    return DKFULL + 'Yours has no drive letter or server name.';
+  }
+  const body = t.slice(2);
+  if (loc && body && body[0] !== '\\') return DKFULL + 'Yours needs a backslash right after the drive letter.';
+  if (unc) {
+    const parts = body.split('\\');
+    if (!parts[0]) return DKFULL + 'Yours has no server name after the two backslashes.';
+    if (/\s/.test(parts[0])) return DKFULL + 'A server name cannot have spaces.';
+    if (!parts[1]) return DKFULL + 'Yours has a server name but no share name. Add one, such as \\\\fileserver\\backups.';
+  }
+  if (/[*?"<>|:]/.test(body)) return 'A path cannot contain any of these characters: * ? " < > | : Remove them and try again.';
+  const n = dkNormX(t); if (n.above) return 'That path goes above its share. Check the .. parts.';
+  const p = n.p, m = /^([A-Z]):\\$/.exec(p), fx = m && dkFixed().find((x) => x.key === m[1]);
+  if (fx) return 'That drive is already in the list.' + (dkOn(S, fx) ? '' : ' Tick it above.');
+  if (!test && S.paths.some((x) => dkKey(x.p) === dkKey(p))) return 'That path is already in the list.';
+  if (!test && dkCount(S) >= DK_MAX) return 'You can watch up to ' + DK_MAX + ' drives and paths.';
   return '';
 }
-function dkErr(msg) {
+function dkErr(msg, show) {
   const e = document.getElementById('e-dk-path'), i = document.getElementById('dk-path');
   if (e) { e.textContent = msg; e.hidden = false; } if (i) { i.setAttribute('aria-invalid', 'true'); i.focus({ preventScroll: true }); }
+  if (show && e) e.scrollIntoView({ block: 'center' });
   const r = document.getElementById('dk-res'); if (r) { r.textContent = ''; r.className = 'dk-res'; } ui.dkRes = null;
 }
 function dkShowRes() { const r = document.getElementById('dk-res'); if (r) { r.textContent = ui.dkRes ? ui.dkRes.text : ''; r.className = 'dk-res' + (ui.dkRes ? ' ' + ui.dkRes.tone : ''); } const e = document.getElementById('e-dk-path'); if (e) e.hidden = true; const i = document.getElementById('dk-path'); if (i) i.setAttribute('aria-invalid', 'false'); }
 function dkTest() {
-  const msg = dkCheckPath(ui.dkTxt, dkDraft()); if (msg) { dkErr(msg); return; }
-  const p = dkNorm(ui.dkTxt), r = dkReach(p);
-  ui.dkRes = r.ok ? { tone: 'good', text: 'Reached. ' + fmtGB(r.free) + ' free of ' + fmtGB(r.total) + ' (' + dkPct(r) + '%).' } : { tone: 'bad', text: 'Not reachable. Windows says: ' + dkWhy(p) + ' (' + p + '). Check the name, that the server is on, and that this PC may read it.' };
-  dkShowRes();
+  const S = dkDraft(), msg = dkCheckPath(ui.dkTxt, S, true); if (msg) { dkErr(msg); return; }
+  const p = dkNorm(ui.dkTxt), x = S.paths.find((y) => dkKey(y.p) === dkKey(p)), r = dkReach(p);
+  if (x && x.chk === false) { x.ok = r.ok; x.chk = true; }
+  const ok = x ? x.ok && r.ok : r.ok;
+  ui.dkRes = !ok ? { tone: 'warn', text: "Can't read " + p + '. Windows says: ' + dkWhy(p) + '. Check the name, that the server is on, and that this PC may read it. Recording is not affected.' }
+    : x && x.slow ? { tone: 'idle', text: 'Still waiting for ' + p + '. Last read ' + dkPct(r) + '% free, ' + DK_AGE + '. Nothing to do. Recording is not affected.' }
+    : { tone: dkPct(r) < 20 ? 'warn' : 'good', text: 'Reached. ' + fmtGB(r.free) + ' free of ' + fmtGB(r.total) + ' (' + dkPct(r) + '%).' + (r.drv ? ' This is on drive ' + r.drv + ':.' : '') + (dkPct(r) < 20 ? ' Low on space. Only ' + RECL + ': can stop the recording.' : '') };
+  if (x) { dkRepaint('[data-key="dk-test"]'); dkLive(ui.dkRes.text); } else dkShowRes();
 }
 function dkAdd() {
   const S = dkDraft(), msg = dkCheckPath(ui.dkTxt, S); if (msg) { dkErr(msg); return; }
-  const p = dkNorm(ui.dkTxt), r = dkReach(p);
-  S.paths.push({ p, ok: r.ok }); ui.dkTxt = ''; ui.dkMsg = '';
-  ui.dkRes = r.ok ? { tone: 'good', text: 'Added ' + p + '. Press Save to start watching it.' } : { tone: 'bad', text: 'Added ' + p + ', but Windows says: ' + dkWhy(p) + '. It is kept and tried again every minute. Press Save.' };
+  S.paths.push({ p: dkNorm(ui.dkTxt), chk: false }); ui.dkTxt = ''; ui.dkMsg = '';
+  ui.dkRes = { tone: 'good', text: 'Added to the list. It is not watched until you press Save.' };
   dkRepaint('#dk-path'); dkLive(ui.dkRes.text);
 }
 function dkRemove(i) {
@@ -1006,14 +1072,16 @@ function dkRemove(i) {
   S.paths.splice(i, 1); ui.dkMsg = ''; ui.dkRes = { tone: 'good', text: 'Removed ' + x.p + '. Press Save to stop watching it.' };
   dkRepaint('#dk-path'); dkLive(ui.dkRes.text);
 }
-const dkProblem = () => ui.dkTxt.trim() ? 'You typed a path but did not add it. Press Add, or clear the box.' : '';
+const dkProblem = () => ui.dkTxt.trim() ? 'You typed a path but did not add it. Press Add to list, or clear the box.' : '';
 function dkBad(msg) {
   ui.capOpen.drives = true; const dt = document.getElementById('dk'); if (dt) dt.open = true;
-  dkErr(msg); const st = document.getElementById('dk-status'); if (st) { st.textContent = 'Not saved. Check the message under the box.'; st.className = 'cap-status bad'; }
+  dkErr(msg, true); const st = document.getElementById('dk-status'); if (st) { st.textContent = 'Not saved. Check the message under the box.'; st.className = 'cap-status bad'; }
 }
 function dkCommit() {
-  run.dk = JSON.parse(JSON.stringify(dkDraft())); ui.dkd = null; ui.dkRes = null; ui.capOpen.drives = true;
-  return (ui.dkMsg = 'Saved. Now: ' + dkShort(run.dk) + '.' + (run.dk.paths.some((p) => !p.ok || !dkReach(p.p).ok) ? ' A path is not reachable now.' : ''));
+  const D = JSON.parse(JSON.stringify(dkDraft()));
+  D.paths.forEach((x) => { if (x.chk === false) { x.ok = dkReach(x.p).ok; x.chk = true; } });
+  run.dk = D; ui.dkd = null; ui.dkRes = null; ui.capOpen.drives = true;
+  return (ui.dkMsg = 'Saved. Now: ' + dkShort(run.dk) + '.' + (run.dk.paths.some((p) => !p.ok || !dkReach(p.p).ok) ? " A path can't be read now. Recording is not affected." : ''));
 }
 function dkSave() { const m = dkProblem(); if (m) { dkBad(m); return; } dkCommit(); renderPop('#dk-status'); const s = document.getElementById('dk-status'); if (s) s.scrollIntoView({ block: 'nearest' }); }
 function dkDiscard() { ui.dkd = null; ui.dkTxt = ''; ui.dkRes = null; ui.dkMsg = 'Changes dropped.'; ui.capOpen.drives = true; renderPop('#dk-status'); }
@@ -1024,7 +1092,7 @@ function dkRecheck() {
   if (!bad.length) return false;
   if (ui.outcome === 'pass') bad.forEach((x) => { x.ok = dkReach(x.p).ok; });
   const still = S.paths.filter((x) => !x.ok || !dkReach(x.p).ok);
-  if (still.length) setMsg('bad', 'Still not reachable.', still.map((x) => x.p + ' (Windows says: ' + dkWhy(x.p) + ')').join(', ') + ' is not reachable. Recording is not affected.', 'check');
+  if (still.length) setMsg('warn', "Still can't be read.", still.map((x) => x.p + ' (Windows says: ' + dkWhy(x.p) + ')').join(', ') + ". Recording is not affected. Check the path with whoever runs that server.", 'check');
   else { renderPop(null); setMsg('good', 'Checked.', bad.map((x) => x.p).join(', ') + ' answers now.', 'check'); }
   return true;
 }
@@ -1495,13 +1563,13 @@ function renderDetail(c) {
     if (id === 'disk' && ui.data === 'many' && !run.freed) body += '<section class="sec"><h4 class="sec-title">What to do</h4><ol class="steps"><li>Free space on drive D until more than ' + cfg('disk').floor + '% is free.</li><li>Or move the recordings to a bigger drive.</li><li>' + (areas()[0].rs === 'service' ? 'Then open Recorder and start the service.' : 'Then open Recorder and press Start recording.') + '</li></ol></section>';
     if (a.dk) body += dkTable(a, pc);
     body += factsHtml(a);
-    if (id === 'disk') body += '<p class="hint">Recordings use ' + SNAP.used + ', and may use up to ' + cfg('disk').gb + ' GB.' + (a.dk ? '' : ' The drive has ' + (ui.data === 'many' && !run.freed ? '44.5' : SNAP.freeGB) + ' GB free.') + '</p>' + (!a.dk && pc ? '<p class="hint">Only D: is watched. <button type="button" class="btn" data-act="dk-open" data-key="dk-open">Watch other drives too</button></p>' : '');
+    if (id === 'disk') body += '<p class="hint">Recordings use ' + SNAP.used + ', and may use up to ' + cfg('disk').gb + ' GB.' + (a.dk ? '' : ' The drive has ' + (ui.data === 'many' && !run.freed ? '44.5' : SNAP.freeGB) + ' GB free.') + '</p>' + (!a.dk && pc ? '<div class="dk-watch"><span class="hint">Only D: is watched.</span><button type="button" class="btn" data-act="dk-open" data-key="dk-open">Watch other drives too</button></div>' : '');
     if (!pc && (id === 'disk' || id === 'files')) body += '<p class="hint">View only. Open it on that server.</p>';
     if (id === 'tz' && !pc) body += '<p class="hint">Only the server admin can change the time zone here.</p>';
     if (id === 'gaps') body += '<p class="hint">A gap is more than ' + 3 * SNAP.intervalSeconds + ' seconds with no reading.</p><p class="hint">Usually the recorder was off or the PC was asleep. Nothing to do unless you need that time.</p>';
     if (pc && (id === 'disk' || id === 'files')) body += capSec;
     if (pc && id === 'tz') right = btn('Change the time zone', { act: 'goto', to: 'tz', id, key: 'sub:tz', cls: 'primary', primary: true });
-    if (pc && (id === 'files' || id === 'disk')) right = (id === 'disk' && a.attn ? btn('Check again', { act: 'disk-check', key: 'disk-check', cls: 'quiet' }) : '') + btn('Copy the path', { act: 'copy-path', key: 'copy-path', cls: 'quiet' }) + btn(id === 'disk' && a.dk ? 'Open the recordings folder' : 'Open the folder', { act: 'open-folder', key: 'open-folder', cls: 'primary', primary: true });
+    if (pc && (id === 'files' || id === 'disk')) right = (id === 'disk' && (a.attn || (a.dk && a.dk.quiet)) ? btn('Check again', { act: 'disk-check', key: 'disk-check', cls: 'quiet' }) : '') + btn('Copy the folder path', { act: 'copy-path', key: 'copy-path', cls: 'quiet' }) + btn(id === 'disk' && a.dk ? 'Open the recordings folder' : 'Open the folder', { act: 'open-folder', key: 'open-folder', cls: 'primary', primary: true });
   }
   if (!pc && !right && noteBtn) right = noteBtn;
   if (ui.next && ui.next.id === id && pc && PNL[id] && sub === 'detail') { body = nextBanner(id) + body; if (!ui.next.bad) right = wholeBtn(id) + btn('Done', { act: 'done', key: 'done', cls: 'primary', primary: true }); }
@@ -1833,7 +1901,7 @@ async function act(name, b) {
   else if (name === 'stop-no') { ui.stopAsk = false; renderPop('[data-key="stop"]'); }
   else if (name === 'stop-yes') { ui.stopAsk = false; run.rec = 'stopped'; ui.msg = { tone: 'idle', lead: 'Paused.', text: 'Nothing was deleted.', kind: '' }; renderPop('[data-key="start-rec"]'); scrollRes(); }
   else if (name === 'snap') setMsg('good', 'Snapshot saved to', SNAP.folder + '\\snapshots\\status-2026-12-03-1616.json', '', false, snapActs());
-  else if (name === 'open-folder') setMsg('good', 'Opened.', SNAP.folder + '\\snapshots', '', false, key === 'r-open' ? snapActs() : null);
+  else if (name === 'open-folder') setMsg('good', 'Opened.', key === 'r-open' ? SNAP.folder + '\\snapshots' : SNAP.folder, '', false, key === 'r-open' ? snapActs() : null);
   else if (name === 'copy-path') { const pth = b.dataset.path || SNAP.folder, ok = await copyText(pth); ui.copied = ok ? key : null; setMsg(ok ? 'good' : 'bad', ok ? 'Copied.' : 'Could not copy.', ok ? pth : 'Select the path and copy it by hand.', '', false, key === 'r-copy' ? snapActs() : null); paintCopied(); }
   else if (name === 'g-copy') { const g = gs(id), S = gInfo(id, g), ok = await copyText(S.script); ui.copied = ok ? key : null; if (id === 'sql' && g.step === 1) { g.copied = ok; renderPop('[data-key="' + key + '"]', true); } paintCopied(); setMsg(ok ? 'good' : 'bad', ok ? 'Copied.' : 'Could not copy.', ok ? S.hint : 'Select the script and copy it by hand.'); if (id === 'sql' && g.step === 1) announce(ok ? 'Copied. Next is now available.' : 'Could not copy. Select the script and copy it by hand. Next is now available.'); }
   else if (name === 'g-note') { ui.note = guideNote(id); const ok = await copyText(ui.note); ui.copied = ok ? key : null; renderPop(fsel, true); setMsg(ok ? 'good' : 'bad', ok ? 'Copied.' : 'Could not copy.', ok ? 'Send the note below to the admin.' : 'Select the note below and copy it by hand.'); const nb = document.getElementById('note'); if (nb) nb.scrollIntoView({ block: 'nearest' }); }
@@ -2009,7 +2077,7 @@ document.addEventListener('input', (e) => {
   const t = e.target, id = t.id || ''; if (!id) return;
   const c = cur();
   if (FMID[id]) { fmSet(id, t); formEdited(); }
-  else if (id === 'dk-path') { ui.dkTxt = t.value; ui.dkMsg = ''; ui.dkRes = null; dkShowRes(); dkBarSync(); }
+  else if (id === 'dk-path') { ui.dkTxt = t.value; ui.dkRes = null; dkShowRes(); dkBarSync(); }
   else if (c && pInput(t, c.id)) { /* What to record textarea */ }
   else if (id.startsWith('c-') && c && t.tagName === 'INPUT') { const d = capDraft(c.id); d.vals[id.slice(2)] = t.value; capPaint(c.id); }
   const er = document.getElementById('e-' + id); if (er && !er.hidden) { er.hidden = true; t.setAttribute('aria-invalid', 'false'); }
