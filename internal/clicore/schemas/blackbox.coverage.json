@@ -1,6 +1,6 @@
 {
   "operation": "blackbox.coverage",
-  "description": "What each saved Blackbox has recorded, by data type (host_metrics, processes, events, and sql when it is recorded), so nothing happened can be told from nothing was recorded. With no argument: one entry per Blackbox from the recorders' own status (detailed false). With id or host: the detail, read from the last 24 hours. A data type is stale when its newest record is more than 5 minutes old, or when nothing was recorded. Read-only; it runs the tool blackbox_get_coverage of the MCP bridge, with the same limits: at most 6 Blackbox calls a minute, one at a time (the detail uses up to 3). Nothing new is collected. Host paths, addresses and keys are never returned. Every time is UTC.",
+  "description": "What each saved Blackbox has recorded, by data type (host_metrics, processes, events, and sql when it is recorded), so nothing happened can be told from nothing was recorded. With no argument: one entry per Blackbox from the recorders' own status (detailed false). With id or host: the detail, read from the last 24 hours. A data type is stale when its newest record is more than 5 minutes old, or when nothing was recorded. Read-only; it runs the tool blackbox_get_coverage of the MCP bridge, with the same limits: at most 6 Blackbox calls a minute, one at a time (the detail uses up to 3). Nothing new is collected. Each Blackbox also carries sql (the SQL rights verdict: ready, too-many-rights, needs-grant, denied, not-installed, not-recording or not-reported, with a plain sentence) and retention (keepDays, maxGB, bytes, earliest, targetFrom and limitedBy: age, size, recording-started or unknown). Host paths, addresses, login names and keys are never returned. Every time is UTC.",
   "input": {"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object", "additionalProperties": false, "properties": {
     "id": {"type": "string", "pattern": "^bb-[0-9a-f]{24}$", "description": "A Blackbox id from 'unravis blackbox status'; give id or host, not both; leave both out for every Blackbox"},
     "host": {"type": "string", "minLength": 1, "maxLength": 100, "description": "The host label of a saved Blackbox (its name, equal to the Salt minion id), instead of id; give id or host, not both. An unknown or ambiguous host is an INVALID_ARGUMENT error that lists the names to choose from"}}},
@@ -12,6 +12,18 @@
       "windowStart": {"type": ["string", "null"], "format": "date-time"}, "windowEnd": {"type": ["string", "null"], "format": "date-time"}, "bucketSeconds": {"type": "integer"},
       "retainedFrom": {"type": ["string", "null"], "format": "date-time"}, "newest": {"type": ["string", "null"], "format": "date-time"}, "lagSeconds": {"type": ["integer", "null"]},
       "gaps": {"type": "integer"}, "gapsScope": {"enum": ["retained", "window"]}, "stale": {"type": "boolean"},
+      "sql": {"type": "object", "required": ["verdict", "say", "source"], "description": "The SQL rights verdict, closed-set words only. not-reported: a remote recorder's status page cannot tell; run unravis-blackbox sql-status --json on that host", "properties": {
+        "verdict": {"enum": ["ready", "too-many-rights", "needs-grant", "denied", "not-installed", "not-reported"]},
+        "state": {"enum": ["ok", "needs-grant", "waiting", "starting", "turned-off", "unknown", "not-installed", "on", "off", "denied"], "description": "The recorder's own SQL state word; left out when unknown"},
+        "code": {"type": "string", "description": "The recorder's fixed public failure code (for example too-many-rights, permission, login-failed); this PC only, left out when none"},
+        "failedAt": {"type": "string", "format": "date-time", "description": "UTC time of the last failure; this PC only"},
+        "say": {"type": "string", "description": "A fixed plain sentence for the verdict"},
+        "source": {"enum": ["recorder-sql-status", "status-page"]}}},
+      "retention": {"type": "object", "required": ["limitedBy"], "description": "How far back the Blackbox keeps its recording; a field the recorder did not report (an older recorder) is left out", "properties": {
+        "keepDays": {"type": "integer"}, "maxGB": {"type": "number"}, "bytes": {"type": "integer"},
+        "earliest": {"type": "string", "format": "date-time", "description": "The oldest record; the same as retainedFrom"},
+        "targetFrom": {"type": "string", "format": "date-time", "description": "Now minus keepDays, UTC"},
+        "limitedBy": {"enum": ["age", "size", "recording-started", "unknown"], "description": "age: the keep window is the limit; size: the size cap cuts history short; recording-started: the recording began later than targetFrom"}}},
       "dataTypes": {"type": "array", "items": {"type": "object", "required": ["type", "recorded", "gaps", "stale"], "properties": {
         "type": {"enum": ["host_metrics", "processes", "events", "sql"]}, "recorded": {"type": "boolean"}, "first": {"type": ["string", "null"], "format": "date-time"}, "last": {"type": ["string", "null"], "format": "date-time"},
         "lagSeconds": {"type": ["integer", "null"]}, "gaps": {"type": "integer"}, "stale": {"type": "boolean"}}}}}}},

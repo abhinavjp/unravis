@@ -225,6 +225,9 @@ type BlackboxItem struct {
 	// plain words (statuscards). The headline is worked out over every card, whatever area was asked for.
 	Headline *statuscards.Headline `json:"headline,omitempty"`
 	Cards    []statuscards.Card    `json:"cards,omitempty"`
+	// sqlPC is what the recorder on this PC said about its SQL (the cleaned this-PC block of the list). Never encoded: only the coverage
+	// verdict reads it. nil for every other Blackbox and when the recorder was not asked.
+	sqlPC *bbPCSQL
 }
 
 // bbListIn is the list answer: every item as the dashboard sent it (decoded twice, into the allow-list struct and into the card input) and
@@ -232,6 +235,24 @@ type BlackboxItem struct {
 type bbListIn struct {
 	Items  []json.RawMessage  `json:"items"`
 	ThisPC statuscards.ThisPC `json:"thisPc"`
+	// PCSQL is read from the same thisPc object, by UnmarshalJSON, cleaned to closed sets (see bbPCSQLOf).
+	PCSQL bbPCSQL `json:"-"`
+}
+
+// UnmarshalJSON decodes the list and, from the same thisPc object, the SQL fields the coverage verdict needs.
+func (l *bbListIn) UnmarshalJSON(raw []byte) error {
+	type plain bbListIn // no methods: no recursion
+	if err := json.Unmarshal(raw, (*plain)(l)); err != nil {
+		return err
+	}
+	var pc struct {
+		PC bbPCSQLRaw `json:"thisPc"`
+	}
+	if err := json.Unmarshal(raw, &pc); err != nil {
+		return err
+	}
+	l.PCSQL = bbPCSQLOf(pc.PC)
+	return nil
 }
 
 // bbWithCards decodes one item answer into the allow-list struct, cleans it and builds its headline and cards.
@@ -512,6 +533,10 @@ func (b *Bridge) bbStatusList(ctx context.Context, counted bool) ([]BlackboxItem
 		if err != nil {
 			return nil, statuscards.ThisPC{}, false, err
 		}
+		if item.ThisPC && list.PCSQL.State != "" {
+			pc := list.PCSQL
+			item.sqlPC = &pc
+		}
 		items = append(items, item)
 	}
 	b.mu.Lock()
@@ -753,7 +778,7 @@ func blackboxTools() []map[string]any {
 				"groups": map[string]any{"type": "array", "items": map[string]any{"type": "string", "enum": groups}, "minItems": 1, "maxItems": bbMaxGroups, "uniqueItems": true, "description": "Groups to return. iisLog is the IIS request log read as numbers per site (W3SVC<id> folder): requests, 4xx and 5xx counts, requests slower than 1, 5 and 30 seconds, 95th and 99th percentile and slowest time taken in ms, log lines not readable and log bytes not read yet, where the recorder has it; counts cover one sample window (see the iisLog.coverSec line), never a single request. processes adds the per-process lists."}}, "start", "end", "groups")},
 		{"blackbox_get_events", "Live query. Event id counts, crash dumps (names only), gaps in the recording and markers of one Blackbox, named by id or host, for a window of at most 24 hours. Answer: id, hostName, start, end, timeZone, eventIds[] {recordId, channel, eventId, level, count} (at most 20), dumps[] {recordId, name, size, mtime, target} (at most 50), gaps[] {recordId, from, to, seconds, cause} (at most 100), markers[] {recordId, t, kind} (at most 100), hostBreaks[], state, read, note. Each record has a stable recordId made from the Blackbox id, its kind and its UTC time. " + times + " Example: {\"host\":\"UK-WEB-01\",\"start\":\"2026-12-01T09:00:00Z\",\"end\":\"2026-12-01T10:00:00Z\"}. " + common,
 			object(map[string]any{"id": idSchema, "host": hostSchema, "start": stamp("Start"), "end": stamp("End")}, "start", "end")},
-		{"blackbox_get_coverage", "Live query. What each Blackbox has recorded, so you can tell nothing happened from nothing was recorded. With no argument: one entry per saved Blackbox from the recorders' own facts (detailed false). With id or host: one entry with the data types host_metrics, processes, events and sql (sql only when recorded), read from the last 24 hours. Answer: now, staleAfterSeconds (300), timeZone, items[] {recordId, id, name, state, detailed, truncated, windowStart, windowEnd, bucketSeconds, retainedFrom, newest, lagSeconds, gaps, gapsScope (retained or window), stale, dataTypes[] {type, recorded, first, last, lagSeconds, gaps, stale}}, note. stale is true when the newest record is more than 5 minutes old, or when nothing was recorded. host_metrics first and last are exact; the other types are bucket-accurate. truncated true means the read was cut short, so a type with no record may be hidden, not unrecorded. A coverage recordId names this one read (it holds the time of the read) and is not the same on the next read. " + times + " Example: {} for all, or {\"host\":\"UK-WEB-01\"} for the detail. " + common,
+		{"blackbox_get_coverage", "Live query. What each Blackbox has recorded, so you can tell nothing happened from nothing was recorded. With no argument: one entry per saved Blackbox from the recorders' own facts (detailed false). With id or host: one entry with the data types host_metrics, processes, events and sql (sql only when recorded), read from the last 24 hours. Answer: now, staleAfterSeconds (300), timeZone, items[] {recordId, id, name, state, detailed, truncated, windowStart, windowEnd, bucketSeconds, retainedFrom, newest, lagSeconds, gaps, gapsScope (retained or window), stale, dataTypes[] {type, recorded, first, last, lagSeconds, gaps, stale}, sql {verdict, state, code, failedAt, say, source}, retention {keepDays, maxGB, bytes, earliest, targetFrom, limitedBy}}, note. sql is the SQL rights verdict: verdict is ready, too-many-rights (the SQL login holds more rights than the recorder accepts, so it stopped), needs-grant (a right is missing), denied (SQL was refused for another or unknown cause), not-installed (no SQL service, or SQL is not on) or not-reported (this recorder does not tell: a remote recorder shows only four SQL fields; run unravis-blackbox sql-status --json on that host, through Salt tools/remote -Action BlackboxSqlStatus). state, code (a fixed code word) and failedAt (UTC) are the recorder's own closed-set words and are given for the recorder on this PC only; source is recorder-sql-status or status-page; say is a fixed plain sentence. No host, login name, address, path, grant text or driver text is ever given. retention says how far back the Blackbox keeps its recording: keepDays and maxGB are the recorder's limits, bytes what it holds, earliest the same as retainedFrom, targetFrom is now minus keepDays, and limitedBy says why history is not longer: age (the keep window is the limit), size (the size cap is cutting history short), recording-started (the recording simply began later) or unknown. A field the recorder did not report (an older recorder) is left out. stale is true when the newest record is more than 5 minutes old, or when nothing was recorded. host_metrics first and last are exact; the other types are bucket-accurate. truncated true means the read was cut short, so a type with no record may be hidden, not unrecorded. A coverage recordId names this one read (it holds the time of the read) and is not the same on the next read. " + times + " Example: {} for all, or {\"host\":\"UK-WEB-01\"} for the detail. " + common,
 			object(map[string]any{"id": idSchema, "host": hostSchema})},
 	}
 	out := make([]map[string]any, 0, len(defs))
