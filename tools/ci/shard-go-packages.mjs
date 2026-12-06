@@ -3,9 +3,11 @@
 //   node tools/ci/shard-go-packages.mjs --shard 2 --of 3        prints shard 2's packages, one per line
 //   node tools/ci/shard-go-packages.mjs --check --of 3          prints every shard and fails on a gap or overlap
 //   --packages <file>   split the packages in this file (one per line) and not `go list ./...`
+//   --desktop-packages <file>  desktop package list (default: desktop-packages.json beside this script)
+//   --only-desktop / --skip-desktop  filter after planning; --check still checks the complete plan
 //   --solo-up-to <n>    when n packages or fewer are listed, shard 1 takes them all and the other shards are empty
 //                       (a shard job costs about a minute to start; two of them for a handful of packages only add cost)
-//   weights.parts      optional { "package": N }; split() and splitSolo() accept this as their last argument
+//   weights.parts      optional { "package": N }; desktop packages always stay whole
 //
 // Every shard job computes the split from the same `go list ./...` output and the same weights file,
 // so the shards are disjoint and together hold every package. Weights (tools/ci/go-shard-weights.json)
@@ -15,11 +17,13 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { readDesktopPackages, filterDesktop, checkDesktopPartition } from './desktop-packages.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 
 /** Greedy balance: heaviest package first, onto the lightest shard. Ties break on shard index, then name. */
-export function split(packages, weights, defaultWeight, shards, parts = {}) {
+export function split(packages, weights, defaultWeight, shards, parts = {}, desktop = readDesktopPackages()) {
+  parts = Object.fromEntries(Object.entries(parts).filter(([p]) => !desktop.has(p)))
   if (!Number.isInteger(shards) || shards < 1) throw new Error(`shard count must be a positive integer, got ${shards}`)
   const unique = [...new Set(packages)]
   const units = unique.flatMap(p => {
@@ -51,7 +55,7 @@ export function split(packages, weights, defaultWeight, shards, parts = {}) {
 }
 
 /** Like split, but a small list stays whole in shard 1 (see --solo-up-to). */
-export function splitSolo(packages, weights, defaultWeight, shards, soloUpTo, parts = {}) {
+export function splitSolo(packages, weights, defaultWeight, shards, soloUpTo, parts = {}, desktop = readDesktopPackages()) {
   const unique = [...new Set(packages)]
   if (soloUpTo > 0 && unique.length <= soloUpTo) {
     const out = split([], weights, defaultWeight, shards)
@@ -59,7 +63,7 @@ export function splitSolo(packages, weights, defaultWeight, shards, soloUpTo, pa
     out[0].load = unique.reduce((t, p) => t + (Object.hasOwn(weights, p) ? weights[p] : defaultWeight), 0)
     return out
   }
-  return split(packages, weights, defaultWeight, shards, parts)
+  return split(packages, weights, defaultWeight, shards, parts, desktop)
 }
 
 export function checkPlan(packages, shards, parts = {}) {
@@ -85,16 +89,25 @@ function main() {
   const weightsFile = arg('weights', join(here, 'go-shard-weights.json'))
   const listFile = arg('packages', '')
   const cfg = JSON.parse(readFileSync(weightsFile, 'utf8'))
+  const desktop = readDesktopPackages(arg('desktop-packages', undefined))
+  if (process.argv.includes('--only-desktop') && process.argv.includes('--skip-desktop')) throw new Error('desktop filters are mutually exclusive')
+  const parts = Object.fromEntries(Object.entries(cfg.parts ?? {}).filter(([p]) => !desktop.has(p)))
   const listing = listFile
     ? readFileSync(listFile, 'utf8')
     : execFileSync('go', ['list', './...'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })
   const packages = listing.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
   if (packages.length === 0) throw new Error('no Go packages found')
   const soloUpTo = Number(arg('solo-up-to', '0'))
-  const shards = splitSolo(packages, cfg.weights ?? {}, cfg.default ?? 2, of, soloUpTo, cfg.parts ?? {})
+  const shards = splitSolo(packages, cfg.weights ?? {}, cfg.default ?? 2, of, soloUpTo, parts, desktop)
+  const filtered = shards.map(s => {
+    const ordinary = filterDesktop(s.packages, desktop, false)
+    const locked = filterDesktop(s.packages, desktop, true)
+    checkDesktopPartition(s.packages, ordinary, locked)
+    return process.argv.includes('--only-desktop') ? locked : process.argv.includes('--skip-desktop') ? ordinary : s.packages
+  })
 
   if (check) {
-    checkPlan(packages, shards, cfg.parts ?? {})
+    checkPlan(packages, shards, parts)
     shards.forEach((s, i) => console.log(`shard ${i + 1}: ${s.packages.length} packages, weight ${s.load}`))
     console.log(`ok: ${packages.length} packages, each whole once or all parts once across ${of} shards`)
     return
@@ -103,7 +116,7 @@ function main() {
   const known = new Set(Object.keys(cfg.weights ?? {}))
   const unknown = packages.filter((p) => !known.has(p))
   console.error(`shard ${shard}/${of}: ${shards[shard - 1].packages.length} packages, weight ${shards[shard - 1].load} (${unknown.length} packages use the default weight)`)
-  console.log(shards[shard - 1].packages.join('\n'))
+  console.log(filtered[shard - 1].join('\n'))
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) main()

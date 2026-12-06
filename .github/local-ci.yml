@@ -16,12 +16,8 @@ jobs:
         "Go - lint (only code changed since develop)":
           GOOS: linux
     go-tests:
-      # All four matrix legs keep this step name for the lock and window watcher.
-      # The Go tests start the desktop app (cmd/audit-explorer: ten concurrent starts, a killed owner, the shutdown rpc). It owns a
-      # per-user first-instance name, so the same tests in two jobs at once (two runs, or two jobs of one run) make the second
-      # one fail. Only the step that runs them takes turns; the job's other steps run side by side.
-      step-exclusive:
-        "Go - tests of the affected packages (Linux, compared with the baseline)": desktop-first-instance
+      # The lock is now taken inside the step for desktop packages only (go-test-run.mjs).
+      # All four matrix legs retain this step name for the window watcher.
       # A test must never open a real window (the "Unravis test" box, 2026-11-26). The watcher records any window a *.test.exe opens
       # while the step runs and closes it; the step fails when it saw one. It does nothing where there is no PowerShell.
       step-watch:
@@ -42,8 +38,7 @@ jobs:
       step-watch:
         "Go - build and root test with the tauri_sidecar tag": powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/ci/watch-test-windows.ps1 -Log "{log}" -StopFile "{stop}"
     go-tests:
-      step-exclusive:
-        "Go - tests (shard ${{ matrix.shard }} of 4)": desktop-first-instance
+      # The lock is now taken inside the step for desktop packages only (go-test-run.mjs).
       step-watch:
         "Go - tests (shard ${{ matrix.shard }} of 4)": powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/ci/watch-test-windows.ps1 -Log "{log}" -StopFile "{stop}"
     linux-lint:

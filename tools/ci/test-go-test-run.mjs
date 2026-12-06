@@ -7,8 +7,18 @@ try {
   const fake = path.join(dir, 'fake.cjs'), log = path.join(dir, 'args.jsonl')
   fs.writeFileSync(fake, `
 const fs = require('node:fs'), path = require('node:path');
+if (/^lock helper(?:\\.exe)?$/.test(path.basename(process.execPath))) {
+ const a = process.argv.slice(1);
+ a[0]=path.basename(a[0]);
+ fs.appendFileSync(process.env.EXCLUSIVE_LOG,JSON.stringify(a)+'\\n');
+ if(process.env.LOCK_BUSY) process.exit(75);
+ const sep=a.indexOf('--');
+ const r=require('node:child_process').spawnSync(a[sep+1],a.slice(sep+2),{stdio:'inherit'});
+ process.exit(r.status ?? 2);
+}
 if (/^go(?:\\.exe)?$/.test(path.basename(process.execPath)) || process.argv[1] === __filename) {
  const a = process.argv.slice(process.argv[1] === __filename ? 2 : 1);
+ a[0]=path.basename(a[0]);
  fs.appendFileSync(process.env.ARG_LOG, JSON.stringify(a)+'\\n');
  if(a.includes('-list')) {
   if(process.env.LIST_FAIL) { console.error('listing exploded'); process.exit(1); }
@@ -25,12 +35,17 @@ if (/^go(?:\\.exe)?$/.test(path.basename(process.execPath)) || process.argv[1] =
   const executable = path.join(dir, process.platform === 'win32' ? 'go.exe' : 'go')
   fs.copyFileSync(process.execPath, executable)
   fs.chmodSync(executable, 0o755)
+  const helper=path.join(dir, process.platform === 'win32' ? 'lock helper.exe' : 'lock helper')
+  fs.copyFileSync(process.execPath,helper); fs.chmodSync(helper,0o755)
+  const desktopFile=path.join(dir,'desktop.json'), lockLog=path.join(dir,'lock.jsonl')
+  fs.writeFileSync(desktopFile,JSON.stringify({packages:[{package:'m/desktop',why:'fixture'},{package:'m/desktop2',why:'fixture'}]}))
   const run = (packages, flags = [], extra = {}, stdin = false) => {
     fs.writeFileSync(log, '')
+    fs.writeFileSync(lockLog,'')
     const file = path.join(dir, 'packages.txt'); fs.writeFileSync(file, packages.join('\n'))
-    const r = spawnSync(process.execPath, ['tools/ci/go-test-run.mjs','--packages-file',stdin ? '-' : file,'--',...flags], {
+    const r = spawnSync(process.execPath, ['tools/ci/go-test-run.mjs','--packages-file',stdin ? '-' : file,'--desktop-packages',desktopFile,'--',...flags], {
       encoding:'utf8', input:stdin ? packages.join('\n') : undefined,
-      env:{...process.env, PATH:dir+path.delimiter+process.env.PATH, NODE_OPTIONS:`--require "${fake.split(path.sep).join('/')}"`, ARG_LOG:log,...extra}
+      env:{...process.env, UNRAVIS_CI_EXCLUSIVE_CMD:'', PATH:dir+path.delimiter+process.env.PATH, NODE_OPTIONS:`--require "${fake.split(path.sep).join('/')}"`, ARG_LOG:log,EXCLUSIVE_LOG:lockLog,...extra}
     })
     return {...r, calls:fs.readFileSync(log,'utf8').trim().split('\n').filter(Boolean).map(JSON.parse)}
   }
@@ -57,5 +72,21 @@ if (/^go(?:\\.exe)?$/.test(path.basename(process.execPath)) || process.argv[1] =
   assert.equal(run([]).status,2)
   assert.equal(run(parts,['-run','TestA']).status,2)
   assert.equal(run(['m/split@7/2']).status,2)
+  const prefix=`'${helper.replaceAll("'", "'\"'\"'")}' exclusive desktop-first-instance --state 'path with spaces' --`
+  r=run(['m/desktop',...parts,'m/a','m/desktop2'],['-count=1','-json'],{UNRAVIS_CI_EXCLUSIVE_CMD:prefix})
+  assert.equal(r.status,0,r.stderr)
+  const ordered=r.calls.filter(a=>!a.includes('-list'))
+  assert.equal(ordered.length,4)
+  assert.deepEqual(ordered[0].slice(-1),['m/a'])
+  assert.deepEqual(ordered[3],['test','-count=1','-json','m/desktop','m/desktop2'])
+  assert.deepEqual(JSON.parse(fs.readFileSync(lockLog,'utf8').trim()),['exclusive','desktop-first-instance','--state','path with spaces','--','go',...ordered[3]])
+  r=run(['m/a'],[],{UNRAVIS_CI_EXCLUSIVE_CMD:prefix}); assert.equal(r.status,0); assert.equal(fs.readFileSync(lockLog,'utf8'),'')
+  r=run(['m/desktop','m/a']); assert.equal(r.status,0); assert.equal(fs.readFileSync(lockLog,'utf8'),''); assert.deepEqual(r.calls.at(-1).slice(-1),['m/desktop'])
+  r=run(['m/fail','m/desktop'],[],{UNRAVIS_CI_EXCLUSIVE_CMD:prefix,LOCK_BUSY:'1'})
+  assert.equal(r.status,75); assert.match(r.stderr,/lock was not free in time/); assert.ok(!r.calls.some(a=>a.includes('m/desktop')))
+  assert.equal(run(['m/desktop@1/2']).status,2,'desktop parts rejected before listing')
+  const cover=path.join(dir,'desktop.cover')
+  r=run(['m/desktop','m/a',...parts],[`-coverprofile=${cover}`],{UNRAVIS_CI_EXCLUSIVE_CMD:prefix})
+  assert.equal(r.status,0,r.stderr); assert.equal(fs.readFileSync(cover,'utf8').trim().split('\n').length,5)
   console.log('go-test-run: ok')
 } finally { fs.rmSync(dir,{recursive:true,force:true}) }
