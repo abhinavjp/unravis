@@ -30,20 +30,28 @@ if (!write && hostOS === 'win32' && baselineFile && !/\.windows\.txt$/.test(base
 }
 
 const testOutput = new Map(); // "<package>.<Test>" -> its output chunks
-const failedTests = new Set(), passedTests = new Set(), pkgFail = new Set(), pkgsWithFailedTest = new Set(), pkgPanic = new Set();
+const failedTests = new Set(), passedTests = new Set(), pkgsWithFailedTest = new Set(), pkgPanic = new Set();
+const unexplainedFail = new Set();
 for (const line of fs.readFileSync(jsonFile, 'utf8').split('\n')) {
   if (!line.startsWith('{')) continue;
   let e; try { e = JSON.parse(line); } catch { continue; }
   if (!e.Package) continue;
+  // Each part starts a new package invocation. An earlier part's known test failure
+  // must not hide a later part's build failure or timeout (in either order).
+  if (e.Action === 'start') { pkgsWithFailedTest.delete(e.Package); pkgPanic.delete(e.Package); }
   if (e.Action === 'output' && e.Test) { const k = `${e.Package}.${e.Test}`; if (!testOutput.has(k)) testOutput.set(k, []); testOutput.get(k).push(e.Output || ''); }
   if (e.Action === 'output' && /^(panic:|FAIL\t.*\[build failed\])/.test(e.Output || '')) pkgPanic.add(e.Package);
   if (e.Action === 'fail' && e.Test) { failedTests.add(`${e.Package}.${e.Test}`); pkgsWithFailedTest.add(e.Package); }
   else if (e.Action === 'pass' && e.Test) passedTests.add(`${e.Package}.${e.Test}`);
-  else if (e.Action === 'fail' && !e.Test) pkgFail.add(e.Package);
+  else if (e.Action === 'fail' && !e.Test) {
+    if (!pkgsWithFailedTest.has(e.Package) || pkgPanic.has(e.Package)) unexplainedFail.add(e.Package);
+  }
+  // A later invocation can fail to build before emitting a start event.
+  if (!e.Test && ['pass', 'fail', 'skip'].includes(e.Action)) { pkgsWithFailedTest.delete(e.Package); pkgPanic.delete(e.Package); }
 }
 // Parent tests fail when a subtest fails; only a package fail with no failed test is a package-level problem.
 // A panic or timeout in a package (even with failed tests) is always package-level: tests after it never ran.
-const pkgLevel = [...pkgFail].filter((p) => !pkgsWithFailedTest.has(p) || pkgPanic.has(p)).map((p) => `pkg.${p}`);
+const pkgLevel = [...unexplainedFail].map((p) => `pkg.${p}`);
 const failures = [...failedTests, ...pkgLevel].sort();
 
 if (write) {

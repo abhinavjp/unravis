@@ -74,6 +74,18 @@ UI audit measured **17 min median, 29 min p90** with three shards per OS. Window
 
 ## After
 
+### Split a big package (parts)
+
+Add `"parts": {"api-audit-explorer/internal/blackbox": 2}` to the relevant weights JSON to split a package. The planner balances `package@K/N` units at weight `seconds/N`; a complete set assigned to one shard becomes the whole package. `--solo-up-to` keeps small affected lists whole. Unselected packages are never added by the weights.
+
+`go-test-run.mjs --packages-file file -- <go test flags>` runs all whole packages together, then each part sequentially. On the runner, `go test -list '.*'` uses the same build tags, instrumentation and environment. Sorted Test, Example and Fuzz names are dealt round-robin; anchored, escaped `-run` expressions include each top-level name and its subtests once. Benchmark names are excluded. The original `-skip` applies only to execution, preserving the existing skip rules. A failed listing or empty part fails loudly. Coverage profiles retain one mode line and all blocks (diff-cover ORs repeated set-mode blocks).
+
+Before adding a package, run `node tools/ci/go-test-parts.mjs --check --package <package> --of N` on each target OS; this rejects empty parts and checks every name appears once. Planner `--check` rejects missing or duplicate parts, whole-plus-part overlap and unknown units. `test-shard.mjs` includes CLI mutants and guards the matrices, local step names, runner wiring and weights selection. The parts and runner self-tests always run in fast-gate. No gate, step name, flag, timeout or baseline allowance changes.
+
+Linux and race weights now use all four `go-timings-<kind>-shardN` artifacts from develop run **47582112415**. Linux has its own `go-linux-shard-weights.json`, also used by fast-gate; race retains unmeasured old entries. Default weight is 2 seconds; measured zeros use 0.001. Refresh with `node tools/ci/refresh-go-weights.mjs --weights <weights.json> <shard1/go-timings.json> ... <shard4/go-timings.json>`. Supply artifacts from **one run** together: repeated package results sum within a shard, then across shard artifacts, without encoding part names in timing data. Text logs still use the median of repeated results.
+
+For the current 150-package list, four-shard planned loads before/after are Windows **387.6/387.6/387.6/387.6 → 387.6/387.6/387.6/387.6**, Linux **633/633/632/633 → 232.4/232.4/232.3/232.4**, race **633/633/632/633 → 637.0/637.9/637.6/636.9** seconds. Before values use the previous configured weights, rather than observed wall time. Measured Linux loads were **364/148/138/276**, race **658/487/739/639**. Balanced parts target roughly **232 s Linux** and **637 s race** of package work per shard; actual test costs, repeated package setup, build/cache costs and runner queues must be measured on GitHub. A name-based split balances test counts, so equal elapsed time for the two halves remains an estimate.
+
 Measured on GitHub on 2 Dec 2026 (develop push runs 46920489629 and 46929213792, pull request runs 46923794876, 46928153514 and 46931594919).
 
 | Measure | Before | After |

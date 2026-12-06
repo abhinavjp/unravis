@@ -1,0 +1,61 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { spawnSync } from 'node:child_process'
+const dir = fs.mkdtempSync(path.resolve('tools/ci/.test-run-'))
+try {
+  const fake = path.join(dir, 'fake.cjs'), log = path.join(dir, 'args.jsonl')
+  fs.writeFileSync(fake, `
+const fs = require('node:fs'), path = require('node:path');
+if (/^go(?:\\.exe)?$/.test(path.basename(process.execPath)) || process.argv[1] === __filename) {
+ const a = process.argv.slice(process.argv[1] === __filename ? 2 : 1);
+ fs.appendFileSync(process.env.ARG_LOG, JSON.stringify(a)+'\\n');
+ if(a.includes('-list')) {
+  if(process.env.LIST_FAIL) { console.error('listing exploded'); process.exit(1); }
+  if(!process.env.LIST_EMPTY) console.log('TestD\\nTestA\\nTestC\\nTestB\\nExampleX\\nFuzzY\\nBenchmarkNo\\nok m/split 1s'); process.exit(0);
+ }
+ const cover = a.find(x=>x.startsWith('-coverprofile='));
+ if(cover) fs.writeFileSync(cover.slice(14), 'mode: set\\nm/file.go:1.1,2.1 1 1\\n');
+ console.log('unchanged stdout'); console.error('unchanged stderr');
+ const regex = a[a.indexOf('-run')+1];
+ process.exit(process.env.PART_FAIL && a.includes('-run') ? (regex.includes('ExampleX') ? 7 : 9) : a.includes('m/fail') ? 7 : a.includes('m/later') ? 9 : 0);
+}
+`)
+  // A renamed Node executable plus a preload is a shell-free fake go on Windows and Linux.
+  const executable = path.join(dir, process.platform === 'win32' ? 'go.exe' : 'go')
+  fs.copyFileSync(process.execPath, executable)
+  fs.chmodSync(executable, 0o755)
+  const run = (packages, flags = [], extra = {}, stdin = false) => {
+    fs.writeFileSync(log, '')
+    const file = path.join(dir, 'packages.txt'); fs.writeFileSync(file, packages.join('\n'))
+    const r = spawnSync(process.execPath, ['tools/ci/go-test-run.mjs','--packages-file',stdin ? '-' : file,'--',...flags], {
+      encoding:'utf8', input:stdin ? packages.join('\n') : undefined,
+      env:{...process.env, PATH:dir+path.delimiter+process.env.PATH, NODE_OPTIONS:`--require "${fake.split(path.sep).join('/')}"`, ARG_LOG:log,...extra}
+    })
+    return {...r, calls:fs.readFileSync(log,'utf8').trim().split('\n').filter(Boolean).map(JSON.parse)}
+  }
+  const parts = ['m/split@1/2','m/split@2/2']
+  let r = run(['m/a','m/b',...parts],['-count=1','-tags','special','-skip','TestD','-json'],{},true)
+  assert.equal(r.status,0,r.stderr)
+  const tests = r.calls.filter(a=>!a.includes('-list'))
+  assert.equal(tests.length,3); assert.deepEqual(tests[0].slice(-2),['m/a','m/b'])
+  assert.equal(tests[1][tests[1].indexOf('-run')+1],'^(ExampleX|TestA|TestC)$')
+  assert.equal(tests[2][tests[2].indexOf('-run')+1],'^(FuzzY|TestB|TestD)$')
+  const listing = r.calls.find(a=>a.includes('-list'))
+  assert.ok(listing.includes('special')); assert.ok(!listing.includes('-skip'))
+  assert.match(r.stdout,/unchanged stdout/); assert.match(r.stderr,/unchanged stderr/)
+  r=run(['m/fail',...parts,'m/later']); assert.equal(r.status,7); assert.equal(r.calls.filter(a=>!a.includes('-list')).length,3)
+  r=run(parts,[],{LIST_FAIL:'1'}); assert.equal(r.status,2); assert.match(r.stderr,/listing exploded/); assert.ok(r.calls.every(a=>a.includes('-list')))
+  r=run(parts,[],{LIST_EMPTY:'1'}); assert.equal(r.status,2); assert.match(r.stderr,/empty part/); assert.ok(r.calls.every(a=>a.includes('-list')))
+  r=run(parts,[],{PART_FAIL:'1'}); assert.equal(r.status,7); assert.equal(r.calls.filter(a=>!a.includes('-list')).length,2, 'later calls run after a failed part; first failure wins')
+  for(const packages of [['m/a',...parts],parts,['m/a']]) {
+    const cover=path.join(dir,'out.cover'); r=run(packages,[`-coverprofile=${cover}`]); assert.equal(r.status,0,r.stderr)
+    const lines=fs.readFileSync(cover,'utf8').trim().split('\n')
+    assert.equal(lines.filter(l=>l.startsWith('mode:')).length,1)
+    assert.equal(lines.length,1+packages.length)
+  }
+  assert.equal(run([]).status,2)
+  assert.equal(run(parts,['-run','TestA']).status,2)
+  assert.equal(run(['m/split@7/2']).status,2)
+  console.log('go-test-run: ok')
+} finally { fs.rmSync(dir,{recursive:true,force:true}) }
