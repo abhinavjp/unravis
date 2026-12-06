@@ -144,11 +144,12 @@ async function crawl(browser, gate, fixture, { maxDepth, maxNodes, progress }) {
           // A value-only variant still needs its form actions to reach results and validation.
           const formActions = actions.filter((control) => gate.hooks.formAction?.(control, snapshot) ??
             (control.type === 'submit' || gate.hooks.stepKind?.(control) === 'form-state'));
-          edges.push(...formActions.map((control) => clickEdge(control, gate)));
+          // A screen may ask (hook repeatFormActions) for each form action to be taken again after every value variant: validation and a saved result differ with what was typed.
+          edges.push(...formActions.map((control) => ({ ...clickEdge(control, gate), again: gate.hooks.repeatFormActions?.(snapshot) === true })));
         }
         for (const edge of edges) {
           // One click per control per screen title is enough to reach what it leads to; the same control in another combination of open folds or ticks is not a new transition.
-          if (edge.steps.length === 1 && edge.steps[0].action !== 'fill' && !edge.filled) {
+          if (edge.steps.length === 1 && edge.steps[0].action !== 'fill' && !edge.filled && !edge.again) {
             const once = snapshot.title + '|' + JSON.stringify([edge.steps[0].role, edge.steps[0].name, edge.steps[0].group, edge.steps[0].occurrence]);
             if (clicked.has(once)) continue;
             clicked.add(once);

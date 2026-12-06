@@ -19,13 +19,6 @@ export const deviations = [
     pattern: /More about this recorder|row-top\[0\] size|details\.bb-more\[0\] size/
   },
   {
-    id: 'DEV-3', approved: false,
-    note: 'Open the folder: the prototype cannot open a folder, so it shows a grey "Prototype only" note. The built screen really opens the folder and says "Opened" with the path, in the green result style.',
-    scope: (state) => lastStep(state) === 'Open the folder',
-    kinds: ['visible text lines', 'element styles'],
-    pattern: /Prototype only\. In the real app this opens|Opened\. [A-Z]:|r-ico\[0\] (color|borderTopColor)|r-acts\[0\] size|^"(div#res|div\.pop-body|div\.pop-foot)\[0\] size: \d+x\d+"$/
-  },
-  {
     id: 'DEV-7', approved: true,
     note: 'Another server: a Blackbox on another server reports its SQL state and disk, but not Redis or MongoDB. The prototype says "Not found on this server", "Refused" or "No answer" for them. The built card says "Not known from here", because saying more would be untrue. SQL "off" is shown as "Off" with "This Blackbox reports SQL as off." A Blackbox on another server also does not report its "stop below N% free" floor, so the disk note says only "63% free." The same holds for the account the recorder runs as, the drive letter on the disk screen (it says "Not named by the recorder", because the recorder does not send it) and the free percentage ("Not read"), and the folder, which the built screen shows as the shared path this PC reaches it by. Approved by nachi on 5 Dec 2026 22:00 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM8FzYR3D5dqB7ZuoSQxZmw2): approved.',
     alias: [
@@ -38,50 +31,17 @@ export const deviations = [
     pattern: /Not known from here|does not report|reports SQL as off|Not found on this server|Found on this server, not recorded yet|Nothing answered at this server|1 thing needs you|2 things need you|Nothing needs you now|Refused|No answer|Off|Not recording|Not set up|Redis refused|MongoDB refused|Last reading|^"(a network service|Not read|Not named by the recorder|D:|#% free)"$|^"D:\\\\UnravisBlackbox"$|^"\\\\\\\\[^"]*UnravisBlackbox"$|Press Copy a note for the server admin|(Redis is a database\. Apps use it as a fast store|MongoDB is a database\. Apps use it to keep documents)\.( Nothing to do if you do not use it\.)?"|^"span\.chip\.idle\[0\] size: \d+x\d+"$/
   },
   {
-    id: 'DEV-13', approved: false,
-    note: 'Knock-on of the wording deviations DEV-2, DEV-5, DEV-6 and DEV-7: when a line is longer or shorter than the prototype’s, it can wrap onto another row at 390 px, so the boxes around it are taller or shorter. This covers only box sizes, and only in a state where one of those deviations already applies. Colours, fonts and order are never covered by it.',
-    after: ['DEV-2', 'DEV-5', 'DEV-6', 'DEV-7', 'DEV-15', 'DEV-16'],
+    id: 'DEV-13', approved: true,
+    note: 'Box sizes on another server that follow DEV-7’s shorter or longer words ("Not known from here" is wider than "Not found on this server", and the Redis and MongoDB lines wrap differently). It covers only the sizes of the chip, the card line, the card top, the headline, the detail box and the pop-up body, only on another server. Colours, fonts and order are never covered. Decided by Opus under nachi’s "Opus decides" of 5 Dec 2026 22:00 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM8FzYR3D5dqB7ZuoSQxZmw2); narrowed from the earlier catch-all now that DEV-2, 3, 5, 6, 9, 10, 14, 15 and 16 are fixed.',
+    after: ['DEV-7'],
+    scope: (state) => state.fixture?.who === 'other',
     kinds: ['element styles'],
-    pattern: /^"[^"]+ size: \d+x\d+"$/
+    pattern: /^"(span\.chip[^\[]*|span\.card-line|span\.card-top|h3#hl|p#hsub|div\.detail-wrap|div\.pop-body)\[\d+\] size: \d+x\d+"$/
   },
+
   {
-    id: 'DEV-16', approved: false,
-    note: 'Saved connection, then typing: in the prototype the Redis or MongoDB password label ("Password (optional)") and its hint are painted when a saved connection is picked and are not painted again when typing over that connection ends it ("This is now a new connection."). The built form repaints at once, so the label reads "Password" and the hint "Redis/MongoDB refused the saved login. Type the new password." again, as it does before any saved connection is picked. The built screen is consistent; the prototype is stale until its next repaint.',
-    scope: (state) => ['redis', 'mongo'].includes(state.fixture?.prob) && (state.path ?? []).some((s) => s.group?.name === 'Use a saved connection') && (state.path ?? []).some((s) => s.action === 'fill'),
-    kinds: ['controls in order', 'form fields', 'visible text lines'],
-    pattern: /^\{"role":"textbox","name":"Password( \(optional\))?","disabled":false,"expanded":null,"checked":(null|false),"selected":null\}$|^\{"label":"Password( \(optional\))?","type":"password","required":false,"readonly":false,"placeholder":"","invalid":null\}$|^"Password( \(optional\))?"$|^"(Redis|MongoDB) refused the saved login\. Type the new password\."$/
-  },
-  {
-    id: 'DEV-15', approved: false,
-    note: 'Why a check failed: the app says it with the sentence the server sends for that reason (for example "The sign-in works, but this login is missing a right the Blackbox needs to read. A server admin has to grant it."). The prototype uses its own short sentences ("Still not allowed to read the numbers the recorder reads.", "New problem: SQL Server has no login with this name."). The server’s sentence is the true one for the real answer, and it carries details a canned line cannot (the time-out, the VPN hint). Only the wording of that one line differs.',
-    scope: (state) => /^(SQL Server|MongoDB|Redis)$/.test(state.title ?? ''),
-    kinds: ['visible text lines'],
-    pattern: /^"Failed\. [^"]* Checked [^"]*"$|^"(Still |New problem: )[^"]*"$|^"(The sign-in works, but this login[^"]*|[A-Za-z ]+ was reached, but it refused the sign-in\.[^"]*)"$/
-  },
-  {
-    id: 'DEV-14', approved: false,
-    note: 'Prototype width at 390 px: the prototype’s Redis and MongoDB forms are 359 px wide (a box inside them cannot shrink below its own content), one pixel more than the page column of 358 px. Built keeps the column at 358 px. One hint line therefore wraps one word earlier in the built screen. Matching it would mean copying a layout slip that the prototype itself has.',
-    scope: (state) => String(state.viewport) === '390' && /^(Redis|MongoDB)$/.test(state.title),
-    kinds: ['element styles'],
-    pattern: /^"(div\.detail-wrap|div\.fields|div\.fld|span\.hint)\[\d+\] size: 35[89]x\d+"$/
-  },
-  {
-    id: 'DEV-9', approved: false,
-    note: 'The SQL access script ("Give the login access" and its two version screens): the prototype shows a short made-up script for the login "blackbox_reader". The built screen shows the real script the app gives for the recorder\'s own service login (it creates the login when missing, then grants it), which is longer, so the script box also scrolls.',
-    scope: (state) => /Give the login access|Create the login|Copy a note for the server admin/.test(JSON.stringify(state.path ?? [])),
-    kinds: ['visible text lines', 'nested scroll areas', 'element styles'],
-    pattern: /^"(-- |GRANT |IF NOT EXISTS|CREATE LOGIN|    CREATE LOGIN|- SQL Server: )|^\[\d+,\d+\]$|^"[^"]+\[\d+\] size: \d+x\d+"$/
-  },
-  {
-    id: 'DEV-10', approved: false,
-    note: 'Typing over a saved Redis connection, or testing it with no password typed (the prototype tests the refused saved password again and says it still refuses it; the built form asks for the password first): the prototype repaints only the hint, so its label still says "Password (optional)" with "The saved password is not used". The built form repaints at once: the label becomes "Password" and the hint says Redis refused the saved password.',
-    scope: (state) => state.title === 'Redis',
-    kinds: ['controls in order', 'form fields', 'visible text lines'],
-    pattern: /Password( \(optional\))?"|The saved password is not used\. Type one if it is needed\.|Redis refused the saved password\. Type the new password\.( Ask whoever runs Redis if you are not sure\.)?|Leave it empty if Redis has no password\. Ask whoever runs Redis if you are not sure\.|Redis still refuses the saved password\. Type the new password\.|Failed\. Redis still refuses the saved password\. Type the new password\. Checked [^"]*|Type the password\./
-  },
-  {
-    id: 'LIM-2', approved: false, limit: true,
-    note: 'NOT EXERCISED: another server whose Blackbox reports a Redis/MongoDB problem, or a made-up data set. A remote Blackbox sends no Redis or MongoDB facts, so the test cannot make the built app show them.',
+    id: 'LIM-2', approved: true, limit: true,
+    note: 'NOT EXERCISED: another server whose Blackbox reports a Redis/MongoDB problem, or a made-up data set. A remote Blackbox sends no Redis or MongoDB facts, so the test cannot make the built app show them. Covered instead by fast checks that run in seconds: the Go test TestStatusDocHasNoRedisOrMongo (fails the day a recorder starts sending those facts, which turns this limit into a normal comparison) and the web test in blackbox.status.areas.test.cjs (this PC’s SQL, Redis or MongoDB trouble never paints another server’s card, and Redis and MongoDB stay "Not known from here"). Decided by Opus under nachi’s "Opus decides" of 5 Dec 2026 22:00 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM8FzYR3D5dqB7ZuoSQxZmw2).',
     applies: (fixture) => fixture.who === 'other' && (fixture.data !== 'real' || ['redis', 'mongo'].includes(fixture.prob))
   },
   {

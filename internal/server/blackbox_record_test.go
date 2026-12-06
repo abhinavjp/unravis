@@ -276,7 +276,7 @@ func TestBBCK3SaveChecksTheConnectionFirst(t *testing.T) {
 	res := b.post(recordPath, body)
 	var refused bbRecordRefused
 	decodeBody(t, res, &refused)
-	if res.Code != http.StatusConflict || refused.Reason != bbReasonCheckBlock || refused.CanSaveAnyway || refused.Check == nil || refused.Check.ReasonCode != dbcheck.ReasonPermissionMissing {
+	if res.Code != http.StatusConflict || refused.Reason != bbReasonCheckBlock || refused.CanSaveAnyway || refused.Check == nil || refused.Check.ReasonCode != dbcheck.ReasonWindowsAuth {
 		t.Fatalf("refused = %d %s", res.Code, res.Body)
 	}
 	res = b.post(recordPath, `{"area":"sql","startingPoint":"everything","saveAnyway":true}`)

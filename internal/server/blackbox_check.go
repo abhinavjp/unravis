@@ -230,6 +230,9 @@ func (h *handler) checkSQLThisPC(ctx context.Context) dbcheck.Result {
 		return dbcheck.Build(checkKindSQL, dbcheck.ReasonNotSetUp, "")
 	}
 	h.bb.fillSQL(blackbox.FreshSQLStatus(ctx), &pc)
+	if !pc.SQLRunning {
+		return dbcheck.Build(checkKindSQL, dbcheck.ReasonNotSetUp, "")
+	}
 	return dbcheck.Build(checkKindSQL, dbcheck.FromRecorderSQL(pc.SQLState, pc.SQLReason), "")
 }
 

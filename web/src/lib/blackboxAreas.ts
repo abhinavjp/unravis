@@ -90,7 +90,7 @@ export function areaCards(item: BlackboxItem, pc: ThisPc, when: (iso: string) =>
     const base = databaseCard(id, title, db.find((c) => c.id === id), item, pc);
     const state = session?.db?.[id];
     if (state === 'untested') return { ...base, tone: 'idle', word: DETAIL.unchecked, note: id === 'sql' ? DETAIL.uncheckedSql : DETAIL.uncheckedDb };
-    if (state === 'noaccess' || id === 'sql' && pc.sqlState === 'needs-grant') {
+    if (state === 'noaccess' || id === 'sql' && item.thisPc && pc.sqlState === 'needs-grant') {
       const notFound = pc.sqlReason === 'login' && !pc.sqlShowGrant;
       return { ...base, tone: 'bad', word: notFound ? DETAIL.noLogin : T.noAccess, note: notFound ? DETAIL.noLoginLine : sqlNoAccessLine(item.thisPc ? pc.sqlReason : undefined, sqlSignInView(pc, item.thisPc, session).login) };
     }

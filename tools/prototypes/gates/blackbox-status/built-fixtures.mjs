@@ -1,4 +1,6 @@
 export const hostName = 'web';
+// The port the case card's reachability probe finds closed (the prototype uses the same rule); every other address answers.
+export const unreachablePort = 6390;
 const snap = {
   host: 'DESKTOP-QQDVSD1', version: '0.1.0-rc.79', intervalSeconds: 15, keepDays: 7, maxGB: 2,
   bytes: 100 * 1024 * 1024, minFreePercent: 10, files: 149, samples: 25759, gaps: 682,
@@ -121,6 +123,8 @@ export async function configureBuilt(page, fixture, url) {
   await page.route('**/api/local/open-folder', async (route) => route.fulfill({ json: { opened: true } }));
   const { stubWorld } = await import('../../../e2e/support/bbStatus.ts');
   const world = await stubWorld(page, kind, { ok: outcome === 'pass', reasonCode, plain });
+  // Redis connections saved in this visit (the case card's "Save connection") join the saved list, as the server would return them.
+  const savedHere = [];
   for (const [endpoint, json] of [
     ['sql-connections', savedSql],
     ['redis-connections', data === 'real' ? [] : savedRedis],
@@ -128,7 +132,24 @@ export async function configureBuilt(page, fixture, url) {
   ]) {
     await page.route('**/api/' + endpoint, async (route) => {
       if (route.request().method() !== 'GET') return route.fallback();
-      return route.fulfill({ json });
+      return route.fulfill({ json: endpoint === 'redis-connections' ? [...json, ...savedHere] : json });
+    });
+  }
+  if (fixture.screen === 'case') {
+    // The new-case wizard's Redis card: "Save connection" saves to the Redis list (the answer carries no password, only whether one was kept),
+    // then the address is probed. The probe's rule, the same as the prototype's: nothing listens on unreachablePort, every other address answers.
+    await page.route('**/api/redis-connections', async (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      const body = route.request().postDataJSON() ?? {};
+      const entry = { id: 'rn' + (savedHere.length + 1), label: body.label, host: body.host, port: body.port, username: body.username, hasPassword: !!body.password && body.rememberPassword !== false, savedAt: snap.lastSample };
+      const same = savedHere.findIndex((row) => row.host === entry.host && row.port === entry.port && row.username === entry.username);
+      if (same >= 0) { entry.id = savedHere[same].id; savedHere[same] = entry; } else savedHere.push(entry);
+      return route.fulfill({ json: entry });
+    });
+    await page.route('**/api/probe/reachable', async (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      const body = route.request().postDataJSON() ?? {};
+      return route.fulfill({ json: body.port === unreachablePort ? { reachable: false, reason: 'refused' } : { reachable: true, reason: '' } });
     });
   }
   // The outcome ("Fixed", "Same problem", "Another problem") answers only the fix of the area that has the problem. Setting up or saving

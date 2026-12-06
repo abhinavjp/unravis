@@ -1,4 +1,4 @@
-import { configureBuilt, hostName } from './built-fixtures.mjs';
+import { configureBuilt, hostName, unreachablePort } from './built-fixtures.mjs';
 import { deviations } from './deviations.mjs';
 import { waitQuiet } from '../../gate/driver.mjs';
 
@@ -31,7 +31,7 @@ export function fixtures() {
 const toolbar = (
   'Prototype controls|This PC|Another server|Real|All fine (made up)|Many problems (made up)|None|' +
   'SQL permission missing|Redis password refused|MongoDB sign-in refused|Service not running|' +
-  'Fixed|Same problem|Another problem|Dark|Light|Blackbox status|Case: add Redis (proposal)|About this prototype'
+  'Fixed|Same problem|Another problem|Dark|Light|Blackbox status|Case: add Redis|About this prototype'
 ).split('|');
 
 const script = (name, valid, invalid) => ({
@@ -51,8 +51,14 @@ const formScripts = [
     { 'm-uri': 'mongodb://nosuch:27017', 'm-pw': 'wrong' }),
   script('MongoDB login database', { 'm-auth': 'admin' }, {}),
   { name: 'Time zone', choices: ['Arabian Standard Time (UTC+4)', 'UTC (UTC)'], cases: {} },
-  script('Case Redis connection', { 'cw-host': '127.0.0.1', 'cw-port': '6379', 'cw-usr': 'unravis-bb',
-    'cw-pw': 'test-password', 'cw-name': 'Orders cache' }, { 'cw-host': 'bad host', 'cw-port': '0' }),
+  // The case card's Redis connection: a good save on this PC, a bad server name, then one case for each other thing the card checks or answers.
+  { name: 'Case Redis connection', cases: {
+    valid: { 'cw-host': '127.0.0.1', 'cw-port': '6379', 'cw-usr': 'unravis-bb', 'cw-pw': 'test-password', 'cw-name': 'Orders cache' },
+    invalid: { 'cw-host': 'bad host', 'cw-port': '0', 'cw-usr': 'unravis-bb', 'cw-pw': 'test-password', 'cw-name': 'Orders cache' },
+    'case: bad port': { 'cw-host': '127.0.0.1', 'cw-port': '0' },
+    'case: user without password': { 'cw-host': '127.0.0.1', 'cw-port': '6379', 'cw-usr': 'unravis-bb', 'cw-pw': '' },
+    'case: another computer': { 'cw-host': 'cache01', 'cw-port': '6379', 'cw-usr': '', 'cw-pw': '', 'cw-name': 'Cache 01' },
+    'case: nothing listens': { 'cw-host': '127.0.0.1', 'cw-port': String(unreachablePort), 'cw-usr': '', 'cw-pw': '', 'cw-name': 'Closed port' } } },
   script('Disk / Files retention', { 'c-floor': '10', 'c-gb': '2', 'c-days': '7' }, { 'c-floor': '0', 'c-gb': '0', 'c-days': '0' }),
   script('Recorder lists', { 'p-folders': 'C:\\inetpub\\logs\\LogFiles', 'p-counters': '\\Process(w3wp)\\Page Faults/sec' },
     { 'p-folders': 'relative', 'p-counters': 'invalid' })
@@ -65,8 +71,8 @@ const containers = {
   proto: [
     { key: 'status', selector: '#scrim:not([hidden]) #pop', screenTitle: '#dt,#hl', dataSelectors,
       actionRow: '.foot-row', regions: { header: '.pop-head', body: '.pop-body', footer: '.pop-foot' } },
-    { key: 'case', selector: '#casew:not([hidden])', screenTitle: '#cwh', dataSelectors,
-      actionRow: '.cw-foot', regions: { header: 'h2', body: '.cw-card', footer: '.cw-foot' } },
+    { key: 'case', selector: '#casew:not([hidden]) .step', screenTitle: '.main h3', actionRow: '.cw-foot',
+      regions: { header: '.main h3', body: '.tiles, .cw-card', footer: '.hint.foot' } },
     { key: 'list-row', title: 'Blackbox host row', selector: '#listrow', drawer: '.drawer', dataSelectors,
       actionRow: 'div:has(> button)', regions: { header: '.row-top', body: 'p', footer: 'div:has(> button)' } }
   ],
@@ -76,8 +82,25 @@ const containers = {
     { key: 'list-row', selector: builtRow, drawer: '.blackbox-drawer',
       dataSelectors: '.bb-row > p', actionRow: 'div:has(> button[data-act="open-status"])',
       regions: { header: '.row-top', body: 'p', footer: 'div:has(> button[data-act="open-status"])' } }
+    ,
+    // The Sources step of the New case guide (the Redis connection card is one of its cards). Last, so an open Blackbox panel or status pop-up in front of it is read first.
+    { key: 'case', selector: '.step-body .step', screenTitle: '.main h3', actionRow: '.cw-foot',
+      regions: { header: '.main h3', body: '.tiles, .cw-card', footer: '.hint.foot' } }
   ]
 };
+
+// The case screen: from the app's start page, "Create a new case", a name, Next, and the Sources step lists the kinds of source (the person then picks Redis).
+async function openBuiltCase(page) {
+  const create = page.getByRole('button', { name: 'Create a new case', exact: true });
+  const cases = page.getByRole('button', { name: 'All cases', exact: true });
+  await create.or(cases).filter({ visible: true }).first().waitFor({ timeout: 10000 });
+  if (!await create.isVisible()) await cases.click();
+  await create.click({ timeout: 10000 });
+  await page.getByLabel('Case name').fill('Fidelity case');
+  await page.getByRole('button', { name: /^Next/ }).last().click();
+  await page.getByRole('button', { name: /^Redis/ }).waitFor({ state: 'visible', timeout: 10000 });
+  await waitQuiet(page);
+}
 
 export const hooks = {
   containers, formScripts, cacheMissingBuilt: true, reusePrototypePage: true,
@@ -86,7 +109,8 @@ export const hooks = {
   captureContext: (side) => side === 'built' ? { timezoneId: 'Asia/Dubai' } : {},
   skipControls: Object.fromEntries(toolbar.map((name) => [name, 'Prototype toolbar sets the fixture or explains the demo.'])),
   // The recorder tools in the host row's fold (DEV-1) each open a screen of their own (Apply settings, Snapshot, Charts and so on) that this status prototype does not draw; the prototype buttons are inert. Only on the host row: the same names elsewhere are still crawled.
-  skipControlsOnScreen: { 'list-row': Object.fromEntries(['Apply settings', 'Snapshot', 'Remove', 'Charts', 'Diagnostics', 'Use in a case', 'Check connection'].map((name) => [name, 'Opens a screen of its own that the status prototype does not draw (the fold itself is DEV-1).'])) },
+  // The other kinds of source on the Sources step each open a card of their own (Find on this PC, MongoDB, SQL Server, Files, Blackbox); only the Redis card is drawn here. A name chosen for a source is typed in the Names fold of that list.
+  skipControlsOnScreen: { case: Object.fromEntries(['Find on this PC Start here Looks for what is here', 'MongoDB API audit logs and app data The data you investigate', 'SQL Server Slow calls, Query Store The data you investigate', 'Files IIS, app logs, exports', 'Blackbox Machine health over time What the recorder collects', 'Or drop files or a folder here', 'Names (optional)'].map((name) => [name, 'Opens a card or list of the Sources step that this status prototype does not draw (only the Redis card is drawn).'])), 'list-row': Object.fromEntries(['Apply settings', 'Snapshot', 'Remove', 'Charts', 'Diagnostics', 'Use in a case', 'Check connection'].map((name) => [name, 'Opens a screen of its own that the status prototype does not draw (the fold itself is DEV-1).'])) },
   async preparePrototype(page) {
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
     await page.clock.install({ time: new Date('2026-12-03T16:16:00Z') });
@@ -117,6 +141,8 @@ export const hooks = {
       await page.getByText(/^Reading what the recorder can record/).first().waitFor({ state: 'hidden', timeout: 5000 }).catch(() => {});
     }
   },
+  // The case card: validation and the saved result depend on what was typed, so its Save is pressed again after each variant.
+  repeatFormActions: (screen) => screen.screen === 'case',
   stepKind(control) {
     if (['help', 'g-help'].includes(control.action)) return 'help';
     if (['test', 'save', 'g-check', 'check', 'cw-save', 'tz-save'].includes(control.action)) return 'form-state';
@@ -150,7 +176,8 @@ export const hooks = {
     }, fixture.theme);
     await configureBuilt(page, fixture, url);
   },
-  async openBuilt(page) {
+  async openBuilt(page, fixture) {
+    if (fixture.screen === 'case') return openBuiltCase(page);
     const drawer = page.getByRole('dialog', { name: 'Blackbox', exact: true });
     const direct = page.getByRole('button', { name: 'Blackbox', exact: true });
     if (!await drawer.isVisible()) {

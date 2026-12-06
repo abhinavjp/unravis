@@ -43,6 +43,8 @@ export const GUIDE = {
   servicePaste: 'Paste it into PowerShell.',
   serviceStill: 'The service is still not running.',
   serviceScript: "Start-Service -Name 'UnravisBlackbox'",
+  /** The first line of the SQL part of the note for the server admin, above the script: written for the admin, not the investigator. */
+  sqlAdminLead: 'Please run this in SSMS (safe to run twice). On SQL Server 2019 or older, change VIEW SERVER PERFORMANCE STATE to VIEW SERVER STATE.',
   show: 'Show the script',
   copy: 'Copy script',
   copyCommand: 'Copy command',

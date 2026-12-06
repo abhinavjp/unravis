@@ -65,3 +65,16 @@ test('BBST-1 the drawer uses the short headline and the reading and storage figu
 test('BBST-1 the copy passes the copy lint', () => {
   assert.deepEqual(lintScreenStrings(blackboxAreasCopyEntries(), deck.terms), []);
 });
+
+test('LIM-2 another server never takes this PC\'s SQL, Redis or MongoDB trouble, and never reads Redis or MongoDB facts a remote Blackbox does not send', () => {
+  // This PC is in trouble on all three; the other server reports SQL off and (as a future payload would) Redis and MongoDB facts.
+  const remote = item({ thisPc: false }, { sql: { enabled: false, state: 'off' }, redis: { state: 'refused' }, mongo: { state: 'down' } });
+  const cards = areaCards(remote, pc({ sqlState: 'needs-grant', redisState: 'password-refused', mongoState: 'auth-refused' }), when, 'UTC');
+  const by = (id) => cards.find((c) => c.id === id);
+  assert.notEqual(by('sql').word, 'No access', 'this PC\'s missing SQL grant must not paint another server\'s SQL card');
+  assert.equal(by('sql').tone === 'bad', false);
+  for (const id of ['redis', 'mongo']) {
+    assert.match(by(id).word, /Not known from here/);
+    assert.equal(by(id).tone, 'idle');
+  }
+});

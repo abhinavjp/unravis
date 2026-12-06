@@ -39,7 +39,7 @@ export function noteFor(name: string, cards: AreaCard[], scripts?: HelpScripts):
     const script = card.id === 'sql' && (card.word === A.noAccess || card.word === T.noLogin) ? scripts?.sql
       : (card.id === 'redis' || card.id === 'mongo') && card.access === 'denied' ? scripts?.[card.id]
       : card.id === 'recorder' && card.word === T.serviceWord ? GUIDE.serviceScript : undefined;
-    return script ? { ...card, note: card.note + '\n' + script } : card;
+    return script ? { ...card, note: (card.id === 'sql' ? GUIDE.sqlAdminLead : card.note) + '\n' + script } : card;
   }));
 }
 

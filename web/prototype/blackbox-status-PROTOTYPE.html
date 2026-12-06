@@ -342,17 +342,99 @@ svg.t { width: 16px; height: 16px; flex: none; }
   .proto:not(.open) .proto-controls > :not(strong):not(#pbtn), .proto:not(.open) .proto-note { display: none; }
 }
 .drawer[hidden], .casew[hidden] { display: none; }
-.casew { max-width: 560px; margin: 0 auto; display: grid; gap: var(--space-4); }
-.casew h2 { font-size: 18px; color: var(--text); }
-.casew .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-2); }
-.casew .tile { padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); display: grid; gap: 2px; font-size: 13px; }
-.casew .tile strong { color: var(--text); }
-.casew .tile.off { opacity: .6; border-style: dashed; }
-.casew .tile.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
-.casew .cw-card { padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius); display: grid; gap: var(--space-3); }
-.casew .cw-card h3 { font-size: 15px; color: var(--text); }
+/* Case screen: the Sources step of the New case guide, drawn as the app draws it (SourceStep, RedisCaseCard, SourceTagRow): same tokens, class names and sizes. */
+.casew { --fs-1: 11px; --fs-2: 12px; --fs-3: 13px; --fs-4: 14px; --fs-5: 16px; --fs-6: 20px; --hairline-width: 1px; color: var(--text); font-size: 16px; line-height: 1.45; }
+.casew h3, .casew h4 { margin: 0; font-weight: 600; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.casew p { overflow-wrap: anywhere; }
+.casew input { min-width: 0; color: var(--text); background: var(--surface); border: 1px solid var(--control-line); border-radius: var(--radius-sm); padding: 6px 8px; font-size: 13px; }
+.casew input::placeholder { color: var(--text-2); opacity: 1; }
+.casew input[type="checkbox"] { accent-color: var(--accent); padding: 0; }
+.casew label:has(> input[type="checkbox"]) { min-height: 24px; }
+.casew summary { cursor: pointer; min-height: 24px; }
+.casew .primary-button, .casew .secondary-button, .casew .quiet-button { border-radius: var(--radius-sm); padding: 6px 12px; font-size: 13px; font-weight: 600; transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease), color var(--dur) var(--ease); }
+.casew .primary-button { color: var(--accent-ink); background: var(--accent); border: 1px solid var(--accent); }
+.casew .secondary-button { color: var(--text); background: transparent; border: 1px solid var(--control-line); }
+.casew .quiet-button { color: var(--text-2); background: transparent; border: 1px solid transparent; padding: 5px 8px; font-size: 12px; }
+.casew .step { display: grid; gap: var(--space-4); min-width: 0; max-width: none; }
+.casew .nutshell { display: grid; gap: var(--space-1); padding: var(--space-3) var(--space-4); background: var(--surface); border: var(--hairline-width) solid var(--line); border-left: 3px solid var(--accent); border-radius: var(--radius-sm); }
+.casew .nutshell b { font-size: var(--fs-2); letter-spacing: .04em; text-transform: uppercase; color: var(--text-2); }
+.casew .nutshell p { margin: 0; color: var(--text); font-size: var(--fs-3); max-width: 70ch; }
+.casew .layout { display: grid; grid-template-columns: minmax(180px, 260px) minmax(0, 1fr); gap: var(--space-5); align-items: start; }
+@media (max-width: 720px) { .casew .layout { grid-template-columns: minmax(0, 1fr); } .casew .rail { position: static; } }
+.casew .rail { position: sticky; top: 8px; display: grid; gap: var(--space-2); align-content: start; min-width: 0; padding: var(--space-4); background: var(--surface); border: var(--hairline-width) solid var(--line); border-radius: var(--radius-sm); }
+.casew .railtop { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.casew .count { min-width: 22px; padding: 0 var(--space-2); text-align: center; color: var(--text-2); background: var(--surface-2); border: var(--hairline-width) solid var(--line); border-radius: var(--radius-sm); font-size: var(--fs-2); }
+.casew .empty { margin: 0; padding: var(--space-3); color: var(--text-2); font-size: var(--fs-3); border: var(--hairline-width) dashed var(--control-line); border-radius: var(--radius-sm); }
+.casew .rail h4, .casew .main h3 { margin: 0; font-size: var(--fs-5); font-weight: 600; }
+.casew .rail h4:focus { outline: none; }
+.casew .gtitle { margin: var(--space-3) 0 0; color: var(--text-2); font-weight: 600; font-size: var(--fs-3); }
+.casew .rail ul { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-1); max-height: 28vh; overflow-y: auto; }
+.casew .rail li { display: flex; gap: var(--space-2); align-items: center; justify-content: space-between; min-width: 0; }
+.casew .item { padding: var(--space-2) var(--space-3); background: var(--bg); border: var(--hairline-width) solid var(--line); border-radius: var(--radius-sm); }
+.casew .item .quiet-button { flex-shrink: 0; font-size: var(--fs-2); }
+.casew .lbl { overflow-wrap: anywhere; min-width: 0; }
+.casew .tray { margin: var(--space-2) 0 0; font-weight: 600; }
+.casew .added-note { margin: var(--space-1) 0 0; color: var(--text-2); font-size: var(--fs-3); }
+.casew .added-note:empty { display: none; }
+.casew .main { display: grid; gap: var(--space-3); min-width: 0; align-content: start; }
+.casew .tiles { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: var(--space-3); }
+@media (max-width: 900px) { .casew .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 520px) { .casew .tiles { grid-template-columns: minmax(0, 1fr); } }
+.casew .tiles li { display: grid; min-width: 0; }
+.casew .tile { box-sizing: border-box; width: 100%; height: 100%; display: grid; align-content: start; gap: var(--space-1); text-align: left; padding: var(--space-3) var(--space-4); min-height: 84px; background: var(--surface); border: var(--hairline-width) solid var(--control-line); border-radius: var(--radius-sm); cursor: pointer; font: inherit; color: inherit; }
+.casew .tile:hover:not(:disabled) { background: var(--surface-2); }
+.casew .tile.start { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.casew .tname { font-weight: 600; font-size: var(--fs-4); display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; justify-content: space-between; }
+.casew .badge { padding: 0 var(--space-2); font-size: var(--fs-2); border: var(--hairline-width) solid var(--accent); border-radius: var(--radius-sm); }
+.casew .added { padding: 0 var(--space-2); font-size: var(--fs-2); color: var(--accent-ink); background: var(--accent); border-radius: var(--radius-sm); }
+.casew .tsub { color: var(--text-2); font-size: var(--fs-3); }
+.casew .tline { color: var(--text-2); font-size: var(--fs-2); }
+.casew .hint { margin: 0; color: var(--text-2); font-size: var(--fs-3); }
+.casew .dropzone { padding: var(--space-4); text-align: center; color: var(--text-2); border: 2px dashed var(--control-line); border-radius: var(--radius-sm); cursor: pointer; }
+.casew .names summary { cursor: pointer; font-weight: 600; padding: var(--space-2) 0; }
+.casew .names > summary { list-style: none; }
+.casew .names > summary::-webkit-details-marker { display: none; }
+.casew .names > summary::before { content: ""; display: inline-block; flex: 0 0 auto; width: 6px; height: 6px; margin-inline-end: 8px; vertical-align: .08em; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); transition: transform var(--dur) var(--ease); }
+.casew .names[open] > summary::before { transform: rotate(45deg); }
+.casew .mine { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-3); }
+.casew .cardwrap { display: grid; gap: var(--space-3); min-width: 0; padding: var(--space-4); background: var(--surface); border: var(--hairline-width) solid var(--line); border-radius: var(--radius-sm); }
+.casew .cardbar { display: flex; justify-content: flex-end; }
+.casew .cardwrap:focus { outline: none; }
+.casew .foot { margin-top: var(--space-2); }
+.casew .cw-card { display: grid; gap: var(--space-3); min-width: 0; max-width: 640px; }
+.casew .cw-card h3 { margin: 0; font-size: 15px; color: var(--text); }
+.casew .fld { display: grid; gap: var(--space-1); min-width: 0; }
+.casew .fld label { font-size: var(--fs-3); font-weight: 600; }
+.casew .fld input[type="text"], .casew .fld input[type="password"] { box-sizing: border-box; width: 100%; max-width: 100%; min-height: 44px; padding: 8px 10px; color: var(--text); background: var(--bg); border: var(--hairline-width) solid var(--control-line); border-radius: var(--radius-sm); font: inherit; font-size: var(--fs-4); }
+.casew .fld input[aria-invalid="true"] { border-color: var(--bad); }
+.casew .fld { font-size: inherit; }
+.casew .fld .showpw { display: flex; gap: var(--space-2); align-items: center; min-height: 24px; font-size: var(--fs-3); color: var(--text); cursor: pointer; }
+.casew .fld .showpw input { width: auto; height: auto; margin: 3px 3px 3px 4px; }
+.casew .f-err { color: var(--bad); font-size: var(--fs-3); font-weight: 400; }
 .casew .cw-foot { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
-@media (max-width: 560px) { .casew .tiles { grid-template-columns: 1fr; } }
+.casew .line { margin: 0; color: var(--text-2); font-size: var(--fs-3); overflow-wrap: anywhere; }
+.casew .line.bad { color: var(--text); }
+.casew .row { list-style: none; min-width: 0; }
+.casew .tags { display: grid; gap: var(--space-2); min-width: 0; margin: 0; padding: var(--space-3); background: var(--surface); border: var(--hairline-width) solid var(--line); border-radius: var(--radius-sm); }
+.casew .name { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: baseline; padding: 0 var(--space-2); max-width: 100%; }
+.casew .what { font-size: var(--fs-4); font-weight: 600; overflow-wrap: anywhere; }
+.casew .kind { color: var(--text-2); font-size: var(--fs-2); }
+.casew .state { margin: 0; color: var(--text-2); font-size: var(--fs-3); overflow-wrap: anywhere; }
+.casew .tags .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: var(--space-3); min-width: 0; }
+.casew .field { display: grid; gap: var(--space-1); align-content: start; min-width: 0; }
+.casew .field label { font-size: var(--fs-3); font-weight: 600; }
+.casew .field input { box-sizing: border-box; width: 100%; max-width: 100%; min-height: 44px; padding: 8px 10px; color: var(--text); background: var(--bg); border: var(--hairline-width) solid var(--control-line); border-radius: var(--radius-sm); font: inherit; font-size: var(--fs-4); }
+.casew .reach { margin: 0; color: var(--text-2); font-size: var(--fs-3); overflow-wrap: anywhere; }
+.casew .reach.bad { color: var(--text); }
+.casew .actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.casew dialog.ask { box-sizing: border-box; width: min(440px, calc(100vw - 32px)); margin: auto; padding: var(--space-5); color: var(--text); background: var(--surface); border: var(--hairline-width) solid var(--control-line); border-radius: var(--radius-sm); font: inherit; }
+.casew dialog.ask[open] { display: grid; gap: var(--space-3); }
+.casew dialog.ask::backdrop { background: var(--scrim); }
+.casew dialog.ask strong { font-size: var(--fs-5); }
+.casew dialog.ask p { margin: 0; color: var(--text-2); font-size: var(--fs-3); }
+.casew dialog.ask .actions { justify-content: flex-end; }
+.casew .row { display: list-item; gap: 0; padding: 0; border: 0; background: none; border-radius: 0; }
+.casew .state { display: block; gap: 0; align-items: normal; font-weight: 400; }
 @media (prefers-reduced-motion: no-preference) { .pop { animation: up .18s var(--ease); } @keyframes up { from { transform: translateY(8px); opacity: 0; } } }
 </style>
 </head>
@@ -383,7 +465,7 @@ svg.t { width: 16px; height: 16px; flex: none; }
       <button type="button" data-p="theme" data-v="light" aria-pressed="false">Light</button></div>
     <div class="proto-group" role="group" aria-label="Screen"><b>Screen</b>
       <button type="button" data-p="screen" data-v="status" aria-pressed="true">Blackbox status</button>
-      <button type="button" data-p="screen" data-v="case" aria-pressed="false">Case: add Redis (proposal)</button></div>
+      <button type="button" data-p="screen" data-v="case" aria-pressed="false">Case: add Redis</button></div>
     <button type="button" data-p="note" aria-expanded="false" aria-controls="pnote" aria-label="About this prototype">?</button>
   </div>
   <div class="proto-note" id="pnote" hidden><p>Open the Blackbox side panel, then press Open status. Only Real is live data, read from this PC on 3 Dec. All fine, Many problems and Another server are stand-ins. Another server is view only.</p><p>Connection checks are simulated and send nothing. A server or address with nosuch, down or a space cannot be reached. A Redis port from 1 to 1023 cannot be reached either. A value with wrong or bad is refused. Any other password, even an empty one, passes. The real check is the real sign-in.</p><p>Saved connections in the lists are samples with the real field shapes. The Redis saved list is a proposal, and is empty in Real. MongoDB has no row in the Place Blackbox wizard, so it shows only the starting point and two ticks. The SQL size choice comes from the brief.</p><p>A SQL login that lacks permission can be saved, then the card asks for the grant script. A Windows login that lacks permission is refused. Made-up problem adds a failure so you can try the fix steps. Check again gives decides the answer to every check, including Disk space.</p><p>The scripts are the real texts, with placeholders. What to record is a proposal, waiting for the owner’s OK.</p></div>
@@ -416,13 +498,14 @@ const cap1 = (s) => String(s).charAt(0).toUpperCase() + String(s).slice(1);
 const short = (v) => v.length > 30 ? v.slice(0, 30) + '…' : v;
 /* ui = what the person is looking at. run = what the buttons changed (reset when the prototype switches change). */
 const ui = { who: 'pc', data: 'real', nav: [], opener: null, sqlDraft: false, tzSel: 0, msg: null, note: '', stopAsk: false, saveAsk: null, down: false, t: 0, anyway: false, busy: false, confirm: null, cTimer: 0, capd: {}, capOpen: {}, capCustom: {}, capFold: {}, capMsg: {}, prob: 'none', outcome: 'pass', gfix: null, copied: null, notice: '', checked: {}, annT: 0 };
-const run = { sql: null, rec: 'on', saved: {}, tz: null, cap: {}, gd: {}, svcOk: false, cred: {}, rc: 0, lastAt: null, freed: false, rsaved: [] };
+const run = { sql: null, rec: 'on', saved: {}, tz: null, cap: {}, gd: {}, svcOk: false, cred: {}, rc: 0, lastAt: null, freed: false, rsaved: [], cwSrc: [], cwView: 'tiles', cwNote: '', cwLine: '', cwHint: '', cwUse: '', cwFailed: false, cwAsk: false };
+const cwTouched = new Set();
 const lastRead = () => run.lastAt || SNAP.lastSaved;
 const here = () => ui.who === 'pc' ? 'this PC' : 'this server';
 let job = 0, epoch = 0;
 function resetRun() {
   job++; epoch++; clearTimeout(ui.cTimer);
-  run.sql = null; run.rec = 'on'; run.saved = {}; run.tz = null; run.cap = {}; run.gd = {}; run.svcOk = false; run.cred = {}; run.rc = 0; run.lastAt = null; run.freed = false; run.rsaved = []; run.cwMsg = ''; ui.gfix = null;
+  run.sql = null; run.rec = 'on'; run.saved = {}; run.tz = null; run.cap = {}; run.gd = {}; run.svcOk = false; run.cred = {}; run.rc = 0; run.lastAt = null; run.freed = false; run.rsaved = []; run.cwSrc = []; run.cwView = 'tiles'; run.cwNote = ''; run.cwLine = ''; run.cwHint = ''; run.cwUse = ''; run.cwFailed = false; run.cwAsk = false; cwTouched.clear(); ui.gfix = null;
   Object.assign(ui, { msg: null, note: '', stopAsk: false, saveAsk: null, fm: fmDef(), sqlDraft: false, anyway: false, busy: false, confirm: null, capd: {}, capOpen: {}, capCustom: {}, capFold: {}, capMsg: {}, notice: '', checked: {} });
 }
 const methodName = (m) => m === 'windows' ? 'the recorder’s Windows login' : 'saved SQL login';
@@ -1014,7 +1097,7 @@ function guideCheck(id) {
   }, 450);
 }
 
-/* Saved connections. SQL and MongoDB are SAMPLES with the real field shapes of /api/sql-connections and /api/connections/recent. Redis has no store in the real app: its shape here is a PROPOSAL (nachi, 4 Dec: add one). */
+/* Saved connections. SQL and MongoDB are SAMPLES with the real field shapes of /api/sql-connections and /api/connections/recent. Redis has the saved list of /api/redis-connections (label, host, port, username, hasPassword). */
 const SQL_SAVED = [
   { id: 's1', label: 'Orders reporting', server: 'sql01', host: 'sql01', port: 1433, auth: 'sql', username: 'blackbox_reader', database: 'master', encrypt: 'mandatory', trustServerCertificate: false, hasPassword: true },
   { id: 's2', label: 'Billing server', server: '192.168.4.2,1655', host: '192.168.4.2', port: 1655, auth: 'sql', username: 'report_user', database: '', encrypt: 'optional', trustServerCertificate: true, hasPassword: true },
@@ -1304,7 +1387,7 @@ const blank = (id) => !val(id).trim();
 const SCRIPTY = 'That looks like a script, not a server name.';
 const looksScript = (v) => /[\r\n;]/.test(v) || /^\s*(--|grant |create |if |select )/i.test(v);
 function syncForm() { for (const fid of Object.keys(FMID)) { const el = document.getElementById(fid), m = FMID[fid]; if (el) ui.fm[m[0]][m[1]] = el.type === 'checkbox' ? el.checked : el.value; } }
-const PERM_TEXT = 'Signed in, but this login still cannot read the health numbers. Run the access script first.';
+const PERM_TEXT = SRV_PERM;
 const STILL_REDIS = 'Still refused. The password may have changed. Ask whoever runs Redis, or copy the admin note.';
 function validForm() {
   const c = cur(), id = c.to === 'sql-setup' ? 'sql' : c.id, f = ui.fm[id];
@@ -1525,45 +1608,94 @@ async function act(name, b) {
   }
 }
 scrim.addEventListener('mousedown', (e) => { ui.down = e.target === scrim; });
-/* Case create/edit: Redis connection (PROPOSAL for nachi). The real case flow has no Redis connection step today. Nothing is sent. */
+/* Case screen: the Sources step of the New case guide with the Redis connection card, as the app draws it. Nothing is sent. The wizard around it (title, steps, Back and Next) is not drawn.
+   Rules from the app: the card saves to the Redis list, adds the address to the case, and says whether the port answered (here nothing listens on port 6390, every other address answers).
+   "Use it for recording" is offered for Redis on this PC only; a Redis on another computer goes straight back to the list of kinds. */
 const cwErr = (id, msg) => { const el = document.getElementById('e-' + id), inp = document.getElementById(id); if (el) { el.textContent = msg; el.hidden = false; } if (inp) inp.setAttribute('aria-invalid', 'true'); };
-function renderCase() {
-  const el = document.getElementById('casew'), n = run.rsaved.length;
-  el.innerHTML = '<span class="chip warn" id="cw-prop">' + ICON.warn + 'Proposal, not in the app yet</span>'
-    + '<h2 id="cwh">What do you want to add?</h2>'
-    + '<div class="tiles"><div class="tile off"><strong>MongoDB</strong><span>API audit logs. Not in this proposal.</span></div><div class="tile off"><strong>SQL Server</strong><span>Slow calls. Not in this proposal.</span></div><div class="tile on" aria-current="true"><strong>Redis</strong><span>Cache health</span></div></div>'
-    + '<div class="cw-card"><h3>Redis connection</h3><div class="fields">'
-    + fld('cw-host', 'Server', '', { ph: '127.0.0.1', hint: 'The name or address of the computer that runs Redis.' })
-    + fld('cw-port', 'Port', '6379', { hint: 'Redis usually listens on port 6379.' })
-    + fld('cw-usr', 'User name (optional)', '', { ph: 'unravis-bb', hint: 'Leave it empty to use the default user. Needs Redis 6 or newer.' })
-    + fld('cw-pw', 'Password (optional)', '', { type: 'password', hint: 'Leave it empty if Redis has no password. Ask whoever runs Redis if you are not sure.' })
-    + fld('cw-name', 'Name (optional)', '', { ph: 'Orders cache', hint: 'Shown in the list of saved connections.' })
-    + '</div><div class="cw-foot"><button type="button" class="btn primary" data-act="cw-save" data-key="cw-save">Save connection</button></div>'
-    + '<div id="cw-res" role="status" aria-live="polite">' + (n ? '<div class="result good"><span class="r-ico">' + ICON.good + '</span><span>' + esc(run.cwMsg || '') + '</span></div>' + cwNext(run.rsaved[n - 1].id) : '') + '</div></div>';
+const CW_LOCAL = /^(localhost|127\.0\.0\.1|::1|\[::1\])$/i, CW_CLOSED_PORT = 6390;
+const CW_TILES = [['pc', 'Find on this PC', 'Looks for what is here', '', 'Start here'], ['mongo', 'MongoDB', 'API audit logs and app data', 'The data you investigate'], ['sql', 'SQL Server', 'Slow calls, Query Store', 'The data you investigate'], ['redis', 'Redis', 'Cache health', 'The data you investigate'], ['files', 'Files', 'IIS, app logs, exports', ''], ['blackbox', 'Blackbox', 'Machine health over time', 'What the recorder collects']];
+const cwKinds = { mongo: 'MongoDB', sql: 'SQL Server', pc: 'Find on this PC', files: 'Files', blackbox: 'Blackbox' };
+const cwReachText = (a) => run.cwSrc.find((s) => s.addr === a)?.ok === false ? 'Could not reach ' + a + '. The computer answered but is not accepting connections on that port. It stays on your list, marked. Fix the address and check again, or remove it.' : 'Reached ' + a + '.';
+function cwRailHtml() {
+  const n = run.cwSrc.length;
+  return '<section class="rail" aria-label="Your sources"><div class="railtop"><h4 tabindex="-1" id="cw-rh">Your sources</h4><span class="count" aria-hidden="true">' + n + '</span></div>'
+    + (n ? '<p class="gtitle">Redis</p><ul>' + run.cwSrc.map((s) => '<li class="item"><span class="lbl">' + esc(s.addr) + '</span><button type="button" class="quiet-button" data-act="cw-remove" data-id="' + esc(s.addr) + '" aria-label="Remove ' + esc(s.addr) + '">Remove</button></li>').join('') + '</ul>' : '<p class="empty">Nothing added yet. Pick a kind above.</p>')
+    + '<p class="tray" role="status">' + (n === 1 ? '1 source ready to add' : n + ' sources ready to add') + '</p><p class="added-note" role="status">' + esc(run.cwNote || '') + '</p></section>';
 }
+function cwNamesHtml() {
+  if (!run.cwSrc.length) return '';
+  return '<details class="names"><summary>Names (optional)</summary><ul class="mine">' + run.cwSrc.map((s, i) => '<li class="row"><fieldset class="tags"><legend class="name"><span class="what">' + esc(s.addr) + '</span> <span class="kind">Redis</span></legend><p class="state">Not named yet</p><div class="fields">'
+    + [['env', 'Environment', 60], ['portal', 'Portal', 80], ['api', 'API', 80]].map(([k, l, m]) => '<div class="field"><label for="cw-n' + i + k + '">' + l + '</label><input type="text" id="cw-n' + i + k + '" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="' + m + '"><p class="inline-error" role="alert" hidden></p></div>').join('')
+    + '</div><p class="reach' + (s.ok === false ? ' bad' : '') + '" role="status">' + esc(cwReachText(s.addr)) + '</p><div class="actions"><button type="button" class="quiet-button" data-act="cw-remove" data-id="' + esc(s.addr) + '" aria-label="Remove ' + esc(s.addr) + '">Remove</button></div></fieldset></li>').join('') + '</ul></details>';
+}
+function cwMainHtml() {
+  const foot = '<p class="hint foot">Nothing is read until the last button. Adding a recorder saves it in the Blackbox list for all cases. Cancelling this case does not remove it.</p>';
+  if (run.cwView === 'card') {
+    const f = (id, label, o) => '<div class="fld"><label for="' + id + '">' + label + '</label><input id="' + id + '" type="' + (o.type || 'text') + '"' + (o.mode ? ' inputmode="' + o.mode + '"' : '') + ' maxlength="' + o.max + '"' + (o.ph ? ' placeholder="' + esc(o.ph) + '"' : '') + ' autocomplete="' + (o.type === 'password' ? 'new-password' : 'off') + '" spellcheck="false" aria-describedby="' + (o.err === false ? '' : 'e-' + id + ' ') + 'h-' + id + '"><span class="hint" id="h-' + id + '">' + esc(o.hint) + '</span>' + (o.err === false ? '' : '<span class="f-err" id="e-' + id + '" hidden></span>') + (o.type === 'password' ? '<label class="showpw"><input type="checkbox" data-show="' + id + '"> Show password</label>' : '') + '</div>';
+    return '<section class="main"><div class="cardwrap" tabindex="-1" id="cw-wrap"><div class="cardbar"><button type="button" class="secondary-button" data-act="cw-back">Back to the list</button></div><div class="cw-card"><h3>Redis connection</h3>'
+      + f('cw-host', 'Server', { max: 260, ph: '127.0.0.1', hint: 'The name or address of the computer that runs Redis.' })
+      + f('cw-port', 'Port', { max: 5, mode: 'numeric', hint: 'Redis usually listens on port 6379.' })
+      + f('cw-usr', 'User name (optional)', { max: 120, ph: 'unravis-bb', hint: 'Leave it empty to use the default user. Needs Redis 6 or newer.' })
+      + f('cw-pw', 'Password (optional)', { type: 'password', max: 256, hint: 'Leave it empty if Redis has no password. Ask whoever runs Redis if you are not sure.' })
+      + f('cw-name', 'Name (optional)', { max: 120, ph: 'Orders cache', hint: 'Shown in the list of saved connections.', err: false })
+      + '<div class="cw-foot"><button type="button" class="primary-button" data-act="cw-save" data-key="cw-save">Save connection</button></div>'
+      + '<div id="cw-res" role="status" aria-live="polite">' + (run.cwLine ? '<p class="line' + (run.cwFailed ? ' bad' : '') + '">' + esc(run.cwLine) + '</p>' : '') + (run.cwHint ? '<p class="hint">' + esc(run.cwHint) + '</p>' : '') + '</div>'
+      + (run.cwUse ? '<p class="hint"><strong>Next: use it for recording.</strong> You will pick it, check it, then choose what to record.</p><button type="button" class="primary-button" data-act="cw-use" data-id="' + esc(run.cwUse) + '" data-key="cw-use">Use it for recording</button>' : '')
+      + '</div></div>' + foot + '</section>';
+  }
+  return '<section class="main"><h3>What do you want to add?</h3><ul class="tiles">' + CW_TILES.map(([id, name, sub, line, badge]) => '<li><button type="button" class="tile' + (id === 'pc' ? ' start' : '') + '" data-act="cw-tile" data-t="' + id + '"><span class="tname">' + name + (badge ? '<span class="badge">' + badge + '</span>' : '') + (id === 'redis' && run.cwSrc.length ? '<span class="added">' + run.cwSrc.length + ' added</span>' : '') + '</span><span class="tsub">' + sub + '</span>' + (line ? '<span class="tline">' + line + '</span>' : '') + '</button></li>').join('')
+    + '</ul><p class="hint">Something on another computer? Pick its type above and type the address.</p><div role="button" class="dropzone" tabindex="0" aria-disabled="false" data-act="cw-tile" data-t="files">Or drop files or a folder here</div>' + cwNamesHtml()
+    + '<p class="hint" id="cw-inert" role="status" hidden></p>' + foot + '</section>';
+}
+function renderCase(keep) {
+  const el = document.getElementById('casew'), had = el.querySelector('#cw-host') ? ['cw-host', 'cw-port', 'cw-usr', 'cw-pw', 'cw-name'].map((id) => document.getElementById(id).value) : null, shown = el.querySelector('[data-show]') && el.querySelector('[data-show]').checked;
+  el.innerHTML = '<div class="step"><div class="nutshell"><b>In a nutshell</b><p>Add as many sources as you like, even several of one kind. One at a time: connect, choose, done. Unravis only reads.</p></div><div class="layout">' + cwRailHtml() + cwMainHtml() + '</div></div>';
+  if (run.cwView === 'card') {
+    const vals = keep && had ? had : ['', '6379', '', '', ''];
+    ['cw-host', 'cw-port', 'cw-usr', 'cw-pw', 'cw-name'].forEach((id, i) => { document.getElementById(id).value = vals[i]; });
+    if (keep && shown) { const c = el.querySelector('[data-show]'); c.checked = true; document.getElementById('cw-pw').type = 'text'; }
+  }
+  if (run.cwAsk) { const d = document.createElement('dialog'); d.className = 'ask'; d.setAttribute('data-confirm-ask', 'leave-form'); d.setAttribute('aria-labelledby', 'cw-at'); d.setAttribute('aria-describedby', 'cw-ax');
+    d.innerHTML = '<strong id="cw-at">Leave this form?</strong><p id="cw-ax">You typed or ticked something that is not added yet. If you leave now, it is lost.</p><div class="actions"><button type="button" class="primary-button" data-act="cw-keep" id="cw-keepbtn">Keep editing</button><button type="button" class="secondary-button" data-act="cw-leave">Leave and lose it</button></div>';
+    el.querySelector('.step').appendChild(d); d.showModal(); document.getElementById('cw-keepbtn').focus(); }
+}
+const cwBack = () => { run.cwView = 'tiles'; run.cwAsk = false; cwTouched.clear(); run.cwLine = ''; run.cwHint = ''; run.cwUse = ''; run.cwFailed = false; renderCase(); const h = document.getElementById('cw-rh'); if (h) h.focus(); };
 function cwSave() {
   const v = (id) => document.getElementById(id).value.trim(), host = v('cw-host'), port = v('cw-port'), usr = v('cw-usr'), pw = document.getElementById('cw-pw').value, name = v('cw-name');
-  document.querySelectorAll('#casew .f-err').forEach((x) => { x.hidden = true; }); document.querySelectorAll('#casew input').forEach((x) => x.setAttribute('aria-invalid', 'false'));
+  run.cwLine = ''; run.cwHint = ''; run.cwUse = ''; run.cwFailed = false;
   const pn = /^\d{1,5}$/.test(port) ? +port : 0; let bad = null;
   if (!host || /\s/.test(host)) bad = ['cw-host', 'Type the server name, with no spaces.'];
   else if (pn < 1 || pn > 65535) bad = ['cw-port', 'Type a port from 1 to 65535.'];
   else if (usr && !pw) bad = ['cw-pw', 'A user name needs a password. Type the password, or clear the user name.'];
-  if (bad) { cwErr(bad[0], bad[1]); document.getElementById(bad[0]).focus(); document.getElementById('cw-res').innerHTML = ''; return; }
-  const label = name || 'Redis on ' + host + ':' + pn;
+  if (bad) { renderCase(true); cwErr(bad[0], bad[1]); document.getElementById(bad[0]).focus(); return; }
+  const label = name || 'Redis on ' + host + ':' + pn, addr = host + ':' + pn;
   const ent = { id: 'rn' + (run.rsaved.length + 1), label, host, port: pn, username: usr, hasPassword: !!pw }, same = run.rsaved.findIndex((x) => x.host === host && x.port === pn && x.username === usr);
   if (same >= 0) { ent.id = run.rsaved[same].id; run.rsaved[same] = ent; } else run.rsaved.push(ent);
-  run.cwMsg = 'Saved ' + label + '. Not tested yet. Next you can use it for recording.';
-  document.getElementById('cw-res').innerHTML = '<div class="result good"><span class="r-ico">' + ICON.good + '</span><span>' + esc(run.cwMsg) + '</span></div>' + cwNext(ent.id);
-  const u = document.querySelector('[data-key="cw-use"]'); if (u) u.focus({ preventScroll: true });
+  const dup = run.cwSrc.some((s) => s.addr.toLowerCase() === addr.toLowerCase()), reached = pn !== CW_CLOSED_PORT;
+  if (!dup) { run.cwSrc.push({ addr, ok: reached }); run.cwNote = 'Added ' + addr + '. Nothing is read until the last button.'; cwTouched.clear(); }
+  run.cwLine = 'Saved ' + label + '. ' + (dup ? 'That source is already chosen.' : cwReachText(addr));
+  run.cwFailed = !dup && !reached;
+  if (CW_LOCAL.test(host)) run.cwUse = ent.id; else if (dup) run.cwHint = 'The Blackbox reads Redis on this PC only.';
+  if (!run.cwUse && !dup) { cwBack(); return; }
+  document.getElementById('cw-pw').value = ''; renderCase(true);
+  const u = document.querySelector('[data-key="cw-use"]'); if (u) u.focus();
 }
 /* Flow continuity: after the save, one click goes on to using it for recording, with the collector choice after that. */
-const cwNext = (rid) => '<p class="next-line"><strong>Next: use it for recording.</strong> You will pick it, check it, then choose what to record.</p><button type="button" class="btn primary" data-act="cw-use" data-id="' + esc(rid) + '" data-key="cw-use">Use it for recording</button>';
 function cwUse(rid) {
+  run.cwView = 'tiles'; cwTouched.clear();
   const s = document.querySelector('[data-p="screen"][data-v="status"]'); if (s) s.click();
   ui.who = 'pc'; document.querySelectorAll('[data-p="who"]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === 'pc')));
   openPop(document.querySelector('[data-act="open-status"]'));
   ui.nav = [{ to: 'detail', id: 'redis', key: 'card:redis' }]; gotoScreen('db-change', 'redis', 'sub:db-change'); fmPick('redis', rid);
 }
+function cwTile(t, b) {
+  if (t === 'redis') { run.cwView = 'card'; run.cwLine = ''; run.cwHint = ''; run.cwUse = ''; run.cwFailed = false; cwTouched.clear(); renderCase(); const w = document.getElementById('cw-wrap'); if (w) w.focus(); return; }
+  const n = document.getElementById('cw-inert'); if (n) { n.textContent = 'Prototype only. ' + (cwKinds[t] || 'This') + ' opens its own card, which this prototype does not draw.'; n.hidden = false; }
+}
+document.getElementById('casew').addEventListener('input', (e) => { if (e.target && e.target.id) cwTouched.add(e.target.id); });
+document.getElementById('casew').addEventListener('change', (e) => { if (e.target && e.target.id) cwTouched.add(e.target.id); else if (e.target && e.target.matches('[data-show]')) { cwTouched.add('show'); document.getElementById(e.target.dataset.show).type = e.target.checked ? 'text' : 'password'; } });
+document.getElementById('casew').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing && e.target.matches && e.target.matches('#cw-host,#cw-port,#cw-usr,#cw-pw,#cw-name')) { e.preventDefault(); cwSave(); } });
+const cwHolds = () => [...document.querySelectorAll('#casew .cw-card input')].some((i) => i.type === 'checkbox' ? cwTouched.has('show') : cwTouched.has(i.id) && i.value.trim() !== '');
 document.addEventListener('click', (e) => {
   /* G12: a second click of a double-click lands on the next screen; ignore clicks right after a screen change. */
   if (popOpen() && e.target.closest('#pop') && performance.now() - ui.t < 400) { e.preventDefault(); return; }
@@ -1576,7 +1708,7 @@ document.addEventListener('click', (e) => {
       /* Switching screens keeps the run, so a connection saved here shows in the Blackbox form. */
       const cs = p.dataset.v === 'case'; if (popOpen()) closePop();
       document.querySelectorAll('[data-p="screen"]').forEach((b) => b.setAttribute('aria-pressed', String(b === p)));
-      document.querySelector('.drawer').hidden = cs; document.getElementById('casew').hidden = !cs; if (cs) renderCase();
+      document.querySelector('.drawer').hidden = cs; document.getElementById('casew').hidden = !cs; if (cs) { run.cwView = 'tiles'; run.cwAsk = false; cwTouched.clear(); renderCase(); }
       return;
     }
     ui[p.dataset.p] = p.dataset.v;
@@ -1598,6 +1730,11 @@ document.addEventListener('click', (e) => {
   else if (name === 'done') doneBtn();
   else if (name === 'cw-save') cwSave();
   else if (name === 'cw-use') cwUse(b.dataset.id);
+  else if (name === 'cw-tile') cwTile(b.dataset.t, b);
+  else if (name === 'cw-back') { if (cwHolds()) { run.cwAsk = true; renderCase(true); } else cwBack(); }
+  else if (name === 'cw-keep') { run.cwAsk = false; renderCase(true); const k = document.querySelector('[data-act="cw-back"]'); if (k) k.focus(); }
+  else if (name === 'cw-leave') cwBack();
+  else if (name === 'cw-remove') { run.cwSrc = run.cwSrc.filter((x) => x.addr !== id); run.cwNote = ''; renderCase(true); const h = document.getElementById('cw-rh'); if (h) h.focus({ preventScroll: true }); }
   else act(name, b);
 });
 /* A closed card behind a section keeps its open state; toggle does not bubble, so listen while capturing. */
