@@ -339,6 +339,7 @@
     "web.aspnet": {"ui":"Home > More > Blackbox > (a Blackbox) > What happened"},
     "web.clr": {"ui":"Home > More > Blackbox > (a Blackbox) > What happened"},
     "web.http": {"ui":"Home > More > Blackbox > (a Blackbox) > What happened"},
-    "web.iis": {"ui":"Home > More > Blackbox > (a Blackbox) > What happened"}
+    "web.iis": {"ui":"Home > More > Blackbox > (a Blackbox) > What happened"},
+    "web.iislog": {"cli":"blackbox series"}
   }
 }

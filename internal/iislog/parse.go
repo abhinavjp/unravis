@@ -245,3 +245,33 @@ func validClock(field []byte) bool {
 	_, second := decimal(field[6:], 59)
 	return hour && minute && second
 }
+
+// Add folds the counts of a later round of the same folder into s, so one
+// round's byte limit can be spent in two goes. Counts, bytes and the duration
+// histogram are summed, BehindBytes and the markers are those of the later
+// round (markers also keep what s had), and the percentiles are worked out
+// again from the summed histogram.
+func (s *Stats) Add(o Stats) {
+	s.Requests += o.Requests
+	s.Status2xx += o.Status2xx
+	s.Status3xx += o.Status3xx
+	s.Status4xx += o.Status4xx
+	s.Status5xx += o.Status5xx
+	s.Status500 += o.Status500
+	s.Status502 += o.Status502
+	s.Status503 += o.Status503
+	s.Status504 += o.Status504
+	s.TimedRequests += o.TimedRequests
+	s.Over1s += o.Over1s
+	s.Over5s += o.Over5s
+	s.Over30s += o.Over30s
+	for i := range s.Histogram {
+		s.Histogram[i] += o.Histogram[i]
+	}
+	s.MaxMs = max(s.MaxMs, o.MaxMs)
+	s.LinesSkipped += o.LinesSkipped
+	s.BytesRead += o.BytesRead
+	s.BehindBytes = o.BehindBytes
+	s.Markers |= o.Markers
+	s.P50Ms, s.P95Ms, s.P99Ms = s.percentile(50), s.percentile(95), s.percentile(99)
+}

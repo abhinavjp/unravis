@@ -382,3 +382,202 @@ func TestLineParserZeroAllocations(t *testing.T) {
 		t.Fatalf("parser allocated %g objects per declaration and two records", allocs)
 	}
 }
+
+func TestRolloverReadsRowsWrittenAfterTheFirstLook(t *testing.T) {
+	folder := t.TempDir()
+	first := putLog(t, folder, dayOne, header+goodRow)
+	r := newTestReader(t, folder)
+	round(t, r)
+	appendLog(t, first, goodRow)
+	putLog(t, folder, dayTwo, header+"2026-12-07 01:02:03 503 6000\r\n")
+	info, err := os.Stat(folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.dirStamp = info.ModTime()
+	r.unchanged = rescanInterval // find the new day on this round
+	writes := 0
+	r.beforeRestat = func() {
+		writes++
+		appendLog(t, first, goodRow+goodRow) // IIS flushes two more rows after the new file appeared
+	}
+	got := round(t, r)
+	if writes != 1 {
+		t.Fatalf("the old file was looked at again %d times, want once", writes)
+	}
+	// One row before the first look, two after it, and the first row of the new day.
+	if got.Requests != 4 || got.Status503 != 1 || got.Markers != Rollover || got.BehindBytes != 0 {
+		t.Fatalf("rollover with late rows: %+v", got)
+	}
+}
+
+func TestRolloverLateRowsStayWithinTheByteLimit(t *testing.T) {
+	folder := t.TempDir()
+	first := putLog(t, folder, dayOne, header)
+	r := newTestReader(t, folder)
+	round(t, r)
+	putLog(t, folder, dayTwo, header+goodRow)
+	r.unchanged = rescanInterval
+	r.beforeRestat = func() {
+		r.beforeRestat = nil
+		appendLog(t, first, strings.Repeat(goodRow, 10))
+	}
+	one := uint64(len(goodRow))
+	got, err := r.ReadRoundCap(5 * one)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Requests != 5 || got.BytesRead != 5*one || got.Markers&Rollover != 0 || got.BehindBytes == 0 || !r.Capped() {
+		t.Fatalf("late rows should wait for the next round, not for the new day: %+v capped=%v", got, r.Capped())
+	}
+	got = round(t, r)
+	if got.Requests != 5+1 || got.Markers != Rollover || r.Capped() {
+		t.Fatalf("catch-up then the new day: %+v", got)
+	}
+}
+
+func TestRewriteInPlaceIsNoticedEvenWhenAsLargeAsBefore(t *testing.T) {
+	older := "#Software: Microsoft Internet Information Services 10.0\r\n#Version: 1.0\r\n#Date: 2026-12-06 08:15:32\r\n" + header
+	newer := "#Software: Microsoft Internet Information Services 10.0\r\n#Version: 1.0\r\n#Date: 2026-12-06 09:45:10\r\n" + header
+	for _, tc := range []struct {
+		name  string
+		after func(old string) string
+	}{
+		{"same size", func(old string) string { return newer + strings.Repeat(goodRow, 3) }},
+		{"larger", func(old string) string { return newer + strings.Repeat(goodRow, 6) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			folder := t.TempDir()
+			old := older + strings.Repeat(goodRow, 3)
+			path := putLog(t, folder, dayOne, old)
+			r := newTestReader(t, folder)
+			round(t, r)
+			info, err := os.Stat(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			fresh := tc.after(old)
+			if tc.name == "same size" && int64(len(fresh)) != info.Size() {
+				t.Fatalf("fixture sizes differ: %d and %d", len(fresh), info.Size())
+			}
+			if err := os.WriteFile(path, []byte(fresh), 0600); err != nil { // same file, rewritten in place
+				t.Fatal(err)
+			}
+			got := round(t, r)
+			if got.Markers&Reset == 0 || got.Requests != uint64(strings.Count(fresh, goodRow)) {
+				t.Fatalf("rewrite not noticed: %+v", got)
+			}
+			if got := round(t, r); got != (Stats{}) {
+				t.Fatalf("idle after the reset: %+v", got)
+			}
+		})
+	}
+}
+
+func TestIdentityGrowsWithAFileThatStartedShort(t *testing.T) {
+	folder := t.TempDir()
+	path := putLog(t, folder, dayOne, "#Software: Micro")
+	r := newTestReader(t, folder)
+	round(t, r)
+	if r.current.headLen != len("#Software: Micro") {
+		t.Fatalf("remembered %d bytes", r.current.headLen)
+	}
+	// An ordinary append never counts as a rewrite, and the remembered start
+	// grows to the limit and no further.
+	appendLog(t, path, "soft IIS\r\n"+strings.Repeat("#Version: 1.0\r\n", 20)+header+goodRow)
+	if got := round(t, r); got.Markers&Reset != 0 || got.Requests != 1 {
+		t.Fatalf("append of a short file: %+v", got)
+	}
+	if r.current.headLen != IdentityBytes {
+		t.Fatalf("remembered %d bytes, want %d", r.current.headLen, IdentityBytes)
+	}
+}
+
+func TestReadRoundCapSplitsABacklogAcrossRounds(t *testing.T) {
+	folder := t.TempDir()
+	path := putLog(t, folder, dayOne, header)
+	r := newTestReader(t, folder)
+	round(t, r)
+	appendLog(t, path, strings.Repeat(goodRow, 10))
+	one := uint64(len(goodRow))
+	for i, tc := range []struct {
+		limit    uint64
+		requests uint64
+		capped   bool
+	}{{0, 0, true}, {3 * one, 3, true}, {RoundByteCap * 4, 7, false}, {5, 0, false}} {
+		got, err := r.ReadRoundCap(tc.limit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Requests != tc.requests || r.Capped() != tc.capped || got.BytesRead > tc.limit {
+			t.Fatalf("round %d with limit %d: %+v capped=%v", i, tc.limit, got, r.Capped())
+		}
+	}
+}
+
+func TestPartialLineAndWaitingFileAreNotACap(t *testing.T) {
+	folder := t.TempDir()
+	path := putLog(t, folder, dayOne, header)
+	r := newTestReader(t, folder)
+	round(t, r)
+	appendLog(t, path, goodRow+"2026-12-06 01:")
+	got := round(t, r)
+	if got.Requests != 1 || got.BehindBytes == 0 || r.Capped() {
+		t.Fatalf("a partial line is not a backlog: %+v capped=%v", got, r.Capped())
+	}
+}
+
+func TestSharedBufferReadersAndPrivacy(t *testing.T) {
+	buffer := make([]byte, bufferBytes)
+	a, b := t.TempDir(), t.TempDir()
+	pa := putLog(t, a, dayOne, header)
+	pb := putLog(t, b, dayOne, header)
+	ra, rb := NewWithBuffer(a, buffer), NewWithBuffer(b, buffer)
+	t.Cleanup(func() { _ = ra.Close(); _ = rb.Close() })
+	round(t, ra)
+	round(t, rb)
+	appendLog(t, pa, "2026-12-06 01:02:03 200 5\r\n")
+	appendLog(t, pb, "2026-12-06 01:02:03 500 9000\r\n")
+	if got := round(t, ra); got.Requests != 1 || got.Status5xx != 0 {
+		t.Fatalf("first folder: %+v", got)
+	}
+	if bytes.Count(buffer, []byte{0}) != len(buffer) {
+		t.Fatal("the shared buffer was not cleared after a round that read bytes")
+	}
+	if got := round(t, rb); got.Requests != 1 || got.Status500 != 1 || got.Over5s != 1 {
+		t.Fatalf("second folder: %+v", got)
+	}
+	short := NewWithBuffer(a, make([]byte, 10))
+	t.Cleanup(func() { _ = short.Close() })
+	if len(short.buffer) != bufferBytes {
+		t.Fatalf("a short buffer must be replaced, got %d bytes", len(short.buffer))
+	}
+}
+
+func TestMissingFolderIsAnErrorTheCallerCanClassify(t *testing.T) {
+	r := newTestReader(t, filepath.Join(t.TempDir(), "W3SVC9"))
+	if _, err := r.ReadRound(); !os.IsNotExist(err) {
+		t.Fatalf("a missing folder should report a not-exist error, got %v", err)
+	}
+	if r.Started() {
+		t.Fatal("a missing folder must not count as attached")
+	}
+}
+
+func TestStatsAddSumsTwoGoesOfOneRound(t *testing.T) {
+	var a, b Stats
+	cols := fieldLayout([]byte(strings.TrimSpace(header)))
+	for _, row := range []string{"2026-12-06 01:02:03 200 5", "2026-12-06 01:02:03 503 40000"} {
+		cols.readRow([]byte(row), &a)
+	}
+	for _, row := range []string{"2026-12-06 01:02:03 404 2000", "2026-12-06 01:02:03 200 3"} {
+		cols.readRow([]byte(row), &b)
+	}
+	a.BytesRead, a.BehindBytes, a.Markers = 10, 99, Rollover
+	b.BytesRead, b.BehindBytes, b.Markers = 5, 7, Reset
+	a.Add(b)
+	if a.Requests != 4 || a.Status503 != 1 || a.Status4xx != 1 || a.Over1s != 2 || a.Over30s != 1 || a.MaxMs != 40000 || a.BytesRead != 15 ||
+		a.BehindBytes != 7 || a.Markers != Rollover|Reset || a.TimedRequests != 4 || a.P50Ms != 7 || a.P95Ms != 40000 || a.P99Ms != 40000 {
+		t.Fatalf("sum of two rounds: %+v", a)
+	}
+}

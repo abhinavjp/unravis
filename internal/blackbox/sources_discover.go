@@ -28,22 +28,8 @@ const (
 
 // DiscoverSources builds the sources document. It never fails: what cannot be found is left out.
 func DiscoverSources(env SourcesEnv, cfg Config, host, version string, now time.Time) SourcesDoc {
-	getenv := func(name string) string {
-		if env.Getenv == nil {
-			return ""
-		}
-		for _, n := range []string{name, strings.ToLower(name), strings.ToUpper(name)} {
-			if v := env.Getenv(n); v != "" {
-				return v
-			}
-		}
-		return ""
-	}
-
-	windir, ok := cleanLocalDir(getenv("windir"))
-	if !ok {
-		windir = `C:\Windows`
-	}
+	getenv := sourcesGetenv(env)
+	windir := sourcesWindir(getenv)
 
 	var list []SourceEntry
 
@@ -125,6 +111,29 @@ func DiscoverSources(env SourcesEnv, cfg Config, host, version string, now time.
 		Generated: now.UTC(),
 		Sources:   out,
 	}
+}
+
+// sourcesGetenv reads an environment variable through env, trying the name as given, in lower case and in upper case.
+func sourcesGetenv(env SourcesEnv) func(string) string {
+	return func(name string) string {
+		if env.Getenv == nil {
+			return ""
+		}
+		for _, n := range []string{name, strings.ToLower(name), strings.ToUpper(name)} {
+			if v := env.Getenv(n); v != "" {
+				return v
+			}
+		}
+		return ""
+	}
+}
+
+// sourcesWindir is the Windows folder: %windir% when it is a local drive path, else C:\Windows.
+func sourcesWindir(getenv func(string) string) string {
+	if windir, ok := cleanLocalDir(getenv("windir")); ok {
+		return windir
+	}
+	return `C:\Windows`
 }
 
 // holdsCovered reports whether a folder already listed lies below d. The IIS root LogFiles holds only W3SVC<id> folders,
@@ -303,20 +312,58 @@ type iisConfig struct {
 	} `xml:"system.applicationHost"`
 }
 
+// iisSiteLog is one IIS site's log folder as applicationHost.config gives it. The sources manifest and the iisLog
+// recorder group both read it from here, so there is one parser of that file.
+type iisSiteLog struct {
+	ID         string // the numeric site id, digits only
+	Name       string // the site's name in the configuration (the id when it has none)
+	Dir        string // <log directory>\W3SVC<id>
+	LoggingOff bool   // logFile enabled="false"
+}
+
+// iisLogLayout is what applicationHost.config says about where request logs go.
+type iisLogLayout struct {
+	// Central is set when IIS writes one log for all sites (centralW3C or centralBinary mode): there are no per-site
+	// folders, and Sites is empty.
+	Central *SourceEntry
+	Sites   []iisSiteLog
+}
+
 func iisSources(env SourcesEnv, getenv func(string) string, windir string) []SourceEntry {
+	layout := iisLogLayoutOf(env, getenv, windir)
+	if layout.Central != nil {
+		return []SourceEntry{*layout.Central}
+	}
+	var out []SourceEntry
+	for _, s := range layout.Sites {
+		label := "IIS site " + s.Name
+		if s.LoggingOff {
+			label += " (logging off)"
+		}
+		out = append(out, SourceEntry{
+			ID: "iis.site." + s.ID, Kind: SourceIIS, Label: label,
+			Dir: s.Dir, Pattern: "*.log", Origin: "applicationHost.config",
+		})
+	}
+	return out
+}
+
+// iisLogLayoutOf reads applicationHost.config (at most maxIISConfigBytes) and says where the request logs are. It gives
+// the zero value when the file is missing or unreadable.
+func iisLogLayoutOf(env SourcesEnv, getenv func(string) string, windir string) iisLogLayout {
 	if env.ReadFile == nil {
-		return nil
+		return iisLogLayout{}
 	}
 	data, err := env.ReadFile(windir+`\System32\inetsrv\config\applicationHost.config`, maxIISConfigBytes)
 	if err != nil || len(data) == 0 {
-		return nil
+		return iisLogLayout{}
 	}
 	var cfg iisConfig
 	dec := xml.NewDecoder(strings.NewReader(string(data)))
 	// Take any declared encoding as it is; a wrong one shows as a parse error and gives no entries.
 	dec.CharsetReader = func(_ string, in io.Reader) (io.Reader, error) { return in, nil }
 	if err := dec.Decode(&cfg); err != nil {
-		return nil
+		return iisLogLayout{}
 	}
 
 	// %SystemDrive% falls back to the drive of windir.
@@ -350,15 +397,15 @@ func iisSources(env SourcesEnv, getenv func(string) string, windir string) []Sou
 		}
 		d, ok := resolveDir(central, gv)
 		if !ok {
-			return nil
+			return iisLogLayout{}
 		}
-		return []SourceEntry{{
+		return iisLogLayout{Central: &SourceEntry{
 			ID: "iis.central", Kind: SourceIIS, Label: "IIS central log",
 			Dir: d, Pattern: pattern, Origin: "applicationHost.config",
 		}}
 	}
 
-	var out []SourceEntry
+	var out []iisSiteLog
 	seenDir := map[string]bool{}
 	for _, s := range sites.Site {
 		id := strings.TrimSpace(s.ID)
@@ -382,16 +429,9 @@ func iisSources(env SourcesEnv, getenv func(string) string, windir string) []Sou
 		if name == "" {
 			name = id
 		}
-		label := "IIS site " + name
-		if strings.EqualFold(strings.TrimSpace(s.LogFile.Enabled), "false") {
-			label += " (logging off)"
-		}
-		out = append(out, SourceEntry{
-			ID: "iis.site." + id, Kind: SourceIIS, Label: label,
-			Dir: d, Pattern: "*.log", Origin: "applicationHost.config",
-		})
+		out = append(out, iisSiteLog{ID: id, Name: name, Dir: d, LoggingOff: strings.EqualFold(strings.TrimSpace(s.LogFile.Enabled), "false")})
 	}
-	return out
+	return iisLogLayout{Sites: out}
 }
 
 func allDigits(s string) bool {

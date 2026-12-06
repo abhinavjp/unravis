@@ -1,0 +1,444 @@
+package blackbox
+
+import (
+	"errors"
+	"io/fs"
+	"math"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"api-audit-explorer/internal/iislog"
+)
+
+// BL-798 and BL-800: the IIS request-log group ("iisLog").
+//
+// Once per sample it reads what IIS appended to each site's daily W3C log since the last sample and keeps NUMBERS per
+// site folder (W3SVC<id>): how many requests, how many of each status class, the exact 500, 502, 503 and 504 counts,
+// how many took longer than 1, 5 and 30 seconds, the 50th, 95th and 99th percentile and the longest time-taken, how
+// many lines it could not read and how many bytes it has not read yet. Nothing per request is ever kept: no URL, query,
+// client address, user name, referer, user agent or cookie reaches a sample (internal/iislog parses the columns it needs
+// by position and throws the rest away; docs/blackbox/IIS-REQUEST-LOG-FOOTPRINT.md says how).
+//
+// Where the folders are comes from the same read of applicationHost.config the sources manifest uses
+// (iisLogLayoutOf in sources_discover.go), at most every sourcesRefreshMin minutes, and sooner (not more often than every
+// iisLogChangeRefreshMin) when the process set changed. A tick never re-reads the config.
+//
+// Load, not duration (docs/blackbox/LOAD-NOT-DURATION.md): one read in flight (the group's worker slot), a shared byte
+// cap of iisLogRoundBytes across all folders in a round with a fair share (a busy site cannot starve the others), the
+// backlog carried to the next round and reported as behindBytes with a throttled "read-cap" marker. The group backs off
+// only through the recorder's own CPU, heap and private-byte budget (the optional cadence), never because the host is
+// busy or a read took long.
+//
+// Limits, said plainly:
+//   - Only daily W3C logs (IIS default, file names u_exYYMMDD.log). Hourly, weekly, size-based, NCSA, IIS-format and
+//     central logs are not read; the central modes make the group "not applicable" with a reason.
+//   - Cursors live in memory. After a recorder restart each folder attaches at the end of its newest file: requests
+//     written while the recorder was down are NOT counted, and the first row after the restart says "reset" and carries
+//     no counts. A folder that appears later attaches the same way.
+//   - A row counts requests since this group's previous read (coverSec seconds, normally the sample interval, longer
+//     when the recorder has slowed its optional groups). A sample that the store fails to write loses that interval's
+//     counts (the cursor has already moved).
+//   - At most iisLogMaxSites sites are read (the lowest site ids that have logging on). The others are counted in
+//     "omitted" and not read.
+//   - A site with logging off, or no log folder yet, has no row (silence, never a row of zeros).
+
+func init() { RegisterGroup("iisLog", true, newIISLogGroup) }
+
+// Limits.
+const (
+	iisLogMaxSites  = 32
+	iisLogMaxName   = 64
+	iisLogMinBuffer = 64 << 10
+	// iisLogRoundBytes is the shared byte cap of all folders in one round (each folder is also held to
+	// iislog.RoundByteCap, 4 MiB).
+	iisLogRoundBytes = 16 << 20
+	// iisLogChangeRefreshMin is the shortest time between two re-reads of applicationHost.config that a change in the
+	// process set causes.
+	iisLogChangeRefreshMin = 5 * time.Minute
+	iisLogRefreshEvery     = sourcesRefreshMin * time.Minute
+)
+
+// Row flags (a fixed set of words).
+const (
+	IISLogFlagReset      = "reset"       // no counts: the cursor attached here (a restart, a new folder) or the file was replaced
+	IISLogFlagRollover   = "rollover"    // the reader moved on to the next day's file
+	IISLogFlagNoTime     = "noTimeTaken" // the log has no time-taken column, so there are counts but no durations
+	IISLogFlagUnverified = "layoutUnverified"
+	IISLogFlagBehind     = "behind" // a backlog: the byte cap stopped the read, the rest comes next round
+	IISLogFlagUnreadable = "unreadable"
+)
+
+// IISLogGroup is one sample's reading of the IIS request logs.
+type IISLogGroup struct {
+	Sites []IISLogSite `json:"sites,omitempty"`
+	// CoverSec is the seconds since this group's previous read (0 and omitted at the first read after a start).
+	CoverSec uint32 `json:"coverSec,omitempty"`
+	// Omitted is how many sites with logging on were not read because the group reads at most iisLogMaxSites.
+	Omitted uint32 `json:"omitted,omitempty"`
+	// ReadCapped says the shared byte cap stopped at least one folder with bytes still to read.
+	ReadCapped bool `json:"readCapped,omitempty"`
+}
+
+// IISLogSite is one site folder. Counts is nil when the row counted nothing (the cursor attached, or the folder could not
+// be read); a row that has Counts but no Times had no request with a duration. In Counts and Times a field that is not
+// written is zero.
+type IISLogSite struct {
+	// Name is the folder name W3SVC<id>, never free text.
+	Name string `json:"name"`
+	// SiteName is the site's name in applicationHost.config (a name from the configuration, not from a request).
+	SiteName string `json:"siteName,omitempty"`
+	*IISLogCounts
+	*IISLogTimes
+	// Skipped counts log lines that could not be read (wrong width, bad number, too long).
+	Skipped uint64 `json:"skipped,omitempty"`
+	// BehindBytes is what the reader has not read yet: a backlog, or a line IIS is still writing.
+	BehindBytes uint64   `json:"behindBytes,omitempty"`
+	Flags       []string `json:"flags,omitempty"`
+}
+
+// IISLogCounts are the request and status counts of one interval.
+type IISLogCounts struct {
+	Requests  uint64 `json:"requests"`
+	Status2xx uint64 `json:"status2xx,omitempty"`
+	Status3xx uint64 `json:"status3xx,omitempty"`
+	Status4xx uint64 `json:"status4xx,omitempty"`
+	Status5xx uint64 `json:"status5xx,omitempty"`
+	Status500 uint64 `json:"status500,omitempty"`
+	Status502 uint64 `json:"status502,omitempty"`
+	Status503 uint64 `json:"status503,omitempty"`
+	Status504 uint64 `json:"status504,omitempty"`
+}
+
+// IISLogTimes are the durations (milliseconds) of the requests that had one. P50Ms, P95Ms and P99Ms are the upper edge
+// of the bucket that holds the percentile (never above MaxMs), so they are an upper bound, not an exact value.
+type IISLogTimes struct {
+	Timed  uint64 `json:"timed"`
+	Over1s uint64 `json:"over1s,omitempty"`
+	Over5s uint64 `json:"over5s,omitempty"`
+	// Over30s counts requests slower than 30 seconds.
+	Over30s uint64 `json:"over30s,omitempty"`
+	P50Ms   uint32 `json:"p50Ms"`
+	P95Ms   uint32 `json:"p95Ms"`
+	P99Ms   uint32 `json:"p99Ms"`
+	MaxMs   uint32 `json:"maxMs"`
+}
+
+// IISLogSiteDir is one site folder to read.
+type IISLogSiteDir struct {
+	ID   string // digits
+	Name string // the site's name in the configuration
+	Dir  string // the folder: <log directory>\W3SVC<id>
+}
+
+// IISLogDiscovery is the list of site folders, or the plain reason there are none.
+type IISLogDiscovery struct {
+	Sites []IISLogSiteDir
+	Why   string
+}
+
+// iisLogSitesDefault is the production source of the folder list: applicationHost.config as the sources manifest reads it.
+// A test replaces it so no test reads this machine.
+var iisLogSitesDefault = func() IISLogDiscovery { return DiscoverIISLogSites(OSSourcesEnv()) }
+
+// DiscoverIISLogSites lists the IIS sites whose logging is on and the folder of each, in site-id order. Central logging
+// and a missing or empty configuration give no sites and a reason. It reads applicationHost.config once (at most 4 MiB).
+func DiscoverIISLogSites(env SourcesEnv) IISLogDiscovery {
+	getenv := sourcesGetenv(env)
+	layout := iisLogLayoutOf(env, getenv, sourcesWindir(getenv))
+	switch {
+	case layout.Central != nil:
+		return IISLogDiscovery{Why: "IIS writes one central log for all sites; only per-site daily logs are read"}
+	case len(layout.Sites) == 0:
+		return IISLogDiscovery{Why: "no IIS sites here (IIS is not installed, or this account cannot read its settings)"}
+	}
+	var out []IISLogSiteDir
+	for _, s := range layout.Sites {
+		if s.LoggingOff {
+			continue
+		}
+		out = append(out, IISLogSiteDir{ID: s.ID, Name: s.Name, Dir: s.Dir})
+	}
+	if len(out) == 0 {
+		return IISLogDiscovery{Why: "IIS logging is switched off for every site"}
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		a, b := strings.TrimLeft(out[i].ID, "0"), strings.TrimLeft(out[j].ID, "0")
+		if len(a) != len(b) {
+			return len(a) < len(b)
+		}
+		return a < b
+	})
+	return IISLogDiscovery{Sites: out}
+}
+
+type iisLogFolder struct {
+	key  string // W3SVC<id>
+	name string // the configuration's site name, cleaned
+	dir  string
+	rd   *iislog.Reader
+}
+
+type iisLogGroup struct {
+	list    func() IISLogDiscovery
+	changed func() bool
+	buf     []byte
+	// roundBytes is the shared byte cap of one round (iisLogRoundBytes; a test lowers it).
+	roundBytes uint64
+
+	folders  []*iisLogFolder
+	omitted  uint32
+	listedAt time.Time
+	lastRead time.Time
+	start    int
+	stats    []iislog.Stats
+	started  []bool
+	errs     []error
+}
+
+func newIISLogGroup(d GroupDeps) (Group, error) {
+	list := d.IISLogSites
+	if list == nil {
+		list = iisLogSitesDefault
+	}
+	g := &iisLogGroup{list: list, changed: d.ProcessSetChanged, buf: make([]byte, iisLogMinBuffer), roundBytes: iisLogRoundBytes}
+	disc := list()
+	if len(disc.Sites) == 0 {
+		why := disc.Why
+		if why == "" {
+			why = "no IIS site log folders here"
+		}
+		return nil, notApplicableBecause(why)
+	}
+	g.apply(disc)
+	return g, nil
+}
+
+func (g *iisLogGroup) Name() string   { return "iisLog" }
+func (g *iisLogGroup) Optional() bool { return true }
+
+// apply keeps the readers of folders that are still listed (their cursors stay), starts a reader for a new folder
+// and closes the readers of folders that are gone.
+func (g *iisLogGroup) apply(disc IISLogDiscovery) {
+	old := make(map[string]*iisLogFolder, len(g.folders))
+	for _, f := range g.folders {
+		old[strings.ToLower(f.dir)] = f
+	}
+	sites := disc.Sites
+	g.omitted = 0
+	if len(sites) > iisLogMaxSites {
+		g.omitted = uint32(len(sites) - iisLogMaxSites)
+		sites = sites[:iisLogMaxSites]
+	}
+	folders := make([]*iisLogFolder, 0, len(sites))
+	for _, s := range sites {
+		if !digitsOnly(s.ID) || s.Dir == "" {
+			continue
+		}
+		dirKey := strings.ToLower(s.Dir)
+		f := old[dirKey]
+		if f != nil {
+			delete(old, dirKey)
+		} else {
+			f = &iisLogFolder{dir: s.Dir, rd: iislog.NewWithBuffer(s.Dir, g.buf)}
+		}
+		f.key, f.name = "W3SVC"+strings.TrimLeft(s.ID, "0"), cleanIISSiteName(s.Name)
+		if f.key == "W3SVC" {
+			f.key = "W3SVC0"
+		}
+		folders = append(folders, f)
+	}
+	for _, f := range old {
+		_ = f.rd.Close()
+	}
+	g.folders = folders
+	g.stats = make([]iislog.Stats, len(folders))
+	g.started = make([]bool, len(folders))
+	g.errs = make([]error, len(folders))
+	g.start = 0
+}
+
+func digitsOnly(s string) bool {
+	if s == "" || len(s) > 10 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+// cleanIISSiteName keeps a site name readable and short: printable characters only, at most iisLogMaxName bytes.
+func cleanIISSiteName(name string) string {
+	var b strings.Builder
+	for _, r := range strings.TrimSpace(name) {
+		if !unicode.IsPrint(r) || r == utf8.RuneError {
+			r = '?'
+		}
+		if b.Len()+utf8.RuneLen(r) > iisLogMaxName {
+			break
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}
+
+// refreshDue says the folder list should be read again: every sourcesRefreshMin minutes, when the clock stepped back,
+// or when the process set changed (at most every iisLogChangeRefreshMin).
+func (g *iisLogGroup) refreshDue(now time.Time) bool {
+	if g.listedAt.IsZero() {
+		g.listedAt = now // the factory has just listed them
+		return false
+	}
+	since := now.Sub(g.listedAt)
+	switch {
+	case since < 0 || since >= iisLogRefreshEvery:
+		return true
+	case since >= iisLogChangeRefreshMin && g.changed != nil && g.changed():
+		return true
+	}
+	return false
+}
+
+func (g *iisLogGroup) Collect(now time.Time, dt float64) (any, error) {
+	if g.refreshDue(now) {
+		g.apply(g.list())
+		g.listedAt = now
+	}
+	n := len(g.folders)
+	if n == 0 {
+		return nil, errNotApplicable // IIS gone, or logging off everywhere: silence, never a row of zeros
+	}
+
+	// Pass 1: every folder gets an equal share of the round cap. Pass 2 hands what is left over to the folders that
+	// stopped at their share and still have bytes to read, again equally. The first folder rotates each round.
+	started, errs := g.started, g.errs
+	share := min(uint64(iislog.RoundByteCap), g.roundBytes/uint64(n))
+	var used uint64
+	for k := 0; k < n; k++ {
+		i := (g.start + k) % n
+		started[i] = g.folders[i].rd.Started()
+		g.stats[i], errs[i] = g.folders[i].rd.ReadRoundCap(share)
+		used += g.stats[i].BytesRead
+	}
+	g.start = (g.start + 1) % n
+	if left := g.roundBytes - min(used, g.roundBytes); left > 0 {
+		var capped []int
+		for k := 0; k < n; k++ {
+			i := (g.start + k) % n
+			if errs[i] == nil && g.folders[i].rd.Capped() {
+				capped = append(capped, i)
+			}
+		}
+		for j, i := range capped {
+			extra := min(left/uint64(len(capped)-j), uint64(iislog.RoundByteCap)-min(g.stats[i].BytesRead, iislog.RoundByteCap))
+			more, err := g.folders[i].rd.ReadRoundCap(extra)
+			g.stats[i].Add(more)
+			errs[i] = err
+			left -= min(left, more.BytesRead)
+		}
+	}
+
+	out := &IISLogGroup{Omitted: g.omitted}
+	if !g.lastRead.IsZero() && now.After(g.lastRead) {
+		out.CoverSec = uint32(min(math.Round(now.Sub(g.lastRead).Seconds()), math.MaxUint32))
+	}
+	g.lastRead = now
+	rows := make([]IISLogSite, 0, n)
+	for k := 0; k < n; k++ {
+		f := g.folders[k]
+		capped := f.rd.Capped()
+		if capped {
+			out.ReadCapped = true
+		}
+		row, ok := iisLogRow(f, g.stats[k], started[k], f.rd.Started(), capped, errs[k])
+		if ok {
+			rows = append(rows, row)
+		}
+	}
+	if len(rows) == 0 {
+		return nil, errNotApplicable // no folder yet (logging on but no request logged, or the folder is not made yet)
+	}
+	out.Sites = rows
+	return out, nil
+}
+
+// iisLogRow turns one folder's round into a row. ok is false when there is nothing to say about the folder (it does not
+// exist yet, or the cursor is still finding its file).
+func iisLogRow(f *iisLogFolder, st iislog.Stats, wasStarted, isStarted, capped bool, err error) (IISLogSite, bool) {
+	row := IISLogSite{Name: f.key, SiteName: f.name, BehindBytes: st.BehindBytes}
+	var flags []string
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) && !isStarted {
+			return IISLogSite{}, false
+		}
+		if !errors.Is(err, fs.ErrNotExist) {
+			flags = append(flags, IISLogFlagUnreadable)
+		}
+	}
+	if !wasStarted {
+		// The round that attaches counts nothing: it is a reset, not a zero.
+		if isStarted {
+			flags = append(flags, IISLogFlagReset)
+		}
+	} else {
+		row.IISLogCounts = &IISLogCounts{
+			Requests: st.Requests, Status2xx: st.Status2xx, Status3xx: st.Status3xx, Status4xx: st.Status4xx, Status5xx: st.Status5xx,
+			Status500: st.Status500, Status502: st.Status502, Status503: st.Status503, Status504: st.Status504,
+		}
+		row.Skipped = st.LinesSkipped
+		if st.TimedRequests > 0 {
+			row.IISLogTimes = &IISLogTimes{
+				Timed: st.TimedRequests, Over1s: st.Over1s, Over5s: st.Over5s, Over30s: st.Over30s,
+				P50Ms: st.P50Ms, P95Ms: st.P95Ms, P99Ms: st.P99Ms, MaxMs: st.MaxMs,
+			}
+		}
+	}
+	if st.Markers&iislog.Reset != 0 {
+		flags = append(flags, IISLogFlagReset)
+	}
+	if st.Markers&iislog.Rollover != 0 {
+		flags = append(flags, IISLogFlagRollover)
+	}
+	if st.Markers&iislog.NoTimeTaken != 0 {
+		flags = append(flags, IISLogFlagNoTime)
+	}
+	if st.Markers&iislog.LayoutUnverified != 0 {
+		flags = append(flags, IISLogFlagUnverified)
+	}
+	if capped {
+		flags = append(flags, IISLogFlagBehind)
+	}
+	if row.IISLogCounts == nil && len(flags) == 0 {
+		return IISLogSite{}, false
+	}
+	row.Flags = flags
+	return row, true
+}
+
+// Close releases every reader.
+func (g *iisLogGroup) Close() error {
+	var err error
+	for _, f := range g.folders {
+		if cerr := f.rd.Close(); cerr != nil && err == nil {
+			err = cerr
+		}
+	}
+	g.folders = nil
+	return err
+}
+
+// IISLogSiteNumber is the numeric site id of a row name (W3SVC12 gives 12), or false for any other name.
+func IISLogSiteNumber(name string) (uint64, bool) {
+	rest, ok := strings.CutPrefix(name, "W3SVC")
+	if !ok || !digitsOnly(rest) {
+		return 0, false
+	}
+	n, err := strconv.ParseUint(rest, 10, 64)
+	return n, err == nil
+}

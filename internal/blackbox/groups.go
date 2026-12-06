@@ -53,6 +53,9 @@ type GroupDeps struct {
 	SQLProcessSig func() uint64
 	// Diag is the diagnostics log. Optional: nil writes nothing. The Redis and Mongo groups use it for one line per state change.
 	Diag *DiagLog
+	// IISLogSites lists the IIS site log folders the iisLog group reads. Optional: nil reads applicationHost.config the way
+	// the sources manifest does. A test gives a fake list so nothing reads the machine.
+	IISLogSites func() IISLogDiscovery
 }
 
 // Group is one counter group with at most one read in flight.
@@ -425,6 +428,8 @@ func applyGroup(s *Sample, name string, v any) {
 		assignIf(&s.VM, v)
 	case "dumps":
 		assignIf(&s.Dumps, v)
+	case "iisLog":
+		assignIf(&s.IISLog, v)
 	case "sqlLog":
 		assignIf(&s.SQLLog, v)
 	case "extraCounters":

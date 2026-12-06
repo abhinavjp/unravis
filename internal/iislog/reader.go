@@ -16,6 +16,10 @@ const (
 	maxLineBytes = 16 << 10
 	probeBytes   = maxLineBytes + 1
 	bufferBytes  = 64 << 10
+	// IdentityBytes is how much of the start of a file the cursor remembers to
+	// notice an in-place rewrite. The first lines of a W3C file hold the start
+	// time to the second, so two different files rarely share them.
+	IdentityBytes = 128
 )
 
 type cursor struct {
@@ -27,6 +31,11 @@ type cursor struct {
 	checkedTo  int64 // Furthest byte inspected, including an incomplete line.
 	discardTo  int64 // Progress through an oversized line awaiting its newline.
 	initialEOF int64 // No request that began before this attach point is counted.
+
+	// head is the start of the file (at most IdentityBytes bytes) as last seen.
+	// A log only grows at its end, so a different start means it was rewritten.
+	head    [IdentityBytes]byte
+	headLen int
 
 	missing, unverified bool
 }
@@ -42,13 +51,40 @@ func (c cursor) behind(size int64) uint64 {
 type Reader struct {
 	folder  string
 	started bool
+	capped  bool
 	current cursor
 	dailyDiscovery
-	buffer [bufferBytes]byte
+	buffer []byte
+	limit  uint64
+
+	// beforeRestat is a test seam: it runs between the first look at a file
+	// that is being left for its successor and the second one.
+	beforeRestat func()
 }
 
 // New creates a cursor for folder. It opens files on ReadRound.
-func New(folder string) *Reader { return &Reader{folder: filepath.Clean(folder)} }
+func New(folder string) *Reader { return NewWithBuffer(folder, nil) }
+
+// NewWithBuffer is New for a caller that reads many folders one after the other
+// and wants one read buffer for all of them. A buffer shorter than 64 KiB (or
+// nil) is replaced by one of the reader's own. The reader clears the buffer
+// after every round that read bytes. Readers that share a buffer must never
+// run at the same time.
+func NewWithBuffer(folder string, buffer []byte) *Reader {
+	if len(buffer) < bufferBytes {
+		buffer = make([]byte, bufferBytes)
+	}
+	return &Reader{folder: filepath.Clean(folder), buffer: buffer[:bufferBytes]}
+}
+
+// Started says an earlier round already attached to the folder, so the next
+// round counts requests. The round that attaches counts nothing.
+func (r *Reader) Started() bool { return r.started }
+
+// Capped says the last round stopped at its byte limit with bytes still unread
+// (a backlog). A trailing partial line or a file waiting for its turn alone is
+// not a cap.
+func (r *Reader) Capped() bool { return r.capped }
 
 // Close releases any in-progress directory enumeration. Log handles are
 // closed by ReadRound before it returns.
@@ -57,10 +93,18 @@ func (r *Reader) Close() error { return r.closeScan() }
 // ReadRound reads up to RoundByteCap bytes. BehindBytes describes unread
 // bytes in the active file's size snapshot and the next discovered file, if
 // any. An I/O error can accompany partial results and committed progress.
-func (r *Reader) ReadRound() (stats Stats, err error) {
+func (r *Reader) ReadRound() (Stats, error) { return r.ReadRoundCap(RoundByteCap) }
+
+// ReadRoundCap is ReadRound with a byte limit for this call; a limit above
+// RoundByteCap is cut to it. The attach probe of a new cursor is not part of
+// the limit. The IdentityBytes read of a file's start that checks for an
+// in-place rewrite is made on every round and is not counted in BytesRead.
+func (r *Reader) ReadRoundCap(limit uint64) (stats Stats, err error) {
+	r.limit = min(limit, RoundByteCap)
+	r.capped = false
 	defer func() {
 		if stats.BytesRead != 0 {
-			clear(r.buffer[:])
+			clear(r.buffer)
 		}
 		stats.P50Ms = stats.percentile(50)
 		stats.P95Ms = stats.percentile(95)
@@ -86,6 +130,16 @@ func (r *Reader) ReadRound() (stats Stats, err error) {
 
 	if r.current.name != "" {
 		drained, err := r.readCurrent(&stats)
+		if err == nil && drained && !pending && discoverErr == nil && r.next != "" {
+			// IIS can still be writing the old file when the new one appears.
+			// Look at its size once more before leaving it (same byte limit),
+			// so rows written since the first look are counted.
+			stats.BehindBytes = 0
+			if r.beforeRestat != nil {
+				r.beforeRestat()
+			}
+			drained, err = r.readCurrent(&stats)
+		}
 		if err != nil || !drained || pending || discoverErr != nil {
 			return stats, errors.Join(err, discoverErr, r.addNextBehind(&stats))
 		}
@@ -172,6 +226,9 @@ func (r *Reader) attach(stats *Stats) error {
 	c := cursor{name: r.next, file: info, offset: size, checkedTo: size}
 	if size != 0 {
 		if err := r.probeLayout(f, &c, size, stats); err != nil {
+			return err
+		}
+		if _, err := r.readIdentity(f, &c, size); err != nil {
 			return err
 		}
 	}
@@ -267,13 +324,48 @@ func (r *Reader) readOpened(f *os.File, info os.FileInfo, stats *Stats) (drained
 		*c = cursor{name: c.name}
 		stats.Markers |= Reset
 	}
+	// A log only grows at its end. If its first bytes are not what they were,
+	// the file was rewritten in place, even when it is as large as before.
+	if rewritten, err := r.readIdentity(f, c, size); err != nil {
+		return false, err
+	} else if rewritten {
+		*c = cursor{name: c.name}
+		stats.Markers |= Reset
+		if _, err := r.readIdentity(f, c, size); err != nil {
+			return false, err
+		}
+	}
 	c.file, c.missing = info, false
 	c.reportMarkers(stats)
 	if c.checkedTo < size {
 		err = r.tail(f, c, size, stats)
 	}
 	stats.BehindBytes += c.behind(size)
-	return c.checkedTo >= size, err
+	drained = c.checkedTo >= size
+	r.capped = r.capped || (err == nil && !drained)
+	return drained, err
+}
+
+// readIdentity compares the start of the file with the one remembered in the
+// cursor and then remembers the start it sees (up to IdentityBytes). It reads
+// no more than IdentityBytes and keeps nothing but those bytes in the cursor.
+// rewritten says the part that was remembered is no longer there. Bytes that
+// were not there before (a file that has grown past a short start) only extend
+// what is remembered.
+func (r *Reader) readIdentity(f *os.File, c *cursor, size int64) (rewritten bool, err error) {
+	want := int(min(size, IdentityBytes))
+	var seen [IdentityBytes]byte
+	n, err := f.ReadAt(seen[:want], 0)
+	if err != nil && err != io.EOF {
+		return false, err
+	}
+	if n < c.headLen || !bytes.Equal(seen[:c.headLen], c.head[:c.headLen]) {
+		return true, nil
+	}
+	if n > c.headLen {
+		c.headLen = copy(c.head[:], seen[:n])
+	}
+	return false, nil
 }
 
 func (c cursor) reportMarkers(stats *Stats) {
@@ -287,8 +379,8 @@ func (c cursor) reportMarkers(stats *Stats) {
 func (r *Reader) tail(f *os.File, c *cursor, size int64, stats *Stats) error {
 	pos := max(c.offset, c.discardTo)
 	var carry int
-	for pos < size && stats.BytesRead < RoundByteCap {
-		length := min(int64(len(r.buffer)-carry), size-pos, int64(RoundByteCap-stats.BytesRead))
+	for pos < size && stats.BytesRead < r.limit {
+		length := min(int64(len(r.buffer)-carry), size-pos, int64(r.limit-stats.BytesRead))
 		n, err := readAt(f, r.buffer[carry:int64(carry)+length], pos, stats)
 		pos += int64(n)
 		c.checkedTo = pos
@@ -309,7 +401,7 @@ func (r *Reader) tail(f *os.File, c *cursor, size int64, stats *Stats) error {
 			}
 			c.discardTo, carry = pos, 0
 		} else {
-			carry = copy(r.buffer[:], data)
+			carry = copy(r.buffer, data)
 		}
 		if err != nil {
 			return err
