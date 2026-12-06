@@ -13,16 +13,24 @@ import "strings"
 // most rows one line of that kind may hold (the C6 caps). A line with another
 // kind, or with more rows than its cap, was not written by this program.
 var SampleKinds = map[string]int{
-	"requests":   CapRequests,
-	"waits":      CapWaits,
-	"schedulers": CapSchedulers,
-	"semaphores": CapSemaphores,
-	"tempdb":     CapTempdb,
-	"filestats":  CapFileStats,
-	"ag":         CapAG,
-	"health":     CapHealth,  // BL-790, an Everything-tier extra; its line is read back like the rest
-	"waiting":    CapWaiting, // BL-792, Everything tier
-	"locks":      CapLocks,   // BL-792, Everything tier
+	"requests":    CapRequests,
+	"waits":       CapWaits,
+	"schedulers":  CapSchedulers,
+	"semaphores":  CapSemaphores,
+	"tempdb":      CapTempdb,
+	"filestats":   CapFileStats,
+	"ag":          CapAG,
+	"health":      CapHealth, // Legacy BL-790 ring-buffer recordings
+	deadlocksKind: CapDeadlocks,
+	"qhash":       CapQHash,
+	"waiting":     CapWaiting, // BL-792, Everything tier
+	"locks":       CapLocks,   // BL-792, Everything tier
+}
+
+// ValidQHash checks the fixed fingerprints, including recordings that predate
+// the optional plan fingerprint.
+func ValidQHash(q QHash) bool {
+	return qHashRe.MatchString(q.Hash) && (q.PlanHash == "" || qHashRe.MatchString(q.PlanHash))
 }
 
 // ValidHealthEvent says whether e is a bb:health entry the writer could have stored:

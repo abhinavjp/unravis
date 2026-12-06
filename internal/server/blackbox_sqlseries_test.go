@@ -290,6 +290,14 @@ func TestBlackboxSeriesRouteAddsTheSQLLines(t *testing.T) {
 	if lineOf(a, "cpu") == nil {
 		t.Fatal("host lines went missing")
 	}
+	// The deep reads reach the answer through the same route: deadlock times and the query and plan pairs.
+	for _, k := range []string{
+		"sqlDmv.health.deadlocks", "sqlDmv.qhash.0x0011223344556677.0xFFEEDDCCBBAA9988.qCpuUs", "sqlDmv.qhash.0x0011223344556677.qCpuUs",
+	} {
+		if l := lineOf(a, k); l == nil || len(l.Points) == 0 {
+			t.Errorf("no line %s; have %v", k, keysOf(a.Lines))
+		}
+	}
 	// No query text, login or name anywhere in the answer.
 	raw := res.Body.String()
 	for _, banned := range []string{"sql_text", "login", "program", "select ", "SELECT"} {
@@ -453,6 +461,31 @@ func recordedSQL(t *testing.T, lines ...string) []blackbox.SQLSample {
 
 func recLine(minute int, kind string, truncated bool, rows string) string {
 	return `{"v":1,"t":"` + at(minute).Format(time.RFC3339) + `","kind":"` + kind + `","truncated":` + strconv.FormatBool(truncated) + `,"rows":` + rows + `}`
+}
+
+func TestSQLSeriesDeadlockFileAndQueryPlanKeys(t *testing.T) {
+	event := `{"kind":"deadlock","t":"` + at(1).Format(time.RFC3339) + `","ms":0}`
+	s := recordedSQL(t,
+		recLine(3, "deadlocks", false, `[`+event+`]`),
+		recLine(4, "deadlocks", false, `[`+event+`]`),
+		recLine(5, "qhash", false, `[{"qHash":"0x0011223344556677","qPlanHash":"0xFFEEDDCCBBAA9988","qCpuUs":250,"qReadsCum":77}]`),
+		recLine(6, "qhash", false, `[{"qHash":"0x0011223344556677","qCpuUs":50}]`),
+	)
+	a := sqlAns(s, blackbox.SQLReadReport{})
+	wantValues(t, a, "sqlDmv.health.deadlocks", 1, 0, 0)
+	if l := lineOf(a, "sqlDmv.health.deadlocks"); l.Points[0][0] != float64(at(1).UnixMilli()) {
+		t.Fatalf("deadlock point represents poll time: %+v", l.Points)
+	}
+	if lineOf(a, "sqlDmv.health.longWaits") != nil {
+		t.Fatal("deadlock-only reads produced a long-wait lane")
+	}
+	const paired = "sqlDmv.qhash.0x0011223344556677.0xFFEEDDCCBBAA9988"
+	wantValues(t, a, paired+".qCpuUs", 250)
+	wantValues(t, a, paired+".qReadsCum", 77)
+	wantValues(t, a, "sqlDmv.qhash.0x0011223344556677.qCpuUs", 50)
+	if unit := lineOf(a, paired+".qCpuUs").Unit; unit != "us" {
+		t.Fatalf("CPU unit = %q", unit)
+	}
 }
 
 // laneValues returns the drawn values of one lane in time order, or fails when the lane is absent.

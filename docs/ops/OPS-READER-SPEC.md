@@ -21,11 +21,13 @@ SYSTEM controls the box. No check inside Unravis can stop someone who already is
 ```
 unravis ops blackbox  --from T --to T [--group NAME ...] [--events] [--summary] --json
 unravis ops audit     --source ID --from T --to T [--live] --json
-unravis ops case      list | show ID | series ID --from T --to T | events ID --from T --to T --json
+unravis ops case      list | show ID | series ID --from T --to T | events ID --from T --to T --json   # list and show take no window; series and events are not built
 unravis ops coverage  --json          # what is recorded, per type, with gaps (from BL-963 logic)
 ```
 
-Rules for every verb:
+`ops case list` and `ops case show ID` take **no window**: they return metadata only (id, kind, state, locked, and for a readable case its title, times and counts), read from the case files with no database opened, and are bounded by a row cap of 200 (a cut is partial, exit 7). They still write an audit line. `case series`, `case events` and recorded `audit` need the case database (opening it writes) and are not built.
+
+Rules for every verb that takes a window (every verb except `ops version`, `ops case list` and `ops case show`):
 
 - `--from` and `--to` are **required on the verbs that read rows over time**: `ops blackbox`, `ops audit`, `ops case series`, `ops case events`. UTC, RFC 3339 with `Z` or an offset. No zone: refused (exit 2). Answers are always UTC.
 - They are **not taken** (and refused as unknown flags) on `ops version`, `ops coverage`, `ops case list` and `ops case show`: those read no time-bound rows (coverage reports first and last record times itself). This is how the merged skeleton works (`NeedsWindow` per verb, PR 725).
@@ -60,9 +62,11 @@ Footprint budget (owner rule, 28 Nov): measure on a busy server with 5 concurren
 |---|---|---|---|
 | `ops blackbox` | Blackbox recording files (`manifest.json`, samples, events, dumps): extends `internal/clioffline` (BL-391) with group, window and event reads | no | no (files are plain; read-key only guards Blackbox's own HTTP) |
 | `ops coverage` | the same files; logic of `blackbox_get_coverage` (BL-963) | no | no |
-| `ops case` | the case store files | **unknown, test first (U2)** | sealed cases need the master key or the case key: a locked case answers `locked` and nothing else; the reader never asks for a key |
+| `ops case` | the case store files of the **shared install** (see below); `list` and `show` read only the sealed manifests, no database | no | sealed cases need the master key or the case key: a locked case answers `locked` and nothing else; the reader never asks for a key |
 | `ops audit` (recorded) | audit data already stored in cases and the history store | same as case | same as case |
 | `ops audit --live` | a live source (MongoDB, SQL) | no | **yes: the saved login. Section 6** |
+
+**Which cases `ops case` reads (owner decision 2026-12-06).** Only the cases of the **shared install**: the cases folder the installer set up (`C:\ProgramData\Unravis\cases` by default), never a path, a user or an environment variable from the caller. The folder is found the way the app and the key keeper find it (`internal/datadir`, `Resolve` with an empty environment and the ProgramData folder from Windows, not from the caller's environment): it counts only when it is the very folder the installer recorded under `HKLM\SOFTWARE\Unravis` and its owner and access list pass the trust check (`TrustInstalled`). No shared folder at all: `NOT_FOUND` (exit 5). A shared folder that is present but has no installer record or is not trusted: `PERMISSION_DENIED` (exit 4). The reader never falls back to a person's own per-user cases folder. Cases in the shared install are sealed for this PC with the machine-scope key (kind `dpapi`: readable by SYSTEM) or with the master key or a case key (answered `locked`).
 
 An answer never includes: host paths, addresses, keys, connection strings, case key text, ledger text, payloads that were not asked for. The field allow-list of the existing MCP tools is reused (`internal/mcp`), not re-invented.
 

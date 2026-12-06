@@ -667,9 +667,9 @@
           },
           {
             "name": "groups",
-            "type": "enum host|http|iis|iisLog|diskCpu|sqlHost|sqlDmv|clr|proc10|procIO|events|tcp|aspnet|memPressure|vm|dumps|processes[] 1-4 items",
+            "type": "enum host|http|iis|iisLog|diskCpu|sqlHost|sqlDmv|clr|proc10|procIO|events|tcp|aspnet|memPressure|vm|dumps|processes|sqlDmv.health|sqlDmv.qhash[] 1-4 items",
             "required": true,
-            "description": "Groups to return. iisLog is the IIS request log read as numbers per site (W3SVC<id> folder): requests, 4xx and 5xx counts, requests slower than 1, 5 and 30 seconds, 95th and 99th percentile and slowest time taken in ms, log lines not readable and log bytes not read yet, where the recorder has it; counts cover one sample window (see the iisLog.coverSec line), never a single request. processes adds the per-process lists."
+            "description": "Groups to return. iisLog is the IIS request log read as numbers per site (W3SVC<id> folder): requests, 4xx and 5xx counts, requests slower than 1, 5 and 30 seconds, 95th and 99th percentile and slowest time taken in ms, log lines not readable and log bytes not read yet, where the recorder has it; counts cover one sample window (see the iisLog.coverSec line), never a single request. Use sqlDmv.health for deadlocks by event time or sqlDmv.qhash for the five busiest query and plan pairs by CPU. The query fingerprint precedes the optional plan fingerprint in each series key. processes adds the per-process lists."
           },
           {
             "name": "start",
@@ -2353,7 +2353,7 @@
             "name": "--group",
             "type": "string (repeat the option for more)",
             "required": true,
-            "description": "a group to read (repeat for up to 4): host, http, iis, iisLog (IIS request log numbers per site), diskCpu, sqlHost, sqlDmv, clr, proc10, procIO, events, tcp, aspnet, memPressure, vm, dumps or processes"
+            "description": "a group to read (repeat for up to 4): host, http, iis, iisLog (IIS request log numbers per site), diskCpu, sqlHost, sqlDmv, sqlDmv.health, sqlDmv.qhash, clr, proc10, procIO, events, tcp, aspnet, memPressure, vm, dumps or processes"
           },
           {
             "name": "--start",
@@ -2737,6 +2737,114 @@
         "refuses": [
           "any folder path (the reader chooses the recording folder itself)",
           "message and process text unless --include-text, and then scrubbed and marked untrusted"
+        ]
+      },
+      {
+        "path": "ops case",
+        "usage": "unravis ops case",
+        "summary": "Say which cases exist in the shared install of this PC and whether each is locked (read from the case files, nothing written)",
+        "group": true,
+        "readOnly": true
+      },
+      {
+        "path": "ops case list",
+        "usage": "unravis ops case list",
+        "summary": "List the cases of this account: id, kind, state, locked, and for a readable case its title, times, imports and bytes (one JSON answer, read only)",
+        "readOnly": true,
+        "args": [
+          {
+            "name": "--include-archived",
+            "type": "boolean",
+            "required": false,
+            "description": "also list archived and freed cases (they are left out by default and counted in archivedHidden)"
+          },
+          {
+            "name": "--max-bytes-out",
+            "type": "integer",
+            "required": false,
+            "description": "most bytes to print: lowers the cap; cannot raise it"
+          },
+          {
+            "name": "--max-bytes-read",
+            "type": "integer",
+            "required": false,
+            "description": "most bytes to read from disk: lowers the cap; cannot raise it"
+          },
+          {
+            "name": "--max-groups",
+            "type": "integer",
+            "required": false,
+            "description": "most groups to read: lowers the cap; cannot raise it"
+          },
+          {
+            "name": "--max-rows",
+            "type": "integer",
+            "required": false,
+            "description": "most rows to return: lowers the cap; cannot raise it"
+          },
+          {
+            "name": "--max-wall",
+            "type": "duration",
+            "required": false,
+            "description": "most time to spend, for example 20s: lowers the cap; cannot raise it"
+          }
+        ],
+        "example": "unravis ops case list --json",
+        "limits": [
+          "at most 200 cases, newest first; a cap cuts the answer to partial with exit 7",
+          "only the cases of the shared install (found from the installer record; no record is NOT_FOUND, an untrusted folder is refused)",
+          "no window: it returns metadata only"
+        ],
+        "refuses": [
+          "any folder path or key (the reader never asks for one)",
+          "case series, case events and recorded audit: not built, they need the case database"
+        ]
+      },
+      {
+        "path": "ops case show",
+        "usage": "unravis ops case show ID",
+        "summary": "Show one case by id: its state, whether it is locked, and for a readable case its title, times, counts and history (one JSON answer, read only)",
+        "readOnly": true,
+        "args": [
+          {
+            "name": "--max-bytes-out",
+            "type": "integer",
+            "required": false,
+            "description": "most bytes to print: lowers the cap; cannot raise it"
+          },
+          {
+            "name": "--max-bytes-read",
+            "type": "integer",
+            "required": false,
+            "description": "most bytes to read from disk: lowers the cap; cannot raise it"
+          },
+          {
+            "name": "--max-groups",
+            "type": "integer",
+            "required": false,
+            "description": "most groups to read: lowers the cap; cannot raise it"
+          },
+          {
+            "name": "--max-rows",
+            "type": "integer",
+            "required": false,
+            "description": "most rows to return: lowers the cap; cannot raise it"
+          },
+          {
+            "name": "--max-wall",
+            "type": "duration",
+            "required": false,
+            "description": "most time to spend, for example 20s: lowers the cap; cannot raise it"
+          }
+        ],
+        "example": "unravis ops case show 7q3x5l2m4n6o7p2q3r4s5t6u7v --json",
+        "limits": [
+          "the newest 100 history lines, event names only",
+          "only the cases of the shared install (found from the installer record; no record is NOT_FOUND, an untrusted folder is refused)"
+        ],
+        "refuses": [
+          "an id that is not 26 lowercase letters a to z and digits 2 to 7",
+          "a locked case (master key or own key): it answers its id, kind and locked true with exit 4, and nothing else"
         ]
       },
       {

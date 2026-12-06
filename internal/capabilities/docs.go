@@ -260,6 +260,18 @@ var cmdDocs = map[string]cmdDoc{
 		Limits:  []string{"window of at most 24 hours, ending no later than now", "256 MiB read, 2 MiB printed and 60 seconds; a cap cuts the answer to partial with exit 7"},
 		Refuses: []string{"any folder path (the reader chooses the recording folder itself)"},
 	},
+	"ops case list": {
+		NoApp:   true,
+		Example: "unravis ops case list --json",
+		Limits:  []string{"at most 200 cases, newest first; a cap cuts the answer to partial with exit 7", "only the cases of the shared install (found from the installer record; no record is NOT_FOUND, an untrusted folder is refused)", "no window: it returns metadata only"},
+		Refuses: []string{"any folder path or key (the reader never asks for one)", "case series, case events and recorded audit: not built, they need the case database"},
+	},
+	"ops case show": {
+		NoApp:   true,
+		Example: "unravis ops case show 7q3x5l2m4n6o7p2q3r4s5t6u7v --json",
+		Limits:  []string{"the newest 100 history lines, event names only", "only the cases of the shared install (found from the installer record; no record is NOT_FOUND, an untrusted folder is refused)"},
+		Refuses: []string{"an id that is not 26 lowercase letters a to z and digits 2 to 7", "a locked case (master key or own key): it answers its id, kind and locked true with exit 4, and nothing else"},
+	},
 	"ops version": {
 		Example: "unravis ops version -o json",
 		NoApp:   true,

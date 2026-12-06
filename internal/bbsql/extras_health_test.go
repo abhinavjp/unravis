@@ -42,7 +42,7 @@ func hDecode(t *testing.T, s *healthSampler, rows ...Row) ([]HealthEvent, bool) 
 // be in the send policy, a profile or the sampler registry. The decode side stays.
 func TestHealthIsNotRegistered(t *testing.T) {
 	if healthEnabled {
-		t.Skip("healthEnabled is true: collection is on, nothing to pin here")
+		t.Fatal("the ring-buffer reader must stay off")
 	}
 	for _, p := range []string{ProfileEverything, ProfileDeep, ProfileStandard} {
 		if slices.Contains(ExtrasForProfile(p), "health") {

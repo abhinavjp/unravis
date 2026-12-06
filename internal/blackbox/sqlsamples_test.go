@@ -17,6 +17,40 @@ import (
 
 var sqlT0 = time.Date(2026, 11, 23, 10, 0, 0, 0, time.UTC)
 
+func TestSQLPlanAndDeadlockReadback(t *testing.T) {
+	for _, tc := range []struct {
+		name, kind, rows, plan string
+		want                   sqlLineResult
+	}{
+		{"old query hash", "qhash", `[{"qHash":"0x0011223344556677","qCpuUs":5}]`, "", sqlLineOK},
+		{"query and plan", "qhash", `[{"qHash":"0x0011223344556677","qPlanHash":"0xFFEEDDCCBBAA9988","qCpuUs":5}]`, "0xFFEEDDCCBBAA9988", sqlLineOK},
+		{"bad plan hash", "qhash", `[{"qHash":"0x0011223344556677","qPlanHash":"0x1234"}]`, "", sqlLineBad},
+		{"plan XML", "qhash", `[{"qHash":"0x0011223344556677","query_plan":"private"}]`, "", sqlLineBad},
+		{"new deadlock", "deadlocks", `[{"kind":"deadlock","t":"2026-11-23T09:59:59Z","ms":0}]`, "", sqlLineOK},
+		{"old health event", "health", `[{"kind":"longwait","t":"2026-11-23T09:59:59Z","ms":18000}]`, "", sqlLineOK},
+		{"foreign event kind", "deadlocks", `[{"kind":"longwait","t":"2026-11-23T09:59:59Z","ms":18000}]`, "", sqlLineBad},
+		{"victim id", "deadlocks", `[{"kind":"deadlock","t":"2026-11-23T09:59:59Z","ms":0,"victim":1}]`, "", sqlLineBad},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			line := `{"v":1,"kind":"` + tc.kind + `","t":"2026-11-23T10:00:00Z","rows":` + tc.rows + `}`
+			s, result := decodeSQLLine([]byte(line))
+			if result != tc.want {
+				t.Fatalf("decode result = %v, want %v", result, tc.want)
+			}
+			if result != sqlLineOK {
+				return
+			}
+			if tc.kind == "qhash" {
+				if len(s.QHashes) != 1 || s.QHashes[0].PlanHash != tc.plan {
+					t.Fatalf("queries = %+v", s.QHashes)
+				}
+			} else if len(s.Health) != 1 || !s.Health[0].T.Equal(sqlT0.Add(-time.Second)) {
+				t.Fatalf("events = %+v", s.Health)
+			}
+		})
+	}
+}
+
 func TestSQLFileNameMatchesTheWriter(t *testing.T) {
 	for _, tm := range []time.Time{sqlT0, sqlT0.Add(37 * time.Minute), time.Date(2026, 1, 2, 23, 59, 0, 0, time.UTC)} {
 		want := filepath.Base(bbsql.SamplePath("x", tm))
@@ -553,7 +587,7 @@ func TestDecodeSQLLineHealthRefusesWhatTheWriterNeverWrites(t *testing.T) {
 var pendingExtraKinds = map[string]bool{
 	"agdetail": true, "conns": true, "facts": true, "factscfg": true, "factsdb": true,
 	"grants": true, "latches": true, "mem": true, "memclerks": true, "pendingio": true,
-	"perfctr": true, "qhash": true, "rg": true, "trans": true, "workers": true,
+	"perfctr": true, "rg": true, "trans": true, "workers": true,
 }
 
 // Every kind the writer's extra registry holds either has a SampleKinds entry AND a decoder,

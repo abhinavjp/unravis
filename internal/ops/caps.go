@@ -108,6 +108,16 @@ func NewBudget(now func() time.Time, lower Lowered) *Budget {
 // MaxGroupsAllowed is the number of groups one call may read (the cap, or a lower flag value).
 func (b *Budget) MaxGroupsAllowed() int { return b.maxGroups }
 
+// LowerRows lowers the row cap to n for a verb whose own answer is bounded below the call cap (ops case list: 200). It only lowers: a
+// value that is not above zero, or not below the cap in force, changes nothing, so it can never raise the cap or undo a lower --max-rows.
+func (b *Budget) LowerRows(n int) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if n > 0 && n < b.maxRows {
+		b.maxRows = n
+	}
+}
+
 // Wall is the length of the wall-time guard.
 func (b *Budget) Wall() time.Duration { return b.wall }
 

@@ -107,7 +107,7 @@ Names ending in * are required. Start with audit_get_guide, then audit_list_sour
   Show one case by id: made and closed times in UTC, size, imports, how many environments and source tags, and its history (made, closed, reopened and so on). A case whose own key is locked answers locked and no data. example: {"id":"aaaaaaaaaaaaaaaaaaaaaaaaab"}
   limits: the newest 100 history lines (truncated when older ones are left out); at most 30 Cases calls a minute, one at a time. refuses: case keys, key endings, folder paths, archive files, ledger text, import content, retry lists and query text
 
-## Command line (44 commands)
+## Command line (46 commands)
 unravis.exe in the bin folder of the install (it is on the PATH after setup) is the command line; the app itself is the unravis.exe one folder up. Add -o json for data, -o jsonl for long lists, --request FILE for a whole request as JSON. Most commands talk to the running app.
 - unravis app start --headless - Start the app with no window, for the command line and the shell to use [changes: starts the app with no window, for this Windows user]
 - unravis app status - Say whether the app runs and what it is
@@ -143,9 +143,7 @@ unravis.exe in the bin folder of the install (it is on the PATH after setup) is 
 - unravis connections list [--kind KIND] - The saved database connections of the Blackbox, by name, host, port and user (a live read) [needs: app, blackbox]
 - unravis connections save - Not available here: a connection holds a password, so it is saved in the Unravis app
 - unravis doctor - Check this command line and its link to the running app
-- unravis ops blackbox - Read this server's Blackbox recording for a UTC window: samples, gaps, events or a summary (one JSON answer, read only)
-- unravis ops coverage - Say what this server's Blackbox has recorded in a UTC window, per data type, with gaps and staleness (one JSON answer, read only)
-- unravis ops version - Say which ops reader this is: its version, fixed caps, load limits and verbs
+- unravis ops <verb> - the one-shot read-only reader that Salt runs on a server, one JSON answer each, a UTC --from and --to for the data verbs. Verbs: blackbox, case list, case show ID, coverage, version. Run unravis ops <verb> --help, or run unravis capabilities
 - unravis schema [operation] - List the operations, or describe one (its input, output and errors)
 - unravis servers browse --id ID --dir PATH [--machine NAME] - The files of a saved folder, or a folder inside one, on a server (a live read) [needs: app, servers]
 - unravis servers list - The servers saved in the Servers screen, how each is reached and its folders (a local read) [needs: app, servers]

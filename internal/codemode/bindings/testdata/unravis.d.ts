@@ -1,4 +1,4 @@
-// schema_sha256: 343f1701af0b77a8e81757ff4c08115c04e2400a47bfe4ca3dccccce1d291e95
+// schema_sha256: cc023c931019490262af7f7b248221a4584328b118d3c4c9dba01098b8a0fc23
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -1633,11 +1633,13 @@ declare namespace unravis {
      * Groups to return. iisLog is the IIS request log read as numbers per site (W3SVC<id> folder):
      * requests, 4xx and 5xx counts, requests slower than 1, 5 and 30 seconds, 95th and 99th percentile and
      * slowest time taken in ms, log lines not readable and log bytes not read yet, where the recorder has
-     * it; counts cover one sample window (see the iisLog.coverSec line), never a single request. processes
+     * it; counts cover one sample window (see the iisLog.coverSec line), never a single request. Use
+     * sqlDmv.health for deadlocks by event time or sqlDmv.qhash for the five busiest query and plan pairs
+     * by CPU. The query fingerprint precedes the optional plan fingerprint in each series key. processes
      * adds the per-process lists.
      * [minItems 1, maxItems 4, unique items]
      */
-    groups: ("host" | "http" | "iis" | "iisLog" | "diskCpu" | "sqlHost" | "sqlDmv" | "clr" | "proc10" | "procIO" | "events" | "tcp" | "aspnet" | "memPressure" | "vm" | "dumps" | "processes")[];
+    groups: ("host" | "http" | "iis" | "iisLog" | "diskCpu" | "sqlHost" | "sqlDmv" | "clr" | "proc10" | "procIO" | "events" | "tcp" | "aspnet" | "memPressure" | "vm" | "dumps" | "processes" | "sqlDmv.health" | "sqlDmv.qhash")[];
     /**
      * Host name of the Blackbox as blackbox_get_status shows it in name (the same as the Salt minion id),
      * matched ignoring case. Give exactly one of id or host. An unknown or ambiguous name is an error that
