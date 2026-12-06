@@ -1,0 +1,101 @@
+{
+  "schema": 1,
+  "item": "ops-lint-windows-1796587639",
+  "title": "Lint: Windows-only findings in the ops files (errcheck, gosec, nolintlint)",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-06T20:32:15.873Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-06T20:32:15.873Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-06T20:32:15.873Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-06T20:32:15.873Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-06T20:32:15.873Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [],
+      "updatedAt": "2026-12-06T20:32:15.873Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-06T20:32:15.873Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-06T20:32:15.873Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-06T20:32:15.873Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Lint: Windows-only findings in the ops files (errcheck, gosec, nolintlint)"
+    },
+    {
+      "at": "2026-12-06T20:32:15.873Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-06T20:32:15.873Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-06T20:32:15.873Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-06T20:32:15.873Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-06T20:32:15.873Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-06T20:32:15.873Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/ops-lint-windows-1796587639\",\"thread\":null,\"backlog\":[]}"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/ops-lint-windows-1796587639",
+    "thread": null,
+    "backlog": []
+  }
+}
