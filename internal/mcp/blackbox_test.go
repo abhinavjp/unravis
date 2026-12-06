@@ -37,6 +37,7 @@ type bbFake struct {
 	// what the series answer carries
 	nLines     int
 	lineGroup  string
+	sqlKeys    []string
 	procName   string
 	dumpName   string
 	markerKind string
@@ -107,6 +108,9 @@ func (f *bbFake) series() map[string]any {
 			key = f.lineGroup + "." + key
 		}
 		lines = append(lines, map[string]any{"key": key, "group": f.lineGroup, "label": key, "unit": "pct", "points": [][]float64{{1.7e12, 1, 0, 2}}})
+	}
+	for _, key := range f.sqlKeys {
+		lines = append(lines, map[string]any{"key": key, "group": "sqlDmv", "points": [][]float64{{1.7e12, 1, 0, 2}}})
 	}
 	return map[string]any{
 		"start": "2026-12-01T10:00:00Z", "end": "2026-12-01T11:00:00Z", "bucketSeconds": 60, "intervalSeconds": 10, "samples": 360,
@@ -401,6 +405,24 @@ func TestBBGroupsAreTheRealSeriesGroups(t *testing.T) {
 	real := []string{"host", "http", "iis", "diskCpu", "sqlHost", "sqlDmv", "clr", "proc10", "procIO", "events", "tcp", "aspnet", "memPressure", "vm", "dumps"}
 	if got := strings.Join(bbSeriesGroupNames, ","); got != strings.Join(real, ",")+",processes" {
 		t.Errorf("groups: %s", got)
+	}
+}
+
+func TestBBSQLSeriesSelectorsReachLinesAfterOtherSQLMetrics(t *testing.T) {
+	f := newBBFake(t)
+	f.nLines, f.lineGroup = 60, "sqlDmv"
+	f.sqlKeys = []string{"sqlDmv.health.deadlocks", "sqlDmv.qhash.0x0011223344556677.0xFFEEDDCCBBAA9988.qCpuUs"}
+	for i, selector := range []string{"sqlDmv.health", "sqlDmv.qhash"} {
+		b := f.bridge()
+		res, err := b.call(context.Background(), "blackbox_get_series", bbSeriesArgs(map[string]any{"groups": []string{selector}}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := bbRoundTrip(t, res)
+		lines := out["lines"].([]any)
+		if len(lines) != 1 || lines[0].(map[string]any)["key"] != f.sqlKeys[i] || out["truncated"] != false {
+			t.Fatalf("%s returned %v, truncated=%v", selector, lines, out["truncated"])
+		}
 	}
 }
 

@@ -1,4 +1,4 @@
-// schema_sha256: 7a8b9fa0f0f89419758eaa8dbd812bdcdd1b7609c906323ca3349dda461bd669
+// schema_sha256: 9b5e9fd9b27bfcf3b4437304488f353d93a33261c3e5895f3f8f72bab9211356
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -1508,10 +1508,12 @@ declare namespace unravis {
      */
     end: string;
     /**
-     * Groups to return; processes adds the per-process lists
+     * Groups to return. Use sqlDmv.health for deadlocks by event time or sqlDmv.qhash for the five busiest
+     * query and plan pairs by CPU. The query fingerprint precedes the optional plan fingerprint in each
+     * series key. processes adds the per-process lists.
      * [minItems 1, maxItems 4, unique items]
      */
-    groups: ("host" | "http" | "iis" | "diskCpu" | "sqlHost" | "sqlDmv" | "clr" | "proc10" | "procIO" | "events" | "tcp" | "aspnet" | "memPressure" | "vm" | "dumps" | "processes")[];
+    groups: ("host" | "http" | "iis" | "diskCpu" | "sqlHost" | "sqlDmv" | "clr" | "proc10" | "procIO" | "events" | "tcp" | "aspnet" | "memPressure" | "vm" | "dumps" | "processes" | "sqlDmv.health" | "sqlDmv.qhash")[];
     /**
      * Host name of the Blackbox as blackbox_get_status shows it in name (the same as the Salt minion id),
      * matched ignoring case. Give exactly one of id or host. An unknown or ambiguous name is an error that

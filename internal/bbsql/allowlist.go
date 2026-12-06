@@ -317,6 +317,9 @@ var lintBannedColumns = []string{
 	"sql_text", "dm_exec_sql_text", "query_plan", "input_buffer", "_handle",
 	"statement_", "resource_description", "program_name", "host_name", "login",
 	"physical_name", "master_files", "availability_replicas",
+	// BL-810: the event file function returns whole event bodies (query text,
+	// logins, host names) in event_data. No statement may name it.
+	"event_data",
 }
 
 // lintApprovedFrom are the ONLY sources a statement may read, rendered in the
@@ -403,6 +406,11 @@ func lintStatementFrags(id, text string, frags []string) error {
 		}
 		sql = strings.Replace(sql, lintHealthDerived, lintHealthDerivedWord, 1)
 	}
+	// The file function can return full event bodies and accept arbitrary file
+	// paths. Only the exact reviewed projection, wildcard and filter may use it.
+	if id == lintDeadlocksID && text != stmtDeadlocks {
+		return fmt.Errorf("%s must equal the reviewed statement exactly", lintDeadlocksID)
+	}
 	scan := text
 	for _, f := range frags {
 		if !strings.Contains(scan, f) {
@@ -483,6 +491,9 @@ func lintStatementFrags(id, text string, frags []string) error {
 		src := renderTokens(toks[from+1 : end])
 		if strings.Contains(src, lintHealthDerivedWord) && id != lintHealthID {
 			return fmt.Errorf("the ring buffer source is reviewed for %s only", lintHealthID)
+		}
+		if src == deadlockSource && id != lintDeadlocksID {
+			return fmt.Errorf("the event file source is reviewed for %s only", lintDeadlocksID)
 		}
 		if !lintApprovedFrom[src] {
 			return fmt.Errorf("unapproved source %q", src)

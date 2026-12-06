@@ -42,15 +42,15 @@ test('BBCK-1 fixture: four areas, unique ids, groups and needs point at things t
   }
 });
 
-test('BBCK-1 fixture: SQL has 7 always-on checks, 13 Windows counters, 14 extra rows covering the 16 extras, Heaviest queries and its text', () => {
+test('BBCK-1 fixture: SQL has 7 always-on checks, 13 Windows counters, 15 extra rows covering the 17 extras, Heaviest queries and its text', () => {
   assert.deepEqual(ids('sql', (i) => i.kind === 'always'), ['requests', 'waits', 'schedulers', 'semaphores', 'tempdb', 'filestats', 'ag']);
   assert.equal(counters.length, 13);
   assert.deepEqual(catalog.areas.sql.groups.map((g) => g.label), ['Windows counters', 'Waiting and blocking', 'Memory', 'Sessions and work', 'Disk and availability', 'Server facts', 'Heaviest queries']);
   const extras = items('sql').filter((i) => i.kind === 'check' && i.id !== 'qhash');
-  assert.equal(extras.length, 14);
+  assert.equal(extras.length, 15);
   const recorderIds = extras.flatMap((i) => i.recorderIds ?? [i.id]).sort();
-  assert.deepEqual(recorderIds, ['agdetail', 'conns', 'facts', 'factsdb', 'factscfg', 'grants', 'latches', 'locks', 'mem', 'memclerks', 'pendingio', 'perfctr', 'rg', 'trans', 'waiting', 'workers'].sort());
-  assert.equal(recorderIds.length, 16);
+  assert.deepEqual(recorderIds, ['agdetail', 'conns', 'deadlocks', 'facts', 'factsdb', 'factscfg', 'grants', 'latches', 'locks', 'mem', 'memclerks', 'pendingio', 'perfctr', 'rg', 'trans', 'waiting', 'workers'].sort());
+  assert.equal(recorderIds.length, 17);
   const qhash = items('sql').find((i) => i.id === 'qhash');
   const qtext = items('sql').find((i) => i.id === 'qtext');
   assert.equal(qhash.cost, 'Heavier');

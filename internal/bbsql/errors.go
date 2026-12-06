@@ -25,7 +25,19 @@ const (
 	CodeTooManyRights  = "too-many-rights"
 	CodeDiskLow        = "disk-low"
 	CodeFailed         = "failed"
+	CodeNotSupported   = "not-supported"
 )
+
+// fixedStatementQueryError handles the version-specific column binding before
+// the driver error is scrubbed. SQL Server 2016 and earlier lack timestamp_utc.
+func fixedStatementQueryError(ctx context.Context, text string, err error) error {
+	var se mssql.Error
+	if text == stmtDeadlocks && ctx.Err() == nil && errors.As(err, &se) && se.Number == 207 &&
+		strings.Contains(strings.ToLower(se.Message), "'timestamp_utc'") {
+		return &Error{CodeNotSupported, "Deadlock event timestamps are not supported on this SQL Server version."}
+	}
+	return fixedQueryError(ctx, err)
+}
 
 // classified returns the fixed sentence for a code; nothing is built from
 // driver text.
@@ -158,6 +170,7 @@ var reasonByCode = map[string]string{
 	CodeLoginUnreadable: ReasonOther,
 	CodeDiskUnreadable:  ReasonOther,
 	CodeWriteFailed:     ReasonOther,
+	CodeNotSupported:    ReasonOther,
 }
 
 // ReasonOf turns any failure into one reason word. connectPhase is true only

@@ -61,7 +61,7 @@ type bbSeriesLine struct {
 	Key    string          `json:"key"`   // for example "memCommit" or "sqlHost.SQLEXPRESS.batchRequestsPerSec"
 	Group  string          `json:"group"` // "host" for the core measurements, else the group name
 	Label  string          `json:"label"`
-	Unit   string          `json:"unit"` // "pct", "bytes", "bytesPerSec", "ms", "sec", "perSec", "count"
+	Unit   string          `json:"unit"` // "pct", "bytes", "bytesPerSec", "us", "ms", "sec", "perSec", "count"
 	Points []bbSeriesPoint `json:"points"`
 	// M4, when set (Shape "m4"), is what the answer carries as "points" instead.
 	M4     []bbSeriesPointM4 `json:"-"`
@@ -369,6 +369,8 @@ func bbSeriesUnit(key string) string {
 		return "pct"
 	case "maxQueueItemAge":
 		return "ms"
+	case "qCpuUs", "qElapsedUs", "qCpuUsCum", "qElapsedUsCum":
+		return "us"
 	case "pageLifeExpectancy", "elapsedSec", "lagSec", "uptimeSec":
 		return "sec"
 	}
