@@ -143,6 +143,11 @@ export async function configureBuilt(page, fixture, url) {
     if (wholeForm && /wrong|bad/i.test((body.password ?? '') + ' ' + (body.username ?? ''))) {
       return route.fulfill({ json: { kind: body.kind, tookMs: 5, nextStep: { label: '', action: '' }, ok: false, reasonCode: 'login_refused', plain: plainOf('redis', 'login_refused') } });
     }
+    // The form's Test only and the check after Save read what the recorder holds (the login as it is): with no access and no fix run yet it still cannot read.
+    // The card's own Check connection and the access guide answer "Fixed"; only a check made from the open whole-connection form is refused here.
+    if (body.kind === 'sql' && body.thisPc && sqlDenied && !world.sent.includes('check:sql') && await page.locator('#f-srv').count() > 0) {
+      return route.fulfill({ json: { kind: 'sql', tookMs: 5, nextStep: { label: '', action: '' }, ok: false, reasonCode: 'permission_missing', plain: plainOf('sql', 'permission_missing') } });
+    }
     if (problem[body.kind] && !wholeForm) {
       world.sent.push('check:' + body.kind);
       const code = reasonOf(body.kind);
@@ -157,6 +162,8 @@ export async function configureBuilt(page, fixture, url) {
     if (route.request().method() === 'POST') {
       const body = route.request().postDataJSON() ?? {};
       sqlSet.value = body.mode === 'login' ? { windows: false, server: body.server ?? 'sql01', user: body.username ?? 'blackbox_reader' } : { windows: true };
+      // The server refuses to turn SQL on for a login that cannot read the health numbers (409, with the access report), and saves nothing.
+      if (sameDeniedLogin()) return route.fulfill({ status: 409, json: { ok: false, reason: 'access', error: 'This login is not ready for the Blackbox, so nothing was changed.', report: { reached: true, checks: [], ready: false, verdict: 'needs-grant', script: '-- grant', writableDatabases: 0 } } });
     }
     return route.fallback();
   });
@@ -177,7 +184,7 @@ export async function configureBuilt(page, fixture, url) {
     const pc = json.thisPc ?? json;
     const running = prob !== 'service' && (!many || diskFreed && started) && !stopped;
     // A passing "Check connection" means the recorder can now read, so its next reading is fine (it reads again every few seconds).
-    const sqlChanged = world.sent.includes('check:sql') && outcome === 'pass' || worksFor('sql') && world.sent.includes('sqlSetup');
+    const sqlChanged = world.sent.includes('check:sql') && outcome === 'pass' || worksFor('sql') && world.sent.includes('sqlSetup') && !sameDeniedLogin();
     const sqlOn = sqlChanged || fine && !sqlDenied;
     // "Another problem" after a check of the SQL login: the recorder now says there is no such login (the prototype's "No login").
     const sqlNoLogin = sqlDenied && !sqlChanged && outcome === 'other' && world.sent.includes('check:sql');

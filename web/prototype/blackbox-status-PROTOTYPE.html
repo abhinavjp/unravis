@@ -644,6 +644,7 @@ function pEdited(id) {
   const d = pDraft(id), pk = pPick(id, d), b = document.getElementById('cap-based');
   if (b) b.innerHTML = pSay(id, d, pk);
   document.querySelectorAll('input[name="cp"]').forEach((r) => { r.checked = r.value === pk; });
+  ui.tie = null; document.querySelectorAll('#cap-body .tie-note').forEach((n) => n.remove());
   delete ui.capMsg[id]; pBarSync(id);
 }
 /* Returns true when it handled the event, so the Disk and Files cards keep their own widget. */
@@ -1360,7 +1361,7 @@ function submitForm(mode) {
   if (ui.busy) return;
   const c = cur(); if (!c) return;
   syncForm(); if (!validForm()) return;
-  const x = readForm(), r = classify(x), my = ++job, ep = epoch;
+  const x = readForm(), my = ++job, ep = epoch; let r = classify(x);
   ui.notice = ''; delete ui.checked[x.id];
   ui.busy = mode; ui.msg = null; paintMsg(); setBusy(true, mode);
   setTimeout(() => {
@@ -1493,7 +1494,7 @@ async function act(name, b) {
   else if (name === 'test') submitForm('test');
   else if (name === 'cap-save') { if (PNL[id]) pSave(id); else capSave(id); }
   else if (name === 'cap-discard') pDiscard(id);
-  else if (name === 'text-keep' || name === 'text-cancel') { const d = pDraft(id); if (name === 'text-keep') d.textOk = 1; else { d.ticks.qtext = 0; d.textOk = 0; } pRepaint(id, name === 'text-keep' ? '#p-size' : '[data-tick="qtext"]'); }
+  else if (name === 'text-keep' || name === 'text-cancel') { const d = pDraft(id); if (name === 'text-keep') d.textOk = 1; else { d.ticks.qtext = 0; d.textOk = 0; } pRepaint(id, name === 'text-keep' ? '#p-size' : '[data-tick="qtext"]', name === 'text-keep' && ui.tie && ui.tie.id === id ? { key: ui.tie.key, text: ui.tie.text } : null); }
   else if (name === 'ask-save') askSaveNow();
   else if (name === 'ask-discard') askDiscard();
   else if (name === 'ask-keep') askKeep();
