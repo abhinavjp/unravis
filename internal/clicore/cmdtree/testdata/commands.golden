@@ -39,6 +39,8 @@ unravis connections list | --kind string
 unravis connections save | 
 unravis connections | 
 unravis doctor | 
+unravis ops version | 
+unravis ops | 
 unravis schema | 
 unravis servers browse | --dir string, --id string, --machine string
 unravis servers list | 

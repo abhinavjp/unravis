@@ -85,6 +85,9 @@ var matrix = []Row{
 	{Op: "grant.approve", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "grant.revoke", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "blackbox.inspect", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
+	// OPS-R1: the one-shot reader of one server ("unravis ops", run by Salt as SYSTEM). It reads and prints; it changes nothing. Every ops verb is a
+	// read verb and no other surface is open to it (see TestOpsRowsAreReadVerbsAndClosedToOtherSurfaces). OPS-R5 opens MCP and Sandbox on purpose.
+	{Op: "ops.version", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
 	// BBM-1: the four read-only Blackbox tools (blackbox_get_status, blackbox_get_series, blackbox_get_events, blackbox_get_coverage) run on the unscoped MCP
 	// bridge: the stdio server of the person's own AI tool, Code Mode on that bridge, and (parity gap rows 33 to 35) the person's own
 	// command line ('unravis blackbox status | series | events | coverage'), which calls that same tool code on the owner's bridge. They are in no

@@ -234,6 +234,10 @@ var cmdDocs = map[string]cmdDoc{
 		Changes: "stops a headless app",
 		Refuses: []string{"an app that has a window: close it yourself"},
 	},
+	"ops version": {
+		Example: "unravis ops version -o json",
+		NoApp:   true,
+	},
 	"audit activity": {
 		Needs:   []string{"sources"},
 		Example: "unravis audit activity --source <source-id> --start 2026-12-01T09:00:00Z --end 2026-12-01T10:00:00Z -o json",
