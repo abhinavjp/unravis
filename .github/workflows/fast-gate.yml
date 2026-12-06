@@ -377,6 +377,7 @@ jobs:
           node tools/factory/watchdog/test-watchdog.mjs
           node tools/factory/matrix/test-matrix.mjs
           node tools/factory/matrix/check-matrix.mjs
+          node tools/factory/evidence/test-evidence.mjs
           node tools/factory/factory.mjs validate
           node tools/factory/factory.mjs ledger validate
           node tools/ci/test-backlog-reach.mjs
