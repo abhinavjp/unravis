@@ -308,7 +308,10 @@
     "servers browse": {"cli":"servers browse"},
     "servers list": {"cli":"servers list"},
     "servers plan": {"cli":"servers plan"},
-    "sources import-list": {"cli":"sources import-list", "internal":"CLI command sources import-list (op sources.import); listed so the completeness check finds the verb `sources import`."},
+    "sources ai-readable list": {"cli":"sources ai-readable list"},
+    "sources ai-readable mark": {"cli":"sources ai-readable mark"},
+    "sources ai-readable unmark": {"cli":"sources ai-readable unmark"},
+    "sources import-list": {"cli":"sources import-list","internal":"CLI command sources import-list (op sources.import); listed so the completeness check finds the verb `sources import`."},
     "sources list": {"cli":"sources list"},
     "version": {"cli":"version"}
   },

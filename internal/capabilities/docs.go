@@ -504,6 +504,23 @@ var cmdDocs = map[string]cmdDoc{
 		Example: "unravis sources list -o json",
 		Refuses: []string{"credentials and connection details: only labels and ids come back"},
 	},
+	"sources ai-readable list": {
+		Example: "unravis sources ai-readable list -o json",
+		Limits:  []string{"at most 64 marks; the saved links are listed by id and label only", "asks the key keeper of this PC; the person who signed in to Windows only (not SYSTEM or Salt)"},
+		Refuses: []string{"an address, user, password or any other saved sign-in detail (only id and label come back; the label is scrubbed and the answer is marked untrusted)"},
+	},
+	"sources ai-readable mark": {
+		Example: "unravis sources ai-readable mark --source 0a1b2c3d --database payroll --collection audit --ops analyze,requests -o json",
+		Changes: "marks one saved MongoDB link as readable by the AI reader (unravis ops live), for one database, one collection and the typed reads you list, in the key keeper's sealed policy (an earlier mark of the same link is replaced)",
+		Limits:  []string{"only an administrator in a signed-in Windows session: SYSTEM, Salt and a terminal that is not elevated are refused by the key keeper", "at most 64 marked links; the mark reads as unmarked when the saved link is saved again with other settings", "a person's command only: there is no MCP tool and no Code mode function for it, because it changes a security policy"},
+		Refuses: []string{"a password, secret, address or path (there is no option for them)", "a database or collection name that looks like an address or has a forbidden character", "an operation that is not one of the eight typed reads"},
+	},
+	"sources ai-readable unmark": {
+		Example: "unravis sources ai-readable unmark --source 0a1b2c3d -o json",
+		Changes: "takes the AI-readable mark away from one saved MongoDB link in the key keeper's sealed policy; the saved link itself is not changed",
+		Limits:  []string{"only an administrator in a signed-in Windows session: SYSTEM, Salt and a terminal that is not elevated are refused by the key keeper", "a link that was not marked is not an error", "a person's command only: there is no MCP tool and no Code mode function for it"},
+		Refuses: []string{"a password, secret, address or path (there is no option for them)"},
+	},
 	"sources import-list": {
 		Needs:   []string{"app", "saved_connection"},
 		Example: "unravis sources import-list --file sources.json --yes -o json",

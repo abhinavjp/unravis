@@ -12,6 +12,9 @@ const MaxLLMSLines = 175
 // opsUsagePrefix starts the usage of every verb of the ops reader.
 const opsUsagePrefix = "unravis ops "
 
+// aiReadableUsagePrefix starts the usage of every verb of the AI-readable mark.
+const aiReadableUsagePrefix = "unravis sources ai-readable "
+
 // LLMS renders the short text for an AI client (the llms.txt convention: a title, a one-line quote, then plain sections). It is made
 // from the manifest and nothing else, always with LF line ends.
 func LLMS(m Manifest) string {
@@ -61,9 +64,23 @@ func LLMS(m Manifest) string {
 			opsVerbs = append(opsVerbs, strings.TrimPrefix(c.Usage, opsUsagePrefix))
 		}
 	}
-	opsDone := false
+	// The AI-readable mark of a saved MongoDB link is the same: one line, because it is a person's own command (OPS-R4b-5B).
+	var aiVerbs []string
+	for _, c := range m.CLI.Commands {
+		if !c.Group && strings.HasPrefix(c.Usage, aiReadableUsagePrefix) {
+			aiVerbs = append(aiVerbs, strings.Fields(strings.TrimPrefix(c.Usage, aiReadableUsagePrefix))[0])
+		}
+	}
+	opsDone, aiDone := false, false
 	for _, c := range m.CLI.Commands {
 		if c.Group {
+			continue
+		}
+		if strings.HasPrefix(c.Usage, aiReadableUsagePrefix) {
+			if !aiDone {
+				aiDone = true
+				line("- unravis sources ai-readable <verb> - say which saved MongoDB links the AI reader (unravis ops live) may read: a person's command, run as administrator, not an AI tool; mark and unmark change the key keeper's policy [changes: the AI-readable mark of a saved link]. Verbs: %s. Run unravis sources ai-readable <verb> --help", strings.Join(aiVerbs, ", "))
+			}
 			continue
 		}
 		if strings.HasPrefix(c.Usage, opsUsagePrefix) {
