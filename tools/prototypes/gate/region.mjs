@@ -1,8 +1,8 @@
 // Picture check: each side is cropped to the region the snapshot says the screen occupies, so the page behind a dialog never counts.
 // Text boxes are masked and a vertical scroll offset is tolerated, so only changes outside the text count. Blocks (mean colour of 8x8 pixels) rather than pixels, so 1 px anti-aliasing noise cancels.
 
-// Placeholder, to be tuned: `blocks` is the number of changed 8x8 blocks a state may have. A gate may override it with gate.pictureLimit.
-export const pictureLimit = { blockDelta: 40, blocks: 4, band: 8, block: 8, maxShift: 480, pad: 2 };
+// `blocks` is the number of changed 8x8 blocks a state may have by default. A gate may override it with gate.pictureLimit, or per screen with gate.pictureLimitFor.
+export const pictureLimit = { blockDelta: 70, blocks: 2, band: 8, block: 8, maxShift: 480, pad: 2 };
 
 export function unionBox(regions, width, height) {
   let left = Infinity;
@@ -169,6 +169,6 @@ export function pictureFailure(result, limit = pictureLimit) {
   const at = result.changedBox;
   const where = at ? ', within the area x ' + at.x + ' y ' + at.y + ' w ' + at.width + ' h ' + at.height + ' of the prototype' : '';
   return { kind: 'picture', proto: null, built: null, severity: 'FAIL',
-    detail: result.changed + ' blocks of ' + result.blocks + 'x' + result.blocks + ' px outside the text differ (limit ' + limit.blocks + ')' + where +
+    detail: result.changed + ' blocks of ' + result.blocks + 'x' + result.blocks + ' px outside the text differ (limit ' + limit.blocks + ')' + (limit.measured ? ' (measured baseline for this screen)' : '') + where +
       (result.shift ? ', after allowing a scroll offset of ' + result.shift + ' px' : '') };
 }

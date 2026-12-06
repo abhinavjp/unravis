@@ -306,7 +306,7 @@ func savedMongoEnv(t *testing.T, store bbMongoSavedStore) (*bbEnv, *fakeSecretKe
 }
 
 func TestMongoSavedIDRefusesBeforeAnyHandover(t *testing.T) {
-	for name, uri := range map[string]string{
+	for name, uri := range map[string]string{ //nolint:gosec // fake connection strings the test checks never leak
 		"remote host":        "mongodb://db.example.test:27017",
 		"remote ip":          "mongodb://10.1.2.3:27017/?authSource=admin",
 		"srv":                "mongodb+srv://localhost",
@@ -316,7 +316,7 @@ func TestMongoSavedIDRefusesBeforeAnyHandover(t *testing.T) {
 		"remote second host": "mongodb://user@localhost:27017,10.1.2.3:27017/db",
 		"remote first host":  "mongodb://db.example.test:27017,localhost:27017",
 		"ipv6 loopback":      "mongodb://[::1]:27017",
-		"remote with user":   "mongodb://x:y@db.example.test:27017", //nolint:gosec // a fake connection string the test checks never leaks
+		"remote with user":   "mongodb://x:y@db.example.test:27017",
 		"empty host":         "mongodb://",
 	} {
 		t.Run(name, func(t *testing.T) {

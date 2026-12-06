@@ -468,7 +468,7 @@ func TestMongoCredentialRouteKeepsTheUserInTheRecordAndClearRemovesIt(t *testing
 	if got.MongoUser != plantedUser || got.MongoAuthDB != "admin" || got.MongoSavedAt != stamp(setupT0) {
 		t.Fatalf("record: %+v", got)
 	}
-	file, _ := os.ReadFile(path)
+	file, _ := os.ReadFile(path) //nolint:gosec // the test's own temp file
 	unsealed, _ := prot.Unprotect(file)
 	thisPC := r.e.get("/api/blackbox/this-pc")
 	var block bbThisPC

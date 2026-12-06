@@ -3,6 +3,7 @@ import { deviations } from './deviations.mjs';
 import { waitQuiet } from '../../gate/driver.mjs';
 
 export { deviations } from './deviations.mjs';
+export { pictureLimitFor } from './picture-baselines.mjs';
 export const slug = 'blackbox-status';
 export const protoPath = 'web/prototype/blackbox-status-PROTOTYPE.html';
 // Owner approval of the review scope: pairs opened and read versus states compared structurally only (set true only when nachi approves it).

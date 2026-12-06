@@ -1,0 +1,20 @@
+import { pictureLimit } from '../../gate/region.mjs';
+
+// Measured per-screen limits on the number of changed 8x8 blocks (blockDelta 70). The screenId has a short hash suffix, so each entry is a PREFIX.
+// To re-measure, see "picture-check" in docs/prototypes/PIPELINE.md.
+export const pictureBaselines = [
+  // Measured on 2026-12-06 over 206 known-good states: max 5 changed blocks (histogram 0:14 2:86 3:2 4:88 5:16).
+  ['recorder-form-recommended-process-list-iis-log-catalogue-ser', 5],
+  // Measured on 2026-12-06 over 67 known-good states: max 3 changed blocks.
+  ['redis', 3],
+  // Measured on 2026-12-06 over 58 known-good states: max 3 changed blocks.
+  ['mongodb', 3],
+  // Measured on 2026-12-06 over 32 known-good states: always exactly 3 changed blocks (a steady known difference; a seeded tick/chevron drift gives 6-7).
+  ['disk-space-form-all-drives-every-drive-in-this-pc-including', 3]
+];
+
+/** The limit for one screen: the default, with `blocks` replaced by the baseline of the first matching prefix. `measured` marks a screen with a baseline. */
+export function pictureLimitFor(screenId, base = pictureLimit) {
+  const found = pictureBaselines.find(([prefix]) => String(screenId ?? '').startsWith(prefix));
+  return found ? { ...base, blocks: found[1], measured: true } : { ...base, blocks: base.blocks };
+}

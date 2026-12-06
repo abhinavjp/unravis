@@ -154,7 +154,8 @@ export async function captureState(browser, gate, state, { theme, viewport }, di
   let picture = { checked: false, reason: deviations.length ? 'deviation' : 'not compared' };
   if (judge) {
     const { PNG } = images;
-    const limits = gate.pictureLimit ?? pictureLimit;
+    const base = gate.pictureLimit ?? pictureLimit;
+    const limits = gate.pictureLimitFor ? gate.pictureLimitFor(state.signature.screenId, base) : base;
     picture = pictureDifference({ PNG, protoImage: PNG.sync.read(proto.image), builtImage: PNG.sync.read(built.image),
       protoRegions: proto.snapshot.regions, builtRegions: built.snapshot.regions,
       protoText: proto.snapshot.textBoxes ?? [], builtText: built.snapshot.textBoxes ?? [], limit: limits });
