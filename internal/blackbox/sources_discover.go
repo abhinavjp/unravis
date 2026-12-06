@@ -285,6 +285,8 @@ type iisLogFile struct {
 	Directory string `xml:"directory,attr"`
 	Enabled   string `xml:"enabled,attr"`
 	Mode      string `xml:"centralLogFileMode,attr"`
+	Format    string `xml:"logFormat,attr"`
+	Period    string `xml:"period,attr"`
 }
 
 type iisCentral struct {
@@ -318,7 +320,10 @@ type iisSiteLog struct {
 	ID         string // the numeric site id, digits only
 	Name       string // the site's name in the configuration (the id when it has none)
 	Dir        string // <log directory>\W3SVC<id>
-	LoggingOff bool   // logFile enabled="false"
+	LoggingOff bool   // logFile enabled="false" (the site's own, else siteDefaults')
+	// DailyW3C says the site writes W3C logs rolled daily (logFormat W3C, period Daily: the IIS defaults, inherited from
+	// siteDefaults when the site does not say). Only those have u_exYYMMDD.log files.
+	DailyW3C bool
 }
 
 // iisLogLayout is what applicationHost.config says about where request logs go.
@@ -327,6 +332,10 @@ type iisLogLayout struct {
 	// folders, and Sites is empty.
 	Central *SourceEntry
 	Sites   []iisSiteLog
+	// Failed says the settings file could not be read or parsed (a sharing violation, a read mid-write, a bad document).
+	// The caller must not take the empty Sites as "IIS has no sites". A file that is not there is not a failure: IIS is
+	// not installed.
+	Failed bool
 }
 
 func iisSources(env SourcesEnv, getenv func(string) string, windir string) []SourceEntry {
@@ -349,21 +358,21 @@ func iisSources(env SourcesEnv, getenv func(string) string, windir string) []Sou
 }
 
 // iisLogLayoutOf reads applicationHost.config (at most maxIISConfigBytes) and says where the request logs are. It gives
-// the zero value when the file is missing or unreadable.
+// the zero value when the file is missing, and the zero value with Failed set when it is there but cannot be read or parsed.
 func iisLogLayoutOf(env SourcesEnv, getenv func(string) string, windir string) iisLogLayout {
 	if env.ReadFile == nil {
 		return iisLogLayout{}
 	}
 	data, err := env.ReadFile(windir+`\System32\inetsrv\config\applicationHost.config`, maxIISConfigBytes)
 	if err != nil || len(data) == 0 {
-		return iisLogLayout{}
+		return iisLogLayout{Failed: !errors.Is(err, fs.ErrNotExist)}
 	}
 	var cfg iisConfig
 	dec := xml.NewDecoder(strings.NewReader(string(data)))
 	// Take any declared encoding as it is; a wrong one shows as a parse error and gives no entries.
 	dec.CharsetReader = func(_ string, in io.Reader) (io.Reader, error) { return in, nil }
 	if err := dec.Decode(&cfg); err != nil {
-		return iisLogLayout{}
+		return iisLogLayout{Failed: true}
 	}
 
 	// %SystemDrive% falls back to the drive of windir.
@@ -429,9 +438,25 @@ func iisLogLayoutOf(env SourcesEnv, getenv func(string) string, windir string) i
 		if name == "" {
 			name = id
 		}
-		out = append(out, iisSiteLog{ID: id, Name: name, Dir: d, LoggingOff: strings.EqualFold(strings.TrimSpace(s.LogFile.Enabled), "false")})
+		out = append(out, iisSiteLog{
+			ID: id, Name: name, Dir: d,
+			LoggingOff: strings.EqualFold(logAttr(s.LogFile.Enabled, sites.Defaults.LogFile.Enabled, "true"), "false"),
+			DailyW3C: strings.EqualFold(logAttr(s.LogFile.Format, sites.Defaults.LogFile.Format, "W3C"), "W3C") &&
+				strings.EqualFold(logAttr(s.LogFile.Period, sites.Defaults.LogFile.Period, "Daily"), "Daily"),
+		})
 	}
 	return iisLogLayout{Sites: out}
+}
+
+// logAttr is a logFile attribute as IIS inherits it: the site's own value, else siteDefaults', else the IIS default.
+func logAttr(site, def, fallback string) string {
+	if v := strings.TrimSpace(site); v != "" {
+		return v
+	}
+	if v := strings.TrimSpace(def); v != "" {
+		return v
+	}
+	return fallback
 }
 
 func allDigits(s string) bool {

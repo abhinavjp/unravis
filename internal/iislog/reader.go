@@ -20,6 +20,10 @@ const (
 	// notice an in-place rewrite. The first lines of a W3C file hold the start
 	// time to the second, so two different files rarely share them.
 	IdentityBytes = 128
+	// layoutSearchBytes is the most a new cursor reads backward from the tail
+	// window to find the last #Fields: line of a large file. It is spent once,
+	// at attach (never again), and is counted in BytesRead of that round.
+	layoutSearchBytes = 1 << 20
 )
 
 type cursor struct {
@@ -37,6 +41,9 @@ type cursor struct {
 	head    [IdentityBytes]byte
 	headLen int
 
+	// unverified: no #Fields: line could be found for the file's current layout
+	// (the file is large and the declaration is out of reach). Requests count,
+	// time-taken does not, until a declaration is read or the file rolls over.
 	missing, unverified bool
 }
 
@@ -52,6 +59,7 @@ type Reader struct {
 	folder  string
 	started bool
 	capped  bool
+	opened  bool
 	current cursor
 	dailyDiscovery
 	buffer []byte
@@ -60,6 +68,9 @@ type Reader struct {
 	// beforeRestat is a test seam: it runs between the first look at a file
 	// that is being left for its successor and the second one.
 	beforeRestat func()
+	// midRead is a test seam: it runs while a log file is open, before its
+	// bytes are read.
+	midRead func()
 }
 
 // New creates a cursor for folder. It opens files on ReadRound.
@@ -86,9 +97,26 @@ func (r *Reader) Started() bool { return r.started }
 // not a cap.
 func (r *Reader) Capped() bool { return r.capped }
 
-// Close releases any in-progress directory enumeration. Log handles are
-// closed by ReadRound before it returns.
-func (r *Reader) Close() error { return r.closeScan() }
+// Attached says the cursor holds a log file of the folder (it attached to one,
+// or found one later) and that file has not disappeared. Counts only mean
+// something while it is true: a folder with no readable daily file, or one that
+// vanished after attach, has nothing to count (silence, never zeros).
+func (r *Reader) Attached() bool {
+	return r.started && r.current.name != "" && !r.current.missing
+}
+
+// Opened says the last ReadRound opened a log file. Counts from a round are real
+// only if it is true: when the open fails (a sharing violation, access denied)
+// the cursor does not move and nothing was counted, which is not the same as a
+// quiet site.
+func (r *Reader) Opened() bool { return r.opened }
+
+// Close forgets an unfinished directory listing. No handle is kept open between
+// rounds: log files and the folder are opened and closed inside ReadRound.
+func (r *Reader) Close() error {
+	r.resetScan()
+	return nil
+}
 
 // ReadRound reads up to RoundByteCap bytes. BehindBytes describes unread
 // bytes in the active file's size snapshot and the next discovered file, if
@@ -101,7 +129,7 @@ func (r *Reader) ReadRound() (Stats, error) { return r.ReadRoundCap(RoundByteCap
 // in-place rewrite is made on every round and is not counted in BytesRead.
 func (r *Reader) ReadRoundCap(limit uint64) (stats Stats, err error) {
 	r.limit = min(limit, RoundByteCap)
-	r.capped = false
+	r.capped, r.opened = false, false
 	defer func() {
 		if stats.BytesRead != 0 {
 			clear(r.buffer)
@@ -200,10 +228,11 @@ func (r *Reader) openLog(name string) (*os.File, os.FileInfo, error) {
 	if !entry.Mode().IsRegular() {
 		return nil, nil, os.ErrInvalid
 	}
-	f, err := os.Open(path)
+	f, err := openShared(path)
 	if err != nil {
 		return nil, nil, err
 	}
+	r.opened = true
 	info, err := f.Stat()
 	if err == nil && !info.Mode().IsRegular() {
 		err = os.ErrInvalid
@@ -239,8 +268,13 @@ func (r *Reader) attach(stats *Stats) error {
 }
 
 // Read only two small windows on a large pre-existing file. If the suffix
-// has a declaration, it supersedes the layout from the prefix. Otherwise a
-// declaration in the historical gap could have changed that layout.
+// has a declaration, it supersedes the layout from the prefix. Otherwise the
+// last declaration before the suffix is looked for backward, a bounded
+// distance (layoutSearchBytes), once. If that finds nothing and does not reach
+// the start of the file, a declaration in the historical gap could have changed
+// the layout from the prefix: the cursor then counts requests and status
+// classes from rows that validate but records no durations, and says so
+// (LayoutUnverified), until a declaration is read.
 func (r *Reader) probeLayout(f *os.File, c *cursor, size int64, stats *Stats) error {
 	length := size
 	if size > 2*probeBytes {
@@ -256,14 +290,27 @@ func (r *Reader) probeLayout(f *os.File, c *cursor, size int64, stats *Stats) er
 		if _, err := readAt(f, data, size-probeBytes, stats); err != nil {
 			return err
 		}
-		if first := bytes.IndexByte(data, '\n'); first >= 0 {
-			var declared bool
+		searchEnd := size - probeBytes
+		declared := false
+		first := bytes.IndexByte(data, '\n')
+		if first >= 0 {
 			partial, declared = c.scanDirectives(data[first+1:], false)
-			c.unverified = !declared
-		} else {
+			searchEnd += int64(first) + 1
+		}
+		if !declared {
+			// The search reuses the buffer that holds the partial last line, so
+			// only its length is used below. That line is shorter than
+			// maxLineBytes here (it lies inside the 16 KiB tail window), so it
+			// is never a directive too long to read.
+			verified, err := r.searchLayoutBackward(f, c, searchEnd, stats)
+			if err != nil {
+				return err
+			}
+			c.unverified = !verified
+		}
+		if first < 0 {
 			// The line crossing EOF began before the probe window.
 			c.discardTo, c.initialEOF = size, size
-			c.unverified = true
 			return nil
 		}
 	}
@@ -277,6 +324,64 @@ func (r *Reader) probeLayout(f *os.File, c *cursor, size int64, stats *Stats) er
 		}
 	}
 	return nil
+}
+
+// searchLayoutBackward looks for the last #Fields: line that ends at or before
+// end (a line start or an arbitrary byte), reading buffer-sized chunks
+// backward, at most layoutSearchBytes in all. If it finds one it becomes the
+// cursor's layout and verified is true. verified is also true when the search
+// reached the start of the file with nothing found (then the layout from the
+// prefix, already in the cursor, is the last one before the tail). It is false
+// only when the cap was hit first.
+func (r *Reader) searchLayoutBackward(f *os.File, c *cursor, end int64, stats *Stats) (verified bool, err error) {
+	floor := max(0, end-layoutSearchBytes)
+	for end > floor {
+		start := max(floor, end-int64(len(r.buffer)))
+		data := r.buffer[:end-start]
+		if _, err := readAt(f, data, start, stats); err != nil {
+			return false, err
+		}
+		body, next := data, start
+		if start != 0 {
+			// The first line of the chunk may have begun before it: leave it
+			// to the next chunk, which reads it whole.
+			if nl := bytes.IndexByte(data, '\n'); nl >= 0 && nl+1 < len(data) {
+				body, next = data[nl+1:], start+int64(nl)+1
+			} else {
+				body = nil // one line longer than the chunk
+			}
+		}
+		var found layout
+		var ok bool
+		for first := start == 0; len(body) != 0; first = false {
+			line, rest, complete := bytes.Cut(body, []byte{'\n'})
+			if !complete {
+				break // the start of a line that ends after this chunk
+			}
+			if first {
+				line = stripBOM(line)
+			}
+			if isFields(line) {
+				found, ok = layout{}, true
+				if len(line) <= maxLineBytes {
+					found = fieldLayout(bytes.TrimSuffix(line, []byte{'\r'}))
+				}
+			}
+			body = rest
+		}
+		if ok {
+			c.cols = found
+			return true, nil
+		}
+		if start == 0 {
+			return true, nil
+		}
+		if start == floor {
+			return false, nil
+		}
+		end = next
+	}
+	return floor == 0, nil
 }
 
 func (c *cursor) scanDirectives(data []byte, start bool) (partial []byte, declared bool) {
@@ -337,6 +442,9 @@ func (r *Reader) readOpened(f *os.File, info os.FileInfo, stats *Stats) (drained
 	}
 	c.file, c.missing = info, false
 	c.reportMarkers(stats)
+	if r.midRead != nil {
+		r.midRead()
+	}
 	if c.checkedTo < size {
 		err = r.tail(f, c, size, stats)
 	}
@@ -439,7 +547,7 @@ func (c *cursor) consumeLine(line []byte, stats *Stats) {
 		}
 		return
 	}
-	if !historical && (c.unverified || !c.cols.readRow(line, stats)) {
+	if !historical && !c.cols.readRowWith(line, stats, !c.unverified) {
 		stats.LinesSkipped++
 	}
 }

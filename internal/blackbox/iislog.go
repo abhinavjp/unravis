@@ -34,8 +34,9 @@ import (
 // busy or a read took long.
 //
 // Limits, said plainly:
-//   - Only daily W3C logs (IIS default, file names u_exYYMMDD.log). Hourly, weekly, size-based, NCSA, IIS-format and
-//     central logs are not read; the central modes make the group "not applicable" with a reason.
+//   - Only daily W3C logs (IIS default, file names u_exYYMMDD.log). Sites set to hourly, weekly, monthly, size-based, NCSA,
+//     IIS-format or custom logging (logFormat and period in applicationHost.config, inherited from siteDefaults) are left
+//     out of the folder list without a row, and the central modes make the group "not applicable" with a reason.
 //   - Cursors live in memory. After a recorder restart each folder attaches at the end of its newest file: requests
 //     written while the recorder was down are NOT counted, and the first row after the restart says "reset" and carries
 //     no counts. A folder that appears later attaches the same way.
@@ -44,7 +45,13 @@ import (
 //     counts (the cursor has already moved).
 //   - At most iisLogMaxSites sites are read (the lowest site ids that have logging on). The others are counted in
 //     "omitted" and not read.
-//   - A site with logging off, or no log folder yet, has no row (silence, never a row of zeros).
+//   - A site with logging off, no log folder yet, or no readable daily file in it has no row (silence, never a row of zeros);
+//     counts are written only while the cursor holds a file. A file or folder that disappears after attach gives one
+//     "reset" row with no counts, then silence.
+//   - A read of applicationHost.config that fails (sharing violation, read mid-write, bad document) keeps the folders and
+//     cursors in use and asks again after iisLogChangeRefreshMin; only a successful read that lists no site drops them.
+//   - A big log whose #Fields: line is out of reach of the one-time attach search (1 MiB back from the tail) counts requests
+//     and status classes but no durations, with the "layoutUnverified" flag, until a #Fields: line is read.
 
 func init() { RegisterGroup("iisLog", true, newIISLogGroup) }
 
@@ -64,11 +71,11 @@ const (
 
 // Row flags (a fixed set of words).
 const (
-	IISLogFlagReset      = "reset"       // no counts: the cursor attached here (a restart, a new folder) or the file was replaced
-	IISLogFlagRollover   = "rollover"    // the reader moved on to the next day's file
-	IISLogFlagNoTime     = "noTimeTaken" // the log has no time-taken column, so there are counts but no durations
-	IISLogFlagUnverified = "layoutUnverified"
-	IISLogFlagBehind     = "behind" // a backlog: the byte cap stopped the read, the rest comes next round
+	IISLogFlagReset      = "reset"            // no counts: the cursor attached here (a restart, a new folder) or the file was replaced
+	IISLogFlagRollover   = "rollover"         // the reader moved on to the next day's file
+	IISLogFlagNoTime     = "noTimeTaken"      // the log has no time-taken column, so there are counts but no durations
+	IISLogFlagUnverified = "layoutUnverified" // requests and status counted, no durations: the layout could not be proved
+	IISLogFlagBehind     = "behind"           // a backlog: the byte cap stopped the read, the rest comes next round
 	IISLogFlagUnreadable = "unreadable"
 )
 
@@ -138,6 +145,9 @@ type IISLogSiteDir struct {
 type IISLogDiscovery struct {
 	Sites []IISLogSiteDir
 	Why   string
+	// Failed says the settings could not be read just now (not that IIS has no sites). The group then keeps the folders
+	// it already reads, with their cursors, and asks again soon.
+	Failed bool
 }
 
 // iisLogSitesDefault is the production source of the folder list: applicationHost.config as the sources manifest reads it.
@@ -150,19 +160,31 @@ func DiscoverIISLogSites(env SourcesEnv) IISLogDiscovery {
 	getenv := sourcesGetenv(env)
 	layout := iisLogLayoutOf(env, getenv, sourcesWindir(getenv))
 	switch {
+	case layout.Failed:
+		return IISLogDiscovery{Failed: true, Why: "the IIS settings could not be read just now"}
 	case layout.Central != nil:
 		return IISLogDiscovery{Why: "IIS writes one central log for all sites; only per-site daily logs are read"}
 	case len(layout.Sites) == 0:
 		return IISLogDiscovery{Why: "no IIS sites here (IIS is not installed, or this account cannot read its settings)"}
 	}
+	// A site with logging off, or one that does not write daily W3C files (hourly, weekly, size-based, NCSA, IIS-format
+	// or custom), is left out without a row: its folder has no u_exYYMMDD.log to read, and silence is the honest answer.
 	var out []IISLogSiteDir
+	var off, other int
 	for _, s := range layout.Sites {
-		if s.LoggingOff {
-			continue
+		switch {
+		case s.LoggingOff:
+			off++
+		case !s.DailyW3C:
+			other++
+		default:
+			out = append(out, IISLogSiteDir{ID: s.ID, Name: s.Name, Dir: s.Dir})
 		}
-		out = append(out, IISLogSiteDir{ID: s.ID, Name: s.Name, Dir: s.Dir})
 	}
 	if len(out) == 0 {
+		if other > 0 {
+			return IISLogDiscovery{Why: "no IIS site writes daily W3C logs (hourly, weekly, size-based, NCSA and IIS-format logs are not read)"}
+		}
 		return IISLogDiscovery{Why: "IIS logging is switched off for every site"}
 	}
 	sort.SliceStable(out, func(i, j int) bool {
@@ -192,11 +214,17 @@ type iisLogGroup struct {
 	folders  []*iisLogFolder
 	omitted  uint32
 	listedAt time.Time
+	// retryAt is when to ask again after a failed read of the settings (zero when the last read worked). Until then
+	// neither the refresh period nor a process-set change causes another read.
+	retryAt  time.Time
 	lastRead time.Time
 	start    int
 	stats    []iislog.Stats
 	started  []bool
-	errs     []error
+	opened   []bool
+	// beforeRead is a test seam: it sees every folder read and its byte limit.
+	beforeRead func(i int, limit uint64)
+	errs       []error
 }
 
 func newIISLogGroup(d GroupDeps) (Group, error) {
@@ -223,6 +251,9 @@ func (g *iisLogGroup) Optional() bool { return true }
 // apply keeps the readers of folders that are still listed (their cursors stay), starts a reader for a new folder
 // and closes the readers of folders that are gone.
 func (g *iisLogGroup) apply(disc IISLogDiscovery) {
+	if disc.Failed {
+		return // the settings could not be read: keep what is being read, with its cursors
+	}
 	old := make(map[string]*iisLogFolder, len(g.folders))
 	for _, f := range g.folders {
 		old[strings.ToLower(f.dir)] = f
@@ -257,6 +288,7 @@ func (g *iisLogGroup) apply(disc IISLogDiscovery) {
 	g.folders = folders
 	g.stats = make([]iislog.Stats, len(folders))
 	g.started = make([]bool, len(folders))
+	g.opened = make([]bool, len(folders))
 	g.errs = make([]error, len(folders))
 	g.start = 0
 }
@@ -295,6 +327,10 @@ func (g *iisLogGroup) refreshDue(now time.Time) bool {
 		g.listedAt = now // the factory has just listed them
 		return false
 	}
+	if !g.retryAt.IsZero() {
+		// The last read of the settings failed: ask again at retryAt, never sooner (and, if the clock stepped back, at once).
+		return !now.Before(g.retryAt) || now.Before(g.retryAt.Add(-iisLogChangeRefreshMin))
+	}
 	since := now.Sub(g.listedAt)
 	switch {
 	case since < 0 || since >= iisLogRefreshEvery:
@@ -307,8 +343,13 @@ func (g *iisLogGroup) refreshDue(now time.Time) bool {
 
 func (g *iisLogGroup) Collect(now time.Time, dt float64) (any, error) {
 	if g.refreshDue(now) {
-		g.apply(g.list())
-		g.listedAt = now
+		disc := g.list()
+		g.apply(disc)
+		g.listedAt, g.retryAt = now, time.Time{}
+		if disc.Failed {
+			// A read that failed is asked again at the shorter change cadence, not left for the whole refresh period.
+			g.retryAt = now.Add(iisLogChangeRefreshMin)
+		}
 	}
 	n := len(g.folders)
 	if n == 0 {
@@ -323,7 +364,11 @@ func (g *iisLogGroup) Collect(now time.Time, dt float64) (any, error) {
 	for k := 0; k < n; k++ {
 		i := (g.start + k) % n
 		started[i] = g.folders[i].rd.Started()
+		if g.beforeRead != nil {
+			g.beforeRead(i, share)
+		}
 		g.stats[i], errs[i] = g.folders[i].rd.ReadRoundCap(share)
+		g.opened[i] = g.folders[i].rd.Opened()
 		used += g.stats[i].BytesRead
 	}
 	g.start = (g.start + 1) % n
@@ -337,7 +382,14 @@ func (g *iisLogGroup) Collect(now time.Time, dt float64) (any, error) {
 		}
 		for j, i := range capped {
 			extra := min(left/uint64(len(capped)-j), uint64(iislog.RoundByteCap)-min(g.stats[i].BytesRead, iislog.RoundByteCap))
+			if extra == 0 {
+				continue // nothing to give this folder: no second look at it
+			}
+			if g.beforeRead != nil {
+				g.beforeRead(i, extra)
+			}
 			more, err := g.folders[i].rd.ReadRoundCap(extra)
+			g.opened[i] = g.opened[i] || g.folders[i].rd.Opened()
 			g.stats[i].Add(more)
 			errs[i] = err
 			left -= min(left, more.BytesRead)
@@ -356,7 +408,7 @@ func (g *iisLogGroup) Collect(now time.Time, dt float64) (any, error) {
 		if capped {
 			out.ReadCapped = true
 		}
-		row, ok := iisLogRow(f, g.stats[k], started[k], f.rd.Started(), capped, errs[k])
+		row, ok := iisLogRow(f, g.stats[k], started[k], f.rd.Started(), f.rd.Attached() && g.opened[k], capped, errs[k])
 		if ok {
 			rows = append(rows, row)
 		}
@@ -369,8 +421,10 @@ func (g *iisLogGroup) Collect(now time.Time, dt float64) (any, error) {
 }
 
 // iisLogRow turns one folder's round into a row. ok is false when there is nothing to say about the folder (it does not
-// exist yet, or the cursor is still finding its file).
-func iisLogRow(f *iisLogFolder, st iislog.Stats, wasStarted, isStarted, capped bool, err error) (IISLogSite, bool) {
+// exist yet, it has no daily log file to read, or the cursor is still finding its file). Counts are written only while the
+// cursor holds a file and opened it this round (attached): a folder with no readable file, or one that vanished after attach, is silence or a flag,
+// never a row of zeros.
+func iisLogRow(f *iisLogFolder, st iislog.Stats, wasStarted, isStarted, attached, capped bool, err error) (IISLogSite, bool) {
 	row := IISLogSite{Name: f.key, SiteName: f.name, BehindBytes: st.BehindBytes}
 	var flags []string
 	if err != nil {
@@ -381,12 +435,15 @@ func iisLogRow(f *iisLogFolder, st iislog.Stats, wasStarted, isStarted, capped b
 			flags = append(flags, IISLogFlagUnreadable)
 		}
 	}
-	if !wasStarted {
+	switch {
+	case !attached:
+		// Nothing to read from: no counts. A file that disappeared says so once through the reader's own reset marker below.
+	case !wasStarted:
 		// The round that attaches counts nothing: it is a reset, not a zero.
 		if isStarted {
 			flags = append(flags, IISLogFlagReset)
 		}
-	} else {
+	default:
 		row.IISLogCounts = &IISLogCounts{
 			Requests: st.Requests, Status2xx: st.Status2xx, Status3xx: st.Status3xx, Status4xx: st.Status4xx, Status5xx: st.Status5xx,
 			Status500: st.Status500, Status502: st.Status502, Status503: st.Status503, Status504: st.Status504,

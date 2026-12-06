@@ -258,21 +258,120 @@ func TestLayoutProbeAndEmptyFolder(t *testing.T) {
 			t.Fatalf("active layout: %+v", got)
 		}
 	})
-	t.Run("unverified history is marked", func(t *testing.T) {
+	t.Run("directive early and none in the tail is found by looking back", func(t *testing.T) {
 		folder := t.TempDir()
 		path := putLog(t, folder, dayOne, header+strings.Repeat(goodRow, 5000))
 		r := newTestReader(t, folder)
-		if got := round(t, r); got.Markers != LayoutUnverified || got.BytesRead != 2*probeBytes {
-			t.Fatalf("bounded probe: %+v", got)
+		// The whole file is within reach of the backward search, which ends at
+		// the start of the file: the layout from the prefix is the last one.
+		if got := round(t, r); got.Markers != 0 || got.BytesRead <= 2*probeBytes || got.BytesRead > 2*probeBytes+layoutSearchBytes {
+			t.Fatalf("attach: %+v", got)
 		}
-		// The skipped historical span may have moved a private numeric
-		// column into the old duration position. Wait for a known layout.
-		appendLog(t, path, "2026-12-06 01:02:03 200 123456789\n"+header+goodRow)
-		if got := round(t, r); got.Markers != LayoutUnverified || got.TimedRequests != 1 || got.LinesSkipped != 1 || got.MaxMs != 30 {
-			t.Fatalf("observed layout: %+v", got)
+		appendLog(t, path, goodRow)
+		if got := round(t, r); got.Requests != 1 || got.TimedRequests != 1 || got.MaxMs != 30 || got.LinesSkipped != 0 || got.Markers != 0 {
+			t.Fatalf("verified layout counts durations: %+v", got)
 		}
-		if got := round(t, r); got != (Stats{}) {
-			t.Fatalf("layout marker should clear: %+v", got)
+	})
+	t.Run("the last directive before the tail wins over the first one", func(t *testing.T) {
+		const second = "#Fields: date time sc-status\r\n"
+		const secondRow = "2026-12-06 01:02:03 503\r\n"
+		folder := t.TempDir()
+		path := putLog(t, folder, dayOne, header+strings.Repeat(goodRow, 3000)+second+strings.Repeat(secondRow, 3000))
+		r := newTestReader(t, folder)
+		if got := round(t, r); got.Markers != NoTimeTaken {
+			t.Fatalf("attach should have found the later layout: %+v", got)
+		}
+		appendLog(t, path, secondRow)
+		if got := round(t, r); got.Requests != 1 || got.Status503 != 1 || got.TimedRequests != 0 || got.LinesSkipped != 0 || got.Markers != NoTimeTaken {
+			t.Fatalf("later layout: %+v", got)
+		}
+	})
+	t.Run("a directive that straddles a search chunk is still found", func(t *testing.T) {
+		const second = "#Fields: date time sc-status\r\n"
+		const secondRow = "2026-12-06 01:02:03 503\r\n"
+		// The directive lands about one chunk before the tail window, and a
+		// padding comment after it moves it earlier by one byte per step, so it
+		// crosses the edge of the first chunk (inside, straddling, before).
+		after := (probeBytes+bufferBytes)/len(secondRow) - 2
+		for pad := 0; pad < 100; pad++ {
+			folder := t.TempDir()
+			payload := header + strings.Repeat(goodRow, 2000) + second + "#" + strings.Repeat("p", pad) + "\r\n" + strings.Repeat(secondRow, after)
+			putLog(t, folder, dayOne, payload)
+			r := New(folder)
+			got, err := r.ReadRound()
+			_ = r.Close()
+			if err != nil || got.Markers != NoTimeTaken {
+				t.Fatalf("pad %d: %+v, %v", pad, got, err)
+			}
+		}
+	})
+	t.Run("a directive that is nowhere is verified for a small file and not for a large one", func(t *testing.T) {
+		row := strings.Repeat(goodRow, 5000)
+		for _, tc := range []struct {
+			name, payload string
+			marks         Markers
+		}{
+			{"small, whole file searched", row, 0},
+			{"large, search capped", strings.Repeat(goodRow, layoutSearchBytes/len(goodRow)+3000), LayoutUnverified},
+		} {
+			folder := t.TempDir()
+			path := putLog(t, folder, dayOne, tc.payload)
+			r := newTestReader(t, folder)
+			if got := round(t, r); got.Markers != tc.marks {
+				t.Fatalf("%s: attach: %+v", tc.name, got)
+			}
+			appendLog(t, path, goodRow)
+			// With no layout at all nothing can be read, as for any file with no directive.
+			if got := round(t, r); got.Requests != 0 || got.LinesSkipped != 1 || got.TimedRequests != 0 || got.Markers != tc.marks {
+				t.Fatalf("%s: append: %+v", tc.name, got)
+			}
+		}
+	})
+	t.Run("a long file with the directive out of reach counts requests but no durations", func(t *testing.T) {
+		folder := t.TempDir()
+		path := putLog(t, folder, dayOne, header+strings.Repeat(goodRow, layoutSearchBytes/len(goodRow)+3000))
+		r := newTestReader(t, folder)
+		if got := round(t, r); got.Markers != LayoutUnverified || got.BytesRead < 2*probeBytes+layoutSearchBytes || got.BytesRead > 2*probeBytes+layoutSearchBytes+4096 {
+			t.Fatalf("bounded search: %+v", got)
+		}
+		appendLog(t, path, goodRow+"2026-12-06 01:02:03 503 123456789\r\n"+"2026-12-06 01:02:03 99 1\r\n"+"not a row\r\n")
+		got := round(t, r)
+		if got.Requests != 2 || got.Status2xx != 1 || got.Status503 != 1 || got.TimedRequests != 0 || got.MaxMs != 0 || got.Over1s != 0 || got.LinesSkipped != 2 || got.Markers != LayoutUnverified {
+			t.Fatalf("unverified counts: %+v", got)
+		}
+		if got.P50Ms != 0 || got.P95Ms != 0 || got.P99Ms != 0 {
+			t.Fatalf("no durations, no percentiles: %+v", got)
+		}
+		// A declaration in the file ends it, and the layout is exact from there.
+		appendLog(t, path, "#Fields: sc-status time-taken date time\r\n"+"200 40 2026-12-06 01:02:03\r\n")
+		if got := round(t, r); got.Requests != 1 || got.TimedRequests != 1 || got.MaxMs != 40 || got.LinesSkipped != 0 || got.Markers != LayoutUnverified {
+			t.Fatalf("layout seen: %+v", got)
+		}
+		appendLog(t, path, "500 7 2026-12-06 01:02:03\r\n")
+		if got := round(t, r); got.Requests != 1 || got.TimedRequests != 1 || got.Status500 != 1 || got.Markers != 0 {
+			t.Fatalf("marker should clear: %+v", got)
+		}
+	})
+	t.Run("a layout change after attach replaces the verified one", func(t *testing.T) {
+		folder := t.TempDir()
+		path := putLog(t, folder, dayOne, header+strings.Repeat(goodRow, 3000))
+		r := newTestReader(t, folder)
+		round(t, r)
+		appendLog(t, path, goodRow+"#Fields: sc-status date time\r\n"+"502 2026-12-06 01:02:03\r\n")
+		if got := round(t, r); got.Requests != 2 || got.TimedRequests != 1 || got.Status502 != 1 || got.LinesSkipped != 0 || got.Markers != NoTimeTaken {
+			t.Fatalf("layout change: %+v", got)
+		}
+	})
+	t.Run("a long line across the tail window does not hide the layout", func(t *testing.T) {
+		folder := t.TempDir()
+		path := putLog(t, folder, dayOne, header+strings.Repeat(goodRow, 5000)+strings.Repeat("x", 3*probeBytes))
+		r := newTestReader(t, folder)
+		if got := round(t, r); got.Markers != 0 || got.LinesSkipped != 0 {
+			t.Fatalf("attach inside a giant line: %+v", got)
+		}
+		appendLog(t, path, "\r\n"+goodRow)
+		if got := round(t, r); got.Requests != 1 || got.TimedRequests != 1 || got.LinesSkipped != 0 {
+			t.Fatalf("after the giant line: %+v", got)
 		}
 	})
 	t.Run("empty initial folder", func(t *testing.T) {

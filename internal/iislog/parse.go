@@ -14,7 +14,7 @@ const (
 	Rollover                             // The reader advanced to a newer daily file.
 	NoTimeTaken                          // An observed valid layout omits time-taken.
 	DiscoveryPending                     // Directory discovery will continue next round.
-	LayoutUnverified                     // The attach probe could not verify the layout across the historical gap.
+	LayoutUnverified                     // The layout could not be proved at attach; requests count but time-taken does not, until a #Fields: line is seen.
 )
 
 // Stats contains only aggregate counts, millisecond durations and reader health.
@@ -143,7 +143,14 @@ func fieldLayout(line []byte) layout {
 
 func (l layout) noTimeTaken() bool { return l.width > 0 && l.duration < 0 }
 
-func (l layout) readRow(row []byte, s *Stats) bool {
+func (l layout) readRow(row []byte, s *Stats) bool { return l.readRowWith(row, s, true) }
+
+// readRowWith is readRow that can leave the duration out of the aggregate
+// (record false): the row is still checked, including a duration that has to
+// be a number, and counted as a request with its status class, but it adds no
+// time-taken to the histogram. A cursor that could not prove its layout uses it,
+// because then the duration column may be some other number.
+func (l layout) readRowWith(row []byte, s *Stats, record bool) bool {
 	if l.width == 0 || bytes.IndexByte(row, 0) >= 0 {
 		return false
 	}
@@ -183,7 +190,7 @@ func (l layout) readRow(row []byte, s *Stats) bool {
 	if extra, _ := nextField(row); len(extra) != 0 {
 		return false
 	}
-	s.observe(status, ms, timed)
+	s.observe(status, ms, timed && record)
 	return true
 }
 
