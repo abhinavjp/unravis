@@ -1,5 +1,5 @@
 {
-  "how": "Every route, MCP tool, command, code-mode binding and recorder collector needs ONE entry here saying how a person reaches it. Kinds: ui (click path from Home, written as clicks through the header: Home > More > Blackbox > ...), cli (a command in the unravis command tree, e.g. \"audit slowest\"), mcp (an AI client reaches it; click path to connect one), internal (no person calls it; give the reason), backendOnly ({id, missing, clickPath}: built but not reachable yet; id is an OPEN item in docs/BACKLOG.md; the test fails when the item is ticked, so the entry must then become a ui entry). internal/server/entrypoints_test.go fails for a missing or stale entry. Rules: docs/prototypes/PIPELINE.md step 11. Gaps: docs/ui/BACKEND-ONLY.md.",
+  "how": "Every route, MCP tool, command, code-mode binding and recorder collector needs ONE entry here saying how a person reaches it. Kinds: ui (click path from Home, written as clicks through the header: Home > More > Blackbox > ...). \"More\" stands for the header buttons: on a wide window Blackbox, Servers, AI access, Glossary and the other drawers are buttons in the top bar (Updates opens from the version label, for example \"rc.79\"); on a window narrower than about 1100 px they are inside the More menu., cli (a command in the unravis command tree, e.g. \"audit slowest\"), mcp (an AI client reaches it; click path to connect one), internal (no person calls it; give the reason), backendOnly ({id, missing, clickPath}: built but not reachable yet; id is an OPEN item in docs/BACKLOG.md; the test fails when the item is ticked, so the entry must then become a ui entry). internal/server/entrypoints_test.go fails for a missing or stale entry. Rules: docs/prototypes/PIPELINE.md step 11. Gaps: docs/ui/BACKEND-ONLY.md.",
   "version": 1,
   "routes": {
     "DELETE /api/blackbox/{id}": {"ui":"Home > More > Blackbox > Place a Blackbox"},
@@ -86,8 +86,8 @@
     "GET /api/sources/{id}/schema": {"ui":"Home > Run analysis"},
     "GET /api/sources/{id}/stats": {"ui":"Home > Run analysis"},
     "GET /api/sql-connections": {"ui":"Home > Case home > Connections"},
-    "GET /api/update/status": {"ui":"Home > More > Updates"},
-    "GET /api/version": {"ui":"Home > More > Updates"},
+    "GET /api/update/status": {"ui":"Home > the version label in the top bar (for example rc.79) > Updates"},
+    "GET /api/version": {"ui":"Home > the version label in the top bar (for example rc.79) > Updates"},
     "GET /launch": {"internal":"the app's own page and launch screen; the browser loads them, nobody clicks"},
     "GET /launch.css": {"internal":"the app's own page and launch screen; the browser loads them, nobody clicks"},
     "HEAD /": {"internal":"the app's own page and launch screen; the browser loads them, nobody clicks"},
@@ -208,10 +208,10 @@
     "POST /api/sql-connections/access": {"ui":"Home > Case home > Connections"},
     "POST /api/sql-connections/test": {"ui":"Home > Case home > Connections"},
     "POST /api/ui/presence": {"internal":"the page tells the app a window is open, so the app can quit when the last closes; no click"},
-    "POST /api/update-check": {"ui":"Home > More > Updates"},
-    "POST /api/update/download": {"ui":"Home > More > Updates"},
-    "POST /api/update/install": {"ui":"Home > More > Updates"},
-    "POST /api/update/result/dismiss": {"ui":"Home > More > Updates"},
+    "POST /api/update-check": {"ui":"Home > the version label in the top bar (for example rc.79) > Updates"},
+    "POST /api/update/download": {"ui":"Home > the version label in the top bar (for example rc.79) > Updates"},
+    "POST /api/update/install": {"ui":"Home > the version label in the top bar (for example rc.79) > Updates"},
+    "POST /api/update/result/dismiss": {"ui":"Home > the version label in the top bar (for example rc.79) > Updates"},
     "PUT /api/blackbox/{id}/key": {"ui":"Home > More > Blackbox > Place a Blackbox"},
     "PUT /api/cases/{id}/checklist/{iid}": {"ui":"Home > Case home > Run analysis"},
     "PUT /api/cases/{id}/environments": {"ui":"Home > Case home > Run analysis"},
@@ -223,7 +223,7 @@
     "PUT /api/hosts": {"ui":"Home > More > AI access"},
     "PUT /api/ledger/{id}": {"ui":"Home > More > Ledger"},
     "PUT /api/servers/{id}/secret": {"ui":"Home > More > Servers"},
-    "PUT /api/update/settings": {"ui":"Home > More > Updates"}
+    "PUT /api/update/settings": {"ui":"Home > the version label in the top bar (for example rc.79) > Updates"}
   },
   "mcpTools": {
     "audit_compare": {"cli":"audit compare"},
