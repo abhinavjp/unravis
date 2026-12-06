@@ -247,6 +247,7 @@
   :global(.bb-status-pop .opt), :global(.bb-status-pop .pre) { min-height: 44px; }
   :global(.bb-status-pop .wz-h) { min-height: 48px; }
   :global(.bb-status-pop .wz-figs > summary) { min-height: 44px; }
+  :global(.bb-status-pop .fold.btnfold > summary) { min-height: 44px; }
   :global(.bb-status-pop .linkbtn), :global(.bb-status-pop .showpw), :global(.bb-status-pop .fld .showpw) { min-height: 44px; }
   :global(.bb-status-pop .showpw input) { width: 22px; height: 22px; }
   :global(.bb-status-pop .res-acts .btn) { min-height: 44px; }

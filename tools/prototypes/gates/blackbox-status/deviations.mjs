@@ -32,11 +32,11 @@ export const deviations = [
   },
   {
     id: 'DEV-13', approved: true,
-    note: 'Box sizes on another server that follow DEV-7’s shorter or longer words ("Not known from here" is wider than "Not found on this server", and the Redis and MongoDB lines wrap differently). It covers only the sizes of the chip, the card line, the card top, the headline, the detail box and the pop-up body, only on another server. Colours, fonts and order are never covered. Decided by Opus under nachi’s "Opus decides" of 5 Dec 2026 22:00 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM8FzYR3D5dqB7ZuoSQxZmw2); narrowed from the earlier catch-all now that DEV-2, 3, 5, 6, 9, 10, 14, 15 and 16 are fixed.',
+    note: 'Box sizes on another server that follow DEV-7’s shorter or longer words ("Not known from here" is wider than "Not found on this server", and the Redis and MongoDB lines wrap differently). It covers only the sizes of the chip, the card line, the card top, the headline, the detail box, the help box and the pop-up body, only on another server. Colours, fonts and order are never covered. Decided by Opus under nachi’s "Opus decides" of 5 Dec 2026 22:00 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM8FzYR3D5dqB7ZuoSQxZmw2); narrowed from the earlier catch-all now that DEV-2, 3, 5, 6, 9, 10, 14, 15 and 16 are fixed.',
     after: ['DEV-7'],
     scope: (state) => state.fixture?.who === 'other',
     kinds: ['element styles'],
-    pattern: /^"(span\.chip[^\[]*|span\.card-line|span\.card-top|h3#hl|p#hsub|div\.detail-wrap|div\.pop-body)\[\d+\] size: \d+x\d+"$/
+    pattern: /^"(span\.chip[^\[]*|span\.card-line|span\.card-top|h3#hl|p#hsub|div\.detail-wrap|div\.pop-body|div\.helpbox)\[\d+\] size: \d+x\d+"$/
   },
 
   {

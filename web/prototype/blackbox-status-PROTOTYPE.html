@@ -1206,7 +1206,9 @@ function fmSet(id, el) {
     const fh = document.getElementById('h-' + (PICKID[m[0]] || '-')); if (fh) fh.textContent = FRESH;
     const p = document.getElementById(PICKID[m[0]] || '-'); if (p) p.value = '';
     const pw = document.getElementById(PWID[m[0]]); if (pw) pw.placeholder = '';
-    const h = document.getElementById('h-' + PWID[m[0]]); if (h) { h.hidden = false; h.textContent = 'The saved password is not used. Type one if it is needed.'; }
+    let h = document.getElementById('h-' + PWID[m[0]]);
+    if (!h && pw && document.getElementById('e-' + PWID[m[0]])) { h = document.createElement('span'); h.className = 'hint'; h.id = 'h-' + PWID[m[0]]; document.getElementById('e-' + PWID[m[0]]).before(h); pw.setAttribute('aria-describedby', 'e-' + PWID[m[0]] + ' h-' + PWID[m[0]]); }
+    if (h) { h.hidden = false; h.textContent = 'The saved password is not used. Type one if it is needed.'; }
   }
 }
 
@@ -1539,8 +1541,8 @@ function doCheck(id) {
     if (a.mode === 'grant') {
       if (ui.outcome === 'pass') return guideFixed('sql');
       const g = gs('sql'), was = g.kind;
-      if (ui.outcome === 'other') { g.kind = GOTHER[was]; g.step = 1; g.copied = undefined; g.still = ''; if (ui.note) ui.note = guideNote('sql'); renderPop('[data-key="check"]'); return fail(newText('sql', g.kind)); }
-      return fail(stillText('sql', was));
+      if (ui.outcome === 'other') { g.kind = GOTHER[was]; g.step = 1; g.copied = undefined; g.still = ''; if (ui.note) ui.note = guideNote('sql'); renderPop('[data-key="check"]'); return fail(newText('sql', g.kind).replace(/^New problem: /, '')); }
+      return fail(stillText('sql', was).replace(/^Still not fixed\. /, ''));
     }
     const r = run.sql || { method: 'windows' }, win = r.method === 'windows';
     const x = { id: 'sql', win, spw: !win, vals: win ? [['', 'srv', r.srv || '']] : [['', 'srv', r.srv || ''], ['', 'usr', r.usr || '']] }, k = classify(x);
@@ -1599,7 +1601,7 @@ async function act(name, b) {
   else if (name === 'stop-no') { ui.stopAsk = false; renderPop('[data-key="stop"]'); }
   else if (name === 'stop-yes') { ui.stopAsk = false; run.rec = 'stopped'; ui.msg = { tone: 'idle', lead: 'Paused.', text: 'Nothing was deleted.', kind: '' }; renderPop('[data-key="start-rec"]'); scrollRes(); }
   else if (name === 'snap') setMsg('good', 'Snapshot saved to', SNAP.folder + '\\snapshots\\status-2026-12-03-1616.json', '', false, snapActs());
-  else if (name === 'open-folder') setMsg('good', 'Opened.', SNAP.folder + '\\snapshots', '', false, key === 'r-open' ? snapActs() : null);
+  else if (name === 'open-folder') setMsg('good', 'Opened.', key === 'r-open' ? SNAP.folder + '\\snapshots' : SNAP.folder, '', false, key === 'r-open' ? snapActs() : null);
   else if (name === 'copy-path') { const pth = b.dataset.path || SNAP.folder, ok = await copyText(pth); ui.copied = ok ? key : null; setMsg(ok ? 'good' : 'bad', ok ? 'Copied.' : 'Could not copy.', ok ? pth : 'Select the path and copy it by hand.', '', false, key === 'r-copy' ? snapActs() : null); paintCopied(); }
   else if (name === 'g-copy') { const g = gs(id), S = gInfo(id, g), ok = await copyText(S.script); ui.copied = ok ? key : null; if (id === 'sql' && g.step === 1) { g.copied = ok; renderPop('[data-key="' + key + '"]', true); } paintCopied(); setMsg(ok ? 'good' : 'bad', ok ? 'Copied.' : 'Could not copy.', ok ? S.hint : 'Select the script and copy it by hand.'); if (id === 'sql' && g.step === 1) announce(ok ? 'Copied. Next is now available.' : 'Could not copy. Select the script and copy it by hand. Next is now available.'); }
   else if (name === 'g-note') { ui.note = guideNote(id); const ok = await copyText(ui.note); ui.copied = ok ? key : null; renderPop(fsel, true); setMsg(ok ? 'good' : 'bad', ok ? 'Copied.' : 'Could not copy.', ok ? 'Send the note below to the admin.' : 'Select the note below and copy it by hand.'); const nb = document.getElementById('note'); if (nb) nb.scrollIntoView({ block: 'nearest' }); }
