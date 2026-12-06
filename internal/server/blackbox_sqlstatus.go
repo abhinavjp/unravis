@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"time"
+
+	"api-audit-explorer/internal/bbsql"
 )
 
 // The recorder's own SQL state, as `unravis-blackbox sql-status --json` prints it. The SQL service signs in with its own Windows login,
@@ -18,6 +20,8 @@ type bbSQLStatusDoc struct {
 		Service   string `json:"service"`
 		LastOK    string `json:"lastOK"`
 		Reason    string `json:"reason"`
+		Code      string `json:"code"`
+		FailedAt  string `json:"failedAt"`
 	} `json:"sql"`
 	GrantScript string `json:"grantScript"`
 }
@@ -52,6 +56,15 @@ func (b *blackboxHub) fillSQL(ctx context.Context, t *bbThisPC) {
 	t.SQLState = doc.SQL.State
 	if bbSQLReasons[doc.SQL.Reason] {
 		t.SQLReason = doc.SQL.Reason
+	}
+	// The public code of the last failure (R5: too-many-rights is a verdict the coverage tool shows). Only a code on the fixed list passes;
+	// anything else, and a time without a code, is dropped.
+	if bbsql.ValidCode(doc.SQL.Code) {
+		t.SQLCode = doc.SQL.Code
+		if ts, err := time.Parse(time.RFC3339, doc.SQL.FailedAt); err == nil {
+			ts = ts.UTC()
+			t.SQLFailedAt = &ts
+		}
 	}
 	t.SQLSay = capRunes(doc.SQL.Say, 300)
 	if doc.SQL.LastOK != "" {

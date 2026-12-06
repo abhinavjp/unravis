@@ -100,3 +100,26 @@ func TestFillSQLPassesTheTurnedOffStateAndNoScript(t *testing.T) {
 		t.Fatalf("turned-off must pass through with no script: %+v", pc)
 	}
 }
+
+// R5: the fixed public code of the last failure and its UTC time reach the this-PC block (the coverage tool shows too-many-rights); a code that
+// is not on the fixed list, and a time with no valid code, are dropped, and no free text comes through.
+func TestFillSQLCarriesOnlyAFixedPublicCode(t *testing.T) {
+	hub := func(doc string) *blackboxHub {
+		return &blackboxHub{deps: BlackboxDeps{SQLStatus: fakeSQLStatus(doc, nil)}}
+	}
+	withCode := func(code, at string) string {
+		return `{"ok":true,"sql":{"state":"turned-off","reason":"rights","code":"` + code + `","failedAt":"` + at + `"}}`
+	}
+	good := &bbThisPC{Available: true, Installed: true}
+	hub(withCode("too-many-rights", "2026-12-06T09:15:00+02:00")).fillSQL(context.Background(), good)
+	if good.SQLCode != "too-many-rights" || good.SQLFailedAt == nil || good.SQLFailedAt.Format("2006-01-02T15:04:05Z07:00") != "2026-12-06T07:15:00Z" {
+		t.Fatalf("code and UTC time not carried: %+v", good)
+	}
+	for _, bad := range []string{`C:\secret\x`, "sa", "too-many-rights ", ""} { // winok: text only, never opened as a path
+		pc := &bbThisPC{Available: true, Installed: true}
+		hub(withCode(bad, "2026-12-06T09:15:00Z")).fillSQL(context.Background(), pc)
+		if pc.SQLCode != "" || pc.SQLFailedAt != nil {
+			t.Fatalf("code %q must be dropped with its time: %+v", bad, pc)
+		}
+	}
+}
