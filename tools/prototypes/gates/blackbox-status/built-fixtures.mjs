@@ -31,10 +31,15 @@ const savedRedis = [
 ].map((entry) => ({ ...entry, savedAt: snap.lastSample }));
 
 // Under a full parallel run the built app can answer slowly: one long wait and one retry before it counts as a tooling error.
+// A long full run opens many short connections to the built app, so Windows can run out of local ports for a moment (EADDRINUSE, EADDRNOTAVAIL, ECONNRESET): wait and try again, up to six times, before it counts as a tooling error.
 async function fetchRoute(route, options = {}) {
-  try { return await route.fetch({ timeout: 90000, ...options }); } catch (error) {
-    if (!/Timeout/i.test(String(error))) throw error;
-    return route.fetch({ timeout: 90000, ...options });
+  for (let attempt = 0; ; attempt++) {
+    try { return await route.fetch({ timeout: 90000, ...options }); } catch (error) {
+      const text = String(error);
+      if (/Timeout/i.test(text) && attempt < 1) continue;
+      if (/EADDRINUSE|EADDRNOTAVAIL|ECONNRESET/.test(text) && attempt < 6) { await new Promise((resolve) => setTimeout(resolve, 1000 * (attempt + 1))); continue; }
+      throw error;
+    }
   }
 }
 
