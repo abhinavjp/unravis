@@ -15,7 +15,7 @@ const order = { FAIL: 0, MISSING: 1, UNREPRODUCIBLE: 2, 'TOOLING-ERROR': 3, PASS
 const fig = (label, source) => '<figure><figcaption>' + label + '</figcaption><a href="' + escape(source) + '">' +
   '<img loading="lazy" src="' + escape(source) + '" alt="' + label + ' screenshot"></a></figure>';
 
-const pictureLine = ({ fraction, total }) => 'Picture difference ' + (100 * fraction).toFixed(3) + '% of ' + total + ' pixels';
+const pictureLine = ({ fraction, total }) => 'Picture difference ' + (100 * fraction).toFixed(3) + '% of ' + total + ' blocks';
 
 export function pictureCounts(states) {
   const checked = states.filter((state) => state.picture?.checked).length;
