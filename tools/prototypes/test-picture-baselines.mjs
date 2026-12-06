@@ -56,6 +56,10 @@ test('the screens with a measured anti-aliasing difference get their baseline, l
   assert.equal(pictureLimitFor('gaps').blocks, 4);
   assert.equal(pictureLimitFor('time-zone').blocks, 4);
   assert.equal(pictureLimitFor('case').blocks, 2);
+  // 'sql-server' is also the start of the SQL forms and the other guides, which keep the default.
+  assert.equal(pictureLimitFor('sql-server-form-standard-the-13-windows-counters-and-the-7-a-70a4c1').blocks, 2);
+  assert.equal(pictureLimitFor('sql-server-guide-ask-a-sql-server-admin').blocks, 2);
+  assert.equal(pictureLimitFor('gaps-extra').blocks, 2);
 });
 
 test('a cover (sticky footer, open modal) is hidden on both sides, whichever side it sits on', () => {
