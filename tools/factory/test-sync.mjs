@@ -56,7 +56,7 @@ try {
 
   // prepush: recorded with rev = head sha, idempotent.
   let root = repo();
-  const head = git(root, 'rev-parse', 'HEAD');
+  let head = git(root, 'rev-parse', 'HEAD');
   let c = capture();
   sync({ root, prepush: 'pass', log: c.log });
   let g = gates(root);
@@ -79,7 +79,7 @@ try {
   }
 
   // Completeness stub: pass / fail / crash.
-  root = repo();
+  root = repo(); head = git(root, 'rev-parse', 'HEAD');
   for (const [code, want] of [[0, 'pass'], [1, 'fail'], [3, 'error']]) {
     const completenessScript = stub(root, `c${code}.mjs`, `process.exit(${code});\n`);
     sync({ root, completeness: true, completenessScript, log: capture().log });
@@ -198,3 +198,12 @@ function advanceToMerge(r2) {
   assert.equal(readState(r2, 'x').stage, 'merge');
 }
 import * as advanceLib from './lib/state.mjs';
+
+// Required checks: only the named checks decide; advisory failures do not.
+{
+  const runs = JSON.stringify([{ name: 'fast-build', status: 'completed', conclusion: 'success' }, { name: 'go-tests (2/4)', status: 'completed', conclusion: 'failure' }]);
+  assert.equal(interpretChecks(runs).result, 'fail');
+  assert.equal(interpretChecks(runs, ['fast-build']).result, 'pass');
+  assert.equal(interpretChecks(runs, ['missing']).result, 'uncertain');
+  console.log('ok required checks');
+}

@@ -17,7 +17,7 @@ const OPTIONS = {
   branch: 'value', pr: 'value', commit: 'flag', 'dry-run': 'flag',
 };
 const BAD_CONCLUSIONS = new Set(['failure', 'cancelled', 'timed_out', 'action_required']);
-const JQ = '.check_runs[] | {status: .status, conclusion: .conclusion}';
+const JQ = '.check_runs[] | {name: .name, status: .status, conclusion: .conclusion}';
 
 const firstLine = (text) => String(text ?? '').trim().split(/\r?\n/u)[0] ?? '';
 
@@ -29,7 +29,8 @@ function git(root, args, timeout = 10000) {
 export const stageOfGate = (name) => Object.keys(requiredGates).find((stage) => requiredGates[stage].includes(name)) ?? null;
 
 // Interpret check-run JSON: a response object, an array, or one JSON value per line.
-export function interpretChecks(jsonText) {
+// `required`: check names that decide the result (develop requires only fast-build; other jobs may be advisory). Empty = all checks.
+export function interpretChecks(jsonText, required = []) {
   let values;
   const text = String(jsonText ?? '').trim();
   try {
@@ -46,7 +47,14 @@ export function interpretChecks(jsonText) {
     if (Array.isArray(value?.check_runs)) runs.push(...value.check_runs);
     else if (value && typeof value === 'object') runs.push(value);
   }
+  const all = runs.length;
+  if (required.length) {
+    const wanted = runs.filter((run) => required.includes(run.name));
+    runs.length = 0;
+    runs.push(...wanted);
+  }
   const count = runs.length;
+  if (count === 0 && all > 0) return { result: 'uncertain', count, note: `required check not found: ${required.join(', ')}` };
   if (count === 0) return { result: 'uncertain', count, note: 'no check runs found' };
   const bad = runs.filter((run) => BAD_CONCLUSIONS.has(run.conclusion));
   if (bad.length) return { result: 'fail', count, note: `${bad.length} of ${count} check runs failed` };
@@ -72,6 +80,16 @@ export function isUnchanged(state, name, result, rev) {
   if (state.stage === 'done') return false;
   const last = state.stages[state.stage].gates.filter((entry) => entry.name === name).at(-1);
   return Boolean(last) && last.result === result && last.rev === rev;
+}
+
+// tools/factory/routing.json may list requiredChecks (the check names that gate a merge).
+function readRequiredChecks(root) {
+  try {
+    const value = JSON.parse(fs.readFileSync(path.join(root, 'tools', 'factory', 'routing.json'), 'utf8')).requiredChecks;
+    return Array.isArray(value) ? value.filter((name) => typeof name === 'string') : [];
+  } catch {
+    return [];
+  }
 }
 
 function runScript(root, script, args, timeout) {
@@ -113,7 +131,7 @@ function checkCi(ctx) {
   const fail = (why) => ({ gate: 'ci-green', result: 'error', evidence: [], note: `gh failed: ${why}` });
   if (r.error) return fail(r.error.message);
   if (r.status !== 0) return fail(firstLine(r.stderr) || `exit ${r.status}`);
-  const out = interpretChecks(r.stdout);
+  const out = interpretChecks(r.stdout, ctx.requiredChecks);
   if (out.result === 'error') return fail(out.note);
   return { gate: 'ci-green', result: out.result, evidence: [`ci:${ctx.sha7}:${out.count} checks`], note: out.note };
 }
@@ -178,6 +196,7 @@ export function sync(options = {}) {
       root, head, sha7: head.slice(0, 7), base: options.base ?? 'main',
       completenessScript: options.completenessScript ?? process.env.FACTORY_COMPLETENESS_SCRIPT ?? path.join(REPO_TOOLS, 'completeness', 'check.mjs'),
       fidelityScript: options.fidelityScript ?? path.join(REPO_TOOLS, 'ci', 'check-fidelity-attest.mjs'),
+      requiredChecks: options.requiredChecks ?? readRequiredChecks(root),
       gh: options.gh ?? process.env.FACTORY_GH ?? 'gh',
       ghTimeout: options.ghTimeout ?? 20000,
     };
