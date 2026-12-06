@@ -20,15 +20,20 @@ SYSTEM controls the box. No check inside Unravis can stop someone who already is
 
 ```
 unravis ops blackbox  --from T --to T [--group NAME ...] [--events] [--summary] --json
-unravis ops audit     --source ID --from T --to T [--live] --json
-unravis ops case      list | show ID | series ID --from T --to T | events ID --from T --to T --json
+unravis ops audit     --from T --to T [--source NAME] [--kind K] [--include-text] --json   # recorded audit: events of the readable cases; --live is OPS-R4, not built
+unravis ops case      list | show ID | series ID --from T --to T [--bucket 1m|5m|15m|1h] | events ID --from T --to T [--include-text] --json   # list and show take no window
 unravis ops coverage  --json          # what is recorded, per type, with gaps (from BL-963 logic)
 ```
 
-Rules for every verb:
+`ops case list` and `ops case show ID` take **no window**: they return metadata only (id, kind, state, locked, and for a readable case its title, times and counts), read from the case files with no database opened, and are bounded by a row cap of 200 (a cut is partial, exit 7). They still write an audit line. `case series`, `case events` and recorded `audit` need the case database (opening it writes) and are not built.
 
-- `--from` and `--to` are **required**, UTC, RFC 3339 with `Z` or an offset. No zone: refused (exit 2). Answers are always UTC.
-- `--json` is the only output the agent should use; a table is for humans. Envelope and exit codes are the existing ones (`internal/clicore/envelope.go`, codes 0 to 7). New code use: 4 = denied (policy, not SYSTEM, not signed), 3 = not found, 7 = partial (a cap cut the answer).
+Rules for every verb that takes a window (every verb except `ops version`, `ops case list` and `ops case show`):
+
+- `--from` and `--to` are **required on the verbs that read rows over time**: `ops blackbox`, `ops audit`, `ops case series`, `ops case events`. UTC, RFC 3339 with `Z` or an offset. No zone: refused (exit 2). Answers are always UTC.
+- They are **not taken** (and refused as unknown flags) on `ops version`, `ops coverage`, `ops case list` and `ops case show`: those read no time-bound rows (coverage reports first and last record times itself). This is how the merged skeleton works (`NeedsWindow` per verb, PR 725).
+- `--json` is the only output the agent should use; a table is for humans. Envelope and exit codes are the existing fixed table (`internal/clicore/codes.go`); the reader adds none. Used as: 0 ok; 2 `INVALID_ARGUMENT` (bad flag or time); 4 `PERMISSION_DENIED` (policy, not SYSTEM, not signed, not marked) and `CASE_LOCKED` (sealed case); 5 `NOT_FOUND` (source, case or group; **not 3**, 3 is "dependency unavailable"); 7 `INCOMPLETE` for both a **partial** answer and **busy**; 1 `INTERNAL` (including: the audit line could not be written, so nothing is returned).
+- **Telling partial from busy (both exit 7, same code `INCOMPLETE`):** a *partial* answer prints data: `ok` is true, `meta.coverage` is `"partial"`, and the data lists the caps hit (`truncated`, `caps`). A *busy* answer prints an error envelope: `ok` is false, no data, and the message says another read is running (or that the reader slots are not accessible). Callers should read `ok` first. A retry is right for busy and wrong for partial (narrow the window or lower the groups instead).
+- `ops version` exists (merged in PR 725): `unravis ops version --json` returns the reader version, schema version (`opsSchema`), fixed caps, guard limits and the list of verbs. It takes no window, no slot and writes no audit line. The Salt module can call it to learn the verbs and caps.
 - `--no-input` is always on. The reader never prompts.
 - Structured flags only. No free text that reaches a shell, a path, or a query. Source and case ids are matched against what exists; they are never used as paths.
 - Each answer lists `gaps` (never zero for missing), `truncated`, `caps` that were hit, and a stable `recordId` per row (same as BL-963).
@@ -57,9 +62,11 @@ Footprint budget (owner rule, 28 Nov): measure on a busy server with 5 concurren
 |---|---|---|---|
 | `ops blackbox` | Blackbox recording files (`manifest.json`, samples, events, dumps): extends `internal/clioffline` (BL-391) with group, window and event reads | no | no (files are plain; read-key only guards Blackbox's own HTTP) |
 | `ops coverage` | the same files; logic of `blackbox_get_coverage` (BL-963) | no | no |
-| `ops case` | the case store files | **unknown, test first (U2)** | sealed cases need the master key or the case key: a locked case answers `locked` and nothing else; the reader never asks for a key |
-| `ops audit` (recorded) | audit data already stored in cases and the history store | same as case | same as case |
+| `ops case` | the case store files of the **shared install** (see below); `list` and `show` read only the sealed manifests, no database; `series`, `events` and recorded `audit` read the events table of a case that is at rest, read only (`docs/ops/OPS-READER-CASE-DB-DESIGN.md`) | no | sealed cases need the master key or the case key: a locked case answers `locked` and nothing else; the reader never asks for a key |
+| `ops audit` (recorded) | the EVENTS of the readable cases of the shared install (never the history store: it holds saved connections; owner decision 2026-12-06) | no | same as case |
 | `ops audit --live` | a live source (MongoDB, SQL) | no | **yes: the saved login. Section 6** |
+
+**Which cases `ops case` reads (owner decision 2026-12-06).** Only the cases of the **shared install**: the cases folder the installer set up (`C:\ProgramData\Unravis\cases` by default), never a path, a user or an environment variable from the caller. The folder is found the way the app and the key keeper find it (`internal/datadir`, `Resolve` with an empty environment and the ProgramData folder from Windows, not from the caller's environment): it counts only when it is the very folder the installer recorded under `HKLM\SOFTWARE\Unravis` and its owner and access list pass the trust check (`TrustInstalled`). No shared folder at all: `NOT_FOUND` (exit 5). A shared folder that is present but has no installer record or is not trusted: `PERMISSION_DENIED` (exit 4). The reader never falls back to a person's own per-user cases folder. Cases in the shared install are sealed for this PC with the machine-scope key (kind `dpapi`: readable by SYSTEM) or with the master key or a case key (answered `locked`).
 
 An answer never includes: host paths, addresses, keys, connection strings, case key text, ledger text, payloads that were not asked for. The field allow-list of the existing MCP tools is reused (`internal/mcp`), not re-invented.
 
@@ -92,6 +99,8 @@ This differs in form from the words of the wizard ("unseal"), same intent. **Nee
 ## 8. Audit of every call
 
 Every `ops` run writes one line to a local, append-only, hash-chained log (OPS-09): time (UTC), caller SID, parent process, verb, arguments (scrubbed), window, rows, bytes, caps hit, outcome, duration. The log folder is owner/Administrators/SYSTEM only. **A failed audit write fails the command** (nothing is returned without a line). Refusals are logged too. Retention: 90 days, size-capped.
+
+Not logged: `ops version` (it reads no data and takes no slot), and a usage error made before a verb is known (an unknown verb, a bad option on the `ops` group itself). Every refusal of a data verb is logged on a best-effort basis and only when the audit folder already exists (a refused call never creates it): a bad `--timeout`, `--output-file`, `--request` or format, an option that does not parse, a bad window or limit, busy.
 
 ## 9. Salt module and requirement for the other team (SALT-LIMIT A)
 
@@ -129,7 +138,8 @@ Self-documenting: every command has Short, example and flag usage; every MCP too
 | OPS-R0 | Spike for U1 to U4: test code and a short result note. No product change | none |
 | OPS-R1 | `ops` group skeleton: window parsing, caps, job object, share-flag file open, envelope, exit codes, local hash-chained audit (OPS-09), scrub plus untrusted marking, `ops version` | Opus (audit log, caps) |
 | OPS-R2 | `ops blackbox` and `ops coverage` from files | Sonnet |
-| OPS-R3 | `ops case` and recorded `ops audit` (answer `locked` when sealed) | Sonnet |
+| OPS-R3 | `ops case list` and `show` (files only; PR 729) | Sonnet |
+| OPS-R3b | `ops case series`, `ops case events`, recorded `ops audit` (read-only database path; Opus review of that path before merge) | Sonnet + Opus review |
 | OPS-R4 | Policy file, mark CLI, Keeper rule and live `ops audit --live` | **Opus security review before merge** |
 | OPS-R5 | MCP tools and Code mode bindings, parity rows, self-documenting tests | Sonnet |
 | OPS-R6 | Salt module `unravis.*`, hostile-input tests, `SALT-AGENT-REQUIREMENT.md` (not deployed) | Opus (argument building) |
@@ -146,3 +156,10 @@ All implementation runs on nachi's PC (DESKTOP-QQDVSD1) through the delegate and
 - It does not read a locked case.
 - It does not read a source nobody marked, even if the agent asks nicely.
 - It does not write, update, restart or grant anything.
+
+## 13a. Residual risks (R1 review)
+
+- **Global-namespace pre-creation of the slot names.** The reader slots are `Global\` named mutexes with a protected DACL (SYSTEM, Administrators and the account that runs the tool; no `AU`). A hostile local user can still create those names first, with a DACL that denies the reader (a plain mutex needs no special privilege). The effect is that every call is refused (`guard: reader slots are not accessible`, exit 7), never a wrong answer. The full fix is a private namespace or an object that the installer creates; follow-up.
+- **Deletion at the end of the log is not detected.** The hash chain proves that what remains is intact. A one-shot reader cannot know that later lines or the newest file were deleted. A second copy of the newest (seq, hash) outside the folder is a follow-up.
+- **A folder pre-created by another account causes a refusal (a denial of service).** The audit folder is never taken over: a folder that is a link or junction, belongs to another account, or has a DACL that lets another account write, is refused with an action for an administrator (delete the folder). Until then every data call fails closed, because nothing is returned without an audit line.
+- **The installer should create the folder** (`%ProgramData%\Unravis\ops-audit`, protected DACL: SYSTEM, Administrators, the service account, inheritable), so that no low-privilege user can be first.

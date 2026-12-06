@@ -243,6 +243,10 @@
     "blackbox_set_record": {"mcp":"Home > More > AI access"},
     "cases_list": {"cli":"cases list"},
     "cases_show": {"cli":"cases show"},
+    "ops_audit": {"cli":"ops audit"},
+    "ops_blackbox": {"cli":"ops blackbox"},
+    "ops_case": {"cli":"ops case"},
+    "ops_coverage": {"cli":"ops coverage"},
     "connections_forget": {"cli":"connections forget"},
     "connections_list": {"cli":"connections list"},
     "servers_browse": {"cli":"servers browse"},
@@ -252,6 +256,14 @@
   "cliCommands": {
     "app start": {"cli":"app start"},
     "app status": {"cli":"app status"},
+    "ops version": {"cli":"ops version"},
+    "ops blackbox": {"cli":"ops blackbox"},
+    "ops coverage": {"cli":"ops coverage"},
+    "ops case list": {"cli":"ops case list"},
+    "ops case show": {"cli":"ops case show"},
+    "ops case series": {"cli":"ops case series"},
+    "ops case events": {"cli":"ops case events"},
+    "ops audit": {"cli":"ops audit"},
     "app stop": {"cli":"app stop"},
     "audit activity": {"cli":"audit activity"},
     "audit breakdown": {"cli":"audit breakdown"},
@@ -312,6 +324,10 @@
     "unravis.blackbox_set_record": {"cli":"code run"},
     "unravis.cases_list": {"cli":"code run"},
     "unravis.cases_show": {"cli":"code run"},
+    "unravis.ops_audit": {"cli":"code run"},
+    "unravis.ops_blackbox": {"cli":"code run"},
+    "unravis.ops_case": {"cli":"code run"},
+    "unravis.ops_coverage": {"cli":"code run"},
     "unravis.connections_forget": {"cli":"code run"},
     "unravis.connections_list": {"cli":"code run"},
     "unravis.servers_browse": {"cli":"code run"},
@@ -339,6 +355,7 @@
     "web.aspnet": {"ui":"Home > More > Blackbox > (a Blackbox) > What happened"},
     "web.clr": {"ui":"Home > More > Blackbox > (a Blackbox) > What happened"},
     "web.http": {"ui":"Home > More > Blackbox > (a Blackbox) > What happened"},
-    "web.iis": {"ui":"Home > More > Blackbox > (a Blackbox) > What happened"}
+    "web.iis": {"ui":"Home > More > Blackbox > (a Blackbox) > What happened"},
+    "web.iislog": {"cli":"blackbox series"}
   }
 }

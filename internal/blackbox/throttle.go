@@ -57,7 +57,7 @@ func parseThrottleDetail(detail string) (throttleMark, bool) {
 	}
 	switch reason {
 	case throttleReadCap:
-		if group != "events" {
+		if group != "events" && group != "iisLog" {
 			return throttleMark{}, false
 		}
 	case throttleStillRunning, throttleFailing, throttleOwnCPU, throttleOwnHeap, throttleOwnPrivate:

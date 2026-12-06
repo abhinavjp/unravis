@@ -1,0 +1,111 @@
+{
+  "schema": 1,
+  "item": "pr-289-fast-gate-manual",
+  "title": "CI: fast-gate manual only (draft, blocked on runner change)",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-06T19:26:41.403Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-06T19:26:41.403Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-06T19:26:41.403Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-06T19:26:41.403Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-06T19:26:41.403Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [],
+      "updatedAt": "2026-12-06T19:26:41.403Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-06T19:26:41.403Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-06T19:26:41.403Z"
+    }
+  },
+  "handoff": {
+    "summary": "Registered 2026-12-06 from the open pull request; no gate has been recorded, nothing here is verified.",
+    "next": "Record packets-verified and prepush with factory gate when the PR is ready.",
+    "updatedAt": "2026-12-06T19:26:46.089Z"
+  },
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-06T19:26:41.403Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "CI: fast-gate manual only (draft, blocked on runner change)"
+    },
+    {
+      "at": "2026-12-06T19:26:41.403Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-06T19:26:41.403Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-06T19:26:41.403Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-06T19:26:41.403Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-06T19:26:41.403Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-06T19:26:41.403Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":289,\"branch\":\"claude/local-ci-trigger-removal\",\"thread\":null,\"backlog\":[]}"
+    },
+    {
+      "at": "2026-12-06T19:26:46.089Z",
+      "event": "handoff",
+      "stage": "implement",
+      "detail": "Registered 2026-12-06 from the open pull request; no gate has been recorded, nothing here is verified."
+    }
+  ],
+  "links": {
+    "pr": 289,
+    "branch": "claude/local-ci-trigger-removal",
+    "thread": null,
+    "backlog": []
+  }
+}

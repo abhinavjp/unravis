@@ -23,6 +23,7 @@ function run(args, code = 0, expected, options = {}) {
 
 const gate = (name, result = 'pass', ...refs) =>
   run(['gate', 'alpha', name, result, ...refs.flatMap((ref) => ['--evidence', ref])]);
+const gate_for = (item, name, ref) => run(['gate', item, name, 'pass', '--evidence', ref]);
 const advance = (code, expected) => run(['advance', 'alpha'], code, expected);
 
 try {
@@ -109,6 +110,62 @@ try {
   assert.equal(walked.status, 0, walked.stderr);
   assert.equal(walked.stdout, status);
 
+  // start, link, next
+  const bin = 'node tools/factory/factory.mjs';
+  const started = run(['start', 'gamma', '--title', 'Gamma', '--pr', '7', '--branch', 'feat/g', '--bl', 'OPS-P4,BL-123,BL-123']);
+  assert.match(started, /^started gamma at discover\r?\ngamma discover \| required gates: goal-recorded\r?\n/);
+  assert.deepEqual(readState(root, 'gamma').links,
+    { pr: 7, branch: 'feat/g', thread: null, backlog: ['BL-123', 'OPS-P4'] });
+  run(['start', 'gamma', '--title', 'Again'], 1, /already exists/);
+  run(['start', 'delta', '--title', 'D', '--bl', 'bl-1'], 2, /Invalid --bl/);
+  run(['start', 'delta', '--title', 'D', '--bl', 'BL-1,'], 2, /Invalid --bl/);
+  for (const pr of ['0', '-1', '1.5', 'x']) run(['start', 'delta', '--title', 'D', '--pr', pr], 2, /Invalid --pr/);
+  assert.equal(fs.existsSync(path.join(forge, 'delta')), false);
+  const light = run(['start', 'light', '--title', 'Light', '--stage', 'implement', '--thread', 't-1']);
+  assert.match(light, /^started light at implement\r?\nlight implement \| required gates: packets-verified, prepush\r?\n/);
+  assert.match(light, new RegExp(`packets-verified: ${bin} gate light packets-verified pass --evidence <path>`));
+  assert.match(light, new RegExp(`then: ${bin} advance light\\s*$`));
+  const lightState = readState(root, 'light');
+  assert.deepEqual(Object.values(lightState.stages).map((entry) => entry.status),
+    ['skipped', 'not-needed', 'not-needed', 'skipped', 'skipped', 'active', 'pending', 'pending']);
+  assert.equal(lightState.history.filter((e) => e.event === 'skipped' && /started at implement \(light work item\)/.test(e.detail)).length, 5);
+  assert.match(run(['status', 'light']), /Skipped stages \(not passed\): discover, spec, plan/);
+  run(['start', 'bad-stage', '--title', 'X', '--stage', 'review'], 2, /Unsupported --stage/);
+
+  run(['link', 'gamma'], 2, /at least one/);
+  run(['link', 'gamma', '--pr', '9', '--thread', 'th', '--bl', 'BL-5,BL-123'], 0, /linked/);
+  assert.deepEqual(readState(root, 'gamma').links,
+    { pr: 9, branch: 'feat/g', thread: 'th', backlog: ['BL-123', 'BL-5', 'OPS-P4'] });
+  assert.equal(readState(root, 'gamma').history.at(-1).event, 'linked');
+  run(['link', 'beta', '--bl', 'REACH-2']);
+  assert.deepEqual(readState(root, 'beta').links, { pr: null, branch: null, thread: null, backlog: ['REACH-2'] });
+  run(['link', 'gamma', '--bl', 'nope'], 2, /Invalid --bl/);
+  run(['link', 'missing', '--pr', '1'], 2, /not found/);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(forge, 'alpha', 'state.json'), 'utf8')).links, undefined);
+
+  const nextOut = run(['next', 'light']);
+  assert.match(nextOut, /packets-verified: .*prepush: /s);
+  gate_for('light', 'prepush', 'proof.txt');
+  const nextAfter = run(['next', 'light']);
+  assert.doesNotMatch(nextAfter, /prepush pass/);
+  assert.match(nextAfter, /packets-verified pass --evidence <path>/);
+  const nextJson = JSON.parse(run(['next', 'light', '--json']));
+  assert.deepEqual(nextJson.gates.map((g) => g.gate), ['packets-verified']);
+  assert.equal(nextJson.then, `${bin} advance light`);
+  gate_for('light', 'packets-verified', 'proof.txt');
+  assert.match(run(['next', 'light']), /all required gates passed/);
+  run(['next', 'nope'], 2, /not found|ENOENT/);
+
+  // old state without links validates
+  const legacy = JSON.parse(fs.readFileSync(statePath, 'utf8'));
+  assert.equal(Object.hasOwn(legacy, 'links'), false);
+  validateState(legacy);
+  assert.throws(() => validateState({ ...legacy, links: { pr: 0, branch: null, thread: null, backlog: [] } }), /pr/);
+  assert.throws(() => validateState({ ...legacy, links: { pr: null, branch: null, thread: null, backlog: ['B', 'A-1'] } }), /backlog/);
+  assert.throws(() => validateState({ ...legacy, links: { pr: null, branch: null, thread: null, backlog: ['A-2', 'A-1'] } }), /sorted/);
+  assert.match(fs.readFileSync(new URL('work-item-state.schema.json', import.meta.url), 'utf8'), /"links"/);
+  run(['validate'], 0, /Validated 4/);
+
   for (const [file, keys] of [
     ['work-item-state.schema.json', STATE_KEYS], ['ledger-entry.schema.json', LEDGER_KEYS],
   ]) {
@@ -121,11 +178,12 @@ try {
   const unknown = {
     id: 'job-1', at: '2026-01-01T00:00:00Z', item: null, task: 'Inspect a packet', taskType: 'review',
     harness: 'codex', lane: null, model: null, effort: null, outcome: 'accepted', firstPassAccepted: null,
-    scopeViolations: null, retries: null, elapsedSeconds: null, tokensIn: null, tokensOut: null, tokensCached: null,
+    scopeViolations: null, retries: null, elapsedSeconds: null, tokensIn: null, tokensOut: null, tokensCached: null, tokensTotal: null,
     costUsd: null, costBasis: null, claudeVerifyMinutes: null, claudeVerifyTokens: null, notes: null,
   };
   run(['ledger', 'report'], 0, /^no entries/);
   assert.throws(() => validateEntry({ ...unknown, tokensIn: NaN }), /tokensIn/);
+  for (const bad of [-1, 1.5, '3', NaN]) assert.throws(() => validateEntry({ ...unknown, tokensTotal: bad }), /tokensTotal/);
   assert.throws(() => validateEntry({ ...unknown, elapsedSeconds: Infinity }), /elapsedSeconds/);
   const { notes, ...missing } = unknown;
   add(missing, 2, /missing key: notes/);
@@ -156,6 +214,16 @@ try {
   assert.deepEqual(group.perAcceptedTask.costUsd, { mean: null, usable: 1, accepted: 2 });
   assert.equal(reportLedger([unknown])[0].perAcceptedTask.tokens.mean, null);
   assert.equal(reportLedger([measured])[0].perAcceptedTask.costUsd.mean, 0.5);
+  const tokenMean = (row) => reportLedger([{ ...unknown, claudeVerifyTokens: 3, ...row }])[0].perAcceptedTask.tokens;
+  assert.deepEqual(tokenMean({ tokensTotal: 100 }), { mean: 103, usable: 1, accepted: 1 });
+  assert.deepEqual(tokenMean({ tokensIn: 10, tokensOut: 5 }), { mean: 18, usable: 1, accepted: 1 });
+  assert.deepEqual(tokenMean({ tokensTotal: 100, tokensIn: 10, tokensOut: 5 }), { mean: 103, usable: 1, accepted: 1 });
+  assert.deepEqual(tokenMean({}), { mean: null, usable: 0, accepted: 1 });
+  assert.deepEqual(tokenMean({ tokensTotal: 100, claudeVerifyTokens: null }), { mean: null, usable: 0, accepted: 1 });
+  assert.equal(reportLedger([{ ...unknown, tokensTotal: 7 }])[0].unobservable.tokensTotal, 0);
+  assert.equal(reportLedger([unknown])[0].unobservable.tokensTotal, 1);
+  add({ ...unknown, id: 'job-neg', tokensTotal: -1 }, 2, /tokensTotal/);
+  add({ ...unknown, id: 'job-frac', tokensTotal: 1.5 }, 2, /tokensTotal/);
 
   fs.appendFileSync(ledgerPath, JSON.stringify(unknown) + '\n{\n');
   const invalidLedger = spawnSync(process.execPath, [cli, 'ledger', 'validate', '--root', root], { encoding: 'utf8' });

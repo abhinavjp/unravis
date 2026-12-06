@@ -109,7 +109,7 @@ var (
 	// extraColumnKeys is the extras' column -> JSON key table, consulted after
 	// columnKeys. A column may not be mapped two different ways.
 	extraColumnKeys = map[string]string{}
-	// extraLintFrags are the per-statement lint carve-outs (the text statement
+	// extraLintFrags are the per-statement lint carve-outs (bb:qtext and bb:qhash
 	// only), so lintStatement(id, text) applies the same rule at init and in tests.
 	extraLintFrags = map[string][]string{}
 )
@@ -174,7 +174,8 @@ func registerExtraStatement(id, text string, rowCap int, source string) {
 }
 
 // registerExtraStatementFrags is registerExtraStatement with the lint carve-out
-// of lintStatementFrags; only the text statement (extras_qtext.go) passes frags.
+// of lintStatementFrags; only the text statement (extras_qtext.go) and the plan
+// fingerprint of bb:qhash (extras_qhash.go) pass frags.
 func registerExtraStatementFrags(id, text string, rowCap int, source string, frags []string) {
 	if !strings.HasPrefix(id, "bb:") {
 		panic("bbsql: extra statement id must start with bb: " + id)
@@ -337,6 +338,13 @@ type extraRun struct {
 	clamps int
 }
 
+// extraCheckpoint lets a sampler whose cursor advances on Decode (bb:deadlocks)
+// put it back when the decoded sample could not be written, so the events are
+// read again instead of being lost.
+type extraCheckpoint interface {
+	checkpoint() func()
+}
+
 func (r *Runner) extraState(kind string) *extraRun {
 	if r.extraRuns == nil {
 		r.extraRuns = make(map[string]*extraRun)
@@ -466,6 +474,10 @@ func (r *Runner) tickExtras(ctx, parent context.Context, now time.Time) error {
 		if obs, ok := s.(ObservingSampler); ok {
 			obs.Observe(Observation{Time: r.now(), Epoch: r.gen + run.epoch})
 		}
+		var restore func()
+		if cp, ok := s.(extraCheckpoint); ok {
+			restore = cp.checkpoint()
+		}
 		payload, truncated, err := s.Decode(rows)
 		if err != nil {
 			if herr := r.extraFailed(parent, s, run, now, err, false); herr != nil {
@@ -480,6 +492,9 @@ func (r *Runner) tickExtras(ctx, parent context.Context, now time.Time) error {
 		if err := r.appendSample(path, SampleDoc{
 			V: 1, T: now.UTC(), Kind: kind, Truncated: truncated, Rows: payload,
 		}); err != nil {
+			if restore != nil {
+				restore()
+			}
 			r.fsWriteFailures++
 			r.logf("tick: %s", CodeWriteFailed)
 			return err
@@ -509,6 +524,16 @@ func (r *Runner) extraFailed(parent context.Context, s Sampler, run *extraRun, n
 	switch e.Code {
 	case CodeLoginFailed, CodeTooManyRights:
 		return r.fail(err)
+	case CodeNotSupported:
+		// An older SQL Server lacks a column the statement needs. Nothing is
+		// wrong with the instance, so no strike and no latch: the extra stays on
+		// its own cadence, records nothing (never a false zero) and is asked
+		// again after its interval.
+		r.lastRun[s.Kind()] = now
+		run.fails, run.clamps = 0, 0
+		run.skipUntil = time.Time{}
+		r.logf("extra %s: %s", s.Kind(), e.Message)
+		return nil
 	case CodePermission:
 		run.off = true
 		r.logf("extra %s: %s", s.Kind(), e.Code)

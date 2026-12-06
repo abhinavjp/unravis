@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "evidence.schema.json",
+  "title": "Consolidated test evidence",
+  "description": "Written by report.mjs as evidence.json. Unknown values are null, never invented. Keys are sorted; arrays are sorted where order has no meaning.",
+  "type": "object",
+  "required": ["schemaVersion", "generatedAt", "revision", "scope", "inputs", "totals", "shards", "tests", "specs", "uiauditVerdict", "inventory", "passingTestScreenshots", "fidelity", "notVerified"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "generatedAt": { "type": "string" },
+    "revision": { "type": "object", "required": ["sha", "branch"], "properties": { "sha": { "type": ["string", "null"] }, "branch": { "type": ["string", "null"] } } },
+    "scope": { "type": ["string", "null"] },
+    "inputs": { "type": "object", "required": ["e2e", "uiaudit", "matrix"], "properties": { "e2e": { "type": "array", "items": { "type": "string" } }, "uiaudit": { "type": ["string", "null"] }, "matrix": { "type": ["string", "null"] } } },
+    "totals": {
+      "type": "object",
+      "required": ["tests", "passed", "failed", "skipped", "flaky", "unknown", "shards", "runErrors", "wallMs", "summedMs"],
+      "properties": {
+        "tests": { "type": "integer" }, "passed": { "type": "integer" }, "failed": { "type": "integer" }, "skipped": { "type": "integer" },
+        "flaky": { "type": "integer" }, "unknown": { "type": "integer" }, "shards": { "type": "integer" }, "runErrors": { "type": "integer" },
+        "wallMs": { "type": ["number", "null"], "description": "Longest stats.duration over the shards" },
+        "summedMs": { "type": ["number", "null"], "description": "Sum of stats.duration over the shards" }
+      }
+    },
+    "shards": { "type": "array", "items": { "type": "object", "required": ["shard", "file", "durationMs"], "properties": { "shard": { "type": "integer" }, "file": { "type": "string" }, "durationMs": { "type": ["number", "null"] } } } },
+    "tests": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["file", "line", "title", "project", "status", "retries", "durationMs", "shard", "error", "attachments"],
+        "properties": {
+          "file": { "type": "string" }, "line": { "type": ["integer", "null"] }, "title": { "type": "string" }, "project": { "type": ["string", "null"] },
+          "status": { "enum": ["passed", "failed", "flaky", "skipped", "unknown"] },
+          "retries": { "type": "integer" }, "durationMs": { "type": "number", "description": "Sum over all attempts" }, "shard": { "type": "integer" },
+          "error": { "type": ["string", "null"], "description": "First error message of the last failing attempt, at most 20 lines" },
+          "attachments": { "type": "array", "items": { "$ref": "#/$defs/attachment" } }
+        }
+      }
+    },
+    "specs": {
+      "type": "array",
+      "items": {
+        "type": "object", "required": ["file", "tests", "status", "durationMs", "areas", "backlog"],
+        "properties": { "file": { "type": "string" }, "tests": { "type": "integer" }, "status": { "type": "string" }, "durationMs": { "type": "number" },
+          "areas": { "type": ["array", "null"], "items": { "type": "string" } }, "backlog": { "type": ["array", "null"], "items": { "type": "string" } } }
+      }
+    },
+    "uiauditVerdict": { "enum": ["PASS", "FAIL", null] },
+    "inventory": {
+      "type": "object",
+      "required": ["rows", "gaps", "hasMatrix", "hasUiaudit"],
+      "properties": {
+        "gaps": { "type": "integer" }, "hasMatrix": { "type": "boolean" }, "hasUiaudit": { "type": "boolean" },
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "object", "required": ["id", "areas", "looks", "specs", "e2eShots", "gaps"],
+            "properties": {
+              "id": { "type": "string" }, "areas": { "type": ["array", "null"], "items": { "type": "string" } },
+              "looks": { "type": "object", "description": "Keys: desktop-dark, desktop-light, phone-dark, phone-light",
+                "additionalProperties": { "type": "object", "required": ["status", "errors", "warnings", "shot"], "properties": { "status": { "type": "string" }, "errors": { "type": "integer" }, "warnings": { "type": "integer" }, "shot": { "type": ["object", "null"] } } } },
+              "specs": { "type": ["array", "null"], "items": { "type": "object", "required": ["spec", "status"], "properties": { "spec": { "type": "string" }, "status": { "type": "string", "description": "passed, failed, flaky, skipped, not-run or unknown" } } } },
+              "e2eShots": { "type": "array", "items": { "type": "string" } },
+              "gaps": { "type": "array", "items": { "type": "string" }, "description": "Empty means no coverage gap" }
+            }
+          }
+        }
+      }
+    },
+    "passingTestScreenshots": { "type": "integer", "description": "Passed tests that have an image attachment" },
+    "fidelity": {
+      "type": "object", "required": ["registry", "screens"],
+      "properties": { "registry": { "type": ["string", "null"] },
+        "screens": { "type": "array", "items": { "type": "object", "required": ["slug", "attestation"], "properties": { "slug": { "type": "string" }, "prototype": { "type": ["string", "null"] }, "contract": { "type": ["string", "null"] }, "attestationPath": { "type": ["string", "null"] }, "attestation": { "enum": ["present", "missing"] }, "recorded": { "type": ["string", "null"], "description": "A status field quoted from the attestation file, if it has one" } } } } }
+    },
+    "notVerified": { "type": "array", "items": { "type": "string" } }
+  },
+  "$defs": {
+    "attachment": {
+      "type": "object", "required": ["name", "contentType", "path", "state", "href"],
+      "properties": { "name": { "type": "string" }, "contentType": { "type": "string" }, "path": { "type": "string" }, "state": { "enum": ["copied", "linked", "missing"] }, "href": { "type": ["string", "null"], "description": "Relative to the report folder" } }
+    }
+  }
+}

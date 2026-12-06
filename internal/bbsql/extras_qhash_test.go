@@ -1,6 +1,7 @@
 package bbsql
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"reflect"
@@ -245,8 +246,8 @@ func TestXQNewlyHotRanksFirstAndCarriesCumulative(t *testing.T) {
 	}
 	got, _ := payload.([]QHash)
 	want := []QHash{
-		{newH, 499, 800_000, 800_000, 800_000, 500, 800_010, 800_010, 800_010},
-		{oldH, 1, 100, 100, 100, 1001, 9_000_100, 9_000_100, 9_000_100},
+		{Hash: newH, Execs: 499, CPUUs: 800_000, ElapsedUs: 800_000, Reads: 800_000, ExecsCum: 500, CPUUsCum: 800_010, ElapsedUsCum: 800_010, ReadsCum: 800_010},
+		{Hash: oldH, Execs: 1, CPUUs: 100, ElapsedUs: 100, Reads: 100, ExecsCum: 1001, CPUUsCum: 9_000_100, ElapsedUsCum: 9_000_100, ReadsCum: 9_000_100},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %#v, want %#v", got, want)
@@ -264,7 +265,7 @@ func TestXQCapKeepsCapAndTruncates(t *testing.T) {
 	if len(s.prev) != CapQHash {
 		t.Fatalf("len(prev) = %d, want %d", len(s.prev), CapQHash)
 	}
-	if _, ok := s.prev[xqH(CapQHash)]; ok {
+	if _, ok := s.prev[qhashPair{query: xqH(CapQHash)}]; ok {
 		t.Error("the row beyond the cap was baselined")
 	}
 	payload, truncated, err = xsStep(s, 1, xqNamed(0, CapQHash+1, 3))
@@ -408,7 +409,7 @@ func TestXQStatementContract(t *testing.T) {
 	if CapQHash != 50 {
 		t.Fatalf("CapQHash = %d, want 50", CapQHash)
 	}
-	for _, want := range []string{"TOP 51", "GROUP BY query_hash"} {
+	for _, want := range []string{"TOP 51", "GROUP BY query_hash, query_plan_hash", "CONVERT(varchar(18), query_plan_hash, 1) AS qplanhash"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("statement lacks %q", want)
 		}
@@ -427,5 +428,117 @@ func TestXQStatementContract(t *testing.T) {
 	}
 	if got := statementCap(text); got != CapQHash {
 		t.Errorf("statementCap = %d, want %d", got, CapQHash)
+	}
+}
+
+func TestQueryHashTracksEachPlanIndependently(t *testing.T) {
+	const query = "0x0011223344556677"
+	const planA = "0x1111111111111111"
+	const planB = "0x2222222222222222"
+	rows := func(a, b uint64) []Row {
+		out := xqRows(xqEntry{query, a, a, a, a}, xqEntry{query, b, b, b, b})
+		out[0]["qplanhash"], out[1]["qplanhash"] = planA, planB
+		return out
+	}
+	s := &qhashSampler{}
+	if payload, cut, err := xsStep(s, 1, rows(10, 100)); err != nil || cut || payload != nil {
+		t.Fatalf("baseline = %v, %v, %v", payload, cut, err)
+	}
+	for _, tc := range []struct {
+		name  string
+		a, b  uint64
+		plans []string
+		cpu   []uint64
+	}{
+		{"different deltas", 13, 107, []string{planB, planA}, []uint64{7, 3}},
+		{"only one reset", 2, 117, []string{planB}, []uint64{10}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			payload, cut, err := xsStep(s, 1, rows(tc.a, tc.b))
+			if err != nil || cut {
+				t.Fatalf("decode failed: %v, %v", cut, err)
+			}
+			got, _ := payload.([]QHash)
+			if len(got) != len(tc.plans) {
+				t.Fatalf("got %d rows, want %d", len(got), len(tc.plans))
+			}
+			for i, q := range got {
+				if q.Hash != query || q.PlanHash != tc.plans[i] || q.CPUUs != tc.cpu[i] {
+					t.Errorf("unexpected delta: %+v", q)
+				}
+			}
+		})
+	}
+}
+
+func TestQueryHashRejectsMalformedPlanHash(t *testing.T) {
+	for name, plan := range map[string]any{
+		"empty": "", "short": "0x00112233445566", "long": "0x001122334455667788",
+		"nonhex": "0x001122334455667Z", "trailing newline": "0x0011223344556677\n",
+		"text": "<QueryPlan>private</QueryPlan>", "number": int64(1),
+	} {
+		t.Run(name, func(t *testing.T) {
+			rows := xqNamed(0, 1, 10)
+			rows[0]["qplanhash"] = plan
+			s := &qhashSampler{}
+			payload, _, err := xsStep(s, 1, rows)
+			if err == nil || payload != nil || len(s.prev) != 0 || strings.Contains(err.Error(), "private") {
+				t.Fatalf("bad hash entered the payload, baseline or error: %v, %v", payload, err)
+			}
+		})
+	}
+}
+
+// A SQL NULL plan fingerprint, and a reply from an older statement with no such
+// column at all, both decode with no plan hash; the (query, plan) pair is the key.
+func TestQueryHashPlanHashNullAbsentAndDuplicate(t *testing.T) {
+	const query = "0x0011223344556677"
+	const plan = "0x1111111111111111"
+	mk := func(cpu uint64, planVal any, set bool) Row {
+		r := xqRows(xqEntry{query, cpu, cpu, cpu, cpu})[0]
+		if set {
+			r["qplanhash"] = planVal
+		}
+		return r
+	}
+	for name, noPlan := range map[string]Row{"NULL": mk(10, nil, true), "column absent": mk(10, nil, false)} {
+		t.Run(name, func(t *testing.T) {
+			s := &qhashSampler{}
+			if payload, _, err := xsStep(s, 1, []Row{noPlan, mk(10, plan, true)}); err != nil || payload != nil {
+				t.Fatalf("baseline = %v, %v", payload, err)
+			}
+			next := mk(15, nil, true)
+			if name == "column absent" {
+				next = mk(15, nil, false)
+			}
+			payload, _, err := xsStep(s, 1, []Row{mk(30, plan, true), next})
+			got, _ := payload.([]QHash)
+			if err != nil || len(got) != 2 {
+				t.Fatalf("deltas = %v, %v", payload, err)
+			}
+			for _, q := range got {
+				switch q.PlanHash {
+				case "":
+					if q.CPUUs != 5 {
+						t.Errorf("no-plan row delta %+v", q)
+					}
+				case plan:
+					if q.CPUUs != 20 {
+						t.Errorf("plan row delta %+v", q)
+					}
+				default:
+					t.Errorf("unexpected plan %q", q.PlanHash)
+				}
+			}
+			raw, _ := json.Marshal(got)
+			if name != "" && strings.Contains(string(raw), `"qPlanHash":""`) {
+				t.Errorf("an empty plan hash was written: %s", raw)
+			}
+		})
+	}
+	// The same pair twice in one reply is a malformed reply, not a sum.
+	s := &qhashSampler{}
+	if payload, _, err := xsStep(s, 1, []Row{mk(10, plan, true), mk(11, plan, true)}); !errors.Is(err, errQHashPair) || payload != nil || len(s.prev) != 0 {
+		t.Fatalf("duplicate pair = %v, %v, prev %d", payload, err, len(s.prev))
 	}
 }

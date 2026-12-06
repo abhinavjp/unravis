@@ -33,7 +33,12 @@ func fullSample(t time.Time, i int) blackbox.Sample {
 		MemPressure: &blackbox.MemPressureGroup{HardFaultsPerSec: f64(2), PoolPagedBytes: u64(4096)},
 		VM:          &blackbox.VMGroup{StealPct: f64(0.1)},
 		Dumps:       &blackbox.DumpsGroup{Dumps: []blackbox.DumpEntry{{Name: "w3wp.dmp", Size: 10, MTime: t}}},
-		Missing:     []string{"clr: slow"},
+		IISLog: &blackbox.IISLogGroup{CoverSec: 30, Sites: []blackbox.IISLogSite{{
+			Name: "W3SVC1", SiteName: "Default Web Site",
+			IISLogCounts: &blackbox.IISLogCounts{Requests: 120, Status5xx: 2},
+			IISLogTimes:  &blackbox.IISLogTimes{Timed: 120, P95Ms: 90, MaxMs: 2500, Over1s: 3},
+		}}},
+		Missing: []string{"clr: slow"},
 	}
 }
 
@@ -58,6 +63,7 @@ func TestSeriesChartsEveryGroupAndNeverInventsValues(t *testing.T) {
 		"sqlHost.SQLEXPRESS.batchRequestsPerSec", "clr.w3wp.gen0Bytes", "proc10.w3wp.workingSet", "procIO.w3wp.ioReadBytesPerSec",
 		"tcp.retransmitsPerSec", "tcp.states.established", "tcp.states.time-wait", "aspnet.requestWaitTimeMs",
 		"memPressure.hardFaultsPerSec", "vm.stealPct", "events.level1",
+		"iisLog.W3SVC1.requests", "iisLog.W3SVC1.status5xx", "iisLog.W3SVC1.p95Ms", "iisLog.W3SVC1.maxMs", "iisLog.coverSec",
 	} {
 		if !have[k] {
 			t.Errorf("no series %q; have %v", k, keysOf(ans.Lines))

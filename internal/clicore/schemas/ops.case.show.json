@@ -1,0 +1,27 @@
+{
+  "operation": "ops.case.show",
+  "description": "Show one case by id: its state and whether it is locked, and for a readable case its title (untrusted), created, closed, imports, bytes and the newest 100 history lines ({at, event}). A locked case answers {id, kind, locked: true} and nothing else, with exit 4 (CASE_LOCKED). No window. Reads files only: no database is opened, nothing is written, no key is asked for.",
+  "input": {"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object", "additionalProperties": false, "required": ["id"], "properties": {
+    "id": {"type": "string", "pattern": "^[a-z2-7]{26}$", "description": "A case id from ops.case.list: 26 lowercase letters a to z and digits 2 to 7. Only matched against the cases found; never used as a path."},
+    "maxBytesOut": {"type": "integer", "minimum": 1, "maximum": 2097152, "description": "Lowers the cap of 2 MiB printed. Cannot raise it."},
+    "maxWall": {"type": "string", "description": "Lowers the time cap of 60 seconds, for example 20s. Cannot raise it."}}},
+  "output": {"oneOf": [
+    {"type": "object", "required": ["id", "kind", "locked"], "additionalProperties": false, "properties": {
+      "id": {"type": "string", "pattern": "^[a-z2-7]{26}$"}, "kind": {"enum": ["dpapi", "masterkey", "casekey", "unknown"]}, "locked": {"const": true}}},
+    {"type": "object", "required": ["id", "kind", "state", "locked", "history", "historyTruncated"], "additionalProperties": false, "properties": {
+      "id": {"type": "string", "pattern": "^[a-z2-7]{26}$"},
+      "kind": {"enum": ["dpapi", "masterkey", "casekey", "unknown"]},
+      "state": {"enum": ["open", "closed", "archived", "freed", "erasing", "missing", "untrusted", "unreadable"]},
+      "locked": {"const": false},
+      "title": {"type": "object", "required": ["text", "untrusted"], "properties": {"text": {"type": "string"}, "untrusted": {"const": true}}},
+      "created": {"type": "string", "format": "date-time"},
+      "closed": {"type": "string", "format": "date-time"},
+      "imports": {"type": "integer"},
+      "bytes": {"type": "integer"},
+      "history": {"type": "array", "maxItems": 100, "items": {"type": "object", "required": ["at", "event"], "additionalProperties": false, "properties": {
+        "at": {"type": "string", "format": "date-time"},
+        "event": {"enum": ["created", "closed", "reopened", "archived", "archiving-stopped", "restored", "restored-from-file", "restored-from-case", "freed", "other"]}}}},
+      "historyTruncated": {"type": "boolean"}}}]},
+  "errors": ["INVALID_ARGUMENT", "NOT_FOUND", "PERMISSION_DENIED", "CASE_LOCKED", "INCOMPLETE", "INTERNAL", "TIMEOUT", "CANCELED"],
+  "examples": [{"command": "unravis ops case show 7q3x5l2m4n6o7p2q3r4s5t6u7v --json"}]
+}

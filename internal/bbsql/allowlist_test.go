@@ -3,6 +3,7 @@ package bbsql
 import (
 	"context"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -19,7 +20,7 @@ var requiredIDs = []string{"bb:requests", "bb:waits", "bb:schedulers", "bb:semap
 var bannedColumns = []string{
 	"sql_text", "dm_exec_sql_text", "query_plan", "input_buffer", "_handle",
 	"statement_", "resource_description", "program_name", "host_name", "login",
-	"physical_name", "master_files", "availability_replicas",
+	"physical_name", "master_files", "availability_replicas", "event_data",
 }
 
 // bannedKeywords are statement/execution tokens, matched as words after string
@@ -372,6 +373,280 @@ func TestEveryStatementHasItsOwnRowCap(t *testing.T) {
 		}
 		if strings.Count(text, "TOP ") != 1 {
 			t.Errorf("%q: more than one TOP n, so the reader cap cannot be proven", id)
+		}
+	}
+}
+
+// TestPlanHashLintException pins both the allowed fragments and the original
+// query-plan ban, including modifiers next to the approved identifier.
+func TestPlanHashLintException(t *testing.T) {
+	if err := lintStatement("bb:qhash", stmtQHash); err != nil {
+		t.Fatal(err)
+	}
+	for _, col := range []string{
+		"query_plan_hash", "query_plan", "query_plan_text", "dm_exec_query_plan",
+		"dm_exec_text_query_plan", "dm_exec_query_plan_stats", "QUERY_PLAN", "QuErY_PlAn_TeXt",
+		"query_plan_hash_x", "Query_Plan_Hash_X", "dm_exec_query_plan_hash", "query_plan_hash$ext",
+	} {
+		t.Run(col, func(t *testing.T) {
+			other := setPrefix + "SELECT TOP 1 " + col + " FROM sys.dm_exec_query_stats /* unravis:bb:other */"
+			withExtra := strings.Replace(stmtQHash, "SUM(execution_count)", col+", SUM(execution_count)", 1)
+			for id, sql := range map[string]string{"bb:other": other, "bb:qhash": withExtra} {
+				if err := lintStatement(id, sql); err == nil || !strings.Contains(err.Error(), "banned column token") {
+					t.Errorf("%s accepted an extra %s reference or failed for the wrong reason: %v", id, col, err)
+				}
+			}
+		})
+	}
+	for _, sql := range []string{
+		strings.Replace(stmtQHash, "query_plan_hash, 1", "query_plan_hash_x, 1", 1),
+		strings.Replace(stmtQHash, "query_plan_hash\n", "query_plan_hash_x\n", 1),
+		strings.Replace(stmtQHash, "unravis:bb:qhash", "unravis:bb:other", 1),
+	} {
+		if lintStatement("bb:qhash", sql) == nil || lintStatement("bb:other", sql) == nil || IsAllowed(sql) {
+			t.Error("a changed hash fragment or tag passed the send policy")
+		}
+	}
+}
+
+func TestDeadlockFileSourceIsPinned(t *testing.T) {
+	if err := lintStatement("bb:deadlocks", stmtDeadlocks); err != nil || !IsAllowed(stmtDeadlocks) {
+		t.Fatalf("reviewed deadlock statement refused: %v", err)
+	}
+	if got := outputColumns(t, stmtDeadlocks); strings.Join(got, ",") != "timestamp_utc,deadlock_count" {
+		t.Fatalf("unexpected projection: %v", got)
+	}
+	for _, tc := range []struct{ name, id, old, replacement string }{
+		{"retagged", "bb:other", "unravis:bb:deadlocks", "unravis:bb:other"},
+		{"event body", "bb:deadlocks", "TOP 33 timestamp_utc", "TOP 33 event_data"},
+		{"wildcard projection", "bb:deadlocks", "timestamp_utc, CAST(1 AS int) AS deadlock_count", "*"},
+		{"wrong file", "bb:deadlocks", "system_health*.xel", "other*.xel"},
+		{"different event", "bb:deadlocks", "xml_deadlock_report", "sql_statement_completed"},
+		{"larger cap", "bb:deadlocks", "TOP 33", "TOP 34"},
+		{"changed sort", "bb:deadlocks", "DESC", "ASC"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sql := strings.Replace(stmtDeadlocks, tc.old, tc.replacement, 1)
+			if lintStatement(tc.id, sql) == nil || IsAllowed(sql) {
+				t.Error("a mutation passed the file source pin")
+			}
+		})
+	}
+}
+
+// TestLintFragmentsBelongToTwoReviewedStatements keeps the substring ban exact:
+// only the text statement and the plan fingerprint of bb:qhash name a carve-out,
+// and bb:qhash may carve out nothing but its two reviewed fragments.
+func TestLintFragmentsBelongToTwoReviewedStatements(t *testing.T) {
+	for id, frags := range extraLintFrags {
+		if len(frags) == 0 {
+			continue
+		}
+		if id != "bb:qtext" && id != "bb:qhash" {
+			t.Errorf("%s carries a lint carve-out", id)
+		}
+	}
+	if got := extraLintFrags["bb:qhash"]; !slices.Equal(got, []string{qPlanProjection, qPlanGroup}) {
+		t.Errorf("bb:qhash fragments are %q", got)
+	}
+	// The plan fingerprint fragments do not travel to the text statement, and
+	// the text fragments do not travel to bb:qhash.
+	withPlan := strings.Replace(stmtQText, "SELECT TOP 41", "SELECT TOP 41 query_plan_hash,", 1)
+	if err := lintStatement("bb:qtext", withPlan); err == nil {
+		t.Error("the text statement accepted query_plan_hash")
+	}
+	// Repeating an approved fragment is refused: each one is removed once.
+	for name, sql := range map[string]string{
+		"projection twice": strings.Replace(stmtQHash, "SUM(execution_count)", qPlanProjection+"\n  SUM(execution_count)", 1),
+		"group twice":      strings.Replace(stmtQHash, qPlanGroup, qPlanGroup+qPlanGroup, 1),
+		"in the order by":  strings.Replace(stmtQHash, "ORDER BY SUM", "ORDER BY query_plan_hash, SUM", 1),
+		"in a where":       strings.Replace(stmtQHash, "WHERE query_hash IS NOT NULL", "WHERE query_hash IS NOT NULL AND query_plan_hash IS NOT NULL", 1),
+	} {
+		if sql == stmtQHash {
+			t.Fatalf("%s: mutation did not apply", name)
+		}
+		if err := lintStatement("bb:qhash", sql); err == nil {
+			t.Errorf("%s passed the lint", name)
+		}
+	}
+}
+
+// TestLintNeverAllowsEventBodies makes "never select event_data" a mechanical
+// rule, apart from the exact-text pin of bb:deadlocks.
+func TestLintNeverAllowsEventBodies(t *testing.T) {
+	for id, text := range statements {
+		if strings.Contains(strings.ToLower(text), "event_data") {
+			t.Errorf("%s names event_data", id)
+		}
+	}
+	for _, col := range []string{"event_data", "EVENT_DATA", "CAST(event_data AS xml)", "Event_Data"} {
+		sql := strings.Replace(stmtDeadlocks, "timestamp_utc, CAST", col+", CAST", 1)
+		sql = strings.Replace(sql, "unravis:bb:deadlocks", "unravis:bb:other", 1)
+		// Under another id the pin is not what refuses it: the banned token is.
+		if err := lintStatementFrags("bb:other", sql, nil); err == nil || !strings.Contains(err.Error(), "banned column token") {
+			t.Errorf("%s under another id: %v", col, err)
+		}
+		if lintStatement("bb:deadlocks", strings.Replace(sql, "unravis:bb:other", "unravis:bb:deadlocks", 1)) == nil || IsAllowed(sql) {
+			t.Errorf("%s passed for bb:deadlocks", col)
+		}
+	}
+}
+
+// TestDeadlockFileSourceBelongsToOneStatement: the file function can read any
+// path, so it is refused for every other id and in every other shape.
+func TestDeadlockFileSourceBelongsToOneStatement(t *testing.T) {
+	for _, id := range []string{"bb:other", "bb:qhash", "bb:health", "bb:waits", ""} {
+		sql := strings.Replace(stmtDeadlocks, "unravis:bb:deadlocks", "unravis:"+id, 1)
+		if err := lintStatementFrags(id, sql, nil); err == nil {
+			t.Errorf("id %q may read the event file", id)
+		}
+	}
+	for name, src := range map[string]string{
+		"other path":     "sys.fn_xe_file_target_read_file(N'C:/secret/*.xel', NULL, NULL, NULL)",
+		"other wildcard": "sys.fn_xe_file_target_read_file(N'*.xel', NULL, NULL, NULL)",
+		"metadata file":  "sys.fn_xe_file_target_read_file(N'system_health*.xel', N'system_health*.xem', NULL, NULL)",
+		"offset":         "sys.fn_xe_file_target_read_file(N'system_health*.xel', NULL, N'x', 1)",
+		"upper case":     "SYS.FN_XE_FILE_TARGET_READ_FILE(N'system_health*.xel', NULL, NULL, NULL)",
+		"a dmv":          "sys.dm_xe_sessions",
+		"two sources":    deadlockSource + ", sys.dm_os_wait_stats",
+	} {
+		sql := strings.Replace(stmtDeadlocks, deadlockSource, src, 1)
+		if lintStatement("bb:deadlocks", sql) == nil || IsAllowed(sql) {
+			t.Errorf("%s passed", name)
+		}
+	}
+}
+
+// TestEventFileFunctionsNeverReachAnotherStatement: a second extra could
+// register a source that differs from the pinned one by a byte (another
+// wildcard or path, an alias, a different case, extra whitespace) and select
+// event_data or file_name from it. The lint refuses the file, trace, audit and
+// log functions and the file tokens in every statement but the pinned
+// bb:deadlocks text, whatever the id, source or select list.
+func TestEventFileFunctionsNeverReachAnotherStatement(t *testing.T) {
+	sources := map[string]string{
+		"same source":    deadlockSource,
+		"wildcard":       "sys.fn_xe_file_target_read_file(N'*.xel', NULL, NULL, NULL)",
+		"other path":     "sys.fn_xe_file_target_read_file(N'C:/secret/x.xel', NULL, NULL, NULL)",
+		"upper case":     "SYS.FN_XE_FILE_TARGET_READ_FILE(N'system_health*.xel', NULL, NULL, NULL)",
+		"mixed case":     "sys.Fn_Xe_File_Target_Read_File(N'system_health*.xel', NULL, NULL, NULL)",
+		"alias":          deadlockSource + " AS f",
+		"alias keyword":  deadlockSource + " f",
+		"no schema":      "fn_xe_file_target_read_file(N'*.xel', NULL, NULL, NULL)",
+		"spaced":         "sys.fn_xe_file_target_read_file (N'system_health*.xel', NULL, NULL, NULL)",
+		"xem metadata":   "sys.fn_xe_file_target_read_file(N'system_health*.xel', N'system_health*.xem', NULL, NULL)",
+		"audit file":     "sys.fn_get_audit_file(N'*.sqlaudit', NULL, NULL)",
+		"trace":          "sys.fn_trace_gettable(N'x.trc', DEFAULT)",
+		"log":            "sys.fn_dblog(NULL, NULL)",
+		"dump log":       "sys.fn_dump_dblog(NULL, NULL, N'DISK', 1, N'x.bak')",
+		"other xe fn":    "sys.fn_xe_file_target_read_file_x(N'x', NULL, NULL, NULL)",
+		"other xe fn 2":  "sys.fn_xe_telemetry_blob_target_read_file(N'x', NULL, NULL, NULL)",
+		"other id again": deadlockSource,
+	}
+	lists := map[string]string{
+		"TOP star":        "TOP 5 *",
+		"star":            "*",
+		"timestamp only":  "TOP 5 timestamp_utc",
+		"file_name":       "TOP 5 file_name",
+		"upper file_name": "TOP 5 FILE_NAME",
+		"event_data":      "TOP 5 event_data",
+		"alias star":      "TOP 5 f.*",
+	}
+	for sname, src := range sources {
+		for lname, list := range lists {
+			for _, id := range []string{"bb:other", "bb:deadlocks2", "bb:qhash", ""} {
+				sql := setPrefix + "SELECT " + list + "\nFROM " + src + "\nORDER BY 1 /* unravis:" + id + " */"
+				if err := lintStatementFrags(id, sql, nil); err == nil {
+					t.Errorf("%s / %s / id %q passed the lint", sname, lname, id)
+				}
+			}
+			// The same text under bb:deadlocks is not the pinned statement.
+			sql := setPrefix + "SELECT " + list + "\nFROM " + src + "\nORDER BY 1 /* unravis:bb:deadlocks */"
+			if err := lintStatement("bb:deadlocks", sql); err == nil {
+				t.Errorf("%s / %s passed under bb:deadlocks", sname, lname)
+			}
+		}
+	}
+}
+
+// TestEventFileFunctionFailsEvenWithAnApprovedSource: registering the source in
+// the approved list, as an extra does, must not let another statement use it.
+func TestEventFileFunctionFailsEvenWithAnApprovedSource(t *testing.T) {
+	src := "sys.fn_xe_file_target_read_file(N'x', NULL, NULL, NULL)"
+	had := lintApprovedFrom[src]
+	lintApprovedFrom[src] = true
+	defer func() {
+		if !had {
+			delete(lintApprovedFrom, src)
+		}
+	}()
+	sql := setPrefix + "SELECT TOP 5 * FROM " + src + " /* unravis:bb:other */"
+	err := lintStatementFrags("bb:other", sql, nil)
+	if err == nil || !strings.Contains(err.Error(), "banned file or log function") {
+		t.Fatalf("approved wildcard source accepted or refused for the wrong reason: %v", err)
+	}
+}
+
+// TestFileTokensAndPinExemption: file_name and .xel are banned substrings; only
+// the pinned bb:deadlocks text may carry ".xel" and nothing carries file_name.
+func TestFileTokensAndPinExemption(t *testing.T) {
+	for _, tok := range []string{"file_name", ".xel"} {
+		if !slices.Contains(lintBannedColumns, tok) {
+			t.Errorf("%q is not a banned substring", tok)
+		}
+	}
+	for id, text := range statements {
+		low := strings.ToLower(text)
+		if strings.Contains(low, "file_name") {
+			t.Errorf("%s names file_name", id)
+		}
+		if id != lintDeadlocksID && (strings.Contains(low, ".xel") || strings.Contains(low, "fn_xe_")) {
+			t.Errorf("%s names an event file", id)
+		}
+	}
+	if err := lintStatement(lintDeadlocksID, stmtDeadlocks); err != nil {
+		t.Fatalf("pinned statement refused: %v", err)
+	}
+	// The exemption is the exact pinned text, not the id: any edit is refused.
+	for _, edit := range []struct{ old, repl string }{
+		{"timestamp_utc, CAST", "file_name, CAST"},
+		{"TOP 33 timestamp_utc", "TOP 33 file_name"},
+		{"ORDER BY timestamp_utc", "ORDER BY file_name"},
+	} {
+		sql := strings.Replace(stmtDeadlocks, edit.old, edit.repl, 1)
+		if sql == stmtDeadlocks || lintStatement(lintDeadlocksID, sql) == nil || IsAllowed(sql) {
+			t.Errorf("edited pinned statement %q passed", edit.repl)
+		}
+	}
+	// A harmless statement mentioning .xel as a literal is refused elsewhere.
+	other := setPrefix + "SELECT TOP 1 wait_type FROM sys.dm_os_wait_stats WHERE wait_type = N'a.xel' /* unravis:bb:other */"
+	if err := lintStatementFrags("bb:other", other, nil); err == nil || !strings.Contains(err.Error(), "banned column token") {
+		t.Errorf(".xel literal in another statement: %v", err)
+	}
+	fn := setPrefix + "SELECT TOP 1 wait_type FROM sys.dm_os_wait_stats WHERE wait_type = N'FN_DBLOG' /* unravis:bb:other */"
+	if err := lintStatementFrags("bb:other", fn, nil); err == nil {
+		t.Error("fn_dblog literal in another statement passed")
+	}
+}
+
+// TestBareStarSelectListIsRefused: SELECT * variants are refused, while
+// COUNT(*) and multiplication still pass the lexer-based check.
+func TestBareStarSelectListIsRefused(t *testing.T) {
+	mk := func(list string) string {
+		return setPrefix + "SELECT " + list + " FROM sys.dm_os_wait_stats /* unravis:bb:other */"
+	}
+	for _, list := range []string{
+		"*", "TOP 5 *", "top 5 *", "DISTINCT *", "TOP 5 PERCENT *", "wait_type, *", "w.*", "TOP 5 w.*",
+		"ALL *", "TOP 5 WITH TIES *",
+	} {
+		err := lintStatementFrags("bb:other", mk(list), nil)
+		if err == nil || !strings.Contains(err.Error(), "bare *") {
+			t.Errorf("%q: %v", list, err)
+		}
+	}
+	for _, list := range []string{"COUNT(*) AS n", "wait_type, COUNT(*) AS n", "waiting_tasks_count * 2 AS d", "(waiting_tasks_count + 1) * 2 AS d", "2 * waiting_tasks_count AS d"} {
+		if err := lintStatementFrags("bb:other", mk(list), nil); err != nil {
+			t.Errorf("%q refused: %v", list, err)
 		}
 	}
 }

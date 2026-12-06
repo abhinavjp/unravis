@@ -303,6 +303,14 @@ func TestMatrixIsTheSpecTable(t *testing.T) {
 		"grant.approve":           {a, a, d, d, d},
 		"grant.revoke":            {a, a, d, d, d},
 		"blackbox.inspect":        {n, a, n, n, n},
+		"ops.version":             {n, a, n, n, n},
+		"ops.blackbox":            {n, a, n, n, n},
+		"ops.coverage":            {n, a, n, n, n},
+		"ops.case.list":           {n, a, n, n, n},
+		"ops.case.show":           {n, a, n, n, n},
+		"ops.case.series":         {n, a, n, n, n},
+		"ops.case.events":         {n, a, n, n, n},
+		"ops.audit":               {n, a, n, n, n},
 		"code.run":                {d, a, d, d, d},
 		"code.types":              {d, a, d, d, d},
 		"code.replay":             {d, d, d, d, d},
@@ -322,6 +330,47 @@ func TestMatrixIsTheSpecTable(t *testing.T) {
 		for i, sf := range Surfaces() {
 			if got := Check(op, sf); got != want[i] {
 				t.Errorf("%s on %s: %s, want %s", op, sf, got, want[i])
+			}
+		}
+	}
+}
+
+// opsReadVerbs are the only operations an "ops." row may name: the one-shot reader of a server has read verbs and nothing else. The
+// matrix has no write column, so this is the guard that no ops verb becomes a write: a new ops row must be added here by a person who
+// has read what it does.
+var opsReadVerbs = map[string]bool{"ops.version": true, "ops.blackbox": true, "ops.coverage": true, "ops.case.list": true, "ops.case.show": true, "ops.case.series": true, "ops.case.events": true, "ops.audit": true}
+
+func TestOpsRowsAreReadVerbsAndClosedToOtherSurfaces(t *testing.T) {
+	found := 0
+	for _, r := range Rows() {
+		if !strings.HasPrefix(r.Op, "ops.") {
+			continue
+		}
+		found++
+		if !opsReadVerbs[r.Op] {
+			t.Errorf("%s is not in the allow-list of ops read verbs", r.Op)
+		}
+		// The MCP tools of OPS-R5 (spec section 10) run on the unscoped bridge of the person's own AI tool, like the Blackbox, Servers and Cases
+		// tools: in no tier, so a host grant (MCP) and a code grant (Sandbox) never reach the verbs. An "allow" here would open them to a grant.
+		for _, s := range []Surface{GUI, CLIAuto, MCP, Sandbox} {
+			if c := r.Cell(s); c == Allow || c == Scoped {
+				t.Errorf("%s on %s is %s: ops verbs are not open to a grant or an automation profile", r.Op, s, c)
+			}
+			if ok, _ := Gate(r.Op, s); ok {
+				t.Errorf("%s: Gate lets %s through", r.Op, s)
+			}
+		}
+	}
+	if found == 0 {
+		t.Error("no ops row: the guard checks nothing")
+	}
+	if _, ok := Lookup("ops.version"); !ok {
+		t.Error("ops.version has no row")
+	}
+	for _, op := range []string{"ops.write", "ops.set", "ops.delete", "ops.blackbox.record.set", "ops.*", "ops"} {
+		for _, s := range Surfaces() {
+			if Check(op, s) != Deny {
+				t.Errorf("%q on %s must be denied", op, s)
 			}
 		}
 	}

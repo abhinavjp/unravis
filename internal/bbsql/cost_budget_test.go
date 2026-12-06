@@ -10,9 +10,9 @@ import (
 
 // cost_budget_test.go is the footprint gate for the allowlist. Blackbox is a
 // performance tool and must not make a busy host slower, so every statement that
-// may be sent states WHERE its load on the server comes from. The row cap itself
-// is enforced elsewhere (TestEveryStatementHasItsOwnRowCap and the per-batch cap
-// tests in allowlist_test.go); this file does not check it.
+// may be sent states where its load on the server comes from. New or changed
+// statements can also pin their reviewed caps here. The general row-cap
+// contracts are enforced in allowlist_test.go and extras_test.go.
 //
 // LOAD, NOT DURATION (owner rule, 2026-11-29; docs/blackbox/LOAD-NOT-DURATION.md):
 // how long a server takes to answer is not under our control, so this gate never
@@ -27,6 +27,8 @@ import (
 type costBudget struct {
 	// Load says where the load comes from and why it is light. Never empty.
 	Load string
+	// RowCap pins the reviewed cap when a statement is added or changed here.
+	RowCap int
 }
 
 const (
@@ -54,6 +56,7 @@ var statementCostBudget = map[string]costBudget{
 	"bb:ceiling_perms": {Load: loadControl},
 	"bb:ceiling_role":  {Load: loadControl},
 	"bb:conns":         {Load: loadDMV},
+	"bb:deadlocks":     {Load: "one hourly system_health event-file scan; reads the matching rollover files and sorts timestamps; TOP 33 bounds only the reply", RowCap: 32},
 	"bb:facts":         {Load: loadDMV},
 	"bb:factscfg":      {Load: loadDMV},
 	"bb:factsdb":       {Load: loadDMV},
@@ -66,7 +69,7 @@ var statementCostBudget = map[string]costBudget{
 	"bb:memclerks":     {Load: loadDMV},
 	"bb:pendingio":     {Load: loadDMV},
 	"bb:perfctr":       {Load: loadDMV},
-	"bb:qhash":         {Load: loadPlanCache},
+	"bb:qhash":         {Load: "one five-minute plan-cache DMV read; grouping and sorting query/plan fingerprint pairs can increase groups; TOP 51 bounds only the reply", RowCap: 50},
 	"bb:qtext":         {Load: loadPlanCache},
 	"bb:requests":      {Load: loadRequestsBlocker},
 	"bb:rg":            {Load: loadDMV},
@@ -93,6 +96,9 @@ func TestEveryAllowlistedStatementStatesItsLoad(t *testing.T) {
 		}
 		if b.Load == "" {
 			t.Errorf("%s: Load must say where the server-side load comes from", id)
+		}
+		if b.RowCap > 0 && statementCap(statements[id]) != b.RowCap {
+			t.Errorf("%s: reply cap %d, want %d", id, statementCap(statements[id]), b.RowCap)
 		}
 		if (b.Load == loadDMV || b.Load == loadRequestsBlocker) && strings.Contains(strings.ToLower(statements[id]), "xml") {
 			t.Errorf("%s builds xml but claims the plain DMV-read load: give it its own Load text", id)

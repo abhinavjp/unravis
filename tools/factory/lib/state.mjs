@@ -8,6 +8,8 @@ import {
 
 const { order, optional, requiredGates } = JSON.parse(fs.readFileSync(new URL('../stages.json', import.meta.url), 'utf8'));
 export const STATE_KEYS = ['schema', 'item', 'title', 'stage', 'stages', 'handoff', 'blockers', 'decisions', 'history'];
+const LINK_KEYS = ['pr', 'branch', 'thread', 'backlog'];
+const BACKLOG_ID = /^[A-Z][A-Z0-9]*-[A-Z]*[0-9]+$/u;
 const STAGE_KEYS = ['status', 'gates', 'updatedAt'];
 const GATE_KEYS = ['name', 'result', 'evidence', 'rev', 'at', 'note'];
 const HANDOFF_KEYS = ['summary', 'next', 'updatedAt'];
@@ -47,14 +49,14 @@ function validateStage(state, name, index, current) {
   const entry = state.stages[name];
   const label = `Stage ${name}`;
   exactKeys(entry, STAGE_KEYS, label);
-  const allowed = index < current ? ['passed', 'not-needed']
+  const allowed = index < current ? ['passed', 'not-needed', 'skipped']
     : index === current ? ['active'] : ['pending', 'invalidated', 'not-needed'];
   requireValid(allowed.includes(entry.status), `${label} has invalid status ${entry.status} for current stage ${state.stage}`);
   requireValid(entry.status !== 'not-needed' || optional.includes(name), `${label} cannot be skipped`);
   requireValid(utc(entry.updatedAt), `${label} has an invalid UTC timestamp`);
   requireValid(Array.isArray(entry.gates), `${label} gates must be an array`);
   entry.gates.forEach((gate, i) => validateGate(gate, `${label} gate ${i + 1}`));
-  if (entry.status === 'pending' || entry.status === 'invalidated') {
+  if (entry.status === 'pending' || entry.status === 'invalidated' || entry.status === 'skipped') {
     requireValid(entry.gates.length === 0, `${label} has gate records while ${entry.status}`);
   } else if (entry.status === 'passed') {
     const unmet = unmetGates({ ...state, stage: name });
@@ -62,8 +64,22 @@ function validateStage(state, name, index, current) {
   }
 }
 
+function validateLinks(links) {
+  exactKeys(links, LINK_KEYS, 'Links');
+  requireValid(links.pr === null || (Number.isInteger(links.pr) && links.pr >= 1), 'Links pr must be an integer >= 1 or null');
+  for (const key of ['branch', 'thread']) {
+    requireValid(links[key] === null || nonempty(links[key]), `Links ${key} must be a nonblank string or null`);
+  }
+  requireValid(Array.isArray(links.backlog) && links.backlog.every((id) => typeof id === 'string' && BACKLOG_ID.test(id)),
+    'Links backlog must be an array of ids like BL-123');
+  requireValid(links.backlog.every((id, i) => i === 0 || links.backlog[i - 1] < id),
+    'Links backlog must be unique and sorted');
+}
+
 export function validateState(state, expectedItem = state?.item) {
-  exactKeys(state, STATE_KEYS, 'State');
+  exactKeys(state, state !== null && typeof state === 'object' && Object.hasOwn(state, 'links')
+    ? [...STATE_KEYS, 'links'] : STATE_KEYS, 'State');
+  if (Object.hasOwn(state, 'links')) validateLinks(state.links);
   requireValid(state.schema === 1, 'Invalid state schema version');
   requireValid(itemName(state.item) && state.item === expectedItem, 'Invalid item or item does not match its folder');
   requireValid(nonempty(state.title), 'Title is required');
@@ -128,6 +144,7 @@ export function stateStatus(state) {
 function writeState(file, state) {
   validateState(state);
   const stable = ordered(state, STATE_KEYS);
+  if (state.links) stable.links = ordered(state.links, LINK_KEYS);
   stable.stages = ordered(state.stages, order);
   for (const name of order) {
     const stage = ordered(state.stages[name], STAGE_KEYS);
@@ -157,21 +174,80 @@ function record(state, at, event, stage, detail) {
   state.history.push({ at, event, stage, detail });
 }
 
-export function init(root, item, title) {
+const NO_LINKS = { pr: null, branch: null, thread: null, backlog: [] };
+
+// Parse raw option strings into a partial links object; throws exit 2 on bad input.
+export function parseLinks({ pr, branch, thread, bl } = {}) {
+  const found = {};
+  if (pr !== undefined) {
+    requireValid(/^[1-9][0-9]*$/u.test(pr) && Number.isSafeInteger(Number(pr)), `Invalid --pr: ${pr}`);
+    found.pr = Number(pr);
+  }
+  for (const [key, value] of [['branch', branch], ['thread', thread]]) {
+    if (value === undefined) continue;
+    requireValid(nonempty(value), `Invalid --${key}`);
+    found[key] = value;
+  }
+  if (bl !== undefined) {
+    const ids = bl.split(',');
+    for (const id of ids) requireValid(BACKLOG_ID.test(id), `Invalid --bl id: ${id}`);
+    found.backlog = [...new Set(ids)].sort();
+  }
+  return found;
+}
+
+function mergeLinks(base, found) {
+  const merged = { ...NO_LINKS, ...base, ...found };
+  merged.backlog = [...new Set([...(base?.backlog ?? []), ...(found.backlog ?? [])])].sort();
+  return merged;
+}
+
+export function init(root, item, title, { links, stage: startStage } = {}) {
   requireValid(nonempty(title), '--title is required');
+  const stageOption = startStage ?? order[0];
+  requireValid(stageOption === order[0] || stageOption === 'implement', `Unsupported --stage: ${stageOption}`);
   const file = stateFile(root, item);
   requireAllowed(!lstat(file), `State already exists for ${item}`);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   return withLock(file, () => {
     requireAllowed(!lstat(file), `State already exists for ${item}`);
     const at = new Date().toISOString();
-    const stage = order[0];
-    const stages = Object.fromEntries(order.map((name) =>
-      [name, { status: name === stage ? 'active' : 'pending', gates: [], updatedAt: at }]));
+    const stage = stageOption;
+    const light = stage !== order[0];
+    const skipped = light ? ['discover', 'spec', 'plan'] : [];
+    const status = (name) => skipped.includes(name) ? 'skipped'
+      : light && optional.includes(name) && order.indexOf(name) < order.indexOf(stage) ? 'not-needed'
+        : name === stage ? 'active' : 'pending';
+    const stages = Object.fromEntries(order.map((name) => [name, { status: status(name), gates: [], updatedAt: at }]));
     const state = { schema: 1, item, title, stage, stages, handoff: null, blockers: [], decisions: [], history: [] };
-    record(state, at, 'initialized', stage, title);
+    if (links) state.links = mergeLinks(null, links);
+    record(state, at, 'initialized', order[0], title);
+    for (const name of order.slice(0, order.indexOf(stage))) {
+      if (skipped.includes(name)) record(state, at, 'skipped', name, `started at ${stage} (light work item)`);
+      else record(state, at, 'skipped', name, `not needed: started at ${stage} (light work item)`);
+    }
+    if (links && Object.keys(links).length) record(state, at, 'linked', stage, JSON.stringify(state.links));
     return writeState(file, state);
   });
+}
+
+export function link(root, item, found) {
+  requireValid(Object.keys(found).length > 0, 'Supply at least one of --pr, --branch, --thread, --bl');
+  return mutate(root, item, 'linked', (state) => {
+    state.links = mergeLinks(state.links, found);
+    return [state.stage, JSON.stringify(state.links)];
+  });
+}
+
+export function nextSteps(state) {
+  if (state.stage === 'done') return { item: state.item, stage: 'done', gates: [], then: null };
+  const unmet = unmetGates(state);
+  const command = (name) => `node tools/factory/factory.mjs gate ${state.item} ${name} pass --evidence <path>`;
+  return {
+    item: state.item, stage: state.stage,
+    required: requiredGates[state.stage], gates: unmet.map((name) => ({ gate: name, command: command(name) })),
+    then: `node tools/factory/factory.mjs advance ${state.item}`,
+  };
 }
 
 function mutate(root, item, event, change) {
@@ -249,7 +325,7 @@ export function invalidate(root, item, from, reason) {
   return mutate(root, item, 'invalidated', (state, at) => {
     const index = order.indexOf(from);
     requireAllowed(order.slice(0, index).every((name) =>
-      ['passed', 'not-needed'].includes(state.stages[name].status)), `Cannot invalidate from ${from} with unfinished earlier stages`);
+      ['passed', 'not-needed', 'skipped'].includes(state.stages[name].status)), `Cannot invalidate from ${from} with unfinished earlier stages`);
     // Keep the removed records in the history detail, whose shape is a string.
     const stages = {};
     for (const name of order.slice(index)) {

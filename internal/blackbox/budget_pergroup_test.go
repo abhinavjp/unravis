@@ -22,6 +22,7 @@ import (
 
 	"api-audit-explorer/internal/bbmongo"
 	"api-audit-explorer/internal/bbredis"
+	"api-audit-explorer/internal/bbsql"
 	"api-audit-explorer/internal/sealedfile"
 )
 
@@ -137,6 +138,8 @@ var pgBudgets = map[string]groupBudget{
 	"clr": {maxBytesPerRound: 14000, maxAllocsPerRound: 56, fake: "fake counter source, fake process list"},
 	// measured 1936 B, 23 allocs
 	"sqlHost": {maxBytesPerRound: 3900, maxAllocsPerRound: 46, core: true, fake: "fake counter source, fake instance discovery"},
+	// measured 21958 B, 140 allocs (8 site folders, 200 new requests in each every round, byte cap and fair share on; no wall time is compared)
+	"iisLog": {maxBytesPerRound: 44000, maxAllocsPerRound: 290, fake: "temp W3SVC folders (8 sites), 200 new requests a site a round, fake folder list"},
 	// measured 3.1 to 4.3 kB (varies run to run), 17 allocs, averaged over every sample (it polls once a minute, so about 12 KB and 70 allocs a poll)
 	"sqlLog": {maxBytesPerRound: 7500, maxAllocsPerRound: 35, cadence: sqlLogPollEvery, cadenceKind: cadenceInternal, marker: markerNone, fake: "temp ERRORLOG, three new lines a poll"},
 }
@@ -145,6 +148,70 @@ var pgBudgets = map[string]groupBudget{
 // It is empty: every group runs through a fake. A group may move here only with a
 // reason, and it must still appear in the catalogue.
 var pgUnmeasured = map[string]string{}
+
+// The SQL service's groups have a separate runner and are measured at their row
+// caps over fake replies. One round includes decoding and encoding its sample.
+func TestSQLExtraPerGroupFootprint(t *testing.T) {
+	if raceEnabled {
+		t.Skip("race instrumentation changes allocation counts")
+	}
+	start := time.Date(2026, 12, 6, 12, 0, 0, 123456700, time.UTC)
+	for _, b := range []struct {
+		kind             string
+		rows             int
+		maxBytes         uint64
+		maxAllocs        uint64
+		maxRecordedBytes int
+		row              func(int, int, time.Time) bbsql.Row
+	}{
+		{"deadlocks", bbsql.CapDeadlocks, 18000, 22, 2176, func(_ int, i int, now time.Time) bbsql.Row {
+			return bbsql.Row{"timestamp_utc": now.Add(-time.Duration(i) * time.Second), "deadlock_count": int64(1)}
+		}},
+		{"qhash", bbsql.CapQHash, 384000, 3500, 16 << 10, func(round, i int, _ time.Time) bbsql.Row {
+			cum := int64(1000000000000000) + int64(round)*100000
+			return bbsql.Row{"qhash": "0xFFFFFFFFFFFFFFFF", "qplanhash": fmt.Sprintf("0x%016X", i),
+				"q_execs": cum, "q_cpu_us": cum, "q_elapsed_us": cum, "q_reads": cum}
+		}},
+	} {
+		t.Run(b.kind, func(t *testing.T) {
+			s := bbsql.Extras([]string{b.kind})[0]
+			observe := s.(bbsql.ObservingSampler)
+			var bytes, allocs uint64
+			for i := range pgWarmup + pgRounds {
+				now := start.Add(time.Duration(i) * s.Interval())
+				reply := make([]bbsql.Row, b.rows+1)
+				for j := range reply {
+					reply[j] = b.row(i, j, now)
+				}
+				var before, after runtime.MemStats
+				runtime.ReadMemStats(&before)
+				observe.Observe(bbsql.Observation{Time: now})
+				payload, cut, err := s.Decode(reply)
+				if err != nil || !cut {
+					t.Fatalf("cap reply: cut=%v, err=%v", cut, err)
+				}
+				data, err := json.Marshal(bbsql.SampleDoc{V: 1, T: now, Kind: b.kind, Truncated: cut, Rows: payload})
+				runtime.ReadMemStats(&after)
+				if err != nil || len(data)+1 > b.maxRecordedBytes {
+					t.Fatalf("encoded %d bytes, limit %d: %v", len(data)+1, b.maxRecordedBytes, err)
+				}
+				if i >= pgWarmup {
+					if payload == nil {
+						t.Fatal("no payload measured")
+					}
+					bytes += after.TotalAlloc - before.TotalAlloc
+					allocs += after.Mallocs - before.Mallocs
+				}
+			}
+			bytes /= pgRounds
+			allocs /= pgRounds
+			t.Logf("%d B and %d allocations per capped reply", bytes, allocs)
+			if bytes > b.maxBytes || allocs > b.maxAllocs {
+				t.Errorf("budget per reply is %d B and %d allocations", b.maxBytes, b.maxAllocs)
+			}
+		})
+	}
+}
 
 // catalogueGroups lists the recorder group of every catalogue entry that has one.
 func catalogueGroups() []string {
@@ -330,8 +397,29 @@ func pgExtraPaths() []string {
 // pgEnv is the composition rig with the five extra fixtures wired in.
 type pgEnv struct {
 	rig    *compRig
-	errlog string // the fake SQL Server ERRORLOG
-	lines  int    // lines appended so far (they differ so the poll has something to read)
+	errlog string   // the fake SQL Server ERRORLOG
+	lines  int      // lines appended so far (they differ so the poll has something to read)
+	iisLog []string // the fake IIS daily logs, one per site folder
+}
+
+// pgIISSites is how many site folders the iisLog fixture has, and pgIISRows the requests it appends to each every round.
+const (
+	pgIISSites = 8
+	pgIISRows  = 200
+)
+
+// appendIIS appends pgIISRows requests to each fake site log: a spread of statuses and durations, with a private URL,
+// query, address, user and cookie in every row that must never come out.
+func (e *pgEnv) appendIIS(t *testing.T) {
+	t.Helper()
+	var b strings.Builder
+	for i := 0; i < pgIISRows; i++ {
+		status := []int{200, 200, 200, 200, 302, 404, 500, 503}[i%8]
+		fmt.Fprintf(&b, "2026-12-06 01:02:03 /private/path/%d q=secret 203.0.113.9 someuser session=abc %d %d\r\n", i, status, 1+(i*37)%3000)
+	}
+	for _, path := range e.iisLog {
+		appendFile(t, path, []byte(b.String()))
+	}
 }
 
 // appendErrors writes three error lines dated at now to the fake ERRORLOG.
@@ -461,6 +549,24 @@ func newPGEnv(t *testing.T) *pgEnv {
 	writeFile(t, env.errlog, utf16le(logBanner, true))
 	RegisterGroup("sqlLog", true, func(GroupDeps) (Group, error) {
 		return newTestLogGroup(env.errlog, true, false), nil
+	})
+
+	// iisLog: the production group over temp W3SVC folders, with the folder list given by a fake (no IIS settings are read).
+	iisRoot := logTempDir(t)
+	var iisSites []IISLogSiteDir
+	for i := 1; i <= pgIISSites; i++ {
+		dir := filepath.Join(iisRoot, fmt.Sprintf("W3SVC%d", i))
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(dir, "u_ex261206.log")
+		writeFile(t, path, []byte("#Software: Microsoft Internet Information Services 10.0\r\n#Fields: date time cs-uri-stem cs-uri-query c-ip cs-username cs(Cookie) sc-status time-taken\r\n"))
+		env.iisLog = append(env.iisLog, path)
+		iisSites = append(iisSites, IISLogSiteDir{ID: fmt.Sprint(i), Name: fmt.Sprintf("Site %d", i), Dir: dir})
+	}
+	RegisterGroup("iisLog", true, func(d GroupDeps) (Group, error) {
+		d.IISLogSites = func() IISLogDiscovery { return IISLogDiscovery{Sites: iisSites} }
+		return newIISLogGroup(d)
 	})
 
 	env.rig = newCompRig(t, compOpts{})
@@ -636,13 +742,17 @@ func TestPerGroupFootprintBudget(t *testing.T) {
 			continue
 		}
 		var pre func(int, time.Time)
-		if name == "sqlLog" {
+		switch name {
+		case "sqlLog":
 			// One poll a minute: put three new lines in the file just before each poll.
 			pre = func(call int, now time.Time) {
 				if call%4 == 0 {
 					env.appendErrors(t, now)
 				}
 			}
+		case "iisLog":
+			// New requests in every site's log before every round.
+			pre = func(int, time.Time) { env.appendIIS(t) }
 		}
 		res := measureGroup(t, g, env.rig.clk, pre)
 		t.Logf("%-13s %7d bytes/round %5d allocs/round (limit %7d / %5d); produced %d, quiet %d of %d",
