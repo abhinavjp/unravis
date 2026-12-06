@@ -41,6 +41,8 @@
   import { stripParts, techCards } from '../lib/blackboxStatus';
   import { areaCards, headlineOf, type StatusArea } from '../lib/blackboxAreas';
   import { fetchDrives } from '../lib/blackboxDrives';
+  import type { DisksView } from '../lib/blackboxDisks';
+  import { visiblePoll } from '../lib/visibility';
   import { driveLetterOf, readDrive, withDriveFacts, type DriveRead } from '../lib/blackboxDriveFacts';
   import { recorderHandoff } from '../lib/blackboxStatusHandoff.svelte';
   import { screenFor, type SessionState } from '../lib/blackboxDetail';
@@ -82,7 +84,7 @@
   // The Time zone card names the zone the way the approved screen does (Windows style name) when the zone is one of its choices.
   const zoneName = (): string => DETAIL.zones.find(([zone]) => zone === timeZone.zone)?.[1].replace(/ \(.*\)$/, '') ?? timeZone.short;
   const zoneLabel = (): string => DETAIL.zones.find(([zone]) => zone === timeZone.zone)?.[1] ?? timeZone.named();
-  const cardsFor = (item: BlackboxItem) => areaCards(item, thisPc, shortReading, zoneName(), item.thisPc ? localStatus : undefined);
+  const cardsFor = (item: BlackboxItem) => areaCards(item, thisPc, shortReading, zoneName(), item.thisPc ? localStatus : undefined, item.thisPc ? disks : undefined);
   // The Place pop-up opens over whatever the drawer shows, so closing it leaves the drawer where it was (OD-9: the drawer wizard is gone).
   let placeOpen = $state(false);
   // The charts pop-up, for one Blackbox. It opens over the drawer and closing it leaves the drawer as it was.
@@ -218,6 +220,18 @@
   const thisPc = $derived<ThisPc>(list?.thisPc ?? { available: false, scanned: false, installed: false, running: false, listed: false });
   // The recorder's status can come without its free-space reading; this app reads the recordings drive itself and fills the gap (see blackboxDriveFacts).
   let driveRead = $state<DriveRead>();
+  // Which drives are watched (FID-22): read when this PC has a Blackbox, and again every 15 s while a status screen is open (the recorder itself reads once a minute).
+  let disks = $state<DisksView | null>(null);
+  async function readDisks(): Promise<void> {
+    if (!thisPc.installed) { disks = null; return; }
+    try { disks = await blackboxApi.disks(); } catch { /* keep the last reading; the card falls back to today's one-drive card when there is none */ }
+  }
+  $effect(() => {
+    if (!thisPc.installed) { disks = null; return; }
+    void untrack(readDisks);
+    if (view.kind !== 'status') return;
+    return visiblePoll(readDisks, 15000);
+  });
   const folderOf = (item: BlackboxItem) => thisPc.settings?.folder ?? (item.kind === 'url' ? '' : item.location);
   const missingFree = $derived((list?.items ?? []).find((item) => item.thisPc && item.facts && item.facts.freePercent == null));
   $effect(() => {
@@ -264,6 +278,11 @@
   }
   const reload = () => { try { window.location.reload(); } catch { /* nothing more to do here */ } };
 
+  /** What the status screens call after a change or a Check again: the list, then which drives are watched. */
+  async function refreshAll(): Promise<void> {
+    await load();
+    await readDisks();
+  }
   async function load(keepView = true) {
     loading = true;
     loadError = '';
@@ -642,8 +661,8 @@
       {#key current.id}
         <StatusDialog item={current} cards={activeCards} headline={headlineOf(activeCards, current, shortReading(current.facts?.lastSample))}
           initial={savedRedis ? screenFor('redis', 'whole', 'db-change') : statusArea ? screenFor(statusArea) : undefined} {savedRedis} pc={thisPc} helpScripts={list?.helpScripts}
-          zone={zoneLabel()} when={shortReading} onClose={closePop} onRefresh={load} onItem={replaceItem} onPc={updateScan}
-          session={current.thisPc ? localStatus : {}} />
+          zone={zoneLabel()} when={shortReading} onClose={closePop} onRefresh={refreshAll} onItem={replaceItem} onPc={updateScan}
+          session={current.thisPc ? localStatus : {}} disks={current.thisPc ? disks : null} onDisks={readDisks} />
       {/key}
     {/if}
 

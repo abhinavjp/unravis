@@ -21,12 +21,14 @@
   import DbChange from './BlackboxStatusDbChange.svelte';
   import TimeZone from './BlackboxStatusTimeZone.svelte';
   import StatusResult from './BlackboxStatusResult.svelte';
-  import type RecordPick from './BlackboxRecordPick.svelte';
-  let { item, cards, headline, initial, savedRedis = '', pc, helpScripts, zone, when, onClose, onRefresh, onItem, onPc, session }: {
+  import type { DisksView, LeavePicker } from '../lib/blackboxDisks';
+  let { item, cards, headline, initial, savedRedis = '', pc, helpScripts, zone, when, onClose, onRefresh, onItem, onPc, session, disks = null, onDisks = async () => {} }: {
     item: BlackboxItem; cards: AreaCard[]; headline: Headline; initial?: Screen; savedRedis?: string; pc: ThisPc;
     helpScripts?: HelpScripts; zone: string; when: (iso?: string) => string;
     onClose: () => void; onRefresh: () => Promise<void>; onItem: (next: BlackboxItem) => void; onPc: (next: ThisPc) => void;
     session: SessionState;
+    /** Which drives are watched (this PC only), read by the panel and polled while the status is open. */
+    disks?: DisksView | null; onDisks?: () => Promise<void>;
   } = $props();
   const initialNav = (): Screen[] => initial ? initial.view === 'detail' ? [initial] : [screenFor(initial.id), initial] : [];
   let nav = $state(untrack(initialNav));
@@ -34,7 +36,7 @@
   let body: HTMLElement;
   let pressedBackdrop = false;
   let dirty = $state(false);
-  let picker = $state<ReturnType<typeof RecordPick>>();
+  let picker = $state<LeavePicker>();
   let next = $state<Next>();
   let confirmation = $state('');
   let pending = $state<{ proceed: () => void; from: HTMLElement | null; key?: string }>();
@@ -235,7 +237,7 @@
       {#key screen.id + ':' + screen.view}
         {#if screen.view === 'detail'}
           <Detail {card} {item} {pc} {mode} {rec} {zone} {when} {session} checked={status.checked[card.id]} {next} guide={showGuide ? guideContent : undefined}
-            fixed={status.fixed} ask={!!pending} bind:dirty bind:picker onSaved={onRefresh} openDisk={() => navigate(screenFor('disk', 'goto-disk'))} />
+            fixed={status.fixed} ask={!!pending} bind:dirty bind:picker onSaved={onRefresh} {disks} {onDisks} openDisk={() => navigate(screenFor('disk', 'goto-disk'))} />
         {:else}
           <div class="detail-wrap">
             <Lead {card} host={item.name} {mode} />

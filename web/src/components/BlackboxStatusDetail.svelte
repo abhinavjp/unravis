@@ -9,13 +9,19 @@
   import Icon from './BlackboxStatusIcon.svelte';
   import Keep from './BlackboxStatusKeep.svelte';
   import RecordPick from './BlackboxRecordPick.svelte';
+  import DisksList from './BlackboxStatusDisksList.svelte';
+  import DisksPicker from './BlackboxStatusDisks.svelte';
+  import { DISKS } from '../lib/copy/blackboxDisksCopy';
+  import type { DisksView, LeavePicker } from '../lib/blackboxDisks';
 
   let { card, item, pc, mode, rec, zone, when, session, checked, next, guide, fixed, ask, dirty = $bindable(false),
-    picker = $bindable(), onSaved, openDisk }: {
+    picker = $bindable(), onSaved, openDisk, disks = null, onDisks = async () => {} }: {
     card: AreaCard; item: BlackboxItem; pc: ThisPc; mode: Mode; rec: RecorderMode; zone: string;
     when: (iso?: string) => string; session: SessionState; checked?: Checked; next?: Next;
-    guide?: Snippet; fixed?: string; ask: boolean; dirty?: boolean; picker?: ReturnType<typeof RecordPick>;
+    guide?: Snippet; fixed?: string; ask: boolean; dirty?: boolean; picker?: LeavePicker;
     onSaved: () => Promise<void>; openDisk: () => void;
+    /** What the drives route says (this PC only): the saved choice, the drives and the recorder's own rows. null until it is read. */
+    disks?: DisksView | null; onDisks?: () => Promise<void>;
   } = $props();
 
   const id = $derived(card.id);
@@ -61,6 +67,9 @@
     <p class="g-fixed" id="g-fixed" tabindex="-1"><Icon kind="good" /><span>{fixed}</span></p>
   {/if}
   {#if local && id === 'sql' && mode === 'grant' && card.word === T.noLogin}<p class="hint whole-hint">{T.wholeHint.sql}</p>{/if}
+  {#if id === 'disk' && card.disks}
+    <DisksList summary={card.disks} local={local && !!disks} onChange={() => void picker?.show?.()} />
+  {/if}
   {#if id === 'disk' && card.tone === 'bad'}
     <section class="sec"><h4 class="sec-title">{T.whatToDo}</h4>
       <ol class="steps">
@@ -71,7 +80,13 @@
   {#if facts.length}
     <dl class="facts">{#each facts as [name, value] (name)}<div><dt>{name}</dt><dd>{value}</dd></div>{/each}</dl>
   {/if}
-  {#if id === 'disk' && used && max !== undefined}<p class="hint">{T.diskHint(used, max, (item.facts?.freeGB ?? driveFree)?.toString())}</p>{/if}
+  {#if id === 'disk' && used && max !== undefined}<p class="hint">{card.disks ? DISKS.hintMany(used, max) : T.diskHint(used, max, (item.facts?.freeGB ?? driveFree)?.toString())}</p>{/if}
+  {#if id === 'disk' && local && disks && !card.disks}
+    <div class="dk-watch">
+      {#if disks.recordingDrive}<span class="hint">{DISKS.onlyWatched(disks.recordingDrive.toUpperCase())}</span>{/if}
+      <button type="button" class="btn" data-act="dk-open" data-key="dk-open" onclick={() => void picker?.show?.()}>{DISKS.watchOther}</button>
+    </div>
+  {/if}
   {#if !local}
     {#if id === 'recorder'}<p class="hint">{T.readonlyRecorder}</p>
     {:else if isDatabase(id)}
@@ -81,6 +96,9 @@
     {:else if id === 'tz'}<p class="hint">{T.readonlyTz}</p>{/if}
   {/if}
   {#if id === 'gaps' && interval}<p class="hint">{T.gapHint(3 * interval)}</p><p class="hint">{T.gapCause}</p>{/if}
+  {#if id === 'disk' && local && disks}
+    <DisksPicker view={disks} floor={settings?.minFreePercent ?? item.facts?.minFreePercent} {ask} bind:dirty bind:this={picker} onReload={onDisks} {onSaved} />
+  {/if}
   {#if settings && (id === 'disk' || id === 'files')}<Keep area={id} {settings} {onSaved} />{/if}
   {#if capture && (isDatabase(id) || id === 'recorder')}
     <RecordPick area={id} {settings} {ask} initiallyOpen={!!next} remember bind:this={picker} bind:dirty {onSaved} />
@@ -204,6 +222,8 @@
 :global(dialog.bb-status-pop.pop input::placeholder), :global(dialog.bb-status-pop.pop textarea::placeholder) { color: var(--placeholder-native); opacity: 1; }
 :global(.bb-status-pop .fold > summary:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
 :global(.bb-status-pop .gd .code) { max-height: 200px; overflow: auto; }
+:global(.bb-status-pop .dk-watch) { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+:global(.bb-status-pop .dk-watch .btn) { color: var(--text); border-color: var(--text-2); }
 :global(.bb-status-pop .fold.btnfold > summary) { width: fit-content; min-height: 40px; padding: 4px 14px; border: 1px solid var(--control-line); border-radius: var(--radius-sm); color: var(--text); font-weight: 600; gap: 8px; }
 :global(.bb-status-pop .fold.btnfold > summary::after) { content: ""; display: block; flex: none; width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); margin-top: -3px; }
 :global(.bb-status-pop .fold.btnfold[open] > summary::after) { transform: rotate(-135deg); margin-top: 3px; }

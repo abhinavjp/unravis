@@ -34,10 +34,18 @@ export async function diskResult(item: BlackboxItem, pc: ThisPc, at: () => strin
     actions: room ? [button('r-rec', T.openRecorder, 'quiet', screenFor('recorder', 'r-rec'))] : undefined } };
 }
 
+/** What Check again says when more than one place is watched: the same line the card shows, red only when the recording drive needs the person. */
+export function disksCheckResult(card: AreaCard, at: string): Result | undefined {
+  if (!card.disks) return undefined;
+  return { tone: card.disks.attn ? 'bad' : 'good', lead: card.disks.attn ? T.stillNeedsLook : T.checkedWord, text: card.disks.line, at };
+}
+
 export function noteFor(name: string, cards: AreaCard[], scripts?: HelpScripts): string {
   // Something off by choice on another server is asked for, not reported as a problem (DEV-12).
   if (cards.length === 1 && cards[0].off === 'off' && cards[0].id !== 'recorder') return adminRequest(name, cards[0].title);
   return adminNote(name, cards.map((card) => {
+    // More than one drive or path watched: the note carries the drive lines (FID-22).
+    if (card.id === 'disk' && card.disks) return { ...card, note: card.disks.admin };
     const script = card.id === 'sql' && (card.word === A.noAccess || card.word === T.noLogin) ? scripts?.sql
       : (card.id === 'redis' || card.id === 'mongo') && card.access === 'denied' ? scripts?.[card.id]
       : card.id === 'recorder' && card.word === T.serviceWord ? GUIDE.serviceScript : undefined;

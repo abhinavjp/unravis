@@ -1,4 +1,5 @@
 import { NO_SESSION_MESSAGE, forgetSession, readSessionToken } from './api';
+import type { DiskChoice, DiskPlan, DiskProblem, DiskSaved, DisksStatus, DisksView, PathTest } from './blackboxDisks';
 import type { SqlAccessReport } from './types';
 import { utcToWall } from './zoneStamp';
 import { zoneAbbreviation } from './time';
@@ -72,6 +73,8 @@ export interface Facts {
   keepDays?: number;
   /** The SQL collector's own four-field status from the recorder's status page. Absent when the recorder does not report it. */
   sql?: { enabled: boolean; state: string; lastOK?: string; failures?: number };
+  /** The recorder's own `disks` rows (FID-22), when its status page has them. Another server's card reads them from here. */
+  disks?: DisksStatus;
 }
 
 /** Free space as a whole percent: 38.612184957763205 reads "39%". */
@@ -327,6 +330,8 @@ export interface Refusal {
   existing?: BlackboxItem;
   /** Set when "turn SQL collection on" stopped because the login is not ready: the access report, with the script for what is missing. */
   report?: SqlAccessReport;
+  /** A refused drives choice (`bad-disks`) lists every problem found, so the screen can mark each box in one round trip. */
+  problems?: DiskProblem[];
 }
 
 /** A refused Blackbox call. `refusal` holds what the server said, with no key in it. */
@@ -478,7 +483,7 @@ async function readRefusal(response: Response): Promise<Refusal> {
     status: response.status,
     error: typeof body.error === 'string' && body.error ? body.error : 'The Blackbox request failed (' + response.status + ').',
     reason: typeof body.reason === 'string' && body.reason ? body.reason : 'other',
-    what: body.what, next: body.next, state: body.state, existing: body.existing, report: body.report
+    what: body.what, next: body.next, state: body.state, existing: body.existing, report: body.report, problems: Array.isArray(body.problems) ? body.problems : undefined
   };
 }
 
@@ -521,6 +526,14 @@ export const blackboxApi = {
   recordGet: (area: string, signal?: AbortSignal) => call<RecordView>('GET', '/this-pc/record?area=' + encodeURIComponent(area), undefined, signal),
   /** Saves a change of what one area records. It checks the connection first and refuses a sign-in that does not work. It writes no password. */
   recordSet: (body: RecordRequest) => call<RecordSaved>('POST', '/this-pc/record', body),
+  /** Which drives are watched (FID-22): the saved choice, the drives of this PC and the recorder's own rows. Poll about every 15 s. */
+  disks: (signal?: AbortSignal) => call<DisksView>('GET', '/this-pc/disks', undefined, signal),
+  /** Checks a whole choice and says what a save would change. Never writes and never restarts. */
+  disksPlan: (body: DiskChoice & { check?: boolean }, signal?: AbortSignal) => call<DiskPlan>('POST', '/this-pc/disks/plan', body, signal),
+  /** Checks ONE share or folder. It answers at once; ask again while the state is `waiting` (see testPath). It never times out into an error. */
+  disksTest: (path: string, signal?: AbortSignal) => call<PathTest>('POST', '/this-pc/disks/test', { path }, signal),
+  /** Saves the WHOLE choice and restarts the recorder. Window only. */
+  disksSave: (body: DiskChoice) => call<DiskSaved>('POST', '/this-pc/disks', body),
   test: (body: AddBody) => call<TestAnswer>('POST', '/test', body),
   add: (body: AddBody) => call<BlackboxItem>('POST', '', body),
   diagnostics: (id: string, signal?: AbortSignal) => call<DiagnosticsAnswer>('GET', '/' + encodeURIComponent(id) + '/diagnostics', undefined, signal),

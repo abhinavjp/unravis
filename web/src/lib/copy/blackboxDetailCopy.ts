@@ -4,7 +4,7 @@ export const DETAIL = {
     sql: 'SQL Server is a database. This part reads its health numbers, never your data. A login is the name and password the recorder uses to sign in to SQL Server.',
     redis: 'Redis is a database. Apps use it as a fast store.',
     mongo: 'MongoDB is a database. Apps use it to keep documents.',
-    disk: 'The recorder keeps its files on one drive and stops writing before that drive fills up.',
+    disk: 'The recorder keeps its files on one drive and stops writing before that drive fills up. It can also watch other drives.',
     gaps: 'A gap is a stretch where nothing was written. A case never counts missing minutes as zero.',
     files: 'The recorder saves one file per hour and deletes files older than the keep time itself.',
     tz: 'Times in Unravis show in this zone. The files themselves keep universal time (UTC).'
@@ -100,6 +100,8 @@ export const DETAIL = {
   snapshotHint: 'Saves the current state to a file.',
   checkAgain: 'Check again',
   copyPath: 'Copy the path',
+  /** On the Files and Disk space screens (the approved prototype): it says which path, next to Open the folder. */
+  copyFolderPath: 'Copy the folder path',
   openFolder: 'Open the folder',
   openDisk: 'Open Disk space',
   openRecorder: 'Open Recorder',
@@ -137,6 +139,7 @@ export const DETAIL = {
   diskAllowed: (n: number) => `${n}% free. Recording is allowed.`,
   diskUnknown: 'Free space was not read.',
   checkedWord: 'Checked.',
+  stillNeedsLook: 'Still needs a look.',
   diskRoom: (n: number) => `More than ${n}% is free now. Open Recorder and press Start recording.`,
   started: 'Started.',
   startFail: 'Not started.',

@@ -9,7 +9,7 @@ import { folderOfFile } from './blackboxFolderPath';
 import { GUIDE } from './copy/blackboxGuideCopy';
 import { BB_TEXT } from './copy/blackboxCopy';
 import { button, screenFor, type Button, type Checked, type Mode, type Next, type Result, type Screen, type SessionState } from './blackboxDetail';
-import { copyStatusText, diskResult, folderOf, nextOf, noteFor, snapshotResult } from './blackboxStatusActions';
+import { copyStatusText, diskResult, disksCheckResult, folderOf, nextOf, noteFor, snapshotResult } from './blackboxStatusActions';
 import { checkSaved, connectionDraft, connectionFailure, connectionTestWords, saveConnection, testConnection, validateConnection, type PartialConnection } from './blackboxStatusConnection';
 import { sqlCheckPassedLine, sqlSignInView } from './blackboxSql';
 import { guideKind, guideWords, startCode, stillLead, type GuideId, type GuideKind, type GuideState } from './blackboxStatusGuide';
@@ -249,7 +249,14 @@ export function statusRun(host: StatusHost, session: SessionState) {
           const disk = await diskResult(item, pc, host.when);
           host.updateItem(disk.item);
           if (disk.room) session.room = true;
-          answer = disk.result; break;
+          answer = disk.result;
+          // More than one drive or path watched: read them again and say the card line, not only the recording drive.
+          if (current?.disks && !disk.room) {
+            await host.refresh();
+            const again = disksCheckResult(host.cards().find((c) => c.id === 'disk') ?? current, host.when());
+            if (again) answer = again;
+          }
+          break;
         }
         case 'tz-save': {
           const next = state.zone;

@@ -5,10 +5,11 @@ import type { SessionState } from './blackboxDetail';
 import { BBS_TEXT } from './copy/blackboxStatusCopy';
 import { techCards, type TechCard } from './blackboxStatus';
 import { sqlMethodLead, sqlNoAccessLine, sqlSignInView } from './blackboxSql';
+import { diskSummary, type DiskSummary, type DisksStatus } from './blackboxDisks';
 
 export type StatusArea = Exclude<TechCard['id'], 'sites'>;
 /** `off` marks a card that is off by choice ('off') or was never set up ('setup'): grey, never counted (DEV-12). */
-export type AreaCard = TechCard & { id: StatusArea; off?: 'off' | 'setup' };
+export type AreaCard = TechCard & { id: StatusArea; off?: 'off' | 'setup'; /** The Disk space card when more than one drive or path is watched (FID-22). */ disks?: DiskSummary };
 export const isOff = (c: AreaCard): boolean => c.off !== undefined;
 
 const DISK_WARN_PERCENT = 20;
@@ -34,7 +35,23 @@ function unreadCard(id: StatusArea, title: string): AreaCard {
   return { id, title, tone: 'idle', word: T.recorderNoFacts, sub: '', note: T.unavailable };
 }
 
-function diskCard(item: BlackboxItem, pc: ThisPc): AreaCard {
+/** The recorder's own `disks` rows for this item: this PC's come from the drives route, another server's from its status facts. */
+export const disksOf = (item: BlackboxItem, view?: { disks?: DisksStatus } | null): DisksStatus | undefined => (item.thisPc ? view?.disks : undefined) ?? item.facts?.disks;
+
+/** The Disk space summary when more than one place is watched. null means today's one-drive card. */
+export function diskSummaryOf(item: BlackboxItem, pc: ThisPc, view?: { disks?: DisksStatus } | null, now: number = Date.now()): DiskSummary | null {
+  const floor = (item.thisPc ? pc.settings?.minFreePercent : undefined) ?? item.facts?.minFreePercent;
+  const folder = item.thisPc ? pc.settings?.folder ?? item.location : item.location;
+  return diskSummary(disksOf(item, view), {
+    floor, letter: driveLetter(folder) ?? '', stopped: item.state.state === 'disk-low' && item.state.tone === 'bad',
+    free: item.facts?.freePercent == null ? undefined : Math.round(item.facts.freePercent), now
+  });
+}
+
+function diskCard(item: BlackboxItem, pc: ThisPc, view?: { disks?: DisksStatus } | null, now?: number): AreaCard {
+  // More than one place watched: the header follows the recording drive only, the rest is a quiet extra in the line (FID-22).
+  const summary = diskSummaryOf(item, pc, view, now);
+  if (summary) return { id: 'disk', title: T.diskTitle, tone: summary.tone, word: summary.word, sub: '', note: summary.line, disks: summary };
   const free = item.facts?.freePercent;
   if (free == null) return unreadCard('disk', T.diskTitle);
   const tone: Tone = item.state.state === 'disk-low' && item.state.tone === 'bad' ? 'bad' : free < DISK_WARN_PERCENT ? 'warn' : 'good';
@@ -89,7 +106,7 @@ function databaseCard(id: 'sql' | 'redis' | 'mongo', title: string, card: TechCa
 }
 
 /** The eight overview cards stay in place when a reading is missing. */
-export function areaCards(item: BlackboxItem, pc: ThisPc, when: (iso: string) => string, zoneName: string, session?: SessionState): AreaCard[] {
+export function areaCards(item: BlackboxItem, pc: ThisPc, when: (iso: string) => string, zoneName: string, session?: SessionState, disks?: { disks?: DisksStatus } | null, now?: number): AreaCard[] {
   const db = techCards(item, pc, when);
   const pick = (id: 'sql' | 'redis' | 'mongo', title: string): AreaCard => {
     const { off, ...plain } = databaseCard(id, title, db.find((c) => c.id === id), item, pc);
@@ -111,7 +128,7 @@ export function areaCards(item: BlackboxItem, pc: ThisPc, when: (iso: string) =>
   if (item.thisPc && session?.paused) recorder = { ...recorder, tone: 'idle', word: DETAIL.pausedWord, note: DETAIL.paused, off: 'off' };
   else if (item.thisPc && session?.room) recorder = { ...recorder, tone: 'bad', word: T.recorderStopped, note: DETAIL.room };
   else if (item.thisPc && pc.installed && pc.scanned && !pc.running && item.state.state === 'stopped') recorder = { ...recorder, tone: 'bad', word: DETAIL.serviceWord, note: DETAIL.service };
-  const cards = [recorder, pick('sql', BBS_TEXT.sqlTitle), pick('redis', BBS_TEXT.redisTitle), pick('mongo', BBS_TEXT.mongoTitle), diskCard(item, pc), gapsCard(item), filesCard(item), tzCard(zoneName)];
+  const cards = [recorder, pick('sql', BBS_TEXT.sqlTitle), pick('redis', BBS_TEXT.redisTitle), pick('mongo', BBS_TEXT.mongoTitle), diskCard(item, pc, disks, now), gapsCard(item), filesCard(item), tzCard(zoneName)];
   // After Stop the recorder card keeps the other problems (prototype K19).
   if (item.thisPc && session?.paused) {
     const others = cards.filter((c) => c.id !== 'recorder' && needsYou(c)).map((c) => c.title);

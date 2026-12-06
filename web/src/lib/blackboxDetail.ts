@@ -5,6 +5,7 @@ import { BBA_TEXT as A } from './copy/blackboxAreasCopy';
 import { BBS_TEXT as S } from './copy/blackboxStatusCopy';
 import type { WholeKind } from './blackboxWhole';
 import { sqlSignInView } from './blackboxSql';
+import { DISKS } from './copy/blackboxDisksCopy';
 
 export type View = 'detail' | 'sql-setup' | 'sql-grant' | 'db-change' | 'tz';
 export interface Screen { view: View; id: StatusArea; key: string }
@@ -66,7 +67,7 @@ export function statusFacts(card: AreaCard, item: BlackboxItem, pc: ThisPc, mode
   let pairs: [string, string | undefined][];
   switch (card.id) {
     case 'recorder': pairs = [[L.state, state], [L.reads, interval && T.every(interval) || undefined], [L.lastReading, when(f?.lastSample)], [L.program, f?.version ?? (item.thisPc ? pc.recorderVersion : undefined)], [L.computer, f?.host ?? item.recorderHost], [L.targets, s?.targets?.map((t) => /^Tailscale/i.test(t.name) ? T.network : t.name).join(', ')]]; break;
-    case 'disk': pairs = [[L.disk, drive ?? (item.thisPc ? undefined : T.driveUnnamed)], [L.free, f?.freePercent === undefined ? undefined : T.free(Math.round(f.freePercent), f.freeGB ?? driveFree)], [L.used, size], [L.floor, floor ? T.floor(floor) : undefined], [L.kept, keep ? T.days(keep) : undefined]]; break;
+    case 'disk': pairs = card.disks ? [[L.used, size], [L.floor, floor ? DISKS.stopsAt(floor, card.disks.letter) : undefined], [L.kept, keep ? T.days(keep) : undefined]] : [[L.disk, drive ?? (item.thisPc ? undefined : T.driveUnnamed)], [L.free, f?.freePercent === undefined ? undefined : T.free(Math.round(f.freePercent), f.freeGB ?? driveFree)], [L.used, size], [L.floor, floor ? T.floor(floor) : undefined], [L.kept, keep ? T.days(keep) : undefined]]; break;
     case 'gaps': pairs = [[interval ? T.gaps(3 * interval) : card.title, n(f?.gaps)], [L.longest, duration], [L.window, keep ? T.gapWindow(keep) : undefined]]; break;
     case 'files': pairs = [[L.files, n(f?.files)], [L.readings, n(f?.samples)], [L.first, when(f?.firstSample)], [L.folder, folder], [L.size, size], [L.kept, keep ? T.days(keep) : undefined]]; break;
     case 'tz': pairs = [[L.shown, zone], [L.utc, 'UTC']]; break;
@@ -92,8 +93,8 @@ export function detailButtons(card: AreaCard, item: BlackboxItem, pc: ThisPc, mo
   if (next?.state === 'ok' && isDatabase(id)) return [wholeButton(id), button('done', T.done, 'primary')];
   if (id === 'tz') return [button('sub:tz', T.changeZone, 'primary', screenFor(id, 'sub:tz', 'tz'))];
   if (id === 'files' || id === 'disk') {
-    const actions = [button('copy-path', T.copyPath, 'quiet'), button('open-folder', T.openFolder, 'primary')];
-    if (id === 'disk' && (card.tone === 'bad' || card.tone === 'warn')) actions.unshift(button('disk-check', T.checkAgain, 'quiet'));
+    const actions = [button('copy-path', T.copyFolderPath, 'quiet'), button('open-folder', id === 'disk' && card.disks ? DISKS.openRecordings : T.openFolder, 'primary')];
+    if (id === 'disk' && (card.tone === 'bad' || card.tone === 'warn' || card.disks?.quiet)) actions.unshift(button('disk-check', T.checkAgain, 'quiet'));
     return actions;
   }
   if (id === 'recorder' && pc.installed) {
@@ -119,6 +120,8 @@ export function detailButtons(card: AreaCard, item: BlackboxItem, pc: ThisPc, mo
 export function detailSay(card: AreaCard, item: BlackboxItem, pc: ThisPc, mode: Mode, rec: RecorderMode): string {
   if (card.id === 'recorder') return rec === 'paused' ? T.pausedSay : rec === 'room' ? T.room : rec === 'service' ? T.service : card.tone === 'good' ? '' : card.note;
   const floor = (item.thisPc ? pc.settings?.minFreePercent : undefined) ?? item.facts?.minFreePercent;
+  // More than one place watched: the sentence comes with the summary (the recording drive first, then the quiet extras).
+  if (card.id === 'disk' && card.disks) return card.disks.say;
   if (card.id === 'disk' && floor !== undefined) {
     if (card.tone === 'bad') return T.diskStopped(floor, /^([a-z]):/i.exec(pc.settings?.folder ?? (item.kind === 'url' ? '' : item.location))?.[1] ?? '');
     if (card.tone === 'warn') return T.diskWarn(floor);
