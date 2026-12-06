@@ -248,6 +248,8 @@ assert.equal((await lookup({}, two({ workflow_sha256: 'f'.repeat(64), commit: '0
       ['PR merge time is not a time', { pulls: [{ ...pr, merged_at: 'soon' }] }],
       ['a second matching PR is not merged', { pulls: [pr, { ...pr, merged_at: null }] }],
       ['PR lookup answer is not a list', { pulls: null }],
+      ['PR lookup answer has a null entry', { pulls: [pr, null] }],
+      ['PR lookup answer has an entry without a head', { pulls: [pr, { number: 1 }] }],
       ['PR lookup answer may be truncated', { pulls: Array(100).fill(pr) }],
       ['PR lookup fails', { pulls: () => { throw new Error('HTTP 502') } }],
       ['PR lookup fails while the run still lists a valid PR', { pull_requests: [pr], pulls: () => { throw new Error('HTTP 502') } }],

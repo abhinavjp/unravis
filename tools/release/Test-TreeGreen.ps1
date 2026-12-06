@@ -263,6 +263,12 @@ try {
     $script:api[$script:pullsPath] = @(1..100 | ForEach-Object { New-PromotionPr $head })
     Assert-Refuses 'release rejects a PR list that may be truncated' $noPromotion
     Reset-Fixtures
+    $script:api[$script:pullsPath] = @((New-PromotionPr $head), $null)
+    Assert-Refuses 'release rejects a PR list with a null entry' $noPromotion
+    Reset-Fixtures
+    $script:api[$script:pullsPath] = @((New-PromotionPr $head), @{ number = 1 })
+    Assert-Refuses 'release rejects a PR list entry without a head' $noPromotion
+    Reset-Fixtures
     $script:api[$script:pullsPath] = @{ message = 'not a list' }
     Assert-Refuses 'release rejects a PR lookup answer that is not a list' 'could not read the promotion PR'
     Reset-Fixtures

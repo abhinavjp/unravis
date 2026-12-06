@@ -1204,7 +1204,13 @@ function Get-CiReuseEvidence([string]$Root, [string]$Repo, [string]$Run, [string
         $pulls = Get-CiCommitPulls $Repo ([string]$runInfo.head_sha)
         if ($null -eq $pulls) { throw "Full CI run $source could not read the promotion PR for its head commit." }
         if ($pulls.Count -ge 100) { throw $promotionError }
-        $requests = @($pulls | Where-Object { $null -ne $_ -and [object]::Equals($_.head.sha, $runInfo.head_sha) })
+        # A malformed entry fails the candidate rather than being filtered away.
+        foreach ($pr in $pulls) {
+            if ($pr -isnot [pscustomobject] -or $pr.head -isnot [pscustomobject] -or [string]$pr.head.sha -cnotmatch '^[0-9a-f]{40}\z') {
+                throw $promotionError
+            }
+        }
+        $requests = @($pulls | Where-Object { [object]::Equals($_.head.sha, $runInfo.head_sha) })
         if ($requests.Count -eq 0) { throw $promotionError }
         foreach ($pr in $requests) {
             $merged = $pr.merged_at

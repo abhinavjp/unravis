@@ -107,7 +107,9 @@ async function validateSource(proof, run, commit, now, api) {
       throw new ProofError(`run ${id} could not read the promotion PR for its head commit`)
     }
     if (!Array.isArray(pulls) || pulls.length >= 100) throw promotionError()
-    const requests = pulls.filter(pr => pr?.head?.sha === run.head_sha)
+    // A malformed entry fails the candidate rather than being filtered away.
+    if (!pulls.every(pr => pr && typeof pr === 'object' && isGitHash(pr.head?.sha))) throw promotionError()
+    const requests = pulls.filter(pr => pr.head.sha === run.head_sha)
     if (requests.length === 0 ||
         !requests.every(pr => typeof pr.merged_at === 'string' && Number.isFinite(Date.parse(pr.merged_at)) &&
           pr.base?.ref === 'master' && pr.base.repo?.id === repoId &&
