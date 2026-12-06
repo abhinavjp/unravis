@@ -563,6 +563,9 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		} else {
 			text += " The recorder is stopped; the change applies at its next start."
 		}
+		if op.Verb == blackbox.OpKeepDays {
+			text += " " + keepDaysNote(res.Config.MaxGB)
+		}
 		extra := map[string]any{"change": res.Line, "restarted": res.Restarted}
 		if changesSQLService(op) {
 			sqlRestarted, note := restartSQLAfterSettingChange(d, paths.ConfigPath)

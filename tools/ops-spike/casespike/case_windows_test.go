@@ -107,7 +107,7 @@ func TestOfflineCaseMetadata(t *testing.T) {
 			filepath.Join(root, string(id), "manifest.dat"),
 			filepath.Join(root, ".index", string(id)+".dat"),
 		} {
-			raw, err := os.ReadFile(path)
+			raw, err := os.ReadFile(path) //nolint:gosec // G304: test-only temp path
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -162,7 +162,7 @@ func TestOfflineCaseMetadata(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer c.Close()
+	defer func() { _ = c.Close() }()
 	imports, err := c.Imports(ctx)
 	if err != nil || len(imports) != 1 {
 		t.Fatalf("machine DPAPI read: imports=%+v err=%v", imports, err)
@@ -191,7 +191,7 @@ func addEvent(t *testing.T, store *sqlite.Store, id casestore.CaseID) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer c.Close()
+	defer func() { _ = c.Close() }()
 	const source = "ops-spike.csv"
 	meta := casestore.ImportMeta{Importer: source, FileName: "synthetic.csv", HostLabel: "spike", TZRule: "utc-field",
 		AckGating: true, AckText: "Synthetic fixture."}

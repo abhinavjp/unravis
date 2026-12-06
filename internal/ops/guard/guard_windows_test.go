@@ -46,7 +46,7 @@ func helperMain(mode string) int {
 	lim := Limits{SlotPrefix: os.Getenv("GUARD_PREFIX")}
 	if ms := os.Getenv("GUARD_BUSY_MS"); ms != "" {
 		var n int
-		fmt.Sscan(ms, &n)
+		_, _ = fmt.Sscan(ms, &n)
 		lim.BusyWait = time.Duration(n) * time.Millisecond
 	}
 	if mode == "middle" {
@@ -70,7 +70,7 @@ func helperMain(mode string) int {
 	}
 	switch mode {
 	case "hold": // hold the slot until stdin closes
-		io.Copy(io.Discard, os.Stdin)
+		_, _ = io.Copy(io.Discard, os.Stdin)
 		leave()
 		return 0
 	case "sleep": // only the parent watch can end this early
@@ -91,7 +91,7 @@ func helperMain(mode string) int {
 // middleMain starts a "sleep" helper as its child, reports the child's pid and
 // ready line, then idles so the test can kill it.
 func middleMain() int {
-	cmd := exec.Command(os.Args[0], "-test.run=^$")
+	cmd := exec.Command(os.Args[0], "-test.run=^$") //nolint:gosec // G204: test-only helper that re-executes the test binary (os.Args[0]) with fixed arguments
 	cmd.Env = append(os.Environ(), "GUARD_HELPER=sleep")
 	out, err := cmd.StdoutPipe()
 	if err != nil {
@@ -127,7 +127,7 @@ func uniquePrefix(t *testing.T) string {
 
 func startHelper(t *testing.T, mode, prefix string, busyMS int) *helper {
 	t.Helper()
-	cmd := exec.Command(os.Args[0], "-test.run=^$")
+	cmd := exec.Command(os.Args[0], "-test.run=^$") //nolint:gosec // G204: test-only helper that re-executes the test binary (os.Args[0]) with fixed arguments
 	cmd.Env = append(os.Environ(), "GUARD_HELPER="+mode, "GUARD_PREFIX="+prefix, fmt.Sprintf("GUARD_BUSY_MS=%d", busyMS))
 	in, err := cmd.StdinPipe()
 	if err != nil {
@@ -142,9 +142,9 @@ func startHelper(t *testing.T, mode, prefix string, busyMS int) *helper {
 	}
 	h := &helper{cmd: cmd, stdin: in, out: bufio.NewReader(out)}
 	t.Cleanup(func() {
-		in.Close()
-		cmd.Process.Kill()
-		cmd.Wait()
+		_ = in.Close()
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
 	})
 	line, err := h.out.ReadString('\n')
 	if err != nil {
@@ -158,8 +158,8 @@ func startHelper(t *testing.T, mode, prefix string, busyMS int) *helper {
 
 func (h *helper) kill(t *testing.T) {
 	t.Helper()
-	h.cmd.Process.Kill()
-	h.cmd.Wait()
+	_ = h.cmd.Process.Kill()
+	_ = h.cmd.Wait()
 }
 
 func (h *helper) exitCode(t *testing.T) int {
@@ -200,7 +200,7 @@ func TestTwoReadersEnterAndThirdIsBusy(t *testing.T) {
 	}
 
 	// Releasing a slot lets the next reader in (clean leave path).
-	a.stdin.Close()
+	_ = a.stdin.Close()
 	if code := a.exitCode(t); code != 0 {
 		t.Fatalf("holder exit code %d", code)
 	}
@@ -276,14 +276,14 @@ func TestOpenSharedLetsTheWriterAppendRenameAndDelete(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer r.Close()
+	defer func() { _ = r.Close() }()
 
-	w, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
+	w, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0) //nolint:gosec // G304: test-only temp path
 	if err != nil {
 		t.Fatalf("writer cannot append while the reader has the file open: %v", err)
 	}
-	w.WriteString("tail")
-	w.Close()
+	_, _ = w.WriteString("tail")
+	_ = w.Close()
 	moved := filepath.Join(dir, "rec.log.1")
 	if err := os.Rename(path, moved); err != nil {
 		t.Fatalf("writer cannot rotate: %v", err)
@@ -304,11 +304,11 @@ func TestPlainOsOpenBlocksTheWritersDelete(t *testing.T) {
 	if err := os.WriteFile(path, []byte("12345678"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	f, err := os.Open(path)
+	f, err := os.Open(path) //nolint:gosec // G304: test-only temp path
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	if err := os.Remove(path); err == nil {
 		t.Fatal("delete succeeded under os.Open; the share-flag opener would not be needed")
 	}
@@ -316,7 +316,7 @@ func TestPlainOsOpenBlocksTheWritersDelete(t *testing.T) {
 
 func TestReaderEndsWhenItsParentIsKilled(t *testing.T) {
 	prefix := uniquePrefix(t)
-	mid := exec.Command(os.Args[0], "-test.run=^$")
+	mid := exec.Command(os.Args[0], "-test.run=^$") //nolint:gosec // G204: test-only helper that re-executes the test binary (os.Args[0]) with fixed arguments
 	mid.Env = append(os.Environ(), "GUARD_HELPER=middle", "GUARD_PREFIX="+prefix, "GUARD_BUSY_MS=5000")
 	out, err := mid.StdoutPipe()
 	if err != nil {
@@ -325,7 +325,7 @@ func TestReaderEndsWhenItsParentIsKilled(t *testing.T) {
 	if err := mid.Start(); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { mid.Process.Kill(); mid.Wait() })
+	t.Cleanup(func() { _ = mid.Process.Kill(); _ = mid.Wait() })
 
 	line, err := bufio.NewReader(out).ReadString('\n')
 	if err != nil {
@@ -333,7 +333,7 @@ func TestReaderEndsWhenItsParentIsKilled(t *testing.T) {
 	}
 	pidText, rest, _ := strings.Cut(line, " ")
 	var pid uint32
-	fmt.Sscan(pidText, &pid)
+	_, _ = fmt.Sscan(pidText, &pid)
 	var ready helperLine
 	if err := json.Unmarshal([]byte(rest), &ready); err != nil || !ready.OK || !ready.Report.ParentWatched {
 		t.Fatalf("child not watching its parent: %q %v", rest, err)
@@ -343,11 +343,11 @@ func TestReaderEndsWhenItsParentIsKilled(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer windows.CloseHandle(child)
-	t.Cleanup(func() { windows.TerminateProcess(child, 99) })
+	defer func() { _ = windows.CloseHandle(child) }()
+	t.Cleanup(func() { _ = windows.TerminateProcess(child, 99) })
 
-	mid.Process.Kill()
-	mid.Wait()
+	_ = mid.Process.Kill()
+	_ = mid.Wait()
 	st, err := windows.WaitForSingleObject(child, 2000)
 	if err != nil || st != windows.WAIT_OBJECT_0 {
 		t.Fatalf("reader still running 2 s after its parent was killed (status 0x%x, %v)", st, err)
@@ -386,7 +386,7 @@ func TestJobCommitLimitStopsALargeAllocation(t *testing.T) {
 			t.Fatal("helper exited 0 although its allocation should have failed")
 		}
 	case <-time.After(20 * time.Second):
-		h.cmd.Process.Kill()
+		_ = h.cmd.Process.Kill()
 		t.Log("helper was still being torn down after 20 s (slow exit at background I/O priority); it never printed \"allocated\"")
 	}
 }
@@ -412,12 +412,12 @@ func TestSlotObjectWithoutRightsForThisAccountIsRefusedClosed(t *testing.T) {
 	if h == 0 {
 		t.Fatal(err)
 	}
-	defer windows.CloseHandle(h)
+	defer func() { _ = windows.CloseHandle(h) }()
 
 	handles, err := openSlotMutexes(prefix, 2)
 	if err == nil {
 		for _, o := range handles {
-			windows.CloseHandle(o)
+			_ = windows.CloseHandle(o)
 		}
 		t.Fatal("a slot this account has no right on was opened")
 	}
@@ -446,7 +446,7 @@ func TestSlotsMadeByThisAccountCanBeOpenedAgain(t *testing.T) {
 	}
 	defer func() {
 		for _, h := range a {
-			windows.CloseHandle(h)
+			_ = windows.CloseHandle(h)
 		}
 	}()
 	b, err := openSlotMutexes(prefix, 2)
@@ -454,6 +454,6 @@ func TestSlotsMadeByThisAccountCanBeOpenedAgain(t *testing.T) {
 		t.Fatalf("second open: %v", err)
 	}
 	for _, h := range b {
-		windows.CloseHandle(h)
+		_ = windows.CloseHandle(h)
 	}
 }

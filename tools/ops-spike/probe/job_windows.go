@@ -34,8 +34,8 @@ func newJob(flags uint32, bytes uintptr) (windows.Handle, error) {
 	info := windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION{ProcessMemoryLimit: bytes}
 	info.BasicLimitInformation.LimitFlags = flags
 	if _, err := windows.SetInformationJobObject(h, windows.JobObjectExtendedLimitInformation,
-		uintptr(unsafe.Pointer(&info)), uint32(unsafe.Sizeof(info))); err != nil {
-		windows.CloseHandle(h)
+		uintptr(unsafe.Pointer(&info)), uint32(unsafe.Sizeof(info))); err != nil { //nolint:gosec // G103: Windows job-object and console APIs take a pointer to a local struct, which needs unsafe
+		_ = windows.CloseHandle(h)
 		return 0, err
 	}
 	return h, nil
@@ -46,7 +46,7 @@ func memory(mode string) error {
 	if err != nil {
 		return err
 	}
-	defer windows.CloseHandle(job)
+	defer func() { _ = windows.CloseHandle(job) }()
 	if err := windows.AssignProcessToJobObject(job, windows.CurrentProcess()); err != nil {
 		return fmt.Errorf("assign memory job: %w", err)
 	}
@@ -72,7 +72,7 @@ func memory(mode string) error {
 	runtime.KeepAlive(chunks)
 	var info windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION
 	if err := windows.QueryInformationJobObject(job, windows.JobObjectExtendedLimitInformation,
-		uintptr(unsafe.Pointer(&info)), uint32(unsafe.Sizeof(info)), nil); err != nil {
+		uintptr(unsafe.Pointer(&info)), uint32(unsafe.Sizeof(info)), nil); err != nil { //nolint:gosec // G103: Windows job-object and console APIs take a pointer to a local struct, which needs unsafe
 		return err
 	}
 	fmt.Printf("streamed=%d MiB goLimit=64 MiB gc=%d forcedGC=%d peakCommit=%d bytes elapsed=%s\n",
@@ -95,7 +95,7 @@ func startChild(mode string) error {
 	if err != nil {
 		return err
 	}
-	child := exec.Command(exe, "hold-child", mode, strconv.Itoa(os.Getpid()))
+	child := exec.Command(exe, "hold-child", mode, strconv.Itoa(os.Getpid())) //nolint:gosec // G204: spike re-executes its own binary with fixed arguments
 	child.Stderr = os.Stderr
 	ready, err := child.StdoutPipe()
 	if err != nil {
@@ -106,13 +106,13 @@ func startChild(mode string) error {
 		if err != nil {
 			return err
 		}
-		defer windows.CloseHandle(job)
+		defer func() { _ = windows.CloseHandle(job) }()
 		child.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_SUSPENDED}
 		if err := child.Start(); err != nil {
 			return err
 		}
 		defer reap(child)
-		if err := assignSuspended(job, uint32(child.Process.Pid)); err != nil {
+		if err := assignSuspended(job, uint32(child.Process.Pid)); err != nil { //nolint:gosec // G115: process ids and handle counts are small non-negative values that fit in 32 bits
 			return err
 		}
 	} else {
@@ -142,7 +142,7 @@ func assignSuspended(job windows.Handle, pid uint32) error {
 	if err != nil {
 		return err
 	}
-	defer windows.CloseHandle(proc)
+	defer func() { _ = windows.CloseHandle(proc) }()
 	if err := windows.AssignProcessToJobObject(job, proc); err != nil {
 		return err
 	}
@@ -159,7 +159,7 @@ func holdChild(mode, parent string) error {
 		if err != nil {
 			return err
 		}
-		defer windows.CloseHandle(job)
+		defer func() { _ = windows.CloseHandle(job) }()
 		if err := windows.AssignProcessToJobObject(job, windows.CurrentProcess()); err != nil {
 			return err
 		}
@@ -174,7 +174,7 @@ func holdChild(mode, parent string) error {
 		}
 		go func() {
 			status, err := windows.WaitForSingleObject(parentProc, windows.INFINITE)
-			windows.CloseHandle(parentProc)
+			_ = windows.CloseHandle(parentProc)
 			if err != nil || status != windows.WAIT_OBJECT_0 {
 				os.Exit(92)
 			}
@@ -200,7 +200,7 @@ func priority() error {
 	if err != nil {
 		return err
 	}
-	defer windows.CloseHandle(job)
+	defer func() { _ = windows.CloseHandle(job) }()
 	proc := windows.CurrentProcess()
 	if err := windows.AssignProcessToJobObject(job, proc); err != nil {
 		return err
@@ -215,7 +215,7 @@ func priority() error {
 	if err := windows.SetPriorityClass(proc, windows.PROCESS_MODE_BACKGROUND_BEGIN); err != nil {
 		return err
 	}
-	defer windows.SetPriorityClass(proc, windows.PROCESS_MODE_BACKGROUND_END)
+	defer func() { _ = windows.SetPriorityClass(proc, windows.PROCESS_MODE_BACKGROUND_END) }()
 	backgroundCPU, err := windows.GetPriorityClass(proc)
 	if err != nil {
 		return err
@@ -237,7 +237,7 @@ func priority() error {
 	if err := windows.ProcessIdToSessionId(windows.GetCurrentProcessId(), &session); err != nil {
 		return err
 	}
-	console, _, consoleErr := getConsoleProcessList.Call(uintptr(unsafe.Pointer(&consolePID)), 1)
+	console, _, consoleErr := getConsoleProcessList.Call(uintptr(unsafe.Pointer(&consolePID)), 1) //nolint:gosec // G103: Windows job-object and console APIs take a pointer to a local struct, which needs unsafe
 	fmt.Printf("backgroundCPU=0x%x cpu=0x%x ioBefore=%d io=%d session=%d consoleProcesses=%d consoleStatus=%v elevated=%t job=assigned stdin=redirected\n",
 		backgroundCPU, cpu, before, ioLevel, session, console, consoleErr, windows.GetCurrentProcessToken().IsElevated())
 	if cpu != windows.BELOW_NORMAL_PRIORITY_CLASS || ioLevel > 1 {
@@ -249,7 +249,7 @@ func priority() error {
 func ioPriority(proc windows.Handle) (uint32, error) {
 	const processIoPriority = 33 // PROCESSINFOCLASS.ProcessIoPriority, returns IO_PRIORITY_HINT.
 	var level uint32
-	err := windows.NtQueryInformationProcess(proc, processIoPriority, unsafe.Pointer(&level), uint32(unsafe.Sizeof(level)), nil)
+	err := windows.NtQueryInformationProcess(proc, processIoPriority, unsafe.Pointer(&level), uint32(unsafe.Sizeof(level)), nil) //nolint:gosec // G103: Win32 API call needs a pointer to a local struct
 	return level, err
 }
 
@@ -270,7 +270,7 @@ func holdSlot(mode, name string, wait uint32, handles []windows.Handle) error {
 		}
 	}
 	for _, h := range handles {
-		defer windows.CloseHandle(h)
+		defer func() { _ = windows.CloseHandle(h) }()
 	}
 	var status uint32
 	var released func() error
@@ -296,7 +296,7 @@ func holdSlot(mode, name string, wait uint32, handles []windows.Handle) error {
 			if slot >= windows.WAIT_ABANDONED {
 				slot -= windows.WAIT_ABANDONED
 			}
-			if slot >= uint32(len(handles)) {
+			if slot >= uint32(len(handles)) { //nolint:gosec // G115: process ids and handle counts are small non-negative values that fit in 32 bits
 				return fmt.Errorf("unexpected mutex wait status 0x%x", status)
 			}
 			released = func() error { return windows.ReleaseMutex(handles[slot]) }

@@ -44,7 +44,7 @@ func OpenSemaphore(name string) (windows.Handle, error) {
 	if err != nil {
 		return 0, err
 	}
-	h, _, callErr := openSemaphore.Call(slotAccess, 0, uintptr(unsafe.Pointer(p)))
+	h, _, callErr := openSemaphore.Call(slotAccess, 0, uintptr(unsafe.Pointer(p))) //nolint:gosec // G103: Win32 API call needs a pointer to a local struct
 	if h != 0 {
 		return windows.Handle(h), nil
 	}
@@ -55,7 +55,7 @@ func OpenSemaphore(name string) (windows.Handle, error) {
 	if err != nil {
 		return 0, err
 	}
-	h, _, callErr = createSemaphoreEx.Call(uintptr(unsafe.Pointer(sa)), 2, 2, uintptr(unsafe.Pointer(p)), 0, slotAccess)
+	h, _, callErr = createSemaphoreEx.Call(uintptr(unsafe.Pointer(sa)), 2, 2, uintptr(unsafe.Pointer(p)), 0, slotAccess) //nolint:gosec // G103: Win32 API call needs a pointer to a local struct
 	if h != 0 {
 		return windows.Handle(h), nil
 	}
@@ -90,7 +90,7 @@ func OpenSlots(prefix string) ([]windows.Handle, error) {
 			}
 		}
 		for _, h := range slots {
-			windows.CloseHandle(h)
+			_ = windows.CloseHandle(h)
 		}
 		return nil, fmt.Errorf("open or create mutex slot %d: %w", i, err)
 	}

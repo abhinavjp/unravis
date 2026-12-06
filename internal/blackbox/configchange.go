@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -47,6 +48,8 @@ const (
 	OpProbeCert     = "probe-cert"     // BL-811: pin the certificate sql-fetch-cert saved, or take the pin away
 	OpSQLProfile    = "sql-profile"    // BL-808: choose the SQL checks to run
 	OpSQLQueryText  = "sql-query-text" // BL-808: switch query text on or off
+	OpKeepDays      = "keep-days"      // D8: how many days of history housekeeping keeps (keepDays)
+	OpKeepMaxGB     = "keep-maxgb"     // D8: the size cap of the history in GB (maxGB)
 
 	OpSQLExtraAdd    = "sql-extra-add"    // add one check id to sql.extras
 	OpSQLExtraRemove = "sql-extra-remove" // take one out
@@ -113,7 +116,13 @@ type ChangeOp struct {
 	Cert      string // OpProbeCert: ProbeCertFetched or ProbeCertOff
 	Profile   string // OpSQLProfile
 	QueryText string // OpSQLQueryText: on or off
+
+	KeepDays int     // OpKeepDays: 1-365 (0 is refused, never "leave as is")
+	MaxGB    float64 // OpKeepMaxGB: 0.1-10000
 }
+
+// FormatGB writes a size cap the way the person typed it: 3 or 3.5, never 3.000000 or an exponent.
+func FormatGB(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }
 
 // The two words of the cert change. There is no way to name any other file: the pin is always the file sql-fetch-cert wrote.
 const (
@@ -168,6 +177,10 @@ func (op ChangeOp) Describe() string {
 		return "sql.profile " + op.Profile
 	case OpSQLQueryText:
 		return "sql.queryText " + op.QueryText
+	case OpKeepDays:
+		return "keep.days " + strconv.Itoa(op.KeepDays)
+	case OpKeepMaxGB:
+		return "keep.maxGB " + FormatGB(op.MaxGB)
 	case OpSQLExtraAdd:
 		return "sql.extras add " + op.Extra
 	case OpSQLExtraRemove:
@@ -312,6 +325,13 @@ func (op ChangeOp) Apply(cfg Config) (Config, error) {
 			slices.Sort(extras)
 		}
 		out.setSQLExtras(extras)
+	case OpKeepDays:
+		out.KeepDays = op.KeepDays // 0 or out of range: Validate refuses it
+	case OpKeepMaxGB:
+		if math.IsNaN(op.MaxGB) || math.IsInf(op.MaxGB, 0) {
+			return cfg, refused(fmt.Sprintf("The settings would not be valid: \"maxGB\" must be %.1f to %d", minMaxGB, maxMaxGB))
+		}
+		out.MaxGB = op.MaxGB
 	default:
 		return cfg, refused("That change is not one the Blackbox makes.")
 	}
@@ -989,6 +1009,7 @@ func tunables(cur, from Config) (Config, error) {
 		return cur, err
 	}
 	out.Collectors, out.Counters = src.Collectors, src.Counters
+	out.KeepDays, out.MaxGB = src.KeepDays, src.MaxGB // D8: keep.days and keep.maxGB roll back too
 	out.Probe.Port, out.Probe.Instance, out.Probe.ServerCertificate = src.Probe.Port, src.Probe.Instance, src.Probe.ServerCertificate
 	if src.SQL != nil {
 		out.setSQLChangeFields(src.SQL.Profile, src.SQL.QueryText)

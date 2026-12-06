@@ -128,7 +128,7 @@ func acquireSlot(ctx context.Context, prefix string, n int, wait time.Duration) 
 		}
 		defer func() {
 			for _, h := range handles {
-				windows.CloseHandle(h)
+				_ = windows.CloseHandle(h)
 			}
 		}()
 		idx, abandoned, err := waitAny(ctx, handles, wait)
@@ -137,7 +137,7 @@ func acquireSlot(ctx context.Context, prefix string, n int, wait time.Duration) 
 			return
 		}
 		<-lease.stop
-		windows.ReleaseMutex(handles[idx])
+		_ = windows.ReleaseMutex(handles[idx])
 	}()
 	r := <-res
 	if r.err != nil {
@@ -202,7 +202,7 @@ func openSlotMutexes(prefix string, n int) ([]windows.Handle, error) {
 		if h == 0 && errors.Is(err, windows.ERROR_ACCESS_DENIED) {
 			// The object is there and this account has no right on it: fail closed, never treat it as a free slot.
 			for _, o := range handles {
-				windows.CloseHandle(o)
+				_ = windows.CloseHandle(o)
 			}
 			return nil, ErrSlotsDenied
 		}
@@ -211,7 +211,7 @@ func openSlotMutexes(prefix string, n int) ([]windows.Handle, error) {
 			continue
 		}
 		for _, o := range handles {
-			windows.CloseHandle(o)
+			_ = windows.CloseHandle(o)
 		}
 		return nil, fmt.Errorf("guard: open or create slot mutex %d: %w", i, err)
 	}
@@ -236,12 +236,12 @@ func joinJob(memory uint64) error {
 	info.BasicLimitInformation.LimitFlags = windows.JOB_OBJECT_LIMIT_PROCESS_MEMORY | windows.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
 	info.ProcessMemoryLimit = uintptr(memory)
 	if _, err := windows.SetInformationJobObject(h, windows.JobObjectExtendedLimitInformation,
-		uintptr(unsafe.Pointer(&info)), uint32(unsafe.Sizeof(info))); err != nil {
-		windows.CloseHandle(h)
+		uintptr(unsafe.Pointer(&info)), uint32(unsafe.Sizeof(info))); err != nil { //nolint:gosec // G103: Win32 API call needs a pointer to a local struct
+		_ = windows.CloseHandle(h)
 		return fmt.Errorf("guard: set job limit: %w", err)
 	}
 	if err := windows.AssignProcessToJobObject(h, windows.CurrentProcess()); err != nil {
-		windows.CloseHandle(h)
+		_ = windows.CloseHandle(h)
 		if errors.Is(err, windows.ERROR_ACCESS_DENIED) {
 			return ErrCannotJoinJob
 		}
@@ -265,7 +265,7 @@ func applyPriorities(rep *Report) {
 		degrade(rep, "below-normal-cpu")
 	}
 	var level uint32
-	ioErr := windows.NtQueryInformationProcess(proc, processIoPriority, unsafe.Pointer(&level), uint32(unsafe.Sizeof(level)), nil)
+	ioErr := windows.NtQueryInformationProcess(proc, processIoPriority, unsafe.Pointer(&level), uint32(unsafe.Sizeof(level)), nil) //nolint:gosec // G103: Win32 API call needs a pointer to a local struct
 	if bgErr == nil && ioErr == nil && level <= ioLow {
 		rep.BackgroundIO = true
 	} else {
@@ -284,7 +284,7 @@ func watchParent(rep *Report, onExit func()) {
 	rep.ParentWatched = true
 	go func() {
 		st, err := windows.WaitForSingleObject(h, windows.INFINITE)
-		windows.CloseHandle(h)
+		_ = windows.CloseHandle(h)
 		if err == nil && st == windows.WAIT_OBJECT_0 {
 			onExit()
 		}
@@ -295,7 +295,7 @@ func watchParent(rep *Report, onExit func()) {
 // must be earlier than ours, otherwise its PID was reused by a newer process
 // and the real parent is gone.
 func openParent() (windows.Handle, error) {
-	self := uint32(os.Getpid())
+	self := uint32(os.Getpid()) //nolint:gosec // G115: process ids are positive and fit in 32 bits
 	ppid, err := parentPID(self)
 	if err != nil {
 		return 0, err
@@ -310,11 +310,11 @@ func openParent() (windows.Handle, error) {
 	}
 	var pcreated windows.Filetime
 	if err := windows.GetProcessTimes(h, &pcreated, &exited, &kernel, &user); err != nil {
-		windows.CloseHandle(h)
+		_ = windows.CloseHandle(h)
 		return 0, err
 	}
 	if pcreated.Nanoseconds() >= created.Nanoseconds() {
-		windows.CloseHandle(h)
+		_ = windows.CloseHandle(h)
 		return 0, errors.New("guard: parent pid was reused")
 	}
 	return h, nil
@@ -325,7 +325,7 @@ func parentPID(pid uint32) (uint32, error) {
 	if err != nil {
 		return 0, err
 	}
-	defer windows.CloseHandle(snap)
+	defer func() { _ = windows.CloseHandle(snap) }()
 	var e windows.ProcessEntry32
 	e.Size = uint32(unsafe.Sizeof(e))
 	for err := windows.Process32First(snap, &e); err == nil; err = windows.Process32Next(snap, &e) {

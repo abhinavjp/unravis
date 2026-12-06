@@ -24,7 +24,7 @@ func BuildHelper(t *testing.T) string {
 	exe := filepath.Join(t.TempDir(), "probe.exe")
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "go", "build", "-o", exe, "api-audit-explorer/tools/ops-spike/probe")
+	cmd := exec.CommandContext(ctx, "go", "build", "-o", exe, "api-audit-explorer/tools/ops-spike/probe") //nolint:gosec // G204: test-only go build of the spike probe with a fixed package path
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("go build probe: %v\n%s", err, out)
 	}
@@ -65,6 +65,6 @@ func schtasks(args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	exe := filepath.Join(os.Getenv("SystemRoot"), "System32", "schtasks.exe")
-	out, err := exec.CommandContext(ctx, exe, args...).CombinedOutput()
+	out, err := exec.CommandContext(ctx, exe, args...).CombinedOutput() //nolint:gosec // G204: test-only helper runs a fixed command or a binary the test built itself
 	return string(out), err
 }
