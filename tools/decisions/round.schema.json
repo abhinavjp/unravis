@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "round.schema.json",
+  "title": "Decision round",
+  "description": "Data slot of template.html (window.WIZARD). Documentation of what the template reads; lib/round.mjs is the enforcing validator and adds cross-checks (unique ids, every question in exactly one round, recommendation required, images resolve, size < 6 MB, no <script).",
+  "type": "object",
+  "required": ["storageKey", "title", "build", "minutes", "rounds", "questions"],
+  "properties": {
+    "item": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$", "description": "Work item id. Set by decisions.mjs publish." },
+    "roundId": { "type": "string", "description": "R1, R2, ... Assigned by publish." },
+    "revision": { "type": "integer", "minimum": 1 },
+    "storageKey": { "type": "string", "minLength": 1, "description": "localStorage key suffix for in-progress answers." },
+    "title": { "type": "string", "minLength": 1 },
+    "subtitle": { "type": "string" },
+    "build": { "type": "string", "description": "Build label shown on the welcome page; copied to answers.buildId." },
+    "purposeLine": { "type": "string" },
+    "minutes": { "type": "number", "minimum": 0 },
+    "steps": { "type": "array", "items": { "type": "string" } },
+    "glossary": { "type": "array", "items": { "type": "array", "prefixItems": [{ "type": "string" }, { "type": "string" }], "minItems": 2, "maxItems": 2 } },
+    "coverLine": { "type": "string" },
+    "blockHeader": { "type": "string", "description": "First line of the answer block." },
+    "footerLine": { "type": "string" },
+    "finalInstruction": { "type": "string", "description": "Agent-authored HTML shown on the final screen. No script, on*=, javascript:." },
+    "idOrder": { "type": "array", "items": { "type": "string" }, "uniqueItems": true, "description": "Order of output ids in the answer block." },
+    "rounds": {
+      "type": "array", "minItems": 1,
+      "items": {
+        "type": "object", "required": ["id", "title", "questionIds"],
+        "properties": {
+          "id": { "type": ["string", "integer"], "description": "String, or a whole number as the two hand-built rounds use." }, "title": { "type": "string" }, "intro": { "type": "string" },
+          "questionIds": { "type": "array", "items": { "type": "string" }, "description": "3 to 5 per round (a warning, not an error)." }
+        }
+      }
+    },
+    "questions": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/question" } },
+    "deps": {
+      "type": "array",
+      "items": { "type": "object", "required": ["ids", "note"], "properties": { "ids": { "type": "array", "items": { "type": "string" } }, "note": { "type": "string" } } },
+      "description": "If some but not all of these output ids are approved, the review screen shows the note as a conflict."
+    },
+    "images": { "type": "object", "additionalProperties": { "type": "string", "pattern": "^data:image/" }, "description": "key -> data URI." }
+  },
+  "$defs": {
+    "question": {
+      "type": "object",
+      "required": ["id", "kind", "title", "recommendation", "choices"],
+      "properties": {
+        "id": { "type": "string" },
+        "kind": { "enum": ["single", "multi", "bulk", "perItem"] },
+        "ids": { "type": "array", "items": { "type": "string" }, "description": "Output ids (single/multi). Bulk/perItem use items[].id instead." },
+        "title": { "type": "string" },
+        "visual": { "type": "string", "description": "Legacy agent-authored HTML." },
+        "example": { "type": "string", "description": "Shown as 'In everyday terms'." },
+        "why": { "type": "string", "description": "Shown after 'My pick:'." },
+        "recommendation": { "type": "string", "description": "Required. Reasoned recommendation, shown under 'Explain more'." },
+        "explain": { "type": "string", "description": "HTML shown when the person picks 'Not sure'." },
+        "details": { "type": "string", "description": "HTML inside 'Explain more'." },
+        "choices": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/choice" }, "description": "At most one recommended:true for kind single." },
+        "items": { "type": "array", "items": { "$ref": "#/$defs/item" }, "description": "Required for bulk and perItem." },
+        "compare": { "type": "array", "items": { "$ref": "#/$defs/compare" } },
+        "widgets": { "type": "array", "items": { "$ref": "#/$defs/widget" } },
+        "allowCustom": { "type": "boolean", "default": true },
+        "allowNotSure": { "type": "boolean", "default": true }
+      }
+    },
+    "choice": {
+      "type": "object", "required": ["id", "label"],
+      "properties": {
+        "id": { "type": "string" }, "label": { "type": "string" }, "means": { "type": "string" },
+        "out": { "type": ["string", "number", "boolean", "null"], "description": "Text emitted for each output id. Defaults to label." },
+        "outById": { "type": "object", "additionalProperties": { "type": ["string", "number", "boolean", "null"] } },
+        "recommended": { "type": "boolean" }, "exclusive": { "type": "boolean", "description": "multi: clears other choices." },
+        "cost": { "type": "string" },
+        "ratings": { "type": "array", "items": { "type": "array", "prefixItems": [{ "type": "string" }, { "type": "number" }], "minItems": 2, "maxItems": 2 } },
+        "pros": { "type": "array", "items": { "type": "string" } }, "cons": { "type": "array", "items": { "type": "string" } },
+        "then": { "type": "string", "description": "'What happens next' under Explain more." },
+        "bulk": { "enum": ["all", "except", "none"], "description": "bulk questions: except lets the person flag items needing discussion." }
+      }
+    },
+    "item": {
+      "type": "object", "required": ["id", "label"],
+      "properties": { "id": { "type": "string" }, "label": { "type": "string" }, "text": { "type": "string" },
+        "thumb": { "type": "string", "description": "Image key, data URI or relative path." },
+        "compare": { "type": "array", "items": { "$ref": "#/$defs/compare" } } }
+    },
+    "compare": {
+      "type": "object",
+      "properties": {
+        "heading": { "type": "string" }, "caption": { "type": "string" }, "stack": { "type": "boolean" },
+        "proto": { "type": "string", "description": "Image key, data URI or relative path." }, "protoNote": { "type": "string" },
+        "built": { "type": "string" }, "builtNote": { "type": "string" },
+        "builtText": { "type": "object", "properties": { "title": { "type": "string" }, "lines": { "type": "array", "items": { "type": "string" } } } }
+      }
+    },
+    "widget": {
+      "oneOf": [
+        { "type": "object", "required": ["type", "src", "alt", "kind"], "additionalProperties": false,
+          "properties": { "type": { "const": "image" }, "src": { "type": "string", "description": "Key in images, data URI or relative path." },
+            "alt": { "type": "string" }, "caption": { "type": "string" },
+            "kind": { "enum": ["screenshot", "mockup", "diagram"], "description": "Badge shown: Screenshot / Mockup (not built) / Diagram." } } },
+        { "type": "object", "required": ["type", "headers", "rows"], "additionalProperties": false,
+          "properties": { "type": { "const": "table" }, "headers": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+            "rows": { "type": "array", "items": { "type": "array", "items": { "type": "string" } }, "description": "Each row has as many cells as headers." } } },
+        { "type": "object", "required": ["type", "tone", "text"], "additionalProperties": false,
+          "properties": { "type": { "const": "callout" }, "tone": { "enum": ["info", "warn"] }, "text": { "type": "string" } } }
+      ]
+    }
+  }
+}

@@ -1,0 +1,61 @@
+{
+  "storageKey": "fixture-basic",
+  "title": "Fixture round: basic",
+  "subtitle": "Synthetic text for tests",
+  "build": "fixture build 1",
+  "purposeLine": "Pick options for three made-up questions.",
+  "minutes": 2,
+  "steps": ["Read each question.", "Pick an option.", "Review and save."],
+  "glossary": [["Widget", "A made-up word for testing."]],
+  "coverLine": "Covers OUT-COLOR, OUT-SIZE-A, OUT-SIZE-B, OUT-EXTRA-1, OUT-EXTRA-2",
+  "blockHeader": "FIXTURE ANSWERS",
+  "footerLine": "End of fixture answers.",
+  "idOrder": ["OUT-COLOR", "OUT-EXTRA-1", "OUT-EXTRA-2", "OUT-SIZE-A", "OUT-SIZE-B"],
+  "rounds": [
+    { "id": "r1", "title": "Round 1 of 1: Basics", "intro": "Three questions.", "questionIds": ["q-color", "q-extras", "q-sizes"] }
+  ],
+  "questions": [
+    {
+      "id": "q-color", "kind": "single", "ids": ["OUT-COLOR"], "title": "Which colour should the button be?",
+      "example": "Like choosing a paint colour.", "why": "Blue is the most readable.",
+      "recommendation": "Blue: highest contrast against the white page.",
+      "explain": "<p>Colour only changes looks, not behaviour.</p>",
+      "choices": [
+        { "id": "blue", "label": "Blue", "means": "Solid blue button", "out": "BLUE", "recommended": true, "pros": ["Readable"], "cons": ["Common"], "then": "The button is blue." },
+        { "id": "green", "label": "Green", "means": "Solid green button", "out": "GREEN", "pros": ["Friendly"], "cons": ["Lower contrast"] }
+      ],
+      "widgets": [
+        { "type": "image", "src": "dot", "alt": "Mockup of a blue button", "caption": "Not built yet", "kind": "mockup" },
+        { "type": "callout", "tone": "info", "text": "This choice can be changed later." }
+      ]
+    },
+    {
+      "id": "q-extras", "kind": "multi", "ids": ["OUT-EXTRA-1", "OUT-EXTRA-2"], "title": "Which extras do you want?",
+      "recommendation": "Take the tooltip; skip the animation for now because it adds testing work.",
+      "choices": [
+        { "id": "tip", "label": "Tooltip", "out": "TOOLTIP", "recommended": true },
+        { "id": "anim", "label": "Animation", "out": "ANIMATION" },
+        { "id": "none", "label": "No extras", "out": "NONE", "exclusive": true }
+      ],
+      "widgets": [
+        { "type": "table", "headers": ["Extra", "Effort"], "rows": [["Tooltip", "small"], ["Animation", "medium"]] }
+      ]
+    },
+    {
+      "id": "q-sizes", "kind": "perItem", "title": "Pick a size for each screen",
+      "recommendation": "Medium for both: it fits the current layout.",
+      "choices": [
+        { "id": "s", "label": "Small", "out": "SMALL" },
+        { "id": "m", "label": "Medium", "out": "MEDIUM", "recommended": true },
+        { "id": "l", "label": "Large", "out": "LARGE" }
+      ],
+      "items": [
+        { "id": "OUT-SIZE-A", "label": "Home screen", "text": "The first screen.",
+          "compare": [{ "heading": "Home", "proto": "dot", "protoNote": "Promised", "builtText": { "title": "Built", "lines": ["Fixed width"] } }] },
+        { "id": "OUT-SIZE-B", "label": "Detail screen", "text": "The second screen." }
+      ]
+    }
+  ],
+  "deps": [{ "ids": ["OUT-SIZE-A", "OUT-SIZE-B"], "note": "Both screens should be approved together." }],
+  "images": { "dot": "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" }
+}
