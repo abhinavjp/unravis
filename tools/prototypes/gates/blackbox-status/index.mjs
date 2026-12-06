@@ -165,6 +165,18 @@ export const hooks = {
     await page.evaluate(() => { const a = document.activeElement; if (a && a !== document.body && typeof a.blur === 'function') a.blur(); }).catch(() => {});
     // The prototype lets focus scroll its whole pop-up (the hidden live-region paragraph lies outside the body's clip), which hides the header and leaves a blank band: a defect of the prototype, not a design. The built is fixed at the source (position: relative on the body). Put the pop-up back to its top in the prototype picture.
     if (side === 'proto') await page.evaluate(() => { for (let n = document.getElementById('pop'); n; n = n.parentElement) n.scrollTop = 0; window.scrollTo(0, 0); }).catch(() => {});
+    // Inner scroll areas of the open dialog start at the same position on both sides, so a scroll offset the click left behind is not a picture difference. The built "Open status" step keeps its carve-out.
+    if (!(side === 'built' && step.role === 'button' && step.name === 'Open status: ' + hostName)) {
+      await page.evaluate((selector) => {
+        const dialog = document.querySelector(selector) ?? document.getElementById('pop');
+        if (!dialog) return;
+        for (const node of [dialog, ...dialog.querySelectorAll('*')]) {
+          if (node.scrollTop > 0) node.scrollTop = 0;
+          if (node.scrollLeft > 0) node.scrollLeft = 0;
+        }
+        return new Promise((resolve) => requestAnimationFrame(() => resolve()));
+      }, side === 'built' ? builtDialog : '#pop').catch(() => {});
+    }
   },
   // The case card: validation and the saved result depend on what was typed, so its Save is pressed again after each variant.
   repeatFormActions: (screen) => screen.screen === 'case',

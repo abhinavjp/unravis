@@ -150,6 +150,16 @@ test('a patch in the scrolled area is still counted', () => {
   assert.match(pictureFailure(result).detail, /, after allowing a scroll offset of 30 px$/);
 });
 
+test('a true scroll offset of 16 with an estimate of 15 or 16 passes', () => {
+  const result = compare(scrolled(0), scrolled(16), box(0, 0, 300, 400));
+  assert.ok([15, 16].includes(result.shift), 'shift ' + result.shift);
+  assert.equal(pictureFailure(result), null, 'changed ' + result.changed);
+  // maxShift 15 forces the estimate to 15 while the true offset is 16.
+  const off = compare(scrolled(0), scrolled(16), box(0, 0, 300, 400), box(0, 0, 300, 400), { limit: { ...pictureLimit, maxShift: 15 } });
+  assert.equal(off.shift, 15);
+  assert.equal(pictureFailure(off, { ...pictureLimit }), null, 'changed ' + off.changed);
+});
+
 test('the input images are not modified', () => {
   const protoImage = image(300, 200);
   const builtImage = image(300, 200, [250, 250, 250]);

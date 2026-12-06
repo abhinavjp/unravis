@@ -131,7 +131,8 @@ export function pictureDifference({ PNG, protoImage, builtImage, protoRegions, b
   const builtSums = new Int32Array(3 * columns);
   const hits = new Int32Array(columns);
   const bestHits = new Int32Array(columns);
-  const offsets = shift ? [0, shift, -shift] : [0];
+  // The estimate can be 1 px off the true scroll offset, so allow +-1 px around it; with no shift only 0, so small real displacements are not absorbed.
+  const offsets = shift ? [0, shift - 1, shift, shift + 1, -shift + 1, -shift, -shift - 1] : [0];
   let changed = 0;
   let total = 0;
   let left = Infinity;
