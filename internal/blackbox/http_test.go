@@ -1,9 +1,89 @@
 package blackbox
 
 import (
+	"encoding/json"
+	"math"
+	"slices"
 	"testing"
 	"time"
 )
+
+func TestHTTPFixedQueueCounters(t *testing.T) {
+	const app = `\ASP.NET Applications(__Total__)\Requests In Application Queue`
+	const blocked = `\Web Service(_Total)\Current Blocked Async I/O Requests`
+	const total = `\Web Service(_Total)\Total Blocked Async I/O Requests`
+	for _, path := range []string{app, blocked, total} {
+		if !slices.Contains(httpPaths, path) {
+			t.Errorf("PDH query omits %s", path)
+		}
+	}
+	src := &httpFakeSource{paths: []string{app, blocked, total}}
+	g := newHTTPTestGroup(t, src, func() bool { return true })
+	for i, tc := range []struct {
+		name     string
+		readings []CounterReading
+		want     string
+	}{
+		{"absent", nil, `null`},
+		{"specific instances and invalid numbers", []CounterReading{
+			aspnetReading(`\ASP.NET Applications(example)\Requests In Application Queue`, 100),
+			aspnetReading(`\Web Service(example)\Current Blocked Async I/O Requests`, 100),
+			aspnetReading(app, math.NaN()), aspnetReading(blocked, math.Inf(1)), aspnetReading(total, math.Inf(-1)),
+		}, `null`},
+		{"first baseline", []CounterReading{aspnetReading(app, 2), aspnetReading(blocked, 0), aspnetReading(total, 40)}, `{"applicationQueueRequests":2,"blockedAsyncIORequests":0}`},
+		{"second baseline", []CounterReading{aspnetReading(total, 55)}, `null`},
+		{"invalid status", []CounterReading{{Path: total, Value: 999, OK: true, Status: 2}}, `null`},
+		{"rate across skipped sample", []CounterReading{aspnetReading(total, 115)}, `{"blockedAsyncIORequestsPerSec":2}`},
+		{"service reset", []CounterReading{aspnetReading(total, 0)}, `null`},
+		{"second baseline after reset", []CounterReading{aspnetReading(total, 15)}, `null`},
+		{"no new blocks", []CounterReading{aspnetReading(total, 15)}, `{"blockedAsyncIORequestsPerSec":0}`},
+	} {
+		src.readings = tc.readings
+		out, err := g.Collect(time.Unix(1000+int64(i)*15, 0), 15)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		got, err := json.Marshal(out)
+		if err != nil || string(got) != tc.want {
+			t.Errorf("%s: got %s (%v), want %s", tc.name, got, err, tc.want)
+		}
+	}
+}
+
+func TestOpenHTTPWithMissingCounters(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		paths  []string
+		absent bool
+	}{
+		{"only HTTP.sys", []string{httpPath("pool-a", "CurrentQueueSize")}, false},
+		{"only Web Service", []string{`\Web Service(_Total)\Current Blocked Async I/O Requests`}, false},
+		{"all absent", nil, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, calls := swapTolerantOpen(t, neverCalled(t), func([]string) (pathCounterSource, error) {
+				if tc.absent {
+					return nil, pdhAbsentOpenErr()
+				}
+				return &fakePathSource{paths: tc.paths}, nil
+			})
+			g, err := newHTTPGroup(GroupDeps{})
+			if tc.absent {
+				if g != nil || notApplicableReason(err) == "" {
+					t.Fatalf("all absent: group %v, error %v", g, err)
+				}
+			} else {
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = g.(*httpGroup).Close() })
+			}
+			if len(*calls) != 1 || !slices.Equal((*calls)[0], httpPaths) {
+				t.Fatalf("PDH opens = %q, want one combined query", *calls)
+			}
+		})
+	}
+}
 
 // httpFakeSource is a fake CounterSource with expansion bookkeeping: Paths
 // feeds the spec build, RefreshInstances records re-expansion calls.

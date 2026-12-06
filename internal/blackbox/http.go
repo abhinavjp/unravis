@@ -1,19 +1,34 @@
 package blackbox
 
 import (
+	"errors"
 	"sort"
 	"strings"
 	"time"
 )
 
-// HTTP.sys kernel request queues, machine-wide: one wildcard per counter
-// covers every app-pool queue, selected or not. English paths only.
-var httpPaths = []string{
-	`\HTTP Service Request Queues(*)\CurrentQueueSize`,
-	`\HTTP Service Request Queues(*)\MaxQueueItemAge`,
-	`\HTTP Service Request Queues(*)\RejectedRequests`,
-	`\HTTP Service Request Queues(*)\ArrivalRate`,
+// The three application and Web Service counters are machine totals. Keep
+// these paths fixed so they never expand to site or application names.
+var httpTotalCounters = []CounterSpec{
+	{Path: `\ASP.NET Applications(__Total__)\Requests In Application Queue`, Field: "applicationQueueRequests", Kind: KindGauge},
+	{Path: `\Web Service(_Total)\Current Blocked Async I/O Requests`, Field: "blockedAsyncIORequests", Kind: KindGauge},
+	{Path: `\Web Service(_Total)\Total Blocked Async I/O Requests`, Field: "blockedAsyncIORequestsPerSec", Kind: KindRate},
 }
+
+// One wildcard per HTTP.sys counter covers every app-pool queue. The fixed
+// totals share the same English PDH query.
+var httpPaths = func() []string {
+	paths := []string{
+		`\HTTP Service Request Queues(*)\CurrentQueueSize`,
+		`\HTTP Service Request Queues(*)\MaxQueueItemAge`,
+		`\HTTP Service Request Queues(*)\RejectedRequests`,
+		`\HTTP Service Request Queues(*)\ArrivalRate`,
+	}
+	for _, c := range httpTotalCounters {
+		paths = append(paths, c.Path)
+	}
+	return paths
+}()
 
 // httpCounters binds each counter name to its HTTPQueue json field and kind.
 var httpCounters = []struct {
@@ -51,9 +66,12 @@ type httpGroup struct {
 func newHTTPGroup(d GroupDeps) (Group, error) {
 	src, owned := d.Source, false
 	if src == nil {
-		p, err := NewPDHSource(httpPaths)
+		p, err := openTolerantWildPDH(httpPaths)
+		if errors.Is(err, errPDHMissing) {
+			return nil, notApplicableBecause("no HTTP request queue counters here (not installed, not registered, or this account cannot read them)")
+		}
 		if err != nil {
-			return nil, err // no PDH (non-Windows) or no HTTP.sys: skipped
+			return nil, err
 		}
 		src, owned = p, true
 	}
@@ -77,7 +95,8 @@ func httpPathsOf(src CounterSource) []string {
 // fresh engine: new instances start their two-baseline gate again.
 func (g *httpGroup) rebuild(paths []string) {
 	counters := make([]httpCounter, 0, len(paths))
-	specs := make([]CounterSpec, 0, len(paths))
+	specs := make([]CounterSpec, 0, len(paths)+len(httpTotalCounters))
+	specs = append(specs, httpTotalCounters...)
 	for _, path := range paths {
 		pool, field, kind, ok := parseHTTPPath(path)
 		if !ok {
@@ -142,6 +161,16 @@ func (g *httpGroup) Collect(now time.Time, dt float64) (any, error) {
 	if len(out) == 0 {
 		return nil, nil // nothing valid: group omitted, Missing via collector
 	}
+	var grp HTTPGroup
+	if v, ok := out["applicationQueueRequests"]; ok {
+		grp.ApplicationQueueRequests = &v
+	}
+	if v, ok := out["blockedAsyncIORequests"]; ok {
+		grp.BlockedAsyncIORequests = &v
+	}
+	if v, ok := out["blockedAsyncIORequestsPerSec"]; ok {
+		grp.BlockedAsyncIORequestsPerSec = &v
+	}
 	byPool := make(map[string]*HTTPQueue)
 	for _, c := range g.counters {
 		v, ok := out[c.key]
@@ -169,11 +198,13 @@ func (g *httpGroup) Collect(now time.Time, dt float64) (any, error) {
 		pools = append(pools, pool)
 	}
 	sort.Strings(pools) // deterministic queue order
-	queues := make([]HTTPQueue, 0, len(pools))
-	for _, pool := range pools {
-		queues = append(queues, *byPool[pool])
+	if len(pools) > 0 {
+		grp.Queues = make([]HTTPQueue, 0, len(pools))
+		for _, pool := range pools {
+			grp.Queues = append(grp.Queues, *byPool[pool])
+		}
 	}
-	return &HTTPGroup{Queues: queues}, nil
+	return &grp, nil
 }
 
 // Close releases the query handle only when the factory created the source.

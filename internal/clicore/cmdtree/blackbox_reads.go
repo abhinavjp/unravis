@@ -53,6 +53,7 @@ var blackboxStatusSpec = readSpec{op: "blackbox.status", use: "status [--id ID |
 var blackboxSeriesSpec = readSpec{op: "blackbox.series", use: "series --start T --end T --group NAME [--id ID | --host NAME]", short: "Host measurements of one Blackbox over a window, downsampled (a live read)",
 	long: "Reads the measurements of one Blackbox for a window of at most 24 hours, cut to --points values (1 to 120, 60 unless set) and to the 1 to 4 groups you name with --group (repeat it). " + bbTarget + " " +
 		"Groups: host, http, iis, diskCpu, sqlHost, sqlDmv, clr, proc10, procIO, events, tcp, aspnet, memPressure, vm, dumps and processes (the per-process lists). " +
+		"Use --group http for HTTP.sys queues, total ASP.NET application queue depth and IIS requests blocked by bandwidth limits (current count and per-second rate), where recorded. " +
 		"A bucket with no reading is left out, never counted as 0: each missing stretch is listed as a gap (at most 20 per line). At most 40 lines are returned; ask for fewer groups to see the rest. Names and labels come from the monitored host. " +
 		"Read only; at most 6 Blackbox calls a minute, one at a time. Give the same arguments as one JSON object with --request FILE (or - for the input).\n\n" +
 		"Output: a header with the Blackbox name, the window (UTC), the seconds each point covers and how many samples were read, then one row per line: LINE (its key), GROUP, LABEL, UNIT, POINTS (how many values), " +
