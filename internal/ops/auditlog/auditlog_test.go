@@ -627,7 +627,7 @@ func retentionRun(t *testing.T, n, failFrom int, failOn string, crash bool) (dir
 			}
 			return errors.New("the file is held by another program")
 		}
-		return os.Remove(p)
+		return os.Remove(p) //nolint:gosec // G703: fixed paths of this reader or its own test temp folder
 	}
 	t.Cleanup(func() { removeFile = old })
 	for d := 0; d < n; d++ {

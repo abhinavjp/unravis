@@ -329,7 +329,7 @@ func (l *Log) Append(r Record) error {
 		}
 		if created && rollback == nil {
 			_ = f.Close()
-			_ = os.Remove(filepath.Join(l.dir, name))
+			_ = os.Remove(filepath.Join(l.dir, name)) //nolint:gosec // G703: name comes from the audit folder listing of this reader, not from a caller
 		}
 		return errors.Join(err, rollback)
 	}
@@ -370,7 +370,7 @@ func (l *Log) tailMatches(files []dayFile) bool {
 	if t.length == 0 {
 		return true
 	}
-	f, err := os.Open(filepath.Join(l.dir, last.name))
+	f, err := os.Open(filepath.Join(l.dir, last.name)) //nolint:gosec // fixed folder
 	if err != nil {
 		return false
 	}
