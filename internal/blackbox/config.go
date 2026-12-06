@@ -289,6 +289,10 @@ type Config struct {
 	Mongo *MongoSettings `json:"mongo,omitempty"`
 	// AutoUpdate is left out of a new settings file: the defaults apply (install, every 30 minutes).
 	AutoUpdate *AutoUpdate `json:"autoUpdate,omitempty"`
+	// DiskDrives says which drives and shares the Disk space card watches (FID-22, diskdrives.go). Absent changes nothing: every
+	// fixed drive is still recorded in the samples and the card shows the recording drive. An older recorder refuses the key
+	// (CapDiskDrives says whether this one reads it). MinFreePercent always stays tied to the recording drive.
+	DiskDrives *DiskDrivesSettings `json:"diskDrives,omitempty"`
 }
 
 // DefaultLogPaths are the folders the logs catalogue looks in when blackbox.json
@@ -465,6 +469,11 @@ func (c Config) Validate() error {
 	}
 	if c.SQL != nil {
 		if err := c.SQL.validate(); err != nil {
+			return err
+		}
+	}
+	if c.DiskDrives != nil {
+		if err := c.DiskDrives.validate(RecordingLetter(c.Folder)); err != nil {
 			return err
 		}
 	}
