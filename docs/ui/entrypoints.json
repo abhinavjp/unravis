@@ -334,6 +334,7 @@
     "proc.io": {"ui":"Home > More > Blackbox > (a Blackbox) > What happened"},
     "proc.top10": {"ui":"Home > More > Blackbox > (a Blackbox) > What happened"},
     "redis.info": {"ui":"Home > More > Blackbox > Place a Blackbox > Record > Redis"},
+    "sql.deadlocks": {"cli":"blackbox series --group sqlDmv.health"},
     "sql.errlog": {"ui":"Home > More > Blackbox > (a Blackbox) > What happened"},
     "sql.host": {"ui":"Home > More > Blackbox > Place a Blackbox > Record > SQL Server"},
     "web.aspnet": {"ui":"Home > More > Blackbox > (a Blackbox) > What happened"},

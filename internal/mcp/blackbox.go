@@ -604,8 +604,9 @@ func (b *Bridge) blackboxSeries(ctx context.Context, raw json.RawMessage) (any, 
 	}
 	lines, dropped := make([]BlackboxLine, 0, bbMaxLines), false
 	for _, l := range in.Lines {
-		if !set[l.Group] && !(l.Group == "sqlDmv" && (set["sqlDmv.health"] && strings.HasPrefix(l.Key, "sqlDmv.health.") ||
-			set["sqlDmv.qhash"] && strings.HasPrefix(l.Key, "sqlDmv.qhash."))) {
+		sqlSelected := l.Group == "sqlDmv" && (set["sqlDmv.health"] && strings.HasPrefix(l.Key, "sqlDmv.health.") ||
+			set["sqlDmv.qhash"] && strings.HasPrefix(l.Key, "sqlDmv.qhash."))
+		if !set[l.Group] && !sqlSelected {
 			continue
 		}
 		if len(lines) == bbMaxLines {
