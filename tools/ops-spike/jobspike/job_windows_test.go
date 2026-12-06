@@ -84,7 +84,7 @@ func probeCommand(t *testing.T, exe string, args ...string) *exec.Cmd {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	t.Cleanup(cancel)
-	return exec.CommandContext(ctx, exe, args...)
+	return exec.CommandContext(ctx, exe, args...) //nolint:gosec // G204: test-only helper runs a fixed command or a binary the test built itself
 }
 
 // startProbe exposes the stdout protocol and always reaps the direct child.
@@ -126,7 +126,7 @@ func parentDeath(t *testing.T, exe, mode string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer windows.CloseHandle(child)
+	defer func() { _ = windows.CloseHandle(child) }()
 	defer func() {
 		if status, err := windows.WaitForSingleObject(child, 0); err == nil && status == uint32(windows.WAIT_TIMEOUT) {
 			if err := windows.TerminateProcess(child, 1); err != nil {
@@ -194,7 +194,7 @@ func scheduledPriority(t *testing.T, exe, account string, interactive bool) {
 	spiketest.StartTask(t, account, interactive, exe, "scheduled-priority")
 	deadline := time.Now().Add(15 * time.Second)
 	for {
-		out, err := os.ReadFile(report)
+		out, err := os.ReadFile(report) //nolint:gosec // G304: test-only path under a temp directory
 		if err == nil {
 			t.Logf("scheduled detached child: %s", out)
 			if !strings.Contains(string(out), "consoleProcesses=0") ||
@@ -228,7 +228,7 @@ func take(t *testing.T, exe, mode, name, ms, want string, inherit []windows.Hand
 		if err := windows.DuplicateHandle(self, h, self, &duplicate, 0, true, windows.DUPLICATE_SAME_ACCESS); err != nil {
 			t.Fatal(err)
 		}
-		defer windows.CloseHandle(duplicate)
+		defer func() { _ = windows.CloseHandle(duplicate) }()
 		inherited = append(inherited, syscall.Handle(duplicate))
 		args = append(args, strconv.FormatUint(uint64(duplicate), 10))
 	}
@@ -275,10 +275,10 @@ func semaphore(t *testing.T, exe string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer windows.CloseHandle(anchor)
+	defer func() { _ = windows.CloseHandle(anchor) }()
 	reopened, openErr := winprobe.OpenSemaphore(name)
 	if reopened != 0 {
-		windows.CloseHandle(reopened)
+		_ = windows.CloseHandle(reopened)
 	}
 	inherit := slotTestHandles(t, []windows.Handle{anchor}, openErr)
 	first, _ := take(t, exe, "semaphore", name, "0", "acquired", inherit)
@@ -312,7 +312,7 @@ func slotTestHandles(t *testing.T, anchors []windows.Handle, openErr error) []wi
 		if n > 0 {
 			buf := make([]byte, n)
 			if err := windows.GetTokenInformation(token, windows.TokenRestrictedSids, &buf[0], n, &n); err == nil {
-				restricted = (*windows.Tokengroups)(unsafe.Pointer(&buf[0])).GroupCount > 0
+				restricted = (*windows.Tokengroups)(unsafe.Pointer(&buf[0])).GroupCount > 0 //nolint:gosec // G103: reads the Win32 token group structure, which needs unsafe
 			}
 		}
 	}
@@ -341,11 +341,11 @@ func mutexSlots(t *testing.T, exe string) {
 		t.Fatal(err)
 	}
 	for _, h := range anchors {
-		defer windows.CloseHandle(h)
+		defer func() { _ = windows.CloseHandle(h) }()
 	}
 	reopened, openErr := winprobe.OpenSlots(name)
 	for _, h := range reopened {
-		windows.CloseHandle(h)
+		_ = windows.CloseHandle(h)
 	}
 	inherit := slotTestHandles(t, anchors, openErr)
 	first, _ := take(t, exe, "slots", name, "0", "acquired status=0x0 ", inherit)
@@ -365,7 +365,7 @@ func shareDelete(t *testing.T) {
 	if err := os.WriteFile(path, []byte("original"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	ordinary, err := os.Open(path)
+	ordinary, err := os.Open(path) //nolint:gosec // G304: test-only path under a temp directory
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -379,12 +379,12 @@ func shareDelete(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer reader.Close()
+	defer func() { _ = reader.Close() }()
 	initial, err := reader.Stat()
 	if err != nil {
 		t.Fatal(err)
 	}
-	writer, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0)
+	writer, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0) //nolint:gosec // G304: test-only path under a temp directory
 	if err != nil {
 		t.Fatal(err)
 	}

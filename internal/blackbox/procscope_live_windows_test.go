@@ -75,7 +75,7 @@ func TestProcScopeLiveParity(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return g10, gIO, func() { s10.Close(); sIO.Close() }
+		return g10, gIO, func() { _ = s10.Close(); _ = sIO.Close() }
 	}
 	oldA, oldB, closeOld := build(false)
 	defer closeOld()
