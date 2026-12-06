@@ -2,7 +2,7 @@ import { test, expect } from '../support/fixtures';
 import { openArea, openStatus, stubWorld } from '../support/bbStatus';
 import { stubRecord } from '../support/bbPicker';
 
-// BBCK-2: the query text of SQL Server is recorded only after the person has said they want it kept. The picker shows the question under the
+// BBCK-2 and FID-16: the query text of SQL Server is recorded only after the person has said they want it kept. The picker shows the question under the
 // text size; "Keep it" settles it, "Cancel" switches the option off. The record route is a stand-in (see ../support/bbPicker.ts).
 async function openWithText(page: import('@playwright/test').Page) {
   const world = await stubWorld(page, 'sql', {});
