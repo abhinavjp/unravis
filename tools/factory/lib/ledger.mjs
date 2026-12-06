@@ -21,7 +21,7 @@ export function validateEntry(entry) {
   requireValid(utc(entry.at), 'at must be an ISO UTC timestamp');
   requireValid(['implement', 'review', 'analysis', 'probe', 'other'].includes(entry.taskType), 'Invalid taskType');
   requireValid(['codex', 'cursor', 'droid', 'hub', 'claude-subagent', 'other'].includes(entry.harness), 'Invalid harness');
-  requireValid(['accepted', 'rejected', 'reworked', 'abandoned', 'pending'].includes(entry.outcome), 'Invalid outcome');
+  requireValid(['accepted', 'rejected', 'reworked', 'abandoned', 'pending', 'unreviewed'].includes(entry.outcome), 'Invalid outcome');
   requireValid(entry.firstPassAccepted === null || typeof entry.firstPassAccepted === 'boolean',
     'firstPassAccepted must be a boolean or null');
   for (const key of INTEGERS) {
@@ -94,6 +94,33 @@ export function addEntry(root, entry) {
     }
     return entry.id;
   });
+}
+
+// Repo entries plus auto-swept entries whose id is not in the repo ledger (repo wins).
+// Invalid or unreadable auto lines are skipped; the count is on the array as `.skipped`.
+export function readMergedLedger(root, autoFile) {
+  const merged = readLedger(root);
+  const ids = new Set(merged.map(({ id }) => id));
+  let skipped = 0;
+  let text = '';
+  try {
+    text = fs.readFileSync(autoFile, 'utf8');
+  } catch {
+    // Missing or unreadable auto file: repo entries only.
+  }
+  for (const line of text.split('\n')) {
+    if (line.trim() === '') continue;
+    try {
+      const entry = validateEntry(JSON.parse(line));
+      if (ids.has(entry.id)) continue;
+      ids.add(entry.id);
+      merged.push(entry);
+    } catch {
+      skipped++;
+    }
+  }
+  merged.skipped = skipped;
+  return merged;
 }
 
 function sumObserved(rows, key) {

@@ -36,7 +36,7 @@
       "type": ["string", "null"]
     },
     "outcome": {
-      "enum": ["accepted", "rejected", "reworked", "abandoned", "pending"]
+      "enum": ["accepted", "rejected", "reworked", "abandoned", "pending", "unreviewed"]
     },
     "firstPassAccepted": {
       "type": ["boolean", "null"]

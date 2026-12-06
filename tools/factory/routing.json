@@ -1,4 +1,4 @@
 {
-  "enforceFrom": "2026-12-13",
+  "enforceFrom": "2026-12-08",
   "note": "Before this date (UTC) an unrouted product-code branch only warns; on or after it, check-routing fails. Change the date here, nowhere else."
 }
