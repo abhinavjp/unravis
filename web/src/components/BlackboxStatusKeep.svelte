@@ -3,6 +3,7 @@
   import { blackboxApi, refusalText, type Settings } from '../lib/blackbox';
   import { BB_REFUSAL } from '../lib/copy/blackboxCopy';
   import { DETAIL, KEEP as T } from '../lib/copy/blackboxDetailCopy';
+  import { keepMatch, keepShownValues } from '../lib/blackboxKeep';
   import Field from './BlackboxStatusField.svelte';
 
   let { area, settings, onSaved }: {
@@ -26,7 +27,8 @@
   let busy = $state(false);
   const choice = $derived(T.presets.find(([, , gb, days]) => +draft.keepDays === days && (!disk || +draft.maxGB === gb && +draft.minFreePercent === 10))?.[0]);
   const short = (s: Settings) => T.short(s.keepDays, disk ? s.maxGB : undefined);
-  const show = (s: string) => s.trim() && Number.isFinite(+s) ? String(+s) : '?';
+  const shown = $derived(keepShownValues(fields, draft, settings));
+  const lead = $derived(keepMatch(T.presets, disk, shown) ? '' : T.customLead);
 
   $effect(() => { if (!edited) draft = valuesOf(settings); });
 
@@ -80,7 +82,7 @@
         </label>
       {/each}
     </fieldset>
-    <p class="hint" id="cap-say">{choice ? '' : T.customLead}{disk ? T.say(show(draft.minFreePercent), show(draft.maxGB), show(draft.keepDays)) : T.fileSay(show(draft.keepDays))}</p>
+    <p class="hint" id="cap-say">{lead}{disk ? T.say(shown.minFreePercent, shown.maxGB, shown.keepDays) : T.fileSay(shown.keepDays)}</p>
     <details class="cap-custom" id="cap-custom" bind:open={custom}>
       <summary>{T.custom}</summary>
       <div class="cap-fields">

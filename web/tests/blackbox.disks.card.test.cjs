@@ -32,7 +32,7 @@ test('FID-22 three drives: the card says how many places are watched and the rec
   const card = disk(item(), view(drive('C', 319.2, 448.6), D(), drive('E', 730, 931.5)));
   assert.equal(card.word, 'All fine');
   assert.equal(card.tone, 'good');
-  assert.equal(card.note, '3 drives and paths watched. D: 64% free.');
+  assert.equal(card.note, '3 drives and paths watched. D: 63% free.');
   assert.equal(card.disks.places.length, 3);
   assert.equal(needsYou(card), false);
 });
@@ -41,7 +41,7 @@ test('FID-22 nearly full: a non-recording drive is amber in the line, never coun
   const full = disk(item(), view(drive('C', 319.2, 448.6), D(), drive('E', 38.2, 931.5)));
   assert.equal(full.tone, 'good');
   assert.equal(full.word, 'All fine');
-  assert.equal(full.note, '3 drives and paths watched. D: 64% free. E: is low on space.');
+  assert.equal(full.note, '3 drives and paths watched. D: 63% free. E: is low on space.');
   assert.equal(full.disks.quiet, true, 'Check again is offered');
   assert.equal(full.disks.places.find((p) => p.name === 'E:').tone, 'warn');
   assert.equal(full.disks.places.find((p) => p.name === 'E:').word, 'Low on space');
@@ -69,7 +69,7 @@ test('FID-22 LOAD NOT DURATION: a share that is waiting is grey with its last go
   const slow = disk(item(), view(D(), share({ state: 'waiting', lastGoodAt: '2026-12-06T10:00:00Z' })));
   assert.equal(slow.tone, 'good');
   assert.equal(slow.word, 'All fine');
-  assert.equal(slow.note, '2 drives and paths watched. D: 64% free. 1 still waiting (last read 44% free, 4 min ago).');
+  assert.equal(slow.note, '2 drives and paths watched. D: 63% free. 1 still waiting (last read 44% free, 4 min ago).');
   const place = slow.disks.places.find((p) => p.name.startsWith('\\\\'));
   assert.equal(place.tone, 'idle');
   assert.equal(place.word, 'Still waiting');
@@ -80,14 +80,14 @@ test('FID-22 LOAD NOT DURATION: a share that is waiting is grey with its last go
   assert.doesNotMatch(slow.note + slow.disks.say, /Not reachable|can't be read/i);
   // A share that never answered yet has no value to show: still grey, still no error.
   const first = disk(item(), view(D(), share({ state: 'waiting', freePercent: undefined, freeBytes: undefined, totalBytes: undefined, lastGoodAt: undefined })));
-  assert.equal(first.note, '2 drives and paths watched. D: 64% free. 1 still waiting.');
+  assert.equal(first.note, '2 drives and paths watched. D: 63% free. 1 still waiting.');
   assert.equal(first.disks.places[1].tone, 'idle');
 });
 
 test('FID-22 a share Windows says no to is "Can\'t read" (amber, quiet), and only that state says it', () => {
   const gone = disk(item(), view(D(), share({ state: 'unreachable', reason: 'notFound', freePercent: undefined, freeBytes: undefined, totalBytes: undefined, lastGoodAt: undefined })));
   assert.equal(gone.tone, 'good');
-  assert.equal(gone.note, "2 drives and paths watched. D: 64% free. 1 can't be read.");
+  assert.equal(gone.note, "2 drives and paths watched. D: 63% free. 1 can't be read.");
   const place = gone.disks.places[1];
   assert.equal(place.tone, 'warn');
   assert.equal(place.word, "Can't read");
@@ -146,4 +146,11 @@ test('FID-22 ages read like the prototype', () => {
   assert.equal(ageText('2026-12-06T07:00:00Z', NOW), '3 h ago');
   assert.equal(ageText('2026-12-03T10:00:00Z', NOW), '3 days ago');
   assert.equal(ageText(undefined, NOW), '');
+});
+
+test('free space is floored: 349.6 of 550.5 GB is 63%, never 64%', () => {
+  const { testResult } = loadTypeScript('src/lib/blackboxDisks.ts');
+  const r = testResult({ path: 'D:\\x', type: 'folder', state: 'ok', freeBytes: 349.6 * GB, totalBytes: 550.5 * GB }, { recording: 'x' });
+  assert.match(r.text, /63%/);
+  assert.doesNotMatch(r.text, /64%/);
 });

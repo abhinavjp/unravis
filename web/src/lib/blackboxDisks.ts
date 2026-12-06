@@ -108,8 +108,8 @@ export interface Place {
 export interface PlaceContext { floor?: number; now: number }
 
 function percentOf(row: DiskRow): number | undefined {
-  if (row.freePercent !== undefined) return Math.round(row.freePercent);
-  if (row.freeBytes !== undefined && row.totalBytes) return Math.round((row.freeBytes / row.totalBytes) * 100);
+  if (row.freePercent !== undefined) return Math.floor(row.freePercent);
+  if (row.freeBytes !== undefined && row.totalBytes) return Math.floor((row.freeBytes / row.totalBytes) * 100);
   return undefined;
 }
 
@@ -390,7 +390,7 @@ export async function testPath(ask: (path: string) => Promise<PathTest>, path: s
 export function testResult(answer: PathTest, ctx: { recording: string }): { tone: Tone; text: string } {
   if (answer.state === 'waiting') return { tone: 'idle', text: T.testWaiting };
   if (answer.state === 'unreachable' || answer.freePercent === undefined && answer.freeBytes === undefined) return { tone: 'warn', text: T.testCantRead(answer.path, whyWords(answer.reason)) };
-  const pct = Math.round(answer.freePercent ?? (answer.freeBytes ?? 0) / (answer.totalBytes || 1) * 100);
+  const pct = Math.floor(answer.freePercent ?? (answer.freeBytes ?? 0) / (answer.totalBytes || 1) * 100);
   const low = pct < DISK_WARN_PERCENT;
   const letter = answer.type === 'folder' && /^[A-Za-z]:/.test(answer.path) ? answer.path[0].toUpperCase() : '';
   return {
