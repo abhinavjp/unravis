@@ -1170,3 +1170,10 @@ Guard items are ticked only when built, tested and wired. Gap items stay open un
 - [ ] **FID-13** [UI] LIM-1 rejected: the case screen "add Redis" works end to end before release. Group: blackbox-status
 - [ ] **FID-14** [guard] LIM-4 rejected: test support for a second, different disk reading after Check again. Group: blackbox-status
 - [ ] **FID-15** [guard] LIM-2, 5, 6, 7: a fast, accurate way to cover the states the test cannot reach (deterministic checks plus AI review), inside the 15-minute gate budget. Group: blackbox-status
+- [ ] **FID-16** [UI] The Place-a-Blackbox pop-up and `POST /api/blackbox/this-pc/apply` take a whole config with no query-text consent check (the change is only written to the audit log now). Add the same consent step there, or refuse a config that turns query text on without it. Group: blackbox-status
+- [ ] **FID-17** [guard] `RecorderCapabilities` from the recorder is not filtered to the known capability words; filter it. Group: blackbox-status
+- [ ] **FID-18** [guard] Reading the SQL status of this PC without administrator rights can fail (the public sidecar `sql-status.json` is the fix, built in this branch but not proved on a live recorder). Prove it on UK-01 and tick. Group: blackbox-status
+- [ ] **FID-19** [UI] `SourceGallery.svelte` is dead code; remove it in a change of its own. Group: blackbox-status
+- [ ] **FID-20** [UI] BBST-8 text above is stale (the case card exists as `RedisCaseCard.svelte`); rewrite it when FID-13 is done. Group: blackbox-status
+- [ ] **FID-21** [guard] DEV-15: map the recorder's "no such login" and the sign-in-works-but-no-right sentences in `internal/dbcheck/map.go` so the app never says "The sign-in works" when the sign-in itself failed. Group: blackbox-status
+- [ ] **FID-22** [UI] Disk space card: choose specific drives, several, or all (grouped tick boxes like "What to record"), with CLI, MCP and Code Mode twins, footprint numbers and Group/Path/Test items. Prototype first, build only after nachi approves. Research: `docs/prototypes/research/disk-drive-selection.md`. Group: blackbox-status
