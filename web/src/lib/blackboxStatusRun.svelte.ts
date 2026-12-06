@@ -11,6 +11,7 @@ import { BB_TEXT } from './copy/blackboxCopy';
 import { button, screenFor, type Button, type Checked, type Mode, type Next, type Result, type Screen, type SessionState } from './blackboxDetail';
 import { copyStatusText, diskResult, folderOf, nextOf, noteFor, snapshotResult } from './blackboxStatusActions';
 import { checkSaved, connectionDraft, connectionFailure, connectionTestWords, saveConnection, testConnection, validateConnection, type PartialConnection } from './blackboxStatusConnection';
+import { sqlCheckPassedLine, sqlSignInView } from './blackboxSql';
 import { guideKind, guideWords, startCode, stillLead, type GuideId, type GuideKind, type GuideState } from './blackboxStatusGuide';
 import type { WholeKind, WholeProblem } from './blackboxWhole';
 
@@ -168,7 +169,7 @@ export function statusRun(host: StatusHost, session: SessionState) {
           // A passed check says how it signed in, as the prototype does: with the saved sign-in, or with no password.
           const pc = host.pc();
           const saved = kind === 'redis' ? !!pc.redisHasCredential : kind === 'mongo' ? !!pc.mongoHasCredential : false;
-          const words = kind === 'sql' ? (mode === 'saved' ? T.startedSql : T.connectionWorks) : connectionTestWords(kind, { ...draft, savedPassword: draft.savedPassword || saved });
+          const words = kind === 'sql' ? (mode === 'saved' ? T.startedSql : sqlCheckPassedLine(sqlSignInView(pc, true, session))) : connectionTestWords(kind, { ...draft, savedPassword: draft.savedPassword || saved });
           checkResult(true, words, mine === epoch, kind);
         }
       } else if (guided && mine === epoch) {

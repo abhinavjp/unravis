@@ -19,33 +19,11 @@ export const deviations = [
     pattern: /More about this recorder|row-top\[0\] size|details\.bb-more\[0\] size/
   },
   {
-    id: 'DEV-2', approved: false,
-    note: 'Saved MongoDB password: the prototype says "The saved password is used" and shows a "Saved password kept" placeholder. The recorder cannot reuse a saved MongoDB password yet (only Redis can), so the built screen says "Type it again to check the connection". Changing the words to match would say something untrue. The same holds for the SQL Server whole-connection form after a login was recorded: the recorder keeps that password in a locked file the app cannot read, so the form does not claim one is saved.',
-    scope: (state) => state.title === 'MongoDB' || state.title === 'SQL Server',
-    kinds: ['form fields', 'visible text lines'],
-    pattern: /Password \(optional\)|Saved password kept|The saved password is|"label":"Password","type":"password","required":false,"readonly":false,"placeholder":"[^"]*","invalid":null/
-  },
-  {
     id: 'DEV-3', approved: false,
     note: 'Open the folder: the prototype cannot open a folder, so it shows a grey "Prototype only" note. The built screen really opens the folder and says "Opened" with the path, in the green result style.',
     scope: (state) => lastStep(state) === 'Open the folder',
     kinds: ['visible text lines', 'element styles'],
     pattern: /Prototype only\. In the real app this opens|Opened\. [A-Z]:|r-ico\[0\] (color|borderTopColor)|r-acts\[0\] size|^"(div#res|div\.pop-body|div\.pop-foot)\[0\] size: \d+x\d+"$/
-  },
-  {
-    id: 'DEV-5', approved: false,
-    note: 'SQL "No access" card: the prototype names the login ("The login blackbox_reader can sign in but cannot read the health numbers. Give it access, or change the whole connection if the server or login is wrong."). The recorder does not report which login it uses, so the built card says only "The login cannot read the health numbers." until the person has typed a connection in this same visit.',
-    alias: [{ from: /^SQL Server No access The login blackbox_reader can sign in but cannot read the health numbers\. Give it access, or change the whole connection if the server or login is wrong\.$/, to: () => 'SQL Server No access The login cannot read the health numbers.' }],
-    scope: (state) => state.fixture?.prob === 'sqlperm' || state.fixture?.data === 'many',
-    kinds: ['controls in order', 'visible text lines', 'element styles'],
-    pattern: /The login (blackbox_reader can sign in but cannot read the health numbers\. Give it access, or change the whole connection if the server or login is wrong|cannot read the health numbers)\.|^"span\.card-line\[\d+\] size: \d+x\d+"$/
-  },
-  {
-    id: 'DEV-6', approved: false,
-    note: 'SQL sign-in method: the prototype says how the recorder signs in ("Windows login." on the card, "the recorder’s Windows login" on the screen). The recorder keeps that in a locked file the app cannot read, so the built screen shows the method only after the person has just set it up in this visit, and says "Not read" until then. The same holds for the "Passed. Connected as the recorder’s Windows login..." line after Check connection: the built line says "Passed. Connection works."',
-    alias: [{ from: /^SQL Server Recording (Windows login\. |Saved SQL login\. )Reads the basic health numbers\.$/, to: () => 'SQL Server Recording Reads the basic health numbers.' }],
-    kinds: ['controls in order', 'visible text lines', 'element styles'],
-    pattern: /SQL Server Recording (Windows login\. |Saved SQL login\. )?Reads the basic health numbers\.|^"((Windows login\. |Saved SQL login\. )?Reads the basic health numbers\.)"$|^"(the recorder’s Windows login|saved SQL login|Not read|The usual health checks\.( Read with a SQL login\.)?)"$|^"Read with a SQL login\."$|^"Passed\. (Connected as the recorder’s Windows login\. Read the server version only\. Nothing was changed\.|Connection works\.) Checked [^"]*"$|^"(span\.card-line|details\.wz-figs|p\.hint)\[\d+\] size: \d+x\d+"$/
   },
   {
     id: 'DEV-7', approved: true,
@@ -88,14 +66,6 @@ export const deviations = [
     pattern: /^"(div\.detail-wrap|div\.fields|div\.fld|span\.hint)\[\d+\] size: 35[89]x\d+"$/
   },
   {
-    id: 'DEV-8', approved: false,
-    note: 'Text of the heaviest queries: the prototype lets you tick it. The built panel shows it switched off and unchangeable, with a note that it is changed elsewhere, because the server refuses to change it here until a security review has cleared it (query text can show what people typed).',
-    scope: (state) => state.title === 'SQL Server',
-    kinds: ['controls in order', 'visible text lines', 'element styles'],
-    pattern: new RegExp('^\\{"role":"checkbox","name":"Text of the heaviest queries|This one is changed in the Place a Blackbox pop-up\\. It cannot be changed here yet\\.|' +
-      size('div\\.detail-wrap', 'details\\.cap', 'div\\.cap-body', 'div\\.wz-groups', 'div\\.wz-list', 'div\\.wz-row', 'div\\.pop-body'))
-  },
-  {
     id: 'DEV-9', approved: false,
     note: 'The SQL access script ("Give the login access" and its two version screens): the prototype shows a short made-up script for the login "blackbox_reader". The built screen shows the real script the app gives for the recorder\'s own service login (it creates the login when missing, then grants it), which is longer, so the script box also scrolls.',
     scope: (state) => /Give the login access|Create the login|Copy a note for the server admin/.test(JSON.stringify(state.path ?? [])),
@@ -110,16 +80,6 @@ export const deviations = [
     pattern: /Password( \(optional\))?"|The saved password is not used\. Type one if it is needed\.|Redis refused the saved password\. Type the new password\.( Ask whoever runs Redis if you are not sure\.)?|Leave it empty if Redis has no password\. Ask whoever runs Redis if you are not sure\.|Redis still refuses the saved password\. Type the new password\.|Failed\. Redis still refuses the saved password\. Type the new password\. Checked [^"]*|Type the password\./
   },
   {
-    id: 'LIM-6', approved: false, limit: true,
-    note: 'NOT EXERCISED: the whole-connection form reached from the SQL "No access" card. The prototype pre-fills the current server and login (sql01 / blackbox_reader); the app cannot read them from the recorder, so the form starts empty and the typed steps cannot follow the same path.',
-    applies: (fixture, steps) => (steps ?? []).some((step) => /^SQL Server No access/.test(step.name ?? '')) && (steps ?? []).some((step) => step.name === 'Change the whole connection')
-  },
-  {
-    id: 'LIM-1', approved: false, limit: true,
-    note: 'NOT EXERCISED: the case screen "add Redis" is a proposal; the built app has no route behind it yet.',
-    applies: (fixture) => fixture.screen === 'case'
-  },
-  {
     id: 'LIM-2', approved: false, limit: true,
     note: 'NOT EXERCISED: another server whose Blackbox reports a Redis/MongoDB problem, or a made-up data set. A remote Blackbox sends no Redis or MongoDB facts, so the test cannot make the built app show them.',
     applies: (fixture) => fixture.who === 'other' && (fixture.data !== 'real' || ['redis', 'mongo'].includes(fixture.prob))
@@ -129,10 +89,4 @@ export const deviations = [
     note: 'NOT EXERCISED: "service not running" followed by a changed answer. (1) "Fixed": the test stub cannot make the recorder start between two readings. (2) "Another problem": the prototype then shows a "Run it as administrator" step with "Windows said access is denied." Unravis only re-reads the recorder after "I did it, check again"; it cannot see what PowerShell printed, so the built guide stays on "Start the Blackbox service" and says the service is still not running. Only the "same problem" answer is compared. Approved by nachi on 5 Dec 2026 22:00 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM8FzYR3D5dqB7ZuoSQxZmw2): approved, plus a backlog item: an access-denied hint on the start step.',
     applies: (fixture) => fixture.prob === 'service' && fixture.outcome !== 'same'
   },
-  {
-    id: 'LIM-5', approved: false, limit: true,
-    note: 'NOT EXERCISED: ticking "Text of the heaviest queries" and choosing its length. The server refuses that change from this screen until a security review clears it (see DEV-8), so the steps after it cannot run.',
-    applies: (fixture, steps) => (steps ?? []).some((step) =>
-      (/^Text of the heaviest queries/.test(step.name ?? '') && step.action !== 'observe') || step.name === 'Longest text kept per query')
-  }
 ];

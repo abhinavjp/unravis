@@ -21,7 +21,7 @@
 
   const on = (item: CatalogItem) => item.kind === 'always' || !!selection.ticks[item.id];
   const split = (item: CatalogItem): [string, string] => {
-    if (!sql || item.kind !== 'check' || !item.figures.length) return [item.plain, ''];
+    if (!sql || (item.kind !== 'check' && item.kind !== 'always') || !item.figures.length) return [item.plain, ''];
     const parts = /^(.*?[.?!])\s+(.+)$/.exec(item.plain);
     return parts ? [parts[1], parts[2]] : [item.plain, ''];
   };

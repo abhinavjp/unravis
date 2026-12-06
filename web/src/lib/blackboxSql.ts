@@ -125,3 +125,10 @@ export function queryTextLine(wasOn: boolean, nowOn: boolean, pc?: Pick<ThisPc, 
   }
   return '';
 }
+
+/** The words after a passed SQL check on this PC: what is true (the recorder's last read worked), with the method and the login when they are known. */
+export function sqlCheckPassedLine(view: SqlSignInView): string {
+  if (view.windows === undefined) return DETAIL.checkSqlUnknown;
+  if (view.windows) return DETAIL.checkSqlWindows;
+  return view.login ? DETAIL.checkSqlLogin(view.login) : DETAIL.checkSqlSaved;
+}

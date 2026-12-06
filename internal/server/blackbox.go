@@ -1603,6 +1603,19 @@ func (h *handler) bbApply(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	out, ok := bbApplyHeld(ctx, w, pc, found, cfg)
 	if ok {
+		// Keeping query text is always logged (the switch and the size, never any text), also when it is switched on by a whole settings
+		// body from the Place a Blackbox pop-up.
+		before := false
+		if found != nil && found.Settings != nil {
+			before, _ = found.Settings.SQLQueryText()
+		}
+		if now, size := cfg.SQLQueryText(); now != before {
+			value := "off"
+			if now {
+				value = "on"
+			}
+			h.event(r, "blackbox_query_text", "value", value, "size", size, "route", "apply")
+		}
 		writeJSON(w, http.StatusOK, out, 4096)
 	}
 }

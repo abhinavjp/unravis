@@ -571,6 +571,7 @@ function pRow(id, r, d) {
   if (r.extra === 'folders' && on) h += '<div class="wz-extra"><label for="p-folders">Log folders</label><textarea id="p-folders" rows="3" spellcheck="false" autocomplete="off" aria-describedby="h-p-folders e-p-folders">' + esc(d.folders) + '</textarea><span class="hint" id="h-p-folders">One full path per line, up to 20 folders. The default is ' + esc(LOGF) + '.</span><span class="f-err" id="e-p-folders" hidden></span></div>';
   if (r.extra === 'counters' && on) h += '<div class="wz-extra"><label for="p-counters">Counters</label><textarea id="p-counters" rows="3" spellcheck="false" autocomplete="off" aria-describedby="h-p-counters e-p-counters">' + esc(d.counters) + '</textarea><span class="hint" id="h-p-counters">Use the English counter name, such as \\Process(w3wp)\\Page Faults/sec.</span><span class="f-err" id="e-p-counters" hidden></span></div>';
   if (r.extra === 'qsize' && on) h += '<div class="wz-extra"><div class="fld"><label for="p-size">Longest text kept per query</label><select id="p-size">' + [500, 1000, 2000, 4000].map((n) => '<option value="' + n + '"' + (d.size === n ? ' selected' : '') + '>' + n + ' characters</option>').join('') + '</select></div></div>';
+  if (r.extra === 'qsize' && on) h += d.textOk ? '<p class="hint wz-extra" data-text-kept role="status">Query text is now recorded.</p>' : '<div class="wz-extra" data-text-consent><p class="hint">Query text can show what people searched for or typed. Unravis removes values, comments and anything that looks like a password. Table and column names still show.</p><div class="pk-bar"><button type="button" class="linkbtn" data-act="text-keep" data-id="' + id + '" data-key="text-keep">Keep query text</button><button type="button" class="linkbtn" data-act="text-cancel" data-id="' + id + '" data-key="text-cancel">Do not keep it</button></div></div>';
   if (r.f) h += '<details class="wz-figs" data-k="' + r.id + '"' + (ui.capFold[id + ':' + r.id] ? ' open' : '') + '><summary>What is recorded</summary>' + (dRest ? '<p class="hint">' + esc(dRest) + '</p>' : '') + (r.note ? '<p class="hint">' + esc(r.note) + '</p>' : '') + figList(r.f, !!r.key, live, sh ? (i) => !!pSaved('sql').ticks[SQLH[i].key] : null) + '</details>';
   if (ui.tie && ui.tie.id === id && ui.tie.key === r.key) h += '<p class="tie-note" aria-hidden="true">' + esc(ui.tie.text) + '</p>';
   return h + '</div>';
@@ -656,7 +657,7 @@ function pChange(t, id) {
     const k = t.dataset.tick, dep = DEPS[id] || {}; let say = ''; d.ticks[k] = t.checked ? 1 : 0;
     if (t.checked && dep[k] && !d.ticks[dep[k]]) { d.ticks[dep[k]] = 1; say = 'Also ticked ' + rowTitle(id, dep[k]) + ', which it needs.'; }
     if (!t.checked) { const kids = Object.keys(dep).filter((x) => dep[x] === k && d.ticks[x]); kids.forEach((x) => { d.ticks[x] = 0; }); if (kids.length) say = 'Also unticked ' + kids.map((x) => rowTitle(id, x)).join(' and ') + ', which needs it.'; }
-    const m = pMatch(id, d.ticks); if (m) d.basedOn = m; pRepaint(id, '[data-tick="' + k + '"]', say ? { key: k, text: say } : null); pLive(say);
+    if (!d.ticks.qtext) d.textOk = 0; const m = pMatch(id, d.ticks); if (m) d.basedOn = m; pRepaint(id, '[data-tick="' + k + '"]', say ? { key: k, text: say } : null); pLive(say);
   }
   else if (t.id === 'p-every') { d.every = Number(t.value); pEdited(id); }
   else if (t.id === 'p-size') { d.size = Number(t.value); pEdited(id); }
@@ -688,6 +689,8 @@ function pCommit(id) {
   return (ui.capMsg[id] = 'Saved. Now: ' + pShort(id, run.cap[id]) + '.' + (id === 'sql' && run.cap[id].ticks && run.cap[id].ticks.qtext ? ' Query text is now recorded.' : ''));
 }
 function pSave(id) {
+  const dd = pDraft(id);
+  if (id === 'sql' && dd.ticks.qtext && !dd.textOk) { ui.capOpen[id] = true; const st = document.getElementById('cap-status'); if (st) { st.textContent = 'Press Keep query text under Text of the heaviest queries, or untick it, before you save.'; st.className = 'cap-status bad'; } return; }
   const l = pList(id);
   if (l.some((x) => x[1])) { pBad(id, l); return; }
   pCommit(id); renderPop('#cap-status');
@@ -1269,7 +1272,7 @@ function carryTyped(id) {
 function gotoScreen(to, id, key) {
   leave(); clearTimeout(ui.cTimer); ui.confirm = null; ui.notice = ''; ui.nav.push({ to, id, key });
   /* The sign-in form keeps what was typed until a save works (G3). */
-  if (to === 'sql-setup' && !ui.sqlDraft) { const r = run.sql, g = sqlGrant(); ui.fm.sql = { ...fmDef().sql, srv: r ? r.srv || '' : g ? 'sql01' : '', usr: r ? r.usr || '' : g ? SQLLOGIN : '', name: r ? r.name || '' : '', auth: r && r.method === 'windows' ? 'windows' : 'sql', spw: !!(r && r.method === 'login') }; }
+  if (to === 'sql-setup' && !ui.sqlDraft) { const r = run.sql, g = sqlGrant(); ui.fm.sql = { ...fmDef().sql, srv: r ? r.srv || '' : g ? 'sql01' : '', usr: r ? r.usr || '' : g ? SQLLOGIN : '', name: r ? r.name || '' : '', auth: r && r.method === 'windows' ? 'windows' : 'sql', spw: r ? r.method === 'login' : !!g }; }
   if (to === 'tz') ui.tzSel = Math.max(0, ZONES.findIndex((z) => z[0] === (run.tz ? run.tz.name : SNAP.tzName)));
   renderPop(to === 'sql-grant' ? '#g-h' : '#dt', false);
 }
@@ -1490,6 +1493,7 @@ async function act(name, b) {
   else if (name === 'test') submitForm('test');
   else if (name === 'cap-save') { if (PNL[id]) pSave(id); else capSave(id); }
   else if (name === 'cap-discard') pDiscard(id);
+  else if (name === 'text-keep' || name === 'text-cancel') { const d = pDraft(id); if (name === 'text-keep') d.textOk = 1; else { d.ticks.qtext = 0; d.textOk = 0; } pRepaint(id, name === 'text-keep' ? '#p-size' : '[data-tick="qtext"]'); }
   else if (name === 'ask-save') askSaveNow();
   else if (name === 'ask-discard') askDiscard();
   else if (name === 'ask-keep') askKeep();

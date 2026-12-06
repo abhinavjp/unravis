@@ -304,7 +304,10 @@ func (h *handler) planRecord(w http.ResponseWriter, req bbRecordRequest, found *
 			sel.TextSize = req.TextSize
 		}
 		// Written when the text switch moves, when it is unticked (so a flag that did nothing is cleared too) or when the size moves.
-		sel.WriteText = textOn != before.Ticks[items.QueryTextID] || untickText || (textOn && sel.TextSize != before.TextSize)
+		// Also written (as false) when an old saved queryText:true is still in the file but is not being asked for now: an earlier release left
+		// it there, dormant, and a base that has the Heaviest queries check would wake it up without anyone confirming.
+		staleText := found.Settings.SQL != nil && found.Settings.SQL.QueryText && !textOn
+		sel.WriteText = textOn != before.Ticks[items.QueryTextID] || untickText || staleText || (textOn && sel.TextSize != before.TextSize)
 	}
 	if item, needs, broken := sel.Needed(a); broken {
 		recordBad(w, "%s needs %s. Tick %s too, or untick %s.", item.Label, needs.Label, needs.Label, item.Label)

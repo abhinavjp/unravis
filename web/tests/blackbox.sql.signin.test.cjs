@@ -7,7 +7,7 @@ const { loadTypeScript } = require('./helpers/loadTs.cjs');
 // is fetched. A password never appears in any answer, so every answer is marshalled and searched for one.
 
 const { areaCards } = loadTypeScript('src/lib/blackboxAreas.ts');
-const { sqlSignInView, sqlNoAccessLine, sqlMethodLead } = loadTypeScript('src/lib/blackboxSql.ts');
+const { sqlSignInView, sqlNoAccessLine, sqlMethodLead, sqlCheckPassedLine } = loadTypeScript('src/lib/blackboxSql.ts');
 const { detailButtons, statusFacts } = loadTypeScript('src/lib/blackboxDetail.ts');
 const { connectionDraft, editConnection, validateConnection } = loadTypeScript('src/lib/blackboxStatusConnection.ts');
 const { DETAIL } = loadTypeScript('src/lib/copy/blackboxDetailCopy.ts');
@@ -140,4 +140,12 @@ test('W3 the method row of the facts list names the method', () => {
   const row = (p) => statusFacts(card, item(), p, 'ok', 'on', 'UTC', (v) => v ?? '', {}).find(([label]) => label === 'Signs in with');
   assert.deepEqual(row(pc(savedApp)), ['Signs in with', 'saved SQL login']);
   assert.deepEqual(row(pc(windows)), ['Signs in with', 'the recorder’s Windows login']);
+});
+
+test('W5 a passed SQL check says only what is true, with the method when it is known', () => {
+  assert.equal(sqlCheckPassedLine({ windows: true, oldRecorder: false }), 'The recorder signs in with its Windows login, and its last read worked. Nothing was changed.');
+  assert.equal(sqlCheckPassedLine({ windows: false, login: 'blackbox_reader', oldRecorder: false }), 'The recorder signs in as blackbox_reader, and its last read worked. Nothing was changed.');
+  assert.equal(sqlCheckPassedLine({ windows: false, oldRecorder: false }), 'The recorder signs in with a saved SQL login, and its last read worked. Nothing was changed.');
+  assert.equal(sqlCheckPassedLine({ oldRecorder: true }), 'The recorder’s last read worked. Nothing was changed.');
+  for (const line of [sqlCheckPassedLine({ windows: true, oldRecorder: false }), sqlCheckPassedLine({ oldRecorder: true })]) assert.ok(!/Connected|server version/.test(line), line);
 });

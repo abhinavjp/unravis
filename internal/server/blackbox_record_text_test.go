@@ -191,3 +191,17 @@ func TestFID10AuditEventHoldsNoText(t *testing.T) {
 		t.Errorf("the log holds request text: %s", out)
 	}
 }
+
+// An old saved queryText:true that did nothing (no Heaviest queries check on that base) must not wake up when a later change adds the check
+// without the person's confirmation: the save writes it off.
+func TestFID10StaleSavedTextIsClearedNotWokenUp(t *testing.T) {
+	b, _ := recordTextEnv(t, []string{blackbox.CapSQLPerItemChecks, blackbox.CapSQLTextAnyBase, blackbox.CapSQLTextPurge})
+	b.pc.cfg.SQL = &blackbox.SQLSettings{Profile: blackbox.SQLProfileEverything, QueryText: true}
+	body := `{"area":"sql","startingPoint":"deep"}`
+	if code, got := recordCall(t, b, recordPath, body); code != http.StatusOK || got["wrote"] != true {
+		t.Fatalf("deep = %d %v", code, got)
+	}
+	if on, _ := b.pc.cfg.SQLQueryText(); on || b.pc.cfg.SQL == nil || b.pc.cfg.SQL.QueryText {
+		t.Fatalf("a stale saved queryText woke up without a confirmation: %+v", b.pc.cfg.SQL)
+	}
+}

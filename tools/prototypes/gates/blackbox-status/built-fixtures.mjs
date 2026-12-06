@@ -151,6 +151,15 @@ export async function configureBuilt(page, fixture, url) {
     world.sent.push('check:' + body.kind);
     return route.fulfill({ json: { kind: body.kind, tookMs: 5, nextStep: { label: '', action: '' }, ok: true, reasonCode: 'ok', plain: 'Connection works.' } });
   });
+  // A SQL sign-in typed and saved in this visit: the recorder then reports that method, and the app shows the name it was given (its own record).
+  const sqlSet = { value: null };
+  await page.route(/\/api\/blackbox\/this-pc\/sql\/setup$/, async (route) => {
+    if (route.request().method() === 'POST') {
+      const body = route.request().postDataJSON() ?? {};
+      sqlSet.value = body.mode === 'login' ? { windows: false, server: body.server ?? 'sql01', user: body.username ?? 'blackbox_reader' } : { windows: true };
+    }
+    return route.fallback();
+  });
   const savedAreas = new Set();
   // Whether the last saved Redis or MongoDB connection kept a password (typed now, or the saved one kept): the card's "Sign-in" line follows it.
   const passwords = {};
@@ -179,6 +188,17 @@ export async function configureBuilt(page, fixture, url) {
       recorderVersion: snap.version, programVersion: snap.version, running,
       sqlInstalled: sqlOn || sqlDenied, sqlRunning: sqlOn, sqlShowGrant: sqlDenied && !sqlChanged && !sqlNoLogin,
       ...(sqlNoLogin ? { sqlReason: 'login' } : {}),
+      // The recorder's own words on how it signs in (a newer recorder): the prototype's default is its Windows login; the "many problems" and
+      // "No access" data use the saved login blackbox_reader on sql01, which the app knows from its own record of the set-up.
+      sqlSignInFacts: true, recorderCapabilities: ['sql.perItemChecks', 'sql.signInFacts', 'sql.textAnyBase', 'sql.textPurge'],
+      ...(() => {
+        const typed = sqlSet.value;
+        const saved = typed ? !typed.windows : sqlDenied;
+        if (!typed && !sqlOn && !sqlDenied) return { sqlSignIn: 'none', sqlSignInFrom: 'recorder' };
+        if (!saved) return { sqlSignIn: 'windows', sqlSignInFrom: 'recorder', sqlLogin: 'NT SERVICE\\UnravisBlackboxSql' };
+        return { sqlSignIn: 'sql', sqlSignInFrom: 'app', sqlLogin: typed ? typed.user : 'blackbox_reader', sqlServer: typed ? typed.server : 'sql01' };
+      })(),
+      ...(sqlDenied && !sqlChanged && !sqlNoLogin ? { sqlReason: 'rights' } : {}),
       sqlState: sqlOn ? 'ok' : sqlDenied && !sqlChanged ? 'needs-grant' : 'waiting',
       sqlLastOK: sqlOn ? snap.lastSample : undefined,
       // The demo recorder's own sentences would say "is being recorded" for every state: the app words each state itself.

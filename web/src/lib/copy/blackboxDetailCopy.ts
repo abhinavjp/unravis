@@ -125,6 +125,11 @@ export const DETAIL = {
   passed: 'Passed.',
   failed: 'Failed.',
   connectionWorks: 'Connection works.',
+  // The SQL check on this PC reads the recorder's last result; it does not connect, so it says only what is true.
+  checkSqlWindows: 'The recorder signs in with its Windows login, and its last read worked. Nothing was changed.',
+  checkSqlLogin: (user: string) => `The recorder signs in as ${user}, and its last read worked. Nothing was changed.`,
+  checkSqlSaved: 'The recorder signs in with a saved SQL login, and its last read worked. Nothing was changed.',
+  checkSqlUnknown: 'The recorder’s last read worked. Nothing was changed.',
   stillFull: 'Still too full.',
   stillFullText: (n: number) => `Less than ${n}% is free. Recording stays stopped.`,
   diskAllowed: (n: number) => `${n}% free. Recording is allowed.`,
