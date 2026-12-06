@@ -161,6 +161,8 @@ export const hooks = {
       if (/recording|Redis|MongoDB|Recorder|Done|Save|What to record|Check connection|check again|yes, stop/i.test(step.name)) { await page.waitForTimeout(150); await waitQuiet(page); if (PENDING_STEPS.test(step.name)) await waitFootEnabled(page); }
       await page.getByText(/^Reading what the recorder can record/).first().waitFor({ state: 'hidden', timeout: 5000 }).catch(() => {});
     }
+    // The drive is by mouse: a focus ring that only the scripted (prototype) side shows is not a difference, so drop focus from both pictures.
+    await page.evaluate(() => { const a = document.activeElement; if (a && a !== document.body && typeof a.blur === 'function') a.blur(); }).catch(() => {});
   },
   // The case card: validation and the saved result depend on what was typed, so its Save is pressed again after each variant.
   repeatFormActions: (screen) => screen.screen === 'case',
@@ -215,6 +217,11 @@ export const hooks = {
     await drawer.getByRole('button', { name: 'Open status: ' + hostName, exact: true }).waitFor({ timeout: 10000 });
   },
   async click(page, side, fixture, step, item) {
+    if (side === 'proto') {
+      // The driver clicks the prototype by script, which does not scroll; Playwright's click does on the built side. Scroll the way Playwright does, then let the driver click.
+      await item.evaluate((node) => { node.scrollIntoViewIfNeeded ? node.scrollIntoViewIfNeeded(true) : node.scrollIntoView({ block: 'center' }); }, undefined, { timeout: 2000 }).catch(() => {});
+      return false;
+    }
     if (side !== 'built' || step.role !== 'button' || step.name !== 'Open status: ' + hostName) return false;
     // Plain clicks only: the gate must not depend on a helper that tracks the app's own markup.
     await item.click();
