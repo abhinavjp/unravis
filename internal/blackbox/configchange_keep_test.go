@@ -7,6 +7,7 @@ import (
 	"testing"
 )
 
+// BL-991: keep.days and keep.maxGB change, are audited, and roll back.
 func TestBL991KeepChangesApplyHistoryAndRollback(t *testing.T) {
 	g := changeRig(t)
 	for _, tc := range []struct {
