@@ -611,7 +611,8 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 			return ans.fail(err)
 		}
 		st, serr := d.sqlMgr.Svc.State(blackbox.SQLServiceName)
-		w := blackbox.DescribeSQL(st, serr, blackbox.ReadSQLStatus(cfg.Folder, d.now()))
+		run, facts := blackbox.ReadSQLStatusFacts(cfg.Folder, d.now()) // the public file first, then the runner's own file
+		w := blackbox.DescribeSQL(st, serr, run)
 		text := w.Say
 		if line := blackbox.SQLReasonSay(w.Reason); line != "" {
 			text += "\nLast failed connect: " + w.Reason + ". " + line
@@ -622,7 +623,7 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		if w.Next != "" {
 			text += "\nNext: unravis-blackbox " + w.Next
 		}
-		extra := map[string]any{"sql": w}
+		extra := map[string]any{"sql": sqlStatusObject(w, facts)}
 		if w.ShowGrant {
 			text += "\n\nRun this grant in SSMS as an admin (the Blackbox never runs it for you):\n" + grantScript
 			extra["grantScript"] = grantScript
@@ -930,6 +931,28 @@ func configShowText(cfg blackbox.Config, states []blackbox.CollectorState) strin
 		fmt.Fprintf(&b, "  %-18s %-8s %-12s every %3d s  %s\n", s.ID, s.Kind, state, s.EverySec, s.Title)
 	}
 	return strings.TrimRight(b.String(), "\n")
+}
+
+// sqlStatusObject is the "sql" object of `sql-status --json`: the words as they are, plus signIn and loginSavedAt when the recorder
+// wrote them (blackbox.CapSQLSignInFacts). Both are a closed-set word or a time; neither holds a name, server or password. The words
+// are marshalled first and the two keys added to that object, so the words keep whatever shape they have.
+func sqlStatusObject(w blackbox.SQLWords, f blackbox.SQLFacts) any {
+	if f.SignIn == "" {
+		return w
+	}
+	b, err := json.Marshal(w)
+	if err != nil {
+		return w
+	}
+	var obj map[string]any
+	if json.Unmarshal(b, &obj) != nil || obj == nil {
+		return w
+	}
+	obj["signIn"] = f.SignIn
+	if f.LoginSavedAt != nil {
+		obj["loginSavedAt"] = f.LoginSavedAt.UTC()
+	}
+	return obj
 }
 
 // sqlLastFailureLine prints the last SQL failure from fixed words only: the public code, the reason word and the UTC time.

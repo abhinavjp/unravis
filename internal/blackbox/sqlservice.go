@@ -1184,6 +1184,8 @@ func (m *SQLManager) RemoveSQL(cfg Config, confirmName string) error {
 	// The service is gone: publish off so the host stops advertising it. A
 	// failed publish is covered by the status freshness rule, not fatal here.
 	_ = PublishSQLStopped(cfg.Folder)
+	// The public sign-in file says "none" at once, so the app does not go on showing a sign-in for a service that is gone.
+	_, _ = PublishSQLSignIn(cfg.Folder, SQLSignInNone, time.Now().UTC())
 	// SEC-6: take back the launch entries install-sql added, while the record
 	// that names the settings file they were added to is still there. Only the
 	// entries of the same pure plan are revoked; what cannot be proven was added
@@ -1220,6 +1222,9 @@ func (m *SQLManager) RemoveSQL(cfg Config, confirmName string) error {
 	// A saved SQL login belongs to the removed service: it is deleted here even
 	// when the samples are kept. A failure is reported, never left silent.
 	loginErr := bbsql.RemoveLogin(SQLDataDir(cfg.Folder))
+	// Kept query text goes with the service even when the samples stay (DeleteData is off): nothing is left that could be read as
+	// text people typed, and nothing is running that would ever clean it up. Only the query text files are removed here.
+	textErr := PurgeSQLQueryText(SQLDataDir(cfg.Folder))
 	if m.DeleteData {
 		if rerr := os.RemoveAll(SQLDataDir(cfg.Folder)); rerr != nil {
 			return rerr
@@ -1227,6 +1232,9 @@ func (m *SQLManager) RemoveSQL(cfg Config, confirmName string) error {
 	}
 	if loginErr != nil {
 		return &InstallError{Reason: ReasonOther, Message: "The SQL service was removed, but its saved SQL login could not be deleted. Delete the file " + bbsql.LoginFile + " in the SQL data folder.", Cause: loginErr}
+	}
+	if textErr != nil {
+		return &InstallError{Reason: ReasonOther, Message: "The SQL service was removed, but the query text it kept could not all be deleted. Delete the files that start with bb-sqlq- in the SQL data folder.", Cause: textErr}
 	}
 	if revokeErr != nil {
 		return &InstallError{Reason: ReasonOther, Message: "The SQL service was removed, but its launch permissions could not all be taken back. Remove them by hand: they grant read access to the service account alone.", Cause: revokeErr}

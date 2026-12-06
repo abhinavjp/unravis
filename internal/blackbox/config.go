@@ -17,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"api-audit-explorer/internal/querytext"
@@ -184,15 +185,20 @@ type SQLSettings struct {
 	// Absent means all thirteen; present and empty means none (the same as collectors."sql.host".on = false). A name no counter has is ignored.
 	HostCounters []string `json:"hostCounters,omitzero"`
 	// QueryText is the opt-in text level: the SQL service also keeps the text of the heaviest statements, with literals and credentials
-	// removed (internal/querytext). It is honoured only when Profile is "deep"; Standard and Everything never keep query text.
+	// removed (internal/querytext). It is honoured when Profile is "deep", or on any base when the Heaviest queries check (qhash) is on.
 	QueryText bool `json:"queryText,omitempty"`
 	// QueryTextMaxChars caps one kept statement. 0 is the default (querytext.DefaultMaxChars).
 	QueryTextMaxChars int `json:"queryTextMaxChars,omitempty"`
 }
 
-// SQLQueryText says whether query text is kept and the size cap for one statement. Text is kept only for the "deep" profile with the flag set.
+// SQLQueryText says whether query text is kept and the size cap for one statement. Text is kept when the flag is set and either the
+// profile is "deep" or the Heaviest queries check (qhash) is on, whatever the base: the text sampler needs qhash, so a base without it
+// would show text as ticked and record nothing.
 func (c Config) SQLQueryText() (on bool, maxChars int) {
-	if c.SQL == nil || !c.SQL.QueryText || c.SQLProfileName() != SQLProfileDeep {
+	if c.SQL == nil || !c.SQL.QueryText {
+		return false, 0
+	}
+	if c.SQLProfileName() != SQLProfileDeep && !slices.Contains(c.SQLEffectiveExtras(), "qhash") {
 		return false, 0
 	}
 	if c.SQL.QueryTextMaxChars == 0 {

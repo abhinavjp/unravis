@@ -281,10 +281,14 @@ func (op ChangeOp) Apply(cfg Config) (Config, error) {
 	case OpSQLQueryText:
 		switch op.QueryText {
 		case "on":
-			if out.SQLProfileName() != SQLProfileDeep {
-				return cfg, refused("Query text can only be turned on when the SQL profile is deep.")
+			if out.SQLProfileName() != SQLProfileDeep && !slices.Contains(out.SQLEffectiveExtras(), "qhash") {
+				return cfg, refused("Query text needs the Heaviest queries check. Turn that check on first.")
 			}
-			out.setSQLChangeFields(SQLProfileDeep, true)
+			profile := ""
+			if out.SQL != nil {
+				profile = out.SQL.Profile // the person's base stays as it is
+			}
+			out.setSQLChangeFields(profile, true)
 		case "off":
 			if out.SQL != nil {
 				out.setSQLChangeFields(out.SQL.Profile, false)

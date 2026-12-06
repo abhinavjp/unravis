@@ -207,6 +207,19 @@ func saveLogin(d deps, dir, file, sha string, stdin bool) string {
 	return sealLogin(d, dir, s)
 }
 
+// publishSignIn writes the public sign-in file (blackbox.PublishSQLSignIn) so the app sees the change at once, and puts the saved-login
+// time in the answer for a SQL login (the same value the file holds). The file holds closed-set words and a time only: no name, server
+// or password reaches it or this answer. A failed write is not an error here: the running recorder repairs the file within a minute.
+func publishSignIn(d deps, folder, signIn string, fields map[string]any) {
+	now := time.Now()
+	if d.now != nil {
+		now = d.now()
+	}
+	if t, _ := blackbox.PublishSQLSignIn(folder, signIn, now.UTC()); t != nil {
+		fields["loginSavedAt"] = t.UTC()
+	}
+}
+
 func runSetSQLLogin(a answer, d deps, configPath, file, sha string, stdin bool) int {
 	dir, err := d.sqlLoginDir(configPath)
 	if err != nil {
@@ -215,8 +228,12 @@ func runSetSQLLogin(a answer, d deps, configPath, file, sha string, stdin bool) 
 	if reason := saveLogin(d, dir, file, sha, stdin); reason != "" {
 		return a.failLogin(reason)
 	}
+	fields := map[string]any{"saved": true}
+	if cfg, cerr := loadInstalledConfig(configPath); cerr == nil {
+		publishSignIn(d, cfg.Folder, blackbox.SQLSignInSQL, fields)
+	}
 	return a.ok("The SQL login is saved on this PC. Restart the SQL service (enable-sql) to use it. It is not in the settings file, the logs or any pack.",
-		map[string]any{"saved": true})
+		fields)
 }
 
 // loginSource is where setup-sql gets a SQL login: a file Unravis made and hashed (File, SHA), or the key keeper (HandoverID, Pipe).
@@ -296,6 +313,7 @@ func runSetupSQL(a answer, d deps, configPath string, src loginSource, windows, 
 			back()
 			return a.failLogin(reasonLoginSave)
 		}
+		publishSignIn(d, cfg.Folder, blackbox.SQLSignInWindows, fields)
 		if !enable {
 			// Stopped is not enough for a service that starts by itself: latch it off until the owner has run the grant and enables it.
 			if err := d.sqlMgr.UnarmSQL(cfg); err != nil {
@@ -311,6 +329,7 @@ func runSetupSQL(a answer, d deps, configPath string, src loginSource, windows, 
 			return a.failLogin(reason)
 		}
 		fields["loginSaved"] = true
+		publishSignIn(d, cfg.Folder, blackbox.SQLSignInSQL, fields)
 	}
 	if enable || (wasRunning && !windows) {
 		if err := d.sqlMgr.EnableSQL(cfg, configPath); err != nil {
@@ -367,6 +386,7 @@ func runClearSQLLogin(a answer, d deps, configPath string) int {
 		return a.failLogin(reasonLoginSave)
 	}
 	if cfg, cerr := loadInstalledConfig(configPath); cerr == nil {
+		publishSignIn(d, cfg.Folder, blackbox.SQLSignInWindows, map[string]any{})
 		if err := d.sqlMgr.UnarmSQL(cfg); err != nil {
 			return a.failSQL(err)
 		}
