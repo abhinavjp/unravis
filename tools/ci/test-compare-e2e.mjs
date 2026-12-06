@@ -118,7 +118,7 @@ const matrix = /matrix:\n\s+shard: \[([0-9, ]+)\]/.exec(wf);
 assert.ok(matrix, 'nightly-e2e.yml has a shard matrix');
 const count = matrix[1].split(',').length;
 assert.deepEqual(matrix[1].split(',').map((x) => Number(x)), Array.from({ length: count }, (_, i) => i + 1), 'the shards are numbered 1..N');
-assert.equal(count, 6, 'six e2e shards');
+assert.equal(count, 8, 'eight e2e shards');
 const checkPlan = `node tools/ci/shard-e2e-specs.mjs --check --of ${count}\n`;
 assert.ok(wf.includes(checkPlan) && wf.indexOf(checkPlan) < wf.indexOf('- name: Run the e2e suite'), 'check the whole shard plan before running e2e');
 assert.ok(wf.includes(`node ../ci/shard-e2e-specs.mjs --shard "\${{ matrix.shard }}" --of ${count})`), 'select the matrix shard from the same plan');
@@ -129,7 +129,7 @@ assert.deepEqual(playwrightRuns.map((cmd) => cmd.trim()), [
 ], 'both Playwright runs use the planned files and a title filter may match nothing in one shard');
 assert.ok(wf.includes(`seq 1 ${count})`), `the verdict reads the reports of shards 1 to ${count}`);
 assert.match(wf, /E2E_REPORT: .*results-shard\$\{\{ matrix\.shard \}\}\.json/, 'each shard writes its own report file');
-assert.match(wf, /name: e2e-report-shard\$\{\{ matrix\.shard \}\}-of6/, 'each shard uploads its own artifact');
+assert.match(wf, /name: e2e-report-shard\$\{\{ matrix\.shard \}\}-of8/, 'each shard uploads its own artifact');
 assert.match(wf, /fail-fast: false/, 'one failed shard does not cancel the others');
 const verdictJob = wf.slice(wf.indexOf('\n  verdict:'));
 assert.match(verdictJob, /name: e2e \(ubuntu-24\.04\)\n/, 'the verdict job keeps the old job name');
