@@ -93,7 +93,7 @@ func opsCaseReadFail(ctx context.Context, src opsCaseSource, req opsReq, id case
 		if ctx.Err() == nil {
 			req.Budget.MarkInUse()
 		}
-		return opsResult{Data: partial}, nil //nolint:nilerr // the cap or cancellation ended the read: the partial answer is the result
+		return opsResult{Data: partial}, nil
 	case errors.Is(err, sqlite.ErrCaseInUse):
 		req.Budget.MarkInUse()
 		return opsResult{Data: partial}, nil

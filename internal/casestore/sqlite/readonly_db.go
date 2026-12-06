@@ -252,7 +252,7 @@ func statFresh(path string) (os.FileInfo, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	return f.Stat()
 }
 
@@ -266,7 +266,7 @@ func readEventsOpen(ctx context.Context, dir string, dbKey []byte, q EventsRead)
 	if err != nil {
 		return EventsResult{}, errors.New("opening case database failed")
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 	db.SetMaxOpenConns(1)
 	if err := db.PingContext(ctx); err != nil {
 		return EventsResult{}, mapOpenErr(err)
@@ -339,7 +339,7 @@ func checkEventsTable(ctx context.Context, db *sql.DB) error {
 	if err != nil {
 		return mapReadErr(err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var got []string
 	for rows.Next() {
 		var name string
@@ -369,7 +369,7 @@ func readRows(ctx context.Context, db *sql.DB, q EventsRead) (EventsResult, erro
 	if err != nil {
 		return EventsResult{}, mapReadErr(err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		e, err := scanEvent(rows)
 		if err != nil {
@@ -415,7 +415,7 @@ func readSeries(ctx context.Context, db *sql.DB, q EventsRead) (EventsResult, er
 	if err != nil {
 		return EventsResult{}, mapReadErr(err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var b, n, errs int64
 		var source sql.NullString
