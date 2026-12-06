@@ -1,5 +1,7 @@
 package mcp
 
+// BL-992: live check of the coverage tool, see docs/blackbox/LIVE-CHECK-2026-12-06.md.
+
 import (
 	"encoding/json"
 	"net/http"

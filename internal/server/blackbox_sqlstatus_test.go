@@ -115,7 +115,7 @@ func TestFillSQLCarriesOnlyAFixedPublicCode(t *testing.T) {
 	if good.SQLCode != "too-many-rights" || good.SQLFailedAt == nil || good.SQLFailedAt.Format("2006-01-02T15:04:05Z07:00") != "2026-12-06T07:15:00Z" {
 		t.Fatalf("code and UTC time not carried: %+v", good)
 	}
-	for _, bad := range []string{`C:\secret\x`, "sa", "too-many-rights ", ""} {
+	for _, bad := range []string{`C:\secret\x`, "sa", "too-many-rights ", ""} { // winok: text only, never opened as a path
 		pc := &bbThisPC{Available: true, Installed: true}
 		hub(withCode(bad, "2026-12-06T09:15:00Z")).fillSQL(context.Background(), pc)
 		if pc.SQLCode != "" || pc.SQLFailedAt != nil {
