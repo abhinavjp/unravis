@@ -38,7 +38,7 @@ func TestFolderACLIsProtectedAndHasOnlyTheThreeAccounts(t *testing.T) {
 	}
 	want := []string{"(A;OICI;FA;;;SY)", "(A;OICI;FA;;;BA)"}
 	if !me.IsWellKnown(windows.WinLocalSystemSid) {
-		want = append(want, "(A;OICI;FA;;;"+me.String()+")")
+		want = append(want, "(A;OICI;FA;;;"+sddlTrustee(me)+")")
 	}
 	for _, w := range want {
 		if !strings.Contains(sddl, w) {
@@ -219,5 +219,40 @@ func TestFilesInheritTheFolderACLAndAreNotRewritten(t *testing.T) {
 		if strings.Contains(got, bad) {
 			t.Errorf("%s in %s", bad, got)
 		}
+	}
+}
+
+// The folder check must accept the account the way the system writes it back. The machine's own Administrator (RID 500) is "LA" in the DACL
+// text: GitHub's Windows runners run as it, and before this the check called its own folder unsafe ("another account can write").
+func TestFolderOfTheMachineAdministratorAccountIsAccepted(t *testing.T) {
+	real, err := currentUser()
+	if err != nil {
+		t.Fatal(err)
+	}
+	long := real.String()
+	admin, err := windows.StringToSid(long[:strings.LastIndex(long, "-")] + "-500")
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldUser, oldOwner := currentUser, readOwner
+	currentUser = func() (*windows.SID, error) { return admin, nil }
+	readOwner = func(string) (*windows.SID, error) { return admin, nil }
+	t.Cleanup(func() { currentUser, readOwner = oldUser, oldOwner })
+	if got := sddlTrustee(admin); got != "LA" {
+		t.Fatalf("the system writes RID 500 as %q, want LA", got)
+	}
+	dir := auditDir(t)
+	// The folder checks only (the file lock the real Open takes is the real user's, which this stand-in account does not own).
+	if err := ensureDir(dir); err != nil {
+		t.Fatalf("the folder made for the machine Administrator: %v", err)
+	}
+	if err := checkDir(dir); err != nil {
+		t.Fatalf("checking it again: %v", err)
+	}
+	// A different local account is still refused.
+	guest, _ := windows.StringToSid(long[:strings.LastIndex(long, "-")] + "-501")
+	currentUser = func() (*windows.SID, error) { return guest, nil }
+	if err := checkDir(dir); err == nil {
+		t.Fatal("a folder that grants the Administrator account was accepted for the Guest account")
 	}
 }
