@@ -133,12 +133,18 @@ type Server struct {
 	auditConns chan struct{}
 	auditRuns  chan struct{}
 	auditWait  time.Duration
-	pmu        sync.Mutex
-	open       map[uint32]int // open connections per Windows session
-	maxPer     int
-	readTO     time.Duration
-	now        func() time.Time
-	started    time.Time
+	// systemOps are the operations SYSTEM and session 0 may call (OPS-R4a): ping and status, and what AllowSystem adds.
+	systemOps map[string]bool
+	// opsAdmit holds a token for the ops read running and the one waiting; opsRun for the one running (OPS-R4b-2: its own class, apart from the
+	// audit budget that people use).
+	opsAdmit chan struct{}
+	opsRun   chan struct{}
+	pmu      sync.Mutex
+	open     map[uint32]int // open connections per Windows session
+	maxPer   int
+	readTO   time.Duration
+	now      func() time.Time
+	started  time.Time
 }
 
 // NewServer makes a server with ping and status registered.
@@ -176,7 +182,8 @@ func NewServer(o ServerOptions) *Server {
 	}
 	s := &Server{ops: map[string]opEntry{}, log: o.Log, limit: o.Limiter, sem: make(chan struct{}, o.MaxConns), refusers: make(chan struct{}, maxRefusers),
 		open: map[uint32]int{}, maxPer: o.MaxPerSession, readTO: o.ReadTimeout, now: o.Now,
-		auditConns: make(chan struct{}, o.MaxAuditConns), auditRuns: make(chan struct{}, o.MaxAuditRuns), auditWait: o.AuditWait}
+		auditConns: make(chan struct{}, o.MaxAuditConns), auditRuns: make(chan struct{}, o.MaxAuditRuns), auditWait: o.AuditWait,
+		systemOps: map[string]bool{OpPing: true, OpStatus: true}, opsAdmit: make(chan struct{}, 2), opsRun: make(chan struct{}, 1)}
 	s.started = o.Now()
 	s.Handle(OpPing, classRead, 5*time.Second, func(context.Context, *Call) (any, error) {
 		return map[string]any{"v": ProtocolVersion}, nil
@@ -332,7 +339,7 @@ func (s *Server) serveConn(ctx context.Context, c Conn) {
 		bad(req.Op, &WireError{Code: CodeUnknownOp, Message: "The key keeper does not know that request."})
 		return
 	}
-	if systemCaller(caller) && !systemMayCall(req.Op) {
+	if systemCaller(caller) && !s.systemMayCall(req.Op) {
 		// OPS-R4a: SYSTEM and services (Windows session 0) have no business with the saved secrets. Before this check any SYSTEM process could
 		// call every operation below, writes included. A refusal counts as a "bad" request, so a loop of them cannot flood the log.
 		bad(req.Op, &WireError{Code: CodeRefused, Message: "The key keeper does not serve that caller."})
@@ -353,6 +360,27 @@ func (s *Server) serveConn(ctx context.Context, c Conn) {
 			defer func() { <-s.auditConns }()
 		default:
 			s.finish(c, caller, req.Op, "", nil, errAuditBusy)
+			return
+		}
+	}
+	if op.class == classOpsRead {
+		// One ops read at a time and one waiting; a third is answered "busy" at once. The slot is held until the answer is written.
+		select {
+		case s.opsAdmit <- struct{}{}:
+			defer func() { <-s.opsAdmit }()
+		default:
+			s.finish(c, caller, req.Op, "", nil, errOpsBusy)
+			return
+		}
+		wait := time.NewTimer(opsReadWait)
+		defer wait.Stop()
+		select {
+		case s.opsRun <- struct{}{}:
+			defer func() { <-s.opsRun }()
+		case <-wait.C:
+			s.finish(c, caller, req.Op, "", nil, errOpsBusy)
+			return
+		case <-ctx.Done():
 			return
 		}
 	}
@@ -510,8 +538,21 @@ func systemCaller(c Caller) bool {
 	return strings.EqualFold(c.SID, sidSystem) || c.Session == 0
 }
 
-// systemOps is every operation SYSTEM and session 0 may call: ping and status, and nothing that reads, lists, describes, tests or changes a
-// saved secret. The operation of the live reader (OPS-R4b) is added here when it exists, with its own checks.
-var systemOps = map[string]bool{OpPing: true, OpStatus: true}
+// AllowSystem adds an operation to the ones SYSTEM and session 0 may call. Only the operation of the live ops reader (OPS-R4b) belongs here;
+// it does its own checks of the caller. Everything else stays refused for them.
+func (s *Server) AllowSystem(op string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.systemOps[op] = true
+}
 
-func systemMayCall(op string) bool { return systemOps[op] }
+func (s *Server) systemMayCall(op string) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.systemOps[op]
+}
+
+// opsReadWait is how long the one waiting ops read waits for the one running.
+const opsReadWait = 15 * time.Second
+
+var errOpsBusy = &WireError{Code: CodeBusy, Message: "The key keeper is busy with another read. Try again in a moment."}
