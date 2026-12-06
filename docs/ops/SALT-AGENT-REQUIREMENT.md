@@ -4,6 +4,8 @@ Audience: the team that owns the Salt master.
 This document asks for a change on the master and the minions.
 The Unravis team supplies one file and does not deploy it.
 
+The module was built to the spec, and calls to `blackbox` and `coverage` (R2) or `case` and `audit` (R3) will give a reader error until those verbs merge, since the reader has only `ops version` (PR 725).
+
 Related docs: [REMOTE-SALT-SUDOERS](REMOTE-SALT-SUDOERS.md),
 [OPS-READER-SPEC](OPS-READER-SPEC.md), [REMOTE-SALT](REMOTE-SALT.md).
 
@@ -53,6 +55,8 @@ The Unravis team does NOT run `saltutil.sync_modules` and does NOT deploy. The S
 Six functions: `unravis.version`, `unravis.health`, `unravis.coverage`, `unravis.blackbox`, `unravis.audit`, `unravis.case`.
 
 Parameters the agent may pass: `from_utc`, `to_utc` (UTC, form `2026-12-06T10:00:00Z`), `group` (name or list, from a fixed list, at most 4), `events`, `summary` (true/false), `source`, `live`, `action` (list, show, series, or events), `case_id`.
+
+`blackbox`, `audit`, `case series`, and `case events` need both `from_utc` and `to_utc`. The module passes them as `--from` and `--to`. `version`, `coverage`, `case list`, and `case show` refuse either time with `bad_value`. The module runs `ops version --json` to read the version.
 
 The maximum window is 24 hours. `blackbox` summaries can span up to 7 days. Combining `summary=true` and `events=true` returns `bad_value`. Salt can parse numeric-looking CLI values such as `case_id=123` as numbers, which the module refuses with `bad_value`. Use IDs that start with a letter or quote the value according to your Salt version's CLI rules.
 
@@ -262,7 +266,7 @@ Each audit record has these fields.
 | --- | --- |
 | ts | Time of the call |
 | fn | Function name, e.g. unravis.blackbox |
-| user | `__pub_user` passed by Salt. The Salt team must confirm the caller cannot set this value (question 14). |
+| user | `__pub_user` passed by Salt. The Salt team must confirm the caller cannot set this value (question 13). |
 | jid | Salt job id |
 | args_hmac | HMAC-SHA256 of canonical argument JSON using a local random 32-byte key. Rejected arguments use a bounded representation encoded as JSON. |
 | result | ok or the error code |
@@ -301,7 +305,7 @@ The module creates the audit folder and its files. Its public functions read Unr
 
 The envelope's `schema` is the number `1`. When `ok` is false, the envelope has `error.code` and `error.message`, and Salt reports a failing return code. The module logs the code as `result` when the log is writable. `notice` marks reader data as untrusted.
 
-Reader exit code 7 with valid JSON returns `ok=true` and `partial=true`. The reader uses code 7 both when a cap cuts the answer and when the reader is busy. Read `untrusted_data` to tell them apart (question 13).
+With reader exit code 7, a JSON object with `ok=true` gives `ok=true` and `partial=true`. The reader puts details about caps in its own `meta` or `data`. If the JSON object lacks `ok=true`, or the output is invalid JSON or another JSON type, the module gives `ok=false`, `partial=false`, `exit_code=7`, and `error.code=reader_busy`. Reader exit code 0 with a JSON object that has `ok=false` gives `reader_failed`.
 
 | Code | What it means |
 | --- | --- |
@@ -311,18 +315,19 @@ Reader exit code 7 with valid JSON returns `ok=true` and `partial=true`. The rea
 | bad_value | A parameter value is not in the allowed set. |
 | binary_untrusted | The Unravis program failed the signature or path check. |
 | busy | Another run is already going. Try again later. |
+| reader_busy | The reader is busy or could not finish. Retry later. |
 | timeout | The run took longer than timeout_seconds. |
 | output_too_large | The run was stopped after exceeding `max_output_bytes`. No reader output is returned. |
-| not_found | The requested item, for example a case_id, was not found. |
-| denied | The call was not allowed. |
+| not_found | Reader exit 5. The reader could not find the requested item. |
+| denied | Reader exit 4. The call was denied or the case was sealed (locked). |
 | live_disabled | Live reads are not enabled on this minion. |
-| reader_usage | The Unravis reader reported a usage problem. |
-| reader_failed | The reader failed, including when it did not exit within 10 seconds after being killed. |
+| reader_usage | Reader exit 2. The reader rejected the request. |
+| reader_failed | Reader exits 1 (internal error), 3 (something the reader needs is unavailable), and other unmapped exits. This also covers a reader that takes over 10 seconds to exit after a kill. |
 | bad_output | The reader output was invalid JSON, exceeded structure limits, or contained keys that collided after cleaning. |
 | audit_unavailable | The audit folder failed its security checks or an audit file could not be written. |
 | not_supported | The module is disabled on this non-Windows minion. |
 
-## 8. Open questions for the Salt team and reader owner
+## 8. Open questions for the Salt team
 
 1. Identity conflict (decide first). Today `rcagent` has `cmd.run` and `file.read` for `tools/remote` on `BG-SRV-UK-01`. Limiting the RC Agent to the functions in section 3 needs EITHER a new identity for the RC Agent OR `tools/remote` loses the log and Blackbox recipes on that identity. We recommend a new identity `rc-agent` (PLACEHOLDER) and keep `rcagent` unchanged. Which do you choose?
 2. Salt version. Which Salt version is on the master? Is the control `publisher_acl` or `external_auth`? The examples here are for 3006/3007 onedir. Check your version.
@@ -336,8 +341,9 @@ Reader exit code 7 with valid JSON returns `ok=true` and `partial=true`. The rea
 10. Scope. Which minions are in scope? Give the exact minion id list.
 11. Change window and approval. What is the change window, and what approval is needed for this change?
 12. File hash sign-off. Who signs off on the module file hash before deploy?
-13. Reader owner. Do `coverage`, `case list`, and `case show` require `--from` and `--to`? The spec says both flags are required for every verb and the module omits them for those three. Does `ops version` exist? Which fields in the exit code 7 payload distinguish a capped answer from a busy reader?
-14. Salt team. Confirm whether a caller can forge `__pub_user` on the deployed CLI or salt-api path.
+13. Salt team. Confirm whether a caller can forge `__pub_user` on the deployed CLI or salt-api path.
+
+The reader owner answered the questions about window flags, `ops version`, and exit code 7.
 
 ## 9. What we need back from you
 
@@ -354,8 +360,7 @@ Checklist:
 - [ ] Change window and approval (question 11).
 - [ ] Who signs off on the module file hash (question 12).
 - [ ] SIEM details if any (question 9).
-- [ ] Reader owner confirms required window flags, `ops version`, and how to distinguish exit code 7 cases (question 13).
-- [ ] Salt team confirms whether caller-supplied `__pub_user` is possible (question 14).
+- [ ] Salt team confirms whether caller-supplied `__pub_user` is possible (question 13).
 - [ ] Run the ACL, module, and positive tests in section 4 and share the results.
 
 What the Unravis team will NOT do:
