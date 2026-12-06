@@ -8,7 +8,7 @@ Date: 2026-12-06. Spec: `docs/ops/OPS-READER-SPEC.md`. R0 result U2: `docs/ops/O
 
 ## Not built, and why
 
-`ops case series`, `ops case events` and recorded `ops audit` need the case database (SQLite on an encrypted file system layer). The case store opens it with `mode=rw`, and `Store.Open` also takes the folder lock, may heal a half re-wrap and may start index builds in the background. That is not "reads only". Options for a later slice (needs the owner's go, and a design of its own):
+`ops case series`, `ops case events` and recorded `ops audit` need the case database (SQLite on an encrypted file system layer). The case store opens it with `mode=rw`, and `Store.Open` also takes the folder lock, may heal a half re-wrap and may start index builds in the background. That is not "reads only". The design with a spike result and a recommendation is in `docs/ops/OPS-READER-CASE-DB-DESIGN.md`. Options for a later slice (needs the owner's go):
 
 1. a read-only open of the database (`mode=ro`, possibly `immutable=1` when no writer is active) behind a new `sqlite.OpenReadOnly`, with a test that the folder is byte-identical afterwards, including with a live writer in another process (WAL files);
 2. or ask the running app (it already serves these reads) when it is up, and answer `locked`/not available when it is not.
