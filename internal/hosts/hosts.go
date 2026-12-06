@@ -140,6 +140,7 @@ func build(in []Entry) (*Map, error) {
 		hints:   make(map[string]importer.HostHint, len(in)*2),
 		labels:  make([]string, 0, len(in)),
 	}
+	owner := make(map[string]int, len(in)*2) // key: lower-cased label or alias; value: the 1-based number of the host that has it
 	for i, e := range in {
 		hint, err := validate(e)
 		if err != nil {
@@ -159,9 +160,12 @@ func build(in []Entry) (*Map, error) {
 			keys = append(keys, k)
 		}
 		for _, k := range keys {
-			if _, taken := m.hints[k]; taken {
-				return nil, invalid("host %d: label or alias already belongs to another host", i+1)
+			if first, taken := owner[k]; taken {
+				// Names the two hosts by number, never the value, and says what to do about it.
+				return nil, invalid("host %d: label or alias already belongs to another host (host %d has it as its name or one of its other names). "+
+					"Use host %d for this computer, or remove host %d, or give one of them a different name", i+1, first, first, i+1)
 			}
+			owner[k] = i + 1
 			m.hints[k] = hint
 		}
 		clone := e

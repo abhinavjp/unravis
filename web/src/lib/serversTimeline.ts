@@ -5,6 +5,7 @@ import { cancelImportJob, classifyAnswer, importRunner, startCheckJob, waitForCh
 import { ackTextFor, batchReasonText } from './copy/importCopy';
 import { SV_TEXT as T } from './copy/serversCopy';
 import { readPulledFile } from './serversApi';
+import { hostLabelForMachine } from './wizardHosts.svelte';
 import type { FileResult } from './servers';
 import type { ServersFlow } from './serversFlow.svelte';
 
@@ -88,10 +89,13 @@ export async function addTimeline(choices: TimelineChoice[], caseId: string): Pr
         else problems.push({ name: box.name, reason: T.landBlackboxTaken });
       } catch (e) { problems.push({ name: box.name, reason: e instanceof Error ? e.message : T.landBlackboxUnavailable }); }
     }
+    // Files pulled from a Salt machine are stored under the machine's own name (its minion id). A log that names a listed computer
+    // of its own keeps that one; the machine's name only fills the gap, instead of the "which computer" question after the pull.
+    const host = logs.length ? await hostLabelForMachine(group.target.machine) : '';
     for (const { file, importer } of logs) {
       try {
         const input = await readPulledFile(group.job.server, group.job.id, file.outName);
-        const outcome = classifyAnswer(await run({ key: file.name, file: input, importer, host: '' }));
+        const outcome = classifyAnswer(await run({ key: file.name, file: input, importer, host }));
         if (outcome.verdict !== 'rejected' || outcome.reason === 'duplicate') added++;
         else problems.push({ name: file.name, reason: batchReasonText(outcome) });
       } catch (e) { problems.push({ name: file.name, reason: e instanceof Error ? e.message : T.landLogUnavailable }); }

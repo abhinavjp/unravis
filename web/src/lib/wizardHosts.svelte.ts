@@ -1,7 +1,7 @@
 import { CaseApiError, getHostEntries, putHostEntries } from './cases';
 import type { HostEntry } from './cases';
 import { labelProblem, zoneNameProblem } from './zoneChoice';
-import { listedLabel } from './hostDefault';
+import { cleanHostLabel, listedLabel } from './hostDefault';
 
 /**
  * The list of computers the "Which computer wrote it?" choice offers (packet P4). The list is the server's own (GET and PUT /api/hosts), shared
@@ -131,6 +131,18 @@ export async function saveHosts(labels: readonly string[], api: HostsApi = realH
   } catch (error) {
     return failure(error);
   }
+}
+
+/**
+ * The computer a Salt machine's files are stored under: the machine's own name (its Salt minion id). A machine already in the list, by its
+ * name or one of its other names, keeps its entry as it is, and a new one is added once with no time zone. Returns '' when the machine has
+ * no usable name or the list could not be saved; the caller then falls back to the file's own computer name, as before.
+ */
+export async function hostLabelForMachine(machine: string, api: HostsApi = realHostsApi): Promise<string> {
+  const name = cleanHostLabel(machine);
+  if (name === '') return '';
+  const saved = await saveHosts([name], api);
+  return saved.ok ? saved.labels[0] ?? '' : '';
 }
 
 /** Gives a computer in the list a time zone (it had none). The rest of its entry is kept as it is. */

@@ -21,13 +21,30 @@ const LABEL = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 export type LabelProblem = '' | 'empty' | 'long' | 'chars' | 'taken';
 
 /** Why a new computer's name cannot be used, or ''. The same rules the server applies, so a bad name is caught before the call. */
-export function labelProblem(label: string, entries: readonly Pick<HostRef, 'label'>[] | null): LabelProblem {
+export function labelProblem(label: string, entries: readonly ListedHost[] | null): LabelProblem {
   const text = label.trim();
   if (text === '') return 'empty';
   if (text.length > MAX_HOST_LABEL) return 'long';
   if (!LABEL.test(text)) return 'chars';
-  if (entries && entries.some((entry) => entry.label.toLowerCase() === text.toLowerCase())) return 'taken';
+  if (findListedHost(text, entries)) return 'taken';
   return '';
+}
+
+/** The part of a host entry the name check reads: its label and the other names it answers to. */
+export interface ListedHost { label: string; aliases?: readonly string[] }
+
+/** How the server compares computer names: ignoring case and one trailing dot. */
+const hostKey = (name: string): string => name.trim().toLowerCase().replace(/\.$/, '');
+
+/**
+ * The entry that already answers to this name, by its label or one of its other names (aliases), or undefined. The server keeps one entry
+ * per computer and refuses a second entry with a name any entry already has, so a Salt minion id that is listed as another computer's
+ * alias must reuse that computer, never add a copy.
+ */
+export function findListedHost<T extends ListedHost>(name: string, entries: readonly T[] | null): T | undefined {
+  if (!entries) return undefined;
+  const wanted = hostKey(name);
+  return entries.find((entry) => hostKey(entry.label) === wanted || (entry.aliases ?? []).some((alias) => hostKey(alias) === wanted));
 }
 
 export type ZoneProblem = '' | 'empty' | 'unknown';

@@ -93,7 +93,10 @@ export const saveFailText = (reason: string, detail: SaveFailDetail = {}): strin
     case 'label': return labelProblemText('chars');
     case 'zone': return 'Give the time zone of its clock, such as Europe/London or UTC.';
     // The server names the field and the rule that was broken, never the value. It is shown as it came.
-    case 'invalid': return (detail.message ? 'The list of computers refused this. ' + detail.message.replace(/\.?\s*$/, '.') + ' ' : 'The list of computers refused this. ') + 'Change it and try again.';
+    // Two entries claiming one name (the server's own wording names the two entries by number): say it plainly and name what to do.
+    case 'invalid':
+      if (detail.message?.includes('already belongs to another host')) return labelProblemText('taken') + ' That name may be listed as another name of a computer. If it is the same computer, keep one entry. If they are different computers, give one of them another name.';
+      return (detail.message ? 'The list of computers refused this. ' + detail.message.replace(/\.?\s*$/, '.') + ' ' : 'The list of computers refused this. ') + 'Change it and try again.';
     case 'readonly': return 'This session cannot change the list of computers. Open Unravis again from its usual shortcut, then try again.';
     case 'not-saved': return 'The list of computers could not be written to disk. Your list is unchanged. Check that the folder is not locked or full, then try again.';
     case 'session': return 'Unravis lost its session. Reload the page, then try again.';
@@ -133,6 +136,7 @@ export const zoneChoiceCopyEntries = (): LintEntry[] => [
   ...(['empty', 'long', 'chars', 'taken'] as const).map((id) => ({ id: 'zone.label.' + id, text: labelProblemText(id) })),
   ...(['empty', 'unknown'] as const).map((id) => ({ id: 'zone.zonename.' + id, text: zoneProblemText(id) })),
   ...(['locked', 'taken', 'label', 'zone', 'invalid', 'readonly', 'not-saved', 'session', 'network', 'failed'] as const).map((id) => ({ id: 'zone.save.' + id, text: saveFailText(id, { message: 'host 2: label or alias already belongs to another host' }) })),
+  { id: 'zone.save.invalid.other', text: saveFailText('invalid', { message: 'host 2: tz is not a known IANA name or Windows zone ID' }) },
   { id: 'zone.sample.option', text: hostOptionText({ label: 'WEB01', tz: 'Asia/Dubai' }) },
   { id: 'zone.sample.pick', text: hostPickLabel('httperr1.log') },
   { id: 'zone.sample.summary', text: hostSummaryText('WEB01', 'Asia/Dubai') },

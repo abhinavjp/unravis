@@ -98,6 +98,27 @@ func TestImportRecordShowsTheHostTheRowsWentTo(t *testing.T) {
 	}
 }
 
+// A pulled log is picked under the Salt minion id. When that id is another name of a listed computer (an alias), the rows
+// are stored under that computer's label, not under a second entry; the same id in other spelling picks the same computer.
+func TestImportPickByMinionIdAliasStoresUnderTheListedLabel(t *testing.T) {
+	e := newIntEnv(t, intRepo())
+	id := e.newCase("Pulled by minion id")
+	for _, pick := range []string{"web-a.example.test", "WEB-A.EXAMPLE.TEST", "web-a"} {
+		res := e.upload("/api/cases/"+id+"/imports?importer=iis-httperr&host="+pick, ackFields, &upload{intFileName, intHTTPERR})
+		if res.Code != http.StatusCreated && failureOf(t, res).Reason != "duplicate" {
+			t.Fatalf("pick %q = %d %s", pick, res.Code, res.Body)
+		}
+	}
+	for _, rec := range e.importsOf(id) {
+		if rec.HostLabel != "web-a" {
+			t.Fatalf("host label = %q, want web-a", rec.HostLabel)
+		}
+	}
+	if len(e.importsOf(id)) == 0 {
+		t.Fatal("nothing was imported")
+	}
+}
+
 // A file that names no computer is recorded under the computer the person
 // picked, as before.
 func TestImportRecordKeepsThePickedHostWithoutAName(t *testing.T) {

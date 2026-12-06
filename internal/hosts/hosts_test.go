@@ -120,6 +120,24 @@ func TestMarshalRoundTrip(t *testing.T) {
 	}
 }
 
+// A name that two entries claim is refused with the numbers of the two hosts and what to do, never the name itself.
+func TestLoadNameClashNamesTheTwoHosts(t *testing.T) {
+	doc := `{"version":1,"hosts":[{"label":"sandbox"},{"label":"UK-01","aliases":["BG-SRV-UK-01"]},{"label":"bg-srv-uk-01"}]}`
+	_, err := Load(strings.NewReader(doc))
+	if err == nil || !errors.Is(err, ErrInvalid) {
+		t.Fatalf("clash accepted or wrong error: %v", err)
+	}
+	msg := err.Error()
+	for _, want := range []string{"host 3", "host 2", "already belongs to another host", "remove host 3"} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("message lacks %q: %s", want, msg)
+		}
+	}
+	if strings.Contains(strings.ToLower(msg), "bg-srv-uk-01") {
+		t.Errorf("message echoes the name: %s", msg)
+	}
+}
+
 func host(extra string) string {
 	return `{"version":1,"hosts":[{"label":"web-a"` + extra + `}]}`
 }
