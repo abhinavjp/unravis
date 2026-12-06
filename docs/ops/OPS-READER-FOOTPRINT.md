@@ -27,3 +27,14 @@ Recorder CPU delta during the 5-run burst (about 3 s): 0 ms measured (the record
 Check against the raw files: a 59-minute window answered 235 samples and 1 gap; counting the same window in the raw `bb-*.ndjson` files gives 235.
 
 Not yet measured: any run as SYSTEM through Salt (OPS-R7), a busy server, and the recorder CPU delta during the long 7-day summary read.
+
+## ops case list and ops case show (OPS-R3)
+
+Measured on the owner PC, 2026-12-06, against the real case folder (10 cases, all `dpapi`), read-only.
+
+| Run | CPU time | Wall time | Printed |
+|---|---|---|---|
+| `ops case list` | 109 ms | 143 ms | 2.1 KB |
+| `ops case show ID` | 94 ms | 157 ms | 470 bytes |
+
+Bytes read from disk: the 10 manifests and key headers only (a few KB). Nothing is written except the audit line. After both runs a snapshot of the whole case folder (path, size, last-write time, attributes of 44 entries) and the root ACL were identical to the one taken before.
