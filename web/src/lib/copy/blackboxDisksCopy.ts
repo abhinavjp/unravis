@@ -85,7 +85,7 @@ export const DISKS = {
   countOf: (n: number, total: number): string => n + ' of ' + total,
   alwaysOn: 'Always on: this drive holds the recordings.',
   freeNow: (free: string, pct: number): string => free + ' free (' + pct + '%)',
-  notOffered: 'To watch it anyway, add its path below.',
+  notOffered: 'Not offered: it can be unplugged. To watch it anyway, add its path below.',
   noneAdded: 'None added yet.',
   remove: 'Remove',
   removeLabel: (path: string): string => 'Remove ' + path,

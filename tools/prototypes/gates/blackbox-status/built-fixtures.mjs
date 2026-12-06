@@ -226,7 +226,7 @@ export async function configureBuilt(page, fixture, url) {
   };
   const driveBody = (row) => ({ letter: row.letter, label: row.label, type: row.type, system: row.system, freeBytes: gb(row.free), totalBytes: gb(row.total) });
   const drivesView = () => driveList().map((row) => ({ ...driveBody(row), pickable: row.type === 'fixed', ...(row.recording ? { recording: true } : {}),
-    ...(row.type === 'fixed' ? {} : { note: 'Not read: a USB stick, network drive or optical drive can disappear or hang, and the recorder never waits for one.' }) }));
+    ...(row.type === 'fixed' ? {} : { note: 'Not offered: it can be unplugged. To watch it anyway, add its path below.' }) }));
   // The simulated reach of a path, as the prototype's dkReach: a name with nosuch, down, offline, denied or private does not answer.
   const hashOf = (text) => { let h = 0; for (const c of text.toLowerCase()) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
   const reasonOf2 = (path) => /offline/i.test(path) ? 'unavailable' : /denied|private/i.test(path) ? 'accessDenied' : 'notFound';
@@ -320,7 +320,7 @@ export async function configureBuilt(page, fixture, url) {
   const disksStatus = () => {
     if (!choiceSaved) return undefined;
     const fixed = driveList().filter((d) => d.type === 'fixed' && (choice.mode === 'all' || d.letter === 'D' || choice.letters.includes(d.letter)));
-    const rows = fixed.map((d) => ({ letter: d.letter, type: 'fixed', ...(d.recording ? { recording: true } : {}), state: 'ok',
+    const rows = fixed.map((d) => ({ letter: d.letter, type: 'fixed', label: d.label, ...(d.recording ? { recording: true } : {}), state: 'ok',
       freePercent: Math.floor(d.free / d.total * 1000) / 10, freeBytes: gb(d.free), totalBytes: gb(d.total), lastGoodAt: nowIso }));
     for (const path of choice.shares) {
       const key = pathKey(path), found = reach(path);

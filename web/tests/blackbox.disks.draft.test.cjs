@@ -9,7 +9,7 @@ const { DISKS } = loadTypeScript('src/lib/copy/blackboxDisksCopy.ts');
 
 const GB = 1e9;
 const drive = (letter, over = {}) => ({ letter, label: '', type: 'fixed', system: letter === 'C', freeBytes: 300 * GB, totalBytes: 500 * GB, pickable: true, ...over });
-const drives = [drive('C'), drive('D', { recording: true }), drive('E'), drive('F', { type: 'removable', pickable: false, freeBytes: null, totalBytes: null, note: 'Not read: a USB stick, network drive or optical drive can disappear or hang, and the recorder never waits for one.' })];
+const drives = [drive('C'), drive('D', { recording: true }), drive('E'), drive('F', { type: 'removable', pickable: false, freeBytes: null, totalBytes: null, note: 'Not offered: it can be unplugged. To watch it anyway, add its path below.' })];
 const REC = 'D';
 const old = L.draftOf({ mode: 'recording', letters: [], shares: [] }, REC);
 

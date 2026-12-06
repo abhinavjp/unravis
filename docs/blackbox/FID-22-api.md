@@ -40,7 +40,7 @@ Limit: 16 drives and paths together, the recording drive counted. Choosing `reco
     { "letter": "C", "label": "Windows", "type": "fixed", "system": true, "freeBytes": 22883000000, "totalBytes": 448600000000, "pickable": true },
     { "letter": "D", "label": "NonWindows", "type": "fixed", "system": false, "freeBytes": 349600000000, "totalBytes": 550500000000, "pickable": true, "recording": true },
     { "letter": "F", "label": "", "type": "removable", "system": false, "freeBytes": null, "totalBytes": null, "pickable": false,
-      "note": "Not read: a USB stick, network drive or optical drive can disappear or hang, and the recorder never waits for one." }
+      "note": "Not offered: it can be unplugged. To watch it anyway, add its path below." }
   ],
   "disks": { "mode": "recording", "rows": [ { "letter": "D", "type": "fixed", "recording": true, "state": "ok", "freePercent": 63.5, "freeBytes": 349600000000, "totalBytes": 550500000000, "lastGoodAt": "2026-12-06T10:00:15Z" } ] }
 }

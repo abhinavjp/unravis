@@ -238,7 +238,7 @@
           <span class="cap-status msg" class:bad role={bad ? 'alert' : 'status'}>{message}</span>
         </div>
       {/if}
-      <fieldset class="dk-set" disabled={!takes}>
+      <div class="dk-set">
         <p class="dk-note">{rec ? T.note(rec, floor) : T.noteNoLetter}</p>
         <h4 class="wz-h2">{T.chooseHeading}</h4>
         <div class="wz-groups">
@@ -246,7 +246,7 @@
             <h5 class="wz-h3">{T.drivesGroup}</h5>
             <div class="wz-row">
               <label class="wz-h">
-                <input type="checkbox" data-dk-master bind:this={masterBox} checked={master.state === 'all'}
+                <input type="checkbox" data-dk-master disabled={!takes} bind:this={masterBox} checked={master.state === 'all'}
                   onchange={(e) => tickEvery(e.currentTarget.checked)} />
                 <span class="wz-t"><span class="wz-name"><b>{T.masterName}</b></span><span class="wz-d">{T.masterPlain}</span></span>
                 <span class="cnt">{T.countOf(master.on, master.total)}</span>
@@ -272,7 +272,7 @@
                 {#if recording}
                   <div class="wz-h lock"><span class="lockok" role="img" aria-label={T.alwaysOn} title={T.alwaysOn}><Icon kind="good" size={18} /></span>{@render words()}</div>
                 {:else}
-                  <label class="wz-h"><input type="checkbox" data-dk={drive.letter} checked={isOn(draft, rec, drive.letter)} onchange={(e) => tickOne(drive.letter, e.currentTarget.checked)} />{@render words()}</label>
+                  <label class="wz-h"><input type="checkbox" data-dk={drive.letter} disabled={!takes} checked={isOn(draft, rec, drive.letter)} onchange={(e) => tickOne(drive.letter, e.currentTarget.checked)} />{@render words()}</label>
                 {/if}
               </div>
             {/each}
@@ -281,7 +281,7 @@
                 <label class="wz-h dis"><input type="checkbox" disabled data-dk-apart={drive.letter} />
                   <span class="wz-t">
                     <span class="wz-name"><b>{drive.letter}:</b>{#if drive.label}<span class="dk-lab">{drive.label}</span>{/if}<span class="tag">{drive.type === 'removable' ? T.removable : drive.type === 'network' ? T.network : drive.type === 'optical' ? T.optical : drive.type}</span></span>
-                    <span class="wz-d">{(drive.note ? drive.note + ' ' : '') + T.notOffered}</span>
+                    <span class="wz-d">{drive.note || T.notOffered}</span>
                   </span>
                   <span class="cnt">{drive.totalBytes ? fmtBytes(drive.totalBytes) : ''}</span>
                 </label>
@@ -302,7 +302,7 @@
                       <span class="wz-d">{row.line}</span>
                       {#if rowProblems[i]}<span class="f-err" role="alert">{rowProblems[i]}</span>{:else if row.act}<span class="wz-d">{row.act}</span>{/if}
                     </span>
-                    <button type="button" class="linkbtn" data-act="dk-remove" data-key="dk-remove-{i}" aria-label={T.removeLabel(path)} onclick={() => drop(i)}>{T.remove}</button>
+                    <button type="button" class="linkbtn" disabled={!takes} data-act="dk-remove" data-key="dk-remove-{i}" aria-label={T.removeLabel(path)} onclick={() => drop(i)}>{T.remove}</button>
                   </div>
                 </div>
               {/each}
@@ -312,10 +312,10 @@
             <div class="dk-add">
               <label for="dk-path">{T.addLabel}</label>
               <div class="dk-addrow">
-                <input type="text" id="dk-path" bind:this={pathEl} bind:value={typed} placeholder={T.placeholder} autocomplete="off" spellcheck={false}
+                <input type="text" id="dk-path" disabled={!takes} bind:this={pathEl} bind:value={typed} placeholder={T.placeholder} autocomplete="off" spellcheck={false}
                   aria-invalid={fieldError ? 'true' : 'false'} aria-describedby="h-dk-path e-dk-path" onkeydown={onPathKey} oninput={() => { fieldError = ''; }} />
-                <button type="button" class="btn" data-act="dk-test" data-key="dk-test" aria-describedby="h-dk-test" aria-busy={testing} onclick={() => void test()}>{T.testButton}</button>
-                <button type="button" class="btn" data-act="dk-add" data-key="dk-add" aria-describedby="h-dk-add" onclick={add}>{T.addButton}</button>
+                <button type="button" class="btn" data-act="dk-test" data-key="dk-test" disabled={!takes} aria-describedby="h-dk-test" aria-busy={testing} onclick={() => void test()}>{T.testButton}</button>
+                <button type="button" class="btn" data-act="dk-add" data-key="dk-add" disabled={!takes} aria-describedby="h-dk-add" onclick={add}>{T.addButton}</button>
               </div>
               <span class="hint" id="h-dk-path">{T.addHint}</span>
               <span class="hint" id="h-dk-test"><b>{T.testBold}</b> {T.testHint}</span>
@@ -326,7 +326,7 @@
           </div>
         </div>
         <p class="hint" id="dk-foot">{footing}</p>
-      </fieldset>
+      </div>
       {#if changed}
         <div class="pbar" id="dk-bar" data-disks-bar data-dirty="1">
           <span class="cue">{leaveAsk ? DETAIL.answerAsk : T.notSavedYet}</span>

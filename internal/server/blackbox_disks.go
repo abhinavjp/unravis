@@ -181,7 +181,7 @@ func diskSelectionOf(d *blackbox.DiskDrivesSettings) bbDisksSelection {
 func diskDriveView(d bbDriveInfo, rec string) bbDiskDrive {
 	v := bbDiskDrive{bbDriveInfo: d, Pickable: d.Type == blackbox.DiskTypeFixed, Recording: d.Letter == rec}
 	if !v.Pickable {
-		v.Note = "Not read: a USB stick, network drive or optical drive can disappear or hang, and the recorder never waits for one."
+		v.Note = "Not offered: it can be unplugged. To watch it anyway, add its path below."
 	}
 	return v
 }
