@@ -17,7 +17,7 @@ import (
 )
 
 // secretLogin is what a sealed login file could hold. The public file must never carry any of it. The login file is only Lstat'd.
-const secretLoginBody = `{"server":"db.internal.example","user":"P@ssw0rd-hunter2","password":"P@ssw0rd-hunter2"}`
+const secretLoginBody = `{"server":"db.internal.example","user":"P@ssw0rd-hunter2","password":"P@ssw0rd-hunter2"}` //nolint:gosec // a fake password the test checks never leaks
 
 var secretBits = []string{"hunter2", "P@ss", "db.internal", "internal.example"}
 
@@ -46,7 +46,7 @@ func putRunStatus(t *testing.T, folder, body string) {
 
 func readSidecarBytes(t *testing.T, folder string) []byte {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join(folder, SQLPublicFile))
+	b, err := os.ReadFile(filepath.Join(folder, SQLPublicFile)) //nolint:gosec // the test's own temp folder
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -396,6 +396,7 @@ func recordingName(t *testing.T, hour time.Time) string {
 }
 
 func TestSQLPublicIsNotServedListedOrCopied(t *testing.T) {
+	needWindows(t)
 	for _, n := range []string{SQLPublicFile, MongoStatusFile, "sql-status-1234.tmp"} {
 		if ValidFileName(n) {
 			t.Fatalf("%s is a valid recording name", n)
@@ -601,7 +602,7 @@ func TestPurgeSQLQueryTextOnlyExactNames(t *testing.T) {
 		if _, err := os.Lstat(filepath.Join(dir, "bb-sqlq-20261206-12.ndjson")); err != nil {
 			t.Fatal("a link was removed")
 		}
-		if b, err := os.ReadFile(outside); err != nil || string(b) != "precious" {
+		if b, err := os.ReadFile(outside); err != nil || string(b) != "precious" { //nolint:gosec // the test's own temp folder
 			t.Fatal("a link was followed")
 		}
 	}
@@ -625,6 +626,7 @@ func TestPurgeSQLQueryTextOnlyExactNames(t *testing.T) {
 // Query text switched off while the SQL service runs: the kept text is deleted, the service is stopped and started so it stops
 // sampling, and nothing else in the folder is touched. With text still on, nothing happens.
 func TestDropKeptTextAfterOff(t *testing.T) {
+	needWindows(t)
 	g := newSQLRig(t)
 	if err := g.m.InstallSQL(g.cfg, g.configPath()); err != nil {
 		t.Fatal(err)

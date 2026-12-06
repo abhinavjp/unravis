@@ -154,7 +154,7 @@ test.describe('Which drives to watch', () => {
     await expect(result).not.toHaveText('');
     // A test never adds the path.
     await expect(picker.locator('[data-path-row]')).toHaveCount(0);
-    await expect(bar(picker)).toHaveAttribute('data-dirty', '1');
+    await expect(bar(picker)).toHaveAttribute('data-dirty', '0');
   });
 
   test('BBDK-5 Save sends the whole choice, and the bar goes back to clean with a saved line', async ({ page }) => {

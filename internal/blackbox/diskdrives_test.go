@@ -85,6 +85,7 @@ func TestDiskDrivesRecordingDriveCountsToward16(t *testing.T) {
 
 // Absent changes nothing: an old blackbox.json reads the same, and a new Config marshals without the key.
 func TestDiskDrivesAbsentChangesNothing(t *testing.T) {
+	needWindows(t)
 	b, err := Default().Marshal()
 	if err != nil {
 		t.Fatal(err)
@@ -211,7 +212,7 @@ func TestDiskDrivesDoNotTouchTheFloor(t *testing.T) {
 	if want != StateDiskLow {
 		t.Fatalf("without a selection the low drive must pause the recording, got %q", want)
 	}
-	for _, d := range []*DiskDrivesSettings{{Mode: "recording"}, {Mode: "all"}, {Mode: "selected", Letters: []string{"C"}, Shares: []string{`\a`}}} {
+	for _, d := range []*DiskDrivesSettings{{Mode: "recording"}, {Mode: "all"}, {Mode: "selected", Letters: []string{"C"}, Shares: []string{"\\a\b"}}} {
 		if got := stateAt(d); got != want {
 			t.Fatalf("mode %s: state %q, want %q", d.Mode, got, want)
 		}

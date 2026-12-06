@@ -25,10 +25,12 @@ test('CWRS-1 Save connection shows saving, then the saved line, adds the address
   await page.getByLabel('Case name').fill('Redis connection save');
   await page.getByRole('button', { name: 'Next', exact: true }).click();
   await page.getByRole('button', { name: /^Redis\b/ }).click();
-  await page.getByLabel('Redis address').fill('127.0.0.1:6380');
-  await page.getByLabel('User name (optional)').fill('case-reader');
-  await page.getByLabel('Password (optional)').fill(FAKE);
-  await page.getByLabel('Connection name (optional)').fill('Redis for this case');
+  // The card has separate Server and Port fields (RedisCaseCard.svelte), not one "Redis address" box. Their ids are fixed, so the test does not depend on the copy.
+  await page.locator('#cw-host').fill('127.0.0.1');
+  await page.locator('#cw-port').fill('6380');
+  await page.locator('#cw-usr').fill('case-reader');
+  await page.locator('#cw-pw').fill(FAKE);
+  await page.locator('#cw-name').fill('Redis for this case');
   const save = page.locator('[data-key="cw-save"]');
   await save.click();
   // Saving: the button is off (so a second press cannot send twice) and no result line yet.
@@ -40,6 +42,6 @@ test('CWRS-1 Save connection shows saving, then the saved line, adds the address
   await expect(page.locator('#cw-res .line')).toContainText('Redis for this case');
   await expect(page.getByRole('button', { name: 'Remove 127.0.0.1:6380' })).toBeVisible();
   await expect(save).toBeEnabled();
-  await expect(page.getByLabel('Password (optional)')).toHaveValue('');
-  expect(bodies).toEqual([{ label: 'Redis for this case', host: '127.0.0.1', port: 6380, username: 'case-reader', password: FAKE }]);
+  await expect(page.locator('#cw-pw')).toHaveValue('');
+  expect(bodies).toEqual([{ label: 'Redis for this case', host: '127.0.0.1', port: 6380, username: 'case-reader', password: FAKE, rememberPassword: true }]);
 });

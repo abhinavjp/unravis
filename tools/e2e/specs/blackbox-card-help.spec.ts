@@ -1,11 +1,11 @@
 import { test, expect } from '../support/fixtures';
-import { openStatus } from '../support/bbStatus';
+import { recorderMore } from '../support/bbStatus';
 
-// BBFLOW-8: "How to set it up" on a database card of a Blackbox on another server (web-b). The toggle opens the plain steps and the recorder's
+// BBFLOW-8: "How to set it up" on a database card (in the older Blackbox panel, under the Blackbox's "more" disclosure) of a Blackbox on another server (web-b). The toggle opens the plain steps and the recorder's
 // own script text; "Copy the fix" puts them on the clipboard and says so. The clipboard is granted to the page, so the test also reads it back.
 test('BBHELP-1 How to set it up opens and closes the help, and Copy the fix says Copied and fills the clipboard', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-  const region = await openStatus(page, 'web-b');
+  const region = await recorderMore(page, 'web-b');
   const card = region.locator('[data-legacy-card="sql"]');
   await expect(card).toBeVisible();
   const toggle = card.locator('[data-help-toggle="sql"]');

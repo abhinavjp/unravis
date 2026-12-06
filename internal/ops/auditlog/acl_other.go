@@ -10,10 +10,10 @@ import (
 // ensureDir makes the folder (mode 0700) when it is not there, and refuses a leaf that is a link or not a folder. The product targets
 // Windows; this keeps the package whole elsewhere.
 func ensureDir(dir string) error {
-	if err := os.MkdirAll(filepath.Dir(dir), 0o700); err != nil { //nolint:gosec // G703: the fixed audit folder of this reader, not a request path; non-Windows stub for tests
+	if err := os.MkdirAll(filepath.Dir(dir), 0o700); err != nil {
 		return err
 	}
-	if err := os.Mkdir(dir, 0o700); err != nil && !os.IsExist(err) { //nolint:gosec // G703: the fixed audit folder of this reader, not a request path; non-Windows stub for tests
+	if err := os.Mkdir(dir, 0o700); err != nil && !os.IsExist(err) {
 		return err
 	}
 	if err := checkDir(dir); err != nil {
@@ -24,7 +24,7 @@ func ensureDir(dir string) error {
 
 // checkDir says whether the folder exists and is a plain folder (not a link). A missing folder is an error that matches os.ErrNotExist.
 func checkDir(dir string) error {
-	info, err := os.Lstat(dir) //nolint:gosec // G703: the fixed audit folder of this reader, not a request path; non-Windows stub for tests
+	info, err := os.Lstat(dir)
 	if err != nil {
 		return err
 	}

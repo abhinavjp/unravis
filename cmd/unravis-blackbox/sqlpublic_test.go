@@ -51,7 +51,7 @@ func TestPublishSignInSQLPrintsTheSameTimeItWrites(t *testing.T) {
 	if !ok || p.SignIn != blackbox.SQLSignInSQL || p.LoginSavedAt == nil || !p.LoginSavedAt.Equal(printed) {
 		t.Fatalf("file %+v, printed %v", p, printed)
 	}
-	raw, _ := os.ReadFile(filepath.Join(folder, blackbox.SQLPublicFile))
+	raw, _ := os.ReadFile(filepath.Join(folder, blackbox.SQLPublicFile)) //nolint:gosec // the test's own temp folder
 	answer, _ := json.Marshal(fields)
 	for _, b := range [][]byte{raw, answer} {
 		if strings.Contains(string(b), "hunter2") {

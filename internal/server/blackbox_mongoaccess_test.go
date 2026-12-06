@@ -290,7 +290,7 @@ func (f *fakeMongoSaved) Resolve(in audit.ConnectionInput) (audit.ConnectionInpu
 type fakeMongoSavedHolder struct{ *fakeMongoSaved }
 
 func (f fakeMongoSavedHolder) HandoverSaved(_ context.Context, id string) (keeper.SecretHandover, error) {
-	f.fakeMongoSaved.handed = append(f.fakeMongoSaved.handed, id)
+	f.handed = append(f.handed, id)
 	return keeper.SecretHandover{ID: redisHandoffID, Pipe: redisPipe}, nil
 }
 
@@ -316,7 +316,7 @@ func TestMongoSavedIDRefusesBeforeAnyHandover(t *testing.T) {
 		"remote second host": "mongodb://user@localhost:27017,10.1.2.3:27017/db",
 		"remote first host":  "mongodb://db.example.test:27017,localhost:27017",
 		"ipv6 loopback":      "mongodb://[::1]:27017",
-		"remote with user":   "mongodb://x:y@db.example.test:27017",
+		"remote with user":   "mongodb://x:y@db.example.test:27017", //nolint:gosec // a fake connection string the test checks never leaks
 		"empty host":         "mongodb://",
 	} {
 		t.Run(name, func(t *testing.T) {
