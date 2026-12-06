@@ -141,3 +141,6 @@ Same finding and the same fix as DEV-10 (one component, `BlackboxStatusDbChange.
   - Captured: the proto has `Next`, the built screen does not, and both headers read "Step 1 of 2".
 - **Change:** Prototype: when the check answer changes the guide kind, reset `copied` (set it to undefined) for step 1. No app change.
 - **Note:** In the app the "No access" and "No login" scripts are the same text, so copying again repeats identical text. That is harmless. As DEV-15 notes, this state may not occur on live data.
+
+## Resolved by the updates (6 Dec 2026)
+Gate run 40 (full, 1905 s) shows no state that differs for DEV-4, DEV-11 and DEV-17, so their entries were removed from the deviation list. The opened "More about this recorder" fold is covered by DEV-1 as a whole (the app keeps its existing recorder panel, the prototype draws the tools as inert buttons). The saved-connection alias of DEV-16 was dropped because the app now keeps the same "Password (optional)" label as the prototype.

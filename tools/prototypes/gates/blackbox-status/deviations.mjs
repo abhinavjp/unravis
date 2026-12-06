@@ -33,13 +33,6 @@ export const deviations = [
     pattern: /Prototype only\. In the real app this opens|Opened\. [A-Z]:|r-ico\[0\] (color|borderTopColor)|r-acts\[0\] size|^"(div#res|div\.pop-body|div\.pop-foot)\[0\] size: \d+x\d+"$/
   },
   {
-    id: 'DEV-4', approved: false,
-    note: 'Extra Windows counters: the built count ("1 of 1") updates as soon as a counter is typed; the prototype repaints its count only on the next change elsewhere on the screen, so it still shows "0 of 1".',
-    scope: (state) => /Counters/.test(JSON.stringify(state.path ?? [])),
-    kinds: ['controls in order', 'form fields', 'visible text lines'],
-    pattern: /Extra Windows counters new .* \d of 1|^"\d+ of \d+"$/
-  },
-  {
     id: 'DEV-5', approved: false,
     note: 'SQL "No access" card: the prototype names the login ("The login blackbox_reader can sign in but cannot read the health numbers. Give it access, or change the whole connection if the server or login is wrong."). The recorder does not report which login it uses, so the built card says only "The login cannot read the health numbers." until the person has typed a connection in this same visit.',
     alias: [{ from: /^SQL Server No access The login blackbox_reader can sign in but cannot read the health numbers\. Give it access, or change the whole connection if the server or login is wrong\.$/, to: () => 'SQL Server No access The login cannot read the health numbers.' }],
@@ -72,13 +65,6 @@ export const deviations = [
     after: ['DEV-2', 'DEV-5', 'DEV-6', 'DEV-7', 'DEV-15', 'DEV-16'],
     kinds: ['element styles'],
     pattern: /^"[^"]+ size: \d+x\d+"$/
-  },
-  {
-    id: 'DEV-17', approved: false,
-    note: 'SQL Server guide, "I did it, check again" when the check finds a different problem (no login with that name): the prototype goes back to step 1 but keeps the earlier "Copy script" tick, so it shows a "Next" button although the new script was not copied yet. The built guide starts that step fresh: only "Copy script" (primary) and "Change the whole connection" are shown until the new script is copied. This covers only the "Next" button and its text line, only in that state.',
-    scope: (state) => state.fixture?.prob === 'sqlperm' && state.fixture?.outcome === 'other' && state.title === 'SQL Server' && (state.path ?? []).some((s) => s.name === 'I did it, check again'),
-    kinds: ['controls in order', 'visible text lines'],
-    pattern: /^\{"role":"button","name":"Next","disabled":false,"expanded":null,"checked":null,"selected":null\}$|^"Next"$|^"New problem: [^"]*"$/
   },
   {
     id: 'DEV-16', approved: false,
@@ -131,13 +117,6 @@ export const deviations = [
     scope: (state) => state.title === 'Redis',
     kinds: ['controls in order', 'form fields', 'visible text lines'],
     pattern: /Password( \(optional\))?"|The saved password is not used\. Type one if it is needed\.|Redis refused the saved password\. Type the new password\.( Ask whoever runs Redis if you are not sure\.)?|Leave it empty if Redis has no password\. Ask whoever runs Redis if you are not sure\.|Redis still refuses the saved password\. Type the new password\.|Failed\. Redis still refuses the saved password\. Type the new password\. Checked [^"]*|Type the password\./
-  },
-  {
-    id: 'DEV-11', approved: false,
-    note: 'MongoDB whole-connection form: after the person picks a saved connection, the prototype rewrites the screen\'s opening line to that connection\'s address ("Nothing answered at mongo01:27017."), as if the recorder had already switched to it. The built screen keeps saying what the recorder is really reading now (localhost:27017) until the connection is saved.',
-    scope: (state) => state.title === 'MongoDB',
-    kinds: ['visible text lines'],
-    pattern: /^"Nothing answered at [^"]*:\d+\. MongoDB may be switched off\. Ask whoever runs it to start it\. This could also be the wrong address or port\."$/
   },
   {
     id: 'LIM-7', approved: false, limit: true,
