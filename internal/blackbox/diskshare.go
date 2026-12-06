@@ -1,6 +1,8 @@
 package blackbox
 
 import (
+	"errors"
+	"strings"
 	"sync"
 	"time"
 )
@@ -15,7 +17,8 @@ import (
 //   - A read has no timeout. While it is outstanding (past shareGrace) the row says "waiting" and keeps the last good value and
 //     its time. It never turns into an error by being slow.
 //   - A row is "unreachable" only when Windows itself answered path not found, network unavailable, access denied or not ready
-//     (classifyDiskErr). Any other error keeps the row "waiting".
+//     (classifyDiskErr: the closed set of errno values listed there, including invalid name/path, credential conflict, policy
+//     block and locked-out account). Any other error keeps the row "waiting".
 //   - The reading goroutine runs at background priority (runLowPriority), so a share read never competes with the server's own work.
 //
 // A share is read at most once a minute, like the local drives (volumesEvery). Shares are not written into the sample line (that
@@ -23,7 +26,9 @@ import (
 //
 // A read that Windows never answers keeps its goroutine and thread until it does; there is no way to cancel the system call.
 // That is one goroutine per stuck share, bounded by MaxDiskEntries. A settings change restarts the recorder, which leaves such a
-// goroutine behind until Windows answers; it holds no lock and writes nothing but its own result.
+// goroutine behind until Windows answers; it holds no lock and writes nothing but its own result. So that restarts do not pile
+// up such goroutines, a package-level guard (shareReads) allows one outstanding read per path across all watchers: a new
+// watcher whose path is still being read by an old one starts nothing and keeps the row "waiting" until the old read ends.
 
 // ShareReader reads the free space of a share or folder path. Tests use a fake. Read may block for as long as Windows takes.
 type ShareReader interface {
@@ -33,6 +38,31 @@ type ShareReader interface {
 // shareGrace is how long an outstanding read may run before its row says "waiting". A quick read (the normal case) finishes well
 // inside it, so a status call that lands during the read still sees the answer of the minute before, not a flicker.
 var shareGrace = 2 * time.Second
+
+// shareReads holds the lower-cased paths that have a read outstanding, across every shareWatch of the process. Entries are
+// removed when the read returns.
+var (
+	shareReadsMu sync.Mutex
+	shareReads   = map[string]struct{}{}
+)
+
+// acquireShareRead marks a read of path as outstanding. It reports false when another read of exactly this path already is.
+func acquireShareRead(path string) bool {
+	k := strings.ToLower(path)
+	shareReadsMu.Lock()
+	defer shareReadsMu.Unlock()
+	if _, busy := shareReads[k]; busy {
+		return false
+	}
+	shareReads[k] = struct{}{}
+	return true
+}
+
+func releaseShareRead(path string) {
+	shareReadsMu.Lock()
+	delete(shareReads, strings.ToLower(path))
+	shareReadsMu.Unlock()
+}
 
 // shareItem is one share. All fields are guarded by shareWatch.mu.
 type shareItem struct {
@@ -79,6 +109,11 @@ func (w *shareWatch) poll(now time.Time) {
 		if it.started && !now.Before(it.lastStart) && now.Sub(it.lastStart) < volumesEvery {
 			continue
 		}
+		if !acquireShareRead(it.path) {
+			// An older watcher's read of this path is still hung: start nothing (a share never read shows "waiting"),
+			// and try again at the next poll.
+			continue
+		}
 		it.inflight, it.started, it.startedAt, it.lastStart = true, true, now, now
 		go w.run(it)
 	}
@@ -86,7 +121,14 @@ func (w *shareWatch) poll(now time.Time) {
 
 // run is the one outstanding read of a share, at background priority.
 func (w *shareWatch) run(it *shareItem) {
+	defer releaseShareRead(it.path)
 	runLowPriority(func() {
+		defer func() {
+			if p := recover(); p != nil {
+				// A panic in one read is a soft answer (waiting); it must not crash the recorder.
+				w.finish(it, DiskInfo{}, errors.New("share read panicked"))
+			}
+		}()
 		info, err := w.reader.Read(it.path)
 		w.finish(it, info, err)
 	})

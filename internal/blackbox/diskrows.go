@@ -85,8 +85,9 @@ func (r *DiskRow) setValues(i DiskInfo, at time.Time) {
 	}
 }
 
-// The Windows error numbers that say, in Windows' own words, that a path cannot be had. Any other error, and any slow answer,
-// is NOT one of these: the row keeps waiting (owner rule LOAD NOT DURATION).
+// The Windows error numbers that say, in Windows' own words, that a path cannot be had: not found (2, 3, 53, 67, 123, 161, 206),
+// access denied (5, 65, 1219, 1260, 1326, 1909), not ready (21) or unavailable (51, 55, 59, 64, 1201, 1203, 1222, 1231, 1232).
+// Any other error, and any slow answer, is NOT one of these: the row keeps waiting (owner rule LOAD NOT DURATION).
 const (
 	errFileNotFound      = syscall.Errno(2)
 	errPathNotFound      = syscall.Errno(3)
@@ -105,6 +106,12 @@ const (
 	errNetworkUnreach    = syscall.Errno(1231)
 	errHostUnreach       = syscall.Errno(1232)
 	errLogonFailure      = syscall.Errno(1326)
+	errInvalidName       = syscall.Errno(123)
+	errBadPathname       = syscall.Errno(161)
+	errNameTooLong       = syscall.Errno(206)
+	errSessionCredConfl  = syscall.Errno(1219)
+	errAccessDisabled    = syscall.Errno(1260)
+	errAccountLockedOut  = syscall.Errno(1909)
 )
 
 // classifyDiskErr turns a Windows error into a closed reason. definite is false for an error that does not say the path is
@@ -115,9 +122,9 @@ func classifyDiskErr(err error) (reason string, definite bool) {
 		return "", false
 	}
 	switch no {
-	case errFileNotFound, errPathNotFound, errBadNetPath, errBadNetName:
+	case errFileNotFound, errPathNotFound, errBadNetPath, errBadNetName, errInvalidName, errBadPathname, errNameTooLong:
 		return ReasonNotFound, true
-	case errAccessDenied, errNetworkAccessDeny, errLogonFailure:
+	case errAccessDenied, errNetworkAccessDeny, errLogonFailure, errSessionCredConfl, errAccessDisabled, errAccountLockedOut:
 		return ReasonAccessDenied, true
 	case errNotReady:
 		return ReasonNotReady, true
@@ -245,8 +252,20 @@ func composeDiskStatus(mode string, local, shares []DiskRow) *DiskStatus {
 		st.Rows = append(st.Rows, local...)
 	}
 	st.Rows = append(st.Rows, shares...)
-	if len(st.Rows) > MaxDiskEntries {
-		st.Rows = st.Rows[:MaxDiskEntries]
+	// Never silently drop a share: if rows still exceed the limit, drop local non-recording rows first and count them.
+	for len(st.Rows) > MaxDiskEntries {
+		drop := -1
+		for i := len(st.Rows) - 1; i >= 0; i-- {
+			if st.Rows[i].Path == "" && !st.Rows[i].Recording {
+				drop = i
+				break
+			}
+		}
+		if drop < 0 {
+			break // only shares and the recording drive remain: Validate prevents this
+		}
+		st.Rows = append(st.Rows[:drop], st.Rows[drop+1:]...)
+		st.More++
 	}
 	return st
 }

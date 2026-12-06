@@ -66,7 +66,7 @@ States:
 
 - `ok`: read at the last attempt.
 - `waiting`: LOAD NOT DURATION (owner rule, 29 Nov). A read is outstanding for more than 2 s, or the last read ended in something that is not Windows saying the path is gone (a timeout, an unknown error), or a share has not answered yet. It keeps the last good value and `lastGoodAt`. Never an error, never timed out. The prototype's wording is "Still waiting for this share. Last read 43% free, 4 min ago."
-- `unreachable`: Windows itself answered path not found (`notFound`), network unavailable (`unavailable`), access denied (`accessDenied`) or not ready (`notReady`); `unreadable` is a local fixed drive that answered with no size. The row is tried again every minute. The prototype's wording is "Windows says: not found".
+- `unreachable`: Windows itself answered path not found (`notFound`: errno 2, 3, 53, 67, 123, 161, 206), network unavailable (`unavailable`: 51, 55, 59, 64, 1201, 1203, 1222, 1231, 1232), access denied (`accessDenied`: 5, 65, 1219, 1260, 1326, 1909) or not ready (`notReady`: 21); any other errno stays `waiting`; `unreadable` is a local fixed drive that answered with no size. The row is tried again every minute. The prototype's wording is "Windows says: not found".
 - `skipped`: shown but never read: a removable, mapped network or optical letter that was chosen in `selected` or `recording` mode. In `all` mode these are not listed at all.
 
 A chosen letter this PC does not have (a disk that was removed) is an `unreachable` row with `reason: "notFound"`.

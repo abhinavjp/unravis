@@ -2,6 +2,7 @@ package blackbox
 
 import (
 	"regexp"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 )
@@ -111,10 +112,10 @@ func (d *DiskDrivesSettings) validate(rec string) error {
 	for _, p := range d.Shares {
 		n, err := NormalizeDiskPath(p)
 		if err != nil {
-			return invalidf(`"diskDrives.shares" entry %q: %s`, p, err.Error())
+			return invalidf(`"diskDrives.shares" entry %s: %s`, quoteDiskPath(p), err.Error())
 		}
 		if n != p {
-			return invalidf(`"diskDrives.shares" entry %q must be written as %q`, p, n)
+			return invalidf(`"diskDrives.shares" entry %s must be written as %s`, quoteDiskPath(p), quoteDiskPath(n))
 		}
 		key := strings.ToLower(n)
 		if seen[key] {
@@ -137,11 +138,24 @@ func (d *DiskDrivesSettings) validate(rec string) error {
 		if rec != "" {
 			n++
 		}
+	case DiskModeAll:
+		if rec != "" {
+			n++
+		}
 	}
 	if n > MaxDiskEntries {
 		return invalidf(`"diskDrives" may watch at most %d drives and paths, counting the recording drive`, MaxDiskEntries)
 	}
 	return nil
+}
+
+// quoteDiskPath quotes a path for an error message. A path with "@" may carry a user name and password
+// (\\user:pw@host\share), so it is never echoed: the message says "that path" instead.
+func quoteDiskPath(p string) string {
+	if strings.Contains(p, "@") {
+		return "that path"
+	}
+	return strconv.Quote(p)
 }
 
 // diskRootLetter reports the letter of a bare drive root such as D:\.
@@ -196,7 +210,10 @@ func NormalizeDiskPath(raw string) (string, error) {
 	if unc {
 		parts := strings.Split(body, `\`)
 		if parts[0] == "" {
-			return "", diskPathErr(fullPathHelp + "Yours has no server name after the two backslashes.")
+			return "", diskPathErr(fullPathHelp + "Yours has no server name after the two backslashes. Check for a third backslash.")
+		}
+		if strings.Trim(parts[0], ".") == "" {
+			return "", diskPathErr(fullPathHelp + "A server name cannot be . or ..")
 		}
 		if strings.ContainsAny(parts[0], " \t") {
 			return "", diskPathErr(fullPathHelp + "A server name cannot have spaces.")

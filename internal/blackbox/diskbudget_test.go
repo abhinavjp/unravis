@@ -18,11 +18,12 @@ func TestDiskBudgetCapsDrivesAndSharesAt16(t *testing.T) {
 	for i := 0; i < 16; i++ {
 		shares = append(shares, `\\srv\s`+string(rune('a'+i)))
 	}
-	if err := diskCfg(&DiskDrivesSettings{Mode: "all", Shares: shares}).Validate(); err != nil {
-		t.Fatalf("16 shares are allowed: %v", err)
+	// The recording drive counts in mode all too: 15 shares fit, 16 do not.
+	if err := diskCfg(&DiskDrivesSettings{Mode: "all", Shares: shares[:15]}).Validate(); err != nil {
+		t.Fatalf("15 shares and the recording drive are allowed: %v", err)
 	}
-	if err := diskCfg(&DiskDrivesSettings{Mode: "all", Shares: append(shares, `\\srv\extra`)}).Validate(); err == nil {
-		t.Fatal("17 shares must be refused")
+	if err := diskCfg(&DiskDrivesSettings{Mode: "all", Shares: shares}).Validate(); err == nil {
+		t.Fatal("16 shares and the recording drive must be refused")
 	}
 	if err := diskCfg(&DiskDrivesSettings{Mode: "selected", Letters: []string{"A", "B"}, Shares: append(shares[:15:15], shares[15])}).Validate(); err == nil {
 		t.Fatal("2 letters + 16 shares + the recording drive must be refused")
@@ -92,7 +93,7 @@ func TestDiskBudgetStuckSharesUseOneGoroutineEach(t *testing.T) {
 		paths = append(paths, p)
 		f.set(p, shareAnswer{}, true)
 	}
-	t.Cleanup(func() { close(f.release) })
+	t.Cleanup(func() { close(f.release); waitShareGuardClear() })
 	now, adv := shareClock()
 	w := newShareWatch(f, paths, now)
 	w.poll(now())

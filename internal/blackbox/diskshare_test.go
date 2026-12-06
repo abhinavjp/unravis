@@ -182,6 +182,7 @@ func TestShareSlowReadWaitsWithLastGoodAndNeverPilesUp(t *testing.T) {
 	adv(11 * time.Minute)
 	close(f.release)
 	waitFor(t, "the late answer", func() bool { return rowOf(t, w, now(), 0).State == DiskOK })
+	waitShareGuardClear()
 	if r := rowOf(t, w, now(), 0); *r.FreePercent != 50 || !r.LastGoodAt.Equal(now()) {
 		t.Fatalf("late answer: %+v", r)
 	}
@@ -191,7 +192,7 @@ func TestShareSlowReadWaitsWithLastGoodAndNeverPilesUp(t *testing.T) {
 func TestShareNeverAnsweredIsWaitingNotError(t *testing.T) {
 	f := newFakeShares()
 	f.set(shareA, shareAnswer{}, true)
-	t.Cleanup(func() { close(f.release) })
+	t.Cleanup(func() { close(f.release); waitShareGuardClear() })
 	now, _ := shareClock()
 	w := newShareWatch(f, []string{shareA}, now)
 	w.poll(now())
@@ -264,6 +265,7 @@ func TestStuckShareDoesNotDelayASample(t *testing.T) {
 	}
 	close(f.release)
 	waitFor(t, "late answer", func() bool { return shareRowState(g) == DiskOK })
+	waitShareGuardClear()
 }
 
 func shareRowState(g *rig) string {
