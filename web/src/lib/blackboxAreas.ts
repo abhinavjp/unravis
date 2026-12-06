@@ -7,7 +7,9 @@ import { techCards, type TechCard } from './blackboxStatus';
 import { sqlMethodLead, sqlNoAccessLine, sqlSignInView } from './blackboxSql';
 
 export type StatusArea = Exclude<TechCard['id'], 'sites'>;
-export type AreaCard = TechCard & { id: StatusArea };
+/** `off` marks a card that is off by choice ('off') or was never set up ('setup'): grey, never counted (DEV-12). */
+export type AreaCard = TechCard & { id: StatusArea; off?: 'off' | 'setup' };
+export const isOff = (c: AreaCard): boolean => c.off !== undefined;
 
 const DISK_WARN_PERCENT = 20;
 
@@ -66,12 +68,15 @@ const tzCard = (zoneName: string): AreaCard => ({ id: 'tz', title: T.tzTitle, to
 
 function databaseCard(id: 'sql' | 'redis' | 'mongo', title: string, card: TechCard | undefined, item: BlackboxItem, pc: ThisPc): AreaCard {
   if (id === 'sql' && item.thisPc && pc.installed && !pc.sqlInstalled) {
-    // A stopped/uninstalled collector does not tell us if SQL Server itself was found.
-    return { ...unreadCard(id, title), tone: 'bad', word: T.sqlNotRecording, note: T.sqlSetupUnknown };
+    // The SQL collector is not set up on this PC. Recording SQL is optional, so this is off by choice, not a problem.
+    return { ...unreadCard(id, title), word: T.off, note: T.sqlOffThisPc, off: 'off' };
   }
   const absent = item.thisPc && (id === 'redis' ? pc.redisState === 'not-installed' : id === 'mongo' && pc.mongoState === 'not-installed');
-  if (absent) return { ...unreadCard(id, title), word: T.notSetUp, note: T.notFoundHere(true) };
+  if (absent) return { ...unreadCard(id, title), word: T.notSetUp, note: T.notFoundHere(true), off: 'setup' };
   if (!card) return unreadCard(id, title);
+  // Recording turned off on purpose: grey, the word Off, and (for SQL) one plain reason that says it is optional.
+  if (id === 'sql' && card.word === BBS_TEXT.sqlOff) return { ...card, id, word: T.off, note: item.thisPc ? T.sqlOffThisPc : T.sqlOffOther, off: 'off' };
+  if (id === 'redis' && card.word === BBS_TEXT.redisOff) return { ...card, id, word: T.off, off: 'off' };
   if (card.tone === 'good') return { ...card, id, word: T.recorderOn, note: T.readBasic };
   if (card.access === 'refused') return { ...card, id, tone: 'bad', word: T.refused, note: id === 'redis' ? T.redisRefused : T.mongoRefused };
   if (card.access === 'denied' || (id === 'sql' && card.word === BBS_TEXT.sqlGrant)) return { ...card, id, tone: 'bad', word: T.noAccess, note: id === 'sql' ? T.sqlNeedsAccess : card.note };
@@ -87,21 +92,23 @@ function databaseCard(id: 'sql' | 'redis' | 'mongo', title: string, card: TechCa
 export function areaCards(item: BlackboxItem, pc: ThisPc, when: (iso: string) => string, zoneName: string, session?: SessionState): AreaCard[] {
   const db = techCards(item, pc, when);
   const pick = (id: 'sql' | 'redis' | 'mongo', title: string): AreaCard => {
-    const base = databaseCard(id, title, db.find((c) => c.id === id), item, pc);
+    const { off, ...plain } = databaseCard(id, title, db.find((c) => c.id === id), item, pc);
+    const base: AreaCard = plain;
     const state = session?.db?.[id];
     if (state === 'untested') return { ...base, tone: 'idle', word: DETAIL.unchecked, note: id === 'sql' ? DETAIL.uncheckedSql : DETAIL.uncheckedDb };
     if (state === 'noaccess' || id === 'sql' && item.thisPc && pc.sqlState === 'needs-grant') {
       const notFound = pc.sqlReason === 'login' && !pc.sqlShowGrant;
       return { ...base, tone: 'bad', word: notFound ? DETAIL.noLogin : T.noAccess, note: notFound ? DETAIL.noLoginLine : sqlNoAccessLine(item.thisPc ? pc.sqlReason : undefined, sqlSignInView(pc, item.thisPc, session).login) };
     }
-    if (state !== 'ok' && base.tone !== 'good') return base;
+    if (state !== 'ok' && base.tone !== 'good') return off ? { ...base, off } : base;
     const profile = item.thisPc ? pc.settings?.[id]?.profile : undefined;
     const text = profile === 'everything' ? DETAIL.extraRead : profile === 'deep' ? DETAIL.queryRead : profile === 'custom' ? DETAIL.customRead : T.readBasic;
     const login = id === 'sql' ? sqlMethodLead(sqlSignInView(pc, item.thisPc, session).windows) : '';
     return { ...base, tone: 'good', word: T.recorderOn, note: login + text };
   };
   let recorder = recorderCard(item, when);
-  if (item.thisPc && session?.paused) recorder = { ...recorder, tone: 'bad', word: DETAIL.pausedWord, note: DETAIL.paused };
+  // Paused by the person is calm, not a problem: grey, not counted (DEV-12). Stopped by a problem stays red.
+  if (item.thisPc && session?.paused) recorder = { ...recorder, tone: 'idle', word: DETAIL.pausedWord, note: DETAIL.paused, off: 'off' };
   else if (item.thisPc && session?.room) recorder = { ...recorder, tone: 'bad', word: T.recorderStopped, note: DETAIL.room };
   else if (item.thisPc && pc.installed && pc.scanned && !pc.running && item.state.state === 'stopped') recorder = { ...recorder, tone: 'bad', word: DETAIL.serviceWord, note: DETAIL.service };
   const cards = [recorder, pick('sql', BBS_TEXT.sqlTitle), pick('redis', BBS_TEXT.redisTitle), pick('mongo', BBS_TEXT.mongoTitle), diskCard(item, pc), gapsCard(item), filesCard(item), tzCard(zoneName)];
@@ -119,13 +126,16 @@ export const needsYou = (c: TechCard): boolean => (c.tone === 'bad' || c.tone ==
 export interface Headline { tone: Tone; text: string; sub: string }
 
 /** The one-line headline over the cards. The sub line is always present (maybe empty) so the cards never move. */
-export function headlineOf(cards: readonly TechCard[], item: BlackboxItem, last = ''): Headline {
+export function headlineOf(cards: readonly AreaCard[], item: BlackboxItem, last = ''): Headline {
   const rec = cards.find((c) => c.id === 'recorder');
   const need = cards.filter(needsYou);
   const others = need.filter((c) => c.id !== 'recorder').map((c) => c.title);
+  const paused = rec?.word === DETAIL.pausedWord;
+  if (paused && !others.length) return { tone: 'idle', text: DETAIL.pausedHeadline, sub: DETAIL.pausedHint };
   if (rec && rec.tone !== 'good') {
-    const text = rec.word === DETAIL.pausedWord ? DETAIL.pausedHeadline : item.state.state === 'disk-low' ? T.headDisk : item.state.state === 'running-late' ? T.headLate : T.headStopped;
-    return { tone: rec.tone, text, sub: others.length ? T.headAlso(others) : '' };
+    const text = paused ? DETAIL.pausedHeadline : item.state.state === 'disk-low' ? T.headDisk : item.state.state === 'running-late' ? T.headLate : T.headStopped;
+    const tone: Tone = paused ? need.some((c) => c.tone === 'bad') ? 'bad' : 'warn' : rec.tone;
+    return { tone, text, sub: others.length ? (paused ? DETAIL.pausedLead : '') + T.headAlso(others) : '' };
   }
   if (need.length) {
     const tone: Tone = need.some((c) => c.tone === 'bad') ? 'bad' : 'warn';
@@ -134,18 +144,21 @@ export function headlineOf(cards: readonly TechCard[], item: BlackboxItem, last 
   }
   const untested = cards.filter((c) => c.word === DETAIL.unchecked).map((c) => c.id === 'sql' ? 'SQL' : c.title);
   if (untested.length) return { tone: 'idle', text: DETAIL.uncheckedHeadline(untested.length > 1 ? untested.slice(0, -1).join(', ') + ' and ' + untested.at(-1) : untested[0]), sub: DETAIL.uncheckedHint };
-  return { tone: 'good', text: T.headFine, sub: last ? T.lastRead(last) : '' };
+  const optional = cards.filter((c) => c.id !== 'recorder' && isOff(c)).map((c) => c.title);
+  return { tone: 'good', text: T.headFine, sub: [last ? T.lastRead(last) : '', optional.length ? T.headOptional(optional) : ''].filter(Boolean).join(' ') };
 }
 
 export function statusRow(cards: readonly AreaCard[], item: BlackboxItem, last: string) {
   const rec = cards[0];
   const on = rec.word === T.recorderOn || rec.word === T.recorderLate;
+  const paused = rec.word === DETAIL.pausedWord;
   const needs = cards.filter((c) => c.id !== 'recorder' && needsYou(c));
   const names = needs.map((c) => c.title.replace(' Server', ''));
-  const word = !on ? rec.word === DETAIL.pausedWord ? DETAIL.pausedRow : T.rowStopped
-    : names.length === 1 ? T.rowOne(names[0]) : names.length === 2 ? T.rowTwo(names[0], names[1])
+  const needWord = names.length === 1 ? T.rowOne(names[0]) : names.length === 2 ? T.rowTwo(names[0], names[1])
     : names.length > 2 ? T.rowMany(names[0], names.length - 1) : T.rowFine;
-  const tone: Tone = !on || needs.some((c) => c.tone === 'bad') ? 'bad' : needs.length ? 'warn' : 'good';
+  // Paused by the person is grey and names whatever else needs them; stopped by a problem is red.
+  const word = on ? needWord : paused ? DETAIL.pausedRow + (needs.length ? '. ' + needWord : '') : T.rowStopped;
+  const tone: Tone = !on && !paused || needs.some((c) => c.tone === 'bad') ? 'bad' : needs.length ? 'warn' : paused ? 'idle' : 'good';
   const reading = on && last ? T.lastRead(last) : rec.note;
   const f = item.facts;
   const storage = f?.bytes != null && f.maxGB ? T.storage(shownBytes(f.bytes).replace(/\.0+(?= )/, ''), `${f.maxGB} GB`) : '';

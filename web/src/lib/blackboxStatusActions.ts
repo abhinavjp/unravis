@@ -4,7 +4,7 @@ import { button, screenFor, type Mode, type Next, type Result } from './blackbox
 import { GUIDE } from './copy/blackboxGuideCopy';
 import { DETAIL as T } from './copy/blackboxDetailCopy';
 import { BBA_TEXT as A } from './copy/blackboxAreasCopy';
-import { adminNote } from './blackboxWhole';
+import { adminNote, adminRequest } from './blackboxWhole';
 
 export const folderOf = (item: BlackboxItem, pc: ThisPc) => item.thisPc && (pc.settings?.folder || pc.folder) || (item.kind !== 'url' ? item.location : '');
 
@@ -35,6 +35,8 @@ export async function diskResult(item: BlackboxItem, pc: ThisPc, at: () => strin
 }
 
 export function noteFor(name: string, cards: AreaCard[], scripts?: HelpScripts): string {
+  // Something off by choice on another server is asked for, not reported as a problem (DEV-12).
+  if (cards.length === 1 && cards[0].off === 'off' && cards[0].id !== 'recorder') return adminRequest(name, cards[0].title);
   return adminNote(name, cards.map((card) => {
     const script = card.id === 'sql' && (card.word === A.noAccess || card.word === T.noLogin) ? scripts?.sql
       : (card.id === 'redis' || card.id === 'mongo') && card.access === 'denied' ? scripts?.[card.id]

@@ -17,7 +17,7 @@
 <ul class="grid" aria-label={T.areas}>
   {#each cards as card (card.id)}
     <li data-card={card.id}>
-      <button type="button" class="card" class:bad={card.tone === 'bad'} class:warn={card.tone === 'warn'}
+      <button type="button" class="card" class:bad={card.tone === 'bad'} class:warn={card.tone === 'warn'} class:off={!!card.off}
         data-act="goto" data-to="detail" data-id={card.id} data-key={'card:' + card.id} onclick={() => onOpen(card.id)}>
         <span class="card-top"><span>{card.title}</span><span class="chev"><Icon kind="chev" /></span></span>
         <Chip tone={card.tone} word={card.word} card />
@@ -42,6 +42,7 @@
   .card:hover { border-color: var(--control-line); }
   .card:focus-visible { outline-color: var(--text); }
   .card.bad, .card.warn { border-color: var(--problem); box-shadow: inset 4px 0 0 var(--problem); background: color-mix(in srgb, var(--problem) 9%, var(--surface)); padding-left: calc(var(--space-3) + 4px); }
+  .card.off { border-style: dashed; background: transparent; }
   .card.bad { --problem: var(--bad); } .card.warn { --problem: var(--warn); }
   .card-top { display: flex; align-items: center; gap: var(--space-2); color: var(--text); font-size: 14px; font-weight: 600; }
   .card-line { font-size: 12px; line-height: 1.4; color: var(--text-2); display: -webkit-box; -webkit-line-clamp: 4; line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; align-self: start; }

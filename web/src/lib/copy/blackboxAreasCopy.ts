@@ -69,8 +69,15 @@ export const BBA_TEXT = {
   stopQuestion: 'Stop recording on this PC? Nothing is deleted.',
   stopYes: 'Yes, stop',
   unavailable: 'Nothing was read yet.',
-  sqlNotRecording: 'Not recording',
-  sqlSetupUnknown: 'Found on this PC, not recorded yet.',
+  // Off by choice or never set up is not a problem (DEV-12): grey, one plain reason, nothing counted.
+  off: chip('off'),
+  sqlOffThisPc: 'Optional. You have not turned this on.',
+  sqlOffOther: 'Optional. Not turned on at this server.',
+  sqlOffSayThisPc: 'SQL Server is on this PC. Recording it is optional and you have not turned it on. Nothing is broken.',
+  sqlOffSayOther: 'This Blackbox is not recording SQL Server. Recording it is optional. Nothing is broken.',
+  stateNotSetUp: 'Not set up',
+  headOptional: (names: readonly string[]): string => 'Not in use (optional): ' + names.join(', ') + '.',
+  copyRequest: 'Copy a request for the server admin',
   sqlNeedsAccess: 'The login cannot read the health numbers.',
   notSetUp: 'Not set up',
   notFoundHere: (local: boolean): string => local ? 'Not found on this PC. Set it up only if you use it.' : 'Not found on this server.',
@@ -106,6 +113,7 @@ export function blackboxAreasCopyEntries(): LintEntry[] {
       : id === 'rowTwo' ? T.rowTwo('SQL', 'Redis')
       : id === 'rowMany' ? T.rowMany('SQL', 2)
       : id === 'notFoundHere' ? T.notFoundHere(true)
+      : id === 'headOptional' ? T.headOptional(['SQL Server', 'Redis'])
       : T.headAlso(['Redis', 'MongoDB']);
     return { id: 'areas.' + id, text };
   });

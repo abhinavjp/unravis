@@ -316,4 +316,4 @@ export function statusRun(host: StatusHost, session: SessionState) {
   return { state, drafts, guide, editGuide, clear, edited, setProblem, submit, check, perform, get mutation() { return mutation; } };
 }
 
-const weight = (c: AreaCard) => c.id === 'recorder' ? 3 : c.id === 'disk' && c.tone === 'bad' ? 2 : c.tone === 'bad' ? 1 : 0;
+const weight = (c: AreaCard) => c.tone === 'idle' ? -1 : c.id === 'recorder' ? 3 : c.id === 'disk' && c.tone === 'bad' ? 2 : c.tone === 'bad' ? 1 : 0;

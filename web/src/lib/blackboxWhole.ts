@@ -132,3 +132,8 @@ export function offersWhole(c: TechCard): c is TechCard & { id: WholeKind } {
 export function adminNote(server: string, cards: readonly { title: string; note: string }[]): string {
   return [T.noteGreeting, '', T.noteIntro(server), ...cards.map((c) => T.noteLine(c.title, c.note)), '', T.noteThanks].join('\n');
 }
+
+/** The request for something that is off by choice on another server: nothing is broken, so it asks instead of reporting. */
+export function adminRequest(server: string, area: string): string {
+  return [T.noteGreeting, '', T.requestIntro(server, area), T.requestAsk, '', T.noteThanks].join('\n');
+}

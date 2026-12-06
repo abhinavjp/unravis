@@ -60,6 +60,8 @@ export function statusFacts(card: AreaCard, item: BlackboxItem, pc: ThisPc, mode
   const n = (value?: number) => value?.toLocaleString('en-US');
   const longest = f?.longestGapSeconds;
   const duration = longest === undefined ? undefined : longest >= 3600 ? `${Number((longest / 3600).toFixed(1))} hours` : longest >= 60 ? `${Number((longest / 60).toFixed(1))} minutes` : `${longest} seconds`;
+  // Off by choice or never set up: one fact, the state, and nothing else to read (DEV-12).
+  if (card.off && card.id !== 'recorder') return [[L.state, card.off === 'setup' ? A.stateNotSetUp : A.off]];
   const state = rec === 'on' ? A.recorderOn : rec === 'paused' ? T.pausedWord : rec === 'disk' ? T.stoppedDisk : rec === 'service' ? T.stoppedService : card.word;
   let pairs: [string, string | undefined][];
   switch (card.id) {
@@ -86,7 +88,7 @@ export function statusFacts(card: AreaCard, item: BlackboxItem, pc: ThisPc, mode
 
 export function detailButtons(card: AreaCard, item: BlackboxItem, pc: ThisPc, mode: Mode, recorder: RecorderMode, guided: boolean, next?: Next): Button[] {
   const { id } = card;
-  if (!item.thisPc) return [adminButton];
+  if (!item.thisPc) return [card.off === 'off' && id !== 'recorder' ? button('admin', A.copyRequest) : adminButton];
   if (next?.state === 'ok' && isDatabase(id)) return [wholeButton(id), button('done', T.done, 'primary')];
   if (id === 'tz') return [button('sub:tz', T.changeZone, 'primary', screenFor(id, 'sub:tz', 'tz'))];
   if (id === 'files' || id === 'disk') {
@@ -97,7 +99,7 @@ export function detailButtons(card: AreaCard, item: BlackboxItem, pc: ThisPc, mo
   if (id === 'recorder' && pc.installed) {
     const actions = [button('snap', A.snapshot, 'quiet')];
     if (recorder === 'on') actions.push(button('stop', A.stop, 'danger'));
-    else if (recorder !== 'service' && recorder !== 'unknown') actions.push(button('start-rec', A.start, 'primary'));
+    else if (recorder !== 'service' && recorder !== 'unknown') actions.push(button('start-rec', A.start, recorder === 'paused' ? undefined : 'primary'));
     return actions;
   }
   if (!isDatabase(id) || !pc.installed || guided) return [];
@@ -110,20 +112,21 @@ export function detailButtons(card: AreaCard, item: BlackboxItem, pc: ThisPc, mo
   if (mode === 'saved') return [setup(T.change, 'quiet'), check('primary'), ...update];
   if (mode === 'grant') return [check('quiet'), wholeButton(id), button('sub:sql-grant', card.word === T.noLogin ? T.login : T.grant, 'primary', screenFor(id, 'sub:sql-grant', 'sql-grant'))];
   if (mode === 'address' || mode === 'signin') return [check('quiet'), wholeButton(id), setup(mode === 'address' ? T.changeAddress : T.changeSignIn, 'primary')];
-  return [setup(id === 'sql' ? T.sqlSetup : T.dbSetup(card.title), 'primary')];
+  // Optional and not turned on: a quiet button, never the one filled button (DEV-12).
+  return [setup(id === 'sql' ? T.sqlSetup : T.dbSetup(card.title), card.off ? undefined : 'primary')];
 }
 
 export function detailSay(card: AreaCard, item: BlackboxItem, pc: ThisPc, mode: Mode, rec: RecorderMode): string {
-  if (card.id === 'recorder') return rec === 'paused' ? card.note : rec === 'room' ? T.room : rec === 'service' ? T.service : card.tone === 'good' ? '' : card.note;
+  if (card.id === 'recorder') return rec === 'paused' ? T.pausedSay : rec === 'room' ? T.room : rec === 'service' ? T.service : card.tone === 'good' ? '' : card.note;
   const floor = (item.thisPc ? pc.settings?.minFreePercent : undefined) ?? item.facts?.minFreePercent;
   if (card.id === 'disk' && floor !== undefined) {
     if (card.tone === 'bad') return T.diskStopped(floor, /^([a-z]):/i.exec(pc.settings?.folder ?? (item.kind === 'url' ? '' : item.location))?.[1] ?? '');
     if (card.tone === 'warn') return T.diskWarn(floor);
   }
   if (mode === 'saved') return card.id === 'sql' ? T.uncheckedSql : T.uncheckedDb;
+  if (card.off === 'off') return card.id === 'sql' ? item.thisPc ? A.sqlOffSayThisPc : A.sqlOffSayOther : card.note;
   if ((card.id === 'redis' || card.id === 'mongo') && mode === 'setup') return item.thisPc && card.word !== A.notSetUp ? T.notReported(card.title) : T.notFound(item.thisPc);
   if ((card.id === 'redis' || card.id === 'mongo') && card.word === A.noAnswer && item.thisPc) return card.note + ' ' + T.noAnswerMore(card.title);
-  if (card.id === 'sql' && card.note === A.sqlSetupUnknown) return card.note + (item.thisPc ? ' ' + T.sqlStart : '');
   if (card.id === 'sql' && mode === 'setup' && card.word === S.sqlStopped) return card.note;
   return card.tone === 'warn' || card.tone === 'bad' || card.help ? card.note : '';
 }
