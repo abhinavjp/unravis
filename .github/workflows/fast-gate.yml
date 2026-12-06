@@ -373,6 +373,7 @@ jobs:
           node tools/ci/test-compare-e2e.mjs
           node tools/ci/test-backlog-ids.mjs
           node tools/factory/test-factory.mjs
+          node tools/factory/test-profiles.mjs
           node tools/ci/test-backlog-reach.mjs
           node tools/ci/test-button-coverage.mjs
           node tools/ci/test-check-parity-answer.mjs
