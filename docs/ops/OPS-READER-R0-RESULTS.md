@@ -66,6 +66,10 @@ Verdict: **works.**
 
 Verdict: **partly proven; the SYSTEM leg needs one elevated run.**
 
+## Found in R1: a crashed helper under background I/O can hold its slot for a while
+
+A helper that runs in background mode (`PROCESS_MODE_BACKGROUND_BEGIN`) and then dies on the commit limit can take 4 to 15 seconds or more to be torn down. Its reader slot (a named mutex) is released only then. In the guard test the helper is waited on for at most 20 s and then killed, and the test only asserts that the allocation never succeeded. Effect for the reader: after an out-of-memory kill, the next call may answer `busy` (INCOMPLETE, exit 7) for a few seconds. That is the safe answer and needs no code change.
+
 ## What this means for R1 to R4
 
 - R1: parent watch; process-background mode; job object with a commit limit and `debug.SetMemoryLimit` below it; two `Global\` mutexes; `CreateFile` share-flag opener; exit-code mapping above.
