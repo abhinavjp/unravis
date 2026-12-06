@@ -23,7 +23,7 @@ func TestWithDefaultsFillsEveryZeroField(t *testing.T) {
 	if got != want {
 		t.Fatalf("defaults = %+v, want %+v", got, want)
 	}
-	if uint64(got.GCSoftBytes) >= got.MemoryBytes {
+	if uint64(got.GCSoftBytes) >= got.MemoryBytes { //nolint:gosec // G115: test values are small positive limits
 		t.Fatal("GC soft limit must be below the job wall")
 	}
 }
@@ -37,7 +37,7 @@ func TestWithDefaultsKeepsGivenValues(t *testing.T) {
 
 func TestWithDefaultsKeepsGCBelowASmallWall(t *testing.T) {
 	got := Limits{MemoryBytes: 128 << 20}.WithDefaults()
-	if uint64(got.GCSoftBytes) >= got.MemoryBytes {
+	if uint64(got.GCSoftBytes) >= got.MemoryBytes { //nolint:gosec // G115: test values are small positive limits
 		t.Fatalf("GC limit %d is not below wall %d", got.GCSoftBytes, got.MemoryBytes)
 	}
 	if err := got.validate(); err != nil {

@@ -59,7 +59,7 @@ func chain(t *testing.T, n int) (string, string) {
 
 func lines(t *testing.T, path string) []string {
 	t.Helper()
-	b, err := os.ReadFile(path)
+	b, err := os.ReadFile(path) //nolint:gosec // G304: test reads its own temp file and re-runs its own test binary
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -254,7 +254,7 @@ func TestTwoProcessesGiveOneChain(t *testing.T) {
 	var cmds []*exec.Cmd
 	var outs []*bytes.Buffer
 	for i := 0; i < 2; i++ {
-		cmd := exec.Command(os.Args[0], "-test.run=^TestHelperAppendProcess$")
+		cmd := exec.Command(os.Args[0], "-test.run=^TestHelperAppendProcess$") //nolint:gosec // G204: test reads its own temp file and re-runs its own test binary
 		cmd.Env = append(os.Environ(), "AUDITLOG_TEST_DIR="+dir)
 		out := &bytes.Buffer{}
 		cmd.Stdout, cmd.Stderr = out, out
@@ -279,7 +279,7 @@ func TestFailedWriteLeavesAVerifiableChain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	before, _ := os.ReadFile(path)
+	before, _ := os.ReadFile(path) //nolint:gosec // G304: test reads its own temp file and re-runs its own test binary
 	boom := errors.New("disk full")
 	hooks := map[string]func(){
 		"half a line written": func() {
@@ -295,7 +295,7 @@ func TestFailedWriteLeavesAVerifiableChain(t *testing.T) {
 		if !errors.Is(err, boom) {
 			t.Errorf("%s: err = %v, want the write error", name, err)
 		}
-		after, _ := os.ReadFile(path)
+		after, _ := os.ReadFile(path) //nolint:gosec // G304: test touches its own temp folder
 		if !bytes.Equal(before, after) {
 			t.Errorf("%s: partial bytes were left in the file", name)
 		}
@@ -395,7 +395,7 @@ func TestAppendScrubsFreeText(t *testing.T) {
 	if err := l.Append(r); err != nil {
 		t.Fatal(err)
 	}
-	raw, _ := os.ReadFile(filepath.Join(dir, dayName(day1)))
+	raw, _ := os.ReadFile(filepath.Join(dir, dayName(day1))) //nolint:gosec // G304: test touches its own temp folder
 	for _, s := range []string{"Zx9PlantedSecret77", "FlagSecret88", "UrlSecret99", "ImageSecret55", "GuardSecret66"} {
 		if bytes.Contains(raw, []byte(s)) {
 			t.Errorf("%s was written to the log", s)
@@ -499,20 +499,20 @@ func TestRetentionDeletesOldDaysAndTheRestStillVerifies(t *testing.T) {
 	}
 
 	// Without the anchor the cut start is reported, not accepted.
-	saved, _ := os.ReadFile(filepath.Join(dir, anchorName))
+	saved, _ := os.ReadFile(filepath.Join(dir, anchorName)) //nolint:gosec // G304: test touches its own temp folder
 	if err := os.Remove(filepath.Join(dir, anchorName)); err != nil {
 		t.Fatal(err)
 	}
 	wantBroken(t, dir, 1)
 	wantOpenRefuses(t, dir)
 	// A wrong anchor too.
-	if err := os.WriteFile(filepath.Join(dir, anchorName), bytes.Replace(saved, []byte(`"seq":2`), []byte(`"seq":9`), 1), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, anchorName), bytes.Replace(saved, []byte(`"seq":2`), []byte(`"seq":9`), 1), 0o600); err != nil { //nolint:gosec // G703: test touches its own temp folder
 		t.Fatal(err)
 	}
 	wantBroken(t, dir, 1)
 	wantOpenRefuses(t, dir)
 	// And a day file taken out by hand from the middle of what is left.
-	if err := os.WriteFile(filepath.Join(dir, anchorName), saved, 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, anchorName), saved, 0o600); err != nil { //nolint:gosec // G703: test touches its own temp folder
 		t.Fatal(err)
 	}
 	if n, err := Verify(dir); n != 4 || err != nil {
@@ -586,7 +586,7 @@ func TestDefaultDirIsFixed(t *testing.T) {
 		if strings.HasSuffix(f, "_test.go") {
 			continue
 		}
-		src, _ := os.ReadFile(f)
+		src, _ := os.ReadFile(f) //nolint:gosec // G304: fixed paths of this reader or its own test temp folder
 		for _, bad := range []string{"Getenv", "LookupEnv", "ExpandEnv", "os.Environ", `"flag"`, "os.Args"} {
 			if bytes.Contains(src, []byte(bad)) {
 				t.Errorf("%s uses %s", f, bad)
@@ -627,7 +627,7 @@ func retentionRun(t *testing.T, n, failFrom int, failOn string, crash bool) (dir
 			}
 			return errors.New("the file is held by another program")
 		}
-		return os.Remove(p)
+		return os.Remove(p) //nolint:gosec // G703: fixed paths of this reader or its own test temp folder
 	}
 	t.Cleanup(func() { removeFile = old })
 	for d := 0; d < n; d++ {
@@ -830,13 +830,13 @@ func TestOpenOfALargeLogIsCheapAndVerifyDirStillFindsAFlippedByte(t *testing.T) 
 		t.Fatalf("VerifyDir = %d, %v, want %d", got, err, n+1)
 	}
 	// One flipped byte in the middle: the full check names the line; Open (cheap by design) does not look there.
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) //nolint:gosec // G304: fixed paths of this reader or its own test temp folder
 	if err != nil {
 		t.Fatal(err)
 	}
 	mid := bytes.Index(raw[len(raw)/2:], []byte("blackbox")) + len(raw)/2
 	raw[mid]++
-	if err := os.WriteFile(path, raw, 0o600); err != nil {
+	if err := os.WriteFile(path, raw, 0o600); err != nil { //nolint:gosec // G703: fixed paths of this reader or its own test temp folder
 		t.Fatal(err)
 	}
 	got, err := VerifyDir(dir)
@@ -918,7 +918,7 @@ func TestRefusedLineStoresAtMost256BytesOfArguments(t *testing.T) {
 
 func TestTornLastLineIsNeverWrittenAndTheNextAppendRemovesIt(t *testing.T) {
 	dir, path := chain(t, 3)
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0o600)
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0o600) //nolint:gosec // G304: fixed paths of this reader or its own test temp folder
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -940,7 +940,7 @@ func TestTornLastLineIsNeverWrittenAndTheNextAppendRemovesIt(t *testing.T) {
 	if err := l.Append(rec(4)); err != nil {
 		t.Fatal(err)
 	}
-	raw, _ := os.ReadFile(path)
+	raw, _ := os.ReadFile(path) //nolint:gosec // G304: fixed paths of this reader or its own test temp folder
 	if bytes.Contains(raw, []byte(`"ve{`)) || !bytes.HasSuffix(raw, []byte("\n")) || bytes.Count(raw, []byte("\n")) != 4 {
 		t.Errorf("the torn bytes are still in the file: %q", raw[len(raw)-200:])
 	}
@@ -954,7 +954,7 @@ func TestTornLastLineIsNeverWrittenAndTheNextAppendRemovesIt(t *testing.T) {
 
 func TestTornLineBeforeANewDayIsCutOffBeforeTheRotation(t *testing.T) {
 	dir, path := chain(t, 2)
-	f, _ := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0o600)
+	f, _ := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0o600) //nolint:gosec // G304: fixed paths of this reader or its own test temp folder
 	_, _ = f.WriteString(`{"seq":3,"ti`)
 	_ = f.Close()
 	l, err := Open(dir)
@@ -1035,7 +1035,7 @@ func TestAuditlogNeverUsesTheSharedRootOrANamedMutex(t *testing.T) {
 		if strings.HasSuffix(f, "_test.go") {
 			continue
 		}
-		src, _ := os.ReadFile(f)
+		src, _ := os.ReadFile(f) //nolint:gosec // G304: fixed paths of this reader or its own test temp folder
 		for _, line := range strings.Split(string(src), "\n") {
 			if strings.HasPrefix(strings.TrimSpace(line), "//") {
 				continue

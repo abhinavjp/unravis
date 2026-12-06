@@ -168,7 +168,7 @@ func readOpsAudit(t *testing.T, dir string) []auditlog.Record {
 	sort.Strings(names)
 	var out []auditlog.Record
 	for _, n := range names {
-		b, err := os.ReadFile(filepath.Join(dir, n))
+		b, err := os.ReadFile(filepath.Join(dir, n)) //nolint:gosec // G304: fixed paths of this reader or its own test temp folder
 		if err != nil {
 			t.Fatal(err)
 		}

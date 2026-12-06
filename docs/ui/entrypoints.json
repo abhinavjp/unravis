@@ -252,6 +252,7 @@
   "cliCommands": {
     "app start": {"cli":"app start"},
     "app status": {"cli":"app status"},
+    "ops version": {"cli":"ops version"},
     "app stop": {"cli":"app stop"},
     "audit activity": {"cli":"audit activity"},
     "audit breakdown": {"cli":"audit breakdown"},

@@ -83,7 +83,7 @@ func (l Limits) WithDefaults() Limits {
 	if l.GCSoftBytes == 0 {
 		l.GCSoftBytes = DefaultGCSoftBytes
 		if uint64(l.GCSoftBytes) >= l.MemoryBytes {
-			l.GCSoftBytes = int64(l.MemoryBytes / 4 * 3)
+			l.GCSoftBytes = int64(l.MemoryBytes / 4 * 3) //nolint:gosec // G115: a quarter of a small byte limit always fits in int64
 		}
 	}
 	if l.MaxReaders == 0 {

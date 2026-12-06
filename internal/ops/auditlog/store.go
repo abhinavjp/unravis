@@ -292,7 +292,7 @@ func readTail(path string) (tailLines, error) {
 	if len(buf) == 0 {
 		return tl, nil
 	}
-	if n, err := f.ReadAt(buf, start); err != nil && !(errors.Is(err, io.EOF) && n == len(buf)) {
+	if n, err := f.ReadAt(buf, start); err != nil && (!errors.Is(err, io.EOF) || n != len(buf)) {
 		return tl, err
 	}
 	end := bytes.LastIndexByte(buf, '\n')
