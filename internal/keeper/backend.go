@@ -91,6 +91,7 @@ func (b *Backend) Register(s *Server) {
 	s.Handle(OpSecretHandover, classWrite, storeTimeout, b.secretHandover)
 	s.Handle(OpSecretHandoverTake, classWrite, storeTimeout, b.secretHandoverTake)
 	s.Handle(OpSecretHandoverRevoke, classWrite, storeTimeout, b.secretHandoverRevoke)
+	s.Handle(OpMongoHandover, classWrite, storeTimeout, b.mongoHandover)
 	s.Handle(OpSQLHealth, classReach, runTimeout, b.sqlHealth)
 	s.Handle(OpSQLLane, classReach, dbhealth.LaneRunTimeout, b.sqlLane)
 

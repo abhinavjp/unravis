@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"strings"
 	"unicode/utf8"
+
+	"api-audit-explorer/internal/audit"
 )
 
 // The typed-secret hand-over: the same one-time, in-memory, elevated-only, same-session hand-over as the SQL one (handover.go), for a
@@ -131,4 +133,47 @@ func (b *Backend) secretHandoverRevoke(_ context.Context, c *Call) (any, error) 
 		b.secretHandovers().revoke(a.ID, session, c.Caller.SID)
 	}
 	return map[string]bool{"ok": true}, nil
+}
+
+var errMongoHandoverNoLogin = &WireError{Code: CodeInvalid, Message: "This saved MongoDB link has no stored sign-in the Blackbox can use. Enter the sign-in details instead."}
+
+// mongoHandover keeps the stored sign-in of a saved MongoDB link for the Blackbox helper and answers with the one-time id only. The
+// password is read here, inside the keeper, and never leaves it except through secret.handover.take. The audit Record is the kind word.
+func (b *Backend) mongoHandover(_ context.Context, c *Call) (any, error) {
+	var a IDArgs
+	if err := c.Decode(&a); err != nil {
+		return nil, err
+	}
+	c.Record = "mongo"
+	session, ok := handoverSession(c)
+	if !ok {
+		return nil, &WireError{Code: CodeRefused, Message: "The key keeper could not tell which Windows session is asking."}
+	}
+	rec, err := describeMongo(b.Mongo, a.ID) // an unknown id answers as it does for mongo.describe
+	if err != nil {
+		return nil, err
+	}
+	if !rec.HasCredentials {
+		return nil, errMongoHandoverNoLogin
+	}
+	in, err := b.mongoResolve(audit.ConnectionInput{
+		URI: rec.URI, Username: rec.Username, AuthSource: rec.AuthSource, TLSMode: rec.TLSMode, CACertificate: rec.CACertificate,
+		SavedConnectionID: rec.ID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	pw := in.Password
+	if in.Username == "" || in.Username != rec.Username || pw == "" || len(pw) > maxMongoPassword || !okSecretUser("mongo", in.Username) {
+		return nil, errMongoHandoverNoLogin
+	}
+	doc, err := json.Marshal(secretDoc{V: secretDocVersion, Kind: "mongo", User: in.Username, Password: pw}) //nolint:gosec // sealed before it is stored
+	if err != nil {
+		return nil, &WireError{Code: CodeInternal, Message: "The sign-in details could not be prepared for the Blackbox."}
+	}
+	id, err := b.secretHandovers().put(session, c.Caller.SID, "mongo", doc)
+	if err != nil {
+		return nil, err
+	}
+	return HandoverTicket{ID: id}, nil
 }

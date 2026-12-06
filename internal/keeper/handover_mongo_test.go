@@ -1,0 +1,124 @@
+package keeper
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"api-audit-explorer/internal/audit"
+	"api-audit-explorer/internal/sqlconn"
+)
+
+const (
+	savedMongoUser   = "saved-reader@corp"
+	savedMongoSecret = "Kd4!mongo-saved-SECRET" //nolint:gosec // test value, not a real credential
+)
+
+// saveMongo saves a link in the keeper with a stored password (withLogin) or with none.
+func (h *harness) saveMongo(withLogin bool) string {
+	h.t.Helper()
+	in := audit.ConnectionInput{URI: "mongodb://mongo01.example.test:27017", AuthSource: "admin", TLSMode: "system"}
+	if withLogin {
+		in.Username, in.Password = savedMongoUser, savedMongoSecret
+	}
+	rec, err := NewMongoStore(h.client).Remember("saved", in, "events", withLogin)
+	if err != nil || rec.ID == "" {
+		h.t.Fatalf("save mongo: %+v %v", rec, err)
+	}
+	return rec.ID
+}
+
+func (h *harness) noSavedMongoSecret() {
+	h.t.Helper()
+	for _, s := range []string{savedMongoSecret, savedMongoUser} {
+		if strings.Contains(h.log.String(), s) {
+			h.t.Fatal("the audit log holds a saved MongoDB sign-in value")
+		}
+	}
+}
+
+func TestMongoHandoverSavedGivesTicketOnlyAndIsTakenOnce(t *testing.T) {
+	h := newHarness(t, nil)
+	id := h.saveMongo(true)
+	ho, err := NewMongoStore(h.client).HandoverSaved(context.Background(), id)
+	if err != nil || len(ho.ID) != 32 {
+		t.Fatalf("hand-over: %+v %v", ho, err)
+	}
+	raw, _ := json.Marshal(ho)
+	if strings.Contains(string(raw), savedMongoSecret) || strings.Contains(string(raw), savedMongoUser) {
+		t.Fatalf("the answer holds the sign-in: %s", raw)
+	}
+	h.noSavedMongoSecret()
+	helper := h.helperClient("S-1-5-21-1000-1000-1000-500", 1)
+	d, err := secretTakeAs(helper, ho.ID)
+	if err != nil || d.V != 1 || d.Kind != "mongo" || d.User != savedMongoUser || d.Password != savedMongoSecret {
+		t.Fatalf("the helper did not get the saved sign-in: %+v %v", d, err)
+	}
+	if _, err := secretTakeAs(helper, ho.ID); !isRefused(err) {
+		t.Fatalf("a second take must be refused: %v", err)
+	}
+	h.noSavedMongoSecret()
+	if got := h.backend.secretHandovers().held(); got != 0 {
+		t.Fatalf("the keeper still holds %d", got)
+	}
+}
+
+func TestMongoHandoverSavedRefusesNoCredentialsAndUnknown(t *testing.T) {
+	h := newHarness(t, nil)
+	s := NewMongoStore(h.client)
+	if _, err := s.HandoverSaved(context.Background(), h.saveMongo(false)); err == nil {
+		t.Fatal("a record with no credentials must be refused")
+	}
+	_, errUnknown := s.HandoverSaved(context.Background(), "no-such-id")
+	if errUnknown == nil {
+		t.Fatal("an unknown id must be refused")
+	}
+	_, errDescribe := s.Describe("no-such-id")
+	if errDescribe == nil || errUnknown.Error() != errDescribe.Error() {
+		t.Fatalf("an unknown id must read like every other not-found: %v vs %v", errUnknown, errDescribe)
+	}
+	if got := h.backend.secretHandovers().held(); got != 0 {
+		t.Fatalf("a refusal kept %d", got)
+	}
+}
+
+func TestMongoHandoverSavedRevokedCannotBeTaken(t *testing.T) {
+	h := newHarness(t, nil)
+	ho, err := NewMongoStore(h.client).HandoverSaved(context.Background(), h.saveMongo(true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := h.client.RevokeSecretHandover(context.Background(), ho.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := secretTakeAs(h.helperClient("S-1-5-21-1000-1000-1000-500", 1), ho.ID); !isRefused(err) {
+		t.Fatalf("a revoked ticket must be refused: %v", err)
+	}
+}
+
+func TestMongoHandoverSavedIsSeparateFromSQL(t *testing.T) {
+	h := newHarness(t, nil)
+	helper := h.helperClient("S-1-5-21-1000-1000-1000-500", 1)
+	sqlHo, err := NewSQLStore(h.client).HandoverSaved(context.Background(), SQLRef{ID: h.saveSQL(sqlconn.AuthSQL).ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := secretTakeAs(helper, sqlHo.ID); !isRefused(err) {
+		t.Fatalf("a SQL ticket must not open through the secret take: %v", err)
+	}
+	mongoHo, err := NewMongoStore(h.client).HandoverSaved(context.Background(), h.saveMongo(true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := takeAs(helper, mongoHo.ID); !isRefused(err) {
+		t.Fatalf("a MongoDB ticket must not open through the SQL take: %v", err)
+	}
+	// Neither wrong take used anything up.
+	if d, err := secretTakeAs(helper, mongoHo.ID); err != nil || d.Password != savedMongoSecret {
+		t.Fatalf("the MongoDB ticket was spent by a wrong take: %v", err)
+	}
+	if d, err := takeAs(helper, sqlHo.ID); err != nil || d.Password != sqlSecret {
+		t.Fatalf("the SQL ticket was spent by a wrong take: %v", err)
+	}
+}
