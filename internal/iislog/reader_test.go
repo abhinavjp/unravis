@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 const (
@@ -381,6 +382,14 @@ func TestLayoutProbeAndEmptyFolder(t *testing.T) {
 			t.Fatalf("empty: %+v", got)
 		}
 		putLog(t, folder, dayOne, "\xef\xbb\xbf"+header+goodRow)
+		// The reader looks at a folder again when its write time changes. This test makes the file within the same clock tick as the first
+		// look at the empty folder (t.TempDir has just made it), so on a fast machine both stamps are equal and the file is only found by
+		// the periodic rescan 20 rounds later (1 run in 4 failed here, and once on CI). Rounds are 15 s apart in production, so a new file
+		// always moves the stamp; the test says so explicitly.
+		later := time.Now().Add(time.Hour)
+		if err := os.Chtimes(folder, later, later); err != nil {
+			t.Fatal(err)
+		}
 		if got := round(t, r); got.Requests != 1 || got.LinesSkipped != 0 {
 			t.Fatalf("new file: %+v", got)
 		}
