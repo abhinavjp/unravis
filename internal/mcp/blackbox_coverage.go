@@ -289,7 +289,7 @@ func bbTypeTimes(in *bbSeriesIn) map[string][]int64 {
 }
 
 // bbCoverageExtraNote explains the two optional objects every coverage item may carry.
-const bbCoverageExtraNote = "sql is the SQL rights verdict of the recorder, in fixed words: ready, too-many-rights, needs-grant, denied, not-installed or not-reported; say is a fixed sentence and source tells whether the recorder's own sql-status (this PC only) or its status page was read. A remote recorder's status page cannot tell why SQL is off, so it gives not-reported and say names the read-only check on that host. " +
+const bbCoverageExtraNote = "sql is the SQL rights verdict of the recorder, in fixed words: ready, too-many-rights, needs-grant, denied, not-installed, not-recording or not-reported; say is a fixed sentence and source tells whether the recorder's own sql-status (this PC only) or its status page was read. A remote recorder's status page cannot tell why SQL is off, so it gives not-reported and say names the read-only check on that host. " +
 	"retention says how far back the Blackbox keeps its recording: keepDays and maxGB are the recorder's limits, bytes what it holds now, earliest the oldest record (the same as retainedFrom) and targetFrom is now minus keepDays. limitedBy says why the history is not longer: age (the keep window is the limit), size (the size cap is cutting history short: older records were removed to stay under maxGB), recording-started (the recording simply began later than targetFrom) or unknown. A field the recorder did not report (an older recorder) is left out."
 
 // ---- SQL rights verdict (RC requirement R5) ----
@@ -301,6 +301,7 @@ const (
 	bbSQLNeedsGrant    = "needs-grant"
 	bbSQLDenied        = "denied"
 	bbSQLNotInstalled  = "not-installed"
+	bbSQLNotRecording  = "not-recording"
 	bbSQLNotReported   = "not-reported"
 
 	bbSQLSrcRecorder = "recorder-sql-status"
@@ -314,7 +315,8 @@ var bbSQLSay = map[string]string{
 	bbSQLTooManyRights: "The SQL login holds more rights than the recorder accepts, so SQL recording stopped. Remove the extra rights. unravis-blackbox sql-status on that host prints the exact read-only grant.",
 	bbSQLNeedsGrant:    "The SQL login is missing a right the recorder needs, so SQL is not recorded. unravis-blackbox sql-status on that host prints the exact grant for the owner to run.",
 	bbSQLDenied:        "SQL refused the recorder and it stopped asking, for a cause that is not a missing or extra right. Run unravis-blackbox sql-status on that host to see its state.",
-	bbSQLNotInstalled:  "There is no SQL recording on this Blackbox: the SQL service is not installed or SQL is not turned on.",
+	bbSQLNotInstalled:  "The SQL service is not installed on this host, so no SQL is recorded.",
+	bbSQLNotRecording:  "No SQL is being recorded now: the SQL service may be stopped, not installed or turned off. The status page cannot say which; unravis-blackbox sql-status on that host does.",
 	bbSQLNotReported:   "This recorder does not report why SQL stopped. Run unravis-blackbox sql-status --json on that host (through Salt: tools/remote -Action BlackboxSqlStatus); that read-only check does tell.",
 }
 
@@ -404,11 +406,11 @@ func bbCoverageSQL(it *BlackboxItem) *BlackboxCoverageSQL {
 	q := it.Facts.SQL
 	switch {
 	case q == nil:
-		return out(bbSQLNotInstalled, bbSQLSrcStatus, "", "", nil)
+		return out(bbSQLNotRecording, bbSQLSrcStatus, "", "", nil)
 	case q.State == "denied":
 		return out(bbSQLNotReported, bbSQLSrcStatus, "denied", "", nil)
 	case !q.Enabled:
-		return out(bbSQLNotInstalled, bbSQLSrcStatus, bbClosed(q.State, bbSQLStates), "", nil)
+		return out(bbSQLNotRecording, bbSQLSrcStatus, bbClosed(q.State, bbSQLStates), "", nil)
 	case q.State == "on" && q.LastOK != nil:
 		return out(bbSQLReady, bbSQLSrcStatus, "on", "", nil)
 	}

@@ -51,8 +51,8 @@ func TestBBCovSQLVerdictTable(t *testing.T) {
 		{"remote denied", bbCovRemoteItem(&BlackboxSQL{Enabled: true, State: "denied", Failures: 3}), "not-reported", "status-page", "", false},
 		{"remote on with lastOK", bbCovRemoteItem(&BlackboxSQL{Enabled: true, State: "on", LastOK: &bbCovLastOK}), "ready", "status-page", "", false},
 		{"remote on without lastOK", bbCovRemoteItem(&BlackboxSQL{Enabled: true, State: "on"}), "not-reported", "status-page", "", false},
-		{"remote no sql object", bbCovRemoteItem(nil), "not-installed", "status-page", "", false},
-		{"remote sql not enabled", bbCovRemoteItem(&BlackboxSQL{Enabled: false, State: "off"}), "not-installed", "status-page", "", false},
+		{"remote no sql object", bbCovRemoteItem(nil), "not-recording", "status-page", "", false},
+		{"remote sql not enabled", bbCovRemoteItem(&BlackboxSQL{Enabled: false, State: "off"}), "not-recording", "status-page", "", false},
 		{"no facts at all", &BlackboxItem{ID: bbTestID}, "not-reported", "status-page", "", false},
 	} {
 		got := bbCoverageSQL(tc.item)
@@ -82,7 +82,7 @@ func TestBBCovSQLSayWords(t *testing.T) {
 			}
 		}
 	}
-	if len(bbSQLSay) != 6 {
+	if len(bbSQLSay) != 7 {
 		t.Errorf("%d verdicts", len(bbSQLSay))
 	}
 }
@@ -176,7 +176,7 @@ func TestBBCovSQLRemoteItemsThroughTheBridge(t *testing.T) {
 		mk("bb-bbbbbbbbbbbbbbbbbbbbbbbb", "READY", false, map[string]any{"enabled": true, "state": "on", "lastOK": "2026-12-01T11:55:00Z"}),
 		mk("bb-cccccccccccccccccccccccc", "NOSQL", false, nil))
 	out := bbCallMap(t, b, "blackbox_get_coverage", json.RawMessage(`{}`))
-	for i, want := range []string{"not-reported", "ready", "not-installed"} {
+	for i, want := range []string{"not-reported", "ready", "not-recording"} {
 		sql := bbCovSQLOf(t, out, i)
 		if sql["verdict"] != want || sql["source"] != "status-page" || sql["code"] != nil || sql["failedAt"] != nil {
 			t.Errorf("item %d: %v", i, sql)
