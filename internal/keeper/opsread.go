@@ -2,8 +2,13 @@ package keeper
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io"
+	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -57,6 +62,8 @@ type OpsReadArgs struct {
 	ID    string       `json:"id"`
 	Op    string       `json:"op"`
 	Input OpsReadInput `json:"input"`
+	// ReqID is the request id the reader also writes in its own log, so the two logs can be matched. Empty: the keeper makes one.
+	ReqID string `json:"reqId,omitempty"`
 }
 
 // opsBreakdownDims are the breakdowns the reader may ask for. A breakdown by user, address, browser or UI version would list people.
@@ -79,19 +86,35 @@ func (b *Backend) opsRead(ctx context.Context, c *Call) (any, error) {
 		return nil, err
 	}
 	c.Record = a.ID
-	// Who may ask. The caller check is installed by the service (R4b-3); without it nothing is served.
-	if b.OpsCaller == nil || b.OpsCaller(c) != nil {
+	if a.ReqID == "" {
+		a.ReqID = newReqID()
+	}
+	if !okReqID(a.ReqID) {
+		return nil, errOpsInput
+	}
+	c.ReqID = a.ReqID
+	// refuse answers a bare refusal; why goes only to the keeper's own log.
+	refuse := func(reason string) (any, error) {
+		c.Reason = reason
 		return nil, errOpsRefused
 	}
+	// Who may ask. The caller check is installed by the service (R4b-3); without it nothing is served.
+	if b.OpsCaller == nil {
+		return refuse("no caller check is installed")
+	}
+	if err := b.OpsCaller(c); err != nil {
+		return refuse(err.Error())
+	}
 	if !validOpsReadOp(a.Op) {
-		return nil, errOpsRefused
+		return refuse("unknown operation")
 	}
 	rec, err := describeMongo(b.Mongo, a.ID)
 	if err != nil {
-		return nil, errOpsRefused
+		return refuse("no such saved link")
 	}
-	mark, _, ok, err := b.Policy.Lookup(rec)
+	mark, gen, ok, err := b.Policy.Lookup(rec)
 	if err != nil {
+		c.Reason = "the policy cannot be read"
 		return nil, opsPolicyWireError(err)
 	}
 	allowed := false
@@ -100,15 +123,18 @@ func (b *Backend) opsRead(ctx context.Context, c *Call) (any, error) {
 			allowed = true
 		}
 	}
-	if !ok || !allowed {
-		return nil, errOpsRefused
+	if !ok {
+		return refuse(fmt.Sprintf("the link is not marked, or was rewritten since (policy generation %d)", gen))
+	}
+	if !allowed {
+		return refuse(fmt.Sprintf("operation %s is not marked (policy generation %d)", a.Op, gen))
 	}
 	in, err := b.mongoResolve(opsConnection(rec))
 	if err != nil {
-		return nil, errOpsRefused
+		return refuse("the saved link no longer resolves")
 	}
 	if err := keeperMongoAllowed(in); err != nil {
-		return nil, errOpsRefused
+		return refuse("the link is not one the keeper may open")
 	}
 	req, err := opsReadRequest(a.Op, a.Input)
 	if err != nil {
@@ -119,10 +145,15 @@ func (b *Backend) opsRead(ctx context.Context, c *Call) (any, error) {
 	defer cancel()
 	// The login must only read. Without a check (or when it fails to run) nothing is served.
 	if b.OpsLogin == nil {
-		return nil, errOpsRefused
+		return refuse("no login check is installed")
 	}
 	if err := b.OpsLogin(ctx, in); err != nil {
-		return nil, errOpsRefused
+		return refuse("the saved login can do more than read, or cannot be checked")
+	}
+	// Fail closed: the "start" line must be on disk before anything is read.
+	if c.begin == nil || c.begin(fmt.Sprintf("op %s, policy generation %d, database %s", a.Op, gen, mark.Database)) != nil {
+		c.Reason = "the keeper log cannot be written"
+		return nil, errOpsLogUnavailable
 	}
 	repo := b.Audit.newRepo()
 	defer closeRepos([]HostedRepo{repo})
@@ -153,6 +184,21 @@ func (b *Backend) opsRead(ctx context.Context, c *Call) (any, error) {
 		return err
 	})
 	return struct{}{}, nil
+}
+
+// errOpsLogUnavailable is the answer when the keeper cannot write its own log: it does not read what it cannot record.
+var errOpsLogUnavailable = &WireError{Code: CodeUnavailable, Message: "The key keeper cannot write its log, so it does not read."}
+
+var reqIDPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{7,63}$`)
+
+func okReqID(s string) bool { return reqIDPattern.MatchString(s) }
+
+func newReqID() string {
+	var b [8]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "keeper-" + strconv.FormatInt(time.Now().UnixNano(), 36)
+	}
+	return "keeper-" + hex.EncodeToString(b[:])
 }
 
 // opsConnection is the saved link's own settings, as Resolve expects them (it fills in the stored password).
