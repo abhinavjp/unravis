@@ -25,6 +25,12 @@ type Call struct {
 	Args   json.RawMessage
 	// Record is the saved record the call touched, for the audit log. Handlers set it.
 	Record string
+	// ReqID and Reason are for the keeper's own log only (OPS-R4b-4): the request id the reader also wrote in its log, and why a refusal
+	// happened. Neither reaches the caller.
+	ReqID  string
+	Reason string
+	// begin writes the "start" line of an ops read and reports whether it was written. Set by the server for ops.read.
+	begin  func(reason string) error
 	stream StreamFunc
 	// gone closes when the client's side of the connection ended (set for audit reads, which watch for it).
 	gone <-chan struct{}
@@ -350,6 +356,11 @@ func (s *Server) serveConn(ctx context.Context, c Conn) {
 		return
 	}
 	call := &Call{Caller: caller, Op: req.Op, Args: req.Args}
+	if op.class == classOpsRead {
+		call.begin = func(reason string) error {
+			return s.log.Try(AuditEntry{SID: caller.SID, Name: caller.Name, PID: caller.PID, Session: caller.Session, Op: call.Op, Record: call.Record, Outcome: "start", ReqID: call.ReqID, Reason: reason})
+		}
+	}
 	audit := op.class == classAudit
 	runSlot := false
 	if audit {
@@ -468,7 +479,7 @@ func (s *Server) finishCall(ctx context.Context, c Conn, caller Caller, call *Ca
 		}
 	}
 	// The line is written before the answer, so a keeper that stops right after answering has still recorded the request.
-	entry := AuditEntry{SID: caller.SID, Name: caller.Name, PID: caller.PID, Session: caller.Session, Op: call.Op, Record: call.Record, Outcome: outcome}
+	entry := AuditEntry{SID: caller.SID, Name: caller.Name, PID: caller.PID, Session: caller.Session, Op: call.Op, Record: call.Record, Outcome: outcome, ReqID: call.ReqID, Reason: call.Reason}
 	s.log.Write(entry)
 	werr := writeJSONFrame(c, resp)
 	if werr == nil && resp.OK && resp.Stream {

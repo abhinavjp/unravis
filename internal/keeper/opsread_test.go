@@ -283,3 +283,96 @@ func TestOpsReadRefusesALoginThatCanWriteOrCannotBeChecked(t *testing.T) {
 		t.Fatalf("no login check installed: %v", err)
 	}
 }
+
+type failingWriter struct{}
+
+func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("disk full") }
+
+func TestOpsReadLogsStartBeforeTheReadAndSharesTheRequestID(t *testing.T) {
+	h := opsHarness(t, true)
+	rec := markLink(t, h, "analyze")
+	ctx := context.Background()
+	h.hosted.gate = make(chan struct{})
+	done := make(chan error, 1)
+	go func() {
+		rc, err := h.client.Open(ctx, OpOpsRead, OpsReadArgs{ID: rec.ID, Op: "analyze", ReqID: "req-abcdef12"}, nil)
+		if err == nil {
+			_, _ = io.ReadAll(rc)
+			_ = rc.Close()
+		}
+		done <- err
+	}()
+	waitFor(t, "the read to start", func() bool { return h.hosted.started.Load() == 1 })
+	// The read is running: its start line is already in the log, and the final line is not yet.
+	if log := h.log.String(); !strings.Contains(log, `"outcome":"start"`) || !strings.Contains(log, `"reqId":"req-abcdef12"`) || opsLogLines(log, "ok") != 0 {
+		t.Fatalf("log while reading: %s", log)
+	}
+	close(h.hosted.gate)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the final line", func() bool { return opsLogLines(h.log.String(), "ok") == 1 })
+	if strings.Count(h.log.String(), `"reqId":"req-abcdef12"`) != 2 {
+		t.Fatalf("both lines must carry the request id: %s", h.log.String())
+	}
+	if _, err := opsReadWithID(ctx, h.client, rec.ID, "Bad Id!"); wireCode(err) != CodeInvalid {
+		t.Fatalf("a bad request id: %v", err)
+	}
+}
+
+func opsReadWithID(ctx context.Context, c *Client, id, req string) ([]byte, error) {
+	rc, err := c.Open(ctx, OpOpsRead, OpsReadArgs{ID: id, Op: "analyze", ReqID: req}, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer rc.Close()
+	return io.ReadAll(rc)
+}
+
+func TestOpsReadDoesNotReadWhenItCannotWriteItsLog(t *testing.T) {
+	h := opsHarness(t, true)
+	rec := markLink(t, h, "analyze")
+	h.server.log = NewAuditWriter(failingWriter{})
+	if _, err := opsRead(context.Background(), h.client, rec.ID, "analyze", OpsReadInput{}); wireCode(err) != CodeUnavailable {
+		t.Fatalf("a log that cannot be written: %v", err)
+	}
+	if n := len(h.hosted.repos()); n != 0 {
+		t.Fatalf("the keeper read (%d repositories) without a log line", n)
+	}
+	// Other operations carry on: only the ops read is fail-closed.
+	if err := h.client.Ping(context.Background()); err != nil {
+		t.Fatalf("ping with a broken log: %v", err)
+	}
+}
+
+func TestOpsReadRefusalReasonIsInTheLogOnly(t *testing.T) {
+	h := opsHarness(t, true)
+	rec := markLink(t, h, "analyze")
+	ctx := context.Background()
+	for i := 0; i < 5; i++ {
+		if _, err := opsRead(ctx, h.client, rec.ID, "requests", OpsReadInput{}); wireCode(err) != CodeRefused {
+			t.Fatal(err)
+		}
+	}
+	log := h.log.String()
+	if !strings.Contains(log, "is not marked") || !strings.Contains(log, `"reason"`) {
+		t.Fatalf("the reason must be in the keeper log: %s", log)
+	}
+	if strings.Contains(h.wire.String(), "is not marked") {
+		t.Fatal("the reason reached the caller")
+	}
+	if n := opsLogLines(log, "refused"); n != 1 {
+		t.Fatalf("five refusals in a row must fold into one line, got %d", n)
+	}
+}
+
+// opsLogLines counts the ops.read lines of a log with the outcome.
+func opsLogLines(log, outcome string) int {
+	n := 0
+	for _, l := range strings.Split(log, "\n") {
+		if strings.Contains(l, `"op":"ops.read"`) && strings.Contains(l, `"outcome":"`+outcome+`"`) {
+			n++
+		}
+	}
+	return n
+}
