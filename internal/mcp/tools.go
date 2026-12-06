@@ -352,6 +352,10 @@ func (b *Bridge) call(ctx context.Context, name string, raw json.RawMessage) (an
 		return b.serversBrowse(ctx, raw)
 	case "servers_plan":
 		return b.serversPlan(ctx, raw)
+	case "cases_list":
+		return b.casesList(ctx, raw)
+	case "cases_show":
+		return b.casesShow(ctx, raw)
 	default:
 		return nil, coded(CodeInternal, "unknown tool; only the advertised read-only audit tools are available")
 	}

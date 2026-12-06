@@ -6,6 +6,19 @@ What changed in the tools the Unravis MCP server offers, one section per contrac
 
 Format of a section, read by the test: a `## Contract N` heading, a `Tools:` line (the tools, in the order `tools/list` returns them) and a `Code mode adds:` line (the two tools a code-mode server adds after them), each name in backticks, then free text.
 
+## Contract 6
+
+BL-951 part 2: two read-only Cases tools, `cases_list` and `cases_show`, the Cases home's own list and one case, without the screen. They read the dashboard's `GET /api/cases` and `GET /api/cases/{id}` over the bridge, so they get the screen's checks (the master key lock, a case whose own key is locked, an unknown id, a busy case), because the stdio MCP process holds no case store.
+
+- `cases_list` takes optional `archived` (true lists the archived cases, 50 to a page) and `offset` (cases to skip: of the archived list, which the route pages 50 at a time, or of the other cases, which the route answers in one list and the tool pages 200 at a time). It returns `cases` (at most 200; `truncated` is true when more follow, so ask again with `offset` plus the cases returned), `total`, `truncated`, `archivedTotal`, `offset`, `pageSize`, `erased` (erase notices: id and UTC time) and `oldCases`. Each case has `id`, `title`, `created` and `closed` (RFC3339 UTC, or null), `bytes`, `imports`, `ownKey`, `keyLocked`, `archived`, `missing` and `untrustedFolder`.
+- `cases_show` takes the case `id` and returns the same fields plus `envs`, `sources` and `history` (the newest 100 lines of kind and UTC time, oldest first; `truncated` is true, and the envelope says `partial`, when older lines were left out).
+- Every row carries a stable `recordId` (`case:<id>`, `history:<id>:<UTC time>:<short hash of the kind>`, `erased:<id>:<UTC time>`): the same case read again gives the same ids. Titles are typed by the person and sit at declared untrusted paths. Never returned: the key ending, folder paths, archive file names, request ids, retry lists, ledger text, import content and the detail of a history line.
+- Both are refused on a scoped bridge (a host with a limited grant), share one limit of 30 Cases calls a minute, one at a time, and never make, close, reopen, archive, free, export or erase a case. They read through the app's own route, so the app may run its usual upkeep as it does when the case is opened in the window: finishing a half-done erase or free, repairing a half-finished key change, building a case's helper indexes, closing Code mode run records left open, and logging that the case was opened. Existing tools are unchanged.
+
+Tools: `audit_get_activity`, `audit_get_guide`, `audit_list_sources`, `audit_compare`, `audit_get_groups`, `audit_get_timeline`, `audit_compare_timelines`, `audit_get_requests`, `audit_get_slowest`, `audit_get_breakdown`, `blackbox_get_status`, `blackbox_get_series`, `blackbox_get_events`, `blackbox_get_coverage`, `blackbox_list_items`, `blackbox_get_record`, `blackbox_set_record`, `blackbox_check_connection`, `blackbox_get_fix_script`, `connections_list`, `connections_forget`, `servers_list`, `servers_browse`, `servers_plan`, `cases_list`, `cases_show`
+
+Code mode adds: `unravis_types`, `unravis_execute`
+
 ## Contract 5
 
 RC wish list R2 and R7: Blackbox reads by host name and UTC window, with citable ids and explicit gaps, and a coverage tool.

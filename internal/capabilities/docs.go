@@ -18,6 +18,7 @@ var needDocs = []Need{
 	{ID: "saved_connection", Text: "Each source in the list names a connection that is already saved in the app, with its password (Sources, Connect, Remember). The list file carries names only."},
 	{ID: "blackbox", Text: "A Blackbox is saved in the app. Only an AI tool you run yourself on this PC can read it; an AI host with limited access cannot."},
 	{ID: "servers", Text: "A server is saved in the app (Servers), reached over SSH or through the Salt master. Only an AI tool you run yourself on this PC can read it; an AI host with limited access cannot. The tools only read: they never pull, copy or write on a server."},
+	{ID: "cases", Text: "The app can open its cases: if a master key is set it is unlocked, and a case sealed with its own key is unlocked in the app before cases_show can read it. Only an AI tool you run yourself on this PC can read them; an AI host with limited access cannot. The tools only read: they never make, close, archive, free, export or erase a case."},
 }
 
 type toolDoc struct {
@@ -191,6 +192,20 @@ var toolDocs = map[string]toolDoc{
 		Limits:  []string{"one pull may take 512 MiB a file, 4 GiB and 2000 files in all; a plan over a limit is answered with fits false, not an error", "at most 200 files and 100 skipped listed", "at most 6 Servers calls a minute, one at a time"},
 		Refuses: []string{"sign-in secrets, user names, host keys and recorder addresses"},
 	},
+	"cases_list": {
+		Summary: "List the saved cases as the Cases home does: id, title, made and closed times in UTC, size, number of imports and flags (own key, key locked, archived, working copy missing, untrusted folder), with the erase notices. archived true lists the archived cases, 50 to a page.",
+		Needs:   []string{"app", "cases"},
+		Example: `{"archived":true,"offset":0}`,
+		Limits:  []string{"at most 200 cases at a time (total is the real count; offset pages on when truncated is true)", "archived cases come 50 to a page, from offset", "at most 30 Cases calls a minute, one at a time"},
+		Refuses: []string{"case keys, key endings, folder paths, archive files, ledger text, import content and query text"},
+	},
+	"cases_show": {
+		Summary: "Show one case by id: made and closed times in UTC, size, imports, how many environments and source tags, and its history (made, closed, reopened and so on). A case whose own key is locked answers locked and no data.",
+		Needs:   []string{"app", "cases"},
+		Example: `{"id":"aaaaaaaaaaaaaaaaaaaaaaaaab"}`,
+		Limits:  []string{"the newest 100 history lines (truncated when older ones are left out)", "at most 30 Cases calls a minute, one at a time"},
+		Refuses: []string{"case keys, key endings, folder paths, archive files, ledger text, import content, retry lists and query text"},
+	},
 }
 
 type cmdDoc struct {
@@ -337,9 +352,14 @@ var cmdDocs = map[string]cmdDoc{
 		Refuses: []string{"anything that is not a Blackbox recording"},
 	},
 	"capabilities": {Example: "unravis capabilities -o json"},
-	"cases list":   {Example: "unravis cases list -o json"},
+	"cases list": {
+		Needs:   []string{"cases"},
+		Example: "unravis cases list -o json",
+		Limits:  []string{"archived cases come 50 to a page (--archived --offset)"},
+		Refuses: []string{"case keys, key endings, folder paths and ledger text"},
+	},
 	"cases show": {
-		Needs:   []string{"case"},
+		Needs:   []string{"cases"},
 		Example: "unravis cases show <case-id> -o json",
 		Refuses: []string{"key text, folder paths and ledger text"},
 	},
