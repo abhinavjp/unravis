@@ -201,6 +201,176 @@ export async function configureBuilt(page, fixture, url) {
       return route.fallback();
     });
   }
+  // Which drives to watch (FID-22). The drives of this PC and the share are the prototype's own numbers (dkWorld, dkReach in the prototype), as bytes.
+  // The saved choice lives here, so a save is read back by the next GET like the recorder would answer it.
+  const gb = (value) => Math.round(value * 1e9);
+  const driveSet = fixture.drives ?? 'real';
+  const nowIso = '2026-12-03T12:16:00Z';
+  const lastGoodIso = '2026-12-03T12:12:00Z'; // "4 min ago" on the built page's frozen clock (12:16 UTC)
+  const sharePath = '\\\\fileserver\\backups';
+  const pathKey = (path) => path.toLowerCase();
+  const driveList = () => {
+    const six = driveSet === 'real';
+    const rows = [
+      { letter: 'C', label: 'Windows', type: 'fixed', system: true, free: data === 'real' && six ? 23.0 : 319.2, total: 448.6 },
+      { letter: 'D', label: 'NonWindows', type: 'fixed', system: false, free: many && !diskFreed ? 44.5 : 349.6, total: 550.5, recording: true }
+    ];
+    if (!six) rows.push({ letter: 'E', label: 'Backup', type: 'fixed', system: false, free: driveSet === 'full' ? 38.2 : 730.0, total: 931.5 },
+      { letter: 'F', label: 'USB stick', type: 'removable', system: false, free: 30.1, total: 59.5 });
+    return rows;
+  };
+  const driveBody = (row) => ({ letter: row.letter, label: row.label, type: row.type, system: row.system, freeBytes: gb(row.free), totalBytes: gb(row.total) });
+  const drivesView = () => driveList().map((row) => ({ ...driveBody(row), pickable: row.type === 'fixed', ...(row.recording ? { recording: true } : {}),
+    ...(row.type === 'fixed' ? {} : { note: 'Not read: a USB stick, network drive or optical drive can disappear or hang, and the recorder never waits for one.' }) }));
+  // The simulated reach of a path, as the prototype's dkReach: a name with nosuch, down, offline, denied or private does not answer.
+  const hashOf = (text) => { let h = 0; for (const c of text.toLowerCase()) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
+  const reasonOf2 = (path) => /offline/i.test(path) ? 'unavailable' : /denied|private/i.test(path) ? 'accessDenied' : 'notFound';
+  const reach = (path) => {
+    if (/nosuch|down|offline|denied|private/i.test(path)) return { ok: false };
+    if (/^[A-Za-z]:/.test(path)) { const row = driveList().find((d) => d.letter === path[0].toUpperCase()); return row ? { ok: true, total: gb(row.total), free: gb(row.free) } : { ok: false }; }
+    if (/^\\\\fileserver\\backups/i.test(path)) return { ok: true, total: gb(3600), free: gb(1580) };
+    const h = hashOf(path), total = [500, 1000, 2000, 4000][h % 4];
+    return { ok: true, total: gb(total), free: gb(Math.round(total * (30 + h % 50) / 10) / 10) };
+  };
+  const slowPaths = new Set(driveSet === 'slow' ? [pathKey(sharePath)] : []);
+  const deadPaths = new Set(driveSet === 'share' ? [pathKey(sharePath)] : []);
+  const kindOf = (path) => path.startsWith('\\\\') ? 'share' : 'folder';
+  let choice = { mode: driveSet === 'real' ? 'recording' : 'all', letters: [], shares: driveSet === 'share' || driveSet === 'slow' ? [sharePath] : [] };
+  let choiceSaved = driveSet !== 'real';
+  const copyChoice = (value) => ({ mode: value.mode, letters: [...value.letters], shares: [...value.shares] });
+  // One spelling of a path (the prototype's dkNormX): capital drive letter, no repeated or trailing backslashes, . and .. resolved.
+  const normPath = (raw) => {
+    const text = raw.trim(), unc = text.startsWith('\\\\'); let rest = unc ? text.slice(2) : text, drive = '';
+    if (!unc && /^[A-Za-z]:/.test(rest)) { drive = rest[0].toUpperCase() + ':'; rest = rest.slice(2); }
+    const keep = unc ? 2 : 0, out = []; let above = false;
+    for (const part of rest.split('\\')) { if (part === '' || part === '.') continue; if (part === '..') { if (out.length > keep) out.pop(); else if (unc) above = true; } else out.push(part); }
+    return { path: unc ? '\\\\' + out.join('\\') : drive + '\\' + out.join('\\'), above };
+  };
+  const fullPath = 'Use a full path such as \\\\fileserver\\backups or D:\\Archive. ';
+  // The server's validation sentences (docs/blackbox/FID-22-api.md section 6; the prototype's dkCheckPath). Returns '' when the path is fine.
+  const pathProblem = (raw) => {
+    const text = raw.trim();
+    if (!text) return 'Type a path, such as \\\\fileserver\\backups.';
+    if (/[\r\n;`]|&&|\$\(|^(rm|del|cmd|powershell|curl|wget)\s/i.test(text)) return 'That looks like a script, not a path.';
+    if (text.length > 260) return 'A path can have up to 260 characters.';
+    if (text.includes('/')) return 'Use backslashes (\\), not slashes (/). For example \\\\fileserver\\backups.';
+    const unc = text.startsWith('\\\\'), local = /^[A-Za-z]:/.test(text);
+    if (!unc && !local) {
+      if (text[0] === '\\') return fullPath + 'Yours starts with one backslash. A server name starts with two.';
+      if (/^\.\.?(\\|$)/.test(text)) return fullPath + 'Yours is a relative path, so it does not say which drive or server it is on.';
+      return fullPath + 'Yours has no drive letter or server name.';
+    }
+    const body = text.slice(2);
+    if (local && body && body[0] !== '\\') return fullPath + 'Yours needs a backslash right after the drive letter.';
+    if (unc) {
+      const parts = body.split('\\');
+      if (!parts[0]) return fullPath + 'Yours has no server name after the two backslashes.';
+      if (/\s/.test(parts[0])) return fullPath + 'A server name cannot have spaces.';
+      if (!parts[1]) return fullPath + 'Yours has a server name but no share name. Add one, such as \\\\fileserver\\backups.';
+    }
+    if (/[*?"<>|:]/.test(body)) return 'A path cannot contain any of these characters: * ? " < > | : Remove them and try again.';
+    const normal = normPath(text);
+    if (normal.above) return 'That path goes above its share. Check the .. parts.';
+    if (/^[A-Z]:\\$/.test(normal.path) && driveList().some((d) => d.type === 'fixed' && d.letter === normal.path[0])) return 'That drive is already in the list.';
+    return '';
+  };
+  const refuse = (route, problems) => route.fulfill({ status: 422, headers: { 'x-fidelity-expected': '1' },
+    json: { error: problems[0].message, reason: 'bad-disks', what: problems[0].message, problems } });
+  // Checks a whole choice and returns the normalised one, or the list of every problem found.
+  const readChoice = (body) => {
+    const problems = [];
+    const mode = String(body.mode ?? '').toLowerCase();
+    if (!['recording', 'all', 'selected'].includes(mode)) problems.push({ field: 'mode', value: body.mode, message: 'Mode must be recording, all or selected.' });
+    const letters = [];
+    if ((body.letters ?? []).length && mode !== 'selected') problems.push({ field: 'letters', value: body.letters, message: 'Drive letters can be chosen only when the mode is selected.' });
+    else (body.letters ?? []).forEach((value, index) => {
+      const letter = String(value).replace(/:$/, '').toUpperCase();
+      if (!/^[A-Z]$/.test(letter)) problems.push({ field: 'letters', index, value, message: 'A drive letter is one letter from A to Z, such as E.' });
+      else if (letter === 'D' || letters.includes(letter)) { if (letter !== 'D') problems.push({ field: 'letters', index, value, message: 'That drive is already in the list.' }); } else letters.push(letter);
+    });
+    const shares = [];
+    (body.shares ?? []).forEach((value, index) => {
+      const message = pathProblem(String(value));
+      if (message) { problems.push({ field: 'shares', index, value, message }); return; }
+      const path = normPath(String(value)).path;
+      if (shares.some((other) => pathKey(other) === pathKey(path))) problems.push({ field: 'shares', index, value, message: 'That path is already in the list.' });
+      else shares.push(path);
+    });
+    const fixed = driveList().filter((d) => d.type === 'fixed');
+    const watched = (mode === 'all' ? fixed.length : 1 + letters.length) + shares.length;
+    if (!problems.length && watched > 16) problems.push({ field: 'selection', message: 'You can watch up to 16 drives and paths.' });
+    return { problems, after: { mode, letters: letters.sort(), shares }, watching: watched };
+  };
+  // A path read for the first time answers waiting and the same ask again answers its result (the server never holds the request). A slow share stays waiting.
+  const asked = new Set();
+  const pathState = (path, { poll }) => {
+    const key = pathKey(path);
+    if (slowPaths.has(key)) return { state: 'waiting' };
+    if (!poll && !asked.has(key)) { asked.add(key); return { state: 'waiting' }; }
+    const found = reach(path);
+    if (deadPaths.has(key) || !found.ok) return { state: 'unreachable', reason: deadPaths.has(key) ? 'notFound' : reasonOf2(path), checkedAt: nowIso };
+    return { state: 'ok', freePercent: Math.floor(found.free / found.total * 1000) / 10, freeBytes: found.free, totalBytes: found.total, checkedAt: nowIso };
+  };
+  // The recorder's own rows for the saved choice.
+  const disksStatus = () => {
+    if (!choiceSaved) return undefined;
+    const fixed = driveList().filter((d) => d.type === 'fixed' && (choice.mode === 'all' || d.letter === 'D' || choice.letters.includes(d.letter)));
+    const rows = fixed.map((d) => ({ letter: d.letter, type: 'fixed', ...(d.recording ? { recording: true } : {}), state: 'ok',
+      freePercent: Math.floor(d.free / d.total * 1000) / 10, freeBytes: gb(d.free), totalBytes: gb(d.total), lastGoodAt: nowIso }));
+    for (const path of choice.shares) {
+      const key = pathKey(path), found = reach(path);
+      if (slowPaths.has(key)) rows.push({ path, type: kindOf(path), state: 'waiting', freePercent: Math.floor(found.free / found.total * 1000) / 10, freeBytes: found.free, totalBytes: found.total, lastGoodAt: lastGoodIso });
+      else if (deadPaths.has(key) || !found.ok) rows.push({ path, type: kindOf(path), state: 'unreachable', reason: deadPaths.has(key) ? 'notFound' : reasonOf2(path) });
+      else rows.push({ path, type: kindOf(path), state: 'ok', freePercent: Math.floor(found.free / found.total * 1000) / 10, freeBytes: found.free, totalBytes: found.total, lastGoodAt: nowIso });
+    }
+    return { mode: choice.mode, rows };
+  };
+  const planOf = (after, watching, check) => {
+    const before = copyChoice(choice);
+    const changed = !choiceSaved || JSON.stringify(before) !== JSON.stringify(after);
+    const addedShares = after.shares.filter((path) => !before.shares.some((other) => pathKey(other) === pathKey(path)));
+    const notes = [];
+    if (after.letters.includes('F')) notes.push('F: is a removable drive. It is listed but never read, because it can disappear or hang.');
+    if (changed) notes.push('Saving restarts the recorder, so recording pauses for a few seconds.');
+    return { changed, before, after, saved: choiceSaved,
+      addedLetters: after.letters.filter((l) => !before.letters.includes(l)), removedLetters: before.letters.filter((l) => !after.letters.includes(l)),
+      addedShares, removedShares: before.shares.filter((path) => !after.shares.some((other) => pathKey(other) === pathKey(path))),
+      watching, recordingDrive: 'D',
+      ...(check ? { paths: addedShares.map((path) => ({ path, type: kindOf(path), ...pathState(path, { poll: false }) })) } : {}),
+      notes, settings: { diskDrives: after } };
+  };
+  await page.route(/\/api\/blackbox\/this-pc\/drives(\?.*)?$/, async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    return route.fulfill({ json: { drives: driveList().map(driveBody) } });
+  });
+  await page.route(/\/api\/blackbox\/this-pc\/disks(\?.*)?$/, async (route) => {
+    const request = route.request();
+    if (request.method() === 'POST') {
+      const { problems, after, watching } = readChoice(request.postDataJSON() ?? {});
+      if (problems.length) return refuse(route, problems);
+      const plan = planOf(after, watching, false);
+      choice = copyChoice(after); choiceSaved = true;
+      return route.fulfill({ json: { ok: true, restarted: plan.changed, wrote: plan.changed, ...plan } });
+    }
+    if (request.method() !== 'GET') return route.fallback();
+    const status = disksStatus();
+    return route.fulfill({ json: { saved: choiceSaved, selection: copyChoice(choice), recordingDrive: 'D', recorderTakesIt: true, drives: drivesView(), ...(status ? { disks: status } : {}) } });
+  });
+  await page.route(/\/api\/blackbox\/this-pc\/disks\/plan(\?.*)?$/, async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    const body = route.request().postDataJSON() ?? {};
+    const { problems, after, watching } = readChoice(body);
+    if (problems.length) return refuse(route, problems);
+    return route.fulfill({ json: planOf(after, watching, !!body.check) });
+  });
+  await page.route(/\/api\/blackbox\/this-pc\/disks\/test(\?.*)?$/, async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    const body = route.request().postDataJSON() ?? {};
+    const message = pathProblem(String(body.path ?? ''));
+    if (message) return refuse(route, [{ field: 'path', value: body.path, message }]);
+    const path = normPath(String(body.path)).path;
+    return route.fulfill({ json: { path, type: kindOf(path), ...pathState(path, { poll: false }) } });
+  });
   const shape = (json) => {
     const pc = json.thisPc ?? json;
     const running = prob !== 'service' && (!many || diskFreed && started) && !stopped;
@@ -268,7 +438,8 @@ export async function configureBuilt(page, fixture, url) {
       const reread = [['sqlSetup', 'sql'], ['check:sql', 'sql'], ['redisCredential', 'redis'], ['redisClear', 'redis'], ['redisCheck', 'redis'], ['mongoCredential', 'mongo'], ['mongoClear', 'mongo'], ['mongoCheck', 'mongo']]
         .some(([key, area]) => world.sent.includes(key) && worksFor(area));
       item.facts = { ...facts, ...(reread ? { lastSample: '2026-12-03T12:16:00Z' } : {}), name: hostName, state,
-        freePercent: many && !diskFreed ? 8 : snap.freePercent, freeGB: many && !diskFreed ? 41 : freeGB,
+        freePercent: many && !diskFreed ? 8 : snap.freePercent, freeGB: many && !diskFreed ? 44.5 : freeGB,
+        ...(disksStatus() ? { disks: disksStatus() } : {}),
         gaps: fine ? 2 : snap.gaps, longestGapSeconds: fine ? 180 : snap.longestGapSeconds,
         sql: { enabled: sqlOn || sqlDenied, state: sqlOn ? 'on' : sqlDenied ? 'denied' : 'off',
           ...(sqlOn ? { lastOK: snap.lastSample } : {}) }

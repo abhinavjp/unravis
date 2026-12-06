@@ -23,14 +23,17 @@ export function fixtures() {
     ['other', 'many', 'none']            // View-only stopped recorder and disk warnings.
   ];
   const status = base.flatMap(([who, data, prob, checks]) =>
-    (checks ? ['pass', 'same', 'other'] : ['pass']).map((outcome) => ({ who, data, prob, outcome, screen: 'status' })));
+    (checks ? ['pass', 'same', 'other'] : ['pass']).map((outcome) => ({ who, data, prob, outcome, drives: 'real', screen: 'status' })));
+  // The "Which drives to watch" picker: the other drive sets are compared on the base fixture only.
+  const drives = ['three', 'full', 'share', 'slow'].map((set) => ({ who: 'pc', data: 'real', prob: 'none', outcome: 'pass', drives: set, screen: 'status' }));
   // The proposal and its continuation start from the same fixture settings.
-  return [...status, { who: 'pc', data: 'real', prob: 'none', outcome: 'pass', screen: 'case' }];
+  return [...status, ...drives, { who: 'pc', data: 'real', prob: 'none', outcome: 'pass', drives: 'real', screen: 'case' }];
 }
 
 const toolbar = (
   'Prototype controls|This PC|Another server|Real|All fine (made up)|Many problems (made up)|None|' +
   'SQL permission missing|Redis password refused|MongoDB sign-in refused|Service not running|' +
+  'This PC: C: and D:|Three drives (made up)|E: nearly full (made up)|Share not reachable (made up)|Share slow (made up)|' +
   'Fixed|Same problem|Another problem|Dark|Light|Blackbox status|Case: add Redis|About this prototype'
 ).split('|');
 
@@ -59,6 +62,15 @@ const formScripts = [
     'case: user without password': { 'cw-host': '127.0.0.1', 'cw-port': '6379', 'cw-usr': 'unravis-bb', 'cw-pw': '' },
     'case: another computer': { 'cw-host': 'cache01', 'cw-port': '6379', 'cw-usr': '', 'cw-pw': '', 'cw-name': 'Cache 01' },
     'case: nothing listens': { 'cw-host': '127.0.0.1', 'cw-port': String(unreachablePort), 'cw-usr': '', 'cw-pw': '', 'cw-name': 'Closed port' } } },
+  // The Disk space screen's "Add a path" box (the prototype's dk-path): a good share, a bad name, and one case for each message the box gives.
+  { name: 'Disks: add a path', cases: {
+    valid: { 'dk-path': '\\\\fileserver\\backups' },
+    invalid: { 'dk-path': 'fileserver' },
+    empty: { 'dk-path': '' },
+    'case: name with no slash': { 'dk-path': 'fileserver' },
+    'case: server without a share': { 'dk-path': '\\\\server' },
+    'case: already in the list': { 'dk-path': 'D:\\' },
+    'case: a letter this PC does not have': { 'dk-path': 'Z:\\Archive' } } },
   script('Disk / Files retention', { 'c-floor': '10', 'c-gb': '2', 'c-days': '7' }, { 'c-floor': '0', 'c-gb': '0', 'c-days': '0' }),
   script('Recorder lists', { 'p-folders': 'C:\\inetpub\\logs\\LogFiles', 'p-counters': '\\Process(w3wp)\\Page Faults/sec' },
     { 'p-folders': 'relative', 'p-counters': 'invalid' })
@@ -109,7 +121,7 @@ async function openBuiltCase(page) {
 export const hooks = {
   containers, formScripts, cacheMissingBuilt: true, reusePrototypePage: true,
   // A diagnostic base fixture selects its normal status and pass outcome.
-  fixtureFilterDefaults: { screen: 'status', outcome: 'pass' },
+  fixtureFilterDefaults: { screen: 'status', outcome: 'pass', drives: 'real' },
   captureContext: (side) => side === 'built' ? { timezoneId: 'Asia/Dubai' } : {},
   skipControls: Object.fromEntries(toolbar.map((name) => [name, 'Prototype toolbar sets the fixture or explains the demo.'])),
   // The recorder tools in the host row's fold (DEV-1) each open a screen of their own (Apply settings, Snapshot, Charts and so on) that this status prototype does not draw; the prototype buttons are inert. Only on the host row: the same names elsewhere are still crawled.
@@ -122,7 +134,7 @@ export const hooks = {
   },
   async setupPrototype(page, fixture) {
     await page.evaluate((settings) => {
-      for (const key of ['who', 'data', 'prob', 'outcome', 'theme', 'screen']) {
+      for (const key of ['who', 'data', 'prob', 'outcome', 'drives', 'theme', 'screen']) {
         const button = document.querySelector('[data-p="' + key + '"][data-v="' + settings[key] + '"]');
         if (!button) throw new Error('Missing prototype fixture choice: ' + key + '=' + settings[key]);
         if (button.getAttribute('aria-pressed') !== 'true') button.click();
@@ -151,11 +163,11 @@ export const hooks = {
   leaf: (screen, pending) => (pending.path ?? []).some((step) => step.name === 'Use it for recording'),
   stepKind(control) {
     if (['help', 'g-help'].includes(control.action)) return 'help';
-    if (['test', 'save', 'g-check', 'check', 'cw-save', 'tz-save'].includes(control.action)) return 'form-state';
+    if (['test', 'save', 'g-check', 'check', 'cw-save', 'tz-save', 'dk-test', 'dk-add', 'dk-save'].includes(control.action)) return 'form-state';
     return undefined;
   },
   formAction(control) {
-    return ['test', 'save', 'g-check', 'cw-save', 'cw-back', 'cap-save', 'tz-save'].includes(control.action);
+    return ['test', 'save', 'g-check', 'cw-save', 'cw-back', 'cap-save', 'tz-save', 'dk-test', 'dk-add', 'dk-save'].includes(control.action);
   },
   stateKind(screen, kind) {
     if (screen.lines.some((line) => /Save your changes\?|Stop recording on this PC\?/.test(line))) return 'confirm';
