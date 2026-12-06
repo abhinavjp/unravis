@@ -2,7 +2,7 @@
   import { onMount, tick as afterUpdate } from 'svelte';
   import { hostNeed, timeZoneRule } from '../../lib/fileKinds';
   import { hostsView, loadHosts, saveHost, saveHostZone } from '../../lib/wizardHosts.svelte';
-  import { hostProblem, labelProblem, zoneNameProblem, zoneOf, zoneSuggestions } from '../../lib/zoneChoice';
+  import { hostProblem, labelProblem, listedOwnerLabel, zoneNameProblem, zoneOf, zoneSuggestions } from '../../lib/zoneChoice';
   import {
     ZONE_CHOICE_TEXT, hostOptionText, hostPickLabel, hostShown, hostProblemText, labelProblemText, optionalHelpText, saveFailText, zoneProblemText
   } from '../../lib/copy/zoneChoiceCopy';
@@ -38,7 +38,7 @@
     selectEl?.focus();
   }
 
-  const nameBad = $derived(touched ? labelProblemText(labelProblem(newName, entries)) : '');
+  const nameBad = $derived(touched ? labelProblemText(labelProblem(newName, entries), listedOwnerLabel(newName, entries)) : '');
   const zoneBad = $derived(touched && (zoneRequired || newZone.trim() !== '') ? zoneProblemText(zoneNameProblem(newZone)) : '');
   const suggestions = $derived(adding || problem === 'no-zone' ? zoneSuggestions() : []);
 

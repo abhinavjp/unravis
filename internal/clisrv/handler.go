@@ -31,6 +31,8 @@ var blackboxTools = map[string]string{
 	"blackbox.status": "blackbox_get_status",
 	"blackbox.series": "blackbox_get_series",
 	"blackbox.events": "blackbox_get_events",
+	// blackbox.coverage: what each Blackbox has recorded, by data type, with stale flags (RC R7).
+	"blackbox.coverage": "blackbox_get_coverage",
 	// BBCK-7: the catalog, what an area records, and the plan of a change (blackbox_set_record writes nothing: BBM-1).
 	"blackbox.items":       "blackbox_list_items",
 	"blackbox.record.get":  "blackbox_get_record",
@@ -270,7 +272,7 @@ func (s *server) run(parent context.Context, req request) (answer, int) {
 	case row.Tool != "":
 		data, cerr = s.d.Backend.Call(ctx, row.Tool, args)
 	case blackboxTools[req.Op] != "":
-		// The three read-only Blackbox verbs run the very tool code of the MCP bridge (blackbox_get_*), with its limits (a 24 hour window,
+		// The four read-only Blackbox verbs run the very tool code of the MCP bridge (blackbox_get_*), with its limits (a 24 hour window,
 		// 1 to 120 points, 1 to 4 groups, 6 calls a minute, one at a time) and its allow-list of fields: the count is
 		// shared among the command line and Code Mode in this process, and counted separately from an AI tool's own stdio server.
 		data, cerr = s.d.Backend.Call(ctx, blackboxTools[req.Op], args)

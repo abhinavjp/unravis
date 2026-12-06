@@ -17,6 +17,7 @@ export const WEB_READS = [
   /^internal\/audit\/(models|thresholds)\.go$/,      // guided.ui (MaxPageSize), thresholds
   /^internal\/casestore\/plan\.go$/,                 // guided.ui (MaxSavedViews, MaxChecklistItems)
   /^internal\/collect\/(collect\.go|testdata\/wording\.golden\.json)$/, // collect.test
+  /^internal\/hosts\/testdata\/name-match\.json$/,  // hostMinionAlias.test.cjs
   /^internal\/importer\/reasons\.go$/,               // import.test
   /^internal\/importer\/bbsource\//,                // blackbox.lanes.test.cjs: the lane counter names and event kinds equal what the importer writes
   /^internal\/importer\/redis\/commands\.go$/,       // blackbox.lanes tests: the Redis figure names and units

@@ -1,0 +1,163 @@
+{
+  "schema": 1,
+  "item": "blackbox-wizard-popup",
+  "title": "Blackbox wizard pop-up",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "passed",
+      "gates": [
+        {
+          "name": "goal-recorded",
+          "result": "pass",
+          "evidence": [
+            ".forge/blackbox-wizard-popup/plan.md"
+          ],
+          "rev": null,
+          "at": "2026-12-06T12:06:12.745Z",
+          "note": "backfill 2026-12-06 from prose; not re-verified"
+        }
+      ],
+      "updatedAt": "2026-12-06T12:06:12.829Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-06T12:06:12.914Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-06T12:06:12.990Z"
+    },
+    "spec": {
+      "status": "passed",
+      "gates": [
+        {
+          "name": "spec-complete",
+          "result": "pass",
+          "evidence": [
+            ".forge/blackbox-wizard-popup/plan.md"
+          ],
+          "rev": null,
+          "at": "2026-12-06T12:06:13.074Z",
+          "note": "backfill: requirements live in plan.md, no separate spec.md"
+        }
+      ],
+      "updatedAt": "2026-12-06T12:06:13.151Z"
+    },
+    "plan": {
+      "status": "passed",
+      "gates": [
+        {
+          "name": "plan-complete",
+          "result": "pass",
+          "evidence": [
+            ".forge/blackbox-wizard-popup/plan.md"
+          ],
+          "rev": null,
+          "at": "2026-12-06T12:06:13.231Z",
+          "note": "backfill 2026-12-06"
+        }
+      ],
+      "updatedAt": "2026-12-06T12:06:13.321Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [],
+      "updatedAt": "2026-12-06T12:06:13.321Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-06T12:06:12.655Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-06T12:06:12.655Z"
+    }
+  },
+  "handoff": {
+    "summary": "Built and merged (PR 13 per docs/BACKLOG.md). BL-130/132/135 stay unticked until the owner live run (TSK-22).",
+    "next": "Owner live run TSK-22, then tick BL-130/132/135 on live evidence",
+    "updatedAt": "2026-12-06T12:06:15.670Z"
+  },
+  "blockers": [
+    {
+      "id": "B1",
+      "text": "TSK-22 owner live run pending",
+      "since": "2026-12-06T12:06:15.744Z",
+      "resolvedAt": null
+    }
+  ],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-06T12:06:12.655Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Blackbox wizard pop-up"
+    },
+    {
+      "at": "2026-12-06T12:06:12.745Z",
+      "event": "gate",
+      "stage": "discover",
+      "detail": "goal-recorded: pass"
+    },
+    {
+      "at": "2026-12-06T12:06:12.829Z",
+      "event": "advanced",
+      "stage": "discover",
+      "detail": "Advanced to prototype"
+    },
+    {
+      "at": "2026-12-06T12:06:12.914Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "backfill: prototype step not tracked for this item"
+    },
+    {
+      "at": "2026-12-06T12:06:12.990Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "backfill: decisions were recorded in prose"
+    },
+    {
+      "at": "2026-12-06T12:06:13.074Z",
+      "event": "gate",
+      "stage": "spec",
+      "detail": "spec-complete: pass"
+    },
+    {
+      "at": "2026-12-06T12:06:13.151Z",
+      "event": "advanced",
+      "stage": "spec",
+      "detail": "Advanced to plan"
+    },
+    {
+      "at": "2026-12-06T12:06:13.231Z",
+      "event": "gate",
+      "stage": "plan",
+      "detail": "plan-complete: pass"
+    },
+    {
+      "at": "2026-12-06T12:06:13.321Z",
+      "event": "advanced",
+      "stage": "plan",
+      "detail": "Advanced to implement"
+    },
+    {
+      "at": "2026-12-06T12:06:15.670Z",
+      "event": "handoff",
+      "stage": "implement",
+      "detail": "Built and merged (PR 13 per docs/BACKLOG.md). BL-130/132/135 stay unticked until the owner live run (TSK-22)."
+    },
+    {
+      "at": "2026-12-06T12:06:15.744Z",
+      "event": "blocked",
+      "stage": "implement",
+      "detail": "B1"
+    }
+  ]
+}

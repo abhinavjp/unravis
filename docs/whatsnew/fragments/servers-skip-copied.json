@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "highlights": [
+    {
+      "label": "Servers",
+      "text": "Copying logs from another computer now skips files that are already on this PC. Get again reads everything fresh."
+    }
+  ]
+}

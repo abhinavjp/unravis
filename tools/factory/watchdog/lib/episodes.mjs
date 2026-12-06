@@ -1,0 +1,172 @@
+import fs from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { setTimeout } from 'node:timers/promises';
+import { FactoryError } from '../../lib/cli-util.mjs';
+import { iso, problemClasses } from './classify.mjs';
+import { MINUTE } from './signals.mjs';
+import { readTail } from './transcript-tail.mjs';
+
+export const ATTEMPT_DELAYS = [5, 15, 45].map((minutes) => minutes * MINUTE);
+const STALE_LOCK = 10 * MINUTE;
+const LOG_BYTES = 32 * 1024;
+const validTime = (value) => Number.isFinite(value) && Math.abs(value) <= 8.64e15;
+const counter = (value) => Number.isSafeInteger(value) && value >= 0;
+
+export async function atomicWrite(file, text) {
+  const temp = `${file}.${randomUUID()}.tmp`;
+  const fd = fs.openSync(temp, 'wx');
+  try {
+    try { fs.writeFileSync(fd, text); } finally { fs.closeSync(fd); }
+    for (const wait of [10, 25, 50, 0]) {
+      try {
+        fs.renameSync(temp, file);
+        return;
+      } catch (error) {
+        if (!wait || !['EPERM', 'EBUSY', 'EACCES'].includes(error.code)) throw error;
+        await setTimeout(wait);
+      }
+    }
+  } finally {
+    fs.rmSync(temp, { force: true });
+  }
+}
+
+export async function withWatchdogLock(file, run) {
+  const lock = file + '.lock';
+  const owner = JSON.stringify({ pid: process.pid, time: Date.now() });
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const fd = fs.openSync(lock, 'wx');
+      try {
+        try { fs.writeFileSync(fd, owner); } finally { fs.closeSync(fd); }
+      } catch (error) {
+        fs.unlinkSync(lock);
+        throw error;
+      }
+      break;
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error;
+      const info = fs.lstatSync(lock, { throwIfNoEntry: false });
+      if (attempt === 1 || (info && !info.isFile())) return null;
+      if (info) {
+        try {
+          const existing = fs.readFileSync(lock, 'utf8');
+          const created = lockTime(existing) ?? info.mtimeMs;
+          if (Date.now() - created <= STALE_LOCK) return null;
+          if (fs.lstatSync(lock).mtimeMs === info.mtimeMs && fs.readFileSync(lock, 'utf8') === existing) fs.unlinkSync(lock);
+        } catch (error) { if (error.code !== 'ENOENT') throw error; }
+      }
+    }
+  }
+  try {
+    return await run();
+  } finally {
+    try {
+      if (fs.readFileSync(lock, 'utf8') === owner) fs.unlinkSync(lock);
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    }
+  }
+}
+
+function lockTime(content) {
+  try {
+    const { pid, time } = JSON.parse(content);
+    return counter(pid) && validTime(time) ? time : null;
+  } catch {
+    return null;
+  }
+}
+
+const fresh = () => ({ schema: 1, subjects: {}, history: [] });
+
+function validState(state) {
+  if (state?.schema !== 1 || !state.subjects || typeof state.subjects !== 'object' ||
+      Array.isArray(state.subjects) || !Array.isArray(state.history)) return false;
+  return Object.values(state.subjects).every((entry) => problemClasses.has(entry?.class) &&
+    [entry.firstSeen, entry.lastSeen, entry.nextAttemptAt, entry.nextEscalationAt].every(validTime) &&
+    [entry.lastAttemptAt, entry.lastEscalatedAt].every((time) => time === null || validTime(time)) &&
+    [entry.consecutive, entry.attempts, entry.escalations, entry.unknownRuns].every(counter));
+}
+
+// An invalid state file is moved to <file>.bad (replacing an older one) and the run starts fresh.
+export function readState(file) {
+  let text;
+  try {
+    text = fs.readFileSync(file, 'utf8');
+  } catch (error) {
+    if (error.code === 'ENOENT') return { state: fresh(), quarantined: null };
+    throw new FactoryError('Unreadable watchdog state');
+  }
+  try {
+    const state = JSON.parse(text);
+    if (validState(state)) return { state, quarantined: null };
+  } catch { /* Fall through to quarantine. */ }
+  const bad = file + '.bad';
+  try {
+    fs.rmSync(bad, { force: true });
+    fs.renameSync(file, bad);
+  } catch {
+    throw new FactoryError('Unreadable watchdog state could not be set aside');
+  }
+  return { state: fresh(), quarantined: bad };
+}
+
+const subjectKind = (id) => id === 'hub' ? 'hub' : id.slice(0, id.indexOf(':'));
+
+// unknownKinds lists subject kinds whose probe failed: their previous entries are kept as they were.
+export function updateEpisodes(state, rows, now, unknownKinds = new Set()) {
+  const subjects = {};
+  const open = [];
+  for (const row of rows) {
+    if (!problemClasses.has(row.class) || Object.hasOwn(subjects, row.id)) continue;
+    const previous = state.subjects[row.id];
+    const entry = previous?.class === row.class ? { ...previous } : {
+      class: row.class, firstSeen: now, consecutive: 0, attempts: 0, lastAttemptAt: null,
+      nextAttemptAt: now, escalations: 0, lastEscalatedAt: null, nextEscalationAt: now, unknownRuns: 0,
+    };
+    entry.lastSeen = now;
+    entry.consecutive++;
+    subjects[row.id] = entry;
+    if (row.class === 'hub-unreachable') entry.unknownRuns++;
+    if (entry.consecutive < (row.class === 'hub-unreachable' ? 3 : 2)) continue;
+    if (now >= entry.nextEscalationAt || entry.escalations === 0) {
+      entry.nextEscalationAt = now + Math.min(360, 30 * 2 ** entry.escalations) * MINUTE;
+      entry.escalations++;
+      entry.lastEscalatedAt = now;
+    }
+    open.push({ row, entry });
+  }
+  const history = [...state.history];
+  for (const [id, entry] of Object.entries(state.subjects)) {
+    if (!Object.hasOwn(subjects, id) && unknownKinds.has(subjectKind(id))) {
+      subjects[id] = entry;
+      continue;
+    }
+    if (!entry.escalations || entry.class === subjects[id]?.class) continue;
+    const { class: classification, firstSeen, attempts, escalations } = entry;
+    history.push({ id, class: classification, firstSeen, closedAt: now, attempts, escalations });
+  }
+  return { state: { schema: 1, subjects, history: history.slice(-50) }, open };
+}
+
+export function escalation(open) {
+  return open.map(({ row, entry }) => {
+    const { id, kind, subject, class: classification, evidence } = row;
+    const { firstSeen, attempts, lastAttemptAt, escalations, lastEscalatedAt, lastAttemptResult } = entry;
+    const suggestedAction = lastAttemptResult ?? row.suggestedAction;
+    return {
+      id, kind, subject, class: classification, since: iso(firstSeen), evidence, suggestedAction, attempts,
+      lastAttemptAt: lastAttemptAt === null ? null : iso(lastAttemptAt), escalations, lastEscalatedAt: iso(lastEscalatedAt),
+    };
+  });
+}
+
+export function writeLog(file, line) {
+  let previous = '';
+  try { previous = readTail(file, LOG_BYTES).text; } catch (error) { if (error.code !== 'ENOENT') throw error; }
+  const lines = [...previous.trimEnd().split('\n').filter(Boolean), line].slice(-300);
+  let size = lines.reduce((bytes, entry) => bytes + Buffer.byteLength(entry) + 1, 0);
+  while (size > LOG_BYTES) size -= Buffer.byteLength(lines.shift()) + 1;
+  return atomicWrite(file, lines.length ? lines.join('\n') + '\n' : '');
+}

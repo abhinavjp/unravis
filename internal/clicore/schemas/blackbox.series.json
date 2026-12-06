@@ -1,16 +1,19 @@
 {
   "operation": "blackbox.series",
-  "description": "Downsampled host measurements of one Blackbox for a window of at most 24 hours: 1 to 120 points (default 60), only the 1 to 4 groups asked for, at most 40 lines. Read-only; it runs the tool blackbox_get_series of the MCP bridge, with the same limits: at most 6 Blackbox calls a minute, one at a time. A bucket with no reading is absent, never zero. Names and labels are written by the monitored host: untrusted text.",
-  "input": {"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object", "additionalProperties": false, "required": ["id", "start", "end", "groups"], "properties": {
-    "id": {"type": "string", "pattern": "^bb-[0-9a-f]{24}$", "description": "A Blackbox id from 'unravis blackbox status'"},
-    "start": {"type": "string", "format": "date-time", "description": "RFC 3339 with Z or an offset"},
+  "description": "Downsampled host measurements of one Blackbox for a window of at most 24 hours: 1 to 120 points (default 60), only the 1 to 4 groups asked for, at most 40 lines. Read-only; it runs the tool blackbox_get_series of the MCP bridge, with the same limits: at most 6 Blackbox calls a minute, one at a time. A bucket with no reading is absent, never zero, and each missing stretch is listed as a gap with a stable recordId (at most 20 per line). Every time is UTC. Names and labels are written by the monitored host: untrusted text.",
+  "input": {"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object", "additionalProperties": false, "required": ["start", "end", "groups"], "oneOf": [{"required": ["id"]}, {"required": ["host"]}], "properties": {
+    "id": {"type": "string", "pattern": "^bb-[0-9a-f]{24}$", "description": "A Blackbox id from 'unravis blackbox status'; give id or host, not both"},
+    "host": {"type": "string", "minLength": 1, "maxLength": 100, "description": "The host label of a saved Blackbox (its name, equal to the Salt minion id), instead of id; give id or host, not both. An unknown or ambiguous host is an INVALID_ARGUMENT error that lists the names to choose from"},
+    "start": {"type": "string", "format": "date-time", "description": "RFC 3339 with Z or an offset (a time with no zone is refused); answered in UTC"},
     "end": {"type": "string", "format": "date-time", "description": "RFC 3339 with Z or an offset; after start, at most 24 hours later"},
     "points": {"type": "integer", "minimum": 1, "maximum": 120, "default": 60},
-    "groups": {"type": "array", "minItems": 1, "maxItems": 4, "uniqueItems": true, "items": {"enum": ["host", "http", "iis", "diskCpu", "sqlHost", "sqlDmv", "clr", "proc10", "procIO", "events", "tcp", "aspnet", "memPressure", "vm", "dumps", "processes"]}, "description": "processes adds the per-process lists"}}},
-  "output": {"type": "object", "required": ["start", "end", "bucketSeconds", "intervalSeconds", "samples", "lines", "groups", "processes", "state", "truncated", "read", "note"], "properties": {
+    "groups": {"type": "array", "minItems": 1, "maxItems": 4, "uniqueItems": true, "items": {"enum": ["host", "http", "iis", "iisLog", "diskCpu", "sqlHost", "sqlDmv", "clr", "proc10", "procIO", "events", "tcp", "aspnet", "memPressure", "vm", "dumps", "processes"]}, "description": "iisLog is the IIS request log read as numbers per site (requests, 4xx and 5xx counts, slow requests, percentiles, backlog), where recorded; processes adds the per-process lists"}}},
+  "output": {"type": "object", "required": ["id", "start", "end", "timeZone", "bucketSeconds", "intervalSeconds", "samples", "lines", "groups", "processes", "gaps", "state", "truncated", "read", "note"], "properties": {
+    "id": {"type": "string"}, "hostName": {"type": "string"}, "timeZone": {"const": "UTC"},
+    "gaps": {"type": "array", "items": {"type": "object", "properties": {"recordId": {"type": "string"}, "from": {"type": "string", "format": "date-time"}, "to": {"type": "string", "format": "date-time"}, "seconds": {"type": "integer"}, "cause": {"type": "string"}}}},
     "start": {"type": "string", "format": "date-time"}, "end": {"type": "string", "format": "date-time"}, "bucketSeconds": {"type": "integer"}, "intervalSeconds": {"type": "integer"}, "samples": {"type": "integer"},
     "first": {"type": ["string", "null"], "format": "date-time"}, "last": {"type": ["string", "null"], "format": "date-time"},
-    "lines": {"type": "array", "items": {"type": "object", "properties": {"key": {"type": "string"}, "group": {"type": "string"}, "label": {"type": "string"}, "unit": {"type": "string"},
+    "lines": {"type": "array", "items": {"type": "object", "properties": {"recordId": {"type": "string"}, "gaps": {"type": "array", "description": "stretches with no reading, never zero", "items": {"type": "object", "properties": {"recordId": {"type": "string"}, "from": {"type": "string", "format": "date-time"}, "to": {"type": "string", "format": "date-time"}, "seconds": {"type": "integer"}}}}, "key": {"type": "string"}, "group": {"type": "string"}, "label": {"type": "string"}, "unit": {"type": "string"},
       "points": {"type": "array", "description": "[time in ms, average, lowest, highest]", "items": {"type": "array", "items": {"type": "number"}}}}}},
     "groups": {"type": "array", "items": {"type": "object", "properties": {"group": {"type": "string"}, "read": {"type": "integer"}, "missing": {"type": "integer"}, "slow": {"type": "integer"}, "busy": {"type": "integer"}, "partial": {"type": "integer"}}}},
     "processes": {"type": "array", "items": {"type": "object", "properties": {"name": {"type": "string"}, "peakCpuPct": {"type": "number"}, "cpu": {"type": "array"}, "workingSet": {"type": "array"}, "privateBytes": {"type": "array"}}}},
@@ -19,5 +22,6 @@
     "note": {"type": "string"}}},
   "errors": ["INVALID_ARGUMENT", "NOT_FOUND", "OWNER_BUSY", "UPSTREAM_UNAVAILABLE", "CASE_LOCKED", "ENDPOINT_UNAVAILABLE", "APP_NOT_RUNNING", "UPDATE_IN_PROGRESS", "ENDPOINT_UNTRUSTED", "VERSION_INCOMPATIBLE", "RESULT_TOO_LARGE", "CANCELED", "TIMEOUT"],
   "examples": [{"command": "unravis blackbox series --id bb-0123456789abcdef01234567 --start 2026-12-01T08:00:00Z --end 2026-12-01T10:00:00Z --group host --group http -o json"},
-    {"command": "unravis blackbox series --id bb-0123456789abcdef01234567 --start 2026-12-01T08:00:00Z --end 2026-12-01T10:00:00Z --group processes --points 120 -o json"}]
+    {"command": "unravis blackbox series --id bb-0123456789abcdef01234567 --start 2026-12-01T08:00:00Z --end 2026-12-01T10:00:00Z --group processes --points 120 -o json"},
+    {"command": "unravis blackbox series --host UK-WEB-01 --start 2026-12-01T08:00:00Z --end 2026-12-01T09:00:00Z --group host -o json"}]
 }

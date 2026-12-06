@@ -23,6 +23,7 @@ export default defineConfig({
     colorScheme: 'dark',
     acceptDownloads: true,
     browserName: 'chromium',
-    trace: 'off'
+    trace: 'off',
+    screenshot: process.env.E2E_EVIDENCE === '1' ? 'on' : 'off'
   }
 });

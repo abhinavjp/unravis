@@ -148,6 +148,8 @@ func narrowing(tool string, b *schemaBuilder) map[string]any {
 	case "blackbox_get_series":
 		return map[string]any{"lines": array(of(BlackboxLine{})), "groups": array(of(BlackboxCover{})), "processes": array(of(BlackboxProcess{})),
 			"state": of(BlackboxState{}), "read": of(BlackboxRead{})}
+	case "blackbox_get_coverage":
+		return map[string]any{"items": array(of(BlackboxCoverageItem{}))}
 	case "blackbox_list_items":
 		return map[string]any{"areas": array(of(BlackboxItemArea{}))}
 	case "blackbox_get_record":
@@ -165,6 +167,10 @@ func narrowing(tool string, b *schemaBuilder) map[string]any {
 		return map[string]any{"files": array(of(ServerFile{}))}
 	case "servers_plan":
 		return map[string]any{"files": array(of(ServerFile{})), "skipped": array(of(ServerSkipped{})), "limits": of(ServerLimits{})}
+	case "cases_list":
+		return map[string]any{"cases": array(of(CaseItem{})), "erased": array(of(CaseErased{}))}
+	case "cases_show":
+		return map[string]any{"history": array(of(CaseHistory{}))}
 	case "blackbox_get_events":
 		return map[string]any{"eventIds": array(of(BlackboxEventID{})), "dumps": array(of(BlackboxDump{})), "gaps": array(of(BlackboxGap{})),
 			"markers": array(of(BlackboxMarker{})), "hostBreaks": array(of(BlackboxGap{})), "state": of(BlackboxState{}), "read": of(BlackboxRead{})}

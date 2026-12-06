@@ -1,0 +1,55 @@
+# Factory framework: gap list (2026-12-06)
+
+Source: nachi's "Autonomous Software Factory" spec (project thread, 2026-12-06 11:43 UTC) against what exists on `develop` (2f53f1d3) and on nachi's PC. Facts below were read from files; anything not observed is marked unknown. Scope is initialisation only: smallest framework that closes real gaps, not an infrastructure project.
+
+Sizes: S under 1 day of delegated work, M 1-2 days, L more. Order = PR sequence in the init plan (A to E).
+
+## Gap table
+
+| # | Spec item | What exists (path) | Gap | Decision | Size | Order |
+|---|---|---|---|---|---|---|
+| 1 | Deterministic work-item state: stages, gates, handoff, invalidation | `.forge/<item>/plan.md`, `progress.md`, `decisions.md` (free prose, 5 items, 442 files). `docs/pipeline/README.md` (7-stage flow, handoff = one md file). `.forge/investigation-timeline/check-plan.ps1` validates one plan only | No schema, no state machine, no gate evidence refs, no invalidation on feedback, no CLI. Nothing parses `.forge` | Build `tools/factory/` (schema + validator + CLI) and `.forge/<item>/state.json`; reuse the stage names of `docs/pipeline` and the forge-* skills; backfill from `progress.md` | M | A |
+| 2 | Delegation outcome ledger (model, harness, effort, task type, acceptance, retries, elapsed, tokens, cost) | Ad hoc: `.forge/**/run-log.md` (pipe table), `workers.md` lane tables, goldfish "Cost:" header lines in `docs/prototypes/reviews/` (53 hits). Runner Hub `/api/analytics/jobs` has token totals. Local CI store `internal/localci` is unrelated to delegation | No machine-readable ledger, no aggregation, no total-cost-per-accepted-task. Hub gives no cost, no elapsed field, no harness field; tokens on 693 of 2173 jobs | Build `docs/factory/ledger.jsonl` append + report; unobservable fields stored as `null` | S-M | A |
+| 3 | Cached model/harness profiles (documented / verified / unknown, sources, dates, refresh triggers) | `~/.claude/skills/delegate/HARNESSES.md` (Codex probed 2026-11-25, n=1 per model; Cursor not logged in; droid absent), `~/.claude/hub-model-prompting.md` (26 KB, outside repo), `~/.claude/runner-hub.md` (lane tables dated 2026-10-28/11-04, stale), `docs/ci/MODEL-EFFORT-POLICY.md` (Claude only, n=1 evidence) | Profiles live outside the repo and are not shared with cloud threads; no verification dates per claim; no staleness check; remote hub (hub.brainpayroll.ae) lanes unprobed here | Extend: one concise file per harness/model under `docs/factory/profiles/`, seeded from the four sources; add `profile-stale` check | M | B |
+| 4 | Test impact MATRIX: requirement/BL id to modules to journeys to UI states to tests | `tools/ci/impact-map.json` (paths to Go packages, 108 e2e specs, 21 uiaudit areas), `impact.mjs`, `fast-scope.mjs`; `docs/ui/entrypoints.json` (route/CLI/MCP to UI path); `docs/completeness/` click matrix; `docs/blackbox/COVERAGE-MATRIX.md`; `tools/e2e/COVERAGE.md` (stale: says 326 tests, 835 `test(` lines exist) | No BL/requirement link, no journey or UI-state level, no check that every e2e spec and journey is mapped. `.forge/**` and `docs/**` count as "notes" so factory tooling changes would run no tests | Extend `impact.mjs` and the map; add a matrix file and checker; add `tools/factory/` to the map | M-L | E |
+| 5 | Consolidated HTML + JSON evidence report for the REAL app, with UI state inventory | `tools/uiaudit` (REPORT.md + shots + JSON per screen, 4 looks), `tools/e2e` (Playwright, list+json reporter, 108 specs), `tools/prototypes/gate*` (prototype-vs-build pairs; only `blackbox-status` registered; `docs/prototypes/fidelity/` has no attestation yet) | No single report with revision, pass/fail/skip/flaky, durations, screenshots per exercised state, coverage gaps. e2e takes screenshots only where specs ask. Fidelity gate covers approved prototypes only | Extend: generator that wraps uiaudit + e2e output; inventory from `tools/screens/screens.json` + entrypoints; do not replace uiaudit or the gate | M-L | E |
+| 6 | Decision app: schema-validated JSON, reusable widgets, persisted answers routed to a work item | `D:\Scratch\wizard\blackbox-deviations-wizard.html` (1 MB, untracked, not git): vanilla JS, data in `window.WIZARD` between `/*DATA-START*/` markers, question shape with choices/pros/cons/recommendation/explain/compare/bulk/perItem, 5 screens, review step, localStorage progress | No schema, generator not found, 96% of the file is 45 inline PNGs, answers leave only as a pasted text block (no file, no server, no work-item id), not in the repo, not shared across threads | Extend: copy into `tools/decisions/`, split template from data, add JSON schema + validator, answers file keyed by work item id; chat fallback = same JSON answered in chat | M | D |
+| 7 | Project-wide watchdog | Nothing for sessions. `Unravis-Housekeeping` (hourly, result 0) cleans scratch and worktrees only, no retry or escalation. `Unravis rc slot` task is DISABLED (last run 2026-12-03). `Homestretch-AutoRedeploy` (5 min) belongs to the CI agent. Claude Code hooks (`.claude/settings.json`) are per-session. Coordinator owns thread health | No local monitor of PC sessions, delegated hub jobs, or scheduled tasks. Real signals exist but nobody reads them (see below) | Build a small deterministic Node/PowerShell script + one low-footprint scheduled task; reuse coordinator signals, do not duplicate thread-health. Opus review (it may restart or kill) | M | C |
+| 8 | Stage verification and gates | `tools/completeness` (R1-R6, Claude hooks, prepush step 13), `tools/ci/prepush.sh` (13 steps), fidelity gate, parity check, `check-backlog-*` | Gates are per-PR code checks. Nothing records stage gate outcomes per work item or blocks advancing a stage | Covered by gap 1 (gate results inside `state.json`); reuse the existing checks as gate commands | S | A |
+| 9 | Prototype lifecycle and design fidelity | `docs/prototypes/PIPELINE.md` (steps 0-13), `registry.json`, `drift/`, fidelity gate, `GOLDFISH-REVIEW-PROMPT.md` | Mostly present. Gaps are bookkeeping: PIPELINE table omits steps 10 and 12; one registered screen; drift strike D-2026-12-04-1 open; no attestation committed | Reuse as is; fix doc table when next touched; no new build | S | later |
+| 10 | Model routing policy | `docs/ci/MODEL-EFFORT-POLICY.md`; `~/.claude/model-allocation.md`; `docs/pipeline/README.md` says "fresh Opus per PR" which contradicts the policy | Two conflicting rules; no measured numbers | Reuse the policy; fix the contradiction in PR-B; feed from ledger once it has data | S | B |
+| 11 | Baseline metrics | `tools/ci/gate-times.mjs` (stdout only), `docs/ci/GATE-SPEEDS.md` (pasted tables), GitHub PR counts, drift records | No persisted history; delegation and rework metrics do not exist yet | Phase 4: `docs/factory/BASELINE.md` from real data only, others marked unobservable | S | 4 |
+| 12 | Continuous learning / convo-retro | `convo-retro` skill (plugin skill-engineer 3.3.0), `docs/prototypes/KNOWN-CONFUSIONS.md`, drift records, memory notes | No pipe from retro findings to checks | Reuse; out of init scope | - | none |
+
+## Signals the watchdog can really read (verified present)
+
+- `~/.claude/sessions/<pid>.json`: `status` (busy or idle), `updatedAt`, `pid`, `procStart`, `bridgeSessionId`. Stale files stay for dead pids, so liveness needs pid plus process start time.
+- Desktop session records in `%LOCALAPPDATA%\Claude-Data\...\claude-code-sessions\...\local_*.json`: `lastActivityAt`, `lastTurnEdgeAt`, `interruptedAwaitingPerson`, `postTurnSummary.needs_action`, `error`/`errorAt`, `remoteControlSpawn`.
+- Transcript `~/.claude/projects/<cwd>/<id>.jsonl`: file mtime; usage limit = assistant record with `apiError: usage_limit_reached` and `quotaLimits.resetsAt`; network = system `api_error` with `isNetworkDown`, `retryAttempt`, `maxRetries`; "Connection lost mid-response" synthetic record. Match on keys, not free text.
+- Runner Hub `/api/jobs`, `/api/jobs/<id>`, `/api/live`, `/api/busy`: job status, `started`, `finished`, `timed_out`, `claimed_at`, `lease_until`.
+- Scheduled tasks: `Get-ScheduledTaskInfo` last run and result. Housekeeping writes `housekeeping.log` and `housekeeping.state`.
+
+## Unsupported or unknown capabilities
+
+- **Waking or resuming a cloud project thread** from the PC: no API found. The watchdog can detect and write one escalation file; the coordinator must read it and act.
+- **Cloud thread health from the PC**: only local Claude Code sessions are visible. Cloud threads (this one included) have no local state beyond the remote-control bridge record.
+- **Cost per delegated job**: Runner Hub has no cost field. Cost can only be estimated from tokens times a price table, stored as an estimate and labelled so.
+- **Tokens per job**: present on about a third of local-hub jobs (693 of 2173). Elapsed must be derived (`finished - started`). No harness field (use `runner` + `lane`).
+- **Remote hub (hub.brainpayroll.ae)**: lanes, job fields and usage were not queried in the survey. Treat as unknown until PR-B probes it.
+- **Local hub history**: all 200 recent done jobs have owner `probe`; no real delegated work has run there, so there is no routing evidence yet. Droid lanes fail auth, `codex-default` is down.
+- **Cursor and droid harnesses**: Cursor not logged in (commands unverified), droid not on PATH. Codex is the only verified local harness, and only on one 4-defect review task per model.
+- **Claude usage limits**: the transcript marker gives the reset time after the fact. Reading remaining quota ahead of time is not available to scripts (only `/usage` in the app).
+- **Delegated-quality metrics** (first-pass acceptance, rework, scope violations): not recorded anywhere today; they start at zero when the ledger lands.
+- **`/mnt/project-files/factory/`**: a cloud path; it does not exist on the PC. The repo copy of this file is the source of truth; the coordinator copies it across.
+- **Gate runtimes against 5 and 15 min**: GATE-SPEEDS shows fast gate 5m37 median and full CI 8m57 median on GitHub, but the local fast gate median is 10m08 and nightly e2e was 22 min and 8m36 on 8 shards after #694-#704 (GATE-SPEEDS.md). A real measure for the new evidence run is a PR-E deliverable, not a claim here.
+
+## Inconsistencies to fix when the file is touched anyway
+
+- `docs/ci/THREAD-GATE.md` lists 12 prepush steps; `tools/ci/prepush.sh` has 13.
+- `docs/pipeline/README.md` ("fresh Opus per PR") conflicts with `MODEL-EFFORT-POLICY.md` (Sonnet normal, Opus for risk).
+- `.forge/investigation-timeline/delegation.md` is dated 2026-11-03 and predates the hub setup in `workers.md`; mark it historical rather than editing it.
+- `tools/e2e/COVERAGE.md` counts are stale against the specs.
+
+## Order and stop rules
+
+A (state + ledger) first because B, C, D and E all write to or read from it. B before relying on routing evidence. C and D are independent after A. E last; it is the largest and touches CI selection. Each PR stops early rather than grows; anything cut goes back on this list.

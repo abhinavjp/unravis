@@ -86,12 +86,13 @@ func (b *blackboxHub) fillSQL(ctx context.Context, t *bbThisPC) {
 	}
 }
 
-// fillSQLFailure adds the last failure's fixed public code and its time. An unknown code is dropped, never echoed; a time that is not a
+// fillSQLFailure adds the last failure's fixed public code and its time. An unknown code is dropped, never echoed, and takes its time with it; a time that is not a
 // time, is empty, is more than a minute ahead of now or is older than 30 days is dropped. Nothing is shown from these fields yet.
 func fillSQLFailure(t *bbThisPC, code, failedAt string, now time.Time) {
-	if bbsql.ValidCode(code) {
-		t.SQLCode = code
+	if !bbsql.ValidCode(code) {
+		return // a time with no valid code is dropped too (R5: the coverage tool reads the pair)
 	}
+	t.SQLCode = code
 	if failedAt == "" {
 		return
 	}

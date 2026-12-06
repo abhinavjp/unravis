@@ -1,0 +1,476 @@
+package mcp
+
+import (
+	"context"
+	"encoding/json"
+	"slices"
+	"time"
+)
+
+// RC wish list R7: blackbox_get_coverage says what a Blackbox has recorded, per data type, so an AI host can tell "nothing happened"
+// from "nothing was recorded". It adds no collector and no polling: the overview answers from the saved list (one cached call) and the
+// detail for one Blackbox reads the recording through the same series route as blackbox_get_series (a 24 hour read and a 10 minute
+// read of the tail). Both go through bbRequest, so the allow-list, the rate counter and the scope refusal are the same.
+
+// Data types of the coverage answer.
+const (
+	bbTypeHost      = "host_metrics"
+	bbTypeProcesses = "processes"
+	bbTypeEvents    = "events"
+	bbTypeSQL       = "sql"
+)
+
+// bbTypeOfGroup says which data type a series group belongs to.
+func bbTypeOfGroup(group string) string {
+	switch group {
+	case "proc10", "procIO", "processes":
+		return bbTypeProcesses
+	case "events", "dumps":
+		return bbTypeEvents
+	case "sqlHost", "sqlDmv":
+		return bbTypeSQL
+	}
+	return bbTypeHost
+}
+
+// BlackboxCoverageType is the coverage of one data type of one Blackbox.
+type BlackboxCoverageType struct {
+	Type       string     `json:"type"`
+	Recorded   bool       `json:"recorded"`
+	First      *time.Time `json:"first"`
+	Last       *time.Time `json:"last"`
+	LagSeconds *int       `json:"lagSeconds"`
+	Gaps       int        `json:"gaps"`
+	Stale      bool       `json:"stale"`
+}
+
+// BlackboxCoverageItem is the coverage of one Blackbox.
+type BlackboxCoverageItem struct {
+	RecordID      string                 `json:"recordId"`
+	ID            string                 `json:"id"`
+	Name          string                 `json:"name,omitempty"`
+	State         BlackboxState          `json:"state"`
+	Detailed      bool                   `json:"detailed"`
+	Truncated     bool                   `json:"truncated"`
+	WindowStart   *time.Time             `json:"windowStart"`
+	WindowEnd     *time.Time             `json:"windowEnd"`
+	BucketSeconds int                    `json:"bucketSeconds"`
+	RetainedFrom  *time.Time             `json:"retainedFrom"`
+	Newest        *time.Time             `json:"newest"`
+	LagSeconds    *int                   `json:"lagSeconds"`
+	Gaps          int                    `json:"gaps"`
+	GapsScope     string                 `json:"gapsScope"`
+	Stale         bool                   `json:"stale"`
+	DataTypes     []BlackboxCoverageType `json:"dataTypes"`
+	SQL           *BlackboxCoverageSQL   `json:"sql,omitempty"`       // the SQL rights verdict (additive, optional)
+	Retention     *BlackboxRetention     `json:"retention,omitempty"` // how far back the recording is kept (additive, optional)
+}
+
+// bbLag is the age of a record in whole seconds. A time in the future (a clock that runs ahead) counts as 0.
+func bbLag(now time.Time, last *time.Time) *int {
+	if last == nil {
+		return nil
+	}
+	s := int(now.Sub(*last) / time.Second)
+	if s < 0 {
+		s = 0
+	}
+	return &s
+}
+
+// bbCoverageType fills the derived fields (lag, stale) of one data type. A type with no record is stale: nothing is not fresh.
+func bbCoverageType(now time.Time, t BlackboxCoverageType) BlackboxCoverageType {
+	t.First, t.Last = utcPtr(t.First), utcPtr(t.Last)
+	t.LagSeconds = bbLag(now, t.Last)
+	t.Stale = t.Last == nil || now.Sub(*t.Last) > bbStaleAfter
+	return t
+}
+
+func (b *Bridge) blackboxCoverage(ctx context.Context, raw json.RawMessage) (any, error) {
+	var args struct {
+		ID   *string `json:"id"`
+		Host *string `json:"host"`
+	}
+	if err := b.bbArgs(raw, &args); err != nil {
+		return nil, err
+	}
+	target, err := b.bbResolve(ctx, args.ID, args.Host, false)
+	if err != nil {
+		return nil, err
+	}
+	now := b.now().UTC()
+	var items []BlackboxCoverageItem
+	note := "Times are RFC3339 UTC. stale is true when the newest record of that data type is more than 5 minutes old, or when nothing was recorded. A coverage recordId names this one read (it holds the time of the read), so it is not the same on the next read. "
+	if target.ID == "" {
+		list, _, err := b.bbItems(ctx)
+		if err != nil {
+			return nil, err
+		}
+		items = make([]BlackboxCoverageItem, 0, len(list))
+		for i := range list {
+			items = append(items, bbCoverageOverview(now, list[i]))
+		}
+		note += "This is the overview of every saved Blackbox, read from the recorders' own status (detailed is false): gaps count the whole retained recording. Give id or host for the per-data-type detail (host metrics, processes, events, SQL)."
+	} else {
+		item, err := b.bbCoverageDetail(ctx, now, target)
+		if err != nil {
+			return nil, err
+		}
+		items = []BlackboxCoverageItem{item}
+		note += "first and last are the oldest and newest record in the 24 hours read (windowStart to windowEnd); retainedFrom is the oldest record the Blackbox still keeps, and first is never before it. For host_metrics first and last are the recorder's own first and newest sample times. For processes, events and sql they are bucket-accurate: first is the start of the oldest bucket and last the end of the newest bucket (about 5 seconds wide in the last 10 minutes, otherwise bucketSeconds). The Blackbox gaps count is what the recorder itself reports as not recorded in that window, and each data type gaps counts the stretches of at least bucketSeconds seconds, from the start of the recording, in which that type has no record at all. Event id counts carry no time, so a type that only has them is recorded with no first, last or gaps. truncated is true when the read was cut short: a data type with no record may then be hidden by the cut, not unrecorded."
+	}
+	note += " " + bbCoverageExtraNote
+	return map[string]any{"now": now, "staleAfterSeconds": int(bbStaleAfter / time.Second), "timeZone": "UTC", "items": items, "note": note}, nil
+}
+
+// bbCoverageOverview is the cheap answer for one saved Blackbox: the recorder's own facts, no read of the recording.
+func bbCoverageOverview(now time.Time, it BlackboxItem) BlackboxCoverageItem {
+	out := BlackboxCoverageItem{RecordID: bbRecID(it.ID, "coverage", now, ""), ID: it.ID, Name: cleanText(it.Name), State: bbCleanState(it.State), GapsScope: "retained", DataTypes: []BlackboxCoverageType{}}
+	host := BlackboxCoverageType{Type: bbTypeHost}
+	if f := it.Facts; f != nil {
+		host.Recorded, host.First, host.Last, host.Gaps = f.LastSample != nil, f.FirstSample, f.LastSample, f.Gaps
+		out.RetainedFrom, out.Gaps = utcPtr(f.FirstSample), f.Gaps
+		if f.SQL != nil && f.SQL.Enabled {
+			sql := BlackboxCoverageType{Type: bbTypeSQL, Recorded: f.SQL.LastOK != nil, Last: f.SQL.LastOK}
+			out.DataTypes = append(out.DataTypes, bbCoverageType(now, sql))
+		}
+	}
+	out.DataTypes = slices.Insert(out.DataTypes, 0, bbCoverageType(now, host))
+	out.SQL, out.Retention = bbCoverageSQL(&it), bbCoverageRetention(now, it.Facts)
+	out.Newest = out.DataTypes[0].Last
+	out.LagSeconds = out.DataTypes[0].LagSeconds
+	out.Stale = out.DataTypes[0].Stale
+	return out
+}
+
+// bbCoverageDetail reads the recording of one Blackbox: 24 hours for first, last and gaps, and the last 10 minutes so the newest record
+// is exact to a few seconds (a 24 hour read has buckets of about 12 minutes, too coarse for a 5 minute stale rule).
+func (b *Bridge) bbCoverageDetail(ctx context.Context, now time.Time, t bbTarget) (BlackboxCoverageItem, error) {
+	long, err := b.bbSeriesCall(ctx, t.ID, now.Add(-bbMaxWindow), now, bbMaxPoints)
+	if err != nil {
+		return BlackboxCoverageItem{}, err
+	}
+	tail, err := b.bbSeriesCall(ctx, t.ID, now.Add(-bbTailWindow), now, bbMaxPoints)
+	if err != nil {
+		return BlackboxCoverageItem{}, err
+	}
+	out := BlackboxCoverageItem{RecordID: bbRecID(t.ID, "coverage", now, ""), ID: t.ID, Name: b.bbNameOf(t), State: bbCleanState(long.State), Detailed: true, GapsScope: "window"}
+	ws, we := now.Add(-bbMaxWindow), now
+	out.WindowStart, out.WindowEnd = &ws, &we
+	var sqlOn bool
+	if t.Item == nil {
+		if items, _, ok := b.bbCachedList(); ok {
+			for i := range items {
+				if items[i].ID == t.ID {
+					t.Item = &items[i]
+				}
+			}
+		}
+	}
+	if it := t.Item; it != nil {
+		out.Name = cleanText(it.Name)
+		if f := it.Facts; f != nil {
+			out.RetainedFrom = utcPtr(f.FirstSample)
+			sqlOn = f.SQL != nil && f.SQL.Enabled
+		}
+		out.Retention = bbCoverageRetention(now, it.Facts)
+	}
+	out.SQL = bbCoverageSQL(t.Item)
+	longTimes, tailTimes := bbTypeTimes(long), bbTypeTimes(tail)
+	kinds := []string{bbTypeHost, bbTypeProcesses, bbTypeEvents}
+	if sqlOn || len(longTimes[bbTypeSQL]) > 0 || len(tailTimes[bbTypeSQL]) > 0 {
+		kinds = append(kinds, bbTypeSQL)
+	}
+	// Per-type gaps count from the start of the recording, not from the start of the 24 hours: time before the recording existed is not a gap.
+	gapStart := ws
+	if out.RetainedFrom != nil && out.RetainedFrom.After(gapStart) {
+		gapStart = *out.RetainedFrom
+	}
+	// Nothing that was recorded in the last bbTailWindow is missing from the tail read, so a bucket of the long read is never newer than its start.
+	tailStart := now.Add(-bbTailWindow)
+	out.DataTypes = make([]BlackboxCoverageType, 0, len(kinds))
+	for _, kind := range kinds {
+		ct := BlackboxCoverageType{Type: kind}
+		// The recorder's own first and last sample times are exact. They belong to the host sample, the unit every other type rides on, so
+		// only host_metrics has them. Every other type is as accurate as one bucket: first is the start of its oldest bucket, last the end of
+		// its newest bucket (the tail read has small buckets, so the end is close to the newest record).
+		if kind == bbTypeHost {
+			ct.First = bbEarliest(long.First, tail.First)
+			ct.Last = bbLatest(long.Last, tail.Last)
+		}
+		if lt := longTimes[kind]; len(lt) > 0 && ct.First == nil {
+			ct.First = bbMsPtr(slices.Min(lt))
+		}
+		if tt := tailTimes[kind]; len(tt) > 0 && ct.First == nil {
+			ct.First = bbMsPtr(slices.Min(tt))
+		}
+		if ct.Last == nil {
+			if tt := tailTimes[kind]; len(tt) > 0 {
+				ct.Last = bbBucketEnd(slices.Max(tt), tail.BucketSeconds, now)
+			} else if lt := longTimes[kind]; len(lt) > 0 {
+				ct.Last = bbBucketEnd(slices.Max(lt), long.BucketSeconds, tailStart)
+			}
+		}
+		// A first time before the recording began (a bucket reaches back before the first sample) is clamped to the start of the recording.
+		if rf := out.RetainedFrom; rf != nil && ct.First != nil && ct.First.Before(*rf) {
+			v := rf.UTC()
+			ct.First = &v
+		}
+		if ct.First != nil && ct.Last != nil && ct.First.After(*ct.Last) {
+			v := *ct.Last
+			ct.First = &v
+		}
+		ct.Recorded = ct.Last != nil || (kind == bbTypeEvents && len(long.EventIDs) > 0)
+		// A type with no timed record (not recorded, or only event id counts, which carry no time) has no stretch to measure, so no gaps.
+		if len(longTimes[kind]) > 0 {
+			ct.Gaps = len(bbStretches(t.ID, "typegap", kind, longTimes[kind], gapStart, we, long.BucketSeconds))
+		}
+		out.DataTypes = append(out.DataTypes, bbCoverageType(now, ct))
+	}
+	out.Truncated = long.Truncated || tail.Truncated
+	out.Gaps, out.BucketSeconds = len(long.Gaps), long.BucketSeconds
+	// The Blackbox as a whole is as fresh as its freshest data type.
+	for _, d := range out.DataTypes {
+		if d.Last != nil && (out.Newest == nil || d.Last.After(*out.Newest)) {
+			l := *d.Last
+			out.Newest = &l
+		}
+	}
+	out.LagSeconds = bbLag(now, out.Newest)
+	out.Stale = out.Newest == nil || now.Sub(*out.Newest) > bbStaleAfter
+	return out, nil
+}
+
+// bbMsPtr is a UTC time from milliseconds.
+func bbMsPtr(ms int64) *time.Time {
+	t := time.UnixMilli(ms).UTC()
+	return &t
+}
+
+// bbBucketEnd is the end of the bucket that starts at ms, never later than limit. A bucket holds a record somewhere inside it, so its end
+// is the closest time the bucket can name to the newest record without going back before it.
+func bbBucketEnd(ms int64, bucketSeconds int, limit time.Time) *time.Time {
+	end := time.UnixMilli(ms).Add(time.Duration(max(bucketSeconds, 1)) * time.Second).UTC()
+	if end.After(limit) {
+		end = limit.UTC()
+	}
+	return &end
+}
+
+// bbEarliest and bbLatest pick the earlier or later of two optional times, in UTC.
+func bbEarliest(a, b *time.Time) *time.Time {
+	if a == nil || (b != nil && b.Before(*a)) {
+		return utcPtr(b)
+	}
+	return utcPtr(a)
+}
+
+func bbLatest(a, b *time.Time) *time.Time {
+	if a == nil || (b != nil && b.After(*a)) {
+		return utcPtr(b)
+	}
+	return utcPtr(a)
+}
+
+// bbTypeTimes collects the bucket times (milliseconds) of every point of an answer, by data type. Only times leave this function, never
+// values, keys or labels.
+func bbTypeTimes(in *bbSeriesIn) map[string][]int64 {
+	out := map[string][]int64{}
+	for _, l := range in.Lines {
+		k := bbTypeOfGroup(l.Group)
+		out[k] = append(out[k], pointTimes(l.Points)...)
+	}
+	for _, p := range in.Processes {
+		out[bbTypeProcesses] = append(out[bbTypeProcesses], pointTimes(p.CPU)...)
+		out[bbTypeProcesses] = append(out[bbTypeProcesses], pointTimes(p.WorkingSet)...)
+		out[bbTypeProcesses] = append(out[bbTypeProcesses], pointTimes(p.PrivateBytes)...)
+	}
+	return out
+}
+
+// bbCoverageExtraNote explains the two optional objects every coverage item may carry.
+const bbCoverageExtraNote = "sql is the SQL rights verdict of the recorder, in fixed words: ready, too-many-rights, needs-grant, denied, not-installed, not-recording or not-reported; say is a fixed sentence and source tells whether the recorder's own sql-status (this PC only) or its status page was read. A remote recorder's status page cannot tell why SQL is off, so it gives not-reported and say names the read-only check on that host. " +
+	"retention says how far back the Blackbox keeps its recording: keepDays and maxGB are the recorder's limits, bytes what it holds now, earliest the oldest record (the same as retainedFrom) and targetFrom is now minus keepDays. limitedBy says why the history is not longer: age (the keep window is the limit), size (the size cap is cutting history short: older records were removed to stay under maxGB), recording-started (the recording simply began later than targetFrom) or unknown. A field the recorder did not report (an older recorder) is left out."
+
+// ---- SQL rights verdict (RC requirement R5) ----
+
+// Verdicts of the SQL rights check, and where one came from.
+const (
+	bbSQLReady         = "ready"
+	bbSQLTooManyRights = "too-many-rights"
+	bbSQLNeedsGrant    = "needs-grant"
+	bbSQLDenied        = "denied"
+	bbSQLNotInstalled  = "not-installed"
+	bbSQLNotRecording  = "not-recording"
+	bbSQLNotReported   = "not-reported"
+
+	bbSQLSrcRecorder = "recorder-sql-status"
+	bbSQLSrcStatus   = "status-page"
+)
+
+// bbSQLSay is the fixed sentence of each verdict, in plain words. None of them holds grant script text: the grant is printed by
+// unravis-blackbox sql-status on the host, never here.
+var bbSQLSay = map[string]string{
+	bbSQLReady:         "SQL is being recorded and the SQL login the recorder uses passed the rights check.",
+	bbSQLTooManyRights: "The SQL login holds more rights than the recorder accepts, so SQL recording stopped. Remove the extra rights. unravis-blackbox sql-status on that host prints the exact read-only grant.",
+	bbSQLNeedsGrant:    "The SQL login is missing a right the recorder needs, so SQL is not recorded. unravis-blackbox sql-status on that host prints the exact grant for the owner to run.",
+	bbSQLDenied:        "SQL refused the recorder and it stopped asking, for a cause that is not a missing or extra right. Run unravis-blackbox sql-status on that host to see its state.",
+	bbSQLNotInstalled:  "The SQL service is not installed on this host, so no SQL is recorded.",
+	bbSQLNotRecording:  "No SQL is being recorded now: the SQL service may be stopped, not installed or turned off. The status page cannot say which; unravis-blackbox sql-status on that host does.",
+	bbSQLNotReported:   "This recorder does not report why SQL stopped. Run unravis-blackbox sql-status --json on that host (through Salt: tools/remote -Action BlackboxSqlStatus); that read-only check does tell.",
+}
+
+// bbSQLCodes is the closed list of the recorder's public SQL failure codes (the Code* constants of internal/bbsql, kept here so the bridge
+// does not link the SQL driver; a test checks every entry against bbsql.ValidCode). Any other string is dropped, never echoed.
+var bbSQLCodes = []string{"remote-target", "connect-failed", "not-allowlisted", "query-timeout", "query-failed", "login-failed", "database", "permission", "timeout", "network", "tls", "too-many-rights", "disk-low", "failed", "folder-lock", "login-invalid", "login-unreadable", "disk-unreadable", "write-failed"}
+
+// bbSQLStates is the closed list of SQL state words: those of the recorder's sql-status (internal/blackbox/sqlwords.go) and of its status
+// page (on, off, denied).
+var bbSQLStates = []string{"ok", "needs-grant", "waiting", "starting", "turned-off", "unknown", "not-installed", "on", "off", "denied"}
+
+// BlackboxCoverageSQL is the SQL rights verdict of one Blackbox. Every value is from a closed set or a UTC time.
+type BlackboxCoverageSQL struct {
+	Verdict  string     `json:"verdict"`
+	State    string     `json:"state,omitempty"`
+	Code     string     `json:"code,omitempty"`
+	FailedAt *time.Time `json:"failedAt,omitempty"`
+	Say      string     `json:"say"`
+	Source   string     `json:"source"`
+}
+
+// bbPCSQLRaw is what the this-PC block of the list says about SQL, as sent.
+type bbPCSQLRaw struct {
+	Installed bool       `json:"sqlInstalled"`
+	State     string     `json:"sqlState"`
+	Code      string     `json:"sqlCode"`
+	FailedAt  *time.Time `json:"sqlFailedAt"`
+}
+
+// bbPCSQL is bbPCSQLRaw cleaned: State and Code are from the closed lists or empty. CodeDropped is true when a code was sent that is not
+// on the list; it still counts as a refusal (denied), but its text goes nowhere.
+type bbPCSQL struct {
+	Installed   bool
+	State       string
+	Code        string
+	CodeDropped bool
+	FailedAt    *time.Time
+}
+
+func bbPCSQLOf(r bbPCSQLRaw) bbPCSQL {
+	out := bbPCSQL{Installed: r.Installed, State: bbClosed(r.State, bbSQLStates), Code: bbClosed(r.Code, bbSQLCodes), FailedAt: utcPtr(r.FailedAt)}
+	out.CodeDropped = r.Code != "" && out.Code == ""
+	if out.Code == "" {
+		out.FailedAt = nil // a time with no code to go with it says nothing
+	}
+	return out
+}
+
+// bbClosed returns s when it is one of the list, otherwise "".
+func bbClosed(s string, list []string) string {
+	if slices.Contains(list, s) {
+		return s
+	}
+	return ""
+}
+
+// bbCoverageSQL works out the SQL verdict of one Blackbox. For the recorder on this PC it uses the recorder's own sql-status (carried in
+// the this-PC block); for any other it uses only the four fields of the status page (enabled, state, lastOK, failures), which cannot say
+// why SQL is off, so a denied state is not-reported there. Never nil.
+func bbCoverageSQL(it *BlackboxItem) *BlackboxCoverageSQL {
+	out := func(verdict, source, state, code string, failedAt *time.Time) *BlackboxCoverageSQL {
+		return &BlackboxCoverageSQL{Verdict: verdict, State: state, Code: code, FailedAt: failedAt, Say: bbSQLSay[verdict], Source: source}
+	}
+	if it != nil && it.sqlPC != nil {
+		pc := it.sqlPC
+		s, c := pc.State, pc.Code
+		var verdict string
+		switch {
+		case s == "not-installed":
+			verdict = bbSQLNotInstalled
+		case s == "ok":
+			verdict = bbSQLReady
+		case c == "too-many-rights":
+			verdict = bbSQLTooManyRights
+		case c == "permission" || c == "login-failed" || s == "needs-grant":
+			verdict = bbSQLNeedsGrant
+		case c != "" || pc.CodeDropped || s == "turned-off" || s == "denied":
+			verdict = bbSQLDenied
+		default:
+			verdict = bbSQLNotReported // waiting, starting or unknown: the recorder has no refusal to name
+		}
+		return out(verdict, bbSQLSrcRecorder, s, c, pc.FailedAt)
+	}
+	if it == nil || it.Facts == nil {
+		return out(bbSQLNotReported, bbSQLSrcStatus, "", "", nil)
+	}
+	q := it.Facts.SQL
+	switch {
+	case q == nil:
+		return out(bbSQLNotRecording, bbSQLSrcStatus, "", "", nil)
+	case q.State == "denied":
+		return out(bbSQLNotReported, bbSQLSrcStatus, "denied", "", nil)
+	case !q.Enabled:
+		return out(bbSQLNotRecording, bbSQLSrcStatus, bbClosed(q.State, bbSQLStates), "", nil)
+	case q.State == "on" && q.LastOK != nil:
+		return out(bbSQLReady, bbSQLSrcStatus, "on", "", nil)
+	}
+	return out(bbSQLNotReported, bbSQLSrcStatus, bbClosed(q.State, bbSQLStates), "", nil)
+}
+
+// ---- retention ----
+
+// Why the recording is not longer.
+const (
+	bbLimitAge     = "age"
+	bbLimitSize    = "size"
+	bbLimitStarted = "recording-started"
+	bbLimitUnknown = "unknown"
+)
+
+// BlackboxRetention says how far back a Blackbox keeps its recording. A field the recorder did not report is left out, never zero.
+type BlackboxRetention struct {
+	KeepDays   *int       `json:"keepDays,omitempty"`
+	MaxGB      *float64   `json:"maxGB,omitempty"`
+	Bytes      *int64     `json:"bytes,omitempty"`
+	Earliest   *time.Time `json:"earliest,omitempty"`
+	TargetFrom *time.Time `json:"targetFrom,omitempty"`
+	LimitedBy  string     `json:"limitedBy"`
+}
+
+// bbGB is the size of one GB of the recorder's maxGB for the size rule. 10^9 (not 2^30) so a recorder that counts in GiB is never called
+// full later than it is.
+const bbGB = 1e9
+
+// bbCoverageRetention builds the retention object from the recorder facts of the list. nil when there are no facts at all.
+func bbCoverageRetention(now time.Time, f *BlackboxFacts) *BlackboxRetention {
+	if f == nil {
+		return nil
+	}
+	r := &BlackboxRetention{Earliest: utcPtr(f.FirstSample), LimitedBy: bbLimitUnknown}
+	if f.KeepDays > 0 {
+		k := f.KeepDays
+		r.KeepDays = &k
+		t := now.UTC().AddDate(0, 0, -k)
+		r.TargetFrom = &t
+	}
+	if f.MaxGB > 0 {
+		g := f.MaxGB
+		r.MaxGB = &g
+	}
+	if f.Bytes > 0 {
+		b := f.Bytes
+		r.Bytes = &b
+	}
+	if r.TargetFrom == nil || r.Earliest == nil {
+		return r
+	}
+	switch {
+	case !r.Earliest.After(r.TargetFrom.Add(24 * time.Hour)):
+		r.LimitedBy = bbLimitAge
+	case r.MaxGB != nil && r.Bytes != nil && float64(*r.Bytes) >= 0.9*(*r.MaxGB)*bbGB:
+		r.LimitedBy = bbLimitSize
+	case !r.Earliest.After(now):
+		r.LimitedBy = bbLimitStarted
+	}
+	return r
+}

@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "answers.schema.json",
+  "title": "Decision round answers",
+  "description": "Produced by the page (Save answers) or decisions.mjs from-chat. lib/answers.mjs also checks it against the stored round. Unanswered and not-sure are never approvals.",
+  "type": "object",
+  "required": ["schema", "item", "roundId", "revision", "submittedAt", "buildId", "answers", "block"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": 1 },
+    "item": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" },
+    "roundId": { "type": "string" },
+    "revision": { "type": "integer", "minimum": 1 },
+    "submittedAt": { "type": "string", "format": "date-time" },
+    "buildId": { "type": "string", "description": "WIZARD.build of the round." },
+    "answers": { "type": "array", "items": { "$ref": "#/$defs/answer" }, "description": "Every question of the round exactly once." },
+    "block": { "type": "string", "description": "The answer block text of the page." }
+  },
+  "$defs": {
+    "answer": {
+      "type": "object",
+      "required": ["questionId", "ids", "status", "selected", "perItem", "exceptions", "custom", "note", "out"],
+      "additionalProperties": false,
+      "properties": {
+        "questionId": { "type": "string" },
+        "ids": { "type": "array", "items": { "type": "string" }, "description": "Output ids of the question." },
+        "status": { "enum": ["answered", "custom", "not-sure", "unanswered"] },
+        "selected": { "type": "array", "items": { "type": "string" }, "description": "Choice ids (single/multi/bulk)." },
+        "perItem": { "type": "object", "additionalProperties": { "type": "string" }, "description": "itemId -> choice id (perItem)." },
+        "exceptions": { "type": "object", "additionalProperties": { "const": true }, "description": "bulk 'except': items needing discussion." },
+        "custom": { "type": "string", "description": "Required (non-empty) when status is custom." },
+        "note": { "type": "string" },
+        "out": { "type": "object", "additionalProperties": { "type": "string" }, "description": "output id -> text emitted; NOT ANSWERED (not approved) / NOT SURE ... for unanswered / not-sure." }
+      }
+    }
+  }
+}

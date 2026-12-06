@@ -18,6 +18,7 @@ var needDocs = []Need{
 	{ID: "saved_connection", Text: "Each source in the list names a connection that is already saved in the app, with its password (Sources, Connect, Remember). The list file carries names only."},
 	{ID: "blackbox", Text: "A Blackbox is saved in the app. Only an AI tool you run yourself on this PC can read it; an AI host with limited access cannot."},
 	{ID: "servers", Text: "A server is saved in the app (Servers), reached over SSH or through the Salt master. Only an AI tool you run yourself on this PC can read it; an AI host with limited access cannot. The tools only read: they never pull, copy or write on a server."},
+	{ID: "cases", Text: "The app can open its cases: if a master key is set it is unlocked, and a case sealed with its own key is unlocked in the app before cases_show can read it. Only an AI tool you run yourself on this PC can read them; an AI host with limited access cannot. The tools only read: they never make, close, archive, free, export or erase a case."},
 }
 
 type toolDoc struct {
@@ -94,25 +95,32 @@ var toolDocs = map[string]toolDoc{
 		Limits:  []string{"window of at most 24 hours", "newest first; follow the cursor"},
 	},
 	"blackbox_get_status": {
-		Summary: "List the saved Blackboxes and how each recorder is doing, or check one by id. Each comes with its Open status: a headline and the eight cards in plain words, each with what is wrong and what to do. Give area to keep one card.",
+		Summary: "List the saved Blackboxes and how each recorder is doing, or check one by id or by host name. Each comes with its Open status: a headline and the eight cards in plain words, each with what is wrong and what to do. Give area to keep one card.",
 		Needs:   []string{"app", "blackbox"},
-		Example: `{"area":"sql"}`,
-		Limits:  []string{"at most 6 Blackbox calls a minute, one at a time", "the list is cached for 30 seconds"},
+		Example: `{"host":"UK-WEB-01"}`,
+		Limits:  []string{"id or host, not both", "at most 6 Blackbox calls a minute, one at a time", "the list is cached for 30 seconds"},
 		Refuses: []string{"read keys, folders, network addresses and recorder log lines"},
 	},
 	"blackbox_get_series": {
-		Summary: "Read the host measurements of one Blackbox for a window, as 1 to 120 points and up to 4 groups.",
+		Summary: "Read the host measurements of one Blackbox, by id or host name, for a UTC window, as 1 to 120 points and up to 4 groups. A stretch with no reading is a gap with a recordId, never zero.",
 		Needs:   []string{"app", "blackbox"},
-		Example: `{"id":"bb-000000000000000000000000","start":"2026-12-01T09:00:00Z","end":"2026-12-01T10:00:00Z","groups":["host"],"points":60}`,
-		Limits:  []string{"window of at most 24 hours", "at most 40 lines", "at most 6 Blackbox calls a minute, one at a time"},
+		Example: `{"host":"UK-WEB-01","start":"2026-12-01T09:00:00Z","end":"2026-12-01T10:00:00Z","groups":["host"],"points":60}`,
+		Limits:  []string{"id or host, not both", "times need a zone (Z or an offset) and are answered in UTC", "window of at most 24 hours", "at most 40 lines", "at most 6 Blackbox calls a minute, one at a time"},
 		Refuses: []string{"read keys, folders, network addresses and recorder log lines"},
 	},
 	"blackbox_get_events": {
-		Summary: "Read the event counts, crash dump names, gaps in the recording and markers of one Blackbox for a window.",
+		Summary: "Read the event counts, crash dump names, gaps in the recording and markers of one Blackbox, by id or host name, for a UTC window. Each row has a stable recordId to cite.",
 		Needs:   []string{"app", "blackbox"},
-		Example: `{"id":"bb-000000000000000000000000","start":"2026-12-01T09:00:00Z","end":"2026-12-01T10:00:00Z"}`,
-		Limits:  []string{"window of at most 24 hours", "at most 6 Blackbox calls a minute, one at a time"},
+		Example: `{"host":"UK-WEB-01","start":"2026-12-01T09:00:00Z","end":"2026-12-01T10:00:00Z"}`,
+		Limits:  []string{"id or host, not both", "times need a zone (Z or an offset) and are answered in UTC", "window of at most 24 hours", "at most 6 Blackbox calls a minute, one at a time"},
 		Refuses: []string{"dump contents, read keys, folders and network addresses"},
+	},
+	"blackbox_get_coverage": {
+		Summary: "Say what each saved Blackbox has recorded, by data type (host metrics, processes, events, SQL when recorded): first and last record time in UTC (exact for host metrics, bucket-accurate for the others, never before the recording began), lag now, gaps, truncated when the read was cut short, and stale when the newest record is older than 5 minutes.",
+		Needs:   []string{"app", "blackbox"},
+		Example: `{"host":"UK-WEB-01"}`,
+		Limits:  []string{"id or host, not both; neither lists every Blackbox from the recorders' own status", "the detail reads the last 24 hours and uses up to 3 Blackbox calls", "at most 6 Blackbox calls a minute, one at a time"},
+		Refuses: []string{"read keys, folders, network addresses and recorder log lines"},
 	},
 	"blackbox_list_items": {
 		Summary: "List everything the Blackbox recorder can record, in plain words: per area (SQL Server, Redis, MongoDB, the recorder) the starting points, the groups, and each item with its cost, how often it runs, what it needs and the figures it gives. Leave area out for all four.",
@@ -198,6 +206,20 @@ var toolDocs = map[string]toolDoc{
 		Limits:  []string{"one pull may take 512 MiB a file, 4 GiB and 2000 files in all; a plan over a limit is answered with fits false, not an error", "at most 200 files and 100 skipped listed", "at most 6 Servers calls a minute, one at a time"},
 		Refuses: []string{"sign-in secrets, user names, host keys and recorder addresses"},
 	},
+	"cases_list": {
+		Summary: "List the saved cases as the Cases home does: id, title, made and closed times in UTC, size, number of imports and flags (own key, key locked, archived, working copy missing, untrusted folder), with the erase notices. archived true lists the archived cases, 50 to a page.",
+		Needs:   []string{"app", "cases"},
+		Example: `{"archived":true,"offset":0}`,
+		Limits:  []string{"at most 200 cases at a time (total is the real count; offset pages on when truncated is true)", "archived cases come 50 to a page, from offset", "at most 30 Cases calls a minute, one at a time"},
+		Refuses: []string{"case keys, key endings, folder paths, archive files, ledger text, import content and query text"},
+	},
+	"cases_show": {
+		Summary: "Show one case by id: made and closed times in UTC, size, imports, how many environments and source tags, and its history (made, closed, reopened and so on). A case whose own key is locked answers locked and no data.",
+		Needs:   []string{"app", "cases"},
+		Example: `{"id":"aaaaaaaaaaaaaaaaaaaaaaaaab"}`,
+		Limits:  []string{"the newest 100 history lines (truncated when older ones are left out)", "at most 30 Cases calls a minute, one at a time"},
+		Refuses: []string{"case keys, key endings, folder paths, archive files, ledger text, import content, retry lists and query text"},
+	},
 }
 
 type cmdDoc struct {
@@ -225,6 +247,22 @@ var cmdDocs = map[string]cmdDoc{
 		Example: "unravis app stop",
 		Changes: "stops a headless app",
 		Refuses: []string{"an app that has a window: close it yourself"},
+	},
+	"ops blackbox": {
+		NoApp:   true,
+		Example: "unravis ops blackbox --from 2026-12-06T09:00:00Z --to 2026-12-06T10:00:00Z --group cpu --group memory --json",
+		Limits:  []string{"window of at most 24 hours (7 days with --summary), ending no later than now", "at most 5000 rows, 4 groups, 256 MiB read, 2 MiB printed and 60 seconds; a cap cuts the answer to partial with exit 7", "at most 2 readers at once on a host"},
+		Refuses: []string{"any folder path (the reader chooses the recording folder itself)", "message and process text unless --include-text, and then scrubbed and marked untrusted"},
+	},
+	"ops coverage": {
+		NoApp:   true,
+		Example: "unravis ops coverage --from 2026-12-06T09:00:00Z --to 2026-12-06T10:00:00Z --json",
+		Limits:  []string{"window of at most 24 hours, ending no later than now", "256 MiB read, 2 MiB printed and 60 seconds; a cap cuts the answer to partial with exit 7"},
+		Refuses: []string{"any folder path (the reader chooses the recording folder itself)"},
+	},
+	"ops version": {
+		Example: "unravis ops version -o json",
+		NoApp:   true,
 	},
 	"audit activity": {
 		Needs:   []string{"sources"},
@@ -270,21 +308,27 @@ var cmdDocs = map[string]cmdDoc{
 	},
 	"blackbox status": {
 		Needs:   []string{"blackbox"},
-		Example: "unravis blackbox status --area sql -o json",
+		Example: "unravis blackbox status --host UK-WEB-01 -o json",
 		Limits:  []string{"at most 6 Blackbox calls a minute, one at a time", "the list is cached for 30 seconds"},
 		Refuses: []string{"read keys, folders, network addresses and recorder log lines"},
 	},
 	"blackbox series": {
 		Needs:   []string{"blackbox"},
-		Example: "unravis blackbox series --id <blackbox-id> --start 2026-12-01T09:00:00Z --end 2026-12-01T10:00:00Z --group host -o json",
-		Limits:  []string{"window of at most 24 hours", "1 to 120 points (60 by default) and 1 to 4 groups", "at most 40 lines", "at most 6 Blackbox calls a minute, one at a time"},
+		Example: "unravis blackbox series --host UK-WEB-01 --start 2026-12-01T09:00:00Z --end 2026-12-01T10:00:00Z --group host -o json",
+		Limits:  []string{"id or host, not both", "times need a zone (Z or an offset) and are answered in UTC", "window of at most 24 hours", "1 to 120 points (60 by default) and 1 to 4 groups", "at most 40 lines", "at most 6 Blackbox calls a minute, one at a time"},
 		Refuses: []string{"read keys, folders, network addresses and recorder log lines"},
 	},
 	"blackbox events": {
 		Needs:   []string{"blackbox"},
-		Example: "unravis blackbox events --id <blackbox-id> --start 2026-12-01T09:00:00Z --end 2026-12-01T10:00:00Z -o json",
-		Limits:  []string{"window of at most 24 hours", "at most 6 Blackbox calls a minute, one at a time"},
+		Example: "unravis blackbox events --host UK-WEB-01 --start 2026-12-01T09:00:00Z --end 2026-12-01T10:00:00Z -o json",
+		Limits:  []string{"id or host, not both", "times need a zone (Z or an offset) and are answered in UTC", "window of at most 24 hours", "at most 6 Blackbox calls a minute, one at a time"},
 		Refuses: []string{"dump contents, read keys, folders and network addresses"},
+	},
+	"blackbox coverage": {
+		Needs:   []string{"blackbox"},
+		Example: "unravis blackbox coverage --host UK-WEB-01 -o json",
+		Limits:  []string{"id or host, not both; neither lists every Blackbox from the recorders' own status", "the detail reads the last 24 hours and uses up to 3 Blackbox calls", "at most 6 Blackbox calls a minute, one at a time"},
+		Refuses: []string{"read keys, folders, network addresses and recorder log lines"},
 	},
 	"blackbox items": {
 		Needs:   []string{"blackbox"},
@@ -350,9 +394,14 @@ var cmdDocs = map[string]cmdDoc{
 		Refuses: []string{"anything that is not a Blackbox recording"},
 	},
 	"capabilities": {Example: "unravis capabilities -o json"},
-	"cases list":   {Example: "unravis cases list -o json"},
+	"cases list": {
+		Needs:   []string{"cases"},
+		Example: "unravis cases list -o json",
+		Limits:  []string{"archived cases come 50 to a page (--archived --offset)"},
+		Refuses: []string{"case keys, key endings, folder paths and ledger text"},
+	},
 	"cases show": {
-		Needs:   []string{"case"},
+		Needs:   []string{"cases"},
 		Example: "unravis cases show <case-id> -o json",
 		Refuses: []string{"key text, folder paths and ledger text"},
 	},

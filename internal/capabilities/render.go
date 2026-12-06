@@ -5,8 +5,10 @@ import (
 	"strings"
 )
 
-// MaxLLMSLines is the longest llms.txt may be: it is read by an AI client, so it must stay short.
-const MaxLLMSLines = 150
+// MaxLLMSLines is the longest llms.txt may be: it is read by an AI client, so it must stay short. 150 held for 24 tools; the two Cases
+// tools (BL-951) took it to 157, so it was 160. The two Disk space tools (FID-22: two MCP lines, two command lines) took it to 164, so it is 165 now. The next tool
+// really should compact the list instead of raising this again.
+const MaxLLMSLines = 165
 
 // LLMS renders the short text for an AI client (the llms.txt convention: a title, a one-line quote, then plain sections). It is made
 // from the manifest and nothing else, always with LF line ends.

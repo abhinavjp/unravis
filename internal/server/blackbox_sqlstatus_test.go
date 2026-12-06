@@ -135,8 +135,8 @@ func TestFillSQLDropsUnknownCodes(t *testing.T) {
 		if pc.SQLCode != "" {
 			t.Errorf("code %q was echoed as %q", code, pc.SQLCode)
 		}
-		if pc.SQLFailedAt == nil {
-			t.Errorf("code %q: a good time must not depend on the code", code)
+		if pc.SQLFailedAt != nil { // R5: a time with no valid code is dropped with it
+			t.Errorf("code %q: its time must be dropped too", code)
 		}
 	}
 }
@@ -162,7 +162,7 @@ func TestFillSQLDropsTimesOutsideTheWindow(t *testing.T) {
 		"clock skew":  now.Add(30 * time.Second).Format(time.RFC3339),
 		"29 days old": now.Add(-29 * 24 * time.Hour).Format(time.RFC3339),
 	} {
-		if pc := fillFrom(sqlDocWith("waiting", "connect-timeout", at)); pc.SQLFailedAt == nil {
+		if pc := fillFrom(sqlDocWith("waiting", "permission", at)); pc.SQLFailedAt == nil {
 			t.Errorf("%s: time must pass", name)
 		}
 	}
@@ -184,5 +184,28 @@ func TestFillSQLOlderRecorderLeavesFailureFieldsEmpty(t *testing.T) {
 	out, _ := json.Marshal(pc)
 	if strings.Contains(string(out), "sqlCode") || strings.Contains(string(out), "sqlFailedAt") {
 		t.Fatalf("empty fields must be left out of the json: %s", out)
+	}
+}
+
+// R5: the fixed public code of the last failure and its UTC time reach the this-PC block (the coverage tool shows too-many-rights); a code that
+// is not on the fixed list, and a time with no valid code, are dropped, and no free text comes through.
+func TestFillSQLCarriesOnlyAFixedPublicCode(t *testing.T) {
+	hub := func(doc string) *blackboxHub {
+		return &blackboxHub{deps: BlackboxDeps{SQLStatus: fakeSQLStatus(doc, nil)}}
+	}
+	withCode := func(code, at string) string {
+		return `{"ok":true,"sql":{"state":"turned-off","reason":"rights","code":"` + code + `","failedAt":"` + at + `"}}`
+	}
+	good := &bbThisPC{Available: true, Installed: true}
+	hub(withCode("too-many-rights", "2026-12-06T09:15:00+02:00")).fillSQL(context.Background(), good)
+	if good.SQLCode != "too-many-rights" || good.SQLFailedAt == nil || good.SQLFailedAt.Format("2006-01-02T15:04:05Z07:00") != "2026-12-06T07:15:00Z" {
+		t.Fatalf("code and UTC time not carried: %+v", good)
+	}
+	for _, bad := range []string{`C:\secret\x`, "sa", "too-many-rights ", ""} { // winok: text only, never opened as a path
+		pc := &bbThisPC{Available: true, Installed: true}
+		hub(withCode(bad, "2026-12-06T09:15:00Z")).fillSQL(context.Background(), pc)
+		if pc.SQLCode != "" || pc.SQLFailedAt != nil {
+			t.Fatalf("code %q must be dropped with its time: %+v", bad, pc)
+		}
 	}
 }

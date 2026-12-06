@@ -1,0 +1,32 @@
+{
+  "operation": "ops.coverage",
+  "description": "Say what this server's Blackbox has recorded in a UTC window of at most 24 hours, per data type (host_metrics, processes, events, sql): first, last, lag in seconds, gaps, stale and truncated, read from the recording files. Read only.",
+  "input": {"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object", "additionalProperties": false, "required": ["from", "to"], "properties": {
+    "from": {"type": "string", "format": "date-time", "description": "Start of the window, UTC, RFC 3339 with Z or an offset. Required."},
+    "to": {"type": "string", "format": "date-time", "description": "End of the window, UTC, RFC 3339 with Z or an offset. Required. Not later than now, and at most 24 hours after from."},
+    "maxBytesRead": {"type": "integer", "minimum": 1, "maximum": 268435456, "description": "Lowers the cap of 256 MiB read from the recording files. Cannot raise it."},
+    "maxBytesOut": {"type": "integer", "minimum": 1, "maximum": 2097152, "description": "Lowers the cap of 2 MiB printed. Cannot raise it."},
+    "maxWall": {"type": "string", "description": "Lowers the time cap of 60 seconds, for example 20s. Cannot raise it."}}},
+  "output": {"type": "object", "required": ["recordId", "host", "state", "now", "window", "timeZone", "intervalSeconds", "staleAfterSeconds", "retainedFrom", "newest", "lagSeconds", "gaps", "stale", "truncated", "dataTypes", "warnings", "caps"], "properties": {
+    "recordId": {"type": "string"},
+    "host": {"type": "string"},
+    "state": {"enum": ["running", "stopped", "unknown"]},
+    "now": {"type": "string"},
+    "window": {"type": "object", "required": ["from", "to"], "properties": {"from": {"type": "string"}, "to": {"type": "string"}}},
+    "timeZone": {"type": "string"},
+    "intervalSeconds": {"type": "integer"},
+    "staleAfterSeconds": {"type": "integer"},
+    "retainedFrom": {"type": ["string", "null"]},
+    "newest": {"type": ["string", "null"]},
+    "lagSeconds": {"type": ["integer", "null"]},
+    "gaps": {"type": "integer"},
+    "stale": {"type": "boolean"},
+    "truncated": {"type": "boolean"},
+    "dataTypes": {"type": "array", "items": {"type": "object", "required": ["type", "recorded", "first", "last", "lagSeconds", "gaps", "stale", "truncated"], "properties": {
+      "type": {"enum": ["host_metrics", "processes", "events", "sql"]}, "recorded": {"type": "boolean"}, "first": {"type": ["string", "null"]}, "last": {"type": ["string", "null"]},
+      "lagSeconds": {"type": ["integer", "null"]}, "gaps": {"type": "integer"}, "stale": {"type": "boolean"}, "truncated": {"type": "boolean"}}}},
+    "warnings": {"type": "array", "items": {"type": "string"}},
+    "caps": {"type": "array", "items": {"type": "string"}}}},
+  "errors": ["INVALID_ARGUMENT", "NOT_FOUND", "PERMISSION_DENIED", "VERSION_INCOMPATIBLE", "INCOMPLETE", "INTERNAL", "TIMEOUT", "CANCELED"],
+  "examples": [{"command": "unravis ops coverage --from 2026-12-06T09:00:00Z --to 2026-12-06T10:00:00Z --json"}]
+}

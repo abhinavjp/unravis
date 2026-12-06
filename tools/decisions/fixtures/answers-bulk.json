@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "item": "demo-item",
+  "roundId": "R1",
+  "revision": 1,
+  "submittedAt": "2026-01-02T03:04:05.000Z",
+  "buildId": "fixture build 2",
+  "answers": [
+    {
+      "questionId": "q-docs",
+      "ids": [
+        "OUT-DOC-1",
+        "OUT-DOC-2",
+        "OUT-DOC-3"
+      ],
+      "status": "answered",
+      "selected": [
+        "except"
+      ],
+      "perItem": {},
+      "exceptions": {
+        "OUT-DOC-2": true
+      },
+      "custom": "",
+      "note": "",
+      "out": {
+        "OUT-DOC-1": "APPROVE",
+        "OUT-DOC-2": "NOT APPROVED (discuss)",
+        "OUT-DOC-3": "APPROVE"
+      }
+    },
+    {
+      "questionId": "q-mode",
+      "ids": [
+        "OUT-MODE"
+      ],
+      "status": "unanswered",
+      "selected": [],
+      "perItem": {},
+      "exceptions": {},
+      "custom": "",
+      "note": "",
+      "out": {
+        "OUT-MODE": "NOT ANSWERED (not approved)"
+      }
+    },
+    {
+      "questionId": "q-note",
+      "ids": [
+        "OUT-NOTE"
+      ],
+      "status": "custom",
+      "selected": [],
+      "perItem": {},
+      "exceptions": {},
+      "custom": "Yes, but shorter",
+      "note": "",
+      "out": {
+        "OUT-NOTE": "CUSTOM - Yes, but shorter"
+      }
+    }
+  ],
+  "block": "FIXTURE BULK ANSWERS\nOUT-DOC-1: APPROVE\nOUT-DOC-2: NOT APPROVED (discuss)\nOUT-DOC-3: APPROVE\nOUT-MODE: NOT ANSWERED (not approved)\nOUT-NOTE: CUSTOM - Yes, but shorter"
+}

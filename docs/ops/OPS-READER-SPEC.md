@@ -1,0 +1,160 @@
+# `unravis ops` one-shot reader: spec
+
+Status: spec, 2026-12-06. Nothing built. Owner decisions: nachi, 6 Dec 2026 (wizard round 2: SERVER-ACCESS 1, LIVE-SOURCES A, SALT-LIMIT A).
+Replaces: the always-on service plan (R4-ACCOUNT, `svc-unravis-agent`). That build is cancelled.
+Builds on: `docs/ops/CLI-PARITY-PLAN.md` section 4.2 (OPS-02, OPS-03, OPS-09, OPS-S1). This spec answers OPS-S1.
+
+## 1. Topology and goal
+
+Each server has its own Unravis and Blackbox. The RC Agent (another team's) reaches a server through Salt. Salt runs commands as `NT AUTHORITY\SYSTEM`. The agent needs to read what Unravis knows about that one server: Blackbox recordings, audit data, cases. It must not be able to change anything.
+
+Chosen shape: a **one-shot reader**. Salt runs `unravis ops ...`; it reads, prints one JSON document and exits. Nothing stays running. Nothing new listens. No token. No pipe change.
+
+Out of scope (not chosen): grant file, always-on service, central pull.
+
+## 2. Threat model, in one paragraph
+
+SYSTEM controls the box. No check inside Unravis can stop someone who already is SYSTEM from reading files or killing processes. So the real limit on the agent is **its Salt identity** (what Salt lets it run). Our controls do three things: (a) make the reader safe by construction (read-only, capped, scrubbed), (b) make sure the one thing SYSTEM cannot do by itself, unseal Unravis's saved logins, stays behind a rule, (c) give the other team a written requirement to limit the agent to `unravis.*` (section 9).
+
+## 3. Commands
+
+```
+unravis ops blackbox  --from T --to T [--group NAME ...] [--events] [--summary] --json
+unravis ops audit     --source ID --from T --to T [--live] --json
+unravis ops case      list | show ID | series ID --from T --to T | events ID --from T --to T --json
+unravis ops coverage  --json          # what is recorded, per type, with gaps (from BL-963 logic)
+```
+
+Rules for every verb:
+
+- `--from` and `--to` are **required on the verbs that read rows over time**: `ops blackbox`, `ops audit`, `ops case series`, `ops case events`. UTC, RFC 3339 with `Z` or an offset. No zone: refused (exit 2). Answers are always UTC.
+- They are **not taken** (and refused as unknown flags) on `ops version`, `ops coverage`, `ops case list` and `ops case show`: those read no time-bound rows (coverage reports first and last record times itself). This is how the merged skeleton works (`NeedsWindow` per verb, PR 725).
+- `--json` is the only output the agent should use; a table is for humans. Envelope and exit codes are the existing fixed table (`internal/clicore/codes.go`); the reader adds none. Used as: 0 ok; 2 `INVALID_ARGUMENT` (bad flag or time); 4 `PERMISSION_DENIED` (policy, not SYSTEM, not signed, not marked) and `CASE_LOCKED` (sealed case); 5 `NOT_FOUND` (source, case or group; **not 3**, 3 is "dependency unavailable"); 7 `INCOMPLETE` for both a **partial** answer and **busy**; 1 `INTERNAL` (including: the audit line could not be written, so nothing is returned).
+- **Telling partial from busy (both exit 7, same code `INCOMPLETE`):** a *partial* answer prints data: `ok` is true, `meta.coverage` is `"partial"`, and the data lists the caps hit (`truncated`, `caps`). A *busy* answer prints an error envelope: `ok` is false, no data, and the message says another read is running (or that the reader slots are not accessible). Callers should read `ok` first. A retry is right for busy and wrong for partial (narrow the window or lower the groups instead).
+- `ops version` exists (merged in PR 725): `unravis ops version --json` returns the reader version, schema version (`opsSchema`), fixed caps, guard limits and the list of verbs. It takes no window, no slot and writes no audit line. The Salt module can call it to learn the verbs and caps.
+- `--no-input` is always on. The reader never prompts.
+- Structured flags only. No free text that reaches a shell, a path, or a query. Source and case ids are matched against what exists; they are never used as paths.
+- Each answer lists `gaps` (never zero for missing), `truncated`, `caps` that were hit, and a stable `recordId` per row (same as BL-963).
+
+## 4. Hard caps (all fixed in code, flags can only lower them)
+
+| Cap | Value (proposed, measure before fixing) |
+|---|---|
+| Window `--to - --from` | 24 h; 7 d for `--summary` (one figure set per group, no rows) |
+| Rows returned | 5,000 per call; groups 4 per call |
+| Bytes read from disk | 256 MiB per call (same as `clioffline.DefaultMaxBytes`) |
+| Bytes written to stdout | 2 MiB |
+| Wall time | 60 s then stop and answer `partial` (exit 7). **Load, not duration:** the cap exists to stop a runaway, never to time out a slow disk; a slow read slows itself down, it is not killed early at a quiet threshold. |
+| Memory | 256 MiB working set, enforced by a job object limit |
+| Concurrency | 2 readers at once per host (named mutex); a third waits up to 10 s, then exit 7 `busy` |
+
+Priority: the process puts itself in a **job object** with below-normal CPU priority, low I/O priority (`PROCESS_MODE_BACKGROUND_BEGIN`), kill-on-close, and the memory limit above. A parent that dies takes the reader with it.
+
+Files are opened with **share flags** read/write/delete (`FILE_SHARE_READ|WRITE|DELETE`) so the recorder is never blocked or made to fail by the reader. No lock is ever taken. A file that changes under the reader is read up to the size seen at open.
+
+Footprint budget (owner rule, 28 Nov): measure on a busy server with 5 concurrent runs at the largest window; publish CPU seconds, peak memory, bytes read and the recorder's own CPU delta during the run. The numbers go in the PR. If a run moves the host's CPU more than the Blackbox budget, the caps shrink, not the rule.
+
+## 5. What each verb reads
+
+| Verb | Source | Needs the backend running? | Needs a key? |
+|---|---|---|---|
+| `ops blackbox` | Blackbox recording files (`manifest.json`, samples, events, dumps): extends `internal/clioffline` (BL-391) with group, window and event reads | no | no (files are plain; read-key only guards Blackbox's own HTTP) |
+| `ops coverage` | the same files; logic of `blackbox_get_coverage` (BL-963) | no | no |
+| `ops case` | the case store files | **unknown, test first (U2)** | sealed cases need the master key or the case key: a locked case answers `locked` and nothing else; the reader never asks for a key |
+| `ops audit` (recorded) | audit data already stored in cases and the history store | same as case | same as case |
+| `ops audit --live` | a live source (MongoDB, SQL) | no | **yes: the saved login. Section 6** |
+
+An answer never includes: host paths, addresses, keys, connection strings, case key text, ledger text, payloads that were not asked for. The field allow-list of the existing MCP tools is reused (`internal/mcp`), not re-invented.
+
+## 6. Live sources and the Keeper rule (LIVE-SOURCES A)
+
+Decision: the reader may use saved logins only for sources an admin marked **AI-readable**. Unmarked sources are denied. Read-only DB logins and API keys are required.
+
+**The mark (policy).** A small policy file in the Keeper folder, ACL: Administrators and the Keeper account write; SYSTEM reads; nobody else. Content: a list of source ids that are AI-readable and, per source, the verbs allowed. Written only by an admin action (UI "Mark AI-readable" and the CLI twin `unravis sources mark-ai-readable`, both owner-only and audited). Unmarked is the default. The file is signed with the Keeper's own key so a copy from another machine is ignored.
+
+**The Keeper checks, in this order, and refuses on the first failure** (refusal is logged, never explained to the caller beyond the code):
+
+1. the caller's SID is `S-1-5-18` (SYSTEM), read from the pipe token (`Identify()`), not from an argument;
+2. the caller's process image is `unravis.exe` of the installed version, Authenticode-signed with the Unravis release key and hash-matching the install manifest;
+3. the source id is in the policy file;
+4. the requested verb is on the read-only list for that source type (MongoDB: `find`, `aggregate` without `$out`/`$merge`, `count`; SQL: only the fixed Blackbox/audit read queries, never free SQL);
+5. rate limit and concurrency of the existing `audit` class.
+
+**Where the secret goes.** Today the Keeper "never hands a secret back" except one narrow Blackbox hand-over. The safest way to meet LIVE-SOURCES A is to keep that rule: the reader asks the Keeper to **run the read** on the marked source (the Keeper already hosts audit reads, `AuditRouter`, `AddHeldSource`), and gets rows back, not a password. That means no unseal in the reader process at all, so a bug or a hostile SYSTEM process that is not the signed binary gets nothing.
+
+This differs in form from the words of the wizard ("unseal"), same intent. **Needs nachi's yes in the Opus review result** before building, because it adds Keeper operations (not a pipe ACL change, no new listener). If the review says the reader must unseal itself, the fallback is the in-memory one-time hand-over already used for SQL set-up (`sql.handover.*`), with the same SYSTEM + signed binary + marked source checks, plaintext only in the reader's memory, wiped on exit.
+
+**What the policy cannot do** (state it plainly in the docs): a SYSTEM caller can copy `unravis.exe` to another place and run it, or read the Keeper process memory. Check 2 stops a casual unsigned caller, not a determined SYSTEM attacker. That is why read-only DB logins are required and why section 9 exists.
+
+## 7. Scrubbing and untrusted text
+
+- Every string from outside Unravis (log lines, event messages, query text, case titles) goes through `internal/secretscrub` before it is printed. Planted-secret tests for each verb.
+- Every such string is wrapped as data: the JSON puts it under `text` fields inside objects marked `"untrusted": true`, and the envelope carries `"untrustedText": true`. This is for the agent: text in a log must never read as an instruction (prompt injection). The reader never follows or evaluates anything it reads.
+- Query text and case titles are off by default. A flag (`--include-text`) turns them on; it is still scrubbed and still marked.
+
+## 8. Audit of every call
+
+Every `ops` run writes one line to a local, append-only, hash-chained log (OPS-09): time (UTC), caller SID, parent process, verb, arguments (scrubbed), window, rows, bytes, caps hit, outcome, duration. The log folder is owner/Administrators/SYSTEM only. **A failed audit write fails the command** (nothing is returned without a line). Refusals are logged too. Retention: 90 days, size-capped.
+
+Not logged: `ops version` (it reads no data and takes no slot), and a usage error made before a verb is known (an unknown verb, a bad option on the `ops` group itself). Every refusal of a data verb is logged on a best-effort basis and only when the audit folder already exists (a refused call never creates it): a bad `--timeout`, `--output-file`, `--request` or format, an option that does not parse, a bad window or limit, busy.
+
+## 9. Salt module and requirement for the other team (SALT-LIMIT A)
+
+Two deliverables, neither deployed to a server without nachi's own word:
+
+1. **Salt execution module `unravis.*`**: functions `unravis.blackbox`, `unravis.audit`, `unravis.case`, `unravis.coverage`, `unravis.version`. Each builds the argument list itself from typed, validated parameters (UTC times, ids matching `^[A-Za-z0-9._-]{1,64}$`, groups from an allow-list), calls `unravis.exe` with the list (no shell, no `cmd.run`, no string concatenation), and returns the JSON. Unit tests with hostile inputs (quotes, `&`, `..`, newlines, very long strings).
+2. **Written requirement** (`docs/ops/SALT-AGENT-REQUIREMENT.md`): the agent's Salt identity is limited by the master's `publisher_acl` / `client_acl` or an external-auth ACL to `unravis.*` and `test.ping` on the allowed minions; `cmd.run`, `cmd.script`, `state.*`, `file.*`, `pkg.*`, `cp.*` and `salt.*` wildcards are not allowed. This is the only control that truly limits a SYSTEM-level caller, and it belongs to the other team.
+
+The module lives in `tools/salt/_modules/unravis.py` (coordinate with the Salt module thread before naming files).
+
+## 10. Parity (owner rule 2026-12-03)
+
+| Door | Equivalent |
+|---|---|
+| CLI | `unravis ops ...` is the door |
+| MCP | read tools only: `ops_blackbox`, `ops_audit`, `ops_case`, `ops_coverage`; same caps; refused on scoped bridges |
+| Code mode | `unravis.ops_*` with the same typings and descriptions |
+| UI | only the mark: "AI-readable" toggle on a source (Sources screen), with the CLI twin. Prototype pipeline first (Impeccable and AI Slop Detector, goldfish review, nachi approves) before any `web/src` change |
+
+Write operations: none. A test fails if any `ops` verb gains Allow in a write column of the capability matrix.
+
+Self-documenting: every command has Short, example and flag usage; every MCP tool and input has a description.
+
+## 11. Unknowns to test first (slice 0)
+
+- **U1.** Can the Keeper identify a SYSTEM caller from a Salt-launched process, and serve a read without re-sealing anything? (test on UK-01 with a read-only test run; no write step)
+- **U2.** Can cases be read from files without the backend running? The case files are sealed (DPAPI, master key or case key). Expected answer: Blackbox yes, cases only when not sealed under a key the reader can use; otherwise `locked`. If most cases are locked, `ops case` is a thin "what exists and is it locked" verb and the agent uses recorded Blackbox data instead.
+- **U3.** Does the job object low-I/O priority work from a Salt `cmd` session (session 0)?
+- **U4.** Does the signed-binary check (Authenticode + install manifest) work offline on a server with no internet?
+
+## 12. Slices and plan (small PRs)
+
+| Id | Slice | Review |
+|---|---|---|
+| OPS-R0 | Spike for U1 to U4: test code and a short result note. No product change | none |
+| OPS-R1 | `ops` group skeleton: window parsing, caps, job object, share-flag file open, envelope, exit codes, local hash-chained audit (OPS-09), scrub plus untrusted marking, `ops version` | Opus (audit log, caps) |
+| OPS-R2 | `ops blackbox` and `ops coverage` from files | Sonnet |
+| OPS-R3 | `ops case` and recorded `ops audit` (answer `locked` when sealed) | Sonnet |
+| OPS-R4 | Policy file, mark CLI, Keeper rule and live `ops audit --live` | **Opus security review before merge** |
+| OPS-R5 | MCP tools and Code mode bindings, parity rows, self-documenting tests | Sonnet |
+| OPS-R6 | Salt module `unravis.*`, hostile-input tests, `SALT-AGENT-REQUIREMENT.md` (not deployed) | Opus (argument building) |
+| OPS-R7 | Footprint run on a busy server, 5 concurrent, largest window; live test through Salt on BG-SRV-UK-01 (read-only; any write step needs nachi's own message) | none |
+| OPS-UI | "AI-readable" mark on a source: prototype first | prototype pipeline |
+
+Order: R0, then R1, then R2 and R3 in parallel, then R5, R4 with the review, R6, R7. Every PR targets `develop`, has a `## Parity` section, tests that fail without the change, and its footprint numbers.
+
+All implementation runs on nachi's PC (DESKTOP-QQDVSD1) through the delegate and hub-delegate skills. Live checks on real servers are not claimed until run.
+
+## 13. Not done by this design (said plainly)
+
+- It does not stop a SYSTEM attacker who is not the agent. Only the Salt ACL does.
+- It does not read a locked case.
+- It does not read a source nobody marked, even if the agent asks nicely.
+- It does not write, update, restart or grant anything.
+
+## 13a. Residual risks (R1 review)
+
+- **Global-namespace pre-creation of the slot names.** The reader slots are `Global\` named mutexes with a protected DACL (SYSTEM, Administrators and the account that runs the tool; no `AU`). A hostile local user can still create those names first, with a DACL that denies the reader (a plain mutex needs no special privilege). The effect is that every call is refused (`guard: reader slots are not accessible`, exit 7), never a wrong answer. The full fix is a private namespace or an object that the installer creates; follow-up.
+- **Deletion at the end of the log is not detected.** The hash chain proves that what remains is intact. A one-shot reader cannot know that later lines or the newest file were deleted. A second copy of the newest (seq, hash) outside the folder is a follow-up.
+- **A folder pre-created by another account causes a refusal (a denial of service).** The audit folder is never taken over: a folder that is a link or junction, belongs to another account, or has a DACL that lets another account write, is refused with an action for an administrator (delete the folder). Until then every data call fails closed, because nothing is returned without an audit line.
+- **The installer should create the folder** (`%ProgramData%\Unravis\ops-audit`, protected DACL: SYSTEM, Administrators, the service account, inheritable), so that no low-privilege user can be first.

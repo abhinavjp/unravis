@@ -237,6 +237,7 @@
     "audit_get_timeline": {"cli":"audit timeline"},
     "audit_list_sources": {"cli":"sources list"},
     "blackbox_check_connection": {"cli":"blackbox check"},
+    "blackbox_get_coverage": {"mcp":"Home > More > AI access"},
     "blackbox_get_events": {"mcp":"Home > More > AI access"},
     "blackbox_get_fix_script": {"cli":"blackbox fix-script"},
     "blackbox_get_record": {"mcp":"Home > More > AI access"},
@@ -246,6 +247,8 @@
     "blackbox_list_items": {"mcp":"Home > More > AI access"},
     "blackbox_set_record": {"mcp":"Home > More > AI access"},
     "blackbox_plan_disks": {"mcp":"Home > More > AI access"},
+    "cases_list": {"cli":"cases list"},
+    "cases_show": {"cli":"cases show"},
     "connections_forget": {"cli":"connections forget"},
     "connections_list": {"cli":"connections list"},
     "servers_browse": {"cli":"servers browse"},
@@ -255,6 +258,9 @@
   "cliCommands": {
     "app start": {"cli":"app start"},
     "app status": {"cli":"app status"},
+    "ops version": {"cli":"ops version"},
+    "ops blackbox": {"cli":"ops blackbox"},
+    "ops coverage": {"cli":"ops coverage"},
     "app stop": {"cli":"app stop"},
     "audit activity": {"cli":"audit activity"},
     "audit breakdown": {"cli":"audit breakdown"},
@@ -266,6 +272,7 @@
     "audit timeline": {"cli":"audit timeline"},
     "audit timelines compare": {"cli":"audit timelines compare"},
     "blackbox check": {"cli":"blackbox check"},
+    "blackbox coverage": {"cli":"blackbox coverage"},
     "blackbox events": {"cli":"blackbox events"},
     "blackbox fix-script": {"cli":"blackbox fix-script"},
     "blackbox inspect": {"cli":"blackbox inspect"},
@@ -306,6 +313,7 @@
     "unravis.audit_get_timeline": {"cli":"code run"},
     "unravis.audit_list_sources": {"cli":"code run"},
     "unravis.blackbox_check_connection": {"cli":"code run"},
+    "unravis.blackbox_get_coverage": {"cli":"code run"},
     "unravis.blackbox_get_events": {"cli":"code run"},
     "unravis.blackbox_get_fix_script": {"cli":"code run"},
     "unravis.blackbox_get_record": {"cli":"code run"},
@@ -315,6 +323,8 @@
     "unravis.blackbox_list_items": {"cli":"code run"},
     "unravis.blackbox_set_record": {"cli":"code run"},
     "unravis.blackbox_plan_disks": {"cli":"code run"},
+    "unravis.cases_list": {"cli":"code run"},
+    "unravis.cases_show": {"cli":"code run"},
     "unravis.connections_forget": {"cli":"code run"},
     "unravis.connections_list": {"cli":"code run"},
     "unravis.servers_browse": {"cli":"code run"},
@@ -342,6 +352,7 @@
     "web.aspnet": {"ui":"Home > More > Blackbox > (a Blackbox) > What happened"},
     "web.clr": {"ui":"Home > More > Blackbox > (a Blackbox) > What happened"},
     "web.http": {"ui":"Home > More > Blackbox > (a Blackbox) > What happened"},
-    "web.iis": {"ui":"Home > More > Blackbox > (a Blackbox) > What happened"}
+    "web.iis": {"ui":"Home > More > Blackbox > (a Blackbox) > What happened"},
+    "web.iislog": {"cli":"blackbox series"}
   }
 }

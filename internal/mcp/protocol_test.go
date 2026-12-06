@@ -19,7 +19,7 @@ func TestProtocolLifecycleAndReadOnlyDiscovery(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { done <- b.Serve(context.Background(), input, output); output.Close() }()
 	scanner := bufio.NewScanner(clientOutput)
-	scanner.Buffer(nil, 1<<20) // the tool list, with its output schemas, is over the default 64 KiB line
+	scanner.Buffer(make([]byte, 64*1024), 8<<20) // tools/list is over 64 KiB with twenty-six tools
 	send := func(value string) map[string]any {
 		t.Helper()
 		if _, err := io.WriteString(clientInput, value+"\n"); err != nil {
@@ -41,7 +41,7 @@ func TestProtocolLifecycleAndReadOnlyDiscovery(t *testing.T) {
 	io.WriteString(clientInput, `{"jsonrpc":"2.0","method":"notifications/initialized"}`+"\n")
 	listed := send(`{"jsonrpc":"2.0","id":2,"method":"tools/list"}`)
 	definitions := listed["result"].(map[string]any)["tools"].([]any)
-	if len(definitions) != 25 {
+	if len(definitions) != 28 {
 		t.Fatalf("tools=%d", len(definitions))
 	}
 	for _, item := range definitions {

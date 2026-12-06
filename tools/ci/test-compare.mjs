@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import fs from 'node:fs';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const fx = (n) => path.join(here, '..', '..', 'testdata', 'ci', n);
 const run = (json) => spawnSync('node', [path.join(here, 'compare-go-failures.mjs'), '--json', fx(json), '--baseline', fx('baseline.txt')], { encoding: 'utf8' });
@@ -43,3 +44,15 @@ assert.equal(r.status, 0, r.stdout); assert.match(r.stdout, /only the temp folde
 r = runC('go-test-cleanup-and-more.json');
 assert.equal(r.status, 1); assert.match(r.stdout, /NEW FAILURE p\/c\.TestCleanupAndMore/);
 console.log('cleanup-only: ok');
+// A known failure in one part must never mask a package failure in another.
+const temp = fs.mkdtempSync(path.join(here, '.compare-parts-'));
+try {
+  const known = [{Action:'start',Package:'p/b'},{Action:'fail',Package:'p/b',Test:'TestKnown'},{Action:'fail',Package:'p/b'}];
+  const broken = [{Action:'start',Package:'p/b'},{Action:'fail',Package:'p/b'}];
+  const pass = [{Action:'start',Package:'p/b'},{Action:'pass',Package:'p/b'}];
+  for (const events of [[...known,...broken],[...broken,...known],[...broken,...pass],[...known,...broken.slice(1)]]) {
+    const file=path.join(temp,'parts.json'); fs.writeFileSync(file,events.map(e=>JSON.stringify(e)).join('\n'));
+    const result=spawnSync(process.execPath,[path.join(here,'compare-go-failures.mjs'),'--json',file,'--baseline',fx('baseline.txt'),'--os','linux'],{encoding:'utf8'});
+    assert.equal(result.status,1,result.stderr); assert.match(result.stdout,/NEW FAILURE pkg\.p\/b/);
+  }
+} finally { fs.rmSync(temp,{recursive:true,force:true}); }

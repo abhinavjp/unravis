@@ -74,6 +74,7 @@ The recorder must cost the server almost nothing, and each group has to stay tha
 | `proc10` | optional | every sample | 11,000 | 33 | 5,520 and 16 |
 | `procIO` | optional | every sample | 13,000 | 55 | 6,288 and 26 |
 | `http` | optional | every sample | 5,700 | 30 | 2,840 and 15 |
+| `iisLog` | optional | every sample | 44,000 | 290 | 21,958 and 140 (8 sites, 200 new requests a site a round; [details](IIS-REQUEST-LOG-FOOTPRINT.md#integrated-group-bl-798-and-bl-800-step-1)) |
 | `aspnet` | optional | every sample | 5,400 | 18 | 2,656 and 9 |
 | `clr` | optional | every sample | 14,000 | 56 | 6,768 and 28 |
 | `extraCounters` | optional | every sample | 11,000 | 45 | 5,400 and 21 |
