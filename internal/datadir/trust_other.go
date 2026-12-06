@@ -7,3 +7,6 @@ func ReadFolderSecurity(string) (FolderSecurity, error) { return FolderSecurity{
 
 // ReadAnchor is Windows only: elsewhere there is no installer record.
 func ReadAnchor() (Anchor, error) { return Anchor{}, ErrNoAnchor }
+
+// ReadReaderPin is Windows only: elsewhere there is no installer record.
+func ReadReaderPin() (ReaderPin, error) { return ReaderPin{}, ErrNoReaderPin }
