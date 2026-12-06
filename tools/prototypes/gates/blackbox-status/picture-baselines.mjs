@@ -14,6 +14,8 @@ export const pictureBaselines = [
   // Measured on 2026-12-06 (gate run 5, 10001 states): LCD against grayscale anti-aliasing of small text in a code block or a tinted pill ("View only"), a steady difference in dark and light. The longer SQL guide prefixes come first so that 'sql-server' does not take them.
   ['sql-server-guide-give-the-login-access', 5],
   ['sql-server-guide-create-the-login-first', 5],
+  // Gate run 6 (10056 states): the SQL "What to record" form in the light theme at 1440 has one 8 px wide strip of LCD anti-aliasing beside a text edge (3 blocks, 6 states, nothing else).
+  ['sql-server-form-standard-the-13-windows-counters-a', 3],
   ['sql-server$', 6],
   ['gaps$', 4],
   ['time-zone$', 4]
