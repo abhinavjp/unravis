@@ -125,5 +125,5 @@ func tools() []map[string]any {
 // capability matrix describe the ten tools a host grant can reach, and a host grant can never reach the others. The stdio server, the
 // dispatcher's tool check and Code Mode use this list.
 func allTools() []map[string]any {
-	return append(append(append(append(append(append(tools(), blackboxTools()...), blackboxRecordTools()...), blackboxDisksTools()...), connectionTools()...), serversTools()...), casesTools()...)
+	return append(append(append(append(append(append(append(tools(), blackboxTools()...), blackboxRecordTools()...), blackboxDisksTools()...), connectionTools()...), serversTools()...), casesTools()...), opsTools()...)
 }

@@ -150,7 +150,7 @@ pp_end
 
 pp_begin 4
 bad_t=0
-for t in tools/ci/test-*.mjs tools/factory/test-*.mjs tools/factory/watchdog/test-watchdog.mjs tools/factory/matrix/test-matrix.mjs tools/decisions/test-decisions.mjs tools/factory/evidence/test-evidence.mjs; do node "$t" >"$tmp/t.out" 2>&1 || { bad_t=1; fail "$t"; tail -5 "$tmp/t.out"; }; done
+for t in tools/ci/test-*.mjs tools/factory/test-*.mjs tools/factory/watchdog/test-watchdog.mjs tools/factory/matrix/test-matrix.mjs tools/decisions/test-decisions.mjs tools/factory/evidence/test-evidence.mjs tools/factory/test-routing.mjs tools/factory/test-ledger-hub.mjs; do node "$t" >"$tmp/t.out" 2>&1 || { bad_t=1; fail "$t"; tail -5 "$tmp/t.out"; }; done
 node tools/factory/factory.mjs validate >"$tmp/t.out" 2>&1 || { bad_t=1; fail "factory state files"; tail -5 "$tmp/t.out"; }
 node tools/factory/matrix/check-matrix.mjs >"$tmp/t.out" 2>&1 || { bad_t=1; fail "test impact matrix check"; tail -8 "$tmp/t.out"; }
 node tools/factory/factory.mjs ledger validate >"$tmp/t.out" 2>&1 || { bad_t=1; fail "factory ledger"; tail -5 "$tmp/t.out"; }
@@ -284,6 +284,12 @@ else
   node tools/ci/check-parity-answer.mjs --base "$base" >"$tmp/c.out" 2>&1; rc=$?
   if [ "$rc" = 0 ]; then cat "$tmp/c.out"; echo "ok: parity note"
   else fail "parity check could not run (exit $rc)"; head -10 "$tmp/c.out"; fi
+  # Factory routing (tools/factory/check-routing.mjs): a branch that changes product code needs a work item at stage implement or later,
+  # or a "no-factory: <reason>" line in a commit message or the PR body. It warns until the date in tools/factory/routing.json, then fails.
+  node tools/factory/check-routing.mjs --base "$base" >"$tmp/c.out" 2>&1; rc=$?
+  if [ "$rc" = 0 ]; then cat "$tmp/c.out"
+  elif [ "$rc" = 1 ]; then while IFS= read -r line; do [ -z "$line" ] || fail "$line"; done <"$tmp/c.out"
+  else fail "routing check could not run (exit $rc)"; head -10 "$tmp/c.out"; fi
 fi
 pp_end
 

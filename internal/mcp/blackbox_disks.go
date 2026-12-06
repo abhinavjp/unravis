@@ -325,15 +325,6 @@ func (b *Bridge) blackboxPlanDisks(ctx context.Context, raw json.RawMessage) (an
 	}, nil
 }
 
-func containsString(list []string, s string) bool {
-	for _, x := range list {
-		if x == s {
-			return true
-		}
-	}
-	return false
-}
-
 func nonNilStrings(in []string) []string {
 	if in == nil {
 		return []string{}

@@ -42,8 +42,11 @@ unravis connections list | --kind string
 unravis connections save | 
 unravis connections | 
 unravis doctor | 
+unravis ops audit | --from string, --include-text bool, --kind string, --max-bytes-out int64, --max-bytes-read int64, --max-groups int, --max-rows int, --max-wall duration, --source string, --to string
 unravis ops blackbox | --events bool, --from string, --group stringArray, --include-text bool, --max-bytes-out int64, --max-bytes-read int64, --max-groups int, --max-rows int, --max-wall duration, --summary bool, --to string
+unravis ops case events | --from string, --include-text bool, --kind string, --max-bytes-out int64, --max-bytes-read int64, --max-groups int, --max-rows int, --max-wall duration, --source string, --to string
 unravis ops case list | --include-archived bool, --max-bytes-out int64, --max-bytes-read int64, --max-groups int, --max-rows int, --max-wall duration
+unravis ops case series | --bucket string, --from string, --kind string, --max-bytes-out int64, --max-bytes-read int64, --max-groups int, --max-rows int, --max-wall duration, --source string, --to string
 unravis ops case show | --max-bytes-out int64, --max-bytes-read int64, --max-groups int, --max-rows int, --max-wall duration
 unravis ops case | 
 unravis ops coverage | --from string, --max-bytes-out int64, --max-bytes-read int64, --max-groups int, --max-rows int, --max-wall duration, --to string

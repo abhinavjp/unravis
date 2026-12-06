@@ -1,0 +1,223 @@
+{
+  "operation": "ops.audit",
+  "description": "The recorded audit: the events of the readable cases of the shared install in a UTC window of at most 24 hours, merged by start time, each row with its case id. Only open or closed cases sealed with the machine key (dpapi) are read, the newest 20; other cases are listed as locked. A case in use is listed in-use and not read (partial, cap case-in-use, exit 7). Events of cases only: the history store and live sources are never read. Reads read only.",
+  "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "from",
+      "to"
+    ],
+    "properties": {
+      "from": {
+        "type": "string",
+        "format": "date-time",
+        "description": "Start of the window, UTC, RFC 3339 with Z or an offset. Required."
+      },
+      "to": {
+        "type": "string",
+        "format": "date-time",
+        "description": "End of the window, UTC, RFC 3339 with Z or an offset. Required. Not later than now, and at most 24 hours after from."
+      },
+      "source": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9._-]{1,64}$",
+        "description": "Keep only the events of this exact source."
+      },
+      "kind": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9._-]{1,64}$",
+        "description": "Keep only the events of this exact kind."
+      },
+      "includeText": {
+        "type": "boolean",
+        "description": "Also print host and attrs of each event, scrubbed, masked and marked untrusted. Off by default."
+      },
+      "maxRows": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 5000,
+        "description": "Lowers the cap of 5000 rows (cells or events). Cannot raise it."
+      },
+      "maxBytesOut": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 2097152,
+        "description": "Lowers the cap of 2 MiB printed. Cannot raise it."
+      },
+      "maxWall": {
+        "type": "string",
+        "description": "Lowers the time cap of 60 seconds, for example 20s. Cannot raise it."
+      }
+    }
+  },
+  "output": {
+    "type": "object",
+    "required": [
+      "window",
+      "cases",
+      "casesCut",
+      "events",
+      "more",
+      "complete"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "window": {
+        "type": "object",
+        "required": [
+          "from",
+          "to"
+        ],
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        }
+      },
+      "cases": {
+        "type": "array",
+        "maxItems": 20,
+        "items": {
+          "type": "object",
+          "required": [
+            "id",
+            "outcome",
+            "events"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z2-7]{26}$"
+            },
+            "outcome": {
+              "enum": [
+                "read",
+                "locked",
+                "in-use",
+                "archived",
+                "unreadable"
+              ]
+            },
+            "events": {
+              "type": "integer"
+            }
+          }
+        }
+      },
+      "casesCut": {
+        "type": "boolean"
+      },
+      "events": {
+        "type": "array",
+        "maxItems": 5000,
+        "items": {
+          "type": "object",
+          "required": [
+            "id",
+            "source",
+            "kind",
+            "start",
+            "end"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "case": {
+              "type": "string",
+              "pattern": "^[a-z2-7]{26}$"
+            },
+            "id": {
+              "type": "string"
+            },
+            "source": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string"
+            },
+            "start": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "end": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "durationMs": {
+              "type": "number"
+            },
+            "value": {
+              "type": "number"
+            },
+            "unit": {
+              "type": "string"
+            },
+            "severity": {
+              "type": "string"
+            },
+            "host": {
+              "type": "object",
+              "required": [
+                "text",
+                "untrusted"
+              ],
+              "properties": {
+                "text": {
+                  "type": "string"
+                },
+                "untrusted": {
+                  "const": true
+                }
+              }
+            },
+            "attrs": {
+              "type": "object",
+              "maxProperties": 16,
+              "additionalProperties": {
+                "type": "object",
+                "required": [
+                  "text",
+                  "untrusted"
+                ],
+                "properties": {
+                  "text": {
+                    "type": "string"
+                  },
+                  "untrusted": {
+                    "const": true
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "more": {
+        "type": "boolean"
+      },
+      "complete": {
+        "type": "boolean"
+      }
+    }
+  },
+  "errors": [
+    "INVALID_ARGUMENT",
+    "NOT_FOUND",
+    "PERMISSION_DENIED",
+    "CASE_LOCKED",
+    "INCOMPLETE",
+    "INTERNAL",
+    "TIMEOUT",
+    "CANCELED"
+  ],
+  "examples": [
+    {
+      "command": "unravis ops audit --from 2026-12-06T09:00:00Z --to 2026-12-06T10:00:00Z --json"
+    }
+  ]
+}

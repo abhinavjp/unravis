@@ -38,3 +38,17 @@ Measured on the owner PC, 2026-12-06, with an earlier build that read the real p
 | `ops case show ID` | 94 ms | 157 ms | 470 bytes |
 
 Bytes read from disk: the 10 manifests and key headers only (a few KB). Nothing is written except the audit line. After both runs a snapshot of the whole case folder (path, size, last-write time, attributes of 44 entries) and the root ACL were identical to the one taken before.
+
+## ops case series, ops case events, ops audit (OPS-R3b)
+
+Measured on the owner PC, 2026-12-06, on the REAL per-user case folder (10 cases, all `dpapi`; the library path, because this PC has no installer record for the shared rule), read only. CPU is the process time (user plus kernel) of one read. The window was "everything" (the verbs themselves cap it at 24 hours).
+
+| Case (database size) | Read | Rows or cells | Wall | CPU |
+|---|---|---|---|---|
+| 140 KB | up to 5000 rows | 119 | 8 ms | under 15 ms |
+| 1.2 MB | up to 5000 rows | 3,080 | 25 ms | 31 ms |
+| 1.2 MB | series, 1 h buckets | 66 cells | 13 ms | 16 ms |
+| 18 MB (31,934 events) | up to 5000 rows | 5,000 (cut) | 94 to 105 ms | 109 to 141 ms |
+| 18 MB (31,934 events) | series, 1 h buckets | 172 cells | 337 to 367 ms | 328 to 344 ms |
+
+Memory: 13 MB allocated for 5000 rows, under 1 MB for a series. Disk read: at most the database file (the series scan reads it all). Nothing is written: a snapshot of the whole case folder (45 entries: names, sizes, times, hashes, folder ACLs) was identical afterwards. Correctness: on copies of two real cases the reader gave exactly the rows (same ids, order, kind, source) that the production store's own `Events` gives (119 of 119 and 3,080 of 3,080). The folder lock is held for the read, up to 15 seconds. Not measured: running as SYSTEM or through Salt, a busy server, a case the app is writing to.
