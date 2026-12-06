@@ -89,6 +89,7 @@ var groupPresent = map[string]func(s *blackbox.Sample) bool{
 	"logs":          func(s *blackbox.Sample) bool { return len(s.Logs) > 0 },
 	"http":          func(s *blackbox.Sample) bool { return s.HTTP != nil },
 	"iis":           func(s *blackbox.Sample) bool { return s.IIS != nil },
+	"iisLog":        func(s *blackbox.Sample) bool { return s.IISLog != nil },
 	"diskCpu":       func(s *blackbox.Sample) bool { return s.DiskCPU != nil },
 	"sqlHost":       func(s *blackbox.Sample) bool { return s.SQLHost != nil },
 	"clr":           func(s *blackbox.Sample) bool { return s.CLR != nil },
