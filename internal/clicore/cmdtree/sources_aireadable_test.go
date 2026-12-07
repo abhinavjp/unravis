@@ -361,21 +361,35 @@ func TestAIReadableListWithNoLinksIsAnEmptyList(t *testing.T) {
 func TestOnlyTheCommandAndTheKeeperNameThePolicyWrites(t *testing.T) {
 	root := filepath.Join("..", "..", "..")
 	var bad []string
+	scanned := 0
 	for _, dir := range []string{"internal", "cmd"} {
-		_ = filepath.WalkDir(filepath.Join(root, dir), func(path string, d fs.DirEntry, err error) error {
-			if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") {
+		err := filepath.WalkDir(filepath.Join(root, dir), func(path string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if d.IsDir() || !strings.HasSuffix(path, ".go") {
 				return nil
 			}
 			slash := filepath.ToSlash(path)
-			if strings.Contains(slash, "/internal/keeper/") || strings.Contains(slash, "/internal/clicore/cmdtree/") || strings.Contains(slash, "../internal/keeper/") || strings.Contains(slash, "../internal/clicore/cmdtree/") {
+			if strings.Contains(slash, "/internal/keeper/") || strings.Contains(slash, "/internal/clicore/cmdtree/") {
 				return nil
 			}
-			b, rerr := os.ReadFile(path)
-			if rerr == nil && (strings.Contains(string(b), "OpOpsMark") || strings.Contains(string(b), "OpOpsUnmark") || strings.Contains(string(b), `"ops.mark"`) || strings.Contains(string(b), `"ops.unmark"`)) {
+			b, rerr := os.ReadFile(path) //nolint:gosec,nolintlint // a source file of this repository
+			if rerr != nil {
+				return rerr
+			}
+			scanned++
+			if strings.Contains(string(b), "OpOpsMark") || strings.Contains(string(b), "OpOpsUnmark") || strings.Contains(string(b), `"ops.mark"`) || strings.Contains(string(b), `"ops.unmark"`) {
 				bad = append(bad, slash)
 			}
 			return nil
 		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if scanned < 200 {
+		t.Fatalf("the scan looked at only %d files: the path to the repository root is wrong", scanned)
 	}
 	if len(bad) > 0 {
 		t.Errorf("these files name the policy-writing keeper operations, which only the person's command may call: %v", bad)
