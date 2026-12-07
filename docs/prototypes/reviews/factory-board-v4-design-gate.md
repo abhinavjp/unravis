@@ -67,3 +67,21 @@ Review: `docs/prototypes/reviews/factory-board-v4-r1.md` (PASS WITH CHANGES: 0 b
 Looked at as images this round: the Overview in every one of the 18 preview states at 1440 wide; the Overview in the real state at 1920, 1024 and 390; Work, Decisions, Jobs, Evidence and Health in the real state at 1440. Not looked at as images: Efficiency, Activity and Approve in preview states, dark mode, print. At 1920 the side columns end well above the bottom of the Work board (they are sticky in use).
 
 Still unknown: a second independent read of this round has not happened.
+
+## Round 3 (response to `factory-board-v4-r2.md`)
+
+The second independent review found 0 blockers, 12 majors and 18 minors. All 12 majors and 11 of the 18 minors are fixed in this build; the rest are listed in `docs/prototypes/factory-board/ITERATION-2.md` under "Round 3". The design responses:
+
+| Review finding | Design response |
+|---|---|
+| Merged without a pull request read as merged (major 2, 12) | Two kinds: "merged with a pull request" and "marked merged in a report, no pull request linked". The Merge stage of a report-merged item is a dashed green ring, "marked merged, not confirmed". |
+| Unproven checks looked like passes in counts (3) | Not passed means failed, unproven and not recorded; one function builds every row count. |
+| Blocked said 0 when nothing could notice a stop (4) | Blocked shows `?` or `N+` with "Cannot tell: ..." when the watchdog is silent, a source is unreadable or cloud work is blind. |
+| Same fact, different signal (5, 17) | One list of problems feeds the strip, the nav badge and the Health page; the real state now shows the merged-with-failed-checks note. |
+| Approval page led with the wrong evidence (6, 7) | One line for this build first: who reviewed it, the verdict, open findings, or "not reviewed yet". Approve asks once in the page and then says nothing starts by itself yet. |
+| Invented figures in sample states (8) | Every figure that differs from the real one carries "sample", including nav badges. |
+| Jargon in headline lines (9, 10) | "Automatic mover (the conductor)", "which version was checked", plain item names, "accepted" defined once. |
+| Several clocks (11) | One "as of" per figure; later events say "recorded after the capture". |
+| No key to the stage dots (12) | A visible stage key above the rows. |
+
+Still unknown: no independent read of this round has happened (the review process asked for no third pass).

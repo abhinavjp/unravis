@@ -95,7 +95,7 @@ const verdictOf = (p) => {
 const reviews = [];
 const addRev = (dir, re, group) => { const d = path.join(repo, dir); if (!fs.existsSync(d)) return; for (const f of fs.readdirSync(d).filter((x) => re.test(x)).sort()) { const p = `${dir}/${f}`; reviews.push({ group, path: p, title: f, verdict: verdictOf(p), commit: lastCommit(p) }); } };
 addRev('docs/factory/vision/reviews', /\.md$/, 'evaluator');
-addRev('docs/prototypes/reviews', /^factory-board-(r1|r2|v2-r1|v3-r1|v3-r2)\.md$/, 'goldfish');
+addRev('docs/prototypes/reviews', /^factory-board-(r1|r2|v2-r1|v3-r1|v3-r2|v4-r1|v4-r2)\.md$/, 'goldfish');
 addRev('docs/prototypes/reviews', /^factory-board-(design-gate|v3-evaluator-fixes|v4-design-gate)\.md$/, 'design');
 const dirtyList = git('status', '--porcelain', '--', 'docs/prototypes/factory-board', 'docs/prototypes/reviews').split('\n').filter((l) => l && !/factory-board-prototype\.html|capture\/shots\.json|capture\/checks\.json/.test(l));
 const matrix = { screens: SCREENS.map(({ key, label }) => ({ key, label })), states: STATES.map(({ key, label }) => ({ key, label })), viewports: VIEWPORTS.map((v) => v[0]), planned: Object.fromEntries(plan().map((p) => [p.key, true])) };
@@ -104,7 +104,7 @@ const meta = {
   hash, builtAt: new Date().toISOString(), commit: git('rev-parse', 'HEAD'), branch: git('rev-parse', '--abbrev-ref', 'HEAD'), dirty: dirtyList.length > 0,
   fileName: 'factory-board-prototype.html', rel: 'docs/prototypes/factory-board/factory-board-prototype.html', abs: outFile.replace(/\//g, '\\'),
   docs: [doc('Factory spec', 'docs/factory/vision/SPEC.md'), doc('Gap analysis', 'docs/factory/vision/GAP-ANALYSIS.md'), doc('Roadmap', 'docs/factory/vision/ROADMAP.md'), doc('Prototype iteration brief', 'docs/factory/vision/PROTOTYPE-ITERATION-BRIEF.md')],
-  reviews, matrix, checks: fs.existsSync(checksFile) ? rj(checksFile) : null, shots: null,
+  reviews, reviewStatus: fs.existsSync(path.join(here, 'capture/review-status.json')) ? rj(path.join(here, 'capture/review-status.json')) : null, matrix, checks: fs.existsSync(checksFile) ? rj(checksFile) : null, shots: null,
 };
 const inject = (m) => core.replace('<!--BUILD-META-->', () => `<script id="build-meta">window.__BUILD__=${safe(m)};</script>`);
 

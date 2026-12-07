@@ -38,7 +38,8 @@ function render() {
   renderTop(F, route.page === 'approve' ? { page: 'decisions' } : route);
   renderBanner(F); updateProto(F);
   const sy = window.scrollY;
-  $('main').innerHTML = noteHtml(route.page === 'approve' ? '' : badRoute(F, route)) + PAGES[route.page](F, route);
+  const wait = F.loading && ['decisions', 'jobs', 'evidence', 'efficiency', 'activity'].includes(route.page);
+  $('main').innerHTML = noteHtml(route.page === 'approve' ? '' : badRoute(F, route)) + (wait ? `<h1 id="h1" tabindex="-1">${TITLES[route.page]}</h1><p class="empty">Loading…</p>` : PAGES[route.page](F, route));
   $('main').setAttribute('aria-busy', String(!!F.loading));
   $('foot-line').innerHTML = `${LS_OK ? 'Saved in this browser only.' : 'Could not save: this browser blocked storage, so nothing survives a reload.'} The real build writes <code>.forge/&lt;item&gt;/</code> files and the decision file. <button type="button" class="btn quiet" data-reset>Reset prototype state</button>`;
   $('foot-src').textContent = `Data: snapshot ${dayTime(S.capturedAt)}; evidence.json ${E.generatedAt ? dayTime(E.generatedAt) : 'n/a'}. Build ${B ? B.hash.slice(0, 12) : 'not built with build.mjs'}.`;
@@ -116,7 +117,10 @@ document.addEventListener('click', (e) => {
   if (q('#tell') || q('#ask')) return viewComposer(CUR);
   if ((el = q('[data-send]'))) { const p = $('dr-prompt'); return sendReq(el.dataset.send, p ? p.value : undefined); }
   if (q('[data-copyprompt]')) { navigator.clipboard?.writeText($('dr-prompt').value).catch(() => {}); const b = q('[data-copyprompt]'); b.textContent = 'Copied'; setTimeout(() => (b.textContent = 'Copy prompt'), 1500); return; }
-  if ((el = q('[data-approve]'))) { const id = el.dataset.approve; commit({ type: 'approve', item: id, hash: id === 'factory-complete' ? (B?.hash ?? 'sample-0000') : 'sample-0000' }); say('Approved. The desk, strip, work board and activity are updated.'); const h = $('main').querySelector('#h1'); h?.focus({ preventScroll: true }); return; }
+  if (q('[data-approve-open]')) { const c = $('approve-confirm'); if (c) { c.hidden = false; $('ap-foot').hidden = true; $('ap-q').focus(); } return; }
+  if (q('[data-approve-cancel]')) { $('approve-confirm').hidden = true; $('ap-foot').hidden = false; $('main').querySelector('[data-approve-open]')?.focus(); return; }
+  if (q('[data-begin]')) return viewComposer(CUR, 'Begin build wave 1 of the factory. The spec and the prototype are approved.');
+  if ((el = q('[data-approve]'))) { const id = el.dataset.approve; commit({ type: 'approve', item: id, hash: id === 'factory-complete' ? (B?.hash ?? 'sample-0000') : 'sample-0000' }); say('Approved. Nothing starts by itself: you tell the factory to begin wave 1.'); const h = $('main').querySelector('#h1'); h?.focus({ preventScroll: true }); return; }
   if (q('[data-changes-open]')) { const f = $('changes-form'); f.hidden = false; $('changes-reason').focus(); return; }
   if (q('[data-changes-cancel]')) { $('changes-form').hidden = true; return; }
   if (q('[data-sim]')) { const p = CUR.pendingRounds.find((r) => r.sample); if (p) { commit({ type: 'sim-answer', round: p.id }); say(`The answer file for ${p.id} arrived. The desk row is gone.`); } return; }
@@ -136,6 +140,14 @@ window.addEventListener('popstate', () => {
   if (DLG && dlg().open) { DLG = false; dlg().close(); }
   if (GOTO) { const g = GOTO; GOTO = null; location.hash = g; }
 });
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { const f = $('changes-form'); if (f && !f.hidden && f.contains(document.activeElement)) { f.hidden = true; } } });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { hideTip(); const f = $('changes-form'); if (f && !f.hidden && f.contains(document.activeElement)) { f.hidden = true; } } });
+// a tooltip for the small "i" marks, shown on hover and on keyboard focus, kept inside the window
+const tipEl = document.createElement('div'); tipEl.id = 'tip'; tipEl.setAttribute('role', 'tooltip'); tipEl.hidden = true; document.body.appendChild(tipEl);
+const showTip = (el) => { tipEl.textContent = el.dataset.tip; tipEl.hidden = false; const r = el.getBoundingClientRect(), w = tipEl.offsetWidth; tipEl.style.left = `${Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2))}px`; tipEl.style.top = `${r.bottom + 6 + (r.bottom + 6 + tipEl.offsetHeight > window.innerHeight ? -(tipEl.offsetHeight + r.height + 12) : 0)}px`; };
+const hideTip = () => { tipEl.hidden = true; };
+document.addEventListener('mouseover', (e) => { const el = e.target.closest?.('.pk'); if (el) showTip(el); });
+document.addEventListener('mouseout', (e) => { if (e.target.closest?.('.pk')) hideTip(); });
+document.addEventListener('focusin', (e) => { const el = e.target.closest?.('.pk'); if (el) showTip(el); });
+document.addEventListener('focusout', (e) => { if (e.target.closest?.('.pk')) hideTip(); });
 buildProto();
 onRoute();

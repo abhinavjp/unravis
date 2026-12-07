@@ -3,44 +3,44 @@
  "groups": [
   {
    "name": "No horizontal overflow",
-   "pass": 342,
-   "total": 342,
+   "pass": 324,
+   "total": 324,
    "note": "every page at 1920, 1440, 1024 and 390 wide; every preview state at 1024 and 390"
   },
   {
    "name": "Every button and link clicks without an error",
-   "pass": 164,
-   "total": 164,
-   "note": "every route in every preview state at 1440 wide, plus the dialogs they open; 11675 clicks in this run"
+   "pass": 155,
+   "total": 155,
+   "note": "every route in every preview state at 1440 wide, plus the dialogs they open; 11114 clicks in this run"
   },
   {
    "name": "Truthful status",
-   "pass": 453,
-   "total": 453,
+   "pass": 389,
+   "total": 389,
    "note": "no merged item with checks not passed is shown as fully checked; merged items list them; unproven checks are not green; the phrase is absent from every page and from the source"
   },
   {
    "name": "Approval updates everything and survives a reload",
-   "pass": 14,
-   "total": 14,
+   "pass": 21,
+   "total": 21,
    "note": "strip, desk, work board, activity, decisions page; reload; reset"
   },
   {
    "name": "Wording and honesty",
-   "pass": 519,
-   "total": 519,
+   "pass": 490,
+   "total": 490,
    "note": "usage chip says not your quota; no execution predictions; sample banner in every preview; no internal codes in the strip, desk or proof column; Queued notice only after saving; honest Disconnected dialog"
   },
   {
    "name": "Consistent numbers",
-   "pass": 320,
-   "total": 320,
+   "pass": 453,
+   "total": 453,
    "note": "in every preview state the strip, desk, board chips, group headings, nav badges and page headings agree, and failed sources show unknown"
   },
   {
    "name": "Review fixes",
-   "pass": 15,
-   "total": 15,
+   "pass": 115,
+   "total": 115,
    "note": "Back closes a dialog, Reset asks first, a bad address says so, storage failure is visible, input length is limited, Work preselects its first item, Jobs chips count the whole ledger"
   },
   {
@@ -59,7 +59,7 @@
    "name": "Contrast",
    "pass": 148,
    "total": 148,
-   "note": "text 4.5 to 1, components 3 to 1, light and dark; 29052 text elements and 1198 bordered controls measured"
+   "note": "text 4.5 to 1, components 3 to 1, light and dark; 27648 text elements and 1120 bordered controls measured"
   },
   {
    "name": "Build hash",

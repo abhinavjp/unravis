@@ -1,0 +1,11 @@
+{
+  "note": "Hand-kept status of the independent reviews of this prototype. build.mjs embeds it in the approval page. Update it when a review is triaged.",
+  "thisBuild": {
+    "status": "not reviewed yet by an independent reader",
+    "text": "Round 3 changes were checked by the automatic tests and by the builder looking at the screens, not by a new independent review."
+  },
+  "reports": {
+    "factory-board-v4-r1.md": { "build": "7cdefc6f8d27", "verdict": "PASS WITH CHANGES", "blockers": 0, "majors": 15, "minors": 20, "majorsFixed": 15, "minorsFixed": 15, "open": "minors 17, 28 (second half), 31, 34 and 35 were not fixed; see ITERATION-2.md" },
+    "factory-board-v4-r2.md": { "build": "3e02c7566d67", "verdict": "PASS WITH CHANGES", "blockers": 0, "majors": 12, "minors": 18, "majorsFixed": 12, "minorsFixed": 11, "open": "minors 16, 18, 20, 21, 25, 28 and 30 were not fixed; see ITERATION-2.md" }
+  }
+}
