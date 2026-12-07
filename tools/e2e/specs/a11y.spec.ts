@@ -1,4 +1,4 @@
-import { openArea, recorderMore, statusDialog } from '../support/bbStatus';
+import { recorderMore, statusDialog } from '../support/bbStatus';
 // Accessibility of the Blackbox drawer, Help, the key keeper question, themes, small screens and motion.
 import { test, expect, type Page, type Locator } from '../support/fixtures';
 
@@ -67,6 +67,15 @@ async function tabInside(page: Page, n: number, shift = false): Promise<void> {
   }
 }
 
+async function tabTo(page: Page, control: Locator): Promise<void> {
+  await expect(control).toBeVisible();
+  for (let i = 0; i < 40; i++) {
+    await page.keyboard.press('Tab');
+    if (await control.evaluate((el) => el === document.activeElement)) return;
+  }
+  await expect(control, 'reachable by Tab').toBeFocused();
+}
+
 async function openHelpByKey(page: Page): Promise<Locator> {
   await page.getByRole('button', { name: 'Glossary', exact: true }).focus();
   await page.keyboard.press('Enter');
@@ -121,14 +130,9 @@ test('A11Y-01b: reloading with the drawer open lands on the start of the app wit
 
 test('A11Y-02: Enter and Space open a status row, and the status buttons show a focus ring', async ({ page }) => {
   const dialog = await openBlackboxByKey(page);
-  const row = (name: string) => dialog.getByRole('button', { name: 'Open status: ' + name });
+  const row = (name: string) => dialog.getByRole('button', { name: 'Open status: ' + name, exact: true });
   // Walk forward with Tab until the first row has focus: the list is reachable by keyboard alone.
-  let reached = false;
-  for (let i = 0; i < 40 && !reached; i++) {
-    await page.keyboard.press('Tab');
-    reached = (await focusInfo(page)).label === 'Open status: web-a';
-  }
-  expect(reached, 'Tab reaches the first row').toBe(true);
+  await tabTo(page, row('web-a'));
   const ring = () =>
     page.evaluate(() => {
       const s = getComputedStyle(document.activeElement as Element);
@@ -139,12 +143,16 @@ test('A11Y-02: Enter and Space open a status row, and the status buttons show a 
   await page.keyboard.press('Enter');
   const a = statusDialog(page);
   await expect(a.getByRole('heading', { level: 2, name: /^web-a/ })).toBeVisible();
-  await openArea(a, 'recorder');
-  for (const name of ['Back', 'Stop recorder', 'Take a snapshot']) {
-    await a.getByRole('button', { name, exact: true }).focus();
-    expect(await ring(), name + ' has a focus ring').toMatchObject({ style: 'solid' });
+  await tabTo(page, a.getByRole('list', { name: 'Areas', exact: true }).getByRole('button', { name: /^Recorder / }));
+  await page.keyboard.press('Enter');
+  await expect(a.getByRole('heading', { name: 'Recorder', exact: true })).toBeVisible();
+  for (const name of ['Back', 'Take a snapshot', 'Stop recorder']) {
+    await tabTo(page, a.getByRole('button', { name, exact: true }));
+    const outline = await ring();
+    expect(outline, name + ' has a focus ring').toMatchObject({ style: 'solid' });
+    expect(outline.width, name + ' focus ring width').toBeGreaterThanOrEqual(2);
   }
-  await statusDialog(page).locator('.x').focus();
+  await tabTo(page, a.getByRole('button', { name: 'Close', exact: true }));
   await page.keyboard.press('Space');
   await expect(row('web-b')).toBeVisible();
   await row('web-b').focus();
@@ -330,7 +338,7 @@ test('A11Y-06a: Esc on the keeper question closes it and returns focus to Remove
   await expect(ask).toBeFocused();
 });
 
-async function ratio(page: Page, sel: Locator): Promise<number> {
+async function ratio(sel: Locator): Promise<number> {
   return sel.evaluate((el) => {
     const ctx = document.createElement('canvas').getContext('2d')!;
     const rgba = (css: string): [number, number, number, number] => {
@@ -406,30 +414,29 @@ test('A11Y-07a: the Blackbox drawer and the guide stay readable when the theme c
   expect(await page.evaluate(() => document.documentElement.dataset.theme ?? '')).toBe('light');
 });
 
-test('A11Y-07b: in the light theme every Blackbox sticker has text contrast of at least 4.5 to 1', async ({ page }) => {
-  await page.emulateMedia({ colorScheme: 'light' });
+async function expectRowStatusContrast(page: Page) {
   const dialog = await openBlackbox(page);
-  const stickers = dialog.locator('.bb-sticker');
-  await expect(stickers).toHaveCount(9);
+  const rows = dialog.getByRole('list', { name: 'Blackbox', exact: true }).getByRole('listitem');
+  await expect(rows).toHaveCount(9);
   const low: string[] = [];
-  for (let i = 0; i < 9; i++) {
-    const s = stickers.nth(i);
-    const r = await ratio(page, s);
-    if (r < 4.5) low.push((await s.innerText()).trim() + ' ' + r.toFixed(2));
+  for (const name of Object.keys(STICKERS)) {
+    const row = rows.filter({ has: page.getByRole('button', { name: 'Open status: ' + name, exact: true }) });
+    const summary = row.getByText(/^(Nothing needs you|Recorder stopped|.+ needs? you)$/);
+    await expect(summary, name + ' has one status summary').toHaveCount(1);
+    await expect(summary).toBeVisible();
+    const r = await ratio(summary);
+    if (r < 4.5) low.push(`${name} ${await summary.innerText()} ${r.toFixed(2)}`);
   }
-  expect(low, 'stickers under 4.5:1').toEqual([]);
+  expect(low, 'Blackbox row status summaries under 4.5:1').toEqual([]);
+}
+
+test('A11Y-07b: in the light theme every Blackbox row status summary has text contrast of at least 4.5 to 1', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expectRowStatusContrast(page);
 });
 
-test('A11Y-07c: in the dark theme every Blackbox sticker has text contrast of at least 4.5 to 1', async ({ page }) => {
-  const dialog = await openBlackbox(page);
-  const stickers = dialog.locator('.bb-sticker');
-  await expect(stickers).toHaveCount(9);
-  const low: string[] = [];
-  for (let i = 0; i < 9; i++) {
-    const r = await ratio(page, stickers.nth(i));
-    if (r < 4.5) low.push((await stickers.nth(i).innerText()).trim() + ' ' + r.toFixed(2));
-  }
-  expect(low, 'stickers under 4.5:1').toEqual([]);
+test('A11Y-07c: in the dark theme every Blackbox row status summary has text contrast of at least 4.5 to 1', async ({ page }) => {
+  await expectRowStatusContrast(page);
 });
 
 async function noSideScroll(page: Page, where: string): Promise<void> {

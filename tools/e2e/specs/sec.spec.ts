@@ -11,17 +11,37 @@ const PLACE = 'Folder, network share, or address and port';
 
 async function openDrawer(page: Page) {
   await page.getByRole('button', { name: 'Blackbox', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'Blackbox' });
+  const dialog = page.getByRole('dialog', { name: 'Blackbox', exact: true });
   await expect(dialog.getByRole('button', { name: /^Open status: / }).first()).toBeVisible();
   return dialog;
 }
 
-async function openStatus(page: Page, name: string) {
-  const dialog = await openDrawer(page);
-  await dialog.getByRole('button', { name: 'Open status: ' + name }).click();
-  const region = dialog.getByRole('region', { name });
-  await expect(region).toBeVisible();
-  return { dialog, region };
+async function openStatus(page: Page, drawer: Locator, name: string) {
+  await drawer.getByRole('button', { name: 'Open status: ' + name, exact: true }).click();
+  const status = page.getByRole('dialog', { name: new RegExp('^' + name + ' (This PC|Another server)') });
+  await expect(status.getByRole('list', { name: 'Areas', exact: true })).toBeVisible();
+  return status;
+}
+
+const recorderDisclosure = (row: Locator) => row.getByText('More about this recorder', { exact: true });
+
+async function recorderMore(page: Page, drawer: Locator, name: string) {
+  const row = drawer.getByRole('listitem').filter({
+    has: page.getByRole('button', { name: 'Open status: ' + name, exact: true })
+  });
+  const more = recorderDisclosure(row);
+  if (!(await more.evaluate((summary) => (summary.parentElement as HTMLDetailsElement).open))) await more.click();
+  return row;
+}
+
+async function openRecorderTool(page: Page, drawer: Locator, name: string, tool: string) {
+  const row = await recorderMore(page, drawer, name);
+  await row.getByRole('button', { name: tool, exact: true }).click();
+  const popup = page.getByRole('dialog', { name: new RegExp('^' + name + ' ') }).filter({
+    has: page.getByRole('heading', { name: tool, exact: true })
+  });
+  await expect(popup.getByRole('heading', { name: tool, exact: true })).toBeVisible();
+  return popup;
 }
 
 async function preview(page: Page, name: string) {
@@ -79,16 +99,19 @@ test('SEC-01: no saved key or secret text on the start screen, the sources, the 
   const dialog = await openDrawer(page);
   await expectClean(page, 'Blackbox list');
   for (const name of NINE) {
-    await dialog.getByRole('button', { name: 'Open status: ' + name }).click();
-    await expect(dialog.getByRole('region', { name })).toBeVisible();
+    const status = await openStatus(page, dialog, name);
     await expectClean(page, 'status of ' + name);
-    await dialog.getByRole('button', { name: 'Close this Blackbox', exact: true }).click();
+    await status.getByRole('button', { name: 'Close', exact: true }).last().click();
+    const row = await recorderMore(page, dialog, name);
+    await expectClean(page, 'recorder details of ' + name);
+    await recorderDisclosure(row).click();
   }
   await dialog.getByRole('button', { name: 'Place a Blackbox' }).click();
   await dialog.getByLabel('Name', { exact: true }).fill('bb-sec');
   await expectClean(page, 'wizard, name');
   for (let step = 2; step <= 8; step++) {
     await dialog.getByRole('button', { name: 'Next', exact: true }).click();
+    if (step === 2) await dialog.getByRole('radio', { name: /On another server/ }).check();
     await expectClean(page, 'wizard step ' + step);
   }
   await dialog.getByRole('button', { name: 'Close set-up' }).click();
@@ -99,27 +122,35 @@ test('SEC-01: no saved key or secret text on the start screen, the sources, the 
 });
 
 test('SEC-01a: the saved key is a mask until Show, appears only in the Read key block, and is gone after Hide, Back and closing', async ({ page }) => {
-  const { dialog, region } = await openStatus(page, 'web-a');
-  const block = region.getByRole('region', { name: 'Read key' });
+  const dialog = await openDrawer(page);
+  const popup = await openRecorderTool(page, dialog, 'web-a', 'Read key');
+  const block = popup.getByRole('region', { name: 'Read key', exact: true });
+  await expect(block.getByText('••••••••••••••••', { exact: true })).toBeVisible();
   await expectClean(page, 'before Show');
   await block.getByRole('button', { name: 'Show', exact: true }).click();
   await expect(block.getByText('ubk-demo-a-NOT-A-REAL-KEY')).toBeVisible();
   // while shown, it is nowhere else on the page
-  const outside = await region.evaluate((el) => {
-    const copy = document.body.cloneNode(true) as HTMLElement;
-    copy.querySelectorAll('[aria-label="Read key"]').forEach((n) => n.remove());
-    return copy.innerHTML + copy.innerText;
+  const outside = await block.evaluate((el) => {
+    const body = document.body;
+    const copy = body.cloneNode(true) as HTMLElement;
+    const index = Array.from(body.querySelectorAll('*')).indexOf(el);
+    copy.querySelectorAll('*')[index].remove();
+    return copy.innerHTML + copy.textContent;
   });
   expect(outside.includes('NOT-A-REAL-KEY'), 'the key shows only inside the Read key block').toBe(false);
   await block.getByRole('button', { name: 'Hide', exact: true }).click();
   await expectClean(page, 'after Hide');
   await block.getByRole('button', { name: 'Show', exact: true }).click();
   await expect(block.getByText('ubk-demo-a-NOT-A-REAL-KEY')).toBeVisible();
-  await dialog.getByRole('button', { name: 'Close this Blackbox', exact: true }).click();
+  await popup.getByRole('button', { name: 'Close this Blackbox', exact: true }).click();
   await expectClean(page, 'after Back to the list');
-  await dialog.getByRole('button', { name: 'Open status: web-a' }).click();
-  await expectClean(page, 'after opening web-a again');
+  await openRecorderTool(page, dialog, 'web-a', 'Read key');
+  await expect(block.getByRole('button', { name: 'Show', exact: true })).toBeVisible();
+  await expectClean(page, 'after opening the Read key tool again');
   await page.keyboard.press('Escape');
+  await expect(popup).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
   await expectClean(page, 'after closing the drawer');
 });
 
@@ -139,13 +170,15 @@ test('SEC-01b: a key being typed lives only in its field, and is gone after Canc
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   const after = await surfaces(page);
   for (const [kind, text] of Object.entries(after)) expect(text.includes(typed), 'after Cancel: ' + kind).toBe(false);
-  await dialog.getByRole('button', { name: 'Open status: web-c' }).click();
-  const region = dialog.getByRole('region', { name: 'web-c' });
-  await region.getByRole('button', { name: /Type a new read key/ }).click();
-  await region.getByLabel('New read key').fill(typed);
-  await expect(region.getByLabel('New read key')).toHaveAttribute('type', 'password');
-  await dialog.getByRole('button', { name: 'Close this Blackbox', exact: true }).click();
+  const popup = await openRecorderTool(page, dialog, 'web-c', 'Type a new read key');
+  const newKey = popup.getByLabel('New read key', { exact: true });
+  await newKey.fill(typed);
+  await expect(newKey).toHaveAttribute('type', 'password');
+  await popup.getByRole('button', { name: 'Close this Blackbox', exact: true }).click();
+  const back = await surfaces(page);
+  for (const [kind, text] of Object.entries(back)) expect(text.includes(typed), 'after returning to the list: ' + kind).toBe(false);
   await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
   const closed = await surfaces(page);
   for (const [kind, text] of Object.entries(closed)) expect(text.includes(typed), 'after closing: ' + kind).toBe(false);
 });
@@ -161,13 +194,11 @@ test('SEC-03: a typed read key, a refused one and one for an unreachable address
   await expect(dialog.getByText('That Blackbox is already in the list')).toBeVisible();
   await dialog.getByRole('button', { name: 'Cancel' }).click();
 
-  await dialog.getByRole('button', { name: 'Open status: web-c' }).click();
-  const region = dialog.getByRole('region', { name: 'web-c' });
-  await region.getByRole('button', { name: /Type a new read key/ }).click();
-  await region.getByLabel('New read key').fill(key);
-  await region.getByRole('button', { name: 'Save the new key' }).click();
-  await expect(region.getByRole('alert')).toBeVisible();
-  await dialog.getByRole('button', { name: 'Close this Blackbox', exact: true }).click();
+  const popup = await openRecorderTool(page, dialog, 'web-c', 'Type a new read key');
+  await popup.getByLabel('New read key', { exact: true }).fill(key);
+  await popup.getByRole('button', { name: 'Save the new key', exact: true }).click();
+  await expect(popup.getByRole('alert')).toContainText('did not accept the read key');
+  await popup.getByRole('button', { name: 'Close this Blackbox', exact: true }).click();
 
   await dialog.getByRole('button', { name: 'Add one by folder, share or address' }).click();
   await dialog.getByLabel(PLACE).fill('http://web-new.invalid:7788');
@@ -211,23 +242,27 @@ test('SEC-04: using a Blackbox in a case and saving a typed key leave no key in 
   await page.getByRole('button', { name: 'All cases', exact: true }).click();
   await page.getByRole('button', { name: 'Open case ' + CASE }).click();
   await expect(page.locator('#home-sources')).toBeVisible();
-  const a = await openStatus(page, 'web-a');
-  await a.region.getByRole('region', { name: 'Read key' }).getByRole('button', { name: 'Show', exact: true }).click();
-  await expect(a.region.getByText('ubk-demo-a-NOT-A-REAL-KEY')).toBeVisible();
-  await a.region.getByRole('button', { name: 'Use in this case' }).click();
-  await expect(a.region.getByRole('button', { name: 'Stop using it in this case' })).toBeVisible();
-  await a.region.getByRole('button', { name: 'Stop using it in this case' }).click();
-  await expect(a.region.getByRole('button', { name: 'Use in this case' })).toBeEnabled();
-  await a.region.getByRole('button', { name: 'Use in this case' }).click();
-  await expect(a.region.getByRole('button', { name: 'Stop using it in this case' })).toBeVisible();
-  await a.dialog.getByRole('button', { name: 'Close this Blackbox', exact: true }).click();
+  const drawer = await openDrawer(page);
+  const read = await openRecorderTool(page, drawer, 'web-a', 'Read key');
+  await read.getByRole('region', { name: 'Read key', exact: true }).getByRole('button', { name: 'Show', exact: true }).click();
+  await expect(read.getByText('ubk-demo-a-NOT-A-REAL-KEY', { exact: true })).toBeVisible();
+  await read.getByRole('button', { name: 'Close this Blackbox', exact: true }).click();
+
+  const use = await openRecorderTool(page, drawer, 'web-a', 'Use in a case');
+  const add = use.getByRole('button', { name: 'Use in this case', exact: true });
+  const stop = use.getByRole('button', { name: 'Stop using it in this case', exact: true });
+  await add.click();
+  await expect(stop).toBeVisible();
+  await stop.click();
+  await expect(add).toBeEnabled();
+  await add.click();
+  await expect(stop).toBeVisible();
+  await use.getByRole('button', { name: 'Close this Blackbox', exact: true }).click();
 
   const typed = 'ubk-demo-c-NOT-A-REAL-KEY';
-  await a.dialog.getByRole('button', { name: 'Open status: web-c' }).click();
-  const c = a.dialog.getByRole('region', { name: 'web-c' });
-  await c.getByRole('button', { name: /Type a new read key/ }).click();
-  await c.getByLabel('New read key').fill(typed);
-  await c.getByRole('button', { name: 'Save the new key' }).click();
+  const c = await openRecorderTool(page, drawer, 'web-c', 'Type a new read key');
+  await c.getByLabel('New read key', { exact: true }).fill(typed);
+  await c.getByRole('button', { name: 'Save the new key', exact: true }).click();
   await expect(c.getByText('The new key was tried and saved.')).toBeVisible();
 
   const files = allFiles(demo.configDir);
@@ -311,10 +346,12 @@ test('SEC-11: the words on the Blackbox screens and the key keeper cards avoid t
   const dialog = await openDrawer(page);
   await check('Blackbox list', dialog);
   for (const name of NINE) {
-    await dialog.getByRole('button', { name: 'Open status: ' + name }).click();
-    await expect(dialog.getByRole('region', { name })).toBeVisible();
-    await check('status of ' + name, dialog);
-    await dialog.getByRole('button', { name: 'Close this Blackbox', exact: true }).click();
+    const status = await openStatus(page, dialog, name);
+    await check('status of ' + name, status);
+    await status.getByRole('button', { name: 'Close', exact: true }).last().click();
+    const row = await recorderMore(page, dialog, name);
+    await check('recorder details of ' + name, row);
+    await recorderDisclosure(row).click();
   }
   await dialog.getByRole('button', { name: 'Place a Blackbox' }).click();
   await dialog.getByLabel('Name', { exact: true }).fill('bb-lint');

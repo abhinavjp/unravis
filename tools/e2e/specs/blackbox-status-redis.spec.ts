@@ -52,12 +52,17 @@ for (const size of SIZES) {
       const pop = await openStatus(page, 'web-a');
       await (await openArea(pop, 'redis')).getByRole('button', { name: /^Change the whole connection/ }).click();
       const dlg = wholeDialog(page, 'redis');
-      await dlg.getByLabel('Port').fill('70000');
-      await dlg.locator('[data-key="save"]').click();
-      await expect(dlg.getByText('The port is a number from 1 to 65535.')).toBeVisible();
+      const port = dlg.getByRole('textbox', { name: 'Port', exact: true });
+      await port.fill('70000');
+      await dlg.getByRole('button', { name: 'Save and check', exact: true }).click();
+      await expect(dlg.getByText('The port is a number from 1 to 65535.', { exact: true })).toBeVisible();
+      await expect(port).toHaveAttribute('aria-invalid', 'true');
       expect(world.sent).toEqual([]);
-      await dlg.getByLabel('Use a saved connection').selectOption({ label: 'Saved Redis (password saved)' });
-      await expect(dlg.getByLabel('Port')).toHaveValue('6380');
+
+      const saved = dlg.getByRole('combobox', { name: 'Use a saved connection', exact: true });
+      await expect(saved.getByRole('option')).toHaveText(['Type a new connection', 'Saved Redis (password saved)']);
+      await saved.selectOption({ label: 'Saved Redis (password saved)' });
+      await expect(port).toHaveValue('6380');
       await expect(dlg.getByLabel('User name (optional)')).toHaveValue('saved_ro');
       await expect(dlg.getByLabel(/^Password/)).toHaveValue('');
       await expect(dlg.getByText('The saved password is used. It is never shown.')).toBeVisible();
@@ -65,15 +70,28 @@ for (const size of SIZES) {
 
     test(`Mongo twin: a saved connection with a saved password says so and sends no password (${size.name})`, async ({ page }) => {
       const world = await stubWorld(page, 'mongo', OK);
+      const savedId = 'e2e-mongo-0';
+      await page.route('**/api/connections/recent', (route) => route.fulfill({ json: [{
+        id: savedId, label: 'Saved MongoDB', uri: 'mongodb://localhost:27017', username: 'saved_ro', authSource: 'admin',
+        tlsMode: 'system', caCertificate: '', collection: '', hasCredentials: true, lastUsedAt: '2026-11-27T09:00:00Z'
+      }] }));
       const pop = await openStatus(page, 'web-a');
       await (await openArea(pop, 'mongo')).getByRole('button', { name: /^Change the whole connection/ }).click();
       const dlg = wholeDialog(page, 'mongo');
-      await dlg.getByLabel('Use a saved connection').selectOption({ index: 1 });
-      await expect(dlg.getByLabel(/^Password/)).toHaveValue('');
-      await expect(dlg.getByText('The saved password is used. It is never shown.')).toBeVisible();
-      await dlg.locator('[data-key="save"]').click();
-      expect(world.sent).toContain('mongoCredential');
-      expect(JSON.stringify(world.sent)).not.toContain(TYPED);
+      await dlg.getByRole('combobox', { name: 'Use a saved connection', exact: true })
+        .selectOption({ label: 'Saved MongoDB (password saved)' });
+      await expect(dlg.getByLabel('Password (optional)', { exact: true })).toHaveValue('');
+      await expect(dlg.getByText('The saved password is used. It is never shown.', { exact: true })).toBeVisible();
+
+      const [testRequest, credentialRequest] = await Promise.all([
+        page.waitForRequest('**/api/connections/test'),
+        page.waitForRequest('**/api/blackbox/this-pc/mongo/credential'),
+        dlg.getByRole('button', { name: 'Save and check', exact: true }).click()
+      ]);
+      expect(testRequest.postDataJSON()).toMatchObject({ savedConnectionId: savedId, password: '' });
+      expect(credentialRequest.postDataJSON()).toEqual({ savedId });
+      await expect(dlg.getByText('Saved.', { exact: true })).toBeVisible();
+      expect(world.sent).toEqual(['mongoCredential', 'mongoCheck']);
     });
   });
 }

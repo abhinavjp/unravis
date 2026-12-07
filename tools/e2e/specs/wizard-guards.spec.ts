@@ -16,6 +16,8 @@ const hub = (page: Page) => page.locator('[data-sources-hub]');
 const tab = (page: Page, name: string) => hub(page).getByRole('tab', { name, exact: true });
 const askLeaveForm = (page: Page) => page.getByRole('dialog', { name: 'Leave this form?' });
 const askLeaveTab = (page: Page) => page.getByRole('dialog', { name: 'Leave Add data?' });
+const redisServer = (page: Page) => hub(page).getByRole('textbox', { name: 'Server', exact: true });
+const redisPort = (page: Page) => hub(page).getByRole('textbox', { name: 'Port', exact: true });
 
 async function openAddData(page: Page, title: string) {
   await goHome(page);
@@ -39,16 +41,16 @@ async function leaveDraft(page: Page, name: string) {
 
 /** Opens the Redis card and types an address into it (not added). */
 async function typeRedis(page: Page, address: string) {
+  const [server, port] = address.split(':');
   await hub(page).getByRole('button', { name: /^Redis/ }).click();
-  const field = hub(page).getByLabel(/Redis address/);
-  await field.fill(address);
-  return field;
+  await redisServer(page).fill(server);
+  await redisPort(page).fill(port);
 }
 
-/** Adds a Redis address to the tray (the card checks the port and adds it, reachable or not). */
+/** Saves the Redis connection and checks its port before adding the address to the tray. */
 async function addRedis(page: Page, address: string) {
   await typeRedis(page, address);
-  await hub(page).getByRole('button', { name: /^Check and add/ }).click();
+  await hub(page).getByRole('button', { name: 'Save connection', exact: true }).click();
   await expect(hub(page).getByRole('list').getByText(address, { exact: true }).first()).toBeVisible();
   await expect(hub(page).getByRole('heading', { name: 'What do you want to add to this case?' })).toBeVisible();
 }
@@ -69,7 +71,7 @@ test('WIZG-01: a card with typed input asks before "Back to the list"; an empty 
   await expect(hub(page).getByRole('heading', { name: 'What do you want to add to this case?' })).toBeVisible();
 
   // Typed input: the question appears, keeping is the focused choice, Escape means keep.
-  const field = await typeRedis(page, 'cache-9:6379');
+  await typeRedis(page, 'cache-9:6380');
   const back = hub(page).getByRole('button', { name: 'Back to the list' });
   await back.click();
   const ask = askLeaveForm(page);
@@ -77,7 +79,8 @@ test('WIZG-01: a card with typed input asks before "Back to the list"; an empty 
   await expect(ask.getByRole('button', { name: 'Keep editing' })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(ask).toHaveCount(0);
-  await expect(field).toHaveValue('cache-9:6379');
+  await expect(redisServer(page)).toHaveValue('cache-9');
+  await expect(redisPort(page)).toHaveValue('6380');
   await expect(back).toBeFocused();
 
   // Enter on the focused "Keep editing" keeps too; the backdrop is not a way to lose it.
@@ -85,7 +88,8 @@ test('WIZG-01: a card with typed input asks before "Back to the list"; an empty 
   await expect(ask.getByRole('button', { name: 'Keep editing' })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(ask).toHaveCount(0);
-  await expect(field).toHaveValue('cache-9:6379');
+  await expect(redisServer(page)).toHaveValue('cache-9');
+  await expect(redisPort(page)).toHaveValue('6380');
 
   // Leave and lose it: back on the list, nothing added, nothing sent, and the card is empty when opened again.
   await back.click();
@@ -94,7 +98,8 @@ test('WIZG-01: a card with typed input asks before "Back to the list"; an empty 
   await expect(hub(page).getByRole('heading', { name: 'What do you want to add to this case?' })).toBeVisible();
   await expect(hub(page).getByText('1 source ready to add')).toHaveCount(0);
   await hub(page).getByRole('button', { name: /^Redis/ }).click();
-  await expect(hub(page).getByLabel(/Redis address/)).toHaveValue('');
+  await expect(redisServer(page)).toHaveValue('');
+  await expect(redisPort(page)).toHaveValue('6379');
   expect(posts).toEqual([]);
   expect(await tags(api, id)).toEqual([]);
 });
@@ -105,14 +110,15 @@ test('WIZG-02: a hub tab switch asks when the card holds typed input, and keeps 
   await openAddData(page, title);
 
   // Typed input in an open card: the tab click asks.
-  const field = await typeRedis(page, 'cache-8:6379');
+  await typeRedis(page, 'cache-8:6380');
   await tab(page, 'Sources').click();
   const ask = askLeaveTab(page);
   await expect(ask).toBeVisible();
   await expect(tab(page, 'Add data')).toHaveAttribute('aria-selected', 'true');
   await page.keyboard.press('Escape');
   await expect(ask).toHaveCount(0);
-  await expect(field).toHaveValue('cache-8:6379');
+  await expect(redisServer(page)).toHaveValue('cache-8');
+  await expect(redisPort(page)).toHaveValue('6380');
 
   // The keyboard way asks too: focus the tab row, arrow to the next tab.
   await tab(page, 'Add data').focus();
@@ -120,7 +126,8 @@ test('WIZG-02: a hub tab switch asks when the card holds typed input, and keeps 
   await expect(ask).toBeVisible();
   await ask.getByRole('button', { name: 'Keep editing' }).click();
   await expect(tab(page, 'Add data')).toHaveAttribute('aria-selected', 'true');
-  await expect(field).toHaveValue('cache-8:6379');
+  await expect(redisServer(page)).toHaveValue('cache-8');
+  await expect(redisPort(page)).toHaveValue('6380');
 
   // Leave and lose it: the typed address is gone, the tab changed.
   await tab(page, 'Sources').click();
@@ -431,12 +438,16 @@ test('WIZG-08: a case erased somewhere else says so, and is not called closed', 
   allow(/404/, 'the case was erased on purpose, so its reads answer not found');
   const title = 'QA Guard Erased';
   const id = await createCase(api, title);
+  const posts: string[] = [];
+  page.on('request', (r) => { if (r.method() === 'POST' && r.url().includes(`/api/cases/${id}/sources`)) posts.push(r.url()); });
   await openAddData(page, title);
   await addRedis(page, 'cache-0:6379');
+  await expect(hub(page).getByRole('button', { name: 'Review', exact: true })).toBeEnabled();
   await page.waitForTimeout(1700);
   expect((await api('POST', `/api/cases/${id}/close`, undefined, 'open')).status).toBe(200);
   expect((await api('DELETE', `/api/cases/${id}`, { confirm: id.slice(0, 8) }, 'closed')).status).toBe(204);
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-  await expect(hub(page).getByText('This case is not on this computer any more.')).toBeVisible();
-  await expect(hub(page).getByRole('button', { name: 'Review' })).toBeDisabled();
+  await expect(page.getByRole('main').getByRole('alert')).toHaveText('This case could not be found. It may have been erased.');
+  await expect(hub(page)).toHaveCount(0);
+  expect(posts).toEqual([]);
 });

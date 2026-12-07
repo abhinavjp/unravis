@@ -21,11 +21,11 @@ const LONG_NAME = 'web-' + 'a'.repeat(59);
 
 const tourOf = (page: Page) => page.locator('section.tour-pop[role="dialog"]');
 const countOf = (tour: Locator) => tour.getByText(/^\d+ of \d+$/);
-const charts = (page: Page) => page.locator('dialog.bbc[open]');
+const charts = (page: Page) => page.getByRole('dialog', { name: /^Charts: / });
 
 /** The Blackbox drawer; on a phone the header button is folded into the More menu. */
-async function openDrawer(page: Page, name = /^Open status: /) {
-  const drawer = page.getByRole('dialog', { name: 'Blackbox' });
+async function openDrawer(page: Page) {
+  const drawer = page.getByRole('dialog', { name: 'Blackbox', exact: true });
   if (!(await drawer.isVisible())) {
     const button = page.getByRole('button', { name: 'Blackbox', exact: true });
     if (await button.isVisible()) await button.click();
@@ -34,16 +34,27 @@ async function openDrawer(page: Page, name = /^Open status: /) {
       await page.getByRole('menuitem', { name: 'Blackbox', exact: true }).click();
     }
   }
-  await expect(drawer.getByRole('button', { name }).first()).toBeVisible();
+  await expect(drawer.getByRole('list', { name: 'Blackbox', exact: true })).toBeVisible();
   return drawer;
 }
 
-async function openCharts(page: Page, name = 'web-a') {
+async function openChartsDialog(page: Page, name: string) {
   const drawer = await openDrawer(page);
-  await drawer.getByRole('button', { name: 'Open status: ' + name, exact: true }).click();
-  await page.getByRole('button', { name: 'Open charts' }).first().click();
-  await expect(charts(page).locator('canvas').first()).toBeVisible();
-  return charts(page);
+  const recorder = drawer.getByRole('listitem').filter({
+    has: page.getByRole('button', { name: 'Open status: ' + name, exact: true })
+  });
+  const more = recorder.getByText('More about this recorder', { exact: true });
+  if (!(await more.evaluate((summary) => (summary.parentElement as HTMLDetailsElement).open))) await more.click();
+  await recorder.getByRole('button', { name: 'Open charts', exact: true }).click();
+  const box = page.getByRole('dialog', { name: 'Charts: ' + name, exact: true });
+  await expect(box).toBeVisible();
+  return box;
+}
+
+async function openCharts(page: Page, name = 'web-a') {
+  const box = await openChartsDialog(page, name);
+  await expect(box.locator('canvas').first()).toBeVisible();
+  return box;
 }
 
 async function openHappened(page: Page, box: Locator) {
@@ -51,12 +62,12 @@ async function openHappened(page: Page, box: Locator) {
   await expect(box.getByRole('heading', { name: 'Timeline of this time range' })).toBeVisible();
 }
 
-/** Back to the drawer: Esc closes the charts, then the status pop-up. */
+/** Charts open directly from the drawer, so one Escape returns to the recorder list. */
 async function backToDrawer(page: Page) {
   await page.keyboard.press('Escape');
-  await expect(page.locator('dialog.bbc[open]')).toHaveCount(0);
-  await page.keyboard.press('Escape');
+  await expect(charts(page)).toHaveCount(0);
   await expect(page.locator('dialog.pop[open]')).toHaveCount(0);
+  await expect(page.getByRole('dialog', { name: 'Blackbox', exact: true })).toBeVisible();
 }
 
 /** What the page remembers about the tour: the saved first-reading time per server (null: not seen). */
@@ -618,10 +629,7 @@ for (const vp of VIEWPORTS) {
       if (!refuse) { await route.continue(); return; }
       await route.fulfill({ status: 502, contentType: 'application/json', body: JSON.stringify({ error: 'The recording share did not answer.', reason: 'unreachable', what: 'The recording share did not answer.', next: 'Check that the share is reachable, then press Try again.' }) });
     });
-    const drawer = await openDrawer(page);
-    await drawer.getByRole('button', { name: 'Open status: web-a', exact: true }).click();
-    await page.getByRole('button', { name: 'Open charts' }).first().click();
-    const box = charts(page);
+    const box = await openChartsDialog(page, 'web-a');
     const alert = box.getByRole('alert');
     await expect(alert).toContainText('The recording share did not answer. Check that the share is reachable, then press Try again.');
     await expect(alert.getByRole('button', { name: 'Try again' })).toBeVisible();
@@ -678,11 +686,7 @@ for (const vp of VIEWPORTS) {
       await route.fulfill({ response: res, json: body });
     });
     await page.reload();
-    const drawer = await openDrawer(page, /^Open status: web-a/);
-    await drawer.getByRole('button', { name: 'Open status: ' + LONG_NAME, exact: true }).click();
-    await page.getByRole('button', { name: 'Open charts' }).first().click();
-    const box = charts(page);
-    await expect(box.locator('canvas').first()).toBeVisible();
+    const box = await openCharts(page, LONG_NAME);
     await openHappened(page, box);
     await page.keyboard.press('Escape');
     await expect(tourOf(page)).toHaveCount(0);
@@ -701,7 +705,7 @@ for (const vp of VIEWPORTS) {
       'Watched programs’ processor and memory every 15 minutes',
       'Web server processes every 45 seconds'
     ]);
-    await expect(page.getByText(LONG_NAME).first(), 'the long name is shown').toBeVisible();
+    await expect(box.getByRole('heading', { name: 'Charts: ' + LONG_NAME, exact: true }), 'the long name is shown').toBeVisible();
     await expectInside(page, quiet);
     await box.getByText('Normal gaps, by design').scrollIntoViewIfNeeded();
     await frame(page, 'UIT-TOUR-14', vp.width);

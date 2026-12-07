@@ -5,6 +5,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, w
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test, expect } from '../support/fixtures';
+import { UPD_TEXT } from '../../../web/src/lib/copy/updatesCopy';
 
 const ROOT = resolve(__dirname, '..', '..', '..');
 const DOCS = join(ROOT, 'docs', 'user');
@@ -188,17 +189,18 @@ test('DOC-06a: the silent install keys on the page are the keys the installer re
 
 test('DOC-07: the upgrade and uninstall page says what the update check, the installer and the update heading say', async () => {
   const page = doc('upgrade-and-uninstall');
-  const check = read('web', 'src', 'lib', 'updateCheck.ts');
-  const answers = [
-    'You are on the latest version (v', ' is available. You have version ',
-    'Could not check for updates. Check your connection and try again later.',
-    'This is a development build, so there is nothing to compare.',
-  ];
-  for (const a of answers) {
-    expect(check, 'the app says: ' + a).toContain(a);
-    expect(page, 'the page says: ' + a).toContain(a);
-  }
-  expect(page).toContain('**Open the release page**');
+  const check = page.split('## Checking for a newer version')[1].split('## Update step by step')[0];
+  const steps = page.split('## Update step by step')[1].split('\n## Upgrade')[0];
+  expect(check).toContain(`**${UPD_TEXT.statusTitle.uptodate}.** Nothing to do. It may add that a newer version is on hold, and say why.`);
+  expect(UPD_TEXT.heldSub('rc.79', 'updates are paused')).toContain('A newer version exists, but it is on hold: updates are paused.');
+  expect(check).toContain(`**An update is available.** A button lets you update. The steps after **${UPD_TEXT.updateNow}**`);
+  expect(steps).toContain(`**${UPD_TEXT.available('rc.81')}**`);
+  expect(steps).toContain(`**Press ${UPD_TEXT.updateNow}.** A window asks **${UPD_TEXT.confirmTitle('rc.81')}**`);
+  expect(steps).toContain(`**${UPD_TEXT.readNotes}** opens the notes first.`);
+  expect(UPD_TEXT.statusTitle.error).toBe('Could not check for updates');
+  expect(UPD_TEXT.statusSub.error).toContain('Check your internet connection, then try again.');
+  expect(check).toContain('**Could not check.** This shows when you are offline. Check your connection and try again later.');
+  expect(check).toContain('check it against `SHA256SUMS.txt` from the same release');
   const app = read('web', 'setup', 'App.svelte');
   for (const label of ['Also delete my cases and saved connections', 'Also delete the cases and saved connections of everyone on this PC', 'Also delete the Blackbox recordings']) {
     expect(page, 'the page names: ' + label).toContain(`**${label}`);
@@ -223,12 +225,28 @@ test('DOC-07a: the page says how Unravis checks by itself, and a development bui
     if (!['127.0.0.1', 'localhost'].includes(u.hostname) && u.protocol.startsWith('http')) outside.push(r.url());
     if (/update-check/.test(u.pathname)) update.push(r.method() + ' ' + u.pathname);
   });
-  expect(doc('upgrade-and-uninstall')).toContain('Unravis checks for a new version by itself, every 30 minutes by default');
-  await page.getByRole('button', { name: 'Glossary' }).click();
-  const guide = page.getByRole('dialog');
-  await expect(guide.getByRole('button', { name: 'Check for updates' })).toBeVisible();
+  const upgrade = doc('upgrade-and-uninstall');
+  expect(upgrade).toContain(`Press **${UPD_TEXT.checkNow}** to ask the update server at any time. Unravis also asks by itself, every 30 minutes by default.`);
+  expect(upgrade).toContain(`To change how often, or to switch it off, use **${UPD_TEXT.settingsTitle}** in the same panel.`);
+  expect(upgrade).toContain(`On a narrow window, click **More**, then **${UPD_TEXT.open}**.`);
+  await page.getByRole('button', { name: 'Glossary', exact: true }).click();
+  const guide = page.getByRole('dialog', { name: 'Help and glossary' });
+  await expect(guide.getByRole('button', { name: 'Check for updates', exact: true })).toBeVisible();
+  await guide.getByRole('button', { name: 'Close help and glossary' }).click();
+
+  // Development builds hide the version button on wide screens, but the More menu still offers Updates.
+  await page.setViewportSize({ width: 1000, height: 900 });
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('menu', { name: 'More' }).getByRole('menuitem', { name: 'Updates', exact: true }).click();
+  const panel = page.getByRole('dialog', { name: 'Updates', exact: true });
+  await expect(panel.getByRole('heading', { name: 'This is a development build', exact: true })).toBeVisible();
+  await expect(panel.getByText('A development build has nothing to compare with, so it does not look for updates.', { exact: true })).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Check for updates', exact: true })).toBeVisible();
+  const automatic = panel.getByRole('region', { name: 'Automatic updates' });
+  await expect(automatic.getByRole('switch', { name: 'Check for updates by itself', exact: true })).toBeDisabled();
+  await expect(automatic.getByRole('combobox', { name: 'How often' })).toHaveValue('30');
   await page.waitForLoadState('networkidle');
-  expect(update, 'opening the help panel does not check').toEqual([]);
+  expect(update, 'opening Help and Updates does not check').toEqual([]);
   expect(outside).toEqual([]);
 });
 

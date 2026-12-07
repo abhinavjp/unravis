@@ -61,19 +61,22 @@ for (const size of SIZES) {
       const world = await stubWorld(page, 'redis', {});
       world.failed = false;
       await stubRecord(page);
-      let failed = false;
-      await page.route(/[/]api[/]blackbox[/]this-pc[/]record([?].*)?$/, async (route) => {
-        if (failed) return route.fallback();
-        failed = true;
+      let recorderReadable = false;
+      await page.route('**/api/blackbox/this-pc/record?area=recorder', async (route) => {
+        if (recorderReadable || route.request().method() !== 'GET') return route.fallback();
         await route.fulfill({ status: 500, json: { error: 'The recorder settings could not be read.' } });
       });
       const pop = await openStatus(page, 'web-a');
       await openArea(pop, 'recorder');
       const panel = pop.locator('[data-record-pick="recorder"]');
-      await panel.locator(':scope > summary').click();
-      await expect(panel.locator('[data-record-load-error]')).toBeVisible();
-      await panel.locator('[data-record-retry]').click();
-      await expect(panel.locator('[data-record-picker="recorder"]')).toBeVisible();
+      await panel.getByText('What to record', { exact: true }).click();
+      const error = panel.getByRole('alert');
+      await expect(error).toContainText('What is recorded now could not be read. Try again.');
+      recorderReadable = true;
+      await error.getByRole('button', { name: 'Try again', exact: true }).click();
+      await expect(error).toHaveCount(0);
+      const startingPoint = panel.getByRole('group', { name: 'Starting point', exact: true });
+      await expect(startingPoint.getByRole('radio', { name: /^Recommended/ })).toBeChecked();
     });
   });
 }

@@ -184,33 +184,38 @@ test('BB-20a: no other server view has a write button, and the Blackbox list has
 
 test('BB-10: Cancel keeps web-d; Forget this place removes only it, says nothing on the server was touched, and eight rows remain', async ({ page }) => {
   const { dialog, region } = await openStatus(page, 'web-d');
-  await region.getByRole('button', { name: 'Forget this place' }).click();
-  await expect(dialog.getByRole('heading', { name: 'Remove web-d' })).toBeVisible();
-  await expect(dialog.getByText('Forget removes the saved place and its sealed read key from this PC. The Blackbox and its recordings are not touched.')).toBeVisible();
-  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  const openForget = region.getByRole('button', { name: 'Forget this place', exact: true });
+  const confirmation = page.getByRole('dialog', { name: /^web-d\b/ });
+  await openForget.click();
+  await expect(confirmation.getByRole('heading', { name: 'Remove web-d', exact: true })).toBeVisible();
+  await expect(confirmation.getByText('Forget removes the saved place and its sealed read key from this PC. The Blackbox and its recordings are not touched.', { exact: true })).toBeVisible();
+  await confirmation.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(confirmation).toHaveCount(0);
   await expect(region).toBeVisible();
   await expect(dialog.getByRole('button', { name: /^Open status: / })).toHaveCount(9);
 
-  await region.locator('[data-recorder-tool="remove"]').click();
-  await dialog.getByRole('button', { name: 'Forget this place' }).click();
-  await expect(dialog.getByText('Removed from the list. The Blackbox and its recordings were not touched.')).toBeVisible();
-  await page.locator('dialog.pop[open]').getByRole('button', { name: 'Back to the list' }).click();
+  await openForget.click();
+  await confirmation.getByRole('button', { name: 'Forget this place', exact: true }).click();
+  await expect(confirmation.getByRole('status').filter({ hasText: 'Removed from the list. The Blackbox and its recordings were not touched.' })).toBeVisible();
+  await confirmation.getByRole('button', { name: 'Back to the list', exact: true }).click();
   await expect(dialog.getByRole('button', { name: /^Open status: / })).toHaveCount(8);
   await expect(dialog.getByRole('button', { name: 'Open status: web-d' })).toHaveCount(0);
 });
 
 test('BB-10a: a double press on the second Forget removes the row once without an error', async ({ page }) => {
   const { dialog, region } = await openStatus(page, 'web-f');
-  await region.getByRole('button', { name: 'Forget this place' }).click();
+  await region.getByRole('button', { name: 'Forget this place', exact: true }).click();
+  const confirmation = page.getByRole('dialog', { name: /^web-f\b/ });
   const deletes: string[] = [];
   page.on('request', (r) => {
     if (r.method() === 'DELETE') deletes.push(r.url());
   });
-  await dialog.getByRole('button', { name: 'Forget this place' }).dblclick();
-  await expect(dialog.getByText('Removed from the list. The Blackbox and its recordings were not touched.')).toBeVisible();
+  await confirmation.getByRole('button', { name: 'Forget this place', exact: true }).dblclick();
+  await expect(confirmation.getByRole('status').filter({ hasText: 'Removed from the list. The Blackbox and its recordings were not touched.' })).toBeVisible();
   expect(deletes).toHaveLength(1);
-  await page.locator('dialog.pop[open]').getByRole('button', { name: 'Back to the list' }).click();
+  await confirmation.getByRole('button', { name: 'Back to the list', exact: true }).click();
   await expect(dialog.getByRole('button', { name: /^Open status: / })).toHaveCount(7);
+  await expect(dialog.getByRole('button', { name: 'Open status: web-f', exact: true })).toHaveCount(0);
 });
 
 test('BB-18a: Remove on this PC defaults to keeping the recordings, and Esc or Cancel remove nothing', async ({ page }) => {
