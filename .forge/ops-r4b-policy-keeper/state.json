@@ -1,0 +1,134 @@
+{
+  "schema": 1,
+  "item": "ops-r4b-policy-keeper",
+  "title": "OPS-R4b: the AI-readable policy and the typed MongoDB live read in the Keeper (ops.read)",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-07T11:59:04.945Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-07T11:59:04.945Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-07T11:59:04.945Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-07T11:59:04.945Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-07T11:59:04.945Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:24bf0dd"
+          ],
+          "rev": "24bf0dd2165c166a09c7113ad630f19ebedd928b",
+          "at": "2026-12-07T12:11:10.372Z",
+          "note": "recorded by tools/ci/prepush.sh"
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:24bf0dd"
+          ],
+          "rev": "24bf0dd2165c166a09c7113ad630f19ebedd928b",
+          "at": "2026-12-07T12:11:23.626Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs"
+        }
+      ],
+      "updatedAt": "2026-12-07T12:11:23.626Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-07T11:59:04.945Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-07T11:59:04.945Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-07T11:59:04.945Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "OPS-R4b: the AI-readable policy and the typed MongoDB live read in the Keeper (ops.read)"
+    },
+    {
+      "at": "2026-12-07T11:59:04.945Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-07T11:59:04.945Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-07T11:59:04.945Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-07T11:59:04.945Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-07T11:59:04.945Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-07T11:59:04.945Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/ops-r4b-policy-keeper\",\"thread\":null,\"backlog\":[]}"
+    },
+    {
+      "at": "2026-12-07T12:11:10.372Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-07T12:11:23.626Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/ops-r4b-policy-keeper",
+    "thread": null,
+    "backlog": []
+  }
+}
