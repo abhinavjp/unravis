@@ -133,7 +133,12 @@ func TestRealHandoverPipeNamesAreRandomAndTheAccessListIsTheThreeAccounts(t *tes
 	}
 	s := sd.String()
 	tu, _ := windows.GetCurrentProcessToken().GetTokenUser()
-	if strings.Count(s, "(A;") != 3 || !strings.Contains(s, ";;;"+tu.User.Sid.String()+")") || !strings.Contains(s, ";;;BA)") || !strings.Contains(s, ";;;SY)") || !strings.HasPrefix(s, "D:P") {
+	// Windows prints the built-in administrator account (RID 500, the CI runner's user) as the alias LA.
+	me := ";;;" + tu.User.Sid.String() + ")"
+	if strings.HasSuffix(tu.User.Sid.String(), "-500") {
+		me = ";;;LA)"
+	}
+	if strings.Count(s, "(A;") != 3 || !strings.Contains(s, me) || !strings.Contains(s, ";;;BA)") || !strings.Contains(s, ";;;SY)") || !strings.HasPrefix(s, "D:P") {
 		t.Errorf("access list %s", s)
 	}
 }
