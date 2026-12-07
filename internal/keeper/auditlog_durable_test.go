@@ -14,7 +14,7 @@ func TestTryWritesTheStartLineToTheFile(t *testing.T) {
 	if err := l.Try(AuditEntry{SID: "S-1-5-18", Op: "ops.read", Outcome: "start", ReqID: "r1"}); err != nil {
 		t.Fatalf("Try: %v", err)
 	}
-	b, err := os.ReadFile(path)
+	b, err := os.ReadFile(path) //nolint:gosec // G304: path is under t.TempDir()
 	if err != nil || !strings.Contains(string(b), `"outcome":"start"`) {
 		t.Fatalf("start line not on disk: %q %v", b, err)
 	}
