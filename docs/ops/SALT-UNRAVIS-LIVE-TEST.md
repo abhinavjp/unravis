@@ -124,3 +124,11 @@ Fill in:
 ## 8. Results
 
 Not yet run.
+
+## 9. Before a live read through the Keeper (`unravis ops live`), R4b-6 note
+
+Nothing here is run without the owner's typed go, and none of it is verified yet.
+
+- **Marking is not a Salt step.** A person with an administrator token in a signed-in Windows session marks the saved MongoDB link once, in a terminal opened with Run as administrator: `unravis sources ai-readable mark --source ID --database NAME --collection NAME --ops analyze,requests`. The Keeper refuses SYSTEM and session 0, so Salt cannot mark or unmark. `unravis sources ai-readable list` shows the ids and the marks. Unmark takes a mark away at any time.
+- **The installer pin is not written yet.** Until the installer writes `OpsReaderPath`, `OpsReaderSHA256` and `OpsReaderSigners` under `HKLM\SOFTWARE\Unravis`, the Keeper refuses every caller and every `unravis ops live` ends PERMISSION_DENIED (exit 4). This is an open installer item, not a Salt fault.
+- **Unverified on UK-01:** the SYSTEM identity check from a Salt-launched process, the Keeper's service account opening a SYSTEM process and token, a real MongoDB source through the Keeper, and the Salt path. Details and the full list: `OPS-R4B-PLAN.md` ("R4b-6") and `OPS-READER-SPEC.md` section 6a.

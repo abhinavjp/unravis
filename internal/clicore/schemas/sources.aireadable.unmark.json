@@ -1,0 +1,10 @@
+{
+  "operation": "sources.aireadable.unmark",
+  "description": "Take the AI-readable mark away from one saved MongoDB link, so the AI reader is refused for it. A link that was not marked is not an error. A person with an administrator token in a signed-in Windows session only. It does not change the saved link. It is not an MCP tool and not a Code mode function on purpose.",
+  "input": {"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object", "additionalProperties": false, "required": ["source"], "properties": {
+    "source": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$", "description": "The saved MongoDB link: its id"}}},
+  "output": {"type": "object", "additionalProperties": false, "properties": {
+    "source": {"type": "string"}, "marked": {"type": "boolean", "description": "Always false after this call"}, "generation": {"type": "integer"}}},
+  "errors": ["INVALID_ARGUMENT", "PERMISSION_DENIED", "NOT_FOUND", "UPSTREAM_UNAVAILABLE", "INTERNAL", "CANCELED", "TIMEOUT"],
+  "examples": [{"command": "unravis sources ai-readable unmark --source 0a1b2c3d -o json"}]
+}

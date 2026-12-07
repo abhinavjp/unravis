@@ -18,6 +18,32 @@ import (
 	"time"
 )
 
+// Shared PCs run several jobs and other work at once, so GitHub's dedicated-runner
+// limits need both headroom and a minimum local budget.
+const (
+	localTimeoutFactor = 4
+	localTimeoutFloor  = 30 * time.Minute
+)
+
+func localDeadline(minutes int) time.Duration {
+	if minutes <= 0 {
+		return 360 * time.Minute
+	}
+	return max(time.Duration(minutes)*time.Minute*localTimeoutFactor, localTimeoutFloor)
+}
+
+func localDeadlineDescription(minutes int, kind string) string {
+	if minutes <= 0 {
+		return fmt.Sprintf("360 minutes (default %s limit)", kind)
+	}
+	floor := ""
+	if time.Duration(minutes)*time.Minute*localTimeoutFactor < localTimeoutFloor {
+		floor = fmt.Sprintf(", with a %d minute floor", int(localTimeoutFloor/time.Minute))
+	}
+	return fmt.Sprintf("%d minutes (%s limit: %d x the workflow's %d minute limit%s)",
+		int(localDeadline(minutes)/time.Minute), kind, localTimeoutFactor, minutes, floor)
+}
+
 // RunOptions configures Run.
 type RunOptions struct {
 	// EngineCommand is the executable plus any engine subcommand prefix, e.g. homestretch ci.
@@ -798,12 +824,10 @@ func (in *instance) run(ctx context.Context) {
 			in.vars["github"] = g
 		}
 	}
-	jobTimeout, jobDesc := 360*time.Minute, "360 minutes"
-	if m := job.TimeoutMinutes; m > 0 {
-		jobTimeout, jobDesc = time.Duration(m)*time.Minute, fmt.Sprintf("%d minutes", m)
-	}
+	jobTimeout := localDeadline(job.TimeoutMinutes)
+	jobDesc := localDeadlineDescription(job.TimeoutMinutes, "job")
 	if r.o.jobTimeoutOverride > 0 {
-		jobTimeout, jobDesc = r.o.jobTimeoutOverride, r.o.jobTimeoutOverride.String()
+		jobTimeout, jobDesc = r.o.jobTimeoutOverride, r.o.jobTimeoutOverride.String()+" (job limit)"
 	}
 	in.deadline, in.deadlineDesc = time.Now().Add(jobTimeout), jobDesc
 	if err := os.MkdirAll(filepath.Join(in.tmpDir, "temp"), 0o750); err != nil {
@@ -980,24 +1004,21 @@ func (in *instance) step(ctx context.Context, n int, st *Step) {
 	if ctx.Err() != nil {
 		runCtx = context.WithoutCancel(ctx) // an always()/cancelled() step still runs
 	}
-	timeout := time.Duration(360) * time.Minute
-	desc := "360 minutes"
-	if m := st.TimeoutMinutes; m > 0 {
-		timeout, desc = time.Duration(m)*time.Minute, fmt.Sprintf("%d minutes", m)
-	}
+	timeout := localDeadline(st.TimeoutMinutes)
+	desc := localDeadlineDescription(st.TimeoutMinutes, "step")
 	if r.o.stepTimeoutOverride > 0 {
-		timeout, desc = r.o.stepTimeoutOverride, r.o.stepTimeoutOverride.String()
+		timeout, desc = r.o.stepTimeoutOverride, r.o.stepTimeoutOverride.String()+" (step limit)"
 	}
 	// the job timeout is one deadline for the whole job; a step gets the smaller of its own limit and what is left
 	if rem := time.Until(in.deadline); rem <= 0 {
 		if in.status == "success" {
-			stepFail("job timed out after " + in.deadlineDesc)
+			stepFail("timed out after " + in.deadlineDesc)
 			finish()
 			return
 		}
 		// a cleanup step (always(), failure()) still runs after the deadline, bounded by its own limit
 	} else if rem < timeout {
-		timeout, desc = rem, "the job limit of "+in.deadlineDesc
+		timeout, desc = rem, in.deadlineDesc
 	}
 	stepCtx, cancel := context.WithTimeout(runCtx, timeout)
 	defer cancel()
@@ -1073,11 +1094,11 @@ func (in *instance) step(ctx context.Context, n int, st *Step) {
 		in.steps[st.ID] = map[string]any{"outputs": o}
 	}
 	switch {
-	case runErr == nil:
-		sr.Outcome, sr.Conclusion = "success", "success"
 	case stepCtx.Err() == context.DeadlineExceeded && ctx.Err() == nil:
 		sr.Err = "timed out after " + desc
 		sr.Outcome, sr.Conclusion = "failure", "failure"
+	case runErr == nil:
+		sr.Outcome, sr.Conclusion = "success", "success"
 	case ctx.Err() != nil:
 		sr.Err = r.mask(runErr.Error())
 		sr.Outcome, sr.Conclusion = "cancelled", "cancelled"

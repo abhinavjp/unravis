@@ -50,6 +50,7 @@ unravis ops case series | --bucket string, --from string, --kind string, --max-b
 unravis ops case show | --max-bytes-out int64, --max-bytes-read int64, --max-groups int, --max-rows int, --max-wall duration
 unravis ops case | 
 unravis ops coverage | --from string, --max-bytes-out int64, --max-bytes-read int64, --max-groups int, --max-rows int, --max-wall duration, --to string
+unravis ops live | --action string, --bucket-seconds int, --controller string, --dim string, --from string, --kind string, --limit int, --max-bytes-out int64, --max-bytes-read int64, --max-groups int, --max-rows int, --max-wall duration, --metric string, --op string, --outcome string, --slow-ms float64, --source string, --to string, --top int, --zone string
 unravis ops version | 
 unravis ops | 
 unravis schema | 
@@ -57,6 +58,10 @@ unravis servers browse | --dir string, --id string, --machine string
 unravis servers list | 
 unravis servers plan | --dir string, --id string, --kind string, --machine string, --pattern string, --since-hours int
 unravis servers | 
+unravis sources ai-readable list | 
+unravis sources ai-readable mark | --collection string, --database string, --ops stringSlice, --source string
+unravis sources ai-readable unmark | --source string
+unravis sources ai-readable | 
 unravis sources import-list | --file string, --yes bool
 unravis sources list | 
 unravis sources | 

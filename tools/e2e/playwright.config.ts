@@ -3,12 +3,12 @@ import { defineConfig } from '@playwright/test';
 // Same browser settings as the screenshot harness: one Chromium, a fixed viewport,
 // UTC, en-GB, no motion. One worker and no retries: a test that needs a retry to pass
 // is a flaky test and has to be fixed, not hidden.
-// E2E_MAX_FAILURES is a positive integer (nightly: 6); unset locally means 0 (off).
+// E2E_MAX_FAILURES is a non-negative integer (nightly: 6); 0 or unset means no limit.
 // A shard stopped by this limit is incomplete and always fails the nightly verdict.
 const failureLimit = process.env.E2E_MAX_FAILURES;
 const maxFailures = failureLimit === undefined ? 0 : Number(failureLimit);
-if (failureLimit !== undefined && (!/^[1-9]\d*$/.test(failureLimit) || !Number.isSafeInteger(maxFailures))) {
-  throw new Error('E2E_MAX_FAILURES must be a positive integer');
+if (failureLimit !== undefined && (!/^(0|[1-9]\d*)$/.test(failureLimit) || failureLimit.trim() !== failureLimit || !Number.isSafeInteger(maxFailures))) {
+  throw new Error('E2E_MAX_FAILURES must be a non-negative safe integer');
 }
 export default defineConfig({
   testDir: './specs',

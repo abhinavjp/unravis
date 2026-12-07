@@ -37,8 +37,22 @@ test('BB-01: the list opens with the nutshell, three buttons, a read-only note a
   await expect(rows).toHaveCount(9);
   const labels = await rows.evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')));
   expect(labels.sort()).toEqual(NAMES.map((n) => 'Open status: ' + n).sort());
-  await expect(dialog.locator('.bb-sticker')).toHaveCount(9);
-  for (const s of await dialog.locator('.bb-sticker').allInnerTexts()) expect(s.trim().length, 'a sticker carries a word').toBeGreaterThan(2);
+  const summaries = {
+    'web-a': 'Nothing needs you',
+    'web-b': 'Nothing needs you',
+    'web-old': 'Recorder stopped',
+    'web-c': 'Disk space needs you',
+    'web-d': 'Nothing needs you',
+    'web-e': 'Recorder stopped',
+    'web-f': 'Recorder stopped',
+    'web-g': 'Recorder stopped',
+    'old-box': 'Recorder stopped'
+  };
+  const list = dialog.getByRole('list', { name: 'Blackbox', exact: true });
+  for (const [name, summary] of Object.entries(summaries)) {
+    const row = list.getByRole('listitem').filter({ has: page.getByRole('button', { name: 'Open status: ' + name, exact: true }) });
+    await expect(row.getByText(summary, { exact: true }), name + ' shows its status summary').toBeVisible();
+  }
 });
 
 test('BB-01a: Esc closes the drawer and it reopens on the same list', async ({ page }) => {
@@ -67,14 +81,16 @@ test('BB-02: all nine rows show a sticker, one of the three readiness words and 
 
 test('BB-02a: the demo texts for web-e, web-c and web-d name the cause', async ({ page }) => {
   const dialog = await openDrawer(page);
-  await dialog.getByRole('button', { name: 'Open status: web-e' }).click();
-  await expect(statusOf(page, 'web-e').getByText('Nothing answered at http://web-e:7788. The server may be off, or the port is blocked.').first()).toBeVisible();
+  await dialog.getByRole('button', { name: 'Open status: web-e', exact: true }).click();
+  const areas = statusDialog(page).getByRole('list', { name: 'Areas', exact: true });
+  await expect(areas.getByRole('button', { name: 'Recorder Unreachable Nothing answered at http://web-e:7788. The server may be off, or the port is blocked.', exact: true })).toBeVisible();
   await closePop(page, dialog);
-  await dialog.getByRole('button', { name: 'Open status: web-c' }).click();
-  await expect(statusOf(page, 'web-c')).toContainText('6%');
+  await dialog.getByRole('button', { name: 'Open status: web-c', exact: true }).click();
+  await expect(areas.getByRole('button', { name: /^Disk space (Getting full|Too full) 6% free\./ })).toBeVisible();
   await closePop(page, dialog);
-  await dialog.getByRole('button', { name: 'Open status: web-d' }).click();
-  await expect(statusOf(page, 'web-d')).toContainText('3.4');
+  const more = await recorderMore(page, 'web-d');
+  await expect(more.getByText('Clock differs', { exact: true })).toBeVisible();
+  await expect(more.getByText(/The Blackbox clock differs from this PC by 3\.4 seconds\./)).toBeVisible();
 });
 
 test('BB-03: web-a is Running on this PC with its facts and the this-PC buttons only', async ({ page }) => {

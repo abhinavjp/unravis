@@ -23,6 +23,7 @@ unravis ops blackbox  --from T --to T [--group NAME ...] [--events] [--summary] 
 unravis ops audit     --from T --to T [--source NAME] [--kind K] [--include-text] --json   # recorded audit: events of the readable cases; --live is OPS-R4, not built
 unravis ops case      list | show ID | series ID --from T --to T [--bucket 1m|5m|15m|1h] | events ID --from T --to T [--include-text] --json   # list and show take no window
 unravis ops coverage  --json          # what is recorded, per type, with gaps (from BL-963 logic)
+unravis ops live      --source ID --op OP --from T --to T [--kind K] [--outcome O] [--controller C] [--action A] [--metric M] [--bucket-seconds N] [--limit N] [--dim D] [--top N] [--zone TZ] [--slow-ms N] --json   # OPS-R4b-5: one typed read of a MongoDB source marked AI-readable, via the Keeper
 ```
 
 `ops case list` and `ops case show ID` take **no window**: they return metadata only (id, kind, state, locked, and for a readable case its title, times and counts), read from the case files with no database opened, and are bounded by a row cap of 200 (a cut is partial, exit 7). They still write an audit line. `case series`, `case events` and recorded `audit` need the case database (opening it writes) and are not built.
@@ -78,7 +79,7 @@ Decision: the reader may use saved logins only for sources an admin marked **AI-
 
 **One operation, not a verb list (OPS-R4b).** The Keeper gets ONE composite, **seatless** operation, `ops.read`: resolve the source, check, open, run one typed read, close. It has its own class (1 run and 1 waiter; it does not share the audit budget with people) and its own caps inside the Keeper: a limit of up to 5000 rows, an answer of up to 2 MiB and 60 s. The Keeper never takes query text. The caller names a **typed operation** from the fixed list the Keeper already builds its own pipelines for: analyze, requests, activity, breakdown, coverage, stats, slowest, rollup. Payload and record are never returned; schema and field names only when asked. Raw `find`, `aggregate` and `count` are **not** offered: a raw aggregate opens server-side JavaScript, reads of unmarked collections (`$lookup`, `$unionWith`), server introspection and cost. The MCP field allow-list is applied **inside the Keeper before streaming**, and the URL query string is dropped (a request record also carries user id, address and agent; the MCP shape has none of them).
 
-**The mark (policy).** The mark is a Keeper operation, not an edited file. It refuses SYSTEM and session 0 and requires an elevated caller in an interactive session. The policy lives in the Keeper's sealed store with a generation number, and a read fails closed if it cannot be read whole. An entry binds a **fingerprint of the record**: the saved-link id, host, username and authSource, the database and the collection. Any mismatch reads as unmarked, so a saved link rewritten later is not read under an old mark. Unmarked is the default. UI "Mark AI-readable" and the CLI twin are owner-only and audited. An admin can roll the policy back; say so in the docs.
+**The mark (policy).** The mark is a Keeper operation, not an edited file. It refuses SYSTEM and session 0 and requires an elevated caller in an interactive session. The policy lives in the Keeper's sealed store with a generation number, and a read fails closed if it cannot be read whole. An entry binds a **fingerprint of the record**: the saved-link id, host, username and authSource, the database and the collection. Any mismatch reads as unmarked, so a saved link rewritten later is not read under an old mark. Unmarked is the default. UI "Mark AI-readable" and the CLI twin are administrator-only and audited. An admin can roll the policy back (said in section 6a). The CLI twin is `unravis sources ai-readable mark | unmark | list` (R4b-5B, `OPS-R4B-PLAN.md`); it is a person's command only, with no MCP tool and no Code mode function, because it changes a security policy.
 
 **The Keeper checks, in this order, and refuses on the first failure** (refusal is logged with a reason, and the caller gets only a bare `refused`):
 
@@ -96,6 +97,21 @@ Decision: the reader may use saved logins only for sources an admin marked **AI-
 **Auditing.** The R4 operation fails closed: no audit line, no read. The Keeper log gets a log-only `reason` field (check number, image path, hash, policy generation); refusals are folded so a stream of them cannot push older lines out; a request id appears in both logs (the ops-audit log and the Keeper log).
 
 **What the policy cannot do** (said plainly): the check stops an unsigned or casual caller. It does not stop a determined SYSTEM attacker: any local admin can become SYSTEM; debugger attach, injection into the signed process or rename-while-running defeat the image check; DLL search order is not verified; SYSTEM running as the Keeper's account can unseal its stores. That is why read-only DB logins are required and why section 9 exists. The identity check on a SYSTEM caller from a Salt-launched process is **unproven until the elevated spike has run** (`go test -count=1 -v -run SYSTEM ./tools/ops-spike/...`, needs nachi); R4b is built to that design and says "unverified" until then.
+
+## 6a. Rollback, the installer pin, known limits and what is unverified (R4b-6, 2026-12-07)
+
+**Rollback and unmark.** The policy can be rolled back and unmarked. `unravis sources ai-readable unmark --source ID` removes a mark. The sealed policy file carries a generation number, but an administrator of the PC can restore an older copy of it (older marks) and that is not detected; the sealing stops a copy from another PC and an unaudited edit, not a rollback. A saved link that is rewritten after it was marked reads as unmarked until it is marked again (`ai-readable list` shows `current` no).
+
+**The installer pin (open item).** The installer must write three values under `HKLM\SOFTWARE\Unravis`: `OpsReaderPath` (REG_SZ, full path of the reader `.exe`), `OpsReaderSHA256` (REG_SZ, lower-case hex SHA-256 of that file) and `OpsReaderSigners` (REG_MULTI_SZ, lower-case hex SHA-256 thumbprints of the allowed signing leaf certificates). It does not yet (no code in `cmd/unravis-setup` writes them), so the Keeper has no pin and **every caller is refused until it does**; `unravis ops live` ends PERMISSION_DENIED. The key must be owned and writable by administrators and services only, or the record is not trusted.
+
+**Known limits of the caller check.**
+- The image is hashed and its signature checked from the file at the recorded path, not from the image mapped into the running process.
+- Rename-while-running (or replacing the file after the process started) is a known limit.
+- In-process injection into the signed reader (a debugger, a loaded DLL, a hook) is out of scope.
+- The Keeper refuses a caller whose process was created after its pipe connected (a reused process id), and one that has ended when the check ends.
+- `ops.read` answers only SYSTEM, only the eight typed reads, and every row keeps only an allow-list of fields: no id and no URL.
+
+**UNVERIFIED (not run on any real machine):** (1) the SYSTEM identity check from a Salt-launched process (needs the elevated spike); (2) whether the Keeper's virtual service account can open a SYSTEM process and its token; (3) whether the reader's program file can be opened for reading with writers locked out while it runs; (4) the `WinVerifyTrust` success path on a really signed file; (5) a real MongoDB source read through the Keeper; (6) the Salt path; (7) `connectionStatus` (the read-only login check) on a server with authorization off; (8) the `sources ai-readable` verbs against the real Keeper service and an elevated terminal. Salt cannot mark: `ops.mark` refuses SYSTEM and session 0, so marking is always a person at an elevated prompt.
 
 ## 7. Scrubbing and untrusted text
 
@@ -123,13 +139,18 @@ The module lives in `tools/salt/_modules/unravis.py` (coordinate with the Salt m
 | Door | Equivalent |
 |---|---|
 | CLI | `unravis ops ...` is the door |
-| MCP | read tools only: `ops_blackbox`, `ops_audit`, `ops_case`, `ops_coverage`; same caps; refused on scoped bridges |
+| MCP | read tools only: `ops_blackbox`, `ops_audit`, `ops_case`, `ops_coverage`, `ops_live`; same caps; refused on scoped bridges |
+| ops live (R4b-5) | CLI `unravis ops live --source ID --op OP --from T --to T [filters] --json`; MCP `ops_live`; Code mode `unravis.ops_live`. One typed read of one MongoDB source marked AI-readable, asked of the Keeper (`ops.read`). The answer is marked untrusted and scrubbed (it carries controller and action names and URL paths), unlike the four other tools, which refuse text. Unverified: needs the elevated SYSTEM spike and a real source |
 | Code mode | `unravis.ops_*` with the same typings and descriptions |
-| UI | only the mark: "AI-readable" toggle on a source (Sources screen), with the CLI twin. Prototype pipeline first (Impeccable and AI Slop Detector, goldfish review, nachi approves) before any `web/src` change |
+| UI | only the mark: "AI-readable" toggle on a source (Sources screen), with the CLI twin `unravis sources ai-readable mark | unmark | list` (built; no MCP tool or Code mode function on purpose, it changes a security policy). Prototype pipeline first (Impeccable and AI Slop Detector, goldfish review, nachi approves) before any `web/src` change |
 
 Write operations: none. A test fails if any `ops` verb gains Allow in a write column of the capability matrix.
 
 Self-documenting: every command has Short, example and flag usage; every MCP tool and input has a description.
+
+### ops live (OPS-R4b-5)
+
+`unravis ops live` is the reader side of section 6. It checks every flag (the source id, one of the eight operations, the filters, limits and the zone) and refuses a bad one before the guard and before any Keeper call. It builds the typed `ops.read` input (the baseline of analyze, requests, slowest and breakdown is the window of the same length right before `--from`; kind, outcome and metric default to all, all and total; the bucket defaults to the smallest round size that keeps both windows in 120 buckets), makes a request id (`ops-` and 16 hex characters), writes it in the ops audit line (`reqId=...`) and sends it to the Keeper, which writes it in its own log. It dials the fixed Keeper pipe (never an environment variable) and reads the streamed answer (2 MiB and a small margin), decodes it, scrubs every string and member name with the shared chain, and prints `{"op": OP, "answer": ...}` with `meta.untrustedText` true. The Keeper's `refused` is the one sentence "That source is not available to the AI reader." (PERMISSION_DENIED, exit 4, logged as refused); `busy` is INCOMPLETE (exit 7); `unavailable` or a Keeper that is not running is UPSTREAM_UNAVAILABLE (exit 3, retryable); nothing the Keeper says is printed. The MCP tool `ops_live` runs the same command; an answer over its 96 KiB frame comes back partial with no data. There is no cursor option, so paging past the Keeper's first page is not possible. Unverified: tested against a fake Keeper server over an in-memory pipe, never against a real Keeper service account or a real MongoDB source.
 
 ## 11. Unknowns to test first (slice 0)
 

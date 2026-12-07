@@ -161,6 +161,8 @@ nachi, 7 Dec: "full CI should be max 15 min". The reports that day: the rc.81 pr
 
 PR 750 itself: GitHub `build` attempt 1 failed at 09:31 (go-tests 4/4, 444 s, run 47787792086), attempt 2 ran 09:34 to 09:39 and passed; the merge was at 10:15. The 53 min on the screen was the local full CI, which the merge does not wait for (required checks on master are `build`, `linux-gates`, `powershell-syntax`, all GitHub jobs).
 
+Local runner job and step `timeout-minutes` limits are scaled 4x with a 30 minute floor to allow for shared-PC contention; unset limits remain 360 minutes, and timeout failures report the effective limit and workflow source.
+
 ### 6.2 Causes, each with the evidence
 
 1. **A broken e2e shard ran 45 min.** `nightly-e2e.yml` shard 7/8 spent 44 min in the e2e step on the promotion PR (run 47787792100): 143 of 149 tests ran, 51 failed, most as the 60 s test timeout each (`ui-tour.spec.ts` at 390 px, `sec.spec.ts`, `docs-more.spec.ts`, `blackbox-status-other-server.spec.ts`). The same on runs 47768652968, 47762884374, 47715620169, 47698139869, 47688259841, 47677414564 (shard 7 at 2200 to 2650 s; healthy shards are 353 to 520 s). The job limit was 45 min, there was no `maxFailures`.
@@ -181,6 +183,8 @@ PR 750 itself: GitHub `build` attempt 1 failed at 09:31 (go-tests 4/4, 444 s, ru
 | N4 | `TestKillDuringWriteReopens`: every blocking wait gets a deadline and a message | the 23 min hang |
 | N5 | fast gate: a Linux shard that gets no packages passes instead of failing with `go-test-run: empty package list` (a regression from #701, run 47804202659) | any small pull request failing `fast-build` in 20 s |
 | N6 | `tools/ci/check-script-syntax.mjs`: parses every script under `tools/e2e`, `tools/uiaudit` and `tools/screens` in seconds in the `web` job of `ci.yml` and `fast-gate.yml`; mutant self-test and wiring test keep it from being removed | `blackbox.spec.ts` had a syntax error and a duplicated tail since commit be06700e (5 Dec): Playwright could not load the file, nightly-e2e shard 1 failed on every run (run 47804202726) and nothing before the 14 min shard looked at it. Repaired in the same change (1282 tests in 115 files load) |
+
+The by-hand nightly e2e run has a `max_failures` input (default `6`); `0` runs every test for full triage with a 60 min per-shard timeout (other runs keep 14 min).
 
 ### 6.4 Before and after (GitHub Actions, run ids)
 
