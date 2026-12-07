@@ -156,6 +156,19 @@ belowLimit.config.maxFailures = 7;
 res = run(write('below-limit.json', JSON.stringify(belowLimit)), write('below-limit-base.txt', stoppedBase));
 assert.equal(res.status, 0, 'a complete run below the limit retains known-failure behavior');
 
+// Unlimited reports still show every real failure and never count as stopped shards.
+const unlimited = structuredClone(completedAtLimit);
+unlimited.config.maxFailures = 0;
+assert.deepEqual(compare(unlimited, '').stoppedShards, []);
+assert.deepEqual(compare(mergeReports([unlimited, ok]), '').stoppedShards, []);
+const unlimitedFile = write('unlimited.json', JSON.stringify(unlimited));
+res = run(unlimitedFile, empty);
+assert.equal(res.status, 1, 'full triage still fails on real failures');
+for (let i = 0; i < 6; i++) assert.ok(res.stdout.includes(`NEW FAILURE stop.spec.ts > failure ${i}`));
+assert.doesNotMatch(res.stdout, /stopped after/);
+res = run(unlimitedFile, write('unlimited-base.txt', stoppedBase));
+assert.equal(res.status, 0, 'unlimited known failures retain normal baseline behavior');
+
 // Mutant: dropping stopped-shard enforcement must fail the known-only regression.
 const comparerSource = fs.readFileSync(tool, 'utf8');
 const noStopVerdict = comparerSource.replace(' || r.stoppedShards.length ? 1 : 0', ' ? 1 : 0');
@@ -174,10 +187,11 @@ const loadConfig = (source, env) => {
   return context.config;
 };
 assert.equal(loadConfig(configSource, {}).maxFailures, 0, 'local default is unlimited');
+assert.equal(loadConfig(configSource, { E2E_MAX_FAILURES: '0' }).maxFailures, 0, 'explicit zero is unlimited');
 assert.equal(loadConfig(configSource, { E2E_MAX_FAILURES: '6' }).maxFailures, 6);
 assert.equal(loadConfig(configSource, { E2E_MAX_FAILURES: '1' }).maxFailures, 1);
-for (const value of ['', '0', '-1', '1.5', '6oops', 'Infinity', '9007199254740992']) {
-  assert.throws(() => loadConfig(configSource, { E2E_MAX_FAILURES: value }), /positive integer/, `reject invalid limit ${value}`);
+for (const value of ['', '06', '00', '-1', '1.5', 'x', '6oops', 'Infinity', '9007199254740992', ' 6', '6 ', '+6', '6\n', '0\n']) {
+  assert.throws(() => loadConfig(configSource, { E2E_MAX_FAILURES: value }), /non-negative safe integer/, `reject invalid limit ${value}`);
 }
 const configMutant = configSource.replace('  maxFailures,', '  maxFailures: 0,');
 assert.notEqual(configMutant, configSource);
@@ -188,13 +202,19 @@ const wf = fs.readFileSync(path.join(here, '..', '..', '.github', 'workflows', '
 function checkFailureLimit(text) {
   const step = text.split('      - name: ').find(s => s.startsWith('Run the e2e suite\n'));
   const env = step?.match(/^        env:\n((?:          .*\n)+)/m)?.[1] ?? '';
-  assert.match(env, /^          E2E_MAX_FAILURES: ['"]?6['"]?\s*$/m, 'the e2e step sets E2E_MAX_FAILURES to 6');
+  assert.ok(env.includes("          E2E_MAX_FAILURES: ${{ inputs.max_failures || '6' }}\n"), 'the e2e step sets E2E_MAX_FAILURES from dispatch with fallback 6');
+  assert.match(text, /  workflow_dispatch:\n    inputs:\n      max_failures:\n        type: string\n        default: '6'\n        description: '6 stops a shard after 6 failures; 0 runs every test, for triage'\n/, 'dispatch exposes the string limit with default 6');
 }
 checkFailureLimit(wf);
-for (const replacement of ['', '          E2E_MAX_FAILURES: "0"\n', '          WRONG_ENV: "6"\n']) {
+for (const replacement of ['', '          E2E_MAX_FAILURES: "0"\n', '          E2E_MAX_FAILURES: "6"\n', "          E2E_MAX_FAILURES: ${{ inputs.max_failures || '0' }}\n", '          WRONG_ENV: "6"\n']) {
   const mutant = wf.replace(/^          E2E_MAX_FAILURES:.*\n/m, replacement);
   assert.notEqual(mutant, wf);
   assert.throws(() => checkFailureLimit(mutant), /the e2e step sets E2E_MAX_FAILURES/);
+}
+for (const [before, after] of [["        default: '6'", "        default: '0'"], ['        type: string', '        type: number'], ['      max_failures:', '      wrong_input:']]) {
+  const mutant = wf.replace(before, () => after);
+  assert.notEqual(mutant, wf);
+  assert.throws(() => checkFailureLimit(mutant), /dispatch exposes/);
 }
 const matrix = /matrix:\n\s+shard: \[([0-9, ]+)\]/.exec(wf);
 assert.ok(matrix, 'nightly-e2e.yml has a shard matrix');

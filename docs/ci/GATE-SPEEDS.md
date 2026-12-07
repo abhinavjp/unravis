@@ -184,6 +184,8 @@ Local runner job and step `timeout-minutes` limits are scaled 4x with a 30 minut
 | N5 | fast gate: a Linux shard that gets no packages passes instead of failing with `go-test-run: empty package list` (a regression from #701, run 47804202659) | any small pull request failing `fast-build` in 20 s |
 | N6 | `tools/ci/check-script-syntax.mjs`: parses every script under `tools/e2e`, `tools/uiaudit` and `tools/screens` in seconds in the `web` job of `ci.yml` and `fast-gate.yml`; mutant self-test and wiring test keep it from being removed | `blackbox.spec.ts` had a syntax error and a duplicated tail since commit be06700e (5 Dec): Playwright could not load the file, nightly-e2e shard 1 failed on every run (run 47804202726) and nothing before the 14 min shard looked at it. Repaired in the same change (1282 tests in 115 files load) |
 
+The by-hand nightly e2e run has a `max_failures` input (default `6`); `0` runs every test for full triage with a 60 min per-shard timeout (other runs keep 14 min).
+
 ### 6.4 Before and after (GitHub Actions, run ids)
 
 | Gate | Before (3 to 7 Dec) | After (7 Dec, after the merges above) |
