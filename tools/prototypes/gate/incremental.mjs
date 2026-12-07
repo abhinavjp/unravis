@@ -24,26 +24,49 @@ export async function gateCodeHash(slug, gate, base = here) {
   return sha256(parts.join('\n'));
 }
 
-export function evaluateBaseline({ report, verdicts, slug, protoSha256, gateCodeHash: codeHash }) {
-  const no = (reason) => ({ ok: false, reason });
-  if (!report || typeof report !== 'object') return no('baseline report.json is missing');
-  if (!verdicts || typeof verdicts !== 'object' || Array.isArray(verdicts)) return no('baseline verdicts.json is missing');
-  if (report.gate !== slug || report.mode !== 'compare') return no('baseline is not a comparison of this gate');
+const no = (reason) => ({ ok: false, reason });
+
+// The checks both questions share: a complete, clean comparison of this gate, made with this prototype. null means all of them hold.
+function baselineProblem({ report, verdicts, slug, protoSha256 }) {
+  if (!report || typeof report !== 'object') return 'baseline report.json is missing';
+  if (!verdicts || typeof verdicts !== 'object' || Array.isArray(verdicts)) return 'baseline verdicts.json is missing';
+  if (report.gate !== slug || report.mode !== 'compare') return 'baseline is not a comparison of this gate';
   if (report.incomplete || !report.states?.length || report.expectedCaptures !== report.states.length || report.summary?.states !== report.states.length) {
-    return no('baseline is incomplete');
+    return 'baseline is incomplete';
   }
-  if (report.protoSha256 !== protoSha256) return no('prototype changed since the baseline');
-  if (report.gateCodeHash !== codeHash) return no('gate code changed since the baseline');
+  if (report.protoSha256 !== protoSha256) return 'prototype changed since the baseline';
+  return null;
+}
+
+function cleanProblem(report) {
   const counts = report.summary;
   if (counts.fail || counts.missing || counts.unreproducible || counts['tooling-error'] || report.toolingErrors?.length ||
       report.states.some((state) => state.status !== 'PASS' || !Array.isArray(state.diffs) || state.diffs.some(({ severity }) => severity === 'FAIL'))) {
-    return no('baseline has FAIL, MISSING, UNREPRODUCIBLE or tooling-error states');
+    return 'baseline has FAIL, MISSING, UNREPRODUCIBLE or tooling-error states';
   }
-  if (report.uncoveredControls?.length !== 0) return no('baseline has uncovered controls');
-  if (report.capsHit?.length !== 0) return no('baseline hit enumeration caps');
+  if (report.uncoveredControls?.length !== 0) return 'baseline has uncovered controls';
+  if (report.capsHit?.length !== 0) return 'baseline hit enumeration caps';
+  return null;
+}
+
+// May a recapture be SKIPPED? Only when every fact that could change a built-side result is proven the same.
+export function evaluateBaseline({ report, verdicts, slug, protoSha256, gateCodeHash: codeHash }) {
+  const problem = baselineProblem({ report, verdicts, slug, protoSha256 });
+  if (problem) return no(problem);
+  if (report.gateCodeHash !== codeHash) return no('gate code changed since the baseline');
+  const unclean = cleanProblem(report);
+  if (unclean) return no(unclean);
   // A build from uncommitted files cannot be named by a commit, so no later git diff can say what changed since it.
   if (report.builtDirty !== false) return no('baseline was built from a dirty working tree (or does not say)');
   return { ok: true, reason: '' };
+}
+
+// May a reviewed verdict be CARRIED onto a freshly captured pair? A carry never skips a recapture, so the gate code and the build
+// state do not matter here: the new run's own structural result and the pair comparison in carryVerdicts guard each state. A changed
+// prototype changes one side of every pair, so it is never carried.
+export function evaluateCarryBaseline(input) {
+  const problem = baselineProblem(input) ?? cleanProblem(input.report);
+  return problem ? no(problem) : { ok: true, reason: '' };
 }
 
 const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
@@ -155,7 +178,9 @@ export function pairsEquivalent(imageA, imageB, limits = noiseLimits) {
 }
 
 // Same structural result as the baseline, a PASS on both sides, and either the same pictures or a pair image that differs only by noise.
-export async function carryVerdicts({ states, baselineStates, baselineVerdicts, baselineDirectory, directory, decode }) {
+// gateCodeChanged marks each carried verdict as having crossed a gate-code change, so the report can say so.
+export async function carryVerdicts({ states, baselineStates, baselineVerdicts, baselineDirectory, directory, decode, gateCodeChanged = false }) {
+  const acrossCode = gateCodeChanged ? { carriedAcrossGateCode: true } : {};
   const prior = new Map(baselineStates.map((state) => [verdictKey(state), state]));
   const carried = {};
   const stats = { exact: 0, noise: 0 };
@@ -165,11 +190,19 @@ export async function carryVerdicts({ states, baselineStates, baselineVerdicts, 
     const verdict = baselineVerdicts[key];
     if (!old || !verdict?.verdict || state.status !== 'PASS' || old.status !== 'PASS' || !state.pairHash || !state.shots?.pair ||
         !old.shots?.pair || !sameShape(state, old)) return;
+    // The verdict must name the very pictures the baseline state has: a verdict that was written for another pair is not carried.
+    if (verdict.pairHash !== old.pairHash || verdict.builtHash !== old.builtHash) return;
     if (state.pairHash === old.pairHash && state.builtHash === old.builtHash) {
-      carried[key] = { ...verdict, pairHash: state.pairHash, builtHash: state.builtHash };
+      carried[key] = { ...verdict, pairHash: state.pairHash, builtHash: state.builtHash, ...acrossCode };
       stats.exact++;
       return;
     }
+    // A noise carry is one step from a picture a person read: a verdict that was itself carried by noise is never carried by noise
+    // again, or the drift from the pair that was read would have no limit.
+    if (verdict.carried === 'noise') return;
+    // The baseline picture must be inside the baseline folder and must be the file the verdict was written for.
+    const shot = old.shots.pair;
+    if (typeof shot !== 'string' || !shot.startsWith('shots/') || shot.split('/').includes('..') || !old.pairHash) return;
     let before;
     let after;
     try {
@@ -178,11 +211,12 @@ export async function carryVerdicts({ states, baselineStates, baselineVerdicts, 
       if (error.code === 'ENOENT') return;
       throw error;
     }
+    if (sha256(before) !== old.pairHash || sha256(after) !== state.pairHash) return;
     const left = decode(before);
     const right = decode(after);
     if (!pairsEquivalent(left, right)) return;
     const { fraction } = pixelDifference(left, right);
-    carried[key] = { ...verdict, pairHash: state.pairHash, builtHash: state.builtHash, carried: 'noise', noiseFraction: fraction };
+    carried[key] = { ...verdict, pairHash: state.pairHash, builtHash: state.builtHash, carried: 'noise', noiseFraction: fraction, ...acrossCode };
     stats.noise++;
   });
   return { carried, stats };

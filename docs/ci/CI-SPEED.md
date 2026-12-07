@@ -20,6 +20,8 @@ Goal: cut the wall-clock of Unravis CI without lowering any gate. No test is ski
 
 Packet P adds a deterministic syntax-only TypeScript guard and mutant self-test for all e2e, UI audit and screenshot scripts in both web jobs (a few seconds expected plus the existing web install cost on previously scoped-out fast-gate runs, to be measured on GitHub), with fast-gate's web install now unconditional so e2e-only changes are checked too.
 
+Packet Q3 adds required `go-tests-windows` affected-package tests on `windows-2022`: 10 of the 12 red develop pushes measured on 6–7 Dec failed in full CI's Windows shards after passing the Linux-only fast gate. Four shards use the same scope and `--solo-up-to 12`, Windows weights and desktop-package lock runner; like full CI, every nonzero runner exit fails the job; empty shards pass. This costs four Windows runner starts per non-push run and tests only when Go is affected, with an 8-minute ceiling per shard; the slowest Windows shard can extend `fast-build`. The cache restores full CI's Windows OS/shard keys, saved by `ci.yml` on develop/master pushes; fast gate adds no Windows cache writer. Locally the window watcher matches full CI and only desktop packages take the lock. Actual wall time and runner-minute costs will be recorded after the first GitHub runs.
+
 ### Job timeout budgets (Packet N2, 7 Dec 2026)
 
 Limits use the 3–7 Dec measurements (100 latest runs per workflow) and allow headroom above healthy jobs. Every limit is at job level, including each matrix leg.
@@ -27,7 +29,7 @@ Limits use the 3–7 Dec measurements (100 latest runs per workflow) and allow h
 | Workflow | Job limits (minutes) |
 |---|---|
 | `ci.yml` | `changes` 3; `web` 8; `go-tests` 12; `package` 12; `package-checks` 8; `build` 3; `desktop-sidecar` 8; `linux-lint` 6; `linux-tests` 10; `linux-gates` 2; `go-race` 12; `powershell-syntax` 6 |
-| `fast-gate.yml` | `go` 5; `go-tests` 8; `go-cover` 3; `ci-tools` 5; `web` 5; `lint` 5; `fast-build` 2 |
+| `fast-gate.yml` | `go` 5; `go-tests` 8; `go-tests-windows` 8; `go-cover` 3; `ci-tools` 5; `web` 5; `lint` 5; `fast-build` 2 |
 | `ui-audit.yml` | `shard` 12; `csp` 8; `merge` 5 |
 | `nightly-e2e.yml` | `e2e` 14; `verdict` 3 |
 

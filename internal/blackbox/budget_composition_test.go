@@ -632,6 +632,10 @@ func buildCompReadings(s *compCounterSource) {
 	s.add(`\ASP.NET\Request Wait Time`, 3)
 	s.add(`\ASP.NET\Application Restarts`, 0)
 	s.add(`\ASP.NET\Requests Current`, 5)
+	s.add(`\ASP.NET Applications(__Total__)\Requests In Application Queue`, 2)
+	s.add(`\ASP.NET Apps v4.0.30319(__Total__)\Requests In Application Queue`, 2)
+	s.add(`\Web Service(_Total)\Current Blocked Async I/O Requests`, 3)
+	s.addRate(`\Web Service(_Total)\Total Blocked Async I/O Requests`, 12, 2)
 	// diskCpu: one physical disk plus the processor aggregates.
 	dpre := `\PhysicalDisk(0 C:)\`
 	s.add(dpre+"Avg. Disk sec/Read", 0.001)

@@ -753,6 +753,8 @@ func TestBuildCaseKeepsTheBlackboxHostFigureNames(t *testing.T) {
 	keep := [][3]string{
 		{"ASP.NET", "Requests Current", ""}, {"ASP.NET Applications", "Requests Current", "__Total__"}, {"Paging File", "% Usage", "_Total"},
 		{"Memory", "Modified Page List Bytes", ""}, {"Blackbox Memory", "Standby Bytes", ""}, {"Blackbox VM", "Memory Ballooned", ""},
+		{"ASP.NET Applications", "Requests In Application Queue", "__Total__"}, {"Web Service", "Current Blocked Async I/O Requests", "_Total"},
+		{"Blackbox IIS", "Blocked Async I/O Requests/sec", ""},
 		{"PhysicalDisk", "Avg. Disk sec/Read", "disk-2"}, {"Processor Information", "% Processor Utility", "_Total"},
 	}
 	var ev []Event

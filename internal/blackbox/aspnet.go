@@ -19,6 +19,9 @@ func init() { RegisterGroup("aspnet", true, newASPNETGroup) }
 // only that one is opened, so the per-round read cost never doubles. The names
 // are NOT live-verified (no live host was available); check them with
 // typeperf -qx "ASP.NET" and typeperf -qx "ASP.NET v4.0.30319".
+//
+// The per-application queue depth is not here: the http group reads it from the
+// per-application objects ("ASP.NET Applications" and "ASP.NET Apps v4.0.30319").
 var aspnetObjects = []string{"ASP.NET", "ASP.NET v4.0.30319"}
 
 // aspnetCounters binds each counter name to its ASPNETGroup json field and

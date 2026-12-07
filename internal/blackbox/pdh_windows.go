@@ -168,6 +168,9 @@ type PDHSource struct {
 	counters  []pdhCounter
 	wildcards []string // original patterns, kept for RefreshInstances
 	closed    bool
+	// emptyOK: a wildcard with no instance is a normal state, not a failure
+	// (tolerant-wild opens only); RefreshInstances then treats it as zero instances.
+	emptyOK bool
 
 	// Scope (NewPDHSourceScoped): identity counters stay machine-wide, every other
 	// wildcard counter exists only for the instances in inScope. cache keeps every
@@ -197,7 +200,7 @@ type pdhOpenMode int
 const (
 	pdhStrict         pdhOpenMode = iota // any add or expand failure fails the source
 	pdhTolerantPlain                     // a missing plain counter is left out
-	pdhTolerantAbsent                    // also a wildcard whose whole object is missing
+	pdhTolerantAbsent                    // also a wildcard whose whole object is missing, or has no instance yet
 )
 
 // NewPDHSourceTolerant is NewPDHSource for groups made of independent machine
@@ -214,8 +217,12 @@ func NewPDHSourceTolerant(paths []string) (*PDHSource, error) {
 // "no such object" or "no such counter"), so one missing counter object never
 // removes the objects that do exist (for example .NET CLR Exceptions missing
 // while .NET CLR Memory is there). A wildcard that fails for any other reason
-// (a real PDH failure, an over-size expansion, an object with no instances)
-// still fails the source, so a real defect stays visible.
+// (a real PDH failure, an over-size expansion) still fails the source, so a real
+// defect stays visible. A wildcard whose object exists but has no instance yet
+// is NOT a failure here: the fixed counters of the same source stay readable,
+// the wildcard is remembered and RefreshInstances adds the instances when they
+// appear (an empty wildcard also never fails a later refresh). Strict and
+// plain-tolerant sources keep failing on it.
 func NewPDHSourceTolerantWild(paths []string) (*PDHSource, error) {
 	return newPDHSource(paths, pdhTolerantAbsent)
 }
@@ -319,7 +326,7 @@ func (p *PDHSource) SetMetricInstances(set map[string]bool) (bool, error) {
 
 func newPDHSourceScope(paths []string, mode pdhOpenMode, identity []string) (*PDHSource, error) {
 	tolerant := mode != pdhStrict
-	p := &PDHSource{}
+	p := &PDHSource{emptyOK: mode == pdhTolerantAbsent}
 	if identity != nil {
 		p.scoped = make(map[string]bool, len(identity))
 		for _, c := range identity {
@@ -368,6 +375,14 @@ func newPDHSourceScope(paths []string, mode pdhOpenMode, identity []string) (*PD
 				addFailed++
 				addAbsent++
 				addMissing++
+				continue
+			}
+			if p.emptyOK && errors.Is(err, errPDHNoInstances) {
+				// The object exists but has no instance yet: keep the pattern for a
+				// refresh, keep the fixed counters. Counted as a failure that is not
+				// absent, so an all-empty source is never reported as "missing".
+				p.wildcards = append(p.wildcards, path)
+				addFailed++
 				continue
 			}
 			p.Close()
@@ -564,11 +579,14 @@ func expandWildCard(path string) ([]string, error) {
 	}
 	var n uint32
 	r := pdhExpandCall(cp, nil, &n)
+	if pdhNoInstanceStatus(uint32(r)) {
+		return nil, fmt.Errorf("PdhExpandWildCardPath %q: no instances: %w", path, errPDHNoInstances)
+	}
 	if r != 0 && r != pdhMoreData {
 		return nil, fmt.Errorf("PdhExpandWildCardPath %q: 0x%x", path, r)
 	}
 	if n == 0 {
-		return nil, fmt.Errorf("PdhExpandWildCardPath %q: no instances", path)
+		return nil, fmt.Errorf("PdhExpandWildCardPath %q: no instances: %w", path, errPDHNoInstances)
 	}
 	if n > pdhMaxExpandChars {
 		return nil, errPDHExpandTooLarge
@@ -591,7 +609,7 @@ func expandWildCard(path string) ([]string, error) {
 		}
 	}
 	if len(out) == 0 {
-		return nil, fmt.Errorf("PdhExpandWildCardPath %q: no instances", path)
+		return nil, fmt.Errorf("PdhExpandWildCardPath %q: no instances: %w", path, errPDHNoInstances)
 	}
 	return out, nil
 }
@@ -655,6 +673,9 @@ func (p *PDHSource) RefreshInstances() error {
 	for _, pattern := range p.wildcards {
 		expanded, err := p.expandLocalized(pattern)
 		if err != nil {
+			if p.emptyOK && errors.Is(err, errPDHNoInstances) {
+				continue // no instance right now: its counters leave, the refresh goes on
+			}
 			return err
 		}
 		for _, e := range expanded {
