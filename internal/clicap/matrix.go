@@ -75,6 +75,13 @@ var matrix = []Row{
 	// R6 (bulk source onboarding): saves audit sources as links to already-saved connections and opens nothing. A write, so it is the
 	// person at the command line only (dry run by default, --yes applies); an automation profile, the MCP and the sandbox never reach it.
 	{Op: "sources.import", Gui: Deny, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	// OPS-R4b-5B: the AI-readable mark of a saved MongoDB link (sources ai-readable mark, unmark, list). Marking changes a security policy: which saved
+	// logins the AI reader may use. It is the person at the command line only (the key keeper also needs an administrator in a signed-in session);
+	// an automation profile, the MCP and the sandbox never reach it, and there is no MCP tool or Code mode function for it on purpose. The window
+	// has no toggle yet (OPS-UI, prototype first), so the GUI cell is closed too.
+	{Op: "sources.aireadable.mark", Gui: Deny, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "sources.aireadable.unmark", Gui: Deny, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "sources.aireadable.list", Gui: Deny, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "cases.list", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "cases.show", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "doctor", Gui: NA, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
