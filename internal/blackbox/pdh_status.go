@@ -16,6 +16,16 @@ var errPDHAbsent = errors.New("PDH object or counter is not present on this host
 // error, not a quiet "not applicable". The ASP.NET and CLR groups use this one.
 var errPDHMissing = errors.New("PDH object or counter is missing on this host")
 
+// errPDHNoInstances means a wildcard counter object exists but has no instance
+// right now (PDH_CSTATUS_NO_INSTANCE 0x800007D1, or an expansion that returned
+// nothing). It is not an absent object: instances can appear later, so a
+// tolerant open keeps the wildcard for a refresh instead of failing.
+var errPDHNoInstances = errors.New("PDH wildcard has no instances right now")
+
+// pdhNoInstanceStatus is PDH_CSTATUS_NO_INSTANCE from pdhmsg.h (header only,
+// not confirmed on a live host).
+func pdhNoInstanceStatus(code uint32) bool { return code == 0x800007D1 }
+
 // pdhMissingStatus reports the two statuses that mean the object or counter is
 // not there. 0xC0000BB8 also appears when this account cannot read the provider.
 func pdhMissingStatus(code uint32) bool { return code == 0xC0000BB8 || code == 0xC0000BB9 }
@@ -55,6 +65,8 @@ func (e *pdhStatusErr) Is(target error) bool {
 		return pdhAbsentStatus(e.code)
 	case errPDHMissing:
 		return pdhMissingStatus(e.code)
+	case errPDHNoInstances:
+		return pdhNoInstanceStatus(e.code)
 	}
 	return false
 }

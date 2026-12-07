@@ -1,0 +1,62 @@
+package localci
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"strings"
+	"time"
+)
+
+// PRMetadataHost optionally supplies mutable PR text without changing checkout or trust data.
+type PRMetadataHost interface {
+	PRMetadata(context.Context, string, int) (string, []PRLabel, error)
+}
+
+func (h *GHHost) PRMetadata(ctx context.Context, repo string, number int) (string, []PRLabel, error) {
+	b, err := h.gh(ctx, "pr", "view", fmt.Sprint(number), "--repo", repo, "--json", "body,labels")
+	if err != nil {
+		return "", nil, err
+	}
+	var v struct {
+		Body   string
+		Labels []PRLabel
+	}
+	if err := json.Unmarshal(b, &v); err != nil {
+		return "", nil, err
+	}
+	return v.Body, v.Labels, nil
+}
+
+func refreshPRMetadata(ctx context.Context, host Host, repo string, number int, body string, labels []PRLabel, logf func(string, ...any)) (string, []PRLabel) {
+	var err error
+	if h, ok := host.(PRMetadataHost); ok {
+		c, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		freshBody, freshLabels, fetchErr := h.PRMetadata(c, repo, number)
+		if fetchErr == nil {
+			return freshBody, freshLabels
+		}
+		err = fetchErr
+	} else {
+		err = fmt.Errorf("host does not support PR metadata")
+	}
+	logf("cannot refresh pull request body and labels; using queued copy: %v", err)
+	return body, labels
+}
+
+func failedStepLine(s StepResult) string {
+	// A deadline explains why the runner stopped even when the last output looks successful.
+	if strings.HasPrefix(s.Err, "timed out after ") {
+		return ": " + s.Err
+	}
+	b, err := os.ReadFile(s.LogFile)
+	if err == nil {
+		lines := strings.Split(strings.TrimSpace(string(b)), "\n")
+		if line := strings.TrimSpace(lines[len(lines)-1]); line != "" {
+			return ": " + line
+		}
+	}
+	return ""
+}

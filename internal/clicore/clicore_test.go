@@ -2,6 +2,8 @@ package clicore
 
 import (
 	"bytes"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"go/ast"
 	"go/parser"
@@ -409,6 +411,36 @@ func TestPrintable(t *testing.T) {
 	}
 }
 
+// Exercise replacement IDs containing words that are unsafe as no-echo markers.
+func TestMarshalErrorGeneratedIDMutationGuards(t *testing.T) {
+	// Keep this test sequential: crypto/rand.Reader is process-wide.
+	original := rand.Reader
+	t.Cleanup(func() { rand.Reader = original })
+	for _, id := range []string{"bad2ee12fb3ce341", "deadbeefcafefade", "faceaddace000000"} {
+		t.Run(id, func(t *testing.T) {
+			seed, err := hex.DecodeString(id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			rand.Reader = bytes.NewReader(seed)
+			b, err := MarshalError("qzx\x1bop", "qzxid", NewError(CodeNotFound, "m", ""))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(string(b), "qzx") || strings.Contains(string(b), "\x1b") {
+				t.Fatalf("marshal echoes untrusted input: %s", b)
+			}
+			var got errorEnvelope
+			if err := json.Unmarshal(b, &got); err != nil {
+				t.Fatal(err)
+			}
+			if got.Operation != "unknown" || got.RequestID != "req_"+id {
+				t.Fatalf("operation = %q, request ID = %q", got.Operation, got.RequestID)
+			}
+		})
+	}
+}
+
 func TestMutationGuards(t *testing.T) {
 	// the owner's retryable:false is kept, and a live query from the owner is never retryable
 	for _, e := range []*Error{
@@ -444,8 +476,8 @@ func TestMutationGuards(t *testing.T) {
 		t.Errorf("action: %q", tb.String())
 	}
 	// MarshalError cleans the operation and the id
-	mb, _ := MarshalError("bad\x1bop", "evil", NewError(CodeNotFound, "m", ""))
-	if strings.Contains(string(mb), "evil") || strings.Contains(string(mb), "bad") {
+	mb, _ := MarshalError("qzx\x1bop", "qzxid", NewError(CodeNotFound, "m", ""))
+	if strings.Contains(string(mb), "qzx") || strings.Contains(string(mb), "\x1b") {
 		t.Errorf("marshal: %s", mb)
 	}
 	// every bidi control, joiner kept, variation selectors kept

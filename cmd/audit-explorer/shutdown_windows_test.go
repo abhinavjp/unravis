@@ -39,6 +39,7 @@ const (
 	helperEnvPipe   = "UNRAVIS_TEST_PIPE_NAME"
 	helperEnvExe    = "UNRAVIS_TEST_SERVER_EXE"
 	helperEnvCaseID = "UNRAVIS_TEST_CASE_ID"
+	shutdownWait    = 30 * time.Second
 )
 
 // TestSidecarPipeClientHelper is not a test: when helperEnvMode is set, this binary acts as the shell. "load" writes to-do lines to the
@@ -49,6 +50,8 @@ func TestSidecarPipeClientHelper(t *testing.T) {
 	if mode == "" {
 		t.Skip("helper for the sidecar tests")
 	}
+	ctx, cancel := context.WithTimeout(context.Background(), shutdownWait)
+	defer cancel()
 	name, serverExe, caseID := os.Getenv(helperEnvPipe), os.Getenv(helperEnvExe), os.Getenv(helperEnvCaseID)
 	var session uint32
 	if err := windows.ProcessIdToSessionId(windows.GetCurrentProcessId(), &session); err != nil {
@@ -62,7 +65,7 @@ func TestSidecarPipeClientHelper(t *testing.T) {
 		return c, err
 	}}}
 	call := func(method, path string, body []byte) (int, error) {
-		req, err := http.NewRequest(method, "http://127.0.0.1"+path, bytes.NewReader(body))
+		req, err := http.NewRequestWithContext(ctx, method, "http://127.0.0.1"+path, bytes.NewReader(body))
 		if err != nil {
 			return 0, err
 		}
@@ -106,13 +109,23 @@ func TestSidecarPipeClientHelper(t *testing.T) {
 		}()
 	}
 	for acked.Load() < 20 && !down.Load() {
-		time.Sleep(10 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			t.Fatal("timed out waiting for pipe helper to acknowledge 20 writes")
+		case <-time.After(10 * time.Millisecond):
+		}
 	}
 	if mode == "shutdown" {
 		code, err := call("POST", pipesrv.ShutdownPath, nil)
 		fmt.Println("SHUTDOWN", code, err)
 	}
-	wg.Wait()
+	writersDone := make(chan struct{})
+	go func() { wg.Wait(); close(writersDone) }()
+	select {
+	case <-writersDone:
+	case <-ctx.Done():
+		t.Fatal("timed out waiting for pipe helper writers to stop")
+	}
 	fmt.Println("FINAL", acked.Load())
 }
 
@@ -196,6 +209,7 @@ func startShutdownSidecarOn(t *testing.T, exePath, data string, env map[string]s
 		select {
 		case <-s.done:
 		case <-time.After(10 * time.Second):
+			t.Error("timed out waiting for sidecar exit after cleanup Kill")
 		}
 	})
 	deadline := time.Now().Add(30 * time.Second)
@@ -259,27 +273,73 @@ func (s *shutdownSidecar) runClient(t *testing.T, mode, caseID string, onLine fu
 	if err := os.WriteFile(client, b, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command(client, "-test.run=^TestSidecarPipeClientHelper$")
+	ctx, cancel := context.WithTimeout(context.Background(), shutdownWait)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, client, "-test.run=^TestSidecarPipeClientHelper$")
+	cmd.WaitDelay = shutdownWait
 	cmd.Env = append(os.Environ(), helperEnvMode+"="+mode, helperEnvPipe+"="+s.pipeName, helperEnvExe+"="+s.exePath, helperEnvCaseID+"="+caseID)
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
+	// Do not include helper output in failure messages: real-case runs may use private data.
+	cmd.Stderr = io.Discard
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
+	defer out.Close()
+	defer cmd.Process.Kill()
+	// Closing our read end also releases Scan if a descendant retains the write
+	// handle. Killing the helper alone does not guarantee EOF on an inherited pipe.
+	stopClose := context.AfterFunc(ctx, func() { _ = out.Close() })
+	defer stopClose()
+	lines := make(chan string)
+	scanned := make(chan error, 1)
+	scanDone := make(chan struct{})
 	go func() {
-		time.Sleep(90 * time.Second)
-		_ = cmd.Process.Kill()
+		defer close(scanDone)
+		sc := bufio.NewScanner(out)
+		for sc.Scan() {
+			select {
+			case lines <- strings.TrimSpace(sc.Text()):
+			case <-ctx.Done():
+				scanned <- ctx.Err()
+				return
+			}
+		}
+		scanned <- sc.Err()
 	}()
-	sc := bufio.NewScanner(out)
-	for sc.Scan() {
-		onLine(strings.TrimSpace(sc.Text()))
+	// Reap even when the output wait fails. Wait must follow Scan, since it
+	// closes StdoutPipe and could otherwise discard acknowledged writes.
+	exited := make(chan error, 1)
+	go func() { <-scanDone; exited <- cmd.Wait() }()
+readOutput:
+	for {
+		select {
+		case line := <-lines:
+			onLine(line)
+		case err := <-scanned:
+			if ctx.Err() != nil {
+				t.Fatal("timed out waiting for pipe client output to close")
+			}
+			if err != nil {
+				t.Fatal("failed reading pipe client output")
+			}
+			break readOutput
+		case <-ctx.Done():
+			t.Fatal("timed out waiting for pipe client output to close")
+		}
 	}
-	if err := cmd.Wait(); err != nil {
-		t.Fatalf("pipe client: %v\n%s", err, stderr.String())
+	select {
+	case err := <-exited:
+		if ctx.Err() != nil {
+			t.Fatal("timed out waiting for pipe client exit")
+		}
+		if err != nil {
+			t.Fatalf("pipe client exit: %v", err)
+		}
+	case <-ctx.Done():
+		t.Fatal("timed out waiting for pipe client exit")
 	}
 }
 
@@ -373,14 +433,20 @@ func TestKillDuringWriteReopens(t *testing.T) {
 		// Kill only while a -wal exists: SQLite may merge the log between two commits, and a kill then leaves nothing to recover.
 		if acked >= 20 && !killed {
 			if found, err := findWALFiles(s.dataDir); err == nil && len(found) > 0 {
+				if err := s.cmd.Process.Kill(); err != nil {
+					t.Fatalf("kill sidecar during write: %v", err)
+				}
 				killed = true
-				_ = s.cmd.Process.Kill()
 			}
 		}
 	})
-	<-s.done
 	if !killed {
 		t.Fatal("the load never reached 20 saved writes with a -wal file present")
+	}
+	select {
+	case <-s.done:
+	case <-time.After(shutdownWait):
+		t.Fatal("timed out waiting for sidecar exit after Kill during write")
 	}
 	left := walFiles(t, s.dataDir)
 	t.Logf("killed after %d reported saves; left behind: %v", acked, left)

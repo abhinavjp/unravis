@@ -2,6 +2,8 @@
 
 Owner goal (nachi, 5 Dec 2026): every test and review gate fast. **Full gate at most 15 min. Partial (per pull request) gate at most about 5 min, ideally far less.** Quality must not drop: nothing is removed unless an equal or stronger deterministic check replaces it, and that is stated here.
 
+Packet Q3 (7 Dec): 10 of the 12 red develop pushes measured on 6–7 Dec failed in Windows `go-tests` shards after passing the Linux-only fast gate. Required `go-tests-windows` now checks the affected packages on `windows-2022` in four shards, using the Windows weights and desktop-package lock runner; like full CI, every nonzero runner exit fails the job; `--solo-up-to 12` keeps small selections together and empty shards pass. Cost: four additional Windows runner starts on non-push runs, affected tests when Go is in scope, and up to 8 minutes per shard; `fast-build` waits for them alongside Linux. It restores the Windows shard cache saved by full CI on develop/master pushes, and the local window watcher leaves locking to the desktop package runner. Wall time and runner-minute measurements will be added after the first GitHub runs.
+
 How the numbers were made: `node tools/ci/gate-times.mjs --runs 12 --steps` (new, read-only, uses `gh api`) on 5 Dec 2026, last 11 to 12 completed runs of each workflow. Local numbers are from the `unravis-ci` store (`%LOCALAPPDATA%\Unravis\ci\store\runs`, `index.jsonl` and each run's `run.json`). Seconds are medians unless said. Re-run the tool after each change and add a row to "Before and after" at the end.
 
 ## 1. Measured (GitHub Actions, wall-clock of the whole run)
@@ -145,3 +147,84 @@ Full CI wall after #701: 466 s on develop. The floor is now Windows `go-tests` (
 Merged after three independent Opus reviews. The third found that a PR proof could never be accepted: GitHub empties a run's `pull_requests` once the PR merges, and reuse happens after the merge (0 of 60 live `ci.yml` pull-request runs had it filled; the self-test fixtures had hidden that). Fix: the check reads the PR named by the proof's `refs/pull/N/merge` through `GET /pulls/N` (merged, base `master`, same repository on both sides, head branch and SHA equal to the run's), in Node and in `ReleaseLib.ps1`; PRs at the same head that are not N are never read, so nobody can block reuse by opening one. The kill switch now fails safe (any value other than empty or `false` disables reuse). The owner rule says only that the owner fired the event, not who wrote the commits; the repository owner's own login could still forge a proof.
 
 **Before and after: not measured yet.** The first reuse needs a real promotion PR followed by its master push, and `pull-requests: read` for `GITHUB_TOKEN` is untested in Actions (if it is not enough, the lookup fails closed and a full run happens). Expected after: the master push after a promotion about 1 min instead of 9, promote to verified release about 8 min shorter. Record the real numbers here after the next promotion: run ids, the `changes` job's reuse line, wall time of the master push.
+
+## 6. Why the cuts did not hold (7 Dec 2026)
+
+nachi, 7 Dec: "full CI should be max 15 min". The reports that day: the rc.81 promotion full CI over 53 min, a `linux-tests` job at 1 h 05, PR 714's fast gate at 16 to 20 min and failing twice at the Parity step, PR 748's fast gate at 28 min, queue waits of 10 to 34 min. This section measures where the time went. All numbers are from GitHub run data (the last 100 runs of each workflow, 3 to 7 Dec) and from the local runner's own status lines (`local/*` on the PR head commits).
+
+### 6.1 Two different pipelines, two different problems
+
+| Pipeline | What the data says |
+|---|---|
+| GitHub Actions (the required checks) | Healthy when nothing breaks. Fast gate: median 238 s, p90 432 s, max 543 s (100 runs). Full CI: median 516 s, p90 930 s, max 1798 s (100 runs); queue wait median 3 s, p90 272 s, max 892 s (run 47698914962). The long ones are failures, reruns and one e2e runaway, not the happy path. |
+| Local runner `unravis-ci` (the `local/*` statuses on a PR, what the Homestretch screen shows) | Slow by construction. It runs 2 requests at once and 2 jobs at once inside a request (`DefaultAgentSlots = 2`, `--job-slots` default 2) on a 32-core PC at 34 to 40 percent CPU. PR 750's local full CI (21 jobs, run `20261207-091346-pr750-ci`) was still at job 16 of 21 after 58 min. PR 714's local fast gate (10 jobs) took 16 min per run. |
+
+PR 750 itself: GitHub `build` attempt 1 failed at 09:31 (go-tests 4/4, 444 s, run 47787792086), attempt 2 ran 09:34 to 09:39 and passed; the merge was at 10:15. The 53 min on the screen was the local full CI, which the merge does not wait for (required checks on master are `build`, `linux-gates`, `powershell-syntax`, all GitHub jobs).
+
+Local runner job and step `timeout-minutes` limits are scaled 4x with a 30 minute floor to allow for shared-PC contention; unset limits remain 360 minutes, and timeout failures report the effective limit and workflow source.
+
+The local runner now also scales Go test's `-timeout` through `go-test-run.mjs` when `LOCAL_CI_RUNNER=true` (4x, minimum 30 minutes, rounded up to whole minutes: `8m` becomes `32m`, GitHub stays at `8m`), after nachi's PC's local run `20261207-154957-pr767-fast-gate` on 7 Dec 2026 failed `go-tests-windows (3/4)` and `(4/4)` with `panic: test timed out after 8m0s` in `internal/server` and `internal/setup` (108 s and 91 s on GitHub's dedicated Windows runner) despite #764's scaled job deadlines.
+
+### 6.2 Causes, each with the evidence
+
+1. **A broken e2e shard ran 45 min.** `nightly-e2e.yml` shard 7/8 spent 44 min in the e2e step on the promotion PR (run 47787792100): 143 of 149 tests ran, 51 failed, most as the 60 s test timeout each (`ui-tour.spec.ts` at 390 px, `sec.spec.ts`, `docs-more.spec.ts`, `blackbox-status-other-server.spec.ts`). The same on runs 47768652968, 47762884374, 47715620169, 47698139869, 47688259841, 47677414564 (shard 7 at 2200 to 2650 s; healthy shards are 353 to 520 s). The job limit was 45 min, there was no `maxFailures`.
+2. **A hung Go test held a Windows runner for 25 min.** Run 47697355831, job go-tests (2/4): `TestKillDuringWriteReopens` (cmd/audit-explorer) blocked in a channel receive for 23 min until the `go test -timeout 25m` alarm; the shard took 1708 s instead of 400.
+3. **Job limits are 30 to 45 min for jobs that take 2 to 9 min.** Measured maximum per job (successful, 100 runs): go-tests 539 s, package 464 s, go-race 438 s, linux-tests 357 s, web 282 s; fast gate go-tests 360 s, everything else under 215 s. Limits today: go-tests 40, package 40, package-checks 40, linux-tests 30, go-race 30, web 30, fast-gate jobs 15, e2e 45, ui-audit 45. Nothing stops a hang or a runaway before that.
+4. **Red develop and reruns.** 30 of the 100 full CI runs failed. Seven consecutive develop pushes (47691476112 to 47704051228) failed with about 150 failing tests in `internal/ops/auditlog`, `internal/blackbox` and `internal/clicore/cmdtree` on the Windows shards: a real regression that the pull request gate's affected-package selection did not catch before it reached develop. The reruns that followed (47709845588, attempt 2, 1016 s; 47787792086, attempt 2) double the wall time.
+5. **The Parity failure is found at the end of a 16 min local run.** PR 714's local fast gate failed twice at `ci-tools` step 7 (Parity, "the pull request has no ## Parity section", run dirs `20261207-084028-pr714-fast-gate` and `20261207-090118-pr714-fast-gate`). The step is quick and deterministic (`tools/ci/check-parity-answer.mjs`), but the local runner kept running the other nine jobs for 8 more minutes after it failed, and it used the pull request body from the time the run was queued; the body had been fixed since (the same check passes on the current body and merge ref).
+6. **Queue waits.** On GitHub: p90 272 s, max 892 s when a dispatch, pull request gates and a develop run overlap. Locally: PR 714 queued 14 min and PR 748 11 min behind the 60 min promotion run.
+7. **New tests and weights.** The `internal/blackbox` split (#701) and the e2e weights (#703) hold: no shard is near its plan except where a failure inflates it. They are not the cause.
+
+### 6.3 Fixes (this change set, each through the delegate skill)
+
+| # | Fix | Replaces / guards |
+|---|---|---|
+| N1 | e2e `maxFailures` (6) in CI; a stopped shard is red with "stopped after N failures: X of Y tests did not run"; unrun known failures are never "fixed" | the 45 min runaway; stronger than before (an unrun test is never a pass) |
+| N2 | `timeout-minutes` at 1.5x the measured maximum on every job of ci, fast-gate, ui-audit and nightly-e2e (full CI jobs at most 12 min, fast gate jobs at most 8, e2e shard 14); `go test -timeout 25m` to 8m; `tools/ci/test-job-timeouts.mjs` fails a missing or too large limit | hangs now fail at the limit with a message instead of after 25 to 45 min |
+| N3 | local runner: `fail-fast` for `ci-tools` (a failed quick check stops the rest of the run and names the failing step line), fresh pull request body at run start, `--job-slots` 4, PR-body steps first in `ci-tools` | the 16 min Parity run, the stale body, the 60 min local full CI |
+| N4 | `TestKillDuringWriteReopens`: every blocking wait gets a deadline and a message | the 23 min hang |
+| N5 | fast gate: a Linux shard that gets no packages passes instead of failing with `go-test-run: empty package list` (a regression from #701, run 47804202659) | any small pull request failing `fast-build` in 20 s |
+| N6 | `tools/ci/check-script-syntax.mjs`: parses every script under `tools/e2e`, `tools/uiaudit` and `tools/screens` in seconds in the `web` job of `ci.yml` and `fast-gate.yml`; mutant self-test and wiring test keep it from being removed | `blackbox.spec.ts` had a syntax error and a duplicated tail since commit be06700e (5 Dec): Playwright could not load the file, nightly-e2e shard 1 failed on every run (run 47804202726) and nothing before the 14 min shard looked at it. Repaired in the same change (1282 tests in 115 files load) |
+
+The by-hand nightly e2e run has a `max_failures` input (default `6`); `0` runs every test for full triage with a 60 min per-shard timeout (other runs keep 14 min).
+
+### 6.4 Before and after (GitHub Actions, run ids)
+
+| Gate | Before (3 to 7 Dec) | After (7 Dec, after the merges above) |
+|---|---|---|
+| Fast gate (`fast-build` on a pull request) | median 238 s, p90 432 s, max 543 s over 100 runs; one failure mode (empty shard) from 5 Dec | 102 to 238 s on pushes (47809017689, 47808226508, 47807155788, 47806518712, 47804289710); 132 to 515 s on pull requests (47806118610, 47806550669, 47808278504, 47806665043); the only red run (47804202659) is the empty-shard regression, fixed by N5 |
+| Full CI (`ci.yml`, GitHub) | median 516 s, p90 930 s, max 1798 s over 100 runs; 30 of 100 red | develop pushes 599 to 735 s wall (47808225644, 47806518605, 47804289661; 47809017641 had 321 s of queue); master push 504 s (47798315650); all green. Under the 15 min bar, but not faster than the old median: the saving is in the tail (no hung test, no rerun), not the happy path |
+| Nightly e2e (8 shards) | run 2677 to 2777 s: shard 7 at 2200 to 2650 s (47801226176, 47787792100, 47768652968) | pull request 756 run 47812031614: 13 min wall (shards 3 to 13 min, shard 7 3 min); a shard now stops after 6 failures and says how many tests did not run |
+| Hung Go test | 23 min on one Windows runner (47697355831) | every wait in `TestKillDuringWriteReopens` has a 30 s deadline; `go test -timeout 8m`; job limit 12 min |
+| Local fast gate (Homestretch) | 16 min per run, failure at step 7 after 8 more minutes (PR 714) | fail-fast stops the run at the failing `ci-tools` step; the body is read fresh at run start; 4 job slots. Not yet measured on a quiet runner (see 6.5) |
+
+### 6.5 What is still open (measured, not fixed)
+
+1. **Nightly e2e is red for real, not for speed.** Run 47812031614: 205 of 1282 tests fail or did not run, across `ui-tour`, `tracing-screen`, `ui-lanes`, `keeper-update`, `wizard-guards`, `exports`, `bb-fidelity` and others (known list: empty). Shards 5, 6 and 7 stop at 6 failures. The verdict job is therefore red on every pull request. It is not a required check, so merges are not blocked, but the red hides new failures. Needs an owner decision (fix the specs or record a known-failures list), not a speed change.
+2. **Shard 6 is the long pole**: 12 min 49 s of a 14 min limit while shard 7 runs 3 min (and 51 failures inflate shard 7 history). Weights should be refreshed once the e2e failures in item 1 are settled; refreshing them now would balance around failing tests.
+3. **Local full CI on the PC is still long.** The rc.81 master push run (`20261207-102704-push-master-ci`) had run 92 min at 15:59 local, with go-race, linux-tests and the sidecar jobs finishing between 14:30 and 15:57, and nine runs queued behind it. It started before the 4-slot default was deployed, and it does not block merges (required checks are the GitHub jobs). Re-measure on a quiet runner after the promotion ends.
+4. **UI audit and csp shards fail on develop pull requests** (run 47802569684 and others). Not required; not investigated here.
+5. **The fast gate's affected-package selection missed the `internal/ops/auditlog` regression** (seven red develop pushes 47691476112 to 47704051228). Full CI caught it on develop; a check that the selection includes reverse dependencies would close it.
+6. **Unmeasured**: the first real promotion after the tree-green reuse (#699), and whether the `pull-requests: read` token in Actions can read `GET /pulls/N` (it fails closed if not).
+
+
+Not changed on purpose: no check was removed, skipped or quarantined; required check names are unchanged. Concurrency: a pull request run is cancelled by its own next push on `ci.yml`, `fast-gate.yml`, `ui-audit.yml` and `nightly-e2e.yml`; a push to master is never cancelled (the release manager pins its commit). A push to develop is queued, not cancelled (BL-719, so red results are not hidden); that queue is where GitHub-side waits of 5 to 15 min come from when several threads merge minutes apart. I left it: cancelling would hide red develop runs.
+
+### 6.6 Result of the follow-up (7 Dec 2026, evening)
+
+What was done about the open items of 6.5, with the run that shows it.
+
+| Item | Result | Evidence |
+|---|---|---|
+| 1. Nightly e2e red | **Triaged and fixed, not listed.** The 205 were 87 real failures (35 in shards 1 to 6 and 8, 52 in shard 7; the rest never ran because of the stop after 6 failures). 84 were spec drift after the status modal rebuild (be06700e) and were repaired in 13 specs (#768); 3 were one **product bug** (the first-visit Connect step stopped starting when the status pop-up opens: commit c90f82e0 deleted `maybeStartConnect`; restored in #769, UIT-CTOUR-01 to 07 pass). Then BBST-8 (spec drift) and WIZG-08 (my own edit had changed the contract; now accepts the two messages the app gives, see below) in #772. The known-failures list is still empty. | run 47867435095 after #768 and #769: 1282 tests, 3 unexpected failures; run 47872038554 after #772: 1 unexpected failure (STORY-05, see below) |
+| 2. Weights | Refreshed from the run above: planned shards are 334 to 335 s each (the old weights planned 366 s each and measured 283 to 379 s of test time per shard). Shard job time 6 min 36 s to 8 min 05 s; whole workflow 9 min 00 s from dispatch to verdict, against 44 min for shard 7 and a 22 min median before. | run 47867435095 (shards 4/8 6:36, 2/8 6:52, 5/8 7:12, 7/8 7:33, 8/8 7:36, 3/8 7:40, 6/8 8:03, 1/8 8:05) |
+| 3. UI audit and csp shards | UI audit screens repaired for the rebuilt status modal (#765, all shards green). One csp flake seen once (`tooltips.spec.ts:60`, passed on rerun, PR 765), not seen again. **Fast-gate selection:** it already adds every package that imports a changed one, directly or not (`fast-scope.mjs`), so the `internal/ops/auditlog` miss was not a selection gap: 10 of the 12 red develop pushes failed in the Windows `go-tests` shards after the Linux-only fast gate passed. The fix is the Windows leg (below). | #759 (N-items), Q3 packet, `go-tests-windows` in `fast-gate.yml` |
+| Windows leg of the fast gate | `go-tests-windows` (4 shards, windows-2022, `-p 2 -count=1 -timeout 8m`, same judging as `ci.yml`) is part of `fast-build`. Job time 61 to 80 s on a small change (PR 769), 5 to 7.5 min when the heavy packages (`internal/server`, `localci`, `casestore/sqlite`) are affected. Fast gate wall for PR 769: 4 min 25 s (web 2 min 43 s was the longest job). | run 47866401815 |
+| Local runner | Two limits copied from GitHub were too tight for a shared PC. #764: the job deadline is `max(4 x timeout-minutes, 30 min)` and a timeout names itself in `failure_reason`. #770: `go test -timeout 8m` is scaled the same way on the local runner only (GitHub keeps 8m), after local run `20261207-154957-pr767-fast-gate` failed with `panic: test timed out after 8m0s` in `internal/server` and `internal/setup` (108 s and 91 s on GitHub). **Not yet measured on a quiet runner:** the local queue was never empty during this work (one full CI running since 15:12 local, two queued). | #764, #770 |
+| 4. First promotion after #699 | **Still unmeasured.** The rc.81 master push logged "no recent matching full CI proof" because the green PR 750 run was attempt 2, and a proof is only written on `run_attempt == 1`. The next promotion needs a clean first attempt on the PR. The `pull-requests: read` token behaviour is not yet seen either. | rc.81 master push, run id in 6.4 |
+
+Findings that are not CI but came out of the e2e work (for the product owner, none hidden):
+
+- **"Press Connect" copy.** The Connect step says "Press Connect", but in the rebuilt status modal the button is "Save and check". The ring is on the right button; the words are the owner's decision.
+- **Two messages for an erased case (WIZG-08).** When a case is erased elsewhere, the case home ("This case could not be found. It may have been erased.") and the Add data hub ("This case is not on this computer any more. It was erased somewhere else, so nothing can be added.") both answer; which stays on screen depends on which read returns first. The test accepts exactly those two and still checks that no source is posted.
+- **STORY-05 layout shift (seen once in two runs).** The story panel was 1002 px wide before the person came back and 990 px after: the scrollbar gutter (`.stage:has(.case-home.home) { scrollbar-gutter: stable }`) appeared late. Not fixed; the test is not weakened.

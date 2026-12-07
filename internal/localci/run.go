@@ -18,6 +18,32 @@ import (
 	"time"
 )
 
+// Shared PCs run several jobs and other work at once, so GitHub's dedicated-runner
+// limits need both headroom and a minimum local budget.
+const (
+	localTimeoutFactor = 4
+	localTimeoutFloor  = 30 * time.Minute
+)
+
+func localDeadline(minutes int) time.Duration {
+	if minutes <= 0 {
+		return 360 * time.Minute
+	}
+	return max(time.Duration(minutes)*time.Minute*localTimeoutFactor, localTimeoutFloor)
+}
+
+func localDeadlineDescription(minutes int, kind string) string {
+	if minutes <= 0 {
+		return fmt.Sprintf("360 minutes (default %s limit)", kind)
+	}
+	floor := ""
+	if time.Duration(minutes)*time.Minute*localTimeoutFactor < localTimeoutFloor {
+		floor = fmt.Sprintf(", with a %d minute floor", int(localTimeoutFloor/time.Minute))
+	}
+	return fmt.Sprintf("%d minutes (%s limit: %d x the workflow's %d minute limit%s)",
+		int(localDeadline(minutes)/time.Minute), kind, localTimeoutFactor, minutes, floor)
+}
+
 // RunOptions configures Run.
 type RunOptions struct {
 	// EngineCommand is the executable plus any engine subcommand prefix, e.g. homestretch ci.
@@ -93,11 +119,12 @@ type JobResult struct {
 
 // RunResult is the result of a whole workflow run.
 type RunResult struct {
-	Workflow   string       `json:"workflow"`
-	Conclusion string       `json:"conclusion"`
-	Jobs       []*JobResult `json:"jobs"`
-	Start      time.Time    `json:"start"`
-	End        time.Time    `json:"end"`
+	FailureReason string       `json:"failure_reason,omitempty"`
+	Workflow      string       `json:"workflow"`
+	Conclusion    string       `json:"conclusion"`
+	Jobs          []*JobResult `json:"jobs"`
+	Start         time.Time    `json:"start"`
+	End           time.Time    `json:"end"`
 }
 
 // WriteRunRecord writes StateDir/run.json.
@@ -137,6 +164,11 @@ func (a *jobAgg) needsResult() string {
 }
 
 type runState struct {
+	stopMu       sync.Mutex
+	stoppedBy    string
+	failure      string
+	cancel       context.CancelFunc
+	priority     sync.WaitGroup
 	holdMu       sync.Mutex
 	active, held int
 	progMu       sync.Mutex
@@ -260,6 +292,8 @@ func Run(ctx context.Context, o RunOptions) (*RunResult, error) {
 		}
 	}
 	r := &runState{o: o, wf: w, file: filepath.Base(w.File), table: map[string]*jobAgg{}}
+	ctx, r.cancel = context.WithCancel(ctx)
+	defer r.cancel()
 	if o.HeldMarker != "" {
 		defer func() { _ = os.Remove(o.HeldMarker) }()
 	}
@@ -327,6 +361,12 @@ func Run(ctx context.Context, o RunOptions) (*RunResult, error) {
 	for _, level := range levels {
 		var wg sync.WaitGroup
 		perJob := make([][]*JobResult, len(level))
+		for _, id := range level {
+			ov := r.o.Config.Override(r.file, id)
+			if (len(only) == 0 || only[id]) && (ov.First || ov.FailFast != "") {
+				r.priority.Add(len(r.comboList(w.JobByID(id))))
+			}
+		}
 		for i, id := range level {
 			if len(only) > 0 && !only[id] {
 				continue
@@ -343,6 +383,7 @@ func Run(ctx context.Context, o RunOptions) (*RunResult, error) {
 		}
 	}
 	res.End = r.now()
+	res.FailureReason = r.mask(r.failure)
 	r.maskResult(res)
 	res.Conclusion = "success"
 	for _, a := range r.table {
@@ -557,19 +598,38 @@ func (r *runState) runJob(ctx context.Context, job *Job) []*JobResult {
 	r.tblMu.Lock()
 	r.table[job.ID] = agg
 	r.tblMu.Unlock()
+	if agg.result == "failure" && !agg.advisory && ov.FailFast != "" {
+		r.stopRun(job.ID)
+	}
 	return out
 }
 
 func (r *runState) runInstance(ctx context.Context, job *Job, combo map[string]any, key, label, needStatus string) *JobResult {
+	ov := r.o.Config.Override(r.file, job.ID)
+	var admitted sync.Once
+	admit := func() {}
+	if ov.First || ov.FailFast != "" {
+		admit = func() { admitted.Do(r.priority.Done) }
+		defer admit()
+	} else {
+		r.priority.Wait()
+	}
 	jr := &JobResult{Key: key, ID: job.ID, Label: label, Start: r.now()}
 	if len(combo) > 0 {
 		jr.Matrix = combo
 	}
 	fin := func(status, reason string) *JobResult {
+		if why := r.stopReason(); why != "" {
+			status, reason = "cancelled", why
+		}
 		jr.Status, jr.Reason, jr.End = status, reason, r.now()
+		r.finalInstance(job, jr, ov)
 		r.logf("[%s] job %s%s", key, status, map[bool]string{true: ": " + reason}[reason != ""])
 		r.emitEnd(jr)
 		return jr
+	}
+	if why := r.stopReason(); why != "" {
+		return fin("cancelled", why)
 	}
 	vars := r.baseVars(job, combo)
 	ec := &ExprContext{Vars: vars, JobStatus: needStatus, Workdir: r.o.Workdir}
@@ -601,7 +661,6 @@ func (r *runState) runInstance(ctx context.Context, job *Job, combo map[string]a
 		return fin("failure", "runs-on: "+err.Error())
 	}
 	runsOn = strings.TrimSpace(runsOn)
-	ov := r.o.Config.Override(r.file, job.ID)
 	if ov.Skip != "" {
 		return fin("not_run_locally", ov.Skip)
 	}
@@ -615,6 +674,7 @@ func (r *runState) runInstance(ctx context.Context, job *Job, combo map[string]a
 	select {
 	case r.sem <- struct{}{}:
 		defer func() { <-r.sem }()
+		admit()
 	case <-ctx.Done():
 		return fin("cancelled", "cancelled before it started")
 	}
@@ -633,10 +693,50 @@ func (r *runState) runInstance(ctx context.Context, job *Job, combo map[string]a
 	r.emit(RunEvent{Kind: EventJobStart, Key: key, JobID: job.ID, Label: label, Start: r.now()})
 	jr.Ran = r.now()
 	in.run(ctx)
+	if why := r.stopReason(); why != "" && ctx.Err() != nil {
+		jr.Status, jr.Reason = "cancelled", why
+	}
 	jr.End = r.now()
+	r.finalInstance(job, jr, ov)
 	r.logf("[%s] job %s (%s)", key, jr.Status, fmtDur(jr.End.Sub(jr.Start)))
 	r.emitEnd(jr)
 	return jr
+}
+
+// Record the first final failure before releasing its slot. For a matrix job,
+// runJob waits for its complete aggregate before stopping other jobs.
+func (r *runState) finalInstance(job *Job, jr *JobResult, ov JobOverride) {
+	if jr.Status != "failure" || jr.coe || ov.Advisory != "" {
+		return
+	}
+	r.stopMu.Lock()
+	if r.failure == "" {
+		r.failure = failureReason(&RunResult{Jobs: []*JobResult{jr}})
+	}
+	r.stopMu.Unlock()
+	if ov.FailFast != "" && len(r.comboList(job)) == 1 {
+		r.stopRun(job.ID)
+	}
+}
+
+func (r *runState) stopRun(id string) {
+	r.stopMu.Lock()
+	defer r.stopMu.Unlock()
+	if r.stoppedBy == "" {
+		r.stoppedBy = id
+		if r.cancel != nil {
+			r.cancel()
+		}
+	}
+}
+
+func (r *runState) stopReason() string {
+	r.stopMu.Lock()
+	defer r.stopMu.Unlock()
+	if r.stoppedBy == "" {
+		return ""
+	}
+	return "not run: stopped because " + r.stoppedBy + " failed"
 }
 
 // ---------------------------------------------------------------- one job instance
@@ -724,12 +824,10 @@ func (in *instance) run(ctx context.Context) {
 			in.vars["github"] = g
 		}
 	}
-	jobTimeout, jobDesc := 360*time.Minute, "360 minutes"
-	if m := job.TimeoutMinutes; m > 0 {
-		jobTimeout, jobDesc = time.Duration(m)*time.Minute, fmt.Sprintf("%d minutes", m)
-	}
+	jobTimeout := localDeadline(job.TimeoutMinutes)
+	jobDesc := localDeadlineDescription(job.TimeoutMinutes, "job")
 	if r.o.jobTimeoutOverride > 0 {
-		jobTimeout, jobDesc = r.o.jobTimeoutOverride, r.o.jobTimeoutOverride.String()
+		jobTimeout, jobDesc = r.o.jobTimeoutOverride, r.o.jobTimeoutOverride.String()+" (job limit)"
 	}
 	in.deadline, in.deadlineDesc = time.Now().Add(jobTimeout), jobDesc
 	if err := os.MkdirAll(filepath.Join(in.tmpDir, "temp"), 0o750); err != nil {
@@ -906,24 +1004,21 @@ func (in *instance) step(ctx context.Context, n int, st *Step) {
 	if ctx.Err() != nil {
 		runCtx = context.WithoutCancel(ctx) // an always()/cancelled() step still runs
 	}
-	timeout := time.Duration(360) * time.Minute
-	desc := "360 minutes"
-	if m := st.TimeoutMinutes; m > 0 {
-		timeout, desc = time.Duration(m)*time.Minute, fmt.Sprintf("%d minutes", m)
-	}
+	timeout := localDeadline(st.TimeoutMinutes)
+	desc := localDeadlineDescription(st.TimeoutMinutes, "step")
 	if r.o.stepTimeoutOverride > 0 {
-		timeout, desc = r.o.stepTimeoutOverride, r.o.stepTimeoutOverride.String()
+		timeout, desc = r.o.stepTimeoutOverride, r.o.stepTimeoutOverride.String()+" (step limit)"
 	}
 	// the job timeout is one deadline for the whole job; a step gets the smaller of its own limit and what is left
 	if rem := time.Until(in.deadline); rem <= 0 {
 		if in.status == "success" {
-			stepFail("job timed out after " + in.deadlineDesc)
+			stepFail("timed out after " + in.deadlineDesc)
 			finish()
 			return
 		}
 		// a cleanup step (always(), failure()) still runs after the deadline, bounded by its own limit
 	} else if rem < timeout {
-		timeout, desc = rem, "the job limit of "+in.deadlineDesc
+		timeout, desc = rem, in.deadlineDesc
 	}
 	stepCtx, cancel := context.WithTimeout(runCtx, timeout)
 	defer cancel()
@@ -999,11 +1094,11 @@ func (in *instance) step(ctx context.Context, n int, st *Step) {
 		in.steps[st.ID] = map[string]any{"outputs": o}
 	}
 	switch {
-	case runErr == nil:
-		sr.Outcome, sr.Conclusion = "success", "success"
 	case stepCtx.Err() == context.DeadlineExceeded && ctx.Err() == nil:
 		sr.Err = "timed out after " + desc
 		sr.Outcome, sr.Conclusion = "failure", "failure"
+	case runErr == nil:
+		sr.Outcome, sr.Conclusion = "success", "success"
 	case ctx.Err() != nil:
 		sr.Err = r.mask(runErr.Error())
 		sr.Outcome, sr.Conclusion = "cancelled", "cancelled"
@@ -1020,10 +1115,13 @@ func (in *instance) step(ctx context.Context, n int, st *Step) {
 		}
 	}
 	if sr.Err != "" {
-		// keep the reason in the log file too
-		if f, err := os.OpenFile(sr.LogFile, os.O_APPEND|os.O_WRONLY, 0o600); err == nil {
-			_, _ = fmt.Fprintln(f, "[ci] "+sr.Err)
-			_ = f.Close()
+		// Preserve the command's actionable final line. For an empty log, retain
+		// the runner error (it is also recorded in StepResult.Err).
+		if info, err := os.Stat(sr.LogFile); err == nil && info.Size() == 0 {
+			if f, err := os.OpenFile(sr.LogFile, os.O_APPEND|os.O_WRONLY, 0o600); err == nil {
+				_, _ = fmt.Fprintln(f, "[ci] "+sr.Err)
+				_ = f.Close()
+			}
 		}
 	}
 	finish()

@@ -124,6 +124,8 @@ func (h *GHHost) OpenPullRequests(ctx context.Context, repo, etag string) (PullL
 			list.ETag = resp.Header["etag"]
 		}
 		var v []struct {
+			Body   string
+			Labels []PRLabel
 			Number int    `json:"number"`
 			State  string `json:"state"`
 			Draft  bool   `json:"draft"`
@@ -147,7 +149,7 @@ func (h *GHHost) OpenPullRequests(ctx context.Context, repo, etag string) (PullL
 			return PullList{}, fmt.Errorf("list pull requests of %s: %w", repo, err)
 		}
 		for _, p := range v {
-			pr := PullRequest{Number: p.Number, State: strings.ToUpper(p.State), BaseRef: p.Base.Ref, HeadRef: p.Head.Ref, HeadSHA: p.Head.SHA, Author: p.User.Login}
+			pr := PullRequest{Number: p.Number, State: strings.ToUpper(p.State), BaseRef: p.Base.Ref, HeadRef: p.Head.Ref, HeadSHA: p.Head.SHA, Author: p.User.Login, Body: p.Body, Labels: p.Labels}
 			if p.Head.Repo != nil {
 				pr.HeadRepoOwner = p.Head.Repo.Owner.Login
 				pr.IsFork = !strings.EqualFold(p.Head.Repo.FullName, p.Base.Repo.FullName)

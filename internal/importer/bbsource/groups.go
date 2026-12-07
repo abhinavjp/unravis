@@ -164,11 +164,21 @@ func groupReadings(l *line, nt *notes) (out []reading, ok bool) {
 	}
 	if len(l.HTTP) > 0 {
 		var g struct {
-			Queues []httpQueue `json:"queues"`
+			Queues                       []httpQueue `json:"queues"`
+			ApplicationQueueRequests     *float64    `json:"applicationQueueRequests"`
+			BlockedAsyncIORequests       *float64    `json:"blockedAsyncIORequests"`
+			BlockedAsyncIORequestsPerSec *float64    `json:"blockedAsyncIORequestsPerSec"`
 		}
 		if json.Unmarshal(l.HTTP, &g) != nil {
 			nt.damaged = true
+			// A wrong-typed total decodes as a pointer to 0: it must not become a reading that was never made.
+			g.ApplicationQueueRequests, g.BlockedAsyncIORequests, g.BlockedAsyncIORequestsPerSec = nil, nil, nil
 		}
+		// Machine totals the same group records. The first two are read as the Windows counters and keep their names;
+		// the third is a running total the recorder turns into a rate, so it is the recorder's own figure.
+		put(g.ApplicationQueueRequests, "ASP.NET Applications", "Requests In Application Queue", "__Total__", "", "")
+		put(g.BlockedAsyncIORequests, "Web Service", "Current Blocked Async I/O Requests", "_Total", "", "")
+		put(g.BlockedAsyncIORequestsPerSec, "Blackbox IIS", "Blocked Async I/O Requests/sec", "", "", "per-sec")
 		qs := g.Queues
 		sort.SliceStable(qs, func(a, b int) bool { return qs[a].Pool < qs[b].Pool })
 		if len(qs) > maxPools {

@@ -68,13 +68,21 @@ for (const size of SIZES) {
       const pop = await openStatus(page, 'web-a');
       await (await openArea(pop, 'mongo')).getByRole('button', { name: /^Change the whole connection/ }).click();
       const dlg = wholeDialog(page, 'mongo');
-      await dlg.getByLabel('Connection address').fill('db 1 !');
-      await dlg.locator('[data-key="save"]').click();
-      await expect(dlg.getByText('The address looks like mongodb://host:27017.')).toBeVisible();
-      await dlg.getByLabel('Connection address').fill(ADDRESS);
-      await dlg.getByLabel('User name (optional)').fill('reader');
-      await dlg.locator('[data-key="save"]').click();
-      await expect(dlg.getByText('You gave a user name but no password.', { exact: false })).toBeVisible();
+      const address = dlg.getByRole('textbox', { name: 'Connection address', exact: true });
+      const password = dlg.getByLabel(/^Password(?: \(optional\))?$/);
+      const save = dlg.getByRole('button', { name: 'Save and check', exact: true });
+      await address.fill('db 1 !');
+      await save.click();
+      const addressError = 'The address looks like mongodb://host:27017.';
+      await expect(dlg.getByText(addressError, { exact: true })).toBeVisible();
+      await expect(address).toHaveAttribute('aria-invalid', 'true');
+
+      await address.fill(ADDRESS);
+      await dlg.getByRole('textbox', { name: 'User name (optional)', exact: true }).fill('reader');
+      await save.click();
+      const passwordError = 'You gave a user name but no password. Add the password or clear the user name.';
+      await expect(dlg.getByText(passwordError, { exact: true })).toBeVisible();
+      await expect(password).toHaveAttribute('aria-invalid', 'true');
       expect(world.sent).toEqual([]);
     });
   });

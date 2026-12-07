@@ -36,7 +36,7 @@
   import ChangeStep from './BlackboxChangeStep.svelte';
   import WhyLine from './BlackboxWhyLine.svelte';
   import Tour from './Tour.svelte';
-  import { connectStepFromCards, firstAccessCard, fullStepsFor, markConnectSeen, markTourSeen, withConnectStep, type TourStep } from '../lib/blackboxTour';
+  import { connectStepFromCards, firstAccessCard, fullStepsFor, markConnectSeen, markTourSeen, shouldOpenConnect, tourIsOpen, withConnectStep, type TourStep } from '../lib/blackboxTour';
   import { stripParts, techCards } from '../lib/blackboxStatus';
   import { areaCards, headlineOf, type StatusArea } from '../lib/blackboxAreas';
   import { fetchDrives } from '../lib/blackboxDrives';
@@ -141,6 +141,15 @@
   });
   // A request nobody picked up (the list never loaded) must not start a tour the next time the panel opens.
   $effect(() => () => { tourRequest.pending = false; tourRequest.connectOnly = false; });
+  // First visit: opening a server's status pop-up shows the one Connect step once per server and recording start. Not over another tour or dialog.
+  function maybeStartConnect(id: string) {
+    if (fullSteps || tourIsOpen() || chartsFor || placeOpen || redisOpen || mongoOpen) return;
+    const item = statusItem();
+    const first = item?.facts?.firstSample;
+    const step = connectStepOf(item);
+    if (!item || item.id !== id || !first || !step || !shouldOpenConnect(item.id, first)) return;
+    beginTour([step], { item, charts: false, statusId: id, openedPanel: false, connect: true }, null);
+  }
   // Puts the layer a step needs in place. Layers are not stacked: the status pop-up and the charts are closed again when a step needs a layer below them.
   async function fullPrepare(step: TourStep) {
     const item = fullRun?.item ?? null;
@@ -353,6 +362,8 @@
       scanNote = T.goneFromList;
       return;
     }
+    await tick();
+    maybeStartConnect(id);
   }
   async function scan() {
     if (scanning) return;

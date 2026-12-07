@@ -18,10 +18,10 @@ Related docs: [SALT-AGENT-REQUIREMENT](SALT-AGENT-REQUIREMENT.md),
 Before any step runs:
 
 - The module is deployed by the Salt admin (see [SALT-AGENT-REQUIREMENT](SALT-AGENT-REQUIREMENT.md)).
-- `sys.list_functions unravis` on the target shows exactly the six functions.
+- `sys.list_functions unravis` on the target shows exactly `unravis.version`, `unravis.health`, `unravis.coverage`, `unravis.blackbox`, `unravis.audit`, `unravis.case`, and `unravis.live`.
 - The minion config `unravis.conf` is in place with the real signer thumbprint, not the placeholder.
 - Keep development settings off the minion. Never set `allow_non_windows` or `require_signature: false` on a real server. Windows ignores the signature opt-out and requires real pins.
-- `allow_live` and `include_reader_stderr` both default to `false`. A live audit request returns `live_disabled` unless enabled. Reader errors omit diagnostic output unless enabled.
+- `allow_live` and `include_reader_stderr` both default to `false`. `unravis.live` returns `live_disabled` unless enabled. Reader errors omit diagnostic output unless enabled. `ops audit --live` no longer exists.
 - The ACL is in place, OR the owner says to test without it first. Note which.
 - Unravis is installed machine-wide under Program Files on the target. The module checks Authenticode against a pinned leaf-certificate thumbprint. It uses no revocation lookup or file hash, and a small gap remains between verification and launch.
 - The Unravis recorder is running on the target.
@@ -87,8 +87,11 @@ Use real UTC times near now for the window tests. The times below are examples.
 | 9 | `salt -t 300 BG-SRV-UK-01 unravis.blackbox from_utc=2026-12-06T10:00:00+01:00 to_utc=2026-12-06T11:00:00Z` | `ok=false`, `error.code=bad_window` | | |
 | 10 | `salt -t 300 BG-SRV-UK-01 unravis.case action=show case_id=123` | `ok=false`, `error.code=bad_value` because Salt passes a number | | |
 | 11 | Run `unravis.blackbox` as in step 4 while the reader is busy, or run `salt -t 300 BG-SRV-UK-01 unravis.case action=show case_id=MissingCase` with an unknown case ID | `ok=false`. Busy reader gives `error.code=reader_busy`. Unknown case ID gives `error.code=not_found`. | | |
+| 12 | `salt -t 300 BG-SRV-UK-01 unravis.live source=SourceId op=coverage from_utc=2026-12-06T10:00:00Z to_utc=2026-12-06T11:00:00Z` | With `allow_live` off, `error.code=live_disabled`. With it on today, `error.code=denied` (expected until the installer pin and an AI-readable mark for the source exist). | | |
 
 For normal case reads, use an ID that starts with a letter or quote a numeric-looking ID according to your Salt version's CLI rules.
+
+For step 12, use a saved source ID in place of `SourceId` and include `unravis.live` in the test ACL. The Salt admin sets `allow_live` for each run.
 
 ## 6. Footprint measurement
 
@@ -117,10 +120,18 @@ Fill in:
 
 - The test calls create or update the audit folder and its files on the minion. Follow the rollback steps to remove `C:\ProgramData\UnravisSaltModule` if the deployment is rolled back. [SALT-AGENT-REQUIREMENT, section 6](SALT-AGENT-REQUIREMENT.md#6-rollback)
 - No change to Salt config.
-- No change to the minion config.
+- The Salt admin prepares the minion config for each run of step 12.
 - No deploy or sync. That is done by the Salt admin before this plan.
 - No run through `tools/remote` until the allow-list is updated (follow-up).
 
 ## 8. Results
 
 Not yet run.
+
+## 9. Before a live read through the Keeper (`unravis ops live`), R4b-6 note
+
+Nothing here is run without the owner's typed go, and none of it is verified yet.
+
+- **Marking is not a Salt step.** A person with an administrator token in a signed-in Windows session marks the saved MongoDB link once, in a terminal opened with Run as administrator: `unravis sources ai-readable mark --source ID --database NAME --collection NAME --ops analyze,requests`. The Keeper refuses SYSTEM and session 0, so Salt cannot mark or unmark. `unravis sources ai-readable list` shows the ids and the marks. Unmark takes a mark away at any time.
+- **The installer pin is not written yet.** Until the installer writes `OpsReaderPath`, `OpsReaderSHA256` and `OpsReaderSigners` under `HKLM\SOFTWARE\Unravis`, the Keeper refuses every caller and every `unravis ops live` ends PERMISSION_DENIED (exit 4). This is an open installer item, not a Salt fault.
+- **Unverified on UK-01:** the SYSTEM identity check from a Salt-launched process, the Keeper's service account opening a SYSTEM process and token, a real MongoDB source through the Keeper, and the Salt path. Details and the full list: `OPS-R4B-PLAN.md` ("R4b-6") and `OPS-READER-SPEC.md` section 6a.

@@ -404,7 +404,7 @@ func TestCommandExamplesUseRealCommandsAndOptions(t *testing.T) {
 			changing = append(changing, c.Path)
 		}
 	}
-	sameSet(t, "commands that change something", changing, []string{"app start", "app stop", "code run", "sources import-list"})
+	sameSet(t, "commands that change something", changing, []string{"app start", "app stop", "code run", "sources ai-readable mark", "sources ai-readable unmark", "sources import-list"})
 }
 
 func infoOf(path string) cmdtree.CommandInfo {

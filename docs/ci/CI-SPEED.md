@@ -18,6 +18,27 @@ Goal: cut the wall-clock of Unravis CI without lowering any gate. No test is ski
 
 ## Changes
 
+Packet P adds a deterministic syntax-only TypeScript guard and mutant self-test for all e2e, UI audit and screenshot scripts in both web jobs (a few seconds expected plus the existing web install cost on previously scoped-out fast-gate runs, to be measured on GitHub), with fast-gate's web install now unconditional so e2e-only changes are checked too.
+
+Packet Q3 adds required `go-tests-windows` affected-package tests on `windows-2022`: 10 of the 12 red develop pushes measured on 6–7 Dec failed in full CI's Windows shards after passing the Linux-only fast gate. Four shards use the same scope and `--solo-up-to 12`, Windows weights and desktop-package lock runner; like full CI, every nonzero runner exit fails the job; empty shards pass. This costs four Windows runner starts per non-push run and tests only when Go is affected, with an 8-minute ceiling per shard; the slowest Windows shard can extend `fast-build`. The cache restores full CI's Windows OS/shard keys, saved by `ci.yml` on develop/master pushes; fast gate adds no Windows cache writer. Locally the window watcher matches full CI and only desktop packages take the lock. Actual wall time and runner-minute costs will be recorded after the first GitHub runs.
+
+### Job timeout budgets (Packet N2, 7 Dec 2026)
+
+Limits use the 3–7 Dec measurements (100 latest runs per workflow) and allow headroom above healthy jobs. Every limit is at job level, including each matrix leg.
+
+| Workflow | Job limits (minutes) |
+|---|---|
+| `ci.yml` | `changes` 3; `web` 8; `go-tests` 12; `package` 12; `package-checks` 8; `build` 3; `desktop-sidecar` 8; `linux-lint` 6; `linux-tests` 10; `linux-gates` 2; `go-race` 12; `powershell-syntax` 6 |
+| `fast-gate.yml` | `go` 5; `go-tests` 8; `go-tests-windows` 8; `go-cover` 3; `ci-tools` 5; `web` 5; `lint` 5; `fast-build` 2 |
+| `ui-audit.yml` | `shard` 12; `csp` 8; `merge` 5 |
+| `nightly-e2e.yml` | `e2e` 14; `verdict` 3 |
+
+A job over its limit is a hang or a regression. Raise a limit only with a measured number in the same change, updating the ceiling in `tools/ci/test-job-timeouts.mjs`. This guard reads every workflow and enforces these four workflows' job budgets and Go test timeouts of at most 10 minutes; fixtures reject missing and 45-minute job limits.
+
+The Go shard commands use `-timeout 8m`, per test binary rather than per shard. The largest package in `go-shard-weights.json` is `internal/localci` at **189.714 seconds**, below 480 seconds. Go's own timer can print a goroutine dump before the full CI job limit; fast-gate's 8-minute total includes setup, so its job timer can fire first. Prepush already uses 10 minutes and discovers `test-*.mjs` automatically. The guard runs in fast-gate's always-run tool checks and full CI's `changes` job, including notes-only runs.
+
+Healthy runs should take the same time. A stalled full CI job now holds a runner for at most 12 minutes instead of 30–40; UI audit shards stop at 12 instead of 45 and nightly e2e shards at 14 instead of 45. Go's hung-binary timeout drops from 25 to 8 minutes in full CI (17 minutes sooner). Actual cancellation timing, dumps and runner release must be checked on GitHub.
+
 1. **`go-race` in 4 shards.** `ci.yml` job `go-race` is a matrix of 4. Each shard takes its packages from `tools/ci/shard-go-packages.mjs` with `tools/ci/go-race-shard-weights.json` (seconds per package under `-race` on a 4-core runner; packages not listed count as 2). Kept as before: the `--check` guard (every package in exactly one shard, an empty shard fails), the same `-skip`, `-timeout`, the data-race grep and the baseline comparison (`baseline-go-tests.txt` + `baseline-go-race.txt`) per shard, and the JSON artifact on failure (`go-race-json-shardN`). New: a race build cache (restore always, save on develop and master pushes only, key = OS, shard, `go.sum`, week and Go version). `build` still needs `go-race`, and a matrix job is only `success` when all four shards are, so any failed, cancelled or skipped shard fails `build`.
 2. **`go-tests` in 4 shards**, weights refreshed from the green develop run 46881523578 (the old file was missing `internal/localci` at 178 s). The step names in `.github/local-ci.yml` follow the rename ("of 4").
 3. The self-test `node tools/ci/test-shard.mjs` now also checks that both weights files are well formed and balanced, that every `--of N` in `ci.yml` equals the size of its matrix, and that `local-ci.yml` names the shard step the workflow has.
@@ -31,6 +52,8 @@ Goal: cut the wall-clock of Unravis CI without lowering any gate. No test is ski
 6. `tools/ci/fast-gate-merge-develop.sh` holds the manual-run merge logic, shared by every job that reads `HEAD^1`. `.github/local-ci.yml` step-exclusive and step-watch keys moved from job `go` to job `go-tests`.
 
 ### Fast gate sharding
+
+Empty Go shards print zero bytes and fast-gate checks `mine.txt` with `grep -q .`, so small affected-package selections pass without invoking the test runner on an empty list.
 
 Packet A expands the affected Go tests from two to four shards, keeps `--solo-up-to 12` and the baseline comparison per shard, and joins all four coverage profiles (empty files are valid; missing files fail the report). Linux vet and Windows cross-vet now run in parallel in the same `go` job, using the same packages, flags and cache; both are waited for and either failure fails the step. From the 19-run wall median of 350 s and heaviest shard of 319 s (p90 334 s), the planned effect is about 150 s for the heaviest shard, 45 s for vet and about three minutes typical for the gate (five minutes maximum target). These are estimates to measure on GitHub after rollout; runner setup, cache state and package balance still affect them.
 
@@ -52,6 +75,8 @@ Windows weights were merged from all four saved GitHub text logs dated 5 Dec (13
 Two workflows that ran as one long job on one runner are now split. Nothing was lowered: the same tests and screens run, the same gates judge them, nothing is skipped or quarantined, and the required checks `build` and `fast-build` are not touched. Both workflows are scheduled or path-limited, so this shortens the wait for their verdicts, not the pull-request path.
 
 ### `nightly-e2e.yml`: 8 shards and a verdict job
+
+Nightly sets `E2E_MAX_FAILURES=6` so a broken shard stops after six failures instead of spending up to 45 minutes on repeated 60-second test timeouts. Local runs leave the limit off by default. A shard that hits the limit is always red, even if all observed failures are known; unrun tests never count as passes or as known failures now fixed.
 
 - Job `e2e` is a matrix of 8 with `fail-fast: false`. Every shard checks the complete spec plan, builds the web files and demo, runs its assigned files and always uploads `e2e-report-shardN-of8` (14 days).
 - `verdict` keeps the check name `e2e (ubuntu-24.04)` and needs every shard. It merges reports 1 through 8 with the same known-failures file and unchanged `--max-skipped 31`. Expected Linux skips remain 29 across the entire suite: file-based assignment does not duplicate them. The comparer tests exercise 31 skips passing and 32 failing across six reports.

@@ -1,0 +1,166 @@
+{
+  "schema": 1,
+  "item": "ops-r4b-mark-cli",
+  "title": "OPS-R4b: unravis sources ai-readable mark, unmark, list (CLI only)",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-07T15:13:31.062Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-07T15:13:31.062Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-07T15:13:31.062Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-07T15:13:31.062Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-07T15:13:31.062Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:80b5a90"
+          ],
+          "rev": "80b5a9087ece293495bf7ce2f7319c0b76f1e0d0",
+          "at": "2026-12-07T15:28:50.101Z",
+          "note": "recorded by tools/ci/prepush.sh"
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:80b5a90"
+          ],
+          "rev": "80b5a9087ece293495bf7ce2f7319c0b76f1e0d0",
+          "at": "2026-12-07T15:29:02.340Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs"
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:cf28723"
+          ],
+          "rev": "cf287230360cf8be31a8c4a6cc184e7f849f4d94",
+          "at": "2026-12-07T15:47:54.917Z",
+          "note": "recorded by tools/ci/prepush.sh"
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:cf28723"
+          ],
+          "rev": "cf287230360cf8be31a8c4a6cc184e7f849f4d94",
+          "at": "2026-12-07T15:48:05.585Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs"
+        }
+      ],
+      "updatedAt": "2026-12-07T15:48:05.585Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-07T15:13:31.062Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-07T15:13:31.062Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-07T15:13:31.062Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "OPS-R4b: unravis sources ai-readable mark, unmark, list (CLI only)"
+    },
+    {
+      "at": "2026-12-07T15:13:31.062Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-07T15:13:31.062Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-07T15:13:31.062Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-07T15:13:31.062Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-07T15:13:31.062Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-07T15:13:31.062Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/ops-r4b-mark-cli\",\"thread\":null,\"backlog\":[]}"
+    },
+    {
+      "at": "2026-12-07T15:28:50.101Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-07T15:29:02.340Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-07T15:47:54.917Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-07T15:48:05.585Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/ops-r4b-mark-cli",
+    "thread": null,
+    "backlog": []
+  }
+}

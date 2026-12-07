@@ -466,7 +466,7 @@ func TestOpRunnerCutsALongAnswer(t *testing.T) {
 // The catalog says what each tool is: read-only annotations, an input description on every property, the four names, and no include-text.
 func TestOpToolsAreSelfDocumentingAndReadOnly(t *testing.T) {
 	defs := opsTools()
-	if len(defs) != 4 {
+	if len(defs) != 5 {
 		t.Fatalf("%d tools", len(defs))
 	}
 	for _, d := range defs {

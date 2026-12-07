@@ -34,6 +34,7 @@ const ownerToken = "tok-0123456789abcdef0123456789abcdef"
 type connListener struct {
 	ch   chan net.Conn
 	done chan struct{}
+	once sync.Once
 }
 
 func (l *connListener) Accept() (net.Conn, error) {
@@ -44,12 +45,10 @@ func (l *connListener) Accept() (net.Conn, error) {
 		return nil, net.ErrClosed
 	}
 }
+
+// Close is called by http.Server.Serve and again by the test cleanup, possibly at the same time.
 func (l *connListener) Close() error {
-	select {
-	case <-l.done:
-	default:
-		close(l.done)
-	}
+	l.once.Do(func() { close(l.done) })
 	return nil
 }
 func (l *connListener) Addr() net.Addr { return pipeAddr("test") }

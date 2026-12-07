@@ -90,7 +90,7 @@ for (const w of WIDTHS) {
     const master = pop(page).locator('[data-master="counters"]');
     await expect(master).toBeVisible();
     await expect(pop(page).locator('[data-counter-count]')).toContainText('13');
-    await noSideScroll(page, region);
+    await noSideScroll(page, pop(page));
   });
 
   test(`BBWHY-1: the status Why line sits under the headline and above Connections, on this PC and on another server, at ${w} px wide`, async ({ page }) => {
@@ -155,7 +155,7 @@ for (const w of WIDTHS) {
     await expect(pop(page).getByText('No spaces. Use a dash instead.')).toBeVisible();
     await expect(pop(page).getByText('Up to 63 characters. Letters, numbers and dashes. No spaces. Start with a letter or number.')).toBeVisible();
     await expect(pop(page).getByTestId('name-suggest')).toHaveText('Use bad-name?');
-    await noSideScroll(page, region);
+    await noSideScroll(page, pop(page));
     await pop(page).getByTestId('name-suggest').click();
     await expect(name).toHaveValue('bad-name');
     await expect(pop(page).getByText('No spaces. Use a dash instead.')).toHaveCount(0);
@@ -177,7 +177,7 @@ for (const w of WIDTHS) {
     const steps = pop(page).locator('ol.steps > li');
     await expect(steps).toHaveCount(4);
     await expect(steps.nth(3)).toContainText('The install prints the read key once, on that server.');
-    await noSideScroll(page, region);
+    await noSideScroll(page, pop(page));
   });
 
   test(`BBCHK-3: the Check box of the Redis step asks the address and password typed there, shows the plain answer, and keeps the password out of the page at ${w} px wide`, async ({ page }) => {
@@ -209,7 +209,7 @@ for (const w of WIDTHS) {
     // The password was for this one call: the box is empty again and the text is nowhere on the page.
     await expect(box.getByLabel('Redis password')).toHaveValue('');
     expect(await page.content()).not.toContain('typed-for-one-check');
-    await noSideScroll(page, region);
+    await noSideScroll(page, pop(page));
   });
 
   test(`BBCHK-3: a failed SQL Server check on this PC reads whole, with its Fix line and What was checked, at ${w} px wide`, async ({ page }) => {
