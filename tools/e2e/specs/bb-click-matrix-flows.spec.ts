@@ -3,7 +3,7 @@ import { test, expect } from '../support/fixtures';
 import type { Locator } from '@playwright/test';
 import { goHome, openCase } from '../support/ui';
 import { openStatus as openStatusAtWidth, SIZES, statusClose, openArea } from '../support/bbStatus';
-import { OTHER_POINT, PICK_AREAS, stubRecord, type RecordWorld } from '../support/bbPicker';
+import { OTHER_POINT, PICK_AREAS, stubRecord, type Area, type RecordWorld } from '../support/bbPicker';
 import {
   type Kind, KINDS, WORD, LIVE, BOXES, PICK_BUTTONS, answer, patchBlackbox, openStatus, sticker, tagKeys, snapshot,
   classify, commonProblems, editorProblems, runCell, keep, matrixTest, matrixCell, savedSql, savedMongo,
@@ -13,30 +13,47 @@ import {
 
 // 1i: the Open status picker. Each button starts from the same draft and the same recorder answer.
 type PickButton = typeof PICK_BUTTONS[keyof typeof PICK_BUTTONS];
-const pickDestinations: Record<PickButton, (panel: Locator, world: RecordWorld) => Promise<void>> = {
+const DRAFT_TICK: Record<Area, string> = { sql: 'deadlocksPerSec', redis: 'slowlog', mongo: 'ops', recorder: 'processes' };
+const SAVED_POINT: Record<Area, string> = { sql: 'standard', redis: 'standard', mongo: 'standard', recorder: 'recommended' };
+const pickerPoint = (panel: Locator, point: string) => panel.locator(`input[value="${point}"]`);
+const pickDestinations: Record<PickButton, (panel: Locator, world: RecordWorld, area: Area) => Promise<void>> = {
   all: async (p) => { await expect(p.locator('[data-counter-count]')).toHaveText('13 of 13'); },
   none: async (p) => { await expect(p.locator('[data-counter-count]')).toHaveText('0 of 13'); },
-  reset: async (p) => { await expect(p.locator('[data-picker-reset]')).toHaveCount(0); },
-  undo: async (p) => { await expect(p.locator('input[value="custom"]')).toBeChecked(); },
-  save: async (p, w) => {
-    await expect(p.locator('[data-record-message]')).toContainText('Saved.');
-    expect(w.saves).toHaveLength(1);
+  reset: async (p, w, area) => {
+    await expect(pickerPoint(p, SAVED_POINT[area])).toBeChecked();
+    await expect(p.locator('[data-picker-reset]')).toHaveCount(0);
   },
-  discard: async (p, w) => {
+  undo: async (p, w, area) => {
+    await expect(pickerPoint(p, 'custom')).toBeChecked();
+    await expect(p.locator(`[data-tick="${DRAFT_TICK[area]}"]`)).toHaveJSProperty('checked', !w.saved[area].includes(DRAFT_TICK[area]));
+  },
+  save: async (p, w, area) => {
+    await expect(p.locator('[data-record-message]')).toContainText('Saved.');
+    await expect(p.locator('[data-record-bar]')).toHaveAttribute('data-dirty', '0');
+    expect(w.saves).toHaveLength(1);
+    expect(w.saves[0]).toMatchObject({ area });
+  },
+  discard: async (p, w, area) => {
     await expect(p.locator('[data-record-message]')).toHaveText('Changes dropped.');
+    await expect(pickerPoint(p, SAVED_POINT[area])).toBeChecked();
     expect(w.saves).toHaveLength(0);
   },
-  anyway: async (p, w) => {
+  anyway: async (p, w, area) => {
     await expect(p.locator('[data-record-message]')).toContainText('It was saved without a test.');
     expect(w.saves).toHaveLength(2);
-    expect(w.saves[1]).toMatchObject({ saveAnyway: true });
+    expect(w.saves[1]).toEqual({ ...w.saves[0], area, saveAnyway: true });
   },
   keep: async (p, w) => {
     await expect(p.locator('[data-record-save]')).toBeVisible();
     await expect(p.locator('[data-record-cue]')).toHaveText('Not saved yet');
+    await expect(pickerPoint(p, 'custom')).toBeChecked();
     expect(w.saves).toHaveLength(1);
   },
-  retry: async (p) => { await expect(p.locator('[data-record-picker]')).toBeVisible(); }
+  retry: async (p, w, area) => {
+    await expect(p.locator('[data-record-load-error]')).toHaveCount(0);
+    await expect(pickerPoint(p, SAVED_POINT[area])).toBeVisible();
+    await expect(pickerPoint(p, SAVED_POINT[area])).toBeChecked();
+  }
 };
 
 for (const size of SIZES) {
@@ -49,7 +66,11 @@ for (const size of SIZES) {
         test(title, async ({ page, allow }) => {
           const kind = area === 'recorder' ? 'sql' : area;
           await patchBlackbox(page, (j) => {
-            if (j.thisPc) Object.assign(j.thisPc, { installed: true, sqlInstalled: true, sqlRunning: true, redisState: 'ok', redisHasCredential: true, mongoState: 'ok', mongoHasCredential: true });
+            if (j.thisPc) {
+              Object.assign(j.thisPc, { installed: true, sqlInstalled: true, sqlRunning: true, redisState: 'ok', redisHasCredential: true, mongoState: 'ok', mongoHasCredential: true });
+              // Match the Recommended capture fields so the recorder cells exercise the record route for tick-only changes.
+              if (j.thisPc.settings) Object.assign(j.thisPc.settings, { intervalSeconds: 15, logPaths: ['C:\\inetpub\\logs\\LogFiles'] });
+            }
             for (const item of j.items ?? []) if (item.name === BOXES[0].name) item.facts = { ...item.facts, sql: { enabled: true, state: 'on', lastOK: '2026-11-27T09:00:00Z' } };
           });
           if (state === 'save refused' || state === 'load refused') {
@@ -64,18 +85,21 @@ for (const size of SIZES) {
             const pop = await openStatusAtWidth(page, BOXES[0].name);
             await openArea(pop, area);
             const panel = pop.locator(`details[data-record-pick="${area}"]`);
-            await panel.locator(':scope > summary').click();
+            await expect(panel).toBeVisible();
+            // The status dialog remembers where the user left this disclosure when reopened.
+            if (await panel.getAttribute('open') === null) await panel.locator(':scope > summary').click();
+            await expect(panel).toHaveJSProperty('open', true);
             if (world.unreadable) {
               await expect(panel.locator('[data-record-retry]')).toBeVisible();
             } else {
               const picker = panel.locator('[data-record-picker]');
               await expect(picker).toBeVisible();
               if (area === 'sql') await picker.locator('[data-figures="counters"] summary').click();
-              const tick = picker.locator(area === 'sql' ? '[data-tick="deadlocksPerSec"]' : '[data-tick]:enabled').first();
+              const tick = picker.locator(`[data-tick="${DRAFT_TICK[area]}"]`);
               await tick.setChecked(!(await tick.isChecked()));
-              await expect(picker.locator('input[value="custom"]')).toBeChecked();
+              await expect(pickerPoint(picker, 'custom')).toBeChecked();
               if (state === 'preset') {
-                await picker.locator(`input[value="${OTHER_POINT[area]}"]`).check();
+                await pickerPoint(picker, OTHER_POINT[area]).check();
                 await expect(picker.locator('[data-picker-undo]')).toBeVisible();
               }
               if (state === 'save refused') {
@@ -93,7 +117,13 @@ for (const size of SIZES) {
           for (const [idx, key] of keys.entries()) {
             await test.step(key, async () => {
               if (reset) {
+                const dirty = await panel.locator('[data-record-bar][data-dirty="1"]').count();
                 await statusClose(page).click();
+                if (dirty) {
+                  await expect(pop.getByText('Save your changes?', { exact: true })).toBeVisible();
+                  await pop.locator('[data-act="ask-discard"]').click();
+                }
+                await expect(pop).toBeHidden();
                 ({ panel, pop, world } = await setup());
                 expect(await tagKeys(panel, true)).toEqual(keys);
                 reset = false;
@@ -115,7 +145,7 @@ for (const size of SIZES) {
                 const judge = pickDestinations[key as PickButton];
                 expect(Object.hasOwn(pickDestinations, key), `unclassified button "${key}"`).toBe(true);
                 await target.click();
-                await judge(panel, world);
+                await judge(panel, world, area);
                 reset = true;
               }
               const after = await snapshot(page, kind);

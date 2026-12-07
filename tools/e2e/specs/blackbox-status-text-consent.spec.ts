@@ -25,7 +25,7 @@ async function openWithText(page: import('@playwright/test').Page) {
 }
 
 test.describe('Query text consent', () => {
-  test('BBTXT-1 Keep it settles the question: the consent block goes and the kept line shows', async ({ page }) => {
+  test('FID-16 BBTXT-1 Keep it settles the question: the consent block goes and the kept line shows', async ({ page }) => {
     const { picker, consent } = await openWithText(page);
     await expect(picker.locator('[data-text-kept]')).toHaveCount(0);
     await consent.locator('[data-act="text-keep"]').click();
@@ -35,7 +35,7 @@ test.describe('Query text consent', () => {
     await expect(picker.locator('[data-text-size]')).toBeVisible();
   });
 
-  test('BBTXT-2 Cancel switches the query text option off: the question and the size choice go', async ({ page }) => {
+  test('FID-16 BBTXT-2 Cancel switches the query text option off: the question and the size choice go', async ({ page }) => {
     const { picker, consent } = await openWithText(page);
     await consent.locator('[data-act="text-cancel"]').click();
     await expect(picker.locator('[data-text-consent]')).toHaveCount(0);

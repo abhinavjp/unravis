@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { matches, sha256, treeHash } from '../prototypes/treehash.mjs';
 const git = (...args) => execFileSync('git', args, { maxBuffer: 128 * 1024 * 1024, stdio: ['ignore','pipe','pipe'] });
+const waiverReason = (body, prefix) => { const l = body.split(/\r?\n/).find(l => l.startsWith(prefix) && /^\s|$/.test(l.slice(prefix.length))); return l === undefined ? undefined : l.slice(prefix.length).trim(); };
 export function check({ base, head, body = '' }) {
   const registry = JSON.parse(readFileSync('docs/prototypes/registry.json'));
   const changed = git('diff', '--name-only', '--no-renames', '-z', `${base}...${head}`).toString().split('\0').filter(Boolean);
@@ -10,10 +11,12 @@ export function check({ base, head, body = '' }) {
   if (!touched.length) { console.log('no approved-prototype screen touched'); return 0; }
   let errors = 0;
   const fix = 'run the gate, review every pair, then node tools/prototypes/attest.mjs --slug <slug> --report-dir <dir>';
+  const specsChanged = changed.some(p => p.startsWith('tools/e2e/specs/'));
+  const specsReason = waiverReason(body, 'specs-unchanged:');
   for (const s of touched) {
-    const lines = body.split(/\r?\n/).filter(l => l.startsWith(`Fidelity-Waiver: ${s.slug}`) && /^\s|$/.test(l.slice(`Fidelity-Waiver: ${s.slug}`.length)));
-    if (lines.length) {
-      const reason = lines[0].slice(`Fidelity-Waiver: ${s.slug}`.length).trim();
+    if (!specsChanged && !specsReason) { console.error(`${s.slug}: the built screen changed but no file under tools/e2e/specs/ did; update the e2e specs, or add a line 'specs-unchanged: <reason>' to the PR body`); errors++; }
+    const reason = waiverReason(body, `Fidelity-Waiver: ${s.slug}`);
+    if (reason !== undefined) {
       if (reason) { console.log(`WARNING: FIDELITY WAIVER for ${s.slug}: ${reason}`); continue; }
       console.error(`${s.slug}: fidelity waiver has no reason; ${fix}`); errors++; continue;
     }
