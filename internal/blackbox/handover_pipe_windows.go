@@ -24,7 +24,10 @@ const (
 	pipeRejectRemoteClients   = 0x00000008
 )
 
-var procDisconnectNamedPipe = windows.NewLazySystemDLL("kernel32.dll").NewProc("DisconnectNamedPipe")
+var (
+	procDisconnectNamedPipe = windows.NewLazySystemDLL("kernel32.dll").NewProc("DisconnectNamedPipe")
+	procClientSessionID     = windows.NewLazySystemDLL("kernel32.dll").NewProc("GetNamedPipeClientSessionId")
+)
 
 // newHandoverPipe makes the pipe. It is listening when this returns, so it exists before the helper is started.
 func newHandoverPipe(nonce string, l HandoverLogin) (HandoverPipe, error) {
@@ -112,7 +115,15 @@ func (p *winHandoverPipe) Serve(ctx context.Context, helperPID uint32) error {
 		return err
 	}
 	l := &winListener{p: p}
-	err = serveHandover(ctx, l, helperPID, sessionOfPID, own, p.nonce, doc, HandoverDeadline)
+	// The client's session is asked of the pipe, not of its process: a helper run under another administrator account cannot be opened
+	// by this (standard) account, so a process lookup would turn the real helper away.
+	clientSession := func(uint32) (uint32, error) {
+		if h := l.handle(); h != 0 {
+			return pipeSessionOf(procClientSessionID, h)
+		}
+		return 0, os.ErrClosed
+	}
+	err = serveHandover(ctx, l, helperPID, clientSession, own, p.nonce, doc, HandoverDeadline)
 	if err == nil {
 		p.mu.Lock()
 		p.sent = true
@@ -133,6 +144,16 @@ func (p *winHandoverPipe) Close() error {
 		return windows.CloseHandle(h)
 	}
 	return nil
+}
+
+// pipeSessionOf asks the pipe which session its other end runs in. A failure is an error, never session 0.
+func pipeSessionOf(proc *windows.LazyProc, h windows.Handle) (uint32, error) {
+	var s uint32
+	r, _, e := proc.Call(uintptr(h), uintptr(unsafe.Pointer(&s))) //nolint:gosec // G103: a local variable, for the duration of this call
+	if r == 0 {
+		return 0, e
+	}
+	return s, nil
 }
 
 func sessionOfPID(pid uint32) (uint32, error) {
@@ -196,14 +217,19 @@ func (l *winListener) Accept(ctx context.Context) (uint32, error) {
 		}
 		var n uint32
 		if gerr := windows.GetOverlappedResult(h, &l.ovl, &n, false); gerr != nil {
+			if errors.Is(gerr, windows.ERROR_NO_DATA) || errors.Is(gerr, windows.ERROR_PIPE_NOT_CONNECTED) {
+				return 0, errHandoverRetry
+			}
 			return 0, gerr
 		}
+	case errors.Is(err, windows.ERROR_NO_DATA), errors.Is(err, windows.ERROR_PIPE_NOT_CONNECTED):
+		return 0, errHandoverRetry
 	default:
 		return 0, err
 	}
 	var pid uint32
 	if err := windows.GetNamedPipeClientProcessId(h, &pid); err != nil {
-		return 0, err
+		return 0, errHandoverRetry
 	}
 	return pid, nil
 }

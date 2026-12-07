@@ -14,6 +14,8 @@ import (
 	"api-audit-explorer/internal/keeperwire"
 )
 
+var procServerSessionID = windows.NewLazySystemDLL("kernel32.dll").NewProc("GetNamedPipeServerSessionId")
+
 // realDialAppPipe opens the app's pipe at identification level (the app may learn who this program is, never act as it) and reports
 // which process serves it and in which Windows session. It does not decide whether that is acceptable: fetchAppPipe does, before
 // anything is sent.
@@ -40,10 +42,11 @@ func realDialAppPipe(ctx context.Context, name string) (appPipeConn, error) {
 		_ = windows.CloseHandle(h)
 		return appPipeConn{}, err
 	}
+	// The server's session is asked of the pipe, not of its process: this (elevated) account may not be allowed to open the app.
 	var session uint32
-	if err := windows.ProcessIdToSessionId(server, &session); err != nil {
+	if r, _, e := procServerSessionID.Call(uintptr(h), uintptr(unsafe.Pointer(&session))); r == 0 { //nolint:gosec // G103: a local variable, for the duration of this call
 		_ = windows.CloseHandle(h)
-		return appPipeConn{}, err
+		return appPipeConn{}, e
 	}
 	c, err := keeperwire.NewPipeConn(h, false)
 	if err != nil {
@@ -79,5 +82,24 @@ func realOwnParent() (parent, session uint32, err error) {
 	if err := windows.ProcessIdToSessionId(self, &session); err != nil {
 		return 0, 0, err
 	}
+	if !parentOlderThanSelf(parent) {
+		return 0, 0, errors.New("the parent process id belongs to a newer process")
+	}
 	return parent, session, nil
+}
+
+// parentOlderThanSelf guards against a reused process id: the parent that started this program must have been created before it. When the
+// parent cannot be opened (this account may not be allowed to) the check cannot be made and is skipped; the pipe's own server process id and
+// session are still checked, and the login still only goes to the pinned address on this PC.
+func parentOlderThanSelf(parent uint32) bool {
+	ph, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, parent)
+	if err != nil {
+		return true
+	}
+	defer func() { _ = windows.CloseHandle(ph) }()
+	var cp, ep, kp, up, cs, es, ks, us windows.Filetime
+	if windows.GetProcessTimes(ph, &cp, &ep, &kp, &up) != nil || windows.GetProcessTimes(windows.CurrentProcess(), &cs, &es, &ks, &us) != nil {
+		return true
+	}
+	return cp.Nanoseconds() <= cs.Nanoseconds()
 }

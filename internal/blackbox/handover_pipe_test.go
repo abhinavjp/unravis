@@ -20,6 +20,7 @@ const (
 
 // fakeClient is one program that connects to the fake pipe: its process id and the conn the app would serve it on.
 type fakeClient struct {
+	came bool // a client that connected and left: Accept answers errHandoverRetry for it
 	pid  uint32
 	conn net.Conn // the app's end
 }
@@ -43,6 +44,9 @@ func (l *fakeHandoverListener) Accept(ctx context.Context) (uint32, error) {
 	l.cur = l.clients[l.next]
 	l.next++
 	l.mu.Unlock()
+	if l.cur.came {
+		return 0, errHandoverRetry
+	}
 	return l.cur.pid, nil
 }
 
@@ -335,5 +339,21 @@ func TestHandoverFailedHasWordsAndTheKeeperArgsAreUnchanged(t *testing.T) {
 	got := HelperArgs(HelperRequest{Op: OpSetRedisPassword, RedisHandoverID: mongoTestID, RedisHandoverPipe: mongoTestPipe}, "")
 	if !slices.Equal(got, []string{"set-redis-password", "--json", "--secret-handover", mongoTestID, "--keeper-pipe", mongoTestPipe}) {
 		t.Errorf("keeper args changed: %q", got)
+	}
+}
+
+func TestServeHandoverKeepsWaitingWhenAClientConnectsAndLeaves(t *testing.T) {
+	// A same-user or administrator program that connects and closes at once must not end the hand-over.
+	appEnd, helperEnd := net.Pipe()
+	l := &fakeHandoverListener{clients: []fakeClient{{came: true}, {came: true}, {pid: 4242, conn: appEnd}}}
+	got := helperSide(helperEnd, hoTestNonce+"\n")
+	if err := serveHandover(t.Context(), l, 4242, sameSession, 1, hoTestNonce, hoDoc(t), 5*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(<-got, hoTestSecret) {
+		t.Error("the right program got nothing after the visitors left")
+	}
+	if l.rejected != 2 {
+		t.Errorf("rejected %d, want the two visitors dropped", l.rejected)
 	}
 }

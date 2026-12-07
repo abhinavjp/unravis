@@ -132,6 +132,10 @@ type handoverConn interface {
 	SetDeadline(time.Time) error
 }
 
+// errHandoverRetry marks an accept that failed for one client only (it connected and left, or its process id could not be read): that
+// client is dropped and the wait goes on, so a same-user or administrator process cannot end the hand-over by connecting and leaving.
+var errHandoverRetry = errors.New("a client came and went")
+
 var (
 	errHandoverNonce = errors.New("the program that connected did not say the right word")
 	errHandoverTimed = errors.New("the Blackbox program did not take the login in time")
@@ -144,6 +148,15 @@ func serveHandover(ctx context.Context, l handoverListener, wantPID uint32, sess
 	defer func() { _ = l.Close() }()
 	for {
 		pid, err := l.Accept(ctx)
+		if errors.Is(err, errHandoverRetry) {
+			l.Reject()
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(20 * time.Millisecond):
+			}
+			continue
+		}
 		if err != nil {
 			return err
 		}

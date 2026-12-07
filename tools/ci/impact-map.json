@@ -1042,6 +1042,9 @@
    "bb-wave2.spec.ts": [
     "blackbox"
    ],
+   "bb-windows-approval.spec.ts": [
+    "blackbox"
+   ],
    "blackbox.spec.ts": [
     "blackbox",
     "servers",
