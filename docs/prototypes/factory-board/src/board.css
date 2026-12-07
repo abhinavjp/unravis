@@ -423,3 +423,6 @@ button.jrow:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
 .verdict .todo{grid-column:2/-1;display:flex;flex-direction:column;gap:6px;margin-top:8px}
 .verdict .todo p{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:0;font-size:14px}
 .tabpanel-hint{color:var(--muted)}
+
+.vital.static{cursor:default}.vital.static:hover{background:none}
+.drawer .foot.col{flex-direction:column;align-items:stretch}.lblbtn{display:flex;gap:12px;align-items:center;justify-content:space-between;font-size:14px}

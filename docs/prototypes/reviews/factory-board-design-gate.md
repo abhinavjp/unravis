@@ -72,3 +72,7 @@ Open: none before the goldfish round.
 ### Run 5 after goldfish round 1 and SPEC rev 2
 
 Precheck: 0 FAIL, 46 clicks none dead, first screen 120 words. Contrast own script: 0 violations (all previews, all tabs, panels). Fixes and triage: `factory-board-v3-r1.md`. Impeccable and AI Slop read-through unchanged; the new "what you can do" lines under a degraded verdict are plain text with one filled button each; the pause icon replaces a green tick so no colour contradicts a word. Round 2 follows (trigger fired).
+
+### Run 5 final (after goldfish round 2)
+
+Precheck: 0 FAIL, 44 clicks none dead, no console errors, first screen 120 words. Contrast own script: 0 violations (every preview state, every tab, panels). Round 2 findings and triage: `factory-board-v3-r2.md`. Stop rule reached: no third round. Open items are listed at the end of that file.
