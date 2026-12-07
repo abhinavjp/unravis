@@ -28,6 +28,8 @@ const configUsage = `usage:
   unravis-blackbox config set sql.profile standard|everything|deep [--json]
   unravis-blackbox config set sql.extras add|remove <check-id> [--json]
   unravis-blackbox config set sql.queryText on|off [--json]
+  unravis-blackbox config set keep.days <1-365> [--json]        (example: config set keep.days 30)
+  unravis-blackbox config set keep.maxGB <0.1-10000> [--json]   (example: config set keep.maxGB 3)
   unravis-blackbox config validate <file> [--json]
   unravis-blackbox config history [--json]
   unravis-blackbox config rollback [--json]`
@@ -77,6 +79,9 @@ func parseSetArgs(words []string, every string) (blackbox.ChangeOp, error) {
 	if len(words) >= 1 && (words[0] == "sql.profile" || words[0] == "sql.queryText" || words[0] == "sql.extras") {
 		return parseSQLSetArgs(words, every)
 	}
+	if len(words) >= 1 && strings.HasPrefix(words[0], "keep.") {
+		return parseKeepArgs(words, every)
+	}
 	if len(words) >= 1 && words[0] == "counters.extra" {
 		if len(words) != 3 || every != "" {
 			return op, fmt.Errorf("usage: config set counters.extra add|remove \"<counter path>\"")
@@ -112,20 +117,81 @@ func parseSetArgs(words []string, every string) (blackbox.ChangeOp, error) {
 	return op, nil
 }
 
+// parseKeepArgs turns "config set keep.days <1-365>" or "config set keep.maxGB <0.1-10000>" into one ChangeOp (decision D8).
+// The value is digits only, and for maxGB one point: no sign, no exponent, no NaN. The range is checked here and again by Validate.
+func parseKeepArgs(words []string, every string) (blackbox.ChangeOp, error) {
+	var op blackbox.ChangeOp
+	switch {
+	case len(words) != 2 || every != "":
+		return op, fmt.Errorf("usage: config set keep.days <1-365> or keep.maxGB <0.1-10000>")
+	case words[0] == "keep.days":
+		n, ok := digitsOnly(words[1], 3)
+		if !ok || n < 1 || n > 365 {
+			return op, fmt.Errorf("keep.days must be a whole number from 1 to 365")
+		}
+		return blackbox.ChangeOp{Verb: blackbox.OpKeepDays, KeepDays: int(n)}, nil
+	case words[0] == "keep.maxGB":
+		v := words[1]
+		whole, frac, _ := strings.Cut(v, ".")
+		if len(v) > 12 || strings.Count(v, ".") > 1 || (strings.Contains(v, ".") && frac == "") ||
+			whole == "" || strings.Trim(whole+frac, "0123456789") != "" {
+			return op, fmt.Errorf("keep.maxGB must be a number from 0.1 to 10000, such as 3 or 3.5")
+		}
+		g, err := strconv.ParseFloat(v, 64)
+		if err != nil || g < 0.1 || g > 10000 {
+			return op, fmt.Errorf("keep.maxGB must be a number from 0.1 to 10000, such as 3 or 3.5")
+		}
+		return blackbox.ChangeOp{Verb: blackbox.OpKeepMaxGB, MaxGB: g}, nil
+	}
+	return op, fmt.Errorf("that setting cannot be changed with config set")
+}
+
+// digitsOnly reads 1 to maxLen ASCII digits and nothing else.
+func digitsOnly(v string, maxLen int) (int64, bool) {
+	if v == "" || len(v) > maxLen || strings.Trim(v, "0123456789") != "" {
+		return 0, false
+	}
+	n, err := strconv.ParseInt(v, 10, 64)
+	return n, err == nil
+}
+
+// keepDaysNote is added to the answer of keep.days. It uses the new value only, never a path.
+func keepDaysNote(maxGB float64) string {
+	g := blackbox.FormatGB(maxGB)
+	return "History is also capped at " + g + " GB; if that fills first, the oldest hours go first. " +
+		"Check with `unravis blackbox coverage` (retention.limitedBy)."
+}
+
 // changesSQLService is true for the changes the SQL service reads at its start: the probe settings and every sql.* key.
-func changesSQLService(verb string) bool {
-	switch verb {
+func changesSQLService(op blackbox.ChangeOp) bool {
+	switch op.Verb {
 	case blackbox.OpSQLProfile, blackbox.OpSQLQueryText, blackbox.OpSQLExtraAdd, blackbox.OpSQLExtraRemove:
 		return true
+	case blackbox.OpCollector:
+		return strings.HasPrefix(op.ID, "sql.")
 	}
-	return strings.HasPrefix(verb, "probe-")
+	return strings.HasPrefix(op.Verb, "probe-")
 }
 
 // sqlShowText is the SQL lines of `config show`: the profile, the extra checks and whether query text is kept.
 func sqlShowText(cfg blackbox.Config) string {
-	extras := "none"
+	extras, extrasKey := "none", "sql.extras"
 	if cfg.SQL != nil && len(cfg.SQL.Extras) > 0 {
 		extras = strings.Join(cfg.SQL.Extras, ", ")
+	}
+	if cfg.SQL != nil && cfg.SQL.Checks != nil { // an explicit list replaces the profile's extras
+		extrasKey, extras = "sql.checks", "none"
+		if len(cfg.SQL.Checks) > 0 {
+			extras = strings.Join(cfg.SQL.Checks, ", ")
+		}
+	}
+	counters := ""
+	if fields, restricted := cfg.SQLHostCounterFields(); restricted {
+		list := "none"
+		if len(fields) > 0 {
+			list = strings.Join(fields, ", ")
+		}
+		counters = "  sql.hostCounters " + list + "\n"
 	}
 	text := "off"
 	if on, _ := cfg.SQLQueryText(); on {
@@ -138,7 +204,7 @@ func sqlShowText(cfg blackbox.Config) string {
 	if cfg.Probe.Instance != "" {
 		instance = cfg.Probe.Instance
 	}
-	return fmt.Sprintf("  sql.profile %s, sql.extras %s, sql.queryText %s\n", cfg.SQLProfileName(), extras, text) +
+	return fmt.Sprintf("  sql.profile %s, %s %s, sql.queryText %s\n", cfg.SQLProfileName(), extrasKey, extras, text) + counters +
 		fmt.Sprintf("  sql.connect port %s, instance %s, server certificate pin %s, CA certificate %s\n",
 			port, instance, yesNoWord(cfg.Probe.ServerCertificate != ""), yesNoWord(cfg.Probe.Certificate != ""))
 }
@@ -276,6 +342,19 @@ func parseProbeArgs(words []string, every string) (blackbox.ChangeOp, error) {
 // clear the auto-off latch. A stopped or uninstalled service reads the settings at its next start. The returned note
 // reports the restart outcome for the already saved and audited change.
 func restartSQLAfterSettingChange(d deps, configPath string) (restarted bool, note string) {
+	restarted, note = restartSQLRunning(d, configPath)
+	// Query text that is now off is deleted whether or not the SQL service runs, so a stopped or latched service never leaves it on disk.
+	if abs, aerr := filepath.Abs(configPath); aerr == nil {
+		if cfg, lerr := loadInstalledConfig(abs); lerr == nil {
+			if on, _ := cfg.SQLQueryText(); !on && blackbox.PurgeSQLQueryText(blackbox.SQLDataDir(cfg.Folder)) != nil {
+				note = strings.TrimSpace(note + " " + blackbox.SQLTextNotDeleted)
+			}
+		}
+	}
+	return restarted, note
+}
+
+func restartSQLRunning(d deps, configPath string) (restarted bool, note string) {
 	if d.sqlMgr == nil || d.sqlMgr.Svc == nil {
 		return false, "The SQL service was not restarted. Run enable-sql to use the new setting."
 	}
@@ -308,6 +387,9 @@ func probeReachDiffers(a, b blackbox.Probe) bool {
 	return a.Port != b.Port || a.Instance != b.Instance || a.ServerCertificate != b.ServerCertificate
 }
 
+// listDiffers compares two optional lists: absent (nil) and empty are different settings, because none ticked is not the same as not chosen.
+func listDiffers(a, b []string) bool { return (a == nil) != (b == nil) || !slices.Equal(a, b) }
+
 // sqlSettingsDiffer compares SQL blocks using the effective profile and zero defaults for an absent block.
 func sqlSettingsDiffer(a, b *blackbox.SQLSettings) bool {
 	var zero blackbox.SQLSettings
@@ -318,5 +400,6 @@ func sqlSettingsDiffer(a, b *blackbox.SQLSettings) bool {
 		b = &zero
 	}
 	return (blackbox.Config{SQL: a}).SQLProfileName() != (blackbox.Config{SQL: b}).SQLProfileName() || a.QueryText != b.QueryText ||
-		a.QueryTextMaxChars != b.QueryTextMaxChars || !slices.Equal(a.Extras, b.Extras)
+		a.QueryTextMaxChars != b.QueryTextMaxChars || !slices.Equal(a.Extras, b.Extras) ||
+		listDiffers(a.Checks, b.Checks) || listDiffers(a.HostCounters, b.HostCounters)
 }

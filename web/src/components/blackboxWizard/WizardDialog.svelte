@@ -25,6 +25,7 @@
     onPrimary,
     enterNeedsButton = false,
     fixedHeight = false,
+    fixEditor = undefined,
     flat = false,
     header,
     rail,
@@ -38,6 +39,7 @@
     labels: Labels;
     onLeave: () => void;       // after the owner confirms Leave, or at once when finished
     onPrimary: () => void;     // Enter, when it is allowed
+    fixEditor?: string;        // set by the fix buttons of the Check box: marks this dialog as the editor of that database (data-fix-editor)
     fixedHeight?: boolean;     // true for the Place wizard: one height for every step, so the buttons stay where the pointer is
     enterNeedsButton?: boolean; // true on the step whose primary button really does the work: Enter then acts only on that button itself
     flat?: boolean;            // opt-in (Redis connect): no corner close, the rail row is not shown (the header carries the steps), wider, the prototype's paddings
@@ -208,8 +210,14 @@
     else askLeave();
   }
 
+  // A drawer stacked on top of this pop-up (a fix editor, see stackHost.ts) is the top layer: Esc belongs to it, never to this pop-up.
+  // Focus is pulled into it, so the next Esc is the drawer's own. The event stops here: the drawers around this pop-up must not take it.
+  const stackedDrawer = (): HTMLElement | null => dialog?.querySelector<HTMLElement>('.connections-drawer.stacked') ?? null;
+  const stackedOpen = (): boolean => stackedDrawer() !== null;
+
   function onCancel(event: Event): void {
     event.preventDefault();
+    if (stackedOpen()) return;
     if (event.timeStamp - lastEscape < 80) return;
     lastEscape = event.timeStamp;
     handleLeaveRequest();
@@ -226,6 +234,7 @@
   function onKey(event: KeyboardEvent): void {
     if (event.key === 'Escape') {
       event.preventDefault();
+      if (stackedOpen()) { event.stopPropagation(); if (!stackedDrawer()?.contains(document.activeElement)) stackedDrawer()?.focus(); return; }
       event.stopPropagation();
       if (event.timeStamp - lastEscape < 80) return;
       lastEscape = event.timeStamp;
@@ -257,7 +266,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<dialog class="pop" class:fixed={fixedHeight} class:flat bind:this={dialog} aria-labelledby={titleId} oncancel={onCancel} onclose={onClose} onkeydown={onKey}>
+<dialog class="pop" class:fixed={fixedHeight} class:flat data-fix-editor={fixEditor} bind:this={dialog} aria-labelledby={titleId} oncancel={onCancel} onclose={onClose} onkeydown={onKey}>
   <div class="frame">
     <div class="shell" inert={leaving} bind:this={shell} tabindex="-1">
       {#if !flat}<button type="button" class="x" aria-label={labels.close} onclick={handleLeaveRequest}>&times;</button>{/if}

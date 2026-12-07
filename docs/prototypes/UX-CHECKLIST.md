@@ -9,6 +9,8 @@ Test it by looking at the screen with the explanations hidden: cover the title, 
 - [ ] In a failed or blocked state the next action is about the failure (see the error, retry, fix), not generic.
 - [ ] In a finished, all-green state the screen says it is finished and what comes after (or that nothing is needed).
 - [ ] [auto] Nothing that looks clickable does nothing. [ ] Nothing important is reachable only by guessing.
+- [ ] **Flow continuity** (owner finding 2026-12-04): after any save, connect or change, the very next screen shows what happens next and lets the person finish right there, without going back to a list or card screen. Count the clicks: from "Saved" to the next choice is 0 extra clicks, to finished is 1. First-time setup of any area includes its next choice (for Blackbox: what to record) as the step after connect, with the recommended answer already picked and one click to accept.
+- [ ] **No dead ends, whole connection** (owner finding 2026-12-04): every failed, refused or no-answer state of a connection (SQL, Redis, MongoDB, any new one) shows the targeted fix AND "Change the whole connection" (same words, same place), opens the full form in the same pop-up, and carries the line "This could also be the wrong address or port." Every state of every card has a way forward (fix, whole connection, check, help, or a plain "nothing to do"), and Back lands on the card. A Playwright sweep over all cards and states proves it.
 
 ## State shown in place
 - [ ] The state (passed, failed, running, waiting) is shown where I am looking, with words and an icon shape, not color alone.
@@ -70,3 +72,5 @@ Test it by looking at the screen with the explanations hidden: cover the title, 
 ## After the real UI is built
 
 - [ ] Prototype and build compared in the same state (see PIPELINE.md step 9); every difference has a reason; the build was fixed, not the prototype.
+
+- [ ] **BUILD-FIDELITY GATE (PIPELINE.md step 13).** Every flow, hidden area and expandable area of the approved prototype was enumerated (`fidelity-gate.mjs --enumerate-only`, no uncovered control), run on the built app with a screenshot and a pass/fail per state, and the builder opened every screenshot pair, wrote a verdict, fixed and re-ran to zero unexplained differences BEFORE the owner was shown the build. A "Deviations" line that explains a missing or extra block is not a pass.

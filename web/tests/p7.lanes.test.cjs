@@ -107,11 +107,11 @@ test('connection rows say Not tested until a test ran, and never hold a password
   assert.equal(lanes.mongoRow({ id: 'm', label: 'prod-mongo', uri: 'x', username: 'u', hasCredentials: true }).password, 'saved');
 });
 
-test('the 20th connection can be saved and the 21st cannot', () => {
-  assert.equal(lanes.CONNECTION_LIMIT, 20);
-  assert.equal(lanes.canSaveAnother(19), true);
-  assert.equal(lanes.canSaveAnother(20), false);
-  assert.equal(lanes.canSaveAnother(25), false);
+test('the 40th connection can be saved and the 41st cannot', () => {
+  assert.equal(lanes.CONNECTION_LIMIT, 40);
+  assert.equal(lanes.canSaveAnother(39), true);
+  assert.equal(lanes.canSaveAnother(40), false);
+  assert.equal(lanes.canSaveAnother(45), false);
 });
 
 test('UTC windows are read strictly', () => {

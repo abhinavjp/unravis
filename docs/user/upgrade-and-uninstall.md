@@ -6,18 +6,19 @@ The same `unravis-setup.exe` upgrades, repairs and removes Unravis. Run a newer 
 
 ## Checking for a newer version
 
-Unravis checks for a new version by itself, every 30 minutes by default. You can change how often, or switch it off, in **Glossary** (the help panel), section **Updates**. You can also press **Check for updates** there at any time. The check reads a small signed file from github.com (`abhinavjp/unravis`, release `update-feed`). Unravis ignores the answer unless the signature is valid. The check sends nothing about you or your cases, and it never installs anything by itself. A development build never checks.
+To see which version you have, and whether a newer one exists, open the Updates panel. Click the version label in the top bar (for example **rc.79**). On a narrow window, click **More**, then **Updates**. The panel opens on the right.
 
-There are four answers:
+Press **Check for updates** to ask the update server at any time. Unravis also asks by itself, every 30 minutes by default. To change how often, or to switch it off, use **Automatic updates** in the same panel.
 
-- **You are on the latest version (v1.2.0).** Nothing to do.
-- **Version 1.3.0 is available. You have version 1.2.0.** A link, **Open the release page**, opens the release on GitHub.
-- **Could not check for updates. Check your connection and try again later.** This also shows when you are offline or GitHub has rate-limited the check.
-- **This is a development build, so there is nothing to compare.** Development builds do not check for updates.
+The check reads a small signed file from github.com (`abhinavjp/unravis`, release `update-feed`). Unravis ignores the answer unless the signature is valid.
 
-Unravis makes no background calls. The check runs only when you press the button.
+You can see three answers:
 
-Installing a newer version is still your step. Download the installer from the release page, check it against `SHA256SUMS.txt` from the same release, and run it. It upgrades in place.
+- **Unravis is up to date.** Nothing to do. It may add that a newer version is on hold, and say why.
+- **An update is available.** A button lets you update. The steps after **Update now** are described in the update guide (to be added).
+- **Could not check.** This shows when you are offline. Check your connection and try again later.
+
+If you install by hand with the installer, check it against `SHA256SUMS.txt` from the same release before you run it. It upgrades in place.
 
 ## Upgrade
 

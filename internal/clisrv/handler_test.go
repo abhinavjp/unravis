@@ -95,6 +95,171 @@ func TestHello(t *testing.T) {
 	}
 }
 
+// The four Blackbox reads run the tools of the MCP bridge, with the arguments as they came and no others.
+func TestBlackboxReadsRunTheMCPTools(t *testing.T) {
+	var tools []string
+	var seen []string
+	h := newHandler(fakeBackend{func(_ context.Context, tool string, args json.RawMessage) (any, *clicore.Error) {
+		tools, seen = append(tools, tool), append(seen, string(args))
+		return map[string]any{"items": []any{}}, nil
+	}})
+	for _, tc := range []struct{ op, tool, args string }{
+		{"blackbox.status", "blackbox_get_status", `{"id":"bb-0123456789abcdef01234567"}`},
+		{"blackbox.series", "blackbox_get_series", `{"id":"bb-0123456789abcdef01234567","groups":["host"]}`},
+		{"blackbox.events", "blackbox_get_events", `{"id":"bb-0123456789abcdef01234567"}`},
+		{"blackbox.coverage", "blackbox_get_coverage", `{"host":"UK-WEB-01"}`},
+	} {
+		if r := op(t, h, tc.op, tc.args); !r.OK {
+			t.Fatalf("%s: %+v", tc.op, r)
+		}
+	}
+	if got := strings.Join(tools, ","); got != "blackbox_get_status,blackbox_get_series,blackbox_get_events,blackbox_get_coverage" {
+		t.Errorf("tools %s", got)
+	}
+	if seen[1] != `{"id":"bb-0123456789abcdef01234567","groups":["host"]}` {
+		t.Errorf("args were changed: %s", seen[1])
+	}
+	// a failure of the tool is the failure of the op, with its code
+	h = newHandler(fakeBackend{func(context.Context, string, json.RawMessage) (any, *clicore.Error) {
+		return nil, clicore.NewError(clicore.CodeOwnerBusy, "too many Blackbox calls this minute", "")
+	}})
+	if r := op(t, h, "blackbox.status", ""); r.OK || r.Error.Code != "OWNER_BUSY" {
+		t.Errorf("%+v", r)
+	}
+}
+
+// BBCK-7: the catalog, the record read and the plan run the tools blackbox_list_items, blackbox_get_record and blackbox_set_record, with the
+// arguments as given. The plan operation runs the tool that only plans.
+func TestBBCK7RecordOpsRunTheMCPTools(t *testing.T) {
+	var tools, seen []string
+	h := newHandler(fakeBackend{func(_ context.Context, tool string, args json.RawMessage) (any, *clicore.Error) {
+		tools, seen = append(tools, tool), append(seen, string(args))
+		return map[string]any{"areas": []any{}}, nil
+	}})
+	plan := `{"area":"sql","startingPoint":"standard","tick":["tempdb"],"untick":["locks"]}`
+	for _, tc := range []struct{ op, args string }{
+		{"blackbox.items", `{"area":"sql"}`},
+		{"blackbox.record.get", `{"area":"sql"}`},
+		{"blackbox.record.plan", plan},
+	} {
+		if r := op(t, h, tc.op, tc.args); !r.OK {
+			t.Fatalf("%s: %+v", tc.op, r)
+		}
+	}
+	if got := strings.Join(tools, ","); got != "blackbox_list_items,blackbox_get_record,blackbox_set_record" {
+		t.Errorf("tools %s", got)
+	}
+	if seen[2] != plan {
+		t.Errorf("args were changed: %s", seen[2])
+	}
+	// the saving of a change is window-only: its operation is refused, whatever the tool says
+	called := false
+	h = newHandler(fakeBackend{func(context.Context, string, json.RawMessage) (any, *clicore.Error) {
+		called = true
+		return map[string]any{}, nil
+	}})
+	if r := op(t, h, "blackbox.record.set", `{"area":"sql"}`); r.OK || r.Error.Code != "PERMISSION_DENIED" || called {
+		t.Errorf("%+v called=%v", r, called)
+	}
+}
+
+// BBCK-8: the fix script, the check of a saved connection, the saved connections and the plan of forgetting one run the tools
+// blackbox_get_fix_script, blackbox_check_connection, connections_list and connections_forget, with the arguments as given. Saving a
+// connection takes a password, so its operation is refused whatever a tool says (BBRS-3).
+func TestBBCK8ConnectionOpsRunTheMCPTools(t *testing.T) {
+	var tools, seen []string
+	h := newHandler(fakeBackend{func(_ context.Context, tool string, args json.RawMessage) (any, *clicore.Error) {
+		tools, seen = append(tools, tool), append(seen, string(args))
+		return map[string]any{"connections": []any{}}, nil
+	}})
+	for _, tc := range []struct{ op, args string }{
+		{"blackbox.fixscript", `{"kind":"sql","why":"grant"}`},
+		{"blackbox.check.saved", `{"kind":"redis","connection":"cache one"}`},
+		{"connections.list", `{"kind":"mongo"}`},
+		{"connections.forget.plan", `{"kind":"sql","connection":"old"}`},
+	} {
+		if r := op(t, h, tc.op, tc.args); !r.OK {
+			t.Fatalf("%s: %+v", tc.op, r)
+		}
+	}
+	if got := strings.Join(tools, ","); got != "blackbox_get_fix_script,blackbox_check_connection,connections_list,connections_forget" {
+		t.Errorf("tools %s", got)
+	}
+	if seen[1] != `{"kind":"redis","connection":"cache one"}` {
+		t.Errorf("args were changed: %s", seen[1])
+	}
+	called := false
+	h = newHandler(fakeBackend{func(context.Context, string, json.RawMessage) (any, *clicore.Error) {
+		called = true
+		return map[string]any{}, nil
+	}})
+	if r := op(t, h, "connections.save", `{"kind":"sql"}`); r.OK || r.Error.Code != "PERMISSION_DENIED" || called {
+		t.Errorf("%+v called=%v", r, called)
+	}
+}
+
+// BL-952: the three Servers reads run the tools servers_list, servers_browse and servers_plan, with the arguments as given, and a failure
+// of the tool is the failure of the operation, with its code.
+func TestServersReadsRunTheMCPTools(t *testing.T) {
+	var tools, seen []string
+	h := newHandler(fakeBackend{func(_ context.Context, tool string, args json.RawMessage) (any, *clicore.Error) {
+		tools, seen = append(tools, tool), append(seen, string(args))
+		return map[string]any{"items": []any{}}, nil
+	}})
+	for _, tc := range []struct{ op, tool, args string }{
+		{"servers.list", "servers_list", ``},
+		{"servers.browse", "servers_browse", `{"id":"srv-0123456789abcdef01234567","dir":"/var/log"}`},                          // winok: opaque text for a fake route
+		{"servers.plan", "servers_plan", `{"id":"srv-0123456789abcdef01234567","kind":"iis","dir":"D:\\Logs","sinceHours":24}`}, // winok: opaque text for a fake route
+	} {
+		if r := op(t, h, tc.op, tc.args); !r.OK {
+			t.Fatalf("%s: %+v", tc.op, r)
+		}
+	}
+	if got := strings.Join(tools, ","); got != "servers_list,servers_browse,servers_plan" {
+		t.Errorf("tools %s", got)
+	}
+	if seen[2] != `{"id":"srv-0123456789abcdef01234567","kind":"iis","dir":"D:\\Logs","sinceHours":24}` { // winok: opaque text for a fake route
+		t.Errorf("args were changed: %s", seen[2])
+	}
+	for _, code := range []clicore.Code{clicore.CodeOwnerBusy, clicore.CodeUpstreamUnavailable, clicore.CodeNotFound} {
+		h = newHandler(fakeBackend{func(context.Context, string, json.RawMessage) (any, *clicore.Error) {
+			return nil, clicore.NewError(code, "a fixed text", "")
+		}})
+		if r := op(t, h, "servers.browse", `{"id":"srv-0123456789abcdef01234567","dir":"/x"}`); r.OK || r.Error.Code != string(code) {
+			t.Errorf("%s: %+v", code, r)
+		}
+	}
+}
+
+// BL-952: a request that names no deadline gets 90 seconds for servers.browse and servers.plan (they ask a server itself, and the
+// dashboard route allows that long), and the usual 30 for servers.list. A deadline the request names is kept as it is.
+func TestServersLiveReadsGetNinetySecondsWhenNoDeadlineIsNamed(t *testing.T) {
+	left := map[string]time.Duration{}
+	var tool2op = map[string]string{"servers_list": "servers.list", "servers_browse": "servers.browse", "servers_plan": "servers.plan"}
+	h := newHandler(fakeBackend{func(ctx context.Context, tool string, _ json.RawMessage) (any, *clicore.Error) {
+		dl, ok := ctx.Deadline()
+		if !ok {
+			t.Errorf("%s: no deadline", tool)
+		}
+		left[tool2op[tool]] = time.Until(dl)
+		return map[string]any{}, nil
+	}})
+	for _, name := range []string{"servers.list", "servers.browse", "servers.plan"} {
+		if r := op(t, h, name, `{"id":"srv-0123456789abcdef01234567","dir":"/x","kind":"iis"}`); !r.OK {
+			t.Fatalf("%s: %+v", name, r)
+		}
+	}
+	for name, want := range map[string]time.Duration{"servers.list": 30 * time.Second, "servers.browse": 90 * time.Second, "servers.plan": 90 * time.Second} {
+		if got := left[name]; got > want || got < want-20*time.Second {
+			t.Errorf("%s: %v left, want about %v", name, got, want)
+		}
+	}
+	r := post(t, h, "/cli/v1/op", `{"op":"servers.browse","args":{"id":"srv-0123456789abcdef01234567","dir":"/x"},"requestId":"`+rid+`","deadlineMs":45000}`)
+	if !r.OK || left["servers.browse"] > 45*time.Second || left["servers.browse"] < 25*time.Second {
+		t.Errorf("a named deadline: %+v, %v left", r, left["servers.browse"])
+	}
+}
+
 // Deny by default: every row of the matrix that the human command line may not run is refused with PERMISSION_DENIED before any
 // handler runs, and an operation with no row does not exist.
 func TestGateIsTheMatrix(t *testing.T) {
@@ -122,6 +287,11 @@ func TestGateIsTheMatrix(t *testing.T) {
 			if r.OK || called {
 				t.Errorf("%s: %+v", row.Op, r)
 			}
+		case blackboxTools[row.Op] != "" || serversTools[row.Op] != "":
+			// the three Blackbox reads run the tool the table names (TestBlackboxReadsRunTheMCPTools checks which)
+			if !r.OK || !called {
+				t.Errorf("%s: %+v called=%v", row.Op, r, called)
+			}
 		case row.Tool != "" || row.Op == "app.status":
 			if !r.OK {
 				t.Errorf("%s: %+v", row.Op, r)
@@ -133,6 +303,11 @@ func TestGateIsTheMatrix(t *testing.T) {
 				want = "INVALID_ARGUMENT"
 			}
 			if r.OK || r.Error.Code != want {
+				t.Errorf("%s: %+v", row.Op, r)
+			}
+		case row.Op == "sources.import":
+			// built (R6): an empty list is a usage error before any write path is looked at
+			if r.OK || r.Error.Code != "INVALID_ARGUMENT" {
 				t.Errorf("%s: %+v", row.Op, r)
 			}
 		case row.Op == "code.types" || row.Op == "code.run":
@@ -572,5 +747,35 @@ func TestAppStopOnlyHeadless(t *testing.T) {
 	}
 	if r := op(t, stopHandler("headless", nil), "app.stop", ""); r.OK || r.Error.Code != "ENDPOINT_UNAVAILABLE" {
 		t.Errorf("no stop: %+v", r)
+	}
+}
+
+// FID-22: the disk reads run the tools blackbox_get_disks and blackbox_plan_disks, with the arguments as given. The saving of a choice is
+// window-only: its operation is refused, whatever the tool says.
+func TestFID22DisksOpsRunTheMCPTools(t *testing.T) {
+	var tools, seen []string
+	h := newHandler(fakeBackend{func(_ context.Context, tool string, args json.RawMessage) (any, *clicore.Error) {
+		tools, seen = append(tools, tool), append(seen, string(args))
+		return map[string]any{}, nil
+	}})
+	plan := `{"mode":"selected","letters":["E"],"shares":["\\\\fileserver\\backups"],"check":true}`
+	for _, tc := range []struct{ op, args string }{{"blackbox.disks.get", `{}`}, {"blackbox.disks.plan", plan}} {
+		if r := op(t, h, tc.op, tc.args); !r.OK {
+			t.Fatalf("%s: %+v", tc.op, r)
+		}
+	}
+	if got := strings.Join(tools, ","); got != "blackbox_get_disks,blackbox_plan_disks" {
+		t.Errorf("tools %s", got)
+	}
+	if seen[1] != plan {
+		t.Errorf("args were changed: %s", seen[1])
+	}
+	called := false
+	h = newHandler(fakeBackend{func(context.Context, string, json.RawMessage) (any, *clicore.Error) {
+		called = true
+		return map[string]any{}, nil
+	}})
+	if r := op(t, h, "blackbox.disks.set", plan); r.OK || r.Error.Code != "PERMISSION_DENIED" || called {
+		t.Errorf("%+v called=%v", r, called)
 	}
 }

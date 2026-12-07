@@ -35,6 +35,14 @@ function walkTo(s, id) {
   return cur;
 }
 
+// The pickers change the wizard through pickReduce and withWizardSelection, the same two calls the screens make.
+const fs = require('node:fs');
+const path = require('node:path');
+const P = loadTypeScript('src/lib/blackboxPicker.ts');
+const catalog = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', '..', 'internal', 'blackbox', 'items', 'catalog.json'), 'utf8'));
+const pick = (s, area, action) => w.withWizardSelection(catalog, s, area, P.pickReduce(catalog, area, w.wizardSelection(catalog, s, area), action).selection);
+const start = (s, area, id) => pick(s, area, { type: 'start', id });
+
 /* ------------------------------------------------------------------ the step list */
 
 test('the step list is 7 steps; the SQL step and the Redis step each add one (S-02, B-01)', () => {
@@ -271,12 +279,12 @@ test('presets are worked out from the three record switches (B-03)', () => {
   assert.equal(w.presetOf(bb.defaultSettings().record, w.initialState().collectorRows), 'recommended');
 });
 
-test('applyPreset sets the switches, and changing any one switch afterwards reads as Custom (S-07)', () => {
+test('choosing a recorder starting point sets the switches, and changing any one switch afterwards reads as Custom (S-07)', () => {
   const s = ready('pc');
-  const light = w.applyPreset(s, 'light');
+  const light = start(s, 'recorder', 'light');
   assert.deepEqual(light.settings.record, { processes: false, logsCatalogue: false, copyLogsOnSnapshot: false });
   assert.equal(w.presetOf(light.settings.record, light.collectorRows), 'light');
-  const rec = w.applyPreset(light, 'recommended');
+  const rec = start(light, 'recorder', 'recommended');
   assert.deepEqual(rec.settings.record, { processes: true, logsCatalogue: true, copyLogsOnSnapshot: false });
   assert.equal(w.presetOf(rec.settings.record, rec.collectorRows), 'recommended');
   for (const key of ['processes', 'logsCatalogue', 'copyLogsOnSnapshot']) {
@@ -287,7 +295,7 @@ test('applyPreset sets the switches, and changing any one switch afterwards read
   }
   // the original state is untouched
   assert.equal(w.presetOf(s.settings.record, s.collectorRows), 'recommended');
-  assert.equal(w.applyPreset(s, 'light') !== s, true);
+  assert.notEqual(start(s, 'recorder', 'light'), s);
 });
 
 /* ------------------------------------------------------------------ use defaults */
@@ -528,7 +536,7 @@ test('every payload the wizard can reach by walking Next passes settingsProblem 
   }
   // a busy path: Light preset, some targets, a network folder, other keep numbers
   let s = ready('pc');
-  s = w.applyPreset(s, 'light');
+  s = start(s, 'recorder', 'light');
   s = { ...s, watchMode: 'some', folderTouched: true, settings: { ...s.settings, targets: [{ kind: 'appPool', name: 'Pool1' }], folder: 'E:\\Recordings\\bb', keepDays: 90, maxGB: 12.5, minFreePercent: 20 } };
   s = walkTo(s, 'review');
   const out = w.buildSettings(s);
@@ -629,26 +637,28 @@ test('a plain install writes no sql or redis block; only a real choice is writte
   const plain = w.buildSettings(s);
   assert.equal('sql' in plain, false);
   assert.equal('redis' in plain, false);
-  const deep = w.setSqlText(w.setSqlProfile(s, 'deep'), true);
+  const deep = pick(start(s, 'sql', 'deep'), 'sql', { type: 'toggle', id: 'qtext', on: true });
   assert.deepEqual(w.buildSettings(deep).sql, { profile: 'deep', queryText: true, queryTextMaxChars: 1000 });
-  const every = w.setSqlProfile(s, 'everything');
+  const every = start(s, 'sql', 'everything');
   assert.deepEqual(w.buildSettings(every).sql, { profile: 'everything' });
+  assert.equal('sql' in w.buildSettings(start(every, 'sql', 'standard')), false, 'back to Standard writes nothing');
 });
 
-test('query text exists only in the deep profile: leaving deep drops the tick, and the tick is refused elsewhere', () => {
+test('query text needs Heaviest queries: ticking it ticks that too, and a new starting point drops the tick', () => {
   const s = ready('pack');
-  assert.equal(w.setSqlText(s, true), s, 'refused on standard');
-  const deep = w.setSqlText(w.setSqlProfile(s, 'deep'), true);
-  assert.equal(deep.sqlChoice.text, true);
-  const back = w.setSqlProfile(deep, 'everything');
-  assert.equal(back.sqlChoice.text, false);
+  const linked = pick(s, 'sql', { type: 'toggle', id: 'qtext', on: true });
+  assert.deepEqual(w.buildSettings(linked).sql, { profile: 'standard', checks: ['qhash'], queryText: true, queryTextMaxChars: 1000 }, 'the linked check is written with it');
+  const deep = pick(start(s, 'sql', 'deep'), 'sql', { type: 'toggle', id: 'qtext', on: true });
+  assert.equal(w.pickSummary(deep, 'sql').text, true);
+  const back = start(deep, 'sql', 'everything');
+  assert.equal(w.pickSummary(back, 'sql').text, false);
   assert.equal('queryText' in (w.buildSettings(back).sql ?? {}), false);
 });
 
 test('the SQL and Redis blocks are left out when their step does not apply on this PC', () => {
   let s = ready('pc');
-  s = w.setSqlProfile(s, 'deep');
-  s = w.setRedisProfile(s, 'everything');
+  s = start(s, 'sql', 'deep');
+  s = start(s, 'redis', 'everything');
   const out = w.buildSettings(s);
   assert.equal('sql' in out, false);
   assert.equal('redis' in out, false);
@@ -658,30 +668,30 @@ test('the SQL and Redis blocks are left out when their step does not apply on th
 
 test('Redis rows follow the starting point and keep only real differences as overrides', () => {
   let s = ready('pack');
-  assert.equal(w.redisRowOn(s.redisChoice, 'slowlog'), true);
-  assert.equal(w.redisRowOn(s.redisChoice, 'latency'), false);
-  assert.equal(w.redisPresetNow(s.redisChoice), 'standard');
-  s = w.setRedisRow(s, 'latency', true);
-  assert.equal(w.redisPresetNow(s.redisChoice), 'custom');
-  assert.deepEqual(w.buildSettings(s).redis, { latency: true });
-  s = w.setRedisRow(s, 'latency', false);
-  assert.equal(w.redisPresetNow(s.redisChoice), 'standard', 'back to the starting point: no override left');
+  assert.deepEqual(w.redisRowsOn(s), ['slowlog']);
+  assert.equal(w.pickSummary(s, 'redis').custom, false);
+  s = pick(s, 'redis', { type: 'toggle', id: 'latency', on: true });
+  assert.equal(w.pickSummary(s, 'redis').custom, true);
+  assert.deepEqual(w.buildSettings(s).redis, { profile: 'standard', latency: true });
+  s = pick(s, 'redis', { type: 'toggle', id: 'latency', on: false });
+  assert.equal(w.pickSummary(s, 'redis').custom, false, 'back to the starting point: no override left');
   assert.equal('redis' in w.buildSettings(s), false);
-  s = w.setRedisProfile(w.setRedisRow(s, 'clients', true), 'everything');
-  assert.deepEqual(s.redisChoice.rows, {}, 'a new starting point clears the overrides');
-  assert.equal(w.redisRowOn(s.redisChoice, 'clients'), true);
-  s = w.setRedisRow(s, 'slowlog', false);
+  s = start(pick(s, 'redis', { type: 'toggle', id: 'clients', on: true }), 'redis', 'everything');
+  assert.deepEqual(w.redisRowsOn(s), ['slowlog', 'latency', 'clients'], 'a new starting point clears the overrides');
+  s = pick(s, 'redis', { type: 'toggle', id: 'slowlog', on: false });
   assert.deepEqual(w.buildSettings(s).redis, { profile: 'everything', slowlog: false });
-  s = w.setRedisRow(w.setRedisProfile(s, 'standard'), 'slowArgs', true);
-  assert.deepEqual(w.buildSettings(s).redis, { slowArgs: true });
+  s = pick(start(s, 'redis', 'standard'), 'redis', { type: 'toggle', id: 'slowArgs', on: true });
+  assert.deepEqual(w.buildSettings(s).redis, { profile: 'standard', slowArgs: true });
 });
 
 test('"Use defaults, go to review" puts the SQL and Redis choices back to Standard', () => {
   let s = ready('pack');
-  s = w.setRedisProfile(w.setSqlProfile(s, 'deep'), 'everything');
+  s = start(start(s, 'sql', 'deep'), 'redis', 'everything');
   const r = w.useDefaultsToReview(s);
-  assert.deepEqual(r.sqlChoice, { profile: 'standard', text: false });
-  assert.deepEqual(r.redisChoice, { profile: 'standard', rows: {} });
+  assert.equal('sql' in r.settings, false);
+  assert.equal('redis' in r.settings, false);
+  assert.deepEqual(w.pickSummary(r, 'sql'), { profile: 'standard', text: false, custom: false });
+  assert.deepEqual(w.pickSummary(r, 'redis'), { profile: 'standard', text: false, custom: false });
 });
 
 /* ------------------------------------------------------------------ collector rows (BL-698 / B9) */
@@ -702,11 +712,12 @@ test('presets also depend on the three collector rows; anything else reads as cu
   assert.equal(w.presetOf(rec, ROWS_OFF), 'custom');
 });
 
-test('applyPreset sets the collector rows: Recommended facts and paths on, counters off; Light all off', () => {
+test('choosing a recorder starting point sets the collector rows: Recommended facts and paths on, counters off; Light all off', () => {
   const s = withRows(ready('pc'), { counters: true });
-  assert.deepEqual(w.applyPreset(s, 'recommended').collectorRows, ROWS_ON);
-  assert.deepEqual(w.applyPreset(s, 'light').collectorRows, ROWS_OFF);
-  assert.equal(w.presetOf(w.applyPreset(s, 'light').settings.record, w.applyPreset(s, 'light').collectorRows), 'light');
+  assert.deepEqual(start(s, 'recorder', 'recommended').collectorRows, ROWS_ON);
+  assert.deepEqual(start(s, 'recorder', 'light').collectorRows, ROWS_OFF);
+  const light = start(s, 'recorder', 'light');
+  assert.equal(w.presetOf(light.settings.record, light.collectorRows), 'light');
   assert.deepEqual(s.collectorRows, { facts: true, counters: true, paths: true }, 'the state given is not changed');
 });
 
@@ -726,7 +737,7 @@ test('buildSettings writes only what is switched off, and never everySec', () =>
     assert.equal('counters' in out, false);
     assert.equal(JSON.stringify(out).includes('everySec'), false);
   }
-  const light = w.buildSettings(w.applyPreset(s, 'light'));
+  const light = w.buildSettings(start(s, 'recorder', 'light'));
   assert.equal(JSON.stringify(light.collectors), '{"host.facts":{"on":false},"paths.files":{"on":false}}');
   assert.equal('counters' in light, false);
 });

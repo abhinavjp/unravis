@@ -1,6 +1,7 @@
+import { recorderMore } from '../support/bbStatus';
 // BBCHK-3, BBFLOW-1, BBFLOW-8, BBFLOW-13, BBFLOW-16, BBFLOW-17 and BBWHY-1: the fidelity pass against the approved prototype
 // (web/prototype/blackbox-flow-real.html, tools/prototypes/fidelity-blackbox-flow.mjs). The screens the prototype shows that no spec looked at yet:
-//   BBFLOW-17  The SQL Server figures step keeps the thirteen figures behind one fold, so the starting point is on screen first.
+//   BBFLOW-17  The SQL Server figures step shows the starting points first, with the thirteen counters as one tick of the shared picker.
 //   BBWHY-1    The status "Why you see this" line sits under the headline, before the Connections section it explains.
 //   BBCHK-3    The Check box of the Redis step of the Place wizard, and a failed check read at phone width.
 //   BBFLOW-8 / BBFLOW-13 / BBFLOW-1 / BBFLOW-16  The cards, Change, the name rule and the Zip screen again at 390 px, where the layout is narrower.
@@ -28,13 +29,7 @@ async function openDrawer(page: Page) {
 }
 
 async function openStatus(page: Page, name: string) {
-  const dialog = await openDrawer(page);
-  await dialog.getByRole('button', { name: 'Open status: ' + name }).click();
-  const region = dialog.getByRole('region', { name });
-  await expect(region).toBeVisible();
-  const tour = page.locator('section.tour-pop[role="dialog"]');
-  if (await tour.waitFor({ state: 'visible', timeout: 1500 }).then(() => true, () => false)) await tour.getByRole('button', { name: 'Skip tour' }).click();
-  return region;
+  return recorderMore(page, name);
 }
 
 /** Opens the app at desktop size, so the sign-in launch works, then moves to the width under test and reloads into it. */
@@ -83,26 +78,19 @@ async function nextUntil(page: Page, title: string) {
 }
 
 for (const w of WIDTHS) {
-  test(`BBFLOW-17: the SQL figures sit behind one fold, closed at first, and the starting points stay on screen at ${w} px wide`, async ({ page }) => {
+  test(`BBFLOW-17: the SQL figures step shows the starting points on screen first and the thirteen counters as one tick, at ${w} px wide`, async ({ page }) => {
     await atWidth(page, w);
     await openPlace(page);
     await toAnotherServer(page, 'bb-fid-figures');
     await nextUntil(page, 'SQL Server figures');
-    const fold = pop(page).locator('[data-sql-figures]');
-    await expect(fold).toBeVisible();
-    await expect(fold.locator(':scope > summary')).toHaveText(/^Show the \d+ figures that are read$/);
-    await expect(fold).not.toHaveAttribute('open', '');
-    await expect(fold.locator('.stats')).toBeHidden();
     // The one choice is already in view; nothing had to be opened to reach it.
-    await expect(pop(page).getByRole('group', { name: 'Starting point' }).getByRole('radio')).toHaveCount(3);
+    await expect(pop(page).getByRole('group', { name: 'Starting point' }).getByRole('radio')).toHaveCount(4);
     await expect(pop(page).getByRole('radio', { name: /^Standard/ })).toBeVisible();
-    // Opening the fold lists the figures; closing it puts them away again.
-    await fold.locator(':scope > summary').click();
-    await expect(fold).toHaveAttribute('open', '');
-    await expect(fold.locator('.stats')).toBeVisible();
-    await noSideScroll(page, pop(page));
-    await fold.locator(':scope > summary').click();
-    await expect(fold.locator('.stats')).toBeHidden();
+    // The thirteen counters are one parent tick (the shared What to record picker), not a fold of thirteen rows.
+    const master = pop(page).locator('[data-master="counters"]');
+    await expect(master).toBeVisible();
+    await expect(pop(page).locator('[data-counter-count]')).toContainText('13');
+    await noSideScroll(page, region);
   });
 
   test(`BBWHY-1: the status Why line sits under the headline and above Connections, on this PC and on another server, at ${w} px wide`, async ({ page }) => {
@@ -120,7 +108,7 @@ for (const w of WIDTHS) {
       expect(a && b && a.y + a.height <= b.y + 1, 'the Why line ends before the Connections heading starts').toBe(true);
       // Nothing about the cards repeats it: it is one line for the whole status screen.
       await expect(region.locator('[data-card] [data-why]')).toHaveCount(0);
-      await noSideScroll(page, pop(page));
+      await noSideScroll(page, region);
     }
   });
 
@@ -128,14 +116,14 @@ for (const w of WIDTHS) {
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     await atWidth(page, w);
     const region = await openStatus(page, 'web-b');
-    for (const id of ['sql', 'redis', 'mongo']) await expect(region.locator(`[data-card="${id}"]`)).toBeVisible();
-    const sql = region.locator('[data-card="sql"]');
+    for (const id of ['sql', 'redis', 'mongo']) await expect(region.locator(`[data-legacy-card="${id}"]`)).toBeVisible();
+    const sql = region.locator('[data-legacy-card="sql"]');
     await sql.getByRole('button', { name: 'How to set it up' }).click();
     const how = sql.locator('[data-help="sql"]');
     await expect(how).toContainText('An admin on that server does these steps');
     await how.getByRole('button', { name: 'Copy the fix' }).click();
     await expect(how.locator('[data-help-note="sql"]')).toContainText('Copied.');
-    await noSideScroll(page, pop(page));
+    await noSideScroll(page, region);
   });
 
   test(`BBFLOW-13: Change on the SQL Server card opens the step with today's values at ${w} px wide, and Close asks nothing`, async ({ page }) => {
@@ -167,7 +155,7 @@ for (const w of WIDTHS) {
     await expect(pop(page).getByText('No spaces. Use a dash instead.')).toBeVisible();
     await expect(pop(page).getByText('Up to 63 characters. Letters, numbers and dashes. No spaces. Start with a letter or number.')).toBeVisible();
     await expect(pop(page).getByTestId('name-suggest')).toHaveText('Use bad-name?');
-    await noSideScroll(page, pop(page));
+    await noSideScroll(page, region);
     await pop(page).getByTestId('name-suggest').click();
     await expect(name).toHaveValue('bad-name');
     await expect(pop(page).getByText('No spaces. Use a dash instead.')).toHaveCount(0);
@@ -189,7 +177,7 @@ for (const w of WIDTHS) {
     const steps = pop(page).locator('ol.steps > li');
     await expect(steps).toHaveCount(4);
     await expect(steps.nth(3)).toContainText('The install prints the read key once, on that server.');
-    await noSideScroll(page, pop(page));
+    await noSideScroll(page, region);
   });
 
   test(`BBCHK-3: the Check box of the Redis step asks the address and password typed there, shows the plain answer, and keeps the password out of the page at ${w} px wide`, async ({ page }) => {
@@ -221,7 +209,7 @@ for (const w of WIDTHS) {
     // The password was for this one call: the box is empty again and the text is nowhere on the page.
     await expect(box.getByLabel('Redis password')).toHaveValue('');
     expect(await page.content()).not.toContain('typed-for-one-check');
-    await noSideScroll(page, pop(page));
+    await noSideScroll(page, region);
   });
 
   test(`BBCHK-3: a failed SQL Server check on this PC reads whole, with its Fix line and What was checked, at ${w} px wide`, async ({ page }) => {
@@ -239,6 +227,6 @@ for (const w of WIDTHS) {
     await expect(sql.locator('[data-check-fix]')).toBeVisible();
     await sql.getByRole('button', { name: 'What was checked' }).click();
     await expect(sql).toContainText('A right is missing. Nothing was changed.');
-    await noSideScroll(page, pop(page));
+    await noSideScroll(page, region);
   });
 }

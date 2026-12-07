@@ -1,6 +1,7 @@
-// Self-test for shard-go-packages.mjs. Run: node tools/ci/test-shard.mjs
+// Self-test for the Go and e2e shard planners. Run: node tools/ci/test-shard.mjs
 import assert from 'node:assert/strict'
-import { split } from './shard-go-packages.mjs'
+import { spawnSync } from 'node:child_process'
+import { split, checkPlan } from './shard-go-packages.mjs'
 
 const pkgs = Array.from({ length: 40 }, (_, i) => `m/p${String(i).padStart(2, '0')}`)
 const weights = { 'm/p00': 130, 'm/p01': 120, 'm/p02': 110, 'm/p03': 80, 'm/p04': 70 }
@@ -31,13 +32,15 @@ assert.throws(() => split(pkgs, weights, 2, 0))
 // --solo-up-to: a short list stays whole in shard 1, a longer one is split as usual; either way every package appears exactly once.
 import { splitSolo } from './shard-go-packages.mjs'
 const few = pkgs.slice(0, 12)
-const solo = splitSolo(few, weights, 2, 2, 12)
-assert.deepEqual(solo[0].packages, [...few].sort(), 'up to the limit: shard 1 takes all')
-assert.deepEqual(solo[1].packages, [], 'up to the limit: shard 2 is empty')
-const many = splitSolo(pkgs.slice(0, 13), weights, 2, 2, 12)
-assert.ok(many[0].packages.length > 0 && many[1].packages.length > 0, 'over the limit: both shards work')
-assert.deepEqual(many.flatMap((x) => x.packages).sort(), pkgs.slice(0, 13).sort(), 'over the limit: every package once')
-assert.deepEqual(splitSolo(few, weights, 2, 2, 0), split(few, weights, 2, 2), 'no limit: the plain split')
+for (const n of [2, 4]) {
+  const solo = splitSolo(few, weights, 2, n, 12)
+  assert.deepEqual(solo[0].packages, [...few].sort(), 'up to the limit: shard 1 takes all')
+  for (const shard of solo.slice(1)) assert.deepEqual(shard.packages, [], 'other shards are empty')
+  const many = splitSolo(pkgs.slice(0, 13), weights, 2, n, 12)
+  assert.ok(many.every((s) => s.packages.length > 0), 'over the limit: every shard works')
+  assert.deepEqual(many.flatMap((x) => x.packages).sort(), pkgs.slice(0, 13).sort(), 'every package once')
+  assert.deepEqual(splitSolo(few, weights, 2, n, 0), split(few, weights, 2, n), 'no limit: the plain split')
+}
 console.log('shard-go-packages: ok')
 
 // The two weights files are well formed, and every package they name lands in exactly one of 4 shards with a balanced load.
@@ -45,7 +48,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 const here = path.dirname(fileURLToPath(import.meta.url))
-for (const f of ['go-shard-weights.json', 'go-race-shard-weights.json']) {
+for (const f of ['go-shard-weights.json', 'go-race-shard-weights.json', 'go-linux-shard-weights.json']) {
   const cfg = JSON.parse(fs.readFileSync(path.join(here, f), 'utf8'))
   assert.ok(Number.isFinite(cfg.default) && cfg.default > 0, `${f}: default weight`)
   const names = Object.keys(cfg.weights)
@@ -54,8 +57,8 @@ for (const f of ['go-shard-weights.json', 'go-race-shard-weights.json']) {
     assert.match(p, /^api-audit-explorer(\/|$)/, `${f}: ${p} is a package of this module`)
     assert.ok(Number.isFinite(v) && v > 0, `${f}: ${p} has a positive weight`)
   }
-  const shards = split(names, cfg.weights, cfg.default, 4)
-  assert.deepEqual(shards.flatMap((s) => s.packages).sort(), [...names].sort(), `${f}: every package in exactly one of 4 shards`)
+  const shards = split(names, cfg.weights, cfg.default, 4, cfg.parts)
+  checkPlan(names, shards, cfg.parts)
   const heaviest = Math.max(...Object.values(cfg.weights))
   const ls = shards.map((s) => s.load)
   assert.ok(Math.max(...ls) - Math.min(...ls) <= heaviest, `${f}: balanced, loads ${ls}`)
@@ -68,8 +71,7 @@ const jobText = (name) => {
   assert.ok(m, `${name} is a job of ci.yml`)
   return m[1]
 }
-for (const job of ['go-tests', 'go-race']) {
-  const t = jobText(job)
+function checkMatrix(job, t) {
   const mat = /shard: \[([^\]]*)\]/.exec(t)
   assert.ok(mat, `${job}: has a shard matrix`)
   const n = mat[1].split(',').length
@@ -79,9 +81,159 @@ for (const job of ['go-tests', 'go-race']) {
   assert.ok(ofs.every((x) => x === n), `${job}: every --of is ${n} (found ${ofs})`)
   assert.ok(t.includes('name: ' + job + ' (${{ matrix.shard }}/' + n + ')'), `${job}: job name shows /${n}`)
 }
+for (const job of ['go-tests', 'go-race', 'linux-tests']) checkMatrix(job, jobText(job))
+for (const job of ['go-tests', 'go-race', 'linux-tests']) {
+  const text = jobText(job)
+  const badCount = text.replace('--of 4', '--of 3')
+  assert.notEqual(text, badCount, `${job}: shard-count mutant changes the file`)
+  assert.throws(() => checkMatrix(job, badCount), `${job}: reject planner/matrix mismatch`)
+  assert.throws(() => checkMatrix(job, text.replace('shard: [1, 2, 3, 4]', 'shard: [1, 2, 4]')), `${job}: reject missing matrix leg`)
+}
 assert.match(jobText('go-race'), /--weights tools\/ci\/go-race-shard-weights\.json/, 'go-race uses its own weights')
+assert.match(jobText('linux-tests'), /--weights tools\/ci\/go-linux-shard-weights\.json/, 'linux-tests uses measured Linux weights')
+// A partial refresh must never limit the planner to packages present in the weights.
+const unknownPlan = split(['m/known', 'm/new'], { 'm/known': 100 }, 2, 2)
+assert.deepEqual(unknownPlan.flatMap(s => s.packages).sort(), ['m/known', 'm/new'])
+assert.deepEqual(unknownPlan.map(s => s.load), [100, 2])
 // The local pipeline keys step settings on the step name, so a renamed shard step must be renamed there too.
 const local = fs.readFileSync(path.join(here, '..', '..', '.github', 'local-ci.yml'), 'utf8')
 const goTestsN = /--of (\d+)/.exec(jobText('go-tests'))[1]
 assert.ok(local.includes(`Go - tests (shard \${{ matrix.shard }} of ${goTestsN})`), `local-ci.yml names the go-tests step "of ${goTestsN}"`)
 console.log('ci shard matrices: ok')
+
+const e2eTool = path.join(here, 'shard-e2e-specs.mjs')
+const e2eDir = path.join(here, '..', 'e2e')
+const e2eSpecs = fs.readdirSync(path.join(e2eDir, 'specs'), { recursive: true, withFileTypes: true })
+  .filter((file) => file.isFile() && file.name.endsWith('.spec.ts'))
+  .map((file) => path.relative(e2eDir, path.join(file.parentPath, file.name)).split(path.sep).join('/'))
+  .sort()
+const e2eWeights = JSON.parse(fs.readFileSync(path.join(here, 'e2e-shard-weights.json'), 'utf8'))
+for (const [file, seconds] of Object.entries(e2eWeights)) {
+  assert.ok(Number.isInteger(seconds) && seconds >= 0, `${file}: weight is in whole seconds`)
+}
+const runE2eShard = (...args) => spawnSync(process.execPath, [e2eTool, ...args], { encoding: 'utf8' })
+const e2eWeight = (file) => e2eWeights[file.slice('specs/'.length)] ?? 5
+for (const n of [1, 2, 3, 4, 5, 6]) {
+  const results = Array.from({ length: n }, (_, i) => runE2eShard('--shard', i + 1, '--of', n))
+  for (const result of results) assert.equal(result.status, 0, result.stderr)
+  const files = results.map((result) => result.stdout.trim().split(/\r?\n/))
+  assert.deepEqual(files.flat().sort(), e2eSpecs, `every e2e spec exactly once for ${n} shards`)
+  if (n === 4 || n === 6) {
+    const loads = files.map((shard) => shard.reduce((sum, file) => sum + e2eWeight(file), 0))
+    const mean = loads.reduce((sum, load) => sum + load, 0) / n
+    const biggest = Math.max(...e2eSpecs.map(e2eWeight))
+    assert.ok(loads.every((load) => Math.abs(load - mean) <= biggest), `balanced e2e shards, loads ${loads}`)
+    if (n === 6) assert.ok(Math.max(...loads) - Math.min(...loads) <= 1, `six shards within one second: ${loads}`)
+    const again = runE2eShard('--shard', 2, '--of', n)
+    assert.equal(again.status, 0, again.stderr)
+    assert.equal(again.stdout, results[1].stdout, 'the e2e shard files are deterministic')
+  }
+}
+const emptyShard = runE2eShard('--check', '--of', e2eSpecs.length + 1)
+assert.equal(emptyShard.status, 1, 'an empty e2e shard fails the check')
+assert.match(emptyShard.stderr, /empty shards:/)
+const badShard = runE2eShard('--shard', 5, '--of', 4)
+assert.equal(badShard.status, 1, 'an out-of-range e2e shard fails')
+assert.match(badShard.stderr, /--shard must be 1\.\.4/)
+console.log('shard-e2e-specs: ok')
+
+// Fast-gate uses a stable step name for every matrix leg's local lock and window watcher.
+const fast = fs.readFileSync(path.join(here, '..', '..', '.github', 'workflows', 'fast-gate.yml'), 'utf8')
+const fastLocal = local.split('  ci.yml:')[0].replaceAll('\r\n', '\n') // a Windows checkout has CRLF; replace() below must see the same newlines as `mapping`
+const stepName = 'Go - tests of the affected packages (Linux, compared with the baseline)'
+assert.ok(fast.includes('- name: ' + stepName))
+assert.ok(!fastLocal.includes('step-exclusive:'), 'Go test step no longer holds the whole-step lock')
+for (const key of ['step-watch']) {
+  const mapping = key + ':\n        "' + stepName + '":'
+  const matches = (text) => text.replaceAll('\r\n', '\n').includes(mapping)
+  assert.ok(matches(fastLocal), key + ' names the fast test step')
+  assert.ok(!matches(fastLocal.replace(mapping, key + ':\n        "renamed":')), key + ': a stale step name is caught')
+}
+
+// Mutants exercise the same validator used by --check.
+const partConfig = {'m/a':2}
+const plan = split(['m/a','m/b'], {'m/a':100}, 2, 4, partConfig)
+checkPlan(['m/a','m/b'],plan,partConfig)
+assert.throws(()=>checkPlan(['m/a','m/b'],plan.map(s=>({...s,packages:s.packages.filter(p=>p!=='m/a@1/2')})),partConfig), /complete parts/)
+assert.throws(()=>checkPlan(['m/a','m/b'],[...plan,{packages:['m/a']}],partConfig), /complete parts/)
+assert.throws(()=>checkPlan(['m/a','m/b'],[...plan,{packages:['m/a@1/2']}],partConfig), /complete parts/)
+assert.deepEqual(split(['m/a'],{},2,1,partConfig)[0].packages,['m/a'])
+assert.deepEqual(splitSolo(['m/a'],{},2,4,12,partConfig)[0].packages,['m/a'])
+assert.deepEqual(split(['m/b'],{},2,4,partConfig), split(['m/b'],{},2,4))
+const mutantDir = fs.mkdtempSync(path.join(here, '.shard-mutants-'))
+try {
+  const source = fs.readFileSync(path.join(here,'shard-go-packages.mjs'),'utf8')
+  const planner = path.join(mutantDir,'planner.mjs'), list = path.join(mutantDir,'packages.txt'), cfg = path.join(mutantDir,'weights.json')
+  fs.writeFileSync(list,'m/a\nm/b\n'); fs.writeFileSync(cfg,JSON.stringify({default:2,weights:{'m/a':100},parts:partConfig}))
+  for (const mutation of [
+    "shards.forEach(s => { s.packages = s.packages.filter(p => p !== 'm/a@1/2') })",
+    "shards[0].packages.push('m/a')",
+  ]) {
+    fs.writeFileSync(planner,source.replace('./desktop-packages.mjs', new URL('./desktop-packages.mjs', import.meta.url).href).replace('if (check) {',`if (check) { ${mutation};`))
+    const result=spawnSync(process.execPath,[planner,'--check','--of','4','--packages',list,'--weights',cfg],{encoding:'utf8'})
+    assert.equal(result.status,1); assert.match(result.stderr,/complete parts/)
+  }
+} finally { fs.rmSync(mutantDir,{recursive:true,force:true}) }
+
+function checkRunner(text, weights) {
+  assert.match(text, /node tools\/ci\/go-test-run\.mjs --packages-file "\$RUNNER_TEMP\/test-packages.txt" (?:--desktop-packages tools\/ci\/desktop-packages\.json )?-- /)
+  assert.ok(text.includes('printf \'%s\\n\' "$packages" > "$RUNNER_TEMP/test-packages.txt"'))
+  if (weights) assert.equal((text.match(new RegExp(`--weights tools/ci/${weights.replaceAll('.', '\\.')}`, 'g')) ?? []).length, 2)
+}
+for (const [text, weights] of [
+  [jobText('go-tests'), null],
+  [jobText('linux-tests'), 'go-linux-shard-weights.json'],
+  [jobText('go-race'), 'go-race-shard-weights.json'],
+  [fast.split('  go-tests:')[1].split('  go-cover:')[0], 'go-linux-shard-weights.json'],
+]) {
+  checkRunner(text, weights)
+  assert.throws(()=>checkRunner(text.replace('go-test-run.mjs','removed.mjs'),weights))
+  assert.throws(()=>checkRunner(text.replace('printf \'%s\\n\' "$packages"','printf \'%s\\n\' ""'),weights))
+  if(weights) assert.throws(()=>checkRunner(text.replace(`--weights tools/ci/${weights}`,''),weights))
+}
+for(const test of ['test-go-test-parts.mjs','test-go-test-run.mjs']) assert.ok(fast.includes(`node tools/ci/${test}`))
+
+// Desktop packages remain whole, even if a future weights refresh supplies parts.
+import { readDesktopPackages, filterDesktop, checkDesktopPartition } from './desktop-packages.mjs'
+const desktopSet = readDesktopPackages()
+const desktopPkg = [...desktopSet][0]
+const desktopPlan = split([desktopPkg,'m/a','m/b'], {[desktopPkg]:100}, 2, 4, {[desktopPkg]:4})
+assert.equal(desktopPlan.flatMap(s=>s.packages).filter(p=>p===desktopPkg).length,1)
+assert.ok(!desktopPlan.flatMap(s=>s.packages).some(p=>p.startsWith(desktopPkg+'@')))
+for (const shard of desktopPlan) {
+  const ordinary = filterDesktop(shard.packages,desktopSet,false)
+  const locked = filterDesktop(shard.packages,desktopSet,true)
+  checkDesktopPartition(shard.packages,ordinary,locked)
+  if(shard.packages.length) assert.throws(()=>checkDesktopPartition(shard.packages,ordinary.filter(p=>p!==shard.packages[0]),locked.filter(p=>p!==shard.packages[0])),/partition/)
+}
+const desktopDir=fs.mkdtempSync(path.join(here,'.desktop-shards-'))
+try {
+  const list=path.join(desktopDir,'packages.txt'), weights=path.join(desktopDir,'weights.json'), desktop=path.join(desktopDir,'desktop.json')
+  fs.writeFileSync(list,'m/a\nm/b\nm/c\nm/d\n')
+  fs.writeFileSync(weights,JSON.stringify({weights:{'m/a':100},parts:{'m/a':4,'m/b':2}}))
+  fs.writeFileSync(desktop,JSON.stringify({packages:[{package:'m/a',why:'fixture'}]}))
+  const tool=path.join(here,'shard-go-packages.mjs')
+  const run=(...args)=>spawnSync(process.execPath,[tool,'--of','4','--packages',list,'--weights',weights,'--desktop-packages',desktop,...args],{encoding:'utf8'})
+  const lines=r=>{assert.equal(r.status,0,r.stderr); return r.stdout.trim().split(/\s+/).filter(Boolean)}
+  for(let i=1;i<=4;i++) {
+    const all=lines(run('--shard',String(i)))
+    const ordinary=lines(run('--shard',String(i),'--skip-desktop'))
+    const locked=lines(run('--shard',String(i),'--only-desktop'))
+    checkDesktopPartition(all,ordinary,locked)
+    assert.ok(locked.every(p=>p==='m/a')); assert.ok(!ordinary.includes('m/a'))
+  }
+  assert.equal(run('--check','--only-desktop').status,0,'--check validates the unfiltered plan')
+  assert.notEqual(run('--only-desktop','--skip-desktop').status,0)
+  // CLI mutant: lose a package between the two filters, before --check.
+  const source=fs.readFileSync(tool,'utf8').replace('./desktop-packages.mjs',new URL('./desktop-packages.mjs',import.meta.url).href)
+  const mutant=path.join(desktopDir,'planner.mjs')
+  fs.writeFileSync(mutant,source.replace('const locked = filterDesktop(s.packages, desktop, true)','const locked = filterDesktop(s.packages, desktop, true).filter(p => false)'))
+  const result=spawnSync(process.execPath,[mutant,'--check','--of','4','--packages',list,'--weights',weights,'--desktop-packages',desktop],{encoding:'utf8'})
+  assert.equal(result.status,1); assert.match(result.stderr,/partition/)
+} finally {fs.rmSync(desktopDir,{recursive:true,force:true})}
+for (const text of [jobText('go-tests'),fast.split('  go-tests:')[1].split('  go-cover:')[0]]) {
+  const required=/go-test-run\.mjs[^\n]*--desktop-packages tools\/ci\/desktop-packages\.json -- /
+  assert.match(text,required)
+  assert.doesNotMatch(text.replace('--desktop-packages tools/ci/desktop-packages.json ',''),required)
+}
+console.log('desktop shard partitions: ok')

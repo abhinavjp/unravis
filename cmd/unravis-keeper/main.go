@@ -23,6 +23,7 @@ import (
 	"api-audit-explorer/internal/datadir"
 	"api-audit-explorer/internal/history"
 	"api-audit-explorer/internal/keeper"
+	"api-audit-explorer/internal/redisconn"
 	"api-audit-explorer/internal/sealedfile"
 	"api-audit-explorer/internal/sqlconn"
 	"api-audit-explorer/internal/store"
@@ -82,7 +83,7 @@ func checkRoot(d deps, dir string) error {
 
 // keeperFiles are the keeper's own files in its folder.
 type keeperFiles struct {
-	SQL, Mongo, BB, Log string
+	SQL, Mongo, BB, Redis, Log string
 }
 
 func filesIn(dir string) keeperFiles {
@@ -90,6 +91,7 @@ func filesIn(dir string) keeperFiles {
 		SQL:   filepath.Join(dir, "sqlconnections.dat"),
 		Mongo: filepath.Join(dir, "connections.dat"),
 		BB:    filepath.Join(dir, "blackboxes.dat"),
+		Redis: filepath.Join(dir, "redisconnections.dat"),
 		Log:   filepath.Join(dir, "audit.log"),
 	}
 }
@@ -119,6 +121,10 @@ func serve(ctx context.Context, d deps, dir, pipe string, logf func(string, ...a
 	if err != nil {
 		return err
 	}
+	redis, err := redisconn.New(f.Redis, p)
+	if err != nil {
+		return err
+	}
 	l, err := d.listen(pipe)
 	if err != nil {
 		return fmt.Errorf("pipe: %w", err)
@@ -137,7 +143,7 @@ func serve(ctx context.Context, d deps, dir, pipe string, logf func(string, ...a
 	// The audit sources opened from saved MongoDB links (P14b) run on the same repository Unravis uses, with its default limits.
 	hosted := keeper.NewAuditHost(func() keeper.HostedRepo { return store.New() })
 	defer hosted.Close()
-	(&keeper.Backend{SQL: sql, Mongo: mongo, BB: bb, Runner: d.runner(), Audit: hosted}).Register(s)
+	(&keeper.Backend{SQL: sql, Redis: redis, Mongo: mongo, BB: bb, Runner: d.runner(), Audit: hosted}).Register(s)
 	if logf != nil {
 		logf("Unravis Key Keeper %s is answering on %s", version, pipe)
 	}

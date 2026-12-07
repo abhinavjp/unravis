@@ -921,17 +921,19 @@ type CIBranch struct {
 
 // CIShadow is the headline of the comparison with GitHub.
 type CIShadow struct {
-	Available   bool     `json:"available"`
-	Generated   string   `json:"generated,omitempty"`
-	Streak      int      `json:"streak"`
-	Gate        int      `json:"gate"`
-	GateMet     bool     `json:"gateMet"`
-	Agree       int      `json:"agree"`
-	Disagree    int      `json:"disagree"`
-	LocalOnly   int      `json:"localOnly"`
-	GitHubOnly  int      `json:"githubOnly"`
-	Disagreeing []string `json:"disagreeing"`
-	Warnings    []string `json:"warnings"`
+	Available bool   `json:"available"`
+	Generated string `json:"generated,omitempty"`
+	Streak    int    `json:"streak"`
+	// StreakByBase is the same count for each branch the pull requests go into.
+	StreakByBase map[string]int `json:"streakByBase,omitempty"`
+	Gate         int            `json:"gate"`
+	GateMet      bool           `json:"gateMet"`
+	Agree        int            `json:"agree"`
+	Disagree     int            `json:"disagree"`
+	LocalOnly    int            `json:"localOnly"`
+	GitHubOnly   int            `json:"githubOnly"`
+	Disagreeing  []string       `json:"disagreeing"`
+	Warnings     []string       `json:"warnings"`
 }
 
 // CIOverview is what the Overview tab shows.
@@ -1005,6 +1007,7 @@ func (v *ciView) Overview() CIOverview {
 		s := &o.Shadow
 		s.Available, s.Generated = true, tstr(rep.Generated)
 		s.Streak, s.GateMet = rep.Streak, rep.GateMet
+		s.StreakByBase = rep.StreakByBase
 		if rep.Gate > 0 {
 			s.Gate = rep.Gate
 		}

@@ -405,3 +405,57 @@ func TestBudgetFailingGroupSkipped(t *testing.T) {
 		t.Fatalf("skipped group ran again: %d calls", group.calls)
 	}
 }
+
+// FID-22 footprint benchmarks (docs/blackbox/FID-22-footprint.md). They run the REAL per-drive read on the build PC:
+// GetDriveType, GetDiskFreeSpaceEx and GetVolumeInformation for each drive, which is exactly what OSVolumes does once a
+// minute. Nothing is written to disk. This PC has few fixed drives, so a run of 3 or 16 reads cycles over the fixed drives it
+// has (the doc says so). Off Windows they skip. A network share is not benchmarked: no share is available on the build PC,
+// and a share read is off the sample path anyway (its tick-side cost is BenchmarkPollSixteenSharesNotDue).
+func benchReadDrives(b *testing.B, n int) {
+	if runtime.GOOS != "windows" {
+		b.Skip("the drive read is Windows only")
+	}
+	var letters []string
+	for _, v := range (OSVolumes{}).Volumes() {
+		if v.Fixed && v.Err == nil {
+			letters = append(letters, v.Letter)
+		}
+	}
+	if len(letters) == 0 {
+		b.Skip("no readable fixed drive on this PC")
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		for j := 0; j < n; j++ {
+			if v := readLocalDrive(letters[j%len(letters)], true); v.Err != nil || v.Info.Total == 0 {
+				b.Fatalf("read of %s failed: %v", v.Letter, v.Err)
+			}
+		}
+	}
+}
+
+// BenchmarkReadThreeDrives is one minute's read of three drives, labels included.
+func BenchmarkReadThreeDrives(b *testing.B) { benchReadDrives(b, 3) }
+
+// BenchmarkReadSixteenDrives is one minute's read of the cap (MaxDiskEntries drives), labels included.
+func BenchmarkReadSixteenDrives(b *testing.B) { benchReadDrives(b, 16) }
+
+// BenchmarkPollSixteenSharesNotDue is what each sample pays for 16 shares between their once-a-minute reads: a lock and 16
+// time comparisons. No goroutine, no system call, no allocation.
+func BenchmarkPollSixteenSharesNotDue(b *testing.B) {
+	var paths []string
+	for i := 0; i < MaxDiskEntries; i++ {
+		paths = append(paths, `\\srv\s`+string(rune('a'+i)))
+	}
+	w := newShareWatch(nil, paths, time.Now)
+	now := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
+	for _, it := range w.items {
+		it.started, it.lastStart = true, now
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		w.poll(now.Add(15 * time.Second))
+	}
+}

@@ -30,7 +30,7 @@ The connections list shows every saved connection, SQL Server and MongoDB, in on
 - The last test result is kept only while the page is open. It is not saved in the case.
 - A saved password is never shown and never sent back to the screen. A row only says that one is saved. Passwords are sealed on this computer with Windows data protection, and only when you tick Remember password.
 - Forget asks once. It removes the saved connection and its password. It does not touch the server.
-- You can save up to 20 SQL Server connections. At 20 the add button is disabled and the page says so. If a 21st is sent anyway, the server refuses it (409) and nothing is removed.
+- You can save up to 40 SQL Server connections. At 40 the add button is disabled and the page says so. If a 41st is sent anyway, the server refuses it (409) and nothing is removed.
 - A wrong password shows Failed with the server's own message. It never shows the password.
 - The demo has a sample SQL Server and a sample MongoDB already saved, and it keeps what you add only while it runs. It never opens a real connection and never keeps a password. Type the database name AuditDb to read a day that works, NoGrantDb to see the grant script, EmptyDb to see Nothing read, and for MongoDB ProfilerOffDb to see the profiler guide.
 
@@ -77,6 +77,19 @@ When the keeper is not running, those sources stay in the menu, their sticker sa
 - Error codes: `keeper-stopped` (503, the keeper is not running), `keeper-source-gone` (404, the keeper closed the source), `keeper-mixed` (400), `keeper-full` (503), `keeper-audit-busy` (503, the keeper has no room for another read right now).
 
 The demo shows these two states only for the pictures (`#keeper=saved` and `#keeper=stopped`). It never runs a keeper.
+
+#### Giving an audit source a stable name
+
+An audit source normally gets a random id. A caller of the sources API can instead choose one, such as `norfolk-live`, by sending it as `id` when it adds the source. There is no screen or command-line flag for this yet, so the name is set through the API only.
+
+- A name is lowercase letters, digits and hyphens, 3 to 48 characters. It cannot start or end with a hyphen or hold two hyphens in a row. Words Unravis uses itself (`schema`, `fields`, `coverage`, `stats`, `sources`, `all`, `none`, `new`, `default`, `local`, `demo` and a few more, and anything starting `demo-`) are refused, and so is a name that looks like a random id (32 letters and digits from 0-9 and a-f). A bad name answers 400 `source-name-invalid` with these rules.
+- A name must be unique. One already used by another source answers 409 `source-name-taken`: "Name already used by another source. Choose a different name."
+- A name saved on one connection's link is also refused for a different collection or connection, even when the first source is not open right now (for example after a restart that could not reach it). The 409 `source-name-taken` message then says which saved connection holds the name. Opening the same collection again under its own name is allowed. If two saved links already hold one name (saved before this rule), the older one keeps it.
+- If a new source is refused because its name belongs to another source, Unravis closes the source it had just opened without reserving the name, so the real owner can still open it. If that cleanup fails, the failure is written to the Unravis log and the message says the source was not added.
+- After you remove a source, its name cannot be given to a different database or collection while Unravis keeps running, whether the source was opened here or in the key keeper and whichever of the two the new source goes to. Adding the same source again may use it. This memory is not kept across a restart, and only names you chose are remembered (a random id is never asked for as a name, so it needs no memory). Two requests for the same name at the same moment open only one source; the other is refused as taken.
+- A named source that came from a saved link keeps its name across a restart: the saved link stores it and Unravis reopens the source under it. A source with no chosen name gets a new random id each start, as before. If the name is taken at that point, the source fails to reconnect and does not fall back to a random id; the reconnect message says "the name saved for it is already used by another source" and asks you to remove a source and press Start tracing again. If another saved connection holds the same name, the message names that connection and asks you to press Connect and enter the password: connecting it by hand gives it a new name, so it no longer clashes. If the saved name no longer passes the rules, the message says "the name saved for it is no longer allowed" and asks you to press Connect. If you open a collection again without typing its name, the link keeps the name it had, so after the next restart the source comes back under it (in the meantime it has a random id).
+- One case is not covered: if the key keeper restarts and loses its seat while Unravis keeps running, the list of removed names it kept in memory is forgotten. Names saved on links are still guarded, but a name freed by a removal and held by no link can then be given to a different source until Unravis restarts.
+- The name is a label you choose. It is never made from a password, a server address or a file path. Everywhere a source id is shown (MCP, command line, the API) it is this name.
 
 This is the form for one SQL Server connection. Save, Test and Cancel are all outlined while the form sits on case home, because case home already has its main button. Leave the password box empty on an edit to keep the saved password.
 

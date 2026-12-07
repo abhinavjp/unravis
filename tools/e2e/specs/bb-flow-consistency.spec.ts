@@ -1,3 +1,4 @@
+import { statusDialog } from '../support/bbStatus';
 // BBFLOW-1 to BBFLOW-18: the Blackbox screens say the same thing in every place.
 //   BBFLOW-1   One name rule: the Place wizard, the Add form and the case card give the same message and the same dash offer.
 //   BBFLOW-2   The case card starts with the name this-pc and saves it.
@@ -135,7 +136,7 @@ async function statusWithSqlDenied(page: Page) {
   await page.reload();
   const dialog = await openDrawer(page);
   await dialog.getByRole('button', { name: 'Open status: web-a' }).click();
-  const region = dialog.getByRole('region', { name: 'web-a' });
+  const region = statusDialog(page);
   await expect(region).toBeVisible();
   const tour = page.locator('section.tour-pop[role="dialog"]');
   if (await tour.waitFor({ state: 'visible', timeout: 1500 }).then(() => true, () => false)) await tour.getByRole('button', { name: 'Skip tour' }).click();
@@ -144,17 +145,17 @@ async function statusWithSqlDenied(page: Page) {
 
 test('BBFLOW-7: every status chip starts with a capital letter and the word is MongoDB', async ({ page }) => {
   const region = await statusWithSqlDenied(page);
-  const words = await region.locator('[data-card] .bbs-word').allInnerTexts();
+  const words = await region.locator('[data-card] .chip').allInnerTexts();
   expect(words.length).toBeGreaterThan(0);
   for (const w of words) expect(w, 'chip "' + w + '"').toMatch(/^[A-Z0-9]/);
-  await expect(region.locator('[data-card="mongo"] strong')).toHaveText('MongoDB');
+  await expect(region.locator('[data-card="mongo"] .card-top')).toHaveText('MongoDB');
   const text = await region.innerText();
   expect(text, 'a bare "Mongo" is left in the status').not.toMatch(/\bMongo\b(?!DB)/);
 });
 
 test('BBFLOW-18: the status headline names the databases that need a fix', async ({ page }) => {
   const region = await statusWithSqlDenied(page);
-  await expect(region.getByText(/^Recording\. \d+ of \d+ databases? needs? a fix: .*SQL Server/)).toBeVisible();
+  await expect(region.getByText(/^\d+ things? needs? you: .*SQL Server/)).toBeVisible();
   await expect(region.getByText('Nothing to do. It is recording.')).toHaveCount(0);
 });
 
@@ -234,13 +235,13 @@ test('BBFLOW-5: MongoDB is written MongoDB, never a bare Mongo, on the Place wiz
   expect(await drawer.innerText(), 'the Add form has a bare "Mongo"').not.toMatch(bare);
 });
 
-test('BBFLOW-17: the SQL figures step says all figures are recorded and one thing is left to choose, never "nothing to choose"', async ({ page }) => {
+test('BBFLOW-17: the SQL figures step offers the starting points, never "nothing to choose"', async ({ page }) => {
   await openPlace(page);
   await toAnotherServer(page, 'bb-sql-words');
   await nextUntil(page, 'SQL Server figures');
-  // The three starting points are offered, so the line must not say there is nothing to choose.
-  await expect(pop(page).getByRole('group', { name: 'Starting point' }).getByRole('radio')).toHaveCount(3);
-  await expect(pop(page).getByText(/^All \d+ figures are recorded on their own\. The only thing to choose is how far to look beyond them\.$/)).toBeVisible();
+  // The starting points are offered (Standard, Everything, Deep and Custom), so the line must not say there is nothing to choose.
+  await expect(pop(page).getByRole('group', { name: 'Starting point' }).getByRole('radio')).toHaveCount(4);
+  await expect(pop(page).locator('[data-picker-line]')).toContainText('Standard');
   expect(await pop(page).innerText()).not.toContain('There is nothing to choose here');
 });
 

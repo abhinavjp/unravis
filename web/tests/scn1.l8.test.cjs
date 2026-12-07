@@ -84,27 +84,27 @@ test('D-B-43 pin: the page says the plain install command, with no --name', () =
 
 test('D-B-45: the other-server status view shows the short read-only line', () => {
   assert.equal(T.statusReadOnly, 'Unravis only reads here. Nothing was changed on that server.');
-  const panel = read('src/components/BlackboxPanel.svelte');
-  assert.match(panel, /item\.thisPc \? '' : T\.statusReadOnly/);
-  // It sits in the top block of the status view, before the facts list.
-  assert.ok(panel.indexOf('T.statusReadOnly') < panel.indexOf('<dl class="bb-facts">'));
+  const facts = read('src/components/BlackboxRecorderFacts.svelte');
+  assert.match(facts, /item\.thisPc \? '' : T\.statusReadOnly/);
+  // It sits in the top block of the facts, before the list.
+  assert.ok(facts.indexOf('{#if foot}') < facts.indexOf('<dl>'));
 });
 
 test('D-C-22: Back in the status view returns focus to the opened row', () => {
   const panel = read('src/components/BlackboxPanel.svelte');
-  assert.match(panel, /data-open-for=\{item\.id\}/);
+  assert.match(read('src/components/BlackboxStatusRow.svelte'), /data-open-for=\{item\.id\}/);
   // Changed on purpose (BL-131): status, remove, apply and snapshot share one pop-up, so leaving it from any of them
   // goes back to the row it was opened from.
   assert.match(panel, /const leavingStatus = view\.kind !== 'list' && view\.kind !== 'add' \? view\.id : '';/);
   assert.match(panel, /el\.dataset\.openFor === leavingStatus/);
-  assert.match(panel, /const target = row \?\? body\?\.querySelector<HTMLElement>\('h3\[tabindex="-1"\]'\)/);
+  assert.match(panel, /const target = opener \?\? row \?\? body\?\.querySelector<HTMLElement>\('h3\[tabindex="-1"\]'\)/);
   assert.match(panel, /if \(fromList && next\.kind === 'status'\) void refreshOpened\(next\.id\)/);
 });
 
 test('BL-131: status, remove, apply and snapshot open in the Place pop-up shell, and closing it reads the list again', () => {
   const panel = read('src/components/BlackboxPanel.svelte');
   assert.match(panel, /import WizardDialog from '\.\/blackboxWizard\/WizardDialog\.svelte'/);
-  assert.match(panel, /const popView = \$derived\(view\.kind === 'status' \|\| view\.kind === 'remove' \|\| view\.kind === 'apply' \|\| view\.kind === 'snapshot'\)/);
+  assert.match(panel, /const popView = \$derived\(view\.kind === 'tool' \|\| view\.kind === 'remove' \|\| view\.kind === 'apply' \|\| view\.kind === 'snapshot'\)/);
   assert.match(panel, /open=\{popView && current !== null\}/);
   // unsaved Apply changes ask before leaving; a running remove or action cannot be closed
   assert.match(panel, /finished=\{!\(view\.kind === 'apply' && applyChanges\.length > 0\)\}/);
@@ -129,8 +129,8 @@ test('D-B-51: the gaps fact says how long the longest gap was and what the rule 
 });
 
 test('D-B-51: the panel and the facts type carry the length, and the lint reads the new sentences', () => {
-  const panel = read('src/components/BlackboxPanel.svelte');
-  assert.match(panel, /T\.gapsText\(item\.facts\.gaps, item\.facts\.unread \?\? 0, item\.facts\.longestGapSeconds \?\? 0\)/);
+  const panel = read('src/components/BlackboxRecorderFacts.svelte');
+  assert.match(panel, /T\.gapsText\(facts\.gaps, facts\.unread \?\? 0, facts\.longestGapSeconds \?\? 0\)/);
   assert.match(read('src/lib/blackbox.ts'), /longestGapSeconds\?: number;/);
   const entries = blackboxCopyEntries();
   for (const id of ['short', 'shorts', 'long', 'longs']) {
@@ -173,9 +173,10 @@ test('D-B-49: the pop-up takes Esc on its own dialog, so the drawer behind it ne
   // The drawer wizard listened for Esc on the window in the capture phase and stepped back. The pop-up is a native modal
   // dialog: its keys reach only its own handler, which stops them there (this replaces the capture-phase assertions).
   const dialog = read('src/components/blackboxWizard/WizardDialog.svelte');
-  assert.match(dialog, /<dialog class="pop" class:fixed=\{fixedHeight\} class:flat bind:this=\{dialog\} aria-labelledby=\{titleId\} oncancel=\{onCancel\} onclose=\{onClose\} onkeydown=\{onKey\}>/);
+  assert.match(dialog, /<dialog class="pop" class:fixed=\{fixedHeight\} class:flat data-fix-editor=\{fixEditor\} bind:this=\{dialog\} aria-labelledby=\{titleId\} oncancel=\{onCancel\} onclose=\{onClose\} onkeydown=\{onKey\}>/);
   assert.match(dialog, /dialog\.showModal\(\)/);
-  assert.match(dialog, /if \(event\.key === 'Escape'\) \{\s*event\.preventDefault\(\);\s*event\.stopPropagation\(\);/);
+  // (a drawer stacked inside the pop-up by a fix button takes the key first; otherwise the pop-up stops it here)
+  assert.match(dialog, /if \(event\.key === 'Escape'\) \{\s*event\.preventDefault\(\);\s*if \(stackedOpen\(\)\) \{[^\n]*\}\s*event\.stopPropagation\(\);/);
   assert.match(dialog, /function onCancel\(event: Event\): void \{\s*event\.preventDefault\(\);/);
   assert.match(dialog, /const action = escapeAction\(busy, finished, leaving\);/);
   const wizard = read('src/components/BlackboxPlaceWizard.svelte');

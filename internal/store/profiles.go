@@ -74,6 +74,12 @@ func (s *Store) AddSource(ctx context.Context, in audit.SourceInput) (audit.Sour
 	if err != nil {
 		return audit.Source{}, errInvalidProfile
 	}
+	// A chosen name is checked on its own: validateProfile folds every problem into one message, and the person needs this one.
+	if in.ID != "" {
+		if err := audit.ValidateSourceID(in.ID); err != nil {
+			return audit.Source{}, err
+		}
+	}
 	s.addMu.Lock()
 	defer s.addMu.Unlock()
 	if err := ctx.Err(); err != nil {
@@ -92,6 +98,14 @@ func (s *Store) AddSource(ctx context.Context, in audit.SourceInput) (audit.Sour
 	if len(s.sources) >= maxSources {
 		s.mu.RUnlock()
 		return audit.Source{}, errSourceLimit
+	}
+	if in.ID != "" {
+		// Held by an open source, or held by a different source that was removed: the name must not point at a new customer.
+		_, open := s.sources[in.ID]
+		if retiredIdentity, gone := s.retired[in.ID]; open || (gone && retiredIdentity != identity) {
+			s.mu.RUnlock()
+			return audit.Source{}, audit.NewSourceIDTakenError()
+		}
 	}
 	shared := s.clients[connectionKey]
 	s.mu.RUnlock()
@@ -136,12 +150,16 @@ func (s *Store) AddSource(ctx context.Context, in audit.SourceInput) (audit.Sour
 		return audit.Source{}, err
 	}
 
-	id, err := newID()
-	if err != nil {
-		if newShared {
-			closeClientWithTimeout(shared.client)
+	id := in.ID
+	if id == "" {
+		var err error
+		id, err = newID()
+		if err != nil {
+			if newShared {
+				closeClientWithTimeout(shared.client)
+			}
+			return audit.Source{}, errors.New("could not allocate source identifier")
 		}
-		return audit.Source{}, errors.New("could not allocate source identifier")
 	}
 	p := &profile{
 		source: audit.Source{SelectionKey: sourceSelectionKey(validated), ID: id, Label: validated.Label, Database: validated.Database, Collection: validated.Collection, ConnectionID: shared.publicID, ConnectionLabel: shared.label},
@@ -168,8 +186,19 @@ func (s *Store) AddSource(ctx context.Context, in audit.SourceInput) (audit.Sour
 	return p.source, nil
 }
 
-// DeleteSource removes a profile and closes its connection when no profile shares it.
+// DeleteSource removes a profile and closes its connection when no profile shares it. A chosen name stays reserved for the source that
+// held it (see DiscardSource for the one case where it does not).
 func (s *Store) DeleteSource(ctx context.Context, id string) error {
+	return s.removeSource(ctx, id, true)
+}
+
+// DiscardSource removes a profile that was only just opened and is being refused, without reserving its name, so the name stays free for
+// the source it really belongs to (audit.SourceDiscarder). Everything else about it is DeleteSource.
+func (s *Store) DiscardSource(ctx context.Context, id string) error {
+	return s.removeSource(ctx, id, false)
+}
+
+func (s *Store) removeSource(ctx context.Context, id string, reserveName bool) error {
 	s.addMu.Lock()
 	defer s.addMu.Unlock()
 	if err := ctx.Err(); err != nil {
@@ -182,6 +211,11 @@ func (s *Store) DeleteSource(ctx context.Context, id string) error {
 		return errSourceNotFound
 	}
 	delete(s.sources, id)
+	if reserveName && audit.ValidateSourceID(id) == nil {
+		// Only a chosen name is remembered. A generated id (32 hex characters) can never be asked for as a name, so keeping it would
+		// only grow the map.
+		s.retired[id] = p.identity
+	}
 	delete(s.perSource, id)
 	p.shared.refs--
 	var closeClient clientHandle

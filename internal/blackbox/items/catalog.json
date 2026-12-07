@@ -1,0 +1,1167 @@
+{
+  "areas": {
+    "sql": {
+      "startingPoints": [
+        {
+          "id": "standard",
+          "label": "Standard",
+          "plain": "The 13 Windows counters and the 7 always-on checks.",
+          "itemIds": [
+            "batchRequestsPerSec",
+            "userConnections",
+            "lockWaitsPerSec",
+            "processesBlocked",
+            "memoryGrantsPending",
+            "pageLifeExpectancy",
+            "freeListStallsPerSec",
+            "compilationsPerSec",
+            "reCompilationsPerSec",
+            "deadlocksPerSec",
+            "lockWaitTimeMs",
+            "logFlushWaitTimeMs",
+            "forwardedRecordsPerSec"
+          ]
+        },
+        {
+          "id": "everything",
+          "label": "Everything",
+          "plain": "Adds 14 extra checks, all read only.",
+          "itemIds": [
+            "batchRequestsPerSec",
+            "userConnections",
+            "lockWaitsPerSec",
+            "processesBlocked",
+            "memoryGrantsPending",
+            "pageLifeExpectancy",
+            "freeListStallsPerSec",
+            "compilationsPerSec",
+            "reCompilationsPerSec",
+            "deadlocksPerSec",
+            "lockWaitTimeMs",
+            "logFlushWaitTimeMs",
+            "forwardedRecordsPerSec",
+            "locks",
+            "waiting",
+            "latches",
+            "trans",
+            "grants",
+            "mem",
+            "memclerks",
+            "conns",
+            "workers",
+            "rg",
+            "perfctr",
+            "pendingio",
+            "agdetail",
+            "facts"
+          ]
+        },
+        {
+          "id": "deep",
+          "label": "Deep",
+          "plain": "Everything, plus the heaviest queries.",
+          "itemIds": [
+            "batchRequestsPerSec",
+            "userConnections",
+            "lockWaitsPerSec",
+            "processesBlocked",
+            "memoryGrantsPending",
+            "pageLifeExpectancy",
+            "freeListStallsPerSec",
+            "compilationsPerSec",
+            "reCompilationsPerSec",
+            "deadlocksPerSec",
+            "lockWaitTimeMs",
+            "logFlushWaitTimeMs",
+            "forwardedRecordsPerSec",
+            "locks",
+            "waiting",
+            "latches",
+            "trans",
+            "grants",
+            "mem",
+            "memclerks",
+            "conns",
+            "workers",
+            "rg",
+            "perfctr",
+            "pendingio",
+            "agdetail",
+            "deadlocks",
+            "facts",
+            "qhash"
+          ]
+        }
+      ],
+      "groups": [
+        {
+          "id": "counters",
+          "label": "Windows counters"
+        },
+        {
+          "id": "waiting",
+          "label": "Waiting and blocking"
+        },
+        {
+          "id": "memory",
+          "label": "Memory"
+        },
+        {
+          "id": "sessions",
+          "label": "Sessions and work"
+        },
+        {
+          "id": "disk",
+          "label": "Disk and availability"
+        },
+        {
+          "id": "facts",
+          "label": "Server facts"
+        },
+        {
+          "id": "queries",
+          "label": "Heaviest queries"
+        }
+      ],
+      "items": [
+        {
+          "id": "requests",
+          "kind": "always",
+          "group": "",
+          "label": "Running requests",
+          "plain": "The usual health checks. Read with a SQL login.",
+          "cost": "Light",
+          "cadence": "Every 15 s",
+          "figures": [
+            "Running requests"
+          ],
+          "needs": [],
+          "needsRight": "",
+          "mergedNote": "",
+          "tag": "always on"
+        },
+        {
+          "id": "waits",
+          "kind": "always",
+          "group": "",
+          "label": "Wait types",
+          "plain": "The usual health checks. Read with a SQL login.",
+          "cost": "Light",
+          "cadence": "Every minute",
+          "figures": [
+            "Wait types"
+          ],
+          "needs": [],
+          "needsRight": "",
+          "mergedNote": "",
+          "tag": "always on"
+        },
+        {
+          "id": "schedulers",
+          "kind": "always",
+          "group": "",
+          "label": "Processor queues",
+          "plain": "The usual health checks. Read with a SQL login.",
+          "cost": "Light",
+          "cadence": "Every 15 s",
+          "figures": [
+            "Processor queues"
+          ],
+          "needs": [],
+          "needsRight": "",
+          "mergedNote": "",
+          "tag": "always on"
+        },
+        {
+          "id": "semaphores",
+          "kind": "always",
+          "group": "",
+          "label": "Memory grant queues",
+          "plain": "The usual health checks. Read with a SQL login.",
+          "cost": "Light",
+          "cadence": "Every 15 s",
+          "figures": [
+            "Memory grant queues"
+          ],
+          "needs": [],
+          "needsRight": "",
+          "mergedNote": "",
+          "tag": "always on"
+        },
+        {
+          "id": "tempdb",
+          "kind": "always",
+          "group": "",
+          "label": "Tempdb use",
+          "plain": "The usual health checks. Read with a SQL login.",
+          "cost": "Light",
+          "cadence": "Every minute",
+          "figures": [
+            "Tempdb use"
+          ],
+          "needs": [],
+          "needsRight": "",
+          "mergedNote": "",
+          "tag": "always on"
+        },
+        {
+          "id": "filestats",
+          "kind": "always",
+          "group": "",
+          "label": "Database file reads and writes",
+          "plain": "The usual health checks. Read with a SQL login.",
+          "cost": "Light",
+          "cadence": "Every minute",
+          "figures": [
+            "Database file reads and writes"
+          ],
+          "needs": [],
+          "needsRight": "",
+          "mergedNote": "",
+          "tag": "always on"
+        },
+        {
+          "id": "ag",
+          "kind": "always",
+          "group": "",
+          "label": "Availability group health",
+          "plain": "The usual health checks. Read with a SQL login.",
+          "cost": "Light",
+          "cadence": "Every minute",
+          "figures": [
+            "Availability group health"
+          ],
+          "needs": [],
+          "needsRight": "",
+          "mergedNote": "",
+          "tag": "always on"
+        },
+        {
+          "id": "batchRequestsPerSec",
+          "kind": "counter",
+          "group": "counters",
+          "label": "Batch requests per second",
+          "plain": "Read one at a time from Windows. No SQL login needed.",
+          "cost": "Light",
+          "cadence": "Every 15 s",
+          "figures": [
+            "Batch requests per second"
+          ],
+          "needs": [],
+          "needsRight": "",
+          "mergedNote": "",
+          "tag": ""
+        },
+        {
+          "id": "userConnections",
+          "kind": "counter",
+          "group": "counters",
+          "label": "User connections",
+          "plain": "Read one at a time from Windows. No SQL login needed.",
+          "cost": "Light",
+          "cadence": "Every 15 s",
+          "figures": [
+            "User connections"
+          ],
+          "needs": [],
+          "needsRight": "",
+          "mergedNote": "",
+          "tag": ""
+        },
+        {
+          "id": "lockWaitsPerSec",
+          "kind": "counter",
+          "group": "counters",
+          "label": "Lock waits per second",
+          "plain": "Read one at a time from Windows. No SQL login needed.",
+          "cost": "Light",
+          "cadence": "Every 15 s",
+          "figures": [
+            "Lock waits per second"
+          ],
+          "needs": [],
+          "needsRight": "",
+          "mergedNote": "",
+          "tag": ""
+        },
+        {
+          "id": "processesBlocked",
+          "kind": "counter",
+          "group": "counters",
+          "label": "Processes blocked",
+          "plain": "Read one at a time from Windows. No SQL login needed.",
+          "cost": "Light",
+          "cadence": "Every 15 s",
+          "figures": [
+            "Processes blocked"
+          ],
+          "needs": [],
+          "needsRight": "",
+          "mergedNote": "",
+          "tag": ""
+        },
+        {
+          "id": "memoryGrantsPending",
+          "kind": "counter",
+          "group": "counters",
+          "label": "Memory grants pending",
+          "plain": "Read one at a time from Windows. No SQL login needed.",
+          "cost": "Light",
+          "cadence": "Every 15 s",
+          "figures": [
+            "Memory grants pending"
+          ],
+          "needs": [],
+          "needsRight": "",
+          "mergedNote": "",
+          "tag": ""
+        },
+        {
+          "id": "pageLifeExpectancy",
+          "kind": "counter",
+          "group": "counters",
+          "label": "Page life expectancy",
+          "plain": "Read one at a time from Windows. No SQL login needed.",
+          "cost": "Light",
+          "cadence": "Every 15 s",
+          "figures": [
+            "Page life expectancy"
+          ],
+          "needs": [],
+          "needsRight": "",
+          "mergedNote": "",
+          "tag": ""
+        },
+        {
+          "id": "freeListStallsPerSec",
+          "kind": "counter",
+          "group": "counters",
+          "label": "Free list stalls per second",
+          "plain": "Read one at a time from Windows. No SQL login needed.",
+          "cost": "Light",
+          "cadence": "Every 15 s",
+          "figures": [
+            "Free list stalls per second"
+          ],
+          "needs": [],
+          "needsRight": "",
+          "mergedNote": "",
+          "tag": ""
+        },
+        {
+          "id": "compilationsPerSec",
+          "kind": "counter",
+          "group": "counters",
+          "label": "Compilations per second",
+          "plain": "Read one at a time from Windows. No SQL login needed.",
+          "cost": "Light",
+          "cadence": "Every 15 s",
+          "figures": [
+            "Compilations per second"
+          ],
+          "needs": [],
+          "needsRight": "",
+          "mergedNote": "",
+          "tag": ""
+        },
+        {
+          "id": "reCompilationsPerSec",
+          "kind": "counter",
+          "group": "counters",
+          "label": "Re-compilations per second",
+          "plain": "Read one at a time from Windows. No SQL login needed.",
+          "cost": "Light",
+          "cadence": "Every 15 s",
+          "figures": [
+            "Re-compilations per second"
+          ],
+          "needs": [],
+          "needsRight": "",
+          "mergedNote": "",
+          "tag": ""
+        },
+        {
+          "id": "deadlocksPerSec",
+          "kind": "counter",
+          "group": "counters",
+          "label": "Deadlocks per second",
+          "plain": "Read one at a time from Windows. No SQL login needed.",
+          "cost": "Light",
+          "cadence": "Every 15 s",
+          "figures": [
+            "Deadlocks per second"
+          ],
+          "needs": [],
+          "needsRight": "",
+          "mergedNote": "",
+          "tag": ""
+        },
+        {
+          "id": "lockWaitTimeMs",
+          "kind": "counter",
+          "group": "counters",
+          "label": "Lock wait time in milliseconds",
+          "plain": "Read one at a time from Windows. No SQL login needed.",
+          "cost": "Light",
+          "cadence": "Every 15 s",
+          "figures": [
+            "Lock wait time in milliseconds"
+          ],
+          "needs": [],
+          "needsRight": "",
+          "mergedNote": "",
+          "tag": ""
+        },
+        {
+          "id": "logFlushWaitTimeMs",
+          "kind": "counter",
+          "group": "counters",
+          "label": "Log flush wait time in milliseconds",
+          "plain": "Read one at a time from Windows. No SQL login needed.",
+          "cost": "Light",
+          "cadence": "Every 15 s",
+          "figures": [
+            "Log flush wait time in milliseconds"
+          ],
+          "needs": [],
+          "needsRight": "",
+          "mergedNote": "",
+          "tag": ""
+        },
+        {
+          "id": "forwardedRecordsPerSec",
+          "kind": "counter",
+          "group": "counters",
+          "label": "Forwarded records per second",
+          "plain": "Read one at a time from Windows. No SQL login needed.",
+          "cost": "Light",
+          "cadence": "Every 15 s",
+          "figures": [
+            "Forwarded records per second"
+          ],
+          "needs": [],
+          "needsRight": "",
+          "mergedNote": "",
+          "tag": ""
+        },
+        {
+          "id": "locks",
+          "kind": "check",
+          "group": "waiting",
+          "label": "Locks held and requested",
+          "plain": "How many locks exist, by database, kind and state. Counts only, never what is locked. Every minute.",
+          "cost": "Medium",
+          "cadence": "Every minute",
+          "figures": [
+            "Locks by database",
+            "Locks by kind and mode",
+            "Locks waiting to be granted"
+          ],
+          "needs": [],
+          "needsRight": "View server state",
+          "mergedNote": "These come from one query, so they are ticked together.",
+          "tag": ""
+        },
+        {
+          "id": "waiting",
+          "kind": "check",
+          "group": "waiting",
+          "label": "Tasks waiting right now",
+          "plain": "Which waits are queued and who is blocked. No session numbers. Every 15 s.",
+          "cost": "Light",
+          "cadence": "Every 15 s",
+          "figures": [
+            "Tasks waiting, by wait type",
+            "Longest wait per type",
+            "Blocked tasks and distinct blockers",
+            "Longest blocked wait"
+          ],
+          "needs": [],
+          "needsRight": "View server state",
+          "mergedNote": "These come from one query, so they are ticked together.",
+          "tag": ""
+        },
+        {
+          "id": "latches",
+          "kind": "check",
+          "group": "waiting",
+          "label": "Latch waits",
+          "plain": "Short internal locks that made work wait. Every minute.",
+          "cost": "Light",
+          "cadence": "Every minute",
+          "figures": [
+            "Waits per latch class",
+            "Wait time per latch class"
+          ],
+          "needs": [],
+          "needsRight": "View server state",
+          "mergedNote": "These come from one query, so they are ticked together.",
+          "tag": ""
+        },
+        {
+          "id": "trans",
+          "kind": "check",
+          "group": "waiting",
+          "label": "Open transactions",
+          "plain": "Writing transactions that are still open. Every minute.",
+          "cost": "Light",
+          "cadence": "Every minute",
+          "figures": [
+            "Open transactions",
+            "Age of the oldest one",
+            "Transactions rolling back"
+          ],
+          "needs": [],
+          "needsRight": "View server state",
+          "mergedNote": "These come from one query, so they are ticked together.",
+          "tag": ""
+        },
+        {
+          "id": "grants",
+          "kind": "check",
+          "group": "waiting",
+          "label": "Memory grants in detail",
+          "plain": "Sizes and waits behind the always-on grant queue. Every 15 s.",
+          "cost": "Light",
+          "cadence": "Every 15 s",
+          "figures": [
+            "Queries waiting for a grant",
+            "Memory requested, granted and used",
+            "Longest wait for a grant"
+          ],
+          "needs": [],
+          "needsRight": "View server state",
+          "mergedNote": "These come from one query, so they are ticked together.",
+          "tag": ""
+        },
+        {
+          "id": "mem",
+          "kind": "check",
+          "group": "memory",
+          "label": "SQL Server and Windows memory",
+          "plain": "How much memory SQL Server uses and how much Windows has left. Every minute.",
+          "cost": "Light",
+          "cadence": "Every minute",
+          "figures": [
+            "Memory used by SQL Server",
+            "Memory use percentage",
+            "Locked and large pages",
+            "Page file total and available",
+            "System memory total and available",
+            "Cache, paged and non-paged memory",
+            "Low memory signals",
+            "Page faults"
+          ],
+          "needs": [],
+          "needsRight": "View server state",
+          "mergedNote": "These come from one query, so they are ticked together.",
+          "tag": ""
+        },
+        {
+          "id": "memclerks",
+          "kind": "check",
+          "group": "memory",
+          "label": "Biggest memory users inside SQL Server",
+          "plain": "The 10 biggest memory clerks, by name. Every minute.",
+          "cost": "Light",
+          "cadence": "Every minute",
+          "figures": [
+            "Pages and committed memory per clerk"
+          ],
+          "needs": [],
+          "needsRight": "View server state",
+          "mergedNote": "",
+          "tag": ""
+        },
+        {
+          "id": "conns",
+          "kind": "check",
+          "group": "sessions",
+          "label": "Sessions",
+          "plain": "How many sessions are connected, running or in a transaction. No names. Every minute.",
+          "cost": "Light",
+          "cadence": "Every minute",
+          "figures": [
+            "Sessions in total and by user",
+            "Running and sleeping sessions",
+            "Sessions in a transaction",
+            "Longest idle transaction"
+          ],
+          "needs": [],
+          "needsRight": "View server state",
+          "mergedNote": "These come from one query, so they are ticked together.",
+          "tag": ""
+        },
+        {
+          "id": "workers",
+          "kind": "check",
+          "group": "sessions",
+          "label": "Worker threads",
+          "plain": "How many of SQL Server’s worker threads are busy or stuck. Every 15 s.",
+          "cost": "Light",
+          "cadence": "Every 15 s",
+          "figures": [
+            "Workers in total",
+            "Running, runnable and suspended",
+            "Sick and preemptive workers"
+          ],
+          "needs": [],
+          "needsRight": "View server state",
+          "mergedNote": "These come from one query, so they are ticked together.",
+          "tag": ""
+        },
+        {
+          "id": "rg",
+          "kind": "check",
+          "group": "sessions",
+          "label": "Resource Governor pools",
+          "plain": "Only if you use Resource Governor. Pools show as numbers, never names. Every minute.",
+          "cost": "Light",
+          "cadence": "Every minute",
+          "figures": [
+            "Memory used and target per pool",
+            "Waiters and active grants",
+            "Processor time, grant timeouts and out-of-memory counts"
+          ],
+          "needs": [],
+          "needsRight": "View server state",
+          "mergedNote": "These come from one query, so they are ticked together.",
+          "tag": ""
+        },
+        {
+          "id": "perfctr",
+          "kind": "check",
+          "group": "sessions",
+          "label": "SQL Server counters read from SQL",
+          "plain": "Batches, compiles, page life and log flushes, per database. Some also appear in the Windows counters. Every 30 s.",
+          "cost": "Light",
+          "cadence": "Every 30 s",
+          "figures": [
+            "Batches and compiles",
+            "Page life and buffer figures",
+            "Log flushes and log growths",
+            "Transactions, locks and latches per database"
+          ],
+          "needs": [],
+          "needsRight": "View server state",
+          "mergedNote": "These come from one query, so they are ticked together.",
+          "tag": ""
+        },
+        {
+          "id": "pendingio",
+          "kind": "check",
+          "group": "disk",
+          "label": "Disk requests still waiting",
+          "plain": "Requests SQL Server sent to disk that have not finished. Every 15 s.",
+          "cost": "Light",
+          "cadence": "Every 15 s",
+          "figures": [
+            "Pending requests in total",
+            "Pending on disk",
+            "Pending in Windows or in SQL Server"
+          ],
+          "needs": [],
+          "needsRight": "View server state",
+          "mergedNote": "These come from one query, so they are ticked together.",
+          "tag": ""
+        },
+        {
+          "id": "agdetail",
+          "kind": "check",
+          "group": "disk",
+          "label": "Availability group queues",
+          "plain": "Only if you use availability groups. Send and redo queues and rates. Every minute.",
+          "cost": "Light",
+          "cadence": "Every minute",
+          "figures": [
+            "Health and suspended state",
+            "Log send queue and rate",
+            "Redo queue and rate"
+          ],
+          "needs": [],
+          "needsRight": "View server state",
+          "mergedNote": "These come from one query, so they are ticked together.",
+          "tag": ""
+        },
+        {
+          "id": "deadlocks",
+          "kind": "check",
+          "group": "sessions",
+          "label": "Deadlock event times",
+          "plain": "Reads the SQL Server system_health event files once an hour and keeps only the time of each deadlock, never the queries or names in them. Needs SQL Server 2017 or later; on an older version it records nothing. The event files can be large, and the server reads all of them each time, so measure the cost on your server before you turn this on.",
+          "cost": "Heavier",
+          "cadence": "Once an hour",
+          "figures": ["UTC time of each deadlock"],
+          "needs": [],
+          "needsRight": "View server state",
+          "mergedNote": "",
+          "tag": ""
+        },
+        {
+          "id": "facts",
+          "kind": "check",
+          "group": "facts",
+          "label": "Server facts",
+          "plain": "Version, edition, size of the server, database options and settings. Once a day.",
+          "cost": "Light",
+          "cadence": "Once a day",
+          "figures": [
+            "Version, edition and uptime",
+            "Processors, schedulers and memory size",
+            "Database options such as recovery and Query Store",
+            "Server settings"
+          ],
+          "needs": [],
+          "needsRight": "View server state",
+          "mergedNote": "These come from three queries read together once a day, so they are ticked together.",
+          "tag": "",
+          "recorderIds": [
+            "facts",
+            "factsdb",
+            "factscfg"
+          ]
+        },
+        {
+          "id": "qhash",
+          "kind": "check",
+          "group": "queries",
+          "label": "Heaviest queries",
+          "plain": "Which query shapes use the most processor time. A fingerprint, never the text. Every 5 minutes.",
+          "cost": "Heavier",
+          "cadence": "Every 5 minutes",
+          "figures": [
+            "Query and plan fingerprints",
+            "Runs, processor time, elapsed time and reads per query and plan pair"
+          ],
+          "needs": [],
+          "needsRight": "View server state",
+          "mergedNote": "",
+          "tag": ""
+        },
+        {
+          "id": "qtext",
+          "kind": "flag",
+          "group": "queries",
+          "label": "Text of the heaviest queries",
+          "plain": "Query text can show what people searched for or typed. Unravis removes values, comments and anything that looks like a password. Table and column names still show.",
+          "cost": "Heavier",
+          "cadence": "Every 5 minutes",
+          "figures": [
+            "Cleaned query text for each heavy fingerprint"
+          ],
+          "needs": [
+            "qhash"
+          ],
+          "needsRight": "View server state",
+          "mergedNote": "",
+          "tag": "off unless ticked"
+        }
+      ]
+    },
+    "redis": {
+      "startingPoints": [
+        {
+          "id": "standard",
+          "label": "Standard",
+          "plain": "Server figures and slow commands.",
+          "itemIds": [
+            "slowlog"
+          ]
+        },
+        {
+          "id": "everything",
+          "label": "Everything",
+          "plain": "Adds latency spikes and client counts.",
+          "itemIds": [
+            "slowlog",
+            "latency",
+            "clients"
+          ]
+        }
+      ],
+      "groups": [
+        {
+          "id": "included",
+          "label": "Included"
+        }
+      ],
+      "items": [
+        {
+          "id": "server",
+          "kind": "always",
+          "group": "",
+          "label": "Server figures",
+          "plain": "Operations per second, memory, clients, hits and saving to disk. Always recorded.",
+          "cost": "Light",
+          "cadence": "",
+          "figures": [],
+          "needs": [],
+          "needsRight": "",
+          "mergedNote": "",
+          "tag": "always on"
+        },
+        {
+          "id": "slowlog",
+          "kind": "check",
+          "group": "included",
+          "label": "Slow commands",
+          "plain": "When it happened, how long it took and the command name. No keys, no values.",
+          "cost": "Light",
+          "cadence": "",
+          "figures": [],
+          "needs": [],
+          "needsRight": "",
+          "mergedNote": "",
+          "tag": ""
+        },
+        {
+          "id": "latency",
+          "kind": "check",
+          "group": "included",
+          "label": "Latency spikes",
+          "plain": "Spikes by event. Redis keeps these only when it has latency monitoring on. It is never turned on for you.",
+          "cost": "Light",
+          "cadence": "",
+          "figures": [],
+          "needs": [],
+          "needsRight": "",
+          "mergedNote": "",
+          "tag": ""
+        },
+        {
+          "id": "clients",
+          "kind": "check",
+          "group": "included",
+          "label": "Client counts",
+          "plain": "Counts by state and idle time. Never addresses.",
+          "cost": "Light",
+          "cadence": "",
+          "figures": [],
+          "needs": [],
+          "needsRight": "",
+          "mergedNote": "",
+          "tag": ""
+        },
+        {
+          "id": "slowArgs",
+          "kind": "check",
+          "group": "included",
+          "label": "Also keep the first argument of slow commands",
+          "plain": "It can be a key name or a value. Values are removed, but key names can still show something. Off unless you tick it.",
+          "cost": "Light",
+          "cadence": "",
+          "figures": [],
+          "needs": [
+            "slowlog"
+          ],
+          "needsRight": "",
+          "mergedNote": "",
+          "tag": "off unless ticked"
+        }
+      ]
+    },
+    "mongo": {
+      "startingPoints": [
+        {
+          "id": "standard",
+          "label": "Standard",
+          "plain": "Server figures only.",
+          "itemIds": []
+        },
+        {
+          "id": "everything",
+          "label": "Everything",
+          "plain": "Adds running operations and slow counts.",
+          "itemIds": [
+            "ops",
+            "slow"
+          ]
+        }
+      ],
+      "groups": [
+        {
+          "id": "included",
+          "label": "Included"
+        }
+      ],
+      "items": [
+        {
+          "id": "ops",
+          "kind": "check",
+          "group": "included",
+          "label": "Operations running now",
+          "plain": "How many operations the server is working on at this moment.",
+          "cost": "Light",
+          "cadence": "",
+          "figures": [],
+          "needs": [],
+          "needsRight": "",
+          "mergedNote": "",
+          "tag": ""
+        },
+        {
+          "id": "slow",
+          "kind": "check",
+          "group": "included",
+          "label": "Slow operations MongoDB’s profiler saw",
+          "plain": "How many slow operations MongoDB’s own profiler saw. Needs profiling already on.",
+          "cost": "Light",
+          "cadence": "",
+          "figures": [],
+          "needs": [],
+          "needsRight": "",
+          "mergedNote": "",
+          "tag": ""
+        }
+      ]
+    },
+    "recorder": {
+      "startingPoints": [
+        {
+          "id": "recommended",
+          "label": "Recommended",
+          "plain": "Process list, IIS log catalogue, server facts and log paths. Log copies off.",
+          "itemIds": [
+            "processes",
+            "logsCatalogue",
+            "facts",
+            "paths"
+          ]
+        },
+        {
+          "id": "light",
+          "label": "Light",
+          "plain": "Only what is recorded on its own. All the extras off.",
+          "itemIds": []
+        }
+      ],
+      "groups": [
+        {
+          "id": "included",
+          "label": "Included"
+        }
+      ],
+      "items": [
+        {
+          "id": "machine",
+          "kind": "always",
+          "group": "",
+          "label": "The whole machine",
+          "plain": "Processor, memory, disk and network of this server.",
+          "cost": "Light",
+          "cadence": "",
+          "figures": [
+            "Core figures",
+            "Processor detail",
+            "Memory detail",
+            "Disk detail",
+            "Network detail"
+          ],
+          "needs": [],
+          "needsRight": "",
+          "mergedNote": "",
+          "tag": "always on"
+        },
+        {
+          "id": "web",
+          "kind": "always",
+          "group": "",
+          "label": "Web server (IIS)",
+          "plain": "Queues and workers of your websites.",
+          "cost": "Light",
+          "cadence": "",
+          "figures": [
+            "Requests waiting to reach a website",
+            "Activity in watched web app pools",
+            "ASP.NET requests and restarts",
+            ".NET Framework memory and threads"
+          ],
+          "needs": [],
+          "needsRight": "",
+          "mergedNote": "",
+          "tag": "when present"
+        },
+        {
+          "id": "processes",
+          "kind": "flag",
+          "group": "included",
+          "label": "Process list",
+          "plain": "The top 10 by processor and top 5 by memory, plus any you watch.",
+          "cost": "Light",
+          "cadence": "",
+          "figures": [
+            "Busiest programs and programs you watch"
+          ],
+          "needs": [],
+          "needsRight": "",
+          "mergedNote": "",
+          "tag": ""
+        },
+        {
+          "id": "watched",
+          "kind": "always",
+          "group": "",
+          "label": "Watched programs",
+          "plain": "Extra detail for the apps and services you watch.",
+          "cost": "Light",
+          "cadence": "",
+          "figures": [
+            ".NET 10 processor and memory",
+            "Disk and memory activity for watched programs"
+          ],
+          "needs": [],
+          "needsRight": "",
+          "mergedNote": "",
+          "tag": "when present"
+        },
+        {
+          "id": "events",
+          "kind": "always",
+          "group": "",
+          "label": "Selected Windows events",
+          "plain": "A fixed list of known trouble events, not every event. Never the message text.",
+          "cost": "Light",
+          "cadence": "",
+          "figures": [
+            "System log",
+            "Application log"
+          ],
+          "needs": [],
+          "needsRight": "",
+          "mergedNote": "",
+          "tag": "when present"
+        },
+        {
+          "id": "logsCatalogue",
+          "kind": "flag",
+          "group": "included",
+          "label": "IIS log catalogue",
+          "plain": "A list of log files, not what is in them.",
+          "cost": "Light",
+          "cadence": "",
+          "figures": [
+            "Log file names, sizes and times"
+          ],
+          "needs": [],
+          "needsRight": "",
+          "mergedNote": "",
+          "tag": ""
+        },
+        {
+          "id": "copyLogsOnSnapshot",
+          "kind": "flag",
+          "group": "included",
+          "label": "Log copies in a snapshot",
+          "plain": "Copies the log files only when you take a snapshot.",
+          "cost": "Light",
+          "cadence": "",
+          "figures": [
+            "Log files from the snapshot window"
+          ],
+          "needs": [],
+          "needsRight": "",
+          "mergedNote": "",
+          "tag": ""
+        },
+        {
+          "id": "dumps",
+          "kind": "always",
+          "group": "",
+          "label": "Crash dump list",
+          "plain": "A note when a program leaves a crash file.",
+          "cost": "Light",
+          "cadence": "",
+          "figures": [
+            "Crash dump files found"
+          ],
+          "needs": [],
+          "needsRight": "",
+          "mergedNote": "",
+          "tag": "when present"
+        },
+        {
+          "id": "sqlHost",
+          "kind": "always",
+          "group": "",
+          "label": "SQL Server host counters",
+          "plain": "Counters SQL Server keeps in Windows. No SQL login needed. Choose single counters in the SQL step.",
+          "cost": "Light",
+          "cadence": "",
+          "figures": [
+            "Batch requests per second",
+            "User connections",
+            "Lock waits per second",
+            "Processes blocked",
+            "Memory grants pending",
+            "Page life expectancy",
+            "Free list stalls per second",
+            "Compilations per second",
+            "Re-compilations per second",
+            "Deadlocks per second",
+            "Lock wait time in milliseconds",
+            "Log flush wait time in milliseconds",
+            "Forwarded records per second"
+          ],
+          "needs": [],
+          "needsRight": "",
+          "mergedNote": "",
+          "tag": "extra step"
+        },
+        {
+          "id": "facts",
+          "kind": "check",
+          "group": "included",
+          "label": "Server facts",
+          "plain": "Versions, services, certificate expiry dates, time sync and pending reboot. Once an hour.",
+          "cost": "Light",
+          "cadence": "Once an hour",
+          "figures": [
+            "Versions and install paths",
+            "Services and their state",
+            "Certificate expiry dates",
+            "Time sync and pending reboot"
+          ],
+          "needs": [],
+          "needsRight": "",
+          "mergedNote": "",
+          "tag": "new"
+        },
+        {
+          "id": "counters",
+          "kind": "check",
+          "group": "included",
+          "label": "Extra Windows counters",
+          "plain": "Any counter you name, read the same way Performance Monitor reads it.",
+          "cost": "Light",
+          "cadence": "",
+          "figures": [
+            "Counters you add"
+          ],
+          "needs": [],
+          "needsRight": "",
+          "mergedNote": "",
+          "tag": "new"
+        },
+        {
+          "id": "paths",
+          "kind": "check",
+          "group": "included",
+          "label": "Log and config file paths",
+          "plain": "Where the logs and settings files are. Path, size and time only, never what is in them.",
+          "cost": "Light",
+          "cadence": "Once an hour",
+          "figures": [
+            "IIS, HTTP.sys and failed request tracing folders",
+            "SQL Server and Redis logs and settings",
+            "Salt minion log",
+            "Unravis and Blackbox own logs"
+          ],
+          "needs": [],
+          "needsRight": "",
+          "mergedNote": "",
+          "tag": "new"
+        }
+      ]
+    }
+  }
+}

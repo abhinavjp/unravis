@@ -79,7 +79,7 @@ func TestSharedLayoutAsksTheKeeper(t *testing.T) {
 		"UNRAVIS_KEEPER_PIPE": fmt.Sprintf(`\\.\pipe\UnravisKeeperTest-%d`, time.Now().UnixNano()),
 	})
 	saved := wireSaved(env, storageFor(env))
-	if saved.bb == nil || len(saved.options) != 3 {
+	if saved.bb == nil || len(saved.options) != 4 {
 		t.Fatalf("shared wiring: %d options, blackbox %v", len(saved.options), saved.bb)
 	}
 	const token = "storage-test-token-0123456789abcdef"
@@ -108,6 +108,9 @@ func TestSharedLayoutAsksTheKeeper(t *testing.T) {
 	}
 	if res := do(http.MethodGet, "/api/sql-connections", ""); res.Code != http.StatusServiceUnavailable || !strings.Contains(res.Body.String(), "keeper") {
 		t.Fatalf("saved SQL list = %d %s", res.Code, res.Body)
+	}
+	if res := do(http.MethodGet, "/api/redis-connections", ""); res.Code != http.StatusServiceUnavailable || !strings.Contains(res.Body.String(), "keeper") {
+		t.Fatalf("saved Redis list = %d %s", res.Code, res.Body)
 	}
 	if entries, _ := os.ReadDir(user); len(entries) != 0 {
 		t.Fatalf("the old per-user folder was written: %v", entries)

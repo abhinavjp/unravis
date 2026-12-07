@@ -709,7 +709,10 @@
           "goto": "/"
         },
         {
-          "waitFor": "css=#detail h2.dtitle"
+          "goto": "#/releases"
+        },
+        {
+          "waitFor": "text=Verification and timing"
         }
       ]
     },
@@ -723,10 +726,13 @@
           "goto": "/"
         },
         {
-          "click": "css=li[data-v=\"0.1.0-rc.55\"]"
+          "goto": "#/releases?v=0.1.0-rc.55"
         },
         {
-          "waitFor": "text=Passed on a clean machine"
+          "waitFor": "css=h2:has-text(\"0.1.0-rc.55\")"
+        },
+        {
+          "waitFor": "text=Bar width is time spent in each step."
         }
       ]
     },
@@ -740,10 +746,13 @@
           "goto": "/"
         },
         {
-          "click": "css=li[data-v=\"0.1.0-rc.56\"]"
+          "goto": "#/releases?v=0.1.0-rc.56"
         },
         {
-          "waitFor": "text=did not reach the app"
+          "waitFor": "css=h2:has-text(\"0.1.0-rc.56\")"
+        },
+        {
+          "waitFor": "text=Bar width is time spent in each step."
         }
       ]
     },
@@ -757,10 +766,13 @@
           "goto": "/"
         },
         {
-          "click": "css=li[data-v=\"0.1.0-rc.57\"]"
+          "goto": "#/releases?v=0.1.0-rc.57"
         },
         {
-          "waitFor": "text=Stopped at"
+          "waitFor": "css=h2:has-text(\"0.1.0-rc.57\")"
+        },
+        {
+          "waitFor": "text=Bar width is time spent in each step."
         }
       ]
     },
@@ -774,10 +786,13 @@
           "goto": "/"
         },
         {
-          "click": "css=li[data-v=\"0.1.0-rc.58\"]"
+          "goto": "#/releases?v=0.1.0-rc.58"
         },
         {
-          "waitFor": "text=Yes, never offered"
+          "waitFor": "css=h2:has-text(\"0.1.0-rc.58\")"
+        },
+        {
+          "waitFor": "text=Bar width is time spent in each step."
         }
       ]
     },
@@ -791,10 +806,13 @@
           "goto": "/"
         },
         {
-          "click": "css=li[data-v=\"0.1.0\"]"
+          "goto": "#/releases?v=0.1.0"
         },
         {
-          "waitFor": "text=stable channel"
+          "waitFor": "css=h2:has-text(\"0.1.0\")"
+        },
+        {
+          "waitFor": "text=Bar width is time spent in each step."
         }
       ]
     },
@@ -808,7 +826,10 @@
           "goto": "/"
         },
         {
-          "waitFor": "text=No releases found yet."
+          "goto": "#/releases"
+        },
+        {
+          "waitFor": "text=0 on GitHub, 0 with step records"
         }
       ]
     },
@@ -863,6 +884,17 @@
       ]
     },
     {
+      "id": "r12-overview-streak",
+      "phase": "R",
+      "note": "Overview: how many pull requests in a row agree with GitHub, for all branches and for each base branch (develop, master), with the help line.",
+      "app": "releases",
+      "steps": [
+        { "goto": "#/overview" },
+        { "click": "css=#overview-local > summary" },
+        { "waitFor": "text=Pull requests in a row that agree with GitHub" }
+      ]
+    },
+    {
       "id": "l1-lite-home",
       "phase": "L",
       "note": "Unravis Lite: one Blackbox that is recording, with its facts.",
@@ -872,7 +904,7 @@
           "goto": "/"
         },
         {
-          "waitFor": "text=Open charts"
+          "waitFor": "role=button[name=\"Charts\"s]"
         }
       ]
     },
@@ -886,10 +918,10 @@
           "goto": "/"
         },
         {
-          "click": "role=button[name=\"Open charts\"s]"
+          "click": "role=button[name=\"Charts\"s]"
         },
         {
-          "waitFor": "css=dialog[open] .bbc-chart-area"
+          "waitFor": "css=.bbc-chart-area"
         }
       ]
     },
@@ -903,7 +935,7 @@
           "goto": "/"
         },
         {
-          "waitFor": "text=Open charts"
+          "waitFor": "role=button[name=\"Charts\"s]"
         }
       ]
     },
@@ -1354,20 +1386,17 @@
           "waitFor": "role=heading[name=\"Collect SQL data\"]"
         },
         {
-          "click": "role=radio[name=/Windows sign-in/]"
+          "click": "role=button[name=\"Turn on with the recorder's Windows login\"]"
         },
         {
-          "click": "role=button[name=\"Get the script\"]"
-        },
-        {
-          "waitFor": "role=textbox[name=\"Script to run in SSMS as an admin\"]"
+          "waitFor": "role=textbox[name=\"Script to run on the SQL Server as an administrator\"]"
         }
       ]
     },
     {
       "id": "x-blackbox-sql-text",
       "phase": "X",
-      "note": "Blackbox status: Collect SQL data with the Deep choice and the query text switch on (warning and size shown).",
+      "note": "Place a Blackbox, SQL Server figures step: the Deep starting point and the query text tick on (the warning and the size of the longest text shown).",
       "narrow": true,
       "steps": [
         {
@@ -1379,7 +1408,7 @@
         },
         {
           "when": "narrow",
-          "click": "role=button[name=\"More\"s]"
+          "click": "role=button[name=/^More/]"
         },
         {
           "when": "narrow",
@@ -1389,25 +1418,49 @@
           "waitFor": "#blackbox-title"
         },
         {
-          "click": "role=button[name=\"Open status: web-a\"s]"
+          "waitFor": "role=button[name=\"Open status: web-a\"s]"
         },
         {
-          "waitFor": "role=button[name=\"Close this Blackbox\"s]"
+          "click": "role=button[name=\"Place a Blackbox\"s]"
         },
         {
-          "waitFor": "role=heading[name=\"Collect SQL data\"]"
+          "waitFor": "role=textbox[name=/^Name/]"
         },
         {
-          "select": [
-            "role=combobox[name=\"What to collect\"]",
-            "deep"
+          "fill": [
+            "role=textbox[name=/^Name/]",
+            "sql-prod-01"
           ]
         },
         {
-          "click": "role=checkbox[name=/Also keep the text/]"
+          "click": "role=button[name=\"Next\"s]"
         },
         {
-          "waitFor": "role=combobox[name=\"Longest text kept for one query\"]"
+          "waitFor": "role=radio[name=/On another server/]"
+        },
+        {
+          "click": "role=radio[name=/On another server/]"
+        },
+        {
+          "click": "role=button[name=\"Next\"s]"
+        },
+        {
+          "waitFor": "role=heading[name=\"What should it record?\"]"
+        },
+        {
+          "click": "role=button[name=\"Next\"s]"
+        },
+        {
+          "waitFor": "role=heading[name=\"SQL Server figures\"]"
+        },
+        {
+          "click": "role=radio[name=/^Deep/]"
+        },
+        {
+          "click": "role=checkbox[name=/Text of the heaviest queries/]"
+        },
+        {
+          "waitFor": "role=combobox[name=\"Longest text kept per query\"]"
         }
       ]
     },

@@ -14,6 +14,8 @@
 - [ ] UI change: Playwright flows (`UIT-...`, 1440 and 390, dark and light, empty/loading/error/long/many, keyboard), screenshot report read by a fresh reviewer (`docs/prototypes/reviews/<slug>-ui-r1.md`), findings fixed, flows re-run (docs/prototypes/PIPELINE.md step 10). Otherwise: "no UI change"
 - [ ] UI change: matches the approved prototype, or deviations are listed and approved (list them under "Deviations" below; docs/prototypes/PIPELINE.md step 9). Otherwise: "no UI change"
 - [ ] Reachable: a person gets to what this builds by clicks from the home screen, and a Playwright test that starts at the home screen follows that path (CLI or MCP only: the test that makes the call). Or this is `backend only`: not ticked, not in What's new (fill the field below)
+- [ ] Parity: if this changes the web UI, the "## Parity" section below names the CLI, MCP and Code mode equivalent (or `no: <reason>` or `later: BL-id`). Otherwise: "no UI change"
+- [ ] Help: every new CLI command, MCP tool or Code mode function has help text an AI can use alone (Short line, example, flag usage, tool and input descriptions)
 - [ ] Part of a split feature (backend, prototype, UI)? The same `Group:` is on every part in docs/BACKLOG.md; this PR stays on a feature branch or behind an off-by-default `Flag:` until all parts are ready. Otherwise: "not a grouped feature"
 
 ## Click path from the home screen
@@ -27,6 +29,12 @@
 - Test name (a spec that starts at home and reaches it):
 - Backend only? Say so, and say which PR adds the screen:
 <!-- completeness:end -->
+
+## Parity (docs/ci/COMPLETENESS-GATES.md; CI fails a web UI change without it)
+<!-- Anything the UI can do must also be possible through the CLI, the MCP tools and Code mode. Per line, write one of: a `backticked command or tool` (it exists or this PR adds it), `no: <reason, 12+ characters>`, or `later: BL-123 <reason>` (an item in docs/BACKLOG.md). A restyle, copy or layout change with nothing new to do: replace the three lines with one: "No new capability: <what changed>". Delete this whole section only if no web UI file changed. -->
+- CLI:
+- MCP:
+- Code mode:
 
 ## Mock versus live data (UI changes)
 <!-- Routes the tests answer themselves (MOCK) and what ran on the real demo app. Say what was NOT run on a real server. "no UI change" if none. -->

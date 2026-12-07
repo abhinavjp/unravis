@@ -19,6 +19,7 @@ func init() { RegisterGroup("sqlHost", true, newSQLHostGroup) }
 // counter build the English PDH path; set writes the emitted value into the
 // matching SQLHostInstance field (nil when absent).
 type sqlHostCounter struct {
+	field    string // the sqlHost.<field> name: the key in sql.hostCounters and the JSON key of the value
 	object   string
 	instance string // "" for no instance, "_Total" for the aggregate
 	counter  string
@@ -30,19 +31,19 @@ type sqlHostCounter struct {
 // per-second, gated by two baselines); the rest are KindGauge. LockWaitTimeMs and
 // LogFlushWaitTime are gauge milliseconds. Names are UNVERIFIED pending live check.
 var sqlHostCounters = []sqlHostCounter{
-	{"SQL Statistics", "", "Batch Requests/sec", KindPDHRate, func(i *SQLHostInstance, v *float64) { i.BatchRequestsPerSec = v }},
-	{"General Statistics", "", "User Connections", KindGauge, func(i *SQLHostInstance, v *float64) { i.UserConnections = v }},
-	{"Locks", "_Total", "Lock Waits/sec", KindPDHRate, func(i *SQLHostInstance, v *float64) { i.LockWaitsPerSec = v }},
-	{"General Statistics", "", "Processes Blocked", KindGauge, func(i *SQLHostInstance, v *float64) { i.ProcessesBlocked = v }},
-	{"Memory Manager", "", "Memory Grants Pending", KindGauge, func(i *SQLHostInstance, v *float64) { i.MemoryGrantsPending = v }},
-	{"Buffer Manager", "", "Page life expectancy", KindGauge, func(i *SQLHostInstance, v *float64) { i.PageLifeExpectancy = v }},
-	{"Buffer Manager", "", "Free list stalls/sec", KindPDHRate, func(i *SQLHostInstance, v *float64) { i.FreeListStallsPerSec = v }},
-	{"SQL Statistics", "", "SQL Compilations/sec", KindPDHRate, func(i *SQLHostInstance, v *float64) { i.CompilationsPerSec = v }},
-	{"SQL Statistics", "", "SQL Re-Compilations/sec", KindPDHRate, func(i *SQLHostInstance, v *float64) { i.ReCompilationsPerSec = v }},
-	{"Locks", "_Total", "Number of Deadlocks/sec", KindPDHRate, func(i *SQLHostInstance, v *float64) { i.DeadlocksPerSec = v }},
-	{"Locks", "_Total", "Lock Wait Time (ms)", KindGauge, func(i *SQLHostInstance, v *float64) { i.LockWaitTimeMs = v }},
-	{"Databases", "_Total", "Log Flush Wait Time", KindGauge, func(i *SQLHostInstance, v *float64) { i.LogFlushWaitTimeMs = v }},
-	{"Access Methods", "", "Forwarded Records/sec", KindPDHRate, func(i *SQLHostInstance, v *float64) { i.ForwardedRecordsPerSec = v }},
+	{"batchRequestsPerSec", "SQL Statistics", "", "Batch Requests/sec", KindPDHRate, func(i *SQLHostInstance, v *float64) { i.BatchRequestsPerSec = v }},
+	{"userConnections", "General Statistics", "", "User Connections", KindGauge, func(i *SQLHostInstance, v *float64) { i.UserConnections = v }},
+	{"lockWaitsPerSec", "Locks", "_Total", "Lock Waits/sec", KindPDHRate, func(i *SQLHostInstance, v *float64) { i.LockWaitsPerSec = v }},
+	{"processesBlocked", "General Statistics", "", "Processes Blocked", KindGauge, func(i *SQLHostInstance, v *float64) { i.ProcessesBlocked = v }},
+	{"memoryGrantsPending", "Memory Manager", "", "Memory Grants Pending", KindGauge, func(i *SQLHostInstance, v *float64) { i.MemoryGrantsPending = v }},
+	{"pageLifeExpectancy", "Buffer Manager", "", "Page life expectancy", KindGauge, func(i *SQLHostInstance, v *float64) { i.PageLifeExpectancy = v }},
+	{"freeListStallsPerSec", "Buffer Manager", "", "Free list stalls/sec", KindPDHRate, func(i *SQLHostInstance, v *float64) { i.FreeListStallsPerSec = v }},
+	{"compilationsPerSec", "SQL Statistics", "", "SQL Compilations/sec", KindPDHRate, func(i *SQLHostInstance, v *float64) { i.CompilationsPerSec = v }},
+	{"reCompilationsPerSec", "SQL Statistics", "", "SQL Re-Compilations/sec", KindPDHRate, func(i *SQLHostInstance, v *float64) { i.ReCompilationsPerSec = v }},
+	{"deadlocksPerSec", "Locks", "_Total", "Number of Deadlocks/sec", KindPDHRate, func(i *SQLHostInstance, v *float64) { i.DeadlocksPerSec = v }},
+	{"lockWaitTimeMs", "Locks", "_Total", "Lock Wait Time (ms)", KindGauge, func(i *SQLHostInstance, v *float64) { i.LockWaitTimeMs = v }},
+	{"logFlushWaitTimeMs", "Databases", "_Total", "Log Flush Wait Time", KindGauge, func(i *SQLHostInstance, v *float64) { i.LogFlushWaitTimeMs = v }},
+	{"forwardedRecordsPerSec", "Access Methods", "", "Forwarded Records/sec", KindPDHRate, func(i *SQLHostInstance, v *float64) { i.ForwardedRecordsPerSec = v }},
 }
 
 // sqlHostTarget maps one emitted PDH path back to its instance label and field.
@@ -72,11 +73,11 @@ func sqlInstanceLabel(prefix string) string {
 // buildSQLHostTargets expands the counter set over every discovered prefix into
 // PDH paths, engine specs (Field == path, unique per instance+counter) and the
 // path->target map used to fold emitted values back into instances.
-func buildSQLHostTargets(prefixes []string) (paths []string, specs []CounterSpec, targets map[string]sqlHostTarget) {
+func buildSQLHostTargets(prefixes []string, counters []sqlHostCounter) (paths []string, specs []CounterSpec, targets map[string]sqlHostTarget) {
 	targets = make(map[string]sqlHostTarget)
 	for _, prefix := range prefixes {
 		label := sqlInstanceLabel(prefix)
-		for _, c := range sqlHostCounters {
+		for _, c := range counters {
 			path := sqlHostPath(prefix, c.object, c.instance, c.counter)
 			paths = append(paths, path)
 			specs = append(specs, CounterSpec{Path: path, Field: path, Kind: c.kind})
@@ -84,6 +85,22 @@ func buildSQLHostTargets(prefixes []string) (paths []string, specs []CounterSpec
 		}
 	}
 	return paths, specs, targets
+}
+
+// selectSQLHostCounters is the counters to read: all thirteen unless sql.hostCounters narrows them. A name no counter has is ignored,
+// so a stale list can never add a path; an empty result means there is nothing to read. Order is the table's, not the list's.
+func selectSQLHostCounters(c Config) []sqlHostCounter {
+	fields, restricted := c.SQLHostCounterFields()
+	if !restricted {
+		return sqlHostCounters
+	}
+	var out []sqlHostCounter
+	for _, k := range sqlHostCounters {
+		if slices.Contains(fields, k.field) {
+			out = append(out, k)
+		}
+	}
+	return out
 }
 
 // sqlHostMultiSource aggregates several per-instance counter sources into one
@@ -131,7 +148,8 @@ type sqlHostGroup struct {
 	src      CounterSource
 	engine   *Engine
 	targets  map[string]sqlHostTarget
-	prefixes []string // last built instance set, so an unchanged set is not rebuilt
+	counters []sqlHostCounter // what is read per instance: all thirteen, or the owner's choice
+	prefixes []string         // last built instance set, so an unchanged set is not rebuilt
 	discover func() ([]string, error)
 	changed  func() bool
 	cores    int
@@ -160,8 +178,12 @@ func (g *sqlHostGroup) Optional() bool { return true }
 // group can recover without a recorder restart. No SQL login is opened — host
 // counters only, and no raw provider text is returned.
 func newSQLHostGroup(d GroupDeps) (Group, error) {
+	counters := selectSQLHostCounters(d.Config)
+	if len(counters) == 0 {
+		return nil, errNoTargets // sql.hostCounters is empty: the owner ticked none, so no path is built
+	}
 	g := &sqlHostGroup{discover: discoverSQLInstances, changed: d.ProcessSetChanged, cores: d.Cores,
-		sqlSig: d.SQLProcessSig}
+		sqlSig: d.SQLProcessSig, counters: counters}
 	if g.sqlSig != nil {
 		g.seenSig, g.haveSig = g.sqlSig(), true
 	}
@@ -195,7 +217,7 @@ func (g *sqlHostGroup) rebuild(prefixes []string) error {
 	var missing []string
 	unavail := make(map[string]string)
 	for _, prefix := range prefixes {
-		paths, _, _ := buildSQLHostTargets([]string{prefix})
+		paths, _, _ := buildSQLHostTargets([]string{prefix}, g.counters)
 		src, err := sqlHostNewSource(paths)
 		if err == nil {
 			srcs = append(srcs, src)
@@ -237,7 +259,7 @@ func (g *sqlHostGroup) rebuild(prefixes []string) error {
 	}
 	// Build specs/targets for only the readable paths; an unreadable counter has
 	// no spec and stays missing, never 0.
-	allPaths, allSpecs, allTargets := buildSQLHostTargets(prefixes)
+	allPaths, allSpecs, allTargets := buildSQLHostTargets(prefixes, g.counters)
 	readableSet := make(map[string]bool, len(readable))
 	for _, p := range readable {
 		readableSet[p] = true
@@ -317,8 +339,10 @@ func (g *sqlHostGroup) Collect(now time.Time, dt float64) (any, error) {
 
 // sqlRediscoverEvery is the slowest a SQL instance set is re-read when a process
 // changed but no SQL Server engine process did (a safety net for an engine whose
-// counter object registers late).
-const sqlRediscoverEvery = 5 * time.Minute
+// counter object registers late). PdhEnumObjectsW with bRefresh refreshes every
+// performance library on the machine (hundreds of ms on a server), so the net is
+// slow; an engine process change re-discovers at once through sqlSig.
+const sqlRediscoverEvery = 30 * time.Minute
 
 // sqlRecheckTicks is how many further ticks re-discover after an engine process
 // appeared or went away: its PDH object registers a few seconds after the process.

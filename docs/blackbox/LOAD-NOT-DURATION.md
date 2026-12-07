@@ -74,6 +74,7 @@ The recorder must cost the server almost nothing, and each group has to stay tha
 | `proc10` | optional | every sample | 11,000 | 33 | 5,520 and 16 |
 | `procIO` | optional | every sample | 13,000 | 55 | 6,288 and 26 |
 | `http` | optional | every sample | 5,700 | 30 | 2,840 and 15 |
+| `iisLog` | optional | every sample | 44,000 | 290 | 21,958 and 140 (8 sites, 200 new requests a site a round; [details](IIS-REQUEST-LOG-FOOTPRINT.md#integrated-group-bl-798-and-bl-800-step-1)) |
 | `aspnet` | optional | every sample | 5,400 | 18 | 2,656 and 9 |
 | `clr` | optional | every sample | 14,000 | 56 | 6,768 and 28 |
 | `extraCounters` | optional | every sample | 11,000 | 45 | 5,400 and 21 |
@@ -87,6 +88,7 @@ Notes.
 
 1. `host` (processor, memory, process list) is the recorder's own host collector, not a catalogue group, so it has no row here. The whole-tick gate and the host collector tests cover it.
 2. `sqlLog` answers "not applicable" between its once-a-minute polls, so its figure is the average over every 15 s sample. One poll costs about four times that (roughly 12 KB and 70 allocations).
+3. `proc10` and `procIO` rows stay as they are: the rig reads them through a fake counter source, so the allocation saving of the target-only PDH read (about 60 % fewer objects and 45 % fewer bytes per call on a real PDH query, 726 processes, two targets) is not visible here and the limits were not tightened. The live figures are in `FOOTPRINT-PASS-2-PROC.md`.
 
 ### Method
 
@@ -125,3 +127,10 @@ Not changed: the SQL per-sample 2 KB bound (already reported and failed as desig
 ### Rule for a new group
 
 A new group needs a row in `pgBudgets` in `budget_pergroup_test.go` (or an entry in `pgUnmeasured` with a one-line reason) and a row in the table above. `TestPerGroupTableCoversCatalogue` fails when a catalogue group has neither, when a row names a group that is not in the catalogue, and when the core flag of a row differs from the recorder's core tier. A group with a slower cadence must also declare it (and what it leaves in the recording when held back).
+
+## Pass 2, spikes (sqlHost and dumps)
+
+- `sqlHost`: the safety-net re-discovery (`sqlRediscoverEvery`) is 30 minutes, was 5. It calls `PdhEnumObjectsW` with refresh, which re-reads every performance library. Signature change, recheck ticks and due retries are unchanged. Per-group table row `sqlHost` is unchanged (steady-state rounds do not discover).
+- `dumps`: an unchanged-folder round skips the catalogue scan (one `Lstat` per watched folder instead of a listing plus a stat per dump). Never skipped when the scan was incomplete, a listed dump is under 10 minutes old, or an hour has passed. Per-group row `dumps` limits stay as they are (the fake scan path is unchanged).
+
+See `FOOTPRINT-PASS-2-SPIKES.md`.

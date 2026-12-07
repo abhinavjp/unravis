@@ -1,0 +1,43 @@
+# Contract: blackbox-status
+
+Prototype file: `web/prototype/blackbox-status-PROTOTYPE.html`  
+Approved by nachi: 4 Dec 2026 13:04 UTC  
+Design and reviews: `docs/research/blackbox-sql-check-picker-design.md`, `docs/prototypes/reviews/blackbox-status-triage-r5.md` and `blackbox-status-triage-r6.md`
+
+Container: centred modal with a scrim, opened by **Blackbox → Open status** from the drawer. The modal has a header, scrolling body and action footer. Close returns to the drawer. Back returns to the previous screen. Check and save keep the user in the status flow.
+
+Layout regions: server and scope in the header, status headline above the card grid, area details and forms in the body, and Back, Close and the next action in the footer.
+
+| Component | Widget type | Notes |
+|---|---|---|
+| Overview | Status headline and eight card buttons | Recorder, SQL Server, Redis, MongoDB, Disk space, Gaps, Files, Time zone. Problem cards show their state. |
+| Area details | Status chip, facts and action buttons | Failed database cards offer a targeted fix and Change the whole connection. Another server offers an admin note and setup guidance. |
+| What to record | Disclosure, starting-point radios, grouped checkboxes | SQL counters use a mixed-state parent checkbox and an expandable checklist. Other areas list their checks. |
+| Picker feedback | Current-choice chip, draft summary and Save/Discard buttons | Show what changed. Confirm before leaving a draft. |
+| Whole connection | Saved-connection select, address/sign-in inputs and password reveal | SQL offers Windows or SQL sign-in. Redis is fixed to this PC. Test and save outcomes appear in the modal. |
+| After Save and check | Result banner, recording choice, Change and Done | Show the current or recommended selection immediately. |
+| Guided repair | Step-by-step help, read-only script, Copy and recheck | Shown for a relevant failure. Keep the person in the repair flow if the recheck fails. |
+
+Key states (one prototype selector per state. Fidelity screenshots at 1440×900 and 390×844 are in the fidelity output):
+
+| State | Selector |
+|---|---|
+| local-ok | `[data-act="open-status"]` |
+| local-failed | `[data-act="open-status"]` |
+| local-many | `[data-act="open-status"]` |
+| other-server | `[data-act="open-status"]` |
+| sql-picker | `[data-cap="sql"] > summary` |
+| redis-picker | `[data-cap="redis"] > summary` |
+| mongo-picker | `[data-cap="mongo"] > summary` |
+| recorder-picker | `[data-cap="recorder"] > summary` |
+| sql-whole | `[data-key="whole"][data-id="sql"]` |
+| redis-whole | `[data-key="whole"][data-id="redis"]` |
+| mongo-whole | `[data-key="whole"][data-id="mongo"]` |
+| sql-guided-script | `[data-key="sub:sql-grant"]` |
+| sql-saved | `[data-key="save"]` |
+
+Primary buttons: Open status, Check connection, Change the whole connection, Save and check, Save anyway, Copy the fix, Done, Back, Close.
+
+Data: status, settings and available fixes come from the recorder. The prototype's switches set up the equivalent browser fixtures for comparison.
+
+Deviations: none approved. The paragraph that stood here (inline cards, Time zone before Files, Connections and recorder controls kept around the cards, a built-only sites card) was written by the builder, never approved by the owner, and caused strike D-2026-12-04-1 in docs/prototypes/drift/. The approved screen is the prototype: overview of eight cards in prototype order, one detail screen per card, sub-screens, nothing else inside the modal. Features the prototype does not show live outside the modal until the prototype is updated and approved.

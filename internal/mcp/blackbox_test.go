@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -16,7 +17,7 @@ import (
 	"unicode/utf8"
 )
 
-// BBM-1: the three Blackbox tools against a fake dashboard that counts every request it receives. Nothing here runs against a real
+// BBM-1: the four Blackbox tools against a fake dashboard that counts every request it receives. Nothing here runs against a real
 // recorder or a real dashboard.
 
 const bbTestID = "bb-0123456789abcdef01234567"
@@ -36,11 +37,15 @@ type bbFake struct {
 	// what the series answer carries
 	nLines     int
 	lineGroup  string
+	sqlKeys    []string
 	procName   string
 	dumpName   string
 	markerKind string
 	gapCause   string
-	itemText   string // when set, the host-written strings of a status item carry it
+	itemText   string                                  // when set, the host-written strings of a status item carry it
+	facts      map[string]any                          // merged into the facts of the first item
+	extra      []map[string]any                        // more saved Blackboxes in the list, after the first
+	seriesFn   func(req map[string]any) map[string]any // when set, builds the series answer from the request body
 }
 
 func newBBFake(t *testing.T) *bbFake {
@@ -68,6 +73,9 @@ func (f *bbFake) hitList() string {
 
 func (f *bbFake) item() map[string]any {
 	it := f.item0()
+	for k, v := range f.facts {
+		it["facts"].(map[string]any)[k] = v
+	}
 	if f.itemText != "" {
 		it["name"] = "N" + f.itemText
 		facts := it["facts"].(map[string]any)
@@ -100,6 +108,9 @@ func (f *bbFake) series() map[string]any {
 			key = f.lineGroup + "." + key
 		}
 		lines = append(lines, map[string]any{"key": key, "group": f.lineGroup, "label": key, "unit": "pct", "points": [][]float64{{1.7e12, 1, 0, 2}}})
+	}
+	for _, key := range f.sqlKeys {
+		lines = append(lines, map[string]any{"key": key, "group": "sqlDmv", "points": [][]float64{{1.7e12, 1, 0, 2}}})
 	}
 	return map[string]any{
 		"start": "2026-12-01T10:00:00Z", "end": "2026-12-01T11:00:00Z", "bucketSeconds": 60, "intervalSeconds": 10, "samples": 360,
@@ -135,7 +146,11 @@ func (f *bbFake) serve(w http.ResponseWriter, r *http.Request) {
 	var out any
 	switch key {
 	case "GET /api/blackbox":
-		out = map[string]any{"items": []any{f.item()}, "thisPc": map[string]any{"folder": `C:\ProgramData\Rec`, "port": 7788, "bind": "0.0.0.0", "sqlScript": "GRANT VIEW SERVER STATE TO [x]"}, "canPack": true} // winok: planted text compared as a string, never opened as a path
+		list := []any{f.item()}
+		for _, e := range f.extra {
+			list = append(list, e)
+		}
+		out = map[string]any{"items": list, "thisPc": map[string]any{"folder": `C:\ProgramData\Rec`, "port": 7788, "bind": "0.0.0.0", "sqlScript": "GRANT VIEW SERVER STATE TO [x]"}, "canPack": true} // winok: planted text compared as a string, never opened as a path
 	case "POST /api/blackbox/" + bbTestID + "/check":
 		out = f.item()
 	case "POST /api/blackbox/" + bbTestID + "/series":
@@ -144,6 +159,11 @@ func (f *bbFake) serve(w http.ResponseWriter, r *http.Request) {
 			<-block
 		}
 		out = f.series()
+		if f.seriesFn != nil {
+			var req map[string]any
+			_ = json.Unmarshal(body, &req)
+			out = f.seriesFn(req)
+		}
 	default:
 		w.WriteHeader(404)
 		return
@@ -293,7 +313,7 @@ func TestBBMethodsAndBodies(t *testing.T) {
 
 // ---- scope ----
 
-// A scoped bridge (a host's grant) refuses all three tools with a fixed message, whatever the arguments, and the dashboard sees nothing.
+// A scoped bridge (a host's grant) refuses all four tools with a fixed message, whatever the arguments, and the dashboard sees nothing.
 func TestScopedBridgeRefusesTheBlackboxTools(t *testing.T) {
 	f := newBBFake(t)
 	for name, b := range map[string]*Bridge{"granted sources": f.bridge(WithSources([]string{"s1"})), "empty grant": f.bridge(WithSources(nil))} {
@@ -382,9 +402,27 @@ func TestBlackboxBoundsAreRefusedBeforeAnyRequest(t *testing.T) {
 
 func TestBBGroupsAreTheRealSeriesGroups(t *testing.T) {
 	// From internal/server/blackbox_series.go: "host" for the core measurements, bbSeriesGroups, and bbDmvGroup. "processes" is this tool's own.
-	real := []string{"host", "http", "iis", "diskCpu", "sqlHost", "sqlDmv", "clr", "proc10", "procIO", "events", "tcp", "aspnet", "memPressure", "vm", "dumps"}
+	real := []string{"host", "http", "iis", "iisLog", "diskCpu", "sqlHost", "sqlDmv", "clr", "proc10", "procIO", "events", "tcp", "aspnet", "memPressure", "vm", "dumps"}
 	if got := strings.Join(bbSeriesGroupNames, ","); got != strings.Join(real, ",")+",processes" {
 		t.Errorf("groups: %s", got)
+	}
+}
+
+func TestBBSQLSeriesSelectorsReachLinesAfterOtherSQLMetrics(t *testing.T) {
+	f := newBBFake(t)
+	f.nLines, f.lineGroup = 60, "sqlDmv"
+	f.sqlKeys = []string{"sqlDmv.health.deadlocks", "sqlDmv.qhash.0x0011223344556677.0xFFEEDDCCBBAA9988.qCpuUs"}
+	for i, selector := range []string{"sqlDmv.health", "sqlDmv.qhash"} {
+		b := f.bridge()
+		res, err := b.call(context.Background(), "blackbox_get_series", bbSeriesArgs(map[string]any{"groups": []string{selector}}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := bbRoundTrip(t, res)
+		lines := out["lines"].([]any)
+		if len(lines) != 1 || lines[0].(map[string]any)["key"] != f.sqlKeys[i] || out["truncated"] != false {
+			t.Fatalf("%s returned %v, truncated=%v", selector, lines, out["truncated"])
+		}
 	}
 }
 
@@ -532,6 +570,13 @@ func bbAllCalls(t *testing.T, b *Bridge) map[string][]byte {
 		t.Fatalf("status with id: %s", body)
 	}
 	out["blackbox_get_status#id"] = body
+	for name, args := range map[string]json.RawMessage{"blackbox_get_coverage": json.RawMessage(`{}`), "blackbox_get_coverage#id": bbArgsOf(map[string]any{"id": bbTestID})} {
+		body, isErr := b.CallEnvelope(context.Background(), "blackbox_get_coverage", args)
+		if isErr {
+			t.Fatalf("%s: %s", name, body)
+		}
+		out[name] = body
+	}
 	return out
 }
 
@@ -546,7 +591,14 @@ func TestBlackboxAnswersHoldNoSecretOrIdentifier(t *testing.T) {
 			}
 		}
 		// Dropped fields are not just masked: they are gone.
-		for _, key := range []string{`"detail"`, `"dropped"`, `"missing":[`, `"tone"`, `"readiness"`, `"latest"`, `"mode"`, `"result"`, `"host":`, `"folder"`, `"bind"`, `"canPack"`} {
+		// The Open status cards (BBCK-8) have a tone of their own; the recorder state of the item and of the host never does.
+		if name != "blackbox_get_status" && name != "blackbox_get_status#id" && strings.Contains(string(body), `"tone"`) {
+			t.Errorf("%s: the answer holds the field \"tone\"", name)
+		}
+		if regexp.MustCompile(`"state":{[^{}]*"tone"`).MatchString(string(body)) {
+			t.Errorf("%s: the answer holds the field \"tone\" in a recorder state", name)
+		}
+		for _, key := range []string{`"detail"`, `"dropped"`, `"missing":[`, `"readiness"`, `"latest"`, `"mode"`, `"result"`, `"host":`, `"folder"`, `"bind"`, `"canPack"`} {
 			if strings.Contains(string(body), key) {
 				t.Errorf("%s: the answer holds the field %s", name, key)
 			}
@@ -598,7 +650,7 @@ func TestBlackboxToolsAreReadOnlyAndStrict(t *testing.T) {
 			}
 		}
 	}
-	if len(names) != 3 || !names["blackbox_get_status"] || !names["blackbox_get_series"] || !names["blackbox_get_events"] {
+	if len(names) != 4 || !names["blackbox_get_status"] || !names["blackbox_get_series"] || !names["blackbox_get_events"] || !names["blackbox_get_coverage"] {
 		t.Errorf("tools: %v", names)
 	}
 	// Not in the ten-tool catalog the command line and the host tiers read.

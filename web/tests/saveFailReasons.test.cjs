@@ -40,6 +40,7 @@ test('each answer of the server becomes its own reason, with the server code and
   const cases = [
     [new CaseApiError('x', 503, 'hosts-readonly'), 'readonly'],
     [new CaseApiError('host 1: label has a bad character', 400, 'invalid-hosts'), 'invalid'],
+    [new CaseApiError('host 3: name taken', 400, 'host-name-taken'), 'clash'],
     [new CaseApiError('x', 500, 'hosts-not-saved'), 'not-saved'],
     [new CaseApiError('x', 423, 'locked'), 'locked'],
     [new CaseApiError('x', 401, 'no_session'), 'session'],
@@ -57,8 +58,8 @@ test('each answer of the server becomes its own reason, with the server code and
 });
 
 test('the invalid reason carries the server rule text into the sentence, and an unknown failure shows its status in small text', () => {
-  const invalid = copy.saveFailText('invalid', { message: 'host 2: label or alias already belongs to another host' });
-  assert.match(invalid, /already belongs to another host/);
+  const invalid = copy.saveFailText('invalid', { message: 'host 2: tz is not a known IANA name or Windows zone ID' });
+  assert.match(invalid, /tz is not a known IANA name/);
   assert.match(invalid, /Change it and try again/);
   assert.equal(copy.saveFailCode('failed', { status: 500, message: 'boom' }), 'Status 500: boom');
   assert.equal(copy.saveFailCode('failed', { status: 418 }), 'Status 418');

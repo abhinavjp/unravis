@@ -1,3 +1,4 @@
+import { recorderMore } from '../support/bbStatus';
 // BBFLOW-8, BBFLOW-12, BBFLOW-13 and BBWHY-1: the Blackbox pop-ups say why they look as they do, a Blackbox on another server shows
 // the same three database cards, and every card has one Change entry.
 //   BBFLOW-8   A Blackbox on another server shows SQL Server, Redis and MongoDB. Where Unravis cannot act, the card says "Not known from here"
@@ -21,13 +22,7 @@ async function openDrawer(page: Page) {
 
 /** Opens the status screen of one Blackbox and skips the tour if it offers itself. */
 async function openStatus(page: Page, name: string) {
-  const dialog = await openDrawer(page);
-  await dialog.getByRole('button', { name: 'Open status: ' + name }).click();
-  const region = dialog.getByRole('region', { name });
-  await expect(region).toBeVisible();
-  const tour = page.locator('section.tour-pop[role="dialog"]');
-  if (await tour.waitFor({ state: 'visible', timeout: 1500 }).then(() => true, () => false)) await tour.getByRole('button', { name: 'Skip tour' }).click();
-  return region;
+  return recorderMore(page, name);
 }
 
 type Json = any;
@@ -51,19 +46,19 @@ test('BBFLOW-8: a Blackbox on another server shows the three database cards and 
   const region = await openStatus(page, 'web-b');
   // The three cards are there, each says what it knows, and none of them has a button that promises an action.
   for (const [id, title] of [['sql', 'SQL Server'], ['redis', 'Redis'], ['mongo', 'MongoDB']] as const) {
-    const card = region.locator(`[data-card="${id}"]`);
+    const card = region.locator(`[data-legacy-card="${id}"]`);
     await expect(card).toBeVisible();
     await expect(card.locator('strong')).toHaveText(title);
     await expect(card.locator('.bbs-word')).toHaveText('Not known from here');
     await expect(card.getByRole('button', { name: 'How to set it up' })).toBeVisible();
     await expect(card.locator('[data-card-action], [data-card-change]')).toHaveCount(0);
   }
-  await expect(region.locator('[data-card="redis"]')).toContainText('A Blackbox on another server does not report Redis. Unravis cannot tell if it is set up.');
-  await expect(region.locator('[data-card="mongo"]')).toContainText('A Blackbox on another server does not report MongoDB. Unravis cannot tell if it is set up.');
+  await expect(region.locator('[data-legacy-card="redis"]')).toContainText('A Blackbox on another server does not report Redis. Unravis cannot tell if it is set up.');
+  await expect(region.locator('[data-legacy-card="mongo"]')).toContainText('A Blackbox on another server does not report MongoDB. Unravis cannot tell if it is set up.');
   await expect(region.getByRole('button', { name: /^(Start|Stop)$|^Apply settings|^Collect SQL data/ })).toHaveCount(0);
 
   // How to set it up: plain steps for the admin, the text to run, Copy the fix.
-  const sql = region.locator('[data-card="sql"]');
+  const sql = region.locator('[data-legacy-card="sql"]');
   await sql.getByRole('button', { name: 'How to set it up' }).click();
   const how = sql.locator('[data-help="sql"]');
   await expect(how).toContainText('An admin on that server does these steps');
@@ -80,9 +75,9 @@ test('BBFLOW-8: a Blackbox on another server shows the three database cards and 
   await expect(how.locator('[data-help-script="sql"]')).toHaveCount(0);
 
   // Redis and MongoDB carry their own text, from the recorder's own words.
-  await region.locator('[data-card="redis"]').getByRole('button', { name: 'How to set it up' }).click();
+  await region.locator('[data-legacy-card="redis"]').getByRole('button', { name: 'How to set it up' }).click();
   await expect(region.locator('[data-help-script="redis"]')).toHaveValue(/ACL SETUSER/);
-  await region.locator('[data-card="mongo"]').getByRole('button', { name: 'How to set it up' }).click();
+  await region.locator('[data-legacy-card="mongo"]').getByRole('button', { name: 'How to set it up' }).click();
   await expect(region.locator('[data-help-script="mongo"]')).toHaveValue(/createRole|createUser/);
 
 });
@@ -92,7 +87,7 @@ test('BBFLOW-8: a Blackbox on another server whose SQL Server is refused says wh
     item(json, 'web-c').facts = { ...(item(json, 'web-c').facts ?? {}), sql: { enabled: true, state: 'denied', failures: 3 } };
   });
   const region = await openStatus(page, 'web-c');
-  const sql = region.locator('[data-card="sql"]');
+  const sql = region.locator('[data-legacy-card="sql"]');
   await expect(sql.locator('.bbs-word')).not.toHaveText('Not known from here');
   await expect(sql.getByRole('button', { name: 'How to set it up' })).toBeVisible();
   await expect(sql.locator('[data-card-action], [data-card-change]')).toHaveCount(0);
@@ -100,9 +95,9 @@ test('BBFLOW-8: a Blackbox on another server whose SQL Server is refused says wh
 
 test('BBFLOW-8: a Blackbox on this PC shows the same three cards and no How to set it up', async ({ page }) => {
   const region = await openStatus(page, 'web-a');
-  for (const id of ['sql', 'redis', 'mongo']) await expect(region.locator(`[data-card="${id}"]`)).toBeVisible();
+  for (const id of ['sql', 'redis', 'mongo']) await expect(region.locator(`[data-legacy-card="${id}"]`)).toBeVisible();
   await expect(region.getByRole('button', { name: 'How to set it up' })).toHaveCount(0);
-  await expect(region.locator('[data-card="redis"] .bbs-word')).not.toHaveText('Not known from here');
+  await expect(region.locator('[data-legacy-card="redis"] .bbs-word')).not.toHaveText('Not known from here');
 });
 
 /** web-a with SQL Server and Redis choices saved in the recorder's settings, so Change has values to show. */
@@ -129,7 +124,7 @@ test('BBFLOW-13: Change opens the SQL Server step with today\'s values, and says
   // Port and address are shown, locked, with the reason in one plain line.
   await expect(step.locator('[data-locked="port"]')).toHaveText('7788');
   await expect(step.locator('[data-locked="bind"]')).toHaveText('127.0.0.1');
-  await expect(step.locator('[data-locked-why]')).toHaveText('Unravis finds the Blackbox by its port and address, so they cannot be changed here. To use others, remove it and place it again.');
+  await expect(step.locator('[data-locked-why]')).toHaveText('The address and port are fixed. Unravis finds the Blackbox by them.');
   // The same Why line as the status screen, for this PC.
   await expect(dialog.locator('[data-why="this-pc"][data-why-surface="change"]')).toBeVisible();
 
@@ -144,7 +139,7 @@ test('BBFLOW-13: Change opens the SQL Server step with today\'s values, and says
   await dialog.locator('[data-change-save]').click();
   // Saved: the pop-up closes and the panel says what happened.
   await expect(page.locator('dialog.pop[open] [data-change-step]')).toHaveCount(0);
-  await expect(pop(page)).toContainText('Applied. The service restarted with the new settings.');
+  await expect(region).toContainText('Applied. The service restarted with the new settings.');
   expect(sent.port).toBe(7788);
   expect(sent.bind).toBe('127.0.0.1');
   expect(sent.name).toBe('web-a');
@@ -176,7 +171,7 @@ test('BBFLOW-13: a database card with a different entry does not get a second on
   const region = await openStatus(page, 'web-a');
   // The SQL and Redis cards offer Change; no card offers two entries.
   for (const id of ['sql', 'redis', 'mongo']) {
-    const card = region.locator(`[data-card="${id}"]`);
+    const card = region.locator(`[data-legacy-card="${id}"]`);
     await expect(card.locator('[data-card-change]')).toHaveCount(1);
   }
   await region.locator('[data-card-change="mongo"]').click();
@@ -211,7 +206,7 @@ test('BBWHY-1: every Blackbox pop-up says whether the Blackbox is on this PC or 
   await expect(other).toContainText('This Blackbox runs on another server, so Unravis can only read what it wrote.');
   await expect(other).not.toContainText('can control it');
   // The How to set it up on a card repeats the line for the Connect surface, with the other-server wording.
-  await region.locator('[data-card="sql"]').getByRole('button', { name: 'How to set it up' }).click();
+  await region.locator('[data-legacy-card="sql"]').getByRole('button', { name: 'How to set it up' }).click();
   await expect(region.locator('[data-help="sql"] [data-why="another-server"][data-why-surface="connect"]')).toContainText('cannot save a sign-in');
 });
 
@@ -272,8 +267,12 @@ test('BBFLOW-12: after Place on this PC, "Open the MongoDB card" opens the new B
   const after = pop(page).locator('[data-mongo-later="after"]');
   await expect(after).toContainText('MongoDB is set up after the Blackbox exists.');
   await after.locator('[data-mongo-open]').click();
-  await expect(page.locator('[data-card="mongo"]')).toBeVisible();
-  await expect(page.getByRole('dialog', { name: 'Blackbox' }).getByRole('region', { name: 'web-a' })).toBeVisible();
+  const status = page.locator('dialog.bb-status-pop[open]');
+  await expect(status.locator('#pt')).toContainText('web-a');
+  const mongo = status.locator('[data-card="mongo"] button');
+  await expect(mongo).toBeVisible();
+  await expect(mongo).toContainText('MongoDB');
+  await expect(mongo).toBeFocused();
 });
 
 test('BBWHY-1: Apply settings carries the Why line too', async ({ page }) => {

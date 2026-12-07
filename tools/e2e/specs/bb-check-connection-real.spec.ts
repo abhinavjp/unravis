@@ -1,3 +1,4 @@
+import { recorderMore } from '../support/bbStatus';
 // BBCHK-3 against the real endpoint: the status pop-up of the demo server asks POST /api/blackbox/check-connection and shows the plain
 // word that the endpoint returns. The demo server never connects to a database, so each answer is the demo's own "works" answer.
 import { test, expect, type Page } from '../support/fixtures';
@@ -19,12 +20,9 @@ test.beforeEach(async ({ page }) => {
 });
 
 async function openStatus(page: Page, name: string) {
-  await page.getByRole('button', { name: 'Blackbox', exact: true }).click();
-  const drawer = page.getByRole('dialog', { name: 'Blackbox' });
-  await drawer.getByRole('button', { name: 'Open status: ' + name }).click();
-  const pop = page.locator('dialog.pop[open]').getByRole('region', { name: new RegExp('^' + name + '\\b') });
-  await expect(pop.getByRole('heading', { name: 'Connections' })).toBeVisible();
-  return pop;
+  const more = await recorderMore(page, name);
+  await expect(more.getByRole('heading', { name: 'Connections' })).toBeVisible();
+  return more;
 }
 
 test('BBCHK-3: the real endpoint answers for this PC: SQL Server by the recorder login, and Redis at the recorder address', async ({ page, api }) => {

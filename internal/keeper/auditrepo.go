@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"sort"
 	"sync"
 	"time"
@@ -26,10 +27,15 @@ type AuditRouter struct {
 	client   *Client
 	instance string
 
-	mu     sync.Mutex
-	held   map[string]audit.Source // sources the keeper opened for this Unravis, as last seen
-	down   bool                    // the last keeper call found it stopped (or something else on its pipe)
-	seated bool                    // the keeper has (or had) a seat for this Unravis
+	// named serializes the adds that choose a source name (the check of the name and the add that follows), so two requests for one
+	// name cannot both succeed. Adds without a chosen name do not take it. It is taken before mu, never while holding mu.
+	named sync.Mutex
+
+	mu      sync.Mutex
+	held    map[string]audit.Source // sources the keeper opened for this Unravis, as last seen
+	retired map[string]string       // chosen names of removed sources (either side), by name: the source's SelectionKey
+	down    bool                    // the last keeper call found it stopped (or something else on its pipe)
+	seated  bool                    // the keeper has (or had) a seat for this Unravis
 }
 
 // MaxAuditAnswer bounds one audit answer read from the keeper. The audit repository's own budgets keep real answers far below it
@@ -54,7 +60,27 @@ func NewAuditRouter(local audit.Repository, c *Client) *AuditRouter {
 		// Without randomness the instance is still unique per process start (the keeper also keys by process id).
 		copy(b[:], fmt.Sprintf("%016x", time.Now().UnixNano()))
 	}
-	return &AuditRouter{local: local, client: c, instance: hex.EncodeToString(b[:]), held: map[string]audit.Source{}}
+	return &AuditRouter{local: local, client: c, instance: hex.EncodeToString(b[:]), held: map[string]audit.Source{}, retired: map[string]string{}}
+}
+
+// nameRetiredForOther says whether a chosen name belonged to a removed source that is not the one now being opened. The local store
+// and the keeper each remember the names they removed themselves; this covers a name removed on one side and asked for on the other.
+// A source without a SelectionKey cannot be shown to be the same one, so it counts as another.
+func (r *AuditRouter) nameRetiredForOther(id, selectionKey string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	key, gone := r.retired[id]
+	return gone && (key == "" || key != selectionKey)
+}
+
+// retire remembers a removed source's chosen name (not a generated id, which is never handed out again anyway).
+func (r *AuditRouter) retire(id, selectionKey string) {
+	if audit.ValidateSourceID(id) != nil {
+		return
+	}
+	r.mu.Lock()
+	r.retired[id] = selectionKey
+	r.mu.Unlock()
 }
 
 // keeperUnreachable reports whether err means the keeper could not be used at all (stopped, an impostor, a dropped pipe).
@@ -181,6 +207,10 @@ func (r *AuditRouter) AddHeldSource(ctx context.Context, in audit.SourceInput) (
 	if in.Password != "" || in.SavedConnectionID == "" {
 		return audit.Source{}, fmt.Errorf("%w: the key keeper opens only a saved link, with the password it stores", audit.ErrInvalidInput)
 	}
+	if in.ID != "" {
+		r.named.Lock()
+		defer r.named.Unlock()
+	}
 	localItems, err := r.local.Sources(ctx)
 	if err != nil {
 		return audit.Source{}, err
@@ -191,9 +221,20 @@ func (r *AuditRouter) AddHeldSource(ctx context.Context, in audit.SourceInput) (
 	if full {
 		return audit.Source{}, errHeldLimit
 	}
+	if in.ID != "" {
+		// The keeper cannot see the sources opened here, so a name this Unravis already holds is refused before asking it.
+		if err := audit.ValidateSourceID(in.ID); err != nil {
+			return audit.Source{}, err
+		}
+		for _, s := range localItems {
+			if s.ID == in.ID {
+				return audit.Source{}, audit.NewSourceIDTakenError()
+			}
+		}
+	}
 	var src audit.Source
 	args := AuditAddArgs{
-		Instance: r.instance, ConnectionLabel: in.ConnectionLabel, Label: in.Label, Database: in.Database, Collection: in.Collection,
+		ID: in.ID, Instance: r.instance, ConnectionLabel: in.ConnectionLabel, Label: in.Label, Database: in.Database, Collection: in.Collection,
 		Connection: audit.ConnectionInput{URI: in.URI, Username: in.Username, AuthSource: in.AuthSource, TLSMode: in.TLSMode, CACertificate: in.CACertificate, SavedConnectionID: in.SavedConnectionID},
 	}
 	if err := r.client.Call(ctx, OpAuditAdd, args, &src); err != nil {
@@ -205,9 +246,20 @@ func (r *AuditRouter) AddHeldSource(ctx context.Context, in audit.SourceInput) (
 	for _, s := range localItems {
 		if src.SelectionKey != "" && s.SelectionKey == src.SelectionKey {
 			// The same collection is already open in this Unravis (with a typed password): one copy is enough.
-			_ = r.client.Call(ctx, OpAuditDelete, AuditIDArgs{Instance: r.instance, ID: src.ID}, nil)
+			r.discardHeld(ctx, src.ID)
 			return audit.Source{}, errHeldDuplicate
 		}
+	}
+	if in.ID != "" && src.ID != in.ID {
+		// Asked for one name and opened under another: never leave a source open that the person cannot find under the name they chose.
+		r.discardHeld(ctx, src.ID)
+		return audit.Source{}, errNameNotKept
+	}
+	if in.ID != "" && r.nameRetiredForOther(in.ID, src.SelectionKey) {
+		// The name was freed on this Unravis's side by a different source; the keeper could not know. Close what it just opened, without
+		// reserving the name again: it still belongs to the source that held it.
+		r.discardHeld(ctx, src.ID)
+		return audit.Source{}, audit.NewSourceIDTakenError()
 	}
 	r.mu.Lock()
 	r.held[src.ID] = src
@@ -218,6 +270,10 @@ func (r *AuditRouter) AddHeldSource(ctx context.Context, in audit.SourceInput) (
 
 // AddSource opens a source in this Unravis (a typed password, or a link with none).
 func (r *AuditRouter) AddSource(ctx context.Context, in audit.SourceInput) (audit.Source, error) {
+	if in.ID != "" {
+		r.named.Lock()
+		defer r.named.Unlock()
+	}
 	localItems, err := r.local.Sources(ctx)
 	if err != nil {
 		return audit.Source{}, err
@@ -228,9 +284,28 @@ func (r *AuditRouter) AddSource(ctx context.Context, in audit.SourceInput) (audi
 	if full {
 		return audit.Source{}, errHeldLimit
 	}
+	if in.ID != "" {
+		// The local store cannot see the sources the keeper holds, so a name one of them has is refused here.
+		r.mu.Lock()
+		_, heldName := r.held[in.ID]
+		r.mu.Unlock()
+		if heldName {
+			return audit.Source{}, audit.NewSourceIDTakenError()
+		}
+	}
 	src, err := r.local.AddSource(ctx, in)
 	if err != nil {
 		return audit.Source{}, err
+	}
+	if in.ID != "" && src.ID != in.ID {
+		r.discardLocal(ctx, src.ID)
+		return audit.Source{}, errNameNotKept
+	}
+	if in.ID != "" && r.nameRetiredForOther(in.ID, src.SelectionKey) {
+		// The name was freed on the keeper's side by a different source; the local store could not know. Close what it just opened,
+		// without reserving the name again: it still belongs to the source that held it.
+		r.discardLocal(ctx, src.ID)
+		return audit.Source{}, audit.NewSourceIDTakenError()
 	}
 	r.mu.Lock()
 	dup := false
@@ -241,7 +316,7 @@ func (r *AuditRouter) AddSource(ctx context.Context, in audit.SourceInput) (audi
 	}
 	r.mu.Unlock()
 	if dup {
-		_ = r.local.DeleteSource(ctx, src.ID)
+		r.discardLocal(ctx, src.ID)
 		return audit.Source{}, errHeldDuplicate
 	}
 	return src, nil
@@ -300,20 +375,88 @@ func (r *AuditRouter) SourcesWithKeeper(ctx context.Context) ([]audit.Source, ma
 // DeleteSource removes a source on its side. A keeper that is not running has closed its sources already, so the source is only
 // forgotten here.
 func (r *AuditRouter) DeleteSource(ctx context.Context, id string) error {
-	if !r.isHeld(id) {
-		return r.local.DeleteSource(ctx, id)
+	// Taken like the named adds are, so a name cannot be freed and handed to another source before this router has written down who
+	// it belonged to.
+	r.named.Lock()
+	defer r.named.Unlock()
+	r.mu.Lock()
+	held, isHeld := r.held[id]
+	r.mu.Unlock()
+	if !isHeld {
+		key := r.localSelectionKey(ctx, id)
+		if err := r.local.DeleteSource(ctx, id); err != nil {
+			return err
+		}
+		r.retire(id, key)
+		return nil
 	}
 	err := r.client.Call(ctx, OpAuditDelete, AuditIDArgs{Instance: r.instance, ID: id}, nil)
 	if err == nil || keeperUnreachable(err) {
+		r.retire(id, held.SelectionKey)
 		r.forget(id)
 		return nil
 	}
 	err = r.fromKeeper(err)
 	if errors.Is(err, audit.ErrNotFound) {
+		r.retire(id, held.SelectionKey)
 		r.forget(id)
 		return nil
 	}
 	return err
+}
+
+// rollbackTimeout bounds closing a source that was refused straight after it opened. It runs on a fresh context: the request that was
+// refused may itself be out of time, and a source left open under a name that was refused would be found by nobody.
+const rollbackTimeout = 10 * time.Second
+
+// errNameNotKept is an add that asked for a name and came back opened under another id. It is not a refusal the person can fix, so it
+// is a plain internal error, not one of the name errors.
+var errNameNotKept = errors.New("the source opened under a different name than the one asked for, so it was closed again")
+
+// discardLocal closes a source this router's own repository opened and the router then refused, without reserving its name (the
+// repository's own tombstone would also refuse the source the name does belong to). A failure is logged: the source is still open
+// and listed, and the person can remove it.
+func (r *AuditRouter) discardLocal(ctx context.Context, id string) {
+	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), rollbackTimeout)
+	defer cancel()
+	var err error
+	if d, ok := r.local.(audit.SourceDiscarder); ok {
+		err = d.DiscardSource(rctx, id)
+	} else {
+		err = r.local.DeleteSource(rctx, id)
+	}
+	if err != nil {
+		slog.Warn("a refused audit source could not be closed again; remove it from the sources list", "source", id, "error", err)
+	}
+}
+
+// discardHeld is discardLocal for a source the key keeper opened. A keeper that does not know the discard flag refuses the call; the
+// source is then removed the plain way, which only costs the name a reservation (it fails closed).
+func (r *AuditRouter) discardHeld(ctx context.Context, id string) {
+	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), rollbackTimeout)
+	defer cancel()
+	err := r.client.Call(rctx, OpAuditDelete, AuditIDArgs{Instance: r.instance, ID: id, Discard: true}, nil)
+	var we *WireError
+	if errors.As(err, &we) && we.Code == CodeInvalid {
+		err = r.client.Call(rctx, OpAuditDelete, AuditIDArgs{Instance: r.instance, ID: id}, nil)
+	}
+	if err != nil {
+		slog.Warn("a refused audit source could not be closed in the key keeper; it closes when the keeper restarts", "source", id, "error", err)
+	}
+}
+
+// localSelectionKey is the SelectionKey of a source opened in this Unravis, or "" when it is not listed.
+func (r *AuditRouter) localSelectionKey(ctx context.Context, id string) string {
+	items, err := r.local.Sources(ctx)
+	if err != nil {
+		return ""
+	}
+	for _, s := range items {
+		if s.ID == id {
+			return s.SelectionKey
+		}
+	}
+	return ""
 }
 
 /* ------------------------------------------------------------ reads */

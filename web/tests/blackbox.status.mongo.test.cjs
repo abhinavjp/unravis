@@ -67,13 +67,12 @@ test('the new copy passes the copy lint', () => {
 });
 
 test('the cards and the panel mount the Mongo popup like the Redis one', () => {
-  const cards = read('src', 'components', 'BlackboxStatusCards.svelte');
-  assert.match(cards, /\{#if c\.action && onMongo && c\.id === 'mongo'\}/);
-  assert.match(cards, /data-card-action="mongo"/);
+  const dialog = read('src', 'components', 'BlackboxStatusDialog.svelte');
+  assert.match(dialog, /<DbChange kind=\{db\} \{partial\}/);
+  assert.match(dialog, /showGuide \? guideContent/);
   const panel = read('src', 'components', 'BlackboxPanel.svelte');
   assert.match(panel, /import MongoConnect from '\.\/BlackboxMongoConnect\.svelte'/);
-  assert.match(panel, /onMongo=\{\(el\) => \{ mongoOpener = el; mongoOpen = true; \}\}/);
-  assert.match(panel, /<MongoConnect \{thisPc\} open=\{mongoOpen\}/);
+  assert.match(panel, /<MongoConnect \{thisPc\} open=\{mongoOpen\} fixEdit=\{mongoFix\}/);
   assert.match(panel, /mongoOpener\?\.focus\(\)/);
-  assert.match(panel, /if \(!\(current\?\.thisPc && thisPc\.installed\)\) mongoOpen = false;/);
+  assert.match(panel, /if \(!\(editItem\?\.thisPc && thisPc\.installed\)\) mongoOpen = false;/);
 });

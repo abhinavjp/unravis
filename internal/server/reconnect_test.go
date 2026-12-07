@@ -22,8 +22,9 @@ import (
 
 // reconnLinks is the links file in memory.
 type reconnLinks struct {
-	mu    sync.Mutex
-	links []sourcelinks.Link
+	mu            sync.Mutex
+	links         []sourcelinks.Link
+	beforeNoEvict func()
 }
 
 func (s *reconnLinks) List() ([]sourcelinks.Link, error) {
@@ -37,9 +38,30 @@ func (s *reconnLinks) Add(l sourcelinks.Link) error {
 	defer s.mu.Unlock()
 	kept := s.links[:0:0]
 	for _, p := range s.links {
-		if !(p.SavedConnectionID == l.SavedConnectionID && p.Database == l.Database && p.Collection == l.Collection) {
+		if p.SavedConnectionID != l.SavedConnectionID || p.Database != l.Database || p.Collection != l.Collection {
 			kept = append(kept, p)
 		}
+	}
+	s.links = append(kept, l)
+	return nil
+}
+
+// AddNoEvict is the bulk import's add: a new source at the cap is refused, an old one is replaced. beforeNoEvict, when set, runs first
+// (a concurrent add landing between the import's count and its write).
+func (s *reconnLinks) AddNoEvict(l sourcelinks.Link) error {
+	if s.beforeNoEvict != nil {
+		s.beforeNoEvict()
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	kept := s.links[:0:0]
+	for _, p := range s.links {
+		if p.SavedConnectionID != l.SavedConnectionID || p.Database != l.Database || p.Collection != l.Collection {
+			kept = append(kept, p)
+		}
+	}
+	if len(kept) >= sourcelinks.MaxLinks {
+		return sourcelinks.ErrFull
 	}
 	s.links = append(kept, l)
 	return nil
@@ -114,7 +136,19 @@ func (r *reconnRepo) open(in audit.SourceInput) (audit.Source, error) {
 		return audit.Source{}, audit.ErrLimit
 	}
 	n := len(r.adds) + len(r.held)
-	src := audit.Source{ID: fmt.Sprintf("rand-%d", n), SelectionKey: "key-" + in.Database + "-" + in.Collection, Label: in.Label, ConnectionLabel: in.ConnectionLabel, Database: in.Database, Collection: in.Collection}
+	id := fmt.Sprintf("rand-%d", n)
+	if in.ID != "" {
+		if err := audit.ValidateSourceID(in.ID); err != nil {
+			return audit.Source{}, err
+		}
+		for _, s := range r.sources {
+			if s.ID == in.ID {
+				return audit.Source{}, audit.NewSourceIDTakenError()
+			}
+		}
+		id = in.ID
+	}
+	src := audit.Source{ID: id, SelectionKey: "key-" + in.Database + "-" + in.Collection, Label: in.Label, ConnectionLabel: in.ConnectionLabel, Database: in.Database, Collection: in.Collection}
 	r.auditFake.sources = append(r.auditFake.sources, src)
 	return src, nil
 }
@@ -702,6 +736,111 @@ func TestSourceTypedByHandIsLinkedOnceItsConnectionIsSaved(t *testing.T) {
 	}
 	if raw, _ := json.Marshal(got); strings.Contains(string(raw), "typed-secret") {
 		t.Errorf("a link carries the typed password: %s", raw)
+	}
+}
+
+// BL-892: a source created with a chosen name keeps that name after a restart, because its link stores the name. A source with no
+// chosen name gets a generated id again, as before.
+func TestChosenSourceNameSurvivesARestartThroughItsLink(t *testing.T) {
+	saved := &reconnHistory{items: []history.Recent{savedRecent("saved-1", true)}, passwords: map[string]string{"saved-1": "stored-secret"}}
+	links := &reconnLinks{}
+	h := reconnectHandler(t, newReconnRepo(), saved, links)
+
+	named := audit.SourceInput{ID: "norfolk-live", Label: "Norfolk", ConnectionLabel: "Sandbox", URI: reconnAddress, Username: "reader", AuthSource: "admin", TLSMode: "system", SavedConnectionID: "saved-1", Database: "norfolk", Collection: "audit"}
+	if res := request(h, http.MethodPost, "/api/sources", addSourceBody(t, named), true); res.Code != http.StatusCreated {
+		t.Fatalf("add named = %d %s", res.Code, res.Body)
+	}
+	legacy := audit.SourceInput{Label: "Payroll", ConnectionLabel: "Sandbox", URI: reconnAddress, Username: "reader", AuthSource: "admin", TLSMode: "system", SavedConnectionID: "saved-1", Database: "payroll", Collection: "audit"}
+	if res := request(h, http.MethodPost, "/api/sources", addSourceBody(t, legacy), true); res.Code != http.StatusCreated {
+		t.Fatalf("add legacy = %d %s", res.Code, res.Body)
+	}
+	got, _ := links.List()
+	names := map[string]string{}
+	for _, l := range got {
+		names[l.Database] = l.SourceID
+	}
+	if len(got) != 2 || names["norfolk"] != "norfolk-live" || names["payroll"] != "" {
+		t.Fatalf("links = %+v", got)
+	}
+
+	// Restart: a new repository with nothing open, the same links file.
+	repo := newReconnRepo()
+	h2 := reconnectHandler(t, repo, saved, links)
+	if failed := h2.reconnectSaved(context.Background(), time.Second, nil); len(failed) != 0 {
+		t.Fatalf("reconnect failed: %+v", failed)
+	}
+	ids := map[string]string{}
+	asked := map[string]string{}
+	items, _ := repo.Sources(context.Background())
+	for _, s := range items {
+		ids[s.Database] = s.ID
+	}
+	for _, in := range repo.adds {
+		asked[in.Database] = in.ID
+	}
+	if ids["norfolk"] != "norfolk-live" || asked["norfolk"] != "norfolk-live" {
+		t.Errorf("the chosen name did not come back: ids %v, asked %v", ids, asked)
+	}
+	if ids["payroll"] == "" || ids["payroll"] == "norfolk-live" || asked["payroll"] != "" {
+		t.Errorf("the legacy source should get a generated id and ask for none: ids %v, asked %v", ids, asked)
+	}
+}
+
+// BL-892: opening a collection again without typing its name does not quietly drop the name saved on its link.
+func TestBL892OpeningANamedCollectionWithoutTheNameKeepsTheNameOnItsLink(t *testing.T) {
+	saved := &reconnHistory{items: []history.Recent{savedRecent("saved-1", true)}, passwords: map[string]string{"saved-1": "stored-secret"}}
+	links := &reconnLinks{}
+	h := reconnectHandler(t, newReconnRepo(), saved, links)
+	in := audit.SourceInput{ID: "norfolk-live", Label: "Norfolk", ConnectionLabel: "Sandbox", URI: reconnAddress, Username: "reader", AuthSource: "admin", TLSMode: "system", SavedConnectionID: "saved-1", Database: "norfolk", Collection: "audit"}
+	if res := request(h, http.MethodPost, "/api/sources", addSourceBody(t, in), true); res.Code != http.StatusCreated {
+		t.Fatalf("add named = %d %s", res.Code, res.Body)
+	}
+
+	// After a restart nothing is open yet (the reconnect has not run); the person opens the same collection without the name.
+	h2 := reconnectHandler(t, newReconnRepo(), saved, links)
+	in.ID = ""
+	if res := request(h2, http.MethodPost, "/api/sources", addSourceBody(t, in), true); res.Code != http.StatusCreated {
+		t.Fatalf("add without the name = %d %s", res.Code, res.Body)
+	}
+	got, _ := links.List()
+	if len(got) != 1 || got[0].SourceID != "norfolk-live" {
+		t.Fatalf("the saved name was dropped: %+v", got)
+	}
+}
+
+// BL-892: a saved name that cannot be used again says so, and does not read as "could not be reached".
+func TestBL892ReconnectSaysWhenTheSavedNameIsTakenOrNotAllowed(t *testing.T) {
+	taken := reconnectWhy(fmt.Errorf("%w: %w", audit.ErrInvalidInput, audit.ErrSourceIDTaken))
+	if taken.action != actionFreeSource || !strings.Contains(taken.reason, "already used by another source") || strings.Contains(taken.reason, "reached") {
+		t.Errorf("taken: %+v", taken)
+	}
+	invalid := reconnectWhy(fmt.Errorf("%w: %w", audit.ErrInvalidInput, audit.ErrSourceIDInvalid))
+	if invalid.action != actionConnect || !strings.Contains(invalid.reason, "no longer allowed") || strings.Contains(invalid.reason, "reached") {
+		t.Errorf("invalid: %+v", invalid)
+	}
+	if got, _ := reconnectFailedReason([]tracingReconnectFail{{Name: "norfolk", Reason: taken.reason, Action: taken.action}}, []string{"norfolk"}); got != "Could not reconnect norfolk: the name saved for it is already used by another source. Remove a source, then press Start tracing again." {
+		t.Errorf("sentence = %q", got)
+	}
+}
+
+// BL-892: a taken or invalid chosen name is answered in plain words with its own code.
+func TestTakenAndInvalidSourceNamesAnswerInPlainWords(t *testing.T) {
+	repo := newReconnRepo(audit.Source{ID: "norfolk-live", Database: "norfolk", Collection: "audit", SelectionKey: "key-norfolk-audit"})
+	h := reconnectHandler(t, repo, &reconnHistory{}, &reconnLinks{})
+	typed := audit.SourceInput{Label: "Payroll", URI: reconnAddress, Username: "reader", Password: "typed-secret", AuthSource: "admin", TLSMode: "system", Database: "payroll", Collection: "audit"}
+
+	typed.ID = "norfolk-live"
+	res := request(h, http.MethodPost, "/api/sources", addSourceBody(t, typed), true)
+	if res.Code != http.StatusConflict || !strings.Contains(res.Body.String(), `"code":"source-name-taken"`) || !strings.Contains(res.Body.String(), "Name already used by another source") {
+		t.Errorf("taken name = %d %s", res.Code, res.Body)
+	}
+	typed.ID = "Bad Name"
+	res = request(h, http.MethodPost, "/api/sources", addSourceBody(t, typed), true)
+	if res.Code != http.StatusBadRequest || !strings.Contains(res.Body.String(), `"code":"source-name-invalid"`) {
+		t.Errorf("invalid name = %d %s", res.Code, res.Body)
+	}
+	if strings.Contains(res.Body.String(), "typed-secret") {
+		t.Errorf("the answer carries the password: %s", res.Body)
 	}
 }
 

@@ -1,0 +1,82 @@
+{
+  "operation": "blackbox.fixscript",
+  "description": "The step list and the script that fix a database card of the Blackbox Open status. Text for a person to run: safe to run twice, placeholders only, never a password. Nothing is run and no server is read. It runs the tool blackbox_get_fix_script of the MCP bridge, with the same limits: at most 6 Blackbox calls a minute, one at a time.",
+  "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "kind"
+    ],
+    "properties": {
+      "kind": {
+        "enum": [
+          "sql",
+          "redis",
+          "mongo"
+        ],
+        "description": "sql (SQL Server), redis or mongo (MongoDB)"
+      },
+      "why": {
+        "enum": [
+          "grant",
+          "stopped"
+        ],
+        "description": "SQL Server only: grant (the default) lets the recorder's login read; stopped starts the recorder's SQL service"
+      }
+    }
+  },
+  "output": {
+    "type": "object",
+    "required": [
+      "kind",
+      "why",
+      "steps",
+      "script",
+      "note"
+    ],
+    "properties": {
+      "kind": {
+        "type": "string"
+      },
+      "why": {
+        "type": "string"
+      },
+      "steps": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "script": {
+        "type": "string"
+      },
+      "note": {
+        "type": "string"
+      }
+    }
+  },
+  "examples": [
+    {
+      "command": "unravis blackbox fix-script sql"
+    },
+    {
+      "command": "unravis blackbox fix-script sql --why stopped -o json"
+    }
+  ],
+  "errors": [
+    "INVALID_ARGUMENT",
+    "NOT_FOUND",
+    "OWNER_BUSY",
+    "UPSTREAM_UNAVAILABLE",
+    "CASE_LOCKED",
+    "ENDPOINT_UNAVAILABLE",
+    "APP_NOT_RUNNING",
+    "UPDATE_IN_PROGRESS",
+    "ENDPOINT_UNTRUSTED",
+    "VERSION_INCOMPATIBLE",
+    "RESULT_TOO_LARGE",
+    "CANCELED",
+    "TIMEOUT"
+  ]
+}

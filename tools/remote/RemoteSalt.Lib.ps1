@@ -806,7 +806,7 @@ $script:BlackboxReads = @('blackbox.show', 'blackbox.history', 'blackbox.status'
 $script:SqlWrites = @('blackbox.installsql', 'blackbox.grantsql', 'blackbox.enablesql', 'blackbox.revokesql', 'blackbox.sqlfetchcert', 'blackbox.sqlprobeset', 'blackbox.sqlprofileset')
 $script:SqlProbeWrites = @('blackbox.sqlprobeset')
 $script:SqlFlagWrites = @('blackbox.grantsql', 'blackbox.revokesql')
-$script:BlackboxWrites = @('blackbox.collector', 'blackbox.counter.add', 'blackbox.counter.remove', 'blackbox.rollback') + $script:SqlWrites
+$script:BlackboxWrites = @('blackbox.collector', 'blackbox.counter.add', 'blackbox.counter.remove', 'blackbox.rollback', 'blackbox.keep') + $script:SqlWrites
 # Stricter than the recorder's own check: no & ^ " $ or * in a counter path, so no shell on the way can read it as more than text.
 $script:BlackboxCounterRe = '^\\[A-Za-z0-9 .#_%/:-]+(\([A-Za-z0-9 .#_%/:-]+\))?\\[A-Za-z0-9 .#_%/:()-]+\z'
 # The command starts with a variable, not '&': Salt reads a command-line value as YAML, and a leading & is a YAML anchor.
@@ -878,6 +878,19 @@ function Test-BlackboxWrite {
             if (-not (Test-YamlSafe $Name)) { return 'counter path could be read as YAML; rephrase it' }
             if ($WriteArgs.Count -ne 0) { return 'a counter change takes no extra arguments' }
         }
+        'blackbox.keep' {
+            # D8: how long the recorder keeps history. Name = days | maxGB, one value. Digits (and one point for maxGB) only.
+            if ($Name -cnotin 'days', 'maxGB') { return 'the name must be days or maxGB' }
+            if ($WriteArgs.Count -ne 1) { return 'give exactly one value' }
+            $v = $WriteArgs[0]
+            if ($Name -ceq 'days') {
+                if ($v -cnotmatch '^[1-9][0-9]{0,2}\z' -or [int]$v -gt 365) { return 'days must be a whole number from 1 to 365' }
+            } else {
+                if ($v -cnotmatch '^(0|[1-9][0-9]{0,4})(\.[0-9]{1,3})?\z') { return 'maxGB must be a plain number such as 3 or 3.5 (digits and one point only)' }
+                $gb = [double]::Parse($v, [Globalization.CultureInfo]::InvariantCulture)
+                if ($gb -lt 0.1 -or $gb -gt 10000) { return 'maxGB must be from 0.1 to 10000' }
+            }
+        }
         'blackbox.rollback' {
             if ($Name -cne 'last') { return "rollback takes the name 'last' (it undoes the last change)" }
             if ($WriteArgs.Count -ne 0) { return 'rollback takes no extra arguments' }
@@ -919,6 +932,11 @@ function New-BlackboxCommand {
             $tail = "config set '$Name' $($WriteArgs[0])"
             if ($WriteArgs.Count -eq 2) { $tail += ' --every ' + $WriteArgs[1].Substring(6) }
             $tail += ' --json'
+        }
+        'blackbox.keep' {
+            # Test-BlackboxWrite has already limited the name and the value; the value is quoted here as well.
+            $key = switch -CaseSensitive ($Name) { 'days' { 'keep.days' } 'maxGB' { 'keep.maxGB' } default { throw "unknown keep name '$Name'" } }
+            $tail = "config set $key '$($WriteArgs[0])' --json"
         }
         'blackbox.counter.add' { $tail = "config set counters.extra add '$Name' --json" }
         'blackbox.counter.remove' { $tail = "config set counters.extra remove '$Name' --json" }

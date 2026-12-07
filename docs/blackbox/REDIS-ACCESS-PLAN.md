@@ -72,7 +72,7 @@ Nothing was edited and nothing was run. Redis is not installed here, so everythi
 **P5 The `redis-status --json` verb.**
 - Files: new `cmd/unravis-blackbox/redisstatus.go`, `blackbox/redisstatus_words.go` (state-to-sentence map, like `sqlwords.go`), and `main.go` dispatch near `:676`.
 - Output: `{ok, redis:{state, say, showScript, version, aclPossible, lastOK}, aclScript}`. States: the collector's six, plus `not-installed`, `no-password-needed`, and `too-old-for-user` (below 6).
-- The script is built here from `allow.go`'s exact commands, with no password in it (`ACL SETUSER unravis-bb on >PASTE_A_PASSWORD -@all +ping +info +slowlog|get +latency|latest +client|list`), plus the revoke text. Unit-test that the script uses only allowlisted commands.
+- The script is built here from `allow.go`'s exact commands, with no password in it (`ACL SETUSER unravis-bb reset on >PASTE_A_PASSWORD -@all +ping +info +slowlog|get +latency|latest +client|list`), plus the revoke text. Unit-test that the script uses only allowlisted commands.
 - Tests: `TestRedisStatusVerbJSONShape`, `TestRedisStatusNeverElevatesOrTouchesService`, `TestRedisAclScriptMatchesAllowlist`, `TestRedisStatusOldFileIsUnknown`.
 - Dependencies: P4. Risk: low. No real Redis needed.
 

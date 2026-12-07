@@ -1,4 +1,4 @@
-import type { SqlAccessReport, SavedSqlConnection, SqlConnectionInput, SqlTestRequest, SqlTestResult,Analysis,Breakdown, BreakdownDim, ConnectionInput, ConnectionTestResult, CoverageRefused, CoverageReport, Info, Page, Payload, Query, RecentConnection, RecordDetail, RememberConnectionInput, Source, SourceInput, PatternInput, PatternReport, EndpointDaily, Hypothesis, HypothesisInput, ExportPreviewInput, ExportPreview, ExportFile, VersionInfo, UpdateCheckReply, CheckConnectionRequest, CheckConnectionAnswer } from './types';
+import type { SqlAccessReport, SavedSqlConnection, SavedRedisConnection, RedisConnectionInput, SqlConnectionInput, SqlTestRequest, SqlTestResult,Analysis,Breakdown, BreakdownDim, ConnectionInput, ConnectionTestResult, CoverageRefused, CoverageReport, Info, Page, Payload, Query, RecentConnection, RecordDetail, RememberConnectionInput, Source, SourceInput, PatternInput, PatternReport, EndpointDaily, Hypothesis, HypothesisInput, ExportPreviewInput, ExportPreview, ExportFile, VersionInfo, UpdateCheckReply, CheckConnectionRequest, CheckConnectionAnswer } from './types';
 import { signalIfAppLocked } from './lockSignal';
 import { configureClientLog, dropClientLog, reportAction, reportError } from './clientLog';
 import { noticeKeeperRefusal, type KeeperStatus } from './keeper';
@@ -245,6 +245,9 @@ export const api = {
   /** Check connection: one read-only check of a SQL Server, Redis or MongoDB the Blackbox uses. Nothing is saved; a typed password is used once. */
   checkConnection,
   forgetSqlConnection: (id: string) => request<void>('/sql-connections/' + encodeURIComponent(id), { method: 'DELETE' }),
+  redisConnections: () => request<SavedRedisConnection[]>('/redis-connections'),
+  saveRedisConnection: (input: RedisConnectionInput) => request<SavedRedisConnection>('/redis-connections', json(input)),
+  forgetRedisConnection: (id: string) => request<void>('/redis-connections/' + encodeURIComponent(id), { method: 'DELETE' }),
   /** The key keeper (P14): whether it runs and what still waits to be moved. preview is answered only in the demo. */
   keeperStatus: (preview = '') => request<KeeperStatus>('/keeper/status' + (preview ? '?preview=' + encodeURIComponent(preview) : '')),
   keeperMigrate: () => request<KeeperStatus>('/keeper/migrate', json({})),

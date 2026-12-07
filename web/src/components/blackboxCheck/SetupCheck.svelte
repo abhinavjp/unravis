@@ -58,10 +58,18 @@
     return q;
   }
   function changed(): void { checks.forget(key); }
+  /** The step this box sits in already is the editor: the fix button takes the person to the field to change, right here (nothing opens behind). */
+  function edit(opener: HTMLElement): void {
+    const box = opener.closest('[data-check]');
+    const mine = box?.querySelector<HTMLElement>('input[name="check-host"], select');
+    const field = mine ?? [...(box?.closest('dialog, [role="dialog"], main')?.querySelectorAll<HTMLElement>('input:not([type="hidden"]):not([type="checkbox"]):not([disabled]), select:not([disabled])') ?? [])].find((el) => !box?.contains(el));
+    field?.focus();
+    field?.scrollIntoView?.({ block: 'center' });
+  }
 </script>
 
 <CheckConnection {scope} {kind} set={true} setup {intro} {server} sqlThisPc={r.thisPc} addr={r.addr}
-  body={() => body()} {fixText} focusPassword={() => pwInput?.focus()}>
+  body={() => body()} {fixText} focusPassword={() => pwInput?.focus()} onEdit={edit}>
   {#if kind === 'redis'}
     <div class="fields">
       <label>{CHK_TEXT.redisHost}<input type="text" name="check-host" autocomplete="off" spellcheck="false" bind:value={host} oninput={changed} /></label>

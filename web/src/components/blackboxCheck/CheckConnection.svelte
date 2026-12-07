@@ -9,7 +9,7 @@
   } from '../../lib/copy/blackboxCheckCopy';
   import { shownTime } from '../../lib/blackbox';
   import { timeZone } from '../../lib/timeZone.svelte';
-  import { openConnections, openSidePanel } from '../../lib/appState.svelte';
+  import { EDIT_ACTIONS, FIX_LABEL } from '../../lib/blackboxFix';
   import type { CheckConnectionRequest } from '../../lib/types';
   import CheckWords from './CheckWords.svelte';
 
@@ -43,9 +43,11 @@
     onSetIt?: () => void;
     /** The line shown under "Fix" for a source that is not set up. */
     notSetFix?: string;
+    /** Opens the form that changes this database's details, on top of this pop-up. Every failed state shows its button. */
+    onEdit?: (opener: HTMLElement) => void;
     children?: Snippet;
   }
-  let { scope, kind, set, addr = '', body, setup = false, intro = '', server = '', sqlThisPc = false, fixText, focusPassword, onSetIt, notSetFix, children }: Props = $props();
+  let { scope, kind, set, addr = '', body, setup = false, intro = '', server = '', sqlThisPc = false, fixText, focusPassword, onSetIt, notSetFix, onEdit, children }: Props = $props();
 
   const key = $derived(checkKey(scope, kind));
   const entry = $derived(checks.get(key));
@@ -84,6 +86,8 @@
     if (!res || res.ok) return null;
     const s = res.nextStep;
     if (s.action === 'retry' || s.action === 'none') return null;
+    // These used to open the Servers screen or the saved list. The edit button below opens the real form instead.
+    if (EDIT_ACTIONS.has(s.action)) return null;
     if (setup) {
       if (s.action === 'open-wizard-login') return { label: 'Type the password above', action: 'focus-pw' };
       return s.action === 'copy-fix-script' || s.action === 'ask-server-admin' ? s : null;
@@ -109,7 +113,7 @@
 
   async function doStep(s: { label: string; action: string }): Promise<void> {
     problem = '';
-    const dest = (CHK_DEST[s.action] ?? CHK_DEST['open-wizard-server'])(kind, server);
+    const dest = (CHK_DEST[s.action] ?? (() => ''))(kind, server);
     if (s.action === 'open-wizard-login' || s.action === 'focus-pw') {
       if (setup) { focusPassword?.(); note = ''; return; }
       askPw = true;
@@ -126,13 +130,15 @@
       }
       return;
     }
-    if (s.action === 'open-wizard-server') openSidePanel('servers');
-    else if (s.action === 'change-saved' || s.action === 'open-wizard-security' || s.action === 'open-wizard-database') void openConnections('saved');
     note = dest;
   }
 
   function setIt(): void {
     if (onSetIt) onSetIt();
+  }
+  function edit(e: MouseEvent): void {
+    note = '';
+    if (onEdit && e.currentTarget instanceof HTMLElement) onEdit(e.currentTarget);
   }
 
   const sentence = $derived(res ? plainSentence(res) : '');
@@ -168,6 +174,7 @@
       {#if fix}<p class="fix" data-check-fix><b>Fix:</b><span>{fix}</span></p>{/if}
       {#if code === 'login_refused'}<p class="note" id={'lock-' + key} data-check-lock>{CHK_TEXT.lock}</p>{/if}
       <div class="actions">
+        {#if onEdit}<button type="button" class="secondary-button" data-check-edit={kind} onclick={edit}>{FIX_LABEL[kind]}</button>{/if}
         {#if step}<button type="button" class="secondary-button" data-check-step={step.action} onclick={() => doStep(step)}>{step.label}</button>{/if}
         <button type="button" class="quiet-button" aria-expanded={help} onclick={() => (help = !help)}>{CHK_TEXT.help}</button>
       </div>

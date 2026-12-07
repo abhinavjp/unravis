@@ -1,0 +1,13 @@
+{
+  "operation": "blackbox.record.get",
+  "description": "What the Blackbox on this PC records now for one area, read from its saved settings: the starting point the ticks add up to (or custom), how many ticks differ from the one they are measured against, and the ticked item ids. Read-only; it runs the tool blackbox_get_record of the MCP bridge, with the same limits: at most 6 Blackbox calls a minute, one at a time. It reads the Blackbox installed on this PC only.",
+  "input": {"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object", "additionalProperties": false, "required": ["area"], "properties": {
+    "area": {"enum": ["sql", "redis", "mongo", "recorder"], "description": "sql (SQL Server), redis, mongo (MongoDB) or recorder (the recorder's own switches)"}}},
+  "output": {"type": "object", "required": ["area", "startingPoint", "basedOn", "custom", "changes", "selected", "note"], "properties": {
+    "area": {"type": "string"}, "startingPoint": {"type": "string", "description": "the starting point the ticks match, or custom"}, "basedOn": {"type": "string"}, "custom": {"type": "boolean"},
+    "changes": {"type": "integer", "description": "how many ticks differ from basedOn"}, "selected": {"type": "array", "items": {"type": "string"}, "description": "the ticked item ids; always-on items are not listed"},
+    "counters": {"type": ["object", "null"], "description": "the parent tick of the Windows counters (SQL Server only)", "properties": {"state": {"enum": ["none", "some", "all"]}, "on": {"type": "integer"}, "total": {"type": "integer"}, "label": {"type": "string"}}},
+    "textSize": {"type": ["integer", "null"], "description": "characters of a heavy query's text kept (SQL Server only)"}, "note": {"type": "string"}}},
+  "errors": ["INVALID_ARGUMENT", "OWNER_BUSY", "UPSTREAM_UNAVAILABLE", "CASE_LOCKED", "ENDPOINT_UNAVAILABLE", "APP_NOT_RUNNING", "UPDATE_IN_PROGRESS", "ENDPOINT_UNTRUSTED", "VERSION_INCOMPATIBLE", "RESULT_TOO_LARGE", "CANCELED", "TIMEOUT"],
+  "examples": [{"command": "unravis blackbox record get --area sql -o json"}, {"command": "unravis blackbox record get --area recorder -o json"}]
+}

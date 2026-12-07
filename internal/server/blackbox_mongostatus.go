@@ -22,6 +22,8 @@ type bbMongoStatusDoc struct {
 		HasCredential bool       `json:"hasCredential"`
 		Wide          bool       `json:"wide"`
 		LastOK        *time.Time `json:"lastOK"`
+		// CredentialSavedAt is when the recorder sealed its Mongo login (a time, never a name). Absent from an older recorder.
+		CredentialSavedAt string `json:"credentialSavedAt"`
 	} `json:"mongo"`
 	AclScript string `json:"aclScript"`
 }
@@ -30,7 +32,7 @@ const (
 	bbMongoStatusTimeout = 5 * time.Second
 	bbMongoStatusMaxIn   = 8 << 10
 	bbMongoScriptMax     = 2 << 10
-	bbMongoNotReported   = "The recorder has not reported on MongoDB yet. If MongoDB is not on this PC, nothing is needed."
+	bbMongoNotReported   = "The recorder has not reported on MongoDB yet. If MongoDB is not on this machine, nothing is needed."
 )
 
 // bbMongoSource rebuilds, for each state word the program may print, the public status that DescribeMongo turns back into that word,
@@ -79,16 +81,46 @@ func (b *blackboxHub) fillMongo(ctx context.Context, t *bbThisPC) {
 	t.MongoVersion = min(max(doc.Mongo.Version, 0), 999)
 	t.MongoReplicaSet, t.MongoHasCredential, t.MongoWide = doc.Mongo.ReplicaSet, doc.Mongo.HasCredential, doc.Mongo.Wide
 	t.MongoLastOK = w.LastOK
+	// The user name this app saved is shown only while the recorder's saved-at time still equals the one in the record.
+	if t.MongoHasCredential && doc.Mongo.CredentialSavedAt != "" {
+		if rec := b.setup.read(); rec.MongoUser != "" && sameSecond(rec.MongoSavedAt, doc.Mongo.CredentialSavedAt) {
+			t.MongoUser = rec.MongoUser
+		}
+	}
 	if w.ShowScript && doc.Mongo.ShowScript && doc.AclScript == blackbox.MongoAclScript() {
 		t.MongoShowScript = true
 		t.MongoAclScript = capRunes(doc.AclScript, bbMongoScriptMax)
 	}
 }
 
+// mongoCredentialSavedAt asks the recorder (fresh, not the short reuse) when its Mongo login was sealed. Zero when the recorder cannot be
+// asked, says it holds no login, is older and prints no time, or prints something that is not a time.
+func (b *blackboxHub) mongoCredentialSavedAt(ctx context.Context) time.Time {
+	if b.deps.MongoStatus == nil {
+		return time.Time{}
+	}
+	ctx, cancel := context.WithTimeout(ctx, bbMongoStatusTimeout)
+	defer cancel()
+	raw, err := b.deps.MongoStatus(ctx)
+	if err != nil || len(raw) == 0 || len(raw) > bbMongoStatusMaxIn {
+		return time.Time{}
+	}
+	var doc bbMongoStatusDoc
+	if json.Unmarshal(raw, &doc) != nil || !doc.OK || !doc.Mongo.HasCredential {
+		return time.Time{}
+	}
+	ts, err := time.Parse(time.RFC3339, doc.Mongo.CredentialSavedAt)
+	if err != nil {
+		return time.Time{}
+	}
+	return ts.UTC()
+}
+
 func (t *bbThisPC) mongoUnknown() {
 	t.MongoState, t.MongoSay = blackbox.MongoWordUnknown, bbMongoNotReported
 	t.MongoShowScript, t.MongoAclScript, t.MongoVersion = false, "", 0
 	t.MongoReplicaSet, t.MongoHasCredential, t.MongoWide, t.MongoLastOK = false, false, false, nil
+	t.MongoUser = ""
 }
 
 // bbMongoCheck is "Check again" for Mongo: it asks the recorder afresh, without the short reuse, and answers the this-PC block.

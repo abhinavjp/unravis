@@ -102,6 +102,7 @@ func cmdRunPR(ctx context.Context, args []string, stdout, stderr io.Writer, envi
 	}
 	redact := newRedactor(secrets(environ))
 	res, err := localci.RunPR(ctx, localci.PROptions{
+		EngineCommand: engineCommand(), ExclusiveCommandEnv: "UNRAVIS_CI_EXCLUSIVE_CMD",
 		Store: store, Host: newHost(environ), Repo: *repo, Number: number, OriginURL: *origin,
 		Workflows: workflows, Workflow: *workflow, Protect: append(append([]string{}, defaultProtect...), protect...),
 		TrustOwnerBranch: *trustOwner, Keep: *keep, Env: scrubEnv(environ, allowEnv), Vars: varMap, Slots: *slots,

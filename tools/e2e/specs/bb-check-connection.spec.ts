@@ -1,3 +1,4 @@
+import { recorderMore } from '../support/bbStatus';
 // BBCHK-3 / BBFLOW-6: "Check connection" in the Blackbox status pop-up (Home > Blackbox > a row > Connections).
 // The app's answer is stubbed here (page.route) so that every plain word, sticker and Fix line can be shown. The same box against the
 // real endpoint of the demo server is in bb-check-connection-real.spec.ts.
@@ -53,12 +54,9 @@ async function stub(page: Page, pick: (body: any) => Answer | Promise<Answer>) {
 }
 
 async function openStatus(page: Page, name: string): Promise<Locator> {
-  await page.getByRole('button', { name: 'Blackbox', exact: true }).click();
-  const drawer = page.getByRole('dialog', { name: 'Blackbox' });
-  await drawer.getByRole('button', { name: 'Open status: ' + name }).click();
-  const pop = page.locator('dialog.pop[open]').getByRole('region', { name: new RegExp('^' + name + '\\b') });
-  await expect(pop.getByRole('heading', { name: 'Connections' })).toBeVisible();
-  return pop;
+  const more = await recorderMore(page, name);
+  await expect(more.getByRole('heading', { name: 'Connections' })).toBeVisible();
+  return more;
 }
 
 const row = (pop: Locator, kind: 'sql' | 'redis' | 'mongo') => pop.locator('[data-check="' + kind + '"]');
@@ -113,7 +111,7 @@ test('BBCHK-3: cannot reach - Failed with Port closed, one Fix line and the step
   await expect(redis.locator('[data-check-state]').first()).toHaveText('✕Failed');
   await expect(redis.locator('[data-check-sentence]')).toContainText('Port closed.');
   await expect(redis.locator('[data-check-fix]')).toContainText('Ask the server admin which port is open');
-  await expect(redis.locator('[data-check-step="open-wizard-server"]')).toHaveText('Check the server and port');
+  await expect(redis.locator('[data-check-edit="redis"]')).toHaveText('Change the Redis address'); // the fix opens the real editor, never the Servers screen
   await expect(redis.locator('[data-check-lock]')).toHaveCount(0);
   await expect(redis.getByRole('button', { name: pressName('redis', true) })).toBeEnabled();
 });
@@ -126,7 +124,7 @@ test('BBCHK-3: timeout - Timed out, wait and check again, no second button for t
   await expect(redis.locator('[data-check-sentence]')).toContainText('Timed out.');
   await expect(redis.locator('[data-check-sentence]')).toContainText('8 seconds');
   await expect(redis.locator('[data-check-fix]')).toContainText('Wait a minute, then check again.');
-  await expect(redis.locator('[data-check-step]')).toHaveCount(0);
+  await expect(redis.locator('[data-check-step]:not([data-check-edit])')).toHaveCount(0); // the retry has no step button of its own; only the edit button is there
   await redis.getByRole('button', { name: 'What was checked' }).click();
   await expect(redis).toContainText('waited 8 seconds');
 });
@@ -139,7 +137,7 @@ test('BBCHK-3: tls - Secure connection failed, on a saved MongoDB connection cho
   await mongo.getByRole('button', { name: pressName('mongo') }).click();
   await expect(mongo.locator('[data-check-sentence]')).toContainText('Secure connection failed.');
   await expect(mongo.locator('[data-check-fix]')).toContainText('Encrypt setting');
-  await expect(mongo.locator('[data-check-step="open-wizard-security"]')).toBeVisible();
+  await expect(mongo.locator('[data-check-edit="mongo"]')).toHaveText('Change the MongoDB connection');
   expect(asked).toEqual([{ kind: 'mongo', savedId: 'demo-mongo-1' }]);
 });
 
@@ -164,7 +162,7 @@ test('BBCHK-3: wrong database - Wrong database, with the Fix line and the step t
   await mongo.getByRole('button', { name: pressName('mongo') }).click();
   await expect(mongo.locator('[data-check-sentence]')).toContainText('Wrong database.');
   await expect(mongo.locator('[data-check-fix]')).toContainText('Correct the database name');
-  await expect(mongo.locator('[data-check-step="open-wizard-database"]')).toBeVisible();
+  await expect(mongo.locator('[data-check-edit="mongo"]')).toHaveText('Change the MongoDB connection');
 });
 
 test('BBCHK-3: not set up - a source with nothing to check says so and sends no request; an answer of not set up shows the same sticker', async ({ page }) => {

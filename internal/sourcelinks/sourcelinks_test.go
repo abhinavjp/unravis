@@ -141,6 +141,43 @@ func TestTheOldestLinkIsDroppedAtTheCap(t *testing.T) {
 	}
 }
 
+// The bulk import never drops a link: at the cap a new source is refused inside the same locked write, and a link for a source that is
+// already saved still replaces its own earlier link. The single add keeps evicting the oldest.
+func TestAddNoEvictRefusesAtTheCapAndNeverDropsALink(t *testing.T) {
+	s, _ := newStore(t)
+	for i := 0; i < MaxLinks; i++ {
+		if err := s.AddNoEvict(link("saved-1", "db"+string(rune('A'+i%26))+string(rune('a'+i/26)))); err != nil {
+			t.Fatalf("link %d: %v", i, err)
+		}
+	}
+	before, err := s.List()
+	if err != nil || len(before) != MaxLinks {
+		t.Fatalf("%d links, err %v", len(before), err)
+	}
+	if err := s.AddNoEvict(link("saved-1", "dbNew")); !errors.Is(err, ErrFull) {
+		t.Fatalf("a new source at the cap: %v", err)
+	}
+	after, _ := s.List()
+	if len(after) != MaxLinks || after[0] != before[0] || after[len(after)-1] != before[len(before)-1] {
+		t.Fatalf("the list changed: %d links", len(after))
+	}
+	replace := before[3]
+	replace.Label = "Renamed"
+	if err := s.AddNoEvict(replace); err != nil {
+		t.Fatalf("a link for a source already saved: %v", err)
+	}
+	if got, _ := s.List(); len(got) != MaxLinks || got[len(got)-1].Label != "Renamed" || got[0] != before[0] {
+		t.Fatalf("the replacement was not kept: %d links", len(got))
+	}
+	// The single add is unchanged: it still evicts the oldest.
+	if err := s.Add(link("saved-1", "dbNew")); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.List(); len(got) != MaxLinks || got[0] == before[0] || got[len(got)-1].Database != "dbNew" {
+		t.Fatalf("Add no longer evicts the oldest: %d links", len(got))
+	}
+}
+
 func TestACorruptFileIsReportedByListAndReplacedByAdd(t *testing.T) {
 	s, path := newStore(t)
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {

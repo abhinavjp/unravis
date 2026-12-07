@@ -13,6 +13,10 @@ export interface RecentConnection {
   id: string; label: string; uri: string; username: string; authSource: string; tlsMode: TLSMode;
   caCertificate: string; collection: string; hasCredentials: boolean; lastUsedAt: string;
 }
+/** A saved Redis connection as the list shows it: names only. The password is never sent to this page. */
+export interface SavedRedisConnection { id: string; label: string; host: string; port: number; username: string; hasPassword: boolean; savedAt: string }
+/** What POST /api/redis-connections takes. rememberPassword false keeps the password out of the saved entry. */
+export interface RedisConnectionInput { label: string; host: string; port: number; username: string; password: string; rememberPassword: boolean }
 /** SQL Server details as SQL Server Management Studio asks for them. Stored only; nothing connects with them yet. */
 export type SqlAuth = 'sql' | 'windows';
 export type SqlEncrypt = 'mandatory' | 'optional' | 'strict';

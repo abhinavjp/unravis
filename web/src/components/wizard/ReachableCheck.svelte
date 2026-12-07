@@ -2,10 +2,11 @@
   import { addByAddress, sourcesView } from '../../lib/wizardSources.svelte';
   import { ADDRESS_KINDS } from '../../lib/wizardSources';
   import type { AddressKind } from '../../lib/wizardSources';
+  import RedisCaseCard from './RedisCaseCard.svelte';
   import { SOURCES_TEXT, addressProblemText, kindLabel, reachedText, unreachedText } from '../../lib/copy/wizardSourcesCopy';
 
-  // SQL Server or Redis on another computer, by its address. The address is checked for a reply on that port; it is added either way, and one
-  // that did not answer stays on the list, marked, so the person decides. No user name or password is asked for here.
+  // SQL Server by its address (Redis has its own card, RedisCaseCard). The address is checked for a reply on that port; it is added either way, and one
+  // that did not answer stays on the list, marked, so the person decides.
   let { kind, onDone }: { kind: AddressKind; onDone?: () => void } = $props();
 
   const uid = $props.id();
@@ -42,6 +43,9 @@
   }
 </script>
 
+{#if kind === 'redis'}
+  <RedisCaseCard {onDone} />
+{:else}
 <div class="box">
   <label for="{uid}-addr">{label}</label>
   <input id="{uid}-addr" type="text" bind:this={field} bind:value={text} maxlength="260" autocomplete="off" autocapitalize="off" spellcheck="false"
@@ -50,6 +54,7 @@
   <div class="actions"><button type="button" class="secondary-button" disabled={busy} aria-label="{SOURCES_TEXT.addrCheck}: {kindLabel(kind)}" onclick={() => void add()}>{busy ? SOURCES_TEXT.addrChecking : SOURCES_TEXT.addrCheck}</button></div>
   <p class="line" class:bad={failed} id="{uid}-line" role="status" hidden={line === ''}>{line}</p>
 </div>
+{/if}
 
 <style>
   .box { display: grid; gap: var(--space-2); min-width: 0; max-width: 640px; }

@@ -580,8 +580,13 @@ th.numeric { text-align: right; }
 .phase-api { background: var(--accent); }
 
 /* ---------- Connections drawer ---------- */
-.drawer-scrim { position: fixed; z-index: 40; inset: 0; width: 100%; height: 100%; border: 0; background: var(--scrim); cursor: default; }
-.connections-drawer { position: fixed; z-index: 41; top: 0; right: 0; bottom: 0; display: flex; flex-direction: column; width: min(520px, calc(100vw - 24px)); overflow: auto; padding: 22px 26px 30px; color: var(--text); background: var(--surface); border-left: 1px solid var(--line); box-shadow: -12px 0 32px color-mix(in srgb, var(--bg) 60%, transparent); scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--text-2) 50%, transparent) transparent; animation: slide-in 200ms var(--ease) both; }
+/* A drawer opened from inside another one (class stacked, see Drawer.svelte) brings its own scrim and sits above the whole drawer below it. */
+:root { --drawer-z-scrim: 40; --drawer-z: 41; --drawer-z-stacked-scrim: 60; --drawer-z-stacked: 61; }
+.drawer-scrim { position: fixed; z-index: var(--drawer-z-scrim); inset: 0; width: 100%; height: 100%; border: 0; background: var(--scrim); cursor: default; }
+.drawer-scrim.stacked { z-index: var(--drawer-z-stacked-scrim); }
+/* backwards, not both: holding the end state would make the drawer the containing block of its fixed stacked drawers */
+.connections-drawer { position: fixed; z-index: var(--drawer-z); top: 0; right: 0; bottom: 0; display: flex; flex-direction: column; width: min(520px, calc(100vw - 24px)); overflow: auto; padding: 22px 26px 30px; color: var(--text); background: var(--surface); border-left: 1px solid var(--line); box-shadow: -12px 0 32px color-mix(in srgb, var(--bg) 60%, transparent); scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--text-2) 50%, transparent) transparent; animation: slide-in 200ms var(--ease) backwards; }
+.connections-drawer.stacked { z-index: var(--drawer-z-stacked); box-shadow: -16px 0 40px color-mix(in srgb, var(--bg) 70%, transparent); }
 .connections-drawer input, .connections-drawer select { border-radius: var(--radius-sm); }
 .connections-drawer > * { flex-shrink: 0; }
 .drawer-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding-bottom: 13px; border-bottom: 1px solid var(--line); }

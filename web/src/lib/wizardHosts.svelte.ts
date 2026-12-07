@@ -1,6 +1,6 @@
 import { CaseApiError, getHostEntries, putHostEntries } from './cases';
 import type { HostEntry } from './cases';
-import { labelProblem, zoneNameProblem } from './zoneChoice';
+import { findListedHost, labelProblem, listedOwnerLabel, zoneNameProblem } from './zoneChoice';
 import { listedLabel } from './hostDefault';
 
 /**
@@ -48,10 +48,10 @@ export function loadHosts(force = false, api: HostsApi = realHostsApi): Promise<
 }
 
 /** Why a save did not happen. The first three are checked here; the rest are what the server (or the network) answered. */
-export type SaveFailReason = 'label' | 'zone' | 'taken' | 'locked' | 'invalid' | 'readonly' | 'not-saved' | 'session' | 'network' | 'failed';
+export type SaveFailReason = 'label' | 'zone' | 'taken' | 'clash' | 'locked' | 'invalid' | 'readonly' | 'not-saved' | 'session' | 'network' | 'failed';
 
 /** A failed save. `message` is the server's own sentence (for `invalid`, the rule that was broken) and `status` its HTTP status; both are only set when the server answered. */
-export interface SaveFailure { ok: false; reason: SaveFailReason; message?: string; status?: number }
+export interface SaveFailure { ok: false; reason: SaveFailReason; message?: string; status?: number; owner?: string }
 
 export type SaveHostResult = { ok: true; label: string } | SaveFailure;
 
@@ -66,6 +66,7 @@ export function failure(error: unknown): SaveFailure {
   if (status === 401) return { ok: false, reason: 'session', ...detail };
   if (status === 0) return { ok: false, reason: 'network', ...detail };
   if (reason === 'hosts-readonly') return { ok: false, reason: 'readonly', ...detail };
+  if (reason === 'host-name-taken') return { ok: false, reason: 'clash', ...detail };
   if (reason === 'invalid-hosts') return { ok: false, reason: 'invalid', ...detail };
   if (reason === 'hosts-not-saved') return { ok: false, reason: 'not-saved', ...detail };
   return { ok: false, reason: 'failed', ...detail };
@@ -96,7 +97,11 @@ export async function saveHost(label: string, tz: string, zoneOptional: boolean,
   try {
     return await queued(async () => {
       const fresh = await api.get();
-      if (labelProblem(name, fresh) === 'taken') { hostsView.entries = fresh; return { ok: false, reason: 'taken' } as const; }
+      if (labelProblem(name, fresh) === 'taken') {
+        hostsView.entries = fresh;
+        const owner = listedOwnerLabel(name, fresh); // only when the name is not the computer's own label
+        return (owner ? { ok: false, reason: 'taken', owner } : { ok: false, reason: 'taken' }) as SaveFailure;
+      }
       hostsView.entries = await api.put([...fresh, blankEntry(name, zone)]);
       hostsView.failed = false;
       return { ok: true, label: name } as const;
@@ -117,7 +122,8 @@ export async function saveHosts(labels: readonly string[], api: HostsApi = realH
   for (const raw of labels) {
     const name = raw.trim();
     if (labelProblem(name, null) !== '') return { ok: false, reason: 'label' };
-    if (!wanted.some((have) => have.toLowerCase() === name.toLowerCase())) wanted.push(name);
+    // The same name test as the list check (label, other name, fully qualified form), so asking twice in two spellings adds one computer.
+    if (!findListedHost(name, wanted.map((label) => ({ label })))) wanted.push(name);
   }
   try {
     return await queued(async () => {

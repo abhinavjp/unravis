@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -13,6 +14,8 @@ import (
 	"api-audit-explorer/internal/audit"
 	"api-audit-explorer/internal/blackbox"
 	"api-audit-explorer/internal/dbcheck"
+	"api-audit-explorer/internal/keeper"
+	"api-audit-explorer/internal/redisconn"
 	"api-audit-explorer/internal/sqlaccess"
 )
 
@@ -22,7 +25,7 @@ import (
 //
 // SQL Server and MongoDB reuse the wizard's own handlers (testSQLConnection, accessSQLConnection, testConnection),
 // so the saved password, the key keeper, the demo and every driver rule stay in one place; this file only calls them
-// and turns their answers into dbcheck words. Redis has no saved record in the app, so its check is dbcheck.CheckRedis:
+// and turns their answers into dbcheck words. Redis is checked by dbcheck.CheckRedis, with typed details or with a saved connection (the saved-check route):
 // PING and INFO server, nothing else, over a dial that refuses special addresses. The password of a Redis check is
 // used for the call and dropped; it is never saved, logged or put in an answer.
 
@@ -48,6 +51,7 @@ type checkRequest struct {
 func init() {
 	routes = append(routes,
 		bbRoute("/api/blackbox/check-connection", bbExact("/api/blackbox/check-connection"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbCheckConnection(w, r) })),
+		bbRoute("/api/blackbox/check-saved", bbExact("/api/blackbox/check-saved"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbCheckSaved(w, r) })),
 	)
 }
 
@@ -71,6 +75,28 @@ func (h *handler) bbCheckConnection(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &req) {
 		return
 	}
+	h.serveCheck(w, r, req)
+}
+
+// savedCheckRequest is the body of the password-free check (BBCK-8): a saved connection by its id, or this PC's recorder. It has no field
+// for a host, a user or a password, and decodeJSON refuses a body with any other field, so a typed secret cannot reach the check this way.
+type savedCheckRequest struct {
+	Kind    string `json:"kind"`
+	SavedID string `json:"savedId"`
+	ThisPC  bool   `json:"thisPc"`
+}
+
+// bbCheckSaved runs the same check as bbCheckConnection for a connection that is already saved. The command line, the AI tools and Code
+// Mode use it: it never takes a password, and a saved Redis password is read here, used for the one check and dropped.
+func (h *handler) bbCheckSaved(w http.ResponseWriter, r *http.Request) {
+	var req savedCheckRequest
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	h.serveCheck(w, r, checkRequest{Kind: req.Kind, SavedID: req.SavedID, ThisPC: req.ThisPC})
+}
+
+func (h *handler) serveCheck(w http.ResponseWriter, r *http.Request, req checkRequest) {
 	switch req.Kind {
 	case checkKindSQL, checkKindRedis, checkKindMongo:
 	default:
@@ -204,6 +230,9 @@ func (h *handler) checkSQLThisPC(ctx context.Context) dbcheck.Result {
 		return dbcheck.Build(checkKindSQL, dbcheck.ReasonNotSetUp, "")
 	}
 	h.bb.fillSQL(blackbox.FreshSQLStatus(ctx), &pc)
+	if !pc.SQLRunning {
+		return dbcheck.Build(checkKindSQL, dbcheck.ReasonNotSetUp, "")
+	}
 	return dbcheck.Build(checkKindSQL, dbcheck.FromRecorderSQL(pc.SQLState, pc.SQLReason), "")
 }
 
@@ -266,6 +295,23 @@ func (h *handler) checkMongo(ctx context.Context, r *http.Request, req checkRequ
 }
 
 func (h *handler) checkRedis(ctx context.Context, req checkRequest) dbcheck.Result {
+	if req.SavedID != "" {
+		// A saved connection: its host, port, user and sealed password come from the saved list, never from the request. The password is
+		// held in the target for this one check and is not returned, logged or stored anywhere else.
+		if h.redisConns == nil {
+			return dbcheck.Build(checkKindRedis, dbcheck.ReasonUnavailable, "")
+		}
+		saved, err := h.redisConns.Resolve(req.SavedID)
+		switch {
+		case errors.Is(err, redisconn.ErrNotFound):
+			return dbcheck.Build(checkKindRedis, dbcheck.ReasonNotSetUp, "")
+		case errors.Is(err, keeper.ErrNotRunning), errors.Is(err, keeper.ErrImpostor):
+			return dbcheck.Build(checkKindRedis, dbcheck.ReasonKeeperDown, "")
+		case err != nil:
+			return dbcheck.Build(checkKindRedis, dbcheck.ReasonUnavailable, "")
+		}
+		req.Host, req.Port, req.Username, req.Password = saved.Host, saved.Port, saved.Username, saved.Password
+	}
 	host, _, ok := normalizeProbeHost(req.Host)
 	if !ok || req.Port < 1 || req.Port > 65535 {
 		return dbcheck.Build(checkKindRedis, dbcheck.ReasonNotSetUp, "")

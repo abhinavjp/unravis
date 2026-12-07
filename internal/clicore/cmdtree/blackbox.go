@@ -74,6 +74,10 @@ func (st *state) blackboxCmd() *cobra.Command {
 	f.StringVar(&grp, "group", "", "keep only this group's figures of each sample, for example memory or sqlHost")
 	f.BoolVar(&summary, "summary", false, "instead of raw samples, give count, min, max and average per numeric figure of the window")
 	group.AddCommand(inspect)
+	st.addBlackboxReads(group)
+	st.addBlackboxRecord(group)
+	st.addBlackboxDisks(group)
+	st.addBlackboxConnections(group)
 	return group
 }
 

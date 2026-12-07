@@ -21,7 +21,6 @@ import (
 	"context"
 	"os"
 	"slices"
-	"sort"
 
 	"api-audit-explorer/internal/bbsql"
 	"api-audit-explorer/internal/blackbox"
@@ -78,6 +77,11 @@ func runSQLServiceLoop(ctx context.Context, o sqlRunOptions) error {
 		log("sql: " + bbsql.CodeFolder)
 		return err
 	}
+	// Query text that was kept while it was on is deleted at start once it is off (names matched exactly, links never followed). It runs
+	// before the login is read, so a login that cannot be read never keeps old text on disk. A failure is not fatal and logs nothing.
+	if sqlQueryTextChars(o.Config) == 0 {
+		_ = blackbox.PurgeSQLQueryText(o.Dir)
+	}
 	conn, err := sqlConnFor(o.Dir, o.Config.Probe, loginProtector)
 	if err != nil {
 		log("sql: " + bbsql.CodeLoginUnreadable) // the fixed code only, never a path or the login
@@ -112,16 +116,10 @@ func sqlFreePercent(path string) (float64, error) {
 	return info.FreePercent(), nil
 }
 
-// sqlEnabledExtras is the extra sampler kinds to run on top of Standard: the ones the profile turns on plus the names in sql.extras.
-// bbsql ignores a name no sampler knows, so a typo or a stale list cannot change what is sent. Standard (the default) adds nothing.
-func sqlEnabledExtras(c blackbox.Config) []string {
-	kinds := bbsql.ExtrasForProfile(c.SQLProfileName())
-	if c.SQL != nil {
-		kinds = append(kinds, c.SQL.Extras...)
-	}
-	sort.Strings(kinds)
-	return slices.Compact(kinds)
-}
+// sqlEnabledExtras is the extra sampler kinds to run on top of Standard: sql.checks when it is present, otherwise the ones the profile
+// turns on plus the names in sql.extras (blackbox.Config.SQLEffectiveExtras). bbsql ignores a name no sampler knows, so a typo or a stale
+// list cannot change what is sent. Standard (the default) adds nothing.
+func sqlEnabledExtras(c blackbox.Config) []string { return c.SQLEffectiveExtras() }
 
 // loginProtector is the machine-wide protector the stored login is sealed with.
 // A test seam; nil-safe behaviour lives in bbsql.LoadLogin.
@@ -171,11 +169,14 @@ func sqlConnConfig(p blackbox.Probe) bbsql.ConnConfig {
 	}
 }
 
-// sqlQueryTextChars is the size cap of one kept statement, or 0 when query text is off. It is nonzero only for the deep profile with
-// sql.queryText set (Config.SQLQueryText); the one value that switches the text sampler on in bbsql.
+// sqlQueryTextChars is the size cap of one kept statement, or 0 when query text is off. It is nonzero only with sql.queryText set on the
+// deep profile, or on any base with the Heaviest queries check (qhash) on (Config.SQLQueryText); the one value that switches the text
+// sampler on in bbsql. The text also always needs qhash in the effective list, so unticking it never leaves a statement running that
+// nobody ticked.
 func sqlQueryTextChars(c blackbox.Config) int {
-	if on, n := c.SQLQueryText(); on {
-		return n
+	on, n := c.SQLQueryText()
+	if !on || !slices.Contains(sqlEnabledExtras(c), "qhash") {
+		return 0
 	}
-	return 0
+	return n
 }

@@ -58,6 +58,9 @@ func LockWait(ctx context.Context, path string) (func(), error) {
 	}
 }
 
+// LockWaitShared is LockWait: off Windows there is no machine-wide name.
+func LockWaitShared(ctx context.Context, path string) (func(), error) { return LockWait(ctx, path) }
+
 // Replace moves from over to, replacing it.
 func Replace(from, to string) error { return os.Rename(from, to) }
 

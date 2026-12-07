@@ -131,6 +131,28 @@ export const SOURCES_TEXT = {
   addrChecking: 'Checking…',
   addrFlagNote: 'It stays on your list, marked. Fix the address and check again, or remove it.',
   addrCheckAgain: 'Check again',
+  redisCardHeading: 'Redis connection',
+  redisHost: 'Server',
+  redisHostPlaceholder: '127.0.0.1',
+  redisHostHint: 'The name or address of the computer that runs Redis.',
+  redisPort: 'Port',
+  redisPortHint: 'Redis usually listens on port 6379.',
+  redisUser: 'User name (optional)',
+  redisUserPlaceholder: 'unravis-bb',
+  redisUserHint: 'Leave it empty to use the default user. Needs Redis 6 or newer.',
+  redisPassword: 'Password (optional)',
+  redisPasswordHint: 'Leave it empty if Redis has no password. Ask whoever runs Redis if you are not sure.',
+  redisName: 'Name (optional)',
+  redisNamePlaceholder: 'Orders cache',
+  redisNameHint: 'Shown in the list of saved connections.',
+  redisShowPassword: 'Show password',
+  redisSave: 'Save connection',
+  redisSaving: 'Saving…',
+  redisHostBad: 'Type the server name, with no spaces.',
+  redisPortBad: 'Type a port from 1 to 65535.',
+  redisNeedPassword: 'A user name needs a password. Type the password, or clear the user name.',
+  redisSaveFailed: 'The address was added, but the connection could not be saved. Try again from the Blackbox.',
+  redisUseThisPcOnly: 'The Blackbox reads Redis on this PC only.',
 
   sqlIntro: 'Fill this in the way you do in SQL Server Management Studio. Press Test and list databases to check it connects and to pick the database. The details are kept only on this computer.',
   sqlServer: 'Server name',
@@ -226,6 +248,9 @@ const ADDRESS_PROBLEMS: Record<AddressProblem, string> = {
 };
 
 export const addressProblemText = (problem: AddressProblem): string => ADDRESS_PROBLEMS[problem];
+
+/** "Saved Orders cache." The connection is in the saved list; its password is never in a sentence. */
+export const redisSavedText = (label: string): string => 'Saved ' + label + '.';
 
 /** "Reached db1:1433." */
 export const reachedText = (address: string): string => 'Reached ' + address + '.';

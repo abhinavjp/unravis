@@ -10,7 +10,7 @@ export type CheckKind = 'sql' | 'redis' | 'mongo';
 export type CheckState = 'idle' | 'run' | 'ok' | 'fail' | 'notset';
 
 export const CHK_KIND: Record<CheckKind, string> = { sql: 'SQL Server', redis: 'Redis', mongo: 'MongoDB' };
-export const CHK_SHORT: Record<CheckKind, string> = { sql: 'SQL', redis: 'Redis', mongo: 'Mongo' };
+export const CHK_SHORT: Record<CheckKind, string> = { sql: 'SQL', redis: 'Redis', mongo: 'MongoDB' };
 
 export const CHK_TEXT = {
   /** The one pair of button words. The three older words (Check it works, Check again, Works / Failed) are gone. */
@@ -88,26 +88,28 @@ export const CHK_LABEL: Record<string, string> = {
 
 /** The one Fix line for a reason. Empty: the sentence already says it, or the sticker says Passed. */
 export function chkFix(reason: string, kind: CheckKind, inSetup: boolean): string {
+  // A row has the fix button under the answer; a setup step has the boxes above it.
+  const how = inSetup ? 'in the boxes above' : 'with the button below';
   switch (reason) {
     case 'login_refused': return inSetup ? 'Type the password above, then check.' : kind === 'redis' ? 'Type the Redis password again, then check.' : 'Enter the saved password again, then check.';
-    case 'cannot_reach': return 'Ask the server admin which port is open, then correct the port.';
-    case 'host_not_found': return 'Correct the server name.';
+    case 'cannot_reach': return 'Ask the server admin which port is open, then change it ' + how + '.';
+    case 'host_not_found': return 'Correct the server name ' + how + '.';
     case 'timeout': return 'Wait a minute, then check again.';
     case 'permission_missing': return 'Send the fix to the server admin. Check again after they have run it.';
-    case 'wrong_database': return 'Correct the database name, or ask the server admin to allow this login to open it.';
-    case 'tls': return 'Change the Encrypt setting to the one the server expects, then check.';
+    case 'wrong_database': return 'Correct the database name ' + how + ', or ask the server admin to allow this login to open it.';
+    case 'tls': return 'Change the Encrypt setting ' + how + ' to the one the server expects, then check.';
     case 'certificate': return 'Ask the server admin for a trusted certificate, or review the certificate setting.';
     case 'too_many_rights': return 'Use a login that can only read, then check.';
     case 'windows_auth': return 'Ask the server admin to allow this PC, or use a SQL login instead.';
     case 'driver_too_old': return 'Ask the server admin which version this server runs.';
-    case 'not_redis': return 'Check the port. Redis may also need a secure (TLS) connection.';
-    case 'blocked_address': return 'Correct the server name.';
+    case 'not_redis': return 'Check the port ' + how + '. Redis may also need a secure (TLS) connection.';
+    case 'blocked_address': return 'Correct the server name ' + how + '.';
     case 'too_many': return 'Wait a minute, then check again.';
     case 'keeper_unavailable': return 'Restart Unravis, then check again.';
     case 'busy': return 'Wait for the other check to finish, then check again.';
-    case 'unavailable': return 'Open the saved connections and look for a damaged entry.';
+    case 'unavailable': return 'Type the details again ' + how + '. A saved entry may be damaged.';
     case 'not_set_up': return inSetup ? 'Fill in the server and port above, then check.' : 'Add the connection details first.';
-    case 'failed': return 'Check the server name, the port and the sign-in, then check again.';
+    case 'failed': return 'Check the server name, the port and the sign-in. You can change them ' + how + ', then check again.';
   }
   return '';
 }
@@ -135,13 +137,9 @@ export function chkHelpFoot(reason: string, seconds: string, version?: string): 
   return 'Short name for this result: ' + reason + '. Took ' + seconds + ' seconds.' + (version ? ' Version ' + version + '.' : '');
 }
 
-/** What a next-step button opens, in words, shown after it is pressed. */
+/** What a next-step button does, in words, shown after it is pressed. The buttons that change a database's details are the fix button of the row; they open the real form and need no note. */
 export const CHK_DEST: Record<string, (kind: CheckKind, server: string) => string> = {
-  'open-wizard-server': (_k, server) => (server ? 'Servers, ' + server + ', connection details' : 'The server details'),
   'open-wizard-login': () => 'The password box below is open. Type the password there.',
-  'open-wizard-security': () => 'The security part of the connection details',
-  'open-wizard-database': () => 'The database part of the connection details',
-  'change-saved': (k) => 'Saved connections, ' + CHK_KIND[k],
   'copy-fix-script': () => 'A short fix text is copied to your clipboard, written for the server admin to run once',
   'ask-server-admin': () => 'Tell the server admin which version this check found'
 };

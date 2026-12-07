@@ -1,0 +1,19 @@
+{
+  "operation": "blackbox.record.plan",
+  "description": "Plans a change to what the Blackbox on this PC records for one area, and says what it would do. PLAN ONLY: nothing is written (applied is always false). The command line verb is 'unravis blackbox record set', which also needs --yes: without it the plan is printed and the exit code is 6. It runs the tool blackbox_set_record of the MCP bridge, with the same limits: at most 6 Blackbox calls a minute, one at a time. The change itself is made in the Blackbox page of the Unravis app.",
+  "input": {"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object", "additionalProperties": false, "required": ["area"], "properties": {
+    "area": {"enum": ["sql", "redis", "mongo", "recorder"], "description": "sql (SQL Server), redis, mongo (MongoDB) or recorder (the recorder's own switches)"},
+    "startingPoint": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9]{0,39}$", "description": "a starting point id from 'unravis blackbox items' for the same area; tick and untick apply on top of it"},
+    "tick": {"type": "array", "maxItems": 60, "uniqueItems": true, "items": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9]{0,39}$"}, "description": "item ids to turn on"},
+    "untick": {"type": "array", "maxItems": 60, "uniqueItems": true, "items": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9]{0,39}$"}, "description": "item ids to turn off"},
+    "queryTextSize": {"type": "integer", "description": "the longest query text kept for one statement (500, 1000, 2000 or 4000); command line only"},
+    "confirmQueryText": {"type": "boolean", "description": "a person's yes to keeping query text; command line only"}}},
+  "output": {"type": "object", "required": ["area", "applied", "changed", "before", "after", "added", "removed", "settings", "customTicks", "note"], "properties": {
+    "area": {"type": "string"}, "applied": {"const": false}, "changed": {"type": "boolean"},
+    "before": {"$ref": "#/$defs/selection"}, "after": {"$ref": "#/$defs/selection"},
+    "added": {"type": "array", "items": {"type": "string"}}, "removed": {"type": "array", "items": {"type": "string"}},
+    "settings": {"type": "object", "description": "what would be saved for this area"}, "customTicks": {"type": "boolean", "description": "true when the plan holds a custom set of SQL checks, which needs a recorder that can read it"}, "note": {"type": "string"}},
+    "$defs": {"selection": {"type": "object", "properties": {"startingPoint": {"type": "string"}, "basedOn": {"type": "string"}, "custom": {"type": "boolean"}, "changes": {"type": "integer"}, "selected": {"type": "array", "items": {"type": "string"}}}}}},
+  "errors": ["INVALID_ARGUMENT", "OWNER_BUSY", "UPSTREAM_UNAVAILABLE", "CASE_LOCKED", "ENDPOINT_UNAVAILABLE", "APP_NOT_RUNNING", "UPDATE_IN_PROGRESS", "ENDPOINT_UNTRUSTED", "VERSION_INCOMPATIBLE", "RESULT_TOO_LARGE", "CANCELED", "TIMEOUT"],
+  "examples": [{"command": "unravis blackbox record set --area sql --starting-point standard"}, {"command": "unravis blackbox record set --area sql --starting-point standard --tick tempdb --untick locks --yes -o json"}]
+}

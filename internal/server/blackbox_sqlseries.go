@@ -27,6 +27,7 @@ const (
 	bbSQLMaxWaitingLine = 20 // wait types with their own "tasks waiting now" line (bb:waiting)
 	bbSQLMaxLockType    = 12 // lock resource types with their own count line (bb:locks)
 	bbSQLMaxLockDB      = 10 // databases with their own lock count line (bb:locks)
+	bbSQLMaxQueryPairs  = 5  // 8 cost lines per pair fit the 40-line CLI and MCP cap
 	sqlPageBytes        = 8192
 )
 
@@ -105,7 +106,11 @@ func addSQLSeries(bk *bbBuckets, cover map[string]*bbSeriesGroupCover, in *bbSQL
 	waitingTasks := map[string]float64{}
 	lockType := map[string]float64{}
 	lockDB := map[uint64]float64{}
+	queryCPU := map[string]float64{}
 	for _, s := range in.Samples {
+		for _, q := range s.QHashes {
+			queryCPU[querySeriesKey(q)] += float64(q.CPUUs)
+		}
 		for _, w := range s.Waiting {
 			waitingTasks[w.WaitType] += float64(w.Tasks)
 		}
@@ -129,6 +134,7 @@ func addSQLSeries(bk *bbBuckets, cover map[string]*bbSeriesGroupCover, in *bbSQL
 	waitingKeep := topKeys(waitingTasks, bbSQLMaxWaitingLine)
 	lockTypeKeep := topKeys(lockType, bbSQLMaxLockType)
 	lockDBKeep := topKeys(lockDB, bbSQLMaxLockDB)
+	queryKeep := topKeys(queryCPU, bbSQLMaxQueryPairs)
 
 	add := func(key string, s blackbox.SQLSample, v float64) { bk.add(bbDmvGroup+"."+key, s.T, v) }
 	addHealthSeries(bk, in.Samples)
@@ -253,6 +259,21 @@ func addSQLSeries(bk *bbBuckets, cover map[string]*bbSeriesGroupCover, in *bbSQL
 			addWaitingSeries(s, waitingKeep, add)
 		case "locks":
 			addLocksSeries(s, lockTypeKeep, lockDBKeep, add)
+		case "qhash":
+			for _, q := range s.QHashes {
+				key := querySeriesKey(q)
+				if !queryKeep[key] {
+					continue
+				}
+				add(key+".qExecs", s, float64(q.Execs))
+				add(key+".qCpuUs", s, float64(q.CPUUs))
+				add(key+".qElapsedUs", s, float64(q.ElapsedUs))
+				add(key+".qReads", s, float64(q.Reads))
+				add(key+".qExecsCum", s, float64(q.ExecsCum))
+				add(key+".qCpuUsCum", s, float64(q.CPUUsCum))
+				add(key+".qElapsedUsCum", s, float64(q.ElapsedUsCum))
+				add(key+".qReadsCum", s, float64(q.ReadsCum))
+			}
 		case "ag":
 			if len(s.AG) == 0 {
 				continue
@@ -278,6 +299,14 @@ func addSQLSeries(bk *bbBuckets, cover map[string]*bbSeriesGroupCover, in *bbSQL
 			add("ag.other", s, other)
 		}
 	}
+}
+
+func querySeriesKey(q bbsql.QHash) string {
+	key := "qhash." + q.Hash
+	if q.PlanHash != "" {
+		key += "." + q.PlanHash
+	}
+	return key
 }
 
 // addWaitingSeries draws one bb:waiting sample (BL-792): the tasks waiting right now. The
@@ -354,12 +383,13 @@ func addLocksSeries(s blackbox.SQLSample, typeKeep map[string]bool, dbKeep map[u
 // healthBucket is what bb:health events add up to inside one chart bucket.
 type healthBucket struct {
 	deadlocks, longWaits, longWaitMax float64
+	longWaitKnown                     bool
 }
 
-// addHealthSeries draws the bb:health samples (BL-790) as three lanes: deadlocks and
+// addHealthSeries draws file deadlocks and legacy bb:health samples as three lanes: deadlocks and
 // long waits per bucket, and the longest long wait in a bucket. Events carry their own
-// times, so they are placed where they happened, not where they were read; the same
-// event seen by two reads (the ring buffer is read again after a restart) counts once.
+// times, so they are placed where they happened. A repeat across reads or after
+// a restart counts once.
 // A bucket where a health sample was read but found nothing is a real zero; a bucket
 // with no health sample and no event has no point (never a made-up 0).
 func addHealthSeries(bk *bbBuckets, samples []blackbox.SQLSample) {
@@ -370,15 +400,13 @@ func addHealthSeries(bk *bbBuckets, samples []blackbox.SQLSample) {
 		i := int(t.Sub(bk.start) / bk.width)
 		return i, t.Sub(bk.start) >= 0 && i < bk.n
 	}
-	// One event is one (kind, instant): keyed on UnixNano so two copies of an instant
-	// in different zones collapse, and the larger duration wins so a repeat never
-	// understates a long wait.
+	// Two copies of an instant in different zones collapse, and the larger
+	// duration wins so a repeat never understates a long wait.
 	type ev struct {
 		kind string
-		ns   int64
+		t    time.Time
 	}
 	seen := map[ev]uint64{}
-	evTime := map[ev]time.Time{}
 	byBucket := map[int]*healthBucket{}
 	get := func(i int) *healthBucket {
 		b := byBucket[i]
@@ -389,23 +417,24 @@ func addHealthSeries(bk *bbBuckets, samples []blackbox.SQLSample) {
 		return b
 	}
 	for _, s := range samples {
-		if s.Kind != "health" {
+		legacy := s.Kind == "health"
+		if !legacy && s.Kind != "deadlocks" {
 			continue
 		}
-		if i, ok := idx(s.T); ok {
-			get(i) // read here: zero events is a real zero
+		if i, ok := idx(s.T); ok && (legacy || !s.Truncated) {
+			b := get(i)
+			b.longWaitKnown = b.longWaitKnown || legacy
 		}
 		for _, e := range s.Health {
-			k := ev{e.Kind, e.T.UnixNano()}
-			if ms, dup := seen[k]; dup && ms >= e.Ms {
-				continue
+			if i, ok := idx(e.T); ok && legacy {
+				get(i).longWaitKnown = true
 			}
-			seen[k] = e.Ms
-			evTime[k] = e.T
+			k := ev{e.Kind, e.T.UTC()}
+			seen[k] = max(seen[k], e.Ms)
 		}
 	}
 	for k, ms := range seen {
-		i, ok := idx(evTime[k])
+		i, ok := idx(k.t)
 		if !ok {
 			continue
 		}
@@ -421,7 +450,9 @@ func addHealthSeries(bk *bbBuckets, samples []blackbox.SQLSample) {
 	for i, b := range byBucket {
 		at := bk.start.Add(time.Duration(i) * bk.width)
 		bk.add(bbDmvGroup+".health.deadlocks", at, b.deadlocks)
-		bk.add(bbDmvGroup+".health.longWaits", at, b.longWaits)
+		if b.longWaitKnown {
+			bk.add(bbDmvGroup+".health.longWaits", at, b.longWaits)
+		}
 		if b.longWaits > 0 {
 			bk.add(bbDmvGroup+".health.longWaitMaxMs", at, b.longWaitMax)
 		}

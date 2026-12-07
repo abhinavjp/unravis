@@ -16,6 +16,7 @@ import (
 	"api-audit-explorer/internal/blackbox"
 	"api-audit-explorer/internal/dbhealth"
 	"api-audit-explorer/internal/history"
+	"api-audit-explorer/internal/redisconn"
 	"api-audit-explorer/internal/sqlaccess"
 	"api-audit-explorer/internal/sqlconn"
 )
@@ -501,4 +502,50 @@ func (k keyedSource) Diagnostics(ctx context.Context) ([]byte, error) {
 	}
 	b, err := d.Diagnostics(ctx)
 	return b, keeperReadErr(err)
+}
+
+/* ---------------------------------------------------------------- Redis */
+
+// RedisStore is the saved Redis list held by the keeper. Its password never leaves the keeper: List, Describe and Save answer the
+// public fields only, and Resolve answers the saved entry without its password.
+type RedisStore struct{ c *Client }
+
+// NewRedisStore uses c.
+func NewRedisStore(c *Client) *RedisStore { return &RedisStore{c: c} }
+
+func (s *RedisStore) List() ([]redisconn.Recent, error) {
+	ctx, cancel := storeCtx()
+	defer cancel()
+	var out []redisconn.Recent
+	return out, native(s.c.Call(ctx, OpRedisList, nil, &out), kindRedis)
+}
+
+// Describe returns the public fields of one saved Redis connection.
+func (s *RedisStore) Describe(id string) (redisconn.Recent, error) {
+	ctx, cancel := storeCtx()
+	defer cancel()
+	var out redisconn.Recent
+	return out, native(s.c.Call(ctx, OpRedisDescribe, IDArgs{ID: id}, &out), kindRedis)
+}
+
+// Resolve returns the saved entry WITHOUT its password (a stored one stays in the keeper).
+func (s *RedisStore) Resolve(id string) (redisconn.Input, error) {
+	r, err := s.Describe(id)
+	if err != nil {
+		return redisconn.Input{}, err
+	}
+	return redisconn.Input{Label: r.Label, Host: r.Host, Port: r.Port, Username: r.Username}, nil
+}
+
+func (s *RedisStore) Save(in redisconn.Input) (redisconn.Recent, error) {
+	ctx, cancel := storeCtx()
+	defer cancel()
+	var out redisconn.Recent
+	return out, native(s.c.Call(ctx, OpRedisSave, in, &out), kindRedis)
+}
+
+func (s *RedisStore) Delete(id string) error {
+	ctx, cancel := storeCtx()
+	defer cancel()
+	return native(s.c.Call(ctx, OpRedisDelete, IDArgs{ID: id}, nil), kindRedis)
 }

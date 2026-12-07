@@ -75,6 +75,11 @@ const (
 	OpSQLLane     = "sql.lane"
 	OpSQLImport   = "sql.import"
 
+	OpRedisList     = "redis.list"
+	OpRedisDescribe = "redis.describe"
+	OpRedisSave     = "redis.save"
+	OpRedisDelete   = "redis.delete"
+
 	// The Blackbox SQL set-up hand-over: mint (the person's Unravis), take (the elevated set-up helper), revoke (the person's Unravis,
 	// when the set-up ends).
 	OpSQLHandover       = "sql.handover"
@@ -85,6 +90,7 @@ const (
 	OpSecretHandover       = "secret.handover"
 	OpSecretHandoverTake   = keeperwire.OpSecretHandoverTake
 	OpSecretHandoverRevoke = "secret.handover.revoke"
+	OpMongoHandover        = "mongo.handover"
 
 	OpMongoList     = "mongo.list"
 	OpMongoDescribe = "mongo.describe"

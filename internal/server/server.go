@@ -27,6 +27,7 @@ import (
 	"api-audit-explorer/internal/ledger"
 	"api-audit-explorer/internal/power"
 	"api-audit-explorer/internal/sessionproof"
+	"api-audit-explorer/internal/sourcelinks"
 )
 
 const (
@@ -45,11 +46,14 @@ type handler struct {
 	// captureCases is set only by the demo's capture-only cases (see WithCaptureCases).
 	captureCases bool
 	history      savedHistory
-	sqlConns     savedSQL
-	ledger       ledger.Store
-	tests        connectionTestLimiter
-	adds         connectionTestLimiter
-	proofs       connectionTestLimiter
+	// mongoSaved overrides the saved Mongo list the Blackbox credential route reads (tests); nil uses history.
+	mongoSaved bbMongoSavedStore
+	sqlConns   savedSQL
+	redisConns savedRedis
+	ledger     ledger.Store
+	tests      connectionTestLimiter
+	adds       connectionTestLimiter
+	proofs     connectionTestLimiter
 	// launchTries is the one-time /launch link's own limiter, apart from proofs,
 	// so a flood on one route cannot lock out the other.
 	launchTries connectionTestLimiter
@@ -79,6 +83,8 @@ type handler struct {
 	redisKeeper secretHandover
 	// links remembers which saved audit sources were open so they are reopened after a restart (nil when not wired, see WithSourceLinks).
 	links sourceLinkStore
+	// importMu serialises "sources import-list", so two lists cannot count the same free room (see sources_import.go).
+	importMu sync.Mutex
 	// reconn is the state of the reopening pass (see reconnect.go).
 	reconn reconnectState
 	// updateState is this server's update checker and its settings (see update_check.go).
@@ -128,6 +134,8 @@ func WithHistory(value savedHistory) Option { return func(h *handler) { h.histor
 
 func WithSQLConnections(value savedSQL) Option { return func(h *handler) { h.sqlConns = value } }
 
+func WithRedisConnections(value savedRedis) Option { return func(h *handler) { h.redisConns = value } }
+
 // mcpUserAgent is what unravis --mcp sends (internal/mcp), so the dashboard can tell an assistant is at work.
 const mcpUserAgent = "unravis-mcp"
 
@@ -157,6 +165,9 @@ func New(repo audit.Repository, assets fs.FS, token string, demo bool, options .
 		}
 		if h.sqlConns == nil {
 			h.sqlConns = newDemoSQLStore(now)
+		}
+		if h.redisConns == nil {
+			h.redisConns = newDemoRedisStore(now)
 		}
 		if h.history == nil {
 			h.history = newDemoHistory(now)
@@ -488,7 +499,7 @@ func writeRememberError(w http.ResponseWriter, err error) {
 		return
 	}
 	if errors.Is(err, history.ErrFull) {
-		writeError(w, http.StatusConflict, "You already have 20 saved MongoDB connections. Remove one first, then save this one. Nothing was removed for you.")
+		writeError(w, http.StatusConflict, "You already have 40 saved MongoDB connections. Remove one first, then save this one. Nothing was removed for you.")
 		return
 	}
 	if errors.Is(err, audit.ErrInvalidInput) || errors.Is(err, history.ErrNotFound) {
@@ -515,6 +526,9 @@ func writeConnectionError(w http.ResponseWriter, err error) bool {
 // sourceExistsText answers adding a source that is already there. The wizard treats it as done, not as a failure.
 const sourceExistsText = "This database and collection are already added as a source."
 
+// sourceNameTakenText answers adding a source under a chosen name another source holds (or held and was removed for a different source).
+const sourceNameTakenText = "Name already used by another source. Choose a different name."
+
 // writeSourceAddError answers a failed add of a source. A source that already exists is 409 "source-exists" (it is a conflict, not bad
 // input); a failed check of the new source is 400 with its fixed code (collection_missing, permission_denied, credentials_rejected,
 // unsupported_version, ...). Everything else is the generic repository answer.
@@ -525,6 +539,16 @@ func writeSourceAddError(w http.ResponseWriter, err error) {
 			Error string `json:"error"`
 			Code  string `json:"code"`
 		}{sourceExistsText, "source-exists"}, 4096)
+	case errors.Is(err, audit.ErrSourceIDTaken):
+		writeJSON(w, http.StatusConflict, struct {
+			Error string `json:"error"`
+			Code  string `json:"code"`
+		}{sourceNameTakenText, "source-name-taken"}, 4096)
+	case errors.Is(err, audit.ErrSourceIDInvalid):
+		writeJSON(w, http.StatusBadRequest, struct {
+			Error string `json:"error"`
+			Code  string `json:"code"`
+		}{audit.SourceIDRules, "source-name-invalid"}, 4096)
 	case writeConnectionError(w, err):
 	default:
 		writeRepoError(w, err)
@@ -747,6 +771,9 @@ func (h *handler) addSource(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	conn := audit.ConnectionInput{URI: input.URI, Username: input.Username, Password: input.Password, AuthSource: input.AuthSource, TLSMode: input.TLSMode, CACertificate: input.CACertificate, SavedConnectionID: input.SavedConnectionID}
+	if h.refuseNameSavedElsewhere(w, input) {
+		return
+	}
 	if ka, isKeeper := h.repo.(keeperAudit); isKeeper {
 		k, proceed := h.heldMongo(w, conn)
 		if !proceed {
@@ -771,10 +798,47 @@ func (h *handler) addSource(w http.ResponseWriter, r *http.Request) {
 		writeSourceAddError(w, err)
 		return
 	}
+	if !h.keptChosenName(w, input.ID, item) {
+		return
+	}
 	h.rollups.clear()
-	h.noteOpenedSource(item, conn.SavedConnectionID, conn)
+	h.noteOpenedNamedSource(item, input.ID, conn.SavedConnectionID, conn)
 	h.event(r, "source_added", "source_id", item.ID)
 	writeJSON(w, http.StatusCreated, item, maxResponseBytes)
+}
+
+// refuseNameSavedElsewhere answers 409 and returns true when the request asks for a source name that a saved link of a different source
+// holds. That source may not be open now (the key keeper or Unravis may just have started), so the repository cannot know about it. The
+// check runs before anything is opened, so a refusal leaves nothing behind.
+func (h *handler) refuseNameSavedElsewhere(w http.ResponseWriter, input audit.SourceInput) bool {
+	if input.ID == "" || audit.ValidateSourceID(input.ID) != nil {
+		return false // no name, or a name the repository refuses with its own answer
+	}
+	holder, held := h.otherLinkHoldingName(input.ID, sourcelinks.Link{SavedConnectionID: input.SavedConnectionID, Database: input.Database, Collection: input.Collection})
+	if !held {
+		return false
+	}
+	writeJSON(w, http.StatusConflict, struct {
+		Error string `json:"error"`
+		Code  string `json:"code"`
+	}{sourceNameSavedText(&nameSavedElsewhereError{name: input.ID, holder: holder}), "source-name-taken"}, 4096)
+	return true
+}
+
+// keptChosenName checks that a source opened for a request that chose a name carries that name. When it does not (a repository that
+// ignored the name), the source is closed again and the person is told plainly, rather than left with a source they cannot find under the
+// name they chose. It returns true when the request may go on.
+func (h *handler) keptChosenName(w http.ResponseWriter, chosen string, item audit.Source) bool {
+	if chosen == "" || item.ID == chosen {
+		return true
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), requestTimeout)
+	defer cancel()
+	if err := h.repo.DeleteSource(ctx, item.ID); err != nil {
+		slog.Warn("a source opened under a different name than the one asked for could not be closed again; remove it from the sources list", "source", item.ID, "error", err)
+	}
+	writeError(w, http.StatusInternalServerError, "The source could not be opened under the name you chose, so it was not added. Try again, or choose a different name.")
+	return false
 }
 
 func (h *handler) deleteSource(w http.ResponseWriter, r *http.Request, id string) {

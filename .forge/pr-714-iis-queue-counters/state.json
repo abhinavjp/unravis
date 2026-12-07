@@ -1,0 +1,114 @@
+{
+  "schema": 1,
+  "item": "pr-714-iis-queue-counters",
+  "title": "Blackbox: IIS queue counters in the http group",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-06T19:26:40.947Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-06T19:26:40.947Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-06T19:26:40.947Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-06T19:26:40.947Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-06T19:26:40.947Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [],
+      "updatedAt": "2026-12-06T19:26:40.947Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-06T19:26:40.947Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-06T19:26:40.947Z"
+    }
+  },
+  "handoff": {
+    "summary": "Registered 2026-12-06 from the open pull request; no gate has been recorded, nothing here is verified.",
+    "next": "Record packets-verified and prepush with factory gate when the PR is ready.",
+    "updatedAt": "2026-12-06T19:26:45.759Z"
+  },
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-06T19:26:40.947Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Blackbox: IIS queue counters in the http group"
+    },
+    {
+      "at": "2026-12-06T19:26:40.947Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-06T19:26:40.947Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-06T19:26:40.947Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-06T19:26:40.947Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-06T19:26:40.947Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-06T19:26:40.947Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":714,\"branch\":\"claude/iis-s2\",\"thread\":null,\"backlog\":[\"BL-104\",\"BL-114\"]}"
+    },
+    {
+      "at": "2026-12-06T19:26:45.759Z",
+      "event": "handoff",
+      "stage": "implement",
+      "detail": "Registered 2026-12-06 from the open pull request; no gate has been recorded, nothing here is verified."
+    }
+  ],
+  "links": {
+    "pr": 714,
+    "branch": "claude/iis-s2",
+    "thread": null,
+    "backlog": [
+      "BL-104",
+      "BL-114"
+    ]
+  }
+}

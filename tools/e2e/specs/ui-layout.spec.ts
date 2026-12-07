@@ -1,3 +1,4 @@
+import { recorderMore } from '../support/bbStatus';
 // Layout fixes the UI audit found (BL-472 to BL-478, BL-482). These measure the real page in a real browser: sizes, positions and
 // computed colours, never the CSS text. A later rule that wins over a fixed one makes them fail, a harmless rewrite of the CSS does not.
 //   UIFIX-01  Place a Blackbox: the close button does not sit on a step name (BL-473)
@@ -186,8 +187,8 @@ test('UIFIX-06b All operations, Breakdown: "Show matching requests" buttons are 
 
 test('UIFIX-06d Blackbox charts: "Stop showing" and "Mark the line" are 24 px or more', async ({ page }) => {
   await openBlackbox(page);
-  await page.getByRole('button', { name: /^Open status: web-a/ }).first().click();
-  await page.getByRole('button', { name: 'Open charts' }).first().click();
+  const more = await recorderMore(page, 'web-a');
+  await more.locator('[data-recorder-tool="charts"]').click();
   const charts = page.locator('dialog.bbc[open]');
   await expect(charts.locator('canvas').first()).toBeVisible();
   const rowButtons = charts.locator('.bbc-rowbtn');
@@ -346,8 +347,8 @@ test('UIFIX-09c Help guide index: the table keeps every row height', async ({ pa
 
 test('UIFIX-09d Blackbox charts: the figures table keeps its row heights and column widths', async ({ page }) => {
   await openBlackbox(page);
-  await page.getByRole('button', { name: /^Open status: web-a/ }).first().click();
-  await page.getByRole('button', { name: 'Open charts' }).first().click();
+  const more = await recorderMore(page, 'web-a');
+  await more.locator('[data-recorder-tool="charts"]').click();
   await expect(page.locator('dialog.bbc[open] canvas').first()).toBeVisible();
   await expect(page.locator('dialog.bbc[open] .bbc-x').first()).toBeVisible();
   await expectSameAsDevelop(page, 'dialog.bbc[open] table:has(.bbc-x)', 'Charts figures');
@@ -598,8 +599,8 @@ for (const scheme of ['dark', 'light'] as const) {
 // charts, the bar and the title must not move, and in the side column only what comes below the strip moves down.
 async function openCharts(page: Page): Promise<void> {
   await openBlackbox(page);
-  await page.getByRole('button', { name: /^Open status: web-a/ }).first().click();
-  await page.getByRole('button', { name: 'Open charts' }).first().click();
+  const more = await recorderMore(page, 'web-a');
+  await more.locator('[data-recorder-tool="charts"]').click();
   await expect(page.locator('dialog.bbc[open] canvas').first()).toBeVisible();
 }
 
@@ -1129,7 +1130,7 @@ for (const width of [320, 360, 390]) {
   }
 }
 
-test('UIFIX-17d Investigation timeline on a desktop: the readout is one line and the controls card is not taller at 1100, 1280, 1366, 1440 and 1920 px', async ({ page }) => {
+test('UIFIX-17d Investigation timeline on a desktop: the readout is one line and the controls card stays within its measured height at 1100, 1280, 1366, 1440 and 1920 px', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await openTimelineReadout(page);
   const seen: string[] = [];
@@ -1144,7 +1145,10 @@ test('UIFIX-17d Investigation timeline on a desktop: the readout is one line and
     });
     seen.push(width + ' px: readout ' + Math.round(m.h) + ' px, card ' + Math.round(m.card) + ' px');
     expect(m.h, width + ' px: one line of text (measured 17 px before the change; seen so far: ' + seen.join('; ') + ')').toBeLessThanOrEqual(m.lh * 1.5);
-    expect(m.card, width + ' px: the controls card keeps its measured height of 320 px').toBeLessThanOrEqual(322);
+    // PR #614 added a source-state line below the chips, which takes 25.4 px including its gap.
+    // At 1100 and 1280 px the new chip labels also move the action buttons to a second row (36 px).
+    const measuredCardHeight = width <= 1280 ? 382 : 346;
+    expect(m.card, width + ' px: the controls card keeps its measured height of ' + measuredCardHeight + ' px').toBeLessThanOrEqual(measuredCardHeight + 2);
   }
 });
 

@@ -39,7 +39,10 @@ type MongoStatus struct {
 	HasCredential bool       `json:"hasCredential"`
 	ReplicaSet    bool       `json:"replicaSet"`
 	Wide          bool       `json:"wide"` // the owner accepted an account with more rights than read-only
-	WrittenAt     time.Time  `json:"writtenAt"`
+	// CredentialSavedAt is when the sealed login was last written (UTC, whole seconds), only with HasCredential. It is a time, never
+	// a name: an app that kept the user name when it saved the login shows it only while this time still matches its own record.
+	CredentialSavedAt *time.Time `json:"credentialSavedAt,omitempty"`
+	WrittenAt         time.Time  `json:"writtenAt"`
 }
 
 func validMongoState(s string) bool {
@@ -57,6 +60,7 @@ type mongoPublished struct {
 	cred    bool
 	replica bool
 	wide    bool
+	saved   time.Time // when the sealed login was written; zero with no login
 }
 
 // mongoMajorOf reads the major number of a server "version" value such as "7.0.14". 0 means it could not be read.
@@ -77,19 +81,36 @@ func mongoMajorOf(v string) int {
 // The unchanged path compares a few values and allocates nothing. A failed write is silent and is tried again on the
 // next sample.
 func (g *mongoGroup) publish(now time.Time, out *MongoGroup) {
+	if out.State != g.diagState {
+		g.diagState = out.State
+		g.diag.Line("mongo", "state", out.State)
+	}
 	if out.State == MongoOK {
 		g.lastOK = now
 	}
 	cur := mongoPublished{state: out.State, major: g.major, replica: g.replica, wide: g.wide}
 	changed := cur.state != g.pub.state || cur.major != g.pub.major || cur.replica != g.pub.replica || cur.wide != g.pub.wide
+	saved := g.pub.saved
 	if changed || g.credAt.IsZero() || now.Sub(g.credAt) >= mongoCredCheckEvery || now.Before(g.credAt) {
 		g.cred, g.credAt = bbmongo.HasCredential(g.dir), now
+		saved = time.Time{}
+		if g.cred { // one more stat of the same file, in the same minute check
+			if t := bbmongo.CredentialModTime(g.dir); !t.IsZero() {
+				saved = t.UTC().Truncate(time.Second)
+			}
+		}
 	}
-	cur.cred = g.cred
-	if !changed && g.cred == g.pub.cred && !g.pubAt.IsZero() && now.Sub(g.pubAt) < mongoStatusRewrite && !now.Before(g.pubAt) {
+	if !g.cred {
+		saved = time.Time{}
+	}
+	cur.cred, cur.saved = g.cred, saved
+	if !changed && g.cred == g.pub.cred && saved.Equal(g.pub.saved) && !g.pubAt.IsZero() && now.Sub(g.pubAt) < mongoStatusRewrite && !now.Before(g.pubAt) {
 		return
 	}
 	st := MongoStatus{State: cur.state, VersionMajor: cur.major, HasCredential: cur.cred, ReplicaSet: cur.replica, Wide: cur.wide, WrittenAt: now.UTC()}
+	if !saved.IsZero() {
+		st.CredentialSavedAt = &saved
+	}
 	if !g.lastOK.IsZero() {
 		t := g.lastOK.UTC()
 		st.LastOK = &t
@@ -161,6 +182,8 @@ func ReadMongoStatus(folder string, now time.Time) MongoStatus {
 		ReplicaSet    *bool      `json:"replicaSet"`
 		Wide          *bool      `json:"wide"`
 		WrittenAt     *time.Time `json:"writtenAt"`
+		// optional: an older file has none
+		CredentialSavedAt *time.Time `json:"credentialSavedAt"`
 	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
@@ -179,5 +202,11 @@ func ReadMongoStatus(folder string, now time.Time) MongoStatus {
 	if p.LastOK != nil && (p.LastOK.IsZero() || p.LastOK.After(now)) {
 		return unknown
 	}
-	return MongoStatus{State: *p.State, LastOK: p.LastOK, VersionMajor: *p.VersionMajor, HasCredential: *p.HasCredential, ReplicaSet: *p.ReplicaSet, Wide: *p.Wide, WrittenAt: *p.WrittenAt}
+	st := MongoStatus{State: *p.State, LastOK: p.LastOK, VersionMajor: *p.VersionMajor, HasCredential: *p.HasCredential, ReplicaSet: *p.ReplicaSet, Wide: *p.Wide, WrittenAt: *p.WrittenAt}
+	// The saved-at time is a courtesy: one that does not fit (no login, zero, in the future) is dropped and the rest is kept.
+	// A dropped time can only hide a name in the app, never show a wrong one.
+	if t := p.CredentialSavedAt; t != nil && *p.HasCredential && !t.IsZero() && !t.After(now.Add(mongoStatusSkew)) {
+		st.CredentialSavedAt = t
+	}
+	return st
 }

@@ -322,7 +322,7 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 	keeperPipe := fs.String("keeper-pipe", "", "the key keeper's pipe the login is fetched from (setup-sql, with --login-handover)")
 	credStdin := fs.Bool("credential-stdin", false, "read the Redis user and password as JSON from standard input (set-redis-password)")
 	secretHandover := fs.String("secret-handover", "", "one-time id of a typed Redis secret the key keeper holds (set-redis-password)")
-	mongoAddress := fs.String("mongo-address", "", "the Mongo address on this PC, host:port, without user or password (set-mongo-credentials)")
+	mongoAddress := fs.String("mongo-address", "", "the Mongo address on this machine, host:port, without user or password (set-mongo-credentials)")
 	authDB := fs.String("auth-db", "", "the Mongo authentication database, admin when empty (set-mongo-credentials)")
 	acceptWide := fs.Bool("accept-wide", false, "accept a Mongo user with more rights than read-only (set-mongo-credentials)")
 	windowsSignin := fs.Bool("windows-signin", false, "use Windows sign-in, not a saved SQL login (setup-sql)")
@@ -563,8 +563,11 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		} else {
 			text += " The recorder is stopped; the change applies at its next start."
 		}
+		if op.Verb == blackbox.OpKeepDays {
+			text += " " + keepDaysNote(res.Config.MaxGB)
+		}
 		extra := map[string]any{"change": res.Line, "restarted": res.Restarted}
-		if changesSQLService(op.Verb) {
+		if changesSQLService(op) {
 			sqlRestarted, note := restartSQLAfterSettingChange(d, paths.ConfigPath)
 			extra["sqlRestarted"] = sqlRestarted
 			if note != "" {
@@ -611,7 +614,8 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 			return ans.fail(err)
 		}
 		st, serr := d.sqlMgr.Svc.State(blackbox.SQLServiceName)
-		w := blackbox.DescribeSQL(st, serr, blackbox.ReadSQLStatus(cfg.Folder, d.now()))
+		run, facts := blackbox.ReadSQLStatusFacts(cfg.Folder, d.now()) // the public file first, then the runner's own file
+		w := blackbox.DescribeSQL(st, serr, run)
 		text := w.Say
 		if line := blackbox.SQLReasonSay(w.Reason); line != "" {
 			text += "\nLast failed connect: " + w.Reason + ". " + line
@@ -622,7 +626,7 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		if w.Next != "" {
 			text += "\nNext: unravis-blackbox " + w.Next
 		}
-		extra := map[string]any{"sql": w}
+		extra := map[string]any{"sql": sqlStatusObject(w, facts)}
 		if w.ShowGrant {
 			text += "\n\nRun this grant in SSMS as an admin (the Blackbox never runs it for you):\n" + grantScript
 			extra["grantScript"] = grantScript
@@ -930,6 +934,28 @@ func configShowText(cfg blackbox.Config, states []blackbox.CollectorState) strin
 		fmt.Fprintf(&b, "  %-18s %-8s %-12s every %3d s  %s\n", s.ID, s.Kind, state, s.EverySec, s.Title)
 	}
 	return strings.TrimRight(b.String(), "\n")
+}
+
+// sqlStatusObject is the "sql" object of `sql-status --json`: the words as they are, plus signIn and loginSavedAt when the recorder
+// wrote them (blackbox.CapSQLSignInFacts). Both are a closed-set word or a time; neither holds a name, server or password. The words
+// are marshalled first and the two keys added to that object, so the words keep whatever shape they have.
+func sqlStatusObject(w blackbox.SQLWords, f blackbox.SQLFacts) any {
+	if f.SignIn == "" {
+		return w
+	}
+	b, err := json.Marshal(w)
+	if err != nil {
+		return w
+	}
+	var obj map[string]any
+	if json.Unmarshal(b, &obj) != nil || obj == nil {
+		return w
+	}
+	obj["signIn"] = f.SignIn
+	if f.LoginSavedAt != nil {
+		obj["loginSavedAt"] = f.LoginSavedAt.UTC()
+	}
+	return obj
 }
 
 // sqlLastFailureLine prints the last SQL failure from fixed words only: the public code, the reason word and the UTC time.

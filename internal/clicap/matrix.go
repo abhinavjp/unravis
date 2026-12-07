@@ -72,6 +72,9 @@ var matrix = []Row{
 	{Op: "audit.slowest", Tool: "audit_get_slowest", Gui: Allow, Human: Allow, Auto: Scoped, MCP: Scoped, Sandbox: Deny},
 	{Op: "audit.breakdown", Tool: "audit_get_breakdown", Gui: Allow, Human: Allow, Auto: Scoped, MCP: Scoped, Sandbox: Deny},
 	{Op: "audit.activity", Tool: "audit_get_activity", Gui: Allow, Human: Allow, Auto: Scoped, MCP: Scoped, Sandbox: Deny},
+	// R6 (bulk source onboarding): saves audit sources as links to already-saved connections and opens nothing. A write, so it is the
+	// person at the command line only (dry run by default, --yes applies); an automation profile, the MCP and the sandbox never reach it.
+	{Op: "sources.import", Gui: Deny, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "cases.list", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "cases.show", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "doctor", Gui: NA, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
@@ -82,12 +85,59 @@ var matrix = []Row{
 	{Op: "grant.approve", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "grant.revoke", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "blackbox.inspect", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
-	// BBM-1: the three read-only Blackbox tools (blackbox_get_status, blackbox_get_series, blackbox_get_events) run on the unscoped MCP
-	// bridge only: the stdio server of the person's own AI tool, and Code Mode on that bridge. They are in no tier, so a host grant (the
-	// MCP column here) never reaches them, and they have no command line verb and no tool row (they are not in the ten-tool catalog).
-	{Op: "blackbox.status", Gui: Allow, Human: NA, Auto: Deny, MCP: Deny, Sandbox: Deny},
-	{Op: "blackbox.series", Gui: Allow, Human: NA, Auto: Deny, MCP: Deny, Sandbox: Deny},
-	{Op: "blackbox.events", Gui: Allow, Human: NA, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	// OPS-R1: the one-shot reader of one server ("unravis ops", run by Salt as SYSTEM). It reads and prints; it changes nothing. Every ops verb is a
+	// read verb and no other surface is open to it (see TestOpsRowsAreReadVerbsAndClosedToOtherSurfaces). OPS-R5 added the four MCP tools
+	// ops_blackbox, ops_coverage, ops_case and ops_audit (and their Code Mode functions). Like the Blackbox, Servers and Cases tools they run on
+	// the unscoped bridge of the person's own AI tool and are in no tier: the MCP and Sandbox cells stay closed because a host grant and a
+	// code grant never reach them. The tools start the same command line that these rows describe, so they have no row of their own.
+	{Op: "ops.version", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
+	// OPS-R2: the two Blackbox verbs of the reader read the recording files of this server and print them; they change nothing.
+	{Op: "ops.blackbox", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
+	{Op: "ops.coverage", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
+	// OPS-R3: the two case verbs of the reader read the case FILES of the account that runs it (no database, no key, no write) and print them.
+	{Op: "ops.case.list", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
+	{Op: "ops.case.show", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
+	{Op: "ops.case.series", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
+	{Op: "ops.case.events", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
+	{Op: "ops.audit", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
+	// BBM-1: the four read-only Blackbox tools (blackbox_get_status, blackbox_get_series, blackbox_get_events, blackbox_get_coverage) run on the unscoped MCP
+	// bridge: the stdio server of the person's own AI tool, Code Mode on that bridge, and (parity gap rows 33 to 35) the person's own
+	// command line ('unravis blackbox status | series | events | coverage'), which calls that same tool code on the owner's bridge. They are in no
+	// tier, so a host grant (the MCP column here) and an automation profile never reach them, and they have no tool row (they are not in
+	// the ten-tool catalog), so the owner runs them as native operations.
+	{Op: "blackbox.status", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "blackbox.series", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "blackbox.events", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "blackbox.coverage", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny}, // blackbox_get_coverage (RC R7): the same
+	// BBCK-7: what the recorder can record (blackbox_list_items), what the Blackbox on this PC records for one area (blackbox_get_record) and
+	// what a change would do (blackbox_set_record, which only plans). The same way: the person's own command line runs the tool code on the
+	// owner's bridge; a host grant and an automation profile never reach them. Saving the change is blackbox.record.set, a window-only write
+	// until the audit log (OPS-09) and the security review exist.
+	{Op: "blackbox.items", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "blackbox.record.get", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "blackbox.record.plan", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	// FID-22: 'unravis blackbox disks get' and 'unravis blackbox disks plan' run the corresponding MCP tools on the owner's bridge.
+	// Saving the choice is blackbox.disks.set, a window-only write.
+	{Op: "blackbox.disks.get", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "blackbox.disks.plan", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	// BBCK-8: the Open status cards (blackbox_get_status with the headline and the eight cards), the fix script of a card
+	// (blackbox_get_fix_script, text only, placeholders only), the read-only check of a SAVED connection (blackbox_check_connection, which
+	// sends no password: the app's own store supplies the saved one) and the saved connections by name (connections_list, host, port and
+	// user only). Forgetting a saved connection is only planned from here (connections_forget): the window keeps the delete. Saving one
+	// takes a password, so connections.save is a documented refusal that points to the window (BBRS-3). The same way as the rows above:
+	// the person's own command line runs the tool code on the owner's bridge, and a host grant and an automation profile never reach them.
+	{Op: "blackbox.fixscript", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "blackbox.check.saved", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "connections.list", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "connections.forget.plan", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "connections.save", Gui: Allow, Human: Deny, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	// BL-952: the three read-only Servers tools (servers_list, servers_browse, servers_plan), the same way. The person's own command line
+	// ('unravis servers list | browse | plan') runs that tool code on the owner's bridge; a host grant and an automation profile never
+	// reach them. They read a folder listing and plan a pull: nothing is pulled, downloaded or written. Every Servers write, secret, host
+	// key and pull route stays a window-only route (internal/server/testdata/parity-routes.txt).
+	{Op: "servers.list", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "servers.browse", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "servers.plan", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	// Every Blackbox write, secret and wizard route of the web app, each its own row, closed to everything but the app window.
 	{Op: "blackbox.add", Gui: Allow, Human: Deny, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "blackbox.test", Gui: Allow, Human: Deny, Auto: Deny, MCP: Deny, Sandbox: Deny},
@@ -110,6 +160,8 @@ var matrix = []Row{
 	{Op: "blackbox.mongo.check", Gui: Allow, Human: Deny, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "blackbox.mongo.credential", Gui: Allow, Human: Deny, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "blackbox.mongo.credential.clear", Gui: Allow, Human: Deny, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "blackbox.record.set", Gui: Allow, Human: Deny, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "blackbox.disks.set", Gui: Allow, Human: Deny, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "code.run", Gui: Deny, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "code.types", Gui: Deny, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "code.replay", Gui: Deny, Human: Deny, Auto: Deny, MCP: Deny, Sandbox: Deny},

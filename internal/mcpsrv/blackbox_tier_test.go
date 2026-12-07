@@ -12,7 +12,7 @@ import (
 	"api-audit-explorer/internal/mcp"
 )
 
-var blackboxTools = []string{"blackbox_get_status", "blackbox_get_series", "blackbox_get_events"}
+var blackboxTools = []string{"blackbox_get_status", "blackbox_get_series", "blackbox_get_events", "blackbox_get_coverage", "blackbox_list_items", "blackbox_get_record", "blackbox_set_record"}
 
 // BBM-1: the Blackbox tools are for the unscoped bridge only. No tier lists them, so no grant can name them; the dispatcher gives them
 // no class and refuses them as unknown; and the bridge a host gets (BridgeOptions) refuses them itself and sends nothing.

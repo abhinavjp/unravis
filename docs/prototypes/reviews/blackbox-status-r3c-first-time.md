@@ -1,0 +1,6 @@
+# First-time user review, round 3 (condensed from the reviewer's reply)
+
+Tasks: 1 Partly (service: no reason it stopped, same box on repeat; "see Disk space" is not a link), 2 Yes (SQL permission part needs an admin), 3 Partly (Test only passes with empty password), 4 No (nothing records less than Normal), 5 Partly.
+Majors: F1 red "SQL needs you" with green "Recording"; F2 Recorder Not running: no reason, no escalation on 2nd failure; F3 PowerShell/admin jargon, "?" hidden; F4 "Record more or less" has no "less"; F5 Test only passes with empty password ("signed in"); F6 Redis still-refused loops, lone "Step 1"; F7 SQL script SSMS/GRANT, @@VERSION line sits on a step with no place to run it.
+Minors: F8 "(see Disk space)" not a link; F9 "Fixed" with a stale "2 min ago"; F10 saved SQL login name vanishes after fix; F11 dialog jumps to overview and home card behind is stale; F12 "Save anyway" only when unreachable, vs "Save and start recording"; F13 drive/path/reading jargon; F14 Mongo No answer repeats 27017; F15 repeated facts (Now: switched off x3, Fixed twice); F16 snapshot result has no open/copy; F17 Gaps/Time zone/Files cards look clickable but only inform; F18 13 px radios at 390.
+Balance: too wordy at SQL admin script step, Redis/Mongo failure messages, Recorder Not running box.

@@ -1,0 +1,168 @@
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { FactoryError, findRoot, parseArgs, parseJson, requireValid } from './lib/cli-util.mjs';
+import * as state from './lib/state.mjs';
+import { addEntry, readLedger, reportLedger } from './lib/ledger.mjs';
+
+// Standalone scripts that own their arguments: `factory queue`, `factory sync`, `factory auto-start`, `factory sweep`.
+const scripts = { queue: 'queue.mjs', sync: 'sync.mjs', 'auto-start': 'auto-start.mjs', sweep: 'sweep/sweep.mjs' };
+
+function runScript(command, args) {
+  const file = fileURLToPath(new URL(scripts[command], import.meta.url));
+  const result = spawnSync(process.execPath, [file, ...args], { stdio: 'inherit' });
+  if (result.error) throw new FactoryError(`Cannot run ${scripts[command]}: ${result.error.message}`);
+  process.exitCode = result.status ?? 2;
+}
+
+const commands = {
+  init: [[1], { title: 'value' }, ([item], values, root) => state.init(root, item, values.title)],
+  start: [[1], { title: 'value', pr: 'value', branch: 'value', thread: 'value', bl: 'value', stage: 'value' },
+    ([item], values, root) => state.init(root, item, values.title, { links: state.parseLinks(values), stage: values.stage })],
+  link: [[1], { pr: 'value', branch: 'value', thread: 'value', bl: 'value' },
+    ([item], values, root) => state.link(root, item, state.parseLinks(values))],
+  gate: [[3], { evidence: 'repeat', rev: 'value', note: 'value' }, (args, values, root) => state.gate(root, ...args, values)],
+  advance: [[1], {}, ([item], _, root) => state.advance(root, item)],
+  skip: [[2], { reason: 'value' }, (args, values, root) => state.skip(root, ...args, values.reason)],
+  invalidate: [[1], { from: 'value', reason: 'value' },
+    ([item], values, root) => state.invalidate(root, item, values.from, values.reason)],
+  handoff: [[1], { summary: 'value', next: 'value' },
+    ([item], values, root) => state.handoff(root, item, values.summary, values.next)],
+  block: [[2], {}, (args, _, root) => state.block(root, ...args)],
+  unblock: [[2], {}, (args, _, root) => state.unblock(root, ...args)],
+};
+
+function printJson(value) {
+  console.log(JSON.stringify(value, null, 2));
+}
+
+function nextText(steps) {
+  if (steps.stage === 'done') return `${steps.item} done | nothing left to do`;
+  const lines = [`${steps.item} ${steps.stage} | required gates: ${steps.required.join(', ')}`];
+  if (steps.gates.length === 0) lines.push('all required gates passed');
+  for (const { gate, command } of steps.gates) lines.push(`${gate}: ${command}`);
+  lines.push(`then: ${steps.then}`);
+  return lines.join('\n');
+}
+
+function next(args) {
+  const { positionals: [item], values } = parseArgs(args, { json: 'flag' }, [1]);
+  const steps = state.nextSteps(state.readState(findRoot(values.root), item));
+  if (values.json) printJson(steps);
+  else console.log(nextText(steps));
+}
+
+function printStatus({ item, stage, unmetGates, openBlockers }) {
+  console.log(`${item} ${stage} | unmet gates ${unmetGates} | open blockers ${openBlockers}`);
+}
+
+function inspectStates(command, args) {
+  const { positionals: [item], values } = parseArgs(args, { json: 'flag' }, [0, 1]);
+  const root = findRoot(values.root);
+  const items = item === undefined ? state.listItems(root) : [item];
+  const states = [];
+  const errors = [];
+  for (const name of items) {
+    try {
+      states.push(state.readState(root, name));
+    } catch (error) {
+      errors.push(error.message);
+    }
+  }
+  if (errors.length) throw new FactoryError(errors.join('\n'));
+  if (command === 'validate') {
+    if (values.json) printJson({ valid: states.length, items });
+    else console.log(`Validated ${states.length} state file(s)`);
+  } else if (values.json) {
+    printJson(item === undefined ? states.map(state.stateStatus) : states[0]);
+  } else {
+    states.map(state.stateStatus).forEach(printStatus);
+    if (item !== undefined) {
+      const [current] = states;
+      const unmet = state.unmetGates(current);
+      const skipped = Object.entries(current.stages).filter(([, entry]) => entry.status === 'skipped').map(([name]) => name);
+      if (skipped.length) console.log(`Skipped stages (not passed): ${skipped.join(', ')}`);
+      if (unmet.length) console.log(`Unmet gates: ${unmet.join(', ')}`);
+      for (const blocker of current.blockers.filter((entry) => entry.resolvedAt === null)) {
+        console.log(`${blocker.id} ${blocker.text}`);
+      }
+      if (current.handoff) console.log(`${current.handoff.summary}\nNext: ${current.handoff.next}`);
+    }
+  }
+}
+
+function printReport(groups) {
+  for (const group of groups) {
+    const { harness, model, effort, taskType, n, accepted, firstPassRate, firstPassObserved } = group;
+    console.log(`${harness} | model ${model ?? 'unobservable'} | effort ${effort ?? 'unobservable'} | ${taskType}`);
+    console.log(`  n ${n}, accepted ${accepted}`);
+    console.log(`  first-pass rate ${firstPassRate === null ? 'unobservable' : firstPassRate} (${firstPassObserved} observed)`);
+    for (const key of ['retries', 'scopeViolations']) {
+      const { sum, observed } = group[key];
+      console.log(`  ${key} sum ${sum ?? 'unobservable'} (${observed} observed)`);
+    }
+    const missing = Object.entries(group.unobservable).map(([metric, count]) => `${metric} ${count}`);
+    console.log(`  unobservable counts: ${missing.join(', ')}`);
+    for (const key of ['tokens', 'minutes']) {
+      const { mean, usable, accepted: total } = group.perAcceptedTask[key];
+      console.log(`  mean ${key} per accepted task: ${mean ?? 'unobservable'} (${usable} of ${total} accepted rows usable)`);
+    }
+    const cost = group.perAcceptedTask.costUsd;
+    console.log(`  cost per accepted task: ${cost.mean ?? 'unobservable'} (${cost.usable} of ${cost.accepted} rows have cost)`);
+  }
+}
+
+function ledger(command, args) {
+  if (command === 'add') {
+    const { values } = parseArgs(args, { json: 'value', file: 'value' }, [0]);
+    requireValid((values.json === undefined) !== (values.file === undefined), 'Supply exactly one of --json or --file');
+    const root = findRoot(values.root);
+    const input = values.json ?? fs.readFileSync(values.file, 'utf8');
+    console.log(addEntry(root, parseJson(input, 'Ledger input')));
+    return;
+  }
+  requireValid(command === 'validate' || command === 'report', `Unknown ledger command: ${command ?? '(missing)'}`);
+  const { values } = parseArgs(args, { json: 'flag' }, [0]);
+  const entries = readLedger(findRoot(values.root));
+  if (command === 'validate') {
+    if (values.json) printJson({ valid: entries.length });
+    else console.log(entries.length ? `Validated ${entries.length} ledger entries` : 'no entries');
+  } else if (entries.length === 0) {
+    if (values.json) printJson([]);
+    else console.log('no entries');
+  } else {
+    const report = reportLedger(entries);
+    if (values.json) printJson(report);
+    else printReport(report);
+  }
+}
+
+function main(args) {
+  const leading = args[0] === '--root' ? args.splice(0, 2)
+    : args[0]?.startsWith('--root=') ? args.splice(0, 1) : [];
+  const command = args.shift();
+  if (Object.hasOwn(scripts, command)) return runScript(command, [...leading, ...args]);
+  if (command === 'ledger') return ledger(args.shift(), [...leading, ...args]);
+  args.unshift(...leading);
+  if (command === 'status' || command === 'validate') return inspectStates(command, args);
+  if (command === 'next') return next(args);
+  requireValid(Object.hasOwn(commands, command), `Unknown command: ${command ?? '(missing)'}`);
+  const [count, options, run] = commands[command];
+  const { positionals, values } = parseArgs(args, { ...options, json: 'flag' }, count);
+  const result = run(positionals, values, findRoot(values.root));
+  if (values.json) printJson(result);
+  else if (command === 'start') {
+    console.log(`started ${result.item} at ${result.stage}`);
+    console.log(nextText(state.nextSteps(result)));
+  } else {
+    const last = result.history.at(-1);
+    console.log(`${result.item} ${result.stage} | ${last.event}${command === 'invalidate' ? '' : ` | ${last.detail}`}`);
+  }
+}
+
+try {
+  main(process.argv.slice(2));
+} catch (error) {
+  console.error(error.message);
+  process.exitCode = error instanceof FactoryError ? error.code : 2;
+}

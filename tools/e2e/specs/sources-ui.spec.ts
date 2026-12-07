@@ -122,8 +122,8 @@ test('SRC-08: Forget asks first, Keep it changes nothing, Forget it removes the 
   const block = await savedConnections(page);
   const rows = rowsOf(block);
   const before = await rows.count();
-  const counter = block.getByText(/\d+ of 20 SQL Server connections saved\./);
-  const countBefore = Number(((await counter.innerText()).match(/(\d+) of 20/) as RegExpMatchArray)[1]);
+  const counter = block.getByText(/\d+ of 40 SQL Server connections saved\./);
+  const countBefore = Number(((await counter.innerText()).match(/(\d+) of 40/) as RegExpMatchArray)[1]);
   const target = rows.filter({ hasText: 'qa-sql2.example.invalid' });
   await expect(target).toHaveCount(1);
   const name = (await target.getByRole('button', { name: /^Forget/ }).getAttribute('aria-label')) as string;
@@ -135,28 +135,31 @@ test('SRC-08: Forget asks first, Keep it changes nothing, Forget it removes the 
   await block.getByRole('button', { name: 'Forget it' }).click();
   await expect(rows).toHaveCount(before - 1);
   await expect(block.getByText('qa-sql2.example.invalid')).toHaveCount(0);
-  await expect(block.getByText(new RegExp('^' + (countBefore - 1) + ' of 20 SQL Server connections saved\\.'))).toBeVisible();
+  await expect(block.getByText(new RegExp('^' + (countBefore - 1) + ' of 40 SQL Server connections saved\\.'))).toBeVisible();
   // The other rows are untouched.
   await expect(rows.filter({ hasText: 'Demo MongoDB' })).toHaveCount(1);
 });
 
-test('SRC-10: the Connections drawer lists the saved Mongo connection without its address, and there is no way to create one in the demo', async ({ page }) => {
+test('SRC-10: the Connections drawer lists the saved Mongo connection with only a sample address, and there is no way to create one in the demo', async ({ page }) => {
   const block = await savedConnections(page);
+  await expect(rowsOf(block).filter({ hasText: 'Demo MongoDB' })).not.toContainText(/mongodb(?:\+srv)?:\/\//i);
   await block.getByRole('button', { name: '+ MongoDB', exact: true }).click();
   const drawer = page.getByRole('dialog', { name: /Connections/ });
   await expect(drawer).toBeVisible();
   // In the demo the drawer opens on the New connection tab and explains why nothing can be added.
-  await expect(drawer.getByText('This is the demo')).toBeVisible();
-  await expect(drawer.getByText('The demo uses sample data, so new connections cannot be added here.')).toBeVisible();
-  await expect(drawer.getByRole('button', { name: /Save connection|Test connection/ })).toHaveCount(0);
-  await drawer.getByRole('button', { name: 'Saved connections' }).click();
-  await expect(drawer).toContainText('Demo MongoDB');
-  await expect(drawer).toContainText('unravis_ro');
-  // The address shows with no login in it.
-  await expect(drawer).toContainText('mongodb://demo-mongo.example.invalid:27017');
-  expect(await drawer.innerText()).not.toMatch(/mongodb(\+srv)?:\/\/[^\s]*@/i);
-  await expect(drawer.getByRole('button', { name: 'Create a connection' })).toHaveCount(0);
-  await expect(drawer.getByRole('button', { name: /Use settings|Remove/ })).toHaveCount(0);
+  const newPanel = drawer.getByRole('tabpanel', { name: 'New connection' });
+  await expect(newPanel.getByText('This is the demo')).toBeVisible();
+  await expect(newPanel.getByText('The demo uses sample data, so new connections cannot be added here.')).toBeVisible();
+  await expect(newPanel.getByLabel('Server / connection address')).toHaveCount(0);
+  await expect(newPanel.getByRole('button', { name: /Save connection|Test connection/ })).toHaveCount(0);
+  await drawer.getByRole('tab', { name: 'Saved connections' }).click();
+  const savedPanel = drawer.getByRole('tabpanel', { name: 'Saved connections' });
+  await expect(savedPanel).toContainText('Demo MongoDB');
+  await expect(savedPanel).toContainText('unravis_ro');
+  // The demo drawer shows only the placeholder URI, with no credentials in it.
+  expect((await savedPanel.innerText()).match(/mongodb(?:\+srv)?:\/\/[^\s]+/gi)).toEqual(['mongodb://demo-mongo.example.invalid:27017']);
+  await expect(savedPanel.getByRole('button', { name: 'Create a connection' })).toHaveCount(0);
+  await expect(savedPanel.getByRole('button', { name: /Use settings|Remove/ })).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(drawer).toHaveCount(0);
 });

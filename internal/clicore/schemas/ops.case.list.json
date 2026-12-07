@@ -1,0 +1,24 @@
+{
+  "operation": "ops.case.list",
+  "description": "List the cases found in the case files of the shared install of this PC: id, kind, state and locked, and for a readable case its title (untrusted), created, closed, imports and bytes. Newest first, at most 200. No window. Reads files only: no database is opened, nothing is written, no key is asked for.",
+  "input": {"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object", "additionalProperties": false, "properties": {
+    "includeArchived": {"type": "boolean", "description": "Also list archived and freed cases. Left out by default; archivedHidden counts them."},
+    "maxRows": {"type": "integer", "minimum": 1, "maximum": 200, "description": "Lowers the cap of 200 cases returned. Cannot raise it."},
+    "maxBytesOut": {"type": "integer", "minimum": 1, "maximum": 2097152, "description": "Lowers the cap of 2 MiB printed. Cannot raise it."},
+    "maxWall": {"type": "string", "description": "Lowers the time cap of 60 seconds, for example 20s. Cannot raise it."}}},
+  "output": {"type": "object", "required": ["cases", "includeArchived", "archivedHidden"], "properties": {
+    "cases": {"type": "array", "items": {"type": "object", "required": ["id", "kind", "state", "locked"], "additionalProperties": false, "properties": {
+      "id": {"type": "string", "pattern": "^[a-z2-7]{26}$"},
+      "kind": {"enum": ["dpapi", "masterkey", "casekey", "unknown"]},
+      "state": {"enum": ["open", "closed", "archived", "freed", "erasing", "missing", "untrusted", "locked", "unreadable"]},
+      "locked": {"type": "boolean"},
+      "title": {"type": "object", "required": ["text", "untrusted"], "properties": {"text": {"type": "string"}, "untrusted": {"const": true}}},
+      "created": {"type": "string", "format": "date-time"},
+      "closed": {"type": "string", "format": "date-time"},
+      "imports": {"type": "integer"},
+      "bytes": {"type": "integer"}}}},
+    "includeArchived": {"type": "boolean"},
+    "archivedHidden": {"type": "integer"}}},
+  "errors": ["INVALID_ARGUMENT", "NOT_FOUND", "PERMISSION_DENIED", "INCOMPLETE", "INTERNAL", "TIMEOUT", "CANCELED"],
+  "examples": [{"command": "unravis ops case list --json"}]
+}

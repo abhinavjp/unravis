@@ -596,7 +596,13 @@ type ApplyResult struct {
 	// administrator lock and the SQL service's read entry (BL-139). The recorder
 	// is fine; the SQL service will refuse at enable-sql until install-sql runs.
 	SQLSettingsUnlocked bool
+	// SQLTextNote is set when query text was switched off but the kept text could not all be deleted, or the SQL service could not be
+	// restarted. The settings are saved either way.
+	SQLTextNote string
 }
+
+// SQLTextNotDeleted is the fixed sentence for SQLTextNote.
+const SQLTextNotDeleted = "Query text is off, but some text that was kept could not be deleted. Delete the files that start with bb-sqlq- in the SQL data folder, or run enable-sql."
 
 // SQLSettingsUnlockedText is the fixed sentence every surface shows when
 // SQLSettingsUnlocked is set. Applying again retries the lock; install-sql
@@ -718,6 +724,14 @@ func (m *Manager) ApplyConfig(cfg Config) (res ApplyResult, err error) {
 	defer func() {
 		if err == nil {
 			_ = PublishThisPC(m.Env, cfg)
+			// Query text switched off (or Heaviest queries unticked, which ends it): delete what was kept and stop the SQL service
+			// sampling it now. Best effort; the settings are saved either way.
+			if m.SQL != nil && known {
+				oldTextOn, _ := old.SQLQueryText()
+				if derr := m.SQL.DropKeptTextAfterOff(cfg, old.Folder, oldTextOn); derr != nil {
+					res.SQLTextNote = SQLTextNotDeleted
+				}
+			}
 		}
 	}()
 	if err = SaveConfig(installed, cfg, true); err != nil {

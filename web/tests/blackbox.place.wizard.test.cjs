@@ -148,15 +148,13 @@ test('J: the SQL and Folder leads say "the server" on the pack path (defect J)',
   assert.match(stepSource('StepReview.svelte'), /W\['review\.packWill'\]\(fileName\)/);
 });
 
-test('the Record step lists Server facts, Extra Windows counters and Log and config file paths after the existing rows, and the counters box shows only while its row is on (BL-698)', () => {
+test('the Record step draws the shared picker, with the log folders and the counters box under their own rows (BL-698)', () => {
   const record = stepSource('StepRecord.svelte');
-  const order = ["id: 'sqlHost'", "id: 'facts'", "id: 'counters'", "id: 'paths'"].map((marker) => record.indexOf(marker));
-  assert.ok(order.every((at) => at >= 0), 'all four rows are declared');
-  assert.deepEqual([...order].sort((a, b) => a - b), order, 'in this order');
-  assert.match(record, /row\.id === 'counters' && wizard\.collectorRows\.counters/);
+  assert.match(record, /<WizardPick bind:wizard area="recorder" extra=\{lists\}/);
+  assert.match(record, /item\.id === 'logsCatalogue'/);
+  assert.match(record, /item\.id === 'counters'/);
+  assert.match(record, /wizard\.collectorRows\.counters/);
   assert.match(record, /BBW_TEXT\['record\.countersError'\]/);
-  assert.match(record, /presetOf\(wizard\.settings\.record, wizard\.collectorRows\)/);
-  assert.doesNotMatch(record, /presetOf\(wizard\.settings\.record\)/);
 });
 
 test('Review shows the three collector rows and an Includes line with the counters (BL-698)', () => {

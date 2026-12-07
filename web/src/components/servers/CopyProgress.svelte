@@ -8,6 +8,9 @@
   const totals = $derived(flow.copyTotals);
   const speed = $derived(speedText(rate));
   const eta = $derived(etaText(totals.bytes, totals.planned, rate));
+  const split = $derived(flow.freshRun || totals.reusedFiles === 0 ? ''
+    : totals.copiedNowBytes === 0 ? T.copyBytesAllReused(formatBytes(totals.reusedBytes))
+    : T.copyBytesSplit(formatBytes(totals.reusedBytes), formatBytes(totals.copiedNowBytes)));
 </script>
 
 <section class="sv-panel overall" aria-label={T.copyOverall}>
@@ -16,6 +19,7 @@
   <div class="reading">
     <strong class="sv-mono">{T.copySize(formatBytes(totals.bytes), formatBytes(totals.planned))}</strong>
     <span class="sv-sub">{T.copyFilesDone(totals.done, totals.files)}</span>
+    {#if split}<span class="sv-sub">{split}</span>{/if}
   </div>
   {#if speed || eta || age !== null}
     <div class="metrics">

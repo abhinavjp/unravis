@@ -76,6 +76,15 @@ func simSQLFiles(start, end time.Time, cpu func(time.Time) float64) map[string][
 				state = 1
 			}
 			put(t, "ag", []bbsql.AG{{DatabaseID: 5, SyncState: state}, {DatabaseID: 6, SyncState: 2}})
+			if t.Minute() == 0 {
+				// The hourly deep reads (BL-810 deadlock times, BL-822 plan fingerprints): one deadlock a few minutes before the read,
+				// and one query with two plans plus one recorded before plan fingerprints existed.
+				put(t, "deadlocks", []bbsql.HealthEvent{{Kind: bbsql.HealthDeadlock, T: t.Add(-7 * time.Minute)}})
+				put(t, "qhash", []bbsql.QHash{
+					{Hash: "0x0011223344556677", PlanHash: "0xFFEEDDCCBBAA9988", Execs: 10, CPUUs: uint64(1000 + c*10), ElapsedUs: 2000, Reads: 300, ExecsCum: 100, CPUUsCum: 50000, ElapsedUsCum: 90000, ReadsCum: 9000},
+					{Hash: "0x0011223344556677", Execs: 4, CPUUs: 70, ElapsedUs: 90, Reads: 10, ExecsCum: 40, CPUUsCum: 700, ElapsedUsCum: 900, ReadsCum: 100},
+				})
+			}
 		}
 	}
 	out := map[string][]byte{}

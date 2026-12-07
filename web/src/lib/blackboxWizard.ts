@@ -10,7 +10,8 @@ import {
 } from './blackbox';
 import type { Settings, TargetRef, ThisPc } from './blackbox';
 import type { DriveInfo } from './blackboxDrives';
-import { DEFAULT_QUERY_TEXT_SIZE, keepsQueryText, profileOf, queryTextSizeOf, withProfile, type SqlProfile } from './blackboxSql';
+import { selectionFor, withTicks, type Catalog, type Selection } from './blackboxChecks';
+import { pickKeysOf, settingsSelection, settingsWithPicks, settingsWithSelection } from './blackboxPicker';
 
 /**
  * The state machine of the Place a Blackbox pop-up (contract C-1, payload contract C-5). Pure TypeScript: no Svelte,
@@ -24,14 +25,6 @@ export type StepId = 'name' | 'where' | 'record' | 'sql' | 'redis' | 'watch' | '
 export type Where = 'pc' | 'pack';
 export type PresetId = 'recommended' | 'light' | 'custom';
 export type WatchMode = 'none' | 'some';
-export type RedisProfile = 'standard' | 'everything';
-export type RedisRowId = 'slowlog' | 'latency' | 'clients' | 'slowArgs';
-/** A Redis starting point and the rows the owner switched against it. A row left out follows the starting point. */
-export interface RedisChoice {
-  profile: RedisProfile;
-  rows: Partial<Record<RedisRowId, boolean>>;
-}
-
 /** The three collector rows of the Record step: Server facts, Extra Windows counters, Log and config file paths. */
 export interface CollectorRows { facts: boolean; counters: boolean; paths: boolean }
 export type CollectorRowId = keyof CollectorRows;
@@ -65,10 +58,6 @@ export interface WizardState {
   sqlSeen: boolean;
   /** Redis (or Memurai) seen in the this-pc services list. The Redis step appears on the pack path, or when this is true. */
   redisSeen: boolean;
-  /** The SQL starting point and the query-text tick, as the SQL step shows them. Standard with no text is the plain install. */
-  sqlChoice: { profile: SqlProfile; text: boolean };
-  /** The Redis starting point and the single-row overrides on top of it. */
-  redisChoice: RedisChoice;
   /**
    * Letter of the drive Windows runs from, as the drives route reported it. Optional: when it is absent the
    * system drive is C. Added to C-1 so the C: tick guards the right drive on a machine where Windows is not on C:.
@@ -402,50 +391,6 @@ export function setRedisSeen(s: WizardState, redisSeen: boolean): WizardState {
   return withList(s, { ...s, redisSeen });
 }
 
-/* ---------------------------------------------------------------- the SQL and Redis choices */
-
-/** The SQL starting point. Query text exists only in the deep profile, so any other choice drops the tick. */
-export function setSqlProfile(s: WizardState, profile: SqlProfile): WizardState {
-  return { ...s, sqlChoice: { profile, text: profile === 'deep' ? s.sqlChoice.text : false } };
-}
-
-/** The query-text tick. Refused (same state) unless the deep profile is chosen. */
-export function setSqlText(s: WizardState, text: boolean): WizardState {
-  return s.sqlChoice.profile === 'deep' ? { ...s, sqlChoice: { ...s.sqlChoice, text } } : s;
-}
-
-/** What each Redis row is under a starting point. Matches RedisSettings in internal/blackbox/redis.go. */
-export function redisRowDefault(profile: RedisProfile, row: RedisRowId): boolean {
-  if (row === 'slowArgs') return false;
-  if (row === 'slowlog') return true;
-  return profile === 'everything';
-}
-
-/** Whether a Redis row is on: the owner's override, else the starting point's answer. */
-export function redisRowOn(c: RedisChoice, row: RedisRowId): boolean {
-  const own = c.rows[row];
-  return own === undefined ? redisRowDefault(c.profile, row) : own;
-}
-
-/** The starting point shown: custom as soon as any row differs from the chosen starting point. */
-export function redisPresetNow(c: RedisChoice): RedisProfile | 'custom' {
-  const rows: RedisRowId[] = ['slowlog', 'latency', 'clients', 'slowArgs'];
-  return rows.some((r) => redisRowOn(c, r) !== redisRowDefault(c.profile, r)) ? 'custom' : c.profile;
-}
-
-/** Picks a Redis starting point. Row overrides go: the starting point answers every row again. */
-export function setRedisProfile(s: WizardState, profile: RedisProfile): WizardState {
-  return { ...s, redisChoice: { profile, rows: {} } };
-}
-
-/** Switches one Redis row. A value equal to the starting point's answer is not kept as an override. */
-export function setRedisRow(s: WizardState, row: RedisRowId, on: boolean): WizardState {
-  const rows = { ...s.redisChoice.rows };
-  if (on === redisRowDefault(s.redisChoice.profile, row)) delete rows[row];
-  else rows[row] = on;
-  return { ...s, redisChoice: { ...s.redisChoice, rows } };
-}
-
 /* ---------------------------------------------------------------- presets and defaults */
 
 /** The preset the three record switches add up to (B-03). Anything else is Custom. */
@@ -453,16 +398,6 @@ export function presetOf(record: Settings['record'], rows: CollectorRows): Prese
   if (record.processes && record.logsCatalogue && !record.copyLogsOnSnapshot && rows.facts && !rows.counters && rows.paths) return 'recommended';
   if (!record.processes && !record.logsCatalogue && !record.copyLogsOnSnapshot && !rows.facts && !rows.counters && !rows.paths) return 'light';
   return 'custom';
-}
-
-/** Sets the three record switches and the three collector rows to a preset. Any single change afterwards moves presetOf to custom by itself. */
-export function applyPreset(s: WizardState, p: Exclude<PresetId, 'custom'>): WizardState {
-  const on = p === 'recommended';
-  return {
-    ...s,
-    settings: { ...s.settings, record: { processes: on, logsCatalogue: on, copyLogsOnSnapshot: false } },
-    collectorRows: { facts: on, counters: false, paths: on }
-  };
 }
 
 /**
@@ -480,6 +415,8 @@ export function useDefaultsToReview(s: WizardState, resetKeep = false): WizardSt
     logPaths: [...d.logPaths],
     targets: []
   };
+  delete settings.sql;
+  delete settings.redis;
   if (resetKeep) {
     settings.keepDays = d.keepDays;
     settings.maxGB = d.maxGB;
@@ -493,8 +430,6 @@ export function useDefaultsToReview(s: WizardState, resetKeep = false): WizardSt
     collectorRows: { facts: true, counters: false, paths: true },
     countersText: COUNTERS_PREFILL,
     watchMode: 'none',
-    sqlChoice: { profile: 'standard', text: false },
-    redisChoice: { profile: 'standard', rows: {} },
     step: 'review',
     returnTo: null,
     maxSeen: Math.max(s.maxSeen, review)
@@ -519,9 +454,7 @@ export function initialState(): WizardState {
     folderTouched: false,
     confirmSystemDrive: false,
     sqlSeen: false,
-    redisSeen: false,
-    sqlChoice: { profile: 'standard', text: false },
-    redisChoice: { profile: 'standard', rows: {} }
+    redisSeen: false
   };
 }
 
@@ -558,50 +491,28 @@ export function buildSettings(s: WizardState): Settings {
   if (!rows.paths) off[COLLECTOR_IDS.paths] = { on: false };
   if (Object.keys(off).length > 0) out.collectors = off;
   if (rows.counters) out.counters = { extra: parseCounters(s.countersText) };
-  // The SQL and Redis blocks go in only when their step applies, and a plain Standard choice writes nothing, so a
-  // plain install stays plain. Query text exists only in the deep profile.
-  if (steps(s).includes('sql')) {
-    const { profile, text } = s.sqlChoice;
-    if (profile !== 'standard') {
-      out.sql = { profile };
-      if (profile === 'deep' && text) {
-        out.sql.queryText = true;
-        out.sql.queryTextMaxChars = DEFAULT_QUERY_TEXT_SIZE;
-      }
-    }
-  }
-  if (steps(s).includes('redis')) {
-    const c = s.redisChoice;
-    const block: NonNullable<Settings['redis']> = {};
-    if (c.profile !== 'standard') block.profile = c.profile;
-    if (c.rows.slowlog !== undefined) block.slowlog = c.rows.slowlog;
-    if (c.rows.latency !== undefined) block.latency = c.rows.latency;
-    if (c.rows.clients !== undefined) block.clients = c.rows.clients;
-    if (c.rows.slowArgs) block.slowArgs = true;
-    if (Object.keys(block).length > 0) out.redis = block;
-  }
+  // The SQL and Redis blocks go in only when their step applies, and a plain Standard choice writes nothing, so a plain install stays
+  // plain. Only the keys the picker owns are written: the picks (profile, checks, counters, query text) and nothing else.
+  const withBlock = (area: 'sql' | 'redis'): void => {
+    const picks = pickKeysOf(area, st[area]);
+    const plain = Object.keys(picks).length === 0 || (Object.keys(picks).length === 1 && picks.profile === 'standard');
+    if (plain) return;
+    if (area === 'sql') out.sql = picks as Settings['sql'];
+    else out.redis = picks as Settings['redis'];
+  };
+  if (steps(s).includes('sql')) withBlock('sql');
+  if (steps(s).includes('redis')) withBlock('redis');
   return out;
 }
 
 /* ---------------------------------------------------------------- Change: one step of an installed Blackbox (BBFLOW-13) */
-
-const REDIS_BLOCK_ROWS: RedisRowId[] = ['slowlog', 'latency', 'clients', 'slowArgs'];
 
 /**
  * The wizard state for a Blackbox that already runs on this PC: the SQL and Redis steps show what the recorder runs now.
  * It is the same state the Place pop-up holds, so the same step files draw it. Only those two steps read it.
  */
 export function wizardFromSettings(found: Settings): WizardState {
-  let w: WizardState = { ...initialState(), where: 'pc', sqlSeen: true, redisSeen: true, settings: JSON.parse(JSON.stringify(found)) as Settings };
-  w = setSqlProfile(w, profileOf(found));
-  w = setSqlText(w, keepsQueryText(found));
-  const r = found.redis;
-  w = setRedisProfile(w, r?.profile === 'everything' ? 'everything' : 'standard');
-  for (const row of REDIS_BLOCK_ROWS) {
-    const v = r?.[row];
-    if (typeof v === 'boolean') w = setRedisRow(w, row, v);
-  }
-  return w;
+  return { ...initialState(), where: 'pc', sqlSeen: true, redisSeen: true, settings: JSON.parse(JSON.stringify(found)) as Settings };
 }
 
 /**
@@ -609,17 +520,53 @@ export function wizardFromSettings(found: Settings): WizardState {
  * (its port, address, folder, extras). Standard writes no block, like a fresh install.
  */
 export function settingsWithStep(found: Settings, w: WizardState, which: 'sql' | 'redis'): Settings {
-  const out = JSON.parse(JSON.stringify(found)) as Settings;
-  if (which === 'sql') {
-    return withProfile(out, w.sqlChoice.profile, { on: w.sqlChoice.text, size: queryTextSizeOf(found) });
-  }
-  const built = buildSettings({ ...w, where: 'pc', redisSeen: true }).redis ?? {};
-  const keep: NonNullable<Settings['redis']> = {};
-  if (found.redis?.port !== undefined) keep.port = found.redis.port;
-  const block = { ...keep, ...built };
-  if (Object.keys(block).length > 0) out.redis = block;
-  else delete out.redis;
-  return out;
+  return settingsWithPicks(found, which, pickKeysOf(which, w.settings[which]));
+}
+
+/* ---------------------------------------------------------------- the pickers (BBCK-1, BBCK-2, BBCK-6) */
+
+export type PickArea = 'sql' | 'redis' | 'recorder';
+
+/**
+ * The selection a wizard step's picker starts from. SQL and Redis read the picks in settings; the Recorder reads the three record switches and the
+ * three collector rows, measured against the starting point they are closest to (Light only when it is all off).
+ */
+export function wizardSelection(catalog: Catalog, w: WizardState, area: PickArea): Selection {
+  if (area !== 'recorder') return settingsSelection(catalog, area, w.settings);
+  const r = w.settings.record;
+  const ticks = { processes: r.processes, logsCatalogue: r.logsCatalogue, copyLogsOnSnapshot: r.copyLogsOnSnapshot, ...w.collectorRows };
+  return withTicks(catalog, 'recorder', selectionFor(catalog, 'recorder', presetOf(r, w.collectorRows) === 'light' ? 'light' : 'recommended'), ticks);
+}
+
+/** The wizard with a picker's selection written back: SQL and Redis into settings, the Recorder into the record switches and collector rows. */
+export function withWizardSelection(catalog: Catalog, w: WizardState, area: PickArea, selection: Selection): WizardState {
+  if (area !== 'recorder') return { ...w, settings: settingsWithSelection(catalog, area, w.settings, selection) };
+  const t = selection.ticks;
+  return {
+    ...w,
+    settings: { ...w.settings, record: { processes: !!t.processes, logsCatalogue: !!t.logsCatalogue, copyLogsOnSnapshot: !!t.copyLogsOnSnapshot } },
+    collectorRows: { facts: !!t.facts, counters: !!t.counters, paths: !!t.paths }
+  };
+}
+
+/**
+ * What Review says about a step's picks, from settings alone (no list needed): the starting point, whether query text is on, and whether the
+ * ticks were changed from the starting point. Deep with query text is still Deep, as it always was.
+ */
+export function pickSummary(w: WizardState, area: 'sql' | 'redis'): { profile: string; text: boolean; custom: boolean } {
+  const own = pickKeysOf(area, w.settings[area]);
+  const profile = typeof own.profile === 'string' ? own.profile : 'standard';
+  const text = own.queryText === true;
+  const rest = Object.keys(own).filter((key) => key !== 'profile' && key !== 'queryText' && key !== 'queryTextMaxChars');
+  return { profile, text, custom: rest.length > 0 || (text && profile !== 'deep') };
+}
+
+/** The Redis rows that are on, as the saved picks say it (Slow commands is on unless switched off; Latency spikes and Client counts follow the starting point). */
+export function redisRowsOn(w: WizardState): ('slowlog' | 'latency' | 'clients' | 'slowArgs')[] {
+  const block = pickKeysOf('redis', w.settings.redis) as NonNullable<Settings['redis']>;
+  const every = block.profile === 'everything';
+  const on = { slowlog: block.slowlog ?? true, latency: block.latency ?? every, clients: block.clients ?? every, slowArgs: block.slowArgs === true };
+  return (['slowlog', 'latency', 'clients', 'slowArgs'] as const).filter((row) => on[row]);
 }
 
 /** True when two settings say the same thing, whatever order their keys are written in. */

@@ -102,14 +102,14 @@ export const BB_TEXT = {
   servicesStepsLate: 'On the server, open Services (services.msc). Find UnravisBlackbox. Choose Restart. Wait one minute. The state here changes to Running.',
   servicesSteps: 'On the server, open Services (services.msc). Find UnravisBlackbox. Choose Start, or Restart if it is late. Wait one minute. The state here changes to Running.',
   servicesTitle: 'Steps for the server',
-  anotherServer: 'This Blackbox is on another server, so Unravis only reads it. It does not offer Start, Stop or Snapshot for it. The steps for the server, if it needs any, are below.',
+  anotherServer: 'This Blackbox is on another server, so Unravis only reads it. There is no Start, Stop or Snapshot. Any steps for the server are below.',
   unreachableUrl: 'Check that the server is on. Check that Listens on is the server address, not 127.0.0.1. Check that the port is open to this PC. Then check again.',
   unreachableShare: 'Check the server name, the share name and that the account Unravis runs as may read the share, then check again.',
   stoppedThisPc: 'Press Start. The recordings are kept.',
   stoppedRemote: 'Start it from Services on that server. Unravis does not start another server.',
   failHeadline: 'Cannot reach this Blackbox',
-  readKeyNote: 'You typed the read key when you added this Blackbox. It is saved here, sealed with Windows data protection, and never shown again. If the server makes a new key, press "Type a new read key".',
-  readKeyNoteThisPc: 'Unravis made the read key when it installed this Blackbox and sealed it on this PC at once. It is shown only here, only when you press Show or Copy, and never put in a case file.',
+  readKeyNote: 'You typed the read key when you added this Blackbox. It is saved here, sealed, and never shown again. For a new key, press "Type a new read key".',
+  readKeyNoteThisPc: 'Unravis made the read key and sealed it on this PC. It shows only when you press Show or Copy, and never goes in a case file.',
   keyTitle: 'Read key',
   keyHereOnly: 'Shown here only for a Blackbox that is on this PC.',
   keyShow: 'Show',
@@ -160,9 +160,9 @@ export const BB_TEXT = {
   adminNote: 'Windows asks for administrator approval for service changes. If you choose No in that prompt, nothing changes.',
 
   applyTitle: 'Apply settings',
-  applyIntro: 'These are the settings the service on this PC runs with now. Change what you need. Apply writes them and restarts the service. Recording pauses for a moment.',
+  applyIntro: 'These are the settings the service runs with now. Apply saves your changes and restarts it. Recording pauses for a moment.',
   lockedField: 'Fixed after install. Remove it and place it again to change it.',
-  applyLocked: 'Unravis finds the Blackbox by its port and address, so they cannot be changed here. To use others, remove it and place it again.',
+  applyLocked: 'The address and port are fixed. Unravis finds the Blackbox by them.',
   applyChangedLabels: {
     interval: 'Interval', processes: 'Process list', logs: 'IIS log catalogue', copyLogs: 'Log copies in a snapshot', targets: 'Watched sites and services',
     keepDays: 'Keep days', maxGB: 'Size limit', minFreePercent: 'Free disk', folder: 'Folder', logPaths: 'Log folders'
@@ -199,9 +199,9 @@ export const BB_TEXT = {
     return parts.length ? parts.join('. ') : 'none';
   },
   // Under the facts, only when there are gaps: what a gap is, what it does to a case and what to do about it.
-  gapsHelp: 'A gap is a stretch of time in which the recorder wrote no readings. The recordings that exist are not changed by it. A case never counts the missing minutes as zero. A gap of 2 minutes or less only warns. For a longer gap, the case says "Cannot test yet" for its minutes. A gap in the past needs no fix. Check that the service is running only if the last sample is old or the gaps keep growing.',
+  gapsHelp: 'A gap is a stretch of time with no readings. A case never counts the missing minutes as zero. A gap of 2 minutes or less only warns. For a longer gap, the case says "Cannot test yet" for its minutes. A gap in the past needs no fix. Check the service only if the last sample is old or gaps keep growing.',
   // Under the facts, when a recording file could not be read to the end: what it costs and what to do.
-  unreadHelp: 'Press "Check again". A recording file that still cannot be read to the end counts as missing, so its minutes say "Cannot test yet" in a case. If it stays, check that the folder or share can still be reached and that nothing else is holding the file.',
+  unreadHelp: 'Press "Check again". A file that still cannot be read to the end counts as missing, so a case says "Cannot test yet" for its minutes. If it stays, check that the folder or share is reachable and no other program holds the file.',
   goneFromList: 'That Blackbox is not in the list any more. It may have been removed in another window.',
 
   /* wizard */

@@ -410,6 +410,9 @@ func (c *groupCollector) applyOutcome(g Group, w *workerSlot, now time.Time, s *
 	if name == "events" && s.Events != nil && s.Events.Truncated {
 		c.mark(throttleReadCap, name)
 	}
+	if name == "iisLog" && s.IISLog != nil && s.IISLog.ReadCapped {
+		c.mark(throttleReadCap, name)
+	}
 	return true
 }
 

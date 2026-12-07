@@ -70,6 +70,9 @@ func NewLocal(handler http.Handler, token string, opts ...Option) *Bridge {
 	client := &http.Client{Transport: localTransport{handler}, CheckRedirect: func(*http.Request, []*http.Request) error { return errors.New("redirect refused") }}
 	b := newBridge(func() (string, string, error) { return "http://127.0.0.1", token, nil }, client, opts...)
 	b.bb = bbShared
+	b.srv = srvShared
+	b.cs = csShared
+	b.op = opShared
 	return b
 }
 

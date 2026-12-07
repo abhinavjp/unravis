@@ -14,6 +14,15 @@ import (
 	"api-audit-explorer/internal/localci"
 )
 
+// engineCommand preserves the homestretch "ci" prefix as well as the engine binary.
+func engineCommand() []string {
+	exe, err := os.Executable()
+	if err != nil {
+		return nil
+	}
+	return append([]string{exe}, ChildPrefix...)
+}
+
 // cmdExclusive runs one command while it holds an exclusive resource of the PC, the same lock the agent's jobs take
 // (.github/local-ci.yml): `unravis-ci exclusive desktop-first-instance -- go test ./cmd/audit-explorer`. A developer's own
 // test run then waits for a CI job that uses the resource, and the job waits for it, instead of both fighting over the

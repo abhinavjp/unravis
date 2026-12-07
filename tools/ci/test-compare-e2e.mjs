@@ -67,13 +67,13 @@ assert.equal(res.status, 0, res.stdout);
 
 // Sharded run (nightly-e2e.yml): one report per shard, merged into ONE verdict. The tool is given every shard's file, so a report that is not there is exit 2.
 const shardFile = (n, title, status = 'expected') => write(`results-shard${n}.json`, JSON.stringify({ suites: [{ file: `s${n}.spec.ts`, title: `s${n}.spec.ts`, specs: [test(`s${n}.spec.ts`, title, status), test(`s${n}.spec.ts`, `${title} two`, 'expected')] }] }));
-const shards = (over = {}) => [1, 2, 3, 4].map((n) => over[n] ?? shardFile(n, `S${n}-01: ok`));
-const runShards = (files, extra = []) => spawnSync(process.execPath, [tool, ...files.flatMap((f) => ['--json', f]), '--baseline', empty, '--max-skipped', '25', ...extra], { encoding: 'utf8' });
+const shards = (over = {}) => [1, 2, 3, 4, 5, 6].map((n) => over[n] ?? shardFile(n, `S${n}-01: ok`));
+const runShards = (files, extra = []) => spawnSync(process.execPath, [tool, ...files.flatMap((f) => ['--json', f]), '--baseline', empty, '--max-skipped', '31', ...extra], { encoding: 'utf8' });
 assert.equal(mergeReports([report, ok]).suites.length, 3, 'merging joins the suites of the reports');
 assert.equal(readReport(mergeReports([report, ok])).length, readReport(report).length + readReport(ok).length);
 res = runShards(shards());
-assert.equal(res.status, 0, 'four clean shards pass: ' + res.stdout + res.stderr);
-assert.match(res.stdout, /8 tests, 0 failing/, 'the tests of all shards are counted together');
+assert.equal(res.status, 0, 'six clean shards pass: ' + res.stdout + res.stderr);
+assert.match(res.stdout, /12 tests, 0 failing/, 'the tests of all shards are counted together');
 // Mutant: a failing test in shard 3 must fail the verdict, named in full.
 res = runShards(shards({ 3: shardFile(3, 'S3-01: broken', 'unexpected') }));
 assert.equal(res.status, 1, 'a failing test in shard 3 fails the merged verdict');
@@ -81,8 +81,8 @@ assert.match(res.stdout, /NEW FAILURE s3\.spec\.ts > S3-01: broken/);
 // ...and a failure the baseline lists is known, whichever shard it is in.
 res = spawnSync(process.execPath, [tool, ...shards({ 3: shardFile(3, 'S3-01: broken', 'unexpected') }).flatMap((f) => ['--json', f]), '--baseline', write('b3.txt', 's3.spec.ts > S3-01: broken\n')], { encoding: 'utf8' });
 assert.equal(res.status, 0, 'a listed failure in a shard is known: ' + res.stdout);
-// Mutant: a shard report that is missing is exit 2, never a pass (the other three are clean).
-for (const missing of [1, 2, 3, 4]) {
+// Mutant: a shard report that is missing is exit 2, never a pass (the other five are clean).
+for (const missing of [1, 2, 3, 4, 5, 6]) {
   const files = shards();
   files[missing - 1] = path.join(dir, `no-such-shard${missing}.json`);
   res = runShards(files);
@@ -102,33 +102,40 @@ assert.equal(res.status, 2, 'all shards empty is still "the run did not happen"'
 res = runShards(shards({ 1: write('err1.json', JSON.stringify({ suites: ok.suites, errors: [{ message: 'Error: demo did not stop' }] })) }));
 assert.equal(res.status, 1); assert.match(res.stdout, /RUN ERROR Error: demo did not stop/);
 const skipper = (n, count) => write(`skip${n}.json`, JSON.stringify({ suites: [{ file: `k${n}.spec.ts`, title: `k${n}.spec.ts`, specs: [test(`k${n}.spec.ts`, 'K: ok', 'expected'), ...Array.from({ length: count }, (_, i) => test(`k${n}.spec.ts`, `K-${i}: skips`, 'skipped'))] }] }));
-res = runShards([skipper(1, 7), skipper(2, 7), skipper(3, 7), skipper(4, 7)]);
-assert.equal(res.status, 1, '4 x 7 = 28 skips is over the limit of 25 although no shard is');
-assert.match(res.stdout, /TOO MANY SKIPPED 28 tests skipped, the limit is 25/);
-res = runShards([skipper(1, 6), skipper(2, 6), skipper(3, 6), skipper(4, 6)]);
-assert.equal(res.status, 0, '24 skips in all pass: ' + res.stdout);
+res = runShards([skipper(1, 6), skipper(2, 6), skipper(3, 5), skipper(4, 5), skipper(5, 5), skipper(6, 5)]);
+assert.equal(res.status, 1, '32 total skips exceed the limit of 31 while each shard is under it');
+assert.match(res.stdout, /TOO MANY SKIPPED 32 tests skipped, the limit is 31/);
+res = runShards([skipper(1, 6), skipper(2, 5), skipper(3, 5), skipper(4, 5), skipper(5, 5), skipper(6, 5)]);
+assert.equal(res.status, 0, '31 total skips pass: ' + res.stdout);
 res = runShards([shardFile(1, 'S1-01: ok'), shardFile(1, 'S1-01: ok')]);
 assert.equal(res.status, 2, 'the same report twice (a shard counted double, another missing) fails');
 res = spawnSync(process.execPath, [tool, '--json', '--baseline', empty], { encoding: 'utf8' });
 assert.equal(res.status, 2, '--json with no file is a usage error');
 
-// The wiring of .github/workflows/nightly-e2e.yml: the matrix, the --shard argument and the verdict must name the same number of shards.
+// The nightly matrix, the spec shard planner and the verdict must use the same shard count.
 const wf = fs.readFileSync(path.join(here, '..', '..', '.github', 'workflows', 'nightly-e2e.yml'), 'utf8').replace(/\r\n/g, '\n');
 const matrix = /matrix:\n\s+shard: \[([0-9, ]+)\]/.exec(wf);
 assert.ok(matrix, 'nightly-e2e.yml has a shard matrix');
 const count = matrix[1].split(',').length;
 assert.deepEqual(matrix[1].split(',').map((x) => Number(x)), Array.from({ length: count }, (_, i) => i + 1), 'the shards are numbered 1..N');
-const shardArgs = [...wf.matchAll(/--shard=\$\{\{ matrix\.shard \}\}\/(\d+)/g)].map((m) => Number(m[1]));
-assert.ok(shardArgs.length >= 2 && shardArgs.every((n) => n === count), `every playwright run says --shard=\${{ matrix.shard }}/${count}`);
+assert.equal(count, 8, 'eight e2e shards');
+const checkPlan = `node tools/ci/shard-e2e-specs.mjs --check --of ${count}\n`;
+assert.ok(wf.includes(checkPlan) && wf.indexOf(checkPlan) < wf.indexOf('- name: Run the e2e suite'), 'check the whole shard plan before running e2e');
+assert.ok(wf.includes(`node ../ci/shard-e2e-specs.mjs --shard "\${{ matrix.shard }}" --of ${count})`), 'select the matrix shard from the same plan');
+const playwrightRuns = wf.match(/^\s+npx playwright test .+$/gm) ?? [];
+assert.deepEqual(playwrightRuns.map((cmd) => cmd.trim()), [
+  'npx playwright test --trace off --grep "$GREP" --pass-with-no-tests "${specs[@]}"',
+  'npx playwright test --trace off "${specs[@]}"',
+], 'both Playwright runs use the planned files and a title filter may match nothing in one shard');
 assert.ok(wf.includes(`seq 1 ${count})`), `the verdict reads the reports of shards 1 to ${count}`);
 assert.match(wf, /E2E_REPORT: .*results-shard\$\{\{ matrix\.shard \}\}\.json/, 'each shard writes its own report file');
-assert.match(wf, /name: e2e-report-shard\$\{\{ matrix\.shard \}\}/, 'each shard uploads its own artifact');
+assert.match(wf, /name: e2e-report-shard\$\{\{ matrix\.shard \}\}-of8/, 'each shard uploads its own artifact');
 assert.match(wf, /fail-fast: false/, 'one failed shard does not cancel the others');
 const verdictJob = wf.slice(wf.indexOf('\n  verdict:'));
 assert.match(verdictJob, /name: e2e \(ubuntu-24\.04\)\n/, 'the verdict job keeps the old job name');
 assert.match(verdictJob, /needs: e2e\n/);
 assert.match(verdictJob, /if: \$\{\{ !cancelled\(\) \}\}/, 'the verdict runs after a failed shard');
-assert.match(verdictJob, /--baseline tools\/ci\/e2e-linux-known-failures\.txt .*--max-skipped 25/, 'same baseline and skip limit as the single job');
+assert.match(verdictJob, /--baseline tools\/ci\/e2e-linux-known-failures\.txt .*--max-skipped 31/, 'nightly verdict uses the configured baseline and skip limit');
 assert.match(verdictJob, /needs\.e2e\.result/, 'a shard job that did not succeed fails the verdict');
 assert.ok(!/compare-e2e-failures[^\n]*results\.json/.test(wf), 'no compare of a single unsharded report is left');
 
@@ -138,25 +145,76 @@ const uaMatrix = /\n  shard:\n[\s\S]*?matrix:\n\s+os: \[[^\]]+\]\n\s+shard: \[([
 assert.ok(uaMatrix, 'ui-audit.yml has a shard matrix on the shard job');
 const uaCount = uaMatrix[1].split(',').length;
 assert.deepEqual(uaMatrix[1].split(',').map((x) => Number(x)), Array.from({ length: uaCount }, (_, i) => i + 1), 'the audit shards are numbered 1..N');
-assert.ok(uaCount >= 2, 'the audit is really split');
+assert.equal(uaCount, 6, 'six audit shards per OS');
 assert.ok(ua.includes(`node run-audit.mjs --shard \${{ matrix.shard }}/${uaCount}\n`), `the audit run says --shard \${{ matrix.shard }}/${uaCount}`);
 assert.ok(ua.includes(`--expect ${uaCount} `), `the merge expects ${uaCount} shard reports`);
 assert.ok(ua.includes(`for n in ${Array.from({ length: uaCount }, (_, i) => i + 1).join(' ')}; do`), `the merge reads the reports of shards 1 to ${uaCount}`);
-assert.match(ua, /name: ui-audit-shard-\$\{\{ matrix\.os \}\}-\$\{\{ matrix\.shard \}\}/, 'each shard uploads its own artifact');
-assert.match(ua, /pattern: ui-audit-shard-\$\{\{ matrix\.os \}\}-\*/, 'the merge downloads the shard artifacts of its own system');
-assert.equal((ua.match(/fail-fast: false/g) || []).length, 2, 'one failed shard or system does not cancel the others');
+assert.match(ua, /name: ui-audit-shard-\$\{\{ matrix\.os \}\}-\$\{\{ matrix\.shard \}\}-of6/, 'each shard uploads its own artifact');
+assert.match(ua, /pattern: ui-audit-shard-\$\{\{ matrix\.os \}\}-\*-of6/, 'the merge downloads the shard artifacts of its own system');
+assert.equal((ua.match(/fail-fast: false/g) || []).length, 3, 'one failed shard, CSP or system does not cancel the others');
 assert.match(ua, /\n    name: audit \(\$\{\{ matrix\.os \}\}\)\n/, 'the merge job keeps the old job name "audit (<os>)"');
 const uaMerge = ua.slice(ua.indexOf('\n  merge:'));
-assert.match(uaMerge, /needs: shard\n/);
+assert.match(uaMerge, /needs: \[shard, csp\]\n/);
 assert.match(uaMerge, /if: \$\{\{ !cancelled\(\) \}\}/, 'the merge runs after a failed shard');
 assert.match(uaMerge, /needs\.shard\.result/, 'a shard job that did not succeed fails the merge');
 assert.match(uaMerge, /merge-shards\.mjs --out report /);
 assert.match(uaMerge, /name: ui-audit-report-\$\{\{ matrix\.os \}\}/, 'the merged report keeps its old artifact name');
-// Checker tests once (shard 1), strict-CSP run once (shard 2), as in the single job; the audit step runs in every shard.
+// Checker tests and self-test once in shard 1; CSP is independent, once per OS.
 assert.match(ua, /name: Checker tests\n\s+[^\n]*\n\s+if: \$\{\{ matrix\.shard == 1 \}\}/);
-assert.match(ua, /name: Strict-CSP run \(BL-323\)\n\s+[^\n]*\n[^\n]*\n\s+if: \$\{\{ matrix\.shard == 2 \}\}/);
-assert.equal((ua.match(/npm run csp/g) || []).length, 1, 'the strict-CSP run is in one shard only');
-assert.equal((ua.match(/npm run selftest/g) || []).length, 1, 'the self-test is in one shard only');
+assert.equal((ua.match(/npm run csp/g) || []).length, 1);
+assert.equal((ua.match(/npm run selftest/g) || []).length, 1);
+const cspJob = ua.slice(ua.indexOf('\n  csp:'), ua.indexOf('\n  merge:'));
+assert.match(cspJob, /name: csp \(\$\{\{ matrix\.os \}\}\)/);
+for (const job of [ua.slice(ua.indexOf('\n  shard:'), ua.indexOf('\n  csp:')), cspJob, uaMerge]) {
+  assert.match(job, /os: \[ubuntu-24\.04, windows-2022\]/, 'Windows and Linux always run');
+  assert.ok(!/^    if:/m.test(job) || job === uaMerge, 'neither shard nor CSP is conditional');
+}
+assert.ok(!/matrix\.shard/.test(cspJob), 'CSP has no shard selection');
+function checkCspGate(text) {
+  const merge = text.slice(text.indexOf('\n  merge:'));
+  assert.match(merge, /needs: \[shard, csp\]\n/, 'merge requires CSP');
+  assert.match(merge, /if: \$\{\{ !cancelled\(\) \}\}/);
+  assert.match(merge, /if \[ "\$\{\{ needs\.shard\.result \}\}" != "success" \] \|\| \[ "\$\{\{ needs\.csp\.result \}\}" != "success" \]; then[\s\S]*?exit 1/, 'every non-success CSP result fails the gate');
+}
+checkCspGate(ua);
+assert.throws(() => checkCspGate(ua.replace('needs: [shard, csp]', 'needs: shard')), /merge requires CSP/);
+assert.throws(() => checkCspGate(ua.replace(' || [ "${{ needs.csp.result }}" != "success" ]', '')), /every non-success CSP/);
+
+// Cache wiring is identical for e2e, audit shards and the independent CSP job.
+function checkBrowserCache(job) {
+  const steps = job.split('      - name: ');
+  const find = name => steps.find(step => step.startsWith(name + '\n'));
+  const version = find('Read the Playwright version');
+  const restore = find('Restore Playwright and Chromium');
+  const install = find('Install Playwright and Chromium') ?? find('Install the audit tools and Chromium');
+  const save = find('Save Playwright and Chromium');
+  assert.ok(version && restore && install && save, 'all cache steps exist');
+  assert.match(version, /tools\/uiaudit\/package-lock\.json.*node_modules\/@playwright\/test.*version/, 'version comes from the shared lock');
+  assert.match(restore, /key: playwright-v1-.*runner\.os.*runner\.arch.*steps\.playwright\.outputs\.version.*hashFiles/, 'key includes platform, version and lock');
+  assert.ok(!/\n        if:/.test(restore), 'restore is unconditional');
+  for (const step of [restore, save]) {
+    assert.match(step, /tools\/uiaudit\/node_modules\n.*runner\.temp \}\}\/playwright-browsers/, 'tools and browsers share the cache');
+    assert.match(step, /actions\/cache\/(?:restore|save)@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0/);
+  }
+  assert.match(install, /if \[ "\$\{\{ steps\.playwright-cache\.outputs\.cache-hit \}\}" != "true" \]; then npm ci; fi/, 'npm install only on miss');
+  assert.match(install, /npx playwright install --with-deps chromium/, 'OS dependencies still installed');
+  assert.match(save, /if: \$\{\{ success\(\) && steps\.playwright-cache\.outputs\.cache-hit != 'true' \}\}/, 'save only on successful miss');
+  assert.match(save, /key: \$\{\{ steps\.playwright-cache\.outputs\.cache-primary-key \}\}/, 'save uses restored primary key');
+  assert.ok(steps.indexOf(version) < steps.indexOf(restore) && steps.indexOf(restore) < steps.indexOf(install) && steps.indexOf(install) < steps.indexOf(save));
+}
+for (const job of [wf.slice(0, wf.indexOf('\n  verdict:')), ua.slice(0, ua.indexOf('\n  csp:')), cspJob]) {
+  checkBrowserCache(job);
+  for (const [before, after] of [
+    ['steps.playwright.outputs.version', 'missingVersion'],
+    ["cache-hit != 'true'", "cache-hit == 'true'"],
+    ['cache-primary-key', 'wrong-key'],
+    ['npx playwright install --with-deps chromium', 'true'],
+  ]) {
+    const mutant = job.replace(before, after);
+    assert.notEqual(mutant, job);
+    assert.throws(() => checkBrowserCache(mutant), 'broken cache wiring is rejected');
+  }
+}
 
 fs.rmSync(dir, { recursive: true, force: true });
 console.log('compare-e2e-failures: all checks passed');

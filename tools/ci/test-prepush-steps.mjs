@@ -12,7 +12,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const read = (f) => fs.readFileSync(path.join(here, f), 'utf8').replace(/\r\n/g, '\n');
 
 function bash(script, env = {}) {
-  const r = spawnSync('bash', ['-c', `. ./prepush-lib.sh\n${script}`], { cwd: here, encoding: 'utf8', env: { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('PREPUSH_LOCK_'))), ...env } });
+  const r = spawnSync(process.platform === 'win32' ? path.join(process.env.ProgramFiles ?? 'C:/Program Files','Git','bin','bash.exe') : 'bash', ['-c', `. ./prepush-lib.sh\n${script}`], { cwd: here, encoding: 'utf8', env: { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('PREPUSH_LOCK_'))), ...env } });
   if (r.error) { console.log('bash is not available: test skipped'); process.exit(0); }
   return { out: r.stdout.replace(/\r\n/g, '\n'), err: r.stderr.replace(/\r\n/g, '\n'), code: r.status };
 }
@@ -33,6 +33,9 @@ assert.ok(!/pp_skip 13/.test(src) && !/\$tests|\$web/.test(after.slice(0, after.
 assert.match(after, /check\.mjs --mode pr --base "\$base" --head HEAD/);
 assert.match(after, /check\.mjs --check-baseline --base "\$base"/);
 assert.match(after, /fail "completeness: /);
+assert.match(after, /check-button-coverage\.mjs >/);
+assert.match(after, /check-button-coverage\.mjs --check-allow --base "\$base"/);
+assert.match(after, /fail "button coverage: /);
 
 // 2. ok, FAILED (the failure count grew), ok with a note and a warning, SKIPPED, and a summary that shows what never ran.
 let r = bash(`
@@ -83,5 +86,41 @@ assert.match(r.err, /PREPUSH_LOCK_PROGRESS_SECS='-3' is not a whole number/);
 const exitCodes = fs.readFileSync(path.join(here, '..', '..', 'internal', 'cicli', 'exitcodes.go'), 'utf8');
 assert.match(exitCodes, /exitLockBusy\s*=\s*75/);
 assert.equal(bash('echo "$PP_LOCK_BUSY"').out.trim(), '75');
+
+// Step 8 retains the whole-call lock. Step 9 delegates locking to the desktop runner.
+function checkNarrowLock(text) {
+  const step8=text.slice(text.indexOf('pp_begin 8'),text.indexOf('pp_begin 9'));
+  const step9=text.slice(text.indexOf('pp_begin 9'),text.indexOf('pp_begin 10'));
+  assert.match(step8,/desk_lock go test/);
+  assert.doesNotMatch(step9,/desk_lock go test/);
+  assert.match(step9,/UNRAVIS_CI_EXCLUSIVE_CMD="\$UNRAVIS_CI_EXCLUSIVE_CMD" node tools\/ci\/go-test-run.mjs/);
+  assert.match(step9,/--desktop-packages tools\/ci\/desktop-packages.json -- -count=1 -timeout 10m -skip/);
+  assert.match(step9,/if \[ "\$code" = "\$PP_LOCK_BUSY" \]; then lock_failed/);
+  assert.match(text,/printf -v UNRAVIS_CI_EXCLUSIVE_CMD '%q ' "\$helper" ci exclusive desktop-first-instance "\$\{PP_LOCK_ARGS\[@\]\}" --/);
+}
+checkNarrowLock(src);
+for (const mutate of [
+  t=>t.replace('"${PP_LOCK_ARGS[@]}" --\n}', '--\n}'),
+  t=>t.replace('node tools/ci/go-test-run.mjs','desk_lock go test'),
+  t=>t.replace('if [ "$code" = "$PP_LOCK_BUSY" ]; then lock_failed','if false; then lock_failed'),
+]) {
+  const mutant=mutate(src); assert.notEqual(mutant,src); assert.throws(()=>checkNarrowLock(mutant));
+}
+// Exercise command construction with a fake helper; no desktop tests or real locks.
+const { commandWords } = await import('./desktop-packages.mjs');
+const buildCommand = src.slice(src.indexOf('desktop_test_command() {'), src.indexOf('\npp_begin 1'));
+const command = bash(`
+tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+printf '#!/bin/sh\\nexit 0\\n' > "$tmp/homestretch.exe"; chmod +x "$tmp/homestretch.exe"
+uname() { echo MINGW64_NT; }
+${buildCommand}
+desktop_test_command
+printf '%s\\n' "$UNRAVIS_CI_EXCLUSIVE_CMD"
+`, {PREPUSH_LOCK_WAIT_SECS:'17',PREPUSH_LOCK_PROGRESS_SECS:'3',PREPUSH_LOCK_STATE_DIR:'state with spaces'});
+assert.equal(command.code,0,command.err);
+assert.deepEqual(commandWords(command.out.trim()).slice(1), ['ci','exclusive','desktop-first-instance','--max-wait','17s','--progress-every','3s','--no-steal','--state','state with spaces','--']);
+const failed = src.slice(src.indexOf('lock_failed() {'),src.indexOf('\n# Give the package runner'));
+r=bash(`fails=(); fail() { echo "$*"; }; ${failed}\nlock_failed 75 'go test of the affected packages'`);
+assert.match(r.out,/lock was not free in time/);
 
 console.log('prepush steps: ok');

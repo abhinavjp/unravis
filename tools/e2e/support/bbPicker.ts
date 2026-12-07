@@ -1,0 +1,93 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { Page } from '@playwright/test';
+
+// Shared by the blackbox-status-picker-*.spec.ts flow specs (BBCK-1, BBCK-2, BBCK-6). The What to record catalog comes from the real
+// GET /api/blackbox/items of the demo app. The record route (what is recorded now, and a save) is stubbed with a small model of the
+// same rules, so no spec writes a real recorder setting. No password, query text or connection detail is ever sent or asserted here.
+
+export type Area = 'sql' | 'redis' | 'mongo' | 'recorder';
+export const PICK_AREAS: readonly Area[] = ['sql', 'redis', 'mongo', 'recorder'];
+interface Item { id: string; kind: string }
+interface Catalog { areas: Record<Area, { startingPoints: { id: string; itemIds: string[] }[]; items: Item[] }> }
+
+const catalog = JSON.parse(readFileSync(join(__dirname, '..', '..', '..', 'internal', 'blackbox', 'items', 'catalog.json'), 'utf8')) as Catalog;
+const FIRST: Record<Area, string> = { sql: 'standard', redis: 'standard', mongo: 'standard', recorder: 'recommended' };
+export const OTHER_POINT: Record<Area, string> = { sql: 'everything', redis: 'everything', mongo: 'everything', recorder: 'light' };
+
+export interface RecordWorld {
+  /** Every save the page sent: the body as sent. */
+  saves: Record<string, unknown>[];
+  /** What is saved now, per area. */
+  saved: Record<Area, string[]>;
+  /** When set, the next save is refused with this reason (409) until cleared. */
+  refuse: string;
+  /** Refuse the initial read until the test makes the recorder reachable again. */
+  unreadable: boolean;
+}
+
+const setOf = (area: Area, id: string): string[] => catalog.areas[area].startingPoints.find((s) => s.id === id)?.itemIds ?? [];
+
+export async function stubRecord(page: Page): Promise<RecordWorld> {
+  const world: RecordWorld = {
+    saves: [], refuse: '', unreadable: false,
+    saved: { sql: setOf('sql', 'standard'), redis: setOf('redis', 'standard'), mongo: setOf('mongo', 'standard'), recorder: setOf('recorder', 'recommended') }
+  };
+  await page.route(/\/api\/blackbox\/this-pc\/record(\?.*)?$/, async (route) => {
+    const req = route.request();
+    if (req.method() === 'GET') {
+      if (world.unreadable) return route.fulfill({ status: 503, json: { error: 'The recorder is unavailable.' } });
+      const area = new URL(req.url()).searchParams.get('area') as Area;
+      const selected = world.saved[area];
+      const base = setOf(area, FIRST[area]);
+      const changes = new Set([...selected.filter((i) => !base.includes(i)), ...base.filter((i) => !selected.includes(i))]).size;
+      await route.fulfill({ json: { area, startingPoint: FIRST[area], basedOn: FIRST[area], custom: changes > 0, changes, selected } });
+      return;
+    }
+    const body = req.postDataJSON() as { area: Area; startingPoint: string; tick: string[]; untick: string[] };
+    world.saves.push(body);
+    if (world.refuse && !('saveAnyway' in body)) {
+      await route.fulfill({ status: 409, json: { reason: world.refuse, error: 'The recorder could not check this.' } });
+      return;
+    }
+    const next = new Set(setOf(body.area, body.startingPoint));
+    for (const id of body.tick) next.add(id);
+    for (const id of body.untick) next.delete(id);
+    world.saved[body.area] = [...next];
+    await route.fulfill({ json: { ok: true, changed: true, wrote: true, savedUntested: 'saveAnyway' in body, added: body.tick, removed: body.untick, customTicks: body.tick.length + body.untick.length > 0 } });
+  });
+  return world;
+}
+
+/** The checks an area offers that the named starting point does not tick, by id: stand-ins for a box the person ticks. */
+export const extraIds = (area: Area, startingPoint: string): string[] => {
+  const on = new Set(setOf(area, startingPoint));
+  return catalog.areas[area].items.filter((i) => i.kind === 'check' && !on.has(i.id)).map((i) => i.id);
+};
+
+/** How many ticks a starting point has beyond another one (the "N extra checks" an owner is told about). */
+export const countBeyond = (area: Area, point: string, other: string): number => setOf(area, point).filter((i) => !setOf(area, other).includes(i)).length;
+
+/** The sentence the recorder panel's status bar and the request body must never carry. */
+export const SECRET_WORDS = /password|secret|token|qtext|queryText/i;
+
+/** Keeps the three retention fields in sync across the list and this-PC routes after Apply. */
+export async function stubKeepSettings(page: Page) {
+  let patch = { keepDays: 7, maxGB: 2, minFreePercent: 10 };
+  const saves: typeof patch[] = [];
+  await page.route(/\/api\/blackbox(\/this-pc)?$/, async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    const pc = data.thisPc ?? data;
+    if (pc.settings) Object.assign(pc.settings, patch);
+    for (const row of data.items ?? []) if (row.thisPc && row.facts) Object.assign(row.facts, patch);
+    await route.fulfill({ response, json: data });
+  });
+  await page.route('**/api/blackbox/this-pc/apply', async (route) => {
+    const { keepDays, maxGB, minFreePercent } = route.request().postDataJSON();
+    patch = { keepDays, maxGB, minFreePercent };
+    saves.push(patch);
+    await route.fulfill({ json: { ok: true, restarted: true } });
+  });
+  return saves;
+}

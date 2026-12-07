@@ -34,7 +34,11 @@ func FromRecorderSQL(state, reason string) string {
 	case "ok":
 		return ReasonOK
 	case "needs-grant":
-		return ReasonPermissionMissing
+		// The recorder also says needs-grant for a refused login or a server it could not reach: only a missing right is "the sign-in works".
+		switch reason {
+		case "", "rights", "query":
+			return ReasonPermissionMissing
+		}
 	case "", "turned-off":
 		return ReasonNotSetUp
 	}
@@ -63,6 +67,24 @@ func FromRecorderMongo(state string) string {
 		return ReasonLoginRefused
 	case "wide":
 		return ReasonTooManyRights
+	case "denied":
+		return ReasonPermissionMissing
+	case "down":
+		return ReasonCannotReach
+	case "not-trusted":
+		return ReasonFailed
+	}
+	return ReasonNotSetUp
+}
+
+// FromRecorderRedis turns the recorder's own Redis state (its redis-status: the saved password it signs in with, if any) into a
+// reason. A state this build does not know, an empty one and "not-installed" mean nothing is set up to check.
+func FromRecorderRedis(state string) string {
+	switch state {
+	case "ok", "no-password-needed":
+		return ReasonOK
+	case "password-needed", "password-refused":
+		return ReasonLoginRefused
 	case "denied":
 		return ReasonPermissionMissing
 	case "down":

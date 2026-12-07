@@ -42,6 +42,9 @@ type IO struct {
 const (
 	DefaultTimeout = 30 * time.Second
 	MaxTimeout     = time.Hour
+	// DefaultServersTimeout is the default of "servers browse" and "servers plan", which ask a server over SSH or Salt (BL-952): the
+	// dashboard route allows such a read 90 seconds, so the command line does not give up sooner unless --timeout or UNRAVIS_TIMEOUT says so.
+	DefaultServersTimeout = 90 * time.Second
 )
 
 // state is what the commands of one run share.
@@ -122,6 +125,9 @@ func Run(ctx context.Context, args []string, io IO) int {
 	}
 	if errors.Is(err, errOutputClosed) {
 		return clicore.ExitCode(clicore.CodeCanceled) // nobody reads stdout any more: no text anywhere
+	}
+	if code, ok := asExitStatus(err); ok {
+		return code // the result was written already (a dry run that would change something, or entries that were refused)
 	}
 	op := "unknown"
 	if executed != nil {
@@ -276,50 +282,63 @@ func (st *state) root() *cobra.Command {
 	f.StringVar(&st.opts.request, "request", "", "the arguments of the operation as one JSON object, from a file or - for the input")
 	f.StringVar(&st.opts.profile, "profile", "", "run as an automation profile (not available yet)")
 	root.PersistentPreRunE = func(c *cobra.Command, args []string) error {
-		fl := c.Flags()
-		st.flagSet = fl.Changed("output") || fl.Changed("json")
-		if !fl.Changed("timeout") {
-			if v := st.io.Getenv("UNRAVIS_TIMEOUT"); v != "" {
-				d, err := time.ParseDuration(v)
-				if err != nil {
-					return usage("UNRAVIS_TIMEOUT is not a duration like 30s.")
-				}
-				st.opts.timeout = d
-			}
+		err := st.preRun(c, args)
+		if err != nil && opsLiveOp(c.Annotations[opAnnotation]) {
+			st.opsEarlyRefusal(c, err) // a refusal of an ops data verb before its body: one best-effort audit line
 		}
-		if st.opts.timeout <= 0 || st.opts.timeout > MaxTimeout {
-			return usage("The timeout must be more than 0 and at most 1h.")
-		}
-		// The mode that Cobra parsed must be the one the peek found: when a flag took another flag as its value ("--output-file
-		// --json") they differ, and the request is unclear, so it is refused instead of guessed.
-		parsed, perr := st.parsedMode(c)
-		if perr != nil {
-			return perr
-		}
-		if parsed != st.mode {
-			return usage("The output format is given twice in different ways, or a flag took another flag as its value.")
-		}
-		if strings.HasPrefix(st.opts.outputFile, "-") {
-			return usage("--output-file needs a file name (the next argument looks like a flag).")
-		}
-		emits := c.Annotations[emitsAnnotation] == "1"
-		if st.opts.outputFile != "" && (!emits || st.mode != clicore.ModeJSON) {
-			return usage("--output-file needs a command that writes a result, with -o json.")
-		}
-		if st.opts.overwrite && st.opts.outputFile == "" {
-			return usage("--overwrite goes with --output-file.")
-		}
-		if err := st.preOnline(c); err != nil {
-			return err
-		}
-		if emits && st.mode == clicore.ModeJSONL && c.Annotations[jsonlAnnotation] != "1" {
-			return clicore.NewError(clicore.CodeUnsupportedFormat, "This command has no JSON Lines form. Use -o json.", "")
-		}
-		st.ctx, st.cancel = context.WithTimeout(st.ctx, st.opts.timeout) // Run cancels it when the command ends
-		return nil
+		return err
 	}
-	root.AddCommand(st.versionCmd(), st.schemaCmd(), st.blackboxCmd(), st.completionCmd(), st.capabilitiesCmd(), st.auditCmd(), st.sourcesCmd(), st.casesCmd(), st.codeCmd(), st.doctorCmd(), st.appCmd())
+	root.AddCommand(st.versionCmd(), st.schemaCmd(), st.blackboxCmd(), st.serversCmd(), st.completionCmd(), st.capabilitiesCmd(), st.auditCmd(), st.sourcesCmd(), st.casesCmd(), st.connectionsCmd(), st.codeCmd(), st.doctorCmd(), st.appCmd(), st.opsCmd())
 	return root
+}
+
+// preRun is the check of the global options before a command runs (the root PersistentPreRunE).
+func (st *state) preRun(c *cobra.Command, args []string) error {
+	fl := c.Flags()
+	st.flagSet = fl.Changed("output") || fl.Changed("json")
+	if !fl.Changed("timeout") {
+		if v := st.io.Getenv("UNRAVIS_TIMEOUT"); v != "" {
+			d, err := time.ParseDuration(v)
+			if err != nil {
+				return usage("UNRAVIS_TIMEOUT is not a duration like 30s.")
+			}
+			st.opts.timeout = d
+		} else if serversLiveOp(c.Annotations[opAnnotation]) {
+			st.opts.timeout = DefaultServersTimeout
+		} else if opsLiveOp(c.Annotations[opAnnotation]) {
+			st.opts.timeout = opsDefaultTimeout
+		}
+	}
+	if st.opts.timeout <= 0 || st.opts.timeout > MaxTimeout {
+		return usage("The timeout must be more than 0 and at most 1h.")
+	}
+	// The mode that Cobra parsed must be the one the peek found: when a flag took another flag as its value ("--output-file
+	// --json") they differ, and the request is unclear, so it is refused instead of guessed.
+	parsed, perr := st.parsedMode(c)
+	if perr != nil {
+		return perr
+	}
+	if parsed != st.mode {
+		return usage("The output format is given twice in different ways, or a flag took another flag as its value.")
+	}
+	if strings.HasPrefix(st.opts.outputFile, "-") {
+		return usage("--output-file needs a file name (the next argument looks like a flag).")
+	}
+	emits := c.Annotations[emitsAnnotation] == "1"
+	if st.opts.outputFile != "" && (!emits || st.mode != clicore.ModeJSON) {
+		return usage("--output-file needs a command that writes a result, with -o json.")
+	}
+	if st.opts.overwrite && st.opts.outputFile == "" {
+		return usage("--overwrite goes with --output-file.")
+	}
+	if err := st.preOnline(c); err != nil {
+		return err
+	}
+	if emits && st.mode == clicore.ModeJSONL && c.Annotations[jsonlAnnotation] != "1" {
+		return clicore.NewError(clicore.CodeUnsupportedFormat, "This command has no JSON Lines form. Use -o json.", "")
+	}
+	st.ctx, st.cancel = context.WithTimeout(st.ctx, st.opts.timeout) // Run cancels it when the command ends
+	return nil
 }
 
 // parsedMode is the output mode as Cobra parsed the flags (and the variable when no flag names one).

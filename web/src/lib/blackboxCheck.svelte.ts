@@ -88,6 +88,8 @@ class CheckSources {
   picks = $state<Record<string, Partial<Record<CheckKind, string>>>>({});
   /** The Redis address typed for a Blackbox that has none saved. */
   typed = $state<Record<string, { host: string; port: string }>>({});
+  /** A fix form saved (or was closed after a change): the Check box of that kind runs once more. n changes every time, so the same kind can ask again. */
+  fixed = $state<{ kind: CheckKind; n: number } | null>(null);
   private loading: Promise<void> | null = null;
 
   /** Reads the three lists, once per page unless `again` is true. The demo has no saved servers to read (its server answers 503, which the browser logs as an error), so `demo` skips that list. Never throws. */
@@ -105,6 +107,9 @@ class CheckSources {
 
   /** The saved server entry of a Blackbox (the one that points at it), else undefined. */
   serverOf(id: string): ServerEntry | undefined { return this.servers.find((s) => s.blackboxId === id); }
+
+  /** Says that the details of one database were changed, so its row asks again. */
+  announceFixed(kind: CheckKind): void { this.fixed = { kind, n: (this.fixed?.n ?? 0) + 1 }; }
 
   pick(id: string, kind: CheckKind, value: string): void { this.picks[id] = { ...this.picks[id], [kind]: value }; }
   typedFor(id: string): { host: string; port: string } { return this.typed[id] ?? { host: '', port: '6379' }; }

@@ -98,6 +98,9 @@ function ciFiles(dir: string): void {
     { key: 'docs', label: 'Check the docs', status: 'running', start: at(-55) },
   ] }));
   write(`runs/${running}/logs/tests/01-run-app-tests.log`, 'Building the app\nRunning app tests\n');
+  // The saved comparison with GitHub (the Overview's streak rows): 12 pull requests in a row into develop, none yet into master.
+  write('compare/latest.json', JSON.stringify({ repo, generated: at(0), rows: [], agree: 14, disagree: 3, localOnly: 1, githubOnly: 0,
+    streak: 4, streakByBase: { develop: 12, master: 0 }, gate: 20, gateMet: false }));
 }
 
 export default async function globalSetup(): Promise<() => Promise<void>> {

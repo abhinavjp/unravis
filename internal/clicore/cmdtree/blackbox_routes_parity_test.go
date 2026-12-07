@@ -20,17 +20,26 @@ import (
 // (an operation name that exists in internal/clicap) or "gap N: ..." where N is the gap number of the parity analysis. A "gap"
 // is work left, not a claim that something is mapped.
 var blackboxRouteMap = map[string]string{
-	"GET /api/blackbox":                    "gap 2: list the Blackboxes the app knows; read-only tool not built",
-	"POST /api/blackbox/validate":          "gap 11: settings-file validation is only in unravis-blackbox 'config validate'; no read-only unravis command",
-	"POST /api/blackbox/{id}/check":        "gap 1: a recorder status check; there is no 'blackbox status' command or tool yet",
-	"GET /api/blackbox/{id}/diagnostics":   "gap 1: recorder diagnostics; no status verb or tool yet",
-	"POST /api/blackbox/{id}/series":       "gap 3: downsampled series and the dump list; no series or dumps command or tool yet",
-	"POST /api/blackbox/{id}/host-reading": "gap 3: what happened at a time; no command or tool yet",
-	"GET /api/blackbox/this-pc":            "gap 1: find the recorder on this PC and its state; no status verb yet",
+	"GET /api/blackbox":                      "blackbox.status", // 'unravis blackbox status': the list, the same tool as blackbox_get_status
+	"POST /api/blackbox/validate":            "gap 11: settings-file validation is only in unravis-blackbox 'config validate'; no read-only unravis command",
+	"POST /api/blackbox/{id}/check":          "blackbox.status", // 'unravis blackbox status --id ID': the one check blackbox_get_status makes
+	"GET /api/blackbox/{id}/diagnostics":     "gap 1: recorder diagnostics; no status verb or tool yet",
+	"POST /api/blackbox/{id}/series":         "blackbox.series", // 'unravis blackbox series' and 'blackbox events' read this route (blackbox_get_series, blackbox_get_events)
+	"POST /api/blackbox/{id}/host-reading":   "gap 3: what happened at a time; no command or tool yet",
+	"GET /api/blackbox/this-pc":              "gap 1: find the recorder on this PC and its state; no status verb yet",
+	"POST /api/blackbox/check-saved":         "blackbox.check.saved", // 'unravis blackbox check KIND --connection NAME' (blackbox_check_connection): a SAVED connection, no typed password
+	"GET /api/blackbox/items":                "blackbox.items",       // 'unravis blackbox items' (blackbox_list_items): BBCK-7
+	"GET /api/blackbox/this-pc/record":       "blackbox.record.get",  // 'unravis blackbox record get' (blackbox_get_record): BBCK-7
+	"POST /api/blackbox/this-pc/record/plan": "blackbox.record.plan", // 'unravis blackbox record set' (blackbox_set_record): says what a change would do, writes nothing
+	"GET /api/blackbox/this-pc/disks":        "blackbox.disks.get",   // 'unravis blackbox disks get' (blackbox_get_disks): FID-22, also carries the drives of this PC (GET .../drives)
+	"POST /api/blackbox/this-pc/disks/plan":  "blackbox.disks.plan",  // 'unravis blackbox disks plan' (blackbox_plan_disks): says what a choice would do, writes nothing
 }
 
 // blackboxUIOnly: the route stays in the web app on purpose. The value is the one-line reason.
 var blackboxUIOnly = map[string]string{
+	"POST /api/blackbox/this-pc/record":                 "write: changes what the recorder records; window-only (BBM-1), the command and the tools plan it through POST .../record/plan",
+	"POST /api/blackbox/this-pc/disks":                  "write: changes which drives the Disk space card watches and restarts the recorder; window-only (BBM-1), the command and the tools plan it through POST .../disks/plan",
+	"POST /api/blackbox/this-pc/disks/test":             "window-only picker step: checks one share or folder and answers waiting at once; the command and the tools get the same check from POST .../disks/plan with check true",
 	"POST /api/blackbox":                                "write: adds a Blackbox to the list (carries a read key)",
 	"POST /api/blackbox/test":                           "wizard step: dry run of adding a Blackbox (carries a read key)",
 	"POST /api/blackbox/pack":                           "wizard step: builds a settings file for the installer",
@@ -48,7 +57,7 @@ var blackboxUIOnly = map[string]string{
 	"POST /api/blackbox/this-pc/sql/login/clear":        "secret: removes the stored SQL login",
 	"POST /api/blackbox/this-pc/redis/check":            "wizard step: probes Redis with a password the person just typed",
 	"POST /api/blackbox/this-pc/mongo/check":            "wizard step: probes MongoDB with a password the person just typed",
-	"POST /api/blackbox/check-connection":               "read-only connection check for a saved SQL or MongoDB source, or Redis with a password typed for that call. BACKEND ONLY today: the Check connection button is BBCHK-3 (docs/ui/BACKEND-ONLY.md); it stays out of the CLI and MCP on purpose because it takes a typed password",
+	"POST /api/blackbox/check-connection":               "read-only connection check for a saved SQL or MongoDB source, or Redis with a password typed for that call. BACKEND ONLY today: the Check connection button is BBCHK-3 (docs/ui/BACKEND-ONLY.md); it stays out of the CLI and MCP on purpose because it takes a typed password; they use POST /api/blackbox/check-saved, which names a saved connection instead",
 	"POST /api/blackbox/this-pc/redis/credential":       "secret: stores the Redis password",
 	"POST /api/blackbox/this-pc/redis/credential/clear": "secret: removes the Redis password",
 	"POST /api/blackbox/this-pc/mongo/credential":       "secret: stores the MongoDB password",

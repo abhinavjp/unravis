@@ -725,3 +725,35 @@ test('branch runs: odd branch names are plain keys and never touch Object.protot
     assert.equal(({}).total, undefined); assert.equal(({}).runs, undefined);
   }
 });
+
+// BL-891: the Overview shows how many pull requests in a row agree with GitHub, for all branches and for each base branch.
+function streakRowsFn() {
+  const src = read('app.js');
+  const a = src.indexOf('const streakRows = (s) => {');
+  const b = src.indexOf('\n  };\n', a);
+  assert.ok(a > 0 && b > a, 'streakRows is in app.js');
+  const esc = (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  return vm.runInNewContext('(esc) => {' + src.slice(a, b + 5).replace(/^const streakRows = /, 'return ') + '}', {})(esc);
+}
+
+test('BL-891 streak rows: all branches first, then develop, then other bases, each as N of the gate', () => {
+  const rows = streakRowsFn()({ gate: 20, streak: 3, streakByBase: { master: 0, develop: 5, 'release/1': 2 } });
+  const labels = [...rows.matchAll(/class="streak-label">([^<]*)</g)].map((m) => m[1]);
+  assert.deepEqual(labels, ['All branches', 'Into develop', 'Into master', 'Into release/1']);
+  assert.match(rows, /5 of 20 in a row agree/); assert.match(rows, /None in a row yet\./);
+  assert.equal((rows.match(/<i class="on">/g) || []).length, 3 + 5 + 0 + 2);
+  assert.doesNotMatch(rows, /\sstyle=/);
+});
+
+test('BL-891 streak rows: an old report without streakByBase shows only All branches; a met gate says so; a long streak stops at the gate', () => {
+  const f = streakRowsFn();
+  const none = f({ gate: 20, streak: 0 });
+  assert.equal((none.match(/class="streak-label"/g) || []).length, 1);
+  const met = f({ gate: 20, streak: 25, gateMet: true, streakByBase: { develop: 25 } });
+  assert.match(met, /Gate met/); assert.match(met, /20 of 20/); assert.doesNotMatch(met, /25 of/);
+});
+
+test('BL-891 streak rows: a branch name is escaped, never written as markup', () => {
+  const rows = streakRowsFn()({ gate: 20, streak: 0, streakByBase: { '<img src=x>': 1 } });
+  assert.doesNotMatch(rows, /<img/); assert.match(rows, /&lt;img/);
+});

@@ -256,7 +256,8 @@ func TestGrantScriptLint(t *testing.T) {
 		if l == "" || strings.HasPrefix(l, "--") {
 			continue
 		}
-		if !strings.HasPrefix(l, "CREATE LOGIN [NT SERVICE\\UNRAVISBLACKBOXSQL] FROM WINDOWS") &&
+		if !strings.HasPrefix(l, "IF NOT EXISTS (SELECT 1 FROM SYS.SERVER_PRINCIPALS WHERE NAME = N'NT SERVICE\\UNRAVISBLACKBOXSQL')") &&
+			!strings.HasPrefix(l, "CREATE LOGIN [NT SERVICE\\UNRAVISBLACKBOXSQL] FROM WINDOWS") &&
 			!strings.HasPrefix(l, "GRANT VIEW SERVER PERFORMANCE STATE TO ") &&
 			!strings.HasPrefix(l, "GRANT VIEW SERVER STATE TO ") &&
 			!strings.HasPrefix(l, "GRANT VIEW ANY DATABASE TO ") {
@@ -276,7 +277,9 @@ func TestGrantScriptLint(t *testing.T) {
 		if l == "" || strings.HasPrefix(l, "--") {
 			continue
 		}
-		if !strings.HasPrefix(l, "REVOKE VIEW SERVER PERFORMANCE STATE FROM ") &&
+		if !strings.HasPrefix(l, "IF EXISTS (SELECT 1 FROM SYS.SERVER_PRINCIPALS WHERE NAME = N'NT SERVICE\\UNRAVISBLACKBOXSQL')") &&
+			l != "BEGIN" && l != "END;" &&
+			!strings.HasPrefix(l, "REVOKE VIEW SERVER PERFORMANCE STATE FROM ") &&
 			!strings.HasPrefix(l, "REVOKE VIEW ANY DATABASE FROM ") &&
 			!strings.HasPrefix(l, "DROP LOGIN [NT SERVICE\\UNRAVISBLACKBOXSQL]") {
 			t.Fatalf("revoke script line is not an allowed statement: %q", line)

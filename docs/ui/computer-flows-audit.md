@@ -18,7 +18,7 @@ What was run: the new specs `tools/e2e/specs/computer-flows.spec.ts` and `tools/
 | Taken | Case-insensitive, across all names and all aliases. |
 | Role | `iis`, `sql`, `mongo`, `app` (or empty). |
 | Time zone | An IANA name or a Windows zone name. `local` and names with spaces or backslashes are refused. |
-| Failure answers | 400 `invalid-hosts` (names the field and the rule), 500 `hosts-not-saved`, 503 `hosts-readonly`, 413 over 64 KB, 415 not JSON. |
+| Failure answers | 400 `invalid-hosts` (names the field and the rule), 400 `host-name-taken` (two entries claim one name; names the two by number), 500 `hosts-not-saved`, 503 `hosts-readonly`, 413 over 64 KB, 415 not JSON. |
 | A file that is read in the computer's own clock | A Redis log (and other host-clock kinds) needs the host's zone; without it the file is kept with `tz-unlabelled`. |
 
 ## 2. Every place a computer is made, changed, picked or asked for
