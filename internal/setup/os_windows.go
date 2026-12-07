@@ -39,6 +39,8 @@ func NewOSSystem() (*System, error) {
 		Disk:        blackbox.OSDisk{},
 		Paths:       osPaths{},
 		Trust:       datadir.TrustInstalled,
+		ReadPin:     datadir.ReadReaderPin,
+		Image:       inspectImage,
 		Probe:       blackbox.OSEnv{}.ProbeStatus,
 		RunVersion:  runVersion,
 		DeleteLater: deleteLater,
@@ -174,6 +176,34 @@ func (o osRegistry) GetDWORD(root Root, key, name string) (uint32, error) {
 		return 0, ErrWrongType
 	}
 	return uint32(v), nil
+}
+
+func (o osRegistry) GetStrings(root Root, key, name string) ([]string, error) {
+	k, err := o.open(root, key, registry.QUERY_VALUE)
+	if err != nil {
+		return nil, err
+	}
+	defer k.Close()
+	v, typ, err := k.GetStringsValue(name)
+	if err != nil {
+		if errors.Is(err, registry.ErrUnexpectedType) {
+			return nil, ErrWrongType
+		}
+		return nil, mapRegErr(err)
+	}
+	if typ != registry.MULTI_SZ {
+		return nil, ErrWrongType
+	}
+	return v, nil
+}
+
+func (o osRegistry) SetStrings(root Root, key, name string, value []string) error {
+	k, err := o.open(root, key, registry.SET_VALUE)
+	if err != nil {
+		return err
+	}
+	defer k.Close()
+	return k.SetStringsValue(name, value)
 }
 
 func (o osRegistry) SetString(root Root, key, name, value string) error {

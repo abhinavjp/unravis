@@ -204,6 +204,9 @@ type fakeValue struct {
 	S     string
 	D     uint32
 	DWORD bool
+	// Multi marks a REG_MULTI_SZ value; M holds its strings.
+	Multi bool
+	M     []string
 }
 
 type fakeKey struct {
@@ -240,10 +243,27 @@ func (r *FakeRegistry) GetString(root Root, key, name string) (string, error) {
 	if !ok {
 		return "", ErrNotFound
 	}
-	if v.DWORD {
+	if v.DWORD || v.Multi {
 		return "", ErrWrongType
 	}
 	return v.S, nil
+}
+
+func (r *FakeRegistry) GetStrings(root Root, key, name string) ([]string, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	k := r.key(root, key)
+	if k == nil {
+		return nil, ErrNotFound
+	}
+	v, ok := k.values[strings.ToLower(name)]
+	if !ok {
+		return nil, ErrNotFound
+	}
+	if !v.Multi {
+		return nil, ErrWrongType
+	}
+	return append([]string(nil), v.M...), nil
 }
 
 func (r *FakeRegistry) GetDWORD(root Root, key, name string) (uint32, error) {
@@ -279,6 +299,10 @@ func (r *FakeRegistry) set(root Root, key, name string, v fakeValue) error {
 
 func (r *FakeRegistry) SetString(root Root, key, name, value string) error {
 	return r.set(root, key, name, fakeValue{S: value})
+}
+
+func (r *FakeRegistry) SetStrings(root Root, key, name string, value []string) error {
+	return r.set(root, key, name, fakeValue{Multi: true, M: append([]string(nil), value...)})
 }
 
 func (r *FakeRegistry) SetDWORD(root Root, key, name string, value uint32) error {
@@ -360,6 +384,10 @@ func (r *FakeRegistry) Snapshot() string {
 	for p, k := range r.keys {
 		lines = append(lines, p+" ["+k.sddl+"]")
 		for n, v := range k.values {
+			if v.Multi {
+				lines = append(lines, fmt.Sprintf("%s\\%s=%q/multi", p, n, v.M))
+				continue
+			}
 			lines = append(lines, fmt.Sprintf("%s\\%s=%q/%d/%t", p, n, v.S, v.D, v.DWORD))
 		}
 	}
@@ -798,6 +826,10 @@ type Fakes struct {
 	Faults *Faults
 	// Versions is what RunVersion prints for a program (missing: the version of the payload).
 	Versions map[string]string
+	// Signers is the thumbprint of the leaf certificate each program (by lower-case path) is signed with; a program not listed is unsigned.
+	// ImageErr makes the signature and hash check of a program fail.
+	Signers  map[string]string
+	ImageErr error
 	// ProbeErr makes the Blackbox status check fail.
 	ProbeErr error
 	// LaterDeleted lists files DeleteLater was asked to remove.
@@ -826,7 +858,21 @@ func NewFakeSystem(version string) (*System, *Fakes) {
 		Faults: faults, Versions: map[string]string{}, version: version, UserSID: "S-1-5-21-1000",
 	}
 	s := &System{Reg: f.Reg, Env: f.Env, Svc: f.Svc, FW: f.FW, Sec: f.Sec, Proc: f.Proc, Mach: f.Mach, Disk: fakeDisk{f.Mach},
-		Trust: TrustWith(f.Sec, f.Reg),
+		Trust:   TrustWith(f.Sec, f.Reg),
+		ReadPin: ReaderPinReader(f.Reg),
+		Image: func(path string) (Image, error) {
+			if err := faults.check("image:" + path); err != nil {
+				return Image{}, err
+			}
+			if f.ImageErr != nil {
+				return Image{}, f.ImageErr
+			}
+			sum, err := hashFile(path)
+			if err != nil {
+				return Image{}, err
+			}
+			return Image{SHA256: sum, Signer: f.Signers[strings.ToLower(path)]}, nil
+		},
 		Probe: func(string, int, string) error { return f.ProbeErr },
 		RunVersion: func(exe string) (string, error) {
 			if err := faults.check("run.Version"); err != nil {

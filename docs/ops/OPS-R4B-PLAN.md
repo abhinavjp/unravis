@@ -39,7 +39,7 @@ Status: plan. Nothing built. Spec: `OPS-READER-SPEC.md` section 6 (revised after
 
 **The policy can be rolled back and unmarked.** `ai-readable unmark` removes a mark at any time. The marks live in a sealed file with a generation number; the sealing stops a copy from another PC and an unaudited edit, not a rollback: an administrator of this PC can put an older copy of the file back (an older generation, with older marks), and that is not detected. A saved link that is rewritten after it was marked reads as unmarked (the fingerprint no longer matches).
 
-**The installer does not write the reader pin yet, so every caller is refused until it does.** The Keeper serves `ops.read` only to a SYSTEM process that is the reader program recorded by the installer under `HKLM\SOFTWARE\Unravis`, three values (`internal/datadir/readerpin.go`):
+**The installer writes the reader pin (built 2026-12-07, OPS-R4B-I1; not verified on a real install). Without it every caller is refused.** The Keeper serves `ops.read` only to a SYSTEM process that is the reader program recorded by the installer under `HKLM\SOFTWARE\Unravis`, three values (`internal/datadir/readerpin.go`):
 
 | Value | Type | Content |
 |---|---|---|
@@ -47,7 +47,7 @@ Status: plan. Nothing built. Spec: `OPS-READER-SPEC.md` section 6 (revised after
 | `OpsReaderSHA256` | REG_SZ | lower-case hex SHA-256 of that file |
 | `OpsReaderSigners` | REG_MULTI_SZ | lower-case hex SHA-256 thumbprints of the leaf certificates it may be signed with |
 
-Nothing in `cmd/unravis-setup` or anywhere else writes them today (checked by search, 2026-12-07). Without them the Keeper has no pin and refuses every caller, so `unravis ops live` ends PERMISSION_DENIED (exit 4) on every server. The key must be owned and writable only by administrators and services, or the record is not trusted. Writing them is an open installer item.
+Written by `internal/setup/readerpin.go` (step `reader-pin`) for per-machine installs at install, upgrade and repair, removed at uninstall; the file hash and signer thumbprint come from `internal/setup/image_windows.go`, the same steps the Keeper's `Inspect` takes. A per-user install writes nothing. A build with no valid Authenticode signature gets no record (older record removed, the result says the AI reader will be refused because the build is not signed); a failure to write is reported, never fails the install. The key keeps the shared-folder record's permissions (owner Administrators, users read only). Tests: `internal/setup/readerpin_test.go` (fake registry; install, update, rollback, uninstall, per-user, unsigned, bad key permissions, write and read-back failures) and `image_windows_test.go` (real hash and signer read on files on the PC). Still to prove on a real elevated install: the real HKLM permissions result, a signed build, an update on a real PC.
 
 **Known limits of the caller check** (also `OPS-READER-SPEC.md` section 6a):
 - The image is hashed and its signature checked from the FILE at the recorded path (opened for reading with writers locked out), not from the image mapped into the running process. A file replaced after the process started is not seen.
@@ -60,8 +60,9 @@ Nothing in `cmd/unravis-setup` or anywhere else writes them today (checked by se
 1. The SYSTEM identity check from a Salt-launched process (needs the elevated spike: `go test -count=1 -v -run SYSTEM ./tools/ops-spike/...`, run by nachi).
 2. Whether the Keeper's virtual service account can open a SYSTEM process and its token.
 3. Whether the reader's program file can be opened for reading with writers locked out while the process is running.
-4. The `WinVerifyTrust` success path on a really signed file (tests use fakes).
+4. The `WinVerifyTrust` success path on a really signed Unravis build (the Keeper tests use fakes; the installer's copy of the thumbprint code was run on a real signed Edge file and matched PowerShell, but the Keeper's own copy was not run and no signed Unravis build exists yet).
 5. A real MongoDB source read through the Keeper (`ops.read` end to end).
 6. The Salt path (`unravis.*` module calling `unravis ops live`).
 7. `connectionStatus` (the read-only login check) on a server with authorization turned off.
 8. The new `sources ai-readable` verbs against the real Keeper service and a real elevated terminal.
+9. The installer pin on a real elevated install: the real HKLM permissions result on `HKLM\SOFTWARE\Unravis`, the value types as the Keeper reads them, a rewrite on a real update, and an unsigned-build install (no record, a clear message). Verified by reading only: `bin\unravis.exe` is built from `cmd/unravis` and `ops live` dials the Keeper in that process (`internal/clicore/cmdtree/ops_live.go`), so the recorded path is the image the Keeper sees; the Keeper compares paths case-insensitively for ASCII letters (`samePathOrdinal`); the desktop shell has no updater (no updater entry in `desktop/src-tauri/Cargo.toml` or `tauri.conf.json`) and `unravis-setup --upgrade` is the only thing that replaces the program.

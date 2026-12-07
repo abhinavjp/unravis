@@ -42,7 +42,7 @@ A **Failed** check stops the install and says what to do. Fix it, then press **C
 ## Options
 
 - **Just for me** installs into `%LOCALAPPDATA%\Programs\Unravis`. It needs no administrator approval, unless you also place a Blackbox.
-- **For everyone on this PC** installs into `C:\Program Files\Unravis`. It also makes the shared data folder `C:\ProgramData\Unravis`, records it under `HKLM\SOFTWARE\Unravis`, and sets up the key keeper service (`UnravisKeeper`) that holds saved connections for everyone. This needs administrator approval.
+- **For everyone on this PC** installs into `C:\Program Files\Unravis`. It also makes the shared data folder `C:\ProgramData\Unravis`, records it under `HKLM\SOFTWARE\Unravis` (with, for a signed build, a note of which `unravis` program the AI reader may use), and sets up the key keeper service (`UnravisKeeper`) that holds saved connections for everyone. This needs administrator approval.
 - **Folder.** You can type another folder. Spaces and letters such as é are fine. There is no Browse button. A name cannot end with a dot or a space, because Windows would drop it. Short names such as `PROGRA~1` are read as the real folder before anything is checked. For everyone on this PC the folder cannot be inside a person's profile (such as `C:\Users\Ana`).
 - **Start Unravis when I sign in** is ticked by default. When it is on, Windows starts Unravis at each sign-in in the tray, with no browser window. The tray menu item **Start at sign-in** turns it on or off later. Setup does not start Unravis by itself; see [After install](#after-install).
 - **Close Unravis for me** appears only when Unravis is open. It is ticked by default. When Unravis is not open the option is not shown.
