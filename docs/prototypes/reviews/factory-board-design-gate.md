@@ -45,3 +45,13 @@ Open: none.
 ## Run 3 (final, after round 2 fixes: Copy buttons, "over" in words, link icons)
 
 Precheck: 0 FAIL, 1 WARN (axe-core not installed), 71 clicks, none dead. Words on first screen: 118. Contrast own script: all text at least 4.5:1, light and dark. Impeccable and AI Slop read-through unchanged: nothing new decorative; the Copy button is a small outlined button, same as other controls. Open: none.
+
+## Run 4 (v2: three groups by who acts, Run and Ask Claude buttons, side panel with request states)
+
+Research note: `research/agent-action-board.md` (Planner agent, Writesonic agent tasks, Replit task board, queue and human-in-the-loop guides). Prototype is built from a fresh capture of the real factory (16 items, 5 open PRs, hubs reachable, usage 84% five hours / 96% week).
+
+Precheck: first run FAIL x2 (239 words on the first screen; 390 px page 507 wide). Fixes: lanes lost their sub-lines and row captions (they live in the side panel and the "?" help), the Running lane shrank to requests plus three one-line rows (GitHub checks, hub jobs, watchdog), the item list starts collapsed, short group names; the lanes and the details grid lacked `min-width:0` and the 980 px media rule sat above the base rule, so phones got three columns. After fixes: 0 FAIL, 2 WARN (axe-core not installed; an empty band of the tall side panel). First screen 120 words (budget 120). Labels and sentences within budget, 12 clicks, none dead, no console errors.
+Contrast (own script, computed colours, light and dark, with the side panel and all tabs opened): every text run at least 4.5:1.
+Impeccable read-through: still no card grid, eyebrow, gradient text, coloured side border or emoji (drawn SVG only). The three lanes are plain columns separated by a rule, not cards. Hierarchy: one focal headline, then three lanes; one filled button style on the whole page (Ask Claude, the way back to Claude), outlined for Run, text-only for Cancel. Side panel is a non-modal dialog (Escape and the close button, focus returns to the button). Preview-only controls are labelled "Preview only" and sit at the bottom of the panel.
+AI Slop Detector (rendered, 1440 and 390): P0 none. P1 none. No invented numbers or Claude answers: counts come from the snapshot; the result areas say what will appear instead of showing made-up text; the "Answer 1 / Answer 2" buttons are disabled placeholders.
+Open: none.

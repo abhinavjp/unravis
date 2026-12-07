@@ -1,9 +1,9 @@
 {
  "repo": "abhinavjp/unravis",
- "capturedAt": "2026-12-07T14:11:17.243Z",
+ "capturedAt": "2026-12-07T16:30:50.541Z",
  "host": "DESKTOP-QQDVSD1",
  "sources": {
-  "items": "15 state.json files under ./.forge"
+  "items": "16 state.json files under ./.forge"
  },
  "items": [
   {
@@ -163,6 +163,54 @@
    ],
    "handoff": null,
    "lastEventAt": "2026-12-06T22:16:57.113Z"
+  },
+  {
+   "item": "factory-board",
+   "title": "Factory board",
+   "stage": "prototype",
+   "stages": {
+    "discover": "passed",
+    "prototype": "active",
+    "clarify": "pending",
+    "spec": "pending",
+    "plan": "pending",
+    "implement": "pending",
+    "review": "pending",
+    "merge": "pending"
+   },
+   "stageUpdatedAt": "2026-12-07T16:27:52.666Z",
+   "unmet": [
+    "goldfish-review",
+    "fidelity-gate",
+    "owner-approved"
+   ],
+   "blockers": [],
+   "links": {
+    "pr": null,
+    "branch": null,
+    "thread": "cmsg_0154i2a1DFEjyop1DCimMhQMNuVQ6vh6M8jtJv51xk5H2j",
+    "backlog": []
+   },
+   "gates": [
+    {
+     "stage": "discover",
+     "name": "goal-recorded",
+     "result": "pass",
+     "at": "2026-12-07T16:27:49.119Z",
+     "note": "forge-discover 2026-12-07",
+     "rev": null
+    },
+    {
+     "stage": "discover",
+     "name": "decisions-recorded",
+     "result": "pass",
+     "at": "2026-12-07T16:27:49.223Z",
+     "note": "",
+     "rev": null
+    }
+   ],
+   "handoff": null,
+   "lastEventAt": "2026-12-07T16:27:52.666Z"
   },
   {
    "item": "fix-bbpath-reader-race",
@@ -838,31 +886,17 @@
  ],
  "openPrs": [
   {
-   "number": 764,
-   "title": "Local runner: scale GitHub job timeouts 4x (30 min floor) and say when a timeout stopped a job",
-   "branch": "claude/localci-timeout-l1",
+   "number": 769,
+   "title": "Restore the first-visit Connect step on opening a status pop-up",
+   "branch": "claude/connect-tour-restore-p1",
    "base": "develop",
    "draft": false,
-   "updatedAt": "2026-12-07T14:01:43Z",
-   "createdAt": "2026-12-07T14:01:37Z",
+   "updatedAt": "2026-12-07T16:26:08Z",
+   "createdAt": "2026-12-07T16:19:20Z",
    "checks": {
-    "total": 14,
-    "done": 12,
-    "failed": 0
-   }
-  },
-  {
-   "number": 762,
-   "title": "Nightly e2e: by-hand max_failures input for a full triage run",
-   "branch": "claude/e2e-triage-q1",
-   "base": "develop",
-   "draft": false,
-   "updatedAt": "2026-12-07T14:08:44Z",
-   "createdAt": "2026-12-07T13:40:57Z",
-   "checks": {
-    "total": 20,
-    "done": 4,
-    "failed": 0
+    "total": 45,
+    "done": 37,
+    "failed": 9
    }
   },
   {
@@ -958,11 +992,19 @@
   "measured": {
    "Fast gate|pull_request": {
     "n": 29,
-    "median": 240,
-    "p90": 627,
-    "max": 694,
-    "last": 649,
+    "median": 395,
+    "p90": 694,
+    "max": 843,
+    "last": 265,
     "samples": [
+     265,
+     101,
+     419,
+     511,
+     843,
+     738,
+     508,
+     582,
      649,
      694,
      454,
@@ -974,24 +1016,22 @@
      238,
      472,
      627,
-     437,
-     218,
-     395,
-     225,
-     232,
-     515,
-     191,
-     132,
-     328
+     437
     ]
    },
    "CI|push": {
-    "n": 23,
-    "median": 533,
-    "p90": 737,
-    "max": 1430,
-    "last": 511,
+    "n": 24,
+    "median": 599,
+    "p90": 1167,
+    "max": 1604,
+    "last": 548,
     "samples": [
+     548,
+     713,
+     635,
+     1348,
+     1604,
+     1037,
      511,
      495,
      425,
@@ -1005,58 +1045,52 @@
      725,
      505,
      313,
-     299,
-     536,
-     484,
-     450,
-     533,
-     484,
-     471
+     299
     ]
    }
   }
  },
  "runsNow": [
   {
-   "workflow": "Nightly e2e",
-   "status": "in_progress",
-   "event": "pull_request",
-   "branch": "claude/e2e-triage-q1",
-   "startedAt": "2026-12-07T14:08:48Z"
-  },
-  {
-   "workflow": "Fast gate",
-   "status": "in_progress",
-   "event": "pull_request",
-   "branch": "claude/e2e-triage-q1",
-   "startedAt": "2026-12-07T14:08:48Z"
-  },
-  {
    "workflow": "CI",
    "status": "pending",
    "event": "push",
    "branch": "develop",
-   "startedAt": "2026-12-07T14:01:29Z"
+   "startedAt": "2026-12-07T16:27:24Z"
+  },
+  {
+   "workflow": "Fast gate",
+   "status": "in_progress",
+   "event": "push",
+   "branch": "develop",
+   "startedAt": "2026-12-07T16:27:24Z"
+  },
+  {
+   "workflow": "Nightly e2e",
+   "status": "in_progress",
+   "event": "pull_request",
+   "branch": "claude/connect-tour-restore-p1",
+   "startedAt": "2026-12-07T16:26:11Z"
   },
   {
    "workflow": "CI",
    "status": "in_progress",
    "event": "push",
    "branch": "develop",
-   "startedAt": "2026-12-07T13:54:29Z"
+   "startedAt": "2026-12-07T16:23:12Z"
   }
  ],
  "factoryStatus": {
-  "generatedAt": "2026-12-07T14:10:12.650Z",
+  "generatedAt": "2026-12-07T16:30:10.055Z",
   "items": {
-   "total": 15,
+   "total": 18,
    "byStage": {
     "discover": 0,
     "prototype": 0,
     "clarify": 0,
     "spec": 0,
     "plan": 0,
-    "implement": 15,
+    "implement": 18,
     "review": 0,
     "merge": 0,
     "done": 0
@@ -1080,7 +1114,7 @@
    "tokensTotal": 4001762
   },
   "hubSweep": {
-   "lastRunAt": "2026-12-07T14:10:12.650Z",
+   "lastRunAt": "2026-12-07T16:30:10.055Z",
    "lastResult": "ok",
    "sweptUntil": 1796635280.5972743,
    "addedLastRun": 0
@@ -1094,7 +1128,7 @@
  "escalation": {
   "schema": 1,
   "host": "win32:desktop-qqdvsd1",
-  "generatedAt": "2026-12-07T14:10:07.030Z",
+  "generatedAt": "2026-12-07T16:30:06.183Z",
   "open": [],
   "deadRecords": 4,
   "unknown": []
@@ -1105,20 +1139,20 @@
   "history": []
  },
  "watchdogLastRun": {
-  "at": "2026-12-07T14:10:07.030Z",
+  "at": "2026-12-07T16:30:06.183Z",
   "mode": "act",
   "counts": {
-   "intentional-idle": 4,
    "dead-record": 4,
-   "healthy-long-run": 2,
+   "healthy-long-run": 3,
+   "intentional-idle": 2,
    "task-info": 3
   },
   "open": 0,
   "actions": [],
   "unknown": [],
-  "elapsedMs": 4447
+  "elapsedMs": 2791
  },
- "watchdogRuns24h": 140,
+ "watchdogRuns24h": 154,
  "ledger": {
   "entries": 29,
   "byOutcome": {
@@ -1274,41 +1308,15 @@
    "last60": {
     "total": 60,
     "owners": {
-     "foundry": 38,
-     "completion": 3,
-     "probe": 16,
-     "claude-code": 3
+     "probe": 22,
+     "foundry": 32,
+     "completion": 6
     }
    },
    "claudeCode": {
-    "total": 3,
-    "byStatus": {
-     "done": 2,
-     "failed": 1
-    },
-    "recent": [
-     {
-      "id": 105236,
-      "lane": "claude-it-sonnet",
-      "status": "done",
-      "seconds": 56,
-      "finishedAgoMin": 290
-     },
-     {
-      "id": 105231,
-      "lane": "claude-it-sonnet",
-      "status": "done",
-      "seconds": 390,
-      "finishedAgoMin": 313
-     },
-     {
-      "id": 105230,
-      "lane": "claude-sonnet",
-      "status": "failed",
-      "seconds": 2,
-      "finishedAgoMin": 320
-     }
-    ]
+    "total": 0,
+    "byStatus": {},
+    "recent": []
    }
   }
  },
@@ -1317,8 +1325,8 @@
    "stage": "discover",
    "auto": 0,
    "backfill": 4,
-   "hand": 0,
-   "total": 4
+   "hand": 1,
+   "total": 5
   },
   "spec-complete": {
    "stage": "spec",
@@ -1347,6 +1355,13 @@
    "backfill": 0,
    "hand": 0,
    "total": 14
+  },
+  "decisions-recorded": {
+   "stage": "discover",
+   "auto": 0,
+   "backfill": 0,
+   "hand": 1,
+   "total": 1
   }
  },
  "syncFlags": [
