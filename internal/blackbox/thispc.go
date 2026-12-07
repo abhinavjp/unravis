@@ -119,6 +119,12 @@ type HelperRequest struct {
 	MongoAddress      string
 	MongoAuthDB       string
 	MongoAcceptWide   bool
+
+	// AppLogin is a typed Mongo or Redis login that goes to the helper over a one-time private pipe the app serves (no key keeper on this
+	// PC). It never reaches the command line: only the pipe name and the nonce do (AppPipe, AppNonce, set by do), in place of the keeper's
+	// id and pipe.
+	AppLogin          *HandoverLogin
+	AppPipe, AppNonce string
 }
 
 // HelperAnswer is what the helper printed.
@@ -136,6 +142,8 @@ type HelperAnswer struct {
 	Name       string `json:"name"`
 	ExePath    string `json:"exePath"`
 	ConfigPath string `json:"configPath"`
+	// Delivered is set by this program, never read from the helper: the login was written to the helper over the private pipe.
+	Delivered bool `json:"-"`
 
 	Restarted bool `json:"restarted"`
 	// setup-sql
@@ -188,6 +196,9 @@ type ThisPC struct {
 	// returns a release function that is called when the call ends: on Windows
 	// the file stays locked against changes until then. An error stops the call.
 	Guard func(program string) (release func(), err error)
+	// NewHandoverPipe makes the one-shot private pipe for a typed login ("" nonce is never passed). Nil means the real one (Windows only).
+	// A test seam.
+	NewHandoverPipe func(nonce string, l HandoverLogin) (HandoverPipe, error)
 }
 
 // HelperArgs are the command line of one call. The settings travel in a file
@@ -213,9 +224,17 @@ func HelperArgs(req HelperRequest, cfgPath string) []string {
 			args = append(args, "--enable")
 		}
 	case OpSetRedisPassword:
+		if req.AppPipe != "" {
+			args = append(args, "--app-pipe", req.AppPipe, "--handover-nonce", req.AppNonce)
+			break
+		}
 		args = append(args, "--secret-handover", req.RedisHandoverID, "--keeper-pipe", req.RedisHandoverPipe)
 	case OpSetMongoCredentials:
-		args = append(args, "--secret-handover", req.MongoHandoverID, "--keeper-pipe", req.MongoHandoverPipe, "--mongo-address", req.MongoAddress, "--auth-db", req.MongoAuthDB)
+		if req.AppPipe != "" {
+			args = append(args, "--app-pipe", req.AppPipe, "--handover-nonce", req.AppNonce, "--mongo-address", req.MongoAddress, "--auth-db", req.MongoAuthDB)
+		} else {
+			args = append(args, "--secret-handover", req.MongoHandoverID, "--keeper-pipe", req.MongoHandoverPipe, "--mongo-address", req.MongoAddress, "--auth-db", req.MongoAuthDB)
+		}
 		if req.MongoAcceptWide {
 			args = append(args, "--accept-wide")
 		}
@@ -304,6 +323,8 @@ func FailureWords(reason string) (what, next string) {
 		return "The recorder could not be updated.", "Your recordings and settings were not touched. Try again, and check the Blackbox status if it keeps happening."
 	case string(ReasonFolderUnsafe):
 		return "The recordings folder is not a safe place for the Blackbox.", "Choose a new, empty folder on a local drive, such as " + DefaultFolder + ", then try again."
+	case ReasonHandoverFailed:
+		return handoverFailedWhat, handoverFailedNext
 	case ReasonHelperChanged:
 		return "The Blackbox program is not the one that came with Unravis, so it was not started.", "Nothing was changed. Reinstall Unravis to restore the program, then try again."
 	case string(ReasonRemoveFailed):
@@ -381,7 +402,23 @@ func (t *ThisPC) do(ctx context.Context, req HelperRequest) (HelperAnswer, error
 			defer release()
 		}
 	}
-	out, err := t.Elev.Run(ctx, t.Program, args, req.Op.NeedsAdmin())
+	var pipe HandoverPipe
+	if req.AppLogin != nil {
+		var perr error
+		if pipe, args, perr = t.handoverPipe(&req, args); perr != nil {
+			return HelperAnswer{}, &ThisPCError{Reason: ReasonHandoverFailed, Message: handoverFailedWhat, Cause: perr}
+		}
+		defer pipe.Close()
+		req.AppLogin = nil
+	}
+	var out []byte
+	var err error
+	if pipe != nil {
+		// handoverPipe has checked that the elevator can serve it.
+		out, err = t.Elev.(HandoverElevator).RunHandover(ctx, t.Program, args, pipe)
+	} else {
+		out, err = t.Elev.Run(ctx, t.Program, args, req.Op.NeedsAdmin())
+	}
 	if err != nil {
 		if errors.Is(err, ErrDeclined) {
 			return HelperAnswer{}, &ThisPCError{Reason: ReasonDeclined, Message: ErrDeclined.Error(), Cause: err}
@@ -392,10 +429,35 @@ func (t *ThisPC) do(ctx context.Context, req HelperRequest) (HelperAnswer, error
 	if err != nil {
 		return HelperAnswer{}, err
 	}
+	if pipe != nil {
+		a.Delivered = pipe.Delivered()
+	}
 	if !a.OK {
-		return HelperAnswer{}, failure(a)
+		return a, failure(a)
 	}
 	return a, nil
+}
+
+// handoverPipe makes the one-shot pipe for req.AppLogin and returns it with the command line that names it (and the nonce). It fails
+// before any permission prompt when the elevator cannot serve a pipe.
+func (t *ThisPC) handoverPipe(req *HelperRequest, args []string) (HandoverPipe, []string, error) {
+	if _, ok := t.Elev.(HandoverElevator); !ok {
+		return nil, args, ErrHandoverUnsupported
+	}
+	nonce, err := newNonce()
+	if err != nil {
+		return nil, args, err
+	}
+	mk := t.NewHandoverPipe
+	if mk == nil {
+		mk = newHandoverPipe
+	}
+	pipe, err := mk(nonce, *req.AppLogin)
+	if err != nil {
+		return nil, args, err
+	}
+	req.AppPipe, req.AppNonce = pipe.Name(), nonce
+	return pipe, HelperArgs(*req, ""), nil
 }
 
 // removeLoginFile wipes and removes a login file, and its folder when Unravis made one just for it.
@@ -521,17 +583,47 @@ func (t *ThisPC) SetMongoCredentials(ctx context.Context, handoverID, keeperPipe
 	if handoverID == "" {
 		return 0, &ThisPCError{Reason: ReasonInvalid, Message: "There is no Mongo login to hand to the Blackbox."}
 	}
-	host, port, perr := bbmongo.ParseAddress(address)
-	if perr != nil || (authDB != "" && !bbmongo.ValidAuthDB(authDB)) {
-		return 0, &ThisPCError{Reason: ReasonInvalid, Message: "The Mongo address or authentication database is not valid. Use host:port, without a user name or password."}
+	address, aerr := mongoHelperAddress(address, authDB)
+	if aerr != nil {
+		return 0, aerr
 	}
-	address = net.JoinHostPort(host, strconv.Itoa(port))
 	a, err := t.do(ctx, HelperRequest{Op: OpSetMongoCredentials, MongoHandoverID: handoverID, MongoHandoverPipe: keeperPipe,
 		MongoAddress: address, MongoAuthDB: authDB, MongoAcceptWide: acceptWide})
 	if err != nil {
 		return 0, err
 	}
 	return min(max(a.Databases, 0), maxMongoDatabases), nil
+}
+
+// mongoHelperAddress checks the address and login database and returns the address in the form the helper's command line carries.
+func mongoHelperAddress(address, authDB string) (string, error) {
+	host, port, perr := bbmongo.ParseAddress(address)
+	if perr != nil || (authDB != "" && !bbmongo.ValidAuthDB(authDB)) {
+		return "", &ThisPCError{Reason: ReasonInvalid, Message: "The Mongo address or authentication database is not valid. Use host:port, without a user name or password."}
+	}
+	return net.JoinHostPort(host, strconv.Itoa(port)), nil
+}
+
+// SetMongoCredentialsPipe is SetMongoCredentials for a PC with no key keeper: the typed login is served to the helper once over a private
+// pipe (see handover_pipe.go) instead of being fetched from the keeper. The address stays on the command line, so a forged login can only
+// be tested against this PC. delivered says whether the login was written to the helper (for the audit line); it is never the login.
+func (t *ThisPC) SetMongoCredentialsPipe(ctx context.Context, user, password, address, authDB string, acceptWide bool) (databases int, delivered bool, err error) {
+	address, aerr := mongoHelperAddress(address, authDB)
+	if aerr != nil {
+		return 0, false, aerr
+	}
+	a, err := t.do(ctx, HelperRequest{Op: OpSetMongoCredentials, AppLogin: &HandoverLogin{Kind: HandoverMongo, User: user, Password: password},
+		MongoAddress: address, MongoAuthDB: authDB, MongoAcceptWide: acceptWide})
+	if err != nil {
+		return 0, a.Delivered, err
+	}
+	return min(max(a.Databases, 0), maxMongoDatabases), a.Delivered, nil
+}
+
+// SetRedisPasswordPipe is SetRedisPassword for a PC with no key keeper (see SetMongoCredentialsPipe). user may be empty.
+func (t *ThisPC) SetRedisPasswordPipe(ctx context.Context, user, password string) (delivered bool, err error) {
+	a, err := t.do(ctx, HelperRequest{Op: OpSetRedisPassword, AppLogin: &HandoverLogin{Kind: HandoverRedis, User: user, Password: password}})
+	return a.Delivered, err
 }
 
 // ClearMongoCredentials deletes the saved Mongo login.
