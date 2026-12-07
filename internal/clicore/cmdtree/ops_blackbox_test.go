@@ -597,7 +597,11 @@ func TestOpsRecordingsFolderComesFromThePublicSettingsCopyOnly(t *testing.T) {
 
 func TestOpsBlackboxNoRecordingIsNotFoundWithFixedWordsAndNoPath(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "no-such-folder-Zq81")
-	empty := t.TempDir()
+	// A folder name that cannot appear by chance in the error text: t.TempDir() ends in a counter such as "002", which a request id can contain.
+	empty := filepath.Join(t.TempDir(), "empty-folder-Zq82")
+	if err := os.Mkdir(empty, 0o700); err != nil {
+		t.Fatal(err)
+	}
 	for name, dir := range map[string]string{"missing folder": missing, "folder with no manifest": empty} {
 		t.Run(name, func(t *testing.T) {
 			e := newOpsEnv(t)
