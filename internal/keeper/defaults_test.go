@@ -25,7 +25,8 @@ func TestKeeperDefaultsMatchTheDocumentedNumbers(t *testing.T) {
 		{"rate blob", int64(DefaultLimits[classBlob]), 3000},
 		{"rate audit", int64(DefaultLimits[classAudit]), 600},
 		{"rate bad", int64(DefaultLimits[classBad]), 30},
-		{"number of rate classes", int64(len(DefaultLimits)), 6},
+		{"rate ops read", int64(DefaultLimits[classOpsRead]), 12},
+		{"number of rate classes", int64(len(DefaultLimits)), 7},
 	}
 	for _, c := range ints {
 		if c.got != c.want {
@@ -41,6 +42,8 @@ func TestKeeperDefaultsMatchTheDocumentedNumbers(t *testing.T) {
 		{"audit read cap (auditReadCap)", auditReadCap, 90 * time.Second},
 		{"audit query timeout (auditQueryTimeout)", auditQueryTimeout, 90 * time.Second},
 		{"wait for an audit slot (defaultAuditWait)", defaultAuditWait, 20 * time.Second},
+		{"ops read time limit (opsReadTimeout)", opsReadTimeout, 60 * time.Second},
+		{"wait for the ops read slot (opsReadWait)", opsReadWait, 15 * time.Second},
 	}
 	for _, c := range durations {
 		if c.got != c.want {
