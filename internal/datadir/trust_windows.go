@@ -135,3 +135,52 @@ func ReadAnchor() (Anchor, error) {
 	}
 	return a, nil
 }
+
+// ReadReaderPin reads the installer's record of the AI reader under AnchorKey, and the key's own owner and access list. It opens the key for
+// reading only. A missing key or value is ErrNoReaderPin. The caller must run ReaderPin.Validate before trusting it.
+func ReadReaderPin() (ReaderPin, error) {
+	k, err := registry.OpenKey(registry.LOCAL_MACHINE, AnchorKey, registry.QUERY_VALUE|windows.READ_CONTROL|registry.WOW64_64KEY)
+	if err != nil {
+		if errors.Is(err, registry.ErrNotExist) {
+			return ReaderPin{}, ErrNoReaderPin
+		}
+		return ReaderPin{}, err
+	}
+	defer k.Close()
+	var p ReaderPin
+	for _, v := range []struct {
+		name string
+		into *string
+	}{{ReaderPathValue, &p.Path}, {ReaderSHA256Value, &p.SHA256}} {
+		s, typ, err := k.GetStringValue(v.name)
+		if err != nil {
+			if errors.Is(err, registry.ErrNotExist) {
+				return ReaderPin{}, ErrNoReaderPin
+			}
+			return ReaderPin{}, err
+		}
+		if typ != registry.SZ {
+			return ReaderPin{}, fmt.Errorf("%s is not a plain text value", v.name)
+		}
+		*v.into = s
+	}
+	signers, typ, err := k.GetStringsValue(ReaderSignersValue)
+	if err != nil {
+		if errors.Is(err, registry.ErrNotExist) {
+			return ReaderPin{}, ErrNoReaderPin
+		}
+		return ReaderPin{}, err
+	}
+	if typ != registry.MULTI_SZ {
+		return ReaderPin{}, fmt.Errorf("%s is not a list value", ReaderSignersValue)
+	}
+	p.Signers = signers
+	sd, err := windows.GetSecurityInfo(windows.Handle(k), windows.SE_REGISTRY_KEY, windows.OWNER_SECURITY_INFORMATION|windows.DACL_SECURITY_INFORMATION)
+	if err != nil {
+		return ReaderPin{}, err
+	}
+	if p.Security, err = securityOf(sd); err != nil {
+		return ReaderPin{}, err
+	}
+	return p, nil
+}

@@ -76,8 +76,7 @@ func TestRealPipe(t *testing.T) {
 		t.Fatal(err)
 	}
 	if ownSession == 0 {
-		systemOps["test.whoami"] = true
-		t.Cleanup(func() { delete(systemOps, "test.whoami") })
+		s.AllowSystem("test.whoami")
 	}
 	s.Handle("test.whoami", classRead, 5*time.Second, func(_ context.Context, c *Call) (any, error) {
 		mu.Lock()
