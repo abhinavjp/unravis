@@ -512,13 +512,13 @@ var cmdDocs = map[string]cmdDoc{
 	"sources ai-readable mark": {
 		Example: "unravis sources ai-readable mark --source 0a1b2c3d --database payroll --collection audit --ops analyze,requests -o json",
 		Changes: "marks one saved MongoDB link as readable by the AI reader (unravis ops live), for one database, one collection and the typed reads you list, in the key keeper's sealed policy (an earlier mark of the same link is replaced)",
-		Limits:  []string{"only an administrator in a signed-in Windows session: SYSTEM, Salt and a terminal that is not elevated are refused by the key keeper", "at most 64 marked links; the mark reads as unmarked when the saved link is saved again with other settings", "a person's command only: there is no MCP tool and no Code mode function for it, because it changes a security policy"},
+		Limits:  []string{"only an administrator in a signed-in Windows session: SYSTEM, Salt and a terminal that is not elevated are refused by the key keeper; any process with an elevated token in a signed-in session can run it, so never run an AI agent in an elevated terminal", "at most 64 marked links; the mark reads as unmarked when the saved link is saved again with other settings", "a person's command only: there is no MCP tool and no Code mode function for it, because it changes a security policy"},
 		Refuses: []string{"a password, secret, address or path (there is no option for them)", "a database or collection name that looks like an address or has a forbidden character", "an operation that is not one of the eight typed reads"},
 	},
 	"sources ai-readable unmark": {
 		Example: "unravis sources ai-readable unmark --source 0a1b2c3d -o json",
 		Changes: "takes the AI-readable mark away from one saved MongoDB link in the key keeper's sealed policy; the saved link itself is not changed",
-		Limits:  []string{"only an administrator in a signed-in Windows session: SYSTEM, Salt and a terminal that is not elevated are refused by the key keeper", "a link that was not marked is not an error", "a person's command only: there is no MCP tool and no Code mode function for it"},
+		Limits:  []string{"only an administrator in a signed-in Windows session: SYSTEM, Salt and a terminal that is not elevated are refused by the key keeper; any process with an elevated token in a signed-in session can run it, so never run an AI agent in an elevated terminal", "a link that was not marked is not an error", "a person's command only: there is no MCP tool and no Code mode function for it"},
 		Refuses: []string{"a password, secret, address or path (there is no option for them)"},
 	},
 	"sources import-list": {

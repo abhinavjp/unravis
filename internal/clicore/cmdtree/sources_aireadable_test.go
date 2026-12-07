@@ -3,6 +3,9 @@ package cmdtree
 import (
 	"context"
 	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -163,30 +166,35 @@ func TestAIReadableHostileFlagsAreRefusedBeforeAnyKeeperCall(t *testing.T) {
 	}
 	const secret = "hunter2-password"
 	cases := map[string][]string{
-		"no source":            base(map[string]string{"--source": "\x00omit"}),
-		"source with path":     base(map[string]string{"--source": "../../" + secret}),
-		"source two dots":      base(map[string]string{"--source": "a..b"}),
-		"source too long":      base(map[string]string{"--source": strings.Repeat("a", 65)}),
-		"source with space":    base(map[string]string{"--source": "a b"}),
-		"no database":          base(map[string]string{"--database": "\x00omit"}),
-		"database dotted":      base(map[string]string{"--database": "a.b"}),
-		"database with space":  base(map[string]string{"--database": "my db"}),
-		"database address":     base(map[string]string{"--database": "mongodb://user:" + secret + "@host"}),
-		"database at":          base(map[string]string{"--database": "user@" + secret}),
-		"database too long":    base(map[string]string{"--database": strings.Repeat("d", 121)}),
-		"database control":     base(map[string]string{"--database": "pay\nroll"}),
-		"no collection":        base(map[string]string{"--collection": "\x00omit"}),
-		"collection slash":     base(map[string]string{"--collection": "a/b"}),
-		"collection backslash": base(map[string]string{"--collection": `a\b`}),
-		"collection too long":  base(map[string]string{"--collection": strings.Repeat("c", 121)}),
-		"no ops":               base(map[string]string{"--ops": "\x00omit"}),
-		"unknown op":           base(map[string]string{"--ops": "find"}),
-		"raw op":               base(map[string]string{"--ops": "stats," + secret}),
-		"duplicate op":         base(map[string]string{"--ops": "stats,stats"}),
-		"empty op":             base(map[string]string{"--ops": "stats,"}),
-		"upper case op":        base(map[string]string{"--ops": "Stats"}),
-		"request file":         append(base(nil), "--request", "x.json"),
-		"output file":          append(base(nil), "--output-file", "x.json"),
+		"no source":             base(map[string]string{"--source": "\x00omit"}),
+		"source with path":      base(map[string]string{"--source": "../../" + secret}),
+		"source two dots":       base(map[string]string{"--source": "a..b"}),
+		"source too long":       base(map[string]string{"--source": strings.Repeat("a", 65)}),
+		"source with space":     base(map[string]string{"--source": "a b"}),
+		"no database":           base(map[string]string{"--database": "\x00omit"}),
+		"database dotted":       base(map[string]string{"--database": "a.b"}),
+		"database with space":   base(map[string]string{"--database": "my db"}),
+		"database address":      base(map[string]string{"--database": "mongodb://user:" + secret + "@host"}),
+		"database at":           base(map[string]string{"--database": "user@" + secret}),
+		"database too long":     base(map[string]string{"--database": strings.Repeat("d", 121)}),
+		"database control":      base(map[string]string{"--database": "pay\nroll"}),
+		"no collection":         base(map[string]string{"--collection": "\x00omit"}),
+		"collection slash":      base(map[string]string{"--collection": "a/b"}),
+		"collection backslash":  base(map[string]string{"--collection": `a\b`}),
+		"collection too long":   base(map[string]string{"--collection": strings.Repeat("c", 121)}),
+		"collection operator":   base(map[string]string{"--collection": "$cmd"}),
+		"collection system":     base(map[string]string{"--collection": "System.Users"}),
+		"collection leading sp": base(map[string]string{"--collection": " audit"}),
+		"collection c1":         base(map[string]string{"--collection": "au" + "\u0085" + "dit"}),
+		"collection bidi":       base(map[string]string{"--collection": "au" + "\u202e" + "dit"}),
+		"no ops":                base(map[string]string{"--ops": "\x00omit"}),
+		"unknown op":            base(map[string]string{"--ops": "find"}),
+		"raw op":                base(map[string]string{"--ops": "stats," + secret}),
+		"duplicate op":          base(map[string]string{"--ops": "stats,stats"}),
+		"empty op":              base(map[string]string{"--ops": "stats,"}),
+		"upper case op":         base(map[string]string{"--ops": "Stats"}),
+		"request file":          append(base(nil), "--request", "x.json"),
+		"output file":           append(base(nil), "--output-file", "x.json"),
 	}
 	for name, args := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -348,6 +356,32 @@ func TestAIReadableListWithNoLinksIsAnEmptyList(t *testing.T) {
 
 // Marking changes which saved logins an AI may use, so no AI door may reach it: no MCP tool, and every surface but the person's command line is
 // denied in the matrix (the golden table of internal/clicap pins every cell).
+// No Go file outside the keeper and this command package may name the policy-writing operations: a new door (an MCP tool, a Code mode binding,
+// a server route) would have to change this test, and so be seen in review.
+func TestOnlyTheCommandAndTheKeeperNameThePolicyWrites(t *testing.T) {
+	root := filepath.Join("..", "..", "..")
+	var bad []string
+	for _, dir := range []string{"internal", "cmd"} {
+		_ = filepath.WalkDir(filepath.Join(root, dir), func(path string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") {
+				return nil
+			}
+			slash := filepath.ToSlash(path)
+			if strings.Contains(slash, "/internal/keeper/") || strings.Contains(slash, "/internal/clicore/cmdtree/") || strings.Contains(slash, "../internal/keeper/") || strings.Contains(slash, "../internal/clicore/cmdtree/") {
+				return nil
+			}
+			b, rerr := os.ReadFile(path)
+			if rerr == nil && (strings.Contains(string(b), "OpOpsMark") || strings.Contains(string(b), "OpOpsUnmark") || strings.Contains(string(b), `"ops.mark"`) || strings.Contains(string(b), `"ops.unmark"`)) {
+				bad = append(bad, slash)
+			}
+			return nil
+		})
+	}
+	if len(bad) > 0 {
+		t.Errorf("these files name the policy-writing keeper operations, which only the person's command may call: %v", bad)
+	}
+}
+
 func TestAIReadableIsNotAnMCPToolAndTheHelpSaysWhy(t *testing.T) {
 	for _, tool := range mcp.Catalog() {
 		name, _ := tool["name"].(string)

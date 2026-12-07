@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/spf13/cobra"
@@ -101,9 +102,11 @@ func aiReadableError(err error, write bool) *clicore.Error {
 // aiReadableSourceOK is a saved link id: the shape ops live takes.
 func aiReadableSourceOK(s string) bool { return opsLiveSourceOK(s) }
 
+// aiReadableHasControl reports a control character (C0 and C1), an invisible format character (bidi marks, zero-width) or a line or paragraph
+// separator: text that could hide or reorder what an administrator reads in a list.
 func aiReadableHasControl(s string) bool {
 	for _, r := range s {
-		if r < 0x20 || r == 0x7f {
+		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || unicode.Is(unicode.Zl, r) || unicode.Is(unicode.Zp, r) {
 			return true
 		}
 	}
@@ -117,8 +120,11 @@ func aiReadableDatabaseOK(s string) bool {
 		!strings.Contains(s, "://") && !strings.ContainsAny(s, "/\\.\"$*<>:|?@ ")
 }
 
+// aiReadableCollectionOK refuses a collection that is not an ordinary data collection: no $ (operators, $cmd), no system.* collection, no
+// leading or trailing space, no path separator.
 func aiReadableCollectionOK(s string) bool {
-	return s != "" && utf8.RuneCountInString(s) <= aiReadableMaxName && !aiReadableHasControl(s) && !strings.ContainsAny(s, `/\`)
+	return s != "" && utf8.RuneCountInString(s) <= aiReadableMaxName && !aiReadableHasControl(s) && !strings.ContainsAny(s, `/\$`) &&
+		s == strings.TrimSpace(s) && !strings.HasPrefix(strings.ToLower(s), "system.")
 }
 
 // aiReadableOps checks the list of typed reads: at least one, every one of the eight, none twice. Order is kept as given.
@@ -195,7 +201,7 @@ func (st *state) aiReadableMarkCmd() *cobra.Command {
 			"--database NAME   the database that holds the audit collection (no space, and none of / \\ . \" $ * < > : | ? @; at most 120 characters). Required.\n" +
 			"--collection NAME the audit collection (no / or \\; at most 120 characters). Required.\n" +
 			"--ops LIST        the typed reads the AI reader may run, one or more of analyze, requests, activity, breakdown, coverage, stats, slowest, rollup (comma separated, or the option repeated; none twice). Required.\n\n" +
-			"Only an administrator in a signed-in Windows session can mark: run it in a terminal opened with Run as administrator. SYSTEM, Salt and an AI tool cannot." + aiReadableExits,
+			"Only an administrator in a signed-in Windows session can mark: run it in a terminal opened with Run as administrator. SYSTEM and Salt cannot, and no MCP tool or Code mode function does it. Any process with an elevated token in a signed-in session can run this command, so never run an AI agent in an elevated terminal." + aiReadableExits,
 		Example: "  unravis sources ai-readable mark --source 0a1b2c3d --database payroll --collection audit --ops analyze,requests,slowest\n" +
 			"  unravis sources ai-readable mark --source 0a1b2c3d --database payroll --collection audit --ops coverage --ops stats -o json",
 		Args:        cobra.NoArgs,

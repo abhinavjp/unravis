@@ -3776,7 +3776,7 @@
         ],
         "example": "unravis sources ai-readable mark --source 0a1b2c3d --database payroll --collection audit --ops analyze,requests -o json",
         "limits": [
-          "only an administrator in a signed-in Windows session: SYSTEM, Salt and a terminal that is not elevated are refused by the key keeper",
+          "only an administrator in a signed-in Windows session: SYSTEM, Salt and a terminal that is not elevated are refused by the key keeper; any process with an elevated token in a signed-in session can run it, so never run an AI agent in an elevated terminal",
           "at most 64 marked links; the mark reads as unmarked when the saved link is saved again with other settings",
           "a person's command only: there is no MCP tool and no Code mode function for it, because it changes a security policy"
         ],
@@ -3802,7 +3802,7 @@
         ],
         "example": "unravis sources ai-readable unmark --source 0a1b2c3d -o json",
         "limits": [
-          "only an administrator in a signed-in Windows session: SYSTEM, Salt and a terminal that is not elevated are refused by the key keeper",
+          "only an administrator in a signed-in Windows session: SYSTEM, Salt and a terminal that is not elevated are refused by the key keeper; any process with an elevated token in a signed-in session can run it, so never run an AI agent in an elevated terminal",
           "a link that was not marked is not an error",
           "a person's command only: there is no MCP tool and no Code mode function for it"
         ],
