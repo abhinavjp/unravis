@@ -70,11 +70,11 @@ func ReaderPinReader(reg Registry) func() (datadir.ReaderPin, error) {
 // hashFile is the lower-case hex SHA-256 of the file (the fake System's Image uses it; the real one hashes on the handle it checks the
 // signature on).
 func hashFile(path string) (string, error) {
-	f, err := os.Open(path)
+	f, err := os.Open(path) //nolint:gosec // the installed program's own path, built by the layout
 	if err != nil {
 		return "", err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	h := sha256.New()
 	if _, err := io.Copy(h, f); err != nil {
 		return "", err
@@ -113,7 +113,7 @@ func (p *Plan) readerPin(ctx context.Context, t *Txn) error {
 	}
 	if _, err := os.Lstat(exe); err != nil {
 		drop("The unravis command is not part of this install, so no AI reader record was written and the AI reader will be refused.")
-		return nil
+		return nil //nolint:nilerr // reported as a note; this step never fails the install
 	}
 	if err := p.r.refuseLink(l.CLIDir); err != nil {
 		drop("The AI reader record was not written: " + plainError(err) + " The AI reader will be refused.")

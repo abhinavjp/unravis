@@ -183,7 +183,7 @@ func (o osRegistry) GetStrings(root Root, key, name string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer k.Close()
+	defer func() { _ = k.Close() }()
 	v, typ, err := k.GetStringsValue(name)
 	if err != nil {
 		if errors.Is(err, registry.ErrUnexpectedType) {
@@ -202,7 +202,7 @@ func (o osRegistry) SetStrings(root Root, key, name string, value []string) erro
 	if err != nil {
 		return err
 	}
-	defer k.Close()
+	defer func() { _ = k.Close() }()
 	return k.SetStringsValue(name, value)
 }
 
