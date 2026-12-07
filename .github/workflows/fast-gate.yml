@@ -358,6 +358,50 @@ jobs:
         with:
           node-version: '22.23.5'
 
+      - name: Completeness (pull requests)
+        # docs/ci/COMPLETENESS-GATES.md. The pull request text and labels come through env, never into the script text.
+        # The baseline ratchet runs on every event against the first parent (the develop tip); the label gate-change lets it grow.
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_LABELS: ${{ toJson(github.event.pull_request.labels) }}
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            printf '%s' "$PR_BODY" > "$RUNNER_TEMP/pr-body.md"
+            node tools/completeness/check.mjs --mode pr --base HEAD^1 --head HEAD --pr-body-file "$RUNNER_TEMP/pr-body.md"
+          fi
+          if printf '%s' "$PR_LABELS" | grep -Eq '"name":[[:space:]]*"gate-change"'; then
+            export COMPLETENESS_GATE_CHANGE=1
+          fi
+          node tools/completeness/check.mjs --check-baseline --base HEAD^1
+
+      - name: Parity (UI change needs CLI, MCP and Code mode)
+        # docs/ci/COMPLETENESS-GATES.md, "Parity". A pull request that changes web/src needs a "## Parity" section in its body.
+        # The body comes through env, never into the script text.
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            printf '%s' "$PR_BODY" > "$RUNNER_TEMP/parity-body.md"
+            node tools/ci/check-parity-answer.mjs --base HEAD^1 --head HEAD --pr-body-file "$RUNNER_TEMP/parity-body.md"
+            node tools/ci/check-fidelity-attest.mjs --base HEAD^1 --head HEAD --pr-body-file "$RUNNER_TEMP/parity-body.md"
+          fi
+
+      - name: Factory routing (product code needs a work item)
+        # tools/factory/check-routing.mjs. Warns until the date in tools/factory/routing.json, then fails. A waiver is a line
+        # "no-factory: <reason>" in the pull request body. The text comes through env, never into the script text.
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          HEAD_REF: ${{ github.head_ref }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            printf '%s' "$PR_BODY" > "$RUNNER_TEMP/routing-body.md"
+            node tools/factory/check-routing.mjs --base HEAD^1 --head HEAD --branch "$HEAD_REF" --pr "$PR_NUMBER" --pr-body-file "$RUNNER_TEMP/routing-body.md"
+          fi
+
       - name: Checks that always run (tests of the CI tools, action pins)
         run: |
           set -euo pipefail
@@ -413,50 +457,6 @@ jobs:
           node tools/completeness/hooks/test-hooks.mjs
           node tools/completeness/test-release-stage.mjs
           node tools/completeness/test-click-matrix.mjs
-
-      - name: Completeness (pull requests)
-        # docs/ci/COMPLETENESS-GATES.md. The pull request text and labels come through env, never into the script text.
-        # The baseline ratchet runs on every event against the first parent (the develop tip); the label gate-change lets it grow.
-        env:
-          PR_BODY: ${{ github.event.pull_request.body }}
-          PR_LABELS: ${{ toJson(github.event.pull_request.labels) }}
-        run: |
-          set -euo pipefail
-          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
-            printf '%s' "$PR_BODY" > "$RUNNER_TEMP/pr-body.md"
-            node tools/completeness/check.mjs --mode pr --base HEAD^1 --head HEAD --pr-body-file "$RUNNER_TEMP/pr-body.md"
-          fi
-          if printf '%s' "$PR_LABELS" | grep -Eq '"name":[[:space:]]*"gate-change"'; then
-            export COMPLETENESS_GATE_CHANGE=1
-          fi
-          node tools/completeness/check.mjs --check-baseline --base HEAD^1
-
-      - name: Parity (UI change needs CLI, MCP and Code mode)
-        # docs/ci/COMPLETENESS-GATES.md, "Parity". A pull request that changes web/src needs a "## Parity" section in its body.
-        # The body comes through env, never into the script text.
-        env:
-          PR_BODY: ${{ github.event.pull_request.body }}
-        run: |
-          set -euo pipefail
-          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
-            printf '%s' "$PR_BODY" > "$RUNNER_TEMP/parity-body.md"
-            node tools/ci/check-parity-answer.mjs --base HEAD^1 --head HEAD --pr-body-file "$RUNNER_TEMP/parity-body.md"
-            node tools/ci/check-fidelity-attest.mjs --base HEAD^1 --head HEAD --pr-body-file "$RUNNER_TEMP/parity-body.md"
-          fi
-
-      - name: Factory routing (product code needs a work item)
-        # tools/factory/check-routing.mjs. Warns until the date in tools/factory/routing.json, then fails. A waiver is a line
-        # "no-factory: <reason>" in the pull request body. The text comes through env, never into the script text.
-        env:
-          PR_BODY: ${{ github.event.pull_request.body }}
-          HEAD_REF: ${{ github.head_ref }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: |
-          set -euo pipefail
-          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
-            printf '%s' "$PR_BODY" > "$RUNNER_TEMP/routing-body.md"
-            node tools/factory/check-routing.mjs --base HEAD^1 --head HEAD --branch "$HEAD_REF" --pr "$PR_NUMBER" --pr-body-file "$RUNNER_TEMP/routing-body.md"
-          fi
 
       - name: Every button is clicked
         # docs/ci/THREAD-GATE.md, "Every button is clicked". The coverage check runs on every event; the allow list may only shrink
