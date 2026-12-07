@@ -44,14 +44,22 @@ func grantRun(t *testing.T, tools []string, script fakeScript, opts ...envOpt) (
 func TestGrantToolListLimitsTheRun(t *testing.T) {
 	narrow := []string{"audit_compare", "audit_get_guide"}
 	for _, tool := range []string{"audit_get_requests", "audit_get_slowest", "audit_get_activity", "audit_get_breakdown", "audit_list_sources"} {
+		// The script runs on the worker goroutine and may still be writing when the run has ended: share the answer under a lock.
+		var answerMu sync.Mutex
 		var answer json.RawMessage
 		e, res, w := grantRun(t, narrow, func(w *fakeWorker) {
-			answer, _ = w.Call(tool, map[string]any{"resultId": "x"})
+			a, _ := w.Call(tool, map[string]any{"resultId": "x"})
+			answerMu.Lock()
+			answer = a
+			answerMu.Unlock()
 			w.done(1)
 		})
 		e.wantStatus(res, casestore.RunError, CodeBadFrame)
-		if len(answer) != 0 {
-			t.Errorf("%s: a run was answered: %.200s", tool, answer)
+		answerMu.Lock()
+		gotAnswer := answer
+		answerMu.Unlock()
+		if len(gotAnswer) != 0 {
+			t.Errorf("%s: a run was answered: %.200s", tool, gotAnswer)
 		}
 		rows := e.calls(res.RunID)
 		if len(rows) != 1 || rows[0].Tool != tool || rows[0].Status != casestore.CallDenied {
