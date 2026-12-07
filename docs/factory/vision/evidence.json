@@ -1,0 +1,129 @@
+{
+  "generatedAt": "2026-12-07T16:49:16.841Z",
+  "since": "2026-11-20",
+  "source": "origin/develop checkout + gh + local ledger-auto",
+  "items": {
+    "total": 20,
+    "byStage": {
+      "implement": 19,
+      "prototype": 1
+    },
+    "atImplementWithAllGatesMetAndNoBlocker": [
+      "fix-bbpath-reader-race",
+      "localci-timeout-l1",
+      "ops-lint-windows-1796587639",
+      "ops-r4a-keeper-caller",
+      "ops-r4b-live-reader",
+      "ops-r4b-mark-cli",
+      "ops-r4b-policy-keeper"
+    ],
+    "emptyLinks": [
+      "blackbox-wizard-popup",
+      "charts-engine-hardening",
+      "import-popup",
+      "investigation-timeline"
+    ],
+    "linkedAndPrMerged": [
+      {
+        "item": "ci-fix-ops-acl-1796600000",
+        "stage": "implement",
+        "pr": 741
+      },
+      {
+        "item": "connect-tour-restore-p1",
+        "stage": "implement",
+        "pr": 769
+      },
+      {
+        "item": "fix-bbpath-reader-race",
+        "stage": "implement",
+        "pr": 744
+      },
+      {
+        "item": "gate-speed-n3",
+        "stage": "implement",
+        "pr": 754
+      },
+      {
+        "item": "localci-timeout-l1",
+        "stage": "implement",
+        "pr": 764
+      },
+      {
+        "item": "ops-lint-windows-1796587639",
+        "stage": "implement",
+        "pr": 738
+      },
+      {
+        "item": "ops-r4a-keeper-caller",
+        "stage": "implement",
+        "pr": 739
+      },
+      {
+        "item": "ops-r4b-live-reader",
+        "stage": "implement",
+        "pr": 766
+      },
+      {
+        "item": "ops-r4b-mark-cli",
+        "stage": "implement",
+        "pr": 767
+      },
+      {
+        "item": "ops-r4b-policy-keeper",
+        "stage": "implement",
+        "pr": 760
+      },
+      {
+        "item": "pr-693-bb-status-fidelity",
+        "stage": "implement",
+        "pr": 693
+      },
+      {
+        "item": "pr-714-iis-queue-counters",
+        "stage": "implement",
+        "pr": 714
+      },
+      {
+        "item": "pr-723-retention-live-hosts",
+        "stage": "implement",
+        "pr": 723
+      }
+    ],
+    "linkedNotMergedOrUnknown": 3
+  },
+  "gates": {
+    "total": 56,
+    "bySource": {
+      "backfill": 12,
+      "tool:prepush": 21,
+      "tool:sync": 21,
+      "hand": 2
+    },
+    "failRecords": {
+      "fail": 12,
+      "failWithOnlyShaRef": 12
+    },
+    "evidenceRefs": {
+      "refs": 56,
+      "shaOnlyRefs": 42
+    }
+  },
+  "mergedPrs": {
+    "total": 500,
+    "dependabot": 6,
+    "withWorkItem": 13
+  },
+  "hub": {
+    "autoRows": 17,
+    "unreviewed": 17,
+    "unreviewedWithItem": 0,
+    "jobIdsNamedInDevelopCommits": 27,
+    "unreviewedMappableByCommitText": 4,
+    "repoLedgerRows": 12
+  },
+  "commits": {
+    "developSince": 1895,
+    "factoryBookkeeping": 29
+  }
+}
