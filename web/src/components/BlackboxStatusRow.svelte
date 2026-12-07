@@ -37,7 +37,7 @@
   .btn { user-select: none; min-height: 40px; padding: 4px 14px; border: 1px solid var(--control-line); border-radius: var(--radius-sm); background: transparent; display: inline-flex; align-items: center; gap: 6px; font-size: 14px; line-height: 1.5; color: var(--text-2); }
   .btn:hover:not(:disabled) { border-color: var(--accent); }
   .btn:disabled { opacity: .45; border-style: dashed; cursor: not-allowed; }
-  .row-btns { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+  .row-btns { display: flex; flex-wrap: wrap; gap: var(--space-2); font-size: 14px; line-height: 1.5; color: var(--text-2); }
   p.cc-note { margin: 6px 0 0; font-size: 12px; line-height: 16px; color: var(--text); }
   @media (max-width: 600px) { .btn { min-height: 44px; } .row-btns .btn { flex: 1 1 auto; justify-content: center; } }
 </style>

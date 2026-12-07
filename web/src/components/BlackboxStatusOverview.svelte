@@ -4,7 +4,7 @@
   import Chip from './BlackboxStatusChip.svelte';
   import Icon from './BlackboxStatusIcon.svelte';
 
-  let { cards, headline, confirmation = '', onOpen, onCharts, chartsReady, chartsCaption }: { cards: readonly AreaCard[]; headline: Headline; confirmation?: string; onOpen: (id: StatusArea) => void; onCharts: () => void; chartsReady: boolean; chartsCaption: string } = $props();
+  let { cards, headline, confirmation = '', onOpen, onCharts, chartsLabel, chartsReady, chartsCaption }: { cards: readonly AreaCard[]; headline: Headline; confirmation?: string; onOpen: (id: StatusArea) => void; onCharts: () => void; chartsLabel: string; chartsReady: boolean; chartsCaption: string } = $props();
 </script>
 
 <div class="headline {headline.tone}" data-area-headline data-tour="recording-status">
@@ -14,7 +14,7 @@
     <p id="hsub" role="status" class:ok-line={!!confirmation}>{#if confirmation}<Icon kind="good" size={14} /><span>{confirmation}</span>{:else}{headline.sub}{/if}</p>
   </div>
   <div class="hl-act">
-    <button type="button" class="btn" data-act="open-charts" data-where="banner" disabled={!chartsReady} title={chartsReady ? undefined : chartsCaption} aria-describedby={chartsReady ? undefined : 'cc-banner'} onclick={onCharts}><Icon kind="chart" />{T.charts}</button>
+    <button type="button" class="btn" data-act="open-charts" data-where="banner" aria-label={chartsLabel} disabled={!chartsReady} title={chartsReady ? undefined : chartsCaption} aria-describedby={chartsReady ? undefined : 'cc-banner'} onclick={onCharts}><Icon kind="chart" />{T.charts}</button>
     <span class="cc-note" id="cc-banner">{chartsReady ? '' : chartsCaption}</span>
   </div>
 </div>
@@ -38,7 +38,7 @@
   .headline.bad { border-left-color: var(--bad); }
   .hl-txt { flex: 1 1 0; min-width: 0; }
   .hl-act { position: relative; flex: none; margin-left: auto; }
-  .btn { user-select: none; min-height: 40px; padding: 4px 14px; border: 1px solid var(--control-line); border-radius: var(--radius-sm); background: transparent; display: inline-flex; align-items: center; gap: 6px; font-size: 14px; line-height: 1.5; color: var(--text-2); }
+  .btn { user-select: none; min-height: 40px; padding: 4px 14px; border: 1px solid var(--control-line); border-radius: var(--radius-sm); background: transparent; display: inline-flex; align-items: center; gap: 6px; font-size: 14px; line-height: 1.5; color: var(--text); }
   .btn:hover:not(:disabled) { border-color: var(--accent); }
   .btn:disabled { opacity: .45; border-style: dashed; cursor: not-allowed; }
   .cc-note { position: absolute; top: calc(100% + 2px); right: 0; width: max-content; max-width: 400px; text-align: right; font-size: 12px; line-height: 16px; color: var(--text); }

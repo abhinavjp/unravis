@@ -258,7 +258,7 @@
       {/key}
     {:else}
       <Overview {cards} headline={status.notice ? { ...headline, sub: status.notice } : headline} {confirmation} onOpen={(id) => navigate(screenFor(id))}
-        {onCharts} chartsReady={!!item.facts?.lastSample} chartsCaption={A.chartsWait(item.facts?.intervalSeconds)} />
+        {onCharts} chartsLabel={A.chartsLabel(item.name)} chartsReady={!!item.facts?.lastSample} chartsCaption={A.chartsWait(item.facts?.intervalSeconds)} />
     {/if}
   </div>
   <div class="pop-foot">
