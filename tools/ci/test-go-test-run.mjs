@@ -2,6 +2,24 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
+import { scaleLocalTestTimeout } from './go-test-run.mjs'
+
+const localEnv = { LOCAL_CI_RUNNER: 'true' }
+const timeoutArgs = ['-json', '-timeout', '8m', '-count=1']
+assert.deepEqual(scaleLocalTestTimeout(timeoutArgs, {}), timeoutArgs)
+assert.deepEqual(scaleLocalTestTimeout(timeoutArgs, { LOCAL_CI_RUNNER: 'false' }), timeoutArgs)
+assert.deepEqual(scaleLocalTestTimeout(timeoutArgs, localEnv), ['-json', '-timeout', '32m', '-count=1'])
+assert.deepEqual(timeoutArgs, ['-json', '-timeout', '8m', '-count=1'], 'input arguments are not mutated')
+assert.deepEqual(localEnv, { LOCAL_CI_RUNNER: 'true' }, 'input environment is not mutated')
+for (const [value, expected] of [['8m', '32m'], ['90s', '30m'], ['1h30m', '360m'], ['8m1s', '33m']]) {
+  assert.deepEqual(scaleLocalTestTimeout(['-timeout', value], localEnv), ['-timeout', expected])
+  assert.deepEqual(scaleLocalTestTimeout([`-timeout=${value}`], localEnv), [`-timeout=${expected}`])
+}
+assert.deepEqual(scaleLocalTestTimeout(['-json', '-count=1'], localEnv), ['-json', '-count=1'])
+for (const args of [['-timeout', 'invalid'], ['-timeout=8m-invalid'], ['-timeout']]) {
+  assert.deepEqual(scaleLocalTestTimeout(args, localEnv), args, 'invalid flags are left for Go to reject')
+}
+
 const dir = fs.mkdtempSync(path.resolve('tools/ci/.test-run-'))
 try {
   const fake = path.join(dir, 'fake.cjs'), log = path.join(dir, 'args.jsonl')
@@ -50,6 +68,13 @@ if (/^go(?:\\.exe)?$/.test(path.basename(process.execPath)) || process.argv[1] =
     return {...r, calls:fs.readFileSync(log,'utf8').trim().split('\n').filter(Boolean).map(JSON.parse)}
   }
   const parts = ['m/split@1/2','m/split@2/2']
+  for (const [local, expected] of [['true', '32m'], ['false', '8m'], ['', '8m']]) {
+    const result = run(['m/a', 'm/split@1/2', 'm/desktop'], ['-timeout', '8m'], { LOCAL_CI_RUNNER: local })
+    assert.equal(result.status, 0, result.stderr)
+    for (const call of result.calls.filter(a => !a.includes('-list'))) {
+      assert.equal(call[call.indexOf('-timeout') + 1], expected, 'final go test command uses effective timeout')
+    }
+  }
   let r = run(['m/a','m/b',...parts],['-count=1','-tags','special','-skip','TestD','-json'],{},true)
   assert.equal(r.status,0,r.stderr)
   const tests = r.calls.filter(a=>!a.includes('-list'))

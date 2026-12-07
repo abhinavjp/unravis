@@ -1,0 +1,134 @@
+{
+  "schema": 1,
+  "item": "connect-tour-restore-p1",
+  "title": "Restore the first-visit Connect step on opening a status pop-up (dropped in c90f82e0); Connect specs follow the rebuilt modal",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-07T16:18:54.133Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-07T16:18:54.133Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-07T16:18:54.133Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-07T16:18:54.133Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-07T16:18:54.133Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:cc14713"
+          ],
+          "rev": "cc14713f4fdf5013fc04a70481aca048710b9a8f",
+          "at": "2026-12-07T16:18:54.828Z",
+          "note": "recorded by tools/ci/prepush.sh"
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:cc14713"
+          ],
+          "rev": "cc14713f4fdf5013fc04a70481aca048710b9a8f",
+          "at": "2026-12-07T16:19:05.296Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs"
+        }
+      ],
+      "updatedAt": "2026-12-07T16:19:05.296Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-07T16:18:54.133Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-07T16:18:54.133Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-07T16:18:54.133Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Restore the first-visit Connect step on opening a status pop-up (dropped in c90f82e0); Connect specs follow the rebuilt modal"
+    },
+    {
+      "at": "2026-12-07T16:18:54.133Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-07T16:18:54.133Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-07T16:18:54.133Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-07T16:18:54.133Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-07T16:18:54.133Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-07T16:18:54.133Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/connect-tour-restore-p1\",\"thread\":null,\"backlog\":[]}"
+    },
+    {
+      "at": "2026-12-07T16:18:54.828Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-07T16:19:05.296Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/connect-tour-restore-p1",
+    "thread": null,
+    "backlog": []
+  }
+}
