@@ -1,4 +1,4 @@
-import { recorderMore } from '../support/bbStatus';
+import { openChartsFromRow } from '../support/bbStatus';
 // BL-429: a hidden page does no polling, a visible page picks up at once, and the update presence signal is unchanged.
 //   IDLE-01  Download progress poll (one a second): runs while visible, sends nothing while hidden, one read at once on show.
 //   IDLE-02  Update status read (every ten minutes): none while hidden, one at once on show once the interval has passed.
@@ -129,8 +129,7 @@ test('IDLE-05: a chart does not redraw for a size change while hidden, and has t
   await installIdleProbe(page);
   await page.goto('about:blank');
   await page.goto(demo.base + '/#t=' + demo.token);
-  const more = await recorderMore(page, 'web-a');
-  await more.locator('[data-recorder-tool="charts"]').click();
+  await openChartsFromRow(page, 'web-a');
   const canvas = page.locator('dialog.bbc[open] canvas').first();
   await expect(canvas).toBeVisible();
   const width = () => canvas.evaluate((c) => (c as HTMLCanvasElement).width);

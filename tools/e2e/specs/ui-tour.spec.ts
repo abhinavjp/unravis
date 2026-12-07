@@ -41,7 +41,7 @@ async function openDrawer(page: Page, name = /^Open status: /) {
 async function openCharts(page: Page, name = 'web-a') {
   const drawer = await openDrawer(page);
   await drawer.getByRole('button', { name: 'Open status: ' + name, exact: true }).click();
-  await page.getByRole('button', { name: 'Open charts' }).first().click();
+  await page.locator('dialog.bb-status-pop[open]').getByRole('button', { name: 'Open charts' }).click();
   await expect(charts(page).locator('canvas').first()).toBeVisible();
   return charts(page);
 }
@@ -620,7 +620,7 @@ for (const vp of VIEWPORTS) {
     });
     const drawer = await openDrawer(page);
     await drawer.getByRole('button', { name: 'Open status: web-a', exact: true }).click();
-    await page.getByRole('button', { name: 'Open charts' }).first().click();
+    await page.locator('dialog.bb-status-pop[open]').getByRole('button', { name: 'Open charts' }).click();
     const box = charts(page);
     const alert = box.getByRole('alert');
     await expect(alert).toContainText('The recording share did not answer. Check that the share is reachable, then press Try again.');
@@ -680,7 +680,7 @@ for (const vp of VIEWPORTS) {
     await page.reload();
     const drawer = await openDrawer(page, /^Open status: web-a/);
     await drawer.getByRole('button', { name: 'Open status: ' + LONG_NAME, exact: true }).click();
-    await page.getByRole('button', { name: 'Open charts' }).first().click();
+    await page.locator('dialog.bb-status-pop[open]').getByRole('button', { name: 'Open charts' }).click();
     const box = charts(page);
     await expect(box.locator('canvas').first()).toBeVisible();
     await openHappened(page, box);
