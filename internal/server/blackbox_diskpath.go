@@ -110,13 +110,14 @@ func (t *bbPathTests) check(path string, now time.Time) bbPathCheck {
 		t.items[key] = it
 	}
 	it.inflight = true
-	go t.run(key, it, path)
+	reader := bbPathReader
+	go t.run(key, it, path, reader)
 	return waiting
 }
 
 // run is the one outstanding read of a path. It has no timeout.
-func (t *bbPathTests) run(key string, it *bbPathItem, path string) {
-	info, err := bbPathReader.Read(path)
+func (t *bbPathTests) run(key string, it *bbPathItem, path string, reader blackbox.ShareReader) {
+	info, err := reader.Read(path)
 	at := time.Now().UTC()
 	res := bbPathCheck{Path: path, Type: bbPathKind(path), State: bbPathWaiting}
 	switch {
