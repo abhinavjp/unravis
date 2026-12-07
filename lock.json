@@ -1,24 +1,24 @@
 {
   "v": 1,
-  "state": "held",
+  "state": "free",
   "id": "cd5c996bf144413b8d9846189aedabb6",
   "host": "9f484c6ac779",
   "pid": 32308,
   "requester": "unravis-pc-session",
   "started": "2026-12-07T10:27:13.0062344Z",
-  "heartbeat": "2026-12-07T10:27:38.7922505Z",
+  "heartbeat": "2026-12-07T10:29:41.9485147Z",
   "channel": "rc",
   "version": "0.1.0-rc.81",
-  "stage": "Preflight",
+  "stage": "idle",
   "commit": "220f081a3c33026ff5ac52201563cf3852afef2d",
-  "holdMerges": true,
+  "holdMerges": false,
   "lease_minutes": 180,
   "reason": "",
   "last": {
-    "requester": "unravis-pc-session",
-    "version": "",
-    "reason": "",
-    "at": "2026-12-07T10:26:56.8911905Z",
-    "outcome": "check-only"
+    "reason": "Click matrix is not green. Make the Blackbox click-matrix specs pass (every control clicked, each lead to the right place), then run this again: 1. Click matrix (BBMX-1): tools/e2e/specs/bb-click-matrix-this-pc.spec.ts failed. A release is refused while the click matrix is not green.",
+    "outcome": "stopped",
+    "at": "2026-12-07T10:29:41.4544513Z",
+    "version": "0.1.0-rc.81",
+    "requester": "unravis-pc-session"
   }
 }
