@@ -11,7 +11,7 @@ import { captureBatch } from './gate/capture.mjs';
 import { crawlKey, enumerate } from './gate/enumerate.mjs';
 import { summarizeDeviations } from './gate/deviations.mjs';
 import { planCaptures } from './gate/coverage.mjs';
-import { affectedScreens, carryVerdicts, changedSince, evaluateBaseline, gateCodeHash, gitState, reusedVerdicts, reusePlan, seedVerdicts, takeReused } from './gate/incremental.mjs';
+import { affectedScreens, carryVerdicts, changedSince, evaluateBaseline, evaluateCarryBaseline, gateCodeHash, gitState, reusedVerdicts, reusePlan, seedVerdicts, takeReused } from './gate/incremental.mjs';
 import { printSummary, writeReports, writeSheets } from './gate/report.mjs';
 import { baseline, chromium, forEachConcurrent, imageDependencies, parallelism, readJson, root, sha256, themes, verdictKey, viewports, writeJson } from './gate/runtime.mjs';
 import { loadVerdicts, mergeVerdicts, readiness, sheetCandidates, verifyImages } from './gate/verdicts.mjs';
@@ -197,6 +197,9 @@ export async function run(opt, suppliedGate) {
   const codeHash = await gateCodeHash(gate.slug, gate);
   Object.assign(report, { builtCommit: current.commit, builtDirty: current.dirty === null ? true : current.dirty.length > 0, gateCodeHash: codeHash });
   let reuse = null;
+  // Where reviewed verdicts may be carried from. It is the reuse baseline when there is one, or else a looser, clean baseline (see
+  // evaluateCarryBaseline); a carry never skips a recapture.
+  let carry = null;
   report.incremental = { used: false, reason: opt.baseline ? '' : 'no --baseline' };
   if (opt.baseline) {
     const baselineDirectory = path.resolve(opt.baseline);
@@ -204,6 +207,13 @@ export async function run(opt, suppliedGate) {
     const prior = { report: await readJson(path.join(baselineDirectory, 'report.json')).catch(orNull),
       verdicts: await readJson(path.join(baselineDirectory, 'verdicts.json')).catch(orNull) };
     const verdict = evaluateBaseline({ ...prior, slug: gate.slug, protoSha256, gateCodeHash: codeHash });
+    const carryVerdict = evaluateCarryBaseline({ ...prior, slug: gate.slug, protoSha256 });
+    if (carryVerdict.ok) {
+      carry = { ...prior, directory: baselineDirectory };
+    }
+    const carryInfo = carryVerdict.ok
+      ? { baseline: baselineDirectory, gateCodeChanged: prior.report.gateCodeHash !== codeHash, baselineBuiltDirty: prior.report.builtDirty !== false }
+      : { baseline: baselineDirectory, reason: carryVerdict.reason };
     if (!verdict.ok) {
       report.incremental.reason = 'baseline ignored: ' + verdict.reason;
     } else {
@@ -213,7 +223,9 @@ export async function run(opt, suppliedGate) {
       report.incremental = { used: true, baseline: baselineDirectory, baselineCommit: prior.report.builtCommit, changedFiles: changed?.length ?? null,
         full: plan.full, prefixes: plan.prefixes, reasons: plan.reasons };
     }
-    console.log('Incremental: ' + (reuse ? (reuse.plan.full ? 'full recapture (' + (reuse.plan.reasons[0] ?? '') + ')' : 'screens ' + (JSON.stringify(reuse.plan.prefixes))) : report.incremental.reason));
+    report.incremental.carry = carryInfo;
+    console.log('Incremental: ' + (reuse ? (reuse.plan.full ? 'full recapture (' + (reuse.plan.reasons[0] ?? '') + ')' : 'screens ' + (JSON.stringify(reuse.plan.prefixes))) : report.incremental.reason +
+      (carry ? '; reviewed verdicts may still be carried onto unchanged pairs' : '')));
   }
   const cacheBase = opt.cache ? path.resolve(opt.cache) : suppliedGate ? null : defaultCacheDir(gate.slug);
   // The fixture list is part of the key: a narrowed run crawls a different set of states.
@@ -312,19 +324,26 @@ export async function run(opt, suppliedGate) {
     // and the pair differs by noise at most. Everything else stays empty for a person to read.
     let seeds = [];
     let images;
-    if (reuse) {
+    const source = reuse ?? carry;
+    if (source) {
       images = await imageDependencies();
-      const { carried, stats: carriedStats } = await carryVerdicts({ states: report.states, baselineStates: reuse.report.states,
-        baselineVerdicts: reuse.verdicts, baselineDirectory: reuse.directory, directory, decode: (buffer) => images.PNG.sync.read(buffer) });
-      seeds = [reusedVerdicts(report.states, reuse.verdicts), carried];
+      const gateCodeChanged = source.report.gateCodeHash !== codeHash;
+      const { carried, stats: carriedStats } = await carryVerdicts({ states: report.states, baselineStates: source.report.states,
+        baselineVerdicts: source.verdicts, baselineDirectory: source.directory, directory, decode: (buffer) => images.PNG.sync.read(buffer), gateCodeChanged });
+      seeds = [...(reuse ? [reusedVerdicts(report.states, reuse.verdicts)] : []), carried];
       report.incremental.carried = carriedStats;
+      Object.assign(report.incremental.carry, { exact: carriedStats.exact, noise: carriedStats.noise });
       console.log('Reused ' + report.summary.reused + ' states, recaptured ' + report.summary.recaptured + ', carried verdicts ' + JSON.stringify(carriedStats));
+      if (!reuse) {
+        console.log('Carried reviewed verdicts from ' + source.directory + ': ' + carriedStats.exact + ' exactly, ' + carriedStats.noise + ' as pixel noise' +
+          (gateCodeChanged ? '; the gate code differs from the baseline, so every state was recaptured and checked again by the current code' : '') + '. States not carried need a verdict in delta.html.');
+      }
     }
     const reportStart = performance.now();
     const verdicts = mergeVerdicts(seedVerdicts(await loadVerdicts(verdictFile), ...seeds), report.states);
     report.cache.stateHits = stats.cache.hit;
     report.cache.stateMisses = stats.cache.miss;
-    report.sheets = await writeSheets(directory, report, reuse && { verdicts, baseline: { report: reuse.report, directory: reuse.directory }, images });
+    report.sheets = await writeSheets(directory, report, source && { verdicts, baseline: { report: source.report, directory: source.directory }, images });
     await writeJson(verdictFile, verdicts);
     // Capture and diff are lane seconds summed over parallel lanes; reuse copying counts as built-side work.
     Object.assign(timing, { captureProtoS: seconds(stats.protoMs), captureBuiltS: seconds(stats.builtMs + reuseMs), diffS: seconds(stats.diffMs + reportStart - diffStart),
