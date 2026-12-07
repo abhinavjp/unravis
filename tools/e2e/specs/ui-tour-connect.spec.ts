@@ -72,7 +72,7 @@ const tourOf = (page: Page) => page.locator('section.tour-pop[role="dialog"]');
 const countOf = (tour: Locator) => tour.getByText(/^\d+ of \d+$/);
 
 async function openDrawer(page: Page): Promise<Locator> {
-  const drawer = page.getByRole('dialog', { name: 'Blackbox' });
+  const drawer = page.getByRole('dialog', { name: 'Blackbox', exact: true });
   if (!(await drawer.isVisible())) {
     const button = page.getByRole('button', { name: 'Blackbox', exact: true });
     if (await button.isVisible()) await button.click();
@@ -81,22 +81,35 @@ async function openDrawer(page: Page): Promise<Locator> {
       await page.getByRole('menuitem', { name: 'Blackbox', exact: true }).click();
     }
   }
-  await expect(drawer.getByRole('button', { name: 'Open status: ' + NAME })).toBeVisible();
+  await expect(drawer.getByRole('button', { name: 'Open status: ' + NAME, exact: true })).toBeVisible();
   return drawer;
 }
 
 /** Opens the status pop-up of this PC from the list, the way a person does. */
+const statusOf = (page: Page) => page.getByRole('dialog', { name: NAME + ' This PC', exact: true });
+
 async function openStatus(page: Page): Promise<Locator> {
   const drawer = await openDrawer(page);
-  await drawer.getByRole('button', { name: 'Open status: ' + NAME }).click();
-  const region = drawer.getByRole('region', { name: NAME });
-  await expect(region).toBeVisible();
-  return region;
+  await drawer.getByRole('button', { name: 'Open status: ' + NAME, exact: true }).click();
+  const status = statusOf(page);
+  await expect(status).toBeVisible();
+  return status;
 }
 
 async function closeStatus(page: Page) {
-  await page.keyboard.press('Escape');
-  await expect(page.locator('dialog[open]')).toHaveCount(0);
+  await statusOf(page).getByRole('button', { name: 'Close', exact: true }).last().click();
+  await expect(statusOf(page)).toHaveCount(0);
+  await expect(page.getByRole('dialog', { name: 'Blackbox', exact: true })).toBeVisible();
+}
+
+async function recorderMore(page: Page) {
+  const drawer = await openDrawer(page);
+  const row = drawer.getByRole('listitem').filter({
+    has: page.getByRole('button', { name: 'Open status: ' + NAME, exact: true })
+  });
+  const more = row.getByText('More about this recorder', { exact: true });
+  if (!(await more.evaluate((summary) => (summary.parentElement as HTMLDetailsElement).open))) await more.click();
+  return row;
 }
 
 /** A fresh page for one width: nothing remembered, the state of the scenario, the Blackbox loaded. */
@@ -133,21 +146,21 @@ test('UIT-CTOUR-01: opening the status of a server whose Redis needs access star
   await mockThisPc(page, api, { ...STATE.redisNeeds, ...STATE.mongoOk });
   for (const vp of VPS) {
     await fresh(page, vp);
-    const region = await openStatus(page);
+    const status = await openStatus(page);
     const tour = tourOf(page);
     await expect(tour).toBeVisible();
     await expect(countOf(tour)).toHaveText('1 of 1');
     await expect(tour.getByRole('heading', { name: CONNECT_REDIS.title })).toBeVisible();
     await expect(tour.locator('p:not(.tour-sr)', { hasText: CONNECT_REDIS.body })).toBeVisible();
     await expect(tour.getByRole('button', { name: 'Done' })).toBeVisible();
-    await expectRingOver(page, region.locator('[data-card-action="redis"]'));
+    await expectRingOver(page, status.locator('[data-tour="connect-access"]'));
     await shot(page, 'ctour-01-redis-connect');
     expect(await connectMemory(page), 'nothing is remembered until it is finished').toEqual({});
 
     await tour.getByRole('button', { name: 'Done' }).click();
     await expect(tour).toHaveCount(0);
-    // Focus goes back to the status pop-up's tutorial button (the tour was not started from a button).
-    await expect(region.locator('.bbs-tutorial button')).toBeFocused();
+    // An automatic tour returns focus to the status overview heading.
+    await expect(status.getByRole('heading', { level: 3 })).toBeFocused();
     const seen = await connectMemory(page);
     expect(Object.keys(seen), 'one record, for this server').toHaveLength(1);
     expect(Object.values(seen)[0]).toMatch(/^\d{4}-\d{2}-\d{2}T/);
@@ -169,12 +182,12 @@ test('UIT-CTOUR-02: Esc closes the Connect step for later: nothing is remembered
   await mockThisPc(page, api, { ...STATE.redisNeeds, ...STATE.mongoOk });
   for (const vp of VPS) {
     await fresh(page, vp);
-    const region = await openStatus(page);
+    const status = await openStatus(page);
     await expect(tourOf(page)).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(tourOf(page)).toHaveCount(0);
-    await expect(region, 'Esc closed the tour and nothing behind it').toBeVisible();
-    await expect(region.locator('.bbs-tutorial button')).toBeFocused();
+    await expect(status, 'Esc closed the tour and nothing behind it').toBeVisible();
+    await expect(status.getByRole('heading', { level: 3 })).toBeFocused();
     expect(await connectMemory(page)).toEqual({});
     await closeStatus(page);
     await openStatus(page);
@@ -183,29 +196,33 @@ test('UIT-CTOUR-02: Esc closes the Connect step for later: nothing is remembered
   }
 });
 
-test('UIT-CTOUR-03: the status pop-up button replays only the Connect step, even after it was seen, and focus returns to that button', async ({ page, api }) => {
+test('UIT-CTOUR-03: the recorder tutorial button replays only the Connect step, even after it was seen, and regains focus', async ({ page, api }) => {
   await mockThisPc(page, api, { ...STATE.redisNeeds, ...STATE.mongoOk });
   for (const vp of VPS) {
     await fresh(page, vp);
-    const region = await openStatus(page);
+    const launcher = (await recorderMore(page)).getByRole('button', { name: 'Start the tutorial', exact: true });
+    const status = statusOf(page);
+    await launcher.click();
     await tourOf(page).getByRole('button', { name: 'Done' }).click();
     await expect(tourOf(page)).toHaveCount(0);
+    expect(Object.keys(await connectMemory(page))).toHaveLength(1);
 
-    const launcher = region.getByRole('button', { name: 'Start the tutorial' });
     await launcher.click();
     const tour = tourOf(page);
     await expect(tour).toBeVisible();
     await expect(countOf(tour)).toHaveText('1 of 1');
     await expect(tour.getByRole('heading', { name: CONNECT_REDIS.title })).toBeVisible();
-    await expect(region, 'the status pop-up stays open').toBeVisible();
+    await expect(status.getByRole('heading', { name: 'Redis', exact: true })).toBeVisible();
     await tour.getByRole('button', { name: 'Done' }).click();
     await expect(tour).toHaveCount(0);
+    await expect(status).toHaveCount(0);
     await expect(launcher).toBeFocused();
 
     await launcher.click();
     await expect(tourOf(page)).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(tourOf(page)).toHaveCount(0);
+    await expect(status).toHaveCount(0);
     await expect(launcher, 'focus returns to the launcher after Esc too').toBeFocused();
   }
 });
@@ -214,24 +231,25 @@ test('UIT-CTOUR-04: when MongoDB needs access and Redis is fine, the step is wor
   await mockThisPc(page, api, { ...STATE.redisOk, ...STATE.mongoNeeds });
   for (const vp of VPS) {
     await fresh(page, vp);
-    const region = await openStatus(page);
+    const status = await openStatus(page);
     const tour = tourOf(page);
     await expect(tour.getByRole('heading', { name: 'Connect MongoDB' })).toBeVisible();
     await expect(tour.getByText(/^MongoDB was found on this server and the recorder cannot read it yet\. Press Connect\.$/)).toBeVisible();
-    await expectRingOver(page, region.locator('[data-card-action="mongo"]'));
+    await expectRingOver(page, status.locator('[data-tour="connect-access"]'));
     await shot(page, 'ctour-04-mongo-connect');
   }
 });
 
-test('UIT-CTOUR-05: nothing needs action: no step by itself, and the status pop-up button runs the full tour as before', async ({ page, api }) => {
+test('UIT-CTOUR-05: nothing needs action: no step by itself, and the recorder tutorial button runs the full tour', async ({ page, api }) => {
   await mockThisPc(page, api, { ...STATE.redisOk, ...STATE.mongoOk });
   for (const vp of VPS) {
     await fresh(page, vp);
-    const region = await openStatus(page);
+    await openStatus(page);
     await page.waitForTimeout(500);
     await expect(tourOf(page), 'no tour by itself').toHaveCount(0);
     expect(await connectMemory(page)).toEqual({});
-    await region.getByRole('button', { name: 'Start the tutorial' }).click();
+    await closeStatus(page);
+    await (await recorderMore(page)).getByRole('button', { name: 'Start the tutorial', exact: true }).click();
     const tour = tourOf(page);
     await expect(tour).toBeVisible();
     const total = Number(((await countOf(tour).textContent()) ?? '').match(/of (\d+)/)![1]);
@@ -276,13 +294,15 @@ test('UIT-CTOUR-07: a Connect step is not started over the Redis pop-up, and no 
   await mockThisPc(page, api, { ...STATE.redisNeeds, ...STATE.mongoOk });
   for (const vp of VPS) {
     await fresh(page, vp);
-    const region = await openStatus(page);
+    const row = await recorderMore(page);
+    await row.getByRole('button', { name: 'Start the tutorial', exact: true }).click();
     await expect(tourOf(page)).toBeVisible();
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(wide, 'the page scrolls sideways').toBeLessThanOrEqual(0);
     await page.keyboard.press('Escape');
     await expect(tourOf(page)).toHaveCount(0);
-    await region.locator('[data-card-action="redis"]').click();
+    await expect(statusOf(page)).toHaveCount(0);
+    await row.getByRole('button', { name: 'Connect', exact: true }).click();
     await expect(page.getByRole('dialog', { name: 'Connect Redis to the recorder', exact: true })).toBeVisible();
     await page.waitForTimeout(400);
     await expect(tourOf(page), 'no tour over the Connect pop-up').toHaveCount(0);
