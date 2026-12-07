@@ -214,6 +214,11 @@ jobs:
         working-directory: web
         run: npm ci
 
+      - name: Scripts - syntax guard and mutant self-test
+        run: |
+          node tools/ci/check-script-syntax.mjs
+          node tools/ci/test-check-script-syntax.mjs
+
       - name: Web - type check
         if: ${{ !cancelled() }}
         working-directory: web

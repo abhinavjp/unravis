@@ -525,7 +525,6 @@ jobs:
           node tools/ci/web-scope.mjs --base HEAD^1 --head HEAD
 
       - name: Set up Node
-        if: ${{ steps.scope.outputs.web == 'true' }}
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '22.23.5'
@@ -533,9 +532,13 @@ jobs:
           cache-dependency-path: web/package-lock.json
 
       - name: Web - install
-        if: ${{ steps.scope.outputs.web == 'true' }}
         working-directory: web
         run: npm ci
+
+      - name: Scripts - syntax guard and mutant self-test
+        run: |
+          node tools/ci/check-script-syntax.mjs
+          node tools/ci/test-check-script-syntax.mjs
 
       - name: Web - type check
         if: ${{ steps.scope.outputs.web == 'true' && !cancelled() }}
