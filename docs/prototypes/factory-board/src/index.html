@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Factory board</title>
+<link rel="icon" id="fav" href="data:,">
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="board.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">Factory board prototype</div>
+  <div class="meta">
+    <span id="asof"></span>
+    <span class="sep" aria-hidden="true">·</span>
+    <span id="usage"></span>
+    <button type="button" class="btn ask" id="free-ask" aria-haspopup="dialog"><span id="free-ask-ic"></span>Ask Claude</button>
+    <details class="help" id="help">
+      <summary aria-label="How to read this page"><span class="q">?</span></summary>
+      <div class="pop" role="dialog" aria-label="How to read this page">
+        <p class="pop-h">Who does what</p>
+        <ul id="legend-who"></ul>
+        <p class="pop-h">How a button reaches Claude</p>
+        <ol id="legend-flow"></ol>
+        <p class="pop-h">Request states</p>
+        <ul id="legend-states"></ul>
+        <p class="pop-h">Stage dots, left to right</p>
+        <ol id="legend-stages"></ol>
+        <p class="pop-h">Dot shapes</p>
+        <ul id="legend-dots"></ul>
+        <p class="pop-h">Words</p>
+        <ul id="legend-words"><li><b>PR</b><span>A proposed change waiting to be merged.</span></li><li><b>CI</b><span>The automatic test run on GitHub.</span></li><li><b>Pre-push</b><span>The tests run on this PC before code is sent.</span></li><li><b>Hub job</b><span>A task handed to a helper AI on a shared machine.</span></li><li><b>Watchdog</b><span>Checks every 10 min for stuck sessions on this PC.</span></li></ul>
+      </div>
+    </details>
+  </div>
+</header>
+
+<main>
+  <section class="verdict" id="verdict" aria-live="polite"></section>
+
+  <section class="lanes" aria-label="Who is doing what">
+    <section class="lane you" aria-labelledby="l-you"><div class="lh" id="lh-you"></div><div class="lb" id="lb-you"></div></section>
+    <section class="lane claude" aria-labelledby="l-claude"><div class="lh" id="lh-claude"></div><div class="lb" id="lb-claude"></div></section>
+    <section class="lane now" aria-labelledby="l-now"><div class="lh" id="lh-now"></div><div class="lb" id="lb-now"></div></section>
+  </section>
+
+  <section class="detail-area" aria-label="Details">
+    <div class="tabs" role="tablist" aria-label="Details">
+      <button type="button" role="tab" id="t-items" aria-controls="p-items" aria-selected="true">Work items</button>
+      <button type="button" role="tab" id="t-health" aria-controls="p-health" aria-selected="false" tabindex="-1">Health</button>
+      <button type="button" role="tab" id="t-hand" aria-controls="p-hand" aria-selected="false" tabindex="-1">Tool or by hand</button>
+    </div>
+    <div role="tabpanel" id="p-items" aria-labelledby="t-items">
+      <ol class="stagebar" id="stagebar" aria-label="Items per stage"></ol>
+      <div id="groups"></div>
+    </div>
+    <div role="tabpanel" id="p-health" aria-labelledby="t-health" hidden>
+      <div class="health">
+        <div><h2>Speed</h2><div id="speed"></div></div>
+        <div class="side">
+          <details id="d-run"><summary></summary><div class="body" id="b-run"></div></details>
+          <details id="d-pr"><summary></summary><div class="body" id="b-pr"></div></details>
+          <details id="d-hub"><summary></summary><div class="body" id="b-hub"></div></details>
+          <details id="d-dog"><summary></summary><div class="body" id="b-dog"></div></details>
+        </div>
+      </div>
+    </div>
+    <div role="tabpanel" id="p-hand" aria-labelledby="t-hand" hidden><div id="hand"></div></div>
+  </section>
+</main>
+
+<aside class="drawer" id="drawer" role="dialog" aria-modal="false" aria-labelledby="dr-title" hidden tabindex="-1"></aside>
+
+<script src="app.js"></script>
+</body>
+</html>
