@@ -31,8 +31,29 @@
     },
     "implement": {
       "status": "active",
-      "gates": [],
-      "updatedAt": "2026-12-07T00:45:24.227Z"
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:2a98106"
+          ],
+          "rev": "2a9810650b18bac74d8bba7b3d54ac6fe3472bd9",
+          "at": "2026-12-07T00:45:25.481Z",
+          "note": "recorded by tools/ci/prepush.sh"
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:2a98106"
+          ],
+          "rev": "2a9810650b18bac74d8bba7b3d54ac6fe3472bd9",
+          "at": "2026-12-07T00:45:40.218Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs"
+        }
+      ],
+      "updatedAt": "2026-12-07T00:45:40.218Z"
     },
     "review": {
       "status": "pending",
@@ -90,6 +111,18 @@
       "event": "linked",
       "stage": "implement",
       "detail": "{\"pr\":null,\"branch\":\"claude/fix-bbpath-reader-race\",\"thread\":null,\"backlog\":[]}"
+    },
+    {
+      "at": "2026-12-07T00:45:25.481Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-07T00:45:40.218Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
     }
   ],
   "links": {
