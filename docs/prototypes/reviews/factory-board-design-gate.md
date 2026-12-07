@@ -68,3 +68,7 @@ Impeccable read-through: flat rows and rules, no card grid, no hero-metric tile,
 AI Slop Detector: P0 none, P1 none. No invented numbers: each comes from the snapshot or evidence.json, unmeasurable ones read "unknown" with a reason. No invented trend (single snapshot, said so). Scenario overlays are labelled "Preview, not happening now."
 UX-CHECKLIST self-check: where am I (zone names), what happened (verdict), what next (buttons on every desk row), 5-second scan (verdict and four vitals), at most 7 rows per zone with "All n", states for every scenario in SPEC 6.4.
 Open: none before the goldfish round.
+
+### Run 5 after goldfish round 1 and SPEC rev 2
+
+Precheck: 0 FAIL, 46 clicks none dead, first screen 120 words. Contrast own script: 0 violations (all previews, all tabs, panels). Fixes and triage: `factory-board-v3-r1.md`. Impeccable and AI Slop read-through unchanged; the new "what you can do" lines under a degraded verdict are plain text with one filled button each; the pause icon replaces a green tick so no colour contradicts a word. Round 2 follows (trigger fired).
