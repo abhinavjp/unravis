@@ -200,7 +200,7 @@ jobs:
 
 func TestFailFastConfigAndBodyStepOrder(t *testing.T) {
 	root := filepath.Join("..", "..")
-	b, err := os.ReadFile(filepath.Join(root, ".github", "local-ci.yml"))
+	b, err := os.ReadFile(filepath.Join(root, ".github", "local-ci.yml")) //nolint:gosec // a test reading the repo's own local-ci.yml
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -213,7 +213,7 @@ func TestFailFastConfigAndBodyStepOrder(t *testing.T) {
 			t.Fatalf("missing quick check override: %v", key)
 		}
 	}
-	b, err = os.ReadFile(filepath.Join(root, ".github", "workflows", "fast-gate.yml"))
+	b, err = os.ReadFile(filepath.Join(root, ".github", "workflows", "fast-gate.yml")) //nolint:gosec // a test reading the repo's own workflow
 	if err != nil {
 		t.Fatal(err)
 	}
