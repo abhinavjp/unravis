@@ -283,6 +283,85 @@ jobs:
 	}
 }
 
+func TestLocalDeadline(t *testing.T) {
+	for _, tc := range []struct {
+		minutes int
+		want    time.Duration
+	}{
+		{5, 30 * time.Minute},
+		{12, 48 * time.Minute},
+		{14, 56 * time.Minute},
+		{20, 80 * time.Minute},
+		{0, 360 * time.Minute},
+	} {
+		if got := localDeadline(tc.minutes); got != tc.want {
+			t.Errorf("localDeadline(%d) = %v, want %v", tc.minutes, got, tc.want)
+		}
+	}
+}
+
+func TestLocalDeadlineDescription(t *testing.T) {
+	for _, tc := range []struct {
+		minutes int
+		kind    string
+		want    string
+	}{
+		{5, "job", "30 minutes (job limit: 4 x the workflow's 5 minute limit, with a 30 minute floor)"},
+		{12, "step", "48 minutes (step limit: 4 x the workflow's 12 minute limit)"},
+		{0, "job", "360 minutes (default job limit)"},
+	} {
+		if got := localDeadlineDescription(tc.minutes, tc.kind); got != tc.want {
+			t.Errorf("localDeadlineDescription(%d, %q) = %q, want %q", tc.minutes, tc.kind, got, tc.want)
+		}
+	}
+}
+
+func TestFailedStepLinePreservesOtherReasons(t *testing.T) {
+	log := filepath.Join(t.TempDir(), "step.log")
+	if err := os.WriteFile(log, []byte("first line\nlast line\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		err  string
+		want string
+	}{
+		{"", ": last line"},
+		{"exit status 1", ": last line"},
+		{"timed out after 30 minutes (job limit)", ": timed out after 30 minutes (job limit)"},
+	} {
+		if got := failedStepLine(StepResult{LogFile: log, Err: tc.err}); got != tc.want {
+			t.Errorf("failedStepLine(%q) = %q, want %q", tc.err, got, tc.want)
+		}
+	}
+}
+
+func assertTimeoutReason(t *testing.T, h *harness, res *RunResult) {
+	t.Helper()
+	if res.Conclusion != "failure" || !strings.Contains(res.FailureReason, "timed out after ") {
+		t.Fatalf("timeout failure reason: %+v", res)
+	}
+	if reason := failureReason(&RunResult{Jobs: res.Jobs}); reason != res.FailureReason {
+		t.Fatalf("status reason = %q, want %q", reason, res.FailureReason)
+	}
+	if !strings.Contains(h.logText(), "timed out after ") {
+		t.Fatalf("summary lacks timeout reason: %s", h.logText())
+	}
+	if err := WriteRunRecord(h.state, res); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(filepath.Join(h.state, "run.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stored RunResult
+	if err := json.Unmarshal(b, &stored); err != nil {
+		t.Fatal(err)
+	}
+	if stored.FailureReason != res.FailureReason {
+		t.Fatalf("stored failure_reason = %q, want %q", stored.FailureReason, res.FailureReason)
+	}
+}
+
 func TestTimeoutKillsProcessTree(t *testing.T) {
 	needBash(t)
 	h := newHarness(t, `
@@ -293,13 +372,22 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - run: |
+      - name: Checks that always run
+        timeout-minutes: 5
+        run: |
+          echo 'fast-scope tests ok'
           sleep 30 &
           sleep 30
       - if: always()
         run: echo cleanup-ran
 `)
 	h.opts.stepTimeoutOverride = time.Second
+	var failedStep string
+	h.opts.Progress = func(e RunEvent) {
+		if e.Kind == EventJobEnd {
+			failedStep = e.FailedStep
+		}
+	}
 	start := time.Now()
 	res := h.run()
 	if el := time.Since(start); el > 2500*time.Millisecond+time.Second {
@@ -311,6 +399,16 @@ jobs:
 	}
 	if j.Steps[1].Conclusion != "success" {
 		t.Fatalf("always() step: %+v", j.Steps[1])
+	}
+	assertTimeoutReason(t, h, res)
+	if want := "job t, step 1 Checks that always run: timed out after 1s (step limit)"; res.FailureReason != want {
+		t.Fatalf("failure reason = %q, want %q", res.FailureReason, want)
+	}
+	if !strings.Contains(failedStep, "timed out after 1s (step limit)") {
+		t.Fatalf("per-job status reason = %q", failedStep)
+	}
+	if got := stepLog(t, j.Steps[0]); !strings.Contains(got, "fast-scope tests ok") {
+		t.Fatalf("expected misleading last log line, got %q", got)
 	}
 }
 
@@ -949,7 +1047,7 @@ jobs:
     steps:
       - run: sleep 1
       - run: sleep 1
-      - run: sleep 1
+      - run: echo 'fast-scope tests ok'; sleep 1
       - run: echo never
 `)
 	h.opts.jobTimeoutOverride = 2500 * time.Millisecond
@@ -973,6 +1071,10 @@ jobs:
 	}
 	if last := j.Steps[len(j.Steps)-1]; last.Conclusion == "success" {
 		t.Fatalf("no step may run to success after the deadline: %+v", last)
+	}
+	assertTimeoutReason(t, h, res)
+	if !strings.Contains(res.FailureReason, "timed out after 2.5s (job limit)") {
+		t.Fatalf("failure reason = %q", res.FailureReason)
 	}
 }
 
