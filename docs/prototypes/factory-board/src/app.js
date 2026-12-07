@@ -17,6 +17,7 @@ const GATE_LABEL = {
   prepush: 'tests before push', 'merge-sentinel': 'code review', 'ci-green': 'CI green',
 };
 const gateText = (g) => GATE_LABEL[g] ?? g;
+const GATE_KIND = { 'goal-recorded': 'attested', 'goldfish-review': 'attested', 'fidelity-gate': 'observed', 'owner-approved': 'owner', 'decisions-recorded': 'observed', 'spec-complete': 'attested', 'plan-complete': 'attested', 'packets-verified': 'observed', prepush: 'observed', 'merge-sentinel': 'attested', 'ci-green': 'observed' };
 const FACTORY = 'node tools/factory/factory.mjs';
 const SYNC = 'node tools/factory/sync.mjs';
 
@@ -73,7 +74,7 @@ const dotSvg = (k, size = 12) => {
 const dotKind = (st) => (st === 'passed' ? 'passed' : st === 'active' ? 'active' : st === 'skipped' || st === 'not-needed' ? 'skipped' : 'pending');
 const STATUS = {
   waiting: { word: 'Waiting for usage', ic: 'pause', col: 'var(--amber)', help: 'Your Claude limit is nearly used up. It starts by itself after the reset.' },
-  queued: { word: 'Queued', ic: 'idle', col: 'var(--muted)', help: 'Saved and waiting for a free Claude session on this PC.' },
+  queued: { word: 'Queued', ic: 'idle', col: 'var(--muted)', help: 'Saved and waiting for a free Claude session.' },
   working: { word: 'Working', ic: 'run', col: 'var(--blue)', help: 'Claude is on it now.' },
   needs: { word: 'Needs you', ic: 'need', col: 'var(--amber)', help: 'Claude stopped and asks you something.' },
   done: { word: 'Done', ic: 'ok', col: 'var(--green)', help: 'Claude finished. Check what it did.' },
@@ -81,16 +82,20 @@ const STATUS = {
 };
 $('free-ask-ic').innerHTML = icon('chat', '', 16);
 $('legend-who').innerHTML = '<li><b>Your desk</b><span>Only you can do these. Empty most of the time.</span></li><li><b>Factory floor</b><span>What the factory is doing. <em>Run</em> is a safe tool command, <em>Ask Claude</em> hands over work that needs judgment.</span></li><li><b>Proof</b><span>Is it reliable and fast? Numbers against targets. Red only when a target is missed.</span></li>';
-$('legend-flow').innerHTML = ['You click Ask Claude and read what Claude will be told.', 'A request file is saved on this PC. Nothing goes to the cloud.', 'A Claude session on this PC (Sonnet) picks it up, works, and writes its result back. This page shows the state.', 'Same from the terminal: node tools/factory/board.mjs ask "..."'].map((t) => `<li><span>${esc(t)}</span></li>`).join('');
+$('legend-flow').innerHTML = ['You click Ask Claude and read what Claude will be told.', 'A request file is saved outside the repository.', 'A Claude session picks it up, works, and writes its result back. How sessions run and are paid for is still to be decided. This page shows the state.', 'Same from the terminal: node tools/factory/factory.mjs ask'].map((t) => `<li><span>${esc(t)}</span></li>`).join('');
 $('legend-states').innerHTML = Object.values(STATUS).map((s) => `<li>${icon(s.ic, '', 14, s.col)}<b>${s.word}</b><span>${esc(s.help)}</span></li>`).join('');
 $('legend-stages').innerHTML = S.stageOrder.map((s) => `<li><b>${STAGE_NAME[s]}</b><span>${esc(STAGE_HELP[s])}</span></li>`).join('');
 $('legend-dots').innerHTML = [['passed', 'Done'], ['active', 'Where it is now'], ['pending', 'Not reached yet'], ['skipped', 'Skipped or not needed'], ['failed', 'A check failed']].map(([k, t]) => `<li>${dotSvg(k, 14)}<span>${t}</span></li>`).join('');
 
 // ---------- classify items ----------
+const EM = new Map((E.items?.merged ?? []).map((m) => [m.item, m]));
 const classify = (list) => list.map((it) => {
-  const pr = it.links?.pr ? S.prState[it.links.pr] : null;
+  const em = EM.get(it.item);
+  const pr0 = it.links?.pr ? S.prState[it.links.pr] : null;
+  const pr = pr0 ?? (em ? { state: 'MERGED' } : null);
   let g;
   if (it.blockers.length || (it.stage === 'prototype' && it.unmet.includes('owner-approved'))) g = 'wait';
+  else if (em && em.latestPrepush !== 'pass') g = 'mopen';
   else if (pr?.state === 'MERGED' || it.unmet.length === 0) g = 'done';
   else if (['prepush', 'packets-verified'].some((n) => latest(it, n)?.result === 'fail')) g = 'fail';
   else g = 'work';
@@ -102,14 +107,14 @@ const REAL_ITEMS = classify(S.items);
 const SCN = [
   ['real', 'Real now'], ['healthy', '1. Healthy and idle'], ['needs', '2. Needs you'], ['gate', '3. Gate failed, with a reason'],
   ['limit', '4. Usage limit reached'], ['hub', '5. Hub unreachable'], ['source', '6. A source could not be read'],
-  ['dog', '7. Watchdog or conductor silent'], ['answer', '8. Claude asks you something'], ['merged', '9. Merged with open checks'], ['advisory', '10. An optional check is red'], ['first', '11. First run, empty factory'],
+  ['dog', '7. Watchdog or conductor silent'], ['answer', '8. Claude asks you something'], ['merged', '9. Merged with open checks'], ['advisory', '10. An optional check is red'], ['cloud', '11. Cloud work not visible'], ['several', '12. Several problems at once'], ['first', '13. First run, empty factory'],
 ];
 const SCN_NOTE = {
   healthy: 'Sample: every item handled, nothing waiting.', needs: 'Sample: a decision round and a prototype approval are added to your desk.',
   gate: 'Sample: one failed gate with a reason. Today the factory stores only the commit, so the real build must start recording the reason.',
   limit: 'Sample: your Claude limit is used up. The reset time shown is made up; the factory does not record it yet.',
   hub: 'Sample: the Runner Hub does not answer.', source: 'Sample: GitHub refuses the request (rate limit).',
-  dog: 'Sample: the watchdog has not run for 42 min and the conductor for 35 min.', merged: 'Sample framing of a real fact: these changes are merged and their pre-push checks never passed.', advisory: 'Sample: an optional workflow has been red for days and, being optional, blocks nothing.', answer: 'Sample: a Claude request is waiting for your answer.', first: 'Sample: a brand new factory with no work items.',
+  dog: 'Sample: the watchdog has not run for 42 min and the conductor for 35 min.', merged: 'Sample framing of a real fact: these changes are merged and their pre-push checks never passed.', cloud: 'Sample: this PC cannot see work done in cloud threads, so it is not counted.', several: 'Sample: four problems at once. The verdict is one line; what needs you comes first.', advisory: 'Sample: an optional workflow has been red for days and, being optional, blocks nothing.', answer: 'Sample: a Claude request is waiting for your answer.', first: 'Sample: a brand new factory with no work items.',
 };
 let scn = 'real';
 const REQ = [];
@@ -123,7 +128,7 @@ const showAll = {};
 const ACT = {};
 let aid = 0;
 const reg = (a) => { const id = `a${aid++}`; ACT[id] = { id, ...a }; return id; };
-const TAIL = 'Work on this PC with Sonnet. Do not use Opus or the cloud. Show me every command you ran and what it printed. Stop and ask me before anything you cannot undo.';
+const TAIL = 'Show me every command you ran and what it printed. Stop and ask me before anything you cannot undo.';
 const itemLine = (it) => `Work item ${it.item} (${it.title}) is at the ${STAGE_NAME[it.stage]} stage${it.unmet.length ? ', missing: ' + it.unmet.map(gateText).join(', ') : ''}.`;
 const runBtn = (id, label, cls = '') => `<button type="button" class="btn ${cls}" data-act="${id}" aria-label="Run: ${esc(ACT[id].title)}">${icon('play', '', 13)}${label}</button>`;
 const askBtn = (id, label = 'Ask Claude', cls = '') => `<button type="button" class="btn ask ${cls}" data-act="${id}" aria-label="Ask Claude: ${esc(ACT[id].title)}">${icon('chat', '', 14)}${label}</button>`;
@@ -152,7 +157,7 @@ function build(sc) {
     hub: { ok: hubs.some((h) => h.reachable), waiting: S.ledger.byOutcome.unreviewed ?? 0, running: hubs.reduce((a, h) => a + (h.reachable ? h.runningNow.length : 0), 0) },
     gh: S.sourceStatus?.gh ?? 'ok', dogMin: S.watchdogLastRun ? agoMin(S.watchdogLastRun.at) : null,
     handled: { gates: items.flatMap((i) => i.gates).filter((g) => /recorded by tools\//.test(g.note) && NOW - Date.parse(g.at) < 864e5).length,
-      advanced: items.flatMap((i) => i.history).filter((h) => h.event === 'advanced' && NOW - Date.parse(h.at) < 864e5).length,
+      advanced: items.flatMap((i) => i.history).filter((h) => h.event === 'advanced' && /tool|auto/i.test(h.detail ?? '') && NOW - Date.parse(h.at) < 864e5).length,
       hubNoted: S.ledger.count24h ?? 0, accepted: 0, real: true },
     needsExtra: [], failReason: null, answerReq: false, firstRun: false, running: null,
   };
@@ -163,10 +168,11 @@ function build(sc) {
   if (sc === 'hub') { F.hub = { ok: false, waiting: null, running: null }; }
   if (sc === 'source') { F.gh = 'error'; }
   if (sc === 'dog') { F.dogMin = 42; F.condMin = 35; }
+  if (sc === 'several') { F.usage = { five: 100, week: 100, resetIn: '2 h 10 min' }; F.hub = { ok: false, waiting: null, running: null }; F.dogMin = 42; F.condMin = 40; F.noRuns = true; }
   if (sc === 'answer') { F.answerReq = true; }
   if (sc === 'first') { items = []; F.items = []; F.firstRun = true; F.hub = { ok: true, waiting: 0, running: 0 }; F.noRuns = true; F.handled = { gates: 0, advanced: 0, hubNoted: 0, accepted: 0, real: false }; }
   const it = F.items;
-  F.wait = it.filter((i) => i.g === 'wait'); F.fail = it.filter((i) => i.g === 'fail'); F.done = it.filter((i) => i.g === 'done');
+  F.wait = it.filter((i) => i.g === 'wait'); F.fail = it.filter((i) => i.g === 'fail'); F.mopenItems = it.filter((i) => i.g === 'mopen'); F.done = it.filter((i) => i.g === 'done');
   F.merged = it.filter((i) => i.pr?.state === 'MERGED' && F.gh === 'ok');
   F.movable = it.filter((i) => i.unmet.length === 0 && i.pr?.state !== 'MERGED');
   F.stuckList = sc === 'healthy' ? [] : F.done;
@@ -180,7 +186,7 @@ function build(sc) {
   if (sc === 'needs') F.desk.push({ kind: 'approve', item: it[0], title: short(it[0].title, 3), sub: 'Sample approval', act: itemAct.approve(it[0]) });
   // problems (unhealthy)
   F.problems = []; F.todo = [];
-  const prob = (t, d, a) => { F.problems.push(t); F.todo.push({ d, a }); };
+  const prob = (t, d, a) => { F.problems.push(t); F.todo.push({ t, d, a }); };
   const askAct = (title, why, prompt) => reg({ kind: 'ask', title, why, prompt: `${prompt} ${TAIL}` });
   if (F.usage.week >= 100 || F.usage.five >= 100) prob(`Usage limit reached. Jobs wait until the reset in ${F.usage.resetIn ?? 'a time the factory does not record yet'}.`, 'Nothing to do here. Waiting jobs start at the reset.');
   if (!F.hub.ok) prob('Hub unreachable. Jobs cannot be sent or read.', 'Check that the hub machine is on, then reload.', askAct('Find why the hub does not answer', 'Claude checks both hubs and says what is down.', 'Both Runner Hubs fail to answer a GET request. Check which one is down and why, read only.'));
@@ -189,8 +195,9 @@ function build(sc) {
   if (F.condMin) prob(`Conductor silent for ${F.condMin} min. If it stays silent for 2 hours, a GitHub check outside this PC alerts you.`, 'Ask Claude why the conductor (it moves items on) stopped. The PC may be asleep.', askAct('Find why the conductor stopped', 'Claude reads its last pass and the PC state.', 'The factory conductor has not completed a pass for over 30 minutes. Read its status file and last log and say why, read only.'));
   const mergedOpen = (E.items?.merged ?? []).filter((m) => m.latestPrepush !== 'pass');
   const mergedN = (E.items?.merged ?? []).length;
-  if (sc === 'merged') prob(`${plural(mergedOpen.length, 'merged change has', 'merged changes have')} checks that never passed. ${mergedOpen.length === 1 ? 'It is' : 'They are'} already in the product.`, 'Open Can be handled now and ask Claude to check them.', 'MERGEDACT');
-  if (sc === 'advisory') prob('UI audit, an optional check, has been red since 26 Nov. Nothing is blocked, so nobody was told.', 'Ask Claude to find why it is red.', askAct('Find why UI audit is red', 'Claude reads the last runs of the optional UI audit and says what fails and whether it matters.', 'The optional UI audit workflow has been red since 26 Nov. Read its last runs with gh run list and gh run view, find the first failing step, and tell me the cause and whether it hides a real problem. Do not change anything.'));
+  if (sc === 'cloud') prob('Cloud threads cannot be seen from this PC. Work done there is not counted.', 'Check the thread list yourself, then tell the factory about anything finished.');
+  if (sc === 'merged' || sc === 'several') prob(`${plural(mergedOpen.length, 'merged change has', 'merged changes have')} checks that never passed. ${mergedOpen.length === 1 ? 'It is' : 'They are'} already in the product.`, 'Open Can be handled now and ask Claude to check them.', 'MERGEDACT');
+  if (sc === 'advisory') prob('UI audit, an optional check, is red. It blocks nothing, so it is easy to miss.', 'Ask Claude to find why it is red.', askAct('Find why UI audit is red', 'Claude reads the last runs of the optional UI audit and says what fails and whether it matters.', 'The optional UI audit workflow is red. Read its last runs with gh run list and gh run view, find the first failing step, and tell me the cause and whether it hides a real problem. Do not change anything.'));
   // can be handled now
   F.can = [];
   if (F.movable.length) F.can.push({ title: `Advance ${plural(F.movable.length, 'finished item', 'finished items')}`, list: F.movable.map((i) => i.title), act: reg({ kind: 'run', title: `Advance ${plural(F.movable.length, 'finished item', 'finished items')}`, why: 'All their checks passed. Each one moves to its next stage.', cmds: F.movable.map((i) => `${FACTORY} advance ${i.item}`), list: F.movable.map((i) => i.title) }) });
@@ -206,7 +213,7 @@ function build(sc) {
   const gh = F.gh === 'ok';
   const fails = E.gates?.failed?.total ?? 0, noReason = E.gates?.failed?.onlyLabelEvidence ?? 0;
   const by = E.gates?.bySource ?? {};
-  const stuckN = F.stuckList.length + F.fail.length;
+  const stuckN = F.stuckList.length + F.fail.length + F.mopenItems.length;
   const led = S.ledger.byOutcome, reviewed = (led.accepted ?? 0) + (led.reworked ?? 0) + (led.abandoned ?? 0);
   const sampleOk = sc === 'healthy';
   F.proof = [
@@ -215,18 +222,22 @@ function build(sc) {
     { n: 'Failure reasons', today: F.firstRun ? 'none yet' : sampleOk ? 'all' : `${fails - noReason} of ${fails}`, target: 'all', st: F.firstRun ? 'none' : sampleOk ? 'ok' : noReason ? 'miss' : 'ok', note: 'The factory stores only the commit of a failed check.' },
     { n: 'PR check, slowest', today: gh ? mins(prM.p90) : 'unknown', target: '5 min', st: !gh ? 'unknown' : prM.p90 > lim.fastGateSeconds ? 'miss' : 'ok', src: 'GitHub runs', note: gh ? `Slowest 1 in 10 runs. Typical: ${mins(prM.median)}. Last ${prM.n} runs. Spec S1.` : 'GitHub could not be read.' },
     { n: 'Full CI, slowest', today: gh ? mins(ciM.p90) : 'unknown', target: '15 min', st: !gh ? 'unknown' : ciM.p90 > lim.fullCiSeconds ? 'miss' : 'ok', src: 'GitHub runs', note: gh ? `Slowest 1 in 10 runs. Typical: ${mins(ciM.median)}. Last ${ciM.n} runs. Spec S2.` : 'GitHub could not be read.' },
+    { n: 'Local dev run', today: '8 to 10 min', target: '5 min', st: F.firstRun ? 'none' : 'miss', src: 'SPEC S3, not measured by the board', note: 'A full pre-push run with the Go steps. Per-step time is not recorded yet.' },
     { n: 'Evidence links that open', today: F.firstRun ? 'none yet' : `${(E.gates?.evidenceRefs?.all ?? 0) - (E.gates?.evidenceRefs?.labelOnly ?? 0)} of ${E.gates?.evidenceRefs?.all ?? '?'}`, target: 'all', st: F.firstRun ? 'none' : sampleOk ? 'ok' : (E.gates?.evidenceRefs?.labelOnly ?? 0) ? 'miss' : 'ok', src: 'evidence.json', note: 'The rest are a bare commit id with no file or page to open. Spec R2.' },
     { n: 'Merged with open checks', today: F.firstRun ? 'none yet' : sampleOk ? `0 of ${mergedN}` : `${mergedOpen.length} of ${mergedN}`, target: '0', st: F.firstRun ? 'none' : sampleOk || !mergedOpen.length ? 'ok' : 'miss', src: 'evidence.json', note: 'Merged changes whose latest pre-push check failed or was never recorded.' },
-    { n: 'Hub jobs accepted first time', today: F.firstRun ? 'none yet' : `${led.accepted ?? 0} of ${reviewed}`, target: 'spec', st: 'none', src: 'hub ledger', note: `${led.reworked ?? 0} redone, ${led.abandoned ?? 0} dropped. ${hubWaiting ?? '?'} not reviewed.` },
+    { n: 'Hub jobs accepted', today: F.firstRun ? 'none yet' : `${led.accepted ?? 0} of ${reviewed}`, target: 'spec', st: 'none', src: 'hub ledger', note: `${led.reworked ?? 0} redone, ${led.abandoned ?? 0} dropped. ${hubWaiting ?? '?'} not reviewed.` },
     { n: 'Routine human touches', today: 'unknown', target: 'low', st: 'unknown', src: 'no touch log yet', note: `Nothing records your touches yet (spec A6). Related: ${(by.hand ?? 0) + (by.backfill ?? 0)} of ${E.gates?.total ?? '?'} gates were written by a person or afterwards from notes.` },
     { n: 'Cost per verified outcome', today: 'unknown', target: 'after 20', src: 'not recorded', st: 'unknown', note: 'Claude session cost is not recorded anywhere. Only hub job tokens are.' },
     { n: 'Claude usage left', today: F.usage.week == null ? 'unknown' : `${100 - F.usage.week}% this week`, target: 'above 10%', st: F.usage.week == null ? 'unknown' : 100 - F.usage.week < 10 ? 'miss' : 'ok', src: 'hub, a proxy', note: `This is the hub's Claude usage, a proxy, not your own quota. 5 h window: ${F.usage.five == null ? 'unknown' : 100 - F.usage.five + '% left'}. Reset time is not recorded.` },
   ];
   if (sampleOk) F.proof.forEach((r) => { if (/^PR check/.test(r.n)) Object.assign(r, { today: '4 min', st: 'ok' }); if (/^Full CI/.test(r.n)) Object.assign(r, { today: '13 min', st: 'ok' }); });
+  if (sampleOk) F.proof.forEach((r) => { if (/^Local dev/.test(r.n)) Object.assign(r, { today: '4 min', st: 'ok' }); });
   if (F.firstRun) F.proof.forEach((r) => { if (/^(PR check|Full CI)/.test(r.n)) Object.assign(r, { today: 'no data', st: 'none' }); });
   if (sampleOk) F.proof.forEach((r) => { if (r.st === 'miss') { r.st = 'ok'; r.today = r.n.includes('Stuck') || r.n.includes('waiting') ? '0' : r.today; } });
   { const i = F.proof.findIndex((r) => r.n === 'Hub jobs waiting'); const [h] = F.proof.splice(i, 1); F.proof.splice(4, 0, h); }
   { const mv = (n, at) => { const i = F.proof.findIndex((r) => r.n === n); const [h] = F.proof.splice(i, 1); F.proof.splice(at, 0, h); }; mv('PR check, slowest', 0); mv('Full CI, slowest', 1); mv('Failure reasons', 2); mv('Stuck items', 3); }
+  if (sampleOk) F.proof.forEach((r) => { if (/^(PR check|Full CI|Local dev|Stuck|Hub jobs waiting|Merged with|Failure|Evidence)/.test(r.n)) r.today += ' (sample)'; });
+  if (sc === 'limit' || sc === 'several') F.proof.forEach((r) => { if (/^Claude usage/.test(r.n)) r.today += ' (sample)'; });
   F.missed = F.proof.filter((r) => r.st === 'miss');
   F.unhealthy = F.problems.length;
   // vitals and verdict (derived, never typed)
@@ -235,11 +246,12 @@ function build(sc) {
   if (F.hub.ok && !F.noRuns) hubs.forEach((h) => (h.runningNow || []).forEach((j) => running.push({ who: 'Hub', what: `${j.lane}`, since: j.startedAgoSec ? Math.round(j.startedAgoSec / 60) + ' min' : '' })));
   F.runningList = running;
   F.needsN = F.desk.length;
-  F.stuckN = F.firstRun ? 0 : F.stuckList.length + F.fail.length + F.unhealthy;
+  F.stuckN = F.firstRun ? 0 : F.stuckList.length + F.fail.length + F.mopenItems.length + F.unhealthy;
   F.level = F.firstRun ? 'first' : F.unhealthy ? 'degraded' : F.needsN || F.stuckN ? 'attention' : 'healthy';
   const parts = [];
-  if (F.level === 'degraded') { F.verdict = `Degraded. ${F.problems[0]}`; F.sub = F.problems.slice(1).join(' ') || (F.needsN ? `${plural(F.needsN, 'thing needs', 'things need')} you.` : ''); }
-  else if (F.level === 'attention') { if (F.needsN) parts.push(`${F.needsN} ${F.needsN === 1 ? 'needs' : 'need'} you`); if (F.stuckN) parts.push(`${F.stuckN} stuck`); if (F.stuckN && !F.unhealthy) { parts.length = 0; if (F.fail.length) parts.push(`${F.fail.length} failing`); if (F.stuckList.length) parts.push(`${F.stuckList.length} not moved`); } F.verdict = `Needs attention. ${parts.join(', ')}.`; F.sub = ''; }
+  if (F.level === 'degraded' && F.problems.length > 1) { F.verdict = `Degraded. ${F.problems.length} problems.`; F.sub = `${F.needsN ? F.needsN + ' need you first. ' : ''}The worst first.`; }
+  else if (F.level === 'degraded') { F.verdict = `Degraded. ${F.problems[0]}`; F.sub = F.needsN ? `${plural(F.needsN, 'thing needs', 'things need')} you.` : ''; }
+  else if (F.level === 'attention') { if (F.needsN) parts.push(`${F.needsN} ${F.needsN === 1 ? 'needs' : 'need'} you`); if (F.stuckN) parts.push(`${F.stuckN} stuck`); if (F.stuckN && !F.unhealthy) { parts.length = 0; const all = []; if (F.mopenItems.length) all.push(`${F.mopenItems.length} merged with open checks`); if (F.fail.length) all.push(`${F.fail.length} failing`); if (F.stuckList.length) all.push(`${F.stuckList.length} not moved`); parts.push(all.join(', ')); if (`Needs attention. ${parts[0]}.`.split(/\s+/).length > 8) { parts.length = 0; parts.push(all[0]); } } F.verdict = `Needs attention. ${parts.join(', ')}.`; F.sub = ''; }
   else if (F.level === 'first') { F.verdict = 'First run. Nothing has started yet.'; F.sub = 'Tell the factory what to build; the pipeline fills as work starts.'; }
   else { F.verdict = 'Healthy. Nothing needs you.'; F.sub = ''; }
   F.vitals = [
@@ -256,7 +268,7 @@ let V = build('real');
 // ---------- rendering: zones ----------
 const zoneHead = (id, ik, col, name, sub) => { $(`zh-${id}`).innerHTML = `<h2 id="z-${id}">${icon(ik, '', 20, col)}<span>${name}</span></h2>${sub ? `<p>${esc(sub)}</p>` : ''}`; };
 const rowBtn = (it) => `<button type="button" class="rbtn" data-item="${esc(it.item)}" title="${esc(it.title)}">${esc(short(it.title))}</button>`;
-const gIcon = (g) => (g === 'wait' ? ['need', 'var(--amber)'] : g === 'fail' ? ['fail', 'var(--red)'] : g === 'done' ? ['pause', 'var(--amber)'] : ['idle', 'var(--muted)']);
+const gIcon = (g) => (g === 'wait' ? ['need', 'var(--amber)'] : g === 'fail' || g === 'mopen' ? ['fail', 'var(--red)'] : g === 'done' ? ['pause', 'var(--amber)'] : ['idle', 'var(--muted)']);
 const moreBtn = (key, n, shown) => (n > shown ? `<button type="button" class="more" data-all="${key}">${showAll[key] ? 'Show fewer' : `All ${n}`}</button>` : '');
 
 function renderDesk() {
@@ -286,14 +298,14 @@ function renderFloor() {
   if (stageSel) {
     const list = items.filter((i) => i.stage === stageSel);
     const lim = showAll.stage ? list.length : 7;
-    sel = `<div class="stagelist"><p class="sh">${STAGE_NAME[stageSel]}: ${plural(list.length, 'item', 'items')}</p>${list.slice(0, lim).map((it) => { const k = gIcon(it.g); return `<div class="irow">${icon(k[0], '', 16, k[1])}${rowBtn(it)}<span class="st">${it.g === 'wait' ? 'Waiting for you' : it.g === 'fail' ? 'Failing' : it.g === 'done' ? 'Finished, not moved' : 'Checks open'}</span></div>`; }).join('')}${moreBtn('stage', list.length, 7)}</div>`;
+    sel = `<div class="stagelist"><p class="sh">${STAGE_NAME[stageSel]}: ${plural(list.length, 'item', 'items')}</p>${list.slice(0, lim).map((it) => { const k = gIcon(it.g); return `<div class="irow">${icon(k[0], '', 16, k[1])}${rowBtn(it)}<span class="st">${it.g === 'wait' ? 'Waiting for you' : it.g === 'mopen' ? 'Merged, checks open' : it.g === 'fail' ? 'Failing' : it.g === 'done' ? 'Finished, not moved' : 'Checks open'}</span></div>`; }).join('')}${moreBtn('stage', list.length, 7)}</div>`;
   }
   const run = V.runningList;
   const runLim = showAll.run ? run.length : 3;
   const runHtml = `<h3>Running now</h3>${run.length ? run.slice(0, runLim).map((r) => `<div class="li" title="${esc(r.tip || "")}"><span><b>${r.who}</b> ${esc(r.what)}</span><span class="r">${esc(r.since)}</span></div>`).join('') + moreBtn('run', run.length, 3) : `<p class="empty">${V.usage.week >= 100 ? 'Nothing runs. Jobs wait for the reset.' : 'Nothing is running.'}</p>`}`;
   const reqRows = REQ.length ? '<h3>Your requests</h3>' + REQ.map((r) => { const st = STATUS[r.status]; return `<button type="button" class="lrow req" data-req="${r.id}">${icon(st.ic, '', 18, st.col)}<span class="lt"><b>${esc(short(r.title, 7))}</b><span>${st.word}, just now</span></span><span class="go">${icon('chev', '', 14)}</span></button>`; }).join('') : '';
   const h = V.handled;
-  const handled = `<h3>Handled, 24 h</h3><div class="hand3" title="Gates recorded by tools, stages advanced, hub jobs noted in the ledger"><span><b>${h.gates}</b> gates</span><span><b>${h.advanced}</b> advanced</span><span><b>${h.hubNoted}</b> jobs noted</span></div>${h.real ? '' : '<p class="small">Sample numbers: what the finished conductor would do.</p>'}`;
+  const handled = `<h3>Handled, 24 h</h3><div class="hand3" title="Only events a tool recorded. A hand-run advance is not counted."><span><b>${h.gates}</b> gates</span><span><b>${h.advanced}</b> advanced</span><span><b>${h.hubNoted}</b> jobs noted</span></div>${h.real ? '' : '<p class="small">Sample numbers: what the finished conductor would do.</p>'}`;
   const can = V.can.length ? `<details class="canbox"><summary>${icon('chev', 'chev', 14)}<span>Can be handled now</span><span class="n">${V.can.length}</span></summary>${V.can.map((r) => { const q = REQ.find((x) => x.act === r.act); const st = q && STATUS[q.status]; return `<div class="lrow"><div class="lt"><b>${esc(r.title)}</b></div>${q ? `<button type="button" class="btn" data-req="${q.id}" aria-label="${st.word}: ${esc(r.title)}">${icon(st.ic, '', 14, st.col)}${st.word}</button>` : actBtn(r.act)}</div>`; }).join('')}</details>` : '';
   $('zb-floor').innerHTML = strip + sel + runHtml + reqRows + handled + can;
 }
@@ -314,8 +326,8 @@ function renderTop() {
   $('usage').title = 'Hub Claude usage, a proxy and not your own quota: the last 5 hours and the last 7 days. At 95% or more, new Claude requests wait for the reset.';
   const tone = { healthy: 'var(--green)', attention: 'var(--amber)', degraded: 'var(--red)', first: 'var(--blue)' }[V.level];
   const ik = { healthy: 'ok', attention: 'need', degraded: 'fail', first: 'idle' }[V.level];
-  $('verdict').innerHTML = `${icon(ik, 'big', 52, tone)}<h1>${esc(V.verdict)}</h1>${V.sub ? `<p class="sub">${esc(V.sub)}</p>` : ''}${V.level === 'degraded' ? `<div class="todo">${V.todo.map((t) => `<p><span>${esc(t.d)}</span>${t.a ? askBtn(t.a, 'Ask Claude') : ''}</p>`).join('')}</div>` : ''}`;
-  $('vitals').innerHTML = V.vitals.map((v) => `<li>${v.go ? `<button type="button" class="vital ${v.tone}" data-go="${v.go}">` : `<div class="vital static ${v.tone}">`}<span class="val">${esc(v.val)}</span><span class="lab" title="${v.k === 'stuck' ? `Stuck: ${V.fail.length} failing, ${V.stuckList.length} finished and not moved on${V.unhealthy ? ', ' + V.unhealthy + ' unhealthy' : ''}` : v.label}">${v.label}</span>${v.go ? '</button>' : '</div>'}</li>`).join('');
+  $('verdict').innerHTML = `${icon(ik, 'big', 52, tone)}<h1>${esc(V.verdict)}</h1>${V.sub ? `<p class="sub">${esc(V.sub)}</p>` : ''}${V.level === 'degraded' ? `<div class="todo">${V.todo.map((t) => `<p><span>${V.todo.length > 1 ? `<b>${esc(t.t)}</b> ` : ''}${esc(t.d)}</span>${t.a ? askBtn(t.a, 'Ask Claude') : ''}</p>`).join('')}</div>` : ''}`;
+  $('vitals').innerHTML = V.vitals.map((v) => `<li>${v.go ? `<button type="button" class="vital ${v.tone}" data-go="${v.go}">` : `<div class="vital static ${v.tone}">`}<span class="val">${esc(v.val)}</span><span class="lab" title="${v.k === 'stuck' ? `Stuck: ${V.mopenItems.length} merged with open checks, ${V.fail.length} failing, ${V.stuckList.length} finished and not moved on${V.unhealthy ? ', ' + V.unhealthy + ' unhealthy' : ''}` : v.label}">${v.label}</span>${v.go ? '</button>' : '</div>'}</li>`).join('');
   const bar = $('pvbar');
   if (scn === 'real') bar.hidden = true;
   else { bar.hidden = false; bar.innerHTML = `${icon('hand', '', 16)}<b>Preview, not happening now.</b> <span>${esc(SCN_NOTE[scn])}</span> ${scn === 'gate' && V.failReason ? `<button type="button" class="btn" data-item="${esc(V.failReason.item)}">Open the failed item</button>` : ''}<button type="button" class="btn quiet" data-scn="real">Back to real data</button>`; }
@@ -330,7 +342,7 @@ function renderTabs() {
   if (tab) $('tabpanel').setAttribute('aria-labelledby', `t-${tab}`);
   $('tabpanel').innerHTML = tab ? ({ items: tItems, jobs: tJobs, evidence: tEvidence, health: tHealth, usage: tUsage, log: tLog })[tab]() : '<p class="small">Choose a tab.</p>';
 }
-const GROUPS = [['wait', 'Your turn', 'need', 'var(--amber)'], ['fail', 'Failing', 'fail', 'var(--red)'], ['done', 'Finished, not moved', 'pause', 'var(--amber)'], ['work', 'Not checked', 'idle', 'var(--muted)']];
+const GROUPS = [['wait', 'Your turn', 'need', 'var(--amber)'], ['mopen', 'Merged, checks open', 'fail', 'var(--red)'], ['fail', 'Failing', 'fail', 'var(--red)'], ['done', 'Finished, not moved', 'pause', 'var(--amber)'], ['work', 'Not checked', 'idle', 'var(--muted)']];
 function tItems() {
   if (!V.items.length) return '<p class="empty">No work items yet. The first one appears when you tell the factory what to build.</p>';
   const counts = Object.fromEntries(S.stageOrder.map((s) => [s, V.items.filter((i) => i.stage === s).length]));
@@ -339,7 +351,7 @@ function tItems() {
     const k = gIcon(it.g);
     const cells = S.stageOrder.map((s) => `<span class="cell" title="${STAGE_NAME[s]}: ${it.stages[s]}">${dotSvg(dotKind(it.stages[s]), 13)}</span>`).join('');
     const chip = it.g === 'wait' ? (it.blockers.length ? `<span class="chip amber">${esc(it.blockers[0].text.replace(/\b[A-Z]{2,}-\d+\b/, '').replace(/^\s*owner live run/i, 'Your live test').replace(/\s+/g, ' ').trim())}</span>` : '<span class="chip amber">Needs your approval</span>')
-      : it.g === 'fail' ? `<span class="chip red">${it.unmet.map(gateText).join(', ')}</span>` : it.g === 'done' ? (it.pr?.state === 'MERGED' ? `<span class="chip amber">PR ${it.links.pr} merged</span>` : '<span class="chip amber">All checks passed</span>')
+      : it.g === 'mopen' ? '<span class="chip red">Merged, checks open</span>' : it.g === 'fail' ? `<span class="chip red">${it.unmet.map(gateText).join(', ')}</span>` : it.g === 'done' ? (it.pr?.state === 'MERGED' ? `<span class="chip amber">PR ${it.links.pr} merged</span>` : '<span class="chip amber">All checks passed</span>')
       : `<span class="chip">Needs ${it.unmet.map((g) => gateText(g).replace(' verified', '').replace('tests before push', 'push tests')).join(', ')}</span>`;
     return `<div class="rowmain" data-item="${esc(it.item)}" role="button" tabindex="0"><span class="tcell">${icon(k[0], '', 18, k[1])}<span class="tt"><span class="rowbtn" title="${esc(it.title)}">${esc(short(it.title))}</span><span class="chips">${chip}</span></span></span>${cells}<span class="go">${icon('chev', 'chev', 14)}</span></div>`;
   };
@@ -356,7 +368,7 @@ function tEvidence() {
   const by = E.gates?.bySource ?? {}, fr = { fail: E.gates?.failed?.total, failWithOnlyShaRef: E.gates?.failed?.onlyLabelEvidence }, er = E.gates?.evidenceRefs ?? {};
   const rows = [['Recorded by a tool', (by['tool:prepush'] ?? 0) + (by['tool:sync'] ?? 0), 'ok'], ['Written afterwards from notes', by.backfill ?? 0, 'none'], ['Recorded by hand', by.hand ?? 0, 'none']];
   const pp = V.items.map((i) => latest(i, 'prepush')).filter(Boolean);
-  return `<div class="hgrid"><div class="hcol"><h3>How ${E.gates?.total ?? '?'} gates were recorded</h3>${rows.map(([n, v]) => `<div class="hrow2"><span>${n}</span><b>${v}</b></div>`).join('')}
+  return `<div class="hgrid"><div class="hcol"><h3>How ${E.gates?.total ?? '?'} gates were recorded</h3><p class="small">Counted on ${esc(E.ref ?? 'origin/develop')} at ${E.generatedAt ? esc(dayTime(E.generatedAt)) : 'an unknown time'} (evidence.json).</p>${rows.map(([n, v]) => `<div class="hrow2"><span>${n}</span><b>${v}</b></div>`).join('')}
   <h3>Evidence behind them</h3><div class="hrow2"><span>Gates with an evidence link</span><b>${er.all ?? '?'}</b></div><div class="hrow2"><span>Link is only a commit id</span><b>${er.labelOnly ?? '?'}</b></div></div>
   <div class="hcol"><h3>Failed gates</h3><div class="hrow2"><span>Failed gates ever recorded</span><b>${fr.fail ?? '?'}</b></div><div class="hrow2"><span>With a reason or log</span><b class="${fr.fail ? 'bad' : ''}">${(fr.fail ?? 0) - (fr.failWithOnlyShaRef ?? 0)}</b></div>
   <h3>Latest tests before push</h3><div class="hrow2"><span>Items whose latest check passed</span><b>${pp.filter((g) => g.result === 'pass').length}</b></div><div class="hrow2"><span>Items whose latest check failed</span><b>${pp.filter((g) => g.result === 'fail').length}</b></div><p class="small">Test coverage and the speed of the local run are not recorded anywhere yet.</p></div></div>`;
@@ -377,7 +389,7 @@ function tHealth() {
 function tUsage() {
   const u = V.usage; const bar = (n, v) => v == null ? `<div class="sp"><div class="lbl">${n}</div><div class="num"><span>unknown</span></div></div>` : `<div class="sp ${v >= 90 ? 'over' : ''}"><div class="lbl">${n}</div><div class="track" role="img" aria-label="${n}: ${v}% used"><div class="fill" style="width:${v}%"></div></div><div class="num ${v >= 90 ? 'warn' : ''}"><b>${v}%</b> used</div></div>`;
   const tok = S.ledger.recent.reduce((a, j) => a + (j.tokensOut || 0), 0);
-  return `<div class="hgrid"><div class="hcol"><h3>Claude plan limit</h3>${bar('Last 5 hours', u.five)}${bar('Last 7 days', u.week)}<p class="small">${u.resetIn ? `Resets in ${esc(u.resetIn)} (sample).` : 'The reset time is not recorded, so the board cannot say when waiting jobs start.'}</p></div>
+  return `<div class="hgrid"><div class="hcol"><h3>Hub Claude usage (a proxy)</h3>${bar('Last 5 hours', u.five)}${bar('Last 7 days', u.week)}<p class="small">${u.resetIn ? `Resets in ${esc(u.resetIn)} (sample).` : 'The reset time is not recorded, so the board cannot say when waiting jobs start.'}</p></div>
   <div class="hcol"><h3>Hub jobs, latest ${S.ledger.recent.length}</h3><div class="hrow2"><span>Output tokens</span><b>${tok.toLocaleString('en-GB')}</b></div><div class="hrow2"><span>Cost in money</span><b>unknown</b></div><p class="small">Hub cost is estimated from tokens. Claude sessions on this PC record no cost, so cost per verified outcome cannot be computed yet.</p></div></div>`;
 }
 function tLog() {
@@ -401,7 +413,7 @@ function viewAction(id) {
   const a = ACT[id]; drawerFor = id; const isRun = a.kind === 'run';
   const list = a.list ? `<details class="dl"><summary>${plural(a.list.length, 'item', 'items')} included</summary><ul>${a.list.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></details>` : '';
   openDrawer(`<div class="dh"><h2 id="dr-title" tabindex="-1">${esc(a.title)}</h2>${dClose}</div>
-    <p class="kind ${isRun ? 'run' : 'ask'}">${isRun ? icon('play', '', 14) + 'Run: a tool command, safe to run at once' : icon('chat', '', 14) + 'Ask Claude: handed to a Claude session on this PC'}</p>
+    <p class="kind ${isRun ? 'run' : 'ask'}">${isRun ? icon('play', '', 14) + 'Run: a tool command, safe to run at once' : icon('chat', '', 14) + 'Ask Claude: handed to a Claude session'}</p>
     <p>${esc(a.why)}</p>${list}
     ${isRun ? `<h3>Commands</h3><div class="cmds">${a.cmds.map((c) => cmd(c)).join('')}</div><p class="small">Every run is logged under Activity.</p>`
       : `<h3>What Claude will be told</h3><label class="vh" for="dr-prompt">Request text for Claude</label><textarea id="dr-prompt" rows="9">${esc(a.prompt)}</textarea><p class="small">You can edit this before sending.</p>${guardLine()}`}
@@ -413,8 +425,8 @@ function viewFree(kind = 'question', seed = '') {
   const dir = kind === 'direction';
   const opts = ['<option value="">The whole factory</option>', ...V.items.map((i) => `<option value="${esc(i.item)}">${esc(short(i.title, 8))}</option>`)].join('');
   openDrawer(`<div class="dh"><h2 id="dr-title" tabindex="-1">${dir ? 'Tell the factory' : 'Ask Claude'}</h2>${dClose}</div>
-    <p class="kind ask">${icon('chat', '', 14)}Will be handed to a Claude session on this PC</p>
-    ${dir ? '<label for="fa-kind">This is a</label><select id="fa-kind"><option>Direction</option><option>Priority</option><option>Feedback</option></select>' : `<label for="fa-about">About</label><select id="fa-about">${opts}</select>`}
+    <p class="kind ask">${icon('chat', '', 14)}Will be handed to a Claude session</p>
+    ${dir ? '<label for="fa-kind">This is a</label><select id="fa-kind"><option>Direction</option><option>Feedback</option><option>Nudge</option></select>' : `<label for="fa-about">About</label><select id="fa-about">${opts}</select>`}
     <p class="small">${dir ? 'The factory turns this into work items and asks you only what it cannot decide.' : 'Claude can read the factory state, run the safe checks and report back. It changes nothing unless you say so.'}</p>
     <label for="fa-text">${dir ? 'What should the factory do?' : 'What should Claude do?'}</label><textarea id="fa-text" rows="6" placeholder="${dir ? 'For example: build the export screen next, before the charts work.' : 'For example: why is the slowest pull request check so slow?'}">${esc(seed)}</textarea>${guardLine()}
     <div class="foot"><button type="button" class="btn ask" data-sendfree="${kind}">${icon('chat', '', 14)}${usageHigh() ? 'Send, starts at reset' : 'Send'}</button><button type="button" class="btn quiet" data-close>Cancel</button></div>
@@ -433,26 +445,26 @@ function viewDecision(answer) {
     <p class="kind ask">${icon('need', '', 14)}${answer ? 'A Claude request needs your answer' : 'A decision round is waiting for you'}</p>
     <p>${answer ? 'Claude stopped and asks which branch to use. Its question and the answer options appear on the same decision page as every other question.' : 'Only you can decide these. Each has a recommended answer. Answering opens the shared decision page, the same one used for every round.'}</p>${answer ? '' : '<ol class="qs"><li>May Claude run live checks itself?</li><li>How should Claude jobs be run and paid for?</li><li>How far may the factory go without asking you?</li><li>When may the factory interrupt you?</li><li>How much Claude usage may the factory spend?</li></ol>'}
     <div class="out"><p>The decision page opens here in your browser. Your answers are saved with the round, and the factory carries on by itself.</p></div>
-    <div class="foot"><button type="button" class="btn ask" disabled>Open the decision page</button><button type="button" class="btn quiet" data-close>Close</button></div>
-    <p class="proto">Prototype: the decision page is not opened.</p>`);
+    <div class="foot">${answer ? '<button type="button" class="btn ask" disabled>Open the decision page</button>' : '<a class="btn ask" href="factory-decisions-round.html" target="_blank" rel="noopener">Open the decision page</a>'}<button type="button" class="btn quiet" data-close>Close</button></div>
+    ${answer ? '<p class="proto">Prototype: this sample question has no page.</p>' : '<p class="small">Opens the saved round next to this file: factory-decisions-round.html.</p>'}`);
 }
 function viewItem(id) {
   const it = V.items.find((i) => i.item === id); if (!it) return;
   drawerFor = 'item:' + id;
   const steps = S.stageOrder.map((s) => `<li class="${s === it.stage ? 'now' : ''}" title="${STAGE_HELP[s]}">${dotSvg(dotKind(it.stages[s]), 12)}<span>${STAGE_NAME[s]}</span></li>`).join('');
   const reason = V.failReason && V.failReason.item === it.item ? V.failReason : null;
-  const gates = S.stageOrder.flatMap((s) => (S.requiredGates[s] ?? []).map((gn) => { const st = it.stages[s]; if (st === 'skipped' || st === 'not-needed') return `<div class="gate"><span class="st">${dotSvg('skipped')}</span><span>${STAGE_NAME[s]}: ${gateText(gn)}</span><span class="w">${st === 'skipped' ? 'Skipped' : 'Not needed'}</span></div>`;
+  const gates = S.stageOrder.flatMap((s) => (S.requiredGates[s] ?? []).map((gn) => { const st = it.stages[s]; if (st === 'skipped' || st === 'not-needed') return `<div class="gate"><span class="st">${dotSvg('skipped')}</span><span>${STAGE_NAME[s]}: ${gateText(gn)} <i class="gk">${GATE_KIND[gn] ?? ''}</i></span><span class="w">${st === 'skipped' ? 'Skipped' : 'Not needed'}</span></div>`;
     const g = latest(it, gn); const failed = g?.result === 'fail';
     const ev = g?.rev ? ext(commitUrl(g.rev), `commit ${g.rev.slice(0, 7)}`) : g ? 'no evidence link' : '';
-    return `<div class="gate"><span class="st">${failed ? dotSvg('failed') : dotSvg(g ? 'passed' : 'pending')}</span><span>${STAGE_NAME[s]}: ${gateText(gn)}</span><span class="w">${g ? (g.result === 'pass' ? 'Passed' : g.result === 'fail' ? 'Failed' : g.result) + ' · ' + who(g) + ', ' + ago(g.at) + (ev ? ' · ' + ev : '') : 'Not recorded'}</span></div>`; })).join('');
+    return `<div class="gate"><span class="st">${failed ? dotSvg('failed') : dotSvg(g ? 'passed' : 'pending')}</span><span>${STAGE_NAME[s]}: ${gateText(gn)} <i class="gk">${GATE_KIND[gn] ?? ''}</i></span><span class="w">${g ? (g.result === 'pass' ? 'Passed' : g.result === 'fail' ? 'Failed' : g.result) + ' · ' + who(g) + ', ' + ago(g.at) + (ev ? ' · ' + ev : '') : 'Not recorded'}</span></div>`; })).join('');
   const prLine = it.links?.pr ? `${ext(prUrl(it.links.pr), 'PR ' + it.links.pr)}: ${it.pr?.state === 'MERGED' ? 'merged ' + (it.pr.mergedAt ? day(it.pr.mergedAt) : '') : it.pr?.state === 'OPEN' ? 'open' : V.gh === 'ok' ? 'state unknown' : 'unknown, GitHub could not be read'}${V.gh === 'ok' && it.pr?.state === 'MERGED' && !latest(it, 'ci-green') ? '. No CI result is on file.' : ''}` : 'No pull request linked.';
-  const fail = it.g === 'fail' ? (reason ? `<div class="out reason"><p><b>Why it failed</b> (sample)</p><p>${esc(reason.step)}</p><pre>${esc(reason.log.join('\n'))}</pre></div>` : `<p><b>Why it failed:</b> not recorded. The factory kept only the commit${latest(it, 'prepush')?.rev ? ' ' + code(latest(it, 'prepush').rev.slice(0, 7)) : ''}.</p>`) : '';
-  const next = { wait: it.blockers.length ? 'Waits for your live test. Nothing moves it until you record it.' : 'Waits for your approval of the prototype.', fail: 'Waits for a person. Nothing retries the failed check by itself yet.', done: 'All checks passed. Nothing moves it on by itself yet; a person runs the advance command.', work: 'Checks are open. Nothing runs them by itself yet.' }[it.g];
-  const btns = it.g === 'wait' ? (it.blockers.length ? helpBtn(itemAct.live(it)) : helpBtn(itemAct.approve(it))) : it.g === 'fail' ? askBtn(itemAct.why(it, reason), 'Ask Claude to look into it') : it.g === 'done' ? (it.pr?.state === 'MERGED' ? runBtn(itemAct.ci(it), 'Record the merge') + ' ' : '') + runBtn(itemAct.advance(it), 'Advance it') : runBtn(itemAct.missing(it), 'Show what is missing') + ' ' + askBtn(itemAct.finish(it), 'Ask Claude to finish them');
+  const fail = it.g === 'fail' || it.g === 'mopen' ? (reason ? `<div class="out reason"><p><b>Why it failed</b> (sample)</p><p>${esc(reason.step)}</p><pre>${esc(reason.log.join('\n'))}</pre></div>` : `<p><b>Why it failed:</b> not recorded. The factory kept only the commit${latest(it, 'prepush')?.rev ? ' ' + code(latest(it, 'prepush').rev.slice(0, 7)) : ''}.</p>`) : '';
+  const next = { wait: it.blockers.length ? 'Waits for your live test. Nothing moves it until you record it.' : 'Waits for your approval of the prototype.', fail: 'Waits for a person. Nothing retries the failed check by itself yet.', mopen: 'Already merged. Its pre-push check failed or was never recorded. Nothing re-checks it by itself yet.', done: 'All checks passed. Nothing moves it on by itself yet; a person runs the advance command.', work: 'Checks are open. Nothing runs them by itself yet.' }[it.g];
+  const btns = it.g === 'wait' ? (it.blockers.length ? helpBtn(itemAct.live(it)) : helpBtn(itemAct.approve(it))) : it.g === 'fail' || it.g === 'mopen' ? askBtn(itemAct.why(it, reason), 'Ask Claude to look into it') : it.g === 'done' ? (it.pr?.state === 'MERGED' ? runBtn(itemAct.ci(it), 'Record the merge') + ' ' : '') + runBtn(itemAct.advance(it), 'Advance it') : runBtn(itemAct.missing(it), 'Show what is missing') + ' ' + askBtn(itemAct.finish(it), 'Ask Claude to finish them');
   const notes = [...it.blockers.map((b) => `<p><b>Blocked since ${day(b.since)}:</b> ${esc(b.text)}</p>`), it.handoff ? `<p><b>Last note:</b> ${esc(cut(it.handoff.summary, 260))}</p>` : ''].join('');
   openDrawer(`<div class="dh"><h2 id="dr-title" tabindex="-1">${esc(it.title)}</h2>${dClose}</div>
     <ol class="story-steps" aria-label="Where it is">${steps}</ol>
-    <h3>Gates</h3><div class="gates">${gates}</div>
+    <h3>Gates</h3><p class="small">Observed: the factory reads it itself. Attested: a Claude job vouches for it. Owner: only you.</p><div class="gates">${gates}</div>
     ${fail}
     <h3>Pull request and checks</h3><p>${prLine}</p>
     <h3>Delegated jobs</h3><p class="unk">Unknown. Hub jobs carry no work item yet, so none of the ${E.hub?.autoRows ?? '?'} recorded jobs can be tied to this one.</p>
@@ -483,16 +495,17 @@ function viewStuck() {
   const li = (it) => `<li>${rowBtn(it)}</li>`;
   openDrawer(`<div class="dh"><h2 id="dr-title" tabindex="-1">Stuck or unhealthy</h2>${dClose}</div>
     ${V.problems.length ? `<h3>Unhealthy</h3><ul class="plain">${V.problems.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>` : ''}
+    ${V.mopenItems.length ? `<h3>Merged, checks open, ${V.mopenItems.length}</h3><ul class="plain">${V.mopenItems.map(li).join('')}</ul>` : ''}
     ${V.fail.length ? `<h3>Failing, ${V.fail.length}</h3><ul class="plain">${V.fail.map(li).join('')}</ul>` : ''}
     ${V.stuckList.length ? `<h3>Finished, not moved on, ${V.stuckList.length}</h3><ul class="plain">${V.stuckList.map(li).join('')}</ul>` : ''}
-    ${!V.problems.length && !V.fail.length && !V.stuckList.length ? '<p>Nothing is stuck.</p>' : ''}
+    ${!V.problems.length && !V.fail.length && !V.stuckList.length && !V.mopenItems.length ? '<p>Nothing is stuck.</p>' : ''}
     <div class="foot col">${V.can.slice(0, 2).map((c) => `<span class="lblbtn"><span>${esc(c.title)}</span>${actBtn(c.act)}</span>`).join('')}</div>`);
 }
 
 const PREVIEW_ORDER = { ask: ['waiting', 'queued', 'working', 'needs', 'done', 'failed'], run: ['working', 'done', 'failed'] };
 const OUTCOME = {
   waiting: () => `<p>${V.usage.week != null ? `Usage is ${V.usage.week}% for the week.` : ''} The request starts by itself when your Claude limit resets. ${V.usage.resetIn ? `Sample reset time: ${V.usage.resetIn}.` : 'The factory does not record that time yet, so it cannot be shown.'} You do not need to do anything.</p>`,
-  queued: () => '<p>The request file is saved. The next free Claude session on this PC picks it up.</p>',
+  queued: () => '<p>The request file is saved. The next free Claude session picks it up.</p>',
   working: (r) => `<p>${r.kind === 'run' ? 'The commands are running one after another.' : 'Claude is working on it. You can close this panel.'} Output shows below as it arrives.</p><div class="out"><p>Live output appears here.</p></div>`,
   needs: () => '<p>Claude stopped and asks you something. Its question appears here with answer buttons.</p><div class="out"><p>Claude\'s question appears here.</p><div class="foot"><button type="button" class="btn" disabled>Answer 1</button><button type="button" class="btn" disabled>Answer 2</button></div><label for="dr-reply">Or reply in your own words</label><textarea id="dr-reply" rows="2"></textarea><button type="button" class="btn ask" disabled>Send reply</button></div>',
   done: (r) => `<p>${r.kind === 'run' ? 'The commands finished.' : 'Claude finished.'} What it did shows below. Nothing is final until you have looked.</p><div class="out"><p><b>What it did</b></p><p>Claude's own summary appears here.</p><p><b>Commands run and what they printed</b></p><p>The real output appears here.</p></div><div class="foot"><button type="button" class="btn" data-follow>Ask a follow-up</button></div>`,

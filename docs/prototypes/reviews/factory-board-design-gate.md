@@ -76,3 +76,7 @@ Precheck: 0 FAIL, 46 clicks none dead, first screen 120 words. Contrast own scri
 ### Run 5 final (after goldfish round 2)
 
 Precheck: 0 FAIL, 44 clicks none dead, no console errors, first screen 120 words. Contrast own script: 0 violations (every preview state, every tab, panels). Round 2 findings and triage: `factory-board-v3-r2.md`. Stop rule reached: no third round. Open items are listed at the end of that file.
+
+### Run 5 evaluator pass (final auto gate)
+
+Evaluator R2 changes (12) applied: see `factory-board-v3-evaluator-fixes.md`. Precheck 0 FAIL, 43 clicks none dead, first screen 120 words; contrast 0 violations (13 states, 6 tabs, light and dark); every state loads with no page error. Impeccable and AI Slop read-through unchanged. No goldfish round 3.
