@@ -7,7 +7,7 @@ import { goHome } from '../support/ui';
 const OK = { ok: true, reasonCode: 'ok', plain: 'It works.' };
 const FAKE = 'not-a-real-secret';
 
-test('CWRS-1 Save connection shows saving, then the saved line, adds the address and sends the typed values once', async ({ page }) => {
+test('BBST-8 CWRS-1 Save connection shows saving, then the saved line, adds the address and sends the typed values once', async ({ page }) => {
   await stubWorld(page, 'redis', OK);
   await page.route('**/api/probe/reachable', (route) => route.fulfill({ json: { reachable: true } }));
   const bodies: Record<string, unknown>[] = [];

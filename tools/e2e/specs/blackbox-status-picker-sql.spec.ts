@@ -92,16 +92,47 @@ for (const size of SIZES) {
       await expect(picker.locator('[data-row="always"] input')).toHaveCount(0);
     });
 
-    test(`BBCK-2 SQL: the query text is held on this screen and a linked tick is announced both ways (${size.name})`, async ({ page }) => {
+    test(`BBCK-2 SQL: query text requires consent on this screen and a linked tick is announced both ways (${size.name})`, async ({ page }) => {
       const { rec, panel, picker } = await openSql(page);
-      await expect(picker.locator('[data-tick="qtext"]')).toBeDisabled();
-      await expect(picker.locator('[data-held="qtext"]')).toContainText('Place a Blackbox pop-up');
-      // Heaviest queries (qhash) is the parent of the held text: ticking it needs nothing, unticking it says nothing about the text while it is off.
-      await picker.locator('[data-tick="qhash"]').check();
-      await panel.locator('[data-record-save]').click();
-      await expect(panel.locator('[data-record-message]')).toContainText('Saved.');
-      expect(rec.saves[0]).toMatchObject({ tick: ['qhash'] });
-      expect(JSON.stringify(rec.saves)).not.toMatch(SECRET_WORDS);
+      const queryText = picker.locator('[data-tick="qtext"]');
+      const heaviest = picker.locator('[data-tick="qhash"]');
+      const consent = picker.locator('[data-text-consent]');
+      const announcement = picker.locator('[data-picker-announce]');
+      const save = panel.locator('[data-record-save]');
+      const message = panel.locator('[data-record-message]');
+
+      await expect(queryText).toBeEnabled();
+      await expect(queryText).not.toBeChecked();
+      await expect(heaviest).not.toBeChecked();
+      await queryText.check();
+      await expect(heaviest).toBeChecked();
+      await expect(announcement).toHaveAttribute('aria-live', 'polite');
+      await expect(announcement).toHaveText('Also ticked Heaviest queries, which it needs.');
+      await expect(consent).toContainText('Query text can show what people searched for or typed.');
+      await expect(consent).toContainText('Table and column names still show.');
+      await save.click();
+      await expect(message).toHaveText('Press Keep query text under Text of the heaviest queries, or untick it, before you save.');
+      expect(rec.saves).toEqual([]);
+
+      await heaviest.uncheck();
+      await expect(queryText).not.toBeChecked();
+      await expect(announcement).toHaveText('Also unticked Text of the heaviest queries, which needs it.');
+      await expect(consent).toHaveCount(0);
+      await expect(panel.locator('[data-record-bar]')).toHaveAttribute('data-dirty', '0');
+
+      await heaviest.check();
+      await expect(queryText).not.toBeChecked();
+      await save.click();
+      await expect(message).toContainText('Saved.');
+      expect(rec.saves).toEqual([{ area: 'sql', startingPoint: 'standard', tick: ['qhash'], untick: [] }]);
+
+      await queryText.check();
+      await picker.getByLabel('Longest text kept per query').selectOption('2000');
+      await consent.getByRole('button', { name: 'Keep query text', exact: true }).click();
+      await save.click();
+      await expect(message).toContainText('Query text is now recorded.');
+      expect(rec.saves).toHaveLength(2);
+      expect(rec.saves[1]).toEqual({ area: 'sql', startingPoint: 'standard', tick: ['qhash', 'qtext'], untick: [], confirmQueryText: true, textSize: 2000 });
     });
 
     test(`BBCK-1 SQL: Done on the pop-up after a save keeps unsaved ticks until the owner chooses, then lands on the list (${size.name})`, async ({ page }) => {
