@@ -1,4 +1,4 @@
-# The finished factory: specification (revision 2, 2026-12-07)
+# The finished factory: specification (revision 3, 2026-12-08)
 
 Status: draft for review, revised after the independent evaluator ([reviews/evaluator-r1.md](reviews/evaluator-r1.md): 4 blockers, 16 majors; all addressed below, see section 10). Stops at the approval boundary: nothing here is built until the review and the prototype approval are recorded. Facts about today: [GAP-ANALYSIS.md](GAP-ANALYSIS.md). Order and dependencies: [ROADMAP.md](ROADMAP.md). The screen: `docs/prototypes/factory-board/`.
 
@@ -192,20 +192,26 @@ An action is `{id, key, kind, item, why, since, command|requestTemplate, guard, 
 
 ## 6. Operator experience: the control centre
 
-Prototype: `docs/prototypes/factory-board/factory-board-prototype.html`.
+Prototype (iteration 2): `docs/prototypes/factory-board/factory-board-prototype.html`; keep, merge, remove table: `docs/prototypes/factory-board/ITERATION-2.md`.
 
-### 6.1 Zones (clear bifurcation, never mixed)
+### 6.1 Layout (revision 3; replaces the three zones under a big verdict)
 
-| Zone | Who holds it | Content |
+A slim top bar with persistent navigation (Overview, Work, Decisions, Jobs, Evidence, Health, Efficiency, Activity; counts on each), then pages. The **Overview** answers six questions without scrolling at 1440x900 and uses the full width (at most 12% empty margin at 1920):
+
+| Cell or column | Answers | Content |
 |---|---|---|
-| Top strip | the 5-second answer | one-sentence verdict derived from data; four vitals: Needs you, Moving, Stuck or unhealthy, Efficiency |
-| **Your desk** | nachi | decision rounds, prototype approvals, live checks needing his hands, Tell the factory. Empty most days and says so |
-| **Factory floor** | the factory | stages with counts, Running now, Handled for you (last 24 h of automatic moves) |
-| **Proof** | on demand | scorecard of section 3 against target, with source and age |
+| Needs you | what needs me and why | desk count and the first reason in words |
+| Doing now | what is it doing, what next | running CI, hub jobs, sessions; next planned step |
+| Delivered | what was delivered, is it verified | merged items; "verified n of m" where verified means every required gate passed, evidence resolves, gate revision equals head |
+| Blocked | why, what recovery is underway | top blocker and its recovery state (watchdog, conductor, waiting for you, none exists) |
+| Getting better | faster, cheaper, more autonomous | three indicators; "no trend yet" until 3 daily snapshots exist |
+| **Your desk** (column) | only you | decision rounds, approvals, live tests, Claude questions; never collapsed |
+| **Work board** (column) | all items | every item visible, groups expanded, one honest line each, filter chips; click opens a split-view detail pane |
+| **Proof and health** (column) | on demand | speed against targets, truth of done, conductor and thread health |
 
 ### 6.2 Progressive disclosure
 
-Home shows at most 7 rows per zone. A row opens the **item story**: stage, gates with evidence links, PR and checks, jobs, failure reason, next action and when, buttons. Detail tabs: Work items, Delegated jobs, Evidence, Health (watchdog, conductor, hub, sources and blind spots), Cost and usage, Activity log.
+Nothing that needs a decision or shows a failure is behind a tab or a collapsed group. A row opens a detail pane beside the list (context stays): stage, gates with revision awareness, PR and checks, linked prototype revision and review evidence, linked decision rounds, linked jobs, requests, failure reason, next action. Pages: Work (full table, filters), Decisions (rounds and answers), Jobs, Evidence (gates, failures, screens coverage), Health (sources, threads, recovery log, conductor plan), Efficiency (speed, cost, touches, learning), Activity.
 
 ### 6.3 Buttons
 
@@ -213,11 +219,35 @@ Run (outlined): allow-listed auto action, runs now, result and command shown, lo
 
 ### 6.4 States that must be designed and tested
 
-Healthy and idle; needs you; gate failed with reason; usage limit; hub unreachable; a source unreadable (unknown, never zero); conductor or watchdog stale; cloud blind spot; request needs your answer; first run; merged with unmet gates; advisory workflow red; several at once (one verdict, ordered by what needs him first).
+Healthy and idle; loading; disconnected (data stale, actions disabled, age shown); recovery underway; conductor on; decision pending; needs you; gate failed with reason; usage limit; hub unreachable; a source unreadable (unknown, never zero); conductor or watchdog stale; cloud blind spot; request needs your answer; first run; merged with unmet gates; advisory workflow red; several at once (one verdict, ordered by what needs him first).
 
 ### 6.5 Journeys (Goldfish tasks)
 
-1 Is it OK and how do I know. 2 Does anything need me; answer it. 3 Item X has not moved, why. 4 A check failed, find the reason and ask Claude. 5 Tell the factory something new. 6 Is it efficient and meeting 5 and 15 minutes. 7 It says degraded: what, and what can I do. 8 What did a delegated job do and was it accepted.
+1 Is it OK and how do I know. 2 Does anything need me; answer it. 3 Item X has not moved, why. 4 A check failed, find the reason and ask Claude. 5 Tell the factory something new. 6 Is it efficient and meeting 5 and 15 minutes. 7 It says degraded: what, and what can I do. 8 What did a delegated job do and was it accepted. 9 Approve the prototype: open the exact revision and its review evidence, approve, see every counter change. 10 Find where an earlier decision is recorded and answer a pending round. 11 Which work item does this delegated job belong to. 12 The factory stopped or a thread went silent: what is happening, who restarts it, what do I do. Experienced and clumsy-user passes (keyboard only, double clicks, reload mid-approval, bad URL) run on top of the newbie journeys.
+
+## 6A. Capabilities added in revision 3 (from nachi's review of 7 Dec 18:48 UTC)
+
+Each row says what exists today, what is new infrastructure, the acceptance criterion and how the running product is checked against the approved prototype. Prototype state means the behaviour is demonstrated in `factory-board-prototype.html` (revision named on its approval page); production state is not built until approval.
+
+| ID | Capability | Today | New infrastructure | Observable acceptance criterion | Verified by |
+|---|---|---|---|---|---|
+| V1 | Truthful per-item status: `verified` only when every required gate passed, every evidence ref resolves and every gate revision equals head; otherwise `merged-unverified` listing unmet gates, `failing`, `stale` | gate records exist, revisions are stored but never compared | planner `deriveTruth` (part of W3), statuses per SHA (W1) | No merged item with an unmet or failed gate renders "passed", "done" or "verified"; 0 violations over the planner fixtures and the live board | unit test over render data; every-button test; build-fidelity gate |
+| V2 | Approval page with the exact revision: path, commit, SHA-256 of the built file, review evidence (evaluator, first-time-user reviews, fidelity, screenshots), what approval unblocks | prototype pipeline and attest tool exist; no page links them | `board approve` view reading the attestation inputs (W6) | An approval records the hash shown on screen; the hash recomputed from the file at the recorded commit matches | `verify-hash` style check in the build; test that approval writes `owner-approved` with that hash |
+| V3 | One state store: approving, answering or cancelling changes the desk, the strip, the board, the activity log and the item's gates together | counters computed separately per widget | a single `commit(event)` path and derived render (W6) | After any action every counter that depends on it changes in the same render; 0 disagreeing counters in the consistency test | Playwright consistency test over strip, desk, board, log |
+| V4 | Durable requests, approvals, recovery acknowledgements | in-memory in the prototype; request files designed (PLAN.md) | request store `%LOCALAPPDATA%\Unravis\factory\requests\` with schema, dispatcher (W7, W8) | A reload or restart keeps every request and its state; a request is never lost or run twice | dispatcher tests (idempotency key); restart test |
+| V5 | Decision wizard inside the board: rounds listed with status and answers, deep link to the shared page, answers ingested, Claude questions as a round type | decision app exists (`tools/decisions`), board only links a static page | rounds reader for desk and Decisions page; ingest of `R*.answers.json` (W6); "Claude asks" request type (W8) | A pending round shows as one desk row; after its answer file appears it disappears from the desk and shows with its answers within one observe pass | fixture test with a recorded round; live check on R1 |
+| V6 | Job to work-item traceability | `item` is null by construction; 0 of 29 jobs linked | `Hub-Job:` commit trailer and request-id link (W4) | New hub jobs carry a work item or are labelled `unlinked` with a reason; 100% of jobs from the dispatcher linked | CI trailer check; ledger validate |
+| V7 | Evidence with diagnostics: failing step, class, last lines, seconds; evidence kind (log, screenshot, report, label only); revision-aware | 0 of 12 failed gates have a reason; refs are labels | `gate-result.json` (W1) | Every new failed gate has step, class and tail; every evidence ref resolves after the cutover date | `validate`; evidence report |
+| V8 | Screenshot and state coverage of the operator screens, per viewport | none | build step that renders every route by state and viewport with Playwright, writes a coverage matrix and thumbnails (extends the fidelity gate) | Coverage matrix is generated by the build, lists covered and uncovered cells; the build fails if a required cell (routes x 1440 and 390 x normal, degraded, empty) is uncovered | `capture/checks.json`; CI step |
+| V9 | Conductor visible: plan table (kind, level, what it would do), autonomy ladder with ceiling L3, shadow-week state | not built | W3 plan output feeds the page (W6) | The plan table equals the planner output for the same snapshot (no hand-typed rows) | golden test comparing page data with planner output |
+| V10 | Thread and session health with recovery log | watchdog sees PC sessions only; counts, no names | watchdog writes a per-session record; census of cloud threads (W5) | Every session shows last activity and state (working, idle on purpose, silent, recovered); every recovery action appears in the log with outcome | watchdog log test; board data test |
+| V11 | Efficiency and learning: speed, tokens, human touches, AI operations avoided, accept rate per lane, routing suggestions | speed and ledger counts exist; touches and avoided operations unobservable | `touches.jsonl` (W5), conductor action log (W3), daily snapshots (W5) | Each number shows source, age and sample size; a trend appears only with at least 3 daily snapshots; routing suggestions only for lanes with at least 5 ledger rows | unit test over render data; snapshot test |
+| V12 | Honest usage: hub lane load labelled as a proxy, never as your quota, never used to say when a job runs | header chip and drawers claimed start times | guard still applies the Q5 reserve rule inside the dispatcher (W8); display shows load only | No screen text predicts execution time; every usage figure carries "not your quota" and the source | text assertion test in the board test suite |
+| V13 | Accessible, space-efficient layout | not tested | none | No horizontal overflow at 1920, 1440, 1024, 390; contrast 4.5:1 text and 3:1 components; keyboard reaches every action; skip link; one landmark each | Playwright test with contrast script (exists in the prototype) |
+
+Distinction for the reader: V1, V3, V9, V12, V13 need only the existing conductor/board work (W3, W6). V2, V5 and V8 need small new board code plus the existing tools. V4, V6, V7, V10, V11 need new infrastructure (store, trailers, gate results, snapshots) and are in the roadmap as W1, W4, W5, W7, W8.
+
+**Verification of the running product against the approved prototype (U3 detail).** The approval page records the prototype file hash and commit. The build-fidelity gate compares routes, states and element roles of the built board with the prototype at 4 viewports; any difference is listed on the board's own Evidence page and blocks promote unless justified in the drift log. The first-time-user review and the every-button test run against the built board with the same tasks as the prototype review.
 
 ## 7. What is removed or simplified
 

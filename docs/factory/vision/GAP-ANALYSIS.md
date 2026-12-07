@@ -107,3 +107,24 @@ First-prototype acceptance; human feedback rounds per item; routine touches per 
 - State schema, lock, exit codes, backfill: sound and tested; keep as is.
 - Watchdog false positives: none seen (14 subjects 6 Dec, 0 unknown today).
 - Prototype pipeline completeness: all steps exist; only the attachment of results to the item is missing.
+
+## Operator-surface gaps (added 2026-12-08, from nachi's review of the control centre prototype)
+
+Validated by rendering the prototype v3 at 1920, 1440, 1024 and 390 wide and reading the code. All 12 findings were confirmed; the seven extra gaps (G1 to G7) are in `PROTOTYPE-ITERATION-BRIEF.md`.
+
+| Finding | Evidence in v3 | Fixed in prototype v4 | Needs new infrastructure in production |
+|---|---|---|---|
+| Unused desktop space, oversized summary, navigation low | 40% of a 1920 screen empty; verdict plus tiles 230 px; tabs at y=690 | yes: top navigation, fluid three columns, five-cell strip | no |
+| Work and evidence behind tabs | 19 items in collapsed groups; evidence tab only counts | yes: board visible, groups expanded, detail pane | no |
+| Merged item shows "All checks passed" | `classify()` treats merged as done regardless of gates | yes: truth status; test forbids the wording | revision compare needs gate `rev` against head (W1, W3) |
+| Hub usage shown as Claude quota, used to predict execution | header chip, drawer lines, proof row | yes: relabelled, predictions removed | the guard itself stays a proxy (Q5) |
+| No conductor | manual Run buttons | shown as plan table, Today vs spec preview | conductor W3 |
+| Approval lacks exact revision and review evidence | drawer said "look at the prototype" | yes: approval page with commit, build hash, evidence, screenshots | approval view and attestation (W6, W7) |
+| Counters inconsistent after approval | only the desk row changed | yes: one store, 13 consistency checks | same design in the board |
+| Decision wizard incomplete | static drawer; R1 still shown pending | yes: Decisions page with real R1 answers | rounds reader W12 |
+| Requests, approvals not persistent | in-memory arrays | prototype saves to the browser and says so | request store W7, W8 |
+| Jobs not traceable to items | "Unknown" everywhere | honest "not linked" plus labelled design preview | `Hub-Job` trailer W4 |
+| Evidence lacks diagnostics, screenshots, revision awareness | 8 counters | yes for the prototype's own screens (coverage matrix); diagnostics shown as "not recorded" | `gate-result.json` W1; build coverage step |
+| Thread health, recovery, efficiency, learning not observable | sources and counts only | threads, recovery log, efficiency page with honest empty trends | per-session records, touch log, snapshots (W5) |
+
+Limit stated plainly: with the real data the board can never show "Verified" today, because no head revision is captured; every merged item reads "merged, not verified". That is the truthful result, not a defect of the page.

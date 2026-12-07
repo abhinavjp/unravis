@@ -1,4 +1,4 @@
-# Completion roadmap (revision 2, 2026-12-07)
+# Completion roadmap (revision 3, 2026-12-08)
 
 Order and dependencies for [SPEC.md](SPEC.md). Nothing starts before the approvals in section 5. Implementation only through `delegate` and `hub-delegate` on nachi's PC, Sonnet by default, one builder per file set, one packet in flight per lane. Sizes: S under a day of delegated work, M one to two days.
 
@@ -23,7 +23,7 @@ L4 (pull next item) and L5 (rc on a schedule), the router and the learning loop'
 | **W3** | Planner and reconcile: derived gates, stage projection, done on merge with unmet list, `validateStage` change (`closedBy`), executor for auto actions (allow-list, per-action log, PAUSE, commit rules), action list as a pure function with golden tests; shadow mode only | M | W1, W2 | A1 to A3, R3, T2 | Sonnet; Opus review of the status writer |
 | **W4** | Hub outcomes: move the `hub-job` script into the repo, add the `Hub-Job` trailer and CI trailer check, matcher with `basis`, paging, batched judge action for PR-less jobs | S | W2 | A5 | Sonnet |
 | **W5** | Liveness and touches: `factory/conductor` status each pass, scheduled GitHub workflow that alerts after 2 h, installer hash check, task-time budget; touch log (CLI) and the retrospective baseline job | S | W3 | R4, E3, A6 instrument | Sonnet |
-| **W6** | Read-only board: collector library, local server, CLI twin, `factory_board` MCP tool, from the approved prototype; decision rounds as desk items; build-fidelity gate, reachability and every-button tests | M | W3 snapshot shape, prototype approval | U1 to U4 | Sonnet (prototype-first rule) |
+| **W6** | Read-only board (revision 3 scope above): collector library, local server, CLI twin, `factory_board` MCP tool, from the approved prototype; decision rounds as desk items; build-fidelity gate, reachability and every-button tests | M | W3 snapshot shape, prototype approval | U1 to U4 | Sonnet (prototype-first rule) |
 | **W6b** | One-week shadow run, report, switch on L1 | calendar | W3 to W5 | R5, T3, T4 | Claude reads the report |
 | **W7** | Attestation path: `factory attest`, request-bound `result.json` schema, dispatcher-written statuses, injection rules (no write tools, no network, no secrets for judging jobs) | S | W3, Q2 | B3, A7 part | Sonnet; Opus review |
 | **W8** | Request channel and dispatcher: templates, usage guard (proxy, labelled), per-key cooldown and caps, one transport per Q2 | M | W7, Q2, Q5 | A7, R6, E1, E2 | Sonnet; Opus review of the launch path |
@@ -33,6 +33,12 @@ L4 (pull next item) and L5 (rc on a schedule), the router and the learning loop'
 | **W15** | Impact-scoped local dev run (only if the CI-speed thread has not delivered it by the end of release 1) | M | W1 timing | S3 | Sonnet |
 | X1 | CI speed (external): S1, S2, S4 stay with the thread "Cut all test and review gates to 15 min"; `prepush.sh` is edited by both: W1 merges on top, and `gate-result.json` is additive | | | S1, S2, S4 | owned elsewhere |
 
+Revision 3 adds scope inside existing packets rather than new packets (SPEC 6A): W1 also writes the failure diagnostics and revision-aware evidence (V7); W3 also derives the truth status and the plan table data (V1, V9); W4 adds the job trailer and item link (V6); W5 adds per-session records, the touch log, daily snapshots (V10, V11); W6 builds the approval page, one state store, Decisions page, Evidence coverage, Efficiency page from the prototype (V2, V3, V5, V8, V12, V13); W7 and W8 own the durable request store (V4) and the "Claude asks" round type (V5). Only one packet is new:
+
+| ID | Packet | Size | Depends on | Closes | Model |
+|---|---|---|---|---|---|
+| **W12** | Decision rounds reader and answer ingest: list rounds of every item (pending, answered, superseded), read `R*.answers.json`, desk rows, deep link, "Claude asks" as a round type (builds on `tools/decisions`) | S | W2 | V5 | Sonnet |
+
 `factory.mjs` is a hot spot: W3, W6, W7 each add command modules in separate files (`board`, `actions`, `attest`) and only register them in `factory.mjs`.
 
 ## 3. Graph
@@ -40,7 +46,7 @@ L4 (pull next item) and L5 (rc on a schedule), the router and the learning loop'
 ```
 W1 ──┐
      ├──> W3 ──┬──> W5 ─────────────┐
-W2 ──┤         ├──> W6 (needs prototype approval) ──> W6b (shadow week, L1)
+W2 ──┤         ├──> W6 (needs prototype approval; W12 feeds it) ──> W6b (shadow week, L1)
      └──> W4 ──┘                                         │
                                   Q2, Q5 ──> W7 ──> W8 ──┤
                                                  ├──> W9 (Q1, Q2)
@@ -55,7 +61,7 @@ W1 timing ──> W15 (conditional)      X1 external
 |---|---|---|
 | 1 | W1, W2 | different files (`prepush.sh` and gate result; `observe.mjs`) |
 | 2 | W3, W4 | W3 owns lib and planner; W4 owns sweep and hooks |
-| 3 | W5, W6 (after approval) | liveness and board are separate modules |
+| 3 | W5, W6 (after approval), W12 | liveness, board and rounds reader are separate modules |
 | 4 | W6b (7 days) with W7 prepared in parallel | calendar time |
 | 5 | W8, then W9 and W10 together | W9 and W10 are separate templates and recipes |
 | 6 | W11 | needs the shadow numbers |
@@ -78,7 +84,7 @@ Update 7 Dec 18:22 UTC: Q1 to Q5 are answered (SPEC section 8): W7, W8, W9 and W
 | Q4 interruption | W6 | notifications |
 | Q5 usage reserve | W8 | reserve value |
 
-Release 1 needs only the spec review and the prototype approval. Defaults if unanswered are in SPEC section 8; none raises autonomy.
+Release 1 needs only the spec review and the prototype approval (the approval page of the prototype shows the exact revision). Defaults if unanswered are in SPEC section 8; none raises autonomy.
 
 ## 6. Risks to the schedule
 
