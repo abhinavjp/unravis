@@ -42,7 +42,7 @@ jobs:
   e2e:
     name: e2e (ubuntu-24.04, shard ${{ matrix.shard }}/8)
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 14
     strategy:
       # One shard failing must not hide the others: the verdict job needs every report.
       fail-fast: false
@@ -157,7 +157,7 @@ jobs:
     needs: e2e
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 3
     steps:
       - name: Check out the code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
