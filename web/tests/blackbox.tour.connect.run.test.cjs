@@ -8,6 +8,9 @@ const { loadTypeScript } = require('./helpers/loadTs.cjs');
 const t = loadTypeScript('src/lib/blackboxTour.ts');
 const { techCards } = loadTypeScript('src/lib/blackboxStatus.ts');
 const { connectTourCopy, blackboxTourCopyEntries } = loadTypeScript('src/lib/copy/blackboxTourCopy.ts');
+const { areaCards } = loadTypeScript('src/lib/blackboxAreas.ts');
+const { dbMode, detailButtons } = loadTypeScript('src/lib/blackboxDetail.ts');
+const { guideId, guideKind, guideButtons } = loadTypeScript('src/lib/blackboxStatusGuide.ts');
 const { lintScreenStrings } = loadTypeScript('src/lib/copy/copylint.ts');
 const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
 const words = (s) => s.trim().split(/\s+/).length;
@@ -24,8 +27,8 @@ const REDIS = { ok: 'ok', none: 'password-needed', refused: 'password-refused', 
 const MONGO = { ok: 'ok', none: 'credential-needed', refused: 'auth-refused', down: 'down', wide: 'wide', denied: 'denied', 'not-trusted': 'not-trusted' };
 
 test('the step is worded for every state of Redis and MongoDB, inside the limits, with the real button label and a fixed name', () => {
-  const label = { none: 'Connect', refused: 'Fix sign-in', denied: 'Fix sign-in', down: 'Check again', old: 'Review', wide: 'Fix sign-in', 'not-trusted': 'Check again' };
   for (const [part, name, states] of [['redis', 'Redis', REDIS], ['mongo', 'MongoDB', MONGO]]) {
+    const label = { none: 'Save and check', refused: 'Save and check', denied: 'I did it, check again', down: 'Change the address', old: 'Set up Redis recording', wide: 'Set up MongoDB recording', 'not-trusted': 'Set up ' + name + ' recording' };
     for (const [kind, state] of Object.entries(states)) {
       if (kind === 'ok') continue;
       const step = t.connectStepFromCards(cardsFor(part === 'redis' ? { redisState: state } : { mongoState: state }));
@@ -44,11 +47,30 @@ test('the step is worded for every state of Redis and MongoDB, inside the limits
   }
 });
 
-test('the prototype sentences are kept where the real button agrees', () => {
-  assert.equal(connectTourCopy('redis', 'none').body, 'Redis was found on this server and the recorder cannot read it yet. Press Connect.');
-  assert.equal(connectTourCopy('redis', 'refused').body, 'Redis refused the recorder’s password. Press Fix sign-in.');
-  assert.equal(connectTourCopy('mongo', 'down').body, 'The recorder cannot reach MongoDB on this server. Press Check again.');
-  assert.equal(connectTourCopy('redis', 'old').body, 'Redis is older than version 6, so it has no read-only user. Press Review.');
+test('the sentences keep their other words and name the rebuilt modal buttons', () => {
+  assert.equal(connectTourCopy('redis', 'none').body, 'Redis was found on this server and the recorder cannot read it yet. Press Save and check.');
+  assert.equal(connectTourCopy('redis', 'refused').body, 'Redis refused the recorder’s password. Press Save and check.');
+  assert.equal(connectTourCopy('mongo', 'down').body, 'The recorder cannot reach MongoDB on this server. Press Change the address.');
+  assert.equal(connectTourCopy('redis', 'old').body, 'Redis is older than version 6, so it has no read-only user. Press Set up Redis recording.');
+});
+
+test('every Connect sentence names the button highlighted by the status modal', () => {
+  const localItem = { ...item, state: { state: 'running', tone: 'good' } };
+  for (const [part, states] of [['redis', REDIS], ['mongo', MONGO]]) {
+    for (const [kind, state] of Object.entries(states)) {
+      if (kind === 'ok') continue;
+      const pc = { installed: true, settings: { redis: { port: 6379 }, mongo: { port: 27017 } }, [part + 'State']: state };
+      const card = areaCards(localItem, pc, (s) => s, 'UTC').find((c) => c.id === part);
+      const mode = dbMode(card, {});
+      const guided = guideId(card, mode, 'on', pc);
+      const buttons = guided
+        ? guideButtons(guided, guideKind(guided, card), { step: 1, version: '' })
+        : detailButtons(card, localItem, pc, mode, 'on', false);
+      const targets = buttons.filter((b) => b.key === 'g-check' || b.key === 'sub:db-change');
+      assert.equal(targets.length, 1, part + ' ' + kind + ' has one ring target');
+      assert.ok(connectTourCopy(part, kind).body.endsWith('Press ' + targets[0].label + '.'), part + ' ' + kind + ': ' + targets[0].label);
+    }
+  }
 });
 
 test('no step when nothing needs action, or when the kind has no words', () => {
