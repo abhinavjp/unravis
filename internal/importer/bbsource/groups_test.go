@@ -240,3 +240,61 @@ func TestABadHostGroupNumberLeavesOutOnlyThatNumber(t *testing.T) {
 		t.Errorf("rejected %d, cpu events %d", rep.Rejected, len(counters(evs, "% Processor Time")))
 	}
 }
+
+// The three machine totals of the http group are read next to the queues: the first two under the Windows names, the
+// derived rate as the recorder's own figure. A zero that was read stays a zero, a field not read is no event, and the
+// totals still come through when the group has no queue at all.
+func TestHTTPTotalsAreCarriedWithoutQueues(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		http  string
+		want  map[string]float64 // object|counter -> value
+		other int                // events expected besides these (queue figures)
+	}{
+		{"all three with a queue", `{"queues":[{"pool":"Pool","currentQueueSize":2}],"applicationQueueRequests":4,"blockedAsyncIORequests":1,"blockedAsyncIORequestsPerSec":0.5}`,
+			map[string]float64{"ASP.NET Applications|Requests In Application Queue": 4, "Web Service|Current Blocked Async I/O Requests": 1, "Blackbox IIS|Blocked Async I/O Requests/sec": 0.5}, 1},
+		{"zeros stay zeros and no queue", `{"applicationQueueRequests":0,"blockedAsyncIORequests":0,"blockedAsyncIORequestsPerSec":0}`,
+			map[string]float64{"ASP.NET Applications|Requests In Application Queue": 0, "Web Service|Current Blocked Async I/O Requests": 0, "Blackbox IIS|Blocked Async I/O Requests/sec": 0}, 0},
+		{"only one read", `{"blockedAsyncIORequests":7}`, map[string]float64{"Web Service|Current Blocked Async I/O Requests": 7}, 0},
+		{"unknown and wrong-typed fields", `{"applicationQueueRequests":"many","extra":1}`, nil, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			line := `{"v":1,"run":"r","seq":2,"t":"2001-09-09T01:47:00Z","cpu":5,"http":` + tc.http + `}` + "\n"
+			evs, _, err := parse(t, good+line, importer.Options{Limits: importer.Limits{MaxRejectFraction: 1}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := map[string]float64{}
+			for _, e := range evs {
+				if e.Kind != KindCounter || e.Value == nil {
+					continue
+				}
+				o, c := e.Attrs["object"], e.Attrs["counter"]
+				switch o {
+				case "ASP.NET Applications", "Web Service", "Blackbox IIS", "HTTP Service Request Queues":
+					got[o+"|"+c] = *e.Value
+				}
+			}
+			for k, v := range tc.want {
+				if g, ok := got[k]; !ok || g != v {
+					t.Errorf("%s = %v (present %v), want %v", k, g, ok, v)
+				}
+				delete(got, k)
+			}
+			if len(got) != tc.other {
+				t.Errorf("unexpected extra figures: %v", got)
+			}
+		})
+	}
+	// Instances and units follow the names a counter export gives.
+	evs, _, err := parse(t, good+`{"v":1,"run":"r","seq":2,"t":"2001-09-09T01:47:00Z","cpu":5,"http":{"applicationQueueRequests":1,"blockedAsyncIORequestsPerSec":2}}`+"\n", importer.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e := find(evs, "ASP.NET Applications", "Requests In Application Queue", ""); e == nil || e.Attrs["instance"] != "__Total__" || e.Unit != "" {
+		t.Errorf("application queue: %+v", e)
+	}
+	if e := find(evs, "Blackbox IIS", "Blocked Async I/O Requests/sec", ""); e == nil || e.Unit != "per-sec" {
+		t.Errorf("blocked rate: %+v", e)
+	}
+}

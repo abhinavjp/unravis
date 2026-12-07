@@ -1,4 +1,4 @@
-// schema_sha256: b145c62d75e2b91dd96f60689c6e9a95277c514588ea2b5aeb47b51c12530686
+// schema_sha256: 3d8cabeb6da9810935ad00fbd242541fca549f309fb9aceeb9fbd3ae255cf0bd
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -1635,8 +1635,10 @@ declare namespace unravis {
      * slowest time taken in ms, log lines not readable and log bytes not read yet, where the recorder has
      * it; counts cover one sample window (see the iisLog.coverSec line), never a single request. Use
      * sqlDmv.health for deadlocks by event time or sqlDmv.qhash for the five busiest query and plan pairs
-     * by CPU. The query fingerprint precedes the optional plan fingerprint in each series key. processes
-     * adds the per-process lists.
+     * by CPU. The query fingerprint precedes the optional plan fingerprint in each series key. http
+     * includes HTTP.sys queues, total ASP.NET application queue depth and IIS requests blocked by
+     * bandwidth limits (current count and per-second rate), where recorded. processes adds the per-process
+     * lists.
      * [minItems 1, maxItems 4, unique items]
      */
     groups: ("host" | "http" | "iis" | "iisLog" | "diskCpu" | "sqlHost" | "sqlDmv" | "clr" | "proc10" | "procIO" | "events" | "tcp" | "aspnet" | "memPressure" | "vm" | "dumps" | "processes" | "sqlDmv.health" | "sqlDmv.qhash")[];
