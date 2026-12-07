@@ -39,7 +39,7 @@ func (p ReaderPin) Validate() (ReaderPin, error) {
 	if err := checkSecurity("the installer's record of the AI reader", p.Security, keyControl); err != nil {
 		return ReaderPin{}, err
 	}
-	if !filepath.IsAbs(p.Path) || !strings.EqualFold(filepath.Ext(p.Path), ".exe") {
+	if !windowsAbs(p.Path) || !strings.HasSuffix(strings.ToLower(p.Path), ".exe") {
 		return ReaderPin{}, fmt.Errorf("the installer's record names no reader program")
 	}
 	out := ReaderPin{Path: filepath.Clean(p.Path), SHA256: strings.ToLower(strings.TrimSpace(p.SHA256)), Security: p.Security}
@@ -57,4 +57,13 @@ func (p ReaderPin) Validate() (ReaderPin, error) {
 		out.Signers = append(out.Signers, s)
 	}
 	return out, nil
+}
+
+// windowsAbs reports whether p is a full Windows path (a drive letter and a separator, or a UNC share). It does not use filepath.IsAbs, so the
+// answer is the same on every host the tests run on: the installer's record names a Windows program whatever machine reads it.
+func windowsAbs(p string) bool {
+	if len(p) >= 3 && p[1] == ':' && (p[2] == '\\' || p[2] == '/') && (p[0]|0x20 >= 'a' && p[0]|0x20 <= 'z') {
+		return true
+	}
+	return strings.HasPrefix(p, `\\`)
 }
