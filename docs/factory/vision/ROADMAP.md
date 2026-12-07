@@ -1,66 +1,83 @@
-# Completion roadmap (2026-12-07)
+# Completion roadmap (revision 2, 2026-12-07)
 
-Order and dependencies for [SPEC.md](SPEC.md). Nothing starts before the approvals in section 4. Implementation only through `delegate` and `hub-delegate` on nachi's PC, Sonnet by default, one builder per file set, one packet in flight per lane. Sizes: S under a day of delegated work, M one to two days.
+Order and dependencies for [SPEC.md](SPEC.md). Nothing starts before the approvals in section 5. Implementation only through `delegate` and `hub-delegate` on nachi's PC, Sonnet by default, one builder per file set, one packet in flight per lane. Sizes: S under a day of delegated work, M one to two days.
 
-## 1. Packets
+Not in this roadmap: the routing deadline (fails from 8 Dec 00:00 UTC). It cannot wait for wave 1, so it was handed to the coordinator on 7 Dec as an immediate one-line change outside the factory vision work.
 
-| ID | Packet | Size | Depends on | Closes (criteria) | Model |
+## 1. Three releases
+
+| Release | Outcome | Packets | Autonomy |
+|---|---|---|---|
+| **1. See the truth, move the stages** | stuck items 7 to 0, merged PR to done, ci-green derived, hub outcomes derived, failure reasons, off-PC liveness, read-only board and one desk | W1 to W6 | L0 then L1 after a shadow week |
+| **2. Act and dispatch** | requests, dispatcher, implement and check jobs, attestations by the dispatcher | W7 to W10 | L2 |
+| **3. Merge** | merge to develop by the guard | W11 | L3 |
+
+L4 (pull next item) and L5 (rc on a schedule), the router and the learning loop's Claude action are listed in section 4 as future and are not scheduled until data from release 1 and 2 exists.
+
+## 2. Packets
+
+| ID | Packet | Size | Depends on | Closes | Model |
 |---|---|---|---|---|---|
-| **P0** | Routing enforcement safety: fast gate runs `auto-start` in memory before `check-routing`; or date moved. Not factory vision work, but it fails tomorrow | S | none | no red PRs from 8 Dec | Sonnet |
-| **W1** | Structured gate results: `prepush.sh` writes `gate-result.json` (steps, seconds, failing step, tail); evidence refs resolve; `validate` rejects label refs | M | none | R1, R2, S3 (instrument) | Sonnet |
-| **W2** | `observe.mjs`: readers for git, `gh`, hub, usage, sessions; each returns a value or `unknown` with a reason; offline fixtures | M | none | foundation for A1 to A5 | Sonnet |
-| **W3** | Planner and reconcile: derived gates, stage projection, `rev` enforcement, orphan-PR items, mark done on merge, action list (pure function) with golden tests; shadow mode only | M | W1, W2 | A1, A2, A3, A4, R3, T2 | Sonnet; Opus review of rev rule |
-| **W4** | Hub outcome derivation: `Hub-Job` trailer + commit-msg hook, matcher, `basis` field, daily batch action for PR-less jobs | S | W2 | A5 | Sonnet |
-| **W5** | Decision inbox wiring: rounds appear as desk actions; answers produce the `decisions-recorded` observed gate; `factory attest` command for judging jobs; Approve writes `owner-approved` with `rev` | S | W2, W3 schema | A7 (part), U2 | Sonnet |
-| **W6** | Request channel, action templates, dispatcher with usage guard, caps and one transport; `result.json` contract | M | W3 action schema, Q2, Q5 | A7, R6, E2 | Sonnet; Opus review of the launch path |
-| **W7** | Board: collector library, local server, CLI twin, MCP read tool, from the approved prototype; build-fidelity gate, reachability test, every-button test | M | W3 snapshot shape, prototype approval | U1 to U4 | Sonnet (UI prototype-first rule) |
-| **W8** | Touch log and Proof scorecard | S | W7 | A6, E4 | Sonnet |
-| **W9** | Router: `route.mjs` reading policy table and ledger report; fix the contradictory doc line | S | W1 (ledger rows grow) | E4 | Sonnet |
-| **W10** | Learning loop: failure classes on fails, weekly report, "propose a check" action | S | W1, W6 | fewer repeat failures (tracked, no target until data) | Sonnet |
-| **W11** | Shadow week and the L1 switch-on, then L2 | M (mostly waiting) | W3, W6 | R5, T3, T4 | Sonnet; report review by Claude |
-| **W12** | L3 merge guard (merge to develop) | M | W11, Q3 | merge autonomy | Opus review required |
-| **W13** | L4 autopilot (pull next item) and L5 rc schedule | M | W12, Q3 | pull model | Opus review of the pull rule |
-| **X1** | CI speed (external): the thread "Cut all test and review gates to 15 min" keeps S1, S2, S4; this roadmap consumes W1 timing for S3 | | W1 | S1 to S4 | owned elsewhere |
+| **W1** | Structured gate results: `prepush.sh` writes `gate-result.json` (steps, seconds, failing step, tail, failure class); passes only when every step is `ok`; evidence refs must resolve for new records (cutover date, old records grandfathered); statuses writer for per-PR gates | M | none | R1, R2, S3 instrument | Sonnet |
+| **W2** | `observe.mjs`: bounded, paged readers for git, `gh` (PRs, check-runs, statuses, non-required workflows), hub (paged past 60 jobs), usage, sessions; each returns a value or `unknown` with a reason; reads state files from origin/develop and open PR heads; fixtures | M | none | foundation for A1 to A5 | Sonnet |
+| **W3** | Planner and reconcile: derived gates, stage projection, done on merge with unmet list, `validateStage` change (`closedBy`), executor for auto actions (allow-list, per-action log, PAUSE, commit rules), action list as a pure function with golden tests; shadow mode only | M | W1, W2 | A1 to A3, R3, T2 | Sonnet; Opus review of the status writer |
+| **W4** | Hub outcomes: move the `hub-job` script into the repo, add the `Hub-Job` trailer and CI trailer check, matcher with `basis`, paging, batched judge action for PR-less jobs | S | W2 | A5 | Sonnet |
+| **W5** | Liveness and touches: `factory/conductor` status each pass, scheduled GitHub workflow that alerts after 2 h, installer hash check, task-time budget; touch log (CLI) and the retrospective baseline job | S | W3 | R4, E3, A6 instrument | Sonnet |
+| **W6** | Read-only board: collector library, local server, CLI twin, `factory_board` MCP tool, from the approved prototype; decision rounds as desk items; build-fidelity gate, reachability and every-button tests | M | W3 snapshot shape, prototype approval | U1 to U4 | Sonnet (prototype-first rule) |
+| **W6b** | One-week shadow run, report, switch on L1 | calendar | W3 to W5 | R5, T3, T4 | Claude reads the report |
+| **W7** | Attestation path: `factory attest`, request-bound `result.json` schema, dispatcher-written statuses, injection rules (no write tools, no network, no secrets for judging jobs) | S | W3, Q2 | B3, A7 part | Sonnet; Opus review |
+| **W8** | Request channel and dispatcher: templates, usage guard (proxy, labelled), per-key cooldown and caps, one transport per Q2 | M | W7, Q2, Q5 | A7, R6, E1, E2 | Sonnet; Opus review of the launch path |
+| **W9** | Implement and check actors: headless session recipe (worktree, delegate or hub-delegate, prepush, push, PR), verifier request, live read-only check runner | M | W8, Q1, Q2 | B2, live-check pile | Sonnet |
+| **W10** | Judge jobs: spec, plan, review, diagnosis templates; decision-round preparation; L2 switch-on after dispatcher tests | S | W8 | A7 | Sonnet |
+| **W11** | L3 merge guard with the exclusion list; 10 correct plans in shadow; merge through the PR API only | M | W6b, W10, Q3 | merge autonomy | Opus review required |
+| **W15** | Impact-scoped local dev run (only if the CI-speed thread has not delivered it by the end of release 1) | M | W1 timing | S3 | Sonnet |
+| X1 | CI speed (external): S1, S2, S4 stay with the thread "Cut all test and review gates to 15 min"; `prepush.sh` is edited by both: W1 merges on top, and `gate-result.json` is additive | | | S1, S2, S4 | owned elsewhere |
 
-## 2. Graph
+`factory.mjs` is a hot spot: W3, W6, W7 each add command modules in separate files (`board`, `actions`, `attest`) and only register them in `factory.mjs`.
+
+## 3. Graph
 
 ```
-P0 ─────────────────────────────────────────────── (independent, do first)
-
 W1 ──┐
-     ├──> W3 ──┬──> W5 ──────────────┐
-W2 ──┤         ├──> W6 ──> W10      ├──> W11 (shadow week) ──> W12 ──> W13
-     │         └──> W7 ──> W8       │
-     └──> W4 ───────────────────────┘
-W1 ──> W9           W1 ──> X1 (S3 measured)
+     ├──> W3 ──┬──> W5 ─────────────┐
+W2 ──┤         ├──> W6 (needs prototype approval) ──> W6b (shadow week, L1)
+     └──> W4 ──┘                                         │
+                                  Q2, Q5 ──> W7 ──> W8 ──┤
+                                                 ├──> W9 (Q1, Q2)
+                                                 └──> W10 ──> L2
+                                       W6b + W10 + Q3 ──> W11 (L3)
+W1 timing ──> W15 (conditional)      X1 external
 ```
 
-## 3. What runs in parallel
+## 4. Parallel waves and future work
 
-| Wave | Packets together | Why safe |
+| Wave | Together | Why safe |
 |---|---|---|
-| 1 | P0, W1, W2 | different files (`prepush.sh` and `gate-result`, `observe.mjs`, CI yml) |
-| 2 | W3 and W4 and W9 | W3 owns `tools/factory/lib` and planner; W4 owns sweep and hooks; W9 owns `route.mjs`; W4 and W9 start when W2 or W1 lands |
-| 3 | W5, W6, W7 (after prototype approval), W10 | separate modules; W6 and W7 need the W3 schema frozen |
-| 4 | W8, W11 | W11 is calendar time (7 days), W8 fills it |
-| 5 | W12 then W13 | sequential: each needs the previous level proven |
+| 1 | W1, W2 | different files (`prepush.sh` and gate result; `observe.mjs`) |
+| 2 | W3, W4 | W3 owns lib and planner; W4 owns sweep and hooks |
+| 3 | W5, W6 (after approval) | liveness and board are separate modules |
+| 4 | W6b (7 days) with W7 prepared in parallel | calendar time |
+| 5 | W8, then W9 and W10 together | W9 and W10 are separate templates and recipes |
+| 6 | W11 | needs the shadow numbers |
 
-Critical path: W1 or W2, W3, W11 (7 days), W12, W13. About 8 to 10 days of delegated work plus the shadow week, if every wave has a builder; fewer builders stretch it, they do not change the order.
+Critical path: W1 or W2, W3, W6b (7 days), W7, W8, W10, W11. Roughly 6 to 8 days of delegated work plus the shadow week, if each wave has a builder.
 
-## 4. What waits on nachi
+Future (not scheduled): L4 pull the next item from "Planned now", L5 rc schedule, the router (needs 5 ledger rows per task type), the Claude half of the learning loop (the deterministic report is in W1 and W5), transport D (GitHub workflow), a hosted heartbeat beyond the status check.
+
+## 5. What waits on nachi
 
 | Wait | Needed by | Question |
 |---|---|---|
-| Spec review | everything | accept SPEC.md or send changes |
-| Prototype approval | W7 | the control centre prototype |
-| Q1 live checks | W6 (action class `live-check`) and the 127 items | may Claude run read-only live checks |
-| Q2 transport | W6 | hub Claude lanes, headless on PC, or both |
-| Q3 autonomy ceiling | W11, W12, W13 | L1 to L5 |
-| Q4 interruption policy | W7 | notifications |
-| Q5 usage reserve | W6 | reserve value |
+| Spec review | all | accept SPEC.md or send changes |
+| Prototype approval | W6 | the control centre |
+| Q1 live checks | W9 | may Claude run read-only live checks |
+| Q2 funding and transport | W7, W8, W9 | A, B, D |
+| Q3 ceiling | W11 | L2 or L3 (90% needs L3) |
+| Q4 interruption | W6 | notifications |
+| Q5 usage reserve | W8 | reserve value |
 
-Defaults if he does not answer are in SPEC section 8; none raises autonomy.
+Release 1 needs only the spec review and the prototype approval. Defaults if unanswered are in SPEC section 8; none raises autonomy.
 
-## 5. Risks to the schedule
+## 6. Risks to the schedule
 
-Usage: the week is at 96% on 7 Dec; the weekly reset is 9 Dec 03:00 UTC, so wave 1 starts after it. W6 and W12 carry the only Opus reviews. The CI-speed thread may change `prepush.sh`; W1 must merge on top of it (same file, `gate-result.json` is additive).
+Usage: the hub's Claude lanes read 84% (5 h) and 96% (7 d) on 7 Dec (a proxy, not nachi's own quota); wave 1 should start after the 9 Dec 03:00 UTC reset. W7, W8 and W11 carry the Opus reviews. The CI-speed thread edits `prepush.sh` too: W1 rebases on whatever lands first.

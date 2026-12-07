@@ -1,12 +1,12 @@
 {
-  "generatedAt": "2026-12-07T16:49:16.841Z",
-  "since": "2026-11-20",
-  "source": "origin/develop checkout + gh + local ledger-auto",
+  "generatedAt": "2026-12-07T17:06:38.995Z",
+  "ref": "origin/develop",
+  "prSince": "2026-12-06",
+  "logSince": "2026-11-20",
   "items": {
-    "total": 20,
+    "total": 19,
     "byStage": {
-      "implement": 19,
-      "prototype": 1
+      "implement": 19
     },
     "atImplementWithAllGatesMetAndNoBlocker": [
       "fix-bbpath-reader-race",
@@ -23,107 +23,121 @@
       "import-popup",
       "investigation-timeline"
     ],
-    "linkedAndPrMerged": [
+    "merged": [
       {
         "item": "ci-fix-ops-acl-1796600000",
         "stage": "implement",
-        "pr": 741
+        "latestPrepush": "fail",
+        "latestPackets": "pass"
       },
       {
         "item": "connect-tour-restore-p1",
         "stage": "implement",
-        "pr": 769
+        "latestPrepush": "fail",
+        "latestPackets": "pass"
       },
       {
         "item": "fix-bbpath-reader-race",
         "stage": "implement",
-        "pr": 744
+        "latestPrepush": "pass",
+        "latestPackets": "pass"
       },
       {
         "item": "gate-speed-n3",
         "stage": "implement",
-        "pr": 754
+        "latestPrepush": "fail",
+        "latestPackets": "pass"
       },
       {
         "item": "localci-timeout-l1",
         "stage": "implement",
-        "pr": 764
+        "latestPrepush": "pass",
+        "latestPackets": "pass"
       },
       {
         "item": "ops-lint-windows-1796587639",
         "stage": "implement",
-        "pr": 738
+        "latestPrepush": "pass",
+        "latestPackets": "pass"
       },
       {
         "item": "ops-r4a-keeper-caller",
         "stage": "implement",
-        "pr": 739
+        "latestPrepush": "pass",
+        "latestPackets": "pass"
       },
       {
         "item": "ops-r4b-live-reader",
         "stage": "implement",
-        "pr": 766
+        "latestPrepush": "pass",
+        "latestPackets": "pass"
       },
       {
         "item": "ops-r4b-mark-cli",
         "stage": "implement",
-        "pr": 767
+        "latestPrepush": "pass",
+        "latestPackets": "pass"
       },
       {
         "item": "ops-r4b-policy-keeper",
         "stage": "implement",
-        "pr": 760
+        "latestPrepush": "pass",
+        "latestPackets": "pass"
       },
       {
         "item": "pr-693-bb-status-fidelity",
         "stage": "implement",
-        "pr": 693
+        "latestPrepush": "fail",
+        "latestPackets": "pass"
       },
       {
         "item": "pr-714-iis-queue-counters",
         "stage": "implement",
-        "pr": 714
+        "latestPrepush": null,
+        "latestPackets": null
       },
       {
         "item": "pr-723-retention-live-hosts",
         "stage": "implement",
-        "pr": 723
+        "latestPrepush": null,
+        "latestPackets": null
       }
-    ],
-    "linkedNotMergedOrUnknown": 3
+    ]
   },
   "gates": {
-    "total": 56,
+    "total": 54,
     "bySource": {
       "backfill": 12,
       "tool:prepush": 21,
-      "tool:sync": 21,
-      "hand": 2
+      "tool:sync": 21
     },
-    "failRecords": {
-      "fail": 12,
-      "failWithOnlyShaRef": 12
+    "failed": {
+      "total": 12,
+      "onlyLabelEvidence": 12
     },
     "evidenceRefs": {
-      "refs": 56,
-      "shaOnlyRefs": 42
+      "all": 54,
+      "labelOnly": 42
     }
   },
   "mergedPrs": {
-    "total": 500,
-    "dependabot": 6,
-    "withWorkItem": 13
+    "total": 81,
+    "dependabot": 3,
+    "withWorkItem": 13,
+    "product": 30,
+    "productWithItem": 13,
+    "productItemCreatedBeforeMerge": 13
   },
   "hub": {
     "autoRows": 17,
     "unreviewed": 17,
-    "unreviewedWithItem": 0,
     "jobIdsNamedInDevelopCommits": 27,
     "unreviewedMappableByCommitText": 4,
-    "repoLedgerRows": 12
+    "repoLedgerRows": 12,
+    "note": "item field is null by construction in jobToEntry, so \"linked\" cannot be counted"
   },
   "commits": {
-    "developSince": 1895,
+    "developSince": 1902,
     "factoryBookkeeping": 29
   }
 }

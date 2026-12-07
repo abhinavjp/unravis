@@ -1,14 +1,14 @@
 # Factory gap analysis (2026-12-07)
 
-Evidence-backed audit of the factory as it runs today. Extends `docs/factory/GAP-LIST.md` (6 Dec, initialisation scope) instead of replacing it; this file adds status per mechanism, the numbers from real data, and the architecture-level causes. Every number comes from `docs/factory/vision/evidence.mjs` (output in `evidence.json`, read-only, re-runnable) or from a file named in the row. "Unknown" means not observed, never guessed.
+Evidence-backed audit of the factory as it runs today (revision 2: corrected after the independent evaluator, [reviews/evaluator-r1.md](reviews/evaluator-r1.md)). Extends `docs/factory/GAP-LIST.md` (6 Dec, initialisation scope) instead of replacing it; this file adds status per mechanism, the numbers from real data, and the architecture-level causes. Every number comes from `docs/factory/vision/evidence.mjs` (output in `evidence.json`, read-only, re-runnable) or from a file named in the row. "Unknown" means not observed, never guessed.
 
 Status words: **Verified** (ran on real data, result seen), **Built** (code and offline tests exist, not shown on real data), **Partial**, **Missing**, **Unsupported** (a real constraint, evidence given).
 
 ## 1. The verdict in five lines
 
 1. The parts exist and are good: state machine, ledger, hub sweep, watchdog, decision app, evidence report, matrix, prototype pipeline. The factory does not run itself because **every stage move waits for someone to type a command**, while the truth it needs already sits in git, GitHub and the hub.
-2. Result on real data: all 19 work items past discovery sit at *implement*. 13 of them have a merged PR. 7 have every required gate met. **Zero items have ever reached review, merge or done.**
-3. Facts are typed in, not observed: 0 `ci-green` gates exist, 0 hub jobs are accepted (17 of 17 swept jobs are `unreviewed`, none linked to an item), 12 of 12 failed gates record only a commit, and 42 of 56 evidence references are a label (`prepush:80b5a90`) that points at nothing.
+2. Result on real data (origin/develop, 7 Dec): all 19 work items sit at *implement*. 13 of them have a merged PR. 7 have every required gate met; 4 more merged with a failed prepush and 2 with no gates at all, so they could never be advanced even by a perfect tool. **Zero items have ever reached review, merge or done.**
+3. Facts are typed in, not observed: 0 `ci-green` gates exist, 0 hub jobs are accepted (17 of 17 swept jobs are `unreviewed`; the item field is null by construction), 12 of 12 failed gates record only a commit, and 42 of 54 evidence references are a label (`prepush:80b5a90`) that points at nothing. `prepush.sh` also records a pass for a `--skip-tests` run.
 4. The human is the integration bus. nachi's open load today: 7 blocked threads, 10 review-ready threads, 127 backlog items "built, awaiting live check", 17 hub jobs, 7 stuck items. No deterministic process turns these into one queue, and "Ask Claude" has no transport.
 5. Nothing found makes the target unreachable. Two limits are real and are written into the spec instead of being hidden: cloud threads cannot be seen from the PC, and a script cannot read nachi's interactive usage quota ahead of time.
 
@@ -16,23 +16,23 @@ Status words: **Verified** (ran on real data, result seen), **Built** (code and 
 
 | Measure | Value now | Source |
 |---|---|---|
-| Work items | 20; 19 at implement, 1 at prototype (the factory board) | `evidence.json` items |
+| Work items on origin/develop | 19, all at implement (the factory board item exists only on a branch: the sweep and `evidence.mjs` read develop only) | `evidence.json` items |
 | Items with every gate met but not advanced | 7 (`fix-bbpath-reader-race`, `localci-timeout-l1`, `ops-lint-windows-1796587639`, `ops-r4a-keeper-caller`, `ops-r4b-live-reader`, `ops-r4b-mark-cli`, `ops-r4b-policy-keeper`) | same |
-| Items whose PR is already merged, stage still implement | 13 | same |
+| Items whose PR is already merged, stage still implement | 13 (of those, latest prepush: 7 pass, 4 fail, 2 none) | same |
 | Items with empty links (a reconciler cannot see their PR) | 4 (`blackbox-wizard-popup`, `charts-engine-hardening`, `import-popup`, `investigation-timeline`) | same |
-| PRs merged to develop since 6 Dec that have a work item | 13 of 78 (3 are dependabot). Not split into product versus docs | `gh pr list`, `.forge` links |
-| Gate records | 56: 21 recorded by prepush, 21 by sync, 12 backfilled from prose, 2 by hand, **0 for review or merge** | `evidence.json` gates |
+| Merged PRs since 6 Dec with a work item | 13 of 81 (3 dependabot). **Product-code PRs only: 13 of 30 (43%)**, and all 13 had their item created before the merge | `gh pr list --json files`, `isProductFile` |
+| Gate records on develop | 54: 21 recorded by prepush, 21 by sync, 12 backfilled from prose, 0 by hand, **0 for review or merge** | `evidence.json` gates |
 | Failed gate records that name the failing step | 0 of 12 | same |
-| Evidence references that point at an artifact | 14 of 56 (42 are `<kind>:<sha7>` labels) | same |
+| Evidence references that point at an artifact | 12 of 54 (42 are `<kind>:<sha7>` labels) | same |
 | `advance` called by any tool | 0 callers (grep of `tools/factory`, `tools/ci/prepush.sh`) | code |
-| Hub jobs accepted into the ledger | 0 of 17 swept; 27 job ids appear in develop commit text, only 4 of the 17 unreviewed ones among them | `evidence.json` hub |
+| Hub jobs accepted into the ledger | 0 of 17 swept; 27 job ids appear in develop commit text, only 4 of the 17 unreviewed ones among them. The sweep reads the newest 60 jobs per pass | `evidence.json` hub, `hub-jobs.mjs` |
 | Repo ledger rows | 12 (all from building the factory); fields never observed: cost 12/12, Claude verify minutes 12/12 | `ledger report` |
-| Bookkeeping commits on develop since 20 Nov | 29 of 1895 (`factory: ...`) | git log |
+| Bookkeeping commits on develop since 20 Nov | 27 to 29 of 1902 (`factory: ...`, about 1.5%): churn is real but small, so it is not a reason by itself to change where state lives | git log |
 | Decision rounds answered by the owner | 0 (no `.forge/*/decisions/` folder exists) | file system |
 | Real routine-touch baseline | **unobservable**: nothing records which of nachi's messages were routine. A sample of his first 8 chat messages in the project (19 Nov, morning): 5 were nudges ("continue any pending work", "keep working in parallel", "any code or review pending", "can you start multiple threads"). n=8, a hint, not a baseline | project chat |
 | Usage | hub Claude lanes 84% (5 h), 96% (7 d), reading from `status.json`; equals nachi's own quota: unverified | `status.json` |
 
-Speed, from `docs/ci/GATE-SPEEDS.md` and `docs/factory/BASELINE.md` (not re-measured here): PR fast gate median 280 s, p90 400 s (target about 300 s: p90 misses); full CI median 467 s, p90 929 s (target 900 s: p90 narrowly misses); local pre-push with Go steps 8 to 10 minutes (misses the 5 minute dev target every time); nightly e2e 22 min; promotion to verified release 38 to 56 min. The thread "Cut all test and review gates to 15 min" owns these numbers; this analysis only adds acceptance criteria (SPEC section 3) and does not repeat its work.
+Speed, from `docs/ci/GATE-SPEEDS.md` and `docs/factory/BASELINE.md` (not re-measured here): PR fast gate median 280 s, p90 400 s (target about 300 s: p90 misses); full CI median 467 s, p90 929 s (target 900 s: p90 narrowly misses); local pre-push with Go steps 8 to 10 minutes (misses the 5 minute dev target every time); nightly e2e 22 min; promotion to verified release 38 to 56 min. BASELINE (n=4: 280/400 s) and GATE-SPEEDS (n=100: 238/432 s) disagree on the PR fast gate; the 100-run figure is the baseline. The thread "Cut all test and review gates to 15 min" owns these numbers; this analysis only adds acceptance criteria (SPEC section 3) and does not repeat its work.
 
 ## 3. Mechanism by mechanism
 
@@ -49,7 +49,7 @@ Speed, from `docs/ci/GATE-SPEEDS.md` and `docs/factory/BASELINE.md` (not re-meas
 | 9 | Impact matrix + ratchet | `tools/factory/matrix/*` | **Built**, run on real data 6 Dec | 99 specs cited by no backlog item are baselined | Not re-audited; area-level (a journey is an area, a state is a screen id) |
 | 10 | Evidence report | `tools/factory/evidence/*` | **Partial** | Built from 2 of 8 shards; no screenshots of passing tests (`E2E_EVIDENCE=1` never used in CI) | Not on any gate; nobody opens it |
 | 11 | Prototype pipeline + build-fidelity gate | `docs/prototypes/PIPELINE.md`, `tools/prototypes/*` | **Verified** as process | 136 review files; 1 screen registered at fidelity at 6 Dec (not re-counted) | Process is a document read by a human-driven session. Gate results are not attached to the item (`goldfish-review`, `fidelity-gate`, `owner-approved` are hand-recorded) |
-| 12 | Model and effort policy | `docs/ci/MODEL-EFFORT-POLICY.md` | **Built** as policy | `docs/pipeline/README.md` still says "fresh Opus per PR" (contradiction noted 6 Dec) | No router code, no use of ledger evidence |
+| 12 | Model and effort policy | `docs/ci/MODEL-EFFORT-POLICY.md` | **Built** as policy | The 6 Dec contradiction in `docs/pipeline/README.md` is already fixed (evaluator check) | No router code; ledger has 12 hand-made rows, too few to route on |
 | 13 | Operator board | `docs/prototypes/factory-board/` | **Prototype only** (v2) | Reads a captured snapshot | No collector, server, request channel or dispatcher exists. 0 buttons do anything |
 | 14 | The conductor: a loop that plans next actions | none | **Missing** | `queue.mjs` and `status.json` are two thirds of it | Single biggest gap (section 4) |
 | 15 | Back channel from the board to Claude | none | **Missing** | v2 PLAN.md names a dispatcher but no way to start Claude | See section 5, "transport" |
@@ -65,11 +65,18 @@ Ranked by how much of nachi's effort each removes.
 3. **Evidence is a label.** A gate needs a resolvable artifact (a file, a check-run URL, a log slice), and a failure needs its reason. Without that a failed gate cannot be diagnosed except by a person, which is why failures turn into chat.
 4. **No single inbox.** nachi's attention items come from six places (decision rounds, blocked threads, review-ready threads, live checks, hub jobs, stuck items). One typed action list, rendered on the board and by CLI, replaces the six.
 5. **No actor for judgment stages.** Spec, plan, review, diagnosis need Claude. Nothing launches Claude from the factory, so those stages wait for a thread or for nachi. The dispatcher with a usage guard and one fixed transport is the missing actor.
-6. **The factory sees 17% of the work.** 13 of 78 merged PRs since 6 Dec had an item. Work that bypasses the item bypasses every gate and every metric. Fix by creating items from facts (a merged PR with product code and no item creates a `done` record with derived gates) instead of from discipline.
-7. **State churn in git.** 29 bookkeeping commits in 17 days and every gate write is a commit to a PR branch. Derived facts need not be stored at all; compute them at read time and store only attestations and handoffs.
+6. **The factory sees 43% of the product work.** 13 of 30 merged product-code PRs since 6 Dec had an item (all created before merge, so routing works where it was applied). The other 17 bypassed every gate and every metric. Fix by seeing PRs as facts (the conductor counts and surfaces every merged product PR whose item is missing) instead of relying on discipline.
+7. **Per-PR facts do not belong in committed state.** Every gate write is a commit to a PR branch (27 to 29 in 17 days), develop requires a PR through `fast-build`, and a conductor commit can race a builder's branch. A per-PR fact keyed by head SHA (a GitHub commit status) is bound to the revision automatically; the committed state file keeps intent and pre-PR attestations.
 8. **Blind spots are not first-class.** Cloud threads, interactive usage, hub cost, first-prototype acceptance, feedback rounds, idea-to-merge time are all unobservable and nothing on any screen says so.
 9. **Duplicate sources of truth.** Backlog (`docs/BACKLOG.md`, 604 ready items), `.forge` state, `.forge/*/progress.md` prose, thread titles, `status.json`. Rule for the spec: one owner per fact; the board only reads.
 10. **Targets without instruments.** 5 and 15 minutes are tracked by hand-pasted tables. Per-step timing from pre-push (and a failure reason) comes free once the gate result is a structured file.
+
+11. **Gates can be unsatisfiable.** 6 of 13 merged items have a failed or missing prepush; an `advance` rule alone cannot move them. A merged PR needs a separate terminal (`done` with the unmet gates listed). A cloud-thread PR has no local prepush at all.
+12. **`prepush` passes on skipped steps.** `tools/ci/prepush.sh:301` records pass when a `--skip-tests` run has no failures; a derived gate must require every step `ok`.
+13. **Readers see only develop.** The sweep reads work items from `origin/develop`; an item on an open PR branch is invisible. The hub window is the newest 60 jobs per pass.
+14. **Advisory red is invisible.** `ci-green` reads the required check `fast-build` only; UI audit (red since 26 Nov) and nightly e2e never show on an item.
+15. **Nothing implements.** `delegate` and `hub-delegate` are skills run by a Claude session; a plain-code loop cannot call them, so a factory that only plans stops at the plan. The hub-job script lives in `~/.claude/skills`, outside git and CI.
+16. **Attestation provenance.** Review, spec and plan results derived from files inside a PR branch can be written by the builder; routing's `changed.has(path)` shortcut lets any PR that touches an unrelated state file pass.
 
 ## 5. Constraints established with evidence
 
