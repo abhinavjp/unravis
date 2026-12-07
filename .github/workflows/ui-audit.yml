@@ -32,7 +32,7 @@ jobs:
   shard:
     name: audit shard ${{ matrix.shard }}/6 (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 12
     strategy:
       fail-fast: false
       matrix:
@@ -152,7 +152,7 @@ jobs:
   csp:
     name: csp (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 8
     strategy:
       fail-fast: false
       matrix:
@@ -235,7 +235,7 @@ jobs:
     needs: [shard, csp]
     if: ${{ !cancelled() }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 5
     strategy:
       fail-fast: false
       matrix:

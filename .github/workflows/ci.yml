@@ -77,7 +77,7 @@ jobs:
     # docs/desktop/baseline-go-tests.txt and baseline-go-race.txt are heavy: the Linux and the race known-failure baselines.
     # No pull request event, an empty diff or any other doubt means "run everything".
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    timeout-minutes: 3
     permissions:
       contents: read
       actions: read # impact-base.mjs and tree-green.mjs read previous runs
@@ -96,6 +96,9 @@ jobs:
           # The checked-out commit of a pull request is the merge with the base branch; its first parent is the base tip.
           # A push to develop reads the whole history: the impact selection diffs against the last green run's commit.
           fetch-depth: ${{ ((github.event_name == 'push' && github.ref == 'refs/heads/develop') || github.event_name == 'schedule') && '0' || '2' }}
+
+      - name: CI job timeout guard
+        run: node tools/ci/test-job-timeouts.mjs
 
       - name: Do the changed files need the heavy jobs?
         id: filter
@@ -192,7 +195,7 @@ jobs:
     needs: changes
     if: ${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.reuse != 'true' }}
     runs-on: windows-2022
-    timeout-minutes: 30
+    timeout-minutes: 8
     steps:
       # Third-party actions are pinned to a full commit SHA. The tag in the comment is
       # the release that SHA was checked against. To update one, look up the new SHA
@@ -252,7 +255,7 @@ jobs:
     needs: changes
     if: ${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.run_go == 'true' && needs.changes.outputs.reuse != 'true' }}
     runs-on: windows-2022
-    timeout-minutes: 40
+    timeout-minutes: 12
     strategy:
       fail-fast: false
       matrix:
@@ -305,7 +308,7 @@ jobs:
           echo "$packages"
           # shellcheck disable=SC2086
           printf '%s\n' "$packages" > "$RUNNER_TEMP/test-packages.txt"
-          node tools/ci/go-test-run.mjs --packages-file "$RUNNER_TEMP/test-packages.txt" --desktop-packages tools/ci/desktop-packages.json -- -p 2 -timeout 25m
+          node tools/ci/go-test-run.mjs --packages-file "$RUNNER_TEMP/test-packages.txt" --desktop-packages tools/ci/desktop-packages.json -- -p 2 -timeout 8m
 
       - name: Go build cache - save (master and develop pushes, once a week)
         if: ${{ success() && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop') && steps.gocache.outputs.cache-hit != 'true' }}
@@ -319,7 +322,7 @@ jobs:
     needs: changes
     if: ${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.reuse != 'true' }}
     runs-on: windows-2022
-    timeout-minutes: 40
+    timeout-minutes: 12
     steps:
       - name: Check out the code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -457,7 +460,7 @@ jobs:
     needs: changes
     if: ${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.reuse != 'true' }}
     runs-on: windows-2022
-    timeout-minutes: 40
+    timeout-minutes: 8
     steps:
       - name: Check out the code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -562,7 +565,7 @@ jobs:
     needs: [changes, web, go-tests, go-race, package, package-checks, desktop-sidecar, linux-lint, linux-tests, linux-gates, powershell-syntax]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 3
     permissions:
       contents: read
       actions: read # re-verify the source proof and read failed job logs for the scope audit
@@ -688,7 +691,7 @@ jobs:
       matrix:
         os: [windows-2022, windows-2025]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 8
     steps:
       - name: Check out the code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -778,7 +781,7 @@ jobs:
     needs: changes
     if: ${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.reuse != 'true' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 6
     steps:
       - name: Check out the code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -897,7 +900,7 @@ jobs:
     needs: changes
     if: ${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.run_go == 'true' && needs.changes.outputs.reuse != 'true' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
@@ -932,7 +935,7 @@ jobs:
           echo "$packages"
           # shellcheck disable=SC2086
           printf '%s\n' "$packages" > "$RUNNER_TEMP/test-packages.txt"
-          node tools/ci/go-test-run.mjs --packages-file "$RUNNER_TEMP/test-packages.txt" -- -count=1 -timeout 25m -coverprofile=go-linux.cover -skip '^TestRunHost(KeepsRecordingWhenThePortIsBusyAndTakesItLater|StopWhileWaitingForAPortReturns)$' -json > go-test.json
+          node tools/ci/go-test-run.mjs --packages-file "$RUNNER_TEMP/test-packages.txt" -- -count=1 -timeout 8m -coverprofile=go-linux.cover -skip '^TestRunHost(KeepsRecordingWhenThePortIsBusyAndTakesItLater|StopWhileWaitingForAPortReturns)$' -json > go-test.json
           code=$?
           echo "go test exit code: $code"
           if [ ! -s go-test.json ]; then echo "go test produced no JSON"; exit 1; fi
@@ -971,7 +974,7 @@ jobs:
     needs: [changes, linux-lint, linux-tests]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 2
     env:
       CHANGES: ${{ needs.changes.result }}
       CODE: ${{ needs.changes.outputs.code }}
@@ -1014,7 +1017,7 @@ jobs:
     needs: changes
     if: ${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.run_go == 'true' && needs.changes.outputs.reuse != 'true' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 12
     strategy:
       fail-fast: false
       matrix:
@@ -1065,7 +1068,7 @@ jobs:
           echo "$packages"
           # shellcheck disable=SC2086
           printf '%s\n' "$packages" > "$RUNNER_TEMP/test-packages.txt"
-          node tools/ci/go-test-run.mjs --packages-file "$RUNNER_TEMP/test-packages.txt" -- -race -count=1 -timeout 25m -skip '^TestRunHost(KeepsRecordingWhenThePortIsBusyAndTakesItLater|StopWhileWaitingForAPortReturns)$' -json > go-race.json
+          node tools/ci/go-test-run.mjs --packages-file "$RUNNER_TEMP/test-packages.txt" -- -race -count=1 -timeout 8m -skip '^TestRunHost(KeepsRecordingWhenThePortIsBusyAndTakesItLater|StopWhileWaitingForAPortReturns)$' -json > go-race.json
           code=$?
           echo "go test -race exit code: $code"
           if [ ! -s go-race.json ]; then echo "::error::go test -race produced no JSON"; exit 1; fi
@@ -1117,7 +1120,7 @@ jobs:
     needs: changes
     if: ${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.reuse != 'true' }}
     runs-on: windows-2022
-    timeout-minutes: 10
+    timeout-minutes: 6
     steps:
       - name: Check out the code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

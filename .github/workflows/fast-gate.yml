@@ -49,7 +49,7 @@ jobs:
   # Each Go job works out the scope itself (a few seconds): `needs` outputs would tie them together for nothing.
   go:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 5
     steps:
       # Third-party actions are pinned to a full commit SHA (see ci.yml for how to update one).
       - name: Check out the code
@@ -190,7 +190,7 @@ jobs:
     # Nothing to do on a push (the `go` job warms the cache there).
     if: ${{ github.event_name != 'push' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 8
     strategy:
       fail-fast: false
       matrix:
@@ -251,7 +251,7 @@ jobs:
           node tools/ci/shard-go-packages.mjs --check --of 4 --packages "$RUNNER_TEMP/affected.txt" --solo-up-to 12 --weights tools/ci/go-linux-shard-weights.json
           node tools/ci/shard-go-packages.mjs --shard ${{ matrix.shard }} --of 4 --packages "$RUNNER_TEMP/affected.txt" --solo-up-to 12 --weights tools/ci/go-linux-shard-weights.json > "$RUNNER_TEMP/mine.txt"
           echo "This shard: $(wc -l < "$RUNNER_TEMP/mine.txt" | tr -d ' ') of $(wc -l < "$RUNNER_TEMP/affected.txt" | tr -d ' ') affected packages."
-          if [ -s "$RUNNER_TEMP/mine.txt" ]; then echo "any=true" >> "$GITHUB_OUTPUT"; fi
+          if grep -q . "$RUNNER_TEMP/mine.txt"; then echo "any=true" >> "$GITHUB_OUTPUT"; fi
 
       - name: Go - tests of the affected packages (Linux, compared with the baseline)
         if: ${{ steps.mine.outputs.any == 'true' }}
@@ -265,7 +265,7 @@ jobs:
           packages="$(tr '\n' ' ' < "$RUNNER_TEMP/mine.txt")"
           # shellcheck disable=SC2086
           printf '%s\n' "$packages" > "$RUNNER_TEMP/test-packages.txt"
-          node tools/ci/go-test-run.mjs --packages-file "$RUNNER_TEMP/test-packages.txt" --desktop-packages tools/ci/desktop-packages.json -- -count=1 -timeout 10m -coverprofile=go.cover -skip '^TestRunHost(KeepsRecordingWhenThePortIsBusyAndTakesItLater|StopWhileWaitingForAPortReturns)$' -json > go-test.json
+          node tools/ci/go-test-run.mjs --packages-file "$RUNNER_TEMP/test-packages.txt" --desktop-packages tools/ci/desktop-packages.json -- -count=1 -timeout 8m -coverprofile=go.cover -skip '^TestRunHost(KeepsRecordingWhenThePortIsBusyAndTakesItLater|StopWhileWaitingForAPortReturns)$' -json > go-test.json
           code=$?
           echo "go test exit code: $code"
           if [ ! -s go-test.json ]; then echo "go test produced no JSON"; exit 1; fi
@@ -293,7 +293,7 @@ jobs:
     if: ${{ github.event_name != 'push' && !cancelled() }}
     needs: [go-tests]
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 3
     steps:
       - name: Check out the code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -334,7 +334,7 @@ jobs:
   ci-tools:
     # The self-tests of the CI tools and the action-pin check: Node only, so they run beside the Go jobs and not in front of them.
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 5
     steps:
       - name: Check out the code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -357,62 +357,6 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '22.23.5'
-
-      - name: Checks that always run (tests of the CI tools, action pins)
-        run: |
-          set -euo pipefail
-          node tools/ci/test-ci-lint-cache.mjs
-          node tools/ci/test-fast-scope.mjs
-          node tools/ci/test-impact.mjs
-          node tools/ci/test-scope-audit.mjs
-          node tools/ci/test-diff-cover.mjs
-          node tools/ci/test-web-scope.mjs
-          node tools/ci/test-compare.mjs
-          node tools/ci/test-promote-dist.mjs
-          node tools/ci/test-check-no-e2e-switch.mjs
-          node tools/ci/test-compare-e2e.mjs
-          node tools/ci/test-backlog-ids.mjs
-          node tools/factory/test-factory.mjs
-          node tools/factory/test-profiles.mjs
-          node tools/factory/watchdog/test-watchdog.mjs
-          node tools/factory/matrix/test-matrix.mjs
-          node tools/factory/matrix/check-matrix.mjs
-          node tools/decisions/test-decisions.mjs
-          node tools/factory/evidence/test-evidence.mjs
-          node tools/factory/test-routing.mjs
-          node tools/factory/test-ledger-hub.mjs
-          node tools/factory/test-auto-start.mjs
-          node tools/factory/test-sync.mjs
-          node tools/factory/test-queue.mjs
-          node tools/factory/sweep/test-sweep.mjs
-          node tools/factory/factory.mjs validate
-          node tools/factory/factory.mjs ledger validate
-          node tools/ci/test-backlog-reach.mjs
-          node tools/ci/test-button-coverage.mjs
-          node tools/ci/test-check-parity-answer.mjs
-          node --test tools/prototypes/test-attest.mjs tools/ci/test-check-fidelity-attest.mjs tools/release/test-drift-gate.mjs
-          node tools/ci/test-check-feature-groups.mjs
-          node tools/ci/test-uiaudit-reach.mjs
-          node tools/ci/test-whatsnew.mjs
-          node tools/ci/test-trufflehog-allowlist.mjs
-          node tools/ci/test-windows-risk.mjs
-          node tools/ci/test-no-real-dialogs.mjs
-          node tools/ci/test-ci-gating.mjs
-          node tools/ci/test-fast-gate-jobs.mjs
-          node tools/ci/test-shard.mjs
-          node tools/ci/test-desktop-packages.mjs
-          node tools/ci/test-go-test-parts.mjs
-          node tools/ci/test-go-test-run.mjs
-          node tools/ci/test-ci-package.mjs
-          node tools/ci/test-refresh-go-weights.mjs
-          node tools/ci/test-go-test-timings.mjs
-          node tools/ci/no-real-dialogs.mjs
-          node tools/security/check-action-pins.mjs
-          node tools/completeness/test-check.mjs
-          node tools/completeness/test-report.mjs
-          node tools/completeness/hooks/test-hooks.mjs
-          node tools/completeness/test-release-stage.mjs
-          node tools/completeness/test-click-matrix.mjs
 
       - name: Completeness (pull requests)
         # docs/ci/COMPLETENESS-GATES.md. The pull request text and labels come through env, never into the script text.
@@ -458,6 +402,63 @@ jobs:
             node tools/factory/check-routing.mjs --base HEAD^1 --head HEAD --branch "$HEAD_REF" --pr "$PR_NUMBER" --pr-body-file "$RUNNER_TEMP/routing-body.md"
           fi
 
+      - name: Checks that always run (tests of the CI tools, action pins)
+        run: |
+          set -euo pipefail
+          node tools/ci/test-ci-lint-cache.mjs
+          node tools/ci/test-fast-scope.mjs
+          node tools/ci/test-impact.mjs
+          node tools/ci/test-scope-audit.mjs
+          node tools/ci/test-diff-cover.mjs
+          node tools/ci/test-web-scope.mjs
+          node tools/ci/test-compare.mjs
+          node tools/ci/test-promote-dist.mjs
+          node tools/ci/test-check-no-e2e-switch.mjs
+          node tools/ci/test-compare-e2e.mjs
+          node tools/ci/test-backlog-ids.mjs
+          node tools/factory/test-factory.mjs
+          node tools/factory/test-profiles.mjs
+          node tools/factory/watchdog/test-watchdog.mjs
+          node tools/factory/matrix/test-matrix.mjs
+          node tools/factory/matrix/check-matrix.mjs
+          node tools/decisions/test-decisions.mjs
+          node tools/factory/evidence/test-evidence.mjs
+          node tools/factory/test-routing.mjs
+          node tools/factory/test-ledger-hub.mjs
+          node tools/factory/test-auto-start.mjs
+          node tools/factory/test-sync.mjs
+          node tools/factory/test-queue.mjs
+          node tools/factory/sweep/test-sweep.mjs
+          node tools/factory/factory.mjs validate
+          node tools/factory/factory.mjs ledger validate
+          node tools/ci/test-backlog-reach.mjs
+          node tools/ci/test-button-coverage.mjs
+          node tools/ci/test-check-parity-answer.mjs
+          node --test tools/prototypes/test-attest.mjs tools/ci/test-check-fidelity-attest.mjs tools/release/test-drift-gate.mjs
+          node tools/ci/test-check-feature-groups.mjs
+          node tools/ci/test-uiaudit-reach.mjs
+          node tools/ci/test-whatsnew.mjs
+          node tools/ci/test-trufflehog-allowlist.mjs
+          node tools/ci/test-windows-risk.mjs
+          node tools/ci/test-no-real-dialogs.mjs
+          node tools/ci/test-ci-gating.mjs
+          node tools/ci/test-job-timeouts.mjs
+          node tools/ci/test-fast-gate-jobs.mjs
+          node tools/ci/test-shard.mjs
+          node tools/ci/test-desktop-packages.mjs
+          node tools/ci/test-go-test-parts.mjs
+          node tools/ci/test-go-test-run.mjs
+          node tools/ci/test-ci-package.mjs
+          node tools/ci/test-refresh-go-weights.mjs
+          node tools/ci/test-go-test-timings.mjs
+          node tools/ci/no-real-dialogs.mjs
+          node tools/security/check-action-pins.mjs
+          node tools/completeness/test-check.mjs
+          node tools/completeness/test-report.mjs
+          node tools/completeness/hooks/test-hooks.mjs
+          node tools/completeness/test-release-stage.mjs
+          node tools/completeness/test-click-matrix.mjs
+
       - name: Every button is clicked
         # docs/ci/THREAD-GATE.md, "Every button is clicked". The coverage check runs on every event; the allow list may only shrink
         # against the first parent (the develop tip), and the label gate-change lets it grow, like the completeness baseline.
@@ -473,7 +474,7 @@ jobs:
 
   web:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 5
     steps:
       - name: Check out the code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -561,7 +562,7 @@ jobs:
     # Advisory (not part of `build`), like the lint step of linux-gates in ci.yml. Only code the pull request adds is judged.
     if: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 5
     steps:
       - name: Check out the code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -648,7 +649,7 @@ jobs:
     needs: [go, ci-tools, go-tests, web]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 2
     steps:
       - name: Everything the fast gate runs passed
         env:
