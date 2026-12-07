@@ -189,6 +189,7 @@ var toolShapes = map[string]shape{
 	"ops_coverage": opsShape,
 	"ops_case":     opsShape,
 	"ops_audit":    opsShape,
+	"ops_live":     opsLiveShape,
 	"servers_list": {
 		rows:      "items",
 		untrusted: []string{"items[].name", "items[].host", "items[].minionIds[]", "items[].folders[].dirs[]"},
