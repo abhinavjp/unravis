@@ -31,8 +31,29 @@
     },
     "implement": {
       "status": "active",
-      "gates": [],
-      "updatedAt": "2026-12-07T16:50:07.858Z"
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:742e733"
+          ],
+          "rev": "742e7333a40788cd2507dc6800c2646911461bfe",
+          "at": "2026-12-07T17:10:20.125Z",
+          "note": "recorded by tools/ci/prepush.sh"
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:742e733"
+          ],
+          "rev": "742e7333a40788cd2507dc6800c2646911461bfe",
+          "at": "2026-12-07T17:10:37.054Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs"
+        }
+      ],
+      "updatedAt": "2026-12-07T17:10:37.054Z"
     },
     "review": {
       "status": "pending",
@@ -90,6 +111,18 @@
       "event": "linked",
       "stage": "implement",
       "detail": "{\"pr\":null,\"branch\":\"claude/ops-installer-pin\",\"thread\":null,\"backlog\":[]}"
+    },
+    {
+      "at": "2026-12-07T17:10:20.125Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-07T17:10:37.054Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
     }
   ],
   "links": {
