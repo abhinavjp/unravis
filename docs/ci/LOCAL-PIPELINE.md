@@ -45,7 +45,7 @@ New Go package `internal/localci` and command `cmd/unravis-ci` (not shipped in t
 ### 3. Agents, queue, triggers
 
 - **Triggers by polling** (the PC has no public address): the agent polls GitHub every 30 s with ETags (open PRs into develop and master, pushes to develop and master, and `on.schedule` cron entries locally). A new head sha of a PR cancels its older queued or running run (same rule as the workflow `concurrency` groups, read from the workflow).
-- **Queue** is a local store (`ci\queue\`, JSON files, one per run, moved atomically). **Agent** = the `unravis-ci serve` process on a PC with `slots` (default 2 jobs at once; cores and RAM are plentiful on the owner's PC, 32 cores and 64 GB). Priority: PR gates first, then push runs, then scheduled work.
+- **Queue** is a local store (`ci\queue\`, JSON files, one per run, moved atomically). **Agent** = the `unravis-ci serve` process on a PC with `slots` (default 2 requests at once; cores and RAM are plentiful on the owner's PC, 32 cores and 64 GB). Priority: PR gates first, then push runs, then scheduled work.
 - **Many PCs, one queue** (slice 6): a run is claimed with an atomic GitHub operation, exactly like the release lock: create the ref `refs/ci-claim/<sha>-<workflow>` (creating an existing ref fails), release by deleting it, a lease with a heartbeat for crashes. No server, no database. Runs from a PC that is not the owner's are shown with its opaque id only.
 - **Never run the release and CI at the same time on one PC when they compete for the machine**: the agent pauses taking new jobs while `release.lock` of the release manager is held on this PC (a release is rare and always wins).
 - **Sleep and offline**: while the queue is non-empty or a job is running, the agent keeps Windows awake (`SetThreadExecutionState`, system-required only; the screen may sleep). When the PC was off, on start the agent lists every open PR head and tracked branch tip without a status from this agent and runs them newest first. Nothing is lost, it is late.
@@ -114,6 +114,14 @@ The runner runs `ubuntu-*` jobs on the Windows host through Git Bash, so a test 
 - Steps wired today: the `linux-tests` Go step and its baseline comparison, and the `go-race` step. They no longer take the `desktop-first-instance` lock, because nothing in the container touches this PC's desktop app. Lint stays on the host with `GOOS=linux`.
 - Needs Docker Desktop running. When it is not, the step fails with a message that says so; it is never skipped to green. Docker also holds the Runner Hub, so the leg never prunes or removes images or volumes it did not make.
 - A per-job checkout is a git worktree, whose `.git` file names a folder on this PC. The container gets that folder (writable) and the shared repository (read-only) mounted, with `GIT_DIR`, `GIT_COMMON_DIR` and `GIT_WORK_TREE` pointing at them, so git commands on the repository work. A test that writes to the shared repository fails here, a false red and the safe direction.
+
+### Fail-fast and current PR text
+
+`.github/local-ci.yml` accepts `fail-fast: <reason>` per workflow job. After that job's final non-advisory result is failure, the runner cancels running siblings through the existing process cancellation path and prevents queued siblings from starting. Unfinished jobs report `not run: stopped because <job> failed`; the run and required gate fail. The gate description names the failing job, step and last non-empty log line, capped at the commit-status description limit. Advisory and continue-on-error results retain their existing rules. Fail-fast jobs automatically get priority for free slots; `first: true` also requests that ordering without enabling cancellation. Only quick checks (`ci-tools` and `changes`) are marked; heavy checks still run normally.
+
+At execution time the runner fetches the current PR body and labels for `github.event.pull_request`, so edits while queued are visible. If that metadata fetch fails, a log line records the fallback to the queued snapshot. Checkout head/base and trust verification still require the host as before.
+
+`serve --job-slots` defaults to **4** jobs within each request; `--slots` remains **2** requests. On 7 December the owner's 32-core PC was only 34 to 40 percent CPU busy with 31 GB free during local runs, leaving measured headroom for more jobs. A PC under heavy load can set `--job-slots 2` again. Actual wall time depends on caches, locks and workload.
 
 ### Advisory jobs (BL-889)
 

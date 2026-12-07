@@ -48,6 +48,7 @@ func (ir *ItemRunner) Run(ctx context.Context, r Request) (Outcome, error) {
 	switch r.Kind {
 	case KindPR:
 		res, err = RunPR(ctx, PROptions{
+			QueuedBody: r.PRBody, QueuedLabels: r.PRLabels,
 			Store: ir.Store, Host: ir.Host, Repo: r.Repo, Number: r.Number, Base: r.Base, ExpectHead: r.SHA, OriginURL: ir.OriginURL,
 			Workflow: r.Workflow, Protect: ir.Protect, TrustedBases: ir.TrustedBases, Keep: ir.Keep, EngineCommand: ir.EngineCommand, ExclusiveCommandEnv: ir.ExclusiveCommandEnv, Env: ir.Env, Vars: ir.Vars, Slots: ir.Slots,
 			Redact: ir.Redact, Log: ir.Log, Now: ir.Now, Progress: pw.Event, HoldFile: ir.HoldFile, HeldMarker: heldMarkerFor(ir.HoldFile, r.ID), HoldPoll: ir.HoldPoll,
