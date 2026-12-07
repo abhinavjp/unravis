@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"strings"
 	"sync"
 	"time"
 )
@@ -331,6 +332,12 @@ func (s *Server) serveConn(ctx context.Context, c Conn) {
 		bad(req.Op, &WireError{Code: CodeUnknownOp, Message: "The key keeper does not know that request."})
 		return
 	}
+	if systemCaller(caller) && !systemMayCall(req.Op) {
+		// OPS-R4a: SYSTEM and services (Windows session 0) have no business with the saved secrets. Before this check any SYSTEM process could
+		// call every operation below, writes included. A refusal counts as a "bad" request, so a loop of them cannot flood the log.
+		bad(req.Op, &WireError{Code: CodeRefused, Message: "The key keeper does not serve that caller."})
+		return
+	}
 	if !s.limit.Allow(caller.SID, op.class) {
 		s.finish(c, caller, req.Op, "", nil, &WireError{Code: CodeRateLimited, Message: "Too many requests to the key keeper in the last minute. Wait a minute, then try again."})
 		return
@@ -493,3 +500,18 @@ func writeStream(ctx context.Context, w io.Writer, f StreamFunc) error {
 	}
 	return WriteFrame(w, []byte{chunkEnd})
 }
+
+// sidSystem is NT AUTHORITY\SYSTEM, the account Salt and other services run as.
+const sidSystem = "S-1-5-18"
+
+// systemCaller says whether the caller is SYSTEM or runs in Windows session 0 (services). The person's own Unravis is neither: it runs in
+// an interactive session as the person. Both values come from the operating system (the pipe token), never from the request.
+func systemCaller(c Caller) bool {
+	return strings.EqualFold(c.SID, sidSystem) || c.Session == 0
+}
+
+// systemOps is every operation SYSTEM and session 0 may call: ping and status, and nothing that reads, lists, describes, tests or changes a
+// saved secret. The operation of the live reader (OPS-R4b) is added here when it exists, with its own checks.
+var systemOps = map[string]bool{OpPing: true, OpStatus: true}
+
+func systemMayCall(op string) bool { return systemOps[op] }

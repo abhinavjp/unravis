@@ -102,7 +102,7 @@ func TestServeKeepsSecretsSealedInItsOwnFolder(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { done <- serve(ctx, testDeps(l), dir, `\\.\pipe\x`, nil) }()
 
-	c := keeper.NewClient(l.Dialer(keeper.Caller{SID: "S-1-5-21-test"}))
+	c := keeper.NewClient(l.Dialer(keeper.Caller{SID: "S-1-5-21-test", Session: 1}))
 	deadline := time.Now().Add(3 * time.Second)
 	for c.Ping(context.Background()) != nil {
 		if time.Now().After(deadline) {
