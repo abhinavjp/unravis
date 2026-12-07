@@ -49,6 +49,8 @@ Healthy runs should take the same time. A stalled full CI job now holds a runner
 
 ### Fast gate sharding
 
+Empty Go shards print zero bytes and fast-gate checks `mine.txt` with `grep -q .`, so small affected-package selections pass without invoking the test runner on an empty list.
+
 Packet A expands the affected Go tests from two to four shards, keeps `--solo-up-to 12` and the baseline comparison per shard, and joins all four coverage profiles (empty files are valid; missing files fail the report). Linux vet and Windows cross-vet now run in parallel in the same `go` job, using the same packages, flags and cache; both are waited for and either failure fails the step. From the 19-run wall median of 350 s and heaviest shard of 319 s (p90 334 s), the planned effect is about 150 s for the heaviest shard, 45 s for vet and about three minutes typical for the gate (five minutes maximum target). These are estimates to measure on GitHub after rollout; runner setup, cache state and package balance still affect them.
 
 ### Not done, on purpose

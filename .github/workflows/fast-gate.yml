@@ -251,7 +251,7 @@ jobs:
           node tools/ci/shard-go-packages.mjs --check --of 4 --packages "$RUNNER_TEMP/affected.txt" --solo-up-to 12 --weights tools/ci/go-linux-shard-weights.json
           node tools/ci/shard-go-packages.mjs --shard ${{ matrix.shard }} --of 4 --packages "$RUNNER_TEMP/affected.txt" --solo-up-to 12 --weights tools/ci/go-linux-shard-weights.json > "$RUNNER_TEMP/mine.txt"
           echo "This shard: $(wc -l < "$RUNNER_TEMP/mine.txt" | tr -d ' ') of $(wc -l < "$RUNNER_TEMP/affected.txt" | tr -d ' ') affected packages."
-          if [ -s "$RUNNER_TEMP/mine.txt" ]; then echo "any=true" >> "$GITHUB_OUTPUT"; fi
+          if grep -q . "$RUNNER_TEMP/mine.txt"; then echo "any=true" >> "$GITHUB_OUTPUT"; fi
 
       - name: Go - tests of the affected packages (Linux, compared with the baseline)
         if: ${{ steps.mine.outputs.any == 'true' }}
