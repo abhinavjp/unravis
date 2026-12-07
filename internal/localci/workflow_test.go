@@ -220,10 +220,11 @@ func TestParseTimeoutExpression(t *testing.T) {
 				}
 				ctx, line := "job e2e.timeout-minutes", 5
 				got := w.Jobs[0].TimeoutMinutes
-				if field == "step" {
+				switch field {
+				case "step":
 					ctx, line = "step timeout-minutes", 7
 					got = w.Jobs[0].Steps[0].TimeoutMinutes
-				} else if field == "max-parallel" {
+				case "max-parallel":
 					ctx, line = "max-parallel", 6
 					got = w.Jobs[0].Strategy.MaxParallel
 				}
