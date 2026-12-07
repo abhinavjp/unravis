@@ -39,6 +39,11 @@ for (const name of ['fast-gate.yml', 'ci.yml']) {
   }
 }
 console.log('script syntax workflow wiring and mutants: ok')
+// The compiler comes from web/node_modules. CI always installs it first; a bare local worktree may not have it.
+if (!fs.existsSync(path.join(repo, 'web/node_modules/typescript/package.json')) && !process.env.CI) {
+  console.log('script syntax self-test: compiler cases SKIPPED (web/node_modules not installed; CI runs them)')
+  process.exit(0)
+}
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'script-syntax-'))
 const run = root => {
   const result = spawnSync(process.execPath, [script, root], { encoding: 'utf8' })
