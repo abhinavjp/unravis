@@ -1,4 +1,4 @@
-// Differences from web/prototype/blackbox-status-PROTOTYPE.html that are written down on purpose.
+// Differences from web/prototype/blackbox-status-charts-PROTOTYPE.html that are written down on purpose.
 // Each one is listed in the report with the states it touches and stays unapproved until nachi approves it
 // (set `approved: true` only after his answer, with the date in the note). Anything not covered here is a FAIL.
 //
@@ -11,7 +11,7 @@ const size = (...names) => '^"(' + names.join('|') + ')\\[\\d+\\] size: \\d+x\\d
 export const deviations = [
   {
     id: 'DEV-1', approved: true,
-    note: 'The host row keeps its existing "More about this recorder" fold (Apply, Snapshot, Remove, Charts, Diagnostics and the other recorder tools). Removing the fold would take those tools out of the app. Approved by nachi on 5 Dec 2026 22:00 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM8FzYR3D5dqB7ZuoSQxZmw2): keep the fold, update the prototype. The prototype now draws the fold with the recorder tools as inert buttons; opened in the app, the fold shows the existing recorder panel (status facts, the connections list and the saved-connection pickers), which the status prototype does not redraw.',
+    note: 'The host row keeps its existing "More about this recorder" fold (Apply, Snapshot, Remove, Diagnostics and the other recorder tools). Removing the fold would take those tools out of the app. Approved by nachi on 5 Dec 2026 22:00 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM8FzYR3D5dqB7ZuoSQxZmw2): keep the fold, update the prototype. The prototype now draws the fold with the recorder tools as inert buttons; opened in the app, the fold shows the existing recorder panel (status facts, the connections list and the saved-connection pickers), which the status prototype does not redraw.',
     scope: (state) => state.screenId === 'list-row',
     kinds: ['controls in order', 'details and summaries', 'visible text lines', 'element styles', 'headings in order', 'form fields'],
     // Once the fold is open (the last step is its summary) the app shows its existing recorder panel, which the status prototype does not redraw.
