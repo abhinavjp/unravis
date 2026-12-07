@@ -87,6 +87,15 @@ var stableTypes = map[string]map[string]any{
 		"area": jsonType("string"), "applied": jsonType("boolean"), "changed": jsonType("boolean"), "before": jsonType("object"), "after": jsonType("object"),
 		"added": jsonType("array"), "removed": jsonType("array"), "settings": jsonType("object"), "customTicks": jsonType("boolean"), "note": jsonType("string"),
 	},
+	"blackbox_get_disks": {
+		"saved": jsonType("boolean"), "selection": jsonType("object"), "recordingDrive": jsonType("string"), "recorderTakesIt": jsonType("boolean"),
+		"tooOld": jsonType("string", "null"), "drives": jsonType("array"), "disks": jsonType("object", "null"), "note": jsonType("string"),
+	},
+	"blackbox_plan_disks": {
+		"applied": jsonType("boolean"), "changed": jsonType("boolean"), "before": jsonType("object"), "after": jsonType("object"), "saved": jsonType("boolean"),
+		"addedLetters": jsonType("array"), "removedLetters": jsonType("array"), "addedShares": jsonType("array"), "removedShares": jsonType("array"),
+		"watching": jsonType("integer"), "recordingDrive": jsonType("string"), "paths": jsonType("array"), "notes": jsonType("array"), "settings": jsonType("object"), "note": jsonType("string"),
+	},
 	"cases_list": {
 		"cases": jsonType("array"), "total": jsonType("integer"), "truncated": jsonType("boolean"), "archivedTotal": jsonType("integer"), "offset": jsonType("integer"),
 		"pageSize": jsonType("integer"), "erased": jsonType("array"), "oldCases": jsonType("integer"), "note": jsonType("string"),

@@ -1,5 +1,5 @@
 import { test, expect } from '../support/fixtures';
-import { SIZES, TYPED, card, openStatus, stubWorld, wholeDialog } from '../support/bbStatus';
+import { SIZES, TYPED, openStatus, stubWorld, wholeDialog, openArea } from '../support/bbStatus';
 import { SECRET_WORDS, countBeyond, extraIds, stubRecord } from '../support/bbPicker';
 
 // BBCK-1, BBCK-2: the What to record panel of SQL Server on the Open status screen. The checks list comes from the real items route of the
@@ -13,6 +13,7 @@ for (const size of SIZES) {
       world.failed = false;
       const rec = await stubRecord(page);
       const pop = await openStatus(page, 'web-a');
+      await openArea(pop, 'sql');
       const panel = pop.locator('[data-record-pick="sql"]');
       await expect(panel).toBeVisible();
       await panel.locator(':scope > summary').click();
@@ -49,7 +50,10 @@ for (const size of SIZES) {
       await expect(picker.locator('[data-picker-line]')).toContainText('Custom, based on Standard: 1 change');
       await expect(picker.locator('input[type="radio"][value="custom"]')).toBeChecked();
       await expect(panel.locator('[data-record-bar]')).toHaveAttribute('data-dirty', '1');
-      await picker.locator('[data-picker-reset]').click();
+      await picker.locator('input[type="radio"][value="everything"]').check();
+      await picker.locator('[data-act="p-undo"]').click();
+      await expect(picker.locator('input[type="radio"][value="custom"]')).toBeChecked();
+      await picker.locator('[data-act="p-reset"]').click();
       await expect(picker.locator('[data-picker-line]')).not.toContainText('Custom, based on');
       await expect(picker.locator(`[data-tick="${one}"]`)).not.toBeChecked();
       await expect(panel.locator('[data-record-bar]')).toHaveAttribute('data-dirty', '0');
@@ -61,7 +65,7 @@ for (const size of SIZES) {
       // A saved custom tick is sent as a tick on top of the starting point.
       await picker.locator(`[data-tick="${one}"]`).check();
       await panel.locator('[data-record-save]').click();
-      await expect(panel.locator('[data-record-now]')).toContainText('Custom, 1 change');
+      await expect(panel.locator('[data-record-now]')).toContainText('Custom, 13 of 13 counters, 1 extra check');
       expect(rec.saves[0]).toMatchObject({ startingPoint: 'standard', tick: [one], untick: [] });
     });
 
@@ -76,11 +80,11 @@ for (const size of SIZES) {
       await expect(count).toHaveText('12 of 13');
       await expect(master).toHaveJSProperty('indeterminate', true);
       await expect(picker.locator('[data-picker-line]')).toContainText('Custom, based on Standard: 1 change');
-      await picker.locator('[data-picker-none]').click();
+      await picker.locator('[data-act="p-none"]').click();
       await expect(count).toHaveText('0 of 13');
       await expect(master).not.toBeChecked();
       await expect(master).toHaveJSProperty('indeterminate', false);
-      await picker.locator('[data-picker-all]').click();
+      await picker.locator('[data-act="p-all"]').click();
       await expect(count).toHaveText('13 of 13');
       await expect(panel.locator('[data-record-bar]')).toHaveAttribute('data-dirty', '0');
       // The seven always-on checks are shown ticked and cannot be changed.
@@ -104,25 +108,25 @@ for (const size of SIZES) {
       const world = await stubWorld(page, 'sql', { ok: true, reasonCode: 'ok', plain: 'It works.' });
       const rec = await stubRecord(page);
       const pop = await openStatus(page, 'web-a');
-      const c = card(pop, 'sql');
+      const c = await openArea(pop, 'sql');
       await c.getByRole('button', { name: /^Change the whole connection/ }).click();
       const dlg = wholeDialog(page, 'sql');
       await dlg.getByLabel('Server name').fill('db1');
       await dlg.getByLabel('User name').fill('reader');
       await dlg.getByLabel('Password', { exact: true }).fill(TYPED);
-      await dlg.locator('[data-whole-save]').click();
-      const seam = dlg.locator('[data-collect-seam="sql"]');
+      await dlg.locator('[data-key="save"]').click();
+      const seam = dlg.locator('[data-record-pick="sql"]');
       await expect(seam).toBeVisible();
       await expect(seam.locator('[data-record-picker="sql"]')).toBeVisible();
       const [one] = extraIds('sql', 'standard');
       await seam.locator(`[data-tick="${one}"]`).check();
-      await dlg.locator('[data-whole-done]').click();
-      await expect(dlg.locator('[data-whole-ask]')).toContainText('You have changes that are not saved');
-      await dlg.locator('[data-whole-keep]').click();
-      await expect(dlg.locator('[data-whole-ask]')).toHaveCount(0);
+      await dlg.locator('[data-key="done"]').click();
+      await expect(dlg.locator('[id="ask-q"]')).toHaveText('Save your changes?');
+      await dlg.locator('[data-act="ask-keep"]').click();
+      await expect(dlg.locator('[id="ask-q"]')).toHaveCount(0);
       await expect(seam.locator(`[data-tick="${one}"]`)).toBeChecked();
-      await dlg.locator('[data-whole-done]').click();
-      await dlg.locator('[data-whole-save-close]').click();
+      await dlg.locator('[data-key="done"]').click();
+      await dlg.locator('[data-act="ask-save"]').click();
       await expect(dlg).toHaveCount(0);
       await expect(pop).toBeVisible();
       expect(rec.saves).toHaveLength(1);
@@ -134,17 +138,17 @@ for (const size of SIZES) {
       await stubWorld(page, 'sql', { ok: true, reasonCode: 'ok', plain: 'It works.' });
       const rec = await stubRecord(page);
       const pop = await openStatus(page, 'web-a');
-      await card(pop, 'sql').getByRole('button', { name: /^Change the whole connection/ }).click();
+      await (await openArea(pop, 'sql')).getByRole('button', { name: /^Change the whole connection/ }).click();
       const dlg = wholeDialog(page, 'sql');
       await dlg.getByLabel('Server name').fill('db1');
       await dlg.getByLabel('User name').fill('reader');
       await dlg.getByLabel('Password', { exact: true }).fill(TYPED);
-      await dlg.locator('[data-whole-save]').click();
-      const seam = dlg.locator('[data-collect-seam="sql"]');
+      await dlg.locator('[data-key="save"]').click();
+      const seam = dlg.locator('[data-record-pick="sql"]');
       await expect(seam).toBeVisible();
       await seam.locator(`[data-tick="${extraIds('sql', 'standard')[0]}"]`).check();
-      await dlg.locator('[data-whole-done]').click();
-      await dlg.locator('[data-whole-leave]').click();
+      await dlg.locator('[data-key="done"]').click();
+      await dlg.locator('[data-act="ask-discard"]').click();
       await expect(dlg).toHaveCount(0);
       await expect(pop).toBeVisible();
       expect(rec.saves).toHaveLength(0);

@@ -21,6 +21,34 @@ import (
 
 const bbrIDMax = 40
 
+// bbrQueryTextRefused is what a tool says to a request that would switch query text on. The text can show what people searched for or
+// typed, so only a person who confirms it may switch it on: in the Unravis window, or on the command line. Fixed words.
+const bbrQueryTextRefused = "Keeping query text can only be switched on in the Unravis window or the command line, where a person confirms it."
+
+// bbrQueryTextConfirm is what the command line is told when it ticks query text without --confirm-query-text. Fixed words.
+const bbrQueryTextConfirm = "Keeping query text needs your confirmation: it can show what people searched for or typed. Add --confirm-query-text to say you have read that, and see what it would do."
+
+// bbrTextOld is the sentence the dashboard sends for a recorder that keeps query text only on the Deep base (a 409 with the reason
+// recorder-too-old). It is matched whole so the tool can answer with its own copy of the words.
+const bbrTextOld = "Update the Blackbox on this PC first. Older recorders keep query text only on the Deep base."
+
+// bbrTextSizes are the sizes of kept query text the dashboard accepts (internal/blackbox/items QueryTextSizes).
+var bbrTextSizes = []int{500, 1000, 2000, 4000}
+
+// personConfirmKey marks a context as one that belongs to a person's own command line. Only the command line's backend sets it; the
+// MCP server and Code Mode never do, so for them a tick of query text is always refused.
+type personConfirmKey struct{}
+
+// WithPersonConfirm marks ctx as coming from a person's own command line, which may tick query text when the person confirms it.
+func WithPersonConfirm(ctx context.Context) context.Context {
+	return context.WithValue(ctx, personConfirmKey{}, true)
+}
+
+func personConfirmed(ctx context.Context) bool {
+	ok, _ := ctx.Value(personConfirmKey{}).(bool)
+	return ok
+}
+
 // bbrAreas are the four areas of the catalog (internal/blackbox/items). A test keeps this list equal to items.Areas().
 var bbrAreas = []string{"sql", "redis", "mongo", "recorder"}
 
@@ -50,11 +78,13 @@ const (
 	bbrAreaRequired
 )
 
-// bbrOps is the whole allow-list of these tools. A route not in this table cannot be reached.
-var bbrOps = map[bbrOp]struct {
+type bbrRouteSpec struct {
 	method, suffix string
 	area           bbrAreaUse
-}{
+}
+
+// bbrOps is the route allow-list for the record tools.
+var bbrOps = map[bbrOp]bbrRouteSpec{
 	bbrOpItems: {http.MethodGet, "/items", bbrAreaOptional},
 	bbrOpGet:   {http.MethodGet, "/this-pc/record", bbrAreaRequired},
 	bbrOpPlan:  {http.MethodPost, "/this-pc/record/plan", bbrAreaNone},
@@ -74,6 +104,10 @@ func bbrPath(op bbrOp, area string) (string, error) {
 	if !ok {
 		return "", coded(CodeInternal, "Blackbox operation is not allowed")
 	}
+	return blackboxLocalPath(spec, area)
+}
+
+func blackboxLocalPath(spec bbrRouteSpec, area string) (string, error) {
 	switch {
 	case spec.area == bbrAreaNone && area != "", spec.area == bbrAreaRequired && area == "":
 		return "", coded(CodeInternal, "Blackbox operation is not allowed")
@@ -134,9 +168,13 @@ var bbrReasons = map[string]bbrReason{
 func bbrFailure(_ int, body []byte) error {
 	var f struct {
 		Reason string `json:"reason"`
+		What   string `json:"what"`
 	}
 	if json.Unmarshal(body, &f) != nil {
 		return nil //nolint:nilerr // a body that is not the failure shape is left to the bridge's own status handling
+	}
+	if f.Reason == "recorder-too-old" && f.What == bbrTextOld {
+		return coded(CodeBackendUnavailable, bbrTextOld)
 	}
 	r, ok := bbrReasons[f.Reason]
 	if !ok {
@@ -232,6 +270,10 @@ type bbrPlanBody struct {
 	StartingPoint string   `json:"startingPoint,omitempty"`
 	Tick          []string `json:"tick"`
 	Untick        []string `json:"untick"`
+
+	// ConfirmQueryText and TextSize are sent only for a person's own command line (see blackboxSetRecord).
+	ConfirmQueryText bool `json:"confirmQueryText,omitempty"`
+	TextSize         int  `json:"textSize,omitempty"`
 }
 
 func cleanItemArea(name string, in BlackboxItemArea) BlackboxItemArea {
@@ -345,6 +387,10 @@ func (b *Bridge) blackboxSetRecord(ctx context.Context, raw json.RawMessage) (an
 		StartingPoint string   `json:"startingPoint"`
 		Tick          []string `json:"tick"`
 		Untick        []string `json:"untick"`
+
+		// These two exist for the person's command line. For any other caller they are refused below.
+		ConfirmQueryText bool `json:"confirmQueryText"`
+		QueryTextSize    int  `json:"queryTextSize"`
 	}
 	if err := b.bbArgs(raw, &args); err != nil {
 		return nil, err
@@ -360,14 +406,28 @@ func (b *Bridge) blackboxSetRecord(ctx context.Context, raw json.RawMessage) (an
 	if err == nil {
 		untick, err = bbrParseIDs("untick", args.Untick)
 	}
-	if err == nil && args.StartingPoint == "" && len(tick) == 0 && len(untick) == 0 {
+	if err == nil && args.StartingPoint == "" && len(tick) == 0 && len(untick) == 0 && args.QueryTextSize == 0 {
 		err = coded(CodeInvalidArguments, "say what to record: a startingPoint, or ids to tick or untick")
 	}
 	if err != nil {
 		return nil, err
 	}
+	// Switching query text on (or choosing its size) is for a person who confirms it. An AI tool and Code Mode are always refused, and
+	// nothing is sent. Unticking is allowed for everyone.
+	tickText := args.Area == "sql" && slices.Contains(tick, "qtext")
+	if tickText || args.QueryTextSize != 0 || args.ConfirmQueryText {
+		if !personConfirmed(ctx) {
+			return nil, coded(CodeInvalidArguments, bbrQueryTextRefused)
+		}
+		if args.QueryTextSize != 0 && !slices.Contains(bbrTextSizes, args.QueryTextSize) {
+			return nil, coded(CodeInvalidArguments, "the query text size must be 500, 1000, 2000 or 4000 characters")
+		}
+		if tickText && !args.ConfirmQueryText {
+			return nil, coded(CodeInvalidArguments, bbrQueryTextConfirm)
+		}
+	}
 	var in bbrPlanIn
-	if err := b.bbrRequest(ctx, bbrOpPlan, "", bbrPlanBody{Area: args.Area, StartingPoint: args.StartingPoint, Tick: tick, Untick: untick}, &in); err != nil {
+	if err := b.bbrRequest(ctx, bbrOpPlan, "", bbrPlanBody{Area: args.Area, StartingPoint: args.StartingPoint, Tick: tick, Untick: untick, ConfirmQueryText: args.ConfirmQueryText, TextSize: args.QueryTextSize}, &in); err != nil {
 		return nil, err
 	}
 	if in.Settings == nil {
@@ -394,6 +454,8 @@ func blackboxRecordTools() []map[string]any {
 		return map[string]any{"type": "array", "maxItems": bbrMaxIDs, "uniqueItems": true, "description": description,
 			"items": map[string]any{"type": "string", "pattern": bbrIDPattern.String()}}
 	}
+	textSize := map[string]any{"type": "integer", "description": "Command line only: the longest query text kept for one statement (500, 1000, 2000 or 4000). An AI tool is refused."}
+	textConfirm := map[string]any{"type": "boolean", "description": "Command line only: a person's yes to keeping query text. An AI tool is refused."}
 	common := "Read-only: it never changes the recorder's settings. Reads the Blackbox on this PC only. Works only for an AI tool run by the person on this PC, never for an AI host with a limited grant. It counts against the Blackbox tools' limit of 6 calls a minute, one at a time."
 	defs := []struct {
 		name, description string
@@ -403,10 +465,10 @@ func blackboxRecordTools() []map[string]any {
 			object(map[string]any{"area": area("One area; leave out for all four")})},
 		{"blackbox_get_record", "Live query. What the Blackbox on this PC records now for one area, read from its saved settings: the starting point the ticks add up to (or custom), how many ticks differ from it and the ticked item ids. Use the ids with blackbox_list_items. " + common,
 			object(map[string]any{"area": area("The area to read")}, "area")},
-		{"blackbox_set_record", "Live query. Plan a change to what the Blackbox on this PC records for one area. PLAN ONLY: nothing is written. Give a startingPoint (a name from blackbox_list_items), and/or ids to tick or untick on top of it (or on top of what is saved). It answers what would change: the ids that would turn on and off, what the area would record, and the settings that would be saved. An id that needs another (see needs) must have that one ticked too. The change itself is made by the person in the Blackbox page of the Unravis app. A custom SQL set needs a recorder that can read it; an older one is refused with a plain message. " + common,
+		{"blackbox_set_record", "Live query. Plan a change to what the Blackbox on this PC records for one area. PLAN ONLY: nothing is written. Give a startingPoint (a name from blackbox_list_items), and/or ids to tick or untick on top of it (or on top of what is saved). It answers what would change: the ids that would turn on and off, what the area would record, and the settings that would be saved. An id that needs another (see needs) must have that one ticked too. The change itself is made by the person in the Blackbox page of the Unravis app. Ticking qtext (keeping query text) is refused here: it can only be switched on in the Unravis window or the command line, where a person confirms it; unticking it is allowed. A custom SQL set needs a recorder that can read it; an older one is refused with a plain message. " + common,
 			object(map[string]any{"area": area("The area to plan a change for"),
 				"startingPoint": map[string]any{"type": "string", "pattern": bbrIDPattern.String(), "description": "A starting point id from blackbox_list_items for the same area, for example standard, everything or deep (sql). The ticks and unticks are applied on top of it."},
-				"tick":          idList("Item ids to turn on"), "untick": idList("Item ids to turn off")}, "area")},
+				"tick":          idList("Item ids to turn on"), "untick": idList("Item ids to turn off"), "queryTextSize": textSize, "confirmQueryText": textConfirm}, "area")},
 	}
 	out := make([]map[string]any, 0, len(defs))
 	for _, d := range defs {

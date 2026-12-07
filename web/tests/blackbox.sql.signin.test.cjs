@@ -1,0 +1,151 @@
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const { loadTypeScript } = require('./helpers/loadTs.cjs');
+
+// W3 (FID-9): the SQL sign-in words. The method ("Windows login." / "Saved SQL login."), the login name in the "No access" sentence, the form
+// that opens with the saved login, and the older recorder that cannot say. The server's fields are stood in by plain objects: nothing here
+// is fetched. A password never appears in any answer, so every answer is marshalled and searched for one.
+
+const { areaCards } = loadTypeScript('src/lib/blackboxAreas.ts');
+const { sqlSignInView, sqlNoAccessLine, sqlMethodLead, sqlCheckPassedLine } = loadTypeScript('src/lib/blackboxSql.ts');
+const { detailButtons, statusFacts } = loadTypeScript('src/lib/blackboxDetail.ts');
+const { connectionDraft, editConnection, validateConnection } = loadTypeScript('src/lib/blackboxStatusConnection.ts');
+const { DETAIL } = loadTypeScript('src/lib/copy/blackboxDetailCopy.ts');
+const { BBA_TEXT } = loadTypeScript('src/lib/copy/blackboxAreasCopy.ts');
+const { FORM } = loadTypeScript('src/lib/copy/blackboxConnectionCopy.ts');
+
+const SECRET = 'hunter2-SECRET-pw';
+const when = (iso) => 'at ' + iso;
+const item = (over = {}) => ({ id: 'a', name: 'web-a', kind: 'folder', location: 'D:\\UnravisBlackbox', thisPc: true, state: { state: 'running', tone: 'good', label: 'Running', detail: '', readiness: 'Ready' }, facts: { name: 'web-a', host: 'h', intervalSeconds: 10, state: 'running', sql: { enabled: true, state: 'on', lastOK: '2026-11-27T09:00:00Z' } }, ...over });
+// `sqlPassword` is a field the server never sends; it is here to prove that nothing the page builds copies unknown fields through.
+const pc = (extra = {}) => ({ available: true, scanned: true, installed: true, running: true, listed: true, sqlInstalled: true, sqlRunning: true, sqlPassword: SECRET, settings: { name: 'web-a', targets: [] }, ...extra });
+const sqlCard = (it, p, session) => areaCards(it, p, when, 'UTC', session).find((c) => c.id === 'sql');
+const refused = (reason, extra = {}) => pc({ sqlState: 'needs-grant', sqlReason: reason, sqlShowGrant: true, ...extra });
+const noSecret = (value) => assert.ok(!JSON.stringify(value).includes(SECRET), 'a password must never be in an answer');
+
+const windows = { sqlSignInFacts: true, sqlSignIn: 'windows', sqlSignInFrom: 'recorder' };
+const savedApp = { sqlSignInFacts: true, sqlSignIn: 'sql', sqlSignInFrom: 'app', sqlLogin: 'blackbox_reader', sqlServer: 'sql01' };
+const savedRecorder = { sqlSignInFacts: true, sqlSignIn: 'sql', sqlSignInFrom: 'recorder' };
+const oldRecorder = { sqlSignInFacts: false, recorderCapabilities: ['sql.perItemChecks'] };
+
+test('W3 Windows login: the card opens with "Windows login." and the form starts as Windows sign-in', () => {
+  const card = sqlCard(item(), pc(windows));
+  assert.equal(card.tone, 'good');
+  assert.ok(card.note.startsWith('Windows login. '), card.note);
+  assert.equal(sqlMethodLead(true), 'Windows login. ');
+  const draft = connectionDraft(pc({ ...windows, sqlSignInFrom: 'app', sqlServer: 'sql01' }), 'sql');
+  assert.equal(draft.auth, 'windows');
+  assert.equal(draft.server, 'sql01');
+  assert.equal(draft.savedPassword, false);
+  noSecret([card, draft]);
+});
+
+test('W3 SQL login set up by this app: "Saved SQL login.", and the form opens with server, login and the saved password kept', () => {
+  const card = sqlCard(item(), pc(savedApp));
+  assert.ok(card.note.startsWith('Saved SQL login. '), card.note);
+  const draft = connectionDraft(pc(savedApp), 'sql');
+  assert.deepEqual({ auth: draft.auth, server: draft.server, user: draft.user, savedPassword: draft.savedPassword, password: draft.password }, { auth: 'sql', server: 'sql01', user: 'blackbox_reader', savedPassword: true, password: '' });
+  // The kept password needs nothing typed, so the form can be saved as it stands.
+  assert.equal(validateConnection('sql', draft, 'full', false), null);
+  assert.equal(FORM.keepPassword, 'Saved password kept');
+  assert.equal(FORM.keptPassword, 'The saved password is used. It is never shown.');
+  noSecret([card, draft, sqlSignInView(pc(savedApp), true)]);
+});
+
+test('W3 editing the server or the login drops the saved password; editing anything else keeps it', () => {
+  const draft = connectionDraft(pc(savedApp), 'sql');
+  for (const [key, value] of [['server', 'sql02'], ['user', 'someone_else']]) {
+    const next = editConnection('sql', draft, key, value);
+    assert.equal(next.savedPassword, false, key);
+    assert.equal(next.fresh, true, key);
+    assert.ok(validateConnection('sql', next, 'full', false)?.all?.['f-pw'], key + ' now needs a typed password');
+  }
+  const same = editConnection('sql', draft, 'server', 'sql01');
+  assert.equal(same.savedPassword, true, 'typing the same server is not a change');
+  assert.equal(editConnection('sql', draft, 'database', 'master').savedPassword, true);
+  assert.equal(editConnection('sql', draft, 'trust', true).savedPassword, true);
+});
+
+test('W3 SQL login with no name known: the method is shown, the name and the form are not, and the sentence stays generic', () => {
+  const p = refused('rights', savedRecorder);
+  assert.equal(sqlSignInView(p, true).login, undefined);
+  assert.ok(sqlCard(item(), pc(savedRecorder)).note.startsWith('Saved SQL login. '));
+  const draft = connectionDraft(pc(savedRecorder), 'sql');
+  assert.equal(draft.server, ''); assert.equal(draft.user, ''); assert.equal(draft.savedPassword, false);
+  assert.equal(sqlCard(item(), p).note, BBA_TEXT.sqlNeedsAccess);
+  assert.equal(sqlNoAccessLine('rights', undefined), BBA_TEXT.sqlNeedsAccess);
+});
+
+test('W3 older recorder: today\'s words, no method, no name, the update is offered', () => {
+  const p = pc({ ...oldRecorder, sqlSignIn: 'sql', sqlSignInFrom: 'app', sqlLogin: 'blackbox_reader', sqlServer: 'sql01' });
+  const view = sqlSignInView(p, true);
+  assert.deepEqual({ windows: view.windows, login: view.login, oldRecorder: view.oldRecorder }, { windows: undefined, login: undefined, oldRecorder: true });
+  const note = sqlCard(item(), p).note;
+  assert.ok(!/Windows login\.|Saved SQL login\./.test(note), note);
+  assert.equal(connectionDraft(p, 'sql').server, '');
+  const card = sqlCard(item(), p);
+  const buttons = detailButtons(card, item(), p, 'ok', 'on', false);
+  assert.ok(buttons.some((b) => b.key === 'sql-update' && b.label === 'Update the recorder to show how it signs in'));
+  // A recorder that answers (even "windows") and a server that sends no facts at all offer nothing.
+  assert.ok(!detailButtons(card, item(), pc(windows), 'ok', 'on', false).some((b) => b.key === 'sql-update'));
+  assert.ok(!detailButtons(card, item(), pc(), 'ok', 'on', false).some((b) => b.key === 'sql-update'));
+  // The facts list says "not read" for the method rather than guessing.
+  const facts = statusFacts(card, item(), p, 'ok', 'on', 'UTC', (v) => v ?? '', {});
+  assert.deepEqual(facts.find(([label]) => label === 'Signs in with'), ['Signs in with', DETAIL.unknown]);
+  noSecret([card, buttons, facts]);
+});
+
+test('W3 a recorder that is not on this PC never borrows this PC\'s facts', () => {
+  assert.equal(sqlSignInView(pc(savedApp), false).windows, undefined);
+  const note = sqlCard(item({ thisPc: false }), pc(savedApp)).note;
+  assert.ok(!/Saved SQL login\./.test(note), note);
+});
+
+test('W3 "No access" for reason login is the generic sentence, even with a known name and a needs-grant state', () => {
+  const p = refused('login', savedApp);
+  assert.equal(sqlSignInView(p, true).login, 'blackbox_reader');
+  const card = sqlCard(item(), p);
+  assert.equal(card.word, 'No access');
+  assert.equal(card.note, 'The login cannot read the health numbers.');
+  assert.ok(!card.note.includes('blackbox_reader'));
+  assert.equal(sqlNoAccessLine('login', 'blackbox_reader'), BBA_TEXT.sqlNeedsAccess);
+});
+
+test('W3 "No access" for reason rights or query names the login, from the app\'s record', () => {
+  for (const reason of ['rights', 'query']) {
+    const card = sqlCard(item(), refused(reason, savedApp));
+    assert.equal(card.note, 'The login blackbox_reader can sign in but cannot read the health numbers. Give it access, or change the whole connection if the server or login is wrong.', reason);
+  }
+});
+
+test('W3 the sentence is never gated on needs-grant: other reasons, no reason, a stopped try and a Windows login are all generic', () => {
+  for (const reason of ['connect', 'tls', 'timeout', 'other', undefined]) {
+    assert.equal(sqlNoAccessLine(reason, 'blackbox_reader'), BBA_TEXT.sqlNeedsAccess, String(reason));
+    assert.equal(sqlCard(item(), refused(reason, savedApp)).note, BBA_TEXT.sqlNeedsAccess, String(reason));
+  }
+  // A Windows login has no name to give, whatever the reason.
+  assert.equal(sqlCard(item(), refused('rights', { ...windows, sqlLogin: 'blackbox_reader' })).note, BBA_TEXT.sqlNeedsAccess);
+});
+
+test('W3 a login typed and tested on this screen is named at once, for rights or query only', () => {
+  const session = { windows: false, sqlUser: 'typed_login', db: { sql: 'noaccess' } };
+  assert.equal(sqlCard(item(), refused('rights'), session).note, DETAIL.sqlDenied('typed_login'));
+  assert.equal(sqlCard(item(), refused('login'), session).note, BBA_TEXT.sqlNeedsAccess);
+  // A Windows test names no one, even if an earlier typed name is still in the session.
+  assert.equal(sqlCard(item(), refused('rights'), { windows: true, sqlUser: 'typed_login', db: { sql: 'noaccess' } }).note, BBA_TEXT.sqlNeedsAccess);
+});
+
+test('W3 the method row of the facts list names the method', () => {
+  const card = sqlCard(item(), pc(savedApp));
+  const row = (p) => statusFacts(card, item(), p, 'ok', 'on', 'UTC', (v) => v ?? '', {}).find(([label]) => label === 'Signs in with');
+  assert.deepEqual(row(pc(savedApp)), ['Signs in with', 'saved SQL login']);
+  assert.deepEqual(row(pc(windows)), ['Signs in with', 'the recorder’s Windows login']);
+});
+
+test('W5 a passed SQL check says only what is true, with the method when it is known', () => {
+  assert.equal(sqlCheckPassedLine({ windows: true, oldRecorder: false }), 'The recorder signs in with its Windows login, and its last read worked. Nothing was changed.');
+  assert.equal(sqlCheckPassedLine({ windows: false, login: 'blackbox_reader', oldRecorder: false }), 'The recorder signs in as blackbox_reader, and its last read worked. Nothing was changed.');
+  assert.equal(sqlCheckPassedLine({ windows: false, oldRecorder: false }), 'The recorder signs in with a saved SQL login, and its last read worked. Nothing was changed.');
+  assert.equal(sqlCheckPassedLine({ oldRecorder: true }), 'The recorder’s last read worked. Nothing was changed.');
+  for (const line of [sqlCheckPassedLine({ windows: true, oldRecorder: false }), sqlCheckPassedLine({ oldRecorder: true })]) assert.ok(!/Connected|server version/.test(line), line);
+});

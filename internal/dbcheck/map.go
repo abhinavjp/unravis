@@ -34,7 +34,11 @@ func FromRecorderSQL(state, reason string) string {
 	case "ok":
 		return ReasonOK
 	case "needs-grant":
-		return ReasonPermissionMissing
+		// The recorder also says needs-grant for a refused login or a server it could not reach: only a missing right is "the sign-in works".
+		switch reason {
+		case "", "rights", "query":
+			return ReasonPermissionMissing
+		}
 	case "", "turned-off":
 		return ReasonNotSetUp
 	}

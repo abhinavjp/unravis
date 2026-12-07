@@ -32,9 +32,9 @@ test('BBUI-2: the Gaps row has no raw minute count and the help explains a gap',
   assert.match(T.gapsHelp, /Cannot test yet/);
   assert.match(T.gapsHelp, /needs no fix/);
   assert.match(T.unreadHelp, /Check again/);
-  const panel = read('src/components/BlackboxPanel.svelte');
-  assert.match(panel, /data-gaps-help>\{T\.gapsHelp\}/);
-  assert.match(panel, /data-unread-help>\{T\.unreadHelp\}/);
+  const facts = read('src/components/BlackboxRecorderFacts.svelte');
+  assert.match(facts, /data-gaps-help>\{T\.gapsHelp\}/);
+  assert.match(facts, /data-unread-help>\{T\.unreadHelp\}/);
 });
 
 test('BBUI-5: the Step 9 gap copy uses human durations, not raw minutes', () => {

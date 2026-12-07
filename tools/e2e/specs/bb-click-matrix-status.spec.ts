@@ -1,9 +1,10 @@
 // BBMX-1: see ../support/bb-click-matrix-lib.ts for the matrix contract and run options.
 import { test, expect } from '../support/fixtures';
 import {
-  type Kind, KINDS, WORD, BOXES, patchBlackbox, openStatus, snapshot, commonProblems, runCell,
+  type Kind, KINDS, WORD, BOXES, patchBlackbox, snapshot, commonProblems, runCell,
   keep, matrixTest, matrixCell, statusRows, freshStart,
 } from '../support/bb-click-matrix-lib';
+import { openStatus as openStatusAtWidth } from '../support/bbStatus';
 
 for (const [title, run] of statusRows(BOXES.slice(1))) {
   matrixTest(title, run);
@@ -33,12 +34,12 @@ for (const cell of cardCells) {
       for (const item of j.items ?? []) if (item.name === web) item.facts = { ...(item.facts ?? {}), sql: cell.kind === 'sql' && cell.state !== 'off' ? { enabled: true, state: cell.state, failures: 3 } : { enabled: true, state: 'on', lastOK: new Date().toISOString() } };
     });
     // Not every state shows a card (the page shows none when there is nothing to say); that is "not producible" here, reported as skipped, never as a pass.
-    const probe = await openStatus(page, web);
+    const probe = await openStatusAtWidth(page, web);
     await page.waitForTimeout(500);
     test.skip((await probe.locator('li[data-card="' + cell.kind + '"]').count()) === 0, 'not producible: the status pop-up shows no ' + WORD[cell.kind] + ' card in state "' + cell.state + '" with the stubbed facts');
     await freshStart(page, page.url());
     await runCell(page, 'card/' + cell.kind + '/' + cell.state, cell.kind, asked, async () => {
-      const pop = await openStatus(page, web);
+      const pop = await openStatusAtWidth(page, web);
       const card = pop.locator('li[data-card="' + cell.kind + '"]');
       await expect(card).toBeVisible();
       return { scope: card, row: card };
@@ -52,7 +53,7 @@ for (const box of BOXES.slice(1)) {
     matrixTest(title, matrixCell(async ({ page }) => {
       await patchBlackbox(page, (j) => { for (const item of j.items ?? []) if (item.name === box.name) item.facts = { ...(item.facts ?? {}), sql: { enabled: true, state, failures: 3 } }; });
       await runCell(page, 'card/' + box.name + '/sql/' + state, 'sql', [], async () => {
-        const pop = await openStatus(page, box.name);
+        const pop = await openStatusAtWidth(page, box.name);
         const card = pop.locator('li[data-card="sql"]');
         await expect(card).toBeVisible();
         return { scope: card, row: card };

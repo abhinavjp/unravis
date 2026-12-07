@@ -129,9 +129,10 @@ test('SWEEP-F4-07: status words inside sentences are quoted, and the sentences r
 
 test('SWEEP-F4-09: the status line is the biggest, the advice reads as advice, one footnote, one disk-low sentence', () => {
   const p = read('src/components/BlackboxPanel.svelte');
-  assert.match(p, /\.bb-block p\.bb-ready \{ font-size: 16px; font-weight: 600;/);
-  assert.match(p, /\.bb-block p\.bb-next \{ color: var\(--text\); font-size: 13px;[^}]*border-left: 3px solid var\(--accent\)/);
-  assert.match(p, /<p class="bb-note bb-foot">\{footnote\(item\)\}<\/p>/);
+  const overview = read('src/components/BlackboxStatusOverview.svelte');
+  assert.match(overview, /h3 \{[^}]*font-size: 20px;/);
+  assert.match(p, /\{#snippet more\(item: BlackboxItem\)\}[\s\S]*?<p class="bb-note bb-next">\{nextLineFor/);
+  assert.match(read('src/components/BlackboxRecorderFacts.svelte'), /\{#if foot\}<p class="bb-note">\{foot\}<\/p>\{\/if\}/);
   // The advice for a low disk says what to do, not what the sentence above it already said.
   const warn = copy.stateNextFor({ state: 'disk-low', tone: 'warn' }, true);
   const bad = copy.stateNextFor({ state: 'disk-low', tone: 'bad' }, true);
@@ -151,7 +152,8 @@ test('SWEEP-F4-10: advice follows the kind of address and the state; no Start bu
   assert.match(copy.stateNextFor({ state: 'stopped' }, false), /Services/);
   const p = read('src/components/BlackboxPanel.svelte');
   assert.match(p, /item\.state\.state !== 'not-found' && item\.state\.state !== 'not-placed'\}<p class="bb-note">\{T\.anotherServer\}/);
-  assert.match(p, /item\.state\.state !== 'not-found' && item\.state\.state !== 'not-placed' && item\.state\.state !== 'unreachable'\}\{#key item\.id\}<Diagnostics/);
+  assert.match(p, /item\.state\.state !== 'not-found' && item\.state\.state !== 'not-placed' && item\.state\.state !== 'unreachable'\}\s*<button[^\n]+openTool\(item, 'diagnostics'\)/);
+  assert.match(p, /view\.tool === 'diagnostics'\}\s*<Diagnostics/);
   assert.equal(T.failHeadline, 'Cannot reach this Blackbox');
 });
 
@@ -230,7 +232,9 @@ test('SWEEP-F4-18: an empty chart says what to do and offers the default set', (
 test('SWEEP-F4-19: the snapshot result offers the path to copy and has one Done, not two closes', () => {
   const p = read('src/components/BlackboxPanel.svelte');
   assert.match(p, /onclick=\{\(\) => copyPath\(view\.kind === 'snapshot' \? view\.answer\.dir : ''\)\}>\{T\.snapshotCopyPath\}/);
-  assert.match(p, /\{#if view\.kind === 'status'\}<button type="button" class="secondary-button"[^>]*onclick=\{\(\) => pop\?\.requestLeave\(\)\}>\{T\.popClose\}/);
+  const snapshot = p.slice(p.indexOf("{:else if view.kind === 'snapshot'}"), p.indexOf("{:else if view.kind === 'apply' && current}"));
+  assert.match(snapshot, /\{T\.done\}/);
+  assert.doesNotMatch(snapshot, /\{T\.popClose\}/);
   assert.match(read('src/components/blackboxWizard/WizardDialog.svelte'), /\.shell-foot:empty \{ display: none; \}/);
 });
 

@@ -6,6 +6,14 @@ What changed in the tools the Unravis MCP server offers, one section per contrac
 
 Format of a section, read by the test: a `## Contract N` heading, a `Tools:` line (the tools, in the order `tools/list` returns them) and a `Code mode adds:` line (the two tools a code-mode server adds after them), each name in backticks, then free text.
 
+## Contract 8
+
+Adds two read-only Blackbox tools for the Disk space card (FID-22): `blackbox_get_disks` (which drives and shares the card watches: the saved choice of recording drive only, every fixed drive or chosen letters plus any share or folder paths; the local drives of this PC; and the rows the recorder reports for each, with state ok, waiting, unreachable or skipped) and `blackbox_plan_disks` (a plan of a whole choice: it says what would change and writes nothing, refuses a bad path with the plain reason and the entry that is wrong, and with `check` true starts a read of each new share that never waits: state waiting means ask again, and a slow share is never an error). Saving the choice stays in the Blackbox page of the app. Both read the Blackbox on this PC only, share the other Blackbox tools' rate limit and are refused on a scoped bridge. Existing tools are unchanged.
+
+Tools: `audit_get_activity`, `audit_get_guide`, `audit_list_sources`, `audit_compare`, `audit_get_groups`, `audit_get_timeline`, `audit_compare_timelines`, `audit_get_requests`, `audit_get_slowest`, `audit_get_breakdown`, `blackbox_get_status`, `blackbox_get_series`, `blackbox_get_events`, `blackbox_get_coverage`, `blackbox_list_items`, `blackbox_get_record`, `blackbox_set_record`, `blackbox_get_disks`, `blackbox_plan_disks`, `blackbox_check_connection`, `blackbox_get_fix_script`, `connections_list`, `connections_forget`, `servers_list`, `servers_browse`, `servers_plan`, `cases_list`, `cases_show`, `ops_blackbox`, `ops_coverage`, `ops_case`, `ops_audit`
+
+Code mode adds: `unravis_types`, `unravis_execute`
+
 ## Contract 7
 
 OPS-R5 (BL-990): four read-only tools that are the MCP door of the one-shot reader `unravis ops` (docs/ops/OPS-READER-SPEC.md): `ops_blackbox`, `ops_coverage`, `ops_case` and `ops_audit`. They read what this PC's own Unravis recorded (the Blackbox recording files, the case files, the recorded case events), as `unravis ops ...` does on the command line, and they do it by starting that command line (the signed `bin\unravis.exe` next to the app, never a path from the caller) with a fixed argument list built from typed input, so the reader's caps, its slots, its audit line and its marking of text all apply.

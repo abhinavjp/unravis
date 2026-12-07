@@ -45,7 +45,9 @@ test('review 3 and 4: the drawer takes focus when it opens and every screen scro
   assert.match(drawer, /tabindex=\{focusTitle\s*\|\|\s*focusOnOpen\s*\?\s*-1\s*:\s*undefined\}/);
   const panel = read('src/components/BlackboxPanel.svelte');
   assert.match(panel, /<Drawer[^>]* focusOnOpen /);
-  assert.match(panel, /async function show\(next:\s*View\)[\s\S]*await tick\(\);[\s\S]*if \(!popView && !wasPop\) drawerEl\?\.scrollTo\?\.\(\{\s*top:\s*0\s*\}\)/);
+  assert.match(panel, /async function show\(next:\s*View[^)]*\)[\s\S]*await tick\(\);[\s\S]*if \(!popView && next.kind !== 'status' && !wasPop\) drawerEl\?\.scrollTo\?\.\(\{\s*top:\s*0\s*\}\)/);
+  const status = read('src/components/BlackboxStatusDialog.svelte');
+  assert.match(status, /body\.scrollTop = 0;[\s\S]*?\.focus\(\{ preventScroll: true \}\)/);
   // Footer Close in the pop-up asks first, like Esc and the corner X (review of BL-131).
   assert.match(panel, /onclick=\{\(\) => pop\?\.requestLeave\(\)\}>\{T\.popClose\}/);
   assert.match(read('src/components/blackboxWizard/WizardDialog.svelte'), /export function requestLeave\(\): void \{ handleLeaveRequest\(\); \}/);
@@ -78,10 +80,10 @@ test('review 6 and 7: the facts say files and samples in words, and unread files
   assert.equal(T.gapsText(1, 0), '1 gap');
   assert.equal(T.gapsText(0, 1), '1 recording file was not read to the end');
   assert.equal(T.gapsText(1, 3), '1 gap. 3 recording files were not read to the end');
-  const panel = read('src/components/BlackboxPanel.svelte');
-  assert.match(panel, /T\.filesAndSamples\(item\.facts\.files,\s*item\.facts\.samples\)/);
-  assert.match(panel, /T\.gapsText\(item\.facts\.gaps,\s*item\.facts\.unread\s*\?\?\s*0,\s*item\.facts\.longestGapSeconds\s*\?\?\s*0\)/);
-  assert.doesNotMatch(panel, /\{item\.facts\.files\}, \{item\.facts\.samples\}/);
+  const facts = read('src/components/BlackboxRecorderFacts.svelte');
+  assert.match(facts, /T\.filesAndSamples\(facts\.files,\s*facts\.samples\)/);
+  assert.match(facts, /T\.gapsText\(facts\.gaps,\s*facts\.unread\s*\?\?\s*0,\s*facts\.longestGapSeconds\s*\?\?\s*0\)/);
+  assert.doesNotMatch(facts, /\{facts\.files\}, \{facts\.samples\}/);
 });
 
 test('review 9: the host card has its own nutshell and never a lazy plural', () => {

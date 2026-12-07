@@ -27,7 +27,9 @@ export function check({ base, head, body = '' }) {
     if (a.prototypeSha256 !== prototype) problem(`prototype attestation stale (hash ${a.prototypeSha256} vs ${prototype})`);
     if (a.builtTreeHash !== built) problem(`built screen attestation stale (hash ${a.builtTreeHash} vs ${built})`);
     for (const k of ['fail','missing','unreproducible','uncoveredControls','capsHit']) if (a.gate?.[k] !== 0) problem(`not clean: ${String(a.gate?.[k])} ${k}`);
-    if (!Number.isInteger(a.gate?.verdictsTotal) || a.gate.verdictsTotal <= 0 || a.gate.verdictsMatches !== a.gate.verdictsTotal) problem('not clean: verdicts do not all match');
+    const g = a.gate;
+    if (!Number.isInteger(g?.verdictsTotal) || g.verdictsTotal <= 0 || (g.verdictsMatches ?? 0) + (g.verdictsStructural ?? 0) !== g.verdictsTotal) problem('not clean: verdicts do not all match');
+    else if (g.verdictsStructural > 0 && g.reviewScopeApproved !== true) problem('not clean: structural verdicts without an approved review scope');
   }
   return errors ? 1 : 0;
 }

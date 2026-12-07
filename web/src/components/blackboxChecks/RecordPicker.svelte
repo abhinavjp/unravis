@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import { describeSelection, type Area, type Catalog, type CatalogItem, type Selection } from '../../lib/blackboxChecks';
+  import { describeSelection, withTextConsent, type Area, type Catalog, type CatalogItem, type Selection } from '../../lib/blackboxChecks';
   import { PRESET_TIE, pickReduce, TICKS_BACK, type PickAction, type Tie } from '../../lib/blackboxPicker';
   import StartingPoint from './StartingPoint.svelte';
   import CheckPicker from './CheckPicker.svelte';
@@ -57,7 +57,7 @@
     onUndo={undoLast}
   />
   <p class="sr" role="status" aria-live="polite" aria-atomic="true" data-picker-announce>{message}</p>
-  <CheckPicker {catalog} {area} {selection} {held} tie={tie?.key === PRESET_TIE ? null : tie} onAction={act} {extra} />
+  <CheckPicker {catalog} {area} {selection} {held} tie={tie?.key === PRESET_TIE ? null : tie} onAction={act} onConsent={(given) => onChange(withTextConsent(selection, given))} {extra} />
 </div>
 
 <style>

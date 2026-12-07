@@ -1,8 +1,6 @@
 import { test, expect } from '../support/fixtures';
-import { SIZES, openStatus, stubWorld, type Kind } from '../support/bbStatus';
+import { SIZES, openArea, openStatus, stubWorld, toOverview, type Kind } from '../support/bbStatus';
 
-// BBCK-11, BBCK-12, BBST-8: a Blackbox on another server (web-b) is view-only. No form opens, the card names the server and
-// never localhost, and a note for the server admin can be copied. Nothing is sent to any server.
 const KINDS: Kind[] = ['sql', 'redis', 'mongo'];
 for (const size of SIZES) {
   test.describe(`${size.name} px`, () => {
@@ -13,14 +11,15 @@ for (const size of SIZES) {
       const world = await stubWorld(page, 'sql', {});
       const pop = await openStatus(page, 'web-b');
       for (const kind of KINDS) {
-        const c = pop.locator('[data-card="' + kind + '"]');
-        await expect(c).toBeVisible();
-        await expect(c.locator('[data-card-whole]')).toHaveCount(0);
-        await expect(c.locator('[data-view-only]')).toContainText('runs on another server');
-        await expect(c.locator('[data-card-note]')).toBeVisible();
+        await openArea(pop, kind);
+        await expect(pop.getByText('This Blackbox is on another server.', { exact: false })).toBeVisible();
+        await expect(pop.locator('.foot-r button')).toHaveText(['Copy a note for the server admin']);
+        await expect(pop.locator('input,select,textarea,details.cap')).toHaveCount(0);
+        await toOverview(pop);
       }
-      await pop.locator('[data-card="sql"]').locator('[data-card-note]').click();
-      await expect(pop.getByText('Copied. Paste it into a message')).toBeVisible();
+      await openArea(pop, 'sql');
+      await pop.getByRole('button', { name: 'Copy a note for the server admin' }).click();
+      await expect(pop.locator('#res')).toContainText('Copied.');
       const note = await page.evaluate(() => navigator.clipboard.readText()).catch(() => '');
       if (note) {
         expect(note).toContain('web-b');

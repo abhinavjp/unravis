@@ -26,6 +26,7 @@ export function differing(proto, built) {
   return [...note(onlyProto), ...note(onlyBuilt)];
 }
 
+// A deviation may also list `everything(state)`: the whole of one named area the prototype does not draw (an existing panel kept on purpose), so every difference inside that area is covered. Keep it as narrow as the approval.
 /** Every differing entry has to match a deviation that applies to this kind of difference and this state; a difference is covered only when all of them do. */
 function coveredBy(gate, state, diff, usedSoFar = new Set()) {
   if (diff.severity !== 'FAIL') return undefined;
@@ -35,7 +36,7 @@ function coveredBy(gate, state, diff, usedSoFar = new Set()) {
   if (!entries.length) return undefined;
   const used = [];
   for (const entry of entries) {
-    const match = candidates.find((deviation) => deviation.pattern.test(entry));
+    const match = candidates.find((deviation) => deviation.pattern.test(entry) || deviation.everything?.(state));
     if (!match) return undefined;
     if (!used.includes(match.id)) used.push(match.id);
   }

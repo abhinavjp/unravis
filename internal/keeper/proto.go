@@ -90,6 +90,7 @@ const (
 	OpSecretHandover       = "secret.handover"
 	OpSecretHandoverTake   = keeperwire.OpSecretHandoverTake
 	OpSecretHandoverRevoke = "secret.handover.revoke"
+	OpMongoHandover        = "mongo.handover"
 
 	OpMongoList     = "mongo.list"
 	OpMongoDescribe = "mongo.describe"

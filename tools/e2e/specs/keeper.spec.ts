@@ -1,3 +1,4 @@
+import { openRecorderTool } from '../support/bbStatus';
 // The key keeper on a shared PC, as the demo previews it with #keeper=saved, stopped, migrate and moved.
 import { test, expect, type Page } from '../support/fixtures';
 
@@ -91,10 +92,7 @@ test('KEEP-09: a read key held by the keeper is never shown, and Show and Copy a
   await page.evaluate(() => {
     location.hash = '#keeper=saved';
   });
-  await page.getByRole('button', { name: 'Blackbox', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'Blackbox' });
-  await dialog.getByRole('button', { name: 'Open status: web-a' }).click();
-  const region = dialog.getByRole('region', { name: 'web-a' });
+  const region = await openRecorderTool(page, 'web-a', 'read-key');
   const show = region.getByRole('button', { name: 'Show', exact: true });
   if (await show.count()) {
     await show.click();

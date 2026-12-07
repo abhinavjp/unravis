@@ -6,11 +6,14 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/netip"
+	"strings"
 	"time"
 
 	"api-audit-explorer/internal/bbredis"
 	"api-audit-explorer/internal/blackbox"
 	"api-audit-explorer/internal/keeper"
+	"api-audit-explorer/internal/redisconn"
 )
 
 // secretHandover is the keeper side of "save this Redis password": the keeper keeps the typed user and password in memory under a
@@ -31,8 +34,10 @@ const (
 
 // bbRedisCredentialReq is the typed Redis credential. User is optional (empty: the default user). It is dropped as soon as the keeper has it.
 type bbRedisCredentialReq struct {
-	User     string `json:"user"`
-	Password string `json:"password"`
+	SavedID   string `json:"savedId"`
+	User      string `json:"user"`
+	Password  string `json:"password"`
+	savedPort int
 }
 
 // redisKeeperFor is the keeper that takes the typed secret, or nil when this PC has none (the per-user layout).
@@ -47,7 +52,7 @@ func (h *handler) redisKeeperFor() secretHandover {
 }
 
 // readRedisCredential reads and checks the body before anything else is done with it. The answers never hold the value.
-func readRedisCredential(w http.ResponseWriter, r *http.Request, req *bbRedisCredentialReq) bool {
+func (h *handler) readRedisCredential(w http.ResponseWriter, r *http.Request, req *bbRedisCredentialReq) bool {
 	if r.ContentLength > bbRedisCredentialMaxBody {
 		writeError(w, http.StatusRequestEntityTooLarge, "The request is too large for a Redis password.")
 		return false
@@ -66,6 +71,31 @@ func readRedisCredential(w http.ResponseWriter, r *http.Request, req *bbRedisCre
 	r.Body = io.NopCloser(bytes.NewReader(body))
 	if !decodeJSON(w, r, req) {
 		return false
+	}
+	if req.SavedID != "" {
+		if req.User != "" || req.Password != "" {
+			writeError(w, http.StatusBadRequest, "Choose a saved Redis connection or enter its sign-in.")
+			return false
+		}
+		if h.redisConns == nil {
+			writeError(w, http.StatusServiceUnavailable, redisUnavailable)
+			return false
+		}
+		saved, err := h.redisConns.Resolve(req.SavedID)
+		if err != nil {
+			if errors.Is(err, redisconn.ErrNotFound) {
+				writeError(w, http.StatusNotFound, "Saved connection was not found.")
+			} else if !writeKeeperError(w, err) {
+				writeError(w, http.StatusServiceUnavailable, redisUnavailable)
+			}
+			return false
+		}
+		host, addrErr := netip.ParseAddr(strings.Trim(saved.Host, "[]"))
+		if !strings.EqualFold(saved.Host, "localhost") && (addrErr != nil || !host.IsLoopback()) {
+			writeError(w, http.StatusBadRequest, "Redis is read on this PC only.")
+			return false
+		}
+		req.User, req.Password, req.savedPort = saved.Username, saved.Password, saved.Port
 	}
 	if req.User != "" && !bbredis.ValidUser(req.User) {
 		writeRedisFailure(w, http.StatusBadRequest, "redis-user-invalid")
@@ -121,7 +151,7 @@ func (h *handler) bbRedisCredential(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req bbRedisCredentialReq
-	if !readRedisCredential(w, r, &req) {
+	if !h.readRedisCredential(w, r, &req) {
 		return
 	}
 	if !h.tests.allow() {
@@ -132,6 +162,13 @@ func (h *handler) bbRedisCredential(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer h.bb.pcMu.Unlock()
+	if req.SavedID != "" && !h.demo {
+		found, err := h.bb.scan()
+		if err != nil || found == nil || found.Settings == nil || found.Settings.RedisPort() != req.savedPort {
+			writeError(w, http.StatusConflict, "The recorder uses a different Redis port. Save the port first and try again.")
+			return
+		}
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), bbActionTimeout)
 	defer cancel()
 	hasUser := req.User != ""

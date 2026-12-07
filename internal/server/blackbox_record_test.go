@@ -152,14 +152,14 @@ func TestBBCK7RecordPlanStartingPointsAndTicks(t *testing.T) {
 func TestBBCK7RecordPlanRefusesWhatCannotBeFollowed(t *testing.T) {
 	b := recordEnv(t, true, nil)
 	cases := map[string]struct{ body, words string }{
-		"linked tick":        {`{"area":"redis","tick":["slowArgs"],"untick":["slowlog"]}`, "needs"},
-		"nothing asked":      {`{"area":"sql"}`, "Say what to record"},
-		"unknown id":         {`{"area":"sql","tick":["nosuch"]}`, "not something this area can record"},
-		"always on":          {`{"area":"sql","untick":["requests"]}`, "always recorded"},
-		"both lists":         {`{"area":"sql","tick":["locks"],"untick":["locks"]}`, "both the ticked and the unticked"},
-		"unknown starting":   {`{"area":"sql","startingPoint":"nosuch"}`, "Choose one of"},
-		"unknown area":       {`{"area":"oracle","startingPoint":"standard"}`, "Area must be one of"},
-		"query text is held": {`{"area":"sql","tick":["qtext"]}`, "security review"},
+		"linked tick":            {`{"area":"redis","tick":["slowArgs"],"untick":["slowlog"]}`, "needs"},
+		"nothing asked":          {`{"area":"sql"}`, "Say what to record"},
+		"unknown id":             {`{"area":"sql","tick":["nosuch"]}`, "not something this area can record"},
+		"always on":              {`{"area":"sql","untick":["requests"]}`, "always recorded"},
+		"both lists":             {`{"area":"sql","tick":["locks"],"untick":["locks"]}`, "both the ticked and the unticked"},
+		"unknown starting":       {`{"area":"sql","startingPoint":"nosuch"}`, "Choose one of"},
+		"unknown area":           {`{"area":"oracle","startingPoint":"standard"}`, "Area must be one of"},
+		"query text, no confirm": {`{"area":"sql","tick":["qtext"]}`, "needs your confirmation"},
 	}
 	for name, c := range cases {
 		res := b.post(planPath, c.body)
@@ -276,7 +276,7 @@ func TestBBCK3SaveChecksTheConnectionFirst(t *testing.T) {
 	res := b.post(recordPath, body)
 	var refused bbRecordRefused
 	decodeBody(t, res, &refused)
-	if res.Code != http.StatusConflict || refused.Reason != bbReasonCheckBlock || refused.CanSaveAnyway || refused.Check == nil || refused.Check.ReasonCode != dbcheck.ReasonPermissionMissing {
+	if res.Code != http.StatusConflict || refused.Reason != bbReasonCheckBlock || refused.CanSaveAnyway || refused.Check == nil || refused.Check.ReasonCode != dbcheck.ReasonWindowsAuth {
 		t.Fatalf("refused = %d %s", res.Code, res.Body)
 	}
 	res = b.post(recordPath, `{"area":"sql","startingPoint":"everything","saveAnyway":true}`)

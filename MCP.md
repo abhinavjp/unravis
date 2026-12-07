@@ -41,6 +41,8 @@ The browser's session-only filters are not shared with MCP. State the desired fi
 | `blackbox_list_items` | Everything the Blackbox can record, per area (SQL Server, Redis, MongoDB, recorder): starting points, groups, and each item with its cost, how often it runs and what it needs (for an AI tool you run on this PC) | Read-only, through the app |
 | `blackbox_get_record` | What the Blackbox on this PC records now for one area: the starting point the ticks match (or custom) and the ticked items | Read-only, through the app |
 | `blackbox_set_record` | Plans a change to what one area records (a starting point and ticks) and says what it would turn on and off. Nothing is written: Blackbox settings are changed in the app window only | Read-only plan, through the app |
+| `blackbox_get_disks` | The saved Disk space choice, local drives and recorder rows. CLI equivalent is `unravis blackbox disks get` | Read-only, through the app |
+| `blackbox_plan_disks` | Previews a Disk space choice and can check new share paths. CLI equivalent is `unravis blackbox disks plan` | Read-only plan, through the app |
 | `servers_list` | The servers saved in the Servers screen: host, route, Salt machines, saved folders, sign-in and host-key state (no secret, user name or host key); asks no server (for an AI tool you run on this PC) | Read-only, through the app |
 | `servers_browse` | The files (name, size, write time) of a saved folder of a server, or a folder inside one, at most 200 | Read-only, through the app; copies nothing |
 | `servers_plan` | What a pull of one saved folder would copy and skip, its size, and whether it fits the limits of one pull (512 MiB a file, 4 GiB and 2000 files a job) | Read-only, through the app; copies nothing |

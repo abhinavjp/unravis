@@ -65,6 +65,8 @@ Needs `unravis-blackbox.exe` (with `config` and `bundle`, B5 and B8) installed o
 # A change: same gate as a service restart. Needs REMOTE_MODE=write.
 & $t -Action WriteRequest -Target web01 -Fn blackbox.collector -Name redis.info -FnArgs on,every=60
 & $t -Action WriteRequest -Target web01 -Fn blackbox.counter.add -Name '\Memory\Available MBytes'
+& $t -Action WriteRequest -Target web01 -Fn blackbox.keep -Name days -FnArgs 30      # keep.days 1-365 (30 on a Live host, see docs/blackbox/RETENTION-LIVE.md)
+& $t -Action WriteRequest -Target web01 -Fn blackbox.keep -Name maxGB -FnArgs 3       # keep.maxGB 0.1-10000 (digits and one point only)
 & $t -Action WriteRequest -Target web01 -Fn blackbox.rollback -Name last
 & $t -Action WriteApprove -Hash <12 hex> -ApprovalNote '<the owner's go>'
 
@@ -82,7 +84,7 @@ Needs `unravis-blackbox.exe` (with `config` and `bundle`, B5 and B8) installed o
 & $t -Action LogPull -Target web01 -Path 'C:\ProgramData\Unravis Blackbox\snapshots\case-1.zip'
 ```
 
-- Only these verbs exist: collector on/off/every, counter add/remove, rollback of the last change, and the SQL verbs below.
+- Only these verbs exist: collector on/off/every, counter add/remove, keep days/maxGB (`blackbox.keep`, nothing but the names `days` and `maxGB`), rollback of the last change, and the SQL verbs below.
   Ids and counter paths use a strict character set (stricter than the recorder's own
   check: no `& ^ " $ *`, one `%` at most), every value is single-quoted, and the command starts with a variable because Salt
   reads a leading `&` as YAML.
