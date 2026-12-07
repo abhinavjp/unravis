@@ -53,6 +53,8 @@ Two workflows that ran as one long job on one runner are now split. Nothing was 
 
 ### `nightly-e2e.yml`: 8 shards and a verdict job
 
+Nightly sets `E2E_MAX_FAILURES=6` so a broken shard stops after six failures instead of spending up to 45 minutes on repeated 60-second test timeouts. Local runs leave the limit off by default. A shard that hits the limit is always red, even if all observed failures are known; unrun tests never count as passes or as known failures now fixed.
+
 - Job `e2e` is a matrix of 8 with `fail-fast: false`. Every shard checks the complete spec plan, builds the web files and demo, runs its assigned files and always uploads `e2e-report-shardN-of8` (14 days).
 - `verdict` keeps the check name `e2e (ubuntu-24.04)` and needs every shard. It merges reports 1 through 8 with the same known-failures file and unchanged `--max-skipped 31`. Expected Linux skips remain 29 across the entire suite: file-based assignment does not duplicate them. The comparer tests exercise 31 skips passing and 32 failing across six reports.
 - A missing, garbled or empty report, a run error, a shard result other than success, or a failure outside the known-failures file fails the verdict. Only a manual title filter permits individual empty reports; an entirely empty run still fails. The merged summary remains `e2e-summary`.
