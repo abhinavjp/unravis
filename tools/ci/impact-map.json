@@ -997,6 +997,10 @@
     "sources",
     "timeline"
    ],
+   "bb-open-charts.spec.ts": [
+    "blackbox",
+    "blackbox-charts"
+   ],
    "bb-charts.spec.ts": [
     "blackbox-charts",
     "blackbox",
