@@ -23,6 +23,7 @@ import (
 	"api-audit-explorer/internal/discover/configparse"
 	"api-audit-explorer/internal/investigate"
 	"api-audit-explorer/internal/keeper"
+	"api-audit-explorer/internal/sealedfile"
 )
 
 // Blackbox in Unravis (P9). The saved list (sealed, with read keys), the add flow,
@@ -102,6 +103,11 @@ type BlackboxDeps struct {
 	// MongoStatus returns what `unravis-blackbox mongo-status --json` prints. It only reads. nil means the recorder's Mongo state is not
 	// asked for and the this-PC answer carries no mongoState.
 	MongoStatus func(ctx context.Context) ([]byte, error)
+	// SetupRecordPath is the sealed file where the app keeps what the person set up (the SQL server and login name, the Mongo user; never a
+	// password). Empty means no record is kept and no name is shown. SetupProtector seals it; nil means the current user's own sealing
+	// (Windows only). See DefaultBlackboxSetupPath.
+	SetupRecordPath string
+	SetupProtector  sealedfile.Protector
 }
 
 // WithBlackbox attaches the Blackbox pages.
@@ -123,12 +129,15 @@ type blackboxHub struct {
 	// so trying addresses cannot lock the owner out of the key, and it is tight:
 	// the key is a secret (SEC-FIX-13).
 	reveals connectionTestLimiter
+	// setup is the app's own record of the set-up it did (nil when none is kept).
+	setup *bbSetupRecord
 }
 
 func newBlackboxHub(d BlackboxDeps) *blackboxHub {
 	b := &blackboxHub{deps: d}
 	b.probes.limit = 30
 	b.reveals.limit = 5
+	b.setup = newBBSetupRecord(d.SetupRecordPath, d.SetupProtector)
 	return b
 }
 
@@ -254,8 +263,9 @@ type bbFacts struct {
 	// LongestGapSeconds is the length of the longest gap in the manifest, so the status can say how long it was (D-B-51).
 	LongestGapSeconds int `json:"longestGapSeconds,omitempty"`
 	// Unread is the number of recording files that could not be read to the end. It is what makes a Blackbox Incomplete.
-	Unread      int      `json:"unread,omitempty"`
-	FreePercent *float64 `json:"freePercent,omitempty"`
+	Unread         int      `json:"unread,omitempty"`
+	FreePercent    *float64 `json:"freePercent,omitempty"`
+	MinFreePercent int      `json:"minFreePercent,omitempty"`
 	// Bytes is the size of the recording files in the manifest. Absent when there are none.
 	Bytes int64 `json:"bytes,omitempty"`
 	// MaxGB and KeepDays are the recorder's own size cap and keep window, from its status page. Absent from a recorder that does not report them.
@@ -328,12 +338,27 @@ type bbThisPC struct {
 	// The recorder's own SQL state, from its sql-status: "ok", "needs-grant" or "waiting", why a refusal happened (reason), whether
 	// the grant script is to be shown, the script, the recorder's own sentence and the time of its last good read. Absent when the
 	// recorder was not asked or its answer was not understood.
-	SQLState       string     `json:"sqlState,omitempty"`
-	SQLReason      string     `json:"sqlReason,omitempty"`
+	SQLState  string `json:"sqlState,omitempty"`
+	SQLReason string `json:"sqlReason,omitempty"`
+	// SQLCode is the last failure's fixed public code (from bbsql's closed list) and SQLFailedAt its UTC time, both only when the recorder
+	// reports them and they pass the checks in fillSQLFailure. No screen shows them (frozen status look).
+	SQLCode        string     `json:"sqlCode,omitempty"`
+	SQLFailedAt    *time.Time `json:"sqlFailedAt,omitempty"`
 	SQLShowGrant   bool       `json:"sqlShowGrant,omitempty"`
 	SQLGrantScript string     `json:"sqlGrantScript,omitempty"`
 	SQLSay         string     `json:"sqlSay,omitempty"`
 	SQLLastOK      *time.Time `json:"sqlLastOK,omitempty"`
+	// How the SQL service signs in, from the recorder: "windows", "sql" or "none". SQLSignInFacts says the installed recorder reports it at
+	// all (an older one does not, and then nothing below is set). SQLLogin is the constant Windows account for "windows"; for "sql" it and
+	// SQLServer come from this app's own record, only while the recorder's login time still matches the record's, and then SQLSignInFrom is
+	// "app". With the method alone it is "recorder". No password is ever here.
+	SQLSignIn      string `json:"sqlSignIn,omitempty"`
+	SQLLogin       string `json:"sqlLogin,omitempty"`
+	SQLServer      string `json:"sqlServer,omitempty"`
+	SQLSignInFrom  string `json:"sqlSignInFrom,omitempty"`
+	SQLSignInFacts bool   `json:"sqlSignInFacts"`
+	// RecorderCapabilities are the recorder's own capability words (closed list, at most 32), so the page can tell an older recorder from a newer one.
+	RecorderCapabilities []string `json:"recorderCapabilities,omitempty"`
 	// The recorder's own Redis state, from its redis-status: a state word from a fixed list, our own sentence for it, whether the
 	// read-only user script is to be shown (and the script), the Redis major version, and what the recorder knows about its sign-in.
 	RedisState         string     `json:"redisState"`
@@ -356,11 +381,14 @@ type bbThisPC struct {
 	MongoHasCredential bool       `json:"mongoHasCredential"`
 	MongoWide          bool       `json:"mongoWide"`
 	MongoLastOK        *time.Time `json:"mongoLastOK,omitempty"`
-	Name               string     `json:"name,omitempty"`
-	Folder             string     `json:"folder,omitempty"`
-	Port               int        `json:"port,omitempty"`
-	Bind               string     `json:"bind,omitempty"`
-	ConfigUnreadable   bool       `json:"configUnreadable,omitempty"`
+	// MongoUser is the user name this app saved with the recorder's Mongo login, shown only while the recorder's own saved-at time still
+	// matches the record's. Never a password.
+	MongoUser        string `json:"mongoUser,omitempty"`
+	Name             string `json:"name,omitempty"`
+	Folder           string `json:"folder,omitempty"`
+	Port             int    `json:"port,omitempty"`
+	Bind             string `json:"bind,omitempty"`
+	ConfigUnreadable bool   `json:"configUnreadable,omitempty"`
 	// Listed is true when the list holds an entry that stands for it.
 	Listed  bool   `json:"listed"`
 	ListID  string `json:"listId,omitempty"`
@@ -377,10 +405,19 @@ type bbThisPC struct {
 	UpdateAvailable bool   `json:"updateAvailable"`
 }
 
+// bbHelpScripts is the text an administrator on another server runs to give the recorder read access to each database. It is the
+// recorder program's own text (one source), so the screen never keeps a copy that could drift (BBFLOW-8).
+type bbHelpScripts struct {
+	SQL   string `json:"sql"`
+	Redis string `json:"redis"`
+	Mongo string `json:"mongo"`
+}
+
 type bbListAnswer struct {
-	Items   []bbItem `json:"items"`
-	ThisPC  bbThisPC `json:"thisPc"`
-	CanPack bool     `json:"canPack"`
+	Items       []bbItem      `json:"items"`
+	ThisPC      bbThisPC      `json:"thisPc"`
+	CanPack     bool          `json:"canPack"`
+	HelpScripts bbHelpScripts `json:"helpScripts"`
 }
 
 type bbFailure struct {
@@ -419,6 +456,7 @@ func (b *blackboxHub) facts(rd *blackbox.Reading, rep *blackbox.ReadReport) *bbF
 	}
 	if rd.Status != nil {
 		f.FreePercent = rd.Status.FreePercent
+		f.MinFreePercent = rd.Status.MinFreePercent
 		f.MaxGB, f.KeepDays = rd.Status.MaxGB, rd.Status.KeepDays
 		if q := rd.Status.SQL; q.State != "" {
 			f.SQL = &bbSQL{Enabled: q.Enabled, State: capRunes(q.State, 40), LastOK: q.LastOK, Failures: q.Failures}
@@ -632,7 +670,7 @@ func (h *handler) bbList(w http.ResponseWriter, r *http.Request) {
 	b.fillRedis(r.Context(), &pc)
 	b.fillMongo(r.Context(), &pc)
 	b.markUpdate(&pc, items)
-	writeJSON(w, http.StatusOK, bbListAnswer{Items: items, ThisPC: pc, CanPack: b.deps.Program != nil}, maxResponseBytes)
+	writeJSON(w, http.StatusOK, bbListAnswer{Items: items, ThisPC: pc, CanPack: b.deps.Program != nil, HelpScripts: bbHelpScripts{SQL: blackbox.SQLGrantScript, Redis: blackbox.RedisAclScript(), Mongo: blackbox.MongoAclScript()}}, maxResponseBytes)
 }
 
 // markUpdate fills the update fields of the this-PC block from the version the
@@ -1567,10 +1605,32 @@ func (h *handler) bbApply(w http.ResponseWriter, r *http.Request) {
 	defer h.bb.pcMu.Unlock()
 	ctx, cancel := context.WithTimeout(r.Context(), bbActionTimeout)
 	defer cancel()
+	out, ok := bbApplyHeld(ctx, w, pc, found, cfg)
+	if ok {
+		// Keeping query text is always logged (the switch and the size, never any text), also when it is switched on by a whole settings
+		// body from the Place a Blackbox pop-up.
+		before := false
+		if found != nil && found.Settings != nil {
+			before, _ = found.Settings.SQLQueryText()
+		}
+		if now, size := cfg.SQLQueryText(); now != before {
+			value := "off"
+			if now {
+				value = "on"
+			}
+			h.event(r, "blackbox_query_text", "value", value, "size", size, "route", "apply")
+		}
+		writeJSON(w, http.StatusOK, out, 4096)
+	}
+}
+
+// bbApplyHeld writes cfg through the apply-and-restart path. The caller holds the this-PC lock. A failure is already answered and ok is
+// false; otherwise the answer is returned for the caller to send (or to build on).
+func bbApplyHeld(ctx context.Context, w http.ResponseWriter, pc BlackboxPC, found *blackbox.LocalFound, cfg blackbox.Config) (bbApplyAnswer, bool) {
 	applied, err := pc.Apply(ctx, cfg)
 	if err != nil {
 		bbPCFailure(w, err)
-		return
+		return bbApplyAnswer{}, false
 	}
 	out := bbApplyAnswer{OK: true, Restarted: applied.Restarted, BindWarning: blackbox.BindWarning(cfg.Bind)}
 	if applied.SQLSettingsUnlocked {
@@ -1580,7 +1640,7 @@ func (h *handler) bbApply(w http.ResponseWriter, r *http.Request) {
 		out.OldFolder = found.Folder
 		out.Note = "The recorder now writes to " + cfg.Folder + ". The recordings already made stay in " + found.Folder + ": they are not moved, and removing the Blackbox with its recordings deletes only the new folder. Move or delete the old ones by hand."
 	}
-	writeJSON(w, http.StatusOK, out, 4096)
+	return out, true
 }
 
 // bbApplyAnswer is what a finished Apply says. OldFolder and Note are set only

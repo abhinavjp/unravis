@@ -7,16 +7,15 @@
 // bigint while the plan stays cached). Permission: VIEW SERVER STATE (VIEW
 // SERVER PERFORMANCE STATE on SQL Server 2022 and later), inside the C8 ceiling.
 //
-// The payload is a query hash (an 8-byte fingerprint of the normalised
-// statement, sent as 0x plus 16 hex digits, never the statement) and four
-// per-interval deltas computed here in Go. No text, no plan, no handle leaves
-// the server: the statement groups the cached statements by hash in SQL and
-// reads nothing else.
+// The payload carries query and plan fingerprints (binary(8), each sent as 0x
+// plus 16 hex digits) and four per-interval deltas. Grouping and baselines use
+// the pair, so a query with two plans has independent counters. No text, plan
+// XML or handle leaves the server.
 //
 // Known limits, stated on purpose (live proof owed, BACKLOG BL-575):
 //   - The hash is SQL Server's own query_hash, not salted: it holds no literal value, but it is the same on every server and in every case, so
 //     two recordings can be matched by it, and anyone with a SQL Server can confirm a guessed query shape. A per-install salt is a later choice.
-//   - It keeps the TOP 50 hashes by CUMULATIVE CPU, not by CPU this interval. A
+//   - It keeps the TOP 50 pairs by CUMULATIVE CPU, not by CPU this interval. A
 //     hash that has only just become busy is not seen until it climbs into the
 //     top 50, and it needs one more cycle to get a baseline. Rows also carry
 //     the cumulative totals (BL-816).
@@ -34,34 +33,45 @@ import (
 
 const CapQHash = 50 // bb:qhash fetches TOP 51, keeps 50
 
+// Only these complete fragments are exempt from the query_plan substring ban,
+// only for bb:qhash. The comma and newline delimit the approved identifiers.
+const qPlanProjection = "CONVERT(varchar(18), query_plan_hash, 1) AS qplanhash,"
+const qPlanGroup = "GROUP BY query_hash, query_plan_hash\n"
+
 const stmtQHash = setPrefix + `SELECT TOP 51 CONVERT(varchar(18), query_hash, 1) AS qhash,
+  ` + qPlanProjection + `
   SUM(execution_count) AS q_execs,
   SUM(total_worker_time) AS q_cpu_us,
   SUM(total_elapsed_time) AS q_elapsed_us,
   SUM(total_logical_reads) AS q_reads
 FROM sys.dm_exec_query_stats
 WHERE query_hash IS NOT NULL
-GROUP BY query_hash
-ORDER BY SUM(total_worker_time) DESC /* unravis:bb:qhash */`
+` + qPlanGroup + `ORDER BY SUM(total_worker_time) DESC, query_hash, qplanhash /* unravis:bb:qhash */`
 
 // qHashRe is the accepted shape of a query hash: 0x and 16 hex digits.
 var qHashRe = regexp.MustCompile(`^0x[0-9A-Fa-f]{16}$`)
 
-var errQHash = errors.New("bbsql: invalid query hash")
+var (
+	errQHash     = errors.New("bbsql: invalid query hash")
+	errQPlanHash = errors.New("bbsql: invalid query plan hash")
+	errQHashPair = errors.New("bbsql: duplicate query and plan hash pair")
+)
 
 // qhashRaw is the cumulative input row, kept apart from the delta payload.
 type qhashRaw struct {
-	Hash     string `json:"qHash"`
-	ExecsCum uint64 `json:"qExecsCum"`
-	CPUCum   uint64 `json:"qCpuUsCum"`
-	ElapCum  uint64 `json:"qElapsedUsCum"`
-	ReadsCum uint64 `json:"qReadsCum"`
+	Hash     string  `json:"qHash"`
+	PlanHash *string `json:"qPlanHash"`
+	ExecsCum uint64  `json:"qExecsCum"`
+	CPUCum   uint64  `json:"qCpuUsCum"`
+	ElapCum  uint64  `json:"qElapsedUsCum"`
+	ReadsCum uint64  `json:"qReadsCum"`
 }
 
-// QHash is the bb:qhash payload: per-interval deltas for one query hash, with
-// the cumulative totals they were computed from.
+// QHash is the bb:qhash payload: per-interval deltas for one hash pair, with
+// their cumulative totals. Older recordings and SQL NULL omit the plan hash.
 type QHash struct {
 	Hash         string `json:"qHash"`
+	PlanHash     string `json:"qPlanHash,omitempty"`
 	Execs        uint64 `json:"qExecs"`
 	CPUUs        uint64 `json:"qCpuUs"`
 	ElapsedUs    uint64 `json:"qElapsedUs"`
@@ -72,8 +82,10 @@ type QHash struct {
 	ReadsCum     uint64 `json:"qReadsCum"`
 }
 
+type qhashPair struct{ query, plan string }
+
 type qhashSampler struct {
-	prev          map[string]qhashRaw
+	prev          map[qhashPair]qhashRaw
 	obs           Observation
 	baselineEpoch uint64
 }
@@ -97,30 +109,34 @@ func (s *qhashSampler) Decode(rows []Row) (any, bool, error) {
 	if err != nil {
 		return nil, false, err
 	}
+	next := make(map[qhashPair]qhashRaw, len(cur))
+	first := s.prev == nil || s.baselineEpoch != s.obs.Epoch
+	out := make([]QHash, 0, len(cur))
 	for _, r := range cur {
 		if !qHashRe.MatchString(r.Hash) {
 			return nil, false, errQHash
 		}
-	}
-	if len(cur) == 0 {
-		s.prev = map[string]qhashRaw{}
-		s.baselineEpoch = s.obs.Epoch
-		return nil, false, nil
-	}
-	next := make(map[string]qhashRaw, len(cur))
-	first := s.prev == nil || s.baselineEpoch != s.obs.Epoch
-	out := make([]QHash, 0, len(cur))
-	for _, r := range cur {
-		next[r.Hash] = r
+		var plan string
+		if r.PlanHash != nil {
+			plan = *r.PlanHash
+			if !qHashRe.MatchString(plan) {
+				return nil, false, errQPlanHash
+			}
+		}
+		key := qhashPair{query: r.Hash, plan: plan}
+		if _, dup := next[key]; dup {
+			return nil, false, errQHashPair
+		}
+		next[key] = r
 		if first {
 			continue
 		}
-		p, ok := s.prev[r.Hash]
+		p, ok := s.prev[key]
 		if !ok || r.ExecsCum < p.ExecsCum || r.CPUCum < p.CPUCum || r.ElapCum < p.ElapCum || r.ReadsCum < p.ReadsCum {
 			continue
 		}
 		d := QHash{
-			Hash: r.Hash, Execs: r.ExecsCum - p.ExecsCum, CPUUs: r.CPUCum - p.CPUCum,
+			Hash: r.Hash, PlanHash: plan, Execs: r.ExecsCum - p.ExecsCum, CPUUs: r.CPUCum - p.CPUCum,
 			ElapsedUs: r.ElapCum - p.ElapCum, Reads: r.ReadsCum - p.ReadsCum,
 			ExecsCum: r.ExecsCum, CPUUsCum: r.CPUCum, ElapsedUsCum: r.ElapCum, ReadsCum: r.ReadsCum,
 		}
@@ -139,13 +155,13 @@ func (s *qhashSampler) Decode(rows []Row) (any, bool, error) {
 }
 
 func init() {
-	registerExtraStatement("bb:qhash", stmtQHash, CapQHash, "sys.dm_exec_query_stats")
+	registerExtraStatementFrags("bb:qhash", stmtQHash, CapQHash, "sys.dm_exec_query_stats", []string{qPlanProjection, qPlanGroup})
 	registerExtraColumns(map[string]string{
-		"qhash": "qHash", "q_execs": "qExecsCum", "q_cpu_us": "qCpuUsCum",
+		"qhash": "qHash", "qplanhash": "qPlanHash", "q_execs": "qExecsCum", "q_cpu_us": "qCpuUsCum",
 		"q_elapsed_us": "qElapsedUsCum", "q_reads": "qReadsCum",
 	})
 	registerExtraRowSpec(reflect.TypeOf(qhashRaw{}), rowSpec{cols: map[string]colRule{
-		"qHash": req(), "qExecsCum": req(), "qCpuUsCum": req(), "qElapsedUsCum": req(), "qReadsCum": req(),
+		"qHash": req(), "qPlanHash": {nullable: true}, "qExecsCum": req(), "qCpuUsCum": req(), "qElapsedUsCum": req(), "qReadsCum": req(),
 	}})
 	RegisterExtraFactory(TierDeep, func() Sampler { return &qhashSampler{} })
 }

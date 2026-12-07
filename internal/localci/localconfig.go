@@ -19,8 +19,13 @@ type LocalConfig struct {
 
 // JobOverride is a per-job local override.
 type JobOverride struct {
-	Skip     string                       // reason; non-empty means the job is skipped locally
-	Accepted bool                         // a skipped job counts as passed for the gate
+	Skip     string // reason; non-empty means the job is skipped locally
+	Accepted bool   // a skipped job counts as passed for the gate
+	// Advisory is why a failure of this job is reported but does not fail the run: the workflow's own gate job does not wait for it, so GitHub's
+	// required status passes when it fails, and the local one must say the same. needs.<id>.result is still failure for the jobs after it.
+	Advisory string
+	FailFast string                       // reason; a final non-advisory failure stops unfinished siblings
+	First    bool                         // admit this job before ordinary jobs when slots are available
 	StepEnv  map[string]map[string]string // step name -> local-only environment for that step (wins over the workflow's)
 	// Exclusive names a resource of this PC that only one job instance may use at a time, across the jobs of every run
 	// this program has going (for example a per-user named object that two parallel copies would fight over).
@@ -31,6 +36,9 @@ type JobOverride struct {
 	// StepWatch starts a watcher command beside a step: step name -> command line (see stepwatch.go). The step fails when the
 	// watcher logged anything.
 	StepWatch map[string]string
+	// StepDocker runs a step's script inside a Linux container: step name -> image (see docker.go). This is the Linux leg, because the
+	// host runs ubuntu-* jobs on Windows and cannot see a failure that only happens on Linux.
+	StepDocker map[string]DockerStep
 }
 
 type rawLocalConfig struct {
@@ -41,10 +49,14 @@ type rawLocalConfig struct {
 type rawJobOver struct {
 	Skip          string                       `yaml:"skip"`
 	Accepted      bool                         `yaml:"accepted"`
+	Advisory      string                       `yaml:"advisory"`
+	FailFast      string                       `yaml:"fail-fast"`
+	First         bool                         `yaml:"first"`
 	StepEnv       map[string]map[string]string `yaml:"step-env"`
 	Exclusive     string                       `yaml:"exclusive"`
 	StepExclusive map[string]string            `yaml:"step-exclusive"`
 	StepWatch     map[string]string            `yaml:"step-watch"`
+	StepDocker    map[string]DockerStep        `yaml:"step-docker"`
 }
 
 // ParseLocalConfig parses the overrides file strictly: unknown keys are an error, and runs-on

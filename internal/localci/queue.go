@@ -53,6 +53,8 @@ func PriorityFor(kind string) int {
 // Request is one asked-for run. It is one JSON file in the queue folder; the folder it sits in
 // (queued, running or done) is the truth about where it is, State is repeated inside for readers.
 type Request struct {
+	PRBody   string    `json:"prBody,omitempty"`
+	PRLabels []PRLabel `json:"prLabels,omitempty"`
 	ID       string    `json:"id"`
 	Kind     string    `json:"kind"` // pr, push or schedule
 	Repo     string    `json:"repo"`

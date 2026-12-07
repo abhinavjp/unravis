@@ -71,6 +71,13 @@ test('count labels: a bare number is unexplained until something says what it co
   assert.equal(reach.unexplainedCount({ text: '2026-10-17 14:02:00 and more' }), false);
 });
 
+test('mixed-time-zones: the words of a zone chooser (select) are not read, a real mix beside it still is', () => {
+  const chooser = '<select aria-label="Show and type times in"><option>London</option><option>Dublin</option><option>UTC</option><option>India</option></select>';
+  const run = (html) => { const { doc, elements } = parseHtml('<html><body>' + html + '</body></html>'); return reach.pageFindings(elements, doc).map((f) => f.check); };
+  assert.ok(!run('<p>Times in Europe/London</p>' + chooser).includes('mixed-time-zones'), 'the chooser lists UTC and a named zone: not a mix');
+  assert.ok(run('<p>Showing 09:45 to 10:00 GMT+1, started 14:02 UTC</p>' + chooser).includes('mixed-time-zones'), 'a named zone and UTC in the text still count');
+});
+
 test('reach-bad.html: every planted fault is found, on the right element', () => {
   const r = audit('reach-bad.html');
   assert.ok(r.has('contradictory-status', 'redis-row'), 'Imported and Not imported');

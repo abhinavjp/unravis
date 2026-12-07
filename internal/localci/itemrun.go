@@ -17,12 +17,15 @@ import (
 // ItemRunner runs a queued request in this process: RunPR for a pull request, RunRef for a push or a schedule.
 // Nothing here is project specific; the host, the protected paths and the environment are the caller's.
 type ItemRunner struct {
-	HoldFile  string
-	HoldPoll  time.Duration
-	Store     *Store
-	Host      Host
-	OriginURL string
-	Protect   []string
+	// EngineCommand is the executable plus any engine subcommand prefix, e.g. homestretch ci.
+	EngineCommand       []string
+	ExclusiveCommandEnv string // environment key consumed by a package test runner; empty disables injection
+	HoldFile            string
+	HoldPoll            time.Duration
+	Store               *Store
+	Host                Host
+	OriginURL           string
+	Protect             []string
 	// TrustedBases are the base branches whose content may supply the runner definition of a pull request that is
 	// not all the owner's.
 	TrustedBases []string
@@ -45,8 +48,9 @@ func (ir *ItemRunner) Run(ctx context.Context, r Request) (Outcome, error) {
 	switch r.Kind {
 	case KindPR:
 		res, err = RunPR(ctx, PROptions{
+			QueuedBody: r.PRBody, QueuedLabels: r.PRLabels,
 			Store: ir.Store, Host: ir.Host, Repo: r.Repo, Number: r.Number, Base: r.Base, ExpectHead: r.SHA, OriginURL: ir.OriginURL,
-			Workflow: r.Workflow, Protect: ir.Protect, TrustedBases: ir.TrustedBases, Keep: ir.Keep, Env: ir.Env, Vars: ir.Vars, Slots: ir.Slots,
+			Workflow: r.Workflow, Protect: ir.Protect, TrustedBases: ir.TrustedBases, Keep: ir.Keep, EngineCommand: ir.EngineCommand, ExclusiveCommandEnv: ir.ExclusiveCommandEnv, Env: ir.Env, Vars: ir.Vars, Slots: ir.Slots,
 			Redact: ir.Redact, Log: ir.Log, Now: ir.Now, Progress: pw.Event, HoldFile: ir.HoldFile, HeldMarker: heldMarkerFor(ir.HoldFile, r.ID), HoldPoll: ir.HoldPoll,
 		})
 	case KindPush, KindSchedule:
@@ -56,7 +60,7 @@ func (ir *ItemRunner) Run(ctx context.Context, r Request) (Outcome, error) {
 		}
 		res, err = RunRef(ctx, RefOptions{
 			Store: ir.Store, Host: ir.Host, Repo: r.Repo, Ref: r.Ref, SHA: r.SHA, Workflow: r.Workflow, Event: event, Cron: r.Cron,
-			OriginURL: ir.OriginURL, Keep: ir.Keep, Env: ir.Env, Vars: ir.Vars, Slots: ir.Slots, Redact: ir.Redact, Log: ir.Log, Now: ir.Now, Progress: pw.Event, HoldFile: ir.HoldFile, HeldMarker: heldMarkerFor(ir.HoldFile, r.ID), HoldPoll: ir.HoldPoll,
+			OriginURL: ir.OriginURL, Keep: ir.Keep, EngineCommand: ir.EngineCommand, ExclusiveCommandEnv: ir.ExclusiveCommandEnv, Env: ir.Env, Vars: ir.Vars, Slots: ir.Slots, Redact: ir.Redact, Log: ir.Log, Now: ir.Now, Progress: pw.Event, HoldFile: ir.HoldFile, HeldMarker: heldMarkerFor(ir.HoldFile, r.ID), HoldPoll: ir.HoldPoll,
 		})
 	default:
 		return Outcome{}, fmt.Errorf("request kind %q is not known", r.Kind)

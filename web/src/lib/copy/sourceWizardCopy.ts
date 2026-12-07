@@ -1,3 +1,6 @@
+import { NAME_COPY } from './blackboxNameCopy';
+import { CHK_STATE_WORD, CHK_TEXT } from './blackboxCheckCopy';
+
 /** Every fixed sentence of the one source wizard (create a case, or add to an open case). Plain words, one idea per line. */
 
 export const WIZ = {
@@ -7,8 +10,8 @@ export const WIZ = {
   askAdd: 'What do you want to add to this case?',
   hint: 'Something on another computer? Pick its type above and type the address.',
   drop: 'Or drop files or a folder here',
-  footer: 'Nothing is read until the last button. A Blackbox recorder is saved as soon as you add it.',
-  footerAdd: 'Nothing is read until the last button. A Blackbox recorder is saved as soon as you add it, and Another day imports as soon as you start it.',
+  footer: 'Nothing is read until the last button. Adding a recorder saves it in the Blackbox list for all cases. Cancelling this case does not remove it.',
+  footerAdd: 'Nothing is read until the last button. Adding a recorder saves it in the Blackbox list for all cases. Cancelling this case does not remove it. Another day imports as soon as you start it.',
   reviewStays: 'Everything already in this case stays as it is.',
   reviewStale: 'Adding data makes steps you already ran show Out of date, rerun.',
   railHeading: 'Your sources',
@@ -17,7 +20,7 @@ export const WIZ = {
   added: {
     one: (label: string): string => 'Added ' + label + '. Nothing is read until the last button.',
     many: (n: number): string => 'Added ' + n + ' sources. Nothing is read until the last button.',
-    recorder: 'The recorder is saved now.'
+    recorder: 'The recorder is saved in the Blackbox list now, for all cases.'
   },
   back: 'Back to the list',
   addedBadge: (n: number) => n + ' added',
@@ -59,11 +62,11 @@ export const WIZ = {
   namesHeading: 'Names (optional)',
   tiles: {
     pc: { name: 'Find on this PC', sub: 'Looks for what is here', badge: 'Start here' },
-    mongo: { name: 'MongoDB', sub: 'API audit logs and app data' },
-    sql: { name: 'SQL Server', sub: 'Slow calls, Query Store' },
-    redis: { name: 'Redis', sub: 'Cache health' },
+    mongo: { name: 'MongoDB', sub: 'API audit logs and app data', line: 'The data you investigate' },
+    sql: { name: 'SQL Server', sub: 'Slow calls, Query Store', line: 'The data you investigate' },
+    redis: { name: 'Redis', sub: 'Cache health', line: 'The data you investigate' },
     files: { name: 'Files', sub: 'IIS, app logs, exports' },
-    blackbox: { name: 'Blackbox recorder', sub: 'Machine health over time' },
+    blackbox: { name: 'Blackbox', sub: 'Machine health over time', line: 'What the recorder collects' },
     another: { name: 'Another day', sub: 'More data for a day already in the case' }
   },
   find: {
@@ -84,18 +87,18 @@ export const WIZ = {
     statusNeedsSteps: 'Needs an export',
     statusNotFound: 'Not found',
     added: 'Added',
-    blackboxGroup: 'Blackbox recorder',
+    blackboxGroup: 'Blackbox',
     blackboxStopped: 'Installed, not running',
     blackboxFolder: 'Recordings found',
     blackboxListed: 'Already in your list of recorders, so it is added once, not twice.',
     blackboxNote: 'The recorder service on this PC writes here. Unravis reads that folder.',
     blackboxFolderNote: 'Recordings were found in this folder. Unravis reads that folder.',
-    blackboxFailed: 'The recorder could not be added. Open Blackbox recorder to see why.',
+    blackboxFailed: 'The recorder could not be added. Open Blackbox to see why.',
     mongoPrefill: 'Address filled in for you:',
     sqlPrefill: 'Server address filled in for you:'
   },
   blackbox: {
-    heading: 'Blackbox recorder',
+    heading: 'Blackbox',
     intro: 'The recorder writes machine health to a folder. Unravis reads that folder.',
     searching: 'Looking for recorder folders on your drives…',
     recorderOn: 'The recorder is running here. Its folder was read from the service.',
@@ -106,19 +109,25 @@ export const WIZ = {
     another: 'Another folder',
     anotherLabel: 'Folder path',
     anotherHint: 'A full path that starts with a drive letter, such as D:\\Blackbox.',
-    check: 'Check it works',
+    check: CHK_TEXT.check,
     checking: 'Checking…',
-    works: 'Works',
-    failed: 'Failed',
+    works: CHK_STATE_WORD.ok,
+    failed: CHK_STATE_WORD.fail,
     add: 'Add this recorder',
-    nameLabel: 'Name it',
-    nameHint: 'A short name you will recognise, such as Server 1.',
+    nameLabel: NAME_COPY.label,
+    nameHint: NAME_COPY.hint,
     none: 'No recorder folders were found on your drives.',
     incomplete: 'The search stopped early. Use Look again, or type the folder.',
     again: 'Look again',
     placeNew: 'Place a new recorder instead',
     placeNewNote: 'This opens the recorder page. Come back here afterwards.',
     added: 'Recorder added.',
+    oneOnly: 'A case reads one Blackbox. The case keeps only its name.',
+    alreadyReads: (name: string): string => 'This case already reads ' + name + '. A case reads one Blackbox.',
+    switchTo: (name: string): string => 'Read ' + name + ' instead',
+    switched: (from: string, to: string): string => 'This case now reads ' + to + ' instead of ' + from + '.',
+    openList: 'Open the Blackbox list',
+    alsoRecorded: (name: string): string => 'Also recorded by a Blackbox: ' + name,
     notListed: 'The recorder was saved, but it could not be put in your list (it is already there, or the list is full).'
   },
   openReasons: {

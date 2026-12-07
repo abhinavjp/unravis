@@ -149,4 +149,11 @@ for (const h of commits) {
 const shallow = git('rev-parse', '--is-shallow-repository').trim() === 'true';
 if (shallow && checked === 0) console.log('impact property test: shallow checkout, no commit to sample (runs on a full clone)');
 else assert.ok(checked > 0 || commits.length === 0, 'the property test looked at no commit');
+// 5. a selected push hands the same package list to the Windows and the Linux jobs: an explicit import path whose files are all excluded by build
+// constraints on one OS makes `go test` fail there ("build constraints exclude all Go files"), where `./...` would skip it. None may exist.
+for (const goos of ['linux', 'windows']) {
+  const out = execFileSync('go', ['list', '-f', '{{.ImportPath}} {{len .GoFiles}} {{len .TestGoFiles}} {{len .XTestGoFiles}}', './...'], { encoding: 'utf8', maxBuffer: 64 << 20, env: { ...process.env, GOOS: goos } });
+  const empty = out.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => l.split(' ')).filter(([, g, t, x]) => Number(g) + Number(t) + Number(x) === 0).map(([p]) => p);
+  assert.deepEqual(empty, [], `packages with no buildable Go file on ${goos} would fail a selected run there`);
+}
 console.log(`impact tests ok (${allSpecs.length} specs mapped, ${checked} sampled commits)`);

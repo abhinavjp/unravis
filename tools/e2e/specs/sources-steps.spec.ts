@@ -88,7 +88,7 @@ test('GUIDE-21: the Add data tab shows one list of kinds and each tile leads whe
   const panel = await hub(page, OPEN, 'Add data');
   const tile = (name: RegExp) => panel.getByRole('button', { name });
   await expect(panel.getByRole('heading', { name: 'What do you want to add to this case?' })).toBeVisible();
-  for (const name of [/^Find on this PC/, /^MongoDB/, /^SQL Server/, /^Redis/, /^Files/, /^Blackbox recorder/]) await expect(tile(name)).toBeEnabled();
+  for (const name of [/^Find on this PC/, /^MongoDB/, /^SQL Server/, /^Redis/, /^Files/, /^Blackbox/]) await expect(tile(name)).toBeEnabled();
 
   // A database tile opens its own form inside the tab, with a way back to the list.
   await tile(/^SQL Server/).click();
@@ -97,7 +97,7 @@ test('GUIDE-21: the Add data tab shows one list of kinds and each tile leads whe
   await tile(/^MongoDB/).click();
   await expect(panel.getByRole('button', { name: 'Back to the list' })).toBeVisible();
   await panel.getByRole('button', { name: 'Back to the list' }).click();
-  await tile(/^Blackbox recorder/).click();
+  await tile(/^Blackbox/).click();
   await expect(panel.getByRole('button', { name: 'Back to the list' })).toBeVisible();
   await panel.getByRole('button', { name: 'Back to the list' }).click();
 
@@ -111,7 +111,7 @@ test('GUIDE-21: the Add data tab shows one list of kinds and each tile leads whe
 
 test('GUIDE-21a: on a closed case every Add data tile is off', async ({ page }) => {
   const panel = await hub(page, CLOSED, 'Add data');
-  for (const name of [/^Find on this PC/, /^MongoDB/, /^SQL Server/, /^Redis/, /^Files/, /^Blackbox recorder/]) {
+  for (const name of [/^Find on this PC/, /^MongoDB/, /^SQL Server/, /^Redis/, /^Files/, /^Blackbox/]) {
     await expect(panel.getByRole('button', { name }), String(name)).toBeDisabled();
   }
 });

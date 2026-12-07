@@ -1,0 +1,150 @@
+{
+  "schema": 1,
+  "item": "investigation-timeline",
+  "title": "Investigation timeline",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "passed",
+      "gates": [
+        {
+          "name": "goal-recorded",
+          "result": "pass",
+          "evidence": [
+            ".forge/investigation-timeline/plan.md"
+          ],
+          "rev": null,
+          "at": "2026-12-06T12:06:13.547Z",
+          "note": "backfill 2026-12-06 from prose; not re-verified"
+        }
+      ],
+      "updatedAt": "2026-12-06T12:06:13.625Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-06T12:06:13.716Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-06T12:06:13.790Z"
+    },
+    "spec": {
+      "status": "passed",
+      "gates": [
+        {
+          "name": "spec-complete",
+          "result": "pass",
+          "evidence": [
+            ".forge/investigation-timeline/plan.md"
+          ],
+          "rev": null,
+          "at": "2026-12-06T12:06:13.881Z",
+          "note": "backfill: requirements live in plan.md, no separate spec.md"
+        }
+      ],
+      "updatedAt": "2026-12-06T12:06:13.973Z"
+    },
+    "plan": {
+      "status": "passed",
+      "gates": [
+        {
+          "name": "plan-complete",
+          "result": "pass",
+          "evidence": [
+            ".forge/investigation-timeline/plan.md"
+          ],
+          "rev": null,
+          "at": "2026-12-06T12:06:14.052Z",
+          "note": "backfill 2026-12-06"
+        }
+      ],
+      "updatedAt": "2026-12-06T12:06:14.138Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [],
+      "updatedAt": "2026-12-06T12:06:14.138Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-06T12:06:13.472Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-06T12:06:13.472Z"
+    }
+  },
+  "handoff": {
+    "summary": "Phases 01-05 done per .forge/investigation-timeline/progress.md (2026-11-03/04); phases 06 and 07 listed pending.",
+    "next": "Check progress.md and docs/BACKLOG.md for what is still open before planning phase 06/07",
+    "updatedAt": "2026-12-06T12:06:15.819Z"
+  },
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-06T12:06:13.472Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Investigation timeline"
+    },
+    {
+      "at": "2026-12-06T12:06:13.547Z",
+      "event": "gate",
+      "stage": "discover",
+      "detail": "goal-recorded: pass"
+    },
+    {
+      "at": "2026-12-06T12:06:13.625Z",
+      "event": "advanced",
+      "stage": "discover",
+      "detail": "Advanced to prototype"
+    },
+    {
+      "at": "2026-12-06T12:06:13.716Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "backfill: prototype step not tracked for this item"
+    },
+    {
+      "at": "2026-12-06T12:06:13.790Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "backfill: decisions were recorded in prose"
+    },
+    {
+      "at": "2026-12-06T12:06:13.881Z",
+      "event": "gate",
+      "stage": "spec",
+      "detail": "spec-complete: pass"
+    },
+    {
+      "at": "2026-12-06T12:06:13.973Z",
+      "event": "advanced",
+      "stage": "spec",
+      "detail": "Advanced to plan"
+    },
+    {
+      "at": "2026-12-06T12:06:14.052Z",
+      "event": "gate",
+      "stage": "plan",
+      "detail": "plan-complete: pass"
+    },
+    {
+      "at": "2026-12-06T12:06:14.138Z",
+      "event": "advanced",
+      "stage": "plan",
+      "detail": "Advanced to implement"
+    },
+    {
+      "at": "2026-12-06T12:06:15.819Z",
+      "event": "handoff",
+      "stage": "implement",
+      "detail": "Phases 01-05 done per .forge/investigation-timeline/progress.md (2026-11-03/04); phases 06 and 07 listed pending."
+    }
+  ]
+}

@@ -1,5 +1,5 @@
-// BBFLOW-0: the SQL Server figures step of the Place pop-up. The three starting-point choices
-// (Standard, Everything, Deep) must show their whole label and their description line at every
+// BBFLOW-0: the SQL Server figures step of the Place pop-up. The four starting-point choices
+// (Standard, Everything, Deep and Custom, drawn by the shared What to record picker) must show their whole label and their description line at every
 // width: nothing cut off, nothing over another choice, no sideways scroll.
 // Set BB_SHOTS to a folder to also save a picture of the step at each width.
 import { test, expect, type Page } from '../support/fixtures';
@@ -36,7 +36,7 @@ for (const { w, h } of WIDTHS) {
     await page.setViewportSize({ width: w, height: h });
     const group = pop(page).getByRole('group', { name: 'Starting point' });
     const radios = group.getByRole('radio');
-    await expect(radios).toHaveCount(3);
+    await expect(radios).toHaveCount(4);
     const dir = process.env.BB_SHOTS;
     if (dir) {
       mkdirSync(dir, { recursive: true });
@@ -45,16 +45,14 @@ for (const { w, h } of WIDTHS) {
       await page.screenshot({ path: join(dir, (process.env.BB_SHOT_TAG ?? 'shot') + '-' + w + '.png') });
     }
     // Every choice keeps its radio, its name and a description line.
-    // The radios keep a readable name (name, colon, description), as before the split into two lines.
-    for (const name of ['Standard: Usual health figures', 'Everything: All the safe figures', 'Deep: Everything, plus heavier checks']) await expect(group.getByRole('radio', { name, exact: true })).toHaveCount(1);
+    for (const name of [/^Standard/, /^Everything/, /^Deep/, /^Custom/]) await expect(group.getByRole('radio', { name })).toHaveCount(1);
 
     const report = await group.evaluate((fs) => {
       const box = (e: Element) => e.getBoundingClientRect();
       const labels = [...fs.querySelectorAll('label')];
       const rects = labels.map((l) => box(l));
       const problems: string[] = [];
-      const holder = fs.querySelector('.segments') as HTMLElement | null;
-      const holderBox = holder ? box(holder) : box(fs);
+      const holderBox = box(fs);
       labels.forEach((l, i) => {
         const text = (l.textContent ?? '').trim();
         const lb = rects[i];
@@ -75,7 +73,7 @@ for (const { w, h } of WIDTHS) {
         }
       });
       // Every choice carries a description line as well as a label.
-      for (const l of labels) if (l.querySelectorAll('.name, .sub').length < 2) problems.push('no separate description line: ' + (l.textContent ?? '').trim());
+      for (const l of labels) if (l.querySelectorAll('b, small').length < 2) problems.push('no separate description line: ' + (l.textContent ?? '').trim());
       return problems;
     });
     expect(report, 'layout problems at ' + w + ' px').toEqual([]);
@@ -87,8 +85,9 @@ for (const { w, h } of WIDTHS) {
     });
     expect(sideways.page, 'the page scrolls sideways').toBeLessThanOrEqual(0);
 
-    // The chosen choice still works and shows the Deep notes.
+    // The chosen choice still works: Deep is ticked and the picker says so.
     await group.getByRole('radio', { name: /^Deep/ }).check();
-    await expect(pop(page).getByText('Deep uses more of the server than the other choices.')).toBeVisible();
+    await expect(group.getByRole('radio', { name: /^Deep/ })).toBeChecked();
+    await expect(pop(page).locator('[data-picker-line]')).toContainText('Deep');
   });
 }

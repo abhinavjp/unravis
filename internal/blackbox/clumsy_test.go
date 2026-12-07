@@ -279,7 +279,8 @@ func TestClumsyStopInTheMiddleOfWritingLeavesWholeLinesAndACleanManifest(t *test
 			}
 		}
 	}()
-	time.Sleep(300 * time.Millisecond)
+	g.waitDone(t, 3) // stop only once the recorder has really taken samples: a fixed pause can pass with none on a loaded runner
+	time.Sleep(50 * time.Millisecond)
 	err := g.stop(t) // the service is stopped mid-stream
 	close(quit)
 	wg.Wait()

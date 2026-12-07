@@ -1,0 +1,178 @@
+{
+  "schema": 1,
+  "item": "pr-693-bb-status-fidelity",
+  "title": "Blackbox Open status rebuilt to match the approved prototype",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-06T19:26:41.096Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-06T19:26:41.096Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-06T19:26:41.096Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-06T19:26:41.096Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-06T19:26:41.096Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:294f8df"
+          ],
+          "rev": "294f8dfadf50e4a71d604dd824eb503760b8bf4b",
+          "at": "2026-12-06T22:57:23.371Z",
+          "note": "recorded by tools/ci/prepush.sh"
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:294f8df"
+          ],
+          "rev": "294f8dfadf50e4a71d604dd824eb503760b8bf4b",
+          "at": "2026-12-06T22:57:31.262Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs"
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:e97d7a7"
+          ],
+          "rev": "e97d7a75200ca97b854f14e667d75cc5c9ea00fd",
+          "at": "2026-12-06T23:19:51.113Z",
+          "note": "recorded by tools/ci/prepush.sh"
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:e97d7a7"
+          ],
+          "rev": "e97d7a75200ca97b854f14e667d75cc5c9ea00fd",
+          "at": "2026-12-06T23:20:00.312Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs"
+        }
+      ],
+      "updatedAt": "2026-12-06T23:20:00.312Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-06T19:26:41.096Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-06T19:26:41.096Z"
+    }
+  },
+  "handoff": {
+    "summary": "Registered 2026-12-06 from the open pull request; no gate has been recorded, nothing here is verified.",
+    "next": "Record packets-verified and prepush with factory gate when the PR is ready.",
+    "updatedAt": "2026-12-06T19:26:45.875Z"
+  },
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-06T19:26:41.096Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Blackbox Open status rebuilt to match the approved prototype"
+    },
+    {
+      "at": "2026-12-06T19:26:41.096Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-06T19:26:41.096Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-06T19:26:41.096Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-06T19:26:41.096Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-06T19:26:41.096Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-06T19:26:41.096Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":693,\"branch\":\"claude/bb-status-fidelity-gate\",\"thread\":null,\"backlog\":[\"FID-4\"]}"
+    },
+    {
+      "at": "2026-12-06T19:26:45.875Z",
+      "event": "handoff",
+      "stage": "implement",
+      "detail": "Registered 2026-12-06 from the open pull request; no gate has been recorded, nothing here is verified."
+    },
+    {
+      "at": "2026-12-06T22:57:23.371Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-06T22:57:31.262Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-06T23:19:51.113Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-06T23:20:00.312Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": 693,
+    "branch": "claude/bb-status-fidelity-gate",
+    "thread": null,
+    "backlog": [
+      "FID-4"
+    ]
+  }
+}

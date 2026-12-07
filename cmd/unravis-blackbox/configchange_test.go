@@ -16,7 +16,7 @@ func TestConfigSetSQLSettings(t *testing.T) {
 		want       string
 		success    bool
 	}{
-		{"sql.queryText", "on", "Query text can only be turned on when the SQL profile is deep.", false},
+		{"sql.queryText", "on", "Query text needs the Heaviest queries check. Turn that check on first.", false},
 		{"sql.profile", "Deep", "Say standard, everything or deep.", false},
 		{"sql.queryText", "true", "Say on or off.", false},
 		{"sql.unknown", "off", "That collector id is not known.", false},
@@ -142,6 +142,16 @@ func TestConfigShowListsTheSQLSettings(t *testing.T) {
 	got := configShowText(cfg, nil)
 	if !strings.Contains(got, "sql.profile deep, sql.extras agdetail, locks, sql.queryText on") {
 		t.Errorf("configured: %q", got)
+	}
+	if !strings.Contains(sqlShowText(blackbox.Default()), "sql.connect port default, instance default, server certificate pin no, CA certificate no\n") {
+		t.Errorf("default connect line: %q", sqlShowText(blackbox.Default()))
+	}
+	pinned := blackbox.Default()
+	pinned.Probe.Port, pinned.Probe.Instance = 1655, "SQL2022"
+	pinned.Probe.ServerCertificate, pinned.Probe.Certificate = `C:\secret\path\server.pem`, `C:\secret\path\ca.pem` // winok: strings only checked for absence in the output, never opened
+	got = sqlShowText(pinned)
+	if !strings.Contains(got, "sql.connect port 1655, instance SQL2022, server certificate pin yes, CA certificate yes\n") || strings.Contains(got, "secret") {
+		t.Errorf("pinned connect line: %q", got)
 	}
 	cfg.SQL = &blackbox.SQLSettings{Profile: blackbox.SQLProfileEverything, QueryText: true} // text is ignored unless deep
 	if got := sqlShowText(cfg); !strings.Contains(got, "sql.queryText off") {
@@ -299,5 +309,66 @@ func TestSQLSettingsDiffer(t *testing.T) {
 				t.Errorf("sqlSettingsDiffer(%+v, %+v) = %t, want %t", tc.a, tc.b, got, tc.want)
 			}
 		})
+	}
+}
+
+func TestParseSetKeepKeys(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		words []string
+		every string
+		want  blackbox.ChangeOp // zero: must fail
+	}{
+		{"days 30", []string{"keep.days", "30"}, "", blackbox.ChangeOp{Verb: blackbox.OpKeepDays, KeepDays: 30}},
+		{"days 1", []string{"keep.days", "1"}, "", blackbox.ChangeOp{Verb: blackbox.OpKeepDays, KeepDays: 1}},
+		{"days 365", []string{"keep.days", "365"}, "", blackbox.ChangeOp{Verb: blackbox.OpKeepDays, KeepDays: 365}},
+		{"days 0", []string{"keep.days", "0"}, "", blackbox.ChangeOp{}},
+		{"days 366", []string{"keep.days", "366"}, "", blackbox.ChangeOp{}},
+		{"days negative", []string{"keep.days", "-1"}, "", blackbox.ChangeOp{}},
+		{"days text", []string{"keep.days", "abc"}, "", blackbox.ChangeOp{}},
+		{"days decimal", []string{"keep.days", "7.5"}, "", blackbox.ChangeOp{}},
+		{"days no value", []string{"keep.days"}, "", blackbox.ChangeOp{}},
+		{"days extra word", []string{"keep.days", "30", "x"}, "", blackbox.ChangeOp{}},
+		{"days every", []string{"keep.days", "30"}, "5m", blackbox.ChangeOp{}},
+		{"maxGB whole", []string{"keep.maxGB", "3"}, "", blackbox.ChangeOp{Verb: blackbox.OpKeepMaxGB, MaxGB: 3}},
+		{"maxGB decimal", []string{"keep.maxGB", "3.5"}, "", blackbox.ChangeOp{Verb: blackbox.OpKeepMaxGB, MaxGB: 3.5}},
+		{"maxGB low", []string{"keep.maxGB", "0.1"}, "", blackbox.ChangeOp{Verb: blackbox.OpKeepMaxGB, MaxGB: 0.1}},
+		{"maxGB high", []string{"keep.maxGB", "10000"}, "", blackbox.ChangeOp{Verb: blackbox.OpKeepMaxGB, MaxGB: 10000}},
+		{"maxGB zero", []string{"keep.maxGB", "0"}, "", blackbox.ChangeOp{}},
+		{"maxGB negative", []string{"keep.maxGB", "-1"}, "", blackbox.ChangeOp{}},
+		{"maxGB NaN", []string{"keep.maxGB", "NaN"}, "", blackbox.ChangeOp{}},
+		{"maxGB Inf", []string{"keep.maxGB", "Inf"}, "", blackbox.ChangeOp{}},
+		{"maxGB exponent", []string{"keep.maxGB", "1e9"}, "", blackbox.ChangeOp{}},
+		{"maxGB too high", []string{"keep.maxGB", "10001"}, "", blackbox.ChangeOp{}},
+		{"maxGB text", []string{"keep.maxGB", "abc"}, "", blackbox.ChangeOp{}},
+		{"maxGB two points", []string{"keep.maxGB", "1.2.3"}, "", blackbox.ChangeOp{}},
+		{"maxGB trailing point", []string{"keep.maxGB", "3."}, "", blackbox.ChangeOp{}},
+		{"maxGB leading point", []string{"keep.maxGB", ".5"}, "", blackbox.ChangeOp{}},
+		{"maxGB plus sign", []string{"keep.maxGB", "+3"}, "", blackbox.ChangeOp{}},
+		{"free key", []string{"keep.other", "3"}, "", blackbox.ChangeOp{}},
+		{"keepDays spelling", []string{"keepDays", "30"}, "", blackbox.ChangeOp{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			op, err := parseSetArgs(tc.words, tc.every)
+			if tc.want == (blackbox.ChangeOp{}) {
+				if err == nil {
+					t.Fatalf("accepted: %+v", op)
+				}
+				return
+			}
+			if err != nil || op != tc.want {
+				t.Fatalf("op = %+v, error = %v, want %+v", op, err, tc.want)
+			}
+		})
+	}
+}
+
+func TestKeepDaysNoteUsesTheValueOnly(t *testing.T) {
+	want := "History is also capped at 3.5 GB; if that fills first, the oldest hours go first. Check with `unravis blackbox coverage` (retention.limitedBy)."
+	if got := keepDaysNote(3.5); got != want {
+		t.Fatalf("note = %q", got)
+	}
+	if got := keepDaysNote(3); !strings.Contains(got, "capped at 3 GB;") {
+		t.Fatalf("note = %q", got)
 	}
 }

@@ -1,0 +1,111 @@
+{
+  "schema": 1,
+  "item": "pr-636-update-reload",
+  "title": "Update restart: the old tab reloads itself onto the new version",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-06T19:26:41.238Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-06T19:26:41.238Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-06T19:26:41.238Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-06T19:26:41.238Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-06T19:26:41.238Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [],
+      "updatedAt": "2026-12-06T19:26:41.238Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-06T19:26:41.238Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-06T19:26:41.238Z"
+    }
+  },
+  "handoff": {
+    "summary": "Registered 2026-12-06 from the open pull request; no gate has been recorded, nothing here is verified.",
+    "next": "Record packets-verified and prepush with factory gate when the PR is ready.",
+    "updatedAt": "2026-12-06T19:26:45.974Z"
+  },
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-06T19:26:41.238Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Update restart: the old tab reloads itself onto the new version"
+    },
+    {
+      "at": "2026-12-06T19:26:41.238Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-06T19:26:41.238Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-06T19:26:41.238Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-06T19:26:41.238Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-06T19:26:41.238Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-06T19:26:41.238Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":636,\"branch\":\"claude/update-reload\",\"thread\":null,\"backlog\":[]}"
+    },
+    {
+      "at": "2026-12-06T19:26:45.974Z",
+      "event": "handoff",
+      "stage": "implement",
+      "detail": "Registered 2026-12-06 from the open pull request; no gate has been recorded, nothing here is verified."
+    }
+  ],
+  "links": {
+    "pr": 636,
+    "branch": "claude/update-reload",
+    "thread": null,
+    "backlog": []
+  }
+}

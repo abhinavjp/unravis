@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"regexp"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"sync/atomic"
@@ -146,8 +147,12 @@ func (g *SQLLogGroup) Ack() {
 }
 
 // SQLHostLogs says which of the two file samplers run: the "everything" and "deep"
-// profiles turn both on, and sql.extras can add either one by id.
+// profiles turn both on, and sql.extras can add either one by id. With sql.checks present
+// only the ids it lists run.
 func (c Config) SQLHostLogs() (errlog, health bool) {
+	if c.SQL != nil && c.SQL.Checks != nil { // an explicit list replaces the profile: only the ticked samplers run
+		return slices.Contains(c.SQL.Checks, SQLLogItemErrlog), slices.Contains(c.SQL.Checks, SQLLogItemSysHealth)
+	}
 	switch c.SQLProfileName() {
 	case SQLProfileEverything, SQLProfileDeep:
 		return true, true

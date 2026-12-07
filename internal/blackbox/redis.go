@@ -157,16 +157,18 @@ type redisGroup struct {
 
 	// What the public status file says (redisstatus.go): the last write, the last good sample, the major version last
 	// read and whether a credential is saved (looked at about once a minute, not every sample).
-	pub    redisPublished
-	pubAt  time.Time
-	lastOK time.Time
-	major  int
-	cred   bool
-	credAt time.Time
+	pub       redisPublished
+	diag      *DiagLog // one line per state change; nil writes nothing
+	diagState string   // the state last written to diag
+	pubAt     time.Time
+	lastOK    time.Time
+	major     int
+	cred      bool
+	credAt    time.Time
 }
 
 func newRedisGroup(d GroupDeps) (Group, error) {
-	g := &redisGroup{cfg: d.Config, dir: RedisDataDir(d.Config.Folder), lastExtra: map[string]time.Time{},
+	g := &redisGroup{diag: d.Diag, cfg: d.Config, dir: RedisDataDir(d.Config.Folder), lastExtra: map[string]time.Time{},
 		unsupported: map[string]bool{}, denied: map[string]bool{}, slowAfter: -1}
 	// Is there a Redis on this PC? A refused connection means no: the group stays silent and looks again later. Any
 	// answer, even "password needed", means yes.

@@ -1,0 +1,139 @@
+import type { CheckConnectionAnswer } from './types';
+import { mongoAddressOk } from './blackboxMongo';
+import { BBW_TEXT as T } from './copy/blackboxWholeCopy';
+import { BBS_TEXT as S } from './copy/blackboxStatusCopy';
+import type { TechCard } from './blackboxStatus';
+
+// The pure parts of "Change the whole connection" (BBCK-11, BBST-4, BBST-8): which cards offer it, the shape checks that run before
+// anything is sent, how an answer becomes one of four outcomes, and the words of the banner and the what-is-recorded summary.
+// Nothing here holds, logs or returns a password: the forms are checked for presence and shape only.
+
+export type WholeKind = 'sql' | 'redis' | 'mongo';
+
+export interface SqlWhole { server: string; windows: boolean; user: string; password: string; hasSavedPassword: boolean }
+export interface RedisWhole { port: string; user: string; password: string; hasSavedPassword: boolean }
+export interface MongoWhole { address: string; user: string; password: string; authDb?: string }
+/** Where the form stands: a failed card that was refused (sign-in rejected) needs a typed password; a saved connection may keep its own. */
+export interface WholeContext { refused: boolean; picked: boolean }
+/** The first problem decides where the focus goes. `all` lists every field that is wrong, so the form can mark them together. */
+export interface WholeProblem { field: string; message: string; all?: Record<string, string> }
+
+const MAX_VALUE = 120;
+const SCRIPTY = /(\b(drop|delete|insert|select|exec|grant)\b\s)|[;`<>]|\$\(|--/i;
+export const looksLikeScript = (s: string): boolean => SCRIPTY.test(s);
+const ok = (v: boolean, field: string, message: string): WholeProblem | null => (v ? null : { field, message });
+
+/** SQL server names: a name, an address, a name\instance, or a name,port. Never a link or a script. */
+export function sqlServerProblem(server: string): string {
+  const s = server.trim();
+  if (s === '') return T.typeServer;
+  if (looksLikeScript(s)) return T.serverIsScript;
+  if (s.includes('://')) return T.serverIsLink;
+  return /^[\w.\-()\\$, :]+$/.test(s) ? '' : T.serverBad;
+}
+
+/** MongoDB addresses: host:port, optionally behind mongodb://. A sign-in inside the address is refused. */
+export function mongoAddressProblem(address: string): string {
+  const a = address.trim();
+  if (a === '') return T.typeAddress;
+  if (looksLikeScript(a)) return T.addressIsScript;
+  return mongoAddressOk(a) && /^(mongodb(\+srv)?:\/\/)?[\w.\-,:%]+(\/[^\s]*)?(\?[^\s]*)?$/i.test(a) ? '' : T.addressBad;
+}
+
+export function portProblem(port: string): string {
+  const p = port.trim();
+  const n = Number(p);
+  return p !== '' && Number.isInteger(n) && n >= 1 && n <= 65535 ? '' : T.portBad;
+}
+
+export function validateSql(f: SqlWhole): WholeProblem | null {
+  // Windows sign-in is the recorder's own login to the SQL Server on this PC, so there is no server name to type.
+  if (f.windows) return null;
+  const msg = sqlServerProblem(f.server);
+  if (msg) return { field: 'server', message: msg };
+  return ok(f.user.trim() !== '', 'user', T.typeUser) ?? ok(f.password !== '' || f.hasSavedPassword, 'password', T.typePassword);
+}
+
+/** A user name needs a password; a refused sign-in cannot be repeated with no password at all (the old one is refused). */
+function blankPassword(user: string, password: string, usable: boolean, ctx: WholeContext, name: string): WholeProblem | null {
+  if (user.trim() !== '' && password === '' && !usable) return { field: 'password', message: T.userNoPassword };
+  if (ctx.refused && password === '' && !usable) return { field: 'password', message: T.stillRefused(name) };
+  return null;
+}
+
+export function validateRedis(f: RedisWhole, ctx: WholeContext): WholeProblem | null {
+  const bad = portProblem(f.port);
+  if (bad) return { field: 'port', message: bad };
+  if ([f.port, f.user, f.password].some((v) => v.length > MAX_VALUE)) return { field: 'port', message: T.tooLong };
+  // The saved password of a saved connection never reaches this page, so it cannot be used for the check: it is typed again.
+  return blankPassword(f.user, f.password, false, ctx, 'Redis');
+}
+
+export function validateMongo(f: MongoWhole, ctx: WholeContext): WholeProblem | null {
+  const bad = mongoAddressProblem(f.address);
+  if (bad) return { field: 'address', message: bad };
+  if ([f.address, f.user, f.password].some((v) => v.length > MAX_VALUE)) return { field: 'address', message: T.tooLong };
+  return blankPassword(f.user, f.password, false, ctx, 'MongoDB');
+}
+
+export type Outcome =
+  | { r: 'ok' }
+  | { r: 'rejected'; why: string; field?: string; code?: string }
+  /** The server did not answer: the details may still be saved, untested. */
+  | { r: 'unreachable'; why: string; code?: string }
+  /** Signed in, but the login cannot read what the recorder reads. */
+  | { r: 'noaccess'; why: string; code?: string };
+
+const UNREACHABLE_CODES = ['cannot_reach', 'host_not_found', 'timeout', 'blocked_address', 'network'];
+const NOACCESS_CODES = ['permission_missing', 'too_many_rights'];
+
+/** An answer of the app's own check (Redis, or a saved SQL or MongoDB connection) as one of the four outcomes. */
+export function outcomeOfAnswer(a: CheckConnectionAnswer): Outcome {
+  if (a.ok) return { r: 'ok' };
+  if (UNREACHABLE_CODES.includes(a.reasonCode)) return { r: 'unreachable', why: a.plain, code: a.reasonCode };
+  if (NOACCESS_CODES.includes(a.reasonCode)) return { r: 'noaccess', why: a.plain, code: a.reasonCode };
+  return { r: 'rejected', why: a.plain, code: a.reasonCode };
+}
+
+/** The code the SQL test route puts on a failed typed test (network and timeout are unreachable; everything else blocks the save). */
+export function outcomeOfSqlFailure(code: string | undefined, message: string): Outcome {
+  return code === 'network' || code === 'timeout' ? { r: 'unreachable', why: message } : { r: 'rejected', why: message };
+}
+
+export type BannerKind = 'fixed' | 'saved' | 'noaccess';
+
+/** The first line of the next step: Fixed after a failed card was repaired, Saved after a first setup or a change, or still no access. */
+export function bannerKindOf(o: Outcome, startedFailed: boolean): BannerKind {
+  if (o.r === 'noaccess') return 'noaccess';
+  return startedFailed && o.r === 'ok' ? 'fixed' : 'saved';
+}
+
+export const bannerText = (k: BannerKind): string => (k === 'fixed' ? T.bannerFixed : k === 'noaccess' ? T.bannerStillNoAccess : T.bannerSaved);
+
+/** The line under the banner: what comes next. `untested` is a save-anyway; `first` is a first setup. */
+export function nextLine(k: BannerKind, untested: boolean, first: boolean): string {
+  if (k === 'noaccess') return T.nextAccess;
+  if (untested) return T.nextUntested;
+  return T.nextChoose + ' ' + (first ? T.nextFirst : T.nextChange);
+}
+
+/** "Tried 127.0.0.1:6379 with no user name and no password." Never the password itself. */
+export function triedText(at: string, user: string, typedPassword: boolean): string {
+  return T.tried(at, user.trim() ? T.triedUser(user.trim()) : T.triedNoUser, typedPassword ? T.triedTyped : T.triedNone);
+}
+
+/** Which cards offer "Change the whole connection": a database card that failed, was refused, got no answer or has no access. */
+export function offersWhole(c: TechCard): c is TechCard & { id: WholeKind } {
+  if (c.id === 'redis' || c.id === 'mongo') return !!c.access;
+  return c.id === 'sql' && c.tone !== 'good' && c.tone !== 'idle' && [S.sqlGrant, S.sqlTurnedOff, S.sqlRetrying].includes(c.word);
+}
+
+/** The note a person can send to the admin of another server: names the server and what is wrong, never a password or localhost. */
+export function adminNote(server: string, cards: readonly { title: string; note: string }[]): string {
+  return [T.noteGreeting, '', T.noteIntro(server), ...cards.map((c) => T.noteLine(c.title, c.note)), '', T.noteThanks].join('\n');
+}
+
+/** The request for something that is off by choice on another server: nothing is broken, so it asks instead of reporting. */
+export function adminRequest(server: string, area: string): string {
+  return [T.noteGreeting, '', T.requestIntro(server, area), T.requestAsk, '', T.noteThanks].join('\n');
+}

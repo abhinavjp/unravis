@@ -106,3 +106,45 @@ func TestSQLAccessVerdictsMapToReasons(t *testing.T) {
 		}
 	}
 }
+
+func TestRecorderSQLStatesMapToReasons(t *testing.T) {
+	for _, c := range []struct{ state, reason, want string }{
+		{"ok", "", ReasonOK}, {"ok", "login", ReasonOK},
+		{"needs-grant", "rights", ReasonPermissionMissing}, {"needs-grant", "", ReasonPermissionMissing}, {"needs-grant", "query", ReasonPermissionMissing},
+		{"needs-grant", "login", ReasonWindowsAuth}, {"needs-grant", "connect", ReasonCannotReach}, {"needs-grant", "timeout", ReasonTimeout}, {"needs-grant", "other", ReasonFailed},
+		{"", "", ReasonNotSetUp}, {"turned-off", "", ReasonNotSetUp},
+		{"waiting", "connect", ReasonCannotReach}, {"waiting", "tls", ReasonTLS}, {"waiting", "login", ReasonWindowsAuth},
+		{"waiting", "timeout", ReasonTimeout}, {"waiting", "query", ReasonPermissionMissing},
+		{"waiting", "other", ReasonFailed}, {"starting", "", ReasonFailed}, {"unknown", "", ReasonFailed},
+	} {
+		if got := FromRecorderSQL(c.state, c.reason); got != c.want {
+			t.Fatalf("FromRecorderSQL(%q, %q) = %q, want %q", c.state, c.reason, got, c.want)
+		}
+	}
+}
+
+func TestFromRecorderMongo(t *testing.T) {
+	for state, want := range map[string]string{
+		"ok": ReasonOK, "no-credential-needed": ReasonOK,
+		"credential-needed": ReasonLoginRefused, "auth-refused": ReasonLoginRefused,
+		"wide": ReasonTooManyRights, "denied": ReasonPermissionMissing, "down": ReasonCannotReach, "not-trusted": ReasonFailed,
+		"not-installed": ReasonNotSetUp, "unknown": ReasonNotSetUp, "": ReasonNotSetUp, "something new": ReasonNotSetUp,
+	} {
+		if got := FromRecorderMongo(state); got != want {
+			t.Fatalf("FromRecorderMongo(%q) = %q, want %q", state, got, want)
+		}
+	}
+}
+
+func TestFromRecorderRedis(t *testing.T) {
+	for state, want := range map[string]string{
+		"ok": ReasonOK, "no-password-needed": ReasonOK,
+		"password-needed": ReasonLoginRefused, "password-refused": ReasonLoginRefused,
+		"denied": ReasonPermissionMissing, "down": ReasonCannotReach, "not-trusted": ReasonFailed,
+		"not-installed": ReasonNotSetUp, "too-old-for-user": ReasonNotSetUp, "": ReasonNotSetUp, "something new": ReasonNotSetUp,
+	} {
+		if got := FromRecorderRedis(state); got != want {
+			t.Fatalf("FromRecorderRedis(%q) = %q, want %q", state, got, want)
+		}
+	}
+}

@@ -3,11 +3,22 @@ import { redisSectionOf, type RedisKind } from './blackboxRedis';
 import { mongoSectionOf, type MongoKind } from './blackboxMongo';
 import { MONGOC_TEXT } from './copy/blackboxMongoCopy';
 import { BBS_TEXT as T } from './copy/blackboxStatusCopy';
+import { BBY_TEXT as Y, type HelpDb } from './copy/blackboxWhyCopy';
+import { notKnownReason } from './blackboxWhy';
 
 /** One part of the machine the Blackbox looks at, with what Unravis has read about it. Nothing here is guessed. */
-export interface TechCard { id: 'sql' | 'redis' | 'mongo' | 'sites'; title: string; tone: Tone; word: string; sub: string; note: string; action?: { label: string };
+export interface TechCard { id: 'recorder' | 'sql' | 'redis' | 'mongo' | 'disk' | 'gaps' | 'tz' | 'files' | 'sites'; title: string; tone: Tone; word: string; sub: string; note: string; action?: { label: string };
   /** The state kind when this part needs the person to act (Redis and MongoDB only). */
-  access?: string }
+  access?: string;
+  /** Set on a card of a Blackbox on another server where Unravis cannot act: the card shows "How to set it up" for this database. */
+  help?: HelpDb;
+  /** Set on a card of a Blackbox on this PC: the card offers "Change", which opens this database's step with today's values. */
+  change?: HelpDb }
+
+/** A database card of a Blackbox on another server that the recorder's status page does not cover: it says so and shows how to set it up. */
+function notKnownCard(id: HelpDb, title: string): TechCard {
+  return { id, title, tone: 'idle', word: Y.notKnown, sub: '', note: notKnownReason(id), help: id };
+}
 
 /** "412 MB used of 5 GB". Only the parts that were read: no cap means no "of", no size means no line. */
 export function usedLine(item: BlackboxItem): string {
@@ -33,7 +44,18 @@ export function stripParts(item: BlackboxItem, since: string): string[] {
 
 /** The SQL collector, from the recorder's own status page and the service manager. A Blackbox on another server shows the status page only. */
 function sqlCard(item: BlackboxItem, pc: ThisPc, when: (iso: string) => string): TechCard | null {
+  const card = sqlCardState(item, pc, when);
+  if (!card) return null;
+  // Another server: where the recorder's own page says it is not working, the card says how an admin there sets it up.
+  if (!item.thisPc && !card.help && card.tone !== 'good' && card.word !== T.sqlWaiting && card.word !== T.sqlRetrying) card.help = 'sql';
+  // This PC: Change opens the SQL step, when the recorder's own settings were read.
+  if (item.thisPc && pc.installed && pc.settings) card.change = 'sql';
+  return card;
+}
+
+function sqlCardState(item: BlackboxItem, pc: ThisPc, when: (iso: string) => string): TechCard | null {
   const q = item.facts?.sql;
+  if (!q && !item.thisPc) return notKnownCard('sql', T.sqlTitle);
   if (!q && !(item.thisPc && pc.installed)) return null;
   const base = { id: 'sql' as const, title: T.sqlTitle, sub: '' };
   // The service manager is only read for the recorder on this PC.
@@ -60,22 +82,28 @@ const REDIS_TONE: Record<RedisKind, Tone> = {
 
 /** Redis: the recorder's own answer for this PC when it gave one; otherwise the settings only, and the card says so. */
 function redisCard(item: BlackboxItem, s: Settings | undefined, pc: ThisPc, when: (iso: string) => string): TechCard | null {
-  if (!s?.redis) return null;
-  const off = s.collectors?.['redis.info']?.on === false;
+  if (!item.thisPc) return notKnownCard('redis', T.redisTitle);
+  // The recorder's own report is enough for a card: a recorder with the standard Redis choice saves no Redis block in its settings.
+  const reported = pc.installed && typeof pc.redisState === 'string' && pc.redisState !== 'unknown' && pc.redisState !== 'not-installed';
+  if (!s?.redis && !reported) return null;
+  const choice = s?.redis ?? {};
+  const off = s?.collectors?.['redis.info']?.on === false;
   if (off) return { id: 'redis', title: T.redisTitle, tone: 'idle', word: T.redisOff, sub: '', note: T.redisNoteOff };
-  const set = s.redis.profile ? s.redis.profile.charAt(0).toUpperCase() + s.redis.profile.slice(1) : 'Standard';
-  const port = T.redisSub(s.redis.port ?? 6379, set);
+  const set = choice.profile ? choice.profile.charAt(0).toUpperCase() + choice.profile.slice(1) : 'Standard';
+  // With the settings unread, the port and the set are not claimed.
+  const port = s ? T.redisSub(choice.port ?? 6379, set) : '';
   if (item.thisPc && typeof pc.redisState === 'string') {
     const section = redisSectionOf(pc, when);
     const card: TechCard = {
       id: 'redis', title: T.redisTitle, tone: REDIS_TONE[section.kind], word: section.chip,
-      sub: section.lastOK ? port + ' · ' + T.redisLastOk(section.lastOK) : port, note: section.line
+      sub: section.lastOK ? [port, T.redisLastOk(section.lastOK)].filter(Boolean).join(' · ') : port, note: section.line
     };
     if (section.needsAction || section.kind === 'recording') card.action = { label: section.button };
     if (section.needsAction) card.access = section.kind;
+    if (pc.settings) card.change = 'redis';
     return card;
   }
-  return { id: 'redis', title: T.redisTitle, tone: 'idle', word: T.redisSet, sub: port, note: T.redisNote };
+  return { id: 'redis', title: T.redisTitle, tone: 'idle', word: T.redisSet, sub: port, note: T.redisNote, ...(pc.settings ? { change: 'redis' as const } : {}) };
 }
 
 const MONGO_TONE: Record<MongoKind, Tone> = {
@@ -84,7 +112,14 @@ const MONGO_TONE: Record<MongoKind, Tone> = {
 
 /** MongoDB: only for this PC, only when the recorder gave a state worth showing or the settings name Mongo. Never a made-up state. */
 function mongoCard(item: BlackboxItem, s: Settings | undefined, pc: ThisPc, when: (iso: string) => string): TechCard | null {
-  if (!item.thisPc) return null;
+  const card = mongoCardState(item, s, pc, when);
+  // MongoDB has no wizard step, so Change opens its Connect pop-up. A card that already has that button does not get a second one.
+  if (card && item.thisPc && pc.installed && !card.action) card.change = 'mongo';
+  return card;
+}
+
+function mongoCardState(item: BlackboxItem, s: Settings | undefined, pc: ThisPc, when: (iso: string) => string): TechCard | null {
+  if (!item.thisPc) return notKnownCard('mongo', T.mongoTitle);
   const section = mongoSectionOf(pc, when);
   const port = s?.mongo ? T.mongoSub(s.mongo.port ?? 27017) : '';
   if (section.kind !== 'unknown' && section.kind !== 'not-installed') {

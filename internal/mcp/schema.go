@@ -120,7 +120,10 @@ func tools() []map[string]any {
 	return result
 }
 
-// allTools is the ten audit tools followed by the three read-only Blackbox tools (blackbox.go). The Blackbox tools are not in tools()
-// or Catalog() on purpose: the command line's catalog, schema command and capability matrix describe the ten tools a host grant can
-// reach, and a host grant can never reach the Blackbox tools. The stdio server, the dispatcher's tool check and Code Mode use this list.
-func allTools() []map[string]any { return append(tools(), blackboxTools()...) }
+// allTools is the ten audit tools, then the Blackbox and Connections tools, then the three read-only Servers tools, then the two Cases tools
+// (servers.go, cases.go). The Blackbox, Servers and Cases tools are not in tools() or Catalog() on purpose: the command line's catalog, schema command and
+// capability matrix describe the ten tools a host grant can reach, and a host grant can never reach the others. The stdio server, the
+// dispatcher's tool check and Code Mode use this list.
+func allTools() []map[string]any {
+	return append(append(append(append(append(append(append(tools(), blackboxTools()...), blackboxRecordTools()...), blackboxDisksTools()...), connectionTools()...), serversTools()...), casesTools()...), opsTools()...)
+}

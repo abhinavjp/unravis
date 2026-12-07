@@ -15,13 +15,16 @@ import (
 	"strings"
 	"sync"
 
+	"api-audit-explorer/internal/audit"
 	"api-audit-explorer/internal/sealedfile"
 )
 
 const (
 	// MaxLinks is the most links kept. An investigation holds at most audit.MaxSources sources; the rest is room for sources opened
-	// and removed over time. When it is full the oldest link is dropped.
-	MaxLinks    = 32
+	// and removed over time. When it is full the oldest link is dropped. It was 32; R6 (bulk source onboarding, up to 40 saved
+	// connections) raised it to 64 so a list of about 30 sources does not push the person's own links out. A bulk import never causes
+	// that eviction: it counts the links first, and AddNoEvict refuses inside the locked write when the list is full.
+	MaxLinks    = 64
 	maxFileSize = 256 << 10
 	maxName     = 200
 )
@@ -30,6 +33,7 @@ var (
 	ErrUnavailable = errors.New("saved audit source links are unavailable")
 	ErrCorrupt     = errors.New("saved audit source links could not be read")
 	ErrInvalid     = errors.New("invalid audit source link")
+	ErrFull        = errors.New("the saved audit source links are full")
 )
 
 // Link is one audit source to open again.
@@ -41,6 +45,9 @@ type Link struct {
 	ConnectionLabel   string `json:"connectionLabel,omitempty"`
 	// SelectionKey is the stable key of the source (audit.Source.SelectionKey); empty when the repository gave none.
 	SelectionKey string `json:"selectionKey,omitempty"`
+	// SourceID is the stable name the person chose for the source (audit.SourceInput.ID), so it reopens under the same id after a
+	// restart. Empty for a source that never had one (it gets a new random id each time, as before). It is a label, not a secret.
+	SourceID string `json:"sourceId,omitempty"`
 }
 
 type document struct {
@@ -67,7 +74,7 @@ func (l Link) valid() bool {
 	if l.SavedConnectionID == "" || l.Database == "" || l.Collection == "" {
 		return false
 	}
-	for _, v := range []string{l.SavedConnectionID, l.Database, l.Collection, l.Label, l.ConnectionLabel, l.SelectionKey} {
+	for _, v := range []string{l.SavedConnectionID, l.Database, l.Collection, l.Label, l.ConnectionLabel, l.SelectionKey, l.SourceID} {
 		if len(v) > maxName {
 			return false
 		}
@@ -96,17 +103,33 @@ func (s *Store) List() ([]Link, error) {
 }
 
 // Add records a link. The same saved connection, database and collection replaces its earlier link.
-func (s *Store) Add(link Link) error {
+func (s *Store) Add(link Link) error { return s.add(link, true) }
+
+// AddNoEvict is Add for the bulk import: when the list is full and the link is for a source that is not in it yet, nothing is written
+// and ErrFull is returned, so no earlier link is ever dropped, whatever else is adding at the same time. The check runs inside the same
+// locked read-and-write as the add. A link that replaces its own earlier link is always allowed.
+func (s *Store) AddNoEvict(link Link) error { return s.add(link, false) }
+
+func (s *Store) add(link Link, evict bool) error {
 	link.Database, link.Collection = strings.TrimSpace(link.Database), strings.TrimSpace(link.Collection)
 	if !link.valid() {
 		return ErrInvalid
 	}
-	return s.mutate(func(d *document) bool {
+	// Checked on the way in only: a rule that tightens later must not make a saved file unreadable.
+	if link.SourceID != "" && audit.ValidateSourceID(link.SourceID) != nil {
+		return ErrInvalid
+	}
+	full := false
+	err := s.mutate(func(d *document) bool {
 		kept := d.Links[:0:0]
 		for _, prior := range d.Links {
 			if !prior.sameSource(link) {
 				kept = append(kept, prior)
 			}
+		}
+		if !evict && len(kept) >= MaxLinks {
+			full = true
+			return false
 		}
 		kept = append(kept, link)
 		if len(kept) > MaxLinks {
@@ -115,6 +138,10 @@ func (s *Store) Add(link Link) error {
 		d.Links = kept
 		return true
 	})
+	if err == nil && full {
+		return ErrFull
+	}
+	return err
 }
 
 // RemoveScoped drops the link of a source the person removed, but only the link that belongs to savedConnectionID. Two saved connections

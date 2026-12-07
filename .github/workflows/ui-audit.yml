@@ -6,11 +6,11 @@ name: UI audit
 # and weekly. The verdict is in the job summary; the whole report is the artifact "ui-audit-report-<os>".
 # Runs on Linux and on Windows (the reference renderer of the screenshots, and where Windows-only screens can be reached).
 #
-# Each system runs in 3 shards (job "shard"): `run-audit.mjs --shard N/3` checks every 3rd screen of the name-sorted list, so every screen is in
-# exactly one shard. A second job per system ("audit (<os>)", the old check name) puts the 3 shard reports together with merge-shards.mjs and gives
+# Each system runs in 6 shards (job "shard"): `run-audit.mjs --shard N/6` checks every 6th screen of the name-sorted list, so every screen is in
+# exactly one shard. A second job per system ("audit (<os>)", the old check name) puts the 6 shard reports together with merge-shards.mjs and gives
 # the one verdict. It FAILS when a shard failed, did not run or did not upload (its screens come back as "not reached"), so sharding can never
-# let a screen through unchecked. The checker tests and the self-test run in shard 1, the strict-CSP run in shard 2 (once per system, as before).
-# The shard count (3) is in the matrix, in `--shard N/3` and in `--expect 3`; tools/ci/test-compare-e2e.mjs checks that they agree.
+# let a screen through unchecked. The checker tests and the self-test run in shard 1, the strict-CSP run in its own parallel job (once per system, as before).
+# The shard count (6) is in the matrix, in `--shard N/6` and in `--expect 6`; tools/ci/test-compare-e2e.mjs checks that they agree.
 # See tools/uiaudit/README.md.
 on:
   workflow_dispatch:
@@ -30,14 +30,14 @@ concurrency:
 
 jobs:
   shard:
-    name: audit shard ${{ matrix.shard }}/3 (${{ matrix.os }})
+    name: audit shard ${{ matrix.shard }}/6 (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 12
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, windows-2022]
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4, 5, 6]
     defaults:
       run:
         shell: bash
@@ -51,7 +51,7 @@ jobs:
           go-version-file: go.mod
 
       - name: Set up Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22.23.5'
           cache: npm
@@ -68,11 +68,40 @@ jobs:
           npm ci
           npm run build
 
+      - name: Where Playwright keeps its browsers
+        shell: bash
+        run: echo "PLAYWRIGHT_BROWSERS_PATH=$RUNNER_TEMP/playwright-browsers" >> "$GITHUB_ENV"
+
+      - name: Read the Playwright version
+        id: playwright
+        shell: bash
+        # e2e shares the audit lockfile; tools/e2e has no package-lock.json.
+        run: echo "version=$(node -p "require('./tools/uiaudit/package-lock.json').packages['node_modules/@playwright/test'].version")" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Playwright and Chromium
+        id: playwright-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            tools/uiaudit/node_modules
+            ${{ runner.temp }}/playwright-browsers
+          key: playwright-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}-${{ hashFiles('tools/uiaudit/package-lock.json') }}
+
       - name: Install the audit tools and Chromium
         working-directory: tools/uiaudit
         run: |
-          npm ci
+          if [ "${{ steps.playwright-cache.outputs.cache-hit }}" != "true" ]; then npm ci; fi
+          # On a cache hit this only checks Chromium and installs required OS libraries.
           npx playwright install --with-deps chromium
+
+      - name: Save Playwright and Chromium
+        if: ${{ success() && steps.playwright-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            tools/uiaudit/node_modules
+            ${{ runner.temp }}/playwright-browsers
+          key: ${{ steps.playwright-cache.outputs.cache-primary-key }}
 
       - name: Checker tests
         # Once per system (shard 1): they do not depend on the shard.
@@ -82,21 +111,12 @@ jobs:
           npm test
           npm run selftest
 
-      - name: Strict-CSP run (BL-323)
-        # Once per system (shard 2): the demo app's pages under the desktop window's policy, any securitypolicyviolation fails.
-        # See tools/uiaudit/README.md. A failure here fails its shard, and so the merged verdict of that system.
-        if: ${{ matrix.shard == 2 }}
-        working-directory: tools/uiaudit
-        run: |
-          go build -o ../../.csp-demo.exe ../../cmd/audit-explorer
-          UNRAVIS_EXE="$(cd ../.. && pwd)/.csp-demo.exe" npm run csp
-
       - name: Run the audit (this shard)
         id: audit
-        # A failed checker or CSP step must not hide the audit report of the same shard.
+        # A failed checker step must not hide the audit report of the same shard.
         if: ${{ !cancelled() }}
         working-directory: tools/uiaudit
-        run: node run-audit.mjs --shard ${{ matrix.shard }}/3
+        run: node run-audit.mjs --shard ${{ matrix.shard }}/6
 
       - name: Verdict of this shard in the job summary
         if: ${{ always() }}
@@ -105,7 +125,7 @@ jobs:
           if [ -f report/REPORT.md ]; then
             sed -n '1,/^## Problems by kind/p' report/REPORT.md | head -n -1 >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "The audit of shard ${{ matrix.shard }}/3 did not produce a report." >> "$GITHUB_STEP_SUMMARY"
+            echo "The audit of shard ${{ matrix.shard }}/6 did not produce a report." >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: Stage the report of this shard
@@ -118,24 +138,104 @@ jobs:
           mkdir -p shard-out
           if [ -d report/data ]; then cp -r report/data shard-out/data; fi
           if [ -d report/shots ]; then cp -r report/shots shard-out/shots; fi
-          printf '{ "shard": "%s/3", "os": "%s", "job_status": "%s" }\n' "${{ matrix.shard }}" "${{ matrix.os }}" "${{ job.status }}" > shard-out/shard-status.json
+          printf '{ "shard": "%s/6", "os": "%s", "job_status": "%s" }\n' "${{ matrix.shard }}" "${{ matrix.os }}" "${{ job.status }}" > shard-out/shard-status.json
 
       - name: Upload the report of this shard
         if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ui-audit-shard-${{ matrix.os }}-${{ matrix.shard }}
+          name: ui-audit-shard-${{ matrix.os }}-${{ matrix.shard }}-of6
           path: tools/uiaudit/shard-out
           if-no-files-found: error
           retention-days: 7
 
+  csp:
+    name: csp (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.23.5'
+          cache: npm
+          cache-dependency-path: |
+            tools/uiaudit/package-lock.json
+            web/package-lock.json
+
+      - name: Build the web files from the current source
+        # Pull requests into develop do not commit web/dist, cmd/unravis-setup/ui and cmd/unravis-lite/ui (docs/pipeline/dist-on-promotion.md),
+        # and the audit builds its demo exe with `go build`, which embeds them. Without this step it would audit the last promoted UI.
+        # The files are built in the working copy only and never committed.
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+
+      - name: Where Playwright keeps its browsers
+        shell: bash
+        run: echo "PLAYWRIGHT_BROWSERS_PATH=$RUNNER_TEMP/playwright-browsers" >> "$GITHUB_ENV"
+
+      - name: Read the Playwright version
+        id: playwright
+        shell: bash
+        # e2e shares the audit lockfile; tools/e2e has no package-lock.json.
+        run: echo "version=$(node -p "require('./tools/uiaudit/package-lock.json').packages['node_modules/@playwright/test'].version")" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Playwright and Chromium
+        id: playwright-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            tools/uiaudit/node_modules
+            ${{ runner.temp }}/playwright-browsers
+          key: playwright-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}-${{ hashFiles('tools/uiaudit/package-lock.json') }}
+
+      - name: Install the audit tools and Chromium
+        working-directory: tools/uiaudit
+        run: |
+          if [ "${{ steps.playwright-cache.outputs.cache-hit }}" != "true" ]; then npm ci; fi
+          # On a cache hit this only checks Chromium and installs required OS libraries.
+          npx playwright install --with-deps chromium
+
+      - name: Save Playwright and Chromium
+        if: ${{ success() && steps.playwright-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            tools/uiaudit/node_modules
+            ${{ runner.temp }}/playwright-browsers
+          key: ${{ steps.playwright-cache.outputs.cache-primary-key }}
+
+      - name: Strict-CSP run (BL-323)
+        # Once per system, in parallel with all screen shards. Any violation fails the merge gate.
+        working-directory: tools/uiaudit
+        run: |
+          go build -o ../../.csp-demo.exe ../../cmd/audit-explorer
+          UNRAVIS_EXE="$(cd ../.. && pwd)/.csp-demo.exe" npm run csp
+
   merge:
-    # Keeps the old check name "audit (<os>)": this is the verdict of the system, from all 3 shards.
+    # Keeps the old check name "audit (<os>)": this is the verdict of the system, from all 6 shards.
     name: audit (${{ matrix.os }})
-    needs: shard
+    needs: [shard, csp]
     if: ${{ !cancelled() }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 5
     strategy:
       fail-fast: false
       matrix:
@@ -148,7 +248,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22.23.5'
           cache: npm
@@ -162,7 +262,7 @@ jobs:
         # No error when one is missing: the merge below fails on it, and says which shard.
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: ui-audit-shard-${{ matrix.os }}-*
+          pattern: ui-audit-shard-${{ matrix.os }}-*-of6
           path: tools/uiaudit/shards
 
       - name: Merge the shard reports into one verdict
@@ -171,8 +271,8 @@ jobs:
         working-directory: tools/uiaudit
         run: |
           dirs=()
-          for n in 1 2 3; do dirs+=("shards/ui-audit-shard-${{ matrix.os }}-$n"); done
-          node merge-shards.mjs --out report --expect 3 "${dirs[@]}"
+          for n in 1 2 3 4 5 6; do dirs+=("shards/ui-audit-shard-${{ matrix.os }}-$n-of6"); done
+          node merge-shards.mjs --out report --expect 6 "${dirs[@]}"
 
       - name: Verdict in the job summary
         if: ${{ always() }}
@@ -196,11 +296,11 @@ jobs:
             tools/uiaudit/report/data
           retention-days: 30
 
-      - name: Fail when the shards did not all succeed
+      - name: Fail when the shards or CSP did not succeed
         # Belt and braces next to shard-status.json: a shard job that was skipped or lost can never leave this verdict green.
         if: ${{ !cancelled() }}
         run: |
-          if [ "${{ needs.shard.result }}" != "success" ]; then
-            echo "::error::The shard jobs ended as '${{ needs.shard.result }}', not success."
+          if [ "${{ needs.shard.result }}" != "success" ] || [ "${{ needs.csp.result }}" != "success" ]; then
+            echo "::error::The shard jobs ended as '${{ needs.shard.result }}', CSP as '${{ needs.csp.result }}'; both must succeed."
             exit 1
           fi

@@ -1,0 +1,40 @@
+{
+  "packages": [
+    {
+      "package": "api-audit-explorer/cmd/audit-explorer",
+      "why": "Acquires the app instance name and starts real executables: concurrent starts, killed owner and shutdown RPC."
+    },
+    {
+      "package": "api-audit-explorer/internal/instance",
+      "why": "Exercises Windows first-instance mutex, activation and quit events, including CreateMutex."
+    },
+    {
+      "package": "api-audit-explorer/internal/pipesec",
+      "why": "Conservative: real Windows pipe first-instance, security and e2e tests; keep with desktop-sidecar."
+    },
+    {
+      "package": "api-audit-explorer/internal/pipesrv",
+      "why": "Serves over real desktop ui/ag named pipes, including the OS listener in desktop-sidecar."
+    },
+    {
+      "package": "api-audit-explorer/internal/locator",
+      "why": "Conservative: probes real ui/ag pipes and owner process identity in desktop-sidecar."
+    },
+    {
+      "package": "api-audit-explorer/internal/ops/guard",
+      "why": "Tests create real Global named mutexes (the two reader slots) and start a helper process; keep with desktop-sidecar so they run one at a time."
+    },
+    {
+      "package": "api-audit-explorer/internal/setup",
+      "why": "Conservative: imports instance and exercises activation/quit events; currently uses private test names."
+    },
+    {
+      "package": "api-audit-explorer/internal/clicore/cmdtree",
+      "why": "Conservative: tests import locator and pipesec to exercise desktop attachment and shutdown; most use fake owners."
+    },
+    {
+      "package": "api-audit-explorer/internal/shelllink",
+      "why": "Conservative process/desktop-exe marker: Windows shortcut tests invoke PowerShell and name desktop executable paths (currently fixtures)."
+    }
+  ]
+}

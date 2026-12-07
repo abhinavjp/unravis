@@ -134,7 +134,11 @@ func RunHost(ctx context.Context, o HostOptions) error {
 	wireResolverSnapshot(resolver, col)
 	gate := &processChangeGate{resolver: resolver, targets: cfg.Targets}
 	gate.view.Store(resolver.resolveTick(cfg.Targets, time.Now()))
-	deps := GroupDeps{Config: cfg, Cores: CoreCount(),
+	diag := OpenDiagLog(store.Dir(), o.Now)
+	defer diag.Close()
+	diag.SetOnStuck(func() { store.Event(EventDiagStopped, "diag-log-stuck") })
+	diag.SetOnResumed(func() { store.Event(EventDiagResumed, "diag-log-ok") })
+	deps := GroupDeps{Config: cfg, Diag: diag, Cores: CoreCount(),
 		Generation:    func() uint64 { return gate.currentView().gen },
 		SQLProcessSig: func() uint64 { return gate.currentView().sqlSig }}
 	if len(cfg.Targets) > 0 {
@@ -151,17 +155,13 @@ func RunHost(ctx context.Context, o HostOptions) error {
 	if disk == nil {
 		disk = OSDisk{}
 	}
-	diag := OpenDiagLog(store.Dir(), o.Now)
-	defer diag.Close()
-	diag.SetOnStuck(func() { store.Event(EventDiagStopped, "diag-log-stuck") })
-	diag.SetOnResumed(func() { store.Event(EventDiagResumed, "diag-log-ok") })
 	// A group that has nothing to record on this server says why, once per run.
 	for _, l := range NotApplicableLines(groups) {
 		diag.Line("group", "name", l[0], "state", "not-applicable", "why", l[1])
 	}
 	// Where the logs of this server are, for the Servers screen. Its own goroutine; never on the recording path.
 	keeper := NewSourcesKeeper(cfg.Folder, cfg, OSSourcesEnv(), host, o.Version, o.Now, diag)
-	rec := NewRecorder(RecorderOptions{Config: cfg, Store: store, Collector: col, Disk: disk, Volumes: OSVolumes{}, RunID: runID,
+	rec := NewRecorder(RecorderOptions{Config: cfg, Store: store, Collector: col, Disk: disk, Volumes: OSVolumes{Skip: cfg.DiskLetterSkip(), Labels: cfg.DiskDrives != nil}, Shares: OSShares{}, RunID: runID,
 		Now: o.Now, Ticks: o.Ticks, Budget: budget, SelfUsage: SelfUsage, Diag: diag, ExtraLogRoots: keeper.LogRoots})
 	go keeper.Run(ctx)
 	srv := NewServer(ServerOptions{Store: store, Recorder: rec, Config: cfg, Keys: keys, Now: o.Now, Diag: diag, Update: o.Update, Sources: keeper.Doc})

@@ -208,7 +208,7 @@ func TestSQLStatusShowsTheLastFailedConnectReason(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, reason := range []string{"connect", "tls", "login", "timeout", "query", "other"} {
+	for _, reason := range []string{"connect", "tls", "login", "timeout", "query", "rights", "other"} {
 		write(`{"enabled":true,"state":"backing-off","failures":3,"reason":"` + reason + `"}`)
 		c, out, errs := g.do("sql-status")
 		if c != 0 || !strings.Contains(out, "Last failed connect: "+reason+". ") {
@@ -239,5 +239,45 @@ func TestSQLStatusShowsTheLastFailedConnectReason(t *testing.T) {
 		if _, out, _ := g.do("sql-status", "--json"); strings.Contains(out, `"reason"`) {
 			t.Fatalf("%s: json carries a reason: %s", text, out)
 		}
+	}
+}
+
+func TestSQLStatusShowsTheLastFailureLineAndTheDeniedReason(t *testing.T) {
+	g := portableSQLRig(t)
+	if c, out, errs := g.do("install-sql"); c != 0 {
+		t.Fatalf("%d %s %s", c, out, errs)
+	}
+	if c, out, errs := g.do("enable-sql"); c != 0 {
+		t.Fatalf("%d %s %s", c, out, errs)
+	}
+	dir := blackbox.SQLDataDir(filepath.Join(g.dir, "rec"))
+	if err := os.MkdirAll(dir, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(dir, "status.json")
+	at := g.d.now().UTC().Add(-time.Minute).Format(time.RFC3339)
+	write := func(text string) {
+		if err := os.WriteFile(p, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		now := g.d.now()
+		if err := os.Chtimes(p, now, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(`{"enabled":false,"state":"denied","failures":1,"reason":"rights","code":"too-many-rights","failedAt":"` + at + `"}`)
+	c, out, errs := g.do("sql-status")
+	if c != 0 || !strings.Contains(out, "latched itself off (reason rights)") || !strings.Contains(out, "last failure: too-many-rights, reason rights, "+at) || !strings.Contains(out, "Run this grant in SSMS") {
+		t.Fatalf("%d %s %s", c, out, errs)
+	}
+	c, out, _ = g.do("sql-status", "--json")
+	sql, _ := jsonAnswer(t, out)["sql"].(map[string]any)
+	if c != 0 || sql["code"] != "too-many-rights" || sql["failedAt"] != at {
+		t.Fatalf("%d %s", c, out)
+	}
+	write(`{"enabled":false,"state":"denied","failures":1}`)
+	c, out, _ = g.do("sql-status")
+	if c != 0 || !strings.Contains(out, "no reason saved") || strings.Contains(out, "last failure:") || !strings.Contains(out, "Run this grant in SSMS") {
+		t.Fatalf("%d %s", c, out)
 	}
 }

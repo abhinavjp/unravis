@@ -1,0 +1,1249 @@
+{
+ "note": "Cases both ports run: web/src/lib/blackboxChecks.ts (web/tests/blackbox.checks.shared.test.cjs) and internal/blackbox/items (selection_test.go). Expected values are what the web model returns; the Go port must give the same, except that it never writes sql.queryText or sql.queryTextMaxChars.",
+ "fromSettings": [
+  {
+   "name": "sql: nothing saved reads as Standard",
+   "area": "sql",
+   "expect": {
+    "basedOn": "standard",
+    "ticked": [
+     "batchRequestsPerSec",
+     "compilationsPerSec",
+     "deadlocksPerSec",
+     "forwardedRecordsPerSec",
+     "freeListStallsPerSec",
+     "lockWaitTimeMs",
+     "lockWaitsPerSec",
+     "logFlushWaitTimeMs",
+     "memoryGrantsPending",
+     "pageLifeExpectancy",
+     "processesBlocked",
+     "reCompilationsPerSec",
+     "userConnections"
+    ],
+    "textSize": 1000
+   }
+  },
+  {
+   "name": "sql: profile everything",
+   "area": "sql",
+   "saved": {
+    "sql": {
+     "profile": "everything"
+    }
+   },
+   "expect": {
+    "basedOn": "everything",
+    "ticked": [
+     "agdetail",
+     "batchRequestsPerSec",
+     "compilationsPerSec",
+     "conns",
+     "deadlocksPerSec",
+     "facts",
+     "forwardedRecordsPerSec",
+     "freeListStallsPerSec",
+     "grants",
+     "latches",
+     "lockWaitTimeMs",
+     "lockWaitsPerSec",
+     "locks",
+     "logFlushWaitTimeMs",
+     "mem",
+     "memclerks",
+     "memoryGrantsPending",
+     "pageLifeExpectancy",
+     "pendingio",
+     "perfctr",
+     "processesBlocked",
+     "reCompilationsPerSec",
+     "rg",
+     "trans",
+     "userConnections",
+     "waiting",
+     "workers"
+    ],
+    "textSize": 1000
+   }
+  },
+  {
+   "name": "sql: profile deep with query text at 2000",
+   "area": "sql",
+   "saved": {
+    "sql": {
+     "profile": "deep",
+     "queryText": true,
+     "queryTextMaxChars": 2000
+    }
+   },
+   "expect": {
+    "basedOn": "deep",
+    "ticked": [
+     "agdetail",
+     "batchRequestsPerSec",
+     "compilationsPerSec",
+     "conns",
+     "deadlocks",
+     "deadlocksPerSec",
+     "facts",
+     "forwardedRecordsPerSec",
+     "freeListStallsPerSec",
+     "grants",
+     "latches",
+     "lockWaitTimeMs",
+     "lockWaitsPerSec",
+     "locks",
+     "logFlushWaitTimeMs",
+     "mem",
+     "memclerks",
+     "memoryGrantsPending",
+     "pageLifeExpectancy",
+     "pendingio",
+     "perfctr",
+     "processesBlocked",
+     "qhash",
+     "qtext",
+     "reCompilationsPerSec",
+     "rg",
+     "trans",
+     "userConnections",
+     "waiting",
+     "workers"
+    ],
+    "textSize": 2000
+   }
+  },
+  {
+   "name": "sql: two checks and one counter",
+   "area": "sql",
+   "saved": {
+    "sql": {
+     "profile": "standard",
+     "checks": [
+      "locks",
+      "waiting"
+     ],
+     "hostCounters": [
+      "lockWaitsPerSec"
+     ]
+    }
+   },
+   "expect": {
+    "basedOn": "standard",
+    "ticked": [
+     "lockWaitsPerSec",
+     "locks",
+     "waiting"
+    ],
+    "textSize": 1000
+   }
+  },
+  {
+   "name": "sql: server facts is three recorder ids, one tick",
+   "area": "sql",
+   "saved": {
+    "sql": {
+     "profile": "everything",
+     "checks": [
+      "facts",
+      "factsdb",
+      "factscfg",
+      "mem"
+     ]
+    }
+   },
+   "expect": {
+    "basedOn": "everything",
+    "ticked": [
+     "batchRequestsPerSec",
+     "compilationsPerSec",
+     "deadlocksPerSec",
+     "facts",
+     "forwardedRecordsPerSec",
+     "freeListStallsPerSec",
+     "lockWaitTimeMs",
+     "lockWaitsPerSec",
+     "logFlushWaitTimeMs",
+     "mem",
+     "memoryGrantsPending",
+     "pageLifeExpectancy",
+     "processesBlocked",
+     "reCompilationsPerSec",
+     "userConnections"
+    ],
+    "textSize": 1000
+   }
+  },
+  {
+   "name": "sql: an older recorder extras list counts as ticked",
+   "area": "sql",
+   "saved": {
+    "sql": {
+     "profile": "standard",
+     "extras": [
+      "locks",
+      "trans"
+     ]
+    }
+   },
+   "expect": {
+    "basedOn": "standard",
+    "ticked": [
+     "batchRequestsPerSec",
+     "compilationsPerSec",
+     "deadlocksPerSec",
+     "forwardedRecordsPerSec",
+     "freeListStallsPerSec",
+     "lockWaitTimeMs",
+     "lockWaitsPerSec",
+     "locks",
+     "logFlushWaitTimeMs",
+     "memoryGrantsPending",
+     "pageLifeExpectancy",
+     "processesBlocked",
+     "reCompilationsPerSec",
+     "trans",
+     "userConnections"
+    ],
+    "textSize": 1000
+   }
+  },
+  {
+   "name": "sql: query text without Heaviest queries reads as off",
+   "area": "sql",
+   "saved": {
+    "sql": {
+     "profile": "everything",
+     "queryText": true
+    }
+   },
+   "expect": {
+    "basedOn": "everything",
+    "ticked": [
+     "agdetail",
+     "batchRequestsPerSec",
+     "compilationsPerSec",
+     "conns",
+     "deadlocksPerSec",
+     "facts",
+     "forwardedRecordsPerSec",
+     "freeListStallsPerSec",
+     "grants",
+     "latches",
+     "lockWaitTimeMs",
+     "lockWaitsPerSec",
+     "locks",
+     "logFlushWaitTimeMs",
+     "mem",
+     "memclerks",
+     "memoryGrantsPending",
+     "pageLifeExpectancy",
+     "pendingio",
+     "perfctr",
+     "processesBlocked",
+     "reCompilationsPerSec",
+     "rg",
+     "trans",
+     "userConnections",
+     "waiting",
+     "workers"
+    ],
+    "textSize": 1000
+   }
+  },
+  {
+   "name": "sql: a size that is not offered falls back to 1000",
+   "area": "sql",
+   "saved": {
+    "sql": {
+     "profile": "deep",
+     "queryText": true,
+     "queryTextMaxChars": 777
+    }
+   },
+   "expect": {
+    "basedOn": "deep",
+    "ticked": [
+     "agdetail",
+     "batchRequestsPerSec",
+     "compilationsPerSec",
+     "conns",
+     "deadlocks",
+     "deadlocksPerSec",
+     "facts",
+     "forwardedRecordsPerSec",
+     "freeListStallsPerSec",
+     "grants",
+     "latches",
+     "lockWaitTimeMs",
+     "lockWaitsPerSec",
+     "locks",
+     "logFlushWaitTimeMs",
+     "mem",
+     "memclerks",
+     "memoryGrantsPending",
+     "pageLifeExpectancy",
+     "pendingio",
+     "perfctr",
+     "processesBlocked",
+     "qhash",
+     "qtext",
+     "reCompilationsPerSec",
+     "rg",
+     "trans",
+     "userConnections",
+     "waiting",
+     "workers"
+    ],
+    "textSize": 1000
+   }
+  },
+  {
+   "name": "sql: collector sql.host off reads as no counters",
+   "area": "sql",
+   "saved": {
+    "sql": {
+     "profile": "standard"
+    },
+    "collectors": {
+     "sql.host": {
+      "on": false
+     }
+    }
+   },
+   "expect": {
+    "basedOn": "standard",
+    "ticked": [],
+    "textSize": 1000
+   }
+  },
+  {
+   "name": "sql: unknown ids and unknown profile are ignored",
+   "area": "sql",
+   "saved": {
+    "sql": {
+     "profile": "weird",
+     "checks": [
+      "nosuch",
+      "locks"
+     ],
+     "hostCounters": [
+      "nosuch"
+     ]
+    }
+   },
+   "expect": {
+    "basedOn": "standard",
+    "ticked": [
+     "locks"
+    ],
+    "textSize": 1000
+   }
+  },
+  {
+   "name": "sql: checks present but empty means none ticked",
+   "area": "sql",
+   "saved": {
+    "sql": {
+     "profile": "everything",
+     "checks": []
+    }
+   },
+   "expect": {
+    "basedOn": "standard",
+    "ticked": [
+     "batchRequestsPerSec",
+     "compilationsPerSec",
+     "deadlocksPerSec",
+     "forwardedRecordsPerSec",
+     "freeListStallsPerSec",
+     "lockWaitTimeMs",
+     "lockWaitsPerSec",
+     "logFlushWaitTimeMs",
+     "memoryGrantsPending",
+     "pageLifeExpectancy",
+     "processesBlocked",
+     "reCompilationsPerSec",
+     "userConnections"
+    ],
+    "textSize": 1000
+   }
+  },
+  {
+   "name": "sql: hostCounters present but empty means no counters",
+   "area": "sql",
+   "saved": {
+    "sql": {
+     "profile": "standard",
+     "hostCounters": []
+    }
+   },
+   "expect": {
+    "basedOn": "standard",
+    "ticked": [],
+    "textSize": 1000
+   }
+  },
+  {
+   "name": "sql: Everything profile with every extra listed equals Everything",
+   "area": "sql",
+   "saved": {
+    "sql": {
+     "profile": "standard",
+     "checks": [
+      "locks",
+      "waiting",
+      "latches",
+      "trans",
+      "grants",
+      "mem",
+      "memclerks",
+      "conns",
+      "workers",
+      "rg",
+      "perfctr",
+      "pendingio",
+      "agdetail",
+      "facts",
+      "factsdb",
+      "factscfg"
+     ]
+    }
+   },
+   "expect": {
+    "basedOn": "everything",
+    "ticked": [
+     "agdetail",
+     "batchRequestsPerSec",
+     "compilationsPerSec",
+     "conns",
+     "deadlocksPerSec",
+     "facts",
+     "forwardedRecordsPerSec",
+     "freeListStallsPerSec",
+     "grants",
+     "latches",
+     "lockWaitTimeMs",
+     "lockWaitsPerSec",
+     "locks",
+     "logFlushWaitTimeMs",
+     "mem",
+     "memclerks",
+     "memoryGrantsPending",
+     "pageLifeExpectancy",
+     "pendingio",
+     "perfctr",
+     "processesBlocked",
+     "reCompilationsPerSec",
+     "rg",
+     "trans",
+     "userConnections",
+     "waiting",
+     "workers"
+    ],
+    "textSize": 1000
+   }
+  },
+  {
+   "name": "redis: nothing saved",
+   "area": "redis",
+   "expect": {
+    "basedOn": "standard",
+    "ticked": [
+     "slowlog"
+    ],
+    "textSize": 1000
+   }
+  },
+  {
+   "name": "redis: profile everything",
+   "area": "redis",
+   "saved": {
+    "redis": {
+     "profile": "everything"
+    }
+   },
+   "expect": {
+    "basedOn": "everything",
+    "ticked": [
+     "clients",
+     "latency",
+     "slowlog"
+    ],
+    "textSize": 1000
+   }
+  },
+  {
+   "name": "redis: slow commands switched off",
+   "area": "redis",
+   "saved": {
+    "redis": {
+     "profile": "standard",
+     "slowlog": false
+    }
+   },
+   "expect": {
+    "basedOn": "standard",
+    "ticked": [],
+    "textSize": 1000
+   }
+  },
+  {
+   "name": "redis: latency on over Standard",
+   "area": "redis",
+   "saved": {
+    "redis": {
+     "profile": "standard",
+     "latency": true
+    }
+   },
+   "expect": {
+    "basedOn": "standard",
+    "ticked": [
+     "latency",
+     "slowlog"
+    ],
+    "textSize": 1000
+   }
+  },
+  {
+   "name": "redis: first argument on",
+   "area": "redis",
+   "saved": {
+    "redis": {
+     "profile": "standard",
+     "slowArgs": true
+    }
+   },
+   "expect": {
+    "basedOn": "standard",
+    "ticked": [
+     "slowArgs",
+     "slowlog"
+    ],
+    "textSize": 1000
+   }
+  },
+  {
+   "name": "redis: wrong types are ignored",
+   "area": "redis",
+   "saved": {
+    "redis": {
+     "profile": "everything",
+     "latency": "yes"
+    }
+   },
+   "expect": {
+    "basedOn": "everything",
+    "ticked": [
+     "clients",
+     "latency",
+     "slowlog"
+    ],
+    "textSize": 1000
+   }
+  },
+  {
+   "name": "mongo: nothing saved",
+   "area": "mongo",
+   "expect": {
+    "basedOn": "standard",
+    "ticked": [],
+    "textSize": 1000
+   }
+  },
+  {
+   "name": "mongo: profile everything",
+   "area": "mongo",
+   "saved": {
+    "mongo": {
+     "profile": "everything"
+    }
+   },
+   "expect": {
+    "basedOn": "everything",
+    "ticked": [
+     "ops",
+     "slow"
+    ],
+    "textSize": 1000
+   }
+  },
+  {
+   "name": "mongo: only operations",
+   "area": "mongo",
+   "saved": {
+    "mongo": {
+     "profile": "standard",
+     "ops": true
+    }
+   },
+   "expect": {
+    "basedOn": "standard",
+    "ticked": [
+     "ops"
+    ],
+    "textSize": 1000
+   }
+  },
+  {
+   "name": "mongo: everything but slow off",
+   "area": "mongo",
+   "saved": {
+    "mongo": {
+     "profile": "everything",
+     "slow": false
+    }
+   },
+   "expect": {
+    "basedOn": "everything",
+    "ticked": [
+     "ops"
+    ],
+    "textSize": 1000
+   }
+  },
+  {
+   "name": "recorder: nothing saved",
+   "area": "recorder",
+   "expect": {
+    "basedOn": "recommended",
+    "ticked": [
+     "facts",
+     "logsCatalogue",
+     "paths",
+     "processes"
+    ],
+    "textSize": 1000
+   }
+  },
+  {
+   "name": "recorder: three switches",
+   "area": "recorder",
+   "saved": {
+    "record": {
+     "processes": false,
+     "logsCatalogue": true,
+     "copyLogsOnSnapshot": true
+    }
+   },
+   "expect": {
+    "basedOn": "recommended",
+    "ticked": [
+     "copyLogsOnSnapshot",
+     "facts",
+     "logsCatalogue",
+     "paths"
+    ],
+    "textSize": 1000
+   }
+  },
+  {
+   "name": "recorder: a collector switched off",
+   "area": "recorder",
+   "saved": {
+    "collectors": {
+     "host.facts": {
+      "on": false
+     }
+    }
+   },
+   "expect": {
+    "basedOn": "recommended",
+    "ticked": [
+     "logsCatalogue",
+     "paths",
+     "processes"
+    ],
+    "textSize": 1000
+   }
+  },
+  {
+   "name": "recorder: extra counters make the row ticked",
+   "area": "recorder",
+   "saved": {
+    "counters": {
+     "extra": [
+      "\\Processor(_Total)\\% Processor Time"
+     ]
+    }
+   },
+   "expect": {
+    "basedOn": "recommended",
+    "ticked": [
+     "counters",
+     "facts",
+     "logsCatalogue",
+     "paths",
+     "processes"
+    ],
+    "textSize": 1000
+   }
+  },
+  {
+   "name": "recorder: everything off",
+   "area": "recorder",
+   "saved": {
+    "record": {
+     "processes": false,
+     "logsCatalogue": false,
+     "copyLogsOnSnapshot": false
+    },
+    "collectors": {
+     "host.facts": {
+      "on": false
+     },
+     "paths.files": {
+      "on": false
+     }
+    }
+   },
+   "expect": {
+    "basedOn": "light",
+    "ticked": [],
+    "textSize": 1000
+   }
+  }
+ ],
+ "toSettings": [
+  {
+   "name": "sql: Standard saves only the profile",
+   "area": "sql",
+   "basedOn": "standard",
+   "ticked": [
+    "batchRequestsPerSec",
+    "compilationsPerSec",
+    "deadlocksPerSec",
+    "forwardedRecordsPerSec",
+    "freeListStallsPerSec",
+    "lockWaitTimeMs",
+    "lockWaitsPerSec",
+    "logFlushWaitTimeMs",
+    "memoryGrantsPending",
+    "pageLifeExpectancy",
+    "processesBlocked",
+    "reCompilationsPerSec",
+    "userConnections"
+   ],
+   "expect": {
+    "profile": "standard"
+   }
+  },
+  {
+   "name": "sql: Everything saves only the profile",
+   "area": "sql",
+   "basedOn": "everything",
+   "ticked": [
+    "agdetail",
+    "batchRequestsPerSec",
+    "compilationsPerSec",
+    "conns",
+    "deadlocksPerSec",
+    "facts",
+    "forwardedRecordsPerSec",
+    "freeListStallsPerSec",
+    "grants",
+    "latches",
+    "lockWaitTimeMs",
+    "lockWaitsPerSec",
+    "locks",
+    "logFlushWaitTimeMs",
+    "mem",
+    "memclerks",
+    "memoryGrantsPending",
+    "pageLifeExpectancy",
+    "pendingio",
+    "perfctr",
+    "processesBlocked",
+    "reCompilationsPerSec",
+    "rg",
+    "trans",
+    "userConnections",
+    "waiting",
+    "workers"
+   ],
+   "expect": {
+    "profile": "everything"
+   }
+  },
+  {
+   "name": "sql: Deep saves only the profile",
+   "area": "sql",
+   "basedOn": "deep",
+   "ticked": [
+    "agdetail",
+    "batchRequestsPerSec",
+    "compilationsPerSec",
+    "conns",
+    "deadlocks",
+    "deadlocksPerSec",
+    "facts",
+    "forwardedRecordsPerSec",
+    "freeListStallsPerSec",
+    "grants",
+    "latches",
+    "lockWaitTimeMs",
+    "lockWaitsPerSec",
+    "locks",
+    "logFlushWaitTimeMs",
+    "mem",
+    "memclerks",
+    "memoryGrantsPending",
+    "pageLifeExpectancy",
+    "pendingio",
+    "perfctr",
+    "processesBlocked",
+    "qhash",
+    "reCompilationsPerSec",
+    "rg",
+    "trans",
+    "userConnections",
+    "waiting",
+    "workers"
+   ],
+   "expect": {
+    "profile": "deep"
+   }
+  },
+  {
+   "name": "sql: Deep with query text keeps the profile (the text flag is not written by the server)",
+   "area": "sql",
+   "basedOn": "deep",
+   "ticked": [
+    "agdetail",
+    "batchRequestsPerSec",
+    "compilationsPerSec",
+    "conns",
+    "deadlocks",
+    "deadlocksPerSec",
+    "facts",
+    "forwardedRecordsPerSec",
+    "freeListStallsPerSec",
+    "grants",
+    "latches",
+    "lockWaitTimeMs",
+    "lockWaitsPerSec",
+    "locks",
+    "logFlushWaitTimeMs",
+    "mem",
+    "memclerks",
+    "memoryGrantsPending",
+    "pageLifeExpectancy",
+    "pendingio",
+    "perfctr",
+    "processesBlocked",
+    "qhash",
+    "qtext",
+    "reCompilationsPerSec",
+    "rg",
+    "trans",
+    "userConnections",
+    "waiting",
+    "workers"
+   ],
+   "expect": {
+    "profile": "deep",
+    "queryText": true,
+    "queryTextMaxChars": 1000
+   }
+  },
+  {
+   "name": "sql: Everything minus one check is Custom with the checks",
+   "area": "sql",
+   "basedOn": "everything",
+   "ticked": [
+    "agdetail",
+    "batchRequestsPerSec",
+    "compilationsPerSec",
+    "conns",
+    "deadlocksPerSec",
+    "facts",
+    "forwardedRecordsPerSec",
+    "freeListStallsPerSec",
+    "grants",
+    "lockWaitTimeMs",
+    "lockWaitsPerSec",
+    "locks",
+    "logFlushWaitTimeMs",
+    "mem",
+    "memclerks",
+    "memoryGrantsPending",
+    "pageLifeExpectancy",
+    "pendingio",
+    "perfctr",
+    "processesBlocked",
+    "reCompilationsPerSec",
+    "rg",
+    "trans",
+    "userConnections",
+    "waiting",
+    "workers"
+   ],
+   "expect": {
+    "profile": "everything",
+    "checks": [
+     "locks",
+     "waiting",
+     "trans",
+     "grants",
+     "mem",
+     "memclerks",
+     "conns",
+     "workers",
+     "rg",
+     "perfctr",
+     "pendingio",
+     "agdetail",
+     "facts",
+     "factsdb",
+     "factscfg"
+    ]
+   }
+  },
+  {
+   "name": "sql: Standard plus one check is Custom, counters all on so hostCounters is left out",
+   "area": "sql",
+   "basedOn": "standard",
+   "ticked": [
+    "batchRequestsPerSec",
+    "compilationsPerSec",
+    "deadlocksPerSec",
+    "forwardedRecordsPerSec",
+    "freeListStallsPerSec",
+    "lockWaitTimeMs",
+    "lockWaitsPerSec",
+    "locks",
+    "logFlushWaitTimeMs",
+    "memoryGrantsPending",
+    "pageLifeExpectancy",
+    "processesBlocked",
+    "reCompilationsPerSec",
+    "userConnections"
+   ],
+   "expect": {
+    "profile": "standard",
+    "checks": [
+     "locks"
+    ]
+   }
+  },
+  {
+   "name": "sql: Custom with fewer counters lists exactly the ticked ones",
+   "area": "sql",
+   "basedOn": "standard",
+   "ticked": [
+    "batchRequestsPerSec",
+    "compilationsPerSec",
+    "forwardedRecordsPerSec",
+    "freeListStallsPerSec",
+    "lockWaitsPerSec",
+    "logFlushWaitTimeMs",
+    "mem",
+    "memoryGrantsPending",
+    "pageLifeExpectancy",
+    "processesBlocked",
+    "reCompilationsPerSec",
+    "userConnections"
+   ],
+   "expect": {
+    "profile": "standard",
+    "checks": [
+     "mem"
+    ],
+    "hostCounters": [
+     "batchRequestsPerSec",
+     "userConnections",
+     "lockWaitsPerSec",
+     "processesBlocked",
+     "memoryGrantsPending",
+     "pageLifeExpectancy",
+     "freeListStallsPerSec",
+     "compilationsPerSec",
+     "reCompilationsPerSec",
+     "logFlushWaitTimeMs",
+     "forwardedRecordsPerSec"
+    ]
+   }
+  },
+  {
+   "name": "sql: Custom with no counters writes an empty hostCounters",
+   "area": "sql",
+   "basedOn": "standard",
+   "ticked": [
+    "trans"
+   ],
+   "expect": {
+    "profile": "standard",
+    "checks": [
+     "trans"
+    ],
+    "hostCounters": []
+   }
+  },
+  {
+   "name": "sql: Server facts expands to its three recorder ids",
+   "area": "sql",
+   "basedOn": "standard",
+   "ticked": [
+    "batchRequestsPerSec",
+    "compilationsPerSec",
+    "deadlocksPerSec",
+    "facts",
+    "forwardedRecordsPerSec",
+    "freeListStallsPerSec",
+    "lockWaitTimeMs",
+    "lockWaitsPerSec",
+    "logFlushWaitTimeMs",
+    "memoryGrantsPending",
+    "pageLifeExpectancy",
+    "processesBlocked",
+    "reCompilationsPerSec",
+    "userConnections"
+   ],
+   "expect": {
+    "profile": "standard",
+    "checks": [
+     "facts",
+     "factsdb",
+     "factscfg"
+    ]
+   }
+  },
+  {
+   "name": "sql: Custom with query text on a shape that is not Deep never lists qtext in checks",
+   "area": "sql",
+   "basedOn": "everything",
+   "ticked": [
+    "agdetail",
+    "batchRequestsPerSec",
+    "compilationsPerSec",
+    "conns",
+    "deadlocksPerSec",
+    "facts",
+    "forwardedRecordsPerSec",
+    "freeListStallsPerSec",
+    "grants",
+    "latches",
+    "lockWaitTimeMs",
+    "lockWaitsPerSec",
+    "locks",
+    "logFlushWaitTimeMs",
+    "mem",
+    "memclerks",
+    "memoryGrantsPending",
+    "pageLifeExpectancy",
+    "pendingio",
+    "processesBlocked",
+    "qhash",
+    "qtext",
+    "reCompilationsPerSec",
+    "rg",
+    "trans",
+    "userConnections",
+    "waiting",
+    "workers"
+   ],
+   "expect": {
+    "profile": "everything",
+    "checks": [
+     "locks",
+     "waiting",
+     "latches",
+     "trans",
+     "grants",
+     "mem",
+     "memclerks",
+     "conns",
+     "workers",
+     "rg",
+     "pendingio",
+     "agdetail",
+     "facts",
+     "factsdb",
+     "factscfg",
+     "qhash"
+    ],
+    "queryText": true,
+    "queryTextMaxChars": 1000
+   }
+  },
+  {
+   "name": "sql: nothing ticked at all",
+   "area": "sql",
+   "basedOn": "standard",
+   "ticked": [],
+   "expect": {
+    "profile": "standard",
+    "checks": [],
+    "hostCounters": []
+   }
+  },
+  {
+   "name": "redis: Standard saves only the profile",
+   "area": "redis",
+   "basedOn": "standard",
+   "ticked": [
+    "slowlog"
+   ],
+   "expect": {
+    "profile": "standard"
+   }
+  },
+  {
+   "name": "redis: Everything saves only the profile",
+   "area": "redis",
+   "basedOn": "everything",
+   "ticked": [
+    "clients",
+    "latency",
+    "slowlog"
+   ],
+   "expect": {
+    "profile": "everything"
+   }
+  },
+  {
+   "name": "redis: Standard plus latency saves the row",
+   "area": "redis",
+   "basedOn": "standard",
+   "ticked": [
+    "latency",
+    "slowlog"
+   ],
+   "expect": {
+    "profile": "standard",
+    "latency": true
+   }
+  },
+  {
+   "name": "redis: Everything minus clients saves the row",
+   "area": "redis",
+   "basedOn": "everything",
+   "ticked": [
+    "latency",
+    "slowlog"
+   ],
+   "expect": {
+    "profile": "everything",
+    "clients": false
+   }
+  },
+  {
+   "name": "redis: first argument saves slowArgs",
+   "area": "redis",
+   "basedOn": "standard",
+   "ticked": [
+    "slowArgs",
+    "slowlog"
+   ],
+   "expect": {
+    "profile": "standard",
+    "slowArgs": true
+   }
+  },
+  {
+   "name": "redis: no slow commands saves slowlog false",
+   "area": "redis",
+   "basedOn": "standard",
+   "ticked": [],
+   "expect": {
+    "profile": "standard",
+    "slowlog": false
+   }
+  },
+  {
+   "name": "mongo: Standard saves only the profile",
+   "area": "mongo",
+   "basedOn": "standard",
+   "ticked": [],
+   "expect": {
+    "profile": "standard"
+   }
+  },
+  {
+   "name": "mongo: Everything saves only the profile",
+   "area": "mongo",
+   "basedOn": "everything",
+   "ticked": [
+    "ops",
+    "slow"
+   ],
+   "expect": {
+    "profile": "everything"
+   }
+  },
+  {
+   "name": "mongo: only operations saves the row",
+   "area": "mongo",
+   "basedOn": "standard",
+   "ticked": [
+    "ops"
+   ],
+   "expect": {
+    "profile": "standard",
+    "ops": true
+   }
+  },
+  {
+   "name": "recorder: Recommended saves the switches and no collector",
+   "area": "recorder",
+   "basedOn": "recommended",
+   "ticked": [
+    "facts",
+    "logsCatalogue",
+    "paths",
+    "processes"
+   ],
+   "expect": {
+    "record": {
+     "processes": true,
+     "logsCatalogue": true,
+     "copyLogsOnSnapshot": false
+    }
+   }
+  },
+  {
+   "name": "recorder: Light saves the switches off and both collectors off",
+   "area": "recorder",
+   "basedOn": "light",
+   "ticked": [],
+   "expect": {
+    "record": {
+     "processes": false,
+     "logsCatalogue": false,
+     "copyLogsOnSnapshot": false
+    },
+    "collectors": {
+     "host.facts": {
+      "on": false
+     },
+     "paths.files": {
+      "on": false
+     }
+    }
+   }
+  },
+  {
+   "name": "recorder: a collector off is written as on false",
+   "area": "recorder",
+   "basedOn": "recommended",
+   "ticked": [
+    "facts",
+    "logsCatalogue",
+    "processes"
+   ],
+   "expect": {
+    "record": {
+     "processes": true,
+     "logsCatalogue": true,
+     "copyLogsOnSnapshot": false
+    },
+    "collectors": {
+     "paths.files": {
+      "on": false
+     }
+    }
+   }
+  }
+ ]
+}

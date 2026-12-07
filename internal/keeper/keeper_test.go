@@ -22,6 +22,7 @@ import (
 	"api-audit-explorer/internal/blackbox"
 	"api-audit-explorer/internal/dbhealth"
 	"api-audit-explorer/internal/history"
+	"api-audit-explorer/internal/redisconn"
 	"api-audit-explorer/internal/sealedfile"
 	"api-audit-explorer/internal/sqlaccess"
 	"api-audit-explorer/internal/sqlconn"
@@ -216,6 +217,12 @@ func (c *recordingConn) Read(p []byte) (int, error) {
 
 func newHarness(t *testing.T, limits map[string]int) *harness {
 	t.Helper()
+	return newHarnessWith(t, limits, nil)
+}
+
+// newHarnessWith is newHarness with a hook that changes the backend before it registers its operations.
+func newHarnessWith(t *testing.T, limits map[string]int, tune func(*Backend)) *harness {
+	t.Helper()
 	dir := t.TempDir()
 	sql, err := sqlconn.New(filepath.Join(dir, "sqlconnections.dat"), xorProtector{})
 	if err != nil {
@@ -229,10 +236,17 @@ func newHarness(t *testing.T, limits map[string]int) *harness {
 	if err != nil {
 		t.Fatal(err)
 	}
+	redis, err := redisconn.New(filepath.Join(dir, "redisconnections.dat"), xorProtector{})
+	if err != nil {
+		t.Fatal(err)
+	}
 	h := &harness{t: t, runner: &fakeRunner{}, log: &syncBuffer{}, wire: &syncBuffer{}, hosted: &hostedFactory{}, l: NewMemoryListener(), done: make(chan struct{})}
-	h.backend = &Backend{SQL: sql, Mongo: mongo, BB: bb, Runner: h.runner, Audit: NewAuditHost(h.hosted.make)}
+	h.backend = &Backend{SQL: sql, Redis: redis, Mongo: mongo, BB: bb, Runner: h.runner, Audit: NewAuditHost(h.hosted.make)}
+	if tune != nil {
+		tune(h.backend)
+	}
 	if limits == nil {
-		limits = map[string]int{classRead: 10000, classWrite: 10000, classReach: 10000, classBlob: 10000, classAudit: 10000}
+		limits = map[string]int{classRead: 10000, classWrite: 10000, classReach: 10000, classBlob: 10000, classAudit: 10000, classOpsRead: 10000}
 	}
 	h.server = NewServer(ServerOptions{Log: NewAuditWriter(h.log), Limiter: NewRateLimiter(limits, time.Minute)})
 	h.backend.Register(h.server)
@@ -255,7 +269,7 @@ func (h *harness) stop() {
 // noSecrets fails when a secret appears in what the keeper sent back or in its audit log.
 func (h *harness) noSecrets() {
 	h.t.Helper()
-	for _, s := range []string{sqlSecret, mongoSecret, bbSecret} {
+	for _, s := range []string{sqlSecret, mongoSecret, bbSecret, redisSecret} {
 		if strings.Contains(h.wire.String(), s) {
 			h.t.Fatalf("a keeper answer carried the secret %q", s)
 		}
@@ -435,7 +449,7 @@ func TestRateLimitPerCallerAndClass(t *testing.T) {
 	if _, err := s.List(); wireCode(err) != CodeRateLimited {
 		t.Fatalf("want rate-limited, got %v", err)
 	}
-	other := NewSQLStore(NewClient(h.server.slotDialer(h.l, Caller{SID: "S-1-5-21-other"})))
+	other := NewSQLStore(NewClient(h.server.slotDialer(h.l, Caller{SID: "S-1-5-21-other", Session: 1})))
 	if _, err := other.List(); err != nil {
 		t.Fatalf("another account has its own count: %v", err)
 	}
@@ -763,7 +777,7 @@ func TestProtocolRefusals(t *testing.T) {
 	h := newHarness(t, nil)
 	call := func(req any) Response {
 		t.Helper()
-		c, err := h.server.slotDialer(h.l, Caller{SID: testSID}).Dial(context.Background())
+		c, err := h.server.slotDialer(h.l, Caller{SID: testSID, Session: 1}).Dial(context.Background())
 		if err != nil {
 			t.Fatal(err)
 		}

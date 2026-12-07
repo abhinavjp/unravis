@@ -17,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"api-audit-explorer/internal/querytext"
@@ -36,6 +37,10 @@ const (
 	DefaultPort           = 7788
 	DefaultBind           = "127.0.0.1" // decision A53: loopback until the owner opts in
 )
+
+// LiveKeepDays is what an owner sets on a host marked Live (decision D8); the default for every other host stays
+// DefaultKeepDays (7). The recorder has no Live flag: Live means `config set keep.days 30` and a keep.maxGB that holds it.
+const LiveKeepDays = 30
 
 // Limits on what blackbox.json may say. They bound the values from below too:
 // the limits can be lowered but never switched off.
@@ -162,6 +167,9 @@ const (
 	SQLProfileEverything = "everything"
 	SQLProfileDeep       = "deep"
 	maxSQLExtras         = 64
+	// maxSQLChecks and maxSQLHostCounters bound the per-item lists (sql.checks, sql.hostCounters).
+	maxSQLChecks       = 32
+	maxSQLHostCounters = 32
 )
 
 var sqlExtraRe = regexp.MustCompile(`^[a-z][A-Za-z0-9]{0,31}$`)
@@ -173,16 +181,28 @@ type SQLSettings struct {
 	Profile string `json:"profile,omitempty"`
 	// Extras are check ids added on top of the profile (a name that no check knows is ignored by the service).
 	Extras []string `json:"extras,omitempty"`
+	// Checks is the explicit list of extra check ids to run. When it is present (even empty) it REPLACES the profile's extras and
+	// sql.extras: the seven Standard checks stay on and nothing else runs but what is listed. Absent means the profile decides.
+	// omitzero keeps an empty list in the file, because "none ticked" is not the same as "not chosen".
+	Checks []string `json:"checks,omitzero"`
+	// HostCounters is the list of Windows SQL counters to read, by the field name of sqlHost.<field> (for example lockWaitsPerSec).
+	// Absent means all thirteen; present and empty means none (the same as collectors."sql.host".on = false). A name no counter has is ignored.
+	HostCounters []string `json:"hostCounters,omitzero"`
 	// QueryText is the opt-in text level: the SQL service also keeps the text of the heaviest statements, with literals and credentials
-	// removed (internal/querytext). It is honoured only when Profile is "deep"; Standard and Everything never keep query text.
+	// removed (internal/querytext). It is honoured when Profile is "deep", or on any base when the Heaviest queries check (qhash) is on.
 	QueryText bool `json:"queryText,omitempty"`
 	// QueryTextMaxChars caps one kept statement. 0 is the default (querytext.DefaultMaxChars).
 	QueryTextMaxChars int `json:"queryTextMaxChars,omitempty"`
 }
 
-// SQLQueryText says whether query text is kept and the size cap for one statement. Text is kept only for the "deep" profile with the flag set.
+// SQLQueryText says whether query text is kept and the size cap for one statement. Text is kept when the flag is set and either the
+// profile is "deep" or the Heaviest queries check (qhash) is on, whatever the base: the text sampler needs qhash, so a base without it
+// would show text as ticked and record nothing.
 func (c Config) SQLQueryText() (on bool, maxChars int) {
-	if c.SQL == nil || !c.SQL.QueryText || c.SQLProfileName() != SQLProfileDeep {
+	if c.SQL == nil || !c.SQL.QueryText {
+		return false, 0
+	}
+	if c.SQLProfileName() != SQLProfileDeep && !slices.Contains(c.SQLEffectiveExtras(), "qhash") {
 		return false, 0
 	}
 	if c.SQL.QueryTextMaxChars == 0 {
@@ -208,16 +228,30 @@ func (s SQLSettings) validate() error {
 	if s.QueryTextMaxChars != 0 && (s.QueryTextMaxChars < querytext.MinMaxChars || s.QueryTextMaxChars > querytext.MaxMaxChars) {
 		return invalidf(`"sql.queryTextMaxChars" must be 0 or between %d and %d`, querytext.MinMaxChars, querytext.MaxMaxChars)
 	}
-	if len(s.Extras) > maxSQLExtras {
-		return invalidf(`"sql.extras" holds at most %d names`, maxSQLExtras)
+	if err := validateSQLNames("sql.extras", s.Extras, maxSQLExtras); err != nil {
+		return err
+	}
+	if err := validateSQLNames("sql.checks", s.Checks, maxSQLChecks); err != nil {
+		return err
+	}
+	if s.Checks != nil && len(s.Extras) > 0 {
+		return invalidf(`"sql.checks" already replaces "sql.extras": set only one of them`)
+	}
+	return validateSQLNames("sql.hostCounters", s.HostCounters, maxSQLHostCounters)
+}
+
+// validateSQLNames checks one list of check ids or counter names: at most max, each a plain id, none twice.
+func validateSQLNames(key string, names []string, limit int) error {
+	if len(names) > limit {
+		return invalidf(`"%s" holds at most %d names`, key, limit)
 	}
 	seen := map[string]bool{}
-	for _, x := range s.Extras {
+	for _, x := range names {
 		if !sqlExtraRe.MatchString(x) {
-			return invalidf(`"sql.extras" names must be letters and numbers, starting with a lowercase letter`)
+			return invalidf(`"%s" names must be letters and numbers, starting with a lowercase letter`, key)
 		}
 		if seen[x] {
-			return invalidf(`"sql.extras" lists %q twice`, x)
+			return invalidf(`"%s" lists %q twice`, key, x)
 		}
 		seen[x] = true
 	}
@@ -259,6 +293,10 @@ type Config struct {
 	Mongo *MongoSettings `json:"mongo,omitempty"`
 	// AutoUpdate is left out of a new settings file: the defaults apply (install, every 30 minutes).
 	AutoUpdate *AutoUpdate `json:"autoUpdate,omitempty"`
+	// DiskDrives says which drives and shares the Disk space card watches (FID-22, diskdrives.go). Absent changes nothing: every
+	// fixed drive is still recorded in the samples and the card shows the recording drive. An older recorder refuses the key
+	// (CapDiskDrives says whether this one reads it). MinFreePercent always stays tied to the recording drive.
+	DiskDrives *DiskDrivesSettings `json:"diskDrives,omitempty"`
 }
 
 // DefaultLogPaths are the folders the logs catalogue looks in when blackbox.json
@@ -435,6 +473,11 @@ func (c Config) Validate() error {
 	}
 	if c.SQL != nil {
 		if err := c.SQL.validate(); err != nil {
+			return err
+		}
+	}
+	if c.DiskDrives != nil {
+		if err := c.DiskDrives.validate(RecordingLetter(c.Folder)); err != nil {
 			return err
 		}
 	}

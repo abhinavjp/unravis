@@ -1,0 +1,152 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { FactoryError } from '../lib/cli-util.mjs';
+import { BlockedAction, executeAction, HOUSEKEEPING, recoveryFor } from './lib/actions.mjs';
+import { classifyHub, classifySession, classifyTasks, iso } from './lib/classify.mjs';
+import { ATTEMPT_DELAYS, atomicWrite, escalation, readState, updateEpisodes, withWatchdogLock, writeLog } from './lib/episodes.mjs';
+import { buildPaths } from './lib/paths.mjs';
+import {
+  checkHub, dockerStatus, filetime, liveness, lookupWindows, readDesktop, readRegistry,
+  sessionActivity, taskBuckets, TASK_NAMES,
+} from './lib/signals.mjs';
+
+async function observe(paths, now, probes) {
+  const { sessions, invalid } = readRegistry(paths.claudeHome);
+  const desktop = readDesktop(paths.desktopRoot, now);
+  const buckets = taskBuckets(paths.tempRoot);
+  const candidates = sessions.filter((session) => session.pidDomain === paths.hostDomain).map((session) => session.pid);
+  const names = [probes.housekeeping, ...TASK_NAMES.slice(1)];
+  // One PowerShell process answers both lookups; a failed lookup yields null parts.
+  const [lookup, hub] = await Promise.all([
+    Promise.resolve().then(() => probes.lookupWindows([...new Set(candidates)], names)).catch(() => null),
+    checkHub(paths, now),
+  ]);
+  const starts = lookup?.starts instanceof Map ? lookup.starts : null;
+  const tasks = Array.isArray(lookup?.tasks) ? lookup.tasks : null;
+  const unknown = [];
+  const unknownKinds = new Set();
+  const deadPids = new Set();
+  const rows = new Map();
+  if (starts === null) { unknown.push('unknown: process start lookup failed'); unknownKinds.add('session'); }
+  if (tasks === null) { unknown.push('unknown: scheduled task lookup failed'); unknownKinds.add('task'); }
+  const docker = hub.status === 'unknown'
+    ? await Promise.resolve().then(() => probes.dockerStatus()).catch(() => 'unknown') : null;
+  if (hub.status === 'unknown') { unknown.push('unknown: local Runner Hub unreachable'); unknownKinds.add('job'); }
+  if (docker === 'unknown') unknown.push('unknown: fj-hub container lookup failed');
+  const jobs = hub.jobs.filter((job) => !job.stalled && job.deadline !== null);
+  for (const session of sessions) {
+    const metadata = desktop.get(session.sessionId);
+    // Without process starts a live local session cannot be told from a dead one: keep its episode untouched.
+    if (starts === null && session.pidDomain === paths.hostDomain && filetime(session.procStart)) continue;
+    const dead = liveness(session, starts ?? new Map(), paths.hostDomain);
+    if (dead) deadPids.add(session.pid);
+    const activity = dead ? null : sessionActivity(session, metadata, paths.claudeHome, buckets, now, paths.stallMinutes);
+    const row = classifySession({ session, desktop: metadata, dead, activity, jobs, now, stallMinutes: paths.stallMinutes });
+    const existing = rows.get(row.id);
+    if (!existing || (!dead && (existing.class === 'dead-record' ||
+        (row.activityAgeMinutes ?? Infinity) < (existing.activityAgeMinutes ?? Infinity)))) rows.set(row.id, row);
+  }
+  for (const row of classifyHub(hub, docker)) rows.set(row.id, row);
+  for (const row of classifyTasks((tasks ?? []).filter((task) => names.includes(task?.name)), now, probes.housekeeping)) {
+    rows.set(row.id, row);
+  }
+  return {
+    rows: [...rows.values()].sort((a, b) => a.id < b.id ? -1 : Number(a.id > b.id)),
+    hub: { status: hub.status, total: hub.total ?? null, docker }, unknown, unknownKinds, invalid, deadRecords: deadPids.size,
+  };
+}
+
+const writeJson = (file, value) => atomicWrite(file, JSON.stringify(value) + '\n');
+
+export async function runWatchdog(paths, options = {}) {
+  const started = performance.now();
+  const elapsed = () => Math.round(performance.now() - started);
+  const mode = paths.act ? 'act' : 'dry-run';
+  const now = paths.now();
+  const generatedAt = iso(now);
+  const base = { schema: 1, host: paths.hostDomain, generatedAt };
+  const probes = { lookupWindows, dockerStatus, housekeeping: HOUSEKEEPING, ...options };
+  // A manual dry-run never touches the state or escalation view of the scheduled --act run.
+  const suffix = paths.act ? '' : '.dryrun';
+  const stateFile = path.join(paths.stateDir, `watchdog${suffix}.json`);
+  fs.mkdirSync(paths.stateDir, { recursive: true });
+  const result = await withWatchdogLock(stateFile, async () => {
+    const { state: old, quarantined } = readState(stateFile);
+    const { rows, unknown, unknownKinds, deadRecords, invalid, hub } = await observe(paths, now, probes);
+    const { state, open } = updateEpisodes(old, rows, now, unknownKinds);
+    const unknownRuns = state.subjects.hub?.unknownRuns ?? 0;
+    const classifications = rows.filter((row) => row.class !== 'hub-unreachable' || unknownRuns >= 3);
+    const counts = {};
+    for (const row of classifications) counts[row.class] = (counts[row.class] ?? 0) + 1;
+    if (deadRecords) counts['dead-record'] = deadRecords;
+    const actions = [];
+    for (const { row, entry } of open) {
+      const action = recoveryFor(row, hub.docker);
+      if (!action || entry.attempts >= ATTEMPT_DELAYS.length || now < entry.nextAttemptAt) continue;
+      const name = action.flat().join(' ');
+      if (!paths.act) {
+        actions.push({ command: name, result: 'would run' });
+        continue;
+      }
+      entry.nextAttemptAt = now + ATTEMPT_DELAYS[entry.attempts++];
+      entry.lastAttemptAt = now;
+      entry.lastAttemptResult = `Attempted ${name}`;
+      await writeJson(stateFile, state);
+      let result = 'ran';
+      try {
+        await executeAction(action, options.execute, options.allow);
+      } catch (error) {
+        result = error instanceof BlockedAction ? 'blocked by allowlist' : 'failed';
+      }
+      entry.lastAttemptResult = `${name} ${result}`;
+      actions.push({ command: name, result });
+    }
+    const report = { ...base, open: escalation(open), deadRecords, unknown };
+    await writeJson(stateFile, state);
+    await writeJson(path.join(paths.stateDir, `escalation${suffix}.json`), report);
+    await writeLog(path.join(paths.stateDir, 'watchdog.log'), JSON.stringify({
+      at: generatedAt, mode, counts, open: open.length, actions, unknown,
+      ...(quarantined ? { stateReset: `${path.basename(stateFile)} was invalid; moved to ${path.basename(quarantined)}` } : {}),
+      elapsedMs: elapsed(),
+    }));
+    return { ...report, mode, classifications, counts, invalidRegistry: invalid, ...(quarantined ? { stateReset: true } : {}), hub: { ...hub, unknownRuns }, actions, elapsedMs: elapsed() };
+  });
+  return result ?? {
+    ...base, mode, skipped: 'locked', classifications: [], counts: {}, open: [], actions: [], elapsedMs: elapsed(),
+  };
+}
+
+export async function main(args, { env, clock, print = console.log, table = console.table, ...options } = {}) {
+  const started = performance.now();
+  const paths = buildPaths(args, env, clock);
+  let result;
+  try {
+    result = await runWatchdog(paths, options);
+  } catch (error) {
+    if (error instanceof FactoryError) throw error;
+    result = { error: 'Watchdog could not complete the run', elapsedMs: Math.round(performance.now() - started) };
+  }
+  if (paths.json) print(JSON.stringify(result));
+  else if (result.error) print(`${result.error} | ${result.elapsedMs} ms`);
+  else {
+    table(result.classifications.map(({ subject, class: classification, activityAgeMinutes, reason }) => ({
+      subject: subject.sessionId ?? subject.name ?? subject.id, class: classification, activityAgeMinutes, reason,
+    })));
+    print(`${result.mode} | ${result.skipped ?? `${result.classifications.length} subjects, ${result.open.length} open, ${result.invalidRegistry} invalid registry files`} | ${result.elapsedMs} ms`);
+    for (const action of result.actions) print(`${action.result} | ${action.command}`);
+  }
+  return result;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  // A hung probe must not hold the lock: the run ends itself after 150 s (the task also has a 5 minute limit).
+  setTimeout(() => { console.error('Watchdog exceeded 150 s and stopped'); process.exit(1); }, 150_000).unref();
+  try {
+    const result = await main(process.argv.slice(2));
+    if (result.error) process.exitCode = 1;
+  } catch (error) {
+    console.error(error instanceof FactoryError ? error.message : 'Watchdog could not complete the run');
+    process.exitCode = error instanceof FactoryError ? 2 : 1;
+  }
+}

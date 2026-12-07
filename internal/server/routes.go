@@ -123,6 +123,10 @@ var routes = []route{
 		http.MethodGet:  func(h *handler, w http.ResponseWriter, _ *http.Request, _ string) { h.listSQLConnections(w) },
 		http.MethodPost: func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.saveSQLConnection(w, r) },
 	}},
+	{pattern: "/api/redis-connections", match: exactPath("/api/redis-connections"), methods: map[string]routeFunc{
+		http.MethodGet:  func(h *handler, w http.ResponseWriter, _ *http.Request, _ string) { h.listRedisConnections(w) },
+		http.MethodPost: func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.saveRedisConnection(w, r) },
+	}},
 	{pattern: "/api/sql-connections/test", match: exactPath("/api/sql-connections/test"), methods: post((*handler).testSQLConnection)},
 	{pattern: "/api/sql-connections/access", match: exactPath("/api/sql-connections/access"), methods: post((*handler).accessSQLConnection)},
 	{pattern: "/api/keeper/status", match: exactPath("/api/keeper/status"), methods: get((*handler).keeperStatus)},
@@ -169,6 +173,9 @@ var routes = []route{
 	{pattern: "/api/sql-connections/{id}", match: prefixPath("/api/sql-connections/"), methods: map[string]routeFunc{
 		http.MethodDelete: func(h *handler, w http.ResponseWriter, _ *http.Request, id string) { h.deleteSQLConnection(w, id) },
 	}},
+	{pattern: "/api/redis-connections/{id}", match: prefixPath("/api/redis-connections/"), methods: map[string]routeFunc{
+		http.MethodDelete: func(h *handler, w http.ResponseWriter, _ *http.Request, id string) { h.deleteRedisConnection(w, id) },
+	}},
 	{pattern: "/api/connections/remember", match: exactPath("/api/connections/remember"), methods: post((*handler).rememberConnection)},
 	{pattern: "/api/connections/test", match: exactPath("/api/connections/test"), methods: post((*handler).testConnection)},
 	{pattern: "/api/probe/reachable", match: exactPath("/api/probe/reachable"), methods: post((*handler).probeReachable)},
@@ -198,6 +205,8 @@ var routes = []route{
 		http.MethodGet:  func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.sources(w, r) },
 		http.MethodPost: func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.addSource(w, r) },
 	}},
+	// Before the {id} routes below: "import-list" is a reserved source name, so it is never a source id (audit.ValidateSourceID).
+	{pattern: "/api/sources/import-list", match: exactPath("/api/sources/import-list"), methods: post((*handler).importSourceList)},
 	{pattern: "/api/sources/{id}/schema", match: sourceSubpath("/schema"), methods: map[string]routeFunc{
 		http.MethodGet: func(h *handler, w http.ResponseWriter, r *http.Request, id string) { h.schema(w, r, id) },
 	}},

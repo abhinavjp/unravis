@@ -688,7 +688,7 @@ func (p *simPC) SetupSQL(ctx context.Context, loginFile, loginSHA string, window
 	}
 	out := blackbox.SQLSetupOutcome{Installed: !p.sqlInstalled, LoginSaved: !windows, Started: enable}
 	if windows {
-		out.GrantScript = "-- Run in SSMS as an admin. The Blackbox never runs this for you.\nCREATE LOGIN [NT SERVICE\\UnravisBlackboxSql] FROM WINDOWS WITH DEFAULT_DATABASE=master;\nGRANT VIEW SERVER PERFORMANCE STATE TO [NT SERVICE\\UnravisBlackboxSql];\n"
+		out.GrantScript = blackbox.SQLGrantScript + "\n"
 	}
 	p.sqlInstalled = true
 	p.sqlRunning = enable

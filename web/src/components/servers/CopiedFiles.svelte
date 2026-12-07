@@ -7,6 +7,7 @@
 
   let { flow }: { flow: ServersFlow } = $props();
   const groups = $derived(flow.copiedGroups);
+  const anyReused = $derived(groups.some((g) => g.files.some((f) => f.reused)));
   let dialog = $state<HTMLDialogElement>();
   let saving = $state('');
   let problem = $state('');
@@ -23,11 +24,13 @@
   <button type="button" class="secondary-button" aria-haspopup="dialog" onclick={() => { problem = ''; dialog?.showModal(); }}>{T.copyReview}</button>
 {/if}
 <CopyDialog title={T.copyReviewTitle} bind:dialog>
+  {#if anyReused}<p class="sv-note">{T.copyReviewNote}</p>{/if}
   {#each groups as { target, job, files } (target.key)}
     <h3>{target.label} <small class="sv-sub">{target.machine}</small></h3>
     <ul>
       {#each files as file (file.name)}
         <li><b class="sv-mono">{file.name}</b><span class="sv-sub">{formatBytes(file.outBytes)}</span>
+          <span class="sv-sub">{file.reused ? T.copyReusedLabel : T.copyCopiedLabel}</span>
           {#if target.pullKind !== 'blackbox'}
             <button type="button" class="quiet-button" disabled={!!saving} onclick={() => save(job.server, job.id, file.outName)}>
               {saving === job.id + '/' + file.outName ? T.landDownloading : T.landDownload}

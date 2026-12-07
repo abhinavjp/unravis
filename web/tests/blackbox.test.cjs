@@ -235,7 +235,8 @@ test('copy says so when the key is not given or the clipboard refuses, and never
 
 test('the read key row is on this PC only, masked, and the key stays in the component and goes nowhere else', () => {
   const panel = read('src/components/BlackboxPanel.svelte');
-  assert.match(panel, /item\.thisPc\s*&&\s*item\.kind\s*===\s*'url'\s*&&\s*item\.hasKey\}\s*\{#key\s+item\.id\}\s*<ReadKey\s+\{item\}\s*\/>/);
+  assert.match(panel, /item\.thisPc\s*&&\s*item\.kind\s*===\s*'url'\s*&&\s*item\.hasKey\}<button[^\n]+openTool\(item, 'read-key'\)/);
+  assert.match(panel, /\{:else if view\.tool === 'read-key'\}\s*<ReadKey\s+\{item\}\s*\/>/);
   const row = read('src/components/BlackboxReadKey.svelte');
   assert.match(row, /blackboxApi\.revealKey\(item\.id\)/);
   assert.match(row, /onDestroy\(letGo\)/);
@@ -277,6 +278,8 @@ test('TSK-18: the panel opens the Place pop-up over the drawer from both Place b
   assert.equal((panel.match(/onclick=\{\(\) => \{ placeOpen = true; \}\}/g) ?? []).length, 2, 'the status and list Place buttons');
   assert.match(panel, /\{#if placeOpen\}\s*<PlaceWizard \{thisPc\} canPack=\{list\?\.canPack \?\? false\} open=\{placeOpen\}/);
   assert.match(panel, /onLeave=\{\(\) => \{ placeOpen = false; \}\}/);
-  assert.match(panel, /onPlaced=\{async \(\) => \{ await load\(\); placeOpen = false; await show\(\{ kind: 'list' \}\); \}\}/);
+  // BBFLOW-12: placing still ends on the list, unless the owner pressed "Open the MongoDB card" in the result.
+  assert.match(panel, /onPlaced=\{async \(entry, opts\) => \{\s*await load\(\); placeOpen = false;/);
+  assert.match(panel, /else await show\(\{ kind: 'list' \}\);/);
   assert.equal(fs.existsSync(path.join(root, 'src/components/BlackboxWizard.svelte')), false, 'the drawer wizard file is deleted');
 });

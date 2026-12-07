@@ -29,3 +29,16 @@ func (c *Client) HandoverSecret(ctx context.Context, kind, user, password string
 func (c *Client) RevokeSecretHandover(ctx context.Context, id string) error {
 	return native(c.Call(ctx, OpSecretHandoverRevoke, HandoverArgs{ID: id}, nil), kindSecret)
 }
+
+// HandoverSaved has the keeper keep the stored sign-in of a saved MongoDB link for the Blackbox helper, which fetches it once over the
+// keeper's pipe (the secret take operation). The password never reaches this process. End the set-up with RevokeSecretHandover.
+func (s *MongoStore) HandoverSaved(ctx context.Context, id string) (SecretHandover, error) {
+	var out HandoverTicket
+	if err := s.c.Call(ctx, OpMongoHandover, IDArgs{ID: id}, &out); err != nil {
+		return SecretHandover{}, native(err, kindMongo)
+	}
+	if out.ID == "" {
+		return SecretHandover{}, &WireError{Code: CodeInternal, Message: "The key keeper's answer was not understood."}
+	}
+	return SecretHandover{ID: out.ID, Pipe: s.c.pipeName()}, nil
+}

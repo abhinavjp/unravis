@@ -1,5 +1,7 @@
 import type { PageState, SettingsProblem, TargetsProblem } from '../blackbox';
 import type { LintEntry } from './copylint';
+import { NAME_COPY } from './blackboxNameCopy';
+import { CHK_TEXT } from './blackboxCheckCopy';
 
 /**
  * Every word of the Blackbox panel. Plain sentences: say what happened, then what to do. The state labels and the
@@ -81,7 +83,7 @@ export const BB_TEXT = {
   noRecordingYet: 'No recording yet.',
   noGaps: 'none',
   openStatus: 'Open status',
-  check: 'Check again',
+  check: CHK_TEXT.again,
   checking: 'Checking.',
   back: 'Back to the list',
 
@@ -100,14 +102,14 @@ export const BB_TEXT = {
   servicesStepsLate: 'On the server, open Services (services.msc). Find UnravisBlackbox. Choose Restart. Wait one minute. The state here changes to Running.',
   servicesSteps: 'On the server, open Services (services.msc). Find UnravisBlackbox. Choose Start, or Restart if it is late. Wait one minute. The state here changes to Running.',
   servicesTitle: 'Steps for the server',
-  anotherServer: 'This Blackbox is on another server, so Unravis only reads it. It does not offer Start, Stop or Snapshot for it. The steps for the server, if it needs any, are below.',
+  anotherServer: 'This Blackbox is on another server, so Unravis only reads it. There is no Start, Stop or Snapshot. Any steps for the server are below.',
   unreachableUrl: 'Check that the server is on. Check that Listens on is the server address, not 127.0.0.1. Check that the port is open to this PC. Then check again.',
   unreachableShare: 'Check the server name, the share name and that the account Unravis runs as may read the share, then check again.',
   stoppedThisPc: 'Press Start. The recordings are kept.',
   stoppedRemote: 'Start it from Services on that server. Unravis does not start another server.',
   failHeadline: 'Cannot reach this Blackbox',
-  readKeyNote: 'You typed the read key when you added this Blackbox. It is saved here, sealed with Windows data protection, and never shown again. If the server makes a new key, press "Type a new read key".',
-  readKeyNoteThisPc: 'Unravis made the read key when it installed this Blackbox and sealed it on this PC at once. It is shown only here, only when you press Show or Copy, and never put in a case file.',
+  readKeyNote: 'You typed the read key when you added this Blackbox. It is saved here, sealed, and never shown again. For a new key, press "Type a new read key".',
+  readKeyNoteThisPc: 'Unravis made the read key and sealed it on this PC. It shows only when you press Show or Copy, and never goes in a case file.',
   keyTitle: 'Read key',
   keyHereOnly: 'Shown here only for a Blackbox that is on this PC.',
   keyShow: 'Show',
@@ -158,9 +160,9 @@ export const BB_TEXT = {
   adminNote: 'Windows asks for administrator approval for service changes. If you choose No in that prompt, nothing changes.',
 
   applyTitle: 'Apply settings',
-  applyIntro: 'These are the settings the service on this PC runs with now. Change what you need. Apply writes them and restarts the service. Recording pauses for a moment.',
+  applyIntro: 'These are the settings the service runs with now. Apply saves your changes and restarts it. Recording pauses for a moment.',
   lockedField: 'Fixed after install. Remove it and place it again to change it.',
-  applyLocked: 'Unravis finds the Blackbox by its port and address, so they cannot be changed here. To use others, remove it and place it again.',
+  applyLocked: 'The address and port are fixed. Unravis finds the Blackbox by them.',
   applyChangedLabels: {
     interval: 'Interval', processes: 'Process list', logs: 'IIS log catalogue', copyLogs: 'Log copies in a snapshot', targets: 'Watched sites and services',
     keepDays: 'Keep days', maxGB: 'Size limit', minFreePercent: 'Free disk', folder: 'Folder', logPaths: 'Log folders'
@@ -197,9 +199,9 @@ export const BB_TEXT = {
     return parts.length ? parts.join('. ') : 'none';
   },
   // Under the facts, only when there are gaps: what a gap is, what it does to a case and what to do about it.
-  gapsHelp: 'A gap is a stretch of time in which the recorder wrote no readings. The recordings that exist are not changed by it. A case never counts the missing minutes as zero. A gap of 2 minutes or less only warns. For a longer gap, the case says "Cannot test yet" for its minutes. A gap in the past needs no fix. Check that the service is running only if the last sample is old or the gaps keep growing.',
+  gapsHelp: 'A gap is a stretch of time with no readings. A case never counts the missing minutes as zero. A gap of 2 minutes or less only warns. For a longer gap, the case says "Cannot test yet" for its minutes. A gap in the past needs no fix. Check the service only if the last sample is old or gaps keep growing.',
   // Under the facts, when a recording file could not be read to the end: what it costs and what to do.
-  unreadHelp: 'Press "Check again". A recording file that still cannot be read to the end counts as missing, so its minutes say "Cannot test yet" in a case. If it stays, check that the folder or share can still be reached and that nothing else is holding the file.',
+  unreadHelp: 'Press "Check again". A file that still cannot be read to the end counts as missing, so a case says "Cannot test yet" for its minutes. If it stays, check that the folder or share is reachable and no other program holds the file.',
   goneFromList: 'That Blackbox is not in the list any more. It may have been removed in another window.',
 
   /* wizard */
@@ -227,12 +229,12 @@ export const BB_TEXT = {
   popBusy: 'Please let the current action finish first.',
 
   nameHeading: 'Name it',
-  nameLabel: 'Name',
+  nameLabel: NAME_COPY.label,
   nameHelp: 'Used in file names, for example unravis-blackbox-sql-prod-01.zip. Letters, numbers and dashes. Keep it the same as the server name so cases find it easily.',
   nameProblems: {
-    empty: 'Type a name.',
-    long: 'Use 63 characters or fewer.',
-    chars: 'Use letters, numbers and dashes only, starting with a letter or number.'
+    empty: NAME_COPY.empty,
+    long: NAME_COPY.long,
+    chars: NAME_COPY.chars
   } as Record<string, string>,
 
   whereHeading: 'Where should it run?',
@@ -403,8 +405,8 @@ export const BB_TEXT = {
   addWhere: 'Where is it?',
   addPlace: 'Folder, network share, or address and port',
   addPlaceHelp: 'A folder such as D:\\UnravisBlackbox, a share such as \\\\web-c\\UnravisBlackbox, or an address such as http://web-a:7788. Unravis reads it as the account it runs as, which needs read access only. It does not scan the network.',
-  addName: 'Name (optional)',
-  addNameHelp: 'Leave it empty to use the name the Blackbox gives itself.',
+  addName: NAME_COPY.label,
+  addNameHelp: NAME_COPY.optionalNote + ' ' + NAME_COPY.hint,
   addKey: 'Read key (for an address)',
   addKeyHelp: 'Made at install and shown once on that Blackbox. It is saved sealed on this PC with Windows data protection, never shown again, and never put in a case file.',
   addKeyShow: 'Show what I type',
@@ -474,7 +476,7 @@ export const BB_TEXT = {
 
   /* use in a case (wireframe 35) */
   caseUseTitle: 'Use in a case',
-  caseUseIntro: 'A case can take its host readings for Step 9 from one Blackbox. The case keeps only the name, never the address, the folder or the read key.',
+  caseUseIntro: 'A case reads one Blackbox for Step 9. The case keeps only the name, never the address, the folder or the read key.',
   caseUseNoCase: 'Open a case first. Then this Blackbox can be used in it.',
   caseUseNotPlaced: 'This Blackbox is not placed yet, so a case cannot use it.',
   caseUseNotReadable: 'This Blackbox cannot be read right now, so a case cannot use it yet. Fix that first, then use it here.',
@@ -483,7 +485,7 @@ export const BB_TEXT = {
   caseUseStop: 'Stop using it in this case',
   caseUseChecking: 'Looking at the case.',
   caseUseOn: 'This case uses this Blackbox for Step 9.',
-  caseUseOther: (name: string) => 'This case already uses ' + name + '. A case reads one Blackbox. Stop using that one first.',
+  caseUseOther: (name: string) => 'This case already reads ' + name + '. A case reads one Blackbox. Stop using that one first.',
   caseUseAdded: 'Added. Step 9 reads this Blackbox the next time the case is investigated.',
   caseUseRemoved: 'Removed from this case. The Blackbox and its recordings are as they were.',
   caseUseNext: 'Try again. If it fails again, close and reopen this page.',

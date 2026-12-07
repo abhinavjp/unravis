@@ -3,23 +3,37 @@
 # See docs/ci/LOCAL-PIPELINE.md.
 jobs:
   fast-gate.yml:
+    ci-tools:
+      fail-fast: quick CI and PR-body checks must pass before spending the rest of the run
+      first: true
+    go-cover:
+      # A report only (BL-451): the fast-build gate does not wait for it, so a failure here must not fail the local fast-build either.
+      advisory: the fast-build gate job does not wait for go-cover (fast-gate.yml)
     lint:
+      # GitHub's fast-build gate does not wait for lint (its needs list leaves it out on purpose: advisory), so a lint failure must not make the local fast-build fail.
+      # The job still shows its own result (local/lint).
+      advisory: the fast-build gate job does not wait for lint (fast-gate.yml)
       step-env:
         # The GitHub runner is Linux, so lint sees the Linux build. On a Windows PC, lint the same
         # build (only for this step: the install step above must build a binary that runs here).
         "Go - lint (only code changed since develop)":
           GOOS: linux
     go-tests:
-      # The Go tests start the desktop app (cmd/audit-explorer: ten concurrent starts, a killed owner, the shutdown rpc). It owns a
-      # per-user first-instance name, so the same tests in two jobs at once (two runs, or two jobs of one run) make the second
-      # one fail. Only the step that runs them takes turns; the job's other steps run side by side.
-      step-exclusive:
-        "Go - tests of the affected packages (Linux, compared with the baseline)": desktop-first-instance
+      # The lock is now taken inside the step for desktop packages only (go-test-run.mjs).
+      # All four matrix legs retain this step name for the window watcher.
       # A test must never open a real window (the "Unravis test" box, 2026-11-26). The watcher records any window a *.test.exe opens
       # while the step runs and closes it; the step fails when it saw one. It does nothing where there is no PowerShell.
       step-watch:
         "Go - tests of the affected packages (Linux, compared with the baseline)": powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/ci/watch-test-windows.ps1 -Log "{log}" -StopFile "{stop}"
+    go-tests-windows:
+      # Match ci.yml's Windows shards: go-test-run takes the desktop lock only for desktop packages.
+      # A job/step lock here would nest that lock and deadlock; ordinary packages can run in parallel.
+      step-watch:
+        "Go - tests of the affected packages (Windows)": powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/ci/watch-test-windows.ps1 -Log "{log}" -StopFile "{stop}"
   ci.yml:
+    changes:
+      fail-fast: quick change planning must succeed before dependent work starts
+      first: true
     desktop-sidecar:
       # The sidecar tests start the desktop app, which owns a per-user first-instance name (a mutex). Two copies on one PC
       # fight over it (the two matrix legs, or two runs the agent has going, or the app the owner has open): the loser
@@ -30,12 +44,12 @@ jobs:
         "Pipe server tests (BL-301)": powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/ci/watch-test-windows.ps1 -Log "{log}" -StopFile "{stop}"
         "Locator tests (BL-302)": powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/ci/watch-test-windows.ps1 -Log "{log}" -StopFile "{stop}"
         "Shutdown RPC tests (BL-303)": powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/ci/watch-test-windows.ps1 -Log "{log}" -StopFile "{stop}"
+    # Compare/regeneration stays with the sole exe build; package-checks needs no overrides.
     package:
       step-watch:
         "Go - build and root test with the tauri_sidecar tag": powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/ci/watch-test-windows.ps1 -Log "{log}" -StopFile "{stop}"
     go-tests:
-      step-exclusive:
-        "Go - tests (shard ${{ matrix.shard }} of 4)": desktop-first-instance
+      # The lock is now taken inside the step for desktop packages only (go-test-run.mjs).
       step-watch:
         "Go - tests (shard ${{ matrix.shard }} of 4)": powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/ci/watch-test-windows.ps1 -Log "{log}" -StopFile "{stop}"
     linux-lint:
@@ -45,7 +59,18 @@ jobs:
         "Go - lint (only code changed since the base branch or the previous head)":
           GOOS: linux
     linux-tests:
-      step-exclusive:
-        "Go - tests (shard ${{ matrix.shard }} of 4, compared with the baseline)": desktop-first-instance
-      step-watch:
-        "Go - tests (shard ${{ matrix.shard }} of 4, compared with the baseline)": powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/ci/watch-test-windows.ps1 -Log "{log}" -StopFile "{stop}"
+      # The real Linux leg (BL-889): this step runs in an Ubuntu container, so a test that only fails on Linux fails here too. It does not
+      # start the desktop app on this PC, so it needs neither the first-instance lock nor the window watcher.
+      step-docker:
+        "Go - tests (shard ${{ matrix.shard }} of 4, compared with the baseline)":
+          image: localci-linux:go1.27.4
+          build: tools/ci/linux-leg
+        # The comparison reads the platform it runs on to pick its baseline (Windows or Linux known failures), so it runs in the container too.
+        "Go - compare failures with the baseline":
+          image: localci-linux:go1.27.4
+    go-race:
+      # The race run is Linux CI too (CGO and the race detector need a Linux toolchain; the host run failed here and passed on GitHub).
+      step-docker:
+        "Go - race detector (shard ${{ matrix.shard }} of 4, compared with the baselines)":
+          image: localci-linux:go1.27.4
+          build: tools/ci/linux-leg

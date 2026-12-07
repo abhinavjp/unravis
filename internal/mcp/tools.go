@@ -330,6 +330,44 @@ func (b *Bridge) call(ctx context.Context, name string, raw json.RawMessage) (an
 		return b.blackboxSeries(ctx, raw)
 	case "blackbox_get_events":
 		return b.blackboxEvents(ctx, raw)
+	case "blackbox_get_coverage":
+		return b.blackboxCoverage(ctx, raw)
+	case "blackbox_list_items":
+		return b.blackboxListItems(ctx, raw)
+	case "blackbox_get_record":
+		return b.blackboxGetRecord(ctx, raw)
+	case "blackbox_set_record":
+		return b.blackboxSetRecord(ctx, raw)
+	case "blackbox_get_disks":
+		return b.blackboxGetDisks(ctx, raw)
+	case "blackbox_plan_disks":
+		return b.blackboxPlanDisks(ctx, raw)
+	case "blackbox_check_connection":
+		return b.blackboxCheckConnection(ctx, raw)
+	case "connections_list":
+		return b.connectionsList(ctx, raw)
+	case "connections_forget":
+		return b.connectionsForget(ctx, raw)
+	case "blackbox_get_fix_script":
+		return b.blackboxGetFixScript(ctx, raw)
+	case "servers_list":
+		return b.serversList(ctx, raw)
+	case "servers_browse":
+		return b.serversBrowse(ctx, raw)
+	case "servers_plan":
+		return b.serversPlan(ctx, raw)
+	case "cases_list":
+		return b.casesList(ctx, raw)
+	case "cases_show":
+		return b.casesShow(ctx, raw)
+	case "ops_blackbox":
+		return b.opsBlackbox(ctx, raw)
+	case "ops_coverage":
+		return b.opsCoverage(ctx, raw)
+	case "ops_case":
+		return b.opsCase(ctx, raw)
+	case "ops_audit":
+		return b.opsAudit(ctx, raw)
 	default:
 		return nil, coded(CodeInternal, "unknown tool; only the advertised read-only audit tools are available")
 	}

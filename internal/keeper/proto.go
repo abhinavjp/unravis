@@ -75,6 +75,11 @@ const (
 	OpSQLLane     = "sql.lane"
 	OpSQLImport   = "sql.import"
 
+	OpRedisList     = "redis.list"
+	OpRedisDescribe = "redis.describe"
+	OpRedisSave     = "redis.save"
+	OpRedisDelete   = "redis.delete"
+
 	// The Blackbox SQL set-up hand-over: mint (the person's Unravis), take (the elevated set-up helper), revoke (the person's Unravis,
 	// when the set-up ends).
 	OpSQLHandover       = "sql.handover"
@@ -85,6 +90,7 @@ const (
 	OpSecretHandover       = "secret.handover"
 	OpSecretHandoverTake   = keeperwire.OpSecretHandoverTake
 	OpSecretHandoverRevoke = "secret.handover.revoke"
+	OpMongoHandover        = "mongo.handover"
 
 	OpMongoList     = "mongo.list"
 	OpMongoDescribe = "mongo.describe"
@@ -93,6 +99,13 @@ const (
 	OpMongoTest     = "mongo.test"
 	OpMongoHealth   = "mongo.health"
 	OpMongoLane     = "mongo.lane"
+
+	// The AI-readable policy of the ops reader (OPS-R4b). Not on the SYSTEM allow-list.
+	OpOpsMark   = "ops.mark"
+	OpOpsUnmark = "ops.unmark"
+	OpOpsMarks  = "ops.marks"
+	// OpOpsRead is the one typed read the ops reader may ask, also as SYSTEM (OPS-R4b-2). It has no seat and its own class.
+	OpOpsRead       = "ops.read"
 	OpMongoImport   = "mongo.import"
 	OpMongoSetAside = "mongo.setaside"
 

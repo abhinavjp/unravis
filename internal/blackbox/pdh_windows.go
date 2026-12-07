@@ -5,6 +5,7 @@ package blackbox
 import (
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"unsafe"
 
@@ -167,6 +168,18 @@ type PDHSource struct {
 	counters  []pdhCounter
 	wildcards []string // original patterns, kept for RefreshInstances
 	closed    bool
+	// emptyOK: a wildcard with no instance is a normal state, not a failure
+	// (tolerant-wild opens only); RefreshInstances then treats it as zero instances.
+	emptyOK bool
+
+	// Scope (NewPDHSourceScoped): identity counters stay machine-wide, every other
+	// wildcard counter exists only for the instances in inScope. cache keeps every
+	// expanded English path -> localized path of the last expansion, so changing
+	// the scope adds handles without expanding the wildcards again.
+	scoped  map[string]bool // identity counter names; nil: not scoped
+	scopeOn bool
+	inScope map[string]bool
+	cache   map[string]string
 }
 
 var _ CounterSource = (*PDHSource)(nil)
@@ -187,7 +200,7 @@ type pdhOpenMode int
 const (
 	pdhStrict         pdhOpenMode = iota // any add or expand failure fails the source
 	pdhTolerantPlain                     // a missing plain counter is left out
-	pdhTolerantAbsent                    // also a wildcard whose whole object is missing
+	pdhTolerantAbsent                    // also a wildcard whose whole object is missing, or has no instance yet
 )
 
 // NewPDHSourceTolerant is NewPDHSource for groups made of independent machine
@@ -204,15 +217,125 @@ func NewPDHSourceTolerant(paths []string) (*PDHSource, error) {
 // "no such object" or "no such counter"), so one missing counter object never
 // removes the objects that do exist (for example .NET CLR Exceptions missing
 // while .NET CLR Memory is there). A wildcard that fails for any other reason
-// (a real PDH failure, an over-size expansion, an object with no instances)
-// still fails the source, so a real defect stays visible.
+// (a real PDH failure, an over-size expansion) still fails the source, so a real
+// defect stays visible. A wildcard whose object exists but has no instance yet
+// is NOT a failure here: the fixed counters of the same source stay readable,
+// the wildcard is remembered and RefreshInstances adds the instances when they
+// appear (an empty wildcard also never fails a later refresh). Strict and
+// plain-tolerant sources keep failing on it.
 func NewPDHSourceTolerantWild(paths []string) (*PDHSource, error) {
 	return newPDHSource(paths, pdhTolerantAbsent)
 }
 
+// NewPDHSourceScoped is NewPDHSource for the per-process groups: the identity
+// counters (for example ID Process, Elapsed Time) are added for every instance,
+// every other wildcard counter only for the instances later named by
+// SetMetricInstances (none at first). PDH then formats the metric counters of
+// the chosen processes only, not of every process on the host.
+func NewPDHSourceScoped(paths []string, identity []string) (*PDHSource, error) {
+	return newPDHSourceScope(paths, pdhStrict, identity)
+}
+
 func newPDHSource(paths []string, mode pdhOpenMode) (*PDHSource, error) {
+	return newPDHSourceScope(paths, mode, nil)
+}
+
+// pdhCounterOf returns the instance and counter name of a one-instance path.
+func pdhCounterOf(path string) (inst, counter string, ok bool) {
+	inst, ok = pdhInstanceSection(path)
+	if !ok {
+		return "", "", false
+	}
+	i := strings.IndexByte(path, '(')
+	end := strings.Index(path[i+1:], `)\`)
+	return inst, path[i+1+end+2:], true
+}
+
+// wanted reports whether a wildcard counter gets a handle under the current scope.
+func (p *PDHSource) wanted(english string) bool {
+	if !p.scopeOn {
+		return true
+	}
+	inst, counter, ok := pdhCounterOf(english)
+	return !ok || p.scoped[counter] || p.inScope[inst]
+}
+
+// Scoped reports whether the source reads metric counters for chosen instances only.
+func (p *PDHSource) Scoped() bool { return p.scopeOn }
+
+// SetScoped turns the scope on (no metric instance) or off (every instance, as
+// an ordinary source). It only flips the rule; RefreshInstances applies it.
+func (p *PDHSource) SetScoped(on bool) {
+	if p.scoped == nil {
+		return
+	}
+	p.scopeOn = on
+	p.inScope = map[string]bool{}
+}
+
+// SetMetricInstances makes the metric counters exist for exactly these instances
+// (handles of instances that stay are kept, so their PDH baseline stays). It uses
+// the last expansion, so no wildcard is expanded again; an instance missing from
+// it is an error (the caller falls back to the all-instance read). It reports
+// whether any handle was added or removed; new handles are primed with one collect.
+func (p *PDHSource) SetMetricInstances(set map[string]bool) (bool, error) {
+	if p.closed {
+		return false, errors.New("PDH query closed")
+	}
+	if !p.scopeOn {
+		return false, errors.New("PDH source is not scoped")
+	}
+	p.inScope = make(map[string]bool, len(set))
+	for k := range set {
+		p.inScope[k] = true
+	}
+	kept := make([]pdhCounter, 0, len(p.counters))
+	present := make(map[string]bool, len(p.counters))
+	changed := false
+	for _, c := range p.counters {
+		if c.wildcard && !p.wanted(c.path) {
+			pdhRemoveCall(c.handle)
+			changed = true
+			continue
+		}
+		kept = append(kept, c)
+		present[c.path] = true
+	}
+	p.counters = kept
+	var add []string
+	for ep := range p.cache {
+		if p.wanted(ep) && !present[ep] {
+			add = append(add, ep)
+		}
+	}
+	sort.Strings(add)
+	if err := p.roomFor(len(add)); err != nil {
+		return changed, err
+	}
+	for _, ep := range add {
+		if err := p.addLocalized(p.cache[ep], ep); err != nil {
+			return true, err
+		}
+		changed = true
+	}
+	if changed {
+		pdhCollectCall(p.query) // prime only the newly added counters
+	}
+	return changed, nil
+}
+
+func newPDHSourceScope(paths []string, mode pdhOpenMode, identity []string) (*PDHSource, error) {
 	tolerant := mode != pdhStrict
-	p := &PDHSource{}
+	p := &PDHSource{emptyOK: mode == pdhTolerantAbsent}
+	if identity != nil {
+		p.scoped = make(map[string]bool, len(identity))
+		for _, c := range identity {
+			p.scoped[c] = true
+		}
+		p.scopeOn = true
+		p.inScope = map[string]bool{}
+		p.cache = map[string]string{}
+	}
 	if err := pdh.Load(); err != nil {
 		return nil, err
 	}
@@ -254,10 +377,28 @@ func newPDHSource(paths []string, mode pdhOpenMode) (*PDHSource, error) {
 				addMissing++
 				continue
 			}
+			if p.emptyOK && errors.Is(err, errPDHNoInstances) {
+				// The object exists but has no instance yet: keep the pattern for a
+				// refresh, keep the fixed counters. Counted as a failure that is not
+				// absent, so an all-empty source is never reported as "missing".
+				p.wildcards = append(p.wildcards, path)
+				addFailed++
+				continue
+			}
 			p.Close()
 			return nil, err
 		}
 		p.wildcards = append(p.wildcards, path)
+		if p.scoped != nil {
+			keep := expanded[:0:0]
+			for _, e := range expanded {
+				p.cache[e.english] = e.localized
+				if p.wanted(e.english) {
+					keep = append(keep, e)
+				}
+			}
+			expanded = keep
+		}
 		if err := p.roomFor(len(expanded)); err != nil {
 			p.Close()
 			return nil, err
@@ -438,11 +579,14 @@ func expandWildCard(path string) ([]string, error) {
 	}
 	var n uint32
 	r := pdhExpandCall(cp, nil, &n)
+	if pdhNoInstanceStatus(uint32(r)) {
+		return nil, fmt.Errorf("PdhExpandWildCardPath %q: no instances: %w", path, errPDHNoInstances)
+	}
 	if r != 0 && r != pdhMoreData {
 		return nil, fmt.Errorf("PdhExpandWildCardPath %q: 0x%x", path, r)
 	}
 	if n == 0 {
-		return nil, fmt.Errorf("PdhExpandWildCardPath %q: no instances", path)
+		return nil, fmt.Errorf("PdhExpandWildCardPath %q: no instances: %w", path, errPDHNoInstances)
 	}
 	if n > pdhMaxExpandChars {
 		return nil, errPDHExpandTooLarge
@@ -465,7 +609,7 @@ func expandWildCard(path string) ([]string, error) {
 		}
 	}
 	if len(out) == 0 {
-		return nil, fmt.Errorf("PdhExpandWildCardPath %q: no instances", path)
+		return nil, fmt.Errorf("PdhExpandWildCardPath %q: no instances: %w", path, errPDHNoInstances)
 	}
 	return out, nil
 }
@@ -522,17 +666,33 @@ func (p *PDHSource) RefreshInstances() error {
 	}
 	desired := make(map[string]string) // English identity -> localized path
 	var order []string
+	var cache map[string]string
+	if p.scoped != nil {
+		cache = make(map[string]string)
+	}
 	for _, pattern := range p.wildcards {
 		expanded, err := p.expandLocalized(pattern)
 		if err != nil {
+			if p.emptyOK && errors.Is(err, errPDHNoInstances) {
+				continue // no instance right now: its counters leave, the refresh goes on
+			}
 			return err
 		}
 		for _, e := range expanded {
+			if cache != nil {
+				cache[e.english] = e.localized
+			}
+			if !p.wanted(e.english) {
+				continue
+			}
 			if _, dup := desired[e.english]; !dup {
 				desired[e.english] = e.localized
 				order = append(order, e.english)
 			}
 		}
+	}
+	if cache != nil {
+		p.cache = cache
 	}
 	if direct+len(order) > pdhMaxCountersPerSource {
 		return errPDHTooManyCounters

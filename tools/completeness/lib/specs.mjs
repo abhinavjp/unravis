@@ -111,7 +111,8 @@ export function testVerdicts(plans, repository, { execute, useCache, runner = ru
     let verdict = updates[key] ?? cache[key];
     if (execute && !verdict) {
       verdict = runner(plan, repository.diskRoot());
-      if (!verdict.startsWith('runner unavailable')) updates[key] = verdict;
+      // Only a pass is remembered: a failure or timeout may be the machine's (no demo app, a busy PC), so it is run again next time.
+      if (verdict === 'passed') updates[key] = verdict;
     }
     if (verdict) verdicts.set(id, verdict);
   }

@@ -28,13 +28,14 @@ func sqlHostReading(path string, v float64) CounterReading {
 // test seam: discovery and the source are both injected.
 func newSQLHostTestGroup(t *testing.T, prefixes []string, src CounterSource) *sqlHostGroup {
 	t.Helper()
-	paths, specs, targets := buildSQLHostTargets(prefixes)
+	paths, specs, targets := buildSQLHostTargets(prefixes, sqlHostCounters)
 	_ = paths
 	return &sqlHostGroup{
-		src:     src,
-		engine:  NewEngine(specs, 4),
-		targets: targets,
-		cores:   4,
+		src:      src,
+		engine:   NewEngine(specs, 4),
+		targets:  targets,
+		counters: sqlHostCounters,
+		cores:    4,
 	}
 }
 

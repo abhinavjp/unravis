@@ -25,12 +25,45 @@ import (
 	"api-audit-explorer/internal/clicore"
 )
 
+// blackboxTools maps the Blackbox operations to the MCP tool each one runs on the owner's bridge: the three reads, and (BBCK-7) the catalog, what an
+// area records and the plan of a change. They have no tool column in the capability matrix, so the handler dispatches them by name.
+var blackboxTools = map[string]string{
+	"blackbox.status": "blackbox_get_status",
+	"blackbox.series": "blackbox_get_series",
+	"blackbox.events": "blackbox_get_events",
+	// blackbox.coverage: what each Blackbox has recorded, by data type, with stale flags (RC R7).
+	"blackbox.coverage": "blackbox_get_coverage",
+	// BBCK-7: the catalog, what an area records, and the plan of a change (blackbox_set_record writes nothing: BBM-1).
+	"blackbox.items":       "blackbox_list_items",
+	"blackbox.record.get":  "blackbox_get_record",
+	"blackbox.record.plan": "blackbox_set_record",
+	// FID-22: which drives the Disk space card watches, and the plan of a choice (blackbox_plan_disks writes nothing: BBM-1).
+	"blackbox.disks.get":  "blackbox_get_disks",
+	"blackbox.disks.plan": "blackbox_plan_disks",
+	// BBCK-8: the fix script of a card (text only), the read-only check of a saved connection (no password is sent: the app holds it), the
+	// saved connections by name, and the plan of forgetting one (the window keeps the delete). connections.save has no tool: it is a refusal.
+	"blackbox.fixscript":      "blackbox_get_fix_script",
+	"blackbox.check.saved":    "blackbox_check_connection",
+	"connections.list":        "connections_list",
+	"connections.forget.plan": "connections_forget",
+}
+
+// serversTools maps the three read-only Servers operations (BL-952) to the MCP tool each one runs on the owner's bridge, the same way.
+// The tool asks the dashboard's own /api/servers routes, so the saved-folder and host-key checks and the audit record are the Servers
+// screen's. Nothing is pulled, downloaded or written.
+var serversTools = map[string]string{
+	"servers.list":   "servers_list",
+	"servers.browse": "servers_browse",
+	"servers.plan":   "servers_plan",
+}
+
 // Limits of the wire (spec 3.5).
 const (
 	MaxRequestBytes  = 1 << 20
 	MaxResponseBytes = 16 << 20
 	MaxInFlight      = 4
 	DefaultDeadline  = 30 * time.Second
+	ServersDeadline  = 90 * time.Second // the default of servers.browse and servers.plan when the request names no deadline (BL-952)
 	MaxDeadline      = time.Hour
 )
 
@@ -54,6 +87,8 @@ type Deps struct {
 	State   func() string // "ready", "locked" or "updating"
 	// Internal runs the allow-listed reads of the case routes (NewInternalGET). nil: the case operations answer ENDPOINT_UNAVAILABLE.
 	Internal InternalGET
+	// InternalPost runs the one allow-listed write of sources.import (NewInternalPOST). nil: sources.import answers ENDPOINT_UNAVAILABLE.
+	InternalPost InternalPOST
 	// Code is the code-mode broker (BL-371). nil: code.types and code.run answer ENDPOINT_UNAVAILABLE.
 	Code Code
 	// Stop starts the normal quit of the owner (the one --quit and Ctrl+C run). nil: app.stop answers ENDPOINT_UNAVAILABLE. Only an owner
@@ -211,6 +246,9 @@ func (s *server) run(parent context.Context, req request) (answer, int) {
 		args = json.RawMessage(`{}`)
 	}
 	deadline := DefaultDeadline
+	if req.Op == "servers.browse" || req.Op == "servers.plan" {
+		deadline = ServersDeadline // a read that asks a server itself: the dashboard route allows it 90 seconds
+	}
 	if req.DeadlineMs > 0 {
 		if req.DeadlineMs >= MaxDeadline.Milliseconds() {
 			deadline = MaxDeadline // clamped before the multiplication, so a huge number cannot overflow into a negative time
@@ -233,6 +271,15 @@ func (s *server) run(parent context.Context, req request) (answer, int) {
 	switch {
 	case row.Tool != "":
 		data, cerr = s.d.Backend.Call(ctx, row.Tool, args)
+	case blackboxTools[req.Op] != "":
+		// The four read-only Blackbox verbs run the very tool code of the MCP bridge (blackbox_get_*), with its limits (a 24 hour window,
+		// 1 to 120 points, 1 to 4 groups, 6 calls a minute, one at a time) and its allow-list of fields: the count is
+		// shared among the command line and Code Mode in this process, and counted separately from an AI tool's own stdio server.
+		data, cerr = s.d.Backend.Call(ctx, blackboxTools[req.Op], args)
+	case serversTools[req.Op] != "":
+		// The three read-only Servers verbs run the tool code of the MCP bridge (servers_*), with its limits (6 calls a minute, one at a
+		// time, the saved folders and folders inside them) and its allow-list of fields; the count is separate from an AI tool's own stdio server.
+		data, cerr = s.d.Backend.Call(ctx, serversTools[req.Op], args)
 	case req.Op == "app.status":
 		data, cerr = s.appStatus(args)
 	case req.Op == "app.stop":
@@ -241,6 +288,8 @@ func (s *server) run(parent context.Context, req request) (answer, int) {
 		data, cerr = s.casesList(ctx, args)
 	case req.Op == "cases.show":
 		data, cerr = s.casesShow(ctx, args)
+	case req.Op == "sources.import":
+		data, cerr = s.sourcesImport(ctx, args)
 	case req.Op == "code.types":
 		data, cerr = s.codeTypes(ctx, args)
 	case req.Op == "code.run":

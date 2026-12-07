@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -8,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"api-audit-explorer/internal/audit"
+	"api-audit-explorer/internal/history"
 	"api-audit-explorer/internal/keeper"
 )
 
@@ -256,5 +259,152 @@ func TestBlackboxRouteWalkPlantedSecrets(t *testing.T) {
 	assertNoSecret(t, map[string]string{"log": r.log.String(), "argv": fmt.Sprint(r.elev.calls())})
 	if walked < 6 {
 		t.Errorf("only %d routes walked", walked)
+	}
+}
+
+// fakeMongoSaved is a saved Mongo list with one record. A password in it is the planted one; held makes it answer as the keeper does.
+type fakeMongoSaved struct {
+	rec      history.Recent
+	held     bool
+	resolved int
+	handed   []string
+}
+
+func (f *fakeMongoSaved) Describe(id string) (history.Recent, error) {
+	if id != f.rec.ID {
+		return history.Recent{}, errors.New("not found")
+	}
+	return f.rec, nil
+}
+
+func (f *fakeMongoSaved) Resolve(in audit.ConnectionInput) (audit.ConnectionInput, error) {
+	f.resolved++
+	if f.held {
+		return audit.ConnectionInput{}, keeper.ErrKeeperHeld
+	}
+	in.Password = plantedSecret
+	in.SavedConnectionID = ""
+	return in, nil
+}
+
+type fakeMongoSavedHolder struct{ *fakeMongoSaved }
+
+func (f fakeMongoSavedHolder) HandoverSaved(_ context.Context, id string) (keeper.SecretHandover, error) {
+	f.handed = append(f.handed, id)
+	return keeper.SecretHandover{ID: redisHandoffID, Pipe: redisPipe}, nil
+}
+
+func savedMongoRec(uri string) history.Recent {
+	return history.Recent{ID: "m1", Label: "Local", URI: uri, Username: plantedUser, HasCredentials: true}
+}
+
+func savedMongoEnv(t *testing.T, store bbMongoSavedStore) (*bbEnv, *fakeSecretKeeper) {
+	t.Helper()
+	k := &fakeSecretKeeper{}
+	b := newBBEnvWith(t, nil, func(h *handler) { h.redisKeeper = k; h.mongoSaved = store })
+	return b, k
+}
+
+func TestMongoSavedIDRefusesBeforeAnyHandover(t *testing.T) {
+	for name, uri := range map[string]string{ //nolint:gosec // fake connection strings the test checks never leak
+		"remote host":        "mongodb://db.example.test:27017",
+		"remote ip":          "mongodb://10.1.2.3:27017/?authSource=admin",
+		"srv":                "mongodb+srv://localhost",
+		"srv upper case":     "MONGODB+SRV://cluster.example.test",
+		"two hosts":          "mongodb://localhost:27017,db2.example.test:27017",
+		"two local hosts":    "mongodb://localhost:27017,localhost:27018",
+		"remote second host": "mongodb://user@localhost:27017,10.1.2.3:27017/db",
+		"remote first host":  "mongodb://db.example.test:27017,localhost:27017",
+		"ipv6 loopback":      "mongodb://[::1]:27017",
+		"remote with user":   "mongodb://x:y@db.example.test:27017",
+		"empty host":         "mongodb://",
+	} {
+		t.Run(name, func(t *testing.T) {
+			store := &fakeMongoSaved{rec: savedMongoRec(uri)}
+			b, k := savedMongoEnv(t, store)
+			res := b.post(mongoCredPath, `{"savedId":"m1"}`)
+			if res.Code != http.StatusBadRequest {
+				t.Fatalf("code %d: %s", res.Code, res.Body)
+			}
+			if store.resolved != 0 || k.handoverCount() != 0 || len(b.pc.callLog()) != 0 {
+				t.Errorf("something was reached: resolved %d, keeper %d, pc %v", store.resolved, k.handoverCount(), b.pc.callLog())
+			}
+			assertNoSecret(t, map[string]string{"body": res.Body.String(), "headers": fmt.Sprint(res.Header())})
+		})
+	}
+}
+
+func TestMongoSavedIDWithTypedValuesIsRefused(t *testing.T) {
+	for name, body := range map[string]string{
+		"password": `{"savedId":"m1","password":"` + plantedSecret + `"}`,
+		"user":     `{"savedId":"m1","user":"` + plantedUser + `"}`,
+		"both":     `{"savedId":"m1","user":"` + plantedUser + `","password":"` + plantedSecret + `"}`,
+		"address":  `{"savedId":"m1","address":"localhost:27017"}`,
+		"auth db":  `{"savedId":"m1","authDb":"ops"}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			store := &fakeMongoSaved{rec: savedMongoRec("mongodb://localhost:27017")}
+			b, k := savedMongoEnv(t, store)
+			res := b.post(mongoCredPath, body)
+			if res.Code != http.StatusBadRequest {
+				t.Fatalf("code %d: %s", res.Code, res.Body)
+			}
+			if store.resolved != 0 || k.handoverCount() != 0 || len(b.pc.callLog()) != 0 {
+				t.Error("something was reached")
+			}
+			assertNoSecret(t, map[string]string{"body": res.Body.String(), "headers": fmt.Sprint(res.Header())})
+		})
+	}
+}
+
+func TestMongoSavedIDLocalRecordIsUsed(t *testing.T) {
+	t.Run("password readable here goes to the keeper", func(t *testing.T) {
+		store := &fakeMongoSaved{rec: savedMongoRec("mongodb://localhost")}
+		b, k := savedMongoEnv(t, store)
+		res := b.post(mongoCredPath, `{"savedId":"m1"}`)
+		if res.Code != http.StatusOK || strings.TrimSpace(res.Body.String()) != `{"databases":3,"ok":true}` {
+			t.Fatalf("%d %s", res.Code, res.Body)
+		}
+		if k.handoverCount() != 1 {
+			t.Errorf("keeper hand-overs %d", k.handoverCount())
+		}
+		assertNoSecret(t, map[string]string{"body": res.Body.String(), "headers": fmt.Sprint(res.Header())})
+	})
+	t.Run("password held by the keeper never reaches this process", func(t *testing.T) {
+		store := &fakeMongoSaved{rec: savedMongoRec("mongodb://localhost:27018/?tls=false"), held: true}
+		b, k := savedMongoEnv(t, fakeMongoSavedHolder{store})
+		res := b.post(mongoCredPath, `{"savedId":"m1"}`)
+		if res.Code != http.StatusOK {
+			t.Fatalf("%d %s", res.Code, res.Body)
+		}
+		if k.handoverCount() != 0 || len(store.handed) != 1 || store.handed[0] != "m1" {
+			t.Errorf("typed hand-overs %d, saved hand-overs %v", k.handoverCount(), store.handed)
+		}
+		assertNoSecret(t, map[string]string{"body": res.Body.String(), "headers": fmt.Sprint(res.Header())})
+	})
+	t.Run("held password with no way to hand it over fails closed", func(t *testing.T) {
+		store := &fakeMongoSaved{rec: savedMongoRec("mongodb://localhost:27017"), held: true}
+		b, k := savedMongoEnv(t, store)
+		res := b.post(mongoCredPath, `{"savedId":"m1"}`)
+		if res.Code < 400 || k.handoverCount() != 0 || len(b.pc.callLog()) != 0 {
+			t.Errorf("%d %s", res.Code, res.Body)
+		}
+	})
+}
+
+func TestMongoSavedAddress(t *testing.T) {
+	for uri, want := range map[string]string{
+		"mongodb://localhost":                 "localhost:27017",
+		"mongodb://localhost:27018/db?x=1":    "localhost:27018",
+		"mongodb://u:p@127.0.0.1:27017":       "127.0.0.1:27017",
+		"localhost:27017":                     "localhost:27017",
+		"mongodb://db.example.test:27017":     "",
+		"mongodb+srv://localhost":             "",
+		"mongodb://localhost:27017,db2:27017": "",
+	} {
+		got, reason := mongoSavedAddress(uri)
+		if got != want || (want == "") != (reason != "") {
+			t.Errorf("%q: got %q (%q), want %q", uri, got, reason, want)
+		}
 	}
 }

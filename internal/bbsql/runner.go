@@ -225,6 +225,11 @@ type StatusDoc struct {
 	LastOK   *time.Time `json:"lastOK,omitempty"`
 	Failures int        `json:"failures"`
 	Reason   string     `json:"reason,omitempty"`
+	// Code is the fixed public code of the last failure (a Code* constant,
+	// never driver text); FailedAt is its UTC time. Both are omitted after a
+	// success.
+	Code     string     `json:"code,omitempty"`
+	FailedAt *time.Time `json:"failedAt,omitempty"`
 }
 
 // Runner owns one tick loop against one local instance. Everything in it is
@@ -278,6 +283,10 @@ type Runner struct {
 	// was read back once, so a restart does not blank why the service is off.
 	lastReason   string
 	reasonLoaded bool
+	// lastCode and lastFailedAt travel with lastReason: the fixed public code
+	// and the UTC time of the last failure. Never driver text (C10).
+	lastCode     string
+	lastFailedAt *time.Time
 	running      bool
 	skipped      int
 	q            Queryer
@@ -545,7 +554,7 @@ func (r *Runner) tick(parent context.Context, now time.Time) error {
 	}
 	if hadSuccess {
 		r.state.OnSuccess()
-		r.lastReason = ""
+		r.lastReason, r.lastCode, r.lastFailedAt = "", "", nil
 	}
 	return r.persist()
 }
@@ -660,6 +669,9 @@ func (r *Runner) fail(err error) error { return r.failPhase(err, false) }
 func (r *Runner) failPhase(err error, connect bool) error {
 	e := Classify(err)
 	r.lastReason = ReasonOf(err, connect)
+	r.lastCode = e.Code
+	failedAt := r.now().UTC()
+	r.lastFailedAt = &failedAt
 	r.reasonLoaded = true
 	// A failed C8 proof latches at once whatever its public code (W9-03): an
 	// unreadable proof carries the generic failed code but keeps its origin.
@@ -899,13 +911,13 @@ func (r *Runner) writeStatus() error {
 		// Once per process: keep the reason an earlier run left, so a restart
 		// does not blank why the service is backing off or off.
 		r.reasonLoaded = true
-		if r.lastReason == "" && r.state.Failures > 0 {
-			r.lastReason = readReason(r.Dir)
+		if r.lastReason == "" && r.lastCode == "" && r.lastFailedAt == nil && r.state.Failures > 0 {
+			r.lastReason, r.lastCode, r.lastFailedAt = readLastFailure(r.Dir)
 		}
 	}
 	data, err := json.Marshal(StatusDoc{
 		Enabled: !r.state.AutoOff, State: r.state.State, LastOK: last, Failures: r.state.Failures,
-		Reason: r.lastReason,
+		Reason: r.lastReason, Code: r.lastCode, FailedAt: r.lastFailedAt,
 	})
 	if err != nil {
 		return errWriteFailed
@@ -1159,14 +1171,33 @@ func sampleFileHour(name string) (string, bool) {
 // when the file is missing, unreadable, over 4 KiB or holds a word outside the
 // closed set. It is read at most once per process.
 func readReason(dir string) string {
+	reason, _, _ := readLastFailure(dir)
+	return reason
+}
+
+// readLastFailure returns the reason word, the fixed public code and the
+// failure time an earlier run left in status.json. Each is returned only when
+// it passes its closed check (a word of the closed set, a fixed Code*, a time
+// not more than a minute in the future); anything else is dropped.
+func readLastFailure(dir string) (reason, code string, at *time.Time) {
 	f, err := os.Open(StatusPath(dir))
 	if err != nil {
-		return ""
+		return "", "", nil
 	}
 	defer func() { _ = f.Close() }()
 	var doc StatusDoc
-	if err := json.NewDecoder(io.LimitReader(f, 4096)).Decode(&doc); err != nil || !ValidReason(doc.Reason) {
-		return ""
+	if err := json.NewDecoder(io.LimitReader(f, 4096)).Decode(&doc); err != nil {
+		return "", "", nil
 	}
-	return doc.Reason
+	if ValidReason(doc.Reason) {
+		reason = doc.Reason
+	}
+	if ValidCode(doc.Code) {
+		code = doc.Code
+	}
+	if doc.FailedAt != nil && !doc.FailedAt.After(time.Now().Add(time.Minute)) {
+		t := doc.FailedAt.UTC()
+		at = &t
+	}
+	return reason, code, at
 }

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -47,6 +48,8 @@ const (
 	OpProbeCert     = "probe-cert"     // BL-811: pin the certificate sql-fetch-cert saved, or take the pin away
 	OpSQLProfile    = "sql-profile"    // BL-808: choose the SQL checks to run
 	OpSQLQueryText  = "sql-query-text" // BL-808: switch query text on or off
+	OpKeepDays      = "keep-days"      // D8: how many days of history housekeeping keeps (keepDays)
+	OpKeepMaxGB     = "keep-maxgb"     // D8: the size cap of the history in GB (maxGB)
 
 	OpSQLExtraAdd    = "sql-extra-add"    // add one check id to sql.extras
 	OpSQLExtraRemove = "sql-extra-remove" // take one out
@@ -113,7 +116,13 @@ type ChangeOp struct {
 	Cert      string // OpProbeCert: ProbeCertFetched or ProbeCertOff
 	Profile   string // OpSQLProfile
 	QueryText string // OpSQLQueryText: on or off
+
+	KeepDays int     // OpKeepDays: 1-365 (0 is refused, never "leave as is")
+	MaxGB    float64 // OpKeepMaxGB: 0.1-10000
 }
+
+// FormatGB writes a size cap the way the person typed it: 3 or 3.5, never 3.000000 or an exponent.
+func FormatGB(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }
 
 // The two words of the cert change. There is no way to name any other file: the pin is always the file sql-fetch-cert wrote.
 const (
@@ -168,6 +177,10 @@ func (op ChangeOp) Describe() string {
 		return "sql.profile " + op.Profile
 	case OpSQLQueryText:
 		return "sql.queryText " + op.QueryText
+	case OpKeepDays:
+		return "keep.days " + strconv.Itoa(op.KeepDays)
+	case OpKeepMaxGB:
+		return "keep.maxGB " + FormatGB(op.MaxGB)
 	case OpSQLExtraAdd:
 		return "sql.extras add " + op.Extra
 	case OpSQLExtraRemove:
@@ -281,10 +294,14 @@ func (op ChangeOp) Apply(cfg Config) (Config, error) {
 	case OpSQLQueryText:
 		switch op.QueryText {
 		case "on":
-			if out.SQLProfileName() != SQLProfileDeep {
-				return cfg, refused("Query text can only be turned on when the SQL profile is deep.")
+			if out.SQLProfileName() != SQLProfileDeep && !slices.Contains(out.SQLEffectiveExtras(), "qhash") {
+				return cfg, refused("Query text needs the Heaviest queries check. Turn that check on first.")
 			}
-			out.setSQLChangeFields(SQLProfileDeep, true)
+			profile := ""
+			if out.SQL != nil {
+				profile = out.SQL.Profile // the person's base stays as it is
+			}
+			out.setSQLChangeFields(profile, true)
 		case "off":
 			if out.SQL != nil {
 				out.setSQLChangeFields(out.SQL.Profile, false)
@@ -308,6 +325,13 @@ func (op ChangeOp) Apply(cfg Config) (Config, error) {
 			slices.Sort(extras)
 		}
 		out.setSQLExtras(extras)
+	case OpKeepDays:
+		out.KeepDays = op.KeepDays // 0 or out of range: Validate refuses it
+	case OpKeepMaxGB:
+		if math.IsNaN(op.MaxGB) || math.IsInf(op.MaxGB, 0) {
+			return cfg, refused(fmt.Sprintf("The settings would not be valid: \"maxGB\" must be %.1f to %d", minMaxGB, maxMaxGB))
+		}
+		out.MaxGB = op.MaxGB
 	default:
 		return cfg, refused("That change is not one the Blackbox makes.")
 	}
@@ -329,9 +353,22 @@ func (c *Config) setSQLExtras(extras []string) {
 	if len(extras) == 0 {
 		c.SQL.Extras = nil
 	}
-	if c.SQL.Profile == "" && !c.SQL.QueryText && len(extras) == 0 && c.SQL.QueryTextMaxChars == 0 {
-		c.SQL = nil
+	c.dropEmptySQL()
+}
+
+// setSQLPerItem sets sql.checks and sql.hostCounters to the snapshot's (nil when it had none), dropping the block when nothing is left.
+func (c *Config) setSQLPerItem(src *SQLSettings) {
+	if src == nil || (src.Checks == nil && src.HostCounters == nil) {
+		if c.SQL != nil {
+			c.SQL.Checks, c.SQL.HostCounters = nil, nil
+			c.dropEmptySQL()
+		}
+		return
 	}
+	if c.SQL == nil {
+		c.SQL = &SQLSettings{}
+	}
+	c.SQL.Checks, c.SQL.HostCounters = slices.Clone(src.Checks), slices.Clone(src.HostCounters)
 }
 
 // setSQLChangeFields leaves extras and the query text size cap as they are.
@@ -343,7 +380,13 @@ func (c *Config) setSQLChangeFields(profile string, queryText bool) {
 		c.SQL = &SQLSettings{}
 	}
 	c.SQL.Profile, c.SQL.QueryText = profile, queryText
-	if profile == "" && !queryText && len(c.SQL.Extras) == 0 && c.SQL.QueryTextMaxChars == 0 {
+	c.dropEmptySQL()
+}
+
+// dropEmptySQL removes the sql block when nothing is set in it. A present sql.checks or sql.hostCounters, even an empty one, is a setting.
+func (c *Config) dropEmptySQL() {
+	s := c.SQL
+	if s != nil && s.Profile == "" && !s.QueryText && len(s.Extras) == 0 && s.QueryTextMaxChars == 0 && s.Checks == nil && s.HostCounters == nil {
 		c.SQL = nil
 	}
 }
@@ -966,6 +1009,7 @@ func tunables(cur, from Config) (Config, error) {
 		return cur, err
 	}
 	out.Collectors, out.Counters = src.Collectors, src.Counters
+	out.KeepDays, out.MaxGB = src.KeepDays, src.MaxGB // D8: keep.days and keep.maxGB roll back too
 	out.Probe.Port, out.Probe.Instance, out.Probe.ServerCertificate = src.Probe.Port, src.Probe.Instance, src.Probe.ServerCertificate
 	if src.SQL != nil {
 		out.setSQLChangeFields(src.SQL.Profile, src.SQL.QueryText)
@@ -977,6 +1021,7 @@ func tunables(cur, from Config) (Config, error) {
 		extras = src.SQL.Extras
 	}
 	out.setSQLExtras(extras)
+	out.setSQLPerItem(src.SQL)
 	return out, out.Validate()
 }
 

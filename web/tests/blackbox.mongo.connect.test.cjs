@@ -28,6 +28,8 @@ function loadSvelte(rel) {
     if (!request.startsWith('.')) return require(request);
     const target = path.posix.join(path.posix.dirname(rel), request);
     if (target.endsWith('lib/timeZone.svelte')) return { timeZone: { zone: 'UTC' } }; // the page-wide zone store uses runes; the render test only needs its zone
+    if (target.endsWith('lib/appState.svelte')) return { app: { info: null }, openConnections() {}, openSidePanel() {} }; // the page store pulls in the whole app; the check box only calls these two on a click
+    if (target.endsWith('.svelte') && !fs.existsSync(path.join(root, target))) return loadTypeScript(target + '.ts'); // a .svelte.ts store: loadTypeScript reads $state as a plain value
     return target.endsWith('.svelte') ? loadSvelte(target) : loadTypeScript(target + '.ts');
   };
   new Function('require', 'module', 'exports', js)(load, held, held.exports);

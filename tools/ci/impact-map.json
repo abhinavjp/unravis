@@ -20,6 +20,16 @@
  "reads": [
   {
    "paths": [
+    "docs/mcp/CHANGELOG.md"
+   ],
+   "dirs": [
+    "internal/mcp"
+   ],
+   "web": false,
+   "why": "internal/mcp/contract_test.go reads docs/mcp/CHANGELOG.md (a tool change needs a changelog section and a ContractVersion bump)"
+  },
+  {
+   "paths": [
     "cmd/unravis-setup/main.go",
     "internal/setup/*.go"
    ],
@@ -39,6 +49,16 @@
    ],
    "web": false,
    "why": "internal/evidence/wording_test.go:11,72,139,280 reads web/src/lib/copy/wordings.ts; internal/server/secfix_ack_test.go:101 reads web/src/lib/copy/importCopy.ts (already in fast-scope)"
+  },
+  {
+   "paths": [
+    "web/src/lib/**"
+   ],
+   "dirs": [
+    "internal/blackbox/statuscards"
+   ],
+   "web": false,
+   "why": "internal/blackbox/statuscards/words_drift_test.go reads the window copy files in web/src/lib (the status cards must say what the window says)"
   },
   {
    "paths": [
@@ -469,6 +489,7 @@
    "blackbox": {
     "paths": [
      "web/src/components/Blackbox*.svelte",
+      "web/src/components/wizard/ReachableCheck.svelte",
      "web/src/components/blackboxWizard/**",
      "web/src/components/SqlLaneStatus.svelte",
      "web/src/components/Tour.svelte",
@@ -644,6 +665,8 @@
      "web/src/lib/copy/removeConnectionCopy.ts",
      "web/src/lib/copy/startCopy.ts",
      "internal/server/sqlconn*",
+     "internal/server/redisconn*",
+     "internal/server/demo_redis*",
      "internal/server/sql_access*",
      "internal/server/source_stats*",
      "internal/server/coverage*",
@@ -657,6 +680,7 @@
      "internal/server/source_add_errors*",
      "internal/history/**",
      "internal/sqlconn/**",
+     "internal/redisconn/**",
      "internal/sqlaccess/**",
      "internal/sourcelinks/**",
      "internal/dbhealth/**"
@@ -883,7 +907,58 @@
    "ai-access.spec.ts": [
     "mcp"
    ],
-   "computer-flows.spec.ts": [
+   "blackbox-status-fixhelp.spec.ts": [
+    "blackbox"
+   ],
+   "blackbox-status-flows.spec.ts": [
+    "blackbox"
+   ],
+   "blackbox-card-help.spec.ts": [
+    "blackbox"
+   ],
+   "blackbox-status-disks.spec.ts": [
+    "blackbox"
+   ],
+   "blackbox-status-text-consent.spec.ts": [
+    "blackbox"
+   ],
+   "case-wizard-redis-save.spec.ts": [
+    "case-wizard"
+   ],
+   "blackbox-status-mongo.spec.ts": [
+    "blackbox"
+   ],
+   "blackbox-status-other-server.spec.ts": [
+    "blackbox"
+   ],
+   "blackbox-status-picker-mongo.spec.ts": [
+    "blackbox"
+   ],
+   "blackbox-status-picker-recorder.spec.ts": [
+    "blackbox"
+   ],
+   "blackbox-status-picker-redis.spec.ts": [
+    "blackbox"
+   ],
+   "blackbox-status-picker-sql.spec.ts": [
+    "blackbox"
+   ],
+   "blackbox-status-redis.spec.ts": [
+    "blackbox"
+   ],
+   "blackbox-status-consistency.spec.ts": [
+    "blackbox"
+   ],
+   "blackbox-status-shell.spec.ts": [
+    "blackbox"
+   ],
+   "blackbox-status-sql.spec.ts": [
+    "blackbox"
+   ],
+   "servers-skip-copied.spec.ts": [
+   "servers"
+  ],
+  "computer-flows.spec.ts": [
     "case-wizard",
     "sources",
     "import",
@@ -932,7 +1007,39 @@
     "charts-core",
     "resource"
    ],
+   "bb-click-matrix-this-pc.spec.ts": [
+    "blackbox"
+   ],
+   "bb-click-matrix-status.spec.ts": [
+    "blackbox"
+   ],
+   "bb-click-matrix-flows.spec.ts": [
+    "blackbox"
+   ],
+   "bb-fix-editors.spec.ts": [
+    "blackbox"
+   ],
+   "bb-check-connection-real.spec.ts": [
+    "blackbox"
+   ],
+   "bb-check-connection.spec.ts": [
+    "blackbox"
+   ],
+   "bb-check-fidelity.spec.ts": [
+    "blackbox"
+   ],
    "bb-sqlstep-layout.spec.ts": [
+    "blackbox"
+   ],
+   "bb-fidelity.spec.ts": [
+    "blackbox"
+   ],
+   "bb-flow-consistency.spec.ts": [
+    "blackbox",
+    "case-wizard",
+    "sources"
+   ],
+   "bb-wave2.spec.ts": [
     "blackbox"
    ],
    "blackbox.spec.ts": [
@@ -1360,7 +1467,15 @@
     "analysis",
     "servers"
    ],
-   "ui-connect.spec.ts": [
+   "ui-connect-redis.spec.ts": [
+    "blackbox",
+    "blackbox-charts",
+    "case-wizard",
+    "sources",
+    "timeline",
+    "case-home"
+   ],
+   "ui-connect-mongo.spec.ts": [
     "blackbox",
     "blackbox-charts",
     "case-wizard",

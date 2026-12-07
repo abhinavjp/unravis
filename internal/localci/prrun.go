@@ -15,10 +15,15 @@ import (
 // PROptions configures RunPR. Nothing here is project specific: the repository, the workflow of each base
 // branch and the extra protected paths are the caller's.
 type PROptions struct {
-	Store  *Store
-	Host   Host
-	Repo   string // "owner/name"
-	Number int
+	QueuedBody   string
+	QueuedLabels []PRLabel
+	// EngineCommand is the executable plus any engine subcommand prefix, e.g. homestretch ci.
+	EngineCommand       []string
+	ExclusiveCommandEnv string // environment key consumed by a package test runner; empty disables injection
+	Store               *Store
+	Host                Host
+	Repo                string // "owner/name"
+	Number              int
 	// ExpectHead, when set, is the head commit the run was asked for. A pull request whose head has moved on is
 	// not run: RunPR returns ErrHeadMoved, because a request for the newer head is (or soon will be) queued.
 	ExpectHead string
@@ -372,9 +377,10 @@ func RunPR(ctx context.Context, o PROptions) (res *PRResult, err error) {
 	defer cleanupHome()
 
 	// 4. run
+	pr.Body, pr.Labels = refreshPRMetadata(ctx, o.Host, o.Repo, pr.Number, o.QueuedBody, o.QueuedLabels, o.logf)
 	o.logf("running %s on the merge of %s into %s (%s)", file, shortSHA(wt.HeadSHA), pr.BaseRef, shortSHA(wt.Commit))
 	run, err := Run(ctx, RunOptions{
-		Workflow: wf, Config: cfg, Workdir: wt.Path, StateDir: runDir, LockDir: filepath.Join(o.Store.Dir, "locks"), GitHub: prGitHubContext(o.Repo, pr, wt, wf.Name, start),
+		EngineCommand: o.EngineCommand, ExclusiveCommandEnv: o.ExclusiveCommandEnv, Workflow: wf, Config: cfg, Workdir: wt.Path, StateDir: runDir, LockDir: filepath.Join(o.Store.Dir, "locks"), GitHub: prGitHubContext(o.Repo, pr, wt, wf.Name, start),
 		Vars: o.Vars, Env: env, Slots: o.Slots, Log: o.Log, Redact: o.Redact, Now: o.Now, Progress: o.Progress, HoldFile: o.HoldFile, HeldMarker: o.HeldMarker, HoldPoll: o.HoldPoll,
 		JobTree: func(c context.Context, name string) (string, func(), error) {
 			jt, err := co.JobTree(c, wt, name, trust.FromBase, o.Protect)
@@ -408,13 +414,16 @@ func shortSHA(s string) string {
 
 // failureReason names the first failed job and step of a run, the text a commit status would carry.
 func failureReason(run *RunResult) string {
+	if run.FailureReason != "" {
+		return run.FailureReason
+	}
 	for _, j := range run.Jobs {
 		if j.Status != "failure" {
 			continue
 		}
 		for _, s := range j.Steps {
 			if s.Conclusion == "failure" {
-				return fmt.Sprintf("job %s, step %d %s", j.Key, s.Index, s.Name)
+				return fmt.Sprintf("job %s, step %d %s%s", j.Key, s.Index, s.Name, failedStepLine(s))
 			}
 		}
 		if j.Reason != "" {
@@ -428,6 +437,10 @@ func failureReason(run *RunResult) string {
 // prGitHubContext is the github context of a pull_request run on the merge commit, as Actions fills it.
 func prGitHubContext(repo string, pr PullRequest, wt *Worktree, workflow string, now time.Time) map[string]any {
 	n := strconv.Itoa(pr.Number)
+	labels := make([]any, len(pr.Labels))
+	for i, label := range pr.Labels {
+		labels[i] = map[string]any{"name": label.Name}
+	}
 	return map[string]any{
 		"event_name": "pull_request", "ref": "refs/pull/" + n + "/merge", "ref_name": n + "/merge", "sha": wt.Commit,
 		"base_ref": pr.BaseRef, "head_ref": pr.HeadRef, "repository": repo, "workspace": wt.Path,
@@ -436,6 +449,8 @@ func prGitHubContext(repo string, pr PullRequest, wt *Worktree, workflow string,
 		"event": map[string]any{
 			"number": pr.Number,
 			"pull_request": map[string]any{
+				"body":   pr.Body,
+				"labels": labels,
 				"number": pr.Number,
 				"base":   map[string]any{"ref": pr.BaseRef, "sha": wt.BaseSHA},
 				"head":   map[string]any{"ref": pr.HeadRef, "sha": wt.HeadSHA},

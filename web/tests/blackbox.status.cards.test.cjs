@@ -33,44 +33,49 @@ test('the strip lists size, start and keep window, and leaves out what is missin
 test('SQL card follows the recorder status and the service, never invents a good read', () => {
   const card = (facts, p) => techCards(item(facts), p, when).find((c) => c.id === 'sql');
   const good = card({ sql: { enabled: true, state: 'on', lastOK: '2026-11-27T09:00:00Z' } }, pc());
-  assert.equal(good.tone, 'good'); assert.equal(good.word, 'collecting'); assert.match(good.sub, /at 2026-11-27T09:00:00Z/);
-  assert.equal(card({ sql: { enabled: true, state: 'on' } }, pc()).word, 'waiting', 'on with no good read yet is waiting, not collecting');
-  assert.equal(card({ sql: { enabled: true, state: 'denied' } }, pc()).word, 'needs access');
+  assert.equal(good.tone, 'good'); assert.equal(good.word, 'Collecting'); assert.match(good.sub, /at 2026-11-27T09:00:00Z/);
+  assert.equal(card({ sql: { enabled: true, state: 'on' } }, pc()).word, 'Waiting', 'on with no good read yet is waiting, not collecting');
+  assert.equal(card({ sql: { enabled: true, state: 'denied' } }, pc()).word, 'Needs access');
   assert.equal(card({ sql: { enabled: false, state: 'auto-off' } }, pc()).tone, 'bad');
-  assert.equal(card({ sql: { enabled: false, state: 'off' } }, pc({ sqlInstalled: false })).word, 'off');
+  assert.equal(card({ sql: { enabled: false, state: 'off' } }, pc({ sqlInstalled: false })).word, 'Off');
   const running = card({ sql: { enabled: false, state: 'off' } }, pc());
-  assert.equal(running.word, 'waiting', 'service installed and running must not read as "not set up"');
+  assert.equal(running.word, 'Waiting', 'service installed and running must not read as "not set up"');
   assert.ok(!/not set up/.test(running.note));
   const retry = card({ sql: { enabled: true, state: 'backing-off', lastOK: '2026-11-27T09:00:00Z', failures: 3 } }, pc());
-  assert.equal(retry.word, 'retrying');
+  assert.equal(retry.word, 'Retrying');
   assert.match(retry.note, /3 in a row/);
   assert.match(retry.sub, /Last good read/);
   const remoteOff = techCards(item({ sql: { enabled: false, state: 'off' } }, false), pc(), when).find((c) => c.id === 'sql');
   assert.ok(!/below|this PC/.test(remoteOff.note), 'a recorder elsewhere is not pointed at a control that is not on its page');
   const remoteDenied = techCards(item({ sql: { enabled: true, state: 'denied' } }, false), pc(), when).find((c) => c.id === 'sql');
   assert.ok(!/below/.test(remoteDenied.note));
-  assert.equal(card({}, pc({ sqlInstalled: false })).word, 'off', 'service not installed');
-  assert.equal(card({}, pc({ sqlRunning: false })).word, 'stopped', 'service installed, stopped');
+  assert.equal(card({}, pc({ sqlInstalled: false })).word, 'Off', 'service not installed');
+  assert.equal(card({}, pc({ sqlRunning: false })).word, 'Stopped', 'service installed, stopped');
   assert.equal(card({}, pc()), undefined, 'service running but the recorder reports nothing: no card, no claim');
   // Another server: only its own status page counts, never this PC's service.
   const other = techCards(item({ sql: { enabled: true, state: 'on', lastOK: '2026-11-27T09:00:00Z' } }, false), pc({ sqlInstalled: false }), when);
-  assert.equal(other.find((c) => c.id === 'sql').word, 'collecting');
-  assert.deepEqual(techCards(item({}, false), pc(), when), [], 'another server with no SQL report has no cards');
+  assert.equal(other.find((c) => c.id === 'sql').word, 'Collecting');
+  // BBFLOW-8: another server with no SQL report still shows the three cards, each "Not known from here" with a way to set it up.
+  const none = techCards(item({}, false), pc(), when);
+  assert.deepEqual(none.map((c) => c.id), ['sql', 'redis', 'mongo']);
+  assert.ok(none.every((c) => c.word === 'Not known from here' && c.tone === 'idle' && c.action === undefined && c.help === c.id), 'no button that promises an action');
 });
 
 test('Redis and the watched sites come from this PC settings only', () => {
   const cards = techCards(item({}), pc({ settings: settings({ redis: { profile: 'deep', port: 6380 }, targets: [{ kind: 'appPool', name: 'a' }, { kind: 'appPool', name: 'b' }, { kind: 'service', name: 's' }] }) }), when);
   const redis = cards.find((c) => c.id === 'redis');
-  assert.equal(redis.word, 'set to record'); assert.equal(redis.sub, 'Port 6380, Deep set'); assert.match(redis.note, /not shown here yet/);
+  assert.equal(redis.word, 'Set to record'); assert.equal(redis.sub, 'Port 6380, Deep set'); assert.match(redis.note, /not shown here yet/);
   assert.equal(cards.find((c) => c.id === 'sites').note, '2 app pools and 1 service get their own processor and memory figures.');
   const off = techCards(item({}), pc({ settings: settings({ redis: {}, collectors: { 'redis.info': { on: false } } }) }), when).find((c) => c.id === 'redis');
-  assert.equal(off.word, 'switched off');
-  assert.equal(techCards(item({}), pc({ settings: settings() }), when).find((c) => c.id === 'sites').word, 'whole machine only');
+  assert.equal(off.word, 'Switched off');
+  assert.equal(techCards(item({}), pc({ settings: settings() }), when).find((c) => c.id === 'sites').word, 'Whole machine only');
   // The recorder leaves "targets" out when none are picked (Go omitempty), so a missing list must read as none.
   const noList = settings(); delete noList.targets;
-  assert.equal(techCards(item({}), pc({ settings: noList }), when).find((c) => c.id === 'sites').word, 'whole machine only');
+  assert.equal(techCards(item({}), pc({ settings: noList }), when).find((c) => c.id === 'sites').word, 'Whole machine only');
   assert.equal(techCards(item({}), pc({ settings: undefined }), when).some((c) => c.id === 'redis' || c.id === 'sites'), false);
-  assert.equal(techCards(item({}, false), pc({ settings: settings({ redis: {} }) }), when).some((c) => c.id === 'redis'), false, 'another server never shows this PC settings');
+  const remoteRedis = techCards(item({}, false), pc({ settings: settings({ redis: {} }), redisState: 'ok' }), when).find((c) => c.id === 'redis');
+  assert.equal(remoteRedis.word, 'Not known from here', 'another server never shows this PC settings or this PC state');
+  assert.equal(remoteRedis.change, undefined);
 });
 
 test('no card exists for anything Unravis cannot read', () => {
@@ -87,5 +92,7 @@ test('the copy passes the copy lint and has no em dash', () => {
 
 test('the panel shows the cards in the Status view', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'components', 'BlackboxPanel.svelte'), 'utf8');
-  assert.match(src, /<StatusCards \{item\} \{thisPc\} onRedis=/);
+  assert.match(src, /view.kind === 'status' && current[\s\S]*?<StatusDialog item=\{current\} cards=\{activeCards\}/);
+  const dialog = fs.readFileSync(path.join(__dirname, '..', 'src', 'components', 'BlackboxStatusDialog.svelte'), 'utf8');
+  assert.match(dialog, /\{#if screen && card\}[\s\S]+<Detail[\s\S]+<Overview/);
 });

@@ -63,8 +63,13 @@ type StatusDoc struct {
 	WriteOK         bool       `json:"writeOK"`
 	Probe           Probe      `json:"probe"`
 	SQL             SQLStatus  `json:"sql"`
+	// Capabilities names what this recorder can do beyond the base set (RecorderCapabilities). An older recorder has none.
+	Capabilities []string `json:"capabilities,omitempty"`
 	// Update is the self-update state; absent from a Blackbox that does not report it.
 	Update *UpdateStatus `json:"update,omitempty"`
+	// Disks is the per-drive rows of the Disk space card (FID-22). Present only when blackbox.json has "diskDrives", so a
+	// Blackbox that was never given a selection answers exactly as before. A recorder without CapDiskDrives never sends it.
+	Disks *DiskStatus `json:"disks,omitempty"`
 }
 
 // SQLStatus is the only SQL information /status carries (review C11): the four
@@ -79,6 +84,9 @@ type SQLStatus struct {
 	// Reason is the closed-set word of the last failed connect (BL-811, bbsql.FailReasons). It is read for `sql-status` only: it is
 	// never written to /status, so the plain-HTTP document keeps its four fields.
 	Reason string `json:"-"`
+	// Code (a fixed bbsql Code*) and FailedAt (UTC) describe the same last failure; read for `sql-status` only, like Reason.
+	Code     string     `json:"-"`
+	FailedAt *time.Time `json:"-"`
 }
 
 // ServerOptions wire the status server.
@@ -352,6 +360,8 @@ func readSQLStatus(folder string, now time.Time) SQLStatus {
 		LastOK   *time.Time `json:"lastOK"`
 		Failures *int       `json:"failures"`
 		Reason   *string    `json:"reason"` // BL-811, optional; an old file has none
+		Code     *string    `json:"code"`
+		FailedAt *time.Time `json:"failedAt"`
 	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
@@ -385,8 +395,17 @@ func readSQLStatus(folder string, now time.Time) SQLStatus {
 	}
 	// The reason is a courtesy: a word outside the closed set, or one that does not fit the state, is dropped and the rest of the
 	// record is kept (an old or odd reason must never blank the SQL status).
-	if p.Reason != nil && bbsql.ValidReason(*p.Reason) && (st.State == "backing-off" || st.State == "auto-off" || st.State == "denied") {
-		st.Reason = *p.Reason
+	if st.State == "backing-off" || st.State == "auto-off" || st.State == "denied" {
+		if p.Reason != nil && bbsql.ValidReason(*p.Reason) {
+			st.Reason = *p.Reason
+		}
+		if p.Code != nil && bbsql.ValidCode(*p.Code) {
+			st.Code = *p.Code
+		}
+		if p.FailedAt != nil && !p.FailedAt.IsZero() && !p.FailedAt.After(now.Add(time.Minute)) {
+			t := p.FailedAt.UTC()
+			st.FailedAt = &t
+		}
 	}
 	return st
 }
@@ -410,12 +429,13 @@ func BuildStatusDoc(now time.Time, cfg Config, m Manifest, st RecorderStatus, ma
 		Samples: m.SampleCount(), Files: len(m.Files), Bytes: m.TotalBytes(), Gaps: len(m.Gaps),
 		MinFreePercent: cfg.MinFreePercent, KeepDays: cfg.KeepDays, MaxGB: cfg.MaxGB,
 		ManifestOK: manifestOK, WriteOK: st.WriteOK, Probe: Probe{Enabled: false},
-		SQL: readSQLStatus(cfg.Folder, now),
+		SQL: readSQLStatus(cfg.Folder, now), Capabilities: RecorderCapabilities(),
 	}
 	if st.FreeKnown {
 		p := st.FreePercent
 		doc.FreePercent = &p
 	}
+	doc.Disks = st.Disks
 	return doc
 }
 

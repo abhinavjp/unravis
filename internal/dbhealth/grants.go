@@ -83,6 +83,15 @@ func identOr(name, placeholder string) string {
 	return "[" + placeholder + "]"
 }
 
+// nameOr returns the name as the text of an N'...' string (single quotes doubled) for a sys.*_principals lookup. It uses the same check and the
+// same placeholder as identOr, so the guard line always names the same principal as the statement under it.
+func nameOr(name, placeholder string) string {
+	if _, ok := QuoteIdent(name); ok {
+		return strings.ReplaceAll(strings.TrimSpace(name), "'", "''")
+	}
+	return placeholder
+}
+
 // GrantFix is what a check that cannot run shows next to its "Cannot test yet": which permission is missing and the lines the owner runs.
 type GrantFix struct {
 	Permission string `json:"permission"`
@@ -93,6 +102,10 @@ type GrantFix struct {
 func SQLCheckGrant(check string, era SQLEra, login, database string) GrantFix {
 	l := identOr(login, "login")
 	d := identOr(database, "ApiDb")
+	n := nameOr(login, "login")
+	// Every script below can be run twice: CREATE USER is guarded by a look in sys.database_principals, GRANT and a repeat role grant change nothing
+	// (a GRANT that already holds is not an error), and the role membership is only added when it is missing.
+	guardUser := "IF NOT EXISTS (SELECT 1 FROM sys.database_principals WHERE name = N'" + n + "')\n    CREATE USER " + l + " FOR LOGIN " + l + ";\n"
 	switch check {
 	case CheckServer:
 		if era == Era2019 {
@@ -110,9 +123,9 @@ func SQLCheckGrant(check string, era SQLEra, login, database string) GrantFix {
 		if era == Era2019 {
 			perm = "VIEW DATABASE STATE"
 		}
-		return GrantFix{perm, "-- In the application database, run by its owner.\nUSE " + d + ";\nCREATE USER " + l + " FOR LOGIN " + l + ";\nGRANT " + perm + " TO " + l + ";\n"}
+		return GrantFix{perm, "-- In the application database, run by its owner. Safe to run again.\nUSE " + d + ";\n" + guardUser + "GRANT " + perm + " TO " + l + ";\n"}
 	case CheckAgentJobs:
-		return GrantFix{"SQLAgentReaderRole in msdb", "-- In msdb, run by a SQL Server administrator.\nUSE msdb;\nCREATE USER " + l + " FOR LOGIN " + l + ";\nALTER ROLE SQLAgentReaderRole ADD MEMBER " + l + ";\n"}
+		return GrantFix{"SQLAgentReaderRole in msdb", "-- In msdb, run by a SQL Server administrator. Safe to run again.\nUSE msdb;\n" + guardUser + "IF ISNULL(IS_ROLEMEMBER(N'SQLAgentReaderRole', N'" + n + "'), 0) = 0\n    ALTER ROLE SQLAgentReaderRole ADD MEMBER " + l + ";\n"}
 	}
 	return GrantFix{}
 }
@@ -123,9 +136,11 @@ func SQLGrantScript(era SQLEra, login, database string) string {
 	var b strings.Builder
 	b.WriteString("-- Unravis: read-only access for SQL Server " + string(era) + ".\n")
 	b.WriteString("-- Run once by a SQL Server administrator. Unravis never runs this for you and only reads.\n\n")
-	b.WriteString("-- Only if the login does not exist yet (pick one):\n")
-	b.WriteString("-- CREATE LOGIN " + l + " WITH PASSWORD = N'<set by the database owner>', CHECK_POLICY = ON;\n")
-	b.WriteString("-- CREATE LOGIN " + l + " FROM WINDOWS;\n\n")
+	b.WriteString("-- Safe to run again. Only if the login does not exist yet, remove the dashes of one line below (each line looks first and\n")
+	b.WriteString("-- does nothing when the login is already there; an existing login keeps its own password):\n")
+	guard := "-- IF NOT EXISTS (SELECT 1 FROM sys.server_principals WHERE name = N'" + nameOr(login, "login") + "') CREATE LOGIN " + l
+	b.WriteString(guard + " WITH PASSWORD = N'<set by the database owner>', CHECK_POLICY = ON;\n")
+	b.WriteString(guard + " FROM WINDOWS;\n\n")
 	for i, c := range []string{CheckServer, CheckErrorLog, CheckQueryStore, CheckAgentJobs} {
 		g := SQLCheckGrant(c, era, login, database)
 		b.WriteString("-- " + string(rune('1'+i)) + ". " + g.Permission + "\n")
@@ -164,12 +179,17 @@ func jsOr(s, placeholder string) string {
 func MongoGrantScript(login, database string) string {
 	var b strings.Builder
 	b.WriteString("// Unravis: read-only access for MongoDB.\n")
-	b.WriteString("// Run once in mongosh by the MongoDB administrator. Unravis never runs this for you and only reads.\n")
-	b.WriteString("db.getSiblingDB(\"admin\").createUser({\n")
-	b.WriteString("  user: " + jsOr(login, "login") + ", pwd: passwordPrompt(),\n")
-	b.WriteString("  roles: [ { role: \"clusterMonitor\", db: \"admin\" },\n")
-	b.WriteString("           { role: \"read\", db: " + jsOr(database, "AuditDb") + " } ]\n")
-	b.WriteString("})\n")
+	b.WriteString("// Run in mongosh by the MongoDB administrator. Safe to run again: a user that already exists gets these roles (its password is kept).\n")
+	b.WriteString("// Unravis never runs this for you and only reads.\n")
+	u := jsOr(login, "login")
+	b.WriteString("var admin = db.getSiblingDB(\"admin\");\n")
+	b.WriteString("var roles = [ { role: \"clusterMonitor\", db: \"admin\" },\n")
+	b.WriteString("              { role: \"read\", db: " + jsOr(database, "AuditDb") + " } ];\n")
+	b.WriteString("if (admin.getUser(" + u + ")) {\n")
+	b.WriteString("  admin.updateUser(" + u + ", { roles: roles });\n")
+	b.WriteString("} else {\n")
+	b.WriteString("  admin.createUser({ user: " + u + ", pwd: passwordPrompt(), roles: roles });\n")
+	b.WriteString("}\n")
 	return b.String()
 }
 
@@ -197,8 +217,8 @@ func MongoProfilerGuide(database string) ProfilerGuide {
 			"Run the script below in mongosh as a MongoDB administrator.",
 			"Come back here and read the database again. The step turns to Ready once slow operations are being recorded.",
 		},
-		Check:     "// Read-only: shows the level (0 off, 1 slow operations, 2 everything).\nconst d = db.getSiblingDB(" + d + ");\nd.getProfilingStatus()\n",
-		SwitchOn:  "const d = db.getSiblingDB(" + d + ");\nd.setProfilingLevel(0);\nd.system.profile.drop();\nd.createCollection(\"system.profile\", { capped: true, size: 100 * 1024 * 1024 });\nd.setProfilingLevel(1, { slowms: 100, sampleRate: 1.0 });\n",
-		SwitchOff: "const d = db.getSiblingDB(" + d + ");\nd.setProfilingLevel(0);\n",
+		Check:     "// Read-only: shows the level (0 off, 1 slow operations, 2 everything).\nvar d = db.getSiblingDB(" + d + ");\nd.getProfilingStatus()\n",
+		SwitchOn:  "// Safe to run again: when the profiler is already on at 100 ms nothing is touched, so the records are kept.\nvar d = db.getSiblingDB(" + d + ");\nvar st = d.getProfilingStatus();\nif (st.was === 1 && st.slowms === 100) {\n  print(\"The profiler is already on at 100 ms. Nothing to do.\");\n} else {\n  d.setProfilingLevel(0);\n  d.system.profile.drop();\n  d.createCollection(\"system.profile\", { capped: true, size: 100 * 1024 * 1024 });\n  d.setProfilingLevel(1, { slowms: 100, sampleRate: 1.0 });\n}\n",
+		SwitchOff: "// Safe to run again: level 0 is level 0.\nvar d = db.getSiblingDB(" + d + ");\nd.setProfilingLevel(0);\n",
 	}
 }

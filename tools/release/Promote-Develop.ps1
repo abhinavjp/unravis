@@ -48,6 +48,7 @@
   Completeness check (docs/ci/COMPLETENESS-GATES.md): node tools/completeness/check.mjs --mode release --run-tests runs before anything is
   created; it fails closed (no node, or the checker cannot run, refuses). -NoUserVisibleChange does not skip it; -DryRun reports it and goes
   on. Exit 7 = refused ONLY by the completeness check (the questions are printed); the rc slot records that as a stop, not a skip.
+  Click matrix (BBMX-1, docs/ci/THREAD-GATE.md): all three Blackbox click-matrix specs must exist and pass (tools/completeness/check-click-matrix.mjs). A failed check exits 7.
 #>
 [CmdletBinding()]
 param(
@@ -67,6 +68,12 @@ $ErrorActionPreference = 'Stop'
 # The Node version CI builds the web files with (ci.yml, release.yml, fast-gate.yml: node-version). tools/ci/test-promote-dist.mjs checks they agree.
 $DistNodeVersion = '22.23.5'
 function Stop-Here([string]$msg, [int]$Code = 1) { Write-Host $msg -ForegroundColor Red; exit $Code }
+# Refuse before any promotion action if drift is open or cannot be checked.
+$driftRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
+if (-not (Get-Command node -CommandType Application -ErrorAction SilentlyContinue)) { Stop-Here 'Promote refused: node is required to check prototype drift.' }
+Push-Location $driftRoot
+try { & node tools/release/drift-gate.mjs; $driftExit = $LASTEXITCODE } finally { Pop-Location }
+if ($driftExit -ne 0) { Stop-Here 'Promote refused: prototype drift gate failed. Resolve the strikes and their checks before promoting.' }
 if ($SkipNotesCheck) { Stop-Here "-SkipNotesCheck is retired: it is how rc.70 to rc.74 were promoted and released without What's new notes. Write the notes (tools\release\Prepare-WhatsNew.ps1, merge its pull request, promote again). If nothing a person can see changes in this promotion, say so on purpose: -NoUserVisibleChange 'what changed and why nobody sees it'." }
 # Not named Gh: PowerShell finds commands case-insensitively, so a function Gh made "& gh" call itself (call depth overflow).
 function Invoke-Gh { $out = & gh @args 2>&1; if ($LASTEXITCODE -ne 0) { throw "gh $($args -join ' ') failed: $($out | Out-String)" }; ($out | Out-String).Trim() }
@@ -208,6 +215,13 @@ if (-not $completeness.Ok) {
     if ($DryRun) { Write-Host "$($completeness.Message)`n(Dry run: this would stop a real promotion with exit 7.)" -ForegroundColor Yellow }
     else { Stop-Here $completeness.Message 7 }
 } else { Write-Host $completeness.Message -ForegroundColor Gray }
+# Click matrix (BBMX-1, docs/ci/THREAD-GATE.md "Every button is clicked"): all three Blackbox click-matrix specs must exist and pass.
+# Same exit 7 and dry-run rule as the completeness check, so the rc slot stops on it too. Nothing skips it.
+$clickMatrix = Get-ClickMatrixVerdict (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
+if (-not $clickMatrix.Ok) {
+    if ($DryRun) { Write-Host "$($clickMatrix.Message)`n(Dry run: this would stop a real promotion with exit 7.)" -ForegroundColor Yellow }
+    else { Stop-Here $clickMatrix.Message 7 }
+} else { Write-Host $clickMatrix.Message -ForegroundColor Gray }
 
 # Split features (BL "Group:" fields): a feature built in parts reaches master whole, or its backend waits behind an off-by-default flag with no
 # What's new note. tools/release/check-feature-groups.mjs judges docs/BACKLOG.md as it is at $sha, with the waiting What's new notes and the
@@ -370,7 +384,8 @@ The branch ends with one generated commit, "Rebuild web files for promotion", ho
 
 $(if ($notesLine) { "$notesLine`n`n" })$($lines -join "`n")
 "@
-    $url = Invoke-Gh pr create --repo $Repo --base master --head $branch --title "Promote develop $short to master" --body $body
+    $bodyFile = Join-Path ([IO.Path]::GetTempPath()) ("promote-body-$short.md"); [IO.File]::WriteAllText($bodyFile, $body, [Text.UTF8Encoding]::new($false))
+    $url = Invoke-Gh pr create --repo $Repo --base master --head $branch --title "Promote develop $short to master" --body-file $bodyFile
     if ($url -notmatch '/pull/(\d+)') { Stop-Here "Could not read the pull request number from: $url" }
     $pr = [int]$Matches[1]   # gh may print warnings before the address
     Write-Host "Opened pull request #$pr ($url)."

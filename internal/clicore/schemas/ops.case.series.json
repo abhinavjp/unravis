@@ -1,0 +1,191 @@
+{
+  "operation": "ops.case.series",
+  "description": "Count the events of one case per time bucket and source in a UTC window of at most 24 hours: cells {start, source, count, errors} (errors = severity error or critical). Only a case sealed with the machine key (dpapi) is read, and only when it is at rest: a case in use answers an empty partial answer with the cap case-in-use (exit 7); a locked case answers {id, kind, locked: true} (exit 4). Reads the case database read only: nothing is written and no key is asked for.",
+  "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "id",
+      "from",
+      "to"
+    ],
+    "properties": {
+      "from": {
+        "type": "string",
+        "format": "date-time",
+        "description": "Start of the window, UTC, RFC 3339 with Z or an offset. Required."
+      },
+      "to": {
+        "type": "string",
+        "format": "date-time",
+        "description": "End of the window, UTC, RFC 3339 with Z or an offset. Required. Not later than now, and at most 24 hours after from."
+      },
+      "id": {
+        "type": "string",
+        "pattern": "^[a-z2-7]{26}$",
+        "description": "A case id from ops.case.list: 26 lowercase letters a to z and digits 2 to 7. Only matched against the cases found; never used as a path."
+      },
+      "bucket": {
+        "enum": [
+          "1m",
+          "5m",
+          "15m",
+          "1h"
+        ],
+        "description": "Size of one bucket. Default 5m."
+      },
+      "source": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9._-]{1,64}$",
+        "description": "Keep only the events of this exact source."
+      },
+      "kind": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9._-]{1,64}$",
+        "description": "Keep only the events of this exact kind."
+      },
+      "maxRows": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 5000,
+        "description": "Lowers the cap of 5000 rows (cells or events). Cannot raise it."
+      },
+      "maxBytesOut": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 2097152,
+        "description": "Lowers the cap of 2 MiB printed. Cannot raise it."
+      },
+      "maxWall": {
+        "type": "string",
+        "description": "Lowers the time cap of 60 seconds, for example 20s. Cannot raise it."
+      }
+    }
+  },
+  "output": {
+    "oneOf": [
+      {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "locked"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z2-7]{26}$"
+          },
+          "kind": {
+            "enum": [
+              "dpapi",
+              "masterkey",
+              "casekey",
+              "unknown"
+            ]
+          },
+          "locked": {
+            "const": true
+          }
+        }
+      },
+      {
+        "type": "object",
+        "required": [
+          "id",
+          "window",
+          "bucketSeconds",
+          "cells",
+          "total",
+          "errors",
+          "complete"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z2-7]{26}$"
+          },
+          "window": {
+            "type": "object",
+            "required": [
+              "from",
+              "to"
+            ],
+            "properties": {
+              "from": {
+                "type": "string"
+              },
+              "to": {
+                "type": "string"
+              }
+            }
+          },
+          "bucketSeconds": {
+            "type": "integer"
+          },
+          "source": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "cells": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "start",
+                "source",
+                "count",
+                "errors"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "start": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "source": {
+                  "type": "string"
+                },
+                "count": {
+                  "type": "integer"
+                },
+                "errors": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "total": {
+            "type": "integer"
+          },
+          "errors": {
+            "type": "integer"
+          },
+          "complete": {
+            "type": "boolean"
+          }
+        }
+      }
+    ]
+  },
+  "errors": [
+    "INVALID_ARGUMENT",
+    "NOT_FOUND",
+    "PERMISSION_DENIED",
+    "CASE_LOCKED",
+    "INCOMPLETE",
+    "INTERNAL",
+    "TIMEOUT",
+    "CANCELED"
+  ],
+  "examples": [
+    {
+      "command": "unravis ops case series 7q3x5l2m4n6o7p2q3r4s5t6u7v --from 2026-12-06T08:00:00Z --to 2026-12-06T10:00:00Z --bucket 15m --json"
+    }
+  ]
+}

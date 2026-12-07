@@ -278,7 +278,8 @@ func connectWords(err error) string {
 // narrower VIEW SERVER PERFORMANCE STATE; older versions use VIEW SERVER STATE.
 func GrantScript(login string, major int, state, anyDB bool) string {
 	var b strings.Builder
-	b.WriteString("-- Run in SSMS as an admin. Unravis never runs this for you.\n")
+	// Safe to run again: GRANT of a right the login already holds is not an error, so these lines need no guard.
+	b.WriteString("-- Run in SSMS as an admin. Safe to run again. Unravis never runs this for you.\n")
 	name := bracket(login)
 	if state {
 		if major >= 16 {
@@ -302,7 +303,9 @@ func ReadOnlyLoginScript(major int) string {
 	}
 	return "-- Run in SSMS as an admin. Unravis never runs this for you.\n" +
 		"-- Replace the password, then use this login in Unravis instead.\n" +
-		"CREATE LOGIN [unravis_reader] WITH PASSWORD = N'<choose a long password>', CHECK_POLICY = ON;\n" +
+		"-- Safe to run again: the login is only created when it is missing (an existing login keeps its own password).\n" +
+		"IF NOT EXISTS (SELECT 1 FROM sys.server_principals WHERE name = N'unravis_reader')\n" +
+		"    CREATE LOGIN [unravis_reader] WITH PASSWORD = N'<choose a long password>', CHECK_POLICY = ON;\n" +
 		"GRANT " + right + " TO [unravis_reader];\n" +
 		"GRANT VIEW ANY DATABASE TO [unravis_reader];\n"
 }

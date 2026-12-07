@@ -8,7 +8,7 @@ const ReasonRedisNeedsKeeper = "redis-needs-keeper"
 
 var redisReasonWords = map[string]string{ //nolint:gosec // sentences for the owner, not credentials
 	"redis-password-invalid": "The Redis password is not valid. Use 1 to 256 characters with no line break.",
-	"redis-unreachable":      "Redis did not answer on this PC. Check the port in the Blackbox settings and that Redis is running. Nothing was saved.",
+	"redis-unreachable":      "Redis did not answer on this machine. Check the port in the Blackbox settings and that Redis is running. Nothing was saved.",
 	"redis-password-refused": "Redis did not accept that password. Nothing was saved.",
 	"redis-password-save":    "The Redis password could not be saved or removed.",
 	"redis-no-password":      "This Redis does not ask for a password. Nothing was saved and nothing was sent.",

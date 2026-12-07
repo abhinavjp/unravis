@@ -472,7 +472,7 @@ func newCompRig(t *testing.T, opts compOpts) *compRig {
 
 	// sqlHost seams: fake discovery + source (no PDH object enumeration).
 	sqlSrc := newCompCounterSource(clk.now)
-	sqlPaths, _, _ := buildSQLHostTargets([]string{"SQLServer:"})
+	sqlPaths, _, _ := buildSQLHostTargets([]string{"SQLServer:"}, sqlHostCounters)
 	for _, p := range sqlPaths {
 		sqlSrc.add(p, 5)
 	}
@@ -632,6 +632,10 @@ func buildCompReadings(s *compCounterSource) {
 	s.add(`\ASP.NET\Request Wait Time`, 3)
 	s.add(`\ASP.NET\Application Restarts`, 0)
 	s.add(`\ASP.NET\Requests Current`, 5)
+	s.add(`\ASP.NET Applications(__Total__)\Requests In Application Queue`, 2)
+	s.add(`\ASP.NET Apps v4.0.30319(__Total__)\Requests In Application Queue`, 2)
+	s.add(`\Web Service(_Total)\Current Blocked Async I/O Requests`, 3)
+	s.addRate(`\Web Service(_Total)\Total Blocked Async I/O Requests`, 12, 2)
 	// diskCpu: one physical disk plus the processor aggregates.
 	dpre := `\PhysicalDisk(0 C:)\`
 	s.add(dpre+"Avg. Disk sec/Read", 0.001)
@@ -678,6 +682,10 @@ func TestCompositionFootprintGate(t *testing.T) {
 	for i := 0; i < compWarmup; i++ {
 		r.tick()
 	}
+	// Two collections, before and after the run: objects allocated while the first collection runs are kept alive by it (floating garbage)
+	// and only the second one frees them. With one, the reading swung by about -290 KiB to +150 KiB from run to run (CI saw +145 KiB against
+	// the 128 KiB bound) with no change in what the code retains; with two it is 0 to 33 KiB over 20 local runs.
+	runtime.GC()
 	runtime.GC()
 	var base, before runtime.MemStats
 	runtime.ReadMemStats(&base)
@@ -703,6 +711,7 @@ func TestCompositionFootprintGate(t *testing.T) {
 	selfRd, selfOK1 := SelfUsage()
 	wallWindow := time.Since(wallStart)
 
+	runtime.GC()
 	runtime.GC()
 	var after runtime.MemStats
 	runtime.ReadMemStats(&after)

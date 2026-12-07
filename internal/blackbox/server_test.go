@@ -768,3 +768,25 @@ func TestReadSQLStatusReasonRules(t *testing.T) {
 		}
 	}
 }
+
+func TestReadSQLStatusCodeAndFailedAtRules(t *testing.T) {
+	g := newSrvRig(t)
+	now := g.clk.now().UTC()
+	at := now.Add(-time.Hour).Format(time.RFC3339)
+	future := now.Add(time.Hour).Format(time.RFC3339)
+	for _, tc := range []struct {
+		name, text, code string
+		hasTime          bool
+	}{
+		{"valid both", `{"enabled":false,"state":"denied","failures":1,"reason":"rights","code":"permission","failedAt":"` + at + `"}`, "permission", true},
+		{"free-text code dropped", `{"enabled":false,"state":"denied","failures":1,"code":"Login failed for sa","failedAt":"` + at + `"}`, "", true},
+		{"future time dropped", `{"enabled":false,"state":"denied","failures":1,"code":"login-failed","failedAt":"` + future + `"}`, "login-failed", false},
+		{"healthy state drops both", `{"enabled":true,"state":"on","failures":0,"code":"permission","failedAt":"` + at + `"}`, "", false},
+	} {
+		writeSQLStatusFile(t, g, tc.text)
+		st := readSQLStatus(g.s.Dir(), g.clk.now())
+		if st.State == "off" && tc.name != "healthy state drops both" || st.Code != tc.code || (st.FailedAt != nil) != tc.hasTime {
+			t.Errorf("%s: %+v", tc.name, st)
+		}
+	}
+}

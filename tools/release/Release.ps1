@@ -170,7 +170,7 @@ function Invoke-ReleaseBootstrap {
             if ($LASTEXITCODE -ne 0) { Write-Host 'git could not list the version tags of this clone.' -ForegroundColor Red; return 1 }
             $state = Get-ReleaseState $data
             $plan = Get-ResumePlan $state $asked $Version $tags ([bool]$CheckOnly)
-            $how = ''; $fromTag = $false
+            $how = ''; $fromTag = $false; $pinnedCi = $null
             $tagOnGitHub = $false
             if ($plan.Resuming) {
                 $lr = git ls-remote --tags origin "refs/tags/v$($plan.Version)"
@@ -201,7 +201,11 @@ function Invoke-ReleaseBootstrap {
                     $runs = @(gh run list --repo $Repo --workflow ci.yml --branch $Branch --event push --limit 40 --json headSha,status,conclusion,databaseId | ConvertFrom-Json)
                     if ($LASTEXITCODE -ne 0) { Write-Host 'gh could not list CI runs.' -ForegroundColor Red; return 1 }
                     $sel = Select-PinnedCommit $commits $runs -LastGreen:$LastGreen
-                    if ($sel.Status -eq 'green') { $pinned = $sel.Commit; $how = $sel.Why; break }
+                    if ($sel.Status -eq 'green') {
+                        $pinned = $sel.Commit; $how = $sel.Why
+                        $pinnedCi = $runs | Where-Object { $_.headSha -eq $pinned } | Sort-Object { [long]$_.databaseId } -Descending | Select-Object -First 1
+                        break
+                    }
                     if ($sel.Status -eq 'red') { Write-Host "CI failed on master ($($commits[0].Substring(0,7))): https://github.com/$Repo/actions/workflows/ci.yml . Fix master first, or pass -LastGreen to release the newest green commit." -ForegroundColor Red; return 1 }
                     if ($sel.Status -eq 'none') { Write-Host "$($sel.Why). Nothing to release." -ForegroundColor Red; return 1 }
                     if ($sel.Why -match 'norun' -and ((Get-Date) - $started).TotalMinutes -gt 5) { Write-Host "No CI run (ci.yml) on master $($commits[0].Substring(0,7)) after 5 minutes. Was it pushed through a PR?" -ForegroundColor Red; return 1 }
@@ -232,8 +236,15 @@ function Invoke-ReleaseBootstrap {
             } }
             $pinnedScript = (git show "${pinned}:tools/release/Release.ps1" 2>$null) -join "`n"
             if ($pinnedScript -notmatch '\$ReleaseProtocol = 2') { Write-Host "The Release.ps1 of the pinned commit $($pinned.Substring(0, 7)) is from before the lock and pinned-commit change, so it cannot be run from here. Finish this release with the old command from a checkout of that commit (docs/auto-updater/RELEASING.md), or run -Again after a newer commit." -ForegroundColor Red; return 1 }
+            $record = @{ event = 'pinned'; id = $id; commit = $pinned; why = $how }
+            if ($pinnedCi) {
+                try { $reused = Get-CiReuseEvidence $repoRoot $Repo ([string]$pinnedCi.databaseId) $pinned }
+                catch { Write-Host $_.Exception.Message -ForegroundColor Red; return 1 }
+                $record.ciRun = [string]$pinnedCi.databaseId
+                if ($reused) { $record.ciReusedFrom = $reused; Write-Host "CI run $($record.ciRun) verified ciReusedFrom=$reused." }
+            }
             Write-Host "Pinned commit $($pinned.Substring(0,7)): $how." -ForegroundColor Green
-            Write-AuditEntry $audit @{ event = 'pinned'; id = $id; commit = $pinned; why = $how }
+            Write-AuditEntry $audit $record
             # 3. nothing new? (two sessions asking for an rc at the same time: the second finds it already done)
             if (-not $plan.Resuming -and -not $Again -and -not $CheckOnly) {
                 $kind = if ($Version) { if ($Version.Contains('-')) { 'rc' } else { 'stable' } } else { $asked }
@@ -421,15 +432,20 @@ function Wait-RunFinished([long]$runId, [double]$minutes) {
     }
 }
 # CI on a commit: waits while a run is queued or going (a release right after a merge used to stop here), fails on a red run.
-function Wait-CiGreen([string]$sha, [int]$minutes) {
+function Wait-CiGreen([string]$sha, [int]$minutes, [string]$root) {
     $deadline = (Get-Date).AddMinutes($minutes); $said = $false; $seenAt = Get-Date; $n = 0; $lastBeat = Get-Date
     while ($true) {
-        $runs = @(gh run list --repo $Repo --workflow ci.yml --commit $sha --json conclusion,status,databaseId | ConvertFrom-Json)
+        $runs = gh run list --repo $Repo --workflow ci.yml --commit $sha --json conclusion,status,databaseId | ConvertFrom-Json
         if ($LASTEXITCODE -ne 0) { Fail 'gh could not list CI runs.' }
+        $runs = @($runs | Where-Object { $_ })
         # The newest run decides (a re-run that failed outranks an older green one).
         $last = $runs | Sort-Object { [long]$_.databaseId } -Descending | Select-Object -First 1
         if ($last -and $last.status -eq 'completed') {
-            if ($last.conclusion -eq 'success') { return }
+            if ($last.conclusion -eq 'success') {
+                try { $reused = Get-CiReuseEvidence $root $Repo ([string]$last.databaseId) $sha }
+                catch { Fail $_.Exception.Message }
+                return @{ ciRun = [string]$last.databaseId; ciReusedFrom = $reused }
+            }
             Fail "CI (ci.yml) is $($last.conclusion) on $($sha.Substring(0,7)): https://github.com/$Repo/actions/runs/$($last.databaseId). Fix master first."
         }
         if (-not $runs.Count -and ((Get-Date) - $seenAt).TotalMinutes -gt 5) { Fail "No CI run (ci.yml) on $($sha.Substring(0,7)) after 5 minutes. Was it pushed through a PR?" }
@@ -615,8 +631,19 @@ try {
         if ($cv.Ok) { Write-Host $cv.Message }
         elseif ($CheckOnly) { Write-Host "$($cv.Message)`n(-CheckOnly: a real release would stop here.)" -ForegroundColor Yellow }
         else { Fail $cv.Message }
-        Wait-CiGreen $head $CiWaitMinutes
-        Write-Host "CI green on $($head.Substring(0,7))."
+        # Click matrix (BBMX-1): all three Blackbox click-matrix specs must exist and pass. Nothing skips it. -CheckOnly reports it and goes on.
+        $cm = Get-ClickMatrixVerdict $repoRoot
+        if ($cm.Ok) { Write-Host $cm.Message }
+        elseif ($CheckOnly) { Write-Host "$($cm.Message)`n(-CheckOnly: a real release would stop here.)" -ForegroundColor Yellow }
+        else { Fail $cm.Message }
+        $ci = Wait-CiGreen $head $CiWaitMinutes $repoRoot
+        Write-Host "CI green on $($head.Substring(0,7)) (run $($ci.ciRun))."
+        if ($ci.ciReusedFrom) { Write-Host "ciReusedFrom=$($ci.ciReusedFrom)" }
+        if (-not $CheckOnly) {
+            $ciRecord = @{ event = 'ci-green'; version = $Version; commit = $head; ciRun = $ci.ciRun }
+            if ($ci.ciReusedFrom) { $ciRecord.ciReusedFrom = $ci.ciReusedFrom }
+            Write-AuditEntry $audit $ciRecord
+        }
         $risks = Get-PassphraseLoggingRisks
         if ($risks.Count) { Fail "This PC could log the passphrase: $($risks -join '; '). Turn that policy off for release runs." }
         if ($feedBase) {

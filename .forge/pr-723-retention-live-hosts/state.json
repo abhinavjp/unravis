@@ -1,0 +1,113 @@
+{
+  "schema": 1,
+  "item": "pr-723-retention-live-hosts",
+  "title": "Retention on Live hosts: config set keep.days / keep.maxGB, Salt blackbox.keep",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-06T19:26:40.816Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-06T19:26:40.816Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-06T19:26:40.816Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-06T19:26:40.816Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-06T19:26:40.816Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [],
+      "updatedAt": "2026-12-06T19:26:40.816Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-06T19:26:40.816Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-06T19:26:40.816Z"
+    }
+  },
+  "handoff": {
+    "summary": "Registered 2026-12-06 from the open pull request; no gate has been recorded, nothing here is verified.",
+    "next": "Record packets-verified and prepush with factory gate when the PR is ready.",
+    "updatedAt": "2026-12-06T19:26:45.641Z"
+  },
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-06T19:26:40.816Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Retention on Live hosts: config set keep.days / keep.maxGB, Salt blackbox.keep"
+    },
+    {
+      "at": "2026-12-06T19:26:40.816Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-06T19:26:40.816Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-06T19:26:40.816Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-06T19:26:40.816Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-06T19:26:40.816Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-06T19:26:40.816Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":723,\"branch\":\"claude/mrbhs0-keep\",\"thread\":null,\"backlog\":[\"BL-994\"]}"
+    },
+    {
+      "at": "2026-12-06T19:26:45.641Z",
+      "event": "handoff",
+      "stage": "implement",
+      "detail": "Registered 2026-12-06 from the open pull request; no gate has been recorded, nothing here is verified."
+    }
+  ],
+  "links": {
+    "pr": 723,
+    "branch": "claude/mrbhs0-keep",
+    "thread": null,
+    "backlog": [
+      "BL-994"
+    ]
+  }
+}

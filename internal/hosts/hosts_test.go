@@ -2,6 +2,7 @@ package hosts
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -117,6 +118,106 @@ func TestMarshalRoundTrip(t *testing.T) {
 	emptyJSON, _ := (*Map)(nil).Marshal()
 	if string(emptyJSON) != `{"version":1,"hosts":[]}` {
 		t.Fatalf("empty marshal = %s", emptyJSON)
+	}
+}
+
+// A name that two entries claim is refused with the numbers of the two hosts and what to do, never the name itself.
+// The key is the one the importers look names up under, so case and one trailing dot never make a second name.
+func TestLoadNameClashNamesTheTwoHosts(t *testing.T) {
+	cases := []struct{ name, doc, first, second string }{
+		{"alias of host 2 is the label of host 3", `{"version":1,"hosts":[{"label":"sandbox"},{"label":"UK-01","aliases":["BG-SRV-UK-01"]},{"label":"bg-srv-uk-01"}]}`, "2", "3"},
+		{"label of host 1 is the alias of host 2", `{"version":1,"hosts":[{"label":"web-a"},{"label":"web-b","aliases":["WEB-A"]}]}`, "1", "2"},
+		{"alias against alias across hosts", `{"version":1,"hosts":[{"label":"a","aliases":["x.example.test"]},{"label":"b","aliases":["X.EXAMPLE.TEST"]}]}`, "1", "2"},
+		{"trailing dot label against label", `{"version":1,"hosts":[{"label":"web-a"},{"label":"web-a."}]}`, "1", "2"},
+		{"trailing dot alias against label", `{"version":1,"hosts":[{"label":"web-a"},{"label":"web-b","aliases":["web-a."]}]}`, "1", "2"},
+		{"label against trailing dot alias", `{"version":1,"hosts":[{"label":"web-b","aliases":["web-a."]},{"label":"WEB-A"}]}`, "1", "2"},
+		{"trailing dot alias against alias", `{"version":1,"hosts":[{"label":"a","aliases":["x.example.test."]},{"label":"b","aliases":["x.example.test"]}]}`, "1", "2"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			_, err := Load(strings.NewReader(c.doc))
+			if err == nil || !errors.Is(err, ErrInvalid) || !errors.Is(err, ErrNameTaken) {
+				t.Fatalf("clash accepted or wrong error: %v", err)
+			}
+			msg := err.Error()
+			for _, want := range []string{"host " + c.second + ":", "host " + c.first + " has it", "already belongs to another host", "remove host " + c.second} {
+				if !strings.Contains(msg, want) {
+					t.Errorf("message lacks %q: %s", want, msg)
+				}
+			}
+			low := strings.ToLower(msg)
+			for _, name := range []string{"bg-srv-uk-01", "web-a", "x.example.test"} {
+				if strings.Contains(low, name) {
+					t.Errorf("message echoes the name %q: %s", name, msg)
+				}
+			}
+		})
+	}
+}
+
+// Names that are the same computer inside ONE entry are not a clash: an alias equal to its own label (any case, trailing dot) is redundant.
+func TestLoadRedundantAliasOfItsOwnLabelIsFine(t *testing.T) {
+	m, err := Load(strings.NewReader(`{"version":1,"hosts":[{"label":"web-a","aliases":["WEB-A","web-a."]}]}`))
+	if err != nil {
+		t.Fatalf("refused: %v", err)
+	}
+	if m.Len() != 1 {
+		t.Fatalf("hosts = %d", m.Len())
+	}
+	// two other names of one entry that differ only by a trailing dot are a duplicate alias, as the same name twice is
+	if _, err := Load(strings.NewReader(`{"version":1,"hosts":[{"label":"a","aliases":["x.example.test","x.example.test."]}]}`)); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("duplicate alias with a trailing dot accepted: %v", err)
+	}
+}
+
+// A stored label that ends in a dot answers to the name without it (the key is the importers' key).
+func TestLookupStoredTrailingDotLabel(t *testing.T) {
+	m, err := Load(strings.NewReader(`{"version":1,"hosts":[{"label":"web-a."}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"web-a", "WEB-A.", " web-a "} {
+		if _, ok := m.Lookup(name); !ok {
+			t.Errorf("%q not found", name)
+		}
+	}
+}
+
+// The name rule shared with the web app (testdata/name-match.json; web/tests/hostMinionAlias.test.cjs reads the same file):
+// the entry a name resolves to, through the same lookup the importers use, fully qualified fallback included.
+func TestNameMatchContract(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("testdata", "name-match.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fixture struct {
+		Cases []struct {
+			Why   string  `json:"why"`
+			Hosts []Entry `json:"hosts"`
+			Name  string  `json:"name"`
+			Want  string  `json:"want"`
+		} `json:"cases"`
+	}
+	if err := json.Unmarshal(raw, &fixture); err != nil {
+		t.Fatal(err)
+	}
+	if len(fixture.Cases) == 0 {
+		t.Fatal("no cases")
+	}
+	for _, c := range fixture.Cases {
+		t.Run(c.Why, func(t *testing.T) {
+			m, err := build(c.Hosts)
+			if err != nil {
+				t.Fatalf("hosts refused: %v", err)
+			}
+			got := ""
+			if hint, ok := (importer.Options{Hosts: m.Lookup}).LookupHost(c.Name); ok {
+				got = hint.Label
+			}
+			if got != c.Want {
+				t.Fatalf("%q resolves to %q, want %q", c.Name, got, c.Want)
+			}
+		})
 	}
 }
 

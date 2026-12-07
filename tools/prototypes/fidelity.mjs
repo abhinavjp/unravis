@@ -1,7 +1,11 @@
 #!/usr/bin/env node
+// Deprecated for registered prototypes. Use fidelity-gate.mjs.
 // Prototype-vs-build fidelity check: same states on both pages, side-by-side shots, component inventory diff, pixel diff.
 // Usage: node tools/prototypes/fidelity.mjs --proto <file.html> --built <url-or-html-path> [--state "<name>=<css-selector>" ...] --out <dir>
 // Each state reloads both pages, clicks the selector on both, waits 300ms. The state "initial" (no click) always runs first.
+// For states that need more than one click (storage, mocks, a path of steps): --drive <module.mjs>. The module exports `states` (names)
+// and a default `async (page, side, stateName)` that puts the page ('proto' or 'built') into the state; it replaces the reload-and-click.
+// With --drive the states come from the module, "initial" is not added, and each side's open dialog text is saved as <state>-<side>.txt.
 // Exit: 0 = no FAIL, 1 = at least one FAIL, 2 = tooling problem (no Playwright / no browser / bad args / page will not load).
 // Module lookup like precheck.mjs (PRECHECK_PLAYWRIGHT, PRECHECK_NODE_MODULES, tools/e2e|screens|uiaudit); pixelmatch + pngjs optional.
 import fs from 'node:fs';
@@ -20,7 +24,7 @@ const argv = process.argv.slice(2);
 const opt = { states: [] };
 for (let i = 0; i < argv.length; i += 2) {
   const k = argv[i]; const v = argv[i + 1];
-  if (!['--proto', '--built', '--state', '--out'].includes(k) || v === undefined) tooling(`bad argument "${k}"; usage: node fidelity.mjs --proto <file.html> --built <url-or-path> [--state "name=selector"]... --out <dir>`);
+  if (!['--proto', '--built', '--state', '--out', '--drive'].includes(k) || v === undefined) tooling(`bad argument "${k}"; usage: node fidelity.mjs --proto <file.html> --built <url-or-path> [--state "name=selector"]... --out <dir>`);
   if (k === '--state') { const j = v.indexOf('='); if (j < 1) tooling(`--state needs "name=selector", got "${v}"`); opt.states.push({ name: v.slice(0, j), sel: v.slice(j + 1) }); } else opt[k.slice(2)] = v;
 }
 if (!opt.proto || !opt.built || !opt.out) tooling('--proto, --built and --out are required');
@@ -31,7 +35,14 @@ const toUrl = (s) => {
 };
 const urls = { proto: toUrl(opt.proto), built: toUrl(opt.built) };
 const outDir = path.resolve(opt.out); fs.mkdirSync(outDir, { recursive: true });
-const states = [{ name: 'initial', sel: null }, ...opt.states];
+let driveFn = null;
+let states = [{ name: 'initial', sel: null }, ...opt.states];
+if (opt.drive) {
+  const mod = await import(pathToFileURL(path.resolve(opt.drive)).href);
+  if (typeof mod.default !== 'function' || !Array.isArray(mod.states)) tooling('--drive module must export `states` (array of names) and a default async function (page, side, stateName)');
+  driveFn = mod.default;
+  states = mod.states.map((n) => ({ name: n, sel: null }));
+}
 
 // ---- module resolution ---------------------------------------------------------------------------
 const nm = process.env.PRECHECK_NODE_MODULES;
@@ -175,6 +186,11 @@ try {
     for (const side of ['proto', 'built']) {
       const pg = pages[side];
       await pg.setViewportSize(DESKTOP);
+      if (driveFn) {
+        await pg.unrouteAll({ behavior: 'ignoreErrors' });
+        try { await driveFn(pg, side, st.name, urls[side]); } catch (e) { say('FAIL', `drive ${st.name}`, `${side}: ${trunc(String(e.message).split('\n')[0], 110)}`); }
+        continue;
+      }
       try { await pg.goto(urls[side], { waitUntil: 'load' }); } catch (e) { tooling(`cannot load ${side} page ${urls[side]}: ${trunc(String(e.message).split('\n')[0], 120)}`); }
       await pg.waitForTimeout(300);
       if (st.sel) {
@@ -183,6 +199,12 @@ try {
       }
     }
     const inv = { proto: await pages.proto.evaluate(inventory), built: await pages.built.evaluate(inventory) };
+    if (driveFn) {
+      for (const side of ['proto', 'built']) {
+        const txt = await pages[side].evaluate(() => { const d = [...document.querySelectorAll('dialog[open]')].pop(); return (d ?? document.querySelector('main') ?? document.body).innerText; });
+        fs.writeFileSync(path.join(outDir, `${slug(st.name)}-${side}.txt`), txt);
+      }
+    }
     const f1440 = await shot(st.name, DESKTOP);
     await sideBySide(st.name, DESKTOP, f1440);
     compare(st.name, inv.proto, inv.built);

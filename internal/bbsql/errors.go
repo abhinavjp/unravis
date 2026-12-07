@@ -25,7 +25,21 @@ const (
 	CodeTooManyRights  = "too-many-rights"
 	CodeDiskLow        = "disk-low"
 	CodeFailed         = "failed"
+	CodeNotSupported   = "not-supported"
 )
+
+// fixedStatementQueryError handles the version-specific column binding before
+// the driver error is scrubbed. SQL Server 2016 and earlier lack timestamp_utc.
+func fixedStatementQueryError(ctx context.Context, text string, err error) error {
+	var se mssql.Error
+	if text == stmtDeadlocks && ctx.Err() == nil && errors.As(err, &se) && se.Number == 207 {
+		// The text pin makes error 207 mean one thing: timestamp_utc is missing
+		// (SQL Server 2016 and earlier). The message text is localized, so it is
+		// not tested.
+		return &Error{CodeNotSupported, "Deadlock event timestamps are not supported on this SQL Server version."}
+	}
+	return fixedQueryError(ctx, err)
+}
 
 // classified returns the fixed sentence for a code; nothing is built from
 // driver text.
@@ -111,11 +125,18 @@ const (
 	ReasonLogin   = "login"   // the Windows login was denied
 	ReasonTimeout = "timeout" // a connect or dial guard ran out
 	ReasonQuery   = "query"   // connected, but a statement failed or its budget ran out
+	ReasonRights  = "rights"  // the login lacks a permission, or has more rights than the recorder allows
 	ReasonOther   = "other"
 )
 
 // FailReasons lists the closed set, in the order documents show it.
-var FailReasons = []string{ReasonConnect, ReasonTLS, ReasonLogin, ReasonTimeout, ReasonQuery, ReasonOther}
+var FailReasons = []string{ReasonConnect, ReasonTLS, ReasonLogin, ReasonTimeout, ReasonQuery, ReasonRights, ReasonOther}
+
+// ValidCode reports whether s is one of the package's fixed public codes.
+func ValidCode(s string) bool {
+	_, ok := reasonByCode[s]
+	return ok
+}
 
 // ValidReason reports whether s is one of the closed reason words.
 func ValidReason(s string) bool {
@@ -139,11 +160,11 @@ var reasonByCode = map[string]string{
 	CodeQuery:           ReasonQuery,
 	CodeLoginFailed:     ReasonLogin,
 	CodeDatabase:        ReasonLogin,
-	CodePermission:      ReasonOther,
+	CodePermission:      ReasonRights,
 	CodeConnectTimeout:  ReasonTimeout,
 	CodeNetwork:         ReasonConnect,
 	CodeTLS:             ReasonTLS,
-	CodeTooManyRights:   ReasonOther,
+	CodeTooManyRights:   ReasonRights,
 	CodeDiskLow:         ReasonOther,
 	CodeFailed:          ReasonOther,
 	CodeFolder:          ReasonOther,
@@ -151,6 +172,7 @@ var reasonByCode = map[string]string{
 	CodeLoginUnreadable: ReasonOther,
 	CodeDiskUnreadable:  ReasonOther,
 	CodeWriteFailed:     ReasonOther,
+	CodeNotSupported:    ReasonOther,
 }
 
 // ReasonOf turns any failure into one reason word. connectPhase is true only
@@ -163,9 +185,15 @@ func ReasonOf(err error, connectPhase bool) string {
 	if err == nil {
 		return ""
 	}
-	r, ok := reasonByCode[Classify(err).Code]
+	code := Classify(err).Code
+	r, ok := reasonByCode[code]
 	if !ok {
 		r = ReasonOther
+	}
+	// A failed rights proof is "rights" unless its public code already says the
+	// login was refused or the server did not answer.
+	if IsCeilingFailure(err) && code != CodeLoginFailed && code != CodeTimeout && r != ReasonTimeout && r != ReasonConnect && r != ReasonLogin {
+		r = ReasonRights
 	}
 	if !connectPhase && (r == ReasonConnect || r == ReasonTimeout) {
 		return ReasonQuery

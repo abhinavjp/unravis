@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -35,7 +36,7 @@ func mongoDoc(state string, show bool, version int, script string) string {
 func assertMongoNotReported(t *testing.T, name string, pc *bbThisPC) {
 	t.Helper()
 	want := bbThisPC{Available: true, Installed: true, MongoState: "unknown", MongoSay: bbMongoNotReported}
-	if *pc != want {
+	if !reflect.DeepEqual(*pc, want) {
 		t.Errorf("%s: block = %+v, want only the unknown state", name, *pc)
 	}
 }
@@ -90,7 +91,7 @@ func TestFillMongoBadJSONIsUnknown(t *testing.T) {
 	hub(fakeMongoStatus(mongoDoc("ok", false, 7, ""), nil)).fillMongo(context.Background(), pc)
 	none := &bbThisPC{Available: true, Installed: true}
 	(&blackboxHub{}).fillMongo(context.Background(), none)
-	if *pc != (bbThisPC{Available: true}) || *none != (bbThisPC{Available: true, Installed: true}) {
+	if !reflect.DeepEqual(*pc, bbThisPC{Available: true}) || !reflect.DeepEqual(*none, bbThisPC{Available: true, Installed: true}) {
 		t.Errorf("a PC without a recorder or asker got Mongo words: %+v %+v", *pc, *none)
 	}
 }

@@ -129,9 +129,10 @@ test('SWEEP-F4-07: status words inside sentences are quoted, and the sentences r
 
 test('SWEEP-F4-09: the status line is the biggest, the advice reads as advice, one footnote, one disk-low sentence', () => {
   const p = read('src/components/BlackboxPanel.svelte');
-  assert.match(p, /\.bb-block p\.bb-ready \{ font-size: 16px; font-weight: 600;/);
-  assert.match(p, /\.bb-block p\.bb-next \{ color: var\(--text\); font-size: 13px;[^}]*border-left: 3px solid var\(--accent\)/);
-  assert.match(p, /<p class="bb-note bb-foot">\{footnote\(item\)\}<\/p>/);
+  const overview = read('src/components/BlackboxStatusOverview.svelte');
+  assert.match(overview, /h3 \{[^}]*font-size: 20px;/);
+  assert.match(p, /\{#snippet more\(item: BlackboxItem\)\}[\s\S]*?<p class="bb-note bb-next">\{nextLineFor/);
+  assert.match(read('src/components/BlackboxRecorderFacts.svelte'), /\{#if foot\}<p class="bb-note">\{foot\}<\/p>\{\/if\}/);
   // The advice for a low disk says what to do, not what the sentence above it already said.
   const warn = copy.stateNextFor({ state: 'disk-low', tone: 'warn' }, true);
   const bad = copy.stateNextFor({ state: 'disk-low', tone: 'bad' }, true);
@@ -151,7 +152,8 @@ test('SWEEP-F4-10: advice follows the kind of address and the state; no Start bu
   assert.match(copy.stateNextFor({ state: 'stopped' }, false), /Services/);
   const p = read('src/components/BlackboxPanel.svelte');
   assert.match(p, /item\.state\.state !== 'not-found' && item\.state\.state !== 'not-placed'\}<p class="bb-note">\{T\.anotherServer\}/);
-  assert.match(p, /item\.state\.state !== 'not-found' && item\.state\.state !== 'not-placed' && item\.state\.state !== 'unreachable'\}\{#key item\.id\}<Diagnostics/);
+  assert.match(p, /item\.state\.state !== 'not-found' && item\.state\.state !== 'not-placed' && item\.state\.state !== 'unreachable'\}\s*<button[^\n]+openTool\(item, 'diagnostics'\)/);
+  assert.match(p, /view\.tool === 'diagnostics'\}\s*<Diagnostics/);
   assert.equal(T.failHeadline, 'Cannot reach this Blackbox');
 });
 
@@ -165,16 +167,10 @@ test('SWEEP-F4-11: the Place wizard keeps one height, and leaves at once when no
 });
 
 test('SWEEP-F4-12: always-recorded figures show a mark and say so, not a greyed checkbox', () => {
-  const f = read('src/components/blackboxWizard/FigureRow.svelte');
-  assert.doesNotMatch(f, /type="checkbox"/);
-  assert.match(f, /class="mark"/);
-  assert.match(f, /W\['figure\.recorded'\]/);
-  assert.doesNotMatch(f, /opacity: \.75/);
-  const r = read('src/components/blackboxWizard/StepRecord.svelte');
-  assert.doesNotMatch(r, /checked disabled/);
-  assert.match(r, /class="locked"/);
-  assert.equal(wiz.BBW_TEXT['sql.allRecorded'](12), 'All 12 figures are recorded. There is nothing to choose here.');
-  assert.match(read('src/components/blackboxWizard/StepSql.svelte'), /BBW_TEXT\['sql\.allRecorded'\]\(total\)/);
+  const p = read('src/components/blackboxChecks/CheckPicker.svelte');
+  assert.match(p, /class="lockok" role="img" aria-label=\{T\.lockedLabel\}/);
+  assert.equal(require('./helpers/loadTs.cjs').loadTypeScript('src/lib/copy/blackboxChecksCopy.ts').CK_TEXT.lockedLabel, 'Recorded on its own. It cannot be changed.');
+  assert.doesNotMatch(read('src/components/blackboxWizard/StepRecord.svelte'), /checked disabled/);
 });
 
 test('SWEEP-F4-13: a scan that finds only what is listed says so', () => {
@@ -236,7 +232,9 @@ test('SWEEP-F4-18: an empty chart says what to do and offers the default set', (
 test('SWEEP-F4-19: the snapshot result offers the path to copy and has one Done, not two closes', () => {
   const p = read('src/components/BlackboxPanel.svelte');
   assert.match(p, /onclick=\{\(\) => copyPath\(view\.kind === 'snapshot' \? view\.answer\.dir : ''\)\}>\{T\.snapshotCopyPath\}/);
-  assert.match(p, /\{#if view\.kind === 'status'\}<button type="button" class="secondary-button"[^>]*onclick=\{\(\) => pop\?\.requestLeave\(\)\}>\{T\.popClose\}/);
+  const snapshot = p.slice(p.indexOf("{:else if view.kind === 'snapshot'}"), p.indexOf("{:else if view.kind === 'apply' && current}"));
+  assert.match(snapshot, /\{T\.done\}/);
+  assert.doesNotMatch(snapshot, /\{T\.popClose\}/);
   assert.match(read('src/components/blackboxWizard/WizardDialog.svelte'), /\.shell-foot:empty \{ display: none; \}/);
 });
 
@@ -376,7 +374,7 @@ test('SWEEP-F4-31: a click or a Tab away from a parked button is never undone wh
 test('SWEEP-F4-32: the wizard body is the containing block of its visually hidden text, so the pop-up reports no hidden overflow', () => {
   const src = read('src/components/blackboxWizard/WizardDialog.svelte');
   assert.match(src, /\.shell-body \{ position: relative;[^}]*overflow: auto/);
-  assert.match(read('src/components/blackboxWizard/FigureRow.svelte'), /\.visually-hidden \{ position: absolute;/);
+  assert.match(read('src/components/blackboxChecks/CheckPicker.svelte'), /\.sr \{[^}]*position: absolute/);
 });
 
 test('SWEEP-F4-33: the checkbox in a counter row does not shrink beside a long name, so every name starts at the same place', () => {

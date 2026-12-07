@@ -13,6 +13,7 @@ import (
 	"api-audit-explorer/internal/blackbox"
 	"api-audit-explorer/internal/dbhealth"
 	"api-audit-explorer/internal/history"
+	"api-audit-explorer/internal/redisconn"
 	"api-audit-explorer/internal/sqlconn"
 )
 
@@ -225,6 +226,7 @@ const (
 	kindSQL storeKind = iota
 	kindMongo
 	kindBB
+	kindRedis
 )
 
 // nativeError carries a keeper answer as the error the local store would have returned, so the existing HTTP handlers word it the same
@@ -250,6 +252,21 @@ func native(err error, kind storeKind) error {
 			return mongo
 		}
 		return bb
+	}
+	// Redis answers the same few codes as SQL, in its own error values.
+	if kind == kindRedis {
+		switch we.Code {
+		case CodeNotFound:
+			return &nativeError{native: redisconn.ErrNotFound, wire: we}
+		case CodeFull:
+			return &nativeError{native: redisconn.ErrFull, wire: we}
+		case CodeInvalid:
+			return &nativeError{native: redisconn.ErrInvalid, wire: we}
+		case CodeCorrupt:
+			return &nativeError{native: redisconn.ErrCorrupt, wire: we}
+		case CodeUnavailable:
+			return &nativeError{native: redisconn.ErrUnavailable, wire: we}
+		}
 	}
 	var n error
 	switch we.Code {

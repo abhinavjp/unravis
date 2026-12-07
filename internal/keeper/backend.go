@@ -17,6 +17,7 @@ import (
 	"api-audit-explorer/internal/blackbox"
 	"api-audit-explorer/internal/dbhealth"
 	"api-audit-explorer/internal/history"
+	"api-audit-explorer/internal/redisconn"
 	"api-audit-explorer/internal/sqlaccess"
 	"api-audit-explorer/internal/sqlconn"
 )
@@ -36,7 +37,9 @@ type Runner interface {
 
 // Backend is what the keeper does with its sealed stores. Every field but Runner and HTTP is required.
 type Backend struct {
-	SQL    *sqlconn.Service
+	SQL *sqlconn.Service
+	// Redis is the saved Redis list. nil leaves the redis.* operations out (a keeper started before they existed).
+	Redis  *redisconn.Service
 	Mongo  *history.Service
 	BB     *bbsaved.Store
 	Runner Runner
@@ -44,6 +47,12 @@ type Backend struct {
 	HTTP *http.Client
 	// Audit hosts the MongoDB audit sources opened from saved links (P14b). nil leaves the audit.* operations out.
 	Audit *AuditHost
+	// Policy is the AI-readable policy (OPS-R4b). nil leaves the ops.* operations out.
+	Policy *OpsPolicy
+	// OpsCaller decides whether a caller may use ops.read (OPS-R4b-3 installs the real check). nil refuses everyone.
+	OpsCaller func(*Call) error
+	// OpsLogin checks that the saved login only reads (OpsLoginReadOnly on the server's own answer). nil refuses every ops.read.
+	OpsLogin func(context.Context, audit.ConnectionInput) error
 
 	// hand holds the logins waiting for the Blackbox set-up helper (handover.go). nil makes the real one on first use; tests set their own.
 	handoverOnce sync.Once
@@ -88,8 +97,16 @@ func (b *Backend) Register(s *Server) {
 	s.Handle(OpSecretHandover, classWrite, storeTimeout, b.secretHandover)
 	s.Handle(OpSecretHandoverTake, classWrite, storeTimeout, b.secretHandoverTake)
 	s.Handle(OpSecretHandoverRevoke, classWrite, storeTimeout, b.secretHandoverRevoke)
+	s.Handle(OpMongoHandover, classWrite, storeTimeout, b.mongoHandover)
 	s.Handle(OpSQLHealth, classReach, runTimeout, b.sqlHealth)
 	s.Handle(OpSQLLane, classReach, dbhealth.LaneRunTimeout, b.sqlLane)
+
+	if b.Redis != nil {
+		s.Handle(OpRedisList, classRead, storeTimeout, b.redisList)
+		s.Handle(OpRedisDescribe, classRead, storeTimeout, b.redisDescribe)
+		s.Handle(OpRedisSave, classWrite, storeTimeout, b.redisSave)
+		s.Handle(OpRedisDelete, classWrite, storeTimeout, b.redisDelete)
+	}
 
 	s.Handle(OpMongoList, classRead, storeTimeout, b.mongoList)
 	s.Handle(OpMongoDescribe, classRead, storeTimeout, b.mongoDescribe)
@@ -111,6 +128,9 @@ func (b *Backend) Register(s *Server) {
 	s.Handle(OpBBRemove, classWrite, storeTimeout, b.bbRemove)
 	s.Handle(OpBBImport, classWrite, storeTimeout, b.bbImport)
 	s.Handle(OpBBHTTP, classBlob, bbFileTimeout, b.bbHTTP)
+
+	b.registerOpsPolicy(s)
+	b.registerOpsRead(s)
 
 	if b.Audit != nil {
 		b.registerAudit(s)
@@ -866,23 +886,23 @@ func classify(err error) *WireError {
 		return &WireError{Code: CodeBBRead, Message: re.Message, Detail: detail}
 	}
 	switch {
-	case errors.Is(err, sqlconn.ErrNotFound), errors.Is(err, history.ErrNotFound), errors.Is(err, bbsaved.ErrNotFound):
+	case errors.Is(err, sqlconn.ErrNotFound), errors.Is(err, redisconn.ErrNotFound), errors.Is(err, history.ErrNotFound), errors.Is(err, bbsaved.ErrNotFound):
 		return &WireError{Code: CodeNotFound, Message: "Saved connection was not found."}
 	case errors.Is(err, sqlconn.ErrPasswordAgain):
 		return &WireError{Code: CodePasswordAgain, Message: "Type the password again to save weaker encryption settings."}
-	case errors.Is(err, sqlconn.ErrFull), errors.Is(err, history.ErrFull), errors.Is(err, bbsaved.ErrTooMany):
+	case errors.Is(err, sqlconn.ErrFull), errors.Is(err, redisconn.ErrFull), errors.Is(err, history.ErrFull), errors.Is(err, bbsaved.ErrTooMany):
 		return &WireError{Code: CodeFull, Message: "The saved list is full."}
 	case errors.Is(err, bbsaved.ErrDuplicate):
 		return &WireError{Code: CodeDuplicate, Message: bbsaved.ErrDuplicate.Error()}
-	case errors.Is(err, sqlconn.ErrInvalid), errors.Is(err, bbsaved.ErrInvalid), errors.Is(err, audit.ErrInvalidInput):
+	case errors.Is(err, sqlconn.ErrInvalid), errors.Is(err, redisconn.ErrInvalid), errors.Is(err, bbsaved.ErrInvalid), errors.Is(err, audit.ErrInvalidInput):
 		return &WireError{Code: CodeInvalid, Message: "The details are not valid."}
-	case errors.Is(err, sqlconn.ErrCorrupt), errors.Is(err, history.ErrCorrupt), errors.Is(err, bbsaved.ErrCorrupt):
+	case errors.Is(err, sqlconn.ErrCorrupt), errors.Is(err, redisconn.ErrCorrupt), errors.Is(err, history.ErrCorrupt), errors.Is(err, bbsaved.ErrCorrupt):
 		return &WireError{Code: CodeCorrupt, Message: "The key keeper's saved file could not be read. It was left as it is."}
 	case errors.Is(err, history.ErrNotDamaged):
 		return &WireError{Code: CodeNotDamaged, Message: "The saved connections file reads fine, so nothing was set aside."}
 	case errors.Is(err, history.ErrSetAsideFull):
 		return &WireError{Code: CodeSetAsideFull, Message: "Three damaged files are already set aside."}
-	case errors.Is(err, sqlconn.ErrUnavailable), errors.Is(err, history.ErrUnavailable), errors.Is(err, bbsaved.ErrUnavailable):
+	case errors.Is(err, sqlconn.ErrUnavailable), errors.Is(err, redisconn.ErrUnavailable), errors.Is(err, history.ErrUnavailable), errors.Is(err, bbsaved.ErrUnavailable):
 		return &WireError{Code: CodeUnavailable, Message: "The key keeper's saved files are unavailable."}
 	case errors.Is(err, context.DeadlineExceeded):
 		return &WireError{Code: CodeUnavailable, Message: "The key keeper took too long."}

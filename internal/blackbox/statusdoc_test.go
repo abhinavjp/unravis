@@ -33,7 +33,7 @@ func TestBuildStatusDocJSONFieldNames(t *testing.T) {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
-	want := "bytes,files,firstSample,format,freePercent,gaps,host,intervalSeconds,keepDays,lastSample,manifestOK,maxGB,minFreePercent,name,probe,run,samples,sql,started,state,time,update,version,writeOK"
+	want := "bytes,capabilities,files,firstSample,format,freePercent,gaps,host,intervalSeconds,keepDays,lastSample,manifestOK,maxGB,minFreePercent,name,probe,run,samples,sql,started,state,time,update,version,writeOK"
 	if strings.Join(keys, ",") != want {
 		t.Fatalf("status fields changed:\n got %s\nwant %s", strings.Join(keys, ","), want)
 	}
@@ -65,5 +65,5 @@ func TestHandleStatusGoldenBody(t *testing.T) {
 	}
 }
 
-const statusGolden = `{"format":1,"time":"2026-10-27T10:00:15Z","name":"box","version":"test","host":"H","state":"running","run":"run1","intervalSeconds":15,"started":"2026-10-27T10:00:00Z","firstSample":"2026-10-27T10:00:00Z","lastSample":"2026-10-27T10:00:15Z","samples":2,"files":1,"bytes":164,"gaps":0,"freePercent":80,"minFreePercent":10,"keepDays":7,"maxGB":2,"manifestOK":true,"writeOK":true,"probe":{"enabled":false},"sql":{"enabled":false,"state":"off","failures":0}}
+const statusGolden = `{"format":1,"time":"2026-10-27T10:00:15Z","name":"box","version":"test","host":"H","state":"running","run":"run1","intervalSeconds":15,"started":"2026-10-27T10:00:00Z","firstSample":"2026-10-27T10:00:00Z","lastSample":"2026-10-27T10:00:15Z","samples":2,"files":1,"bytes":164,"gaps":0,"freePercent":80,"minFreePercent":10,"keepDays":7,"maxGB":2,"manifestOK":true,"writeOK":true,"probe":{"enabled":false},"sql":{"enabled":false,"state":"off","failures":0},"capabilities":["sql.perItemChecks","sql.signInFacts","sql.textAnyBase","sql.textPurge","disk.drives"]}
 `

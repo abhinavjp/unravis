@@ -199,9 +199,9 @@ func TestDeleteAndLimit(t *testing.T) {
 		}
 	}
 	before, _ := os.ReadFile(path)
-	// The 21st is refused outright. Nothing older is dropped to make room and the sealed file is not rewritten.
+	// The 41st is refused outright. Nothing older is dropped to make room and the sealed file is not rewritten.
 	if _, err := s.Save(Input{Server: "one-too-many", Auth: AuthWindows}); !errors.Is(err, ErrFull) {
-		t.Fatalf("21st connection: %v", err)
+		t.Fatalf("41st connection: %v", err)
 	}
 	if after, _ := os.ReadFile(path); !bytes.Equal(before, after) {
 		t.Fatal("a refused save changed the file")

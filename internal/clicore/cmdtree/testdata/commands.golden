@@ -14,7 +14,20 @@ unravis audit timeline | --api-key string, --result-id string
 unravis audit timelines compare | --api-key stringArray, --result-id string
 unravis audit timelines | 
 unravis audit | 
+unravis blackbox check | --connection string
+unravis blackbox coverage | --host string, --id string
+unravis blackbox disks get | 
+unravis blackbox disks plan | --check bool, --letter stringArray, --mode string, --share stringArray
+unravis blackbox disks | 
+unravis blackbox events | --end string, --host string, --id string, --start string
+unravis blackbox fix-script | --why string
 unravis blackbox inspect | --from string, --group string, --input string, --max-bytes int64, --offline bool, --samples int, --summary bool, --to string
+unravis blackbox items | --area string
+unravis blackbox record get | --area string
+unravis blackbox record set | --area string, --confirm-query-text bool, --query-text-size int, --starting-point string, --tick stringArray, --untick stringArray, --yes bool
+unravis blackbox record | 
+unravis blackbox series | --end string, --group stringArray, --host string, --id string, --points int, --start string
+unravis blackbox status | --area string, --host string, --id string
 unravis blackbox | 
 unravis capabilities | 
 unravis cases list | --archived bool, --offset int
@@ -24,8 +37,27 @@ unravis code run | --allow-identifiers bool, --case string, --code string, --rea
 unravis code types | 
 unravis code | 
 unravis completion | 
+unravis connections forget | --yes bool
+unravis connections list | --kind string
+unravis connections save | 
+unravis connections | 
 unravis doctor | 
+unravis ops audit | --from string, --include-text bool, --kind string, --max-bytes-out int64, --max-bytes-read int64, --max-groups int, --max-rows int, --max-wall duration, --source string, --to string
+unravis ops blackbox | --events bool, --from string, --group stringArray, --include-text bool, --max-bytes-out int64, --max-bytes-read int64, --max-groups int, --max-rows int, --max-wall duration, --summary bool, --to string
+unravis ops case events | --from string, --include-text bool, --kind string, --max-bytes-out int64, --max-bytes-read int64, --max-groups int, --max-rows int, --max-wall duration, --source string, --to string
+unravis ops case list | --include-archived bool, --max-bytes-out int64, --max-bytes-read int64, --max-groups int, --max-rows int, --max-wall duration
+unravis ops case series | --bucket string, --from string, --kind string, --max-bytes-out int64, --max-bytes-read int64, --max-groups int, --max-rows int, --max-wall duration, --source string, --to string
+unravis ops case show | --max-bytes-out int64, --max-bytes-read int64, --max-groups int, --max-rows int, --max-wall duration
+unravis ops case | 
+unravis ops coverage | --from string, --max-bytes-out int64, --max-bytes-read int64, --max-groups int, --max-rows int, --max-wall duration, --to string
+unravis ops version | 
+unravis ops | 
 unravis schema | 
+unravis servers browse | --dir string, --id string, --machine string
+unravis servers list | 
+unravis servers plan | --dir string, --id string, --kind string, --machine string, --pattern string, --since-hours int
+unravis servers | 
+unravis sources import-list | --file string, --yes bool
 unravis sources list | 
 unravis sources | 
 unravis version | 

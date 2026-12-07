@@ -1,5 +1,5 @@
 // The Connect step of the Blackbox tour: Redis or MongoDB needs access, the status pop-up shows one spotlight on the card's button.
-// Every scenario runs at 1440x900 and 390x844. The demo has no real Redis or Mongo, so the test answers (page.route), like ui-connect.spec.ts:
+// Every scenario runs at 1440x900 and 390x844. The demo has no real Redis or Mongo, so the test answers (page.route), like ui-connect-redis.spec.ts and ui-connect-mongo.spec.ts:
 //   MOCK: GET /api/blackbox and GET /api/blackbox/this-pc  the real answer with the Redis/Mongo part of "this PC" replaced by the state of the scenario
 // The tour, the status pop-up, the cards and the saved memory (localStorage 'unravis.bbConnect.<id>') are the real ones.
 import { test, expect, type Locator, type Page } from '../support/fixtures';

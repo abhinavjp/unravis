@@ -141,9 +141,39 @@ func narrowing(tool string, b *schemaBuilder) map[string]any {
 			"rows": array(b.projected([]string{"sourceId", "controller", "action", "kind", "outcome", "initiatedAt", "completedAt", "durationMs", "apiTimeMs", "auditCreateTimeMs", "payloadRecordTimeMs"}))}
 	case "blackbox_get_status":
 		return map[string]any{"items": array(of(BlackboxItem{}))}
+	case "blackbox_check_connection":
+		return map[string]any{"nextStep": of(bbcNextStep{})}
+	case "connections_list":
+		return map[string]any{"connections": array(of(BlackboxConnection{})), "unreadable": array(stringSchema())}
 	case "blackbox_get_series":
 		return map[string]any{"lines": array(of(BlackboxLine{})), "groups": array(of(BlackboxCover{})), "processes": array(of(BlackboxProcess{})),
 			"state": of(BlackboxState{}), "read": of(BlackboxRead{})}
+	case "blackbox_get_coverage":
+		return map[string]any{"items": array(of(BlackboxCoverageItem{}))}
+	case "blackbox_list_items":
+		return map[string]any{"areas": array(of(BlackboxItemArea{}))}
+	case "blackbox_get_record":
+		return map[string]any{"counters": of(BlackboxCounters{})}
+	case "blackbox_set_record":
+		return map[string]any{"before": of(BlackboxRecordSelection{}), "after": of(BlackboxRecordSelection{})}
+	case "blackbox_get_disks":
+		return map[string]any{"selection": of(BlackboxDisksSelection{}), "drives": array(of(BlackboxDiskDrive{})), "disks": of(BlackboxDiskStatus{})}
+	case "blackbox_plan_disks":
+		return map[string]any{"before": of(BlackboxDisksSelection{}), "after": of(BlackboxDisksSelection{}), "addedLetters": array(stringSchema()), "removedLetters": array(stringSchema()),
+			"addedShares": array(stringSchema()), "removedShares": array(stringSchema()), "paths": array(of(BlackboxDiskPathCheck{})), "notes": array(stringSchema())}
+	case "servers_list":
+		return map[string]any{"items": array(of(ServerItem{}))}
+	case "servers_browse":
+		return map[string]any{"files": array(of(ServerFile{}))}
+	case "servers_plan":
+		return map[string]any{"files": array(of(ServerFile{})), "skipped": array(of(ServerSkipped{})), "limits": of(ServerLimits{})}
+	case "ops_blackbox", "ops_coverage", "ops_case", "ops_audit":
+		// data is the reader's own object, exactly as the command line prints it: a script reads its fields by name, so it is an open object (not an empty one).
+		return map[string]any{"data": map[string]any{"type": "object", "additionalProperties": map[string]any{}}}
+	case "cases_list":
+		return map[string]any{"cases": array(of(CaseItem{})), "erased": array(of(CaseErased{}))}
+	case "cases_show":
+		return map[string]any{"history": array(of(CaseHistory{}))}
 	case "blackbox_get_events":
 		return map[string]any{"eventIds": array(of(BlackboxEventID{})), "dumps": array(of(BlackboxDump{})), "gaps": array(of(BlackboxGap{})),
 			"markers": array(of(BlackboxMarker{})), "hostBreaks": array(of(BlackboxGap{})), "state": of(BlackboxState{}), "read": of(BlackboxRead{})}

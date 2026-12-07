@@ -50,16 +50,26 @@ test('the server sentence and the last good read are shown, formatted by the cal
 test('collector off keeps the switched-off card with no action', () => {
   const p = pc({ redisState: 'ok', settings: { name: 'web-a', redis: {}, collectors: { 'redis.info': { on: false } } } });
   const c = card(p);
-  assert.equal(c.word, 'switched off'); assert.equal(c.action, undefined);
+  assert.equal(c.word, 'Switched off'); assert.equal(c.action, undefined);
 });
 
 test('no redisState, or a Blackbox on another server, keeps the old card', () => {
-  for (const c of [card(pc()), card(pc({ redisState: 'ok' }), item(false))]) {
-    if (c === undefined) continue;
-    assert.equal(c.word, 'set to record'); assert.equal(c.tone, 'idle'); assert.equal(c.note, BBS_TEXT.redisNote); assert.equal(c.action, undefined);
-  }
-  assert.equal(card(pc()).word, 'set to record');
-  assert.equal(techCards(item(false), pc({ redisState: 'ok' }), when).some((c) => c.id === 'redis'), false);
+  const c = card(pc());
+  assert.equal(c.word, 'Set to record'); assert.equal(c.tone, 'idle'); assert.equal(c.note, BBS_TEXT.redisNote); assert.equal(c.action, undefined);
+  // BBFLOW-8: another server shows the card too, but never this PC's state: "Not known from here" and how to set it up.
+  const r = card(pc({ redisState: 'ok' }), item(false));
+  assert.equal(r.word, 'Not known from here'); assert.equal(r.tone, 'idle'); assert.equal(r.action, undefined); assert.equal(r.help, 'redis');
+});
+
+test('a recorder that reports Redis shows the card even when its settings hold no Redis block, and claims no port when the settings were unread', () => {
+  const noBlock = pc({ redisState: 'ok', settings: { name: 'web-a', targets: [] } });
+  const c = card(noBlock);
+  assert.equal(c.word, 'Recording'); assert.equal(c.sub, 'Port 6379, Standard set'); assert.equal(c.change, 'redis');
+  const unread = card(pc({ redisState: 'ok', settings: undefined }));
+  assert.equal(unread.sub, ''); assert.equal(unread.change, undefined, 'Change needs the settings');
+  // Nothing reported and no block: no card, as before.
+  assert.equal(card(pc({ settings: { name: 'web-a', targets: [] } })), undefined);
+  assert.equal(card(pc({ redisState: 'unknown', settings: { name: 'web-a', targets: [] } })), undefined);
 });
 
 test('the new copy passes the copy lint', () => {
@@ -70,15 +80,12 @@ test('the new copy passes the copy lint', () => {
   assert.deepEqual(lintScreenStrings(entries, deck.terms), []);
 });
 
-test('the cards render the action only when onRedis is given, and the panel mounts the popup', () => {
-  const cards = read('src', 'components', 'BlackboxStatusCards.svelte');
-  assert.match(cards, /onRedis\?: \(opener: HTMLElement\) => void/);
-  assert.match(cards, /\{#if c\.action && onRedis && c\.id === 'redis'\}/);
-  assert.match(cards, /data-card-action="redis"/);
-  assert.match(cards, /onRedis\(e\.currentTarget\)/);
+test('the Redis detail renders the action when available and the panel mounts the popup', () => {
+  const dialog = read('src', 'components', 'BlackboxStatusDialog.svelte');
+  assert.match(dialog, /<DbChange kind=\{db\} \{partial\}/);
+  assert.match(dialog, /showGuide \? guideContent/);
   const panel = read('src', 'components', 'BlackboxPanel.svelte');
   assert.match(panel, /import RedisConnect from '\.\/BlackboxRedisConnect\.svelte'/);
-  assert.match(panel, /<StatusCards \{item\} \{thisPc\} onRedis=/);
   assert.match(panel, /<RedisConnect \{thisPc\} open=\{redisOpen\}/);
   assert.match(panel, /redisOpener\?\.focus\(\)/);
 });

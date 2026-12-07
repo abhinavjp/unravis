@@ -27,14 +27,14 @@ test('no Mongo sentence tells the user to press a button that does not exist', (
 });
 
 test('denied says what to do and names the button on screen', () => {
-  assert.match(T.scriptMissing, /Ask the owner of the Mongo server/);
+  assert.match(T.scriptMissing, /Ask the owner of the MongoDB server/);
   assert.match(T.scriptMissing, /“Test and list databases”/);
   assert.doesNotMatch(T.scriptMissing, /script is not ready/);
-  assert.match(MONGOC_TEXT.line.denied, /Ask the owner of the Mongo server/);
+  assert.match(MONGOC_TEXT.line.denied, /Ask the owner of the MongoDB server/);
 });
 
 test('not-trusted line is plain: no port, no sorted out', () => {
-  assert.match(MONGOC_TEXT.line.notTrusted, /^Something other than Mongo is answering where Mongo should be, so the recorder sent no login\./);
+  assert.match(MONGOC_TEXT.line.notTrusted, /^Something other than MongoDB is answering where MongoDB should be, so the recorder sent no login\./);
   assert.doesNotMatch(MONGOC_TEXT.line.notTrusted, /port|sorted out/i);
 });
 
@@ -43,14 +43,15 @@ test('the locked note is hidden once a result shows or the server asked for the 
   assert.equal(T.nextLocked, 'Next unlocks after a successful test. Press “Test and list databases” first.');
 });
 
-test('the card lines name the card button, and Mongo reads the same everywhere', () => {
+test('the card lines name the card button, and MongoDB reads the same everywhere', () => {
   const pc = { available: true, scanned: true, installed: true, running: true, listed: true, mongoState: 'credential-needed', settings: { name: 'a', targets: [], mongo: { port: 27017 } } };
   const c = techCards({ id: 'a', name: 'a', thisPc: true }, pc, (x) => x).find((x) => x.id === 'mongo');
   assert.equal(c.action.label, 'Connect');
   assert.match(c.note, /Press Connect, then “Make the read-only user”/);
   assert.doesNotMatch(c.note, /below/);
-  assert.equal(BBS_TEXT.mongoTitle, 'Mongo');
-  for (const s of [...strings, BBS_TEXT.mongoNote, ...Object.values(MONGOC_TEXT.chip)]) assert.doesNotMatch(s, /MongoDB/, s);
+  assert.equal(BBS_TEXT.mongoTitle, 'MongoDB');
+  // BBFLOW-5: the short word is gone from every sentence a person reads.
+  for (const s of [...strings, BBS_TEXT.mongoNote, ...Object.values(MONGOC_TEXT.chip)]) assert.doesNotMatch(s, /Mongo(?!DB)/, s);
 });
 
 test('the new lines pass the copy lint', () => {

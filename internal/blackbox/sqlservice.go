@@ -1010,26 +1010,43 @@ func (m *SQLManager) EnableSQL(cfg Config, configPath string) error {
 	// action alone. If the clear cannot be persisted, the service is NOT started.
 	statePath := bbsql.StatePath(cfg.Folder)
 	state, _ := bbsql.Load(statePath)
+	latched := state.AutoOff
 	if state.AutoOff {
 		bbsql.OwnerEnable(&state)
 		if serr := bbsql.Save(statePath, state); serr != nil {
 			return &InstallError{Reason: ReasonOther, Message: "The SQL service latch could not be cleared on disk, so the service was not started.", Cause: serr}
 		}
 	}
-	if st != SvcRunning {
-		// SEC-1: prove the settings lock again immediately before the start, so
-		// a config swapped after the entry check cannot ride into a running
-		// service. This is the last moment the installer controls the file the
-		// SCM will hand to the service process.
-		if verr := verifySQLConfigFile(m.Env, configPath); verr != nil {
-			return &InstallError{Reason: ReasonOther, Message: "The settings file for the SQL service is no longer locked to administrators, so it was not started. Re-run install-sql with the installed settings file.", Cause: verr}
+	if st == SvcRunning {
+		// The runner reads its state file only when the process starts, so a
+		// running service keeps its latch in memory (and may write it back to
+		// disk). Restart it when a latch was involved: either the one just
+		// cleared, or one its public status still shows from an earlier enable.
+		if rs := ReadSQLStatus(cfg.Folder, time.Now().UTC()).State; rs == bbsql.StateDenied || rs == bbsql.StateAutoOff {
+			latched = true
 		}
-		if serr := m.Svc.Start(SQLServiceName); serr != nil {
-			return &InstallError{Reason: ReasonOther, Message: "The SQL service did not start.", Cause: serr}
+		if !latched {
+			return nil
 		}
-		if werr := m.waitSQL(SvcRunning, 15*time.Second); werr != nil {
-			return &InstallError{Reason: ReasonOther, Message: "The SQL service did not start.", Cause: werr}
+		if serr := m.Svc.Stop(SQLServiceName); serr != nil {
+			return &InstallError{Reason: ReasonOther, Message: "The SQL service could not be restarted: it did not stop.", Cause: serr}
 		}
+		if werr := m.waitSQL(SvcStopped, 30*time.Second); werr != nil {
+			return &InstallError{Reason: ReasonOther, Message: "The SQL service could not be restarted: it did not stop.", Cause: werr}
+		}
+	}
+	// SEC-1: prove the settings lock again immediately before the start, so
+	// a config swapped after the entry check cannot ride into a running
+	// service. This is the last moment the installer controls the file the
+	// SCM will hand to the service process.
+	if verr := verifySQLConfigFile(m.Env, configPath); verr != nil {
+		return &InstallError{Reason: ReasonOther, Message: "The settings file for the SQL service is no longer locked to administrators, so it was not started. Re-run install-sql with the installed settings file.", Cause: verr}
+	}
+	if serr := m.Svc.Start(SQLServiceName); serr != nil {
+		return &InstallError{Reason: ReasonOther, Message: "The SQL service did not start.", Cause: serr}
+	}
+	if werr := m.waitSQL(SvcRunning, 15*time.Second); werr != nil {
+		return &InstallError{Reason: ReasonOther, Message: "The SQL service did not start.", Cause: werr}
 	}
 	return nil
 }
@@ -1167,6 +1184,8 @@ func (m *SQLManager) RemoveSQL(cfg Config, confirmName string) error {
 	// The service is gone: publish off so the host stops advertising it. A
 	// failed publish is covered by the status freshness rule, not fatal here.
 	_ = PublishSQLStopped(cfg.Folder)
+	// The public sign-in file says "none" at once, so the app does not go on showing a sign-in for a service that is gone.
+	_, _ = PublishSQLSignIn(cfg.Folder, SQLSignInNone, time.Now().UTC())
 	// SEC-6: take back the launch entries install-sql added, while the record
 	// that names the settings file they were added to is still there. Only the
 	// entries of the same pure plan are revoked; what cannot be proven was added
@@ -1203,6 +1222,9 @@ func (m *SQLManager) RemoveSQL(cfg Config, confirmName string) error {
 	// A saved SQL login belongs to the removed service: it is deleted here even
 	// when the samples are kept. A failure is reported, never left silent.
 	loginErr := bbsql.RemoveLogin(SQLDataDir(cfg.Folder))
+	// Kept query text goes with the service even when the samples stay (DeleteData is off): nothing is left that could be read as
+	// text people typed, and nothing is running that would ever clean it up. Only the query text files are removed here.
+	textErr := PurgeSQLQueryText(SQLDataDir(cfg.Folder))
 	if m.DeleteData {
 		if rerr := os.RemoveAll(SQLDataDir(cfg.Folder)); rerr != nil {
 			return rerr
@@ -1210,6 +1232,9 @@ func (m *SQLManager) RemoveSQL(cfg Config, confirmName string) error {
 	}
 	if loginErr != nil {
 		return &InstallError{Reason: ReasonOther, Message: "The SQL service was removed, but its saved SQL login could not be deleted. Delete the file " + bbsql.LoginFile + " in the SQL data folder.", Cause: loginErr}
+	}
+	if textErr != nil {
+		return &InstallError{Reason: ReasonOther, Message: "The SQL service was removed, but the query text it kept could not all be deleted. Delete the files that start with bb-sqlq- in the SQL data folder.", Cause: textErr}
 	}
 	if revokeErr != nil {
 		return &InstallError{Reason: ReasonOther, Message: "The SQL service was removed, but its launch permissions could not all be taken back. Remove them by hand: they grant read access to the service account alone.", Cause: revokeErr}
@@ -1233,4 +1258,42 @@ func (m *SQLManager) waitSQL(want SvcState, within time.Duration) error {
 		}
 		m.Env.Sleep(step)
 	}
+}
+
+// DropKeptTextAfterOff is called after settings were saved with query text off. It deletes the kept text (also in the previous folder
+// when the folder moved) and, when the SQL service runs and text was on before, stops and starts it so it stops sampling statement
+// text at once. Best effort: the caller reports a failure in plain words and the settings stay saved. It never reads or names a file.
+func (m *SQLManager) DropKeptTextAfterOff(cfg Config, oldFolder string, wasOn bool) error {
+	if on, _ := cfg.SQLQueryText(); on {
+		return nil
+	}
+	var failed error
+	dirs := []string{SQLDataDir(cfg.Folder)}
+	if oldFolder != "" && !samePath(oldFolder, cfg.Folder) {
+		dirs = append(dirs, SQLDataDir(oldFolder))
+	}
+	if wasOn && m.Svc != nil {
+		if st, err := m.Svc.State(SQLServiceName); err == nil && (st == SvcRunning || st == SvcStartPending) {
+			if err := m.Svc.Stop(SQLServiceName); err != nil {
+				failed = err
+			} else if err := m.waitSQL(SvcStopped, 30*time.Second); err != nil {
+				failed = err
+			}
+			for _, d := range dirs {
+				if err := PurgeSQLQueryText(d); err != nil {
+					failed = err
+				}
+			}
+			if err := m.Svc.Start(SQLServiceName); err != nil && failed == nil {
+				failed = err
+			}
+			return failed
+		}
+	}
+	for _, d := range dirs {
+		if err := PurgeSQLQueryText(d); err != nil {
+			failed = err
+		}
+	}
+	return failed
 }

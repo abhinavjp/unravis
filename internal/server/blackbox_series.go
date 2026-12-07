@@ -30,7 +30,13 @@ const (
 )
 
 // bbSeriesGroups are the groups a sample can carry, in the order they are shown.
-var bbSeriesGroups = []string{"http", "iis", "diskCpu", "sqlHost", "clr", "proc10", "procIO", "events", "tcp", "aspnet", "memPressure", "vm", "dumps"}
+var bbSeriesGroups = []string{"http", "iis", "iisLog", "diskCpu", "sqlHost", "clr", "proc10", "procIO", "events", "tcp", "aspnet", "memPressure", "vm", "dumps"}
+
+var bbSeriesLabels = map[string]string{
+	"http.applicationQueueRequests":     "Requests waiting in ASP.NET application queues; 0 is normal in Integrated pipeline mode (Requests In Application Queue)",
+	"http.blockedAsyncIORequests":       "IIS requests currently blocked by bandwidth limits (Current Blocked Async I/O Requests)",
+	"http.blockedAsyncIORequestsPerSec": "IIS requests blocked by bandwidth limits per second (Total Blocked Async I/O Requests)",
+}
 
 type bbSeriesBody struct {
 	Start  time.Time `json:"start"`
@@ -61,7 +67,7 @@ type bbSeriesLine struct {
 	Key    string          `json:"key"`   // for example "memCommit" or "sqlHost.SQLEXPRESS.batchRequestsPerSec"
 	Group  string          `json:"group"` // "host" for the core measurements, else the group name
 	Label  string          `json:"label"`
-	Unit   string          `json:"unit"` // "pct", "bytes", "bytesPerSec", "ms", "sec", "perSec", "count"
+	Unit   string          `json:"unit"` // "pct", "bytes", "bytesPerSec", "us", "ms", "sec", "perSec", "count"
 	Points []bbSeriesPoint `json:"points"`
 	// M4, when set (Shape "m4"), is what the answer carries as "points" instead.
 	M4     []bbSeriesPointM4 `json:"-"`
@@ -369,7 +375,9 @@ func bbSeriesUnit(key string) string {
 		return "pct"
 	case "maxQueueItemAge":
 		return "ms"
-	case "pageLifeExpectancy", "elapsedSec", "lagSec", "uptimeSec":
+	case "qCpuUs", "qElapsedUs", "qCpuUsCum", "qElapsedUsCum":
+		return "us"
+	case "pageLifeExpectancy", "elapsedSec", "lagSec", "uptimeSec", "coverSec":
 		return "sec"
 	}
 	switch {
@@ -487,6 +495,7 @@ func buildBBSeriesWith(m blackbox.Manifest, samples []blackbox.Sample, rep black
 	n := int(win.End.Sub(win.Start)/width) + 1
 	bk := &bbBuckets{start: win.Start, width: width, n: n, byKey: map[string][]bbAcc{}, maxKey: bbSeriesMaxKeys, m4: m4, edges: map[string][]casestore.M4Edges{}}
 	procBk := &bbBuckets{start: win.Start, width: width, n: n, byKey: map[string][]bbAcc{}, maxKey: bbSeriesMaxKeys * 3, m4: m4, edges: map[string][]casestore.M4Edges{}}
+	iisLog := newBBIISLogSeries(win.Start, width, n, m4) // the IIS request-log group has its own buckets and cap (blackbox_series_iislog.go)
 	cover := map[string]*bbSeriesGroupCover{}
 	for _, g := range bbSeriesGroups {
 		cover[g] = &bbSeriesGroupCover{Group: g}
@@ -557,6 +566,8 @@ func buildBBSeriesWith(m blackbox.Manifest, samples []blackbox.Sample, rep black
 		prev = &samples[i]
 		delete(tree, "netIn")
 		delete(tree, "netOut")
+		delete(tree, bbIISLogPrefix)
+		iisLog.add(s.T, s.IISLog)
 		bk.walk("", s.T, tree)
 		if s.Events != nil {
 			for _, ev := range s.Events.Events {
@@ -598,10 +609,26 @@ func buildBBSeriesWith(m blackbox.Manifest, samples []blackbox.Sample, rep black
 	for k := range bk.byKey {
 		keys = append(keys, k)
 	}
-	sort.Strings(keys)
+	sort.Slice(keys, func(i, j int) bool {
+		a, b := keys[i], keys[j]
+		if strings.HasPrefix(a, "http.") && strings.HasPrefix(b, "http.") {
+			// Keep machine totals reachable even when per-pool lines fill the
+			// CLI and MCP response limit.
+			_, aTotal := bbSeriesLabels[a]
+			_, bTotal := bbSeriesLabels[b]
+			if aTotal != bTotal {
+				return aTotal
+			}
+		}
+		return a < b
+	})
 	lines := make([]bbSeriesLine, 0, len(keys))
 	for _, k := range keys {
-		line := bbSeriesLine{Key: k, Group: bbSeriesGroupOf(k), Label: k, Unit: bbSeriesUnit(k)}
+		label, ok := bbSeriesLabels[k]
+		if !ok {
+			label = k
+		}
+		line := bbSeriesLine{Key: k, Group: bbSeriesGroupOf(k), Label: label, Unit: bbSeriesUnit(k)}
 		if m4 {
 			line.M4 = bk.pointsM4(k)
 		} else {
@@ -609,6 +636,7 @@ func buildBBSeriesWith(m blackbox.Manifest, samples []blackbox.Sample, rep black
 		}
 		lines = append(lines, line)
 	}
+	lines = append(lines, iisLog.lines(m4)...)
 
 	// The busiest processes over the window, by their highest CPU reading.
 	peak := map[string]float64{}
@@ -705,7 +733,7 @@ func buildBBSeriesWith(m blackbox.Manifest, samples []blackbox.Sample, rep black
 	ans := bbSeriesAnswer{
 		Start: win.Start, End: win.End, BucketSeconds: int(width / time.Second), IntervalSeconds: m.CadenceSeconds(),
 		Samples: len(samples), Lines: lines, Groups: groups, Processes: procs, EventIDs: evs, Dumps: dl,
-		Gaps: gaps, HostBreaks: hostBreaks, Markers: marks, Read: summarize(rep), State: state, Truncated: bk.over, SQL: bbSQLSummary(sqlIn),
+		Gaps: gaps, HostBreaks: hostBreaks, Markers: marks, Read: summarize(rep), State: state, Truncated: bk.over || iisLog.bk.over, SQL: bbSQLSummary(sqlIn),
 	}
 	if len(samples) > 0 {
 		f, l := samples[0].T.UTC(), samples[len(samples)-1].T.UTC()

@@ -1,3 +1,4 @@
+import { openRecorderTool, recorderMore, statusDialog } from '../support/bbStatus';
 // Blackbox: the add form, the place wizard, the pack download and the other-server views.
 // Nothing here changes the demo list (the tests that do live in bb-change.spec.ts).
 import { test, expect, type Page, type Locator } from '../support/fixtures';
@@ -18,11 +19,11 @@ async function openDrawer(page: Page) {
 }
 
 /** The status pop-up of one Blackbox (BL-131): its body is one region named by the Blackbox. */
-const statusOf = (page: Page, name: string) => page.locator('dialog.pop[open]').getByRole('region', { name: new RegExp('^' + name + '\\b') });
+const statusOf = (page: Page, _name: string) => statusDialog(page);
 /** The state sticker, which sits in the pop-up's title. */
-const popSticker = (page: Page) => page.locator('dialog.pop[open] .bb-pop-title .bb-sticker');
+const popSticker = (page: Page) => statusDialog(page).locator('[data-card="recorder"] .chip');
 async function closePop(page: Page) {
-  await page.locator('dialog.pop[open]').getByRole('button', { name: 'Close', exact: true }).click();
+  await page.locator('dialog.pop[open] .x').click();
   await expect(page.locator('dialog.pop[open]')).toHaveCount(0);
 }
 
@@ -66,12 +67,12 @@ test('BB-04a: an empty place, and a folder that does not exist, are refused in p
 test('BB-04b: Cancel leaves the add form, and the next time it opens it is empty', async ({ page }) => {
   const dialog = await openAdd(page);
   await dialog.getByLabel(PLACE).fill(String.raw`D:\Boxes\web-old`);
-  await dialog.getByLabel('Name (optional)').fill('half-way');
+  await dialog.getByLabel('Name', { exact: true }).fill('half-way');
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(dialog.getByRole('button', { name: /^Open status: / })).toHaveCount(9);
   await dialog.getByRole('button', { name: 'Add one by folder, share or address' }).click();
   await expect(dialog.getByLabel(PLACE)).toHaveValue('');
-  await expect(dialog.getByLabel('Name (optional)')).toHaveValue('');
+  await expect(dialog.getByLabel('Name', { exact: true })).toHaveValue('');
   await expect(dialog.getByRole('alert')).toHaveCount(0);
 });
 
@@ -167,67 +168,54 @@ test('BB-07: a place that is already listed is refused on Add with the way to op
 });
 
 test('BB-08: web-e is Unreachable, says why in plain words, offers the steps for the server, and changes nothing', async ({ page }) => {
-  const dialog = await openDrawer(page);
-  await dialog.getByRole('button', { name: 'Open status: web-e' }).click();
-  const region = statusOf(page, 'web-e');
-  await expect(popSticker(page)).toHaveText('Unreachable');
-  await expect(region.getByText('Nothing answered at http://web-e:7788. The server may be off, or the port is blocked.')).toBeVisible();
-  await expect(region.getByText('Unravis only reads here. Nothing was changed on that server.')).toBeVisible();
-  await region.getByRole('button', { name: 'Check again' }).click();
-  await expect(popSticker(page)).toHaveText('Unreachable');
-  const steps = region.locator('details', { hasText: 'Steps for the server' });
+  const more = await recorderMore(page, 'web-e');
+  await expect(more.locator('.bb-fact-state')).toHaveText('Unreachable');
+  await expect(more.getByText('Nothing answered at http://web-e:7788. The server may be off, or the port is blocked.').first()).toBeVisible();
+  await expect(more.getByText('Unravis only reads here. Nothing was changed on that server.', { exact: false })).toBeVisible();
+  const check = await openRecorderTool(page, 'web-e', 'check');
+  await expect(check.locator('.bb-sticker')).toHaveText('Unreachable');
+  await closePop(page);
   for (let i = 0; i < 5; i++) {
-    await steps.locator('summary').click();
-    await steps.locator('summary').click();
+    const steps = await openRecorderTool(page, 'web-e', 'services');
+    await expect(steps.getByText(/services\.msc/)).toBeVisible();
+    await expect(steps.locator('.shell-body button')).toHaveCount(0);
+    await closePop(page);
   }
-  await steps.locator('summary').click();
-  await expect(steps).toContainText('services.msc');
-  await expect(steps.getByRole('button')).toHaveCount(0);
 });
 
 test('BB-09a: the new-key field toggles open and shut, is masked, and an empty key cannot be saved', async ({ page }) => {
-  const dialog = await openDrawer(page);
-  await dialog.getByRole('button', { name: 'Open status: web-c' }).click();
-  const toggle = dialog.getByRole('button', { name: 'Type a new read key' });
-  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-  await toggle.click();
-  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-  const key = dialog.getByLabel('New read key');
+  const more = await recorderMore(page, 'web-c');
+  const keyPopup = await openRecorderTool(page, 'web-c', 'key');
+  const key = keyPopup.getByLabel('New read key');
   await expect(key).toHaveAttribute('type', 'password');
-  await expect(dialog.getByRole('button', { name: 'Save the new key' })).toBeDisabled();
-  await toggle.click();
-  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-  // A box on another server never offers the this-PC read key block.
-  await expect(dialog.getByRole('region', { name: 'Read key' })).toHaveCount(0);
+  await expect(keyPopup.getByRole('button', { name: 'Save the new key' })).toBeDisabled();
+  await closePop(page);
+  await expect(keyPopup).toHaveCount(0);
+  await expect(more.locator('[data-recorder-tool="read-key"]')).toHaveCount(0);
 });
 
-test('BB-09b: a refused new key is explained and is not shown back; the right key is saved and collapses the field', async ({ page, allow }) => {
+test('BB-09b: a refused new key is explained and is not shown back; the right key is saved and clears the field', async ({ page, allow }) => {
   allow(/422/, 'the refusal is a deliberate 422');
-  const dialog = await openDrawer(page);
-  await dialog.getByRole('button', { name: 'Open status: web-c' }).click();
-  const toggle = dialog.getByRole('button', { name: 'Type a new read key' });
-  await toggle.click();
-  const key = dialog.getByLabel('New read key');
+  const keyPopup = await openRecorderTool(page, 'web-c', 'key');
+  const key = keyPopup.getByLabel('New read key');
   await key.fill('ubk-demo-a-NOT-A-REAL-KEY');
-  await dialog.getByRole('button', { name: 'Save the new key' }).click();
-  await expect(dialog.getByText('did not accept the read key')).toBeVisible();
+  await keyPopup.getByRole('button', { name: 'Save the new key' }).click();
+  await expect(keyPopup.getByText('did not accept the read key', { exact: false })).toBeVisible();
   await key.fill('ubk-demo-c-NOT-A-REAL-KEY');
-  await dialog.getByRole('button', { name: 'Save the new key' }).click();
-  await expect(dialog.getByText('The new key was tried and saved.')).toBeVisible();
-  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-  await expect(dialog).not.toContainText('ubk-demo');
+  await keyPopup.getByRole('button', { name: 'Save the new key' }).click();
+  await expect(keyPopup.getByText('The new key was tried and saved.')).toBeVisible();
+  await expect(key).toHaveValue('');
+  await expect(keyPopup).not.toContainText('ubk-demo');
   expect(await page.content()).not.toContain('ubk-demo-c');
 });
 
 test('BB-09c: Esc with a half-typed key closes the status pop-up, a second Esc the drawer, and the key is gone from the page', async ({ page }) => {
-  const dialog = await openDrawer(page);
-  await dialog.getByRole('button', { name: 'Open status: web-c' }).click();
-  await dialog.getByRole('button', { name: 'Type a new read key' }).click();
-  await dialog.getByLabel('New read key').fill('ubk-test-HALFTYPED-NOT-A-REAL-KEY');
+  const keyPopup = await openRecorderTool(page, 'web-c', 'key');
+  await keyPopup.getByLabel('New read key').fill('ubk-test-HALFTYPED-NOT-A-REAL-KEY');
   await page.keyboard.press('Escape');
-  await expect(page.locator('dialog.pop[open]')).toHaveCount(0);
+  await expect(keyPopup).toHaveCount(0);
   await page.keyboard.press('Escape');
-  await expect(dialog).toHaveCount(0);
+  await expect(page.locator('.blackbox-drawer')).toHaveCount(0);
   expect(await page.content()).not.toContain('HALFTYPED');
   const again = await openDrawer(page);
   await expect(again.getByRole('button', { name: /^Open status: / })).toHaveCount(9);
@@ -413,7 +401,7 @@ test('BB-17: Build the pack gives unravis-blackbox-<name>.zip with the recorder 
   expect(config.bind).toBe('127.0.0.1');
   for (const f of files) expect(readFileSync(join(out, f)).toString('latin1'), f + ' holds no read key').not.toContain('ubk-');
   expect(page.url()).not.toContain('ubk-');
-  await expect(pop(page).getByText('Pack built')).toBeVisible();
+  await expect(pop(page).getByText('Zip file built')).toBeVisible();
 });
 
 test('BB-17a: the pack README has the exact install command, the screen says to run install as an administrator, and neither adds a flag', async ({ page }, testInfo) => {
@@ -425,10 +413,13 @@ test('BB-17a: the pack README has the exact install command, the screen says to 
   mkdirSync(out, { recursive: true });
   execFileSync(TAR, ['-xf', zip, '-C', out], { windowsHide: true });
   const readme = readFileSync(join(out, 'README.txt'), 'utf8');
-  await expect(pop(page).getByText('Pack built')).toBeVisible();
+  await expect(pop(page).getByText('Zip file built')).toBeVisible();
   const screen = await pop(page).innerText();
-  // The screen keeps to plain words (no command line); the README holds the exact command. Neither adds a flag the other never mentions.
-  expect(screen).toContain('Unzip it and run install as an administrator.');
+  // BBFLOW-16: the screen gives plain steps, says to run as administrator and shows the one command the README holds. Neither adds a flag the other never mentions.
+  expect(screen).toContain('Copy the zip file to the other server and unzip it there.');
+  expect(screen).toContain('Run as administrator');
+  expect(screen).toContain('unravis-blackbox.exe install');
+  expect(screen).toContain('prints the read key once');
   expect(screen).not.toContain('install --');
   expect(readme).toContain('unravis-blackbox.exe install');
   expect(readme, 'the README does not add a flag the screen never mentions').not.toContain('install --name');
@@ -443,7 +434,7 @@ test('BB-20: the views of the other servers offer only reading, never a button t
     await expect(region).toBeVisible();
     const buttons = await region.getByRole('button').evaluateAll((els) => els.map((e) => (e.textContent ?? '').trim()));
     for (const b of buttons) expect(b, name + ' offers "' + b + '"').not.toMatch(forbidden);
-    await expect(region, name).toContainText('Nothing was changed on that server.');
+    await expect(region.locator('#pt'), name).toContainText('View only');
     await expect(region.locator('details', { hasText: 'Steps for the server' }).getByRole('button')).toHaveCount(0);
     await expect(region.getByText(/delete/i), name + ' has no delete wording').toHaveCount(0);
     await closePop(page);

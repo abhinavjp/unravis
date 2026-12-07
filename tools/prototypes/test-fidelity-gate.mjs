@@ -1,0 +1,704 @@
+// No npm invocation needed: node --test tools/prototypes/test-fidelity-gate.mjs
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { pathToFileURL } from 'node:url';
+import { options, run } from './fidelity-gate.mjs';
+import { planCaptures, validCoverage } from './gate/coverage.mjs';
+import { signature, structuralDiff } from './gate/diff.mjs';
+import { withPageRetry } from './gate/driver.mjs';
+import { crawlKey } from './gate/enumerate.mjs';
+import { cacheKey, loadEnumeration, loadProto, openCache, protoCodeHash, saveEnumeration, saveProto } from './gate/cache.mjs';
+import { affectedScreens, carryVerdicts, changedMask, deltaStates, evaluateBaseline, evaluateCarryBaseline, pairsEquivalent, reusedVerdicts, reusePlan,
+  seedVerdicts, takeReused } from './gate/incremental.mjs';
+import { printSummary, writeReports, writeSheets } from './gate/report.mjs';
+import { chromium, readJson, root, sha256, urlFor, workerCount, writeJson } from './gate/runtime.mjs';
+import { classify } from './gates/blackbox-status/deps.mjs';
+import { mergeVerdicts, readiness, sheetCandidates, verdictKey } from './gate/verdicts.mjs';
+
+const protoPath = 'tools/prototypes/testdata/gate-dialog.html';
+const gate = {
+  slug: 'test', protoPath, fixtures: () => [{ data: 'sample' }],
+  hooks: {
+    containers: Object.fromEntries(['proto', 'built'].map((side) => [side, [{ key: 'dialog', selector: 'dialog[open]' }]])),
+    stepKind: (control) => control.name === 'Storage help' ? 'help' : undefined
+  }
+};
+
+const original = {
+  type: 'dialog', headings: [{ text: 'Recorder', level: 2 }, { text: 'Files', level: 3 }],
+  lines: ['Recorder', 'Files'],
+  controls: [
+    { role: 'button', name: 'Recorder', disabled: false },
+    { role: 'button', name: 'Files', disabled: false },
+    { role: 'summary', name: 'File history', disabled: false, expanded: false }
+  ],
+  fields: [], regions: {}, scrollAreas: 1, actionVisible: true
+};
+
+for (const [label, mutate, kind] of [
+  ['extra block', (s) => s.lines.push('Legacy block'), 'visible text lines'],
+  ['missing control', (s) => s.controls.pop(), 'controls in order'],
+  ['reordered cards', (s) => s.controls.reverse(), 'controls in order'],
+  ['changed label', (s) => { s.controls[0].name = 'Recording'; }, 'controls in order'],
+  ['expanded fold', (s) => { s.controls[2].expanded = true; }, 'details and summaries'],
+  ['reordered headings', (s) => s.headings.reverse(), 'headings in order'],
+  ['main row out of view', (s) => { s.actionVisible = false; }, 'action row visible at 390']
+]) {
+  test('structural failure for ' + label, () => {
+    const built = structuredClone(original);
+    mutate(built);
+    assert.ok(structuralDiff(original, built).some((diff) => diff.kind === kind && diff.severity === 'FAIL'));
+  });
+}
+
+test('bounding boxes are informational', () => {
+  const built = structuredClone(original);
+  built.regions.header = { x: 25 };
+  assert.deepEqual(structuralDiff(original, built), [{ kind: 'header bounding box', proto: null, built: { x: 25 }, severity: 'INFO' }]);
+});
+
+const reviewedState = {
+  id: 'dialog-1', screenId: 'dialog', kind: 'screen', theme: 'dark', viewport: '1440',
+  structure: { proto: 'proto-structure', built: 'built-structure' },
+  builtHash: 'built-one', pairHash: 'pair-one', status: 'PASS', diffs: []
+};
+const key = verdictKey(reviewedState);
+const matches = { verdict: 'matches', note: 'Reviewed', builtHash: 'built-one', pairHash: 'pair-one' };
+const fullPlan = planCaptures([reviewedState], ['dark', 'light'], ['1440', '390']);
+const passReport = {
+  gate: 'test', mode: 'compare', expectedCaptures: 4, enumeratedCount: 1,
+  summary: { states: 4, fail: 0, missing: 0, unreproducible: 0, controlExclusions: [], notExercised: fullPlan.notExercised },
+  states: [reviewedState, ...fullPlan.captures.map((job) => ({ ...reviewedState, ...job }))],
+  uncoveredControls: [], capsHit: []
+};
+const fullVerdicts = Object.fromEntries(passReport.states.map((state) => [verdictKey(state), matches]));
+
+test('verdicts merge existing entries and reset changed screenshots', () => {
+  const existing = { [key]: matches, archived: { verdict: 'differs: missing footer', note: 'Keep history' } };
+  const added = { ...reviewedState, id: 'dialog-2' };
+  const merged = mergeVerdicts(existing, [reviewedState, added]);
+  assert.equal(merged[key], matches);
+  assert.equal(merged.archived, existing.archived);
+  assert.deepEqual(merged[verdictKey(added)], { verdict: '', note: '', builtHash: 'built-one', pairHash: 'pair-one' });
+  const updated = mergeVerdicts(merged, [{ ...reviewedState, builtHash: 'built-two' }]);
+  assert.deepEqual(updated[key], { verdict: '', note: 'Reviewed', builtHash: 'built-two', pairHash: 'pair-one' });
+});
+
+test('readiness requires exact, current matches and full coverage', () => {
+  assert.deepEqual(readiness(passReport, fullVerdicts, gate), []);
+  for (const verdict of ['differs: label', ' matches', 'matches ', '']) {
+    assert.ok(readiness(passReport, { ...fullVerdicts, [key]: { ...matches, verdict } }, gate).length);
+  }
+  assert.ok(readiness(passReport, { ...fullVerdicts, [key]: { ...matches, pairHash: 'stale' } }, gate).length);
+  for (const flag of [{ incomplete: true }, { uncoveredControls: [{}] }, { capsHit: [{}] }, { expectedCaptures: 2 }]) {
+    assert.ok(readiness({ ...passReport, ...flag }, fullVerdicts, gate).length);
+  }
+  const unexplained = { ...passReport, summary: { ...passReport.summary, controlExclusions: [{ name: 'Skip', reason: '' }] } };
+  assert.ok(readiness(unexplained, fullVerdicts, gate).length);
+});
+
+test('crawl keys ignore theme and fixture property order', () => {
+  const steps = [{ role: 'button', name: 'Open status' }];
+  assert.equal(crawlKey({ who: 'pc', data: 'real', theme: 'dark' }, steps),
+    crawlKey({ theme: 'light', data: 'real', who: 'pc' }, steps));
+  assert.notEqual(crawlKey({ who: 'other', data: 'real' }, steps), crawlKey({ who: 'pc', data: 'real' }, steps));
+  assert.notEqual(crawlKey({ who: 'pc', data: 'real' }), crawlKey({ who: 'pc', data: 'real' }, steps));
+});
+
+test('typed values and marked data digits do not split the crawl screen', () => {
+  const screen = { ...structuredClone(original), lines: ['Port #', 'SQL Server 2022'],
+    rawLines: ['Port 6379', 'SQL Server 2022'] };
+  screen.controls.push({ role: 'textbox', name: 'User', value: 'admin' },
+    { role: 'button', name: 'Port 6379', structuralName: 'Port #' });
+  const edited = structuredClone(screen);
+  edited.controls.at(-2).value = 'wrong';
+  edited.controls.at(-1).name = 'Port 6380';
+  edited.rawLines[0] = 'Port 6380';
+  assert.equal(signature(screen).stateHash, signature(edited).stateHash);
+  edited.lines.push('Invalid credentials');
+  assert.notEqual(signature(screen).stateHash, signature(edited).stateHash);
+});
+
+test('a skipped capture requires an identical baseline structure and an exercised cover', () => {
+  const peer = { ...reviewedState, id: 'peer' };
+  const different = { ...reviewedState, id: 'different', structure: { ...reviewedState.structure, built: 'different' } };
+  const overview = { ...reviewedState, id: 'overview', kind: 'overview' };
+  const newKind = { ...reviewedState, id: 'new-kind', kind: 'help' };
+  const base = [reviewedState, peer, different, overview, newKind];
+  const { captures, notExercised } = planCaptures(base, ['dark', 'light'], ['1440', '390']);
+  assert.deepEqual(notExercised[1].skipped, [{ id: peer.id, coverId: reviewedState.id }]);
+  assert.equal(captures.length, 12);
+  const report = { ...passReport, enumeratedCount: base.length,
+    states: [...base, ...captures.map((job) => ({ ...base.find(({ id }) => id === job.id), ...job }))],
+    summary: { ...passReport.summary, notExercised } };
+  report.expectedCaptures = report.summary.states = report.states.length;
+  const verdicts = Object.fromEntries(report.states.map((state) => [verdictKey(state), matches]));
+  assert.deepEqual(readiness(report, verdicts, gate), []);
+  const invalid = structuredClone(report);
+  invalid.summary.notExercised[1].skipped[0].coverId = different.id;
+  assert.equal(validCoverage(invalid), false);
+  assert.ok(readiness(invalid, verdicts, gate).includes('Missing captures without an identical dark/1440 covering state'));
+  const missing = structuredClone(report);
+  missing.states = missing.states.filter((state) => state.id !== reviewedState.id || state.viewport !== '390');
+  assert.equal(validCoverage(missing), false);
+});
+
+test('sheet approval requires the displayed image hash and refuses a structural FAIL', () => {
+  const cover = { ...reviewedState, shots: { pair: 'shots/cover.png' } };
+  const entries = [{ id: cover.id, theme: cover.theme, viewport: cover.viewport, pairHash: cover.pairHash, shot: cover.shots.pair }];
+  const states = [cover,
+    { ...cover, id: 'same', diffs: [{ severity: 'INFO' }] },
+    { ...cover, id: 'failed', diffs: [{ severity: 'FAIL' }] },
+    { ...cover, id: 'missing', status: 'MISSING' },
+    { ...cover, id: 'updated', pairHash: 'changed' },
+    { ...cover, id: 'other-screen', screenId: 'another' }];
+  const report = { states, sheets: { dialog: { entries } } };
+  assert.deepEqual(sheetCandidates(report, 'dialog').map(({ state }) => state.id), [cover.id, 'same']);
+});
+
+test('page crash replays and retries once, and a second crash becomes a tooling error', async () => {
+  const path = [{ role: 'button', name: 'Open' }];
+  const replayed = [];
+  const initial = { id: 'initial' };
+  const replacement = { id: 'replacement' };
+  const getPage = async () => initial;
+  const reopen = async () => replacement;
+  const recovered = await withPageRetry(getPage, reopen, async (page) => {
+    replayed.push([page.id, path]);
+    if (page === initial) throw new Error('page.evaluate: Target crashed');
+    return 'visible';
+  });
+  assert.deepEqual(replayed, [[initial.id, path], [replacement.id, path]]);
+  assert.deepEqual(recovered, { value: 'visible' });
+  let attempts = 0;
+  const closed = await withPageRetry(getPage, reopen, async () => {
+    attempts++;
+    throw new Error('page.evaluate: Target page, context or browser has been closed');
+  });
+  assert.equal(attempts, 2);
+  assert.match(closed.toolingError, /closed/);
+  await assert.rejects(withPageRetry(getPage, reopen, async () => { throw new Error('bad selector'); }), /bad selector/);
+});
+
+test('bad CLI arguments exit 2', () => {
+  const result = spawnSync(process.execPath, ['tools/prototypes/fidelity-gate.mjs', '--unknown'], { cwd: root, encoding: 'utf8' });
+  assert.equal(result.status, 2, result.stderr);
+  assert.match(result.stderr, /tooling error.*Unknown option/);
+});
+
+// The real gate needs Playwright and a browser; without them this one test is skipped and everything else still runs.
+const browserMissing = await chromium().then((browser) => browser.close().then(() => false), () => 'Playwright or a browser is not installed');
+
+test('end to end: folds and help are replayed, missing controls block, and approvals can pass', { skip: browserMissing }, async () => {
+  const out = await mkdtemp(path.join(tmpdir(), 'fidelity-gate-test-'));
+  try {
+    const broken = path.join(out, 'broken');
+    const args = ['--gate', gate.slug, '--out', broken, '--viewports', '390', '--themes', 'dark'];
+    assert.equal(await run(options([...args, '--built', urlFor('tools/prototypes/testdata/gate-missing-help.html')]), gate), 1);
+    const report = await readJson(path.join(broken, 'report.json'));
+    const enumerated = await readJson(path.join(broken, 'enumerated.json'));
+    assert.ok(enumerated.some(({ kind }) => kind === 'fold'));
+    assert.ok(enumerated.some(({ kind }) => kind === 'help'));
+    const initial = enumerated.find(({ path: steps }) => steps.length === 0);
+    const fold = enumerated.find(({ kind, path: steps }) => kind === 'fold' && steps.length === 1);
+    const help = enumerated.find(({ kind, path: steps }) => kind === 'help' && steps.length === 1);
+    assert.notEqual(initial.signature.textHash, fold.signature.textHash);
+    assert.notEqual(initial.signature.textHash, help.signature.textHash);
+    assert.deepEqual(report.uncoveredControls, []);
+    assert.deepEqual(report.capsHit, []);
+    const missing = report.states.find(({ status, path: steps }) => status === 'MISSING' && steps.length === 1);
+    assert.ok(missing, JSON.stringify(report.summary));
+    assert.match(missing.diffs.find(({ kind }) => kind === 'built path').built, /MISSING at step 1: button "Storage help"/);
+    for (const shot of Object.values(missing.shots)) assert.ok((await readFile(path.join(broken, shot))).length);
+
+    const good = path.join(out, 'good');
+    const full = ['--gate', gate.slug, '--out', good];
+    assert.equal(await run(options([...full, '--built', urlFor(protoPath)]), gate), 1);
+    const goodReport = await readJson(path.join(good, 'report.json'));
+    const [sheetId] = Object.keys(goodReport.sheets);
+    assert.match(await readFile(path.join(good, 'sheets', sheetId + '.html'), 'utf8'), /dark.*1440/);
+    assert.equal(await run(options([...full, '--accept-sheet', sheetId, '--note', 'Opened the sheet']), gate), 0);
+    const verdictFile = path.join(good, 'verdicts.json');
+    const verdicts = await readJson(verdictFile);
+    for (const entry of Object.values(verdicts)) entry.verdict = 'matches';
+    await writeJson(verdictFile, verdicts);
+    assert.equal(await run(options([...full, '--check-verdicts']), gate), 0);
+  } finally {
+    await rm(out, { recursive: true, force: true });
+  }
+});
+
+// ---- incremental gate: synthetic data only --------------------------------------------------------------------------------------
+
+const temporary = async (use) => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'fidelity-incremental-'));
+  try { return await use(directory); } finally { await rm(directory, { recursive: true, force: true }); }
+};
+
+test('classify: docs and tests are none, component files give screen prefixes, anything unknown is all', () => {
+  for (const file of ['docs/prototypes/PIPELINE.md', 'README.md', 'internal/store/x_test.go', 'web/tests/a.spec.ts', 'tools/e2e/run.ts', 'tools/prototypes/attest.mjs']) {
+    assert.deepEqual(classify(file), { screens: 'none' }, file);
+  }
+  assert.deepEqual(classify('web/src/components/BlackboxStatusRedisForm.tsx'), { screens: ['redis', 'overview', 'list-row'] });
+  assert.deepEqual(classify('web/src/lib/redisClient.ts'), { screens: ['redis', 'overview', 'list-row'] });
+  assert.deepEqual(classify('web/src/components/BlackboxStatusMongoGuide.tsx'), { screens: ['mongodb', 'overview', 'list-row'] });
+  assert.deepEqual(classify('web/src/lib/sqlGrant.ts'), { screens: ['sql-server', 'overview', 'list-row'] });
+  assert.deepEqual(classify('web/src/components/BlackboxStatusDiskSpaceCard.tsx'), { screens: ['disk-space', 'overview', 'list-row'] });
+  assert.deepEqual(classify('web/src/lib/timeZone.ts'), { screens: ['time-zone', 'overview', 'list-row'] });
+  assert.deepEqual(classify('web/src/components/BlackboxStatusOverview.tsx'), { screens: ['overview'] });
+  assert.deepEqual(classify('web/src/components/BlackboxStatusList.tsx'), { screens: ['list-row'] });
+  assert.deepEqual(classify('web/src/components/BlackboxStatusCaseWizard.tsx'), { screens: ['case'] });
+  // The real component and library names of this repo.
+  assert.deepEqual(classify('web/src/components/BlackboxRedisConnect.svelte'), { screens: ['redis', 'overview', 'list-row'] });
+  assert.deepEqual(classify('web/src/lib/blackboxMongoFlow.ts'), { screens: ['mongodb', 'overview', 'list-row'] });
+  assert.deepEqual(classify('web/src/components/BlackboxSqlCollect.svelte'), { screens: ['sql-server', 'overview', 'list-row'] });
+  assert.deepEqual(classify('web/src/components/BlackboxRecorderFacts.svelte'), { screens: ['recorder', 'overview', 'list-row'] });
+  assert.deepEqual(classify('web/src/components/BlackboxStatusDetail.svelte'), { screens: 'all' });
+  assert.deepEqual(classify('web/src/lib/blackboxDriveFacts.ts'), { screens: 'all' });
+  for (const file of ['web/src/App.tsx', 'web/src/lib/profiles.ts', 'web/src/components/BlackboxStatusNew.tsx', 'web/dist/index.js', 'internal/x.go',
+    'cmd/main.go', 'go.mod', 'package.json', 'web/src/theme.css', 'web/index.html', '.github/workflows/ci.yml', 'tools/prototypes/gates/blackbox-status/index.mjs',
+    'tools/prototypes/gate/capture.mjs', 'tools/prototypes/fidelity-gate.mjs', 'something/unheard-of.bin']) {
+    assert.deepEqual(classify(file), { screens: 'all' }, file);
+  }
+});
+
+test('affected screens: unknown, throwing or oddly shaped answers force a full run', () => {
+  const plan = affectedScreens(['docs/a.md', 'web/src/lib/redis.ts', 'web/src/components/BlackboxStatusMongoX.tsx'], classify);
+  assert.deepEqual({ full: plan.full, prefixes: plan.prefixes.sort() }, { full: false, prefixes: ['list-row', 'mongodb', 'overview', 'redis'] });
+  assert.equal(affectedScreens([], classify).full, false);
+  assert.equal(affectedScreens(['docs/a.md', 'web/src/App.tsx'], classify).full, true);
+  assert.equal(affectedScreens(['x'], () => { throw new Error('boom'); }).full, true);
+  for (const answer of [undefined, null, {}, { screens: [] }, { screens: [1] }, { screens: 'some' }, { screens: '' }]) {
+    assert.equal(affectedScreens(['x'], () => answer).full, true, JSON.stringify(answer));
+  }
+  assert.equal(affectedScreens(['x'], undefined).full, true);
+  assert.equal(affectedScreens(null, classify).full, true, 'unknown change set');
+  assert.equal(affectedScreens(['web\\src\\lib\\redis.ts'], classify).full, false, 'backslash paths are normalised');
+});
+
+const baselineState = (id, screenId, extra = {}) => {
+  const hashes = { protoHash: 'p-' + id, builtHash: 'b-' + id, pairHash: 'x-' + id };
+  return { id, screenId, kind: 'screen', theme: 'dark', viewport: '1440', fixture: { who: 'pc', theme: 'dark' }, path: [{ name: id }],
+    status: 'PASS', diffs: [], ...hashes, shots: { proto: 'shots/' + id + '-p.png', built: 'shots/' + id + '-b.png', pair: 'shots/' + id + '-x.png' }, ...extra };
+};
+const baselineStates = [baselineState('r1', 'redis form'), baselineState('r2', 'redis guide'), baselineState('o1', 'overview'), baselineState('m1', 'mongodb form')];
+const cleanBaseline = {
+  gate: 'test', mode: 'compare', protoSha256: 'proto-a', gateCodeHash: 'code-a', builtCommit: 'abc', builtDirty: false, incomplete: false,
+  expectedCaptures: 4, states: baselineStates, uncoveredControls: [], capsHit: [], toolingErrors: [],
+  summary: { states: 4, fail: 0, missing: 0, unreproducible: 0, 'tooling-error': 0 }
+};
+const accepts = (changes) => evaluateBaseline({ report: { ...cleanBaseline, ...changes }, verdicts: {}, slug: 'test', protoSha256: 'proto-a', gateCodeHash: 'code-a' });
+
+test('a baseline is ignored unless it is complete, clean and for the same prototype and gate code', () => {
+  assert.equal(accepts({}).ok, true);
+  assert.match(accepts({ protoSha256: 'proto-b' }).reason, /prototype changed/);
+  assert.match(accepts({ gateCodeHash: 'code-b' }).reason, /gate code changed/);
+  assert.match(accepts({ gateCodeHash: undefined }).reason, /gate code changed/);
+  assert.match(accepts({ incomplete: true }).reason, /incomplete/);
+  assert.match(accepts({ expectedCaptures: 5 }).reason, /incomplete/);
+  assert.match(accepts({ mode: 'enumerate' }).reason, /not a comparison/);
+  assert.match(accepts({ builtDirty: true }).reason, /dirty/);
+  assert.match(accepts({ builtDirty: undefined }).reason, /dirty/);
+  for (const [name, change] of Object.entries({
+    fail: { summary: { ...cleanBaseline.summary, fail: 1 } },
+    missing: { summary: { ...cleanBaseline.summary, missing: 1 } },
+    unreproducible: { summary: { ...cleanBaseline.summary, unreproducible: 1 } },
+    'tooling-error': { summary: { ...cleanBaseline.summary, 'tooling-error': 1 } },
+    'a failing state': { states: [{ ...baselineStates[0], status: 'FAIL' }, ...baselineStates.slice(1)] },
+    'a FAIL diff': { states: [{ ...baselineStates[0], diffs: [{ severity: 'FAIL' }] }, ...baselineStates.slice(1)] },
+    'tooling errors': { toolingErrors: [{}] },
+    'uncovered controls': { uncoveredControls: [{}] },
+    caps: { capsHit: [{}] }
+  })) assert.equal(accepts(change).ok, false, name);
+  assert.equal(evaluateBaseline({ report: null, verdicts: {}, slug: 'test', protoSha256: 'proto-a', gateCodeHash: 'code-a' }).ok, false);
+  assert.equal(evaluateBaseline({ report: cleanBaseline, verdicts: null, slug: 'test', protoSha256: 'proto-a', gateCodeHash: 'code-a' }).ok, false);
+});
+
+test('reuse bookkeeping: only untouched screens with an identical state are reused, and their files are verified', async () => {
+  const jobs = [...baselineStates.map((state) => ({ state: { id: state.id, kind: 'screen', fixture: { who: 'pc' }, path: state.path, signature: { screenId: state.screenId } },
+    theme: 'dark', viewport: '1440' })),
+  { state: { id: 'new', kind: 'screen', fixture: { who: 'pc' }, path: [], signature: { screenId: 'overview' } }, theme: 'dark', viewport: '1440' }];
+  const plan = affectedScreens(['web/src/lib/redis.ts'], classify);
+  const reused = reusePlan({ baselineReport: cleanBaseline, plan, jobs }).map((old) => old?.id ?? null);
+  assert.deepEqual(reused, [null, null, null, 'm1', null], 'redis screens, the overview that summarises them and a state missing from the baseline are recaptured');
+  const none = reusePlan({ baselineReport: cleanBaseline, plan: affectedScreens(['docs/a.md'], classify), jobs }).map((old) => old?.id ?? null);
+  assert.deepEqual(none, ['r1', 'r2', 'o1', 'm1', null]);
+  assert.deepEqual(reusePlan({ baselineReport: cleanBaseline, plan: affectedScreens(['go.mod'], classify), jobs }).filter(Boolean), []);
+  const moved = structuredClone(jobs);
+  moved[2].state.path = [{ name: 'different' }];
+  assert.equal(reusePlan({ baselineReport: cleanBaseline, plan: affectedScreens([], classify), jobs: moved })[2], null, 'a changed path is not the same state');
+
+  await temporary(async (directory) => {
+    const from = path.join(directory, 'baseline');
+    const to = path.join(directory, 'new');
+    await Promise.all([mkdir(path.join(from, 'shots'), { recursive: true }), mkdir(path.join(to, 'shots'), { recursive: true })]);
+    const old = baselineState('o1', 'overview');
+    for (const side of ['proto', 'built', 'pair']) {
+      old[side + 'Hash'] = sha256(side + ' bytes');
+      await writeFile(path.join(from, old.shots[side]), side + ' bytes');
+    }
+    const taken = await takeReused(old, from, to);
+    assert.equal(taken.reused, true);
+    assert.equal(await readFile(path.join(to, old.shots.pair), 'utf8'), 'pair bytes');
+    assert.equal(old.reused, undefined, 'the baseline state is not mutated');
+    await writeFile(path.join(from, old.shots.built), 'tampered');
+    assert.equal(await takeReused(old, from, to), null, 'a file that no longer matches its recorded hash is recaptured');
+    assert.equal(await takeReused(baselineState('gone', 'overview'), from, to), null, 'a missing file is recaptured');
+    assert.equal(await takeReused({ ...old, shots: { ...old.shots, pair: 'shots/../escape.png' } }, from, to), null);
+  });
+
+  const states = [{ ...baselineStates[2], reused: true }, { ...baselineStates[0] }, { ...baselineStates[3], reused: true, pairHash: 'changed' }];
+  const verdict = (state) => ({ verdict: 'matches', note: 'read', pairHash: state.pairHash, builtHash: state.builtHash });
+  const verdicts = Object.fromEntries(baselineStates.map((state) => [verdictKey(state), verdict(state)]));
+  assert.deepEqual(Object.keys(reusedVerdicts(states, verdicts)), [verdictKey(baselineStates[2])],
+    'a reused state counts only when the copied verdict still names its pictures; recaptured states are not seeded here');
+  const summary = { reused: states.filter(({ reused: flag }) => flag).length, recaptured: states.filter(({ reused: flag }) => !flag).length };
+  assert.deepEqual(summary, { reused: 2, recaptured: 1 });
+});
+
+test('seeding keeps current verdicts and fills only stale or empty ones', () => {
+  const current = { verdict: 'matches', note: 'new', pairHash: 'a', builtHash: 'b' };
+  const seeded = seedVerdicts({ one: current, two: { verdict: '', pairHash: 'a', builtHash: 'b' }, three: { ...current, pairHash: 'old' } },
+    { one: { ...current, note: 'seed' }, two: { ...current, note: 'seed' }, three: { ...current, note: 'seed' }, four: { ...current, note: 'seed' } });
+  assert.deepEqual(Object.fromEntries(Object.entries(seeded).map(([key, value]) => [key, value.note])),
+    { one: 'new', two: 'seed', three: 'seed', four: 'seed' });
+});
+
+const image = (width, height, paint = () => [10, 20, 30]) => {
+  const data = Buffer.alloc(width * height * 4);
+  for (let at = 0; at < width * height; at++) data.set([...paint(at % width, Math.floor(at / width)), 255], at * 4);
+  return { width, height, data };
+};
+
+test('pairsEquivalent: identical and sub-pixel noise pass, a real change or a size change does not', () => {
+  const width = 200;
+  const height = 100; // 20000 pixels, so 0.02 percent is 4 pixels
+  const base = image(width, height);
+  assert.equal(pairsEquivalent(base, image(width, height)), true);
+  const nudged = (count, amount) => image(width, height, (x, y) => y === 0 && x < count ? [10 + amount, 20, 30] : [10, 20, 30]);
+  assert.equal(pairsEquivalent(base, nudged(4, 30)), true, 'exactly at the limit');
+  assert.equal(pairsEquivalent(base, nudged(5, 30)), false, 'one pixel over the limit');
+  assert.equal(pairsEquivalent(base, nudged(1000, 24)), true, 'summed delta of exactly 24 is not counted');
+  assert.equal(pairsEquivalent(base, nudged(1000, 25)), false);
+  const channels = (red) => image(width, height, (x, y) => y === 0 && x < 1000 ? [10 + red, 28, 38] : [10, 20, 30]);
+  assert.equal(pairsEquivalent(base, channels(8)), true, 'the channel deltas are summed: 8 + 8 + 8 = 24 is still inside');
+  assert.equal(pairsEquivalent(base, channels(9)), false, '9 + 8 + 8 = 25 is over');
+  const block = image(width, height, (x, y) => x < 20 && y < 20 ? [250, 250, 250] : [10, 20, 30]);
+  assert.equal(pairsEquivalent(base, block), false, 'a changed block of 400 pixels');
+  assert.equal(pairsEquivalent(base, image(width, height + 1)), false);
+  assert.equal(pairsEquivalent(base, image(width + 1, height)), false);
+});
+
+test('carry-over copies a baseline verdict only for an unchanged structure and a noise-level pair', async () => {
+  await temporary(async (directory) => {
+    const from = path.join(directory, 'baseline');
+    const to = path.join(directory, 'new');
+    await Promise.all([mkdir(path.join(from, 'shots'), { recursive: true }), mkdir(path.join(to, 'shots'), { recursive: true })]);
+    // Synthetic "png": width, height, then raw RGBA, decoded by the injected decoder.
+    const encode = ({ width, height, data }) => Buffer.concat([Buffer.from(Uint32Array.of(width, height).buffer), data]);
+    const decode = (buffer) => ({ width: buffer.readUInt32LE(0), height: buffer.readUInt32LE(4), data: buffer.subarray(8) });
+    const flat = image(200, 100);
+    const noisy = image(200, 100, (x, y) => y === 0 && x < 3 ? [200, 20, 30] : [10, 20, 30]);
+    const changed = image(200, 100, (x, y) => x < 30 && y < 30 ? [200, 200, 200] : [10, 20, 30]);
+    const seen = [['same', flat, flat], ['noise', flat, noisy], ['real', flat, changed], ['structure', flat, noisy], ['brandnew', flat, flat], ['unread', flat, flat]];
+    const baseline = [];
+    const states = [];
+    const verdicts = {};
+    for (const [id, before, after] of seen) {
+      const old = baselineState(id, 'overview', { pairHash: sha256(encode(before)), builtHash: 'built-' + id, shots: { pair: 'shots/' + id + '.png' } });
+      const state = { ...old, pairHash: id === 'same' ? old.pairHash : sha256(encode(after)), builtHash: id === 'same' ? old.builtHash : 'newbuilt-' + id };
+      if (id === 'structure') state.diffs = [{ kind: 'headings in order', severity: 'INFO' }];
+      if (id !== 'brandnew') baseline.push(old);
+      if (id !== 'unread') verdicts[verdictKey(old)] = { verdict: 'matches', note: 'read ' + id, pairHash: old.pairHash, builtHash: old.builtHash };
+      states.push(state);
+      await writeFile(path.join(from, old.shots.pair), encode(before));
+      await writeFile(path.join(to, state.shots.pair), encode(after));
+    }
+    const { carried, stats } = await carryVerdicts({ states, baselineStates: baseline, baselineVerdicts: verdicts, baselineDirectory: from, directory: to, decode });
+    assert.deepEqual(Object.keys(carried).map((key) => key.split('|')[0]).sort(), ['noise', 'same']);
+    assert.deepEqual(stats, { exact: 1, noise: 1 });
+    const noise = carried[verdictKey(states[1])];
+    assert.equal(noise.carried, 'noise');
+    assert.equal(noise.verdict, 'matches');
+    assert.equal(noise.pairHash, states[1].pairHash, 'the carried verdict names the new pictures');
+    assert.equal(noise.builtHash, 'newbuilt-noise');
+    assert.equal(carried[verdictKey(states[0])].carried, undefined, 'identical pictures are not noise');
+    const reused = states.map((state) => ({ ...state, reused: true }));
+    assert.deepEqual((await carryVerdicts({ states: reused, baselineStates: baseline, baselineVerdicts: verdicts, baselineDirectory: from, directory: to, decode })).carried, {});
+    // A carried state is then ready: readiness reads the verdict like any other.
+    assert.equal(readiness(passReport, { ...fullVerdicts, [key]: { ...matches, carried: 'noise', noiseFraction: 0 } }, gate).length, 0);
+  });
+});
+
+// ---- carrying reviewed verdicts across a gate-code change (FID-25) ----------------------------------------------------------------
+const carryAccepts = (changes, input = {}) => evaluateCarryBaseline({ report: { ...cleanBaseline, ...changes }, verdicts: {}, slug: 'test', protoSha256: 'proto-a', ...input });
+
+test('a carry baseline needs only a complete, clean comparison of this gate and prototype; gate code and a dirty build do not matter', () => {
+  assert.equal(carryAccepts({}).ok, true);
+  assert.equal(carryAccepts({ gateCodeHash: 'code-b' }).ok, true, 'gate code changed');
+  assert.equal(carryAccepts({ gateCodeHash: undefined }).ok, true, 'gate code not recorded');
+  assert.equal(carryAccepts({ builtDirty: true }).ok, true, 'built from a dirty tree');
+  assert.equal(carryAccepts({ builtDirty: undefined }).ok, true);
+  assert.equal(carryAccepts({ gateCodeHash: 'code-b', builtDirty: true }).ok, true, 'both at once, as in the PR 693 baseline');
+  assert.equal(carryAccepts({}, { slug: 'other' }).ok, false, 'another gate');
+  assert.match(carryAccepts({ mode: 'enumerate' }).reason, /not a comparison/);
+  assert.match(carryAccepts({ protoSha256: 'proto-b' }).reason, /prototype changed/);
+  assert.match(carryAccepts({}, { protoSha256: 'proto-b' }).reason, /prototype changed/);
+  assert.match(carryAccepts({ incomplete: true }).reason, /incomplete/);
+  assert.match(carryAccepts({ expectedCaptures: 5 }).reason, /incomplete/);
+  assert.match(carryAccepts({ states: [] }).reason, /incomplete/);
+  for (const [name, change] of Object.entries({
+    fail: { summary: { ...cleanBaseline.summary, fail: 1 } },
+    missing: { summary: { ...cleanBaseline.summary, missing: 1 } },
+    unreproducible: { summary: { ...cleanBaseline.summary, unreproducible: 1 } },
+    'tooling-error': { summary: { ...cleanBaseline.summary, 'tooling-error': 1 } },
+    'a failing state': { states: [{ ...baselineStates[0], status: 'FAIL' }, ...baselineStates.slice(1)] },
+    'a FAIL diff': { states: [{ ...baselineStates[0], diffs: [{ severity: 'FAIL' }] }, ...baselineStates.slice(1)] },
+    'tooling errors': { toolingErrors: [{}] },
+    'uncovered controls': { uncoveredControls: [{}] },
+    'a missing uncovered list': { uncoveredControls: undefined },
+    caps: { capsHit: [{}] }
+  })) assert.equal(carryAccepts(change).ok, false, name);
+  assert.equal(evaluateCarryBaseline({ report: null, verdicts: {}, slug: 'test', protoSha256: 'proto-a' }).ok, false);
+  assert.equal(evaluateCarryBaseline({ report: cleanBaseline, verdicts: null, slug: 'test', protoSha256: 'proto-a' }).ok, false);
+  // Reuse, which skips recapturing, stays as strict as before for the very same baselines.
+  for (const changes of [{ gateCodeHash: 'code-b' }, { builtDirty: true }, { gateCodeHash: 'code-b', builtDirty: true }]) {
+    assert.equal(accepts(changes).ok, false, JSON.stringify(changes));
+    assert.equal(carryAccepts(changes).ok, true, JSON.stringify(changes));
+  }
+});
+
+// Synthetic "png": width, height, then raw RGBA, decoded by the injected decoder.
+const encodeRaw = ({ width, height, data }) => Buffer.concat([Buffer.from(Uint32Array.of(width, height).buffer), data]);
+const decodeRaw = (buffer) => ({ width: buffer.readUInt32LE(0), height: buffer.readUInt32LE(4), data: buffer.subarray(8) });
+
+test('across a gate-code change a verdict is carried only onto the same picture within the noise limit and the same structure', async () => {
+  await temporary(async (directory) => {
+    const from = path.join(directory, 'baseline');
+    const to = path.join(directory, 'new');
+    await Promise.all([mkdir(path.join(from, 'shots'), { recursive: true }), mkdir(path.join(to, 'shots'), { recursive: true })]);
+    const flat = image(200, 100);
+    const noisy = image(200, 100, (x, y) => y === 0 && x < 3 ? [200, 20, 30] : [10, 20, 30]);
+    const changed = image(200, 100, (x, y) => x < 30 && y < 30 ? [200, 200, 200] : [10, 20, 30]);
+    const info = [{ kind: 'headings in order', severity: 'INFO' }];
+    const cases = [
+      ['same', flat, flat], ['noise', flat, noisy], ['real', flat, changed], ['shape', flat, flat, { diffs: info }],
+      ['failing', flat, flat, { status: 'FAIL', diffs: [{ kind: 'controls in order', severity: 'FAIL' }] }],
+      ['brandnew', flat, flat], ['unread', flat, flat], ['oldfail', flat, flat], ['resized', flat, image(200, 101)],
+      // Guards that no other case reaches first: each of these has the same structure and a pair within noise (or identical).
+      ['failnodiffs', flat, noisy, { status: 'FAIL' }], ['otherpair', flat, noisy], ['chained', flat, noisy], ['outside', flat, noisy],
+      ['tampered', flat, noisy], ['emptyverdict', flat, flat]
+    ];
+    const baseline = [];
+    const states = [];
+    const verdicts = {};
+    for (const [id, before, after, change = {}] of cases) {
+      const old = baselineState(id, 'overview', { pairHash: sha256(encodeRaw(before)), builtHash: 'built-' + id, shots: { pair: 'shots/' + id + '.png' } });
+      const exact = id === 'same';
+      const state = { ...old, pairHash: exact ? old.pairHash : sha256(encodeRaw(after)), builtHash: exact ? old.builtHash : 'newbuilt-' + id, ...change };
+      if (id === 'outside') old.shots = { pair: 'shots/../../outside.png' };
+      if (id === 'tampered') old.pairHash = 'not-the-hash-of-the-file';
+      if (id !== 'brandnew') baseline.push(id === 'oldfail' ? { ...old, status: 'FAIL' } : old);
+      if (id !== 'unread') verdicts[verdictKey(old)] = { verdict: 'matches', note: 'read ' + id, pairHash: old.pairHash, builtHash: old.builtHash };
+      if (id === 'otherpair') verdicts[verdictKey(old)].pairHash = 'a-different-pair';
+      if (id === 'chained') verdicts[verdictKey(old)].carried = 'noise';
+      if (id === 'emptyverdict') verdicts[verdictKey(old)] = { pairHash: old.pairHash, builtHash: old.builtHash };
+      states.push(state);
+      await writeFile(id === 'outside' ? path.join(directory, 'outside.png') : path.join(from, old.shots.pair), encodeRaw(before)); // the 'outside' picture really exists, one folder above the baseline, with the right hash
+      await writeFile(path.join(to, state.shots.pair), encodeRaw(after));
+    }
+    const run = (gateCodeChanged) => carryVerdicts({ states, baselineStates: baseline, baselineVerdicts: verdicts, baselineDirectory: from, directory: to,
+      decode: decodeRaw, gateCodeChanged });
+    const { carried, stats } = await run(true);
+    assert.deepEqual(Object.keys(carried).map((key) => key.split('|')[0]).sort(), ['noise', 'same'],
+      'a real change, another shape, a FAIL, a baseline FAIL, a missing baseline state, no verdict, a size change, a verdict for another pair, a verdict that was already carried by noise, a picture outside the baseline folder, a baseline picture that is not the file the verdict names and an empty verdict are all left for a person');
+    assert.deepEqual(stats, { exact: 1, noise: 1 });
+    const exact = carried[verdictKey(states[0])];
+    assert.equal(exact.carried, undefined, 'identical pictures are not noise');
+    assert.equal(exact.carriedAcrossGateCode, true);
+    const noise = carried[verdictKey(states[1])];
+    assert.equal(noise.carried, 'noise');
+    assert.equal(noise.carriedAcrossGateCode, true);
+    assert.equal(noise.pairHash, states[1].pairHash, 'the carried verdict names the new pictures');
+    assert.equal(noise.builtHash, 'newbuilt-noise');
+    // With the same gate code the verdicts carry exactly as before and are not marked.
+    const same = await run(false);
+    assert.deepEqual(same.stats, { exact: 1, noise: 1 });
+    for (const verdict of Object.values(same.carried)) assert.equal('carriedAcrossGateCode' in verdict, false);
+    // A carried verdict is ready like any other.
+    assert.equal(readiness(passReport, { ...fullVerdicts, [key]: { ...matches, carried: 'noise', carriedAcrossGateCode: true, noiseFraction: 0 } }, gate).length, 0);
+  });
+});
+
+test('a full run with only a carry baseline recaptures every state and carries reviewed verdicts across the gate-code change', { skip: browserMissing }, async () => {
+  const out = await mkdtemp(path.join(tmpdir(), 'fidelity-carry-'));
+  try {
+    const first = path.join(out, 'first');
+    const second = path.join(out, 'second');
+    const base = (directory) => ['--gate', gate.slug, '--out', directory];
+    const args = (directory) => [...base(directory), '--built', urlFor(protoPath)];
+    assert.equal(await run(options(args(first)), gate), 1);
+    const firstReport = await readJson(path.join(first, 'report.json'));
+    const verdictFile = path.join(first, 'verdicts.json');
+    const reviewed = await readJson(verdictFile);
+    for (const entry of Object.values(reviewed)) { entry.verdict = 'matches'; entry.note = 'Read by a person'; }
+    await writeJson(verdictFile, reviewed);
+    assert.equal(await run(options([...base(first), '--check-verdicts']), gate), 0);
+    // Make the baseline look like PR 693's: older gate code, built from a dirty tree. Reuse must refuse it; carrying must not.
+    await writeJson(path.join(first, 'report.json'), { ...firstReport, gateCodeHash: 'older-gate-code', builtDirty: true });
+
+    assert.equal(await run(options([...args(second), '--baseline', first]), gate), 0, 'every pair carried, so nothing is left to read');
+    const report = await readJson(path.join(second, 'report.json'));
+    assert.equal(report.incremental.used, false);
+    assert.match(report.incremental.reason, /gate code changed/);
+    assert.equal(report.summary.reused, 0, 'a carry never skips a capture');
+    assert.equal(report.summary.recaptured, report.states.length);
+    assert.equal(report.incremental.carry.gateCodeChanged, true);
+    assert.equal(report.incremental.carry.baselineBuiltDirty, true);
+    assert.equal(report.incremental.carry.exact + report.incremental.carry.noise, report.states.length);
+    const verdicts = await readJson(path.join(second, 'verdicts.json'));
+    assert.equal(Object.keys(verdicts).length, report.states.length);
+    for (const entry of Object.values(verdicts)) {
+      assert.equal(entry.verdict, 'matches');
+      assert.equal(entry.carriedAcrossGateCode, true);
+    }
+    // A changed prototype is never carried.
+    await writeJson(path.join(first, 'report.json'), { ...firstReport, gateCodeHash: 'older-gate-code', builtDirty: true, protoSha256: 'another-prototype' });
+    assert.equal(await run(options([...args(path.join(out, 'third')), '--baseline', first]), gate), 1);
+    const third = await readJson(path.join(out, 'third', 'report.json'));
+    assert.match(third.incremental.carry.reason, /prototype changed/);
+    assert.equal(third.incremental.carry.exact, undefined);
+    assert.equal(Object.values(await readJson(path.join(out, 'third', 'verdicts.json'))).filter(({ verdict }) => verdict).length, 0);
+  } finally {
+    await rm(out, { recursive: true, force: true });
+  }
+});
+
+test('delta lists unread states and visibly moved carried ones, and says so when nothing changed', async () => {
+  const states = baselineStates.map((state) => ({ ...state }));
+  const verdict = (state, extra = {}) => ({ verdict: 'matches', note: '', pairHash: state.pairHash, builtHash: state.builtHash, ...extra });
+  const verdicts = {
+    [verdictKey(states[0])]: verdict(states[0]),
+    [verdictKey(states[1])]: verdict(states[1], { carried: 'noise', noiseFraction: 0.00001 }),
+    [verdictKey(states[2])]: verdict(states[2], { carried: 'noise', noiseFraction: 0.00019 }),
+    [verdictKey(states[3])]: { verdict: '', note: '', pairHash: states[3].pairHash, builtHash: states[3].builtHash }
+  };
+  assert.deepEqual(deltaStates({ states }, verdicts, baselineStates).map(({ id }) => id), ['o1', 'm1']);
+  const mask = changedMask(image(4, 1), image(4, 1, (x) => x === 2 ? [255, 255, 255] : [10, 20, 30]));
+  assert.equal(mask.changed, 1);
+  assert.deepEqual([...mask.data.subarray(8, 12)], [220, 20, 40, 255]);
+
+  await temporary(async (directory) => {
+    const report = { states: [], summary: { notExercised: [] } };
+    report.states = states;
+    const everyVerdict = Object.fromEntries(states.map((state) => [verdictKey(state), verdict(state)]));
+    const empty = await writeSheets(directory, report, { verdicts: everyVerdict, baseline: { report: cleanBaseline, directory }, images: null });
+    assert.deepEqual(Object.keys(empty).sort(), ['mongodb form', 'overview', 'redis form', 'redis guide']);
+    assert.match(await readFile(path.join(directory, 'delta.html'), 'utf8'), /No state changed visibly/);
+    assert.equal(report.delta.states, 0);
+    await writeSheets(directory, { ...report, states: states.map((state) => ({ ...state, shots: { ...state.shots } })) }, { verdicts, baseline: { report: cleanBaseline, directory }, images: null });
+    const html = await readFile(path.join(directory, 'delta.html'), 'utf8');
+    assert.match(html, /2 states to read/);
+    assert.match(html, /Baseline pair/);
+    assert.match(html, /New pair/);
+    await writeSheets(directory, report, undefined);
+    assert.match(await readFile(path.join(directory, 'delta.html'), 'utf8'), /No baseline run was used/);
+  });
+});
+
+test('timing is printed in the summary and in the markdown and html headers', async () => {
+  const timing = { enumerateS: 1.5, captureProtoS: 2.25, captureBuiltS: 3.75, diffS: 0.5, reportS: 0.25, totalS: 4.5 };
+  const report = { ...passReport, gate: 'test', protoSha256: 'p', timing, sheets: {}, uncoveredControls: [], capsHit: [],
+    summary: { ...passReport.summary, pass: 4, fail: 0, missing: 0, unreproducible: 0, reused: 3, recaptured: 1, pairs: 0 } };
+  const lines = [];
+  const log = console.log;
+  console.log = (line) => lines.push(line);
+  try { printSummary(report, '/tmp/x', []); } finally { console.log = log; }
+  assert.ok(lines.some((line) => /enumerate 1\.5 s.*prototype capture 2\.25 s.*built capture 3\.75 s.*diff 0\.5 s.*report 0\.25 s.*total 4\.5 s/.test(line)), lines.join('\n'));
+  assert.ok(lines.some((line) => /reused 3 \| recaptured 1/.test(line)));
+  await temporary(async (directory) => {
+    await writeReports(directory, structuredClone({ ...report, states: [] }), {});
+    const written = await readJson(path.join(directory, 'report.json'));
+    for (const field of ['enumerateS', 'captureProtoS', 'captureBuiltS', 'diffS', 'reportS', 'totalS']) assert.equal(typeof written.timing[field], 'number', field);
+    assert.match(await readFile(path.join(directory, 'report.md'), 'utf8'), /Timing: enumerate 1\.5 s/);
+    assert.match(await readFile(path.join(directory, 'report.html'), 'utf8'), /Timing: enumerate 1\.5 s/);
+  });
+});
+
+test('worker count defaults to 60 percent of the cores and GATE_WORKERS overrides it', () => {
+  assert.equal(workerCount({}, 10), 6);
+  assert.equal(workerCount({}, 1), 1);
+  assert.equal(workerCount({ GATE_WORKERS: '' }, 10), 6);
+  assert.equal(workerCount({ GATE_WORKERS: '12' }, 10), 12);
+  assert.equal(workerCount({ GATE_WORKERS: '64' }, 10), 64);
+  for (const bad of ['0', '65', '2.5', '-1', 'many', ' 4']) assert.throws(() => workerCount({ GATE_WORKERS: bad }, 10), /GATE_WORKERS/, bad);
+});
+
+test('option parsing: cache, baseline and changed-files are comparison options only', () => {
+  const base = ['--gate', 'test', '--out', '/tmp/o'];
+  const parsed = options([...base, '--built', 'http://localhost/', '--cache', '/tmp/c', '--baseline', '/tmp/b', '--changed-files', '/tmp/list']);
+  assert.deepEqual([parsed.cache, parsed.baseline, parsed.changedFiles], ['/tmp/c', '/tmp/b', '/tmp/list']);
+  assert.throws(() => options([...base, '--built', 'http://localhost/', '--changed-files', '/tmp/list']), /needs --baseline/);
+  assert.throws(() => options([...base, '--check-verdicts', '--baseline', '/tmp/b']), /does not take/);
+  assert.throws(() => options([...base, '--enumerate-only', '--baseline', '/tmp/b']), /apply to a comparison/);
+  assert.throws(() => options([...base, '--built', 'http://localhost/', '--baseline', '/tmp/o']), /different directory/);
+});
+
+test('cache key changes with a prototype byte, a fixture, or a prototype-side gate file, but not a built-side file', async () => {
+  await temporary(async (directory) => {
+    const files = ['gate/enumerate.mjs', 'gate/driver.mjs', 'gate/capture.mjs', 'gate/diff.mjs', 'gate/runtime.mjs', 'gates/test/index.mjs', 'gates/test/built-fixtures.mjs',
+      'gate/report.mjs', 'gates/test/deviations.mjs'];
+    for (const file of files) {
+      await mkdir(path.join(directory, path.dirname(file)), { recursive: true });
+      await writeFile(path.join(directory, file), '// ' + file + '\n');
+    }
+    const base = pathToFileURL(directory + path.sep);
+    const fixtures = [{ who: 'pc' }];
+    const keyFor = async (protoBytes = 'prototype', list = fixtures) => cacheKey({ protoBytes: Buffer.from(protoBytes), codeHash: await protoCodeHash('test', gate, base), fixtures: list });
+    const original = await keyFor();
+    assert.equal(await keyFor(), original, 'stable');
+    assert.notEqual(await keyFor('prototypf'), original, 'one prototype byte');
+    assert.notEqual(await keyFor('prototype', [{ who: 'other' }]), original, 'fixture list');
+    for (const file of ['gate/enumerate.mjs', 'gate/driver.mjs', 'gate/capture.mjs', 'gate/diff.mjs', 'gate/runtime.mjs', 'gates/test/index.mjs']) {
+      await writeFile(path.join(directory, file), '// changed\n');
+      assert.notEqual(await keyFor(), original, file);
+      await writeFile(path.join(directory, file), '// ' + file + '\n');
+      assert.equal(await keyFor(), original, 'restored ' + file);
+    }
+    for (const file of ['gates/test/built-fixtures.mjs', 'gate/report.mjs', 'gates/test/deviations.mjs']) {
+      await writeFile(path.join(directory, file), '// changed\n');
+      assert.equal(await keyFor(), original, file + ' is built side only');
+    }
+  });
+});
+
+test('cache entries round-trip, reject a damaged picture, and leave no temporary files', async () => {
+  await temporary(async (directory) => {
+    const cache = openCache(directory, 'key-one');
+    const state = { id: 's1', fixture: { who: 'pc' }, path: [{ name: 'Open' }] };
+    const dimensions = { theme: 'dark', viewport: '1440' };
+    assert.equal(await loadEnumeration(cache), null);
+    assert.equal(await loadProto(cache, state, dimensions), null);
+    await saveEnumeration(cache, [state], { uncoveredControls: [], capsHit: [], toolingErrors: [] });
+    assert.deepEqual((await loadEnumeration(cache)).states, [state]);
+    const image = Buffer.from('png bytes');
+    const saved = await saveProto(cache, state, dimensions, { result: { missing: 0 }, snapshot: { lines: ['a'], gone: undefined }, image, diagnostics: 'ignored' });
+    assert.deepEqual(saved.snapshot, { lines: ['a'] }, 'a miss hands on exactly what a hit will read');
+    const hit = await loadProto(cache, state, dimensions);
+    assert.deepEqual({ ...hit, image: hit.image.toString() }, { result: { missing: 0 }, snapshot: { lines: ['a'] }, image: 'png bytes', diagnostics: null });
+    assert.equal(await loadProto(cache, state, { theme: 'light', viewport: '1440' }), null, 'another theme is another entry');
+    assert.equal(await loadProto(cache, { ...state, path: [] }, dimensions), null, 'another path is another entry');
+    const folder = path.join(cache.dir, 'states');
+    const [png] = (await readdir(folder)).filter((name) => name.endsWith('.png'));
+    await writeFile(path.join(folder, png), 'damaged');
+    assert.equal(await loadProto(cache, state, dimensions), null);
+    // Two runs filling the same entry at once end with one valid entry and no temp leftovers.
+    await Promise.all([1, 2, 3, 4].map(() => saveProto(cache, state, dimensions, { result: {}, snapshot: {}, image })));
+    assert.ok(await loadProto(cache, state, dimensions));
+    assert.deepEqual([...(await readdir(folder)), ...(await readdir(cache.dir))].filter((name) => name.endsWith('.tmp')), []);
+  });
+});

@@ -21,22 +21,62 @@ const LABEL = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 export type LabelProblem = '' | 'empty' | 'long' | 'chars' | 'taken';
 
 /** Why a new computer's name cannot be used, or ''. The same rules the server applies, so a bad name is caught before the call. */
-export function labelProblem(label: string, entries: readonly Pick<HostRef, 'label'>[] | null): LabelProblem {
+export function labelProblem(label: string, entries: readonly ListedHost[] | null): LabelProblem {
   const text = label.trim();
   if (text === '') return 'empty';
   if (text.length > MAX_HOST_LABEL) return 'long';
   if (!LABEL.test(text)) return 'chars';
-  if (entries && entries.some((entry) => entry.label.toLowerCase() === text.toLowerCase())) return 'taken';
+  if (findListedHost(text, entries)) return 'taken';
   return '';
+}
+
+/** The part of a host entry the name check reads: its label and the other names it answers to. */
+export interface ListedHost { label: string; aliases?: readonly string[] }
+
+/** How the server compares computer names (importer.HostKey in Go): ignoring case, surrounding spaces and one trailing dot. */
+export const hostKey = (name: string): string => name.trim().toLowerCase().replace(/\.$/, '');
+
+function holders<T extends ListedHost>(key: string, entries: readonly T[]): T[] {
+  return entries.filter((entry) => hostKey(entry.label) === key || (entry.aliases ?? []).some((alias) => hostKey(alias) === key));
+}
+
+/**
+ * The entry that already answers to this name, or undefined. Same order as the server's lookup (host list, then the importers' fallback):
+ * the name as a label or one of its other names (aliases), else, for a fully qualified name such as web-b.corp.example.test, the short name
+ * before the first dot. The server keeps one entry per computer, so a Salt minion id that is already listed that way must reuse that entry,
+ * never add a copy. When more than one entry would answer, there is no match: the person is asked rather than a computer guessed.
+ * Shared test cases with the Go rule: internal/hosts/testdata/name-match.json.
+ */
+export function findListedHost<T extends ListedHost>(name: string, entries: readonly T[] | null): T | undefined {
+  if (!entries) return undefined;
+  const exact = holders(hostKey(name), entries);
+  if (exact.length > 0) return exact.length === 1 ? exact[0] : undefined;
+  const dot = name.indexOf('.');
+  if (dot <= 0) return undefined;
+  const short = holders(hostKey(name.slice(0, dot)), entries);
+  return short.length === 1 ? short[0] : undefined;
+}
+
+/**
+ * The label of the listed computer this name belongs to when the name is not that computer's own label (it is one of its other names, or
+ * the fully qualified form of it), else ''. The list shows labels only, so this is the name the person can actually pick.
+ */
+export function listedOwnerLabel(name: string, entries: readonly ListedHost[] | null): string {
+  const found = findListedHost(name, entries);
+  return found && hostKey(found.label) !== hostKey(name) ? found.label : '';
 }
 
 export type ZoneProblem = '' | 'empty' | 'unknown';
 
-/** Why a time zone name cannot be used, or ''. A zone is a name such as Asia/Dubai or UTC; the browser knows the list. */
+const WINDOWS_ZONE_ID = /^(?:[a-z][a-z. ]* standard time(?: \([a-z]+\))?|russia time zone \d{1,2}|utc[+-]\d{2})$/i;
+
+/** The browser checks IANA names. Windows IDs go to the server, which checks them against its Windows zone table. */
 export function zoneNameProblem(tz: string): ZoneProblem {
   const text = tz.trim();
   if (text === '') return 'empty';
-  if (text.length > MAX_ZONE_NAME || /[\s\\]/.test(text) || text.toLowerCase() === 'local') return 'unknown';
+  if (text.length > MAX_ZONE_NAME || text.toLowerCase() === 'local') return 'unknown';
+  if (WINDOWS_ZONE_ID.test(text)) return '';
+  if (/[\s\\]/.test(text)) return 'unknown';
   try {
     new Intl.DateTimeFormat('en', { timeZone: text });
     return '';

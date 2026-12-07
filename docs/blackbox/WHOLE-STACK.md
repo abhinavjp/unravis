@@ -26,7 +26,7 @@ Host recorder (service `UnravisBlackbox`, LocalSystem, every 15 s, 7 days, 2 GB 
 | SQL host counters (13, no login) | `sqlHost` | built, live |
 | SQL ERRORLOG as a file (numbers, 4 kinds) | `sqlLog` | built, never run on Windows. `system_health` .xel reader missing (needs a real sample file) |
 | Log file catalogue (names, size, time) | `logs` | built, content never read |
-| Redis on this PC (INFO, commandstats, slowlog, latency, client counts) | `redis` (collector `redis.info`) | built, not live-verified; `set-redis-password` seals a password |
+| Redis on this machine (INFO, commandstats, slowlog, latency, client counts) | `redis` (collector `redis.info`) | built, not live-verified; `set-redis-password` seals a password |
 | Snapshot (copy recordings to `snapshots\`) | CLI `snapshot` | built |
 | Watch list (app pools, services, up to 32) | `targets` | built |
 

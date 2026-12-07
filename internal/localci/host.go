@@ -5,8 +5,15 @@ import (
 	"errors"
 )
 
+// PRLabel is the event payload shape used by workflow label expressions.
+type PRLabel struct {
+	Name string `json:"name"`
+}
+
 // PullRequest is what the checkout and trust code need to know about a pull request, whatever hosts it.
 type PullRequest struct {
+	Body          string
+	Labels        []PRLabel
 	Number        int
 	State         string // "OPEN" for a pull request that can run
 	BaseRef       string // branch the pull request merges into

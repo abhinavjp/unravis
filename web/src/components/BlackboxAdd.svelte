@@ -3,6 +3,9 @@
   import { onMount } from 'svelte';
   import { BlackboxError, blackboxApi, guessKind, needsKey, refusalText, shownTime, type BlackboxItem, type StateInfo, type TestAnswer } from '../lib/blackbox';
   import { BB_REFUSAL, BB_TEXT as T, addFailReasonsFor, ageWords, intervalWords } from '../lib/copy/blackboxCopy';
+  import { NAME_COPY } from '../lib/copy/blackboxNameCopy';
+  import { checkName } from '../lib/blackboxName';
+  import { NAME_MAX } from '../lib/blackbox';
   import Sticker from './BlackboxSticker.svelte';
 
   // Add a Blackbox that already runs: by folder, network share, or address and port. No network scan.
@@ -38,12 +41,18 @@
   // Which field the current message is about, so that field can point at it (D-C-23).
   const locationBad = $derived(problem === T.locationEmpty);
   const keyBad = $derived(problem === T.keyNeeded);
+  // The name is optional here (the Blackbox names itself), but a name that is typed follows the same rule, and says
+  // the same thing, as the Place wizard and the case card. The line waits until the name was typed or Add was pressed.
+  let nameTouched = $state(false);
+  const nameCheck = $derived(checkName(name.trim(), true));
+  const nameShown = $derived(nameTouched && nameCheck.problem !== null);
 
   onMount(() => first?.focus());
 
   function body() { return { name: name.trim(), location: location.trim(), key: wantsKey ? key : '' }; }
   function checkInput(): boolean {
     problem = '';
+    if (nameCheck.problem !== null) { nameTouched = true; return false; }
     if (!location.trim()) { problem = T.locationEmpty; return false; }
     if (wantsKey && !key) { problem = T.keyNeeded; return false; }
     return true;
@@ -82,8 +91,14 @@
       <input bind:this={first} type="text" bind:value={location} autocomplete="off" spellcheck="false" placeholder={'D:\\UnravisBlackbox'} aria-invalid={locationBad ? 'true' : undefined} aria-describedby={locationBad ? 'bb-add-help bb-add-error' : 'bb-add-help'} oninput={() => { if (locationBad) problem = ''; }} onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} />
     </label>
     <p class="bb-note" id="bb-add-help">{T.addPlaceHelp}</p>
-    <label class="bb-field"><span>{T.addName}</span><input type="text" bind:value={name} autocomplete="off" spellcheck="false" aria-describedby="bb-add-name-help" /></label>
+    <label class="bb-field"><span>{T.addName}</span><input type="text" bind:value={name} maxlength={NAME_MAX} autocomplete="off" spellcheck="false" aria-invalid={nameShown ? 'true' : undefined} aria-describedby={nameShown ? 'bb-add-name-help bb-add-name-problem' : 'bb-add-name-help'} oninput={() => { nameTouched = true; }} /></label>
     <p class="bb-note" id="bb-add-name-help">{T.addNameHelp}</p>
+    {#if nameShown && nameCheck.words}
+      <p class="inline-error" id="bb-add-name-problem" role="alert">{nameCheck.words}</p>
+      {#if nameCheck.suggestion}
+        <button type="button" class="secondary-button bb-name-suggest" data-testid="name-suggest" onclick={() => { name = nameCheck.suggestion ?? name; }}>{NAME_COPY.useSuggested(nameCheck.suggestion)}</button>
+      {/if}
+    {/if}
     {#if wantsKey}
       <label class="bb-field"><span>{T.addKey}</span>
         <input type={showKey ? 'text' : 'password'} bind:value={key} autocomplete="off" spellcheck="false" aria-invalid={keyBad ? 'true' : undefined} aria-describedby={keyBad ? 'bb-add-key-help bb-add-error' : 'bb-add-key-help'} oninput={() => { if (keyBad) problem = ''; }} onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} />
@@ -140,6 +155,7 @@
   .bb-block h4 { margin: 0; font-size: 14px; font-weight: 600; }
   .bb-field { display: grid; gap: 4px; font-size: 13px; font-weight: 500; }
   .bb-field input { width: 100%; max-width: 460px; padding: 6px 8px; font: inherit; font-weight: 400; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); box-sizing: border-box; }
+  .bb-name-suggest { justify-self: start; }
   .bb-check { display: flex; align-items: center; gap: 8px; font-size: 13px; }
   .bb-result p { margin: 0 0 4px; font-size: 13px; }
   .bb-reasons { margin-top: var(--space-2); font-size: 13px; }

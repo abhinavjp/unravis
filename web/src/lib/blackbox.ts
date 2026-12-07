@@ -1,4 +1,5 @@
 import { NO_SESSION_MESSAGE, forgetSession, readSessionToken } from './api';
+import type { DiskChoice, DiskPlan, DiskProblem, DiskSaved, DisksStatus, DisksView, PathTest } from './blackboxDisks';
 import type { SqlAccessReport } from './types';
 import { utcToWall } from './zoneStamp';
 import { zoneAbbreviation } from './time';
@@ -62,6 +63,8 @@ export interface Facts {
   /** Recording files that were not read to the end (dropped or missing). Absent when none. */
   unread?: number;
   freePercent?: number;
+  minFreePercent?: number;
+  freeGB?: number;
   /** The recorder's own update state, from its status page. Absent from a recorder that does not report it. */
   update?: { mode?: string; state: string; latest?: string; checked?: string; result?: string };
   /** Size of the recording files, the recorder's size cap (GB) and keep window (days). Each is absent when it was not read. */
@@ -70,6 +73,8 @@ export interface Facts {
   keepDays?: number;
   /** The SQL collector's own four-field status from the recorder's status page. Absent when the recorder does not report it. */
   sql?: { enabled: boolean; state: string; lastOK?: string; failures?: number };
+  /** The recorder's own `disks` rows (FID-22), when its status page has them. Another server's card reads them from here. */
+  disks?: DisksStatus;
 }
 
 /** Free space as a whole percent: 38.612184957763205 reads "39%". */
@@ -103,8 +108,20 @@ export interface ThisPc {
   sqlRunning?: boolean;
   /** The recorder's own SQL state (its sql-status): "ok", "needs-grant" or "waiting". Absent when the recorder was not asked or not understood. */
   sqlState?: 'ok' | 'needs-grant' | 'waiting' | string;
-  /** Why SQL Server turned the recorder down: "connect", "tls", "login", "timeout", "query" or "other". */
+  /** Why SQL Server turned the recorder down: "connect", "tls", "login", "timeout", "query", "rights" or "other". */
   sqlReason?: string;
+  /** The last SQL failure's fixed public code and its UTC time, when the recorder reports them. Not shown in any screen on purpose (frozen status look). */
+  sqlCode?: string;
+  sqlFailedAt?: string;
+  /** How the recorder signs in to SQL Server: "windows", "sql" or "none". Only meaningful when sqlSignInFacts is true. */
+  sqlSignIn?: 'windows' | 'sql' | 'none';
+  /** The saved SQL login name and the server, known only from this app's own record (sqlSignInFrom "app"). Never a password. */
+  sqlLogin?: string;
+  sqlServer?: string;
+  /** Where the sign-in facts come from: the recorder itself, or the record this app kept when it set the login up. */
+  sqlSignInFrom?: 'recorder' | 'app';
+  /** True when the recorder reports how it signs in. False for an older recorder: the page then shows the older words and offers the update. */
+  sqlSignInFacts?: boolean;
   /** True when the grant script is to be shown (a refusal that the script fixes). */
   sqlShowGrant?: boolean;
   sqlGrantScript?: string;
@@ -138,6 +155,8 @@ export interface ThisPc {
   mongoReplicaSet?: boolean;
   /** True when a login is sealed on this PC. The login itself never reaches the page. */
   mongoHasCredential?: boolean;
+  /** The saved MongoDB user name, when this app knows it. Never the password. */
+  mongoUser?: string;
   /** True when the owner accepted a user with more rights than read-only. */
   mongoWide?: boolean;
   /** Time of the last good MongoDB read. */
@@ -155,15 +174,20 @@ export interface ThisPc {
   programVersion?: string;
   /** True when the recorder installed on this PC is older than the one that ships with Unravis. Update replaces it. */
   updateAvailable?: boolean;
+  /**
+   * Words the installed recorder says it can do (for example "sql.textPurge"). Absent from an older server or recorder, which reads as "none".
+   * ASSUMPTION: the server's field name for this list was not in this copy of the repo; change it here if the server calls it something else.
+   */
+  recorderCapabilities?: string[];
   /** What the installed service runs with (blackbox.json holds no secret). Apply settings starts from it. */
   settings?: Settings;
 }
 
 /** What "Save for the recorder" sends. The user is left out when empty. The body goes up once and is never kept. */
-export interface RedisCredentialRequest { user?: string; password: string }
+export type RedisCredentialRequest = { user?: string; password: string } | { savedId: string }
 
 /** What the MongoDB "Save for the recorder" sends. The address is host and port only. The body goes up once and is never kept. */
-export interface MongoCredentialRequest { address: string; user: string; password: string; authDb?: string; acceptWide?: boolean }
+export interface MongoCredentialRequest { address?: string; user?: string; password?: string; authDb?: string; acceptWide?: boolean; /** A saved connection of the Mongo list: the server resolves it, so the password is never sent from the page. Not with a user, password or address. */ savedId?: string }
 
 /** The answer of Update the recorder. `updated` is false when the installed recorder already was the shipped one. */
 export interface UpdateAnswer {
@@ -180,7 +204,10 @@ export interface UpdateAnswer {
 export interface FolderCandidate { path: string; drive: string; recordings: number; newest: string; fromService: boolean; recommended: boolean }
 export interface FoldersAnswer { folders: FolderCandidate[]; complete: boolean }
 
-export interface BlackboxList { items: BlackboxItem[]; thisPc: ThisPc; canPack: boolean }
+/** The three owner-run admin texts, as the recorder words them (one source: the Go side). Shown for a Blackbox on another server. */
+export interface HelpScripts { sql: string; redis: string; mongo: string }
+
+export interface BlackboxList { items: BlackboxItem[]; thisPc: ThisPc; canPack: boolean; helpScripts?: HelpScripts }
 
 /** The kind of an owner-selected target: an IIS app pool or a Windows service (BBX-1-12). */
 export type TargetKind = 'appPool' | 'service';
@@ -275,11 +302,11 @@ export interface Settings {
   logPaths: string[];
   probe: { enabled: boolean };
   /** Which SQL checks the SQL service runs. Missing means the standard set. Settings only: no server, login or password lives here. */
-  sql?: { profile?: string; extras?: string[]; queryText?: boolean; queryTextMaxChars?: number };
+  sql?: { profile?: string; extras?: string[]; checks?: string[]; hostCounters?: string[]; queryText?: boolean; queryTextMaxChars?: number };
   /** What the Redis collector reads on this PC. Settings only: the password is never here (it is typed on the PC that runs Redis). */
   redis?: { profile?: string; port?: number; slowlog?: boolean; latency?: boolean; clients?: boolean; slowArgs?: boolean };
   /** What the MongoDB collector reads on this PC. Settings only: no user or password lives here. */
-  mongo?: { port?: number; ops?: boolean; slow?: boolean };
+  mongo?: { profile?: string; port?: number; ops?: boolean; slow?: boolean };
   /** Collectors the owner switched off, by catalogue id (host.facts, paths.files). A missing id is on. Never carries everySec. */
   collectors?: Record<string, { on?: boolean }>;
   /** Windows counters recorded on top of the built-in ones. A missing block means nothing extra. */
@@ -289,7 +316,7 @@ export interface Settings {
 }
 
 /** What "turn SQL collection on" sends: how the SQL service signs in, the saved connection (login mode), and whether to start the service now. */
-export interface SqlSetupRequest { mode: 'login' | 'windows'; savedId?: string; enable: boolean }
+export interface SqlSetupRequest extends Partial<import('./types').SqlConnectionInput> { mode: 'login' | 'windows'; savedId?: string; enable: boolean }
 /** What a finished setup says. `grantScript` is set only for Windows sign-in. */
 export interface SqlSetupAnswer { ok: boolean; installed: boolean; loginSaved: boolean; started: boolean; grantScript?: string }
 
@@ -303,6 +330,8 @@ export interface Refusal {
   existing?: BlackboxItem;
   /** Set when "turn SQL collection on" stopped because the login is not ready: the access report, with the script for what is missing. */
   report?: SqlAccessReport;
+  /** A refused drives choice (`bad-disks`) lists every problem found, so the screen can mark each box in one round trip. */
+  problems?: DiskProblem[];
 }
 
 /** A refused Blackbox call. `refusal` holds what the server said, with no key in it. */
@@ -411,6 +440,28 @@ export interface HostAnswer {
   state: StateInfo;
 }
 
+/** What one area records now: the answer of GET /api/blackbox/this-pc/record. `selected` is every choosable item that is on. */
+export interface RecordView {
+  area: string;
+  startingPoint: string;
+  basedOn: string;
+  custom: boolean;
+  changes: number;
+  selected: string[];
+  counters?: { state: string; on: number; total: number; label: string };
+  textSize?: number;
+}
+/** What to change, as the record route reads it: reset to a starting point, then tick and untick. Settings only: no password is ever in it. */
+export interface RecordRequest {
+  area: string; startingPoint: string; tick: string[]; untick: string[]; saveAnyway?: boolean;
+  /** Sent only with a ticked Text of the heaviest queries, after the person pressed "Keep query text". The server refuses that tick without it. */
+  confirmQueryText?: boolean;
+  /** The longest query text kept: 500, 1000, 2000 or 4000. Sent with confirmQueryText. */
+  textSize?: number;
+}
+/** The answer of a save. `wrote` is false when nothing differed. `savedUntested` is true when the server could not be reached and it was saved anyway. */
+export interface RecordSaved { ok: boolean; changed: boolean; wrote: boolean; savedUntested?: boolean; added: string[]; removed: string[]; customTicks: boolean }
+
 export interface AddBody { name: string; location: string; key: string }
 export interface InstallAnswer { installed: boolean; name: string; folder: string; port: number; entry: BlackboxItem }
 export interface DiagFinding { code: string; cause: boolean; title: string; detail: string }
@@ -432,7 +483,7 @@ async function readRefusal(response: Response): Promise<Refusal> {
     status: response.status,
     error: typeof body.error === 'string' && body.error ? body.error : 'The Blackbox request failed (' + response.status + ').',
     reason: typeof body.reason === 'string' && body.reason ? body.reason : 'other',
-    what: body.what, next: body.next, state: body.state, existing: body.existing, report: body.report
+    what: body.what, next: body.next, state: body.state, existing: body.existing, report: body.report, problems: Array.isArray(body.problems) ? body.problems : undefined
   };
 }
 
@@ -469,6 +520,20 @@ export const blackboxApi = {
   folders: (signal?: AbortSignal) => call<FoldersAnswer>('GET', '/this-pc/folders', undefined, signal),
   /** The app pools and services detected on this PC, for the wizard's target picker. Names only; read once on mount. */
   targets: (signal?: AbortSignal) => call<TargetsAnswer>('GET', '/this-pc/targets', undefined, signal),
+  /** The catalog behind the What to record pickers: every check, counter and switch, with its words. Read once. */
+  items: (signal?: AbortSignal) => call<unknown>('GET', '/items', undefined, signal),
+  /** What one area records now (area: sql, redis, mongo or recorder). */
+  recordGet: (area: string, signal?: AbortSignal) => call<RecordView>('GET', '/this-pc/record?area=' + encodeURIComponent(area), undefined, signal),
+  /** Saves a change of what one area records. It checks the connection first and refuses a sign-in that does not work. It writes no password. */
+  recordSet: (body: RecordRequest) => call<RecordSaved>('POST', '/this-pc/record', body),
+  /** Which drives are watched (FID-22): the saved choice, the drives of this PC and the recorder's own rows. Poll about every 15 s. */
+  disks: (signal?: AbortSignal) => call<DisksView>('GET', '/this-pc/disks', undefined, signal),
+  /** Checks a whole choice and says what a save would change. Never writes and never restarts. */
+  disksPlan: (body: DiskChoice & { check?: boolean }, signal?: AbortSignal) => call<DiskPlan>('POST', '/this-pc/disks/plan', body, signal),
+  /** Checks ONE share or folder. It answers at once; ask again while the state is `waiting` (see testPath). It never times out into an error. */
+  disksTest: (path: string, signal?: AbortSignal) => call<PathTest>('POST', '/this-pc/disks/test', { path }, signal),
+  /** Saves the WHOLE choice and restarts the recorder. Window only. */
+  disksSave: (body: DiskChoice) => call<DiskSaved>('POST', '/this-pc/disks', body),
   test: (body: AddBody) => call<TestAnswer>('POST', '/test', body),
   add: (body: AddBody) => call<BlackboxItem>('POST', '', body),
   diagnostics: (id: string, signal?: AbortSignal) => call<DiagnosticsAnswer>('GET', '/' + encodeURIComponent(id) + '/diagnostics', undefined, signal),

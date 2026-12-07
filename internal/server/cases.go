@@ -2041,6 +2041,11 @@ func (h *handler) putHosts(w http.ResponseWriter, r *http.Request) {
 			writeCaseFailure(w, http.StatusRequestEntityTooLarge, "request-too-large", "The host map is larger than its cap.")
 			return
 		}
+		if errors.Is(err, hosts.ErrNameTaken) {
+			// Its own code, so the app can say in plain words that the name is already used; the message names the two hosts by number.
+			writeCaseFailure(w, http.StatusBadRequest, "host-name-taken", err.Error())
+			return
+		}
 		if errors.Is(err, hosts.ErrInvalid) {
 			// hosts messages name the field and the rule, never the value.
 			writeCaseFailure(w, http.StatusBadRequest, "invalid-hosts", err.Error())

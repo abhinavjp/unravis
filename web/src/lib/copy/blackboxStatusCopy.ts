@@ -1,8 +1,8 @@
 import type { LintEntry } from './copylint';
+import { chip } from './chipWords';
 
 /** Words for the summary line and the "What it records" cards on a Blackbox status screen. Plain words, only what Unravis has read. */
 export const BBS_TEXT = {
-  stripLabel: 'Recording summary',
   // The same verdict and scope line as What happened in the charts. Only to be shown when the recording state says it is running.
   verdictOk: 'The recorder is working normally. Nothing to do about the recorder.',
   verdictScope: 'This is about the recorder only. For the server itself, read the charts and the Windows events.',
@@ -11,16 +11,16 @@ export const BBS_TEXT = {
   usedOnly: (used: string): string => used + ' recorded',
   since: (when: string): string => 'Recording since ' + when,
   kept: (days: number): string => days === 1 ? 'Kept for 1 day' : 'Kept for ' + days + ' days',
-  cardsTitle: 'What it records',
-  cardsIntro: 'What this Blackbox is set up to look at, and what Unravis could read about each part.',
+  // The headline of the status pop-up while the recorder runs but a database it reads is failed or needs access (BBFLOW-18).
+  headFix: (fix: number, total: number, names: readonly string[]): string => 'Recording. ' + fix + ' of ' + total + (total === 1 ? ' database needs' : ' databases ' + (fix === 1 ? 'needs' : 'need')) + ' a fix: ' + names.join(', ') + '.',
   sqlTitle: 'SQL Server',
-  sqlOn: 'collecting',
-  sqlGrant: 'needs access',
-  sqlOff: 'off',
-  sqlWaiting: 'waiting',
-  sqlStopped: 'stopped',
-  sqlTurnedOff: 'turned itself off',
-  sqlRetrying: 'retrying',
+  sqlOn: chip('collecting'),
+  sqlGrant: chip('needs access'),
+  sqlOff: chip('off'),
+  sqlWaiting: chip('waiting'),
+  sqlStopped: chip('stopped'),
+  sqlTurnedOff: chip('turned itself off'),
+  sqlRetrying: chip('retrying'),
   sqlNoteOn: 'The SQL reader had a good read.',
   sqlNoteGrant: "SQL Server refused the recorder's own Windows login. The SQL section below says what to do.",
   sqlNoteOff: 'The SQL service is not set up on this PC. Collect SQL data below turns it on.',
@@ -34,20 +34,20 @@ export const BBS_TEXT = {
   sqlNoteTurnedOff: 'The SQL reader turned itself off after repeated failures. The SQL section below shows what is wrong.',
   sqlLastOk: (when: string): string => 'Last good read ' + when,
   redisTitle: 'Redis',
-  redisSet: 'set to record',
-  redisOff: 'switched off',
+  redisSet: chip('set to record'),
+  redisOff: chip('switched off'),
   redisSub: (port: number, set: string): string => 'Port ' + port + ', ' + set + ' set',
   redisLastOk: (when: string): string => 'Last good read ' + when,
   redisNote: 'It only sends read commands to Redis. Whether Redis answered is not shown here yet.',
   redisNoteOff: 'You switched Redis recording off in the settings.',
-  mongoTitle: 'Mongo',
-  mongoSet: 'set to record',
+  mongoTitle: 'MongoDB',
+  mongoSet: chip('set to record'),
   mongoSub: (port: number): string => 'Port ' + port,
   mongoLastOk: (when: string): string => 'Last good read ' + when,
-  mongoNote: 'It only sends read commands to Mongo. Whether Mongo answered is not shown here yet.',
+  mongoNote: 'It only sends read commands to MongoDB. Whether MongoDB answered is not shown here yet.',
   sitesTitle: 'Sites and programs',
-  sitesNone: 'whole machine only',
-  sitesPicked: 'watched closely',
+  sitesNone: chip('whole machine only'),
+  sitesPicked: chip('watched closely'),
   sitesNoteNone: 'Nothing is picked for per-site detail. The whole server is recorded together.',
   sitesNotePicked: (pools: number, services: number): string => {
     const parts: string[] = [];
@@ -67,6 +67,7 @@ export function blackboxStatusCopyEntries(): LintEntry[] {
       : id === 'usedOnly' ? BBS_TEXT.usedOnly('412 MB')
       : id === 'since' ? BBS_TEXT.since('26 Nov 18:55')
       : id === 'heldInRecording' ? BBS_TEXT.heldInRecording(3)
+      : id === 'headFix' ? BBS_TEXT.headFix(2, 3, ['SQL Server', 'MongoDB'])
       : id === 'kept' ? BBS_TEXT.kept(14)
       : id === 'sqlLastOk' ? BBS_TEXT.sqlLastOk('18:55')
       : id === 'redisLastOk' ? BBS_TEXT.redisLastOk('18:55')

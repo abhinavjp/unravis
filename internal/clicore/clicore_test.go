@@ -2,6 +2,8 @@ package clicore
 
 import (
 	"bytes"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"go/ast"
 	"go/parser"
@@ -409,6 +411,36 @@ func TestPrintable(t *testing.T) {
 	}
 }
 
+// Exercise replacement IDs containing words that are unsafe as no-echo markers.
+func TestMarshalErrorGeneratedIDMutationGuards(t *testing.T) {
+	// Keep this test sequential: crypto/rand.Reader is process-wide.
+	original := rand.Reader
+	t.Cleanup(func() { rand.Reader = original })
+	for _, id := range []string{"bad2ee12fb3ce341", "deadbeefcafefade", "faceaddace000000"} {
+		t.Run(id, func(t *testing.T) {
+			seed, err := hex.DecodeString(id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			rand.Reader = bytes.NewReader(seed)
+			b, err := MarshalError("qzx\x1bop", "qzxid", NewError(CodeNotFound, "m", ""))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(string(b), "qzx") || strings.Contains(string(b), "\x1b") {
+				t.Fatalf("marshal echoes untrusted input: %s", b)
+			}
+			var got errorEnvelope
+			if err := json.Unmarshal(b, &got); err != nil {
+				t.Fatal(err)
+			}
+			if got.Operation != "unknown" || got.RequestID != "req_"+id {
+				t.Fatalf("operation = %q, request ID = %q", got.Operation, got.RequestID)
+			}
+		})
+	}
+}
+
 func TestMutationGuards(t *testing.T) {
 	// the owner's retryable:false is kept, and a live query from the owner is never retryable
 	for _, e := range []*Error{
@@ -444,8 +476,8 @@ func TestMutationGuards(t *testing.T) {
 		t.Errorf("action: %q", tb.String())
 	}
 	// MarshalError cleans the operation and the id
-	mb, _ := MarshalError("bad\x1bop", "evil", NewError(CodeNotFound, "m", ""))
-	if strings.Contains(string(mb), "evil") || strings.Contains(string(mb), "bad") {
+	mb, _ := MarshalError("qzx\x1bop", "qzxid", NewError(CodeNotFound, "m", ""))
+	if strings.Contains(string(mb), "qzx") || strings.Contains(string(mb), "\x1b") {
 		t.Errorf("marshal: %s", mb)
 	}
 	// every bidi control, joiner kept, variation selectors kept
@@ -493,5 +525,40 @@ func TestCodeModeErrorHasWordsForEveryCode(t *testing.T) {
 	}
 	if e := CodeModeError(CodeModeManyCases); e.Code != CodeInvalidArgument || !strings.Contains(e.Action, "--case") {
 		t.Errorf("many cases: %+v", e)
+	}
+}
+
+// TestUntrustedTextMetaIsBackwardCompatible: the new Meta field is left out when false, so a success envelope written before it
+// existed is byte for byte the same, and it shows up (last in meta) only when a command sets it.
+func TestUntrustedTextMetaIsBackwardCompatible(t *testing.T) {
+	metas := []Meta{
+		{Coverage: "complete", Identifiers: "hidden"},
+		{Coverage: "partial", Identifiers: "shown", Truncated: map[string]any{"rows": 5000}, Warnings: []string{"a", "b"}},
+		{Coverage: "complete", Identifiers: "hidden", UntrustedText: false},
+	}
+	wants := []string{
+		`{"schemaVersion":"1","operation":"op.a","requestId":"req_0123456789abcdef","data":{"k":1},"meta":{"coverage":"complete","identifiers":"hidden","truncated":null,"warnings":[]}}` + "\n",
+		`{"schemaVersion":"1","operation":"op.a","requestId":"req_0123456789abcdef","data":{"k":1},"meta":{"coverage":"partial","identifiers":"shown","truncated":{"rows":5000},"warnings":["a","b"]}}` + "\n",
+		`{"schemaVersion":"1","operation":"op.a","requestId":"req_0123456789abcdef","data":{"k":1},"meta":{"coverage":"complete","identifiers":"hidden","truncated":null,"warnings":[]}}` + "\n",
+	}
+	for i, m := range metas {
+		b, err := MarshalSuccess("op.a", "req_0123456789abcdef", map[string]any{"k": 1}, m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(b) != wants[i] {
+			t.Errorf("case %d changed:\n got %s\nwant %s", i, b, wants[i])
+		}
+		if strings.Contains(string(b), "untrustedText") {
+			t.Errorf("case %d: the field is not omitted when false", i)
+		}
+	}
+	b, err := MarshalSuccess("op.a", "req_0123456789abcdef", map[string]any{"k": 1}, Meta{Coverage: "complete", Identifiers: "hidden", UntrustedText: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{"schemaVersion":"1","operation":"op.a","requestId":"req_0123456789abcdef","data":{"k":1},"meta":{"coverage":"complete","identifiers":"hidden","truncated":null,"warnings":[],"untrustedText":true}}` + "\n"
+	if string(b) != want {
+		t.Errorf("got  %s\nwant %s", b, want)
 	}
 }

@@ -9,7 +9,8 @@ name: Fast gate
 # together; the pull request waits for the slowest one, see docs/ci/CI-SPEED.md):
 #   go        scope (tools/ci/fast-scope.mjs: the changed packages plus every package that imports them), gofmt of changed files,
 #             go vet on Linux and cross-vet for Windows, the tauri_sidecar build, go mod tidy when go.mod or go.sum changed.
-#   go-tests  tests of the affected packages on Linux, compared with the Linux failure baseline. Two shards.
+#   go-tests  tests of the affected packages on Linux, compared with the Linux failure baseline. Four shards.
+#   go-tests-windows  the same affected packages on Windows; any test failure fails the job, like full CI. Four shards.
 #   go-cover  the diff-coverage report (report only, not in the gate).
 #   ci-tools  the self-tests of the CI tools and the action-pin check.
 #   web       only when web/ changed: type check, tests and build (the build must succeed). It does NOT compare the build with committed
@@ -17,8 +18,8 @@ name: Fast gate
 #             nearly every merge). The promotion rebuilds and commits them once; check-dist runs there (ci.yml, release.yml).
 #             A cheap guard step fails a pull request that does change those folders (except a back-merge that makes them equal master's). See docs/pipeline/dist-on-promotion.md.
 #   lint      golangci-lint on the new code only. Advisory, like the lint step in ci.yml's linux-gates: not part of `build`.
-#   fast-build  the gate: passes only when go, ci-tools, go-tests and web passed.
-# Not in this gate (it is in the full run on develop and on promotion): Windows tests, the race run, the exe build,
+#   fast-build  the gate: passes only when go, ci-tools, go-tests, go-tests-windows and web passed.
+# Not in this gate (it is in the full run on develop and on promotion): the race run, the exe build,
 # screenshots, the docs check, govulncheck, osv, the desktop shell. See "What the fast gate does not check" in the spec.
 # A push to develop runs the same job once to compile everything and save the Go cache, so pull requests start warm.
 on:
@@ -41,15 +42,16 @@ concurrency:
 
 jobs:
   # CI-SPEED (docs/ci/CI-SPEED.md): the Go work of the gate used to be one long job (self-tests, vet, tests, coverage, tidy). It is now
-  # four jobs that start together, so the pull request waits for the slowest one and not for the sum:
+  # parallel jobs that start together, so the pull request waits for the slowest one and not for the sum:
   #   go        scope, gofmt of changed files, vet + cross-vet, tauri_sidecar build, go mod tidy (and, on a push, the cache warm-up)
-  #   go-tests  the affected packages, in two shards when many packages are affected (tools/ci/shard-go-packages.mjs --solo-up-to)
+  #   go-tests  the affected packages, in four shards when many packages are affected (tools/ci/shard-go-packages.mjs --solo-up-to)
+  #   go-tests-windows  the affected packages on Windows, with the same scope and four-shard split
   #   go-cover  report only: joins the shards' coverage profiles and judges the changed lines
   #   ci-tools  the self-tests of the CI tools and the action-pin check
   # Each Go job works out the scope itself (a few seconds): `needs` outputs would tie them together for nothing.
   go:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 5
     steps:
       # Third-party actions are pinned to a full commit SHA (see ci.yml for how to update one).
       - name: Check out the code
@@ -70,7 +72,7 @@ jobs:
           cache: false
 
       - name: Set up Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22.23.5'
 
@@ -124,10 +126,17 @@ jobs:
         run: |
           set -euo pipefail
           # shellcheck disable=SC2086
-          go vet $PACKAGES
+          go vet $PACKAGES &
+          linux_pid=$!
           # Compiles the Windows-only files too (a Windows test cannot run here, but a Windows compile error is caught).
           # shellcheck disable=SC2086
-          GOOS=windows go vet $PACKAGES
+          GOOS=windows go vet $PACKAGES &
+          windows_pid=$!
+          # Wait for both even when one fails; a bare wait would hide failures.
+          status=0
+          wait "$linux_pid" || status=1
+          wait "$windows_pid" || status=1
+          exit "$status"
 
       # BL-422: the sidecar tag (no embedded dashboard) must keep compiling. Only the root package differs between the two builds.
       - name: Go - build with the tauri_sidecar tag
@@ -157,8 +166,14 @@ jobs:
           CGO_ENABLED: "0"
         run: |
           set -euo pipefail
-          go vet ./...
-          GOOS=windows go vet ./...
+          go vet ./... &
+          linux_pid=$!
+          GOOS=windows go vet ./... &
+          windows_pid=$!
+          status=0
+          wait "$linux_pid" || status=1
+          wait "$windows_pid" || status=1
+          [ "$status" = 0 ] || exit "$status"
           # Compiles every test binary without running a test, so a pull request that tests a few packages finds them built.
           go test -count=1 -cover -run '^$' ./...
 
@@ -172,17 +187,17 @@ jobs:
           key: fast-go-${{ hashFiles('go.sum') }}-${{ steps.cachekey.outputs.week }}
 
   go-tests:
-    # The tests of the affected packages, compared with the Linux failure baseline. Two shards: one takes everything when 12 packages or
-    # fewer are affected (the other ends at once), two split the load by the package weights of tools/ci/go-shard-weights.json.
+    # The tests of the affected packages, compared with the Linux failure baseline. Four shards: one takes everything when 12 packages or
+    # fewer are affected (the others end at once), four split the load by the package weights of tools/ci/go-shard-weights.json.
     # Nothing to do on a push (the `go` job warms the cache there).
     if: ${{ github.event_name != 'push' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 8
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
-    name: go-tests (${{ matrix.shard }}/2)
+        shard: [1, 2, 3, 4]
+    name: go-tests (${{ matrix.shard }}/4)
     steps:
       - name: Check out the code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -201,7 +216,7 @@ jobs:
           cache: false
 
       - name: Set up Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22.23.5'
 
@@ -235,10 +250,10 @@ jobs:
           set -euo pipefail
           # shellcheck disable=SC2086
           go list $PACKAGES > "$RUNNER_TEMP/affected.txt"
-          node tools/ci/shard-go-packages.mjs --check --of 2 --packages "$RUNNER_TEMP/affected.txt" --solo-up-to 12
-          node tools/ci/shard-go-packages.mjs --shard ${{ matrix.shard }} --of 2 --packages "$RUNNER_TEMP/affected.txt" --solo-up-to 12 > "$RUNNER_TEMP/mine.txt"
+          node tools/ci/shard-go-packages.mjs --check --of 4 --packages "$RUNNER_TEMP/affected.txt" --solo-up-to 12 --weights tools/ci/go-linux-shard-weights.json
+          node tools/ci/shard-go-packages.mjs --shard ${{ matrix.shard }} --of 4 --packages "$RUNNER_TEMP/affected.txt" --solo-up-to 12 --weights tools/ci/go-linux-shard-weights.json > "$RUNNER_TEMP/mine.txt"
           echo "This shard: $(wc -l < "$RUNNER_TEMP/mine.txt" | tr -d ' ') of $(wc -l < "$RUNNER_TEMP/affected.txt" | tr -d ' ') affected packages."
-          if [ -s "$RUNNER_TEMP/mine.txt" ]; then echo "any=true" >> "$GITHUB_OUTPUT"; fi
+          if grep -q . "$RUNNER_TEMP/mine.txt"; then echo "any=true" >> "$GITHUB_OUTPUT"; fi
 
       - name: Go - tests of the affected packages (Linux, compared with the baseline)
         if: ${{ steps.mine.outputs.any == 'true' }}
@@ -251,7 +266,8 @@ jobs:
           # The baseline compare is per shard: a baseline entry that belongs to the other shard just does not appear here (a notice, not a failure).
           packages="$(tr '\n' ' ' < "$RUNNER_TEMP/mine.txt")"
           # shellcheck disable=SC2086
-          go test -count=1 -timeout 10m -coverprofile=go.cover -skip '^TestRunHost(KeepsRecordingWhenThePortIsBusyAndTakesItLater|StopWhileWaitingForAPortReturns)$' -json $packages > go-test.json
+          printf '%s\n' "$packages" > "$RUNNER_TEMP/test-packages.txt"
+          node tools/ci/go-test-run.mjs --packages-file "$RUNNER_TEMP/test-packages.txt" --desktop-packages tools/ci/desktop-packages.json -- -count=1 -timeout 8m -coverprofile=go.cover -skip '^TestRunHost(KeepsRecordingWhenThePortIsBusyAndTakesItLater|StopWhileWaitingForAPortReturns)$' -json > go-test.json
           code=$?
           echo "go test exit code: $code"
           if [ ! -s go-test.json ]; then echo "go test produced no JSON"; exit 1; fi
@@ -273,13 +289,90 @@ jobs:
           path: cover/shard-${{ matrix.shard }}.out
           retention-days: 3
 
+  go-tests-windows:
+    # Catch Windows regressions before merge, using the full CI Windows weights and desktop package runner.
+    if: ${{ github.event_name != 'push' }}
+    runs-on: windows-2022
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    name: go-tests-windows (${{ matrix.shard }}/4)
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+
+      - name: Merge develop into the checkout (manual runs only)
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        run: bash tools/ci/fast-gate-merge-develop.sh
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22.23.5'
+
+      - name: Go build cache - where and which week
+        id: cachekey
+        run: |
+          echo "dir=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+          echo "week=$(date -u +%G-W%V)-$(go env GOVERSION)" >> "$GITHUB_OUTPUT"
+
+      - name: Go build cache - restore
+        # Restore only: ci.yml's Windows go-tests saves these OS/shard keys on develop and master pushes.
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.cachekey.outputs.dir }}
+          key: go-build-${{ runner.os }}-shard${{ matrix.shard }}-${{ hashFiles('go.sum') }}-${{ steps.cachekey.outputs.week }}
+          restore-keys: |
+            go-build-${{ runner.os }}-shard${{ matrix.shard }}-${{ hashFiles('go.sum') }}-
+            go-build-${{ runner.os }}-shard${{ matrix.shard }}-
+
+      - name: Scope - what does this change affect?
+        id: scope
+        run: node tools/ci/fast-scope.mjs --base HEAD^1 --head HEAD
+
+      - name: Go - which packages are this shard's?
+        id: mine
+        if: ${{ steps.scope.outputs.go == 'true' }}
+        env:
+          PACKAGES: ${{ steps.scope.outputs.packages }}
+        run: |
+          set -euo pipefail
+          # shellcheck disable=SC2086
+          go list $PACKAGES > "$RUNNER_TEMP/affected.txt"
+          node tools/ci/shard-go-packages.mjs --check --of 4 --packages "$RUNNER_TEMP/affected.txt" --solo-up-to 12 --weights tools/ci/go-shard-weights.json
+          node tools/ci/shard-go-packages.mjs --shard ${{ matrix.shard }} --of 4 --packages "$RUNNER_TEMP/affected.txt" --solo-up-to 12 --weights tools/ci/go-shard-weights.json > "$RUNNER_TEMP/mine.txt"
+          echo "This shard: $(wc -l < "$RUNNER_TEMP/mine.txt" | tr -d ' ') of $(wc -l < "$RUNNER_TEMP/affected.txt" | tr -d ' ') affected packages."
+          if grep -q . "$RUNNER_TEMP/mine.txt"; then echo "any=true" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Go - tests of the affected packages (Windows)
+        if: ${{ steps.mine.outputs.any == 'true' }}
+        run: |
+          set -euo pipefail
+          packages="$(tr '\n' ' ' < "$RUNNER_TEMP/mine.txt")"
+          printf '%s\n' "$packages" > "$RUNNER_TEMP/test-packages.txt"
+          # Locally, go-test-run takes UNRAVIS_CI_EXCLUSIVE_CMD only for desktop-packages.json packages.
+          node tools/ci/go-test-run.mjs --packages-file "$RUNNER_TEMP/test-packages.txt" --desktop-packages tools/ci/desktop-packages.json -- -p 2 -count=1 -timeout 8m
+
   go-cover:
     # BL-451: how much of the changed code do the tests run? A report in the job summary for now; it blocks nothing (fast-build does not wait for it).
     # Only Linux-visible code is counted (a Windows-only file is not in the profile), and only the affected packages ran.
     if: ${{ github.event_name != 'push' && !cancelled() }}
     needs: [go-tests]
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 3
     steps:
       - name: Check out the code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -292,13 +385,14 @@ jobs:
         run: bash tools/ci/fast-gate-merge-develop.sh
 
       - name: Set up Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22.23.5'
 
       - name: Go - download the shards' coverage profiles
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
+          pattern: go-cover-shard-*
           path: cover
           merge-multiple: true
 
@@ -306,6 +400,10 @@ jobs:
         # Exit 2 (the tool could not run) must not go unseen, and must not turn the gate red while this is a report.
         run: |
           set -uo pipefail
+          # Empty profiles are valid; missing profiles mean the report is incomplete.
+          for shard in $(seq 1 4); do
+            if [ ! -f "cover/shard-$shard.out" ]; then echo "::error::Missing coverage profile for shard $shard"; exit 1; fi
+          done
           # The profiles are joined into one: the "mode:" line once, then every other line (the shards hold different packages, so no line repeats).
           mode="$(head -qn 1 cover/*.out 2>/dev/null | grep -m1 '^mode:' || true)"
           if [ -z "$mode" ]; then echo "No test ran for this change, so there is no coverage to report."; exit 0; fi
@@ -315,7 +413,7 @@ jobs:
   ci-tools:
     # The self-tests of the CI tools and the action-pin check: Node only, so they run beside the Go jobs and not in front of them.
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 5
     steps:
       - name: Check out the code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -335,40 +433,9 @@ jobs:
           cache: false
 
       - name: Set up Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22.23.5'
-
-      - name: Checks that always run (tests of the CI tools, action pins)
-        run: |
-          set -euo pipefail
-          node tools/ci/test-ci-lint-cache.mjs
-          node tools/ci/test-fast-scope.mjs
-          node tools/ci/test-impact.mjs
-          node tools/ci/test-scope-audit.mjs
-          node tools/ci/test-diff-cover.mjs
-          node tools/ci/test-web-scope.mjs
-          node tools/ci/test-compare.mjs
-          node tools/ci/test-promote-dist.mjs
-          node tools/ci/test-check-no-e2e-switch.mjs
-          node tools/ci/test-compare-e2e.mjs
-          node tools/ci/test-backlog-ids.mjs
-          node tools/ci/test-backlog-reach.mjs
-          node tools/ci/test-check-feature-groups.mjs
-          node tools/ci/test-uiaudit-reach.mjs
-          node tools/ci/test-whatsnew.mjs
-          node tools/ci/test-trufflehog-allowlist.mjs
-          node tools/ci/test-windows-risk.mjs
-          node tools/ci/test-no-real-dialogs.mjs
-          node tools/ci/test-ci-gating.mjs
-          node tools/ci/test-fast-gate-jobs.mjs
-          node tools/ci/test-shard.mjs
-          node tools/ci/no-real-dialogs.mjs
-          node tools/security/check-action-pins.mjs
-          node tools/completeness/test-check.mjs
-          node tools/completeness/test-report.mjs
-          node tools/completeness/hooks/test-hooks.mjs
-          node tools/completeness/test-release-stage.mjs
 
       - name: Completeness (pull requests)
         # docs/ci/COMPLETENESS-GATES.md. The pull request text and labels come through env, never into the script text.
@@ -387,9 +454,106 @@ jobs:
           fi
           node tools/completeness/check.mjs --check-baseline --base HEAD^1
 
+      - name: Parity (UI change needs CLI, MCP and Code mode)
+        # docs/ci/COMPLETENESS-GATES.md, "Parity". A pull request that changes web/src needs a "## Parity" section in its body.
+        # The body comes through env, never into the script text.
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            printf '%s' "$PR_BODY" > "$RUNNER_TEMP/parity-body.md"
+            node tools/ci/check-parity-answer.mjs --base HEAD^1 --head HEAD --pr-body-file "$RUNNER_TEMP/parity-body.md"
+            node tools/ci/check-fidelity-attest.mjs --base HEAD^1 --head HEAD --pr-body-file "$RUNNER_TEMP/parity-body.md"
+          fi
+
+      - name: Factory routing (product code needs a work item)
+        # tools/factory/check-routing.mjs. Warns until the date in tools/factory/routing.json, then fails. A waiver is a line
+        # "no-factory: <reason>" in the pull request body. The text comes through env, never into the script text.
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          HEAD_REF: ${{ github.head_ref }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            printf '%s' "$PR_BODY" > "$RUNNER_TEMP/routing-body.md"
+            node tools/factory/check-routing.mjs --base HEAD^1 --head HEAD --branch "$HEAD_REF" --pr "$PR_NUMBER" --pr-body-file "$RUNNER_TEMP/routing-body.md"
+          fi
+
+      - name: Checks that always run (tests of the CI tools, action pins)
+        run: |
+          set -euo pipefail
+          node tools/ci/test-ci-lint-cache.mjs
+          node tools/ci/test-fast-scope.mjs
+          node tools/ci/test-impact.mjs
+          node tools/ci/test-scope-audit.mjs
+          node tools/ci/test-diff-cover.mjs
+          node tools/ci/test-web-scope.mjs
+          node tools/ci/test-compare.mjs
+          node tools/ci/test-promote-dist.mjs
+          node tools/ci/test-check-no-e2e-switch.mjs
+          node tools/ci/test-compare-e2e.mjs
+          node tools/ci/test-backlog-ids.mjs
+          node tools/factory/test-factory.mjs
+          node tools/factory/test-profiles.mjs
+          node tools/factory/watchdog/test-watchdog.mjs
+          node tools/factory/matrix/test-matrix.mjs
+          node tools/factory/matrix/check-matrix.mjs
+          node tools/decisions/test-decisions.mjs
+          node tools/factory/evidence/test-evidence.mjs
+          node tools/factory/test-routing.mjs
+          node tools/factory/test-ledger-hub.mjs
+          node tools/factory/test-auto-start.mjs
+          node tools/factory/test-sync.mjs
+          node tools/factory/test-queue.mjs
+          node tools/factory/sweep/test-sweep.mjs
+          node tools/factory/factory.mjs validate
+          node tools/factory/factory.mjs ledger validate
+          node tools/ci/test-backlog-reach.mjs
+          node tools/ci/test-button-coverage.mjs
+          node tools/ci/test-check-parity-answer.mjs
+          node --test tools/prototypes/test-attest.mjs tools/ci/test-check-fidelity-attest.mjs tools/release/test-drift-gate.mjs
+          node tools/ci/test-check-feature-groups.mjs
+          node tools/ci/test-uiaudit-reach.mjs
+          node tools/ci/test-whatsnew.mjs
+          node tools/ci/test-trufflehog-allowlist.mjs
+          node tools/ci/test-windows-risk.mjs
+          node tools/ci/test-no-real-dialogs.mjs
+          node tools/ci/test-ci-gating.mjs
+          node tools/ci/test-job-timeouts.mjs
+          node tools/ci/test-fast-gate-jobs.mjs
+          node tools/ci/test-shard.mjs
+          node tools/ci/test-desktop-packages.mjs
+          node tools/ci/test-go-test-parts.mjs
+          node tools/ci/test-go-test-run.mjs
+          node tools/ci/test-ci-package.mjs
+          node tools/ci/test-refresh-go-weights.mjs
+          node tools/ci/test-go-test-timings.mjs
+          node tools/ci/no-real-dialogs.mjs
+          node tools/security/check-action-pins.mjs
+          node tools/completeness/test-check.mjs
+          node tools/completeness/test-report.mjs
+          node tools/completeness/hooks/test-hooks.mjs
+          node tools/completeness/test-release-stage.mjs
+          node tools/completeness/test-click-matrix.mjs
+
+      - name: Every button is clicked
+        # docs/ci/THREAD-GATE.md, "Every button is clicked". The coverage check runs on every event; the allow list may only shrink
+        # against the first parent (the develop tip), and the label gate-change lets it grow, like the completeness baseline.
+        env:
+          PR_LABELS: ${{ toJson(github.event.pull_request.labels) }}
+        run: |
+          set -euo pipefail
+          node tools/ci/check-button-coverage.mjs
+          if printf '%s' "$PR_LABELS" | grep -Eq '"name":[[:space:]]*"gate-change"'; then
+            export BUTTON_GATE_CHANGE=1
+          fi
+          node tools/ci/check-button-coverage.mjs --check-allow --base HEAD^1
+
   web:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 5
     steps:
       - name: Check out the code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -440,17 +604,20 @@ jobs:
           node tools/ci/web-scope.mjs --base HEAD^1 --head HEAD
 
       - name: Set up Node
-        if: ${{ steps.scope.outputs.web == 'true' }}
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22.23.5'
           cache: npm
           cache-dependency-path: web/package-lock.json
 
       - name: Web - install
-        if: ${{ steps.scope.outputs.web == 'true' }}
         working-directory: web
         run: npm ci
+
+      - name: Scripts - syntax guard and mutant self-test
+        run: |
+          node tools/ci/check-script-syntax.mjs
+          node tools/ci/test-check-script-syntax.mjs
 
       - name: Web - type check
         if: ${{ steps.scope.outputs.web == 'true' && !cancelled() }}
@@ -477,7 +644,7 @@ jobs:
     # Advisory (not part of `build`), like the lint step of linux-gates in ci.yml. Only code the pull request adds is judged.
     if: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 5
     steps:
       - name: Check out the code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -560,25 +727,27 @@ jobs:
   fast-build:
     # The gate. Branch protection on develop asks for this name and nothing else.
     # Every job that judges the change is listed here (tools/ci/test-fast-gate-jobs.mjs holds that): a new one that is left out would not gate.
-    # go-cover (a report) and lint (advisory) are not. go-tests does not run on a push, so `skipped` is right there and only there.
-    needs: [go, ci-tools, go-tests, web]
+    # go-cover (a report) and lint (advisory) are not. Both Go test jobs skip pushes, so `skipped` is right there and only there.
+    needs: [go, ci-tools, go-tests, go-tests-windows, web]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 2
     steps:
       - name: Everything the fast gate runs passed
         env:
           GO: ${{ needs.go.result }}
           CI_TOOLS: ${{ needs.ci-tools.result }}
           GO_TESTS: ${{ needs.go-tests.result }}
+          GO_TESTS_WINDOWS: ${{ needs.go-tests-windows.result }}
           WEB: ${{ needs.web.result }}
         run: |
-          echo "go=$GO ci-tools=$CI_TOOLS go-tests=$GO_TESTS web=$WEB"
+          echo "go=$GO ci-tools=$CI_TOOLS go-tests=$GO_TESTS go-tests-windows=$GO_TESTS_WINDOWS web=$WEB"
           bad=""
           for r in "go=$GO" "ci-tools=$CI_TOOLS" "web=$WEB"; do
             [ "${r#*=}" = "success" ] || bad="$bad $r"
           done
           if [ "$GO_TESTS" != "success" ] && { [ "$GO_TESTS" != "skipped" ] || [ "$GITHUB_EVENT_NAME" != "push" ]; }; then bad="$bad go-tests=$GO_TESTS"; fi
+          if [ "$GO_TESTS_WINDOWS" != "success" ] && { [ "$GO_TESTS_WINDOWS" != "skipped" ] || [ "$GITHUB_EVENT_NAME" != "push" ]; }; then bad="$bad go-tests-windows=$GO_TESTS_WINDOWS"; fi
           if [ -n "$bad" ]; then
             echo "::error::A fast-gate job did not pass:$bad"
             exit 1

@@ -1,0 +1,112 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Factory delegation ledger entry",
+  "description": "IDs must be unique across the ledger. Unobserved metrics are null.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "at", "item", "task", "taskType", "harness", "lane", "model", "effort", "outcome", "firstPassAccepted", "scopeViolations", "retries", "elapsedSeconds", "tokensIn", "tokensOut", "tokensCached", "tokensTotal", "costUsd", "costBasis", "claudeVerifyMinutes", "claudeVerifyTokens", "notes"],
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "at": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?Z$"
+    },
+    "item": {
+      "type": ["string", "null"]
+    },
+    "task": {
+      "type": "string"
+    },
+    "taskType": {
+      "enum": ["implement", "review", "analysis", "probe", "other"]
+    },
+    "harness": {
+      "enum": ["codex", "cursor", "droid", "hub", "claude-subagent", "other"]
+    },
+    "lane": {
+      "type": ["string", "null"]
+    },
+    "model": {
+      "type": ["string", "null"]
+    },
+    "effort": {
+      "type": ["string", "null"]
+    },
+    "outcome": {
+      "enum": ["accepted", "rejected", "reworked", "abandoned", "pending", "unreviewed"]
+    },
+    "firstPassAccepted": {
+      "type": ["boolean", "null"]
+    },
+    "scopeViolations": {
+      "type": ["integer", "null"],
+      "minimum": 0
+    },
+    "retries": {
+      "type": ["integer", "null"],
+      "minimum": 0
+    },
+    "elapsedSeconds": {
+      "type": ["number", "null"],
+      "minimum": 0
+    },
+    "tokensIn": {
+      "type": ["integer", "null"],
+      "minimum": 0
+    },
+    "tokensOut": {
+      "type": ["integer", "null"],
+      "minimum": 0
+    },
+    "tokensCached": {
+      "type": ["integer", "null"],
+      "minimum": 0
+    },
+    "tokensTotal": {
+      "type": ["integer", "null"],
+      "minimum": 0
+    },
+    "costUsd": {
+      "type": ["number", "null"],
+      "minimum": 0
+    },
+    "costBasis": {
+      "enum": ["reported", "estimated", null]
+    },
+    "claudeVerifyMinutes": {
+      "type": ["number", "null"],
+      "minimum": 0
+    },
+    "claudeVerifyTokens": {
+      "type": ["integer", "null"],
+      "minimum": 0
+    },
+    "notes": {
+      "type": ["string", "null"]
+    }
+  },
+  "if": {
+    "properties": {
+      "costUsd": {
+        "type": "null"
+      }
+    }
+  },
+  "then": {
+    "properties": {
+      "costBasis": {
+        "type": "null"
+      }
+    }
+  },
+  "else": {
+    "properties": {
+      "costBasis": {
+        "enum": ["reported", "estimated"]
+      }
+    }
+  }
+}

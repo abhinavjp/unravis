@@ -13,6 +13,10 @@ export interface RecentConnection {
   id: string; label: string; uri: string; username: string; authSource: string; tlsMode: TLSMode;
   caCertificate: string; collection: string; hasCredentials: boolean; lastUsedAt: string;
 }
+/** A saved Redis connection as the list shows it: names only. The password is never sent to this page. */
+export interface SavedRedisConnection { id: string; label: string; host: string; port: number; username: string; hasPassword: boolean; savedAt: string }
+/** What POST /api/redis-connections takes. rememberPassword false keeps the password out of the saved entry. */
+export interface RedisConnectionInput { label: string; host: string; port: number; username: string; password: string; rememberPassword: boolean }
 /** SQL Server details as SQL Server Management Studio asks for them. Stored only; nothing connects with them yet. */
 export type SqlAuth = 'sql' | 'windows';
 export type SqlEncrypt = 'mandatory' | 'optional' | 'strict';
@@ -346,3 +350,26 @@ export interface EvidenceExport {
 export interface ExportPreviewInput { sourceIds: string[]; start: string; end: string; includePseudonyms: boolean; includeLedger: boolean }
 export interface ExportPreview { previewId: string; export: EvidenceExport }
 export interface ExportFile { filename: string; content: string; sha256: string; /** Case export only: the events as a spreadsheet-safe CSV, with its own hash. */ eventsCsvFilename?: string; eventsCsv?: string; eventsCsvSha256?: string }
+/** What POST /api/blackbox/check-connection takes. Everything is typed for the one call; no password is kept. */
+export interface CheckConnectionRequest {
+  kind: 'sql' | 'redis' | 'mongo';
+  /** A saved SQL or MongoDB connection (its id). Empty for Redis and for the recorder's own Windows login. */
+  savedId?: string;
+  /** SQL Server and MongoDB: true asks about the recorder installed on this PC (SQL: its own Windows login; MongoDB: its own saved read-only user). */
+  thisPc?: boolean;
+  /** Redis only. */
+  host?: string;
+  port?: number;
+  username?: string;
+  password?: string;
+}
+/** The answer of the check: a closed list of reason codes with fixed sentences (internal/dbcheck/result.go). */
+export interface CheckConnectionAnswer {
+  ok: boolean;
+  kind: 'sql' | 'redis' | 'mongo';
+  reasonCode: string;
+  plain: string;
+  nextStep: { label: string; action: string };
+  version?: string;
+  tookMs: number;
+}

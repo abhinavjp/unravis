@@ -1,6 +1,8 @@
+import { chips } from './chipWords';
+
 /** Words for Redis in the Connect popup. Plain words, no causes named. */
 export const REDISC_TEXT = {
-  chip: {
+  chip: chips({
     recording: 'Recording',
     none: 'Needs access',
     refused: 'Password refused',
@@ -10,7 +12,7 @@ export const REDISC_TEXT = {
     notTrusted: 'Another program uses the port',
     notInstalled: 'Not installed',
     unknown: 'Not reported yet'
-  },
+  }),
   button: {
     recording: 'Manage',
     none: 'Connect',

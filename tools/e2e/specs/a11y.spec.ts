@@ -1,3 +1,4 @@
+import { openArea, recorderMore, statusDialog } from '../support/bbStatus';
 // Accessibility of the Blackbox drawer, Help, the key keeper question, themes, small screens and motion.
 import { test, expect, type Page, type Locator } from '../support/fixtures';
 
@@ -136,25 +137,26 @@ test('A11Y-02: Enter and Space open a status row, and the status buttons show a 
   expect(await ring()).toMatchObject({ style: 'solid' });
   expect((await ring()).width).toBeGreaterThanOrEqual(2);
   await page.keyboard.press('Enter');
-  const a = dialog.getByRole('region', { name: 'web-a' });
-  await expect(dialog.getByRole('heading', { level: 2, name: /^web-a/ })).toBeVisible();
-  for (const name of ['Close this Blackbox', 'Check again', 'Snapshot now']) {
-    await dialog.getByRole('button', { name, exact: true }).focus();
+  const a = statusDialog(page);
+  await expect(a.getByRole('heading', { level: 2, name: /^web-a/ })).toBeVisible();
+  await openArea(a, 'recorder');
+  for (const name of ['Back', 'Stop recorder', 'Take a snapshot']) {
+    await a.getByRole('button', { name, exact: true }).focus();
     expect(await ring(), name + ' has a focus ring').toMatchObject({ style: 'solid' });
   }
-  await page.getByRole('button', { name: 'Close this Blackbox', exact: true }).focus();
+  await statusDialog(page).locator('.x').focus();
   await page.keyboard.press('Space');
   await expect(row('web-b')).toBeVisible();
   await row('web-b').focus();
   await page.keyboard.press('Space');
-  await expect(dialog.getByRole('region', { name: 'web-b' })).toBeVisible();
+  await expect(statusDialog(page)).toBeVisible();
 });
 
 test('A11Y-02a: after Back to the list focus stays inside the drawer, not on the page body', async ({ page }) => {
   const dialog = await openBlackboxByKey(page);
   await dialog.getByRole('button', { name: 'Open status: web-a' }).focus();
   await page.keyboard.press('Enter');
-  const back = dialog.getByRole('button', { name: 'Close this Blackbox', exact: true });
+  const back = statusDialog(page).locator('.x');
   await back.focus();
   await page.keyboard.press('Enter');
   await expect(dialog.getByRole('button', { name: /^Open status: / })).toHaveCount(9);
@@ -167,7 +169,7 @@ test('A11Y-02c: after Back to the list focus lands on the row that was opened or
   const dialog = await openBlackboxByKey(page);
   await dialog.getByRole('button', { name: 'Open status: web-c' }).focus();
   await page.keyboard.press('Enter');
-  const back = dialog.getByRole('button', { name: 'Close this Blackbox', exact: true });
+  const back = statusDialog(page).locator('.x');
   await back.focus();
   await page.keyboard.press('Enter');
   await expect(dialog.getByRole('button', { name: /^Open status: / })).toHaveCount(9);
@@ -182,10 +184,10 @@ test('A11Y-02b: a double Enter on a row opens one status, and Esc then reopening
   await row.focus();
   await page.keyboard.press('Enter');
   await page.keyboard.press('Enter');
-  await expect(dialog.getByRole('region', { name: 'web-a' })).toHaveCount(1);
+  await expect(statusDialog(page)).toHaveCount(1);
   // The first Esc closes the status pop-up and leaves the list; the second closes the drawer.
   await page.keyboard.press('Escape');
-  await expect(dialog.getByRole('region', { name: 'web-a' })).toHaveCount(0);
+  await expect(statusDialog(page)).toHaveCount(0);
   await expect(dialog.getByRole('button', { name: /^Open status: / })).toHaveCount(9);
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
@@ -196,7 +198,7 @@ test('A11Y-03: the add form fields have labels and descriptions that exist, and 
   const dialog = await openBlackbox(page);
   await dialog.getByRole('button', { name: 'Add one by folder, share or address' }).click();
   const where = dialog.getByLabel('Folder, network share, or address and port');
-  const name = dialog.getByLabel('Name (optional)');
+  const name = dialog.getByLabel('Name', { exact: true });
   await expect(where).toBeVisible();
   await where.fill('http://web-x:7788');
   const key = dialog.getByLabel('Read key (for an address)');
@@ -240,7 +242,7 @@ test('A11Y-03b: changing the location makes the key field appear and vanish with
   }
   const pos = (re: RegExp) => order.findIndex((l) => re.test(l));
   expect(pos(/Folder, network share/), order.join(' > ')).toBe(0);
-  expect(pos(/Name \(optional\)|^$/)).toBeGreaterThan(-1);
+  expect(pos(/^Name$|^$/)).toBeGreaterThan(-1);
   expect(pos(/Add to the list/), order.join(' > ')).toBeGreaterThan(pos(/Folder, network share/));
 });
 
@@ -260,12 +262,12 @@ test('A11Y-04: every Blackbox state shows its own word in the list and in the st
   const dialog = await openBlackbox(page);
   for (const [name, word] of Object.entries(STICKERS)) {
     const row = dialog.getByRole('button', { name: 'Open status: ' + name });
-    await expect(dialog.getByRole('listitem').filter({ has: page.getByRole('button', { name: 'Open status: ' + name }) }).locator('.bb-sticker'), name + ' in the list').toHaveText(word);
+    const more = await recorderMore(page, name);
+    await expect(more.locator('.bb-fact-state'), name + ' state in the drawer').toHaveText(word);
+    await expect(more.locator('.bb-ready strong')).toHaveText(/^(Ready|Partly ready|Cannot test yet)$/);
     await row.click();
-    const region = dialog.getByRole('region', { name });
-    await expect(page.locator('dialog.pop[open] .bb-sticker').first(), name + ' in the status').toHaveText(word);
-    await expect(region.locator('.bb-ready strong').first()).toHaveText(/^(Ready|Partly ready|Cannot test yet)$/);
-    await page.getByRole('button', { name: 'Close this Blackbox', exact: true }).click();
+    await expect(statusDialog(page).locator('#pt')).toContainText(name);
+    await statusDialog(page).locator('.x').click();
   }
 });
 
@@ -443,13 +445,13 @@ test('A11Y-08: at 375 px the Blackbox panel has no side scroll in the list, a st
   await expect(dialog.getByRole('button', { name: /^Open status: / }).first()).toBeVisible();
   await noSideScroll(page, 'list');
   await dialog.getByRole('button', { name: 'Open status: web-b' }).click();
-  const region = dialog.getByRole('region', { name: 'web-b' });
+  const region = statusDialog(page);
   await expect(region).toBeVisible();
   await noSideScroll(page, 'status');
   const box = await region.boundingBox();
   const dbox = await dialog.boundingBox();
   expect(box!.x + box!.width, 'status stays inside the drawer').toBeLessThanOrEqual(dbox!.x + dbox!.width + 1);
-  await page.getByRole('button', { name: 'Close this Blackbox', exact: true }).click();
+  await statusDialog(page).locator('.x').click();
   await dialog.getByRole('button', { name: 'Add one by folder, share or address' }).click();
   await expect(dialog.getByLabel('Folder, network share, or address and port')).toBeVisible();
   await noSideScroll(page, 'add form');
@@ -468,7 +470,7 @@ test('A11Y-08a: turned sideways at 812 by 375 the Blackbox panel still has no si
   const dialog = await openBlackboxAnyWidth(page);
   await noSideScroll(page, 'sideways list');
   await dialog.getByRole('button', { name: 'Open status: web-a' }).click();
-  await expect(dialog.getByRole('region', { name: 'web-a' })).toBeVisible();
+  await expect(statusDialog(page)).toBeVisible();
   await noSideScroll(page, 'sideways status');
 });
 

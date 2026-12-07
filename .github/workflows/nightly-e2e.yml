@@ -1,17 +1,18 @@
 name: Nightly e2e
 
-# BL-030. The Playwright e2e suite in tools/e2e (about 850 tests) against the demo app, on Linux, in 4 shards (`playwright test --shard=N/4`,
-# one runner each, every spec file in exactly one shard). It used to be one 19 to 31 minute job; it is NOT a check on
+# BL-030. The Playwright e2e suite in tools/e2e (about 1,250 tests) against the demo app, on Linux, in 6 shards.
+# tools/ci/shard-e2e-specs.mjs balances the shards by spec-file time (one runner each, every spec file in exactly one shard).
+# It used to be one 19 to 31 minute job; it is NOT a check on
 # every pull request: it runs each night, by hand (Actions, Nightly e2e, Run workflow; "grep" runs only the tests whose title matches),
 # and on pull requests that change this file or the compare tool. The job fails on any test that fails and is not listed in
 # tools/ci/e2e-linux-known-failures.txt (see tools/ci/compare-e2e-failures.mjs). The list is empty today: keep it that way.
 # One verdict: each shard writes its own JSON report (report/results-shardN.json) and does not judge it. The job `e2e (ubuntu-24.04)` (needs all
-# shards, runs even when one failed) merges the four reports and runs the same compare with the same known-failure list and the same skip limit
+# shards, runs even when one failed) merges the six reports and runs the same compare with the same known-failure list and the same skip limit
 # (the skips of the shards are summed). A shard report that is missing, unreadable or empty fails that job: a shard that did not run can never pass.
 # Not the same list: tools/e2e/known-defects.json marks tests that are expected to fail until a defect is fixed (they count as passed).
 # Tests that need Windows (a netstat check, archive-to-folder, the Blackbox pack folder) skip themselves off Windows; the Windows
 # run of the same suite stays a by-hand run on the owner's PC (tools/e2e/run-e2e.ps1), so BL-182, BL-160 and BL-164 are not ticked by this job.
-# The report and, for a failure, the test-results folder (screenshot and page text of the failing step) are the artifact "e2e-report-shardN" (one per
+# The report and, for a failure, the test-results folder (screenshot and page text of the failing step) are the artifact "e2e-report-shardN-of8" (one per
 # shard); the merged summary is the artifact "e2e-summary".
 on:
   workflow_dispatch:
@@ -39,14 +40,14 @@ concurrency:
 
 jobs:
   e2e:
-    name: e2e (ubuntu-24.04, shard ${{ matrix.shard }}/4)
+    name: e2e (ubuntu-24.04, shard ${{ matrix.shard }}/8)
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 14
     strategy:
       # One shard failing must not hide the others: the verdict job needs every report.
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - name: Check out the code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -57,13 +58,16 @@ jobs:
           go-version-file: go.mod
 
       - name: Set up Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22.23.5'
           cache: npm
           cache-dependency-path: |
             tools/uiaudit/package-lock.json
             web/package-lock.json
+
+      - name: Check the e2e shard plan
+        run: node tools/ci/shard-e2e-specs.mjs --check --of 8
 
       - name: Build the web files from the current source
         # Pull requests into develop do not commit web/dist (docs/pipeline/dist-on-promotion.md), and the demo exe embeds it when it is built.
@@ -79,12 +83,41 @@ jobs:
         run: go build -o "$RUNNER_TEMP/unravis-demo" ./cmd/audit-explorer
 
       # tools/e2e has no package.json dependencies of its own: it runs on the Playwright that tools/uiaudit installs (same lock file as the UI audit).
+      - name: Where Playwright keeps its browsers
+        shell: bash
+        run: echo "PLAYWRIGHT_BROWSERS_PATH=$RUNNER_TEMP/playwright-browsers" >> "$GITHUB_ENV"
+
+      - name: Read the Playwright version
+        id: playwright
+        shell: bash
+        # e2e shares the audit lockfile; tools/e2e has no package-lock.json.
+        run: echo "version=$(node -p "require('./tools/uiaudit/package-lock.json').packages['node_modules/@playwright/test'].version")" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Playwright and Chromium
+        id: playwright-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            tools/uiaudit/node_modules
+            ${{ runner.temp }}/playwright-browsers
+          key: playwright-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}-${{ hashFiles('tools/uiaudit/package-lock.json') }}
+
       - name: Install Playwright and Chromium
         working-directory: tools/uiaudit
         run: |
-          npm ci
+          if [ "${{ steps.playwright-cache.outputs.cache-hit }}" != "true" ]; then npm ci; fi
+          # On a cache hit this only checks Chromium and installs required OS libraries.
           npx playwright install --with-deps chromium
           ln -s ../uiaudit/node_modules ../e2e/node_modules
+
+      - name: Save Playwright and Chromium
+        if: ${{ success() && steps.playwright-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            tools/uiaudit/node_modules
+            ${{ runner.temp }}/playwright-browsers
+          key: ${{ steps.playwright-cache.outputs.cache-primary-key }}
 
       - name: Run the e2e suite
         id: run
@@ -92,22 +125,25 @@ jobs:
         env:
           UNRAVIS_EXE: ${{ runner.temp }}/unravis-demo
           E2E_REPORT: ${{ github.workspace }}/tools/e2e/report/results-shard${{ matrix.shard }}.json
+          E2E_MAX_FAILURES: '6'
           GREP: ${{ inputs.grep }}
         # Playwright's own exit code is not the verdict: the verdict job reads the reports and the known-failure list.
         continue-on-error: true
         run: |
           mkdir -p report
+          files="$(node ../ci/shard-e2e-specs.mjs --shard "${{ matrix.shard }}" --of 8)"
+          mapfile -t specs <<< "$files"
           if [ -n "$GREP" ]; then
-            npx playwright test --trace off --shard=${{ matrix.shard }}/4 --grep "$GREP"
+            npx playwright test --trace off --grep "$GREP" --pass-with-no-tests "${specs[@]}"
           else
-            npx playwright test --trace off --shard=${{ matrix.shard }}/4
+            npx playwright test --trace off "${specs[@]}"
           fi
 
       - name: Upload the report
         if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: e2e-report-shard${{ matrix.shard }}
+          name: e2e-report-shard${{ matrix.shard }}-of8
           path: |
             tools/e2e/report
             tools/e2e/test-results
@@ -121,13 +157,13 @@ jobs:
     needs: e2e
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 3
     steps:
       - name: Check out the code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22.23.5'
 
@@ -137,10 +173,10 @@ jobs:
       - name: Download the shard reports
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: e2e-report-shard*
+          pattern: e2e-report-shard*-of8
           path: e2e-shards
 
-      # The skip limit: 15 tests skip on Linux today (Windows-only checks), counted over all shards together. Raise it only on purpose.
+      # The skip limit is 31, counted over all six shards together (29 expected skips).
       # A shard report that is not there fails the step before the compare runs, and the compare fails on an unreadable or empty one too.
       - name: Compare the failures of all shards with the known list
         env:
@@ -148,17 +184,21 @@ jobs:
         run: |
           set -euo pipefail
           args=()
-          for n in $(seq 1 4); do
+          for n in $(seq 1 8); do
             f="$(find e2e-shards -name "results-shard${n}.json" | head -n 1)"
             if [ -z "$f" ]; then
-              echo "::error::The report of shard $n of 4 is missing: that shard did not finish, so the run is not a pass."
+              echo "::error::The report of shard $n of 8 is missing: that shard did not finish, so the run is not a pass."
               exit 1
             fi
             args+=(--json "$f")
           done
           # A by-hand run with a title filter can leave a shard with nothing to run; a full run never can.
           if [ -n "$GREP" ]; then args+=(--allow-empty-inputs); fi
-          node tools/ci/compare-e2e-failures.mjs "${args[@]}" --baseline tools/ci/e2e-linux-known-failures.txt --out e2e-shards/summary.md --max-skipped 25
+          # The full Linux run expects 28 permanent skips: 10 Windows-only, 9 LIVE-only,
+          # 5 opt-in, and 4 BBMX-1d cells where the stubbed state shows no card.
+          # HOSTFLOW-07c adds 1 fixme for the wizard's missing Redis computer and zone prompt.
+          # Allow 2 extra skips above the expected total of 29.
+          node tools/ci/compare-e2e-failures.mjs "${args[@]}" --baseline tools/ci/e2e-linux-known-failures.txt --out e2e-shards/summary.md --max-skipped 31
 
       # A shard job that ended in anything but success (a build step failed, the runner died, the job timed out) fails the verdict, even if
       # the reports that did arrive look clean.

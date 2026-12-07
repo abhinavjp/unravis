@@ -224,15 +224,13 @@ func newSDKServer(b Caller, withCode bool, life context.Context, workers *sync.W
 	srv := sdk.NewServer(&sdk.Implementation{Name: "unravis", Version: serverVersion()}, &sdk.ServerOptions{
 		Instructions: instructions,
 		// Tools only: no logging (the SDK's default), and no list-changed notifications.
-		Capabilities: &sdk.ServerCapabilities{Tools: &sdk.ToolCapabilities{}},
+		// experimental.unravis names the tools and the contract version (contract.go), from the catalog the tools are registered from below.
+		Capabilities: &sdk.ServerCapabilities{Tools: &sdk.ToolCapabilities{}, Experimental: map[string]any{"unravis": unravisExperimental(withCode)}},
 		// Nothing here is shared: the catalog and the results depend on who is connected. Never cacheable, never public.
 		SetCacheable: func(_ context.Context, _ sdk.Request, c *sdk.Cacheable) { c.TTLMs, c.CacheScope = 0, "private" },
 	})
 	order := map[string]int{}
-	catalog := allTools()
-	if withCode {
-		catalog = append(catalog, codeTools()...) // after the thirteen, in this order
-	}
+	catalog := serverCatalog(withCode)
 	for i, def := range catalog {
 		name, _ := def["name"].(string)
 		description, _ := def["description"].(string)

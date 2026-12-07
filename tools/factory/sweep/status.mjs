@@ -1,0 +1,92 @@
+// Factory status snapshot: pure builder plus an atomic writer.
+import fs from 'node:fs';
+import path from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { listItems, readState } from '../lib/state.mjs';
+
+const { order } = JSON.parse(fs.readFileSync(new URL('../stages.json', import.meta.url), 'utf8'));
+const STALE_DAYS = 7;
+const DAY_MS = 86400000;
+
+function readItems(root) {
+  const out = [];
+  let names = [];
+  try {
+    names = listItems(root);
+  } catch {
+    return out;
+  }
+  for (const name of names) {
+    try {
+      out.push(readState(root, name));
+    } catch {
+      // Unreadable state: left out of the snapshot.
+    }
+  }
+  return out;
+}
+
+function tokensOf(entry) {
+  if (Number.isInteger(entry.tokensTotal)) return entry.tokensTotal;
+  return (entry.tokensIn ?? 0) + (entry.tokensOut ?? 0);
+}
+
+export function buildStatus({ root, now = new Date(), ledgerEntries = [], usage = null, sweep = null }) {
+  const at = new Date(now);
+  const byStage = Object.fromEntries([...order, 'done'].map((name) => [name, 0]));
+  const blocked = [];
+  const stale = [];
+  const states = readItems(root);
+  for (const state of states) {
+    byStage[state.stage] = (byStage[state.stage] ?? 0) + 1;
+    if (state.stage === 'done') continue;
+    const open = state.blockers.filter((b) => b.resolvedAt === null).length;
+    if (open > 0) blocked.push({ item: state.item, blockers: open });
+    const updated = Date.parse(state.stages[state.stage]?.updatedAt);
+    if (Number.isFinite(updated) && at - updated > STALE_DAYS * DAY_MS) {
+      stale.push({ item: state.item, stage: state.stage, days: Math.floor((at - updated) / DAY_MS) });
+    }
+  }
+  const count = (outcome) => ledgerEntries.filter((e) => e.outcome === outcome).length;
+  return {
+    generatedAt: at.toISOString(),
+    items: { total: states.length, byStage, blocked, stale },
+    ledger: {
+      entries: ledgerEntries.length,
+      unreviewed: count('unreviewed'),
+      accepted: count('accepted'),
+      rejected: count('rejected'),
+      reworked: count('reworked'),
+      abandoned: count('abandoned'),
+      pending: count('pending'),
+      tokensTotal: ledgerEntries.reduce((sum, e) => sum + tokensOf(e), 0),
+    },
+    hubSweep: {
+      lastRunAt: sweep?.lastRunAt ?? null,
+      lastResult: sweep?.lastResult ?? null,
+      sweptUntil: sweep?.sweptUntil ?? null,
+      addedLastRun: sweep?.addedLastRun ?? 0,
+    },
+    usage: {
+      limitFlag: usage?.limitFlag ?? null,
+      fiveHourPct: usage?.fiveHourPct ?? null,
+      sevenDayPct: usage?.sevenDayPct ?? null,
+    },
+  };
+}
+
+// Write JSON to a temp file in the same directory, then rename.
+export function writeJsonAtomic(file, value) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const temp = `${file}.${randomUUID()}.tmp`;
+  try {
+    fs.writeFileSync(temp, JSON.stringify(value, null, 2) + '\n', 'utf8');
+    fs.renameSync(temp, file);
+  } finally {
+    fs.rmSync(temp, { force: true });
+  }
+}
+
+export function writeStatus(file, status) {
+  writeJsonAtomic(file, status);
+}

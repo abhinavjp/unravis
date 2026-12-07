@@ -1,39 +1,8 @@
-import type { Settings, SqlSetupAnswer, ThisPc } from './blackbox';
+import type { SqlSetupAnswer, ThisPc } from './blackbox';
 import { SQLC_TEXT } from './copy/blackboxSqlCopy';
-
-export const SQL_PROFILES = ['standard', 'everything', 'deep'] as const;
-export type SqlProfile = (typeof SQL_PROFILES)[number];
-
-/** The profile the installed recorder runs with. A missing or unknown value reads as standard. */
-export function profileOf(s: Settings | undefined): SqlProfile {
-  const p = s?.sql?.profile;
-  return p === 'everything' || p === 'deep' ? p : 'standard';
-}
-
-export const QUERY_TEXT_SIZES = [500, 1000, 2000, 4000] as const;
-export const DEFAULT_QUERY_TEXT_SIZE = 1000;
-
-/** True when the installed recorder keeps query text: the deep profile with the flag. Anything else keeps none. */
-export const keepsQueryText = (s: Settings | undefined): boolean => profileOf(s) === 'deep' && s?.sql?.queryText === true;
-
-/** The size cap in force, one of the offered sizes. */
-export function queryTextSizeOf(s: Settings | undefined): number {
-  const n = s?.sql?.queryTextMaxChars;
-  return (QUERY_TEXT_SIZES as readonly number[]).includes(n ?? 0) ? (n as number) : DEFAULT_QUERY_TEXT_SIZE;
-}
-
-/** The settings with the chosen profile, the rest untouched. Standard is written as no block, so a plain install stays plain. */
-export function withProfile(s: Settings, profile: SqlProfile, text: { on: boolean; size: number } = { on: false, size: DEFAULT_QUERY_TEXT_SIZE }): Settings {
-  const next: Settings = { ...s };
-  const block: NonNullable<Settings['sql']> = { ...s.sql, profile };
-  // Query text exists only in the deep profile: any other choice drops the flag and the size, so it can never ride along unnoticed.
-  if (profile === 'deep' && text.on) { block.queryText = true; block.queryTextMaxChars = text.size; }
-  else { delete block.queryText; delete block.queryTextMaxChars; }
-  const bare = profile === 'standard' && !(block.extras && block.extras.length);
-  if (bare) delete next.sql;
-  else next.sql = block;
-  return next;
-}
+import { BBA_TEXT } from './copy/blackboxAreasCopy';
+import { DETAIL } from './copy/blackboxDetailCopy';
+import { CK_TEXT } from './copy/blackboxChecksCopy';
 
 /** One line for a finished setup. */
 export const setupLine = (a: SqlSetupAnswer): string => SQLC_TEXT.done({ installed: a.installed, started: a.started });
@@ -89,4 +58,77 @@ export function sqlSectionOf(pc: Pick<ThisPc, 'installed' | 'sqlInstalled' | 'sq
   if (pc.sqlState === 'starting') return { kind: 'waiting', line: t.statusStarting, script: '', canTurnOn: false };
   if (pc.sqlState === 'unknown') return { kind: 'running', line: t.statusUnknown, script: '', canTurnOn: false };
   return { kind: 'running', line: t.statusRunning, script: '', canTurnOn: false };
+}
+
+/** What this page knows about how the recorder signs in to SQL Server. `windows` is undefined while it is not known. */
+export interface SqlSignInView {
+  /** True: the recorder's own Windows login. False: a saved SQL login. Undefined: not known, so no method words are shown. */
+  windows?: boolean;
+  /** The saved SQL login name, only when it is known for certain. Never set for a Windows login. */
+  login?: string;
+  /** The server the saved login is for, with the same rule as the login. */
+  server?: string;
+  /** True for a recorder that does not report how it signs in: the page shows the older words and offers the update. */
+  oldRecorder: boolean;
+}
+
+/**
+ * How the recorder signs in, from the two places that know. What was just typed and tested on this screen comes first. Otherwise the this-PC
+ * block, and only when the recorder reports the facts (an older recorder gives nothing, even if this app kept a record: nothing can confirm it is
+ * still true). The name and server come only from this app's own record (`sqlSignInFrom` "app"), and only for a SQL login.
+ */
+export function sqlSignInView(pc: Pick<ThisPc, 'installed' | 'sqlSignIn' | 'sqlLogin' | 'sqlServer' | 'sqlSignInFrom' | 'sqlSignInFacts' | 'recorderCapabilities'>, here: boolean, session?: { windows?: boolean; sqlUser?: string }): SqlSignInView {
+  const facts = here && pc.sqlSignInFacts === true;
+  // Only a recorder that answered (it listed its capabilities) and left this one out is "older"; one that could not be asked is not.
+  const oldRecorder = here && pc.installed && pc.sqlSignInFacts === false && (pc.recorderCapabilities?.length ?? 0) > 0;
+  const fromPc = facts && (pc.sqlSignIn === 'windows' || pc.sqlSignIn === 'sql') ? pc.sqlSignIn === 'windows' : undefined;
+  const windows = session?.windows ?? fromPc;
+  if (windows !== false) return { windows, oldRecorder };
+  const typed = session?.windows === false ? session.sqlUser?.trim() : '';
+  const known = facts && pc.sqlSignInFrom === 'app' ? pc.sqlLogin?.trim() : '';
+  const login = typed || known || undefined;
+  const server = !typed && known && pc.sqlServer?.trim() ? pc.sqlServer.trim() : undefined;
+  return { windows, login, server, oldRecorder };
+}
+
+/** The reasons for which the sign-in worked and the read was refused. For `login` nothing got in, and for the rest nothing was tried. */
+const SIGNED_IN_REASONS = ['rights', 'query'];
+
+/**
+ * The "No access" sentence. It names the login only when the sign-in worked and the read was refused (reason rights or query) and the name is known.
+ * It never depends on the state word: `needs-grant` also covers a refused sign-in and a service that was never tried.
+ */
+export const sqlNoAccessLine = (reason: string | undefined, login: string | undefined): string =>
+  login && reason !== undefined && SIGNED_IN_REASONS.includes(reason) ? DETAIL.sqlDenied(login) : BBA_TEXT.sqlNeedsAccess;
+
+/** The card's opening words: "Windows login. " or "Saved SQL login. ", or nothing while the method is not known. */
+export const sqlMethodLead = (windows: boolean | undefined): string => windows === undefined ? '' : (windows ? DETAIL.sqlWindows : DETAIL.sqlLogin) + ' ';
+
+/** The recorder reports a capability word. An absent list reads as "does not". */
+export const hasCapability = (pc: Pick<ThisPc, 'recorderCapabilities'>, word: string): boolean => !!pc.recorderCapabilities?.includes(word);
+
+/** The capability word of a recorder that deletes the query text it kept when the box is unticked. */
+export const TEXT_PURGE = 'sql.textPurge';
+
+/** Days kept when the settings do not say (the recorder's own default). */
+const DEFAULT_KEEP_DAYS = 7;
+
+/**
+ * The line after a save that touched Text of the heaviest queries: "Query text is now recorded." whenever it is on after the save (the prototype says it after every save with the box ticked), and what happens to the
+ * text already kept when it was switched off. Nothing when the box did not change. `pc` is the this-PC block read just after the save.
+ */
+export function queryTextLine(wasOn: boolean, nowOn: boolean, pc?: Pick<ThisPc, 'recorderCapabilities' | 'settings'>): string {
+  if (nowOn) return CK_TEXT.textKept;
+  if (!nowOn && wasOn) {
+    const days = pc?.settings?.keepDays;
+    return CK_TEXT.textUntick(!!pc && hasCapability(pc, TEXT_PURGE), Number.isInteger(days) && (days as number) > 0 ? (days as number) : DEFAULT_KEEP_DAYS);
+  }
+  return '';
+}
+
+/** The words after a passed SQL check on this PC: what is true (the recorder's last read worked), with the method and the login when they are known. */
+export function sqlCheckPassedLine(view: SqlSignInView): string {
+  if (view.windows === undefined) return DETAIL.checkSqlUnknown;
+  if (view.windows) return DETAIL.checkSqlWindows;
+  return view.login ? DETAIL.checkSqlLogin(view.login) : DETAIL.checkSqlSaved;
 }

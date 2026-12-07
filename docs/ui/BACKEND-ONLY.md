@@ -12,6 +12,7 @@ How rc.78 ended up half-shipped: PR #615 merged only the read-only `POST /api/bl
 | BL-349 | Opaque AI evidence aliases: the server resolves an alias to a source and record (`GET /api/mcp/evidence/{alias}`), but the app has no field to paste an alias and open the row, and the ledger has no links to it. | Home > More > AI access > Open evidence | REACH-11 |
 | BL-834 | The remote-server audit log is hash-chained and `GET /api/servers/audit/verify` checks the chain, but there is no button that runs it and says "intact" or "broken at entry N". | Home > More > Servers > Audit log > Check | REACH-12 |
 | BL-698 | `GET /api/servers/{id}/blackbox/config-history` returns a remote Blackbox's settings history; the "Settings changes" tab of the Blackbox page is not built. The prototype was approved 2026-11-27, so no new prototype is needed. | Home > More > Blackbox > (a remote Blackbox) > Settings changes | REACH-13 |
+| BBRS-1 | Saved Redis connections have a store and routes (`/api/redis-connections`), but no screen reads or saves them yet: the Redis dropdown in the Blackbox wizard and the case create and edit form still have no saved list. The screens wait for the owner to approve the Open status prototype. | Home > More > Blackbox > Place a Blackbox > Redis | BBRS-1 |
 
 ## Gate decision for the check-connection endpoint
 
@@ -19,7 +20,7 @@ The endpoint is not switched off. There is no general off-by-default flag mechan
 
 ## Not backend-only, but unreached from the command line and MCP
 
-Seven Blackbox routes have a UI but no command or MCP tool yet; they are tracked as "gap N" in `internal/clicore/cmdtree/blackbox_routes_parity_test.go` (`blackboxRouteMap`). Three MCP tools (`blackbox_get_status`, `blackbox_get_series`, `blackbox_get_events`) have no command-line twin. These are parity gaps, not missing UI, so they stay out of this list.
+Seven Blackbox routes have a UI but no command or MCP tool yet; they are tracked as "gap N" in `internal/clicore/cmdtree/blackbox_routes_parity_test.go` (`blackboxRouteMap`). The four MCP tools (`blackbox_get_status`, `blackbox_get_series`, `blackbox_get_events`, `blackbox_get_coverage`) have the command-line twins `unravis blackbox status`, `series`, `events` and `coverage` (BL-961, BL-963). These are parity gaps, not missing UI, so they stay out of this list.
 
 ## Split features waiting on a part
 

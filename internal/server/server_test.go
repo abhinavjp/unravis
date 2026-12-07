@@ -656,15 +656,15 @@ func TestSavedConnectionRoutesHidePasswordAndUseSharedGuards(t *testing.T) {
 	}
 }
 
-// Review F2: the 21st saved MongoDB connection is refused with 409 and the text says nothing was removed.
-func TestRememberRefusesTheTwentyFirstConnection(t *testing.T) {
+// Review F2: the 41st saved MongoDB connection is refused with 409 and the text says nothing was removed.
+func TestRememberRefusesTheFortyFirstConnection(t *testing.T) {
 	input := audit.ConnectionInput{URI: "mongodb://db.example", Username: "reader", Password: "private-password", AuthSource: "admin", TLSMode: "system"}
 	saved := &fakeHistory{rememberErr: history.ErrFull}
 	h := New(&connectionTestRepository{fakeRepository: &fakeRepository{}}, nil, testToken, false, WithHistory(saved))
 	body, _ := json.Marshal(map[string]any{"label": "production", "connection": input, "collection": "audit", "rememberPassword": true})
 	res := request(h, http.MethodPost, "/api/connections/remember", string(body), true)
 	if res.Code != http.StatusConflict || !strings.Contains(res.Body.String(), "Nothing was removed") || strings.Contains(res.Body.String(), input.Password) {
-		t.Fatalf("21st connection = %d %s", res.Code, res.Body.String())
+		t.Fatalf("41st connection = %d %s", res.Code, res.Body.String())
 	}
 }
 

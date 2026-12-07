@@ -1,0 +1,105 @@
+{
+  "operation": "blackbox.check.saved",
+  "description": "One read-only check of a database for the Blackbox: can Unravis sign in and read it, and if not, the plain reason and the next step. It names a SAVED connection (the Unravis app holds its password: none is sent, typed or returned), or leaves the name out for SQL Server and MongoDB to check the recorder on this PC with its own login. Redis needs a saved connection. It runs the tool blackbox_check_connection of the MCP bridge, with the same limits: at most 6 Blackbox calls a minute, one at a time.",
+  "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "kind"
+    ],
+    "properties": {
+      "kind": {
+        "enum": [
+          "sql",
+          "redis",
+          "mongo"
+        ],
+        "description": "sql (SQL Server), redis or mongo (MongoDB)"
+      },
+      "connection": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 120,
+        "description": "the name of a saved connection of that kind, as 'unravis connections list' shows it"
+      }
+    }
+  },
+  "output": {
+    "type": "object",
+    "required": [
+      "kind",
+      "target",
+      "ok",
+      "reasonCode",
+      "plain",
+      "nextStep",
+      "version",
+      "tookMs",
+      "note"
+    ],
+    "properties": {
+      "kind": {
+        "type": "string"
+      },
+      "target": {
+        "enum": [
+          "this-pc",
+          "saved"
+        ]
+      },
+      "ok": {
+        "type": "boolean"
+      },
+      "reasonCode": {
+        "type": "string"
+      },
+      "plain": {
+        "type": "string"
+      },
+      "nextStep": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          }
+        }
+      },
+      "version": {
+        "type": "string"
+      },
+      "tookMs": {
+        "type": "integer"
+      },
+      "note": {
+        "type": "string"
+      }
+    }
+  },
+  "examples": [
+    {
+      "command": "unravis blackbox check sql"
+    },
+    {
+      "command": "unravis blackbox check redis --connection \"cache one\" -o json"
+    }
+  ],
+  "errors": [
+    "INVALID_ARGUMENT",
+    "NOT_FOUND",
+    "OWNER_BUSY",
+    "UPSTREAM_UNAVAILABLE",
+    "CASE_LOCKED",
+    "ENDPOINT_UNAVAILABLE",
+    "APP_NOT_RUNNING",
+    "UPDATE_IN_PROGRESS",
+    "ENDPOINT_UNTRUSTED",
+    "VERSION_INCOMPATIBLE",
+    "RESULT_TOO_LARGE",
+    "CANCELED",
+    "TIMEOUT"
+  ]
+}

@@ -20,12 +20,15 @@ import (
 
 // RunOptions configures Run.
 type RunOptions struct {
-	HoldFile   string
-	HeldMarker string
-	HoldPoll   time.Duration
-	Workflow   *Workflow
-	Config     *LocalConfig // may be nil => defaults
-	Workdir    string       // the checkout (already exists); every job runs here unless JobTree gives it a tree of its own
+	// EngineCommand is the executable plus any engine subcommand prefix, e.g. homestretch ci.
+	EngineCommand       []string
+	ExclusiveCommandEnv string // environment key consumed by a package test runner; empty disables injection
+	HoldFile            string
+	HeldMarker          string
+	HoldPoll            time.Duration
+	Workflow            *Workflow
+	Config              *LocalConfig // may be nil => defaults
+	Workdir             string       // the checkout (already exists); every job runs here unless JobTree gives it a tree of its own
 	// JobTree, when set and the workflow has more than one job, gives each job instance a checkout of its
 	// own (as on GitHub, where every job has a fresh machine), so one job's npm ci or build cannot pull
 	// files from under another job's tests. name is a short tag unique within the run. cleanup always runs.
@@ -90,11 +93,12 @@ type JobResult struct {
 
 // RunResult is the result of a whole workflow run.
 type RunResult struct {
-	Workflow   string       `json:"workflow"`
-	Conclusion string       `json:"conclusion"`
-	Jobs       []*JobResult `json:"jobs"`
-	Start      time.Time    `json:"start"`
-	End        time.Time    `json:"end"`
+	FailureReason string       `json:"failure_reason,omitempty"`
+	Workflow      string       `json:"workflow"`
+	Conclusion    string       `json:"conclusion"`
+	Jobs          []*JobResult `json:"jobs"`
+	Start         time.Time    `json:"start"`
+	End           time.Time    `json:"end"`
 }
 
 // WriteRunRecord writes StateDir/run.json.
@@ -118,6 +122,7 @@ func WriteRunRecord(stateDir string, r *RunResult) error {
 type jobAgg struct {
 	result   string // success|failure|cancelled|skipped|not_run_locally
 	accepted bool
+	advisory bool // a failure is reported (needs.<id>.result is still failure) but does not fail the run
 	outputs  map[string]string
 }
 
@@ -133,6 +138,11 @@ func (a *jobAgg) needsResult() string {
 }
 
 type runState struct {
+	stopMu       sync.Mutex
+	stoppedBy    string
+	failure      string
+	cancel       context.CancelFunc
+	priority     sync.WaitGroup
 	holdMu       sync.Mutex
 	active, held int
 	progMu       sync.Mutex
@@ -256,6 +266,8 @@ func Run(ctx context.Context, o RunOptions) (*RunResult, error) {
 		}
 	}
 	r := &runState{o: o, wf: w, file: filepath.Base(w.File), table: map[string]*jobAgg{}}
+	ctx, r.cancel = context.WithCancel(ctx)
+	defer r.cancel()
 	if o.HeldMarker != "" {
 		defer func() { _ = os.Remove(o.HeldMarker) }()
 	}
@@ -323,6 +335,12 @@ func Run(ctx context.Context, o RunOptions) (*RunResult, error) {
 	for _, level := range levels {
 		var wg sync.WaitGroup
 		perJob := make([][]*JobResult, len(level))
+		for _, id := range level {
+			ov := r.o.Config.Override(r.file, id)
+			if (len(only) == 0 || only[id]) && (ov.First || ov.FailFast != "") {
+				r.priority.Add(len(r.comboList(w.JobByID(id))))
+			}
+		}
 		for i, id := range level {
 			if len(only) > 0 && !only[id] {
 				continue
@@ -339,10 +357,11 @@ func Run(ctx context.Context, o RunOptions) (*RunResult, error) {
 		}
 	}
 	res.End = r.now()
+	res.FailureReason = r.mask(r.failure)
 	r.maskResult(res)
 	res.Conclusion = "success"
 	for _, a := range r.table {
-		if a.result == "failure" || (a.result == "not_run_locally" && !a.accepted) {
+		if (a.result == "failure" && !a.advisory) || (a.result == "not_run_locally" && !a.accepted) {
 			res.Conclusion = "failure"
 		}
 	}
@@ -484,6 +503,7 @@ func aggregate(jrs []*JobResult, override JobOverride) *jobAgg {
 			}
 		}
 	}
+	a.advisory = override.Advisory != ""
 	switch {
 	case failed > 0:
 		a.result = "failure"
@@ -552,19 +572,38 @@ func (r *runState) runJob(ctx context.Context, job *Job) []*JobResult {
 	r.tblMu.Lock()
 	r.table[job.ID] = agg
 	r.tblMu.Unlock()
+	if agg.result == "failure" && !agg.advisory && ov.FailFast != "" {
+		r.stopRun(job.ID)
+	}
 	return out
 }
 
 func (r *runState) runInstance(ctx context.Context, job *Job, combo map[string]any, key, label, needStatus string) *JobResult {
+	ov := r.o.Config.Override(r.file, job.ID)
+	var admitted sync.Once
+	admit := func() {}
+	if ov.First || ov.FailFast != "" {
+		admit = func() { admitted.Do(r.priority.Done) }
+		defer admit()
+	} else {
+		r.priority.Wait()
+	}
 	jr := &JobResult{Key: key, ID: job.ID, Label: label, Start: r.now()}
 	if len(combo) > 0 {
 		jr.Matrix = combo
 	}
 	fin := func(status, reason string) *JobResult {
+		if why := r.stopReason(); why != "" {
+			status, reason = "cancelled", why
+		}
 		jr.Status, jr.Reason, jr.End = status, reason, r.now()
+		r.finalInstance(job, jr, ov)
 		r.logf("[%s] job %s%s", key, status, map[bool]string{true: ": " + reason}[reason != ""])
 		r.emitEnd(jr)
 		return jr
+	}
+	if why := r.stopReason(); why != "" {
+		return fin("cancelled", why)
 	}
 	vars := r.baseVars(job, combo)
 	ec := &ExprContext{Vars: vars, JobStatus: needStatus, Workdir: r.o.Workdir}
@@ -596,7 +635,6 @@ func (r *runState) runInstance(ctx context.Context, job *Job, combo map[string]a
 		return fin("failure", "runs-on: "+err.Error())
 	}
 	runsOn = strings.TrimSpace(runsOn)
-	ov := r.o.Config.Override(r.file, job.ID)
 	if ov.Skip != "" {
 		return fin("not_run_locally", ov.Skip)
 	}
@@ -610,6 +648,7 @@ func (r *runState) runInstance(ctx context.Context, job *Job, combo map[string]a
 	select {
 	case r.sem <- struct{}{}:
 		defer func() { <-r.sem }()
+		admit()
 	case <-ctx.Done():
 		return fin("cancelled", "cancelled before it started")
 	}
@@ -628,10 +667,50 @@ func (r *runState) runInstance(ctx context.Context, job *Job, combo map[string]a
 	r.emit(RunEvent{Kind: EventJobStart, Key: key, JobID: job.ID, Label: label, Start: r.now()})
 	jr.Ran = r.now()
 	in.run(ctx)
+	if why := r.stopReason(); why != "" && ctx.Err() != nil {
+		jr.Status, jr.Reason = "cancelled", why
+	}
 	jr.End = r.now()
+	r.finalInstance(job, jr, ov)
 	r.logf("[%s] job %s (%s)", key, jr.Status, fmtDur(jr.End.Sub(jr.Start)))
 	r.emitEnd(jr)
 	return jr
+}
+
+// Record the first final failure before releasing its slot. For a matrix job,
+// runJob waits for its complete aggregate before stopping other jobs.
+func (r *runState) finalInstance(job *Job, jr *JobResult, ov JobOverride) {
+	if jr.Status != "failure" || jr.coe || ov.Advisory != "" {
+		return
+	}
+	r.stopMu.Lock()
+	if r.failure == "" {
+		r.failure = failureReason(&RunResult{Jobs: []*JobResult{jr}})
+	}
+	r.stopMu.Unlock()
+	if ov.FailFast != "" && len(r.comboList(job)) == 1 {
+		r.stopRun(job.ID)
+	}
+}
+
+func (r *runState) stopRun(id string) {
+	r.stopMu.Lock()
+	defer r.stopMu.Unlock()
+	if r.stoppedBy == "" {
+		r.stoppedBy = id
+		if r.cancel != nil {
+			r.cancel()
+		}
+	}
+}
+
+func (r *runState) stopReason() string {
+	r.stopMu.Lock()
+	defer r.stopMu.Unlock()
+	if r.stoppedBy == "" {
+		return ""
+	}
+	return "not run: stopped because " + r.stoppedBy + " failed"
 }
 
 // ---------------------------------------------------------------- one job instance
@@ -1015,10 +1094,13 @@ func (in *instance) step(ctx context.Context, n int, st *Step) {
 		}
 	}
 	if sr.Err != "" {
-		// keep the reason in the log file too
-		if f, err := os.OpenFile(sr.LogFile, os.O_APPEND|os.O_WRONLY, 0o600); err == nil {
-			_, _ = fmt.Fprintln(f, "[ci] "+sr.Err)
-			_ = f.Close()
+		// Preserve the command's actionable final line. For an empty log, retain
+		// the runner error (it is also recorded in StepResult.Err).
+		if info, err := os.Stat(sr.LogFile); err == nil && info.Size() == 0 {
+			if f, err := os.OpenFile(sr.LogFile, os.O_APPEND|os.O_WRONLY, 0o600); err == nil {
+				_, _ = fmt.Fprintln(f, "[ci] "+sr.Err)
+				_ = f.Close()
+			}
 		}
 	}
 	finish()
@@ -1157,6 +1239,13 @@ func (in *instance) runScript(ctx context.Context, st *Step, ec *ExprContext, n 
 	if st, err := os.Stat(dir); err != nil || !st.IsDir() {
 		return fmt.Errorf("working-directory %s does not exist", dir)
 	}
+	in.addDesktopExclusiveEnv(st, shell, env)
+	if ds, ok := r.o.Config.Override(r.file, in.job.ID).StepDocker[st.Name]; ok {
+		if shell != "bash" && shell != "sh" {
+			return fmt.Errorf("step-docker: a %s step cannot run in a Linux container", shell)
+		}
+		return in.runScriptInDocker(ctx, ds, script, dir, env, n, lw)
+	}
 	sc, err := writeScript(shell, script, in.tmpDir, fmt.Sprintf("step-%02d", n))
 	if err != nil {
 		return err
@@ -1181,6 +1270,45 @@ func (in *instance) runScript(ctx context.Context, st *Step, ec *ExprContext, n 
 		return werr
 	}
 	return nil
+}
+
+func (in *instance) addDesktopExclusiveEnv(st *Step, shell string, env *envList) {
+	key := in.r.o.ExclusiveCommandEnv
+	if key == "" {
+		return
+	}
+	if _, docker := in.r.o.Config.Override(in.r.file, in.job.ID).StepDocker[st.Name]; docker {
+		items := env.items[:0]
+		for _, kv := range env.items {
+			k, _, _ := splitKV(kv)
+			if !sameKey(k, key) {
+				items = append(items, kv)
+			}
+		}
+		env.items = items
+		return
+	}
+	if len(in.r.o.EngineCommand) > 0 {
+		env.set(key, desktopExclusiveCommand(in.r.o.EngineCommand, in.r.o.LockDir, shell))
+	}
+}
+
+// The consumer reads shell words without expansion. Single quotes preserve Windows paths,
+// spaces and dollar signs in Git Bash; PowerShell's literal quote escape is different.
+func desktopExclusiveCommand(engine []string, lockDir, shell string) string {
+	args := append(append([]string{}, engine...), "exclusive", "desktop-first-instance")
+	if lockDir != "" {
+		args = append(args, "--state", filepath.Dir(lockDir))
+	}
+	args = append(args, "--")
+	for i, arg := range args {
+		if shell == "pwsh" || shell == "powershell" {
+			args[i] = "'" + strings.ReplaceAll(arg, "'", "''") + "'"
+		} else {
+			args[i] = "'" + strings.ReplaceAll(arg, "'", "'\"'\"'") + "'"
+		}
+	}
+	return strings.Join(args, " ")
 }
 
 func firstNonEmpty(ss ...string) string {

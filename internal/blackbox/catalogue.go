@@ -45,12 +45,12 @@ type CollectorInfo struct {
 }
 
 var catalogue = []CollectorInfo{
-	{ID: "redis.info", Kind: KindCommand, Title: "Redis on this PC: figures, slow commands, latency, clients", Group: "redis", Load: LoadLight, Needs: "read-only access to Redis on this PC (a password, if it has one)"},
+	{ID: "redis.info", Kind: KindCommand, Title: "Redis on this machine: figures, slow commands, latency, clients", Group: "redis", Load: LoadLight, Needs: "read-only access to Redis on this machine (a password, if it has one)"},
 	// mongo.status is the core group "mongo" (status, cache, replica set). mongo.ops is the optional group "mongoOps",
 	// which also reads mongo.slow (one group, one catalogue entry, so mongo.slow names no Group).
-	{ID: "mongo.status", Kind: KindCommand, Title: "MongoDB on this PC: connections, operations, memory, queues", Group: "mongo", Load: LoadLight, Needs: "read-only access to MongoDB on this PC (a user and password, if it has them)"},
-	{ID: "mongo.ops", Kind: KindCommand, Title: "MongoDB on this PC: operations running now", Group: "mongoOps", Load: LoadLight, Needs: "read-only access to MongoDB on this PC"},
-	{ID: "mongo.slow", Kind: KindCommand, Title: "MongoDB on this PC: how many slow operations its own profiler saw", Load: LoadLight, Needs: "read-only access to MongoDB on this PC, with profiling already on"},
+	{ID: "mongo.status", Kind: KindCommand, Title: "MongoDB on this machine: connections, operations, memory, queues", Group: "mongo", Load: LoadLight, Needs: "read-only access to MongoDB on this machine (a user and password, if it has them)"},
+	{ID: "mongo.ops", Kind: KindCommand, Title: "MongoDB on this machine: operations running now", Group: "mongoOps", Load: LoadLight, Needs: "read-only access to MongoDB on this machine"},
+	{ID: "mongo.slow", Kind: KindCommand, Title: "MongoDB on this machine: how many slow operations its own profiler saw", Load: LoadLight, Needs: "read-only access to MongoDB on this machine, with profiling already on"},
 	{ID: "host.facts", Kind: KindCommand, Title: "Server facts: versions, services, certificate dates", Group: "facts", Load: LoadLight, DefaultEverySec: 3600},
 	{ID: "paths.files", Kind: KindPath, Title: "Where the logs and settings files are", Group: "paths", Load: LoadLight, DefaultEverySec: 3600},
 	{ID: "counters.extra", Kind: KindCounter, Title: "Extra Windows counters you add", Group: "extraCounters", Load: LoadLight},
@@ -64,6 +64,7 @@ var catalogue = []CollectorInfo{
 	{ID: "proc.io", Kind: KindCounter, Title: "Disk and memory use of watched programs", Group: "procIO", Load: LoadLight},
 	{ID: "web.http", Kind: KindCounter, Title: "HTTP request queues", Group: "http", Load: LoadLight},
 	{ID: "web.iis", Kind: KindCounter, Title: "IIS sites and app pools", Group: "iis", Load: LoadLight},
+	{ID: "web.iislog", Kind: KindFile, Title: "IIS request logs: requests, errors and slow requests per site (numbers only)", Group: "iisLog", Load: LoadLight, Needs: "read access to the IIS log folders (daily W3C logs with logging on)"},
 	{ID: "web.aspnet", Kind: KindCounter, Title: "ASP.NET requests and restarts", Group: "aspnet", Load: LoadLight},
 	{ID: "web.clr", Kind: KindCounter, Title: ".NET memory and threads", Group: "clr", Load: LoadLight},
 	{ID: "sql.host", Kind: KindCounter, Title: "SQL Server counters in Windows", Group: "sqlHost", Load: LoadLight},

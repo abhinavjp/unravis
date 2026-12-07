@@ -1,4 +1,4 @@
-import type { SqlAccessReport, SavedSqlConnection, SqlConnectionInput, SqlTestRequest, SqlTestResult,Analysis,Breakdown, BreakdownDim, ConnectionInput, ConnectionTestResult, CoverageRefused, CoverageReport, Info, Page, Payload, Query, RecentConnection, RecordDetail, RememberConnectionInput, Source, SourceInput, PatternInput, PatternReport, EndpointDaily, Hypothesis, HypothesisInput, ExportPreviewInput, ExportPreview, ExportFile, VersionInfo, UpdateCheckReply } from './types';
+import type { SqlAccessReport, SavedSqlConnection, SavedRedisConnection, RedisConnectionInput, SqlConnectionInput, SqlTestRequest, SqlTestResult,Analysis,Breakdown, BreakdownDim, ConnectionInput, ConnectionTestResult, CoverageRefused, CoverageReport, Info, Page, Payload, Query, RecentConnection, RecordDetail, RememberConnectionInput, Source, SourceInput, PatternInput, PatternReport, EndpointDaily, Hypothesis, HypothesisInput, ExportPreviewInput, ExportPreview, ExportFile, VersionInfo, UpdateCheckReply, CheckConnectionRequest, CheckConnectionAnswer } from './types';
 import { signalIfAppLocked } from './lockSignal';
 import { configureClientLog, dropClientLog, reportAction, reportError } from './clientLog';
 import { noticeKeeperRefusal, type KeeperStatus } from './keeper';
@@ -203,6 +203,21 @@ const json = (value: unknown): RequestInit => ({ method: 'POST', body: JSON.stri
 /** Where the support log file is, how big it is, and when its newest entry was written. */
 export interface LogsInfo { path: string; dir: string; size: number; newest: string }
 
+/** The answer for "too many checks": the app sends it as a 429 with the same fixed sentence. The request layer turns every non-2xx into an error, so it is rebuilt here. */
+const TOO_MANY_CHECKS: Omit<CheckConnectionAnswer, 'kind'> = {
+  ok: false, reasonCode: 'too_many', plain: 'Too many checks in the last minute. Nothing was sent to the server.', nextStep: { label: 'Wait a minute, then try again', action: 'retry' }, tookMs: 0
+};
+
+/** Checks one database connection. Read-only on the server. A 429 comes back as the "too many checks" answer; any other failure is thrown. */
+async function checkConnection(body: CheckConnectionRequest, signal?: AbortSignal): Promise<CheckConnectionAnswer> {
+  try {
+    return await request<CheckConnectionAnswer>('/blackbox/check-connection', json(body), signal, 20000);
+  } catch (cause) {
+    if (cause instanceof ApiError && cause.status === 429) return { ...TOO_MANY_CHECKS, kind: body.kind };
+    throw cause;
+  }
+}
+
 export const api = {
   info: () => request<Info>('/info'),
   version: () => request<VersionInfo>('/version'),
@@ -258,7 +273,12 @@ export const api = {
   saveSqlConnection: (input: SqlConnectionInput) => request<SavedSqlConnection>('/sql-connections', json(input)),
   testSqlConnection: (input: SqlTestRequest, signal?: AbortSignal) => request<SqlTestResult>('/sql-connections/test', json(input), signal),
   checkSqlAccess: (input: SqlTestRequest, signal?: AbortSignal) => request<SqlAccessReport>('/sql-connections/access', json(input), signal),
+  /** Check connection: one read-only check of a SQL Server, Redis or MongoDB the Blackbox uses. Nothing is saved; a typed password is used once. */
+  checkConnection,
   forgetSqlConnection: (id: string) => request<void>('/sql-connections/' + encodeURIComponent(id), { method: 'DELETE' }),
+  redisConnections: () => request<SavedRedisConnection[]>('/redis-connections'),
+  saveRedisConnection: (input: RedisConnectionInput) => request<SavedRedisConnection>('/redis-connections', json(input)),
+  forgetRedisConnection: (id: string) => request<void>('/redis-connections/' + encodeURIComponent(id), { method: 'DELETE' }),
   /** The key keeper (P14): whether it runs and what still waits to be moved. preview is answered only in the demo. */
   keeperStatus: (preview = '') => request<KeeperStatus>('/keeper/status' + (preview ? '?preview=' + encodeURIComponent(preview) : '')),
   keeperMigrate: () => request<KeeperStatus>('/keeper/migrate', json({})),

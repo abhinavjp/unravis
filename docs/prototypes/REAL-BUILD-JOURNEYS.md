@@ -34,6 +34,7 @@ Click paths are written from the header drawers (Patterns, Ledger, Export, Add f
 | 14 | "The AI gave me a reference code for a record. Open that record." | Home > More > AI access > Open evidence > paste | The source and record the code stands for, opened | NOT REACHED: BL-349 (REACH-11). Only the server route exists |
 | 15 | "Has anyone changed the remote-server access log?" | Home > More > Servers > Audit log > Check | "Intact" or "broken at entry N", in words | NOT REACHED: BL-834 (REACH-12). Only the server route exists |
 | 16 | "What settings were changed on that remote Blackbox, and when?" | Home > More > Blackbox > (the remote Blackbox) > Settings changes | A list of changes with who and when | NOT REACHED: BL-698 (REACH-13). Only the server route exists |
+| 17 | "Set up SQL for the first time on this PC and choose what to collect." Also: "Change the SQL connection and see what is collected." | Home > More > Blackbox > Open status > SQL > Set up > Save > (collector choice opens by itself) > Done. At most 5 clicks after opening SQL; zero returns to the card list | The SQL card showing what is recorded now, the choice made without leaving the flow | Prototype only (BBCK-10); count the clicks on the real build and write them in the result row |
 
 Journeys 1, 14, 15 and 16 are the four gaps in `docs/ui/BACKEND-ONLY.md`. They are listed on purpose: a build that is "done" must either reach them or say so.
 

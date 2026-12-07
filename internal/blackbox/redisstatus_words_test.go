@@ -102,11 +102,11 @@ func TestRedisAclScriptMatchesAllowlist(t *testing.T) {
 		t.Fatalf("script: %q", script)
 	}
 	fields := strings.Fields(create)
-	if len(fields) < 6 || fields[2] != RedisAclUser || fields[3] != "on" || fields[5] != "-@all" {
+	if len(fields) < 7 || fields[2] != RedisAclUser || fields[3] != "reset" || fields[4] != "on" || fields[6] != "-@all" {
 		t.Fatalf("create line: %q", create)
 	}
 	var rules []string
-	for _, f := range fields[4:] {
+	for _, f := range fields[5:] {
 		switch {
 		case f == "-@all" || f == ">PASTE_A_PASSWORD":
 		case strings.HasPrefix(f, "+"):

@@ -23,9 +23,12 @@ var (
 )
 
 type Store struct {
-	mu        sync.RWMutex
-	addMu     sync.Mutex
-	sources   map[string]*profile
+	mu      sync.RWMutex
+	addMu   sync.Mutex
+	sources map[string]*profile
+	// retired remembers, for this store's lifetime, the identity of every source that was removed, by its id. A chosen name
+	// (audit.SourceInput.ID) can then be reused only for the same source, never for a different one. Guarded by mu.
+	retired   map[string]string
 	clients   map[string]*sharedClient
 	newClient clientFactory
 	global    chan struct{}
@@ -65,6 +68,7 @@ func New(opts ...Option) *Store {
 func newStore(factory clientFactory) *Store {
 	return &Store{
 		sources:   make(map[string]*profile),
+		retired:   make(map[string]string),
 		clients:   make(map[string]*sharedClient),
 		newClient: factory,
 		global:    make(chan struct{}, 4),

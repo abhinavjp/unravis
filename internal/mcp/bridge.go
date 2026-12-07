@@ -59,6 +59,12 @@ type Bridge struct {
 	// bridge made by newBridge has its own; NewLocal bridges (a Code Mode run builds a new one each time) share one per process so a
 	// script cannot get a fresh limit by starting another run.
 	bb *bbState
+	// srv is the Servers tools' limit state (servers.go), shared per process for NewLocal bridges like bb.
+	srv *srvLimit
+	// cs is the Cases tools' limit state (cases.go), shared per process for NewLocal bridges like bb and srv.
+	cs *csLimit
+	// op is the ops reader tools' limit state (ops.go), shared per process for NewLocal bridges like cs.
+	op *opLimit
 	// proven is set by New: the client's transport runs the session proof on
 	// each connection, with the token passed through the request context.
 	proven bool
@@ -256,7 +262,7 @@ func checkSessionProcess(path string, record sessionRecord) error {
 }
 
 func newBridge(locate locator, client *http.Client, opts ...Option) *Bridge {
-	b := &Bridge{locate: locate, client: client, now: time.Now, bb: &bbState{}}
+	b := &Bridge{locate: locate, client: client, now: time.Now, bb: &bbState{}, srv: &srvLimit{}, cs: &csLimit{}, op: &opLimit{}}
 	for _, opt := range opts {
 		opt(b)
 	}
@@ -411,6 +417,12 @@ func (b *Bridge) request(ctx context.Context, path string, input, output any) er
 // send is the one place that talks to the dashboard: the proven connection, the token, the retry after a restart and the fixed error
 // texts. Its callers (request, bbRequest) have already decided that the method and path are allowed.
 func (b *Bridge) send(ctx context.Context, method, path string, payload []byte, output any) error {
+	return b.sendWith(ctx, method, path, payload, output, nil)
+}
+
+// sendWith is send with one hook: a route that answers a failure in a shape of its own (the Servers routes answer a reason) gets to turn
+// that answer into a fixed error. fail returns nil to leave the answer to the status switch below. It is never given a 200.
+func (b *Bridge) sendWith(ctx context.Context, method, path string, payload []byte, output any, fail func(status int, body []byte) error) error {
 	for attempt := 0; attempt < 2; attempt++ {
 		base, token, err := b.session()
 		if err != nil {
@@ -455,6 +467,11 @@ func (b *Bridge) send(ctx context.Context, method, path string, payload []byte, 
 			continue
 		}
 		if res.StatusCode != http.StatusOK {
+			if fail != nil {
+				if ferr := fail(res.StatusCode, data); ferr != nil {
+					return ferr
+				}
+			}
 			// Never reflect arbitrary upstream text, URLs, credentials or driver errors.
 			switch res.StatusCode {
 			case 401:
