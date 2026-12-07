@@ -1,4 +1,5 @@
-﻿import type { Locator } from '@playwright/test';
+// BBMX-1: see ../support/bb-click-matrix-lib.ts for the matrix contract and run options.
+import type { Locator } from '@playwright/test';
 import { test, expect, type Page } from '../support/fixtures';
 import { openStatus, recorderMore, statusClose, statusDialog, thisPcOf } from '../support/bbStatus';
 import {
