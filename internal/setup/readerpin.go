@@ -147,7 +147,8 @@ func (p *Plan) readerPin(ctx context.Context, t *Txn) error {
 	}
 	if p.r.Sys.ReadPin != nil {
 		if err := confirmReaderPin(p.r.Sys.ReadPin, want); err != nil {
-			p.note(t, "The AI reader record was written but does not check out when read back (%s). The AI reader will be refused.", plainError(err))
+			_ = p.removeReaderPin(t) // a record that does not read back as written is not left in place
+			p.note(t, "The AI reader record was written but does not check out when read back (%s), so it was removed. The AI reader will be refused until setup is run again.", plainError(err))
 			return nil
 		}
 	}

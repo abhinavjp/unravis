@@ -310,6 +310,11 @@ func TestReaderPinFailuresAreReportedAndDoNotBreakTheInstall(t *testing.T) {
 			if !exists(NewLayout(o, e.dirs).AppExe) {
 				t.Fatal("the app was not installed")
 			}
+			if strings.Contains(c.name, "read back") || strings.Contains(c.name, "reads back") {
+				if got := pinValuesPresent(e); len(got) != 0 {
+					t.Fatalf("a record that does not read back as written was left in place: %v", got)
+				}
+			}
 		})
 	}
 }
