@@ -182,6 +182,66 @@ func TestParseSupportedKeys(t *testing.T) {
 	}
 }
 
+func TestParseTimeoutExpression(t *testing.T) {
+	cases := []struct {
+		name, expr string
+		want       int
+		supported  bool
+	}{
+		{"nightly", "${{ inputs.max_failures == '0' && 60 || 14 }}", 14, true},
+		{"other input and values", "${{ inputs.mode == 'triage' && 90 || 7 }}", 7, true},
+		{"compact", "${{inputs.mode=='triage'&&60||14}}", 14, true},
+		{"other expression", "${{ inputs.timeout }}", 0, false},
+		{"noninteger branch", "${{ inputs.max_failures == '0' && x || 14 }}", 0, false},
+		{"missing fallback", "${{ inputs.max_failures == '0' && 60 || }}", 0, false},
+		{"other context", "${{ github.event.max_failures == '0' && 60 || 14 }}", 0, false},
+		{"noninteger fallback", "${{ inputs.max_failures == '0' && 60 || x }}", 0, false},
+		{"overflow branch", "${{ inputs.max_failures == '0' && 999999999999999999999 || 14 }}", 0, false},
+		{"overflow fallback", "${{ inputs.max_failures == '0' && 60 || 999999999999999999999 }}", 0, false},
+		{"prefix", "prefix ${{ inputs.max_failures == '0' && 60 || 14 }}", 0, false},
+		{"suffix", "${{ inputs.max_failures == '0' && 60 || 14 }} suffix", 0, false},
+		{"extra expression", "${{ inputs.max_failures == '0' && 60 || 14 }}${{ inputs.timeout }}", 0, false},
+	}
+	for _, field := range []string{"job", "step", "max-parallel"} {
+		for _, tc := range cases {
+			t.Run(field+"/"+tc.name, func(t *testing.T) {
+				src := "on: push\njobs:\n  e2e:\n    runs-on: x\n"
+				switch field {
+				case "job":
+					src += "    timeout-minutes: " + tc.expr + "\n    steps:\n      - run: x\n"
+				case "step":
+					src += "    steps:\n      - run: x\n        timeout-minutes: " + tc.expr + "\n"
+				case "max-parallel":
+					src += "    strategy:\n      max-parallel: " + tc.expr + "\n      matrix:\n        n: [1]\n    steps:\n      - run: x\n"
+				}
+				w, uns, err := ParseWorkflow("timeout.yml", []byte(src))
+				if err != nil {
+					t.Fatal(err)
+				}
+				ctx, line := "job e2e.timeout-minutes", 5
+				got := w.Jobs[0].TimeoutMinutes
+				if field == "step" {
+					ctx, line = "step timeout-minutes", 7
+					got = w.Jobs[0].Steps[0].TimeoutMinutes
+				} else if field == "max-parallel" {
+					ctx, line = "max-parallel", 6
+					got = w.Jobs[0].Strategy.MaxParallel
+				}
+				if tc.supported && field != "max-parallel" {
+					if len(uns) != 0 || got != tc.want {
+						t.Fatalf("value = %d, unsupported = %v; want %d and no unsupported", got, uns, tc.want)
+					}
+				} else {
+					want := []Unsupported{{Thing: "expression in " + ctx, File: "timeout.yml", Line: line}}
+					if got != 0 || !reflect.DeepEqual(uns, want) {
+						t.Fatalf("value = %d, unsupported = %v; want 0 and %v", got, uns, want)
+					}
+				}
+			})
+		}
+	}
+}
+
 func TestStrategyDefaultFailFast(t *testing.T) {
 	src := "on: push\njobs:\n  a:\n    runs-on: x\n    strategy:\n      matrix:\n        n: [1]\n    steps:\n      - run: x\n"
 	w, uns, err := ParseWorkflow("a.yml", []byte(src))
