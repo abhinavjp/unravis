@@ -15,6 +15,8 @@ const (
 	// classAudit counts reads of an audit source the keeper hosts (P14b): one page of Unravis asks several at once, each bounded by
 	// the audit repository's own scan budgets.
 	classAudit = "audit"
+	// classOpsRead counts the live reads of the one-shot ops reader (OPS-R4b): few, slow, and capped to one running and one waiting.
+	classOpsRead = "opsread"
 	// classBad counts requests the keeper will not run (not understood, another version, an unknown operation): Unravis never sends
 	// them, so a few a minute is plenty, and the limit keeps a loop of them from filling the audit log.
 	classBad = "bad"
@@ -22,12 +24,13 @@ const (
 
 // DefaultLimits is calls per caller per window, by class.
 var DefaultLimits = map[string]int{
-	classRead:  600,
-	classWrite: 60,
-	classReach: 30,
-	classBlob:  3000,
-	classAudit: 600,
-	classBad:   30,
+	classRead:    600,
+	classWrite:   60,
+	classReach:   30,
+	classBlob:    3000,
+	classAudit:   600,
+	classOpsRead: 12,
+	classBad:     30,
 }
 
 // DefaultWindow is the sliding window of the rate limit.
