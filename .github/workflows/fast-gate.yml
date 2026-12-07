@@ -49,7 +49,7 @@ jobs:
   # Each Go job works out the scope itself (a few seconds): `needs` outputs would tie them together for nothing.
   go:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 5
     steps:
       # Third-party actions are pinned to a full commit SHA (see ci.yml for how to update one).
       - name: Check out the code
@@ -190,7 +190,7 @@ jobs:
     # Nothing to do on a push (the `go` job warms the cache there).
     if: ${{ github.event_name != 'push' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 8
     strategy:
       fail-fast: false
       matrix:
@@ -265,7 +265,7 @@ jobs:
           packages="$(tr '\n' ' ' < "$RUNNER_TEMP/mine.txt")"
           # shellcheck disable=SC2086
           printf '%s\n' "$packages" > "$RUNNER_TEMP/test-packages.txt"
-          node tools/ci/go-test-run.mjs --packages-file "$RUNNER_TEMP/test-packages.txt" --desktop-packages tools/ci/desktop-packages.json -- -count=1 -timeout 10m -coverprofile=go.cover -skip '^TestRunHost(KeepsRecordingWhenThePortIsBusyAndTakesItLater|StopWhileWaitingForAPortReturns)$' -json > go-test.json
+          node tools/ci/go-test-run.mjs --packages-file "$RUNNER_TEMP/test-packages.txt" --desktop-packages tools/ci/desktop-packages.json -- -count=1 -timeout 8m -coverprofile=go.cover -skip '^TestRunHost(KeepsRecordingWhenThePortIsBusyAndTakesItLater|StopWhileWaitingForAPortReturns)$' -json > go-test.json
           code=$?
           echo "go test exit code: $code"
           if [ ! -s go-test.json ]; then echo "go test produced no JSON"; exit 1; fi
@@ -293,7 +293,7 @@ jobs:
     if: ${{ github.event_name != 'push' && !cancelled() }}
     needs: [go-tests]
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 3
     steps:
       - name: Check out the code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -334,7 +334,7 @@ jobs:
   ci-tools:
     # The self-tests of the CI tools and the action-pin check: Node only, so they run beside the Go jobs and not in front of them.
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 5
     steps:
       - name: Check out the code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -398,6 +398,7 @@ jobs:
           node tools/ci/test-windows-risk.mjs
           node tools/ci/test-no-real-dialogs.mjs
           node tools/ci/test-ci-gating.mjs
+          node tools/ci/test-job-timeouts.mjs
           node tools/ci/test-fast-gate-jobs.mjs
           node tools/ci/test-shard.mjs
           node tools/ci/test-desktop-packages.mjs
@@ -473,7 +474,7 @@ jobs:
 
   web:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 5
     steps:
       - name: Check out the code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -561,7 +562,7 @@ jobs:
     # Advisory (not part of `build`), like the lint step of linux-gates in ci.yml. Only code the pull request adds is judged.
     if: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 5
     steps:
       - name: Check out the code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -648,7 +649,7 @@ jobs:
     needs: [go, ci-tools, go-tests, web]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 2
     steps:
       - name: Everything the fast gate runs passed
         env:

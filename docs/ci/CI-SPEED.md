@@ -18,6 +18,23 @@ Goal: cut the wall-clock of Unravis CI without lowering any gate. No test is ski
 
 ## Changes
 
+### Job timeout budgets (Packet N2, 7 Dec 2026)
+
+Limits use the 3–7 Dec measurements (100 latest runs per workflow) and allow headroom above healthy jobs. Every limit is at job level, including each matrix leg.
+
+| Workflow | Job limits (minutes) |
+|---|---|
+| `ci.yml` | `changes` 3; `web` 8; `go-tests` 12; `package` 12; `package-checks` 8; `build` 3; `desktop-sidecar` 8; `linux-lint` 6; `linux-tests` 10; `linux-gates` 2; `go-race` 12; `powershell-syntax` 6 |
+| `fast-gate.yml` | `go` 5; `go-tests` 8; `go-cover` 3; `ci-tools` 5; `web` 5; `lint` 5; `fast-build` 2 |
+| `ui-audit.yml` | `shard` 12; `csp` 8; `merge` 5 |
+| `nightly-e2e.yml` | `e2e` 14; `verdict` 3 |
+
+A job over its limit is a hang or a regression. Raise a limit only with a measured number in the same change, updating the ceiling in `tools/ci/test-job-timeouts.mjs`. This guard reads every workflow and enforces these four workflows' job budgets and Go test timeouts of at most 10 minutes; fixtures reject missing and 45-minute job limits.
+
+The Go shard commands use `-timeout 8m`, per test binary rather than per shard. The largest package in `go-shard-weights.json` is `internal/localci` at **189.714 seconds**, below 480 seconds. Go's own timer can print a goroutine dump before the full CI job limit; fast-gate's 8-minute total includes setup, so its job timer can fire first. Prepush already uses 10 minutes and discovers `test-*.mjs` automatically. The guard runs in fast-gate's always-run tool checks and full CI's `changes` job, including notes-only runs.
+
+Healthy runs should take the same time. A stalled full CI job now holds a runner for at most 12 minutes instead of 30–40; UI audit shards stop at 12 instead of 45 and nightly e2e shards at 14 instead of 45. Go's hung-binary timeout drops from 25 to 8 minutes in full CI (17 minutes sooner). Actual cancellation timing, dumps and runner release must be checked on GitHub.
+
 1. **`go-race` in 4 shards.** `ci.yml` job `go-race` is a matrix of 4. Each shard takes its packages from `tools/ci/shard-go-packages.mjs` with `tools/ci/go-race-shard-weights.json` (seconds per package under `-race` on a 4-core runner; packages not listed count as 2). Kept as before: the `--check` guard (every package in exactly one shard, an empty shard fails), the same `-skip`, `-timeout`, the data-race grep and the baseline comparison (`baseline-go-tests.txt` + `baseline-go-race.txt`) per shard, and the JSON artifact on failure (`go-race-json-shardN`). New: a race build cache (restore always, save on develop and master pushes only, key = OS, shard, `go.sum`, week and Go version). `build` still needs `go-race`, and a matrix job is only `success` when all four shards are, so any failed, cancelled or skipped shard fails `build`.
 2. **`go-tests` in 4 shards**, weights refreshed from the green develop run 46881523578 (the old file was missing `internal/localci` at 178 s). The step names in `.github/local-ci.yml` follow the rename ("of 4").
 3. The self-test `node tools/ci/test-shard.mjs` now also checks that both weights files are well formed and balanced, that every `--of N` in `ci.yml` equals the size of its matrix, and that `local-ci.yml` names the shard step the workflow has.
