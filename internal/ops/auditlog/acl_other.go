@@ -10,7 +10,6 @@ import (
 // ensureDir makes the folder (mode 0700) when it is not there, and refuses a leaf that is a link or not a folder. The product targets
 // Windows; this keeps the package whole elsewhere.
 func ensureDir(dir string) error {
-	// Clean is the path sanitiser gosec's taint analysis recognises; the folder is the fixed audit folder of this reader.
 	dir = filepath.Clean(dir)
 	if err := os.MkdirAll(filepath.Dir(dir), 0o700); err != nil {
 		return err
