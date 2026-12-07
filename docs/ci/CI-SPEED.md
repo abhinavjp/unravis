@@ -18,6 +18,8 @@ Goal: cut the wall-clock of Unravis CI without lowering any gate. No test is ski
 
 ## Changes
 
+Packet P adds a deterministic syntax-only TypeScript guard and mutant self-test for all e2e, UI audit and screenshot scripts in both web jobs (a few seconds expected plus the existing web install cost on previously scoped-out fast-gate runs, to be measured on GitHub), with fast-gate's web install now unconditional so e2e-only changes are checked too.
+
 ### Job timeout budgets (Packet N2, 7 Dec 2026)
 
 Limits use the 3–7 Dec measurements (100 latest runs per workflow) and allow headroom above healthy jobs. Every limit is at job level, including each matrix leg.
