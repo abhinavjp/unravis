@@ -301,6 +301,25 @@ func TestOpsRowsKeepOnlyListedFields(t *testing.T) {
 	}
 }
 
+// Breakdown and coverage rows have their own shape: the request-row allow-list must not empty them.
+func TestOpsProjectKeepsBreakdownAndCoverageRows(t *testing.T) {
+	raw, err := opsProject(audit.Breakdown{Dim: "statusCode", Rows: []audit.BreakdownRow{{Value: "200", Count: 7, Count4xx: 1}}, Total: 7})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), `"value":"200"`) || !strings.Contains(string(raw), `"count":7`) {
+		t.Errorf("breakdown rows were emptied: %s", raw)
+	}
+	g := map[string]any{"rows": []any{map[string]any{"kind": "sync", "day": "2026-12-01", "docs": 5.0, "userIp": "10.0.0.1"}}}
+	b, _ := json.Marshal(g)
+	var back any
+	_ = json.Unmarshal(b, &back)
+	out, _ := json.Marshal(opsScrub(back, false))
+	if !strings.Contains(string(out), `"day":"2026-12-01"`) || strings.Contains(string(out), "10.0.0.1") {
+		t.Errorf("coverage-shaped rows: %s", out)
+	}
+}
+
 func TestOpsReadAnswerCapIsEnforced(t *testing.T) {
 	h := opsHarness(t, true)
 	rec := markLink(t, h, "analyze")
@@ -414,8 +433,9 @@ func TestOpsReadRefusalReasonIsInTheLogOnly(t *testing.T) {
 	if strings.Contains(h.wire.String(), "is not marked") {
 		t.Fatal("the reason reached the caller")
 	}
-	if n := opsLogLines(log, "refused"); n != 1 {
-		t.Fatalf("five refusals in a row must fold into one line, got %d", n)
+	// Every ops read carries a request id, so each refusal is its own line (the rate limit keeps them to 12 a minute).
+	if n := opsLogLines(log, "refused"); n != 5 {
+		t.Fatalf("five refusals with request ids must be five lines, got %d", n)
 	}
 }
 
@@ -458,5 +478,17 @@ func TestAuditLogKeepsALongRequestIDAndStripsInvisibleCharacters(t *testing.T) {
 		if strings.Contains(out, bad) {
 			t.Errorf("invisible character %q reached the log: %s", bad, out)
 		}
+	}
+}
+
+// A refusal that carries a request id is written line by line (the reader's log is matched against it); one without folds.
+func TestOpsReadRefusalWithARequestIDIsNotFolded(t *testing.T) {
+	var buf strings.Builder
+	l := NewAuditWriter(&buf)
+	for i := 0; i < 3; i++ {
+		l.Write(AuditEntry{SID: systemSID, PID: 4, Op: OpOpsRead, Outcome: CodeRefused, ReqID: "req-abcdef12", Reason: "not marked"})
+	}
+	if n := strings.Count(buf.String(), `"reqId":"req-abcdef12"`); n != 3 {
+		t.Fatalf("refusals with a request id: want 3 lines, got %d: %s", n, buf.String())
 	}
 }

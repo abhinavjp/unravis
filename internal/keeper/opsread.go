@@ -341,7 +341,7 @@ func opsRows(list []any) []any {
 		row := map[string]any{}
 		for k, v := range m {
 			if opsRowKeys[strings.ToLower(k)] {
-				row[k] = opsScrub(v)
+				row[k] = opsScrub(v, false)
 			}
 		}
 		out = append(out, row)
@@ -349,7 +349,7 @@ func opsRows(list []any) []any {
 	return out
 }
 
-// opsProject marshals an answer and removes what the reader may not see: the dropped keys at any depth, and every field of a request row that is not on opsRowKeys.
+// opsProject marshals an answer and removes what the reader may not see: the dropped keys at any depth, and, in a page of request rows, every field that is not on opsRowKeys.
 func opsProject(v any) ([]byte, error) {
 	raw, err := json.Marshal(v)
 	if err != nil {
@@ -359,10 +359,13 @@ func opsProject(v any) ([]byte, error) {
 	if err := json.Unmarshal(raw, &g); err != nil {
 		return nil, err
 	}
-	return json.Marshal(opsScrub(g))
+	// Only a page of request rows is cut down to opsRowKeys; the rows of a breakdown or a coverage answer have their own, fixed shape (a
+	// dimension value and counts, a day and counts), so they pass the key filter only.
+	_, isPage := v.(audit.Page)
+	return json.Marshal(opsScrub(g, isPage))
 }
 
-func opsScrub(v any) any {
+func opsScrub(v any, pageRows bool) any {
 	switch t := v.(type) {
 	case map[string]any:
 		out := make(map[string]any, len(t))
@@ -371,19 +374,19 @@ func opsScrub(v any) any {
 			if opsDropKeys[lk] {
 				continue
 			}
-			if lk == "rows" {
+			if lk == "rows" && pageRows {
 				if list, ok := x.([]any); ok {
 					out[k] = opsRows(list)
 					continue
 				}
 			}
-			out[k] = opsScrub(x)
+			out[k] = opsScrub(x, pageRows)
 		}
 		return out
 	case []any:
 		out := make([]any, len(t))
 		for i, x := range t {
-			out[i] = opsScrub(x)
+			out[i] = opsScrub(x, pageRows)
 		}
 		return out
 	}

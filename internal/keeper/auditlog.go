@@ -41,8 +41,8 @@ func noisy(e AuditEntry) bool {
 	case CodeRateLimited, CodeBusy, CodeInvalid, CodeVersion, CodeUnknownOp:
 		return true
 	}
-	if e.Op == OpOpsRead && e.Outcome != "ok" && e.Outcome != "start" {
-		return true // a stream of refused ops reads folds like any other refusal
+	if e.Op == OpOpsRead && e.Outcome != "ok" && e.Outcome != "start" && e.ReqID == "" {
+		return true // a stream of refused ops reads folds like any other refusal; one that carries a request id is written, so the reader's log and ours match line by line
 	}
 	return e.Op == "?" || isAuditRead(e.Op)
 }
