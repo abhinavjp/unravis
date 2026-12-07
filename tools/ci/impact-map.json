@@ -489,6 +489,7 @@
    "blackbox": {
     "paths": [
      "web/src/components/Blackbox*.svelte",
+      "web/src/components/wizard/ReachableCheck.svelte",
      "web/src/components/blackboxWizard/**",
      "web/src/components/SqlLaneStatus.svelte",
      "web/src/components/Tour.svelte",
@@ -912,6 +913,18 @@
    "blackbox-status-flows.spec.ts": [
     "blackbox"
    ],
+   "blackbox-card-help.spec.ts": [
+    "blackbox"
+   ],
+   "blackbox-status-disks.spec.ts": [
+    "blackbox"
+   ],
+   "blackbox-status-text-consent.spec.ts": [
+    "blackbox"
+   ],
+   "case-wizard-redis-save.spec.ts": [
+    "case-wizard"
+   ],
    "blackbox-status-mongo.spec.ts": [
     "blackbox"
    ],
@@ -931,6 +944,12 @@
     "blackbox"
    ],
    "blackbox-status-redis.spec.ts": [
+    "blackbox"
+   ],
+   "blackbox-status-consistency.spec.ts": [
+    "blackbox"
+   ],
+   "blackbox-status-shell.spec.ts": [
     "blackbox"
    ],
    "blackbox-status-sql.spec.ts": [

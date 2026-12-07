@@ -1,13 +1,13 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import { counterState, QUERY_TEXT_SIZES, type Area, type Catalog, type CatalogItem, type Selection } from '../../lib/blackboxChecks';
+  import { counterState, lockedIds, QUERY_TEXT_SIZES, type Area, type Catalog, type CatalogItem, type Selection } from '../../lib/blackboxChecks';
   import type { PickAction, Tie } from '../../lib/blackboxPicker';
   import { CK_TEXT as T } from '../../lib/copy/blackboxChecksCopy';
 
   // The list of checks of every What to record picker (BBCK-1, BBCK-2, BBCK-6): the always-on checks locked on, the 13 Windows counters as one
   // parent tick with a mixed state, and every other check as one tick with its cost word and what it needs. It draws what it is given and reports
   // what was pressed; RecordPicker decides what that means. Nothing here waits for a hover: every word and tag is on the screen.
-  let { catalog, area, selection, held = [], tie = null, onAction, extra }: {
+  let { catalog, area, selection, held = [], tie = null, onAction, onConsent, extra }: {
     catalog: Catalog;
     area: Area;
     selection: Selection;
@@ -16,6 +16,8 @@
     /** The sentence about the box that was just ticked or unticked because of another one. */
     tie?: Tie | null;
     onAction: (action: PickAction) => void;
+    /** The person pressed Keep query text (true) or took it back (false). The screen stores it with withTextConsent and sends it as confirmQueryText. */
+    onConsent?: (given: boolean) => void;
     /** Extra content for a ticked row (the Recorder's folder and counter lists). */
     extra?: Snippet<[CatalogItem]>;
   } = $props();
@@ -64,7 +66,7 @@
 {#snippet row(item: CatalogItem)}
   {@const [first, rest] = split(item)}
   {@const locked = item.kind === 'always'}
-  {@const isHeld = held.includes(item.id)}
+  {@const isHeld = lockedIds(held).includes(item.id)}
   <div class="row" data-row={item.id}>
     {#if locked}
       <div class="head lock">
@@ -86,6 +88,17 @@
           {#each QUERY_TEXT_SIZES as size (size)}<option value={size}>{T.textChars(size)}</option>{/each}
         </select>
       </div>
+      {#if selection.textConsent}
+        <p class="tie" data-text-kept role="status">{T.textKept}</p>
+      {:else}
+        <div class="held" data-text-consent>
+          <p class="consent">{T.textConsent}</p>
+          <div class="bar">
+            <button type="button" class="link" data-text-keep onclick={() => onConsent?.(true)}>{T.textConsentKeep}</button>
+            <button type="button" class="link" data-text-cancel onclick={() => onAction({ type: 'toggle', id: 'qtext', on: false })}>{T.textConsentCancel}</button>
+          </div>
+        </div>
+      {/if}
     {/if}
     {#if extra && !locked && on(item)}{@render extra(item)}{/if}
     {@render figures(item, rest, locked || on(item))}
@@ -189,6 +202,7 @@
   .extra select { max-width: 260px; min-height: 36px; padding: 0 var(--space-2); font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--control-line); border-radius: var(--radius-sm); }
   .held { margin: 0 var(--space-4) var(--space-3) calc(var(--space-4) + 32px); padding-left: var(--space-2); border-left: 3px solid var(--warn); color: var(--text-2); font-size: var(--fs-3); }
   .tie { margin: 0 var(--space-4) var(--space-3) calc(var(--space-4) + 32px); padding-left: var(--space-2); border-left: 3px solid var(--accent); color: var(--text-2); font-size: var(--fs-3); }
+  .consent { margin: 0 0 var(--space-1); }
   .sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
   @media (max-width: 480px) {
     .head { padding: var(--space-3); gap: var(--space-2); }

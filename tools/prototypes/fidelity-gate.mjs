@@ -2,21 +2,25 @@
 // Run with Node 22: node tools/prototypes/fidelity-gate.mjs --gate <slug> --built <url> --out <dir>
 // Capture filters cannot produce a ready verdict. Every comparison includes dark at 1440 px.
 // Review a contact sheet with --accept-sheet <screenId> --note <text> before --check-verdicts.
+// Faster reruns: --cache <dir> reuses the prototype side; --baseline <runDir> [--changed-files <file>] reuses built states proven unchanged.
 import { mkdir, readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import path from 'node:path';
+import { cacheKey, defaultCacheDir, loadEnumeration, openCache, protoCodeHash, saveEnumeration } from './gate/cache.mjs';
 import { captureBatch } from './gate/capture.mjs';
 import { crawlKey, enumerate } from './gate/enumerate.mjs';
 import { summarizeDeviations } from './gate/deviations.mjs';
 import { planCaptures } from './gate/coverage.mjs';
+import { affectedScreens, carryVerdicts, changedSince, evaluateBaseline, gateCodeHash, gitState, reusedVerdicts, reusePlan, seedVerdicts, takeReused } from './gate/incremental.mjs';
 import { printSummary, writeReports, writeSheets } from './gate/report.mjs';
-import { baseline, chromium, forEachConcurrent, parallelism, readJson, root, sha256, themes, verdictKey, viewports, writeJson } from './gate/runtime.mjs';
+import { baseline, chromium, forEachConcurrent, imageDependencies, parallelism, readJson, root, sha256, themes, verdictKey, viewports, writeJson } from './gate/runtime.mjs';
 import { loadVerdicts, mergeVerdicts, readiness, sheetCandidates, verifyImages } from './gate/verdicts.mjs';
 
 export function options(args) {
   const opt = { widths: Object.keys(viewports).reverse(), themes, fixtures: [] };
   const values = { '--gate': 'gate', '--out': 'out', '--built': 'built', '--built-exe': 'exe', '--only': 'only',
-    '--viewports': 'widths', '--themes': 'themes', '--fixture': 'fixtures', '--accept-sheet': 'sheet', '--note': 'note' };
+    '--viewports': 'widths', '--themes': 'themes', '--fixture': 'fixtures', '--accept-sheet': 'sheet', '--note': 'note',
+    '--cache': 'cache', '--baseline': 'baseline', '--changed-files': 'changedFiles' };
   const flags = { '--enumerate-only': 'enumerate', '--check-verdicts': 'check', '--accept-deviations': 'deviations', '--accept-structural': 'structural' };
   const seen = new Set();
   for (let index = 0; index < args.length; index++) {
@@ -51,13 +55,28 @@ export function options(args) {
   if (!opt.themes.every((theme) => themes.includes(theme)) || new Set(opt.themes).size !== opt.themes.length) {
     throw new Error('--themes must list unique supported themes (dark,light)');
   }
-  if ((opt.check || opt.sheet || opt.deviations || opt.structural) && ['--fixture', '--viewports', '--themes', '--only'].some((key) => seen.has(key))) {
-    throw new Error('Report review does not take capture filters');
+  if ((opt.check || opt.sheet || opt.deviations || opt.structural) && ['--fixture', '--viewports', '--themes', '--only', '--cache', '--baseline', '--changed-files'].some((key) => seen.has(key))) {
+    throw new Error('Report review does not take capture filters, --cache or --baseline');
   }
+  if ((opt.baseline || opt.changedFiles) && !opt.built && !opt.exe) throw new Error('--baseline and --changed-files apply to a comparison (--built or --built-exe)');
+  if (opt.changedFiles && !opt.baseline) throw new Error('--changed-files needs --baseline');
+  if (opt.baseline && path.resolve(opt.baseline) === path.resolve(opt.out)) throw new Error('--baseline must be a different directory from --out');
   return opt;
 }
 
+// deps.mjs sits beside the gate. Without a classifier every change counts as 'all', which is a full run.
+async function loadClassify(gate) {
+  if (typeof gate.classify === 'function') return gate.classify;
+  try { return (await import(new URL('./gates/' + gate.slug + '/deps.mjs', import.meta.url).href)).classify; } catch (error) {
+    console.log('No usable deps.mjs for ' + gate.slug + ' (' + error.code + '): changes cannot be narrowed');
+    return null;
+  }
+}
+
+const seconds = (milliseconds) => Math.round(milliseconds) / 1000;
+
 export async function run(opt, suppliedGate) {
+  const started = performance.now();
   const moduleUrl = suppliedGate ? undefined : new URL('./gates/' + opt.gate + '/index.mjs', import.meta.url).href;
   const gate = suppliedGate ?? await import(moduleUrl);
   if (gate.slug !== opt.gate || !gate.protoPath || typeof gate.fixtures !== 'function' || !gate.hooks?.containers?.proto?.length ||
@@ -65,7 +84,8 @@ export async function run(opt, suppliedGate) {
   const directory = path.resolve(opt.out);
   const reportFile = path.join(directory, 'report.json');
   const verdictFile = path.join(directory, 'verdicts.json');
-  const protoSha256 = sha256(await readFile(path.resolve(root, gate.protoPath)));
+  const protoBytes = await readFile(path.resolve(root, gate.protoPath));
+  const protoSha256 = sha256(protoBytes);
   if (opt.check || opt.sheet || opt.deviations || opt.structural) {
     const report = await readJson(reportFile).catch((error) => {
       if (error.code === 'ENOENT') return null;
@@ -169,19 +189,54 @@ export async function run(opt, suppliedGate) {
   const report = {
     gate: gate.slug, mode: opt.enumerate ? 'enumerate' : 'compare', protoSha256, generatedAt: new Date().toISOString(),
     incomplete: true, expectedCaptures: 0, enumeratedCount: 0, states: [], uncoveredControls: [], capsHit: [], toolingErrors: [],
-    summary: { states: 0, pass: 0, fail: 0, missing: 0, unreproducible: 0, 'tooling-error': 0,
+    summary: { states: 0, pass: 0, fail: 0, missing: 0, unreproducible: 0, 'tooling-error': 0, reused: 0, recaptured: 0,
       pairs: 0, controlExclusions: [], notExercised: [] }
   };
+  // The baseline is read before anything is written, so a mistaken --out cannot overwrite it.
+  const current = gitState([directory, opt.baseline, opt.cache].filter(Boolean));
+  const codeHash = await gateCodeHash(gate.slug, gate);
+  Object.assign(report, { builtCommit: current.commit, builtDirty: current.dirty === null ? true : current.dirty.length > 0, gateCodeHash: codeHash });
+  let reuse = null;
+  report.incremental = { used: false, reason: opt.baseline ? '' : 'no --baseline' };
+  if (opt.baseline) {
+    const baselineDirectory = path.resolve(opt.baseline);
+    const orNull = (error) => { if (error.code === 'ENOENT') return null; throw error; };
+    const prior = { report: await readJson(path.join(baselineDirectory, 'report.json')).catch(orNull),
+      verdicts: await readJson(path.join(baselineDirectory, 'verdicts.json')).catch(orNull) };
+    const verdict = evaluateBaseline({ ...prior, slug: gate.slug, protoSha256, gateCodeHash: codeHash });
+    if (!verdict.ok) {
+      report.incremental.reason = 'baseline ignored: ' + verdict.reason;
+    } else {
+      const changed = await changedSince({ baselineCommit: prior.report.builtCommit, changedFilesFile: opt.changedFiles, current });
+      const plan = affectedScreens(changed, await loadClassify(gate));
+      reuse = { ...prior, directory: baselineDirectory, plan };
+      report.incremental = { used: true, baseline: baselineDirectory, baselineCommit: prior.report.builtCommit, changedFiles: changed?.length ?? null,
+        full: plan.full, prefixes: plan.prefixes, reasons: plan.reasons };
+    }
+    console.log('Incremental: ' + (reuse ? (reuse.plan.full ? 'full recapture (' + (reuse.plan.reasons[0] ?? '') + ')' : 'screens ' + (JSON.stringify(reuse.plan.prefixes))) : report.incremental.reason));
+  }
+  const cacheBase = opt.cache ? path.resolve(opt.cache) : suppliedGate ? null : defaultCacheDir(gate.slug);
+  // The fixture list is part of the key: a narrowed run crawls a different set of states.
+  const protoCache = cacheBase ? openCache(cacheBase, cacheKey({ protoBytes, codeHash: await protoCodeHash(gate.slug, gate), fixtures })) : null;
+  report.cache = { enabled: !!protoCache, key: protoCache ? path.basename(protoCache.dir) : null, enumeration: 'off', stateHits: 0, stateMisses: 0 };
+  const stats = { protoMs: 0, builtMs: 0, diffMs: 0, cache: { hit: 0, miss: 0, off: 0 } };
+  const timing = { enumerateS: 0, captureProtoS: 0, captureBuiltS: 0, diffS: 0, reportS: 0, totalS: 0 };
   await writeJson(reportFile, report);
   const browser = await chromium();
   let demo;
   try {
-    const result = await enumerate(browser, gate, fixtures, {
+    const cached = protoCache ? await loadEnumeration(protoCache) : null;
+    if (protoCache) report.cache.enumeration = cached ? 'hit' : 'miss';
+    const result = cached ? { states: cached.states, ...cached.coverage } : await enumerate(browser, gate, fixtures, {
       moduleUrl,
       log: (row) => console.log('Fixture ' + JSON.stringify(row)),
       progress: (row) => console.log('Crawling ' + JSON.stringify(row))
     });
     const { states, ...coverage } = result;
+    // A crawl that hit tooling errors may have hit a flaky test PC, so it is never kept.
+    if (protoCache && !cached && !coverage.toolingErrors.length) await saveEnumeration(protoCache, states, coverage);
+    timing.enumerateS = seconds(performance.now() - started);
+    if (cached) console.log('Prototype crawl loaded from cache ' + report.cache.key.slice(0, 12));
     Object.assign(report, { uncoveredControls: coverage.uncoveredControls, capsHit: coverage.capsHit,
       fixtureCounts: coverage.fixtureCounts, toolingErrors: coverage.toolingErrors,
       enumeratedCount: states.length, incomplete: opt.enumerate || narrowed });
@@ -200,6 +255,8 @@ export async function run(opt, suppliedGate) {
     if (opt.enumerate) {
       report.summary.states = states.length;
       report.summary['tooling-error'] = coverage.toolingErrors.length;
+      Object.assign(timing, { totalS: seconds(performance.now() - started) });
+      report.timing = timing;
       const verdicts = await loadVerdicts(verdictFile);
       await writeReports(directory, report, verdicts);
       printSummary(report, directory, ['Prototype enumeration only', ...(report.capsHit.length ? ['Enumeration caps hit'] : [])]);
@@ -220,10 +277,24 @@ export async function run(opt, suppliedGate) {
     await mkdir(path.join(directory, 'shots'), { recursive: true });
     const byId = new Map(states.map((state) => [state.id, state]));
     const list = states.filter((state) => !opt.only || state.id.includes(opt.only));
-    const compare = (jobs) => captureBatch(browser, gate, jobs, {
-      moduleUrl, directory, builtUrl,
-      progress: (completed, total) => console.log('Captured ' + completed + ' of ' + total + ' in this phase')
-    });
+    let reuseMs = 0;
+    const compare = async (jobs) => {
+      const results = new Array(jobs.length);
+      const todo = [];
+      const priors = reuse ? reusePlan({ baselineReport: reuse.report, plan: reuse.plan, jobs }) : [];
+      const copied = performance.now();
+      await forEachConcurrent(jobs.map((job, index) => index), parallelism, async (index) => {
+        results[index] = priors[index] ? await takeReused(priors[index], reuse.directory, directory) : null;
+      });
+      reuseMs += performance.now() - copied;
+      jobs.forEach((job, index) => { if (!results[index]) todo.push(index); });
+      const captured = await captureBatch(browser, gate, todo.map((index) => jobs[index]), {
+        moduleUrl, directory, builtUrl, protoCache, stats,
+        progress: (completed, total) => console.log('Captured ' + completed + ' of ' + total + ' in this phase')
+      });
+      todo.forEach((index, at) => { results[index] = captured[at]; });
+      return results;
+    };
     const baseStates = await compare(list.map((state) => ({ state, ...baseline })));
     const { captures, notExercised } = planCaptures(baseStates, opt.themes, opt.widths);
     report.summary.notExercised = notExercised;
@@ -234,9 +305,31 @@ export async function run(opt, suppliedGate) {
     report.deviations = summarizeDeviations(gate, report.states);
     for (const state of report.states) report.summary[state.status.toLowerCase()]++;
     report.summary.pairs = report.states.filter(({ shots }) => shots.pair).length;
-    report.sheets = await writeSheets(directory, report);
-    const verdicts = mergeVerdicts(await loadVerdicts(verdictFile), report.states);
+    report.summary.reused = report.states.filter(({ reused }) => reused).length;
+    report.summary.recaptured = report.states.length - report.summary.reused;
+    const diffStart = performance.now();
+    // Verdicts that survive from the baseline: reused states verbatim, recaptured ones only when the structural result is the same
+    // and the pair differs by noise at most. Everything else stays empty for a person to read.
+    let seeds = [];
+    let images;
+    if (reuse) {
+      images = await imageDependencies();
+      const { carried, stats: carriedStats } = await carryVerdicts({ states: report.states, baselineStates: reuse.report.states,
+        baselineVerdicts: reuse.verdicts, baselineDirectory: reuse.directory, directory, decode: (buffer) => images.PNG.sync.read(buffer) });
+      seeds = [reusedVerdicts(report.states, reuse.verdicts), carried];
+      report.incremental.carried = carriedStats;
+      console.log('Reused ' + report.summary.reused + ' states, recaptured ' + report.summary.recaptured + ', carried verdicts ' + JSON.stringify(carriedStats));
+    }
+    const reportStart = performance.now();
+    const verdicts = mergeVerdicts(seedVerdicts(await loadVerdicts(verdictFile), ...seeds), report.states);
+    report.cache.stateHits = stats.cache.hit;
+    report.cache.stateMisses = stats.cache.miss;
+    report.sheets = await writeSheets(directory, report, reuse && { verdicts, baseline: { report: reuse.report, directory: reuse.directory }, images });
     await writeJson(verdictFile, verdicts);
+    // Capture and diff are lane seconds summed over parallel lanes; reuse copying counts as built-side work.
+    Object.assign(timing, { captureProtoS: seconds(stats.protoMs), captureBuiltS: seconds(stats.builtMs + reuseMs), diffS: seconds(stats.diffMs + reportStart - diffStart),
+      reportS: seconds(performance.now() - reportStart), totalS: seconds(performance.now() - started) });
+    report.timing = timing;
     await writeReports(directory, report, verdicts);
     if (opt.sheet) {
       if (report.gate !== gate.slug || report.mode !== 'compare' || report.protoSha256 !== protoSha256) {

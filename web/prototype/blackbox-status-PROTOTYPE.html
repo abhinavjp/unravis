@@ -128,6 +128,7 @@ ul { padding: 0; list-style: none; }
 .card:hover { border-color: var(--control-line); }
 .card:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 .card.bad { border-color: var(--bad); box-shadow: inset 4px 0 0 var(--bad); background: var(--surface-2); background: color-mix(in srgb, var(--bad) 9%, var(--surface)); padding-left: calc(var(--space-3) + 4px); }
+.card.off { border-style: dashed; background: transparent; }
 .card.warn { border-color: var(--warn); box-shadow: inset 4px 0 0 var(--warn); background: var(--surface-2); background: color-mix(in srgb, var(--warn) 9%, var(--surface)); padding-left: calc(var(--space-3) + 4px); }
 .card-top { display: flex; align-items: center; gap: var(--space-2); color: var(--text); font-size: 14px; font-weight: 600; }
 .card-line { font-size: 12px; line-height: 1.4; color: var(--text-2); display: -webkit-box; -webkit-line-clamp: 4; line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; align-self: start; }
@@ -157,8 +158,8 @@ svg.t { width: 16px; height: 16px; flex: none; }
 .opt:has(input:checked) { border-color: var(--accent); background: var(--surface-2); }
 .opt-top { display: flex; align-items: center; gap: var(--space-2); font-weight: 600; }
 .opt small { color: var(--text-2); font-size: 12px; margin-left: 26px; }
-.fields { display: grid; gap: var(--space-3); }
-.fld { display: grid; gap: 4px; font-size: 13px; }
+.fields { display: grid; gap: var(--space-3); grid-template-columns: minmax(0, 1fr); }
+.fld { display: grid; gap: 4px; font-size: 13px; min-width: 0; }
 .fld input[type="text"], .fld input[type="password"], .fld select { min-height: 36px; padding: 4px 10px; background: var(--bg); border: 1px solid var(--control-line); border-radius: var(--radius-sm); }
 .fld input[aria-invalid="true"] { border-color: var(--bad); }
 .f-err { color: var(--bad); font-size: 12px; font-weight: 600; }
@@ -225,6 +226,10 @@ svg.t { width: 16px; height: 16px; flex: none; }
 .g-still svg, .g-done svg, .g-fixed svg { flex: none; width: 16px; height: 16px; margin-top: 2px; }
 .g-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
 .fold > summary { cursor: pointer; min-height: 36px; display: flex; align-items: center; font-size: 13px; color: var(--text-2); }
+.bb-more { border-top: 1px solid var(--line); padding-top: var(--space-2); font-size: 13px; line-height: 1.45; color: var(--text); }
+.bb-more > summary { cursor: pointer; min-height: 24px; display: flex; align-items: center; width: fit-content; font-size: 13px; color: var(--text-2); }
+.bb-more > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.bb-more-acts { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
 .fold > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .gd .code { max-height: 200px; overflow: auto; }
 .fold.btnfold > summary { width: fit-content; min-height: 40px; padding: 4px 14px; border: 1px solid var(--control-line); border-radius: var(--radius-sm); color: var(--text); font-weight: 600; gap: 8px; }
@@ -337,18 +342,143 @@ svg.t { width: 16px; height: 16px; flex: none; }
   .proto-controls > #pbtn { display: inline-flex; align-items: center; min-height: 44px; }
   .proto:not(.open) .proto-controls > :not(strong):not(#pbtn), .proto:not(.open) .proto-note { display: none; }
 }
+/* Which drives to watch (FID-22): the What to record rows, plus the per-drive list on the Disk space screen. */
+.dk-note { margin: 0; padding: 6px 10px; border-left: 3px solid var(--accent); font-size: 13px; color: var(--text); }
+.dk-list { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.dk-row { display: grid; gap: 6px; padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); }
+.dk-row.bad { border-color: var(--bad); }
+.dk-row.warn { border-color: var(--warn); }
+.dk-top { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; }
+.dk-top b { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.dk-top .chip { margin-left: auto; }
+.dk-chg { margin-left: auto; min-height: 32px; text-transform: none; letter-spacing: 0; font-size: 13px; font-weight: 400; }
+.dk-lab { color: var(--text-2); font-size: 13px; }
+.dk-meter { position: relative; height: 8px; border-radius: 4px; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); }
+.dk-meter > i { display: block; height: 100%; border-radius: 4px; background: var(--tone-ok); }
+.dk-meter.warn > i { background: var(--warn); }
+.dk-meter.bad > i { background: var(--bad); }
+.dk-meter > u { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--text); text-decoration: none; }
+.dk-meter.un { background: repeating-linear-gradient(90deg, var(--line) 0 6px, transparent 6px 12px); }
+.dk-nums { margin: 0; font-size: 13px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.wz-row.dk-sub .wz-h { padding-left: calc(var(--space-3) + 20px); }
+.wz-h.dis { cursor: default; opacity: .85; }
+.lockok.warn { color: var(--warn); } .lockok.bad { color: var(--bad); } .lockok.idle { color: var(--text-2); }
+.tag.bad { border-color: var(--bad); color: var(--bad); }
+.dk-meter.idle > i { background: var(--text-2); opacity: .55; }
+.dk-pn { overflow-wrap: anywhere; }
+.dk-none { margin: 0; padding: var(--space-3); }
+.dk-add { display: grid; gap: 6px; padding: var(--space-3); border-top: 1px solid var(--line); }
+.dk-add > label { font-weight: 600; font-size: 13px; }
+.dk-addrow { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.dk-addrow input[type="text"] { flex: 1 1 200px; min-width: 0; min-height: 36px; padding: 4px 10px; background: var(--bg); border: 1px solid var(--control-line); border-radius: var(--radius-sm); font-family: var(--mono); font-size: 13px; }
+.dk-addrow input[aria-invalid="true"] { border-color: var(--bad); }
+.dk-res { margin: 0; min-height: 0; font-size: 13px; color: var(--text-2); }
+.dk-res:empty { display: none; }
+.dk-res.good { color: var(--tone-ok); font-weight: 600; }
+.dk-res.warn { color: var(--warn); font-weight: 600; }
+.dk-res.bad { color: var(--bad); font-weight: 600; }
+.result.warn { border-left-color: var(--warn); } .result.warn .r-ico { color: var(--warn); }
+.dk-watch { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.dk-watch .btn { color: var(--text); border-color: var(--text-2); }
+@media (max-width: 600px) { .dk-addrow input[type="text"] { min-height: 44px; font-size: 16px; } .dk-addrow .btn { flex: 1 1 auto; justify-content: center; } .wz-row.dk-sub .wz-h { padding-left: var(--space-3); } }
 .drawer[hidden], .casew[hidden] { display: none; }
-.casew { max-width: 560px; margin: 0 auto; display: grid; gap: var(--space-4); }
-.casew h2 { font-size: 18px; color: var(--text); }
-.casew .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-2); }
-.casew .tile { padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); display: grid; gap: 2px; font-size: 13px; }
-.casew .tile strong { color: var(--text); }
-.casew .tile.off { opacity: .6; border-style: dashed; }
-.casew .tile.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
-.casew .cw-card { padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius); display: grid; gap: var(--space-3); }
-.casew .cw-card h3 { font-size: 15px; color: var(--text); }
+/* Case screen: the Sources step of the New case guide, drawn as the app draws it (SourceStep, RedisCaseCard, SourceTagRow): same tokens, class names and sizes. */
+.casew { --fs-1: 11px; --fs-2: 12px; --fs-3: 13px; --fs-4: 14px; --fs-5: 16px; --fs-6: 20px; --hairline-width: 1px; color: var(--text); font-size: 16px; line-height: 1.45; }
+.casew h3, .casew h4 { margin: 0; font-weight: 600; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.casew p { overflow-wrap: anywhere; }
+.casew input { min-width: 0; color: var(--text); background: var(--surface); border: 1px solid var(--control-line); border-radius: var(--radius-sm); padding: 6px 8px; font-size: 13px; }
+.casew input::placeholder { color: var(--text-2); opacity: 1; }
+.casew input[type="checkbox"] { accent-color: var(--accent); padding: 0; }
+.casew label:has(> input[type="checkbox"]) { min-height: 24px; }
+.casew summary { cursor: pointer; min-height: 24px; }
+.casew .primary-button, .casew .secondary-button, .casew .quiet-button { border-radius: var(--radius-sm); padding: 6px 12px; font-size: 13px; font-weight: 600; transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease), color var(--dur) var(--ease); }
+.casew .primary-button { color: var(--accent-ink); background: var(--accent); border: 1px solid var(--accent); }
+.casew .secondary-button { color: var(--text); background: transparent; border: 1px solid var(--control-line); }
+.casew .quiet-button { color: var(--text-2); background: transparent; border: 1px solid transparent; padding: 5px 8px; font-size: 12px; }
+.casew .step { display: grid; gap: var(--space-4); min-width: 0; max-width: none; }
+.casew .nutshell { display: grid; gap: var(--space-1); padding: var(--space-3) var(--space-4); background: var(--surface); border: var(--hairline-width) solid var(--line); border-left: 3px solid var(--accent); border-radius: var(--radius-sm); }
+.casew .nutshell b { font-size: var(--fs-2); letter-spacing: .04em; text-transform: uppercase; color: var(--text-2); }
+.casew .nutshell p { margin: 0; color: var(--text); font-size: var(--fs-3); max-width: 70ch; }
+.casew .layout { display: grid; grid-template-columns: minmax(180px, 260px) minmax(0, 1fr); gap: var(--space-5); align-items: start; }
+@media (max-width: 720px) { .casew .layout { grid-template-columns: minmax(0, 1fr); } .casew .rail { position: static; } }
+.casew .rail { position: sticky; top: 8px; display: grid; gap: var(--space-2); align-content: start; min-width: 0; padding: var(--space-4); background: var(--surface); border: var(--hairline-width) solid var(--line); border-radius: var(--radius-sm); }
+.casew .railtop { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.casew .count { min-width: 22px; padding: 0 var(--space-2); text-align: center; color: var(--text-2); background: var(--surface-2); border: var(--hairline-width) solid var(--line); border-radius: var(--radius-sm); font-size: var(--fs-2); }
+.casew .empty { margin: 0; padding: var(--space-3); color: var(--text-2); font-size: var(--fs-3); border: var(--hairline-width) dashed var(--control-line); border-radius: var(--radius-sm); }
+.casew .rail h4, .casew .main h3 { margin: 0; font-size: var(--fs-5); font-weight: 600; }
+.casew .rail h4:focus { outline: none; }
+.casew .gtitle { margin: var(--space-3) 0 0; color: var(--text-2); font-weight: 600; font-size: var(--fs-3); }
+.casew .rail ul { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-1); max-height: 28vh; overflow-y: auto; }
+.casew .rail li { display: flex; gap: var(--space-2); align-items: center; justify-content: space-between; min-width: 0; }
+.casew .item { padding: var(--space-2) var(--space-3); background: var(--bg); border: var(--hairline-width) solid var(--line); border-radius: var(--radius-sm); }
+.casew .item .quiet-button { flex-shrink: 0; font-size: var(--fs-2); }
+.casew .lbl { overflow-wrap: anywhere; min-width: 0; }
+.casew .tray { margin: var(--space-2) 0 0; font-weight: 600; }
+.casew .added-note { margin: var(--space-1) 0 0; color: var(--text-2); font-size: var(--fs-3); }
+.casew .added-note:empty { display: none; }
+.casew .main { display: grid; gap: var(--space-3); min-width: 0; align-content: start; }
+.casew .tiles { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: var(--space-3); }
+@media (max-width: 900px) { .casew .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 520px) { .casew .tiles { grid-template-columns: minmax(0, 1fr); } }
+.casew .tiles li { display: grid; min-width: 0; }
+.casew .tile { box-sizing: border-box; width: 100%; height: 100%; display: grid; align-content: start; gap: var(--space-1); text-align: left; padding: var(--space-3) var(--space-4); min-height: 84px; background: var(--surface); border: var(--hairline-width) solid var(--control-line); border-radius: var(--radius-sm); cursor: pointer; font: inherit; color: inherit; }
+.casew .tile:hover:not(:disabled) { background: var(--surface-2); }
+.casew .tile.start { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.casew .tname { font-weight: 600; font-size: var(--fs-4); display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; justify-content: space-between; }
+.casew .badge { padding: 0 var(--space-2); font-size: var(--fs-2); border: var(--hairline-width) solid var(--accent); border-radius: var(--radius-sm); }
+.casew .added { padding: 0 var(--space-2); font-size: var(--fs-2); color: var(--accent-ink); background: var(--accent); border-radius: var(--radius-sm); }
+.casew .tsub { color: var(--text-2); font-size: var(--fs-3); }
+.casew .tline { color: var(--text-2); font-size: var(--fs-2); }
+.casew .hint { margin: 0; color: var(--text-2); font-size: var(--fs-3); }
+.casew .dropzone { padding: var(--space-4); text-align: center; color: var(--text-2); border: 2px dashed var(--control-line); border-radius: var(--radius-sm); cursor: pointer; }
+.casew .names summary { cursor: pointer; font-weight: 600; padding: var(--space-2) 0; }
+.casew .names > summary { list-style: none; }
+.casew .names > summary::-webkit-details-marker { display: none; }
+.casew .names > summary::before { content: ""; display: inline-block; flex: 0 0 auto; width: 6px; height: 6px; margin-inline-end: 8px; vertical-align: .08em; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); transition: transform var(--dur) var(--ease); }
+.casew .names[open] > summary::before { transform: rotate(45deg); }
+.casew .mine { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-3); }
+.casew .cardwrap { display: grid; gap: var(--space-3); min-width: 0; padding: var(--space-4); background: var(--surface); border: var(--hairline-width) solid var(--line); border-radius: var(--radius-sm); }
+.casew .cardbar { display: flex; justify-content: flex-end; }
+.casew .cardwrap:focus { outline: none; }
+.casew .foot { margin-top: var(--space-2); }
+.casew .cw-card { display: grid; gap: var(--space-3); min-width: 0; max-width: 640px; }
+.casew .cw-card h3 { margin: 0; font-size: 15px; color: var(--text); }
+.casew .fld { display: grid; gap: var(--space-1); min-width: 0; }
+.casew .fld label { font-size: var(--fs-3); font-weight: 600; }
+.casew .fld input[type="text"], .casew .fld input[type="password"] { box-sizing: border-box; width: 100%; max-width: 100%; min-height: 44px; padding: 8px 10px; color: var(--text); background: var(--bg); border: var(--hairline-width) solid var(--control-line); border-radius: var(--radius-sm); font: inherit; font-size: var(--fs-4); }
+.casew .fld input[aria-invalid="true"] { border-color: var(--bad); }
+.casew .fld { font-size: inherit; }
+.casew .fld .showpw { display: flex; gap: var(--space-2); align-items: center; min-height: 24px; font-size: var(--fs-3); color: var(--text); cursor: pointer; }
+.casew .fld .showpw input { width: auto; height: auto; margin: 3px 3px 3px 4px; }
+.casew .f-err { color: var(--bad); font-size: var(--fs-3); font-weight: 400; }
 .casew .cw-foot { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
-@media (max-width: 560px) { .casew .tiles { grid-template-columns: 1fr; } }
+.casew .line { margin: 0; color: var(--text-2); font-size: var(--fs-3); overflow-wrap: anywhere; }
+.casew .line.bad { color: var(--text); }
+.casew .row { list-style: none; min-width: 0; }
+.casew .tags { display: grid; gap: var(--space-2); min-width: 0; margin: 0; padding: var(--space-3); background: var(--surface); border: var(--hairline-width) solid var(--line); border-radius: var(--radius-sm); }
+.casew .name { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: baseline; padding: 0 var(--space-2); max-width: 100%; }
+.casew .what { font-size: var(--fs-4); font-weight: 600; overflow-wrap: anywhere; }
+.casew .kind { color: var(--text-2); font-size: var(--fs-2); }
+.casew .state { margin: 0; color: var(--text-2); font-size: var(--fs-3); overflow-wrap: anywhere; }
+.casew .tags .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: var(--space-3); min-width: 0; }
+.casew .field { display: grid; gap: var(--space-1); align-content: start; min-width: 0; }
+.casew .field label { font-size: var(--fs-3); font-weight: 600; }
+.casew .field input { box-sizing: border-box; width: 100%; max-width: 100%; min-height: 44px; padding: 8px 10px; color: var(--text); background: var(--bg); border: var(--hairline-width) solid var(--control-line); border-radius: var(--radius-sm); font: inherit; font-size: var(--fs-4); }
+.casew .reach { margin: 0; color: var(--text-2); font-size: var(--fs-3); overflow-wrap: anywhere; }
+.casew .reach.bad { color: var(--text); }
+.casew .actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.casew dialog.ask { box-sizing: border-box; width: min(440px, calc(100vw - 32px)); margin: auto; padding: var(--space-5); color: var(--text); background: var(--surface); border: var(--hairline-width) solid var(--control-line); border-radius: var(--radius-sm); font: inherit; }
+.casew dialog.ask[open] { display: grid; gap: var(--space-3); }
+.casew dialog.ask::backdrop { background: var(--scrim); }
+.casew dialog.ask strong { font-size: var(--fs-5); }
+.casew dialog.ask p { margin: 0; color: var(--text-2); font-size: var(--fs-3); }
+.casew dialog.ask .actions { justify-content: flex-end; }
+@media (max-width: 560px) {
+  .shell-body:has(> .casew:not([hidden])) { padding-inline: 14px; }
+  .casew .primary-button, .casew .secondary-button, .casew .quiet-button { min-height: 44px; }
+}
+.casew .row { display: list-item; gap: 0; padding: 0; border: 0; background: none; border-radius: 0; }
+.casew .state { display: block; gap: 0; align-items: normal; font-weight: 400; }
 @media (prefers-reduced-motion: no-preference) { .pop { animation: up .18s var(--ease); } @keyframes up { from { transform: translateY(8px); opacity: 0; } } }
 </style>
 </head>
@@ -370,6 +500,12 @@ svg.t { width: 16px; height: 16px; flex: none; }
       <button type="button" data-p="prob" data-v="redis" aria-pressed="false">Redis password refused</button>
       <button type="button" data-p="prob" data-v="mongo" aria-pressed="false">MongoDB sign-in refused</button>
       <button type="button" data-p="prob" data-v="service" aria-pressed="false">Service not running</button></div>
+    <div class="proto-group" role="group" aria-label="Drives"><b>Drives</b>
+      <button type="button" data-p="drives" data-v="real" aria-pressed="true">This PC: C: and D:</button>
+      <button type="button" data-p="drives" data-v="three" aria-pressed="false">Three drives (made up)</button>
+      <button type="button" data-p="drives" data-v="full" aria-pressed="false">E: nearly full (made up)</button>
+      <button type="button" data-p="drives" data-v="share" aria-pressed="false">Share not reachable (made up)</button>
+      <button type="button" data-p="drives" data-v="slow" aria-pressed="false">Share slow (made up)</button></div>
     <div class="proto-group" role="group" aria-label="Check again gives"><b>Check again gives</b>
       <button type="button" data-p="outcome" data-v="pass" aria-pressed="true">Fixed</button>
       <button type="button" data-p="outcome" data-v="same" aria-pressed="false">Same problem</button>
@@ -379,10 +515,10 @@ svg.t { width: 16px; height: 16px; flex: none; }
       <button type="button" data-p="theme" data-v="light" aria-pressed="false">Light</button></div>
     <div class="proto-group" role="group" aria-label="Screen"><b>Screen</b>
       <button type="button" data-p="screen" data-v="status" aria-pressed="true">Blackbox status</button>
-      <button type="button" data-p="screen" data-v="case" aria-pressed="false">Case: add Redis (proposal)</button></div>
+      <button type="button" data-p="screen" data-v="case" aria-pressed="false">Case: add Redis</button></div>
     <button type="button" data-p="note" aria-expanded="false" aria-controls="pnote" aria-label="About this prototype">?</button>
   </div>
-  <div class="proto-note" id="pnote" hidden><p>Open the Blackbox side panel, then press Open status. Only Real is live data, read from this PC on 3 Dec. All fine, Many problems and Another server are stand-ins. Another server is view only.</p><p>Connection checks are simulated and send nothing. A server or address with nosuch, down or a space cannot be reached. A Redis port from 1 to 1023 cannot be reached either. A value with wrong or bad is refused. Any other password, even an empty one, passes. The real check is the real sign-in.</p><p>Saved connections in the lists are samples with the real field shapes. The Redis saved list is a proposal, and is empty in Real. MongoDB has no row in the Place Blackbox wizard, so it shows only the starting point and two ticks. The SQL size choice comes from the brief.</p><p>A SQL login that lacks permission can be saved, then the card asks for the grant script. A Windows login that lacks permission is refused. Made-up problem adds a failure so you can try the fix steps. Check again gives decides the answer to every check, including Disk space.</p><p>The scripts are the real texts, with placeholders. What to record is a proposal, waiting for the owner’s OK.</p></div>
+  <div class="proto-note" id="pnote" hidden><p>Open the Blackbox side panel, then press Open status. Only Real is live data, read from this PC on 3 Dec. All fine, Many problems and Another server are stand-ins. Another server is view only.</p><p>Connection checks are simulated and send nothing. A server or address with nosuch, down or a space cannot be reached. A Redis port from 1 to 1023 cannot be reached either. A value with wrong or bad is refused. Any other password, even an empty one, passes. The real check is the real sign-in.</p><p>Saved connections in the lists are samples with the real field shapes. The Redis saved list is a proposal, and is empty in Real. MongoDB has no row in the Place Blackbox wizard, so it shows only the starting point and two ticks. The SQL size choice comes from the brief.</p><p>A SQL login that lacks permission can be saved, then the card asks for the grant script. A Windows login that lacks permission is refused. Made-up problem adds a failure so you can try the fix steps. Check again gives decides the answer to every check, including Disk space.</p><p>The scripts are the real texts, with placeholders. What to record is a proposal, waiting for the owner’s OK.</p><p>Which drives to watch (FID-22) is a proposal, on the Disk space screen. In Drives, This PC shows C: and D: as read on 6 Dec; the other three are made up (E:, a USB stick F: and the share \\fileserver\backups). A path with nosuch, down or offline cannot be reached. Reading a share is new: until now the recorder skipped network drives. A share is now read on its own low-priority thread and is never cut off for being slow: Share slow shows Still waiting with the last good value, and Share not reachable shows Windows saying not found or access denied. That needs the owner’s OK.</p><p>Parity: CLI unravis blackbox disks list, get and set; MCP blackbox_list_drives, blackbox_get_disks and blackbox_set_disks (plan only); Code mode blackbox.drives.list(), blackbox.disks.get() and blackbox.disks.plan().</p></div>
 </div>
 <div class="win" id="win">
   <div class="shell-bar"><strong>Unravis</strong><span class="pill">Blackbox</span></div>
@@ -411,14 +547,16 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const cap1 = (s) => String(s).charAt(0).toUpperCase() + String(s).slice(1);
 const short = (v) => v.length > 30 ? v.slice(0, 30) + '…' : v;
 /* ui = what the person is looking at. run = what the buttons changed (reset when the prototype switches change). */
-const ui = { who: 'pc', data: 'real', nav: [], opener: null, sqlDraft: false, tzSel: 0, msg: null, note: '', stopAsk: false, saveAsk: null, down: false, t: 0, anyway: false, busy: false, confirm: null, cTimer: 0, capd: {}, capOpen: {}, capCustom: {}, capFold: {}, capMsg: {}, prob: 'none', outcome: 'pass', gfix: null, copied: null, notice: '', checked: {}, annT: 0 };
-const run = { sql: null, rec: 'on', saved: {}, tz: null, cap: {}, gd: {}, svcOk: false, cred: {}, rc: 0, lastAt: null, freed: false, rsaved: [] };
+const ui = { who: 'pc', data: 'real', nav: [], opener: null, sqlDraft: false, tzSel: 0, msg: null, note: '', stopAsk: false, saveAsk: null, down: false, t: 0, anyway: false, busy: false, confirm: null, cTimer: 0, capd: {}, capOpen: {}, capCustom: {}, capFold: {}, capMsg: {}, prob: 'none', outcome: 'pass', gfix: null, copied: null, notice: '', checked: {}, annT: 0, drives: 'real', dkd: null, dkTxt: '', dkRes: null };
+const run = { dk: null, sql: null, rec: 'on', saved: {}, tz: null, cap: {}, gd: {}, svcOk: false, cred: {}, rc: 0, lastAt: null, freed: false, rsaved: [], cwSrc: [], cwView: 'tiles', cwNote: '', cwLine: '', cwHint: '', cwUse: '', cwFailed: false, cwAsk: false };
+const cwTouched = new Set();
 const lastRead = () => run.lastAt || SNAP.lastSaved;
 const here = () => ui.who === 'pc' ? 'this PC' : 'this server';
 let job = 0, epoch = 0;
 function resetRun() {
   job++; epoch++; clearTimeout(ui.cTimer);
-  run.sql = null; run.rec = 'on'; run.saved = {}; run.tz = null; run.cap = {}; run.gd = {}; run.svcOk = false; run.cred = {}; run.rc = 0; run.lastAt = null; run.freed = false; run.rsaved = []; run.cwMsg = ''; ui.gfix = null;
+  run.dk = null; ui.dkd = null; ui.dkTxt = ''; ui.dkRes = null; ui.dkMsg = '';
+  run.sql = null; run.rec = 'on'; run.saved = {}; run.tz = null; run.cap = {}; run.gd = {}; run.svcOk = false; run.cred = {}; run.rc = 0; run.lastAt = null; run.freed = false; run.rsaved = []; run.cwSrc = []; run.cwView = 'tiles'; run.cwNote = ''; run.cwLine = ''; run.cwHint = ''; run.cwUse = ''; run.cwFailed = false; run.cwAsk = false; cwTouched.clear(); ui.gfix = null;
   Object.assign(ui, { msg: null, note: '', stopAsk: false, saveAsk: null, fm: fmDef(), sqlDraft: false, anyway: false, busy: false, confirm: null, capd: {}, capOpen: {}, capCustom: {}, capFold: {}, capMsg: {}, notice: '', checked: {} });
 }
 const methodName = (m) => m === 'windows' ? 'the recorder’s Windows login' : 'saved SQL login';
@@ -445,7 +583,10 @@ const capState = (id) => { if (ui.capd[id]) return ui.capd[id]; const v = { ...c
 const capDraft = (id) => ui.capd[id] || (ui.capd[id] = capState(id));
 const eqv = (a, b) => Object.keys(a).every((k) => String(a[k]) === String(b[k]));
 function matchPreset(id, d) { const P = CAPS[id].presets; if (d.preset && P[d.preset] && eqv(P[d.preset], d.vals)) return d.preset; return ['normal', 'light', 'detailed'].find((n) => P[n] && eqv(P[n], d.vals)) || null; }
-const capSay = (id, d) => (d.preset ? '' : 'Custom. ') + CAPS[id].say(d.vals);
+/* The summary line shows the last saved number for any knob whose typed value is not valid yet. */
+const capNumOk = (k, v) => { const t = String(v).trim(), n = Number(t); return !(t === '' || !isFinite(n) || n < k.num.min || n > k.num.max || (k.num.int && !Number.isInteger(n))); };
+const capVals = (id, d) => { const sv = cfg(id), v = { ...d.vals }; for (const k of KNOBS[id]) if (k.num && !capNumOk(k, v[k.k])) v[k.k] = sv[k.k]; return v; };
+const capSay = (id, d) => { const v = capVals(id, d); return (matchPreset(id, { preset: d.preset, vals: v }) ? '' : 'Custom. ') + CAPS[id].say(v); };
 
 /* What to record: the Place Blackbox wizard's Record, SQL and Redis steps, reused word for word. MongoDB has no wizard step today. */
 const LOGF = 'C:\\inetpub\\logs\\LogFiles';
@@ -496,7 +637,8 @@ const SQLCK = [
     { key: 'conns', t: 'Sessions', cost: 'Light', d: 'How many sessions are connected, running or in a transaction. No names. Every minute.', f: ['Sessions in total and by user', 'Running and sleeping sessions', 'Sessions in a transaction', 'Longest idle transaction'] },
     { key: 'workers', t: 'Worker threads', cost: 'Light', d: 'How many of SQL Server’s worker threads are busy or stuck. Every 15 s.', f: ['Workers in total', 'Running, runnable and suspended', 'Sick and preemptive workers'] },
     { key: 'rg', t: 'Resource Governor pools', cost: 'Light', d: 'Only if you use Resource Governor. Pools show as numbers, never names. Every minute.', f: ['Memory used and target per pool', 'Waiters and active grants', 'Processor time, grant timeouts and out-of-memory counts'] },
-    { key: 'perfctr', t: 'SQL Server counters read from SQL', cost: 'Light', d: 'Batches, compiles, page life and log flushes, per database. Some also appear in the Windows counters. Every 30 s.', f: ['Batches and compiles', 'Page life and buffer figures', 'Log flushes and log growths', 'Transactions, locks and latches per database'] }
+    { key: 'perfctr', t: 'SQL Server counters read from SQL', cost: 'Light', d: 'Batches, compiles, page life and log flushes, per database. Some also appear in the Windows counters. Every 30 s.', f: ['Batches and compiles', 'Page life and buffer figures', 'Log flushes and log growths', 'Transactions, locks and latches per database'] },
+    { key: 'deadlocks', t: 'Deadlock event times', cost: 'Heavier', d: 'Reads the SQL Server system_health event files once an hour and keeps only the time of each deadlock, never the queries or names in them. Needs SQL Server 2017 or later; on an older version it records nothing. The event files can be large, and the server reads all of them each time, so measure the cost on your server before you turn this on.', f: ['UTC time of each deadlock'] }
   ] },
   { theme: 'Disk and availability', rows: [
     { key: 'pendingio', t: 'Disk requests still waiting', cost: 'Light', d: 'Requests SQL Server sent to disk that have not finished. Every 15 s.', f: ['Pending requests in total', 'Pending on disk', 'Pending in Windows or in SQL Server'] },
@@ -506,13 +648,13 @@ const SQLCK = [
     { key: 'facts', t: 'Server facts', cost: 'Light', d: 'Version, edition, size of the server, database options and settings. Once a day.', f: ['Version, edition and uptime', 'Processors, schedulers and memory size', 'Database options such as recovery and Query Store', 'Server settings'], note: 'These come from three queries read together once a day, so they are ticked together.' }
   ] },
   { theme: 'Heaviest queries', rows: [
-    { key: 'qhash', t: 'Heaviest queries', cost: 'Heavier', d: 'Which query shapes use the most processor time. A fingerprint, never the text. Every 5 minutes.', f: ['Runs, processor time, elapsed time and reads per fingerprint'] },
+    { key: 'qhash', t: 'Heaviest queries', cost: 'Heavier', d: 'Which query shapes use the most processor time. A fingerprint, never the text. Every 5 minutes.', f: ['Query and plan fingerprints', 'Runs, processor time, elapsed time and reads per query and plan pair'], nonote: true },
     { key: 'qtext', t: 'Text of the heaviest queries', cost: 'Heavier', d: 'Query text can show what people searched for or typed. Unravis removes values, comments and anything that looks like a password. Table and column names still show.', tag: 'off unless ticked', f: ['Cleaned query text for each heavy fingerprint'], extra: 'qsize' }
   ] }
 ];
-SQLCK.forEach((g) => g.rows.forEach((r) => { if (!r.note && r.f.length > 1) r.note = ONEQ; }));
+SQLCK.forEach((g) => g.rows.forEach((r) => { if (!r.note && !r.nonote && r.f.length > 1) r.note = ONEQ; }));
 const SQLROWS = SQLCK.flatMap((g) => g.rows), SQLXK = SQLROWS.map((r) => r.key);
-const SQLEV = SQLXK.filter((k) => k !== 'qhash' && k !== 'qtext');
+const SQLEV = SQLXK.filter((k) => k !== 'qhash' && k !== 'qtext' && k !== 'deadlocks');
 const sqlTicks = (on) => ({ ...Object.fromEntries(SQLH.map((h) => [h.key, 1])), ...Object.fromEntries(SQLXK.map((k) => [k, on.includes(k) ? 1 : 0])) });
 const SQLALWAYS = { id: 'sqlalways', t: 'Seven standard checks', d: 'The usual health checks. Read with a SQL login.', tag: 'always on', f: ['Running requests', 'Wait types', 'Processor queues', 'Memory grant queues', 'Tempdb use', 'Database file reads and writes', 'Availability group health'] };
 /* A check that needs another is tied to it: ticking one ticks the other, unticking the parent unticks the child. */
@@ -526,7 +668,7 @@ const PNL = {
     opts: [['standard', 'Standard', 'Server figures and slow commands.'], ['everything', 'Everything', 'Adds latency spikes and client counts.'], ['custom', 'Custom', 'Tick the groups you want.']] },
   mongo: { keys: ['ops', 'slow'], def: 'standard', pre: { standard: { ops: 0, slow: 0 }, everything: { ops: 1, slow: 1 } },
     opts: [['standard', 'Standard', 'Server figures only.'], ['everything', 'Everything', 'Adds running operations and slow counts.'], ['custom', 'Custom', 'Tick the groups you want.']] },
-  sql: { keys: [...SQLH.map((h) => h.key), ...SQLXK], def: 'standard', pre: { standard: sqlTicks([]), everything: sqlTicks(SQLEV), deep: sqlTicks([...SQLEV, 'qhash']) },
+  sql: { keys: [...SQLH.map((h) => h.key), ...SQLXK], def: 'standard', pre: { standard: sqlTicks([]), everything: sqlTicks(SQLEV), deep: sqlTicks([...SQLEV, 'qhash', 'deadlocks']) },
     opts: [['standard', 'Standard', 'The 13 Windows counters and the 7 always-on checks.'], ['everything', 'Everything', 'Adds 14 extra checks, all read only.'], ['deep', 'Deep', 'Everything, plus the heaviest queries.'], ['custom', 'Custom', 'Tick the counters and checks you want.']] }
 };
 const ALLR = { sql: SQLROWS, redis: XROWS.redis, mongo: XROWS.mongo };
@@ -567,6 +709,7 @@ function pRow(id, r, d) {
   if (r.extra === 'folders' && on) h += '<div class="wz-extra"><label for="p-folders">Log folders</label><textarea id="p-folders" rows="3" spellcheck="false" autocomplete="off" aria-describedby="h-p-folders e-p-folders">' + esc(d.folders) + '</textarea><span class="hint" id="h-p-folders">One full path per line, up to 20 folders. The default is ' + esc(LOGF) + '.</span><span class="f-err" id="e-p-folders" hidden></span></div>';
   if (r.extra === 'counters' && on) h += '<div class="wz-extra"><label for="p-counters">Counters</label><textarea id="p-counters" rows="3" spellcheck="false" autocomplete="off" aria-describedby="h-p-counters e-p-counters">' + esc(d.counters) + '</textarea><span class="hint" id="h-p-counters">Use the English counter name, such as \\Process(w3wp)\\Page Faults/sec.</span><span class="f-err" id="e-p-counters" hidden></span></div>';
   if (r.extra === 'qsize' && on) h += '<div class="wz-extra"><div class="fld"><label for="p-size">Longest text kept per query</label><select id="p-size">' + [500, 1000, 2000, 4000].map((n) => '<option value="' + n + '"' + (d.size === n ? ' selected' : '') + '>' + n + ' characters</option>').join('') + '</select></div></div>';
+  if (r.extra === 'qsize' && on) h += d.textOk ? '<p class="hint wz-extra" data-text-kept role="status">Query text is now recorded.</p>' : '<div class="wz-extra" data-text-consent><p class="hint">Query text can show what people searched for or typed. Unravis removes values, comments and anything that looks like a password. Table and column names still show.</p><div class="pk-bar"><button type="button" class="linkbtn" data-act="text-keep" data-id="' + id + '" data-key="text-keep">Keep query text</button><button type="button" class="linkbtn" data-act="text-cancel" data-id="' + id + '" data-key="text-cancel">Do not keep it</button></div></div>';
   if (r.f) h += '<details class="wz-figs" data-k="' + r.id + '"' + (ui.capFold[id + ':' + r.id] ? ' open' : '') + '><summary>What is recorded</summary>' + (dRest ? '<p class="hint">' + esc(dRest) + '</p>' : '') + (r.note ? '<p class="hint">' + esc(r.note) + '</p>' : '') + figList(r.f, !!r.key, live, sh ? (i) => !!pSaved('sql').ticks[SQLH[i].key] : null) + '</details>';
   if (ui.tie && ui.tie.id === id && ui.tie.key === r.key) h += '<p class="tie-note" aria-hidden="true">' + esc(ui.tie.text) + '</p>';
   return h + '</div>';
@@ -639,6 +782,7 @@ function pEdited(id) {
   const d = pDraft(id), pk = pPick(id, d), b = document.getElementById('cap-based');
   if (b) b.innerHTML = pSay(id, d, pk);
   document.querySelectorAll('input[name="cp"]').forEach((r) => { r.checked = r.value === pk; });
+  ui.tie = null; document.querySelectorAll('#cap-body .tie-note').forEach((n) => n.remove());
   delete ui.capMsg[id]; pBarSync(id);
 }
 /* Returns true when it handled the event, so the Disk and Files cards keep their own widget. */
@@ -652,7 +796,7 @@ function pChange(t, id) {
     const k = t.dataset.tick, dep = DEPS[id] || {}; let say = ''; d.ticks[k] = t.checked ? 1 : 0;
     if (t.checked && dep[k] && !d.ticks[dep[k]]) { d.ticks[dep[k]] = 1; say = 'Also ticked ' + rowTitle(id, dep[k]) + ', which it needs.'; }
     if (!t.checked) { const kids = Object.keys(dep).filter((x) => dep[x] === k && d.ticks[x]); kids.forEach((x) => { d.ticks[x] = 0; }); if (kids.length) say = 'Also unticked ' + kids.map((x) => rowTitle(id, x)).join(' and ') + ', which needs it.'; }
-    const m = pMatch(id, d.ticks); if (m) d.basedOn = m; pRepaint(id, '[data-tick="' + k + '"]', say ? { key: k, text: say } : null); pLive(say);
+    if (!d.ticks.qtext) d.textOk = 0; const m = pMatch(id, d.ticks); if (m) d.basedOn = m; pRepaint(id, '[data-tick="' + k + '"]', say ? { key: k, text: say } : null); pLive(say);
   }
   else if (t.id === 'p-every') { d.every = Number(t.value); pEdited(id); }
   else if (t.id === 'p-size') { d.size = Number(t.value); pEdited(id); }
@@ -661,7 +805,9 @@ function pChange(t, id) {
 }
 function pInput(t, id) {
   if (!PNL[id] || (t.id !== 'p-folders' && t.id !== 'p-counters')) return false;
-  pDraft(id)[t.id === 'p-folders' ? 'folders' : 'counters'] = t.value; pEdited(id); return true;
+  pDraft(id)[t.id === 'p-folders' ? 'folders' : 'counters'] = t.value; pEdited(id);
+  if (t.id === 'p-counters') { const row = t.closest('.wz-row'), c = row && row.querySelector('.cnt'); if (c) c.textContent = (pLines(pDraft(id).counters).length ? 1 : 0) + ' of 1'; }
+  return true;
 }
 /* pList returns the checks, pBad shows a failed one, pCommit saves. The save-your-changes confirm reuses all three. */
 function pList(id) {
@@ -682,13 +828,15 @@ function pCommit(id) {
   return (ui.capMsg[id] = 'Saved. Now: ' + pShort(id, run.cap[id]) + '.' + (id === 'sql' && run.cap[id].ticks && run.cap[id].ticks.qtext ? ' Query text is now recorded.' : ''));
 }
 function pSave(id) {
+  const dd = pDraft(id);
+  if (id === 'sql' && dd.ticks.qtext && !dd.textOk) { ui.capOpen[id] = true; const st = document.getElementById('cap-status'); if (st) { st.textContent = 'Press Keep query text under Text of the heaviest queries, or untick it, before you save.'; st.className = 'cap-status bad'; } return; }
   const l = pList(id);
   if (l.some((x) => x[1])) { pBad(id, l); return; }
   pCommit(id); renderPop('#cap-status');
 }
 function pDiscard(id) { delete ui.capd[id]; ui.capOpen[id] = true; ui.capMsg[id] = 'Changes dropped.'; renderPop('#cap-status'); }
 /* M3: leaving a What to record panel with unsaved changes asks first. Keep editing puts focus back on what was pressed. */
-const dirtyPanel = () => { const c = cur(); return ui.who === 'pc' && c && c.to === 'detail' && PNL[c.id] && pIsDirty(c.id) ? c.id : null; };
+const dirtyPanel = () => { const c = cur(); return ui.who === 'pc' && c && c.to === 'detail' && ((PNL[c.id] && pIsDirty(c.id)) || (c.id === 'disk' && dkDirty())) ? c.id : null; };
 const selOf = (el) => !el ? '' : el.id ? '#' + el.id : el.dataset && el.dataset.key ? '[data-key="' + el.dataset.key + '"]' : el.dataset && el.dataset.tick ? '[data-tick="' + el.dataset.tick + '"]' : el.name === 'cp' ? 'input[name="cp"]:checked' : el.dataset && el.dataset.act ? '[data-act="' + el.dataset.act + '"]' : '';
 function askSave(then, src) {
   const id = dirtyPanel(); if (!id) return false;
@@ -704,12 +852,252 @@ function askGo(a, msg) {
 }
 function askSaveNow() {
   const a = ui.saveAsk; if (!a) return;
+  if (a.id === 'disk') { const m = dkProblem(); if (m) { ui.saveAsk = null; ui.capOpen.drives = true; renderPop(null); dkBad(m); return; } askGo(a, dkCommit()); return; }
   const l = pList(a.id);
   if (l.some((x) => x[1])) { ui.saveAsk = null; ui.capOpen[a.id] = true; renderPop(null); pBad(a.id, l); return; }
   askGo(a, pCommit(a.id));
 }
-function askDiscard() { const a = ui.saveAsk; if (!a) return; delete ui.capd[a.id]; askGo(a); }
+function askDiscard() { const a = ui.saveAsk; if (!a) return; if (a.id === 'disk') { ui.dkd = null; ui.dkTxt = ''; ui.dkRes = null; } else delete ui.capd[a.id]; askGo(a); }
 const askBtn = (label, act, cls) => '<button type="button" class="btn' + (cls ? ' ' + cls : '') + '" data-act="' + act + '" data-key="' + act + '" aria-describedby="ask-q">' + label + '</button>';
+
+/* Which drives to watch (FID-22). A PROPOSAL, waiting for the owner's OK.
+   Rule: the recordings drive is always watched and is the only one whose floor stops the recording. Other drives are only watched and reported.
+   This PC is the real read of 6 Dec (C: and D:, D: as in the 3 Dec snapshot). The made-up drives add E:, a USB stick F: and the share. */
+const RECL = 'D', DK_MAX = 16;
+const fmtGB = (g) => g >= 1000 ? (g / 1000).toFixed(1) + ' TB' : g.toFixed(1) + ' GB';
+const dkPct = (x) => Math.floor(x.free / x.total * 100);
+function dkWorld() {
+  const many = ui.data === 'many' && !run.freed, real = ui.drives === 'real';
+  const W = [
+    { key: 'C', label: 'Windows', kind: 'fixed', total: 448.6, free: ui.data === 'real' && real ? 23.0 : 319.2 },
+    { key: 'D', label: 'NonWindows', kind: 'fixed', total: 550.5, free: many ? 44.5 : 349.6 }
+  ];
+  if (!real) W.push({ key: 'E', label: 'Backup', kind: 'fixed', total: 931.5, free: ui.drives === 'full' ? 38.2 : 730.0 }, { key: 'F', label: 'USB stick', kind: 'removable', total: 59.5, free: 30.1 });
+  return W;
+}
+const dkFixed = () => dkWorld().filter((x) => x.kind === 'fixed');
+const dkOn = (S, x) => S.all || x.key === RECL || S.sel.includes(x.key);
+const dkCount = (S) => dkFixed().filter((x) => dkOn(S, x)).length + S.paths.length;
+/* Simulated: a path with nosuch, down, offline, denied or private does not answer. A path on a drive of this PC answers with that drive's own numbers. The share \\fileserver\backups answers with 3.6 TB; any other share gets a steady made-up size from its name. */
+const dkHash = (s) => { let h = 0; for (const c of s.toLowerCase()) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
+const dkDrive = (p) => /^[A-Za-z]:/.test(p) ? dkWorld().find((x) => x.key === p[0].toUpperCase()) || null : null;
+function dkReach(p) {
+  if (/nosuch|down|offline|denied|private/i.test(p)) return { ok: false };
+  if (/^[A-Za-z]:/.test(p)) { const d = dkDrive(p); return d ? { ok: true, total: d.total, free: d.free, drv: d.key } : { ok: false }; }
+  if (/^\\\\fileserver\\backups/i.test(p)) return { ok: true, total: 3600, free: 1580 };
+  const h = dkHash(p), total = [500, 1000, 2000, 4000][h % 4];
+  return { ok: true, total, free: Math.round(total * (30 + h % 50) / 10) / 10 };
+}
+/* Why Windows said no. Used only when Windows itself answers that the path is unavailable, not found or access is denied. */
+const dkWhy = (p) => /offline/i.test(p) ? 'unavailable' : /denied|private/i.test(p) ? 'access denied' : 'not found';
+const DK_AGE = '4 min ago';
+/* One spelling of a path: drive letter in capitals, no trailing backslash, no repeated backslashes, . and .. resolved. Compared without case. */
+const dkKey = (p) => p.toLowerCase();
+function dkNormX(raw) {
+  const t = raw.trim(), unc = t.startsWith('\\\\'); let rest = unc ? t.slice(2) : t, drive = '';
+  if (!unc && /^[A-Za-z]:/.test(rest)) { drive = rest[0].toUpperCase() + ':'; rest = rest.slice(2); }
+  const keep = unc ? 2 : 0, out = []; let above = false;
+  for (const s of rest.split('\\')) { if (s === '' || s === '.') continue; if (s === '..') { if (out.length > keep) out.pop(); else if (unc) above = true; } else out.push(s); }
+  return { p: unc ? '\\\\' + out.join('\\') : drive + '\\' + out.join('\\'), above };
+}
+const dkNorm = (raw) => dkNormX(raw).p;
+const dkBase = () => ({ all: ui.drives !== 'real', sel: [RECL], paths: ui.drives === 'share' ? [{ p: '\\\\fileserver\\backups', ok: false, chk: true }] : ui.drives === 'slow' ? [{ p: '\\\\fileserver\\backups', ok: true, slow: true, chk: true }] : [] });
+const dkSaved = () => run.dk || (run.dk = dkBase());
+const dkDraft = () => ui.dkd || (ui.dkd = JSON.parse(JSON.stringify(dkSaved())));
+const dkSig = (S) => JSON.stringify([S.all ? 1 : S.sel.filter((k) => k !== RECL).sort(), S.paths.map((x) => x.p)]);
+/* The list itself changed: this drives the Not saved yet bar and chip. Typed-but-not-added text also counts for the leave prompt and for Save. */
+const dkListDirty = () => !!ui.dkd && dkSig(ui.dkd) !== dkSig(dkSaved());
+const dkDirty = () => dkListDirty() || !!ui.dkTxt.trim();
+function dkEntries(S) {
+  const rows = dkFixed().filter((x) => dkOn(S, x)).map((x) => ({ name: x.key + ':', label: x.label, total: x.total, free: x.free, ok: true, rec: x.key === RECL }));
+  S.paths.forEach((p) => { const r = dkReach(p.p), ok = p.ok && r.ok; rows.push({ name: p.p, label: r.drv ? 'on drive ' + r.drv + ':' : '', total: r.total, free: r.free, ok, path: true, slow: ok && !!p.slow, age: DK_AGE, why: dkWhy(p.p) }); });
+  return rows;
+}
+/* Only the recordings drive can stop the recording, so only it can be red (Too full). Every other drive that is low on space is amber, and a path that cannot be read is amber too. A slow share is grey: it is never an error. */
+const dkState = (e, floor) => {
+  if (!e.ok) return { tone: 'warn', word: "Can't read", un: true, why: e.why };
+  if (e.slow) return { tone: 'idle', word: 'Still waiting', wait: true, pct: dkPct(e) };
+  const p = dkPct(e);
+  if (e.rec) { const t = p < floor ? 'bad' : p < 20 ? 'warn' : 'good'; return { tone: t, pct: p, word: t === 'bad' ? 'Too full' : t === 'warn' ? 'Getting full' : 'All fine' }; }
+  return p < 20 ? { tone: 'warn', pct: p, word: 'Low on space', low: true } : { tone: 'good', pct: p, word: 'All fine' };
+};
+const dkShort = (S) => {
+  const on = dkFixed().filter((x) => dkOn(S, x)), np = S.paths.length;
+  if (!np) return S.all ? 'All drives (' + on.length + ')' : on.length === 1 ? RECL + ': only' : on.length <= 3 ? on.map((x) => x.key + ':').join(', ') : on.length + ' drives';
+  return (on.length + np) + ' drives and paths watched (' + (S.all ? 'all ' + on.length + ' drives' : on.length === 1 ? RECL + ': only' : on.length + ' drives') + ' + ' + (np === 1 ? '1 path' : np + ' paths') + ')';
+};
+/* The Disk space card and detail when more than one place is watched. null means today's one-drive card. */
+function dkSummary(floor) {
+  const E = dkEntries(dkSaved()); if (E.length < 2) return null;
+  const st = E.map((e) => ({ e, s: dkState(e, floor) })), D = st.find((x) => x.e.rec);
+  const low = st.filter((x) => x.s.low), un = st.filter((x) => x.s.un), wait = st.filter((x) => x.s.wait);
+  /* The card header, the headline and the strip follow the recordings drive only. The rest is a quiet extra in the line. */
+  const tone = D.s.tone, word = D.s.word, attn = tone === 'bad' || tone === 'warn', recBad = tone === 'bad';
+  const names = (l) => l.map((x) => x.e.name).join(l.length > 2 ? ', ' : ' and ');
+  const lowTxt = low.length ? names(low) + (low.length === 1 ? ' is' : ' are') + ' low on space.' : '';
+  const line = E.length + ' drives and paths watched. ' + RECL + ': ' + D.s.pct + '% free.' + (recBad ? ' Recording stopped.' : '') + (lowTxt ? ' ' + lowTxt : '') + (un.length ? ' ' + un.length + " can't be read." : '') + (wait.length ? ' ' + wait.length + ' still waiting (last read ' + wait[0].s.pct + '% free, ' + wait[0].e.age + ').' : '');
+  const dSay = recBad ? 'Recording stopped: less than ' + floor + '% free on drive ' + RECL + '.' : tone === 'warn' ? RECL + ': is getting full, ' + D.s.pct + '% free. Recording stops below ' + floor + '% free.' : '';
+  const oth = [lowTxt, un.map((x) => x.e.name + " can't be read (Windows says: " + x.s.why + ').').join(' '), wait.length ? names(wait) + (wait.length === 1 ? ' is' : ' are') + ' slow to answer. Blackbox keeps waiting and shows the last reading.' : ''].filter(Boolean).join(' ');
+  const say = [dSay, oth && oth + (recBad ? ' Only ' + RECL + ': can stop the recording.' : ' Recording is not affected.')].filter(Boolean).join(' ');
+  const rows = st.map((x) => '  ' + x.e.name + ' ' + (x.s.un ? "can't be read (Windows says: " + x.s.why + ')' : x.s.wait ? 'still waiting for this share, last read ' + x.s.pct + '% free, ' + x.e.age : x.s.pct + '% free of ' + fmtGB(x.e.total) + ' (' + x.s.word.toLowerCase() + (x.e.rec ? ', recordings drive' : '') + ')')).join('\n');
+  const note = 'Drives and paths watched (' + E.length + '):\n' + rows + '\nRecording stops only if ' + RECL + ': is below ' + floor + '% free.';
+  const parts = [];
+  if (recBad) parts.push('Less than ' + floor + '% is free on drive ' + RECL + ', so recording stopped. Please free space or move the recording folder.');
+  else if (tone === 'warn') parts.push(RECL + ': is getting full (' + D.s.pct + '% free).');
+  if (low.length) parts.push(low.map((x) => x.e.name + ' is low on space (' + x.s.pct + '% free).').join(' ') + ' Recording is not affected. Please free space.');
+  if (un.length) parts.push(un.map((x) => x.e.name + ' (Windows says: ' + x.s.why + ')').join(' and ') + ' cannot be read from the recorder PC. Please check the share name, that the server is on, and that the recorder’s Windows login may read it. Recording is not affected.');
+  return { tone, word, attn, quiet: !!(low.length || un.length || wait.length), line, say, floor, entries: st, note, admin: (parts.length ? parts.join(' ') + '\n' : '') + note };
+}
+function dkRow(e, s, fl) {
+  const bar = s.un ? '<div class="dk-meter un" aria-hidden="true"></div>' : '<div class="dk-meter ' + s.tone + '" aria-hidden="true"><i style="width:' + s.pct + '%"></i>' + (e.rec ? '<u style="left:' + fl + '%"></u>' : '') + '</div>';
+  const nums = s.un ? 'Windows says: ' + s.why + '. It is tried again every minute.' : s.wait ? 'Still waiting for this share. Last read ' + s.pct + '% free (' + fmtGB(e.free) + ' of ' + fmtGB(e.total) + '), ' + e.age + '.' : fmtGB(e.free) + ' free of ' + fmtGB(e.total) + ' (' + s.pct + '%)';
+  const act = s.wait ? 'Nothing to do. Recording is not affected. This row updates by itself when the share answers.' : s.un ? 'Recording is not affected. Check the path with whoever runs that server.' : s.low ? 'Recording is not affected. Only ' + RECL + ': can stop the recording.' : '';
+  return '<li class="dk-row ' + s.tone + '"><div class="dk-top"><b>' + esc(e.name) + '</b>' + (e.label ? '<span class="dk-lab">' + esc(e.label) + '</span>' : '') + (e.rec ? '<span class="tag on">holds the recordings</span>' : '') + '<span class="chip ' + s.tone + '">' + ICON[s.tone] + esc(s.word) + '</span></div>' + bar + '<p class="dk-nums">' + esc(nums) + '</p>' + (act ? '<p class="dk-nums">' + esc(act) + '</p>' : '') + (e.rec ? '<p class="dk-nums">Recording stops below this line (' + fl + '% free).</p>' : '') + '</li>';
+}
+const dkTable = (a, pc) => '<section class="sec"><h4 class="sec-title">Drives and paths watched <span class="chip">' + a.dk.entries.length + '</span>' + (pc ? '<button type="button" class="btn dk-chg" data-act="dk-open" data-key="dk-open">Change what is watched</button>' : '') + '</h4><ul class="dk-list">' + a.dk.entries.map((x) => dkRow(x.e, x.s, a.dk.floor)).join('') + '</ul></section>';
+/* The picker: the same grouped ticks as What to record, with a master tick, a locked row for the recordings drive and the sticky Save bar. */
+const dkHtml = () => '<details class="cap" id="dk"' + (ui.capOpen.drives ? ' open' : '') + '><summary>Which drives to watch <span class="chip' + (dkListDirty() ? ' warn' : '') + '" id="dk-chip">' + esc(dkListDirty() ? 'Not saved yet' : 'Now: ' + dkShort(dkSaved())) + '</span></summary><div class="cap-body" id="dk-body">' + dkBody() + '</div><p class="sr" id="dk-live" role="status"></p></details>';
+function dkBody() {
+  const S = dkDraft(), fl = cfg('disk').floor, W = dkWorld(), F = W.filter((x) => x.kind === 'fixed'), n = F.filter((x) => dkOn(S, x)).length, all = n === F.length;
+  const master = '<div class="wz-row"><label class="wz-h"><input type="checkbox" data-dk-master' + (all ? ' checked' : ' data-mixed="1"') + '><span class="wz-t"><span class="wz-name"><b>All drives</b></span><span class="wz-d">Every drive in this PC, including ones you add later.</span></span><span class="cnt">' + n + ' of ' + F.length + '</span></label></div>';
+  const fixedRow = (x) => {
+    const rec = x.key === RECL, on = dkOn(S, x), pc = dkPct(x), lowSp = pc < 20;
+    const tag = !lowSp ? '' : rec ? (pc < fl ? '<span class="tag bad">Too full</span>' : '<span class="tag warn">Getting full</span>') : '<span class="tag warn">Low on space</span>';
+    const why = rec ? ' Always on: this drive holds the recordings.' : lowSp ? ' Only ' + RECL + ': can stop the recording.' : '';
+    const lab = '<span class="wz-t"><span class="wz-name"><b>' + x.key + ':</b><span class="dk-lab">' + esc(x.label) + '</span>' + (rec ? '<span class="tag on">holds the recordings</span>' : '') + tag + '</span><span class="wz-d">' + fmtGB(x.free) + ' free (' + pc + '%)' + (why ? '.' + why : '') + '</span></span><span class="cnt">' + fmtGB(x.total) + '</span>';
+    return '<div class="wz-row dk-sub">' + (rec ? '<div class="wz-h lock"><span class="lockok" role="img" aria-label="Always on: this drive holds the recordings." title="Always on: this drive holds the recordings.">' + TICKI + '</span>' + lab + '</div>' : '<label class="wz-h"><input type="checkbox" data-dk="' + x.key + '"' + (on ? ' checked' : '') + '>' + lab + '</label>') + '</div>';
+  };
+  const remRow = (x) => '<div class="wz-row dk-sub"><label class="wz-h dis"><input type="checkbox" disabled><span class="wz-t"><span class="wz-name"><b>' + x.key + ':</b><span class="dk-lab">' + esc(x.label) + '</span><span class="tag">removable</span></span><span class="wz-d">Not offered: it can be unplugged. To watch it anyway, add its path below.</span></span><span class="cnt">' + fmtGB(x.total) + '</span></label></div>';
+  const saved = dkSaved(), pathRows = S.paths.map((x, i) => {
+    const r = dkReach(x.p), chk = x.chk !== false, isNew = !saved.paths.some((s) => dkKey(s.p) === dkKey(x.p));
+    const ok = chk && x.ok && r.ok, sl = ok && !!x.slow;
+    let cls = '', ico = TICKI, aria = 'Reached', tag = '', d = '', act = '';
+    if (!chk) { cls = ' idle'; ico = ICON.idle; aria = 'Not checked yet'; tag = '<span class="tag">Not checked yet</span>'; d = 'Not checked yet. Press Test this path, or Save, to read it.'; }
+    else if (!ok) { cls = ' warn'; ico = ICON.warn; aria = "Can't read"; tag = '<span class="tag warn">' + "Can't read" + '</span>'; d = 'Windows says: ' + dkWhy(x.p) + '. It is kept and tried again every minute.'; act = 'Recording is not affected. Check the path with whoever runs that server.'; }
+    else if (sl) { cls = ' idle'; ico = ICON.idle; aria = 'Still waiting'; tag = '<span class="tag">Still waiting</span>'; d = 'Still waiting for this share. Last read ' + dkPct(r) + '% free, ' + DK_AGE + '.'; act = 'Nothing to do. Recording is not affected. This row updates by itself when the share answers.'; }
+    else { d = fmtGB(r.free) + ' free of ' + fmtGB(r.total) + ' (' + dkPct(r) + '%)' + (r.drv ? '. Same space as drive ' + r.drv + ':' : ''); if (dkPct(r) < 20) { cls = ' warn'; ico = ICON.warn; aria = 'Low on space'; tag = '<span class="tag warn">Low on space</span>'; act = 'Only ' + RECL + ': can stop the recording.'; } }
+    return '<div class="wz-row"><div class="wz-h lock"><span class="lockok' + cls + '" role="img" aria-label="' + esc(aria) + '">' + ico + '</span><span class="wz-t"><span class="wz-name"><b class="dk-pn">' + esc(x.p) + '</b>' + (isNew ? '<span class="tag warn">Not saved yet</span>' : '') + tag + '</span><span class="wz-d">' + esc(d) + '</span>' + (act ? '<span class="wz-d">' + esc(act) + '</span>' : '') + '</span><button type="button" class="linkbtn" data-act="dk-remove" data-id="' + i + '" data-key="dk-remove-' + i + '" aria-label="Remove ' + esc(x.p) + '">Remove</button></div></div>';
+  }).join('');
+  const add = '<div class="dk-add"><label for="dk-path">Add a path</label><div class="dk-addrow"><input type="text" id="dk-path" value="' + esc(ui.dkTxt) + '" placeholder="\\\\fileserver\\backups" autocomplete="off" spellcheck="false" aria-describedby="h-dk-path e-dk-path"><button type="button" class="btn" data-act="dk-test" data-key="dk-test" aria-describedby="h-dk-test">Test this path</button><button type="button" class="btn" data-act="dk-add" data-key="dk-add" aria-describedby="h-dk-add">Add to list</button></div><span class="hint" id="h-dk-path">A network share, such as \\\\fileserver\\backups, or a folder, such as E:\\Archive.</span><span class="hint" id="h-dk-test"><b>Test this path.</b> Checks that this path can be read. Nothing is saved.</span><span class="hint" id="h-dk-add"><b>Add to list.</b> Puts it in the list. It is not watched until you press Save.</span><span class="f-err" id="e-dk-path" hidden></span><p class="dk-res' + (ui.dkRes ? ' ' + ui.dkRes.tone : '') + '" id="dk-res" role="status">' + (ui.dkRes ? esc(ui.dkRes.text) : '') + '</p></div>';
+  const cn = dkCount(S), hp = S.paths.length > 0;
+  const foot = '<p class="hint" id="dk-foot">Reading the free space of ' + cn + (hp ? ' drives and paths' : cn === 1 ? ' drive' : ' drives') + ' is a few small operating-system calls and writes nothing to disk.' + (hp ? ' A network share is read on its own, in the background, at low priority (its own thread), so it never holds up recording. A slow share is simply waited for, and its last good reading stays on screen.' : '') + '</p>';
+  return '<p class="dk-note">Only ' + RECL + ': can stop the recording, when it is below ' + fl + '% free. The other drives are only watched and shown here.</p><h4 class="wz-h2">Choose what to watch</h4><div class="wz-groups"><div class="wz-list"><h5 class="wz-h3">Drives in this PC</h5>' + master + F.map(fixedRow).join('') + W.filter((x) => x.kind === 'removable').map(remRow).join('') + '</div><div class="wz-list"><h5 class="wz-h3">Network shares and folders</h5>' + (hp ? pathRows : '<p class="hint dk-none">None added yet.</p>') + add + '</div></div>' + foot + dkBar();
+}
+function dkBar() {
+  const msg = ui.dkMsg || '';
+  if (dkDirty() && ui.saveAsk) return '<div class="pbar" id="dk-bar" data-dirty="1"><span class="cue">Not saved yet. Answer the question at the bottom.</span></div>';
+  if (!dkListDirty()) return '<div class="cap-clean" id="dk-bar" data-dirty="0"><span class="cap-status' + (msg ? ' good' : '') + '" id="dk-status" role="status" tabindex="-1">' + esc(msg) + '</span></div>';
+  return '<div class="pbar" id="dk-bar" data-dirty="1"><span class="cue">Not saved yet</span><button type="button" class="btn primary" data-act="dk-save" data-key="dk-save">Save</button><button type="button" class="btn" data-act="dk-discard" data-key="dk-discard">Discard</button><span class="cap-status" id="dk-status" role="status"></span></div>';
+}
+function dkBarSync() {
+  const bar = document.getElementById('dk-bar'); if (!bar) return;
+  dkChipSync();
+  if (bar.dataset.dirty === (dkListDirty() ? '1' : '0')) { const st = document.getElementById('dk-status'); if (st && st.classList.contains('bad')) { st.textContent = ''; st.className = 'cap-status'; } return; }
+  bar.outerHTML = dkBar();
+}
+function dkChipSync() { const c = document.getElementById('dk-chip'); if (!c) return; const d = dkListDirty(); c.textContent = d ? 'Not saved yet' : 'Now: ' + dkShort(dkSaved()); c.className = 'chip' + (d ? ' warn' : ''); }
+const dkLive = (m) => { const l = document.getElementById('dk-live'); if (l) l.textContent = m || ''; };
+function dkRepaint(focusSel) {
+  const el = document.getElementById('dk-body'); if (!el) return;
+  el.innerHTML = dkBody(); pMixed(); dkChipSync();
+  const f = focusSel && el.querySelector(focusSel); if (f) f.focus({ preventScroll: true });
+}
+function dkChange(t) {
+  const S = dkDraft(), F = dkFixed();
+  if (t.hasAttribute('data-dk-master')) { if (t.checked) S.all = true; else { S.all = false; S.sel = [RECL]; } }
+  else if (t.dataset.dk) {
+    const k = t.dataset.dk; let sel = S.all ? F.map((x) => x.key) : S.sel.slice();
+    if (t.checked) { if (!sel.includes(k)) sel.push(k); } else sel = sel.filter((x) => x !== k);
+    if (!sel.includes(RECL)) sel.push(RECL);
+    S.all = F.every((x) => sel.includes(x.key)); S.sel = sel;
+  } else return false;
+  ui.dkMsg = ''; ui.dkRes = null;
+  dkRepaint(t.hasAttribute('data-dk-master') ? '[data-dk-master]' : '[data-dk="' + t.dataset.dk + '"]');
+  dkLive(F.filter((x) => dkOn(S, x)).length + ' of ' + F.length + ' drives ticked.');
+  return true;
+}
+/* Checks for the Add a path line. Returns the message, or '' when the path is fine. The message says which part is wrong. With test set, a path that is already in the list is allowed (it gets checked), and so is a full list. */
+const DKFULL = 'Use a full path such as \\\\fileserver\\backups or D:\\Archive. ';
+function dkCheckPath(raw, S, test) {
+  const t = raw.trim();
+  if (!t) return 'Type a path, such as \\\\fileserver\\backups.';
+  if (/[\r\n;`]|&&|\$\(|^(rm|del|cmd|powershell|curl|wget)\s/i.test(t)) return 'That looks like a script, not a path.';
+  if (t.length > 260) return 'A path can have up to 260 characters.';
+  if (t.includes('/')) return 'Use backslashes (\\), not slashes (/). For example \\\\fileserver\\backups.';
+  const unc = t.startsWith('\\\\'), loc = /^[A-Za-z]:/.test(t);
+  if (!unc && !loc) {
+    if (t[0] === '\\') return DKFULL + 'Yours starts with one backslash. A server name starts with two.';
+    if (/^\.\.?(\\|$)/.test(t)) return DKFULL + 'Yours is a relative path, so it does not say which drive or server it is on.';
+    return DKFULL + 'Yours has no drive letter or server name.';
+  }
+  const body = t.slice(2);
+  if (loc && body && body[0] !== '\\') return DKFULL + 'Yours needs a backslash right after the drive letter.';
+  if (unc) {
+    const parts = body.split('\\');
+    if (!parts[0]) return DKFULL + 'Yours has no server name after the two backslashes.';
+    if (/\s/.test(parts[0])) return DKFULL + 'A server name cannot have spaces.';
+    if (!parts[1]) return DKFULL + 'Yours has a server name but no share name. Add one, such as \\\\fileserver\\backups.';
+  }
+  if (/[*?"<>|:]/.test(body)) return 'A path cannot contain any of these characters: * ? " < > | : Remove them and try again.';
+  const n = dkNormX(t); if (n.above) return 'That path goes above its share. Check the .. parts.';
+  const p = n.p, m = /^([A-Z]):\\$/.exec(p), fx = m && dkFixed().find((x) => x.key === m[1]);
+  if (fx) return 'That drive is already in the list.' + (dkOn(S, fx) ? '' : ' Tick it above.');
+  if (!test && S.paths.some((x) => dkKey(x.p) === dkKey(p))) return 'That path is already in the list.';
+  if (!test && dkCount(S) >= DK_MAX) return 'You can watch up to ' + DK_MAX + ' drives and paths.';
+  return '';
+}
+function dkErr(msg, show) {
+  const e = document.getElementById('e-dk-path'), i = document.getElementById('dk-path');
+  if (e) { e.textContent = msg; e.hidden = false; } if (i) { i.setAttribute('aria-invalid', 'true'); i.focus({ preventScroll: true }); }
+  if (show && e) e.scrollIntoView({ block: 'center' });
+  const r = document.getElementById('dk-res'); if (r) { r.textContent = ''; r.className = 'dk-res'; } ui.dkRes = null;
+}
+function dkShowRes() { const r = document.getElementById('dk-res'); if (r) { r.textContent = ui.dkRes ? ui.dkRes.text : ''; r.className = 'dk-res' + (ui.dkRes ? ' ' + ui.dkRes.tone : ''); } const e = document.getElementById('e-dk-path'); if (e) e.hidden = true; const i = document.getElementById('dk-path'); if (i) i.setAttribute('aria-invalid', 'false'); }
+function dkTest() {
+  const S = dkDraft(), msg = dkCheckPath(ui.dkTxt, S, true); if (msg) { dkErr(msg); return; }
+  const p = dkNorm(ui.dkTxt), x = S.paths.find((y) => dkKey(y.p) === dkKey(p)), r = dkReach(p);
+  if (x && x.chk === false) { x.ok = r.ok; x.chk = true; }
+  const ok = x ? x.ok && r.ok : r.ok;
+  ui.dkRes = !ok ? { tone: 'warn', text: "Can't read " + p + '. Windows says: ' + dkWhy(p) + '. Check the name, that the server is on, and that this PC may read it. Recording is not affected.' }
+    : x && x.slow ? { tone: 'idle', text: 'Still waiting for ' + p + '. Last read ' + dkPct(r) + '% free, ' + DK_AGE + '. Nothing to do. Recording is not affected.' }
+    : { tone: dkPct(r) < 20 ? 'warn' : 'good', text: 'Reached. ' + fmtGB(r.free) + ' free of ' + fmtGB(r.total) + ' (' + dkPct(r) + '%).' + (r.drv ? ' This is on drive ' + r.drv + ':.' : '') + (dkPct(r) < 20 ? ' Low on space. Only ' + RECL + ': can stop the recording.' : '') };
+  if (x) { dkRepaint('[data-key="dk-test"]'); dkLive(ui.dkRes.text); } else dkShowRes();
+}
+function dkAdd() {
+  const S = dkDraft(), msg = dkCheckPath(ui.dkTxt, S); if (msg) { dkErr(msg); return; }
+  S.paths.push({ p: dkNorm(ui.dkTxt), chk: false }); ui.dkTxt = ''; ui.dkMsg = '';
+  ui.dkRes = { tone: 'good', text: 'Added to the list. It is not watched until you press Save.' };
+  dkRepaint('#dk-path'); dkLive(ui.dkRes.text);
+}
+function dkRemove(i) {
+  const S = dkDraft(), x = S.paths[i]; if (!x) return;
+  S.paths.splice(i, 1); ui.dkMsg = ''; ui.dkRes = { tone: 'good', text: 'Removed ' + x.p + '. Press Save to stop watching it.' };
+  dkRepaint('#dk-path'); dkLive(ui.dkRes.text);
+}
+const dkProblem = () => ui.dkTxt.trim() ? 'You typed a path but did not add it. Press Add to list, or clear the box.' : '';
+function dkBad(msg) {
+  ui.capOpen.drives = true; const dt = document.getElementById('dk'); if (dt) dt.open = true;
+  dkErr(msg, true); const st = document.getElementById('dk-status'); if (st) { st.textContent = 'Not saved. Check the message under the box.'; st.className = 'cap-status bad'; }
+}
+function dkCommit() {
+  const D = JSON.parse(JSON.stringify(dkDraft()));
+  D.paths.forEach((x) => { if (x.chk === false) { x.ok = dkReach(x.p).ok; x.chk = true; } });
+  run.dk = D; ui.dkd = null; ui.dkRes = null; ui.capOpen.drives = true;
+  return (ui.dkMsg = 'Saved. Now: ' + dkShort(run.dk) + '.' + (run.dk.paths.some((p) => !p.ok || !dkReach(p.p).ok) ? " A path can't be read now. Recording is not affected." : ''));
+}
+function dkSave() { const m = dkProblem(); if (m) { dkBad(m); return; } dkCommit(); renderPop('#dk-status'); const s = document.getElementById('dk-status'); if (s) s.scrollIntoView({ block: 'nearest' }); }
+function dkDiscard() { ui.dkd = null; ui.dkTxt = ''; ui.dkRes = null; ui.dkMsg = 'Changes dropped.'; ui.capOpen.drives = true; renderPop('#dk-status'); }
+function dkOpen() { ui.capOpen.drives = true; const d = document.getElementById('dk'); if (!d) return; d.open = true; d.scrollIntoView({ block: 'start' }); const f = d.querySelector('[data-dk-master]'); if (f) f.focus({ preventScroll: true }); }
+/* Check again on the Disk screen: a watched path that did not answer is tried once more. */
+function dkRecheck() {
+  const S = dkSaved(), bad = S.paths.filter((x) => !x.ok || !dkReach(x.p).ok);
+  if (!bad.length) return false;
+  if (ui.outcome === 'pass') bad.forEach((x) => { x.ok = dkReach(x.p).ok; });
+  const still = S.paths.filter((x) => !x.ok || !dkReach(x.p).ok);
+  if (still.length) setMsg('warn', "Still can't be read.", still.map((x) => x.p + ' (Windows says: ' + dkWhy(x.p) + ')').join(', ') + ". Recording is not affected. Check the path with whoever runs that server.", 'check');
+  else { renderPop(null); setMsg('good', 'Checked.', bad.map((x) => x.p).join(', ') + ' answers now.', 'check'); }
+  return true;
+}
 
 /* One object per area, always in this order: Recorder, SQL Server, Redis, MongoDB, Disk space, Gaps, Files, Time zone.
    tone: good | warn | bad | idle. attn = counts as "needs you". */
@@ -727,7 +1115,7 @@ function dbArea(id, name, port) {
       admin: rights ? (id === 'redis' ? 'Redis signs in, but may not read the figures. Please run this in redis-cli (safe to run twice):\n' + REDIS_CMD : 'MongoDB signs in, but may not read the figures. Please run this in mongosh (safe to run twice):\n' + MONGO_SCRIPT) : id === 'redis' ? 'The saved password is refused. Please set the right read-only password.' : 'The saved login is refused. Please set the right read-only login.' };
   }
   if (d === 'many') return { ...base, tone: 'bad', word: 'No answer', line: 'Nothing answered at ' + dbWhere(id) + '.', attn: true, mode: 'fix', kind: 'address', fixLabel: 'Change the address', say: 'Nothing answered at ' + dbWhere(id) + '. ' + name + ' may be switched off. Ask whoever runs it to start it. ' + WRONGADDR, admin: 'Nothing answers at ' + dbWhere(id) + '. Please check the address and port.' };
-  return { ...base, tone: 'idle', word: 'Not set up', line: 'Not found on ' + here() + '.' + (ui.who === 'pc' ? ' Set it up only if you use it.' : ''), attn: false, mode: 'setup', kind: 'full', fixLabel: 'Set up ' + name + ' recording', help: base.help + ' Nothing to do if you do not use it.' };
+  return { ...base, tone: 'idle', word: 'Not set up', line: 'Not found on ' + here() + '.' + (ui.who === 'pc' ? ' Set it up only if you use it.' : ''), attn: false, mode: 'setup', kind: 'full', offFact: 'Not set up', offAsk: name, fixLabel: 'Set up ' + name + ' recording', help: base.help + ' Nothing to do if you do not use it.' };
 }
 function areas() {
   const s = SNAP, d = ui.data, many = d === 'many', A = [];
@@ -735,8 +1123,8 @@ function areas() {
   const rc = cfg('recorder'), dc = cfg('disk'), fc = cfg('files'), sc = cfg('sql');
   const svc = ui.prob === 'service' && !run.svcOk;
   const rs = svc ? 'service' : many && !run.freed ? 'disk' : run.rec === 'room' ? 'room' : run.rec === 'stopped' ? 'user' : 'on', on = rs === 'on';
-  A.push({ id: 'recorder', name: 'Recorder', rs, tone: on ? 'good' : 'bad', word: on ? 'Recording' : svc ? 'Not running' : rs === 'user' ? 'Paused by you' : 'Stopped', attn: !on,
-    line: on ? 'Every ' + rc.every + ' s. Last read ' + lastRead() + '.' : svc ? 'The service is not running.' : rs === 'disk' ? 'Stopped. The drive is nearly full. Free space on drive D first.' : rs === 'room' ? 'Stopped. There is room again. Press Start recording.' : 'Paused by you. Nothing was deleted.',
+  A.push({ id: 'recorder', name: 'Recorder', rs, tone: on ? 'good' : rs === 'user' ? 'idle' : 'bad', word: on ? 'Recording' : svc ? 'Not running' : rs === 'user' ? 'Paused by you' : 'Stopped', attn: !on && rs !== 'user', mode: rs === 'user' ? 'off' : '', say: rs === 'user' ? 'You paused recording. Nothing is broken and nothing was deleted.' : undefined,
+    line: on ? 'Every ' + rc.every + ' s. Last read ' + lastRead() + '.' : svc ? 'The service is not running.' : rs === 'disk' ? 'Stopped. The drive is nearly full. Free space on drive D first.' : rs === 'room' ? 'Stopped. There is room again. Press Start recording.' : 'You paused it. Nothing was deleted.',
     admin: svc ? 'The Blackbox service is not running. Please start it in PowerShell as administrator (safe to run twice):\n' + SVC_CMD : 'Recording is stopped. Please start it again once there is room.',
     help: 'Blackbox records this server’s health numbers so you can look back at a slow time. web is the server’s name. The recorder is a small program that does the writing. It only reads.',
     facts: [['State', on ? 'Recording' : svc ? 'Service not running' : rs === 'disk' ? 'Stopped, drive below its limit' : rs === 'user' ? 'Paused by you' : 'Stopped'], ['Reads', 'every ' + rc.every + ' seconds when running'], ['Last reading', lastRead()], ['Program version', s.version], ['Computer', s.host], ['Also watching', /^Tailscale/.test(s.targets) ? 'a network service' : s.targets]] });
@@ -745,15 +1133,22 @@ function areas() {
   if (sr && sr.untested) A.push({ id: 'sql', name: 'SQL Server', tone: 'idle', word: 'Not tested', line: 'Sign-in saved. Recording is off.', attn: false, untested: true, help: sqlHelp, mode: 'untested', method: sr.method, admin: '' });
   else if ((sr && !sr.noaccess) || (!sr && d === 'fine' && ui.prob !== 'sqlperm')) { const m = sr ? sr.method : 'windows'; A.push({ id: 'sql', name: 'SQL Server', tone: 'good', word: 'Recording', line: (m === 'windows' ? 'Windows login. ' : 'Saved SQL login. ') + detailLine(sc.detail), attn: false, help: sqlHelp, mode: 'ok', method: m, admin: '' }); }
   else if (many || ui.prob === 'sqlperm') { const k = gkind('sql'), nl = k === 'nologin'; A.push({ id: 'sql', name: 'SQL Server', tone: 'bad', word: nl ? 'No login' : 'No access', line: nl ? 'SQL Server does not know this login.' : 'The login ' + SQLLOGIN + ' can sign in but cannot read the health numbers. Give it access, or change the whole connection if the server or login is wrong.', attn: true, help: sqlHelp, mode: 'grant', method: 'login', fixLabel: nl ? 'Create the login' : 'Give the login access', admin: 'Please run this in SSMS (safe to run twice). On SQL Server 2019 or older, change VIEW SERVER PERFORMANCE STATE to VIEW SERVER STATE.\n' + SQL_SCRIPTS[k] }); }
-  else A.push({ id: 'sql', name: 'SQL Server', tone: 'bad', word: 'Not recording', line: 'Found on ' + here() + ', not recorded yet.', say: 'Found on ' + here() + ', not recorded yet.' + (ui.who === 'pc' ? ' Set up SQL recording to start.' : ''), attn: true, help: sqlHelp, mode: 'start', fixLabel: 'Set up SQL recording', admin: 'SQL Server is not being recorded yet. Please help set up SQL recording and its sign-in.' });
+  /* Off by choice is not a problem (DEV-12): grey, the word Off, nothing to fix. A Blackbox on another server reports it as a setting. */
+  else if (ui.who === 'other') A.push({ id: 'sql', name: 'SQL Server', tone: 'idle', word: 'Off', line: 'Optional. Not turned on at this server.', say: 'This Blackbox is not recording SQL Server. Recording it is optional. Nothing is broken.', attn: false, help: sqlHelp, mode: 'off', admin: '', offFact: 'Off', offAsk: 'SQL Server' });
+  else A.push({ id: 'sql', name: 'SQL Server', tone: 'idle', word: 'Off', line: 'Optional. You have not turned this on.', say: 'SQL Server is on this PC. Recording it is optional and you have not turned it on. Nothing is broken.', attn: false, help: sqlHelp, mode: 'off', fixLabel: 'Set up SQL recording', admin: '', offFact: 'Off', offAsk: 'SQL Server' });
   A.push(dbArea('redis', 'Redis', '6379'), dbArea('mongo', 'MongoDB', '27017'));
   const free = many && !run.freed ? 8 : s.freePct, dTone = free < dc.floor ? 'bad' : free < 20 ? 'warn' : 'good';
-  A.push({ id: 'disk', name: 'Disk space', tone: dTone, word: dTone === 'bad' ? 'Too full' : dTone === 'warn' ? 'Getting full' : 'All fine', attn: dTone !== 'good',
-    line: dTone === 'bad' ? free + '% free. Recording stopped.' : free + '% free. Recording stops below ' + dc.floor + '% free.',
+  const DK = dkSummary(dc.floor);
+  const dFree = many && !run.freed ? '8% (44.5 GB)' : s.freePct + '% (' + s.freeGB + ' GB)';
+  A.push(DK ? { id: 'disk', name: 'Disk space', tone: DK.tone, word: DK.word, attn: DK.attn, dk: DK, line: DK.line, say: DK.say, admin: DK.admin, note: DK.note,
+    help: 'The recorder keeps its files on one drive and stops writing before that drive fills up. It can also watch other drives.',
+    facts: [['Recordings use', s.used + ' of ' + dc.gb + ' GB allowed'], ['Stops writing below', dc.floor + '% free on ' + RECL + ':'], ['Kept for', fc.days + ' days']] }
+  : { id: 'disk', name: 'Disk space', tone: dTone, word: dTone === 'bad' ? 'Too full' : dTone === 'warn' ? 'Getting full' : 'All fine', attn: dTone !== 'good',
+    line: dTone === 'bad' ? free + '% free. Recording stopped.' : free + '% free.' + (ui.who === 'other' ? '' : ' Recording stops below ' + dc.floor + '% free.'),
     say: dTone === 'bad' ? 'Recording stopped: less than ' + dc.floor + '% free on drive D.' : dTone === 'warn' ? 'Less than 20% is free. Recording stops below ' + dc.floor + '%.' : '',
     admin: 'Less than ' + dc.floor + '% is free on drive D. Please free space or move the recording folder.',
-    help: 'The recorder keeps its files on one drive and stops writing before that drive fills up.',
-    facts: [['Drive', 'D:'], ['Free', many && !run.freed ? '8% (41 GB)' : s.freePct + '% (' + s.freeGB + ' GB)'], ['Recordings use', s.used + ' of ' + dc.gb + ' GB allowed'], ['Stops writing below', dc.floor + '% free'], ['Kept for', fc.days + ' days']] });
+    help: 'The recorder keeps its files on one drive and stops writing before that drive fills up. It can also watch other drives.',
+    facts: [['Drive', 'D:'], ['Free', dFree], ['Recordings use', s.used + ' of ' + dc.gb + ' GB allowed'], ['Stops writing below', dc.floor + '% free'], ['Kept for', fc.days + ' days']] });
   A.push({ id: 'gaps', name: 'Gaps', tone: 'idle', word: 'Old gaps', attn: false, line: (d === 'fine' ? '2 gaps, longest 3 min.' : s.gaps + ' gaps, longest 21.6 h.'),
     help: 'A gap is a stretch where nothing was written. A case never counts missing minutes as zero.',
     facts: [['Gaps over ' + 3 * s.intervalSeconds + ' seconds', d === 'fine' ? '2' : String(s.gaps)], ['Longest', d === 'fine' ? '3 minutes' : s.longest], ['Counted over', s.window]] });
@@ -768,7 +1163,9 @@ function areas() {
   for (const a of A) if (a.say === undefined) a.say = (a.tone === 'bad' || a.tone === 'warn' || a.mode === 'saved' || a.mode === 'untested') ? a.line : '';
   return A;
 }
-const weight = (a) => (a.id === 'recorder' ? 3 : a.id === 'disk' && a.tone === 'bad' ? 2 : a.tone === 'bad' ? 1 : 0);
+const weight = (a) => (a.tone === 'idle' ? -1 : a.id === 'recorder' ? 3 : a.id === 'disk' && a.tone === 'bad' ? 2 : a.tone === 'bad' ? 1 : 0);
+/* Off by choice (DEV-12): found and not turned on, or not there at all. Never a problem, never counted. */
+const isOff = (a) => a.mode === 'off' || a.mode === 'setup';
 const sortNeed = (l) => l.slice().sort((a, b) => weight(b) - weight(a));
 const chipEl = (a) => '<span class="chip ' + a.tone + '">' + ICON[a.tone] + esc(a.word) + '</span>';
 const stateEl = (a) => '<span class="state ' + a.tone + '">' + ICON[a.tone] + esc(a.word) + '</span>';
@@ -789,10 +1186,11 @@ const NOTEBTN = (key) => btn('Copy a note for the server admin', { act: 'admin',
 function headlineInfo(A) {
   const rec = A[0], need = A.filter((a) => a.attn), others = need.filter((a) => a.id !== 'recorder'), un = A.filter((a) => a.untested);
   let t, h, sub = '';
-  if (rec.rs !== 'on') { t = 'bad'; h = rec.rs === 'disk' ? 'Recording has stopped' : rec.rs === 'user' ? 'Recording is paused' : 'Recording is stopped'; if (others.length) sub = 'Also needs you: ' + others.map((a) => a.name).join(', ') + '.'; }
+  if (rec.rs === 'user' && !others.length) { t = 'idle'; h = 'Recording is paused'; sub = 'You paused it. Open Recorder and press Start recording.'; }
+  else if (rec.rs !== 'on') { t = rec.rs === 'user' ? (others.some((a) => a.tone === 'bad') ? 'bad' : 'warn') : 'bad'; h = rec.rs === 'disk' ? 'Recording has stopped' : rec.rs === 'user' ? 'Recording is paused' : 'Recording is stopped'; if (others.length) sub = (rec.rs === 'user' ? 'You paused it. ' : '') + 'Also needs you: ' + others.map((a) => a.name).join(', ') + '.'; }
   else if (need.length) { t = need.some((a) => a.tone === 'bad') ? 'bad' : 'warn'; const n = need.length; h = n === 1 ? '1 thing needs you: ' + need[0].name : n === 2 ? '2 things need you: ' + need[0].name + ' and ' + need[1].name : n + ' things need you'; }
   else if (un.length) { t = 'idle'; const nm = un.map((a) => a.id === 'sql' ? 'SQL' : a.name); h = (nm.length > 1 ? nm.slice(0, -1).join(', ') + ' and ' + nm[nm.length - 1] : nm[0]) + ' saved, not tested'; sub = 'Open it and press Check connection.'; }
-  else { t = 'good'; h = 'Nothing needs you now'; sub = 'Last reading ' + lastRead() + '.'; }
+  else { t = 'good'; h = 'Nothing needs you now'; const offs = A.filter((a) => a.id !== 'recorder' && isOff(a)).map((a) => a.id === 'sql' ? 'SQL Server' : a.name); sub = 'Last reading ' + lastRead() + '.' + (offs.length ? ' Not in use (optional): ' + offs.join(', ') + '.' : ''); }
   return { t, h, sub };
 }
 function subHtml(H) { return ui.confirm ? '<p id="hsub" class="ok-line" role="status">' + ICON.good + '<span>' + esc(ui.confirm) + '</span></p>' : '<p id="hsub" role="status">' + esc(ui.notice || H.sub) + '</p>'; }
@@ -804,7 +1202,7 @@ function paintSub() {
 }
 /* M16: the success line stays until the person does something else (opening a card, closing, switching). */
 function setConfirm(text) { clearTimeout(ui.cTimer); ui.confirm = text; paintSub(); }
-const card = (a) => '<li><button type="button" class="card' + (a.tone === 'bad' || a.tone === 'warn' ? ' ' + a.tone : '') + '" data-act="goto" data-to="detail" data-id="' + a.id + '" data-key="card:' + a.id + '"><span class="card-top"><span>' + esc(a.name) + '</span><span class="chev">' + ICON.chev + '</span></span>' + chipEl(a) + '<span class="card-line">' + esc(a.line) + '</span></button></li>';
+const card = (a) => '<li><button type="button" class="card' + (a.tone === 'bad' || a.tone === 'warn' ? ' ' + a.tone : isOff(a) ? ' off' : '') + '" data-act="goto" data-to="detail" data-id="' + a.id + '" data-key="card:' + a.id + '"><span class="card-top"><span>' + esc(a.name) + '</span><span class="chev">' + ICON.chev + '</span></span>' + chipEl(a) + '<span class="card-line">' + esc(a.line) + '</span></button></li>';
 function renderOverview() {
   const A = areas(), need = A.filter((a) => a.attn), pc = ui.who === 'pc', H = headlineInfo(A);
   const h = '<div class="headline ' + H.t + '"><span class="big-ico">' + ICON[H.t] + '</span><div><h3 id="hl" tabindex="-1">' + esc(H.h) + '</h3>' + subHtml(H) + '</div></div><ul class="grid" aria-label="Areas">' + A.map(card).join('') + '</ul>';
@@ -812,6 +1210,7 @@ function renderOverview() {
 }
 const factsHtml = (a) => '<dl class="facts">' + a.facts.map((f) => '<div><dt>' + esc(f[0]) + '</dt><dd>' + esc(f[1]) + '</dd></div>').join('') + '</dl>';
 const fld = (id, label, val, o) => '<div class="fld"><label for="' + id + '">' + label + '</label><input type="' + ((o && o.type) || 'text') + '" id="' + id + '" value="' + esc(val === undefined || val === null ? '' : val) + '"' + ((o && o.ph) ? ' placeholder="' + esc(o.ph) + '"' : '') + ' autocomplete="' + ((o && o.type) === 'password' ? 'new-password' : 'off') + '"' + ((o && o.ro) ? ' readonly' : '') + ' aria-describedby="e-' + id + ((o && o.hint) ? ' h-' + id : '') + '">' + ((o && o.hint) ? '<span class="hint" id="h-' + id + '">' + esc(o.hint) + '</span>' : '') + '<span class="f-err" id="e-' + id + '" hidden></span>' + ((o && o.type) === 'password' ? '<label class="showpw"><input type="checkbox" data-show="' + id + '"> Show password</label>' : '') + '</div>';
+const offFacts = (a) => '<dl class="facts"><div><dt>State</dt><dd>' + esc(a.offFact) + '</dd></div></dl>';
 const sayP = (a) => a.say ? '<p>' + esc(a.say) + '</p>' : '';
 const checkedHtml = (a) => { const c = cur(); return c && c.to === 'detail' && ui.checked[a.id] ? '<p class="checked" role="status">Checked ' + esc(ui.checked[a.id].at) + ': ' + esc(ui.checked[a.id].res) + '</p>' : ''; };
 const lead = (a, extra) => '<div class="d-title"><h3 id="dt" tabindex="-1">' + esc(a.name) + '</h3>' + chipEl(a) + helpQ(a) + '</div>' + helpBox(a) + checkedHtml(a) + (extra || '');
@@ -855,26 +1254,18 @@ function capSave(id) {
 /* ===== Guided help (CHANGE 5). One "fix steps" family, two skins: a step page inside the pop-up (SQL) and an inline card (Redis, MongoDB, service).
    It shows only while a check fails: all green costs 0 words. One step at a time. The next step comes only after "I did it, check again".
    run.gd keeps the step for the session. Scripts are the real texts of PR 664 (access.go, redisstatus_words.go, mongostatus_words.go). Placeholders only. ===== */
-const SQL_SCRIPTS = {
-  perm: [
-    '-- Run in SSMS as an admin. Safe to run again. Unravis never runs this for you.',
-    'GRANT VIEW SERVER PERFORMANCE STATE TO [' + SQLLOGIN + '];',
-    '-- SQL Server 2019 or older: change VIEW SERVER PERFORMANCE STATE to VIEW SERVER STATE.',
-    'GRANT VIEW ANY DATABASE TO [' + SQLLOGIN + '];'
-  ].join('\n'),
-  nologin: [
-    '-- Run in SSMS as an admin. Unravis never runs this for you.',
-    '-- Choose a long password, then type the same one into Unravis.',
-    '-- Safe to run again: the login is only created when it is missing (an existing login keeps its own password).',
-    "IF NOT EXISTS (SELECT 1 FROM sys.server_principals WHERE name = N'" + SQLLOGIN + "')",
-    '    CREATE LOGIN [' + SQLLOGIN + "] WITH PASSWORD = N'<choose a long password>', CHECK_POLICY = ON;",
-    'GRANT VIEW SERVER PERFORMANCE STATE TO [' + SQLLOGIN + '];',
-    '-- SQL Server 2019 or older: change VIEW SERVER PERFORMANCE STATE to VIEW SERVER STATE.',
-    'GRANT VIEW ANY DATABASE TO [' + SQLLOGIN + '];'
-  ].join('\n')
-};
+const SQL_SCRIPT_REAL = [
+  '-- Run in SSMS as an admin. The Blackbox never runs this for you.',
+  '-- Safe to run again: the login is only created when it is missing, and a repeat GRANT changes nothing.',
+  "IF NOT EXISTS (SELECT 1 FROM sys.server_principals WHERE name = N'NT SERVICE\\UnravisBlackboxSql')",
+  '    CREATE LOGIN [NT SERVICE\\UnravisBlackboxSql] FROM WINDOWS WITH DEFAULT_DATABASE=master;',
+  'GRANT VIEW SERVER PERFORMANCE STATE TO [NT SERVICE\\UnravisBlackboxSql];',
+  '-- SQL Server 2019 and older: use VIEW SERVER STATE instead.',
+  'GRANT VIEW ANY DATABASE TO [NT SERVICE\\UnravisBlackboxSql];'
+].join('\n');
+const SQL_SCRIPTS = { perm: SQL_SCRIPT_REAL, nologin: SQL_SCRIPT_REAL };
 /* L31: the person picks their version. The 2019 script swaps the one permission name; the old 'change it yourself' comment line goes, because the choice replaces it. */
-const sqlScript = (k, ver) => { let t = SQL_SCRIPTS[k].split('\n').filter((l) => !/^-- SQL Server 2019 or older/.test(l)).join('\n'); if (ver === '2019') t = t.split('VIEW SERVER PERFORMANCE STATE').join('VIEW SERVER STATE'); return t; };
+const sqlScript = (k, ver) => { let t = SQL_SCRIPTS[k].split('\n').filter((l) => !/^-- SQL Server 2019 and older/.test(l)).join('\n'); if (ver === '2019') t = t.split('VIEW SERVER PERFORMANCE STATE').join('VIEW SERVER STATE'); return t; };
 const REDIS_CMD = 'ACL SETUSER unravis-bb reset on >PASTE_A_PASSWORD -@all +ping +info +slowlog|get +latency|latest +client|list';
 const MONGO_SCRIPT = [
   'use admin',
@@ -892,8 +1283,11 @@ const GFIXED = { sql: 'Fixed. SQL Server is recording.', redis: 'Fixed. Redis is
 const MASK = '••••••••';
 const gs = (id) => run.gd[id] || (run.gd[id] = { kind: GINIT[id], step: 1, still: '', usr: '' });
 const guideId = (a) => ui.who !== 'pc' ? '' : a.id === 'sql' && a.mode === 'grant' ? 'sql' : (a.id === 'redis' || a.id === 'mongo') && a.mode === 'fix' && a.kind === 'signin' ? a.id : a.id === 'recorder' && a.rs === 'service' ? 'service' : '';
-const stillText = (id, k, n) => k === 'perm' ? 'Still not allowed to read the numbers the recorder reads.' : k === 'nologin' ? 'Still no login with this name.' : k === 'stopped' ? (n > 1 ? 'Still not running. Check that PowerShell was opened as administrator.' : 'The service is still not running.') : k === 'denied' ? 'Windows still says access is denied.' : k === 'auth' ? (id === 'redis' && n > 1 ? STILL_REDIS : GNAME[id] + ' still refuses the sign-in.') : GNAME[id] + ' still says this user may not read figures.';
-const newText = (id, k) => k === 'perm' ? 'New problem: the login cannot read the numbers the recorder reads.' : k === 'nologin' ? 'New problem: SQL Server has no login with this name.' : k === 'auth' ? 'New problem: ' + GNAME[id] + ' refused the sign-in.' : k === 'stopped' ? 'New problem: the service is not running.' : k === 'denied' ? 'New problem: Windows said access is denied.' : '';
+const SRV_PERM = 'The sign-in works, but this login is missing a right the Blackbox needs to read. A server admin has to grant it.';
+const srvAuth = (id) => GNAME[id] + ' was reached, but it refused the sign-in.';
+const SRV_NOLOGIN = 'Windows sign-in did not work. This PC or account may not be allowed on that server.';
+const stillText = (id, k, n) => k === 'perm' ? 'Still not fixed. ' + SRV_PERM : k === 'nologin' ? 'Still not fixed. ' + SRV_NOLOGIN : k === 'stopped' ? (n > 1 ? 'Still not running. Check that PowerShell was opened as administrator.' : 'The service is still not running.') : k === 'denied' ? 'Windows still says access is denied.' : k === 'auth' ? (id === 'redis' && n > 1 ? STILL_REDIS : 'Still not fixed. ' + srvAuth(id)) : GNAME[id] + ' still says this user may not read figures.';
+const newText = (id, k) => k === 'perm' ? 'New problem: ' + SRV_PERM : k === 'nologin' ? 'New problem: ' + SRV_NOLOGIN : k === 'auth' ? 'New problem: ' + srvAuth(id) : k === 'stopped' ? 'New problem: the service is not running.' : k === 'denied' ? 'New problem: Windows said access is denied.' : '';
 /* What one step shows. Budget per step, code excluded: title 6 words, one reason, one instruction, 45 words in all. */
 function gInfo(id, g) {
   const n = g.step, k = g.kind;
@@ -939,6 +1333,7 @@ function guideParts(id) {
   if (S.help) h += '<p class="g-do"><button type="button" class="linkbtn" data-act="help" data-id="g" aria-expanded="false" aria-controls="help-g">' + esc(S.helpLabel) + '</button></p><div class="helpbox" id="help-g" hidden>' + esc(S.help) + '</div>';
   h += S.fields;
   if (S.script) h += S.fold ? '<details class="fold btnfold"' + (S.open ? ' open' : '') + '><summary>Show the script</summary><pre class="code" id="g-code">' + esc(S.script) + '</pre></details>' : '<pre class="code" id="g-code">' + esc(S.script) + '</pre>';
+  if (id === 'sql' && S.script) h += '<p class="g-small">If the recorder signs in with a SQL login, give these same rights to that login instead.</p>';
   if (S.small) h += '<p class="g-small">' + esc(S.small) + '</p>';
   if (conn && hintHere(id, g.kind, S.n)) h += '<p class="g-small whole-hint">' + esc(wrongText(id)) + '</p>';
   let b = '';
@@ -999,14 +1394,14 @@ function guideCheck(id) {
     if (!stale) ui.busy = false;
     if (o === 'pass') { if (stale) lateResult(id, GFIXED[id]); return guideFixed(id, stale); }
     if (o === 'same') { g.n = (g.n || 0) + 1; g.still = stillText(id, g.kind, g.n); }
-    else { const was = g.kind; g.kind = GOTHER[was]; g.step = GSTEP[g.kind]; g.n = 0; g.still = (was === 'auth' && g.kind === 'rights') ? '' : newText(id, g.kind); if (ui.note) ui.note = guideNote(id); }
+    else { const was = g.kind; g.kind = GOTHER[was]; g.step = GSTEP[g.kind]; g.n = 0; if (id === 'sql') g.copied = undefined; g.still = (was === 'auth' && g.kind === 'rights') ? '' : newText(id, g.kind); if (ui.note) ui.note = guideNote(id); }
     if (stale) { lateResult(id, g.still || 'The check found a different problem. Open it to see the next step.'); return refreshAll(); }
     guideShow(id);
     if (o === 'same' && g.step === 1 && (id === 'redis' || id === 'mongo')) { const pw = document.getElementById('g-pw'); if (pw) { pw.focus(); pw.select(); } }
   }, 450);
 }
 
-/* Saved connections. SQL and MongoDB are SAMPLES with the real field shapes of /api/sql-connections and /api/connections/recent. Redis has no store in the real app: its shape here is a PROPOSAL (nachi, 4 Dec: add one). */
+/* Saved connections. SQL and MongoDB are SAMPLES with the real field shapes of /api/sql-connections and /api/connections/recent. Redis has the saved list of /api/redis-connections (label, host, port, username, hasPassword). */
 const SQL_SAVED = [
   { id: 's1', label: 'Orders reporting', server: 'sql01', host: 'sql01', port: 1433, auth: 'sql', username: 'blackbox_reader', database: 'master', encrypt: 'mandatory', trustServerCertificate: false, hasPassword: true },
   { id: 's2', label: 'Billing server', server: '192.168.4.2,1655', host: '192.168.4.2', port: 1655, auth: 'sql', username: 'report_user', database: '', encrypt: 'optional', trustServerCertificate: true, hasPassword: true },
@@ -1045,7 +1440,8 @@ const clearsPick = (id, f) => CLRPICK.includes(id) || (id === 'r-port' && !!f.pi
 const PWID = { sql: 'f-pw', mongo: 'm-pw', redis: 'r-pw' };
 const PICKID = { sql: 'f-pick', mongo: 'm-pick', redis: 'r-pick' };
 const hostOf = (u) => String(u).replace(/^[a-z+]+:\/\//i, '').replace(/^[^@/]*@/, '').split(/[/?]/)[0];
-const dbWhere = (id) => ui.who !== 'pc' ? 'this server, port ' + (id === 'redis' ? (ui.fm.redis.port.trim() || '6379') : '27017') : id === 'redis' ? ui.fm.redis.host + ':' + (ui.fm.redis.port.trim() || '6379') : (hostOf(ui.fm.mongo.uri.trim()) || 'localhost:27017');
+const savedMongo = () => { const c = run.cred.mongo, v = c && c.vals.find((x) => x[1] === 'srv'); return v ? v[2] : 'mongodb://localhost:27017'; };
+const dbWhere = (id) => ui.who !== 'pc' ? 'this server, port ' + (id === 'redis' ? (ui.fm.redis.port.trim() || '6379') : '27017') : id === 'redis' ? ui.fm.redis.host + ':' + (ui.fm.redis.port.trim() || '6379') : (hostOf(savedMongo()) || 'localhost:27017');
 const sqlBlocked = () => ui.who === 'pc' && (ui.data === 'many' || ui.prob === 'sqlperm') && !(run.sql && !run.sql.noaccess);
 const sel = (id, label, opts, cur, hint) => '<div class="fld"><label for="' + id + '">' + label + '</label><select id="' + id + '"' + (hint ? ' aria-describedby="h-' + id + '"' : '') + '>' + opts.map((o) => '<option value="' + esc(o[0]) + '"' + (String(o[0]) === String(cur) ? ' selected' : '') + '>' + esc(o[1]) + '</option>').join('') + '</select>' + (hint ? '<span class="hint" id="h-' + id + '">' + esc(hint) + '</span>' : '') + '</div>';
 const chk = (id, label, on, hint) => '<div class="fld"><label class="showpw" for="' + id + '"><input type="checkbox" id="' + id + '"' + (on ? ' checked' : '') + (hint ? ' aria-describedby="h-' + id + '"' : '') + '> ' + esc(label) + '</label>' + (hint ? '<span class="hint" id="h-' + id + '">' + esc(hint) + '</span>' : '') + '</div>';
@@ -1054,8 +1450,8 @@ const pickSel = (k) => {
   const L = savedList(k), f = ui.fm[k], id = PICKID[k];
   return '<div class="fld"><label for="' + id + '">Use a saved connection</label><select id="' + id + '" aria-describedby="h-' + id + '"><option value="">Type a new connection</option>' + L.map((s) => { const far = k === 'redis' && !LOCAL_HOST.test(s.host); return '<option value="' + s.id + '"' + (f.pick === s.id ? ' selected' : '') + (far ? ' disabled' : '') + '>' + esc(s.label + (far ? ' (not this PC)' : '') + (s.hasPassword || s.hasCredentials ? ' (password saved)' : '')) + '</option>'; }).join('') + '</select><span class="hint" id="h-' + id + '" role="status">' + (f.fresh ? FRESH : f.repl ? 'Replaced what you typed with ' + esc(f.repl) + '.' : L.length ? '' : 'No saved ' + SAVED_NAME[k] + ' connections yet.') + '</span></div>';
 };
-const pwRefused = (id) => { const ar = areas().find((q) => q.id === id); return !!(ar && ar.mode === 'fix' && ar.kind === 'signin' && !ui.fm[id].pick); };
-const pwFld = (id, label, f, dh) => fld(id, label, f.pw, { type: 'password', ph: f.spw ? 'Saved password kept' : '', hint: f.spw ? 'The saved password is used. It is never shown.' : (dh || '') });
+const pwRefused = (id) => { const ar = areas().find((q) => q.id === id); return !!(ar && ar.mode === 'fix' && ar.kind === 'signin' && !ui.fm[id].pick && !ui.fm[id].fresh); };
+const pwFld = (id, label, f, dh) => fld(id, label, f.pw, { type: 'password', ph: f.spw ? 'Saved password kept' : '', hint: f.spw ? 'The saved password is used. It is never shown.' : f.fresh ? 'The saved password is not used. Type one if it is needed.' : (dh || '') });
 function sqlForm() {
   const f = ui.fm.sql, win = f.auth === 'windows';
   let h = '<div class="fields">' + pickSel('sql') + fld('f-srv', 'Server name', f.srv, { hint: 'For example 192.168.4.2,1655 (the port after a comma), or db1 if it uses the usual port.' });
@@ -1110,7 +1506,9 @@ function fmSet(id, el) {
     const fh = document.getElementById('h-' + (PICKID[m[0]] || '-')); if (fh) fh.textContent = FRESH;
     const p = document.getElementById(PICKID[m[0]] || '-'); if (p) p.value = '';
     const pw = document.getElementById(PWID[m[0]]); if (pw) pw.placeholder = '';
-    const h = document.getElementById('h-' + PWID[m[0]]); if (h) { h.hidden = false; h.textContent = 'The saved password is not used. Type one if it is needed.'; }
+    let h = document.getElementById('h-' + PWID[m[0]]);
+    if (!h && pw && document.getElementById('e-' + PWID[m[0]])) { h = document.createElement('span'); h.className = 'hint'; h.id = 'h-' + PWID[m[0]]; document.getElementById('e-' + PWID[m[0]]).before(h); pw.setAttribute('aria-describedby', 'e-' + PWID[m[0]] + ' h-' + PWID[m[0]]); }
+    if (h) { h.hidden = false; h.textContent = 'The saved password is not used. Type one if it is needed.'; }
   }
 }
 
@@ -1120,7 +1518,7 @@ function renderDetail(c) {
   let body = '', right = '', foot = '', res = false;
   const noteBtn = !pc ? NOTEBTN('admin') : '';
   const capOn = (ui.next && ui.next.id === id) ? true : id === 'sql' ? (a.mode === 'ok' || a.mode === 'untested') : (id === 'redis' || id === 'mongo') ? (a.mode === 'ok' || a.mode === 'saved') : true;
-  const capSec = pc && capOn ? (PNL[id] ? recHtml(id) : CAPS[id] ? capHtml(id) : '') : '';
+  const capSec = pc && capOn ? (PNL[id] ? recHtml(id) : CAPS[id] ? (id === 'disk' ? dkHtml() : '') + capHtml(id) : '') : '';
   if (sub === 'sql-setup') {
     const on = sqlRunning();
     body = lead(a) + sqlForm() + (on ? '' : '<p class="hint">Recording starts with the Standard set. Once it runs, change it under What to record.</p>');
@@ -1141,6 +1539,7 @@ function renderDetail(c) {
     if (pc) {
       right = '<span class="bcap">' + btn('Take a snapshot', { act: 'snap', key: 'snap', cls: 'quiet' }) + '<span class="foot-hint" id="snap-hint">Saves the current state to a file.</span></span>';
       if (a.rs === 'service') { /* the guide card holds the fix; Unravis never starts the service */ }
+      else if (a.rs === 'user') right += btn('Start recording', { act: 'rec-start', key: 'start-rec' });
       else if (a.rs !== 'on') right += btn('Start recording', { act: 'rec-start', key: 'start-rec', cls: 'primary', primary: true });
       else if (ui.stopAsk) foot = '', right = '<span class="ask">Stop recording on this PC? Nothing is deleted.</span>' + btn('Keep recording', { act: 'stop-no', key: 'stop-no' }) + btn('Yes, stop', { act: 'stop-yes', key: 'stop-yes', cls: 'danger' });
       else right += btn('Stop recorder', { act: 'stop', key: 'stop', cls: 'danger' });
@@ -1148,21 +1547,22 @@ function renderDetail(c) {
   } else if (id === 'sql') {
     body = lead(a, sayP(a)) + (pc ? gTick('sql') : '') + (pc && a.mode === 'grant' && gkind('sql') === 'nologin' ? wholeHint('sql') : '');
     if (a.mode === 'ok') body += '<dl class="facts"><div><dt>Signs in with</dt><dd>' + esc(methodName(a.method)) + '</dd></div><div><dt>Reads</dt><dd>' + esc(readsFact(cfg('sql').detail)) + '</dd></div><div><dt>Last read</dt><dd>' + esc(lastRead()) + '</dd></div></dl>';
+    if (isOff(a)) body += offFacts(a);
     body += pc ? capSec : otherNote(a);
     if (pc) {
       if (a.mode === 'ok') right = btn('Check connection', { act: 'check', id, key: 'check', cls: 'quiet' }) + btn('Change connection', { act: 'goto', to: 'sql-setup', id, key: 'sub:sql-setup' });
       else if (a.mode === 'untested') right = btn('Change connection', { act: 'goto', to: 'sql-setup', id, key: 'sub:sql-setup', cls: 'quiet' }) + btn('Check connection', { act: 'check', id, key: 'check', cls: 'primary', primary: true });
       else if (a.mode === 'grant') right = btn('Check connection', { act: 'check', id, key: 'check', cls: 'quiet' }) + wholeBtn(id) + btn(a.fixLabel, { act: 'goto', to: 'sql-grant', id, key: 'sub:sql-grant', cls: 'primary', primary: true });
-      else right = btn('Set up SQL recording', { act: 'goto', to: 'sql-setup', id, key: 'sub:sql-setup', cls: 'primary', primary: true });
+      else right = btn('Set up SQL recording', { act: 'goto', to: 'sql-setup', id, key: 'sub:sql-setup' });
     }
   } else if (id === 'redis' || id === 'mongo') {
     const G = pc && guideId(a) ? guideParts(id) : null;
     body = lead(a, G ? '' : sayP(a)) + (G ? G.html : pc ? gTick(id) : '');
     if (a.mode === 'ok') body += '<dl class="facts"><div><dt>Port</dt><dd>' + a.port + '</dd></div><div><dt>Sign-in</dt><dd>' + (run.cred[id] && !run.cred[id].spw ? 'No password' : 'Saved on this PC') + '</dd></div></dl>';
-    if (a.mode === 'setup') body += '<p>Not found on ' + here() + '. Nothing is broken.' + (pc ? ' Set it up only if you use it.' : '') + '</p>';
+    if (a.mode === 'setup') body += '<p>Not found on ' + here() + '. Nothing is broken.' + (pc ? ' Set it up only if you use it.' : '') + '</p>' + offFacts(a);
     body += pc ? capSec : otherNote(a);
     if (pc) {
-      if (a.mode === 'setup') right = btn(a.fixLabel, { act: 'goto', to: 'db-change', id, key: 'sub:db-change', cls: 'primary', primary: true });
+      if (a.mode === 'setup') right = btn(a.fixLabel, { act: 'goto', to: 'db-change', id, key: 'sub:db-change' });
       else if (a.mode === 'ok') right = btn('Check connection', { act: 'check', id, key: 'check', cls: 'quiet' }) + btn('Change connection', { act: 'goto', to: 'db-change', id, key: 'sub:db-change' });
       else if (a.mode === 'saved') right = btn('Change connection', { act: 'goto', to: 'db-change', id, key: 'sub:db-change', cls: 'quiet' }) + btn('Check connection', { act: 'check', id, key: 'check', cls: 'primary', primary: true });
       else if (G) right = '';
@@ -1171,18 +1571,19 @@ function renderDetail(c) {
   } else {
     body = lead(a, sayP(a));
     if (id === 'disk' && ui.data === 'many' && !run.freed) body += '<section class="sec"><h4 class="sec-title">What to do</h4><ol class="steps"><li>Free space on drive D until more than ' + cfg('disk').floor + '% is free.</li><li>Or move the recordings to a bigger drive.</li><li>' + (areas()[0].rs === 'service' ? 'Then open Recorder and start the service.' : 'Then open Recorder and press Start recording.') + '</li></ol></section>';
+    if (a.dk) body += dkTable(a, pc);
     body += factsHtml(a);
-    if (id === 'disk') body += '<p class="hint">Recordings use ' + SNAP.used + ', and may use up to ' + cfg('disk').gb + ' GB. The drive has ' + (ui.data === 'many' && !run.freed ? '41' : SNAP.freeGB) + ' GB free.</p>';
+    if (id === 'disk') body += '<p class="hint">Recordings use ' + SNAP.used + ', and may use up to ' + cfg('disk').gb + ' GB.' + (a.dk ? '' : ' The drive has ' + (ui.data === 'many' && !run.freed ? '44.5' : SNAP.freeGB) + ' GB free.') + '</p>' + (!a.dk && pc ? '<div class="dk-watch"><span class="hint">Only D: is watched.</span><button type="button" class="btn" data-act="dk-open" data-key="dk-open">Watch other drives too</button></div>' : '');
     if (!pc && (id === 'disk' || id === 'files')) body += '<p class="hint">View only. Open it on that server.</p>';
     if (id === 'tz' && !pc) body += '<p class="hint">Only the server admin can change the time zone here.</p>';
     if (id === 'gaps') body += '<p class="hint">A gap is more than ' + 3 * SNAP.intervalSeconds + ' seconds with no reading.</p><p class="hint">Usually the recorder was off or the PC was asleep. Nothing to do unless you need that time.</p>';
     if (pc && (id === 'disk' || id === 'files')) body += capSec;
     if (pc && id === 'tz') right = btn('Change the time zone', { act: 'goto', to: 'tz', id, key: 'sub:tz', cls: 'primary', primary: true });
-    if (pc && (id === 'files' || id === 'disk')) right = (id === 'disk' && a.attn ? btn('Check again', { act: 'disk-check', key: 'disk-check', cls: 'quiet' }) : '') + btn('Copy the path', { act: 'copy-path', key: 'copy-path', cls: 'quiet' }) + btn('Open the folder', { act: 'open-folder', key: 'open-folder', cls: 'primary', primary: true });
+    if (pc && (id === 'files' || id === 'disk')) right = (id === 'disk' && (a.attn || (a.dk && a.dk.quiet)) ? btn('Check again', { act: 'disk-check', key: 'disk-check', cls: 'quiet' }) : '') + btn('Copy the folder path', { act: 'copy-path', key: 'copy-path', cls: 'quiet' }) + btn(id === 'disk' && a.dk ? 'Open the recordings folder' : 'Open the folder', { act: 'open-folder', key: 'open-folder', cls: 'primary', primary: true });
   }
-  if (!pc && !right && noteBtn) right = noteBtn;
+  if (!pc && !right && noteBtn) right = a.mode === 'setup' ? '' : a.mode === 'off' && a.offAsk ? btn('Copy a request for the server admin', { act: 'admin', key: 'admin' }) : noteBtn;
   if (ui.next && ui.next.id === id && pc && PNL[id] && sub === 'detail') { body = nextBanner(id) + body; if (!ui.next.bad) right = wholeBtn(id) + btn('Done', { act: 'done', key: 'done', cls: 'primary', primary: true }); }
-  if (ui.saveAsk && pc && PNL[id] && c.to === 'detail') { foot = ''; right = '<span class="ask" id="ask-q">Save your changes?</span>' + askBtn('Save', 'ask-save', 'primary') + askBtn('Discard', 'ask-discard') + askBtn('Keep editing', 'ask-keep'); }
+  if (ui.saveAsk && pc && (PNL[id] || id === 'disk') && c.to === 'detail') { foot = ''; right = '<span class="ask" id="ask-q">Save your changes?</span>' + askBtn('Save', 'ask-save', 'primary') + askBtn('Discard', 'ask-discard') + askBtn('Keep editing', 'ask-keep'); }
   return { body: '<div class="detail-wrap">' + body + '</div>', left: back, right, foot, res };
 }
 /* Forms: Test only (outlined), then the one main button. After an unreachable check the main button reads Save (still no access) with one hint line. */
@@ -1221,10 +1622,12 @@ function renderPop(focusSel, keepScroll) {
 function renderList() {
   const sn = (a) => a.name.replace(' Server', ''); /* short name in the list row, one word fewer */
   const A = areas(), rec = A[0], nl = A.filter((a) => a.attn && a.id !== 'recorder'), need = nl.length, on = rec.rs === 'on', pc = ui.who === 'pc';
-  const tone = !on ? 'bad' : need ? (A.some((a) => a.attn && a.tone === 'bad') ? 'bad' : 'warn') : 'good';
-  const word = !on ? (rec.rs === 'user' ? 'Recorder paused' : 'Recorder stopped') : need === 1 ? sn(nl[0]) + ' needs you' : need === 2 ? sn(nl[0]) + ' and ' + sn(nl[1]) + ' need you' : need ? sn(nl[0]) + ' and ' + (need - 1) + ' more need you' : 'Nothing needs you';
+  const paused = rec.rs === 'user', tone = !on && !paused ? 'bad' : need ? (A.some((a) => a.attn && a.tone === 'bad') ? 'bad' : 'warn') : paused ? 'idle' : 'good';
+  const needWord = need === 1 ? sn(nl[0]) + ' needs you' : need === 2 ? sn(nl[0]) + ' and ' + sn(nl[1]) + ' need you' : need ? sn(nl[0]) + ' and ' + (need - 1) + ' more need you' : 'Nothing needs you';
+  const word = !on && !paused ? 'Recorder stopped' : paused ? 'Recorder paused' + (need ? '. ' + needWord : '') : needWord;
   const hadFocus = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.act === 'open-status';
-  document.getElementById('listrow').innerHTML = '<div class="row-top"><strong>web</strong><span class="pill">' + (pc ? 'this PC' : 'another server') + '</span>' + (pc ? '' : '<span class="chip">View only</span>') + '<span class="chip ' + tone + '">' + ICON[tone] + word + '</span>' + (on ? '<span class="state good">' + ICON.rec + 'Recording</span>' : '') + '</div><p>' + (on ? 'Last reading ' + esc(lastRead()) + '.' : esc(rec.line)) + ' ' + esc(SNAP.used) + ' of ' + cfg('disk').gb + ' GB used.</p><div><button type="button" class="btn" data-act="open-status" aria-label="Open status: web">Open status</button></div>';
+  const moreOpen = !!document.querySelector('#listrow .bb-more[open]');
+  document.getElementById('listrow').innerHTML = '<div class="row-top"><strong>web</strong><span class="pill">' + (pc ? 'this PC' : 'another server') + '</span>' + (pc ? '' : '<span class="chip">View only</span>') + '<span class="chip ' + tone + '">' + ICON[tone] + word + '</span>' + (on ? '<span class="state good">' + ICON.rec + 'Recording</span>' : '') + '</div><p>' + (on ? 'Last reading ' + esc(lastRead()) + '.' : esc(rec.line)) + ' ' + esc(SNAP.used) + ' of ' + cfg('disk').gb + ' GB used.</p><div><button type="button" class="btn" data-act="open-status" aria-label="Open status: web">Open status</button></div><details class="bb-more"' + (moreOpen ? ' open' : '') + '><summary>More about this recorder</summary><div class="bb-more-acts">' + ['Apply settings', 'Snapshot', 'Remove', 'Charts', 'Diagnostics', 'Use in a case', 'Check connection'].map((t) => '<button type="button" class="btn" data-act="more-inert">' + t + '</button>').join('') + '</div><p class="hint" id="more-note" role="status" hidden></p></details>';
   if (hadFocus && !popOpen()) { const o = document.querySelector('[data-act="open-status"]'); ui.opener = o; if (o) o.focus(); }
 }
 /* M15: one date format everywhere, "3 Dec, 16:14". The day is the stand-in day of the snapshot, so shots stay the same on any date. */
@@ -1246,7 +1649,7 @@ function focusRes() { const r = document.getElementById('res'); if (r) r.focus({
 function leave() { job++; ui.busy = false; ui.anyway = false; ui.msg = null; ui.note = ''; ui.stopAsk = false; ui.saveAsk = null; ui.gfix = null; ui.copied = null; ui.next = null; }
 function openPop(opener) { leave(); clearTimeout(ui.cTimer); ui.confirm = null; ui.opener = opener; ui.nav = []; document.getElementById('scrim').hidden = false; renderPop(null, false); document.getElementById('hl').focus(); }
 /* K21: a draft of How much to record is dropped when its card is left. K25: server, login and address stay for the session, a typed password does not. */
-function dropDrafts() { ui.capd = {}; ui.capMsg = {}; }
+function dropDrafts() { ui.capd = {}; ui.capMsg = {}; ui.dkd = null; ui.dkTxt = ''; ui.dkRes = null; ui.dkMsg = ''; }
 function clearPw() { for (const k of Object.keys(ui.fm)) ui.fm[k].pw = ''; }
 function closePop() {
   leave(); clearTimeout(ui.cTimer); clearTimeout(ui.annT); ui.confirm = null; dropDrafts(); clearPw();
@@ -1263,7 +1666,7 @@ function carryTyped(id) {
 function gotoScreen(to, id, key) {
   leave(); clearTimeout(ui.cTimer); ui.confirm = null; ui.notice = ''; ui.nav.push({ to, id, key });
   /* The sign-in form keeps what was typed until a save works (G3). */
-  if (to === 'sql-setup' && !ui.sqlDraft) { const r = run.sql, g = sqlGrant(); ui.fm.sql = { ...fmDef().sql, srv: r ? r.srv || '' : g ? 'sql01' : '', usr: r ? r.usr || '' : g ? SQLLOGIN : '', name: r ? r.name || '' : '', auth: r && r.method === 'windows' ? 'windows' : 'sql', spw: !!(r && r.method === 'login') }; }
+  if (to === 'sql-setup' && !ui.sqlDraft) { const r = run.sql, g = sqlGrant(); ui.fm.sql = { ...fmDef().sql, srv: r ? r.srv || '' : g ? 'sql01' : '', usr: r ? r.usr || '' : g ? SQLLOGIN : '', name: r ? r.name || '' : '', auth: r && r.method === 'windows' ? 'windows' : 'sql', spw: r ? r.method === 'login' : !!g }; }
   if (to === 'tz') ui.tzSel = Math.max(0, ZONES.findIndex((z) => z[0] === (run.tz ? run.tz.name : SNAP.tzName)));
   renderPop(to === 'sql-grant' ? '#g-h' : '#dt', false);
 }
@@ -1294,7 +1697,7 @@ const blank = (id) => !val(id).trim();
 const SCRIPTY = 'That looks like a script, not a server name.';
 const looksScript = (v) => /[\r\n;]/.test(v) || /^\s*(--|grant |create |if |select )/i.test(v);
 function syncForm() { for (const fid of Object.keys(FMID)) { const el = document.getElementById(fid), m = FMID[fid]; if (el) ui.fm[m[0]][m[1]] = el.type === 'checkbox' ? el.checked : el.value; } }
-const PERM_TEXT = 'Signed in, but this login still cannot read the health numbers. Run the access script first.';
+const PERM_TEXT = SRV_PERM;
 const STILL_REDIS = 'Still refused. The password may have changed. Ask whoever runs Redis, or copy the admin note.';
 function validForm() {
   const c = cur(), id = c.to === 'sql-setup' ? 'sql' : c.id, f = ui.fm[id];
@@ -1337,6 +1740,10 @@ function okText(x) {
   const u = g('usr');
   return u ? 'Connected and signed in as ' + short(u) + '.' : (g('pw') || x.spw) ? 'Connected and signed in with the password.' : 'Connected without a password.';
 }
+function sqlCheckText(x) {
+  const u = (x.vals.find((v) => v[1] === 'usr') || [0, 0, ''])[2];
+  return x.win ? 'The recorder signs in with its Windows login, and its last read worked. Nothing was changed.' : 'The recorder signs in as ' + short(u) + ', and its last read worked. Nothing was changed.';
+}
 function setBusy(on, mode) {
   const m = document.querySelector('[data-key="save"]'), t = document.querySelector('[data-key="test"]');
   for (const b of [m, t]) if (b) { if (on) b.setAttribute('aria-disabled', 'true'); else b.removeAttribute('aria-disabled'); }
@@ -1347,7 +1754,7 @@ function submitForm(mode) {
   if (ui.busy) return;
   const c = cur(); if (!c) return;
   syncForm(); if (!validForm()) return;
-  const x = readForm(), r = classify(x), my = ++job, ep = epoch;
+  const x = readForm(), my = ++job, ep = epoch; let r = classify(x);
   ui.notice = ''; delete ui.checked[x.id];
   ui.busy = mode; ui.msg = null; paintMsg(); setBusy(true, mode);
   setTimeout(() => {
@@ -1438,15 +1845,15 @@ function doCheck(id) {
     if (a.mode === 'grant') {
       if (ui.outcome === 'pass') return guideFixed('sql');
       const g = gs('sql'), was = g.kind;
-      if (ui.outcome === 'other') { g.kind = GOTHER[was]; g.step = 1; g.still = ''; if (ui.note) ui.note = guideNote('sql'); renderPop('[data-key="check"]'); return fail(newText('sql', g.kind)); }
-      return fail(stillText('sql', was));
+      if (ui.outcome === 'other') { g.kind = GOTHER[was]; g.step = 1; g.copied = undefined; g.still = ''; if (ui.note) ui.note = guideNote('sql'); renderPop('[data-key="check"]'); return fail(newText('sql', g.kind).replace(/^New problem: /, '')); }
+      return fail(stillText('sql', was).replace(/^Still not fixed\. /, ''));
     }
     const r = run.sql || { method: 'windows' }, win = r.method === 'windows';
     const x = { id: 'sql', win, spw: !win, vals: win ? [['', 'srv', r.srv || '']] : [['', 'srv', r.srv || ''], ['', 'usr', r.usr || '']] }, k = classify(x);
     if (k.r === 'unreachable') return fail(reachMsg(k.srv, 'sql'));
     if (k.r !== 'ok') return fail(k.why);
     if (a.mode === 'untested') { r.untested = false; run.lastAt = clock(); renderPop('[data-key="check"]'); return setMsg('good', 'Passed.', 'Connection works. SQL recording started.', 'check'); }
-    return setMsg('good', 'Passed.', okText(x), 'check');
+    return setMsg('good', 'Passed.', sqlCheckText(x), 'check');
   }
   if (a.mode === 'fix') return fail(a.line);
   const x = credX(id), k = classify(x);
@@ -1459,8 +1866,9 @@ const formNote = (id) => ['Hello,', '', 'Unravis Blackbox on the server "web" ca
 function cardNote(id) {
   const a = areas().find((x) => x.id === id);
   if (!a) return noteText();
+  if (isOff(a) && a.offAsk) return ['Hello,', '', 'Unravis Blackbox on the server "web" is not recording ' + a.offAsk + '. It is turned off. Nothing is broken.', 'If you want it recorded, please turn it on. If you do not use it, ignore this note.', '', 'Thank you.'].join(String.fromCharCode(10));
   if (a.attn) return ['Hello,', '', 'Unravis Blackbox on the server "web" needs help with:', '- ' + a.name + ': ' + a.admin, '', 'Thank you.'].join('\n');
-  return ['Hello,', '', 'I looked at ' + a.name + ' in Unravis Blackbox on the server "web". It says: ' + a.line, 'Is that expected?', '', 'Thank you.'].join('\n');
+  return ['Hello,', '', 'Unravis Blackbox on the server "web" needs help with:', '- ' + a.name + ': ' + a.line + (a.note ? '\n' + a.note : ''), '', 'Thank you.'].join('\n');
 }
 function noteText() {
   const l = ['Hello,', '', 'Unravis Blackbox on the server "web" needs help with:'];
@@ -1480,6 +1888,13 @@ async function act(name, b) {
   else if (name === 'test') submitForm('test');
   else if (name === 'cap-save') { if (PNL[id]) pSave(id); else capSave(id); }
   else if (name === 'cap-discard') pDiscard(id);
+  else if (name === 'dk-save') dkSave();
+  else if (name === 'dk-discard') dkDiscard();
+  else if (name === 'dk-add') dkAdd();
+  else if (name === 'dk-test') dkTest();
+  else if (name === 'dk-remove') dkRemove(Number(id));
+  else if (name === 'dk-open') dkOpen();
+  else if (name === 'text-keep' || name === 'text-cancel') { const d = pDraft(id); if (name === 'text-keep') d.textOk = 1; else { d.ticks.qtext = 0; d.textOk = 0; } pRepaint(id, name === 'text-keep' ? '#p-size' : '[data-tick="qtext"]', name === 'text-keep' && ui.tie && ui.tie.id === id ? { key: ui.tie.key, text: ui.tie.text } : null); }
   else if (name === 'ask-save') askSaveNow();
   else if (name === 'ask-discard') askDiscard();
   else if (name === 'ask-keep') askKeep();
@@ -1490,14 +1905,15 @@ async function act(name, b) {
   else if (name === 'disk-check') {
     if (ui.data === 'many' && !run.freed && ui.outcome === 'pass') { run.freed = true; run.rec = 'room'; renderPop(null); setMsg('good', 'Checked.', 'More than ' + cfg('disk').floor + '% is free now. Open Recorder and press Start recording.', 'check', false, [['Open Recorder', { act: 'goto', to: 'detail', id: 'recorder', key: 'r-rec', cls: 'quiet' }]]); }
     else if (ui.data === 'many' && !run.freed) setMsg('bad', 'Still too full.', 'Less than ' + cfg('disk').floor + '% is free. Recording stays stopped.', 'check');
-    else setMsg('good', 'Checked.', SNAP.freePct + '% free. Recording is allowed.', 'check');
+    else if (dkRecheck()) { /* a watched path was tried again */ }
+    else { const dk = areas().find((x) => x.id === 'disk').dk; if (dk) setMsg(dk.attn ? 'bad' : 'good', dk.attn ? 'Still needs a look.' : 'Checked.', dk.line, 'check'); else setMsg('good', 'Checked.', SNAP.freePct + '% free. Recording is allowed.', 'check'); }
   }
   else if (name === 'rec-start') { if (ui.data === 'many' && !run.freed) setMsg('bad', 'Not started.', 'D: has less than ' + cfg('disk').floor + '% free.', '', false, [['Open Disk space', { act: 'goto', to: 'detail', id: 'disk', key: 'r-disk', cls: 'quiet' }]]); else { run.rec = 'on'; renderPop(null); setMsg('good', 'Started.', 'The recorder is recording again.'); } focusRes(); }
   else if (name === 'stop') { ui.stopAsk = true; ui.msg = null; renderPop('[data-key="stop-no"]'); }
   else if (name === 'stop-no') { ui.stopAsk = false; renderPop('[data-key="stop"]'); }
   else if (name === 'stop-yes') { ui.stopAsk = false; run.rec = 'stopped'; ui.msg = { tone: 'idle', lead: 'Paused.', text: 'Nothing was deleted.', kind: '' }; renderPop('[data-key="start-rec"]'); scrollRes(); }
   else if (name === 'snap') setMsg('good', 'Snapshot saved to', SNAP.folder + '\\snapshots\\status-2026-12-03-1616.json', '', false, snapActs());
-  else if (name === 'open-folder') setMsg('idle', 'Prototype only.', 'In the real app this opens ' + SNAP.folder + ' in File Explorer.', '', false, key === 'r-open' ? snapActs() : null);
+  else if (name === 'open-folder') setMsg('good', 'Opened.', key === 'r-open' ? SNAP.folder + '\\snapshots' : SNAP.folder, '', false, key === 'r-open' ? snapActs() : null);
   else if (name === 'copy-path') { const pth = b.dataset.path || SNAP.folder, ok = await copyText(pth); ui.copied = ok ? key : null; setMsg(ok ? 'good' : 'bad', ok ? 'Copied.' : 'Could not copy.', ok ? pth : 'Select the path and copy it by hand.', '', false, key === 'r-copy' ? snapActs() : null); paintCopied(); }
   else if (name === 'g-copy') { const g = gs(id), S = gInfo(id, g), ok = await copyText(S.script); ui.copied = ok ? key : null; if (id === 'sql' && g.step === 1) { g.copied = ok; renderPop('[data-key="' + key + '"]', true); } paintCopied(); setMsg(ok ? 'good' : 'bad', ok ? 'Copied.' : 'Could not copy.', ok ? S.hint : 'Select the script and copy it by hand.'); if (id === 'sql' && g.step === 1) announce(ok ? 'Copied. Next is now available.' : 'Could not copy. Select the script and copy it by hand. Next is now available.'); }
   else if (name === 'g-note') { ui.note = guideNote(id); const ok = await copyText(ui.note); ui.copied = ok ? key : null; renderPop(fsel, true); setMsg(ok ? 'good' : 'bad', ok ? 'Copied.' : 'Could not copy.', ok ? 'Send the note below to the admin.' : 'Select the note below and copy it by hand.'); const nb = document.getElementById('note'); if (nb) nb.scrollIntoView({ block: 'nearest' }); }
@@ -1510,45 +1926,94 @@ async function act(name, b) {
   }
 }
 scrim.addEventListener('mousedown', (e) => { ui.down = e.target === scrim; });
-/* Case create/edit: Redis connection (PROPOSAL for nachi). The real case flow has no Redis connection step today. Nothing is sent. */
+/* Case screen: the Sources step of the New case guide with the Redis connection card, as the app draws it. Nothing is sent. The wizard around it (title, steps, Back and Next) is not drawn.
+   Rules from the app: the card saves to the Redis list, adds the address to the case, and says whether the port answered (here nothing listens on port 6390, every other address answers).
+   "Use it for recording" is offered for Redis on this PC only; a Redis on another computer goes straight back to the list of kinds. */
 const cwErr = (id, msg) => { const el = document.getElementById('e-' + id), inp = document.getElementById(id); if (el) { el.textContent = msg; el.hidden = false; } if (inp) inp.setAttribute('aria-invalid', 'true'); };
-function renderCase() {
-  const el = document.getElementById('casew'), n = run.rsaved.length;
-  el.innerHTML = '<span class="chip warn" id="cw-prop">' + ICON.warn + 'Proposal, not in the app yet</span>'
-    + '<h2 id="cwh">What do you want to add?</h2>'
-    + '<div class="tiles"><div class="tile off"><strong>MongoDB</strong><span>API audit logs. Not in this proposal.</span></div><div class="tile off"><strong>SQL Server</strong><span>Slow calls. Not in this proposal.</span></div><div class="tile on" aria-current="true"><strong>Redis</strong><span>Cache health</span></div></div>'
-    + '<div class="cw-card"><h3>Redis connection</h3><div class="fields">'
-    + fld('cw-host', 'Server', '', { ph: '127.0.0.1', hint: 'The name or address of the computer that runs Redis.' })
-    + fld('cw-port', 'Port', '6379', { hint: 'Redis usually listens on port 6379.' })
-    + fld('cw-usr', 'User name (optional)', '', { ph: 'unravis-bb', hint: 'Leave it empty to use the default user. Needs Redis 6 or newer.' })
-    + fld('cw-pw', 'Password (optional)', '', { type: 'password', hint: 'Leave it empty if Redis has no password. Ask whoever runs Redis if you are not sure.' })
-    + fld('cw-name', 'Name (optional)', '', { ph: 'Orders cache', hint: 'Shown in the list of saved connections.' })
-    + '</div><div class="cw-foot"><button type="button" class="btn primary" data-act="cw-save" data-key="cw-save">Save connection</button></div>'
-    + '<div id="cw-res" role="status" aria-live="polite">' + (n ? '<div class="result good"><span class="r-ico">' + ICON.good + '</span><span>' + esc(run.cwMsg || '') + '</span></div>' + cwNext(run.rsaved[n - 1].id) : '') + '</div></div>';
+const CW_LOCAL = /^(localhost|127\.0\.0\.1|::1|\[::1\])$/i, CW_CLOSED_PORT = 6390;
+const CW_TILES = [['pc', 'Find on this PC', 'Looks for what is here', '', 'Start here'], ['mongo', 'MongoDB', 'API audit logs and app data', 'The data you investigate'], ['sql', 'SQL Server', 'Slow calls, Query Store', 'The data you investigate'], ['redis', 'Redis', 'Cache health', 'The data you investigate'], ['files', 'Files', 'IIS, app logs, exports', ''], ['blackbox', 'Blackbox', 'Machine health over time', 'What the recorder collects']];
+const cwKinds = { mongo: 'MongoDB', sql: 'SQL Server', pc: 'Find on this PC', files: 'Files', blackbox: 'Blackbox' };
+const cwReachText = (a) => run.cwSrc.find((s) => s.addr === a)?.ok === false ? 'Could not reach ' + a + '. The computer answered but is not accepting connections on that port. It stays on your list, marked. Fix the address and check again, or remove it.' : 'Reached ' + a + '.';
+function cwRailHtml() {
+  const n = run.cwSrc.length;
+  return '<section class="rail" aria-label="Your sources"><div class="railtop"><h4 tabindex="-1" id="cw-rh">Your sources</h4><span class="count" aria-hidden="true">' + n + '</span></div>'
+    + (n ? '<p class="gtitle">Redis</p><ul>' + run.cwSrc.map((s) => '<li class="item"><span class="lbl">' + esc(s.addr) + '</span><button type="button" class="quiet-button" data-act="cw-remove" data-id="' + esc(s.addr) + '" aria-label="Remove ' + esc(s.addr) + '">Remove</button></li>').join('') + '</ul>' : '<p class="empty">Nothing added yet. Pick a kind above.</p>')
+    + '<p class="tray" role="status">' + (n === 1 ? '1 source ready to add' : n + ' sources ready to add') + '</p><p class="added-note" role="status">' + esc(run.cwNote || '') + '</p></section>';
 }
+function cwNamesHtml() {
+  if (!run.cwSrc.length) return '';
+  return '<details class="names"><summary>Names (optional)</summary><ul class="mine">' + run.cwSrc.map((s, i) => '<li class="row"><fieldset class="tags"><legend class="name"><span class="what">' + esc(s.addr) + '</span> <span class="kind">Redis</span></legend><p class="state">Not named yet</p><div class="fields">'
+    + [['env', 'Environment', 60], ['portal', 'Portal', 80], ['api', 'API', 80]].map(([k, l, m]) => '<div class="field"><label for="cw-n' + i + k + '">' + l + '</label><input type="text" id="cw-n' + i + k + '" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="' + m + '"><p class="inline-error" role="alert" hidden></p></div>').join('')
+    + '</div><p class="reach' + (s.ok === false ? ' bad' : '') + '" role="status">' + esc(cwReachText(s.addr)) + '</p><div class="actions"><button type="button" class="quiet-button" data-act="cw-remove" data-id="' + esc(s.addr) + '" aria-label="Remove ' + esc(s.addr) + '">Remove</button></div></fieldset></li>').join('') + '</ul></details>';
+}
+function cwMainHtml() {
+  const foot = '<p class="hint foot">Nothing is read until the last button. Adding a recorder saves it in the Blackbox list for all cases. Cancelling this case does not remove it.</p>';
+  if (run.cwView === 'card') {
+    const f = (id, label, o) => '<div class="fld"><label for="' + id + '">' + label + '</label><input id="' + id + '" type="' + (o.type || 'text') + '"' + (o.mode ? ' inputmode="' + o.mode + '"' : '') + ' maxlength="' + o.max + '"' + (o.ph ? ' placeholder="' + esc(o.ph) + '"' : '') + ' autocomplete="' + (o.type === 'password' ? 'new-password' : 'off') + '" spellcheck="false" aria-describedby="' + (o.err === false ? '' : 'e-' + id + ' ') + 'h-' + id + '"><span class="hint" id="h-' + id + '">' + esc(o.hint) + '</span>' + (o.err === false ? '' : '<span class="f-err" id="e-' + id + '" hidden></span>') + (o.type === 'password' ? '<label class="showpw"><input type="checkbox" data-show="' + id + '"> Show password</label>' : '') + '</div>';
+    return '<section class="main"><div class="cardwrap" tabindex="-1" id="cw-wrap"><div class="cardbar"><button type="button" class="secondary-button" data-act="cw-back">Back to the list</button></div><div class="cw-card"><h3>Redis connection</h3>'
+      + f('cw-host', 'Server', { max: 260, ph: '127.0.0.1', hint: 'The name or address of the computer that runs Redis.' })
+      + f('cw-port', 'Port', { max: 5, mode: 'numeric', hint: 'Redis usually listens on port 6379.' })
+      + f('cw-usr', 'User name (optional)', { max: 120, ph: 'unravis-bb', hint: 'Leave it empty to use the default user. Needs Redis 6 or newer.' })
+      + f('cw-pw', 'Password (optional)', { type: 'password', max: 256, hint: 'Leave it empty if Redis has no password. Ask whoever runs Redis if you are not sure.' })
+      + f('cw-name', 'Name (optional)', { max: 120, ph: 'Orders cache', hint: 'Shown in the list of saved connections.', err: false })
+      + '<div class="cw-foot"><button type="button" class="primary-button" data-act="cw-save" data-key="cw-save">Save connection</button></div>'
+      + '<div id="cw-res" role="status" aria-live="polite">' + (run.cwLine ? '<p class="line' + (run.cwFailed ? ' bad' : '') + '">' + esc(run.cwLine) + '</p>' : '') + (run.cwHint ? '<p class="hint">' + esc(run.cwHint) + '</p>' : '') + '</div>'
+      + (run.cwUse ? '<p class="hint"><strong>Next: use it for recording.</strong> You will pick it, check it, then choose what to record.</p><button type="button" class="primary-button" data-act="cw-use" data-id="' + esc(run.cwUse) + '" data-key="cw-use">Use it for recording</button>' : '')
+      + '</div></div>' + foot + '</section>';
+  }
+  return '<section class="main"><h3>What do you want to add?</h3><ul class="tiles">' + CW_TILES.map(([id, name, sub, line, badge]) => '<li><button type="button" class="tile' + (id === 'pc' ? ' start' : '') + '" data-act="cw-tile" data-t="' + id + '"><span class="tname">' + name + (badge ? '<span class="badge">' + badge + '</span>' : '') + (id === 'redis' && run.cwSrc.length ? '<span class="added">' + run.cwSrc.length + ' added</span>' : '') + '</span><span class="tsub">' + sub + '</span>' + (line ? '<span class="tline">' + line + '</span>' : '') + '</button></li>').join('')
+    + '</ul><p class="hint">Something on another computer? Pick its type above and type the address.</p><div role="button" class="dropzone" tabindex="0" aria-disabled="false" data-act="cw-tile" data-t="files">Or drop files or a folder here</div>' + cwNamesHtml()
+    + '<p class="hint" id="cw-inert" role="status" hidden></p>' + foot + '</section>';
+}
+function renderCase(keep) {
+  const el = document.getElementById('casew'), had = el.querySelector('#cw-host') ? ['cw-host', 'cw-port', 'cw-usr', 'cw-pw', 'cw-name'].map((id) => document.getElementById(id).value) : null, shown = el.querySelector('[data-show]') && el.querySelector('[data-show]').checked;
+  el.innerHTML = '<div class="step"><div class="nutshell"><b>In a nutshell</b><p>Add as many sources as you like, even several of one kind. One at a time: connect, choose, done. Unravis only reads.</p></div><div class="layout">' + cwRailHtml() + cwMainHtml() + '</div></div>';
+  if (run.cwView === 'card') {
+    const vals = keep && had ? had : ['', '6379', '', '', ''];
+    ['cw-host', 'cw-port', 'cw-usr', 'cw-pw', 'cw-name'].forEach((id, i) => { document.getElementById(id).value = vals[i]; });
+    if (keep && shown) { const c = el.querySelector('[data-show]'); c.checked = true; document.getElementById('cw-pw').type = 'text'; }
+  }
+  if (run.cwAsk) { const d = document.createElement('dialog'); d.className = 'ask'; d.setAttribute('data-confirm-ask', 'leave-form'); d.setAttribute('aria-labelledby', 'cw-at'); d.setAttribute('aria-describedby', 'cw-ax');
+    d.innerHTML = '<strong id="cw-at">Leave this form?</strong><p id="cw-ax">You typed or ticked something that is not added yet. If you leave now, it is lost.</p><div class="actions"><button type="button" class="primary-button" data-act="cw-keep" id="cw-keepbtn">Keep editing</button><button type="button" class="secondary-button" data-act="cw-leave">Leave and lose it</button></div>';
+    el.querySelector('.step').appendChild(d); d.showModal(); document.getElementById('cw-keepbtn').focus(); }
+}
+const cwBack = () => { run.cwView = 'tiles'; run.cwAsk = false; cwTouched.clear(); run.cwLine = ''; run.cwHint = ''; run.cwUse = ''; run.cwFailed = false; renderCase(); const h = document.getElementById('cw-rh'); if (h) h.focus(); };
 function cwSave() {
   const v = (id) => document.getElementById(id).value.trim(), host = v('cw-host'), port = v('cw-port'), usr = v('cw-usr'), pw = document.getElementById('cw-pw').value, name = v('cw-name');
-  document.querySelectorAll('#casew .f-err').forEach((x) => { x.hidden = true; }); document.querySelectorAll('#casew input').forEach((x) => x.setAttribute('aria-invalid', 'false'));
+  run.cwLine = ''; run.cwHint = ''; run.cwUse = ''; run.cwFailed = false;
   const pn = /^\d{1,5}$/.test(port) ? +port : 0; let bad = null;
   if (!host || /\s/.test(host)) bad = ['cw-host', 'Type the server name, with no spaces.'];
   else if (pn < 1 || pn > 65535) bad = ['cw-port', 'Type a port from 1 to 65535.'];
   else if (usr && !pw) bad = ['cw-pw', 'A user name needs a password. Type the password, or clear the user name.'];
-  if (bad) { cwErr(bad[0], bad[1]); document.getElementById(bad[0]).focus(); document.getElementById('cw-res').innerHTML = ''; return; }
-  const label = name || 'Redis on ' + host + ':' + pn;
+  if (bad) { renderCase(true); cwErr(bad[0], bad[1]); document.getElementById(bad[0]).focus(); return; }
+  const label = name || 'Redis on ' + host + ':' + pn, addr = host + ':' + pn;
   const ent = { id: 'rn' + (run.rsaved.length + 1), label, host, port: pn, username: usr, hasPassword: !!pw }, same = run.rsaved.findIndex((x) => x.host === host && x.port === pn && x.username === usr);
   if (same >= 0) { ent.id = run.rsaved[same].id; run.rsaved[same] = ent; } else run.rsaved.push(ent);
-  run.cwMsg = 'Saved ' + label + '. Not tested yet. Next you can use it for recording.';
-  document.getElementById('cw-res').innerHTML = '<div class="result good"><span class="r-ico">' + ICON.good + '</span><span>' + esc(run.cwMsg) + '</span></div>' + cwNext(ent.id);
-  const u = document.querySelector('[data-key="cw-use"]'); if (u) u.focus({ preventScroll: true });
+  const dup = run.cwSrc.some((s) => s.addr.toLowerCase() === addr.toLowerCase()), reached = pn !== CW_CLOSED_PORT;
+  if (!dup) { run.cwSrc.push({ addr, ok: reached }); run.cwNote = 'Added ' + addr + '. Nothing is read until the last button.'; cwTouched.clear(); }
+  run.cwLine = 'Saved ' + label + '. ' + (dup ? 'That source is already chosen.' : cwReachText(addr));
+  run.cwFailed = !dup && !reached;
+  if (CW_LOCAL.test(host)) run.cwUse = ent.id; else if (dup) run.cwHint = 'The Blackbox reads Redis on this PC only.';
+  if (!run.cwUse && !dup) { cwBack(); return; }
+  document.getElementById('cw-pw').value = ''; renderCase(true);
+  const u = document.querySelector('[data-key="cw-use"]'); if (u) u.focus();
 }
 /* Flow continuity: after the save, one click goes on to using it for recording, with the collector choice after that. */
-const cwNext = (rid) => '<p class="next-line"><strong>Next: use it for recording.</strong> You will pick it, check it, then choose what to record.</p><button type="button" class="btn primary" data-act="cw-use" data-id="' + esc(rid) + '" data-key="cw-use">Use it for recording</button>';
 function cwUse(rid) {
+  run.cwView = 'tiles'; cwTouched.clear();
   const s = document.querySelector('[data-p="screen"][data-v="status"]'); if (s) s.click();
   ui.who = 'pc'; document.querySelectorAll('[data-p="who"]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === 'pc')));
   openPop(document.querySelector('[data-act="open-status"]'));
   ui.nav = [{ to: 'detail', id: 'redis', key: 'card:redis' }]; gotoScreen('db-change', 'redis', 'sub:db-change'); fmPick('redis', rid);
 }
+function cwTile(t, b) {
+  if (t === 'redis') { run.cwView = 'card'; run.cwLine = ''; run.cwHint = ''; run.cwUse = ''; run.cwFailed = false; cwTouched.clear(); renderCase(); const w = document.getElementById('cw-wrap'); if (w) w.focus(); return; }
+  const n = document.getElementById('cw-inert'); if (n) { n.textContent = 'Prototype only. ' + (cwKinds[t] || 'This') + ' opens its own card, which this prototype does not draw.'; n.hidden = false; }
+}
+document.getElementById('casew').addEventListener('input', (e) => { if (e.target && e.target.id) cwTouched.add(e.target.id); });
+document.getElementById('casew').addEventListener('change', (e) => { if (e.target && e.target.id) cwTouched.add(e.target.id); else if (e.target && e.target.matches('[data-show]')) { cwTouched.add('show'); document.getElementById(e.target.dataset.show).type = e.target.checked ? 'text' : 'password'; } });
+document.getElementById('casew').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing && e.target.matches && e.target.matches('#cw-host,#cw-port,#cw-usr,#cw-pw,#cw-name')) { e.preventDefault(); cwSave(); } });
+const cwHolds = () => [...document.querySelectorAll('#casew .cw-card input')].some((i) => i.type === 'checkbox' ? cwTouched.has('show') : cwTouched.has(i.id) && i.value.trim() !== '');
 document.addEventListener('click', (e) => {
   /* G12: a second click of a double-click lands on the next screen; ignore clicks right after a screen change. */
   if (popOpen() && e.target.closest('#pop') && performance.now() - ui.t < 400) { e.preventDefault(); return; }
@@ -1561,7 +2026,7 @@ document.addEventListener('click', (e) => {
       /* Switching screens keeps the run, so a connection saved here shows in the Blackbox form. */
       const cs = p.dataset.v === 'case'; if (popOpen()) closePop();
       document.querySelectorAll('[data-p="screen"]').forEach((b) => b.setAttribute('aria-pressed', String(b === p)));
-      document.querySelector('.drawer').hidden = cs; document.getElementById('casew').hidden = !cs; if (cs) renderCase();
+      document.querySelector('.drawer').hidden = cs; document.getElementById('casew').hidden = !cs; if (cs) { run.cwView = 'tiles'; run.cwAsk = false; cwTouched.clear(); renderCase(); }
       return;
     }
     ui[p.dataset.p] = p.dataset.v;
@@ -1574,6 +2039,7 @@ document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const name = b.dataset.act, id = b.dataset.id;
   if (name === 'open-status') openPop(b);
+  else if (name === 'more-inert') { const n = document.getElementById('more-note'); if (n) { n.textContent = 'Prototype only. ' + b.textContent + ' does nothing here.'; n.hidden = false; } }
   else if (name === 'close') { if (!askSave({ k: 'close' }, b)) closePop(); }
   else if (name === 'whole-swap') { syncForm(); cur().key = 'whole'; renderPop('#dt', false); announce('Showing the whole connection.'); }
   else if (name === 'goto') { if (b.dataset.key === 'whole') carryTyped(id); if (!askSave({ k: 'goto', to: b.dataset.to, id, key: b.dataset.key }, b)) gotoScreen(b.dataset.to, id, b.dataset.key); }
@@ -1582,12 +2048,18 @@ document.addEventListener('click', (e) => {
   else if (name === 'done') doneBtn();
   else if (name === 'cw-save') cwSave();
   else if (name === 'cw-use') cwUse(b.dataset.id);
+  else if (name === 'cw-tile') cwTile(b.dataset.t, b);
+  else if (name === 'cw-back') { if (cwHolds()) { run.cwAsk = true; renderCase(true); } else cwBack(); }
+  else if (name === 'cw-keep') { run.cwAsk = false; renderCase(true); const k = document.querySelector('[data-act="cw-back"]'); if (k) k.focus(); }
+  else if (name === 'cw-leave') cwBack();
+  else if (name === 'cw-remove') { run.cwSrc = run.cwSrc.filter((x) => x.addr !== id); run.cwNote = ''; renderCase(true); const h = document.getElementById('cw-rh'); if (h) h.focus({ preventScroll: true }); }
   else act(name, b);
 });
 /* A closed card behind a section keeps its open state; toggle does not bubble, so listen while capturing. */
 document.addEventListener('toggle', (e) => {
   const t = e.target, c = cur(); if (!c || !t.classList) return;
   if (t.id === 'cap') ui.capOpen[c.id] = t.open;
+  else if (t.id === 'dk') ui.capOpen.drives = t.open;
   else if (t.id === 'cap-custom') ui.capCustom[c.id] = t.open;
   else if (t.dataset && t.dataset.k) ui.capFold[c.id + ':' + t.dataset.k] = t.open;
 }, true);
@@ -1608,6 +2080,7 @@ document.addEventListener('change', (e) => {
   else if (t.id === 'f-auth') { fmSet(t.id, t); formEdited(); ui.msg = null; renderPop('#f-auth'); }
   else if (FMID[t.id]) { fmSet(t.id, t); formEdited(); }
   else if (t.id === 'z-sel') ui.tzSel = Number(t.value);
+  else if (c && c.id === 'disk' && (t.dataset.dk || t.hasAttribute('data-dk-master')) && dkChange(t)) { /* Which drives to watch */ }
   else if (c && pChange(t, c.id)) { /* What to record panel */ }
   else if (t.name === 'cp' && c) { const d = capDraft(c.id); d.preset = t.value; d.vals = { ...CAPS[c.id].presets[t.value] }; capPaint(c.id); }
   else if (t.id && t.id.startsWith('c-') && c && t.tagName === 'SELECT') { const d = capDraft(c.id); d.vals[t.id.slice(2)] = t.value; capPaint(c.id); }
@@ -1616,6 +2089,7 @@ document.addEventListener('input', (e) => {
   const t = e.target, id = t.id || ''; if (!id) return;
   const c = cur();
   if (FMID[id]) { fmSet(id, t); formEdited(); }
+  else if (id === 'dk-path') { ui.dkTxt = t.value; ui.dkRes = null; dkShowRes(); dkBarSync(); }
   else if (c && pInput(t, c.id)) { /* What to record textarea */ }
   else if (id.startsWith('c-') && c && t.tagName === 'INPUT') { const d = capDraft(c.id); d.vals[id.slice(2)] = t.value; capPaint(c.id); }
   const er = document.getElementById('e-' + id); if (er && !er.hidden) { er.hidden = true; t.setAttribute('aria-invalid', 'false'); }
@@ -1627,9 +2101,9 @@ document.addEventListener('paste', (e) => {
   const txt = (e.clipboardData || window.clipboardData).getData('text') || '';
   if (!/[\r\n]/.test(txt)) return;
   if (['f-usr', 'm-usr', 'r-usr', 'g-usr'].includes(t.id)) { e.preventDefault(); t.setRangeText(txt.replace(/[\r\n]+/g, ' ').trim(), t.selectionStart, t.selectionEnd, 'end'); t.dispatchEvent(new Event('input', { bubbles: true })); return; }
-  if (t.id !== 'f-srv' && t.id !== 'm-uri') return;
+  if (t.id !== 'f-srv' && t.id !== 'm-uri' && t.id !== 'dk-path') return;
   e.preventDefault();
-  const er = document.getElementById('e-' + t.id); if (er) { er.hidden = false; er.textContent = t.id === 'f-srv' ? SCRIPTY : 'That looks like a script, not an address.'; } t.setAttribute('aria-invalid', 'true');
+  const er = document.getElementById('e-' + t.id); if (er) { er.hidden = false; er.textContent = t.id === 'f-srv' ? SCRIPTY : t.id === 'dk-path' ? 'That looks like a script, not a path.' : 'That looks like a script, not an address.'; } t.setAttribute('aria-invalid', 'true');
 });
 document.addEventListener('keydown', (e) => {
   if (!popOpen()) return;
@@ -1642,6 +2116,7 @@ document.addEventListener('keydown', (e) => {
     else if (ui.stopAsk) { ui.stopAsk = false; renderPop('[data-key="stop"]'); }
     else if (ui.nav.length) { if (!askSave({ k: 'back' }, document.activeElement)) goBack(); }
     else closePop();
+  } else if (e.key === 'Enter' && e.target.id === 'dk-path') { e.preventDefault(); dkAdd();
   } else if (e.key === 'Enter' && e.target.matches('input[type="text"], input[type="password"]')) {
     const inCap = e.target.closest('.cap'), p = inCap ? pop.querySelector('[data-act="cap-save"]') : pop.querySelector('[data-primary]');
     if (p) { e.preventDefault(); p.click(); }

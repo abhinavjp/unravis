@@ -67,6 +67,9 @@ type StatusDoc struct {
 	Capabilities []string `json:"capabilities,omitempty"`
 	// Update is the self-update state; absent from a Blackbox that does not report it.
 	Update *UpdateStatus `json:"update,omitempty"`
+	// Disks is the per-drive rows of the Disk space card (FID-22). Present only when blackbox.json has "diskDrives", so a
+	// Blackbox that was never given a selection answers exactly as before. A recorder without CapDiskDrives never sends it.
+	Disks *DiskStatus `json:"disks,omitempty"`
 }
 
 // SQLStatus is the only SQL information /status carries (review C11): the four
@@ -432,6 +435,7 @@ func BuildStatusDoc(now time.Time, cfg Config, m Manifest, st RecorderStatus, ma
 		p := st.FreePercent
 		doc.FreePercent = &p
 	}
+	doc.Disks = st.Disks
 	return doc
 }
 

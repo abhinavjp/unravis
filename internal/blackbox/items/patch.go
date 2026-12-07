@@ -10,7 +10,8 @@ import (
 // Patch is what saving a selection changes in blackbox.json, for one area (the Go port of toRecorderSettings). It is a description first
 // and is applied to a copy of the saved settings with Apply, so a caller can show what would change before anything is written.
 //
-// It never touches sql.queryText or sql.queryTextMaxChars: whether statement text is kept is decided elsewhere (BBCK-5).
+// It touches sql.queryText and sql.queryTextMaxChars only when QueryText is set: the person's base (profile and checks) is never
+// changed to make text work, because the recorder keeps text on any base that has the Heaviest queries check (FID-10).
 type Patch struct {
 	Area string
 	// Profile is the starting point the saved settings name (SQL, Redis, MongoDB). Empty for the Recorder.
@@ -26,6 +27,11 @@ type Patch struct {
 	Rows map[string]bool
 	// SlowArgs is Redis only: keep the first argument of slow commands.
 	SlowArgs bool
+	// QueryText is SQL only. Nil leaves sql.queryText as it is saved. Otherwise it is the value to write: true keeps query text (with
+	// TextSize), false switches it off.
+	QueryText *bool
+	// TextSize is the longest kept statement, written with sql.queryText when QueryText is true. 0 leaves the saved size.
+	TextSize int
 	// Record is the Recorder's three switches; Collectors is the Recorder's two collector rows by recorder id (true is on).
 	Record     map[string]bool
 	Collectors map[string]bool
@@ -35,7 +41,7 @@ type Patch struct {
 func (p Patch) NeedsPerItemChecks() bool { return p.Custom }
 
 // ConfigPatchFromSelection turns a selection into the settings to save. Which of Standard, Everything or Deep a selection equals is
-// worked out without the query text tick, because the text flag is not written here.
+// worked out without the query text tick, because the text flag is a separate key and never changes the base.
 func ConfigPatchFromSelection(area string, sel Selection) (Patch, error) {
 	a, ok := ForArea(area)
 	if !ok {
@@ -75,7 +81,7 @@ func sqlPatch(a AreaCatalog, sel Selection) Patch {
 	ticks := cloneTicks(sel.Ticks)
 	ticks[QueryTextID] = false
 	if exact := MatchingSet(a, ticks); exact != "" {
-		return Patch{Area: AreaSQL, Profile: exact}
+		return withText(Patch{Area: AreaSQL, Profile: exact}, sel)
 	}
 	p := Patch{Area: AreaSQL, Profile: sel.BasedOn, Custom: true, Checks: []string{}}
 	allCounters := true
@@ -92,6 +98,19 @@ func sqlPatch(a AreaCatalog, sel Selection) Patch {
 	}
 	if !allCounters {
 		p.HostCounters = append([]string{}, chosen...)
+	}
+	return withText(p, sel)
+}
+
+// withText adds the query text key to a SQL patch when the request touched it.
+func withText(p Patch, sel Selection) Patch {
+	if !sel.WriteText {
+		return p
+	}
+	on := sel.Ticks[QueryTextID]
+	p.QueryText = &on
+	if on {
+		p.TextSize = sel.TextSize
 	}
 	return p
 }
@@ -124,6 +143,12 @@ func (p Patch) Settings() map[string]any {
 				out["hostCounters"] = append([]string{}, p.HostCounters...)
 			}
 		}
+		if p.QueryText != nil {
+			out["queryText"] = *p.QueryText
+			if *p.QueryText && p.TextSize > 0 {
+				out["queryTextMaxChars"] = p.TextSize
+			}
+		}
 	default:
 		out["profile"] = p.Profile
 		for id, v := range p.Rows {
@@ -151,6 +176,12 @@ func (p Patch) Apply(cfg *blackbox.Config) {
 			s.Checks = append([]string{}, p.Checks...)
 			if p.HostCounters != nil {
 				s.HostCounters = append([]string{}, p.HostCounters...)
+			}
+		}
+		if p.QueryText != nil {
+			s.QueryText = *p.QueryText
+			if s.QueryText && p.TextSize > 0 {
+				s.QueryTextMaxChars = p.TextSize
 			}
 		}
 		cfg.SQL = &s

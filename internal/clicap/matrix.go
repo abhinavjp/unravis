@@ -116,6 +116,10 @@ var matrix = []Row{
 	{Op: "blackbox.items", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "blackbox.record.get", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "blackbox.record.plan", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	// FID-22: 'unravis blackbox disks get' and 'unravis blackbox disks plan' run the corresponding MCP tools on the owner's bridge.
+	// Saving the choice is blackbox.disks.set, a window-only write.
+	{Op: "blackbox.disks.get", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "blackbox.disks.plan", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	// BBCK-8: the Open status cards (blackbox_get_status with the headline and the eight cards), the fix script of a card
 	// (blackbox_get_fix_script, text only, placeholders only), the read-only check of a SAVED connection (blackbox_check_connection, which
 	// sends no password: the app's own store supplies the saved one) and the saved connections by name (connections_list, host, port and
@@ -157,6 +161,7 @@ var matrix = []Row{
 	{Op: "blackbox.mongo.credential", Gui: Allow, Human: Deny, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "blackbox.mongo.credential.clear", Gui: Allow, Human: Deny, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "blackbox.record.set", Gui: Allow, Human: Deny, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "blackbox.disks.set", Gui: Allow, Human: Deny, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "code.run", Gui: Deny, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "code.types", Gui: Deny, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "code.replay", Gui: Deny, Human: Deny, Auto: Deny, MCP: Deny, Sandbox: Deny},

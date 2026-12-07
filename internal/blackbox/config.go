@@ -17,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"api-audit-explorer/internal/querytext"
@@ -36,6 +37,10 @@ const (
 	DefaultPort           = 7788
 	DefaultBind           = "127.0.0.1" // decision A53: loopback until the owner opts in
 )
+
+// LiveKeepDays is what an owner sets on a host marked Live (decision D8); the default for every other host stays
+// DefaultKeepDays (7). The recorder has no Live flag: Live means `config set keep.days 30` and a keep.maxGB that holds it.
+const LiveKeepDays = 30
 
 // Limits on what blackbox.json may say. They bound the values from below too:
 // the limits can be lowered but never switched off.
@@ -184,15 +189,20 @@ type SQLSettings struct {
 	// Absent means all thirteen; present and empty means none (the same as collectors."sql.host".on = false). A name no counter has is ignored.
 	HostCounters []string `json:"hostCounters,omitzero"`
 	// QueryText is the opt-in text level: the SQL service also keeps the text of the heaviest statements, with literals and credentials
-	// removed (internal/querytext). It is honoured only when Profile is "deep"; Standard and Everything never keep query text.
+	// removed (internal/querytext). It is honoured when Profile is "deep", or on any base when the Heaviest queries check (qhash) is on.
 	QueryText bool `json:"queryText,omitempty"`
 	// QueryTextMaxChars caps one kept statement. 0 is the default (querytext.DefaultMaxChars).
 	QueryTextMaxChars int `json:"queryTextMaxChars,omitempty"`
 }
 
-// SQLQueryText says whether query text is kept and the size cap for one statement. Text is kept only for the "deep" profile with the flag set.
+// SQLQueryText says whether query text is kept and the size cap for one statement. Text is kept when the flag is set and either the
+// profile is "deep" or the Heaviest queries check (qhash) is on, whatever the base: the text sampler needs qhash, so a base without it
+// would show text as ticked and record nothing.
 func (c Config) SQLQueryText() (on bool, maxChars int) {
-	if c.SQL == nil || !c.SQL.QueryText || c.SQLProfileName() != SQLProfileDeep {
+	if c.SQL == nil || !c.SQL.QueryText {
+		return false, 0
+	}
+	if c.SQLProfileName() != SQLProfileDeep && !slices.Contains(c.SQLEffectiveExtras(), "qhash") {
 		return false, 0
 	}
 	if c.SQL.QueryTextMaxChars == 0 {
@@ -283,6 +293,10 @@ type Config struct {
 	Mongo *MongoSettings `json:"mongo,omitempty"`
 	// AutoUpdate is left out of a new settings file: the defaults apply (install, every 30 minutes).
 	AutoUpdate *AutoUpdate `json:"autoUpdate,omitempty"`
+	// DiskDrives says which drives and shares the Disk space card watches (FID-22, diskdrives.go). Absent changes nothing: every
+	// fixed drive is still recorded in the samples and the card shows the recording drive. An older recorder refuses the key
+	// (CapDiskDrives says whether this one reads it). MinFreePercent always stays tied to the recording drive.
+	DiskDrives *DiskDrivesSettings `json:"diskDrives,omitempty"`
 }
 
 // DefaultLogPaths are the folders the logs catalogue looks in when blackbox.json
@@ -459,6 +473,11 @@ func (c Config) Validate() error {
 	}
 	if c.SQL != nil {
 		if err := c.SQL.validate(); err != nil {
+			return err
+		}
+	}
+	if c.DiskDrives != nil {
+		if err := c.DiskDrives.validate(RecordingLetter(c.Folder)); err != nil {
 			return err
 		}
 	}

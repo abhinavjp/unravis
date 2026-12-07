@@ -37,6 +37,9 @@ var blackboxTools = map[string]string{
 	"blackbox.items":       "blackbox_list_items",
 	"blackbox.record.get":  "blackbox_get_record",
 	"blackbox.record.plan": "blackbox_set_record",
+	// FID-22: which drives the Disk space card watches, and the plan of a choice (blackbox_plan_disks writes nothing: BBM-1).
+	"blackbox.disks.get":  "blackbox_get_disks",
+	"blackbox.disks.plan": "blackbox_plan_disks",
 	// BBCK-8: the fix script of a card (text only), the read-only check of a saved connection (no password is sent: the app holds it), the
 	// saved connections by name, and the plan of forgetting one (the window keeps the delete). connections.save has no tool: it is a refusal.
 	"blackbox.fixscript":      "blackbox_get_fix_script",

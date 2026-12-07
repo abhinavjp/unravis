@@ -118,7 +118,9 @@ async function crawl(browser, gate, fixture, { maxDepth, maxNodes, progress }) {
         const kind = gate.hooks.stateKind?.(snapshot, pending.kind) ?? pending.kind;
         states.push({ id, fixture, path: pending.path, signature: { ...current, screenId }, kind });
 
-        const controls = snapshot.controls.filter(({ name }) => !gate.hooks.skipControls?.[name]);
+        // A hook can name a state that is compared but not walked further (a hand-off to a screen that has its own fixtures).
+        if (gate.hooks.leaf?.(snapshot, pending)) continue;
+        const controls = snapshot.controls.filter(({ name }) => !gate.hooks.skipControls?.[name] && !gate.hooks.skipControlsOnScreen?.[screenId]?.[name]);
         // Same controls and headings (counts aside) as the screen it came from: a tick or a pick changed a value, not the screen. Keep the state, do not expand it.
         const shape = digest([snapshot.headings, controls.map(({ role, name }) => role + ':' + String(name).replace(/d+/g, '#')).sort()]);
         if (pending.toggle && pending.parentShape === shape) continue;
@@ -144,11 +146,12 @@ async function crawl(browser, gate, fixture, { maxDepth, maxNodes, progress }) {
           // A value-only variant still needs its form actions to reach results and validation.
           const formActions = actions.filter((control) => gate.hooks.formAction?.(control, snapshot) ??
             (control.type === 'submit' || gate.hooks.stepKind?.(control) === 'form-state'));
-          edges.push(...formActions.map((control) => clickEdge(control, gate)));
+          // A screen may ask (hook repeatFormActions) for each form action to be taken again after every value variant: validation and a saved result differ with what was typed.
+          edges.push(...formActions.map((control) => ({ ...clickEdge(control, gate), again: gate.hooks.repeatFormActions?.(snapshot) === true })));
         }
         for (const edge of edges) {
           // One click per control per screen title is enough to reach what it leads to; the same control in another combination of open folds or ticks is not a new transition.
-          if (edge.steps.length === 1 && edge.steps[0].action !== 'fill' && !edge.filled) {
+          if (edge.steps.length === 1 && edge.steps[0].action !== 'fill' && !edge.filled && !edge.again) {
             const once = snapshot.title + '|' + JSON.stringify([edge.steps[0].role, edge.steps[0].name, edge.steps[0].group, edge.steps[0].occurrence]);
             if (clicked.has(once)) continue;
             clicked.add(once);
@@ -210,7 +213,11 @@ export async function enumerate(browser, gate, fixtures, {
       uncoveredControls.map((entry) => ({ fixture: counts.fixture, ...entry }))),
     capsHit: results.flatMap(({ capsHit, counts }) => capsHit.map((entry) => ({ fixture: counts.fixture, ...entry }))),
     toolingErrors: results.flatMap(({ toolingErrors }) => toolingErrors),
-    notExercised: Object.entries(gate.hooks.skipControls ?? {}).map(([name, reason]) => ({ name, reason }))
+    notExercised: [
+      ...Object.entries(gate.hooks.skipControls ?? {}).map(([name, reason]) => ({ name, reason })),
+      // A control skipped only on one screen (the same name elsewhere is still crawled).
+      ...Object.entries(gate.hooks.skipControlsOnScreen ?? {}).flatMap(([screen, names]) => Object.entries(names).map(([name, reason]) => ({ name, screen, reason })))
+    ]
   };
 }
 

@@ -29,6 +29,7 @@ type bbrFake struct {
 	reason string // with this reason in the failure body
 	errMsg string // and this error text, which must never come back
 	label  string // when set, the first starting point and the first selected id carry it
+	what   string // when set, the "what" of a failure body (default: planted text that must never come back)
 }
 
 func newBbrFake(t *testing.T) *bbrFake {
@@ -63,11 +64,14 @@ func (f *bbrFake) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	f.hits = append(f.hits, key)
 	f.bodies[key] = string(body)
-	status, reason, errMsg, label := f.status, f.reason, f.errMsg, f.label
+	status, reason, errMsg, label, what := f.status, f.reason, f.errMsg, f.label, f.what
 	f.mu.Unlock()
 	if status != 0 {
+		if what == "" {
+			what = "PLANTED-WHAT"
+		}
 		w.WriteHeader(status)
-		_ = json.NewEncoder(w).Encode(map[string]any{"error": errMsg, "reason": reason, "what": "PLANTED-WHAT", "next": "PLANTED-NEXT"})
+		_ = json.NewEncoder(w).Encode(map[string]any{"error": errMsg, "reason": reason, "what": what, "next": "PLANTED-NEXT"})
 		return
 	}
 	selected := []any{label + "locks", "waits"}
@@ -429,5 +433,73 @@ func TestBBCK7ToolsAreReadOnlyAndSaySoPlainly(t *testing.T) {
 	}
 	if len(blackboxRecordTools()) != 3 {
 		t.Errorf("want three tools")
+	}
+}
+
+// FID-10: keeping query text can be switched on only by a person who confirms it. An AI tool and Code Mode are refused with fixed words
+// and nothing is sent; unticking is allowed.
+func TestFID10QueryTextTickIsRefusedForTools(t *testing.T) {
+	for _, args := range []string{
+		`{"area":"sql","tick":["qtext"]}`,
+		`{"area":"sql","tick":["qhash","qtext"],"confirmQueryText":true,"queryTextSize":2000}`,
+		`{"area":"sql","startingPoint":"deep","tick":["qtext"],"confirmQueryText":true}`,
+		`{"area":"sql","startingPoint":"standard","queryTextSize":2000}`,
+		`{"area":"sql","startingPoint":"standard","confirmQueryText":true}`,
+	} {
+		f := newBbrFake(t)
+		_, err := f.bridge().call(context.Background(), "blackbox_set_record", json.RawMessage(args))
+		var ce *CodedError
+		if !errors.As(err, &ce) || ce.Code != CodeInvalidArguments || ce.Msg != bbrQueryTextRefused {
+			t.Errorf("%s: %v", args, err)
+		}
+		if f.count() != 0 {
+			t.Errorf("%s: the dashboard received %s", args, f.hitList())
+		}
+	}
+	if bbrQueryTextRefused != "Keeping query text can only be switched on in the Unravis window or the command line, where a person confirms it." {
+		t.Errorf("the refusal words changed: %q", bbrQueryTextRefused)
+	}
+}
+
+func TestFID10QueryTextUntickIsAllowedForTools(t *testing.T) {
+	f := newBbrFake(t)
+	bbrCall(t, f.bridge(), "blackbox_set_record", `{"area":"sql","untick":["qtext"]}`)
+	const key = "POST /api/blackbox/this-pc/record/plan"
+	if f.hitList() != key || !strings.Contains(f.bodies[key], `"untick":["qtext"]`) || strings.Contains(f.bodies[key], "confirmQueryText") {
+		t.Fatalf("requests %s, body %s", f.hitList(), f.bodies[key])
+	}
+}
+
+// The person's own command line may tick it, but only with the confirmation and a size the dashboard accepts.
+func TestFID10QueryTextTickFromAPersonsCommandLine(t *testing.T) {
+	ctx := WithPersonConfirm(context.Background())
+	f := newBbrFake(t)
+	if _, err := f.bridge().call(ctx, "blackbox_set_record", json.RawMessage(`{"area":"sql","tick":["qhash","qtext"],"confirmQueryText":true,"queryTextSize":2000}`)); err != nil {
+		t.Fatal(err)
+	}
+	const key = "POST /api/blackbox/this-pc/record/plan"
+	var sent map[string]any
+	if err := json.Unmarshal([]byte(f.bodies[key]), &sent); err != nil {
+		t.Fatal(err)
+	}
+	if sent["confirmQueryText"] != true || sent["textSize"] != float64(2000) {
+		t.Errorf("sent %v", sent)
+	}
+	for _, args := range []string{`{"area":"sql","tick":["qhash","qtext"]}`, `{"area":"sql","tick":["qtext"],"confirmQueryText":true,"queryTextSize":300}`} {
+		g := newBbrFake(t)
+		if _, err := g.bridge().call(ctx, "blackbox_set_record", json.RawMessage(args)); Code(err) != CodeInvalidArguments || g.count() != 0 {
+			t.Errorf("%s: %v, %d requests", args, err, g.count())
+		}
+	}
+}
+
+// A recorder that keeps query text only on Deep: the tool answers with its own copy of the words, never the dashboard's text.
+func TestFID10TextOldRecorderIsAnsweredWithFixedWords(t *testing.T) {
+	f := newBbrFake(t)
+	f.status, f.reason, f.errMsg, f.what = 409, "recorder-too-old", "PLANTED-ERROR", bbrTextOld
+	_, err := f.bridge().call(WithPersonConfirm(context.Background()), "blackbox_set_record", json.RawMessage(`{"area":"sql","tick":["qhash","qtext"],"confirmQueryText":true}`))
+	var ce *CodedError
+	if !errors.As(err, &ce) || ce.Code != CodeBackendUnavailable || ce.Msg != bbrTextOld {
+		t.Fatalf("error: %v", err)
 	}
 }

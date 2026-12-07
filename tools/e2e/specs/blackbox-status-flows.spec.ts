@@ -1,112 +1,55 @@
-import { test, expect, type Locator, type Page } from '../support/fixtures';
-import { SIZES, STATUS_CARDS, STATUS_DATA, card, openStatus, statusClose, stubCardStates, stubWorld, thisPcOf, wholeDialog, type Kind } from '../support/bbStatus';
-import { extraIds, stubRecord } from '../support/bbPicker';
-import { enumerateControls } from '../support/enumerateControls';
+import { test, expect, type Locator } from '../support/fixtures';
+import { SIZES, STATUS_CARDS, STATUS_DATA, card, openArea, openStatus, toOverview, statusDialog, statusClose, stubCardStates, stubWorld, thisPcOf, wholeDialog } from '../support/bbStatus';
+import { extraIds, stubRecord, stubKeepSettings } from '../support/bbPicker';
 import { goHome } from '../support/ui';
 
 const OK = { ok: true, reasonCode: 'ok', plain: 'It works.' };
 const FAKE = 'not-a-real-secret';
 
-async function backFromEditor(editor: Locator, back: Locator, opener: Locator) {
-  await expect(editor).toBeVisible();
-  await expect.poll(() => editor.evaluate((el) => {
-    const box = el.getBoundingClientRect();
-    return el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
-  })).toBe(true);
-  await back.click();
-  await expect(editor).toHaveCount(0);
-  await expect(opener).toBeFocused();
-}
+async function sweepCard(pop: Locator, id: string, remote: boolean) {
+  await openArea(pop, id);
+  const help = pop.locator('.d-title [data-act="help"]');
+  await help.click();
+  await expect(help).toHaveAttribute('aria-expanded', 'true');
+  await expect(pop.locator('#help-' + id)).toBeVisible();
+  await help.press('Escape');
+  await expect(help).toBeFocused();
+  await expect(pop.locator('#help-' + id)).toBeHidden();
 
-async function walkGuide(area: Locator) {
-  const guide = area.locator('[data-fix-help]');
-  const toggle = guide.locator('[data-fix-help-toggle]');
-  const next = guide.locator('[data-fix-help-next]');
-  const previous = guide.locator('[data-fix-help-previous]');
-  await toggle.click();
-  await expect(guide.locator('[data-fix-help-step="0"]')).toBeVisible();
-  await next.click();
-  await expect(guide.locator('[data-fix-help-script]')).toHaveJSProperty('readOnly', true);
-  await guide.locator('[data-fix-help-copy]').click();
-  await expect(guide.locator('[data-fix-help-note]')).toContainText(/Copied\.|Could not copy/);
-  await previous.click();
-  await expect(guide.locator('[data-fix-help-step="0"]')).toBeVisible();
-  await next.click();
-  await next.click();
-  await guide.locator('[data-fix-help-check]').click();
-  await expect(guide.locator('[data-fix-help-note]')).toHaveText('Still needs read access.');
-  await previous.click();
-  await expect(guide.locator('[data-fix-help-step="1"]')).toBeVisible();
-  await toggle.click();
-  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-}
-
-async function sweepCard(page: Page, pop: Locator, id: string) {
-  const area = card(pop, id);
-  const root = `dialog.pop[open] [data-card="${id}"]`;
-  const controls = await enumerateControls(page, root);
-  for (const { key, hook } of controls) {
-    await test.step(`${id} / ${key}`, async () => {
-      const url = page.url();
-      const drawers = page.locator('.connections-drawer:visible, .drawer-scrim:visible');
-      const drawerCount = await drawers.count();
-      const attr = hook?.split('=')[0];
-      const button = area.locator(`[${attr ?? 'data-unknown-control'}]`);
-      switch (attr) {
-        case 'data-card-whole': {
-          await button.click();
-          const editor = wholeDialog(page, id as Kind);
-          await expect(editor.getByText(/This could also be the wrong/)).toBeVisible();
-          await backFromEditor(editor, editor.locator('[data-whole-back]'), button);
-          break;
-        }
-        case 'data-card-action':
-        case 'data-card-change': {
-          await button.click();
-          const editor = page.locator(`dialog[data-fix-editor="${id}"][open]`);
-          const close = editor.getByRole('button', { name: 'Close', exact: true }).last();
-          await backFromEditor(editor, close, button);
-          break;
-        }
-        case 'data-card-note':
-          await button.click();
-          await expect(pop.getByRole('status').filter({ hasText: /^Copied\.|^Could not copy/ })).toBeVisible();
-          break;
-        case 'data-fix-help-toggle':
-          await walkGuide(area);
-          break;
-        case 'data-help-toggle': {
-          await button.click();
-          await expect(button).toHaveAttribute('aria-expanded', 'true');
-          await area.locator('[data-help-copy]').click();
-          await expect(area.locator('[data-help-note]')).toContainText(/Copied|Could not copy/);
-          const rules = area.locator('[data-why-toggle]');
-          if (await rules.count()) {
-            await rules.click();
-            await expect(area.locator('[data-why-rules]')).toBeVisible();
-            await rules.click();
-            await expect(area.locator('[data-why-rules]')).toHaveCount(0);
-          }
-          await button.click();
-          await expect(button).toHaveAttribute('aria-expanded', 'false');
-          break;
-        }
-        default:
-          throw new Error('Unclassified status card control: ' + key);
-      }
-      expect(page.url() === url, 'the status flow stays on the same page').toBe(true);
-      await expect(drawers).toHaveCount(drawerCount);
-      await expect(area).toBeVisible();
-    });
+  const disclosures = pop.locator('details.cap');
+  if (!remote && id === 'disk') {
+    await expect(pop.locator('[data-disks-picker] > summary')).toContainText('Which drives to watch');
+    await expect(pop.locator('[data-cap="disk"] > summary')).toContainText('How much to keep');
   }
-  // The matrix exercises the nested picker controls. Here each card must return from its disclosure to the same headline.
-  const picker = area.locator('details[data-record-pick]');
-  if (await picker.count()) {
-    await picker.locator(':scope > summary').click();
-    await expect(picker.locator('[data-record-picker]')).toBeVisible();
-    await picker.locator(':scope > summary').click();
-    await expect(picker).toHaveJSProperty('open', false);
+  for (const disclosure of await disclosures.all()) {
+    await expect(disclosure).toHaveJSProperty('open', false);
+    const summary = disclosure.locator(':scope > summary');
+    await summary.click();
+    await expect(disclosure).toHaveJSProperty('open', true);
+    await summary.click();
+    await expect(disclosure).toHaveJSProperty('open', false);
   }
+  if (remote) {
+    await expect(pop.locator('input, select, textarea, details.cap')).toHaveCount(0);
+    const actions = pop.locator('.foot-r button');
+    if (id === 'redis' || id === 'mongo') {
+      await expect(pop.locator('.facts dd')).toHaveText('Not known from here');
+      await expect(actions).toHaveCount(0);
+    } else {
+      await expect(actions).toHaveText(['Copy a note for the server admin']);
+      await actions.click();
+      await expect(pop.locator('#note')).toBeVisible();
+    }
+  }
+  const whole = pop.locator('[data-key="whole"]');
+  if (await whole.count()) {
+    await whole.click();
+    await expect(pop.getByLabel('Use a saved connection')).toBeVisible();
+    await toOverview(pop);
+    await expect(whole).toBeFocused();
+  }
+  await toOverview(pop);
+  await expect(card(pop, id).getByRole('button')).toBeFocused();
 }
 
 for (const size of SIZES) {
@@ -119,29 +62,82 @@ for (const size of SIZES) {
           await stubCardStates(page, server.name, data);
           await stubRecord(page);
           const pop = await openStatus(page, server.name);
-          const headline = data === 'ok' ? 'Nothing needs you now' : data === 'failed' ? '1 thing needs you: SQL Server' : 'Recording is stopped';
-          await expect(pop.locator('[data-area-headline] strong')).toHaveText(headline);
+          const headline = data === 'ok' ? 'Nothing needs you now' : data === 'failed' ? '1 thing needs you: SQL Server' : 'Recording has stopped';
+          await expect(pop.locator('#hl')).toHaveText(headline);
           const ids = await pop.locator('li[data-card]').evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.card!));
-          expect(ids.filter((id) => id !== 'sites')).toEqual(STATUS_CARDS);
+          expect(ids).toEqual(STATUS_CARDS);
           if (server.name === 'web-b') {
-            await expect(pop.locator('[data-card-action], [data-card-change], [data-card-whole], [data-record-pick]')).toHaveCount(0);
+            await expect(pop.locator('[data-record-pick]')).toHaveCount(0);
           }
           if (server.name === 'web-a' && data === 'many problems') {
-            for (const kind of ['redis', 'mongo']) {
-              await expect(card(pop, kind).locator('[data-card-action]')).toBeVisible();
-              await expect(card(pop, kind).locator('[data-card-whole]')).toBeVisible();
-            }
+            await expect(card(pop, 'redis')).toContainText('No answer');
+            await expect(card(pop, 'mongo')).toContainText('No access');
             await expect(card(pop, 'disk')).toContainText('8% free');
-            await expect(card(pop, 'gaps')).toContainText('3 stretches');
+            await expect(card(pop, 'gaps')).toContainText('3 gaps');
             await expect(card(pop, 'files')).toContainText('1 file was not read');
           }
-          for (const id of ids) await sweepCard(page, pop, id);
+          for (const id of ids) await sweepCard(pop, id, server.name === 'web-b');
           await statusClose(page).click();
           await expect(pop).toHaveCount(0);
           await expect(page.getByRole('dialog', { name: 'Blackbox' }).getByRole('button', { name: 'Open status: ' + server.name })).toBeFocused();
         });
       }
     }
+
+    test(`BBST-6 Disk and Files share retention and validate Custom before applying (${size.name})`, async ({ page }) => {
+      const saves = await stubKeepSettings(page);
+      const pop = await openStatus(page, 'web-a');
+      await openArea(pop, 'disk');
+      const cap = pop.locator('details[data-cap="disk"]');
+      await cap.locator(':scope > summary').click();
+      await cap.getByRole('radio', { name: /^Long/ }).check();
+      await cap.getByText('Custom', { exact: true }).click();
+      const days = cap.getByLabel('Keep for (days)');
+      await days.fill('0');
+      await cap.locator('[data-act="cap-save"]').click();
+      await expect(days).toBeFocused();
+      await expect(cap.getByText('Type a whole number, 1 to 365.')).toBeVisible();
+      expect(saves).toEqual([]);
+      await days.fill('21');
+      await cap.locator('[data-act="cap-save"]').click();
+      await expect(cap.locator('#cap-status')).toContainText('Saved. Now: 10 GB cap, 21 days.');
+      expect(saves).toEqual([{ keepDays: 21, maxGB: 10, minFreePercent: 10 }]);
+      await toOverview(pop);
+      await openArea(pop, 'files');
+      const files = pop.locator('details[data-cap="files"]');
+      await expect(files.locator(':scope > summary')).toContainText('Now: 21 days');
+      await files.locator(':scope > summary').click();
+      await files.getByRole('radio', { name: /^Short/ }).check();
+      await files.getByRole('button', { name: 'Save', exact: true }).click();
+      await expect(files.locator('#cap-status')).toContainText('Saved. Now: 3 days.');
+      expect(saves.at(-1)).toEqual({ keepDays: 3, maxGB: 10, minFreePercent: 10 });
+    });
+
+    test(`BBCK-11 Redis: a partial address form opens the whole connection inline (${size.name})`, async ({ page }) => {
+      const world = await stubWorld(page, 'redis', OK);
+      world.patch.redisState = 'down';
+      const pop = await openStatus(page, 'web-a');
+      await openArea(pop, 'redis');
+      await pop.getByRole('button', { name: 'Change the address', exact: true }).click();
+      await expect(pop.getByLabel('Use a saved connection')).toHaveCount(0);
+      await pop.getByLabel('Port').fill('6381');
+      await pop.locator('[data-act="whole-swap"]').click();
+      await expect(pop.getByLabel('Use a saved connection')).toBeVisible();
+      await expect(pop.getByLabel('Port')).toHaveValue('6381');
+      await expect(pop.getByLabel('Show password')).toBeVisible();
+    });
+
+    test(`BBST-6 Time zone saves the display choice and returns to the card (${size.name})`, async ({ page }) => {
+      const pop = await openStatus(page, 'web-a');
+      await openArea(pop, 'tz');
+      await pop.getByRole('button', { name: 'Change the time zone' }).click();
+      await pop.getByLabel('Show times in').selectOption('utc');
+      await pop.getByRole('button', { name: 'Save', exact: true }).click();
+      await expect(pop.locator('#dt')).toHaveText('Time zone');
+      await expect(pop.locator('#res')).toContainText('Times now show in UTC.');
+      await expect(pop.locator('.facts')).toContainText('UTC');
+      expect(await page.evaluate(() => localStorage.getItem('unravis.timeZone'))).toBe('utc');
+    });
 
     test(`BBST-2 BBST-3 BBCK-10 SQL: Windows sign-in checks first and goes straight to recording choices (${size.name})`, async ({ page }) => {
       const world = await stubWorld(page, 'sql', OK);
@@ -155,21 +151,21 @@ for (const size of SIZES) {
         await route.fulfill({ json: { installed: true, started: true } });
       });
       const pop = await openStatus(page, 'web-a');
-      const sql = card(pop, 'sql');
-      await expect(sql.locator('[data-card-whole]')).toHaveText('Change the whole connection');
-      await sql.locator('[data-card-whole]').click();
+      const sql = await openArea(pop, 'sql');
+      await expect(sql.locator('[data-key="whole"]')).toHaveText('Change the whole connection');
+      await sql.locator('[data-key="whole"]').click();
       const editor = wholeDialog(page, 'sql');
       await editor.getByLabel('Authentication').selectOption('windows');
       await expect(editor.getByLabel('Password', { exact: true })).toHaveCount(0);
-      await editor.locator('[data-whole-save]').click();
-      const choice = editor.locator('[data-collect-seam="sql"]');
+      await editor.locator('[data-key="save"]').click();
+      const choice = editor.locator('[data-record-pick="sql"]');
       await expect(choice.locator(`[data-tick="${extra}"]`)).toBeChecked();
       expect(world.sent).toEqual(['check:sql']);
       expect(modes).toEqual(['windows']);
-      await editor.locator('[data-whole-change]').click();
-      const step = page.locator('dialog[data-fix-editor="sql"][open]');
-      await expect(step.getByRole('heading', { name: 'Change SQL Server', exact: true })).toBeVisible();
-      await step.locator('[data-change-close]').click();
+      await editor.locator('[data-key="whole"]').click();
+      const step = page.locator('[data-whole-form="sql"]');
+      await expect(step.getByLabel('Server name')).toBeVisible();
+      await pop.getByRole('button', { name: 'Back', exact: true }).click();
       await expect(step).toHaveCount(0);
       await expect(sql).toBeVisible();
     });
@@ -189,18 +185,18 @@ for (const size of SIZES) {
         await route.fulfill({ json: { installed: true, started: true } });
       });
       const pop = await openStatus(page, 'web-a');
-      const sql = card(pop, 'sql');
-      await sql.locator('[data-card-whole]').click();
+      const sql = await openArea(pop, 'sql');
+      await sql.locator('[data-key="whole"]').click();
       const editor = wholeDialog(page, 'sql');
       await editor.getByLabel('Use a saved connection').selectOption('e2e-sql-0');
       await expect(editor.getByLabel('Password', { exact: true })).toHaveValue('');
-      await editor.locator('[data-whole-save]').click();
-      await expect(editor.locator('[data-collect-seam="sql"] [data-record-picker="sql"]')).toBeVisible();
+      await editor.locator('[data-key="save"]').click();
+      await expect(editor.locator('[data-record-pick="sql"] [data-record-picker="sql"]')).toBeVisible();
       expect(calls).toEqual(['test:e2e-sql-0', 'login:e2e-sql-0']);
       expect(world.sent).not.toContain('saveSql');
-      await editor.locator('[data-whole-done]').click();
+      await editor.locator('[data-key="done"]').click();
       await expect(editor).toHaveCount(0);
-      await expect(sql).toBeVisible();
+      await expect(card(pop, 'sql')).toBeVisible();
     });
 
     for (const kind of ['redis', 'mongo'] as const) {
@@ -213,22 +209,21 @@ for (const size of SIZES) {
           });
         }
         const pop = await openStatus(page, 'web-a');
-        await card(pop, kind).locator('[data-card-whole]').click();
+        await (await openArea(pop, kind)).locator('[data-key="whole"]').click();
         const editor = wholeDialog(page, kind);
         if (kind === 'mongo') await editor.getByLabel('Connection address').fill('mongodb://example.invalid:27017');
         await editor.getByLabel('User name (optional)').fill('reader');
         await editor.getByLabel(/^Password/).fill(FAKE);
-        await editor.locator('[data-whole-save]').click();
-        await expect(editor.locator('[data-whole-result="unreachable"]')).toBeVisible();
+        await editor.locator('[data-key="save"]').click();
+        await expect(editor.locator('#res .result.bad')).toBeVisible();
         if (kind === 'mongo') expect(world.sent).toEqual(['mongoCredential', 'mongoCheck', 'mongoClear']);
         else expect(world.sent).toEqual(['check:redis']);
-        await editor.locator('[data-whole-anyway]').click();
+        await editor.locator('[data-key="save"]:text("Save (still no access)")').click();
         await expect(editor.getByText('Next: press Check connection.', { exact: false })).toBeVisible();
-        await expect(editor.locator('[data-collect-seam]')).toHaveCount(0);
-        await editor.locator('[data-whole-done]').click();
-        await expect(editor).toHaveCount(0);
+        await expect(editor.locator('[data-record-pick]')).toBeVisible();
+        await expect(editor.getByRole('button', { name: 'Check connection' })).toBeVisible();
+        await toOverview(pop);
         await expect(card(pop, kind)).toBeVisible();
-        await expect(card(pop, kind).locator('[data-card-whole]')).toBeVisible();
       });
     }
 
@@ -240,30 +235,41 @@ for (const size of SIZES) {
         await route.fulfill({ json: { ...await thisPcOf(route), mongoState: 'denied' } });
       });
       const pop = await openStatus(page, 'web-a');
-      const mongo = card(pop, 'mongo');
-      await mongo.locator('[data-card-whole]').click();
+      const mongo = await openArea(pop, 'mongo');
+      await mongo.locator('[data-key="whole"]').click();
       const editor = wholeDialog(page, 'mongo');
       await editor.getByLabel('Connection address').fill('mongodb://example.invalid:27017');
       await editor.getByLabel('User name (optional)').fill('reader');
       await editor.getByLabel(/^Password/).fill(FAKE);
-      await editor.locator('[data-whole-save]').click();
-      await expect(editor.locator('[data-whole-banner="noaccess"]')).toBeVisible();
+      await editor.locator('[data-key="save"]').click();
+      await expect(editor.locator('#next-step[data-next-state="noaccess"]')).toBeVisible();
       await expect(editor.getByText(/Next: give the login access/)).toBeVisible();
       expect(world.sent).toEqual(['mongoCredential', 'mongoCheck']);
-      await editor.locator('[data-whole-done]').click();
+      await expect(mongo.getByRole('button', { name: 'Change the whole connection' })).toBeVisible();
+      await toOverview(pop);
       await expect(editor).toHaveCount(0);
-      await expect(mongo.locator('[data-card-whole]')).toBeVisible();
     });
 
-    test(`BBST-7 BBCK-12 stopped SQL service: copy, failed recheck and return to the card (${size.name})`, async ({ page }) => {
-      const world = await stubWorld(page, 'sql', { ok: false, reasonCode: 'permission_missing', plain: 'Still needs read access.' });
-      world.patch = { sqlRunning: false };
+    test(`BBST-7 BBCK-12 stopped recorder service: copy, failed recheck and return to the card (${size.name})`, async ({ page }) => {
+      await stubWorld(page, 'sql', OK);
+      await page.route(/\/api\/blackbox(\/this-pc)?$/, async (route) => {
+        const response = await route.fetch();
+        const list = await response.json();
+        const local = list.items?.find((row: { thisPc: boolean }) => row.thisPc);
+        if (local) local.state = { ...local.state, state: 'stopped', tone: 'bad' };
+        Object.assign(list.thisPc ?? list, { scanned: true, installed: true, running: false });
+        await route.fulfill({ response, json: list });
+      });
       const pop = await openStatus(page, 'web-a');
-      const sql = card(pop, 'sql');
-      await expect(sql.locator('[data-fix-help="stopped"]')).toBeVisible();
-      await walkGuide(sql);
-      await expect(sql).toBeVisible();
-      expect(world.sent).toEqual(['check:sql']);
+      await openArea(pop, 'recorder');
+      const guide = pop.locator('[data-guide="service"]');
+      await expect(guide).toBeVisible();
+      await guide.getByRole('button', { name: 'Copy command' }).click();
+      await expect(pop.locator('#res')).toContainText(/Copied|Could not copy/);
+      await guide.getByRole('button', { name: 'I did it, check again' }).click();
+      await expect(guide).toContainText('The service is still not running.');
+      await toOverview(pop);
+      await expect(card(pop, 'recorder')).toBeVisible();
     });
 
     test(`BBST-8 Redis: a named connection from the case wizard is selectable in Open status (${size.name})`, async ({ page }) => {
@@ -287,25 +293,24 @@ for (const size of SIZES) {
       await page.getByLabel('Case name').fill('Redis connection check');
       await page.getByRole('button', { name: 'Next', exact: true }).click();
       await page.getByRole('button', { name: /^Redis\b/ }).click();
-      await page.getByLabel('Redis address').fill('127.0.0.1:6380');
+      await page.getByLabel('Server', { exact: true }).fill('127.0.0.1');
+      await page.getByLabel('Port', { exact: true }).fill('6380');
       await page.getByLabel('User name (optional)').fill('case-reader');
       await page.getByLabel('Password (optional)').fill(FAKE);
-      await page.getByLabel('Connection name (optional)').fill('Redis for this case');
-      await page.getByRole('button', { name: 'Check and add: Redis' }).click();
+      await page.getByLabel('Name (optional)', { exact: true }).fill('Redis for this case');
+      await page.getByRole('button', { name: 'Save connection', exact: true }).click();
       await expect(page.getByRole('button', { name: 'Remove 127.0.0.1:6380' })).toBeVisible();
       await expect.poll(() => entries).toEqual([{ id: 'case-redis', label: 'Redis for this case', host: '127.0.0.1', port: 6380, username: 'case-reader', hasPassword: true }]);
-      await page.goBack();
-      await expect(page.locator('#start-title')).toBeVisible();
-      const pop = await openStatus(page, 'web-a');
-      await card(pop, 'redis').locator('[data-card-whole]').click();
+      await page.getByRole('button', { name: 'Use it for recording', exact: true }).click();
+      const pop = statusDialog(page);
       const editor = wholeDialog(page, 'redis');
-      await editor.getByLabel('Use a saved connection').selectOption('case-redis');
+      await expect(editor.getByLabel('Use a saved connection')).toHaveValue('case-redis');
       await expect(editor.getByLabel('Port')).toHaveValue('6380');
       await expect(editor.getByLabel('User name (optional)')).toHaveValue('case-reader');
       await expect(editor.getByLabel(/^Password/)).toHaveValue('');
-      await editor.locator('[data-whole-back]').click();
+      await editor.locator('[data-key="back"]').click();
       await expect(editor).toHaveCount(0);
-      await expect(card(pop, 'redis')).toBeVisible();
+      await expect(pop.locator('#dt')).toHaveText('Redis');
     });
   });
 }

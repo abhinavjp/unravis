@@ -30,6 +30,9 @@ type Selection struct {
 	Ticks   map[string]bool
 	// TextSize is the longest query text kept, read from the saved settings. Only the SQL area has it.
 	TextSize int
+	// WriteText says the request touched query text, so the patch writes sql.queryText (and the size when text is on). False leaves what
+	// is saved alone, so a change that has nothing to do with query text never moves it.
+	WriteText bool
 }
 
 // SelectionFor is a selection that is exactly a starting point. An unknown or empty one reads as the area's first.

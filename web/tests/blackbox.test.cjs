@@ -235,7 +235,8 @@ test('copy says so when the key is not given or the clipboard refuses, and never
 
 test('the read key row is on this PC only, masked, and the key stays in the component and goes nowhere else', () => {
   const panel = read('src/components/BlackboxPanel.svelte');
-  assert.match(panel, /item\.thisPc\s*&&\s*item\.kind\s*===\s*'url'\s*&&\s*item\.hasKey\}\s*\{#key\s+item\.id\}\s*<ReadKey\s+\{item\}\s*\/>/);
+  assert.match(panel, /item\.thisPc\s*&&\s*item\.kind\s*===\s*'url'\s*&&\s*item\.hasKey\}<button[^\n]+openTool\(item, 'read-key'\)/);
+  assert.match(panel, /\{:else if view\.tool === 'read-key'\}\s*<ReadKey\s+\{item\}\s*\/>/);
   const row = read('src/components/BlackboxReadKey.svelte');
   assert.match(row, /blackboxApi\.revealKey\(item\.id\)/);
   assert.match(row, /onDestroy\(letGo\)/);

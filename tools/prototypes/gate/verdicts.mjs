@@ -30,11 +30,13 @@ export function readiness(report, verdicts, gate) {
   if (report.toolingErrors?.length || summary['tooling-error']) issues.push('State tooling errors');
   if (report.uncoveredControls?.length !== 0) issues.push('Uncovered controls');
   if (report.capsHit?.length !== 0) issues.push('Enumeration caps hit');
-  const skips = gate.hooks.skipControls ?? {};
+  const skipKey = (name, screen) => (screen ? screen + "|" : "") + name;
+  const skips = { ...(gate.hooks.skipControls ?? {}) };
+  for (const [screen, names] of Object.entries(gate.hooks.skipControlsOnScreen ?? {})) for (const [name, reason] of Object.entries(names)) skips[skipKey(name, screen)] = reason;
   if (!validCoverage(report)) issues.push('Missing captures without an identical dark/1440 covering state');
   const exceptions = summary.controlExclusions;
-  if (!Array.isArray(exceptions) || Object.keys(skips).length !== new Set(exceptions.map(({ name }) => name)).size ||
-      exceptions.some(({ name, reason }) => !reason?.trim() || !Object.hasOwn(skips, name) || skips[name] !== reason)) {
+  if (!Array.isArray(exceptions) || Object.keys(skips).length !== new Set(exceptions.map(({ name, screen }) => skipKey(name, screen))).size ||
+      exceptions.some(({ name, screen, reason }) => !reason?.trim() || !Object.hasOwn(skips, skipKey(name, screen)) || skips[skipKey(name, screen)] !== reason)) {
     issues.push('Unexplained controls excluded from the crawl');
   }
   for (const deviation of report.deviations ?? []) {

@@ -77,6 +77,11 @@ func runSQLServiceLoop(ctx context.Context, o sqlRunOptions) error {
 		log("sql: " + bbsql.CodeFolder)
 		return err
 	}
+	// Query text that was kept while it was on is deleted at start once it is off (names matched exactly, links never followed). It runs
+	// before the login is read, so a login that cannot be read never keeps old text on disk. A failure is not fatal and logs nothing.
+	if sqlQueryTextChars(o.Config) == 0 {
+		_ = blackbox.PurgeSQLQueryText(o.Dir)
+	}
 	conn, err := sqlConnFor(o.Dir, o.Config.Probe, loginProtector)
 	if err != nil {
 		log("sql: " + bbsql.CodeLoginUnreadable) // the fixed code only, never a path or the login
@@ -164,9 +169,10 @@ func sqlConnConfig(p blackbox.Probe) bbsql.ConnConfig {
 	}
 }
 
-// sqlQueryTextChars is the size cap of one kept statement, or 0 when query text is off. It is nonzero only for the deep profile with
-// sql.queryText set (Config.SQLQueryText); the one value that switches the text sampler on in bbsql. When sql.checks is present the text
-// also needs the Heaviest queries check (qhash) in the list, so unticking it never leaves a statement running that nobody ticked.
+// sqlQueryTextChars is the size cap of one kept statement, or 0 when query text is off. It is nonzero only with sql.queryText set on the
+// deep profile, or on any base with the Heaviest queries check (qhash) on (Config.SQLQueryText); the one value that switches the text
+// sampler on in bbsql. The text also always needs qhash in the effective list, so unticking it never leaves a statement running that
+// nobody ticked.
 func sqlQueryTextChars(c blackbox.Config) int {
 	on, n := c.SQLQueryText()
 	if !on || !slices.Contains(sqlEnabledExtras(c), "qhash") {

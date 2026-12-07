@@ -84,7 +84,7 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer, envi
 	origin := fs.String("origin", "", "URL or path the mirror fetches from (default: the host's clone URL of --repo)")
 	name := fs.String("name", "local", "name of this agent (one running agent per name)")
 	slots := fs.Int("slots", localci.DefaultAgentSlots, "requests run at once")
-	jobSlots := fs.Int("job-slots", 2, "jobs at once inside one request")
+	jobSlots := fs.Int("job-slots", 4, "jobs at once inside one request (use 2 on a PC under heavy load)")
 	interval := fs.Duration("interval", localci.DefaultPollInterval, "time between two looks at the host")
 	quiet := fs.Duration("quiet", localci.DefaultQuietPeriod, "a pushed branch must stay unchanged this long before it runs")
 	pauseFile := fs.String("pause-file", "", "while this file exists no new request is taken (default: PAUSE in the state folder)")

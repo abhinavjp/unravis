@@ -15,7 +15,8 @@ export interface RedisWhole { port: string; user: string; password: string; hasS
 export interface MongoWhole { address: string; user: string; password: string; authDb?: string }
 /** Where the form stands: a failed card that was refused (sign-in rejected) needs a typed password; a saved connection may keep its own. */
 export interface WholeContext { refused: boolean; picked: boolean }
-export interface WholeProblem { field: string; message: string }
+/** The first problem decides where the focus goes. `all` lists every field that is wrong, so the form can mark them together. */
+export interface WholeProblem { field: string; message: string; all?: Record<string, string> }
 
 const MAX_VALUE = 120;
 const SCRIPTY = /(\b(drop|delete|insert|select|exec|grant)\b\s)|[;`<>]|\$\(|--/i;
@@ -77,11 +78,11 @@ export function validateMongo(f: MongoWhole, ctx: WholeContext): WholeProblem | 
 
 export type Outcome =
   | { r: 'ok' }
-  | { r: 'rejected'; why: string; field?: string }
+  | { r: 'rejected'; why: string; field?: string; code?: string }
   /** The server did not answer: the details may still be saved, untested. */
-  | { r: 'unreachable'; why: string }
+  | { r: 'unreachable'; why: string; code?: string }
   /** Signed in, but the login cannot read what the recorder reads. */
-  | { r: 'noaccess'; why: string };
+  | { r: 'noaccess'; why: string; code?: string };
 
 const UNREACHABLE_CODES = ['cannot_reach', 'host_not_found', 'timeout', 'blocked_address', 'network'];
 const NOACCESS_CODES = ['permission_missing', 'too_many_rights'];
@@ -89,9 +90,9 @@ const NOACCESS_CODES = ['permission_missing', 'too_many_rights'];
 /** An answer of the app's own check (Redis, or a saved SQL or MongoDB connection) as one of the four outcomes. */
 export function outcomeOfAnswer(a: CheckConnectionAnswer): Outcome {
   if (a.ok) return { r: 'ok' };
-  if (UNREACHABLE_CODES.includes(a.reasonCode)) return { r: 'unreachable', why: a.plain };
-  if (NOACCESS_CODES.includes(a.reasonCode)) return { r: 'noaccess', why: a.plain };
-  return { r: 'rejected', why: a.plain };
+  if (UNREACHABLE_CODES.includes(a.reasonCode)) return { r: 'unreachable', why: a.plain, code: a.reasonCode };
+  if (NOACCESS_CODES.includes(a.reasonCode)) return { r: 'noaccess', why: a.plain, code: a.reasonCode };
+  return { r: 'rejected', why: a.plain, code: a.reasonCode };
 }
 
 /** The code the SQL test route puts on a failed typed test (network and timeout are unreachable; everything else blocks the save). */
@@ -130,4 +131,9 @@ export function offersWhole(c: TechCard): c is TechCard & { id: WholeKind } {
 /** The note a person can send to the admin of another server: names the server and what is wrong, never a password or localhost. */
 export function adminNote(server: string, cards: readonly { title: string; note: string }[]): string {
   return [T.noteGreeting, '', T.noteIntro(server), ...cards.map((c) => T.noteLine(c.title, c.note)), '', T.noteThanks].join('\n');
+}
+
+/** The request for something that is off by choice on another server: nothing is broken, so it asks instead of reporting. */
+export function adminRequest(server: string, area: string): string {
+  return [T.noteGreeting, '', T.requestIntro(server, area), T.requestAsk, '', T.noteThanks].join('\n');
 }

@@ -1,14 +1,12 @@
 <script lang="ts">
   import { addByAddress, sourcesView } from '../../lib/wizardSources.svelte';
-  import { api } from '../../lib/api';
-  import { redisSaveInput } from '../../lib/wizardRedisSave';
   import { ADDRESS_KINDS } from '../../lib/wizardSources';
   import type { AddressKind } from '../../lib/wizardSources';
+  import RedisCaseCard from './RedisCaseCard.svelte';
   import { SOURCES_TEXT, addressProblemText, kindLabel, reachedText, unreachedText } from '../../lib/copy/wizardSourcesCopy';
 
-  // SQL Server or Redis on another computer, by its address. The address is checked for a reply on that port; it is added either way, and one
-  // that did not answer stays on the list, marked, so the person decides. For Redis, a user name, password or name typed here is also saved to
-  // the Redis list (BBST-8); the password goes to that one call and is cleared once the address was accepted (it stays in the field for a retry when the address was not).
+  // SQL Server by its address (Redis has its own card, RedisCaseCard). The address is checked for a reply on that port; it is added either way, and one
+  // that did not answer stays on the list, marked, so the person decides.
   let { kind, onDone }: { kind: AddressKind; onDone?: () => void } = $props();
 
   const uid = $props.id();
@@ -17,9 +15,6 @@
   let line = $state('');
   let failed = $state(false);
   let field = $state<HTMLInputElement>();
-  let user = $state('');
-  let password = $state('');
-  let connName = $state('');
 
   // "Redis address", not "Redis by address: address" (CASES-14).
   const label = $derived(kindLabel(kind) + ' ' + SOURCES_TEXT.addrLabel.toLocaleLowerCase());
@@ -27,8 +22,6 @@
   async function add() {
     if (busy || !ADDRESS_KINDS.includes(kind)) return;
     busy = true; failed = false; line = SOURCES_TEXT.addrChecking;
-    const typed = text;
-    const save = kind === 'redis' ? redisSaveInput(typed, user, password, connName) : null;
     const result = await addByAddress(kind, text);
     busy = false;
     if (!result.ok) {
@@ -39,15 +32,9 @@
     }
     const shown = text.trim();
     text = '';
-    let saved = '';
-    if (save) {
-      try { await api.saveRedisConnection(save); saved = ' ' + SOURCES_TEXT.redisSaved; } catch { saved = ' ' + SOURCES_TEXT.redisSaveFailed; }
-    }
-    user = ''; password = ''; connName = '';
     failed = result.reached !== true;
     const answer = sourcesView.reach[result.key];
     line = result.reached === true ? reachedText(shown) : unreachedText(shown, answer?.state === 'failed' ? answer.reason : 'unknown') + ' ' + SOURCES_TEXT.addrFlagNote;
-    line += saved;
     onDone?.();
   }
 
@@ -56,24 +43,18 @@
   }
 </script>
 
+{#if kind === 'redis'}
+  <RedisCaseCard {onDone} />
+{:else}
 <div class="box">
   <label for="{uid}-addr">{label}</label>
   <input id="{uid}-addr" type="text" bind:this={field} bind:value={text} maxlength="260" autocomplete="off" autocapitalize="off" spellcheck="false"
     aria-describedby="{uid}-hint {uid}-line" aria-invalid={failed && line !== '' ? true : undefined} onkeydown={onKey} />
   <p class="hint" id="{uid}-hint">{SOURCES_TEXT.addrHint}</p>
-  {#if kind === 'redis'}
-    <p class="hint">{SOURCES_TEXT.redisSaveIntro}</p>
-    <label for="{uid}-user">{SOURCES_TEXT.redisUser}</label>
-    <input id="{uid}-user" type="text" bind:value={user} maxlength="120" autocomplete="off" autocapitalize="off" spellcheck="false" onkeydown={onKey} />
-    <label for="{uid}-pw">{SOURCES_TEXT.redisPassword}</label>
-    <input id="{uid}-pw" type="password" bind:value={password} maxlength="256" autocomplete="new-password" spellcheck="false" aria-describedby="{uid}-pwhint" onkeydown={onKey} />
-    <p class="hint" id="{uid}-pwhint">{SOURCES_TEXT.redisPasswordHint}</p>
-    <label for="{uid}-name">{SOURCES_TEXT.redisName}</label>
-    <input id="{uid}-name" type="text" bind:value={connName} maxlength="120" autocomplete="off" onkeydown={onKey} />
-  {/if}
   <div class="actions"><button type="button" class="secondary-button" disabled={busy} aria-label="{SOURCES_TEXT.addrCheck}: {kindLabel(kind)}" onclick={() => void add()}>{busy ? SOURCES_TEXT.addrChecking : SOURCES_TEXT.addrCheck}</button></div>
   <p class="line" class:bad={failed} id="{uid}-line" role="status" hidden={line === ''}>{line}</p>
 </div>
+{/if}
 
 <style>
   .box { display: grid; gap: var(--space-2); min-width: 0; max-width: 640px; }

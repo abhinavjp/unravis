@@ -51,7 +51,7 @@ func (r *runState) emitEnd(jr *JobResult) {
 	e := RunEvent{Kind: EventJobEnd, Key: jr.Key, JobID: jr.ID, Label: jr.Label, Status: jr.Status, Reason: r.mask(jr.Reason), Start: jr.Start, End: jr.End}
 	for _, s := range jr.Steps {
 		if s.Conclusion == "failure" {
-			e.FailedStep = r.mask(fmt.Sprintf("step %d %s", s.Index, s.Name))
+			e.FailedStep = r.mask(fmt.Sprintf("step %d %s%s", s.Index, s.Name, failedStepLine(s)))
 			break
 		}
 	}

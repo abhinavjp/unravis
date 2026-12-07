@@ -38,6 +38,8 @@ func wireBlackbox(demo bool, cfg demoSettings, getenv func(string) string, kept 
 		Scan: func() (blackbox.LocalFound, error) {
 			return blackbox.ScanThisPC(blackbox.WinService{}, blackbox.OSEnv{}, blackbox.LoadConfig)
 		},
+		// What the person set up (SQL server and login name, Mongo user; never a password), sealed for this user, so the status screen can show it.
+		SetupRecordPath: server.DefaultBlackboxSetupPath(getenv),
 	}
 	var dirs []string
 	if exe, exeErr := os.Executable(); exeErr == nil {

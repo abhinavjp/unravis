@@ -92,5 +92,7 @@ test('the copy passes the copy lint and has no em dash', () => {
 
 test('the panel shows the cards in the Status view', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'components', 'BlackboxPanel.svelte'), 'utf8');
-  assert.match(src, /<StatusCards \{item\} \{thisPc\} onRedis=/);
+  assert.match(src, /view.kind === 'status' && current[\s\S]*?<StatusDialog item=\{current\} cards=\{activeCards\}/);
+  const dialog = fs.readFileSync(path.join(__dirname, '..', 'src', 'components', 'BlackboxStatusDialog.svelte'), 'utf8');
+  assert.match(dialog, /\{#if screen && card\}[\s\S]+<Detail[\s\S]+<Overview/);
 });

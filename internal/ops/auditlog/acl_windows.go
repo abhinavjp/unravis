@@ -74,12 +74,31 @@ func folderSDDL(me *windows.SID) string {
 	return s
 }
 
-func currentUser() (*windows.SID, error) {
+// currentUser is a variable so that a test can stand in for an account whose SID SDDL shortens (see sddlTrustee).
+var currentUser = func() (*windows.SID, error) {
 	u, err := windows.GetCurrentProcessToken().GetTokenUser()
 	if err != nil {
 		return nil, err
 	}
 	return u.User.Sid, nil
+}
+
+// sddlTrustee is how the system writes sid in SDDL text. Windows shortens some accounts: the machine's own Administrator (RID 500, the
+// account GitHub's runners and many admin shells run as) is "LA" and Guest is "LG", so the DACL read back from a folder this user just made
+// names the user as "LA", never as the long S-1-5-21-... form it was created with. The folder check must know both spellings.
+func sddlTrustee(sid *windows.SID) string {
+	long := sid.String()
+	sd, err := windows.SecurityDescriptorFromString("D:(A;;FA;;;" + long + ")")
+	if err != nil {
+		return long
+	}
+	text := sd.String()
+	end := strings.LastIndex(text, ")")
+	start := strings.LastIndex(text, ";")
+	if end < 0 || start < 0 || start+1 >= end {
+		return long
+	}
+	return text[start+1 : end]
 }
 
 // createFolder makes the folder AND gives it its DACL in one CreateDirectory call, so there is no moment with a default ACL.
@@ -141,7 +160,7 @@ func verifyFolder(dir string, attrs uint32, me *windows.SID) error {
 	if err != nil {
 		return err
 	}
-	if len(untrustedWriters(sddl, me.String())) > 0 {
+	if len(untrustedWriters(sddl, me.String(), sddlTrustee(me))) > 0 {
 		return unsafeDir("another account can write to the folder")
 	}
 	return nil

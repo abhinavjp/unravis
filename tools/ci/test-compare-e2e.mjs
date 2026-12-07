@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import vm from 'node:vm';
 import { compare, mergeReports, readReport } from './compare-e2e-failures.mjs';
 
 // Like Playwright's report: every test that was started has one result (a test that skips itself has a "skipped" one).
@@ -112,8 +113,89 @@ assert.equal(res.status, 2, 'the same report twice (a shard counted double, anot
 res = spawnSync(process.execPath, [tool, '--json', '--baseline', empty], { encoding: 'utf8' });
 assert.equal(res.status, 2, '--json with no file is a usage error');
 
+// Playwright records the configured limit and aggregate counts in each JSON report.
+// Include skipped, interrupted, result-less and entirely absent tests after the stop.
+const stopped = {
+  config: { maxFailures: 6 },
+  stats: { expected: 1, unexpected: 6, flaky: 0, skipped: 5 },
+  suites: [{ file: 'stop.spec.ts', specs: [
+    test('stop.spec.ts', 'passed', 'expected'),
+    ...Array.from({ length: 6 }, (_, i) => test('stop.spec.ts', `failure ${i}`, 'unexpected')),
+    test('stop.spec.ts', 'skipped known', 'skipped'),
+    test('stop.spec.ts', 'interrupted known', 'interrupted'),
+    { file: 'stop.spec.ts', title: 'not started known', tests: [{ status: 'expected', results: [] }] },
+  ] }],
+};
+const stoppedBase = [...Array.from({ length: 6 }, (_, i) => `stop.spec.ts > failure ${i}`),
+  ...['skipped known', 'interrupted known', 'not started known', 'absent known'].map(t => `stop.spec.ts > ${t}`)].join('\n');
+const stoppedFile = write('results-shard7.json', JSON.stringify(stopped));
+for (const base of ['', stoppedBase]) {
+  const summaryFile = path.join(dir, 'stopped-summary.md');
+  res = spawnSync(process.execPath, [tool, '--json', shardFile(1, 'healthy'), '--json', stoppedFile,
+    '--baseline', write('stopped-base.txt', base), '--out', summaryFile], { encoding: 'utf8' });
+  assert.equal(res.status, 1, 'a stopped shard is red even if every failure is known');
+  assert.match(res.stdout, /shard 7 stopped after 6 failures \(E2E_MAX_FAILURES\): 5 of 12 tests did not run/);
+  assert.match(fs.readFileSync(summaryFile, 'utf8'), /shard 7 stopped after 6 failures/);
+  assert.doesNotMatch(res.stdout, /baseline entry now passes/, 'unrun known failures are never fixed');
+}
+const stoppedComparison = compare(stopped, stoppedBase);
+assert.equal(stoppedComparison.passed, 1, 'only the completed pass counts');
+assert.deepEqual(stoppedComparison.stale, [], 'skipped, interrupted, absent and result-less tests are not fixed');
+for (const status of ['skipped', 'interrupted']) {
+  assert.equal(compare(withTest({ status: 'expected', results: [{ status }] }), '').passed, 1,
+    `${status} results never count as passes even if the test status says expected`);
+}
+const completedAtLimit = structuredClone(stopped);
+completedAtLimit.suites[0].specs = completedAtLimit.suites[0].specs.slice(0, 7);
+completedAtLimit.stats.skipped = 0;
+res = run(write('at-limit.json', JSON.stringify(completedAtLimit)), write('at-limit-base.txt', stoppedBase));
+assert.equal(res.status, 1, 'hitting the limit is red even without remaining tests');
+assert.match(res.stdout, /0 of 7 tests did not run/);
+const belowLimit = structuredClone(completedAtLimit);
+belowLimit.config.maxFailures = 7;
+res = run(write('below-limit.json', JSON.stringify(belowLimit)), write('below-limit-base.txt', stoppedBase));
+assert.equal(res.status, 0, 'a complete run below the limit retains known-failure behavior');
+
+// Mutant: dropping stopped-shard enforcement must fail the known-only regression.
+const comparerSource = fs.readFileSync(tool, 'utf8');
+const noStopVerdict = comparerSource.replace(' || r.stoppedShards.length ? 1 : 0', ' ? 1 : 0');
+assert.notEqual(noStopVerdict, comparerSource);
+res = spawnSync(process.execPath, [write('mutant.mjs', noStopVerdict), '--json', write('at-limit.json', JSON.stringify(completedAtLimit)),
+  '--baseline', write('mutant-base.txt', stoppedBase)], { encoding: 'utf8' });
+assert.equal(res.status, 0, 'mutant demonstrates why a stopped run needs an independent red verdict');
+
+// Evaluate the real config with defineConfig stubbed; no Playwright installation needed.
+const configSource = fs.readFileSync(path.join(here, '..', 'e2e', 'playwright.config.ts'), 'utf8')
+  .replace(/^import .*from '@playwright\/test';\r?\n/m, '')
+  .replace('export default defineConfig(', 'globalThis.config = defineConfig(');
+const loadConfig = (source, env) => {
+  const context = { process: { env }, defineConfig: value => value };
+  vm.runInNewContext(source, context);
+  return context.config;
+};
+assert.equal(loadConfig(configSource, {}).maxFailures, 0, 'local default is unlimited');
+assert.equal(loadConfig(configSource, { E2E_MAX_FAILURES: '6' }).maxFailures, 6);
+assert.equal(loadConfig(configSource, { E2E_MAX_FAILURES: '1' }).maxFailures, 1);
+for (const value of ['', '0', '-1', '1.5', '6oops', 'Infinity', '9007199254740992']) {
+  assert.throws(() => loadConfig(configSource, { E2E_MAX_FAILURES: value }), /positive integer/, `reject invalid limit ${value}`);
+}
+const configMutant = configSource.replace('  maxFailures,', '  maxFailures: 0,');
+assert.notEqual(configMutant, configSource);
+assert.notEqual(loadConfig(configMutant, { E2E_MAX_FAILURES: '6' }).maxFailures, 6, 'guard detects ignored env limit');
+
 // The nightly matrix, the spec shard planner and the verdict must use the same shard count.
 const wf = fs.readFileSync(path.join(here, '..', '..', '.github', 'workflows', 'nightly-e2e.yml'), 'utf8').replace(/\r\n/g, '\n');
+function checkFailureLimit(text) {
+  const step = text.split('      - name: ').find(s => s.startsWith('Run the e2e suite\n'));
+  const env = step?.match(/^        env:\n((?:          .*\n)+)/m)?.[1] ?? '';
+  assert.match(env, /^          E2E_MAX_FAILURES: ['"]?6['"]?\s*$/m, 'the e2e step sets E2E_MAX_FAILURES to 6');
+}
+checkFailureLimit(wf);
+for (const replacement of ['', '          E2E_MAX_FAILURES: "0"\n', '          WRONG_ENV: "6"\n']) {
+  const mutant = wf.replace(/^          E2E_MAX_FAILURES:.*\n/m, replacement);
+  assert.notEqual(mutant, wf);
+  assert.throws(() => checkFailureLimit(mutant), /the e2e step sets E2E_MAX_FAILURES/);
+}
 const matrix = /matrix:\n\s+shard: \[([0-9, ]+)\]/.exec(wf);
 assert.ok(matrix, 'nightly-e2e.yml has a shard matrix');
 const count = matrix[1].split(',').length;
