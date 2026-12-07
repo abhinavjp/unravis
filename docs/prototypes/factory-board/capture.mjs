@@ -35,6 +35,8 @@ for (const name of listItems(root)) {
     unmet: unmetGates(s), blockers: openBlockers, links: s.links ?? {},
     gates, handoff: s.handoff ? { summary: s.handoff.summary, next: s.handoff.next } : null,
     lastEventAt: s.history.at(-1)?.at ?? null,
+    history: s.history.slice(-40).map((h) => ({ at: h.at, event: h.event, stage: h.stage, detail: String(h.detail ?? '').slice(0, 140) })),
+    decisions: (s.decisions ?? []).map((d) => ({ id: d.id, status: d.status ?? null, text: String(d.text ?? d.question ?? '').slice(0, 120) })),
   });
 }
 out.items = items;
@@ -43,6 +45,7 @@ out.sources.items = `${items.length} state.json files under ${path.relative(repo
 
 // 2. PR state for linked PRs and all open PRs
 const open = gh(['pr', 'list', '--repo', GH, '--state', 'open', '--limit', '40', '--json', 'number,title,headRefName,baseRefName,isDraft,updatedAt,createdAt,statusCheckRollup']);
+out.sourceStatus = { gh: Array.isArray(open) ? 'ok' : 'error' };
 out.openPrs = Array.isArray(open) ? open.map((p) => {
   const checks = (p.statusCheckRollup || []).filter((c) => c.__typename === 'CheckRun' || c.status);
   const done = checks.filter((c) => c.status === 'COMPLETED');
@@ -83,7 +86,8 @@ const ledger = [];
 for (const f of [path.join(repo, 'docs/factory/ledger.jsonl'), path.join(fdir, 'ledger-auto.jsonl')]) {
   try { for (const l of fs.readFileSync(f, 'utf8').split('\n')) if (l.trim()) ledger.push(JSON.parse(l)); } catch { /* missing */ }
 }
-out.ledger = { entries: ledger.length, byOutcome: ledger.reduce((a, e) => ((a[e.outcome] = (a[e.outcome] || 0) + 1), a), {}),
+const d24 = Date.now() - 864e5;
+out.ledger = { entries: ledger.length, count24h: ledger.filter((e) => Date.parse(e.at) > d24).length, byOutcome: ledger.reduce((a, e) => ((a[e.outcome] = (a[e.outcome] || 0) + 1), a), {}),
   recent: ledger.sort((a, b) => (a.at < b.at ? 1 : -1)).slice(0, 12).map((e) => ({ id: e.id, at: e.at, lane: e.lane, model: e.model, outcome: e.outcome, seconds: e.elapsedSeconds, tokensOut: e.tokensOut, task: String(e.task).slice(0, 60) })) };
 
 // 5. Hubs
