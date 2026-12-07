@@ -125,6 +125,7 @@ jobs:
         env:
           UNRAVIS_EXE: ${{ runner.temp }}/unravis-demo
           E2E_REPORT: ${{ github.workspace }}/tools/e2e/report/results-shard${{ matrix.shard }}.json
+          E2E_MAX_FAILURES: '6'
           GREP: ${{ inputs.grep }}
         # Playwright's own exit code is not the verdict: the verdict job reads the reports and the known-failure list.
         continue-on-error: true
