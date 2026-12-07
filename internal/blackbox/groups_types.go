@@ -3,7 +3,10 @@ package blackbox
 import "time"
 
 type HTTPGroup struct {
-	Queues []HTTPQueue `json:"queues,omitempty"`
+	Queues                       []HTTPQueue `json:"queues,omitempty"`
+	ApplicationQueueRequests     *float64    `json:"applicationQueueRequests,omitempty"`
+	BlockedAsyncIORequests       *float64    `json:"blockedAsyncIORequests,omitempty"`
+	BlockedAsyncIORequestsPerSec *float64    `json:"blockedAsyncIORequestsPerSec,omitempty"`
 }
 
 type HTTPQueue struct {

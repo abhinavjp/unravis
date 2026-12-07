@@ -4,7 +4,7 @@
 // in its `needs` (or whose result it does not read) would stop gating without anyone noticing. This holds in place:
 //   - every job except the advisory ones (lint, go-cover) is needed by fast-build, and fast-build reads each one's result;
 //   - fast-build keeps `if: always()` (a skipped or failed job must still produce a result);
-//   - go-tests is a 1..N matrix and every --of in it is N (a shard left out would drop packages);
+//   - both Go test jobs have four shards and scoped packages; Linux uses its baseline, Windows fails on any test failure;
 //   - every job that reads HEAD^1 merges develop first for manual runs, through the one shared script.
 // A mutation run proves each rule fails when the file is broken on purpose.
 import assert from 'node:assert/strict'
@@ -18,6 +18,15 @@ import { stepsOf, problems as lintProblems } from './test-ci-lint-cache.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const ADVISORY = new Set(['lint', 'go-cover'])
+const WINDOWS_TEST_COMMAND = 'node tools/ci/go-test-run.mjs --packages-file "$RUNNER_TEMP/test-packages.txt" --desktop-packages tools/ci/desktop-packages.json -- -p 2 -count=1 -timeout 8m'
+const WINDOWS_TEST_SCRIPT = [
+  'set -euo pipefail',
+  'packages="$(tr \'\\n\' \' \' < "$RUNNER_TEMP/mine.txt")"',
+  'printf \'%s\\n\' "$packages" > "$RUNNER_TEMP/test-packages.txt"',
+  WINDOWS_TEST_COMMAND,
+].join('\n')
+const runScript = step => (step?.text.split('        run: |\n')[1] ?? '').replace(/^          /gm, '')
+const commandsOnly = script => script.split('\n').filter(line => line.trim() && !line.trimStart().startsWith('#')).join('\n')
 
 const jobText = (text, name) => {
   const m = new RegExp(String.raw`^  ${name}:\r?\n([\s\S]*?)(?=^  [A-Za-z0-9_-]+:\r?\n|(?![\s\S]))`, 'm').exec(text)
@@ -31,6 +40,12 @@ export function problems(text) {
   if (!gate) return ['fast-build is missing']
   if (!/^\$\{\{\s*always\(\)\s*\}\}$/.test(gate.ifExpr ?? '')) bad.push('fast-build does not run with if: always()')
   const gateText = jobText(text, 'fast-build')
+  for (const name of ['go-tests', 'go-tests-windows']) {
+    if (!jobs[name]) bad.push(`${name} is missing`)
+    const variable = name === 'go-tests' ? 'GO_TESTS' : 'GO_TESTS_WINDOWS'
+    const check = 'if [ "$' + variable + '" != "success" ] && { [ "$' + variable + '" != "skipped" ] || [ "$GITHUB_EVENT_NAME" != "push" ]; }; then bad="$bad ' + name + '=$' + variable + '"; fi'
+    if (!gateText.includes(check)) bad.push(`fast-build must judge ${name} with the push-only skip rule`)
+  }
   for (const name of Object.keys(jobs)) {
     if (name === 'fast-build' || ADVISORY.has(name)) continue
     if (!gate.needs.includes(name)) bad.push(`fast-build does not need ${name}`)
@@ -63,6 +78,27 @@ export function problems(text) {
     if (!tests.includes('name: go-tests (${{ matrix.shard }}/' + n + ')')) bad.push(`the go-tests job name does not show /${n}`)
   }
 
+  const windows = jobText(text, 'go-tests-windows')
+  const windowsSteps = stepsOf(text, 'go-tests-windows')
+  if (jobs['go-tests-windows']?.ifExpr !== jobs['go-tests']?.ifExpr) bad.push('Windows must use the Linux push condition')
+  for (const required of [
+    'runs-on: windows-2022', 'timeout-minutes: 8', 'shard: [1, 2, 3, 4]', 'fail-fast: false',
+    'name: go-tests-windows (${{ matrix.shard }}/4)', 'shell: bash', 'cache: false',
+    'node tools/ci/fast-scope.mjs --base HEAD^1 --head HEAD',
+  ]) if (!windows.includes(required)) bad.push(`Windows must keep ${required}`)
+  const winMine = windowsSteps.find(s => /^ +id: mine$/m.test(s.text))?.text ?? ''
+  if (!winMine.includes('if grep -q . "$RUNNER_TEMP/mine.txt"; then echo "any=true"')) bad.push('Windows mine must test package content')
+  if (!winMine.includes("if: ${{ steps.scope.outputs.go == 'true' }}") || !winMine.includes('go list $PACKAGES')) bad.push('Windows must test the scoped Go packages')
+  if ((winMine.match(/--of 4 --packages "\$RUNNER_TEMP\/affected.txt" --solo-up-to 12 --weights tools\/ci\/go-shard-weights.json/g) ?? []).length !== 2) bad.push('Windows must plan four shards with solo-up-to 12 and Windows weights')
+  const winTests = windowsSteps.find(s => s.name === 'Go - tests of the affected packages (Windows)')
+  if (!winTests?.text.includes("if: ${{ steps.mine.outputs.any == 'true' }}")) bad.push('Windows empty shards must not run tests')
+  if (commandsOnly(runScript(winTests)) !== WINDOWS_TEST_SCRIPT) bad.push('Windows tests must run the exact full CI command with -count=1 and propagate every failing exit code')
+  if (/baseline|compare-go-failures\.mjs|go-test\.json|(?:^|\s)-json\b/.test(windows)) bad.push('Windows must not compare a baseline or capture test JSON')
+  if (/continue-on-error:|CGO_ENABLED:|GOOS:/.test(windows)) bad.push('Windows tests must remain native and required')
+  const restore = windowsSteps.find(s => s.name === 'Go build cache - restore')?.text ?? ''
+  const key = "go-build-${{ runner.os }}-shard${{ matrix.shard }}-${{ hashFiles('go.sum') }}-${{ steps.cachekey.outputs.week }}"
+  if (!restore.includes('actions/cache/restore@') || !restore.includes('key: ' + key) || /actions\/cache\/save@/.test(windows)) bad.push('Windows must restore the full CI OS/shard cache only')
+
   const vetSteps = stepsOf(text, 'go').filter((s) => /cross-vet|warm the cache/.test(s.name))
   if (vetSteps.length !== 2) bad.push('both PR and push vet steps must remain')
   for (const step of vetSteps) {
@@ -89,11 +125,11 @@ assert.deepEqual(problems(real), [], 'fast-gate.yml')
 const mutants = [
   ['mine tests file size', (t) => t.replace('grep -q . "$RUNNER_TEMP/mine.txt"', '[ -s "$RUNNER_TEMP/mine.txt" ]'), /mine must test package content/],
   ['mine accepts a blank line', (t) => t.replace('grep -q . "$RUNNER_TEMP/mine.txt"', 'grep -q "^" "$RUNNER_TEMP/mine.txt"'), /mine must test package content/],
-  ['go-tests left out of needs', (t) => t.replace(/needs: \[go, ci-tools, go-tests, web\]/, 'needs: [go, ci-tools, web]'), /does not need go-tests/],
-  ['ci-tools left out of needs', (t) => t.replace(/needs: \[go, ci-tools, go-tests, web\]/, 'needs: [go, go-tests, web]'), /does not need ci-tools/],
+  ['go-tests left out of needs', (t) => t.replace(/needs: \[go, ci-tools, go-tests, go-tests-windows, web\]/, () => 'needs: [go, ci-tools, go-tests-windows, web]'), /does not need go-tests/],
+  ['ci-tools left out of needs', (t) => t.replace(/needs: \[go, ci-tools, go-tests, go-tests-windows, web\]/, () => 'needs: [go, go-tests, go-tests-windows, web]'), /does not need ci-tools/],
   ['result of ci-tools not read', (t) => t.replaceAll('needs.ci-tools.result', 'needs.go.result'), /does not read the result of ci-tools/],
   ['always() dropped', (t) => t.replace(/(  fast-build:[\s\S]*?)if: \$\{\{ always\(\) \}\}/, '$1if: ${{ success() }}'), /always\(\)/],
-  ['go-cover made a gate', (t) => t.replace(/needs: \[go, ci-tools, go-tests, web\]/, 'needs: [go, ci-tools, go-tests, go-cover, web]'), /advisory/],
+  ['go-cover made a gate', (t) => t.replace(/needs: \[go, ci-tools, go-tests, go-tests-windows, web\]/, () => 'needs: [go, ci-tools, go-tests, go-tests-windows, go-cover, web]'), /advisory/],
   ['matrix grows but --of does not', (t) => t.replace('shard: [1, 2, 3, 4]', 'shard: [1, 2, 3, 4, 5]'), /--of/],
   ['--of changes in one place', (t) => t.replace('--shard ${{ matrix.shard }} --of 4', '--shard ${{ matrix.shard }} --of 3'), /--of/],
   ['coverage loop loses shard 4', (t) => t.replace('seq 1 4', 'seq 1 3'), /every shard profile/],
@@ -112,6 +148,29 @@ const mutants = [
   ['push vet failure ignored', (t) => t.replace('[ "$status" = 0 ] || exit "$status"', 'true'), /status must fail/],
   ['merge script dropped from ci-tools', (t) => t.replace(/(  ci-tools:[\s\S]*?)bash tools\/ci\/fast-gate-merge-develop\.sh/, '$1true'), /ci-tools reads HEAD\^1/],
 ]
+const editWindows = (text, edit) => text.replace(jobText(text, 'go-tests-windows'), block => edit(block))
+mutants.push(
+  ['Windows job removed', t => t.replace('  go-tests-windows:\n' + jobText(t, 'go-tests-windows'), () => ''), /go-tests-windows is missing/],
+  ['Windows left out of needs', t => t.replace('go-tests, go-tests-windows, web]', () => 'go-tests, web]'), /does not need go-tests-windows/],
+  ['Windows result ignored', t => t.replace('needs.go-tests-windows.result', () => 'needs.go-tests.result'), /does not read the result of go-tests-windows/],
+  ['Windows skip rule weakened', t => t.replace('[ "$GO_TESTS_WINDOWS" != "skipped" ]', () => 'false'), /must judge go-tests-windows/],
+  ['Windows baseline compare restored', t => editWindows(t, b => b.replace(WINDOWS_TEST_COMMAND, () => WINDOWS_TEST_COMMAND + '\n          node tools/ci/compare-go-failures.mjs --json go-test.json --baseline docs/desktop/baseline-go-tests.windows.txt')), /Windows must not compare a baseline/],
+  ['Windows failing exit ignored', t => editWindows(t, b => b.replace(WINDOWS_TEST_COMMAND, () => WINDOWS_TEST_COMMAND + ' || true')), /propagate every failing exit code/],
+  ['Windows exit 1 tolerated', t => editWindows(t, b => b.replace(WINDOWS_TEST_COMMAND, () => WINDOWS_TEST_COMMAND + ' || { code=$?; if [ "$code" -gt 1 ]; then exit "$code"; fi; }')), /propagate every failing exit code/],
+  ['Windows failure masked by later success', t => editWindows(t, b => b.replace('set -euo pipefail', () => 'set +e').replace(WINDOWS_TEST_COMMAND, () => WINDOWS_TEST_COMMAND + '\n          true')), /propagate every failing exit code/],
+  ['Windows runner failure hidden by pipeline', t => editWindows(t, b => b.replace(WINDOWS_TEST_COMMAND, () => WINDOWS_TEST_COMMAND + ' | cat')), /propagate every failing exit code/],
+)
+for (const [before, after] of [
+  ['windows-2022', 'ubuntu-24.04'], ['timeout-minutes: 8', 'timeout-minutes: 9'],
+  ['shard: [1, 2, 3, 4]', 'shard: [1, 2, 3]'], ['shell: bash', 'shell: pwsh'],
+  ["github.event_name != 'push'", 'false'], ['--solo-up-to 12', '--solo-up-to 0'],
+  ['--of 4', '--of 3'], ['go-shard-weights.json', 'go-linux-shard-weights.json'],
+  ['grep -q .', 'grep -q "^"'], ["steps.scope.outputs.go == 'true'", 'true'],
+  ["steps.mine.outputs.any == 'true'", 'always()'], ['go-test-run.mjs', 'removed.mjs'],
+  ['--desktop-packages tools/ci/desktop-packages.json ', ''], ['-count=1', '-count=0'],
+  [WINDOWS_TEST_COMMAND, WINDOWS_TEST_COMMAND + ' -json > go-test.json'],
+  ['go-build-${{ runner.os }}', 'fast-go'],
+]) mutants.push([`Windows loses ${before}`, t => editWindows(t, b => b.replace(before, () => after)), /Windows/])
 if (!file) {
   for (const [label, edit, rule] of mutants) {
     const mutated = edit(real)
@@ -122,6 +181,34 @@ if (!file) {
 console.log('fast-gate jobs: ok')
 
 const bash = process.platform === 'win32' ? path.join(process.env.ProgramFiles ?? 'C:/Program Files', 'Git', 'bin', 'bash.exe') : 'bash'
+// Execute the actual Windows step without Go or its cache: every runner failure must fail the step.
+const windowsScript = runScript(stepsOf(real, 'go-tests-windows').find(s => s.name === 'Go - tests of the affected packages (Windows)'))
+const windowsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fast-gate-windows-'))
+try {
+  fs.writeFileSync(path.join(windowsDir, 'mine.txt'), 'm/a\nm/b\n')
+  for (const code of [0, 1, 2, 75]) {
+    const stub = 'node() { printf "runner:%s\\n" "$*"; return "$TEST_EXIT"; }'
+    const result = spawnSync(bash, ['-c', stub + '\n' + windowsScript], {
+      encoding: 'utf8', env: { ...process.env, RUNNER_TEMP: windowsDir.replaceAll('\\', '/'), TEST_EXIT: String(code) },
+    })
+    assert.equal(result.status, code, `Windows runner exit ${code}: ${result.stderr}`)
+    assert.ok(result.stdout.includes('runner:tools/ci/go-test-run.mjs'), 'the actual runner command ran')
+    assert.equal(fs.readFileSync(path.join(windowsDir, 'test-packages.txt'), 'utf8'), 'm/a m/b \n')
+  }
+} finally {
+  fs.rmSync(windowsDir, { recursive: true, force: true })
+}
+console.log('Windows test runner exit propagation (0, 1, 2, 75): ok')
+// Execute the real gate: either platform failing/cancelling/unexpectedly skipping must fail it.
+const gateScript = stepsOf(real, 'fast-build')[0].text.split('        run: |\n')[1].replace(/^          /gm, '')
+for (const event of ['pull_request', 'workflow_dispatch', 'push']) {
+  for (const variable of ['GO_TESTS', 'GO_TESTS_WINDOWS']) for (const status of ['success', 'failure', 'cancelled', 'skipped', '']) {
+    const env = { ...process.env, GO: 'success', CI_TOOLS: 'success', WEB: 'success', GO_TESTS: 'success', GO_TESTS_WINDOWS: 'success', GITHUB_EVENT_NAME: event, [variable]: status }
+    const result = spawnSync(bash, ['-c', 'set -euo pipefail\n' + gateScript], { encoding: 'utf8', env })
+    assert.equal(result.status, status === 'success' || (status === 'skipped' && event === 'push') ? 0 : 1, `${event}/${variable}/${status}: ${result.stderr}`)
+  }
+}
+console.log('both Go test gate result rules: ok')
 for (const step of stepsOf(real, 'go').filter((s) => /cross-vet|warm the cache/.test(s.name))) {
   const block = /          go vet [\s\S]*?(?:exit "\$status"|\[ "\$status" = 0 \] \|\| exit "\$status")/.exec(step.text)[0]
   for (const linux of [0, 1]) for (const windows of [0, 1]) {

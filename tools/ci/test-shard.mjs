@@ -191,15 +191,21 @@ console.log('shard-e2e-specs: ok')
 // Fast-gate uses a stable step name for every matrix leg's local lock and window watcher.
 const fast = fs.readFileSync(path.join(here, '..', '..', '.github', 'workflows', 'fast-gate.yml'), 'utf8')
 const fastLocal = local.split('  ci.yml:')[0].replaceAll('\r\n', '\n') // a Windows checkout has CRLF; replace() below must see the same newlines as `mapping`
-const stepName = 'Go - tests of the affected packages (Linux, compared with the baseline)'
-assert.ok(fast.includes('- name: ' + stepName))
 assert.ok(!fastLocal.includes('step-exclusive:'), 'Go test step no longer holds the whole-step lock')
-for (const key of ['step-watch']) {
-  const mapping = key + ':\n        "' + stepName + '":'
-  const matches = (text) => text.replaceAll('\r\n', '\n').includes(mapping)
-  assert.ok(matches(fastLocal), key + ' names the fast test step')
-  assert.ok(!matches(fastLocal.replace(mapping, key + ':\n        "renamed":')), key + ': a stale step name is caught')
+for (const platform of ['Linux', 'Windows']) {
+  const stepName = platform === 'Windows' ? 'Go - tests of the affected packages (Windows)' : 'Go - tests of the affected packages (Linux, compared with the baseline)'
+  assert.ok(fast.includes('- name: ' + stepName))
+  for (const key of ['step-watch']) {
+    const mapping = key + ':\n        "' + stepName + '":'
+    const matches = (text) => text.replaceAll('\r\n', '\n').includes(mapping)
+    assert.ok(matches(fastLocal), key + ' names the fast test step')
+    assert.ok(!matches(fastLocal.replace(mapping, key + ':\n        "renamed":')), key + ': a stale step name is caught')
+  }
 }
+const fastJobText = name => new RegExp(`^  ${name}:\\r?\\n([\\s\\S]*?)(?=^  [\\w-]+:|$(?![\\s\\S]))`, 'm').exec(fast)?.[1] ?? ''
+const winLocal = /^    go-tests-windows:\n([\s\S]*?)(?=^    [\w-]+:|$(?![\s\S]))/m.exec(fastLocal)?.[1] ?? ''
+assert.ok(winLocal.includes('step-watch:'), 'Windows local job has its own watcher mapping')
+assert.doesNotMatch(winLocal, /^\s*(?:exclusive|step-exclusive|skip|advisory):/m, 'Windows local job must gate and leave locking to go-test-run')
 
 // Mutants exercise the same validator used by --check.
 const partConfig = {'m/a':2}
@@ -235,7 +241,8 @@ for (const [text, weights] of [
   [jobText('go-tests'), null],
   [jobText('linux-tests'), 'go-linux-shard-weights.json'],
   [jobText('go-race'), 'go-race-shard-weights.json'],
-  [fast.split('  go-tests:')[1].split('  go-cover:')[0], 'go-linux-shard-weights.json'],
+  [fastJobText('go-tests'), 'go-linux-shard-weights.json'],
+  [fastJobText('go-tests-windows'), 'go-shard-weights.json'],
 ]) {
   checkRunner(text, weights)
   assert.throws(()=>checkRunner(text.replace('go-test-run.mjs','removed.mjs'),weights))
@@ -282,7 +289,7 @@ try {
   const result=spawnSync(process.execPath,[mutant,'--check','--of','4','--packages',list,'--weights',weights,'--desktop-packages',desktop],{encoding:'utf8'})
   assert.equal(result.status,1); assert.match(result.stderr,/partition/)
 } finally {fs.rmSync(desktopDir,{recursive:true,force:true})}
-for (const text of [jobText('go-tests'),fast.split('  go-tests:')[1].split('  go-cover:')[0]]) {
+for (const text of [jobText('go-tests'), fastJobText('go-tests'), fastJobText('go-tests-windows')]) {
   const required=/go-test-run\.mjs[^\n]*--desktop-packages tools\/ci\/desktop-packages\.json -- /
   assert.match(text,required)
   assert.doesNotMatch(text.replace('--desktop-packages tools/ci/desktop-packages.json ',''),required)

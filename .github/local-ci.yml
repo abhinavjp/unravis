@@ -25,6 +25,11 @@ jobs:
       # while the step runs and closes it; the step fails when it saw one. It does nothing where there is no PowerShell.
       step-watch:
         "Go - tests of the affected packages (Linux, compared with the baseline)": powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/ci/watch-test-windows.ps1 -Log "{log}" -StopFile "{stop}"
+    go-tests-windows:
+      # Match ci.yml's Windows shards: go-test-run takes the desktop lock only for desktop packages.
+      # A job/step lock here would nest that lock and deadlock; ordinary packages can run in parallel.
+      step-watch:
+        "Go - tests of the affected packages (Windows)": powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/ci/watch-test-windows.ps1 -Log "{log}" -StopFile "{stop}"
   ci.yml:
     changes:
       fail-fast: quick change planning must succeed before dependent work starts
