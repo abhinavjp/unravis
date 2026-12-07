@@ -1,0 +1,65 @@
+{
+ "date": "2026-12-07",
+ "groups": [
+  {
+   "name": "No horizontal overflow",
+   "pass": 342,
+   "total": 342,
+   "note": "every page at 1920, 1440, 1024 and 390 wide; every preview state at 1024 and 390"
+  },
+  {
+   "name": "Every button and link clicks without an error",
+   "pass": 164,
+   "total": 164,
+   "note": "every route in every preview state at 1440 wide, plus the dialogs they open; 11633 clicks in this run"
+  },
+  {
+   "name": "Truthful status",
+   "pass": 348,
+   "total": 348,
+   "note": "no merged item with an unmet gate is shown as fully checked; merged items list their unmet gates; the phrase is absent from every page and from the source"
+  },
+  {
+   "name": "Approval updates everything and survives a reload",
+   "pass": 13,
+   "total": 13,
+   "note": "strip, desk, work board, activity, decisions page; reload; reset"
+  },
+  {
+   "name": "Wording and honesty",
+   "pass": 478,
+   "total": 478,
+   "note": "usage chip says not your quota; no execution predictions in text or markup; sample banner in every preview"
+  },
+  {
+   "name": "Accessibility structure",
+   "pass": 79,
+   "total": 79,
+   "note": "skip link, landmarks, one current page, 24 px targets, reduced motion, nav is a scrollable bar on a phone"
+  },
+  {
+   "name": "Layout",
+   "pass": 7,
+   "total": 7,
+   "note": "fluid width at 1920, two columns at 1024, one column at 390"
+  },
+  {
+   "name": "Contrast",
+   "pass": 148,
+   "total": 148,
+   "note": "text 4.5 to 1, components 3 to 1, light and dark; 24828 text elements and 1208 bordered controls measured"
+  },
+  {
+   "name": "Build hash",
+   "pass": 1,
+   "total": 1,
+   "note": "the recorded hash equals the hash of the file with its build record removed"
+  },
+  {
+   "name": "Screenshot matrix",
+   "pass": 3,
+   "total": 3,
+   "note": "every planned cell has a screenshot embedded"
+  }
+ ]
+}

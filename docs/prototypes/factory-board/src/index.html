@@ -9,54 +9,31 @@
 <link rel="stylesheet" href="board.css">
 </head>
 <body>
-<header class="top">
-  <div class="brand">Control centre prototype</div>
-  <div class="meta">
-    <label class="pvsel"><span>Preview</span><select id="scn" aria-label="Preview a state of the factory (prototype only)"></select></label>
-    <span id="asof"></span>
-    <span class="sep" aria-hidden="true">·</span>
-    <span id="usage"></span>
-    <button type="button" class="btn ask" id="free-ask" aria-haspopup="dialog"><span id="free-ask-ic"></span>Ask Claude</button>
+<a class="skip" href="#main">Skip to the page content</a>
+<header class="top" id="top">
+  <div class="brand"><b>Factory control centre</b> <span class="tag">prototype</span></div>
+  <nav id="nav" aria-label="Pages"></nav>
+  <div class="tools">
+    <a class="usage" id="usage" href="#/health"></a>
+    <button type="button" class="btn ask" id="ask">Ask Claude</button>
     <details class="help" id="help">
       <summary aria-label="How to read this page"><span class="q">?</span></summary>
-      <div class="pop" role="dialog" aria-label="How to read this page">
-        <p class="pop-h">The three zones</p>
-        <ul id="legend-who"></ul>
-        <p class="pop-h">How a button reaches Claude</p>
-        <ol id="legend-flow"></ol>
-        <p class="pop-h">Request states</p>
-        <ul id="legend-states"></ul>
-        <p class="pop-h">Stage dots, left to right</p>
-        <ol id="legend-stages"></ol>
-        <p class="pop-h">Dot shapes</p>
-        <ul id="legend-dots"></ul>
+      <div class="pop" role="group" aria-label="How to read this page">
+        <p class="pop-h">What you are looking at</p>
+        <ul><li><b>Real data</b><span>A frozen copy of the factory, captured on this PC. The time is under the top bar.</span></li><li><b>Sample</b><span>Anything marked sample or shown in a preview state is invented.</span></li><li><b>Buttons</b><span>They save in this browser only. Nothing is sent or run.</span></li></ul>
         <p class="pop-h">Words</p>
-        <ul id="legend-words"><li><b>PR</b><span>A proposed change waiting to be merged.</span></li><li><b>CI</b><span>The automatic test run on GitHub.</span></li><li><b>Pre-push</b><span>The tests run on this PC before code is sent.</span></li><li><b>Hub job</b><span>A task handed to a helper AI on a shared machine.</span></li><li><b>Watchdog</b><span>Checks every 10 min for stuck sessions on this PC.</span></li><li><b>Gate</b><span>A check an item must pass before it moves to the next stage.</span></li></ul>
+        <ul><li><b>Gate</b><span>A check an item must pass before it moves on.</span></li><li><b>Verified</b><span>Merged, every required gate passed on the merged revision, and its evidence opens.</span></li><li><b>Hub lanes</b><span>The helper AI workers on the shared hub. Their load is a proxy, not your quota.</span></li><li><b>Pre-push</b><span>The tests run on this PC before code is sent.</span></li><li><b>Conductor</b><span>The planned program that moves items on. Not built yet.</span></li></ul>
       </div>
     </details>
   </div>
 </header>
-
-<div class="pvbar" id="pvbar" hidden role="status"></div>
-
-<main>
-  <section class="verdict" id="verdict" aria-live="polite"></section>
-  <ul class="vitals" id="vitals" aria-label="Four vitals"></ul>
-
-  <div class="zones">
-    <section class="zone desk" aria-labelledby="z-desk"><div class="zh" id="zh-desk"></div><div class="zb" id="zb-desk"></div></section>
-    <section class="zone floor" aria-labelledby="z-floor"><div class="zh" id="zh-floor"></div><div class="zb" id="zb-floor"></div></section>
-    <section class="zone proof" aria-labelledby="z-proof"><div class="zh" id="zh-proof"></div><div class="zb" id="zb-proof"></div></section>
-  </div>
-
-  <section class="detail-area" aria-label="Details">
-    <div class="tabs" role="tablist" aria-label="Details" id="tabs"></div>
-    <div id="tabpanel" role="tabpanel"></div>
-  </section>
-</main>
-
-<aside class="drawer" id="drawer" role="dialog" aria-modal="false" aria-labelledby="dr-title" hidden tabindex="-1"></aside>
-
+<div id="banner" class="banner" role="status"></div>
+<div id="banner2" aria-live="polite"></div>
+<details class="proto" id="proto"></details>
+<main id="main" tabindex="-1"></main>
+<footer class="foot-bar"><p id="foot-line"></p><p id="foot-src" class="small"></p></footer>
+<div id="live" class="vh" role="status" aria-live="polite"></div>
+<dialog id="dlg" aria-labelledby="dlg-title"></dialog>
 <script src="app.js"></script>
 </body>
 </html>

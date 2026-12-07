@@ -1,0 +1,49 @@
+# factory-board v4 design gate
+
+Prototype: `docs/prototypes/factory-board/factory-board-prototype.html` (standalone, built by `docs/prototypes/factory-board/build.mjs`). Spec: `docs/factory/vision/PROTOTYPE-ITERATION-BRIEF.md`. Component decisions: `docs/prototypes/factory-board/ITERATION-2.md`.
+
+Honest scope of this note: this is the builder's own self-audit. The Impeccable `context` launcher (`scripts/impeccable.cmd`) was not found, so it did not run and no PRODUCT.md or DESIGN.md was loaded. The audit-ai-design-slop checks were done by reading the page source and my own Playwright screenshots (4 widths, light). An independent reviewer has not seen this yet.
+
+## Impeccable read-through (mode: Operate, dense desktop operations surface)
+
+| Finding | Action |
+|---|---|
+| Verdict hero (large icon, one sentence) pushed the work below the fold and said what the strip says | Removed. Five-cell answer strip replaces it. |
+| Hiding drawer covered the page it was explaining | Replaced by split-view panes on their own routes and native dialogs for the composer and previews. |
+| Item rows cut their truth line ("Merged, 3 of 4 gates unm...") | Fixed: wider title column, shorter line. Remaining cuts are the item title only, and the full title is in the pane. |
+| Strip cell "Blocked" ran two sentences together without a full stop | Fixed. |
+| The page heading showed a heavy focus ring after every route change | Fixed: programmatic focus on `[tabindex=-1]` shows no ring; focusable controls keep a visible ring. |
+| First Tab did not reach the skip link, because the page moved focus to the heading on first load | Fixed: focus management only runs on route changes, not on first load. |
+| Tables overflowed the page at 390 wide (approval docs, jobs preview, decisions, evidence, efficiency) | Fixed: each table sits in a scroll region with `position: relative`; grids use `minmax(0, 1fr)`. Test checks all 9 routes at 4 widths. |
+| A 17 px tall "Original notes" summary | Fixed: 24 px minimum target. The test measures targets on every route at 1440 and 390. |
+| Empty commit chip on the approval page for uncommitted docs | Fixed: shows "uncommitted". |
+| Overview proof panel said "0 of 12" failed gates and "12 of 54" evidence, while the Evidence page says 4 failed and 16 of 38 | Fixed: both read the same rows. |
+| Focal point per screen | Overview: the two desk buttons ("Get steps", "Review and approve"), the only filled blue buttons. Approval: Approve. Others: none needed. |
+| Dark mode | Colours are tokens with a dark variant. Contrast measured in light and dark. Dark was not looked at in screenshots. |
+
+## audit-ai-design-slop
+
+### Verdict
+No P0. The strongest earlier slop pattern (the hero verdict plus four metric tiles) is removed. What remains is deliberate: one outline per panel, hairline rows, a single accent colour for the primary action, status always shown as icon plus word plus colour.
+
+### Checked scope
+- All 9 routes (Overview, Work with an item selected, Decisions, Jobs, Evidence, Health, Efficiency, Activity, Approval) in the real state at 1440, plus Overview at 1920, 1024 and 390, Decisions and Evidence at 390.
+- Preview states (loading, disconnected, recovery, conductor, gate, needs, answer, several, first) were run through the automated checks (overflow, clicks, contrast, wording). I did not read screenshots of each one.
+- Source: `src/*.js`, `src/board.css`.
+
+### Findings
+| Priority | Class | Pattern | Evidence | Harm | Remove or fix |
+|---|---|---|---|---|---|
+| P2 | Slop pattern | Big-number cells in the strip (hero-metric template) | Strip cells show "2", "1", "13", "1" in large type | Could read as KPI tiles with no meaning | Kept, but each number sits beside a sentence that says what it counts and why, and there is no sparkline, gradient or delta arrow. "Getting better?" has no number because no trend exists. |
+| P2 | Slop pattern | Repeated gate dots on every item row | Eight dots on all 21 rows | Looks identical row to row | Kept: the dots are the only stage signal, and unmet gates are named in the line next to them. Removing them loses the stage. |
+| P2 | Quality defect | Long Evidence gate table (38 rows) with repeated item names | Evidence page | Slow to scan | Kept: filter chips (Failed, Not current, No evidence to open) cut it. Grouping by item is a later option. |
+| P3 | Quality defect | Amber-tinted cards for both desk items | Overview desk column | Two cards with the same weight | Kept: both are blocking you. The order is the priority. |
+| P3 | Slop pattern | Hub lane chip in the header repeats the proof panel | Header and Efficiency | Duplicate number | Kept: it is the one place the "not your quota" wording must always be visible. |
+
+No gradients, glow, glass, particles, decorative icon tiles, invented proof or testimonial blocks. Sample numbers are labelled "sample" under a banner. Motion: only a 150 ms chevron turn, switched off under reduced motion.
+
+### Unknowns
+- Independent reviewer, first-time-user (goldfish) read and screen reader run have not happened.
+- Dark mode and the preview states have not been viewed as images.
+- Impeccable launcher and detector did not run.
+- Print layout not checked.
