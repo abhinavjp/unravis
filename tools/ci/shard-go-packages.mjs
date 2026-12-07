@@ -116,7 +116,7 @@ function main() {
   const known = new Set(Object.keys(cfg.weights ?? {}))
   const unknown = packages.filter((p) => !known.has(p))
   console.error(`shard ${shard}/${of}: ${shards[shard - 1].packages.length} packages, weight ${shards[shard - 1].load} (${unknown.length} packages use the default weight)`)
-  console.log(filtered[shard - 1].join('\n'))
+  if (filtered[shard - 1].length) console.log(filtered[shard - 1].join('\n'))
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) main()
