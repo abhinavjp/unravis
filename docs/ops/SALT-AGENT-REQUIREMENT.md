@@ -11,7 +11,7 @@ Related docs: [REMOTE-SALT-SUDOERS](REMOTE-SALT-SUDOERS.md),
 
 ## 1. Purpose
 
-Unravis is installed on each Windows server. That server is a Salt minion running as SYSTEM. The RC Agent reads what Unravis knows about one server through Salt. Salt runs as SYSTEM, and SYSTEM can do anything, so Unravis cannot limit Salt from inside the minion. The limit that works is the RC Agent's own Salt identity on the master: it may call only the `unravis` module and `test.ping` on the allowed minions. The module runs the Unravis program in a safe, read-only way and has no write function. It cannot stop a SYSTEM attacker who is not the agent. The Salt ACL is the only real control. This document is about that ACL.
+Unravis is installed on each Windows server. That server is a Salt minion running as SYSTEM. The RC Agent reads what Unravis knows about one server through Salt. Salt runs as SYSTEM, and SYSTEM can do anything, so Unravis cannot limit Salt from inside the minion. The RC Agent's Salt identity on the master may call only the seven `unravis` functions listed below and `test.ping` on the allowed minions. The module runs the Unravis program in a safe, read-only way and has no write function. It cannot stop a SYSTEM attacker who is not the agent. The Salt ACL is the only real control. This document is about that ACL.
 
 ## 2. What to deploy
 
@@ -26,13 +26,13 @@ How it is delivered:
 - The Salt admin must review the file and pin its SHA-256 hash. A new module file needs a new review.
 - The Salt admin places it under `_modules` on the master.
 - The Salt admin runs `saltutil.sync_modules` for the allowed minions. This copies the module from the master to the minions.
-- After the sync, check that the minion sees exactly six functions:
+- After the sync, check that the minion sees exactly seven functions.
 
 ```
 salt MINION-ID sys.list_functions unravis
 ```
 
-Expected: `unravis.version`, `unravis.health`, `unravis.coverage`, `unravis.blackbox`, `unravis.audit`, `unravis.case`. Nothing else under `unravis`.
+The list must contain only `unravis.version`, `unravis.health`, `unravis.coverage`, `unravis.blackbox`, `unravis.audit`, `unravis.case`, and `unravis.live`.
 
 The Unravis team does NOT run `saltutil.sync_modules` and does NOT deploy. The Salt admin does both.
 
@@ -52,11 +52,11 @@ The Unravis team does NOT run `saltutil.sync_modules` and does NOT deploy. The S
 
 ### Call surface
 
-Six functions: `unravis.version`, `unravis.health`, `unravis.coverage`, `unravis.blackbox`, `unravis.audit`, `unravis.case`.
+The seven functions are `unravis.version`, `unravis.health`, `unravis.coverage`, `unravis.blackbox`, `unravis.audit`, `unravis.case`, and `unravis.live`.
 
-Parameters the agent may pass: `from_utc`, `to_utc` (UTC, form `2026-12-06T10:00:00Z`), `group` (name or list, from a fixed list, at most 4), `events`, `summary` (true/false), `source`, `live`, `action` (list, show, series, or events), `case_id`.
+Use UTC times of the form `2026-12-06T10:00:00Z` for `from_utc` and `to_utc`. `blackbox` takes `group` (one name or up to four names from a fixed list) and the true/false flags `events` and `summary`. `audit` takes `source`. `case` takes `action` (`list`, `show`, `series`, or `events`) and `case_id` for calls that read one case.
 
-`blackbox`, `audit`, `case series`, and `case events` need both `from_utc` and `to_utc`. The module passes them as `--from` and `--to`. `version`, `coverage`, `case list`, and `case show` refuse either time with `bad_value`. The module runs `ops version --json` to read the version.
+`blackbox`, `audit`, `case series`, `case events`, and `live` need both `from_utc` and `to_utc`. The module passes them as `--from` and `--to`. `version`, `coverage`, `case list`, and `case show` refuse either time with `bad_value`. The module runs `ops version --json` to read the version.
 
 The maximum window is 24 hours. `blackbox` summaries can span up to 7 days. Combining `summary=true` and `events=true` returns `bad_value`. Salt can parse numeric-looking CLI values such as `case_id=123` as numbers, which the module refuses with `bad_value`. Use IDs that start with a letter or quote the value according to your Salt version's CLI rules.
 
@@ -66,6 +66,25 @@ Example calls:
 salt -t 300 WEB01 unravis.version
 salt -t 300 WEB01 unravis.blackbox from_utc=2026-12-06T10:00:00Z to_utc=2026-12-06T11:00:00Z
 ```
+
+#### Live reads
+
+`unravis.live` wraps `ops live`. It asks the Keeper for one typed read of one saved MongoDB source that an administrator marked AI-readable. Pass `source` (the saved source ID), `op` (one of the reads below), and a UTC window of up to 24 hours. The module returns `bad_value` for an option the read does not use. `ops audit --live` no longer exists.
+
+| `op` | Extra inputs |
+| --- | --- |
+| `analyze` | `kind`, `outcome`, `controller`, `action`, `metric`, `bucket_seconds` |
+| `requests`, `slowest` | The same inputs as `analyze`, plus `limit` |
+| `activity` | `controller`, `action`, `limit` |
+| `breakdown` | The same inputs as `analyze`, plus `dim` (required), `top`, and `zone` |
+| `coverage`, `stats` | Source and window only |
+| `rollup` | `zone`, `slow_ms` |
+
+The source ID is up to 64 characters. Controller and action names are up to 128. Each starts with a letter or digit and uses only letters, digits, dots, underscores, and dashes. Source IDs cannot contain two dots in a row.
+
+`bucket_seconds` is 10 to 86400. `limit` is 1 to 100, or 1 to 50 for `slowest`. `top` is 1 to 50. `slow_ms` is 1 to 3600000. Use whole numbers for these inputs. `zone` is `UTC` or an IANA time zone such as `Europe/Paris`. For the choices for `kind`, `outcome`, `metric`, and `dim`, see `unravis ops live --help`.
+
+The minion has `allow_live` off by default. With the setting on, the reader returns `denied` unless the Keeper policy marks the source AI-readable. The installer does not yet write the reader pin (`OpsReaderPath`, `OpsReaderSHA256`, and `OpsReaderSigners` under `HKLM\SOFTWARE\Unravis`). Every real `unravis.live` call with `allow_live` on is expected to end in `denied` today. [Reader spec, section 6a](OPS-READER-SPEC.md#6a-rollback-the-installer-pin-known-limits-and-what-is-unverified-r4b-6-2026-12-07)
 
 ### Minion config
 
@@ -97,7 +116,7 @@ The example shows the defaults except for the signer thumbprint, which must be s
 
 | Setting | Default | Behavior |
 | --- | --- | --- |
-| `allow_live` | `false` | Set to `true` to permit `unravis.audit` calls with `live=true`. Otherwise the module returns `live_disabled`. |
+| `allow_live` | `false` | Set to `true` to let `unravis.live` reach the reader. Otherwise the module returns `live_disabled`. |
 | `include_reader_stderr` | `false` | Set to `true` to include a cleaned `stderr_tail` for reader exit errors or a cleaned `raw_head` for malformed output. A valid reader error payload is also available with this setting. By default these failures return the exit code and module error with no reader data. |
 
 The module reads `binary` for the program path and requires `signer_thumbprints`, a list of 40-digit hexadecimal SHA-1 thumbprints.
@@ -118,6 +137,8 @@ We recommend a new identity for the RC Agent. In this document we call it `rc-ag
 
 The existing `rcagent` identity already has `cmd.run` and `file.read` for the `tools/remote` tool on `BG-SRV-UK-01`. That is described in [REMOTE-SALT-SUDOERS](REMOTE-SALT-SUDOERS.md). Do not give the new `rc-agent` identity any of those.
 
+The Salt team may leave `unravis.live` out of the ACL if they never want to allow live reads.
+
 ### (a) publisher_acl
 
 Test this example in `/etc/salt/master.d/unravis-agent.conf` on your Salt version before using it.
@@ -132,6 +153,7 @@ publisher_acl:
         - 'unravis\.blackbox$'
         - 'unravis\.audit$'
         - 'unravis\.case$'
+        - 'unravis\.live$'
         - 'test\.ping$'
     - 'MINION-ID-2':
         - 'unravis\.version$'
@@ -140,6 +162,7 @@ publisher_acl:
         - 'unravis\.blackbox$'
         - 'unravis\.audit$'
         - 'unravis\.case$'
+        - 'unravis\.live$'
         - 'test\.ping$'
 ```
 
@@ -164,6 +187,7 @@ external_auth:
           - 'unravis\.blackbox$'
           - 'unravis\.audit$'
           - 'unravis\.case$'
+          - 'unravis\.live$'
           - 'test\.ping$'
       - 'MINION-ID-2':
           - 'unravis\.version$'
@@ -172,6 +196,7 @@ external_auth:
           - 'unravis\.blackbox$'
           - 'unravis\.audit$'
           - 'unravis\.case$'
+          - 'unravis\.live$'
           - 'test\.ping$'
 ```
 
@@ -215,6 +240,7 @@ Run these as the `rc-agent` identity. Each ACL test in the first table must be r
 | `salt MINION unravis.nonexistent` | Refused by ACL |
 | `salt MINION unravis.versionx` | Refused by ACL |
 | `salt MINION unravis.cas` | Refused by ACL |
+| `salt MINION unravis.livex` | Refused by ACL |
 
 Test and report `salt '*' test.ping` on your Salt version. Salt checks the resolved targets against the allowed minions. If the master has only listed minions, `'*'` could match them. Use exact minion IDs for reader calls and test both the explicit and glob targets.
 
@@ -229,6 +255,8 @@ The `foo=1` case tests the module's argument check. When you update the example 
 | `salt MINION unravis.version foo=1` | `ok=false`, `error.code=unknown_argument` |
 | `salt MINION unravis.blackbox from_utc=2026-12-06T10:00:00Z to_utc=2026-12-06T11:00:00Z group=unknown` | `ok=false`, `error.code=bad_value` |
 | `salt MINION unravis.blackbox from_utc=2026-12-06T10:00:00+01:00 to_utc=2026-12-06T11:00:00Z` | `ok=false`, `error.code=bad_window` |
+| `salt MINION unravis.audit source=SourceId from_utc=2026-12-06T10:00:00Z to_utc=2026-12-06T11:00:00Z live=true` | `ok=false`, `error.code=unknown_argument` |
+| `salt MINION unravis.live source=SourceId op=coverage from_utc=2026-12-06T10:00:00Z to_utc=2026-12-06T11:00:00Z` | With `allow_live` off, `error.code=live_disabled`. With it on today, `error.code=denied`. |
 
 ### Positive tests (must work)
 
@@ -319,7 +347,7 @@ With reader exit code 7, a JSON object with `ok=true` gives `ok=true` and `parti
 | timeout | The run took longer than timeout_seconds. |
 | output_too_large | The run was stopped after exceeding `max_output_bytes`. No reader output is returned. |
 | not_found | Reader exit 5. The reader could not find the requested item. |
-| denied | Reader exit 4. The call was denied or the case was sealed (locked). |
+| denied | Reader exit 4. The reader refused the call, for example when the Keeper refused a live read or the case was sealed (locked). |
 | live_disabled | Live reads are not enabled on this minion. |
 | reader_usage | Reader exit 2. The reader rejected the request. |
 | reader_failed | Reader exits 1 (internal error), 3 (something the reader needs is unavailable), and other unmapped exits. This also covers a reader that takes over 10 seconds to exit after a kill. |
