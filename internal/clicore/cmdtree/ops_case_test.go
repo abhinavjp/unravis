@@ -412,7 +412,7 @@ func TestOpsCaseShowALockedCaseAnswersOnlyIdKindLockedAndExits4(t *testing.T) {
 		},
 	} {
 		e := newOpsEnv(t).seed()
-		c := casestore.CaseInfo{ID: fakeCaseID(9), Title: "(locked)", KeyEnding: "e9d1"}
+		c := casestore.CaseInfo{ID: fakeCaseID(9), Title: "(locked)", KeyEnding: "qzxkey"}
 		f := newFakeCases(c)
 		setup(f, c)
 		if name == "own key" {
@@ -429,7 +429,7 @@ func TestOpsCaseShowALockedCaseAnswersOnlyIdKindLockedAndExits4(t *testing.T) {
 		if keysOf(d) != "id,kind,locked" || d["locked"] != true || d["id"] != string(c.ID) {
 			t.Errorf("%s: data = %v", name, d)
 		}
-		if strings.Contains(r.out, "e9d1") || strings.Contains(r.out, "(locked)") {
+		if strings.Contains(r.out, "qzxkey") || strings.Contains(r.out, "(locked)") {
 			t.Errorf("%s: more than id, kind and locked: %s", name, r.out)
 		}
 		recs := e.records()

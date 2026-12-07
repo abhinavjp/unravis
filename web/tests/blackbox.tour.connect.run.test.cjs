@@ -126,20 +126,17 @@ test('the connect strings are fixed words that pass the copy lint', () => {
   assert.ok(!/password|user ?name|localStorage\.setItem\(.*(address|host)/i.test(src.split('// ---- The steps ----')[1]), 'the step table holds no secret');
 });
 
-test('the status pop-up button and the first visit are wired as the spec says', () => {
-  const cards = read('src/components/BlackboxStatusCards.svelte');
-  assert.match(cards, /startFullTour\(e\.currentTarget, connectStep !== null\)/);
-  assert.match(cards, /data-card-action="redis" data-tour=\{connectCard === 'redis' \? 'connect-access' : undefined\}/);
-  assert.match(cards, /data-card-action="mongo" data-tour=\{connectCard === 'mongo' \? 'connect-access' : undefined\}/);
+test('the drawer launches the Connect tutorial and it opens the corresponding detail', () => {
+  const dialog = read('src/components/BlackboxStatusDialog.svelte');
+  assert.match(dialog, /data-tour=\{initial\?\.id === screen\?\.id.*connect-access/);
   const run = read('src/lib/blackboxTourRun.svelte.ts');
   assert.match(run, /startFullTour\(launcher: HTMLElement \| null, connectOnly = false\)/);
   const panel = read('src/components/BlackboxPanel.svelte');
-  assert.match(panel, /tourRequest\.connectOnly \? connectStepOf\(statusItem\(\)\) : null/);
+  assert.match(panel, /data-recorder-tool="tutorial"[^\n]+startFullTour\(e\.currentTarget, connectStepOf\(item\) !== null\)/);
+  assert.match(panel, /tourRequest\.connectOnly \? connectStepOf\(requested\) : null/);
   assert.match(panel, /charts: false, connect: true/, 'the connect-only run is not a charts tour');
   assert.match(panel, /withConnectStep\(fullStepsFor\(tourPick\.charts\), connect !== null, connect \?\? undefined\)/);
-  const guard = panel.slice(panel.indexOf('function maybeStartConnect'), panel.indexOf('// Puts the layer a step needs'));
-  for (const w of ['fullSteps', 'tourIsOpen()', 'chartsFor', 'placeOpen', 'redisOpen', 'mongoOpen', 'shouldOpenConnect(item.id, first)']) assert.ok(guard.includes(w), w);
-  assert.match(panel, /await tick\(\);\s*maybeStartConnect\(id\);/);
+  assert.match(panel, /statusArea = step.id === 'connect-access'.*card\.id : null/);
   assert.match(panel, /if \(seen && run\?\.connect && run\.item && first\) markConnectSeen\(run\.item\.id, first\);/);
   assert.match(panel, /onDone=\{\(\) => endFull\(true\)\} onSkip=\{\(\) => endFull\(true\)\} onLater=\{\(\) => endFull\(false\)\}/, 'Esc marks nothing');
 });

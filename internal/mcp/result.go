@@ -162,6 +162,14 @@ var toolShapes = map[string]shape{
 	"blackbox_get_fix_script": {
 		stable: []string{"kind", "why", "steps", "script", "note"},
 	},
+	"blackbox_get_disks": {
+		untrusted: []string{"drives[].label", "disks.rows[].label", "disks.rows[].path", "selection.shares[]"},
+		stable:    []string{"saved", "selection", "recordingDrive", "recorderTakesIt", "tooOld", "drives", "disks", "note"},
+	},
+	"blackbox_plan_disks": {
+		untrusted: []string{"before.shares[]", "after.shares[]", "addedShares[]", "removedShares[]", "paths[].path", "notes[]"},
+		stable:    []string{"applied", "changed", "before", "after", "saved", "addedLetters", "removedLetters", "addedShares", "removedShares", "watching", "recordingDrive", "paths", "notes", "settings", "note"},
+	},
 	"blackbox_set_record": {
 		stable: []string{"area", "applied", "changed", "before", "after", "added", "removed", "settings", "customTicks", "note"},
 	},

@@ -32,35 +32,32 @@ const (
 	titleTime     = "Time zone"
 	titleFiles    = "Files"
 
-	wordRecording     = "Recording"
-	wordRunningLate   = "Running late"
-	wordStopped       = "Stopped"
-	wordStoppedDisk   = "Stopped, drive full"
-	wordNotRead       = "Not read"
-	wordAllFine       = "All fine"
-	wordGettingFull   = "Getting full"
-	wordTooFull       = "Too full"
-	wordGapsNone      = "None"
-	wordGapsSome      = "Old gaps"
-	wordFilesUnread   = "Some unreadable"
-	noteRecorderLate  = "It is running, but its last reading is late."
-	noteRecorderStop  = "Recording is stopped. Nothing was deleted."
-	noteRecorderDisk  = "The drive is nearly full, so recording stopped. Free space on that drive first."
-	noteRecorderNone  = "Nothing was read from the recorder yet."
-	noteGapsNone      = "No stretch of missing readings."
-	headStopped       = "Recording is stopped"
-	headLate          = "Recording is late"
-	headFine          = "Nothing needs you now"
-	diskWarnPercent   = 20
-	noteTimeUTCSuffix = ". The files keep universal time (UTC)."
+	wordRecording    = "Recording"
+	wordRunningLate  = "Running late"
+	wordStopped      = "Stopped"
+	wordStoppedDisk  = "Stopped"
+	wordNotRead      = "Not read"
+	wordAllFine      = "All fine"
+	wordGettingFull  = "Getting full"
+	wordTooFull      = "Too full"
+	wordGapsNone     = "None"
+	wordGapsSome     = "Old gaps"
+	wordFilesUnread  = "Some unreadable"
+	noteRecorderLate = "It is running, but its last reading is late."
+	noteRecorderStop = "Recording is stopped. Nothing was deleted."
+	noteRecorderDisk = "Stopped. The drive is nearly full. Free space on that drive first."
+	noteRecorderNone = "Nothing was read from the recorder yet."
+	noteGapsNone     = "No stretch of missing readings."
+	headStopped      = "Recording is stopped"
+	headLate         = "Recording is late"
+	headFine         = "Nothing needs you now"
+	diskWarnPercent  = 20
 )
 
-func noteRecorderOn(every int) string { return "It reads every " + strconv.Itoa(every) + " seconds." }
-func noteDisk(free int) string        { return strconv.Itoa(free) + "% free on the recording drive." }
-func noteGaps(n int) string {
-	return plural(n, "stretch", "stretches") + " with nothing written. A case never counts missing minutes as zero."
-}
-func noteTime(zone string) string { return "Times here show in " + zone + noteTimeUTCSuffix }
+func noteRecorderOn(every int) string { return "Every " + strconv.Itoa(every) + " s." }
+func noteDisk(free int) string        { return strconv.Itoa(free) + "% free." }
+func noteGaps(n int) string           { return plural(n, "gap", "gaps") + "." }
+func noteTime(zone string) string     { return zone }
 func noteFiles(files, days int) string {
 	s := plural(files, "file", "files")
 	if days > 0 {

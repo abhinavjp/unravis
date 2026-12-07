@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func sqlPC(f *fakeElev) *ThisPC {
@@ -105,5 +106,36 @@ func TestClearSQLLoginAndTheGuard(t *testing.T) {
 	}
 	if !OpSQLSetup.NeedsGuard() || OpClearSQLLogin.NeedsGuard() {
 		t.Error("setup-sql must be guarded (it carries a secret), clear need not be")
+	}
+}
+
+// setup-sql prints when it sealed a SQL login. The app reads it leniently: a missing or bad value is the zero time and the set-up still
+// counts as done, so an older helper (which prints none) is not refused.
+func TestSetupSQLReadsLoginSavedAtLeniently(t *testing.T) {
+	for name, tc := range map[string]struct {
+		answer string
+		want   string
+	}{
+		"good":    {`{"ok":true,"loginSaved":true,"loginSavedAt":"2026-12-06T10:15:30Z"}`, "2026-12-06T10:15:30Z"},
+		"offset":  {`{"ok":true,"loginSaved":true,"loginSavedAt":"2026-12-06T11:15:30+01:00"}`, "2026-12-06T10:15:30Z"},
+		"missing": {`{"ok":true,"loginSaved":true}`, ""},
+		"bad":     {`{"ok":true,"loginSaved":true,"loginSavedAt":"yesterday"}`, ""},
+		"empty":   {`{"ok":true,"loginSaved":true,"loginSavedAt":""}`, ""},
+	} {
+		out, err := sqlPC(&fakeElev{answer: tc.answer}).SetupSQL(t.Context(), "", "", true, false)
+		if err != nil || !out.LoginSaved {
+			t.Fatalf("%s: %+v %v", name, out, err)
+		}
+		got := ""
+		if !out.LoginSavedAt.IsZero() {
+			got = out.LoginSavedAt.Format(time.RFC3339)
+		}
+		if got != tc.want {
+			t.Errorf("%s: LoginSavedAt = %q, want %q", name, got, tc.want)
+		}
+	}
+	out, err := sqlPC(&fakeElev{answer: `{"ok":true,"loginSaved":true,"loginSavedAt":"2026-12-06T10:15:30Z"}`}).SetupSQLHandover(t.Context(), "0123456789abcdef0123456789abcdef", `\\.\pipe\UnravisKeeper`, true)
+	if err != nil || out.LoginSavedAt.IsZero() {
+		t.Fatalf("handover: %+v %v", out, err)
 	}
 }

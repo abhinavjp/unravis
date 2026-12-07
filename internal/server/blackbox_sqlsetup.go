@@ -64,6 +64,7 @@ func (h *handler) bbSQLSetup(w http.ResponseWriter, r *http.Request) {
 	var file blackbox.SQLLoginFile
 	var handover keeperHandover // set when the login is a saved one the key keeper holds
 	var handoverRef keeper.SQLRef
+	var typedServer, typedLogin string // what the person gave (typed, or from the saved connection they picked): never from the recorder
 	if req.Mode == "login" {
 		if !h.tests.allow() {
 			writeError(w, http.StatusTooManyRequests, "Too many connection tests in the last minute. Wait a minute, then try again.")
@@ -81,6 +82,7 @@ func (h *handler) bbSQLSetup(w http.ResponseWriter, r *http.Request) {
 		if k != nil && shape.Password == "" {
 			shape.Password = "x" // the keeper holds the real one; only the rest of the shape is checked here
 		}
+		typedServer, typedLogin = target.Server, target.Username
 		stored, err := sqlaccess.StoredLoginFor(shape)
 		if err != nil {
 			writeError(w, http.StatusUnprocessableEntity, err.Error())
@@ -158,6 +160,7 @@ func (h *handler) bbSQLSetup(w http.ResponseWriter, r *http.Request) {
 		bbPCFailure(w, err)
 		return
 	}
+	h.rememberSQLSetup(req, out, typedServer, typedLogin)
 	h.event(r, "blackbox_sql_setup", "mode", req.Mode, "enable", req.Enable, "started", out.Started)
 	writeJSON(w, http.StatusOK, bbSQLSetupAnswer{OK: true, Installed: out.Installed, LoginSaved: out.LoginSaved, Started: out.Started, GrantScript: out.GrantScript}, 16<<10)
 }
@@ -178,6 +181,23 @@ func (h *handler) bbSQLClearLogin(w http.ResponseWriter, r *http.Request) {
 		bbPCFailure(w, err)
 		return
 	}
+	if !h.demo {
+		_ = h.bb.setup.clearSQL() // best effort: the recorder's own words stay true without it
+	}
 	h.event(r, "blackbox_sql_login_cleared")
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true}, 4096)
+}
+
+// rememberSQLSetup keeps this app's own record of a finished set-up, so the page can show the server and login name later (the recorder
+// holds the secret and tells only the method and a time). It is best effort and never changes the answer. Nothing is written in the demo.
+// Only the method, the server and login the person gave, the saved-connection id and the recorder's time are kept: never a password.
+func (h *handler) rememberSQLSetup(req bbSQLSetupReq, out blackbox.SQLSetupOutcome, server, login string) {
+	if h.demo {
+		return
+	}
+	if req.Mode == "login" && out.LoginSaved {
+		_ = h.bb.setup.saveSQL("sql", server, login, req.SavedID, out.LoginSavedAt)
+		return
+	}
+	_ = h.bb.setup.saveSQL("windows", "", "", "", time.Time{})
 }

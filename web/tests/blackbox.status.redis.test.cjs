@@ -80,15 +80,12 @@ test('the new copy passes the copy lint', () => {
   assert.deepEqual(lintScreenStrings(entries, deck.terms), []);
 });
 
-test('the cards render the action only when onRedis is given, and the panel mounts the popup', () => {
-  const cards = read('src', 'components', 'BlackboxStatusCards.svelte');
-  assert.match(cards, /onRedis\?: \(opener: HTMLElement\) => void/);
-  assert.match(cards, /\{#if c\.action && onRedis && c\.id === 'redis'\}/);
-  assert.match(cards, /data-card-action="redis"/);
-  assert.match(cards, /onRedis\(e\.currentTarget\)/);
+test('the Redis detail renders the action when available and the panel mounts the popup', () => {
+  const dialog = read('src', 'components', 'BlackboxStatusDialog.svelte');
+  assert.match(dialog, /<DbChange kind=\{db\} \{partial\}/);
+  assert.match(dialog, /showGuide \? guideContent/);
   const panel = read('src', 'components', 'BlackboxPanel.svelte');
   assert.match(panel, /import RedisConnect from '\.\/BlackboxRedisConnect\.svelte'/);
-  assert.match(panel, /<StatusCards \{item\} \{thisPc\} onRedis=/);
   assert.match(panel, /<RedisConnect \{thisPc\} open=\{redisOpen\}/);
   assert.match(panel, /redisOpener\?\.focus\(\)/);
 });

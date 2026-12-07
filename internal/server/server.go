@@ -46,12 +46,14 @@ type handler struct {
 	// captureCases is set only by the demo's capture-only cases (see WithCaptureCases).
 	captureCases bool
 	history      savedHistory
-	sqlConns     savedSQL
-	redisConns   savedRedis
-	ledger       ledger.Store
-	tests        connectionTestLimiter
-	adds         connectionTestLimiter
-	proofs       connectionTestLimiter
+	// mongoSaved overrides the saved Mongo list the Blackbox credential route reads (tests); nil uses history.
+	mongoSaved bbMongoSavedStore
+	sqlConns   savedSQL
+	redisConns savedRedis
+	ledger     ledger.Store
+	tests      connectionTestLimiter
+	adds       connectionTestLimiter
+	proofs     connectionTestLimiter
 	// launchTries is the one-time /launch link's own limiter, apart from proofs,
 	// so a flood on one route cannot lock out the other.
 	launchTries connectionTestLimiter

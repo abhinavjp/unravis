@@ -48,12 +48,12 @@ async function readRefusal(response: Response): Promise<Refusal> {
  * session token, X-Audit-Token on the request, the session dropped when the token is refused, and a
  * BlackboxError for any other answer.
  */
-export async function fetchDrives(): Promise<DrivesAnswer> {
+export async function fetchDrives(signal?: AbortSignal): Promise<DrivesAnswer> {
   const token = readSessionToken();
   if (!token) throw new BlackboxError({ status: 401, error: NO_SESSION_MESSAGE, reason: 'no_session' });
   let response: Response;
   try {
-    response = await fetch(base + '/this-pc/drives', { method: 'GET', credentials: 'same-origin', headers: { 'X-Audit-Token': token } });
+    response = await fetch(base + '/this-pc/drives', { method: 'GET', credentials: 'same-origin', headers: { 'X-Audit-Token': token }, signal });
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') throw error;
     throw new BlackboxError({ status: 0, error: 'Unravis could not be reached. Check that it is still running.', reason: 'offline' });

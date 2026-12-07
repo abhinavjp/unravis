@@ -338,6 +338,10 @@ func (b *Bridge) call(ctx context.Context, name string, raw json.RawMessage) (an
 		return b.blackboxGetRecord(ctx, raw)
 	case "blackbox_set_record":
 		return b.blackboxSetRecord(ctx, raw)
+	case "blackbox_get_disks":
+		return b.blackboxGetDisks(ctx, raw)
+	case "blackbox_plan_disks":
+		return b.blackboxPlanDisks(ctx, raw)
 	case "blackbox_check_connection":
 		return b.blackboxCheckConnection(ctx, raw)
 	case "connections_list":

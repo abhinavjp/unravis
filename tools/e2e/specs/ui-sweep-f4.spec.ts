@@ -1,3 +1,4 @@
+import { openStatus, openRecorderTool, recorderMore } from '../support/bbStatus';
 // UI sweep F4 (Blackbox, Unravis Lite, Releases): focus stays put after a button runs, the Place wizard keeps its size and Next
 // button, the status pop-up and charts use the new plain words. Reads the demo Blackbox "web-a". Needs UNRAVIS_EXE like the
 // other specs. Not run in the sweep session (no Windows exe there); the same steps were checked on a Linux demo build.
@@ -5,14 +6,6 @@ import { test, expect, type Page } from '../support/fixtures';
 
 test.use({ demoOptions: { cases: false } });
 
-async function openStatus(page: Page, name: string) {
-  await page.getByRole('button', { name: 'Blackbox', exact: true }).click();
-  const drawer = page.getByRole('dialog', { name: 'Blackbox' });
-  await drawer.getByRole('button', { name: new RegExp('^Open status: ' + name) }).first().click();
-  const pop = page.locator('dialog.pop[open]');
-  await expect(pop.getByRole('region', { name: new RegExp('^' + name + '\\b') })).toBeVisible();
-  return pop;
-}
 
 const activeName = (page: Page) =>
   page.evaluate(() => {
@@ -21,8 +14,9 @@ const activeName = (page: Page) =>
   });
 
 test('SWEEP-F4-02: focus is not lost to the page after Check again or Read the timing log', async ({ page }) => {
-  const pop = await openStatus(page, 'web-a');
+  const pop = await openRecorderTool(page, 'web-b', 'check');
   const again = pop.getByRole('button', { name: /^(Check|Look) again$/ });
+  await expect(again).toBeEnabled();
   await again.focus();
   await page.keyboard.press('Enter');
   await page.waitForTimeout(1200);
@@ -33,13 +27,13 @@ test('SWEEP-F4-02: focus is not lost to the page after Check again or Read the t
 
 test('SWEEP-F4-01: the status pop-up names a failure in one place and the other-server note is plain', async ({ page }) => {
   const pop = await openStatus(page, 'web-a');
-  await expect(pop.locator('.bb-ready')).toHaveCount(1);
+  await expect(pop.locator('[data-area-headline]')).toHaveCount(1);
   // The read-only line sits in the Blackbox list behind the pop-up, not in it.
   await expect(page.getByText(/Unravis reads your servers\. It never changes them\./).first()).toBeAttached();
 });
 
 test('SWEEP-F4-09: the Step 9 block is named for what it does and has one column', async ({ page }) => {
-  const pop = await openStatus(page, 'web-a');
+  const pop = await openRecorderTool(page, 'web-a', 'host');
   const details = pop.locator('details', { hasText: 'Step 9: choose the windows to read' });
   if ((await details.getAttribute('open')) === null) await details.locator('summary').click();
   await expect(details.getByRole('group', { name: 'Incident window', exact: true })).toBeVisible();
@@ -71,8 +65,8 @@ test('SWEEP-F4-12: the Place wizard keeps the same height and Next button positi
 });
 
 test('SWEEP-F4-17: the charts show one coloured legend per chart and a Zoom group', async ({ page }) => {
-  const pop = await openStatus(page, 'web-a');
-  await pop.getByRole('button', { name: 'Open charts' }).first().click();
+  const more = await recorderMore(page, 'web-a');
+  await more.locator('[data-recorder-tool="charts"]').click();
   const charts = page.locator('dialog.bbc[open]');
   await expect(charts.locator('canvas').first()).toBeVisible();
   await charts.getByRole('button', { name: 'Is the disk slow?' }).click();

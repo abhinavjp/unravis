@@ -1,0 +1,21 @@
+{
+  "operation": "blackbox.disks.plan",
+  "description": "Plans a choice of which drives and shares the Disk space card of the Blackbox on this PC watches, and says what it would do. PLAN ONLY: nothing is written (applied is always false). The command line verb is 'unravis blackbox disks plan'. It runs the tool blackbox_plan_disks of the MCP bridge, with the same limits: at most 6 Blackbox calls a minute, one at a time. The choice itself is made in the Blackbox page of the Unravis app.",
+  "input": {"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object", "additionalProperties": false, "required": ["mode"], "properties": {
+    "mode": {"enum": ["recording", "all", "selected"], "description": "recording: only the recording drive. all: every fixed drive, including one added later. selected: the recording drive plus letters."},
+    "letters": {"type": "array", "maxItems": 26, "uniqueItems": true, "items": {"type": "string", "pattern": "^[A-Za-z]:?$"}, "description": "drive letters to watch, only with mode selected; the recording drive is always watched"},
+    "shares": {"type": "array", "maxItems": 16, "items": {"type": "string", "maxLength": 520}, "description": "full paths to watch, in any mode: \\\\fileserver\\backups or D:\\Archive. At most 16 drives and paths together, the recording drive counted"},
+    "check": {"type": "boolean", "description": "also read each new share on the app's side; it never waits: state waiting means a read is still running, so ask again"}}},
+  "output": {"type": "object", "required": ["applied", "changed", "before", "after", "saved", "addedLetters", "removedLetters", "addedShares", "removedShares", "watching", "recordingDrive", "paths", "notes", "settings", "note"], "properties": {
+    "applied": {"const": false}, "changed": {"type": "boolean"},
+    "before": {"$ref": "#/$defs/selection"}, "after": {"$ref": "#/$defs/selection"}, "saved": {"type": "boolean", "description": "whether the settings file has a choice now"},
+    "addedLetters": {"type": "array", "items": {"type": "string"}}, "removedLetters": {"type": "array", "items": {"type": "string"}},
+    "addedShares": {"type": "array", "items": {"type": "string"}}, "removedShares": {"type": "array", "items": {"type": "string"}},
+    "watching": {"type": "integer", "description": "drives and paths the card would show, the recording drive counted"}, "recordingDrive": {"type": "string"},
+    "paths": {"type": "array", "description": "the check of each new share, only with check true", "items": {"type": "object", "properties": {"path": {"type": "string"}, "type": {"enum": ["share", "folder"]}, "state": {"enum": ["waiting", "ok", "unreachable"]}, "reason": {"enum": ["notFound", "accessDenied", "unavailable", "notReady"]}, "freePercent": {"type": "number"}, "freeBytes": {"type": "integer"}, "totalBytes": {"type": "integer"}, "checkedAt": {"type": "string"}}}},
+    "notes": {"type": "array", "items": {"type": "string"}},
+    "settings": {"type": "object", "description": "what would be saved, as blackbox.json holds it (diskDrives)"}, "note": {"type": "string"}},
+    "$defs": {"selection": {"type": "object", "properties": {"mode": {"enum": ["recording", "all", "selected"]}, "letters": {"type": "array", "items": {"type": "string"}}, "shares": {"type": "array", "items": {"type": "string"}}}}}},
+  "errors": ["INVALID_ARGUMENT", "OWNER_BUSY", "UPSTREAM_UNAVAILABLE", "CASE_LOCKED", "ENDPOINT_UNAVAILABLE", "APP_NOT_RUNNING", "UPDATE_IN_PROGRESS", "ENDPOINT_UNTRUSTED", "VERSION_INCOMPATIBLE", "RESULT_TOO_LARGE", "CANCELED", "TIMEOUT"],
+  "examples": [{"command": "unravis blackbox disks plan --mode recording"}, {"command": "unravis blackbox disks plan --mode selected --letter E --share \\\\fileserver\\backups --check -o json"}]
+}

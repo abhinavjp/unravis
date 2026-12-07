@@ -384,7 +384,8 @@ The branch ends with one generated commit, "Rebuild web files for promotion", ho
 
 $(if ($notesLine) { "$notesLine`n`n" })$($lines -join "`n")
 "@
-    $url = Invoke-Gh pr create --repo $Repo --base master --head $branch --title "Promote develop $short to master" --body $body
+    $bodyFile = Join-Path ([IO.Path]::GetTempPath()) ("promote-body-$short.md"); [IO.File]::WriteAllText($bodyFile, $body, [Text.UTF8Encoding]::new($false))
+    $url = Invoke-Gh pr create --repo $Repo --base master --head $branch --title "Promote develop $short to master" --body-file $bodyFile
     if ($url -notmatch '/pull/(\d+)') { Stop-Here "Could not read the pull request number from: $url" }
     $pr = [int]$Matches[1]   # gh may print warnings before the address
     Write-Host "Opened pull request #$pr ($url)."

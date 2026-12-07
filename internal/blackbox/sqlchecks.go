@@ -14,9 +14,37 @@ import (
 // unknown keys, so a recorder without this capability would reject a settings file that holds them.
 const CapSQLPerItemChecks = "sql.perItemChecks"
 
+// CapSQLSignInFacts is the capability a recorder reports when it writes the public sql-status.json (how the SQL service signs in, and
+// when a saved login was written). A recorder without it gives no sign-in facts, so the caller shows nothing it cannot confirm.
+const CapSQLSignInFacts = "sql.signInFacts"
+
+// CapSQLTextAnyBase is the capability a recorder reports when query text can be kept on any base, not only Deep (it needs the
+// Heaviest queries check). A recorder without it keeps text for the Deep base only.
+const CapSQLTextAnyBase = "sql.textAnyBase"
+
+// CapSQLTextPurge is the capability a recorder reports when it deletes the kept query text at start once query text is off.
+const CapSQLTextPurge = "sql.textPurge"
+
 // RecorderCapabilities is what this build can do beyond the base recorder. It is carried in /status as "capabilities", so a caller
 // can tell a recorder that reads the new settings from an older one that would refuse them.
-func RecorderCapabilities() []string { return []string{CapSQLPerItemChecks} }
+func RecorderCapabilities() []string {
+	return []string{CapSQLPerItemChecks, CapSQLSignInFacts, CapSQLTextAnyBase, CapSQLTextPurge, CapDiskDrives}
+}
+
+// SupportsSignInFacts says whether a recorder that reported these capabilities writes the public SQL sign-in facts.
+func SupportsSignInFacts(capabilities []string) bool {
+	return slices.Contains(capabilities, CapSQLSignInFacts)
+}
+
+// SupportsTextAnyBase says whether a recorder that reported these capabilities keeps query text on a base other than Deep.
+func SupportsTextAnyBase(capabilities []string) bool {
+	return slices.Contains(capabilities, CapSQLTextAnyBase)
+}
+
+// SupportsTextPurge says whether a recorder that reported these capabilities deletes kept query text once it is turned off.
+func SupportsTextPurge(capabilities []string) bool {
+	return slices.Contains(capabilities, CapSQLTextPurge)
+}
 
 // SupportsPerItemChecks says whether a recorder that reported these capabilities reads sql.checks and sql.hostCounters. An older
 // recorder reports none, so the answer is false and the caller must offer an update instead of writing the keys.

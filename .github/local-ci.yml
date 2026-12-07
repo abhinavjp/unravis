@@ -3,6 +3,9 @@
 # See docs/ci/LOCAL-PIPELINE.md.
 jobs:
   fast-gate.yml:
+    ci-tools:
+      fail-fast: quick CI and PR-body checks must pass before spending the rest of the run
+      first: true
     go-cover:
       # A report only (BL-451): the fast-build gate does not wait for it, so a failure here must not fail the local fast-build either.
       advisory: the fast-build gate job does not wait for go-cover (fast-gate.yml)
@@ -22,7 +25,15 @@ jobs:
       # while the step runs and closes it; the step fails when it saw one. It does nothing where there is no PowerShell.
       step-watch:
         "Go - tests of the affected packages (Linux, compared with the baseline)": powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/ci/watch-test-windows.ps1 -Log "{log}" -StopFile "{stop}"
+    go-tests-windows:
+      # Match ci.yml's Windows shards: go-test-run takes the desktop lock only for desktop packages.
+      # A job/step lock here would nest that lock and deadlock; ordinary packages can run in parallel.
+      step-watch:
+        "Go - tests of the affected packages (Windows)": powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/ci/watch-test-windows.ps1 -Log "{log}" -StopFile "{stop}"
   ci.yml:
+    changes:
+      fail-fast: quick change planning must succeed before dependent work starts
+      first: true
     desktop-sidecar:
       # The sidecar tests start the desktop app, which owns a per-user first-instance name (a mutex). Two copies on one PC
       # fight over it (the two matrix legs, or two runs the agent has going, or the app the owner has open): the loser

@@ -101,7 +101,7 @@ test('BBCK-1 the screen of the status panel reads what the record route says is 
   assert.equal(model.describeSelection(catalog, 'sql', every).pick, 'everything');
 });
 
-test('BBCK-1 saving sends the starting point and only the boxes that differ, never the held query text', () => {
+test('BBCK-1 saving sends the starting point and only the boxes that differ; query text goes in the tick and carries its consent and size', () => {
   const s = p.pickReduce(catalog, 'sql', model.selectionFor(catalog, 'sql', 'everything'), { type: 'toggle', id: 'conns', on: false }).selection;
   const body = p.recordRequestOf(catalog, 'sql', p.pickReduce(catalog, 'sql', s, { type: 'toggle', id: 'qhash', on: true }).selection);
   assert.equal(body.area, 'sql');
@@ -110,12 +110,15 @@ test('BBCK-1 saving sends the starting point and only the boxes that differ, nev
   assert.deepEqual(body.tick, ['qhash']);
   const withText = p.pickReduce(catalog, 'sql', model.selectionFor(catalog, 'sql', 'deep'), { type: 'toggle', id: 'qtext', on: true }).selection;
   const sent = p.recordRequestOf(catalog, 'sql', withText);
-  assert.ok(![...sent.tick, ...sent.untick].includes('qtext'));
+  assert.ok(sent.tick.includes('qtext'));
   assert.deepEqual(Object.keys(sent).sort(), ['area', 'startingPoint', 'tick', 'untick']);
+  const kept = p.recordRequestOf(catalog, 'sql', model.withTextConsent(withText, true));
+  assert.equal(kept.confirmQueryText, true);
+  assert.equal(kept.textSize, withText.textSize);
 });
 
-test('BBCK-1 the Recorder counters list is held on the status panel and the SQL query text is held too', () => {
-  assert.deepEqual(p.heldIds('sql'), ['qtext']);
+test('BBCK-1 only the Recorder counters list is held on the status panel; query text is a tick now', () => {
+  assert.deepEqual(p.heldIds('sql'), []);
   assert.deepEqual(p.heldIds('recorder'), ['counters']);
   assert.deepEqual(p.heldIds('redis'), []);
 });

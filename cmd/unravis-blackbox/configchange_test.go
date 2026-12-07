@@ -16,7 +16,7 @@ func TestConfigSetSQLSettings(t *testing.T) {
 		want       string
 		success    bool
 	}{
-		{"sql.queryText", "on", "Query text can only be turned on when the SQL profile is deep.", false},
+		{"sql.queryText", "on", "Query text needs the Heaviest queries check. Turn that check on first.", false},
 		{"sql.profile", "Deep", "Say standard, everything or deep.", false},
 		{"sql.queryText", "true", "Say on or off.", false},
 		{"sql.unknown", "off", "That collector id is not known.", false},

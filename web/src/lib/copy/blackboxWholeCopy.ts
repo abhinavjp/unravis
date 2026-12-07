@@ -108,7 +108,10 @@ export const BBW_TEXT = {
   noteGreeting: 'Hello,',
   noteIntro: (server: string): string => 'Unravis Blackbox on the server "' + server + '" needs help with:',
   noteLine: (area: string, say: string): string => '- ' + area + ': ' + say,
-  noteThanks: 'Thank you.'
+  noteThanks: 'Thank you.',
+  // The request for something that is off by choice (DEV-12): nothing is broken, the admin decides.
+  requestIntro: (server: string, area: string): string => 'Unravis Blackbox on the server "' + server + '" is not recording ' + area + '. It is turned off. Nothing is broken.',
+  requestAsk: 'If you want it recorded, please turn it on. If you do not use it, ignore this note.'
 };
 
 /** One sample of every string, for the copy lint. */
@@ -121,6 +124,7 @@ export function blackboxWholeCopyEntries(): LintEntry[] {
       const fn = value as (...a: never[]) => string;
       text = id === 'tried' ? T.tried('127.0.0.1:6379', 'no user name', 'no password')
         : id === 'noteLine' ? T.noteLine('Redis', 'The saved password is refused.')
+        : id === 'requestIntro' ? T.requestIntro('web', 'SQL Server')
         : (fn as (a: string) => string)('Redis');
     }
     return { id: 'whole.' + id, text };

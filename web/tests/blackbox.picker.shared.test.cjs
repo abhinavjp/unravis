@@ -10,13 +10,15 @@ const src = (...p) => fs.readFileSync(path.resolve(__dirname, '..', 'src', ...p)
 const picker = loadTypeScript('src/lib/blackboxPicker.ts');
 const catalog = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', '..', 'internal', 'blackbox', 'items', 'catalog.json'), 'utf8'));
 
-test('BBCK-1 the wizard and the status panel both draw RecordPicker, which is built from StartingPoint and CheckPicker', () => {
+test('BBCK-1 the wizard draws RecordPicker (StartingPoint and CheckPicker); the status panel draws the approved-prototype picker, both on pickReduce', () => {
   assert.match(src('components', 'blackboxWizard', 'WizardPick.svelte'), /import RecordPicker from '..\/blackboxChecks\/RecordPicker\.svelte'/);
-  assert.match(src('components', 'BlackboxRecordPick.svelte'), /import RecordPicker from '.\/blackboxChecks\/RecordPicker\.svelte'/);
+  assert.match(src('components', 'BlackboxRecordPick.svelte'), /import RecordPicker from '.\/BlackboxStatusRecordPicker\.svelte'/);
   const rp = src('components', 'blackboxChecks', 'RecordPicker.svelte');
   assert.match(rp, /import StartingPoint from '.\/StartingPoint\.svelte'/);
   assert.match(rp, /import CheckPicker from '.\/CheckPicker\.svelte'/);
   assert.match(rp, /pickReduce\(catalog, area, selection, action\)/);
+  // The status picker is the prototype's own layout (BBCK-14); it runs the same reducer, so the same press gives the same model.
+  assert.match(src('components', 'BlackboxStatusRecordPicker.svelte'), /pickReduce\(catalog, area, selection, action\)/);
 });
 
 test('BBCK-1 neither screen draws its own StartingPoint or CheckPicker, and no wizard step keeps the old figure rows', () => {
@@ -51,8 +53,9 @@ test('BBCK-1 the status panel saves only on Save, through the record route, and 
 });
 
 test('BBCK-6 the Redis, MongoDB and Recorder cards carry the panel, and Collect shows it for SQL', () => {
-  assert.match(src('components', 'BlackboxStatusCards.svelte'), /<RecordPick area=\{pickOf\(c\)!\} \{onSaved\} \/>/);
-  assert.match(src('components', 'BlackboxCollectSeam.svelte'), /<RecordPick bind:this=\{pick\} area=\{kind\} bare bind:dirty \/>/);
+  const detail = src('components', 'BlackboxStatusDetail.svelte');
+  assert.match(detail, /mode === 'ok' \|\| mode === 'saved'/);
+  assert.match(detail, /<RecordPick area=\{id\}[^\n]+initiallyOpen=\{!!next\}[^\n]+onSaved/);
   assert.match(src('components', 'BlackboxPanel.svelte'), /<SqlCollect \{thisPc\} onSaved=\{\(\) => void load\(\)\}/);
   const saved = { redis: 'set to record', mongo: 'set to record' };
   const here = (id, tone, word) => picker.statusPickArea({ id, tone, word }, true, saved);

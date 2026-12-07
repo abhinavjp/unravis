@@ -1,12 +1,13 @@
 <script lang="ts">
   import { timeZone } from '../lib/timeZone.svelte';
+  import { DETAIL } from '../lib/copy/blackboxDetailCopy';
   import { formatTime } from '../lib/time';
   import { onMount, tick, untrack } from 'svelte';
   import {
-    applyWait, blackboxApi, defaultSettings, fieldProblemNow, needsReload, pcControls, refusalText, settingsChanges, settingsProblem, shownTime, wholePercent,
+    applyWait, blackboxApi, defaultSettings, fieldProblemNow, needsReload, refusalText, settingsChanges, settingsProblem, shownTime,
     type BlackboxItem, type BlackboxList, type Settings, type SettingsProblem, type SnapshotAnswer, type ThisPc, shownBytes
   } from '../lib/blackbox';
-  import { BB_REFUSAL, BB_TEXT as T, ageWords, applyChangePart, intervalWords } from '../lib/copy/blackboxCopy';
+  import { BB_REFUSAL, BB_TEXT as T, applyChangePart } from '../lib/copy/blackboxCopy';
   import { checkSources } from '../lib/blackboxCheck.svelte';
   import { FIX_TEXT } from '../lib/blackboxFix';
   import type { CheckKind } from '../lib/copy/blackboxCheckCopy';
@@ -22,20 +23,31 @@
   import Diagnostics from './BlackboxDiagnostics.svelte';
   import BlackboxCharts from './BlackboxCharts.svelte';
   import SqlCollect from './BlackboxSqlCollect.svelte';
-  import StatusCards from './BlackboxStatusCards.svelte';
+  import StatusDialog from './BlackboxStatusDialog.svelte';
+  import StatusRow from './BlackboxStatusRow.svelte';
+  import RecorderFacts from './BlackboxRecorderFacts.svelte';
+  import CardHelp from './BlackboxCardHelp.svelte';
+  import { BBY_TEXT } from '../lib/copy/blackboxWhyCopy';
   import ConnectionsSection from './blackboxCheck/ConnectionsSection.svelte';
   import ConnectionChips from './blackboxCheck/ConnectionChips.svelte';
   import ConnectionLegend from './blackboxCheck/ConnectionLegend.svelte';
   import RedisConnect from './BlackboxRedisConnect.svelte';
   import MongoConnect from './BlackboxMongoConnect.svelte';
   import ChangeStep from './BlackboxChangeStep.svelte';
-  import WholeConnection from './BlackboxWholeConnection.svelte';
-  import type { WholeKind } from '../lib/blackboxWhole';
   import WhyLine from './BlackboxWhyLine.svelte';
   import { BBC_TEXT } from '../lib/copy/blackboxChartsCopy';
   import Tour from './Tour.svelte';
-  import { connectStepFromCards, fullStepsFor, markConnectSeen, markTourSeen, shouldOpenConnect, tourIsOpen, withConnectStep, type TourStep } from '../lib/blackboxTour';
-  import { techCards } from '../lib/blackboxStatus';
+  import { connectStepFromCards, firstAccessCard, fullStepsFor, markConnectSeen, markTourSeen, withConnectStep, type TourStep } from '../lib/blackboxTour';
+  import { stripParts, techCards } from '../lib/blackboxStatus';
+  import { areaCards, headlineOf, type StatusArea } from '../lib/blackboxAreas';
+  import { fetchDrives } from '../lib/blackboxDrives';
+  import type { DisksView } from '../lib/blackboxDisks';
+  import { visiblePoll } from '../lib/visibility';
+  import { driveLetterOf, readDrive, withDriveFacts, type DriveRead } from '../lib/blackboxDriveFacts';
+  import { recorderHandoff } from '../lib/blackboxStatusHandoff.svelte';
+  import { screenFor, type SessionState } from '../lib/blackboxDetail';
+  import { BBA_TEXT as A } from '../lib/copy/blackboxAreasCopy';
+  import { SQLC_TEXT } from '../lib/copy/blackboxSqlCopy';
   import { nextLineFor } from '../lib/blackboxHeadline';
   import { TOUR_TEXT as TT } from '../lib/copy/blackboxTourCopy';
   import { chartsTour, startFullTour, tourRequest } from '../lib/blackboxTourRun.svelte';
@@ -46,18 +58,33 @@
   // On this PC the actions go through the elevated helper; for another server Unravis shows steps and does nothing there.
   let { onClose }: { onClose: () => void } = $props();
 
+  type RecorderTool = 'key' | 'read-key' | 'case' | 'diagnostics' | 'host' | 'sql' | 'update' | 'check' | 'services';
   type View =
     | { kind: 'list' }
     | { kind: 'add'; location: string; name: string }
     | { kind: 'status'; id: string }
+    | { kind: 'tool'; id: string; tool: RecorderTool }
     | { kind: 'remove'; id: string }
     | { kind: 'apply'; id: string }
-    | { kind: 'snapshot'; id: string; answer: SnapshotAnswer };
+    | { kind: 'snapshot'; id: string; answer: SnapshotAnswer; fromStatus: boolean };
 
   let list = $state<BlackboxList | null>(null);
   let loading = $state(true);
   let loadError = $state('');
   let view = $state<View>({ kind: 'list' });
+  let statusArea = $state<StatusArea | null>(null);
+  let localStatus = $state<SessionState>({});
+  let savedRedis = $state('');
+  let expandedRecorder = $state<string | null>(null);
+  let editFor = $state<string | null>(null);
+  let feedbackFor = $state<string | null>(null);
+  let popupOpener: HTMLElement | null = null;
+  const when = (iso: string) => shownTime(iso, timeZone.zone);
+  const shortReading = (iso?: string) => formatTime(iso, { zone: timeZone.zone, precision: 'minute', suffix: false, fallback: '' }).replace(/ (?=\d{2}:\d{2}$)/, ', ');
+  // The Time zone card names the zone the way the approved screen does (Windows style name) when the zone is one of its choices.
+  const zoneName = (): string => DETAIL.zones.find(([zone]) => zone === timeZone.zone)?.[1].replace(/ \(.*\)$/, '') ?? timeZone.short;
+  const zoneLabel = (): string => DETAIL.zones.find(([zone]) => zone === timeZone.zone)?.[1] ?? timeZone.named();
+  const cardsFor = (item: BlackboxItem) => areaCards(item, thisPc, shortReading, zoneName(), item.thisPc ? localStatus : undefined, item.thisPc ? disks : undefined);
   // The Place pop-up opens over whatever the drawer shows, so closing it leaves the drawer where it was (OD-9: the drawer wizard is gone).
   let placeOpen = $state(false);
   // The charts pop-up, for one Blackbox. It opens over the drawer and closing it leaves the drawer as it was.
@@ -73,9 +100,6 @@
   // "Change" on a database card of a Blackbox on this PC: the SQL or Redis step of the wizard, with today's values (BBFLOW-13).
   let changeDb = $state<'sql' | 'redis' | null>(null);
   // "Change the whole connection" (BBCK-11): which database's full form is open, and the button to give focus back to.
-  let wholeKind = $state<WholeKind | null>(null);
-  let wholeFailed = $state(false);
-  let wholeOpener: HTMLElement | undefined;
   let changeOpener: HTMLElement | undefined;
 
   // ---- The full tour (8 steps). The launcher buttons ask through blackboxTourRun; this panel owns the layers, so it opens what each step needs and runs the shared Tour. ----
@@ -108,24 +132,16 @@
     untrack(() => {
       const statusId = view.kind === 'status' ? view.id : null;
       const base = { statusId, openedPanel: tourRequest.openedPanel };
-      const only = tourRequest.connectOnly ? connectStepOf(statusItem()) : null;
+      const requested = statusItem() ?? items.find((i) => i.id === expandedRecorder) ?? null;
+      const only = tourRequest.connectOnly ? connectStepOf(requested) : null;
       tourRequest.connectOnly = false;
-      if (only) { beginTour([only], { ...base, item: statusItem(), charts: false, connect: true }, tourRequest.launcher); return; }
+      if (only) { beginTour([only], { ...base, item: requested, charts: false, connect: true }, tourRequest.launcher); return; }
       const connect = connectStepOf(tourPick.item);
       beginTour(withConnectStep(fullStepsFor(tourPick.charts), connect !== null, connect ?? undefined), { ...tourPick, ...base, connect: connect !== null }, tourRequest.launcher);
     });
   });
   // A request nobody picked up (the list never loaded) must not start a tour the next time the panel opens.
   $effect(() => () => { tourRequest.pending = false; tourRequest.connectOnly = false; });
-  // First visit: opening a server's status pop-up shows the one Connect step once per server and recording start. Not over another tour or dialog.
-  function maybeStartConnect(id: string) {
-    if (fullSteps || tourIsOpen() || chartsFor || placeOpen || redisOpen || mongoOpen) return;
-    const item = statusItem();
-    const first = item?.facts?.firstSample;
-    const step = connectStepOf(item);
-    if (!item || item.id !== id || !first || !step || !shouldOpenConnect(item.id, first)) return;
-    beginTour([step], { item, charts: false, statusId: id, openedPanel: false, connect: true }, null);
-  }
   // Puts the layer a step needs in place. Layers are not stacked: the status pop-up and the charts are closed again when a step needs a layer below them.
   async function fullPrepare(step: TourStep) {
     const item = fullRun?.item ?? null;
@@ -133,6 +149,11 @@
     if (!wantCharts && chartsFor) { chartsFor = null; await tick(); }
     if (step.layer === 'status') {
       if (item && !(view.kind === 'status' && view.id === item.id)) await show({ kind: 'status', id: item.id });
+      if (item) {
+        const card = firstAccessCard(techCards(item, thisPc, when));
+        statusArea = step.id === 'connect-access' && (card?.id === 'redis' || card?.id === 'mongo') ? card.id : null;
+        await tick();
+      }
     } else if (!wantCharts) {
       if (view.kind !== 'list') await show({ kind: 'list' });
     } else if (item && fullRun?.charts) {
@@ -158,21 +179,18 @@
     }
     if (run?.openedPanel) onClose();
   }
-  const fullFocus = () => document.querySelector<HTMLElement>(view.kind === 'status' ? '.bbs-tutorial button' : '[data-tour="tutorial-panel"]');
+  const fullFocus = () => document.querySelector<HTMLElement>(view.kind === 'status' ? '#hl' : '[data-tour="tutorial-panel"]');
   let scanning = $state(false);
   let scanNote = $state('');
   let working = $state('');
   let actionNote = $state('');
   let actionError = $state('');
-  let stopAsk = $state(false);
   // True when the last failure means this page lost Unravis (it restarted or the tab is stale): a reload is the next step.
   let reloadHint = $state(false);
   let checkedAt = $state('');
-  let keepBtn = $state<HTMLButtonElement>();
   let keyInput = $state<HTMLInputElement>();
   let showNewKey = $state(false);
   let newKey = $state('');
-  let keyOpen = $state(false);
   let applySettings = $state<Settings>(defaultSettings());
   let applyLogs = $state('');
   // The settings as the service runs them now, to show what Apply would change (UX-16).
@@ -189,7 +207,7 @@
   // Status, Remove, Apply and Snapshot open in a pop-up over the list (BL-131), with the same shell as Place.
   let pop = $state<WizardDialog>();
   let removeBusy = $state(false);
-  const popView = $derived(view.kind === 'status' || view.kind === 'remove' || view.kind === 'apply' || view.kind === 'snapshot');
+  const popView = $derived(view.kind === 'tool' || view.kind === 'remove' || view.kind === 'apply' || view.kind === 'snapshot');
   const popLabels = {
     close: T.popCloseLabel,
     leaveTitle: T.popLeaveTitle,
@@ -199,8 +217,31 @@
     busyNote: T.popBusy
   };
 
-  const items = $derived(list?.items ?? []);
   const thisPc = $derived<ThisPc>(list?.thisPc ?? { available: false, scanned: false, installed: false, running: false, listed: false });
+  // The recorder's status can come without its free-space reading; this app reads the recordings drive itself and fills the gap (see blackboxDriveFacts).
+  let driveRead = $state<DriveRead>();
+  // Which drives are watched (FID-22): read when this PC has a Blackbox, and again every 15 s while a status screen is open (the recorder itself reads once a minute).
+  let disks = $state<DisksView | null>(null);
+  async function readDisks(): Promise<void> {
+    if (!thisPc.installed) { disks = null; return; }
+    try { disks = await blackboxApi.disks(); } catch { /* keep the last reading; the card falls back to today's one-drive card when there is none */ }
+  }
+  $effect(() => {
+    if (!thisPc.installed) { disks = null; return; }
+    void untrack(readDisks);
+    if (view.kind !== 'status') return;
+    return visiblePoll(readDisks, 15000);
+  });
+  const folderOf = (item: BlackboxItem) => thisPc.settings?.folder ?? (item.kind === 'url' ? '' : item.location);
+  const missingFree = $derived((list?.items ?? []).find((item) => item.thisPc && item.facts && item.facts.freePercent == null));
+  $effect(() => {
+    const letter = missingFree ? driveLetterOf(folderOf(missingFree)) : '';
+    if (!letter) return;
+    const abort = new AbortController();
+    void fetchDrives(abort.signal).then((answer) => { if (!abort.signal.aborted) driveRead = readDrive(answer.drives, letter); }).catch(() => {});
+    return () => abort.abort();
+  });
+  const items = $derived(withDriveFacts(list?.items ?? [], driveRead, folderOf));
   // Why Apply is off, in words beside the button (RV-UI-11). Null when it is on.
   const applyBlocked = $derived(applyWait({ working: !!working, hasSettings: !!thisPc.settings, readingSettings: loading || scanning, installed: thisPc.installed }));
   const applyWhy = $derived(applyBlocked === 'busy' ? T.applyWaitBusy : applyBlocked === 'loading' ? T.applyWaitLoading : applyBlocked === 'unreadable' ? T.applyUnreadable : applyBlocked === 'unavailable' ? T.applyWaitNotInstalled : '');
@@ -209,15 +250,26 @@
     const id = view.id;
     return items.find((i) => i.id === id) ?? null;
   });
+  const editItem = $derived(current ?? items.find((i) => i.id === editFor));
+  const activeCards = $derived(current && view.kind === 'status' ? cardsFor(current) : []);
 
   // The Redis popup never reopens by itself: it closes whenever its mount condition is false.
-  $effect(() => { if (!(current?.thisPc && thisPc.installed)) redisOpen = false; });
   // The same for the Mongo popup.
-  $effect(() => { if (!(current?.thisPc && thisPc.installed)) mongoOpen = false; });
-  $effect(() => { if (!(current?.thisPc && thisPc.installed && thisPc.settings)) changeDb = null; });
-  $effect(() => { if (!(current?.thisPc && thisPc.installed)) wholeKind = null; });
 
-  onMount(() => { void load(); });
+  $effect(() => { if (!(editItem?.thisPc && thisPc.installed)) redisOpen = false; });
+  $effect(() => { if (!(editItem?.thisPc && thisPc.installed)) mongoOpen = false; });
+
+  onMount(() => {
+    void load().then(() => {
+      const request = recorderHandoff.savedRedis;
+      recorderHandoff.savedRedis = '';
+      const local = items.find((item) => item.thisPc);
+      if (request && local && thisPc.installed) {
+        void show({ kind: 'status', id: local.id });
+        savedRedis = request;
+      }
+    });
+  });
 
   /** The words for a failure. It also notes whether the cure is to reload the page. */
   function failed(error: unknown): string {
@@ -226,6 +278,11 @@
   }
   const reload = () => { try { window.location.reload(); } catch { /* nothing more to do here */ } };
 
+  /** What the status screens call after a change or a Check again: the list, then which drives are watched. */
+  async function refreshAll(): Promise<void> {
+    await load();
+    await readDisks();
+  }
   async function load(keepView = true) {
     loading = true;
     loadError = '';
@@ -244,30 +301,33 @@
    * heading (or the drawer title on the list), so a keyboard or screen reader user lands on what changed. Opening a status
    * from the list also looks at the list again, in case another tab changed it.
    */
-  async function show(next: View) {
+  async function show(next: View, openerOverride?: HTMLElement) {
     const fromList = view.kind === 'list' || view.kind === 'add';
-    const wasPop = popView;
+    const wasPop = popView || view.kind === 'status';
     // Leaving the pop-up from any of its screens goes back to the row it was opened from (D-C-22).
     const leavingStatus = view.kind !== 'list' && view.kind !== 'add' ? view.id : '';
+    if (fromList && next.kind !== 'list' && next.kind !== 'add') {
+      popupOpener = openerOverride ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+    }
     view = next;
+    statusArea = null;
+    savedRedis = '';
+    editFor = null;
     redisOpen = false;
     mongoOpen = false;
     changeDb = null;
-    wholeKind = null;
     pathNote = '';
     actionNote = '';
     actionError = '';
-    keyOpen = false;
-    stopAsk = false;
     reloadHint = false;
     showNewKey = false;
     newKey = '';
     await tick();
     // The drawer behind the pop-up keeps its scroll, so closing the pop-up lands back on the row that opened it.
-    if (!popView && !wasPop) drawerEl?.scrollTo?.({ top: 0 });
+    if (!popView && next.kind !== 'status' && !wasPop) drawerEl?.scrollTo?.({ top: 0 });
     // A screen inside the pop-up: the pop-up puts focus on its own title (or first field) and scrolls itself to the top.
     // Opening it does that by itself; moving between its screens asks for it here.
-    if (popView) {
+    if (popView || next.kind === 'status') {
       if (wasPop) pop?.focusStep();
       if (fromList && next.kind === 'status') void refreshOpened(next.id);
       return;
@@ -276,7 +336,9 @@
     const row = next.kind === 'list' && leavingStatus
       ? Array.from(body?.querySelectorAll<HTMLElement>('[data-open-for]') ?? []).find((el) => el.dataset.openFor === leavingStatus)
       : undefined;
-    const target = row ?? body?.querySelector<HTMLElement>('h3[tabindex="-1"]') ?? drawerEl?.querySelector<HTMLElement>('h2');
+    const opener = leavingStatus && popupOpener?.isConnected ? popupOpener : null;
+    popupOpener = null;
+    const target = opener ?? row ?? body?.querySelector<HTMLElement>('h3[tabindex="-1"]') ?? drawerEl?.querySelector<HTMLElement>('h2');
     target?.focus({ preventScroll: true });
   }
   /** Closing the pop-up goes back to the list, read again, since a remove or an apply may have changed it. */
@@ -292,8 +354,6 @@
       scanNote = T.goneFromList;
       return;
     }
-    await tick();
-    maybeStartConnect(id);
   }
   async function scan() {
     if (scanning) return;
@@ -317,6 +377,15 @@
     if (!list) return;
     list = { ...list, items: list.items.map((i) => (i.id === updated.id ? updated : i)) };
   }
+  function updateScan(found: ThisPc) {
+    if (!list) return;
+    const { updateAvailable, recorderVersion, programVersion } = list.thisPc;
+    list = { ...list, thisPc: { ...found, updateAvailable, recorderVersion, programVersion } };
+  }
+  function focusConnections(item: BlackboxItem) {
+    const root = Array.from(body?.querySelectorAll<HTMLElement>('[data-connections]') ?? []).find((el) => el.dataset.connections === item.id);
+    root?.querySelector<HTMLElement>('[data-check-all]')?.focus();
+  }
 
   /** Runs one action on this PC or on a saved place, keeps its words, and refreshes the list. */
   async function act(doing: string, run: () => Promise<string>) {
@@ -334,37 +403,46 @@
     await load();
   }
   /** A fix button or "Set it up" of the Check box, this PC with its recorder: that database's own form opens on top of the status pop-up. */
-  function editThisPc(kind: CheckKind, opener: HTMLElement): void {
+  function editThisPc(item: BlackboxItem, kind: CheckKind, opener: HTMLElement): void {
+    editFor = item.id;
     if (kind === 'sql') { changeOpener = opener; changeFix = true; changeDb = 'sql'; }
     else if (kind === 'redis') { redisOpener = opener; redisFix = true; redisOpen = true; }
     else { mongoOpener = opener; mongoFix = true; mongoOpen = true; }
   }
-  const check = (item: BlackboxItem) => act(T.checking, async () => { replaceItem(await blackboxApi.check(item.id)); return ''; });
-  const start = () => act(T.workingStart, async () => { await blackboxApi.start(); return T.started; });
+  function openRecorderEditor(item: BlackboxItem, kind: CheckKind, opener: HTMLElement, change: boolean) {
+    editFor = item.id;
+    feedbackFor = item.id;
+    if (kind === 'sql' || change && kind === 'redis') {
+      changeOpener = opener; changeFix = false; changeDb = kind;
+    } else if (kind === 'redis') {
+      redisOpener = opener; redisFix = false; redisOpen = true;
+    } else {
+      mongoOpener = opener; mongoFix = false; mongoOpen = true;
+    }
+  }
+  const check = (item: BlackboxItem) => {
+    feedbackFor = item.id;
+    return act(T.checking, async () => { replaceItem(await blackboxApi.check(item.id)); return ''; });
+  };
   const update = () => act(T.workingUpdate, async () => {
     const done = await blackboxApi.updateThisPc();
     return !done.updated ? T.updateCurrent : done.restarted ? T.updatedRestarted : T.updatedStopped;
   });
-  const stop = () => { stopAsk = false; return act(T.workingStop, async () => { await blackboxApi.stop(); return T.stopped; }); };
-  async function openKey() {
-    keyOpen = !keyOpen;
-    if (!keyOpen) return;
-    await tick();
-    keyInput?.focus();
+  async function openTool(item: BlackboxItem, tool: RecorderTool) {
+    await show({ kind: 'tool', id: item.id, tool });
+    if (tool === 'key') keyInput?.focus();
+    if (tool === 'check') void check(item);
   }
-  async function askStop() {
-    stopAsk = true;
-    await tick();
-    keepBtn?.focus();
-  }
-  async function snapshot(item: BlackboxItem) {
+  async function snapshot(item: BlackboxItem, opener: HTMLElement) {
     if (working) return;
+    const fromStatus = view.kind === 'status';
+    feedbackFor = item.id;
     working = T.workingSnapshot;
     actionNote = '';
     actionError = '';
     try {
       const answer = await blackboxApi.snapshot();
-      show({ kind: 'snapshot', id: item.id, answer });
+      await show({ kind: 'snapshot', id: item.id, answer, fromStatus }, opener);
     } catch (error) {
       actionError = failed(error);
     } finally {
@@ -384,7 +462,6 @@
     try {
       replaceItem(await blackboxApi.setKey(item.id, newKey));
       newKey = '';
-      keyOpen = false;
       actionNote = T.keySaved;
     } catch (error) {
       actionError = failed(error);
@@ -421,7 +498,8 @@
     try {
       const answer = await blackboxApi.apply(JSON.parse(JSON.stringify(applySettings)) as Settings);
       await load();
-      show({ kind: 'status', id: item.id });
+      await show({ kind: 'list' });
+      feedbackFor = item.id;
       // BL-139: the recorder applied, but the SQL service's settings lock did not land.
       actionNote = (answer.restarted ? T.applied : T.appliedNoRestart) + (answer.sqlWarning ? ' ' + answer.sqlWarning : '');
     } catch (error) {
@@ -431,30 +509,93 @@
     }
   }
 
-  // The time of the last look and the reassurance for another server, as one quiet line (BLACKBOX-09).
-  const footnote = (item: BlackboxItem) => [checkedAt ? T.checkedFootnote(checkedAt) : '', item.thisPc ? '' : T.statusReadOnly].filter(Boolean).join(' ');
-  const kindWord = (item: BlackboxItem) => (item.kind === 'url' ? T.kindUrl : item.kind === 'share' ? T.kindShare : T.kindFolder);
-  const intervalFor = (f: NonNullable<BlackboxItem['facts']>) => intervalWords(f.intervalSeconds, f.effectiveIntervalSeconds);
-  // How old the last sample is, then the exact time: "2 minutes ago (2026-11-17 09:05 UTC)".
-  const sampleLine = (item: BlackboxItem) => {
-    const at = item.facts?.lastSample;
-    const age = ageWords(at);
-    return age ? age + ' (' + shownTime(at, timeZone.zone) + ')' : shownTime(at, timeZone.zone);
-  };
   // A this-PC address with a refused or missing key can be repaired here. Another server's can always be.
   const canChangeKey = (item: BlackboxItem) => item.kind === 'url' && (!item.thisPc || !item.hasKey || item.state.reason === 'key');
-  const keyLine = (item: BlackboxItem) => {
-    if (item.kind !== 'url') return T.readKeyNone;
-    return (item.hasKey ? T.readKeySaved : T.readKeyMissing) + ' ' + (item.thisPc ? T.readKeyNoteThisPc : T.readKeyNote);
-  };
 </script>
+
+{#snippet feedback()}
+  {#if working}<p class="bb-note" role="status">{working}</p>{/if}
+  {#if actionNote}<p class="bb-ok" role="status">{actionNote}</p>{/if}
+  {#if actionError}<div class="inline-error" role="alert">{actionError}</div>{/if}
+  {#if actionError && reloadHint}<button type="button" class="secondary-button" onclick={reload}>{T.reload}</button>{/if}
+  {#if loadError && view.kind !== 'list'}
+    <div class="inline-error" role="alert" data-status-load-error>{T.loadFailed} {loadError}</div>
+    <div class="bb-actions"><button type="button" class="secondary-button" onclick={() => load()}>{T.retry}</button></div>
+  {/if}
+{/snippet}
+
+{#snippet more(item: BlackboxItem)}
+  {@const legacyCards = techCards(item, thisPc, when)}
+  {@const sites = legacyCards.find((c) => c.id === 'sites')}
+  {@const recording = stripParts(item, item.facts?.firstSample ? when(item.facts.firstSample) : '')}
+  <div class="bb-block bb-more-body">
+    <RecorderFacts {item} {checkedAt} />
+    <p class="bb-note bb-next">{nextLineFor(item.state, item.thisPc, item.kind, legacyCards)}</p>
+    <WhyLine thisPc={item.thisPc} surface="status" />
+    <ConnectionLegend />
+    <ConnectionChips {item} {thisPc} onOpen={() => focusConnections(item)} />
+    <ConnectionsSection {item} {thisPc} onEditThisPc={(kind, opener) => editThisPc(item, kind, opener)} />
+    {#each legacyCards as card (card.id)}
+      {#if card.id === 'sql' || card.id === 'redis' || card.id === 'mongo'}
+        {@const kind = card.id}
+        <div class="bb-block" data-legacy-card={kind}>
+          <p><strong>{card.title}</strong> <span class="bbs-word">{card.word}</span></p>
+          {#if card.sub}<p class="bb-note">{card.sub}</p>{/if}
+          <p class="bb-note">{card.note}</p>
+          {#if card.action && item.thisPc}
+            <button type="button" class="secondary-button" data-card-action={kind}
+              onclick={(event) => openRecorderEditor(item, kind, event.currentTarget, false)}>{card.action.label}</button>
+          {/if}
+          {#if card.change && item.thisPc}
+            <button type="button" class="quiet-button" data-card-change={kind} aria-label={BBY_TEXT.change + ' ' + card.title}
+              onclick={(event) => openRecorderEditor(item, kind, event.currentTarget, true)}>{BBY_TEXT.change}</button>
+          {/if}
+          {#if card.help}<CardHelp db={card.help} scripts={list?.helpScripts} />{/if}
+        </div>
+      {/if}
+    {/each}
+    {#if recording.length}<p class="bb-note">{recording.join(' · ')}</p>{/if}
+    {#if sites}<p class="bb-note"><strong>{sites.title}</strong> {sites.note}</p>{/if}
+    {#if item.thisPc && item.state.state !== 'not-placed'}<p class="bb-note">{T.adminNote}</p>
+    {:else if !item.thisPc && item.state.state !== 'not-found' && item.state.state !== 'not-placed'}<p class="bb-note">{T.anotherServer}</p>{/if}
+    <div class="bb-actions">
+      {#if item.thisPc && item.state.state === 'not-placed'}
+        <button type="button" class="primary-button" data-recorder-tool="place" disabled={!!working} onclick={() => { placeOpen = true; }}>{T.place}</button>
+      {:else if item.thisPc}
+        <button type="button" class="secondary-button" data-recorder-tool="apply" disabled={applyBlocked !== null} aria-describedby={applyWhy ? 'bb-row-apply-why' : undefined} onclick={() => openApply(item)}>{T.apply}</button>
+        <button type="button" class="secondary-button" data-recorder-tool="snapshot" disabled={!!working} onclick={(e) => snapshot(item, e.currentTarget)}>{T.snapshot}</button>
+        <button type="button" class="quiet-button" data-recorder-tool="check-local" disabled={!!working} onclick={() => check(item)}>{T.check}</button>
+        {#if thisPc.installed && thisPc.updateAvailable}<button type="button" class="secondary-button" data-recorder-tool="update" disabled={!!working} onclick={() => openTool(item, 'update')}>{T.updateButton}</button>{/if}
+        {#if thisPc.installed}<button type="button" class="secondary-button" data-recorder-tool="sql" onclick={() => openTool(item, 'sql')}>{SQLC_TEXT.heading}</button>{/if}
+      {:else}
+        <button type="button" class="primary-button" data-recorder-tool="check" disabled={!!working} onclick={() => openTool(item, 'check')}>{T.check}</button>
+        <button type="button" class="secondary-button" data-recorder-tool="services" onclick={() => openTool(item, 'services')}>{T.servicesTitle}</button>
+      {/if}
+      {#if canChangeKey(item)}<button type="button" class="secondary-button" data-recorder-tool="key" disabled={!!working} onclick={() => openTool(item, 'key')}>{T.changeKey}</button>{/if}
+      {#if item.thisPc && item.kind === 'url' && item.hasKey}<button type="button" class="secondary-button" data-recorder-tool="read-key" onclick={() => openTool(item, 'read-key')}>{T.keyTitle}</button>{/if}
+      <button type="button" class="secondary-button" data-recorder-tool="remove" disabled={!!working} onclick={() => show({ kind: 'remove', id: item.id })}>{item.thisPc && item.state.state !== 'not-placed' ? T.remove : T.removeForget}</button>
+      <button type="button" class="secondary-button" data-recorder-tool="case" onclick={() => openTool(item, 'case')}>{T.caseUseTitle}</button>
+      {#if item.facts}
+        {#if item.facts.lastSample}<button type="button" class="secondary-button" data-recorder-tool="charts" aria-describedby="bb-charts-hint" onclick={() => { chartsFor = item; }}>{BBC_TEXT.open}</button>{/if}
+        <button type="button" class="secondary-button" data-recorder-tool="host" onclick={() => openTool(item, 'host')}>{T.hostTitle}</button>
+      {/if}
+      {#if item.state.state !== 'not-found' && item.state.state !== 'not-placed' && item.state.state !== 'unreachable'}
+        <button type="button" class="secondary-button" data-recorder-tool="diagnostics" onclick={() => openTool(item, 'diagnostics')}>{T.diagTitle}</button>
+      {/if}
+      <button type="button" class="secondary-button" data-recorder-tool="tutorial" title={TT.startHint} onclick={(e) => startFullTour(e.currentTarget, connectStepOf(item) !== null)}>{TT.start}</button>
+    </div>
+    {#if item.facts?.lastSample}<p class="bb-note" id="bb-charts-hint">{BBC_TEXT.openHint}</p>{/if}
+    {#if item.thisPc && applyWhy && item.state.state !== 'not-placed'}<p class="bb-note bb-reason" id="bb-row-apply-why">{applyWhy}</p>{/if}
+    {#if feedbackFor === item.id && view.kind === 'list'}{@render feedback()}{/if}
+  </div>
+{/snippet}
 
 <Drawer class="glossary-drawer blackbox-drawer" focusOnOpen bind:element={drawerEl} title={T.title} titleId="blackbox-title" intro={T.intro} closeLabel={T.close} {onClose}>
   <div class="bb-body" bind:this={body}>
     {#if view.kind === 'add'}
       {#key view.location + view.name}
         <AddBlackbox initialLocation={view.kind === 'add' ? view.location : ''} initialName={view.kind === 'add' ? view.name : ''}
-          onAdded={async (item) => { await load(); show({ kind: 'status', id: item.id }); actionNote = T.addFound(item.name); }}
+          onAdded={async (item) => { await load(); show({ kind: 'status', id: item.id }); feedbackFor = item.id; actionNote = T.addFound(item.name); }}
           onOpen={(item) => show({ kind: 'status', id: item.id })}
           onCancel={() => show({ kind: 'list' })} />
       {/key}
@@ -498,31 +639,34 @@
           <p>{T.emptyText}</p>
         </section>
       {:else}
-        <ConnectionLegend />
         <ul class="bb-list" aria-label={T.title}>
           {#each items as item (item.id)}
+            {@const last = shortReading(item.facts?.lastSample)}
             <li class="bb-row" data-tour={item.id === tourPick.item?.id ? 'server-card' : undefined}>
-              <div class="bb-row-head">
-                <strong>{item.name}</strong>
-                <Sticker info={item.state} />
-                {#if item.thisPc}<span class="bb-chip">{T.rowThisPc}</span>{/if}
-              </div>
-              <p class="bb-note">{kindWord(item)}: {item.location}</p>
-              {#if item.facts}
-                <p class="bb-note">{T.lastSample}: {sampleLine(item)}</p>
-                <p class="bb-note">{intervalFor(item.facts)}{#if item.facts.freePercent != null}. {T.diskFree}: {wholePercent(item.facts.freePercent)}{/if}</p>
-              {:else}
-                <p class="bb-note">{T.noRecordingYet}</p>
-              {/if}
-              <ConnectionChips {item} {thisPc} onOpen={() => show({ kind: 'status', id: item.id })} />
-              <div class="bb-actions"><button type="button" class="secondary-button" data-open-for={item.id} onclick={() => show({ kind: 'status', id: item.id })} aria-label={T.openStatus + ': ' + item.name}>{T.openStatus}</button></div>
+              <StatusRow {item} {last} cards={cardsFor(item)} onOpen={() => show({ kind: 'status', id: item.id })} />
+              <details class="bb-more" open={expandedRecorder === item.id} ontoggle={(e) => {
+                if (e.currentTarget.open) expandedRecorder = item.id;
+                else if (expandedRecorder === item.id) expandedRecorder = null;
+              }}>
+                <summary>{A.more}</summary>
+                {#if expandedRecorder === item.id}{@render more(item)}{/if}
+              </details>
             </li>
           {/each}
         </ul>
       {/if}
     {/if}
 
-    <!-- Status, Remove, Apply and Snapshot (BL-131): a pop-up over the list, in the Place pop-up's shell. Closing it goes back to the list. -->
+    {#if view.kind === 'status' && current}
+      {#key current.id}
+        <StatusDialog item={current} cards={activeCards} headline={headlineOf(activeCards, current, shortReading(current.facts?.lastSample))}
+          initial={savedRedis ? screenFor('redis', 'whole', 'db-change') : statusArea ? screenFor(statusArea) : undefined} {savedRedis} pc={thisPc} helpScripts={list?.helpScripts}
+          zone={zoneLabel()} when={shortReading} onClose={closePop} onRefresh={refreshAll} onItem={replaceItem} onPc={updateScan}
+          session={current.thisPc ? localStatus : {}} disks={current.thisPc ? disks : null} onDisks={readDisks} />
+      {/key}
+    {/if}
+
+    <!-- Drawer tools use their existing popup shell. -->
     <WizardDialog
       bind:this={pop}
       open={popView && current !== null}
@@ -542,7 +686,7 @@
       {/snippet}
       {#snippet body()}
             {#if view.kind === 'remove' && current}
-          <RemoveBlackbox item={current} {thisPc} onBusy={(b) => { removeBusy = b; }} onChanged={async () => { await load(); show({ kind: 'list' }); }} onCancel={() => show({ kind: 'status', id: current.id })} />
+          <RemoveBlackbox item={current} {thisPc} onBusy={(b) => { removeBusy = b; }} onChanged={async () => { await load(); show({ kind: 'list' }); }} onCancel={() => show({ kind: 'list' })} />
 
         {:else if view.kind === 'snapshot'}
           <section class="bb-block" aria-label={T.snapshotTitle(current?.name ?? '')}>
@@ -555,7 +699,12 @@
             <p class="bb-note">{T.snapshotRecordings(view.answer.recordings)}</p>
             <p class="bb-note">{T.snapshotLogs(view.answer.logs)}</p>
             <p class="bb-note">{T.snapshotNot}</p>
-            <div class="bb-actions"><button type="button" class="primary-button" onclick={() => show({ kind: 'status', id: view.kind === 'snapshot' ? view.id : '' })}>{T.done}</button></div>
+            <div class="bb-actions"><button type="button" class="primary-button" onclick={() => {
+              if (view.kind === 'snapshot' && view.fromStatus) {
+                void show({ kind: 'status', id: view.id });
+                statusArea = 'recorder';
+              } else void show({ kind: 'list' });
+            }}>{T.done}</button></div>
           </section>
 
         {:else if view.kind === 'apply' && current}
@@ -578,99 +727,16 @@
             <p class="bb-note">{T.adminNote}</p>
             <div class="bb-actions">
               <button type="button" class="primary-button" disabled={applyBlocked !== null} aria-describedby={applyWhy ? 'bb-apply-why' : undefined} onclick={() => apply(current)}>{T.apply}</button>
-              <button type="button" class="secondary-button" disabled={!!working} onclick={() => show({ kind: 'status', id: current.id })}>{T.cancel}</button>
+              <button type="button" class="secondary-button" disabled={!!working} onclick={() => show({ kind: 'list' })}>{T.cancel}</button>
               {#if applyWhy && !(applyBlocked === 'unreadable' && applyProblem)}<span class="bb-reason" id="bb-apply-why">{applyWhy}</span>{/if}
             </div>
           </section>
 
-        {:else if view.kind === 'status' && current}
+        {:else if view.kind === 'tool' && current}
           {@const item = current}
-          <section class="bb-block" aria-labelledby="bb-pop-title">
-            <p class="bb-ready"><strong>{item.state.readiness}</strong>{#if item.state.state === 'unreachable' || item.state.state === 'not-found'}<span class="bb-ready-why">{T.failHeadline}</span>{/if}</p>
-            <p>{item.state.detail}</p>
-            <p class="bb-next">{nextLineFor(item.state, item.thisPc, item.kind, techCards(item, thisPc, (iso) => shownTime(iso, timeZone.zone)))}</p>
-            {#if footnote(item)}<p class="bb-note bb-foot">{footnote(item)}</p>{/if}
-            <!-- Why you see this: right under the headline, before the sections it explains (as in the approved prototype). -->
-            <WhyLine thisPc={item.thisPc} surface="status" />
-            <ConnectionsSection {item} {thisPc} onEditThisPc={editThisPc} />
-            <dl class="bb-facts">
-              <div><dt>{T.rowReachedBy}</dt><dd>{kindWord(item)}: {item.location}</dd></div>
-              {#if item.facts}
-                <div><dt>{T.lastSample}</dt><dd>{sampleLine(item)}</dd></div>
-                <div><dt>{T.samplesEvery}</dt><dd>{intervalFor(item.facts)}</dd></div>
-                <div><dt>{T.recorded}</dt><dd>{T.filesAndSamples(item.facts.files, item.facts.samples)}</dd></div>
-                <div><dt>{T.gaps}</dt><dd>{T.gapsText(item.facts.gaps, item.facts.unread ?? 0, item.facts.longestGapSeconds ?? 0)}</dd></div>
-                {#if item.facts.freePercent != null}<div><dt>{T.diskFree}</dt><dd>{wholePercent(item.facts.freePercent)}</dd></div>{/if}
-                {#if item.facts.update}<div><dt>{T.updates}</dt><dd>{T.updateLine(item.facts.update)}</dd></div>{/if}
-                <div><dt>{T.host}</dt><dd>{item.facts.host}{#if item.facts.version}, {T.version} {item.facts.version}{/if}</dd></div>
-              {:else}
-                <div><dt>{T.lastSample}</dt><dd>{T.noRecordingYet}</dd></div>
-              {/if}
-            </dl>
-            {#if item.facts && item.facts.gaps > 0}<p class="bb-note" data-gaps-help>{T.gapsHelp}</p>{/if}
-            {#if item.facts && (item.facts.unread ?? 0) > 0}<p class="bb-note" data-unread-help>{T.unreadHelp}</p>{/if}
-            {#if item.facts && item.facts.effectiveIntervalSeconds && item.facts.effectiveIntervalSeconds !== item.facts.intervalSeconds}<p class="bb-note">{T.intervalHelp}</p>{/if}
-            <p class="bb-note">{keyLine(item)}</p>
-            <StatusCards {item} {thisPc} onRedis={(el) => { redisOpener = el; redisFix = false; redisOpen = true; }} onMongo={(el) => { mongoOpener = el; mongoFix = false; mongoOpen = true; }} onChange={(db, el) => { changeOpener = el; changeFix = false; changeDb = db; }} onWhole={(k, el) => { wholeOpener = el; wholeFailed = true; wholeKind = k; }} onChecked={() => void load()} onSaved={() => void load()} helpScripts={list?.helpScripts} />
-
-            <div>
-              {#if working}<p class="bb-note" role="status">{working}</p>{/if}
-              {#if actionNote}<p class="bb-ok" role="status">{actionNote}</p>{/if}
-              {#if actionError}<div class="inline-error" role="alert">{actionError}</div>{/if}
-              <!-- The look at the list after an Apply (or an add) can fail while the change itself worked: say so here too, not only on the list (RV-UI-12). -->
-              {#if loadError}<div class="inline-error" role="alert" data-status-load-error>{T.loadFailed} {loadError}</div><div class="bb-actions"><button type="button" class="secondary-button" onclick={() => load()}>{T.retry}</button></div>{/if}
-            </div>
-            {#if actionError && reloadHint}<div class="bb-actions"><button type="button" class="secondary-button" onclick={reload}>{T.reload}</button></div>{/if}
-
-            {#if item.thisPc && item.state.state === 'not-placed'}
-              <div class="bb-actions">
-                <button type="button" class="primary-button" disabled={!!working} onclick={() => { placeOpen = true; }}>{T.place}</button>
-                <button type="button" class="secondary-button" disabled={!!working} onclick={() => show({ kind: 'remove', id: item.id })}>{T.removeForget}</button>
-              </div>
-            {:else if item.thisPc}
-              <p class="bb-note">{T.adminNote}</p>
-              {#if thisPc.installed && thisPc.updateAvailable}
-                <div class="bb-confirm" role="group" aria-label={T.updateTitle}>
-                  <strong>{T.updateTitle}</strong>
-                  <p class="bb-note">{T.updateText}</p>
-                  <div class="bb-actions"><button type="button" class="primary-button" disabled={!!working} onclick={update}>{T.updateButton}</button></div>
-                </div>
-              {/if}
-              {@const controls = pcControls(item.state.state, thisPc)}
-              <div class="bb-actions">
-                {#if controls.start}<button type="button" class="primary-button" disabled={!!working} onclick={start}>{T.start}</button>{/if}
-                {#if controls.stop}<button type="button" class="secondary-button" disabled={!!working} onclick={askStop} aria-expanded={stopAsk}>{T.stop}</button>{/if}
-                {#if canChangeKey(item)}<button type="button" class="secondary-button" disabled={!!working} onclick={openKey} aria-expanded={keyOpen}>{T.changeKey}</button>{/if}
-                <button type="button" class="secondary-button" disabled={applyBlocked !== null} aria-describedby={applyWhy ? 'bb-status-apply-why' : undefined} onclick={() => openApply(item)}>{T.apply}</button>
-                <button type="button" class="secondary-button" disabled={!!working} onclick={() => snapshot(item)}>{T.snapshot}</button>
-                <button type="button" class="secondary-button" disabled={!!working} onclick={() => show({ kind: 'remove', id: item.id })}>{T.remove}</button>
-                <button type="button" class="quiet-button" disabled={!!working} onclick={() => check(item)}>{T.check}</button>
-              </div>
-              {#if applyWhy}<p class="bb-note bb-reason" id="bb-status-apply-why">{applyWhy}</p>{/if}
-              {#if stopAsk && controls.stop}
-                <div class="bb-confirm" role="group" aria-label={T.stopTitle}>
-                  <strong>{T.stopTitle}</strong>
-                  <p class="bb-note">{T.confirmStop}</p>
-                  <div class="bb-actions">
-                    <button type="button" class="secondary-button" disabled={!!working} onclick={stop}>{T.stopYes}</button>
-                    <button type="button" class="primary-button" bind:this={keepBtn} onclick={() => { stopAsk = false; }}>{T.stopKeep}</button>
-                  </div>
-                </div>
-              {/if}
-            {:else}
-              {#if item.state.state !== 'not-found' && item.state.state !== 'not-placed'}<p class="bb-note">{T.anotherServer}</p>{/if}
-              <div class="bb-actions">
-                <button type="button" class="primary-button" disabled={!!working} onclick={() => check(item)}>{T.check}</button>
-                {#if canChangeKey(item)}<button type="button" class="secondary-button" disabled={!!working} onclick={openKey} aria-expanded={keyOpen}>{T.changeKey}</button>{/if}
-                <button type="button" class="secondary-button" disabled={!!working} onclick={() => show({ kind: 'remove', id: item.id })}>{T.removeForget}</button>
-              </div>
-              <details class="bb-services">
-                <summary>{T.servicesTitle}</summary>
-                <p class="bb-note">{item.state.state === 'running-late' ? T.servicesStepsLate : T.servicesSteps}</p>
-              </details>
-            {/if}
-
-            {#if keyOpen && canChangeKey(item)}
+          <section class="bb-block">
+            {#if view.tool === 'key'}
+              <h3>{T.changeKey}</h3>
               <div class="bb-key">
                 <label class="bb-field"><span>{T.newKey}</span>
                   <input id="bb-new-key" bind:this={keyInput} type={showNewKey ? 'text' : 'password'} bind:value={newKey} autocomplete="off" spellcheck="false" aria-describedby="bb-new-key-help"
@@ -680,25 +746,35 @@
                 <p class="bb-note" id="bb-new-key-help">{T.keyFieldHelp}</p>
                 <button type="button" class="secondary-button" disabled={!!working || !newKey} onclick={() => saveKey(item)}>{T.saveKey}</button>
               </div>
-            {/if}
-
-            {#if item.thisPc && item.kind === 'url' && item.hasKey}{#key item.id}<ReadKey {item} />{/key}{/if}
-            {#key item.id}<CaseUse {item} />{/key}
-
-            {#if item.facts}
-              {#if item.facts.lastSample}<div class="bb-confirm">
-                <p class="bb-note">{BBC_TEXT.openHint}</p>
-                <div class="bb-actions"><button type="button" class="secondary-button" onclick={() => { chartsFor = item; }}>{BBC_TEXT.open}</button></div>
-              </div>{/if}
+            {:else if view.tool === 'read-key'}
+              <ReadKey {item} />
+            {:else if view.tool === 'case'}
+              <CaseUse {item} />
+            {:else if view.tool === 'host'}
               <HostCard {item} />
+            {:else if view.tool === 'diagnostics'}
+              <Diagnostics {item} />
+            {:else if view.tool === 'sql'}
+              <SqlCollect {thisPc} onSaved={() => void load()} onChecked={updateScan} />
+            {:else if view.tool === 'update'}
+              <div class="bb-confirm" role="group" aria-label={T.updateTitle}>
+                <strong>{T.updateTitle}</strong>
+                <p class="bb-note">{T.updateText}</p>
+                <div class="bb-actions"><button type="button" class="primary-button" disabled={!!working || !thisPc.updateAvailable} onclick={update}>{T.updateButton}</button></div>
+              </div>
+            {:else if view.tool === 'check'}
+              <RecorderFacts {item} {checkedAt} />
+              <button type="button" class="primary-button" disabled={!!working} onclick={() => check(item)}>{T.check}</button>
+            {:else if view.tool === 'services'}
+              <h3>{T.servicesTitle}</h3>
+              <p class="bb-note">{item.state.state === 'running-late' ? T.servicesStepsLate : T.servicesSteps}</p>
             {/if}
-            {#if item.state.state !== 'not-found' && item.state.state !== 'not-placed' && item.state.state !== 'unreachable'}{#key item.id}<Diagnostics {item} />{/key}{/if}
-            {#if item.thisPc && thisPc.installed}{#key item.id}<SqlCollect {thisPc} onSaved={() => void load()} onChecked={(found) => { if (list) list = { ...list, thisPc: { ...found, updateAvailable: list.thisPc.updateAvailable, recorderVersion: list.thisPc.recorderVersion, programVersion: list.thisPc.programVersion } }; }} />{/key}{/if}
+            {@render feedback()}
           </section>
-            {/if}
+        {/if}
       {/snippet}
       {#snippet footer()}
-        {#if view.kind === 'status'}<button type="button" class="secondary-button" disabled={!!working || removeBusy} onclick={() => pop?.requestLeave()}>{T.popClose}</button>{/if}
+        {#if view.kind === 'tool'}<button type="button" class="secondary-button" disabled={!!working} onclick={() => pop?.requestLeave()}>{T.popClose}</button>{/if}
       {/snippet}
     </WizardDialog>
 
@@ -712,30 +788,22 @@
           else await show({ kind: 'list' });
         }} />
     {/if}
-    {#if current?.thisPc && thisPc.installed}
+    {#if editItem?.thisPc && thisPc.installed}
       {#if changeDb && thisPc.settings}
-        <ChangeStep db={changeDb} found={thisPc.settings} name={current.name} open={true} fixNote={changeFix ? FIX_TEXT.changeNote : ''}
+        <ChangeStep db={changeDb} found={thisPc.settings} name={editItem.name} open={true} fixNote={changeFix ? FIX_TEXT.changeNote : ''}
           onClose={() => { changeDb = null; changeOpener?.focus(); }}
           onSaved={async (answer) => { const db = changeDb; changeDb = null; await load(); actionNote = (answer.restarted ? T.applied : T.appliedNoRestart) + (answer.sqlWarning ? ' ' + answer.sqlWarning : ''); changeOpener?.focus(); if (changeFix && db) checkSources.announceFixed(db); }} />
       {/if}
-      {#if wholeKind}
-        {#key wholeKind}
-          <WholeConnection kind={wholeKind} {thisPc} name={current.name + ' (' + T.rowThisPc + ')'} open={true} startedFailed={wholeFailed}
-            onClose={() => { wholeKind = null; wholeOpener?.focus(); }}
-            onSaved={() => load()}
-            onChange={(k) => { wholeKind = null; if (k === 'mongo') { mongoOpener = wholeOpener; mongoFix = false; mongoOpen = true; } else { changeOpener = wholeOpener; changeFix = false; changeDb = k; } }} />
-        {/key}
-      {/if}
-      <RedisConnect {thisPc} open={redisOpen} fixEdit={redisFix} serverLabel={current.name + ' (' + T.rowThisPc + ')'}
+      <RedisConnect {thisPc} open={redisOpen} fixEdit={redisFix} serverLabel={editItem.name + ' (' + T.rowThisPc + ')'}
         onClose={() => { redisOpen = false; redisOpener?.focus(); }}
         onApplied={() => { void load().then(() => checkSources.announceFixed('redis')); }}
         onChecked={(found) => { if (list) list = { ...list, thisPc: { ...found, updateAvailable: list.thisPc.updateAvailable, recorderVersion: list.thisPc.recorderVersion, programVersion: list.thisPc.programVersion } }; if (redisFix) checkSources.announceFixed('redis'); }}
-        onOpenCharts={() => { redisOpen = false; if (current) chartsFor = current; }}
+        onOpenCharts={() => { redisOpen = false; if (editItem) chartsFor = editItem; }}
         onTutorial={() => { redisOpen = false; startFullTour(redisOpener ?? null); }} />
-      <MongoConnect {thisPc} open={mongoOpen} fixEdit={mongoFix} serverLabel={current.name + ' (' + T.rowThisPc + ')'}
+      <MongoConnect {thisPc} open={mongoOpen} fixEdit={mongoFix} serverLabel={editItem.name + ' (' + T.rowThisPc + ')'}
         onClose={() => { mongoOpen = false; mongoOpener?.focus(); }}
         onChecked={(found) => { if (list) list = { ...list, thisPc: { ...found, updateAvailable: list.thisPc.updateAvailable, recorderVersion: list.thisPc.recorderVersion, programVersion: list.thisPc.programVersion } }; if (mongoFix) checkSources.announceFixed('mongo'); }}
-        onOpenCharts={() => { mongoOpen = false; if (current) chartsFor = current; }}
+        onOpenCharts={() => { mongoOpen = false; if (editItem) chartsFor = editItem; }}
         onTutorial={() => { mongoOpen = false; startFullTour(mongoOpener ?? null); }} />
     {/if}
   </div>
@@ -752,29 +820,22 @@
   .bb-block p.bb-note { font-size: 12px; }
   /* The reason a button is off, beside it (not a tooltip). */
   .bb-reason { color: var(--text-2); font-size: 12px; }
-  .bb-block p.bb-ready { font-size: 16px; font-weight: 600; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); }
-  .bb-ready-why { color: var(--bad); font-size: 13px; font-weight: 500; }
-  .bb-block p.bb-next { color: var(--text); font-size: 13px; padding-left: var(--space-3); border-left: 3px solid var(--accent); }
-  .bb-block p.bb-foot { font-size: 12px; }
   .bb-warn { color: var(--text); border-left: 3px solid var(--warn); padding-left: var(--space-2); }
   .bb-nutshell { padding: var(--space-3); font-size: 13px; line-height: 1.5; background: var(--surface-2); border-radius: var(--radius-sm); }
   .bb-label { font-weight: 600; margin-right: 4px; }
   .bb-pop-title { margin: 0; padding-right: 40px; font-size: var(--fs-6); font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
   .bb-empty { display: grid; gap: var(--space-2); padding: var(--space-4) 0; border-top: 1px solid var(--line); }
-  .bb-list { display: grid; margin: 0; padding: 0; list-style: none; }
-  .bb-row { display: grid; gap: var(--space-2); padding: var(--space-3) 0; border-top: 1px solid var(--line); min-width: 0; }
-  .bb-row p { margin: 0; overflow-wrap: anywhere; }
-  .bb-row-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font-size: 14px; }
+  .bb-list { display: grid; gap: var(--space-4); margin: 0; padding: 0; list-style: none; }
+  .bb-row { display: grid; gap: var(--space-3); padding: var(--space-4); border: 1px solid var(--line); background: var(--surface); border-radius: var(--radius-sm); min-width: 0; }
   .bb-chip { padding: 1px 8px; color: var(--text-2); background: var(--surface-2); border-radius: 999px; font-size: 12px; font-weight: 500; }
-  .bb-facts { display: grid; gap: 4px; margin: 0; font-size: 13px; }
-  .bb-facts div { display: flex; gap: 10px; min-width: 0; }
-  .bb-facts dt { flex: 0 0 100px; color: var(--text-2); }
-  .bb-facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+  .bb-more { border-top: 1px solid var(--line); padding-top: var(--space-2); }
+  .bb-more > summary { width: fit-content; display: flex; align-items: center; font-size: 13px; color: var(--text-2); }
+  .bb-more > summary::before { content: none; }
+  .bb-more-body { padding-top: var(--space-3); }
   .bb-confirm { display: grid; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-2); }
   .bb-check { display: flex; align-items: center; gap: 8px; font-size: 13px; }
   .bb-key { display: grid; gap: var(--space-2); justify-items: start; }
   .bb-field { display: grid; gap: 4px; font-size: 13px; font-weight: 500; }
   .bb-field input { width: 100%; max-width: 320px; padding: 6px 8px; font: inherit; font-weight: 400; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); box-sizing: border-box; }
-  .bb-services summary { width: fit-content; color: var(--text); font-size: 13px; font-weight: 500; }
   .notice p { margin: 0 0 var(--space-2); }
 </style>

@@ -1,3 +1,4 @@
+import { openArea, openRecorderTool, recorderMore, statusDialog } from '../support/bbStatus';
 // The Blackbox drawer: list, the status pop-up (BL-131), the place wizard and the read key block (demo data only).
 import { test, expect, type Page } from '../support/fixtures';
 
@@ -12,13 +13,13 @@ async function openDrawer(page: Page) {
 }
 
 /** The status pop-up of one Blackbox (BL-131): a dialog named by the Blackbox, its body one region with the same name. */
-function statusOf(page: Page, name: string) {
-  return page.getByRole('dialog', { name: new RegExp('^' + name + '\\b') }).getByRole('region', { name: new RegExp('^' + name + '\\b') });
+function statusOf(page: Page, _name: string) {
+  return statusDialog(page);
 }
 
 /** Closes the pop-up and waits for the list behind it. */
 async function closePop(page: Page, dialog: ReturnType<Page['getByRole']>) {
-  await page.locator('dialog.pop[open]').getByRole('button', { name: 'Close', exact: true }).click();
+  await statusDialog(page).locator('.pop-foot').getByRole('button', { name: 'Close', exact: true }).click();
   await expect(page.locator('dialog.pop[open]')).toHaveCount(0);
   await expect(dialog.getByRole('button', { name: /^Open status: / })).toHaveCount(9);
 }
@@ -55,10 +56,11 @@ test('BB-02: all nine rows show a sticker, one of the three readiness words and 
     await dialog.getByRole('button', { name: 'Open status: ' + name }).click();
     const region = statusOf(page, name);
     await expect(region).toBeVisible();
-    states.push((await page.locator('dialog.pop[open] .bb-pop-title .bb-sticker').innerText()).trim());
-    expect(READINESS, name).toContain((await region.locator('.bb-ready strong').first().innerText()).trim());
-    expect((await region.locator('p.bb-note').first().innerText()).trim().length, name + ' has a next step').toBeGreaterThan(10);
     await closePop(page, dialog);
+    const more = await recorderMore(page, name);
+    states.push((await more.locator('.bb-fact-state').innerText()).trim());
+    expect(READINESS, name).toContain((await more.locator('.bb-ready strong').innerText()).trim());
+    expect((await more.locator('p.bb-next').innerText()).trim().length, name + ' has a next step').toBeGreaterThan(10);
   }
   expect(new Set(states).size, 'nine different states: ' + states.join(', ')).toBe(9);
 });
@@ -81,32 +83,33 @@ test('BB-03: web-a is Running on this PC with its facts and the this-PC buttons 
   const region = statusOf(page, 'web-a');
   const title = page.getByRole('dialog', { name: /^web-a\b/ }).getByRole('heading', { level: 2 });
   await expect(title).toContainText('web-a');
-  await expect(title.locator('.bb-sticker')).toHaveText('Running');
-  await expect(title.locator('.bb-chip')).toHaveText('this PC');
+  await expect(title.locator('.pill')).toHaveText('This PC');
+  await openArea(region, 'recorder');
+  await expect(region.locator('.d-title .chip')).toHaveText('Recording');
+  await expect(region.getByRole('button', { name: 'Stop recorder' })).toBeVisible();
+  await region.locator('.x').click();
+  const more = await recorderMore(page, 'web-a');
   for (const fact of ['Reached by', 'Last sample', 'Samples every', 'Recorded', 'Gaps', 'Recordings drive free', 'Host']) {
-    await expect(region.locator('dt', { hasText: new RegExp('^' + fact + '$') })).toBeVisible();
+    await expect(more.locator('dt', { hasText: new RegExp('^' + fact + '$') })).toBeVisible();
   }
   // The scenario lists Start and Stop together; the app shows only the one that fits the state, so Start is absent while running.
-  for (const b of ['Stop', 'Apply settings', 'Snapshot now', 'Remove', 'Check again']) {
-    await expect(region.getByRole('button', { name: b, exact: true }), b).toBeVisible();
+  for (const b of ['Apply settings', 'Snapshot now', 'Remove', 'Check again']) {
+    await expect(more.getByRole('button', { name: b, exact: true }), b).toBeVisible();
   }
   await expect(region.getByRole('button', { name: 'Start', exact: true })).toHaveCount(0);
   await expect(region.getByRole('button', { name: /Type a new read key/ })).toHaveCount(0);
   await expect(region.getByRole('button', { name: 'Forget this place' })).toHaveCount(0);
-  const check = region.getByRole('button', { name: 'Check again', exact: true });
+  const check = more.getByRole('button', { name: 'Check again', exact: true });
   for (let i = 0; i < 5; i++) await check.click();
-  await expect(region.locator('dt', { hasText: /^Gaps$/ })).toHaveCount(1);
+  await expect(more.locator('dt', { hasText: /^Gaps$/ })).toHaveCount(1);
 });
 
 test('BB-13: the 90 second gap on web-a warns, and the 3 minute gap on web-b is the more serious one', async ({ page }) => {
   const dialog = await openDrawer(page);
-  await dialog.getByRole('button', { name: 'Open status: web-a' }).click();
-  const a = statusOf(page, 'web-a');
+  const a = await recorderMore(page, 'web-a');
   await expect(a.locator('.bb-ready strong')).toHaveText('Ready');
   await expect(a.locator('dd', { hasText: /gap/ }).first()).toBeVisible();
-  await closePop(page, dialog);
-  await dialog.getByRole('button', { name: 'Open status: web-b' }).click();
-  const b = statusOf(page, 'web-b');
+  const b = await recorderMore(page, 'web-b');
   await expect(b.locator('.bb-ready strong')).toHaveText('Partly ready');
   await expect(b.locator('dd', { hasText: /gap/ }).first()).toBeVisible();
 });
@@ -145,9 +148,7 @@ test('BB-15a: a name of 63 characters is accepted', async ({ page }) => {
 });
 
 test('BB-19: the read key is hidden until Show, and Hide puts it away at once', async ({ page }) => {
-  const dialog = await openDrawer(page);
-  await dialog.getByRole('button', { name: 'Open status: web-a' }).click();
-  const region = statusOf(page, 'web-a');
+  const region = await openRecorderTool(page, 'web-a', 'read-key');
   await expect(region).not.toContainText('ubk-');
   expect(page.url()).not.toContain('ubk-');
   await region.getByRole('button', { name: 'Show', exact: true }).click();
@@ -157,14 +158,11 @@ test('BB-19: the read key is hidden until Show, and Hide puts it away at once', 
 });
 
 test('BB-19a: a shown key is hidden again after moving to another row', async ({ page }) => {
-  const dialog = await openDrawer(page);
-  await dialog.getByRole('button', { name: 'Open status: web-a' }).click();
-  const region = statusOf(page, 'web-a');
+  const region = await openRecorderTool(page, 'web-a', 'read-key');
   await region.getByRole('button', { name: 'Show', exact: true }).click();
   await expect(region).toContainText('ubk-demo-a');
-  await closePop(page, dialog);
-  await dialog.getByRole('button', { name: 'Open status: web-a' }).click();
-  await expect(statusOf(page, 'web-a')).not.toContainText('ubk-');
+  await region.locator('.x').click();
+  await expect(await openRecorderTool(page, 'web-a', 'read-key')).not.toContainText('ubk-');
 });
 
 test('BB-31: status opens in a pop-up over the list; Esc closes it and focus goes back to the row (BL-131)', async ({ page }) => {
@@ -172,27 +170,22 @@ test('BB-31: status opens in a pop-up over the list; Esc closes it and focus goe
   await dialog.getByRole('button', { name: 'Open status: web-a' }).click();
   const pop = page.locator('dialog.pop[open]');
   await expect(pop).toHaveCount(1);
-  await expect(page.locator('#bb-pop-title')).toBeFocused();
-  // Remove opens inside the same pop-up, and Cancel goes back to the status
-  await statusOf(page, 'web-a').getByRole('button', { name: 'Remove', exact: true }).click();
-  await expect(pop.getByRole('heading', { name: 'Remove web-a' })).toBeVisible();
-  await pop.getByRole('button', { name: 'Cancel', exact: true }).click();
-  await expect(statusOf(page, 'web-a')).toBeVisible();
+  await expect(page.locator('#hl')).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(pop).toHaveCount(0);
   await expect(dialog.getByRole('button', { name: 'Open status: web-a' })).toBeFocused();
+  const remove = await openRecorderTool(page, 'web-a', 'remove');
+  await expect(remove.getByRole('heading', { name: 'Remove web-a' })).toBeVisible();
+  await remove.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(dialog.getByRole('button', { name: 'Open status: web-a' })).toBeVisible();
 });
 
 test('BB-31a: leaving Apply settings with a change asks first; Keep editing stays, Leave closes (BL-131)', async ({ page }) => {
-  const dialog = await openDrawer(page);
-  await dialog.getByRole('button', { name: 'Open status: web-a' }).click();
-  const pop = page.locator('dialog.pop[open]');
-  await statusOf(page, 'web-a').getByRole('button', { name: 'Apply settings', exact: true }).click();
+  const pop = await openRecorderTool(page, 'web-a', 'apply');
   // no change yet: Esc leaves at once
   await page.keyboard.press('Escape');
   await expect(pop).toHaveCount(0);
-  await dialog.getByRole('button', { name: 'Open status: web-a' }).click();
-  await statusOf(page, 'web-a').getByRole('button', { name: 'Apply settings', exact: true }).click();
+  await openRecorderTool(page, 'web-a', 'apply');
   await pop.getByLabel('Keep for (days)').fill('45');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('alertdialog', { name: 'Leave without applying?' })).toBeVisible();

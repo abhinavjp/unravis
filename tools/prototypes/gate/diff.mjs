@@ -27,6 +27,7 @@ function measure(scope, config) {
   let line = '';
   let raw = '';
   let crawlLine = '';
+  const textBoxes = [];
   const flush = () => {
     if (clean(line)) lines.push(clean(line));
     if (clean(raw)) rawLines.push(clean(raw));
@@ -39,6 +40,14 @@ function measure(scope, config) {
     if (node.nodeType === Node.TEXT_NODE) {
       // A textarea keeps its text as a child in one page and as a value in the other. Its value is compared as a field instead.
       if (node.parentElement?.tagName === 'TEXTAREA') return;
+      if (node.nodeValue.trim()) {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        for (const rect of range.getClientRects()) {
+          if (textBoxes.length >= 4000) break;
+          if (rect.width > 0 && rect.height > 0) textBoxes.push([Math.floor(rect.x), Math.floor(rect.y), Math.ceil(rect.width) + 1, Math.ceil(rect.height) + 1]);
+        }
+      }
       const value = mask(node.nodeValue, node.parentElement);
       const editableText = node.parentElement.isContentEditable;
       if (getComputedStyle(node.parentElement).whiteSpace.startsWith('pre')) {
@@ -162,7 +171,9 @@ function measure(scope, config) {
     styles,
     title: clean(screen?.innerText) || headings[0]?.text || config.title || document.title,
     screen: config.key, headings, lines, rawLines, crawlLines, type, scrollAreas: scrolls.length,
-    actionVisible,
+    actionVisible, textBoxes,
+    // Things that sit over the screen, not in it (a sticky footer, an open modal): the picture check hides them on both sides.
+    covers: config.covers ? Array.from(document.querySelectorAll(config.covers)).filter(visible).map(box) : [],
     controls, regions: config.crawl ? {} : Object.fromEntries(Object.entries(config.regions ?? {}).map(([key, selector]) => [key, box(shown(selector)[0])]))
   };
 }

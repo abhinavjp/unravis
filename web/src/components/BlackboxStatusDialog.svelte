@@ -1,0 +1,293 @@
+<script lang="ts">
+  import { onMount, tick, untrack } from 'svelte';
+  import type { BlackboxItem, HelpScripts, ThisPc } from '../lib/blackbox';
+  import { needsYou, type AreaCard, type Headline } from '../lib/blackboxAreas';
+  import { adminButton, button, dbMode, detailButtons, detailSay, isDatabase, recorderMode, screenFor, type Button, type Next, type Screen, type SessionState } from '../lib/blackboxDetail';
+  import { editConnection, type ConnectionDraft, type PartialConnection } from '../lib/blackboxStatusConnection';
+  import { guideButtons, guideId, guideKind, guideWords } from '../lib/blackboxStatusGuide';
+  import { statusRun } from '../lib/blackboxStatusRun.svelte';
+  import { timeZone } from '../lib/timeZone.svelte';
+  import { BBA_TEXT as A } from '../lib/copy/blackboxAreasCopy';
+  import { BB_TEXT } from '../lib/copy/blackboxCopy';
+  import { DETAIL as T } from '../lib/copy/blackboxDetailCopy';
+  import { FORM } from '../lib/copy/blackboxConnectionCopy';
+  import { BBW_TEXT } from '../lib/copy/blackboxWholeCopy';
+  import Chip from './BlackboxStatusChip.svelte';
+  import Overview from './BlackboxStatusOverview.svelte';
+  import Detail from './BlackboxStatusDetail.svelte';
+  import Lead from './BlackboxStatusLead.svelte';
+  import Guide from './BlackboxStatusGuide.svelte';
+  import SqlSetup from './BlackboxStatusSqlSetup.svelte';
+  import DbChange from './BlackboxStatusDbChange.svelte';
+  import TimeZone from './BlackboxStatusTimeZone.svelte';
+  import StatusResult from './BlackboxStatusResult.svelte';
+  import type { DisksView, LeavePicker } from '../lib/blackboxDisks';
+  let { item, cards, headline, initial, savedRedis = '', pc, helpScripts, zone, when, onClose, onRefresh, onItem, onPc, session, disks = null, onDisks = async () => {} }: {
+    item: BlackboxItem; cards: AreaCard[]; headline: Headline; initial?: Screen; savedRedis?: string; pc: ThisPc;
+    helpScripts?: HelpScripts; zone: string; when: (iso?: string) => string;
+    onClose: () => void; onRefresh: () => Promise<void>; onItem: (next: BlackboxItem) => void; onPc: (next: ThisPc) => void;
+    session: SessionState;
+    /** Which drives are watched (this PC only), read by the panel and polled while the status is open. */
+    disks?: DisksView | null; onDisks?: () => Promise<void>;
+  } = $props();
+  const initialNav = (): Screen[] => initial ? initial.view === 'detail' ? [initial] : [screenFor(initial.id), initial] : [];
+  let nav = $state(untrack(initialNav));
+  let dialog: HTMLDialogElement;
+  let body: HTMLElement;
+  let pressedBackdrop = false;
+  let dirty = $state(false);
+  let picker = $state<LeavePicker>();
+  let next = $state<Next>();
+  let confirmation = $state('');
+  let pending = $state<{ proceed: () => void; from: HTMLElement | null; key?: string }>();
+  let left = false;
+  let previousInitial = untrack(() => initial?.id);
+  $effect(() => {
+    const target = initial?.id;
+    if (target === previousInitial) return;
+    previousInitial = target;
+    nav = initialNav();
+    resetScroll();
+    focus(target ? '#dt' : '#hl');
+  });
+  const runner = untrack(() => statusRun({
+    item: () => item, pc: () => pc, cards: () => cards, scripts: () => helpScripts,
+    when: () => when(new Date().toISOString()), refresh: () => onRefresh(), updateItem: (x) => onItem(x), updatePc: (x) => onPc(x),
+    focus, onNext: showNext, onZone: () => back()
+  }, session));
+  const status = runner.state;
+  const screen = $derived(nav.at(-1));
+  const card = $derived(cards.find((c) => c.id === screen?.id));
+  const mode = $derived(card ? dbMode(card, session) : 'unknown');
+  const rec = $derived(recorderMode(item, pc, session));
+  const db = $derived(isDatabase(screen?.id) ? screen.id : undefined);
+  const form = $derived(screen?.view === 'sql-setup' || screen?.view === 'db-change');
+  const partial = $derived<PartialConnection>(screen?.view === 'db-change' && screen.key !== 'whole' && (mode === 'signin' || mode === 'address') ? mode : 'full');
+  const guided = $derived(item.thisPc && card ? guideId(card, mode, rec, pc) : undefined);
+  const showGuide = $derived(guided && (guided === 'sql' ? screen?.view === 'sql-grant' : screen?.view === 'detail') ? guided : undefined);
+  const kind = $derived(showGuide && card ? guideKind(showGuide, card) : undefined);
+  const guide = $derived(showGuide ? runner.guide(showGuide) : undefined);
+  const words = $derived(showGuide && kind && guide ? guideWords(showGuide, kind, guide, pc, helpScripts, db ? runner.drafts[db].user : '') : undefined);
+  const guideActions = $derived(showGuide && kind && guide && words ? guideButtons(showGuide, kind, guide, words.script) : []);
+  const draft = $derived(db ? runner.drafts[db] : undefined);
+  const refused = $derived(mode === 'signin' && card?.access !== 'denied');
+  function focus(selector: string) {
+    void tick().then(() => { if (!left) dialog?.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true }); });
+  }
+  function resetScroll() { if (body) body.scrollTop = 0; }
+  onMount(() => {
+    const opener = document.activeElement;
+    dialog.showModal();
+    focus(screen ? '#dt' : '#hl');
+    return () => {
+      left = true;
+      runner.clear({ password: true });
+      dialog.close();
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
+    };
+  });
+  function maybeLeave(proceed: () => void) {
+    if (runner.mutation) return;
+    if (!dirty) { proceed(); return; }
+    const from = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    pending = { proceed, from, key: from?.dataset.key };
+    status.message = undefined;
+    focus('[data-key="ask-save"]');
+  }
+  async function answerAsk(choice: 'save' | 'discard' | 'keep') {
+    const request = pending;
+    if (!request) return;
+    pending = undefined;
+    if (choice === 'keep') {
+      await tick();
+      if (request.from?.isConnected) request.from.focus();
+      else if (request.key) focus('[data-key="' + request.key + '"]');
+      return;
+    }
+    if (choice === 'save' && !(await picker?.save())) return;
+    if (choice === 'discard') picker?.discard();
+    request.proceed();
+  }
+  function navigate(to: Screen) {
+    maybeLeave(() => {
+      runner.clear();
+      next = undefined;
+      confirmation = '';
+      if (to.view === 'tz') status.zone = timeZone.choice;
+      nav = [...nav, to];
+      resetScroll();
+      focus(to.view === 'sql-grant' ? '#g-h' : '#dt');
+    });
+  }
+  function back() {
+    const from = screen;
+    if (!from) return;
+    if (from.view === 'sql-grant' && runner.guide('sql').step === 2) {
+      runner.clear();
+      runner.editGuide('sql', { step: 1, still: '' });
+      focus('#g-h');
+      return;
+    }
+    runner.clear({ password: true });
+    const key = from.view === 'detail' ? 'card:' + from.id : from.key;
+    nav = nav.slice(0, -1);
+    next = undefined;
+    resetScroll();
+    const target = nav.length ? '#dt' : '#hl';
+    void tick().then(() => {
+      if (!left) (dialog.querySelector<HTMLElement>(`[data-key="${key}"]`) ?? dialog.querySelector<HTMLElement>(target))?.focus({ preventScroll: true });
+    });
+  }
+  function showNext(value: Next) {
+    runner.clear({ password: true });
+    nav = [screenFor(value.id)];
+    next = value;
+    resetScroll();
+    focus(value.state === 'ok' ? '[data-key="done"]' : '#dt');
+  }
+  function done() {
+    const text = next?.confirmation;
+    maybeLeave(() => { back(); confirmation = text ?? ''; });
+  }
+  function cancel(event: Event) {
+    event.preventDefault();
+    event.stopPropagation();
+    const openHelp = dialog.querySelector<HTMLElement>('[aria-expanded="true"][data-act="help"]');
+    if (openHelp) { openHelp.click(); openHelp.focus(); }
+    else if (pending) void answerAsk('keep');
+    else if (status.stop) void runner.perform(button('stop-no', BB_TEXT.stopKeep), screen);
+    else if (screen) maybeLeave(back);
+    else maybeLeave(onClose);
+  }
+  function onKey(event: KeyboardEvent) {
+    if (event.key === 'Escape') { cancel(event); return; }
+    if (event.key === 'Enter' && event.target instanceof HTMLInputElement && ['text', 'password'].includes(event.target.type)) {
+      const target = event.target.closest('.cap') ? dialog.querySelector('[data-act="cap-save"]') : dialog.querySelector('[data-primary]');
+      if (target instanceof HTMLButtonElement) { event.preventDefault(); target.click(); }
+    }
+    if (event.key !== 'Tab') return;
+    event.stopPropagation();
+    const controls = [...dialog.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, [tabindex="0"]')].filter((control) => control.getClientRects().length);
+    const first = controls[0], last = controls.at(-1);
+    if (event.shiftKey ? document.activeElement === first : document.activeElement === last) {
+      event.preventDefault();
+      (event.shiftKey ? last : first)?.focus();
+    }
+  }
+  function pick(value: ConnectionDraft) {
+    if (db && !runner.mutation) { runner.drafts[db] = value; runner.edited(); }
+  }
+  function edit<K extends keyof ConnectionDraft>(key: K, value: ConnectionDraft[K]) {
+    if (db && draft) pick(editConnection(db, draft, key, value));
+  }
+  function expandWhole() {
+    if (!screen || runner.mutation) return;
+    runner.edited();
+    screen.key = 'whole';
+    focus('#dt');
+  }
+  function act(b: Button) {
+    if (b.screen) { navigate(b.screen); return; }
+    if (b.key === 'done') { done(); return; }
+    if (db && (b.key === 'save' || b.key === 'test')) { void runner.submit(db, mode, partial, b.key === 'save', card?.title ?? db, refused); return; }
+    if (db && (b.key === 'check' || b.key === 'g-check' && showGuide && kind)) {
+      void runner.check(db, mode, b.key === 'g-check' && showGuide && kind ? { id: showGuide, kind } : undefined); return;
+    }
+    void runner.perform(b, screen, showGuide, kind);
+  }
+  const footer = $derived(!card || !screen ? !item.thisPc && cards.some(needsYou) ? [adminButton] : []
+    : form ? [button('test', FORM.test), ...(db === 'redis' && status.redisRefusals >= 2 ? [adminButton] : []), button('save', status.anyway ? FORM.anyway : mode === 'setup' ? A.start : FORM.save, 'primary')]
+    : screen.view === 'tz' ? [button('tz-save', T.save, 'primary')]
+    : screen.view === 'sql-grant' ? guideActions
+    : detailButtons(card, item, pc, mode, rec, !!showGuide, next));
+</script>
+{#snippet control(b: Button)}
+  {@const hint = b.key === 'snap' ? 'snap-hint' : b.key === 'save' ? 'save-hint' : undefined}
+  {#snippet press()}
+    <button type="button" class="btn {b.style ?? ''}" data-act={b.screen ? 'goto' : b.key === 'start-rec' ? 'rec-start' : b.key}
+      data-tour={initial?.id === screen?.id && (b.key === 'g-check' || b.key === 'sub:db-change') ? 'connect-access' : undefined} data-to={b.screen?.view} data-id={b.screen?.id ?? screen?.id} data-key={b.key} data-primary={b.style === 'primary' ? '' : undefined}
+      aria-describedby={hint} disabled={!!status.busy && (!b.screen || runner.mutation)} onclick={() => act(b)}>
+      {status.busy === b.key && ['check', 'g-check', 'save', 'test'].includes(b.key) ? T.checking : b.label}
+    </button>
+  {/snippet}
+  {#if hint}<span class="bcap">{@render press()}<span class="foot-hint" id={hint} hidden={b.key === 'save' && !status.anyway}>{b.key === 'save' ? FORM.anywayHint : T.snapshotHint}</span></span>
+  {:else}{@render press()}{/if}
+  {#if status.copied === b.key}<span class="copied" aria-hidden="true">{A.copied}</span>{/if}
+{/snippet}
+{#snippet guideContent()}
+  {#if showGuide && kind && guide && words}
+    {#key showGuide + ':' + kind + ':' + guide.step}
+      <Guide id={showGuide} {kind} progress={guide} {words} user={draft?.user ?? ''} password={draft?.password ?? ''} problem={status.problem}
+        onUser={(v) => edit('user', v)} onPassword={(v) => edit('password', v)}
+        onVersion={(version) => { runner.edited(); runner.editGuide('sql', { version, copied: undefined }); status.copied = ''; }}
+        buttons={guideActions} {control} />
+    {/key}
+  {/if}
+{/snippet}
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<dialog class="pop bb-status-pop" id="pop" bind:this={dialog} aria-labelledby="pt" oncancel={cancel} onkeydown={onKey}
+  onpointerdown={(e) => { pressedBackdrop = e.target === dialog; }}
+  onpointerup={(e) => { if (pressedBackdrop && e.target === dialog) maybeLeave(onClose); pressedBackdrop = false; }}>
+  <div class="pop-head">
+    <button type="button" class="x" data-act="close" aria-label={BB_TEXT.popClose} onclick={() => maybeLeave(onClose)}>&times;</button>
+    <h2 id="pt">{item.name} <span class="pill">{item.thisPc ? A.thisPc : A.another}</span>{#if !item.thisPc}<Chip word={A.viewOnly} />{/if}</h2>
+  </div>
+  <div class="pop-body" bind:this={body}>
+    {#if screen && card}
+      {#key screen.id + ':' + screen.view}
+        {#if screen.view === 'detail'}
+          <Detail {card} {item} {pc} {mode} {rec} {zone} {when} {session} checked={status.checked[card.id]} {next} guide={showGuide ? guideContent : undefined}
+            fixed={status.fixed} ask={!!pending} bind:dirty bind:picker onSaved={onRefresh} {disks} {onDisks} openDisk={() => navigate(screenFor('disk', 'goto-disk'))} />
+        {:else}
+          <div class="detail-wrap">
+            <Lead {card} host={item.name} {mode} />
+            {#if screen.view === 'sql-setup' && draft}
+              <SqlSetup {draft} problem={status.problem} running={mode === 'ok'} onEdit={edit} onPick={pick} onProblem={runner.setProblem} />
+            {:else if screen.view === 'sql-grant'}
+              {@render guideContent()}
+            {:else if screen.view === 'db-change' && db && db !== 'sql' && draft}
+              {@const say = mode === 'setup' ? '' : detailSay(card, item, pc, mode, rec)}
+              {#if say}<p>{say}</p>{/if}
+              <DbChange kind={db} {partial} {draft} problem={status.problem} {refused} initial={db === 'redis' ? savedRedis : ''}
+                onEdit={edit} onPick={pick} onProblem={runner.setProblem} onWhole={expandWhole} />
+            {:else if screen.view === 'tz'}
+              <TimeZone bind:value={status.zone} />
+            {/if}
+          </div>
+        {/if}
+      {/key}
+    {:else}
+      <Overview {cards} headline={status.notice ? { ...headline, sub: status.notice } : headline} {confirmation} onOpen={(id) => navigate(screenFor(id))} />
+    {/if}
+  </div>
+  <div class="pop-foot">
+    <div class="foot-row">
+      <div class="foot-l"><button type="button" class="btn" data-act={screen ? 'back' : 'close'} data-key={screen ? 'back' : 'close'} onclick={() => maybeLeave(screen ? back : onClose)}>{screen ? BBW_TEXT.back : BB_TEXT.popClose}</button></div>
+      <div class="foot-r">
+        {#if pending}
+          <span class="ask" id="ask-q">{T.ask}</span>
+          <button type="button" class="btn primary" data-act="ask-save" data-key="ask-save" aria-describedby="ask-q" onclick={() => void answerAsk('save')}>{T.save}</button>
+          <button type="button" class="btn" data-act="ask-discard" data-key="ask-discard" aria-describedby="ask-q" onclick={() => void answerAsk('discard')}>{T.discard}</button>
+          <button type="button" class="btn" data-act="ask-keep" data-key="ask-keep" aria-describedby="ask-q" onclick={() => void answerAsk('keep')}>{T.keep}</button>
+        {:else if status.stop}
+          <span class="ask">{A.stopQuestion}</span>
+          {@render control(button('stop-no', BB_TEXT.stopKeep))}
+          {@render control(button('stop-yes', A.stopYes, 'danger'))}
+        {:else}
+          {#each footer as b (b.key)}{@render control(b)}{/each}
+        {/if}
+      </div>
+    </div>
+    <div id="res" class:reserve={form || screen?.view === 'sql-grant'} role="status" aria-live="polite" tabindex="-1">
+      {#if status.message}<StatusResult result={status.message} {control} />{/if}
+    </div>
+    {#if status.note}
+      <section class="sec">
+        <h4 class="sec-title">{A.adminTitle}</h4>
+        <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+        <pre tabindex="0" id="note" class="notebox">{status.note}</pre>
+      </section>
+    {/if}
+  </div>
+  <div id="g-live" class="sr" role="status" aria-live="polite">{words?.title}</div>
+</dialog>

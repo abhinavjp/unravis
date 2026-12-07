@@ -12,6 +12,8 @@
 */
 :root {
   color-scheme: dark;
+  /* The browser's own placeholder grey, which the approved Blackbox status prototype shows in both themes. */
+  --placeholder-native: #757575;
   --lane-audit: #3fd6b0;
   --lane-sql: #c58bd6;
   --lane-iis: #e3a23c;
@@ -38,6 +40,7 @@
   --setup-neutral: #93a39b;
   --focus: #7ff0d0;
   --scrim: rgb(2 5 9 / 62%);
+  --shadow-pop: 0 18px 60px rgb(0 0 0 / 40%);
   --chart-empty: #0a0f0d;
   --heat-1: #1d3a52;
   --heat-2: #2f7f86;

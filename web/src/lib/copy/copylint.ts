@@ -80,6 +80,8 @@ function lintCausal(entry: LintEntry): LintFinding[] {
       if (isNegatedClaim(text, m.index ?? 0)) continue;
       // This Servers status reports an observed pause in network data.
       if (entry.id === 'servers.copyQuiet' && text === 'Still waiting for data') continue;
+      // A share that is slow to answer is waited for: that is load, never a cause (FID-22, owner rule LOAD NOT DURATION).
+      if (entry.id.startsWith('disks.') && /^wait(?:ed|ing)? for$/i.test(m[0])) continue;
       findings.push({
         id: entry.id,
         rule: 'causal',

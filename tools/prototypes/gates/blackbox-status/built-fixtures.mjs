@@ -1,4 +1,6 @@
 export const hostName = 'web';
+// The port the case card's reachability probe finds closed (the prototype uses the same rule); every other address answers.
+export const unreachablePort = 6390;
 const snap = {
   host: 'DESKTOP-QQDVSD1', version: '0.1.0-rc.79', intervalSeconds: 15, keepDays: 7, maxGB: 2,
   bytes: 100 * 1024 * 1024, minFreePercent: 10, files: 149, samples: 25759, gaps: 682,
@@ -28,13 +30,26 @@ const savedRedis = [
   { id: 'r3', label: 'Orders cache', host: '10.0.0.5', port: 6379, username: 'reader', hasPassword: true }
 ].map((entry) => ({ ...entry, savedAt: snap.lastSample }));
 
+// Under a full parallel run the built app can answer slowly: one long wait and one retry before it counts as a tooling error.
+// A long full run opens many short connections to the built app, so Windows can run out of local ports for a moment (EADDRINUSE, EADDRNOTAVAIL, ECONNRESET): wait and try again, up to six times, before it counts as a tooling error.
+async function fetchRoute(route, options = {}) {
+  for (let attempt = 0; ; attempt++) {
+    try { return await route.fetch({ timeout: 90000, ...options }); } catch (error) {
+      const text = String(error);
+      if (/Timeout/i.test(text) && attempt < 1) continue;
+      if (/EADDRINUSE|EADDRNOTAVAIL|ECONNRESET/.test(text) && attempt < 6) { await new Promise((resolve) => setTimeout(resolve, 1000 * (attempt + 1))); continue; }
+      throw error;
+    }
+  }
+}
+
 export async function configureBuilt(page, fixture, url) {
   const { who, data, prob, outcome } = fixture;
-  // A request still in flight when a capture ends is cut off by the closing page: that is the end of the capture, not a failure of the flow.
+  // A request still in flight when a capture ends is cut off by the closing page (including a response body disposed while the handler reads it): that is the end of the capture, not a failure of the flow.
   const addRoute = page.route.bind(page);
   page.route = (matcher, handler, options) => addRoute(matcher, async (route, request) => {
     try { return await handler(route, request); } catch (error) {
-      if (/Request context disposed|has been closed|Target closed/i.test(String(error))) return undefined;
+      if (/Request context disposed|Response has been disposed|has been closed|Target closed/i.test(String(error))) return undefined;
       throw error;
     }
   }, options);
@@ -45,15 +60,17 @@ export async function configureBuilt(page, fixture, url) {
   const mongoState = prob === 'mongo' ? 'auth-refused' : many ? 'down' : fine ? 'ok' : 'not-installed';
   const kind = ['redis', 'mongo'].includes(prob) ? prob : 'sql';
   const reasonCode = outcome === 'pass' ? 'ok' : outcome === 'other'
-    ? (kind === 'sql' ? 'login_refused' : 'permission_missing')
+    ? (kind === 'sql' ? 'windows_auth' : 'permission_missing')
     : (kind === 'sql' ? 'permission_missing' : 'login_refused');
   // The sentences the server really sends for these reasons (internal/dbcheck/result.go), worded for the area they are about.
   const plainOf = (area, code) => ({
     ok: 'Connection works.',
     login_refused: { sql: 'SQL Server', redis: 'Redis', mongo: 'MongoDB' }[area] + ' was reached, but it refused the sign-in. The user name or password is wrong, or the password has expired.',
+    // The recorder reporting that SQL Server has no such login maps to this reason (internal/dbcheck/map.go FromRecorderSQL, reason 'login').
+    windows_auth: 'Windows sign-in did not work. This PC or account may not be allowed on that server.',
     permission_missing: 'The sign-in works, but this login is missing a right the Blackbox needs to read. A server admin has to grant it.'
   })[code];
-  const reasonOf = (area) => outcome === 'pass' ? 'ok' : outcome === 'other' ? (area === 'sql' ? 'login_refused' : 'permission_missing') : (area === 'sql' ? 'permission_missing' : 'login_refused');
+  const reasonOf = (area) => outcome === 'pass' ? 'ok' : outcome === 'other' ? (area === 'sql' ? 'windows_auth' : 'permission_missing') : (area === 'sql' ? 'permission_missing' : 'login_refused');
   const plain = plainOf(kind, reasonCode);
 
   // Blackbox mutations must be handled by fixture routes. Keep background
@@ -97,20 +114,27 @@ export async function configureBuilt(page, fixture, url) {
       records[body.area] = body;
       return route.fulfill({ json: { ok: true, changed: true, wrote: true, added: body.tick ?? [], removed: body.untick ?? [], customTicks: (body.tick?.length ?? 0) + (body.untick?.length ?? 0) > 0 } });
     }
-    const response = await route.fetch();
+    const response = await fetchRoute(route);
     const view = await response.json();
     const area = new URL(request.url()).searchParams.get('area') ?? view.area;
     const saved = records[area];
     if (!saved) return route.fulfill({ response, json: view });
     const changes = (saved.tick?.length ?? 0) + (saved.untick?.length ?? 0);
-    const catalog = await (await route.fetch({ url: new URL('/api/blackbox/items', request.url()).href, method: 'GET' })).json();
+    const catalog = await (await fetchRoute(route, { url: new URL('/api/blackbox/items', request.url()).href, method: 'GET' })).json();
     const start = catalog.areas?.[area]?.startingPoints?.find((point) => point.id === saved.startingPoint)?.itemIds ?? view.selected ?? [];
     const selected = [...new Set([...start, ...(saved.tick ?? [])])].filter((id) => !(saved.untick ?? []).includes(id));
     return route.fulfill({ response, json: { ...view, startingPoint: changes ? 'custom' : saved.startingPoint, basedOn: saved.startingPoint, custom: changes > 0, changes, selected } });
   });
+  // The saved-connection screen of the SQL Server form lists the servers it can use; none are saved in the fixtures.
+  await page.route('**/api/servers', async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    return route.fulfill({ json: { items: [] } });
+  });
   await page.route('**/api/local/open-folder', async (route) => route.fulfill({ json: { opened: true } }));
   const { stubWorld } = await import('../../../e2e/support/bbStatus.ts');
   const world = await stubWorld(page, kind, { ok: outcome === 'pass', reasonCode, plain });
+  // Redis connections saved in this visit (the case card's "Save connection") join the saved list, as the server would return them.
+  const savedHere = [];
   for (const [endpoint, json] of [
     ['sql-connections', savedSql],
     ['redis-connections', data === 'real' ? [] : savedRedis],
@@ -118,7 +142,24 @@ export async function configureBuilt(page, fixture, url) {
   ]) {
     await page.route('**/api/' + endpoint, async (route) => {
       if (route.request().method() !== 'GET') return route.fallback();
-      return route.fulfill({ json });
+      return route.fulfill({ json: endpoint === 'redis-connections' ? [...json, ...savedHere] : json });
+    });
+  }
+  if (fixture.screen === 'case') {
+    // The new-case wizard's Redis card: "Save connection" saves to the Redis list (the answer carries no password, only whether one was kept),
+    // then the address is probed. The probe's rule, the same as the prototype's: nothing listens on unreachablePort, every other address answers.
+    await page.route('**/api/redis-connections', async (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      const body = route.request().postDataJSON() ?? {};
+      const entry = { id: 'rn' + (savedHere.length + 1), label: body.label, host: body.host, port: body.port, username: body.username, hasPassword: !!body.password && body.rememberPassword !== false, savedAt: snap.lastSample };
+      const same = savedHere.findIndex((row) => row.host === entry.host && row.port === entry.port && row.username === entry.username);
+      if (same >= 0) { entry.id = savedHere[same].id; savedHere[same] = entry; } else savedHere.push(entry);
+      return route.fulfill({ json: entry });
+    });
+    await page.route('**/api/probe/reachable', async (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      const body = route.request().postDataJSON() ?? {};
+      return route.fulfill({ json: body.port === unreachablePort ? { reachable: false, reason: 'refused' } : { reachable: true, reason: '' } });
     });
   }
   // The outcome ("Fixed", "Same problem", "Another problem") answers only the fix of the area that has the problem. Setting up or saving
@@ -133,6 +174,11 @@ export async function configureBuilt(page, fixture, url) {
     if (wholeForm && /wrong|bad/i.test((body.password ?? '') + ' ' + (body.username ?? ''))) {
       return route.fulfill({ json: { kind: body.kind, tookMs: 5, nextStep: { label: '', action: '' }, ok: false, reasonCode: 'login_refused', plain: plainOf('redis', 'login_refused') } });
     }
+    // The form's Test only and the check after Save read what the recorder holds (the login as it is): with no access and no fix run yet it still cannot read.
+    // The card's own Check connection and the access guide answer "Fixed"; only a check made from the open whole-connection form is refused here.
+    if (body.kind === 'sql' && body.thisPc && sqlDenied && !world.sent.includes('check:sql') && await page.locator('#f-srv').count() > 0) {
+      return route.fulfill({ json: { kind: 'sql', tookMs: 5, nextStep: { label: '', action: '' }, ok: false, reasonCode: 'permission_missing', plain: plainOf('sql', 'permission_missing') } });
+    }
     if (problem[body.kind] && !wholeForm) {
       world.sent.push('check:' + body.kind);
       const code = reasonOf(body.kind);
@@ -140,6 +186,17 @@ export async function configureBuilt(page, fixture, url) {
     }
     world.sent.push('check:' + body.kind);
     return route.fulfill({ json: { kind: body.kind, tookMs: 5, nextStep: { label: '', action: '' }, ok: true, reasonCode: 'ok', plain: 'Connection works.' } });
+  });
+  // A SQL sign-in typed and saved in this visit: the recorder then reports that method, and the app shows the name it was given (its own record).
+  const sqlSet = { value: null };
+  await page.route(/\/api\/blackbox\/this-pc\/sql\/setup$/, async (route) => {
+    if (route.request().method() === 'POST') {
+      const body = route.request().postDataJSON() ?? {};
+      sqlSet.value = body.mode === 'login' ? { windows: false, server: body.server ?? 'sql01', user: body.username ?? 'blackbox_reader' } : { windows: true };
+      // The server refuses to turn SQL on for a login that cannot read the health numbers (409, with the access report), and saves nothing.
+      if (sameDeniedLogin()) return route.fulfill({ status: 409, json: { ok: false, reason: 'access', error: 'This login is not ready for the Blackbox, so nothing was changed.', report: { reached: true, checks: [], ready: false, verdict: 'needs-grant', script: '-- grant', writableDatabases: 0 } } });
+    }
+    return route.fallback();
   });
   const savedAreas = new Set();
   // Whether the last saved Redis or MongoDB connection kept a password (typed now, or the saved one kept): the card's "Sign-in" line follows it.
@@ -154,11 +211,181 @@ export async function configureBuilt(page, fixture, url) {
       return route.fallback();
     });
   }
+  // Which drives to watch (FID-22). The drives of this PC and the share are the prototype's own numbers (dkWorld, dkReach in the prototype), as bytes.
+  // The saved choice lives here, so a save is read back by the next GET like the recorder would answer it.
+  const gb = (value) => Math.round(value * 1e9);
+  const driveSet = fixture.drives ?? 'real';
+  const nowIso = '2026-12-03T12:16:00Z';
+  const lastGoodIso = '2026-12-03T12:12:00Z'; // "4 min ago" on the built page's frozen clock (12:16 UTC)
+  const sharePath = '\\\\fileserver\\backups';
+  const pathKey = (path) => path.toLowerCase();
+  const driveList = () => {
+    const six = driveSet === 'real';
+    const rows = [
+      { letter: 'C', label: 'Windows', type: 'fixed', system: true, free: data === 'real' && six ? 23.0 : 319.2, total: 448.6 },
+      { letter: 'D', label: 'NonWindows', type: 'fixed', system: false, free: many && !diskFreed ? 44.5 : 349.6, total: 550.5, recording: true }
+    ];
+    if (!six) rows.push({ letter: 'E', label: 'Backup', type: 'fixed', system: false, free: driveSet === 'full' ? 38.2 : 730.0, total: 931.5 },
+      { letter: 'F', label: 'USB stick', type: 'removable', system: false, free: 30.1, total: 59.5 });
+    return rows;
+  };
+  const driveBody = (row) => ({ letter: row.letter, label: row.label, type: row.type, system: row.system, freeBytes: gb(row.free), totalBytes: gb(row.total) });
+  const drivesView = () => driveList().map((row) => ({ ...driveBody(row), pickable: row.type === 'fixed', ...(row.recording ? { recording: true } : {}),
+    ...(row.type === 'fixed' ? {} : { note: 'Not offered: it can be unplugged. To watch it anyway, add its path below.' }) }));
+  // The simulated reach of a path, as the prototype's dkReach: a name with nosuch, down, offline, denied or private does not answer.
+  const hashOf = (text) => { let h = 0; for (const c of text.toLowerCase()) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
+  const reasonOf2 = (path) => /offline/i.test(path) ? 'unavailable' : /denied|private/i.test(path) ? 'accessDenied' : 'notFound';
+  const reach = (path) => {
+    if (/nosuch|down|offline|denied|private/i.test(path)) return { ok: false };
+    if (/^[A-Za-z]:/.test(path)) { const row = driveList().find((d) => d.letter === path[0].toUpperCase()); return row ? { ok: true, total: gb(row.total), free: gb(row.free) } : { ok: false }; }
+    if (/^\\\\fileserver\\backups/i.test(path)) return { ok: true, total: gb(3600), free: gb(1580) };
+    const h = hashOf(path), total = [500, 1000, 2000, 4000][h % 4];
+    return { ok: true, total: gb(total), free: gb(Math.round(total * (30 + h % 50) / 10) / 10) };
+  };
+  const slowPaths = new Set(driveSet === 'slow' ? [pathKey(sharePath)] : []);
+  const deadPaths = new Set(driveSet === 'share' ? [pathKey(sharePath)] : []);
+  const kindOf = (path) => path.startsWith('\\\\') ? 'share' : 'folder';
+  let choice = { mode: driveSet === 'real' ? 'recording' : 'all', letters: [], shares: driveSet === 'share' || driveSet === 'slow' ? [sharePath] : [] };
+  let choiceSaved = driveSet !== 'real';
+  const copyChoice = (value) => ({ mode: value.mode, letters: [...value.letters], shares: [...value.shares] });
+  // One spelling of a path (the prototype's dkNormX): capital drive letter, no repeated or trailing backslashes, . and .. resolved.
+  const normPath = (raw) => {
+    const text = raw.trim(), unc = text.startsWith('\\\\'); let rest = unc ? text.slice(2) : text, drive = '';
+    if (!unc && /^[A-Za-z]:/.test(rest)) { drive = rest[0].toUpperCase() + ':'; rest = rest.slice(2); }
+    const keep = unc ? 2 : 0, out = []; let above = false;
+    for (const part of rest.split('\\')) { if (part === '' || part === '.') continue; if (part === '..') { if (out.length > keep) out.pop(); else if (unc) above = true; } else out.push(part); }
+    return { path: unc ? '\\\\' + out.join('\\') : drive + '\\' + out.join('\\'), above };
+  };
+  const fullPath = 'Use a full path such as \\\\fileserver\\backups or D:\\Archive. ';
+  // The server's validation sentences (docs/blackbox/FID-22-api.md section 6; the prototype's dkCheckPath). Returns '' when the path is fine.
+  const pathProblem = (raw) => {
+    const text = raw.trim();
+    if (!text) return 'Type a path, such as \\\\fileserver\\backups.';
+    if (/[\r\n;`]|&&|\$\(|^(rm|del|cmd|powershell|curl|wget)\s/i.test(text)) return 'That looks like a script, not a path.';
+    if (text.length > 260) return 'A path can have up to 260 characters.';
+    if (text.includes('/')) return 'Use backslashes (\\), not slashes (/). For example \\\\fileserver\\backups.';
+    const unc = text.startsWith('\\\\'), local = /^[A-Za-z]:/.test(text);
+    if (!unc && !local) {
+      if (text[0] === '\\') return fullPath + 'Yours starts with one backslash. A server name starts with two.';
+      if (/^\.\.?(\\|$)/.test(text)) return fullPath + 'Yours is a relative path, so it does not say which drive or server it is on.';
+      return fullPath + 'Yours has no drive letter or server name.';
+    }
+    const body = text.slice(2);
+    if (local && body && body[0] !== '\\') return fullPath + 'Yours needs a backslash right after the drive letter.';
+    if (unc) {
+      const parts = body.split('\\');
+      if (!parts[0]) return fullPath + 'Yours has no server name after the two backslashes.';
+      if (/\s/.test(parts[0])) return fullPath + 'A server name cannot have spaces.';
+      if (!parts[1]) return fullPath + 'Yours has a server name but no share name. Add one, such as \\\\fileserver\\backups.';
+    }
+    if (/[*?"<>|:]/.test(body)) return 'A path cannot contain any of these characters: * ? " < > | : Remove them and try again.';
+    const normal = normPath(text);
+    if (normal.above) return 'That path goes above its share. Check the .. parts.';
+    if (/^[A-Z]:\\$/.test(normal.path) && driveList().some((d) => d.type === 'fixed' && d.letter === normal.path[0])) return 'That drive is already in the list.';
+    return '';
+  };
+  const refuse = (route, problems) => route.fulfill({ status: 422, headers: { 'x-fidelity-expected': '1' },
+    json: { error: problems[0].message, reason: 'bad-disks', what: problems[0].message, problems } });
+  // Checks a whole choice and returns the normalised one, or the list of every problem found.
+  const readChoice = (body) => {
+    const problems = [];
+    const mode = String(body.mode ?? '').toLowerCase();
+    if (!['recording', 'all', 'selected'].includes(mode)) problems.push({ field: 'mode', value: body.mode, message: 'Mode must be recording, all or selected.' });
+    const letters = [];
+    if ((body.letters ?? []).length && mode !== 'selected') problems.push({ field: 'letters', value: body.letters, message: 'Drive letters can be chosen only when the mode is selected.' });
+    else (body.letters ?? []).forEach((value, index) => {
+      const letter = String(value).replace(/:$/, '').toUpperCase();
+      if (!/^[A-Z]$/.test(letter)) problems.push({ field: 'letters', index, value, message: 'A drive letter is one letter from A to Z, such as E.' });
+      else if (letter === 'D' || letters.includes(letter)) { if (letter !== 'D') problems.push({ field: 'letters', index, value, message: 'That drive is already in the list.' }); } else letters.push(letter);
+    });
+    const shares = [];
+    (body.shares ?? []).forEach((value, index) => {
+      const message = pathProblem(String(value));
+      if (message) { problems.push({ field: 'shares', index, value, message }); return; }
+      const path = normPath(String(value)).path;
+      if (shares.some((other) => pathKey(other) === pathKey(path))) problems.push({ field: 'shares', index, value, message: 'That path is already in the list.' });
+      else shares.push(path);
+    });
+    const fixed = driveList().filter((d) => d.type === 'fixed');
+    const watched = (mode === 'all' ? fixed.length : 1 + letters.length) + shares.length;
+    if (!problems.length && watched > 16) problems.push({ field: 'selection', message: 'You can watch up to 16 drives and paths.' });
+    return { problems, after: { mode, letters: letters.sort(), shares }, watching: watched };
+  };
+  // A path read for the first time answers waiting and the same ask again answers its result (the server never holds the request). A slow share stays waiting.
+  const asked = new Set();
+  const pathState = (path, { poll }) => {
+    const key = pathKey(path);
+    if (slowPaths.has(key)) return { state: 'waiting' };
+    if (!poll && !asked.has(key)) { asked.add(key); return { state: 'waiting' }; }
+    const found = reach(path);
+    if (deadPaths.has(key) || !found.ok) return { state: 'unreachable', reason: deadPaths.has(key) ? 'notFound' : reasonOf2(path), checkedAt: nowIso };
+    return { state: 'ok', freePercent: Math.floor(found.free / found.total * 1000) / 10, freeBytes: found.free, totalBytes: found.total, checkedAt: nowIso };
+  };
+  // The recorder's own rows for the saved choice.
+  const disksStatus = () => {
+    if (!choiceSaved) return undefined;
+    const fixed = driveList().filter((d) => d.type === 'fixed' && (choice.mode === 'all' || d.letter === 'D' || choice.letters.includes(d.letter)));
+    const rows = fixed.map((d) => ({ letter: d.letter, type: 'fixed', label: d.label, ...(d.recording ? { recording: true } : {}), state: 'ok',
+      freePercent: Math.floor(d.free / d.total * 1000) / 10, freeBytes: gb(d.free), totalBytes: gb(d.total), lastGoodAt: nowIso }));
+    for (const path of choice.shares) {
+      const key = pathKey(path), found = reach(path);
+      if (slowPaths.has(key)) rows.push({ path, type: kindOf(path), state: 'waiting', freePercent: Math.floor(found.free / found.total * 1000) / 10, freeBytes: found.free, totalBytes: found.total, lastGoodAt: lastGoodIso });
+      else if (deadPaths.has(key) || !found.ok) rows.push({ path, type: kindOf(path), state: 'unreachable', reason: deadPaths.has(key) ? 'notFound' : reasonOf2(path) });
+      else rows.push({ path, type: kindOf(path), state: 'ok', freePercent: Math.floor(found.free / found.total * 1000) / 10, freeBytes: found.free, totalBytes: found.total, lastGoodAt: nowIso });
+    }
+    return { mode: choice.mode, rows };
+  };
+  const planOf = (after, watching, check) => {
+    const before = copyChoice(choice);
+    const changed = !choiceSaved || JSON.stringify(before) !== JSON.stringify(after);
+    const addedShares = after.shares.filter((path) => !before.shares.some((other) => pathKey(other) === pathKey(path)));
+    const notes = [];
+    if (after.letters.includes('F')) notes.push('F: is a removable drive. It is listed but never read, because it can disappear or hang.');
+    if (changed) notes.push('Saving restarts the recorder, so recording pauses for a few seconds.');
+    return { changed, before, after, saved: choiceSaved,
+      addedLetters: after.letters.filter((l) => !before.letters.includes(l)), removedLetters: before.letters.filter((l) => !after.letters.includes(l)),
+      addedShares, removedShares: before.shares.filter((path) => !after.shares.some((other) => pathKey(other) === pathKey(path))),
+      watching, recordingDrive: 'D',
+      ...(check ? { paths: addedShares.map((path) => ({ path, type: kindOf(path), ...pathState(path, { poll: false }) })) } : {}),
+      notes, settings: { diskDrives: after } };
+  };
+  await page.route(/\/api\/blackbox\/this-pc\/drives(\?.*)?$/, async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    return route.fulfill({ json: { drives: driveList().map(driveBody) } });
+  });
+  await page.route(/\/api\/blackbox\/this-pc\/disks(\?.*)?$/, async (route) => {
+    const request = route.request();
+    if (request.method() === 'POST') {
+      const { problems, after, watching } = readChoice(request.postDataJSON() ?? {});
+      if (problems.length) return refuse(route, problems);
+      const plan = planOf(after, watching, false);
+      choice = copyChoice(after); choiceSaved = true;
+      return route.fulfill({ json: { ok: true, restarted: plan.changed, wrote: plan.changed, ...plan } });
+    }
+    if (request.method() !== 'GET') return route.fallback();
+    const status = disksStatus();
+    return route.fulfill({ json: { saved: choiceSaved, selection: copyChoice(choice), recordingDrive: 'D', recorderTakesIt: true, drives: drivesView(), ...(status ? { disks: status } : {}) } });
+  });
+  await page.route(/\/api\/blackbox\/this-pc\/disks\/plan(\?.*)?$/, async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    const body = route.request().postDataJSON() ?? {};
+    const { problems, after, watching } = readChoice(body);
+    if (problems.length) return refuse(route, problems);
+    return route.fulfill({ json: planOf(after, watching, !!body.check) });
+  });
+  await page.route(/\/api\/blackbox\/this-pc\/disks\/test(\?.*)?$/, async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    const body = route.request().postDataJSON() ?? {};
+    const message = pathProblem(String(body.path ?? ''));
+    if (message) return refuse(route, [{ field: 'path', value: body.path, message }]);
+    const path = normPath(String(body.path)).path;
+    return route.fulfill({ json: { path, type: kindOf(path), ...pathState(path, { poll: false }) } });
+  });
   const shape = (json) => {
     const pc = json.thisPc ?? json;
     const running = prob !== 'service' && (!many || diskFreed && started) && !stopped;
     // A passing "Check connection" means the recorder can now read, so its next reading is fine (it reads again every few seconds).
-    const sqlChanged = world.sent.includes('check:sql') && outcome === 'pass' || worksFor('sql') && world.sent.includes('sqlSetup');
+    const sqlChanged = world.sent.includes('check:sql') && outcome === 'pass' || worksFor('sql') && world.sent.includes('sqlSetup') && !sameDeniedLogin();
     const sqlOn = sqlChanged || fine && !sqlDenied;
     // "Another problem" after a check of the SQL login: the recorder now says there is no such login (the prototype's "No login").
     const sqlNoLogin = sqlDenied && !sqlChanged && outcome === 'other' && world.sent.includes('check:sql');
@@ -169,6 +396,17 @@ export async function configureBuilt(page, fixture, url) {
       recorderVersion: snap.version, programVersion: snap.version, running,
       sqlInstalled: sqlOn || sqlDenied, sqlRunning: sqlOn, sqlShowGrant: sqlDenied && !sqlChanged && !sqlNoLogin,
       ...(sqlNoLogin ? { sqlReason: 'login' } : {}),
+      // The recorder's own words on how it signs in (a newer recorder): the prototype's default is its Windows login; the "many problems" and
+      // "No access" data use the saved login blackbox_reader on sql01, which the app knows from its own record of the set-up.
+      sqlSignInFacts: true, recorderCapabilities: ['sql.perItemChecks', 'sql.signInFacts', 'sql.textAnyBase', 'sql.textPurge'],
+      ...(() => {
+        const typed = sqlSet.value;
+        const saved = typed ? !typed.windows : sqlDenied;
+        if (!typed && !sqlOn && !sqlDenied) return { sqlSignIn: 'none', sqlSignInFrom: 'recorder' };
+        if (!saved) return { sqlSignIn: 'windows', sqlSignInFrom: 'recorder', sqlLogin: 'NT SERVICE\\UnravisBlackboxSql' };
+        return { sqlSignIn: 'sql', sqlSignInFrom: 'app', sqlLogin: typed ? typed.user : 'blackbox_reader', sqlServer: typed ? typed.server : 'sql01' };
+      })(),
+      ...(sqlDenied && !sqlChanged && !sqlNoLogin ? { sqlReason: 'rights' } : {}),
       sqlState: sqlOn ? 'ok' : sqlDenied && !sqlChanged ? 'needs-grant' : 'waiting',
       sqlLastOK: sqlOn ? snap.lastSample : undefined,
       // The demo recorder's own sentences would say "is being recorded" for every state: the app words each state itself.
@@ -210,7 +448,8 @@ export async function configureBuilt(page, fixture, url) {
       const reread = [['sqlSetup', 'sql'], ['check:sql', 'sql'], ['redisCredential', 'redis'], ['redisClear', 'redis'], ['redisCheck', 'redis'], ['mongoCredential', 'mongo'], ['mongoClear', 'mongo'], ['mongoCheck', 'mongo']]
         .some(([key, area]) => world.sent.includes(key) && worksFor(area));
       item.facts = { ...facts, ...(reread ? { lastSample: '2026-12-03T12:16:00Z' } : {}), name: hostName, state,
-        freePercent: many && !diskFreed ? 8 : snap.freePercent, freeGB: many && !diskFreed ? 41 : freeGB,
+        freePercent: many && !diskFreed ? 8 : snap.freePercent, freeGB: many && !diskFreed ? 44.5 : freeGB,
+        ...(disksStatus() ? { disks: disksStatus() } : {}),
         gaps: fine ? 2 : snap.gaps, longestGapSeconds: fine ? 180 : snap.longestGapSeconds,
         sql: { enabled: sqlOn || sqlDenied, state: sqlOn ? 'on' : sqlDenied ? 'denied' : 'off',
           ...(sqlOn ? { lastOK: snap.lastSample } : {}) }
@@ -220,7 +459,7 @@ export async function configureBuilt(page, fixture, url) {
   };
   await page.route(/\/api\/blackbox(\/this-pc)?(\?.*)?$/, async (route) => {
     if (route.request().method() !== 'GET') return route.fallback();
-    const response = await route.fetch();
+    const response = await fetchRoute(route);
     if (!response.ok()) return route.fulfill({ response });
     const json = await response.json();
     shape(json);
@@ -230,7 +469,9 @@ export async function configureBuilt(page, fixture, url) {
   await page.route(new RegExp('/api/blackbox/[^/]+/check$'), async (route) => {
     if (route.request().method() !== 'POST') return route.fallback();
     if (many && outcome === 'pass') diskFreed = true;
-    const response = await route.fetch({ url: origin + '/api/blackbox', method: 'GET' });
+    // Check again tries a watched path that did not answer once more: it answers now when the outcome is pass, and stays dead otherwise.
+    if (outcome === 'pass') deadPaths.clear();
+    const response = await fetchRoute(route, { url: origin + '/api/blackbox', method: 'GET' });
     const json = shape(await response.json());
     return route.fulfill({ json: json.items[0] });
   });
@@ -239,7 +480,7 @@ export async function configureBuilt(page, fixture, url) {
     // Only the "many problems" data has services that stay off or refusing; elsewhere a check after a setup passes as before.
     if (route.request().method() !== 'POST' || !many) return route.fallback();
     world.sent.push(route.request().url().includes('/redis/') ? 'redisCheck' : 'mongoCheck');
-    const response = await route.fetch({ url: origin + '/api/blackbox/this-pc', method: 'GET' });
+    const response = await fetchRoute(route, { url: origin + '/api/blackbox/this-pc', method: 'GET' });
     const json = shape(await response.json());
     return route.fulfill({ json: json.thisPc ?? json });
   });

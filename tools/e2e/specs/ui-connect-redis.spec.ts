@@ -1,5 +1,5 @@
 // See ../support/ui-connect-lib.ts for the popup test setup.
-// covers: data-card-action=redis
+// covers: data-card-action
 import { test, expect } from '../support/fixtures';
 import {
   VPS, SECRET, PLACEHOLDER, LONG_TOKEN, ok, refuse, REDIS_NEXT, R, REDIS_STATE, Mock, popupOf, openPopup,

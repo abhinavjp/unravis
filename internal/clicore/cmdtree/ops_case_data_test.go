@@ -265,7 +265,7 @@ func TestOpsCaseDataEventsMoreIsPartialExit7(t *testing.T) {
 func TestOpsCaseDataLockedCaseAnswersOnlyIdKindLockedExit4(t *testing.T) {
 	for _, verb := range []string{"series", "events"} {
 		e := newOpsEnv(t).seed()
-		c := casestore.CaseInfo{ID: fakeCaseID(9), Title: "(locked)", KeyEnding: "e9d1"}
+		c := casestore.CaseInfo{ID: fakeCaseID(9), Title: "(locked)", KeyEnding: "qzxkey"}
 		f := newFakeCases(c)
 		f.kinds[c.ID] = [2]string{casestore.KindMasterKey, casestore.KindMasterKey}
 		f.eventsErr = map[casestore.CaseID]error{c.ID: casestore.ErrCaseLocked}
@@ -278,7 +278,7 @@ func TestOpsCaseDataLockedCaseAnswersOnlyIdKindLockedExit4(t *testing.T) {
 		if keysOf(d) != "id,kind,locked" || d["locked"] != true || d["id"] != string(c.ID) || d["kind"] != "masterkey" {
 			t.Errorf("%s: data = %v", verb, d)
 		}
-		if strings.Contains(r.out, "e9d1") || strings.Contains(r.out, "(locked)") {
+		if strings.Contains(r.out, "qzxkey") || strings.Contains(r.out, "(locked)") {
 			t.Errorf("%s: more than id, kind and locked: %s", verb, r.out)
 		}
 		if recs := e.records(); len(recs) != 1 || recs[0].Code != "CASE_LOCKED" {

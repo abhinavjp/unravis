@@ -16,6 +16,17 @@ import (
 	"api-audit-explorer/internal/localci"
 )
 
+func TestServeHelpJobSlotsDefault(t *testing.T) {
+	var out bytes.Buffer
+	cmdServe(context.Background(), []string{"--help"}, &out, &out, nil)
+	if text := out.String(); !strings.Contains(text, "jobs at once inside one request (use 2 on a PC under heavy load) (default 4)") {
+		t.Fatal(text)
+	}
+	if localci.DefaultAgentSlots != 2 {
+		t.Fatal("request slots must remain 2")
+	}
+}
+
 // safeBuf is a buffer that the serve goroutines and the test can use together.
 type safeBuf struct {
 	mu sync.Mutex

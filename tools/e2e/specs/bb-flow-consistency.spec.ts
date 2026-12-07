@@ -1,3 +1,4 @@
+import { statusDialog } from '../support/bbStatus';
 // BBFLOW-1 to BBFLOW-18: the Blackbox screens say the same thing in every place.
 //   BBFLOW-1   One name rule: the Place wizard, the Add form and the case card give the same message and the same dash offer.
 //   BBFLOW-2   The case card starts with the name this-pc and saves it.
@@ -135,7 +136,7 @@ async function statusWithSqlDenied(page: Page) {
   await page.reload();
   const dialog = await openDrawer(page);
   await dialog.getByRole('button', { name: 'Open status: web-a' }).click();
-  const region = dialog.getByRole('region', { name: 'web-a' });
+  const region = statusDialog(page);
   await expect(region).toBeVisible();
   const tour = page.locator('section.tour-pop[role="dialog"]');
   if (await tour.waitFor({ state: 'visible', timeout: 1500 }).then(() => true, () => false)) await tour.getByRole('button', { name: 'Skip tour' }).click();
@@ -144,17 +145,17 @@ async function statusWithSqlDenied(page: Page) {
 
 test('BBFLOW-7: every status chip starts with a capital letter and the word is MongoDB', async ({ page }) => {
   const region = await statusWithSqlDenied(page);
-  const words = await region.locator('[data-card] .bbs-word').allInnerTexts();
+  const words = await region.locator('[data-card] .chip').allInnerTexts();
   expect(words.length).toBeGreaterThan(0);
   for (const w of words) expect(w, 'chip "' + w + '"').toMatch(/^[A-Z0-9]/);
-  await expect(region.locator('[data-card="mongo"] strong')).toHaveText('MongoDB');
+  await expect(region.locator('[data-card="mongo"] .card-top')).toHaveText('MongoDB');
   const text = await region.innerText();
   expect(text, 'a bare "Mongo" is left in the status').not.toMatch(/\bMongo\b(?!DB)/);
 });
 
 test('BBFLOW-18: the status headline names the databases that need a fix', async ({ page }) => {
   const region = await statusWithSqlDenied(page);
-  await expect(region.getByText(/^Recording\. \d+ of \d+ databases? needs? a fix: .*SQL Server/)).toBeVisible();
+  await expect(region.getByText(/^\d+ things? needs? you: .*SQL Server/)).toBeVisible();
   await expect(region.getByText('Nothing to do. It is recording.')).toHaveCount(0);
 });
 

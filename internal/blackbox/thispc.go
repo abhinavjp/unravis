@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"api-audit-explorer/internal/bbmongo"
 )
@@ -142,6 +143,8 @@ type HelperAnswer struct {
 	LoginSaved   bool   `json:"loginSaved"`
 	Started      bool   `json:"started"`
 	GrantScript  string `json:"grantScript"`
+	// LoginSavedAt is when the sealed SQL login was written (RFC3339 UTC), only for a SQL login. A time, never a name.
+	LoginSavedAt string `json:"loginSavedAt"`
 	// SQLSettingsUnlocked is apply's BL-139 warning (ApplyResult).
 	SQLSettingsUnlocked bool   `json:"sqlSettingsUnlocked"`
 	Updated             bool   `json:"updated"`
@@ -449,6 +452,18 @@ type SQLSetupOutcome struct {
 	LoginSaved  bool   // a SQL login is now saved (false: Windows sign-in)
 	Started     bool   // the SQL service was started
 	GrantScript string // with Windows sign-in: what the owner runs in SSMS first
+	// LoginSavedAt is when the recorder says it sealed the login, in UTC. Zero when it said nothing or said something that is not a time.
+	LoginSavedAt time.Time
+}
+
+// parseLoginSavedAt reads the helper's loginSavedAt leniently: a missing or bad value is the zero time, never an error, so an older
+// helper (which prints none) still finishes a set-up.
+func parseLoginSavedAt(raw string) time.Time {
+	t, err := time.Parse(time.RFC3339, strings.TrimSpace(raw))
+	if err != nil || t.IsZero() {
+		return time.Time{}
+	}
+	return t.UTC()
 }
 
 // SetupSQLHandover is SetupSQL for a saved login the key keeper holds: the helper fetches it from the keeper over the keeper's pipe with
@@ -461,7 +476,7 @@ func (t *ThisPC) SetupSQLHandover(ctx context.Context, handoverID, keeperPipe st
 	if err != nil {
 		return SQLSetupOutcome{}, err
 	}
-	return SQLSetupOutcome{Installed: a.SQLInstalled, LoginSaved: a.LoginSaved, Started: a.Started, GrantScript: a.GrantScript}, nil
+	return SQLSetupOutcome{Installed: a.SQLInstalled, LoginSaved: a.LoginSaved, Started: a.Started, GrantScript: a.GrantScript, LoginSavedAt: parseLoginSavedAt(a.LoginSavedAt)}, nil
 }
 
 // SetupSQL turns SQL collection on: one administrator prompt. Give loginFile and its SHA-256 for a SQL login, or windows for Windows
@@ -471,7 +486,7 @@ func (t *ThisPC) SetupSQL(ctx context.Context, loginFile, loginSHA string, windo
 	if err != nil {
 		return SQLSetupOutcome{}, err
 	}
-	return SQLSetupOutcome{Installed: a.SQLInstalled, LoginSaved: a.LoginSaved, Started: a.Started, GrantScript: a.GrantScript}, nil
+	return SQLSetupOutcome{Installed: a.SQLInstalled, LoginSaved: a.LoginSaved, Started: a.Started, GrantScript: a.GrantScript, LoginSavedAt: parseLoginSavedAt(a.LoginSavedAt)}, nil
 }
 
 // ClearSQLLogin deletes the saved SQL login. The SQL service goes back to Windows sign-in at its next start.
