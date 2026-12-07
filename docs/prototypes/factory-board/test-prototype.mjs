@@ -21,11 +21,13 @@ const group = (name, note) => (G[name] ??= { name, pass: 0, total: 0, note });
 const check = (g, ok, msg) => { const x = G[g]; x.total++; if (ok) x.pass++; else { fails.push(`[${g}] ${msg}`); if (fails.length < 60) console.log('FAIL', g, msg); } };
 group('No horizontal overflow', 'every page at 1920, 1440, 1024 and 390 wide; every preview state at 1024 and 390');
 group('Every button and link clicks without an error', 'every route in every preview state at 1440 wide, plus the dialogs they open');
-group('Truthful status', 'no merged item with an unmet gate is shown as fully checked; merged items list their unmet gates; the phrase is absent from every page and from the source');
+group('Truthful status', 'no merged item with checks not passed is shown as fully checked; merged items list them; unproven checks are not green; the phrase is absent from every page and from the source');
 group('Approval updates everything and survives a reload', 'strip, desk, work board, activity, decisions page; reload; reset');
-group('Wording and honesty', 'usage chip says not your quota; no execution predictions in text or markup; sample banner in every preview');
+group('Wording and honesty', 'usage chip says not your quota; no execution predictions; sample banner in every preview; no internal codes in the strip, desk or proof column; Queued notice only after saving; honest Disconnected dialog');
+group('Consistent numbers', 'in every preview state the strip, desk, board chips, group headings, nav badges and page headings agree, and failed sources show unknown');
+group('Review fixes', 'Back closes a dialog, Reset asks first, a bad address says so, storage failure is visible, input length is limited, Work preselects its first item, Jobs chips count the whole ledger');
 group('Accessibility structure', 'skip link, landmarks, one current page, 24 px targets, reduced motion, nav is a scrollable bar on a phone');
-group('Layout', 'fluid width at 1920, two columns at 1024, one column at 390');
+group('Layout', 'fluid width at 1920, three columns at 1440 with the page as the only scroll and no stretched blank card, two columns at 1024, one column at 390');
 group('Contrast', 'text 4.5 to 1, components 3 to 1, light and dark');
 group('Build hash', 'the recorded hash equals the hash of the file with its build record removed');
 group('Screenshot matrix', 'every planned cell has a screenshot embedded');
@@ -82,6 +84,7 @@ async function clickAll(page, route, pv) {
       const k = await page.evaluate(() => [...document.querySelectorAll('#dlg button:not([disabled]):not([data-close]):not([data-send]), #dlg summary, #dlg select')].map((b) => { b.click?.(); return 1; }).length);
       clicked += k;
       await page.evaluate(() => { const d = document.getElementById('dlg'); if (d.open) d.close(); });
+      await page.waitForTimeout(40);
     }
     const here0 = await page.evaluate(() => location.hash);
     if (here0 !== new URL(base).hash) { await page.goto(base); await page.waitForSelector('#main h1, #main .col', { state: 'attached' }); }
@@ -110,7 +113,7 @@ async function clickAll(page, route, pv) {
 // ---------- 3. truthful status ----------
 {
   const { ctx, page } = await newPage(1440, 900);
-  const items = (await (async () => { await open(page, 'work', 'real'); return page.evaluate(() => [...document.querySelectorAll('.boardwide .irow')].map((a) => a.dataset.item)); })());
+  const items = (await (async () => { await open(page, 'work', 'real'); return page.evaluate(() => [...document.querySelectorAll('.boardwide .irow')].map((a) => a.dataset.item).filter(Boolean)); })());
   check('Truthful status', items.length >= 20, `only ${items.length} items on the work board`);
   for (const s of ['real', 'merged', 'gate', 'several', 'disconnected']) {
     for (const id of items) {
@@ -118,7 +121,9 @@ async function clickAll(page, route, pv) {
       const r = await page.evaluate(() => ({ pane: document.querySelector('[data-testid=pane]').innerText, line: document.querySelector('[data-testid=pane-line]')?.innerText ?? '' }));
       const merged = /^Merged/.test(r.line);
       check('Truthful status', !(merged && /all checks passed/i.test(r.pane)), `${id} (${s}) merged item says all checks passed`);
-      if (merged && /gates unmet/.test(r.line)) check('Truthful status', /Not recorded|Failed|Not reached/.test(r.pane), `${id} (${s}) merged with unmet gates but the pane lists none`);
+      if (merged && /checks not passed/.test(r.line)) check('Truthful status', /Not recorded|Failed|Not reached|Recorded, unproven/.test(r.pane), `${id} (${s}) merged with checks not passed but the pane lists none`);
+      const unp = await page.evaluate(() => [...document.querySelectorAll('[data-testid=pane] .gate.passed')].map((g) => g.innerText));
+      check('Truthful status', unp.every((t) => !/no evidence|label only|Unproven/i.test(t)), `${id} (${s}) a green Passed check has no openable evidence: ${unp.find((t) => /no evidence|label only|Unproven/i.test(t))}`);
       if (s === 'real' && merged) check('Truthful status', /not captured|not verified|Merged,/.test(r.pane) && !/^Verified/.test(r.line), `${id} real merged item looks verified`);
     }
   }
@@ -135,7 +140,7 @@ async function clickAll(page, route, pv) {
 // ---------- 4. approval ----------
 {
   const { ctx, page } = await newPage(1440, 900);
-  const num = (sel) => page.evaluate((s) => { const e = document.querySelector(s); return e ? Number(e.textContent.trim()) : null; }, sel);
+  const num = (sel) => page.evaluate((s) => { const e = document.querySelector(s); return e ? parseInt(e.textContent.trim(), 10) : null; }, sel);
   await open(page, 'overview', 'real');
   const read = async () => ({ strip: await num('[data-testid=strip-needs]'), desk: await page.locator('[data-testid=desk-row]').count(), deskN: await num('[data-testid=desk-count]'), board: await page.locator('[data-testid=group-waiting-you] .irow').count(), act: await num('[data-testid=nav-count-activity]') });
   const a = await read();
@@ -163,6 +168,12 @@ async function clickAll(page, route, pv) {
   const c = await (async () => { await page.goto(url('overview', 'real')); await page.reload(); await page.waitForSelector('[data-testid=strip-needs]'); return read(); })();
   check('Approval updates everything and survives a reload', JSON.stringify(c) === JSON.stringify(b), `after reload: ${JSON.stringify(c)} vs ${JSON.stringify(b)}`);
   await page.evaluate(() => document.querySelector('[data-reset]').click());
+  await page.locator('#dlg [data-close]:not(.x)').click();
+  await page.waitForTimeout(80);
+  check('Approval updates everything and survives a reload', (await read()).strip === b.strip, 'keeping the state in the reset dialog changed the numbers');
+  await page.evaluate(() => document.querySelector('[data-reset]').click());
+  await page.locator('#dlg [data-reset-confirm]').click();
+  await page.waitForTimeout(80);
   const d = await read();
   check('Approval updates everything and survives a reload', d.strip === 2 && d.desk === 2, `after reset: ${JSON.stringify(d)}`);
   // request changes path and the answer path in a preview
@@ -176,6 +187,8 @@ async function clickAll(page, route, pv) {
   await page.goto(url('overview', 'real'));
   check('Approval updates everything and survives a reload', (await read()).strip === 1, 'request changes did not lower Needs you');
   await page.evaluate(() => document.querySelector('[data-reset]').click());
+  await page.locator('#dlg [data-reset-confirm]').click();
+  await page.waitForTimeout(80);
   await page.goto(url('overview', 'needs'));
   check('Approval updates everything and survives a reload', (await read()).strip === 4, `needs preview strip ${(await read()).strip}`);
   await page.goto(url('decisions/S-R2', 'needs'));
@@ -197,7 +210,29 @@ async function clickAll(page, route, pv) {
     check('Wording and honesty', /not your quota/.test(t.chip), `${r} (${s}) usage chip: "${t.chip}"`);
     check('Wording and honesty', !/would start|starts at reset|start at once/.test(t.body + t.aria), `${r} (${s}) shows an execution prediction`);
     if (s !== 'real') check('Wording and honesty', /sample|Preview/i.test(t.banner), `${r} (${s}) has no sample banner`);
+    if (r === 'overview') {
+      const txt = await page.evaluate(() => ['.strip', '.col.desk', '.col.proof'].map((q) => document.querySelector(q)?.innerText ?? '').join(' || '));
+      const m = txt.match(/\b[WS]\d{1,2}\b|FAC-Q\d|SDDL|goroutine|TSK-\d+/);
+      check('Wording and honesty', !m, `overview (${s}) shows an internal code in the strip, desk or proof column: ${m?.[0]}`);
+      check('Wording and honesty', !/est\. your own time|Gate failed|Your desk/i.test(txt), `overview (${s}) uses an old name`);
+    }
     if (quick) break;
+  }
+  // the dialogs say the truth: no Queued before saving, and an honest reason when saving is impossible
+  {
+    await open(page, 'overview', 'real');
+    await page.locator('#ask').click();
+    const before = await page.evaluate(() => document.getElementById('dlg').innerText);
+    check('Wording and honesty', !/Queued/.test(before) && /Nothing is sent or run/.test(before), 'the composer says Queued before anything is saved, or does not say nothing is sent');
+    await page.fill('#cp-text', 'Why is the slowest check so slow?');
+    await page.locator('#composer button[type=submit]').click();
+    const after = await page.evaluate(() => document.querySelector('[data-testid=saved-note]')?.innerText ?? '');
+    check('Wording and honesty', /Saved/.test(after) && /Nothing was sent/.test(after), `no honest confirmation inside the dialog after saving: "${after}"`);
+    await page.evaluate(() => document.getElementById('dlg').close());
+    await open(page, 'overview', 'disconnected');
+    check('Wording and honesty', await page.locator('#ask').isDisabled(), 'Ask Claude in the header is not switched off while disconnected');
+    check('Wording and honesty', await page.evaluate(() => document.getElementById('ask').title.length > 10), 'the switched-off Ask Claude does not say why');
+    check('Wording and honesty', (await page.locator('[data-act]:not([disabled])').count()) === 0 && await page.locator('#tell').isDisabled(), 'an action button is still enabled while disconnected');
   }
   await ctx.close();
 }
@@ -251,8 +286,18 @@ async function clickAll(page, route, pv) {
   await ctx.close();
   ({ ctx, page } = await newPage(1440, 900)); await open(page, 'overview', 'real');
   check('Layout', (await page.evaluate(() => getComputedStyle(document.querySelector('.ov')).gridTemplateColumns.split(' ').length)) === 3, 'overview is not three columns at 1440');
-  const fit = await page.evaluate(() => { const o = document.querySelector('.ov').getBoundingClientRect(); const s = document.querySelector('.strip').getBoundingClientRect(); return { bottom: o.bottom, top: s.top, h: s.height, vh: innerHeight }; });
-  check('Layout', fit.bottom <= fit.vh + 1 && fit.h <= 120, `1440x900: columns end at ${Math.round(fit.bottom)} of ${fit.vh}, strip ${Math.round(fit.h)} px tall`);
+  const lay = async (pg) => pg.evaluate(() => {
+    const inner = [...document.querySelectorAll('.ov *')].filter((e) => /auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 1).length;
+    const blank = ['.col.desk', '.col.proof'].map((sel) => { const c = document.querySelector(sel); const last = [...c.children].at(-1); return Math.round(c.getBoundingClientRect().bottom - last.getBoundingClientRect().bottom); });
+    return { inner, blank, strip: Math.round(document.querySelector('.strip').getBoundingClientRect().height), sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth };
+  });
+  let L = await lay(page);
+  check('Layout', L.inner === 0, `1440x900: ${L.inner} inner scroll regions in the overview (the page should be the only scroll)`);
+  check('Layout', L.blank.every((b) => b <= 40), `1440x900: blank space inside a side column: ${L.blank.join(', ')} px`);
+  check('Layout', L.strip <= 140, `1440x900: the strip is ${L.strip} px tall`);
+  await ctx.close();
+  ({ ctx, page } = await newPage(1920, 1080));
+  for (const st of ['real', 'several', 'healthy']) { await open(page, 'overview', st); L = await lay(page); check('Layout', L.blank.every((b) => b <= 40) && L.inner === 0, `1920 (${st}): blank ${L.blank.join(', ')} px, inner scroll ${L.inner}`); }
   await ctx.close();
   ({ ctx, page } = await newPage(1024, 768)); await open(page, 'overview', 'real');
   check('Layout', (await page.evaluate(() => getComputedStyle(document.querySelector('.ov')).gridTemplateColumns.split(' ').length)) === 2, 'overview is not two columns at 1024');
@@ -306,6 +351,118 @@ async function contrast(page, tag) {
     await ctx.close();
   }
   G['Contrast'].note += `; ${nT} text elements and ${nC} bordered controls measured`;
+}
+
+// ---------- 8b. consistent numbers across every preview state ----------
+{
+  const { ctx, page } = await newPage(1440, 900);
+  const n = (t) => { const m = /\d+/.exec(t ?? ''); return m ? Number(m[0]) : null; };
+  const grab = () => page.evaluate(() => {
+    const t = (q) => document.querySelector(q)?.textContent.trim() ?? null;
+    const grp = (k) => { const e = document.querySelector(`[data-testid=group-${k}] > summary .n`); return e ? Number(e.textContent) : 0; };
+    const kinds = [...document.querySelectorAll('[data-testid=desk-row]')].map((e) => e.dataset.kind);
+    return {
+      stripNeeds: t('[data-testid=strip-needs]'), stripBlocked: t('[data-testid=strip-blocked]'), stripDoing: t('[data-testid=strip-doing]'), stripDelivered: t('[data-testid=strip-delivered]'),
+      deskCount: t('[data-testid=desk-count]'), deskRows: kinds.length, deskDecisions: kinds.filter((k) => ['approve', 'round', 'answer'].includes(k)).length, blockedHead: t('[data-testid=blocked-count]'), blockedRows: document.querySelectorAll('[data-testid=blocked-row]').length,
+      chip: Object.fromEntries(['needs', 'blocked', 'merged', 'progress', 'all'].map((k) => [k, t(`[data-testid=chip-${k}]`)])), boardCount: t('[data-testid=board-count]'),
+      groups: { needs: grp('waiting-you'), blocked: grp('blocked'), merged: grp('merged-unverified'), progress: grp('in-progress') + grp('stale'), all: ['waiting-you', 'blocked', 'merged-unverified', 'stale', 'in-progress', 'absorbed', 'verified'].reduce((a, k) => a + grp(k), 0) }, rows: document.querySelectorAll('[data-testid=board] .irow').length,
+      nav: Object.fromEntries(['work', 'decisions', 'jobs', 'evidence', 'health', 'activity'].map((k) => [k, document.querySelector(`[data-testid=nav-count-${k}]`)?.firstChild?.textContent.trim() ?? null])), chipTxt: document.getElementById('usage').textContent, stripText: document.querySelector('.strip')?.innerText ?? '', deskText: document.querySelector('.col.desk')?.innerText ?? '', proofOver: document.querySelectorAll('.col.proof .sp1.over').length,
+    };
+  });
+  for (const st of STATES) {
+    await open(page, 'overview', st);
+    const g = await grab();
+    if (st === 'loading') { check('Consistent numbers', g.stripNeeds === null && g.deskCount === '' && g.nav.work === null, `loading shows numbers: ${JSON.stringify([g.stripNeeds, g.deskCount, g.nav.work])}`); continue; }
+    const ok = (c, m) => check('Consistent numbers', c, `(${st}) ${m}`);
+    ok(n(g.stripNeeds) === n(g.deskCount) && n(g.deskCount) === g.deskRows, `Needs you: strip ${g.stripNeeds}, desk heading ${g.deskCount}, desk rows ${g.deskRows}`);
+    ok(n(g.chip.needs) === g.groups.needs && g.groups.needs === n(g.stripNeeds), `Needs you: chip ${g.chip.needs}, board group ${g.groups.needs}, strip ${g.stripNeeds}`);
+    ok(n(g.stripBlocked) === g.blockedRows && n(g.chip.blocked) === g.groups.blocked && g.groups.blocked === n(g.stripBlocked), `Blocked: strip ${g.stripBlocked}, desk cards ${g.blockedRows}, chip ${g.chip.blocked}, group ${g.groups.blocked}`);
+    ok(g.blockedRows === 0 || n(g.blockedHead) === g.blockedRows, `Blocked heading ${g.blockedHead} vs ${g.blockedRows} cards`);
+    ok(n(g.chip.all) === g.groups.all && g.groups.all === n(g.boardCount) && n(g.nav.work) === n(g.boardCount) && g.rows === n(g.boardCount), `Work board: chip ${g.chip.all}, groups ${g.groups.all}, heading ${g.boardCount}, nav ${g.nav.work}, rows ${g.rows}`);
+    ok(n(g.chip.merged) === g.groups.merged && n(g.chip.progress) === g.groups.progress, `Merged chip ${g.chip.merged}/${g.groups.merged}, progress chip ${g.chip.progress}/${g.groups.progress}`);
+    ok((n(g.nav.decisions) ?? 0) === g.deskDecisions, `Decisions badge ${g.nav.decisions} vs ${g.deskDecisions} decision cards on the desk`);
+    ok(n(g.chip.needs) + n(g.chip.blocked) <= n(g.chip.all), 'an item is counted twice');
+    // the Delivered cell says how many of its own merged count are verified
+    ok(/Verified \d+ of \d+/.test(g.stripText) ? Number(/Verified \d+ of (\d+)/.exec(g.stripText)[1]) === n(g.stripDelivered) : st === 'first', `Delivered ${g.stripDelivered} but the text says: ${g.stripText.slice(0, 200)}`);
+    if (st === 'healthy') ok(g.proofOver === 0 && n(g.chip.progress) === 0 && n(g.chip.needs) === 0 && n(g.chip.blocked) === 0, `Healthy has red speed rows (${g.proofOver}) or open work (${g.chip.progress}, ${g.chip.needs}, ${g.chip.blocked})`);
+    if (st === 'gate') ok(n(g.stripBlocked) >= 1 && /Ask Claude to look into it/.test(g.deskText), `Check failed preview: blocked ${g.stripBlocked}, desk text lacks the action`);
+    if (st === 'gate') { const nm = await page.evaluate(() => document.querySelector('[data-testid=blocked-row] b')?.textContent ?? ''); ok(g.stripText.includes(nm.slice(0, 18)), `Check failed preview: the strip does not name "${nm}"`); }
+    const crowd = await page.evaluate(() => { const t = document.querySelector('.tools').getBoundingClientRect(); return [...document.querySelectorAll('#nav a')].filter((a) => { const r = a.getBoundingClientRect(); return r.right > t.left + 1 || r.width < 20; }).map((a) => a.textContent.trim().slice(0, 12)); });
+    ok(crowd.length === 0, `the header chip crowds the navigation: ${crowd.join(', ')}`);
+    if (st === 'hub' || st === 'several') ok(/unknown/i.test(g.chipTxt) && g.nav.jobs === '?', `${st}: header chip "${g.chipTxt}" / jobs badge "${g.nav.jobs}" should be unknown`);
+    if (st === 'source') ok(g.stripDoing === '?' && /unknown/.test(g.stripText), 'GitHub unreadable but the strip still shows a count');
+    if (st === 'disconnected') ok(n(g.stripBlocked) >= 1, 'Disconnected is not counted as blocked');
+    if (st === 'advisory' || st === 'cloud' || st === 'dog' || st === 'merged') ok(n(g.stripBlocked) === 0 || st === 'real', `${st} is only a note or blind spot but Blocked is ${g.stripBlocked}`);
+    if (st === 'limit') ok(n(g.stripBlocked) >= 1, 'Usage limited is not counted as blocked');
+    if (st === 'needs') ok(n(g.stripNeeds) === 4, `needs preview shows ${g.stripNeeds}`);
+    // the same numbers on the other pages
+    await page.goto(url('work', st)); await page.waitForSelector('[data-testid=work-count]');
+    const w = await page.evaluate(() => ({ h: document.querySelector('[data-testid=work-count]').textContent, all: document.querySelector('[data-testid=chip-all]').textContent, nav: document.querySelector('[data-testid=nav-count-work]').firstChild.textContent.trim() }));
+    ok(n(w.h) === n(g.boardCount) && n(w.all) === n(g.boardCount) && parseInt(w.nav, 10) === n(g.boardCount), `Work page heading ${w.h}, chip ${w.all}, nav ${w.nav} vs overview ${g.boardCount}`);
+    await page.goto(url('health', st)); await page.waitForSelector('[data-testid=health-count]');
+    const h = await page.evaluate(() => ({ h: document.querySelector('[data-testid=health-count]').textContent, b: document.querySelector('[data-testid=health-blocked]')?.textContent ?? '0', nav: document.querySelector('[data-testid=nav-count-health]')?.firstChild?.textContent.trim() ?? '0' }));
+    ok(n(h.h) === parseInt(h.nav, 10) || (n(h.h) === 0 && h.nav === '0'), `Health heading ${h.h} vs nav ${h.nav}`);
+    ok(n(h.b) === n(g.stripBlocked), `Health Blocked ${h.b} vs strip ${g.stripBlocked}`);
+    await page.goto(url('jobs', st)); await page.waitForSelector('[data-testid=jobs-total]');
+    const j = await page.evaluate(() => ({ tot: document.querySelector('[data-testid=jobs-total]').textContent, all: document.querySelector('[data-testid=jchip-all]').textContent, un: document.querySelector('[data-testid=jchip-unreviewed]').textContent, nav: document.querySelector('[data-testid=nav-count-jobs]')?.firstChild?.textContent.trim() ?? '', kv: document.querySelector('.kv')?.innerText ?? '', rows: [...document.querySelectorAll('.tbl.jobs tbody tr')].filter((r) => !r.querySelector('td[colspan]')).length, listed: document.querySelector('[data-testid=jobs-listed]').innerText }));
+    ok(n(j.tot) === n(j.all), `Jobs heading ${j.tot} vs chip ${j.all}`);
+    ok(j.nav === '?' || j.nav === '' ? true : parseInt(j.nav, 10) === n(j.un), `Jobs badge ${j.nav} vs Not accepted chip ${j.un}`);
+    const kvs = [...j.kv.matchAll(/(\d+) (accepted|not accepted yet|redone or dropped)/g)].reduce((a, m) => a + Number(m[1]), 0);
+    ok(kvs === n(j.tot), `Jobs summary adds up to ${kvs}, heading says ${j.tot}`);
+    ok(/Listed here: \d+ of \d+/.test(j.listed) && n(/Listed here: (\d+)/.exec(j.listed)[1]) === j.rows, `Jobs says "${j.listed.slice(0, 40)}" but ${j.rows} rows are listed`);
+    await page.goto(url('evidence', st)); await page.waitForSelector('[data-testid=evidence-count]');
+    const e = await page.evaluate(() => ({ all: document.querySelector('[data-testid=echip-all]').textContent, cnt: document.querySelector('[data-testid=evidence-count]').textContent, fail: document.querySelector('[data-testid=echip-fail]').textContent, lede: document.querySelector('[data-testid=fail-lede]').textContent, nav: document.querySelector('[data-testid=nav-count-evidence]')?.firstChild?.textContent.trim() ?? '0' }));
+    ok(n(e.all) === n(e.cnt) && n(e.fail) === n(e.lede) && (parseInt(e.nav, 10) || 0) === n(e.fail), `Evidence: chip ${e.all}, heading ${e.cnt}, failed chip ${e.fail}, text ${e.lede.slice(0, 20)}, nav ${e.nav}`);
+  }
+  await ctx.close();
+}
+
+// ---------- 8c. fixes from the first-time-user review ----------
+{
+  const { ctx, page } = await newPage(1440, 900);
+  const ok = (c, m) => check('Review fixes', c, m);
+  // Back closes an open dialog and keeps the page
+  await open(page, 'overview', 'real');
+  const h0 = await page.evaluate(() => location.hash);
+  await page.locator('#ask').click();
+  ok(await page.evaluate(() => document.getElementById('dlg').open), 'the composer did not open');
+  await page.goBack(); await page.waitForTimeout(80);
+  ok(!(await page.evaluate(() => document.getElementById('dlg').open)) && (await page.evaluate(() => location.hash)) === h0, 'Back did not close the dialog and stay on the page');
+  // Escape and Cancel leave no extra history entry behind
+  const len0 = await page.evaluate(() => history.length);
+  await page.locator('#ask').click(); await page.keyboard.press('Escape'); await page.waitForTimeout(80);
+  ok((await page.evaluate(() => history.length)) <= len0 + 1 && (await page.evaluate(() => location.hash)) === h0, 'Escape left the page on another address');
+  // Reset asks first
+  await page.locator('#ask').click(); await page.fill('#cp-text', 'one'); await page.locator('#composer button[type=submit]').click(); await page.evaluate(() => document.getElementById('dlg').close()); await page.waitForTimeout(80);
+  ok((await page.evaluate(() => JSON.parse(localStorage.getItem('unravis-factory-prototype-v4') ?? '{"events":[]}').events.length)) === 1, 'saving a request did not record one event');
+  await page.evaluate(() => document.querySelector('[data-reset]').click());
+  ok(/Reset this prototype/.test(await page.evaluate(() => document.getElementById('dlg').innerText)) && (await page.evaluate(() => JSON.parse(localStorage.getItem('unravis-factory-prototype-v4') ?? '{"events":[]}').events.length)) === 1, 'Reset did not ask before clearing');
+  await page.evaluate(() => document.getElementById('dlg').close()); await page.waitForTimeout(80);
+  // empty submit shows an inline error; length is limited
+  await page.locator('#ask').click(); await page.locator('#composer button[type=submit]').click();
+  ok(await page.locator('#cp-err').isVisible(), 'an empty request shows no error');
+  ok((await page.getAttribute('#cp-text', 'maxlength')) === '2000', 'the composer text has no length limit');
+  await page.evaluate(() => document.getElementById('dlg').close()); await page.waitForTimeout(80);
+  // bad addresses
+  for (const bad of ['bogus', 'work/not-a-real-item', 'decisions/nope', 'jobs/nope']) { await page.goto(url(bad, 'real')); await page.waitForSelector('#main h1, #main .col'); ok(await page.locator('[data-testid=notfound]').count() === 1, `#/${bad} shows no not-found note`); }
+  await page.goto(`${URL0}#/overview?pv=nonsense`); await page.waitForSelector('#main h1');
+  ok(await page.locator('[data-testid=notfound]').count() === 1, 'an unknown preview state shows no note');
+  // Work preselects its first item
+  await page.goto(url('work', 'real')); await page.waitForSelector('[data-testid=pane] h2');
+  ok(await page.locator('[data-testid=pane] h2').count() === 1 && await page.locator('.irow.sel').count() === 1, 'Work shows no item pane at first');
+  // Jobs: filter chips count the whole ledger, the list says it is the latest part
+  await page.goto(url('jobs', 'real'));
+  const jt = await page.evaluate(() => document.body.innerText);
+  ok(/latest 12 of 29/.test(jt) || /only the latest 12 of 29/.test(jt), 'Jobs does not say the list is the latest 12 of 29');
+  // storage failure is visible
+  const ctx2 = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+  await ctx2.addInitScript(() => { Storage.prototype.setItem = function () { throw new Error('blocked'); }; });
+  const p2 = await ctx2.newPage(); await p2.route(/^https?:/, (r) => r.abort());
+  await p2.goto(url('overview', 'real')); await p2.waitForSelector('#main h1');
+  await p2.locator('#ask').click(); await p2.fill('#cp-text', 'x'); await p2.locator('#composer button[type=submit]').click(); await p2.waitForTimeout(80);
+  ok(await p2.locator('[data-testid=storage-warn]').isVisible(), 'saving failed silently: no visible warning');
+  await ctx2.close();
+  await ctx.close();
 }
 
 // ---------- 9. hash and matrix ----------

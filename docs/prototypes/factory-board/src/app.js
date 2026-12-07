@@ -9,8 +9,12 @@ function parseHash() {
   const pv = new URLSearchParams(q || '').get('pv');
   PV = SCN.some((s) => s[0] === pv) ? pv : 'real';
   let page = parts[0] || 'overview';
-  if (!TITLES[page]) page = 'overview';
-  return { page, id: parts[1] ? decodeURIComponent(parts.slice(1).join('/')) : null };
+  let bad = '';
+  if (!TITLES[page]) { bad = `There is no page called "${parts[0]}".`; page = 'overview'; }
+  else if (pv && !SCN.some((s) => s[0] === pv)) bad = `There is no preview state called "${pv}", so real data is shown.`;
+  let id = null;
+  try { id = parts[1] ? decodeURIComponent(parts.slice(1).join('/')) : null; } catch { id = null; bad = 'That address could not be read.'; }
+  return { page, id, bad };
 }
 const PAGES = { overview: pageOverview, work: pageWork, decisions: pageDecisions, jobs: pageJobs, evidence: pageEvidence, health: pageHealth, efficiency: pageEfficiency, activity: pageActivity, approve: pageApprove };
 function buildProto() {
@@ -34,9 +38,9 @@ function render() {
   renderTop(F, route.page === 'approve' ? { page: 'decisions' } : route);
   renderBanner(F); updateProto(F);
   const sy = window.scrollY;
-  $('main').innerHTML = PAGES[route.page](F, route);
+  $('main').innerHTML = noteHtml(route.page === 'approve' ? '' : badRoute(F, route)) + PAGES[route.page](F, route);
   $('main').setAttribute('aria-busy', String(!!F.loading));
-  $('foot-line').innerHTML = `${LS_OK ? 'Saved in this browser only.' : 'Could not save: storage is blocked, so nothing survives a reload.'} The real build writes <code>.forge/&lt;item&gt;/</code> files and the decision file. <button type="button" class="btn quiet" data-reset>Reset prototype state</button>`;
+  $('foot-line').innerHTML = `${LS_OK ? 'Saved in this browser only.' : 'Could not save: this browser blocked storage, so nothing survives a reload.'} The real build writes <code>.forge/&lt;item&gt;/</code> files and the decision file. <button type="button" class="btn quiet" data-reset>Reset prototype state</button>`;
   $('foot-src').textContent = `Data: snapshot ${dayTime(S.capturedAt)}; evidence.json ${E.generatedAt ? dayTime(E.generatedAt) : 'n/a'}. Build ${B ? B.hash.slice(0, 12) : 'not built with build.mjs'}.`;
   document.title = `${TITLES[route.page]} . Factory control centre PROTOTYPE`;
   if (lastFocusKey) document.querySelector(`[data-fk="${CSS.escape(lastFocusKey)}"]`)?.focus({ preventScroll: true });
@@ -46,6 +50,7 @@ window.__render = render;
 let prevPage = null, prevId = null;
 function onRoute() {
   ROUTE = parseHash();
+  if (dlg().open) { DLG = false; dlg().close(); }
   render();
   const samePage = prevPage === ROUTE.page && prevId === ROUTE.id;
   const itemChange = prevPage === ROUTE.page && prevId !== ROUTE.id && ['work', 'jobs', 'decisions'].includes(ROUTE.page);
@@ -65,18 +70,18 @@ function sendReq(actId, prompt) {
   const a = ACT[actId];
   const rid = `req-${String(store.seq + 1).padStart(3, '0')}`;
   commit({ type: 'request', rid, kind: a.kind, title: a.title, prompt: prompt ?? a.prompt ?? a.cmds?.join('\n') });
-  closeDialog(); say(`Saved. The request appears under Activity as ${rid}.`);
+  viewSaved(rid, a.kind);
 }
 document.addEventListener('submit', (e) => {
   const f = e.target;
   if (f.id === 'composer') {
     e.preventDefault();
     const text = $('cp-text').value.trim();
-    if (!text) { $('cp-text').setAttribute('aria-invalid', 'true'); $('cp-text').placeholder = 'Write something first.'; $('cp-text').focus(); return; }
+    if (!text) { $('cp-text').setAttribute('aria-invalid', 'true'); $('cp-err').hidden = false; $('cp-text').focus(); return; }
     const type = $('cp-type').value, about = CUR.byId[$('cp-about').value];
     const rid = `req-${String(store.seq + 1).padStart(3, '0')}`;
     commit({ type: 'request', rid, kind: 'ask', title: type === 'question' ? cut(text, 60) : `${$('cp-type').selectedOptions[0].text.split(' (')[0]}: ${cut(text, 50)}`, prompt: `${type}: ${text}\n${about ? itemLine(about) : 'About: the whole factory.'} ${TAIL}` });
-    closeDialog(); say(`Saved. The request appears under Activity as ${rid}.`);
+    viewSaved(rid, 'ask');
   } else if (f.id === 'answer-form') {
     e.preventDefault();
     const r = CUR.rounds.find((x) => x.id === f.dataset.round);
@@ -88,7 +93,7 @@ document.addEventListener('submit', (e) => {
   } else if (f.id === 'changes-form') {
     e.preventDefault();
     const v = $('changes-reason').value.trim();
-    if (!v) { $('changes-reason').setAttribute('aria-invalid', 'true'); $('changes-reason').focus(); return; }
+    if (!v) { $('changes-reason').setAttribute('aria-invalid', 'true'); $('changes-err').hidden = false; $('changes-reason').focus(); return; }
     const rid = `req-${String(store.seq + 1).padStart(3, '0')}`;
     commit({ type: 'changes', item: f.dataset.item, reason: v });
     commit({ type: 'request', rid, kind: 'ask', title: `Changes to ${f.dataset.item}: ${cut(v, 50)}`, prompt: `Changes requested for ${f.dataset.item}: ${v}\n${TAIL}` });
@@ -117,13 +122,19 @@ document.addEventListener('click', (e) => {
   if (q('[data-sim]')) { const p = CUR.pendingRounds.find((r) => r.sample); if (p) { commit({ type: 'sim-answer', round: p.id }); say(`The answer file for ${p.id} arrived. The desk row is gone.`); } return; }
   if ((el = q('[data-rst]'))) { const [rid, status] = el.dataset.rst.split('|'); return commit({ type: 'req-status', rid, status }); }
   if ((el = q('[data-ack]'))) return commit({ type: 'recovery-ack', what: el.dataset.ack });
-  if (q('[data-reset]')) { resetStore(); say('Prototype state reset.'); return; }
+  if (q('[data-reset-confirm]')) { closeDialog(); resetStore(); say('Prototype state reset.'); return; }
+  if (q('[data-reset]')) return viewReset();
+  if ((el = q('[data-goto]'))) { e.preventDefault(); GOTO = el.dataset.goto; return closeDialog(); }
   if ((el = q('[data-cell]'))) return viewCell(el.dataset.cell);
   if ((el = q('[data-shot]'))) {
     const p = el.dataset.shot.split('|');
     if (p[0] === 'approval') { const s = B.shots.approval.find((x) => String(x.vw) === p[1]); return viewShot(s.full, `Overview at ${s.vw} px wide`); }
     const c = B.shots.cells[`${p[1]}|${p[2]}|${p[3]}`]; return viewShot(c.thumb, `${p[1]} ${p[2]} at ${p[3]} px`);
   }
+});
+window.addEventListener('popstate', () => {
+  if (DLG && dlg().open) { DLG = false; dlg().close(); }
+  if (GOTO) { const g = GOTO; GOTO = null; location.hash = g; }
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { const f = $('changes-form'); if (f && !f.hidden && f.contains(document.activeElement)) { f.hidden = true; } } });
 buildProto();

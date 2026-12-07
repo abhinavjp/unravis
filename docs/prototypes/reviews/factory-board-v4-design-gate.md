@@ -47,3 +47,23 @@ No gradients, glow, glass, particles, decorative icon tiles, invented proof or t
 - Dark mode and the preview states have not been viewed as images.
 - Impeccable launcher and detector did not run.
 - Print layout not checked.
+
+## Round 2: after the independent first-time-user review
+
+Review: `docs/prototypes/reviews/factory-board-v4-r1.md` (PASS WITH CHANGES: 0 blockers, 15 majors, 20 minors). The builder fixed all 15 majors and the minors the coordinator listed. Below is what changed in design terms, and what the builder looked at.
+
+| Review finding | Design response |
+|---|---|
+| Desk had no order and no time estimates (major 1) | One "Start here" card, ranked approvals, then decisions, then live tests; each card says "Time needed: about N min". |
+| Blocked meant three things (2), counts disagreed (3), headings disagreed (4, 5) | One vocabulary: Needs you (only you can act), Blocked (stopped, cannot go on by itself), Merged not verified, In progress. Strip, desk, board chips, group headings and nav badges come from the same rows. A test compares them in all 18 preview states. |
+| Green on untrusted checks (6) | Green "Passed" only when evidence opens and the commit matches. Everything else says "Recorded, unproven" with a dashed chip and a hollow dot. |
+| Failed sources still showed numbers (7) | Unknown, or last known with its age, in the header chip, strip, Jobs heading, Health bars and run list. |
+| "Check failed" had no next action (8) | Named in the strip, a Blocked card on the desk with "Ask Claude to look into it", counted everywhere. |
+| "Queued" before saving (9), dead end when disconnected (10) | Notice says nothing is sent or run; the confirmation appears inside the dialog after saving; Ask Claude is switched off in the header while disconnected. |
+| Internal codes (11) | Plain words first. Packet codes sit behind a small "i" mark with a tooltip. |
+| In progress, merged rows, healthy preview, "If it stops" (12 to 15) | "Still open: ..." rows, two-line titles with PR number and merge date, merged items grouped by the next action, a healthy state with consistent numbers, and an "If it stops" panel on Health. |
+| Overview scroll inside scroll, blank card at 1920 (minor 22) | No inner scroll regions. The page scrolls once and the side columns size to their content (sticky at 1100 px and wider). |
+
+Looked at as images this round: the Overview in every one of the 18 preview states at 1440 wide; the Overview in the real state at 1920, 1024 and 390; Work, Decisions, Jobs, Evidence and Health in the real state at 1440. Not looked at as images: Efficiency, Activity and Approve in preview states, dark mode, print. At 1920 the side columns end well above the bottom of the Work board (they are sticky in use).
+
+Still unknown: a second independent read of this round has not happened.

@@ -21,6 +21,10 @@ const ago = (iso) => {
 };
 const dayTime = (iso) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'UTC' }).replace(',', '') + ' UTC';
 const day = (iso) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+const ageWords = (ms) => { const m = Math.max(1, Math.round(ms / 60000)); if (m < 90) return `${m} min`; const h = Math.round(m / 60); return h < 36 ? `${h} h` : `${Math.round(h / 24)} d`; };
+const capAgeNow = () => ageWords(Date.now() - NOW);
+const dayTimeFull = (iso) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'UTC' }).replace(',', '').replace(/(\d{4}) /, '$1, ') + ' UTC';
+const TIPS = { W1: 'Planned work packet W1: structured results for every check, including the reason a check failed', W2: 'Planned work packet W2: a reader that records the head revision of a pull request and the state of sessions', W3: 'Planned work packet W3: the conductor, the planner that moves work along by itself', W4: 'Planned work packet W4: link every hub job to its work item', W5: 'Planned work packet W5: a log of your touches', W6: 'Planned work packet W6: the read-only board built from the approved prototype', W7: 'Planned work packet W7', W8: 'Planned work packet W8: the dispatcher that holds and starts Claude requests', W9: 'Planned work packet W9: live checks', W11: 'Planned work packet W11', S1: 'Speed target S1: the pull request check', S2: 'Speed target S2: the full CI run', S3: 'Speed target S3: the local run before push', A6: 'Spec item A6: the touch log', E4: 'Spec item E4: cost per verified outcome' };
 const num = (n) => (n == null ? 'unknown' : Number(n).toLocaleString('en-GB'));
 
 const STAGE_NAME = { discover: 'Discover', prototype: 'Prototype', clarify: 'Clarify', spec: 'Spec', plan: 'Plan', implement: 'Implement', review: 'Review', merge: 'Merge' };
@@ -152,50 +156,55 @@ function gateRows(it, approvals) {
 const truthWords = {
   verified: 'Verified', 'merged-unverified': 'Merged, not verified', failing: 'Failing', 'waiting-you': 'Needs you', 'in-progress': 'In progress', stale: 'Stale', absorbed: 'Absorbed',
 };
+// what each merged-but-unverified item needs next, so the board can group by action
+const NEXT_MERGED = { failed: 'Find why a check failed', notests: 'Run the tests that were never recorded', missing: 'Record the missing checks' };
 function derive(it, approvals, changes) {
   const rows = gateRows(it, approvals);
   const unmet = rows.filter((r) => r.state === 'fail' || r.state === 'open' || (it.merged && r.state === 'later'));
   const failed = rows.filter((r) => r.state === 'fail');
   const staleRows = rows.filter((r) => r.state === 'pass' && /older/.test(r.revState));
   const apNeed = it.stage === 'prototype' && rows.some((r) => r.name === 'owner-approved' && r.state === 'open') && !changes?.[it.item];
-  let truth, line, why = '';
+  let truth, line, why = '', nextKey = null;
   const noHead = !it.head;
+  const pr = it.links?.pr, prs = pr ? S.prState[pr] : null;
+  const mergedLine = it.merged ? (it.simMerged ? 'Merged (sample)' : pr ? `PR ${pr} merged${prs?.mergedAt ? ' ' + day(prs.mergedAt) : ''}` : 'No pull request linked, merge date not recorded') : '';
   if (it.absorbedBy) { truth = 'absorbed'; line = `Absorbed by ${it.absorbedBy}`; }
   else if (it.merged) {
     const verified = !noHead && unmet.length === 0 && rows.length > 0 && rows.every((r) => /current/.test(r.revState) && EV_RESOLVES(r.ev.kind));
-    if (verified) { truth = 'verified'; line = `Verified: all ${rows.length} gates passed on the merged revision`; }
+    if (verified) { truth = 'verified'; line = `Verified: all ${rows.length} checks passed on the merged revision`; }
     else {
       truth = 'merged-unverified';
       const reasons = [];
-      if (unmet.length) reasons.push(`${unmet.length} of ${rows.length} gates unmet${failed.length ? `, ${failed.length} failed` : ''}`);
-      if (noHead) why = 'The factory does not record the head or merge revision of a PR yet (spec W2), so no gate can be proven to match it, and no merged item can be called verified.';
+      if (unmet.length) reasons.push(`${unmet.length} of ${rows.length} checks not passed${failed.length ? `, ${failed.length} failed` : ''}`);
+      if (noHead) why = 'The factory does not record the head or merge revision of a pull request yet, so no check can be proven to match it and no merged item can be called verified.';
       if (noHead && !unmet.length) reasons.push('head revision not captured');
       else if (!noHead && !unmet.length) reasons.push('evidence does not open');
       line = `Merged, ${reasons.join(', ')}`;
+      nextKey = failed.length ? 'failed' : !rows.some((r) => r.name === 'prepush' && r.rec) ? 'notests' : 'missing';
     }
   } else if (it.blockers.length || apNeed) { truth = 'waiting-you'; line = it.blockers.length ? it.blockers[0].text.replace(/\b[A-Z]{2,}-\d+\b/, '').replace(/^\s*owner live run/i, 'Your live test').replace(/\s+/g, ' ').trim().replace(/ pending$/, ', waiting for you') : 'Needs your approval of the prototype'; }
-  else if (failed.length) { truth = 'failing'; line = `Failing: ${failed.map((r) => gateText(r.name)).join(', ')}`; }
+  else if (failed.length) { truth = 'failing'; line = `Failing: ${failed.map((r) => gateText(r.name)).join(', ')}${failed.every((r) => r.rec?.sample) ? ' (sample)' : ''}`; }
   else if (staleRows.length) { truth = 'stale'; line = `Stale: ${gateText(staleRows[0].name)} passed on an older revision`; }
-  else { truth = 'in-progress'; const open = unmet.filter((r) => r.state === 'open'); line = open.length ? `In progress, open: ${open.slice(0, 3).map((r) => gateText(r.name)).join(', ')}${open.length > 3 ? ` and ${open.length - 3} more` : ''}` : 'In progress'; }
+  else { truth = 'in-progress'; const open = unmet.filter((r) => r.state === 'open'); line = open.length ? `Still open: ${open.slice(0, 3).map((r) => gateText(r.name)).join(', ')}${open.length > 3 ? ` and ${open.length - 3} more` : ''}` : 'In progress'; }
   if (changes?.[it.item] && !it.merged) line = `Changes requested: ${cut(changes[it.item], 60)}`;
-  return { ...it, rows, unmet, failed, truth, line, why, apNeed };
+  return { ...it, rows, unmet, failed, truth, line, why, apNeed, mergedLine, nextKey, group: truth === 'failing' ? 'blocked' : truth };
 }
 
 // ---------- scenarios: prototype-only previews ----------
 const SCN = [
-  ['real', 'Real now'], ['healthy', 'Healthy'], ['needs', 'Needs you'], ['gate', 'Gate failed'], ['limit', 'Usage limited'], ['hub', 'Hub down'], ['source', 'Source unreadable'],
-  ['dog', 'Watchdog silent'], ['answer', 'Claude asks'], ['merged', 'Merged with open gates'], ['advisory', 'Optional check red'], ['cloud', 'Cloud blind'], ['several', 'Several problems'], ['first', 'First run'],
-  ['loading', 'Loading'], ['disconnected', 'Disconnected'], ['recovery', 'Recovery underway'], ['conductor', 'Conductor on (spec preview)'],
+  ['real', 'Real now'], ['healthy', 'Healthy'], ['needs', 'Needs you'], ['gate', 'Check failed'], ['limit', 'Usage limited'], ['hub', 'Hub down'], ['source', 'Source unreadable'],
+  ['dog', 'Watchdog silent'], ['answer', 'Claude asks'], ['merged', 'Merged with open checks'], ['advisory', 'Optional check red'], ['cloud', 'Cloud blind'], ['several', 'Several problems'], ['first', 'First run'],
+  ['loading', 'Loading'], ['disconnected', 'Disconnected'], ['recovery', 'Recovery underway'], ['conductor', 'Conductor on (preview)'],
 ];
 const SCN_NOTE = {
-  healthy: 'every item handled and verified, nothing waiting. All numbers invented.', needs: 'a decision round is added to your desk. The round is invented.',
-  gate: 'one failing gate with a recorded reason. Today the factory stores only the commit; recording the reason is spec W1.',
-  limit: 'the hub lanes read 100%. The dispatcher (not built, spec W8) would hold requests above the reserve line. The reset time is not recorded, so none is shown.',
-  hub: 'the Runner Hub does not answer.', source: 'GitHub refuses the request (rate limit).', dog: 'the watchdog has not run for 42 min.',
-  answer: 'a Claude request waits for your answer. The question is invented.', merged: 'highlights what is already true in the real data: merged items with unmet gates.', cloud: 'this PC cannot see work done in cloud threads, so it is not counted.',
-  several: 'four problems at once, worst first.', advisory: 'an optional workflow has been red for days and blocks nothing.', first: 'a brand new factory with no work items.',
-  loading: 'the first read of the factory is still running. Nothing is known yet, so no number is shown.', disconnected: 'the local server does not answer. Everything shown is the last capture; actions are switched off.',
-  recovery: 'the watchdog is restarting a stopped part. Rows are invented.', conductor: 'what the finished conductor (spec W3, not built) would show after one pass. Every row and counter is invented.',
+  healthy: 'every item is merged and verified, nothing waits for you. The item states and the speed figures are invented; the other numbers are real.', needs: 'a decision round and a prototype approval are added to Needs you. Both are invented.',
+  gate: 'one item has a failing test before push, with a recorded reason. Today the factory stores only the commit; recording the reason is planned work.',
+  limit: 'the hub lanes read 100% load. The 100% is invented. A dispatcher that holds requests above the reserve line is not built, and the reset time is not recorded, so none is shown.',
+  hub: 'the Runner Hub does not answer. Hub figures show unknown, with the last known value and its age.', source: 'GitHub refuses the request (rate limit). GitHub figures show unknown.', dog: 'the watchdog has not run for 42 min. The 42 is invented.',
+  answer: 'a Claude request waits for your answer. The question is invented.', merged: 'highlights what is already true in the real data: merged items with checks that have not passed.', cloud: 'this PC cannot see work done in cloud threads, so it is not counted.',
+  several: 'four problems at once, worst first. All four are invented.', advisory: 'an optional workflow has been red for days. It blocks nothing, so it is a note and not counted as blocked.', first: 'a brand new factory with no work items, no runs and no hub jobs.',
+  loading: 'the first read of the factory is still running. Nothing is known yet, so no number is shown.', disconnected: 'the local server does not answer. Everything shown is the last capture; buttons that act are switched off.',
+  recovery: 'the watchdog is restarting a stopped part. The rows are invented.', conductor: 'what the finished conductor (the planner that moves work along by itself; not built) would show after one pass. Every row and counter is invented.',
 };
 
 // ---------- the model: everything on screen derives from here ----------
@@ -203,45 +212,60 @@ let ACTSEQ = 0;
 const ACT = {};
 function act(key, a) { const id = `act-${key}`; ACT[id] = { id, ...a }; ACTSEQ++; return id; }
 const TAIL = 'Show me every command you ran and what it printed. Stop and ask me before anything you cannot undo.';
-const itemLine = (it) => `Work item ${it.item} (${it.title}) is at the ${STAGE_NAME[it.stage]} stage${it.unmet?.length ? ', open: ' + it.unmet.map((r) => gateText(r.name)).join(', ') : ''}.`;
+const itemLine = (it) => `Work item ${it.item} (${it.title}) is at the ${STAGE_NAME[it.stage]} stage${it.unmet?.length ? ', still open: ' + it.unmet.map((r) => gateText(r.name)).join(', ') : ''}.`;
 const jobId = (j) => j.replace('hub-remote-', '');
+const sentence = (t) => { const s = String(t ?? '').trim(); return !s ? '' : /[.!?…]$/.test(s) ? s : s + '.'; };
+// the "ask Claude to look into it" action for a failing item; shared by the desk card and the item pane
+function whyAct(it, reason) {
+  const pp = it.rows.find((r) => r.name === 'prepush' && r.state === 'fail')?.rec;
+  return act(`why-${it.item}`, { kind: 'ask', title: `Find why ${short(it.title, 4)} failed`, why: reason ? 'Claude reads the recorded failure, runs the check again and proposes the smallest fix.' : 'The factory kept only the commit, not the reason. Claude runs the check again and reads the first failure.', prompt: `${itemLine(it)} Its tests before push failed${pp?.rev ? ' at commit ' + pp.rev.slice(0, 7) : ''}${it.links?.branch ? ' on branch ' + it.links.branch : ''}.${reason ? ' Recorded failure: ' + reason.step + ', last lines: ' + reason.log.join(' | ') + '.' : ''} Run tools/ci/prepush.sh there, find the first failure, and tell me the cause and the smallest fix. Do not change code until I say so. ${TAIL}` });
+}
 
-function model(sc, pv) {
+function model(sc) {
   const approvals = {}, changes = {};
   evs('approve').forEach((e) => { approvals[e.item] = { stage: 'prototype', name: 'owner-approved', result: 'pass', at: e.at, rev: e.hash, note: 'approved in this prototype', evidence: [], synthetic: true }; delete changes[e.item]; });
   evs('changes').forEach((e) => { changes[e.item] = e.reason; delete approvals[e.item]; });
   const sample = sc !== 'real';
-  const F = { sc, sample, approvals, changes, usage: { five: S.factoryStatus?.usage?.fiveHourPct ?? null, week: S.factoryStatus?.usage?.sevenDayPct ?? null } };
+  const F = { sc, sample, approvals, changes };
   F.loading = sc === 'loading'; F.disconnected = sc === 'disconnected'; F.recovering = sc === 'recovery'; F.conductorOn = sc === 'conductor'; F.firstRun = sc === 'first';
+  // sources and what each one says now; a failed source shows unknown, with its last known value
+  F.usage = { five: S.factoryStatus?.usage?.fiveHourPct ?? null, week: S.factoryStatus?.usage?.sevenDayPct ?? null };
+  F.usageSample = false;
   const hubs = Object.values(S.hubs);
   F.hub = { ok: hubs.some((h) => h.reachable), waiting: S.ledger.byOutcome.unreviewed ?? 0, running: hubs.reduce((a, h) => a + (h.reachable ? h.runningNow.length : 0), 0) };
   F.gh = S.sourceStatus?.gh ?? 'ok';
   F.dogMin = S.watchdogLastRun ? agoMin(S.watchdogLastRun.at) : null;
-  F.condMin = null;
-  if (sc === 'limit' || sc === 'several') F.usage = { five: 100, week: 100 };
+  if (sc === 'limit' || sc === 'several') { F.usage = { five: 100, week: 100 }; F.usageSample = true; }
   if (sc === 'hub' || sc === 'several') F.hub = { ok: false, waiting: null, running: null };
   if (sc === 'source') F.gh = 'error';
   if (sc === 'dog' || sc === 'several') F.dogMin = 42;
+  F.usageKnown = F.hub.ok && F.usage.week != null;
+
   // items
-  let base = BASE_ITEMS.map((i) => ({ ...i }));
+  let base = BASE_ITEMS.map((i) => ({ ...i, gates: i.gates.slice() }));
   if (F.firstRun) base = [];
   const pre = base.map((i) => derive(i, approvals, changes)).filter((i) => i.merged && !i.absorbedBy);
+  F.verifiedSample = false;
   if (sc === 'healthy' || sc === 'conductor') {
     const movable = new Set(E.items?.atImplementWithAllGatesMetAndNoBlocker ?? []);
+    if (sc === 'healthy') base.forEach((i) => { if (!i.absorbedBy) { if (!i.merged) i.simMerged = true; i.merged = true; i.blockers = []; } });
     let k = 0;
-    base.forEach((i) => {
-      if (!i.merged || i.absorbedBy) return;
-      const ok = sc === 'healthy' ? true : movable.has(i.item) || k++ % 3 !== 0;
-      if (ok) { i.sv = true; i.head = 'a5a5a5a'; i.svAt = S.capturedAt; }
-    });
-    if (sc === 'healthy') base.forEach((i) => { if (!i.merged) { i.blockers = []; } });
+    base.forEach((i) => { if (!i.merged || i.absorbedBy) return; const ok = sc === 'healthy' ? true : movable.has(i.item) || k++ % 3 !== 0; if (ok) { i.sv = true; i.head = 'a5a5a5a'; i.svAt = S.capturedAt; } });
+    F.verifiedSample = true;
+  }
+  let failItem = null;
+  if (sc === 'gate') {
+    const probe = base.map((i) => derive(i, approvals, changes));
+    const f = probe.find((i) => i.truth === 'in-progress' && !i.absorbedBy && i.stage === 'implement') ?? probe.find((i) => i.truth === 'in-progress');
+    if (f) { failItem = f.item; const b = base.find((i) => i.item === f.item); b.gates = b.gates.concat([{ stage: 'implement', name: 'prepush', result: 'fail', at: S.capturedAt, note: 'sample', rev: 'b3b3b3b', evidence: [], sample: true }]); }
   }
   F.items = base.map((i) => derive(i, approvals, changes));
-  if (sc === 'healthy') F.items.forEach((i) => { if (i.truth === 'waiting-you') { i.truth = 'in-progress'; i.line = 'In progress (sample)'; i.apNeed = false; } });
-  if (sc === 'gate') {
-    const f = F.items.find((i) => i.truth === 'in-progress' && i.item !== 'factory-board' && !i.absorbedBy && i.stage === 'implement') ?? F.items[0];
-    if (f) { f.truth = 'failing'; f.line = 'Failing: tests before push (sample)'; f.sampleFail = true; F.failReason = { item: f.item, step: 'Implement: tests before push', klass: 'assertion', log: ['--- FAIL: TestRoutes (0.41s)', 'routes_test.go:88: want 200, got 500'], at: S.capturedAt }; }
+  if (sc === 'needs') {
+    const x = F.items.find((i) => i.item === 'import-popup');
+    if (x && x.truth === 'in-progress' && !approvals[x.item] && !changes[x.item]) { x.truth = 'waiting-you'; x.group = 'waiting-you'; x.line = 'Needs your approval of the prototype (sample)'; x.apNeed = true; x.sampleNeed = true; }
   }
+  F.failReason = null;
+  if (failItem) { const f = F.items.find((i) => i.item === failItem); if (f) { f.sampleFail = true; F.failReason = { item: f.item, step: 'Implement: tests before push', klass: 'assertion', log: ['--- FAIL: TestRoutes (0.41s)', 'routes_test.go:88: want 200, got 500'], at: S.capturedAt }; } }
   F.byId = Object.fromEntries(F.items.map((i) => [i.item, i]));
   const it = F.items;
   F.merged = it.filter((i) => i.merged && !i.absorbedBy);
@@ -250,8 +274,7 @@ function model(sc, pv) {
   F.failing = it.filter((i) => i.truth === 'failing');
   F.stale = it.filter((i) => i.truth === 'stale');
   F.waitYou = it.filter((i) => i.truth === 'waiting-you');
-  F.inProg = it.filter((i) => i.truth === 'in-progress' || i.truth === 'absorbed');
-  F.blockedItems = it.filter((i) => i.blockers.length || i.truth === 'failing');
+  F.inProg = it.filter((i) => i.truth === 'in-progress');
   F.stuck = F.mergedUnv.length + F.stale.length;
 
   // rounds and questions (decisions page)
@@ -273,35 +296,50 @@ function model(sc, pv) {
   // requests
   F.requests = evs('request').map((r) => ({ ...r, status: reqStatus(r) })).reverse();
 
-  // your desk (every row visible, never collapsed)
-  F.desk = [];
-  const dis = F.disconnected || F.loading;
-  F.pendingRounds.forEach((r) => F.desk.push({ id: `round-${r.id}`, kind: r.kind === 'question' ? 'answer' : 'round', title: r.title.replace(/^Sample round: /, ''), why: r.kind === 'question' ? 'Claude stopped and needs your answer to carry on.' : 'Only you can decide these. Each question has a recommended answer.', time: `about ${r.minutes} min`, path: `decisions/${r.id}`, btn: 'Answer', sample: r.sample }));
-  F.waitYou.forEach((i) => {
-    if (i.blockers.length) F.desk.push({ id: `live-${i.item}`, kind: 'live', item: i.item, title: `${short(i.title, 4)}: your live test`, why: `${i.blockers[0].text.replace(/\b[A-Z]{2,}-\d+\b/, '').replace(/^\s*owner live run/i, 'Your live run').replace(/\s+/g, ' ').trim()}. Backlog items stay unticked until you run it.`, time: 'est. your own time', act: act(`live-${i.item}`, { kind: 'ask', title: `Prepare the live test for ${short(i.title, 4)}`, why: 'Claude reads the notes and writes the steps for your live test. It does not run the test for you.', prompt: `${itemLine(i)} It is blocked: ${i.blockers.map((b) => b.text).join('; ')}. Read .forge/${i.item}/ and write the exact steps for my live test, with what I should see at each step. Do not unblock the item; I will do that after I run it. ${TAIL}` }), btn: 'Get steps' });
-    else if (i.apNeed) F.desk.push({ id: `approve-${i.item}`, kind: 'approve', item: i.item, title: i.item === 'factory-complete' ? 'Approve the factory spec and prototype' : `Approve the prototype: ${short(i.title, 4)}`, why: i.item === 'factory-complete' ? 'Nothing in the roadmap starts before this. It unblocks W6 (the read-only board) and wave 1.' : 'The prototype is ready for you to look at.', time: i.item === 'factory-complete' ? 'est. 10 min' : 'est. 5 min', path: `approve/${i.item}`, btn: 'Review and approve' });
-  });
-  if (sc === 'needs' && !F.desk.some((d) => d.kind === 'approve' && d.item !== 'factory-complete')) {
-    const x = F.items.find((i) => i.item === 'import-popup');
-    if (x && !approvals['import-popup'] && !changes['import-popup']) F.desk.push({ id: 'approve-import-popup', kind: 'approve', item: 'import-popup', title: 'Approve the prototype: Import pop-up', why: 'Sample: a prototype waits for you.', time: 'est. 5 min', path: 'approve/import-popup', btn: 'Review and approve', sample: true });
-  }
-  if (F.conductorOn) F.desk = F.desk.filter((d) => d.kind !== 'live' || true);
-  F.needsN = F.desk.length;
-
-  // problems (unhealthy)
+  // problems: each one is blocked (stopped), blind (a source is unreadable) or a note. Only blocked ones count as Blocked.
   F.problems = [];
-  const prob = (t, d, a) => F.problems.push({ t, d, a });
   const askAct = (key, title, why, prompt) => act(key, { kind: 'ask', title, why, prompt: `${prompt} ${TAIL}` });
-  if (F.usage.week >= 100 || F.usage.five >= 100) prob('Hub lanes are at 100% load (a proxy, not your Claude quota). The dispatcher is not built; when it is, it holds requests above the reserve line (decision Q5).', 'Nothing to do here.');
-  if (!F.hub.ok) prob('Hub unreachable. Jobs cannot be sent or read.', 'Check that the hub machine is on, then reload.', askAct('hub-down', 'Find why the hub does not answer', 'Claude checks both hubs and says what is down.', 'Both Runner Hubs fail to answer a GET request. Check which one is down and why, read only.'));
-  if (F.gh !== 'ok') prob('GitHub could not be read. Its numbers show unknown.', 'Wait a few minutes for GitHub to allow requests again, then reload.');
-  if (F.dogMin != null && F.dogMin > 30) prob(`Watchdog silent for ${Math.round(F.dogMin)} min. Stuck sessions go unseen.`, 'Ask Claude why the watchdog (the stuck-session checker) stopped.', askAct('dog', 'Find why the watchdog stopped', 'Claude reads the scheduled task and its last log.', 'The watchdog scheduled task has not run for over 30 minutes. Read its task status and last log and say why, read only.'));
-  if (sc === 'cloud') prob('Cloud threads cannot be seen from this PC. Work done there is not counted.', 'Check the thread list yourself, then tell the factory about anything finished.');
-  if (sc === 'merged' || sc === 'several') prob(`${plural(F.mergedUnv.filter((i) => i.failed.length).length, 'merged item has', 'merged items have')} a failed gate and ${F.mergedUnv.length} merged items are not verified.`, 'Open Work, filter Merged unverified.');
-  if (sc === 'advisory') prob('UI audit, an optional check, is red. It blocks nothing, so it is easy to miss.', 'Ask Claude to find why it is red.', askAct('advisory', 'Find why UI audit is red', 'Claude reads the last runs of the optional UI audit and says what fails and whether it matters.', 'The optional UI audit workflow is red. Read its last runs with gh run list and gh run view, find the first failing step, and tell me the cause and whether it hides a real problem. Do not change anything.'));
-  if (F.recovering) prob('The watchdog is restarting the housekeeping task. It stopped answering 6 min before.', 'Nothing to do; the result shows in the recovery log.');
-  if (F.disconnected) prob('The local server does not answer. This page shows the last capture and every action is off.', 'Start the server, or reload when it is back.');
-  F.unhealthy = F.problems.length;
+  const prob = (cls, key, t, d, a) => F.problems.push({ cls, key, t, d, a });
+  if (F.usage.week >= 100 || F.usage.five >= 100) prob('blocked', 'limit', 'New Claude requests would be held: the hub lanes read 100% load (sample; a proxy, not your Claude quota).', 'Nothing to do here. The dispatcher that holds requests above the reserve line is not built yet, and the reset time is not recorded.');
+  if (!F.hub.ok) prob('blocked', 'hub', 'The hub does not answer. Jobs cannot be sent or read.', 'Check that the hub machine is on, then reload.', askAct('hub-down', 'Find why the hub does not answer', 'Claude checks both hubs and says what is down.', 'Both Runner Hubs fail to answer a GET request. Check which one is down and why, read only.'));
+  if (F.gh !== 'ok') prob('blind', 'gh', 'GitHub could not be read. Its numbers show unknown.', 'Wait a few minutes for GitHub to allow requests again, then reload.');
+  if (F.dogMin != null && F.dogMin > 30) prob('blind', 'dog', `The watchdog has been silent for ${Math.round(F.dogMin)} min. Stuck sessions go unseen.`, 'Ask Claude why the watchdog (the stuck-session checker) stopped.', askAct('dog', 'Find why the watchdog stopped', 'Claude reads the scheduled task and its last log.', 'The watchdog scheduled task has not run for over 30 minutes. Read its task status and last log and say why, read only.'));
+  if (sc === 'cloud') prob('blind', 'cloud', 'Cloud threads cannot be seen from this PC. Work done there is not counted.', 'Check the thread list yourself, then tell the factory about anything finished.');
+  if (sc === 'merged' || sc === 'several') prob('note', 'merged', `${plural(F.mergedUnv.filter((i) => i.failed.length).length, 'merged item has', 'merged items have')} a failed check, and ${F.mergedUnv.length} merged items are not verified.`, 'Open Work and use the filter Merged, not verified.');
+  if (sc === 'advisory') prob('note', 'advisory', 'UI audit, an optional check, is red. It blocks nothing, so it is easy to miss.', 'Ask Claude to find why it is red.', askAct('advisory', 'Find why UI audit is red', 'Claude reads the last runs of the optional UI audit and says what fails and whether it matters.', 'The optional UI audit workflow is red. Read its last runs with gh run list and gh run view, find the first failing step, and tell me the cause and whether it hides a real problem. Do not change anything.'));
+  if (F.recovering) prob('blocked', 'recovery', 'The watchdog is restarting the housekeeping task. It stopped answering 6 min before.', 'Nothing to do; the result shows in the recovery log on Health.');
+  if (F.disconnected) prob('blocked', 'disc', 'The local server does not answer. This page shows the last capture and every button that acts is off.', 'You restart the local server, then reload this page. Health has the details.');
+
+  // Needs you: one row per thing only you can do. Each row is also a row on the work board, so every count agrees.
+  const needsRows = [];
+  const dis = F.disconnected || F.loading;
+  F.pendingRounds.forEach((r) => needsRows.push({ id: `round-${r.id}`, rank: 1, kind: r.kind === 'question' ? 'answer' : 'round', type: 'round', round: r.id, title: r.title.replace(/^Sample round: /, '').replace(/^./, (c) => c.toUpperCase()), why: r.kind === 'question' ? 'Claude stopped and needs your answer to carry on.' : 'Only you can decide these. Each question has a recommended answer.', time: `about ${r.minutes} min`, path: `decisions/${r.id}`, btn: 'Answer', sample: r.sample, line: `Decision waiting: ${plural(r.questions.length, 'question', 'questions')}, about ${r.minutes} min` }));
+  F.waitYou.forEach((i) => {
+    if (i.blockers.length) needsRows.push({ id: `live-${i.item}`, rank: 2, kind: 'live', type: 'item', item: i.item, title: `${short(i.title, 4)}: your live test`, why: `${sentence(i.blockers[0].text.replace(/\b[A-Z]{2,}-\d+\b/, '').replace(/^\s*owner live run/i, 'Your live run').replace(/\s+/g, ' ').trim())} Backlog items stay unticked until you run it.`, time: 'about 20 min', act: act(`live-${i.item}`, { kind: 'ask', title: `Prepare the live test for ${short(i.title, 4)}`, why: 'Claude reads the notes and writes the steps for your live test. It does not run the test for you.', prompt: `${itemLine(i)} It is waiting for my live test: ${i.blockers.map((b) => b.text.replace(/\b[A-Z]{2,}-\d+\b/g, '').replace(/\s+/g, ' ').trim()).join('; ')}. Read .forge/${i.item}/ and write the exact steps for my live test, with what I should see at each step. Do not unblock the item; I will do that after I run it. ${TAIL}` }), btn: 'Get steps' });
+    else if (i.apNeed) needsRows.push({ id: `approve-${i.item}`, rank: 0, kind: 'approve', type: 'item', item: i.item, title: i.item === 'factory-complete' ? 'Approve the factory spec and prototype' : `Approve the prototype: ${short(i.title, 4)}`, why: i.item === 'factory-complete' ? 'Nothing else in the roadmap can start before this. Approving lets the read-only board and the first build wave begin.' : 'The prototype is ready for you to look at.', time: i.item === 'factory-complete' ? 'about 10 min' : 'about 5 min', path: `approve/${i.item}`, btn: 'Review and approve', sample: !!i.sampleNeed });
+  });
+  needsRows.sort((a, b) => a.rank - b.rank || (a.sample ? 1 : 0) - (b.sample ? 1 : 0));
+  needsRows.forEach((r, k) => { r.startHere = k === 0; });
+  F.needs = needsRows;
+  F.needsN = needsRows.length;
+  F.decPending = needsRows.filter((r) => r.kind === 'approve' || r.kind === 'round' || r.kind === 'answer').length;
+
+  // Blocked: stopped and cannot go on by itself. Failing items and problems that stop work; never an item that only waits for you.
+  const blockedRows = [];
+  F.failing.forEach((i) => blockedRows.push({ id: `blk-${i.item}`, type: 'item', item: i.item, title: i.title, why: `${i.line}. Nothing retries a failed check by itself, and nobody is working on it.`, line: i.line, act: whyAct(i, F.failReason && F.failReason.item === i.item ? F.failReason : null), btn: 'Ask Claude to look into it', rec: 'nobody is on it; Ask Claude can look into it', sample: !!i.sampleFail }));
+  F.problems.filter((p) => p.cls === 'blocked').forEach((p) => blockedRows.push({ id: `blk-${p.key}`, type: 'problem', problem: p.key, title: p.t, why: p.d, line: p.d, act: p.a ?? null, path: p.a ? null : 'health', btn: p.a ? 'Ask Claude' : 'Open Health', rec: F.recovering && p.key === 'recovery' ? 'the watchdog is restarting it' : p.key === 'disc' ? 'you restart the local server' : p.a ? 'Ask Claude can diagnose it' : 'no automatic recovery', sample }));
+  F.blocked = blockedRows;
+  F.blockedN = blockedRows.length;
+  F.blindN = F.problems.filter((p) => p.cls === 'blind').length;
+  F.noteN = F.problems.filter((p) => p.cls === 'note').length;
+  F.unhealthy = F.blockedN + F.blindN + F.noteN;
+
+  // the work board: every item, every pending decision and every blocking problem, each in exactly one group
+  F.board = [];
+  needsRows.forEach((r) => F.board.push({ group: 'waiting-you', type: r.type, key: r.id, row: r, item: r.item ? F.byId[r.item] : null }));
+  blockedRows.forEach((r) => F.board.push({ group: 'blocked', type: r.type, key: r.id, row: r, item: r.type === 'item' ? F.byId[r.item] : null }));
+  F.items.forEach((i) => { if (i.truth === 'waiting-you' || i.truth === 'failing') return; F.board.push({ group: i.group, type: 'item', key: i.item, item: i }); });
+  F.boardItems = F.board.filter((r) => r.type === 'item' && r.item);
 
   // threads and recovery
   const w = S.watchdogLastRun;
@@ -318,19 +356,21 @@ function model(sc, pv) {
   if (sc === 'several') F.recoveryLog = [{ at: '2026-12-07T16:15:00.000Z', what: 'Start the local hub (allow-listed)', outcome: 'failed, hub still does not answer', sample: true }];
 
   // conductor plan: today (real) or on (sample)
-  const mv = E.items?.atImplementWithAllGatesMetAndNoBlocker ?? [];
+  const mv = F.firstRun ? [] : E.items?.atImplementWithAllGatesMetAndNoBlocker ?? [];
   const mFail = pre.filter((i) => i.failed.length), mMissing = pre.filter((i) => !i.rows.some((r) => r.name === 'prepush' && r.rec));
-  const unrev = S.ledger.byOutcome.unreviewed ?? 0;
-  const runsWaiting = S.runsNow.length;
+  const unrev = F.firstRun ? 0 : S.ledger.byOutcome.unreviewed ?? 0;
+  F.runs = F.firstRun ? [] : S.runsNow;
+  F.running = F.runs.filter((r) => r.status === 'in_progress');
+  F.queuedRuns = F.runs.filter((r) => r.status !== 'in_progress');
   const todayRow = (kind, lvl, text, n, detail, key) => ({ kind, lvl, text, n, detail, key });
   F.plan = [
-    todayRow('auto', 'L1', `Advance ${plural(mv.length, 'item', 'items')} whose current-stage gates are all met`, mv.length, mv.join(', '), 'advance'),
-    todayRow('auto', 'L1', `Close ${plural(pre.length, 'merged item', 'merged items')} and list each one's unmet gates`, pre.length, 'Done on merge (spec 2.2)', 'close'),
-    todayRow('claude', 'L2', `Diagnose ${plural(mFail.length, 'failed pre-push check', 'failed pre-push checks')} on merged items`, mFail.length, mFail.map((i) => i.item).join(', '), 'diag'),
-    todayRow('claude', 'L2', `Check ${plural(mMissing.length, 'merged item', 'merged items')} that have no pre-push record`, mMissing.length, mMissing.map((i) => i.item).join(', '), 'miss'),
-    todayRow('claude', 'L2', `Judge ${plural(unrev, 'hub job', 'hub jobs')} not yet accepted (one batched request)`, unrev, 'Only when 5 or more wait (spec 2.7)', 'judge'),
-    todayRow('you', 'L0', `Put ${plural(F.desk.length, 'thing', 'things')} on your desk`, F.desk.length, 'Only decisions, approvals and live tests', 'desk'),
-    todayRow('wait', 'L0', `Wait for ${plural(runsWaiting, 'GitHub run', 'GitHub runs')} to finish`, runsWaiting, 'Shown with the reason and the time to look again', 'wait'),
+    todayRow('auto', 'L1', `Advance ${plural(mv.length, 'item', 'items')} whose current-stage checks are all met`, mv.length, mv.join(', '), 'advance'),
+    todayRow('auto', 'L1', `Close ${plural(pre.length, 'merged item', 'merged items')} and list each one's checks not passed`, pre.length, 'Done when the item merges', 'close'),
+    todayRow('claude', 'L2', `Diagnose ${plural(mFail.length, 'failed test before push', 'failed tests before push')} on merged items`, mFail.length, mFail.map((i) => i.item).join(', '), 'diag'),
+    todayRow('claude', 'L2', `Check ${plural(mMissing.length, 'merged item', 'merged items')} that have no test-before-push record`, mMissing.length, mMissing.map((i) => i.item).join(', '), 'miss'),
+    todayRow('claude', 'L2', `Judge ${plural(unrev, 'hub job', 'hub jobs')} not yet accepted (one batched request)`, unrev, 'Only when 5 or more wait', 'judge'),
+    todayRow('you', 'L0', `Put ${plural(F.needsN, 'thing', 'things')} in Needs you`, F.needsN, 'Only decisions, approvals and live tests', 'desk'),
+    todayRow('wait', 'L0', `Wait for ${plural(F.queuedRuns.length, 'GitHub run', 'GitHub runs')} to finish`, F.queuedRuns.length, 'Shown with the reason and the time to look again', 'wait'),
   ];
   if (F.conductorOn) {
     const done = F.verified.length;
@@ -338,40 +378,37 @@ function model(sc, pv) {
     F.plan[0].detail = `${mv.length} advanced on the last pass (sample)`; F.plan[1].detail = `${done} of ${F.merged.length} now verified (sample)`;
   } else F.plan = F.plan.map((r) => ({ ...r, state: 'manual' }));
   F.ladder = [
-    ['L0', 'Observe and plan', 'Dry-run plan only', 'release 1'], ['L1', 'Record observed gates, advance, link, close on merge', 'a week in shadow mode, 0 false advances', 'release 1'],
-    ['L2', 'Act in a worktree, queue Claude requests, run implement and check jobs', 'L1 plus dispatcher tests', 'release 2'], ['L3', 'Merge a PR through the merge API when every gate is satisfied at head', '10 correct merge plans in shadow mode, Opus review of the guard', 'release 3'],
+    ['L0', 'Observe and plan', 'Dry-run plan only', 'release 1'], ['L1', 'Record observed checks, advance, link, close on merge', 'a week in shadow mode, 0 false advances', 'release 1'],
+    ['L2', 'Act in a worktree, queue Claude requests, run implement and check jobs', 'L1 plus dispatcher tests', 'release 2'], ['L3', 'Merge a PR through the merge API when every check is satisfied at head', '10 correct merge plans in shadow mode, Opus review of the guard', 'release 3'],
     ['L4', 'Pull the next item (later)', 'a separate approval', 'not scheduled'], ['L5', 'Cut a release candidate on a schedule (later)', 'a separate approval', 'not scheduled'],
   ];
   F.level = F.conductorOn ? 'L1 (sample)' : 'none: the conductor is not built, every move is manual';
   F.ceiling = 'L3';
 
-  // jobs
-  const led = S.ledger.byOutcome;
-  F.jobs = S.ledger.recent.map((j) => ({ ...j, item: null, itemSource: 'The ledger row has no work item field filled in (item is null by construction until spec W4).' }));
-  if (F.conductorOn) F.jobs = F.jobs.map((j, k) => ({ ...j, outcome: k < 9 ? 'accepted' : k < 11 ? 'reworked' : 'unreviewed', sampleOutcome: true }));
+  // jobs: the snapshot keeps the latest 12 jobs and a summary of all of them. Counts come from the summary, the list is what exists.
+  const led = F.firstRun ? { accepted: 0, reworked: 0, abandoned: 0, unreviewed: 0 } : S.ledger.byOutcome;
+  F.ledgerN = F.firstRun ? 0 : S.ledger.entries;
+  F.jobs = F.firstRun ? [] : S.ledger.recent.map((j) => ({ ...j, item: null, itemSource: 'The ledger row has no work item filled in, and nothing links hub jobs to work items yet (planned work).' }));
+  if (F.conductorOn) {
+    const ids = F.merged.map((m) => m.item);
+    F.jobs = F.jobs.map((j, k) => ({ ...j, outcome: k < 9 ? 'accepted' : k < 11 ? 'reworked' : 'unreviewed', sampleOutcome: true, item: ids[k % Math.max(1, ids.length)] ?? null, itemSample: true, itemSource: 'Sample link: a finished conductor would write the work item into the ledger row.' }));
+  }
   F.ledgerBy = F.conductorOn ? { accepted: 12, reworked: 3, abandoned: 2, unreviewed: 12 } : led;
-  F.hubWaiting = F.hub.waiting == null ? null : F.conductorOn ? 12 : F.hub.waiting;
+  if (F.conductorOn) F.ledgerN = 29;
+  F.jobsListed = F.jobs.length;
+  F.hubWaiting = F.hub.waiting == null ? null : F.firstRun ? 0 : F.conductorOn ? 12 : F.hub.waiting;
 
-  // proof, strip
+  // proof, speed
   const prM = S.gateTimes.measured['Fast gate|pull_request'], ciM = S.gateTimes.measured['CI|push'], lim = S.gateTimes.limits;
-  F.speed = [['Pull request check', prM, lim.fastGateSeconds, 'S1'], ['Full CI', ciM, lim.fullCiSeconds, 'S2']];
-  const fails = E.gates?.failed?.total ?? 0, noReason = E.gates?.failed?.onlyLabelEvidence ?? 0;
-  F.failTotals = { total: fails, noReason };
-  F.runs = S.runsNow;
-  F.running = S.runsNow.filter((r) => r.status === 'in_progress');
-  F.queuedRuns = S.runsNow.filter((r) => r.status !== 'in_progress');
-  // blocked: top reason and recovery state
-  if (F.problems.length) F.blockTop = { text: F.problems[0].t, rec: F.recovering ? 'recovery underway' : F.problems[0].a ? 'Ask Claude can diagnose it' : 'no recovery exists' };
-  else if (F.blockedItems.length) { const b = F.blockedItems[0]; F.blockTop = { text: `${short(b.title, 4)}: ${b.line}`, rec: b.blockers.length ? 'waiting for you' : 'no recovery exists' }; }
-  else F.blockTop = null;
-  F.blockedN = F.blockedItems.length + F.problems.length;
-  F.level2 = F.loading ? 'loading' : F.firstRun ? 'first' : F.unhealthy ? 'degraded' : F.needsN || F.stuck ? 'attention' : 'healthy';
-  // actions the user can take now (kept from v3, de-predicted)
+  F.speedSample = sc === 'healthy';
+  const fast = F.speedSample ? { ...prM, p90: 240, median: 150 } : prM, full = F.speedSample ? { ...ciM, p90: 720, median: 540 } : ciM;
+  F.speed = [['Pull request check', fast, lim.fastGateSeconds, 'S1'], ['Full CI', full, lim.fullCiSeconds, 'S2']];
+  F.prM = fast; F.lim = lim;
+  F.level2 = F.loading ? 'loading' : F.firstRun ? 'first' : F.blockedN ? 'degraded' : F.needsN || F.stuck ? 'attention' : 'healthy';
+  F.blockTop = blockedRows[0] ?? null;
+
+  // actions the user can take now
   F.can = [];
-  if (!F.conductorOn && mv.length && !F.firstRun) F.can.push({ title: `Advance ${plural(mv.length, 'finished item', 'finished items')}`, act: act('advance-all', { kind: 'run', title: `Advance ${plural(mv.length, 'finished item', 'finished items')}`, why: 'Their current-stage gates are recorded as met. Each one moves to its next stage.', cmds: mv.map((m) => `${FACTORY} advance ${m}`), list: mv }) });
-  if (mFail.length && !F.firstRun) F.can.push({ title: `Find why ${plural(mFail.length, 'check', 'checks')} failed`, act: act('why-all', { kind: 'ask', title: `Find why ${plural(mFail.length, 'check', 'checks')} failed`, why: 'Claude runs each failed check again and reads the first failure. The factory kept only the commit, not the reason.', list: mFail.map((i) => i.title), prompt: `These merged work items have a failed pre-push check:\n${mFail.map((i) => `- ${i.item} (${i.title})${i.links?.branch ? ', branch ' + i.links.branch : ''}${latestRec(i, 'prepush')?.rev ? ', commit ' + latestRec(i, 'prepush').rev.slice(0, 7) : ''}`).join('\n')}\nFor each one run tools/ci/prepush.sh on its branch, find the first failure, and tell me the cause and the smallest fix. Do not change code until I say so. ${TAIL}` }) });
-  if (F.hubWaiting && F.hub.ok && !F.conductorOn) F.can.push({ title: `Accept ${plural(F.hubWaiting, 'hub job', 'hub jobs')}`, act: act('accept-all', { kind: 'ask', title: `Accept ${plural(F.hubWaiting, 'hub job', 'hub jobs')}`, why: 'Claude reads each helper patch and accepts the good ones. It tells you about the ones it would not accept.', prompt: `The factory ledger shows ${F.hubWaiting} hub jobs not yet accepted (${led.accepted ?? 0} accepted, ${(led.reworked ?? 0) + (led.abandoned ?? 0)} redone or dropped). Go through them: read each patch, then run node tools/factory/ledger-hub.mjs <job> --outcome accepted for the good ones. List the ones you would not accept and why. ${TAIL}` }) });
-  if (F.gh === 'ok' && prM.p90 > lim.fastGateSeconds && !F.firstRun) F.can.push({ title: 'Find why the PR check is slow', act: act('slow-pr', { kind: 'ask', title: 'Find why the PR check is slow', why: 'Claude looks at the last runs, finds the slow steps and proposes the smallest fix.', prompt: `The pull request check ("Fast gate", on pull_request) has a typical ${mins(prM.median)}; the slowest 1 in 10 of the last ${prM.n} runs takes ${mins(prM.p90)}. The limit is ${mins(lim.fastGateSeconds)}. Use gh run view on the slowest runs, find which steps cost the time, and propose the smallest change that brings the slowest run under the limit. Do not change anything until I say so. ${TAIL}` }) });
 
   // activity feed
   const feed = [];
@@ -390,7 +427,7 @@ function eventText(e) {
     case 'changes': return `Requested changes to ${e.item}: ${cut(e.reason, 90)}`;
     case 'answer': return `Answered ${e.round}${e.picks ? ' (' + Object.keys(e.picks).length + ' questions)' : ''}`;
     case 'sim-answer': return `Prototype control: the answer file for ${e.round} arrived`;
-    case 'request': return `${e.kind === 'run' ? 'Ran (prototype, nothing executed)' : 'Asked Claude'}: ${cut(e.title, 80)}`;
+    case 'request': return `${e.kind === 'run' ? 'Saved a run (prototype, nothing executed)' : 'Asked Claude'}: ${cut(e.title, 80)}`;
     case 'req-status': return `Preview: request ${e.rid} shown as ${e.status}`;
     case 'recovery-ack': return `Acknowledged recovery: ${e.what}`;
     default: return e.type;
