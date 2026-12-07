@@ -2,6 +2,8 @@
 
 Owner goal (nachi, 5 Dec 2026): every test and review gate fast. **Full gate at most 15 min. Partial (per pull request) gate at most about 5 min, ideally far less.** Quality must not drop: nothing is removed unless an equal or stronger deterministic check replaces it, and that is stated here.
 
+Packet Q3 (7 Dec): 10 of the 12 red develop pushes measured on 6–7 Dec failed in Windows `go-tests` shards after passing the Linux-only fast gate. Required `go-tests-windows` now checks the affected packages on `windows-2022` in four shards, using the Windows weights and desktop-package lock runner; like full CI, every nonzero runner exit fails the job; `--solo-up-to 12` keeps small selections together and empty shards pass. Cost: four additional Windows runner starts on non-push runs, affected tests when Go is in scope, and up to 8 minutes per shard; `fast-build` waits for them alongside Linux. It restores the Windows shard cache saved by full CI on develop/master pushes, and the local window watcher leaves locking to the desktop package runner. Wall time and runner-minute measurements will be added after the first GitHub runs.
+
 How the numbers were made: `node tools/ci/gate-times.mjs --runs 12 --steps` (new, read-only, uses `gh api`) on 5 Dec 2026, last 11 to 12 completed runs of each workflow. Local numbers are from the `unravis-ci` store (`%LOCALAPPDATA%\Unravis\ci\store\runs`, `index.jsonl` and each run's `run.json`). Seconds are medians unless said. Re-run the tool after each change and add a row to "Before and after" at the end.
 
 ## 1. Measured (GitHub Actions, wall-clock of the whole run)
