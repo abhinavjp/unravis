@@ -16,7 +16,7 @@ export const deviations = [
     kinds: ['controls in order', 'details and summaries', 'visible text lines', 'element styles', 'headings in order', 'form fields'],
     // Once the fold is open (the last step is its summary) the app shows its existing recorder panel, which the status prototype does not redraw.
     everything: (state) => lastStep(state) === 'More about this recorder',
-    pattern: /More about this recorder|row-top\[0\] size|details\.bb-more\[0\] size/
+    pattern: /More about this recorder|row-top\[0\] size|row-btns\[0\] size|details\.bb-more\[0\] size/
   },
   {
     id: 'DEV-7', approved: true,
@@ -45,6 +45,14 @@ export const deviations = [
     scope: (state) => state.screenId === 'case' && String(state.viewport) === '390',
     kinds: ['action row visible at 390'],
     pattern: /^\[true,false\]$/
+  },
+  {
+    id: 'DEV-19', approved: true,
+    note: 'The charts window itself. The prototype draws a stand-in (a yellow "PROTOTYPE: sample curves. The real charts open here." banner over two sample curves); the app opens the existing real charts window, which this change does not touch. In the gate fixture the recorder has no readings to send, so the real window shows its own "Something went wrong" notice and the test stub answers its readings request with 501. What is compared is the door: the Open charts buttons in the row and in the status headline (names, order, sizes, the disabled state with its reason) and the status screen behind the window. The charts window is not compared; its own behaviour is covered by the bb-charts and bb-open-charts specs. Approved by nachi on 7 Dec 2026 21:07 UTC (cmsg_0154i2a1DFEjyop1DCimMhQMPEc3771HTj5XHpsjaacevX): "approve both". The same message approves adding the row-btns box to DEV-1 (the 433 px against 526 px container width).',
+    scope: (state) => lastStep(state) === 'Open charts: web',
+    kinds: ['failed requests', 'picture', 'headings in order', 'controls in order', 'visible text lines', 'element styles', 'details and summaries', 'form fields'],
+    everything: (state) => lastStep(state) === 'Open charts: web',
+    pattern: /^$/
   },
   {
     id: 'LIM-2', approved: true, limit: true,
