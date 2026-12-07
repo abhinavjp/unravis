@@ -389,6 +389,8 @@ var (
 		// The Blackbox's own figures (objects "Blackbox TCP" and "Blackbox IIS") and the HTTP.sys queue length it reads.
 		"CurrentQueueSize", "RejectedRequests", "ArrivalRate", "Retransmits/sec", "Resets/sec", "Outbound Queue", "Connection Failures/sec", "Discarded Packets/sec",
 		"Outbound Errors/sec", "Worker Ping Latency (ms)",
+		// The three IIS queue totals of the Blackbox http group (Windows counter names, and its own derived rate).
+		"Requests In Application Queue", "Current Blocked Async I/O Requests", "Blocked Async I/O Requests/sec",
 		// More host figures the Blackbox reads (memory lists, CPU utility) and two it sums or converts itself.
 		"Modified Page List Bytes", "% Processor Utility", "Standby Bytes", "Memory Ballooned")
 )

@@ -1,6 +1,9 @@
 package blackbox
 
-import "time"
+import (
+	"math"
+	"time"
+)
 
 // CounterKind selects how a raw reading becomes an emitted field.
 type CounterKind uint8
@@ -137,7 +140,7 @@ func (e *Engine) Process(now time.Time, readings []CounterReading) map[string]fl
 		// Valid-status check on every reading; invalid never advances baselines.
 		// NEW_DATA is a success status, not an error: rejecting it would drop
 		// exactly the samples where a counter changed.
-		if !r.OK || !CounterStatusOK(r.Status) {
+		if !r.OK || !CounterStatusOK(r.Status) || math.IsNaN(r.Value) || math.IsInf(r.Value, 0) {
 			continue
 		}
 		if spec.Kind == KindGauge {
@@ -194,7 +197,9 @@ func (e *Engine) processRate(spec CounterSpec, r CounterReading, now time.Time, 
 		return
 	}
 
-	out[spec.Field] = (r.Value - prevValue) / dt
+	if rate := (r.Value - prevValue) / dt; !math.IsInf(rate, 0) {
+		out[spec.Field] = rate
+	}
 	h.lastValue = r.Value
 	h.lastTime = now
 }
