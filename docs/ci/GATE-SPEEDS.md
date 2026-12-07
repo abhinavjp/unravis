@@ -163,6 +163,8 @@ PR 750 itself: GitHub `build` attempt 1 failed at 09:31 (go-tests 4/4, 444 s, ru
 
 Local runner job and step `timeout-minutes` limits are scaled 4x with a 30 minute floor to allow for shared-PC contention; unset limits remain 360 minutes, and timeout failures report the effective limit and workflow source.
 
+The local runner now also scales Go test's `-timeout` through `go-test-run.mjs` when `LOCAL_CI_RUNNER=true` (4x, minimum 30 minutes, rounded up to whole minutes: `8m` becomes `32m`, GitHub stays at `8m`), after nachi's PC's local run `20261207-154957-pr767-fast-gate` on 7 Dec 2026 failed `go-tests-windows (3/4)` and `(4/4)` with `panic: test timed out after 8m0s` in `internal/server` and `internal/setup` (108 s and 91 s on GitHub's dedicated Windows runner) despite #764's scaled job deadlines.
+
 ### 6.2 Causes, each with the evidence
 
 1. **A broken e2e shard ran 45 min.** `nightly-e2e.yml` shard 7/8 spent 44 min in the e2e step on the promotion PR (run 47787792100): 143 of 149 tests ran, 51 failed, most as the 60 s test timeout each (`ui-tour.spec.ts` at 390 px, `sec.spec.ts`, `docs-more.spec.ts`, `blackbox-status-other-server.spec.ts`). The same on runs 47768652968, 47762884374, 47715620169, 47698139869, 47688259841, 47677414564 (shard 7 at 2200 to 2650 s; healthy shards are 353 to 520 s). The job limit was 45 min, there was no `maxFailures`.
