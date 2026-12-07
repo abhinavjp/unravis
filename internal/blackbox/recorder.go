@@ -77,8 +77,11 @@ type RecorderOptions struct {
 	Disk      DiskSpace
 	// Volumes lists the drives for the per-volume free space. Optional: nil records none.
 	Volumes VolumeLister
-	RunID   string
-	Now     func() time.Time
+	// Shares reads the shares and folders named by Config.DiskDrives.Shares, each on its own low-priority goroutine (FID-22).
+	// Optional: nil reads none, and /status then lists no share row.
+	Shares ShareReader
+	RunID  string
+	Now    func() time.Time
 	// Mono is a steady clock (never moved by the user). Default: time since start.
 	Mono func() time.Duration
 	// Ticks drives the loop. Default: a ticker at the configured interval.
@@ -107,6 +110,8 @@ type RecorderStatus struct {
 	FreePercent float64
 	FreeKnown   bool
 	WriteOK     bool
+	// Disks is the per-drive rows (FID-22). Nil unless Config.DiskDrives is set.
+	Disks *DiskStatus
 }
 
 // Recorder is the sampling loop.
@@ -135,7 +140,9 @@ type Recorder struct {
 	lastLogs      time.Time
 	logsTruncated bool // the last logs scan stopped at its entry budget
 	logs          []LogEntry
-	vols          volumeCache // tick goroutine only
+	vols          volumeCache // tick goroutine only (its rows have their own lock)
+	sel           diskSel     // what Config.DiskDrives selects; fixed at start
+	shares        *shareWatch // nil without shares to read
 	resumedFlag   bool        // next sample follows a disk-low pause
 	forceHK       bool
 	lastSkipMsg   string
@@ -173,6 +180,11 @@ func NewRecorder(o RecorderOptions) *Recorder {
 	}
 	r := &Recorder{o: o, now: o.Now, started: o.Now().UTC(), writeOK: true, collectOK: true}
 	r.vols.lister = o.Volumes
+	r.sel = o.Config.diskSelection()
+	r.vols.sel = r.sel
+	if r.sel.active && len(r.sel.shares) > 0 && o.Shares != nil {
+		r.shares = newShareWatch(o.Shares, r.sel.shares, o.Now)
+	}
 	if o.Store != nil {
 		// A restart while the drive is still full stays paused until the first
 		// housekeeping pass (which runs before the first sample) reads the free
@@ -428,6 +440,9 @@ func (r *Recorder) Tick(now time.Time) {
 	}
 	r.mu.Unlock()
 	s.Volumes = r.vols.get(now)
+	if r.shares != nil {
+		r.shares.poll(now) // starts the due reads on their own goroutines; never waits for one
+	}
 	if r.o.Config.Record.LogsCatalogue && (r.lastLogs.IsZero() || now.Sub(r.lastLogs) >= logsEvery || now.Before(r.lastLogs)) {
 		roots := r.o.Config.LogPaths
 		if r.o.ExtraLogRoots != nil {
@@ -662,10 +677,11 @@ func (r *Recorder) housekeep(now time.Time) {
 // Status is a snapshot for the status page. now is the time the state is judged
 // at: Running late is decided from the age of the newest sample.
 func (r *Recorder) Status(now time.Time) RecorderStatus {
+	disks := r.diskStatus(now)
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	st := RecorderStatus{RunID: r.o.RunID, Seq: r.seq, LastSample: r.lastSample, Started: r.started,
-		FreePercent: r.freePct, FreeKnown: r.freeKnown, WriteOK: r.writeOK}
+		FreePercent: r.freePct, FreeKnown: r.freeKnown, WriteOK: r.writeOK, Disks: disks}
 	ref := r.lastSample
 	if ref.IsZero() {
 		ref = r.started

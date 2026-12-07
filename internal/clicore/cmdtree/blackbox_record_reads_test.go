@@ -7,6 +7,7 @@ import (
 	"api-audit-explorer/internal/mcp"
 	"bytes"
 	"encoding/json"
+	"io"
 	"net/http"
 	"regexp"
 	"strings"
@@ -110,6 +111,8 @@ func TestBBCK7ItemsTableShowsCostAndNeeds(t *testing.T) {
 type bbrDash struct {
 	mu   sync.Mutex
 	hits []string
+	// plan is the body of the last plan request, as the tool sent it.
+	plan string
 }
 
 func (d *bbrDash) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -127,6 +130,10 @@ func (d *bbrDash) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		_ = json.NewEncoder(w).Encode(out)
 	case "POST /api/blackbox/this-pc/record/plan":
+		body, _ := io.ReadAll(r.Body)
+		d.mu.Lock()
+		d.plan = string(body)
+		d.mu.Unlock()
 		before := map[string]any{"startingPoint": "standard", "basedOn": "standard", "custom": false, "changes": 0, "selected": []any{"locks"}}
 		_ = json.NewEncoder(w).Encode(map[string]any{"area": "sql", "applied": false, "changed": true, "before": before, "after": sel,
 			"added": []any{"tempdb"}, "removed": []any{}, "settings": map[string]any{"profile": "standard"}, "customTicks": true, "note": "n"})
@@ -218,5 +225,39 @@ func TestBBCK7RecordSetWithNothingToDoIsRefused(t *testing.T) {
 	r := o.run("blackbox", "record", "set", "--area", "sql", "--yes")
 	if r.code != 2 || !strings.Contains(r.err, "INVALID_ARGUMENT") || len(d.hits) != 0 {
 		t.Errorf("%+v hits=%v", r, d.hits)
+	}
+}
+
+// FID-10: the command line may tick query text, but only with --confirm-query-text and a size the dashboard offers. The two flags reach the
+// plan route as confirmQueryText and textSize; a refusal is made before anything is asked of the app.
+func TestFID10RecordSetCarriesTheQueryTextFlags(t *testing.T) {
+	o, d := newBBROwner(t)
+	ok := o.run("blackbox", "record", "set", "--area", "sql", "--tick", "qhash", "--tick", "qtext", "--confirm-query-text", "--query-text-size", "2000", "--yes", "-o", "json")
+	if ok.code != 0 {
+		t.Fatalf("with the confirmation: %+v", ok)
+	}
+	var sent map[string]any
+	d.mu.Lock()
+	err := json.Unmarshal([]byte(d.plan), &sent)
+	d.mu.Unlock()
+	if err != nil || sent["confirmQueryText"] != true || sent["textSize"] != float64(2000) {
+		t.Errorf("the plan request was %s (%v)", d.plan, err)
+	}
+	for name, args := range map[string][]string{
+		"no confirmation":  {"--tick", "qhash", "--tick", "qtext", "--yes"},
+		"size not offered": {"--tick", "qhash", "--tick", "qtext", "--confirm-query-text", "--query-text-size", "300", "--yes"},
+	} {
+		before := len(d.hits)
+		r := o.run(append([]string{"blackbox", "record", "set", "--area", "sql"}, args...)...)
+		if r.code != 2 || len(d.hits) != before {
+			t.Errorf("%s: exit %d, %d new requests: %+v", name, r.code, len(d.hits)-before, r)
+		}
+	}
+	// Unticking needs no confirmation.
+	if r := o.run("blackbox", "record", "set", "--area", "sql", "--untick", "qtext", "--yes"); r.code != 0 {
+		t.Errorf("untick: %+v", r)
+	}
+	if d.writes() != 0 {
+		t.Errorf("the write route was called %d times", d.writes())
 	}
 }

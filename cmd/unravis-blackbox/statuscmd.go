@@ -107,7 +107,7 @@ func failStatus(ans answer, reason string) int {
 }
 
 func describeSQLForStatus(d deps, folder string, now time.Time) blackbox.SQLWords {
-	run := blackbox.ReadSQLStatus(folder, now)
+	run, _ := blackbox.ReadSQLStatusFacts(folder, now) // the public file first, then the runner's own file
 	if d.sqlMgr == nil {
 		return blackbox.DescribeSQL(blackbox.SvcNotInstalled, errors.New("no service manager"), run)
 	}

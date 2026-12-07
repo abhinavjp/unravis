@@ -16,6 +16,11 @@ func MCPBackend(b *mcp.Bridge) Backend { return mcpBackend{b} }
 type mcpBackend struct{ b *mcp.Bridge }
 
 func (m mcpBackend) Call(ctx context.Context, tool string, args json.RawMessage) (any, *clicore.Error) {
+	if tool == "blackbox_set_record" {
+		// Only a person's own command line comes through this backend (Code Mode and the MCP server have their own), so it may confirm
+		// keeping query text. The dashboard still needs the confirmation in the request.
+		ctx = mcp.WithPersonConfirm(ctx)
+	}
 	data, err := m.b.Call(ctx, tool, args)
 	if err == nil {
 		return data, nil

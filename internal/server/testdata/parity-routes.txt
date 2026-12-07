@@ -23,6 +23,10 @@ POST /api/blackbox/this-pc/redis/credential/clear	ui-only	needs the key keeper, 
 GET /api/blackbox/this-pc/record	cli	blackbox.record.get
 POST /api/blackbox/this-pc/record	planned	OPS-09
 POST /api/blackbox/this-pc/record/plan	cli	blackbox.record.plan
+GET /api/blackbox/this-pc/disks	cli	blackbox.disks.get
+POST /api/blackbox/this-pc/disks	planned	OPS-09
+POST /api/blackbox/this-pc/disks/plan	cli	blackbox.disks.plan
+POST /api/blackbox/this-pc/disks/test	ui-only	window only, picker step; the plan route carries the same check
 POST /api/blackbox/this-pc/remove	planned	OPS-05
 POST /api/blackbox/this-pc/snapshot	planned	OPS-05
 POST /api/blackbox/this-pc/sql/login/clear	ui-only	holds a secret

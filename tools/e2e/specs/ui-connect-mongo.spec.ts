@@ -1,5 +1,5 @@
 // See ../support/ui-connect-lib.ts for the popup test setup.
-// covers: data-card-action=mongo
+// covers: data-card-action
 import { test, expect } from '../support/fixtures';
 import {
   VPS, SECRET, MONGO_USER, LONG_TOKEN, ok, refuse, MONGO_NEXT, M, MONGO_STATE, Mock, popupOf, openPopup,

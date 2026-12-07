@@ -51,20 +51,22 @@ var blackboxRecordGetSpec = readSpec{op: "blackbox.record.get", use: "get --area
 
 // blackboxRecordSetSpec is the plan: the operation is blackbox.record.plan, the command is 'record set'.
 // completeness: api-only the command is "blackbox record set" (docs/ui/entrypoints.json names it); blackbox.record.plan is the read-only operation it runs
-var blackboxRecordSetSpec = readSpec{op: "blackbox.record.plan", use: "set --area AREA [--starting-point P] [--tick ID] [--untick ID] [--yes]", short: "Say what a change to what the Blackbox records would do (a plan: nothing is written)",
+var blackboxRecordSetSpec = readSpec{op: "blackbox.record.plan", use: "set --area AREA [--starting-point P] [--tick ID] [--untick ID] [--query-text-size N] [--confirm-query-text] [--yes]", short: "Say what a change to what the Blackbox records would do (a plan: nothing is written)",
 	long: "Works out what a change to what the Blackbox on this PC records would do, against the settings saved now: give a starting point (a name 'unravis blackbox items' lists, for example standard, everything or deep), " +
 		"and/or items to tick or untick (repeat --tick and --untick), on top of that starting point or on top of what is saved. " +
 		"NOTHING IS WRITTEN, with or without --yes: changes to what the recorder records are made in the Blackbox page of the Unravis app, never by the command line (the owner's rule BBM-1). " +
 		"The command is gated like a write, so a plan cannot be taken for a done change: without --yes it prints the plan and exits 6; with --yes it prints the plan and exits 0. " +
-		"An item that needs another (see NEEDS in 'blackbox items') must have that one ticked too, or the plan is refused with exit 2. A custom set of SQL checks needs a recorder that can read it; a recorder that is too old, stopped or reading a folder is refused with exit 3 and a plain message: pick a starting point instead. " +
-		"At most 6 Blackbox calls a minute are allowed, one at a time. Give the same arguments as one JSON object with --request FILE (or - for the input); --yes is not part of the request.\n\n" +
+		"Ticking qtext (keep the text of the heaviest queries) also needs --confirm-query-text, and --query-text-size N picks how long the kept text may be (500, 1000, 2000 or 4000). Query text can show what people searched for or typed; Unravis removes values, comments and anything that looks like a password, but table and column names still show. It needs the Heaviest queries check (qhash). An AI tool or Code Mode cannot switch it on. Unticking it is always allowed. An item that needs another (see NEEDS in 'blackbox items') must have that one ticked too, or the plan is refused with exit 2. A custom set of SQL checks needs a recorder that can read it; a recorder that is too old, stopped or reading a folder is refused with exit 3 and a plain message: pick a starting point instead. " +
+		"At most 6 Blackbox calls a minute are allowed, one at a time. Give the same arguments as one JSON object with --request FILE (or - for the input); --yes is not part of the request. A recorder that is too old to keep query text on this base is refused with exit 3: pick the Deep base or update the Blackbox.\n\n" +
 		"Output: AREA, then CHANGES (what would turn on and what would turn off, as ids, or that nothing would change), BEFORE (what the area records now) and AFTER (what it would record), and a line that nothing was written. " +
 		"With -o json it prints the same data as the MCP tool blackbox_set_record (applied is always false; added, removed, before, after and settings). Without --yes and with -o json the answer is the error CANCELED, whose message holds what would change." +
 		bbrExits + "\n\nExamples:\n  unravis blackbox record set --area sql --starting-point standard\n  unravis blackbox record set --area sql --starting-point standard --tick tempdb --untick locks --yes\n  unravis blackbox record set --area redis --starting-point everything --yes -o json",
 	flags: []fieldFlag{{"area", "area", bbrAreaUsage, kString, true},
 		{"starting-point", "startingPoint", "a starting point id from 'unravis blackbox items' for the same area, for example standard, everything or deep; --tick and --untick apply on top of it", kString, false},
 		{"tick", "tick", "an item id to turn on (repeat for more, at most 60)", kStrings, false},
-		{"untick", "untick", "an item id to turn off (repeat for more, at most 60)", kStrings, false}},
+		{"untick", "untick", "an item id to turn off (repeat for more, at most 60)", kStrings, false},
+		{"query-text-size", "queryTextSize", "the longest query text kept for one statement: 500, 1000, 2000 or 4000 (needs --tick qtext, or query text already kept)", kInt, false},
+		{"confirm-query-text", "confirmQueryText", "your yes to keeping query text, which can show what people searched for or typed (needed to tick qtext)", kBool, false}},
 	table: blackboxRecordSetTable}
 
 func blackboxRecordSpecs() []readSpec {

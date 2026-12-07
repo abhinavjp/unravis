@@ -47,7 +47,7 @@ func TestCheckSQLThisPCReadsTheRecordersOwnWindowsLogin(t *testing.T) {
 		want string
 	}{
 		"works":        {`{"ok":true,"sql":{"state":"ok","lastOK":"2026-11-30T09:15:00Z"}}`, dbcheck.ReasonOK},
-		"needs grant":  {bbRefusedDoc, dbcheck.ReasonPermissionMissing},
+		"needs grant":  {bbRefusedDoc, dbcheck.ReasonWindowsAuth},
 		"cannot reach": {`{"ok":true,"sql":{"state":"waiting","reason":"connect"}}`, dbcheck.ReasonCannotReach},
 		"tls":          {`{"ok":true,"sql":{"state":"waiting","reason":"tls"}}`, dbcheck.ReasonTLS},
 		"login":        {`{"ok":true,"sql":{"state":"waiting","reason":"login"}}`, dbcheck.ReasonWindowsAuth},

@@ -2,7 +2,7 @@
 import { test, expect } from '../support/fixtures';
 import type { Locator } from '@playwright/test';
 import { goHome, openCase } from '../support/ui';
-import { openStatus as openStatusAtWidth, SIZES, statusClose } from '../support/bbStatus';
+import { openStatus as openStatusAtWidth, SIZES, statusClose, openArea } from '../support/bbStatus';
 import { OTHER_POINT, PICK_AREAS, stubRecord, type RecordWorld } from '../support/bbPicker';
 import {
   type Kind, KINDS, WORD, LIVE, BOXES, PICK_BUTTONS, answer, patchBlackbox, openStatus, sticker, tagKeys, snapshot,
@@ -62,6 +62,7 @@ for (const size of SIZES) {
             world.unreadable = state === 'load refused';
             world.refuse = state === 'save refused' ? 'check-unreachable' : '';
             const pop = await openStatusAtWidth(page, BOXES[0].name);
+            await openArea(pop, area);
             const panel = pop.locator(`details[data-record-pick="${area}"]`);
             await panel.locator(':scope > summary').click();
             if (world.unreadable) {
@@ -125,7 +126,7 @@ for (const size of SIZES) {
               expect(page.url() === url, 'the picker must stay on the same page').toBe(true);
               await expect(dialogs).toHaveCount(count);
               await expect(pop).toBeVisible();
-              await expect(pop.locator('[data-area-headline]')).toBeVisible();
+              await expect(pop.locator('#dt')).toBeVisible();
             });
           }
         });

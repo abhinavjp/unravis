@@ -142,8 +142,23 @@ export function editable(control) {
   return inputRoles.has(control.role) && !control.disabled && !control.readonly;
 }
 
+/** Waits until the built page has no request in flight for `quietMs` in a row (at most `limitMs`): an event-driven settle in place of a fixed sleep. */
+export async function waitQuiet(page, quietMs = 120, limitMs = 5000) {
+  const started = Date.now();
+  let since = Date.now();
+  while (Date.now() - started < limitMs) {
+    if ((page.__inflight?.size ?? 0) > 0) since = Date.now();
+    else if (Date.now() - since >= quietMs) return;
+    await page.waitForTimeout(25);
+  }
+}
+
 export function watchBuilt(page) {
   const errors = [];
+  const inflight = new Set();
+  page.__inflight = inflight;
+  page.on('request', (request) => inflight.add(request));
+  page.on('requestfinished', (request) => inflight.delete(request));
   const requests = [];
   const requestInfo = (request) => {
     const url = new URL(request.url());
@@ -152,7 +167,13 @@ export function watchBuilt(page) {
   page.on('pageerror', (error) => errors.push(error.message));
   // A failed resource is reported with its URL by the request list below; the console line has no URL. The silent telemetry POST is not the screen.
   page.on('console', (message) => { if (message.type() === 'error' && !/^Failed to load resource/.test(message.text())) errors.push(message.text()); });
-  page.on('requestfailed', (request) => requests.push({ ...requestInfo(request), error: request.failure()?.errorText }));
+  // A request cut off by the page moving on (ERR_ABORTED) or by the PC's network adapter changing (ERR_NETWORK_CHANGED) says nothing about the app.
+  page.on('requestfailed', (request) => {
+    inflight.delete(request);
+    const error = request.failure()?.errorText;
+    if (/ERR_ABORTED|ERR_NETWORK_CHANGED/.test(String(error))) return;
+    requests.push({ ...requestInfo(request), error });
+  });
   page.on('response', (response) => {
     // A refusal the fixture itself stages (a wrong password) carries x-fidelity-expected: the app is meant to answer it, so it is not a failed request.
     if (response.status() >= 400 && !response.headers()['x-fidelity-expected'] && new URL(response.url()).pathname !== '/api/client-log') requests.push({ ...requestInfo(response.request()), status: response.status() });

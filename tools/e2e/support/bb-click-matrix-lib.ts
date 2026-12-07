@@ -40,6 +40,7 @@
 // it against his installed app and the fix is on live data.
 import type { Locator } from '@playwright/test';
 import { test, expect, type Page } from './fixtures';
+import { recorderMore } from './bbStatus';
 
 export type Kind = 'sql' | 'redis' | 'mongo';
 export const KINDS: Kind[] = ['sql', 'redis', 'mongo'];
@@ -170,12 +171,7 @@ export async function freshStart(page: Page, startUrl: string) {
 }
 
 export async function openStatus(page: Page, name: string): Promise<Locator> {
-  await page.getByRole('button', { name: 'Blackbox', exact: true }).click();
-  const drawer = page.getByRole('dialog', { name: 'Blackbox' });
-  await drawer.getByRole('button', { name: 'Open status: ' + name }).click();
-  const pop = page.locator('dialog.pop[open]').getByRole('region', { name: new RegExp('^' + name + '\\b') });
-  await expect(pop.getByRole('heading', { name: 'Connections' })).toBeVisible();
-  return pop;
+  return recorderMore(page, name);
 }
 
 export const sticker = (scope: Locator) => scope.locator('[data-check-state]').first();

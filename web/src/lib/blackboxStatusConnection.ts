@@ -1,0 +1,187 @@
+import { api, ApiError } from './api';
+import { BlackboxError, blackboxApi, refusalText, type ThisPc } from './blackbox';
+import { mongoSectionOf } from './blackboxMongo';
+import { redisSectionOf } from './blackboxRedis';
+import { mongoAddressProblem, outcomeOfAnswer, outcomeOfSqlFailure, portProblem, sqlServerProblem, type Outcome, type WholeKind, type WholeProblem } from './blackboxWhole';
+import { runMongo, runRedis, runSql, type Deps, type RunResult } from './blackboxWholeRun';
+import { BB_REFUSAL } from './copy/blackboxCopy';
+import { FORM as T } from './copy/blackboxConnectionCopy';
+import { BBA_TEXT } from './copy/blackboxAreasCopy';
+import { BBW_TEXT } from './copy/blackboxWholeCopy';
+import { DETAIL } from './copy/blackboxDetailCopy';
+import type { SqlAuth, SqlConnectionInput, SqlEncrypt, TLSMode } from './types';
+
+export interface ConnectionDraft {
+  pick: string; user: string; password: string; savedPassword: boolean; fresh: boolean; replaced: string;
+  server: string; auth: SqlAuth; encrypt: SqlEncrypt; trust: boolean; remember: boolean; database: string; name: string;
+  port: string; address: string; tls: TLSMode; authDb: string;
+}
+export type PartialConnection = 'signin' | 'address' | 'full';
+interface SavedChoice { id: string; name: string; disabled?: boolean; values: Partial<ConnectionDraft> }
+export const localRedis = /^(localhost|127\.0\.0\.1|::1|\[::1\])$/i;
+
+// Opening the MongoDB form while the recorder already holds a Mongo login starts it as "Saved password kept" (pass kind 'mongo').
+// Opening the SQL form after this app set the login up starts it with that server, login and method (pass kind 'sql'). A SQL login starts as
+// "Saved password kept". Nothing is filled in when the recorder is older or the name is not known for certain (sqlSignInFrom is not "app").
+export const sqlPrefill = (pc: ThisPc): Partial<ConnectionDraft> => {
+  if (pc.sqlSignInFacts !== true || pc.sqlSignInFrom !== 'app') return {};
+  const server = pc.sqlServer?.trim() ?? '';
+  if (pc.sqlSignIn === 'windows') return { auth: 'windows', server };
+  if (pc.sqlSignIn === 'sql') return { auth: 'sql', server, user: pc.sqlLogin?.trim() ?? '', savedPassword: true };
+  return {};
+};
+
+export const connectionDraft = (pc: ThisPc, kind?: WholeKind): ConnectionDraft => ({
+  pick: '', user: '', password: '', savedPassword: kind === 'mongo' && !!pc.mongoHasCredential, fresh: false, replaced: '',
+  server: '', auth: 'sql', encrypt: 'mandatory', trust: false, remember: false, database: '', name: '',
+  port: String(pc.settings?.redis?.port ?? 6379), address: 'mongodb://localhost:' + (pc.settings?.mongo?.port ?? 27017), tls: 'system', authDb: '',
+  ...(kind === 'sql' ? sqlPrefill(pc) : {})
+});
+
+export const connectionFailure = (e: unknown) => e instanceof BlackboxError ? refusalText(e, BB_REFUSAL) : e instanceof Error ? e.message : DETAIL.failed;
+const deps: Deps = {
+  checkConnection: api.checkConnection, testSql: api.testSqlConnection, saveSql: api.saveSqlConnection,
+  sqlSetup: blackboxApi.sqlSetup, apply: blackboxApi.apply,
+  redisCredential: blackboxApi.redisCredential, redisClearCredential: blackboxApi.redisClearCredential, redisCheck: blackboxApi.redisCheck,
+  mongoCredential: blackboxApi.mongoCredential, mongoClearCredential: blackboxApi.mongoClearCredential, mongoCheck: blackboxApi.mongoCheck,
+  say: connectionFailure, codeOf: (e) => e instanceof ApiError ? e.code : undefined,
+  reportOf: (e) => e instanceof BlackboxError ? e.refusal.report : undefined
+};
+
+export async function savedConnections(kind: WholeKind): Promise<SavedChoice[]> {
+  if (kind === 'sql') return (await api.sqlConnections()).map((r) => ({
+    id: r.id, name: r.label, values: { server: r.server, auth: r.auth, user: r.username, encrypt: r.encrypt, trust: r.trustServerCertificate, database: r.database, name: r.label, savedPassword: r.hasPassword, remember: r.hasPassword }
+  }));
+  if (kind === 'redis') return (await api.redisConnections()).map((r) => ({
+    id: r.id, name: r.label, disabled: !localRedis.test(r.host), values: { port: String(r.port), user: r.username, savedPassword: r.hasPassword }
+  }));
+  return (await api.recentConnections()).map((r) => ({
+    id: r.id, name: r.label, values: { address: r.uri, user: r.username, tls: r.tlsMode, authDb: r.authSource, savedPassword: r.hasCredentials }
+  }));
+}
+
+export function chooseConnection(kind: WholeKind, draft: ConnectionDraft, row?: SavedChoice): ConnectionDraft {
+  const v = row?.values;
+  const changed = !!v && (kind === 'sql' ? !!draft.server && draft.server !== v.server : kind === 'redis' ? draft.port !== '6379' && draft.port !== v.port : draft.address !== T.defaultAddress && draft.address !== v.address);
+  return {
+    ...draft, savedPassword: false, ...v, pick: row?.id ?? '', password: '', fresh: false,
+    replaced: row && (changed || draft.user && draft.user !== v?.user) ? row.name : ''
+  };
+}
+
+export function editConnection<K extends keyof ConnectionDraft>(kind: WholeKind, draft: ConnectionDraft, key: K, value: ConnectionDraft[K]): ConnectionDraft {
+  const next = { ...draft, [key]: value, replaced: '' };
+  // The recorder's own Mongo login is sealed with its address, user, login database and TLS: changing any of them drops it.
+  if (kind === 'mongo' && !draft.pick && draft.savedPassword && ['address', 'user', 'authDb', 'tls'].includes(key)) return { ...next, savedPassword: false, fresh: true };
+  // The recorder's own saved SQL login stays tied to the server and login it was saved with: changing either drops it, and the password is typed again.
+  if (kind === 'sql' && !draft.pick && draft.savedPassword && ['server', 'user'].includes(key) && value !== draft[key]) return { ...next, savedPassword: false, fresh: true };
+  if (!draft.pick || !['server', 'user', 'address', 'authDb', 'port', 'auth', 'tls'].includes(key)) return next;
+  return { ...next, pick: '', savedPassword: false, fresh: true, ...(kind === 'sql' ? { remember: false, name: '' } : {}) };
+}
+
+export function validateConnection(kind: WholeKind, draft: ConnectionDraft, partial: PartialConnection, refused: boolean): WholeProblem | null {
+  if (kind === 'sql') {
+    const all: Record<string, string> = {};
+    const message = !draft.server.trim() ? draft.auth === 'windows' ? '' : T.sqlTypedServer : sqlServerProblem(draft.server);
+    if (message) all['f-srv'] = message;
+    if (draft.auth !== 'windows') {
+      if (!draft.user.trim()) all['f-usr'] = T.sqlTypedUser;
+      if (!draft.password && !draft.savedPassword) all['f-pw'] = T.sqlTypedPassword;
+    }
+    const field = Object.keys(all)[0];
+    return field ? { field, message: all[field], all } : null;
+  }
+  const address = kind === 'redis' ? portProblem(draft.port) : mongoAddressProblem(draft.address);
+  if (partial !== 'signin' && address) return { field: kind === 'redis' ? 'r-port' : 'm-uri', message: address };
+  if (partial !== 'address' && (refused || draft.user.trim() || draft.savedPassword) && !draft.password && !(draft.savedPassword && (kind === 'mongo' || draft.pick))) return { field: kind === 'redis' ? 'r-pw' : 'm-pw', message: draft.user.trim() && !draft.savedPassword ? T.typedWithoutPassword : refused && !draft.pick ? BBW_TEXT.stillRefused(kind === 'redis' ? 'Redis' : 'MongoDB') : T.typedPassword };
+  return null;
+}
+
+const sqlInput = (f: ConnectionDraft): SqlConnectionInput => ({
+  server: f.server.trim(), auth: f.auth, username: f.user.trim(), password: f.password, rememberPassword: f.remember,
+  label: f.name.trim() || f.server.trim(), encrypt: f.encrypt, trustServerCertificate: f.trust, database: f.database.trim()
+});
+
+// A saved Mongo connection picked with no typed password is sent by its id, with its public fields as they were picked.
+const mongoSavedPick = (f: ConnectionDraft) => !!f.pick && !f.password && f.savedPassword;
+// The recorder's own login, shown as kept and not changed since the form opened: nothing is typed, nothing is picked.
+// The same for the recorder's saved SQL login: a SQL login kept as it was, nothing typed or picked.
+const sqlKept = (f: ConnectionDraft) => f.auth === 'sql' && !f.pick && !f.password && f.savedPassword && !f.fresh;
+const mongoKept = (f: ConnectionDraft) => !f.pick && !f.password && f.savedPassword && !f.fresh;
+
+const mongoInput = (f: ConnectionDraft) => ({
+  ...(mongoSavedPick(f) ? { savedConnectionId: f.pick } : {}),
+  uri: /^mongodb(\+srv)?:\/\//i.test(f.address) ? f.address.trim() : 'mongodb://' + f.address.trim(),
+  username: f.user.trim(), password: f.password, authSource: f.authDb.trim(), tlsMode: f.tls, caCertificate: ''
+});
+
+export function connectionTestWords(kind: WholeKind, f: ConnectionDraft): string {
+  const trimmed = f.user.trim();
+  const user = trimmed.length > 30 ? trimmed.slice(0, 30) + '…' : trimmed;
+  if (kind === 'sql') return f.auth === 'windows' ? T.testWindows : T.testSql(user);
+  return user ? T.testUser(user) : f.password || f.savedPassword ? T.testPassword : T.testNoPassword;
+}
+
+export async function testConnection(kind: WholeKind, f: ConnectionDraft, partial: PartialConnection): Promise<Outcome> {
+  try {
+    if (kind === 'sql' && (f.auth === 'windows' || sqlKept(f))) return outcomeOfAnswer(await api.checkConnection({ kind, thisPc: true }));
+    if (kind === 'sql') {
+      await api.testSqlConnection(f.pick && !f.password ? { savedId: f.pick, database: f.database.trim(), encrypt: f.encrypt, trustServerCertificate: f.trust } : sqlInput(f));
+      return { r: 'ok' };
+    }
+    if (kind === 'redis' && f.pick && !f.password) return outcomeOfAnswer(await api.checkConnection({ kind, savedId: f.pick }));
+    if (kind === 'redis' && partial !== 'address') return outcomeOfAnswer(await api.checkConnection({ kind, host: '127.0.0.1', port: Number(f.port), username: f.user.trim() || undefined, password: f.password || undefined }));
+    if (kind === 'redis') return outcomeOfAnswer(await api.checkConnection({ kind, host: '127.0.0.1', port: Number(f.port) }));
+    if (mongoKept(f)) return (await checkSaved('mongo')).outcome;
+    await api.testConnection(mongoInput(f));
+    return { r: 'ok' };
+  } catch (e) {
+    return outcomeOfSqlFailure(e instanceof ApiError ? e.code : undefined, connectionFailure(e));
+  }
+}
+
+export async function saveConnection(kind: WholeKind, f: ConnectionDraft, pc: ThisPc, partial: PartialConnection, anyway: boolean): Promise<RunResult> {
+  if (kind === 'sql') {
+    // Nothing changed and the saved password is kept: the only honest save is a real check of what the recorder already holds.
+    if (sqlKept(f)) return checkSaved(kind);
+    return runSql({ server: f.server, user: f.user, password: f.password, windows: f.auth === 'windows', hasSavedPassword: f.savedPassword }, f.name, f.pick, deps, anyway, sqlInput(f));
+  }
+  if (kind === 'redis') {
+    if (partial === 'address' && pc.redisHasCredential) {
+      const result = await testConnection(kind, f, partial);
+      if (result.r !== 'ok') return { outcome: result };
+      const settings = (await blackboxApi.thisPc()).settings;
+      if (!settings) return { outcome: { r: 'rejected', why: DETAIL.unknown } };
+      await blackboxApi.apply({ ...settings, redis: { ...settings.redis, port: Number(f.port) } });
+      return checkSaved(kind);
+    }
+    return runRedis({ port: f.port, user: f.user, password: f.password, hasSavedPassword: f.savedPassword }, pc.settings, !!pc.redisHasCredential, deps, anyway, f.pick);
+  }
+  if (mongoKept(f)) return checkSaved(kind);
+  if (partial === 'address' && pc.mongoHasCredential) return { outcome: { r: 'rejected', why: T.retypePassword } };
+  if (partial !== 'signin' && !anyway) {
+    const result = await testConnection(kind, f, partial);
+    if (result.r !== 'ok') return { outcome: result };
+  }
+  if (mongoSavedPick(f)) {
+    // The password stays in the key keeper; only the id of the saved connection goes to the app.
+    await blackboxApi.mongoCredential({ savedId: f.pick });
+    return checkSaved(kind);
+  }
+  return runMongo({ address: f.address, user: f.user, password: f.password, authDb: f.authDb }, deps, anyway);
+}
+
+export async function checkSaved(kind: WholeKind, savedId?: string): Promise<RunResult> {
+  if (kind === 'sql') return { outcome: outcomeOfAnswer(await api.checkConnection({ kind, ...(savedId ? { savedId } : { thisPc: true }) })) };
+  const found = kind === 'redis' ? await blackboxApi.redisCheck() : await blackboxApi.mongoCheck();
+  const section = kind === 'redis' ? redisSectionOf(found) : mongoSectionOf(found);
+  if (section.kind === 'recording') return { outcome: { r: 'ok' }, found };
+  // A recorder that looked on this PC and got no answer says where it looked, as the card does.
+  if (section.kind === 'down') {
+    const port = (kind === 'redis' ? found.settings?.redis?.port : found.settings?.mongo?.port) ?? (kind === 'redis' ? 6379 : 27017);
+    return { outcome: { r: 'unreachable', why: BBA_TEXT.nothingAnswered('localhost:' + port) }, found };
+  }
+  if (section.kind === 'unknown' || section.kind === 'not-installed') return { outcome: { r: 'unreachable', why: section.line }, found };
+  if (section.kind === 'denied' || section.kind === 'wide') return { outcome: { r: 'noaccess', why: section.line }, found };
+  return { outcome: { r: 'rejected', why: section.line }, found };
+}

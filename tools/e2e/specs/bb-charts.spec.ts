@@ -1,3 +1,4 @@
+import { recorderMore } from '../support/bbStatus';
 // Blackbox charts pop-up: the first-time help, status chips, plain scale words, the "What happened" view with crash dumps and
 // Windows events (text from the recorded PC stays plain text), Latest compared, Everything, and the table's "Highest at".
 // Reads the demo Blackbox "web-a" (its recording carries two crash dumps, a restart and some Windows events). No values are compared
@@ -9,15 +10,8 @@ import type { Request, Response } from '@playwright/test';
 test.use({ demoOptions: { cases: false } });
 
 async function openCharts(page: Page) {
-  const direct = page.getByRole('button', { name: 'Blackbox', exact: true });
-  if (await direct.isVisible()) await direct.click();
-  else {
-    await page.getByRole('button', { name: 'More', exact: true }).click();
-    await page.getByRole('menuitem', { name: 'Blackbox', exact: true }).click();
-  }
-  const drawer = page.getByRole('dialog', { name: 'Blackbox' });
-  await drawer.getByRole('button', { name: /^Open status: web-a/ }).first().click();
-  await page.getByRole('button', { name: 'Open charts' }).first().click();
+  const more = await recorderMore(page, 'web-a');
+  await more.locator('[data-recorder-tool="charts"]').click();
   const charts = page.locator('dialog.bbc[open]');
   await expect(charts.locator('canvas').first()).toBeVisible();
   return charts;

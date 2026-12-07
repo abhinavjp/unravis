@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -34,7 +35,7 @@ func redisDoc(state string, show bool, version int, script string) string {
 func assertNotReported(t *testing.T, name string, pc *bbThisPC) {
 	t.Helper()
 	want := bbThisPC{Available: true, Installed: true, RedisState: "unknown", RedisSay: bbRedisNotReported}
-	if *pc != want {
+	if !reflect.DeepEqual(*pc, want) {
 		t.Errorf("%s: block = %+v, want only the unknown state", name, *pc)
 	}
 }
@@ -88,7 +89,7 @@ func TestFillRedisBadJSONIsUnknown(t *testing.T) {
 	pc := &bbThisPC{Available: true}
 	hub(fakeRedisStatus(redisDoc("ok", false, 7, ""), nil)).fillRedis(context.Background(), pc)
 	(&blackboxHub{}).fillRedis(context.Background(), &bbThisPC{Available: true, Installed: true})
-	if *pc != (bbThisPC{Available: true}) {
+	if !reflect.DeepEqual(*pc, bbThisPC{Available: true}) {
 		t.Errorf("a PC without a recorder got Redis words: %+v", *pc)
 	}
 }

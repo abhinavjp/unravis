@@ -110,7 +110,8 @@ func TestSQLAccessVerdictsMapToReasons(t *testing.T) {
 func TestRecorderSQLStatesMapToReasons(t *testing.T) {
 	for _, c := range []struct{ state, reason, want string }{
 		{"ok", "", ReasonOK}, {"ok", "login", ReasonOK},
-		{"needs-grant", "login", ReasonPermissionMissing}, {"needs-grant", "", ReasonPermissionMissing},
+		{"needs-grant", "rights", ReasonPermissionMissing}, {"needs-grant", "", ReasonPermissionMissing}, {"needs-grant", "query", ReasonPermissionMissing},
+		{"needs-grant", "login", ReasonWindowsAuth}, {"needs-grant", "connect", ReasonCannotReach}, {"needs-grant", "timeout", ReasonTimeout}, {"needs-grant", "other", ReasonFailed},
 		{"", "", ReasonNotSetUp}, {"turned-off", "", ReasonNotSetUp},
 		{"waiting", "connect", ReasonCannotReach}, {"waiting", "tls", ReasonTLS}, {"waiting", "login", ReasonWindowsAuth},
 		{"waiting", "timeout", ReasonTimeout}, {"waiting", "query", ReasonPermissionMissing},

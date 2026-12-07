@@ -5,7 +5,9 @@
     "area": {"enum": ["sql", "redis", "mongo", "recorder"], "description": "sql (SQL Server), redis, mongo (MongoDB) or recorder (the recorder's own switches)"},
     "startingPoint": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9]{0,39}$", "description": "a starting point id from 'unravis blackbox items' for the same area; tick and untick apply on top of it"},
     "tick": {"type": "array", "maxItems": 60, "uniqueItems": true, "items": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9]{0,39}$"}, "description": "item ids to turn on"},
-    "untick": {"type": "array", "maxItems": 60, "uniqueItems": true, "items": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9]{0,39}$"}, "description": "item ids to turn off"}}},
+    "untick": {"type": "array", "maxItems": 60, "uniqueItems": true, "items": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9]{0,39}$"}, "description": "item ids to turn off"},
+    "queryTextSize": {"type": "integer", "description": "the longest query text kept for one statement (500, 1000, 2000 or 4000); command line only"},
+    "confirmQueryText": {"type": "boolean", "description": "a person's yes to keeping query text; command line only"}}},
   "output": {"type": "object", "required": ["area", "applied", "changed", "before", "after", "added", "removed", "settings", "customTicks", "note"], "properties": {
     "area": {"type": "string"}, "applied": {"const": false}, "changed": {"type": "boolean"},
     "before": {"$ref": "#/$defs/selection"}, "after": {"$ref": "#/$defs/selection"},

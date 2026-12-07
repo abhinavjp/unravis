@@ -2,9 +2,11 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"api-audit-explorer/internal/blackbox"
 )
@@ -98,6 +100,90 @@ func TestFillSQLPassesTheTurnedOffStateAndNoScript(t *testing.T) {
 	(&blackboxHub{deps: BlackboxDeps{SQLStatus: fakeSQLStatus(doc, nil)}}).fillSQL(context.Background(), pc)
 	if pc.SQLState != "turned-off" || pc.SQLReason != "timeout" || pc.SQLGrantScript != "" {
 		t.Fatalf("turned-off must pass through with no script: %+v", pc)
+	}
+}
+
+// sqlDocWith builds a recorder answer in the given state with a failure code and time.
+func sqlDocWith(state, code, failedAt string) string {
+	doc, _ := json.Marshal(map[string]any{"ok": true, "sql": map[string]any{"state": state, "reason": "login", "code": code, "failedAt": failedAt}})
+	return string(doc)
+}
+
+func fillFrom(doc string) *bbThisPC {
+	pc := &bbThisPC{Available: true, Installed: true}
+	(&blackboxHub{deps: BlackboxDeps{SQLStatus: fakeSQLStatus(doc, nil)}}).fillSQL(context.Background(), pc)
+	return pc
+}
+
+// BBSQL-PT: the last failure's fixed code and time pass through; anything outside the closed list or the time window is dropped.
+func TestFillSQLPassesFailureCodeAndTime(t *testing.T) {
+	at := time.Now().UTC().Add(-2 * time.Hour).Truncate(time.Second)
+	pc := fillFrom(sqlDocWith("needs-grant", "login-failed", at.Format(time.RFC3339)))
+	if pc.SQLCode != "login-failed" || pc.SQLFailedAt == nil || !pc.SQLFailedAt.Equal(at) {
+		t.Fatalf("known code and valid time must pass: %+v", pc)
+	}
+	out, _ := json.Marshal(pc)
+	if !strings.Contains(string(out), `"sqlCode":"login-failed"`) || !strings.Contains(string(out), `"sqlFailedAt":"`) {
+		t.Fatalf("json names: %s", out)
+	}
+}
+
+func TestFillSQLDropsUnknownCodes(t *testing.T) {
+	at := time.Now().UTC().Add(-time.Hour).Format(time.RFC3339)
+	for _, code := range []string{`C:\Users\bob\secret.txt`, "/etc/passwd", "Password=hunter2;", "login failed for user sa", "LOGIN-FAILED", "<b>x</b>", ""} {
+		pc := fillFrom(sqlDocWith("needs-grant", code, at))
+		if pc.SQLCode != "" {
+			t.Errorf("code %q was echoed as %q", code, pc.SQLCode)
+		}
+		if pc.SQLFailedAt != nil { // R5: a time with no valid code is dropped with it
+			t.Errorf("code %q: its time must be dropped too", code)
+		}
+	}
+}
+
+func TestFillSQLDropsTimesOutsideTheWindow(t *testing.T) {
+	now := time.Now().UTC()
+	for name, at := range map[string]string{
+		"future":       now.Add(10 * time.Minute).Format(time.RFC3339),
+		"too old":      now.Add(-31 * 24 * time.Hour).Format(time.RFC3339),
+		"zero":         "0001-01-01T00:00:00Z",
+		"not a time":   "yesterday",
+		"free text":    `C:\secret\path`,
+		"empty":        "",
+		"date only":    "2026-12-01",
+		"epoch number": "1700000000",
+	} {
+		if pc := fillFrom(sqlDocWith("needs-grant", "permission", at)); pc.SQLFailedAt != nil || pc.SQLCode != "permission" {
+			t.Errorf("%s: time must be dropped and the code kept, got %+v", name, pc)
+		}
+	}
+	// Inside the window on both edges.
+	for name, at := range map[string]string{
+		"clock skew":  now.Add(30 * time.Second).Format(time.RFC3339),
+		"29 days old": now.Add(-29 * 24 * time.Hour).Format(time.RFC3339),
+	} {
+		if pc := fillFrom(sqlDocWith("waiting", "permission", at)); pc.SQLFailedAt == nil {
+			t.Errorf("%s: time must pass", name)
+		}
+	}
+}
+
+func TestFillSQLOkStateClearsFailureFields(t *testing.T) {
+	at := time.Now().UTC().Add(-time.Hour).Format(time.RFC3339)
+	pc := fillFrom(sqlDocWith("ok", "login-failed", at))
+	if pc.SQLState != "ok" || pc.SQLCode != "" || pc.SQLFailedAt != nil {
+		t.Fatalf("ok must carry no failure code or time: %+v", pc)
+	}
+}
+
+func TestFillSQLOlderRecorderLeavesFailureFieldsEmpty(t *testing.T) {
+	pc := fillFrom(bbRefusedDoc)
+	if pc.SQLState != "needs-grant" || pc.SQLCode != "" || pc.SQLFailedAt != nil {
+		t.Fatalf("an older recorder prints no code or time: %+v", pc)
+	}
+	out, _ := json.Marshal(pc)
+	if strings.Contains(string(out), "sqlCode") || strings.Contains(string(out), "sqlFailedAt") {
+		t.Fatalf("empty fields must be left out of the json: %s", out)
 	}
 }
 

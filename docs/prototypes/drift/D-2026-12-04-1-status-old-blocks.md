@@ -3,7 +3,7 @@ id: D-2026-12-04-1
 date: 2026-12-04
 screen: blackbox-status
 cause: sampled-advisory-check
-status: open
+status: closed
 check-added: tools/prototypes/fidelity-gate.mjs
 ---
 
@@ -23,3 +23,6 @@ Step 9 of `docs/prototypes/PIPELINE.md` (advisory, sampled). Replaced by Step 13
 
 ## Closing
 Closed when the rebuilt screen has a clean committed attestation (`docs/prototypes/fidelity/blackbox-status.attest.json`) from `tools/prototypes/fidelity-gate.mjs` with every pair opened and a verdict of `matches`.
+
+## Closed (7 Dec 2026)
+Full gate run 8 on the merged tree was clean: 10056 states, PASS 10056, FAIL 0, MISSING 0, UNREPRODUCIBLE 0, uncovered 0, caps 0. Attestation committed at docs/prototypes/fidelity/blackbox-status.attest.json.

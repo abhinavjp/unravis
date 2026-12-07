@@ -76,6 +76,7 @@ func (st *state) blackboxCmd() *cobra.Command {
 	group.AddCommand(inspect)
 	st.addBlackboxReads(group)
 	st.addBlackboxRecord(group)
+	st.addBlackboxDisks(group)
 	st.addBlackboxConnections(group)
 	return group
 }

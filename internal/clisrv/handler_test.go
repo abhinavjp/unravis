@@ -749,3 +749,33 @@ func TestAppStopOnlyHeadless(t *testing.T) {
 		t.Errorf("no stop: %+v", r)
 	}
 }
+
+// FID-22: the disk reads run the tools blackbox_get_disks and blackbox_plan_disks, with the arguments as given. The saving of a choice is
+// window-only: its operation is refused, whatever the tool says.
+func TestFID22DisksOpsRunTheMCPTools(t *testing.T) {
+	var tools, seen []string
+	h := newHandler(fakeBackend{func(_ context.Context, tool string, args json.RawMessage) (any, *clicore.Error) {
+		tools, seen = append(tools, tool), append(seen, string(args))
+		return map[string]any{}, nil
+	}})
+	plan := `{"mode":"selected","letters":["E"],"shares":["\\\\fileserver\\backups"],"check":true}`
+	for _, tc := range []struct{ op, args string }{{"blackbox.disks.get", `{}`}, {"blackbox.disks.plan", plan}} {
+		if r := op(t, h, tc.op, tc.args); !r.OK {
+			t.Fatalf("%s: %+v", tc.op, r)
+		}
+	}
+	if got := strings.Join(tools, ","); got != "blackbox_get_disks,blackbox_plan_disks" {
+		t.Errorf("tools %s", got)
+	}
+	if seen[1] != plan {
+		t.Errorf("args were changed: %s", seen[1])
+	}
+	called := false
+	h = newHandler(fakeBackend{func(context.Context, string, json.RawMessage) (any, *clicore.Error) {
+		called = true
+		return map[string]any{}, nil
+	}})
+	if r := op(t, h, "blackbox.disks.set", plan); r.OK || r.Error.Code != "PERMISSION_DENIED" || called {
+		t.Errorf("%+v called=%v", r, called)
+	}
+}

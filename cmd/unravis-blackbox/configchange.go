@@ -163,12 +163,14 @@ func keepDaysNote(maxGB float64) string {
 }
 
 // changesSQLService is true for the changes the SQL service reads at its start: the probe settings and every sql.* key.
-func changesSQLService(verb string) bool {
-	switch verb {
+func changesSQLService(op blackbox.ChangeOp) bool {
+	switch op.Verb {
 	case blackbox.OpSQLProfile, blackbox.OpSQLQueryText, blackbox.OpSQLExtraAdd, blackbox.OpSQLExtraRemove:
 		return true
+	case blackbox.OpCollector:
+		return strings.HasPrefix(op.ID, "sql.")
 	}
-	return strings.HasPrefix(verb, "probe-")
+	return strings.HasPrefix(op.Verb, "probe-")
 }
 
 // sqlShowText is the SQL lines of `config show`: the profile, the extra checks and whether query text is kept.
@@ -340,6 +342,19 @@ func parseProbeArgs(words []string, every string) (blackbox.ChangeOp, error) {
 // clear the auto-off latch. A stopped or uninstalled service reads the settings at its next start. The returned note
 // reports the restart outcome for the already saved and audited change.
 func restartSQLAfterSettingChange(d deps, configPath string) (restarted bool, note string) {
+	restarted, note = restartSQLRunning(d, configPath)
+	// Query text that is now off is deleted whether or not the SQL service runs, so a stopped or latched service never leaves it on disk.
+	if abs, aerr := filepath.Abs(configPath); aerr == nil {
+		if cfg, lerr := loadInstalledConfig(abs); lerr == nil {
+			if on, _ := cfg.SQLQueryText(); !on && blackbox.PurgeSQLQueryText(blackbox.SQLDataDir(cfg.Folder)) != nil {
+				note = strings.TrimSpace(note + " " + blackbox.SQLTextNotDeleted)
+			}
+		}
+	}
+	return restarted, note
+}
+
+func restartSQLRunning(d deps, configPath string) (restarted bool, note string) {
 	if d.sqlMgr == nil || d.sqlMgr.Svc == nil {
 		return false, "The SQL service was not restarted. Run enable-sql to use the new setting."
 	}

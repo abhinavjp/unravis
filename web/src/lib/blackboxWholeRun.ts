@@ -47,11 +47,11 @@ export function outcomeOfMongoState(pc: ThisPc): Outcome {
 const settingsWithRedisPort = (s: Settings, port: number): Settings => ({ ...s, redis: { ...(s.redis ?? {}), port } });
 
 /** Redis on this PC: the typed login is checked first (nothing is sealed for the check). Only a pass is saved. */
-export async function runRedis(f: RedisWhole, settings: Settings | undefined, hadCredential: boolean, deps: Deps, anyway = false): Promise<RunResult> {
+export async function runRedis(f: RedisWhole, settings: Settings | undefined, hadCredential: boolean, deps: Deps, anyway = false, savedId = ''): Promise<RunResult> {
   const port = Number(f.port);
   if (!anyway) {
     let answer: CheckConnectionAnswer;
-    try { answer = await deps.checkConnection({ kind: 'redis', host: LOCAL, port, username: f.user.trim() || undefined, password: f.password || undefined }); }
+    try { answer = await deps.checkConnection(savedId && !f.password ? { kind: 'redis', savedId } : { kind: 'redis', host: LOCAL, port, username: f.user.trim() || undefined, password: f.password || undefined }); }
     catch (e) { return { outcome: { r: 'rejected', why: deps.say(e) || T.checkFailed } }; }
     const o = outcomeOfAnswer(answer);
     if (o.r !== 'ok') return { outcome: o };
@@ -60,6 +60,7 @@ export async function runRedis(f: RedisWhole, settings: Settings | undefined, ha
   try {
     if (settings && (settings.redis?.port ?? 6379) !== port) { await deps.apply(settingsWithRedisPort(settings, port)); portSaved = true; }
     if (f.password) await deps.redisCredential(redisCredentialBody(f.user, f.password));
+    else if (savedId && f.hasSavedPassword) await deps.redisCredential({ savedId });
     else if (hadCredential) await deps.redisClearCredential();
   } catch (e) { return portSaved ? { outcome: { r: 'rejected', why: T.redisPortOnly }, kept: true } : { outcome: { r: 'rejected', why: deps.say(e) || T.saveFailed } }; }
   if (anyway) return { outcome: { r: 'unreachable', why: T.reachedRedis(LOCAL + ':' + port) } };
@@ -109,7 +110,7 @@ const sqlInput = (f: SqlWhole, name: string): SqlConnectionInput => ({
  * SQL Server. Windows sign-in is the recorder's own login on this PC. A login is tested first; a rejected sign-in saves nothing, an
  * unreachable server offers Save anyway. A picked saved connection with no new password is tested and used by its id.
  */
-export async function runSql(f: SqlWhole, name: string, savedId: string, deps: Deps, anyway = false): Promise<RunResult> {
+export async function runSql(f: SqlWhole, name: string, savedId: string, deps: Deps, anyway = false, input = sqlInput(f, name)): Promise<RunResult> {
   if (f.windows) {
     try {
       const o = outcomeOfAnswer(await deps.checkConnection({ kind: 'sql', thisPc: true }));
@@ -120,11 +121,15 @@ export async function runSql(f: SqlWhole, name: string, savedId: string, deps: D
   }
   const reuse = savedId !== '' && f.password === '';
   if (!anyway) {
-    try { await deps.testSql(reuse ? { savedId } : sqlInput(f, name)); }
+    try { await deps.testSql(reuse ? { savedId } : input); }
     catch (e) { return { outcome: outcomeOfSqlFailure(deps.codeOf(e), deps.say(e) || T.checkFailed) }; }
   }
+  if (!input.rememberPassword && !reuse && !anyway) {
+    try { await deps.sqlSetup({ mode: 'login', ...input, enable: true }); return { outcome: { r: 'ok' } }; }
+    catch (e) { return { outcome: noAccessOr(e, deps) }; }
+  }
   let id = savedId;
-  try { if (!reuse) id = (await deps.saveSql(sqlInput(f, name))).id; }
+  try { if (!reuse) id = (await deps.saveSql(input)).id; }
   catch (e) { return { outcome: { r: 'rejected', why: deps.say(e) || T.saveFailed } }; }
   if (anyway) return { outcome: { r: 'unreachable', why: T.reached(f.server.trim()) }, savedId: id };
   try { await deps.sqlSetup({ mode: 'login', savedId: id, enable: true }); return { outcome: { r: 'ok' }, savedId: id }; }
