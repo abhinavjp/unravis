@@ -55,7 +55,7 @@ func opsRead(ctx context.Context, c *Client, id, op string, in OpsReadInput) ([]
 	if err != nil {
 		return nil, err
 	}
-	defer rc.Close()
+	defer func() { _ = rc.Close() }()
 	return io.ReadAll(rc)
 }
 
@@ -378,7 +378,7 @@ func opsReadWithID(ctx context.Context, c *Client, id, req string) ([]byte, erro
 	if err != nil {
 		return nil, err
 	}
-	defer rc.Close()
+	defer func() { _ = rc.Close() }()
 	return io.ReadAll(rc)
 }
 
@@ -447,14 +447,14 @@ func TestAuditLogKeepsALongRequestIDAndStripsInvisibleCharacters(t *testing.T) {
 	var buf strings.Builder
 	l := NewAuditWriter(&buf)
 	id := "req-" + strings.Repeat("a", 50)
-	if err := l.Try(AuditEntry{Op: OpOpsRead, Outcome: "start", ReqID: id, Reason: "bad‮​name\u0085end"}); err != nil {
+	if err := l.Try(AuditEntry{Op: OpOpsRead, Outcome: "start", ReqID: id, Reason: "bad\u202e\u200bname\u0085end"}); err != nil {
 		t.Fatal(err)
 	}
 	out := buf.String()
 	if !strings.Contains(out, `"reqId":"`+id+`"`) {
 		t.Errorf("a valid 54-character request id was cut: %s", out)
 	}
-	for _, bad := range []string{`‮`, `​`, `\u0085`, "‮"} {
+	for _, bad := range []string{"\u202e", "\u200b", "\u0085", "\xc2\x85"} {
 		if strings.Contains(out, bad) {
 			t.Errorf("invisible character %q reached the log: %s", bad, out)
 		}
