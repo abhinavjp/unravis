@@ -1,0 +1,47 @@
+# Factory board prototype: design gate
+
+Prototype: `docs/prototypes/factory-board/factory-board-prototype.html` (standalone, real snapshot of the factory taken 2026-12-07 from nachi's PC; nothing is changed by the page).
+Research: `docs/prototypes/research/factory-board.md`. Visual style: calm neutral surface, one verdict sentence as the focal point, flat rows instead of cards, state = drawn icon + word + colour, stage strip and speed bars instead of paragraphs, detail collapsed.
+
+## Run 1 (after first build)
+
+Precheck (`node tools/prototypes/precheck.mjs`): FAIL x9 first time.
+
+| Finding | Action |
+|---|---|
+| first screen 224 words (budget 120); a hidden detail panel showed because `.detail{display:grid}` beat the `hidden` attribute | fixed: `[hidden]{display:none!important}`; By-hand section collapsed behind a one-line summary; side panels reduced to title plus count |
+| h1 10 words | fixed: "Factory running. 1 needs you, 2 failing." |
+| row buttons 20 to 25 words (full commit-style titles plus chips inside the button) | fixed: button holds only a 7-word title, full title in the opened row and as tooltip; chips sit outside the button |
+| icon 332 to 550 px from its label (count pushed to the far right of a heading) | fixed: count sits next to its label |
+| 2 summary clicks timed out | gone after the rebuild (summaries were behind an open detail panel) |
+
+Result after fixes: precheck 0 FAIL, 1 WARN (axe-core not installed, so contrast checked separately below). Words on first screen: 116.
+
+Contrast (own script, computed colours, light and dark, detail rows opened): every text run at least 4.5:1 (3:1 for 24px and larger). Dark mode screenshot read by eye.
+
+Impeccable read-through (Operate mode; craft-floor "Refuse" list; the `detect` launcher is not installed, so no `detect` run):
+
+- No card grid, no hero-metric tile, no eyebrow above a heading, no gradient text, no coloured side border, no hard offset shadow, no emoji or unicode icons (all icons are drawn SVG at one 2 px stroke). One shadow, on the "?" popover only.
+- One type family (IBM Plex Sans, embedded), fixed scale, tabular numbers.
+- States: hover, focus-visible, expanded, collapsed, open and closed groups, reduced motion handled. No loading or error states needed: the data is a frozen snapshot; the real build must add a "could not read" state per source (noted in the contract).
+- Kept: the three attention colours (amber needs you, red failing, green fine) because each also has a shape and a word.
+
+AI Slop Detector (`audit-ai-design-slop`, rendered page, text only, at 1440 and 390):
+
+- P0: none. P1: none.
+- Decorative stacking: none. Repetition: each group row repeats the same row pattern on purpose (the same thing looks the same). No invented metrics: every number comes from the snapshot (state files, gh runs, hub API, watchdog files, ledger).
+- Quality: 390 wide stacks the row (title, dots, chip) without overflow (precheck overflow PASS at 390 and 1440).
+
+Open after run 1: none.
+
+## Run 2 (after round 1 fixes: shared stage columns, next-step lines, tool vs by hand per stage)
+
+Precheck: 0 FAIL, 1 WARN (axe-core not installed). Words on first screen: 117 (previous round 116; the stage names now double as row headers, so the added words are the "Your live test pending" chip and the longer headline). 37 clicks, none dead.
+Contrast (own script, light and dark, opened rows included): all text at least 4.5:1.
+Impeccable read-through: still no card grid, eyebrow, gradient, side border or emoji. New element: the stage header as a table header (a real table pattern, one pattern for every row). The command snippets use IBM Plex Mono, which is for code, so it stays within the rule. Dark mode checked by eye.
+AI Slop Detector (rendered, 1440 and 390): P0 none, P1 none. No invented numbers: the "9 by hand" and "0 moved" figures are computed from the state files and the ledger.
+Open: none.
+
+## Run 3 (final, after round 2 fixes: Copy buttons, "over" in words, link icons)
+
+Precheck: 0 FAIL, 1 WARN (axe-core not installed), 71 clicks, none dead. Words on first screen: 118. Contrast own script: all text at least 4.5:1, light and dark. Impeccable and AI Slop read-through unchanged: nothing new decorative; the Copy button is a small outlined button, same as other controls. Open: none.

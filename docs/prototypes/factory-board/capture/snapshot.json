@@ -1,0 +1,1358 @@
+{
+ "repo": "abhinavjp/unravis",
+ "capturedAt": "2026-12-07T14:11:17.243Z",
+ "host": "DESKTOP-QQDVSD1",
+ "sources": {
+  "items": "15 state.json files under ./.forge"
+ },
+ "items": [
+  {
+   "item": "blackbox-wizard-popup",
+   "title": "Blackbox wizard pop-up",
+   "stage": "implement",
+   "stages": {
+    "discover": "passed",
+    "prototype": "not-needed",
+    "clarify": "not-needed",
+    "spec": "passed",
+    "plan": "passed",
+    "implement": "active",
+    "review": "pending",
+    "merge": "pending"
+   },
+   "stageUpdatedAt": "2026-12-06T12:06:13.321Z",
+   "unmet": [
+    "packets-verified",
+    "prepush"
+   ],
+   "blockers": [
+    {
+     "id": "B1",
+     "text": "TSK-22 owner live run pending",
+     "since": "2026-12-06T12:06:15.744Z"
+    }
+   ],
+   "links": {},
+   "gates": [
+    {
+     "stage": "discover",
+     "name": "goal-recorded",
+     "result": "pass",
+     "at": "2026-12-06T12:06:12.745Z",
+     "note": "backfill 2026-12-06 from prose; not re-verified",
+     "rev": null
+    },
+    {
+     "stage": "spec",
+     "name": "spec-complete",
+     "result": "pass",
+     "at": "2026-12-06T12:06:13.074Z",
+     "note": "backfill: requirements live in plan.md, no separate spec.md",
+     "rev": null
+    },
+    {
+     "stage": "plan",
+     "name": "plan-complete",
+     "result": "pass",
+     "at": "2026-12-06T12:06:13.231Z",
+     "note": "backfill 2026-12-06",
+     "rev": null
+    }
+   ],
+   "handoff": {
+    "summary": "Built and merged (PR 13 per docs/BACKLOG.md). BL-130/132/135 stay unticked until the owner live run (TSK-22).",
+    "next": "Owner live run TSK-22, then tick BL-130/132/135 on live evidence"
+   },
+   "lastEventAt": "2026-12-06T12:06:15.744Z"
+  },
+  {
+   "item": "charts-engine-hardening",
+   "title": "Charts engine hardening",
+   "stage": "implement",
+   "stages": {
+    "discover": "passed",
+    "prototype": "not-needed",
+    "clarify": "not-needed",
+    "spec": "passed",
+    "plan": "passed",
+    "implement": "active",
+    "review": "pending",
+    "merge": "pending"
+   },
+   "stageUpdatedAt": "2026-12-06T12:06:14.875Z",
+   "unmet": [
+    "packets-verified",
+    "prepush"
+   ],
+   "blockers": [],
+   "links": {},
+   "gates": [
+    {
+     "stage": "discover",
+     "name": "goal-recorded",
+     "result": "pass",
+     "at": "2026-12-06T12:06:14.301Z",
+     "note": "backfill 2026-12-06 from prose; not re-verified",
+     "rev": null
+    },
+    {
+     "stage": "spec",
+     "name": "spec-complete",
+     "result": "pass",
+     "at": "2026-12-06T12:06:14.646Z",
+     "note": "backfill: requirements live in plan.md, no separate spec.md",
+     "rev": null
+    },
+    {
+     "stage": "plan",
+     "name": "plan-complete",
+     "result": "pass",
+     "at": "2026-12-06T12:06:14.799Z",
+     "note": "backfill 2026-12-06",
+     "rev": null
+    }
+   ],
+   "handoff": {
+    "summary": "Phases 01-05 done; plan extended with phase 06 (TSK-29..42) and 07 (TSK-43..60), plan-only with no phase folders.",
+    "next": "Decide whether phases 06/07 are still wanted, then implement or close"
+   },
+   "lastEventAt": "2026-12-06T12:06:15.903Z"
+  },
+  {
+   "item": "ci-fix-ops-acl-1796600000",
+   "title": "ops audit log: accept the folder of the machine Administrator account (SDDL writes RID 500 as LA)",
+   "stage": "implement",
+   "stages": {
+    "discover": "skipped",
+    "prototype": "not-needed",
+    "clarify": "not-needed",
+    "spec": "skipped",
+    "plan": "skipped",
+    "implement": "active",
+    "review": "pending",
+    "merge": "pending"
+   },
+   "stageUpdatedAt": "2026-12-06T22:16:57.113Z",
+   "unmet": [
+    "prepush"
+   ],
+   "blockers": [],
+   "links": {
+    "pr": null,
+    "branch": "claude/ci-fix-ops-acl-1796600000",
+    "thread": null,
+    "backlog": []
+   },
+   "gates": [
+    {
+     "stage": "implement",
+     "name": "prepush",
+     "result": "fail",
+     "at": "2026-12-06T22:16:44.028Z",
+     "note": "recorded by tools/ci/prepush.sh",
+     "rev": "81d9ebacdf8a153004e0c1632370823e9968b235"
+    },
+    {
+     "stage": "implement",
+     "name": "packets-verified",
+     "result": "pass",
+     "at": "2026-12-06T22:16:57.113Z",
+     "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+     "rev": "81d9ebacdf8a153004e0c1632370823e9968b235"
+    }
+   ],
+   "handoff": null,
+   "lastEventAt": "2026-12-06T22:16:57.113Z"
+  },
+  {
+   "item": "fix-bbpath-reader-race",
+   "title": "Disk path check: the read goroutine takes the reader it was started with, not the global (data race in go-race, hub job 105100)",
+   "stage": "implement",
+   "stages": {
+    "discover": "skipped",
+    "prototype": "not-needed",
+    "clarify": "not-needed",
+    "spec": "skipped",
+    "plan": "skipped",
+    "implement": "active",
+    "review": "pending",
+    "merge": "pending"
+   },
+   "stageUpdatedAt": "2026-12-07T00:45:40.218Z",
+   "unmet": [],
+   "blockers": [],
+   "links": {
+    "pr": null,
+    "branch": "claude/fix-bbpath-reader-race",
+    "thread": null,
+    "backlog": []
+   },
+   "gates": [
+    {
+     "stage": "implement",
+     "name": "prepush",
+     "result": "pass",
+     "at": "2026-12-07T00:45:25.481Z",
+     "note": "recorded by tools/ci/prepush.sh",
+     "rev": "2a9810650b18bac74d8bba7b3d54ac6fe3472bd9"
+    },
+    {
+     "stage": "implement",
+     "name": "packets-verified",
+     "result": "pass",
+     "at": "2026-12-07T00:45:40.218Z",
+     "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+     "rev": "2a9810650b18bac74d8bba7b3d54ac6fe3472bd9"
+    }
+   ],
+   "handoff": null,
+   "lastEventAt": "2026-12-07T00:45:40.218Z"
+  },
+  {
+   "item": "gate-speed-n3",
+   "title": "Local runner: fail-fast for ci-tools and changes, fresh PR body at run start, 4 jobs at once; PR-body steps first in ci-tools",
+   "stage": "implement",
+   "stages": {
+    "discover": "skipped",
+    "prototype": "not-needed",
+    "clarify": "not-needed",
+    "spec": "skipped",
+    "plan": "skipped",
+    "implement": "active",
+    "review": "pending",
+    "merge": "pending"
+   },
+   "stageUpdatedAt": "2026-12-07T10:58:50.383Z",
+   "unmet": [
+    "prepush"
+   ],
+   "blockers": [],
+   "links": {
+    "pr": null,
+    "branch": "claude/gate-speed-n3",
+    "thread": null,
+    "backlog": []
+   },
+   "gates": [
+    {
+     "stage": "implement",
+     "name": "prepush",
+     "result": "fail",
+     "at": "2026-12-07T10:58:36.230Z",
+     "note": "recorded by tools/ci/prepush.sh",
+     "rev": "d1afbf0ea8d4664167733b9cffa3be2f0b503499"
+    },
+    {
+     "stage": "implement",
+     "name": "packets-verified",
+     "result": "pass",
+     "at": "2026-12-07T10:58:50.383Z",
+     "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+     "rev": "d1afbf0ea8d4664167733b9cffa3be2f0b503499"
+    }
+   ],
+   "handoff": null,
+   "lastEventAt": "2026-12-07T10:58:50.383Z"
+  },
+  {
+   "item": "import-popup",
+   "title": "Import pop-up",
+   "stage": "implement",
+   "stages": {
+    "discover": "passed",
+    "prototype": "not-needed",
+    "clarify": "not-needed",
+    "spec": "passed",
+    "plan": "passed",
+    "implement": "active",
+    "review": "pending",
+    "merge": "pending"
+   },
+   "stageUpdatedAt": "2026-12-06T12:06:15.596Z",
+   "unmet": [
+    "packets-verified",
+    "prepush"
+   ],
+   "blockers": [],
+   "links": {},
+   "gates": [
+    {
+     "stage": "discover",
+     "name": "goal-recorded",
+     "result": "pass",
+     "at": "2026-12-06T12:06:15.043Z",
+     "note": "backfill 2026-12-06 from prose; not re-verified",
+     "rev": null
+    },
+    {
+     "stage": "spec",
+     "name": "spec-complete",
+     "result": "pass",
+     "at": "2026-12-06T12:06:15.368Z",
+     "note": "backfill: requirements live in plan.md, no separate spec.md",
+     "rev": null
+    },
+    {
+     "stage": "plan",
+     "name": "plan-complete",
+     "result": "pass",
+     "at": "2026-12-06T12:06:15.515Z",
+     "note": "backfill 2026-12-06",
+     "rev": null
+    }
+   ],
+   "handoff": {
+    "summary": "Plan only (2026-11-05); wave 1 shows in git.",
+    "next": "Confirm what shipped from docs/BACKLOG.md before continuing"
+   },
+   "lastEventAt": "2026-12-06T12:06:15.987Z"
+  },
+  {
+   "item": "investigation-timeline",
+   "title": "Investigation timeline",
+   "stage": "implement",
+   "stages": {
+    "discover": "passed",
+    "prototype": "not-needed",
+    "clarify": "not-needed",
+    "spec": "passed",
+    "plan": "passed",
+    "implement": "active",
+    "review": "pending",
+    "merge": "pending"
+   },
+   "stageUpdatedAt": "2026-12-06T12:06:14.138Z",
+   "unmet": [
+    "packets-verified",
+    "prepush"
+   ],
+   "blockers": [],
+   "links": {},
+   "gates": [
+    {
+     "stage": "discover",
+     "name": "goal-recorded",
+     "result": "pass",
+     "at": "2026-12-06T12:06:13.547Z",
+     "note": "backfill 2026-12-06 from prose; not re-verified",
+     "rev": null
+    },
+    {
+     "stage": "spec",
+     "name": "spec-complete",
+     "result": "pass",
+     "at": "2026-12-06T12:06:13.881Z",
+     "note": "backfill: requirements live in plan.md, no separate spec.md",
+     "rev": null
+    },
+    {
+     "stage": "plan",
+     "name": "plan-complete",
+     "result": "pass",
+     "at": "2026-12-06T12:06:14.052Z",
+     "note": "backfill 2026-12-06",
+     "rev": null
+    }
+   ],
+   "handoff": {
+    "summary": "Phases 01-05 done per .forge/investigation-timeline/progress.md (2026-11-03/04); phases 06 and 07 listed pending.",
+    "next": "Check progress.md and docs/BACKLOG.md for what is still open before planning phase 06/07"
+   },
+   "lastEventAt": "2026-12-06T12:06:15.819Z"
+  },
+  {
+   "item": "ops-lint-windows-1796587639",
+   "title": "Lint: Windows-only findings in the ops files (errcheck, gosec, nolintlint)",
+   "stage": "implement",
+   "stages": {
+    "discover": "skipped",
+    "prototype": "not-needed",
+    "clarify": "not-needed",
+    "spec": "skipped",
+    "plan": "skipped",
+    "implement": "active",
+    "review": "pending",
+    "merge": "pending"
+   },
+   "stageUpdatedAt": "2026-12-06T20:32:36.601Z",
+   "unmet": [],
+   "blockers": [],
+   "links": {
+    "pr": null,
+    "branch": "claude/ops-lint-windows-1796587639",
+    "thread": null,
+    "backlog": []
+   },
+   "gates": [
+    {
+     "stage": "implement",
+     "name": "prepush",
+     "result": "pass",
+     "at": "2026-12-06T20:32:17.302Z",
+     "note": "recorded by tools/ci/prepush.sh",
+     "rev": "9fb7865f472d0ca18e2b878cf509a2c3c94bc591"
+    },
+    {
+     "stage": "implement",
+     "name": "packets-verified",
+     "result": "pass",
+     "at": "2026-12-06T20:32:36.601Z",
+     "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+     "rev": "9fb7865f472d0ca18e2b878cf509a2c3c94bc591"
+    }
+   ],
+   "handoff": null,
+   "lastEventAt": "2026-12-06T20:32:36.601Z"
+  },
+  {
+   "item": "ops-r4a-keeper-caller",
+   "title": "OPS-R4a: Keeper refuses SYSTEM and session 0 except ping and status",
+   "stage": "implement",
+   "stages": {
+    "discover": "skipped",
+    "prototype": "not-needed",
+    "clarify": "not-needed",
+    "spec": "skipped",
+    "plan": "skipped",
+    "implement": "active",
+    "review": "pending",
+    "merge": "pending"
+   },
+   "stageUpdatedAt": "2026-12-07T11:35:00.204Z",
+   "unmet": [],
+   "blockers": [],
+   "links": {
+    "pr": null,
+    "branch": "claude/ops-r4a-keeper-1796587991",
+    "thread": null,
+    "backlog": []
+   },
+   "gates": [
+    {
+     "stage": "implement",
+     "name": "prepush",
+     "result": "fail",
+     "at": "2026-12-06T20:57:58.555Z",
+     "note": "recorded by tools/ci/prepush.sh",
+     "rev": "24919ae85090c70e91dd4dbe45a74366fb6c3d43"
+    },
+    {
+     "stage": "implement",
+     "name": "packets-verified",
+     "result": "pass",
+     "at": "2026-12-06T20:58:11.397Z",
+     "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+     "rev": "24919ae85090c70e91dd4dbe45a74366fb6c3d43"
+    },
+    {
+     "stage": "implement",
+     "name": "prepush",
+     "result": "fail",
+     "at": "2026-12-06T21:12:17.875Z",
+     "note": "recorded by tools/ci/prepush.sh",
+     "rev": "8913d61056e947a11aa668478cbeb55355a6c990"
+    },
+    {
+     "stage": "implement",
+     "name": "packets-verified",
+     "result": "pass",
+     "at": "2026-12-06T21:12:33.951Z",
+     "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+     "rev": "8913d61056e947a11aa668478cbeb55355a6c990"
+    },
+    {
+     "stage": "implement",
+     "name": "prepush",
+     "result": "pass",
+     "at": "2026-12-06T21:18:45.894Z",
+     "note": "recorded by tools/ci/prepush.sh",
+     "rev": "73083454fbbaf50262b07b82db6c91a66b04026d"
+    },
+    {
+     "stage": "implement",
+     "name": "packets-verified",
+     "result": "pass",
+     "at": "2026-12-06T21:18:54.972Z",
+     "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+     "rev": "73083454fbbaf50262b07b82db6c91a66b04026d"
+    },
+    {
+     "stage": "implement",
+     "name": "prepush",
+     "result": "pass",
+     "at": "2026-12-07T11:34:45.202Z",
+     "note": "recorded by tools/ci/prepush.sh",
+     "rev": "d0772e8d1c142ba5c56ccaeb8a35039fe588793f"
+    },
+    {
+     "stage": "implement",
+     "name": "packets-verified",
+     "result": "pass",
+     "at": "2026-12-07T11:35:00.204Z",
+     "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+     "rev": "d0772e8d1c142ba5c56ccaeb8a35039fe588793f"
+    }
+   ],
+   "handoff": null,
+   "lastEventAt": "2026-12-07T11:35:00.204Z"
+  },
+  {
+   "item": "ops-r4b-policy-keeper",
+   "title": "OPS-R4b: the AI-readable policy and the typed MongoDB live read in the Keeper (ops.read)",
+   "stage": "implement",
+   "stages": {
+    "discover": "skipped",
+    "prototype": "not-needed",
+    "clarify": "not-needed",
+    "spec": "skipped",
+    "plan": "skipped",
+    "implement": "active",
+    "review": "pending",
+    "merge": "pending"
+   },
+   "stageUpdatedAt": "2026-12-07T13:16:46.176Z",
+   "unmet": [],
+   "blockers": [],
+   "links": {
+    "pr": null,
+    "branch": "claude/ops-r4b-policy-keeper",
+    "thread": null,
+    "backlog": []
+   },
+   "gates": [
+    {
+     "stage": "implement",
+     "name": "prepush",
+     "result": "fail",
+     "at": "2026-12-07T12:11:10.372Z",
+     "note": "recorded by tools/ci/prepush.sh",
+     "rev": "24bf0dd2165c166a09c7113ad630f19ebedd928b"
+    },
+    {
+     "stage": "implement",
+     "name": "packets-verified",
+     "result": "pass",
+     "at": "2026-12-07T12:11:23.626Z",
+     "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+     "rev": "24bf0dd2165c166a09c7113ad630f19ebedd928b"
+    },
+    {
+     "stage": "implement",
+     "name": "prepush",
+     "result": "fail",
+     "at": "2026-12-07T12:27:49.185Z",
+     "note": "recorded by tools/ci/prepush.sh",
+     "rev": "1fc17f0f5d9512133aada02da587802f84ccd5cc"
+    },
+    {
+     "stage": "implement",
+     "name": "packets-verified",
+     "result": "pass",
+     "at": "2026-12-07T12:28:05.009Z",
+     "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+     "rev": "1fc17f0f5d9512133aada02da587802f84ccd5cc"
+    },
+    {
+     "stage": "implement",
+     "name": "prepush",
+     "result": "pass",
+     "at": "2026-12-07T12:49:55.167Z",
+     "note": "recorded by tools/ci/prepush.sh",
+     "rev": "3174b4d010bdd274ba633aaa8af7c3b310bd4654"
+    },
+    {
+     "stage": "implement",
+     "name": "packets-verified",
+     "result": "pass",
+     "at": "2026-12-07T12:50:13.595Z",
+     "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+     "rev": "3174b4d010bdd274ba633aaa8af7c3b310bd4654"
+    },
+    {
+     "stage": "implement",
+     "name": "prepush",
+     "result": "pass",
+     "at": "2026-12-07T13:16:30.728Z",
+     "note": "recorded by tools/ci/prepush.sh",
+     "rev": "b4d08f787a86d4f9ce550a9509e636b8c0a42bde"
+    },
+    {
+     "stage": "implement",
+     "name": "packets-verified",
+     "result": "pass",
+     "at": "2026-12-07T13:16:46.176Z",
+     "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+     "rev": "b4d08f787a86d4f9ce550a9509e636b8c0a42bde"
+    }
+   ],
+   "handoff": null,
+   "lastEventAt": "2026-12-07T13:16:46.176Z"
+  },
+  {
+   "item": "pr-289-fast-gate-manual",
+   "title": "CI: fast-gate manual only (draft, blocked on runner change)",
+   "stage": "implement",
+   "stages": {
+    "discover": "skipped",
+    "prototype": "not-needed",
+    "clarify": "not-needed",
+    "spec": "skipped",
+    "plan": "skipped",
+    "implement": "active",
+    "review": "pending",
+    "merge": "pending"
+   },
+   "stageUpdatedAt": "2026-12-06T19:26:41.403Z",
+   "unmet": [
+    "packets-verified",
+    "prepush"
+   ],
+   "blockers": [],
+   "links": {
+    "pr": 289,
+    "branch": "claude/local-ci-trigger-removal",
+    "thread": null,
+    "backlog": []
+   },
+   "gates": [],
+   "handoff": {
+    "summary": "Registered 2026-12-06 from the open pull request; no gate has been recorded, nothing here is verified.",
+    "next": "Record packets-verified and prepush with factory gate when the PR is ready."
+   },
+   "lastEventAt": "2026-12-06T19:26:46.089Z"
+  },
+  {
+   "item": "pr-636-update-reload",
+   "title": "Update restart: the old tab reloads itself onto the new version",
+   "stage": "implement",
+   "stages": {
+    "discover": "skipped",
+    "prototype": "not-needed",
+    "clarify": "not-needed",
+    "spec": "skipped",
+    "plan": "skipped",
+    "implement": "active",
+    "review": "pending",
+    "merge": "pending"
+   },
+   "stageUpdatedAt": "2026-12-06T19:26:41.238Z",
+   "unmet": [
+    "packets-verified",
+    "prepush"
+   ],
+   "blockers": [],
+   "links": {
+    "pr": 636,
+    "branch": "claude/update-reload",
+    "thread": null,
+    "backlog": []
+   },
+   "gates": [],
+   "handoff": {
+    "summary": "Registered 2026-12-06 from the open pull request; no gate has been recorded, nothing here is verified.",
+    "next": "Record packets-verified and prepush with factory gate when the PR is ready."
+   },
+   "lastEventAt": "2026-12-06T19:26:45.974Z"
+  },
+  {
+   "item": "pr-693-bb-status-fidelity",
+   "title": "Blackbox Open status rebuilt to match the approved prototype",
+   "stage": "implement",
+   "stages": {
+    "discover": "skipped",
+    "prototype": "not-needed",
+    "clarify": "not-needed",
+    "spec": "skipped",
+    "plan": "skipped",
+    "implement": "active",
+    "review": "pending",
+    "merge": "pending"
+   },
+   "stageUpdatedAt": "2026-12-06T23:20:00.312Z",
+   "unmet": [
+    "prepush"
+   ],
+   "blockers": [],
+   "links": {
+    "pr": 693,
+    "branch": "claude/bb-status-fidelity-gate",
+    "thread": null,
+    "backlog": [
+     "FID-4"
+    ]
+   },
+   "gates": [
+    {
+     "stage": "implement",
+     "name": "prepush",
+     "result": "fail",
+     "at": "2026-12-06T22:57:23.371Z",
+     "note": "recorded by tools/ci/prepush.sh",
+     "rev": "294f8dfadf50e4a71d604dd824eb503760b8bf4b"
+    },
+    {
+     "stage": "implement",
+     "name": "packets-verified",
+     "result": "pass",
+     "at": "2026-12-06T22:57:31.262Z",
+     "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+     "rev": "294f8dfadf50e4a71d604dd824eb503760b8bf4b"
+    },
+    {
+     "stage": "implement",
+     "name": "prepush",
+     "result": "fail",
+     "at": "2026-12-06T23:19:51.113Z",
+     "note": "recorded by tools/ci/prepush.sh",
+     "rev": "e97d7a75200ca97b854f14e667d75cc5c9ea00fd"
+    },
+    {
+     "stage": "implement",
+     "name": "packets-verified",
+     "result": "pass",
+     "at": "2026-12-06T23:20:00.312Z",
+     "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+     "rev": "e97d7a75200ca97b854f14e667d75cc5c9ea00fd"
+    }
+   ],
+   "handoff": {
+    "summary": "Registered 2026-12-06 from the open pull request; no gate has been recorded, nothing here is verified.",
+    "next": "Record packets-verified and prepush with factory gate when the PR is ready."
+   },
+   "lastEventAt": "2026-12-06T23:20:00.312Z"
+  },
+  {
+   "item": "pr-714-iis-queue-counters",
+   "title": "Blackbox: IIS queue counters in the http group",
+   "stage": "implement",
+   "stages": {
+    "discover": "skipped",
+    "prototype": "not-needed",
+    "clarify": "not-needed",
+    "spec": "skipped",
+    "plan": "skipped",
+    "implement": "active",
+    "review": "pending",
+    "merge": "pending"
+   },
+   "stageUpdatedAt": "2026-12-06T19:26:40.947Z",
+   "unmet": [
+    "packets-verified",
+    "prepush"
+   ],
+   "blockers": [],
+   "links": {
+    "pr": 714,
+    "branch": "claude/iis-s2",
+    "thread": null,
+    "backlog": [
+     "BL-104",
+     "BL-114"
+    ]
+   },
+   "gates": [],
+   "handoff": {
+    "summary": "Registered 2026-12-06 from the open pull request; no gate has been recorded, nothing here is verified.",
+    "next": "Record packets-verified and prepush with factory gate when the PR is ready."
+   },
+   "lastEventAt": "2026-12-06T19:26:45.759Z"
+  },
+  {
+   "item": "pr-723-retention-live-hosts",
+   "title": "Retention on Live hosts: config set keep.days / keep.maxGB, Salt blackbox.keep",
+   "stage": "implement",
+   "stages": {
+    "discover": "skipped",
+    "prototype": "not-needed",
+    "clarify": "not-needed",
+    "spec": "skipped",
+    "plan": "skipped",
+    "implement": "active",
+    "review": "pending",
+    "merge": "pending"
+   },
+   "stageUpdatedAt": "2026-12-06T19:26:40.816Z",
+   "unmet": [
+    "packets-verified",
+    "prepush"
+   ],
+   "blockers": [],
+   "links": {
+    "pr": 723,
+    "branch": "claude/mrbhs0-keep",
+    "thread": null,
+    "backlog": [
+     "BL-994"
+    ]
+   },
+   "gates": [],
+   "handoff": {
+    "summary": "Registered 2026-12-06 from the open pull request; no gate has been recorded, nothing here is verified.",
+    "next": "Record packets-verified and prepush with factory gate when the PR is ready."
+   },
+   "lastEventAt": "2026-12-06T19:26:45.641Z"
+  }
+ ],
+ "stageOrder": [
+  "discover",
+  "prototype",
+  "clarify",
+  "spec",
+  "plan",
+  "implement",
+  "review",
+  "merge"
+ ],
+ "requiredGates": {
+  "discover": [
+   "goal-recorded"
+  ],
+  "prototype": [
+   "goldfish-review",
+   "fidelity-gate",
+   "owner-approved"
+  ],
+  "clarify": [
+   "decisions-recorded"
+  ],
+  "spec": [
+   "spec-complete"
+  ],
+  "plan": [
+   "plan-complete"
+  ],
+  "implement": [
+   "packets-verified",
+   "prepush"
+  ],
+  "review": [
+   "merge-sentinel"
+  ],
+  "merge": [
+   "ci-green"
+  ]
+ },
+ "optionalStages": [
+  "prototype",
+  "clarify"
+ ],
+ "openPrs": [
+  {
+   "number": 764,
+   "title": "Local runner: scale GitHub job timeouts 4x (30 min floor) and say when a timeout stopped a job",
+   "branch": "claude/localci-timeout-l1",
+   "base": "develop",
+   "draft": false,
+   "updatedAt": "2026-12-07T14:01:43Z",
+   "createdAt": "2026-12-07T14:01:37Z",
+   "checks": {
+    "total": 14,
+    "done": 12,
+    "failed": 0
+   }
+  },
+  {
+   "number": 762,
+   "title": "Nightly e2e: by-hand max_failures input for a full triage run",
+   "branch": "claude/e2e-triage-q1",
+   "base": "develop",
+   "draft": false,
+   "updatedAt": "2026-12-07T14:08:44Z",
+   "createdAt": "2026-12-07T13:40:57Z",
+   "checks": {
+    "total": 20,
+    "done": 4,
+    "failed": 0
+   }
+  },
+  {
+   "number": 681,
+   "title": "deps: bump windows-sys from 0.61.2 to 0.101.0 in /desktop in the cargo group",
+   "branch": "dependabot/cargo/desktop/develop/cargo-8b62cb78f1",
+   "base": "develop",
+   "draft": false,
+   "updatedAt": "2026-12-05T06:22:46Z",
+   "createdAt": "2026-12-05T06:22:42Z",
+   "checks": {
+    "total": 8,
+    "done": 8,
+    "failed": 0
+   }
+  },
+  {
+   "number": 680,
+   "title": "deps: bump the gomod group across 1 directory with 3 updates",
+   "branch": "dependabot/go_modules/develop/gomod-167da7edf2",
+   "base": "develop",
+   "draft": false,
+   "updatedAt": "2026-12-07T13:56:22Z",
+   "createdAt": "2026-12-05T06:22:37Z",
+   "checks": {
+    "total": 14,
+    "done": 14,
+    "failed": 3
+   }
+  },
+  {
+   "number": 636,
+   "title": "Update restart: the old tab reloads itself onto the new version",
+   "branch": "claude/update-reload",
+   "base": "develop",
+   "draft": true,
+   "updatedAt": "2026-12-07T13:55:28Z",
+   "createdAt": "2026-12-02T18:52:50Z",
+   "checks": {
+    "total": 14,
+    "done": 14,
+    "failed": 2
+   }
+  },
+  {
+   "number": 289,
+   "title": "CI: fast-gate manual only (DRAFT, phase 1, blocked on runner change)",
+   "branch": "claude/local-ci-trigger-removal",
+   "base": "develop",
+   "draft": true,
+   "updatedAt": "2026-11-25T13:34:47Z",
+   "createdAt": "2026-11-25T12:09:32Z",
+   "checks": {
+    "total": 0,
+    "done": 0,
+    "failed": 0
+   }
+  }
+ ],
+ "prState": {
+  "289": {
+   "state": "OPEN",
+   "mergedAt": null,
+   "base": "develop"
+  },
+  "636": {
+   "state": "OPEN",
+   "mergedAt": null,
+   "base": "develop"
+  },
+  "693": {
+   "state": "MERGED",
+   "mergedAt": "2026-12-07T00:05:18Z",
+   "base": "develop"
+  },
+  "714": {
+   "state": "MERGED",
+   "mergedAt": "2026-12-07T13:54:26Z",
+   "base": "develop"
+  },
+  "723": {
+   "state": "MERGED",
+   "mergedAt": "2026-12-06T21:21:46Z",
+   "base": "develop"
+  }
+ },
+ "gateTimes": {
+  "limits": {
+   "fastGateSeconds": 300,
+   "fullCiSeconds": 900,
+   "source": "nachi's SLA: per-PR gate 5 min, full CI 15 min"
+  },
+  "measured": {
+   "Fast gate|pull_request": {
+    "n": 29,
+    "median": 240,
+    "p90": 627,
+    "max": 694,
+    "last": 649,
+    "samples": [
+     649,
+     694,
+     454,
+     267,
+     220,
+     234,
+     236,
+     249,
+     238,
+     472,
+     627,
+     437,
+     218,
+     395,
+     225,
+     232,
+     515,
+     191,
+     132,
+     328
+    ]
+   },
+   "CI|push": {
+    "n": 23,
+    "median": 533,
+    "p90": 737,
+    "max": 1430,
+    "last": 511,
+    "samples": [
+     511,
+     495,
+     425,
+     737,
+     1167,
+     640,
+     564,
+     735,
+     599,
+     680,
+     725,
+     505,
+     313,
+     299,
+     536,
+     484,
+     450,
+     533,
+     484,
+     471
+    ]
+   }
+  }
+ },
+ "runsNow": [
+  {
+   "workflow": "Nightly e2e",
+   "status": "in_progress",
+   "event": "pull_request",
+   "branch": "claude/e2e-triage-q1",
+   "startedAt": "2026-12-07T14:08:48Z"
+  },
+  {
+   "workflow": "Fast gate",
+   "status": "in_progress",
+   "event": "pull_request",
+   "branch": "claude/e2e-triage-q1",
+   "startedAt": "2026-12-07T14:08:48Z"
+  },
+  {
+   "workflow": "CI",
+   "status": "pending",
+   "event": "push",
+   "branch": "develop",
+   "startedAt": "2026-12-07T14:01:29Z"
+  },
+  {
+   "workflow": "CI",
+   "status": "in_progress",
+   "event": "push",
+   "branch": "develop",
+   "startedAt": "2026-12-07T13:54:29Z"
+  }
+ ],
+ "factoryStatus": {
+  "generatedAt": "2026-12-07T14:10:12.650Z",
+  "items": {
+   "total": 15,
+   "byStage": {
+    "discover": 0,
+    "prototype": 0,
+    "clarify": 0,
+    "spec": 0,
+    "plan": 0,
+    "implement": 15,
+    "review": 0,
+    "merge": 0,
+    "done": 0
+   },
+   "blocked": [
+    {
+     "item": "blackbox-wizard-popup",
+     "blockers": 1
+    }
+   ],
+   "stale": []
+  },
+  "ledger": {
+   "entries": 29,
+   "unreviewed": 17,
+   "accepted": 9,
+   "rejected": 0,
+   "reworked": 1,
+   "abandoned": 2,
+   "pending": 0,
+   "tokensTotal": 4001762
+  },
+  "hubSweep": {
+   "lastRunAt": "2026-12-07T14:10:12.650Z",
+   "lastResult": "ok",
+   "sweptUntil": 1796635280.5972743,
+   "addedLastRun": 0
+  },
+  "usage": {
+   "limitFlag": false,
+   "fiveHourPct": 84,
+   "sevenDayPct": 96
+  }
+ },
+ "escalation": {
+  "schema": 1,
+  "host": "win32:desktop-qqdvsd1",
+  "generatedAt": "2026-12-07T14:10:07.030Z",
+  "open": [],
+  "deadRecords": 4,
+  "unknown": []
+ },
+ "watchdog": {
+  "schema": 1,
+  "subjects": {},
+  "history": []
+ },
+ "watchdogLastRun": {
+  "at": "2026-12-07T14:10:07.030Z",
+  "mode": "act",
+  "counts": {
+   "intentional-idle": 4,
+   "dead-record": 4,
+   "healthy-long-run": 2,
+   "task-info": 3
+  },
+  "open": 0,
+  "actions": [],
+  "unknown": [],
+  "elapsedMs": 4447
+ },
+ "watchdogRuns24h": 140,
+ "ledger": {
+  "entries": 29,
+  "byOutcome": {
+   "accepted": 9,
+   "reworked": 1,
+   "abandoned": 2,
+   "unreviewed": 17
+  },
+  "recent": [
+   {
+    "id": "hub-remote-105236",
+    "at": "2026-12-07T09:21:20.597Z",
+    "lane": "claude-it-sonnet",
+    "model": "claude-sonnet-5-5",
+    "outcome": "unreviewed",
+    "seconds": 56,
+    "tokensOut": 7253,
+    "task": "hub job 105236"
+   },
+   {
+    "id": "hub-remote-105231",
+    "at": "2026-12-07T08:57:58.491Z",
+    "lane": "claude-it-sonnet",
+    "model": "claude-sonnet-5-5",
+    "outcome": "unreviewed",
+    "seconds": 390,
+    "tokensOut": 30765,
+    "task": "hub job 105231"
+   },
+   {
+    "id": "hub-remote-105230",
+    "at": "2026-12-07T08:51:06.650Z",
+    "lane": "claude-sonnet",
+    "model": "claude-sonnet-5-5",
+    "outcome": "unreviewed",
+    "seconds": 2,
+    "tokensOut": null,
+    "task": "hub job 105230"
+   },
+   {
+    "id": "hub-remote-105190",
+    "at": "2026-12-07T06:12:36.799Z",
+    "lane": "agy-gemini-4-hydrogen-medium",
+    "model": "gemini-4-hydrogen",
+    "outcome": "unreviewed",
+    "seconds": 61,
+    "tokensOut": 9421,
+    "task": "hub job 105190"
+   },
+   {
+    "id": "hub-remote-105189",
+    "at": "2026-12-07T06:04:36.833Z",
+    "lane": "claude-sonnet",
+    "model": "claude-sonnet-5-5",
+    "outcome": "unreviewed",
+    "seconds": 25,
+    "tokensOut": 3642,
+    "task": "hub job 105189"
+   },
+   {
+    "id": "hub-remote-105153",
+    "at": "2026-12-07T05:47:15.764Z",
+    "lane": "claude-sonnet",
+    "model": "claude-sonnet-5-5",
+    "outcome": "unreviewed",
+    "seconds": 12,
+    "tokensOut": 921,
+    "task": "hub job 105153"
+   },
+   {
+    "id": "hub-remote-105108",
+    "at": "2026-12-07T01:07:36.055Z",
+    "lane": "claude-sonnet",
+    "model": "claude-sonnet-5-5",
+    "outcome": "unreviewed",
+    "seconds": 14,
+    "tokensOut": 1511,
+    "task": "hub job 105108"
+   },
+   {
+    "id": "hub-remote-105106",
+    "at": "2026-12-07T01:01:42.800Z",
+    "lane": "claude-sonnet",
+    "model": "claude-sonnet-5-5",
+    "outcome": "unreviewed",
+    "seconds": 18,
+    "tokensOut": 1485,
+    "task": "hub job 105106"
+   },
+   {
+    "id": "hub-remote-105105",
+    "at": "2026-12-07T00:55:28.866Z",
+    "lane": "claude-sonnet",
+    "model": "claude-sonnet-5-5",
+    "outcome": "unreviewed",
+    "seconds": 10,
+    "tokensOut": 1029,
+    "task": "hub job 105105"
+   },
+   {
+    "id": "hub-remote-105100",
+    "at": "2026-12-07T00:17:28.906Z",
+    "lane": "claude-sonnet",
+    "model": "claude-sonnet-5-5",
+    "outcome": "unreviewed",
+    "seconds": 12,
+    "tokensOut": 1031,
+    "task": "hub job 105100"
+   },
+   {
+    "id": "hub-remote-105080",
+    "at": "2026-12-06T22:59:18.765Z",
+    "lane": "claude-sonnet",
+    "model": "claude-sonnet-5-5",
+    "outcome": "unreviewed",
+    "seconds": 30,
+    "tokensOut": 4204,
+    "task": "hub job 105080"
+   },
+   {
+    "id": "hub-remote-105062",
+    "at": "2026-12-06T20:38:51.636Z",
+    "lane": "droid-jayeshk-gpt-6-1-terra",
+    "model": "gpt-6.1-terra",
+    "outcome": "unreviewed",
+    "seconds": 239,
+    "tokensOut": 40925,
+    "task": "hub job 105062"
+   }
+  ]
+ },
+ "hubs": {
+  "local": {
+   "reachable": true,
+   "busy": false,
+   "runningNow": [],
+   "last60": {
+    "total": 60,
+    "owners": {
+     "probe": 60
+    }
+   },
+   "claudeCode": {
+    "total": 0,
+    "byStatus": {},
+    "recent": []
+   }
+  },
+  "remote": {
+   "reachable": true,
+   "busy": false,
+   "runningNow": [],
+   "last60": {
+    "total": 60,
+    "owners": {
+     "foundry": 38,
+     "completion": 3,
+     "probe": 16,
+     "claude-code": 3
+    }
+   },
+   "claudeCode": {
+    "total": 3,
+    "byStatus": {
+     "done": 2,
+     "failed": 1
+    },
+    "recent": [
+     {
+      "id": 105236,
+      "lane": "claude-it-sonnet",
+      "status": "done",
+      "seconds": 56,
+      "finishedAgoMin": 290
+     },
+     {
+      "id": 105231,
+      "lane": "claude-it-sonnet",
+      "status": "done",
+      "seconds": 390,
+      "finishedAgoMin": 313
+     },
+     {
+      "id": 105230,
+      "lane": "claude-sonnet",
+      "status": "failed",
+      "seconds": 2,
+      "finishedAgoMin": 320
+     }
+    ]
+   }
+  }
+ },
+ "gateRecording": {
+  "goal-recorded": {
+   "stage": "discover",
+   "auto": 0,
+   "backfill": 4,
+   "hand": 0,
+   "total": 4
+  },
+  "spec-complete": {
+   "stage": "spec",
+   "auto": 0,
+   "backfill": 4,
+   "hand": 0,
+   "total": 4
+  },
+  "plan-complete": {
+   "stage": "plan",
+   "auto": 0,
+   "backfill": 4,
+   "hand": 0,
+   "total": 4
+  },
+  "prepush": {
+   "stage": "implement",
+   "auto": 14,
+   "backfill": 0,
+   "hand": 0,
+   "total": 14
+  },
+  "packets-verified": {
+   "stage": "implement",
+   "auto": 14,
+   "backfill": 0,
+   "hand": 0,
+   "total": 14
+  }
+ },
+ "syncFlags": [
+  "prepush",
+  "completeness",
+  "fidelity",
+  "ci"
+ ]
+}
