@@ -213,7 +213,7 @@ func (p *Poller) pollPRs(ctx context.Context) error {
 			continue
 		}
 		now[pr.Number] = true
-		req := Request{Kind: KindPR, Repo: p.Repo, Ref: pr.HeadRef, Base: pr.BaseRef, Number: pr.Number, SHA: pr.HeadSHA, Workflow: wf}
+		req := Request{Kind: KindPR, Repo: p.Repo, Ref: pr.HeadRef, Base: pr.BaseRef, Number: pr.Number, SHA: pr.HeadSHA, Workflow: wf, PRBody: pr.Body, PRLabels: pr.Labels}
 		seen, known := p.prSeen[pr.Number]
 		if known && seen == pr.HeadSHA+"@"+pr.BaseRef {
 			continue
