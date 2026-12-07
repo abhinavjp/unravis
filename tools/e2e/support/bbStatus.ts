@@ -144,8 +144,7 @@ export async function openStatus(page: Page, name: string): Promise<Locator> {
   return pop;
 }
 
-export const statusClose = (page: Page) => page.locator('dialog.pop[open]').filter({ has: page.locator('[data-area-headline]') })
-  .locator('.pop-foot').getByRole('button', { name: 'Close', exact: true });
+export const statusClose = (page: Page) => statusDialog(page).locator('.pop-head [data-act="close"]');
 
 export const card = (pop: Locator, kind: string) => pop.locator('[data-card="' + kind + '"]');
 export const statusDialog = (page: Page) => page.locator('dialog.bb-status-pop[open]');
