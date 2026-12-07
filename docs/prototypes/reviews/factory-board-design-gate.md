@@ -55,3 +55,16 @@ Contrast (own script, computed colours, light and dark, with the side panel and 
 Impeccable read-through: still no card grid, eyebrow, gradient text, coloured side border or emoji (drawn SVG only). The three lanes are plain columns separated by a rule, not cards. Hierarchy: one focal headline, then three lanes; one filled button style on the whole page (Ask Claude, the way back to Claude), outlined for Run, text-only for Cancel. Side panel is a non-modal dialog (Escape and the close button, focus returns to the button). Preview-only controls are labelled "Preview only" and sit at the bottom of the panel.
 AI Slop Detector (rendered, 1440 and 390): P0 none. P1 none. No invented numbers or Claude answers: counts come from the snapshot; the result areas say what will appear instead of showing made-up text; the "Answer 1 / Answer 2" buttons are disabled placeholders.
 Open: none.
+
+## Run 5 (v3: control centre, three zones, verdict and vitals, item story, scenario switcher)
+
+Research: reused `research/agent-action-board.md` and `research/factory-board.md`; no new pass. Built against `docs/factory/vision/PROTOTYPE-BRIEF.md`, then checked against SPEC section 3 (targets) and section 6 (zones, buttons, states, journeys) after merging the vision branch.
+
+Spec alignment fixes: speed rows now measure the slowest 1 in 10 runs against 5 and 15 min (S1, S2; typical shown in the note); added "Evidence links that open" (R2, 14 of 56); "Routine human touches" now says unknown (no touch log exists yet, A6) instead of a proxy; cost row target "after 20" outcomes (E4); every proof drawer shows source and age (U4). "Handled, 24 h" counts are labelled sample unless real.
+
+Precheck: first run FAIL x3 (126 words on first screen, two row labels over 8 words after the spec change). Fixes: "slowest" instead of "slowest 1 in 10" in the row name (the full phrase stays in the note). After fixes: 0 FAIL, 43 clicks, none dead, no console errors, first screen 120 words (budget 120), overflow PASS at 390 and 1440, layout collisions none. WARN: axe-core not installed; empty-gap warnings are the tall side panel.
+Contrast (own script, computed colours, light and dark, every preview state, every detail tab, side panel opened on an item, a proof row and a request): 0 violations.
+Impeccable read-through: flat rows and rules, no card grid, no hero-metric tile, no eyebrow, no gradient text, no coloured side border, no emoji (drawn SVG icons). One focal verdict sentence, then four vitals as a plain row. One filled button style (Ask Claude), outlined Run and Get help. Tabs panel closed by default; details are one click away. Reduced motion handled.
+AI Slop Detector: P0 none, P1 none. No invented numbers: each comes from the snapshot or evidence.json, unmeasurable ones read "unknown" with a reason. No invented trend (single snapshot, said so). Scenario overlays are labelled "Preview, not happening now."
+UX-CHECKLIST self-check: where am I (zone names), what happened (verdict), what next (buttons on every desk row), 5-second scan (verdict and four vitals), at most 7 rows per zone with "All n", states for every scenario in SPEC 6.4.
+Open: none before the goldfish round.

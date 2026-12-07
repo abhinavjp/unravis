@@ -203,11 +203,12 @@ function build(sc) {
     { n: 'Stuck items', today: F.firstRun ? '0' : String(stuckN), target: '0', st: stuckN ? 'miss' : 'ok', note: 'Finished or failed, and nobody moved them.' },
     { n: 'Hub jobs waiting', today: hubWaiting == null ? 'unknown' : String(hubWaiting), target: '0', st: hubWaiting == null ? 'unknown' : hubWaiting ? 'miss' : 'ok', note: hubWaiting == null ? 'The hub does not answer.' : 'Jobs nobody accepted yet.' },
     { n: 'Failure reasons', today: F.firstRun ? 'none yet' : sampleOk ? 'all' : `${fails - noReason} of ${fails}`, target: 'all', st: F.firstRun ? 'none' : sampleOk ? 'ok' : noReason ? 'miss' : 'ok', note: 'The factory stores only the commit of a failed check.' },
-    { n: 'PR check, typical', today: gh ? mins(prM.median) : 'unknown', target: '5 min', st: !gh ? 'unknown' : prM.median > lim.fastGateSeconds ? 'miss' : 'ok', note: gh ? `Slowest 1 in 10: ${mins(prM.p90)}. Last ${prM.n} runs.` : 'GitHub could not be read.' },
-    { n: 'Full CI, typical', today: gh ? mins(ciM.median) : 'unknown', target: '15 min', st: !gh ? 'unknown' : ciM.median > lim.fullCiSeconds ? 'miss' : 'ok', note: gh ? `Slowest 1 in 10: ${mins(ciM.p90)}. Last ${ciM.n} runs.` : 'GitHub could not be read.' },
-    { n: 'Hub jobs accepted first time', today: F.firstRun ? 'none yet' : `${led.accepted ?? 0} of ${reviewed}`, target: 'spec', st: 'none', note: `${led.reworked ?? 0} redone, ${led.abandoned ?? 0} dropped. ${hubWaiting ?? '?'} not reviewed.` },
-    { n: 'Routine human touches', today: F.firstRun ? 'none yet' : `${(by.hand ?? 0) + (by.backfill ?? 0)} of ${E.gates?.total ?? '?'} gates`, target: 'spec', st: 'none', note: 'Gates a person recorded, or wrote afterwards from notes.' },
-    { n: 'Cost per verified outcome', today: 'unknown', target: 'spec', st: 'unknown', note: 'Claude session cost is not recorded anywhere. Only hub job tokens are.' },
+    { n: 'PR check, slowest', today: gh ? mins(prM.p90) : 'unknown', target: '5 min', st: !gh ? 'unknown' : prM.p90 > lim.fastGateSeconds ? 'miss' : 'ok', src: 'GitHub runs', note: gh ? `Slowest 1 in 10 runs. Typical: ${mins(prM.median)}. Last ${prM.n} runs. Spec S1.` : 'GitHub could not be read.' },
+    { n: 'Full CI, slowest', today: gh ? mins(ciM.p90) : 'unknown', target: '15 min', st: !gh ? 'unknown' : ciM.p90 > lim.fullCiSeconds ? 'miss' : 'ok', src: 'GitHub runs', note: gh ? `Slowest 1 in 10 runs. Typical: ${mins(ciM.median)}. Last ${ciM.n} runs. Spec S2.` : 'GitHub could not be read.' },
+    { n: 'Evidence links that open', today: F.firstRun ? 'none yet' : `${(E.gates?.evidenceRefs?.refs ?? 0) - (E.gates?.evidenceRefs?.shaOnlyRefs ?? 0)} of ${E.gates?.evidenceRefs?.refs ?? '?'}`, target: 'all', st: F.firstRun ? 'none' : sampleOk ? 'ok' : (E.gates?.evidenceRefs?.shaOnlyRefs ?? 0) ? 'miss' : 'ok', src: 'evidence.json', note: 'The rest are a bare commit id with no file or page to open. Spec R2.' },
+    { n: 'Hub jobs accepted first time', today: F.firstRun ? 'none yet' : `${led.accepted ?? 0} of ${reviewed}`, target: 'spec', st: 'none', src: 'hub ledger', note: `${led.reworked ?? 0} redone, ${led.abandoned ?? 0} dropped. ${hubWaiting ?? '?'} not reviewed.` },
+    { n: 'Routine human touches', today: 'unknown', target: 'low', st: 'unknown', src: 'no touch log yet', note: `Nothing records your touches yet (spec A6). Related: ${(by.hand ?? 0) + (by.backfill ?? 0)} of ${E.gates?.total ?? '?'} gates were written by a person or afterwards from notes.` },
+    { n: 'Cost per verified outcome', today: 'unknown', target: 'after 20', src: 'not recorded', st: 'unknown', note: 'Claude session cost is not recorded anywhere. Only hub job tokens are.' },
     { n: 'Claude usage left', today: F.usage.week == null ? 'unknown' : `${100 - F.usage.week}% this week`, target: 'above 10%', st: F.usage.week == null ? 'unknown' : 100 - F.usage.week < 10 ? 'miss' : 'ok', note: `5 h window: ${F.usage.five == null ? 'unknown' : 100 - F.usage.five + '% left'}. Reset time is not recorded.` },
   ];
   if (sampleOk) F.proof.forEach((r) => { if (r.st === 'miss') { r.st = 'ok'; r.today = r.n.includes('Stuck') || r.n.includes('waiting') ? '0' : r.today; } });
@@ -453,7 +454,7 @@ function viewProof(name) {
   const st = { ok: 'On target', miss: 'Target missed', unknown: 'Unknown', none: 'No target yet' }[r.st];
   openDrawer(`<div class="dh"><h2 id="dr-title" tabindex="-1">${esc(r.n)}</h2>${dClose}</div>
     <div class="kvs"><div><span>Today</span><b>${esc(r.today)}</b></div><div><span>Target</span><b>${esc(r.target === 'spec' ? 'set in the spec' : r.target)}</b></div><div><span>Status</span><b>${st}</b></div></div>
-    <p>${esc(r.note)}</p><p class="small">Only one snapshot exists, so there is a single point and no trend.</p>`);
+    <p>${esc(r.note)}</p><p class="small">Source: ${esc(r.src || 'factory snapshot')}. As of ${esc(dayTime(S.capturedAt))}.</p><p class="small">Only one snapshot exists, so there is a single point and no trend.</p>`);
 }
 function viewStuck() {
   drawerFor = 'stuck';

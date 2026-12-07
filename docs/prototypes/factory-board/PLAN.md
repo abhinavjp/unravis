@@ -51,3 +51,14 @@ Request file shape and state transitions; dispatcher picks oldest queued, skips 
 ### Not in this prototype
 
 No request is really sent and no command is run. The "Answer 1 / Answer 2" buttons and the result areas are layout previews; real text comes from Claude. The "Preview only" row in the panel exists only in the prototype.
+
+## v3: control centre (prototype only until nachi approves)
+
+Spec: `docs/factory/vision/SPEC.md` sections 2.4, 2.5, 3 and 6; brief: `docs/factory/vision/PROTOTYPE-BRIEF.md`.
+
+- Top strip: one derived sentence (healthy, needs attention, degraded, first run) and four vitals (Needs you, Moving, Stuck, Efficiency), each opening the zone that explains it.
+- Three zones: Your desk (answers, approvals, live checks, "Tell the factory"), Factory floor (stage strip, Running now, Handled 24 h, Can be handled now), Proof (SPEC section 3 rows with today, target, source, age).
+- Item story drawer from any row: stages, gates and evidence, PR, delegated jobs, failure reason or "not recorded", what happens next, buttons.
+- Detail tabs: Work items, Jobs, Evidence, Health, Usage, Activity.
+- Buttons follow SPEC 6.3: Run (auto, outlined), Ask Claude (filled, shows the exact request first), Answer (opens the decision round page), Approve, Tell the factory. One request vocabulary: Waiting for usage, Queued, Working, Needs you, Done, Failed.
+- Build notes: the real page reads the planner's actions (SPEC 2.4) instead of the prototype's `build()`; "Preview a state" is removed; `Handled` counts come from the conductor log; CLI twin `factory.mjs board|actions|ask|answer` and the read-only MCP tool `factory_board` return the same snapshot.
