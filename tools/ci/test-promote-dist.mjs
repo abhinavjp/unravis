@@ -1,6 +1,7 @@
 // Self-test of tools/release/promote-dist.mjs. Builds throw-away git repositories under the temp folder; no network.
 //   node tools/ci/test-promote-dist.mjs
 import assert from 'node:assert/strict';
+import { Worker, isMainThread, workerData } from 'node:worker_threads';
 import { spawnSync } from 'node:child_process';
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -12,12 +13,9 @@ const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(here, '..', '..');
 const script = join(repoRoot, 'tools', 'release', 'promote-dist.mjs');
 const nodeNow = process.version.replace(/^v/, '');
-let n = 0;
-const test = (name, fn) => {
-  fn();
-  n++;
-  console.log('ok - ' + name);
-};
+// Workers run disjoint cases in private fixture directories. Print results in registration order.
+const tests = [];
+const test = (name, fn) => tests.push({ name, fn });
 
 const sh = (cwd, cmd, args) => {
   const r = spawnSync(cmd, args, { cwd, encoding: 'utf8' });
@@ -77,9 +75,8 @@ function stopLateHelper(f, pidFile) {
   let pids = [];
   try { pids = readFileSync(join(f.base, pidFile), 'utf8').split(' ').map(Number).filter(Boolean); } catch { return; }
   for (const pid of pids) {
-    // the helper starts no children, but the whole tree is ended anyway on Windows (taskkill /T), where a lock outlives a plain kill by a moment
-    if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' });
-    else try { process.kill(pid, 'SIGKILL'); } catch { /* already gone */ }
+    // The helper starts no children. Kill it directly; taskkill may be unavailable in a sandbox.
+    try { process.kill(pid, 'SIGKILL'); } catch (e) { if (e.code !== 'ESRCH') throw e; }
   }
 }
 
@@ -443,7 +440,7 @@ test('assertFreshClone is an allow list: other remote, branch, url and core sett
     };
     for (const [name, args] of Object.entries(plants)) {
       const d = c + '-' + name.replace(/\W/g, '_');
-      sh(f.base, 'git', ['clone', '-q', '--template=', '--single-branch', '--branch', 'promote/abc1234', '--depth', '1', f.url, d]);
+      cpSync(c, d, { recursive: true });
       sh(d, 'git', args);
       assert.throws(() => assertFreshClone(d, { remote: f.url, branch: 'promote/abc1234' }), /fresh clone/, name);
     }
@@ -733,9 +730,11 @@ test('assertFreshClone: each value and shape rule is enforced (bare, format vers
       'duplicate fetch': (d) => sh(d, 'git', ['config', '--add', 'remote.origin.fetch', '+refs/heads/' + B + ':refs/remotes/origin/' + B]),
       'duplicate filemode': (d) => sh(d, 'git', ['config', '--add', 'core.filemode', 'false']),
     };
+    const pristine = join(f.base, 'pristine');
+    sh(f.base, 'git', ['clone', '-q', '--template=', '--origin', 'origin', '--single-branch', '--branch', B, '--depth', '1', f.url, pristine]);
     for (const [name, plant] of Object.entries(plants)) {
       const d = join(f.base, 'v-' + name.replace(/\W/g, '_'));
-      sh(f.base, 'git', ['clone', '-q', '--template=', '--origin', 'origin', '--single-branch', '--branch', B, '--depth', '1', f.url, d]);
+      cpSync(pristine, d, { recursive: true });
       assertFreshClone(d, { remote: f.url, branch: B });
       plant(d);
       assert.throws(() => assertFreshClone(d, { remote: f.url, branch: B }), /fresh clone/, name);
@@ -846,7 +845,7 @@ test('assertFreshClone refuses a filter, a hook, a proxy and an info/attributes 
     };
     for (const [name, plant] of Object.entries(plants)) {
       const d = c + '-' + name;
-      sh(f.base, 'git', ['clone', '-q', f.url, d]);
+      cpSync(c, d, { recursive: true });
       plant(d);
       assert.throws(() => assertFreshClone(d), /fresh clone/, name);
     }
@@ -924,7 +923,7 @@ test('promote-dist runs a real `npm ci` (offline) from its own install step, in 
       git(f.work, 'commit', '-q', '-m', 'package');
       git(f.work, 'push', '-q', f.url, 'promote/abc1234');
       const before = remoteHead(f);
-      const r = spawnSync(process.execPath, [script, '--repo', 'o/r', '--remote', f.url, '--branch', 'promote/abc1234', '--node-version', nodeNow, '--install-cmd', 'npm ci --offline --no-audit --no-fund', '--build-cmd', 'node build.cjs'], { encoding: 'utf8' });
+      const r = promote(f, ['--install-cmd', 'npm ci --offline --no-audit --no-fund']);
       assert.equal(r.status, 0, r.stdout + r.stderr);
       assert.notEqual(remoteHead(f), before);
       assert.ok(!/double-loading/.test(r.stdout + r.stderr));
@@ -1050,4 +1049,17 @@ test('the pinned Node version matches the workflows, and the commit subject matc
   assert.ok(ps.includes(pin), 'Promote-Develop.ps1 does not name Node ' + pin);
 });
 
-console.log(n + ' tests passed');
+if (isMainThread) {
+  const workers = 4;
+  await Promise.all(Array.from({ length: workers }, (_, index) => new Promise((resolve, reject) => {
+    const worker = new Worker(new URL(import.meta.url), { workerData: { index, workers } });
+    worker.on('error', reject);
+    worker.on('exit', (code) => code === 0 ? resolve() : reject(new Error('promotion test worker exited ' + code)));
+  })));
+  for (const { name } of tests) console.log('ok - ' + name);
+  console.log(tests.length + ' tests passed');
+} else {
+  for (let i = workerData.index; i < tests.length; i += workerData.workers) {
+    try { tests[i].fn(); } catch (e) { e.message = tests[i].name + ': ' + e.message; throw e; }
+  }
+}
