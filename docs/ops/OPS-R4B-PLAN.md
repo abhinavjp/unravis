@@ -15,7 +15,7 @@ Status: plan. Nothing built. Spec: `OPS-READER-SPEC.md` section 6 (revised after
 
 ## Rules for every packet
 - The Keeper never takes query text and never returns a secret. A refusal answers a bare `refused`; the reason goes only to the Keeper log.
-- Nothing is claimed verified on a real server until it has run there. Unverified today: the SYSTEM identity check from a Salt-launched process, a Keeper under its real virtual service account, a real MongoDB source through the Keeper, the Salt path.
+- Nothing is claimed verified on a real server until it has run there. Proven locally on 2026-12-07 (elevated spike): a scheduled SYSTEM process is seen as S-1-5-18 in session 0 and runs in the job object. Unverified today: the SYSTEM identity check from a Salt-launched process, a Keeper under its real virtual service account, a real MongoDB source through the Keeper, the Salt path.
 - The marking UI ("AI-readable" on a source) needs the prototype pipeline first (owner UI rule); R4b has no UI.
 - Footprint: the composite operation holds one run slot at most 60 s and one connection; numbers are measured in R4b-2 and stated in its PR.
 
@@ -57,7 +57,7 @@ Written by `internal/setup/readerpin.go` (step `reader-pin`) for per-machine ins
 - `ops.read` answers only SYSTEM, only the eight typed reads, and every row keeps only an allow-list of fields: no id and no URL.
 
 **UNVERIFIED (nothing below has run on a real machine):**
-1. The SYSTEM identity check from a Salt-launched process (needs the elevated spike: `go test -count=1 -v -run SYSTEM ./tools/ops-spike/...`, run by nachi).
+1. The SYSTEM identity check from a **Salt-launched** process and through the real Keeper. The elevated spike ran on 2026-12-07 (nachi, commit 93c9341b, both SYSTEM tests passed) with throw-away helper programs, so a SYSTEM caller as such is proven locally; a Salt-launched one is not.
 2. Whether the Keeper's virtual service account can open a SYSTEM process and its token.
 3. Whether the reader's program file can be opened for reading with writers locked out while the process is running.
 4. The `WinVerifyTrust` success path on a really signed Unravis build (the Keeper tests use fakes; the installer's copy of the thumbprint code was run on a real signed Edge file and matched PowerShell, but the Keeper's own copy was not run and no signed Unravis build exists yet).
