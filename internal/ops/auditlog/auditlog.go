@@ -22,7 +22,7 @@
 // Log.Warning, Verify does not count it, and the next Append cuts the file back to the last complete line. A bad line in the middle, or
 // a complete line that is wrong, is still a *LineError.
 //
-// Locking. The cross-process lock is a LockFileEx on ops-audit.lock inside the folder (Windows; 5 s of polling, then ErrLocked), and
+// Locking. The cross-process lock is a LockFileEx on ops-audit.lock inside the folder (Windows; a queued request, 5 s of waiting, then ErrLocked), and
 // flock on the folder elsewhere. The folder ACL is the access control: no other account can open the lock file. The log does not use a
 // named object in the Global namespace and never calls sealedfile.SetSharedRoot.
 //

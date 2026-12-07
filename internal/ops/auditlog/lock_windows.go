@@ -5,6 +5,7 @@ package auditlog
 import (
 	"errors"
 	"path/filepath"
+	"runtime"
 	"time"
 
 	"golang.org/x/sys/windows"
@@ -33,7 +34,7 @@ func osLock(dir string) (func(), error) {
 		return nil, err
 	}
 	h, err := windows.CreateFile(name, windows.GENERIC_READ|windows.GENERIC_WRITE,
-		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE, nil,
+		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE, nil,
 		windows.OPEN_ALWAYS, windows.FILE_ATTRIBUTE_NORMAL|windows.FILE_FLAG_OVERLAPPED, 0)
 	if err != nil {
 		return nil, err
@@ -44,7 +45,12 @@ func osLock(dir string) (func(), error) {
 		return nil, err
 	}
 	defer func() { _ = windows.CloseHandle(ev) }()
+	// The kernel keeps the address of the OVERLAPPED while the request is pending and writes the result there. A Go stack can move, so the
+	// struct must sit at a fixed heap address until the request has ended (every pending path below ends in GetOverlappedResult with wait).
 	ol := &windows.Overlapped{HEvent: ev}
+	var pin runtime.Pinner
+	pin.Pin(ol)
+	defer pin.Unpin()
 	err = windows.LockFileEx(h, lockExclusive, 0, 1, 0, ol)
 	if errors.Is(err, windows.ERROR_IO_PENDING) {
 		err = waitForLock(h, ev, ol)
