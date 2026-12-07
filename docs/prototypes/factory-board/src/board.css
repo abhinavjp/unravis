@@ -426,3 +426,5 @@ button.jrow:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
 
 .vital.static{cursor:default}.vital.static:hover{background:none}
 .drawer .foot.col{flex-direction:column;align-items:stretch}.lblbtn{display:flex;gap:12px;align-items:center;justify-content:space-between;font-size:14px}
+
+.gk{font-style:normal;font-size:12px;color:var(--muted);margin-left:4px}
