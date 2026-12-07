@@ -210,6 +210,7 @@ func TestShareReadOncePerMinute(t *testing.T) {
 	w := newShareWatch(f, []string{shareA}, now)
 	w.poll(now())
 	waitFor(t, "read", func() bool { return rowOf(t, w, now(), 0).State == DiskOK })
+	waitShareGuardClear() // the read releases its guard after it records the answer: a poll before that starts nothing
 	for i := 0; i < 3; i++ {
 		adv(15 * time.Second)
 		w.poll(now())
@@ -220,7 +221,8 @@ func TestShareReadOncePerMinute(t *testing.T) {
 	adv(16 * time.Second)
 	w.poll(now())
 	waitFor(t, "second read", func() bool { return f.counter(shareA).Load() == 2 })
-	adv(-time.Hour) // the clock went back: read again
+	waitShareGuardClear() // the counter moves when the read starts; wait for it to finish, or the next poll sees it outstanding
+	adv(-time.Hour)       // the clock went back: read again
 	w.poll(now())
 	waitFor(t, "third read", func() bool { return f.counter(shareA).Load() == 3 })
 }
