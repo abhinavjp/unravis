@@ -76,7 +76,7 @@ html = html.replace('<link rel="stylesheet" href="fonts.css">', () => `<style>\n
 html = html.replace('<link rel="stylesheet" href="board.css">', () => `<style>\n${rd('src/board.css')}\n</style>`);
 html = html.replace('<script src="app.js"></script>', () => `<script>window.__SNAPSHOT__=${snap};window.__EVIDENCE__=${evid};window.__REPO__=${safe(REPO)};</script>\n<!--BUILD-META-->\n<script>\n(() => {\n${js}\n})();\n</script>`);
 html = html.replace('<title>Factory control centre</title>', '<title>Factory control centre PROTOTYPE (real data, frozen copy)</title>');
-const core = html;
+const core = html.split(String.fromCharCode(13, 10)).join('\n'); // LF only, so the hash survives a git checkout on any platform
 const hash = crypto.createHash('sha256').update(core).digest('hex');
 
 // ---------- build record ----------

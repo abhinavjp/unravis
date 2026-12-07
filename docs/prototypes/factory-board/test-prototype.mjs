@@ -224,7 +224,9 @@ async function clickAll(page, route, pv) {
     check('Accessibility structure', await page.evaluate(() => document.activeElement?.classList.contains('skip')), 'first Tab does not reach the skip link');
     await page.keyboard.press('Enter');
     check('Accessibility structure', await page.evaluate(() => document.activeElement?.id === 'main'), 'the skip link does not move focus to main');
-    check('Accessibility structure', await page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle !== 'x') , 'focus');
+    await page.keyboard.press('Tab'); await page.keyboard.press('Tab');
+    const ring = await page.evaluate(() => { const e = document.activeElement, s = getComputedStyle(e); return { tag: e.tagName, style: s.outlineStyle, w: parseFloat(s.outlineWidth), shadow: s.boxShadow }; });
+    check('Accessibility structure', ring.tag !== 'BODY' && ((ring.style !== 'none' && ring.w >= 2) || ring.shadow !== 'none'), `a keyboard-focused control shows no focus ring ${JSON.stringify(ring)}`);
     if (w === 390) {
       const nv = await page.evaluate(() => { const u = document.querySelector('#nav ul'); return { sw: u.scrollWidth, cw: u.clientWidth, ox: getComputedStyle(u).overflowX }; });
       check('Layout', nv.sw > nv.cw && /auto|scroll/.test(nv.ox), `nav is not a scrollable bar at 390 ${JSON.stringify(nv)}`);

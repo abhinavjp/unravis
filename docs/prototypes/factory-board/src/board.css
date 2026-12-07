@@ -378,3 +378,6 @@ dialog .cmd{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
   #nav{order:3}
 }
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+
+.tbl.wide{min-width:560px}
+.tbl.wide td:nth-child(2){white-space:nowrap}
