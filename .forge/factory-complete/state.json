@@ -1,0 +1,94 @@
+{
+  "schema": 1,
+  "item": "factory-complete",
+  "title": "Complete the autonomous software factory",
+  "stage": "prototype",
+  "stages": {
+    "discover": {
+      "status": "passed",
+      "gates": [
+        {
+          "name": "goal-recorded",
+          "result": "pass",
+          "evidence": [
+            "docs/factory/vision/GAP-ANALYSIS.md"
+          ],
+          "rev": null,
+          "at": "2026-12-07T16:56:09.256Z",
+          "note": "nachi brief 2026-12-07; absorbs factory-board"
+        }
+      ],
+      "updatedAt": "2026-12-07T16:56:09.407Z"
+    },
+    "prototype": {
+      "status": "active",
+      "gates": [],
+      "updatedAt": "2026-12-07T16:56:09.407Z"
+    },
+    "clarify": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-07T16:56:04.557Z"
+    },
+    "spec": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-07T16:56:04.557Z"
+    },
+    "plan": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-07T16:56:04.557Z"
+    },
+    "implement": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-07T16:56:04.557Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-07T16:56:04.557Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-07T16:56:04.557Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-07T16:56:04.557Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Complete the autonomous software factory"
+    },
+    {
+      "at": "2026-12-07T16:56:04.557Z",
+      "event": "linked",
+      "stage": "discover",
+      "detail": "{\"pr\":null,\"branch\":\"claude/project-thread-f4aaqt\",\"thread\":\"cmsg_0154i2a1DFEjyop1DCimMhQMCMA4w1P1Kvfk6Fbsd7rEr5\",\"backlog\":[]}"
+    },
+    {
+      "at": "2026-12-07T16:56:09.256Z",
+      "event": "gate",
+      "stage": "discover",
+      "detail": "goal-recorded: pass"
+    },
+    {
+      "at": "2026-12-07T16:56:09.407Z",
+      "event": "advanced",
+      "stage": "discover",
+      "detail": "Advanced to prototype"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/project-thread-f4aaqt",
+    "thread": "cmsg_0154i2a1DFEjyop1DCimMhQMCMA4w1P1Kvfk6Fbsd7rEr5",
+    "backlog": []
+  }
+}

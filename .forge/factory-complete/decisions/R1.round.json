@@ -1,0 +1,348 @@
+{
+  "storageKey": "factory-complete-r1",
+  "title": "Finished factory: 5 decisions",
+  "subtitle": "Only you can decide these. Everything else is decided in the spec.",
+  "build": "factory-complete round 1, 2026-12-07",
+  "purposeLine": "Set how much the factory may do by itself, how it reaches Claude, and when it may interrupt you.",
+  "minutes": 6,
+  "steps": [
+    "Read each question and the recommended answer.",
+    "Pick an option, or write your own, or say not sure.",
+    "Review and save."
+  ],
+  "glossary": [
+    [
+      "Live check",
+      "A test of a built feature on a real server with real data, done by you today."
+    ],
+    [
+      "Read-only path",
+      "A way to look at a real server that cannot change anything on it (for example the remote Salt tool)."
+    ],
+    [
+      "Hub lane",
+      "One of the remote Claude or other model workers the Runner Hub offers."
+    ],
+    [
+      "rc",
+      "A release candidate build, the step before a real release."
+    ]
+  ],
+  "coverLine": "Covers FAC-Q1 to FAC-Q5",
+  "blockHeader": "FACTORY DECISIONS",
+  "footerLine": "End of factory decisions.",
+  "idOrder": [
+    "FAC-Q1",
+    "FAC-Q2",
+    "FAC-Q3",
+    "FAC-Q4",
+    "FAC-Q5"
+  ],
+  "rounds": [
+    {
+      "id": "r1",
+      "title": "Round 1 of 1: how autonomous",
+      "intro": "Five questions. The spec already assumes the recommended answers, so skipping changes nothing.",
+      "questionIds": [
+        "q-live",
+        "q-transport",
+        "q-autonomy",
+        "q-interrupt",
+        "q-usage"
+      ]
+    }
+  ],
+  "questions": [
+    {
+      "id": "q-live",
+      "kind": "single",
+      "ids": [
+        "FAC-Q1"
+      ],
+      "title": "May Claude run live checks itself?",
+      "example": "127 backlog items say 'built, waiting for a live check'. Today every one waits for you.",
+      "why": "This is the biggest single pile of routine work waiting on you.",
+      "recommendation": "Yes, but only through read-only paths. Claude ticks an item only with the real output attached, and anything that needs your hands, an install or a change on a server, stays on your desk.",
+      "explain": "<p>Claude would use the read-only remote tool and the audit reader to look at real data and write the evidence into the backlog item. It never changes a server. Items that need an elevated install or a click on a real machine stay as live checks for you.</p>",
+      "choices": [
+        {
+          "id": "ro",
+          "label": "Yes, read-only paths only",
+          "means": "Claude verifies what can be seen without changing anything and ticks with evidence",
+          "out": "READ-ONLY",
+          "recommended": true,
+          "pros": [
+            "Removes most of the 127 waiting checks from you",
+            "Evidence is attached, not claimed"
+          ],
+          "cons": [
+            "Some items still need you",
+            "You must trust the evidence format"
+          ],
+          "then": "The factory plans live checks as Claude jobs and shows you only the ones that need your hands."
+        },
+        {
+          "id": "list",
+          "label": "Only for a list I approve once",
+          "means": "You approve a fixed list of check types, Claude does only those",
+          "out": "LIST",
+          "pros": [
+            "You stay in control of scope"
+          ],
+          "cons": [
+            "One more thing for you to maintain"
+          ],
+          "then": "The factory asks you for the list first."
+        },
+        {
+          "id": "no",
+          "label": "No, I do all live checks",
+          "means": "Nothing changes",
+          "out": "NO",
+          "pros": [
+            "Nothing runs without you"
+          ],
+          "cons": [
+            "The pile keeps growing",
+            "Misses the 90% target"
+          ],
+          "then": "Live checks stay on your desk."
+        }
+      ]
+    },
+    {
+      "id": "q-transport",
+      "kind": "single",
+      "ids": [
+        "FAC-Q2"
+      ],
+      "title": "How should Claude jobs be run and paid for?",
+      "example": "You click Ask Claude on a failed check, or the factory wants to build the next packet. Something must start a Claude worker without you.",
+      "why": "Building code needs a Claude session on your PC (the delegate skills only run inside one). Reviewing and diagnosing can run on a hub worker. This decides cost and how far the factory can go.",
+      "recommendation": "Hub Claude lanes for reviewing and diagnosing, and a headless Claude run on your PC for building and live checks, with a cap per job and per month. If you do not want the PC option, the factory stops at planning and building stays in threads.",
+      "explain": "<p>Hub lanes are already in use but cannot touch your PC. A headless run on the PC can use your tools and skills, cannot ask you questions, and per the vendor docs bills from a separate monthly credit on subscription plans (not yet verified for your account). A third option is a GitHub workflow that reviews pull requests when they open (works when the PC is off; billed to an API key).</p>",
+      "choices": [
+        {
+          "id": "both",
+          "label": "Hub for judging, headless on the PC for building",
+          "means": "Two transports, each capped",
+          "out": "HUB-AND-PC",
+          "recommended": true,
+          "pros": [
+            "Factory can build as well as plan",
+            "Cheapest that works"
+          ],
+          "cons": [
+            "Headless cost on your account is unverified",
+            "Two paths to test"
+          ],
+          "then": "The dispatcher uses the hub for reviews and the PC for building."
+        },
+        {
+          "id": "hub",
+          "label": "Hub only",
+          "means": "Building and live checks stay in threads",
+          "out": "HUB-ONLY",
+          "pros": [
+            "No new spend",
+            "One path"
+          ],
+          "cons": [
+            "Autonomy stops at planning"
+          ],
+          "then": "The factory plans and reviews but does not build."
+        },
+        {
+          "id": "all",
+          "label": "Hub, PC and a GitHub workflow",
+          "means": "Also review pull requests on GitHub when they open",
+          "out": "HUB-PC-GITHUB",
+          "pros": [
+            "Sees cloud-thread PRs, runs when the PC is off"
+          ],
+          "cons": [
+            "API key and Actions minutes to pay for",
+            "More to maintain"
+          ],
+          "then": "A GitHub review workflow is added later."
+        }
+      ]
+    },
+    {
+      "id": "q-autonomy",
+      "kind": "single",
+      "ids": [
+        "FAC-Q3"
+      ],
+      "title": "How far may the factory go without asking you?",
+      "example": "Level 1 records and moves things along. Level 2 also queues Claude work and builds. Level 3 also merges into develop when every gate is satisfied.",
+      "why": "Without level 3 the factory cannot get close to the 90% target, because merging stays with you. Each level only switches on after the one below has run a clean week in shadow mode.",
+      "recommendation": "Plan up to level 3. Starting the next backlog item by itself (level 4) and cutting rc builds (level 5) are separate later questions.",
+      "explain": "<p>Level 3 merges only through GitHub's merge button equivalent, never by pushing, and never touches the factory's own checks, CI files, installers, security-sensitive code or dependabot and fork PRs. Those still come to you or a review thread.</p>",
+      "choices": [
+        {
+          "id": "l3",
+          "label": "Up to level 3",
+          "means": "Record, build, and merge into develop with guard rules",
+          "out": "L3",
+          "recommended": true,
+          "pros": [
+            "Closes the biggest manual loop",
+            "Each step proven first"
+          ],
+          "cons": [
+            "Needs a shadow week first"
+          ],
+          "then": "The roadmap includes the merge guard."
+        },
+        {
+          "id": "l2",
+          "label": "Up to level 2",
+          "means": "Record, build and queue work, you or a thread still merge",
+          "out": "L2",
+          "pros": [
+            "Smaller change"
+          ],
+          "cons": [
+            "Merging stays manual, so 90% is out of reach"
+          ],
+          "then": "No merge packet."
+        },
+        {
+          "id": "l4",
+          "label": "Up to level 4 later",
+          "means": "Add starting the next item on its own, decided later",
+          "out": "L4",
+          "pros": [
+            "Fully self-feeding"
+          ],
+          "cons": [
+            "Needs a frozen priority rule; a later question"
+          ],
+          "then": "Level 3 now, level 4 asked again after a clean month."
+        }
+      ]
+    },
+    {
+      "id": "q-interrupt",
+      "kind": "single",
+      "ids": [
+        "FAC-Q4"
+      ],
+      "title": "When may the factory interrupt you?",
+      "example": "A decision is waiting. Or the factory itself is unhealthy. Or a job finished.",
+      "why": "Calm by default is the goal; but a stuck factory should not stay quiet.",
+      "recommendation": "Only for a decision that waits on you and for an unhealthy factory. Everything else is in a daily summary you read when you want to.",
+      "explain": "<p>Interrupt means a notification. Summary means a section on the board and one short message a day.</p>",
+      "choices": [
+        {
+          "id": "min",
+          "label": "Decisions and unhealthy only",
+          "means": "Plus one daily summary",
+          "out": "MINIMAL",
+          "recommended": true,
+          "pros": [
+            "Calm"
+          ],
+          "cons": [
+            "You find out about finished work later"
+          ],
+          "then": "Notifications are limited to two kinds."
+        },
+        {
+          "id": "more",
+          "label": "Also when work finishes",
+          "means": "A message per finished item",
+          "out": "MORE",
+          "pros": [
+            "You see progress live"
+          ],
+          "cons": [
+            "Reintroduces routine attention"
+          ],
+          "then": "Finished items notify you."
+        },
+        {
+          "id": "none",
+          "label": "Never, I will open the board",
+          "means": "No notifications",
+          "out": "NONE",
+          "pros": [
+            "No interruptions"
+          ],
+          "cons": [
+            "A stuck decision can wait for days"
+          ],
+          "then": "The board is the only place."
+        }
+      ]
+    },
+    {
+      "id": "q-usage",
+      "kind": "single",
+      "ids": [
+        "FAC-Q5"
+      ],
+      "title": "How much Claude usage may the factory spend?",
+      "example": "The week is at 96% today. The factory's own jobs count against the same pool.",
+      "why": "The factory must not use up what you need for your own work.",
+      "recommendation": "Let the factory spend up to 90% of the weekly pool and keep 10% of every five-hour window free for you. Past that, jobs wait for the reset and the board says when.",
+      "explain": "<p>The guard uses the usage the hub reports for its Claude workers (a proxy for your own quota; your interactive use is invisible to it). Waiting is shown as 'Waiting for usage', never as a failure.</p>",
+      "choices": [
+        {
+          "id": "r10",
+          "label": "Keep 10% free for me",
+          "means": "Factory stops at 90% of the weekly pool and 90% of a five-hour window",
+          "out": "RESERVE-10",
+          "recommended": true,
+          "pros": [
+            "You can always work"
+          ],
+          "cons": [
+            "Slightly slower"
+          ],
+          "then": "The dispatcher stops new jobs at 90%."
+        },
+        {
+          "id": "r0",
+          "label": "Spend to 100% before the reset",
+          "means": "Matches your earlier pacing rule",
+          "out": "RESERVE-0",
+          "pros": [
+            "Fastest"
+          ],
+          "cons": [
+            "You may be locked out of your own work"
+          ],
+          "then": "The dispatcher stops only at 100%."
+        },
+        {
+          "id": "r25",
+          "label": "Keep 25% free",
+          "means": "More conservative",
+          "out": "RESERVE-25",
+          "pros": [
+            "Safest for you"
+          ],
+          "cons": [
+            "Factory waits more"
+          ],
+          "then": "The dispatcher stops at 75%."
+        }
+      ]
+    }
+  ],
+  "deps": [
+    {
+      "ids": [
+        "FAC-Q1",
+        "FAC-Q2"
+      ],
+      "note": "Live checks that run as Claude jobs need a transport, so Q1 and Q2 are read together."
+    }
+  ],
+  "images": {},
+  "item": "factory-complete",
+  "roundId": "R1",
+  "revision": 1
+}
