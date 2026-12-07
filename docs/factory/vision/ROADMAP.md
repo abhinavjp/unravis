@@ -66,6 +66,8 @@ Future (not scheduled): L4 pull the next item from "Planned now", L5 rc schedule
 
 ## 5. What waits on nachi
 
+Update 7 Dec 18:22 UTC: Q1 to Q5 are answered (SPEC section 8): W7, W8, W9 and W11 are unblocked on decisions. Still waiting: spec review and prototype approval (W6).
+
 | Wait | Needed by | Question |
 |---|---|---|
 | Spec review | all | accept SPEC.md or send changes |

@@ -223,7 +223,10 @@ Healthy and idle; needs you; gate failed with reason; usage limit; hub unreachab
 
 Hand-run `advance`, `sync --ci`, `ledger-hub --outcome` for deterministic cases; label evidence refs; typed prompts for routine Claude work; six places to look for "what is waiting"; the routing check as a blocker once items are created from facts. Non-goals: a new server, database or bus; an AI watching AI on a timer; cloud-side control of the PC; changes to branch protection; weakening any gate to hit a speed target.
 
-## 8. Decisions for nachi (decision wizard, 5 questions)
+## 8. Decisions (decision wizard round R1, answered by nachi 2026-12-07 18:22 UTC; all five took the recommendation)
+
+Recorded: Q1 read-only live checks by Claude, ticking with evidence (FAC-Q1 READ-ONLY). Q2 hub for judging plus headless on the PC for implementation and live checks, capped per job and per month (HUB-AND-PC). Q3 autonomy ceiling L3 (L4 and L5 stay later questions). Q4 interrupt only for decisions and an unhealthy factory, plus a daily summary (MINIMAL). Q5 keep 10% free, guard on the hub usage proxy (RESERVE-10). Evidence: `.forge/factory-complete/decisions/R1.answers.json`. The original question text follows for reference.
+
 
 Q1 may Claude run read-only live checks and tick items with evidence. Q2 how Ask Claude and implementation are funded (A hub, B headless on the PC, D GitHub workflow). Q3 autonomy ceiling: L2 or L3 (90% needs L3), L4 later. Q4 when the board interrupts. Q5 usage reserve, applied to the hub's Claude usage as a proxy. Defaults if unanswered: Q1 read-only only, Q2 A for judging, implementation stays in threads, Q3 L2, Q4 decisions and health only, Q5 keep 10% free. No default raises autonomy beyond today.
 

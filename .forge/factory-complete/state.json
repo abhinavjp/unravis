@@ -22,8 +22,19 @@
     },
     "prototype": {
       "status": "active",
-      "gates": [],
-      "updatedAt": "2026-12-07T16:56:09.407Z"
+      "gates": [
+        {
+          "name": "decisions-recorded",
+          "result": "pass",
+          "evidence": [
+            ".forge/factory-complete/decisions/R1.answers.json"
+          ],
+          "rev": null,
+          "at": "2026-12-07T18:22:45.591Z",
+          "note": "nachi 2026-12-07 18:22 UTC, all five recommended"
+        }
+      ],
+      "updatedAt": "2026-12-07T18:22:45.591Z"
     },
     "clarify": {
       "status": "pending",
@@ -58,7 +69,12 @@
   },
   "handoff": null,
   "blockers": [],
-  "decisions": [],
+  "decisions": [
+    {
+      "ref": ".forge/factory-complete/decisions/R1.answers.json",
+      "summary": "5 answered, 0 not-sure, 0 unanswered"
+    }
+  ],
   "history": [
     {
       "at": "2026-12-07T16:56:04.557Z",
@@ -83,6 +99,18 @@
       "event": "advanced",
       "stage": "discover",
       "detail": "Advanced to prototype"
+    },
+    {
+      "at": "2026-12-07T18:22:36.264Z",
+      "event": "decision recorded",
+      "stage": "prototype",
+      "detail": "5 answered, 0 not-sure, 0 unanswered"
+    },
+    {
+      "at": "2026-12-07T18:22:45.591Z",
+      "event": "gate",
+      "stage": "prototype",
+      "detail": "decisions-recorded: pass"
     }
   ],
   "links": {
