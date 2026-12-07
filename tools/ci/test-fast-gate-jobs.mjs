@@ -40,6 +40,8 @@ export function problems(text) {
   for (const name of ADVISORY) if (gate.needs.includes(name)) bad.push(`${name} is advisory and must not gate fast-build`)
 
   const tests = jobText(text, 'go-tests')
+  const mine = stepsOf(text, 'go-tests').find((s) => /^ +id: mine$/m.test(s.text))
+  if (!mine || /\[\s+-s\b/.test(mine.text) || !mine.text.includes('if grep -q . "$RUNNER_TEMP/mine.txt"; then echo "any=true"')) bad.push('mine must test package content with grep -q ., never file size (-s)')
   const mat = /shard: \[([^\]]*)\]/.exec(tests)
   if (!mat) bad.push('go-tests has no shard matrix')
   else {
@@ -85,6 +87,8 @@ const real = fs.readFileSync(file ? path.resolve(file) : path.join(here, '..', '
 assert.deepEqual(problems(real), [], 'fast-gate.yml')
 
 const mutants = [
+  ['mine tests file size', (t) => t.replace('grep -q . "$RUNNER_TEMP/mine.txt"', '[ -s "$RUNNER_TEMP/mine.txt" ]'), /mine must test package content/],
+  ['mine accepts a blank line', (t) => t.replace('grep -q . "$RUNNER_TEMP/mine.txt"', 'grep -q "^" "$RUNNER_TEMP/mine.txt"'), /mine must test package content/],
   ['go-tests left out of needs', (t) => t.replace(/needs: \[go, ci-tools, go-tests, web\]/, 'needs: [go, ci-tools, web]'), /does not need go-tests/],
   ['ci-tools left out of needs', (t) => t.replace(/needs: \[go, ci-tools, go-tests, web\]/, 'needs: [go, go-tests, web]'), /does not need ci-tools/],
   ['result of ci-tools not read', (t) => t.replaceAll('needs.ci-tools.result', 'needs.go.result'), /does not read the result of ci-tools/],

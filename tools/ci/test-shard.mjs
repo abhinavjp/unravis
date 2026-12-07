@@ -48,6 +48,57 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 const here = path.dirname(fileURLToPath(import.meta.url))
+// Empty shards must produce zero bytes; exercise the workflow's actual mine.txt decision too.
+const emptyDir = fs.mkdtempSync(path.join(here, '.empty-shards-'))
+try {
+  const tool = path.join(here, 'shard-go-packages.mjs')
+  const list = path.join(emptyDir, 'packages.txt'), cfg = path.join(emptyDir, 'weights.json')
+  fs.writeFileSync(list, 'm/a\nm/b\nm/c\n')
+  fs.writeFileSync(cfg, JSON.stringify({ default: 2, weights: {} }))
+  const run = (planner, ...args) => spawnSync(process.execPath, [planner, '--of', '4', '--packages', list, '--weights', cfg, ...args], { encoding: 'utf8' })
+  const check = run(tool, '--check')
+  assert.equal(check.status, 0, check.stderr)
+  assert.match(check.stdout, /shard 4: 0 packages/)
+  assert.match(check.stdout, /ok: 3 packages/)
+  const assertEmpty = (result) => {
+    assert.equal(result.status, 0, result.stderr)
+    assert.equal(result.stdout, '', 'an empty shard prints zero bytes, not a blank line')
+  }
+  assertEmpty(run(tool, '--shard', '4'))
+  assertEmpty(run(tool, '--shard', '4', '--solo-up-to', '12'))
+  const workflow = fs.readFileSync(path.join(here, '../../.github/workflows/fast-gate.yml'), 'utf8')
+  const decision = workflow.match(/^ +if .*mine\.txt.*any=true.*$/m)?.[0].trim()
+  assert.ok(decision, 'mine step has an any decision')
+  const bash = process.platform === 'win32' ? path.join(process.env.ProgramFiles ?? 'C:/Program Files', 'Git/bin/bash.exe') : 'bash'
+  const decide = (output) => {
+    fs.writeFileSync(path.join(emptyDir, 'mine.txt'), output)
+    fs.writeFileSync(path.join(emptyDir, 'decision.txt'), '')
+    const result = spawnSync(bash, ['-c', 'set -euo pipefail\n' + decision], {
+      cwd: emptyDir, encoding: 'utf8', env: { ...process.env, RUNNER_TEMP: '.', GITHUB_OUTPUT: 'decision.txt' },
+    })
+    assert.equal(result.status, 0, result.stderr)
+    return fs.readFileSync(path.join(emptyDir, 'decision.txt'), 'utf8')
+  }
+  for (let shard = 1; shard <= 4; shard++) {
+    const result = run(tool, '--shard', String(shard))
+    assert.equal(result.status, 0, result.stderr)
+    assert.equal(result.stdout, shard === 4 ? '' : `m/${'abc'[shard - 1]}\n`)
+    assert.equal(decide(result.stdout), shard === 4 ? '' : 'any=true\n')
+  }
+  assert.equal(decide('\n'), '', 'a legacy blank line must not select tests')
+  // CLI mutant restores the old output and must fail the same zero-byte assertion.
+  const source = fs.readFileSync(tool, 'utf8').replace('./desktop-packages.mjs', new URL('./desktop-packages.mjs', import.meta.url).href)
+  const mutant = source.replace('if (filtered[shard - 1].length) console.log', 'console.log')
+  assert.notEqual(mutant, source, 'blank-line mutant changes the planner')
+  const mutantTool = path.join(emptyDir, 'planner.mjs')
+  fs.writeFileSync(mutantTool, mutant)
+  const result = run(mutantTool, '--shard', '4')
+  assert.equal(result.status, 0, result.stderr)
+  assert.equal(result.stdout, '\n', 'mutant reproduces the original blank line')
+  assert.throws(() => assertEmpty(result), /zero bytes/)
+} finally { fs.rmSync(emptyDir, { recursive: true, force: true }) }
+console.log('empty Go shards and mine.txt decision: ok')
+
 for (const f of ['go-shard-weights.json', 'go-race-shard-weights.json', 'go-linux-shard-weights.json']) {
   const cfg = JSON.parse(fs.readFileSync(path.join(here, f), 'utf8'))
   assert.ok(Number.isFinite(cfg.default) && cfg.default > 0, `${f}: default weight`)
