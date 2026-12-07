@@ -408,7 +408,7 @@ func (t *ThisPC) do(ctx context.Context, req HelperRequest) (HelperAnswer, error
 		if pipe, args, perr = t.handoverPipe(&req, args); perr != nil {
 			return HelperAnswer{}, &ThisPCError{Reason: ReasonHandoverFailed, Message: handoverFailedWhat, Cause: perr}
 		}
-		defer pipe.Close()
+		defer func() { _ = pipe.Close() }()
 		req.AppLogin = nil
 	}
 	var out []byte

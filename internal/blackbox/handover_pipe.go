@@ -91,7 +91,7 @@ func handoverDocument(nonce string, l HandoverLogin) ([]byte, error) {
 	if l.Kind != HandoverMongo && l.Kind != HandoverRedis {
 		return nil, ErrHandoverUnsupported
 	}
-	doc, err := json.Marshal(struct {
+	doc, err := json.Marshal(struct { //nolint:gosec // G117: the typed login, written to the helper over the private pipe only; never logged or saved
 		Nonce    string `json:"nonce"`
 		V        int    `json:"v"`
 		Kind     string `json:"kind"`
@@ -208,7 +208,7 @@ func handoverNameOK(name string) bool {
 		return false
 	}
 	for _, c := range name[len(HandoverPipePrefix):] {
-		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
 			return false
 		}
 	}

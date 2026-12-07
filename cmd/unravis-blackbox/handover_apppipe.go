@@ -121,7 +121,7 @@ func decodeAppPipe(raw []byte, nonce, kind string) ([]byte, error) {
 	if subtle.ConstantTimeCompare([]byte(doc.Nonce), []byte(nonce)) != 1 || doc.V != 1 || doc.Kind != kind {
 		return nil, errHandover
 	}
-	out, err := json.Marshal(struct {
+	out, err := json.Marshal(struct { //nolint:gosec // G117: the typed login, handed on to the keeper-format reader in this process only; never logged or saved
 		V        int    `json:"v"`
 		Kind     string `json:"kind"`
 		User     string `json:"user"`

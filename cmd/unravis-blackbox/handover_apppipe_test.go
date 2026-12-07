@@ -17,7 +17,7 @@ const (
 	apTestPipe   = `\\.\pipe\unravis-bb-0123456789abcdef0123456789abcdef`
 	apTestNonce  = "fedcba9876543210fedcba9876543210"
 	apTestUser   = "appuser-LEAK"
-	apTestSecret = "app-SECRET-LEAK"
+	apTestSecret = "app-SECRET-LEAK" //nolint:gosec // G101: a planted test value for the leak test
 )
 
 // appServer plays Unravis: the program that serves the pipe. said is what the helper sent first; it then sends reply (if any).
