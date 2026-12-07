@@ -16,18 +16,30 @@ async function sweepCard(pop: Locator, id: string, remote: boolean) {
   await expect(help).toBeFocused();
   await expect(pop.locator('#help-' + id)).toBeHidden();
 
-  const capture = pop.locator('details.cap');
-  if (await capture.count()) {
-    const summary = capture.locator(':scope > summary');
+  const disclosures = pop.locator('details.cap');
+  if (!remote && id === 'disk') {
+    await expect(pop.locator('[data-disks-picker] > summary')).toContainText('Which drives to watch');
+    await expect(pop.locator('[data-cap="disk"] > summary')).toContainText('How much to keep');
+  }
+  for (const disclosure of await disclosures.all()) {
+    await expect(disclosure).toHaveJSProperty('open', false);
+    const summary = disclosure.locator(':scope > summary');
     await summary.click();
-    await expect(capture).toHaveJSProperty('open', true);
+    await expect(disclosure).toHaveJSProperty('open', true);
     await summary.click();
-    await expect(capture).toHaveJSProperty('open', false);
+    await expect(disclosure).toHaveJSProperty('open', false);
   }
   if (remote) {
-    await expect(pop.locator('.foot-r button')).toHaveText(['Copy a note for the server admin']);
-    await pop.getByRole('button', { name: 'Copy a note for the server admin' }).click();
-    await expect(pop.locator('#note')).toBeVisible();
+    await expect(pop.locator('input, select, textarea, details.cap')).toHaveCount(0);
+    const actions = pop.locator('.foot-r button');
+    if (id === 'redis' || id === 'mongo') {
+      await expect(pop.locator('.facts dd')).toHaveText('Not known from here');
+      await expect(actions).toHaveCount(0);
+    } else {
+      await expect(actions).toHaveText(['Copy a note for the server admin']);
+      await actions.click();
+      await expect(pop.locator('#note')).toBeVisible();
+    }
   }
   const whole = pop.locator('[data-key="whole"]');
   if (await whole.count()) {
@@ -281,14 +293,15 @@ for (const size of SIZES) {
       await page.getByLabel('Case name').fill('Redis connection check');
       await page.getByRole('button', { name: 'Next', exact: true }).click();
       await page.getByRole('button', { name: /^Redis\b/ }).click();
-      await page.getByLabel('Redis address').fill('127.0.0.1:6380');
+      await page.getByLabel('Server', { exact: true }).fill('127.0.0.1');
+      await page.getByLabel('Port', { exact: true }).fill('6380');
       await page.getByLabel('User name (optional)').fill('case-reader');
       await page.getByLabel('Password (optional)').fill(FAKE);
-      await page.getByLabel('Connection name (optional)').fill('Redis for this case');
-      await page.getByRole('button', { name: 'Check and add: Redis' }).click();
+      await page.getByLabel('Name (optional)', { exact: true }).fill('Redis for this case');
+      await page.getByRole('button', { name: 'Save connection', exact: true }).click();
       await expect(page.getByRole('button', { name: 'Remove 127.0.0.1:6380' })).toBeVisible();
       await expect.poll(() => entries).toEqual([{ id: 'case-redis', label: 'Redis for this case', host: '127.0.0.1', port: 6380, username: 'case-reader', hasPassword: true }]);
-      await page.locator('[data-act="cw-use"]').click();
+      await page.getByRole('button', { name: 'Use it for recording', exact: true }).click();
       const pop = statusDialog(page);
       const editor = wholeDialog(page, 'redis');
       await expect(editor.getByLabel('Use a saved connection')).toHaveValue('case-redis');

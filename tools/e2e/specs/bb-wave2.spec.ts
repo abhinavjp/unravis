@@ -267,8 +267,12 @@ test('BBFLOW-12: after Place on this PC, "Open the MongoDB card" opens the new B
   const after = pop(page).locator('[data-mongo-later="after"]');
   await expect(after).toContainText('MongoDB is set up after the Blackbox exists.');
   await after.locator('[data-mongo-open]').click();
-  await expect(page.locator('[data-legacy-card="mongo"]')).toBeVisible();
-  await expect(page.getByRole('dialog', { name: 'Blackbox' }).getByRole('region', { name: 'web-a' })).toBeVisible();
+  const status = page.locator('dialog.bb-status-pop[open]');
+  await expect(status.locator('#pt')).toContainText('web-a');
+  const mongo = status.locator('[data-card="mongo"] button');
+  await expect(mongo).toBeVisible();
+  await expect(mongo).toContainText('MongoDB');
+  await expect(mongo).toBeFocused();
 });
 
 test('BBWHY-1: Apply settings carries the Why line too', async ({ page }) => {

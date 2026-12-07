@@ -97,7 +97,7 @@ async function openPicker(page: Page) {
 const bar = (picker: ReturnType<Page['locator']>) => picker.locator('[data-disks-bar]');
 
 test.describe('Which drives to watch', () => {
-  test('BBDK-1 Watch other drives too opens the box and puts the focus on the all-drives tick', async ({ page }) => {
+  test('FID-22 BBDK-1 Watch other drives too opens the box and puts the focus on the all-drives tick', async ({ page }) => {
     await stubDisks(page);
     const pop = await openStatus(page, 'web-a');
     await openArea(pop, 'disk');
@@ -109,7 +109,7 @@ test.describe('Which drives to watch', () => {
     await expect(bar(picker)).toHaveAttribute('data-dirty', '0');
   });
 
-  test('BBDK-2 Change what is watched, on the per-drive list, opens the same box', async ({ page }) => {
+  test('FID-22 BBDK-2 Change what is watched, on the per-drive list, opens the same box', async ({ page }) => {
     await stubDisks(page, { withStatus: true });
     const pop = await openStatus(page, 'web-a');
     await openArea(pop, 'disk');
@@ -122,7 +122,7 @@ test.describe('Which drives to watch', () => {
     await expect(picker.locator('[data-dk-master]')).toBeFocused();
   });
 
-  test('BBDK-3 Add puts the typed path in the list as not saved yet, and a bad path says what is wrong', async ({ page }) => {
+  test('FID-22 BBDK-3 Add puts the typed path in the list as not saved yet, and a bad path says what is wrong', async ({ page }) => {
     const world = await stubDisks(page);
     const { picker } = await openPicker(page);
     const path = picker.locator('#dk-path');
@@ -143,7 +143,7 @@ test.describe('Which drives to watch', () => {
     expect(world.saves).toEqual([]);
   });
 
-  test('BBDK-4 Test asks the recorder about the typed path and says the answer in a plain line', async ({ page }) => {
+  test('FID-22 BBDK-4 Test asks the recorder about the typed path and says the answer in a plain line', async ({ page }) => {
     const world = await stubDisks(page);
     const { picker } = await openPicker(page);
     await picker.locator('#dk-path').fill(SHARE);
@@ -157,7 +157,7 @@ test.describe('Which drives to watch', () => {
     await expect(bar(picker)).toHaveAttribute('data-dirty', '0');
   });
 
-  test('BBDK-5 Save sends the whole choice, and the bar goes back to clean with a saved line', async ({ page }) => {
+  test('FID-22 BBDK-5 Save sends the whole choice, and the bar goes back to clean with a saved line', async ({ page }) => {
     const world = await stubDisks(page);
     const { picker } = await openPicker(page);
     await picker.locator('#dk-path').fill(SHARE);
@@ -173,7 +173,7 @@ test.describe('Which drives to watch', () => {
     await expect(picker.locator('[data-path-row] .tag.warn')).toHaveCount(0);
   });
 
-  test('BBDK-6 Discard throws the added path away and sends nothing', async ({ page }) => {
+  test('FID-22 BBDK-6 Discard throws the added path away and sends nothing', async ({ page }) => {
     const world = await stubDisks(page);
     const { picker } = await openPicker(page);
     await picker.locator('#dk-path').fill(SHARE);
@@ -186,7 +186,7 @@ test.describe('Which drives to watch', () => {
     expect(world.saves).toEqual([]);
   });
 
-  test('BBDK-7 Remove takes a saved path out of the list, and Save then sends the list without it', async ({ page }) => {
+  test('FID-22 BBDK-7 Remove takes a saved path out of the list, and Save then sends the list without it', async ({ page }) => {
     const world = await stubDisks(page, { choice: { mode: 'recording', letters: [], shares: [SHARE] } });
     const { picker } = await openPicker(page);
     await expect(picker.locator('[data-path-row]')).toHaveCount(1);
@@ -201,7 +201,7 @@ test.describe('Which drives to watch', () => {
     await expect(bar(picker)).toHaveAttribute('data-dirty', '0');
   });
 
-  test('BBDK-8 A recorder that is too old says so, offers Update, and takes the choice after it', async ({ page }) => {
+  test('FID-22 BBDK-8 A recorder that is too old says so, offers Update, and takes the choice after it', async ({ page }) => {
     const world = await stubDisks(page, { takes: false });
     const { picker } = await openPicker(page);
     const old = picker.locator('[data-disks-too-old]');
