@@ -1,0 +1,88 @@
+{
+  "schema": 1,
+  "item": "blackbox-open-charts",
+  "title": "Blackbox status: way to open charts",
+  "stage": "discover",
+  "stages": {
+    "discover": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "goal-recorded",
+          "result": "pass",
+          "evidence": [
+            "docs/prototypes/reviews/blackbox-status-charts-analysis.md"
+          ],
+          "rev": null,
+          "at": "2026-12-07T08:50:13.827Z",
+          "note": null
+        }
+      ],
+      "updatedAt": "2026-12-07T08:50:13.827Z"
+    },
+    "prototype": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-07T08:48:24.827Z"
+    },
+    "clarify": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-07T08:48:24.827Z"
+    },
+    "spec": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-07T08:48:24.827Z"
+    },
+    "plan": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-07T08:48:24.827Z"
+    },
+    "implement": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-07T08:48:24.827Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-07T08:48:24.827Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-07T08:48:24.827Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-07T08:48:24.827Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Blackbox status: way to open charts"
+    },
+    {
+      "at": "2026-12-07T08:48:24.827Z",
+      "event": "linked",
+      "stage": "discover",
+      "detail": "{\"pr\":null,\"branch\":\"claude/bb-open-charts\",\"thread\":\"cmsg_0154i2a1DFEjyop1DCimMhQMWi9D9N8vJ8tM2fB8sNSz4E\",\"backlog\":[]}"
+    },
+    {
+      "at": "2026-12-07T08:50:13.827Z",
+      "event": "gate",
+      "stage": "discover",
+      "detail": "goal-recorded: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/bb-open-charts",
+    "thread": "cmsg_0154i2a1DFEjyop1DCimMhQMWi9D9N8vJ8tM2fB8sNSz4E",
+    "backlog": []
+  }
+}
