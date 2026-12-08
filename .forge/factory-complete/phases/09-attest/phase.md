@@ -8,7 +8,7 @@ Without this anyone can type a gate. After it only the dispatcher can, from a re
 ## Tasks
 | Task | Title | Size | Risk | Wave | Depends on |
 |---|---|---|---|---|---|
-| TSK-09.1 | Result schema and factory attest | M | high | 8 | TSK-03.5, TSK-01.2, TSK-00.3 |
+| TSK-09.1 | Result schema and factory attest | M | high | 8 | TSK-03.5, TSK-01.2, TSK-00.3, TSK-10.1 |
 | TSK-09.2 | Injection and trust rules for judging jobs | M | high | 9 | TSK-09.1 |
 | TSK-09.3 | Hand records are labelled | S | low | 9 | TSK-09.1, TSK-03.2 |
 
@@ -19,4 +19,4 @@ Without this anyone can type a gate. After it only the dispatcher can, from a re
 - Opus review of the authority, guard or launch logic; adversarial attempt to bypass each guard; every eval block re-run by the verifier, not by the builder; write scope checked against the diff.
 
 ## Phase gate
-Run every task eval block, then `bash tools/ci/prepush.sh`; review the diff against the Goal and this plan (at most two fix loops); stop before the commit. Phase evidence goes to docs/factory/vision/evidence/.
+Every task is its own pull request and is accepted by its own eval. When every task of the phase is accepted, run all of its eval blocks and `bash tools/ci/prepush.sh` on develop, review the phase against the Goal and this plan (at most two fix loops) and tick the phase in progress.md. Phase evidence goes to docs/factory/vision/evidence/.
