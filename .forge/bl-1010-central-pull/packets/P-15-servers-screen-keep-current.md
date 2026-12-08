@@ -1,5 +1,7 @@
 # P-15 Servers screen: keep this computer up to date, last pulled
 
+> **DEFERRED LAST (owner order, 8 Dec 2026). Release label: later. This note overrides the Release and Wave fields below.** The owner's main flow is: the RC agent reaches the Salt master, the master reaches the minion, and the minion reaches that server's own Unravis. There is no common (central) Unravis for now. This packet belongs to the central flow (one PC Unravis copying Blackbox files from many servers, its saved-computer screens, the pull scheduler or keep-up-to-date), so it is NOT built in rc.84 or rc.85 and nothing in rc.84 or rc.85 waits for it. The rest of this packet is unchanged and is built only when the owner re-opens the central flow. Owner answers already given: D-2 (any server can be selected, no restriction; still no remote write without his typed message) and D-8 A (low priority and a short pause for scheduled copies only, after the security review approves the command).
+
 Item folder: `.forge/bl-1010-central-pull/` (spec.md, decisions.md, context.md). Wave: W1 step 5 (UI). Risk: medium. Release: rc.85. Covers REQ-060, REQ-062, REQ-063, REQ-081 to REQ-084, REQ-091 to REQ-093. Needs the owner's approval of prototype P-04 in the BL-1011 round.
 
 ## Outcome

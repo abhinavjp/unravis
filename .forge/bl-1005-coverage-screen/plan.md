@@ -75,7 +75,7 @@ Critical path: P-01, P-01b, P-02, P-04, P-08, P-09, P-10, P-11 (eight serial ste
 
 ## Waves
 
-- W0, now (code and docs only), release rc.84 (backend and doors, SHARED-RULES R6): coding of every W0 packet may start now. MERGE GATES: P-01 and P-01b can merge at once; P-02, P-03 and P-04 merge only after the owner answers D-1 and D-2 (decisions.md). P-07 starts after P-02. P-06 does not wait for BL-1008.
+- W0, now (code and docs only), release rc.84 (backend and doors, SHARED-RULES R6): coding of every W0 packet may start now. MERGE GATES: none (the owner answered D-1 A and D-2 A on 2026-12-08, so P-02, P-03 and P-04 have no owner merge gate any more). P-07 starts after P-02. P-06 does not wait for BL-1008.
 - W1, release rc.85 (needs the approved prototype), after the owner approves the prototype in the BL-1011 round (`decisions.md`, Prototype approval): P-08, P-09, P-10.
 - W2, live, release rc.85: P-11 (PR 1 evidence, PR 2 tick; SHARED-RULES R7 and R8).
 
@@ -156,3 +156,13 @@ No collector, no recorder change, no new polling. Budget: two series reads per o
 ## Packet count
 
 12 packets: P-01, P-01b, P-02 to P-11. No packet was added or removed in the review round.
+
+## Owner answers 2026-12-08
+
+D-1 A (only Windows events and crash dumps follow the host sign of life; a steady kind shows Behind after 5 minutes) and D-2 A (the answer always lists all seven kinds; a never-recorded kind reads Not recorded). The merge gate "OWNER BL-1005 D-1 and D-2" on P-02, P-03 and P-04 is removed. D-3 and the prototype approval stay open.
+
+
+## Cross-reference update 2026-12-08
+
+**Update 2026-12-08 (owner chose BL-1007 D-1 B).** Wherever this file says BL-1007 P-03, read BL-1007 P-13 then BL-1007 P-15 (the old P-03 is held); BL-1007 P-05 is now BL-1007 P-17 (lane U); BL-1007 P-07 is now BL-1007 P-19 (the Opus code review). The lane order is in `docs/research/rc-agent-grooming/SHARED-RULES.md` R1.
+

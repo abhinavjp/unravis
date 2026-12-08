@@ -1,5 +1,7 @@
 # BL-1010 decisions for you
 
+> **Replan 2026-12-08.** Everything in this item except P-06 (the audit actor helper) is deferred last: the owner's main flow has no central Unravis (the RC agent reaches the Salt master, the master reaches the minion, the minion reaches that server's own Unravis). Answered: D-2 and D-8 A. The other decisions stay open and are asked again only when the owner re-opens the central flow.
+
 Central pull finished: Unravis copies the Blackbox files of a Live server to this PC and keeps them up to date. Ten questions, in two groups: **5 choices** (D-2, D-4, D-5, D-8, D-10: they change what you see or can do, or are hard to undo) and **5 confirmations** (D-1, D-3, D-6, D-7, D-9: a technical default, one sentence each; you can simply say "go ahead"). Item folder: `.forge/bl-1010-central-pull/`.
 
 How to answer: in chat, type `BL-1010 D-2 A` (one decision) or `BL-1010 all recommended`. You do not need a message id or a date; the step that writes your answer into this file (Forge clarify) records the time. Under each question, "Status" and "Your answer" are filled in by that step.
@@ -25,7 +27,10 @@ Two steps are yours whatever you answer (they are not decisions): the Salt permi
 ### D-2: Which Live servers are pulled, and who widens the Salt permission
 
 Kind: Choice (needs a step from you)
-Status: open. Your answer: ____ (type A, B or C in chat).
+Status: answered (2026-12-08). Your answer: CUSTOM (not A, B or C)
+Owner answer (2026-12-08): Any server that exists can be selected; no restriction (not only UK-01). Still no remote write without the owner's own typed message.
+Owner's words: any server that exists can be selected, no restriction.
+What changed: The central pull is deferred to the very end (label later), see the new direction in REPLAN-2026-12-08.md. When it is built, its server list must not hard-code UK-01 or a name pattern. The gate "Salt permission" stays: the Salt master administrator still has to let the account run the command on each server (open question in the replan).
 
 Question: today the Salt master lets the account `rcagent` run commands on BG-SRV-UK-01 only (`docs/ops/REMOTE-SALT-SUDOERS.md`, tier 2). The command Unravis uses to copy lets that account run any program as the most powerful Windows account on that server. The requirements document (R3) wants every Live app and SQL server collecting. Who gives the permission for the other servers, and how widely?
 - A. UK-01 first, to prove the whole path. Later, for each further server, you ask the person who runs the Salt master to let account `rcagent` run commands on that server. Unravis cannot do this. Until they do, that server cannot be copied (recommended).
@@ -66,7 +71,9 @@ If you do not answer: A. 30 days back, 30 more days kept, editable per computer.
 ### D-8: Making the copy easy on the server changes the command Unravis sends
 
 Kind: Choice
-Status: open. Your answer: ____ (type A, B or C in chat).
+Status: answered (2026-12-08). Your answer: A
+Owner answer (2026-12-08): A. Low priority and a short pause for scheduled copies only, after the security review approves the new command.
+What changed: The owner gate "BL-1010 D-8" is removed from the graph (answered). BL-1010 P-11 and P-12 are deferred last with the rest of the central pull; the rule "the security review (P-20) approves the new command before it runs on a server" is written in P-11 and P-20.
 
 Question: each piece of a copy (128 KiB) starts a short program on the server. "Low priority" means that program first tells Windows to run it below normal priority, so it gives way to the server's real work. For scheduled copies, Unravis would tell the server to run each piece at low priority with a short pause between pieces, so it does not slow the server. This changes the command Unravis sends to a Live server. A security review checks the new command before it ships.
 - A. Do it for scheduled copies only; manual copies stay exactly as they are (recommended).

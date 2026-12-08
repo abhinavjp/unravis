@@ -1,5 +1,9 @@
 # P-04 screen-and-entry
 
+> **Update 2026-12-08 (owner chose BL-1007 D-1 B).** Wherever this file says BL-1007 P-03, read BL-1007 P-13 then BL-1007 P-15 (the old P-03 is held); BL-1007 P-05 is now BL-1007 P-17 (lane U); BL-1007 P-07 is now BL-1007 P-19 (the Opus code review). The lane order is in `docs/research/rc-agent-grooming/SHARED-RULES.md` R1.
+
+> **Update 2026-12-08 (owner decision BL-1006 D-1, custom).** The screen must NOT say "30 saved, 8 open at a time" as if the rest were out of reach. It says: saved sources open when they are needed (tracing starts, or the AI agent asks); at most 8 are open at a time; Unravis closes the one used longest ago; the AI agent can read all of them (spec REQ-010). Where this packet says "at most 8 at once" or "8 open", use that sentence.
+
 Item folder: `.forge/bl-1006-bulk-add-sources/` (spec.md, decisions.md, context.md). Run every Eval in Git Bash from the repository root, except lines starting `powershell`.
 
 Wave W1 (after P-03). Risk medium. Touches credentials: YES (shows the refusal, clears the text). Release: rc.85. Build-fidelity gate applies. Covers `spec.md` REQ-001 to REQ-004, REQ-007, REQ-010, REQ-011, REQ-015, REQ-016, REQ-018 to REQ-021, REQ-023 to REQ-027.
