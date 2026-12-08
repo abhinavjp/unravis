@@ -1,5 +1,7 @@
 # P-01 prototype-ai-readable
 
+> **HELD 2026-12-08 (owner answered BL-1007 D-1 B).** This packet was written for the A design (a prepared command, no switch in the window). It is superseded by the B plan (P-10 to P-20) and is NOT built. It stays here for reference: P-10 decides what carries over, and P-13 and P-16 carry over the read helper, the read route and the web library. It has no place in the dependency graph.
+
 Item folder: `.forge/bl-1007-ai-readable-mark/` (spec.md, decisions.md, context.md). Run every Eval in Git Bash from the repository root, except lines starting `powershell`.
 
 Wave W0 (docs and one standalone HTML file; no product code; the owner's go for the BL-1011 prototype round comes from the BL-1001 order, see plan.md "Assumption about owner go"). Risk low. Credentials: none (names only; no address, user or password in the file). Release: rc.84 (a prototype for the BL-1011 round; the build is rc.85). Feeds the BL-1011 decision round.

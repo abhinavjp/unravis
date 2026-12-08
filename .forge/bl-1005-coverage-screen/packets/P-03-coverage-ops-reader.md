@@ -1,5 +1,7 @@
 # P-03 coverage-ops-reader: `unravis ops coverage` and `ops_coverage` follow the same judge
 
+> **Update 2026-12-08.** The owner answered BL-1005 D-1 A and D-2 A. The merge gate on D-1 and D-2 below is cleared and removed from the graph (`graph-edges.json`: node "OWNER BL-1005 D-1 and D-2" and its three edges are gone). This packet may merge as soon as its other conditions hold.
+
 Item folder: `.forge/bl-1005-coverage-screen/` (spec.md, decisions.md, context.md). Run every Eval in Git Bash from the repository root. `$BASE` is the commit this packet branched from; the builder writes `Base: <sha>` in the first commit message (SHARED-RULES R3).
 
 Wave W0, step 4 (after P-02 merges; both rewrite the Code mode d.ts golden, so they are sequential). Parallel with P-04 and P-07. MERGE GATE: D-1 and D-2 answered. Release rc.84. Risk: medium. Builder: Sonnet, medium effort.

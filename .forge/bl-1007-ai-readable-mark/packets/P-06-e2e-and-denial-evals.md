@@ -1,5 +1,7 @@
 # P-06 e2e-and-denial-evals
 
+> **HELD 2026-12-08 (owner answered BL-1007 D-1 B).** This packet was written for the A design (a prepared command, no switch in the window). It is superseded by the B plan (P-10 to P-20) and is NOT built. It stays here for reference: P-10 decides what carries over, and P-13 and P-16 carry over the read helper, the read route and the web library. It has no place in the dependency graph.
+
 Item folder: `.forge/bl-1007-ai-readable-mark/` (spec.md, decisions.md, context.md). Run every Eval in Git Bash from the repository root, except lines starting `powershell`.
 
 Wave W1, after P-05. Release: rc.85. Risk low. Tests only; no product code. Proves the screen by clicks from home and proves the denial is still enforced. Covers `spec.md` REQ-001 to REQ-007, REQ-010, REQ-013, REQ-014, REQ-018 to REQ-020, REQ-022, REQ-024 and REQ-025 (the Playwright part).

@@ -1,6 +1,8 @@
 # BL-1007 AI-readable mark screen: plan
 
-**Mode: detailed.** Deciding factors: it touches the key keeper and a security policy, it has a prototype gate, it needs an Opus security review before merge, and it shares files with BL-1006 and BL-1010 (see "Lane places and cross-item edges"). Recommended options D-1 A, D-2 A, D-3 A, D-4 A, D-5 A are assumed while `decisions.md` shows `Status: open`. If the owner picks D-1 B (a UAC switch, the Windows administrator prompt), this plan is replaced, not edited: that design needs its own spec and review. You answer in chat; Forge clarify writes the answer on the `Your answer` line of the decision in `decisions.md` and sets `Status: answered`.
+> **Replanned 2026-12-08 (owner answer BL-1007 D-1 B).** Packets P-01 to P-09 below are HELD (superseded, not built, kept for reference; they carry no edge). The build is P-10 to P-20 (section "Plan for D-1 B" at the end). Release: rc.85 or later, never rc.84; the A prototype P-01 no longer ships in rc.84.
+
+**Mode: detailed.** Deciding factors: it touches the key keeper and a security policy, it has a prototype gate, it needs an Opus security review before merge, and it shares files with BL-1006 and BL-1010 (see "Lane places and cross-item edges"). Recommended options D-1 A, D-2 A, D-3 A, D-4 A, D-5 A are assumed while `decisions.md` shows `Status: open`. The owner picked D-1 B on 2026-12-08: this plan is replaced, not edited (see the section at the end); the text below is the held A plan. You answer in chat; Forge clarify writes the answer on the `Your answer` line of the decision in `decisions.md` and sets `Status: answered`.
 
 Run every Eval in Git Bash from the repository root, except lines starting `powershell`. `$BASE` in an Eval is the `Base: <sha>` line of the packet's first commit (SHARED-RULES R3; a stacked packet uses its parent's tip).
 
@@ -103,3 +105,37 @@ The BACKLOG tick is a small separate PR after the record is merged (SHARED-RULES
 ## Opus security review packet (summary; full text in `packets/P-07-security-review.md`)
 
 Scope: `Client.OpsMarks`, the new route, its allow-list, fail-closed behaviour and 429 rule, the handoff command builders (`--ops`), the guard tests staying intact and the whole-word scan, the Use settings warning, the claim that no AI door can set the mark, and what the screen says about the limits. Output: `docs/ops/BL-1007-SECURITY-REVIEW-RESULT.md`. The groomer does not do the review.
+
+
+## Plan for D-1 B (new 2026-12-08; this replaces the held A packets above)
+
+The owner answered D-1 B: a real switch through the Windows administrator prompt and a helper with administrator rights. Because that is a new path with administrator rights started from a web request, the order is design first, review, then build, then review again, then prove on live data.
+
+| Id | Packet | Wave | Release | Risk | Keeper or credentials? | Depends on |
+|---|---|---|---|---|---|---|
+| P-10 | switch-spec-and-helper-design (`docs/ops/BL-1007-SWITCH-SPEC.md`; Opus, high) | W0-B | rc.85 | **high** | designs a path that changes a security policy | none |
+| P-11 | opus-review-of-switch-design (verdict GO or changes; `docs/ops/BL-1007-SWITCH-DESIGN-REVIEW.md`) | W0-B | rc.85 | **high** | reviews the helper design | P-10 |
+| P-12 | switch-prototype (standalone HTML, real-data snapshot, goldfish review; replaces held P-01) | W0-B | rc.85 | low | no | P-10; owner gate "OWNER BL-1007 B prototype approval" |
+| P-13 | keeper-read-helper-and-read-route (held P-02 + P-03 carried over; adds `canSwitch`) | W1-B | rc.85 | **high** | **Keeper: yes** | P-11; lane K after BL-1006 P-02 |
+| P-14 | administrator-helper (validated mark and unmark through `runas`; `internal/aireadable`) | W1-B | rc.85 | **high** | **Keeper: yes, runs with administrator rights** | P-11 |
+| P-15 | switch-route-and-guard-rewrite (POST route; the guard test replaced by a stricter one) | W1-B | rc.85 | **high** | **Keeper policy path** | P-13, P-14; lane K |
+| P-16 | switch-web-library-and-copy (replaces held P-04) | W1-B | rc.85 | medium | shows a policy | P-13, P-15; owner approval of the B prototype |
+| P-17 | switch-screen (replaces held P-05 and carries held P-09; hard fidelity gate) | W1-B | rc.85 | medium | shows a policy | P-16; owner approval; lane U after BL-1006 P-04 |
+| P-18 | switch-browser-denial-and-parity-tests (replaces held P-06) | W1-B | rc.85 | low | no | P-17 |
+| P-19 | opus-review-of-switch-code (replaces held P-07; the merge of P-13 to P-18 waits for it) | W1-B | rc.85 | **high** | reviews the Keeper path and the helper | P-13 to P-18 built on the branch |
+| P-20 | switch-live-proof (the owner presses the switch himself after his own typed message; BACKLOG tick PR) | W2-B | rc.85 | medium | owner's own admin action | P-18, P-19 GO, owner typed message |
+
+```
+P-10 --> P-11 --> P-13, P-14, P-15          (no build before the design review verdict)
+P-10 --> P-12 --(owner approval)--> P-16, P-17
+P-13, P-14 --> P-15 --> P-16 --> P-17 --> P-18
+P-13 ... P-18 --> P-19 (Opus code review) --> merge --> P-20
+BL-1006 P-02 --> P-13 --> P-15 --> BL-1010 P-14 --> BL-1010 P-22     (lane K; the last two are deferred last)
+BL-1006 P-06 --> P-13     (assumption A1: BL-1006 P-02 merges after its review)
+BL-1006 P-04 --> P-17     (lane U)
+```
+
+Two things the new plan does not decide (open, in `docs/research/rc-agent-grooming/REPLAN-2026-12-08.md`): whether the helper is the existing command run elevated or a new program (P-10 and P-11 decide), and whether BL-1007 should move to the end together with bulk add, because both assume one Unravis that holds saved connections. The owner's new main flow is the RC agent through the Salt master and minion to each server's own Unravis; there the mark would be set on each server's own Unravis, not on one PC. That is a question for the owner, not decided here.
+
+Lane places: P-13 and P-15 are lane K after BL-1006 P-02 (`matrix.go`, `matrix_test.go`); P-17 is lane U after BL-1006 P-04 (`ConnectionsPage.svelte`); `parity-routes.txt` and `entrypoints.json` lines are append-only (R1b). Write scopes of P-13 to P-18 do not overlap each other (each lists its own paths), except `internal/server/routes.go`, `routes_test.go`, `parity-routes.txt` and `docs/ui/entrypoints.json`, which P-13 and P-15 both add one line to: they are in edge order (P-13 then P-15), and P-17 later adds the `ui` text to the same entrypoints line.
+

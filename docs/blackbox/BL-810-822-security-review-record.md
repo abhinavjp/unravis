@@ -37,7 +37,7 @@ ok  	api-audit-explorer/internal/bbsql	0.461s
 | id | severity | finding | path:line | status |
 |---|---|---|---|---|
 | F-01 | medium | The hourly `bb:deadlocks` file scan runs after the Standard samples inside the same 5 s tick budget, so it gets only what is left of `longLimit`. On timeout the guarded statement closes the physical connection, which forces a reconnect and a new C8 proof. Because the statement sorts before `TOP 33` (a blocking sort over up to 1 GB of event files on Standard and Enterprise), SQL Server may keep scanning after the client is gone, so the timeout may protect nothing on the server and a second statement can run there beside the next Standard read. Depends on a real SQL Server. BL-812 alone does not fix this: it removes the failure, not the load. | internal/bbsql/extras.go:425-436 | open |
-| F-02 | medium | `bb:qhash` aggregates the whole of `sys.dm_exec_query_stats` every five minutes (GROUP BY two keys, ORDER BY SUM, TOP 51 bounds only the reply). The 2026-11-13 reason "scans the whole plan cache" still stands; the second grouping key can raise the group count. No owner acceptance of reversing the BL-102 rejection is on record. Real cost depends on a real SQL Server. | internal/bbsql/extras_qhash.go:41-49 | open |
+| F-02 | medium | `bb:qhash` aggregates the whole of `sys.dm_exec_query_stats` every five minutes (GROUP BY two keys, ORDER BY SUM, TOP 51 bounds only the reply). The 2026-11-13 reason "scans the whole plan cache" still stands; the second grouping key can raise the group count. No owner acceptance of reversing the BL-102 rejection is on record. Real cost depends on a real SQL Server. | internal/bbsql/extras_qhash.go:41-49 | accepted by owner |
 | F-03 | low | The C2 grammar checks keywords, banned substrings, one SELECT and the FROM source, but has no allowlist for scalar functions in the select list. Checked by execution on a copy: `SELECT TOP 1 CAST(SERVERPROPERTY(N'MachineName') AS int)`, `OBJECT_DEFINITION(1)` over an approved source, `SUSER_SNAME()` and `DB_NAME(1)` all pass `lintStatement`. The real control is the exact-text `IsAllowed` gate plus code review. Not exploitable at runtime; it matters for any future statement, and directly for D-1 B or C. | internal/bbsql/allowlist.go:339-341 | open |
 | F-04 | low | The relative wildcard `system_health*.xel` matches any file of that name pattern in the folder it resolves to. A privileged administrator can add files (or another session's target named `system_health*`) and inject deadlock times (integrity only, no content: only `timestamp_utc` and a constant are projected). If the system_health target was moved elsewhere, the read silently finds nothing and reads as "no deadlocks". The error SQL Server gives when no file matches is unverified; if it is an error, it becomes a generic strike and after ten the extra is off. Depends on a real SQL Server. | internal/bbsql/extras_deadlocks.go:32 | open |
 | F-05 | low | Query and plan fingerprints are SQL Server's own unsalted `query_hash` and `query_plan_hash`: the same on every server, so two recordings can be correlated, and anyone with a SQL Server can confirm a guessed query shape. They already reach MCP and Code mode today as series keys. Owner decision on a per-install salt (this record recommends no salt for now, see Q9). | internal/bbsql/extras_qhash.go:16-17 | open |
@@ -143,16 +143,28 @@ Before any screen reads `qtext` back (D-4 B), all of these must hold, with a new
 
 1. The live measurement in `docs/blackbox/BL-810-822-footprint.md` is run on that server, with the three additions in Q7, and its numbers are written into the footprint record (F-01, F-02, F-09). The owner types the switch himself (D-3 A).
 2. `bb:deadlocks` stays off on any server where the read does not finish well inside what is left of the 5 s tick, or where a cut read keeps running on the server (ruling (a)).
-3. The owner accepts, in writing beside BL-102, that `bb:qhash` reverses the 2026-11-13 rejection under the conditions in Q8 (F-02).
+3. The owner accepts, in writing beside BL-102, that `bb:qhash` reverses the 2026-11-13 rejection under the conditions in Q8 (F-02). Done on 2026-12-08, see "Owner decision on F-02" below. Conditions 1, 2, 4, 5 and 6 still stand.
 4. On a real SQL Server: where the wildcard resolves, what happens when no file matches, and that a moved system_health target is detected or at least documented (F-04).
 5. For the BL-1004 read side before it ships through MCP and Code mode: the REQ-002 shape test, markers without detail text (F-12), hash case canonicalized (F-06), and no hash paired with text (Q9).
 6. Before D-1 B or C: a select-list function rule in the lint with a test (F-03) and `VIEW ANY DEFINITION` kept outside C8 (ruling (b)). Before D-4 B: the conditions in ruling (c).
+
+## Owner decision on F-02 (2026-12-08)
+
+Recorded by the grooming replan, not by the reviewer. The owner (nachi) answered decision BL-1004 D-7 with **A** on 2026-12-08: he accepts the plan-cache read (`bb:qhash`, which reads `sys.dm_exec_query_stats`) in Deep mode only, with the five guard rails of ruling Q8:
+
+1. Deep only, never in a default or Everything profile.
+2. Measured on the target server under comparable load before Deep is chosen (Q7 item 2).
+3. Switched back off if the measured CPU or reads are not small against the server's load.
+4. No change of cadence or cap without a new footprint record.
+5. The owner's written acceptance recorded beside BL-102 (this section, `docs/research/blackbox-sql-security-review.md` and `docs/BACKLOG.md` BL-102).
+
+This reverses the 2026-11-13 rejection of query-statistics deltas for this one read only. It does not turn Deep on anywhere: the live measurement (conditions 1, 2 and 4), decision D-3 A and the owner's own typed switch on UK-01 still come first. F-02 is now `accepted by owner`; the other eleven findings stay as listed. The verdict line is unchanged.
 
 ## For the PR body
 
 - Security review record: docs/blackbox/BL-810-822-security-review-record.md, pass with conditions
 - Parity: no: review record only, no feature behaviour changes
 - UI change: no UI change
-- Open findings: 12 (F-01, F-02, F-03, F-04, F-05, F-06, F-07, F-08, F-09, F-10, F-11, F-12)
+- Open findings: 11 (F-01, F-03, F-04, F-05, F-06, F-07, F-08, F-09, F-10, F-11, F-12)
 
 VERDICT: pass with conditions

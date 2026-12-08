@@ -1,5 +1,7 @@
 # P-04 MCP `rank` on `blackbox_get_series` and `ops_blackbox`
 
+> **Update 2026-12-08 (owner decision BL-1012 D-1 C).** The answer carries TWO lists, `ranked.changedFirst` (earliest start first) and `ranked.changedMost` (largest change first), each with up to 10 items. There is no single `ranked.items` list and no single `rank` field any more; an item carries `firstRank` and `mostRank`. Where this packet still says `ranked.items`, `scoreRank`, "17" saved example answers or "at most 10 items" for the whole answer, read the two-list shape of `spec.md` REQ-004, REQ-011 and REQ-015.
+
 Item folder: `.forge/bl-1012-ranked-answers/` (spec.md, decisions.md, context.md). Wave W0 step 9. Risk medium. Release: rc.84. Lane D: after P-03, before P-05 (SHARED-RULES R1); rebase on develop first.
 
 ## Outcome
@@ -21,7 +23,7 @@ Both MCP tools accept an optional `rank` boolean, pass it to their route or chil
 
 ## Changes
 
-1. `blackbox_get_series`: optional `rank` (boolean) in the input schema; description text: "Set rank to also get a short list of which figures changed first. It shows order and size, not cause. If the list is empty, ranked.emptyReason and ranked.note say why." Pass `rank` in the body to the dashboard route (P-02).
+1. `blackbox_get_series`: optional `rank` (boolean) in the input schema; description text: "Set rank to also get two short lists: which figures changed first, and which changed most. They show order and size, not cause. If both are empty, ranked.emptyReason and ranked.note say why." Pass `rank` in the body to the dashboard route (P-02).
 2. `ops_blackbox`: optional `rank`; the argument list built for the child adds `--rank` only when true; nothing else changes (typed values only, no free text).
 3. `blackbox_get_record` kind check (REQ-009): run `grep -n 'kind\|"line"' internal/mcp/blackbox_record.go` and use the accepted kind. If a ranked item's `recordId` is not accepted, add the line kind to the accepted list here and nothing else.
 4. Fragment and generated files: write the fragment (new optional input `rank` on both tools and new optional output field `ranked`; additive); run the three update commands and keep only the diff that names the new input.

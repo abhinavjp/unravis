@@ -1,10 +1,12 @@
 # P-06 One test that the four doors return the same `ranked`
 
+> **Update 2026-12-08 (owner decision BL-1012 D-1 C).** The answer carries TWO lists, `ranked.changedFirst` (earliest start first) and `ranked.changedMost` (largest change first), each with up to 10 items. There is no single `ranked.items` list and no single `rank` field any more; an item carries `firstRank` and `mostRank`. Where this packet still says `ranked.items`, `scoreRank`, "17" saved example answers or "at most 10 items" for the whole answer, read the two-list shape of `spec.md` REQ-004, REQ-011 and REQ-015.
+
 Item folder: `.forge/bl-1012-ranked-answers/` (spec.md, decisions.md, context.md). Wave W0 step 12. Risk low (test only). Release: rc.84. Not in a merge lane (new test files only).
 
 ## Outcome
 
-A single Go test proves REQ-014: for one fixture window, the series route, `blackbox_get_series`, `ops blackbox`, `ops_blackbox` and the output of `bbrank` agree on `ranked.items[*].key`, `at` and `says`, and that the `rank` input exists in every door (CLI, MCP, Salt).
+A single Go test proves REQ-014: for one fixture window, the series route, `blackbox_get_series`, `ops blackbox`, `ops_blackbox` and the output of `bbrank` agree on `ranked.changedFirst.items[*].key`, `ranked.changedMost.items[*].key`, `at` and `says`, and that the `rank` input exists in every door (CLI, MCP, Salt).
 
 ## Write scope
 

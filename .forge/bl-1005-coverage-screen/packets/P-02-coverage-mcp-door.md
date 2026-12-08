@@ -1,5 +1,7 @@
 # P-02 coverage-mcp-door: MCP, CLI and Code mode return the new types and the fixed staleness
 
+> **Update 2026-12-08.** The owner answered BL-1005 D-1 A and D-2 A. The merge gate on D-1 and D-2 below is cleared and removed from the graph (`graph-edges.json`: node "OWNER BL-1005 D-1 and D-2" and its three edges are gone). This packet may merge as soon as its other conditions hold.
+
 Item folder: `.forge/bl-1005-coverage-screen/` (spec.md, decisions.md, context.md). Run every Eval in Git Bash from the repository root (lines starting `pwsh` excepted). `$BASE` is the commit this packet branched from; the builder writes `Base: <sha>` in the first commit message (SHARED-RULES R3).
 
 Wave W0, step 3. MERGE GATE: the owner answers D-1 and D-2 in decisions.md (the published contract is the costly part to reverse); coding may start before, built for the recommended options and said so in the PR. Release rc.84. Risk: high (output contract changes, golden files). Builder: Sonnet, high effort; fresh Sonnet reviewer.

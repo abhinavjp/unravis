@@ -30,7 +30,7 @@ Names (use one name on screens and in answers): people read "per-minute summary"
 | P-13 | handle-store | W0 step 7 | high | rc.84 | P-11, BL-1012 P-02; lane S (last) |
 | P-14 | handle-doors | W0 step 12 | medium | rc.84 | P-13, P-12, BL-1012 P-07; lane D |
 | P-16 | batch-doors | W0 step 13 | medium | rc.84 | P-15, P-13, P-14 (order of generated files) |
-| P-17 | contract-goldens (the one bump, all items) | W0 step 14 | low | rc.84 | the fixed list of fragment writers in the packet (16 required, 3 conditional), last of lane D (after BL-1010 P-02) |
+| P-17 | contract-goldens (the one bump, all items) | W0 step 14 | low | rc.84 | the fixed list of fragment writers in the packet (16 required, 2 conditional since 2026-12-08), last of the rc.84 lane D (BL-1010 P-02 is deferred last) |
 | P-18 | ui-charts-summary | W1 | medium | rc.85 | prototype BL-1011 approval, P-11, P-13, P-17 |
 | P-19 | live-proof | W2 | medium | rc.84 (proof of the installed build) | P-05 to P-17; owner's message for remote writes |
 
@@ -64,7 +64,7 @@ Merge lanes of this item (each packet's own Depends on repeats its place):
 | Lane | Files of this item | Order for this item |
 |---|---|---|
 | S series route | `internal/server/blackbox_series.go` | BL-1008 P-04, then P-11, then BL-1012 P-02, then P-13 |
-| D doors | `internal/clioffline/blackbox_window.go`, `internal/clicore/cmdtree/ops_blackbox.go`, `internal/mcp/ops.go`, `tools/salt/_modules/unravis.py`, `internal/mcp/blackbox.go`, `internal/clicore/cmdtree/blackbox_reads.go` | BL-1008 P-07, then P-09, P-10, P-12, BL-1012 P-03, P-04, P-05, P-07, then P-14, then BL-1010 P-02, then P-17 (last; it folds every fragment, SHARED-RULES R1) |
+| D doors | `internal/clioffline/blackbox_window.go`, `internal/clicore/cmdtree/ops_blackbox.go`, `internal/mcp/ops.go`, `tools/salt/_modules/unravis.py`, `internal/mcp/blackbox.go`, `internal/clicore/cmdtree/blackbox_reads.go` | BL-1008 P-07, then P-09, P-10, P-12, BL-1012 P-03, P-04, P-05, P-07, then P-14, then P-17 (last of rc.84; it folds every fragment, SHARED-RULES R1; BL-1006 P-10 and P-11 follow it in rc.85) |
 | U web (rc.85) | `web/src/components/BlackboxCharts.svelte`, `web/src/lib/blackboxSeries.ts`, `docs/prototypes/registry.json` | BL-1008 before P-18; BL-1010 after |
 
 Other shared files, ordered by edges only: `internal/blackbox/store.go` P-05 then P-06; `internal/mcp/schema.go` and `tools.go` only P-16. The CLI input schema `internal/clicore/schemas/blackbox.series.json` (`additionalProperties` false) is edited together with its CLI flag by P-12 (`resolution`), BL-1012 P-05 (`rank`) and P-14 (`result-id`, `cancel`); those three are already one line by lane D. `internal/clicore/schemas/ops.blackbox.json` is edited by P-09 and BL-1012 P-03.
@@ -81,9 +81,9 @@ P-17 folds all fragments (this item's and the other items') into one new `## Con
 
 ## Dependency edges (real ones)
 
-`P-01,P-02,P-03 -> P-04 -> P-05 -> {P-06,P-08}`; `P-06 -> P-07`; `P-08 -> {P-09,P-11}`; `P-09 -> P-10 -> P-12`; `P-11 -> P-12`; `P-11 -> BL-1012 P-02 -> P-13`; `P-12 -> BL-1012 P-03 -> P-04 -> P-05 -> P-07 -> P-14`; `P-13 -> P-14`; `P-15 -> P-16`; `P-13 -> P-16`; `P-14 -> P-16`; `{every fragment writer, fixed list in P-17: required BL-1002 P-01/P-03, BL-1003 P-02, BL-1004 P-02, BL-1005 P-02/P-03, BL-1008 P-10, this item's P-09/P-10/P-12/P-14/P-16, BL-1012 P-03/P-04/P-05/P-07; conditional BL-1002 P-04, BL-1003 P-03, BL-1010 P-02} -> P-17`; `BL-1010 P-02 -> P-17` (lane D, last); `P-17 + prototype + P-11 + P-13 -> P-18`; `P-05..P-17 -> P-19`. The sizing packets (P-04 and everything holding a number from it: P-05, P-07, P-08, P-13) depend on the measurement packets P-01 and P-02.
+`P-01,P-02,P-03 -> P-04 -> P-05 -> {P-06,P-08}`; `P-06 -> P-07`; `P-08 -> {P-09,P-11}`; `P-09 -> P-10 -> P-12`; `P-11 -> P-12`; `P-11 -> BL-1012 P-02 -> P-13`; `P-12 -> BL-1012 P-03 -> P-04 -> P-05 -> P-07 -> P-14`; `P-13 -> P-14`; `P-15 -> P-16`; `P-13 -> P-16`; `P-14 -> P-16`; `{every fragment writer, fixed list in P-17: required BL-1002 P-01/P-03, BL-1003 P-02, BL-1004 P-02, BL-1005 P-02/P-03, BL-1008 P-10, this item's P-09/P-10/P-12/P-14/P-16, BL-1012 P-03/P-04/P-05/P-07; conditional BL-1002 P-04, BL-1003 P-03} -> P-17` (BL-1010 P-02 left on 2026-12-08); `P-17 + prototype + P-11 + P-13 -> P-18`; `P-05..P-17 -> P-19`. The sizing packets (P-04 and everything holding a number from it: P-05, P-07, P-08, P-13) depend on the measurement packets P-01 and P-02.
 
-Cross-item edges: BL-1012 P-02 needs the minute fold (P-03) and the series change (P-11); BL-1012 P-03 needs P-03, P-09 and, by lane D, P-12. BL-1012 P-04, P-05, P-07 follow P-12 and P-10 by lane D. P-14 follows BL-1012 P-07. P-09 follows BL-1008 P-07 and P-11 follows BL-1008 P-04 (lane places). P-17 is last of rc.84 and covers every item that wrote a fragment (BL-1010 P-02 first: R2A-33; the earlier "before BL-1010 P-02" order is withdrawn).
+Cross-item edges: BL-1012 P-02 needs the minute fold (P-03) and the series change (P-11); BL-1012 P-03 needs P-03, P-09 and, by lane D, P-12. BL-1012 P-04, P-05, P-07 follow P-12 and P-10 by lane D. P-14 follows BL-1012 P-07. P-09 follows BL-1008 P-07 and P-11 follows BL-1008 P-04 (lane places). P-17 is last of rc.84 and covers every item that wrote a fragment (BL-1010 P-02 was first in R2A-33; it is deferred last since 2026-12-08, so P-14 is now directly before P-17).
 
 ## Waiting on the owner
 
@@ -121,3 +121,8 @@ Recorder: one fold per closed hour plus a few catch-up hours a pass, at below-no
 ## Honest status of what is checked
 
 Verified by reading code and docs: every path and line cited in `context.md`; the existing test names used in the Evals (checked against the tree by the R1 triage). Not verified: UK-01 sizes and timings, the figure count per sample, the exact name pattern of hourly files, the recorder hook position, source name uniqueness in audit. Each is marked UNVERIFIED in the packet that depends on it, with the grep to run.
+
+## Replan 2026-12-08
+
+BL-1010 P-02 is deferred last, so P-17 folds 18 fragments (16 required, 2 conditional). BL-1010 P-15 to P-18 (lane U after P-18) are deferred last too. No other packet of this item changes. Live reads (P-01, P-19) now follow SHARED-RULES R10: they reach a server through the RC agent flow, not through a saved Blackbox of that name on one PC.
+

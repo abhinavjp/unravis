@@ -27,10 +27,13 @@ Considered and ruled out: running the whole window as administrator, because eve
 
 Blocks: the design of the whole screen and everything built on it (P-02 to P-07).
 You will need to (at the live proof, with A): open a terminal with "Run as administrator", paste the command the screen shows, and press "I ran it". Only you do this step; no AI and no builder runs it.
-Your answer: ____ (type A or B in chat) . Status: open
+Your answer: B Status: answered (2026-12-08).
+Owner answer (2026-12-08): B. A real switch: pressing it opens the Windows administrator prompt (UAC) and a helper with administrator rights changes the setting.
+What changed: Per this file ("this plan is replaced, not edited, because B needs its own spec and an Opus security review"): the A-based packets P-01 to P-09 are held (superseded, not deleted), and new packets P-10 to P-20 build B: spec and helper design (P-10), Opus design review (P-11), new prototype (P-12), keeper read and read route (P-13), administrator helper (P-14), switch route and guard rewrite (P-15), web library and copy (P-16), screen (P-17), tests (P-18), Opus code review (P-19), live proof (P-20). Release rc.85 or later, never rc.84.
 If you do not answer: A is built (a prepared command, no switch in the window). If you later choose B, this plan is replaced, not edited, because B needs its own spec and an Opus security review.
 
 ## D-2: Several databases on one saved connection
+Note (2026-12-08): still open. It was written with BL-1006 D-1 A in mind (about 30 allow steps for 30 sources). BL-1006 D-1 is now answered differently, so the B spec packet (P-10) re-asks this if it still matters.
 
 Kind: Choice
 
@@ -49,6 +52,7 @@ Your answer: ____ (type A or B in chat, plus the answer about your saved connect
 If you do not answer: A is built (the card says one connection allows one database and collection); the live proof (P-08) is held until you tell me which saved connection and source to try.
 
 ## D-3: Allowing many connections at once
+Note (2026-12-08): still open and no longer applies as written: it asked about a pasted block of commands, which is the A design. The B spec packet (P-10) asks the replacement question (one switch press for several connections or one at a time).
 
 Kind: Confirm
 
@@ -71,6 +75,7 @@ Your answer: ____ (type A or B in chat) . Status: open
 If you do not answer: A is built; the date and change number only, and the key keeper is not changed.
 
 ## D-5: What is ticked when the panel opens
+Note (2026-12-08): still open and still applies (which of the eight reads are ticked when the panel opens).
 
 Kind: Choice
 

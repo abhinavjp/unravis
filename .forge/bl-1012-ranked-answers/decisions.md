@@ -28,7 +28,9 @@ The requirements document asks for "what moved first". The backlog item says "bi
 
 Recommendation: A. It is what the requirements document says, and it matches how the investigation engine already orders suspects (earliest first). Both numbers stay in every item, so switching to B or C later is small.
 Blocks: the order of the list and the saved example answers ([REQ-004], the example answers the tests compare with). Nothing else.
-Your answer: ____ (type A, B or C in chat). Status: open.
+Your answer: C Status: answered (2026-12-08).
+Owner answer (2026-12-08): C. Two lists: "changed first" and "changed most", each with up to 10 items.
+What changed: BL-1012 spec REQ-004, REQ-011, REQ-013 and REQ-015, the plan, and packets P-01 to P-06 and P-08 now describe two lists (changedFirst and changedMost) and the saved example answers (golden files) change: 19 pairs instead of 17.
 If you do not answer: A is built. Changing later costs a new build and new saved example answers; nothing on a Live server changes.
 
 ## D-2 What counts as "normal" for a figure?
