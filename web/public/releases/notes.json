@@ -2,6 +2,22 @@
   "schema": 1,
   "releases": [
     {
+      "version": "0.1.0-rc.84",
+      "date": "2026-12-08",
+      "headline": "Improvements and fixes behind the scenes",
+      "highlights": [],
+      "changes": [
+        "On a PC set up for everyone, your cases list now opens for people who are not administrators. Before, it showed \"Your cases could not be loaded\" and Create a new case stayed off.",
+        "ops live: keep option text that failed its check out of the audit line; MCP live refusal wording (OPS-R4B-F2 part)",
+        "RC Agent completion grooming package: two goldfish rounds, 126 packets, shared rules, graph and waves, decision list, explorer",
+        "factory: sync gates for ops-live-f2",
+        "Shared layout: keep the installer's access list on the cases folder so a non-administrator can open the cases list",
+        "factory: start project-thread-mnrbgu",
+        "factory: sync gates for project-thread-mnrbgu",
+        "RC Agent: record nachi's wizard answers and re-plan the waves (no common Unravis for now)"
+      ]
+    },
+    {
       "version": "0.1.0-rc.83",
       "date": "2026-12-08",
       "headline": "Each Blackbox now has an Open charts button on its row and in the status pop-up. It opens the recorded counters as",
