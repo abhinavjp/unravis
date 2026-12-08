@@ -23,7 +23,7 @@ async function noReading(page: Page, name: string) {
 }
 
 for (const size of SIZES) {
-  test(`Open charts: row and headline open the charts over the status pop-up at ${size.name}px`, async ({ page }) => {
+  test(`Open charts (BL-145): row and headline open the charts over the status pop-up at ${size.name}px`, async ({ page }) => {
     await page.setViewportSize(size);
     const host = await rowFor(page, 'web-a');
     const rowButton = host.locator('[data-act="open-charts"][data-where="row"]');
@@ -57,7 +57,7 @@ for (const size of SIZES) {
     await expect(pop.locator('[data-act="open-charts"]')).toHaveCount(0);
   });
 
-  test(`Open charts: with no reading yet both buttons are disabled and say why at ${size.name}px`, async ({ page }) => {
+  test(`Open charts (BL-145): with no reading yet both buttons are disabled and say why at ${size.name}px`, async ({ page }) => {
     await page.setViewportSize(size);
     await noReading(page, 'web-a');
     const host = await rowFor(page, 'web-a');
@@ -76,7 +76,7 @@ for (const size of SIZES) {
   });
 }
 
-test('Open charts: the old tool in "More about this recorder" is gone', async ({ page }) => {
+test('Open charts (BL-145): the old tool in "More about this recorder" is gone', async ({ page }) => {
   const host = await rowFor(page, 'web-a');
   await host.locator('details.bb-more > summary').click();
   await expect(host.locator('[data-recorder-tool="charts"]')).toHaveCount(0);
