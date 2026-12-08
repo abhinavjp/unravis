@@ -86,9 +86,15 @@ type mongoSource struct {
 	Address    string
 	AuthDB     string
 	Accept     bool
+	// AppPipe and Nonce: the login comes from the app's own one-time pipe (no key keeper on this PC). Never with the other sources.
+	AppPipe string
+	Nonce   string
 }
 
 func (s mongoSource) valid() bool {
+	if s.AppPipe != "" || s.Nonce != "" {
+		return !s.CredStdin && s.HandoverID == "" && s.Pipe == "" && validAppPipe(s.AppPipe) && validNonce(s.Nonce)
+	}
 	if s.HandoverID == "" && s.Pipe == "" {
 		return s.CredStdin
 	}
@@ -253,6 +259,9 @@ func (d deps) readMongoSecret(src mongoSource) (user, pw, reason string) {
 	if !src.valid() {
 		return "", "", reasonMongoInvalid
 	}
+	if src.AppPipe != "" {
+		return d.mongoSecretFromApp(src)
+	}
 	if src.HandoverID != "" {
 		return d.mongoSecretFromKeeper(src)
 	}
@@ -266,6 +275,20 @@ func (d deps) readMongoSecret(src mongoSource) (user, pw, reason string) {
 		return "", "", reasonMongoInvalid
 	}
 	return parseMongoCredential(raw, false)
+}
+
+// mongoSecretFromApp takes the login from the app's one-time pipe. Every way it can fail is the one fixed reason.
+func (d deps) mongoSecretFromApp(src mongoSource) (user, pw, reason string) {
+	fetch := d.appHandover
+	if fetch == nil {
+		fetch = fetchAppPipe
+	}
+	doc, err := fetch(context.Background(), src.AppPipe, src.Nonce, "mongo")
+	defer wipe(doc)
+	if err != nil {
+		return "", "", reasonLoginHandover
+	}
+	return parseMongoCredential(doc, true)
 }
 
 func (d deps) mongoSecretFromKeeper(src mongoSource) (user, pw, reason string) {

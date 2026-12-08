@@ -58,6 +58,19 @@ var procShellExecuteEx = windows.NewLazySystemDLL("shell32.dll").NewProc("ShellE
 
 // Run runs exe with args and returns what it printed.
 func (e OSElevator) Run(ctx context.Context, exe string, args []string, elevated bool) ([]byte, error) {
+	return e.run(ctx, exe, args, elevated, nil)
+}
+
+// RunHandover is Run for a call that hands the helper a typed login over pipe (always elevated). The pipe already exists and listens;
+// it is served as soon as Windows has said which process it started, and only to that process.
+func (e OSElevator) RunHandover(ctx context.Context, exe string, args []string, pipe HandoverPipe) ([]byte, error) {
+	if pipe == nil {
+		return nil, ErrHandoverUnsupported
+	}
+	return e.run(ctx, exe, args, true, pipe)
+}
+
+func (e OSElevator) run(ctx context.Context, exe string, args []string, elevated bool, pipe HandoverPipe) ([]byte, error) {
 	if !elevated {
 		cmd := exec.CommandContext(ctx, exe, args...)
 		cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
@@ -127,6 +140,23 @@ func (e OSElevator) Run(ctx context.Context, exe string, args []string, elevated
 	limit := e.Timeout
 	if limit == 0 {
 		limit = 2 * time.Minute
+	}
+	if pipe != nil {
+		// Between the prompt and the wait: serve the one client that is the process just started. A process id that cannot be read means
+		// nobody is served; the helper then fails on its own with its fixed reason.
+		serveCtx, stopServe := context.WithCancel(ctx)
+		served := make(chan struct{})
+		go func() {
+			defer close(served)
+			if pid, perr := windows.GetProcessId(info.hProcess); perr == nil && pid != 0 {
+				_ = pipe.Serve(serveCtx, pid)
+			}
+		}()
+		defer func() {
+			stopServe()
+			_ = pipe.Close()
+			<-served
+		}()
 	}
 	done := make(chan uint32, 1)
 	go func() {

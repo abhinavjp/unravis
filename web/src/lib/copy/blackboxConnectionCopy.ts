@@ -37,6 +37,7 @@ export const FORM = {
   tlsHint: 'Choose On unless your MongoDB uses its own certificate. Ask whoever runs it.',
   tlsOptions: [['system', 'On: verify the certificate'], ['custom', 'On: use a certificate file'], ['insecure', 'On: skip verification (advanced)'], ['uri', 'As set in the address'], ['off', 'Off']] as const,
   loginDb: 'Login database (optional)',
+  loginDbHint: 'The database that holds this user. If you are not sure, leave it as admin.',
   mongoRefused: 'MongoDB refused the saved login. Type the new password.',
   redisRefused: 'Redis refused the saved password. Type the new password. Ask whoever runs Redis if you are not sure.',
   redisServer: 'Server (locked: this PC only)',

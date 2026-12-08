@@ -62,6 +62,14 @@ When the installer sets Unravis up for everyone on a PC, it makes the shared dat
 - Every person on the PC can use, save again and forget any saved connection in the keeper. The keeper keeps the passwords from being read, not from being used.
 - Files in the shared folder are locked machine-wide while one person writes them, so two people signed in at once take turns. Someone who takes that lock first, or makes it before Unravis does, can stop the others writing shared files (the host map, the ledger, adding or erasing a case) while they are signed in. They cannot read or change anything through it.
 
+## A PC set up only for you
+
+When the key keeper is not in use on this PC (a PC set up only for you), you can still type a Mongo or Redis login for a Blackbox. Unravis hands that login to the Blackbox helper over a one-time private channel: a pipe with a random name that only your own account, the PC's administrators and the system may open, and that Unravis opens just before it asks Windows for the permission prompt. The helper that Windows starts connects to it, shows that it is the program Unravis just started, and takes the login once; the pipe is closed straight away. The password is never put on a command line, in an environment variable, in a file, in a log or in your saved connections, and Unravis does not keep it. (The Mongo user name is kept in the Blackbox setup record, as before.) The Blackbox keeps its own sealed copy, sealed for this PC and never shown.
+
+Unravis writes one line to its log for each hand-over: when, whether it was Mongo or Redis, and how it ended. The line never holds the login.
+
+While you type the login, other programs running as you could read it, in the same way they could read your saved connections. This setup does not protect against them.
+
 ## AI tools and Blackbox recordings
 
 An AI tool you run yourself on this PC (over the stdio server) can read your Blackbox recordings with three read-only tools: status, measurements and events. They cannot change a Blackbox (the first time a recorder is read, the app may note the recorder's own name in the saved list, as it does when you open it yourself), and they never return a read key, a folder, a network address or a recorder log line. An AI host you gave limited access in AI access cannot use them at all; there is no setting that gives them to a host.

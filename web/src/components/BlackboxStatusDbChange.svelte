@@ -6,9 +6,18 @@
   import { passwordWords } from '../lib/blackboxDbChangeWords';
   import Field from './BlackboxStatusField.svelte';
   import Saved from './BlackboxStatusSavedConnection.svelte';
+  import Approval from './BlackboxStatusApproval.svelte';
+  import { addressHasLogin } from '../lib/blackboxApproval';
+  import { APPROVAL } from '../lib/copy/blackboxApprovalCopy';
 
-  let { kind, partial, draft, problem, refused, initial, onEdit, onPick, onProblem, onWhole }: {
+  let { kind, partial, draft, problem, refused, initial, locked = false, local = true, server = false, onEdit, onPick, onProblem, onWhole }: {
     kind: 'redis' | 'mongo'; partial: PartialConnection; draft: ConnectionDraft; problem?: WholeProblem; refused: boolean; initial?: string;
+    /** Windows is being asked: the boxes are locked. */
+    locked?: boolean;
+    /** This PC is the target, so Windows will ask once before the password is used. */
+    local?: boolean;
+    /** The page is opened on a server (the note says "this server"). */
+    server?: boolean;
     onEdit: <K extends keyof ConnectionDraft>(key: K, value: ConnectionDraft[K]) => void;
     onPick: (value: ConnectionDraft) => void; onProblem: (p: WholeProblem) => void; onWhole: () => void;
   } = $props();
@@ -17,6 +26,7 @@
   const words = $derived(passwordWords(kind, refused, draft));
   const password = $derived(words.label);
   const pwHint = $derived(words.hint);
+  const addressError = $derived(addressHasLogin(draft.address) ? APPROVAL.addressHasLogin : problem?.field === 'm-uri' ? problem.message : '');
   function paste(e: ClipboardEvent) {
     if (!/[\r\n]/.test(e.clipboardData?.getData('text') || '')) return;
     e.preventDefault();
@@ -25,25 +35,27 @@
 </script>
 
 <div class="fields" data-whole-form={kind}>
-  {#if partial === 'full'}<Saved {kind} id={kind === 'redis' ? 'r-pick' : 'm-pick'} title={kind === 'redis' ? 'Redis' : 'MongoDB'} {draft} {initial} {onPick} />{/if}
+  {#if partial === 'full'}<Saved {kind} id={kind === 'redis' ? 'r-pick' : 'm-pick'} title={kind === 'redis' ? 'Redis' : 'MongoDB'} {draft} {initial} disabled={locked} {onPick} />{/if}
   {#if kind === 'mongo'}
     {#if partial !== 'signin'}
-      <Field id="m-uri" label={T.address} value={draft.address} hint={T.addressHint} error={problem?.field === 'm-uri' ? problem.message : ''} onpaste={paste} onchange={(v) => onEdit('address', v)} />
-      <Field id="m-tls" label={T.tls} value={draft.tls} hint={T.tlsHint} options={T.tlsOptions} onchange={(v) => onEdit('tls', v as ConnectionDraft['tls'])} />
+      <Field id="m-uri" label={T.address} value={draft.address} hint={T.addressHint} error={addressError} disabled={locked} onpaste={paste} onchange={(v) => onEdit('address', v)} />
+      <Field id="m-tls" label={T.tls} value={draft.tls} hint={T.tlsHint} options={T.tlsOptions} disabled={locked} onchange={(v) => onEdit('tls', v as ConnectionDraft['tls'])} />
     {/if}
     {#if partial !== 'address'}
-      <Field id="m-usr" label={T.userOptional} value={draft.user} onchange={(v) => onEdit('user', v)} />
-      <Field id="m-pw" label={password} type="password" value={draft.password} placeholder={draft.savedPassword ? T.keepPassword : ''} hint={pwHint} error={problem?.field === 'm-pw' ? problem.message : ''} onchange={(v) => onEdit('password', v)} />
-      <Field id="m-auth" label={T.loginDb} value={draft.authDb} onchange={(v) => onEdit('authDb', v)} />
+      <Field id="m-usr" label={T.userOptional} value={draft.user} disabled={locked} onchange={(v) => onEdit('user', v)} />
+      <Field id="m-pw" label={password} type="password" value={draft.password} placeholder={draft.savedPassword ? T.keepPassword : ''} hint={pwHint} error={problem?.field === 'm-pw' ? problem.message : ''} disabled={locked} resetKey={draft.pick} onchange={(v) => onEdit('password', v)} />
+      {#if local}<Approval kind="mongo" {server} waiting={locked} />{/if}
+      <Field id="m-auth" label={T.loginDb} value={draft.authDb} hint={T.loginDbHint} disabled={locked} onchange={(v) => onEdit('authDb', v)} />
     {/if}
   {:else}
     {#if partial !== 'signin'}
-      <Field id="r-host" label={T.redisServer} value="127.0.0.1" readonly hint={T.redisServerHint} />
-      <Field id="r-port" label={T.port} value={draft.port} hint={T.portHint} error={problem?.field === 'r-port' ? problem.message : ''} onchange={(v) => onEdit('port', v)} />
+      <Field id="r-host" label={T.redisServer} value="127.0.0.1" readonly hint={T.redisServerHint} disabled={locked} />
+      <Field id="r-port" label={T.port} value={draft.port} hint={T.portHint} error={problem?.field === 'r-port' ? problem.message : ''} disabled={locked} onchange={(v) => onEdit('port', v)} />
     {/if}
     {#if partial !== 'address'}
-      <Field id="r-usr" label={T.userOptional} value={draft.user} placeholder={T.redisUser} hint={T.redisUserHint} onchange={(v) => onEdit('user', v)} />
-      <Field id="r-pw" label={password} type="password" value={draft.password} placeholder={draft.savedPassword ? T.keepPassword : ''} hint={pwHint} error={problem?.field === 'r-pw' ? problem.message : ''} onchange={(v) => onEdit('password', v)} />
+      <Field id="r-usr" label={T.userOptional} value={draft.user} placeholder={T.redisUser} hint={T.redisUserHint} disabled={locked} onchange={(v) => onEdit('user', v)} />
+      <Field id="r-pw" label={password} type="password" value={draft.password} placeholder={draft.savedPassword ? T.keepPassword : ''} hint={pwHint} error={problem?.field === 'r-pw' ? problem.message : ''} disabled={locked} resetKey={draft.pick} onchange={(v) => onEdit('password', v)} />
+      {#if local}<Approval kind="redis" {server} waiting={locked} />{/if}
     {/if}
   {/if}
 </div>

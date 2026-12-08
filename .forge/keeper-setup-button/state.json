@@ -1,0 +1,200 @@
+{
+  "schema": 1,
+  "item": "keeper-setup-button",
+  "title": "Backlog: BL-998 keeper dead end for Just me installs (options, case-move constraint)",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-07T19:54:06.571Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-07T19:54:06.571Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-07T19:54:06.571Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-07T19:54:06.571Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-07T19:54:06.571Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:3ae3e6e"
+          ],
+          "rev": "3ae3e6e091754987d39cc26823c464f783894d1d",
+          "at": "2026-12-07T19:54:08.062Z",
+          "note": "recorded by tools/ci/prepush.sh"
+        },
+        {
+          "name": "packets-verified",
+          "result": "fail",
+          "evidence": [
+            "completeness:3ae3e6e"
+          ],
+          "rev": "3ae3e6e091754987d39cc26823c464f783894d1d",
+          "at": "2026-12-07T19:54:32.014Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs"
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:83c0dda"
+          ],
+          "rev": "83c0dda1ecb733700840862bf4fc4a54588ee0b2",
+          "at": "2026-12-07T20:17:17.320Z",
+          "note": "recorded by tools/ci/prepush.sh"
+        },
+        {
+          "name": "packets-verified",
+          "result": "fail",
+          "evidence": [
+            "completeness:83c0dda"
+          ],
+          "rev": "83c0dda1ecb733700840862bf4fc4a54588ee0b2",
+          "at": "2026-12-07T20:17:29.782Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs"
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:805d5db"
+          ],
+          "rev": "805d5db68141d1eacdad99bee5cef77c261406c9",
+          "at": "2026-12-07T20:43:50.672Z",
+          "note": "recorded by tools/ci/prepush.sh"
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:805d5db"
+          ],
+          "rev": "805d5db68141d1eacdad99bee5cef77c261406c9",
+          "at": "2026-12-07T20:43:59.137Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs"
+        }
+      ],
+      "updatedAt": "2026-12-07T20:43:59.137Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-07T19:54:06.571Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-07T19:54:06.571Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-07T19:54:06.571Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Backlog: BL-998 keeper dead end for Just me installs (options, case-move constraint)"
+    },
+    {
+      "at": "2026-12-07T19:54:06.571Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-07T19:54:06.571Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-07T19:54:06.571Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-07T19:54:06.571Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-07T19:54:06.571Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-07T19:54:06.571Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/keeper-setup-button\",\"thread\":null,\"backlog\":[\"BL-998\"]}"
+    },
+    {
+      "at": "2026-12-07T19:54:08.062Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-07T19:54:32.014Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: fail"
+    },
+    {
+      "at": "2026-12-07T20:17:17.320Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-07T20:17:29.782Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: fail"
+    },
+    {
+      "at": "2026-12-07T20:43:50.672Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-07T20:43:59.137Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/keeper-setup-button",
+    "thread": null,
+    "backlog": [
+      "BL-998"
+    ]
+  }
+}
