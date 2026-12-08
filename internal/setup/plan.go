@@ -36,6 +36,8 @@ type Plan struct {
 	staged        map[string]string
 	readKey       string
 	appWasRunning bool
+	// notes are things setup finished with that the person should hear about (the AI reader record could not be written).
+	notes []string
 	// svcWasRunning: the services that ran when an upgrade or repair began, so they are started again at the end.
 	svcWasRunning map[string]bool
 	unState       *uninstallState
@@ -147,6 +149,7 @@ func installSteps(p *Plan) []Step {
 			Step{ID: "shared-folder", Title: "Make the shared data folder", Do: p.sharedFolder},
 			Step{ID: "anchor", Title: "Record the shared folder for Unravis", Do: p.anchor},
 			Step{ID: "keeper-service", Title: "Set up the key keeper service", Do: p.keeperService},
+			Step{ID: "reader-pin", Title: "Record the AI reader for the key keeper", Do: p.readerPin},
 		)
 	}
 	if p.Opts.Blackbox != nil {

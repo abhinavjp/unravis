@@ -262,6 +262,43 @@ func (t *Txn) SetString(root Root, key, name, value string) error {
 	return t.sys.Reg.SetString(root, key, name, value)
 }
 
+// oldRegValue fills u with the value that is there now, whatever its type, so the undo can put it back.
+func (t *Txn) oldRegValue(u *Undo) {
+	if old, err := t.sys.Reg.GetString(u.Root, u.Key, u.Name); err == nil {
+		u.Old = &old
+	} else if old, err := t.sys.Reg.GetDWORD(u.Root, u.Key, u.Name); err == nil {
+		u.OldDWORD = &old
+	} else if old, err := t.sys.Reg.GetStrings(u.Root, u.Key, u.Name); err == nil {
+		u.OldMulti = &old
+	}
+}
+
+// SetStrings sets a REG_MULTI_SZ value, journalling the old one.
+func (t *Txn) SetStrings(root Root, key, name string, value []string) error {
+	u := Undo{Kind: UndoRegValue, Root: root, Key: key, Name: name, Note: fmt.Sprintf("registry value set: restore %s\\%s\\%s", root, key, name)}
+	t.oldRegValue(&u)
+	if err := t.record(u); err != nil {
+		return err
+	}
+	return t.sys.Reg.SetStrings(root, key, name, value)
+}
+
+// DeleteValue removes a registry value, journalling the old one so a rollback puts it back. A value that is not there is not an error.
+func (t *Txn) DeleteValue(root Root, key, name string) error {
+	u := Undo{Kind: UndoRegValue, Root: root, Key: key, Name: name, Note: fmt.Sprintf("registry value removed: restore %s\\%s\\%s", root, key, name)}
+	t.oldRegValue(&u)
+	if u.Old == nil && u.OldDWORD == nil && u.OldMulti == nil {
+		return nil
+	}
+	if err := t.record(u); err != nil {
+		return err
+	}
+	if err := t.sys.Reg.DeleteValue(root, key, name); err != nil && !errors.Is(err, ErrNotFound) {
+		return err
+	}
+	return nil
+}
+
 // SetDWORD sets a REG_DWORD value, journalling the old one.
 func (t *Txn) SetDWORD(root Root, key, name string, value uint32) error {
 	u := Undo{Kind: UndoRegValue, Root: root, Key: key, Name: name, Note: fmt.Sprintf("registry value set: restore %s\\%s\\%s", root, key, name)}
