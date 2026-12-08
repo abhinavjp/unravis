@@ -21,6 +21,12 @@ Too many rights
 SQL denied
 SQL absent
 SQL off
+Case, both windows
+Comparison missing
+Window gap
+Window too long
+No case
+Changed from case
 Light theme
 Unravis
 Blackbox
@@ -34,40 +40,66 @@ Refresh
 
 Recording. Newest reading 12 seconds ago.
 
-As of 6 Dec 2026 14:02 UTC · 24 hours
+Window
+As of 6 Dec 14:02 UTC
 
-Data	Status	First reading (24 h)	Newest reading	Gaps
+No case is open, so this shows the last 24 hours.
+
+Investigation window 5 Dec 14:02 → 6 Dec 14:02 UTC · 1 d
+
+Change
+
+Comparison period None
+
+Add a comparison period
+Last 24 hours
+
+Right now = the last reading.
+
+Data	Right now	Investigation window
 Host numbers
 Processor, memory, disk
 	
 ✓
-Recording	05-Dec14:02:00	14:01:48	0
+Recording	
+✓
+Recorded
 Programs running	
 ✓
-Recording	05-Dec14:02:00	14:01:45	0
+Recording	
+✓
+Recorded
 Windows events	
 ○
-Quiet
-Few events. Usually fine.
-	05-Dec14:02:00	13:52:00	0
+Quiet	
+✓
+Recorded
 SQL Server	
 ✓
-Recording	05-Dec14:02:00	14:01:39	0
+Recording	
+✓
+Recorded
 IIS request logs
-Web server request log
+Web request log
 	
 ✓
-Recording	05-Dec14:02:00	14:01:36	0
+Recording	
+✓
+Recorded
 Waiting requests per pool
-Queued web requests
+Queued requests
 	
 ✓
-Recording	05-Dec14:02:00	14:01:33	0
+Recording	
+✓
+Recorded
 Windows services	
 ✓
-Recording	05-Dec14:02:00	14:01:30	0
+Recording	
+✓
+Recorded
 
-Kept 30 days. Oldest: 6 Nov 2026 14:02 UTC.
+Kept 30 days. Records go back to 6 Nov 14:02 UTC.
 
-For the team (not part of the product)
+For the team
 Close

@@ -4,6 +4,10 @@
   Recommended and still open: BL-1005 D-1 A (quiet events), D-2 A (seven rows), D-3 A (24-hour first).
   Data shapes: unravis blackbox coverage --host web -o json and unravis blackbox coverage -o json.
   The snapshots are modelled from the live-check notes. See the coverage snapshot comment for provenance.
+  Window section (8 Dec 2026, owner decision, wizard round 5): Coverage has its own date and time picker, separate from
+  the investigation, and shows an Investigation window and a Comparison period. When a case is open, both start from
+  the case's windows. With no case the window starts as the last 24 hours. Changes here change only this screen.
+  The backend needs from, to, compareFrom and compareTo (not built).
 -->
 <html lang="en" data-theme="dark">
 <head>
@@ -121,10 +125,49 @@ td time { white-space: nowrap; }
 .gaps-btn { text-decoration: underline; text-underline-offset: 2px; }
 .sql-detail-row td { background: var(--surface-2); font-size: 13px; color: var(--text-2); padding-top: var(--space-2); padding-bottom: var(--space-2); }
 .gaps-panel { display: grid; gap: var(--space-2); padding: var(--space-3); background: var(--surface-2); border: 1px solid var(--line); }
-.gaps-panel ul { margin: 0; padding-left: 18px; font-size: 13px; }
+.gaps-panel ul { margin: 0; padding-left: 18px; font-size: 13px; max-height: 190px; overflow-y: auto; }
+.cell-gaps { color: var(--warn); display: inline-flex; gap: 5px; align-items: center; text-align: left; }
+.th-help { margin-left: 4px; min-width: 22px; min-height: 22px; padding: 0 6px; border-radius: 50%; font-size: 11px; }
+.banner-try { margin-top: var(--space-2); width: fit-content; }
 .status-note { font-size: 13px; color: var(--tone-ok); font-weight: 600; }
 .parity { font-size: 12px; overflow-wrap: anywhere; }
+.window-strip { display: grid; gap: var(--space-3); min-width: 0; }
+.window-top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.window-label { font-weight: 600; }
+.window-source { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.window-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.case-note { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); padding: var(--space-3); background: var(--surface); border: 1px solid var(--control-line); border-left: 4px solid var(--accent); }
+.window-lines { display: grid; gap: var(--space-3); padding: var(--space-3); background: var(--surface-2); border: 1px solid var(--line); min-width: 0; }
+.window-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.win-label { font-weight: 600; margin-right: var(--space-1); }
+.window-problem { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); color: var(--warn); font-weight: 600; }
+.window-dialog { display: grid; gap: var(--space-3); padding: var(--space-4); max-width: 760px; background: var(--surface); border: 1px solid var(--control-line); border-left: 4px solid var(--accent); }
+.window-dialog h2 { font-size: 15px; }
+.picker { display: grid; grid-template-columns: auto auto minmax(220px, 1fr); gap: var(--space-4); align-items: start; }
+.picker-col { display: grid; gap: var(--space-2); min-width: 0; align-content: start; }
+.picker-head { font-size: 13px; }
+.qr-list { display: grid; gap: 2px; }
+.qr-btn { text-align: left; min-height: 32px; padding: 2px 8px; border: 1px solid var(--control-line); border-radius: var(--radius-sm); background: transparent; font-size: 13px; font-weight: 600; }
+.qr-btn:hover:not(:disabled) { border-color: var(--accent); }
+.cal-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.cal-nav { min-width: 32px; padding: 2px 8px; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, 32px); gap: 2px; text-align: center; font-size: 12px; color: var(--text-2); }
+.cal-grid > span { line-height: 28px; }
+.cal-day { width: 32px; height: 32px; padding: 0; border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent; font: 13px var(--mono); }
+.cal-day:hover { border-color: var(--accent); }
+.cal-day[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.cal-day.in-range { background: var(--surface-2); border-color: var(--line); }
+.field { display: grid; gap: 4px; font-size: 13px; color: var(--text-2); }
+.time-row { display: flex; align-items: center; gap: 4px; }
+.time-row input, .time-row select { min-height: 40px; min-width: 0; padding: 4px 6px; border: 1px solid var(--control-line); border-radius: var(--radius-sm); background: var(--bg); color: var(--text); font: 14px var(--mono); }
+.time-row input { width: 112px; }
+.time-row input[aria-invalid="true"] { border-color: var(--bad); }
+.window-error { color: var(--bad); font-weight: 700; font-size: 14px; }
+.window-honesty { margin-left: auto; max-width: 56%; }
 @media (max-width: 620px) {
+  .picker { grid-template-columns: 1fr; }
+  .window-dialog { max-width: none; }
+  .window-honesty { max-width: none; margin-left: 0; }
   main { padding: var(--space-3) var(--space-2); }
   .panel-body, .panel-head, .panel-foot { padding: var(--space-3); }
   .panel-body { gap: var(--space-3); }
@@ -132,6 +175,7 @@ td time { white-space: nowrap; }
   .headline p { font-size: 16px; }
   th, td { padding: 7px 4px; font-size: 12px; }
   td time, td.number { font-size: 11px; }
+  td time { white-space: normal; }
   .coverage-date { display: block; margin: 0; }
   .chip { padding: 2px 4px; font-size: 11px; }
   .preview-bar label { font-size: 12px; }
@@ -167,6 +211,12 @@ td time { white-space: nowrap; }
         <option value="denied">SQL denied</option>
         <option value="not-installed">SQL absent</option>
         <option value="not-recording">SQL off</option>
+        <option value="investigation">Case, both windows</option>
+        <option value="ref-missing">Comparison missing</option>
+        <option value="window-gap">Window gap</option>
+        <option value="window-long">Window too long</option>
+        <option value="no-case">No case</option>
+        <option value="case-changed">Changed from case</option>
       </select>
     </label>
     <button type="button" id="theme">Light theme</button>
@@ -229,27 +279,33 @@ td time { white-space: nowrap; }
     <div class="panel-body">
       <div id="coverage-headline" aria-live="polite">
         <section data-state="fresh" class="headline good"><span class="mark" aria-hidden="true">✓</span><p>Recording. Newest reading 12 seconds ago.</p></section>
-        <section data-state="stopped" class="headline idle" hidden><span class="mark" aria-hidden="true">■</span><div class="headline-text"><p>Stopped. Last reading 14 minutes ago, Nov 28 13:48 UTC.</p><p class="hint">The recorder is not running on this computer. Start the Unravis Blackbox service on that computer, then press Refresh.</p></div></section>
+        <section data-state="stopped" class="headline idle" hidden><span class="mark" aria-hidden="true">■</span><div class="headline-text"><p>Stopped. Last reading 14 minutes ago, 28 Nov 13:48 UTC.</p><p class="hint">The recorder is not running on this computer. Start the Unravis Blackbox service on that computer, then press Refresh.</p></div></section>
         <section data-state="behind" class="headline warn" hidden><span class="mark" aria-hidden="true">▲</span><div class="headline-text"><p>SQL is 22 minutes behind the rest.</p><p class="hint">It usually catches up. If it stays behind, press Refresh in a few minutes.</p></div></section>
         <section data-state="unreadable" class="headline bad" hidden><span class="mark" aria-hidden="true">×</span><p>SQL login needs permission.</p></section>
-        <section data-state="copy" class="headline idle" hidden><span class="mark" aria-hidden="true">◈</span><div class="headline-text"><p>Saved copy. Last pulled 09:10 UTC.</p><p class="hint">This is an older copy. Copy again to refresh it.</p></div></section>
-        <section data-state="copy-stopped" class="headline idle" hidden><span class="mark" aria-hidden="true">&#9632;</span><div class="headline-text"><p>Saved copy. Last pulled 09:10 UTC. The recorder had stopped.</p><p class="hint">The recorder had stopped. This is an older copy. Copy again to refresh it.</p></div></section>
-        <section data-state="clock" class="headline warn" hidden><span class="mark" aria-hidden="true">▲</span><div class="headline-text"><p>This PC’s clock looks wrong.</p><p class="hint" id="clock-next-step">Do not trust the times below. Check the date and time on this PC and on the computer called This PC. The times shown come from the recorder.</p></div></section>
+        <section data-state="copy" class="headline idle" hidden><span class="mark" aria-hidden="true">◈</span><div class="headline-text"><p>Saved copy. Last pulled 6 Dec 09:10 UTC.</p><p class="hint">This is an older copy. Copy the recording again on that computer to refresh it.</p></div></section>
+        <section data-state="copy-stopped" class="headline idle" hidden><span class="mark" aria-hidden="true">&#9632;</span><div class="headline-text"><p>Saved copy. Last pulled 6 Dec 09:10 UTC. The recorder had stopped.</p><p class="hint">This is an older copy. Copy the recording again on that computer to refresh it.</p></div></section>
+        <section data-state="clock" class="headline warn" hidden><span class="mark" aria-hidden="true">▲</span><div class="headline-text"><p id="clock-title">The clock on the computer called <span data-host-name>web</span> looks wrong. Do not trust the times below.</p><p class="hint" id="clock-next-step">Check the date and time on that computer.</p></div></section>
         <section data-state="remote" class="headline warn" hidden><span class="mark" aria-hidden="true">?</span><div class="headline-text"><p>Recording, but the recorder cannot say why SQL is off.</p><p class="hint">This may be a fault. Run the command below to check why SQL is off.</p></div></section>
         <section data-state="never" class="headline idle" hidden><span class="mark" aria-hidden="true">○</span><div class="headline-text"><p>This Blackbox has not recorded anything yet.</p><p class="hint">Start the Unravis Blackbox service on the computer, then press Refresh.</p></div></section>
-        <section data-state="error" class="headline bad" hidden><span class="mark" aria-hidden="true">×</span><p>Unravis could not read the recording from that computer.</p></section>
+        <section data-state="error" class="headline bad" hidden><span class="mark" aria-hidden="true">×</span><div class="headline-text"><p>Unravis could not read the recording from that computer.</p><button type="button" class="btn btn-sm primary banner-try" id="try-error">Try again</button></div></section>
         <section data-state="loading" class="headline idle" hidden><span class="mark" aria-hidden="true">◷</span><p id="loading-text">Reading the recording...</p></section>
         <section data-state="empty" class="headline idle" hidden><span class="mark" aria-hidden="true">○</span><div class="headline-text"><p>No Blackbox is saved yet.</p><p class="hint">Press Add a Blackbox below to set one up.</p></div></section>
         <section data-state="long" class="headline good" hidden><span class="mark" aria-hidden="true">✓</span><p>Recording. Newest reading 12 seconds ago.</p></section>
-        <section data-state="partial" class="headline warn" hidden><span class="mark" aria-hidden="true">▲</span><div class="headline-text"><p>The read was cut short. Some readings may be missing.</p><p class="hint">Press Try again.</p></div></section>
-        <section data-state="rate" class="headline warn" hidden><span class="mark" aria-hidden="true">◷</span><p>Unravis asked too often; wait a minute.</p></section>
+        <section data-state="partial" class="headline warn" hidden><span class="mark" aria-hidden="true">▲</span><div class="headline-text"><p>The read was cut short. Some readings may be missing.</p><p class="hint">Press Try again to read the recording once more.</p><button type="button" class="btn btn-sm primary banner-try" id="try-partial">Try again</button></div></section>
+        <section data-state="rate" class="headline warn" hidden><span class="mark" aria-hidden="true">◷</span><p>Unravis asked too often; wait a few seconds.</p></section>
         <section data-state="gaps" class="headline warn" hidden><span class="mark" aria-hidden="true">▲</span><div class="headline-text"><p>17 gaps on 2 December. Each lasted 45–48 seconds.</p><p class="hint">Nothing to do. The gaps are already counted; open the number to see when.</p></div></section>
         <section data-state="gaps-earlier" class="headline warn" hidden><span class="mark" aria-hidden="true">▲</span><div class="headline-text"><p>7 gaps on 30 November.</p><p class="hint">Nothing to do. The gaps are already counted; open the number to see when.</p></div></section>
         <section data-state="login" class="headline bad" hidden><span class="mark" aria-hidden="true">×</span><p>SQL sign-in failed.</p></section>
         <section data-state="rights" class="headline bad" hidden><span class="mark" aria-hidden="true">×</span><p>SQL login has too many rights.</p></section>
         <section data-state="denied" class="headline bad" hidden><span class="mark" aria-hidden="true">×</span><p>SQL server refused the recorder.</p></section>
-        <section data-state="not-installed" class="headline good" hidden><span class="mark" aria-hidden="true">✓</span><p>Recording. SQL Server is not installed on this computer (nothing to fix).</p></section>
+        <section data-state="not-installed" class="headline good" hidden><span class="mark" aria-hidden="true">✓</span><p>Recording. SQL Server is not installed on the computer called <span data-host-name>web</span> (nothing to fix).</p></section>
         <section data-state="not-recording" class="headline warn" hidden><span class="mark" aria-hidden="true">▲</span><div class="headline-text"><p>Recording, with one problem: SQL is not recorded.</p><p class="hint">This is a fault if this computer should run SQL Server. Turn SQL Server on, or check its settings.</p></div></section>
+        <section data-state="investigation" class="headline good" hidden><span class="mark" aria-hidden="true">✓</span><p>Recording. Newest reading 12 seconds ago.</p></section>
+        <section data-state="ref-missing" class="headline good" hidden><span class="mark" aria-hidden="true">✓</span><p>Recording. Newest reading 12 seconds ago.</p></section>
+        <section data-state="window-gap" class="headline good" hidden><span class="mark" aria-hidden="true">✓</span><p>Recording. Newest reading 12 seconds ago.</p></section>
+        <section data-state="window-long" class="headline good" hidden><span class="mark" aria-hidden="true">✓</span><p>Recording. Newest reading 12 seconds ago.</p></section>
+        <section data-state="no-case" class="headline good" hidden><span class="mark" aria-hidden="true">✓</span><p>Recording. Newest reading 12 seconds ago.</p></section>
+        <section data-state="case-changed" class="headline good" hidden><span class="mark" aria-hidden="true">✓</span><p>Recording. Newest reading 12 seconds ago.</p></section>
       </div>
       <div class="sql-box" id="sql-banner-box" hidden>
         <p id="sql-cmd-prompt">Type this on the computer called web, in a command prompt as an administrator. It only reads.</p>
@@ -261,33 +317,113 @@ td time { white-space: nowrap; }
         <p class="hint">It prints what the SQL login can and cannot do. Send the output to your database administrator.</p>
       </div>
       <div class="help hint" id="coverage-help-body" hidden>
-        <p>All times are UTC. Oldest reading is the first in the last 24 hours.</p>
+        <p>All times are UTC. The windows start from the case when one is open, otherwise from the last 24 hours.</p>
         <p>Quiet is not fine if other rows stopped or you expect events now.</p>
         <p>Behind compares a row with the newest host reading.</p>
-        <p>A gap is time with missing readings. Not recorded means no readings in 24 hours.</p>
+        <p>A gap is time with missing readings. Not recorded means no readings in the chosen window.</p>
+        <p>Changing a window here does not change the case.</p>
         <p>Records are removed oldest first. Refresh is manual.</p>
       </div>
       <p class="status-note" id="coverage-status-note" aria-live="polite" hidden></p>
-      <p class="hint" id="coverage-window"></p>
+      <section class="window-strip" id="window-strip" aria-label="Window">
+        <div class="window-top">
+          <span class="window-label" id="window-label">Window</span>
+          <span class="hint" id="coverage-window"></span>
+        </div>
+        <div class="window-source">
+          <p id="window-source-text"></p>
+          <a href="#case-investigation" id="open-case">Open the investigation</a>
+        </div>
+        <div class="case-note" id="case-note" role="status" hidden>
+          <p>This opens the case's Investigation timeline (not built in this prototype)</p>
+          <button type="button" class="btn btn-sm" id="case-note-close">Close</button>
+        </div>
+        <div class="window-lines" id="window-lines">
+          <div class="window-line">
+            <p><span class="win-label">Investigation window</span> <span class="number" id="win-incident-text"></span></p>
+            <button type="button" class="btn btn-sm" id="win-incident-change" aria-label="Change investigation window">Change</button>
+          </div>
+          <div class="window-line">
+            <p><span class="win-label">Comparison period</span> <span class="number" id="win-reference-text"></span></p>
+            <button type="button" class="btn btn-sm" id="win-reference-change" aria-label="Change comparison period">Change</button>
+            <button type="button" class="btn btn-sm" id="win-reference-remove" aria-label="Remove comparison period">Remove</button>
+            <button type="button" class="btn btn-sm" id="win-reference-add">Add a comparison period</button>
+          </div>
+          <div class="window-problem" id="win-ref-problem" hidden>
+            <span id="win-ref-problem-text"></span>
+            <button type="button" class="btn btn-sm" id="win-ref-fix">Change comparison period</button>
+          </div>
+          <div class="window-actions">
+            <button type="button" class="btn btn-sm" id="win-last24">Last 24 hours</button>
+            <button type="button" class="btn btn-sm" id="win-reset">Use the case's windows again</button>
+            <span class="hint" id="win-changed-hint" hidden>You changed them here. The case keeps its own windows.</span>
+          </div>
+          <p class="hint" id="window-hint">Right now = the last reading.</p>
+        </div>
+        <form class="window-dialog" id="window-dialog" role="dialog" aria-labelledby="window-dialog-title" novalidate hidden>
+          <h2 id="window-dialog-title">Change window</h2>
+          <div class="picker">
+            <div class="picker-col" role="group" aria-label="Quick ranges">
+              <strong class="picker-head">Quick ranges</strong>
+              <div class="qr-list" id="win-quick"></div>
+            </div>
+            <div class="picker-col" role="group" aria-label="Calendar">
+              <div class="cal-head">
+                <button type="button" class="btn btn-sm cal-nav" id="cal-prev" aria-label="Previous month">‹</button>
+                <strong id="cal-title" aria-live="polite"></strong>
+                <button type="button" class="btn btn-sm cal-nav" id="cal-next" aria-label="Next month">›</button>
+              </div>
+              <div class="cal-grid" id="cal-grid"></div>
+              <p class="hint">Click the start day, then the end day.</p>
+            </div>
+            <div class="picker-col" role="group" aria-label="Times in UTC">
+              <strong class="picker-head">Times · UTC</strong>
+              <div class="field"><span id="win-start-label">Start</span>
+                <div class="time-row">
+                  <input type="text" id="win-start-date" inputmode="numeric" autocomplete="off" placeholder="2026-12-06" aria-labelledby="win-start-label">
+                  <select id="win-start-h" aria-label="Start hour"></select><span aria-hidden="true">:</span><select id="win-start-m" aria-label="Start minute"></select>
+                </div>
+              </div>
+              <div class="field"><span id="win-end-label">End (not included)</span>
+                <div class="time-row">
+                  <input type="text" id="win-end-date" inputmode="numeric" autocomplete="off" placeholder="2026-12-06" aria-labelledby="win-end-label">
+                  <select id="win-end-h" aria-label="End hour"></select><span aria-hidden="true">:</span><select id="win-end-m" aria-label="End minute"></select>
+                </div>
+              </div>
+              <p class="hint" id="win-summary" aria-live="polite"></p>
+              <p class="window-error" id="win-error" role="alert" hidden><span aria-hidden="true">×</span> <span id="win-error-text"></span></p>
+              <div class="actions">
+                <button type="button" class="btn" id="win-cancel">Cancel</button>
+                <button type="submit" class="btn primary" id="win-apply">Apply</button>
+              </div>
+            </div>
+          </div>
+        </form>
+      </section>
       <div class="table-box" id="coverage-table-box">
         <table id="coverage-table" tabindex="0" aria-label="Recording by data type" aria-describedby="coverage-window">
-          <colgroup><col style="width:24%"><col style="width:24%"><col style="width:23%"><col style="width:18%"><col style="width:11%"></colgroup>
-          <thead><tr><th scope="col">Data</th><th scope="col">Status</th><th scope="col">First reading (24 h)</th><th scope="col">Newest reading</th><th scope="col">Gaps</th></tr></thead>
+          <colgroup id="coverage-cols"><col style="width:24%"><col style="width:24%"><col style="width:23%"><col style="width:18%"><col style="width:11%"></colgroup>
+          <thead><tr id="coverage-head-row"><th scope="col">Data</th><th scope="col">Status</th><th scope="col" title="First reading we hold, within the last 24 hours">First reading</th><th scope="col">Newest reading</th><th scope="col">Gaps</th></tr></thead>
           <tbody id="coverage-rows"></tbody>
         </table>
       </div>
+      <p class="hint window-honesty" id="window-honesty" hidden>Not recorded means no readings in that window.</p>
+      <p class="hint window-honesty" id="ref-help" hidden>It may not have been healthy.</p>
       <div class="gaps-panel" id="gaps-list" hidden>
         <div class="actions">
-          <strong id="gaps-list-title">Example gaps</strong>
+          <strong id="gaps-list-title">Gaps</strong>
           <button type="button" class="btn btn-sm" id="gaps-list-close">Close list</button>
         </div>
-        <ul id="gaps-list-items"></ul>
+        <ul id="gaps-list-items" tabindex="0" aria-label="List of gaps"></ul>
       </div>
       <div class="busy-bars" id="coverage-skeleton" aria-hidden="true" hidden><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
       <div class="facts hint" id="coverage-facts">
         <p id="retention"></p>
         <details id="team-notes">
-          <summary>For the team (not part of the product)</summary>
+          <summary>For the team</summary>
+          <p class="parity">Not part of the product.</p>
+          <p class="parity" id="window-case-rule">My reading of the owner's case note: when Coverage is opened from a case that has an investigation, both windows start as that case's windows with a link back; you can still change them here. Correct me if that is wrong.</p>
+          <p class="parity" id="window-team-note">Window: the screen's own date and time picker, separate from the investigation. The case's investigation window and comparison period are only the starting point. Backend: coverage needs from, to, compareFrom and compareTo (not built). The case link needs the case id (web only). Example numbers; only the 6 Dec Windows events case is real.</p>
           <p class="parity" id="parity-line">CLI <code>unravis blackbox coverage --host web</code> · MCP <code>blackbox_get_coverage</code> · Code mode <code>unravis.blackbox_get_coverage</code></p>
         </details>
       </div>
@@ -312,8 +448,8 @@ const typeNames = {
 };
 const typeHints = {
   host_metrics: 'Processor, memory, disk',
-  iis_log: 'Web server request log',
-  queue: 'Queued web requests'
+  iis_log: 'Web request log',
+  queue: 'Queued requests'
 };
 const coverageChips = {
   recording: ['Recording', '✓', 'good'], quiet: ['Quiet', '○', 'idle'],
@@ -348,26 +484,31 @@ const sqlRowDetails = {
   'denied': 'SQL Server refused the connection for another reason. Run the command above and send the output to your database administrator.',
   'not-reported': 'This older recorder does not send the SQL error. Run the command above on that computer to see why SQL is off.'
 };
+/* First reading we hold per kind, seconds after the start of the 24-hour window (sparse kinds start later). */
+const firstOffsets = { host_metrics: 8, processes: 71, events: 549, sql: 140, iis_log: 310, queue: 95, services: 245 };
 const shift = (utc, seconds) => new Date(Date.parse(utc) + seconds * 1000).toISOString();
 const demoRead = '2026-12-06T14:02:00.000Z';
 
 function modelCoverage({
   name = 'web', now = demoRead, hostAge = 12, gaps = 0, verdict = 'ready', code,
   keepDays = 30, maxGB = 5, limitedBy = 'age', copy, clockAhead = false,
-  truncated = false, never = false, missing = [], sqlBehind = 0
+  truncated = false, never = false, missing = [], sqlBehind = 0, holes = {}, startedAt
 } = {}) {
+  if (startedAt) limitedBy = 'recording-started';
   const readThrough = copy?.pulledThrough ?? now;
   const windowStart = shift(readThrough, -86400);
   const newest = never ? null : shift(readThrough, -hostAge);
   const stopped = hostAge > 300;
   const ageAt = copy?.pulledThrough ?? now;
   const effectiveMissing = verdict === 'ready' ? missing : [...missing, 'sql'];
-  const retainedFrom = newest ? shift(readThrough, -keepDays * 86400 + (limitedBy === 'age' ? 0 : 86400)) : null;
+  const retainedFrom = !newest ? null : startedAt
+    ?? shift(readThrough, -keepDays * 86400 + (limitedBy === 'age' ? 0 : 86400));
   const dataTypes = Object.keys(typeNames).map((type, index) => {
     const recorded = !never && !effectiveMissing.includes(type);
     const hostOffset = type === 'events' ? Math.max(0, 600 - hostAge)
       : type === 'sql' && sqlBehind ? sqlBehind : index * 3;
-    const first = recorded ? windowStart : null;
+    const firstBase = startedAt && startedAt > windowStart ? startedAt : windowStart;
+    const first = recorded ? shift(firstBase, firstOffsets[type] ?? 0) : null;
     const last = recorded ? shift(newest, -hostOffset) : null;
     const lagSeconds = recorded ? Math.max(0, (Date.parse(ageAt) - Date.parse(last)) / 1000) : null;
     let status = 'recording';
@@ -383,17 +524,21 @@ function modelCoverage({
     else if (type !== 'events' && hostOffset > 300) status = 'behind';
     const say = {
       recording: 'This kind is recording.',
-      unreliable: 'This PC’s clock looks wrong.',
-      quiet: recorded ? 'Windows events are quiet.' : 'No Windows events were read. There may have been none, or they may have been missed.',
+      unreliable: 'The clock on that computer looks wrong.',
+      quiet: recorded ? 'Windows events are quiet. Few events is usually fine.' : 'No Windows events were read. There may have been none, or they may have been missed.',
       stopped: 'The Blackbox stopped recording.',
       behind: 'Behind by ' + duration(hostOffset) + '.',
       'not-recorded': 'This kind has no readings in the last 24 hours.',
       'not-allowed': 'The recorder cannot read SQL Server.',
       'cannot-tell': truncated ? 'The read was cut short.' : 'The recorder cannot say why SQL is off.'
     }[status];
+    const typeHoles = holes[type] ?? [];
     return {
-      type, recorded, first, last, lagSeconds, gaps: type === 'host_metrics' ? gaps : 0,
-      stale: !['recording', 'quiet'].includes(status), status, say,
+      type, recorded, first, last, lagSeconds,
+      gaps: typeHoles.length,
+      since: recorded ? retainedFrom : null, coveredTo: recorded ? (type === 'events' ? newest : last) : null,
+      holes: typeHoles,
+      stale:!['recording', 'quiet'].includes(status), status, say,
       ...(status === 'behind' ? { behindHostSeconds: hostOffset } : {})
     };
   });
@@ -412,7 +557,7 @@ function modelCoverage({
       name, state: never ? 'off' : stopped ? 'stopped' : 'recording', detailed: true,
       truncated, windowStart, windowEnd: readThrough, bucketSeconds: 600,
       retainedFrom, newest, lagSeconds: newest ? Math.max(0, (Date.parse(ageAt) - Date.parse(newest)) / 1000) : null,
-      gaps, gapsScope: 'window', stale: stopped || never, dataTypes, sql, retention,
+      gaps: Object.values(holes).flat().length || gaps, gapsScope: 'window', stale: stopped || never, dataTypes, sql, retention,
       ...(copy ? { copy } : {}), ...(clockAhead ? { clockAhead } : {})
     }],
     note: 'Example data derived from the 6 December 2026 live-check note and modelled fields. Replace with an owner-PC export before treating it as a live fixture.'
@@ -430,6 +575,13 @@ function modelCoverage({
   The note reports remote SQL not-reported/not-recording; other SQL cases and retention reasons
   are scenarios modelled on the closed words in the spec and existing coverage response.
 */
+/* Recording gaps: start times on one day, each 45 to 48 seconds long (the 2 December live-check note). */
+function gapHoles(day, starts) {
+  return starts.map((hms, i) => {
+    const a = Date.parse(day + 'T' + hms + 'Z');
+    return [new Date(a).toISOString(), new Date(a + (45 + (i % 4)) * 1000).toISOString()];
+  });
+}
 const SNAPSHOT = {
   fresh: modelCoverage(),
   stopped: modelCoverage({ name: 'This PC', now: '2026-11-28T14:02:00.000Z', hostAge: 840, verdict: 'not-recording' }),
@@ -437,18 +589,28 @@ const SNAPSHOT = {
   unreadable: modelCoverage({ name: 'This PC', verdict: 'needs-grant', code: 'permission', limitedBy: 'unknown' }),
   copy: modelCoverage({ now: '2026-12-06T15:10:00.000Z', hostAge: 120, copy: { pulledThrough: '2026-12-06T09:10:00.000Z' }, limitedBy: 'recording-started' }),
   'copy-stopped': modelCoverage({ now: '2026-12-06T15:10:00.000Z', hostAge: 1200, copy: { pulledThrough: '2026-12-06T09:10:00.000Z' } }),
-  clock: modelCoverage({ name: 'This PC', hostAge: 12, clockAhead: true }),
+  clock: modelCoverage({ name: 'web', hostAge: 12, clockAhead: true }),
   remote: modelCoverage({ verdict: 'not-reported', missing: ['services'] }),
   never: modelCoverage({ name: 'This PC', never: true, verdict: 'not-recording', limitedBy: 'unknown' }),
   long: modelCoverage(),
   partial: modelCoverage({ truncated: true, missing: ['iis_log', 'queue', 'services'] }),
-  gaps: modelCoverage({ now: '2026-12-02T23:59:00.000Z', gaps: 17 }),
-  'gaps-earlier': modelCoverage({ now: '2026-11-30T23:59:00.000Z', gaps: 7 }),
+  gaps: modelCoverage({ now: '2026-12-02T23:59:00.000Z', holes: { host_metrics: gapHoles('2026-12-02', [
+    '00:14:10', '00:47:35', '01:12:02', '01:41:50', '02:03:20', '02:09:41', '02:16:08', '02:24:55', '03:38:12',
+    '05:02:44', '07:21:09', '09:55:30', '12:08:17', '14:33:51', '17:19:26', '20:44:03', '23:12:38']) } }),
+  'gaps-earlier': modelCoverage({ now: '2026-11-30T23:59:00.000Z', holes: { host_metrics: gapHoles('2026-11-30', [
+    '01:05:12', '02:12:40', '02:21:03', '06:47:30', '11:30:18', '16:09:44', '21:58:09']) } }),
   login: modelCoverage({ name: 'This PC', verdict: 'login-failed', code: 'login-failed' }),
   rights: modelCoverage({ name: 'This PC', verdict: 'too-many-rights', code: 'too-many-rights' }),
   denied: modelCoverage({ name: 'This PC', verdict: 'denied' }),
-  'not-installed': modelCoverage({ name: 'This PC', verdict: 'not-installed' }),
-  'not-recording': modelCoverage({ name: 'This PC', verdict: 'not-recording' })
+  'not-installed': modelCoverage({ name: 'web', verdict: 'not-installed' }),
+  'not-recording': modelCoverage({ name: 'This PC', verdict: 'not-recording' }),
+  /* Window states (8 Dec 2026): example data only. A case's windows are 02:00 to 02:30 UTC on the read day and the day before. */
+  investigation: modelCoverage({ holes: { iis_log: [['2026-12-06T02:09:00.000Z', '2026-12-06T02:18:00.000Z']] } }),
+  'ref-missing': modelCoverage({ startedAt: '2026-12-05T18:00:00.000Z' }),
+  'window-gap': modelCoverage({ holes: { host_metrics: [['2026-12-06T02:11:00.000Z', '2026-12-06T02:18:00.000Z']] } }),
+  'window-long': modelCoverage(),
+  'no-case': modelCoverage(),
+  'case-changed': modelCoverage()
 };
 
 function duration(seconds) {
@@ -478,26 +640,17 @@ function cell(row, value, heading = false) {
   return node;
 }
 
-function timeCell(row, utc, boundary, age, say) {
-  if (!utc) return cell(row, '—');
-  const time = document.createElement('time');
-  time.dateTime = utc;
-  time.textContent = utc.slice(11, 19);
-  const date = utc.slice(0, 10);
-  const full = date + ' ' + time.textContent + ' UTC';
-  time.title = full + (age == null ? '' : ' · ' + duration(age) + ' old') + (say ? ' · ' + say : '');
-  time.setAttribute('aria-label', time.title);
-  const item = cell(row, time);
-  if (boundary && date !== boundary) {
-    const day = document.createElement('span');
-    day.className = 'coverage-date hint';
-    day.textContent = date.slice(8) + '-' + monthNames[Number(date.slice(5, 7)) - 1];
-    item.prepend(day);
-  }
-  return item;
-}
-
 const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const pad2 = (n) => String(n).padStart(2, '0');
+let stampYear = 2026; /* the year of "As of": a year is shown only when a time is in another year */
+let stampDay = '2026-12-06'; /* the day of "As of" */
+/* The one date style: 6 Dec 14:02 UTC */
+function fmtStamp(ms) {
+  const d = new Date(ms);
+  const year = d.getUTCFullYear();
+  return d.getUTCDate() + ' ' + monthNames[d.getUTCMonth()] + (year === stampYear ? '' : ' ' + year)
+    + ' ' + pad2(d.getUTCHours()) + ':' + pad2(d.getUTCMinutes()) + ' UTC';
+}
 function retentionText(retention) {
   const reasons = {
     age: '',
@@ -505,16 +658,15 @@ function retentionText(retention) {
     'recording-started': ' Recording began inside the keep window.',
     unknown: ' The recorder does not say what limited it.'
   };
-  if (!retention.earliest) return 'Records are kept for ' + retention.keepDays + ' days. No oldest reading yet.';
-  const date = new Date(retention.earliest);
-  const first = date.getUTCDate() + ' ' + monthNames[date.getUTCMonth()] + ' ' + date.getUTCFullYear()
-    + ' ' + retention.earliest.slice(11, 16) + ' UTC.';
-  return 'Kept ' + retention.keepDays + ' days. Oldest: ' + first + reasons[retention.limitedBy];
+  if (!retention.earliest) return 'Records are kept for ' + retention.keepDays + ' days. Nothing is recorded yet.';
+  return 'Kept ' + retention.keepDays + ' days. Records go back to ' + fmtStamp(Date.parse(retention.earliest)) + '.' + reasons[retention.limitedBy];
 }
 
 let coverageTimer;
 let loadingSlowTimer;
 let refreshOffsetSeconds = 0;
+let lastReadAt = Date.now(); /* when the page last read the recording; Refresh moves "As of" by the seconds since */
+const freshAfterRefresh = 3; /* the demo recorder's newest reading is this old right after a Refresh */
 let coverageReturn = { panel: 'blackbox', focus: 'open-status' };
 let statusReturn = 'open-status';
 let chartsReturn = { panel: 'blackbox', focus: 'blackbox-charts' };
@@ -527,9 +679,436 @@ function formatFullUtc(utc) {
   return d.getUTCDate() + ' ' + monthNames[d.getUTCMonth()] + ' ' + d.getUTCFullYear() + ' ' + utc.slice(11, 16) + ' UTC';
 }
 
-function drawCoverage(key, statusNote = '') {
+/* Window section. The window is this screen's own. A case, when one is open, only gives the starting windows. */
+const caseStates = ['investigation', 'ref-missing', 'window-gap', 'window-long', 'case-changed'];
+const CASE_NAME = 'Checkout slowdown, 17 October';
+const MAX_WINDOW_MS = 7 * 86400000;
+const windowError = 'Each window needs an end after its start, and no window may be longer than 7 days.';
+const windowChips = {
+  full: ['Recorded', '✓', 'good'], none: ['Not recorded', '—', 'idle']
+};
+const windowSets = {}; /* the windows now shown, per example state */
+let windowDialog = { which: null, opener: null, adding: false };
+let caseNoteOpen = false;
+
+const fmtWin = (ms) => new Date(ms).toISOString().slice(0, 16).replace('T', ' ');
+const fmtClock = (ms) => new Date(ms).toISOString().slice(11, 16);
+const fmtDay = (ms) => { const d = new Date(ms); return d.getUTCDate() + ' ' + monthNames[d.getUTCMonth()] + ' ' + d.getUTCFullYear(); };
+function fmtLength(ms) {
+  const min = Math.round(ms / 60000);
+  if (min < 60) return min + ' min';
+  if (min < 1440) return Number((min / 60).toFixed(1)) + ' h';
+  return Number((min / 1440).toFixed(1)) + ' d';
+}
+/* One date style: 6 Dec 02:00 → 02:30 UTC · 30 min */
+function fmtWinRange(win) {
+  const same = fmtWin(win.from).slice(0, 10) === fmtWin(win.to).slice(0, 10);
+  return fmtStamp(win.from).replace(' UTC', '') + ' → '
+    + (same ? fmtClock(win.to) : fmtStamp(win.to).replace(' UTC', '')) + ' UTC · ' + fmtLength(win.to - win.from);
+}
+function parseWindowTime(text) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})$/.exec(String(text).trim());
+  if (!m) return NaN;
+  const [y, mo, d, h, mi] = m.slice(1).map(Number);
+  const t = Date.UTC(y, mo - 1, d, h, mi);
+  const back = new Date(t);
+  const same = back.getUTCFullYear() === y && back.getUTCMonth() === mo - 1 && back.getUTCDate() === d
+    && back.getUTCHours() === h && back.getUTCMinutes() === mi;
+  return same ? t : NaN;
+}
+const isCaseState = (key) => caseStates.includes(key);
+function readDay(key) {
+  const snap = SNAPSHOT[key];
+  return Date.parse((snap.items[0].copy?.pulledThrough ?? snap.now).slice(0, 10) + 'T00:00:00Z');
+}
+/* The windows the case holds: 02:00 to 02:30 on the read day, and the same time the day before. */
+function caseWindows(key) {
+  const day = readDay(key);
+  return {
+    incident: { from: day + 2 * 3600000, to: day + 2.5 * 3600000 },
+    reference: { from: day - 22 * 3600000, to: day - 21.5 * 3600000 }
+  };
+}
+function lastDayWindow(key) {
+  const item = SNAPSHOT[key].items[0];
+  return { from: Date.parse(item.windowStart), to: Date.parse(item.windowEnd) };
+}
+function startWindows(key) {
+  if (key === 'case-changed') {
+    const day = readDay(key);
+    return { ...caseWindows(key), incident: { from: day + 1.75 * 3600000, to: day + 2.75 * 3600000 } };
+  }
+  if (isCaseState(key)) return caseWindows(key);
+  return { incident: lastDayWindow(key), reference: null };
+}
+function windowsFor(key) {
+  windowSets[key] ??= startWindows(key);
+  return windowSets[key];
+}
+const sameWin = (a, b) => (!a && !b) || Boolean(a && b && a.from === b.from && a.to === b.to);
+const sameWindows = (a, b) => sameWin(a.incident, b.incident) && sameWin(a.reference, b.reference);
+const changedFromCase = (key) => isCaseState(key) && !sameWindows(windowsFor(key), caseWindows(key));
+function recordedSegments(entry) {
+  if (!entry.recorded || !entry.since || !entry.coveredTo) return [];
+  let segs = [[Date.parse(entry.since), Date.parse(entry.coveredTo)]];
+  for (const [h0, h1] of entry.holes ?? []) {
+    const a = Date.parse(h0);
+    const b = Date.parse(h1);
+    segs = segs.flatMap(([s, e]) => (b <= s || a >= e) ? [[s, e]]
+      : [[s, Math.min(a, e)], [Math.max(b, s), e]].filter(([x, y]) => y > x));
+  }
+  return segs;
+}
+function windowCoverage(entry, win) {
+  const segs = recordedSegments(entry)
+    .map(([s, e]) => [Math.max(s, win.from), Math.min(e, win.to)]).filter(([s, e]) => e > s)
+    .sort((a, b) => a[0] - b[0]);
+  const totalMs = win.to - win.from;
+  const gotMs = segs.reduce((sum, [s, e]) => sum + (e - s), 0);
+  const missing = [];
+  let cursor = win.from;
+  for (const [s, e] of segs) {
+    if (s > cursor) missing.push([cursor, s]);
+    cursor = Math.max(cursor, e);
+  }
+  /* A window that ends at "now" is not short because the newest reading is a few seconds old. */
+  const tail = win.to - cursor;
+  const settling = segs.length > 0 && tail > 0 && tail <= 300000 && cursor >= Date.parse(entry.coveredTo);
+  if (cursor < win.to && !settling) missing.push([cursor, win.to]);
+  const got = gotMs + (settling ? tail : 0);
+  const kind = got >= totalMs ? 'full' : got <= 0 ? 'none' : 'partly';
+  return { kind, got: Math.round(got / 60000), total: Math.round(totalMs / 60000), missing };
+}
+function missingText(missing) {
+  if (missing.length > 2) return missing.length + ' stretches missing';
+  return 'Missing ' + missing.map(([a, b]) => {
+    const sameDay = new Date(a).toISOString().slice(0, 10) === new Date(b).toISOString().slice(0, 10);
+    return fmtStamp(a) + ' to ' + (sameDay ? fmtClock(b) + ' UTC' : fmtStamp(b));
+  }).join(', ');
+}
+/* One cell per window. It must agree with the banner and the Status column. */
+function windowCell(row, entry, win, which, ctx) {
+  const res = windowCoverage(entry, win);
+  const label = which === 'incident' ? 'investigation window' : 'comparison period';
+  if (entry.status === 'unreliable') {
+    const node = chip(coverageChips.unreliable);
+    node.title = 'The clock looks wrong, so these times cannot be trusted.';
+    return cell(row, node);
+  }
+  if (entry.status === 'cannot-tell' && res.kind !== 'full') {
+    const node = chip(coverageChips['cannot-tell']);
+    node.title = entry.say;
+    return cell(row, node);
+  }
+  if (res.kind === 'partly') {
+    ctx[which] = true;
+    const count = res.missing.length + (res.missing.length === 1 ? ' gap' : ' gaps');
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn-link gaps-btn cell-gaps';
+    const mark = document.createElement('span');
+    mark.setAttribute('aria-hidden', 'true');
+    mark.textContent = '▲';
+    btn.append(mark, 'Partly recorded (' + count + ') ›');
+    btn.title = 'Recorded for ' + res.got + ' of ' + res.total + ' minutes. ' + missingText(res.missing) + '.';
+    btn.setAttribute('aria-expanded', 'false');
+    btn.addEventListener('click', () => toggleGapList(btn, count + ' in the ' + label, res.missing));
+    const td = cell(row, btn);
+    if (res.missing.length <= 2) {
+      const note = document.createElement('span');
+      note.className = 'quiet-note';
+      note.textContent = missingText(res.missing);
+      td.append(note);
+    }
+    return td;
+  }
+  if (res.kind === 'none') ctx.none = true;
+  const node = chip(windowChips[res.kind]);
+  node.title = res.kind === 'full' ? 'Recorded for all ' + res.total + ' minutes.' : 'Nothing was recorded for this kind in this window.';
+  return cell(row, node);
+}
+function renderWindowStrip(item, win, key) {
+  const hasCase = isCaseState(key);
+  const changed = changedFromCase(key);
+  const ownWindows = !hasCase && !sameWindows(win, startWindows(key));
+  byId('window-source-text').textContent = hasCase
+    ? 'Taken from the case "' + CASE_NAME + '": its investigation window and comparison period.'
+    : ownWindows ? 'No case is open. These are the windows you chose.' : 'No case is open, so this shows the last 24 hours.';
+  byId('open-case').hidden = !hasCase;
+  byId('case-note').hidden = !(hasCase && caseNoteOpen);
+  byId('win-last24').hidden = hasCase;
+  byId('win-reset').hidden = !changed;
+  byId('win-changed-hint').hidden = !changed;
+  const hasRef = Boolean(win.reference);
+  byId('win-incident-text').textContent = fmtWinRange(win.incident);
+  byId('win-reference-text').textContent = hasRef ? fmtWinRange(win.reference) : 'None';
+  byId('win-reference-change').hidden = !hasRef;
+  byId('win-reference-remove').hidden = !hasRef;
+  byId('win-reference-add').hidden = hasRef;
+  const earliest = item.retention.earliest ? Date.parse(item.retention.earliest) : null;
+  const refMissing = hasRef && earliest !== null && win.reference.from < earliest;
+  byId('win-ref-problem').hidden = !refMissing;
+  if (refMissing) {
+    byId('win-ref-problem-text').textContent = 'Recording started on ' + fmtStamp(earliest)
+      + ', so there is no earlier time to compare with. Choose the comparison period yourself.';
+  }
+  return refMissing;
+}
+const quickRanges = [
+  ['Last 15 min', 15], ['Last hour (default)', 60], ['Last 4 hours', 240],
+  ['Last 24 hours', 1440], ['Last 7 days', 10080], ['Last 30 days', 43200]
+];
+const monthLong = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const pickerIds = { start: ['win-start-date', 'win-start-h', 'win-start-m'], end: ['win-end-date', 'win-end-h', 'win-end-m'] };
+let calMonth = Date.UTC(2026, 11, 1);
+let calPick = 'start';
+
+function readPicker(side) {
+  const [dateId, hId, mId] = pickerIds[side];
+  const day = parseWindowTime(byId(dateId).value.trim() + ' 00:00');
+  return day + Number(byId(hId).value) * 3600000 + Number(byId(mId).value) * 60000;
+}
+function writePicker(side, ms) {
+  const [dateId, hId, mId] = pickerIds[side];
+  const iso = new Date(ms).toISOString();
+  byId(dateId).value = iso.slice(0, 10);
+  byId(hId).value = iso.slice(11, 13);
+  byId(mId).value = iso.slice(14, 16);
+}
+function pickerDay(side) {
+  const day = parseWindowTime(byId(pickerIds[side][0]).value.trim() + ' 00:00');
+  return Number.isNaN(day) ? null : day;
+}
+function validWindow() {
+  const from = readPicker('start');
+  const to = readPicker('end');
+  if (Number.isNaN(from) || Number.isNaN(to) || to <= from || to - from > MAX_WINDOW_MS) return null;
+  return { from, to };
+}
+function showWindowError(show) {
+  byId('win-error').hidden = !show;
+  byId('win-error-text').textContent = show ? windowError : '';
+  for (const id of ['win-start-date', 'win-end-date']) {
+    if (show) byId(id).setAttribute('aria-invalid', 'true'); else byId(id).removeAttribute('aria-invalid');
+  }
+}
+/* Apply is off while the window is wrong, and the red sentence says why. */
+function syncApply() {
+  const bad = !validWindow();
+  showWindowError(bad);
+  const apply = byId('win-apply');
+  apply.disabled = bad;
+  apply.title = bad ? 'Fix the window first' : '';
+}
+function renderPickerSummary() {
+  const from = readPicker('start');
+  const to = readPicker('end');
+  byId('win-summary').textContent = !Number.isNaN(from) && !Number.isNaN(to) && to > from
+    ? fmtWinRange({ from, to }) : '';
+}
+function renderCalendar() {
+  const first = new Date(calMonth);
+  byId('cal-title').textContent = monthLong[first.getUTCMonth()] + ' ' + first.getUTCFullYear();
+  const startDay = pickerDay('start');
+  const endDay = pickerDay('end');
+  const cells = ['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((letter) => {
+    const head = document.createElement('span');
+    head.setAttribute('aria-hidden', 'true');
+    head.textContent = letter;
+    return head;
+  });
+  for (let i = 0; i < first.getUTCDay(); i++) cells.push(document.createElement('span'));
+  const days = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
+  for (let d = 1; d <= days; d++) {
+    const ms = Date.UTC(first.getUTCFullYear(), first.getUTCMonth(), d);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'cal-day';
+    btn.textContent = String(d);
+    btn.setAttribute('aria-label', fmtDay(ms));
+    const edge = ms === startDay || ms === endDay;
+    btn.setAttribute('aria-pressed', String(edge));
+    if (startDay !== null && endDay !== null && ms > startDay && ms < endDay) btn.classList.add('in-range');
+    btn.addEventListener('click', () => pickCalendarDay(ms));
+    cells.push(btn);
+  }
+  byId('cal-grid').replaceChildren(...cells);
+}
+function pickCalendarDay(ms) {
+  const from = readPicker('start');
+  const to = readPicker('end');
+  const startTime = Number.isNaN(from) ? 0 : ((from % 86400000) + 86400000) % 86400000;
+  const endTime = Number.isNaN(to) ? 0 : ((to % 86400000) + 86400000) % 86400000;
+  if (calPick === 'start') {
+    writePicker('start', ms + startTime);
+    writePicker('end', ms + endTime);
+    calPick = 'end';
+  } else {
+    const startDay = pickerDay('start') ?? ms;
+    if (ms < startDay) {
+      writePicker('end', startDay + endTime);
+      writePicker('start', ms + startTime);
+    } else writePicker('end', ms + endTime);
+    calPick = 'start';
+  }
+  renderCalendar();
+  renderPickerSummary();
+  syncApply();
+}
+function fillPicker(from, to) {
+  writePicker('start', from);
+  writePicker('end', to);
+  const day = new Date(from);
+  calMonth = Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), 1);
+  calPick = 'start';
+  renderCalendar();
+  renderPickerSummary();
+  syncApply();
+}
+function nowFor(key) {
+  const snap = SNAPSHOT[key];
+  return Math.floor(Date.parse(snap.items[0].copy?.pulledThrough ?? snap.now) / 60000) * 60000;
+}
+function closeWindowDialog(returnFocus = true) {
+  const dialog = byId('window-dialog');
+  const wasOpen = !dialog.hidden;
+  dialog.hidden = true;
+  showWindowError(false);
+  const opener = windowDialog.opener;
+  windowDialog = { which: null, opener: null };
+  if (wasOpen && returnFocus && opener) opener.focus();
+}
+function openWindowDialog(which, opener, { values, focus = true, adding = false } = {}) {
+  const current = windowsFor(coverageCase);
+  const day = 86400000;
+  const win = values ?? (adding ? { from: current.incident.from - day, to: current.incident.to - day } : current[which]);
+  windowDialog = { which, opener, adding };
+  byId('window-dialog-title').textContent = which === 'incident' ? 'Change investigation window'
+    : adding ? 'Add a comparison period' : 'Change comparison period';
+  showWindowError(false);
+  fillPicker(win.from, win.to);
+  byId('window-dialog').hidden = false;
+  if (focus) byId('win-start-date').focus({ preventScroll: true });
+  byId('window-dialog').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+function applyWindowDialog(event) {
+  event.preventDefault();
+  const result = validWindow();
+  if (!result) {
+    showWindowError(true);
+    byId('win-start-date').focus({ preventScroll: true });
+    return;
+  }
+  const { which, opener, adding } = windowDialog;
+  windowsFor(coverageCase)[which] = result;
+  closeWindowDialog(false);
+  drawCoverage(coverageCase, which === 'incident' ? 'Investigation window changed.'
+    : adding ? 'Comparison period added.' : 'Comparison period changed.');
+  const back = opener && opener.getClientRects().length ? opener
+    : byId(which === 'incident' ? 'win-incident-change' : 'win-reference-change');
+  back.focus();
+}
+/* Buttons that change this screen's windows and say so. */
+function setWindows(next, note, focusId) {
+  windowSets[coverageCase] = next;
+  closeWindowDialog(false);
+  drawCoverage(coverageCase, note);
+  byId(focusId).focus();
+}
+function initWindowPicker() {
+  const pad = (n) => String(n).padStart(2, '0');
+  for (const id of ['win-start-h', 'win-end-h']) {
+    byId(id).replaceChildren(...Array.from({ length: 24 }, (_, i) => new Option(pad(i), pad(i))));
+  }
+  for (const id of ['win-start-m', 'win-end-m']) {
+    byId(id).replaceChildren(...Array.from({ length: 60 }, (_, i) => new Option(pad(i), pad(i))));
+  }
+  byId('win-quick').replaceChildren(...quickRanges.map(([label, minutes]) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'qr-btn';
+    btn.textContent = label;
+    btn.addEventListener('click', () => {
+      const end = nowFor(coverageCase);
+      fillPicker(end - minutes * 60000, end);
+    });
+    if (minutes * 60000 > MAX_WINDOW_MS) {
+      btn.disabled = true;
+      btn.title = 'Longer than the 7 days allowed here';
+    }
+    return btn;
+  }));
+  for (const id of ['win-start-date', 'win-end-date', 'win-start-h', 'win-start-m', 'win-end-h', 'win-end-m']) {
+    byId(id).addEventListener('input', () => { renderCalendar(); renderPickerSummary(); syncApply(); });
+  }
+  bind('cal-prev', () => { const d = new Date(calMonth); calMonth = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 1, 1); renderCalendar(); });
+  bind('cal-next', () => { const d = new Date(calMonth); calMonth = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1); renderCalendar(); });
+}
+let pageNote = '';
+let rateTimer;
+const RATE_WAIT = 10;
+let refHelpOpen = false;
+let gapsOwner = null;
+
+function stopRateCountdown() {
+  clearInterval(rateTimer);
+  rateTimer = undefined;
+  const btn = byId('try-coverage');
+  btn.disabled = false;
+  btn.textContent = 'Try again';
+}
+/* Read limit: Try again stays off for 10 seconds and counts down. */
+function startRateCountdown() {
+  stopRateCountdown();
+  let left = RATE_WAIT;
+  const btn = byId('try-coverage');
+  const paint = () => {
+    btn.disabled = left > 0;
+    btn.textContent = left > 0 ? 'Try again in ' + left + ' s' : 'Try again';
+  };
+  paint();
+  rateTimer = setInterval(() => {
+    left -= 1;
+    paint();
+    if (left <= 0) { clearInterval(rateTimer); rateTimer = undefined; }
+  }, 1000);
+}
+function closeGapList() {
+  byId('gaps-list').hidden = true;
+  gapsOwner = null;
+  document.querySelectorAll('.gaps-btn').forEach((btn) => btn.setAttribute('aria-expanded', 'false'));
+}
+/* One gap list for every Gaps button: all gaps, each with a date, scrollable. */
+function toggleGapList(trigger, title, gaps) {
+  if (gapsOwner === trigger && !byId('gaps-list').hidden) { closeGapList(); return; }
+  closeGapList();
+  byId('gaps-list-title').textContent = title;
+  byId('gaps-list-items').replaceChildren(...gaps.map(([a, b]) => {
+    const li = document.createElement('li');
+    li.textContent = fmtStamp(a) + ' · ' + duration(Math.round((b - a) / 1000));
+    return li;
+  }));
+  byId('gaps-list').hidden = false;
+  gapsOwner = trigger;
+  trigger.setAttribute('aria-expanded', 'true');
+  byId('gaps-list').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+function checkedNote(key) {
+  const item = SNAPSHOT[key]?.items[0];
+  if (!item) return 'Checked again just now.';
+  const ago = duration(Math.round(item.lagSeconds ?? 0)) + ' ago.';
+  if (item.copy) return 'Checked again just now. This computer holds nothing newer.';
+  if (item.state === 'off') return 'Checked again just now. Nothing is recorded yet.';
+  if (item.state === 'stopped') return 'Checked again just now. Still stopped. Last reading ' + ago;
+  if (key === 'fresh') return 'Checked again just now. Newest reading ' + duration(freshAfterRefresh) + ' ago.';
+  return 'Checked again just now. Newest reading ' + ago;
+}
+
+function drawCoverage(key, statusNote) {
   clearTimeout(loadingSlowTimer);
   loadingSlowTimer = undefined;
+  stopRateCountdown();
+  if (statusNote !== undefined) pageNote = statusNote;
   const snapshot = SNAPSHOT[key];
   const item = snapshot?.items[0];
   const name = key === 'empty' ? '' : (item?.name ?? SNAPSHOT[coverageCase]?.items[0].name ?? 'web');
@@ -538,23 +1117,26 @@ function drawCoverage(key, statusNote = '') {
     : 'the computer called ' + name;
   byId('coverage-host').hidden = !name;
   coverageStates.forEach((section) => { section.hidden = section.dataset.state !== key; });
+  document.querySelectorAll('[data-host-name]').forEach((node) => { node.textContent = name || 'web'; });
   byId('refresh').disabled = !item;
-  byId('coverage-window').hidden = !item;
+  byId('window-strip').hidden = !item;
+  if (!item) closeWindowDialog(false);
   byId('coverage-table-box').hidden = !item;
   byId('coverage-facts').hidden = !item;
   byId('coverage-skeleton').hidden = key !== 'loading';
-  byId('try-coverage').hidden = !['error', 'rate', 'partial'].includes(key);
+  byId('try-coverage').hidden = key !== 'rate';
   byId('add-blackbox').hidden = key !== 'empty';
-  byId('coverage-actions').hidden = !['error', 'rate', 'empty', 'partial'].includes(key);
-  byId('gaps-list').hidden = true;
+  byId('coverage-actions').hidden = !['rate', 'empty'].includes(key);
+  closeGapList();
   byId('copy-sql-status').textContent = '';
+  if (key === 'rate') startRateCountdown();
 
   const hostArg = (name || 'web').includes(' ') ? '"' + name + '"' : (name || 'web');
   byId('parity-line').innerHTML = 'CLI <code>unravis blackbox coverage --host ' + hostArg + '</code> · MCP <code>blackbox_get_coverage</code> · Code mode <code>unravis.blackbox_get_coverage</code>';
 
   const noteEl = byId('coverage-status-note');
-  noteEl.textContent = statusNote;
-  noteEl.hidden = !statusNote;
+  noteEl.textContent = pageNote;
+  noteEl.hidden = !pageNote || !item;
 
   if (key === 'loading') {
     byId('loading-text').textContent = 'Reading the recording...';
@@ -573,14 +1155,48 @@ function drawCoverage(key, statusNote = '') {
 
   const baseReadTime = item.copy?.pulledThrough ?? snapshot.now;
   const readTime = refreshOffsetSeconds ? shift(baseReadTime, refreshOffsetSeconds) : baseReadTime;
-  const asOfDate = readTime.slice(0, 10);
-  byId('coverage-window').textContent = 'As of ' + formatFullUtc(readTime) + ' · 24 hours';
+  stampYear = Number(readTime.slice(0, 4));
+  stampDay = readTime.slice(0, 10);
+  const asOf = byId('coverage-window');
+  asOf.textContent = 'As of ' + fmtStamp(Date.parse(readTime));
+  asOf.title = 'As of ' + formatFullUtc(readTime);
+  const win = windowsFor(key);
+  const refMissing = renderWindowStrip(item, win, key);
+  const hasRef = Boolean(win.reference);
+  const heads = hasRef ? ['Data', 'Right now', 'Investigation window', 'Comparison period'] : ['Data', 'Right now', 'Investigation window'];
+  byId('coverage-head-row').replaceChildren(...heads.map((text) => {
+    const th = document.createElement('th');
+    th.scope = 'col';
+    th.textContent = text;
+    if (text === 'Comparison period') {
+      const help = document.createElement('button');
+      help.type = 'button';
+      help.className = 'btn-link th-help';
+      help.textContent = '?';
+      help.title = 'It may not have been healthy.';
+      help.setAttribute('aria-label', 'About the comparison period');
+      help.setAttribute('aria-controls', 'ref-help');
+      help.setAttribute('aria-expanded', String(refHelpOpen));
+      help.addEventListener('click', () => {
+        refHelpOpen = !refHelpOpen;
+        help.setAttribute('aria-expanded', String(refHelpOpen));
+        byId('ref-help').hidden = !refHelpOpen;
+      });
+      th.append(help);
+    }
+    return th;
+  }));
+  byId('coverage-cols').replaceChildren(...(hasRef ? [26, 20, 27, 27] : [34, 24, 42]).map((width) => {
+    const col = document.createElement('col');
+    col.style.width = width + '%';
+    return col;
+  }));
 
   const hasSQLProblem = ['too-many-rights', 'needs-grant', 'login-failed', 'denied', 'not-reported'].includes(item.sql.verdict);
   byId('sql-cmd-prompt').textContent = 'Type this on the computer called ' + name + ', in a command prompt as an administrator. It only reads.';
   byId('sql-banner-box').hidden = !hasSQLProblem;
-  byId('clock-next-step').textContent = 'Do not trust the times below. Check the date and time on this PC and on the computer called ' + name + '. The times shown come from the recorder.';
 
+  const ctx = { incident: false, reference: false, none: false };
   const rows = [];
   for (const entry of item.dataTypes) {
     const row = document.createElement('tr');
@@ -596,19 +1212,14 @@ function drawCoverage(key, statusNote = '') {
     const data = entry.status === 'behind' ? ['Behind by ' + duration(entry.behindHostSeconds), ...style.slice(1)] : style;
     const status = chip(data);
     status.title = entry.say;
-    const statusCell = cell(row, status);
-    if (entry.status === 'quiet') {
-      const qNote = document.createElement('span');
-      qNote.className = 'quiet-note';
-      qNote.textContent = 'Few events. Usually fine.';
-      statusCell.append(qNote);
-    }
+    cell(row, status);
     let detailRow = null;
     if (entry.type === 'sql' && item.sql.verdict !== 'ready' && !item.stale) {
       const sqlNote = document.createElement('div');
       sqlNote.className = 'sql-row-note';
       const cause = document.createElement('span');
-      cause.textContent = sqlWords[item.sql.verdict][1];
+      cause.textContent = item.sql.verdict === 'not-installed'
+        ? 'SQL Server is not installed on the computer called ' + name + '.' : sqlWords[item.sql.verdict][1];
       sqlNote.append(cause);
       if (hasSQLProblem) {
         const detailId = 'sql-row-detail';
@@ -617,7 +1228,7 @@ function drawCoverage(key, statusNote = '') {
         detailRow.className = 'sql-detail-row';
         detailRow.hidden = true;
         const detailCell = document.createElement('td');
-        detailCell.colSpan = 5;
+        detailCell.colSpan = hasRef ? 4 : 3;
         detailCell.textContent = sqlRowDetails[item.sql.verdict] || '';
         detailRow.append(detailCell);
 
@@ -637,60 +1248,58 @@ function drawCoverage(key, statusNote = '') {
       }
       labelCell.append(sqlNote);
     }
-    timeCell(row, entry.first, asOfDate);
-    timeCell(row, entry.last, asOfDate, entry.lagSeconds, entry.recorded ? entry.say : '');
-    if (entry.recorded && entry.gaps > 0) {
-      const gapsCell = document.createElement('td');
-      gapsCell.className = 'number';
-      const gapsBtn = document.createElement('button');
-      gapsBtn.type = 'button';
-      gapsBtn.className = 'btn-link gaps-btn';
-      gapsBtn.textContent = entry.gaps + ' ›';
-      gapsBtn.setAttribute('aria-expanded', 'false');
-      gapsBtn.addEventListener('click', () => {
-        const panel = byId('gaps-list');
-        const opening = panel.hidden;
-        if (opening) {
-          const dayLabel = asOfDate === '2026-12-02' ? '2 December' : asOfDate === '2026-11-30' ? '30 November' : formatFullUtc(readTime).slice(0, 11);
-          byId('gaps-list-title').textContent = entry.gaps + ' example gaps on ' + dayLabel;
-          const examples = [
-            '00:14:10 – 00:14:56 (46 seconds)',
-            '02:41:05 – 02:41:52 (47 seconds)',
-            '08:09:12 – 08:09:57 (45 seconds)',
-            '… ' + entry.gaps + ' total on ' + dayLabel
-          ];
-          byId('gaps-list-items').replaceChildren(...examples.map((t) => {
-            const li = document.createElement('li');
-            li.textContent = t;
-            return li;
-          }));
-        }
-        panel.hidden = !opening;
-        gapsBtn.setAttribute('aria-expanded', String(opening));
-        if (opening) panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      });
-      gapsCell.append(gapsBtn);
-      row.append(gapsCell);
-    } else {
-      cell(row, entry.recorded ? String(entry.gaps) : '—').className = 'number';
-    }
+    windowCell(row, entry, win.incident, 'incident', ctx);
+    if (hasRef) windowCell(row, entry, win.reference, 'reference', ctx);
     rows.push(row);
     if (detailRow) rows.push(detailRow);
   }
   byId('coverage-rows').replaceChildren(...rows);
   byId('coverage-table').classList.toggle('stopped-table', item.dataTypes.every(({ status }) => status === 'stopped' || status === 'not-recorded'));
   byId('retention').textContent = retentionText(item.retention);
+  byId('window-honesty').hidden = !ctx.none;
+  byId('ref-help').hidden = !(hasRef && refHelpOpen);
+
+  /* The banner must agree with the cells below it. */
+  const section = coverageStates.find((node) => node.dataset.state === key);
+  if (isCaseState(key) && key !== 'window-long') {
+    const state = refMissing ? 'ref' : ctx.incident ? 'gap' : 'ok';
+    section.className = 'headline ' + (state === 'ok' ? 'good' : 'warn');
+    section.querySelector('.mark').textContent = state === 'ok' ? '✓' : '▲';
+    section.querySelector('p').textContent = state === 'ref' ? 'Recording now. There is no recording to compare with for your comparison period.'
+      : state === 'gap' ? 'Recording now, but the investigation window has a gap.' : 'Recording. Newest reading 12 seconds ago.';
+  }
+  if (key === 'fresh' && refreshOffsetSeconds) {
+    section.querySelector('p').textContent = 'Recording. Newest reading ' + duration(freshAfterRefresh) + ' ago.';
+  }
+  if (key === 'gaps' || key === 'gaps-earlier') {
+    const hint = section.querySelector('.hint');
+    hint.textContent = (ctx.incident || ctx.reference) ? 'Nothing to do. The gaps are already counted; open Partly recorded in the table to see when.'
+      : 'Nothing to do. No gap falls inside the window. Press Last 24 hours to see them all.';
+  }
 }
 
-function selectCoverageCase(key, statusNote = '') {
+function selectCoverageCase(key, statusNote) {
   clearTimeout(coverageTimer);
   clearTimeout(loadingSlowTimer);
   coverageTimer = undefined;
   loadingSlowTimer = undefined;
-  if (key !== coverageCase) refreshOffsetSeconds = 0;
+  const changed = key !== coverageCase;
+  if (changed) {
+    refreshOffsetSeconds = 0;
+    lastReadAt = Date.now();
+    delete windowSets[key];
+    caseNoteOpen = false;
+    closeWindowDialog(false);
+  }
   coverageCase = key;
   byId('coverage-case').value = key;
-  drawCoverage(key, statusNote);
+  drawCoverage(key, changed ? (statusNote ?? '') : statusNote);
+  if (changed && key === 'window-long') {
+    const day = Date.UTC(2026, 11, 6);
+    openWindowDialog('incident', byId('win-incident-change'), {
+      values: { from: day - 16 * 86400000 + 2 * 3600000, to: day + 2.5 * 3600000 }, focus: false
+    });
+  }
 }
 
 function readAgain(event) {
@@ -700,9 +1309,12 @@ function readAgain(event) {
   const restoreFocus = document.activeElement === event.currentTarget;
   drawCoverage('loading');
   coverageTimer = setTimeout(() => {
-    if (triggerId === 'refresh') refreshOffsetSeconds += 60;
-    const note = triggerId === 'try-coverage' ? 'Read again just now' : 'Updated just now';
-    selectCoverageCase(next, note);
+    if (triggerId === 'refresh') {
+      const now = Date.now();
+      refreshOffsetSeconds += Math.max(freshAfterRefresh, Math.round((now - lastReadAt) / 1000));
+      lastReadAt = now;
+    }
+    selectCoverageCase(next, checkedNote(next));
     if (restoreFocus && document.activeElement === document.body) byId('refresh').focus();
   }, 720);
 }
@@ -731,6 +1343,7 @@ const views = ['blackbox', 'status', 'charts', 'coverage', 'add-blackbox-panel']
 
 function showView(view, focus) {
   if (currentView === 'coverage' && view !== 'coverage' && coverageTimer) selectCoverageCase(coverageCase);
+  if (view !== 'coverage') closeWindowDialog(false);
   currentView = view;
   for (const id of views) byId(id).hidden = id !== view;
   byId('coverage-picker').hidden = !['coverage', 'add-blackbox-panel'].includes(view);
@@ -778,15 +1391,39 @@ bind('status-close', () => showView('blackbox', statusReturn));
 bind('charts-close', () => showView(chartsReturn.panel, chartsReturn.focus));
 bind('coverage-close', () => showView(coverageReturn.panel, coverageReturn.focus));
 bind('refresh', readAgain);
+bind('win-reference-add', () => openWindowDialog('reference', byId('win-reference-add'), { adding: true }));
+bind('win-reference-remove', () => {
+  setWindows({ incident: windowsFor(coverageCase).incident, reference: null }, 'Comparison period removed.', 'win-reference-add');
+});
+bind('win-reset', () => setWindows(caseWindows(coverageCase), "Back to the case's windows.", 'win-incident-change'));
+bind('win-last24', () => {
+  setWindows({ incident: lastDayWindow(coverageCase), reference: windowsFor(coverageCase).reference },
+    'Investigation window set to the last 24 hours.', 'win-last24');
+});
+bind('open-case', (event) => {
+  event.preventDefault();
+  caseNoteOpen = true;
+  byId('case-note').hidden = false;
+  byId('case-note-close').focus();
+});
+bind('case-note-close', () => {
+  caseNoteOpen = false;
+  byId('case-note').hidden = true;
+  byId('open-case').focus();
+});
+bind('win-incident-change', () => openWindowDialog('incident', byId('win-incident-change')));
+bind('win-reference-change', () => openWindowDialog('reference', byId('win-reference-change')));
+bind('win-ref-fix', () => openWindowDialog('reference', byId('win-ref-fix')));
+bind('win-cancel', () => closeWindowDialog());
+byId('window-dialog').addEventListener('submit', applyWindowDialog);
+initWindowPicker();
 bind('try-coverage', readAgain);
+bind('try-error', readAgain);
+bind('try-partial', readAgain);
 bind('coverage-help', () => toggleCoverageHelp());
 bind('add-blackbox', () => showView('add-blackbox-panel', 'add-blackbox-close'));
 bind('add-blackbox-close', () => showView('coverage', 'add-blackbox'));
-bind('gaps-list-close', () => {
-  byId('gaps-list').hidden = true;
-  const btn = document.querySelector('#coverage-rows .gaps-btn');
-  if (btn) btn.setAttribute('aria-expanded', 'false');
-});
+bind('gaps-list-close', closeGapList);
 bind('copy-sql-cmd', () => {
   const cmd = byId('sql-cmd-text').textContent;
   if (navigator.clipboard?.writeText) navigator.clipboard.writeText(cmd).catch(() => {});
@@ -794,7 +1431,9 @@ bind('copy-sql-cmd', () => {
 });
 document.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape' || event.defaultPrevented || event.target.matches('select')) return;
-  if (currentView === 'coverage' && !byId('coverage-help-body').hidden) {
+  if (currentView === 'coverage' && !byId('window-dialog').hidden) closeWindowDialog();
+  else if (currentView === 'coverage' && !byId('case-note').hidden) byId('case-note-close').click();
+  else if (currentView === 'coverage' && !byId('coverage-help-body').hidden) {
     toggleCoverageHelp(true);
     byId('coverage-help').focus();
   } else if (currentView === 'coverage') byId('coverage-close').click();

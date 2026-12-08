@@ -1,3 +1,5 @@
+Approved: 2026-12-08 (nachi, own message in wizard round 5, 19:18 UTC: approve the Coverage prototype with windows; own date and time picker; show both the investigation window and the comparison period). My reading of his cut-off case note, to be corrected by him: when Coverage is opened from a case that has an investigation, both windows start as that case's windows with a link back; with no case it starts at the last 24 hours.
+
 # BL-1005 Blackbox coverage screen: design gate
 
 ## Run 1 (before goldfish round 1)
@@ -13,3 +15,7 @@
 ## Run 3 (after goldfish round 2: 0 blockers, 10 majors, 10 minors; last fix round)
 - Fixed: the SQL row detail toggles in place, next-step line in every problem state, mixed-state banners no longer start with "Recording.", one answer to how far back ("First reading (24 h)", "Kept 30 days. Oldest: ..."), the Gaps number looks like a button and opens its list below the table, team section holds only the parity line, the command output explained, Try again on Cut short. Rejected: 8 (running a command on the computer is the real fix path today). No third goldfish round without the owner's go (pipeline rule).
 - Precheck: FAIL 0, WARN 2, first screen 120 words (budget 120). Fixes made through a Runner Hub lane because Codex had no credits; verified by the precheck.
+
+## Run 3 (8 Dec 2026, after wizard round 5)
+- Own window picker, comparison period, case prefill with a link back, "No case" and "Changed from case" states (28 states). Two further fresh reader rounds on the window revision (`blackbox-coverage-r3.md`, `blackbox-coverage-r4.md`): no blocker; fixes triaged; known open (other work): wordy SQL banners, "Add a Blackbox" leads to a screen that is not built.
+- The reading of the owner's case note is printed in the prototype's "For the team" part so he can correct it.
