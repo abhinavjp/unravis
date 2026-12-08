@@ -35,7 +35,7 @@ function render() {
   const F = model(PV);
   CUR = F;
   DIS = F.disconnected || F.loading;
-  renderTop(F, route.page === 'approve' ? { page: 'decisions' } : route);
+  renderTop(F, route);
   renderBanner(F); updateProto(F);
   const sy = window.scrollY;
   const wait = F.loading && ['decisions', 'jobs', 'evidence', 'efficiency', 'activity'].includes(route.page);
@@ -51,6 +51,7 @@ window.__render = render;
 let prevPage = null, prevId = null;
 function onRoute() {
   ROUTE = parseHash();
+  $('menu').open = false;
   if (dlg().open) { DLG = false; dlg().close(); }
   render();
   const samePage = prevPage === ROUTE.page && prevId === ROUTE.id;
@@ -105,6 +106,7 @@ document.addEventListener('click', (e) => {
   const t = e.target;
   const q = (s) => t.closest(s);
   let el;
+  if (!q('#menu') && $('menu').open) $('menu').open = false;
   if (q('.skip')) { e.preventDefault(); $('main').focus(); return; }
   if ((el = q('.copy'))) { navigator.clipboard?.writeText(el.dataset.copy).catch(() => {}); el.textContent = 'Copied'; setTimeout(() => (el.textContent = 'Copy'), 1500); return; }
   if (q('[data-close]')) return closeDialog();
@@ -113,6 +115,8 @@ document.addEventListener('click', (e) => {
   if ((el = q('[data-jfilter]'))) { JFILTER = el.dataset.jfilter; return render(); }
   if ((el = q('[data-efilter]'))) { EFILTER = el.dataset.efilter; return render(); }
   if ((el = q('[data-afilter]'))) { AFILTER = el.dataset.afilter; return render(); }
+  if (q('[data-why]')) return viewWhy(CUR);
+  if (q('[data-help]')) { $('menu').open = false; return viewHelp(); }
   if ((el = q('[data-act]'))) return viewAction(el.dataset.act, CUR);
   if (q('#tell') || q('#ask')) return viewComposer(CUR);
   if ((el = q('[data-send]'))) { const p = $('dr-prompt'); return sendReq(el.dataset.send, p ? p.value : undefined); }
@@ -140,7 +144,7 @@ window.addEventListener('popstate', () => {
   if (DLG && dlg().open) { DLG = false; dlg().close(); }
   if (GOTO) { const g = GOTO; GOTO = null; location.hash = g; }
 });
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { hideTip(); const f = $('changes-form'); if (f && !f.hidden && f.contains(document.activeElement)) { f.hidden = true; } } });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { hideTip(); const m = $('menu'); if (m.open) { m.open = false; m.querySelector('summary').focus(); }  const f = $('changes-form'); if (f && !f.hidden && f.contains(document.activeElement)) { f.hidden = true; } } });
 // a tooltip for the small "i" marks, shown on hover and on keyboard focus, kept inside the window
 const tipEl = document.createElement('div'); tipEl.id = 'tip'; tipEl.setAttribute('role', 'tooltip'); tipEl.hidden = true; document.body.appendChild(tipEl);
 const showTip = (el) => { tipEl.textContent = el.dataset.tip; tipEl.hidden = false; const r = el.getBoundingClientRect(), w = tipEl.offsetWidth; tipEl.style.left = `${Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2))}px`; tipEl.style.top = `${r.bottom + 6 + (r.bottom + 6 + tipEl.offsetHeight > window.innerHeight ? -(tipEl.offsetHeight + r.height + 12) : 0)}px`; };

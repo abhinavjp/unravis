@@ -85,3 +85,17 @@ The second independent review found 0 blockers, 12 majors and 18 minors. All 12 
 | No key to the stage dots (12) | A visible stage key above the rows. |
 
 Still unknown: no independent read of this round has happened (the review process asked for no third pass).
+
+## Iteration 3: simplification (8 Dec 2026)
+
+nachi reopened the approval of build `f92dcafb` ("too complicated"). The design change, from `docs/prototypes/research/factory-simplify.md`:
+
+| Problem in the approved build | Design response |
+|---|---|
+| About 30 numbers, five-cell strip, three columns, eight nav items with badges, header usage chip, stage legend, six words for "needs you or blocked" | One Home in a fixed order: a state line (icon, word, one sentence), Needs you cards (one button each), the work as four columns (Planning, Building, Checking, Delivered), and three numbers (Verified, Speed, Hands-off). At most 12 numbers, tested. |
+| Everything on the first screen, nothing ordered by what the owner must do | Needs you leads. Stuck and unproven are marked in the item line with a short phrase. 13 items marked merged with no proof are one line with a Why link, not 13 rows of qualifiers. |
+| Navigation that needed explaining | One Details menu (Decisions, Evidence, Jobs, Health, Efficiency, Activity, Approval while it waits). Each page opens with one sentence and folds secondary tables behind "Show more". |
+| Internal names (conductor, gate, head revision, hub lanes) on the first screen | Plain words on Home in every preview state, enforced by a test. Internal names stay on Details pages, explained. |
+| Honesty | Unchanged: unproven is never passed, sample figures are marked, blind states are never green ("Cannot tell"), hub load stays "not your Claude quota" on Health. |
+
+The earlier approval is not carried over: the approve card stays in Needs you and says the earlier build was approved and that this simpler build needs approval again. No independent review of this build exists yet; the approval page says so. Details are in `docs/prototypes/factory-board/ITERATION-2.md`, "Iteration 3".

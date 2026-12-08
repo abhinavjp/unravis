@@ -13,7 +13,9 @@ const quick = process.argv.includes('--quick');
 const { chromium } = loadPlaywright();
 const STATES = ['real', 'healthy', 'needs', 'gate', 'limit', 'hub', 'source', 'dog', 'answer', 'advisory', 'cloud', 'several', 'first', 'loading', 'disconnected', 'recovery', 'conductor'];
 const ROUTES = ['overview', 'work/blackbox-wizard-popup', 'decisions', 'jobs', 'evidence', 'health', 'efficiency', 'activity', 'approve/factory-complete'];
-const NAVS = ['overview', 'work', 'decisions', 'jobs', 'evidence', 'health', 'efficiency', 'activity'];
+const NAVS = ['decisions', 'evidence', 'jobs', 'health', 'efficiency', 'activity'];
+// words that must never appear on Home: internal names and work packet codes
+const FORBID = /\bgates?\b|conductor|head revision|hub lanes?|merge sentinel|pre-?push|\bW\d+\b|\bS\d+\b|SDDL|goroutine|dispatcher|FAC-Q\d|TSK-\d+|merge revision/i;
 
 const G = {};
 const fails = [];
@@ -22,12 +24,13 @@ const check = (g, ok, msg) => { const x = G[g]; x.total++; if (ok) x.pass++; els
 group('No horizontal overflow', 'every page at 1920, 1440, 1024 and 390 wide; every preview state at 1024 and 390');
 group('Every button and link clicks without an error', 'every route in every preview state at 1440 wide, plus the dialogs they open');
 group('Truthful status', 'no merged item with checks not passed is shown as fully checked; merged items list them; unproven checks are not green; the phrase is absent from every page and from the source');
-group('Approval updates everything and survives a reload', 'strip, desk, work board, activity, decisions page; reload; reset');
-group('Wording and honesty', 'usage chip says not your quota; no execution predictions; sample banner in every preview; no internal codes in the strip, desk or proof column; Queued notice only after saving; honest Disconnected dialog');
-group('Consistent numbers', 'in every preview state the strip, desk, board chips, group headings, nav badges and page headings agree, and failed sources show unknown');
+group('Approval updates everything and survives a reload', 'state line, inbox, board, activity, decisions page; the earlier approval is named; reload; reset');
+group('Wording and honesty', 'Health says the hub load is not your quota; no execution predictions; sample banner in every preview; no internal words on Home in any state; Queued notice only after saving; honest Disconnected dialog');
+group('Consistent numbers', 'in every preview state the state line, chip, inbox, four columns and footer agree, at most 12 numbers on Home, no stray digits, blind states are never green, sample figures are marked');
 group('Review fixes', 'Back closes a dialog, Reset asks first, a bad address says so, storage failure is visible, input length is limited, Work preselects its first item, Jobs chips count the whole ledger');
-group('Accessibility structure', 'skip link, landmarks, one current page, 24 px targets, reduced motion, nav is a scrollable bar on a phone');
-group('Layout', 'fluid width at 1920, three columns at 1440 with the page as the only scroll and no stretched blank card, two columns at 1024, one column at 390');
+group('Accessibility structure', 'skip link, landmarks, one current page, 24 px targets, reduced motion, the Details menu fits a phone');
+group('Layout', 'fluid width at 1920, Needs you about 30% and the board about 70% at 1440 with the page as the only scroll, state line, inbox and board header visible without scrolling at 1440x900 and 1920x1080, two columns at 1024, one column at 390');
+group('Simple Home', 'order of the screen, the top bar, the four columns, the three numbers open their details, the Details menu by keyboard, Approval only while it waits, the Why dialog');
 group('Contrast', 'text 4.5 to 1, components 3 to 1, light and dark');
 group('Build hash', 'the recorded hash equals the hash of the file with its build record removed');
 group('Screenshot matrix', 'every planned cell has a screenshot embedded');
@@ -141,12 +144,17 @@ async function clickAll(page, route, pv) {
 {
   const { ctx, page } = await newPage(1440, 900);
   const num = (sel) => page.evaluate((s) => { const e = document.querySelector(s); return e ? parseInt(e.textContent.trim(), 10) : null; }, sel);
-  await open(page, 'overview', 'real');
-  const read = async () => ({ strip: await num('[data-testid=strip-needs]'), desk: await page.locator('[data-testid=desk-row]').count(), deskN: await num('[data-testid=desk-count]'), board: await page.locator('[data-testid=group-waiting-you] .irow').count(), act: await num('[data-testid=nav-count-activity]') });
+  await open(page, 'work', 'real');
+  const N = await page.evaluate(() => [...document.querySelectorAll('.boardwide .irow')].map((a) => a.dataset.item).filter(Boolean).length);
+  await open(page, 'overview', 'real', false);
+  const read = async () => ({ needs: await num('[data-testid=desk-count]'), cards: await page.locator('[data-testid=inbox-card]').count(), board: await page.locator('[data-testid=board] .c4 [data-item]').count() });
   const a = await read();
-  check('Approval updates everything and survives a reload', a.strip === 2 && a.desk === 2 && a.deskN === 2 && a.board === 2, `before: ${JSON.stringify(a)}`);
+  check('Approval updates everything and survives a reload', a.needs === 2 && a.cards === 2 && a.board === N, `before: ${JSON.stringify(a)}`);
+  const cardTxt = await page.locator('[data-testid=inbox-card][data-kind=approve]').innerText();
+  check('Approval updates everything and survives a reload', /earlier, more complex build/.test(cardTxt) && /needs your approval again/.test(cardTxt), `the approve card does not say the earlier build was approved: ${cardTxt.slice(0, 120)}`);
   await page.goto(url('approve/factory-complete', 'real'));
   await page.waitForSelector('[data-approve-open]');
+  check('Approval updates everything and survives a reload', /earlier build f92dcafb/.test(await page.locator('[data-testid=prior-approval]').innerText()), 'the approval page does not say the earlier build was approved');
   check('Approval updates everything and survives a reload', await page.locator('[data-testid=build-hash]').count() === 1, 'the approval page shows no build hash');
   // fix 7: Approve asks once, in the page, and says what happens next
   const hash8 = (await page.locator('[data-testid=build-hash]').innerText()).slice(0, 8);
@@ -168,30 +176,32 @@ async function clickAll(page, route, pv) {
   await page.evaluate(() => document.getElementById('dlg').close()); await page.waitForTimeout(80);
   await page.goto(url('overview', 'real'));
   const b = await read();
-  check('Approval updates everything and survives a reload', b.strip === 1 && b.desk === 1 && b.deskN === 1 && b.board === 1 && b.act === 1, `after: ${JSON.stringify(b)}`);
+  check('Approval updates everything and survives a reload', b.needs === 1 && b.cards === 1 && b.board === N, `after: ${JSON.stringify(b)}`);
+  await page.goto(url('work', 'real')); await page.waitForSelector('[data-testid=pane]');
   const inProg = await page.evaluate(() => [...document.querySelectorAll('[data-testid=group-in-progress] .irow')].some((r) => /factory-complete|autonomous software/i.test(r.dataset.item + r.textContent)));
   check('Approval updates everything and survives a reload', inProg, 'the approved item did not move to In progress on the work board');
   await page.goto(url('activity', 'real'));
+  check('Approval updates everything and survives a reload', /1 done in this browser/.test(await page.locator('[data-testid=activity-count]').innerText()), 'the Activity page does not count the approval');
   const feed = await page.evaluate(() => document.querySelector('[data-testid=feed]').innerText);
   check('Approval updates everything and survives a reload', /Approved factory-complete at revision/.test(feed), 'activity has no approval entry');
   await page.goto(url('decisions', 'real'));
-  const dec = await page.evaluate(() => document.body.innerText);
+  const dec = await page.evaluate(() => document.body.textContent);
   check('Approval updates everything and survives a reload', /approved .* in this browser/.test(dec), 'the roadmap panel on Decisions did not update');
   await page.goto(url('work/factory-complete', 'real'));
   const pane = await page.evaluate(() => document.querySelector('[data-testid=pane]').innerText);
   check('Approval updates everything and survives a reload', /your approval[\s\S]*Passed/.test(pane), 'the item gate list does not show the owner approval as passed');
   await page.reload();
-  const c = await (async () => { await page.goto(url('overview', 'real')); await page.reload(); await page.waitForSelector('[data-testid=strip-needs]'); return read(); })();
+  const c = await (async () => { await page.goto(url('overview', 'real')); await page.reload(); await page.waitForSelector('[data-testid=desk-count]'); return read(); })();
   check('Approval updates everything and survives a reload', JSON.stringify(c) === JSON.stringify(b), `after reload: ${JSON.stringify(c)} vs ${JSON.stringify(b)}`);
   await page.evaluate(() => document.querySelector('[data-reset]').click());
   await page.locator('#dlg [data-close]:not(.x)').click();
   await page.waitForTimeout(80);
-  check('Approval updates everything and survives a reload', (await read()).strip === b.strip, 'keeping the state in the reset dialog changed the numbers');
+  check('Approval updates everything and survives a reload', (await read()).needs === b.needs, 'keeping the state in the reset dialog changed the numbers');
   await page.evaluate(() => document.querySelector('[data-reset]').click());
   await page.locator('#dlg [data-reset-confirm]').click();
   await page.waitForTimeout(80);
   const d = await read();
-  check('Approval updates everything and survives a reload', d.strip === 2 && d.desk === 2, `after reset: ${JSON.stringify(d)}`);
+  check('Approval updates everything and survives a reload', d.needs === 2 && d.cards === 2, `after reset: ${JSON.stringify(d)}`);
   // request changes path and the answer path in a preview
   await page.goto(url('approve/factory-complete', 'real'));
   await page.locator('[data-changes-open]').click();
@@ -201,17 +211,17 @@ async function clickAll(page, route, pv) {
   await page.locator('#changes-form button[type=submit]').click();
   await page.waitForSelector('[data-testid=changes]');
   await page.goto(url('overview', 'real'));
-  check('Approval updates everything and survives a reload', (await read()).strip === 1, 'request changes did not lower Needs you');
+  check('Approval updates everything and survives a reload', (await read()).needs === 1 && (await read()).cards === 1, 'request changes did not lower Needs you');
   await page.evaluate(() => document.querySelector('[data-reset]').click());
   await page.locator('#dlg [data-reset-confirm]').click();
   await page.waitForTimeout(80);
   await page.goto(url('overview', 'needs'));
-  check('Approval updates everything and survives a reload', (await read()).strip === 4, `needs preview strip ${(await read()).strip}`);
+  check('Approval updates everything and survives a reload', (await read()).needs === 4 && (await read()).cards === 4, `needs preview ${JSON.stringify(await read())}`);
   await page.goto(url('decisions/S-R2', 'needs'));
   await page.locator('#answer-form button[type=submit]').click();
   await page.waitForSelector('[data-testid=pane] .qa');
   await page.goto(url('overview', 'needs'));
-  check('Approval updates everything and survives a reload', (await read()).strip === 3, 'answering the sample round did not lower Needs you');
+  check('Approval updates everything and survives a reload', (await read()).needs === 3 && (await read()).cards === 3, 'answering the sample round did not lower Needs you');
   await ctx.close();
 }
 
@@ -222,15 +232,15 @@ async function clickAll(page, route, pv) {
   check('Wording and honesty', !/would start|starts at reset|start at once|(?<!nothing )(?<!Nothing )starts? by itself/i.test(src), 'the source contains an execution prediction');
   for (const s of STATES) for (const r of ROUTES) {
     await open(page, r, s, false);
-    const t = await page.evaluate(() => ({ chip: document.getElementById('usage').textContent, body: document.documentElement.outerHTML.replace(/<script[\s\S]*?<\/script>/g, '') + document.body.innerText, banner: document.getElementById('banner').innerText, aria: [...document.querySelectorAll('[title],[aria-label]')].map((e) => (e.title || '') + (e.getAttribute('aria-label') || '')).join(' ') }));
-    check('Wording and honesty', /not your quota/.test(t.chip), `${r} (${s}) usage chip: "${t.chip}"`);
+    const t = await page.evaluate(() => ({ health: document.querySelector('[data-testid=hub-load]')?.innerText ?? '', body: document.documentElement.outerHTML.replace(/<script[\s\S]*?<\/script>/g, '') + document.body.innerText, banner: document.getElementById('banner').innerText, aria: [...document.querySelectorAll('[title],[aria-label]')].map((e) => (e.title || '') + (e.getAttribute('aria-label') || '')).join(' ') }));
+    if (r === 'health') check('Wording and honesty', /not your Claude quota/.test(t.health), `health (${s}) hub load does not say it is not your quota: "${t.health.slice(0, 80)}"`);
     check('Wording and honesty', !/would start|starts at reset|start at once/.test(t.body + t.aria), `${r} (${s}) shows an execution prediction`);
     if (s !== 'real') check('Wording and honesty', /sample|Preview/i.test(t.banner), `${r} (${s}) has no sample banner`);
     if (r === 'overview') {
-      const txt = await page.evaluate(() => ['.strip', '.col.desk', '.col.proof'].map((q) => document.querySelector(q)?.innerText ?? '').join(' || '));
-      const m = txt.match(/\b[WS]\d{1,2}\b|FAC-Q\d|SDDL|goroutine|TSK-\d+|head revision|merge revision/);
-      check('Wording and honesty', !m, `overview (${s}) shows an internal code in the strip, desk or proof column: ${m?.[0]}`);
-      check('Wording and honesty', !/est\. your own time|Gate failed|Your desk|Get steps|handed to a Claude/i.test(txt), `overview (${s}) uses an old name`);
+      const txt = await page.evaluate(() => ['#banner', '#main'].map((q) => document.querySelector(q)?.innerText ?? '').join(' || '));
+      const m = txt.match(FORBID);
+      check('Wording and honesty', !m, `Home (${s}) uses an internal word: ${m?.[0]}`);
+      check('Wording and honesty', !/est\. your own time|Gate failed|Your desk|Get steps|handed to a Claude/i.test(txt) && !/\bBlocked\b/.test(txt), `Home (${s}) uses an old name`);
     }
     if (quick) break;
   }
@@ -248,7 +258,7 @@ async function clickAll(page, route, pv) {
     await open(page, 'overview', 'disconnected');
     check('Wording and honesty', await page.locator('#ask').isDisabled(), 'Ask Claude in the header is not switched off while disconnected');
     check('Wording and honesty', await page.evaluate(() => document.getElementById('ask').title.length > 10), 'the switched-off Ask Claude does not say why');
-    check('Wording and honesty', (await page.locator('[data-act]:not([disabled])').count()) === 0 && await page.locator('#tell').isDisabled(), 'an action button is still enabled while disconnected');
+    check('Wording and honesty', (await page.locator('[data-act]:not([disabled])').count()) === 0, 'an action button is still enabled while disconnected');
   }
   await ctx.close();
 }
@@ -261,11 +271,11 @@ async function clickAll(page, route, pv) {
       await open(page, r, 'real');
       const a = await page.evaluate(() => {
         const q = (s) => document.querySelectorAll(s).length;
-        const small = [...document.querySelectorAll('button:not([disabled]), summary, input:not([type=hidden]), select, textarea, a.btn, nav a, .irow, .strip a, .fchip, .copy, .seg-b, .mcell')].filter((e) => { const rr = e.getBoundingClientRect(); return rr.width > 0 && (rr.width < 24 || rr.height < 24) && !e.closest('[hidden]') && !(e.classList.contains('mcell') && e.classList.contains('none')); }).map((e) => `${e.tagName.toLowerCase()}.${e.className} ${Math.round(e.getBoundingClientRect().width)}x${Math.round(e.getBoundingClientRect().height)}`);
-        return { skip: q('a.skip'), header: q('header'), nav: q('nav'), main: q('main'), cur: q('nav [aria-current=page]'), h1: q('main h1'), small, aside: q('aside'), lang: document.documentElement.lang };
+        const small = [...document.querySelectorAll('button:not([disabled]), summary, input:not([type=hidden]), select, textarea, a.btn, nav a, .irow, .ci, .three a, .lnk, .fchip, .copy, .seg-b, .mcell')].filter((e) => { const rr = e.getBoundingClientRect(); return rr.width > 0 && (rr.width < 24 || rr.height < 24) && !e.closest('[hidden]') && !(e.classList.contains('mcell') && e.classList.contains('none')); }).map((e) => `${e.tagName.toLowerCase()}.${e.className} ${Math.round(e.getBoundingClientRect().width)}x${Math.round(e.getBoundingClientRect().height)}`);
+        return { skip: q('a.skip'), header: q('header'), nav: q('nav'), main: q('main'), cur: q('header [aria-current=page]'), h1: q('main h1'), small, aside: q('aside'), lang: document.documentElement.lang };
       });
       check('Accessibility structure', a.skip === 1 && a.header === 1 && a.nav >= 1 && a.main === 1 && a.h1 === 1 && a.lang === 'en', `${r} at ${w}: ${JSON.stringify(a)}`);
-      check('Accessibility structure', a.cur === 1, `${r} at ${w}: ${a.cur} current nav links`);
+      check('Accessibility structure', a.cur === (r.startsWith('work') ? 0 : 1), `${r} at ${w}: ${a.cur} current links in the header`);
       check('Accessibility structure', a.aside >= 1 || r === 'overview' || r === 'evidence' || r === 'health' || r === 'efficiency', `${r}: no aside`);
       check('Accessibility structure', a.small.length === 0, `${r} at ${w}: targets under 24 px: ${a.small.slice(0, 4).join('; ')}`);
     }
@@ -279,11 +289,13 @@ async function clickAll(page, route, pv) {
     const ring = await page.evaluate(() => { const e = document.activeElement, s = getComputedStyle(e); return { tag: e.tagName, style: s.outlineStyle, w: parseFloat(s.outlineWidth), shadow: s.boxShadow }; });
     check('Accessibility structure', ring.tag !== 'BODY' && ((ring.style !== 'none' && ring.w >= 2) || ring.shadow !== 'none'), `a keyboard-focused control shows no focus ring ${JSON.stringify(ring)}`);
     if (w === 390) {
-      const nv = await page.evaluate(() => { const u = document.querySelector('#nav ul'); return { sw: u.scrollWidth, cw: u.clientWidth, ox: getComputedStyle(u).overflowX }; });
-      check('Layout', nv.sw > nv.cw && /auto|scroll/.test(nv.ox), `nav is not a scrollable bar at 390 ${JSON.stringify(nv)}`);
-      const cols = await page.evaluate(() => getComputedStyle(document.querySelector('.ov')).gridTemplateColumns.split(' ').length);
       await open(page, 'overview', 'real');
-      check('Layout', (await page.evaluate(() => getComputedStyle(document.querySelector('.ov')).gridTemplateColumns.split(' ').length)) === 1, 'overview is not one column at 390');
+      check('Layout', (await page.evaluate(() => getComputedStyle(document.querySelector('.home')).gridTemplateColumns.split(' ').length)) === 1, 'Home is not one column at 390');
+      check('Layout', (await page.evaluate(() => getComputedStyle(document.querySelector('.cols4')).gridTemplateColumns.split(' ').length)) === 1, 'the board is not one column at 390');
+      await page.locator('#menu > summary').click();
+      const mb = await page.evaluate(() => { const r = document.querySelector('#menu-list').getBoundingClientRect(); return { l: r.left, r: r.right, w: innerWidth }; });
+      check('Layout', mb.l >= 0 && mb.r <= mb.w, `the Details menu runs off the screen at 390 ${JSON.stringify(mb)}`);
+      check('Accessibility structure', await page.evaluate(() => [...document.querySelectorAll('#menu-list a, #menu-list button')].every((e) => e.getBoundingClientRect().height >= 24)), 'a Details menu entry is under 24 px tall');
     }
     await ctx.close();
   }
@@ -297,26 +309,27 @@ async function clickAll(page, route, pv) {
   await open(page, 'overview', 'real');
   let mw = await page.evaluate(() => { const r = document.getElementById('main').getBoundingClientRect(); return r.width; });
   check('Layout', (1920 - mw) / 1920 <= 0.12, `1920: main is ${mw}px wide, ${Math.round(((1920 - mw) / 1920) * 100)}% empty`);
-  const used = await page.evaluate(() => { const c = [...document.querySelectorAll('.ov .col')].map((e) => e.getBoundingClientRect()); return Math.max(...c.map((r) => r.right)) - Math.min(...c.map((r) => r.left)); });
-  check('Layout', (1920 - used) / 1920 <= 0.12, `1920: columns span ${used}px`);
+  const used = await page.evaluate(() => { const r = document.querySelector('.home').getBoundingClientRect(); return r.width; });
+  check('Layout', (1920 - used) / 1920 <= 0.12, `1920: Home spans ${used}px`);
   await ctx.close();
   ({ ctx, page } = await newPage(1440, 900)); await open(page, 'overview', 'real');
-  check('Layout', (await page.evaluate(() => getComputedStyle(document.querySelector('.ov')).gridTemplateColumns.split(' ').length)) === 3, 'overview is not three columns at 1440');
+  check('Layout', (await page.evaluate(() => getComputedStyle(document.querySelector('.home')).gridTemplateColumns.split(' ').length)) === 2, 'Home is not two columns (Needs you left, the work right) at 1440');
   const lay = async (pg) => pg.evaluate(() => {
-    const inner = [...document.querySelectorAll('.ov *')].filter((e) => /auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 1).length;
-    const blank = ['.col.desk', '.col.proof'].map((sel) => { const c = document.querySelector(sel); const last = [...c.children].at(-1); return Math.round(c.getBoundingClientRect().bottom - last.getBoundingClientRect().bottom); });
-    return { inner, blank, strip: Math.round(document.querySelector('.strip').getBoundingClientRect().height), sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth };
+    const inner = [...document.querySelectorAll('#main *')].filter((e) => /auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 1).length;
+    const hm = document.querySelector('.home').getBoundingClientRect(), ib = document.querySelector('.inbox').getBoundingClientRect();
+    const fold = Math.round(document.querySelector('.cols4 h3, .work h2').getBoundingClientRect().bottom);
+    return { inner, ratio: ib.width / hm.width, fold, vh: innerHeight, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth };
   });
   let L = await lay(page);
-  check('Layout', L.inner === 0, `1440x900: ${L.inner} inner scroll regions in the overview (the page should be the only scroll)`);
-  check('Layout', L.blank.every((b) => b <= 40), `1440x900: blank space inside a side column: ${L.blank.join(', ')} px`);
-  check('Layout', L.strip <= 140, `1440x900: the strip is ${L.strip} px tall`);
+  check('Layout', L.inner === 0, `1440x900: ${L.inner} inner scroll regions on Home (the page should be the only scroll)`);
+  check('Layout', L.ratio > 0.25 && L.ratio < 0.36, `1440x900: the Needs you column is ${Math.round(L.ratio * 100)}% of the width, not about 30%`);
+  for (const st of ['real', 'needs', 'several', 'conductor']) { await open(page, 'overview', st); L = await lay(page); check('Layout', L.fold <= L.vh, `1440x900 (${st}): the state line, the inbox and the board header need scrolling (board header at ${L.fold} of ${L.vh})`); }
   await ctx.close();
   ({ ctx, page } = await newPage(1920, 1080));
-  for (const st of ['real', 'several', 'healthy']) { await open(page, 'overview', st); L = await lay(page); check('Layout', L.blank.every((b) => b <= 40) && L.inner === 0, `1920 (${st}): blank ${L.blank.join(', ')} px, inner scroll ${L.inner}`); }
+  for (const st of ['real', 'needs', 'several', 'healthy']) { await open(page, 'overview', st); L = await lay(page); check('Layout', L.inner === 0 && L.fold <= L.vh, `1920 (${st}): inner scroll ${L.inner}, board header at ${L.fold} of ${L.vh}`); }
   await ctx.close();
   ({ ctx, page } = await newPage(1024, 768)); await open(page, 'overview', 'real');
-  check('Layout', (await page.evaluate(() => getComputedStyle(document.querySelector('.ov')).gridTemplateColumns.split(' ').length)) === 2, 'overview is not two columns at 1024');
+  check('Layout', (await page.evaluate(() => getComputedStyle(document.querySelector('.home')).gridTemplateColumns.split(' ').length)) === 2, 'Home is not two columns at 1024');
   await ctx.close();
 }
 
@@ -340,7 +353,7 @@ async function contrast(page, tag) {
         const size = parseFloat(cs.fontSize), bold = parseInt(cs.fontWeight) >= 700; const large = size >= 24 || (size >= 18.66 && bold);
         if (r < (large ? 3 : 4.5)) bad.push(`text ${r.toFixed(2)} ${el.tagName.toLowerCase()}.${String(el.className).slice(0, 24)} "${el.textContent.trim().slice(0, 28)}"`);
       }
-      if (el.matches('button, input, select, textarea, .btn, .fchip, .seg-b, .mcell, .copy, .usage') && !el.matches(':disabled')) {
+      if (el.matches('button, input, select, textarea, .btn, .fchip, .seg-b, .mcell, .copy, .menu > summary, .lnk') && !el.matches(':disabled')) {
         const bw = parseFloat(cs.borderTopWidth); const bc = parse(cs.borderTopColor); const parentBg = bgOf(el.parentElement);
         const fill = parse(cs.backgroundColor);
         if (bw > 0 && bc && bc.a > 0) { const r = ratio(over(bc, parentBg), parentBg); comps++; const fillOk = fill && fill.a >= 1 && ratio(fill, parentBg) >= 3; if (r < 3 && !fillOk) bad.push(`component ${r.toFixed(2)} ${el.tagName.toLowerCase()}.${String(el.className).slice(0, 24)} "${el.textContent.trim().slice(0, 20)}"`); }
@@ -360,10 +373,16 @@ async function contrast(page, tag) {
       check('Contrast', res.bad.length === 0, `${dark ? 'dark' : 'light'} ${r} (${s}): ${res.bad.join(' | ')}`);
     }
     // dialogs and the proto strip
-    await open(page, 'overview', 'real'); await page.evaluate(() => { document.getElementById('proto').open = true; document.getElementById('help').open = true; });
+    await open(page, 'overview', 'real'); await page.evaluate(() => { document.getElementById('proto').open = true; document.getElementById('menu').open = true; });
     let res = await contrast(page); check('Contrast', res.bad.length === 0, `${dark ? 'dark' : 'light'} proto strip and help: ${res.bad.join(' | ')}`);
     await page.evaluate(() => document.getElementById('ask').click());
     res = await contrast(page); check('Contrast', res.bad.length === 0, `${dark ? 'dark' : 'light'} composer dialog: ${res.bad.join(' | ')}`);
+    await page.evaluate(() => document.getElementById('dlg').close());
+    await page.evaluate(() => document.querySelector('[data-help]').click());
+    res = await contrast(page); check('Contrast', res.bad.length === 0, `${dark ? 'dark' : 'light'} help dialog: ${res.bad.join(' | ')}`);
+    await page.evaluate(() => document.getElementById('dlg').close());
+    await page.evaluate(() => document.querySelector('[data-why]').click());
+    res = await contrast(page); check('Contrast', res.bad.length === 0, `${dark ? 'dark' : 'light'} Why dialog: ${res.bad.join(' | ')}`);
     await ctx.close();
   }
   G['Contrast'].note += `; ${nT} text elements and ${nC} bordered controls measured`;
@@ -374,23 +393,26 @@ async function contrast(page, tag) {
   const { ctx, page } = await newPage(1440, 900);
   const n = (t) => { const m = /\d+/.exec(t ?? ''); return m ? Number(m[0]) : null; };
   const BLIND = ['source', 'dog', 'cloud', 'several'];
-  const CAP = 6;
   const grab = () => page.evaluate(() => {
     const t = (q) => document.querySelector(q)?.textContent.trim() ?? null;
-    const grp = (k) => { const e = document.querySelector(`[data-testid=group-${k}] > summary .n`); return e ? Number(e.textContent) : 0; };
-    const kinds = [...document.querySelectorAll('[data-testid=desk-row]')].map((e) => e.dataset.kind);
-    const KEYS = ['waiting-you', 'blocked', 'merged-unverified', 'stale', 'in-progress', 'absorbed', 'verified'];
-    const smIn = (sel) => document.querySelector(sel)?.closest('li, .nn, a')?.querySelectorAll('.sm').length ?? 0;
+    const col = (k) => document.querySelectorAll(`[data-col=${k}] [data-item]`).length;
+    const cn = (k) => Number(document.querySelector(`[data-testid=col-n-${k}]`)?.textContent ?? -1);
+    const nums = [...document.querySelectorAll('#main [data-num]')];
+    // digits that are not inside a counted number or a work item title
+    const clone = document.getElementById('main').cloneNode(true);
+    clone.querySelectorAll('[data-num], .t, .ct, .ss b').forEach((e) => e.remove());
+    const loose = (clone.innerText.match(/\d+/g) ?? []);
+    const sm = (sel) => document.querySelector(sel)?.querySelectorAll('.sm').length ?? 0;
     return {
-      stripNeeds: t('[data-testid=strip-needs]'), stripBlocked: t('[data-testid=strip-blocked]'), stripDoing: t('[data-testid=strip-doing]'), stripDelivered: t('[data-testid=strip-delivered]'),
-      deskCount: t('[data-testid=desk-count]'), deskRows: kinds.length, deskDecisions: kinds.filter((k) => ['approve', 'round', 'answer'].includes(k)).length, blockedHead: t('[data-testid=blocked-count]'), blockedRows: document.querySelectorAll('[data-testid=blocked-row]').length,
-      chip: Object.fromEntries(['needs', 'blocked', 'merged', 'progress', 'all'].map((k) => [k, t(`[data-testid=chip-${k}]`)])), boardCount: t('[data-testid=board-count]'),
-      groups: { needs: grp('waiting-you'), blocked: grp('blocked'), merged: grp('merged-unverified'), progress: grp('in-progress') + grp('stale'), all: KEYS.reduce((a, k) => a + grp(k), 0), capped: KEYS.reduce((a, k) => a + Math.min(grp(k), 6), 0) }, rows: document.querySelectorAll('[data-testid=board] .irow').length,
-      nav: Object.fromEntries(['work', 'decisions', 'jobs', 'evidence', 'health', 'activity'].map((k) => [k, document.querySelector(`[data-testid=nav-count-${k}]`)?.firstChild?.textContent.trim() ?? null])),
-      navSm: Object.fromEntries(['work', 'decisions', 'jobs', 'evidence', 'health'].map((k) => [k, document.querySelector(`#nav a[data-nav=${k}]`)?.querySelectorAll('.sm').length ?? 0])),
-      stripSm: { needs: smIn('[data-testid=strip-needs]'), doing: smIn('[data-testid=strip-doing]'), delivered: smIn('[data-testid=strip-delivered]'), blocked: smIn('[data-testid=strip-blocked]') },
-      smAll: document.querySelectorAll('.sm').length,
-      chipTxt: document.getElementById('usage').textContent, stripText: document.querySelector('.strip')?.innerText ?? '', deskText: document.querySelector('.col.desk')?.innerText ?? '', proofOver: document.querySelectorAll('.col.proof .sp1.over').length,
+      level: document.querySelector('[data-testid=state-line]')?.dataset.level ?? null,
+      word: t('[data-testid=state-line] .sw'), sentence: t('[data-testid=state-sentence]') ?? '', chip: document.getElementById('schip').innerText.trim(), chipLevel: document.getElementById('schip').className,
+      deskCount: t('[data-testid=desk-count]'), cards: document.querySelectorAll('[data-testid=inbox-card]').length,
+      colN: { plan: cn('plan'), build: cn('build'), check: cn('check'), done: cn('done') }, colRows: { plan: col('plan'), build: col('build'), check: col('check'), done: col('done') },
+      items: document.querySelectorAll('[data-testid=board] [data-item]').length,
+      stuckRows: document.querySelectorAll('.ci .ph.stuck').length,
+      numCount: nums.length, loose, sample: document.querySelectorAll('#main .sm').length,
+      smNeeds: sm('#h-needs'), smPlan: sm('#h-c-plan'), smBuild: sm('#h-c-build'), smCheck: sm('#h-c-check'), smDone: sm('[data-col=done]'), smVer: sm('[data-testid=three-verified]'), smSpeed: sm('[data-testid=three-speed]'),
+      ver: t('[data-testid=three-verified] .big') ?? '', three: document.querySelectorAll('.three > li').length,
     };
   });
   let REAL = null;
@@ -398,77 +420,65 @@ async function contrast(page, tag) {
     await open(page, 'overview', st);
     const g = await grab();
     if (st === 'real') REAL = g;
-    if (st === 'loading') { check('Consistent numbers', g.stripNeeds === null && g.deskCount === '' && g.nav.work === null, `loading shows numbers: ${JSON.stringify([g.stripNeeds, g.deskCount, g.nav.work])}`); continue; }
     const ok = (c, m) => check('Consistent numbers', c, `(${st}) ${m}`);
-    ok(n(g.stripNeeds) === n(g.deskCount) && n(g.deskCount) === g.deskRows, `Needs you: strip ${g.stripNeeds}, desk heading ${g.deskCount}, desk rows ${g.deskRows}`);
-    ok(n(g.chip.needs) === g.groups.needs && g.groups.needs === n(g.stripNeeds), `Needs you: chip ${g.chip.needs}, board group ${g.groups.needs}, strip ${g.stripNeeds}`);
-    if (BLIND.includes(st)) {
-      // fix 4: when the thing that notices stops is silent or blind, Blocked says so instead of 0
-      ok(/^(\?|\d+\+)$/.test(g.stripBlocked) && g.chip.blocked === g.stripBlocked && g.blockedHead === g.stripBlocked, `Blocked must be unknown here: strip ${g.stripBlocked}, chip ${g.chip.blocked}, desk heading ${g.blockedHead}`);
-      ok(/Cannot tell/.test(g.stripText), `Blocked is unknown but the strip does not say why: ${g.stripText.slice(0, 160)}`);
-      ok((n(g.stripBlocked) ?? 0) === g.blockedRows && (n(g.chip.blocked) ?? 0) === g.groups.blocked && g.groups.blocked === g.blockedRows, `Blocked (unknown): known rows ${g.blockedRows}, group ${g.groups.blocked}`);
-    } else {
-      ok(n(g.stripBlocked) === g.blockedRows && n(g.chip.blocked) === g.groups.blocked && g.groups.blocked === n(g.stripBlocked), `Blocked: strip ${g.stripBlocked}, desk cards ${g.blockedRows}, chip ${g.chip.blocked}, group ${g.groups.blocked}`);
-      ok(g.blockedRows === 0 || n(g.blockedHead) === g.blockedRows, `Blocked heading ${g.blockedHead} vs ${g.blockedRows} cards`);
-      ok(!/Cannot tell/.test(g.stripText), 'Blocked says "Cannot tell" although nothing is blind');
+    // the state line is always there, and the small chip in the top bar says the same word
+    ok(g.level !== null && ['green', 'amber', 'red', 'grey'].includes(g.level) && !!g.word && g.sentence.length > 10, `Home has no state line: ${JSON.stringify([g.level, g.word, g.sentence])}`);
+    ok(g.chip === g.word && g.chipLevel.includes(g.level), `top bar chip "${g.chip}" (${g.chipLevel}) differs from the state line "${g.word}" (${g.level})`);
+    if (st === 'loading') {
+      ok(g.level === 'grey' && g.deskCount === null && g.numCount === 0 && g.cards === 0, `loading shows numbers or cards: ${JSON.stringify([g.level, g.deskCount, g.numCount, g.cards])}`);
+      continue;
     }
-    ok(n(g.chip.all) === g.groups.all && g.groups.all === n(g.boardCount) && n(g.nav.work) === n(g.boardCount) && g.rows === g.groups.capped, `Work board: chip ${g.chip.all}, groups ${g.groups.all}, heading ${g.boardCount}, nav ${g.nav.work}, rows ${g.rows} (expected ${g.groups.capped} with the top ${CAP} of each group shown)`);
-    ok(n(g.chip.merged) === g.groups.merged && n(g.chip.progress) === g.groups.progress, `Marked merged chip ${g.chip.merged}/${g.groups.merged}, progress chip ${g.chip.progress}/${g.groups.progress}`);
-    ok((n(g.nav.decisions) ?? 0) === g.deskDecisions, `Decisions badge ${g.nav.decisions} vs ${g.deskDecisions} decision cards on the desk`);
-    ok(n(g.chip.needs) + (n(g.chip.blocked) ?? 0) <= n(g.chip.all), 'an item is counted twice');
-    // fix 15: the desk says how Needs you splits into decisions and live tests
-    ok(g.deskRows === 0 || /\(\d+ (decision|live test)/.test(await page.evaluate(() => document.getElementById('h-desk').innerText)), `the desk heading does not explain the split: ${await page.evaluate(() => document.getElementById('h-desk').innerText)}`);
-    // fix 2: Delivered names how many merges are confirmed by a pull request and how many only marked in a report
-    const dt = await page.evaluate(() => document.querySelector('[data-testid=strip-delivered]').closest('a').innerText);
-    if (st !== 'first') {
-      const vm = /Verified (\d+) of (\d+)/.exec(dt);
-      ok(!!vm && Number(vm[2]) === n(g.stripDelivered), `Delivered ${g.stripDelivered} but the text says: ${dt.slice(0, 200)}`);
-      const part = (re) => Number(re.exec(dt)?.[1] ?? 0);
-      ok(part(/(\d+) merged with a pull request/) + part(/(\d+) marked merged in a report/) + part(/(\d+) merged \(sample\)/) === n(g.stripDelivered), `Delivered parts do not add up to ${g.stripDelivered}: ${dt.slice(0, 200)}`);
-    }
-    if (st === 'healthy') ok(g.proofOver === 0 && n(g.chip.progress) === 0 && n(g.chip.needs) === 0 && n(g.chip.blocked) === 0, `Healthy has red speed rows (${g.proofOver}) or open work (${g.chip.progress}, ${g.chip.needs}, ${g.chip.blocked})`);
-    if (st === 'gate') ok(n(g.stripBlocked) >= 1 && /Ask Claude to look into it/.test(g.deskText), `Check failed preview: blocked ${g.stripBlocked}, desk text lacks the action`);
-    if (st === 'gate') { const nm = await page.evaluate(() => document.querySelector('[data-testid=blocked-row] b')?.textContent ?? ''); ok(g.stripText.includes(nm.slice(0, 18)), `Check failed preview: the strip does not name "${nm}"`); }
-    const crowd = await page.evaluate(() => { const t = document.querySelector('.tools').getBoundingClientRect(); return [...document.querySelectorAll('#nav a')].filter((a) => { const r = a.getBoundingClientRect(); return r.right > t.left + 1 || r.width < 20; }).map((a) => a.textContent.trim().slice(0, 12)); });
-    ok(crowd.length === 0, `the header chip or the sample marks crowd the navigation: ${crowd.join(', ')}`);
-    if (st === 'hub' || st === 'several') ok(/unknown/i.test(g.chipTxt) && g.nav.jobs === '?', `${st}: header chip "${g.chipTxt}" / jobs badge "${g.nav.jobs}" should be unknown`);
-    if (st === 'source') ok(g.stripDoing === '?' && /unknown/.test(g.stripText), 'GitHub unreadable but the strip still shows a count');
-    if (st === 'disconnected') ok(n(g.stripBlocked) >= 1, 'Disconnected is not counted as blocked');
-    if (st === 'advisory') ok(g.stripBlocked === '0', `${st} is only a note but Blocked is ${g.stripBlocked}`);
-    // fix 17: usage limited stops nothing today (no dispatcher exists), so it is a note and not a stop
-    if (st === 'limit') ok(g.stripBlocked === '0' && Number(g.nav.health) === Number(REAL.nav.health) + 1, `Usage limited: Blocked ${g.stripBlocked}, Health badge ${g.nav.health} (one more note than real, nothing is held)`);
-    if (st === 'needs') ok(n(g.stripNeeds) === 4, `needs preview shows ${g.stripNeeds}`);
-    // fix 8: a figure that differs from the real state carries the word sample; real figures carry none
-    if (st === 'real') ok(g.smAll === 0, `the real state shows ${g.smAll} sample marks`);
+    // at most about twelve numbers on Home, and no stray digits outside them
+    ok(g.numCount >= 4 && g.numCount <= 12, `Home shows ${g.numCount} numbers, the limit is 12`);
+    ok(g.loose.length === 0, `Home has digits outside the counted numbers: ${g.loose.join(', ')}`);
+    ok(g.three === 3, `the footer has ${g.three} numbers, not three`);
+    // one number for Needs you, everywhere: heading, cards, state line and the Decisions note
+    ok(n(g.deskCount) === g.cards, `Needs you: heading ${g.deskCount}, cards ${g.cards}`);
+    // the four columns add up to the items, and each heading matches its rows
+    ok(g.colN.plan + g.colN.build + g.colN.check + g.colN.done === g.items, `columns ${JSON.stringify(g.colN)} do not add up to ${g.items} items`);
+    ok(['plan', 'build', 'check', 'done'].every((k) => g.colN[k] === g.colRows[k]), `a column heading differs from its rows: ${JSON.stringify(g.colN)} vs ${JSON.stringify(g.colRows)}`);
+    // the state line tells the truth about stuck work
+    if (g.stuckRows) ok(g.level === 'red', `${g.stuckRows} stuck rows but the state line is ${g.level}`);
+    if (BLIND.includes(st)) ok(g.level !== 'green' && /Cannot tell|Stuck/.test(g.word), `a blind state reads "${g.word}" (${g.level}), it must not be green or say clear`);
+    else ok(g.level !== 'green' || (n(g.deskCount) === 0 && g.stuckRows === 0), `green state line although ${g.deskCount} need you and ${g.stuckRows} are stuck`);
+    if (g.level === 'green') ok(g.word === 'All clear', `green says "${g.word}"`);
+    if (g.level === 'amber' && g.word === 'Needs you') ok(n(g.deskCount) >= 1, 'the state line says Needs you but the inbox is empty');
+    // unproven is never shown as passed: the Delivered line says none proven or n proven, never "all proven" unless every one is
+    const dl = await page.evaluate(() => document.querySelector('[data-testid=delivered-line]')?.innerText ?? '');
+    if (st === 'real') ok(/13 marked merged, none proven/.test(dl), `Delivered line says "${dl}"`);
+    if (st === 'healthy') ok(/all proven/.test(dl), `healthy Delivered line says "${dl}"`);
+    if (g.colN.done && !/all proven/.test(dl)) ok(/proven/.test(dl), `the Delivered line does not say how many are proven: "${dl}"`);
+    // the same counts on the Decisions and Work pages
+    if (st === 'needs') ok(n(g.deskCount) === 4, `needs preview shows ${g.deskCount}`);
+    if (st === 'real') ok(g.sample === 0, `the real state shows ${g.sample} sample marks`);
     else {
-      for (const k of ['work', 'decisions', 'jobs', 'evidence', 'health']) {
-        const a = g.nav[k], b = REAL.nav[k];
-        if (a === '?' || a === null) continue;
-        ok((a !== b) === (g.navSm[k] === 1) && g.navSm[k] <= 1, `nav ${k}: ${a} (real ${b}) but ${g.navSm[k]} sample marks`);
+      // a figure that differs from the real state carries the word sample
+      const R = REAL;
+      for (const [k, a, b, m] of [['Needs you', n(g.deskCount), n(R.deskCount), g.smNeeds], ['Planning', g.colN.plan, R.colN.plan, g.smPlan], ['Building', g.colN.build, R.colN.build, g.smBuild], ['Checking', g.colN.check, R.colN.check, g.smCheck], ['Delivered', g.colN.done, R.colN.done, g.smDone]]) {
+        ok(a === b || m >= 1, `${k}: ${a} (real ${b}) has no sample mark`);
       }
-      for (const [k, v] of [['needs', g.stripNeeds], ['delivered', g.stripDelivered], ['blocked', g.stripBlocked]]) {
-        if (!/^\d+$/.test(v)) continue;
-        ok((v !== REAL['strip' + k[0].toUpperCase() + k.slice(1)]) === (g.stripSm[k] === 1), `strip ${k}: ${v} (real ${REAL['strip' + k[0].toUpperCase() + k.slice(1)]}) but ${g.stripSm[k]} sample marks`);
-      }
+      ok(g.ver === R.ver || g.smVer >= 1, `Verified: ${g.ver} (real ${R.ver}) has no sample mark`);
     }
-    // the same numbers on the other pages
+    // the Needs you note on Decisions repeats the same number
+    await page.goto(url('decisions', st)); await page.waitForSelector('[data-testid=dec-pending]');
+    const dn = await page.evaluate(() => document.querySelector('[data-testid=dec-note]')?.textContent ?? '');
+    if (dn) ok(n(/counts (\d+)/.exec(dn)?.[1]) === n(g.deskCount), `Decisions says "${dn.slice(0, 50)}" but Needs you is ${g.deskCount}`);
     await page.goto(url('work', st)); await page.waitForSelector('[data-testid=work-count]');
-    const w = await page.evaluate(() => ({ h: document.querySelector('[data-testid=work-count]').textContent, all: document.querySelector('[data-testid=chip-all]').textContent, nav: document.querySelector('[data-testid=nav-count-work]').firstChild.textContent.trim(), rows: document.querySelectorAll('[data-testid=board] .irow').length }));
-    ok(n(w.h) === n(g.boardCount) && n(w.all) === n(g.boardCount) && parseInt(w.nav, 10) === n(g.boardCount) && w.rows === n(g.boardCount), `Work page heading ${w.h}, chip ${w.all}, nav ${w.nav}, rows ${w.rows} vs overview ${g.boardCount}`);
+    const w = await page.evaluate(() => ({ h: document.querySelector('[data-testid=work-count]').textContent, all: document.querySelector('[data-testid=chip-all]').textContent, items: [...document.querySelectorAll('[data-testid=board] .irow')].map((a) => a.dataset.item).filter(Boolean).length, rows: document.querySelectorAll('[data-testid=board] .irow').length }));
+    ok(n(w.h) === n(w.all) && w.rows === n(w.h) && w.items === g.items, `Work page heading ${w.h}, chip ${w.all}, rows ${w.rows}, items ${w.items} vs Home ${g.items}`);
     await page.goto(url('health', st)); await page.waitForSelector('[data-testid=health-count]');
-    const h = await page.evaluate(() => ({ h: document.querySelector('[data-testid=health-count]').textContent, b: document.querySelector('[data-testid=health-blocked]')?.textContent ?? '0', nav: document.querySelector('[data-testid=nav-count-health]')?.firstChild?.textContent.trim() ?? '0' }));
-    ok(n(h.h) === parseInt(h.nav, 10) || (n(h.h) === 0 && h.nav === '0'), `Health heading ${h.h} vs nav ${h.nav}`);
-    ok(n(h.b) === (n(g.stripBlocked) ?? 0), `Health Blocked ${h.b} vs strip ${g.stripBlocked}`);
+    const h = await page.evaluate(() => ({ h: document.querySelector('[data-testid=health-count]').textContent, b: document.querySelector('[data-testid=health-blocked]')?.textContent ?? '0' }));
+    ok(!!h.h, 'Health has no heading count');
+    ok((n(h.b) ?? 0) > 0 === (g.level === 'red'), `Health lists ${h.b} stuck but the state line is ${g.level}`);
     await page.goto(url('jobs', st)); await page.waitForSelector('[data-testid=jobs-total]');
-    const j = await page.evaluate(() => ({ tot: document.querySelector('[data-testid=jobs-total]').textContent, all: document.querySelector('[data-testid=jchip-all]').textContent, un: document.querySelector('[data-testid=jchip-unreviewed]').textContent, nav: document.querySelector('[data-testid=nav-count-jobs]')?.firstChild?.textContent.trim() ?? '', kv: document.querySelector('.kv')?.innerText ?? '', rows: [...document.querySelectorAll('.tbl.jobs tbody tr')].filter((r) => !r.querySelector('td[colspan]')).length, listed: document.querySelector('[data-testid=jobs-listed]').innerText }));
+    const j = await page.evaluate(() => ({ tot: document.querySelector('[data-testid=jobs-total]').textContent, all: document.querySelector('[data-testid=jchip-all]').textContent, un: document.querySelector('[data-testid=jchip-unreviewed]').textContent, kv: document.querySelector('.kv')?.innerText ?? '', rows: [...document.querySelectorAll('.tbl.jobs tbody tr')].filter((r) => !r.querySelector('td[colspan]')).length, listed: document.querySelector('[data-testid=jobs-listed]').innerText }));
     ok(n(j.tot) === n(j.all), `Jobs heading ${j.tot} vs chip ${j.all}`);
-    ok(j.nav === '?' || j.nav === '' ? true : parseInt(j.nav, 10) === n(j.un), `Jobs badge ${j.nav} vs Not accepted chip ${j.un}`);
     const kvs = [...j.kv.matchAll(/(\d+) (accepted|not accepted yet|redone or dropped)/g)].reduce((a, m) => a + Number(m[1]), 0);
     ok(kvs === n(j.tot), `Jobs summary adds up to ${kvs}, heading says ${j.tot}`);
     ok(/Listed here: \d+ of \d+/.test(j.listed) && n(/Listed here: (\d+)/.exec(j.listed)[1]) === j.rows, `Jobs says "${j.listed.slice(0, 40)}" but ${j.rows} rows are listed`);
     await page.goto(url('evidence', st)); await page.waitForSelector('[data-testid=evidence-count]');
-    const e = await page.evaluate(() => ({ all: document.querySelector('[data-testid=echip-all]').textContent, cnt: document.querySelector('[data-testid=evidence-count]').textContent, fail: document.querySelector('[data-testid=echip-fail]').textContent, lede: document.querySelector('[data-testid=fail-lede]').textContent, nav: document.querySelector('[data-testid=nav-count-evidence]')?.firstChild?.textContent.trim() ?? '0' }));
-    ok(n(e.all) === n(e.cnt) && n(e.fail) === n(e.lede) && (parseInt(e.nav, 10) || 0) === n(e.fail), `Evidence: chip ${e.all}, heading ${e.cnt}, failed chip ${e.fail}, text ${e.lede.slice(0, 20)}, nav ${e.nav}`);
+    const e = await page.evaluate(() => ({ all: document.querySelector('[data-testid=echip-all]').textContent, cnt: document.querySelector('[data-testid=evidence-count]').textContent, fail: document.querySelector('[data-testid=echip-fail]').textContent, lede: document.querySelector('[data-testid=fail-lede]').textContent }));
+    ok(n(e.all) === n(e.cnt) && n(e.fail) === n(e.lede), `Evidence: chip ${e.all}, heading ${e.cnt}, failed chip ${e.fail}, text ${e.lede.slice(0, 20)}`);
   }
   await ctx.close();
 }
@@ -528,7 +538,7 @@ async function contrast(page, tag) {
 
   // fix 1: the live-test button says what it does and the dialog does not claim a hand-over
   await open(page, 'overview', 'real');
-  const desk = await page.locator('.col.desk').innerText();
+  const desk = await page.locator('.inbox').innerText();
   ok(/Ask Claude to write the steps/.test(desk) && !/Get steps/.test(desk), 'the live-test button is not named for what it does');
   await page.getByRole('button', { name: 'Ask Claude to write the steps' }).first().click();
   const dtxt = await page.locator('#dlg').innerText();
@@ -539,7 +549,7 @@ async function contrast(page, tag) {
   await page.goto(url('work', 'real')); await page.waitForSelector('[data-testid=board] .irow');
   ok(await page.locator('[data-testid=stage-key]').isVisible() && /Discover[\s\S]*Merge/.test(await page.locator('[data-testid=stage-key]').innerText()), 'the stage key is not visible on Work');
   await open(page, 'overview', 'real');
-  ok(await page.locator('[data-testid=stage-key]').isVisible(), 'the stage key is not visible on the Overview');
+  ok(await page.locator('[data-testid=stage-key]').count() === 0, 'Home still shows the stage key');
   await page.goto(url('work', 'real')); await page.waitForSelector('[data-testid=board] .irow');
   const rows = await page.evaluate(() => [...document.querySelectorAll('[data-testid=group-merged-unverified] .irow')].map((r) => ({ ln: r.querySelector('.ln').innerText, dots: [...r.querySelectorAll('.dots i')].map((i) => i.title) })));
   ok(rows.length === 13, `expected 13 marked-merged rows, found ${rows.length}`);
@@ -561,8 +571,12 @@ async function contrast(page, tag) {
   }
   // fix 5: the same facts give the same signals in the real state
   await open(page, 'overview', 'real');
-  const real = await page.evaluate(() => ({ health: document.querySelector('[data-testid=nav-count-health]')?.firstChild?.textContent.trim(), strip: document.querySelector('.strip').innerText }));
-  ok(real.health === '1' && /1 other problem is on Health/.test(real.strip), `Real now has no Health badge or note for merged items with failed checks (${real.health})`);
+  const real = await page.evaluate(() => ({ word: document.querySelector('[data-testid=state-line] .sw').textContent, menu: [...document.querySelectorAll('#menu-list a')].map((a) => a.textContent.trim()) }));
+  ok(real.word === 'Needs you' && real.menu.length === 7 && !real.menu.some((x) => /\d/.test(x)), `Real now: state "${real.word}", menu ${JSON.stringify(real.menu)}`);
+  await page.locator('[data-why]').click();
+  const why = await page.locator('#dlg').innerText();
+  ok(/not the same as proven/.test(why) && /3 of them have a pull request/.test(why) && /10 are only marked merged in a report/.test(why) && /4 have a check that failed/.test(why), `the Why dialog does not explain the 13: ${why.slice(0, 200)}`);
+  await page.evaluate(() => document.getElementById('dlg').close()); await page.waitForTimeout(80);
   await page.goto(url('health', 'real')); await page.waitForSelector('[data-testid=health-count]');
   ok(/items marked merged have a failed check/.test(await page.locator('main').innerText()) && !/Automatic mover on \(preview\)/.test(await page.locator('main').innerText()), 'the Health note is missing in the real state, or the sample mover table is shown there (fix 23)');
   await page.goto(url('health', 'conductor')); await page.waitForSelector('[data-testid=health-count]');
@@ -598,26 +612,89 @@ async function contrast(page, tag) {
   ok(/Taken by the build at/.test(await page.evaluate(() => document.querySelector('main').textContent)), 'the screenshots are not dated');
   // fix 14: grammar of the small labels
   await open(page, 'overview', 'real');
-  ok((await page.getAttribute('[data-testid=nav-count-health]', 'title')) === '1 problem on Health', 'the Health badge tooltip says "1 problems"');
+  ok(await page.locator('#menu-list .cnt').count() === 0, 'the Details menu carries counts');
   // fix 19: Evidence shows loading in the loading state
   await open(page, 'evidence', 'loading');
   ok(/Loading/.test(await page.locator('main').innerText()) && await page.locator('[data-testid=evidence-count]').count() === 0, 'Evidence shows figures while loading');
   // fix 27: no non-interactive tab stop in the overview; the i marks are buttons with a name
   await open(page, 'overview', 'real');
-  ok(await page.locator('.ov [tabindex="0"]:not(a):not(button):not(summary)').count() === 0, 'a non-interactive container is a tab stop in the overview');
+  ok(await page.locator('#main [tabindex="0"]:not(a):not(button):not(summary)').count() === 0, 'a non-interactive container is a tab stop on Home');
+  await open(page, 'health', 'real');
   const pk = await page.evaluate(() => [...document.querySelectorAll('.pk')].map((e) => ({ tag: e.tagName, name: e.getAttribute('aria-label') ?? '' })));
   ok(pk.length > 0 && pk.every((x) => x.tag === 'BUTTON' && x.name.length > 15), 'the i marks are not buttons with a name');
   await page.locator('.pk').first().focus();
   ok(await page.locator('#tip').isVisible(), 'focusing an i mark shows no tooltip');
-  // fix 26: the overview board shows the top of each group and links to Work for the rest
-  ok(await page.locator('.morerow a').count() >= 1, 'the overview board shows everything instead of linking to Work');
+  // Home links to the whole list and keeps the delivered rows one click away
+  await open(page, 'overview', 'real');
+  ok(await page.locator('.work a[href$="/work"]').count() === 1 && await page.locator('[data-testid=delivered-rows] [data-item]').count() === 13, 'Home does not link to the Work list, or the 13 delivered rows are not behind Show them');
   await ctx.close();
-  // fix 24: at 1024 the strip has no orphan cell
+  // the three footer numbers sit in one row at 1024
   const c2 = await newPage(1024, 768); await open(c2.page, 'overview', 'real');
-  const sl = await c2.page.evaluate(() => { const s = document.querySelector('.strip').getBoundingClientRect(); return [...document.querySelectorAll('.strip > li')].map((l) => { const r = l.getBoundingClientRect(); return { w: Math.round(r.width), right: Math.round(s.right - r.right), top: Math.round(r.top) }; }); });
-  const rowsTop = [...new Set(sl.map((x) => x.top))];
-  ok(rowsTop.length === 2 && sl.filter((x) => x.top === rowsTop[1]).every((x) => x.w > 300) && sl.some((x) => x.top === rowsTop[1] && x.right <= 2), `the strip at 1024 wraps with an orphan cell: ${JSON.stringify(sl)}`);
+  const tops = await c2.page.evaluate(() => [...document.querySelectorAll('.three > li')].map((l) => Math.round(l.getBoundingClientRect().top)));
+  ok(new Set(tops).size === 1, `the three footer numbers wrap at 1024: ${tops}`);
   await c2.ctx.close();
+}
+
+// ---------- 8d. the simplified Home ----------
+{
+  const { ctx, page } = await newPage(1440, 900);
+  const ok = (c, m) => check('Simple Home', c, m);
+  await open(page, 'overview', 'real');
+  // order: state line, Needs you, the work, three numbers
+  const order = await page.evaluate(() => { const y = (q) => document.querySelector(q)?.getBoundingClientRect().top ?? -1; return [y('[data-testid=state-line]'), y('#h-needs'), y('#h-work'), y('.three')]; });
+  ok(order.every((v, i) => v >= 0 && (i === 0 || v >= order[i - 1])), `Home is not in the order state line, Needs you, the work, three numbers: ${order}`);
+  ok(await page.locator('#main .col, .strip, #nav, #usage, [data-testid=stage-key]').count() === 0, 'Home still has a strip, a three-column layout, the old nav, the header chip or the stage key');
+  ok((await page.locator('[data-testid=board] .c4').count()) === 4 && (await page.locator('[data-testid=board] .c4 h3').allInnerTexts()).map((s) => s.replace(/\s*\d+$/, '').trim()).join() === 'Planning,Building,Checking,Delivered', 'the board is not Planning, Building, Checking, Delivered');
+  ok(await page.locator('[data-testid=delivered-line]').count() === 1 && await page.locator('[data-testid=delivered-rows]').getAttribute('open') === null, 'Delivered is not one group line with the rows folded');
+  // the top bar: brand, state chip, Ask Claude, one Details menu
+  const top = await page.evaluate(() => ({ kids: [...document.querySelectorAll('#top > *, #top .tools > *')].map((e) => e.id || e.className).join() + (document.querySelector('#top nav #menu') ? ',menu' : ''), links: document.querySelectorAll('#top a').length - document.querySelectorAll('#menu-list a').length }));
+  ok(/brand/.test(top.kids) && /schip/.test(top.kids) && /ask/.test(top.kids) && /menu/.test(top.kids) && top.links === 1, `the top bar has more than the brand, the state chip, Ask Claude and Details: ${JSON.stringify(top)}`);
+  // the three numbers open their details
+  for (const [tid, page2] of [['three-verified', 'evidence'], ['three-speed', 'efficiency'], ['three-hands', 'health']]) {
+    await open(page, 'overview', 'real', false);
+    await page.locator('[data-testid=' + tid + ']').click();
+    await page.waitForSelector('#main h1');
+    ok((await page.evaluate(() => location.hash)).startsWith('#/' + page2), `${tid} did not open ${page2}: ${await page.evaluate(() => location.hash)}`);
+    ok(/^\S/.test(await page.locator('[data-testid=lead]').innerText()), `${page2} does not open with one sentence`);
+  }
+  // an inbox card opens what it names; an item opens the split view
+  await open(page, 'overview', 'real', false);
+  await page.locator('[data-testid=inbox-card][data-kind=approve] a.btn').click(); await page.waitForSelector('[data-approve-open]');
+  ok((await page.evaluate(() => location.hash)).includes('approve/factory-complete'), 'the approve card does not open the approval page');
+  await open(page, 'overview', 'real', false);
+  const first = await page.locator('[data-testid=board] a.ci').first().getAttribute('data-item');
+  await page.locator('[data-testid=board] a.ci').first().click(); await page.waitForSelector('[data-testid=pane] h2');
+  ok((await page.evaluate(() => location.hash)).includes('work/' + first), 'an item on Home does not open its split-view detail');
+  // the Why dialog goes on to Evidence
+  await open(page, 'overview', 'real', false);
+  await page.locator('[data-why]').click(); await page.locator('#dlg [data-goto]').click(); await page.waitForTimeout(250);
+  ok((await page.evaluate(() => location.hash)).startsWith('#/evidence'), 'Open Evidence in the Why dialog did not go to Evidence');
+  // the Details menu reaches all six pages by keyboard, closes on Escape and on a route change
+  for (const [k, pg] of NAVS.entries()) {
+    await open(page, 'overview', 'real', false);
+    await page.locator('#menu > summary').focus();
+    await page.keyboard.press('Enter');
+    ok(await page.evaluate(() => document.getElementById('menu').open), 'Enter on Details did not open the menu');
+    for (let i = 0; i <= k; i++) await page.keyboard.press('Tab');
+    ok((await page.evaluate(() => document.activeElement?.dataset.nav)) === pg, `Tab ${k + 1} in the menu is not ${pg}: ${await page.evaluate(() => document.activeElement?.dataset.nav)}`);
+    await page.keyboard.press('Enter'); await page.waitForFunction((p) => location.hash.startsWith('#/' + p) && !document.getElementById('menu').open && document.querySelector('#menu-list [aria-current=page]')?.dataset.nav === p, pg).catch(() => {}); await page.waitForSelector('#main h1');
+    ok((await page.evaluate(() => location.hash)).startsWith('#/' + pg) && !(await page.evaluate(() => document.getElementById('menu').open)), `the menu did not reach ${pg} and close`);
+    ok(await page.evaluate(() => document.querySelector('#menu-list [aria-current=page]')?.dataset.nav) === pg, `${pg} is not marked as the current page in the menu`);
+  }
+  await open(page, 'overview', 'real', false);
+  await page.locator('#menu > summary').click(); await page.keyboard.press('Escape');
+  ok(!(await page.evaluate(() => document.getElementById('menu').open)) && await page.evaluate(() => document.activeElement?.tagName === 'SUMMARY'), 'Escape did not close the menu and return to Details');
+  await page.locator('#menu > summary').click(); await page.locator('#main').click({ position: { x: 5, y: 5 } });
+  ok(!(await page.evaluate(() => document.getElementById('menu').open)), 'a click outside did not close the menu');
+  // Approval is in the menu only while it waits
+  const apNow = await page.locator('#menu-list [data-nav=approve]').count();
+  ok(apNow === 1, 'the menu has no Approval link while the approval waits');
+  await open(page, 'overview', 'healthy');
+  ok((await page.locator('#menu-list [data-nav=approve]').count()) === 0, 'the menu shows Approval when nothing waits for it');
+  // the help sheet opens from the menu and says what the words mean
+  await page.locator('#menu > summary').click(); await page.locator('[data-help]').click();
+  ok(/Needs you/.test(await page.locator('#dlg').innerText()) && /Stuck/.test(await page.locator('#dlg').innerText()), 'the help sheet does not explain Needs you and Stuck');
+  await ctx.close();
 }
 
 // ---------- 9. hash and matrix ----------
@@ -629,6 +706,7 @@ async function contrast(page, tag) {
   await open(page, 'evidence', 'real');
   const m = await page.evaluate(() => { const b = window.__BUILD__; if (!b) return null; const need = Object.keys(b.matrix.planned); return { need: need.length, have: need.filter((k) => b.shots?.cells?.[k]?.thumb).length, hasApproval: (b.shots?.approval ?? []).length }; });
   check('Screenshot matrix', !!m && m.need > 0 && m.have === m.need && m.hasApproval === 4, `matrix ${JSON.stringify(m)}`);
+  await page.evaluate(() => { document.querySelector('[data-testid=more-matrix]').open = true; });
   const hasCells = await page.locator('.mcell.all, .mcell.some').count();
   check('Screenshot matrix', hasCells > 20, `only ${hasCells} matrix cells render`);
   await page.locator('.mcell.all').first().click();

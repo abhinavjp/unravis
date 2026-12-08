@@ -30,11 +30,11 @@ const cutw = (s, n) => { s = String(s); if (s.length <= n) return s; const c = s
 // Plain display names. The real item titles are commit subjects full of code words; the board shows a plain name and keeps the original title in the detail view. The real board would read a short name field on the work item (planned).
 const PLAIN = {
   'ci-fix-ops-acl-1796600000': 'Ops audit log: accept the folder of the machine Administrator account', 'connect-tour-restore-p1': 'Restore the first-visit Connect step on the status pop-up',
-  'fix-bbpath-reader-race': 'Disk path check: fix a timing bug in the reader', 'gate-speed-n3': 'Local runner: stop at the first failure and run 4 jobs at once',
+  'fix-bbpath-reader-race': 'Disk path check: fix a timing bug in the reader', 'gate-speed-n3': 'Local runner: stop at the first failure and run four jobs at once',
   'localci-timeout-l1': 'Local runner: time limits and clearer timeout messages', 'ops-lint-windows-1796587639': 'Lint: fix Windows-only code warnings in the ops files',
   'ops-r4a-keeper-caller': 'Keeper: refuse system-level callers except ping and status', 'ops-r4b-live-reader': 'Live read for the AI reader: command, MCP and Code mode',
   'ops-r4b-mark-cli': 'Command to mark which sources the AI may read', 'ops-r4b-policy-keeper': 'Keeper rule for what the AI may read, and the live database read',
-  'pr-289-fast-gate-manual': 'CI: fast gate runs by hand only (draft)', 'pr-714-iis-queue-counters': 'Blackbox: web server queue counters',
+  'pr-289-fast-gate-manual': 'CI: the quick check runs by hand only (draft)', 'pr-714-iis-queue-counters': 'Blackbox: web server queue counters',
   'pr-723-retention-live-hosts': 'Retention on live hosts: settings for how long data is kept',
 };
 const plainName = (it) => PLAIN[it.item] ?? String(it.title).replace(/\s*\([^)]*\)/g, '').trim();
@@ -122,6 +122,8 @@ const BASE_ITEMS = (() => {
   if (R.factoryComplete) list.push({ ...fromState(R.factoryComplete), readAt: R.readAt });
   const fc = list.find((i) => i.item === 'factory-complete');
   const abs = fc?.gates.map((g) => /absorbs ([a-z0-9-]+)/.exec(g.note)?.[1]).find(Boolean);
+  // an approval recorded for an OLDER prototype build is not an approval of this one: keep it as history and ask again
+  if (fc) { const k = fc.gates.findIndex((g) => g.name === 'owner-approved' && /prototype sha256 [0-9a-f]{8}/.test(g.note)); if (k >= 0) { const h8 = /prototype sha256 ([0-9a-f]{8})/.exec(fc.gates[k].note)[1]; if (!B || !B.hash.startsWith(h8)) { fc.priorApproval = { hash8: h8, at: fc.gates[k].at }; fc.gates.splice(k, 1); } } }
   list.forEach((i) => { i.rawTitle = i.title; i.title = plainName(i); if (abs && i.item === abs) i.absorbedBy = 'factory-complete'; if (EM.has(i.item) || (i.links?.pr && S.prState[i.links.pr]?.state === 'MERGED')) i.merged = true; i.pr = i.links?.pr ? S.prState[i.links.pr] ?? null : null; });
   return list;
 })();
@@ -225,13 +227,45 @@ const SCN = [
 const SCN_NOTE = {
   healthy: 'every item is merged and verified, nothing waits for you. The item states and the speed figures are invented; the other numbers are real.', needs: 'a decision round and a prototype approval are added to Needs you. Both are invented.',
   gate: 'one item has a failing test before push, with a recorded reason. Today the factory stores only the commit; recording the reason is planned work.',
-  limit: 'the hub lanes read 100% load. The 100% is invented. Nothing is held today, because the dispatcher that would hold new requests above the reserve line is not built, so this is a note and not a stop.',
-  hub: 'the Runner Hub does not answer. Hub figures show unknown, with the last known value and its age.', source: 'GitHub refuses the request (rate limit). GitHub figures show unknown, and so does Blocked, because a stop could be hiding behind it.', dog: 'the watchdog has not run for 42 min. The 42 is invented. Blocked shows unknown, because the watchdog is what notices stops.',
-  answer: 'a Claude request waits for your answer. The question is invented.', cloud: 'this PC cannot see work done in cloud threads, so it is not counted. Blocked shows unknown, because stuck cloud work would go unseen.',
-  several: 'four problems at once, worst first. All four are invented.', advisory: 'an optional workflow has been red for days. It blocks nothing, so it is a note and not counted as blocked.', first: 'a brand new factory with no work items, no runs and no hub jobs.',
+  limit: 'the Runner Hub helper workers read 100% load. The 100% is invented. Nothing is held today, because the program that would hold new requests is not built, so this is a note and not a stop.',
+  hub: 'the Runner Hub does not answer. Hub figures show unknown, with the last known value and its age.', source: 'GitHub refuses the request (rate limit). GitHub figures show unknown, and so does Stuck, because a stop could be hiding behind it.', dog: 'the watchdog has not run for 42 min. The 42 is invented. Stuck shows unknown, because the watchdog is what notices stops.',
+  answer: 'a Claude request waits for your answer. The question is invented.', cloud: 'this PC cannot see work done in cloud threads, so it is not counted. Stuck shows unknown, because stuck cloud work would go unseen.',
+  several: 'four problems at once, worst first. All four are invented.', advisory: 'an optional workflow has been red for days. It blocks nothing, so it is a note and not counted as stuck.', first: 'a brand new factory with no work items, no runs and no hub jobs.',
   loading: 'the first read of the factory is still running. Nothing is known yet, so no number is shown.', disconnected: 'the local server does not answer. Everything shown is the last capture; buttons that act are switched off.',
-  recovery: 'the watchdog is restarting a stopped part. The rows are invented.', conductor: 'what the finished automatic mover (the conductor: the planner that moves work along by itself; not built) would show after one pass. Every row and counter is invented.',
+  recovery: 'the watchdog is restarting a stopped part. The rows are invented.', conductor: 'what the finished automatic mover (the planner that moves work along by itself; not built) would show after one pass. Every row and counter is invented.',
 };
+
+// ---------- Home: one calm screen. These helpers only read the model; nothing here invents a figure ----------
+const COLS = [['plan', 'Planning', 'Ideas, drawings and plans before the build starts'], ['build', 'Building', 'Being built and tested'], ['check', 'Checking', 'Under review before the merge'], ['done', 'Delivered', 'Merged into the code']];
+const colOf = (i) => (i.absorbedBy ? 'plan' : i.merged ? 'done' : i.stage === 'implement' ? 'build' : i.stage === 'review' || i.stage === 'merge' ? 'check' : 'plan');
+// one short plain phrase per item: tone is stuck, need, warn, ok or '' (nothing to say)
+function itemPhrase(i) {
+  if (i.absorbedBy) return ['Folded into another item', ''];
+  if (i.merged) return i.truth === 'verified' ? ['Proven', 'ok'] : [i.failed.length ? 'A check failed' : i.notRec.length && !i.unproven.length ? 'Checks not recorded' : 'Not proven', 'warn'];
+  if (i.truth === 'waiting-you') return [i.blockers.length ? 'Waits for your live test' : 'Waits for your approval', 'need'];
+  if (i.truth === 'failing') return ['Stuck: a check failed', 'stuck'];
+  if (i.truth === 'stale') return ['Stuck: a check is out of date', 'stuck'];
+  if (/^Changes requested/.test(i.line)) return ['You asked for changes', 'need'];
+  return ['', ''];
+}
+const PH_RANK = { stuck: 0, need: 1, warn: 1, '': 2, ok: 3 };
+const STUCK_SENT = { hub: 'The hub does not answer, so jobs cannot be sent or read.', recovery: 'The watchdog is restarting a stopped part.', disc: 'The local server does not answer, so this page shows the last capture and buttons that act are off.' };
+const upFirst = (t) => String(t).replace(/^./, (c) => c.toUpperCase());
+// the state line: a colour (green, amber, red or grey), a word, ONE sentence, and where to look. Blind never reads green.
+function homeState(F) {
+  if (F.loading) return { level: 'grey', word: 'Loading', sentence: 'Reading the factory. Nothing is known yet.', link: null };
+  const b = F.blocked[0], first = F.needs[0];
+  if (b) {
+    const item = b.type === 'item';
+    const sentence = (item ? `"${b.title}" has a failed check and nothing retries it.` : STUCK_SENT[b.problem] ?? b.title) + (F.blockedUnknown ? ' Others cannot be ruled out.' : '');
+    return { level: 'red', word: 'Stuck', sentence, link: item ? { path: `work/${b.item}`, text: 'Look into it' } : { path: 'health', text: 'See why' } };
+  }
+  if (F.blockedUnknown) return { level: 'amber', word: 'Cannot tell', sentence: `${upFirst(F.blindWhy)}, so a stop could go unseen.`, link: { path: 'health', text: 'See why' } };
+  if (first) return { level: 'amber', word: 'Needs you', sentence: `Start with "${first.title}"; nothing is stuck.`, link: null };
+  if (F.firstRun) return { level: 'green', word: 'All clear', sentence: 'A new factory with no work yet. Tell the factory what to build.', link: null };
+  if (F.merged.length > F.verified.length) return { level: 'amber', word: 'Not proven', sentence: 'Nothing needs you and nothing is stuck, but delivered work is not proven yet.', link: { path: 'evidence', text: 'See why' } };
+  return { level: 'green', word: 'All clear', sentence: 'Nothing needs you and nothing is stuck.', link: null };
+}
 
 // ---------- the model: everything on screen derives from here ----------
 let ACTSEQ = 0;
@@ -301,7 +335,7 @@ function model(sc) {
   F.stale = it.filter((i) => i.truth === 'stale');
   F.waitYou = it.filter((i) => i.truth === 'waiting-you');
   F.inProg = it.filter((i) => i.truth === 'in-progress');
-  F.stuck = F.mergedUnv.length + F.stale.length;
+  F.notProvenN = F.mergedUnv.length + F.stale.length;
   F.mergedPr = F.merged.filter((i) => i.mergeKind === 'pr'); F.mergedRep = F.merged.filter((i) => i.mergeKind === 'report'); F.mergedSmp = F.merged.filter((i) => i.mergeKind === 'sample');
 
   // rounds and questions (decisions page)
@@ -327,10 +361,10 @@ function model(sc) {
   F.problems = [];
   const askAct = (key, title, why, prompt) => act(key, { kind: 'ask', title, why, prompt: `${prompt} ${TAIL}` });
   const prob = (cls, key, t, d, a) => F.problems.push({ cls, key, t, d, a });
-  if (F.usage.week >= 100 || F.usage.five >= 100) prob('note', 'limit', 'The hub lanes read 100% load (sample; a proxy, not your Claude quota). Nothing is held today: the dispatcher that would hold new requests is not built.', 'Nothing to do here. The reset time is not recorded.');
+  if (F.usage.week >= 100 || F.usage.five >= 100) prob('note', 'limit', 'The Runner Hub helper workers read 100% load (sample; a proxy, not your Claude quota). Nothing is held today: the program that would hold new requests is not built.', 'Nothing to do here. The reset time is not recorded.');
   if (!F.hub.ok) prob('blocked', 'hub', 'The hub does not answer. Jobs cannot be sent or read.', 'Check that the hub machine is on, then reload.', askAct('hub-down', 'Find why the hub does not answer', 'Claude checks both hubs and says what is down.', 'Both Runner Hubs fail to answer a GET request. Check which one is down and why, read only.'));
   if (F.gh !== 'ok') prob('blind', 'gh', 'GitHub could not be read. Its numbers show unknown, and a stopped run could be hiding behind it.', 'Wait a few minutes for GitHub to allow requests again, then reload.');
-  if (F.dogMin != null && F.dogMin > 30) prob('blind', 'dog', `The watchdog has been silent for ${Math.round(F.dogMin)} min. Stuck sessions go unseen, so Blocked cannot be known.`, 'Ask Claude why the watchdog (the stuck-session checker) stopped.', askAct('dog', 'Find why the watchdog stopped', 'Claude reads the scheduled task and its last log.', 'The watchdog scheduled task has not run for over 30 minutes. Read its task status and last log and say why, read only.'));
+  if (F.dogMin != null && F.dogMin > 30) prob('blind', 'dog', `The watchdog has been silent for ${Math.round(F.dogMin)} min. Stuck sessions go unseen, so Stuck cannot be known.`, 'Ask Claude why the watchdog (the stuck-session checker) stopped.', askAct('dog', 'Find why the watchdog stopped', 'Claude reads the scheduled task and its last log.', 'The watchdog scheduled task has not run for over 30 minutes. Read its task status and last log and say why, read only.'));
   if (sc === 'cloud') prob('blind', 'cloud', 'Cloud threads cannot be seen from this PC. Work done there is not counted, and a stuck cloud thread would go unseen.', 'Check the thread list yourself, then tell the factory about anything finished.');
   const nFailM = F.mergedUnv.filter((i) => i.failed.length).length;
   if (nFailM) prob('note', 'merged', `${plural(nFailM, 'item marked merged has', 'items marked merged have')} a failed check, and ${F.mergedUnv.length} ${F.mergedUnv.length === 1 ? 'is' : 'are'} not verified.`, 'Open Work and use the filter Marked merged, not verified.');
@@ -344,7 +378,7 @@ function model(sc) {
   F.pendingRounds.forEach((r) => needsRows.push({ id: `round-${r.id}`, rank: 1, kind: r.kind === 'question' ? 'answer' : 'round', type: 'round', round: r.id, title: r.title.replace(/^Sample round: /, '').replace(/^./, (c) => c.toUpperCase()), why: r.kind === 'question' ? 'Claude stopped and needs your answer to carry on.' : 'Only you can decide these. Each question has a recommended answer.', time: `about ${r.minutes} min`, path: `decisions/${r.id}`, btn: 'Answer', sample: r.sample, line: `Decision waiting: ${plural(r.questions.length, 'question', 'questions')}, about ${r.minutes} min` }));
   F.waitYou.forEach((i) => {
     if (i.blockers.length) needsRows.push({ id: `live-${i.item}`, rank: 2, kind: 'live', type: 'item', item: i.item, title: `${short(i.title, 4)}: your live test`, why: `${sentence(i.blockers[0].text.replace(/\b[A-Z]{2,}-\d+\b/, '').replace(/^\s*owner live run/i, 'Your live run').replace(/\s+/g, ' ').trim())} Backlog items stay unticked until you run it.`, time: 'about 20 min', act: act(`live-${i.item}`, { kind: 'ask', title: `Prepare the live test for ${short(i.title, 4)}`, why: 'Claude reads the notes and writes the steps for your live test. It does not run the test for you.', prompt: `${itemLine(i)} It is waiting for my live test: ${i.blockers.map((b) => b.text.replace(/\b[A-Z]{2,}-\d+\b/g, '').replace(/\s+/g, ' ').trim()).join('; ')}. Read .forge/${i.item}/ and write the exact steps for my live test, with what I should see at each step. Do not unblock the item; I will do that after I run it. ${TAIL}` }), btn: 'Ask Claude to write the steps' });
-    else if (i.apNeed) needsRows.push({ id: `approve-${i.item}`, rank: 0, kind: 'approve', type: 'item', item: i.item, title: i.item === 'factory-complete' ? 'Approve the factory spec and prototype' : `Approve the prototype: ${short(i.title, 4)}`, why: i.item === 'factory-complete' ? 'Nothing else in the roadmap can start before this. Approving lets the read-only board and the first build wave begin.' : 'The prototype is ready for you to look at.', time: i.item === 'factory-complete' ? 'about 10 min' : 'about 5 min', path: `approve/${i.item}`, btn: 'Review and approve', sample: !!i.sampleNeed });
+    else if (i.apNeed) needsRows.push({ id: `approve-${i.item}`, rank: 0, kind: 'approve', type: 'item', item: i.item, title: i.item === 'factory-complete' ? 'Approve the factory spec and prototype' : `Approve the prototype: ${short(i.title, 4)}`, why: i.item === 'factory-complete' ? (i.priorApproval ? `You approved an earlier, more complex build. This one is simpler, so it needs your approval again. Nothing else in the roadmap can start before it.` : 'Nothing else in the roadmap can start before this. Approving lets the read-only board and the first build wave begin.') : 'The prototype is ready for you to look at.', time: i.item === 'factory-complete' ? 'about 10 min' : 'about 5 min', path: `approve/${i.item}`, btn: 'Review and approve', sample: !!i.sampleNeed });
   });
   needsRows.sort((a, b) => a.rank - b.rank || (a.sample ? 1 : 0) - (b.sample ? 1 : 0));
   needsRows.forEach((r, k) => { r.startHere = k === 0; });
@@ -438,7 +472,7 @@ function model(sc) {
   const fast = F.speedSample ? { ...prM, p90: 240, median: 150 } : prM, full = F.speedSample ? { ...ciM, p90: 720, median: 540 } : ciM;
   F.speed = [['Pull request check', fast, lim.fastGateSeconds, 'S1'], ['Full CI', full, lim.fullCiSeconds, 'S2']];
   F.prM = fast; F.lim = lim;
-  F.level2 = F.loading ? 'loading' : F.firstRun ? 'first' : F.blockedN ? 'degraded' : F.needsN || F.stuck ? 'attention' : 'healthy';
+  F.level2 = F.loading ? 'loading' : F.firstRun ? 'first' : F.blockedN ? 'degraded' : F.needsN || F.notProvenN ? 'attention' : 'healthy';
   F.blockTop = blockedRows[0] ?? null;
 
   // actions the user can take now
@@ -454,9 +488,21 @@ function model(sc) {
   F.feed = [];
   feed.forEach((f) => { const l = F.feed.at(-1); if (l && l.who === f.who && l.text === f.text && l.at.slice(0, 16) === f.at.slice(0, 16)) l.n = (l.n ?? 1) + 1; else F.feed.push({ ...f, after: f.mine ? 'recorded in this browser' : Date.parse(f.at) > NOW ? 'recorded after the capture' : '' }); });
   F.touches = store.events.length;
+  // Home: four columns (each item in exactly one), the delivered group line, the state line and the three footer numbers
+  F.cols = { plan: [], build: [], check: [], done: [] };
+  F.items.forEach((i) => { const p = itemPhrase(i); F.cols[colOf(i)].push({ ...i, phrase: p[0], tone: p[1] }); });
+  Object.values(F.cols).forEach((l) => l.sort((a, b) => PH_RANK[a.tone] - PH_RANK[b.tone]));
+  F.colN = Object.fromEntries(Object.entries(F.cols).map(([k, l]) => [k, l.length]));
+  F.state = homeState(F);
+  const spd = F.speed;
+  F.three = {
+    verified: { n: F.verified.length, m: F.merged.length },
+    speed: F.firstRun ? { st: 'none' } : F.gh !== 'ok' ? { st: 'unknown', pr: spd[0][1].p90, ci: spd[1][1].p90 } : { st: 'ok', pr: spd[0][1].p90, ci: spd[1][1].p90, limPr: spd[0][2], limCi: spd[1][2], over: spd[0][1].p90 > spd[0][2] || spd[1][1].p90 > spd[1][2] },
+    hands: F.conductorOn ? { st: 'sample', text: '70%' } : { st: 'none' },
+  };
   // one table of every headline figure, so a sample state can say which ones it invented (any figure that differs from the real state)
   const recs = rowsRecorded(F);
-  F.fig = { needs: F.needsN, decisions: F.decPending, blocked: F.blockedShow, doing: F.running.length + (F.hub.running ?? 0) + F.queuedRuns.length, delivered: F.merged.length, verified: F.verified.length, board: F.board.length, mergedUnv: F.mergedUnv.length, inProg: F.inProg.length + F.stale.length, jobs: F.hubWaiting == null ? '?' : F.hubWaiting, evidence: recs.filter((r) => r.state === 'fail').length, evRecs: recs.length, evOpen: recs.filter((r) => EV_RESOLVES(r.ev.kind)).length, health: F.unhealthy, prMerged: F.mergedPr.length };
+  F.fig = { needs: F.needsN, decisions: F.decPending, blocked: F.blockedShow, doing: F.running.length + (F.hub.running ?? 0) + F.queuedRuns.length, delivered: F.merged.length, verified: F.verified.length, board: F.board.length, mergedUnv: F.mergedUnv.length, inProg: F.inProg.length + F.stale.length, jobs: F.hubWaiting == null ? '?' : F.hubWaiting, evidence: recs.filter((r) => r.state === 'fail').length, evRecs: recs.length, evOpen: recs.filter((r) => EV_RESOLVES(r.ev.kind)).length, health: F.unhealthy, prMerged: F.mergedPr.length, colPlan: F.colN.plan, colBuild: F.colN.build, colCheck: F.colN.check, colDone: F.colN.done, hands: F.three.hands.text ?? 'none' };
   F.real = sc === 'real' ? F : model('real');
   return F;
 }

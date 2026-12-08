@@ -1,5 +1,5 @@
 {
- "date": "2026-12-07",
+ "date": "2026-12-08",
  "groups": [
   {
    "name": "No horizontal overflow",
@@ -11,7 +11,7 @@
    "name": "Every button and link clicks without an error",
    "pass": 155,
    "total": 155,
-   "note": "every route in every preview state at 1440 wide, plus the dialogs they open; 11114 clicks in this run"
+   "note": "every route in every preview state at 1440 wide, plus the dialogs they open; 10962 clicks in this run"
   },
   {
    "name": "Truthful status",
@@ -21,45 +21,51 @@
   },
   {
    "name": "Approval updates everything and survives a reload",
-   "pass": 21,
-   "total": 21,
-   "note": "strip, desk, work board, activity, decisions page; reload; reset"
+   "pass": 24,
+   "total": 24,
+   "note": "state line, inbox, board, activity, decisions page; the earlier approval is named; reload; reset"
   },
   {
    "name": "Wording and honesty",
-   "pass": 490,
-   "total": 490,
-   "note": "usage chip says not your quota; no execution predictions; sample banner in every preview; no internal codes in the strip, desk or proof column; Queued notice only after saving; honest Disconnected dialog"
+   "pass": 354,
+   "total": 354,
+   "note": "Health says the hub load is not your quota; no execution predictions; sample banner in every preview; no internal words on Home in any state; Queued notice only after saving; honest Disconnected dialog"
   },
   {
    "name": "Consistent numbers",
-   "pass": 453,
-   "total": 453,
-   "note": "in every preview state the strip, desk, board chips, group headings, nav badges and page headings agree, and failed sources show unknown"
+   "pass": 390,
+   "total": 390,
+   "note": "in every preview state the state line, chip, inbox, four columns and footer agree, at most 12 numbers on Home, no stray digits, blind states are never green, sample figures are marked"
   },
   {
    "name": "Review fixes",
-   "pass": 115,
-   "total": 115,
+   "pass": 116,
+   "total": 116,
    "note": "Back closes a dialog, Reset asks first, a bad address says so, storage failure is visible, input length is limited, Work preselects its first item, Jobs chips count the whole ledger"
   },
   {
    "name": "Accessibility structure",
-   "pass": 79,
-   "total": 79,
-   "note": "skip link, landmarks, one current page, 24 px targets, reduced motion, nav is a scrollable bar on a phone"
+   "pass": 80,
+   "total": 80,
+   "note": "skip link, landmarks, one current page, 24 px targets, reduced motion, the Details menu fits a phone"
   },
   {
    "name": "Layout",
-   "pass": 12,
-   "total": 12,
-   "note": "fluid width at 1920, three columns at 1440 with the page as the only scroll and no stretched blank card, two columns at 1024, one column at 390"
+   "pass": 17,
+   "total": 17,
+   "note": "fluid width at 1920, Needs you about 30% and the board about 70% at 1440 with the page as the only scroll, state line, inbox and board header visible without scrolling at 1440x900 and 1920x1080, two columns at 1024, one column at 390"
+  },
+  {
+   "name": "Simple Home",
+   "pass": 43,
+   "total": 43,
+   "note": "order of the screen, the top bar, the four columns, the three numbers open their details, the Details menu by keyboard, Approval only while it waits, the Why dialog"
   },
   {
    "name": "Contrast",
-   "pass": 148,
-   "total": 148,
-   "note": "text 4.5 to 1, components 3 to 1, light and dark; 27648 text elements and 1120 bordered controls measured"
+   "pass": 152,
+   "total": 152,
+   "note": "text 4.5 to 1, components 3 to 1, light and dark; 19666 text elements and 684 bordered controls measured"
   },
   {
    "name": "Build hash",

@@ -39,7 +39,7 @@ function pageApprove(F, route) {
   const unlocks = [['The board', 'The read-only board can be built from the approved prototype (you ask for it)'], ['First build wave', 'Structured check results and the session reader can start (you start it)'], ['Spec review', 'The factory spec counts as accepted']];
   const bad = F.disconnected ? 'disabled' : '';
   return `<h1 id="h1" tabindex="-1">${id === 'factory-complete' ? 'Approve the factory spec and prototype' : `Approve the prototype: ${esc(short(it.title, 5))}`}</h1>
-  ${real ? reviewHtml(hash8) : ''}<p class="lede">Read what you are approving, look at the exact build, then decide. ${ap ? '' : 'Nothing is recorded until you press Approve and confirm.'}${F.disconnected ? ' The local server does not answer, so every button on this page is switched off.' : ''}</p>${state}
+  ${real && it.priorApproval ? `<p class="warnline" data-testid="prior-approval">${icon('need', '', 14, 'var(--amber)')}<span>You approved the earlier build ${esc(it.priorApproval.hash8)} on ${esc(dayTime(it.priorApproval.at))}. This build is simpler, so it needs your approval again.</span></p>` : ''}${real ? reviewHtml(hash8) : ''}<p class="lede">Read what you are approving, look at the exact build, then decide. ${ap ? '' : 'Nothing is recorded until you press Approve and confirm.'}${F.disconnected ? ' The local server does not answer, so every button on this page is switched off.' : ''}</p>${state}
   <div class="appr"><div class="apr-main">
   <section aria-labelledby="h-rev"><h2 id="h-rev" class="sub">The exact revision</h2>${revision}</section>
   <section aria-labelledby="h-ev"><h2 id="h-ev" class="sub">Review evidence</h2>
@@ -100,4 +100,29 @@ function viewCell(key) {
   const M = B.matrix; const [s, st] = key.split('|');
   const sc = M.screens.find((x) => x.key === s), stt = M.states.find((x) => x.key === st);
   openDialog(`<div class="dh"><h2 id="dlg-title" tabindex="-1">${esc(sc.label)}, ${esc(stt.label)}</h2>${dClose}</div><p class="small">Screenshots taken at build time with a headless browser, one per width.</p><ul class="shots">${M.viewports.map((v) => { const c = B.shots?.cells?.[`${s}|${st}|${v}`]; return c ? `<li><button type="button" class="shot" data-shot="cell|${s}|${st}|${v}" aria-label="Open the ${v} pixel wide screenshot full size"><img src="${c.thumb}" alt="${esc(sc.label)} in state ${esc(stt.label)} at ${v} pixels" width="${c.tw}" height="${c.th}"><span>${v} px</span></button></li>` : `<li class="noshot"><span>${v} px: ${M.planned[`${s}|${st}|${v}`] ? 'not generated yet' : 'not covered'}</span></li>`; }).join('')}</ul>`, '#dlg-title');
+}
+
+function viewWhy(F) {
+  const m = F.merged, v = F.verified.length, un = m.length - v;
+  const withPr = m.filter((i) => i.links?.pr).length, rep = m.length - withPr;
+  const failed = m.filter((i) => i.failed.length).length, notRec = m.filter((i) => i.truth !== 'verified' && !i.failed.length && i.notRec.length && !i.unproven.length).length;
+  const unp = Math.max(0, un - failed - notRec);
+  const parts = [];
+  if (failed) parts.push(`${plural(failed, 'has', 'have')} a check that failed`);
+  if (unp) parts.push(`${unp} passed a check only on paper, with no commit or evidence to open`);
+  if (notRec) parts.push(`${notRec} have no checks recorded`);
+  openDialog(`<div class="dh"><h2 id="dlg-title" tabindex="-1">Marked merged is not the same as proven</h2>${dClose}</div>
+    <p>${v ? `${v} of ${m.length} delivered items are proven.` : `${m.length} items are marked merged and none is proven.`} Proven means: merged, every required check passed on the merged commit, and the evidence can be opened.</p>
+    <p>${withPr} of them have a pull request. ${rep} are only marked merged in a report, with no pull request linked, so there is no merge date and no merged commit to check against.</p>
+    ${parts.length ? `<p>Of the ${un} not proven: ${esc(parts.join('; '))}.</p>` : ''}
+    <p class="small">Nothing here says the work is bad. It says the factory cannot show that it is good.</p>
+    <div class="foot"><a class="btn" href="${H('evidence')}" data-goto="${H('evidence')}">Open Evidence</a><button type="button" class="btn quiet" data-close>Close</button></div>`);
+}
+function viewHelp() {
+  openDialog(`<div class="dh"><h2 id="dlg-title" tabindex="-1">How to read this page</h2>${dClose}</div>
+    <p class="pop-h"><b>What you are looking at</b></p>
+    <ul class="plain"><li><b>Real data.</b> A frozen copy of the factory, captured on this PC. The time is under the top bar.</li><li><b>Sample.</b> Anything marked sample or shown in a preview state is invented.</li><li><b>Buttons.</b> They save in this browser only. Nothing is sent or run.</li></ul>
+    <p class="pop-h"><b>Words</b></p>
+    <ul class="plain"><li><b>Needs you.</b> Only you can do it: a decision, an approval or a live test.</li><li><b>Stuck.</b> Stopped and cannot go on by itself. Things that only wait for you are not counted here.</li><li><b>Delivered.</b> Merged into the code. It is proven only when every required check passed on the merged commit and its evidence opens.</li><li><b>Check.</b> Something a work item must pass before it moves on.</li><li><b>Work item.</b> One piece of work the factory tracks, from idea to merge.</li><li><b>Hub workers.</b> The helper AI workers on the shared hub. Their load is a proxy, not your Claude quota.</li><li><b>Automatic mover (the conductor).</b> The planned program that moves items on by itself. Not built yet.</li></ul>
+    <div class="foot"><button type="button" class="btn quiet" data-close>Close</button></div>`);
 }

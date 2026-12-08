@@ -11,20 +11,11 @@
 <body>
 <a class="skip" href="#main">Skip to the page content</a>
 <header class="top" id="top">
-  <div class="brand"><b>Factory control centre</b> <span class="tag">prototype</span></div>
-  <nav id="nav" aria-label="Pages"></nav>
+  <a class="brand" id="brand" href="#/overview"><b>Factory control centre</b> <span class="tag">prototype</span></a>
+  <span class="schip" id="schip" data-testid="state-chip"></span>
   <div class="tools">
-    <a class="usage" id="usage" href="#/health"></a>
     <button type="button" class="btn ask" id="ask">Ask Claude</button>
-    <details class="help" id="help">
-      <summary aria-label="How to read this page"><span class="q">?</span></summary>
-      <div class="pop" role="group" aria-label="How to read this page">
-        <p class="pop-h">What you are looking at</p>
-        <ul><li><b>Real data</b><span>A frozen copy of the factory, captured on this PC. The time is under the top bar.</span></li><li><b>Sample</b><span>Anything marked sample or shown in a preview state is invented.</span></li><li><b>Buttons</b><span>They save in this browser only. Nothing is sent or run.</span></li></ul>
-        <p class="pop-h">Words</p>
-        <ul><li><b>Needs you</b><span>Only you can do it: a decision, an approval or a live test.</span></li><li><b>Blocked</b><span>Stopped and cannot go on by itself. Things that only wait for you are not counted here.</span></li><li><b>Check</b><span>Something a work item must pass before it moves on.</span></li><li><b>Verified</b><span>Merged, every required check passed on the merged commit, and its evidence opens.</span></li><li><b>Work item</b><span>One piece of work the factory tracks, from idea to merge.</span></li><li><b>Hub lanes</b><span>The helper AI workers on the shared hub. Their load is a proxy, not your quota.</span></li><li><b>Automatic mover (the conductor)</b><span>The planned program that moves items on by itself. Not built yet.</span></li></ul>
-      </div>
-    </details>
+    <nav aria-label="Pages"><details class="menu" id="menu"><summary>Details</summary><ul id="menu-list"></ul></details></nav>
   </div>
 </header>
 <div id="banner" class="banner" role="status"></div>

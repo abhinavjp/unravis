@@ -177,3 +177,78 @@ The Overview in all 17 preview states at 1440; the Overview in the real state at
 Full `test-prototype.mjs` (not `--quick`), run twice on the shipped file (the second run after the final `node build.mjs --no-shots` and `verify-hash.mjs`), build hash `f92dcafb0f5b428fd4ae1c018e94a44c41317e2062176602a7a1335d94b60e61` (MATCH). Both runs: all checks passed. No horizontal overflow 324 of 324; every button and link clicks 155 of 155; truthful status 389 of 389; approval 21 of 21; wording and honesty 490 of 490; consistent numbers across all 17 preview states 453 of 453; review fixes 115 of 115; accessibility structure 79 of 79; layout 12 of 12; contrast 148 of 148; build hash 1 of 1; screenshot matrix 3 of 3.
 
 The embedded screenshots were taken by the build one source edit earlier (a full stop moved on the Evidence failures line); no screen shown in them is affected. The checks table on the approval page comes from the first full run (same source apart from that edit and the build record).
+
+## Iteration 3: simplification (nachi: "too complicated", 8 Dec 2026)
+
+nachi approved build `f92dcafb` on 8 Dec 04:11 UTC, then said it was too complicated and reopened the approval. This iteration follows the research note `docs/prototypes/research/factory-simplify.md` (six rules, quoted by number below). It starts from the existing prototype: the model, the data, the detail pages, the approval flow and the tests are kept. Only what the owner sees first changed. Nothing from V1 to V13 was dropped; each moved behind "Details" or into one line on Home.
+
+The approval from `f92dcafb` is not carried over. The factory file `.forge/factory-complete/state.json` already holds an `owner-approved` gate that names `f92dcafb`; `model()` now reads a gate whose note names a different prototype hash as a prior approval, not as approval of this build. The approve card therefore stays in Needs you and the approval page says the earlier build was approved and that this simpler one needs approval again.
+
+### Home now (rule 1 and 2)
+
+| Order | What it is |
+|---|---|
+| 1 | One state line: icon, word (All clear, Needs you, Not proven, Cannot tell, Stuck, Loading) and one plain sentence, with at most one link. The same word is in a small chip in the top bar. |
+| 2 | Needs you: a card for each thing only you can do, with the exact thing, one sentence of why, one primary button and the time in words. Calm and empty when nothing. The number in its heading equals the cards, in every state. |
+| 3 | The work: four columns (Planning, Building, Checking, Delivered), one line per item, a short phrase in the line when it is stuck or waits ("Stuck: a check failed", "Waits for your approval"). Delivered is one line, "13 marked merged, none proven. Why?", with the rows one click away. The four counts add up to the items. |
+| 4 | Three numbers: Verified (n of m), Speed (slowest pull request check and full CI, targets five and fifteen minutes), Hands-off ("not measured yet"). Each opens Evidence, Efficiency and Health. |
+
+Numbers on Home are counted with `data-num`: real state 10, first run 7, most previews 10, the automatic-mover preview 12 (it adds the sample hands-off figure and a partly proven Delivered line). The test fails above 12, and fails on any digit outside those numbers and the item titles.
+
+### Removed, moved, kept
+
+| Part | What happened | Rule |
+|---|---|---|
+| Eight-item nav with count badges | Removed. One "Details" menu: Decisions, Evidence, Jobs, Health, Efficiency, Activity, and Approval only while it waits. No counts. Work is reached from "See as a list" and from any item. | 3 |
+| Header usage chip | Removed from the header. Hub load is on Health under "Hub lane load (proxy)" with "not your Claude quota" unchanged. | 3, 7 |
+| Five-cell strip (Needs you, Blocked, Doing, Delivered, Verified) | Removed. Needs you is the inbox, Blocked is Stuck in the state line and in the item lines, Delivered and Verified are the group line and the Verified number. Doing was dropped from Home (Jobs and Health still show runs and hub jobs). | 1, 2 |
+| Three-column Overview (board, desk, proof/health) | Replaced by Needs you (left, about 30%) and the work (right, about 70%) on desktop, stacked on a phone. | 1 |
+| Proof and health column (speed rows, hub load, watch rows) | Speed is one of the three numbers; the rest is on Health and Efficiency. | 2, 3 |
+| Stage legend on Home | Removed from Home. Still above the list on Work. | 4 |
+| Grouped board with filter chips on Home | Replaced by the four columns. The grouped list with its filters is the Work page. | 1 |
+| Seventeen preview chips | Unchanged, still behind "Prototype only: preview a state". Every state gives a correct state line, inbox and consistent counts. | 6 |
+| Words conductor, gate, head revision, hub lanes, merge sentinel, pre-push, W and S codes, SDDL | Gone from Home text, including the preview banners. The test scans the banner and the page in all 17 states. They remain on Details pages, where they are explained. | 4 |
+| Names Blocked, Verified items, Your desk | One name per idea on Home: Needs you, Stuck, Delivered. Old Blocked is now Stuck. | 6 |
+| Detail pages | Each opens with one sentence: what it is for and what to do. Secondary tables are behind "Show more": the roadmap on Decisions, the design preview on Jobs, the screens and states matrix on Evidence, recovery, the automatic mover, threads and open pull requests on Health, accept rate, learning and trends on Efficiency. The Health "Show more" is open in the automatic-mover preview. Sample marking is unchanged. | 3 |
+| Item click | Unchanged: the split view with the item story. | 1 |
+| Approval page and confirm step | Unchanged apart from the prior-approval line. Its card is in Needs you. | 1 |
+| Build hash, verify-hash, "saved in this browser only", skip link, landmarks, 24 px targets, contrast | Kept and tested. | 7 |
+
+### Where each capability lives now (V1 to V13, `docs/factory/vision/SPEC.md` section 6A)
+
+| V | Place now |
+|---|---|
+| V1 truthful status | Home: Delivered line and the phrase in each item line; "Why?" explains marked merged against proven; Work and the item pane list every unmet check. |
+| V2 approval with the exact revision | Home: the approve card; Details > Approval while it waits. |
+| V3 one state store | Home reads the same model as every page; the tests compare the state line, chip, inbox, columns and footer in 17 states. |
+| V4 durable requests | Ask Claude in the top bar and the card buttons; Details > Activity lists them. |
+| V5 decision wizard | Needs you cards; Details > Decisions. |
+| V6 job to item traceability | Details > Jobs; the item pane. |
+| V7 evidence with diagnostics | Details > Evidence; "Why it failed" in the item pane. |
+| V8 screenshot and state coverage | Details > Evidence > Show more (matrix); the build. |
+| V9 automatic mover visible | Details > Health > Show more (ladder, plan table, preview); the Hands-off number. |
+| V10 thread and session health | Details > Health > Show more (threads, recovery log). |
+| V11 efficiency and learning | Speed and Hands-off on Home; Details > Efficiency. |
+| V12 honest usage | Details > Health, "Hub lane load (proxy)", not your Claude quota; nothing in the header. |
+| V13 accessible, compact layout | Unchanged tests: overflow, contrast, keyboard, skip link, 24 px targets. New: Details menu by keyboard (Enter opens, Tab reaches each page, Escape closes and returns to Details). |
+
+### Tests changed
+
+Removed assertions for the strip, the nav and its badges, the header chip, the desk and proof columns, `#tell`, the stage legend and filter chips on Home, the "top of each group" cap and the strip wrap at 1024. Added: state line present and agreeing with the top-bar chip in every state; at most 12 `data-num` numbers and no stray digits; forbidden words absent in the banner and page of every state; the four columns add up to the items and each heading equals its rows; the inbox card count equals the Needs you number (and the Decisions note); blind states are never green; sample figures are marked; Home layout order; the three numbers open Evidence, Efficiency and Health; Details menu by keyboard, Escape and outside click; Approval only while it waits; the Why dialog; at 1440x900 and 1920x1080 the state line, the inbox and the board header are visible without scrolling in the real, needs, several and conductor states. A new group "Simple Home" holds the page-level ones.
+
+### Looked at as images
+
+Home in 14 of the 17 preview states at 1440 (real, healthy, needs, gate, limit, hub, source, answer, several, first, loading, disconnected, recovery, conductor; all 17 are rendered by the tests, and dog, advisory and cloud use the same layout as source and limit, so they were not read as images), Home in the real state at 1920, 1024 and 390 (and the needs state at 1920), and Decisions, Jobs, Evidence, Health, Efficiency, Activity, Work and Approve at 1440 in the real state.
+
+### Not done, and why
+
+- No independent first-time-user review of this build exists. The approval page says "not reviewed yet" for this build; the earlier reports are marked as older builds.
+- The "Doing" count (runs and hub jobs in flight) is no longer on Home. It is on Health ("Running now", under Show more) and in Jobs.
+- Hands-off is "not measured yet" because nothing records what the factory did by itself.
+- Dark mode and print were not looked at as images (contrast is tested in dark).
+
+### Final run (iteration 3)
+
+Full `test-prototype.mjs` (not `--quick`), run twice: once on the build with screenshots, and again on the shipped file after `node build.mjs --no-shots` and `verify-hash.mjs`. Build hash of the shipped file `0d9c79d49703f8235aedc774ae5cc89cdfdad3b029ef7b473e574689f64097fd` (MATCH). Both runs: all checks passed. No horizontal overflow 324 of 324; Every button and link clicks without an error 155 of 155; Truthful status 389 of 389; Approval updates everything and survives a reload 24 of 24; Wording and honesty 354 of 354; Consistent numbers 390 of 390; Review fixes 116 of 116; Accessibility structure 80 of 80; Layout 17 of 17; Simple Home 43 of 43; Contrast 152 of 152; Build hash 1 of 1; Screenshot matrix 3 of 3.
+
+The checks table on the approval page comes from the first run (same source; the shipped file differs from it only by the build record and that table).
