@@ -1,6 +1,7 @@
 package server
 
 import (
+	"slices"
 	"sort"
 	"time"
 
@@ -16,12 +17,14 @@ import (
 // Counts are per sample window, not per second: a row counts what IIS logged since the previous read of the group, which
 // is normally one sample interval and longer when the recorder has slowed its optional groups. The iisLog.coverSec line
 // says how many seconds each sample covered. Percentiles are the upper edge of a duration bucket (an upper bound). A row
-// that counted nothing (the recorder had just attached, or the folder could not be read) adds no point, so a chart
-// breaks there instead of showing a zero.
+// that counted nothing (the recorder had just attached, or the folder could not be read) adds no numeric point, so
+// the measurement line breaks there. Flag lines can still mark those readings.
 
 const (
-	bbIISLogMaxKeys = 400
-	bbIISLogPrefix  = "iisLog"
+	bbIISLogMaxKeys    = 32*25 + 2
+	bbIISLogByteBudget = 8 << 20
+	bbIISLogFullSites  = 8
+	bbIISLogPrefix     = "iisLog"
 )
 
 // bbIISLogField is one charted number of a site row.
@@ -49,9 +52,7 @@ func iisTime(f func(*blackbox.IISLogTimes) float64) func(blackbox.IISLogSite) (f
 	}
 }
 
-// bbIISLogFields are the charted numbers, most useful first: a response cut to a few lines keeps the first ones for
-// every site. The label is completed with the site (see bbIISLogLabel). What is recorded but not charted here (2xx and
-// 3xx counts, the exact 500, 502, 503 and 504 counts, the 50th percentile, the timed count) is in the recorded sample.
+// bbIISLogFields are the charted numbers in priority order. The label is completed with the site (see bbIISLogLabel).
 var bbIISLogFields = []bbIISLogField{
 	{"requests", "Requests logged in the sample window", iisCount(func(c *blackbox.IISLogCounts) uint64 { return c.Requests })},
 	{"status5xx", "Requests that got a server error (5xx)", iisCount(func(c *blackbox.IISLogCounts) uint64 { return c.Status5xx })},
@@ -62,6 +63,14 @@ var bbIISLogFields = []bbIISLogField{
 	{"status4xx", "Requests that got a client error (4xx)", iisCount(func(c *blackbox.IISLogCounts) uint64 { return c.Status4xx })},
 	{"over30s", "Requests slower than 30 seconds", iisTime(func(t *blackbox.IISLogTimes) float64 { return float64(t.Over30s) })},
 	{"p99Ms", "99th percentile time taken (upper bound)", iisTime(func(t *blackbox.IISLogTimes) float64 { return float64(t.P99Ms) })},
+	{"status2xx", "Requests that succeeded (2xx)", iisCount(func(c *blackbox.IISLogCounts) uint64 { return c.Status2xx })},
+	{"status3xx", "Requests that got a redirection response (3xx)", iisCount(func(c *blackbox.IISLogCounts) uint64 { return c.Status3xx })},
+	{"status500", "Requests that got an internal server error (500)", iisCount(func(c *blackbox.IISLogCounts) uint64 { return c.Status500 })},
+	{"status502", "Requests that got a bad gateway error (502)", iisCount(func(c *blackbox.IISLogCounts) uint64 { return c.Status502 })},
+	{"status503", "Requests that got a service unavailable error (503)", iisCount(func(c *blackbox.IISLogCounts) uint64 { return c.Status503 })},
+	{"status504", "Requests that got a gateway timeout (504)", iisCount(func(c *blackbox.IISLogCounts) uint64 { return c.Status504 })},
+	{"p50Ms", "Half of timed requests took at most this long", iisTime(func(t *blackbox.IISLogTimes) float64 { return float64(t.P50Ms) })},
+	{"timed", "Requests with a recorded duration", iisTime(func(t *blackbox.IISLogTimes) float64 { return float64(t.Timed) })},
 	{"skipped", "Log lines that could not be read", func(s blackbox.IISLogSite) (float64, bool) {
 		if s.IISLogCounts == nil {
 			return 0, false
@@ -74,6 +83,15 @@ var bbIISLogFields = []bbIISLogField{
 		}
 		return float64(s.BehindBytes), true
 	}},
+}
+
+var bbIISLogFlags = []struct{ flag, suffix, event string }{
+	{blackbox.IISLogFlagReset, "flagReset", "the recorder started reading this log from a new position"},
+	{blackbox.IISLogFlagRollover, "flagRollover", "the recorder moved to the next day's log file"},
+	{blackbox.IISLogFlagNoTime, "flagNoTimeTaken", "the log had no column for request duration"},
+	{blackbox.IISLogFlagUnverified, "flagLayoutUnverified", "the recorder could not confirm the log's column layout"},
+	{blackbox.IISLogFlagBehind, "flagBehind", "the recorder still had log bytes to catch up on"},
+	{blackbox.IISLogFlagUnreadable, "flagUnreadable", "the recorder could not read the log"},
 }
 
 // bbIISLogGroupLines are the numbers that belong to the group, not to a site.
@@ -117,9 +135,15 @@ func (x *bbIISLogSeries) add(t time.Time, g *blackbox.IISLogGroup) {
 		} else if _, known := x.names[site.Name]; !known {
 			x.names[site.Name] = ""
 		}
+		prefix := bbJoin(bbIISLogPrefix, site.Name)
 		for _, f := range bbIISLogFields {
 			if v, ok := f.get(site); ok {
-				x.bk.add(bbJoin(bbJoin(bbIISLogPrefix, site.Name), f.suffix), t, v)
+				x.bk.add(bbJoin(prefix, f.suffix), t, v)
+			}
+		}
+		for _, f := range bbIISLogFlags {
+			if slices.Contains(site.Flags, f.flag) {
+				x.bk.add(bbJoin(prefix, f.suffix), t, 1)
 			}
 		}
 	}
@@ -133,8 +157,7 @@ func bbIISLogLabel(what, site, name string) string {
 	return what + " (IIS " + site + ")"
 }
 
-// lines are the group's lines: first the numbers of every site in the order of bbIISLogFields (so a cut response keeps the
-// most useful numbers of all sites), then the group's own lines.
+// lines emits site numbers in field priority order, then group numbers, then site flags.
 func (x *bbIISLogSeries) lines(m4 bool) []bbSeriesLine {
 	if !x.seen {
 		return nil
@@ -146,10 +169,16 @@ func (x *bbIISLogSeries) lines(m4 bool) []bbSeriesLine {
 	sort.Slice(sites, func(i, j int) bool {
 		a, _ := blackbox.IISLogSiteNumber(sites[i])
 		b, _ := blackbox.IISLogSiteNumber(sites[j])
+		if a == b {
+			return sites[i] < sites[j]
+		}
 		return a < b
 	})
 	var out []bbSeriesLine
-	line := func(key, label string) {
+	var sizes []int
+	var removable []int
+	total := 0
+	line := func(key, label string, canRemove bool) {
 		if _, ok := x.bk.byKey[key]; !ok {
 			return
 		}
@@ -159,15 +188,46 @@ func (x *bbIISLogSeries) lines(m4 bool) []bbSeriesLine {
 		} else {
 			l.Points = x.bk.points(key)
 		}
+		size := bbIISLogLineBytes(l)
+		total += size
+		if canRemove {
+			removable = append(removable, len(out))
+		}
+		sizes = append(sizes, size)
 		out = append(out, l)
 	}
 	for _, f := range bbIISLogFields {
-		for _, site := range sites {
-			line(bbJoin(bbJoin(bbIISLogPrefix, site), f.suffix), bbIISLogLabel(f.label, site, x.names[site]))
+		for i, site := range sites {
+			line(bbJoin(bbJoin(bbIISLogPrefix, site), f.suffix), bbIISLogLabel(f.label, site, x.names[site]), i >= bbIISLogFullSites)
 		}
 	}
 	for _, g := range bbIISLogGroupLines {
-		line(bbJoin(bbIISLogPrefix, g.suffix), g.label)
+		line(bbJoin(bbIISLogPrefix, g.suffix), g.label, false)
 	}
-	return out
+	for _, f := range bbIISLogFlags {
+		label := "A point means " + f.event + " in this reading. No point means it did not happen."
+		for i, site := range sites {
+			line(bbJoin(bbJoin(bbIISLogPrefix, site), f.suffix), bbIISLogLabel(label, site, x.names[site]), i >= bbIISLogFullSites)
+		}
+	}
+	for i := len(removable) - 1; i >= 0 && total > bbIISLogByteBudget; i-- {
+		index := removable[i]
+		total -= sizes[index]
+		out[index] = bbSeriesLine{}
+		x.bk.over = true
+	}
+	return slices.DeleteFunc(out, func(l bbSeriesLine) bool { return l.Key == "" })
+}
+
+// Use the larger encoding for M4, which can be sent as either JSON or a binary frame.
+// Include a comma per line so the estimate also accounts for array separators.
+func bbIISLogLineBytes(l bbSeriesLine) int {
+	encoded, _ := l.MarshalJSON() // Bucket values and labels are JSON-encodable.
+	size := len(encoded) + 1
+	if l.M4 != nil {
+		l.Binary = true
+		header, _ := l.MarshalJSON()
+		size = max(size, len(header)+1+len(l.M4)*bbSeriesBinaryCell)
+	}
+	return size
 }

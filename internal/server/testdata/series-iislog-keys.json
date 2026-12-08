@@ -1,0 +1,10 @@
+{
+  "siteKeys": [
+    "requests", "status5xx", "p95Ms", "maxMs", "over1s", "over5s", "status4xx", "over30s", "p99Ms",
+    "status2xx", "status3xx", "status500", "status502", "status503", "status504", "p50Ms", "timed",
+    "skipped", "behindBytes"
+  ],
+  "flagKeys": ["flagReset", "flagRollover", "flagNoTimeTaken", "flagLayoutUnverified", "flagBehind", "flagUnreadable"],
+  "groupKeys": ["coverSec", "omitted"],
+  "firstNineExisting": ["requests", "status5xx", "p95Ms", "maxMs", "over1s", "over5s", "status4xx", "over30s", "p99Ms"]
+}
