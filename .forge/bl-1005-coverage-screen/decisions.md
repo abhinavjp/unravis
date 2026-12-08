@@ -34,7 +34,9 @@ Kind: Choice
 
 Blocks: the published answer of the command line, the AI tool and Code mode, and the data behind the screen cannot be merged until you answer (packets P-02, P-03, P-04). The shared code underneath goes on (P-01, P-01b).
 You will need to: nothing.
-Your answer: ____ (type A, B or C in chat) . Status: open
+Your answer: A Status: answered (2026-12-08).
+Owner answer (2026-12-08): A. Only the quiet kinds (Windows events and crash dumps) are judged by the host sign of life; a steady kind shows Behind after 5 minutes.
+What changed: The owner gate "BL-1005 D-1 and D-2" is removed from the graph: the [M] merge hold on BL-1005 P-02, P-03 and P-04 is gone. Builds already use A.
 If you do not answer: I build and test A, but the corrected answers (P-02, P-03, P-04) stay unmerged, so rc.84 goes out without the Windows events fix; changing your mind after they are merged means a second change to what the AI agent reads.
 
 ## D-2: Show a row for kinds a host never recorded
@@ -52,7 +54,9 @@ Kind: Choice
 
 Blocks: the same merges as D-1 (the list of rows is part of the published answer; P-02, P-03, P-04), and what the screen folds into one line (P-08 onward).
 You will need to: nothing.
-Your answer: ____ (type A or B in chat) . Status: open
+Your answer: A Status: answered (2026-12-08).
+Owner answer (2026-12-08): A. The answer always lists all seven kinds; a kind that was never recorded reads Not recorded.
+What changed: Same gate removed; BL-1005 P-02, P-03 and P-04 may merge as soon as their other conditions hold.
 If you do not answer: I build and test A, and the corrected answers (P-02, P-03, P-04) stay unmerged until you answer, as for D-1.
 
 ## D-3: What "first record" means on the screen

@@ -29,7 +29,7 @@ The PDF text is `docs/research/rc-agent-grooming/source/Unravis-Developer-Requir
 | 289 | "Bounded output. Paged, newest-first or ranked as documented, with a stated maximum window per call." | The only use of the word "ranked". It says: if an answer is ranked, document the order. It does not ask for deviation ranking. |
 | 313-317 | Acceptance test: "Was the app server busy / Any crash, recycle or restart" etc. | The agent needs to see what moved first in 09:30-10:30 on one host. |
 
-**Settled.** The PDF asks for three things: an ONSET mark per metric, a merged "what moved first" view, and a documented order wherever an answer is ranked. "Biggest deviations first" is the backlog's wording, not the PDF's. The PDF's wording points at time order (what moved first). The backlog adds size order. Decision D-1 asks the owner which one leads. The build includes both fields either way, so the choice only changes the order of the list.
+**Settled.** The PDF asks for three things: an ONSET mark per metric, a merged "what moved first" view, and a documented order wherever an answer is ranked. "Biggest deviations first" is the backlog's wording, not the PDF's. The PDF's wording points at time order (what moved first). The backlog adds size order. Decision D-1 asked the owner which one leads; he answered C on 2026-12-08: two lists, "changed first" and "changed most". The build includes both fields either way, so the choice only changes the order of the list.
 
 `grep -n "ranked\|ONSET\|moved first" Unravis-Developer-Requirements.txt` returns lines 169, 192 and 289 (and nothing else).
 
@@ -71,7 +71,7 @@ The hub research note (`research/F-rollups-and-ranked-answers.md`) is snippet-le
 | States | No samples: `ranked` is an empty list with a reason, never a guess. Window shorter than the baseline rule: `ranked` empty with reason `window-too-short`. Recording gaps: a missing minute is a gap, never zero (REQ-003). |
 | Permissions | Read-only. Same grants as the tools. No new identifiers: the list holds series keys and record ids only (the keys are the same text the lines already carry). |
 | Integrations | Salt module `unravis.blackbox` passes the new flag. Code mode gets it from the same tool typings (generated from tool descriptions). |
-| Regressions | Existing answers unchanged unless `rank` is asked (D-4). Size: at most 10 items, under 4 KB. The MCP frame budget is 256 KiB (`internal/mcp/result.go:23`). |
+| Regressions | Existing answers unchanged unless `rank` is asked (D-4). Size: at most 10 items in each of two lists (D-1 C), under 8 KB. The MCP frame budget is 256 KiB (`internal/mcp/result.go:23`). |
 | Shared code | One package both code paths import (spec REQ-001): the series route runs in the dashboard process, `ops blackbox` runs in a child process through `clioffline`. Neither may hold its own copy. |
 | Timing | Needs the per-minute fold of BL-1009 (packet P-03 of `bl-1009-fast-paths`) so that ranking never depends on `points` or `width`. |
 

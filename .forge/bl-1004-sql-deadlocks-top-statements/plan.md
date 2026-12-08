@@ -136,3 +136,8 @@ Full list in `packets/P-08-live-proof-uk01.md`. Short form:
 ## Factory gates
 
 `goal-recorded` is recorded with evidence `.forge/bl-1004-sql-deadlocks-top-statements/context.md`; `spec-complete` with `spec.md`; `plan-complete` with `plan.md`. The `prototype` stage is `not-needed` in the state machine (`factory validate` rejects `pending` ahead of the current stage); the prototype round is BL-1011 and runs after this plan, and UI packets P-05 to P-07 wait for its approval in their Depends on. The `clarify` stage is skipped with an honest reason (the owner decisions are listed in `decisions.md`, with a Status line each; they are asked by the coordinator, not here). No later gate is recorded.
+
+## Owner answer 2026-12-08 (F-02, decision D-7 A)
+
+The owner accepted the plan-cache (`bb:qhash`) read in Deep mode only, with five guard rails, and reversed the 2026-11-13 BL-102 rejection for that read. Recorded in: `decisions.md` (D-7), `docs/blackbox/BL-810-822-security-review-record.md` ("Owner decision on F-02", F-02 now `accepted by owner`, open findings 11), `docs/research/blackbox-sql-security-review.md` and `docs/BACKLOG.md` BL-102. No packet changes shape. Packets that carry a note: P-00, P-01, P-04, P-08. Deep stays off everywhere until the live measurement, D-3 A and the owner's typed switch.
+

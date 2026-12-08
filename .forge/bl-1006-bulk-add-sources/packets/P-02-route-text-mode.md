@@ -1,5 +1,9 @@
 # P-02 route-text-mode
 
+> **Update 2026-12-08 (owner chose BL-1007 D-1 B).** Wherever this file says BL-1007 P-03, read BL-1007 P-13 then BL-1007 P-15 (the old P-03 is held); BL-1007 P-05 is now BL-1007 P-17 (lane U); BL-1007 P-07 is now BL-1007 P-19 (the Opus code review). The lane order is in `docs/research/rc-agent-grooming/SHARED-RULES.md` R1.
+
+> **Update 2026-12-08.** (1) Owner decision D-1 (custom): the answer's `maxOpen` number stays; the sentence built from it follows spec REQ-010 (see the note on P-03). (2) BL-1010 P-01 is deferred last; this packet waits only for BL-1010 P-06 (the audit actor helper, which stays in rc.85) and P-08. Read "BL-1010 P-01 and P-06" below as "BL-1010 P-06".
+
 Item folder: `.forge/bl-1006-bulk-add-sources/` (spec.md, decisions.md, context.md). Run every Eval in Git Bash from the repository root, except lines starting `powershell`.
 
 Wave W1 (after P-08, BL-1010 P-01 and BL-1010 P-06). Risk **high** (credential rule). Touches credentials: YES, so review packet P-06 covers it. Release: rc.85. Covers `spec.md` REQ-002, REQ-004 to REQ-008, REQ-014, REQ-017, REQ-024 to REQ-027.

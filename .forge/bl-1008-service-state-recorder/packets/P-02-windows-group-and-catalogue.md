@@ -1,5 +1,7 @@
 # P-02 The `services` group, the Windows reader, the catalogue entry and the footprint row
 
+> **Update 2026-12-08.** D-1 is answered A (see decisions.md); the default list is final.
+
 **Item folder** `.forge/bl-1008-service-state-recorder/` (spec.md, decisions.md, context.md). Run every Eval in Git Bash from the repository root. `$BASE` is the commit the builder branched from; the builder writes `Base: <sha>` in the first commit message (SHARED-RULES R3).
 **Wave** W0 step 2 (parallel with P-04). **Release** rc.84. **Risk** medium (new native read; first live use). **Spec** REQ-001, REQ-002, REQ-005, REQ-006, REQ-008 (a, b, c, d, f), REQ-022, REQ-023, REQ-025.
 

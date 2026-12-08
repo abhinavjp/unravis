@@ -34,7 +34,9 @@ Recommendation: A. SQL Agent counts as "SQL Server" for anyone asking "why did t
 What you lose if you say C: a stopped SQL Agent is not seen.
 You will need to: nothing for this choice itself (the update step is in the note at the top).
 Blocks: the list of services the recorder watches by default ([P-01]).
-Your answer: ____ (type A, B or C in chat). Status: open.
+Your answer: A Status: answered (2026-12-08).
+Owner answer (2026-12-08): A. Default services: IIS (two services), SQL Server and every named instance, SQL Server Agent, Redis or Memurai, MongoDB, and the three Unravis services.
+What changed: Nothing: the packets were already written for A. BL-1008 D-1 is no longer part of the gate "OWNER BL-1008 D-1 to D-4"; that gate now covers D-2 to D-4.
 If you do not answer: A is built. Changing later costs a new build and a recorder update on each Live server that already has it (a change on a Live server, needs your typed message).
 
 ## D-2 How you add a service of your own

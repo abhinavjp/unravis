@@ -14,7 +14,7 @@ Words used here (plain meaning): **RC Agent** = the AI agent that investigates t
 3. Nothing in the window, the dashboard, MCP, Code mode, automation or the sandbox can set or remove a mark; a test still proves it (see `spec.md` REQ-007, REQ-008).
 4. A person reaches the screen by clicks from home, proven by a Playwright test that starts there.
 
-**Not in scope.** Setting a mark from the window (see D-1: the recommended design is a prepared command run by an administrator; a UAC helper is a later item with its own review). An MCP tool or Code mode function (denied by design). SQL sources (the reader serves MongoDB only, `docs/ops/OPS-READER-SPEC.md` section 6). Changing the keeper's policy format, the 64-mark limit, the eight typed reads or the image pin. Deploying anything on a server. A new collector or agent.
+**Not in scope (changed 2026-12-08).** Setting a mark from the window WAS out of scope for the A design; the owner chose B (D-1), so a UAC helper is now in scope (P-10 to P-20) with its own spec and two Opus reviews. An MCP tool or Code mode function (denied by design). SQL sources (the reader serves MongoDB only, `docs/ops/OPS-READER-SPEC.md` section 6). Changing the keeper's policy format, the 64-mark limit, the eight typed reads or the image pin. Deploying anything on a server. A new collector or agent.
 
 ## Evidence (locators)
 
@@ -38,6 +38,10 @@ Words used here (plain meaning): **RC Agent** = the AI agent that investigates t
 | Existing UI places: saved connection cards (MongoDB rows), the source popover with keeper states | `web/src/components/sources/ConnectionsPage.svelte:28-60,172-186`, `web/src/lib/lanes.ts:176` (`mongoRow`), `web/src/components/SourcePopover.svelte:1-30`, `web/src/components/sources/KeeperCard.svelte` |
 | Route trap: `GET /api/sources/{id}` is a prefix route, and `import-list` is a reserved source name for the same reason; a new `/api/sources/ai-readable` would need the same reservation | `internal/server/routes.go:207-221` |
 | Research | `docs/research/rc-agent-grooming/research/E-bulk-import-and-access-marks-primary.md` section 3 |
+
+## Owner answer 2026-12-08 (D-1 B)
+
+The owner chose a real switch: pressing it shows the Windows administrator prompt (UAC) and a helper with administrator rights changes the setting. Finding 1 below (a button cannot set the mark) was the reason for option A; with B it becomes the design problem of P-10 and P-11. A precedent for starting an elevated helper exists in this repository: `internal/blackbox/elevate_windows.go` (`OSElevator`: `ShellExecute` verb `runas`, no `cmd.exe`, an answer file). Whether it can be reused is UNVERIFIED (P-10). The keeper still refuses a caller without an elevated token (`internal/keeper/opspolicy_ops.go:67-73`), so the keeper stays the real gate. Release rc.85 or later, never rc.84.
 
 ## Findings that change the plan (read first)
 

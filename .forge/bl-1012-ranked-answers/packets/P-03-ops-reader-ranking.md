@@ -1,5 +1,7 @@
 # P-03 `unravis ops blackbox --rank` (the child that the MCP `ops_blackbox` and Salt run)
 
+> **Update 2026-12-08 (owner decision BL-1012 D-1 C).** The answer carries TWO lists, `ranked.changedFirst` (earliest start first) and `ranked.changedMost` (largest change first), each with up to 10 items. There is no single `ranked.items` list and no single `rank` field any more; an item carries `firstRank` and `mostRank`. Where this packet still says `ranked.items`, `scoreRank`, "17" saved example answers or "at most 10 items" for the whole answer, read the two-list shape of `spec.md` REQ-004, REQ-011 and REQ-015.
+
 Item folder: `.forge/bl-1012-ranked-answers/` (spec.md, decisions.md, context.md). Wave W0 step 8. Risk medium. Release: rc.84. Lane D: after BL-1009 P-12 is merged (and everything before it in lane D), before P-04 (SHARED-RULES R1); rebase on develop first.
 
 ## Outcome
@@ -22,7 +24,7 @@ The `ops` caps and meta (`internal/ops/caps.go`), the 60 s wall limit that exist
 
 ## Changes
 
-1. Flag `--rank` (bool, default false), listed in the help text in plain words ("Also list which figures changed first, and by how much"). The schema file gets the `rank` property.
+1. Flag `--rank` (bool, default false), listed in the help text in plain words ("Also list which figures changed first and which changed most, and by how much"). The schema file gets the `rank` property.
 2. The ranked groups are the groups the caller asked for (`--groups`, or the default groups). `ranked.lookedAt` lists them (REQ-002).
 3. The read must cover the quiet start: when the window is shorter than 20 minutes, `ranked` returns `emptyReason` `window-too-short` with its fixed sentence and no figure is read twice.
 4. Record id: the kind and format follow `internal/mcp/blackbox.go:642` rules; UNVERIFIED which kind `blackbox_get_record` accepts for an ops line (P-04 settles it); this packet uses a constant defined once and P-04 changes only that constant if needed.
